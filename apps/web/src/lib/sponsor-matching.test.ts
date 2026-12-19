@@ -268,6 +268,42 @@ describe("parsePublicSponsorMatchRow, partitionSponsorMatches, and listPublicCam
     expect(parsePublicSponsorMatchRow(null)).toBeNull()
     expect(parsePublicSponsorMatchRow(rawRow({ status: "draft" }))).toBeNull()
     expect(parsePublicSponsorMatchRow(rawRow({ sponsor_name: "  " }))).toBeNull()
+
+    // Null/malformed remaining_cap_vnd fails closed to 0 for donor flows while flagging remaining_cap_known: false (DOS/Give#955)
+    expect(
+      parsePublicSponsorMatchRow(
+        rawRow({
+          match_cap_vnd: "50000000",
+          matched_commitment_vnd: "18000000",
+          remaining_cap_vnd: null,
+        })
+      )
+    ).toMatchObject({
+      remaining_cap_vnd: 0,
+      remaining_cap_known: false,
+    })
+    expect(
+      parsePublicSponsorMatchRow(
+        rawRow({
+          match_cap_vnd: "50000000",
+          matched_commitment_vnd: "18000000",
+          remaining_cap_vnd: "not-a-number",
+        })
+      )
+    ).toMatchObject({
+      remaining_cap_vnd: 0,
+      remaining_cap_known: false,
+    })
+    // Explicit 0 / "0" remaining_cap_vnd is preserved verbatim and stays known (remaining_cap_known omitted)
+    const explicitZero = parsePublicSponsorMatchRow(
+      rawRow({
+        match_cap_vnd: "50000000",
+        matched_commitment_vnd: "18000000",
+        remaining_cap_vnd: "0",
+      })
+    )
+    expect(explicitZero?.remaining_cap_vnd).toBe(0)
+    expect(explicitZero?.remaining_cap_known).toBeUndefined()
   })
 
   it("partitions matches prioritizing open active > exhausted active > paused > closed_pending_transfer > fulfilled (DOS/Give#935)", () => {

@@ -897,6 +897,10 @@ describe("buildDecree93DossierFiles — BigInt precision, honesty cap, caveats &
     )
     expect(sponsorSection).not.toContain("Đã đối soát sao kê |")
     expect(sponsorSection).not.toContain("Đang tài trợ đối ứng 1:1")
+    expect(sponsorSection).toContain(
+      "> Lưu ý: Cam kết dự kiến hoặc đã ghi nhận chuyển khoản nhưng chưa khớp bút toán sao kê ngân hàng; chưa tính vào phần tài trợ đối ứng đã đối soát."
+    )
+    expect(sponsorSection).not.toContain("chưa về tài khoản nhận")
 
     // Defense-in-depth: even a hand-constructed malformed DossierSponsorMatch with
     // isFulfilled: true and verifiedAmountVnd: null never renders as bank-verified settled.
@@ -906,6 +910,7 @@ describe("buildDecree93DossierFiles — BigInt precision, honesty cap, caveats &
         {
           ...dossier.sponsorMatches[0],
           isFulfilled: true,
+          isUnreconciledFulfilled: false,
           statusLabel: "Đã đối soát sao kê",
           verifiedAmountVnd: null,
         },
@@ -924,6 +929,117 @@ describe("buildDecree93DossierFiles — BigInt precision, honesty cap, caveats &
     expect(malformedSection).toContain("Chưa có khoản tài trợ đối ứng nào hoàn tất đối soát sao kê.")
     expect(malformedSection).toContain("| Chờ đối soát |")
     expect(malformedSection).not.toContain("Đã đối soát sao kê |")
+    expect(malformedSection).toContain(
+      "> Lưu ý: Cam kết dự kiến hoặc đã ghi nhận chuyển khoản nhưng chưa khớp bút toán sao kê ngân hàng; chưa tính vào phần tài trợ đối ứng đã đối soát."
+    )
+  })
+
+  it("guards null/malformed remaining_cap_vnd against false exhaustion and keeps pending open-table footnote when no unreconciled fulfilled rows exist (DOS/Give#955)", () => {
+    const dossier = buildDossierFixture({
+      sponsorMatches: [
+        {
+          id: "sm-null-rem",
+          campaign_id: CAMPAIGN_ID,
+          sponsor_name: "Công ty Null Cap",
+          sponsor_tagline: null,
+          sponsor_logo_url: null,
+          sponsor_website_url: null,
+          ratio_num: 1,
+          ratio_den: 1,
+          match_cap_vnd: 25_000_000,
+          starts_at: "2026-11-01T00:00:00.000Z",
+          ends_at: null,
+          status: "active",
+          eligible_community_vnd: 10_000_000,
+          matched_commitment_vnd: 10_000_000,
+          remaining_cap_vnd: null as unknown as number,
+          verified_amount_vnd: null,
+          eligible_at_fulfillment_vnd: null,
+          fulfilled_at: null,
+          settlement_booked_at: null,
+        },
+      ],
+    })
+    const bigIntLedger = computeDecree93LedgerBigInt({
+      totals: totalsFixture(),
+      transparency: transparencyFixture(),
+    })
+
+    const files = buildDecree93DossierFiles({
+      dossier,
+      bigIntLedger,
+      reportUrl: REPORT_URL,
+      statementUrl: STATEMENT_URL,
+      statementExport: { exportedRowCount: 10, maxRows: 5000, truncated: false },
+    })
+
+    const sponsorSection = findFile(files, DECREE_93_DOSSIER_FILES.REPORT_MARKDOWN)
+      .split("## 3. Tài trợ đối ứng từ doanh nghiệp")[1]
+      .split("## 4.")[0]
+    expect(sponsorSection).toContain("### Đang mở / Chờ chuyển khoản & đối soát")
+    expect(sponsorSection).toContain("| Công ty Null Cap |")
+    expect(sponsorSection).toContain("| Đang tài trợ đối ứng 1:1 |")
+    expect(sponsorSection).not.toContain("Đã chạm trần đối ứng")
+    expect(sponsorSection).toContain(
+      "> Lưu ý: Cam kết dự kiến, chưa về tài khoản nhận và chưa tính vào tổng thu chi thực nhận."
+    )
+
+    // Defense-in-depth on hand-constructed DossierSponsorMatch:
+    // - null/NaN remainingCapVnd with isExhaustedActive: false never renders "Đã chạm trần đối ứng"
+    // - status: "active" with isExhaustedActive: true overrides stale label to "Đã chạm trần đối ứng"
+    // - non-active status with stray isExhaustedActive: true is never mislabeled "Đã chạm trần đối ứng"
+    const forgedDossier = {
+      ...dossier,
+      sponsorMatches: [
+        {
+          ...dossier.sponsorMatches[0],
+          id: "forged-null-rem",
+          sponsorName: "Forcibly Null Remaining",
+          isExhaustedActive: false,
+          remainingCapVnd: null as unknown as number,
+          statusLabel: "Đang tài trợ đối ứng 1:1",
+        },
+        {
+          ...dossier.sponsorMatches[0],
+          id: "forged-exhausted",
+          sponsorName: "Forcibly Exhausted",
+          status: "active" as const,
+          isExhaustedActive: true,
+          remainingCapVnd: 0,
+          statusLabel: "Đang tài trợ đối ứng 1:1",
+        },
+        {
+          ...dossier.sponsorMatches[0],
+          id: "forged-paused",
+          sponsorName: "Forcibly Paused",
+          status: "paused" as const,
+          isExhaustedActive: true,
+          remainingCapVnd: 0,
+          statusLabel: "Tạm dừng nhận đối ứng",
+        },
+      ],
+    }
+
+    const forgedSection = findFile(
+      buildDecree93DossierFiles({
+        dossier: forgedDossier,
+        bigIntLedger,
+        reportUrl: REPORT_URL,
+        statementUrl: STATEMENT_URL,
+        statementExport: { exportedRowCount: 10, maxRows: 5000, truncated: false },
+      }),
+      DECREE_93_DOSSIER_FILES.REPORT_MARKDOWN
+    )
+      .split("## 3. Tài trợ đối ứng từ doanh nghiệp")[1]
+      .split("## 4.")[0]
+
+    expect(forgedSection).toContain("| Forcibly Null Remaining |")
+    expect(forgedSection).toMatch(/\| Forcibly Null Remaining \|.*\| Đang tài trợ đối ứng 1:1 \|/)
+    expect(forgedSection).toMatch(/\| Forcibly Exhausted \|.*\| Đã chạm trần đối ứng \|/)
+    expect(forgedSection).toMatch(/\| Forcibly Paused \|.*\| Tạm dừng nhận đối ứng \|/)
+    expect(forgedSection).toContain(
+      "> Lưu ý: Cam kết dự kiến, chưa về tài khoản nhận và chưa tính vào tổng thu chi thực nhận."
+    )
   })
 
   it("remains 100% client-safe with zero server-only, supabase, or src/server runtime imports", () => {

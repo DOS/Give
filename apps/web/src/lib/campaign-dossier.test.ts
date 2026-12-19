@@ -821,4 +821,224 @@ describe("campaign-dossier VND math, caveats, and invariants", () => {
       transferDateText: null,
     })
   })
+
+  it("never marks active rounds with null/malformed remaining_cap_vnd as exhausted while preserving explicit 0 exhaustion (DOS/Give#955)", () => {
+    const dossier = buildCampaignDossier(
+      baseInput({
+        sponsorMatches: [
+          {
+            id: "sm-active-null-rem",
+            campaign_id: CAMPAIGN_ID,
+            sponsor_name: "Công ty Null Remaining",
+            sponsor_tagline: null,
+            sponsor_website_url: null,
+            sponsor_logo_url: null,
+            ratio_num: 1,
+            ratio_den: 1,
+            match_cap_vnd: 50_000_000,
+            starts_at: "2026-11-01T00:00:00.000Z",
+            ends_at: null,
+            status: "active",
+            eligible_community_vnd: 15_000_000,
+            matched_commitment_vnd: 15_000_000,
+            remaining_cap_vnd: null as unknown as number,
+            verified_amount_vnd: null,
+            eligible_at_fulfillment_vnd: null,
+            fulfilled_at: null,
+            settlement_booked_at: null,
+          },
+          {
+            id: "sm-active-nan-at-cap",
+            campaign_id: CAMPAIGN_ID,
+            sponsor_name: "Công ty NaN At Cap",
+            sponsor_tagline: null,
+            sponsor_website_url: null,
+            sponsor_logo_url: null,
+            ratio_num: 1,
+            ratio_den: 1,
+            match_cap_vnd: 20_000_000,
+            starts_at: "2026-11-02T00:00:00.000Z",
+            ends_at: null,
+            status: "active",
+            eligible_community_vnd: 20_000_000,
+            matched_commitment_vnd: 20_000_000,
+            remaining_cap_vnd: Number.NaN,
+            verified_amount_vnd: null,
+            eligible_at_fulfillment_vnd: null,
+            fulfilled_at: null,
+            settlement_booked_at: null,
+          },
+          {
+            id: "sm-active-malformed-str",
+            campaign_id: CAMPAIGN_ID,
+            sponsor_name: "Công ty Chuỗi Lỗi",
+            sponsor_tagline: null,
+            sponsor_website_url: null,
+            sponsor_logo_url: null,
+            ratio_num: 1,
+            ratio_den: 1,
+            match_cap_vnd: 30_000_000,
+            starts_at: "2026-11-03T00:00:00.000Z",
+            ends_at: null,
+            status: "active",
+            eligible_community_vnd: 5_000_000,
+            matched_commitment_vnd: 5_000_000,
+            remaining_cap_vnd: "not-a-number" as unknown as number,
+            verified_amount_vnd: null,
+            eligible_at_fulfillment_vnd: null,
+            fulfilled_at: null,
+            settlement_booked_at: null,
+          },
+          {
+            id: "sm-active-negative-rem",
+            campaign_id: CAMPAIGN_ID,
+            sponsor_name: "Công ty Âm",
+            sponsor_tagline: null,
+            sponsor_website_url: null,
+            sponsor_logo_url: null,
+            ratio_num: 1,
+            ratio_den: 1,
+            match_cap_vnd: 25_000_000,
+            starts_at: "2026-11-04T00:00:00.000Z",
+            ends_at: null,
+            status: "active",
+            eligible_community_vnd: 10_000_000,
+            matched_commitment_vnd: 10_000_000,
+            remaining_cap_vnd: -500_000,
+            verified_amount_vnd: null,
+            eligible_at_fulfillment_vnd: null,
+            fulfilled_at: null,
+            settlement_booked_at: null,
+          },
+          {
+            id: "sm-active-string-zero",
+            campaign_id: CAMPAIGN_ID,
+            sponsor_name: "Công ty Chạm Trần Chuỗi 0",
+            sponsor_tagline: null,
+            sponsor_website_url: null,
+            sponsor_logo_url: null,
+            ratio_num: 1,
+            ratio_den: 1,
+            match_cap_vnd: 40_000_000,
+            starts_at: "2026-11-05T00:00:00.000Z",
+            ends_at: null,
+            status: "active",
+            eligible_community_vnd: 45_000_000,
+            matched_commitment_vnd: 40_000_000,
+            remaining_cap_vnd: "0" as unknown as number,
+            verified_amount_vnd: null,
+            eligible_at_fulfillment_vnd: null,
+            fulfilled_at: null,
+            settlement_booked_at: null,
+          },
+          {
+            id: "sm-active-over-cap-rem",
+            campaign_id: CAMPAIGN_ID,
+            sponsor_name: "Công ty Clamp Remaining",
+            sponsor_tagline: null,
+            sponsor_website_url: null,
+            sponsor_logo_url: null,
+            ratio_num: 1,
+            ratio_den: 1,
+            match_cap_vnd: 15_000_000,
+            starts_at: "2026-11-06T00:00:00.000Z",
+            ends_at: null,
+            status: "active",
+            eligible_community_vnd: 0,
+            matched_commitment_vnd: 0,
+            remaining_cap_vnd: 99_000_000,
+            verified_amount_vnd: null,
+            eligible_at_fulfillment_vnd: null,
+            fulfilled_at: null,
+            settlement_booked_at: null,
+          },
+          {
+            id: "sm-active-unknown-flag",
+            campaign_id: CAMPAIGN_ID,
+            sponsor_name: "Công ty Parsed Unknown Cap",
+            sponsor_tagline: null,
+            sponsor_website_url: null,
+            sponsor_logo_url: null,
+            ratio_num: 1,
+            ratio_den: 1,
+            match_cap_vnd: 35_000_000,
+            starts_at: "2026-11-07T00:00:00.000Z",
+            ends_at: null,
+            status: "active",
+            eligible_community_vnd: 10_000_000,
+            matched_commitment_vnd: 10_000_000,
+            remaining_cap_vnd: 0,
+            remaining_cap_known: false,
+            verified_amount_vnd: null,
+            eligible_at_fulfillment_vnd: null,
+            fulfilled_at: null,
+            settlement_booked_at: null,
+          },
+        ],
+      })
+    )!
+
+    // Null remaining_cap_vnd -> falls back to matchCapVnd - matchedCommitmentVnd, NOT exhausted
+    expect(dossier.sponsorMatches[0]).toMatchObject({
+      id: "sm-active-null-rem",
+      isExhaustedActive: false,
+      statusLabel: "Đang tài trợ đối ứng 1:1",
+      statusTone: "brand",
+      remainingCapVnd: 35_000_000,
+    })
+
+    // NaN remaining_cap_vnd -> even when fallback remainingCapVnd === 0, NEVER falsely exhausted
+    expect(dossier.sponsorMatches[1]).toMatchObject({
+      id: "sm-active-nan-at-cap",
+      isExhaustedActive: false,
+      statusLabel: "Đang tài trợ đối ứng 1:1",
+      statusTone: "brand",
+      remainingCapVnd: 0,
+    })
+
+    // Malformed string remaining_cap_vnd -> falls back to matchCapVnd - matchedCommitmentVnd, NOT exhausted
+    expect(dossier.sponsorMatches[2]).toMatchObject({
+      id: "sm-active-malformed-str",
+      isExhaustedActive: false,
+      statusLabel: "Đang tài trợ đối ứng 1:1",
+      statusTone: "brand",
+      remainingCapVnd: 25_000_000,
+    })
+
+    // Negative remaining_cap_vnd -> rejected as malformed by safeNullableNonNegativeInt, NOT exhausted
+    expect(dossier.sponsorMatches[3]).toMatchObject({
+      id: "sm-active-negative-rem",
+      isExhaustedActive: false,
+      statusLabel: "Đang tài trợ đối ứng 1:1",
+      statusTone: "brand",
+      remainingCapVnd: 15_000_000,
+    })
+
+    // Explicit stringified "0" remaining_cap_vnd -> legitimately exhausted active round
+    expect(dossier.sponsorMatches[4]).toMatchObject({
+      id: "sm-active-string-zero",
+      isExhaustedActive: true,
+      statusLabel: "Đã chạm trần đối ứng",
+      statusTone: "neutral",
+      remainingCapVnd: 0,
+    })
+
+    // Valid remaining_cap_vnd above match_cap_vnd -> clamped to matchCapVnd, NOT exhausted
+    expect(dossier.sponsorMatches[5]).toMatchObject({
+      id: "sm-active-over-cap-rem",
+      isExhaustedActive: false,
+      statusLabel: "Đang tài trợ đối ứng 1:1",
+      statusTone: "brand",
+      remainingCapVnd: 15_000_000,
+    })
+
+    // Fail-closed parsed row (`remaining_cap_vnd: 0, remaining_cap_known: false`) -> NOT exhausted, fallback remainingCapVnd computed
+    expect(dossier.sponsorMatches[6]).toMatchObject({
+      id: "sm-active-unknown-flag",
+      isExhaustedActive: false,
+      statusLabel: "Đang tài trợ đối ứng 1:1",
+      statusTone: "brand",
+      remainingCapVnd: 25_000_000,
+    })
+  })
 })

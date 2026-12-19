@@ -67,6 +67,12 @@ export const CAMPAIGN_DOSSIER_DISCLAIMER =
 export const CAMPAIGN_DOSSIER_FOOTER_NOTE =
   "Give không giữ tiền: toàn bộ tiền ủng hộ chuyển trực tiếp vào tài khoản nhận của chiến dịch và được phản ánh nguyên trạng từ sao kê ngân hàng."
 
+export const DOSSIER_SPONSOR_OPEN_NOTE_PENDING =
+  "Cam kết dự kiến, chưa về tài khoản nhận và chưa tính vào tổng thu chi thực nhận."
+
+export const DOSSIER_SPONSOR_OPEN_NOTE_WITH_UNRECONCILED =
+  "Cam kết dự kiến hoặc đã ghi nhận chuyển khoản nhưng chưa khớp bút toán sao kê ngân hàng; chưa tính vào phần tài trợ đối ứng đã đối soát."
+
 export const ORGANIZER_KIND_LABELS: Record<OrganizerKind, string> = {
   individual: "Cá nhân",
   organization: "Tổ chức",
@@ -201,6 +207,28 @@ export interface DossierSponsorMatch {
   transferDateText: string | null
 }
 
+/** Shared Decree 93 dossier predicate: true ONLY for bank-reconciled `fulfilled` rounds with a valid verified amount. */
+export function isReconciledSettledSponsorMatch(match: DossierSponsorMatch): boolean {
+  return (
+    match.isFulfilled === true &&
+    match.status === "fulfilled" &&
+    typeof match.verifiedAmountVnd === "number" &&
+    Number.isFinite(match.verifiedAmountVnd) &&
+    match.verifiedAmountVnd >= 0 &&
+    match.isUnreconciledFulfilled !== true
+  )
+}
+
+/** Shared Decree 93 dossier predicate: true for `fulfilled` rounds lacking bank-statement reconciliation. */
+export function isUnreconciledFulfilledSponsorMatch(match: DossierSponsorMatch): boolean {
+  return match.status === "fulfilled" && !isReconciledSettledSponsorMatch(match)
+}
+
+/** Shared Decree 93 dossier predicate: true ONLY for `active` rounds explicitly marked cap-exhausted. */
+export function isExhaustedActiveSponsorMatch(match: DossierSponsorMatch): boolean {
+  return match.status === "active" && match.isExhaustedActive === true
+}
+
 export interface DossierCaveats {
   isInterim: boolean
   hasUnexplainedOut: boolean
@@ -290,7 +318,9 @@ function safeNonNegativeInt(value: number | string | null | undefined): number {
 function safeNullableNonNegativeInt(value: number | string | null | undefined): number | null {
   if (value === null || value === undefined) return null
   const n = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN
-  return Number.isFinite(n) && n >= 0 ? Math.min(Number.MAX_SAFE_INTEGER, Math.trunc(n)) : null
+  if (!Number.isFinite(n) || n < 0) return null
+  // `+ 0` normalizes JavaScript `-0` (e.g. `"-0"`) to `+0`.
+  return Math.min(Number.MAX_SAFE_INTEGER, Math.trunc(n) + 0)
 }
 
 function safeSortOrder(value: number | string | null | undefined): number {
@@ -552,12 +582,17 @@ export function buildCampaignDossier(input: BuildCampaignDossierInput): Campaign
   const mappedSponsorMatches: DossierSponsorMatch[] = (input.sponsorMatches ?? []).map((match) => {
     const matchCapVnd = safeNonNegativeInt(match.match_cap_vnd)
     const matchedCommitmentVnd = Math.min(matchCapVnd, safeNonNegativeInt(match.matched_commitment_vnd))
-    const remainingCapVnd = Math.min(matchCapVnd, safeNonNegativeInt(match.remaining_cap_vnd))
+    const rawRemainingCapVnd =
+      match.remaining_cap_known === false ? null : safeNullableNonNegativeInt(match.remaining_cap_vnd)
+    const remainingCapVnd =
+      rawRemainingCapVnd !== null
+        ? Math.min(matchCapVnd, rawRemainingCapVnd)
+        : Math.max(0, matchCapVnd - matchedCommitmentVnd)
     const rawVerifiedAmountVnd = safeNullableNonNegativeInt(match.verified_amount_vnd)
     const isFulfilled = match.status === "fulfilled" && rawVerifiedAmountVnd !== null
     const verifiedAmountVnd = isFulfilled ? rawVerifiedAmountVnd : null
     const isUnreconciledFulfilled = match.status === "fulfilled" && !isFulfilled
-    const isExhaustedActive = match.status === "active" && remainingCapVnd <= 0
+    const isExhaustedActive = match.status === "active" && rawRemainingCapVnd !== null && rawRemainingCapVnd <= 0
     const baseStatusMeta = sponsorMatchStatusMeta(match.status)
     const statusLabel = isUnreconciledFulfilled
       ? "Chờ đối soát"
