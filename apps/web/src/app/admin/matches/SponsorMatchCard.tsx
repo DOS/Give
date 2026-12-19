@@ -227,8 +227,8 @@ export function SponsorMatchCard({ item }: { item: AdminSponsorMatchWorkbenchIte
           {isUnreconciledFulfilled && (
             <Callout tone="warning" data-admin-match-unreconciled-callout>
               Đợt này đang ở trạng thái hoàn tất nhưng chưa ghi nhận số tiền thực nhận đã đối soát trên sao kê ngân
-              hàng. Hệ thống không tính đợt này vào tổng số đợt và tổng thực nhận đã đối soát cho đến khi dữ liệu đối
-              soát sao kê được xác minh đầy đủ.
+              hàng. Hệ thống không tính đợt này vào số đợt đã đối soát sao kê và tổng thực nhận đã đối soát cho đến khi
+              dữ liệu đối soát sao kê được xác minh đầy đủ.
             </Callout>
           )}
           <Facts columns={3}>

@@ -260,7 +260,7 @@ function toNullableNonNegativeInt(value: unknown): number | null {
     return null
   }
   if (!Number.isFinite(n) || n < 0) return null
-  return Math.min(Number.MAX_SAFE_INTEGER, Math.trunc(n))
+  return Math.min(Number.MAX_SAFE_INTEGER, Math.trunc(n) || 0)
 }
 
 function toNonNegativeInt(value: unknown): number {

@@ -55,6 +55,14 @@ function statusFilterCount(summary: AdminMatchesSummary, status: AdminMatchesSta
   }
 }
 
+function statusFilterLabel(summary: AdminMatchesSummary, status: AdminMatchesStatusFilter): string {
+  const base = ADMIN_MATCHES_STATUS_FILTER_LABELS[status]
+  if (status === "fulfilled" && summary.unreconciledFulfilledCount > 0) {
+    return `${base} (${COUNT.format(summary.fulfilledCount)} + ${COUNT.format(summary.unreconciledFulfilledCount)} chờ đối soát)`
+  }
+  return `${base} (${COUNT.format(statusFilterCount(summary, status))})`
+}
+
 function todayVietnamDate(): string {
   const vnNow = new Date(Date.now() + 7 * 60 * 60 * 1000)
   return vnNow.toISOString().slice(0, 10)
@@ -249,7 +257,7 @@ export function AdminMatchesWorkbench({
                   })
             return (
               <TagLink key={statusKey} href={href} current={active}>
-                {ADMIN_MATCHES_STATUS_FILTER_LABELS[statusKey]} ({COUNT.format(statusFilterCount(summary, statusKey))})
+                {statusFilterLabel(summary, statusKey)}
               </TagLink>
             )
           })}

@@ -382,8 +382,8 @@ describe("AdminMatchesPage (/admin/matches, DOS/Give#491)", () => {
     expect(cards[2]?.querySelector("[data-admin-match-status-badge]")?.textContent).toBe("Đã đối soát sao kê")
     expect(cards[2]?.querySelector("[data-admin-match-unreconciled-callout]")).toBeNull()
 
-    // Status filter pill for fulfilled reflects all 2 DB fulfilled rows so anomalies stay discoverable
-    expect(html).toContain("Đã đối soát sao kê (2)")
+    // Status filter pill for fulfilled clearly separates bank-verified settled count from unreconciled anomaly count
+    expect(html).toContain("Đã đối soát sao kê (1 + 1 chờ đối soát)")
   })
 
   it("keeps SponsorMatchCard.tsx free of rounded-full pills and layout transition-[width] (DOS/Give#677)", () => {
