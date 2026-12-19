@@ -491,7 +491,7 @@ describe("DonationPage Safe-Mode <60s auto-reconcile & public ledger verify link
         return { data: [{ campaign_id: CAMPAIGN, receiving_account_id: ACC_ID }] }
       }
       if (call.target === "tingee_links") {
-        return { data: [{ receiving_account_id: ACC_ID, status: "active" }] }
+        return { data: [{ receiving_account_id: ACC_ID, bank_bin: "970416", status: "active" }] }
       }
       return base(call)
     }
@@ -523,7 +523,7 @@ describe("DonationPage Safe-Mode <60s auto-reconcile & public ledger verify link
         return { data: [{ campaign_id: CAMPAIGN, receiving_account_id: ACC_ID }] }
       }
       if (call.target === "tingee_links") {
-        return { data: [{ receiving_account_id: ACC_ID, status: "active" }] }
+        return { data: [{ receiving_account_id: ACC_ID, bank_bin: "970416", status: "active" }] }
       }
       return base(call)
     }
@@ -566,16 +566,69 @@ describe("DonationPage Safe-Mode <60s auto-reconcile & public ledger verify link
     expect(html).not.toContain("&lt;60 giây")
   })
 
-  it("omits the public ledger verify link for non-public campaigns even when received", async () => {
+  it("omits the public ledger verify link and skips realtime lookup for non-public or closed awaiting donations (DOS/Give#934)", async () => {
+    vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-test")
     state.cookieMap.set("__Host-give_dn_GVABCDEFG", TOKEN)
+
+    // 1. Non-public (suspended) campaign even when received -> skips account_bindings / tingee_links completely
+    state.serviceCalls.length = 0
     state.serviceHandler = (call) => {
       if (call.target === "contributions") return { data: guestRow() }
       if (call.target === "campaigns") return { data: { ...campaignRow(), status: "suspended" } }
       return undefined
     }
 
-    const html = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
-    expect(html).not.toContain("Xem trên sao kê công khai →")
-    expect(html).not.toContain("/chien-dich/nuoi-em/sao-ke")
+    const suspendedHtml = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+    expect(suspendedHtml).not.toContain("Xem trên sao kê công khai →")
+    expect(suspendedHtml).not.toContain("/chien-dich/nuoi-em/sao-ke")
+    expect(suspendedHtml).not.toContain("data-realtime-reconcile-badge")
+    expect(state.serviceCalls.some((c) => c.target === "account_bindings" || c.target === "tingee_links")).toBe(false)
+
+    // 2. Public closed campaign with awaiting_transfer donation (neither open nor received) -> skips realtime lookup
+    state.serviceCalls.length = 0
+    const awaitingRow = guestRow({
+      status: "awaiting_transfer",
+      received_amount: 0,
+      created_at: new Date().toISOString(),
+    })
+    state.serviceHandler = (call) => {
+      if (call.target === "contributions") return { data: awaitingRow }
+      if (call.target === "campaigns") return { data: { ...campaignRow(), status: "closed" } }
+      return undefined
+    }
+
+    const closedHtml = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+    expect(closedHtml).not.toContain("data-realtime-reconcile-badge")
+    expect(state.serviceCalls.some((c) => c.target === "account_bindings" || c.target === "tingee_links")).toBe(false)
+
+    // 3. Public live campaign with active Tingee link whose bank_bin is excluded from TINGEE_ENABLED_BANKS -> fails closed
+    vi.stubEnv("TINGEE_ENABLED_BANKS", "970416")
+    state.serviceCalls.length = 0
+    state.serviceHandler = (call) => {
+      if (call.target === "contributions") return { data: awaitingRow }
+      if (call.target === "campaigns") return { data: campaignRow() }
+      if (call.target === "rpc:payment_account") {
+        return {
+          data: {
+            channel: "statement_import",
+            bank_bin: "970422",
+            account_number: "0123456789",
+            account_name: "QUY A",
+          },
+        }
+      }
+      if (call.target === "account_bindings") {
+        return { data: [{ campaign_id: CAMPAIGN, receiving_account_id: "acc-excluded" }] }
+      }
+      if (call.target === "tingee_links") {
+        return { data: [{ receiving_account_id: "acc-excluded", bank_bin: "970422", status: "active" }] }
+      }
+      return undefined
+    }
+
+    const excludedHtml = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+    expect(excludedHtml).not.toContain("data-realtime-reconcile-badge")
+    expect(excludedHtml).toContain("nhập sao kê ngân hàng")
   })
 })

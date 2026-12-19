@@ -270,7 +270,7 @@ describe("parsePublicSponsorMatchRow, partitionSponsorMatches, and listPublicCam
     expect(parsePublicSponsorMatchRow(rawRow({ sponsor_name: "  " }))).toBeNull()
   })
 
-  it("partitions matches prioritizing active > paused > closed_pending_transfer > fulfilled", () => {
+  it("partitions matches prioritizing open active > exhausted active > paused > closed_pending_transfer > fulfilled (DOS/Give#935)", () => {
     const fulfilled = parsePublicSponsorMatchRow(rawRow({ id: MATCH_ID_1, status: "fulfilled" }))!
     const active = parsePublicSponsorMatchRow(rawRow({ id: MATCH_ID_2, status: "active" }))!
 
@@ -278,6 +278,55 @@ describe("parsePublicSponsorMatchRow, partitionSponsorMatches, and listPublicCam
     expect(result.primary?.id).toBe(MATCH_ID_2)
     expect(result.others.map((m) => m.id)).toEqual([MATCH_ID_1])
     expect(partitionSponsorMatches([])).toEqual({ primary: null, others: [] })
+
+    const exhaustedActive = parsePublicSponsorMatchRow(
+      rawRow({
+        id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        status: "active",
+        match_cap_vnd: "50000000",
+        matched_commitment_vnd: "50000000",
+        remaining_cap_vnd: "0",
+      })
+    )!
+    const openActive = parsePublicSponsorMatchRow(
+      rawRow({
+        id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        status: "active",
+        match_cap_vnd: "30000000",
+        matched_commitment_vnd: "10000000",
+        remaining_cap_vnd: "20000000",
+      })
+    )!
+    const openActiveSecond = parsePublicSponsorMatchRow(
+      rawRow({
+        id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        status: "active",
+        match_cap_vnd: "20000000",
+        matched_commitment_vnd: "5000000",
+        remaining_cap_vnd: "15000000",
+      })
+    )!
+    const paused = parsePublicSponsorMatchRow(rawRow({ id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", status: "paused" }))!
+    const closedPending = parsePublicSponsorMatchRow(
+      rawRow({ id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", status: "closed_pending_transfer" })
+    )!
+
+    // Mixed active rounds: prefers open active (remaining_cap_vnd > 0) even when exhausted active precedes it.
+    const mixedActive = partitionSponsorMatches([exhaustedActive, openActive, openActiveSecond])
+    expect(mixedActive.primary?.id).toBe(openActive.id)
+    expect(mixedActive.others.map((m) => m.id)).toEqual([exhaustedActive.id, openActiveSecond.id])
+
+    // Single exhausted active round still returns as primary.
+    expect(partitionSponsorMatches([exhaustedActive])).toEqual({ primary: exhaustedActive, others: [] })
+
+    // Exhausted active still ranks ahead of paused / closed_pending_transfer / fulfilled.
+    const exhaustedVsNonActive = partitionSponsorMatches([fulfilled, closedPending, paused, exhaustedActive])
+    expect(exhaustedVsNonActive.primary?.id).toBe(exhaustedActive.id)
+    expect(exhaustedVsNonActive.others.map((m) => m.id)).toEqual([fulfilled.id, closedPending.id, paused.id])
+
+    // Preserves paused > closed_pending_transfer > fulfilled when no active rounds exist.
+    expect(partitionSponsorMatches([fulfilled, closedPending, paused]).primary?.id).toBe(paused.id)
+    expect(partitionSponsorMatches([fulfilled, closedPending]).primary?.id).toBe(closedPending.id)
   })
 
   it("calls list_public_campaign_sponsor_matches RPC and degrades cleanly on error", async () => {
@@ -734,7 +783,21 @@ describe("batch sponsor match badges & live CSR showcase (DOS/Give#901)", () => 
     expect(exhaustedOnly.totals.activeCampaignCount).toBe(0)
     expect(exhaustedOnly.totals.totalOpenCommitmentVnd).toBe(50_000_000)
 
-    // Mixed campaign with an exhausted active round + an open active round counts as 1 active campaign.
+    // Mixed campaign with an exhausted active round + an open active round counts as 1 active campaign,
+    // picks the open active round as primaryMatch, and sorts ahead of the exhausted-only campaign (DOS/Give#935).
+    const newerExhaustedActive = parsePublicSponsorMatchRow(
+      rawRow({
+        id: MATCH_ID_1,
+        campaign_id: "camp-exhausted",
+        sponsor_name: "Công ty Ánh Dương",
+        status: "active",
+        starts_at: "2026-12-10T00:00:00.000Z",
+        match_cap_vnd: "50000000",
+        eligible_community_vnd: "50000000",
+        matched_commitment_vnd: "50000000",
+        remaining_cap_vnd: "0",
+      })
+    )!
     const mixed = computePublicCsrShowcase([
       {
         campaign: {
@@ -745,7 +808,7 @@ describe("batch sponsor match badges & live CSR showcase (DOS/Give#901)", () => 
           status: "live",
           organizer: null,
         },
-        matches: [exhaustedActive],
+        matches: [newerExhaustedActive],
       },
       {
         campaign: {
@@ -756,10 +819,16 @@ describe("batch sponsor match badges & live CSR showcase (DOS/Give#901)", () => 
           status: "live",
           organizer: null,
         },
-        matches: [{ ...exhaustedActive, campaign_id: "camp-mixed" }, openActive],
+        matches: [{ ...newerExhaustedActive, campaign_id: "camp-mixed" }, openActive],
       },
     ])
     expect(mixed.totals.matchedCampaignCount).toBe(2)
     expect(mixed.totals.activeCampaignCount).toBe(1)
+    expect(mixed.totals.totalMatchCapVnd).toBe(130_000_000)
+    expect(mixed.totals.totalOpenCommitmentVnd).toBe(110_000_000)
+    expect(mixed.totals.totalVerifiedMatchedVnd).toBe(0)
+    expect(mixed.campaigns.map((c) => c.slug)).toEqual(["con-han-muc-doi-ung", "het-han-muc-doi-ung"])
+    expect(mixed.campaigns[0].primaryMatch.id).toBe(openActive.id)
+    expect(mixed.campaigns[1].primaryMatch.id).toBe(newerExhaustedActive.id)
   })
 })

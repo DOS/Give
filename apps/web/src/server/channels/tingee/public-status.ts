@@ -2,22 +2,27 @@ import "server-only"
 
 import type { Db } from "@/lib/campaigns"
 
+import { isTingeeLinkableBankBin } from "./banks"
 import { isTingeeConfigured } from "./config"
+import { getPublicTingeeRealtimeSummary } from "./public-copy"
 
 /**
- * Server-only public realtime reconciliation status lookups (DOS/Give#879).
+ * Server-only public realtime reconciliation status lookups (DOS/Give#879, DOS/Give#934).
  *
  * Security & Safe Mode invariants:
  * - Zero DB migrations: queries existing `give.account_bindings` (`released_at IS NULL`)
  *   and `give.tingee_links` (`status = 'active'`) with explicit minimal columns ONLY
- *   (`campaign_id`, `receiving_account_id`). NEVER selects `*`, `session_nonce`,
- *   `account_number`, `va_account_number`, or raw Tingee metadata.
+ *   (`campaign_id`, `receiving_account_id`, `bank_bin`). NEVER selects `*`,
+ *   `session_nonce`, `account_number`, `va_account_number`, or raw Tingee metadata.
+ * - Verifies that the active link's `bank_bin` is included in the runtime enabled
+ *   `TINGEE_ENABLED_BANKS` BIN set (`getPublicTingeeRealtimeSummary()`).
  * - Callers MUST only pass campaign IDs already authorized as public (e.g. from
  *   `listPublicCampaigns` or `getCampaignBySlug` + `isPublicStatus`).
  * - Returns ONLY `Set<string>` of public campaign IDs (or `boolean`) — zero PII or
  *   raw account identifiers ever cross to client components.
- * - Safe Mode (`!isTingeeConfigured()`), pre-migration schema errors (`42P01`,
- *   `PGRST205`), and any DB/network error fail closed cleanly (`new Set()` / `false`).
+ * - Safe Mode (`!isTingeeConfigured()`), missing/excluded `bank_bin`, pre-migration
+ *   schema errors (`42P01`, `PGRST205`), and any DB/network error fail closed cleanly
+ *   (`new Set()` / `false`).
  */
 
 export const PUBLIC_REALTIME_LOOKUP_CHUNK_SIZE = 100
@@ -27,6 +32,8 @@ const PRE_MIGRATION_TABLE_CODES = new Set(["42P01", "PGRST205"])
 export interface PublicRealtimeLookupOptions {
   /** Override Tingee configuration check (defaults to `isTingeeConfigured`). */
   isConfigured?: () => boolean
+  /** Override runtime enabled Tingee bank BINs (defaults to `getPublicTingeeRealtimeSummary()`). */
+  enabledBankBins?: ReadonlySet<string>
   /** Override PostgREST `.in(...)` chunk size (defaults to 100). */
   chunkSize?: number
 }
@@ -64,11 +71,31 @@ function normalizeChunkSize(raw: number | undefined): number {
   return Math.max(1, Math.floor(raw))
 }
 
+function resolveEnabledBankBins(override?: ReadonlySet<string>): ReadonlySet<string> {
+  if (override !== undefined) {
+    const normalized = new Set<string>()
+    for (const raw of override) {
+      const trimmed = typeof raw === "string" ? raw.trim() : ""
+      if (trimmed !== "" && isTingeeLinkableBankBin(trimmed)) {
+        normalized.add(trimmed)
+      }
+    }
+    return normalized
+  }
+
+  const summary = getPublicTingeeRealtimeSummary()
+  if (!summary.isRealtimeEnabled) {
+    return new Set<string>()
+  }
+  return new Set(summary.enabledBanks.map((bank) => bank.bankBin))
+}
+
 /**
  * Returns the subset of caller-supplied public `campaignIds` whose currently
  * active receiving account binding (`released_at IS NULL`) has an active Tingee
- * link (`status = 'active'`). Fails closed to an empty set on Safe Mode,
- * pre-migration `42P01`/`PGRST205`, or any DB error.
+ * link (`status = 'active'`) whose `bank_bin` is enabled in runtime
+ * `TINGEE_ENABLED_BANKS`. Fails closed to an empty set on Safe Mode,
+ * missing/excluded BIN, pre-migration `42P01`/`PGRST205`, or any DB error.
  */
 export async function listRealtimeCampaignIds(
   service: Db,
@@ -77,6 +104,11 @@ export async function listRealtimeCampaignIds(
 ): Promise<Set<string>> {
   const checkConfigured = options.isConfigured ?? isTingeeConfigured
   if (!checkConfigured()) {
+    return new Set<string>()
+  }
+
+  const enabledBankBins = resolveEnabledBankBins(options.enabledBankBins)
+  if (enabledBankBins.size === 0) {
     return new Set<string>()
   }
 
@@ -137,7 +169,7 @@ export async function listRealtimeCampaignIds(
     for (const accountChunk of chunkArray(accountIds, chunkSize)) {
       const { data, error } = await service
         .from("tingee_links")
-        .select("receiving_account_id")
+        .select("receiving_account_id, bank_bin")
         .in("receiving_account_id", accountChunk)
         .eq("status", "active")
 
@@ -151,7 +183,8 @@ export async function listRealtimeCampaignIds(
         if (!isPlainRecord(raw)) continue
         if (raw.status !== undefined && raw.status !== "active") continue
         const accountId = typeof raw.receiving_account_id === "string" ? raw.receiving_account_id.trim() : ""
-        if (!accountId) continue
+        const bankBin = typeof raw.bank_bin === "string" ? raw.bank_bin.trim() : ""
+        if (!accountId || !bankBin || !enabledBankBins.has(bankBin)) continue
         const linkedCampaigns = campaignsByAccount.get(accountId)
         if (!linkedCampaigns) continue
         for (const campaignId of linkedCampaigns) {

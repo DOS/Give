@@ -673,7 +673,7 @@ describe("PledgePaymentPage live status & realtime <60s vs statement copy (DOS/G
       }
       if (call.target === "tingee_links") {
         return {
-          data: options.hasActiveTingeeLink ? [{ receiving_account_id: "acct-realtime-1" }] : [],
+          data: options.hasActiveTingeeLink ? [{ receiving_account_id: "acct-realtime-1", bank_bin: "970416" }] : [],
         }
       }
       return undefined

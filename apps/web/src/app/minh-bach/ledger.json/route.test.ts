@@ -335,7 +335,7 @@ describe("GET /minh-bach/ledger.json (DOS/Give#429)", () => {
       }
       if (call.target === "tingee_links") {
         return {
-          data: [{ receiving_account_id: "acct-rt-secret-id" }],
+          data: [{ receiving_account_id: "acct-rt-secret-id", bank_bin: "970416" }],
         }
       }
       return { data: [] }

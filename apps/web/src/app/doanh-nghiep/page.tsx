@@ -353,24 +353,36 @@ function CsrShowcaseCampaignCard({ item }: { item: PublicCsrShowcaseCampaign }) 
   const { primaryMatch } = item
   const statusMeta = sponsorMatchStatusMeta(primaryMatch.status)
   const ratioLabel = formatSponsorMatchRatio(primaryMatch.ratio_num, primaryMatch.ratio_den)
-  const isFulfilled = primaryMatch.status === "fulfilled"
+  const verifiedAmountVnd = primaryMatch.status === "fulfilled" ? primaryMatch.verified_amount_vnd : null
+  const isFulfilled = verifiedAmountVnd !== null
+  const isUnreconciledFulfilled = primaryMatch.status === "fulfilled" && !isFulfilled
+  const isExhaustedActive = primaryMatch.status === "active" && primaryMatch.remaining_cap_vnd <= 0
+  const badgeTone = isExhaustedActive ? "neutral" : isUnreconciledFulfilled ? "warning" : statusMeta.tone
+  const badgeLabel = isExhaustedActive
+    ? "Đã chạm trần đối ứng"
+    : isUnreconciledFulfilled
+      ? "Chờ đối soát"
+      : statusMeta.shortLabel
   const showsRemainingCap = primaryMatch.status === "active" || primaryMatch.status === "paused"
-  const progressStatusLabel =
-    primaryMatch.status === "fulfilled"
-      ? "đã đối soát"
+  const progressStatusLabel = isFulfilled
+    ? "đã đối soát"
+    : isUnreconciledFulfilled
+      ? "chờ đối soát"
       : primaryMatch.status === "paused"
         ? "tạm dừng đối ứng"
         : primaryMatch.status === "closed_pending_transfer"
           ? "đã chốt, chờ chuyển khoản"
-          : "đang đối ứng"
-  const progressValue = isFulfilled ? (primaryMatch.verified_amount_vnd ?? 0) : primaryMatch.matched_commitment_vnd
+          : isExhaustedActive
+            ? "đã chạm trần đối ứng"
+            : "đang đối ứng"
+  const progressValue = isFulfilled ? verifiedAmountVnd : primaryMatch.matched_commitment_vnd
   const matchPercent = progressPercent(progressValue, primaryMatch.match_cap_vnd)
 
   return (
     <article data-csr-showcase-card className="row-span-4 grid min-w-0 grid-rows-subgrid gap-y-0 card p-4 sm:p-6">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={statusMeta.tone}>{statusMeta.shortLabel}</Badge>
+          <Badge tone={badgeTone}>{badgeLabel}</Badge>
           <Badge tone="brand" icon={<SparkIcon width={14} height={14} className="shrink-0" />}>
             {`Đối ứng ${ratioLabel}`}
           </Badge>

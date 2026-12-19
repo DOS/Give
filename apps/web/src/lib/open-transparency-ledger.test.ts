@@ -808,7 +808,7 @@ describe("M2 <60s realtime coverage in open-transparency-ledger (DOS/Give#893)",
       }
       if (call.target === "tingee_links") {
         return {
-          data: [{ receiving_account_id: "acct-1" }],
+          data: [{ receiving_account_id: "acct-1", bank_bin: "970416" }],
         }
       }
       return { data: [] }

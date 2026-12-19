@@ -858,7 +858,7 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216 & #820)", () =>
           return { data: [{ campaign_id: CAMPAIGN, receiving_account_id: ACC_ID }] }
         }
         if (call.target === "tingee_links") {
-          return { data: [{ receiving_account_id: ACC_ID }] }
+          return { data: [{ receiving_account_id: ACC_ID, bank_bin: "970416" }] }
         }
         return undefined
       }
