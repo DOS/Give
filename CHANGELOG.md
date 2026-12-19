@@ -12,6 +12,58 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v61 (2026-12-20)
+
+Changes on `dev` since Give v60 (`07c96f61`, `/admin/emails` onboarding email
+deliverability summary, 1-click kind filter chips & safe read-only template
+preview, first-time organizer progressive-disclosure `<InfoTip>` polish on
+`/tao-chien-dich` & `/me/accounts`, and Give v60 LIVE + `DOS/DOS.Me#3060` LIVE
+docs sync — pure app-layer & docs release, `0` new database migrations, `0` new
+required environment variables, `$0` Vercel AI Gateway spend, `6,829/6,829`
+Vitest tests across `582` files):
+
+- `/admin/emails` Onboarding Email Deliverability Summary, 1-Click Kind Filter
+  Chips & Collapsible Read-Only Template Preview (`#968` / `#972`, `96668c45`):
+  adds `ONBOARDING_EMAIL_KINDS`, `ONBOARDING_EMAIL_LABELS`, and
+  `computeOnboardingEmailSummary()` in
+  `apps/web/src/lib/admin-ops-health-workbench.ts` to aggregate `give_welcome`
+  and `organizer_welcome` deliverability stats (`sent`, `pendingRetrying`,
+  `held`, `retrying`, `dead`, `actionable`) strictly from already-fetched
+  `workbench.items` (`0` extra database queries, with honest truncation
+  indicators `≥ N` / `"Không có trong tập tải"` when queue loads are capped);
+  adds `"server-only"` `apps/web/src/app/admin/emails/onboarding-preview.ts`
+  (`buildOnboardingEmailPreviews`, `SAMPLE_ONBOARDING_DISPLAY_NAME`,
+  `makePreviewHtmlReadOnly` disabling link clicks via CSS while preserving
+  scrolling) rendering live `renderEmail()` output with fixed non-PII sample
+  data and empty `to_email`; and updates `apps/web/src/app/admin/emails/page.tsx`
+  and `AdminEmailsWorkbench.tsx` with onboarding summary cards, 1-click kind
+  filter chips (`give_welcome` & `organizer_welcome`), and a collapsible
+  read-only template preview (`<iframe sandbox="" srcDoc={...}
+referrerPolicy="no-referrer" />` + collapsible plain text fallback) behind
+  the existing strict `isAdminOnlyStrict(dbAs(session.accessToken))` RBAC gate
+  (`0` `dbService()` calls before admin verification; `6,829/6,829` Vitest tests
+  across `582` files).
+- First-Time Organizer Progressive-Disclosure `<InfoTip>` Polish on
+  `/tao-chien-dich` & `/me/accounts` (`#969` / `#971`, `c445cf7a`): adds
+  `buildFirstAccountInfoCopy(realtimeSummary)` in
+  `apps/web/src/app/me/accounts/AccountReadinessChecklist.tsx` (Safe-Mode clean,
+  zero hardcoded bank counts, referencing runtime-enabled `<60s` banks and
+  `BANKS.length` NAPAS banks alongside the one-time 3-step organizer welcome
+  email from `Give <no-reply@give.vn>`) attached to Step 1 (`declare_account`)
+  and reused beside the `"Khai báo tài khoản"` submit action in
+  `apps/web/src/app/me/accounts/page.tsx`; and adds progressive-disclosure
+  `<InfoTip>` copy beside the launch/submit actions in
+  `apps/web/src/app/tao-chien-dich/PublicLaunchStepPreview.tsx`
+  (`public_launch_next_steps_info`) and `StartCampaignForm.tsx`
+  (`start_campaign_next_steps_info`) clarifying private draft mode and the
+  one-time 3-step organizer guide email from `Give <no-reply@give.vn>` (separate
+  from the DOS.ID registration email).
+- Give v60 LIVE + `DOS/DOS.Me#3060` LIVE Docs Sync (`#967` / `#970`,
+  `d8c03140`): syncs `CHANGELOG.md`, `docs/Platform-Roadmap.md`, and
+  `docs/Give-Technical-Design.md` (Section 7) through Give v60 (`PR #966`,
+  `91217b2c`) and companion DB migration `DOS/DOS.Me#3060` (`PR #3063`,
+  `d887471b`) LIVE on Production (`https://give.vn`).
+
 ### Give v60 (2026-12-19)
 
 Changes on `dev` since Give v59 (`a6cfae6a`, dedicated Give.vn onboarding
@@ -5878,3 +5930,26 @@ tự động <60 giây"` trust badges on `/chien-dich`, `/chien-dich/[slug]`, an
   Next.js 16 `after()` + `dbAs(token)` RPC triggers in `auth/callback`,
   `/tao-chien-dich`, and `/me/accounts`, plus `proxy.test.ts` 15s timeout flake
   fix, `#962` / `PR #965`, `07c96f61`).
+
+- **Give v61 (`#967`–`#969`, `/admin/emails` Onboarding Email Summary, 1-Click
+  Kind Filters & Safe Read-Only Preview, First-Time Organizer `<InfoTip>`
+  Polish on `/tao-chien-dich` & `/me/accounts`, and Give v60 LIVE Docs Sync):**
+  Give `main` merged `dev` through `PR #973` (merge commit
+  `a182d71e4552399d311faf879b2bd20759975973`, `dev` `96668c45`, Vercel
+  Production deployment `dpl_AbtQ6uhFNdZpYtX8gGYazThduqTm` at
+  `https://give-e49kvrtnx-metados.vercel.app` in `sin1`, `● Ready`, 1m25s,
+  aliased to `https://give.vn`, `0` new DB migrations, `0` new required
+  environment variables, `$0` Vercel AI Gateway spend, `6,829/6,829` Vitest
+  tests across `582` files, live smoke test verified on `https://give.vn`
+  including unauthenticated `/admin/emails` RBAC gate, unsigned Tingee webhook
+  HTTP `401`, and unauthenticated donation status HTTP `404`, `2026-12-20`;
+  rollback target Give v60 `dpl_5nejgQQgHzgMQvJYsUQGp4wkxpKe` / `91217b2c`),
+  deploying Give v60 LIVE + `DOS/DOS.Me#3060` LIVE docs sync (`#967` /
+  `PR #970`, `d8c03140`), first-time organizer progressive-disclosure
+  `<InfoTip>` polish on `/tao-chien-dich` & `/me/accounts` (`#969` / `PR #971`,
+  `c445cf7a`), and `/admin/emails` onboarding email deliverability summary
+  (`give_welcome` & `organizer_welcome`), 1-click kind filter chips (`0` extra
+  DB queries, strict `isAdminOnlyStrict` RBAC), and collapsible `"server-only"`
+  read-only template preview (`<iframe sandbox="" srcDoc={...}
+referrerPolicy="no-referrer" />` + plain text fallback, `#968` / `PR #972`,
+  `96668c45`).
