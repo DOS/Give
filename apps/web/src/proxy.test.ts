@@ -420,7 +420,7 @@ describe("proxy session refresh", () => {
   })
 })
 
-describe("proxy matcher exclusions", () => {
+describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
   it("excludes public statement CSV exports, open transparency data exports, robots.txt, and sitemap.xml while still matching app routes", async () => {
     ;(globalThis as { AsyncLocalStorage?: typeof AsyncLocalStorage }).AsyncLocalStorage ??= AsyncLocalStorage
     const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server")

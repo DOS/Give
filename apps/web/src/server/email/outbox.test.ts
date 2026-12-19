@@ -117,6 +117,59 @@ describe("sendDueEmails", () => {
     expect(sent[0].headers["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click")
   })
 
+  it("renders and delivers transactional give_welcome and organizer_welcome without List-Unsubscribe (DOS/Give#962)", async () => {
+    claims = [
+      [
+        row(28, {
+          kind: "give_welcome",
+          category: "transactional",
+          to_email: "donor@example.com",
+          payload: {},
+          idempotency_key: "give_welcome:user-1",
+        }),
+        row(29, {
+          kind: "organizer_welcome",
+          category: "transactional",
+          to_email: "organizer@example.com",
+          payload: { display_name: "Quỹ Ánh Sáng" },
+          idempotency_key: "organizer_welcome:user-1",
+        }),
+      ],
+    ]
+    const outcome = await sendDueEmails(fakeDb(handler, calls) as never, transport, OPTIONS)
+    expect(outcome).toEqual({ claimed: 2, sent: 2, retrying: 0, held: 0, dead: 0, stale: 0, released: 0 })
+    expect(sent).toHaveLength(2)
+
+    expect(sent[0]).toMatchObject({
+      from: OPTIONS.from,
+      to: "donor@example.com",
+      subject: "Chào mừng bạn đến với Give.vn",
+      idempotencyKey: "give_welcome:user-1",
+    })
+    expect(sent[0].headers["List-Unsubscribe"]).toBeUndefined()
+    expect(sent[0].headers["List-Unsubscribe-Post"]).toBeUndefined()
+    expect(sent[0].text).toContain("https://give.vn/chien-dich")
+    expect(sent[0].text).toContain("Bạn nhận email này một lần duy nhất vì bạn vừa đăng nhập lần đầu vào Give.vn.")
+
+    expect(sent[1]).toMatchObject({
+      from: OPTIONS.from,
+      to: "organizer@example.com",
+      subject: "Hướng dẫn bắt đầu tổ chức chiến dịch trên Give.vn",
+      idempotencyKey: "organizer_welcome:user-1",
+    })
+    expect(sent[1].headers["List-Unsubscribe"]).toBeUndefined()
+    expect(sent[1].headers["List-Unsubscribe-Post"]).toBeUndefined()
+    expect(sent[1].text).toContain("Xin chào Quỹ Ánh Sáng,")
+    expect(sent[1].text).toContain("https://give.vn/me/campaigns")
+    expect(sent[1].text).toContain(
+      "Bạn nhận email này một lần duy nhất vì bạn vừa bắt đầu tổ chức chiến dịch trên Give.vn."
+    )
+    expect(completes()).toMatchObject([
+      { p_id: row(28).id, p_ok: true },
+      { p_id: row(29).id, p_ok: true },
+    ])
+  })
+
   describe("monthly plan reminders (DOS/Give#276)", () => {
     const STOP = "cd".repeat(32)
     const SECRET = "test-secret-at-least-16"

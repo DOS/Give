@@ -10,6 +10,7 @@ import { dbErrorMessage, done, fail, type ActionResult } from "@/lib/errors"
 import { uniqueSlug } from "@/lib/slug"
 import { dbAs } from "@/lib/supabase"
 import { firstError, formFields, newCampaignSchema, organizerSchema } from "@/lib/validation"
+import { scheduleOrganizerWelcomeEmail } from "@/server/email/onboarding"
 
 const SIGNED_OUT = "Phiên đăng nhập đã hết. Hãy đăng nhập lại."
 
@@ -136,5 +137,6 @@ export async function createCampaign(_state: ActionResult, form: FormData): Prom
   }
 
   revalidatePath("/me/campaigns")
+  scheduleOrganizerWelcomeEmail(session.accessToken)
   redirect(`/me/campaigns/${id}`)
 }

@@ -9,6 +9,7 @@ const ACCOUNT = "44444444-4444-4444-8444-444444444444"
 const OTHER_ACCOUNT = "55555555-5555-4555-8555-555555555555"
 const CAMPAIGN = "22222222-2222-4222-8222-222222222222"
 
+const afterTasks = vi.hoisted(() => [] as Array<() => Promise<unknown> | unknown>)
 const state = vi.hoisted(() => ({
   userHandler: (() => undefined) as Handler,
   serviceHandler: (() => undefined) as Handler,
@@ -17,6 +18,15 @@ const state = vi.hoisted(() => ({
 }))
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
+vi.mock("next/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/server")>()
+  return {
+    ...actual,
+    after: vi.fn((task: () => Promise<unknown> | unknown) => {
+      afterTasks.push(task)
+    }),
+  }
+})
 vi.mock("@/lib/auth/session", () => ({
   getSession: vi.fn(async () => ({ user: { id: USER, email: null, name: null }, accessToken: "token" })),
 }))
@@ -91,6 +101,7 @@ function bindReads({
 }
 
 beforeEach(() => {
+  afterTasks.length = 0
   state.userCalls.length = 0
   state.serviceCalls.length = 0
   state.userHandler = () => undefined
@@ -176,6 +187,41 @@ describe("registerAccount", () => {
     const result = await registerAccount(null, registerForm())
     expect(result?.ok).toBe(false)
     expect(result?.message).toContain("3 tài khoản chờ xác minh")
+  })
+
+  it("schedules non-blocking organizer_welcome via after() and dbAs() on registerAccount success without touching dbService (DOS/Give#962)", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      state.userHandler = (call) => {
+        if (call.target === "rpc:enqueue_organizer_welcome_email") {
+          return { error: { code: "PGRST202", message: "not yet migrated" } }
+        }
+        return registerReads()(call)
+      }
+      state.serviceHandler = () => ({ data: [{ receiving_account_id: ACCOUNT, verification_code: "XM2345678" }] })
+
+      const result = await registerAccount(null, registerForm())
+      expect(result?.ok).toBe(true)
+      expect(afterTasks).toHaveLength(1)
+      expect(state.userCalls.some((c) => c.target === "rpc:enqueue_organizer_welcome_email")).toBe(false)
+
+      const serviceCountBefore = state.serviceCalls.length
+      await afterTasks[0]()
+      expect(state.serviceCalls).toHaveLength(serviceCountBefore)
+      const welcomeCall = state.userCalls.find((c) => c.target === "rpc:enqueue_organizer_welcome_email")
+      expect(welcomeCall).toBeDefined()
+      expect(op(welcomeCall, "abortSignal")?.[0]).toBeInstanceOf(AbortSignal)
+      expect(warnSpy).not.toHaveBeenCalled()
+
+      // Failed registration never schedules organizer_welcome.
+      afterTasks.length = 0
+      state.serviceHandler = () => ({ error: { code: "23505", message: "GIVE_ACCOUNT_ALREADY_REGISTERED" } })
+      const failed = await registerAccount(null, registerForm())
+      expect(failed?.ok).toBe(false)
+      expect(afterTasks).toHaveLength(0)
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 })
 

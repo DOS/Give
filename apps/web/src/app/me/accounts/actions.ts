@@ -41,6 +41,7 @@ import { TingeeApiError } from "@/server/channels/tingee/client"
 import { isTingeeBankEnabled, isTingeeConfigured, loadTingeeConfig } from "@/server/channels/tingee/config"
 import { startTingeeBankLinkSession, TingeeLinkError, unlinkOrganizerTingeeLink } from "@/server/channels/tingee/links"
 import { TingeeRpcError } from "@/server/channels/tingee/rpc"
+import { scheduleOrganizerWelcomeEmail } from "@/server/email/onboarding"
 
 /**
  * Organizer actions on receiving accounts.
@@ -111,6 +112,7 @@ export async function registerAccount(_state: ActionResult, form: FormData): Pro
 
   revalidatePath("/me/accounts")
   revalidatePath("/admin/accounts")
+  scheduleOrganizerWelcomeEmail(session.accessToken)
   return done("Đã khai báo tài khoản. Làm theo hướng dẫn chuyển khoản xác minh bên dưới.")
 }
 

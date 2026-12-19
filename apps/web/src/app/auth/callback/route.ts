@@ -14,6 +14,7 @@ import {
 import { exchangeCode, loadOidcConfig, tokenFailureLog, verifyIdToken } from "@/lib/auth/oidc"
 import { appOrigin } from "@/lib/auth/origin"
 import { safeReturnPath } from "@/lib/return-path"
+import { scheduleGiveWelcomeEmail } from "@/server/email/onboarding"
 
 export async function GET(request: NextRequest) {
   const { hostname, origin, searchParams } = request.nextUrl
@@ -41,6 +42,7 @@ export async function GET(request: NextRequest) {
     const tokens = await exchangeCode(cfg, code, verifier)
     if (!tokens.id_token || !tokens.refresh_token) return fail("tokens")
     await verifyIdToken(cfg, tokens.id_token, nonce)
+    scheduleGiveWelcomeEmail(tokens.access_token)
 
     const response = NextResponse.redirect(new URL(safeReturnPath(read(FLOW_RETURN)), request.url))
     response.headers.set("Cache-Control", "no-store")
