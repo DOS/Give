@@ -5,12 +5,13 @@ import {
   ONBOARDING_EMAIL_LABELS,
   type OnboardingEmailKind,
 } from "@/lib/admin-ops-health-workbench"
-import { DEFAULT_EMAIL_FROM, emailLinkOrigin } from "@/server/email/provider"
+import { DEFAULT_EMAIL_FROM, emailLinkOrigin, isSenderAddress } from "@/server/email/provider"
 import { renderEmail, type OutboxEmail } from "@/server/email/templates"
 
 /** Fixed non-PII sample display name used for the server-rendered organizer preview. */
 export const SAMPLE_ONBOARDING_DISPLAY_NAME = "Nguyễn Minh Anh"
 const DEFAULT_PREVIEW_ORIGIN = "https://give.vn"
+const READ_ONLY_PREVIEW_STYLE = "<style>a{pointer-events:none;cursor:default}</style>"
 
 const ONBOARDING_TRIGGER_SUMMARIES: Readonly<Record<OnboardingEmailKind, string>> = {
   give_welcome: "Gửi 1 lần sau khi tài khoản đăng nhập Give.vn lần đầu.",
@@ -51,6 +52,24 @@ function sampleOutboxEmail(kind: OnboardingEmailKind, sampleDisplayName: string)
 }
 
 /**
+ * Keeps links visible and scrolling enabled inside `<iframe sandbox="" srcDoc>`
+ * while preventing same-frame navigation into routes blocked by `X-Frame-Options: DENY`.
+ */
+function makePreviewHtmlReadOnly(html: string): string {
+  const headCloseIdx = html.indexOf("</head>")
+  if (headCloseIdx === -1) return `${READ_ONLY_PREVIEW_STYLE}${html}`
+  return `${html.slice(0, headCloseIdx)}${READ_ONLY_PREVIEW_STYLE}${html.slice(headCloseIdx)}`
+}
+
+function resolveDefaultFrom(): string {
+  const envFrom = process.env.EMAIL_FROM?.trim()
+  return envFrom && isSenderAddress(envFrom) ? envFrom : DEFAULT_EMAIL_FROM
+}
+
+let cachedPreviewKey: string | null = null
+let cachedPreviews: readonly OnboardingEmailPreview[] | null = null
+
+/**
  * Generates safe, read-only server-side previews for both Give.vn onboarding
  * email templates (`give_welcome` & `organizer_welcome`) using the live
  * `renderEmail()` renderer with fixed non-PII sample data (DOS/Give#968).
@@ -59,10 +78,15 @@ export function buildOnboardingEmailPreviews(
   options: BuildOnboardingPreviewOptions = {}
 ): readonly OnboardingEmailPreview[] {
   const origin = options.origin?.trim() || emailLinkOrigin() || DEFAULT_PREVIEW_ORIGIN
-  const from = options.from?.trim() || DEFAULT_EMAIL_FROM
+  const from = options.from?.trim() || resolveDefaultFrom()
   const sampleDisplayName = options.sampleDisplayName ?? SAMPLE_ONBOARDING_DISPLAY_NAME
 
-  return ONBOARDING_EMAIL_KINDS.map((kind) => {
+  const cacheKey = `${origin}\0${from}\0${sampleDisplayName}`
+  if (cachedPreviewKey === cacheKey && cachedPreviews) {
+    return cachedPreviews
+  }
+
+  const previews: readonly OnboardingEmailPreview[] = ONBOARDING_EMAIL_KINDS.map((kind) => {
     const rendered = renderEmail(sampleOutboxEmail(kind, sampleDisplayName), origin)
     return {
       kind,
@@ -70,8 +94,12 @@ export function buildOnboardingEmailPreviews(
       triggerSummary: ONBOARDING_TRIGGER_SUMMARIES[kind],
       from,
       subject: rendered.subject,
-      html: rendered.html,
+      html: makePreviewHtmlReadOnly(rendered.html),
       text: rendered.text,
     }
   })
+
+  cachedPreviewKey = cacheKey
+  cachedPreviews = previews
+  return previews
 }

@@ -297,12 +297,21 @@ describe("AdminEmailsPage (/admin/emails, DOS/Give#467)", () => {
     expect(state.dbServiceCalls).toBe(1)
     expect(state.serviceCalls).toHaveLength(8)
 
-    // Summary strip displays both onboarding kinds and their derived counts
+    // Summary strip displays both onboarding kinds and their derived counts (never fabricating "Đã gửi: 0")
     expect(html).toContain("Email chào mừng (Onboarding)")
     expect(html).toContain("Chào mừng Give.vn")
     expect(html).toContain("Hướng dẫn Người tổ chức")
     expect(html).toContain("2 chờ / thử lại")
     expect(html).toContain("1 lỗi (Dead)")
+    expect(html).not.toContain("<dt>Đã gửi:</dt>")
+
+    // Non-onboarding kind filter does not duplicate the clear-kind chip inside onboarding quick-filter group
+    const otherKindFiltered = await renderPage({ kind: "donation_received" })
+    expect(
+      otherKindFiltered.doc.querySelector(
+        '[aria-label="Lọc nhanh theo loại email chào mừng"] a[aria-label="Xóa lọc theo loại email"]'
+      )
+    ).toBeNull()
 
     // One-click filter chips link directly into the existing `kind` filter
     const giveChip = doc.querySelector('a[href="/admin/emails?kind=give_welcome"]')
@@ -367,11 +376,48 @@ describe("AdminEmailsPage (/admin/emails, DOS/Give#467)", () => {
     expect(plainBlocks).toHaveLength(2)
     expect(plainBlocks[0]?.textContent).toContain("Chào mừng bạn đến với Give.vn")
     expect(plainBlocks[1]?.textContent).toContain(SAMPLE_ONBOARDING_DISPLAY_NAME)
+
+    // Untruncated empty onboarding counts show honest "Không có mục cần chú ý" (never fabricating "Đã gửi: 0")
+    expect(html).toContain("Không có mục cần chú ý")
+    expect(html).not.toContain("<dt>Đã gửi:</dt>")
+  })
+
+  it("marks onboarding counts with ≥ and neutral badge when queue snapshot is truncated beyond OUTBOX_LIST_LIMIT", async () => {
+    state.serviceHandler = (call) => {
+      if (call.target !== "outbox") return { data: [], count: 0 }
+      const selectOpts = op(call, "select")?.[1] as { head?: boolean } | undefined
+      const eqStatus = call.ops.find(([name, col]) => name === "eq" && col === "status")?.[2]
+      if (selectOpts?.head) {
+        const map: Record<string, number> = { pending: 80, sending: 0, sent: 120, dead: 60, skipped: 0 }
+        return { count: map[String(eqStatus)] ?? 0 }
+      }
+      if (eqStatus === "dead") {
+        return {
+          data: [
+            makeOutboxRow({
+              id: DEAD_ID,
+              kind: "give_welcome",
+              status: "dead",
+              attempts: 7,
+              last_error: "550 Hard bounce",
+              dead_at: new Date().toISOString(),
+            }),
+          ],
+          count: 60, // > 1 loaded row -> truncated!
+        }
+      }
+      return { data: [], count: 0 }
+    }
+
+    const { html } = await renderPage()
+    expect(html).toContain("≥ 1 lỗi (Dead)")
+    expect(html).toContain("Chào mừng Give.vn (≥ 1)")
+    expect(html).toContain("Không có trong tập tải")
   })
 })
 
 describe("buildOnboardingEmailPreviews (server-side preview helper, DOS/Give#968)", () => {
-  it("escapes hostile HTML payloads in sample display_name and emits zero raw recipient PII", () => {
+  it("escapes hostile HTML payloads in sample display_name, keeps links read-only in iframe HTML, and emits zero raw recipient PII", () => {
     const xssPayload = "<script>alert(\"xss\")</script> & 'Minh'"
     const previews = buildOnboardingEmailPreviews({
       origin: "https://give.vn",
@@ -385,6 +431,7 @@ describe("buildOnboardingEmailPreviews (server-side preview helper, DOS/Give#968
     expect(welcome.from).toBe("Give <no-reply@give.vn>")
     expect(welcome.subject).toBe("Chào mừng bạn đến với Give.vn")
     expect(welcome.html).toContain("https://give.vn/chien-dich")
+    expect(welcome.html).toContain("<style>a{pointer-events:none;cursor:default}</style></head>")
     expect(welcome.text).toContain("https://give.vn/minh-bach")
 
     expect(organizer.kind).toBe("organizer_welcome")

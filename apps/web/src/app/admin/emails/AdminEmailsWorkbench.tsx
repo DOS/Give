@@ -57,14 +57,28 @@ function throttleBadge(status: AdminEmailWorkbenchData["summary"]["throttleStatu
   }
 }
 
-function onboardingStatusBadge(stat: OnboardingEmailKindStats) {
+function formatCappedCount(count: number, truncated: boolean): string {
+  return truncated && count > 0 ? `≥ ${COUNT.format(count)}` : COUNT.format(count)
+}
+
+function onboardingStatusBadge(
+  stat: OnboardingEmailKindStats,
+  {
+    deadTruncated,
+    pendingTruncated,
+    isTruncated,
+  }: { deadTruncated: boolean; pendingTruncated: boolean; isTruncated: boolean }
+) {
   if (stat.dead > 0) {
-    return <Badge tone="danger">{COUNT.format(stat.dead)} lỗi (Dead)</Badge>
+    return <Badge tone="danger">{formatCappedCount(stat.dead, deadTruncated)} lỗi (Dead)</Badge>
   }
   if (stat.pendingRetrying > 0) {
-    return <Badge tone="warning">{COUNT.format(stat.pendingRetrying)} chờ / thử lại</Badge>
+    return <Badge tone="warning">{formatCappedCount(stat.pendingRetrying, pendingTruncated)} chờ / thử lại</Badge>
   }
-  return <Badge tone="brand">Ổn định</Badge>
+  if (isTruncated) {
+    return <Badge tone="neutral">Không có trong tập tải</Badge>
+  }
+  return <Badge tone="brand">Không có mục cần chú ý</Badge>
 }
 
 /**
@@ -84,6 +98,10 @@ export function AdminEmailsWorkbench({
 }) {
   const { summary } = workbench
   const onboardingSummary = computeOnboardingEmailSummary(workbench.items)
+  const deadTruncated = workbench.deadTotal > workbench.deadLoadedCount
+  const pendingTruncated =
+    workbench.heldTotal > workbench.heldLoadedCount || workbench.retryingTotal > workbench.retryingLoadedCount
+  const isOnboardingFilterActive = filters.kind === "give_welcome" || filters.kind === "organizer_welcome"
   const hasFilters = hasActiveAdminEmailFilters(filters)
   const activeFilterCount = countActiveAdminEmailFilters(filters)
   const resetHref = adminEmailHref()
@@ -187,16 +205,17 @@ export function AdminEmailsWorkbench({
         </dl>
       </section>
 
-      <section aria-labelledby="onboarding-emails" className="min-w-0 space-y-4">
+      <section aria-labelledby="onboarding-emails" className="min-w-0 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <h2 id="onboarding-emails" className="text-h3 text-fg">
+            <h2 id="onboarding-emails" className="text-h2 text-fg">
               Email chào mừng (Onboarding)
             </h2>
             <InfoTip label="Giải thích số liệu và xem trước email chào mừng">
-              Số liệu được tổng hợp trực tiếp từ tập hàng chờ cần chú ý đã tải trên trang (tối đa{" "}
-              {COUNT.format(OUTBOX_LIST_LIMIT)} mục/nhóm, không phát sinh thêm truy vấn cơ sở dữ liệu). Phần xem trước
-              dùng dữ liệu mẫu cố định, chỉ đọc và không gửi email thật.
+              Thống kê chỉ tính trên tập hàng chờ cần chú ý đã tải trên trang (tối đa {COUNT.format(OUTBOX_LIST_LIMIT)}{" "}
+              mục/nhóm, không phát sinh thêm truy vấn cơ sở dữ liệu) nên không hiển thị số đã gửi riêng từng loại (xem
+              tổng đã gửi toàn hệ thống ở thẻ KPI phía trên). Phần xem trước chỉ đọc dùng dữ liệu mẫu cố định và không
+              gửi email thật.
             </InfoTip>
           </div>
 
@@ -215,11 +234,11 @@ export function AdminEmailsWorkbench({
               })
               return (
                 <TagLink key={stat.kind} href={href} current={active}>
-                  {stat.label} ({COUNT.format(stat.actionable)})
+                  {stat.label} ({formatCappedCount(stat.actionable, summary.isTruncated)})
                 </TagLink>
               )
             })}
-            {filters.kind !== "all" && (
+            {isOnboardingFilterActive && (
               <TagLink
                 href={adminEmailHref({ view: filters.view, kind: "all", q: filters.q, sort: filters.sort })}
                 aria-label="Xóa lọc theo loại email"
@@ -231,31 +250,47 @@ export function AdminEmailsWorkbench({
           </div>
         </div>
 
-        <dl className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
+        <ul className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
           {onboardingSummary.items.map((stat) => (
-            <div key={stat.kind} className="card p-4 sm:p-6">
+            <li key={stat.kind} className="card p-4 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <dt className="text-base font-semibold text-fg">{stat.label}</dt>
-                {onboardingStatusBadge(stat)}
+                <h3 className="text-base font-semibold text-fg">{stat.label}</h3>
+                {onboardingStatusBadge(stat, {
+                  deadTruncated,
+                  pendingTruncated,
+                  isTruncated: summary.isTruncated,
+                })}
               </div>
-              <dd className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted tabular-nums">
-                <span>
-                  Đã gửi: <strong className="font-semibold text-fg">{COUNT.format(stat.sent)}</strong>
-                </span>
-                <span>
-                  Chờ / thử lại: <strong className="font-semibold text-fg">{COUNT.format(stat.pendingRetrying)}</strong>
-                  {stat.held > 0 ? ` (giữ SES: ${COUNT.format(stat.held)})` : ""}
-                </span>
-                <span>
-                  Không gửi được:{" "}
-                  <strong className={stat.dead > 0 ? "font-semibold text-danger" : "font-semibold text-fg"}>
-                    {COUNT.format(stat.dead)}
-                  </strong>
-                </span>
-              </dd>
-            </div>
+              <dl className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted tabular-nums">
+                {stat.sent > 0 && (
+                  <div className="inline-flex items-baseline gap-1">
+                    <dt>Đã gửi:</dt>
+                    <dd className="font-semibold text-fg">{COUNT.format(stat.sent)}</dd>
+                  </div>
+                )}
+                <div className="inline-flex items-baseline gap-1">
+                  <dt>Cần chú ý:</dt>
+                  <dd className="font-semibold text-fg">{formatCappedCount(stat.actionable, summary.isTruncated)}</dd>
+                </div>
+                <div className="inline-flex items-baseline gap-1">
+                  <dt>Chờ / thử lại:</dt>
+                  <dd className="font-semibold text-fg">
+                    {formatCappedCount(stat.pendingRetrying, pendingTruncated)}
+                    {stat.held > 0 ? (
+                      <span className="font-normal text-muted"> (giữ SES: {COUNT.format(stat.held)})</span>
+                    ) : null}
+                  </dd>
+                </div>
+                <div className="inline-flex items-baseline gap-1">
+                  <dt>Không gửi được:</dt>
+                  <dd className={stat.dead > 0 ? "font-semibold text-danger" : "font-semibold text-fg"}>
+                    {formatCappedCount(stat.dead, deadTruncated)}
+                  </dd>
+                </div>
+              </dl>
+            </li>
           ))}
-        </dl>
+        </ul>
 
         {onboardingPreviews.length > 0 && (
           <details className="group">
@@ -615,7 +650,7 @@ function OnboardingEmailPreviewCard({ preview }: { preview: OnboardingEmailPrevi
           role="region"
           aria-label={`Nội dung văn bản thuần: ${preview.label}`}
           tabIndex={0}
-          className="mt-2 max-h-80 overflow-auto rounded bg-surface p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap text-fg"
+          className="mt-2 max-h-80 overflow-auto rounded-md bg-surface p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap text-fg"
         >
           {preview.text}
         </pre>
