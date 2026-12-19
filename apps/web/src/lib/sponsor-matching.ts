@@ -617,7 +617,7 @@ export function computePublicCsrShowcase(
       const sponsorKey = match.sponsor_name.trim().toLocaleLowerCase("vi-VN")
       if (sponsorKey) distinctSponsors.add(sponsorKey)
 
-      if (match.status === "active") {
+      if (match.status === "active" && match.remaining_cap_vnd > 0) {
         hasActive = true
       }
 

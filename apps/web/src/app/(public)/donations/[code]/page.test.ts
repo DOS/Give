@@ -435,3 +435,147 @@ describe("DonationPage printable verified reconciliation receipt (DOS/Give#395)"
     expect(html).not.toMatch(/\bVA\b/)
   })
 })
+
+describe("DonationPage Safe-Mode <60s auto-reconcile & public ledger verify link (DOS/Give#924)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  it("stays in Safe Mode with zero Tingee DB queries, honest statement copy while awaiting, and public verify link once received", async () => {
+    state.cookieMap.set("__Host-give_dn_GVABCDEFG", TOKEN)
+    const freshRow = guestRow({
+      status: "awaiting_transfer",
+      received_amount: 0,
+      created_at: new Date().toISOString(),
+    })
+    const base = state.serviceHandler
+    state.serviceHandler = (call) => (call.target === "contributions" ? { data: freshRow } : base(call))
+
+    const awaitingHtml = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+    expect(awaitingHtml).not.toContain("data-realtime-reconcile-badge")
+    expect(awaitingHtml).not.toContain("Đối soát tự động &lt;60 giây")
+    expect(awaitingHtml).toContain("nhập sao kê ngân hàng")
+    expect(awaitingHtml).not.toContain("Xem trên sao kê công khai →")
+    expect(state.serviceCalls.some((c) => c.target === "account_bindings" || c.target === "tingee_links")).toBe(false)
+
+    state.serviceCalls.length = 0
+    state.serviceHandler = base
+    const receivedHtml = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+    expect(receivedHtml).not.toContain("data-realtime-reconcile-badge")
+    expect(receivedHtml).toContain('href="/chien-dich/nuoi-em/sao-ke?q=GVABCDEFG"')
+    expect(receivedHtml).toContain("Xem trên sao kê công khai →")
+    expect(receivedHtml).toMatch(
+      /<a[^>]*min-h-11[^>]*print:hidden[^>]*href="\/chien-dich\/nuoi-em\/sao-ke\?q=GVABCDEFG"/
+    )
+    expect(state.serviceCalls.some((c) => c.target === "account_bindings" || c.target === "tingee_links")).toBe(false)
+  })
+
+  it("renders print:hidden RealtimeReconcileBadge with InfoTip and <60s guidance when Tingee realtime is active, leaking zero IDs or PII", async () => {
+    const ACC_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    const MERCHANT_ID = "987654321"
+    vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-test")
+    vi.stubEnv("TINGEE_MERCHANT_ID", MERCHANT_ID)
+    state.cookieMap.set("__Host-give_dn_GVABCDEFG", TOKEN)
+
+    const freshRow = guestRow({
+      status: "awaiting_transfer",
+      received_amount: 0,
+      created_at: new Date().toISOString(),
+    })
+    const base = state.serviceHandler
+    state.serviceHandler = (call) => {
+      if (call.target === "contributions") return { data: freshRow }
+      if (call.target === "account_bindings") {
+        return { data: [{ campaign_id: CAMPAIGN, receiving_account_id: ACC_ID }] }
+      }
+      if (call.target === "tingee_links") {
+        return { data: [{ receiving_account_id: ACC_ID, status: "active" }] }
+      }
+      return base(call)
+    }
+
+    const awaitingHtml = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+    expect(awaitingHtml).toContain('<div class="mb-3 print:hidden">')
+    expect(awaitingHtml).toContain("data-realtime-reconcile-badge")
+    expect(awaitingHtml).toContain("Đối soát tự động &lt;60 giây")
+    expect(awaitingHtml).toContain('aria-label="Giải thích về đối soát tự động dưới 60 giây"')
+    expect(awaitingHtml).toContain("xác nhận tự động trong &lt;60 giây")
+    expect(awaitingHtml).not.toContain("nhập sao kê ngân hàng")
+    expect(awaitingHtml).not.toContain("Xem trên sao kê công khai →")
+    // Zero internal IDs, merchant IDs, raw token, or guest PII exposed.
+    for (const secret of [
+      ACC_ID,
+      MERCHANT_ID,
+      TOKEN,
+      "Secret Donor",
+      "donor@example.com",
+      "Minh",
+      "Private donor message",
+    ]) {
+      expect(awaitingHtml).not.toContain(secret)
+    }
+
+    // Confirmed public donation keeps badge inside print:hidden wrapper and exposes the public ledger link.
+    state.serviceHandler = (call) => {
+      if (call.target === "account_bindings") {
+        return { data: [{ campaign_id: CAMPAIGN, receiving_account_id: ACC_ID }] }
+      }
+      if (call.target === "tingee_links") {
+        return { data: [{ receiving_account_id: ACC_ID, status: "active" }] }
+      }
+      return base(call)
+    }
+    const receivedHtml = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+    expect(receivedHtml).toContain('<div class="mb-3 print:hidden">')
+    expect(receivedHtml).toContain("data-realtime-reconcile-badge")
+    expect(receivedHtml).toContain('href="/chien-dich/nuoi-em/sao-ke?q=GVABCDEFG"')
+    expect(receivedHtml).toContain("Xem trên sao kê công khai →")
+    expect(receivedHtml).toContain("data-verified-receipt")
+    expect(receivedHtml).not.toContain(ACC_ID)
+    expect(receivedHtml).not.toContain(MERCHANT_ID)
+  })
+
+  it("fails closed to statement-import wording when Tingee lookup errors or has no active link", async () => {
+    vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-test")
+    vi.spyOn(console, "warn").mockImplementation(() => {})
+    state.cookieMap.set("__Host-give_dn_GVABCDEFG", TOKEN)
+
+    const freshRow = guestRow({
+      status: "awaiting_transfer",
+      received_amount: 0,
+      created_at: new Date().toISOString(),
+    })
+    const base = state.serviceHandler
+    state.serviceHandler = (call) => {
+      if (call.target === "contributions") return { data: freshRow }
+      if (call.target === "account_bindings") {
+        return { data: [{ campaign_id: CAMPAIGN, receiving_account_id: "acc-1" }] }
+      }
+      if (call.target === "tingee_links") {
+        return { error: { code: "42P01", message: "missing table" } }
+      }
+      return base(call)
+    }
+
+    const html = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+    expect(html).not.toContain("data-realtime-reconcile-badge")
+    expect(html).toContain("nhập sao kê ngân hàng")
+    expect(html).not.toContain("&lt;60 giây")
+  })
+
+  it("omits the public ledger verify link for non-public campaigns even when received", async () => {
+    state.cookieMap.set("__Host-give_dn_GVABCDEFG", TOKEN)
+    state.serviceHandler = (call) => {
+      if (call.target === "contributions") return { data: guestRow() }
+      if (call.target === "campaigns") return { data: { ...campaignRow(), status: "suspended" } }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+    expect(html).not.toContain("Xem trên sao kê công khai →")
+    expect(html).not.toContain("/chien-dich/nuoi-em/sao-ke")
+  })
+})

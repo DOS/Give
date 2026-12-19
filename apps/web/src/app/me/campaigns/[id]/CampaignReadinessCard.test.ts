@@ -100,4 +100,137 @@ describe("CampaignReadinessCard 4-stage stepper & checklist (DOS/Give#732)", () 
     const stageLinks = [...card.querySelectorAll("[data-readiness-stages] a")].map((a) => a.getAttribute("href"))
     expect(stageLinks).toEqual(["#content"])
   })
+
+  it("renders owner-only reconciliation mode guidance when an account is attached, and hides it for #264 co-organizers or unbound drafts (DOS/Give#925)", () => {
+    const readyCampaign = {
+      type: "give" as const,
+      title: "Xây thư viện vùng cao",
+      category_id: "cat-1",
+      summary: "Trang bị tủ sách cho học sinh.",
+      story: "A".repeat(MIN_STORY_LENGTH),
+      beneficiary_name: "Điểm trường Bản Lác",
+      goal_amount: 50_000_000,
+      min_contribution: 20_000,
+      stretch_goal_amount: null,
+      starts_at: null,
+      ends_at: "2026-12-30T00:00:00.000Z",
+      cover_media_id: "media-1",
+      cover: { storage_path: "campaigns/c1/cover.webp" },
+    }
+    const boundReadiness = evaluateCampaignReadiness({
+      campaign: readyCampaign,
+      isOwner: true,
+      accounts: {
+        bound: { verification_status: "verified" },
+        boundUnusable: null,
+        submitBlocked: null,
+      },
+      now: NOW,
+    })
+
+    // 1. Owner + Tingee enabled + account realtime ready -> shows <RealtimeReconcileBadge /> & InfoTip, no /me/accounts link
+    const realtimeDoc = new Window().document
+    realtimeDoc.body.innerHTML = renderToStaticMarkup(
+      createElement(CampaignReadinessCard, {
+        readiness: boundReadiness,
+        isOwner: true,
+        reconciliationHint: { isRealtimeEnabled: true, isAccountRealtimeReady: true },
+      })
+    )
+    const realtimeHint = realtimeDoc.querySelector('[data-readiness-reconciliation-hint="realtime"]')
+    expect(realtimeHint).not.toBeNull()
+    expect(realtimeHint?.querySelector("[data-realtime-reconcile-badge]")?.textContent).toContain(
+      "Đối soát tự động <60 giây"
+    )
+    expect(realtimeHint?.querySelector("#readiness_reconciliation_tip")?.getAttribute("data-slot")).toBe(
+      "infotip-popover"
+    )
+    expect(realtimeHint?.querySelector("[data-readiness-reconciliation-accounts-link]")).toBeNull()
+    expect(realtimeDoc.querySelectorAll("#readiness .card")).toHaveLength(0)
+    expect(realtimeDoc.body.innerHTML).not.toContain("rounded-full")
+    expect(realtimeDoc.body.innerHTML).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue|amber|yellow)-/
+    )
+
+    // 2. Owner + Tingee enabled + account NOT realtime ready -> 47-bank statement hint + InfoTip + /me/accounts link
+    const upgradeDoc = new Window().document
+    upgradeDoc.body.innerHTML = renderToStaticMarkup(
+      createElement(CampaignReadinessCard, {
+        readiness: boundReadiness,
+        isOwner: true,
+        reconciliationHint: { isRealtimeEnabled: true, isAccountRealtimeReady: false },
+      })
+    )
+    const upgradeHint = upgradeDoc.querySelector('[data-readiness-reconciliation-hint="statement_upgradeable"]')
+    expect(upgradeHint).not.toBeNull()
+    expect(upgradeHint?.textContent).toContain("47 ngân hàng")
+    expect(upgradeHint?.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
+    expect(upgradeHint?.querySelector("#readiness_reconciliation_tip")?.getAttribute("data-slot")).toBe(
+      "infotip-popover"
+    )
+    const accountsLink = upgradeHint?.querySelector("[data-readiness-reconciliation-accounts-link]")
+    expect(accountsLink?.getAttribute("href")).toBe("/me/accounts")
+    expect(accountsLink?.className.split(/\s+/)).toContain("min-h-11")
+
+    // 3. Owner + Safe Mode (!isRealtimeEnabled) -> fails closed to 47-bank statement only, zero <60s or /me/accounts CTA
+    for (const isAccountRealtimeReady of [false, true]) {
+      const safeDoc = new Window().document
+      safeDoc.body.innerHTML = renderToStaticMarkup(
+        createElement(CampaignReadinessCard, {
+          readiness: boundReadiness,
+          isOwner: true,
+          reconciliationHint: { isRealtimeEnabled: false, isAccountRealtimeReady },
+        })
+      )
+      const safeHint = safeDoc.querySelector('[data-readiness-reconciliation-hint="statement_only"]')
+      expect(safeHint).not.toBeNull()
+      expect(safeHint?.textContent).toContain("47 ngân hàng")
+      expect(safeHint?.textContent).not.toContain("<60 giây")
+      expect(safeHint?.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
+      expect(safeHint?.querySelector("[data-readiness-reconciliation-accounts-link]")).toBeNull()
+      expect(safeHint?.querySelector("#readiness_reconciliation_tip")?.getAttribute("data-slot")).toBe(
+        "infotip-popover"
+      )
+    }
+
+    // 4. Owner with NO bound account -> omits reconciliation hint completely
+    const unboundReadiness = evaluateCampaignReadiness({
+      campaign: readyCampaign,
+      isOwner: true,
+      accounts: {
+        bound: null,
+        boundUnusable: null,
+        submitBlocked: "Chưa gắn tài khoản.",
+      },
+      now: NOW,
+    })
+    const unboundDoc = new Window().document
+    unboundDoc.body.innerHTML = renderToStaticMarkup(
+      createElement(CampaignReadinessCard, {
+        readiness: unboundReadiness,
+        isOwner: true,
+        reconciliationHint: { isRealtimeEnabled: true, isAccountRealtimeReady: false },
+      })
+    )
+    expect(unboundDoc.querySelector("[data-readiness-reconciliation-hint]")).toBeNull()
+
+    // 5. #264 co-organizer (isOwner === false) -> strictly hides reconciliation hint even if caller passes one
+    const editorReadiness = evaluateCampaignReadiness({
+      campaign: readyCampaign,
+      isOwner: false,
+      accounts: null,
+      now: NOW,
+    })
+    const editorDoc = new Window().document
+    editorDoc.body.innerHTML = renderToStaticMarkup(
+      createElement(CampaignReadinessCard, {
+        readiness: editorReadiness,
+        isOwner: false,
+        reconciliationHint: { isRealtimeEnabled: true, isAccountRealtimeReady: true },
+      })
+    )
+    expect(editorDoc.querySelector("[data-readiness-reconciliation-hint]")).toBeNull()
+    expect(editorDoc.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
+    expect(editorDoc.querySelector('a[href="/me/accounts"]')).toBeNull()
+  })
 })

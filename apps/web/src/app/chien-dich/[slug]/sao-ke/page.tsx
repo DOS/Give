@@ -17,7 +17,7 @@ import { StatementAiSummaryCard } from "@/components/statement/StatementAiSummar
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { CloseIcon, DownloadIcon, SearchIcon, ShieldIcon } from "@/components/ui/icons"
+import { CheckBadgeIcon, CloseIcon, DownloadIcon, SearchIcon, ShieldIcon } from "@/components/ui/icons"
 import { FilterNav, TabNav } from "@/components/ui/Tabs"
 import { TagLink } from "@/components/ui/Tag"
 import { listPublicAccountChanges } from "@/lib/account-swaps"
@@ -29,6 +29,7 @@ import { csvFilenameSlug } from "@/lib/csv"
 import { sanitizeDecree93Origin } from "@/lib/decree-93-report"
 import { formatDate, formatDateTime, formatVnd } from "@/lib/format"
 import { SLUG_PATTERN } from "@/lib/slug"
+import { listPublicCampaignSponsorMatches, type PublicCampaignSponsorMatch } from "@/lib/sponsor-matching"
 import {
   categoryLabel,
   countActiveStatementFilters,
@@ -200,21 +201,34 @@ export default async function StatementPage({
   const activeSearchCount = countActiveStatementFilters({ milestone, category, from, to, q })
   const hasAnyFilter = filter !== "all" || activeSearchCount > 0
 
-  const [totals, { rows, total }, session, accountChanges, milestones, breakdownRows, organizer, isRealtimeReconciled] =
-    await Promise.all([
-      getMoneyTotals(db, campaign.id),
-      listStatement(db, campaign.id, filter, page, activeFilters),
-      getSession(),
-      // A failed read hides the notice rather than the statement.
-      listPublicAccountChanges(db, campaign.id).catch(() => []),
-      listMilestones(db, campaign.id).catch(() => [] as Milestone[]),
-      // Fail-open: a breakdown loader error hides the breakdown card without breaking the statement.
-      fetchStatementBreakdownRows(db, campaign.id).catch(() => null),
-      // Fail-open: public organizer card enriches the A4 verification letterhead without blocking statement reads.
-      getPublicOrganizer(db, campaign.id).catch(() => null),
-      // Fail-closed realtime (<60s) reconciliation status for this already-authorized public campaign (DOS/Give#879).
-      loadCampaignRealtimeReconcile(campaign.id),
-    ])
+  const [
+    totals,
+    { rows, total },
+    session,
+    accountChanges,
+    milestones,
+    breakdownRows,
+    organizer,
+    isRealtimeReconciled,
+    sponsorMatches,
+  ] = await Promise.all([
+    getMoneyTotals(db, campaign.id),
+    listStatement(db, campaign.id, filter, page, activeFilters),
+    getSession(),
+    // A failed read hides the notice rather than the statement.
+    listPublicAccountChanges(db, campaign.id).catch(() => []),
+    listMilestones(db, campaign.id).catch(() => [] as Milestone[]),
+    // Fail-open: a breakdown loader error hides the breakdown card without breaking the statement.
+    fetchStatementBreakdownRows(db, campaign.id).catch(() => null),
+    // Fail-open: public organizer card enriches the A4 verification letterhead without blocking statement reads.
+    getPublicOrganizer(db, campaign.id).catch(() => null),
+    // Fail-closed realtime (<60s) reconciliation status for this already-authorized public campaign (DOS/Give#879).
+    loadCampaignRealtimeReconcile(campaign.id),
+    // Fail-closed: public corporate sponsor matching rounds for `give` campaigns only via anonymous db (DOS/Give#926).
+    campaign.type === "give"
+      ? listPublicCampaignSponsorMatches(db, campaign.id).catch(() => [] as PublicCampaignSponsorMatch[])
+      : Promise.resolve([] as PublicCampaignSponsorMatch[]),
+  ])
   if (!totals) notFound()
   const breakdown = breakdownRows
     ? computeStatementBreakdown(breakdownRows.rows, milestones, {
@@ -316,6 +330,16 @@ export default async function StatementPage({
             <ShieldIcon aria-hidden />
             <span>Báo cáo NĐ 93 (A4/PDF)</span>
           </Link>
+          {sponsorMatches.length > 0 && (
+            <Link
+              href={`/chien-dich/${encodeURIComponent(campaign.slug)}/doi-ung`}
+              data-statement-csr-certificate-link
+              className={buttonClass({ variant: "secondary", size: "sm", className: "max-sm:min-h-11 print:hidden" })}
+            >
+              <CheckBadgeIcon aria-hidden />
+              <span>Chứng nhận CSR 1:1 (A4/PDF)</span>
+            </Link>
+          )}
           <a
             href={exportHref}
             download={`sao-ke-${safeSlug}.csv`}
@@ -573,6 +597,26 @@ export default async function StatementPage({
                 >
                   Thử từ khoá ngắn hơn, đổi khoảng ngày hoặc bỏ bớt bộ lọc.
                 </EmptyState>
+              ) : filter === "all" ? (
+                <div data-statement-empty-state>
+                  <EmptyState
+                    title="Chưa có giao dịch nào trong sao kê"
+                    action={
+                      campaign.status === "live" ? (
+                        <Link
+                          href={`/chien-dich/${campaign.slug}`}
+                          className={buttonClass({ variant: "secondary", className: "print:hidden" })}
+                        >
+                          Về trang chiến dịch để ủng hộ →
+                        </Link>
+                      ) : undefined
+                    }
+                  >
+                    {isRealtimeReconciled
+                      ? "Các khoản chuyển khoản VietQR đúng mã đối chiếu GV sẽ tự động hiện trên sao kê trong vòng <60 giây."
+                      : "Các giao dịch sẽ hiện công khai ngay khi người tổ chức tải lên sao kê ngân hàng của chiến dịch."}
+                  </EmptyState>
+                </div>
               ) : (
                 <p className="mt-6 text-muted">
                   {filter === "unexplained"

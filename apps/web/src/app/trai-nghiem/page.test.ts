@@ -227,15 +227,35 @@ describe("DemoPage (/trai-nghiem, DOS/Give#520, #536 & #761)", () => {
     }
   })
 
-  it("renders Safe Mode cleanly when TINGEE_ENABLED_BANKS is unset and reflects live enabled bank scope dynamically without hardcoded counts or leaked BINs (DOS/Give#912)", async () => {
-    // Safe Mode (default from beforeEach)
+  it("renders Safe Mode cleanly when TINGEE_ENABLED_BANKS is unset and reflects live enabled bank scope dynamically without hardcoded counts or leaked BINs (DOS/Give#912 & #923)", async () => {
+    // Safe Mode (default from beforeEach) — zero duplicated "sao kê" and zero "<60 giây" promises
     const safeMode = await renderDemoPage()
     const safeScope = safeMode.doc.querySelector("[data-demo-realtime-scope]")!
     expect(safeScope).not.toBeNull()
     expect(safeScope.textContent).toContain("Sao kê công khai · 47 ngân hàng NAPAS")
+    expect(safeScope.textContent).toContain(
+      "Chiến dịch thật đối soát sao kê CSV/Excel cho 47 ngân hàng NAPAS, không giữ tiền trung gian."
+    )
+    expect(safeScope.textContent).not.toContain("qua sao kê")
     expect(safeScope.textContent).not.toContain("Đối soát tự động <60 giây")
     expect(safeScope.querySelector('[data-slot="infotip-trigger"]')).not.toBeNull()
+
+    const safeIntro = safeMode.doc.querySelector("#trai-nghiem > p")?.textContent ?? ""
+    expect(safeIntro).toContain("mô phỏng đối soát sao kê")
+    expect(safeIntro).not.toContain("<60 giây")
+    expect(safeMode.doc.querySelector("[data-demo-sim-run]")?.textContent ?? "").not.toContain("<60 giây")
+    expect(safeMode.doc.querySelector("[data-demo-sim-realtime-note]")?.textContent ?? "").not.toContain("qua sao kê")
+    expect(safeMode.html).not.toContain("<60 giây")
     expect(safeMode.html).not.toMatch(/\b9704\d{2}\b/)
+
+    // Safe Mode on back creative project also omits "<60 giây" and duplicated "qua sao kê"
+    const safeBack = await renderDemoPage({ "du-an": "ky-su-dai-viet" })
+    const safeBackIntro = safeBack.doc.querySelector("#trai-nghiem > p")?.textContent ?? ""
+    expect(safeBackIntro).toContain("mô phỏng đối soát sao kê")
+    expect(safeBackIntro).not.toContain("<60 giây")
+    expect(safeBack.doc.querySelector("[data-demo-sim-run]")?.textContent ?? "").not.toContain("<60 giây")
+    expect(safeBack.doc.querySelector("[data-demo-sim-realtime-note]")?.textContent ?? "").not.toContain("qua sao kê")
+    expect(safeBack.html).not.toContain("<60 giây")
 
     // Single enabled bank (ACB = 970416)
     stubTingeeEnv({ configured: true, enabledBanks: "970416" })
@@ -243,6 +263,8 @@ describe("DemoPage (/trai-nghiem, DOS/Give#520, #536 & #761)", () => {
     const singleScope = singleBank.doc.querySelector("[data-demo-realtime-scope]")!
     expect(singleScope.textContent).toContain("Đối soát tự động <60 giây · ACB")
     expect(singleScope.textContent).toContain("ngân hàng ACB")
+    expect(singleBank.doc.querySelector("#trai-nghiem > p")?.textContent ?? "").toContain("đối soát <60 giây")
+    expect(singleBank.doc.querySelector("[data-demo-sim-run]")?.textContent ?? "").toContain("<60 giây")
     expect(singleScope.querySelector('[data-slot="infotip-trigger"]')).not.toBeNull()
     expect(singleBank.html).not.toMatch(/\b9704\d{2}\b/)
     const singleMeta = await generateMetadata()

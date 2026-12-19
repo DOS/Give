@@ -339,8 +339,12 @@ export default async function DemoPage({
           </h2>
           <p className="mt-2 max-w-[68ch] text-muted">
             {isGive
-              ? "Chuyển qua từng thẻ bên dưới để thử mô phỏng đối soát <60 giây & đối ứng 1:1, lọc sao kê ngân hàng tức thì, kiểm tra chứng từ theo mốc và xem Hồ sơ Nghị định 93/2021."
-              : "Chuyển qua từng thẻ bên dưới để chọn gói quà tri ân, thử mô phỏng đối soát <60 giây, lọc sao kê minh bạch và xem báo cáo dự án."}
+              ? realtime.isRealtimeEnabled
+                ? "Chuyển qua từng thẻ bên dưới để thử mô phỏng đối soát <60 giây & đối ứng 1:1, lọc sao kê ngân hàng tức thì, kiểm tra chứng từ theo mốc và xem Hồ sơ Nghị định 93/2021."
+                : "Chuyển qua từng thẻ bên dưới để thử mô phỏng đối soát sao kê & đối ứng 1:1, lọc sao kê ngân hàng tức thì, kiểm tra chứng từ theo mốc và xem Hồ sơ Nghị định 93/2021."
+              : realtime.isRealtimeEnabled
+                ? "Chuyển qua từng thẻ bên dưới để chọn gói quà tri ân, thử mô phỏng đối soát <60 giây, lọc sao kê minh bạch và xem báo cáo dự án."
+                : "Chuyển qua từng thẻ bên dưới để chọn gói quà tri ân, thử mô phỏng đối soát sao kê, lọc sao kê minh bạch và xem báo cáo dự án."}
           </p>
 
           <div data-demo-realtime-scope className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted">
@@ -360,7 +364,7 @@ export default async function DemoPage({
               <>
                 <Badge tone="neutral">Sao kê công khai · {realtime.scopeShort}</Badge>
                 <span>
-                  Chiến dịch thật đối soát sao kê CSV/Excel cho {realtime.scopePhrase}, không giữ tiền trung gian.
+                  Chiến dịch thật đối soát sao kê CSV/Excel cho {realtime.scopeShort}, không giữ tiền trung gian.
                 </span>
                 <InfoTip label="Giải thích cơ chế đối soát sao kê 47 ngân hàng NAPAS trên Give.vn">
                   Toàn bộ 47 ngân hàng NAPAS hỗ trợ tải lên sao kê CSV/Excel để đối soát công khai theo mã chuyển khoản

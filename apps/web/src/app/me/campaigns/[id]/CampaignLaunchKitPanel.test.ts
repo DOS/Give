@@ -265,4 +265,86 @@ describe("CampaignLaunchKitPanel (#lan-toa, DOS/Give#798)", () => {
     act(() => hydrated?.unmount())
     host.remove()
   })
+
+  it("renders RealtimeReconcileBadge with InfoTip and <60s template copy strictly when isRealtimeReconciled === true (DOS/Give#925)", async () => {
+    // Safe Mode / statement-only (default false): omits RealtimeReconcileBadge and <60s template wording
+    act(() => {
+      root.render(
+        createElement(CampaignLaunchKitPanel, {
+          campaign: sampleCampaign({ isRealtimeReconciled: false }),
+          totals: { raisedVnd: 110_000_000, supportersCount: 64, payments_stopped_at: null },
+          isOwner: true,
+          origin: "https://give.vn",
+          nowIso: NOW_ISO,
+        })
+      )
+    })
+    expect(container.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
+    expect(container.querySelector("[data-realtime-reconcile-group]")).toBeNull()
+    expect(container.querySelector('[data-launch-kit-preview="launch_post"]')?.textContent).not.toContain(
+      "đối soát tự động <60 giây"
+    )
+    expect(container.querySelector('[data-launch-kit-preview="statement_update"]')?.textContent).not.toContain(
+      "đối soát tự động <60 giây"
+    )
+
+    // Active realtime reconciliation (both owner and #264 content_only co-organizer)
+    for (const isOwner of [true, false]) {
+      act(() => {
+        root.render(
+          createElement(CampaignLaunchKitPanel, {
+            campaign: sampleCampaign({ isRealtimeReconciled: true }),
+            totals: isOwner
+              ? { raisedVnd: 110_000_000, supportersCount: 64, payments_stopped_at: null }
+              : { payments_stopped_at: null },
+            isOwner,
+            origin: "https://give.vn",
+            nowIso: NOW_ISO,
+          })
+        )
+      })
+
+      const badge = container.querySelector("[data-realtime-reconcile-badge]")
+      const group = container.querySelector("[data-realtime-reconcile-group]")
+      expect(badge).not.toBeNull()
+      expect(badge?.textContent).toContain("Đối soát tự động <60 giây")
+      expect(group).not.toBeNull()
+      expect(group?.querySelector('[data-slot="infotip-trigger"]')?.getAttribute("aria-label")).toContain("60 giây")
+      expect(container.querySelector('[data-launch-kit-preview="launch_post"]')?.textContent).toContain(
+        "đối soát tự động <60 giây"
+      )
+      expect(container.querySelector('[data-launch-kit-preview="statement_update"]')?.textContent).toContain(
+        "đối soát tự động <60 giây"
+      )
+
+      // DESIGN.md v2 invariants preserved
+      expect(container.querySelectorAll(".btn-primary")).toHaveLength(0)
+      expect(container.querySelectorAll(".card")).toHaveLength(0)
+      expect(container.innerHTML).not.toContain("rounded-full")
+      expect(container.innerHTML).not.toMatch(
+        /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue|amber|yellow)-/
+      )
+    }
+
+    // Hydrates cleanly with RealtimeReconcileBadge + InfoTip enabled
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const props = {
+      campaign: sampleCampaign({ isRealtimeReconciled: true }),
+      totals: { raisedVnd: 110_000_000, supportersCount: 64, payments_stopped_at: null },
+      isOwner: true,
+      origin: "https://give.vn",
+      nowIso: NOW_ISO,
+    }
+    const host = document.createElement("div")
+    host.innerHTML = renderToString(createElement(CampaignLaunchKitPanel, props))
+    document.body.append(host)
+    let hydrated: Root | undefined
+    await act(async () => {
+      hydrated = hydrateRoot(host, createElement(CampaignLaunchKitPanel, props))
+    })
+    expect(host.querySelector("[data-realtime-reconcile-badge]")).not.toBeNull()
+    expect(errorSpy).not.toHaveBeenCalled()
+    act(() => hydrated?.unmount())
+    host.remove()
+  })
 })

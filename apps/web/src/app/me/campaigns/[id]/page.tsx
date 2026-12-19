@@ -100,9 +100,11 @@ import { resolvePayableBankAccount } from "@/lib/payable-account"
 import { canAskRelease, isBindableStatus, type ReceivingAccount } from "@/lib/receiving-accounts"
 import { listCampaignTiers } from "@/lib/reward-tiers"
 import { getMoneyTotals, type MoneyTotals } from "@/lib/statement"
-import { dbAs } from "@/lib/supabase"
+import { dbAs, dbService } from "@/lib/supabase"
 import type { OrganizerTingeeLink } from "@/lib/tingee-links"
 import { canEditImpactReport, getCampaignImpactReport, type CampaignImpactReport } from "@/lib/transparency"
+import { isTingeeConfigured } from "@/server/channels/tingee/config"
+import { hasCampaignRealtimeReconcile } from "@/server/channels/tingee/public-status"
 import { buildDonationPayload, renderVietQrSvg } from "@/server/vietqr"
 
 import { MeDetail } from "../../_components/MePage"
@@ -173,6 +175,26 @@ async function loadYoutubeVideo(db: Db, campaignId: string): Promise<{ video: Yo
   const row = ((data ?? []) as { id: string; youtube_id: string | null; alt: string | null }[])[0]
   if (!row?.youtube_id || !/^[A-Za-z0-9_-]{11}$/.test(row.youtube_id)) return { video: null }
   return { video: { id: row.id, youtube_id: row.youtube_id, alt: row.alt ?? null } }
+}
+
+/**
+ * Fail-closed public realtime (`<60s`) reconciliation status check for `#264`
+ * co-organizer workbench views on already-public campaigns (`DOS/Give#925`).
+ * Owners derive this strictly via caller-authenticated `dbAs()` in
+ * `loadEditorAccounts` with zero `dbService()` calls.
+ */
+async function loadCampaignRealtimeReconcile(publicCampaignId: string): Promise<boolean> {
+  if (!isTingeeConfigured()) return false
+  try {
+    return await hasCampaignRealtimeReconcile(dbService(), publicCampaignId)
+  } catch (error: unknown) {
+    const code = (error as { code?: unknown } | null)?.code
+    console.error(
+      "edit campaign page: realtime reconciliation status lookup failed",
+      typeof code === "string" && code.length > 0 ? code : "unknown"
+    )
+    return false
+  }
 }
 
 export default async function EditCampaignPage({
@@ -347,6 +369,7 @@ export default async function EditCampaignPage({
   const allowMonthly = campaignAllowsMonthly(campaign)
   const showPrelaunch = showPrelaunchSection(campaign.status)
   const prelaunchPublic = campaignPrelaunchPublic(campaign)
+  const isRealtimeEnabled = isTingeeConfigured()
   const [
     categories,
     milestones,
@@ -361,6 +384,7 @@ export default async function EditCampaignPage({
     impactReport,
     prelaunchFollowers,
     faqs,
+    editorPublicRealtimeReconciled,
   ] = await Promise.all([
     listCategories(db),
     listMilestones(db, campaign.id),
@@ -399,6 +423,10 @@ export default async function EditCampaignPage({
       : Promise.resolve(0),
     // Structured FAQs (DOS/Give#316); a failed read degrades its section only.
     listCampaignFaqs(db, campaign.id).catch(() => null),
+    // Safe-Mode-gated public boolean only for `#264` editors on already-public campaigns (DOS/Give#925).
+    !isOwner && isRealtimeEnabled && isPublicStatus(campaign.status)
+      ? loadCampaignRealtimeReconcile(campaign.id)
+      : Promise.resolve(false),
   ])
   const youtubeVideo = youtubeState?.video ?? null
   const statusEvents = statusEventsByCampaign.get(campaign.id) ?? []
@@ -433,6 +461,20 @@ export default async function EditCampaignPage({
     targetAmountVnd: String(m.target_amount),
     description: m.description ?? null,
   }))
+  const isOwnerAccountRealtimeReady =
+    isOwner &&
+    isRealtimeEnabled &&
+    accounts?.bound != null &&
+    accounts.boundUnusable === null &&
+    accounts.boundTingeeLink?.status === "active"
+  const isRealtimeReconciled = isOwner ? isOwnerAccountRealtimeReady : editorPublicRealtimeReconciled
+  const readinessReconciliationHint =
+    isOwner && editable && accounts?.bound != null && accounts.boundUnusable === null
+      ? {
+          isRealtimeEnabled,
+          isAccountRealtimeReady: isOwnerAccountRealtimeReady,
+        }
+      : null
   const now = new Date()
   const nowMs = now.getTime()
   const launchKitCampaign: OrganizerLaunchKitCampaignInput = {
@@ -445,6 +487,7 @@ export default async function EditCampaignPage({
     ends_at: campaign.ends_at,
     prelaunch_public: prelaunchPublic,
     payments_stopped_at: campaign.payments_stopped_at ?? null,
+    isRealtimeReconciled,
   }
   const showLaunchKit = isOrganizerLaunchKitEligible(launchKitCampaign, now)
   const launchKitTotals: OrganizerLaunchKitTotalsInput | null =
@@ -542,7 +585,13 @@ export default async function EditCampaignPage({
         </nav>
 
         <div className="min-w-0 space-y-12 lg:col-span-8 lg:row-start-1">
-          {readiness && <CampaignReadinessCard readiness={readiness} isOwner={isOwner} />}
+          {readiness && (
+            <CampaignReadinessCard
+              readiness={readiness}
+              isOwner={isOwner}
+              reconciliationHint={readinessReconciliationHint}
+            />
+          )}
           {editable && (
             <AiPrecheckCard isOwner={isOwner} action={runOrganizerAiPrecheckAction.bind(null, campaign.id)} />
           )}

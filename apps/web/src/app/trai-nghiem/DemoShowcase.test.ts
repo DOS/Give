@@ -246,13 +246,17 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)"
     activateTab(1)
     expect(container.querySelectorAll("[data-demo-stmt-row]")).toHaveLength(backDataset.statementRows.length)
 
-    // Tab 4 shows creative project transparency report with reconciled 138M / 80M / 58M
+    // Tab 4 shows creative project transparency report with reconciled 138M / 80M / 58M and hides give-only CSR 1:1 cert card (DOS/Give#923)
     activateTab(3)
-    const dossierText = normalizeText(container.querySelector("[data-demo-tab-dossier]")?.textContent)
+    const dossier = container.querySelector("[data-demo-tab-dossier]")!
+    const dossierText = normalizeText(dossier.textContent)
     expect(dossierText).toContain("138.000.000 ₫")
     expect(dossierText).toContain("80.000.000 ₫")
     expect(dossierText).toContain("58.000.000 ₫")
     expect(dossierText).toContain(DEMO_BANK_ACCOUNT.accountNumber)
+    expect(dossier.querySelector("[data-demo-dossier-csr-cert]")).toBeNull()
+    expect(dossier.querySelector("[data-demo-dossier-embed-v2]")).not.toBeNull()
+    expect(dossierText).not.toContain("Chứng nhận tác động CSR 1:1 (A4/PDF)")
   })
 
   it("returns DemoShowcase from Tab 3 back to Tab 1 overview when clicking the sticky mobile bottom CTA or hero CTA (DOS/Give#761)", () => {
@@ -403,16 +407,29 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)"
     }
   })
 
-  it("highlights standalone CSR 1:1 A4 certificate (/doi-ung), Embed Widget 2.0, Safe Mode copy, and action links in Tab 4 without nested cards (DOS/Give#912)", () => {
+  it("highlights standalone CSR 1:1 A4 certificate (/doi-ung), Embed Widget 2.0, Safe Mode copy, and action links in Tab 4 without nested cards (DOS/Give#912 & #923)", () => {
     renderShowcase(DEMO_CAMPAIGN, SAFE_MODE_TINGEE_SUMMARY)
 
-    // Safe Mode copy in Tab 1 never claims live <60s banks
-    expect(normalizeText(container.querySelector("[data-demo-sim-realtime-note]")?.textContent)).toContain(
-      "47 ngân hàng NAPAS"
+    // Safe Mode copy in Tab 1 never claims live <60s banks and avoids duplicated "qua sao kê"
+    const realtimeNoteText = normalizeText(container.querySelector("[data-demo-sim-realtime-note]")?.textContent)
+    expect(realtimeNoteText).toBe(
+      "Chiến dịch thật hiện đối soát sao kê CSV/Excel cho 47 ngân hàng NAPAS và tách bạch cam kết đối ứng 1:1."
     )
-    expect(normalizeText(container.querySelector("[data-demo-sim-realtime-note]")?.textContent)).not.toContain(
-      "đối soát tự động <60 giây"
-    )
+    expect(realtimeNoteText).not.toContain("qua sao kê")
+    expect(realtimeNoteText).not.toContain("<60 giây")
+
+    // Safe Mode walkthrough CTA & result badge omit <60s / "sau ... giây" promises
+    const runBtn = container.querySelector<HTMLButtonElement>("[data-demo-sim-run]")!
+    expect(normalizeText(runBtn.textContent)).toBe("Thử mô phỏng đối soát sao kê & đối ứng 1:1")
+    expect(normalizeText(runBtn.textContent)).not.toContain("<60 giây")
+    act(() => {
+      runBtn.click()
+    })
+    const safeResultText = normalizeText(container.querySelector("[data-demo-sim-result]")?.textContent)
+    expect(safeResultText).toContain("Đã đối soát sao kê (mô phỏng)")
+    expect(safeResultText).not.toContain("Khớp tự động sau")
+    expect(safeResultText).not.toContain("giây")
+    expect(normalizeText(container.querySelector("[data-demo-sim-status-live]")?.textContent)).not.toContain("giây")
 
     // Switch to Tab 4 Dossier
     activateTab(3)
@@ -439,17 +456,25 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)"
     }
   })
 
-  it("supports client-only <60s simulation and reset for back creative projects (DOS/Give#912)", () => {
+  it("supports client-only simulation and reset for back creative projects in both Safe Mode and realtime-enabled mode (DOS/Give#912 & #923)", () => {
     const backDataset = getDemoCampaignBySlug("ky-su-dai-viet")
     renderShowcase(backDataset, SAFE_MODE_TINGEE_SUMMARY)
 
-    const runBtn = container.querySelector<HTMLButtonElement>("[data-demo-sim-run]")!
-    expect(normalizeText(runBtn.textContent)).toContain("Thử mô phỏng đối soát <60 giây")
+    // Safe Mode: omits <60s & duplicated "qua sao kê"
+    expect(normalizeText(container.querySelector("[data-demo-sim-realtime-note]")?.textContent)).toBe(
+      "Chiến dịch thật hiện đối soát sao kê CSV/Excel cho 47 ngân hàng NAPAS, không giữ tiền trung gian."
+    )
+    const safeRunBtn = container.querySelector<HTMLButtonElement>("[data-demo-sim-run]")!
+    expect(normalizeText(safeRunBtn.textContent)).toBe("Thử mô phỏng đối soát sao kê")
+    expect(normalizeText(safeRunBtn.textContent)).not.toContain("<60 giây")
 
     act(() => {
-      runBtn.click()
+      safeRunBtn.click()
     })
-    expect(normalizeText(container.querySelector("[data-demo-sim-result]")?.textContent)).toContain("GV-DEMO-901")
+    const safeResult = normalizeText(container.querySelector("[data-demo-sim-result]")?.textContent)
+    expect(safeResult).toContain("GV-DEMO-901")
+    expect(safeResult).toContain("Đã đối soát sao kê (mô phỏng)")
+    expect(safeResult).not.toContain("Khớp tự động sau")
 
     activateTab(1)
     expect(container.querySelectorAll("[data-demo-stmt-row]")).toHaveLength(backDataset.statementRows.length + 1)
@@ -459,5 +484,21 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)"
       stmtResetBtn.click()
     })
     expect(container.querySelectorAll("[data-demo-stmt-row]")).toHaveLength(backDataset.statementRows.length)
+
+    // Realtime-enabled mode: shows <60s CTA & "Khớp tự động sau ... giây (mô phỏng)" badge
+    const enabledSummary = buildPublicTingeeRealtimeSummary({
+      configured: true,
+      enabledBankBins: ["970416"],
+    })
+    activateTab(0)
+    renderShowcase(backDataset, enabledSummary)
+    const liveRunBtn = container.querySelector<HTMLButtonElement>("[data-demo-sim-run]")!
+    expect(normalizeText(liveRunBtn.textContent)).toContain("Thử mô phỏng đối soát <60 giây")
+    act(() => {
+      liveRunBtn.click()
+    })
+    expect(normalizeText(container.querySelector("[data-demo-sim-result]")?.textContent)).toMatch(
+      /Khớp tự động sau \d+ giây \(mô phỏng\)/
+    )
   })
 })
