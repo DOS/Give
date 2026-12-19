@@ -12,6 +12,43 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v62 (2026-12-20)
+
+Changes on `dev` since Give v61 (`96668c45`, DOS Claw Direct Agent API Key
+(`dos_ag_*`) support alongside `/v1/apps` ES256 OAuth, Give v61 LIVE docs sync,
+and Production cutover activating DOS Claw Agent `Give Assistant` on
+`https://give.vn` closing `#874` — `0` new database migrations, `$0` Vercel AI
+Gateway spend, `6,842/6,842` Vitest tests across `582` files):
+
+- DOS Claw Direct Agent API Key (`dos_ag_*`) Support Alongside `/v1/apps`
+  OAuth (`#974` / `#977`, `6c0de11d`): upgrades
+  `apps/web/src/server/ai-screening/dosclaw-client.ts` (re-exported in
+  `apps/web/src/server/ai-screening/index.ts`) and
+  `apps/web/src/server/dosclaw-chat/chat-service.ts` with a discriminated union
+  `DosClawConfig` (`DosClawAgentApiKeyConfig` with `authMode: "agent_api_key"`
+  vs. backwards-compatible `DosClawAppOAuthConfig` with
+  `authMode: "app_oauth"`); validates `DOSCLAW_AGENT_API_KEY`
+  (`isValidDosClawAgentApiKey`, strict `dos_ag_<16-hex>_<48-hex>`) +
+  `DOSCLAW_AGENT_ID` (`isValidDosClawAgentUuid`, canonicalized to lowercase
+  UUID) + SSRF-safe `https://*.dos.ai` base URL (`resolveDosClawBaseUrl` with
+  `redirect: "error"`) fail-closed with explicit precedence for
+  `DOSCLAW_AGENT_API_KEY` and zero fallback to OAuth or Vercel AI Gateway
+  (`zeroAiGatewaySpend: true`); wires Direct Agent Chat API endpoints
+  (`/v1/agent/:agent_id/{sessions,messages,events,interrupt}`) with per-user
+  `"user"` isolation via HMAC `actorHash`, SSE streaming (`stream: true`) and
+  synchronous JSON (`stream: false`), bounded reads, unanchored
+  `SECRET_PREFIX_RE` scrubbing, Unicode control-character filtering on optional
+  member/user identifiers, official upstream error envelope handling
+  (`400`/`401`/`404`/`409`/`429`/`502`/`503`/`504`) with safe Vietnamese user
+  messages, and `diagnoseDosClawReadiness()` reporting `authMode` without
+  requiring OAuth env vars in `agent_api_key` mode; updates
+  `apps/web/.env.example`, `README.md`, and Vitest suites (`6,842/6,842` tests
+  across `582` files).
+- Give v61 LIVE Docs Sync (`#975` / `#976`, `d9448fdf`): syncs `CHANGELOG.md`,
+  `docs/Platform-Roadmap.md`, and `docs/Give-Technical-Design.md` (Section 7)
+  through Give v61 (`PR #973`, `a182d71e`, Vercel
+  `dpl_AbtQ6uhFNdZpYtX8gGYazThduqTm`) LIVE on Production (`https://give.vn`).
+
 ### Give v61 (2026-12-20)
 
 Changes on `dev` since Give v60 (`07c96f61`, `/admin/emails` onboarding email
@@ -5953,3 +5990,30 @@ tự động <60 giây"` trust badges on `/chien-dich`, `/chien-dich/[slug]`, an
   read-only template preview (`<iframe sandbox="" srcDoc={...}
 referrerPolicy="no-referrer" />` + plain text fallback, `#968` / `PR #972`,
   `96668c45`).
+
+- **Give v62 (`#974`–`#975` & `#874`, DOS Claw Direct Agent API Key (`dos_ag_*`)
+  Support, Give v61 LIVE Docs Sync & DOS Claw Production LIVE on
+  `https://give.vn`):** Give `main` merged `dev` through `PR #978` (merge commit
+  `b212fa16b15633468583200584ac706f96f982a2`, `dev` `6c0de11d`, initial Vercel
+  Production deployment `dpl_AXBp4ak5c57idBb16KuRPwqDFYPR` at
+  `https://give-csdxuos0m-metados.vercel.app` in `sin1`, `● Ready`, 1m 2s;
+  followed by Production redeploy `dpl_B7wLcYdThC7v2889oT8WzXfRhMPe` at
+  `https://give-6exfcxvy3-metados.vercel.app`, `● Ready`, aliased to
+  `https://give.vn`, after activating `DOSCLAW_AGENT_API_KEY` (Secret),
+  `DOSCLAW_AGENT_ID` (`d1266d5c-ce11-46a2-9598-2e88717eac75`, Config), and
+  `DOSCLAW_API_BASE_URL` (`https://api.dos.ai`, Config) alongside existing
+  `GIVE_ASSISTANT_SESSION_SECRET`; `0` new DB migrations, `$0` Vercel AI Gateway
+  spend, `6,842/6,842` Vitest tests across `582` files, `2026-12-20`; rollback
+  target Give v61 `dpl_AbtQ6uhFNdZpYtX8gGYazThduqTm` / `a182d71e`), deploying
+  Give v61 LIVE docs sync (`#975` / `PR #976`, `d9448fdf`) and dual-mode DOS
+  Claw Direct Agent API Key (`dos_ag_*`) support alongside `/v1/apps` ES256
+  OAuth (`#974` / `PR #977`, `6c0de11d`). Following the Production redeploy,
+  **`#874`** was **CLOSED (`done:`, `2026-12-20`)** with DOS Claw Production
+  Agent **`Give Assistant`** (`give-assistant`, `agent_id`:
+  `d1266d5c-ce11-46a2-9598-2e88717eac75`, DOS.AI Org `Give`
+  `ace28ba7-2ea0-46b6-9d01-4b0463d3b40b`, OpenClaw `Agent S`, Primary model
+  `dos-ai/dos`, key `give-vn-production` masked prefix `dos_ag_1759...`) LIVE on
+  `https://give.vn` with `$0` Vercel AI Gateway spend (live-verified
+  `POST https://give.vn/api/assistant/sessions` HTTP `200` returning
+  `provider: "dosclaw"` and `POST https://give.vn/api/assistant/messages` HTTP
+  `200` SSE stream `runId: app-7fecb9322937d77c71472eae88330ebb`).
