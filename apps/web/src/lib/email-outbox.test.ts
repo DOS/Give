@@ -25,6 +25,8 @@ describe("outbox maximum age", () => {
     expect(outboxMaxAgeDays("plan_ended")).toBe(14)
     expect(outboxMaxAgeDays("plan_account_swapped")).toBe(14)
     expect(outboxMaxAgeDays("pledge_account_swapped")).toBe(14)
+    expect(outboxMaxAgeDays("give_welcome")).toBe(7)
+    expect(outboxMaxAgeDays("organizer_welcome")).toBe(7)
   })
 
   it("labels every email kind the sender knows", () => {

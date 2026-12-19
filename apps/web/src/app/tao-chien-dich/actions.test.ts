@@ -16,12 +16,22 @@ const SAVED = "Đã lưu hồ sơ người tổ chức."
 const REVERIFY = "Đã lưu. Hồ sơ cần được xác minh lại vì tên hoặc loại đã đổi."
 const SIGNED_OUT = "Phiên đăng nhập đã hết. Hãy đăng nhập lại."
 
+const afterTasks = vi.hoisted(() => [] as Array<() => Promise<unknown> | unknown>)
 const state = vi.hoisted(() => ({
   handler: (() => undefined) as Handler,
   calls: [] as Call[],
 }))
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
+vi.mock("next/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/server")>()
+  return {
+    ...actual,
+    after: vi.fn((task: () => Promise<unknown> | unknown) => {
+      afterTasks.push(task)
+    }),
+  }
+})
 vi.mock("next/navigation", () => ({
   redirect: vi.fn((url: string) => {
     throw new Error(`NEXT_REDIRECT ${url}`)
@@ -95,6 +105,7 @@ function expectOrganizerRevalidated() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  afterTasks.length = 0
   state.calls.length = 0
   state.handler = () => undefined
   vi.mocked(getSession).mockResolvedValue({ user: { id: USER, email: null, name: null }, accessToken: "token" })
@@ -666,5 +677,37 @@ describe("createCampaign templates (DOS/Give#338)", () => {
     expect(state.calls.filter((c) => c.target === "rpc:upsert_campaign_faq")).toHaveLength(3)
     expect(revalidatePath).toHaveBeenCalledExactlyOnceWith("/me/campaigns")
     expect(redirect).toHaveBeenCalledExactlyOnceWith(`/me/campaigns/${CAMPAIGN}`)
+  })
+
+  it("schedules non-blocking organizer_welcome email via after() on createCampaign success and stays fail-open (DOS/Give#962)", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      state.handler = (call) => {
+        if (call.target === "campaigns") return { data: { id: CAMPAIGN } }
+        if (call.target === "rpc:enqueue_organizer_welcome_email") {
+          return { error: { code: "PGRST202", message: "not yet migrated" } }
+        }
+        return undefined
+      }
+
+      await expect(createCampaign(null, campaignForm())).rejects.toThrow(`NEXT_REDIRECT /me/campaigns/${CAMPAIGN}`)
+      expect(afterTasks).toHaveLength(1)
+      expect(state.calls.some((c) => c.target === "rpc:enqueue_organizer_welcome_email")).toBe(false)
+
+      await afterTasks[0]()
+      const welcomeCall = state.calls.find((c) => c.target === "rpc:enqueue_organizer_welcome_email")
+      expect(welcomeCall).toBeDefined()
+      expect(op(welcomeCall, "abortSignal")?.[0]).toBeInstanceOf(AbortSignal)
+      expect(warnSpy).not.toHaveBeenCalled()
+
+      // Failed campaign creation never schedules organizer_welcome.
+      afterTasks.length = 0
+      state.handler = () => ({ error: { code: "23503", message: "missing organizer" } })
+      const failed = await createCampaign(null, campaignForm())
+      expect(failed?.ok).toBe(false)
+      expect(afterTasks).toHaveLength(0)
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 })

@@ -45,6 +45,8 @@ export const EMAIL_KINDS = [
   "plan_ended",
   "plan_account_swapped",
   "pledge_account_swapped",
+  "give_welcome",
+  "organizer_welcome",
 ] as const
 export type EmailKind = (typeof EMAIL_KINDS)[number]
 
@@ -103,6 +105,7 @@ interface Content {
   heading: string
   paragraphs: string[]
   link: { href: string; label: string } | null
+  secondaryLinks?: Array<{ href: string; label: string }>
   note?: string
   /** Replaces the default footer line (why the recipient gets this email). */
   footer?: string
@@ -401,6 +404,50 @@ function pledgeAccountSwapped(email: OutboxEmail): Content {
   }
 }
 
+/** One-time onboarding email on a user's first Give.vn sign-in (DOS/Give#962). */
+function giveWelcome(): Content {
+  return {
+    subject: "Chào mừng bạn đến với Give.vn",
+    heading: "Chào mừng bạn đến với Give.vn",
+    paragraphs: [
+      "Chào mừng bạn gia nhập Give.vn — nền tảng gây quỹ từ thiện và gọi vốn cộng đồng minh bạch tại Việt Nam.",
+      "Trên Give.vn, tiền ủng hộ đi thẳng vào tài khoản ngân hàng của người tổ chức: Give không giữ tiền, áp dụng 0% phí nền tảng và công khai toàn bộ sao kê thu chi để mọi người đều có thể tự kiểm chứng.",
+      "Các chiến dịch bật xác nhận chuyển khoản tự động có thể đối chiếu giao dịch trong dưới 60 giây tại 15 ngân hàng hỗ trợ, bên cạnh sổ sao kê công khai cho từng chiến dịch.",
+      "Bạn có thể khám phá các chiến dịch đang mở, kiểm tra sổ sao kê toàn nền tảng tại /minh-bach, hoặc khởi tạo chiến dịch của riêng mình tại /tao-chien-dich bất cứ lúc nào.",
+    ],
+    link: { href: "/chien-dich", label: "Khám phá chiến dịch minh bạch" },
+    secondaryLinks: [
+      { href: "/tao-chien-dich", label: "Bắt đầu tạo chiến dịch" },
+      { href: "/minh-bach", label: "Xem bảng minh bạch" },
+    ],
+    footer: "Bạn nhận email này một lần duy nhất vì bạn vừa đăng nhập lần đầu vào Give.vn.",
+  }
+}
+
+/** One-time 3-step onboarding guide when a user starts organizing on Give.vn (DOS/Give#962). */
+function organizerWelcome(email: OutboxEmail): Content {
+  const rawDisplayName = text(email.payload, "display_name")
+  const displayName = rawDisplayName ? headerSafe(rawDisplayName) : null
+  const greeting = displayName
+    ? `Xin chào ${displayName}, cảm ơn bạn đã bắt đầu hành trình tổ chức chiến dịch minh bạch trên Give.vn. Dưới đây là 3 bước để chiến dịch của bạn sớm ra mắt:`
+    : "Cảm ơn bạn đã bắt đầu hành trình tổ chức chiến dịch minh bạch trên Give.vn. Dưới đây là 3 bước để chiến dịch của bạn sớm ra mắt:"
+
+  return {
+    subject: "Hướng dẫn bắt đầu tổ chức chiến dịch trên Give.vn",
+    heading: "Bắt đầu tổ chức chiến dịch trên Give.vn",
+    paragraphs: [
+      greeting,
+      "Bước 1 — Gắn tài khoản nhận tiền tại /me/accounts: khai báo và xác minh tài khoản ngân hàng đứng tên bạn, sau đó chọn bật xác nhận chuyển khoản tự động (<60 giây tại 15 ngân hàng hỗ trợ) hoặc tải sao kê từ 47 ngân hàng.",
+      "Bước 2 — Hoàn thiện nội dung chiến dịch và gửi duyệt: bổ sung câu chuyện, mục tiêu, mốc chi tiêu và tài liệu liên quan rồi gửi đội ngũ Give kiểm duyệt.",
+      "Bước 3 — Ra mắt với bộ VietQR và hồ sơ Nghị định 93: ngay khi chiến dịch mở công khai, bạn có thể chia sẻ bộ mã VietQR cho người ủng hộ và xuất hồ sơ minh bạch theo Nghị định 93 bất cứ lúc nào.",
+      "Mọi khoản ủng hộ đi thẳng vào tài khoản ngân hàng của bạn với 0% phí nền tảng — Give không giữ tiền.",
+    ],
+    link: { href: "/me/campaigns", label: "Mở bàn làm việc chiến dịch" },
+    secondaryLinks: [{ href: "/me/accounts", label: "Quản lý tài khoản nhận tiền" }],
+    footer: "Bạn nhận email này một lần duy nhất vì bạn vừa bắt đầu tổ chức chiến dịch trên Give.vn.",
+  }
+}
+
 function content(email: OutboxEmail): Content {
   const p = email.payload
   switch (email.kind) {
@@ -457,6 +504,10 @@ function content(email: OutboxEmail): Content {
       return planAccountSwapped(email)
     case "pledge_account_swapped":
       return pledgeAccountSwapped(email)
+    case "give_welcome":
+      return giveWelcome()
+    case "organizer_welcome":
+      return organizerWelcome(email)
     default:
       throw new EmailRenderError(`unknown_kind:${String(email.kind).slice(0, 40)}`)
   }
@@ -508,6 +559,10 @@ export function renderEmail(email: OutboxEmail, origin: string, options: RenderO
   }
   const c = content(email)
   const link = c.link ? { href: absolute(origin, c.link.href), label: c.link.label } : null
+  const secondaryLinks = (c.secondaryLinks ?? []).map((item) => ({
+    href: absolute(origin, item.href),
+    label: item.label,
+  }))
   const unsubscribeUrl =
     email.category === "notification" && email.unsubscribe_token && isUuid(email.unsubscribe_token)
       ? absolute(origin, unsubscribePath(email.unsubscribe_token))
@@ -528,6 +583,9 @@ export function renderEmail(email: OutboxEmail, origin: string, options: RenderO
 
   const textParts = [c.heading, "", ...c.paragraphs.flatMap((p) => [p, ""])]
   if (link) textParts.push(`${link.label}: ${link.href}`, "")
+  if (secondaryLinks.length > 0) {
+    textParts.push(...secondaryLinks.map((item) => `${item.label}: ${item.href}`), "")
+  }
   if (c.note) textParts.push(c.note, "")
   textParts.push("--", `${footer} ${help}`)
   if (unsubscribeUrl) textParts.push(`${unsubscribePrompt} Hủy đăng ký: ${unsubscribeUrl}`)
@@ -549,6 +607,17 @@ export function renderEmail(email: OutboxEmail, origin: string, options: RenderO
       ? p(
           `<a href="${escapeHtml(link.href)}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#111827;color:#ffffff;text-decoration:none;font-weight:700">${escapeHtml(link.label)}</a>`,
           "margin:24px 0 16px"
+        )
+      : "",
+    secondaryLinks.length > 0
+      ? p(
+          secondaryLinks
+            .map(
+              (item) =>
+                `<a href="${escapeHtml(item.href)}" style="color:#111827;text-decoration:underline">${escapeHtml(item.label)}</a>`
+            )
+            .join(" &middot; "),
+          "margin:0 0 16px;font-size:14px;line-height:20px;color:#57534e"
         )
       : "",
     c.note ? p(escapeHtml(c.note), "margin:0 0 16px;font-size:14px;line-height:20px;color:#57534e") : "",
