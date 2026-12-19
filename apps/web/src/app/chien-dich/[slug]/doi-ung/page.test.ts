@@ -512,4 +512,168 @@ describe("CsrImpactCertificatePage money honesty, QR verification & A4 print hyg
     expect(printFooter?.textContent).toContain("Đại diện doanh nghiệp tài trợ")
     expect(printFooter?.textContent).toContain("Đại diện đơn vị tổ chức chiến dịch")
   })
+
+  it("renders neutral 'Đã chạm trần đối ứng' badge and non-open counters for exhausted active rounds (DOS/Give#944)", async () => {
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return {
+          data: [
+            {
+              ...defaultSponsorMatches()[1],
+              id: "match-active-exhausted",
+              sponsor_name: "Công ty Trần Hạn Mức",
+              ratio_num: 1,
+              ratio_den: 1,
+              match_cap_vnd: 50_000_000,
+              eligible_community_vnd: 50_000_000,
+              matched_commitment_vnd: 50_000_000,
+              remaining_cap_vnd: 0,
+              status: "active",
+              verified_amount_vnd: null,
+            },
+          ],
+        }
+      }
+      return baseHandler(call)
+    }
+
+    const html = renderToStaticMarkup(await CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) }))
+    const normalizedHtml = html.replace(/\u00a0/g, " ")
+    const doc = parseDoc(normalizedHtml)
+
+    const row = doc.querySelector('[data-csr-sponsor-row="match-active-exhausted"]')
+    expect(row).not.toBeNull()
+    const badge = row?.querySelector("[data-csr-row-badge]")
+    expect(badge?.textContent?.trim()).toBe("Đã chạm trần đối ứng")
+    expect(badge?.className).toContain("bg-surface")
+    expect(badge?.className).toContain("text-muted")
+    expect(badge?.className).not.toContain("bg-primary-soft")
+    expect(row?.textContent).not.toContain("Đang mở đối ứng")
+    expect(row?.textContent).toContain("Đã chạm trần (còn lại 0 ₫)")
+    expect(row?.querySelector('[data-csr-row-settled="false"]')?.textContent).toContain("Chưa chuyển khoản")
+
+    // Summary counters & print letterhead preserve exact BigInt math and never count exhausted active as open accruing
+    expect(doc.querySelector("[data-csr-verified-total]")?.textContent).toContain("0 ₫")
+    expect(doc.querySelector("[data-csr-pending-total]")?.textContent).toContain("50.000.000 ₫")
+    expect(doc.querySelector("[data-csr-pending-total]")?.textContent).toContain(
+      "1 đợt đã chốt · chờ doanh nghiệp chuyển khoản"
+    )
+    expect(doc.querySelector("[data-csr-pending-total]")?.textContent).not.toContain("1 đợt đang mở")
+    expect(doc.querySelector("[data-csr-cap-total]")?.textContent).toContain("50.000.000 ₫")
+    expect(doc.querySelector("[data-csr-print-letterhead]")?.textContent).toContain("0 ₫")
+    expect(doc.querySelector("[data-csr-print-letterhead]")?.textContent).toContain("50.000.000 ₫")
+    expect(normalizedHtml).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/
+    )
+  })
+
+  it("renders mixed exhausted-active, open-active, unreconciled-fulfilled, and reconciled-fulfilled rounds with exact BigInt summary parity (DOS/Give#944)", async () => {
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return {
+          data: [
+            {
+              ...defaultSponsorMatches()[1],
+              id: "mix-exhausted-active",
+              sponsor_name: "Công ty Đợt Một Hết Trần",
+              ratio_num: 1,
+              ratio_den: 1,
+              match_cap_vnd: 40_000_000,
+              eligible_community_vnd: 40_000_000,
+              matched_commitment_vnd: 40_000_000,
+              remaining_cap_vnd: 0,
+              status: "active",
+              verified_amount_vnd: null,
+            },
+            {
+              ...defaultSponsorMatches()[1],
+              id: "mix-open-active",
+              sponsor_name: "Tập đoàn Đợt Hai Đang Mở",
+              ratio_num: 1,
+              ratio_den: 1,
+              match_cap_vnd: 30_000_000,
+              eligible_community_vnd: 10_000_000,
+              matched_commitment_vnd: 10_000_000,
+              remaining_cap_vnd: 20_000_000,
+              status: "active",
+              verified_amount_vnd: null,
+            },
+            {
+              ...defaultSponsorMatches()[0],
+              id: "mix-unreconciled-fulfilled",
+              sponsor_name: "Quỹ Chờ Đối Soát",
+              match_cap_vnd: 20_000_000,
+              eligible_community_vnd: 15_000_000,
+              matched_commitment_vnd: 15_000_000,
+              remaining_cap_vnd: 5_000_000,
+              status: "fulfilled",
+              verified_amount_vnd: null,
+              settlement_booked_at: null,
+            },
+            {
+              ...defaultSponsorMatches()[0],
+              id: "mix-reconciled-fulfilled",
+              sponsor_name: "Tập đoàn Mùa Xuân",
+              match_cap_vnd: 25_000_000,
+              eligible_community_vnd: 24_000_000,
+              matched_commitment_vnd: 22_000_000,
+              remaining_cap_vnd: 3_000_000,
+              status: "fulfilled",
+              verified_amount_vnd: 22_000_000,
+            },
+          ],
+        }
+      }
+      return baseHandler(call)
+    }
+
+    const html = renderToStaticMarkup(await CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) }))
+    const normalizedHtml = html.replace(/\u00a0/g, " ")
+    const doc = parseDoc(normalizedHtml)
+
+    // Totals: verified = 22M, pending = 40M + 10M + 15M = 65M, cap = 40M + 30M + 20M + 25M = 115M
+    expect(doc.querySelector("[data-csr-verified-total]")?.textContent).toContain("22.000.000 ₫")
+    expect(doc.querySelector("[data-csr-verified-total]")?.textContent).toContain("1/4 đợt đã ghi sổ ngân hàng")
+    expect(doc.querySelector("[data-csr-pending-total]")?.textContent).toContain("65.000.000 ₫")
+    expect(doc.querySelector("[data-csr-pending-total]")?.textContent).toContain(
+      "1 đợt đang mở · 2 đợt chờ chuyển khoản"
+    )
+    expect(doc.querySelector("[data-csr-cap-total]")?.textContent).toContain("115.000.000 ₫")
+
+    const letterhead = doc.querySelector("[data-csr-print-letterhead]")?.textContent ?? ""
+    expect(letterhead).toContain("22.000.000 ₫")
+    expect(letterhead).toContain("65.000.000 ₫")
+    expect(letterhead).toContain("115.000.000 ₫")
+
+    const exhaustedBadge = doc.querySelector('[data-csr-sponsor-row="mix-exhausted-active"] [data-csr-row-badge]')
+    expect(exhaustedBadge?.textContent?.trim()).toBe("Đã chạm trần đối ứng")
+    expect(exhaustedBadge?.className).toContain("bg-surface")
+    expect(exhaustedBadge?.className).toContain("text-muted")
+
+    const openBadge = doc.querySelector('[data-csr-sponsor-row="mix-open-active"] [data-csr-row-badge]')
+    expect(openBadge?.textContent?.trim()).toBe("Đang mở đối ứng")
+    expect(openBadge?.className).toContain("bg-primary-soft")
+    expect(openBadge?.className).toContain("text-primary")
+    expect(doc.querySelector('[data-csr-sponsor-row="mix-open-active"]')?.textContent).toContain("Còn lại 20.000.000 ₫")
+
+    const unreconciledBadge = doc.querySelector(
+      '[data-csr-sponsor-row="mix-unreconciled-fulfilled"] [data-csr-row-badge]'
+    )
+    expect(unreconciledBadge?.textContent?.trim()).toBe("Chờ đối soát")
+    expect(unreconciledBadge?.className).toContain("bg-warning-soft")
+    expect(unreconciledBadge?.className).toContain("text-warning")
+    expect(
+      doc.querySelector('[data-csr-sponsor-row="mix-unreconciled-fulfilled"] [data-csr-row-settled="false"]')
+        ?.textContent
+    ).toContain("Chưa chuyển khoản")
+
+    const reconciledBadge = doc.querySelector('[data-csr-sponsor-row="mix-reconciled-fulfilled"] [data-csr-row-badge]')
+    expect(reconciledBadge?.textContent?.trim()).toBe("Đã đối soát")
+    expect(reconciledBadge?.className).toContain("bg-primary-soft")
+    expect(
+      doc.querySelector('[data-csr-sponsor-row="mix-reconciled-fulfilled"] [data-csr-row-settled="true"]')?.textContent
+    ).toContain("22.000.000 ₫")
+  })
 })
