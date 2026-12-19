@@ -20,6 +20,7 @@ import {
   classifyInboundError,
   computeAdminEmailWorkbench,
   computeAdminInboundWorkbench,
+  computeOnboardingEmailSummary,
   countActiveAdminEmailFilters,
   countActiveAdminInboundFilters,
   fetchAdminEmailWorkbench,
@@ -420,6 +421,138 @@ describe("Email Deliverability Health Monitor workbench", () => {
     const wb = await fetchAdminEmailWorkbench(db, NOW)
     expect(wb.summary.totalTrackedCount).toBe(0)
     expect(calls.every((c) => c.target === "outbox")).toBe(true)
+  })
+
+  it("computeOnboardingEmailSummary aggregates give_welcome and organizer_welcome stats strictly from loaded items", () => {
+    expect(computeOnboardingEmailSummary([])).toMatchObject({
+      giveWelcome: {
+        kind: "give_welcome",
+        label: "Chào mừng Give.vn",
+        sent: 0,
+        pendingRetrying: 0,
+        held: 0,
+        retrying: 0,
+        dead: 0,
+        actionable: 0,
+        total: 0,
+      },
+      organizerWelcome: {
+        kind: "organizer_welcome",
+        label: "Hướng dẫn Người tổ chức",
+        sent: 0,
+        pendingRetrying: 0,
+        held: 0,
+        retrying: 0,
+        dead: 0,
+        actionable: 0,
+        total: 0,
+      },
+      totalSent: 0,
+      totalPendingRetrying: 0,
+      totalDead: 0,
+      totalActionable: 0,
+    })
+
+    const wb = computeAdminEmailWorkbench({
+      held: {
+        rows: [
+          outboxRow({
+            id: "onb-held-1",
+            kind: "give_welcome",
+            status: "pending",
+            attempts: 0,
+            last_error: "THROTTLE: SES daily quota",
+          }),
+          outboxRow({
+            id: "other-held",
+            kind: "donation_received",
+            status: "pending",
+            last_error: "THROTTLE: SES daily quota",
+          }),
+        ],
+        total: 2,
+      },
+      dead: {
+        rows: [
+          outboxRow({
+            id: "onb-dead-1",
+            kind: "organizer_welcome",
+            status: "dead",
+            attempts: 7,
+            last_error: "550 Hard bounce",
+            dead_at: "2026-12-09T11:00:00.000Z",
+          }),
+          outboxRow({
+            id: "onb-dead-2",
+            kind: "give_welcome",
+            status: "dead",
+            attempts: 7,
+            last_error: "550 Hard bounce",
+            dead_at: "2026-12-09T11:30:00.000Z",
+          }),
+        ],
+        total: 2,
+      },
+      retrying: {
+        rows: [
+          outboxRow({
+            id: "onb-retry-1",
+            kind: "give_welcome",
+            status: "pending",
+            attempts: 2,
+            last_error: "ECONNRESET",
+          }),
+          outboxRow({
+            id: "onb-retry-2",
+            kind: "organizer_welcome",
+            status: "pending",
+            attempts: 1,
+            last_error: "SMTP timeout",
+          }),
+        ],
+        total: 2,
+      },
+      counts: { sent: 40, pending: 4, sending: 0, dead: 2, skipped: 0 },
+      now: NOW,
+    })
+
+    // Also include synthetic sent / sending / skipped items to verify all status branches
+    const summary = computeOnboardingEmailSummary([
+      ...wb.items,
+      { kind: "give_welcome", status: "sent" },
+      { kind: "organizer_welcome", status: "sent" },
+      { kind: "organizer_welcome", status: "sending" },
+      { kind: "give_welcome", status: "skipped" },
+      { kind: "campaign_approved", status: "dead", bucket: "dead" },
+    ])
+
+    expect(summary.giveWelcome).toEqual({
+      kind: "give_welcome",
+      label: "Chào mừng Give.vn",
+      sent: 1,
+      pendingRetrying: 2, // 1 held + 1 retrying
+      held: 1,
+      retrying: 1,
+      dead: 1,
+      actionable: 3,
+      total: 4,
+    })
+    expect(summary.organizerWelcome).toEqual({
+      kind: "organizer_welcome",
+      label: "Hướng dẫn Người tổ chức",
+      sent: 1,
+      pendingRetrying: 2, // 1 retrying + 1 sending
+      held: 0,
+      retrying: 1,
+      dead: 1,
+      actionable: 3,
+      total: 4,
+    })
+    expect(summary.items).toEqual([summary.giveWelcome, summary.organizerWelcome])
+    expect(summary.totalSent).toBe(2)
+    expect(summary.totalPendingRetrying).toBe(4)
+    expect(summary.totalDead).toBe(2)
+    expect(summary.totalActionable).toBe(6)
   })
 })
 

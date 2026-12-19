@@ -6,11 +6,13 @@ import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Field } from "@/components/ui/Field"
-import { CloseIcon } from "@/components/ui/icons"
+import { ChevronDownIcon, CloseIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { MachineId } from "@/components/ui/RefCode"
 import { TagLink } from "@/components/ui/Tag"
 import {
   adminEmailHref,
+  computeOnboardingEmailSummary,
   countActiveAdminEmailFilters,
   EMAIL_QUEUE_BUCKETS,
   EMAIL_SORT_LABELS,
@@ -21,12 +23,14 @@ import {
   type AdminEmailMonitorItem,
   type AdminEmailWorkbenchData,
   type EmailQueueBucket,
+  type OnboardingEmailKindStats,
 } from "@/lib/admin-ops-health-workbench"
 import { OUTBOX_KIND_LABELS, OUTBOX_LIST_LIMIT, OUTBOX_STATUS_LABELS, outboxMaxAgeDays } from "@/lib/email-outbox"
 import { daysLeft, formatDateTime } from "@/lib/format"
 
 import { AdminSection, DataTable, Fact, Facts, ItemActions, ItemCard, ItemList } from "../_components/ui"
 import { retryEmail } from "./actions"
+import type { OnboardingEmailPreview } from "./onboarding-preview"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
 const PERCENT = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 })
@@ -53,20 +57,51 @@ function throttleBadge(status: AdminEmailWorkbenchData["summary"]["throttleStatu
   }
 }
 
+function formatCappedCount(count: number, truncated: boolean): string {
+  return truncated && count > 0 ? `≥ ${COUNT.format(count)}` : COUNT.format(count)
+}
+
+function onboardingStatusBadge(
+  stat: OnboardingEmailKindStats,
+  {
+    deadTruncated,
+    pendingTruncated,
+    isTruncated,
+  }: { deadTruncated: boolean; pendingTruncated: boolean; isTruncated: boolean }
+) {
+  if (stat.dead > 0) {
+    return <Badge tone="danger">{formatCappedCount(stat.dead, deadTruncated)} lỗi (Dead)</Badge>
+  }
+  if (stat.pendingRetrying > 0) {
+    return <Badge tone="warning">{formatCappedCount(stat.pendingRetrying, pendingTruncated)} chờ / thử lại</Badge>
+  }
+  if (isTruncated) {
+    return <Badge tone="neutral">Không có trong tập tải</Badge>
+  }
+  return <Badge tone="brand">Không có mục cần chú ý</Badge>
+}
+
 /**
  * Transactional Email Deliverability Health Monitor 2.0 presentation body
- * (`/admin/emails`, DOS/Give#467).
+ * (`/admin/emails`, DOS/Give#467, DOS/Give#968).
  */
 export function AdminEmailsWorkbench({
   workbench,
   filters,
   filteredItems,
+  onboardingPreviews = [],
 }: {
   workbench: AdminEmailWorkbenchData
   filters: AdminEmailFilters
   filteredItems: readonly AdminEmailMonitorItem[]
+  onboardingPreviews?: readonly OnboardingEmailPreview[]
 }) {
   const { summary } = workbench
+  const onboardingSummary = computeOnboardingEmailSummary(workbench.items)
+  const deadTruncated = workbench.deadTotal > workbench.deadLoadedCount
+  const pendingTruncated =
+    workbench.heldTotal > workbench.heldLoadedCount || workbench.retryingTotal > workbench.retryingLoadedCount
+  const isOnboardingFilterActive = filters.kind === "give_welcome" || filters.kind === "organizer_welcome"
   const hasFilters = hasActiveAdminEmailFilters(filters)
   const activeFilterCount = countActiveAdminEmailFilters(filters)
   const resetHref = adminEmailHref()
@@ -168,6 +203,112 @@ export function AdminEmailsWorkbench({
             </p>
           </div>
         </dl>
+      </section>
+
+      <section aria-labelledby="onboarding-emails" className="min-w-0 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <h2 id="onboarding-emails" className="text-h2 text-fg">
+              Email chào mừng (Onboarding)
+            </h2>
+            <InfoTip label="Giải thích số liệu và xem trước email chào mừng">
+              Thống kê chỉ tính trên tập hàng chờ cần chú ý đã tải trên trang (tối đa {COUNT.format(OUTBOX_LIST_LIMIT)}{" "}
+              mục/nhóm, không phát sinh thêm truy vấn cơ sở dữ liệu) nên không hiển thị số đã gửi riêng từng loại (xem
+              tổng đã gửi toàn hệ thống ở thẻ KPI phía trên). Phần xem trước chỉ đọc dùng dữ liệu mẫu cố định và không
+              gửi email thật.
+            </InfoTip>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Lọc nhanh theo loại email chào mừng"
+            className="flex flex-wrap items-center gap-2"
+          >
+            {onboardingSummary.items.map((stat) => {
+              const active = filters.kind === stat.kind
+              const href = adminEmailHref({
+                view: filters.view,
+                kind: active ? "all" : stat.kind,
+                q: filters.q,
+                sort: filters.sort,
+              })
+              return (
+                <TagLink key={stat.kind} href={href} current={active}>
+                  {stat.label} ({formatCappedCount(stat.actionable, summary.isTruncated)})
+                </TagLink>
+              )
+            })}
+            {isOnboardingFilterActive && (
+              <TagLink
+                href={adminEmailHref({ view: filters.view, kind: "all", q: filters.q, sort: filters.sort })}
+                aria-label="Xóa lọc theo loại email"
+              >
+                <span>Tất cả loại email</span>
+                <CloseIcon width={16} height={16} className="shrink-0" />
+              </TagLink>
+            )}
+          </div>
+        </div>
+
+        <ul className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
+          {onboardingSummary.items.map((stat) => (
+            <li key={stat.kind} className="card p-4 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-base font-semibold text-fg">{stat.label}</h3>
+                {onboardingStatusBadge(stat, {
+                  deadTruncated,
+                  pendingTruncated,
+                  isTruncated: summary.isTruncated,
+                })}
+              </div>
+              <dl className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted tabular-nums">
+                {stat.sent > 0 && (
+                  <div className="inline-flex items-baseline gap-1">
+                    <dt>Đã gửi:</dt>
+                    <dd className="font-semibold text-fg">{COUNT.format(stat.sent)}</dd>
+                  </div>
+                )}
+                <div className="inline-flex items-baseline gap-1">
+                  <dt>Cần chú ý:</dt>
+                  <dd className="font-semibold text-fg">{formatCappedCount(stat.actionable, summary.isTruncated)}</dd>
+                </div>
+                <div className="inline-flex items-baseline gap-1">
+                  <dt>Chờ / thử lại:</dt>
+                  <dd className="font-semibold text-fg">
+                    {formatCappedCount(stat.pendingRetrying, pendingTruncated)}
+                    {stat.held > 0 ? (
+                      <span className="font-normal text-muted"> (giữ SES: {COUNT.format(stat.held)})</span>
+                    ) : null}
+                  </dd>
+                </div>
+                <div className="inline-flex items-baseline gap-1">
+                  <dt>Không gửi được:</dt>
+                  <dd className={stat.dead > 0 ? "font-semibold text-danger" : "font-semibold text-fg"}>
+                    {formatCappedCount(stat.dead, deadTruncated)}
+                  </dd>
+                </div>
+              </dl>
+            </li>
+          ))}
+        </ul>
+
+        {onboardingPreviews.length > 0 && (
+          <details className="group">
+            <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-sm font-semibold text-fg hover:text-primary [&::-webkit-details-marker]:hidden">
+              <ChevronDownIcon
+                width={20}
+                height={20}
+                className="shrink-0 -rotate-90 transition-transform duration-150 group-open:rotate-0 motion-reduce:transition-none"
+              />
+              <span>Xem trước mẫu email chào mừng ({COUNT.format(onboardingPreviews.length)} mẫu · chỉ đọc)</span>
+            </summary>
+            <div className="mt-4 grid gap-6 xl:grid-cols-2 [&>*]:min-w-0">
+              {onboardingPreviews.map((preview) => (
+                <OnboardingEmailPreviewCard key={preview.kind} preview={preview} />
+              ))}
+            </div>
+          </details>
+        )}
       </section>
 
       <section aria-label="Bộ lọc giám sát email" className="min-w-0 space-y-6">
@@ -459,5 +600,61 @@ function DeadEmailCard({ row }: { row: AdminEmailMonitorItem }) {
         </ActionForm>
       </ItemActions>
     </ItemCard>
+  )
+}
+
+function OnboardingEmailPreviewCard({ preview }: { preview: OnboardingEmailPreview }) {
+  return (
+    <article className="min-w-0 space-y-4 card p-4 sm:p-6">
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-h3 text-fg">{preview.label}</h3>
+          <Badge tone="neutral">Chỉ đọc</Badge>
+        </div>
+        <p className="text-sm text-muted">{preview.triggerSummary}</p>
+      </div>
+
+      <dl className="grid gap-3 border-t border-border pt-4 text-sm sm:grid-cols-2 [&>*]:min-w-0">
+        <div>
+          <dt className="text-muted">Người gửi (From)</dt>
+          <dd className="mt-1 font-medium break-words text-fg">{preview.from}</dd>
+        </div>
+        <div>
+          <dt className="text-muted">Tiêu đề (Subject)</dt>
+          <dd className="mt-1 font-medium break-words text-fg">{preview.subject}</dd>
+        </div>
+      </dl>
+
+      <div className="space-y-2">
+        <p className="text-sm font-medium text-fg">Bản HTML</p>
+        <iframe
+          sandbox=""
+          srcDoc={preview.html}
+          title={`Xem trước HTML: ${preview.label}`}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          className="h-[28rem] w-full rounded border-0 bg-surface"
+        />
+      </div>
+
+      <details className="group/plain border-t border-border pt-2">
+        <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-sm font-medium text-muted hover:text-fg [&::-webkit-details-marker]:hidden">
+          <ChevronDownIcon
+            width={16}
+            height={16}
+            className="shrink-0 -rotate-90 transition-transform duration-150 group-open/plain:rotate-0 motion-reduce:transition-none"
+          />
+          <span>Xem bản văn bản thuần (Plain text)</span>
+        </summary>
+        <pre
+          role="region"
+          aria-label={`Nội dung văn bản thuần: ${preview.label}`}
+          tabIndex={0}
+          className="mt-2 max-h-80 overflow-auto rounded-md bg-surface p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap text-fg"
+        >
+          {preview.text}
+        </pre>
+      </details>
+    </article>
   )
 }
