@@ -12,6 +12,57 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v59 (2026-12-19)
+
+Changes on `dev` since Give v58 (`cfc60bae`, Decree 93 dossier null/malformed
+`remaining_cap_vnd` guard & unreconciled open-table footnote, `/admin/matches`
+CSR badge parity, `BigInt` summary separation, priority/`verified_desc` sorting
+& DDE-safe CSV export, and Give v58 LIVE docs sync — pure app-layer & docs
+release, zero database migrations, zero new required environment variables,
+`6,808/6,808` Vitest tests across `580` files):
+
+- Align `/admin/matches` `SponsorMatchCard` & Workbench CSR Badges, `BigInt`
+  Summary Separation, Sorting & DDE-Safe CSV (`#956` / `#959`, `a6cfae6a`):
+  updates `apps/web/src/lib/admin-matches-workbench.ts` with nullable
+  `remaining_cap_vnd` and strict `toNullableNonNegativeInt` /
+  `toNonNegativeInt` / `toPositiveInt` parsers, shared predicates
+  `isReconciledFulfilledAdminMatch`, `isUnreconciledFulfilledAdminMatch`,
+  `isExhaustedActiveAdminMatch`, and `adminSponsorMatchStatusLabel()`, `BigInt`
+  summary totals with `clampBigIntToSafeInt` plus `exhaustedActiveCount` and
+  `unreconciledFulfilledCount` separation, `priority` sorting surfacing
+  `closed_pending_transfer` > unreconciled-fulfilled > exhausted-active > active
+  and `verified_desc` sorting gated on `isReconciledFulfilled`, and DDE-safe CSV
+  export (`buildAdminMatchesCsv`) using canonical status labels while
+  suppressing stray verified amounts on non-reconciled rows; updates
+  `apps/web/src/app/admin/matches/SponsorMatchCard.tsx` with neutral
+  `"Đã chạm trần đối ứng"` and warning `"Chờ đối soát"` badges
+  (`data-admin-match-status-badge`) plus an unreconciled warning `<Callout>`
+  while preserving explicit `0 ₫` reconciled settlements, null/malformed
+  `remaining_cap_vnd` safety, the four-eyes guard, and caller-authenticated
+  `dbAs()`; and updates `apps/web/src/app/admin/matches/AdminMatchesWorkbench.tsx`
+  with KPI subtext for exhausted-active and unreconciled-fulfilled counts and a
+  split `fulfilled` filter pill via `statusFilterLabel()` (`6,808/6,808` Vitest
+  tests across `580` files).
+- Harden Decree 93 Dossier Null `remaining_cap_vnd` Guard & Unreconciled
+  Open-Table Footnote (`#955` / `#960`, `270ed405`): adds
+  `remaining_cap_known?: boolean` in `apps/web/src/lib/sponsor-matching.ts`
+  (`parsePublicSponsorMatchRow`, normalizing `-0` to `+0` while keeping
+  `remaining_cap_vnd` fail-closed at `0` for donor flows without falsely marking
+  unknown caps exhausted in dossier views); exports shared predicates
+  `isReconciledSettledSponsorMatch`, `isUnreconciledFulfilledSponsorMatch`, and
+  `isExhaustedActiveSponsorMatch` plus `DOSSIER_SPONSOR_OPEN_NOTE_PENDING` and
+  `DOSSIER_SPONSOR_OPEN_NOTE_WITH_UNRECONCILED` in
+  `apps/web/src/lib/campaign-dossier.ts`; and updates
+  `apps/web/src/app/chien-dich/[slug]/bao-cao/page.tsx` and
+  `apps/web/src/lib/decree-93-dossier-files.ts` (`02-bao-cao-minh-bach.md` in
+  `.zip` export) to reuse the shared predicates and render the accurate
+  open-table footnote whenever unreconciled `fulfilled` rows are present.
+- Give v58 LIVE Docs Sync (`#957` / `#958`, `0f40f5e4`): syncs `CHANGELOG.md`,
+  `docs/Platform-Roadmap.md`, and `docs/Give-Technical-Design.md` (Section 7)
+  through Give v58 (`PR #954`, `53d25d4a`) LIVE on Production
+  (`https://give.vn`) and `#874` unblocked status (`DOS/DOS.AI#10062` &
+  `DOS/DOS.Me#2965`/`PR #3044` LIVE).
+
 ### Give v58 (2026-12-19)
 
 Changes on `dev` since Give v57 (`970ecc30`, Decree 93 dossier
@@ -5736,3 +5787,26 @@ tự động <60 giây"` trust badges on `/chien-dich`, `/chien-dich/[slug]`, an
   `SponsorMatchCard`, and `/chien-dich/[slug]/doi-ung` while preserving `BigInt`
   Decree 93 ledger math, explicit `0 ₫` reconciled settlements, and print styles
   (`#950` / `PR #953`, `cfc60bae`).
+
+- **Give v59 (`#955`–`#957`, Decree 93 Dossier Null `remaining_cap_vnd` Guard &
+  Open-Table Footnote, `/admin/matches` CSR Badge Parity & `BigInt` Summary
+  Separation, and Give v58 LIVE Docs Sync):** Give `main` merged `dev` through
+  `PR #961` (merge commit `0a41d8a10a2ed8dd243014eced9c180fcd627751`, `dev`
+  `a6cfae6a`, Vercel Production deployment `dpl_cGHPDKtGaV2eTELGgxCnftPHyH5m` at
+  `https://give-p9xgxn13z-metados.vercel.app` in `sin1`, `● Ready`, 1m3s, zero
+  new database migrations — `DOS/DOS.Me` `main` `6b8f59a0` unchanged, zero new
+  required environment variables, `$0` Vercel AI Gateway spend, `6,808/6,808`
+  Vitest tests across `580` files, verified live on `https://give.vn`,
+  `2026-12-19`; rollback target Give v58 `dpl_CvG3ne5nRvnvC2QpR9hMnjMinNRf` /
+  `53d25d4a`), deploying Give v58 LIVE docs sync (`#957` / `PR #958`,
+  `0f40f5e4`), Decree 93 dossier null/malformed `remaining_cap_vnd` guard
+  (`remaining_cap_known: false`, shared dossier predicates) and accurate
+  unreconciled open-table footnote on `/chien-dich/[slug]/bao-cao` & `.zip`
+  `02-bao-cao-minh-bach.md` (`#955` / `PR #960`, `270ed405`), and
+  `/admin/matches` (`SponsorMatchCard.tsx`, `AdminMatchesWorkbench.tsx`,
+  `admin-matches-workbench.ts`) exhausted-cap (`"Đã chạm trần đối ứng"`,
+  `neutral`) & unreconciled-fulfilled (`"Chờ đối soát"`, `warning` + callout)
+  CSR badge parity, `BigInt` summary separation, priority & `verified_desc`
+  sorting, explicit `0 ₫` reconciled settlement preservation, four-eyes guard,
+  `dbAs()` caller auth, and DDE-safe CSV export (`#956` / `PR #959`,
+  `a6cfae6a`).
