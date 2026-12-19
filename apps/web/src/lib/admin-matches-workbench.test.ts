@@ -5,6 +5,7 @@ import {
   adminMatchesExportFilename,
   adminMatchesExportHref,
   adminMatchesHref,
+  adminSponsorMatchStatusLabel,
   buildAdminMatchesCsv,
   buildAdminMatchesWorkbench,
   countActiveAdminMatchesFilters,
@@ -12,9 +13,13 @@ import {
   fetchAdminMatchesWorkbench,
   filterAndSortAdminMatches,
   hasActiveAdminMatchesFilters,
+  isExhaustedActiveAdminMatch,
   isMatchesFinanceStaffStrict,
+  isReconciledFulfilledAdminMatch,
+  isUnreconciledFulfilledAdminMatch,
   MAX_SPONSOR_MATCH_CAP_VND,
   neutralizeMatchesCsvCell,
+  normalizeAdminSponsorMatchRow,
   parseAdminMatchesFilters,
   parseVietnamMatchTimestamp,
   SPONSOR_LOGO_URL_MAX,
@@ -282,9 +287,11 @@ describe("admin-matches-workbench (DOS/Give#491)", () => {
         totalCount: 4,
         draftCount: 1,
         activeCount: 1,
+        exhaustedActiveCount: 0,
         pausedCount: 0,
         pendingTransferCount: 1,
         fulfilledCount: 1,
+        unreconciledFulfilledCount: 0,
         cancelledCount: 0,
         openCount: 3,
         openCommittedCapVnd: 130_000_000, // active (50M) + pending (80M), excluding draft
@@ -436,6 +443,222 @@ describe("admin-matches-workbench (DOS/Give#491)", () => {
       expect(csv).toContain('"\'=HYPERLINK(""https://evil.test"",""Click"")"')
       expect(csv).toContain('"\'\n+Đối soát xong"')
       expect(csv).not.toContain("99999999-9999-4999-8999-999999999999")
+    })
+  })
+
+  describe("CSR parity: exhausted-cap active & unreconciled fulfilled anomalies (DOS/Give#956)", () => {
+    it("normalizes remaining_cap_vnd and verified_amount_vnd strictly without falsely marking null/malformed rows", () => {
+      const exhaustedRaw = normalizeAdminSponsorMatchRow({
+        ...makeRow({ id: "m-exh", status: "active" }),
+        remaining_cap_vnd: "0",
+      })
+      expect(exhaustedRaw.remaining_cap_vnd).toBe(0)
+      expect(isExhaustedActiveAdminMatch(exhaustedRaw)).toBe(true)
+
+      for (const badRemaining of [null, undefined, "", "   ", "bad", Number.NaN, -50, Number.POSITIVE_INFINITY]) {
+        const malformed = normalizeAdminSponsorMatchRow({
+          ...makeRow({ id: "m-bad-rem", status: "active" }),
+          remaining_cap_vnd: badRemaining,
+        })
+        expect(malformed.remaining_cap_vnd).toBeNull()
+        expect(isExhaustedActiveAdminMatch(malformed)).toBe(false)
+      }
+
+      const reconciledZero = normalizeAdminSponsorMatchRow({
+        ...makeRow({ id: "m-zero", status: "fulfilled" }),
+        verified_amount_vnd: "0",
+      })
+      expect(reconciledZero.verified_amount_vnd).toBe(0)
+      expect(isReconciledFulfilledAdminMatch(reconciledZero)).toBe(true)
+      expect(isUnreconciledFulfilledAdminMatch(reconciledZero)).toBe(false)
+
+      for (const badVerified of [null, undefined, "", "   ", "bad", Number.NaN, -1, Number.POSITIVE_INFINITY]) {
+        const unreconciled = normalizeAdminSponsorMatchRow({
+          ...makeRow({ id: "m-unrec", status: "fulfilled" }),
+          verified_amount_vnd: badVerified,
+        })
+        expect(unreconciled.verified_amount_vnd).toBeNull()
+        expect(isReconciledFulfilledAdminMatch(unreconciled)).toBe(false)
+        expect(isUnreconciledFulfilledAdminMatch(unreconciled)).toBe(true)
+      }
+    })
+
+    it("separates bank-verified settled counts/totals from unreconciled anomalies and preserves explicit 0 ₫", () => {
+      const openActive = makeRow({
+        id: "m-open-active",
+        campaign_id: CAMP_1,
+        status: "active",
+        match_cap_vnd: 50_000_000,
+        matched_commitment_vnd: 20_000_000,
+        remaining_cap_vnd: 30_000_000,
+        updated_at: "2026-12-06T00:00:00.000Z",
+      })
+      const exhaustedActive = makeRow({
+        id: "m-exhausted-active",
+        campaign_id: CAMP_2,
+        status: "active",
+        match_cap_vnd: 40_000_000,
+        matched_commitment_vnd: 40_000_000,
+        remaining_cap_vnd: 0,
+        updated_at: "2026-12-05T00:00:00.000Z",
+      })
+      const pendingTransfer = makeRow({
+        id: "m-pending",
+        campaign_id: CAMP_3,
+        status: "closed_pending_transfer",
+        match_cap_vnd: 10_000_000,
+        matched_commitment_vnd: 8_000_000,
+        remaining_cap_vnd: 2_000_000,
+        updated_at: "2026-12-04T00:00:00.000Z",
+      })
+      const reconciledSettled = makeRow({
+        id: "m-reconciled",
+        campaign_id: CAMP_4,
+        status: "fulfilled",
+        match_cap_vnd: 30_000_000,
+        matched_commitment_vnd: 30_000_000,
+        remaining_cap_vnd: 0,
+        settlement_bank_transaction_id: TX_1,
+        verified_amount_vnd: 30_000_000,
+        fulfilled_at: "2026-12-08T10:00:00.000Z",
+        updated_at: "2026-12-08T10:00:00.000Z",
+      })
+      const reconciledZero = makeRow({
+        id: "m-reconciled-zero",
+        campaign_id: CAMP_4,
+        status: "fulfilled",
+        match_cap_vnd: 15_000_000,
+        matched_commitment_vnd: 0,
+        remaining_cap_vnd: 15_000_000,
+        settlement_bank_transaction_id: TX_2,
+        verified_amount_vnd: 0,
+        fulfilled_at: "2026-12-07T10:00:00.000Z",
+        updated_at: "2026-12-07T10:00:00.000Z",
+      })
+      const unreconciledFulfilled = makeRow({
+        id: "m-unreconciled-fulfilled",
+        campaign_id: CAMP_4,
+        status: "fulfilled",
+        match_cap_vnd: 25_000_000,
+        matched_commitment_vnd: 25_000_000,
+        remaining_cap_vnd: 0,
+        settlement_bank_transaction_id: null,
+        verified_amount_vnd: null,
+        fulfilled_at: "2026-12-09T10:00:00.000Z",
+        updated_at: "2026-12-09T10:00:00.000Z",
+      })
+
+      const wb = buildAdminMatchesWorkbench({
+        rows: [reconciledSettled, openActive, reconciledZero, unreconciledFulfilled, exhaustedActive, pendingTransfer],
+        selfId: FINANCE_STAFF,
+      })
+
+      expect(wb.summary).toEqual({
+        totalCount: 6,
+        draftCount: 0,
+        activeCount: 2,
+        exhaustedActiveCount: 1,
+        pausedCount: 0,
+        pendingTransferCount: 1,
+        fulfilledCount: 2, // reconciledSettled (30M) + reconciledZero (0 ₫); excludes unreconciledFulfilled!
+        unreconciledFulfilledCount: 1,
+        cancelledCount: 0,
+        openCount: 3,
+        openCommittedCapVnd: 100_000_000, // 50M + 40M + 10M
+        openAccruedCommitmentVnd: 68_000_000, // 20M + 40M + 8M
+        totalVerifiedVnd: 30_000_000,
+        selfOwnedOpenCount: 0,
+      })
+
+      const byId = new Map(wb.items.map((item) => [item.match.id, item]))
+      expect(byId.get("m-exhausted-active")?.isExhaustedActive).toBe(true)
+      expect(adminSponsorMatchStatusLabel(byId.get("m-exhausted-active")!)).toBe("Đã chạm trần đối ứng")
+      expect(byId.get("m-open-active")?.isExhaustedActive).toBe(false)
+      expect(adminSponsorMatchStatusLabel(byId.get("m-open-active")!)).toBe("Đang đối ứng")
+      expect(byId.get("m-reconciled")?.isReconciledFulfilled).toBe(true)
+      expect(adminSponsorMatchStatusLabel(byId.get("m-reconciled")!)).toBe("Đã đối soát sao kê")
+      expect(byId.get("m-reconciled-zero")?.isReconciledFulfilled).toBe(true)
+      expect(byId.get("m-reconciled-zero")?.isUnreconciledFulfilled).toBe(false)
+      expect(adminSponsorMatchStatusLabel(byId.get("m-reconciled-zero")!)).toBe("Đã đối soát sao kê")
+      expect(byId.get("m-unreconciled-fulfilled")?.isReconciledFulfilled).toBe(false)
+      expect(byId.get("m-unreconciled-fulfilled")?.isUnreconciledFulfilled).toBe(true)
+      expect(adminSponsorMatchStatusLabel(byId.get("m-unreconciled-fulfilled")!)).toBe("Chờ đối soát")
+
+      // Priority sort surfaces pending_transfer -> unreconciled fulfilled -> exhausted active -> open active -> reconciled fulfilled
+      expect(
+        filterAndSortAdminMatches(wb.items, { status: "all", q: "", sort: "priority" }).map((i) => i.match.id)
+      ).toEqual([
+        "m-pending",
+        "m-unreconciled-fulfilled",
+        "m-exhausted-active",
+        "m-open-active",
+        "m-reconciled",
+        "m-reconciled-zero",
+      ])
+
+      // verified_desc sort ranks reconciled 30M > explicit reconciled 0 ₫ > unreconciled/open (-1)
+      const verifiedOrder = filterAndSortAdminMatches(wb.items, {
+        status: "all",
+        q: "",
+        sort: "verified_desc",
+      }).map((i) => i.match.id)
+      expect(verifiedOrder.slice(0, 2)).toEqual(["m-reconciled", "m-reconciled-zero"])
+      expect(verifiedOrder.indexOf("m-reconciled-zero")).toBeLessThan(verifiedOrder.indexOf("m-unreconciled-fulfilled"))
+    })
+
+    it("exports accurate CSV status labels and verified/remaining cells without misreporting unreconciled rows", () => {
+      const wb = buildAdminMatchesWorkbench({
+        rows: [
+          makeRow({
+            id: "m-exh-csv",
+            status: "active",
+            remaining_cap_vnd: 0,
+            matched_commitment_vnd: 50_000_000,
+            verified_amount_vnd: 99_000_000, // stray value on non-fulfilled row must NOT export as verified
+          }),
+          makeRow({
+            id: "m-null-rem-csv",
+            status: "active",
+            remaining_cap_vnd: null,
+          }),
+          makeRow({
+            id: "m-unrec-csv",
+            status: "fulfilled",
+            verified_amount_vnd: null,
+            remaining_cap_vnd: 0,
+          }),
+          makeRow({
+            id: "m-zero-csv",
+            status: "fulfilled",
+            verified_amount_vnd: 0,
+            remaining_cap_vnd: 50_000_000,
+          }),
+        ],
+        selfId: FINANCE_STAFF,
+      })
+
+      const lines = buildAdminMatchesCsv(wb.items).slice(1).trimEnd().split("\r\n")
+      expect(lines).toHaveLength(5)
+      const statusCol = ADMIN_MATCHES_CSV_HEADERS.indexOf("Trạng thái đợt")
+      const remainingCol = ADMIN_MATCHES_CSV_HEADERS.indexOf("Hạn mức còn lại (VND)")
+      const verifiedCol = ADMIN_MATCHES_CSV_HEADERS.indexOf("Thực nhận đã đối soát (VND)")
+
+      const exhCols = lines[1]!.split(",")
+      expect(exhCols[statusCol]).toBe("Đã chạm trần đối ứng")
+      expect(exhCols[remainingCol]).toBe("0")
+      expect(exhCols[verifiedCol]).toBe("")
+
+      const nullRemCols = lines[2]!.split(",")
+      expect(nullRemCols[statusCol]).toBe("Đang đối ứng")
+      expect(nullRemCols[remainingCol]).toBe("")
+
+      const unrecCols = lines[3]!.split(",")
+      expect(unrecCols[statusCol]).toBe("Chờ đối soát")
+      expect(unrecCols[verifiedCol]).toBe("")
+
+      const zeroCols = lines[4]!.split(",")
+      expect(zeroCols[statusCol]).toBe("Đã đối soát sao kê")
+      expect(zeroCols[verifiedCol]).toBe("0")
     })
   })
 })

@@ -1,6 +1,11 @@
 import {
   CAMPAIGN_DOSSIER_DISCLAIMER,
   DOSSIER_DECREE_REFERENCE,
+  DOSSIER_SPONSOR_OPEN_NOTE_PENDING,
+  DOSSIER_SPONSOR_OPEN_NOTE_WITH_UNRECONCILED,
+  isExhaustedActiveSponsorMatch,
+  isReconciledSettledSponsorMatch,
+  isUnreconciledFulfilledSponsorMatch,
   type CampaignDossierModel,
   type DossierImpactReport,
   type DossierMilestoneRow,
@@ -242,10 +247,6 @@ function buildSummaryJsonContent(
   return `${JSON.stringify(payload, null, 2)}\n`
 }
 
-function isReconciledSettledSponsorMatch(match: DossierSponsorMatch): boolean {
-  return match.isFulfilled && match.status === "fulfilled" && match.verifiedAmountVnd !== null
-}
-
 function renderSponsorMatchesSection(sponsorMatches: readonly DossierSponsorMatch[]): string[] {
   const lines: string[] = ["## 3. Tài trợ đối ứng từ doanh nghiệp", ""]
   if (sponsorMatches.length === 0) {
@@ -255,7 +256,10 @@ function renderSponsorMatchesSection(sponsorMatches: readonly DossierSponsorMatc
 
   const fulfilled = sponsorMatches.filter(isReconciledSettledSponsorMatch)
   const open = sponsorMatches.filter((match) => !isReconciledSettledSponsorMatch(match))
-  const hasAccruingOpen = open.some((match) => match.status === "active" && match.remainingCapVnd > 0)
+  const hasAccruingOpen = open.some(
+    (match) => match.status === "active" && !isExhaustedActiveSponsorMatch(match) && match.remainingCapVnd > 0
+  )
+  const hasUnreconciledOpen = open.some(isUnreconciledFulfilledSponsorMatch)
 
   lines.push("### Đã đối soát sao kê ngân hàng", "")
   if (fulfilled.length === 0) {
@@ -293,17 +297,19 @@ function renderSponsorMatchesSection(sponsorMatches: readonly DossierSponsorMatc
         ? `${escapeMarkdownCell(match.sponsorName)} (${escapeMarkdownCell(match.sponsorTagline)})`
         : escapeMarkdownCell(match.sponsorName)
       const period = match.endsAtText ? `${match.startsAtText} – ${match.endsAtText}` : `Từ ${match.startsAtText}`
-      const safeStatusLabel =
-        match.status === "fulfilled" && match.verifiedAmountVnd === null
-          ? "Chờ đối soát"
-          : match.status === "active" && match.remainingCapVnd <= 0
-            ? "Đã chạm trần đối ứng"
-            : match.statusLabel
+      const safeStatusLabel = isUnreconciledFulfilledSponsorMatch(match)
+        ? "Chờ đối soát"
+        : isExhaustedActiveSponsorMatch(match)
+          ? "Đã chạm trần đối ứng"
+          : match.statusLabel
       lines.push(
         `| ${name} | ${match.ratioNum}:${match.ratioDen} | ${formatVndBigInt(parseNonNegativeBigInt(match.matchCapVnd))} | ${formatVndBigInt(parseNonNegativeBigInt(match.eligibleCommunityVnd))} | ${formatVndBigInt(parseNonNegativeBigInt(match.matchedCommitmentVnd))} | ${formatVndBigInt(parseNonNegativeBigInt(match.remainingCapVnd))} | ${escapeMarkdownCell(period)} | ${escapeMarkdownCell(safeStatusLabel)} |`
       )
     }
-    lines.push("")
+    const openNote = hasUnreconciledOpen
+      ? DOSSIER_SPONSOR_OPEN_NOTE_WITH_UNRECONCILED
+      : DOSSIER_SPONSOR_OPEN_NOTE_PENDING
+    lines.push("", `> Lưu ý: ${openNote}`, "")
   }
 
   return lines

@@ -310,6 +310,82 @@ describe("AdminMatchesPage (/admin/matches, DOS/Give#491)", () => {
     expect(html).not.toContain("transition-[width]")
   })
 
+  it("separates exhausted active and unreconciled fulfilled badges and KPI counts on /admin/matches (DOS/Give#956)", async () => {
+    const exhaustedActive = matchRow({
+      id: "m-exhausted",
+      campaign_id: CAMP_1,
+      status: "active",
+      match_cap_vnd: 50_000_000,
+      matched_commitment_vnd: 50_000_000,
+      remaining_cap_vnd: 0,
+      updated_at: "2026-12-09T01:00:00.000Z",
+    })
+    const reconciledFulfilled = matchRow({
+      id: "m-settled",
+      campaign_id: CAMP_2,
+      campaign_slug: "ao-am-ban-cao",
+      campaign_title: "Áo ấm bản cao",
+      sponsor_name: "Ngân hàng Xanh",
+      status: "fulfilled",
+      match_cap_vnd: 30_000_000,
+      matched_commitment_vnd: 30_000_000,
+      remaining_cap_vnd: 0,
+      settlement_bank_transaction_id: TX_1,
+      verified_amount_vnd: 30_000_000,
+      fulfilled_at: "2026-12-08T10:00:00.000Z",
+      settlement_booked_at: "2026-12-08T09:00:00.000Z",
+      updated_at: "2026-12-08T10:00:00.000Z",
+    })
+    const unreconciledFulfilled = matchRow({
+      id: "m-unreconciled",
+      campaign_id: CAMP_3,
+      campaign_slug: "nuoc-sach-vung-cao",
+      campaign_title: "Nước sạch vùng cao",
+      sponsor_name: "Tập đoàn Sao Mai",
+      status: "fulfilled",
+      match_cap_vnd: 25_000_000,
+      matched_commitment_vnd: 25_000_000,
+      remaining_cap_vnd: 0,
+      settlement_bank_transaction_id: null,
+      verified_amount_vnd: null,
+      fulfilled_at: "2026-12-09T10:00:00.000Z",
+      settlement_booked_at: null,
+      updated_at: "2026-12-09T10:00:00.000Z",
+    })
+
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "rpc:list_admin_sponsor_matches") {
+        return { data: [reconciledFulfilled, exhaustedActive, unreconciledFulfilled] }
+      }
+      if (call.target === "campaigns") return { data: [] }
+      if (call.target === "bank_transactions") return { data: [] }
+      return undefined
+    }
+
+    const { doc, html } = await renderPage()
+
+    // KPI card 4 ("Đã đối soát sao kê") strictly counts only reconciledSettled (1), surfacing "1 chờ đối soát"
+    const kpiCards = Array.from(doc.querySelectorAll('section[aria-label="Tổng quan tài trợ đối ứng 1:1"] dl > div'))
+    expect(kpiCards[0]?.textContent).toContain("1 đã chạm trần")
+    expect(kpiCards[3]?.querySelector("dd")?.textContent?.trim()).toBe("1")
+    expect(kpiCards[3]?.textContent).toContain("30.000.000 ₫")
+    expect(kpiCards[3]?.textContent).toContain("1 chờ đối soát")
+
+    // Priority order places unreconciled fulfilled anomaly first, then exhausted active, then reconciled fulfilled
+    const cards = Array.from(doc.querySelectorAll('section[aria-labelledby="matches-list"] ul > li'))
+    expect(cards).toHaveLength(3)
+    expect(cards[0]?.querySelector("[data-admin-match-status-badge]")?.textContent).toBe("Chờ đối soát")
+    expect(cards[0]?.querySelector("[data-admin-match-unreconciled-callout]")).not.toBeNull()
+    expect(cards[1]?.querySelector("[data-admin-match-status-badge]")?.textContent).toBe("Đã chạm trần đối ứng")
+    expect(cards[1]?.querySelector('button[name="status"][value="closed_pending_transfer"]')).not.toBeNull()
+    expect(cards[2]?.querySelector("[data-admin-match-status-badge]")?.textContent).toBe("Đã đối soát sao kê")
+    expect(cards[2]?.querySelector("[data-admin-match-unreconciled-callout]")).toBeNull()
+
+    // Status filter pill for fulfilled clearly separates bank-verified settled count from unreconciled anomaly count
+    expect(html).toContain("Đã đối soát sao kê (1 + 1 chờ đối soát)")
+  })
+
   it("keeps SponsorMatchCard.tsx free of rounded-full pills and layout transition-[width] (DOS/Give#677)", () => {
     const dir = dirname(fileURLToPath(import.meta.url))
     const src = readFileSync(resolve(dir, "SponsorMatchCard.tsx"), "utf8")
