@@ -1,6 +1,6 @@
 import "server-only"
 
-import { createPrivateKey, randomUUID, sign, type KeyObject } from "node:crypto"
+import { createHash, createPrivateKey, randomUUID, sign, type KeyObject } from "node:crypto"
 
 export const DEFAULT_DOSCLAW_API_BASE_URL = "https://api.dos.ai"
 export const DOSCLAW_DEFAULT_TIMEOUT_MS = 15_000
@@ -11,6 +11,7 @@ export const DOSCLAW_MAX_STREAM_SSE_BYTES = 1_048_576
 export const DOSCLAW_MAX_EVENTS_BYTES = 1_048_576
 export const DOSCLAW_MAX_HISTORY_MESSAGES = 100
 export const DOSCLAW_MAX_MESSAGE_BYTES = 32 * 1024
+export const DOSCLAW_MAX_AGENT_USER_LENGTH = 128
 export const DOSCLAW_TOKEN_REFRESH_SKEW_MS = 30_000
 export const DOSCLAW_ASSERTION_LIFETIME_SECONDS = 300
 export const DOSCLAW_MAX_TOKEN_TTL_SECONDS = 3_600
@@ -25,9 +26,18 @@ const ALLOWED_DOSCLAW_HOST_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+dos
 const PEM_STRUCTURAL_RE = /^-----BEGIN (?:EC )?PRIVATE KEY-----[\s\S]+-----END (?:EC )?PRIVATE KEY-----$/
 const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9._:-]{1,128}$/
 const SESSION_ID_RE = /^ses_[A-Za-z0-9._:-]+$/
+const AGENT_API_KEY_RE = /^dos_ag_[0-9a-f]{16}_[0-9a-f]{48}$/
+const AGENT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const SAFE_ERROR_CODE_RE = /^[A-Za-z0-9._:-]{1,128}$/
+const SECRET_PREFIX_RE = /(?:dos_ag_|dos_sk_|dos_mk_)/i
+const DISALLOWED_MEMBER_UNICODE_RE = /[\p{Cc}\p{Cf}\p{Co}\p{Zl}\p{Zp}]/u
+
+export type DosClawAuthMode = "agent_api_key" | "app_oauth"
+export type DosClawReadinessAuthMode = DosClawAuthMode | "unconfigured"
 
 export interface DosClawReadinessReport {
   mode: "dosclaw" | "deterministic_fallback"
+  authMode: DosClawReadinessAuthMode
   ready: boolean
   sessionSecretReady: boolean
   missing: string[]
@@ -35,7 +45,15 @@ export interface DosClawReadinessReport {
   zeroAiGatewaySpend: true
 }
 
-export interface DosClawConfig {
+export interface DosClawAgentApiKeyConfig {
+  authMode: "agent_api_key"
+  baseUrl: string
+  agentApiKey: string
+  agentId: string
+}
+
+export interface DosClawAppOAuthConfig {
+  authMode: "app_oauth"
   baseUrl: string
   appId: string
   keyId: string
@@ -44,6 +62,8 @@ export interface DosClawConfig {
   agentId: string
   subOrg?: string
 }
+
+export type DosClawConfig = DosClawAgentApiKeyConfig | DosClawAppOAuthConfig
 
 export interface DosClawClientAssertionParams {
   appId: string
@@ -154,6 +174,7 @@ export type DosClawInterruptResult =
   | { status: "error"; httpStatus?: number; retryAfterSeconds?: number; code?: string }
 
 export interface DosClawTurnOptions {
+  member?: string
   fetchImpl?: typeof fetch
   timeoutMs?: number
   maxSseBytes?: number
@@ -232,6 +253,23 @@ function parseP256PrivateKey(raw: KeyObject | string): KeyObject | null {
 }
 
 /**
+ * Strictly validates a self-service DOS Claw Direct Agent API Key against the
+ * official format `dos_ag_<16-hex-keyId>_<48-hex-secret>` (lowercase hex).
+ */
+export function isValidDosClawAgentApiKey(value: string): boolean {
+  return AGENT_API_KEY_RE.test(value)
+}
+
+/**
+ * Strictly validates a DOS Claw agent UUID required by Direct Agent Chat API
+ * routes (`/v1/agent/:agent_id/...`).
+ */
+export function isValidDosClawAgentUuid(value: string): boolean {
+  const clean = value.trim()
+  return AGENT_UUID_RE.test(clean) && encodeDosClawPathSegment(clean) !== null
+}
+
+/**
  * Validates and encodes a single URL path segment (e.g. `agentId`, `sessionId`),
  * rejecting traversal, slashes, query/fragment delimiters, and ASCII control chars.
  */
@@ -286,7 +324,16 @@ export function resolveDosClawBaseUrl(rawOverride?: string): string | null {
 }
 
 /**
- * Parses and validates DOS Claw App Chat configuration from environment variables.
+ * Parses and validates DOS Claw configuration from environment variables.
+ *
+ * Dual-mode precedence:
+ * 1. `agent_api_key` when `DOSCLAW_AGENT_API_KEY` is non-empty (Direct Agent
+ *    Chat API `/v1/agent/:agent_id/...` using `dos_ag_<16-hex>_<48-hex>` + UUID
+ *    `DOSCLAW_AGENT_ID` + optional `DOSCLAW_API_BASE_URL`). Fails closed if
+ *    malformed or missing UUID `DOSCLAW_AGENT_ID` — never falls back to OAuth.
+ * 2. `app_oauth` when `DOSCLAW_AGENT_API_KEY` is unset/empty and the legacy
+ *    `/v1/apps` ES256 OAuth environment variables are configured.
+ *
  * Fails closed: returns `null` cleanly if unset, incomplete, or invalid without
  * throwing or logging secrets.
  */
@@ -297,11 +344,24 @@ export function parseDosClawConfig(
   const baseUrl = resolveDosClawBaseUrl(rawBaseUrl ? rawBaseUrl : DEFAULT_DOSCLAW_API_BASE_URL)
   if (!baseUrl) return null
 
+  const agentId = env.DOSCLAW_AGENT_ID?.trim() ?? ""
+  const agentApiKey = env.DOSCLAW_AGENT_API_KEY?.trim() ?? ""
+
+  if (agentApiKey) {
+    if (!isValidDosClawAgentApiKey(agentApiKey)) return null
+    if (!isValidDosClawAgentUuid(agentId)) return null
+    return {
+      authMode: "agent_api_key",
+      baseUrl,
+      agentApiKey,
+      agentId: agentId.toLowerCase(),
+    }
+  }
+
   const appId = env.DOSCLAW_APP_ID?.trim() ?? ""
   const keyId = env.DOSCLAW_KEY_ID?.trim() ?? ""
   const privateKeyPem = env.DOSCLAW_PRIVATE_KEY_PEM?.trim() ?? ""
   const grantId = env.DOSCLAW_GRANT_ID?.trim() ?? ""
-  const agentId = env.DOSCLAW_AGENT_ID?.trim() ?? ""
   const subOrgRaw = env.DOSCLAW_SUB_ORG?.trim()
 
   if (!appId || !keyId || !privateKeyPem || !grantId || !agentId) {
@@ -322,6 +382,7 @@ export function parseDosClawConfig(
   if (!privateKey) return null
 
   return {
+    authMode: "app_oauth",
     baseUrl,
     appId,
     keyId,
@@ -333,10 +394,11 @@ export function parseDosClawConfig(
 }
 
 /**
- * Zero-secret Production cutover readiness diagnostic for DOS Claw (`DOS/DOS.AI#7053`).
- * Inspects all 6 `DOSCLAW_*` environment variables and `GIVE_ASSISTANT_SESSION_SECRET`
- * without ever returning, logging, or echoing any raw environment variable value,
- * private key material, or secret substring.
+ * Zero-secret Production cutover readiness diagnostic for DOS Claw (`DOS/DOS.AI#7053`,
+ * `DOS/Give#974`). Supports both Direct Agent API Key (`agent_api_key`) and legacy
+ * `/v1/apps` ES256 OAuth (`app_oauth`), plus `unconfigured`, without ever returning,
+ * logging, or echoing any raw environment variable value, API key, private key
+ * material, or secret substring.
  */
 export function diagnoseDosClawReadiness(
   env: Readonly<Record<string, string | undefined>> = process.env
@@ -344,54 +406,93 @@ export function diagnoseDosClawReadiness(
   const missing: string[] = []
   const invalid: string[] = []
 
+  const rawAgentApiKey = env.DOSCLAW_AGENT_API_KEY?.trim() ?? ""
   const rawBaseUrl = env.DOSCLAW_API_BASE_URL?.trim() ?? ""
-  if (!rawBaseUrl) {
-    missing.push("DOSCLAW_API_BASE_URL")
-  } else if (!resolveDosClawBaseUrl(rawBaseUrl)) {
-    invalid.push("DOSCLAW_API_BASE_URL")
-  }
-
   const appId = env.DOSCLAW_APP_ID?.trim() ?? ""
-  if (!appId) {
-    missing.push("DOSCLAW_APP_ID")
-  } else if (hasAsciiControlChars(appId)) {
-    invalid.push("DOSCLAW_APP_ID")
-  }
-
   const keyId = env.DOSCLAW_KEY_ID?.trim() ?? ""
-  if (!keyId) {
-    missing.push("DOSCLAW_KEY_ID")
-  } else if (hasAsciiControlChars(keyId)) {
-    invalid.push("DOSCLAW_KEY_ID")
-  }
-
   const rawPem = env.DOSCLAW_PRIVATE_KEY_PEM?.trim() ?? ""
-  if (!rawPem) {
-    missing.push("DOSCLAW_PRIVATE_KEY_PEM")
-  } else {
-    const normalizedPem = normalizePem(rawPem)
-    if (!PEM_STRUCTURAL_RE.test(normalizedPem) || !parseP256PrivateKey(normalizedPem)) {
-      invalid.push("DOSCLAW_PRIVATE_KEY_PEM")
-    }
-  }
-
   const grantId = env.DOSCLAW_GRANT_ID?.trim() ?? ""
-  if (!grantId) {
-    missing.push("DOSCLAW_GRANT_ID")
-  } else if (hasAsciiControlChars(grantId)) {
-    invalid.push("DOSCLAW_GRANT_ID")
-  }
-
   const agentId = env.DOSCLAW_AGENT_ID?.trim() ?? ""
-  if (!agentId) {
-    missing.push("DOSCLAW_AGENT_ID")
-  } else if (!encodeDosClawPathSegment(agentId)) {
-    invalid.push("DOSCLAW_AGENT_ID")
-  }
-
   const subOrgRaw = env.DOSCLAW_SUB_ORG?.trim()
-  if (subOrgRaw !== undefined && subOrgRaw !== "" && hasAsciiControlChars(subOrgRaw)) {
-    invalid.push("DOSCLAW_SUB_ORG")
+
+  const hasAnyAppOAuthVar = Boolean(
+    appId || keyId || rawPem || grantId || (subOrgRaw !== undefined && subOrgRaw !== "")
+  )
+
+  let authMode: DosClawReadinessAuthMode
+  if (rawAgentApiKey) {
+    authMode = "agent_api_key"
+
+    if (rawBaseUrl && !resolveDosClawBaseUrl(rawBaseUrl)) {
+      invalid.push("DOSCLAW_API_BASE_URL")
+    }
+
+    if (!isValidDosClawAgentApiKey(rawAgentApiKey)) {
+      invalid.push("DOSCLAW_AGENT_API_KEY")
+    }
+
+    if (!agentId) {
+      missing.push("DOSCLAW_AGENT_ID")
+    } else if (!isValidDosClawAgentUuid(agentId)) {
+      invalid.push("DOSCLAW_AGENT_ID")
+    }
+  } else if (hasAnyAppOAuthVar) {
+    authMode = "app_oauth"
+
+    if (rawBaseUrl && !resolveDosClawBaseUrl(rawBaseUrl)) {
+      invalid.push("DOSCLAW_API_BASE_URL")
+    }
+
+    if (!appId) {
+      missing.push("DOSCLAW_APP_ID")
+    } else if (hasAsciiControlChars(appId)) {
+      invalid.push("DOSCLAW_APP_ID")
+    }
+
+    if (!keyId) {
+      missing.push("DOSCLAW_KEY_ID")
+    } else if (hasAsciiControlChars(keyId)) {
+      invalid.push("DOSCLAW_KEY_ID")
+    }
+
+    if (!rawPem) {
+      missing.push("DOSCLAW_PRIVATE_KEY_PEM")
+    } else {
+      const normalizedPem = normalizePem(rawPem)
+      if (!PEM_STRUCTURAL_RE.test(normalizedPem) || !parseP256PrivateKey(normalizedPem)) {
+        invalid.push("DOSCLAW_PRIVATE_KEY_PEM")
+      }
+    }
+
+    if (!grantId) {
+      missing.push("DOSCLAW_GRANT_ID")
+    } else if (hasAsciiControlChars(grantId)) {
+      invalid.push("DOSCLAW_GRANT_ID")
+    }
+
+    if (!agentId) {
+      missing.push("DOSCLAW_AGENT_ID")
+    } else if (!encodeDosClawPathSegment(agentId)) {
+      invalid.push("DOSCLAW_AGENT_ID")
+    }
+
+    if (subOrgRaw !== undefined && subOrgRaw !== "" && hasAsciiControlChars(subOrgRaw)) {
+      invalid.push("DOSCLAW_SUB_ORG")
+    }
+  } else {
+    authMode = "unconfigured"
+
+    if (rawBaseUrl && !resolveDosClawBaseUrl(rawBaseUrl)) {
+      invalid.push("DOSCLAW_API_BASE_URL")
+    }
+
+    missing.push("DOSCLAW_AGENT_API_KEY")
+
+    if (!agentId) {
+      missing.push("DOSCLAW_AGENT_ID")
+    } else if (!isValidDosClawAgentUuid(agentId)) {
+      invalid.push("DOSCLAW_AGENT_ID")
+    }
   }
 
   const sessionSecret = env.GIVE_ASSISTANT_SESSION_SECRET?.trim() ?? ""
@@ -404,10 +505,11 @@ export function diagnoseDosClawReadiness(
     sessionSecretReady = true
   }
 
-  const ready = missing.length === 0 && invalid.length === 0
+  const ready = authMode !== "unconfigured" && missing.length === 0 && invalid.length === 0
 
   return {
     mode: ready ? "dosclaw" : "deterministic_fallback",
+    authMode,
     ready,
     sessionSecretReady,
     missing,
@@ -467,12 +569,46 @@ function normalizeOptionalMember(rawMember?: string): { valid: true; value?: str
   if (rawMember === undefined) return { valid: true }
   const trimmed = rawMember.trim()
   if (!trimmed) return { valid: true }
-  if (hasAsciiControlChars(trimmed) || trimmed.length > 256) return { valid: false }
+  if (hasAsciiControlChars(trimmed) || DISALLOWED_MEMBER_UNICODE_RE.test(trimmed) || trimmed.length > 256) {
+    return { valid: false }
+  }
   return { valid: true, value: trimmed }
 }
 
+function normalizeDirectAgentUser(member: string | undefined): string | undefined {
+  if (member === undefined) return undefined
+  if (member.length <= DOSCLAW_MAX_AGENT_USER_LENGTH) return member
+  return `u_${createHash("sha256").update(member).digest("hex")}`
+}
+
+function resolveAgentPathSegment(config: DosClawConfig): string | null {
+  if (config.authMode === "agent_api_key") {
+    if (!isValidDosClawAgentUuid(config.agentId)) return null
+    return encodeDosClawPathSegment(config.agentId.trim().toLowerCase())
+  }
+  return encodeDosClawPathSegment(config.agentId)
+}
+
+function buildDosClawSessionsUrl(authMode: DosClawAuthMode, baseUrl: string, agentSegment: string): string {
+  return authMode === "agent_api_key"
+    ? `${baseUrl}/v1/agent/${agentSegment}/sessions`
+    : `${baseUrl}/v1/apps/agents/${agentSegment}/sessions`
+}
+
+function buildDosClawSessionActionUrl(
+  authMode: DosClawAuthMode,
+  baseUrl: string,
+  agentSegment: string,
+  sessionSegment: string,
+  action: "messages" | "events" | "interrupt"
+): string {
+  return authMode === "agent_api_key"
+    ? `${baseUrl}/v1/agent/${agentSegment}/sessions/${sessionSegment}/${action}`
+    : `${baseUrl}/v1/apps/agents/${agentSegment}/sessions/${sessionSegment}/${action}`
+}
+
 function tokenCacheKey(
-  config: Pick<DosClawConfig, "baseUrl" | "appId" | "grantId" | "subOrg">,
+  config: Pick<DosClawAppOAuthConfig, "baseUrl" | "appId" | "grantId" | "subOrg">,
   member?: string
 ): string {
   return JSON.stringify([config.baseUrl, config.appId, config.grantId, config.subOrg ?? null, member ?? null])
@@ -497,10 +633,16 @@ function storeCachedToken(key: string, entry: CachedToken, nowMs: number): void 
 }
 
 function invalidateCachedToken(
-  config: Pick<DosClawConfig, "baseUrl" | "appId" | "grantId" | "subOrg">,
+  config: Pick<DosClawAppOAuthConfig, "baseUrl" | "appId" | "grantId" | "subOrg">,
   member?: string
 ): void {
   tokenCache.delete(tokenCacheKey(config, member))
+}
+
+function maybeInvalidateCachedToken(config: DosClawConfig, baseUrl: string, member?: string): void {
+  if (config.authMode === "app_oauth") {
+    invalidateCachedToken({ ...config, baseUrl }, member)
+  }
 }
 
 /** Clears the in-memory DOS Claw OAuth access token cache. */
@@ -558,6 +700,73 @@ async function readBoundedText(response: Response, maxBytes: number): Promise<st
   return Buffer.concat(chunks, total).toString("utf8")
 }
 
+async function readBoundedTextWithLimit(
+  response: Response,
+  maxBytes: number,
+  signal?: AbortSignal
+): Promise<{ text: string; exceeded: boolean }> {
+  if (!response.body) return { text: "", exceeded: false }
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  let completed = false
+  let exceeded = false
+  let aborted = false
+  let cancelPromise: Promise<void> | null = null
+
+  const onAbort = () => {
+    aborted = true
+    cancelPromise ??= reader.cancel(signal?.reason).catch(() => {})
+  }
+  if (signal) {
+    if (signal.aborted) {
+      onAbort()
+    } else {
+      signal.addEventListener("abort", onAbort, { once: true })
+    }
+  }
+
+  try {
+    if (aborted) {
+      throw signal?.reason ?? new DOMException("The operation was aborted due to timeout", "TimeoutError")
+    }
+    while (true) {
+      const { value, done } = await reader.read()
+      if (aborted) {
+        throw signal?.reason ?? new DOMException("The operation was aborted due to timeout", "TimeoutError")
+      }
+      if (done) {
+        completed = true
+        break
+      }
+      const remaining = maxBytes - total
+      if (value.byteLength > remaining) {
+        exceeded = true
+        break
+      }
+      chunks.push(value)
+      total += value.byteLength
+    }
+  } finally {
+    signal?.removeEventListener("abort", onAbort)
+    if (!completed) {
+      cancelPromise ??= reader.cancel().catch(() => {})
+      await cancelPromise
+    }
+    reader.releaseLock()
+  }
+  if (exceeded || total === 0) return { text: "", exceeded }
+  return { text: Buffer.concat(chunks, total).toString("utf8"), exceeded: false }
+}
+
+function sanitizeGatewayErrorCode(raw: string): string | undefined {
+  const trimmed = raw.trim().slice(0, 128)
+  if (!trimmed || !SAFE_ERROR_CODE_RE.test(trimmed) || SECRET_PREFIX_RE.test(trimmed)) {
+    return undefined
+  }
+  return trimmed
+}
+
 async function extractGatewayErrorCode(response: Response): Promise<string | undefined> {
   try {
     const text = await readBoundedText(response, MAX_ERROR_BODY_BYTES)
@@ -566,14 +775,14 @@ async function extractGatewayErrorCode(response: Response): Promise<string | und
     if (!isRecord(parsed)) return undefined
     if (isRecord(parsed.error)) {
       if (typeof parsed.error.type === "string" && parsed.error.type.trim()) {
-        return parsed.error.type.trim().slice(0, 128)
+        return sanitizeGatewayErrorCode(parsed.error.type)
       }
       if (typeof parsed.error.code === "string" && parsed.error.code.trim()) {
-        return parsed.error.code.trim().slice(0, 128)
+        return sanitizeGatewayErrorCode(parsed.error.code)
       }
     }
     if (typeof parsed.error === "string" && parsed.error.trim()) {
-      return parsed.error.trim().slice(0, 128)
+      return sanitizeGatewayErrorCode(parsed.error)
     }
   } catch {
     // Non-JSON or truncated error body; ignore safely without leaking payloads.
@@ -590,6 +799,10 @@ export async function exchangeDosClawToken(
   config: DosClawConfig,
   options: DosClawTokenOptions = {}
 ): Promise<DosClawTokenResult> {
+  if (config.authMode !== "app_oauth") {
+    return { status: "error", errorCode: "unsupported_auth_mode" }
+  }
+
   const baseUrl = resolveDosClawBaseUrl(config.baseUrl)
   if (!baseUrl) {
     return { status: "error", errorCode: "invalid_base_url" }
@@ -831,13 +1044,14 @@ async function readBufferedSseTurn(
 
     if (eventType === "session.error") {
       const nestedError = isRecord(parsed.error) ? parsed.error : undefined
-      const errType =
+      const rawErrType =
         (nestedError && typeof nestedError.type === "string" && nestedError.type.trim()) ||
         (typeof parsed.error === "string" && parsed.error.trim()) ||
         "agent_error"
+      const errType = sanitizeGatewayErrorCode(rawErrType) ?? "agent_error"
       return {
-        status: errType === "turn_timeout" ? "timeout" : "error",
-        errorCode: errType.slice(0, 128),
+        status: errType === "turn_timeout" || errType === "stream_idle" ? "timeout" : "error",
+        errorCode: errType,
         runId,
       }
     }
@@ -920,6 +1134,102 @@ async function readBufferedSseTurn(
   }
 }
 
+type BearerResolutionResult =
+  | { status: "ok"; bearerToken: string }
+  | { status: "timeout" }
+  | { status: "error"; httpStatus?: number; errorCode?: string }
+
+async function resolveDosClawBearerToken(
+  config: DosClawConfig,
+  baseUrl: string,
+  options: {
+    member?: string
+    fetchImpl: typeof fetch
+    timeoutMs: number
+    now: () => number
+    randomUUID: () => string
+  }
+): Promise<BearerResolutionResult> {
+  if (config.authMode === "agent_api_key") {
+    if (!isValidDosClawAgentApiKey(config.agentApiKey)) {
+      return { status: "error", errorCode: "invalid_agent_api_key" }
+    }
+    return { status: "ok", bearerToken: config.agentApiKey }
+  }
+
+  if (options.timeoutMs <= 0) return { status: "timeout" }
+
+  const tokenResult = await exchangeDosClawToken(
+    { ...config, baseUrl },
+    {
+      member: options.member,
+      fetchImpl: options.fetchImpl,
+      timeoutMs: options.timeoutMs,
+      now: options.now,
+      randomUUID: options.randomUUID,
+    }
+  )
+  if (tokenResult.status !== "ok") {
+    return tokenResult.status === "timeout"
+      ? { status: "timeout" }
+      : { status: "error", httpStatus: tokenResult.httpStatus, errorCode: tokenResult.errorCode }
+  }
+  return { status: "ok", bearerToken: tokenResult.accessToken }
+}
+
+function parseSyncAgentResponse(bodyText: string, httpStatus: number, sessionId: string): DosClawTurnResult {
+  let payload: unknown
+  try {
+    payload = JSON.parse(bodyText)
+  } catch {
+    return { status: "error", httpStatus, errorCode: "invalid_response_json", sessionId }
+  }
+
+  if (!isRecord(payload)) {
+    return { status: "error", httpStatus, errorCode: "invalid_response_payload", sessionId }
+  }
+
+  if (payload.type === "error") {
+    const nestedError = isRecord(payload.error) ? payload.error : undefined
+    const rawErr =
+      (nestedError && typeof nestedError.type === "string" && nestedError.type) ||
+      (nestedError && typeof nestedError.code === "string" && nestedError.code) ||
+      (typeof payload.error === "string" ? payload.error : "")
+    const errorCode = sanitizeGatewayErrorCode(rawErr) ?? "agent_error"
+    if (errorCode === "turn_timeout" || errorCode === "stream_idle") {
+      return { status: "timeout", errorCode, sessionId }
+    }
+    return { status: "error", httpStatus, errorCode, sessionId }
+  }
+
+  if (payload.type !== "agent.response" || !isRecord(payload.message)) {
+    return { status: "error", httpStatus, errorCode: "invalid_response_payload", sessionId }
+  }
+
+  if (payload.message.type !== undefined && payload.message.type !== "agent.message") {
+    return { status: "error", httpStatus, errorCode: "invalid_response_payload", sessionId }
+  }
+
+  const runId = typeof payload.run_id === "string" && payload.run_id.trim() ? payload.run_id.trim() : undefined
+  const text = extractAgentMessageText(payload.message)
+  if (text === null || text.trim() === "") {
+    return {
+      status: "error",
+      httpStatus,
+      errorCode: "empty_response",
+      sessionId,
+      ...(runId ? { runId } : {}),
+    }
+  }
+
+  return {
+    status: "ok",
+    text,
+    sessionId,
+    ...(runId ? { runId } : {}),
+  }
+}
+
 function mapGatewayFailureStatus(
   httpStatus: number,
   errorCode: string | undefined,
@@ -940,6 +1250,13 @@ function mapGatewayFailureStatus(
       ...(sessionId ? { sessionId } : {}),
     }
   }
+  if (httpStatus === 504 && (!errorCode || errorCode === "turn_timeout" || errorCode === "stream_idle")) {
+    return {
+      status: "timeout",
+      errorCode: errorCode ?? "turn_timeout",
+      ...(sessionId ? { sessionId } : {}),
+    }
+  }
   return {
     status: "error",
     httpStatus,
@@ -950,12 +1267,14 @@ function mapGatewayFailureStatus(
 }
 
 /**
- * Executes a single buffered turn against a DOS Claw Agent over `/v1/apps`:
- * 1. Exchanges/reuses a short-lived ES256-authenticated OAuth token
- * 2. Creates a fresh session (`POST /v1/apps/agents/{agentId}/sessions`)
- * 3. Sends a buffered `user.message` turn (`POST .../messages`, `buffered: true`)
- * 4. Reads bounded SSE frames (<= 512 KiB) and extracts the final authoritative
- *    `agent.message` text without throwing.
+ * Executes a single buffered/synchronous turn against a DOS Claw Agent:
+ * - In `agent_api_key` mode (`/v1/agent/{agentId}/...`): authenticates directly
+ *   with `Authorization: Bearer <dos_ag_*>`, creates a session (optionally
+ *   scoped to `{"user":"..."}`), and sends `{"buffered":true,"stream":false}`
+ *   parsing the synchronous `200 application/json` `agent.response` envelope.
+ * - In `app_oauth` mode (`/v1/apps/agents/{agentId}/...`): exchanges/reuses an
+ *   ES256-authenticated OAuth token, creates a session, sends `buffered: true`,
+ *   and reads bounded SSE frames (<= 512 KiB).
  */
 export async function invokeDosClawBufferedTurn(
   config: DosClawConfig,
@@ -967,7 +1286,7 @@ export async function invokeDosClawBufferedTurn(
     return { status: "error", errorCode: "invalid_base_url" }
   }
 
-  const agentSegment = encodeDosClawPathSegment(config.agentId)
+  const agentSegment = resolveAgentPathSegment(config)
   if (!agentSegment) {
     return { status: "error", errorCode: "invalid_agent_id" }
   }
@@ -983,6 +1302,12 @@ export async function invokeDosClawBufferedTurn(
     return { status: "error", errorCode: "invalid_idempotency_key" }
   }
 
+  const memberCheck = normalizeOptionalMember(options.member)
+  if (!memberCheck.valid) {
+    return { status: "error", errorCode: "invalid_member" }
+  }
+  const member = memberCheck.value
+
   const fetchImpl = options.fetchImpl ?? fetch
   const now = options.now ?? Date.now
   const timeoutMs = Math.max(1, options.timeoutMs ?? DOSCLAW_BUFFERED_TURN_TIMEOUT_MS)
@@ -990,45 +1315,43 @@ export async function invokeDosClawBufferedTurn(
   const deadlineMs = now() + timeoutMs
   const remainingTimeoutMs = () => deadlineMs - now()
 
-  // 1. Obtain access token
+  // 1. Obtain authorization bearer (direct key or OAuth token exchange)
   const tokenTimeout = Math.min(remainingTimeoutMs(), DOSCLAW_DEFAULT_TIMEOUT_MS)
-  if (tokenTimeout <= 0) return { status: "timeout" }
-
-  const tokenResult = await exchangeDosClawToken(
-    { ...config, baseUrl },
-    {
-      fetchImpl,
-      timeoutMs: tokenTimeout,
-      now,
-      randomUUID: nextUuid,
-    }
-  )
-  if (tokenResult.status !== "ok") {
-    return tokenResult.status === "timeout"
+  const bearerResult = await resolveDosClawBearerToken(config, baseUrl, {
+    member,
+    fetchImpl,
+    timeoutMs: tokenTimeout,
+    now,
+    randomUUID: nextUuid,
+  })
+  if (bearerResult.status !== "ok") {
+    return bearerResult.status === "timeout"
       ? { status: "timeout", errorCode: "token_timeout" }
-      : { status: "error", httpStatus: tokenResult.httpStatus, errorCode: tokenResult.errorCode }
+      : { status: "error", httpStatus: bearerResult.httpStatus, errorCode: bearerResult.errorCode }
   }
 
   // 2. Create session
   const sessionTimeout = Math.min(remainingTimeoutMs(), DOSCLAW_DEFAULT_TIMEOUT_MS)
   if (sessionTimeout <= 0) return { status: "timeout" }
 
+  const sessionBody = config.authMode === "agent_api_key" && member ? { user: normalizeDirectAgentUser(member) } : {}
+
   let sessionId: string
   try {
-    const sessionRes = await fetchImpl(`${baseUrl}/v1/apps/agents/${agentSegment}/sessions`, {
+    const sessionRes = await fetchImpl(buildDosClawSessionsUrl(config.authMode, baseUrl, agentSegment), {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${tokenResult.accessToken}`,
+        Authorization: `Bearer ${bearerResult.bearerToken}`,
         "Content-Type": "application/json",
         Accept: "application/json",
       },
-      body: JSON.stringify({}),
+      body: JSON.stringify(sessionBody),
       redirect: "error",
       signal: AbortSignal.timeout(sessionTimeout),
     })
 
     if (!sessionRes.ok) {
-      if (sessionRes.status === 401) invalidateCachedToken({ ...config, baseUrl })
+      if (sessionRes.status === 401) maybeInvalidateCachedToken(config, baseUrl, member)
       const retryAfterSeconds = parseRetryAfterSeconds(sessionRes.headers, now())
       const errorCode = await extractGatewayErrorCode(sessionRes)
       return mapGatewayFailureStatus(sessionRes.status, errorCode, retryAfterSeconds)
@@ -1057,37 +1380,56 @@ export async function invokeDosClawBufferedTurn(
     return { status: "error", errorCode: "invalid_session_id" }
   }
 
-  // 3. Send buffered message and read SSE turn
+  // 3. Send buffered/synchronous message
   const messageTimeout = remainingTimeoutMs()
   if (messageTimeout <= 0) return { status: "timeout", sessionId }
 
+  const isDirectAgentMode = config.authMode === "agent_api_key"
   const turnSignal = AbortSignal.timeout(messageTimeout)
   try {
     const messageRes = await fetchImpl(
-      `${baseUrl}/v1/apps/agents/${agentSegment}/sessions/${sessionSegment}/messages`,
+      buildDosClawSessionActionUrl(config.authMode, baseUrl, agentSegment, sessionSegment, "messages"),
       {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${tokenResult.accessToken}`,
+          Authorization: `Bearer ${bearerResult.bearerToken}`,
           "Content-Type": "application/json",
-          Accept: "text/event-stream",
+          Accept: isDirectAgentMode ? "application/json" : "text/event-stream",
           "Idempotency-Key": idempotencyKey,
         },
-        body: JSON.stringify({
-          type: "user.message",
-          content: [{ type: "text", text }],
-          buffered: true,
-        }),
+        body: JSON.stringify(
+          isDirectAgentMode
+            ? {
+                type: "user.message",
+                content: [{ type: "text", text }],
+                buffered: true,
+                stream: false,
+              }
+            : {
+                type: "user.message",
+                content: [{ type: "text", text }],
+                buffered: true,
+              }
+        ),
         redirect: "error",
         signal: turnSignal,
       }
     )
 
     if (!messageRes.ok) {
-      if (messageRes.status === 401) invalidateCachedToken({ ...config, baseUrl })
+      if (messageRes.status === 401) maybeInvalidateCachedToken(config, baseUrl, member)
       const retryAfterSeconds = parseRetryAfterSeconds(messageRes.headers, now())
       const errorCode = await extractGatewayErrorCode(messageRes)
       return mapGatewayFailureStatus(messageRes.status, errorCode, retryAfterSeconds, sessionId)
+    }
+
+    const contentType = messageRes.headers.get("content-type")?.toLowerCase() ?? ""
+    if (isDirectAgentMode && !contentType.includes("text/event-stream")) {
+      const { text: responseBodyText, exceeded } = await readBoundedTextWithLimit(messageRes, maxSseBytes, turnSignal)
+      if (exceeded) {
+        return { status: "error", errorCode: "stream_too_large", sessionId }
+      }
+      return parseSyncAgentResponse(responseBodyText, messageRes.status, sessionId)
     }
 
     if (!messageRes.body) {
@@ -1130,6 +1472,7 @@ function mapMultiTurnGatewayFailure(
 ):
   | { status: "agent_starting"; retryAfterSeconds?: number; code?: string }
   | { status: "agent_unavailable"; retryAfterSeconds?: number; code?: string }
+  | { status: "timeout"; code?: string }
   | { status: "error"; httpStatus?: number; retryAfterSeconds?: number; code?: string } {
   if (httpStatus === 503 && code === "agent_starting") {
     return {
@@ -1145,6 +1488,12 @@ function mapMultiTurnGatewayFailure(
       code: "agent_unavailable",
     }
   }
+  if (httpStatus === 504 && (!code || code === "turn_timeout" || code === "stream_idle")) {
+    return {
+      status: "timeout",
+      code: code ?? "turn_timeout",
+    }
+  }
   return {
     status: "error",
     httpStatus,
@@ -1154,8 +1503,9 @@ function mapMultiTurnGatewayFailure(
 }
 
 /**
- * Creates a reusable DOS Claw App Chat session (`POST /v1/apps/agents/{agentId}/sessions`).
- * Validates the returned `session_id` strictly against `^ses_[A-Za-z0-9._:-]+$`
+ * Creates a reusable DOS Claw session (`POST /v1/agent/{agentId}/sessions` for
+ * `agent_api_key` or `POST /v1/apps/agents/{agentId}/sessions` for `app_oauth`).
+ * Validates the returned session ID strictly against `^ses_[A-Za-z0-9._:-]+$`
  * and enforces `redirect: "error"`.
  */
 export async function createDosClawSession(
@@ -1167,7 +1517,7 @@ export async function createDosClawSession(
     return { status: "error", code: "invalid_base_url" }
   }
 
-  const agentSegment = encodeDosClawPathSegment(config.agentId)
+  const agentSegment = resolveAgentPathSegment(config)
   if (!agentSegment) {
     return { status: "error", code: "invalid_agent_id" }
   }
@@ -1186,42 +1536,39 @@ export async function createDosClawSession(
   const remainingTimeoutMs = () => deadlineMs - now()
 
   const tokenTimeout = remainingTimeoutMs()
-  if (tokenTimeout <= 0) return { status: "timeout", code: "token_timeout" }
-
-  const tokenResult = await exchangeDosClawToken(
-    { ...config, baseUrl },
-    {
-      member,
-      fetchImpl,
-      timeoutMs: tokenTimeout,
-      now,
-      randomUUID: nextUuid,
-    }
-  )
-  if (tokenResult.status !== "ok") {
-    return tokenResult.status === "timeout"
+  const bearerResult = await resolveDosClawBearerToken(config, baseUrl, {
+    member,
+    fetchImpl,
+    timeoutMs: tokenTimeout,
+    now,
+    randomUUID: nextUuid,
+  })
+  if (bearerResult.status !== "ok") {
+    return bearerResult.status === "timeout"
       ? { status: "timeout", code: "token_timeout" }
-      : { status: "error", httpStatus: tokenResult.httpStatus, code: tokenResult.errorCode }
+      : { status: "error", httpStatus: bearerResult.httpStatus, code: bearerResult.errorCode }
   }
 
   const sessionTimeout = remainingTimeoutMs()
   if (sessionTimeout <= 0) return { status: "timeout" }
 
+  const sessionBody = config.authMode === "agent_api_key" && member ? { user: normalizeDirectAgentUser(member) } : {}
+
   try {
-    const response = await fetchImpl(`${baseUrl}/v1/apps/agents/${agentSegment}/sessions`, {
+    const response = await fetchImpl(buildDosClawSessionsUrl(config.authMode, baseUrl, agentSegment), {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${tokenResult.accessToken}`,
+        Authorization: `Bearer ${bearerResult.bearerToken}`,
         "Content-Type": "application/json",
         Accept: "application/json",
       },
-      body: JSON.stringify({}),
+      body: JSON.stringify(sessionBody),
       redirect: "error",
       signal: AbortSignal.timeout(sessionTimeout),
     })
 
     if (!response.ok) {
-      if (response.status === 401) invalidateCachedToken({ ...config, baseUrl }, member)
+      if (response.status === 401) maybeInvalidateCachedToken(config, baseUrl, member)
       const retryAfterSeconds = parseRetryAfterSeconds(response.headers, now())
       const code = await extractGatewayErrorCode(response)
       return mapMultiTurnGatewayFailure(response.status, code, retryAfterSeconds)
@@ -1377,14 +1724,14 @@ async function readStreamingSseTurn(
 
     if (eventType === "session.error") {
       const nestedError = isRecord(parsed.error) ? parsed.error : undefined
-      const errType = (
+      const rawErrType =
         (nestedError && typeof nestedError.type === "string" && nestedError.type.trim()) ||
         (typeof parsed.error === "string" && parsed.error.trim()) ||
         "agent_error"
-      ).slice(0, 128)
+      const errType = sanitizeGatewayErrorCode(rawErrType) ?? "agent_error"
       await emitEvent({ type: "session.error", errorType: errType })
       return {
-        status: errType === "turn_timeout" ? "timeout" : "error",
+        status: errType === "turn_timeout" || errType === "stream_idle" ? "timeout" : "error",
         code: errType,
         ...(runId ? { runId } : {}),
       }
@@ -1469,9 +1816,10 @@ async function readStreamingSseTurn(
 
 /**
  * Streams a live multi-turn message against an existing DOS Claw session
- * (`POST /v1/apps/agents/{agentId}/sessions/{sessionId}/messages` in default
- * streaming mode — without `buffered: true`), invoking `onEvent` for each
- * validated SSE frame up to the hard 1 MiB byte cap.
+ * (`POST /v1/agent/{agentId}/sessions/{sessionId}/messages` for `agent_api_key`
+ * or `POST /v1/apps/agents/{agentId}/sessions/{sessionId}/messages` for
+ * `app_oauth`), invoking `onEvent` for each validated SSE frame up to the hard
+ * 1 MiB byte cap.
  */
 export async function streamDosClawTurn(
   config: DosClawConfig,
@@ -1482,7 +1830,7 @@ export async function streamDosClawTurn(
     return { status: "error", code: "invalid_base_url" }
   }
 
-  const agentSegment = encodeDosClawPathSegment(config.agentId)
+  const agentSegment = resolveAgentPathSegment(config)
   if (!agentSegment) {
     return { status: "error", code: "invalid_agent_id" }
   }
@@ -1528,22 +1876,17 @@ export async function streamDosClawTurn(
   const remainingTimeoutMs = () => deadlineMs - now()
 
   const tokenTimeout = Math.min(remainingTimeoutMs(), DOSCLAW_DEFAULT_TIMEOUT_MS)
-  if (tokenTimeout <= 0) return { status: "timeout", code: "token_timeout" }
-
-  const tokenResult = await exchangeDosClawToken(
-    { ...config, baseUrl },
-    {
-      member,
-      fetchImpl,
-      timeoutMs: tokenTimeout,
-      now,
-      randomUUID: nextUuid,
-    }
-  )
-  if (tokenResult.status !== "ok") {
-    return tokenResult.status === "timeout"
+  const bearerResult = await resolveDosClawBearerToken(config, baseUrl, {
+    member,
+    fetchImpl,
+    timeoutMs: tokenTimeout,
+    now,
+    randomUUID: nextUuid,
+  })
+  if (bearerResult.status !== "ok") {
+    return bearerResult.status === "timeout"
       ? { status: "timeout", code: "token_timeout" }
-      : { status: "error", httpStatus: tokenResult.httpStatus, code: tokenResult.errorCode }
+      : { status: "error", httpStatus: bearerResult.httpStatus, code: bearerResult.errorCode }
   }
 
   if (options.signal?.aborted) {
@@ -1556,25 +1899,38 @@ export async function streamDosClawTurn(
   const timeoutSignal = AbortSignal.timeout(streamTimeout)
   const combinedSignal = options.signal ? AbortSignal.any([timeoutSignal, options.signal]) : timeoutSignal
 
+  const requestBody =
+    config.authMode === "agent_api_key"
+      ? {
+          type: "user.message",
+          content: [{ type: "text", text: options.text }],
+          buffered: false,
+          stream: true,
+        }
+      : {
+          type: "user.message",
+          content: [{ type: "text", text: options.text }],
+        }
+
   try {
-    const response = await fetchImpl(`${baseUrl}/v1/apps/agents/${agentSegment}/sessions/${sessionSegment}/messages`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${tokenResult.accessToken}`,
-        "Content-Type": "application/json",
-        Accept: "text/event-stream",
-        "Idempotency-Key": idempotencyKey,
-      },
-      body: JSON.stringify({
-        type: "user.message",
-        content: [{ type: "text", text: options.text }],
-      }),
-      redirect: "error",
-      signal: combinedSignal,
-    })
+    const response = await fetchImpl(
+      buildDosClawSessionActionUrl(config.authMode, baseUrl, agentSegment, sessionSegment, "messages"),
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${bearerResult.bearerToken}`,
+          "Content-Type": "application/json",
+          Accept: "text/event-stream",
+          "Idempotency-Key": idempotencyKey,
+        },
+        body: JSON.stringify(requestBody),
+        redirect: "error",
+        signal: combinedSignal,
+      }
+    )
 
     if (!response.ok) {
-      if (response.status === 401) invalidateCachedToken({ ...config, baseUrl }, member)
+      if (response.status === 401) maybeInvalidateCachedToken(config, baseUrl, member)
       const retryAfterSeconds = parseRetryAfterSeconds(response.headers, now())
       const code = await extractGatewayErrorCode(response)
       return mapMultiTurnGatewayFailure(response.status, code, retryAfterSeconds)
@@ -1641,8 +1997,9 @@ function parseHistoryEventsPayload(payload: unknown): DosClawHistoryMessage[] | 
 
 /**
  * Fetches text-only `user.message` and `agent.message` history for a DOS Claw
- * session (`GET /v1/apps/agents/{agentId}/sessions/{sessionId}/events`),
- * bounded to 1 MiB response body and at most 100 messages.
+ * session (`GET /v1/agent/{agentId}/sessions/{sessionId}/events` for
+ * `agent_api_key` or `GET /v1/apps/agents/{agentId}/sessions/{sessionId}/events`
+ * for `app_oauth`), bounded to 1 MiB response body and at most 100 messages.
  */
 export async function getDosClawSessionEvents(
   config: DosClawConfig,
@@ -1653,7 +2010,7 @@ export async function getDosClawSessionEvents(
     return { status: "error", code: "invalid_base_url" }
   }
 
-  const agentSegment = encodeDosClawPathSegment(config.agentId)
+  const agentSegment = resolveAgentPathSegment(config)
   if (!agentSegment) {
     return { status: "error", code: "invalid_agent_id" }
   }
@@ -1681,40 +2038,38 @@ export async function getDosClawSessionEvents(
   const remainingTimeoutMs = () => deadlineMs - now()
 
   const tokenTimeout = remainingTimeoutMs()
-  if (tokenTimeout <= 0) return { status: "timeout", code: "token_timeout" }
-
-  const tokenResult = await exchangeDosClawToken(
-    { ...config, baseUrl },
-    {
-      member,
-      fetchImpl,
-      timeoutMs: tokenTimeout,
-      now,
-      randomUUID: nextUuid,
-    }
-  )
-  if (tokenResult.status !== "ok") {
-    return tokenResult.status === "timeout"
+  const bearerResult = await resolveDosClawBearerToken(config, baseUrl, {
+    member,
+    fetchImpl,
+    timeoutMs: tokenTimeout,
+    now,
+    randomUUID: nextUuid,
+  })
+  if (bearerResult.status !== "ok") {
+    return bearerResult.status === "timeout"
       ? { status: "timeout", code: "token_timeout" }
-      : { status: "error", httpStatus: tokenResult.httpStatus, code: tokenResult.errorCode }
+      : { status: "error", httpStatus: bearerResult.httpStatus, code: bearerResult.errorCode }
   }
 
   const eventsTimeout = remainingTimeoutMs()
   if (eventsTimeout <= 0) return { status: "timeout" }
 
   try {
-    const response = await fetchImpl(`${baseUrl}/v1/apps/agents/${agentSegment}/sessions/${sessionSegment}/events`, {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${tokenResult.accessToken}`,
-        Accept: "application/json",
-      },
-      redirect: "error",
-      signal: AbortSignal.timeout(eventsTimeout),
-    })
+    const response = await fetchImpl(
+      buildDosClawSessionActionUrl(config.authMode, baseUrl, agentSegment, sessionSegment, "events"),
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${bearerResult.bearerToken}`,
+          Accept: "application/json",
+        },
+        redirect: "error",
+        signal: AbortSignal.timeout(eventsTimeout),
+      }
+    )
 
     if (!response.ok) {
-      if (response.status === 401) invalidateCachedToken({ ...config, baseUrl }, member)
+      if (response.status === 401) maybeInvalidateCachedToken(config, baseUrl, member)
       const retryAfterSeconds = parseRetryAfterSeconds(response.headers, now())
       const code = await extractGatewayErrorCode(response)
       return mapMultiTurnGatewayFailure(response.status, code, retryAfterSeconds)
@@ -1742,7 +2097,9 @@ export async function getDosClawSessionEvents(
 
 /**
  * Requests interruption of an active DOS Claw run
- * (`POST /v1/apps/agents/{agentId}/sessions/{sessionId}/interrupt`).
+ * (`POST /v1/agent/{agentId}/sessions/{sessionId}/interrupt` for `agent_api_key`
+ * or `POST /v1/apps/agents/{agentId}/sessions/{sessionId}/interrupt` for
+ * `app_oauth`).
  */
 export async function interruptDosClawRun(
   config: DosClawConfig,
@@ -1753,7 +2110,7 @@ export async function interruptDosClawRun(
     return { status: "error", code: "invalid_base_url" }
   }
 
-  const agentSegment = encodeDosClawPathSegment(config.agentId)
+  const agentSegment = resolveAgentPathSegment(config)
   if (!agentSegment) {
     return { status: "error", code: "invalid_agent_id" }
   }
@@ -1786,42 +2143,40 @@ export async function interruptDosClawRun(
   const remainingTimeoutMs = () => deadlineMs - now()
 
   const tokenTimeout = remainingTimeoutMs()
-  if (tokenTimeout <= 0) return { status: "timeout", code: "token_timeout" }
-
-  const tokenResult = await exchangeDosClawToken(
-    { ...config, baseUrl },
-    {
-      member,
-      fetchImpl,
-      timeoutMs: tokenTimeout,
-      now,
-      randomUUID: nextUuid,
-    }
-  )
-  if (tokenResult.status !== "ok") {
-    return tokenResult.status === "timeout"
+  const bearerResult = await resolveDosClawBearerToken(config, baseUrl, {
+    member,
+    fetchImpl,
+    timeoutMs: tokenTimeout,
+    now,
+    randomUUID: nextUuid,
+  })
+  if (bearerResult.status !== "ok") {
+    return bearerResult.status === "timeout"
       ? { status: "timeout", code: "token_timeout" }
-      : { status: "error", httpStatus: tokenResult.httpStatus, code: tokenResult.errorCode }
+      : { status: "error", httpStatus: bearerResult.httpStatus, code: bearerResult.errorCode }
   }
 
   const interruptTimeout = remainingTimeoutMs()
   if (interruptTimeout <= 0) return { status: "timeout" }
 
   try {
-    const response = await fetchImpl(`${baseUrl}/v1/apps/agents/${agentSegment}/sessions/${sessionSegment}/interrupt`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${tokenResult.accessToken}`,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({ run_id: trimmedRunId }),
-      redirect: "error",
-      signal: AbortSignal.timeout(interruptTimeout),
-    })
+    const response = await fetchImpl(
+      buildDosClawSessionActionUrl(config.authMode, baseUrl, agentSegment, sessionSegment, "interrupt"),
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${bearerResult.bearerToken}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ run_id: trimmedRunId }),
+        redirect: "error",
+        signal: AbortSignal.timeout(interruptTimeout),
+      }
+    )
 
     if (!response.ok) {
-      if (response.status === 401) invalidateCachedToken({ ...config, baseUrl }, member)
+      if (response.status === 401) maybeInvalidateCachedToken(config, baseUrl, member)
       const retryAfterSeconds = parseRetryAfterSeconds(response.headers, now())
       const code = await extractGatewayErrorCode(response)
       return mapMultiTurnGatewayFailure(response.status, code, retryAfterSeconds)

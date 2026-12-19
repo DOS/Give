@@ -25,6 +25,7 @@ const { privateKey: TEST_P256_KEY } = generateKeyPairSync("ec", { namedCurve: "p
 const TEST_P256_PEM = TEST_P256_KEY.export({ type: "pkcs8", format: "pem" }).toString()
 
 const SAMPLE_DOSCLAW_CONFIG: DosClawConfig = {
+  authMode: "app_oauth",
   baseUrl: "https://api.dos.ai",
   appId: "app_give_test",
   keyId: "key_give_test",
@@ -74,6 +75,12 @@ describe("statement-summary-service (DOS Claw buffered turn + $0 deterministic f
         DOSCLAW_PRIVATE_KEY_PEM: TEST_P256_PEM,
         DOSCLAW_GRANT_ID: "grt_give_test",
         DOSCLAW_AGENT_ID: "agt_give_screener",
+      })
+    ).toBe(true)
+    expect(
+      isDosClawConfigured({
+        DOSCLAW_AGENT_API_KEY: `dos_ag_0123456789abcdef_${"a".repeat(48)}`,
+        DOSCLAW_AGENT_ID: "11111111-2222-4333-8444-555555555555",
       })
     ).toBe(true)
   })

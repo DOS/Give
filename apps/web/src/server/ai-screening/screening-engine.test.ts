@@ -11,6 +11,7 @@ const TEST_P256_PRIVATE_PEM = generateKeyPairSync("ec", { namedCurve: "prime256v
   .toString()
 
 const DOSCLAW_ENV_KEYS = [
+  "DOSCLAW_AGENT_API_KEY",
   "DOSCLAW_API_BASE_URL",
   "DOSCLAW_APP_ID",
   "DOSCLAW_KEY_ID",

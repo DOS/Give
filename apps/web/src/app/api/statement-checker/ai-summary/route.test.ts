@@ -84,6 +84,7 @@ import { maxDuration, POST } from "./route"
 const { privateKey: TEST_P256_KEY } = generateKeyPairSync("ec", { namedCurve: "prime256v1" })
 
 const SAMPLE_DOSCLAW_CONFIG: DosClawConfig = {
+  authMode: "app_oauth",
   baseUrl: "https://api.dos.ai",
   appId: "app_give_test",
   keyId: "key_give_test",
