@@ -14,6 +14,7 @@ export {
   listAssistantSessionEvents,
   prepareAssistantTurn,
   resetAssistantChatStateForTest,
+  unwrapPrimedUserMessage,
   type AssistantRateLimitCheckOptions,
   type AssistantRateLimitPolicy,
   type AssistantRateLimitResult,
