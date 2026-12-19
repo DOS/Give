@@ -104,6 +104,7 @@ import { dbAs, dbService } from "@/lib/supabase"
 import type { OrganizerTingeeLink } from "@/lib/tingee-links"
 import { canEditImpactReport, getCampaignImpactReport, type CampaignImpactReport } from "@/lib/transparency"
 import { isTingeeConfigured } from "@/server/channels/tingee/config"
+import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 import { hasCampaignRealtimeReconcile } from "@/server/channels/tingee/public-status"
 import { buildDonationPayload, renderVietQrSvg } from "@/server/vietqr"
 
@@ -369,7 +370,9 @@ export default async function EditCampaignPage({
   const allowMonthly = campaignAllowsMonthly(campaign)
   const showPrelaunch = showPrelaunchSection(campaign.status)
   const prelaunchPublic = campaignPrelaunchPublic(campaign)
-  const isRealtimeEnabled = isTingeeConfigured()
+  const realtimeSummary = getPublicTingeeRealtimeSummary()
+  const isRealtimeEnabled = realtimeSummary.isRealtimeEnabled
+  const enabledRealtimeBins = new Set(realtimeSummary.enabledBanks.map((bank) => bank.bankBin))
   const [
     categories,
     milestones,
@@ -461,18 +464,24 @@ export default async function EditCampaignPage({
     targetAmountVnd: String(m.target_amount),
     description: m.description ?? null,
   }))
-  const isOwnerAccountRealtimeReady =
+  const isOwnerAccountBankEligible =
     isOwner &&
     isRealtimeEnabled &&
     accounts?.bound != null &&
     accounts.boundUnusable === null &&
-    accounts.boundTingeeLink?.status === "active"
+    accounts.bound.channel !== "crypto" &&
+    accounts.bound.bank_bin != null &&
+    enabledRealtimeBins.has(accounts.bound.bank_bin)
+  const isOwnerAccountRealtimeReady = isOwnerAccountBankEligible && accounts?.boundTingeeLink?.status === "active"
+  const isOwnerAccountRealtimePending = isOwnerAccountBankEligible && accounts?.boundTingeeLink?.status === "pending"
   const isRealtimeReconciled = isOwner ? isOwnerAccountRealtimeReady : editorPublicRealtimeReconciled
   const readinessReconciliationHint =
     isOwner && editable && accounts?.bound != null && accounts.boundUnusable === null
       ? {
           isRealtimeEnabled,
           isAccountRealtimeReady: isOwnerAccountRealtimeReady,
+          isBankEligibleForRealtime: isOwnerAccountBankEligible,
+          isRealtimePending: isOwnerAccountRealtimePending,
         }
       : null
   const now = new Date()
@@ -1690,7 +1699,10 @@ function ReceivingAccountSection({
               Tài khoản đang gắn tạm không dùng được: {boundUnusable} Chiến dịch không nhận được tiền qua tài khoản này.
             </Callout>
           )}
-          <BoundAccountVietQrPreviewCard account={bound} activeTingeeLink={boundTingeeLink} />
+          <BoundAccountVietQrPreviewCard
+            account={bound}
+            activeTingeeLink={boundTingeeLink?.status === "active" ? boundTingeeLink : null}
+          />
           {releasable ? (
             <ActionForm
               action={releaseAccount.bind(null, bound.id)}

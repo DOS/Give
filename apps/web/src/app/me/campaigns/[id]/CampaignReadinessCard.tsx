@@ -14,6 +14,10 @@ import {
 export interface CampaignReconciliationHint {
   readonly isRealtimeEnabled: boolean
   readonly isAccountRealtimeReady: boolean
+  /** True only when the bound account's bank BIN is enabled in runtime `TINGEE_ENABLED_BANKS` (fails closed to `false`). */
+  readonly isBankEligibleForRealtime?: boolean
+  /** True when an eligible bound account has a pending bank-link confirmation (fails closed to `false`). */
+  readonly isRealtimePending?: boolean
 }
 
 /**
@@ -39,10 +43,13 @@ export function CampaignReadinessCard({
   const receivingAccountItem = readiness.items.find((item) => item.id === "receiving_account")
   const hasBoundAccount = receivingAccountItem?.passed === true
   const showReconciliationHint = isOwner && reconciliationHint !== null && hasBoundAccount
-  const isRealtimeReady =
-    showReconciliationHint && reconciliationHint.isRealtimeEnabled && reconciliationHint.isAccountRealtimeReady
-  const canUpgradeToRealtime =
-    showReconciliationHint && reconciliationHint.isRealtimeEnabled && !reconciliationHint.isAccountRealtimeReady
+  const isBankEligible =
+    showReconciliationHint &&
+    reconciliationHint.isRealtimeEnabled &&
+    reconciliationHint.isBankEligibleForRealtime === true
+  const isRealtimeReady = isBankEligible && reconciliationHint.isAccountRealtimeReady
+  const isRealtimePending = isBankEligible && !isRealtimeReady && reconciliationHint.isRealtimePending === true
+  const canUpgradeToRealtime = isBankEligible && !isRealtimeReady && !isRealtimePending
 
   return (
     <section id="readiness" aria-labelledby="readiness-title" className="scroll-mt-24 card p-4 sm:p-6">
@@ -106,7 +113,13 @@ export function CampaignReadinessCard({
       {showReconciliationHint && (
         <div
           data-readiness-reconciliation-hint={
-            isRealtimeReady ? "realtime" : canUpgradeToRealtime ? "statement_upgradeable" : "statement_only"
+            isRealtimeReady
+              ? "realtime"
+              : isRealtimePending
+                ? "realtime_pending"
+                : canUpgradeToRealtime
+                  ? "statement_upgradeable"
+                  : "statement_only"
           }
           className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border pt-3 text-sm text-muted"
         >
@@ -122,6 +135,28 @@ export function CampaignReadinessCard({
                 Tài khoản nhận tiền đã bật kết nối đối soát tự động &lt;60 giây. Khi chiến dịch công khai, khoản ủng hộ
                 chuyển đúng mã GV… được xác nhận và công khai tự động — tiền vẫn đi thẳng vào tài khoản của bạn.
               </InfoTip>
+            </>
+          ) : isRealtimePending ? (
+            <>
+              <Badge tone="info" data-readiness-reconciliation-pending-badge>
+                Đang chờ xác nhận &lt;60 giây
+              </Badge>
+              <span>Kết nối đối soát tự động đang chờ ngân hàng xác nhận (vẫn hỗ trợ tải sao kê 47 ngân hàng).</span>
+              <InfoTip
+                id="readiness_reconciliation_tip"
+                variant="info"
+                label="Giải thích trạng thái đang chờ ngân hàng xác nhận đối soát tự động dưới 60 giây"
+              >
+                Yêu cầu bật đối soát tự động &lt;60 giây đã được gửi tới ngân hàng và đang chờ xác nhận hoàn tất. Trong
+                lúc chờ, chiến dịch vẫn gửi duyệt và đối soát bình thường qua tải sao kê 47 ngân hàng.
+              </InfoTip>
+              <Link
+                href="/me/accounts"
+                data-readiness-reconciliation-accounts-link
+                className="inline-flex min-h-11 items-center link font-medium"
+              >
+                Kiểm tra tại Tài khoản nhận tiền →
+              </Link>
             </>
           ) : canUpgradeToRealtime ? (
             <>
@@ -150,8 +185,9 @@ export function CampaignReadinessCard({
                 variant="info"
                 label="Giải thích chế độ đối soát sao kê 47 ngân hàng"
               >
-                Chiến dịch sử dụng quy trình tải sao kê chuẩn từ 47 ngân hàng Việt Nam để đối chiếu công khai minh bạch
-                trên Give.vn.
+                {reconciliationHint.isRealtimeEnabled
+                  ? "Ngân hàng của tài khoản đang gắn hiện dùng quy trình tải sao kê chuẩn từ 47 ngân hàng Việt Nam để đối chiếu công khai minh bạch trên Give.vn."
+                  : "Chiến dịch sử dụng quy trình tải sao kê chuẩn từ 47 ngân hàng Việt Nam để đối chiếu công khai minh bạch trên Give.vn."}
               </InfoTip>
             </>
           )}

@@ -2700,36 +2700,42 @@ describe("EditCampaignPage Campaign Launch Kit #lan-toa (DOS/Give#798)", () => {
   })
 })
 
-describe("EditCampaignPage Safe-Mode <60s reconciliation status in #lan-toa & CampaignReadinessCard (DOS/Give#925)", () => {
-  function verifiedBoundAccount() {
+describe("EditCampaignPage Safe-Mode <60s reconciliation status in #lan-toa & CampaignReadinessCard (DOS/Give#925, DOS/Give#934)", () => {
+  function verifiedBoundAccount(bankBin = "970416") {
     return [
       {
         ...accountWithDisabledBinding()[0],
+        bank_bin: bankBin,
         verification_status: "verified",
       },
     ]
   }
 
-  function activeTingeeLinkRow(accountId = "acc-1") {
+  function tingeeLinkRow(
+    accountId = "acc-1",
+    options: { bankBin?: string; status?: "active" | "pending" | "unlinked" | "failed" } = {}
+  ) {
+    const bankBin = options.bankBin ?? "970416"
+    const status = options.status ?? "active"
     return [
       {
         id: "77777777-7777-4777-8777-777777777788",
         receiving_account_id: accountId,
-        bank_bin: "970436",
+        bank_bin: bankBin,
         account_number: "0011012345678",
         va_account_number: "VQR963388009",
         link_mode: "va",
         notifies_debit: false,
-        status: "active",
-        linked_at: "2026-12-17T08:00:00.000Z",
-        unlinked_at: null,
+        status,
+        linked_at: status === "active" ? "2026-12-17T08:00:00.000Z" : null,
+        unlinked_at: status === "unlinked" ? "2026-12-17T09:00:00.000Z" : null,
         created_at: "2026-12-17T07:55:00.000Z",
       },
     ]
   }
 
-  it("wires owner CampaignReadinessCard reconciliationHint via dbAs only across Safe Mode, upgradeable, and <60s-ready drafts", async () => {
-    const setupOwnerDraft = (withActiveTingee: boolean) => {
+  it("wires owner CampaignReadinessCard reconciliationHint via dbAs only across Safe Mode, upgradeable, pending, statement-only bank, excluded historical BIN, and <60s-ready drafts", async () => {
+    const setupOwnerDraft = (linkStatus: "none" | "pending" | "active", bankBin = "970416") => {
       state.calls.length = 0
       state.serviceCalls.length = 0
       state.handler = (call) => {
@@ -2739,13 +2745,17 @@ describe("EditCampaignPage Safe-Mode <60s reconciliation status in #lan-toa & Ca
         if (call.target === "categories") return { data: [] }
         if (call.target === "campaign_milestones") return { data: [] }
         if (call.target === "campaign_updates") return { data: [] }
-        if (call.target === "receiving_accounts") return { data: verifiedBoundAccount() }
+        if (call.target === "receiving_accounts") return { data: verifiedBoundAccount(bankBin) }
         if (call.target === "organizers")
           return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
         if (call.target === "bank_transactions") return { data: [] }
         if (call.target === "account_swap_requests") return { data: [] }
         if (call.target === "campaign_status_events") return { data: [] }
-        if (call.target === "tingee_links") return { data: withActiveTingee ? activeTingeeLinkRow() : [] }
+        if (call.target === "tingee_links") {
+          return {
+            data: linkStatus === "none" ? [] : tingeeLinkRow("acc-1", { bankBin, status: linkStatus }),
+          }
+        }
         return undefined
       }
     }
@@ -2754,7 +2764,7 @@ describe("EditCampaignPage Safe-Mode <60s reconciliation status in #lan-toa & Ca
       // 1. Safe Mode (TINGEE_* unset): fails closed to 47-bank statement upload even if active link exists
       vi.stubEnv("TINGEE_CLIENT_ID", "")
       vi.stubEnv("TINGEE_SECRET_TOKEN", "")
-      setupOwnerDraft(true)
+      setupOwnerDraft("active", "970416")
       const safeDoc = new Window().document
       safeDoc.body.innerHTML = renderToStaticMarkup(
         await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
@@ -2764,10 +2774,11 @@ describe("EditCampaignPage Safe-Mode <60s reconciliation status in #lan-toa & Ca
       expect(safeDoc.querySelector("#readiness [data-readiness-reconciliation-accounts-link]")).toBeNull()
       expect(state.serviceCalls).toHaveLength(0)
 
-      // 2. Tingee configured + no active link -> upgradeable 47-bank hint with /me/accounts link
+      // 2. Tingee configured (ACB 970416 enabled) + eligible bank with no link -> upgradeable 47-bank hint with /me/accounts link
       vi.stubEnv("TINGEE_CLIENT_ID", "test-client")
       vi.stubEnv("TINGEE_SECRET_TOKEN", "test-secret")
-      setupOwnerDraft(false)
+      vi.stubEnv("TINGEE_ENABLED_BANKS", "970416")
+      setupOwnerDraft("none", "970416")
       const upgradeDoc = new Window().document
       upgradeDoc.body.innerHTML = renderToStaticMarkup(
         await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
@@ -2780,8 +2791,51 @@ describe("EditCampaignPage Safe-Mode <60s reconciliation status in #lan-toa & Ca
       ).toBe("/me/accounts")
       expect(state.serviceCalls).toHaveLength(0)
 
-      // 3. Tingee configured + active link -> <60s ready badge & InfoTip, zero dbService() calls
-      setupOwnerDraft(true)
+      // 2b. Tingee configured + eligible bank with pending link -> realtime_pending status & VietQR preview stays on real account (never VA)
+      setupOwnerDraft("pending", "970416")
+      const pendingDoc = new Window().document
+      pendingDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      expect(
+        pendingDoc.querySelector('#readiness [data-readiness-reconciliation-hint="realtime_pending"]')
+      ).not.toBeNull()
+      expect(pendingDoc.querySelector("#readiness [data-realtime-reconcile-badge]")).toBeNull()
+      expect(
+        pendingDoc.querySelector("#readiness [data-readiness-reconciliation-accounts-link]")?.getAttribute("href")
+      ).toBe("/me/accounts")
+      expect(pendingDoc.querySelector("[data-vietqr-preview-account-number]")?.textContent).toBe("0011012345678")
+      expect(pendingDoc.body.innerHTML).not.toContain("VQR963388009")
+      expect(state.serviceCalls).toHaveLength(0)
+
+      // 2c. Tingee configured + statement-only bank (Techcombank 970407) -> honest statement_only with NO misleading /me/accounts CTA
+      setupOwnerDraft("none", "970407")
+      const techcombankDoc = new Window().document
+      techcombankDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      expect(
+        techcombankDoc.querySelector('#readiness [data-readiness-reconciliation-hint="statement_only"]')
+      ).not.toBeNull()
+      expect(techcombankDoc.querySelector("#readiness [data-realtime-reconcile-badge]")).toBeNull()
+      expect(techcombankDoc.querySelector("#readiness [data-readiness-reconciliation-accounts-link]")).toBeNull()
+      expect(state.serviceCalls).toHaveLength(0)
+
+      // 2d. Tingee configured (970416 only) + historical active link on excluded BIN (MB 970422) -> fails closed to statement_only
+      setupOwnerDraft("active", "970422")
+      const excludedBinDoc = new Window().document
+      excludedBinDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      expect(
+        excludedBinDoc.querySelector('#readiness [data-readiness-reconciliation-hint="statement_only"]')
+      ).not.toBeNull()
+      expect(excludedBinDoc.querySelector("#readiness [data-realtime-reconcile-badge]")).toBeNull()
+      expect(excludedBinDoc.querySelector("#readiness [data-readiness-reconciliation-accounts-link]")).toBeNull()
+      expect(state.serviceCalls).toHaveLength(0)
+
+      // 3. Tingee configured + eligible bank + active link -> <60s ready badge & InfoTip, zero dbService() calls
+      setupOwnerDraft("active", "970416")
       const readyDoc = new Window().document
       readyDoc.body.innerHTML = renderToStaticMarkup(
         await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
@@ -2857,10 +2911,10 @@ describe("EditCampaignPage Safe-Mode <60s reconciliation status in #lan-toa & Ca
         if (call.target === "categories") return { data: [] }
         if (call.target === "campaign_milestones") return { data: [] }
         if (call.target === "campaign_updates") return { data: [] }
-        if (call.target === "receiving_accounts") return { data: verifiedBoundAccount() }
+        if (call.target === "receiving_accounts") return { data: verifiedBoundAccount("970416") }
         if (call.target === "organizers")
           return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
-        if (call.target === "tingee_links") return { data: activeTingeeLinkRow() }
+        if (call.target === "tingee_links") return { data: tingeeLinkRow("acc-1", { bankBin: "970416" }) }
         if (call.target === "account_swap_requests") return { data: [] }
         if (call.target === "campaign_status_events") return { data: [] }
         return undefined
@@ -2879,6 +2933,7 @@ describe("EditCampaignPage Safe-Mode <60s reconciliation status in #lan-toa & Ca
       // 2. Owner live campaign with Tingee configured -> shows badge & <60s copy via dbAs only (zero dbService calls)
       vi.stubEnv("TINGEE_CLIENT_ID", "test-client")
       vi.stubEnv("TINGEE_SECRET_TOKEN", "test-secret")
+      vi.stubEnv("TINGEE_ENABLED_BANKS", "970416")
       state.serviceCalls.length = 0
       const ownerLiveDoc = new Window().document
       ownerLiveDoc.body.innerHTML = renderToStaticMarkup(
@@ -2898,6 +2953,32 @@ describe("EditCampaignPage Safe-Mode <60s reconciliation status in #lan-toa & Ca
       expect(ownerKit?.textContent).not.toContain("VQR963388009")
       expect(state.serviceCalls).toHaveLength(0)
 
+      // 2a. Owner live campaign with active link whose bank_bin is excluded from TINGEE_ENABLED_BANKS fails closed in #lan-toa
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") {
+          return {
+            data: { ...campaignRow("live", "give"), ends_at: "2030-12-31T00:00:00.000Z", payments_stopped_at: null },
+          }
+        }
+        if (call.target === "public_campaigns") return { data: publicTotals() }
+        if (call.target === "categories") return { data: [] }
+        if (call.target === "campaign_milestones") return { data: [] }
+        if (call.target === "campaign_updates") return { data: [] }
+        if (call.target === "receiving_accounts") return { data: verifiedBoundAccount("970422") }
+        if (call.target === "organizers")
+          return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+        if (call.target === "tingee_links") return { data: tingeeLinkRow("acc-1", { bankBin: "970422" }) }
+        if (call.target === "account_swap_requests") return { data: [] }
+        if (call.target === "campaign_status_events") return { data: [] }
+        return undefined
+      }
+      const ownerExcludedBinDoc = new Window().document
+      ownerExcludedBinDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      expect(ownerExcludedBinDoc.querySelector("section#lan-toa [data-realtime-reconcile-badge]")).toBeNull()
+      expect(state.serviceCalls).toHaveLength(0)
+
       // 2b. Owner with unusable (disabled) bound account fails closed even when Tingee is configured + active link exists
       state.calls.length = 0
       state.serviceCalls.length = 0
@@ -2911,10 +2992,12 @@ describe("EditCampaignPage Safe-Mode <60s reconciliation status in #lan-toa & Ca
         if (call.target === "categories") return { data: [] }
         if (call.target === "campaign_milestones") return { data: [] }
         if (call.target === "campaign_updates") return { data: [] }
-        if (call.target === "receiving_accounts") return { data: accountWithDisabledBinding() }
+        if (call.target === "receiving_accounts") {
+          return { data: [{ ...accountWithDisabledBinding()[0], bank_bin: "970416" }] }
+        }
         if (call.target === "organizers")
           return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
-        if (call.target === "tingee_links") return { data: activeTingeeLinkRow() }
+        if (call.target === "tingee_links") return { data: tingeeLinkRow("acc-1", { bankBin: "970416" }) }
         if (call.target === "account_swap_requests") return { data: [] }
         if (call.target === "campaign_status_events") return { data: [] }
         return undefined
@@ -2956,7 +3039,7 @@ describe("EditCampaignPage Safe-Mode <60s reconciliation status in #lan-toa & Ca
           return { data: [{ campaign_id: CAMPAIGN, receiving_account_id: "acc-1" }] }
         }
         if (call.target === "tingee_links") {
-          return { data: [{ receiving_account_id: "acc-1" }] }
+          return { data: [{ receiving_account_id: "acc-1", bank_bin: "970416" }] }
         }
         return undefined
       }
@@ -2970,6 +3053,7 @@ describe("EditCampaignPage Safe-Mode <60s reconciliation status in #lan-toa & Ca
       // 4. #264 co-organizer on live campaign with Tingee configured -> boolean public lookup enables badge & <60s copy with zero account leaks
       vi.stubEnv("TINGEE_CLIENT_ID", "test-client")
       vi.stubEnv("TINGEE_SECRET_TOKEN", "test-secret")
+      vi.stubEnv("TINGEE_ENABLED_BANKS", "970416")
       state.calls.length = 0
       state.serviceCalls.length = 0
 

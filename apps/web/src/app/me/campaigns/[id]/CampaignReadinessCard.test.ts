@@ -128,13 +128,18 @@ describe("CampaignReadinessCard 4-stage stepper & checklist (DOS/Give#732)", () 
       now: NOW,
     })
 
-    // 1. Owner + Tingee enabled + account realtime ready -> shows <RealtimeReconcileBadge /> & InfoTip, no /me/accounts link
+    // 1. Owner + Tingee enabled + eligible bank + account realtime ready -> shows <RealtimeReconcileBadge /> & InfoTip, no /me/accounts link
     const realtimeDoc = new Window().document
     realtimeDoc.body.innerHTML = renderToStaticMarkup(
       createElement(CampaignReadinessCard, {
         readiness: boundReadiness,
         isOwner: true,
-        reconciliationHint: { isRealtimeEnabled: true, isAccountRealtimeReady: true },
+        reconciliationHint: {
+          isRealtimeEnabled: true,
+          isAccountRealtimeReady: true,
+          isBankEligibleForRealtime: true,
+          isRealtimePending: false,
+        },
       })
     )
     const realtimeHint = realtimeDoc.querySelector('[data-readiness-reconciliation-hint="realtime"]')
@@ -152,13 +157,50 @@ describe("CampaignReadinessCard 4-stage stepper & checklist (DOS/Give#732)", () 
       /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue|amber|yellow)-/
     )
 
-    // 2. Owner + Tingee enabled + account NOT realtime ready -> 47-bank statement hint + InfoTip + /me/accounts link
+    // 1b. Owner + Tingee enabled + eligible bank + pending confirmation -> pending badge + InfoTip + /me/accounts check CTA
+    const pendingDoc = new Window().document
+    pendingDoc.body.innerHTML = renderToStaticMarkup(
+      createElement(CampaignReadinessCard, {
+        readiness: boundReadiness,
+        isOwner: true,
+        reconciliationHint: {
+          isRealtimeEnabled: true,
+          isAccountRealtimeReady: false,
+          isBankEligibleForRealtime: true,
+          isRealtimePending: true,
+        },
+      })
+    )
+    const pendingHint = pendingDoc.querySelector('[data-readiness-reconciliation-hint="realtime_pending"]')
+    expect(pendingHint).not.toBeNull()
+    expect(pendingHint?.querySelector("[data-readiness-reconciliation-pending-badge]")?.textContent).toContain(
+      "Đang chờ xác nhận <60 giây"
+    )
+    expect(pendingHint?.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
+    expect(pendingHint?.querySelector("#readiness_reconciliation_tip")?.getAttribute("data-slot")).toBe(
+      "infotip-popover"
+    )
+    const pendingLink = pendingHint?.querySelector("[data-readiness-reconciliation-accounts-link]")
+    expect(pendingLink?.getAttribute("href")).toBe("/me/accounts")
+    expect(pendingLink?.textContent).toContain("Kiểm tra tại Tài khoản nhận tiền →")
+    expect(pendingLink?.className.split(/\s+/)).toContain("min-h-11")
+    expect(pendingDoc.body.innerHTML).not.toContain("rounded-full")
+    expect(pendingDoc.body.innerHTML).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue|amber|yellow)-/
+    )
+
+    // 2. Owner + Tingee enabled + eligible bank + NOT linked -> 47-bank statement hint + InfoTip + /me/accounts upgrade link
     const upgradeDoc = new Window().document
     upgradeDoc.body.innerHTML = renderToStaticMarkup(
       createElement(CampaignReadinessCard, {
         readiness: boundReadiness,
         isOwner: true,
-        reconciliationHint: { isRealtimeEnabled: true, isAccountRealtimeReady: false },
+        reconciliationHint: {
+          isRealtimeEnabled: true,
+          isAccountRealtimeReady: false,
+          isBankEligibleForRealtime: true,
+          isRealtimePending: false,
+        },
       })
     )
     const upgradeHint = upgradeDoc.querySelector('[data-readiness-reconciliation-hint="statement_upgradeable"]')
@@ -170,7 +212,34 @@ describe("CampaignReadinessCard 4-stage stepper & checklist (DOS/Give#732)", () 
     )
     const accountsLink = upgradeHint?.querySelector("[data-readiness-reconciliation-accounts-link]")
     expect(accountsLink?.getAttribute("href")).toBe("/me/accounts")
+    expect(accountsLink?.textContent).toContain("Bật tại Tài khoản nhận tiền →")
     expect(accountsLink?.className.split(/\s+/)).toContain("min-h-11")
+
+    // 2b. Owner + Tingee enabled + statement-only bank (outside TINGEE_ENABLED_BANKS, e.g. Techcombank/VietinBank) -> honest 47-bank statement status with NO /me/accounts CTA (even if stale ready/pending flags passed)
+    for (const staleFlags of [
+      { isAccountRealtimeReady: false, isRealtimePending: false },
+      { isAccountRealtimeReady: true, isRealtimePending: false },
+      { isAccountRealtimeReady: false, isRealtimePending: true },
+    ]) {
+      const statementOnlyBankDoc = new Window().document
+      statementOnlyBankDoc.body.innerHTML = renderToStaticMarkup(
+        createElement(CampaignReadinessCard, {
+          readiness: boundReadiness,
+          isOwner: true,
+          reconciliationHint: {
+            isRealtimeEnabled: true,
+            isBankEligibleForRealtime: false,
+            ...staleFlags,
+          },
+        })
+      )
+      const bankHint = statementOnlyBankDoc.querySelector('[data-readiness-reconciliation-hint="statement_only"]')
+      expect(bankHint).not.toBeNull()
+      expect(bankHint?.textContent).toContain("47 ngân hàng")
+      expect(bankHint?.textContent).not.toContain("<60 giây")
+      expect(bankHint?.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
+      expect(bankHint?.querySelector("[data-readiness-reconciliation-accounts-link]")).toBeNull()
+    }
 
     // 3. Owner + Safe Mode (!isRealtimeEnabled) -> fails closed to 47-bank statement only, zero <60s or /me/accounts CTA
     for (const isAccountRealtimeReady of [false, true]) {
@@ -179,7 +248,12 @@ describe("CampaignReadinessCard 4-stage stepper & checklist (DOS/Give#732)", () 
         createElement(CampaignReadinessCard, {
           readiness: boundReadiness,
           isOwner: true,
-          reconciliationHint: { isRealtimeEnabled: false, isAccountRealtimeReady },
+          reconciliationHint: {
+            isRealtimeEnabled: false,
+            isAccountRealtimeReady,
+            isBankEligibleForRealtime: true,
+            isRealtimePending: true,
+          },
         })
       )
       const safeHint = safeDoc.querySelector('[data-readiness-reconciliation-hint="statement_only"]')
@@ -209,7 +283,11 @@ describe("CampaignReadinessCard 4-stage stepper & checklist (DOS/Give#732)", () 
       createElement(CampaignReadinessCard, {
         readiness: unboundReadiness,
         isOwner: true,
-        reconciliationHint: { isRealtimeEnabled: true, isAccountRealtimeReady: false },
+        reconciliationHint: {
+          isRealtimeEnabled: true,
+          isAccountRealtimeReady: false,
+          isBankEligibleForRealtime: true,
+        },
       })
     )
     expect(unboundDoc.querySelector("[data-readiness-reconciliation-hint]")).toBeNull()
@@ -226,7 +304,12 @@ describe("CampaignReadinessCard 4-stage stepper & checklist (DOS/Give#732)", () 
       createElement(CampaignReadinessCard, {
         readiness: editorReadiness,
         isOwner: false,
-        reconciliationHint: { isRealtimeEnabled: true, isAccountRealtimeReady: true },
+        reconciliationHint: {
+          isRealtimeEnabled: true,
+          isAccountRealtimeReady: true,
+          isBankEligibleForRealtime: true,
+          isRealtimePending: false,
+        },
       })
     )
     expect(editorDoc.querySelector("[data-readiness-reconciliation-hint]")).toBeNull()

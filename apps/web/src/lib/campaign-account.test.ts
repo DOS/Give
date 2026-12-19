@@ -306,6 +306,64 @@ describe("loadEditorAccounts", () => {
       "2026-11-10T00:00:00Z",
     ])
   })
+
+  it("preserves pending and active display Tingee links on boundTingeeLink and fails closed on errors (DOS/Give#934)", async () => {
+    const makeLink = (status: "active" | "pending" | "unlinked", id: string) => ({
+      id,
+      receiving_account_id: "here",
+      bank_bin: "970416",
+      account_number: "123456",
+      va_account_number: "VQR963388001",
+      link_mode: "real_account" as const,
+      notifies_debit: false,
+      status,
+      linked_at: status === "active" ? "2026-12-17T08:00:00.000Z" : null,
+      unlinked_at: status === "unlinked" ? "2026-12-17T09:00:00.000Z" : null,
+      created_at: "2026-12-17T07:55:00.000Z",
+    })
+
+    // 1. Pending link is preserved so readiness UI can show pending confirmation status.
+    const dbPending = fakeDb((call) => {
+      if (call.target === "receiving_accounts") return { data: [account("here", { bindings: bound(CAMPAIGN) })] }
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "tingee_links") return { data: [makeLink("pending", "link-pending")] }
+      return undefined
+    })
+    const pendingView = await loadEditorAccounts(dbPending as unknown as Db, "owner", CAMPAIGN, "draft", "give")
+    expect(pendingView.boundTingeeLink?.status).toBe("pending")
+    expect(pendingView.boundTingeeLink?.id).toBe("link-pending")
+
+    // 2. Active link wins over pending via selectDisplayTingeeLinks priority.
+    const dbActive = fakeDb((call) => {
+      if (call.target === "receiving_accounts") return { data: [account("here", { bindings: bound(CAMPAIGN) })] }
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "tingee_links")
+        return { data: [makeLink("pending", "link-pending"), makeLink("active", "link-active")] }
+      return undefined
+    })
+    const activeView = await loadEditorAccounts(dbActive as unknown as Db, "owner", CAMPAIGN, "draft", "give")
+    expect(activeView.boundTingeeLink?.status).toBe("active")
+    expect(activeView.boundTingeeLink?.id).toBe("link-active")
+
+    // 3. Unlinked rows and pre-migration/DB errors resolve to null cleanly.
+    const dbUnlinked = fakeDb((call) => {
+      if (call.target === "receiving_accounts") return { data: [account("here", { bindings: bound(CAMPAIGN) })] }
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "tingee_links") return { data: [makeLink("unlinked", "link-old")] }
+      return undefined
+    })
+    const unlinkedView = await loadEditorAccounts(dbUnlinked as unknown as Db, "owner", CAMPAIGN, "draft", "give")
+    expect(unlinkedView.boundTingeeLink).toBeNull()
+
+    const dbError = fakeDb((call) => {
+      if (call.target === "receiving_accounts") return { data: [account("here", { bindings: bound(CAMPAIGN) })] }
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "tingee_links") return { error: { code: "57014", message: "timeout" } }
+      return undefined
+    })
+    const errorView = await loadEditorAccounts(dbError as unknown as Db, "owner", CAMPAIGN, "draft", "give")
+    expect(errorView.boundTingeeLink).toBeNull()
+  })
 })
 
 describe("canPickAccount", () => {

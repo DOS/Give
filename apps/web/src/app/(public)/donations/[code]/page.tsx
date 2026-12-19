@@ -116,11 +116,13 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
   // A received donation, or one on a closed campaign, shows no payment details,
   // so its page does not depend on the account lookup. Public organizer info
   // is fetched strictly through the anonymous client for public campaigns only.
-  // Safe-Mode-gated realtime (<60s) reconciliation check fails closed to false.
+  // Safe-Mode-gated realtime (<60s) reconciliation check runs only when the
+  // campaign is public and either still accepting donations or already received,
+  // failing closed to false.
   const [account, organizer, isRealtimeReconciled] = await Promise.all([
     !received && open ? paymentAccount(service, donation.campaign_id) : Promise.resolve(null),
     isPublicCampaign ? getPublicOrganizer(dbAs(), campaign.id).catch(() => null) : Promise.resolve(null),
-    isTingeeConfigured()
+    isTingeeConfigured() && isPublicCampaign && (open || received)
       ? hasCampaignRealtimeReconcile(service, campaign.id).catch(() => false)
       : Promise.resolve(false),
   ])

@@ -407,7 +407,7 @@ describe("/embed/[slug] page (DOS/Give#335)", () => {
         return { data: [{ campaign_id: CAMPAIGN_ID, receiving_account_id: "acc-1" }] }
       }
       if (call.target === "tingee_links") {
-        return { data: [{ receiving_account_id: "acc-1" }] }
+        return { data: [{ receiving_account_id: "acc-1", bank_bin: "970416" }] }
       }
       return undefined
     }

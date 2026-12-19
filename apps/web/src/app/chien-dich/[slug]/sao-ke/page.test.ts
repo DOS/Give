@@ -841,7 +841,7 @@ describe("StatementPage realtime (<60s) reconciliation badge (DOS/Give#879)", ()
         return { data: [{ campaign_id: CAMPAIGN_ID, receiving_account_id: ACC_ID }] }
       }
       if (call.target === "tingee_links") {
-        return { data: [{ receiving_account_id: ACC_ID }] }
+        return { data: [{ receiving_account_id: ACC_ID, bank_bin: "970416" }] }
       }
       return undefined
     }
@@ -1065,7 +1065,7 @@ describe("StatementPage CSR 1:1 cross-link & first-transfer empty-state guidance
         return { data: [{ campaign_id: CAMPAIGN_ID, receiving_account_id: "acc-live" }] }
       }
       if (call.target === "tingee_links") {
-        return { data: [{ receiving_account_id: "acc-live" }] }
+        return { data: [{ receiving_account_id: "acc-live", bank_bin: "970416" }] }
       }
       return undefined
     }
@@ -1167,7 +1167,7 @@ describe("StatementPage Give Back empty-ledger CTA, copy & slug encoding (DOS/Gi
         return { data: [{ campaign_id: CAMPAIGN_ID, receiving_account_id: "acc-back-live" }] }
       }
       if (call.target === "tingee_links") {
-        return { data: [{ receiving_account_id: "acc-back-live" }] }
+        return { data: [{ receiving_account_id: "acc-back-live", bank_bin: "970416" }] }
       }
       return undefined
     }
