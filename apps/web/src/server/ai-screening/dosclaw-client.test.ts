@@ -10,6 +10,7 @@ import {
   DOSCLAW_BUFFERED_TURN_TIMEOUT_MS,
   DOSCLAW_DEFAULT_TIMEOUT_MS,
   DOSCLAW_JWT_CLIENT_ASSERTION_TYPE,
+  DOSCLAW_MAX_AGENT_USER_LENGTH,
   DOSCLAW_MAX_HISTORY_MESSAGES,
   DOSCLAW_MAX_MESSAGE_BYTES,
   DOSCLAW_MIN_SESSION_SECRET_LENGTH,
@@ -20,11 +21,14 @@ import {
   getDosClawSessionEvents,
   interruptDosClawRun,
   invokeDosClawBufferedTurn,
+  isValidDosClawAgentApiKey,
+  isValidDosClawAgentUuid,
   parseDosClawConfig,
   parseRetryAfterSeconds,
   resolveDosClawBaseUrl,
   streamDosClawTurn,
-  type DosClawConfig,
+  type DosClawAgentApiKeyConfig,
+  type DosClawAppOAuthConfig,
   type DosClawReadinessReport,
   type DosClawStreamEvent,
 } from "./dosclaw-client"
@@ -41,6 +45,9 @@ const TEST_RSA_PRIVATE_PEM = generateKeyPairSync("rsa", { modulusLength: 2048 })
   .privateKey.export({ type: "pkcs8", format: "pem" })
   .toString()
 
+const TEST_AGENT_UUID = "11111111-2222-4333-8444-555555555555"
+const TEST_AGENT_API_KEY = `dos_ag_0123456789abcdef_${"a1b2c3d4e5f6".repeat(4)}`
+
 function makeValidEnv(overrides: Record<string, string | undefined> = {}): Record<string, string | undefined> {
   return {
     DOSCLAW_API_BASE_URL: "https://beta-api.dos.ai",
@@ -53,9 +60,23 @@ function makeValidEnv(overrides: Record<string, string | undefined> = {}): Recor
   }
 }
 
-function makeConfig(overrides: Partial<DosClawConfig> = {}): DosClawConfig {
+function makeAgentApiKeyEnv(overrides: Record<string, string | undefined> = {}): Record<string, string | undefined> {
+  return {
+    DOSCLAW_AGENT_API_KEY: TEST_AGENT_API_KEY,
+    DOSCLAW_AGENT_ID: TEST_AGENT_UUID,
+    ...overrides,
+  }
+}
+
+function makeConfig(overrides: Partial<DosClawAppOAuthConfig> = {}): DosClawAppOAuthConfig {
   const parsed = parseDosClawConfig(makeValidEnv())
-  if (!parsed) throw new Error("Expected valid test config")
+  if (!parsed || parsed.authMode !== "app_oauth") throw new Error("Expected valid app_oauth test config")
+  return { ...parsed, ...overrides }
+}
+
+function makeAgentApiKeyConfig(overrides: Partial<DosClawAgentApiKeyConfig> = {}): DosClawAgentApiKeyConfig {
+  const parsed = parseDosClawConfig(makeAgentApiKeyEnv())
+  if (!parsed || parsed.authMode !== "agent_api_key") throw new Error("Expected valid agent_api_key test config")
   return { ...parsed, ...overrides }
 }
 
@@ -170,12 +191,14 @@ describe("dosclaw-client", () => {
       )
 
       expect(config).not.toBeNull()
-      expect(config?.baseUrl).toBe(DEFAULT_DOSCLAW_API_BASE_URL)
-      expect(config?.appId).toBe("app_give_screening")
-      expect(config?.keyId).toBe("kid_give_2026_01")
-      expect(config?.grantId).toBe("grt_give_001")
-      expect(config?.agentId).toBe("agt_give_auditor")
-      expect(config?.subOrg).toBe("org_tenant_vn")
+      expect(config?.authMode).toBe("app_oauth")
+      if (!config || config.authMode !== "app_oauth") return
+      expect(config.baseUrl).toBe(DEFAULT_DOSCLAW_API_BASE_URL)
+      expect(config.appId).toBe("app_give_screening")
+      expect(config.keyId).toBe("kid_give_2026_01")
+      expect(config.grantId).toBe("grt_give_001")
+      expect(config.agentId).toBe("agt_give_auditor")
+      expect(config.subOrg).toBe("org_tenant_vn")
     })
 
     it("returns null cleanly on missing vars, bad URL, traversal agentId, or non-P-256 keys", () => {
@@ -205,6 +228,7 @@ describe("dosclaw-client", () => {
       )
       expect(prodReport).toEqual({
         mode: "dosclaw",
+        authMode: "app_oauth",
         ready: true,
         sessionSecretReady: true,
         missing: [],
@@ -223,6 +247,7 @@ describe("dosclaw-client", () => {
       )
       expect(betaReport).toEqual({
         mode: "dosclaw",
+        authMode: "app_oauth",
         ready: true,
         sessionSecretReady: true,
         missing: [],
@@ -235,17 +260,10 @@ describe("dosclaw-client", () => {
       const emptyReport = diagnoseDosClawReadiness({})
       expect(emptyReport).toEqual({
         mode: "deterministic_fallback",
+        authMode: "unconfigured",
         ready: false,
         sessionSecretReady: false,
-        missing: [
-          "DOSCLAW_API_BASE_URL",
-          "DOSCLAW_APP_ID",
-          "DOSCLAW_KEY_ID",
-          "DOSCLAW_PRIVATE_KEY_PEM",
-          "DOSCLAW_GRANT_ID",
-          "DOSCLAW_AGENT_ID",
-          "GIVE_ASSISTANT_SESSION_SECRET",
-        ],
+        missing: ["DOSCLAW_AGENT_API_KEY", "DOSCLAW_AGENT_ID", "GIVE_ASSISTANT_SESSION_SECRET"],
         invalid: [],
         zeroAiGatewaySpend: true,
       })
@@ -255,16 +273,10 @@ describe("dosclaw-client", () => {
       })
       expect(preCutoverProdReport).toEqual({
         mode: "deterministic_fallback",
+        authMode: "unconfigured",
         ready: false,
         sessionSecretReady: true,
-        missing: [
-          "DOSCLAW_API_BASE_URL",
-          "DOSCLAW_APP_ID",
-          "DOSCLAW_KEY_ID",
-          "DOSCLAW_PRIVATE_KEY_PEM",
-          "DOSCLAW_GRANT_ID",
-          "DOSCLAW_AGENT_ID",
-        ],
+        missing: ["DOSCLAW_AGENT_API_KEY", "DOSCLAW_AGENT_ID"],
         invalid: [],
         zeroAiGatewaySpend: true,
       })
@@ -279,6 +291,7 @@ describe("dosclaw-client", () => {
       )
       expect(httpHostReport).toEqual({
         mode: "deterministic_fallback",
+        authMode: "app_oauth",
         ready: false,
         sessionSecretReady: true,
         missing: [],
@@ -319,6 +332,7 @@ describe("dosclaw-client", () => {
       )
       expect(shortSecretReport).toEqual({
         mode: "deterministic_fallback",
+        authMode: "app_oauth",
         ready: false,
         sessionSecretReady: false,
         missing: [],
@@ -338,6 +352,7 @@ describe("dosclaw-client", () => {
       })
       expect(multiInvalidReport).toEqual({
         mode: "deterministic_fallback",
+        authMode: "app_oauth",
         ready: false,
         sessionSecretReady: false,
         missing: [],
@@ -1006,6 +1021,587 @@ describe("dosclaw-client", () => {
       expect(url).toBe("https://beta-api.dos.ai/v1/apps/agents/agt_give_auditor/sessions/ses_int_001/interrupt")
       expect(init?.redirect).toBe("error")
       expect(JSON.parse(String(init?.body))).toEqual({ run_id: "run_active_42" })
+    })
+  })
+
+  describe("Direct Agent API Key mode (dos_ag_*, /v1/agent/:agent_id/...)", () => {
+    const VALID_SESSION_SECRET = "give_direct_agent_session_secret_at_least_32_chars_2026"
+
+    it("validates dos_ag_<16-hex>_<48-hex> keys and UUID agent IDs strictly", () => {
+      expect(isValidDosClawAgentApiKey(TEST_AGENT_API_KEY)).toBe(true)
+      expect(isValidDosClawAgentUuid(TEST_AGENT_UUID)).toBe(true)
+
+      const malformedKeys = [
+        "",
+        "dos_ag_",
+        `dos_ag_0123456789ABCDEF_${"a".repeat(48)}`, // uppercase hex rejected
+        `dos_ag_0123456789abcdef_${"A".repeat(48)}`, // uppercase secret rejected
+        `dos_ag_0123456789abcde_${"a".repeat(48)}`, // 15-hex keyId
+        `dos_ag_0123456789abcdef0_${"a".repeat(48)}`, // 17-hex keyId
+        `dos_ag_0123456789abcdef_${"a".repeat(47)}`, // 47-hex secret
+        `dos_ag_0123456789abcdef_${"a".repeat(49)}`, // 49-hex secret
+        `dos_sk_0123456789abcdef_${"a".repeat(48)}`, // wrong prefix
+        `dos_mk_0123456789abcdef_${"a".repeat(48)}`, // management key prefix
+        `dos_ag_0123456789abcdef_${"a".repeat(48)}\nX-Injected: 1`,
+      ]
+      for (const bad of malformedKeys) {
+        expect(isValidDosClawAgentApiKey(bad), `Expected key ${bad} to be rejected`).toBe(false)
+      }
+
+      for (const badUuid of ["", "agt_give_auditor", "../11111111-2222-4333-8444-555555555555", "not-a-uuid"]) {
+        expect(isValidDosClawAgentUuid(badUuid), `Expected UUID ${badUuid} to be rejected`).toBe(false)
+      }
+    })
+
+    it("parses agent_api_key config with default https://api.dos.ai, honors precedence over OAuth, and fails closed when malformed", () => {
+      // Minimal 2-env-var setup
+      const minimal = parseDosClawConfig(makeAgentApiKeyEnv())
+      expect(minimal).toEqual({
+        authMode: "agent_api_key",
+        baseUrl: DEFAULT_DOSCLAW_API_BASE_URL,
+        agentApiKey: TEST_AGENT_API_KEY,
+        agentId: TEST_AGENT_UUID,
+      })
+
+      // Optional custom *.dos.ai host
+      const beta = parseDosClawConfig(makeAgentApiKeyEnv({ DOSCLAW_API_BASE_URL: "https://beta-api.dos.ai/" }))
+      expect(beta?.baseUrl).toBe("https://beta-api.dos.ai")
+
+      // Precedence: selects agent_api_key even when partial or full OAuth env vars are present
+      const withOAuth = parseDosClawConfig({
+        ...makeValidEnv(),
+        DOSCLAW_AGENT_API_KEY: TEST_AGENT_API_KEY,
+        DOSCLAW_AGENT_ID: TEST_AGENT_UUID,
+      })
+      expect(withOAuth).toEqual({
+        authMode: "agent_api_key",
+        baseUrl: "https://beta-api.dos.ai",
+        agentApiKey: TEST_AGENT_API_KEY,
+        agentId: TEST_AGENT_UUID,
+      })
+
+      // Fail closed: malformed DOSCLAW_AGENT_API_KEY MUST NOT silently fall back to valid OAuth vars
+      expect(
+        parseDosClawConfig({
+          ...makeValidEnv(),
+          DOSCLAW_AGENT_API_KEY: "dos_ag_malformed",
+        })
+      ).toBeNull()
+
+      // Fail closed: non-UUID DOSCLAW_AGENT_ID with valid DOSCLAW_AGENT_API_KEY MUST NOT fall back to OAuth
+      expect(
+        parseDosClawConfig({
+          ...makeValidEnv(),
+          DOSCLAW_AGENT_API_KEY: TEST_AGENT_API_KEY,
+          DOSCLAW_AGENT_ID: "agt_not_a_uuid",
+        })
+      ).toBeNull()
+
+      // Fail closed: SSRF / disallowed base URL
+      expect(
+        parseDosClawConfig(
+          makeAgentApiKeyEnv({
+            DOSCLAW_API_BASE_URL: "https://169.254.169.254",
+          })
+        )
+      ).toBeNull()
+      expect(
+        parseDosClawConfig(
+          makeAgentApiKeyEnv({
+            DOSCLAW_API_BASE_URL: "https://evil.example.com",
+          })
+        )
+      ).toBeNull()
+    })
+
+    it("diagnoseDosClawReadiness reports ready=true & authMode=agent_api_key without OAuth vars and never leaks keys", () => {
+      // Minimal 2-var + session secret (optional DOSCLAW_API_BASE_URL omitted)
+      const readyReport = diagnoseDosClawReadiness({
+        DOSCLAW_AGENT_API_KEY: TEST_AGENT_API_KEY,
+        DOSCLAW_AGENT_ID: TEST_AGENT_UUID,
+        GIVE_ASSISTANT_SESSION_SECRET: VALID_SESSION_SECRET,
+      })
+      expect(readyReport).toEqual({
+        mode: "dosclaw",
+        authMode: "agent_api_key",
+        ready: true,
+        sessionSecretReady: true,
+        missing: [],
+        invalid: [],
+        zeroAiGatewaySpend: true,
+      })
+
+      // Precedence over broken/partial OAuth vars
+      const precedenceReport = diagnoseDosClawReadiness({
+        DOSCLAW_AGENT_API_KEY: TEST_AGENT_API_KEY,
+        DOSCLAW_AGENT_ID: TEST_AGENT_UUID,
+        DOSCLAW_APP_ID: "partial_legacy_app",
+        DOSCLAW_PRIVATE_KEY_PEM: "broken-legacy-pem",
+        GIVE_ASSISTANT_SESSION_SECRET: VALID_SESSION_SECRET,
+      })
+      expect(precedenceReport).toEqual({
+        mode: "dosclaw",
+        authMode: "agent_api_key",
+        ready: true,
+        sessionSecretReady: true,
+        missing: [],
+        invalid: [],
+        zeroAiGatewaySpend: true,
+      })
+
+      // Malformed key + invalid host + non-UUID agentId + missing session secret
+      const invalidReport = diagnoseDosClawReadiness({
+        DOSCLAW_AGENT_API_KEY: "dos_ag_BAD_CANARY_KEY_9999",
+        DOSCLAW_AGENT_ID: "agt_not_uuid",
+        DOSCLAW_API_BASE_URL: "http://api.dos.ai",
+      })
+      expect(invalidReport).toEqual({
+        mode: "deterministic_fallback",
+        authMode: "agent_api_key",
+        ready: false,
+        sessionSecretReady: false,
+        missing: ["GIVE_ASSISTANT_SESSION_SECRET"],
+        invalid: ["DOSCLAW_API_BASE_URL", "DOSCLAW_AGENT_API_KEY", "DOSCLAW_AGENT_ID"],
+        zeroAiGatewaySpend: true,
+      })
+
+      // Zero secret leakage in both valid and invalid readiness reports
+      const serializedValid = JSON.stringify(readyReport)
+      const serializedInvalid = JSON.stringify(invalidReport)
+      for (const secret of [
+        TEST_AGENT_API_KEY,
+        "0123456789abcdef",
+        "a1b2c3d4e5f6",
+        "dos_ag_BAD_CANARY_KEY_9999",
+        VALID_SESSION_SECRET,
+        TEST_AGENT_UUID,
+      ]) {
+        expect(serializedValid).not.toContain(secret)
+        expect(serializedInvalid).not.toContain(secret)
+      }
+    })
+
+    it("refuses OAuth token exchange on agent_api_key config with zero network calls", async () => {
+      const neverFetch = vi.fn<typeof fetch>()
+      const res = await exchangeDosClawToken(makeAgentApiKeyConfig(), { fetchImpl: neverFetch })
+      expect(res).toEqual({ status: "error", errorCode: "unsupported_auth_mode" })
+      expect(neverFetch).not.toHaveBeenCalled()
+    })
+
+    it("createDosClawSession calls POST /v1/agent/:id/sessions with Bearer key, user isolation, and parses 201", async () => {
+      const mockFetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ type: "session", id: "ses_direct_001", agent_id: TEST_AGENT_UUID }), {
+            status: 201,
+            headers: { "content-type": "application/json" },
+          })
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ type: "session", id: "ses_direct_002", agent_id: TEST_AGENT_UUID }), {
+            status: 201,
+            headers: { "content-type": "application/json" },
+          })
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ type: "session", id: "ses_direct_003", agent_id: TEST_AGENT_UUID }), {
+            status: 201,
+            headers: { "content-type": "application/json" },
+          })
+        )
+
+      const cfg = makeAgentApiKeyConfig()
+
+      // 1. With end-user member -> passes {"user": "..."}
+      const withUser = await createDosClawSession(cfg, { member: "give-user-123", fetchImpl: mockFetch })
+      expect(withUser).toEqual({ status: "ok", sessionId: "ses_direct_001" })
+      const [url1, init1] = mockFetch.mock.calls[0]
+      expect(url1).toBe(`https://api.dos.ai/v1/agent/${TEST_AGENT_UUID}/sessions`)
+      expect(init1?.redirect).toBe("error")
+      expect((init1?.headers as Record<string, string>).Authorization).toBe(`Bearer ${TEST_AGENT_API_KEY}`)
+      expect(JSON.parse(String(init1?.body))).toEqual({ user: "give-user-123" })
+
+      // 2. Without member -> passes {}
+      const noUser = await createDosClawSession(cfg, { fetchImpl: mockFetch })
+      expect(noUser).toEqual({ status: "ok", sessionId: "ses_direct_002" })
+      expect(JSON.parse(String(mockFetch.mock.calls[1]?.[1]?.body))).toEqual({})
+
+      // 3. Long member (129..256 chars) -> deterministically hashed to <= 128 chars
+      const longMember = "u".repeat(180)
+      const hashedUser = await createDosClawSession(cfg, { member: longMember, fetchImpl: mockFetch })
+      expect(hashedUser).toEqual({ status: "ok", sessionId: "ses_direct_003" })
+      const body3 = JSON.parse(String(mockFetch.mock.calls[2]?.[1]?.body)) as { user: string }
+      expect(body3.user).toMatch(/^u_[0-9a-f]{64}$/)
+      expect(body3.user.length).toBeLessThanOrEqual(DOSCLAW_MAX_AGENT_USER_LENGTH)
+
+      // 4. Fails closed without fetch on bad key, bad agent UUID, SSRF URL, or control-char member
+      const neverFetch = vi.fn<typeof fetch>()
+      expect(
+        await createDosClawSession(makeAgentApiKeyConfig({ agentApiKey: "dos_ag_bad" }), { fetchImpl: neverFetch })
+      ).toEqual({ status: "error", code: "invalid_agent_api_key" })
+      expect(
+        await createDosClawSession(makeAgentApiKeyConfig({ agentId: "not-a-uuid" }), { fetchImpl: neverFetch })
+      ).toEqual({ status: "error", code: "invalid_agent_id" })
+      expect(
+        await createDosClawSession(makeAgentApiKeyConfig({ baseUrl: "https://127.0.0.1" }), { fetchImpl: neverFetch })
+      ).toEqual({ status: "error", code: "invalid_base_url" })
+      expect(await createDosClawSession(cfg, { member: "bad\nuser", fetchImpl: neverFetch })).toEqual({
+        status: "error",
+        code: "invalid_member",
+      })
+      expect(neverFetch).not.toHaveBeenCalled()
+    })
+
+    it("invokeDosClawBufferedTurn uses stream:false synchronous JSON on /v1/agent/:id/... without OAuth exchange", async () => {
+      const mockFetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ type: "session", id: "ses_sync_01", agent_id: TEST_AGENT_UUID }), {
+            status: 201,
+            headers: { "content-type": "application/json" },
+          })
+        )
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              type: "agent.response",
+              session_id: "ses_sync_01",
+              run_id: "run_sync_42",
+              message: {
+                type: "agent.message",
+                content: [
+                  { type: "text", text: '{"summaryVi":"Hợp lệ",' },
+                  { type: "text", text: '"riskAdjustment":0}' },
+                ],
+              },
+              stop_reason: { type: "end_turn" },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } }
+          )
+        )
+
+      const res = await invokeDosClawBufferedTurn(makeAgentApiKeyConfig(), "Kiểm tra chiến dịch", {
+        member: "give-auditor-1",
+        idempotencyKey: "give-sync-key-1",
+        fetchImpl: mockFetch,
+      })
+
+      expect(res).toEqual({
+        status: "ok",
+        text: '{"summaryVi":"Hợp lệ","riskAdjustment":0}',
+        sessionId: "ses_sync_01",
+        runId: "run_sync_42",
+      })
+      // Strictly 2 calls (create session + sync message) — ZERO OAuth token exchange calls!
+      expect(mockFetch).toHaveBeenCalledTimes(2)
+
+      const [sessUrl, sessInit] = mockFetch.mock.calls[0]
+      expect(sessUrl).toBe(`https://api.dos.ai/v1/agent/${TEST_AGENT_UUID}/sessions`)
+      expect(JSON.parse(String(sessInit?.body))).toEqual({ user: "give-auditor-1" })
+
+      const [msgUrl, msgInit] = mockFetch.mock.calls[1]
+      expect(msgUrl).toBe(`https://api.dos.ai/v1/agent/${TEST_AGENT_UUID}/sessions/ses_sync_01/messages`)
+      expect((msgInit?.headers as Record<string, string>).Authorization).toBe(`Bearer ${TEST_AGENT_API_KEY}`)
+      expect((msgInit?.headers as Record<string, string>).Accept).toBe("application/json")
+      expect((msgInit?.headers as Record<string, string>)["Idempotency-Key"]).toBe("give-sync-key-1")
+      expect(JSON.parse(String(msgInit?.body))).toEqual({
+        type: "user.message",
+        content: [{ type: "text", text: "Kiểm tra chiến dịch" }],
+        buffered: true,
+        stream: false,
+      })
+    })
+
+    it("invokeDosClawBufferedTurn handles oversized/invalid/empty sync JSON cleanly", async () => {
+      // Oversized JSON response exceeds maxSseBytes -> stream_too_large
+      const oversizedFetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ type: "session", id: "ses_big_json", agent_id: TEST_AGENT_UUID }), {
+            status: 201,
+          })
+        )
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              type: "agent.response",
+              session_id: "ses_big_json",
+              run_id: "run_big",
+              message: { type: "agent.message", content: [{ type: "text", text: "X".repeat(2048) }] },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } }
+          )
+        )
+      expect(
+        await invokeDosClawBufferedTurn(makeAgentApiKeyConfig(), "hello", {
+          maxSseBytes: 256,
+          fetchImpl: oversizedFetch,
+        })
+      ).toEqual({
+        status: "error",
+        errorCode: "stream_too_large",
+        sessionId: "ses_big_json",
+      })
+
+      // Empty text in agent.response -> empty_response
+      const emptyFetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ type: "session", id: "ses_empty_json", agent_id: TEST_AGENT_UUID }), {
+            status: 201,
+          })
+        )
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              type: "agent.response",
+              session_id: "ses_empty_json",
+              run_id: "run_empty",
+              message: { type: "agent.message", content: [{ type: "text", text: "   " }] },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } }
+          )
+        )
+      expect(await invokeDosClawBufferedTurn(makeAgentApiKeyConfig(), "hello", { fetchImpl: emptyFetch })).toEqual({
+        status: "error",
+        httpStatus: 200,
+        errorCode: "empty_response",
+        sessionId: "ses_empty_json",
+        runId: "run_empty",
+      })
+    })
+
+    it("streamDosClawTurn, getDosClawSessionEvents, and interruptDosClawRun route to /v1/agent/:id/... with direct Bearer auth", async () => {
+      const mockFetch = vi
+        .fn<typeof fetch>()
+        // 1. Stream turn
+        .mockResolvedValueOnce(
+          makeSseResponse([
+            'event: session.status_running\ndata: {"type":"session.status_running","run_id":"run_dir_1"}\n\n',
+            'event: agent.message_delta\ndata: {"type":"agent.message_delta","text":"Chào "}\n\n',
+            'event: agent.message_snapshot\ndata: {"type":"agent.message_snapshot","text":"Chào bạn!"}\n\n',
+            'event: agent.message\ndata: {"type":"agent.message","content":[{"type":"text","text":"Chào bạn!"}]}\n\n',
+            'event: session.status_idle\ndata: {"type":"session.status_idle","run_id":"run_dir_1","stop_reason":{"type":"end_turn"}}\n\n',
+          ])
+        )
+        // 2. Get events
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              events: [
+                { id: "e1", type: "user.message", content: [{ type: "text", text: "Xin chào" }] },
+                { id: "e2", type: "agent.message", content: [{ type: "text", text: "Chào bạn!" }] },
+              ],
+            }),
+            { status: 200, headers: { "content-type": "application/json" } }
+          )
+        )
+        // 3. Interrupt (202 Accepted)
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ type: "interrupt", status: "requested" }), {
+            status: 202,
+            headers: { "content-type": "application/json" },
+          })
+        )
+
+      const cfg = makeAgentApiKeyConfig()
+      const seen: DosClawStreamEvent[] = []
+      const streamRes = await streamDosClawTurn(cfg, {
+        sessionId: "ses_dir_1",
+        text: "Xin chào",
+        idempotencyKey: "msg-dir-1",
+        fetchImpl: mockFetch,
+        onEvent: (ev) => {
+          seen.push(ev)
+        },
+      })
+      expect(streamRes).toEqual({ status: "ok", text: "Chào bạn!", runId: "run_dir_1", stopReason: "end_turn" })
+      expect(seen).toHaveLength(5)
+
+      const [streamUrl, streamInit] = mockFetch.mock.calls[0]
+      expect(streamUrl).toBe(`https://api.dos.ai/v1/agent/${TEST_AGENT_UUID}/sessions/ses_dir_1/messages`)
+      expect((streamInit?.headers as Record<string, string>).Authorization).toBe(`Bearer ${TEST_AGENT_API_KEY}`)
+      expect((streamInit?.headers as Record<string, string>)["Idempotency-Key"]).toBe("msg-dir-1")
+      expect(JSON.parse(String(streamInit?.body))).toEqual({
+        type: "user.message",
+        content: [{ type: "text", text: "Xin chào" }],
+        buffered: false,
+        stream: true,
+      })
+
+      const eventsRes = await getDosClawSessionEvents(cfg, { sessionId: "ses_dir_1", fetchImpl: mockFetch })
+      expect(eventsRes).toEqual({
+        status: "ok",
+        messages: [
+          { id: "e1", role: "user", text: "Xin chào" },
+          { id: "e2", role: "assistant", text: "Chào bạn!" },
+        ],
+      })
+      expect(mockFetch.mock.calls[1]?.[0]).toBe(
+        `https://api.dos.ai/v1/agent/${TEST_AGENT_UUID}/sessions/ses_dir_1/events`
+      )
+
+      const intRes = await interruptDosClawRun(cfg, {
+        sessionId: "ses_dir_1",
+        runId: "run_dir_1",
+        fetchImpl: mockFetch,
+      })
+      expect(intRes).toEqual({ status: "ok" })
+      expect(mockFetch.mock.calls[2]?.[0]).toBe(
+        `https://api.dos.ai/v1/agent/${TEST_AGENT_UUID}/sessions/ses_dir_1/interrupt`
+      )
+      expect(JSON.parse(String(mockFetch.mock.calls[2]?.[1]?.body))).toEqual({ run_id: "run_dir_1" })
+      expect(mockFetch).toHaveBeenCalledTimes(3)
+    })
+
+    it("handles official error envelope across 400, 401, 404, 409, 429, 502, 503, and 504 with zero secret leakage", async () => {
+      const cfg = makeAgentApiKeyConfig()
+      const cases: Array<{
+        status: number
+        body: unknown
+        headers?: Record<string, string>
+        expected: Record<string, unknown>
+      }> = [
+        {
+          status: 400,
+          body: { type: "error", error: { type: "invalid_request_error", message: TEST_AGENT_API_KEY } },
+          expected: { status: "error", httpStatus: 400, code: "invalid_request_error" },
+        },
+        {
+          status: 401,
+          body: { type: "error", error: { type: "authentication_error", message: `Invalid ${TEST_AGENT_API_KEY}` } },
+          expected: { status: "error", httpStatus: 401, code: "authentication_error" },
+        },
+        {
+          status: 404,
+          body: { type: "error", error: { type: "not_found_error" } },
+          expected: { status: "error", httpStatus: 404, code: "not_found_error" },
+        },
+        {
+          status: 409,
+          body: { type: "error", error: { type: "session_busy" } },
+          expected: { status: "error", httpStatus: 409, code: "session_busy" },
+        },
+        {
+          status: 429,
+          body: { type: "error", error: { type: "rate_limit_error" } },
+          headers: { "retry-after": "20" },
+          expected: { status: "error", httpStatus: 429, retryAfterSeconds: 20, code: "rate_limit_error" },
+        },
+        {
+          status: 502,
+          body: { type: "error", error: { type: "stream_interrupted" } },
+          expected: { status: "error", httpStatus: 502, code: "stream_interrupted" },
+        },
+        {
+          status: 503,
+          body: { type: "error", error: { type: "agent_starting" } },
+          headers: { "retry-after": "15" },
+          expected: { status: "agent_starting", retryAfterSeconds: 15, code: "agent_starting" },
+        },
+        {
+          status: 503,
+          body: { type: "error", error: { type: "agent_unavailable" } },
+          headers: { "retry-after": "30" },
+          expected: { status: "agent_unavailable", retryAfterSeconds: 30, code: "agent_unavailable" },
+        },
+        {
+          status: 503,
+          body: { type: "error", error: { type: "unavailable" } },
+          expected: { status: "error", httpStatus: 503, code: "unavailable" },
+        },
+        {
+          status: 504,
+          body: { type: "error", error: { type: "stream_idle" } },
+          expected: { status: "timeout", code: "stream_idle" },
+        },
+        {
+          status: 504,
+          body: { type: "error", error: { type: "turn_timeout" } },
+          expected: { status: "timeout", code: "turn_timeout" },
+        },
+        {
+          // Even if a buggy upstream puts a key-like value in error.type, sanitizeGatewayErrorCode strips it
+          status: 401,
+          body: { type: "error", error: { type: TEST_AGENT_API_KEY } },
+          expected: { status: "error", httpStatus: 401 },
+        },
+        {
+          // Embedded secret prefix in error.type must also be stripped
+          status: 401,
+          body: { type: "error", error: { type: `invalid_key:${TEST_AGENT_API_KEY}` } },
+          expected: { status: "error", httpStatus: 401 },
+        },
+      ]
+
+      for (const tc of cases) {
+        const mockFetch = vi.fn<typeof fetch>().mockResolvedValueOnce(
+          new Response(JSON.stringify(tc.body), {
+            status: tc.status,
+            headers: { "content-type": "application/json", ...(tc.headers ?? {}) },
+          })
+        )
+        const result = await streamDosClawTurn(cfg, {
+          sessionId: "ses_err_matrix",
+          text: "test",
+          fetchImpl: mockFetch,
+        })
+        expect(result).toEqual(tc.expected)
+        expect(JSON.stringify(result)).not.toContain(TEST_AGENT_API_KEY)
+        expect(JSON.stringify(result)).not.toContain("dos_ag_")
+      }
+    })
+
+    it("canonicalizes uppercase DOSCLAW_AGENT_ID UUIDs to lowercase in config and outgoing URLs", async () => {
+      const upperUuid = "33333333-3333-4333-8333-3333333333AA"
+      const lowerUuid = upperUuid.toLowerCase()
+
+      const parsed = parseDosClawConfig(makeAgentApiKeyEnv({ DOSCLAW_AGENT_ID: upperUuid }))
+      expect(parsed).toEqual({
+        authMode: "agent_api_key",
+        baseUrl: DEFAULT_DOSCLAW_API_BASE_URL,
+        agentApiKey: TEST_AGENT_API_KEY,
+        agentId: lowerUuid,
+      })
+
+      // Even if a caller constructs a config manually with uppercase UUID, outgoing URL is canonical lowercase
+      const mockFetch = vi.fn<typeof fetch>().mockResolvedValueOnce(
+        new Response(JSON.stringify({ type: "session", id: "ses_upper_uuid", agent_id: lowerUuid }), {
+          status: 201,
+          headers: { "content-type": "application/json" },
+        })
+      )
+      const res = await createDosClawSession(makeAgentApiKeyConfig({ agentId: upperUuid }), {
+        fetchImpl: mockFetch,
+      })
+      expect(res).toEqual({ status: "ok", sessionId: "ses_upper_uuid" })
+      expect(mockFetch.mock.calls[0]?.[0]).toBe(`https://api.dos.ai/v1/agent/${lowerUuid}/sessions`)
+    })
+
+    it("rejects Unicode control, format, private-use, and line/paragraph separator characters in member", async () => {
+      const neverFetch = vi.fn<typeof fetch>()
+      for (const badMember of ["user\u0085next", "user\u200dzwj", "user\u202ertl", "user\ue000pua", "user\u2028sep"]) {
+        const res = await createDosClawSession(makeAgentApiKeyConfig(), {
+          member: badMember,
+          fetchImpl: neverFetch,
+        })
+        expect(res).toEqual({ status: "error", code: "invalid_member" })
+      }
+      expect(neverFetch).not.toHaveBeenCalled()
+    })
+
+    it("diagnoseDosClawReadiness allows omitted DOSCLAW_API_BASE_URL in app_oauth mode (defaults to https://api.dos.ai)", () => {
+      const env = makeValidEnv({ GIVE_ASSISTANT_SESSION_SECRET: VALID_SESSION_SECRET })
+      delete env.DOSCLAW_API_BASE_URL
+      expect(diagnoseDosClawReadiness(env)).toEqual({
+        mode: "dosclaw",
+        authMode: "app_oauth",
+        ready: true,
+        sessionSecretReady: true,
+        missing: [],
+        invalid: [],
+        zeroAiGatewaySpend: true,
+      })
     })
   })
 })

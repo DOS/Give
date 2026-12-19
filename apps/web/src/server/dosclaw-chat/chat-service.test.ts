@@ -29,12 +29,20 @@ const TEST_SECRET = "chat-service-test-secret-32-bytes"
 const TEST_P256_KEY = generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey
 
 const FAKE_DOSCLAW_CONFIG: DosClawConfig = {
+  authMode: "app_oauth",
   baseUrl: "https://beta-api.dos.ai",
   appId: "app_give",
   keyId: "kid_1",
   privateKey: TEST_P256_KEY,
   grantId: "grt_1",
   agentId: "agt_give",
+}
+
+const FAKE_AGENT_API_KEY_CONFIG: DosClawConfig = {
+  authMode: "agent_api_key",
+  baseUrl: "https://api.dos.ai",
+  agentApiKey: `dos_ag_${"0123456789abcdef"}_${"a".repeat(48)}`,
+  agentId: "11111111-2222-4333-8444-555555555555",
 }
 
 function makeCampaign(overrides: Partial<CampaignWithRefs> = {}): CampaignWithRefs {
@@ -498,5 +506,83 @@ describe("chat-service", () => {
       expect(finalMsg.text).not.toContain("15 ngân hàng")
       expect(finalMsg.text).not.toContain("tài khoản định danh VA")
     }
+  })
+
+  it("isolates end-users via member/user automatically in agent_api_key mode and maps official error codes to safe Vietnamese messages without leaking secrets (DOS/Give#974)", async () => {
+    let seenCreateMember: string | undefined
+    let seenStreamMember: string | undefined
+    const deps: ChatServiceDeps = {
+      env: {}, // DOSCLAW_MEMBER_MODE intentionally unset
+      tokenSecretOverride: TEST_SECRET,
+      parseDosClawConfigImpl: () => FAKE_AGENT_API_KEY_CONFIG,
+      createDosClawSessionImpl: async (_cfg, opts) => {
+        seenCreateMember = opts?.member
+        return { status: "ok", sessionId: "ses_direct_01" }
+      },
+      streamDosClawTurnImpl: async (_cfg, opts) => {
+        seenStreamMember = opts.member
+        return { status: "error", httpStatus: 429, retryAfterSeconds: 18, code: "rate_limit_error" }
+      },
+      getDosClawSessionEventsImpl: async () => ({
+        status: "error",
+        httpStatus: 404,
+        code: "not_found_error",
+      }),
+      interruptDosClawRunImpl: async () => ({
+        status: "error",
+        httpStatus: 429,
+        retryAfterSeconds: 12,
+        code: "rate_limit_error",
+      }),
+    }
+
+    const headers = new Headers({ "x-real-ip": "203.0.113.91" })
+    const created = await createAssistantSession({ mode: "public", headers }, deps)
+    expect(created.ok).toBe(true)
+    if (!created.ok) return
+    expect(created.response.provider).toBe("dosclaw")
+    expect(seenCreateMember).toBeTruthy()
+    expect(seenCreateMember!.length).toBeGreaterThan(10)
+    expect(seenCreateMember!.length).toBeLessThanOrEqual(128)
+
+    const prepared = await prepareAssistantTurn(
+      { sessionToken: created.response.sessionToken, text: "Hỏi nhanh", headers },
+      deps
+    )
+    expect(prepared.ok).toBe(true)
+    if (!prepared.ok) return
+
+    const events: ChatStreamEvent[] = []
+    await executeAssistantTurnStream(prepared.turn, { onEvent: (ev) => void events.push(ev) }, deps)
+    expect(seenStreamMember).toBe(seenCreateMember)
+
+    const errEvent = events.find((e) => e.type === "session.error")
+    expect(errEvent).toEqual({
+      type: "session.error",
+      code: "rate_limit_error",
+      messageVi: "Bạn đang gửi yêu cầu quá nhanh. Vui lòng đợi giây lát rồi thử lại.",
+      retryAfterSeconds: 18,
+    })
+    expect(JSON.stringify(events)).not.toContain("dos_ag_")
+
+    const evRes = await listAssistantSessionEvents({ sessionToken: created.response.sessionToken, headers }, deps)
+    expect(evRes).toEqual({
+      ok: false,
+      status: 404,
+      error: "not_found_error",
+      messageVi: "Phiên trò chuyện đã hết hạn hoặc không còn tồn tại.",
+    })
+
+    const intRes = await interruptAssistantSessionRun(
+      { sessionToken: created.response.sessionToken, runId: "run_rate_1", headers },
+      deps
+    )
+    expect(intRes).toEqual({
+      ok: false,
+      status: 429,
+      error: "rate_limit_error",
+      retryAfterSeconds: 12,
+      messageVi: "Bạn đang gửi yêu cầu dừng quá nhanh. Vui lòng đợi giây lát rồi thử lại.",
+    })
   })
 })
