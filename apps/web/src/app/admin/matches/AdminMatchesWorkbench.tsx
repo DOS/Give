@@ -49,7 +49,7 @@ function statusFilterCount(summary: AdminMatchesSummary, status: AdminMatchesSta
     case "draft":
       return summary.draftCount
     case "fulfilled":
-      return summary.fulfilledCount
+      return summary.fulfilledCount + summary.unreconciledFulfilledCount
     case "cancelled":
       return summary.cancelledCount
   }
@@ -89,6 +89,7 @@ export function AdminMatchesWorkbench({
             <dd className="mt-2 text-figure text-fg tabular-nums">{COUNT.format(summary.activeCount)}</dd>
             <p className="mt-2 text-sm text-muted tabular-nums">
               Tổng hạn mức mở: {formatVnd(summary.openCommittedCapVnd)}
+              {summary.exhaustedActiveCount > 0 ? ` · ${COUNT.format(summary.exhaustedActiveCount)} đã chạm trần` : ""}
               {summary.draftCount > 0 ? ` · ${COUNT.format(summary.draftCount)} nháp` : ""}
             </p>
           </div>
@@ -116,6 +117,9 @@ export function AdminMatchesWorkbench({
             <dd className="mt-2 text-figure text-fg tabular-nums">{COUNT.format(summary.fulfilledCount)}</dd>
             <p className="mt-2 text-sm text-muted tabular-nums">
               Thực nhận xác minh: {formatVnd(summary.totalVerifiedVnd)}
+              {summary.unreconciledFulfilledCount > 0
+                ? ` · ${COUNT.format(summary.unreconciledFulfilledCount)} chờ đối soát`
+                : ""}
             </p>
           </div>
         </dl>

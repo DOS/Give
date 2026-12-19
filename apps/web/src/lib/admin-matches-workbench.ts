@@ -148,7 +148,7 @@ export interface AdminSponsorMatchRow {
   status: SponsorMatchStatus
   eligible_community_vnd: number
   matched_commitment_vnd: number
-  remaining_cap_vnd: number
+  remaining_cap_vnd: number | null
   settlement_bank_transaction_id: string | null
   verified_amount_vnd: number | null
   eligible_at_fulfillment_vnd: number | null
@@ -190,6 +190,9 @@ export interface AdminSponsorMatchWorkbenchItem {
   isOpen: boolean
   isReconcilable: boolean
   isTerminal: boolean
+  isExhaustedActive: boolean
+  isReconciledFulfilled: boolean
+  isUnreconciledFulfilled: boolean
   accrualPercent: number
   candidateTransactions: ReconcilableBankTransaction[]
 }
@@ -198,9 +201,11 @@ export interface AdminMatchesSummary {
   totalCount: number
   draftCount: number
   activeCount: number
+  exhaustedActiveCount: number
   pausedCount: number
   pendingTransferCount: number
   fulfilledCount: number
+  unreconciledFulfilledCount: number
   cancelledCount: number
   openCount: number
   openCommittedCapVnd: number
@@ -226,15 +231,89 @@ function timestampMs(iso: string | null | undefined): number {
   return Number.isFinite(parsed) ? parsed : 0
 }
 
-function toNumber(value: unknown, fallback = 0): number {
-  const n = Number(value)
-  return Number.isFinite(n) ? n : fallback
+const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER)
+
+function clampBigIntToSafeInt(value: bigint): number {
+  if (value <= 0n) return 0
+  return value > MAX_SAFE_BIGINT ? Number.MAX_SAFE_INTEGER : Number(value)
 }
 
-function toNullableNumber(value: unknown): number | null {
-  if (value === null || value === undefined || value === "") return null
-  const n = Number(value)
-  return Number.isFinite(n) ? n : null
+/**
+ * Strictly parses a nullable non-negative integer VND value:
+ * preserves explicit `0` while returning `null` for `null`, `undefined`,
+ * empty/whitespace strings, booleans/objects, non-finite inputs, or negative values.
+ */
+function toNullableNonNegativeInt(value: unknown): number | null {
+  if (value === null || value === undefined) return null
+  if (typeof value === "bigint") {
+    if (value < 0n) return null
+    return value > MAX_SAFE_BIGINT ? Number.MAX_SAFE_INTEGER : Number(value)
+  }
+  let n: number
+  if (typeof value === "number") {
+    n = value
+  } else if (typeof value === "string") {
+    const trimmed = value.trim()
+    if (trimmed === "") return null
+    n = Number(trimmed)
+  } else {
+    return null
+  }
+  if (!Number.isFinite(n) || n < 0) return null
+  return Math.min(Number.MAX_SAFE_INTEGER, Math.trunc(n))
+}
+
+function toNonNegativeInt(value: unknown): number {
+  return toNullableNonNegativeInt(value) ?? 0
+}
+
+function toPositiveInt(value: unknown, fallback: number): number {
+  const n = toNullableNonNegativeInt(value)
+  return n !== null && n > 0 ? n : fallback
+}
+
+/**
+ * Returns `true` iff the match is a bank-reconciled `fulfilled` round with an
+ * explicit finite non-negative `verified_amount_vnd` (preserving explicit `0 ₫`).
+ * `null`, `undefined`, malformed, or negative values fail closed to `false`.
+ */
+export function isReconciledFulfilledAdminMatch(
+  match: Pick<AdminSponsorMatchRow, "status" | "verified_amount_vnd">
+): boolean {
+  return match.status === "fulfilled" && toNullableNonNegativeInt(match.verified_amount_vnd) !== null
+}
+
+/**
+ * Returns `true` iff the match has `status === "fulfilled"` without a valid
+ * bank-verified settlement amount (`verified_amount_vnd === null` or malformed).
+ */
+export function isUnreconciledFulfilledAdminMatch(
+  match: Pick<AdminSponsorMatchRow, "status" | "verified_amount_vnd">
+): boolean {
+  return match.status === "fulfilled" && !isReconciledFulfilledAdminMatch(match)
+}
+
+/**
+ * Returns `true` iff an `active` match has explicitly exhausted its matching cap
+ * (finite non-negative `remaining_cap_vnd <= 0`). Null, missing, negative, or
+ * non-finite values fail closed to `false` so malformed rows are never falsely
+ * marked as exhausted.
+ */
+export function isExhaustedActiveAdminMatch(
+  match: Pick<AdminSponsorMatchRow, "status" | "remaining_cap_vnd">
+): boolean {
+  if (match.status !== "active") return false
+  const remaining = toNullableNonNegativeInt(match.remaining_cap_vnd)
+  return remaining !== null && remaining <= 0
+}
+
+/** Canonical Vietnamese status label shared by `/admin/matches` cards and CSV exports. */
+export function adminSponsorMatchStatusLabel(
+  item: Pick<AdminSponsorMatchWorkbenchItem, "match" | "isExhaustedActive" | "isUnreconciledFulfilled">
+): string {
+  if (item.isExhaustedActive) return "Đã chạm trần đối ứng"
+  if (item.isUnreconciledFulfilled) return "Chờ đối soát"
+  return SPONSOR_MATCH_STATUS_LABELS[item.match.status]
 }
 
 function hasControlChars(value: string): boolean {
@@ -542,21 +621,21 @@ export function normalizeAdminSponsorMatchRow(raw: Record<string, unknown>): Adm
     sponsor_website_url:
       typeof raw.sponsor_website_url === "string" && raw.sponsor_website_url ? raw.sponsor_website_url : null,
     sponsor_logo_url: typeof raw.sponsor_logo_url === "string" && raw.sponsor_logo_url ? raw.sponsor_logo_url : null,
-    ratio_num: Math.max(1, Math.trunc(toNumber(raw.ratio_num, 1))),
-    ratio_den: Math.max(1, Math.trunc(toNumber(raw.ratio_den, 1))),
-    match_cap_vnd: Math.max(0, Math.trunc(toNumber(raw.match_cap_vnd, 0))),
+    ratio_num: toPositiveInt(raw.ratio_num, 1),
+    ratio_den: toPositiveInt(raw.ratio_den, 1),
+    match_cap_vnd: toNonNegativeInt(raw.match_cap_vnd),
     starts_at: String(raw.starts_at ?? ""),
     ends_at: typeof raw.ends_at === "string" && raw.ends_at ? raw.ends_at : null,
     status,
-    eligible_community_vnd: Math.max(0, Math.trunc(toNumber(raw.eligible_community_vnd, 0))),
-    matched_commitment_vnd: Math.max(0, Math.trunc(toNumber(raw.matched_commitment_vnd, 0))),
-    remaining_cap_vnd: Math.max(0, Math.trunc(toNumber(raw.remaining_cap_vnd, 0))),
+    eligible_community_vnd: toNonNegativeInt(raw.eligible_community_vnd),
+    matched_commitment_vnd: toNonNegativeInt(raw.matched_commitment_vnd),
+    remaining_cap_vnd: toNullableNonNegativeInt(raw.remaining_cap_vnd),
     settlement_bank_transaction_id:
       typeof raw.settlement_bank_transaction_id === "string" && raw.settlement_bank_transaction_id
         ? raw.settlement_bank_transaction_id
         : null,
-    verified_amount_vnd: toNullableNumber(raw.verified_amount_vnd),
-    eligible_at_fulfillment_vnd: toNullableNumber(raw.eligible_at_fulfillment_vnd),
+    verified_amount_vnd: toNullableNonNegativeInt(raw.verified_amount_vnd),
+    eligible_at_fulfillment_vnd: toNullableNonNegativeInt(raw.eligible_at_fulfillment_vnd),
     reconciliation_note:
       typeof raw.reconciliation_note === "string" && raw.reconciliation_note ? raw.reconciliation_note : null,
     fulfilled_at: typeof raw.fulfilled_at === "string" && raw.fulfilled_at ? raw.fulfilled_at : null,
@@ -650,7 +729,7 @@ export async function listReconcilableBankTransactions(
       id,
       campaign_id: campaignId,
       provider_tx_id: String(raw.provider_tx_id ?? ""),
-      amount: Math.max(0, Math.trunc(toNumber(raw.amount, 0))),
+      amount: toNonNegativeInt(raw.amount),
       asset: String(raw.asset ?? "VND"),
       booked_at: String(raw.booked_at ?? ""),
       booked_date_only: Boolean(raw.booked_date_only),
@@ -680,6 +759,9 @@ export function buildAdminSponsorMatchWorkbenchItem(
   const isOpen = OPEN_SPONSOR_MATCH_STATUSES.has(match.status)
   const isReconcilable = RECONCILABLE_SPONSOR_MATCH_STATUSES.has(match.status)
   const isTerminal = TERMINAL_SPONSOR_MATCH_STATUSES.has(match.status)
+  const isExhaustedActive = isExhaustedActiveAdminMatch(match)
+  const isReconciledFulfilled = isReconciledFulfilledAdminMatch(match)
+  const isUnreconciledFulfilled = isUnreconciledFulfilledAdminMatch(match)
   const accrualPercent =
     match.match_cap_vnd > 0
       ? Math.min(100, Math.floor((Math.max(0, match.matched_commitment_vnd) / match.match_cap_vnd) * 100))
@@ -691,6 +773,9 @@ export function buildAdminSponsorMatchWorkbenchItem(
     isOpen,
     isReconcilable,
     isTerminal,
+    isExhaustedActive,
+    isReconciledFulfilled,
+    isUnreconciledFulfilled,
     accrualPercent,
     candidateTransactions: isReconcilable && !own ? [...candidateTransactions] : [],
   }
@@ -699,13 +784,15 @@ export function buildAdminSponsorMatchWorkbenchItem(
 export function computeAdminMatchesSummary(items: readonly AdminSponsorMatchWorkbenchItem[]): AdminMatchesSummary {
   let draftCount = 0
   let activeCount = 0
+  let exhaustedActiveCount = 0
   let pausedCount = 0
   let pendingTransferCount = 0
   let fulfilledCount = 0
+  let unreconciledFulfilledCount = 0
   let cancelledCount = 0
-  let openCommittedCapVnd = 0
-  let openAccruedCommitmentVnd = 0
-  let totalVerifiedVnd = 0
+  let openCommittedCapBig = 0n
+  let openAccruedCommitmentBig = 0n
+  let totalVerifiedBig = 0n
   let selfOwnedOpenCount = 0
 
   for (const item of items) {
@@ -713,8 +800,8 @@ export function computeAdminMatchesSummary(items: readonly AdminSponsorMatchWork
     if (item.isOpen && own) selfOwnedOpenCount += 1
 
     if (COMMITTED_OPEN_SPONSOR_MATCH_STATUSES.has(match.status)) {
-      openCommittedCapVnd += match.match_cap_vnd
-      openAccruedCommitmentVnd += match.matched_commitment_vnd
+      openCommittedCapBig += BigInt(toNonNegativeInt(match.match_cap_vnd))
+      openAccruedCommitmentBig += BigInt(toNonNegativeInt(match.matched_commitment_vnd))
     }
 
     switch (match.status) {
@@ -723,6 +810,7 @@ export function computeAdminMatchesSummary(items: readonly AdminSponsorMatchWork
         break
       case "active":
         activeCount += 1
+        if (item.isExhaustedActive) exhaustedActiveCount += 1
         break
       case "paused":
         pausedCount += 1
@@ -731,8 +819,12 @@ export function computeAdminMatchesSummary(items: readonly AdminSponsorMatchWork
         pendingTransferCount += 1
         break
       case "fulfilled":
-        fulfilledCount += 1
-        totalVerifiedVnd += Math.max(0, match.verified_amount_vnd ?? 0)
+        if (item.isReconciledFulfilled) {
+          fulfilledCount += 1
+          totalVerifiedBig += BigInt(toNullableNonNegativeInt(match.verified_amount_vnd) ?? 0)
+        } else {
+          unreconciledFulfilledCount += 1
+        }
         break
       case "cancelled":
         cancelledCount += 1
@@ -744,14 +836,16 @@ export function computeAdminMatchesSummary(items: readonly AdminSponsorMatchWork
     totalCount: items.length,
     draftCount,
     activeCount,
+    exhaustedActiveCount,
     pausedCount,
     pendingTransferCount,
     fulfilledCount,
+    unreconciledFulfilledCount,
     cancelledCount,
     openCount: draftCount + activeCount + pausedCount + pendingTransferCount,
-    openCommittedCapVnd,
-    openAccruedCommitmentVnd,
-    totalVerifiedVnd,
+    openCommittedCapVnd: clampBigIntToSafeInt(openCommittedCapBig),
+    openAccruedCommitmentVnd: clampBigIntToSafeInt(openAccruedCommitmentBig),
+    totalVerifiedVnd: clampBigIntToSafeInt(totalVerifiedBig),
     selfOwnedOpenCount,
   }
 }
@@ -873,13 +967,23 @@ function matchesSearchQuery(item: AdminSponsorMatchWorkbenchItem, query: string)
   return false
 }
 
-const PRIORITY_STATUS_RANK: Readonly<Record<SponsorMatchStatus, number>> = {
-  closed_pending_transfer: 0,
-  active: 1,
-  paused: 2,
-  draft: 3,
-  fulfilled: 4,
-  cancelled: 5,
+function priorityRank(item: AdminSponsorMatchWorkbenchItem): number {
+  if (item.isUnreconciledFulfilled) return 1
+  if (item.isExhaustedActive) return 2
+  switch (item.match.status) {
+    case "closed_pending_transfer":
+      return 0
+    case "active":
+      return 3
+    case "paused":
+      return 4
+    case "draft":
+      return 5
+    case "fulfilled":
+      return 6
+    case "cancelled":
+      return 7
+  }
 }
 
 export function filterAndSortAdminMatches(
@@ -892,7 +996,7 @@ export function filterAndSortAdminMatches(
 
   return filtered.toSorted((a, b) => {
     if (filters.sort === "priority") {
-      const rankDiff = PRIORITY_STATUS_RANK[a.match.status] - PRIORITY_STATUS_RANK[b.match.status]
+      const rankDiff = priorityRank(a) - priorityRank(b)
       if (rankDiff !== 0) return rankDiff
       const updatedDiff =
         timestampMs(b.match.updated_at || b.match.created_at) - timestampMs(a.match.updated_at || a.match.created_at)
@@ -909,11 +1013,12 @@ export function filterAndSortAdminMatches(
     }
 
     if (filters.sort === "verified_desc") {
-      const aVerified = a.match.verified_amount_vnd ?? -1
-      const bVerified = b.match.verified_amount_vnd ?? -1
+      const aVerified = a.isReconciledFulfilled ? (toNullableNonNegativeInt(a.match.verified_amount_vnd) ?? -1) : -1
+      const bVerified = b.isReconciledFulfilled ? (toNullableNonNegativeInt(b.match.verified_amount_vnd) ?? -1) : -1
       if (bVerified !== aVerified) return bVerified - aVerified
-      const fulfilledDiff = timestampMs(b.match.fulfilled_at) - timestampMs(a.match.fulfilled_at)
-      if (fulfilledDiff !== 0) return fulfilledDiff
+      const aFulfilledAt = a.isReconciledFulfilled ? timestampMs(a.match.fulfilled_at) : 0
+      const bFulfilledAt = b.isReconciledFulfilled ? timestampMs(b.match.fulfilled_at) : 0
+      if (bFulfilledAt !== aFulfilledAt) return bFulfilledAt - aFulfilledAt
       const accruedDiff = b.match.matched_commitment_vnd - a.match.matched_commitment_vnd
       if (accruedDiff !== 0) return accruedDiff
       return a.match.id.localeCompare(b.match.id)
@@ -980,30 +1085,35 @@ export const ADMIN_MATCHES_CSV_HEADERS = [
 export function buildAdminMatchesCsv(items: readonly AdminSponsorMatchWorkbenchItem[]): string {
   const rows: CsvCell[][] = [
     [...ADMIN_MATCHES_CSV_HEADERS],
-    ...items.map(({ match }): CsvCell[] => [
-      neutralizeMatchesCsvCell(match.id),
-      neutralizeMatchesCsvCell(match.campaign_title),
-      neutralizeMatchesCsvCell(match.campaign_slug),
-      neutralizeMatchesCsvCell(STATUS_LABELS[match.campaign_status] ?? match.campaign_status),
-      neutralizeMatchesCsvCell(match.sponsor_name),
-      neutralizeMatchesCsvCell(match.sponsor_tagline),
-      neutralizeMatchesCsvCell(match.sponsor_website_url),
-      `${match.ratio_num}:${match.ratio_den}`,
-      neutralizeMatchesCsvCell(SPONSOR_MATCH_STATUS_LABELS[match.status]),
-      match.match_cap_vnd,
-      match.eligible_community_vnd,
-      match.matched_commitment_vnd,
-      match.remaining_cap_vnd,
-      match.verified_amount_vnd ?? "",
-      match.eligible_at_fulfillment_vnd ?? "",
-      neutralizeMatchesCsvCell(match.settlement_bank_transaction_id),
-      match.starts_at,
-      match.ends_at ?? "",
-      match.fulfilled_at ?? "",
-      match.settlement_booked_at ?? "",
-      neutralizeMatchesCsvCell(match.reconciliation_note),
-      match.created_at,
-    ]),
+    ...items.map((item): CsvCell[] => {
+      const { match } = item
+      const remainingCapCell = toNullableNonNegativeInt(match.remaining_cap_vnd)
+      const verifiedAmountCell = item.isReconciledFulfilled ? toNullableNonNegativeInt(match.verified_amount_vnd) : null
+      return [
+        neutralizeMatchesCsvCell(match.id),
+        neutralizeMatchesCsvCell(match.campaign_title),
+        neutralizeMatchesCsvCell(match.campaign_slug),
+        neutralizeMatchesCsvCell(STATUS_LABELS[match.campaign_status] ?? match.campaign_status),
+        neutralizeMatchesCsvCell(match.sponsor_name),
+        neutralizeMatchesCsvCell(match.sponsor_tagline),
+        neutralizeMatchesCsvCell(match.sponsor_website_url),
+        `${match.ratio_num}:${match.ratio_den}`,
+        neutralizeMatchesCsvCell(adminSponsorMatchStatusLabel(item)),
+        match.match_cap_vnd,
+        match.eligible_community_vnd,
+        match.matched_commitment_vnd,
+        remainingCapCell ?? "",
+        verifiedAmountCell ?? "",
+        match.eligible_at_fulfillment_vnd ?? "",
+        neutralizeMatchesCsvCell(match.settlement_bank_transaction_id),
+        match.starts_at,
+        match.ends_at ?? "",
+        match.fulfilled_at ?? "",
+        match.settlement_booked_at ?? "",
+        neutralizeMatchesCsvCell(match.reconciliation_note),
+        match.created_at,
+      ]
+    }),
   ]
 
   return buildCsv(rows, { bom: true, newline: "\r\n" })
