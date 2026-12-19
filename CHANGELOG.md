@@ -12,6 +12,51 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v57 (2026-12-19)
+
+Changes on `dev` since Give v56 (`c7640f65`, `/chien-dich/[slug]`
+`TINGEE_ENABLED_BANKS` BIN enforcement via `getPublicTingeeRealtimeSummary()` +
+`/me/campaigns/[id]` `bank_bin` trimming, `boundTingeeLink.bank_bin` cross-check
+& non-crypto readiness hint guard, `SponsorMatchCard` &
+`/chien-dich/[slug]/doi-ung` exhausted-cap & unreconciled-fulfilled badge parity
+with `/doanh-nghiep`, and Give v56 LIVE docs sync — pure app-layer & docs
+release, zero database migrations, zero new required environment variables,
+`6,791/6,791` Vitest tests across `579` files):
+
+- Enforce `TINGEE_ENABLED_BANKS` BIN Check on `/chien-dich/[slug]` & Harden
+  `/me/campaigns/[id]` `bank_bin` Guards (`#943` / `#948`, `970ecc30`): updates
+  `CampaignPage` (`/chien-dich/[slug]/page.tsx`) to compute
+  `isRealtimeReconciled` through runtime `getPublicTingeeRealtimeSummary()`
+  (`realtimeSummary.isRealtimeEnabled`, trimmed `account.bank_bin`, and
+  `enabledRealtimeBins.has(accountBankBin)`) with zero extra database queries
+  (closing the final public surface gap); hardens `EditCampaignPage`
+  (`/me/campaigns/[id]/page.tsx`) by trimming `bound.bank_bin` and
+  `boundTingeeLink.bank_bin`, cross-checking
+  `boundTingeeLink.bank_bin === boundBankBin && enabledRealtimeBins.has(boundTingeeLinkBankBin)`
+  for both `active` (`isOwnerAccountRealtimeReady`) and `pending`
+  (`isOwnerAccountRealtimePending`) links, and guarding
+  `readinessReconciliationHint` with `accounts.bound.channel !== "crypto"` while
+  preserving caller-authenticated `dbAs()` and strict `#264` co-organizer
+  isolation (`6,791/6,791` Vitest tests across `579` files).
+- Align `SponsorMatchCard` & `/chien-dich/[slug]/doi-ung` Exhausted-Cap and
+  Unreconciled-Fulfilled Badges with `/doanh-nghiep` (`#944` / `#947`,
+  `79598be3`): adds `isReconciledFulfilledMatch`, `isOpenActiveMatch`, and
+  `isExhaustedActiveMatch` in `SponsorMatchCard.tsx` so primary cards, `others`
+  history rows, and footer disclosures render a neutral `"Đã chạm trần đối ứng"`
+  badge (hiding `SponsorMatchCalculator` / CTA and displaying cap-exhausted
+  copy) for `active` rounds with `remaining_cap_vnd <= 0` and a warning
+  `"Chờ đối soát"` badge + `matched_commitment_vnd` disclosure (never showing
+  `"Đã đối soát sao kê ngân hàng"` or `0 ₫` verified) for unreconciled
+  `fulfilled` rows (`verified_amount_vnd === null`); and updates
+  `/chien-dich/[slug]/doi-ung/page.tsx` (`loadCertificateData` and table rows)
+  to align `"Đã chạm trần đối ứng"` (`neutral`) and `"Chờ đối soát"` (`warning`)
+  while preserving exact `BigInt` A4/PDF totals and strict separation of
+  bank-reconciled settled transfers.
+- Give v56 LIVE Docs Sync (`#945` / `#946`, `b5707363`): syncs `CHANGELOG.md`,
+  `docs/Platform-Roadmap.md`, and `docs/Give-Technical-Design.md` (Section 7)
+  through Give v56 (`PR #942`, `d3640e7c`) LIVE on Production
+  (`https://give.vn`).
+
 ### Give v56 (2026-12-19)
 
 Changes on `dev` since Give v55 (`619b3097`, Tingee `TINGEE_ENABLED_BANKS` BIN
@@ -5615,3 +5660,26 @@ tự động <60 giây"` trust badges on `/chien-dich`, `/chien-dich/[slug]`, an
   owner-only `CampaignReadinessCard` differentiation (strict `#264`
   co-organizer isolation, `active`-only QR preview), and `/donations/[code]`
   lookup guard (`#934` / `PR #941`, `c7640f65`).
+
+- **Give v57 (`#943`–`#945`, `/chien-dich/[slug]` Runtime BIN Check &
+  `/me/campaigns/[id]` `bank_bin` Guards, `SponsorMatchCard` & `/doi-ung` CSR
+  Badge Parity, and Give v56 LIVE Docs Sync):** Give `main` merged `dev` through
+  `PR #949` (merge commit `deb4e95becbafc34b4524a51ef225b1da04f97bb`, `dev`
+  `970ecc30`, Vercel Production deployment `dpl_9GD9cRFSaRJjJnGqqbHKygmvr5Fu` at
+  `https://give-iade9dnzn-metados.vercel.app` in `sin1`, `● Ready`, zero new
+  database migrations — `DOS/DOS.Me` `main` `3f60a6ae` unchanged, zero new
+  required environment variables, `$0` Vercel AI Gateway spend, `6,791/6,791`
+  Vitest tests across `579` files, verified live on `https://give.vn`,
+  `2026-12-19`; rollback target Give v56 `dpl_3tpyDderecAKbzDZUfGddsmjACf5` /
+  `d3640e7c`), deploying Give v56 LIVE docs sync (`#945` / `PR #946`,
+  `b5707363`), `SponsorMatchCard` (primary, `others` list, footer disclosures) &
+  `/chien-dich/[slug]/doi-ung` exhausted-cap (`"Đã chạm trần đối ứng"`,
+  `neutral`, hiding calculator/CTA) and unreconciled-fulfilled (`"Chờ đối soát"`,
+  `warning`, showing `matched_commitment_vnd`) badge parity with `/doanh-nghiep`
+  while preserving exact `BigInt` A4/PDF totals (`#944` / `PR #947`,
+  `79598be3`), and `/chien-dich/[slug]` `TINGEE_ENABLED_BANKS` BIN enforcement
+  via `getPublicTingeeRealtimeSummary()` (zero extra DB queries, closing the
+  final public surface gap) plus `/me/campaigns/[id]` `bank_bin` trimming,
+  `boundTingeeLink.bank_bin` cross-check (`active` & `pending`), and
+  `channel !== "crypto"` readiness hint guard with strict `#264` co-organizer
+  isolation preserved (`#943` / `PR #948`, `970ecc30`).
