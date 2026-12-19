@@ -12,6 +12,69 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v55 (2026-12-19)
+
+Changes on `dev` since Give v54 (`56433127`, Safe-Mode-aware `<60s` status &
+outreach templates in `CampaignLaunchKitPanel` + owner-only reconciliation mode
+guidance in `CampaignReadinessCard` on `/me/campaigns/[id]`, Give v54 P2
+hardening across `/doanh-nghiep` active CSR cap accounting, `/me/accounts`
+eligible-BIN link counting & `/trai-nghiem` Safe-Mode polish, public CSR 1:1
+A4/PDF certificate cross-link & empty-ledger guidance on
+`/chien-dich/[slug]/sao-ke`, Safe-Mode `<60s` auto-reconcile badge &
+post-confirmation public ledger verification link on `/donations/[code]`, and
+Give v54 LIVE docs sync — pure app-layer & docs release, zero database
+migrations, zero new required environment variables, `6,778/6,778` Vitest tests
+across `579` files):
+
+- Safe-Mode `<60s` Status in Organizer Launch Kit (`#lan-toa`) & Readiness Card
+  on `/me/campaigns/[id]` (`#925` / `#932`, `619b3097`): surfaces
+  `RealtimeReconcileBadge` (`showInfoTip`) and `<60s`-aware outreach templates
+  (`buildLaunchPostBody`, `buildStatementUpdateBody` in
+  `organizer-launch-kit.ts`) inside `CampaignLaunchKitPanel` when the campaign
+  has active Tingee realtime reconciliation, and adds an owner-only
+  `CampaignReconciliationHint` (`realtime` / `statement_upgradeable` /
+  `statement_only`) inside `CampaignReadinessCard` for editable campaigns with a
+  bound usable account; owners derive realtime readiness strictly via
+  caller-authenticated `dbAs()` (`loadEditorAccounts`, zero `dbService()`
+  calls), while `#264` co-organizers see zero account/readiness hints and only a
+  fail-closed public `<60s` boolean (`hasCampaignRealtimeReconcile`) on
+  already-public campaigns (`6,778/6,778` Vitest tests across `579` files).
+- Give v54 P2 Hardening — `/doanh-nghiep` Active CSR Cap Accounting,
+  `/me/accounts` Eligible-BIN Link Counting & `/trai-nghiem` Safe-Mode Polish
+  (`#923` / `#929`, `a66c2cef`): aligns `computePublicCsrShowcase`
+  (`sponsor-matching.ts`) active campaign cap check to
+  `match.status === "active" && match.remaining_cap_vnd > 0`; guards
+  `realtimeLinkedAccounts` and `realtimePendingAccounts` on `/me/accounts` with
+  `bankEligible` (`enabledRealtimeBins.has(item.account.bank_bin)`) so links on
+  ineligible banks never inflate `<60s` readiness counts; polishes
+  `/trai-nghiem` (`page.tsx`, `DemoShowcase.tsx`) Safe-Mode copy (`scopeShort`,
+  gating `<60s` wording & icons when realtime is disabled); and hides the Tab 4
+  CSR 1:1 Impact Certificate card on `back` projects.
+- Public CSR 1:1 A4/PDF Certificate Cross-Link & Empty-Ledger Guidance on
+  `/chien-dich/[slug]/sao-ke` (`#926` / `#930`, `478ed10a`): adds a
+  `print:hidden`, `max-sm:min-h-11` `"Chứng nhận CSR 1:1 (A4/PDF)"` button
+  linking to `/chien-dich/[slug]/doi-ung` on `give` campaigns with corporate
+  sponsor matches (loaded via anonymous `dbAs()`
+  `listPublicCampaignSponsorMatches`, fail-closed on RPC errors, omitted for
+  `back` or zero-match campaigns), and adds `[data-statement-empty-state]`
+  first-transfer empty-ledger guidance distinguishing `<60s` VietQR/GV
+  auto-reconciliation from organizer statement uploads with a `live`-only
+  `"Về trang chiến dịch để ủng hộ →"` CTA.
+- Safe-Mode `<60s` Auto-Reconcile Status & Public Ledger Verify Link on
+  `/donations/[code]` (`#924` / `#931`, `5561238a`): wires a parallel
+  Safe-Mode-gated, fail-closed `hasCampaignRealtimeReconcile` lookup into
+  `/donations/[code]/page.tsx` to render `RealtimeReconcileBadge` (`showInfoTip`,
+  `print:hidden`) and truthful waiting copy in `DonationStatus.tsx` (`<60s`
+  auto-reconcile vs organizer statement import), plus a post-confirmation
+  `"Xem trên sao kê công khai →"` link (`min-h-11 print:hidden`) to
+  `/chien-dich/<slug>/sao-ke?q=<code>` gated by `isPublicCampaign` and
+  `isSafePublicStatementHref` (`SLUG_PATTERN`), preserving guest zero-PII and
+  A4 receipt print isolation.
+- Give v54 LIVE Docs Sync (`#927` / `#928`, `b097b180`): syncs `CHANGELOG.md`,
+  `docs/Platform-Roadmap.md`, and `docs/Give-Technical-Design.md` (Section 7)
+  through Give v54 (`PR #922`, `6f024aed`) LIVE on Production
+  (`https://give.vn`).
+
 ### Give v54 (2026-12-19)
 
 Changes on `dev` since Give v53 (`b7ccd0bd`, interactive client-only `<60s`
@@ -5451,3 +5514,31 @@ tự động <60 giây"` trust badges on `/chien-dich`, `/chien-dich/[slug]`, an
   `/trai-nghiem` (synthetic `GV-DEMO-901`..`920`, zero network/QR,
   Safe-Mode-aware bank scope, Tab 4 A4 CSR Certificate & Embed Widget 2.0
   highlights) (`#912` / `PR #921`, `56433127`).
+
+- **Give v55 (`#923`–`#927`, Donor `<60s` Verification & Public Ledger Link,
+  Workbench Launch Kit & Readiness `<60s` Guidance, Statement CSR 1:1
+  Cross-Link & Empty-Ledger UX, and Give v54 P2 Hardening):** Give `main`
+  merged `dev` through `PR #933` (merge commit
+  `699a23b77316ea2bb593a5f9ba8e2cdae172ad97`, `dev` `619b3097`, Vercel
+  Production deployment `dpl_2tKaSce42UwBej9SKs8mBVHajVMA` at
+  `https://give-g11qxxw7n-metados.vercel.app` in `sin1`, `● Ready`, zero new
+  database migrations — `DOS/DOS.Me` `main` `3f60a6ae` unchanged, zero new
+  required environment variables, `$0` Vercel AI Gateway spend, `6,778/6,778`
+  Vitest tests across `579` files, verified live on `https://give.vn`,
+  `2026-12-19`; rollback target Give v54 `dpl_3LL7tysC9un3PDXuS91jwtpd22Ce` /
+  `6f024aed`), deploying Give v54 LIVE docs sync (`#927` / `PR #928`,
+  `b097b180`), Safe-Mode-gated `<60s` `RealtimeReconcileBadge` & live
+  verification copy plus post-confirmation `"Xem trên sao kê công khai →"` link
+  on `/donations/[code]` (public campaigns only, guest zero-PII & A4 receipt
+  print isolation preserved) (`#924` / `PR #931`, `5561238a`), public CSR 1:1
+  A4/PDF certificate cross-link (`/doi-ung`, anonymous `dbAs()`, fail-closed) &
+  first-transfer empty-ledger guidance on `/chien-dich/[slug]/sao-ke` (`#926` /
+  `PR #930`, `478ed10a`), Give v54 P2 hardening across `/doanh-nghiep` active
+  CSR cap accounting (`status === "active" && remaining_cap_vnd > 0`),
+  `/me/accounts` eligible-BIN link counting (`bankEligible`), and `/trai-nghiem`
+  Safe-Mode copy + hiding Tab 4 CSR card on `back` projects (`#923` /
+  `PR #929`, `a66c2cef`), and Safe-Mode `<60s` badge + outreach templates in
+  `CampaignLaunchKitPanel` (`#lan-toa`) plus owner-only reconciliation mode
+  guidance in `CampaignReadinessCard` on `/me/campaigns/[id]` (owners via
+  `dbAs()`, strict `#264` co-organizer isolation preserved) (`#925` /
+  `PR #932`, `619b3097`).
