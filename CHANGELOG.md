@@ -12,6 +12,40 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v58 (2026-12-19)
+
+Changes on `dev` since Give v57 (`970ecc30`, Decree 93 dossier
+`/chien-dich/[slug]/bao-cao` & `.zip` export exhausted-cap &
+unreconciled-fulfilled CSR badge parity with `/doanh-nghiep`,
+`SponsorMatchCard`, and `/chien-dich/[slug]/doi-ung`, and Give v57 LIVE docs
+sync — pure app-layer & docs release, zero database migrations, zero new
+required environment variables, `6,795/6,795` Vitest tests across `579` files):
+
+- Align Decree 93 Dossier (`/chien-dich/[slug]/bao-cao`) & `.zip` Export CSR
+  Badges and Reconciliation Parity (`#950` / `#953`, `cfc60bae`): adds
+  `safeNullableNonNegativeInt`, `statusTone`, `isExhaustedActive`, and
+  `isUnreconciledFulfilled` in `apps/web/src/lib/campaign-dossier.ts` so
+  `isFulfilled` strictly requires `status === "fulfilled"` with a non-null
+  `verifiedAmountVnd` (preserving explicit `0 ₫` reconciled settlements while
+  mapping unreconciled `fulfilled` rows to `"Chờ đối soát"` / `warning` and
+  exhausted `active` rows with `remainingCapVnd <= 0` to
+  `"Đã chạm trần đối ứng"` / `neutral`); updates
+  `apps/web/src/app/chien-dich/[slug]/bao-cao/page.tsx` with dynamic
+  `hasAccruingOpenSponsorMatch` heading/table labels, print-safe `<Badge>`
+  status pills (`data-dossier-sponsor-status-badge`), and exhausted-cap /
+  unreconciled-fulfilled disclosure copy while preserving exact `BigInt`
+  Decree 93 ledger math; and updates
+  `apps/web/src/lib/decree-93-dossier-files.ts`
+  (`isReconciledSettledSponsorMatch`, `hasAccruingOpen`,
+  `"Đã đối soát sao kê ngân hàng"` / `"Chờ chuyển khoản / Chờ đối soát sao kê"`,
+  and `safeStatusLabel`) so the `.zip` dossier Markdown matches `/bao-cao`,
+  `/doanh-nghiep`, `SponsorMatchCard`, and `/chien-dich/[slug]/doi-ung`
+  (`6,795/6,795` Vitest tests across `579` files).
+- Give v57 LIVE Docs Sync (`#951` / `#952`, `4dce71b9`): syncs `CHANGELOG.md`,
+  `docs/Platform-Roadmap.md`, and `docs/Give-Technical-Design.md` (Section 7)
+  through Give v57 (`PR #949`, `deb4e95b`) LIVE on Production
+  (`https://give.vn`).
+
 ### Give v57 (2026-12-19)
 
 Changes on `dev` since Give v56 (`c7640f65`, `/chien-dich/[slug]`
@@ -5683,3 +5717,22 @@ tự động <60 giây"` trust badges on `/chien-dich`, `/chien-dich/[slug]`, an
   `boundTingeeLink.bank_bin` cross-check (`active` & `pending`), and
   `channel !== "crypto"` readiness hint guard with strict `#264` co-organizer
   isolation preserved (`#943` / `PR #948`, `970ecc30`).
+
+- **Give v58 (`#950`–`#951`, Decree 93 Dossier `/bao-cao` & `.zip` Export CSR
+  Badge Parity, and Give v57 LIVE Docs Sync):** Give `main` merged `dev` through
+  `PR #954` (merge commit `53d25d4ac2739cd2b2a4af428fa63e6bd2559ad1`, `dev`
+  `cfc60bae`, Vercel Production deployment `dpl_CvG3ne5nRvnvC2QpR9hMnjMinNRf` at
+  `https://give-70c08zqq6-metados.vercel.app` in `sin1`, `● Ready`, 1m9s, zero
+  new database migrations — `DOS/DOS.Me` `main` `6b8f59a0` LIVE with `#2949` &
+  `#2965`/`PR #3044`, zero new required environment variables, `$0` Vercel AI
+  Gateway spend, `6,795/6,795` Vitest tests across `579` files, verified live on
+  `https://give.vn`, `2026-12-19`; rollback target Give v57
+  `dpl_9GD9cRFSaRJjJnGqqbHKygmvr5Fu` / `deb4e95b`), deploying Give v57 LIVE docs
+  sync (`#951` / `PR #952`, `4dce71b9`) and Decree 93 dossier
+  (`campaign-dossier.ts`, `/chien-dich/[slug]/bao-cao`,
+  `decree-93-dossier-files.ts` `.zip` export) exhausted-cap
+  (`"Đã chạm trần đối ứng"`, `neutral`) and unreconciled-fulfilled
+  (`"Chờ đối soát"`, `warning`) CSR badge & section parity with `/doanh-nghiep`,
+  `SponsorMatchCard`, and `/chien-dich/[slug]/doi-ung` while preserving `BigInt`
+  Decree 93 ledger math, explicit `0 ₫` reconciled settlements, and print styles
+  (`#950` / `PR #953`, `cfc60bae`).
