@@ -49,10 +49,18 @@ function statusFilterCount(summary: AdminMatchesSummary, status: AdminMatchesSta
     case "draft":
       return summary.draftCount
     case "fulfilled":
-      return summary.fulfilledCount
+      return summary.fulfilledCount + summary.unreconciledFulfilledCount
     case "cancelled":
       return summary.cancelledCount
   }
+}
+
+function statusFilterLabel(summary: AdminMatchesSummary, status: AdminMatchesStatusFilter): string {
+  const base = ADMIN_MATCHES_STATUS_FILTER_LABELS[status]
+  if (status === "fulfilled" && summary.unreconciledFulfilledCount > 0) {
+    return `${base} (${COUNT.format(summary.fulfilledCount)} + ${COUNT.format(summary.unreconciledFulfilledCount)} chờ đối soát)`
+  }
+  return `${base} (${COUNT.format(statusFilterCount(summary, status))})`
 }
 
 function todayVietnamDate(): string {
@@ -89,6 +97,7 @@ export function AdminMatchesWorkbench({
             <dd className="mt-2 text-figure text-fg tabular-nums">{COUNT.format(summary.activeCount)}</dd>
             <p className="mt-2 text-sm text-muted tabular-nums">
               Tổng hạn mức mở: {formatVnd(summary.openCommittedCapVnd)}
+              {summary.exhaustedActiveCount > 0 ? ` · ${COUNT.format(summary.exhaustedActiveCount)} đã chạm trần` : ""}
               {summary.draftCount > 0 ? ` · ${COUNT.format(summary.draftCount)} nháp` : ""}
             </p>
           </div>
@@ -116,6 +125,9 @@ export function AdminMatchesWorkbench({
             <dd className="mt-2 text-figure text-fg tabular-nums">{COUNT.format(summary.fulfilledCount)}</dd>
             <p className="mt-2 text-sm text-muted tabular-nums">
               Thực nhận xác minh: {formatVnd(summary.totalVerifiedVnd)}
+              {summary.unreconciledFulfilledCount > 0
+                ? ` · ${COUNT.format(summary.unreconciledFulfilledCount)} chờ đối soát`
+                : ""}
             </p>
           </div>
         </dl>
@@ -245,7 +257,7 @@ export function AdminMatchesWorkbench({
                   })
             return (
               <TagLink key={statusKey} href={href} current={active}>
-                {ADMIN_MATCHES_STATUS_FILTER_LABELS[statusKey]} ({COUNT.format(statusFilterCount(summary, statusKey))})
+                {statusFilterLabel(summary, statusKey)}
               </TagLink>
             )
           })}

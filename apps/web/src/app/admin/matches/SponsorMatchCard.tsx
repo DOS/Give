@@ -7,9 +7,9 @@ import { Callout } from "@/components/ui/Callout"
 import { Field } from "@/components/ui/Field"
 import { Progress } from "@/components/ui/Progress"
 import {
+  adminSponsorMatchStatusLabel,
   MIN_SPONSOR_MATCH_CAP_VND,
   SPONSOR_LOGO_URL_MAX,
-  SPONSOR_MATCH_STATUS_LABELS,
   SPONSOR_NAME_MAX,
   SPONSOR_NAME_MIN,
   SPONSOR_NOTE_MAX,
@@ -105,8 +105,37 @@ function transitionsFor(status: SponsorMatchStatus): readonly TransitionSpec[] {
  * reconciliation card for `/admin/matches` (DOS/Give#491).
  */
 export function SponsorMatchCard({ item }: { item: AdminSponsorMatchWorkbenchItem }) {
-  const { match, own, isOpen, isReconcilable, accrualPercent, candidateTransactions } = item
+  const {
+    match,
+    own,
+    isOpen,
+    isReconcilable,
+    isExhaustedActive,
+    isReconciledFulfilled,
+    isUnreconciledFulfilled,
+    accrualPercent,
+    candidateTransactions,
+  } = item
   const transitions = transitionsFor(match.status)
+  const statusTone: BadgeTone = isExhaustedActive
+    ? "neutral"
+    : isUnreconciledFulfilled
+      ? "warning"
+      : MATCH_STATUS_TONES[match.status]
+  const statusLabel = adminSponsorMatchStatusLabel(item)
+  const remainingCapVnd =
+    typeof match.remaining_cap_vnd === "number" &&
+    Number.isFinite(match.remaining_cap_vnd) &&
+    match.remaining_cap_vnd >= 0
+      ? Math.trunc(match.remaining_cap_vnd)
+      : null
+  const verifiedAmountVnd =
+    isReconciledFulfilled &&
+    typeof match.verified_amount_vnd === "number" &&
+    Number.isFinite(match.verified_amount_vnd) &&
+    match.verified_amount_vnd >= 0
+      ? Math.trunc(match.verified_amount_vnd)
+      : null
   const websiteValidation = match.sponsor_website_url
     ? validateOptionalHttpsUrl(match.sponsor_website_url, "Website nhà tài trợ", {
         maxLength: SPONSOR_WEBSITE_URL_MAX,
@@ -135,7 +164,13 @@ export function SponsorMatchCard({ item }: { item: AdminSponsorMatchWorkbenchIte
             Tỷ lệ {match.ratio_num}:{match.ratio_den}
           </Badge>
           {isOpen && own && <Badge tone="warning">Kiểm tra bốn mắt</Badge>}
-          <Badge tone={MATCH_STATUS_TONES[match.status]}>{SPONSOR_MATCH_STATUS_LABELS[match.status]}</Badge>
+          <Badge
+            data-admin-match-status-badge
+            tone={statusTone}
+            className={isExhaustedActive ? "border border-border" : undefined}
+          >
+            {statusLabel}
+          </Badge>
         </div>
       </div>
 
@@ -152,7 +187,7 @@ export function SponsorMatchCard({ item }: { item: AdminSponsorMatchWorkbenchIte
           </span>
         </Fact>
         <Fact label="Hạn mức còn lại">
-          <span className="tabular-nums">{formatVnd(match.remaining_cap_vnd)}</span>
+          <span className="tabular-nums">{remainingCapVnd !== null ? formatVnd(remainingCapVnd) : "—"}</span>
         </Fact>
         <Fact label="Thời gian áp dụng" wide>
           <span className="tabular-nums">
@@ -189,11 +224,20 @@ export function SponsorMatchCard({ item }: { item: AdminSponsorMatchWorkbenchIte
               Xem sao kê công khai →
             </Link>
           </div>
+          {isUnreconciledFulfilled && (
+            <Callout tone="warning" data-admin-match-unreconciled-callout>
+              Đợt này đang ở trạng thái hoàn tất nhưng chưa ghi nhận số tiền thực nhận đã đối soát trên sao kê ngân
+              hàng. Hệ thống không tính đợt này vào số đợt đã đối soát sao kê và tổng thực nhận đã đối soát cho đến khi
+              dữ liệu đối soát sao kê được xác minh đầy đủ.
+            </Callout>
+          )}
           <Facts columns={3}>
             <Fact label="Thực nhận đã đối soát">
-              <span className="font-semibold text-primary tabular-nums">
-                {match.verified_amount_vnd !== null ? formatVnd(match.verified_amount_vnd) : "—"}
-              </span>
+              {verifiedAmountVnd !== null ? (
+                <span className="font-semibold text-primary tabular-nums">{formatVnd(verifiedAmountVnd)}</span>
+              ) : (
+                <span className="font-medium text-warning">Chưa ghi nhận</span>
+              )}
             </Fact>
             <Fact label="Cộng đồng đủ điều kiện lúc chốt">
               <span className="tabular-nums">
