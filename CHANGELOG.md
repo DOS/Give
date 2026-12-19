@@ -12,6 +12,48 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v60 (2026-12-19)
+
+Changes on `dev` since Give v59 (`a6cfae6a`, dedicated Give.vn onboarding
+emails `give_welcome` & `organizer_welcome` via `Give <no-reply@give.vn>` with
+fail-open non-blocking Next.js 16 `after()` + `dbAs(token)` RPC triggers,
+`proxy.test.ts` 15s timeout flake fix, and Give v59 LIVE docs sync — paired
+with companion DB migration `DOS/DOS.Me#3060` / `PR #3061` `69a50ab7` →
+isolated `selective-promotion` `PR #3063`, `DOS/DOS.Me` `main`
+`d887471b5985e1af7766cf13199b28ab91bcbdd1`, migration
+`20270120580000_give_welcome_emails.sql` + `give_welcome_emails.test.sql`, `39`
+new pgTAP assertions, `5,099/5,099` total Give pgTAP tests across `69` suites,
+`0` failures, `0` new required environment variables, `$0` Vercel AI Gateway
+spend, `6,822/6,822` Vitest tests across `582` files):
+
+- Dedicated Give.vn Onboarding Emails (`give_welcome` & `organizer_welcome`) &
+  `proxy.test.ts` 15s Timeout Flake Fix (`#962` / `#965`, `07c96f61`, paired
+  with `DOS/DOS.Me#3060` / `PR #3061` `69a50ab7` → `PR #3063`
+  `d887471b5985e1af7766cf13199b28ab91bcbdd1`,
+  `20270120580000_give_welcome_emails.sql` & `give_welcome_emails.test.sql`,
+  `39` pgTAP assertions / `5,099/5,099` total Give pgTAP tests across `69`
+  suites, `0` failures): adds `apps/web/src/server/email/onboarding.ts`
+  (`scheduleGiveWelcomeEmail`, `scheduleOrganizerWelcomeEmail`,
+  `ONBOARDING_RPC_TIMEOUT_MS = 3_000`) to schedule fail-open, non-blocking
+  Next.js 16 `after()` calls invoking `give.enqueue_give_welcome_email()` and
+  `give.enqueue_organizer_welcome_email()` (`SECURITY DEFINER`,
+  `search_path=""`, `authenticated`-only, permanent idempotency surviving
+  `purge_outbox`) under the caller's own verified JWT via `dbAs(token)` with
+  silent tolerance for pre-migration `PGRST202` / `42883` errors; wires
+  triggers into `apps/web/src/app/auth/callback/route.ts` (post-OIDC login),
+  `apps/web/src/app/tao-chien-dich/actions.ts` (`createCampaign`), and
+  `apps/web/src/app/me/accounts/actions.ts` (`registerAccount`); adds
+  Vietnamese onboarding templates (`giveWelcome`, `organizerWelcome`, and
+  `secondaryLinks` rendering) delivered from `Give <no-reply@give.vn>` in
+  `apps/web/src/server/email/templates.ts` and outbox labels
+  (`OUTBOX_KIND_LABELS`) in `apps/web/src/lib/email-outbox.ts`; and fixes a
+  timeout flake in `apps/web/src/proxy.test.ts` (`{ timeout: 15_000 }` on
+  `proxy matcher exclusions`) (`6,822/6,822` Vitest tests across `582` files).
+- Give v59 LIVE Docs Sync (`#963` / `#964`, `e3117fd1`): syncs `CHANGELOG.md`,
+  `docs/Platform-Roadmap.md`, and `docs/Give-Technical-Design.md` (Section 7)
+  through Give v59 (`PR #961`, `0a41d8a1`) LIVE on Production
+  (`https://give.vn`).
+
 ### Give v59 (2026-12-19)
 
 Changes on `dev` since Give v58 (`cfc60bae`, Decree 93 dossier null/malformed
@@ -5810,3 +5852,29 @@ tự động <60 giây"` trust badges on `/chien-dich`, `/chien-dich/[slug]`, an
   sorting, explicit `0 ₫` reconciled settlement preservation, four-eyes guard,
   `dbAs()` caller auth, and DDE-safe CSV export (`#956` / `PR #959`,
   `a6cfae6a`).
+
+- **Give v60 (`#962`–`#963`, Dedicated Give.vn Onboarding Emails
+  `give_welcome` & `organizer_welcome`, `proxy.test.ts` 15s Timeout Flake Fix,
+  and Give v59 LIVE Docs Sync):** Give `main` merged `dev` through `PR #966`
+  (merge commit `91217b2c1e416726f0684f5e8bd2c59459a53a3e`, `dev` `07c96f61`,
+  Vercel Production deployment `dpl_5nejgQQgHzgMQvJYsUQGp4wkxpKe` at
+  `https://give-rhy9616nt-metados.vercel.app` in `sin1`, `● Ready`, 1m12s, `0`
+  new required environment variables, `$0` Vercel AI Gateway spend,
+  `6,822/6,822` Vitest tests across `582` files, `14/14` live routes HTTP 200
+  verified on `https://give.vn`, `2026-12-19`; rollback target Give v59
+  `dpl_cGHPDKtGaV2eTELGgxCnftPHyH5m` / `0a41d8a1`) alongside companion DB
+  migration LIVE on Supabase Production (`gulptwduchsjcsbndmua`):
+  **`DOS/DOS.Me#3060`** (`PR #3061` `69a50ab7` → isolated `selective-promotion`
+  `PR #3063`, `DOS/DOS.Me` `main` `d887471b5985e1af7766cf13199b28ab91bcbdd1`,
+  migration `20270120580000_give_welcome_emails.sql` +
+  `give_welcome_emails.test.sql`, `39` pgTAP assertions, `5,099/5,099` total
+  Give pgTAP tests across `69` suites, `0` failures;
+  `give.enqueue_give_welcome_email()` &
+  `give.enqueue_organizer_welcome_email()`, `SECURITY DEFINER`,
+  `search_path=""`, `authenticated`-only, permanent idempotency surviving
+  `purge_outbox`), deploying Give v59 LIVE docs sync (`#963` / `PR #964`,
+  `e3117fd1`) and dedicated Give.vn onboarding emails (`give_welcome` &
+  `organizer_welcome` via `Give <no-reply@give.vn>`, fail-open non-blocking
+  Next.js 16 `after()` + `dbAs(token)` RPC triggers in `auth/callback`,
+  `/tao-chien-dich`, and `/me/accounts`, plus `proxy.test.ts` 15s timeout flake
+  fix, `#962` / `PR #965`, `07c96f61`).
