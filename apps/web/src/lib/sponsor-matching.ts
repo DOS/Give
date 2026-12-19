@@ -440,16 +440,31 @@ export function parsePublicSponsorMatchRow(raw: unknown): PublicCampaignSponsorM
   }
 }
 
-const STATUS_DISPLAY_PRIORITY: Record<PublicSponsorMatchStatus, number> = {
-  active: 0,
-  paused: 1,
-  closed_pending_transfer: 2,
-  fulfilled: 3,
+/**
+ * Display priority for public sponsor matching rounds (lower is higher priority).
+ * Open `active` rounds (`remaining_cap_vnd > 0`) rank ahead of cap-exhausted
+ * `active` rounds (`remaining_cap_vnd <= 0`), preserving `paused >
+ * closed_pending_transfer > fulfilled` ordering.
+ */
+function matchDisplayPriority(match: PublicCampaignSponsorMatch): number {
+  if (match.status === "active") {
+    return match.remaining_cap_vnd > 0 ? 0 : 1
+  }
+  switch (match.status) {
+    case "paused":
+      return 2
+    case "closed_pending_transfer":
+      return 3
+    case "fulfilled":
+      return 4
+  }
 }
 
 /**
- * Selects the primary card match (preferring active > paused > closed_pending_transfer > fulfilled,
- * preserving RPC order within the same status) and returns any remaining rounds separately.
+ * Selects the primary card match (preferring open active (`remaining_cap_vnd > 0`) >
+ * exhausted active (`remaining_cap_vnd <= 0`) > paused > closed_pending_transfer >
+ * fulfilled, preserving RPC order within the same priority tier) and returns any
+ * remaining rounds separately.
  */
 export function partitionSponsorMatches(matches: readonly PublicCampaignSponsorMatch[]): {
   primary: PublicCampaignSponsorMatch | null
@@ -458,9 +473,9 @@ export function partitionSponsorMatches(matches: readonly PublicCampaignSponsorM
   if (matches.length === 0) return { primary: null, others: [] }
 
   let bestIndex = 0
-  let bestPriority = STATUS_DISPLAY_PRIORITY[matches[0].status]
+  let bestPriority = matchDisplayPriority(matches[0])
   for (let i = 1; i < matches.length; i += 1) {
-    const p = STATUS_DISPLAY_PRIORITY[matches[i].status]
+    const p = matchDisplayPriority(matches[i])
     if (p < bestPriority) {
       bestPriority = p
       bestIndex = i
@@ -590,10 +605,10 @@ export function computePublicCsrShowcase(
 
   let activeCampaignCount = 0
   let totalMatchRounds = 0
-  let totalMatchCapVnd = 0
-  let totalVerifiedMatchedVnd = 0
-  let totalOpenCommitmentVnd = 0
-  let totalEligibleCommunityVnd = 0
+  let totalMatchCapBig = BigInt(0)
+  let totalVerifiedMatchedBig = BigInt(0)
+  let totalOpenCommitmentBig = BigInt(0)
+  let totalEligibleCommunityBig = BigInt(0)
 
   for (const entry of entries) {
     const campaign = entry.campaign
@@ -604,15 +619,16 @@ export function computePublicCsrShowcase(
     const { primary } = partitionSponsorMatches(entry.matches)
     if (!primary) continue
 
-    let campaignCapVnd = 0
-    let campaignVerifiedVnd = 0
-    let campaignOpenCommitmentVnd = 0
+    let campaignCapBig = BigInt(0)
+    let campaignVerifiedBig = BigInt(0)
+    let campaignOpenCommitmentBig = BigInt(0)
     let hasActive = false
 
     for (const match of entry.matches) {
       totalMatchRounds += 1
-      campaignCapVnd += match.match_cap_vnd
-      totalMatchCapVnd += match.match_cap_vnd
+      const capBig = BigInt(safeNonNegativeInt(match.match_cap_vnd))
+      campaignCapBig += capBig
+      totalMatchCapBig += capBig
 
       const sponsorKey = match.sponsor_name.trim().toLocaleLowerCase("vi-VN")
       if (sponsorKey) distinctSponsors.add(sponsorKey)
@@ -622,13 +638,19 @@ export function computePublicCsrShowcase(
       }
 
       if (match.status === "fulfilled" && match.verified_amount_vnd !== null) {
-        campaignVerifiedVnd += match.verified_amount_vnd
-        totalVerifiedMatchedVnd += match.verified_amount_vnd
-        totalEligibleCommunityVnd += match.eligible_at_fulfillment_vnd ?? match.eligible_community_vnd
+        const verifiedBig = BigInt(safeNonNegativeInt(match.verified_amount_vnd))
+        const eligibleBig = BigInt(
+          safeNonNegativeInt(match.eligible_at_fulfillment_vnd ?? match.eligible_community_vnd)
+        )
+        campaignVerifiedBig += verifiedBig
+        totalVerifiedMatchedBig += verifiedBig
+        totalEligibleCommunityBig += eligibleBig
       } else {
-        campaignOpenCommitmentVnd += match.matched_commitment_vnd
-        totalOpenCommitmentVnd += match.matched_commitment_vnd
-        totalEligibleCommunityVnd += match.eligible_community_vnd
+        const commitmentBig = BigInt(safeNonNegativeInt(match.matched_commitment_vnd))
+        const eligibleBig = BigInt(safeNonNegativeInt(match.eligible_community_vnd))
+        campaignOpenCommitmentBig += commitmentBig
+        totalOpenCommitmentBig += commitmentBig
+        totalEligibleCommunityBig += eligibleBig
       }
     }
 
@@ -643,14 +665,14 @@ export function computePublicCsrShowcase(
       organizerVerified: campaign.organizer?.verification_status === "verified",
       primaryMatch: primary,
       matchCount: entry.matches.length,
-      totalCapVnd: campaignCapVnd,
-      totalVerifiedMatchedVnd: campaignVerifiedVnd,
-      totalOpenCommitmentVnd: campaignOpenCommitmentVnd,
+      totalCapVnd: safeNonNegativeInt(campaignCapBig),
+      totalVerifiedMatchedVnd: safeNonNegativeInt(campaignVerifiedBig),
+      totalOpenCommitmentVnd: safeNonNegativeInt(campaignOpenCommitmentBig),
     })
   }
 
   matchedCampaigns.sort((a, b) => {
-    const priorityDiff = STATUS_DISPLAY_PRIORITY[a.primaryMatch.status] - STATUS_DISPLAY_PRIORITY[b.primaryMatch.status]
+    const priorityDiff = matchDisplayPriority(a.primaryMatch) - matchDisplayPriority(b.primaryMatch)
     if (priorityDiff !== 0) return priorityDiff
     const timeA = parseTimestampMs(a.primaryMatch.fulfilled_at ?? a.primaryMatch.starts_at)
     const timeB = parseTimestampMs(b.primaryMatch.fulfilled_at ?? b.primaryMatch.starts_at)
@@ -673,10 +695,10 @@ export function computePublicCsrShowcase(
       activeCampaignCount,
       totalMatchRounds,
       distinctSponsorCount: distinctSponsors.size,
-      totalMatchCapVnd,
-      totalVerifiedMatchedVnd,
-      totalOpenCommitmentVnd,
-      totalEligibleCommunityVnd,
+      totalMatchCapVnd: safeNonNegativeInt(totalMatchCapBig),
+      totalVerifiedMatchedVnd: safeNonNegativeInt(totalVerifiedMatchedBig),
+      totalOpenCommitmentVnd: safeNonNegativeInt(totalOpenCommitmentBig),
+      totalEligibleCommunityVnd: safeNonNegativeInt(totalEligibleCommunityBig),
     },
     isTruncated: Boolean(options.isTruncated),
   }

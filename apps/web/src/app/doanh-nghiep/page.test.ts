@@ -339,6 +339,223 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
     }
   })
 
+  it("renders exhausted-cap active badge truthfully, selects open active primary in mixed rounds, and guards unreconciled fulfilled rows (DOS/Give#935)", async () => {
+    const exhaustedId = "20000000-0000-4000-8000-000000000001"
+    const mixedId = "20000000-0000-4000-8000-000000000002"
+    const unreconciledFulfilledId = "20000000-0000-4000-8000-000000000003"
+
+    state.handler = (call) => {
+      if (call.target === "rpc:discover_campaigns") {
+        return {
+          data: [
+            { campaign_id: exhaustedId, total_count: 3 },
+            { campaign_id: mixedId, total_count: 3 },
+            { campaign_id: unreconciledFulfilledId, total_count: 3 },
+          ],
+        }
+      }
+      if (call.target === "campaigns") {
+        return {
+          data: [
+            {
+              id: exhaustedId,
+              slug: "kin-han-muc-doi-ung",
+              type: "give",
+              title: "Chiến dịch đã kín hạn mức 1:1",
+              goal_amount: 100_000_000,
+              starts_at: "2026-11-10T00:00:00.000Z",
+              ends_at: "2999-01-01T00:00:00.000Z",
+              status: "live",
+              prelaunch_public: false,
+              display_options: {},
+              cover: null,
+            },
+            {
+              id: mixedId,
+              slug: "hai-dot-doi-ung",
+              type: "give",
+              title: "Chiến dịch có đợt đối ứng thứ hai đang mở",
+              goal_amount: 120_000_000,
+              starts_at: "2026-11-01T00:00:00.000Z",
+              ends_at: "2999-01-01T00:00:00.000Z",
+              status: "live",
+              prelaunch_public: false,
+              display_options: {},
+              cover: null,
+            },
+            {
+              id: unreconciledFulfilledId,
+              slug: "cho-doi-soat-sao-ke",
+              type: "give",
+              title: "Chiến dịch hoàn tất chờ khớp sao kê",
+              goal_amount: 60_000_000,
+              starts_at: "2026-10-01T00:00:00.000Z",
+              ends_at: "2026-11-30T00:00:00.000Z",
+              status: "succeeded",
+              prelaunch_public: false,
+              display_options: {},
+              cover: null,
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:public_campaign_organizers") {
+        return { data: [] }
+      }
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        const arg = (op(call, "args")?.[0] as { p_campaign_id?: string } | undefined)?.p_campaign_id
+        if (arg === exhaustedId) {
+          return {
+            data: [
+              {
+                id: "m-exhausted-only",
+                campaign_id: exhaustedId,
+                sponsor_name: "Công ty Trần Hạn Mức",
+                sponsor_tagline: null,
+                sponsor_website_url: null,
+                sponsor_logo_url: null,
+                ratio_num: 1,
+                ratio_den: 1,
+                match_cap_vnd: "50000000",
+                starts_at: "2026-11-20T00:00:00.000Z",
+                ends_at: "2026-12-31T23:59:59.000Z",
+                status: "active",
+                eligible_community_vnd: "50000000",
+                matched_commitment_vnd: "50000000",
+                remaining_cap_vnd: "0",
+                verified_amount_vnd: null,
+                eligible_at_fulfillment_vnd: null,
+                fulfilled_at: null,
+                settlement_booked_at: null,
+              },
+            ],
+          }
+        }
+        if (arg === mixedId) {
+          return {
+            data: [
+              {
+                id: "m-mixed-exhausted",
+                campaign_id: mixedId,
+                sponsor_name: "Công ty Đợt Một Hết Trần",
+                sponsor_tagline: null,
+                sponsor_website_url: null,
+                sponsor_logo_url: null,
+                ratio_num: 1,
+                ratio_den: 1,
+                match_cap_vnd: "40000000",
+                starts_at: "2026-11-01T00:00:00.000Z",
+                ends_at: "2026-12-31T23:59:59.000Z",
+                status: "active",
+                eligible_community_vnd: "40000000",
+                matched_commitment_vnd: "40000000",
+                remaining_cap_vnd: "0",
+                verified_amount_vnd: null,
+                eligible_at_fulfillment_vnd: null,
+                fulfilled_at: null,
+                settlement_booked_at: null,
+              },
+              {
+                id: "m-mixed-open",
+                campaign_id: mixedId,
+                sponsor_name: "Tập đoàn Đợt Hai Đang Mở",
+                sponsor_tagline: null,
+                sponsor_website_url: null,
+                sponsor_logo_url: null,
+                ratio_num: 1,
+                ratio_den: 1,
+                match_cap_vnd: "30000000",
+                starts_at: "2026-11-05T00:00:00.000Z",
+                ends_at: "2026-12-31T23:59:59.000Z",
+                status: "active",
+                eligible_community_vnd: "10000000",
+                matched_commitment_vnd: "10000000",
+                remaining_cap_vnd: "20000000",
+                verified_amount_vnd: null,
+                eligible_at_fulfillment_vnd: null,
+                fulfilled_at: null,
+                settlement_booked_at: null,
+              },
+            ],
+          }
+        }
+        if (arg === unreconciledFulfilledId) {
+          return {
+            data: [
+              {
+                id: "m-unreconciled-fulfilled",
+                campaign_id: unreconciledFulfilledId,
+                sponsor_name: "Quỹ Chờ Đối Soát",
+                sponsor_tagline: null,
+                sponsor_website_url: null,
+                sponsor_logo_url: null,
+                ratio_num: 1,
+                ratio_den: 1,
+                match_cap_vnd: "30000000",
+                starts_at: "2026-10-05T00:00:00.000Z",
+                ends_at: "2026-11-20T00:00:00.000Z",
+                status: "fulfilled",
+                eligible_community_vnd: "15000000",
+                matched_commitment_vnd: "15000000",
+                remaining_cap_vnd: "15000000",
+                verified_amount_vnd: null,
+                eligible_at_fulfillment_vnd: null,
+                fulfilled_at: "2026-11-25T10:00:00.000Z",
+                settlement_booked_at: null,
+              },
+            ],
+          }
+        }
+      }
+      return undefined
+    }
+
+    const { html, doc } = await renderSponsorsPage()
+    const showcase = doc.querySelector("section#chien-dich-doi-ung")!
+    const totals = showcase.querySelector("[data-csr-showcase-totals]")!
+    expect(totals.textContent).toContain("1 đang mở")
+
+    const cards = Array.from(showcase.querySelectorAll("[data-csr-showcase-card]"))
+    expect(cards).toHaveLength(3)
+
+    // Card 0: mixed campaign sorts first and selects the open active round as primaryMatch.
+    expect(cards[0].textContent).toContain("Chiến dịch có đợt đối ứng thứ hai đang mở")
+    expect(cards[0].textContent).toContain("Tập đoàn Đợt Hai Đang Mở")
+    expect(cards[0].textContent).toContain("Đang mở đối ứng")
+    expect(cards[0].textContent).toContain("Còn lại 20.000.000 ₫")
+
+    // Card 1: exhausted active campaign renders neutral "Đã chạm trần đối ứng" instead of "Đang mở đối ứng".
+    expect(cards[1].textContent).toContain("Chiến dịch đã kín hạn mức 1:1")
+    expect(cards[1].textContent).toContain("Công ty Trần Hạn Mức")
+    expect(cards[1].textContent).toContain("Đã chạm trần đối ứng")
+    expect(cards[1].textContent).toContain("đã chạm trần đối ứng")
+    expect(cards[1].textContent).not.toContain("Đang mở đối ứng")
+    expect(cards[1].textContent).not.toContain("đang đối ứng")
+    const exhaustedStatusBadge = Array.from(cards[1].querySelectorAll("span")).find(
+      (el) => el.textContent?.trim() === "Đã chạm trần đối ứng"
+    )
+    expect(exhaustedStatusBadge).toBeDefined()
+    expect(exhaustedStatusBadge?.className).toContain("bg-surface")
+    expect(exhaustedStatusBadge?.className).toContain("text-muted")
+    expect(exhaustedStatusBadge?.className).not.toContain("bg-primary-soft")
+
+    // Card 2: malformed fulfilled row (verified_amount_vnd === null) never claims bank-verified reconciliation or drops to 0 ₫.
+    expect(cards[2].textContent).toContain("Chiến dịch hoàn tất chờ khớp sao kê")
+    expect(cards[2].textContent).toContain("15.000.000 ₫")
+    expect(cards[2].textContent).toContain("Chờ đối soát")
+    expect(cards[2].textContent).toContain("chờ đối soát")
+    expect(cards[2].textContent).not.toContain("Đã đối soát")
+    expect(cards[2].textContent).not.toContain("đã đối soát")
+    const unreconciledBadge = Array.from(cards[2].querySelectorAll("span")).find(
+      (el) => el.textContent?.trim() === "Chờ đối soát"
+    )
+    expect(unreconciledBadge).toBeDefined()
+    expect(unreconciledBadge?.className).toContain("bg-warning-soft")
+    expect(unreconciledBadge?.className).toContain("text-warning")
+
+    expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
+  })
+
   it("degrades cleanly to an honest unavailable state on DB error without fabricating numbers (DOS/Give#901)", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     state.handler = (call) => {
