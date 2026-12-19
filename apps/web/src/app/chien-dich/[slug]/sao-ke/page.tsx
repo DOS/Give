@@ -604,17 +604,23 @@ export default async function StatementPage({
                     action={
                       campaign.status === "live" ? (
                         <Link
-                          href={`/chien-dich/${campaign.slug}`}
+                          href={`/chien-dich/${encodeURIComponent(campaign.slug)}`}
                           className={buttonClass({ variant: "secondary", className: "print:hidden" })}
                         >
-                          Về trang chiến dịch để ủng hộ →
+                          {campaign.type === "back"
+                            ? "Về trang dự án để đồng hành →"
+                            : "Về trang chiến dịch để ủng hộ →"}
                         </Link>
                       ) : undefined
                     }
                   >
-                    {isRealtimeReconciled
-                      ? "Các khoản chuyển khoản VietQR đúng mã đối chiếu GV sẽ tự động hiện trên sao kê trong vòng <60 giây."
-                      : "Các giao dịch sẽ hiện công khai ngay khi người tổ chức tải lên sao kê ngân hàng của chiến dịch."}
+                    {campaign.type === "back"
+                      ? isRealtimeReconciled
+                        ? "Khi dự án đạt mục tiêu và mở đợt thu VietQR, các khoản chuyển khoản đã xác minh sẽ tự động hiện công khai trên sao kê trong vòng <60 giây."
+                        : "Khi dự án đạt mục tiêu và mở đợt thu VietQR, các khoản chuyển khoản đã xác minh sẽ hiện công khai ngay khi người tổ chức tải lên sao kê ngân hàng của dự án."
+                      : isRealtimeReconciled
+                        ? "Các khoản chuyển khoản VietQR đúng mã đối chiếu GV sẽ tự động hiện trên sao kê trong vòng <60 giây."
+                        : "Các giao dịch sẽ hiện công khai ngay khi người tổ chức tải lên sao kê ngân hàng của chiến dịch."}
                   </EmptyState>
                 </div>
               ) : (
