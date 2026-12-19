@@ -23,8 +23,12 @@ vi.mock("next/link", () => ({
     createElement("a", { href, ...rest }, children as never),
 }))
 
-const { AccountReadinessChecklist, buildOrganizerReadinessPlan, buildReconciliationInfoCopy } =
-  await import("./AccountReadinessChecklist")
+const {
+  AccountReadinessChecklist,
+  buildFirstAccountInfoCopy,
+  buildOrganizerReadinessPlan,
+  buildReconciliationInfoCopy,
+} = await import("./AccountReadinessChecklist")
 
 type Metrics = import("./AccountReadinessChecklist").AccountReadinessMetrics
 
@@ -159,8 +163,28 @@ describe("AccountReadinessChecklist (DOS/Give#915)", () => {
     expect(addAnchor?.textContent).toContain("Khai báo tài khoản mới")
     expect(doc.querySelector('a[href="/tao-chien-dich"]')).toBeNull()
 
+    // Progressive-disclosure InfoTip on Step 1 explains one-time Give <no-reply@give.vn> 3-step guide + 15-bank cross-reference (#969)
+    const firstAccountTrigger = doc.querySelector(
+      '[data-slot="infotip-trigger"][popovertarget="readiness-first-account-info"]'
+    )
+    expect(firstAccountTrigger).not.toBeNull()
+    expect((firstAccountTrigger?.getAttribute("aria-label") ?? "").length).toBeGreaterThan(10)
+    const firstAccountPopover = doc.querySelector("#readiness-first-account-info")
+    const firstAccountText = firstAccountPopover?.textContent ?? ""
+    expect(firstAccountText).toContain("Give <no-reply@give.vn>")
+    expect(firstAccountText).toContain("3 bước")
+    expect(firstAccountText).toContain("một lần duy nhất")
+    expect(firstAccountText).toContain("DOS.ID")
+    expect(firstAccountText).toContain(`${expectedTotal} ngân hàng`)
+    expect(firstAccountText).toContain("dưới 60 giây")
+    expect(firstAccountText).toContain(`${BANKS.length} ngân hàng NAPAS`)
+    expect(firstAccountText).toContain("CSV/Excel")
+    expect(text).not.toMatch(/gộp/i)
+
     // Progressive-disclosure InfoTip dynamically lists direct + VA breakdown + 47-bank fallback
-    const infoTrigger = doc.querySelector('[data-slot="infotip-trigger"]')
+    const infoTrigger = doc.querySelector(
+      '[data-slot="infotip-trigger"][popovertarget="readiness-reconciliation-info"]'
+    )
     expect(infoTrigger).not.toBeNull()
     expect((infoTrigger?.getAttribute("aria-label") ?? "").length).toBeGreaterThan(10)
 
@@ -277,7 +301,17 @@ describe("AccountReadinessChecklist (DOS/Give#915)", () => {
     expect(plan.nextAction.secondary?.href).toBe("/me/campaigns")
     expect(plan.nextAction.secondary?.label).toBe("Quản lý chiến dịch (2)")
 
-    // 1-bank ACB pilot InfoTip omits VA language and never hardcodes 15/4/11
+    // 1-bank ACB pilot InfoTips omit VA language and never hardcode 15/4/11
+    const firstAccountCopy = buildFirstAccountInfoCopy(ACB_PILOT_SUMMARY)
+    expect(firstAccountCopy.text).toContain("Give <no-reply@give.vn>")
+    expect(firstAccountCopy.text).toContain("ngân hàng ACB")
+    expect(firstAccountCopy.text).toContain("dưới 60 giây")
+    expect(firstAccountCopy.text).toContain(`${BANKS.length} ngân hàng NAPAS`)
+    expect(firstAccountCopy.text).not.toContain("15 ngân hàng")
+    expect(firstAccountCopy.text).not.toContain("Vietcombank")
+    expect(firstAccountCopy.text).not.toMatch(/gộp/i)
+    assertNoBannedJargon(firstAccountCopy.text)
+
     const infoCopy = buildReconciliationInfoCopy(ACB_PILOT_SUMMARY)
     expect(infoCopy.text).toContain("ACB")
     expect(infoCopy.text).not.toContain("tài khoản định danh")
@@ -359,8 +393,22 @@ describe("AccountReadinessChecklist (DOS/Give#915)", () => {
       expect(text, `Safe Mode (${stateCase.label}) must omit tài khoản định danh`).not.toContain("tài khoản định danh")
       expect(text).toContain(`${BANKS.length} ngân hàng NAPAS`)
       expect(text).toContain("CSV/Excel")
+      expect(text).toContain("Give <no-reply@give.vn>")
+      expect(text).not.toMatch(/gộp/i)
       assertNoBannedJargon(text)
     }
+
+    const safeFirstAccount = buildFirstAccountInfoCopy(SAFE_MODE_TINGEE_SUMMARY)
+    expect(safeFirstAccount.label.length).toBeGreaterThan(10)
+    expect(safeFirstAccount.text).toContain("Give <no-reply@give.vn>")
+    expect(safeFirstAccount.text).toContain("3 bước")
+    expect(safeFirstAccount.text).toContain(`${BANKS.length} ngân hàng NAPAS`)
+    expect(safeFirstAccount.text).not.toContain("<60")
+    expect(safeFirstAccount.text).not.toContain("60 giây")
+    expect(safeFirstAccount.text).not.toContain("Tingee")
+    expect(safeFirstAccount.text).not.toContain("15 ngân hàng")
+    expect(safeFirstAccount.text).not.toMatch(/gộp/i)
+    assertNoBannedJargon(safeFirstAccount.text)
   })
 
   it("handles VA-only runtime configs cleanly without mentioning direct real-account banks", () => {

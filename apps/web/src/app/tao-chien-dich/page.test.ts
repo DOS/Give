@@ -164,6 +164,14 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     expect(stepItems).toHaveLength(3)
     expect(stepItems.map((li) => li.getAttribute("data-step-status"))).toEqual(["current", "upcoming", "upcoming"])
 
+    // Progressive-disclosure InfoTip clarifies private draft + one-time Give <no-reply@give.vn> 3-step email (#969)
+    const publicNextSteps = doc.querySelector("#public_launch_next_steps_info")
+    expect(publicNextSteps?.getAttribute("data-slot")).toBe("infotip-popover")
+    expect(publicNextSteps?.textContent).toContain("bản nháp riêng tư")
+    expect(publicNextSteps?.textContent).toContain("Give <no-reply@give.vn>")
+    expect(publicNextSteps?.textContent).toContain("DOS.ID")
+    expect(doc.body.textContent ?? "").not.toMatch(/gộp/i)
+
     // Unique DOM IDs and semantic tokens only
     const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
     expect(new Set(ids).size).toBe(ids.length)
@@ -446,6 +454,15 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
       expect(templateGroup).not.toBeNull()
       expect(doc.querySelectorAll('button[role="radio"]')).toHaveLength(5)
       expect(doc.querySelector('input[type="hidden"][name="template_id"]')?.getAttribute("value")).toBe("blank")
+
+      const startNextSteps = doc.querySelector("#start_campaign_next_steps_info")
+      expect(startNextSteps?.getAttribute("data-slot")).toBe("infotip-popover")
+      expect(startNextSteps?.textContent).toContain("bản nháp riêng tư")
+      expect(startNextSteps?.textContent).toContain("Give <no-reply@give.vn>")
+      expect(startNextSteps?.textContent).toContain("DOS.ID")
+      expect(doc.body.textContent ?? "").not.toMatch(/gộp/i)
+      const authIds = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
+      expect(new Set(authIds).size).toBe(authIds.length)
 
       const stepItems = [...doc.querySelectorAll("[data-launch-step]")]
       expect(stepItems).toHaveLength(3)
