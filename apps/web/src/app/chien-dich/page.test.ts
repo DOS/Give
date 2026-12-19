@@ -808,7 +808,7 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
           }
         }
         if (call.target === "tingee_links") {
-          return { data: [{ receiving_account_id: acc1 }] }
+          return { data: [{ receiving_account_id: acc1, bank_bin: "970416" }] }
         }
         return undefined
       }
@@ -910,7 +910,7 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
           return { data: [{ campaign_id: giveRow.id, receiving_account_id: acc1 }] }
         }
         if (call.target === "tingee_links") {
-          return { data: [{ receiving_account_id: acc1 }] }
+          return { data: [{ receiving_account_id: acc1, bank_bin: "970416" }] }
         }
         return undefined
       }

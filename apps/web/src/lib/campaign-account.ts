@@ -151,7 +151,7 @@ export function canPickAccount(status: CampaignStatus, bound: ReceivingAccount |
 
 export interface EditorAccounts {
   bound: ReceivingAccount | null
-  /** Active Tingee link for `bound` when present (caller-authenticated RLS read; null if none or unavailable). */
+  /** Most relevant Tingee display link (`active` > `pending` > recent `failed`) for `bound` when present (caller-authenticated RLS read; null if none or unavailable). Callers MUST check `status === "active"` before treating a link as realtime-active. */
   boundTingeeLink?: OrganizerTingeeLink | null
   /** Why the bound account cannot receive money, or null. */
   boundUnusable: string | null
@@ -218,10 +218,7 @@ export async function loadEditorAccounts(
     maySwapStatus ? listCampaignSwaps(db, campaignId).catch(() => []) : Promise.resolve([]),
     bound
       ? fetchMyTingeeLinks(db, [bound.id])
-          .then((links) => {
-            const link = links[bound.id]
-            return link?.status === "active" ? link : null
-          })
+          .then((links) => links[bound.id] ?? null)
           .catch(() => null)
       : Promise.resolve(null),
   ])

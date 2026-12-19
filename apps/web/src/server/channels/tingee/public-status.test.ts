@@ -47,9 +47,9 @@ describe("tingee public-status (DOS/Give#879)", () => {
       if (call.target === "tingee_links") {
         return {
           data: [
-            { receiving_account_id: ACC_1 },
+            { receiving_account_id: ACC_1, bank_bin: "970416" },
             // Defensive check: non-active status rows must be ignored even if returned by a mock
-            { receiving_account_id: ACC_2, status: "pending" },
+            { receiving_account_id: ACC_2, bank_bin: "970416", status: "pending" },
           ],
         }
       }
@@ -71,9 +71,60 @@ describe("tingee public-status (DOS/Give#879)", () => {
 
     const linkCall = calls.find((c) => c.target === "tingee_links")
     expect(linkCall).toBeDefined()
-    expect(op(linkCall, "select")).toEqual(["receiving_account_id"])
+    expect(op(linkCall, "select")).toEqual(["receiving_account_id, bank_bin"])
     expect(op(linkCall, "in")).toEqual(["receiving_account_id", [ACC_1, ACC_2]])
     expect(op(linkCall, "eq")).toEqual(["status", "active"])
+  })
+
+  it("fails closed when an active Tingee link has a bank_bin excluded from TINGEE_ENABLED_BANKS, missing, or unsupported (DOS/Give#934)", async () => {
+    stubTingeeConfigured()
+    vi.stubEnv("TINGEE_ENABLED_BANKS", "970416")
+
+    const dbExcluded = fakeDb((call) => {
+      if (call.target === "account_bindings") {
+        return {
+          data: [
+            { campaign_id: CAMP_1, receiving_account_id: ACC_1 },
+            { campaign_id: CAMP_2, receiving_account_id: ACC_2 },
+            { campaign_id: CAMP_3, receiving_account_id: ACC_3 },
+          ],
+        }
+      }
+      if (call.target === "tingee_links") {
+        return {
+          data: [
+            // Enabled BIN (ACB 970416) -> included
+            { receiving_account_id: ACC_1, bank_bin: " 970416 ", status: "active" },
+            // Historical active link whose bank BIN (MB 970422) was later removed from TINGEE_ENABLED_BANKS -> excluded
+            { receiving_account_id: ACC_2, bank_bin: "970422", status: "active" },
+            // Missing bank_bin -> fail closed
+            { receiving_account_id: ACC_3, status: "active" },
+          ],
+        }
+      }
+      return undefined
+    }) as unknown as Db
+
+    const result = await listRealtimeCampaignIds(dbExcluded, [CAMP_1, CAMP_2, CAMP_3])
+    expect([...result]).toEqual([CAMP_1])
+    expect(await hasCampaignRealtimeReconcile(dbExcluded, CAMP_1)).toBe(true)
+    expect(await hasCampaignRealtimeReconcile(dbExcluded, CAMP_2)).toBe(false)
+    expect(await hasCampaignRealtimeReconcile(dbExcluded, CAMP_3)).toBe(false)
+
+    // Statement-only / unsupported BINs (e.g. Techcombank 970407, VietinBank 970415) always fail closed with zero DB queries when passed via override
+    const callsUnsupported: Call[] = []
+    const dbUnsupported = fakeDb(() => ({ data: [] }), callsUnsupported) as unknown as Db
+    expect([
+      ...(await listRealtimeCampaignIds(dbUnsupported, [CAMP_1], {
+        enabledBankBins: new Set(["970407", "970415", ""]),
+      })),
+    ]).toEqual([])
+    expect(callsUnsupported).toHaveLength(0)
+
+    // Widening TINGEE_ENABLED_BANKS enables MB Bank (970422) dynamically at runtime
+    vi.stubEnv("TINGEE_ENABLED_BANKS", "970416,970422")
+    const expanded = await listRealtimeCampaignIds(dbExcluded, [CAMP_1, CAMP_2, CAMP_3])
+    expect([...expanded].sort()).toEqual([CAMP_1, CAMP_2])
   })
 
   it("ignores pending, unlinked, and failed links cleanly and skips tingee_links when no active bindings exist", async () => {
@@ -97,7 +148,7 @@ describe("tingee public-status (DOS/Give#879)", () => {
           return { data: [{ campaign_id: CAMP_1, receiving_account_id: ACC_1 }] }
         }
         if (call.target === "tingee_links") {
-          return { data: [{ receiving_account_id: ACC_1, status: nonActiveStatus }] }
+          return { data: [{ receiving_account_id: ACC_1, bank_bin: "970416", status: nonActiveStatus }] }
         }
         return undefined
       }) as unknown as Db
@@ -181,7 +232,7 @@ describe("tingee public-status (DOS/Give#879)", () => {
         return {
           data: chunk
             .filter((aid) => aid.endsWith("1") || aid.endsWith("5"))
-            .map((aid) => ({ receiving_account_id: aid })),
+            .map((aid) => ({ receiving_account_id: aid, bank_bin: "970416" })),
         }
       }
       return undefined
