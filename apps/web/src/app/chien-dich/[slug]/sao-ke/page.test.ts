@@ -1140,3 +1140,116 @@ describe("StatementPage CSR 1:1 cross-link & first-transfer empty-state guidance
     expect(unexplainedHtml).toContain("Không có khoản chi nào chưa giải trình.")
   })
 })
+
+describe("StatementPage Give Back empty-ledger CTA, copy & slug encoding (DOS/Give#936)", () => {
+  it("renders Give Back CTA, <60s goal/VietQR copy, and URI-encoded slug on live back empty ledger when realtime reconciled", async () => {
+    const encodedTargetSlug = "du-an/ban-may?v=1"
+    vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-test")
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return {
+          data: campaignFixture("live", {
+            type: "back",
+            funding_model: "all_or_nothing",
+            slug: encodedTargetSlug,
+          }),
+        }
+      }
+      if (call.target === "public_campaigns") return { data: { ...TOTALS_ROW, type: "back" } }
+      if (call.target === "public_statement") return { data: [], count: 0 }
+      if (call.target === "public_account_changes") return { data: [] }
+      if (call.target === "public_disbursement_evidence") return { data: [] }
+      return undefined
+    }
+    state.serviceHandler = (call) => {
+      if (call.target === "account_bindings") {
+        return { data: [{ campaign_id: CAMPAIGN_ID, receiving_account_id: "acc-back-live" }] }
+      }
+      if (call.target === "tingee_links") {
+        return { data: [{ receiving_account_id: "acc-back-live" }] }
+      }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({}),
+      })
+    )
+    const doc = parseDoc(html)
+
+    const emptyBlock = doc.querySelector("[data-statement-empty-state]")
+    expect(emptyBlock).not.toBeNull()
+    expect(emptyBlock?.querySelector("h3")?.textContent).toBe("Chưa có giao dịch nào trong sao kê")
+    expect(emptyBlock?.textContent).toContain("đạt mục tiêu")
+    expect(emptyBlock?.textContent).toContain("VietQR")
+    expect(emptyBlock?.textContent).toContain("<60 giây")
+    expect(emptyBlock?.textContent).not.toContain("mã đối chiếu GV")
+
+    const cta = emptyBlock?.querySelector(`a[href="/chien-dich/${encodeURIComponent(encodedTargetSlug)}"]`)
+    expect(cta).not.toBeNull()
+    expect(cta?.textContent).toContain("Về trang dự án để đồng hành →")
+    expect(cta?.textContent).not.toContain("Về trang chiến dịch để ủng hộ")
+    expect(cta?.className).toContain("print:hidden")
+  })
+
+  it("renders Give Back statement-upload copy when not realtime reconciled and omits CTA when back campaign is closed", async () => {
+    // 1. Live Give Back without realtime reconciliation
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return { data: campaignFixture("live", { type: "back", funding_model: "all_or_nothing" }) }
+      }
+      if (call.target === "public_campaigns") return { data: { ...TOTALS_ROW, type: "back" } }
+      if (call.target === "public_statement") return { data: [], count: 0 }
+      if (call.target === "public_account_changes") return { data: [] }
+      if (call.target === "public_disbursement_evidence") return { data: [] }
+      return undefined
+    }
+
+    const nonRealtimeHtml = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({}),
+      })
+    )
+    const nonRealtimeDoc = parseDoc(nonRealtimeHtml)
+    const nonRealtimeBlock = nonRealtimeDoc.querySelector("[data-statement-empty-state]")
+    expect(nonRealtimeBlock).not.toBeNull()
+    expect(nonRealtimeBlock?.textContent).toContain("đạt mục tiêu")
+    expect(nonRealtimeBlock?.textContent).toContain("VietQR")
+    expect(nonRealtimeBlock?.textContent).toContain("người tổ chức tải lên sao kê ngân hàng của dự án")
+    expect(nonRealtimeBlock?.textContent).not.toContain("<60 giây")
+    expect(nonRealtimeBlock?.textContent).not.toContain("mã đối chiếu GV")
+
+    const cta = nonRealtimeBlock?.querySelector(`a[href="/chien-dich/${SLUG}"]`)
+    expect(cta).not.toBeNull()
+    expect(cta?.textContent).toContain("Về trang dự án để đồng hành →")
+    expect(cta?.className).toContain("print:hidden")
+
+    // 2. Closed Give Back -> omits live CTA while retaining Give Back copy
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return { data: campaignFixture("closed", { type: "back", funding_model: "all_or_nothing" }) }
+      }
+      if (call.target === "public_campaigns") return { data: { ...TOTALS_ROW, type: "back" } }
+      if (call.target === "public_statement") return { data: [], count: 0 }
+      if (call.target === "public_account_changes") return { data: [] }
+      if (call.target === "public_disbursement_evidence") return { data: [] }
+      return undefined
+    }
+
+    const closedHtml = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({}),
+      })
+    )
+    const closedDoc = parseDoc(closedHtml)
+    const closedBlock = closedDoc.querySelector("[data-statement-empty-state]")
+    expect(closedBlock).not.toBeNull()
+    expect(closedBlock?.querySelector(`a[href="/chien-dich/${SLUG}"]`)).toBeNull()
+    expect(closedBlock?.textContent).toContain("người tổ chức tải lên sao kê ngân hàng của dự án")
+  })
+})
