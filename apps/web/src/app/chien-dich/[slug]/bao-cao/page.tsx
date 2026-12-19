@@ -145,9 +145,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
   const openSponsorMatches = dossier.sponsorMatches.filter(
     (m) => !(m.isFulfilled && m.status === "fulfilled" && m.verifiedAmountVnd !== null)
   )
-  const hasAccruingOpenSponsorMatch = openSponsorMatches.some(
-    (m) => (m.status === "active" || m.status === "paused") && m.remainingCapVnd > 0
-  )
+  const hasAccruingOpenSponsorMatch = openSponsorMatches.some((m) => m.status === "active" && m.remainingCapVnd > 0)
 
   const explainedPercentText =
     bigIntLedger.disbursementsExplainedPercent !== null ? `${bigIntLedger.disbursementsExplainedPercent}%` : "Chưa chi"
@@ -751,7 +749,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
                             </Badge>
                             {match.isExhaustedActive && (
                               <p className="mt-1 text-xs text-muted">
-                                Hạn mức đối ứng còn lại {formatVnd(0)} · chờ doanh nghiệp chuyển khoản
+                                Hạn mức đối ứng còn lại {formatVnd(0)} · đóng góp mới không phát sinh thêm đối ứng
                               </p>
                             )}
                             {match.isUnreconciledFulfilled && (

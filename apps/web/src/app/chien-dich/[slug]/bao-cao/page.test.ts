@@ -1008,6 +1008,8 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
     expect(exhaustedBadge?.getAttribute("class")).toContain("text-muted")
     expect(exhaustedRow?.textContent).toContain("30.000.000")
     expect(exhaustedRow?.textContent).toContain("Hạn mức đối ứng còn lại")
+    expect(exhaustedRow?.textContent).toContain("đóng góp mới không phát sinh thêm đối ứng")
+    expect(exhaustedRow?.textContent).not.toContain("chờ doanh nghiệp chuyển khoản")
     expect(exhaustedRow?.textContent).not.toContain("Đang tài trợ đối ứng 1:1")
 
     // Open active: brand badge "Đang tài trợ đối ứng 1:1"

@@ -255,9 +255,7 @@ function renderSponsorMatchesSection(sponsorMatches: readonly DossierSponsorMatc
 
   const fulfilled = sponsorMatches.filter(isReconciledSettledSponsorMatch)
   const open = sponsorMatches.filter((match) => !isReconciledSettledSponsorMatch(match))
-  const hasAccruingOpen = open.some(
-    (match) => (match.status === "active" || match.status === "paused") && match.remainingCapVnd > 0
-  )
+  const hasAccruingOpen = open.some((match) => match.status === "active" && match.remainingCapVnd > 0)
 
   lines.push("### Đã đối soát sao kê ngân hàng", "")
   if (fulfilled.length === 0) {
