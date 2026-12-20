@@ -15,12 +15,7 @@ import { dbAs } from "@/lib/supabase"
 import { isSessionRejected } from "@/server/contributions"
 import { isSameOriginRequest, readBoundedJsonBody } from "@/server/dosclaw-chat"
 import { lookupVietnameseTaxCode } from "@/server/org-verification"
-import {
-  checkAiRateLimitDryRun,
-  consumeAiRateLimit,
-  resolveAiDailyCap,
-  resolveAiRateLimitHmacSecret,
-} from "@/server/rate-limit/ai-rate-limit"
+import { consumeAiRateLimit, resolveAiDailyCap, resolveAiRateLimitHmacSecret } from "@/server/rate-limit/ai-rate-limit"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 30
@@ -32,6 +27,7 @@ const RATE_LIMIT_MAX_REQUESTS = 15
 const RATE_LIMIT_WINDOW_SECONDS = 15 * 60
 const DAILY_CAP_ENV_KEY = "GIVE_AI_DAILY_CAP_ORG_TAX_LOOKUP"
 const DAILY_CAP_DEFAULT = 1_000
+const PROBE_UNAVAILABLE_RETRY_AFTER_SECONDS = 30
 
 const FAIL_OPEN_SUFFIX_VI = "Không chặn việc tạo hồ sơ — bạn vẫn có thể tự nhập đúng tên theo Giấy phép kinh doanh."
 
@@ -188,10 +184,9 @@ function upstreamMissMessageVi(status: "not_found" | "timeout" | "rate_limited" 
  * 2. Authenticated session check (`getSession`) -> `401`
  * 3. Bounded `application/json` body read (`<= 4 KiB`) -> `415` / `413` / `400`
  * 4. Strict Zod validation & MST normalization (`normalizeVietnameseTaxCode`) -> `400`
- * 5. Read-only durable per-user HMAC rate-limit dry-run (`15 req / 15 min` + daily cap) -> `429` / `503`
- * 6. Lightweight PostgREST RLS probe verifying the caller JWT (`dbAs(session.accessToken)`) -> `401`
- * 7. Consume durable rate-limit slot strictly AFTER JWT verification and BEFORE calling VietQR -> `429` / `503`
- * 8. Call `lookupVietnameseTaxCode()` + optional `compareOrgLegalName()` -> `200` with `Cache-Control: no-store`.
+ * 5. Lightweight PostgREST RLS probe verifying the caller JWT (`dbAs(session.accessToken)`) -> `401` / `503`
+ * 6. Consume durable per-user HMAC rate limit strictly AFTER JWT verification and BEFORE calling VietQR -> `429` / `503`
+ * 7. Call `lookupVietnameseTaxCode()` + optional `compareOrgLegalName()` -> `200` with `Cache-Control: no-store`.
  */
 export async function POST(request: NextRequest) {
   const startedAt = performance.now()
@@ -245,42 +240,9 @@ export async function POST(request: NextRequest) {
 
   const declaredLegalName = validated.data.declaredLegalName?.trim() || null
 
-  // 5. Read-only durable rate-limit dry-run BEFORE hitting PostgREST or upstream VietQR
-  const clientKey = deriveUserRateLimitKey(session.user.id)
-  const globalDailyCap = resolveAiDailyCap(DAILY_CAP_ENV_KEY, DAILY_CAP_DEFAULT, process.env)
-  const preCheck = await checkAiRateLimitDryRun({
-    endpoint: RATE_LIMIT_ENDPOINT,
-    clientKey,
-    clientLimit: RATE_LIMIT_MAX_REQUESTS,
-    clientWindowSeconds: RATE_LIMIT_WINDOW_SECONDS,
-    globalDailyCap,
-    failClosedOnStoreError: true,
-  })
-  if (!preCheck.allowed) {
-    const retryAfterSeconds = Math.max(1, Math.ceil(preCheck.retryAfterSeconds))
-    if (preCheck.scope === "store_unavailable") {
-      return errorResponse(
-        startedAt,
-        503,
-        "unavailable",
-        "unavailable",
-        `Hệ thống kiểm soát lưu lượng đang tạm gián đoạn. ${FAIL_OPEN_SUFFIX_VI}`,
-        { retryAfterSeconds, headers: { "Retry-After": String(retryAfterSeconds) } }
-      )
-    }
-    const messageVi =
-      preCheck.scope === "global"
-        ? `Hệ thống đã đạt hạn mức tra cứu mã số thuế trong ngày. ${FAIL_OPEN_SUFFIX_VI}`
-        : `Bạn đã dùng hết ${RATE_LIMIT_MAX_REQUESTS} lượt tra cứu mã số thuế trong 15 phút qua. Vui lòng thử lại sau ${retryAfterSeconds} giây. ${FAIL_OPEN_SUFFIX_VI}`
-    return errorResponse(startedAt, 429, "rate_limited", "rate_limited", messageVi, {
-      retryAfterSeconds,
-      headers: { "Retry-After": String(retryAfterSeconds) },
-    })
-  }
-
-  // 6. Lightweight PostgREST RLS probe verifies the session JWT signature & expiry
-  //    BEFORE consuming quota or calling VietQR so forged/expired cookies cannot burn
-  //    rate-limit budget or proxy outbound requests.
+  // 5. Lightweight PostgREST RLS probe verifies the session JWT signature & expiry
+  //    strictly BEFORE touching the service-role rate-limit RPC or calling VietQR so
+  //    forged/expired cookies cannot probe or burn another user's rate-limit budget.
   try {
     const db = dbAs(session.accessToken)
     const { error: probeError } = await db
@@ -300,10 +262,14 @@ export async function POST(request: NextRequest) {
       }
       return errorResponse(
         startedAt,
-        500,
-        "internal_error",
-        "error",
-        `Không thể xác minh phiên làm việc lúc này. ${FAIL_OPEN_SUFFIX_VI}`
+        503,
+        "unavailable",
+        "unavailable",
+        `Không thể xác minh phiên làm việc lúc này. ${FAIL_OPEN_SUFFIX_VI}`,
+        {
+          retryAfterSeconds: PROBE_UNAVAILABLE_RETRY_AFTER_SECONDS,
+          headers: { "Retry-After": String(PROBE_UNAVAILABLE_RETRY_AFTER_SECONDS) },
+        }
       )
     }
   } catch (error) {
@@ -318,15 +284,21 @@ export async function POST(request: NextRequest) {
     }
     return errorResponse(
       startedAt,
-      500,
-      "internal_error",
-      "error",
-      `Không thể xác minh phiên làm việc lúc này. ${FAIL_OPEN_SUFFIX_VI}`
+      503,
+      "unavailable",
+      "unavailable",
+      `Không thể xác minh phiên làm việc lúc này. ${FAIL_OPEN_SUFFIX_VI}`,
+      {
+        retryAfterSeconds: PROBE_UNAVAILABLE_RETRY_AFTER_SECONDS,
+        headers: { "Retry-After": String(PROBE_UNAVAILABLE_RETRY_AFTER_SECONDS) },
+      }
     )
   }
 
-  // 7. Consume durable per-user HMAC rate limit strictly AFTER JWT verification
+  // 6. Consume durable per-user HMAC rate limit strictly AFTER JWT verification
   //    and BEFORE calling VietQR.
+  const clientKey = deriveUserRateLimitKey(session.user.id)
+  const globalDailyCap = resolveAiDailyCap(DAILY_CAP_ENV_KEY, DAILY_CAP_DEFAULT, process.env)
   const rateLimit = await consumeAiRateLimit({
     endpoint: RATE_LIMIT_ENDPOINT,
     clientKey,
@@ -357,7 +329,7 @@ export async function POST(request: NextRequest) {
     })
   }
 
-  // 8. Call SSRF-locked Layer 1 VietQR tax code lookup engine + optional legal name comparison.
+  // 7. Call SSRF-locked Layer 1 VietQR tax code lookup engine + optional legal name comparison.
   try {
     const lookupResult = await lookupVietnameseTaxCode(normalizedTaxCode, {
       declaredOrgName: declaredLegalName,

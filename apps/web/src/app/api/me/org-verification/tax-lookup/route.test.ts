@@ -112,24 +112,34 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   setAiRateLimitStoreForTests(null)
   resetDefaultInMemoryAiRateLimitStoreForTests()
 })
 
 describe("POST /api/me/org-verification/tax-lookup (DOS/Give#1020)", () => {
-  it("rejects cross-origin requests with 403 and no-store headers without touching auth or VietQR", async () => {
-    const req = buildJsonRequest(
+  it("rejects cross-origin and missing-origin requests with 403 and no-store headers without touching auth or VietQR", async () => {
+    const crossOriginReq = buildJsonRequest(
       { taxId: "0101245486" },
       { headers: { origin: "https://evil.example", "sec-fetch-site": "cross-site" } }
     )
-    const res = await POST(req)
+    const crossOriginRes = await POST(crossOriginReq)
 
-    expect(res.status).toBe(403)
-    expect(res.headers.get("cache-control")).toBe("no-store")
-    expect(res.headers.get("x-content-type-options")).toBe("nosniff")
-    const body = await res.json()
+    expect(crossOriginRes.status).toBe(403)
+    expect(crossOriginRes.headers.get("cache-control")).toBe("no-store")
+    expect(crossOriginRes.headers.get("x-content-type-options")).toBe("nosniff")
+    const body = await crossOriginRes.json()
     expect(body.ok).toBe(false)
     expect(body.status).toBe("forbidden")
+
+    const noOriginReq = new NextRequest("https://beta.give.vn/api/me/org-verification/tax-lookup", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ taxId: "0101245486" }),
+    })
+    const noOriginRes = await POST(noOriginReq)
+    expect(noOriginRes.status).toBe(403)
+    expect(noOriginRes.headers.get("cache-control")).toBe("no-store")
     expect(mocks.getSession).not.toHaveBeenCalled()
     expect(mocks.lookupVietnameseTaxCode).not.toHaveBeenCalled()
   })
@@ -148,13 +158,40 @@ describe("POST /api/me/org-verification/tax-lookup (DOS/Give#1020)", () => {
     expect(mocks.lookupVietnameseTaxCode).not.toHaveBeenCalled()
   })
 
-  it("returns 401 without burning rate-limit quota when PostgREST rejects a forged or expired JWT", async () => {
+  it("verifies JWT via PostgREST strictly BEFORE rate-limit store so a forged JWT on an exhausted bucket gets 401 (never 429)", async () => {
+    const consumeSpy = vi.fn().mockResolvedValue({
+      allowed: false,
+      scope: "client",
+      remaining: 0,
+      retryAfterSeconds: 600,
+    })
+    setAiRateLimitStoreForTests({ consume: consumeSpy })
+
     mocks.probeError = { code: "PGRST301", message: "JWT expired" }
     const res = await POST(buildJsonRequest({ taxId: "0101245486" }))
 
     expect(res.status).toBe(401)
     expect(res.headers.get("cache-control")).toBe("no-store")
+    expect(consumeSpy).not.toHaveBeenCalled()
     expect(getDefaultInMemoryAiRateLimitStoreBucketCountForTests()).toBe(0)
+    expect(mocks.lookupVietnameseTaxCode).not.toHaveBeenCalled()
+  })
+
+  it("returns 503 with Retry-After on non-session PostgREST probe error without burning rate-limit quota or calling VietQR", async () => {
+    const consumeSpy = vi.fn()
+    setAiRateLimitStoreForTests({ consume: consumeSpy })
+
+    mocks.probeError = { code: "57014", message: "statement timeout" }
+    const res = await POST(buildJsonRequest({ taxId: "0101245486" }))
+
+    expect(res.status).toBe(503)
+    expect(res.headers.get("cache-control")).toBe("no-store")
+    expect(res.headers.get("retry-after")).toBe("30")
+    const body = await res.json()
+    expect(body.ok).toBe(false)
+    expect(body.status).toBe("unavailable")
+    expect(body.messageVi).toContain("Không chặn việc tạo hồ sơ")
+    expect(consumeSpy).not.toHaveBeenCalled()
     expect(mocks.lookupVietnameseTaxCode).not.toHaveBeenCalled()
   })
 
@@ -171,7 +208,7 @@ describe("POST /api/me/org-verification/tax-lookup (DOS/Give#1020)", () => {
     expect(mocks.lookupVietnameseTaxCode).not.toHaveBeenCalled()
   })
 
-  it("returns 400 on malformed JSON, unknown fields, or invalid MST without calling VietQR", async () => {
+  it("returns 400 on malformed JSON, unknown fields, overlong declaredLegalName, or invalid MST without calling VietQR", async () => {
     const malformed = await POST(buildJsonRequest("{invalid-json"))
     expect(malformed.status).toBe(400)
     expect(malformed.headers.get("cache-control")).toBe("no-store")
@@ -180,6 +217,10 @@ describe("POST /api/me/org-verification/tax-lookup (DOS/Give#1020)", () => {
     const extraKey = await POST(buildJsonRequest({ taxId: "0101245486", extra: true }))
     expect(extraKey.status).toBe(400)
     expect(extraKey.headers.get("cache-control")).toBe("no-store")
+
+    const overlongName = await POST(buildJsonRequest({ taxId: "0101245486", declaredLegalName: "X".repeat(301) }))
+    expect(overlongName.status).toBe(400)
+    expect(overlongName.headers.get("cache-control")).toBe("no-store")
 
     const badMst = await POST(buildJsonRequest({ taxId: "12345" }))
     expect(badMst.status).toBe(400)
@@ -269,6 +310,19 @@ describe("POST /api/me/org-verification/tax-lookup (DOS/Give#1020)", () => {
     expect(body.status).toBe("invalid_tax_id")
   })
 
+  it("returns 500 with safe fail-open message if lookupVietnameseTaxCode throws unexpectedly", async () => {
+    mocks.lookupVietnameseTaxCode.mockRejectedValueOnce(new Error("secret internal stack"))
+    const res = await POST(buildJsonRequest({ taxId: "0101245486" }))
+
+    expect(res.status).toBe(500)
+    expect(res.headers.get("cache-control")).toBe("no-store")
+    const body = await res.json()
+    expect(body.ok).toBe(false)
+    expect(body.status).toBe("internal_error")
+    expect(body.messageVi).toContain("Không chặn việc tạo hồ sơ")
+    expect(JSON.stringify(body)).not.toContain("secret internal stack")
+  })
+
   it("enforces per-user rate limiting with 429 + Retry-After + no-store", async () => {
     const store = createInMemoryAiRateLimitStore(() => 1_700_000_000_000)
     setAiRateLimitStoreForTests(store)
@@ -287,6 +341,26 @@ describe("POST /api/me/org-verification/tax-lookup (DOS/Give#1020)", () => {
     expect(body.status).toBe("rate_limited")
     expect(body.messageVi).toContain("Không chặn việc tạo hồ sơ")
     expect(mocks.lookupVietnameseTaxCode).toHaveBeenCalledTimes(15)
+  })
+
+  it("returns 429 with global daily cap copy when global budget is exhausted", async () => {
+    setAiRateLimitStoreForTests({
+      consume: async () => ({
+        allowed: false,
+        scope: "global",
+        remaining: 0,
+        retryAfterSeconds: 3600,
+      }),
+    })
+
+    const res = await POST(buildJsonRequest({ taxId: "0101245486" }))
+    expect(res.status).toBe(429)
+    expect(res.headers.get("cache-control")).toBe("no-store")
+    expect(res.headers.get("retry-after")).toBe("3600")
+    const body = await res.json()
+    expect(body.status).toBe("rate_limited")
+    expect(body.messageVi).toContain("hạn mức tra cứu mã số thuế trong ngày")
+    expect(mocks.lookupVietnameseTaxCode).not.toHaveBeenCalled()
   })
 
   it("fails closed with 503 + Retry-After when the durable rate-limit store is unavailable", async () => {

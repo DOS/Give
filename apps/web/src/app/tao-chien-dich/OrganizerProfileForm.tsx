@@ -26,7 +26,7 @@ const DISPLAY_NAME_MAX_LENGTH = 80
 const TAX_LOOKUP_ENDPOINT = "/api/me/org-verification/tax-lookup"
 const FAIL_OPEN_NOTICE_VI = "Không chặn việc tạo hồ sơ — bạn vẫn có thể tự nhập đúng tên theo Giấy phép kinh doanh."
 const INVALID_MST_ERROR_VI =
-  "Mã số thuế chưa đúng định dạng. Vui lòng nhập 10 chữ số (hoặc 13 chữ số dạng 0123456789-001)."
+  "Mã số thuế chưa đúng định dạng. Vui lòng nhập 10 chữ số (hoặc viết liền 13 chữ số cho chi nhánh)."
 
 const TaxLookupClientResponseSchema = z.discriminatedUnion("ok", [
   z.object({
@@ -51,7 +51,6 @@ type LookupViewState =
   | {
       status: "found"
       snapshot: TaxLookupSnapshot
-      serverComparison: OrgLegalNameComparison | null
       appliedNoticeVi: string | null
     }
   | {
@@ -113,13 +112,23 @@ export function OrganizerProfileForm({
   const [legalNameDraft, setLegalNameDraft] = useState(organizer?.legal_name ?? "")
   const [lookupState, setLookupState] = useState<LookupViewState>({ status: "idle" })
 
+  const orgRadioRef = useRef<HTMLInputElement>(null)
   const taxCodeInputRef = useRef<HTMLInputElement>(null)
   const legalNameInputRef = useRef<HTMLInputElement>(null)
   const displayNameInputRef = useRef<HTMLInputElement>(null)
   const abortControllerRef = useRef<AbortController | null>(null)
   const requestSeqRef = useRef(0)
 
+  // Sync uncontrolled DOM state after hydration / bfcache restore so pre-hydration
+  // radio selection or legal_name typing never desyncs the MST helper panel.
   useEffect(() => {
+    const domKind = orgRadioRef.current?.checked ? "organization" : "individual"
+    setKind((prev) => (prev === domKind ? prev : domKind))
+    const domLegalName = legalNameInputRef.current?.value
+    if (typeof domLegalName === "string") {
+      setLegalNameDraft((prev) => (prev === domLegalName ? prev : domLegalName))
+    }
+
     return () => {
       requestSeqRef.current += 1
       abortControllerRef.current?.abort()
@@ -127,7 +136,7 @@ export function OrganizerProfileForm({
     }
   }, [])
 
-  const liveComparison = useMemo<OrgLegalNameComparison | null>(() => {
+  const activeComparison = useMemo<OrgLegalNameComparison | null>(() => {
     if (lookupState.status !== "found") return null
     const declared = legalNameDraft.trim()
     if (!declared) return null
@@ -156,11 +165,12 @@ export function OrganizerProfileForm({
     if (taxInputError) {
       setTaxInputError(null)
     }
-    if (lookupState.status === "found") {
-      const normalized = normalizeVietnameseTaxCode(nextValue)
-      if (normalized !== lookupState.snapshot.taxCode) {
-        setLookupState({ status: "idle" })
-      }
+    const normalized = normalizeVietnameseTaxCode(nextValue)
+    if (lookupState.status === "loading" && normalized !== lookupState.taxId) {
+      cancelPendingLookup()
+      setLookupState({ status: "idle" })
+    } else if (lookupState.status === "found" && normalized !== lookupState.snapshot.taxCode) {
+      setLookupState({ status: "idle" })
     } else if (lookupState.status === "notice") {
       setLookupState({ status: "idle" })
     }
@@ -191,7 +201,11 @@ export function OrganizerProfileForm({
     const controller = new AbortController()
     abortControllerRef.current = controller
     const seq = requestSeqRef.current
-    const currentLegalName = (legalNameInputRef.current?.value ?? legalNameDraft).trim()
+    const domLegalName = legalNameInputRef.current?.value
+    const currentLegalName = (typeof domLegalName === "string" ? domLegalName : legalNameDraft).trim()
+    if (typeof domLegalName === "string" && domLegalName !== legalNameDraft) {
+      setLegalNameDraft(domLegalName)
+    }
 
     setLookupState({ status: "loading", taxId: normalized })
 
@@ -220,7 +234,7 @@ export function OrganizerProfileForm({
       if (!parsed.success) {
         setLookupState({
           status: "notice",
-          tone: "warning",
+          tone: response.status === 401 ? "danger" : "warning",
           messageVi:
             response.status === 401
               ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tra cứu mã số thuế."
@@ -249,7 +263,6 @@ export function OrganizerProfileForm({
         setLookupState({
           status: "found",
           snapshot: data.snapshot,
-          serverComparison: data.nameComparison ?? data.snapshot.legalNameComparison ?? null,
           appliedNoticeVi: null,
         })
         return
@@ -277,26 +290,39 @@ export function OrganizerProfileForm({
   function handleTaxInputKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key !== "Enter" || event.nativeEvent.isComposing) return
     event.preventDefault()
+    if (lookupState.status === "loading") return
     void handleLookup()
   }
 
   function handleApplyOfficialName() {
     if (lookupState.status !== "found") return
     const { snapshot } = lookupState
-    const nextLegalName = clampFieldValue(snapshot.officialName, LEGAL_NAME_MAX_LENGTH)
+    const trimmedOfficial = snapshot.officialName.trim()
+    const wasLegalNameTruncated = trimmedOfficial.length > LEGAL_NAME_MAX_LENGTH
+    const nextLegalName = clampFieldValue(trimmedOfficial, LEGAL_NAME_MAX_LENGTH)
     setUncontrolledInputValue(legalNameInputRef.current, nextLegalName)
     setLegalNameDraft(nextLegalName)
 
     const currentDisplayName = displayNameInputRef.current?.value.trim() ?? ""
-    let appliedNoticeVi = "Đã điền tên pháp lý từ mã số thuế (giữ nguyên tên hiển thị hiện tại)."
-    if (!currentDisplayName) {
-      const preferredDisplay = clampFieldValue(snapshot.shortName || snapshot.officialName, DISPLAY_NAME_MAX_LENGTH)
-      if (preferredDisplay.length >= 2) {
-        setUncontrolledInputValue(displayNameInputRef.current, preferredDisplay)
-        appliedNoticeVi = snapshot.shortName
-          ? "Đã điền tên pháp lý và tên hiển thị gợi ý từ mã số thuế."
-          : "Đã điền tên pháp lý và tên hiển thị từ mã số thuế."
-      }
+    const clampedShort = snapshot.shortName ? clampFieldValue(snapshot.shortName, DISPLAY_NAME_MAX_LENGTH) : ""
+    const clampedOfficialDisplay = clampFieldValue(trimmedOfficial, DISPLAY_NAME_MAX_LENGTH)
+    const usedShortName = clampedShort.length >= 2
+    const preferredDisplay = usedShortName ? clampedShort : clampedOfficialDisplay
+
+    let appliedNoticeVi: string
+    if (currentDisplayName) {
+      appliedNoticeVi = "Đã điền tên pháp lý từ mã số thuế (giữ nguyên tên hiển thị hiện tại)."
+    } else if (preferredDisplay.length >= 2) {
+      setUncontrolledInputValue(displayNameInputRef.current, preferredDisplay)
+      appliedNoticeVi = usedShortName
+        ? "Đã điền tên pháp lý và tên hiển thị gợi ý từ mã số thuế."
+        : "Đã điền tên pháp lý và tên hiển thị từ mã số thuế."
+    } else {
+      appliedNoticeVi = "Đã điền tên pháp lý từ mã số thuế."
+    }
+
+    if (wasLegalNameTruncated) {
+      appliedNoticeVi = `${appliedNoticeVi} Tên pháp lý đã được rút gọn về tối đa ${LEGAL_NAME_MAX_LENGTH} ký tự.`
     }
 
     setLookupState({
@@ -310,7 +336,6 @@ export function OrganizerProfileForm({
     .filter(Boolean)
     .join(" ")
 
-  const activeComparison = liveComparison ?? (lookupState.status === "found" ? lookupState.serverComparison : null)
   const activeBadge = activeComparison ? matchBadgeMeta(activeComparison.matchLevel) : null
 
   return (
@@ -331,6 +356,7 @@ export function OrganizerProfileForm({
           </label>
           <label className="flex min-h-11 cursor-pointer items-center gap-3 text-fg">
             <input
+              ref={orgRadioRef}
               type="radio"
               name="kind"
               value="organization"
@@ -344,7 +370,7 @@ export function OrganizerProfileForm({
       </fieldset>
 
       {kind === "organization" && (
-        <div data-mst-lookup-panel className="space-y-4 rounded-md bg-surface p-4 noscript:hidden">
+        <div data-mst-lookup-panel className="rounded-md bg-surface p-4 noscript:hidden">
           <div className="space-y-2">
             <div className="flex items-center gap-1.5">
               <label htmlFor="org_tax_code" className="mb-0 text-sm font-medium text-fg">
@@ -359,9 +385,6 @@ export function OrganizerProfileForm({
                 trùng khớp chủ tài khoản ngân hàng giúp rút ngắn thời gian xác minh tổ chức.
               </InfoTip>
             </div>
-            <p id="org_tax_code_hint" className="text-sm text-muted">
-              Không bắt buộc · 10 chữ số hoặc 13 chữ số (vd: 0101245486 hoặc 0101245486-001).
-            </p>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
               <div className="min-w-0 flex-1">
                 <input
@@ -397,6 +420,9 @@ export function OrganizerProfileForm({
                 {isLookingUp ? "Đang tra cứu..." : "Tra cứu MST"}
               </Button>
             </div>
+            <p id="org_tax_code_hint" className="hint">
+              Không bắt buộc · 10 chữ số hoặc viết liền 13 chữ số (vd: 0101245486 hoặc 0101245486001).
+            </p>
             {taxInputError && (
               <p
                 id="org_tax_code_error"
@@ -410,9 +436,9 @@ export function OrganizerProfileForm({
             )}
           </div>
 
-          <div aria-live="polite" aria-atomic="false" data-mst-lookup-status className="space-y-3 empty:hidden">
+          <div aria-live="polite" aria-atomic="false" data-mst-lookup-status>
             {lookupState.status === "found" && (
-              <div data-mst-lookup-result className="space-y-3 border-t border-border pt-4">
+              <div data-mst-lookup-result className="mt-4 space-y-3 border-t border-border pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm text-muted">
                     Kết quả MST{" "}
@@ -425,7 +451,7 @@ export function OrganizerProfileForm({
                   )}
                 </div>
 
-                <dl className="space-y-1.5 text-sm">
+                <dl className="space-y-2 text-sm">
                   <div>
                     <dt className="text-muted">Tên pháp lý chính thức</dt>
                     <dd className="font-semibold break-words text-fg" data-mst-official-name>
@@ -487,7 +513,7 @@ export function OrganizerProfileForm({
             {lookupState.status === "notice" && (
               <div
                 data-mst-lookup-notice
-                className="flex items-start gap-2 border-t border-border pt-3 text-sm text-fg"
+                className="mt-4 flex items-start gap-2 border-t border-border pt-3 text-sm text-fg"
               >
                 <AlertCircleIcon
                   width={16}
