@@ -34,7 +34,7 @@ export type DosafeDocForgeryMimeType = (typeof DOSAFE_DOC_FORGERY_ALLOWED_MIMES)
 export const DOSAFE_DOC_FORGERY_VERDICTS = ["PASS", "REVIEW", "REJECT"] as const
 export type DosafeDocForgeryVerdict = (typeof DOSAFE_DOC_FORGERY_VERDICTS)[number]
 
-export const DOSAFE_DOC_FORGERY_SERVICE_STATUSES = ["ok", "rate_limited", "unavailable", "skipped"] as const
+export const DOSAFE_DOC_FORGERY_SERVICE_STATUSES = ["ok", "rate_limited", "timeout", "unavailable", "skipped"] as const
 export type DosafeDocForgeryServiceStatus = (typeof DOSAFE_DOC_FORGERY_SERVICE_STATUSES)[number]
 
 export const RECEIPT_VALIDITY_STATUSES = ["verified", "needs_review", "warning", "unavailable"] as const
@@ -690,6 +690,57 @@ function normalizeForMatch(raw: string): string {
 }
 
 const GENERIC_BANK_TOKENS = new Set(["BANK", "NGANHANG", "NH", "TMCP", "VN", "VIETNAM", "NGANHANGTMCP", "NHTMCP"])
+const FULL_GIVE_REF_CODE_RE = /^(?:GV|XM)[A-Z0-9]{6,}$/
+const REF_CODE_TOKEN_DELIMITERS_RE = /[\s.,;:|()[\]{}<>"'!?/\\]+/
+const CONCATENATED_MEMO_SUFFIX_RE = /^[A-Z]{2,}/
+
+/**
+ * Strictly compares an extracted receipt reference code (or raw transfer memo
+ * snippet) against an expected Give reference code (`GV…` / `XM…`).
+ *
+ * Matching rules (fail-closed against adjacent-code collisions):
+ * 1. Exact normalized match (`normCode === normExpected`) -> `true`.
+ * 2. Separator-delimited token match (whitespace / punctuation delimiters that
+ *    preserve internal hyphens, e.g. `GV2026-ABCD UNG HO` -> `GV2026ABCD`) -> `true`.
+ * 3. Concatenated Vietnamese bank memo prefix fallback (e.g. `GV2026ABCDUNGHO`
+ *    matching `GV2026ABCD`): allowed ONLY when `normExpected` matches full Give
+ *    reference code format (`/^(?:GV|XM)[A-Z0-9]{6,}$/`, >= 8 normalized chars)
+ *    AND the immediately following suffix starts with at least two uppercase
+ *    letters (`/^[A-Z]{2,}/`), rejecting numeric/single-char ID extensions
+ *    (`GV123` vs `GV1234`, `GV2026` vs `GV20261`, `GV2026ABCD` vs `GV2026ABCD2`,
+ *    `GV2026ABCD` vs `GV2026ABCDA`) as well as shorter extracted prefixes
+ *    (`GV2026` vs `GV2026ABCD`).
+ */
+export function referenceCodeMatches(extractedCode: string, expectedCode: string): boolean {
+  const normExpected = normalizeForMatch(expectedCode)
+  const normCode = normalizeForMatch(extractedCode)
+  if (!normExpected || !normCode) return false
+  if (normCode === normExpected) return true
+
+  const rawTokens = extractedCode.split(REF_CODE_TOKEN_DELIMITERS_RE).filter(Boolean)
+  for (const token of rawTokens) {
+    if (normalizeForMatch(token) === normExpected) {
+      return true
+    }
+  }
+
+  if (!FULL_GIVE_REF_CODE_RE.test(normExpected)) {
+    return false
+  }
+
+  for (const token of rawTokens) {
+    const normToken = normalizeForMatch(token)
+    if (
+      normToken.length > normExpected.length &&
+      normToken.startsWith(normExpected) &&
+      CONCATENATED_MEMO_SUFFIX_RE.test(normToken.slice(normExpected.length))
+    ) {
+      return true
+    }
+  }
+
+  return false
+}
 
 function bankHintMatchesExpected(
   hint: string,
@@ -747,9 +798,11 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
     const detailVi =
       input.serviceStatus === "rate_limited"
         ? "Hệ thống DOSafe đang tạm quá tải. Vui lòng thử lại sau ít phút hoặc tự đối chiếu chứng từ gốc."
-        : input.serviceStatus === "skipped"
-          ? "Ảnh chưa đạt điều kiện định dạng hoặc dung lượng (JPEG/PNG/WebP tối đa 10 MB) để gửi kiểm tra DOSafe."
-          : "Dịch vụ kiểm tra xác thực chứng từ DOSafe tạm thời chưa sẵn sàng. Vui lòng tự đối chiếu trực tiếp với sao kê ngân hàng gốc."
+        : input.serviceStatus === "timeout"
+          ? "Hệ thống DOSafe phản hồi quá thời gian chờ. Vui lòng thử lại sau ít phút hoặc tự đối chiếu trực tiếp với sao kê ngân hàng gốc."
+          : input.serviceStatus === "skipped"
+            ? "Ảnh chưa đạt điều kiện định dạng hoặc dung lượng (JPEG/PNG/WebP tối đa 10 MB) để gửi kiểm tra DOSafe."
+            : "Dịch vụ kiểm tra xác thực chứng từ DOSafe tạm thời chưa sẵn sàng. Vui lòng tự đối chiếu trực tiếp với sao kê ngân hàng gốc."
 
     checks.push({
       key: "authenticity",
@@ -765,9 +818,11 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
       badgeLabelVi:
         input.serviceStatus === "rate_limited"
           ? "DOSafe tạm quá tải"
-          : input.serviceStatus === "skipped"
-            ? "Chưa gửi kiểm tra DOSafe"
-            : "DOSafe tạm gián đoạn",
+          : input.serviceStatus === "timeout"
+            ? "DOSafe phản hồi quá thời gian"
+            : input.serviceStatus === "skipped"
+              ? "Chưa gửi kiểm tra DOSafe"
+              : "DOSafe tạm gián đoạn",
       headlineVi: "Chưa thể xác thực tự động bằng DOSafe lúc này",
       summaryVi: detailVi,
       checks,
@@ -1006,14 +1061,7 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
         detailVi: `Chưa đọc được mã tham chiếu trên ảnh để so khớp tự động với mã ${expectedRef}.`,
       })
     } else {
-      const normExpected = normalizeForMatch(expectedRef)
-      // One-directional startsWith supports VN banks stripping spaces after a GV/XM code
-      // (e.g. `GV2026ABCDUNGHO` matches `GV2026ABCD`) while still rejecting shorter prefixes
-      // extracted from a receipt (e.g. `GV2026` fails against `GV2026TEST`).
-      const matched = extractedRefs.some((code) => {
-        const normCode = normalizeForMatch(code)
-        return normCode === normExpected || normCode.startsWith(normExpected)
-      })
+      const matched = extractedRefs.some((code) => referenceCodeMatches(code, expectedRef))
       if (matched) {
         hasVerifiedRequestedCheck = true
         checks.push({

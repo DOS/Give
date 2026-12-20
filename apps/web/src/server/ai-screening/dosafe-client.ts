@@ -343,7 +343,12 @@ export interface DosafeDocForgeryOptions {
 }
 
 export type DosafeDocForgeryCallResult =
-  { status: "ok"; result: DosafeDocForgeryResult } | { status: "rate_limited" | "unavailable" | "skipped" }
+  { status: "ok"; result: DosafeDocForgeryResult } | { status: "rate_limited" | "timeout" | "unavailable" | "skipped" }
+
+function isDosafeTimeoutError(error: unknown, timeoutSignal: AbortSignal): boolean {
+  if (timeoutSignal.aborted) return true
+  return typeof error === "object" && error !== null && (error as { name?: unknown }).name === "TimeoutError"
+}
 
 function sanitizeUploadFilename(rawFilename: string, ext: string): string {
   const base = rawFilename
@@ -415,6 +420,9 @@ export async function detectDosafeDocForgery(
     if (res.status === 429) {
       return { status: "rate_limited" }
     }
+    if (res.status === 408 || res.status === 504) {
+      return { status: "timeout" }
+    }
     if (!res.ok) {
       return { status: "unavailable" }
     }
@@ -426,7 +434,10 @@ export async function detectDosafeDocForgery(
     }
 
     return { status: "ok", result: parsed }
-  } catch {
+  } catch (error) {
+    if (isDosafeTimeoutError(error, timeoutSignal)) {
+      return { status: "timeout" }
+    }
     return { status: "unavailable" }
   }
 }

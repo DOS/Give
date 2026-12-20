@@ -357,6 +357,26 @@ describe("dosafe-client", () => {
         { bytes: JPEG_BYTES, filename: "r.jpg", mimeType: "image/jpeg" },
         { fetchImpl: timeoutFetch }
       )
+    ).toEqual({ status: "timeout" })
+
+    const gatewayTimeoutFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response("Gateway Timeout", { status: 504 }))
+    expect(
+      await detectDosafeDocForgery(
+        { bytes: JPEG_BYTES, filename: "r.jpg", mimeType: "image/jpeg" },
+        { fetchImpl: gatewayTimeoutFetch }
+      )
+    ).toEqual({ status: "timeout" })
+
+    const callerAbortController = new AbortController()
+    callerAbortController.abort()
+    const callerAbortFetch = vi.fn<typeof fetch>().mockRejectedValue(new DOMException("Aborted", "AbortError"))
+    expect(
+      await detectDosafeDocForgery(
+        { bytes: JPEG_BYTES, filename: "r.jpg", mimeType: "image/jpeg" },
+        { fetchImpl: callerAbortFetch, signal: callerAbortController.signal }
+      )
     ).toEqual({ status: "unavailable" })
 
     const badJsonFetch = vi

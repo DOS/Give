@@ -7,6 +7,7 @@ import {
   parseDosafeDocForgeryResponse,
   parseReceiptDateToVietnamYmd,
   ReceiptValidityReportSchema,
+  referenceCodeMatches,
   scrubDosafeDocForgeryText,
   VerifyReceiptResponseSchema,
 } from "./dosafe-doc-forgery"
@@ -146,6 +147,47 @@ describe("parseDosafeDocForgeryResponse", () => {
     expect(parseDosafeDocForgeryResponse({ verdict: "PASS", final_score: 1.5 })).toBeNull()
     expect(parseDosafeDocForgeryResponse({ verdict: "PASS", final_score: -0.1 })).toBeNull()
     expect(parseDosafeDocForgeryResponse({ verdict: "PASS", final_score: Number.NaN })).toBeNull()
+  })
+})
+
+describe("referenceCodeMatches", () => {
+  it("matches exact normalized codes and separator-delimited tokens", () => {
+    expect(referenceCodeMatches("GV2026ABCD", "GV2026ABCD")).toBe(true)
+    expect(referenceCodeMatches("gv2026-abcd", "GV2026ABCD")).toBe(true)
+    expect(referenceCodeMatches("GV123", "GV123")).toBe(true)
+    expect(referenceCodeMatches("XM123456", "xm123456")).toBe(true)
+    expect(referenceCodeMatches("GV2026-ABCD UNG HO", "GV2026ABCD")).toBe(true)
+    expect(referenceCodeMatches("GV2026-ABCD UNG HO", "GV2026-ABCD")).toBe(true)
+    expect(referenceCodeMatches("MBVCB.123456.GV2026ABCD.UNGHO", "GV2026ABCD")).toBe(true)
+    expect(referenceCodeMatches("FT24123/GV2026-ABCD/UNG HO", "GV2026ABCD")).toBe(true)
+    expect(referenceCodeMatches("UNG HO: GV2026ABCD, CAM ON", "GV2026ABCD")).toBe(true)
+  })
+
+  it("matches space-stripped Vietnamese bank memos after full Give GV/XM codes", () => {
+    expect(referenceCodeMatches("GV2026ABCDUNGHO", "GV2026ABCD")).toBe(true)
+    expect(referenceCodeMatches("CHUYENTIEN GV2026ABCDUNGHO", "GV2026ABCD")).toBe(true)
+    expect(referenceCodeMatches("GV2026ABCDỦNGHỘ", "GV2026ABCD")).toBe(true)
+    expect(referenceCodeMatches("GV2026ABCDDOT2", "GV2026ABCD")).toBe(true)
+    expect(referenceCodeMatches("XM2026ABCDXACMINH", "XM2026ABCD")).toBe(true)
+    expect(referenceCodeMatches("GV2026-ABCD-UNGHO", "GV2026ABCD")).toBe(true)
+  })
+
+  it("rejects adjacent-code collisions, numeric/single-char ID extensions, and shorter extracted prefixes", () => {
+    expect(referenceCodeMatches("GV1234", "GV123")).toBe(false)
+    expect(referenceCodeMatches("GV20261", "GV2026")).toBe(false)
+    expect(referenceCodeMatches("GV2026ABCD2", "GV2026ABCD")).toBe(false)
+    expect(referenceCodeMatches("GV2026AB9", "GV2026AB")).toBe(false)
+    expect(referenceCodeMatches("GV2026ABCDA", "GV2026ABCD")).toBe(false)
+    expect(referenceCodeMatches("GV2026ABCD2UNGHO", "GV2026ABCD")).toBe(false)
+    expect(referenceCodeMatches("GV2026ABCD-2", "GV2026ABCD")).toBe(false)
+    expect(referenceCodeMatches("GV123-4", "GV123")).toBe(false)
+    expect(referenceCodeMatches("GV2026-ABCD", "GV2026")).toBe(false)
+    expect(referenceCodeMatches("GV123UNGHO", "GV123")).toBe(false)
+    expect(referenceCodeMatches("GV2026UNGHO", "GV2026")).toBe(false)
+    expect(referenceCodeMatches("GV2026", "GV2026ABCD")).toBe(false)
+    expect(referenceCodeMatches("GV2026", "GV2026TEST")).toBe(false)
+    expect(referenceCodeMatches("", "GV2026ABCD")).toBe(false)
+    expect(referenceCodeMatches("GV2026ABCD", "---")).toBe(false)
   })
 })
 
@@ -336,6 +378,48 @@ describe("evaluateReceiptValidity", () => {
     })
     expect(strippedReport.overallStatus).toBe("verified")
     expect(strippedReport.checks.find((c) => c.key === "reference_code")?.status).toBe("pass")
+
+    // Adjacent-code collisions MUST fail closed (`GV123` vs `GV1234`, `GV2026` vs `GV20261`,
+    // `GV2026ABCD` vs `GV2026ABCD2`, and shorter extracted prefix `GV2026` vs `GV2026ABCD`)
+    for (const [extractedRef, expectedRef] of [
+      ["GV1234", "GV123"],
+      ["GV20261", "GV2026"],
+      ["GV2026ABCD2", "GV2026ABCD"],
+      ["GV2026", "GV2026ABCD"],
+    ] as const) {
+      const collisionDosafe = parseDosafeDocForgeryResponse({
+        verdict: "PASS",
+        final_score: 0.05,
+        extracted_fields: {
+          transfer_content: `Ung ho ${extractedRef} cam on`,
+        },
+      })!
+      const collisionReport = evaluateReceiptValidity({
+        serviceStatus: "ok",
+        dosafe: collisionDosafe,
+        expectedReferenceCode: expectedRef,
+        nowMs: FIXED_NOW_MS,
+      })
+      expect(collisionReport.overallStatus).toBe("warning")
+      expect(collisionReport.tone).toBe("danger")
+      expect(collisionReport.checks.find((c) => c.key === "reference_code")?.status).toBe("fail")
+    }
+
+    // Separator-delimited raw candidate (`GV2026-ABCD UNG HO`) passes exact tokenized comparison
+    const separatorReport = evaluateReceiptValidity({
+      serviceStatus: "ok",
+      dosafe: {
+        ...passDosafe,
+        extractedHints: {
+          ...passDosafe.extractedHints,
+          referenceCodes: ["GV2026-ABCD UNG HO"],
+        },
+      },
+      expectedReferenceCode: "GV2026ABCD",
+      nowMs: FIXED_NOW_MS,
+    })
+    expect(separatorReport.overallStatus).toBe("verified")
+    expect(separatorReport.checks.find((c) => c.key === "reference_code")?.status).toBe("pass")
   })
 
   it("matches bank name by NAPAS BIN only when no account number was expected, rejects vague tokens like BANK/NH, and fails closed if expected last-4 is missing", () => {
@@ -436,6 +520,19 @@ describe("evaluateReceiptValidity", () => {
     })
     expect(limited.overallStatus).toBe("unavailable")
     expect(limited.badgeLabelVi).toBe("DOSafe tạm quá tải")
+
+    const timedOut = evaluateReceiptValidity({
+      serviceStatus: "timeout",
+      dosafe: null,
+      nowMs: FIXED_NOW_MS,
+    })
+    expect(ReceiptValidityReportSchema.safeParse(timedOut).success).toBe(true)
+    expect(timedOut.serviceStatus).toBe("timeout")
+    expect(timedOut.overallStatus).toBe("unavailable")
+    expect(timedOut.tone).toBe("neutral")
+    expect(timedOut.badgeLabelVi).toBe("DOSafe phản hồi quá thời gian")
+    expect(timedOut.summaryVi).toContain("quá thời gian")
+    expect(timedOut.disclaimerVi).toBe(DOSAFE_DOC_FORGERY_DISCLAIMER_VI)
   })
 
   it("validates 550-char, 600-char, and >600-char reasoning_vi across VerifyReceiptResponseSchema and DisbursementAiCheckResponseSchema (DOS/Give#992)", () => {
