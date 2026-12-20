@@ -69,9 +69,9 @@ export async function approveCampaign(
       : "Đã duyệt và mở chiến dịch công khai."
   }
   revalidatePath("/admin")
-  revalidatePath(`/me/campaigns/${campaignId}`)
-  revalidatePath("/me/campaigns")
-  revalidatePath("/me/notices")
+  revalidatePath(`/quan-ly/chien-dich/${campaignId}`)
+  revalidatePath("/quan-ly/chien-dich")
+  revalidatePath("/quan-ly/thong-bao")
   revalidatePath(`/chien-dich/${campaign.slug}`)
   revalidatePath("/chien-dich")
   revalidatePath("/u/[handle]", "page")
@@ -124,9 +124,9 @@ export async function requestChanges(campaignId: string, _state: ActionResult, f
     return fail(dbErrorMessage(error, overrides))
   }
   revalidatePath("/admin")
-  revalidatePath(`/me/campaigns/${campaignId}`)
-  revalidatePath("/me/campaigns")
-  revalidatePath("/me/notices")
+  revalidatePath(`/quan-ly/chien-dich/${campaignId}`)
+  revalidatePath("/quan-ly/chien-dich")
+  revalidatePath("/quan-ly/thong-bao")
   if (current.slug) {
     revalidatePath(`/chien-dich/${current.slug}`)
   } else {
@@ -162,10 +162,10 @@ export async function setVerification(userId: string, _state: ActionResult, form
   revalidatePath("/admin")
   revalidatePath("/admin/reports")
   revalidatePath("/tao-chien-dich")
-  revalidatePath("/me")
-  revalidatePath("/me/campaigns/[id]", "page")
-  revalidatePath("/me/accounts")
-  revalidatePath("/me/notices")
+  revalidatePath("/quan-ly")
+  revalidatePath("/quan-ly/chien-dich/[id]", "page")
+  revalidatePath("/quan-ly/tai-khoan")
+  revalidatePath("/quan-ly/thong-bao")
   revalidatePath("/chien-dich/[slug]", "page")
   revalidatePath("/u/[handle]", "page")
   revalidatePath("/chien-dich")

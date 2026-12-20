@@ -137,15 +137,15 @@ describe("backer-pledges-hub (DOS/Give#453)", () => {
 
     expect(parseBackerPledgesFilters({ page: "9999999" }).page).toBe(10_000)
 
-    expect(backerPledgesHref()).toBe("/me/pledges")
-    expect(backerPledgesHref({ status: "all", fulfillment: "all", survey: "all", page: 1 })).toBe("/me/pledges")
+    expect(backerPledgesHref()).toBe("/quan-ly/ung-ho")
+    expect(backerPledgesHref({ status: "all", fulfillment: "all", survey: "all", page: 1 })).toBe("/quan-ly/ung-ho")
     expect(backerPledgesHref({ status: "paid", fulfillment: "shipped", survey: "pending", page: 2 })).toBe(
-      "/me/pledges?status=paid&fulfillment=shipped&survey=pending&page=2"
+      "/quan-ly/ung-ho?status=paid&fulfillment=shipped&survey=pending&page=2"
     )
     expect(backerPledgesExportHref({ status: "paid", fulfillment: "delivered" })).toBe(
-      "/me/pledges/export?status=paid&fulfillment=delivered"
+      "/quan-ly/ung-ho/export?status=paid&fulfillment=delivered"
     )
-    expect(backerPledgesExportHref()).toBe("/me/pledges/export")
+    expect(backerPledgesExportHref()).toBe("/quan-ly/ung-ho/export")
     expect(backerPledgesExportFilename()).toBe("give-cam-ket-cua-toi.csv")
     expect(backerPledgesExportFilename({ status: "paid", fulfillment: "shipped", survey: "pending" })).toBe(
       "give-cam-ket-cua-toi-paid-giao-qua-shipped-khao-sat-pending.csv"

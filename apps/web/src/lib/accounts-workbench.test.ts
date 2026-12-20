@@ -155,17 +155,17 @@ describe("accounts-workbench filters and URL builders", () => {
     ).toEqual(DEFAULT_ACCOUNTS_FILTERS)
   })
 
-  it("builds clean /me/accounts reset href and export href/filename", () => {
+  it("builds clean /quan-ly/tai-khoan reset href and export href/filename", () => {
     expect(hasActiveAccountsFilters(DEFAULT_ACCOUNTS_FILTERS)).toBe(false)
-    expect(accountsWorkbenchHref()).toBe("/me/accounts")
-    expect(accountsWorkbenchHref({ status: "all", binding: "all", bank: "all" })).toBe("/me/accounts")
-    expect(accountsExportHref()).toBe("/me/accounts/export")
+    expect(accountsWorkbenchHref()).toBe("/quan-ly/tai-khoan")
+    expect(accountsWorkbenchHref({ status: "all", binding: "all", bank: "all" })).toBe("/quan-ly/tai-khoan")
+    expect(accountsExportHref()).toBe("/quan-ly/tai-khoan/export")
     expect(accountsExportFilename(DEFAULT_ACCOUNTS_FILTERS)).toBe("give-tai-khoan-nhan-tien.csv")
 
     const active = { status: "verified" as const, binding: "available" as const, bank: "970436" }
     expect(hasActiveAccountsFilters(active)).toBe(true)
-    expect(accountsWorkbenchHref(active)).toBe("/me/accounts?status=verified&binding=available&bank=970436")
-    expect(accountsExportHref(active)).toBe("/me/accounts/export?status=verified&binding=available&bank=970436")
+    expect(accountsWorkbenchHref(active)).toBe("/quan-ly/tai-khoan?status=verified&binding=available&bank=970436")
+    expect(accountsExportHref(active)).toBe("/quan-ly/tai-khoan/export?status=verified&binding=available&bank=970436")
     expect(accountsExportFilename(active)).toBe("give-tai-khoan-nhan-tien-verified-available-vietcombank.csv")
   })
 })

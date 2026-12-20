@@ -12,6 +12,60 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v65 (2026-12-20)
+
+Changes on `dev` since Give v64 (`f669ef73`, Edge HTTP `308` permanent redirect
+for legacy `/trai-nghiem?du-an=` URLs with zero `Set-Cookie`, recent-window Top
+Supporters labeling in `FundingRailSupporters.tsx`, DOSafe
+`referenceCodeMatches()` boundary hardening & explicit `"timeout"` service
+status with degraded-state + pre-upstream rate-limit coverage, and Give v64 LIVE
+docs sync — pure app-layer & docs release, `0` new database migrations, `0` new
+required environment variables, `$0` Vercel AI Gateway spend, `6,920/6,920`
+Vitest tests across `589` files):
+
+- Tighten DOSafe Reference-Code Boundary Matching & Explicit `"timeout"` /
+  Degraded-State Coverage (`#997` / `#1000`, `234643bd`, Refs `#985`): replaces
+  loose one-directional `startsWith` in `evaluateReceiptValidity()`
+  (`apps/web/src/lib/dosafe-doc-forgery.ts`) with exported linear `O(n)`
+  `referenceCodeMatches()` preventing adjacent-code prefix collisions (`GV123`
+  vs `GV1234`, `GV2026` vs `GV20261`, `GV2026ABCD` vs
+  `GV2026ABCD2`/`GV2026ABCDA`) while supporting exact, separator-delimited, and
+  concatenated Vietnamese bank memos (`GV2026ABCDUNGHO`); adds explicit
+  `"timeout"` service status (`DOSAFE_DOC_FORGERY_SERVICE_STATUSES` and
+  dedicated Vietnamese guidance in `apps/web/src/lib/dosafe-doc-forgery.ts`,
+  plus `DosafeDocForgeryCallResult` and `isDosafeTimeoutError()` handling HTTP
+  `408`/`504`, `TimeoutError`, and `timeoutSignal.aborted` while keeping caller
+  `AbortSignal` aborts as `"unavailable"` in
+  `apps/web/src/server/ai-screening/dosafe-client.ts`); documents the
+  fail-closed pre-upstream rate-limit invariant in
+  `apps/web/src/app/api/me/statements/verify-receipt/route.ts`; and expands
+  Vitest coverage across `dosafe-doc-forgery.test.ts`, `dosafe-client.test.ts`,
+  and `verify-receipt/route.test.ts` for `"unavailable"`, `"timeout"`, and
+  `"rate_limited"` degraded responses (HTTP `200`, `Cache-Control: no-store`,
+  clean Vietnamese guidance, zero PII leakage, and pre-upstream rate-limit
+  consumption; `6,920/6,920` Vitest tests across `589` files).
+- Edge HTTP `308` Redirect for Legacy `/trai-nghiem?du-an=` URLs & Recent-Window
+  Top Supporters Labels (`#996` / `#999`, `02cb75d0`): extracts lightweight
+  zero-import, prototype-safe slug catalog
+  `apps/web/src/lib/demo-campaign-slugs.ts` (`DEMO_CAMPAIGN_SLUGS`,
+  `LEGACY_DEMO_SLUG_ALIASES`, `resolveDemoCampaignSlug()`, `demoCampaignHref()`,
+  re-exported by `demo-campaign.ts`); adds early-return Edge HTTP `308`
+  Permanent Redirect in `apps/web/src/proxy.ts` for
+  `/trai-nghiem?du-an=<slug-or-alias>` (and `/trai-nghiem/?du-an=...`) before
+  OIDC cookie refresh so bots and browsers receive a true HTTP `308` with zero
+  `Set-Cookie` (passing bare `/trai-nghiem` and unknown slugs through to
+  `page.tsx`); clarifies right-rail Top Supporters copy in
+  `apps/web/src/components/campaign/FundingRailSupporters.tsx` to
+  `Lớn nhất gần đây` / `Top ủng hộ gần đây` ("Xếp hạng theo các lượt ủng hộ đối
+  soát gần đây trên sao kê công khai.") so high-volume campaigns accurately
+  reflect the recent public statement window; and adds unit tests in
+  `proxy.test.ts`, `demo-campaign.test.ts`, and
+  `FundingRailSupporters.test.ts`.
+- Give v64 LIVE Docs Sync (`#995` / `#998`, `ba1de31e`): syncs `CHANGELOG.md`,
+  `docs/Platform-Roadmap.md`, and `docs/Give-Technical-Design.md` through Give
+  v64 (`PR #994`, `5ed8e7f6`, Vercel `dpl_BfVmZMUvhmj6MvrwzqaUP3smynYC`) LIVE on
+  Production (`https://give.vn`).
+
 ### Give v64 (2026-12-20)
 
 Changes on `dev` since Give v63 (`866d881d`, clean `/trai-nghiem/[slug]` demo
@@ -6193,3 +6247,30 @@ referrerPolicy="no-referrer" />` + plain text fallback, `#968` / `PR #972`,
   `/sitemap.xml` listing all 6 clean demo slug URLs,
   `POST /api/me/statements/verify-receipt` mounted with HTTP `401` +
   `Cache-Control: no-store` auth gate, and core public routes HTTP `200`.
+
+- **Give v65 (`#995`–`#997`, Edge HTTP `308` Demo Redirect, Recent-Window Top
+  Supporters Labels, DOSafe `referenceCodeMatches()` Boundary Hardening &
+  Explicit `"timeout"` Coverage, and Give v64 LIVE Docs Sync):** Give `main`
+  merged `dev` through `PR #1001` (merge commit
+  `3f430866e0a3f7cb1047d016373602f90229979a`, `dev` `234643bd`, Vercel
+  Production deployment `dpl_73D9zVQFLXyuVV5QJek5Gy8WyE8G` in `sin1`, `● Ready`,
+  aliased to `https://give.vn`; `0` new DB migrations, `0` new required
+  environment variables, `$0` Vercel AI Gateway spend, `6,920/6,920` Vitest
+  tests across `589` files, `2026-12-20`; rollback target Give v64
+  `dpl_BfVmZMUvhmj6MvrwzqaUP3smynYC` / `5ed8e7f6`), deploying Give v64 LIVE docs
+  sync (`#995` / `PR #998`, `ba1de31e`), Edge HTTP `308` permanent redirect in
+  `proxy.ts` (`demo-campaign-slugs.ts`, zero `Set-Cookie`) + recent-window
+  `Lớn nhất gần đây` / `Top ủng hộ gần đây` labels in
+  `FundingRailSupporters.tsx` (`#996` / `PR #999`, `02cb75d0`), and tightened
+  `referenceCodeMatches()` boundary matching in `dosafe-doc-forgery.ts`,
+  explicit `"timeout"` service status (`408`/`504`/`TimeoutError`/
+  `timeoutSignal.aborted`) in `dosafe-client.ts`, and degraded-state +
+  pre-upstream rate-limit coverage in `verify-receipt/route.test.ts` (`#997` /
+  `PR #1000`, `234643bd`). Live-verified on `https://give.vn`:
+  `GET /trai-nghiem?du-an=bua-com-vung-cao` → HTTP/2 `308`
+  `Location: /trai-nghiem/bua-com-vung-cao` (zero `Set-Cookie`), legacy alias
+  `GET /trai-nghiem?du-an=nuoc-sach-vung-cao-ban-may-demo` → HTTP/2 `308`
+  `Location: /trai-nghiem/nuoc-sach-ban-may` (zero `Set-Cookie`),
+  `/trai-nghiem/bua-com-vung-cao` HTTP `200`, and
+  `POST /api/me/statements/verify-receipt` HTTP `401` +
+  `Cache-Control: no-store`.

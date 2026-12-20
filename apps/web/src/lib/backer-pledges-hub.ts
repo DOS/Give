@@ -15,7 +15,7 @@ import {
 
 /**
  * Backer Reward Fulfillment Command Center & Backing Portfolio Hub
- * (`/me/pledges` & `/me/pledges/export`, DOS/Give#453).
+ * (`/quan-ly/ung-ho` & `/quan-ly/ung-ho/export`, DOS/Give#453).
  *
  * Security, privacy, and money invariants:
  * - Reads strictly via caller-authenticated `dbAs(session.accessToken)` under
@@ -95,7 +95,7 @@ export const BACKER_SURVEY_STATUS_LABELS: Record<BackerSurveyStatus, string> = {
 export const BACKER_PLEDGES_MAX_ROWS = 5_000
 /** Rows fetched per keyset batch (safely under PostgREST's 1,000-row cap even with +1 lookahead). */
 export const BACKER_PLEDGES_BATCH_SIZE = 500
-/** Pledges rendered per page on `/me/pledges`. */
+/** Pledges rendered per page on `/quan-ly/ung-ho`. */
 export const BACKER_PLEDGES_PAGE_SIZE = 25
 /** Upper bound on `?page=` query param to prevent integer overflow. */
 export const MAX_BACKER_PLEDGES_PAGE = 10_000
@@ -173,9 +173,9 @@ export interface BackerPledgeItem {
   campaignHref: string | null
   /** Public campaign statement path gated strictly on `isPublicStatus` + `SLUG_PATTERN`. */
   statementHref: string | null
-  /** Private pledge detail / VietQR payment page path (`/me/pledges/[code]`). */
+  /** Private pledge detail / VietQR payment page path (`/quan-ly/ung-ho/[code]`). */
   detailHref: string
-  /** Direct anchor to the backer survey section when a survey applies (`/me/pledges/[code]#khao-sat`). */
+  /** Direct anchor to the backer survey section when a survey applies (`/quan-ly/ung-ho/[code]#khao-sat`). */
   surveyHref: string | null
   openSurveyTitle: string | null
   surveyStatus: BackerSurveyStatus
@@ -266,7 +266,7 @@ function isSurveyFilter(value: string): value is BackerSurveyFilter {
   return (BACKER_SURVEY_FILTERS as readonly string[]).includes(value)
 }
 
-/** Parses and allowlists `/me/pledges` and `/me/pledges/export` query parameters. */
+/** Parses and allowlists `/quan-ly/ung-ho` and `/quan-ly/ung-ho/export` query parameters. */
 export function parseBackerPledgesFilters(params: Record<string, string | string[] | undefined>): BackerPledgesFilters {
   const rawStatus = firstParam(params.status)
   const rawFulfillment = firstParam(params.fulfillment)
@@ -298,18 +298,18 @@ function buildFilterSearchParams(filters: Partial<BackerPledgesFilters>, include
   return params
 }
 
-/** Builds a `/me/pledges` URL omitting defaults so `"Tất cả"` resets cleanly to `/me/pledges`. */
+/** Builds a `/quan-ly/ung-ho` URL omitting defaults so `"Tất cả"` resets cleanly to `/quan-ly/ung-ho`. */
 export function backerPledgesHref(filters: Partial<BackerPledgesFilters> = {}): string {
   const query = buildFilterSearchParams(filters, true).toString()
-  return query ? `/me/pledges?${query}` : "/me/pledges"
+  return query ? `/quan-ly/ung-ho?${query}` : "/quan-ly/ung-ho"
 }
 
-/** Builds a `/me/pledges/export` URL preserving active filters (omitting pagination and defaults). */
+/** Builds a `/quan-ly/ung-ho/export` URL preserving active filters (omitting pagination and defaults). */
 export function backerPledgesExportHref(
   filters: Partial<Pick<BackerPledgesFilters, "status" | "fulfillment" | "survey">> = {}
 ): string {
   const query = buildFilterSearchParams(filters, false).toString()
-  return query ? `/me/pledges/export?${query}` : "/me/pledges/export"
+  return query ? `/quan-ly/ung-ho/export?${query}` : "/quan-ly/ung-ho/export"
 }
 
 /** Safe ASCII CSV filename restricted to `[a-z0-9-]`. */
@@ -573,7 +573,7 @@ export function buildBackerPledgeItems(params: {
     const campaignTitle = campaign?.title ?? "Dự án không còn công khai"
     const campaignHref = publicPledgeCampaignHref(campaign)
     const statementHref = publicPledgeStatementLink(campaign)
-    const detailHref = `/me/pledges/${encodeURIComponent(pledge.reference_code)}`
+    const detailHref = `/quan-ly/ung-ho/${encodeURIComponent(pledge.reference_code)}`
     const openSurvey = params.openSurveysByCampaignId.get(pledge.campaign_id) ?? null
 
     const canSubmitSurvey = canBackerSubmitSurvey({

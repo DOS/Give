@@ -83,13 +83,13 @@ describe("monthly-plans-hub URL, filter, and link helpers (DOS/Give#444)", () =>
     expect(parseMonthlyPlansStatusFilter({ status: "https://evil.test" })).toBe("all")
     expect(parseMonthlyPlansStatusFilter({ status: ["ended", "active"] })).toBe("ended")
 
-    expect(monthlyPlansHref("all")).toBe("/me/plans")
-    expect(monthlyPlansHref("active")).toBe("/me/plans?status=active")
-    expect(monthlyPlansHref("ended")).toBe("/me/plans?status=ended")
+    expect(monthlyPlansHref("all")).toBe("/quan-ly/dinh-ky")
+    expect(monthlyPlansHref("active")).toBe("/quan-ly/dinh-ky?status=active")
+    expect(monthlyPlansHref("ended")).toBe("/quan-ly/dinh-ky?status=ended")
 
-    expect(monthlyPlansExportHref("all")).toBe("/me/plans/export")
-    expect(monthlyPlansExportHref("active")).toBe("/me/plans/export?status=active")
-    expect(monthlyPlansExportHref("ended")).toBe("/me/plans/export?status=ended")
+    expect(monthlyPlansExportHref("all")).toBe("/quan-ly/dinh-ky/export")
+    expect(monthlyPlansExportHref("active")).toBe("/quan-ly/dinh-ky/export?status=active")
+    expect(monthlyPlansExportHref("ended")).toBe("/quan-ly/dinh-ky/export?status=ended")
 
     expect(monthlyPlansExportFilename("all")).toBe("give-ung-ho-hang-thang.csv")
     expect(monthlyPlansExportFilename("active")).toBe("give-ung-ho-hang-thang-active.csv")

@@ -144,14 +144,14 @@ describe("parseNoticeFilters & noticesHref", () => {
   })
 
   it("builds canonical URLs omitting defaults and preserving active filters", () => {
-    expect(noticesHref()).toBe("/me/notices")
-    expect(noticesHref({ status: "all", topic: "all", page: 1 })).toBe("/me/notices")
-    expect(noticesHref({ status: "unread", topic: "all", page: 1 })).toBe("/me/notices?status=unread")
+    expect(noticesHref()).toBe("/quan-ly/thong-bao")
+    expect(noticesHref({ status: "all", topic: "all", page: 1 })).toBe("/quan-ly/thong-bao")
+    expect(noticesHref({ status: "unread", topic: "all", page: 1 })).toBe("/quan-ly/thong-bao?status=unread")
     expect(noticesHref({ status: "unread", topic: "donations", page: 2 })).toBe(
-      "/me/notices?status=unread&topic=donations&page=2"
+      "/quan-ly/thong-bao?status=unread&topic=donations&page=2"
     )
     expect(noticesHref({ topic: "other", page: NOTICE_MAX_PAGE + 50 })).toBe(
-      `/me/notices?topic=other&page=${NOTICE_MAX_PAGE}`
+      `/quan-ly/thong-bao?topic=other&page=${NOTICE_MAX_PAGE}`
     )
     expect(hasActiveNoticeFilters({ status: "all", topic: "all" })).toBe(false)
     expect(hasActiveNoticeFilters({ status: "unread", topic: "all" })).toBe(true)

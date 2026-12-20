@@ -99,17 +99,17 @@ describe("supporters-roster filters & URL builders (DOS/Give#433)", () => {
   })
 
   it("builds clean reset, filtered, and export URLs + ASCII filenames", () => {
-    expect(supportersRosterHref(CAMPAIGN)).toBe(`/me/campaigns/${CAMPAIGN}/supporters`)
+    expect(supportersRosterHref(CAMPAIGN)).toBe(`/quan-ly/chien-dich/${CAMPAIGN}/nguoi-ung-ho`)
     expect(supportersRosterHref(CAMPAIGN, { status: null, tier: null, q: null, page: 1 })).toBe(
-      `/me/campaigns/${CAMPAIGN}/supporters`
+      `/quan-ly/chien-dich/${CAMPAIGN}/nguoi-ung-ho`
     )
     expect(supportersRosterHref(CAMPAIGN, { status: "refund_due", tier: TIER_1, q: "GVA7", page: 3 })).toBe(
-      `/me/campaigns/${CAMPAIGN}/supporters?status=refund_due&tier=${TIER_1}&q=GVA7&page=3`
+      `/quan-ly/chien-dich/${CAMPAIGN}/nguoi-ung-ho?status=refund_due&tier=${TIER_1}&q=GVA7&page=3`
     )
     expect(supportersExportHref(CAMPAIGN, { status: "paid", tier: "none", q: "GVA7" })).toBe(
-      `/me/campaigns/${CAMPAIGN}/supporters/export?status=paid&tier=none&q=GVA7`
+      `/quan-ly/chien-dich/${CAMPAIGN}/nguoi-ung-ho/export?status=paid&tier=none&q=GVA7`
     )
-    expect(supportersExportHref(CAMPAIGN)).toBe(`/me/campaigns/${CAMPAIGN}/supporters/export`)
+    expect(supportersExportHref(CAMPAIGN)).toBe(`/quan-ly/chien-dich/${CAMPAIGN}/nguoi-ung-ho/export`)
     expect(supportersExportFilename({ slug: "Xây Trường Bản Mây!" })).toBe("nguoi-ung-ho-xay-truong-ban-may.csv")
 
     expect(countActiveSupportersFilters({ status: null, tier: null, q: null })).toBe(0)

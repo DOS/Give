@@ -117,7 +117,7 @@ describe("startTingeeBankLinkSession", () => {
         bankBin: TINGEE_ACB_BIN,
         accountNumber: "1688 8899",
         accountType: "personal-account",
-        redirectUrl: "https://give.vn/me/accounts?tingee=returned",
+        redirectUrl: "https://give.vn/quan-ly/tai-khoan?tingee=returned",
       },
       {
         client,
@@ -152,7 +152,7 @@ describe("startTingeeBankLinkSession", () => {
         allowedBanks: ["ACB"],
         bankName: "ACB",
         bankAccountType: "personal-account",
-        redirectUrl: "https://give.vn/me/accounts?tingee=returned",
+        redirectUrl: "https://give.vn/quan-ly/tai-khoan?tingee=returned",
         metadata: `give:v1:${LINK_ID}:${NONCE}`,
         merchantId: 1042,
         shopId: 88,

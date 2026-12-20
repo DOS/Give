@@ -19,7 +19,7 @@ import {
  * - Mounted by `RootLayout` strictly in Production when `NEXT_PUBLIC_GA_MEASUREMENT_ID`
  *   is valid, and strictly outside `/embed/*`.
  * - Suppresses script tags and `page_view` beacons on sensitive or authenticated routes
- *   (`/embed`, `/donations`, `/invites`, `/auth`, `/admin`, `/me` and subpaths).
+ *   (`/embed`, `/donations`, `/invites`, `/auth`, `/admin`, `/quan-ly`, `/me` and subpaths).
  * - Configures `gtag` with `anonymize_ip: true`, `allow_google_signals: false`,
  *   `allow_ad_personalization_signals: false`, and `send_page_view: false`, dispatching
  *   sanitized `page_view` events (without query strings or hashes) only on public paths.

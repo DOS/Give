@@ -86,7 +86,7 @@ describe("startMonthlyPlan (DOS/Give#276)", () => {
         p_message: "Cố lên",
       },
     ])
-    expect(state.revalidated).toEqual(["/me/contributions"])
+    expect(state.revalidated).toEqual(["/quan-ly/dong-gop"])
   })
 
   it("sends an anonymous donor's plan without a name", async () => {
@@ -98,7 +98,7 @@ describe("startMonthlyPlan (DOS/Give#276)", () => {
 
   it("goes to the overview when the month's donation of a cancelled plan is reused", async () => {
     state.serviceHandler = () => created({ reused: true })
-    await expect(startMonthlyPlan(CAMPAIGN, null, form())).rejects.toThrow("NEXT_REDIRECT /me/contributions")
+    await expect(startMonthlyPlan(CAMPAIGN, null, form())).rejects.toThrow("NEXT_REDIRECT /quan-ly/dong-gop")
   })
 
   it("asks a signed-out visitor to sign in without touching the database", async () => {

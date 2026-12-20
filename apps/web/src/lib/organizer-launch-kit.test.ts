@@ -32,7 +32,7 @@ describe("organizer-launch-kit (DOS/Give#798)", () => {
   it("builds canonical workbench #lan-toa anchor hrefs", () => {
     expect(ORGANIZER_LAUNCH_KIT_SECTION_ID).toBe("lan-toa")
     expect(organizerLaunchKitHref("22222222-2222-4222-8222-222222222222")).toBe(
-      "/me/campaigns/22222222-2222-4222-8222-222222222222#lan-toa"
+      "/quan-ly/chien-dich/22222222-2222-4222-8222-222222222222#lan-toa"
     )
   })
 

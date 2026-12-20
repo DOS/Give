@@ -31,7 +31,7 @@ import {
 
 /**
  * Supporter Notification Command Center & Action Digest 2.0
- * (`/me/notices` and `GET /me/notices/export`, DOS/Give#469).
+ * (`/quan-ly/thong-bao` and `GET /quan-ly/thong-bao/export`, DOS/Give#469).
  *
  * Security, privacy, and money invariants:
  * - Strictly caller-authenticated `dbAs(session.accessToken)` ONLY (ZERO `dbService()`).
@@ -70,13 +70,13 @@ export const NOTICE_TOPIC_BUCKETS: readonly NoticeTopicBucket[] = ["donations", 
 /** Maximum characters retained in the `?q=` keyword filter. */
 export const NOTICE_MAX_QUERY_LENGTH = 100
 
-/** Bounded DB scan cap for keyword search on `/me/notices`. */
+/** Bounded DB scan cap for keyword search on `/quan-ly/thong-bao`. */
 export const NOTICE_SEARCH_SCAN_CAP = 500
 
-/** Bounded DB scan cap for `/me/notices/export` (unfiltered output cap). */
+/** Bounded DB scan cap for `/quan-ly/thong-bao/export` (unfiltered output cap). */
 export const NOTICE_EXPORT_MAX_ROWS = 1000
 
-/** Hard upper bound on DB rows scanned when keyword filtering `/me/notices/export`. */
+/** Hard upper bound on DB rows scanned when keyword filtering `/quan-ly/thong-bao/export`. */
 export const NOTICE_EXPORT_KEYWORD_SCAN_CAP = 2000
 
 /** Bounded DB scan cap for unread urgent action highlights. */
@@ -182,7 +182,7 @@ export function normalizeNoticeQuery(raw: string): string {
 }
 
 /**
- * Parses and allowlists `/me/notices` and `/me/notices/export` query parameters
+ * Parses and allowlists `/quan-ly/thong-bao` and `/quan-ly/thong-bao/export` query parameters
  * (`status`, `topic`, `window`, `q`, `page`), composing cleanly with `parseNoticeFilters`.
  */
 export function parseNoticeWorkbenchFilters(
@@ -226,20 +226,20 @@ function buildWorkbenchSearchParams(filters: Partial<NoticeWorkbenchFilters>, in
 }
 
 /**
- * Builds a canonical `/me/notices` URL preserving active filters and omitting defaults.
+ * Builds a canonical `/quan-ly/thong-bao` URL preserving active filters and omitting defaults.
  * Produces identical URLs to `noticesHref` when `window === "all"` and `q === ""`.
  */
 export function noticesWorkbenchHref(filters: Partial<NoticeWorkbenchFilters> = {}): string {
   const query = buildWorkbenchSearchParams(filters, true).toString()
-  return query ? `/me/notices?${query}` : "/me/notices"
+  return query ? `/quan-ly/thong-bao?${query}` : "/quan-ly/thong-bao"
 }
 
-/** Builds a `/me/notices/export` URL carrying active filters (omitting pagination). */
+/** Builds a `/quan-ly/thong-bao/export` URL carrying active filters (omitting pagination). */
 export function noticesExportHref(
   filters: Partial<Pick<NoticeWorkbenchFilters, "status" | "topic" | "window" | "q">> = {}
 ): string {
   const query = buildWorkbenchSearchParams(filters, false).toString()
-  return query ? `/me/notices/export?${query}` : "/me/notices/export"
+  return query ? `/quan-ly/thong-bao/export?${query}` : "/quan-ly/thong-bao/export"
 }
 
 function vnDateStamp(now: Date): string {
@@ -819,7 +819,7 @@ export async function loadNoticeWorkbenchPage(
 }
 
 /**
- * Loads notices for `GET /me/notices/export` under `dbAs(session.accessToken)`:
+ * Loads notices for `GET /quan-ly/thong-bao/export` under `dbAs(session.accessToken)`:
  * - Without `q`: bounded keyset scan capped at `NOTICE_EXPORT_MAX_ROWS` (1,000) with
  *   exact `+1` lookahead, followed by fail-closed `stoppedNoticeCampaigns`.
  * - With `q`: streams bounded keyset batches up to `NOTICE_EXPORT_KEYWORD_SCAN_CAP`

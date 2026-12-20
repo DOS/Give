@@ -219,7 +219,7 @@ export async function getMyCampaignAmbassador(db: Db, campaignId: string): Promi
 
 /**
  * Loads all of the signed-in caller's ambassador links and net matched stats
- * via `give.list_my_ambassador_links` (user JWT only, for `/me`).
+ * via `give.list_my_ambassador_links` (user JWT only, for `/quan-ly`).
  */
 export async function listMyAmbassadorLinks(db: Db): Promise<MyAmbassadorLink[]> {
   const { data, error } = await db.rpc("list_my_ambassador_links")

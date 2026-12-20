@@ -44,8 +44,8 @@ export async function toggleCampaignFollow(
       Math.max(0, state.count + (intent === "follow" ? 1 : -1))
     )
     if (SLUG_PATTERN.test(slug) && slug.length <= 80) revalidatePath(`/chien-dich/${slug}`)
-    revalidatePath("/me/contributions")
-    revalidatePath("/me/following")
+    revalidatePath("/quan-ly/dong-gop")
+    revalidatePath("/quan-ly/theo-doi")
     return { following: intent === "follow", count: nextCount }
   } catch (error: unknown) {
     const err = error as { code?: string; message?: string } | null

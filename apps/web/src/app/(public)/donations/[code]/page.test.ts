@@ -198,7 +198,7 @@ describe("DonationPage for a monthly plan's donation (DOS/Give#276)", () => {
 
     expect(html).toContain("Ủng hộ hằng tháng · tháng 11/2026")
     expect(html).toContain(NEW_CODE_EVERY_MONTH)
-    expect(html).toContain('href="/me/contributions"')
+    expect(html).toContain('href="/quan-ly/dong-gop"')
     expect(html).toContain("0123456789")
     expect(html).toContain("Mã hiển thị tới hết ngày 30/11/2026.")
     const select = String(
@@ -227,7 +227,7 @@ describe("DonationPage for a monthly plan's donation (DOS/Give#276)", () => {
     // The plan may have stopped since: the next code is promised only while it is active.
     expect(html).toContain("Nếu kế hoạch ủng hộ hằng tháng của bạn còn hoạt động, mã của tháng mới")
     expect(html).toMatch(
-      /<a class="inline-flex min-h-11 items-center link" href="\/me\/contributions">\s*Xem ủng hộ hằng tháng/
+      /<a class="inline-flex min-h-11 items-center link" href="\/quan-ly\/dong-gop">\s*Xem ủng hộ hằng tháng/
     )
     expect(html).not.toContain("0123456789")
     for (const word of ["quá hạn", "nợ", "còn thiếu"]) expect(html).not.toContain(word)

@@ -64,7 +64,7 @@ function UnavailableState({ status }: { status: Exclude<InvitePreviewStatus, "pe
           <ButtonLink href="/" variant="secondary">
             Về trang chủ
           </ButtonLink>
-          <ButtonLink href="/me/campaigns">Chiến dịch của tôi</ButtonLink>
+          <ButtonLink href="/quan-ly/chien-dich">Chiến dịch của tôi</ButtonLink>
         </div>
       }
     >
@@ -125,7 +125,7 @@ export default async function InviteAcceptPage({ params }: { params: Promise<{ t
               <ButtonLink href="/" variant="secondary">
                 Về trang chủ
               </ButtonLink>
-              <ButtonLink href="/me/campaigns">Chiến dịch của tôi</ButtonLink>
+              <ButtonLink href="/quan-ly/chien-dich">Chiến dịch của tôi</ButtonLink>
             </div>
           }
         >
@@ -186,14 +186,14 @@ export default async function InviteAcceptPage({ params }: { params: Promise<{ t
               Bạn đang là người tổ chức chính của chiến dịch này. Liên kết lời mời chưa bị sử dụng và vẫn có thể gửi cho
               người khác.
             </Callout>
-            <ButtonLink href={`/me/campaigns/${campaignId}`}>Mở trang quản lý chiến dịch</ButtonLink>
+            <ButtonLink href={`/quan-ly/chien-dich/${campaignId}`}>Mở trang quản lý chiến dịch</ButtonLink>
           </div>
         ) : existingRole === "editor" && campaignId ? (
           <div className="space-y-4">
             <Callout tone="neutral">
               Bạn đã là đồng tổ chức của chiến dịch này rồi. Liên kết lời mời chưa bị sử dụng.
             </Callout>
-            <ButtonLink href={`/me/campaigns/${campaignId}`}>Mở trang chỉnh sửa chiến dịch</ButtonLink>
+            <ButtonLink href={`/quan-ly/chien-dich/${campaignId}`}>Mở trang chỉnh sửa chiến dịch</ButtonLink>
           </div>
         ) : (
           <div className="space-y-4 border-t border-border pt-6">
@@ -203,7 +203,7 @@ export default async function InviteAcceptPage({ params }: { params: Promise<{ t
             <ActionForm action={acceptCampaignInvite.bind(null, normalizedToken)} className="space-y-4">
               <div className="flex flex-col gap-3 sm:flex-row">
                 <SubmitButton className={buttonClass({ size: "lg" })}>Chấp nhận lời mời</SubmitButton>
-                <ButtonLink href="/me/campaigns" variant="secondary" size="lg">
+                <ButtonLink href="/quan-ly/chien-dich" variant="secondary" size="lg">
                   Bỏ qua
                 </ButtonLink>
               </div>

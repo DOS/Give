@@ -58,7 +58,7 @@ function notFound() {
 }
 
 /**
- * Authenticated, owner-only live status endpoint for `/me/pledges/[code]` (DOS/Give#894).
+ * Authenticated, owner-only live status endpoint for `/quan-ly/ung-ho/[code]` (DOS/Give#894).
  *
  * Security invariants:
  * - Strictly requires a signed-in DOS.Me session (`401` when unauthenticated or rejected).

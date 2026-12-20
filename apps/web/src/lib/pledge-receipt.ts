@@ -14,7 +14,7 @@ import { deliveryMonth } from "./pledges"
 
 /**
  * Pure, client-safe view-model and eligibility builder for printable verified
- * backer pledge reconciliation receipts on `/me/pledges/[code]` (DOS/Give#406).
+ * backer pledge reconciliation receipts on `/quan-ly/ung-ho/[code]` (DOS/Give#406).
  *
  * Security, Privacy & Money Invariants:
  * - Strictly unlocks ONLY when `status === "paid"` AND `receivedAmount` is a

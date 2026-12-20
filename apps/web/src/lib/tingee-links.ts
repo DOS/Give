@@ -2,7 +2,7 @@ import type { Db } from "./campaigns"
 
 /**
  * Caller-authenticated read model and UI helpers for organizer Tingee
- * automatic bank-transfer links (`/me/accounts`, DOS/Give#25 Phase 2).
+ * automatic bank-transfer links (`/quan-ly/tai-khoan`, DOS/Give#25 Phase 2).
  *
  * Security invariants:
  * - Reads run strictly through caller-authenticated `dbAs(session.accessToken)`.

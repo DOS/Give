@@ -64,7 +64,7 @@ function StopForm({ token, label }: { token: string; label: string }) {
   )
 }
 
-const contributionsLink = <ButtonLink href="/me/contributions">Mở trang Ủng hộ của tôi</ButtonLink>
+const contributionsLink = <ButtonLink href="/quan-ly/dong-gop">Mở trang Ủng hộ của tôi</ButtonLink>
 
 function Invalid() {
   return (

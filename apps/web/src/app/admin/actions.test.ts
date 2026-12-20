@@ -31,9 +31,9 @@ beforeEach(() => {
 describe("approveCampaign", () => {
   const expectedApprovalRevalidations = [
     ["/admin"],
-    [`/me/campaigns/${CAMPAIGN}`],
-    ["/me/campaigns"],
-    ["/me/notices"],
+    [`/quan-ly/chien-dich/${CAMPAIGN}`],
+    ["/quan-ly/chien-dich"],
+    ["/quan-ly/thong-bao"],
     ["/chien-dich/a-b"],
     ["/chien-dich"],
     ["/u/[handle]", "page"],
@@ -207,9 +207,9 @@ describe("requestChanges", () => {
     })
     expect(revalidatePathMock.mock.calls).toEqual([
       ["/admin"],
-      [`/me/campaigns/${CAMPAIGN}`],
-      ["/me/campaigns"],
-      ["/me/notices"],
+      [`/quan-ly/chien-dich/${CAMPAIGN}`],
+      ["/quan-ly/chien-dich"],
+      ["/quan-ly/thong-bao"],
       ["/chien-dich/a-b"],
     ])
   })
@@ -220,9 +220,9 @@ describe("requestChanges", () => {
     expect(result?.ok).toBe(true)
     expect(revalidatePathMock.mock.calls).toEqual([
       ["/admin"],
-      [`/me/campaigns/${CAMPAIGN}`],
-      ["/me/campaigns"],
-      ["/me/notices"],
+      [`/quan-ly/chien-dich/${CAMPAIGN}`],
+      ["/quan-ly/chien-dich"],
+      ["/quan-ly/thong-bao"],
       ["/chien-dich/[slug]", "page"],
     ])
   })
@@ -324,9 +324,9 @@ describe("requestChanges", () => {
     })
     expect(revalidatePathMock.mock.calls).toEqual([
       ["/admin"],
-      [`/me/campaigns/${CAMPAIGN}`],
-      ["/me/campaigns"],
-      ["/me/notices"],
+      [`/quan-ly/chien-dich/${CAMPAIGN}`],
+      ["/quan-ly/chien-dich"],
+      ["/quan-ly/thong-bao"],
       ["/chien-dich/a-b"],
     ])
 
@@ -366,10 +366,10 @@ describe("setVerification", () => {
       ["/admin"],
       ["/admin/reports"],
       ["/tao-chien-dich"],
-      ["/me"],
-      ["/me/campaigns/[id]", "page"],
-      ["/me/accounts"],
-      ["/me/notices"],
+      ["/quan-ly"],
+      ["/quan-ly/chien-dich/[id]", "page"],
+      ["/quan-ly/tai-khoan"],
+      ["/quan-ly/thong-bao"],
       ["/chien-dich/[slug]", "page"],
       ["/u/[handle]", "page"],
       ["/chien-dich"],

@@ -984,8 +984,8 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     try {
       const redirectAction = vi.fn(async (): Promise<ActionResult> => {
-        throw Object.assign(new Error("NEXT_REDIRECT /me/campaigns/123"), {
-          digest: "NEXT_REDIRECT;replace;/me/campaigns/123;303;",
+        throw Object.assign(new Error("NEXT_REDIRECT /quan-ly/chien-dich/123"), {
+          digest: "NEXT_REDIRECT;replace;/quan-ly/chien-dich/123;303;",
         })
       })
       act(() => {

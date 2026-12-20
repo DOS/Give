@@ -676,7 +676,7 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216 & #820)", () =>
           "text-[length:max(1.125em,1rem)]",
         ])
           expect(code.classList.contains(token)).toBe(true)
-        const link = callout.querySelector('a[href="/me/pledges/GVABCDEFG"]')!
+        const link = callout.querySelector('a[href="/quan-ly/ung-ho/GVABCDEFG"]')!
         expect(link.textContent).toBe("Xem cam kết")
         expect(Array.from(callout.querySelectorAll("button")).some((b) => b.textContent === "Hủy cam kết")).toBe(
           accepting
@@ -718,7 +718,7 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216 & #820)", () =>
           (s) => s.textContent === PLEDGE_STATUS_LABELS[status]
         )
         expect(badge).toBeTruthy()
-        expect(doc.querySelector('a[href="/me/pledges/GVABCDEFG"]')?.textContent).toBe("Xem cam kết")
+        expect(doc.querySelector('a[href="/quan-ly/ung-ho/GVABCDEFG"]')?.textContent).toBe("Xem cam kết")
         expect(doc.body.textContent).not.toContain("Hủy cam kết")
         expect(doc.body.textContent).not.toContain("Dự án hiện không nhận cam kết")
       }
@@ -795,7 +795,7 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216 & #820)", () =>
       expect(doc.body.textContent).toContain(
         "Bạn có thể giữ nguyên, hủy cam kết, hoặc chuyển sang một phần quà khác bên dưới."
       )
-      expect(doc.querySelector('a[href="/me/pledges/GVABCDEFG"]')?.textContent).toBe("Xem cam kết")
+      expect(doc.querySelector('a[href="/quan-ly/ung-ho/GVABCDEFG"]')?.textContent).toBe("Xem cam kết")
       expect(doc.body.textContent).toContain("Hủy cam kết")
       expect(formProps().changing).toBe(true)
       expect(formProps().currentTierId).toBe(TIER)

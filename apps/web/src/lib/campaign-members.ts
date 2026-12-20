@@ -118,7 +118,7 @@ export function isInvitableStatus(status: CampaignStatus): boolean {
 }
 
 export function teamTabHref(campaignId: string): string {
-  return `/me/campaigns/${campaignId}?tab=team`
+  return `/quan-ly/chien-dich/${campaignId}?tab=team`
 }
 
 /** Validates and normalizes a raw 64-char hex invite token; returns null for malformed input. */
@@ -213,7 +213,7 @@ export async function getMyCampaignRole(db: Db, campaignId: string): Promise<Cam
 
 /**
  * Lists campaigns where the signed-in user is the owner or an accepted editor
- * for `/me/campaigns`, excluding unrelated campaigns visible only to staff.
+ * for `/quan-ly/chien-dich`, excluding unrelated campaigns visible only to staff.
  */
 export async function listMyWorkspaceCampaigns(db: Db, userId: string): Promise<WorkspaceCampaign[]> {
   const roles = await getMyCampaignRoles(db)

@@ -304,7 +304,7 @@ describe("PledgeLiveStatus (DOS/Give#894)", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1)
     expect(container.textContent).toContain("Phiên đăng nhập đã hết")
     expect(container.querySelector("a")?.getAttribute("href")).toBe(
-      `/auth/login?return_path=${encodeURIComponent(`/me/pledges/${CODE}`)}`
+      `/auth/login?return_path=${encodeURIComponent(`/quan-ly/ung-ho/${CODE}`)}`
     )
 
     await act(async () => {

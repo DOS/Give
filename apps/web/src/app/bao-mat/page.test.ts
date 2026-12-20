@@ -64,7 +64,15 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544)", () => {
     expect(minimizationSection?.textContent).toContain("Google Signals")
     expect(minimizationSection?.textContent).toContain("allow_ad_personalization_signals: false")
     expect(minimizationSection?.textContent).toContain("query string")
-    for (const suppressedRoute of ["/embed/*", "/donations/*", "/invites/*", "/auth/*", "/admin/*", "/me/*"]) {
+    for (const suppressedRoute of [
+      "/embed/*",
+      "/donations/*",
+      "/invites/*",
+      "/auth/*",
+      "/admin/*",
+      "/quan-ly/*",
+      "/me/*",
+    ]) {
       expect(minimizationSection?.textContent).toContain(suppressedRoute)
     }
     expect(minimizationSection?.textContent).toContain("Google Analytics Opt-out Browser Add-on")

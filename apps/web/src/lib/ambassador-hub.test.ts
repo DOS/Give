@@ -52,15 +52,15 @@ describe("ambassador-hub filters, hrefs, and sorting (DOS/Give#443)", () => {
   })
 
   it("builds canonical hub and export hrefs omitting defaults and safe ASCII filenames", () => {
-    expect(ambassadorHubHref()).toBe("/me/ambassadors")
-    expect(ambassadorHubHref(DEFAULT_AMBASSADOR_HUB_FILTERS)).toBe("/me/ambassadors")
+    expect(ambassadorHubHref()).toBe("/quan-ly/dai-su")
+    expect(ambassadorHubHref(DEFAULT_AMBASSADOR_HUB_FILTERS)).toBe("/quan-ly/dai-su")
     expect(ambassadorHubHref({ status: "live", type: "give", sort: "count" })).toBe(
-      "/me/ambassadors?status=live&type=give&sort=count"
+      "/quan-ly/dai-su?status=live&type=give&sort=count"
     )
 
-    expect(ambassadorHubExportHref()).toBe("/me/ambassadors/export")
+    expect(ambassadorHubExportHref()).toBe("/quan-ly/dai-su/export")
     expect(ambassadorHubExportHref({ status: "ended", type: "back", sort: "impact" })).toBe(
-      "/me/ambassadors/export?status=ended&type=back"
+      "/quan-ly/dai-su/export?status=ended&type=back"
     )
 
     expect(ambassadorHubExportFilename()).toBe("give-dai-su-lan-toa.csv")

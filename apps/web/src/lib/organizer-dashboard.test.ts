@@ -141,13 +141,13 @@ describe("computeOrganizerDashboard (DOS/Give#378)", () => {
       {
         kind: "unexplained_disbursements",
         label: "Giải trình 2 khoản chi",
-        href: `/me/campaigns/${C_GIVE_LIVE}/disbursements`,
+        href: `/quan-ly/chien-dich/${C_GIVE_LIVE}/giai-ngan`,
         tone: "warning",
       },
       {
         kind: "unmatched_transfers",
         label: "Khớp 3 giao dịch",
-        href: `/me/campaigns/${C_GIVE_LIVE}/unmatched`,
+        href: `/quan-ly/chien-dich/${C_GIVE_LIVE}/chua-khop`,
         tone: "warning",
       },
     ])
@@ -160,7 +160,7 @@ describe("computeOrganizerDashboard (DOS/Give#378)", () => {
       {
         kind: "impact_report",
         label: "Viết báo cáo tổng kết",
-        href: `/me/campaigns/${C_GIVE_CLOSED}#impact-report`,
+        href: `/quan-ly/chien-dich/${C_GIVE_CLOSED}#impact-report`,
         tone: "primary",
       },
     ])
@@ -175,19 +175,19 @@ describe("computeOrganizerDashboard (DOS/Give#378)", () => {
       {
         kind: "unmatched_transfers",
         label: "Khớp 1 giao dịch",
-        href: `/me/campaigns/${C_BACK_SUCCEEDED}/unmatched`,
+        href: `/quan-ly/chien-dich/${C_BACK_SUCCEEDED}/chua-khop`,
         tone: "warning",
       },
       {
         kind: "refund_owed",
         label: vnd("Hoàn tiền còn nợ 350.000 ₫"),
-        href: `/me/campaigns/${C_BACK_SUCCEEDED}/disbursements`,
+        href: `/quan-ly/chien-dich/${C_BACK_SUCCEEDED}/giai-ngan`,
         tone: "warning",
       },
       {
         kind: "fulfillment",
         label: "Cập nhật giao quà (7)",
-        href: `/me/campaigns/${C_BACK_SUCCEEDED}/fulfillment`,
+        href: `/quan-ly/chien-dich/${C_BACK_SUCCEEDED}/giao-qua`,
         tone: "primary",
       },
     ])
@@ -260,7 +260,7 @@ describe("computeOrganizerDashboard (DOS/Give#378)", () => {
       {
         kind: "impact_report",
         label: "Viết báo cáo tổng kết",
-        href: `/me/campaigns/${C_EDITOR_SUCCEEDED}#impact-report`,
+        href: `/quan-ly/chien-dich/${C_EDITOR_SUCCEEDED}#impact-report`,
         tone: "primary",
       },
     ])
@@ -511,7 +511,7 @@ describe("loadOrganizerDashboard (DOS/Give#378)", () => {
     expect(calls.filter((c) => c.target === "bank_transactions")).toHaveLength(6)
   })
 
-  it("fail-isolates individual secondary loader failures without crashing /me/campaigns and logs warnings", async () => {
+  it("fail-isolates individual secondary loader failures without crashing /quan-ly/chien-dich and logs warnings", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     try {
       const db = fakeDb((call) => {

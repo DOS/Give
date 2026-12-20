@@ -9,7 +9,7 @@ describe("organizer-profile data layer (DOS/Give#251, #261)", () => {
     const log: Call[] = []
     const db = fakeDb(() => ({ data: [] }), log)
 
-    for (const bad of ["", "ab", "bad--slug", "admin", "campaigns", "../me"]) {
+    for (const bad of ["", "ab", "bad--slug", "admin", "campaigns", "../quan-ly"]) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       expect(await getPublicOrganizerProfile(db as any, bad)).toBeNull()
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

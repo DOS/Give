@@ -51,8 +51,8 @@ export async function toggleOrganizerFollow(
       Math.max(0, state.count + (intent === "follow" ? 1 : -1))
     )
     revalidatePath(organizerProfileHref(handle))
-    revalidatePath("/me/contributions")
-    revalidatePath("/me/following")
+    revalidatePath("/quan-ly/dong-gop")
+    revalidatePath("/quan-ly/theo-doi")
     return { following: intent === "follow", count: nextCount }
   } catch (error: unknown) {
     const err = error as { code?: string; message?: string } | null

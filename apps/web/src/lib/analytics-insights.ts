@@ -128,7 +128,7 @@ export function parseStrictAnalyticsDays(raw: string | null | undefined): Analyt
 /** Owner-only analytics CSV download URL for the selected period. */
 export function analyticsExportHref(campaignId: string, days: AnalyticsPeriod = DEFAULT_ANALYTICS_DAYS): string {
   const safeDays = days === 7 || days === 30 || days === 90 ? days : DEFAULT_ANALYTICS_DAYS
-  return `/me/campaigns/${encodeURIComponent(campaignId)}/analytics/export?days=${safeDays}`
+  return `/quan-ly/chien-dich/${encodeURIComponent(campaignId)}/phan-tich/export?days=${safeDays}`
 }
 
 /** Sanitized ASCII filename for `Content-Disposition` (strictly `[a-z0-9-]`, ending in `.csv`). */

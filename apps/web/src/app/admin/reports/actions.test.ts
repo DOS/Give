@@ -78,7 +78,7 @@ describe("moderateCampaignReports (DOS/Give#98)", () => {
     )
     expect(sent?.ok).toBe(true)
     expect(sent?.message).toContain("Đã gửi câu hỏi cho người tổ chức")
-    expect(revalidatePathMock.mock.calls).toEqual([["/admin/reports"], ["/me/notices"]])
+    expect(revalidatePathMock.mock.calls).toEqual([["/admin/reports"], ["/quan-ly/thong-bao"]])
 
     state.serviceHandler = () => ({ data: 0 })
     const replay = await moderateCampaignReports(
@@ -105,13 +105,13 @@ describe("moderateCampaignReports (DOS/Give#98)", () => {
     expect(revalidatePathMock.mock.calls).toEqual([
       ["/admin/reports"],
       ["/admin"],
-      [`/me/campaigns/${CAMPAIGN}`],
-      ["/me/campaigns"],
-      ["/me/notices"],
+      [`/quan-ly/chien-dich/${CAMPAIGN}`],
+      ["/quan-ly/chien-dich"],
+      ["/quan-ly/thong-bao"],
       ["/chien-dich/[slug]", "page"],
       ["/chien-dich/[slug]/dong-hanh", "page"],
       ["/chien-dich/[slug]/sao-ke", "page"],
-      ["/me/pledges/[code]", "page"],
+      ["/quan-ly/ung-ho/[code]", "page"],
       ["/u/[handle]", "page"],
       ["/chien-dich"],
       ["/"],
@@ -139,11 +139,11 @@ describe("moderateCampaignReports (DOS/Give#98)", () => {
     expect(revalidatePathMock.mock.calls).toEqual([
       ["/admin/reports"],
       ["/admin/payment-requests"],
-      [`/me/campaigns/${CAMPAIGN}`],
-      ["/me/contributions"],
-      ["/me/notices"],
+      [`/quan-ly/chien-dich/${CAMPAIGN}`],
+      ["/quan-ly/dong-gop"],
+      ["/quan-ly/thong-bao"],
       ["/chien-dich/[slug]", "page"],
-      ["/me/pledges/[code]", "page"],
+      ["/quan-ly/ung-ho/[code]", "page"],
     ])
   })
 

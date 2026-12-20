@@ -48,7 +48,7 @@ function bound(campaignId: string, released_at: string | null = null) {
 describe("submitAccountProblem", () => {
   it("refuses a campaign with no bound account", () => {
     expect(submitAccountProblem(null, organizer)).toBe(SUBMIT_NO_ACCOUNT)
-    expect(SUBMIT_NO_ACCOUNT).toContain("/me/accounts")
+    expect(SUBMIT_NO_ACCOUNT).toContain("/quan-ly/tai-khoan")
   })
 
   it("refuses a bound account that is not verified or no longer matches the organizer", () => {

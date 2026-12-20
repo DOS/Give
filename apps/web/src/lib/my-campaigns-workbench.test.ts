@@ -153,10 +153,12 @@ describe("my-campaigns-workbench filters & URL builders (DOS/Give#477)", () => {
     })
   })
 
-  it("builds canonical /me/campaigns and /me/campaigns/export URLs omitting defaults", () => {
-    expect(myCampaignsHref()).toBe("/me/campaigns")
-    expect(myCampaignsHref({ status: "all", type: "all", role: "all", q: "   ", sort: "newest" })).toBe("/me/campaigns")
-    expect(myCampaignsExportHref()).toBe("/me/campaigns/export")
+  it("builds canonical /quan-ly/chien-dich and /quan-ly/chien-dich/export URLs omitting defaults", () => {
+    expect(myCampaignsHref()).toBe("/quan-ly/chien-dich")
+    expect(myCampaignsHref({ status: "all", type: "all", role: "all", q: "   ", sort: "newest" })).toBe(
+      "/quan-ly/chien-dich"
+    )
+    expect(myCampaignsExportHref()).toBe("/quan-ly/chien-dich/export")
 
     const active = {
       status: "pending" as const,
@@ -166,10 +168,10 @@ describe("my-campaigns-workbench filters & URL builders (DOS/Give#477)", () => {
       sort: "needs_action" as const,
     }
     expect(myCampaignsHref(active)).toBe(
-      "/me/campaigns?status=pending&type=back&role=owner&q=S%C3%A1ch+%E1%BA%A3nh&sort=needs_action"
+      "/quan-ly/chien-dich?status=pending&type=back&role=owner&q=S%C3%A1ch+%E1%BA%A3nh&sort=needs_action"
     )
     expect(myCampaignsExportHref(active)).toBe(
-      "/me/campaigns/export?status=pending&type=back&role=owner&q=S%C3%A1ch+%E1%BA%A3nh&sort=needs_action"
+      "/quan-ly/chien-dich/export?status=pending&type=back&role=owner&q=S%C3%A1ch+%E1%BA%A3nh&sort=needs_action"
     )
 
     expect(hasActiveMyCampaignsFilters({ status: "all", type: "all", role: "all", q: "" })).toBe(false)

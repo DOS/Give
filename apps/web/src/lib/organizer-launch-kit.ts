@@ -12,7 +12,7 @@ import { SLUG_PATTERN } from "./slug"
 
 /**
  * Pure, client-safe Campaign Launch & Outreach Kit builder for the organizer
- * workbench at `/me/campaigns/[id]#lan-toa` (`DOS/Give#798`).
+ * workbench at `/quan-ly/chien-dich/[id]#lan-toa` (`DOS/Give#798`).
  *
  * Security, `#264` co-organizer isolation & zero-404 invariants:
  * - Client-safe: zero server-only or database imports.
@@ -91,9 +91,9 @@ export interface OrganizerLaunchKitModel {
   readonly templates: readonly [OrganizerOutreachTemplate, OrganizerOutreachTemplate, OrganizerOutreachTemplate]
 }
 
-/** Canonical deep-link to the in-workbench Launch Kit section (`/me/campaigns/[id]#lan-toa`). */
+/** Canonical deep-link to the in-workbench Launch Kit section (`/quan-ly/chien-dich/[id]#lan-toa`). */
 export function organizerLaunchKitHref(campaignId: string): string {
-  return `/me/campaigns/${encodeURIComponent(campaignId)}#${ORGANIZER_LAUNCH_KIT_SECTION_ID}`
+  return `/quan-ly/chien-dich/${encodeURIComponent(campaignId)}#${ORGANIZER_LAUNCH_KIT_SECTION_ID}`
 }
 
 /** Validates a campaign slug against the canonical DB check and 80-char bound. */

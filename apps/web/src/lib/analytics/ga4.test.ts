@@ -123,7 +123,15 @@ describe("GA4 pure helpers (DOS/Give#744)", () => {
     })
 
     it("suppresses empty paths and all sensitive or embed prefixes", () => {
-      expect(GA_SUPPRESSED_PATH_PREFIXES).toEqual(["/embed", "/donations", "/invites", "/auth", "/admin", "/me"])
+      expect(GA_SUPPRESSED_PATH_PREFIXES).toEqual([
+        "/embed",
+        "/donations",
+        "/invites",
+        "/auth",
+        "/admin",
+        "/quan-ly",
+        "/me",
+      ])
 
       expect(isGaSuppressedPathname(null)).toBe(true)
       expect(isGaSuppressedPathname(undefined)).toBe(true)
@@ -195,6 +203,7 @@ describe("GA4 pure helpers (DOS/Give#744)", () => {
 
       expect(buildGaPageViewPayload("G-GIVEVN2026", "/donations/GIV-SECRET", "https://give.vn")).toBeNull()
       expect(buildGaPageViewPayload("G-GIVEVN2026", "/invites/INV-SECRET", "https://give.vn")).toBeNull()
+      expect(buildGaPageViewPayload("G-GIVEVN2026", "/quan-ly/chien-dich", "https://give.vn")).toBeNull()
       expect(buildGaPageViewPayload("G-GIVEVN2026", "/me/campaigns", "https://give.vn")).toBeNull()
       expect(buildGaPageViewPayload("invalid", "/chien-dich", "https://give.vn")).toBeNull()
     })
@@ -417,13 +426,14 @@ describe("GA4 pure helpers (DOS/Give#744)", () => {
       expect(gtagSpy).not.toHaveBeenCalled()
     })
 
-    it("blocks all public events on /embed/*, /admin/*, /me/*, /auth/*, /donations/*, and /invites/* routes", () => {
+    it("blocks all public events on /embed/*, /admin/*, /quan-ly/*, /me/*, /auth/*, /donations/*, and /invites/* routes", () => {
       const gtagSpy = vi.fn()
       window.gtag = gtagSpy
 
       for (const restrictedUrl of [
         "https://give.vn/embed/chien-dich/xay-truong",
         "https://give.vn/admin/campaigns",
+        "https://give.vn/quan-ly/chien-dich",
         "https://give.vn/me/campaigns",
         "https://give.vn/auth/callback?code=secret",
         "https://give.vn/donations/GVA7K3M9P",

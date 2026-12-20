@@ -74,8 +74,8 @@ export async function startMonthlyPlan(
   if (error) return fail(dbErrorMessage(error, PLAN_MESSAGES))
   const created = data as CreatedPlan
 
-  revalidatePath("/me/contributions")
+  revalidatePath("/quan-ly/dong-gop")
   // Signed up again in the month a cancelled plan already had a donation for:
   // that donation stands, so the donor goes to the overview instead.
-  redirect(created.reused ? "/me/contributions" : `/donations/${created.reference_code}`)
+  redirect(created.reused ? "/quan-ly/dong-gop" : `/donations/${created.reference_code}`)
 }

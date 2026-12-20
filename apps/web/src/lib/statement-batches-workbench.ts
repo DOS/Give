@@ -43,7 +43,7 @@ export const FRESHNESS_FRESH_DAYS = 7
 export const FRESHNESS_AGING_DAYS = 30
 
 // ---------------------------------------------------------------------------
-// Hub Filters (/me/statements)
+// Hub Filters (/quan-ly/sao-ke)
 // ---------------------------------------------------------------------------
 
 export const BATCH_STATE_FILTERS = ["all", "waiting", "imported", "processing"] as const
@@ -69,7 +69,7 @@ function isBatchStateFilter(value: string): value is BatchStateFilter {
   return (BATCH_STATE_FILTERS as readonly string[]).includes(value)
 }
 
-/** Validates and normalizes `/me/statements` query params against strict allowlists. */
+/** Validates and normalizes `/quan-ly/sao-ke` query params against strict allowlists. */
 export function parseStatementHubFilters(params: Record<string, string | string[] | undefined>): StatementHubFilters {
   const rawAccount = firstParam(params.account)
   const rawState = firstParam(params.state)
@@ -91,7 +91,7 @@ export function countActiveStatementHubFilters(filters: StatementHubFilters): nu
   return count
 }
 
-/** Builds a canonical `/me/statements` URL, omitting default/empty params cleanly. */
+/** Builds a canonical `/quan-ly/sao-ke` URL, omitting default/empty params cleanly. */
 export function statementHubHref(filters: Partial<StatementHubFilters> = {}): string {
   const params = new URLSearchParams()
   if (filters.account && isUuid(filters.account)) {
@@ -101,7 +101,7 @@ export function statementHubHref(filters: Partial<StatementHubFilters> = {}): st
     params.set("state", filters.state)
   }
   const query = params.toString()
-  return `/me/statements${query ? `?${query}` : ""}`
+  return `/quan-ly/sao-ke${query ? `?${query}` : ""}`
 }
 
 export function classifyBatchState(
@@ -130,7 +130,7 @@ export function filterStatementBatches(
 }
 
 // ---------------------------------------------------------------------------
-// Account Statement Freshness Strip (/me/statements)
+// Account Statement Freshness Strip (/quan-ly/sao-ke)
 // ---------------------------------------------------------------------------
 
 export type AccountFreshnessStatus = "fresh" | "aging" | "stale" | "never" | "outside_window"
@@ -303,7 +303,7 @@ export function computeAccountFreshness({
 }
 
 // ---------------------------------------------------------------------------
-// Batch Authorization & Inspector Filters (/me/statements/[batchId])
+// Batch Authorization & Inspector Filters (/quan-ly/sao-ke/[batchId])
 // ---------------------------------------------------------------------------
 
 /**
@@ -360,7 +360,7 @@ function parsePageParam(raw: string): number {
   return Math.min(n, STATEMENT_BATCH_MAX_PAGE)
 }
 
-/** Validates and normalizes `/me/statements/[batchId]` query params against allowlists. */
+/** Validates and normalizes `/quan-ly/sao-ke/[batchId]` query params against allowlists. */
 export function parseBatchInspectorFilters(
   params: Record<string, string | string[] | undefined>
 ): BatchInspectorFilters {
@@ -403,19 +403,19 @@ function buildBatchFilterQuery(
   return params
 }
 
-/** Builds a canonical `/me/statements/[batchId]` URL, omitting default params cleanly. */
+/** Builds a canonical `/quan-ly/sao-ke/[batchId]` URL, omitting default params cleanly. */
 export function batchInspectorHref(batchId: string, filters: Partial<BatchInspectorFilters> = {}): string {
   const query = buildBatchFilterQuery(filters, { includePage: true }).toString()
-  return `/me/statements/${batchId}${query ? `?${query}` : ""}`
+  return `/quan-ly/sao-ke/${batchId}${query ? `?${query}` : ""}`
 }
 
-/** Builds a `/me/statements/[batchId]/export` URL preserving structured status/direction filters. */
+/** Builds a `/quan-ly/sao-ke/[batchId]/export` URL preserving structured status/direction filters. */
 export function batchExportHref(
   batchId: string,
   filters: Partial<Pick<BatchInspectorFilters, "status" | "direction">> = {}
 ): string {
   const query = buildBatchFilterQuery(filters, { includePage: false }).toString()
-  return `/me/statements/${batchId}/export${query ? `?${query}` : ""}`
+  return `/quan-ly/sao-ke/${batchId}/export${query ? `?${query}` : ""}`
 }
 
 /** Safe ASCII `Content-Disposition` filename restricted to `[a-z0-9-]`. */
@@ -556,7 +556,7 @@ const INSPECTOR_ROW_COLUMNS =
   "duplicate_of_row_id, candidate_row_id, resolution, resolved_at, resolution_note"
 
 /**
- * Strict Zero-PII column projection for `GET /me/statements/[batchId]/export`.
+ * Strict Zero-PII column projection for `GET /quan-ly/sao-ke/[batchId]/export`.
  * Selects ONLY `row_no, booked_at, direction, amount, asset, status,
  * bank_transaction_id, created_at` — strictly omitting `description`,
  * `counterparty_name`, `counterparty_account_masked`, `provider_tx_id`, and
@@ -608,7 +608,7 @@ export interface HubBatchesResult {
 }
 
 /**
- * Loads recent batches for `/me/statements` (caller-scoped `dbAs`), keeping the
+ * Loads recent batches for `/quan-ly/sao-ke` (caller-scoped `dbAs`), keeping the
  * global `recentBatches` window independent of `?account=` so account freshness
  * stays stable while still loading full account history when filtered.
  */
@@ -734,7 +734,7 @@ export async function loadBatchKpiSummary(
 }
 
 /**
- * Loads one 50-row page of `/me/statements/[batchId]` rows with server-side
+ * Loads one 50-row page of `/quan-ly/sao-ke/[batchId]` rows with server-side
  * `status` / `direction` filtering and graceful `PGRST103` handling when a
  * requested `?page=` falls past the end of the result set.
  */

@@ -177,7 +177,7 @@ export function TabNav({
 }
 
 /**
- * Section navigation for /me and /admin (DESIGN.md 8): a vertical list of
+ * Section navigation for /quan-ly and /admin (DESIGN.md 8): a vertical list of
  * links from 1024px, the TabNav row below. Both render, and CSS shows one,
  * so it works without JavaScript; the hidden one is out of the
  * accessibility tree. On phones the tab row scrolls the current tab into

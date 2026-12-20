@@ -105,7 +105,7 @@ function buildWorkbenchSearchParams(filters: Partial<FulfillmentWorkbenchFilters
 }
 
 /**
- * Builds a `/me/campaigns/[id]/fulfillment` URL preserving active workbench filters
+ * Builds a `/quan-ly/chien-dich/[id]/giao-qua` URL preserving active workbench filters
  * and omitting defaults. Identical to `fulfillmentHref` when `q` and `survey` are absent.
  */
 export function fulfillmentWorkbenchHref(
@@ -113,18 +113,18 @@ export function fulfillmentWorkbenchHref(
   filters: Partial<FulfillmentWorkbenchFilters> = {}
 ): string {
   const query = buildWorkbenchSearchParams(filters).toString()
-  const base = `/me/campaigns/${campaignId}/fulfillment`
+  const base = `/quan-ly/chien-dich/${campaignId}/giao-qua`
   return query ? `${base}?${query}` : base
 }
 
 /**
- * Builds the owner-only `/me/campaigns/[id]/fulfillment/packing-slips` URL
+ * Builds the owner-only `/quan-ly/chien-dich/[id]/giao-qua/phieu-dong-goi` URL
  * preserving active filters (`tier`, `status`, `q`, `survey`, `page`).
  * Never serializes shipping PII.
  */
 export function packingSlipsHref(campaignId: string, filters: Partial<FulfillmentWorkbenchFilters> = {}): string {
   const query = buildWorkbenchSearchParams(filters).toString()
-  const base = `/me/campaigns/${campaignId}/fulfillment/packing-slips`
+  const base = `/quan-ly/chien-dich/${campaignId}/giao-qua/phieu-dong-goi`
   return query ? `${base}?${query}` : base
 }
 

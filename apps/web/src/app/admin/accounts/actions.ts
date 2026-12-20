@@ -103,6 +103,6 @@ export async function reviewAccount(accountId: string, _state: ActionResult, for
   if (error) return fail(dbErrorMessage(error, REVIEW_MESSAGES))
 
   revalidatePath("/admin/accounts")
-  revalidatePath("/me/accounts")
+  revalidatePath("/quan-ly/tai-khoan")
   return done(DONE_MESSAGES[decision])
 }

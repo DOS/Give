@@ -88,7 +88,7 @@ describe("PrintReportButton (DOS/Give#769)", () => {
     for (const restricted of [
       "https://give.vn/embed/chien-dich/xay-truong/bao-cao",
       "https://give.vn/admin/compliance",
-      "https://give.vn/me/campaigns",
+      "https://give.vn/quan-ly/chien-dich",
       "https://give.vn/auth/callback",
     ]) {
       window.location.href = restricted

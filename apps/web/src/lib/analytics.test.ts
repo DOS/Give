@@ -116,9 +116,9 @@ describe("analytics formatting and query helpers", () => {
     expect(parseAnalyticsDays("14")).toBe(30)
     expect(parseAnalyticsDays("invalid")).toBe(30)
 
-    expect(analyticsTabHref("abc", 30)).toBe("/me/campaigns/abc?tab=analytics")
-    expect(analyticsTabHref("abc", 7)).toBe("/me/campaigns/abc?tab=analytics&days=7")
-    expect(analyticsTabHref("abc", 90)).toBe("/me/campaigns/abc?tab=analytics&days=90")
+    expect(analyticsTabHref("abc", 30)).toBe("/quan-ly/chien-dich/abc?tab=analytics")
+    expect(analyticsTabHref("abc", 7)).toBe("/quan-ly/chien-dich/abc?tab=analytics&days=7")
+    expect(analyticsTabHref("abc", 90)).toBe("/quan-ly/chien-dich/abc?tab=analytics&days=90")
   })
 
   it("computes Vietnam dates across UTC midnight boundaries", () => {

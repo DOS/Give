@@ -82,10 +82,10 @@ export async function decideAccountSwap(
   // The organizer's editor, the campaign page and its statement show the
   // change; their paths need the campaign id or slug, which a revalidation of
   // the layout covers without another read.
-  revalidatePath("/me/campaigns/[id]", "page")
+  revalidatePath("/quan-ly/chien-dich/[id]", "page")
   revalidatePath("/chien-dich/[slug]", "page")
   revalidatePath("/chien-dich/[slug]/sao-ke", "page")
-  revalidatePath("/me/pledges/[code]", "page")
-  revalidatePath("/me/notices")
+  revalidatePath("/quan-ly/ung-ho/[code]", "page")
+  revalidatePath("/quan-ly/thong-bao")
   return done(DONE_MESSAGES[decision])
 }

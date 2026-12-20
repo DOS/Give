@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useActionState, useEffect, useRef, useState, useSyncExternalStore } from "react"
 
-import type { AmbassadorLeaderboardToggleState } from "@/app/me/actions"
+import type { AmbassadorLeaderboardToggleState } from "@/app/quan-ly/actions"
 import { StatusBadge } from "@/components/badges"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
@@ -148,7 +148,7 @@ function AmbassadorLinkItem({
 }
 
 /**
- * Personal ambassador summary ("Liên kết đồng hành của tôi") on `/me`
+ * Personal ambassador summary ("Liên kết đồng hành của tôi") on `/quan-ly`
  * (DOS/Give#319, #331). Powered by `give.list_my_ambassador_links()` under the
  * signed-in user's own JWT, with per-campaign leaderboard visibility toggle.
  */
@@ -224,7 +224,7 @@ export function MyAmbassadorLinksSection({
             </p>
           )}
         </div>
-        <ButtonLink href="/me/ambassadors" variant="secondary" size="sm">
+        <ButtonLink href="/quan-ly/dai-su" variant="secondary" size="sm">
           Mở Trung tâm Đại sứ &amp; Chứng nhận →
         </ButtonLink>
       </div>

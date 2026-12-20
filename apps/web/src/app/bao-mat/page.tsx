@@ -184,9 +184,9 @@ export default function PrivacyPage() {
                 (anonymize_ip), tắt hoàn toàn Google Signals cùng cá nhân hóa quảng cáo
                 (allow_ad_personalization_signals: false), tự động loại bỏ chuỗi truy vấn URL (query string), không bao
                 giờ tải trên các đường dẫn nhạy cảm hay tiện ích nhúng (/embed/*, /donations/*, /invites/*, /auth/*,
-                /admin/*, /me/*) và tuyệt đối không nhận danh tính cá nhân người ủng hộ, số tài khoản ngân hàng hay nội
-                dung chuyển khoản; bạn có thể từ chối bất kỳ lúc nào qua trình duyệt hoặc tiện ích Google Analytics
-                Opt-out Browser Add-on.
+                /admin/*, /quan-ly/*, /me/*) và tuyệt đối không nhận danh tính cá nhân người ủng hộ, số tài khoản ngân
+                hàng hay nội dung chuyển khoản; bạn có thể từ chối bất kỳ lúc nào qua trình duyệt hoặc tiện ích Google
+                Analytics Opt-out Browser Add-on.
               </li>
             </ul>
           </div>

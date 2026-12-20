@@ -1,0 +1,350 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react"
+import { createRoot, hydrateRoot, type Root } from "react-dom/client"
+import { renderToString } from "react-dom/server"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import type { OrganizerLaunchKitCampaignInput } from "@/lib/organizer-launch-kit"
+import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
+
+import { CampaignLaunchKitPanel } from "./CampaignLaunchKitPanel"
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
+
+const NOW_ISO = "2026-12-16T10:00:00.000Z"
+
+function sampleCampaign(overrides: Partial<OrganizerLaunchKitCampaignInput> = {}): OrganizerLaunchKitCampaignInput {
+  return {
+    slug: "nuoc-sach-diem-truong-2026",
+    title: "Nước sạch điểm trường vùng cao 2026",
+    type: "give",
+    status: "live",
+    goal_amount: 275_000_000,
+    starts_at: "2026-12-01T00:00:00.000Z",
+    ends_at: "2027-01-31T00:00:00.000Z",
+    prelaunch_public: false,
+    payments_stopped_at: null,
+    ...overrides,
+  }
+}
+
+let container: HTMLDivElement
+let root: Root
+let restorePolyfills: () => void
+let initialHref: string
+
+beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  initialHref = window.location.href
+  restorePolyfills = installRadixDomPolyfills()
+  container = document.createElement("div")
+  document.body.append(container)
+  root = createRoot(container)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  window.location.href = initialHref
+  vi.restoreAllMocks()
+  restorePolyfills()
+})
+
+describe("CampaignLaunchKitPanel (#lan-toa, DOS/Give#798)", () => {
+  it("renders #lan-toa with beta.give.vn origin, poster/CSR links, and 1-tap copy for 3 templates", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    })
+    window.location.href = "https://beta.give.vn/quan-ly/chien-dich/22222222-2222-4222-8222-222222222222"
+
+    act(() => {
+      root.render(
+        createElement(CampaignLaunchKitPanel, {
+          campaign: sampleCampaign(),
+          totals: { raisedVnd: 110_000_000, supportersCount: 64, payments_stopped_at: null },
+          isOwner: true,
+          origin: "https://give-git-dev-metados.vercel.app",
+          nowIso: NOW_ISO,
+        })
+      )
+    })
+
+    const section = container.querySelector("section#lan-toa")
+    expect(section).not.toBeNull()
+    expect(container.querySelector("[data-campaign-launch-kit]")?.getAttribute("data-launch-kit-origin")).toBe(
+      "https://beta.give.vn"
+    )
+
+    // Distribution links all present for eligible live campaign
+    expect(container.querySelector("[data-launch-kit-poster-a4]")?.getAttribute("href")).toBe(
+      "/chien-dich/nuoc-sach-diem-truong-2026/ap-phich"
+    )
+    expect(container.querySelector("[data-launch-kit-poster-a5]")?.getAttribute("href")).toBe(
+      "/chien-dich/nuoc-sach-diem-truong-2026/ap-phich?size=a5"
+    )
+    expect(container.querySelector("[data-launch-kit-statement-link]")?.getAttribute("href")).toBe(
+      "/chien-dich/nuoc-sach-diem-truong-2026/sao-ke"
+    )
+    expect(container.querySelector("[data-launch-kit-csr-link]")?.getAttribute("href")).toBe("/de-xuat-csr")
+    expect(container.querySelector("[data-launch-kit-public-link]")?.getAttribute("href")).toBe(
+      "/chien-dich/nuoc-sach-diem-truong-2026"
+    )
+    expect(container.querySelector("[data-launch-kit-poster-note]")).toBeNull()
+
+    // Copy campaign URL & all 3 templates with accessible live feedback
+    const copyCampaignBtn = container.querySelector<HTMLButtonElement>("[data-launch-kit-copy-campaign-url] button")!
+    await act(async () => {
+      copyCampaignBtn.click()
+    })
+    expect(writeText).toHaveBeenLastCalledWith("https://beta.give.vn/chien-dich/nuoc-sach-diem-truong-2026")
+    expect(copyCampaignBtn.textContent).toContain("Đã chép")
+
+    for (const id of ["launch_post", "statement_update", "ambassador_invite"] as const) {
+      const btn = container.querySelector<HTMLButtonElement>(`[data-launch-kit-copy="${id}"] button`)!
+      expect(btn).not.toBeNull()
+      await act(async () => {
+        btn.click()
+      })
+      expect(btn.textContent).toContain("Đã chép")
+      expect(writeText.mock.calls.at(-1)?.[0]).toContain("https://beta.give.vn/chien-dich/nuoc-sach-diem-truong-2026")
+    }
+
+    // DESIGN.md v2 invariants: zero .btn-primary, zero .card .card, zero raw palette classes, zero rounded-full
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(0)
+    expect(container.querySelectorAll(".card")).toHaveLength(0)
+    expect(container.innerHTML).not.toContain("rounded-full")
+    expect(container.innerHTML).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue|amber|yellow)-/
+    )
+    const infoTriggers = [...container.querySelectorAll<HTMLButtonElement>('[data-slot="infotip-trigger"]')]
+    expect(infoTriggers).toHaveLength(5)
+    for (const trigger of infoTriggers) {
+      expect((trigger.getAttribute("aria-label") ?? "").length).toBeGreaterThan(10)
+    }
+
+    // Campaign embed widget generator & lazy live preview inside #lan-toa (DOS/Give#903)
+    const embedTile = container.querySelector("[data-launch-kit-embed]")!
+    expect(embedTile).not.toBeNull()
+    expect(embedTile.querySelector("iframe[data-embed-preview-frame]")).toBeNull()
+
+    const embedDetails = embedTile.querySelector<HTMLDetailsElement>("details[data-launch-kit-embed-disclosure]")!
+    expect(embedDetails).not.toBeNull()
+    const embedSummary = embedDetails.querySelector("summary")!
+    expect(embedSummary.className.split(/\s+/)).toEqual(expect.arrayContaining(["min-h-11", "sm:min-h-9"]))
+
+    act(() => {
+      embedDetails.open = true
+      embedDetails.dispatchEvent(new Event("toggle"))
+    })
+
+    const previewFrame = embedTile.querySelector<HTMLIFrameElement>("iframe[data-embed-preview-frame]")!
+    expect(previewFrame).not.toBeNull()
+    expect(previewFrame.getAttribute("src")).toBe("/embed/nuoc-sach-diem-truong-2026")
+    expect(previewFrame.getAttribute("height")).toBe("280")
+    expect(previewFrame.getAttribute("loading")).toBe("lazy")
+
+    const embedTextarea = embedTile.querySelector<HTMLTextAreaElement>("textarea")!
+    expect(embedTextarea.value).toContain('src="https://beta.give.vn/embed/nuoc-sach-diem-truong-2026"')
+    expect(embedTextarea.value).not.toContain("vercel.app")
+
+    const compactBtn = [...embedTile.querySelectorAll("button")].find((b) => b.textContent?.includes("Thu gọn"))!
+    const darkBtn = [...embedTile.querySelectorAll("button")].find((b) => b.textContent === "Tối")!
+    act(() => {
+      compactBtn.click()
+      darkBtn.click()
+    })
+    expect(previewFrame.getAttribute("src")).toBe("/embed/nuoc-sach-diem-truong-2026?theme=dark&compact=1")
+    expect(previewFrame.getAttribute("height")).toBe("180")
+    expect(embedTextarea.value).toContain(
+      'src="https://beta.give.vn/embed/nuoc-sach-diem-truong-2026?theme=dark&amp;compact=1"'
+    )
+
+    const copyEmbedBtn = [...embedTile.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("Sao chép mã nhúng")
+    )!
+    await act(async () => {
+      copyEmbedBtn.click()
+    })
+    expect(writeText).toHaveBeenLastCalledWith(embedTextarea.value)
+
+    // Still preserves DESIGN.md v2 invariants after expanding embed panel.
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(0)
+    expect(container.querySelectorAll(".card")).toHaveLength(0)
+    expect(container.innerHTML).not.toContain("rounded-full")
+    expect(container.innerHTML).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue|amber|yellow)-/
+    )
+  })
+
+  it("hides poster & /sao-ke links on approved pre-launch and shows #264 content_only badge for co-organizers", () => {
+    act(() => {
+      root.render(
+        createElement(CampaignLaunchKitPanel, {
+          campaign: sampleCampaign({
+            status: "approved",
+            prelaunch_public: true,
+            starts_at: "2027-01-15T00:00:00.000Z",
+          }),
+          totals: null,
+          isOwner: false,
+          origin: "https://give.vn",
+          nowIso: NOW_ISO,
+        })
+      )
+    })
+
+    expect(container.querySelector("[data-campaign-launch-kit]")?.getAttribute("data-launch-kit-scope")).toBe(
+      "content_only"
+    )
+    expect(container.querySelector("[data-launch-kit-editor-badge]")?.textContent).toContain("Đồng tổ chức")
+    expect(container.querySelector("[data-launch-kit-poster-a4]")).toBeNull()
+    expect(container.querySelector("[data-launch-kit-poster-a5]")).toBeNull()
+    expect(container.querySelector("[data-launch-kit-statement-link]")).toBeNull()
+    expect(container.querySelector("[data-launch-kit-copy-statement-url]")).toBeNull()
+    expect(container.querySelector('[data-launch-kit-poster-note="prelaunch"]')).not.toBeNull()
+    // Pre-launch public campaigns and #264 content_only co-organizers can safely open the embed generator.
+    const embedDetails = container.querySelector<HTMLDetailsElement>("details[data-launch-kit-embed-disclosure]")!
+    expect(embedDetails).not.toBeNull()
+    expect(container.querySelector("iframe[data-embed-preview-frame]")).toBeNull()
+    act(() => {
+      embedDetails.open = true
+      embedDetails.dispatchEvent(new Event("toggle"))
+    })
+    expect(container.querySelector("iframe[data-embed-preview-frame]")?.getAttribute("src")).toBe(
+      "/embed/nuoc-sach-diem-truong-2026"
+    )
+  })
+
+  it("renders nothing when the campaign is non-public (draft / in_review / suspended)", () => {
+    for (const status of ["draft", "in_review", "suspended"] as const) {
+      act(() => {
+        root.render(
+          createElement(CampaignLaunchKitPanel, {
+            campaign: sampleCampaign({ status }),
+            isOwner: true,
+            nowIso: NOW_ISO,
+          })
+        )
+      })
+      expect(container.querySelector("#lan-toa")).toBeNull()
+      expect(container.querySelector("[data-launch-kit-embed]")).toBeNull()
+    }
+  })
+
+  it("hydrates #lan-toa with lazy embed preview without hydration mismatch (DOS/Give#903)", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    window.location.href = "https://beta.give.vn/quan-ly/chien-dich/22222222-2222-4222-8222-222222222222"
+
+    const props = {
+      campaign: sampleCampaign(),
+      totals: { raisedVnd: 110_000_000, supportersCount: 64, payments_stopped_at: null },
+      isOwner: true,
+      origin: "https://give-git-dev-metados.vercel.app",
+      nowIso: NOW_ISO,
+    }
+    const host = document.createElement("div")
+    host.innerHTML = renderToString(createElement(CampaignLaunchKitPanel, props))
+    document.body.append(host)
+
+    let hydrated: Root | undefined
+    await act(async () => {
+      hydrated = hydrateRoot(host, createElement(CampaignLaunchKitPanel, props))
+    })
+
+    expect(host.querySelector("[data-launch-kit-embed]")).not.toBeNull()
+    expect(host.querySelector("iframe[data-embed-preview-frame]")).toBeNull()
+    expect(host.querySelector("[data-campaign-launch-kit]")?.getAttribute("data-launch-kit-origin")).toBe(
+      "https://beta.give.vn"
+    )
+    expect(errorSpy).not.toHaveBeenCalled()
+
+    act(() => hydrated?.unmount())
+    host.remove()
+  })
+
+  it("renders RealtimeReconcileBadge with InfoTip and <60s template copy strictly when isRealtimeReconciled === true (DOS/Give#925)", async () => {
+    // Safe Mode / statement-only (default false): omits RealtimeReconcileBadge and <60s template wording
+    act(() => {
+      root.render(
+        createElement(CampaignLaunchKitPanel, {
+          campaign: sampleCampaign({ isRealtimeReconciled: false }),
+          totals: { raisedVnd: 110_000_000, supportersCount: 64, payments_stopped_at: null },
+          isOwner: true,
+          origin: "https://give.vn",
+          nowIso: NOW_ISO,
+        })
+      )
+    })
+    expect(container.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
+    expect(container.querySelector("[data-realtime-reconcile-group]")).toBeNull()
+    expect(container.querySelector('[data-launch-kit-preview="launch_post"]')?.textContent).not.toContain(
+      "đối soát tự động <60 giây"
+    )
+    expect(container.querySelector('[data-launch-kit-preview="statement_update"]')?.textContent).not.toContain(
+      "đối soát tự động <60 giây"
+    )
+
+    // Active realtime reconciliation (both owner and #264 content_only co-organizer)
+    for (const isOwner of [true, false]) {
+      act(() => {
+        root.render(
+          createElement(CampaignLaunchKitPanel, {
+            campaign: sampleCampaign({ isRealtimeReconciled: true }),
+            totals: isOwner
+              ? { raisedVnd: 110_000_000, supportersCount: 64, payments_stopped_at: null }
+              : { payments_stopped_at: null },
+            isOwner,
+            origin: "https://give.vn",
+            nowIso: NOW_ISO,
+          })
+        )
+      })
+
+      const badge = container.querySelector("[data-realtime-reconcile-badge]")
+      const group = container.querySelector("[data-realtime-reconcile-group]")
+      expect(badge).not.toBeNull()
+      expect(badge?.textContent).toContain("Đối soát tự động <60 giây")
+      expect(group).not.toBeNull()
+      expect(group?.querySelector('[data-slot="infotip-trigger"]')?.getAttribute("aria-label")).toContain("60 giây")
+      expect(container.querySelector('[data-launch-kit-preview="launch_post"]')?.textContent).toContain(
+        "đối soát tự động <60 giây"
+      )
+      expect(container.querySelector('[data-launch-kit-preview="statement_update"]')?.textContent).toContain(
+        "đối soát tự động <60 giây"
+      )
+
+      // DESIGN.md v2 invariants preserved
+      expect(container.querySelectorAll(".btn-primary")).toHaveLength(0)
+      expect(container.querySelectorAll(".card")).toHaveLength(0)
+      expect(container.innerHTML).not.toContain("rounded-full")
+      expect(container.innerHTML).not.toMatch(
+        /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue|amber|yellow)-/
+      )
+    }
+
+    // Hydrates cleanly with RealtimeReconcileBadge + InfoTip enabled
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const props = {
+      campaign: sampleCampaign({ isRealtimeReconciled: true }),
+      totals: { raisedVnd: 110_000_000, supportersCount: 64, payments_stopped_at: null },
+      isOwner: true,
+      origin: "https://give.vn",
+      nowIso: NOW_ISO,
+    }
+    const host = document.createElement("div")
+    host.innerHTML = renderToString(createElement(CampaignLaunchKitPanel, props))
+    document.body.append(host)
+    let hydrated: Root | undefined
+    await act(async () => {
+      hydrated = hydrateRoot(host, createElement(CampaignLaunchKitPanel, props))
+    })
+    expect(host.querySelector("[data-realtime-reconcile-badge]")).not.toBeNull()
+    expect(errorSpy).not.toHaveBeenCalled()
+    act(() => hydrated?.unmount())
+    host.remove()
+  })
+})

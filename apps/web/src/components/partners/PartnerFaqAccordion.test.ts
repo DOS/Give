@@ -28,7 +28,7 @@ const FORBIDDEN_ENGINEERING_TOKENS = [
   "window.print",
   "POST /api/",
   "/api/campaigns/",
-  "/me/campaigns/[id]",
+  "/quan-ly/chien-dich/[id]",
   "/chien-dich/[slug]",
   "#updates",
   "#impact-report",
