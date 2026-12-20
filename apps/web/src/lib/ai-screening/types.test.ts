@@ -102,6 +102,9 @@ describe("ai-screening/types", () => {
     expect(formatDosafeEntityTypeVi("toString")).toBe("toString")
 
     expect(formatDosafeVerdictLabelVi({ flagged: false, riskLevel: "safe", riskScore: 15 })).toBe("Chưa thấy cảnh báo")
+    expect(formatDosafeVerdictLabelVi({ flagged: false, riskLevel: "safe", riskScore: 39 })).toBe("Chưa thấy cảnh báo")
+    expect(formatDosafeVerdictLabelVi({ flagged: false, riskLevel: "safe", riskScore: 45 })).toBe("Rủi ro trung bình")
+    expect(formatDosafeVerdictLabelVi({ flagged: false, riskLevel: "low", riskScore: 40 })).toBe("Rủi ro trung bình")
     expect(formatDosafeVerdictLabelVi({ flagged: false, riskLevel: "low", riskScore: 10 })).toBe("Rủi ro thấp")
     expect(formatDosafeVerdictLabelVi({ flagged: false, riskLevel: "medium", riskScore: 45 })).toBe("Rủi ro trung bình")
     expect(formatDosafeVerdictLabelVi({ flagged: false, riskLevel: "high", riskScore: 70 })).toBe("Rủi ro cao")
@@ -116,6 +119,9 @@ describe("ai-screening/types", () => {
     ).toBe("Chưa xác định")
 
     expect(dosafeVerdictBadgeTone({ flagged: false, riskLevel: "safe", riskScore: 15 })).toBe("neutral")
+    expect(dosafeVerdictBadgeTone({ flagged: false, riskLevel: "safe", riskScore: 39 })).toBe("neutral")
+    expect(dosafeVerdictBadgeTone({ flagged: false, riskLevel: "safe", riskScore: 45 })).toBe("warning")
+    expect(dosafeVerdictBadgeTone({ flagged: false, riskLevel: "low", riskScore: 40 })).toBe("warning")
     expect(dosafeVerdictBadgeTone({ flagged: false, riskLevel: "low", riskScore: 10 })).toBe("neutral")
     expect(dosafeVerdictBadgeTone({ flagged: false, riskLevel: "medium", riskScore: 45 })).toBe("warning")
     expect(dosafeVerdictBadgeTone({ flagged: false, riskLevel: "high", riskScore: 70 })).toBe("danger")
