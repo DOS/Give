@@ -1,19 +1,29 @@
 "use client"
 
 import Link from "next/link"
-import { useActionState, useEffect, useId, useRef, useState } from "react"
+import {
+  useActionState,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type KeyboardEvent,
+} from "react"
 
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { Button } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
-import { ClientTabs, ClientTabsContent, ClientTabsList, ClientTabsTrigger } from "@/components/ui/ClientTabs"
 import { Field } from "@/components/ui/Field"
 import {
   AlertCircleIcon,
   BankIcon,
   CheckBadgeIcon,
   CheckIcon,
+  ChevronDownIcon,
   FlagIcon,
+  HelpCircleIcon,
   ImageIcon,
   InfoIcon,
   LedgerIcon,
@@ -22,14 +32,17 @@ import {
   SearchIcon,
   ShareIcon,
   ShieldIcon,
-  SparkIcon,
   UsersIcon,
 } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { FIELD_CONTROL_CLASS, Input } from "@/components/ui/Input"
 import { Progress, type ProgressTone } from "@/components/ui/Progress"
 import { Textarea } from "@/components/ui/Textarea"
-import type { ImageScanExtraction, ImageScanResponse } from "@/lib/ai-screening/image-scanner-types"
+import {
+  IMAGE_SCAN_ALLOWED_MIME_TYPES,
+  type ImageScanExtraction,
+  type ImageScanResponse,
+} from "@/lib/ai-screening/image-scanner-types"
 import {
   DOSAFE_ORGANIZATION_VERDICT_NOTE_VI,
   dosafeVerdictBadgeTone,
@@ -56,14 +69,17 @@ import {
 import {
   CHECKER_PILLAR_TITLES_VI,
   CHECKER_RISK_BADGE_LABELS_VI,
+  classifyTrafficLightVerdict,
+  detectSmartCheckerInput,
   IMAGE_SCAN_CONFIDENCE_LABELS_VI,
   IMAGE_SCAN_SOURCE_KIND_LABELS_VI,
   SUPPORTED_CHECKER_BANKS,
   type PublicAiCheckAction,
-  type PublicAiCheckMode,
   type PublicAiCheckResult,
+  type SmartInputKind,
+  type TrafficLightTone,
 } from "./checker-shared"
-import { ImageDropzoneScanner } from "./ImageDropzoneScanner"
+import { extractImageFileFromClipboard, ImageScanFeedbackStrip, useImageScanner } from "./ImageDropzoneScanner"
 import { VerificationCardModal } from "./VerificationCardModal"
 
 export interface AiCheckerClientProps {
@@ -94,6 +110,11 @@ const EMPTY_MANUAL_VALUES: ManualFormValues = {
   campaignStory: "",
 }
 
+function readFormValue(formData: FormData, key: string): string {
+  const value = formData.get(key)
+  return typeof value === "string" ? value : ""
+}
+
 function riskBadgeTone(level: RiskLevel): BadgeTone {
   switch (level) {
     case "low":
@@ -115,6 +136,60 @@ function riskProgressTone(level: RiskLevel): ProgressTone {
     case "high":
     case "critical":
       return "danger"
+  }
+}
+
+function trafficLightSurfaceClass(tone: TrafficLightTone): string {
+  switch (tone) {
+    case "safe":
+      return "bg-primary-soft"
+    case "warning":
+      return "bg-warning-soft"
+    case "danger":
+      return "bg-danger-soft"
+    case "neutral":
+      return "bg-surface"
+  }
+}
+
+function trafficLightIcon(tone: TrafficLightTone) {
+  switch (tone) {
+    case "safe":
+      return <CheckBadgeIcon width={24} height={24} className="shrink-0 text-primary" />
+    case "warning":
+      return <AlertCircleIcon width={24} height={24} className="shrink-0 text-warning" />
+    case "danger":
+      return <FlagIcon width={24} height={24} className="shrink-0 text-danger" />
+    case "neutral":
+      return <HelpCircleIcon width={24} height={24} className="shrink-0 text-muted" />
+  }
+}
+
+function trafficLightBulletIcon(tone: TrafficLightTone) {
+  switch (tone) {
+    case "safe":
+      return <CheckIcon width={16} height={16} className="mt-0.5 shrink-0 text-primary" />
+    case "warning":
+      return <AlertCircleIcon width={16} height={16} className="mt-0.5 shrink-0 text-warning" />
+    case "danger":
+      return <FlagIcon width={16} height={16} className="mt-0.5 shrink-0 text-danger" />
+    case "neutral":
+      return <InfoIcon width={16} height={16} className="mt-0.5 shrink-0 text-muted" />
+  }
+}
+
+function smartKindIcon(kind: SmartInputKind) {
+  switch (kind) {
+    case "give_campaign":
+    case "url":
+      return <LinkIcon width={16} height={16} className="shrink-0 text-primary" />
+    case "phone":
+      return <ShieldIcon width={16} height={16} className="shrink-0 text-primary" />
+    case "bank_account":
+      return <BankIcon width={16} height={16} className="shrink-0 text-primary" />
+    case "text":
+    case "empty":
+      return <LedgerIcon width={16} height={16} className="shrink-0 text-primary" />
   }
 }
 
@@ -169,8 +244,8 @@ function dosafeStatusCopy(report: ScreeningReport): { tone: BadgeTone; label: st
               "Hệ sinh thái chống lừa đảo DOSafe ghi nhận tín hiệu cảnh báo khớp với thực thể được kiểm tra. Hãy dừng lại xác minh kỹ trước khi chuyển tiền.",
           }
         : {
-            tone: "brand",
-            label: "Đã đối chiếu DOSafe · Không có cảnh báo",
+            tone: "neutral",
+            label: "Đã đối chiếu DOSafe · Chưa có cảnh báo",
             description:
               "Các thực thể hợp lệ đã được đối chiếu qua DOSafe và hiện chưa ghi nhận báo cáo lừa đảo trùng khớp.",
           }
@@ -186,7 +261,7 @@ function dosafeStatusCopy(report: ScreeningReport): { tone: BadgeTone; label: st
         tone: "warning",
         label: "DOSafe tạm giới hạn lưu lượng",
         description:
-          "Kênh tra cứu DOSafe tạm quá tải lưu lượng; kết quả bên dưới vẫn tổng hợp đầy đủ từ bộ quy tắc Give và phân tích nội dung.",
+          "Kênh tra cứu DOSafe tạm quá tải lưu lượng; kết quả bên dưới vẫn tổng hợp từ bộ quy tắc Give và phân tích nội dung.",
       }
     case "unavailable":
       return {
@@ -200,7 +275,7 @@ function dosafeStatusCopy(report: ScreeningReport): { tone: BadgeTone; label: st
         tone: "neutral",
         label: "Không gọi DOSafe trực tiếp",
         description:
-          "Lượt kiểm tra này chạy ở chế độ hồ sơ giả lập minh họa hoặc chưa có thực thể định danh (SĐT, số tài khoản, liên kết) để đối chiếu DOSafe.",
+          "Lượt kiểm tra này chạy ở chế độ hồ sơ giả lập minh họa hoặc chưa có thực thể định danh (SĐT, số tài khoản kèm ngân hàng, liên kết) để đối chiếu DOSafe.",
       }
   }
 }
@@ -321,9 +396,7 @@ function ExtractedImageSummaryPanel({
         <div className="min-w-0 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <ImageIcon width={18} height={18} className="shrink-0 text-primary" />
-            <h4 className="text-base font-semibold text-fg">
-              Thông tin AI trích xuất từ ảnh (đã che theo Nghị định 13)
-            </h4>
+            <h3 className="text-base font-semibold text-fg">Thông tin đọc được từ ảnh (đã che theo Nghị định 13)</h3>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone="brand">{IMAGE_SCAN_SOURCE_KIND_LABELS_VI[extraction.sourceKind]}</Badge>
@@ -360,7 +433,7 @@ function ExtractedImageSummaryPanel({
 
         {extraction.bankAccounts.length > 0 && (
           <div className="min-w-0 rounded bg-raised p-3">
-            <dt className="text-muted">Tài khoản ngân hàng phát hiện (đã che · 47 NH NAPAS)</dt>
+            <dt className="text-muted">Tài khoản ngân hàng phát hiện (đã che)</dt>
             <dd className="mt-1 space-y-1">
               {extraction.bankAccounts.map((acc, idx) => (
                 <div key={`${acc.accountMasked}-${idx}`} className="font-semibold text-fg" data-extracted-bank>
@@ -373,7 +446,9 @@ function ExtractedImageSummaryPanel({
                     </span>
                   )}
                   {acc.accountHolderName && (
-                    <span className="block text-sm font-normal text-muted">Chủ TK: {acc.accountHolderName}</span>
+                    <span className="block text-sm font-normal text-muted">
+                      Chủ TK: {scrubPiiInText(acc.accountHolderName, 120)}
+                    </span>
                   )}
                 </div>
               ))}
@@ -421,30 +496,161 @@ function ExtractedImageSummaryPanel({
 }
 
 /**
- * Interactive Public Community AI & DOSafe Trust Checker (`/kiem-tra-ai`, DOS/Give#555, DOS/Give#616).
+ * Interactive Zalo-Style 1-Box Smart Checker & Accessible Traffic-Light Verdict
+ * (`/kiem-tra-ai`, DOS/Give#1034 — UX Wave 2C).
  *
  * Strict invariants:
  * - Client-safe imports ONLY (`@/lib/ai-screening/*`, `@/lib/verification-card`, `@/components/ui/*`, `./checker-shared`).
- *   Server Action is injected via the `action` prop from `page.tsx` (`client-boundary.test.ts`).
  * - Give semantic tokens only, zero nested `.card .card`, strictly 1 `.btn-primary` in workspace,
  *   `min-h-11` interactive targets, `tabular-nums`, polite `aria-live` announcements.
+ * - Critical safety rule: insufficient / unverified / degraded data ALWAYS renders neutral grey (`neutral`),
+ *   NEVER green (`safe`).
  */
 export function AiCheckerClient({ action }: AiCheckerClientProps) {
   const idPrefix = useId()
-  const [state, formAction, pending] = useActionState<PublicAiCheckResult | null, FormData>(action, null)
-  const [activeTab, setActiveTab] = useState<PublicAiCheckMode>("scan")
-  const [campaignQuery, setCampaignQuery] = useState("")
+  const [smartInput, setSmartInput] = useState("")
+  const [smartBankBin, setSmartBankBin] = useState("")
+  const [advancedOpen, setAdvancedOpen] = useState(false)
   const [manualValues, setManualValues] = useState<ManualFormValues>(EMPTY_MANUAL_VALUES)
   const [scanResult, setScanResult] = useState<{ response: ImageScanResponse; scannedAt: number } | null>(null)
+  const [submittedEcho, setSubmittedEcho] = useState<string | null>(null)
+  const [submittedCardMeta, setSubmittedCardMeta] = useState<{
+    subjectLabel?: string
+    phoneRawOrMasked?: string
+    accountRawOrMasked?: string
+    bankName?: string
+  } | null>(null)
   const [cardModalOpen, setCardModalOpen] = useState(false)
 
+  const formRef = useRef<HTMLFormElement | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const phoneInputRef = useRef<HTMLInputElement | null>(null)
   const resultsRef = useRef<HTMLDivElement | null>(null)
   const lastAnnouncedAtRef = useRef<number | undefined>(undefined)
+
+  const [state, formAction, pending] = useActionState<PublicAiCheckResult | null, FormData>(
+    async (prevState, rawFormData) => {
+      // 1. Subtle demo chip submission passes straight through
+      const presetId = rawFormData.get("presetId")
+      if (typeof presetId === "string" && presetId.trim().length > 0) {
+        const result = await action(prevState, rawFormData)
+        setScanResult(null)
+        setSubmittedCardMeta(null)
+        setSubmittedEcho(
+          presetId === "transparent_sample"
+            ? "Đã kiểm tra: mẫu minh bạch (dữ liệu giả lập)"
+            : "Đã kiểm tra: mẫu có dấu hiệu rủi ro (dữ liệu giả lập)"
+        )
+        return result
+      }
+
+      // 2. Normalize Smart Input + optional advanced details into existing Server Action contract
+      const normalized = new FormData()
+      const honeypot = rawFormData.get("website")
+      if (typeof honeypot === "string" && honeypot.length > 0) {
+        normalized.set("website", honeypot)
+      }
+
+      const rawSmart = readFormValue(rawFormData, "smartInput")
+      const rawSmartBank = readFormValue(rawFormData, "smartBankBin")
+      const detectedSubmission = detectSmartCheckerInput(rawSmart, rawSmartBank)
+
+      const advPhone = readFormValue(rawFormData, "phone").trim()
+      const advBankBin = readFormValue(rawFormData, "bankBin").trim()
+      const advAccountNumber = readFormValue(rawFormData, "accountNumber").trim()
+      const advAccountName = readFormValue(rawFormData, "accountName").trim()
+      const advOrganizerName = readFormValue(rawFormData, "organizerName").trim()
+      const advSocialUrl = readFormValue(rawFormData, "socialUrl").trim()
+      const advCampaignTitle = readFormValue(rawFormData, "campaignTitle").trim()
+      const advGoalAmountVnd = readFormValue(rawFormData, "goalAmountVnd").trim()
+      const advCampaignStory = readFormValue(rawFormData, "campaignStory").trim()
+
+      // Give.vn campaign URL in the primary Smart Input always runs campaign lookup cleanly
+      if (detectedSubmission.kind === "give_campaign") {
+        normalized.set("mode", "campaign")
+        normalized.set("campaignQuery", detectedSubmission.raw)
+        const result = await action(prevState, normalized)
+        setScanResult(null)
+        setSubmittedCardMeta(null)
+        setSubmittedEcho(detectedSubmission.checkedEchoVi)
+        return result
+      }
+
+      normalized.set("mode", "manual")
+
+      // Primary Smart Input takes precedence when present so stale hidden details never silently drop active input
+      const smartPhone = detectedSubmission.kind === "phone" ? (detectedSubmission.normalizedPhone ?? "") : ""
+      const smartAccountNumber =
+        detectedSubmission.kind === "bank_account" ? (detectedSubmission.accountNumber ?? "") : ""
+      const smartAccountBankBin = detectedSubmission.kind === "bank_account" ? (detectedSubmission.bankBin ?? "") : ""
+      const smartSocialUrl = detectedSubmission.kind === "url" ? (detectedSubmission.normalizedUrl ?? "") : ""
+      const smartStory = detectedSubmission.kind === "text" ? detectedSubmission.raw : ""
+
+      const mergedPhone = smartPhone || advPhone
+      const mergedAccountNumber = smartAccountNumber || advAccountNumber
+      const mergedBankBin = smartAccountNumber ? smartAccountBankBin || advBankBin : advBankBin
+      const mergedSocialUrl = smartSocialUrl || advSocialUrl
+      const mergedStory =
+        smartStory && advCampaignStory && smartStory !== advCampaignStory
+          ? `${smartStory}\n\n${advCampaignStory}`
+          : smartStory || advCampaignStory
+
+      if (mergedPhone) normalized.set("phone", mergedPhone)
+      if (mergedBankBin) normalized.set("bankBin", mergedBankBin)
+      if (mergedAccountNumber) normalized.set("accountNumber", mergedAccountNumber)
+      if (advAccountName) normalized.set("accountName", advAccountName)
+      if (advOrganizerName) normalized.set("organizerName", advOrganizerName)
+      if (mergedSocialUrl) normalized.set("socialUrl", mergedSocialUrl)
+      if (advCampaignTitle) normalized.set("campaignTitle", advCampaignTitle)
+      if (mergedStory) normalized.set("campaignStory", mergedStory)
+      if (advGoalAmountVnd) normalized.set("goalAmountVnd", advGoalAmountVnd)
+
+      const submittedBank = mergedBankBin
+        ? SUPPORTED_CHECKER_BANKS.find((bank) => bank.bin === mergedBankBin)
+        : undefined
+      const resolvedCheckedEcho =
+        detectedSubmission.kind === "bank_account" && submittedBank && detectedSubmission.maskedAccountEcho
+          ? `Đã kiểm tra: số tài khoản ${submittedBank.shortName} ${detectedSubmission.maskedAccountEcho}`
+          : detectedSubmission.checkedEchoVi || "Đã kiểm tra: thông tin chi tiết đã nhập"
+
+      const result = await action(prevState, normalized)
+      setScanResult(null)
+      if (result.ok) {
+        setSubmittedCardMeta({
+          subjectLabel: advCampaignTitle || advOrganizerName || undefined,
+          phoneRawOrMasked: mergedPhone || undefined,
+          accountRawOrMasked: mergedAccountNumber || undefined,
+          bankName: submittedBank?.shortName,
+        })
+        setSubmittedEcho(resolvedCheckedEcho)
+      } else if (result.fieldErrors) {
+        const errorKeys = Object.keys(result.fieldErrors)
+        const hasAdvancedFieldError = errorKeys.some(
+          (key) => key !== "campaignQuery" && !(key === "bankBin" && detectedSubmission.needsBankSelector)
+        )
+        if (hasAdvancedFieldError) {
+          setAdvancedOpen(true)
+        }
+      }
+      return result
+    },
+    null
+  )
+
+  const detected = useMemo(() => detectSmartCheckerInput(smartInput, smartBankBin), [smartInput, smartBankBin])
 
   const actionSubmittedAt = state?.submittedAt ?? 0
   const scannedAt = scanResult?.scannedAt ?? 0
   const isShowingScanResult = Boolean(scanResult && scannedAt > actionSubmittedAt)
   const activeTimestamp = isShowingScanResult ? scannedAt : actionSubmittedAt
+
+  const scanner = useImageScanner({
+    active: true,
+    onScanComplete: (response) => {
+      const now = Math.max(Date.now(), actionSubmittedAt + 1)
+      setScanResult({ response, scannedAt: now })
+    },
+  })
 
   useEffect(() => {
     if (!activeTimestamp || activeTimestamp === lastAnnouncedAtRef.current) return
@@ -455,17 +661,35 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
     }
   }, [activeTimestamp, isShowingScanResult, scanResult, state])
 
+  function handleSmartInputChange(nextValue: string) {
+    const prevDetected = detectSmartCheckerInput(smartInput)
+    const nextDetected = detectSmartCheckerInput(nextValue)
+    setSmartInput(nextValue)
+    if (
+      !nextDetected.needsBankSelector ||
+      (prevDetected.accountNumber &&
+        nextDetected.accountNumber &&
+        prevDetected.accountNumber !== nextDetected.accountNumber)
+    ) {
+      setSmartBankBin("")
+    }
+  }
+
   function updateManualField<K extends keyof ManualFormValues>(key: K, value: ManualFormValues[K]) {
     setManualValues((prev) => ({ ...prev, [key]: value }))
   }
 
-  function handleClearManual() {
+  function handleClearAll() {
+    setSmartInput("")
+    setSmartBankBin("")
     setManualValues(EMPTY_MANUAL_VALUES)
   }
 
-  function handleScanComplete(response: ImageScanResponse) {
-    const now = Math.max(Date.now(), actionSubmittedAt + 1)
-    setScanResult({ response, scannedAt: now })
+  function handleOpenAdvancedFallback() {
+    setAdvancedOpen(true)
+    queueMicrotask(() => {
+      phoneInputRef.current?.focus()
+    })
   }
 
   function handlePrefillManualFromExtraction(extraction: ImageScanExtraction) {
@@ -482,11 +706,31 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
       goalAmountVnd: extraction.amountMentionedVnd ?? "",
       campaignStory: extraction.storyExcerpt ?? "",
     })
-    setActiveTab("manual")
+    setAdvancedOpen(true)
+    queueMicrotask(() => {
+      phoneInputRef.current?.focus()
+    })
   }
 
-  const campaignInputId = `${idPrefix}-campaign-query`
-  const campaignHintId = `${idPrefix}-campaign-hint`
+  function handleSmartTextareaPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const imageFile = extractImageFileFromClipboard(event.clipboardData)
+    if (!imageFile) return
+    event.preventDefault()
+    void scanner.processFile(imageFile)
+  }
+
+  function handleSmartTextareaKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.nativeEvent.isComposing) return
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      event.preventDefault()
+      formRef.current?.requestSubmit()
+    }
+  }
+
+  const smartInputId = `${idPrefix}-smart-input`
+  const fileInputId = `${idPrefix}-image-scan`
+  const smartBankBinId = `${idPrefix}-smart-bank-bin`
+  const smartEchoId = `${idPrefix}-smart-echo`
   const phoneId = `${idPrefix}-phone`
   const bankBinId = `${idPrefix}-bank-bin`
   const accountNumberId = `${idPrefix}-account-number`
@@ -496,18 +740,41 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
   const campaignTitleId = `${idPrefix}-campaign-title`
   const goalAmountId = `${idPrefix}-goal-amount`
   const campaignStoryId = `${idPrefix}-campaign-story`
-  const campaignStoryHintId = `${idPrefix}-campaign-story-hint`
   const websiteHoneypotId = `${idPrefix}-website`
-  const formHeadingId = `${idPrefix}-form-heading`
 
   const transparentPreset = SCREENING_DEMO_PRESETS.transparent_sample
   const suspiciousPreset = SCREENING_DEMO_PRESETS.suspicious_sample
 
+  const hasAnyInput = Boolean(
+    smartInput.trim() ||
+    smartBankBin.trim() ||
+    manualValues.phone.trim() ||
+    manualValues.bankBin.trim() ||
+    manualValues.accountNumber.trim() ||
+    manualValues.accountName.trim() ||
+    manualValues.organizerName.trim() ||
+    manualValues.socialUrl.trim() ||
+    manualValues.campaignTitle.trim() ||
+    manualValues.goalAmountVnd.trim() ||
+    manualValues.campaignStory.trim()
+  )
+
   const fieldErrors = !isShowingScanResult && state && !state.ok ? state.fieldErrors : undefined
   const activeExtraction = isShowingScanResult ? (scanResult?.response.extraction ?? null) : null
   const report = isShowingScanResult ? (scanResult?.response.report ?? undefined) : state?.report
+  const verdict = report ? classifyTrafficLightVerdict(report) : null
   const dosafeCopy = report ? dosafeStatusCopy(report) : null
   const aiCopy = report ? aiStatusCopy(report) : null
+
+  const activeCheckedEcho = (() => {
+    if (isShowingScanResult && activeExtraction) {
+      return `Đã kiểm tra: ${IMAGE_SCAN_SOURCE_KIND_LABELS_VI[activeExtraction.sourceKind].toLowerCase()}`
+    }
+    if (state?.campaign) {
+      return `Đã kiểm tra: chiến dịch ${state.campaign.title}`
+    }
+    return submittedEcho
+  })()
 
   const verificationCardInput: VerificationCardInput | null = (() => {
     if (!report) return null
@@ -547,410 +814,426 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
         isDemo: false,
       }
     }
-    const manualBank = manualValues.bankBin
-      ? SUPPORTED_CHECKER_BANKS.find((bank) => bank.bin === manualValues.bankBin)
-      : undefined
     return {
       report,
-      subjectLabel: manualValues.campaignTitle || manualValues.organizerName || undefined,
-      phoneRawOrMasked: manualValues.phone || undefined,
-      accountRawOrMasked: manualValues.accountNumber || undefined,
-      bankName: manualBank?.shortName,
-      sourceLabel: "Kiểm tra SĐT / STK thủ công",
+      subjectLabel: submittedCardMeta?.subjectLabel,
+      phoneRawOrMasked: submittedCardMeta?.phoneRawOrMasked,
+      accountRawOrMasked: submittedCardMeta?.accountRawOrMasked,
+      bankName: submittedCardMeta?.bankName,
+      sourceLabel: "Kiểm tra nhanh trên Give.vn",
       checkedAtIso: report.checkedAt,
       isDemo: false,
     }
   })()
 
   return (
-    <div data-ai-checker-tool className="space-y-8">
-      {/* One-Tap Safe Synthetic Demo Strip (borderless surface panel, zero nested cards) */}
-      <div className="min-w-0 rounded-md bg-surface p-4 sm:p-6" data-demo-presets>
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <SparkIcon width={20} height={20} className="shrink-0 text-primary" />
-              <h3 className="text-h3 text-fg">Trải nghiệm nhanh với 2 hồ sơ mẫu giả lập</h3>
-              <Badge tone="brand">Không trừ lượt kiểm tra</Badge>
-              <InfoTip label="Giải thích về 2 hồ sơ mẫu giả lập">
-                Bấm 1 chạm để xem báo cáo sàng lọc 4 lớp đầy đủ trên dữ liệu giả lập hoàn toàn (không liên quan người
-                hay tài khoản thật).
-              </InfoTip>
-            </div>
-          </div>
+    <div data-ai-checker-tool className="space-y-6">
+      {/* Unified Zalo-Style 1-Box Smart Input Card (zero nested bordered cards, strictly 1 .btn-primary) */}
+      <div
+        data-smart-checker-box
+        data-dragging={scanner.isDragging ? "true" : "false"}
+        {...scanner.dropzoneProps}
+        className={cn(
+          "card p-4 transition-colors duration-150 sm:p-6",
+          scanner.isDragging && "border-primary bg-primary-soft"
+        )}
+      >
+        {/* Hidden file picker outside <form> so text submissions never upload raw file payloads */}
+        <input
+          ref={fileInputRef}
+          id={fileInputId}
+          type="file"
+          accept={IMAGE_SCAN_ALLOWED_MIME_TYPES.join(",")}
+          onChange={scanner.handleFileInputChange}
+          className="sr-only"
+          aria-label="Chọn ảnh chụp bài kêu gọi hoặc biên nhận chuyển khoản"
+          data-image-scan-input
+        />
 
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-            <form action={formAction}>
-              <input type="hidden" name="presetId" value={transparentPreset.id} />
-              <Button
-                type="submit"
-                variant="secondary"
-                disabled={pending}
-                aria-busy={pending}
-                className="min-h-11 max-sm:w-full"
-                data-demo-preset={transparentPreset.id}
-              >
-                <CheckBadgeIcon width={20} height={20} />
-                Thử mẫu minh bạch
-              </Button>
-            </form>
-
-            <form action={formAction}>
-              <input type="hidden" name="presetId" value={suspiciousPreset.id} />
-              <Button
-                type="submit"
-                variant="secondary"
-                disabled={pending}
-                aria-busy={pending}
-                className="min-h-11 max-sm:w-full"
-                data-demo-preset={suspiciousPreset.id}
-              >
-                <FlagIcon width={20} height={20} />
-                Thử mẫu nhiều dấu hiệu rủi ro
-              </Button>
-            </form>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Interactive Checker Form inside a single outer card (zero nested bordered cards) */}
-      <div className="card p-4 sm:p-6">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <h3 id={formHeadingId} className="text-h3 text-fg">
-            Quét ảnh hoặc nhập thông tin cần kiểm tra
-          </h3>
-          <InfoTip label="Hướng dẫn chọn chế độ kiểm tra độ tin cậy">
-            Dán nhanh ảnh chụp màn hình Facebook/Zalo, biên nhận chuyển khoản, kiểm tra chiến dịch trên Give.vn hoặc
-            nhập số điện thoại, số tài khoản ngân hàng.
-          </InfoTip>
-        </div>
-
-        <form action={formAction} aria-labelledby={formHeadingId} className="mt-6 space-y-6" data-checker-form>
-          <input type="hidden" name="mode" value={activeTab === "scan" ? "manual" : activeTab} />
-
+        <form
+          ref={formRef}
+          action={formAction}
+          aria-label="Kiểm tra nhanh bài kêu gọi, số tài khoản hoặc số điện thoại"
+          className="space-y-4"
+          data-checker-form
+        >
           {/* Accessible honeypot: visually hidden and excluded from keyboard & AT */}
           <div className="sr-only" aria-hidden="true">
             <label htmlFor={websiteHoneypotId}>Trang web</label>
             <input id={websiteHoneypotId} name="website" type="text" tabIndex={-1} autoComplete="off" defaultValue="" />
           </div>
 
-          <ClientTabs
-            value={activeTab}
-            onValueChange={(next) => {
-              if (next === "scan" || next === "campaign" || next === "manual") setActiveTab(next)
-            }}
-          >
-            <ClientTabsList aria-label="Chế độ kiểm tra độ tin cậy">
-              <ClientTabsTrigger value="scan" data-checker-tab="scan">
-                Quét ảnh bài đăng / chứng từ
-              </ClientTabsTrigger>
-              <ClientTabsTrigger value="campaign" data-checker-tab="campaign">
-                Kiểm tra chiến dịch Give
-              </ClientTabsTrigger>
-              <ClientTabsTrigger value="manual" data-checker-tab="manual">
-                Nhập SĐT / STK / nội dung
-              </ClientTabsTrigger>
-            </ClientTabsList>
+          <div className="space-y-2">
+            <label htmlFor={smartInputId} className="block text-sm font-medium text-fg">
+              Dán link, SĐT, số tài khoản hoặc nội dung cần kiểm tra
+            </label>
 
-            {/* Tab 1: Ephemeral in-RAM Screenshot Dropzone & Ctrl+V Paste Scanner */}
-            <ClientTabsContent value="scan" data-checker-panel="scan">
-              <ImageDropzoneScanner
-                active={activeTab === "scan"}
-                onScanComplete={handleScanComplete}
-                onSwitchToManual={() => setActiveTab("manual")}
-              />
-            </ClientTabsContent>
+            <Textarea
+              id={smartInputId}
+              name="smartInput"
+              rows={2}
+              maxLength={8000}
+              enterKeyHint="search"
+              placeholder="Dán link bài đăng, SĐT, số tài khoản hoặc nội dung kêu gọi..."
+              value={smartInput}
+              onChange={(event) => handleSmartInputChange(event.target.value)}
+              onPaste={handleSmartTextareaPaste}
+              onKeyDown={handleSmartTextareaKeyDown}
+              aria-describedby={detected.kind !== "empty" ? smartEchoId : undefined}
+              className="min-h-20"
+              data-smart-input
+            />
+          </div>
 
-            {/* Tab 2: Give Campaign URL or Slug */}
-            <ClientTabsContent value="campaign" data-checker-panel="campaign">
-              <div className="max-w-[640px] space-y-4">
-                <Field
-                  htmlFor={campaignInputId}
-                  label="Đường dẫn hoặc mã chiến dịch trên Give.vn"
-                  hint="Ví dụ: https://give.vn/chien-dich/hoc-bong-vung-cao hoặc hoc-bong-vung-cao"
-                  hintId={campaignHintId}
-                  info="Give sẽ đọc dữ liệu công khai của chiến dịch (tình trạng xác minh người tổ chức, lịch sử cập nhật sao kê, mục tiêu và các mốc giải ngân) rồi chạy đủ 4 lớp sàng lọc tự động."
-                  infoLabel="Giải thích dữ liệu đối chiếu cho chiến dịch trên Give.vn"
-                  error={fieldErrors?.campaignQuery}
-                >
-                  <Input
-                    id={campaignInputId}
-                    name="campaignQuery"
-                    type="text"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    enterKeyHint="search"
-                    maxLength={300}
-                    placeholder="https://give.vn/chien-dich/ten-chien-dich"
-                    value={campaignQuery}
-                    onChange={(event) => setCampaignQuery(event.target.value)}
-                    aria-invalid={Boolean(fieldErrors?.campaignQuery)}
-                  />
-                </Field>
-              </div>
-            </ClientTabsContent>
-
-            {/* Tab 3: Ad-hoc Phone, Bank Account, Organizer & Fundraising Post */}
-            <ClientTabsContent value="manual" data-checker-panel="manual">
-              <div className="space-y-8">
-                <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted">
-                  <span>Mọi trường đều tùy chọn — chỉ cần điền ít nhất 1 thông tin bạn muốn kiểm tra.</span>
-                  <InfoTip variant="help" label="Hướng dẫn điền thông tin kiểm tra thủ công">
-                    Càng cung cấp nhiều dữ liệu (SĐT, ngân hàng, số tài khoản, người kêu gọi hoặc bài đăng), báo cáo 4
-                    lớp từ Give và DOSafe càng chi tiết. Dữ liệu không được lưu trữ.
-                  </InfoTip>
-                </div>
-
-                <fieldset className="min-w-0 space-y-4">
-                  <legend className="text-base font-semibold text-fg">
-                    1. Số điện thoại &amp; tài khoản nhận tiền
-                  </legend>
-
-                  <div className="grid gap-6 sm:grid-cols-2">
-                    <Field
-                      htmlFor={phoneId}
-                      label="Số điện thoại liên hệ"
-                      error={fieldErrors?.phone}
-                      className="min-w-0"
-                    >
-                      <Input
-                        id={phoneId}
-                        name="phone"
-                        type="tel"
-                        inputMode="tel"
-                        autoComplete="off"
-                        enterKeyHint="next"
-                        maxLength={32}
-                        placeholder="Ví dụ: 0912 345 678"
-                        value={manualValues.phone}
-                        onChange={(event) => updateManualField("phone", event.target.value)}
-                        aria-invalid={Boolean(fieldErrors?.phone)}
-                      />
-                    </Field>
-
-                    <Field
-                      htmlFor={bankBinId}
-                      label="Ngân hàng nhận tiền"
-                      error={fieldErrors?.bankBin}
-                      className="min-w-0"
-                    >
-                      <select
-                        id={bankBinId}
-                        name="bankBin"
-                        value={manualValues.bankBin}
-                        onChange={(event) => updateManualField("bankBin", event.target.value)}
-                        aria-invalid={Boolean(fieldErrors?.bankBin)}
-                        className={cn("field", FIELD_CONTROL_CLASS)}
-                      >
-                        <option value="">Chọn ngân hàng (nếu có số tài khoản)</option>
-                        {SUPPORTED_CHECKER_BANKS.map((bank) => (
-                          <option key={bank.bin} value={bank.bin}>
-                            {bank.shortName} ({bank.code})
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-
-                    <Field
-                      htmlFor={accountNumberId}
-                      label="Số tài khoản ngân hàng"
-                      error={fieldErrors?.accountNumber}
-                      className="min-w-0"
-                    >
-                      <Input
-                        id={accountNumberId}
-                        name="accountNumber"
-                        type="text"
-                        inputMode="numeric"
-                        autoCapitalize="none"
-                        autoCorrect="off"
-                        spellCheck={false}
-                        autoComplete="off"
-                        enterKeyHint="next"
-                        maxLength={40}
-                        placeholder="Ví dụ: 0123456789"
-                        value={manualValues.accountNumber}
-                        onChange={(event) => updateManualField("accountNumber", event.target.value)}
-                        aria-invalid={Boolean(fieldErrors?.accountNumber)}
-                        className="tabular-nums"
-                      />
-                    </Field>
-
-                    <Field
-                      htmlFor={accountNameId}
-                      label="Tên chủ tài khoản hiển thị"
-                      error={fieldErrors?.accountName}
-                      className="min-w-0"
-                    >
-                      <Input
-                        id={accountNameId}
-                        name="accountName"
-                        type="text"
-                        autoComplete="off"
-                        enterKeyHint="next"
-                        maxLength={120}
-                        placeholder="Ví dụ: NGUYEN VAN A"
-                        value={manualValues.accountName}
-                        onChange={(event) => updateManualField("accountName", event.target.value)}
-                        aria-invalid={Boolean(fieldErrors?.accountName)}
-                      />
-                    </Field>
-                  </div>
-                </fieldset>
-
-                <fieldset className="min-w-0 space-y-4">
-                  <legend className="text-base font-semibold text-fg">
-                    2. Người gây quỹ &amp; nội dung bài đăng kêu gọi
-                  </legend>
-
-                  <div className="grid gap-6 sm:grid-cols-2">
-                    <Field
-                      htmlFor={organizerNameId}
-                      label="Tên người / nhóm kêu gọi"
-                      error={fieldErrors?.organizerName}
-                      className="min-w-0"
-                    >
-                      <Input
-                        id={organizerNameId}
-                        name="organizerName"
-                        type="text"
-                        autoComplete="off"
-                        enterKeyHint="next"
-                        maxLength={140}
-                        placeholder="Ví dụ: CLB Thiện Nguyện Ánh Dương"
-                        value={manualValues.organizerName}
-                        onChange={(event) => updateManualField("organizerName", event.target.value)}
-                        aria-invalid={Boolean(fieldErrors?.organizerName)}
-                      />
-                    </Field>
-
-                    <Field
-                      htmlFor={socialUrlId}
-                      label="Liên kết Facebook / TikTok / trang cá nhân"
-                      error={fieldErrors?.socialUrl}
-                      className="min-w-0"
-                    >
-                      <Input
-                        id={socialUrlId}
-                        name="socialUrl"
-                        type="url"
-                        autoCapitalize="none"
-                        autoCorrect="off"
-                        spellCheck={false}
-                        autoComplete="off"
-                        enterKeyHint="next"
-                        maxLength={400}
-                        placeholder="https://facebook.com/..."
-                        value={manualValues.socialUrl}
-                        onChange={(event) => updateManualField("socialUrl", event.target.value)}
-                        aria-invalid={Boolean(fieldErrors?.socialUrl)}
-                      />
-                    </Field>
-
-                    <Field
-                      htmlFor={campaignTitleId}
-                      label="Tiêu đề bài kêu gọi"
-                      error={fieldErrors?.campaignTitle}
-                      className="min-w-0"
-                    >
-                      <Input
-                        id={campaignTitleId}
-                        name="campaignTitle"
-                        type="text"
-                        autoComplete="off"
-                        enterKeyHint="next"
-                        maxLength={200}
-                        placeholder="Ví dụ: Kêu gọi hỗ trợ học bổng học sinh vùng cao"
-                        value={manualValues.campaignTitle}
-                        onChange={(event) => updateManualField("campaignTitle", event.target.value)}
-                        aria-invalid={Boolean(fieldErrors?.campaignTitle)}
-                      />
-                    </Field>
-
-                    <Field
-                      htmlFor={goalAmountId}
-                      label="Mục tiêu kêu gọi dự kiến (VNĐ)"
-                      error={fieldErrors?.goalAmountVnd}
-                      className="min-w-0"
-                    >
-                      <Input
-                        id={goalAmountId}
-                        name="goalAmountVnd"
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="off"
-                        enterKeyHint="next"
-                        maxLength={30}
-                        placeholder="Ví dụ: 50000000"
-                        value={manualValues.goalAmountVnd}
-                        onChange={(event) => updateManualField("goalAmountVnd", event.target.value)}
-                        aria-invalid={Boolean(fieldErrors?.goalAmountVnd)}
-                        className="tabular-nums"
-                      />
-                    </Field>
-                  </div>
-
-                  <Field
-                    htmlFor={campaignStoryId}
-                    label="Nội dung bài đăng kêu gọi ủng hộ"
-                    info="Dán nguyên văn bài viết để AI và bộ quy tắc kiểm tra dấu hiệu ép chuyển gấp, dụ gửi ví cá nhân hoặc thiếu thông tin công khai theo Nghị định 93."
-                    infoId={campaignStoryHintId}
-                    infoLabel="Giải thích cách AI phân tích nội dung bài đăng"
-                    infoVariant="help"
-                    error={fieldErrors?.campaignStory}
-                  >
-                    <Textarea
-                      id={campaignStoryId}
-                      name="campaignStory"
-                      rows={5}
-                      maxLength={8000}
-                      placeholder="Dán nội dung bài đăng kêu gọi từ thiện bạn muốn kiểm tra..."
-                      value={manualValues.campaignStory}
-                      onChange={(event) => updateManualField("campaignStory", event.target.value)}
-                      aria-invalid={Boolean(fieldErrors?.campaignStory)}
-                    />
-                  </Field>
-                </fieldset>
-              </div>
-            </ClientTabsContent>
-          </ClientTabs>
-
-          {activeTab !== "scan" && (
-            <div className="flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="lg"
-                  disabled={pending}
-                  aria-busy={pending}
-                  className="min-h-11 max-sm:w-full"
-                  data-submit-check
-                >
-                  <SearchIcon width={20} height={20} />
-                  {pending ? "Đang sàng lọc 4 lớp..." : "Kiểm tra độ tin cậy ngay"}
-                </Button>
-
-                {activeTab === "manual" && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={handleClearManual}
-                    disabled={pending}
-                    className="min-h-11 max-sm:w-full"
-                  >
-                    Xóa nội dung đã nhập
-                  </Button>
-                )}
-              </div>
-
-              <p className="flex items-center gap-2 text-sm text-muted">
-                <LockIcon width={16} height={16} className="shrink-0 text-primary" />
-                <span>Không lưu dữ liệu cá nhân · Giới hạn 6 lượt trực tiếp / 15 phút</span>
-              </p>
+          {/* Live Smart Auto-Detection Echo */}
+          {detected.kind !== "empty" && (
+            <div
+              id={smartEchoId}
+              role="status"
+              aria-live="polite"
+              data-smart-detection-echo={detected.kind}
+              className="flex items-center gap-2 rounded bg-surface px-3 py-2 text-sm font-medium text-fg"
+            >
+              {smartKindIcon(detected.kind)}
+              <span className="min-w-0 break-words tabular-nums">{detected.echoVi}</span>
             </div>
           )}
+
+          {/* Conditional Bank Selector — revealed ONLY when a bare bank account number is detected */}
+          {detected.needsBankSelector && (
+            <div className="max-w-[420px]" data-smart-bank-picker>
+              <Field
+                htmlFor={smartBankBinId}
+                label="Ngân hàng của số tài khoản này"
+                hint="Chọn ngân hàng để đối chiếu chính xác số tài khoản."
+                error={fieldErrors?.bankBin}
+              >
+                <select
+                  id={smartBankBinId}
+                  name="smartBankBin"
+                  value={smartBankBin}
+                  onChange={(event) => setSmartBankBin(event.target.value)}
+                  aria-invalid={Boolean(fieldErrors?.bankBin)}
+                  className={cn("field", FIELD_CONTROL_CLASS)}
+                >
+                  <option value="">Chọn ngân hàng (47 ngân hàng NAPAS)</option>
+                  {SUPPORTED_CHECKER_BANKS.map((bank) => (
+                    <option key={bank.bin} value={bank.bin}>
+                      {bank.shortName} ({bank.code})
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+          )}
+
+          {/* Primary Smart Bar Controls: Mobile-friendly Chọn ảnh + 1 Primary Submit */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={scanner.scanning}
+                aria-busy={scanner.scanning}
+                onClick={() => fileInputRef.current?.click()}
+                className="min-h-11 max-sm:flex-1"
+                data-image-scan-pick
+              >
+                <ImageIcon width={20} height={20} />
+                {scanner.scanning ? "Đang quét ảnh..." : "Chọn ảnh"}
+              </Button>
+
+              {hasAnyInput && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={handleClearAll}
+                  disabled={pending}
+                  className="min-h-11"
+                  data-clear-smart-input
+                >
+                  Xóa
+                </Button>
+              )}
+            </div>
+
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              disabled={pending || scanner.scanning}
+              aria-busy={pending}
+              className="min-h-11 max-sm:w-full"
+              data-submit-check
+            >
+              <SearchIcon width={20} height={20} />
+              {pending ? "Đang kiểm tra..." : "Kiểm tra ngay"}
+            </Button>
+          </div>
+
+          {/* Inline Image Scan Preview / Error / Empty Feedback Strip */}
+          <ImageScanFeedbackStrip scanner={scanner} onSwitchToManual={handleOpenAdvancedFallback} />
+
+          {/* Calm 1-line privacy note */}
+          <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted" data-decree-13-banner>
+            <LockIcon width={16} height={16} className="shrink-0 text-primary" />
+            <span>Xử lý tạm thời để phân tích, không lưu trữ ảnh hay thông tin cá nhân.</span>
+            <InfoTip label="Giải thích cơ chế xử lý tạm thời và quyền riêng tư">
+              Bạn có thể chọn ảnh chụp màn hình hoặc dán trực tiếp bằng Ctrl+V / ⌘V. Ảnh và thông tin nhập vào chỉ xử lý
+              tạm thời trong phiên yêu cầu rồi hủy ngay, hoàn toàn không lưu lại trên máy chủ hay cơ sở dữ liệu.
+            </InfoTip>
+          </div>
+
+          {/* Quiet Optional Multi-Field Details for Power Users */}
+          <details
+            open={advancedOpen}
+            onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
+            className="group border-t border-border pt-3"
+            data-advanced-details
+          >
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium text-muted hover:text-fg">
+              <span>Nhập thêm thông tin chi tiết</span>
+              <ChevronDownIcon
+                width={18}
+                height={18}
+                className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180"
+              />
+            </summary>
+
+            <div className="mt-4 space-y-6 pb-1">
+              <fieldset className="min-w-0 space-y-4">
+                <legend className="text-sm font-semibold text-fg">Số điện thoại &amp; tài khoản nhận tiền</legend>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field htmlFor={phoneId} label="Số điện thoại liên hệ" error={fieldErrors?.phone} className="min-w-0">
+                    <Input
+                      ref={phoneInputRef}
+                      id={phoneId}
+                      name="phone"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="off"
+                      enterKeyHint="next"
+                      maxLength={32}
+                      placeholder="Ví dụ: 0912 345 678"
+                      value={manualValues.phone}
+                      onChange={(event) => updateManualField("phone", event.target.value)}
+                      aria-invalid={Boolean(fieldErrors?.phone)}
+                    />
+                  </Field>
+
+                  <Field
+                    htmlFor={bankBinId}
+                    label="Ngân hàng nhận tiền"
+                    error={fieldErrors?.bankBin}
+                    className="min-w-0"
+                  >
+                    <select
+                      id={bankBinId}
+                      name="bankBin"
+                      value={manualValues.bankBin}
+                      onChange={(event) => updateManualField("bankBin", event.target.value)}
+                      aria-invalid={Boolean(fieldErrors?.bankBin)}
+                      className={cn("field", FIELD_CONTROL_CLASS)}
+                    >
+                      <option value="">Chọn ngân hàng (nếu có số tài khoản)</option>
+                      {SUPPORTED_CHECKER_BANKS.map((bank) => (
+                        <option key={bank.bin} value={bank.bin}>
+                          {bank.shortName} ({bank.code})
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+
+                  <Field
+                    htmlFor={accountNumberId}
+                    label="Số tài khoản ngân hàng"
+                    error={fieldErrors?.accountNumber}
+                    className="min-w-0"
+                  >
+                    <Input
+                      id={accountNumberId}
+                      name="accountNumber"
+                      type="text"
+                      inputMode="numeric"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      autoComplete="off"
+                      enterKeyHint="next"
+                      maxLength={40}
+                      placeholder="Ví dụ: 0123456789"
+                      value={manualValues.accountNumber}
+                      onChange={(event) => updateManualField("accountNumber", event.target.value)}
+                      aria-invalid={Boolean(fieldErrors?.accountNumber)}
+                      className="tabular-nums"
+                    />
+                  </Field>
+
+                  <Field
+                    htmlFor={accountNameId}
+                    label="Tên chủ tài khoản hiển thị"
+                    error={fieldErrors?.accountName}
+                    className="min-w-0"
+                  >
+                    <Input
+                      id={accountNameId}
+                      name="accountName"
+                      type="text"
+                      autoComplete="off"
+                      enterKeyHint="next"
+                      maxLength={120}
+                      placeholder="Ví dụ: NGUYEN VAN A"
+                      value={manualValues.accountName}
+                      onChange={(event) => updateManualField("accountName", event.target.value)}
+                      aria-invalid={Boolean(fieldErrors?.accountName)}
+                    />
+                  </Field>
+                </div>
+              </fieldset>
+
+              <fieldset className="min-w-0 space-y-4">
+                <legend className="text-sm font-semibold text-fg">Người kêu gọi &amp; nội dung bổ sung</legend>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field
+                    htmlFor={organizerNameId}
+                    label="Tên người / nhóm kêu gọi"
+                    error={fieldErrors?.organizerName}
+                    className="min-w-0"
+                  >
+                    <Input
+                      id={organizerNameId}
+                      name="organizerName"
+                      type="text"
+                      autoComplete="off"
+                      enterKeyHint="next"
+                      maxLength={140}
+                      placeholder="Ví dụ: CLB Thiện Nguyện Ánh Dương"
+                      value={manualValues.organizerName}
+                      onChange={(event) => updateManualField("organizerName", event.target.value)}
+                      aria-invalid={Boolean(fieldErrors?.organizerName)}
+                    />
+                  </Field>
+
+                  <Field
+                    htmlFor={socialUrlId}
+                    label="Liên kết Facebook / Telegram / TikTok"
+                    error={fieldErrors?.socialUrl}
+                    className="min-w-0"
+                  >
+                    <Input
+                      id={socialUrlId}
+                      name="socialUrl"
+                      type="url"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      autoComplete="off"
+                      enterKeyHint="next"
+                      maxLength={400}
+                      placeholder="https://facebook.com/..."
+                      value={manualValues.socialUrl}
+                      onChange={(event) => updateManualField("socialUrl", event.target.value)}
+                      aria-invalid={Boolean(fieldErrors?.socialUrl)}
+                    />
+                  </Field>
+
+                  <Field
+                    htmlFor={campaignTitleId}
+                    label="Tiêu đề bài kêu gọi"
+                    error={fieldErrors?.campaignTitle}
+                    className="min-w-0"
+                  >
+                    <Input
+                      id={campaignTitleId}
+                      name="campaignTitle"
+                      type="text"
+                      autoComplete="off"
+                      enterKeyHint="next"
+                      maxLength={200}
+                      placeholder="Ví dụ: Kêu gọi hỗ trợ học bổng vùng cao"
+                      value={manualValues.campaignTitle}
+                      onChange={(event) => updateManualField("campaignTitle", event.target.value)}
+                      aria-invalid={Boolean(fieldErrors?.campaignTitle)}
+                    />
+                  </Field>
+
+                  <Field
+                    htmlFor={goalAmountId}
+                    label="Mục tiêu kêu gọi dự kiến (VNĐ)"
+                    error={fieldErrors?.goalAmountVnd}
+                    className="min-w-0"
+                  >
+                    <Input
+                      id={goalAmountId}
+                      name="goalAmountVnd"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      enterKeyHint="next"
+                      maxLength={30}
+                      placeholder="Ví dụ: 50000000"
+                      value={manualValues.goalAmountVnd}
+                      onChange={(event) => updateManualField("goalAmountVnd", event.target.value)}
+                      aria-invalid={Boolean(fieldErrors?.goalAmountVnd)}
+                      className="tabular-nums"
+                    />
+                  </Field>
+                </div>
+
+                <Field
+                  htmlFor={campaignStoryId}
+                  label="Nội dung bài đăng kêu gọi ủng hộ"
+                  error={fieldErrors?.campaignStory}
+                >
+                  <Textarea
+                    id={campaignStoryId}
+                    name="campaignStory"
+                    rows={4}
+                    maxLength={8000}
+                    placeholder="Dán thêm nguyên văn bài đăng nếu muốn phân tích sâu nội dung..."
+                    value={manualValues.campaignStory}
+                    onChange={(event) => updateManualField("campaignStory", event.target.value)}
+                    aria-invalid={Boolean(fieldErrors?.campaignStory)}
+                  />
+                </Field>
+              </fieldset>
+            </div>
+          </details>
+        </form>
+      </div>
+
+      {/* Subtle Quick Demo Example Chips BELOW the Smart Box (never nested inside main <form>) */}
+      <div className="flex flex-wrap items-center gap-2" data-demo-presets>
+        <span className="text-sm text-muted">Thử nhanh với ví dụ:</span>
+
+        <form action={formAction}>
+          <input type="hidden" name="presetId" value={transparentPreset.id} />
+          <button
+            type="submit"
+            disabled={pending}
+            aria-busy={pending}
+            data-demo-preset={transparentPreset.id}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded bg-surface px-3 py-2 text-sm font-medium text-fg transition-colors duration-150 hover:bg-border disabled:opacity-50"
+          >
+            <CheckBadgeIcon width={16} height={16} className="shrink-0 text-primary" />
+            <span>Mẫu minh bạch</span>
+          </button>
+        </form>
+
+        <form action={formAction}>
+          <input type="hidden" name="presetId" value={suspiciousPreset.id} />
+          <button
+            type="submit"
+            disabled={pending}
+            aria-busy={pending}
+            data-demo-preset={suspiciousPreset.id}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded bg-surface px-3 py-2 text-sm font-medium text-fg transition-colors duration-150 hover:bg-border disabled:opacity-50"
+          >
+            <FlagIcon width={16} height={16} className="shrink-0 text-danger" />
+            <span>Mẫu có dấu hiệu rủi ro</span>
+          </button>
         </form>
       </div>
 
@@ -964,10 +1247,9 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
         className="space-y-6 outline-none"
       >
         {pending && (
-          <Callout tone="info" role="status" title="Đang đối chiếu 4 lớp tín hiệu...">
+          <Callout tone="info" role="status" title="Đang kiểm tra thông tin...">
             <p className="text-sm text-muted">
-              Hệ thống đang kiểm tra quy tắc minh bạch Give, tra cứu tín hiệu cảnh báo DOSafe và tổng hợp đánh giá ngữ
-              cảnh. Vui lòng đợi trong giây lát.
+              Hệ thống đang đối chiếu tín hiệu cảnh báo và phân tích nội dung. Vui lòng đợi trong giây lát.
             </p>
           </Callout>
         )}
@@ -986,26 +1268,86 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
             data-checker-error
           >
             <p className="max-w-[68ch] text-sm text-fg">{state.message}</p>
+            {state.fieldErrors?.campaignQuery && (
+              <p className="max-w-[68ch] text-sm font-medium text-danger">{state.fieldErrors.campaignQuery}</p>
+            )}
           </Callout>
         )}
 
-        {!pending && report && (
+        {!pending && report && verdict && (
           <div className="space-y-6 card p-4 sm:p-6" data-screening-report>
-            {/* Extracted Image Summary Panel (when report came from Screenshot Scanner) */}
-            {activeExtraction && (
-              <ExtractedImageSummaryPanel
-                extraction={activeExtraction}
-                onEditManual={() => handlePrefillManualFromExtraction(activeExtraction)}
-              />
-            )}
+            {/* 1. Accessible Traffic-Light Verdict Card (icon + semantic tone + plain-Vietnamese label) */}
+            <div
+              data-traffic-light-verdict={verdict.tone}
+              className={cn("min-w-0 space-y-4 rounded-md p-4 sm:p-6", trafficLightSurfaceClass(verdict.tone))}
+            >
+              <div className="flex items-start gap-3">
+                <span className="mt-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded bg-raised">
+                  {trafficLightIcon(verdict.tone)}
+                </span>
+
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge
+                      tone={verdict.badgeTone}
+                      size="md"
+                      data-overall-risk-badge={verdict.tone === "neutral" ? "insufficient_data" : report.riskLevel}
+                    >
+                      {verdict.badgeLabelVi}
+                    </Badge>
+                    {activeCheckedEcho && (
+                      <span className="text-sm text-muted tabular-nums" data-verdict-echo>
+                        {activeCheckedEcho}
+                      </span>
+                    )}
+                  </div>
+
+                  <h2 className="text-h3 text-fg" data-verdict-headline>
+                    {verdict.headlineVi}
+                  </h2>
+                  <p className="max-w-[68ch] text-sm text-fg">{verdict.guidanceVi}</p>
+                </div>
+              </div>
+
+              {/* Top 3 Plain-Vietnamese Bullet Reasons */}
+              {verdict.reasonsVi.length > 0 && (
+                <ul className="space-y-2 border-t border-border pt-4" data-verdict-reasons>
+                  {verdict.reasonsVi.map((reason, idx) => (
+                    <li key={idx} className="flex items-start gap-2 text-sm text-fg">
+                      {trafficLightBulletIcon(verdict.tone)}
+                      <span className="max-w-[68ch]">{reason}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setCardModalOpen(true)}
+                  className="min-h-11 max-sm:w-full"
+                  data-open-verification-card
+                >
+                  <ShareIcon width={18} height={18} />
+                  Tạo thẻ kết quả chia sẻ Zalo / Facebook
+                </Button>
+
+                {!isShowingScanResult && typeof state?.remaining === "number" && typeof state?.limit === "number" && (
+                  <p className="text-sm text-muted tabular-nums">
+                    Còn {state.remaining}/{state.limit} lượt trực tiếp
+                  </p>
+                )}
+              </div>
+            </div>
 
             {/* Synthetic demo notice */}
             {!isShowingScanResult && state?.status === "demo" && (
-              <Callout tone="info" title="Đang xem kết quả hồ sơ giả lập minh họa" data-demo-banner>
+              <Callout tone="info" title="Đang xem kết quả ví dụ giả lập" data-demo-banner>
                 <p className="max-w-[68ch] text-sm text-fg">
                   Đây là bộ dữ liệu giả lập (SĐT <span className="tabular-nums">0900000000</span>, STK{" "}
-                  <span className="tabular-nums">DEMO-93-GIVE-2026</span>) giúp bạn hiểu cách Give phân tích 4 lớp rủi
-                  ro mà không tiêu tốn lượt kiểm tra trực tiếp.
+                  <span className="tabular-nums">DEMO-93-GIVE-2026</span>) để bạn thử trải nghiệm mà không trừ lượt kiểm
+                  tra trực tiếp.
                 </p>
               </Callout>
             )}
@@ -1039,201 +1381,200 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
               </div>
             )}
 
-            {/* Overall Risk Verdict Header */}
-            <div className="flex flex-col gap-4 border-b border-border pb-6 sm:flex-row sm:items-start sm:justify-between">
-              <div className="min-w-0 space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-h3 text-fg">Kết quả sàng lọc 4 lớp</h3>
-                  <Badge tone={riskBadgeTone(report.riskLevel)} size="md" data-overall-risk-badge={report.riskLevel}>
-                    {CHECKER_RISK_BADGE_LABELS_VI[report.riskLevel]}
-                  </Badge>
-                </div>
-                <p className="text-base font-medium text-fg">{report.trustLabelVi}</p>
-                <p className="max-w-[68ch] text-sm text-muted">{report.summaryVi}</p>
-
-                <div className="pt-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => setCardModalOpen(true)}
-                    className="min-h-11 max-sm:w-full"
-                    data-open-verification-card
-                  >
-                    <ShareIcon width={18} height={18} />
-                    Tạo thẻ kết quả chia sẻ Zalo / Facebook
-                  </Button>
-                </div>
-              </div>
-
-              <div className="shrink-0 sm:text-right">
-                <p className="text-sm text-muted">Chỉ số rủi ro</p>
-                <p className="text-figure figure tabular-nums" data-overall-score>
-                  {report.overallScore}/100
-                </p>
-                {!isShowingScanResult && typeof state?.remaining === "number" && typeof state?.limit === "number" && (
-                  <p className="mt-1 text-sm text-muted tabular-nums">
-                    Còn {state.remaining}/{state.limit} lượt trực tiếp
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <Progress
-              value={report.overallScore}
-              max={100}
-              size="lg"
-              tone={riskProgressTone(report.riskLevel)}
-              aria-label={`Chỉ số rủi ro tổng hợp ${report.overallScore} trên 100`}
-            />
-
-            {/* DOSafe Ecosystem Status Strip (borderless surface panel) */}
-            {dosafeCopy && (
-              <div className="min-w-0 space-y-3 rounded-md bg-surface p-4" data-dosafe-status={report.dosafe.status}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="text-base font-semibold text-fg">Trạng thái đối chiếu hệ sinh thái DOSafe</h4>
-                  <Badge tone={dosafeCopy.tone}>{dosafeCopy.label}</Badge>
-                </div>
-                <p className="max-w-[68ch] text-sm text-muted">{dosafeCopy.description}</p>
-
-                {report.dosafe.verdicts.length > 0 && (
-                  <ul className="space-y-2 pt-1">
-                    {report.dosafe.verdicts.map((verdict, index) => (
-                      <DosafeVerdictRow
-                        key={`${verdict.entityType}-${verdict.entityIdMasked}-${index}`}
-                        verdict={verdict}
-                      />
-                    ))}
-                  </ul>
-                )}
-              </div>
+            {/* Extracted Image Summary Panel (when report came from Screenshot Scanner) */}
+            {activeExtraction && (
+              <ExtractedImageSummaryPanel
+                extraction={activeExtraction}
+                onEditManual={() => handlePrefillManualFromExtraction(activeExtraction)}
+              />
             )}
 
-            {/* AI Synthesis Panel (borderless surface panel) */}
-            {aiCopy && (
-              <div className="min-w-0 space-y-4 rounded-md bg-surface p-4" data-ai-synthesis={report.ai.status}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="text-base font-semibold text-fg">Tổng hợp phân tích AI &amp; Nghị định 93/2021</h4>
-                  <Badge tone={aiCopy.tone}>{aiCopy.label}</Badge>
+            {/* Collapsed 4-Pillar Technical Breakdown & Raw Entity Verification Rows */}
+            <details className="group rounded-md bg-surface p-4" data-technical-breakdown>
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-fg">
+                <span>Xem chi tiết 4 lớp kiểm tra</span>
+                <span className="inline-flex items-center gap-2 text-sm text-muted tabular-nums">
+                  <span data-overall-score>{report.overallScore}/100</span>
+                  <ChevronDownIcon
+                    width={18}
+                    height={18}
+                    className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180"
+                  />
+                </span>
+              </summary>
+
+              <div className="mt-4 space-y-6 border-t border-border pt-4">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-sm">
+                    <span className="text-muted">Chỉ số rủi ro tham khảo</span>
+                    <span className="font-semibold text-fg tabular-nums">{report.overallScore}/100</span>
+                  </div>
+                  <Progress
+                    value={report.overallScore}
+                    max={100}
+                    size="lg"
+                    tone={verdict.tone === "neutral" ? "neutral" : riskProgressTone(report.riskLevel)}
+                    aria-label={`Chỉ số rủi ro tổng hợp ${report.overallScore} trên 100`}
+                  />
                 </div>
 
-                <p className="max-w-[68ch] text-sm text-fg">{report.ai.summaryVi ?? aiCopy.note}</p>
+                {/* DOSafe Ecosystem Status Strip */}
+                {dosafeCopy && (
+                  <div className="min-w-0 space-y-3 rounded-md bg-raised p-4" data-dosafe-status={report.dosafe.status}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-base font-semibold text-fg">Trạng thái đối chiếu hệ sinh thái DOSafe</h3>
+                      <Badge tone={dosafeCopy.tone}>{dosafeCopy.label}</Badge>
+                    </div>
+                    <p className="max-w-[68ch] text-sm text-muted">{dosafeCopy.description}</p>
 
-                {report.ai.decree93Gaps.length > 0 && (
-                  <div className="space-y-2">
-                    <p className="text-sm font-semibold text-fg">Thông tin minh bạch cần làm rõ (Nghị định 93):</p>
-                    <ul className="list-disc space-y-1.5 pl-5 text-sm text-fg">
-                      {report.ai.decree93Gaps.map((gap, index) => (
-                        <li key={index} className="max-w-[68ch]">
-                          {gap}
-                        </li>
-                      ))}
-                    </ul>
+                    {report.dosafe.verdicts.length > 0 && (
+                      <ul className="space-y-2 pt-1">
+                        {report.dosafe.verdicts.map((entityVerdict, index) => (
+                          <DosafeVerdictRow
+                            key={`${entityVerdict.entityType}-${entityVerdict.entityIdMasked}-${index}`}
+                            verdict={entityVerdict}
+                          />
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 )}
 
-                {report.ai.recommendedChecksVi.length > 0 && (
-                  <div className="space-y-2">
-                    <p className="text-sm font-semibold text-fg">Bước tự kiểm chứng khuyến nghị trước khi ủng hộ:</p>
-                    <ol className="list-decimal space-y-1.5 pl-5 text-sm text-fg">
-                      {report.ai.recommendedChecksVi.map((step, index) => (
-                        <li key={index} className="max-w-[68ch]">
-                          {step}
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                )}
-              </div>
-            )}
+                {/* AI Synthesis Panel */}
+                {aiCopy && (
+                  <div className="min-w-0 space-y-4 rounded-md bg-raised p-4" data-ai-synthesis={report.ai.status}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-base font-semibold text-fg">Tổng hợp phân tích AI &amp; Nghị định 93/2021</h3>
+                      <Badge tone={aiCopy.tone}>{aiCopy.label}</Badge>
+                    </div>
 
-            {/* 4 Pillar Breakdown Rows */}
-            <div className="min-w-0 space-y-3" data-pillars-breakdown>
-              <h4 className="text-base font-semibold text-fg">Chi tiết 4 lớp kiểm tra</h4>
+                    <p className="max-w-[68ch] text-sm text-fg">{report.ai.summaryVi ?? aiCopy.note}</p>
 
-              <ul className="space-y-3">
-                {SCREENING_PILLARS.map((pillarKey) => {
-                  const pillar = report.pillars[pillarKey]
-                  return (
-                    <li
-                      key={pillarKey}
-                      data-pillar-row={pillarKey}
-                      className="min-w-0 space-y-3 rounded-md bg-surface p-4"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-2">
-                          {pillarIcon(pillarKey)}
-                          <span className="text-base font-semibold text-fg">{CHECKER_PILLAR_TITLES_VI[pillarKey]}</span>
-                          {pillar.checked ? (
-                            <Badge tone={riskBadgeTone(pillar.level)}>
-                              {CHECKER_RISK_BADGE_LABELS_VI[pillar.level]}
-                            </Badge>
-                          ) : (
-                            <Badge tone="neutral">Chưa có dữ liệu</Badge>
-                          )}
-                        </div>
-                        <span className="text-sm font-semibold text-muted tabular-nums">
-                          {pillar.checked ? `${pillar.score}/100` : "—"}
-                        </span>
-                      </div>
-
-                      {pillar.signals.length === 0 ? (
-                        <p className="text-sm text-muted">
-                          {pillar.checked
-                            ? "Không phát hiện tín hiệu bất thường ở lớp kiểm tra này."
-                            : "Bạn chưa cung cấp thông tin thuộc nhóm này trong lượt kiểm tra."}
-                        </p>
-                      ) : (
-                        <ul className="space-y-2.5">
-                          {pillar.signals.map((signal) => (
-                            <li key={signal.id} className="flex min-w-0 items-start gap-2.5 text-sm">
-                              {signalSeverityIcon(signal.severity)}
-                              <div className="min-w-0 flex-1 space-y-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="font-semibold text-fg">{signal.titleVi}</span>
-                                  <Badge tone="neutral">{signalSourceLabelVi(signal.source)}</Badge>
-                                </div>
-                                <p className="max-w-[68ch] text-muted">{signal.detailVi}</p>
-                                {signal.evidenceQuote && (
-                                  <p className="max-w-[68ch] border-l-2 border-border pl-3 text-sm text-fg">
-                                    “{signal.evidenceQuote}”
-                                  </p>
-                                )}
-                                {isSafeEvidenceUrl(signal.evidenceUrl) &&
-                                  (signal.evidenceUrl.startsWith("/") ? (
-                                    <Link href={signal.evidenceUrl} className="inline-flex min-h-11 items-center link">
-                                      Xem bằng chứng tham chiếu
-                                    </Link>
-                                  ) : (
-                                    <a
-                                      href={signal.evidenceUrl}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="inline-flex min-h-11 items-center link break-all"
-                                    >
-                                      Xem nguồn đối chiếu ngoài
-                                    </a>
-                                  ))}
-                              </div>
+                    {report.ai.decree93Gaps.length > 0 && (
+                      <div className="space-y-2">
+                        <p className="text-sm font-semibold text-fg">Thông tin minh bạch cần làm rõ (Nghị định 93):</p>
+                        <ul className="list-disc space-y-1.5 pl-5 text-sm text-fg">
+                          {report.ai.decree93Gaps.map((gap, index) => (
+                            <li key={index} className="max-w-[68ch]">
+                              {gap}
                             </li>
                           ))}
                         </ul>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            </div>
+                      </div>
+                    )}
+
+                    {report.ai.recommendedChecksVi.length > 0 && (
+                      <div className="space-y-2">
+                        <p className="text-sm font-semibold text-fg">
+                          Bước tự kiểm chứng khuyến nghị trước khi ủng hộ:
+                        </p>
+                        <ol className="list-decimal space-y-1.5 pl-5 text-sm text-fg">
+                          {report.ai.recommendedChecksVi.map((step, index) => (
+                            <li key={index} className="max-w-[68ch]">
+                              {step}
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 4 Pillar Breakdown Rows */}
+                <div className="min-w-0 space-y-3" data-pillars-breakdown>
+                  <h3 className="text-base font-semibold text-fg">Chi tiết 4 lớp kiểm tra</h3>
+
+                  <ul className="space-y-3">
+                    {SCREENING_PILLARS.map((pillarKey) => {
+                      const pillar = report.pillars[pillarKey]
+                      return (
+                        <li
+                          key={pillarKey}
+                          data-pillar-row={pillarKey}
+                          className="min-w-0 space-y-3 rounded-md bg-raised p-4"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex min-w-0 items-center gap-2">
+                              {pillarIcon(pillarKey)}
+                              <span className="text-base font-semibold text-fg">
+                                {CHECKER_PILLAR_TITLES_VI[pillarKey]}
+                              </span>
+                              {pillar.checked ? (
+                                <Badge tone={riskBadgeTone(pillar.level)}>
+                                  {CHECKER_RISK_BADGE_LABELS_VI[pillar.level]}
+                                </Badge>
+                              ) : (
+                                <Badge tone="neutral">Chưa có dữ liệu</Badge>
+                              )}
+                            </div>
+                            <span className="text-sm font-semibold text-muted tabular-nums">
+                              {pillar.checked ? `${pillar.score}/100` : "—"}
+                            </span>
+                          </div>
+
+                          {pillar.signals.length === 0 ? (
+                            <p className="text-sm text-muted">
+                              {pillar.checked
+                                ? "Không phát hiện tín hiệu bất thường ở lớp kiểm tra này."
+                                : "Chưa có dữ liệu thuộc nhóm này trong lượt kiểm tra."}
+                            </p>
+                          ) : (
+                            <ul className="space-y-2.5">
+                              {pillar.signals.map((signal) => (
+                                <li key={signal.id} className="flex min-w-0 items-start gap-2.5 text-sm">
+                                  {signalSeverityIcon(signal.severity)}
+                                  <div className="min-w-0 flex-1 space-y-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="font-semibold text-fg">{signal.titleVi}</span>
+                                      <Badge tone="neutral">{signalSourceLabelVi(signal.source)}</Badge>
+                                    </div>
+                                    <p className="max-w-[68ch] text-muted">{signal.detailVi}</p>
+                                    {signal.evidenceQuote && (
+                                      <p className="max-w-[68ch] border-l-2 border-border pl-3 text-sm text-fg">
+                                        “{signal.evidenceQuote}”
+                                      </p>
+                                    )}
+                                    {isSafeEvidenceUrl(signal.evidenceUrl) &&
+                                      (signal.evidenceUrl.startsWith("/") ? (
+                                        <Link
+                                          href={signal.evidenceUrl}
+                                          className="inline-flex min-h-11 items-center link"
+                                        >
+                                          Xem bằng chứng tham chiếu
+                                        </Link>
+                                      ) : (
+                                        <a
+                                          href={signal.evidenceUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-flex min-h-11 items-center link break-all"
+                                        >
+                                          Xem nguồn đối chiếu ngoài
+                                        </a>
+                                      ))}
+                                  </div>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
+              </div>
+            </details>
           </div>
         )}
       </div>
 
-      {/* Calm Legal & Decree 13/2023 Privacy Callout */}
+      {/* Calm Legal & Privacy Callout */}
       <Callout tone="neutral" data-legal-disclaimer>
         <div className="flex flex-wrap items-center gap-1.5 text-sm text-fg">
           <span className="font-semibold">
-            Kết quả chỉ mang tính tham khảo, không lưu dữ liệu cá nhân theo Nghị định 13/2023.
+            Kết quả chỉ mang tính tham khảo — không lưu thông tin cá nhân hay ảnh bạn tải lên.
           </span>
-          <InfoTip label="Xem đầy đủ lưu ý pháp lý và bảo vệ dữ liệu cá nhân Nghị định 13/2023">
+          <InfoTip label="Xem đầy đủ lưu ý pháp lý và bảo vệ dữ liệu cá nhân">
             <span className="block">{report?.disclaimerVi ?? SCREENING_DISCLAIMER_VI}</span>
             <span className="mt-2 block text-muted">
               Bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP: Give không lưu trữ số điện thoại, số tài khoản hay
@@ -1257,6 +1598,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
           </Link>
         </div>
       </Callout>
+
       {/* Browser-Local Shareable Verification Card Modal (Decree 13 Masked) */}
       <VerificationCardModal open={cardModalOpen} onOpenChange={setCardModalOpen} cardInput={verificationCardInput} />
     </div>
