@@ -22,15 +22,18 @@ const MAX_DOWNSCALE_EDGE_PX = 1600
 const DOWNSCALE_JPEG_QUALITY = 0.85
 const DOWNSCALE_TRIGGER_BYTES = Math.floor(IMAGE_SCAN_MAX_BYTES * 0.8)
 
-export interface ImageDropzoneScannerProps {
+export interface UseImageScannerOptions {
   /** Only listens to global clipboard paste (`Ctrl+V` / `Cmd+V`) when true. */
   active: boolean
   onScanStart?: () => void
   onScanComplete: (response: ImageScanResponse) => void
+}
+
+export interface ImageDropzoneScannerProps extends UseImageScannerOptions {
   onSwitchToManual: () => void
 }
 
-interface ScanUiError {
+export interface ScanUiError {
   title: string
   message: string
   tone: "warning" | "danger"
@@ -53,7 +56,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return false
 }
 
-function extractImageFileFromClipboard(clipboardData: DataTransfer | null): File | null {
+export function extractImageFileFromClipboard(clipboardData: DataTransfer | null): File | null {
   if (!clipboardData) return null
 
   if (clipboardData.files && clipboardData.files.length > 0) {
@@ -164,7 +167,7 @@ function mapHttpErrorToUi(status: number, body: ImageScanApiResponse | null): Sc
       return {
         title: "Dịch vụ quét ảnh AI tạm thời chưa sẵn sàng",
         message:
-          body.error || "Bạn vẫn có thể chuyển sang tab Nhập SĐT / STK để kiểm tra ngay qua DOSafe và quy tắc Give.",
+          body.error || "Bạn vẫn có thể dán trực tiếp link, SĐT hoặc số tài khoản vào ô kiểm tra để đối chiếu ngay.",
         tone: "warning",
         showManualFallback: true,
       }
@@ -196,7 +199,7 @@ function mapHttpErrorToUi(status: number, body: ImageScanApiResponse | null): Sc
   if (status === 429) {
     return {
       title: "Tạm đạt giới hạn quét ảnh AI",
-      message: "Bạn đã dùng hết lượt quét ảnh trong 15 phút. Hãy chuyển sang kiểm tra SĐT / STK thủ công.",
+      message: "Bạn đã dùng hết lượt quét ảnh trong 15 phút. Bạn có thể nhập SĐT hoặc số tài khoản để kiểm tra ngay.",
       tone: "warning",
       showManualFallback: true,
     }
@@ -204,36 +207,49 @@ function mapHttpErrorToUi(status: number, body: ImageScanApiResponse | null): Sc
   if (status === 503) {
     return {
       title: "Dịch vụ quét ảnh AI tạm thời chưa sẵn sàng",
-      message: "Hệ thống AI đang bảo trì tạm thời. Bạn có thể chuyển sang nhập SĐT / STK thủ công ngay.",
+      message: "Hệ thống quét ảnh đang bảo trì tạm thời. Bạn có thể nhập SĐT hoặc số tài khoản để kiểm tra ngay.",
       tone: "warning",
       showManualFallback: true,
     }
   }
   return {
     title: "Kết nối quét ảnh tạm gián đoạn",
-    message: "Không thể kết nối tới máy chủ quét ảnh. Vui lòng thử lại hoặc chuyển sang tab nhập SĐT / STK thủ công.",
+    message: "Không thể kết nối tới máy chủ quét ảnh. Vui lòng thử lại hoặc nhập SĐT, số tài khoản trực tiếp.",
     tone: "danger",
     showManualFallback: true,
   }
 }
 
+export interface ImageScannerController {
+  isDragging: boolean
+  scanning: boolean
+  previewUrl: string | null
+  selectedFileMeta: { name: string; sizeLabel: string } | null
+  error: ScanUiError | null
+  infoNotice: string | null
+  resetScanner: () => void
+  processFile: (rawFile: File) => Promise<void>
+  handleFileInputChange: (event: ChangeEvent<HTMLInputElement>) => void
+  dropzoneProps: {
+    onDragEnter: (event: DragEvent<HTMLDivElement>) => void
+    onDragOver: (event: DragEvent<HTMLDivElement>) => void
+    onDragLeave: (event: DragEvent<HTMLDivElement>) => void
+    onDrop: (event: DragEvent<HTMLDivElement>) => void
+  }
+}
+
 /**
- * Ephemeral in-RAM Screenshot Dropzone / Clipboard Paste Scanner for `/kiem-tra-ai`
- * (Give v28 Phase 2 — DOS/Give#616).
+ * Reusable ephemeral image-scan controller for `/kiem-tra-ai`.
  *
- * Accepts Ctrl+V / Cmd+V paste, drag-and-drop, and file picker (JPEG/PNG/WebP),
- * previews strictly via revocable `URL.createObjectURL` in RAM, posts `FormData`
- * (`image`) to `POST /api/ai-checker/scan-image`, and hands the masked extraction
- * + 4-layer DOSafe report back to `AiCheckerClient`.
+ * Handles `Ctrl+V`/`⌘V` paste, drag-and-drop, best-effort client-side downscale,
+ * revocable `URL.createObjectURL` preview, and `POST /api/ai-checker/scan-image`
+ * without ever persisting images.
  */
-export function ImageDropzoneScanner({
+export function useImageScanner({
   active,
   onScanStart,
   onScanComplete,
-  onSwitchToManual,
-}: ImageDropzoneScannerProps) {
-  const fileInputId = useId()
-  const fileInputRef = useRef<HTMLInputElement | null>(null)
+}: UseImageScannerOptions): ImageScannerController {
   const abortRef = useRef<AbortController | null>(null)
   const previewUrlRef = useRef<string | null>(null)
 
@@ -270,9 +286,6 @@ export function ImageDropzoneScanner({
     setScanning(false)
     setError(null)
     setInfoNotice(null)
-    if (fileInputRef.current) {
-      fileInputRef.current.value = ""
-    }
   }, [revokePreview])
 
   const processFile = useCallback(
@@ -305,7 +318,7 @@ export function ImageDropzoneScanner({
       const controller = new AbortController()
       abortRef.current = controller
 
-      // Prepare RAM-only preview & revoke previous object URL immediately
+      // Prepare ephemeral preview & revoke previous object URL immediately
       revokePreview()
       if (typeof URL.createObjectURL === "function") {
         try {
@@ -386,7 +399,7 @@ export function ImageDropzoneScanner({
     [onScanComplete, onScanStart, revokePreview]
   )
 
-  // Listen for Ctrl+V / Cmd+V clipboard image paste while scan tab is active
+  // Listen for Ctrl+V / Cmd+V clipboard image paste anywhere on the page
   useEffect(() => {
     if (!active) return
 
@@ -432,18 +445,165 @@ export function ImageDropzoneScanner({
     void processFile(file)
   }
 
+  return {
+    isDragging,
+    scanning,
+    previewUrl,
+    selectedFileMeta,
+    error,
+    infoNotice,
+    resetScanner,
+    processFile,
+    handleFileInputChange,
+    dropzoneProps: {
+      onDragEnter: handleDragOver,
+      onDragOver: handleDragOver,
+      onDragLeave: handleDragLeave,
+      onDrop: handleDrop,
+    },
+  }
+}
+
+/**
+ * Compact inline feedback strip for ephemeral image scanning inside the
+ * 1-box Smart Checker (`AiCheckerClient`). Renders nothing until the user
+ * picks, pastes, or drops an image.
+ */
+export function ImageScanFeedbackStrip({
+  scanner,
+  onSwitchToManual,
+}: {
+  scanner: ImageScannerController
+  onSwitchToManual: () => void
+}) {
+  const { previewUrl, selectedFileMeta, scanning, error, infoNotice, resetScanner } = scanner
+  if (!previewUrl && !selectedFileMeta && !error && !infoNotice) {
+    return null
+  }
+
+  return (
+    <div className="space-y-3" data-image-scan-feedback>
+      {(previewUrl || selectedFileMeta) && (
+        <div className="flex flex-col gap-3 rounded-md bg-surface p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+          <div className="flex min-w-0 items-center gap-3">
+            {previewUrl && (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={previewUrl}
+                alt="Xem trước ảnh chụp đang chọn trên trình duyệt"
+                className="size-16 shrink-0 rounded border border-border bg-raised object-cover"
+                data-image-scan-preview
+              />
+            )}
+            <div className="min-w-0 space-y-1">
+              <p className="truncate text-sm font-semibold text-fg">{selectedFileMeta?.name ?? "Ảnh chụp màn hình"}</p>
+              <p className="text-sm text-muted tabular-nums">
+                {selectedFileMeta?.sizeLabel ? `${selectedFileMeta.sizeLabel} · ` : ""}
+                Ảnh xem trước tạm thời ngay trên trình duyệt (không lưu trữ)
+              </p>
+              {scanning && (
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className="flex items-center gap-2 text-sm font-semibold text-primary"
+                  data-image-scan-loading
+                >
+                  <ShieldIcon width={16} height={16} className="shrink-0" />
+                  <span>Đang đọc ảnh và đối chiếu cảnh báo...</span>
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex shrink-0 gap-2">
+            {scanning ? (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={resetScanner}
+                className="min-h-11 max-sm:w-full"
+                data-image-scan-cancel
+              >
+                Hủy quét
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={resetScanner}
+                className="min-h-11 max-sm:w-full"
+                data-image-scan-clear
+              >
+                Xóa ảnh xem trước
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {error && (
+        <Callout tone={error.tone} role="alert" title={error.title} data-image-scan-error>
+          <p className="max-w-[68ch] text-sm text-fg">{error.message}</p>
+          {error.showManualFallback && (
+            <div className="pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={onSwitchToManual}
+                className="min-h-11 max-sm:w-full"
+                data-image-scan-manual-fallback
+              >
+                Mở nhập thông tin chi tiết
+              </Button>
+            </div>
+          )}
+        </Callout>
+      )}
+
+      {!error && infoNotice && (
+        <Callout tone="info" role="status" title="Ảnh chưa có dữ liệu quyên góp rõ ràng" data-image-scan-empty>
+          <p className="max-w-[68ch] text-sm text-fg">{infoNotice}</p>
+          <div className="pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={onSwitchToManual}
+              className="min-h-11 max-sm:w-full"
+              data-image-scan-manual-fallback
+            >
+              Mở nhập thông tin chi tiết
+            </Button>
+          </div>
+        </Callout>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Standalone Screenshot Dropzone / Clipboard Paste Scanner (preserved for
+ * direct reuse if needed; `/kiem-tra-ai` uses `useImageScanner` +
+ * `ImageScanFeedbackStrip` directly inside the Zalo-style 1-box bar).
+ */
+export function ImageDropzoneScanner({
+  active,
+  onScanStart,
+  onScanComplete,
+  onSwitchToManual,
+}: ImageDropzoneScannerProps) {
+  const fileInputId = useId()
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const scanner = useImageScanner({ active, onScanStart, onScanComplete })
+
   return (
     <div className="space-y-4">
       <div
         data-image-scan-dropzone
-        data-dragging={isDragging ? "true" : "false"}
-        onDragEnter={handleDragOver}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
+        data-dragging={scanner.isDragging ? "true" : "false"}
+        {...scanner.dropzoneProps}
         className={cn(
           "min-w-0 rounded-md border border-dashed p-6 transition-colors duration-150",
-          isDragging ? "border-primary bg-primary-soft" : "border-border bg-surface"
+          scanner.isDragging ? "border-primary bg-primary-soft" : "border-border bg-surface"
         )}
       >
         <input
@@ -451,7 +611,7 @@ export function ImageDropzoneScanner({
           id={fileInputId}
           type="file"
           accept={IMAGE_SCAN_ALLOWED_MIME_TYPES.join(",")}
-          onChange={handleFileInputChange}
+          onChange={scanner.handleFileInputChange}
           className="sr-only"
           aria-label="Chọn ảnh chụp bài kêu gọi hoặc biên nhận chuyển khoản"
           data-image-scan-input
@@ -474,10 +634,10 @@ export function ImageDropzoneScanner({
               <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted" data-decree-13-banner>
                 <LockIcon width={16} height={16} className="shrink-0 text-primary" />
                 <span>JPEG, PNG, WebP (≤ 4,5 MB) · Xử lý tạm thời để phân tích, không lưu trữ</span>
-                <InfoTip label="Chi tiết định dạng ảnh và cơ chế xử lý tạm thời theo Nghị định 13">
+                <InfoTip label="Chi tiết định dạng ảnh và cơ chế xử lý tạm thời">
                   Hỗ trợ ảnh chụp bài kêu gọi Facebook/Zalo, biên nhận chuyển khoản hoặc ảnh sao kê. Ảnh chỉ được gửi xử
-                  lý tạm thời để AI trích xuất thông tin và tự động tra cứu DOSafe (47 ngân hàng NAPAS), hoàn toàn không
-                  lưu lại trên máy chủ hay cơ sở dữ liệu theo Nghị định 13/2023.
+                  lý tạm thời để trích xuất thông tin và đối chiếu cảnh báo, hoàn toàn không lưu lại trên máy chủ hay cơ
+                  sở dữ liệu.
                 </InfoTip>
               </div>
             </div>
@@ -488,115 +648,20 @@ export function ImageDropzoneScanner({
               type="button"
               variant="primary"
               size="lg"
-              disabled={scanning}
-              aria-busy={scanning}
+              disabled={scanner.scanning}
+              aria-busy={scanner.scanning}
               onClick={() => fileInputRef.current?.click()}
               className="min-h-11 max-sm:w-full"
               data-image-scan-pick
             >
               <SparkIcon width={20} height={20} />
-              {scanning ? "Đang quét ảnh..." : selectedFileMeta ? "Chọn ảnh khác" : "Chọn ảnh để quét"}
+              {scanner.scanning ? "Đang quét ảnh..." : scanner.selectedFileMeta ? "Chọn ảnh khác" : "Chọn ảnh để quét"}
             </Button>
-
-            {scanning && (
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={resetScanner}
-                className="min-h-11 max-sm:w-full"
-                data-image-scan-cancel
-              >
-                Hủy quét
-              </Button>
-            )}
           </div>
         </div>
-
-        {/* Ephemeral Preview Strip */}
-        {(previewUrl || selectedFileMeta) && (
-          <div className="mt-6 flex flex-col gap-4 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-center gap-4">
-              {previewUrl && (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  src={previewUrl}
-                  alt="Xem trước ảnh chụp đang chọn trên trình duyệt"
-                  className="size-20 shrink-0 rounded border border-border bg-raised object-cover"
-                  data-image-scan-preview
-                />
-              )}
-              <div className="min-w-0 space-y-1">
-                <p className="truncate text-sm font-semibold text-fg">
-                  {selectedFileMeta?.name ?? "Ảnh chụp màn hình"}
-                </p>
-                <p className="text-sm text-muted tabular-nums">
-                  {selectedFileMeta?.sizeLabel ? `${selectedFileMeta.sizeLabel} · ` : ""}
-                  Ảnh xem trước tạm thời ngay trên trình duyệt (không lưu trữ)
-                </p>
-                {scanning && (
-                  <p
-                    role="status"
-                    aria-live="polite"
-                    className="flex items-center gap-2 text-sm font-semibold text-primary"
-                    data-image-scan-loading
-                  >
-                    <ShieldIcon width={16} height={16} className="shrink-0" />
-                    <span>Đang trích xuất ảnh &amp; đối chiếu DOSafe...</span>
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {!scanning && (
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={resetScanner}
-                className="min-h-11 shrink-0 max-sm:w-full"
-                data-image-scan-clear
-              >
-                Xóa ảnh xem trước
-              </Button>
-            )}
-          </div>
-        )}
       </div>
 
-      {error && (
-        <Callout tone={error.tone} role="alert" title={error.title} data-image-scan-error>
-          <p className="max-w-[68ch] text-sm text-fg">{error.message}</p>
-          {error.showManualFallback && (
-            <div className="pt-2">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={onSwitchToManual}
-                className="min-h-11 max-sm:w-full"
-                data-image-scan-manual-fallback
-              >
-                Chuyển sang kiểm tra SĐT / STK thủ công
-              </Button>
-            </div>
-          )}
-        </Callout>
-      )}
-
-      {!error && infoNotice && (
-        <Callout tone="info" role="status" title="Ảnh chưa có dữ liệu quyên góp rõ ràng" data-image-scan-empty>
-          <p className="max-w-[68ch] text-sm text-fg">{infoNotice}</p>
-          <div className="pt-2">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={onSwitchToManual}
-              className="min-h-11 max-sm:w-full"
-              data-image-scan-manual-fallback
-            >
-              Nhập SĐT / STK thủ công
-            </Button>
-          </div>
-        </Callout>
-      )}
+      <ImageScanFeedbackStrip scanner={scanner} onSwitchToManual={onSwitchToManual} />
     </div>
   )
 }

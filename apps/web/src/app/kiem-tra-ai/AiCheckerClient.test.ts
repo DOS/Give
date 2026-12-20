@@ -14,6 +14,8 @@ import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
 import { AiCheckerClient } from "./AiCheckerClient"
 import {
+  classifyTrafficLightVerdict,
+  detectSmartCheckerInput,
   extractGiveCampaignSlug,
   formatRetryAfterVi,
   type PublicAiCheckAction,
@@ -44,14 +46,18 @@ afterEach(() => {
   restorePolyfills()
 })
 
-function switchTab(tabValue: "scan" | "campaign" | "manual") {
-  const tab = container.querySelector<HTMLButtonElement>(`[data-checker-tab="${tabValue}"]`)!
-  expect(tab).not.toBeNull()
+function setControlValue(el: HTMLTextAreaElement | HTMLInputElement | HTMLSelectElement, value: string) {
+  const proto =
+    el instanceof HTMLTextAreaElement
+      ? HTMLTextAreaElement.prototype
+      : el instanceof HTMLSelectElement
+        ? HTMLSelectElement.prototype
+        : HTMLInputElement.prototype
+  const descriptor = Object.getOwnPropertyDescriptor(proto, "value")
   act(() => {
-    tab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
-    tab.click()
+    descriptor?.set?.call(el, value)
+    el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }))
   })
-  return tab
 }
 
 function makeSampleReport(overrides: Partial<ScreeningReport> = {}): ScreeningReport {
@@ -158,6 +164,142 @@ function makeSampleReport(overrides: Partial<ScreeningReport> = {}): ScreeningRe
   }
 }
 
+function makeVerifiedTransparentReport(): ScreeningReport {
+  return makeSampleReport({
+    overallScore: 6,
+    riskLevel: "low",
+    trustLabelVi: "Tín hiệu minh bạch ổn định",
+    summaryVi: "Các lớp kiểm tra chính cho thấy tín hiệu minh bạch ổn định.",
+    pillars: {
+      phone: {
+        pillar: "phone",
+        labelVi: "Số điện thoại",
+        score: 0,
+        level: "low",
+        checked: true,
+        signals: [
+          {
+            id: "phone-valid-vn-carrier",
+            pillar: "phone",
+            severity: "pass",
+            titleVi: "Định dạng số điện thoại Việt Nam hợp lệ",
+            detailVi: "Khớp thuê bao di động Việt Nam.",
+            source: "rules",
+          },
+        ],
+      },
+      bank_account: {
+        pillar: "bank_account",
+        labelVi: "Tài khoản nhận tiền",
+        score: 0,
+        level: "low",
+        checked: true,
+        signals: [
+          {
+            id: "bank-holder-name-match",
+            pillar: "bank_account",
+            severity: "pass",
+            titleVi: "Tên chủ tài khoản trùng khớp tên pháp lý người tổ chức",
+            detailVi: "Khớp hoàn toàn sau khi chuẩn hóa dấu.",
+            source: "rules",
+          },
+        ],
+      },
+      organizer: {
+        pillar: "organizer",
+        labelVi: "Người tổ chức",
+        score: 0,
+        level: "low",
+        checked: true,
+        signals: [
+          {
+            id: "organizer-verified",
+            pillar: "organizer",
+            severity: "pass",
+            titleVi: "Người tổ chức đã xác minh danh tính trên Give",
+            detailVi: "Đã hoàn tất quy trình xác minh pháp lý.",
+            source: "rules",
+          },
+          {
+            id: "organizer-statement-fresh",
+            pillar: "organizer",
+            severity: "pass",
+            titleVi: "Sao kê ngân hàng được cập nhật gần đây",
+            detailVi: "Cập nhật trong vòng 14 ngày.",
+            source: "give_db",
+          },
+        ],
+      },
+      campaign_content: {
+        pillar: "campaign_content",
+        labelVi: "Nội dung & Nghị định 93",
+        score: 0,
+        level: "low",
+        checked: true,
+        signals: [],
+      },
+    },
+    dosafe: { status: "skipped", verdicts: [] },
+    ai: { status: "skipped", decree93Gaps: [], recommendedChecksVi: [] },
+  })
+}
+
+function makeInsufficientDataReport(overrides: Partial<ScreeningReport> = {}): ScreeningReport {
+  return makeSampleReport({
+    overallScore: 0,
+    riskLevel: "low",
+    trustLabelVi: "Tín hiệu minh bạch ổn định",
+    summaryVi: "Chưa ghi nhận cảnh báo.",
+    pillars: {
+      phone: {
+        pillar: "phone",
+        labelVi: "Số điện thoại",
+        score: 0,
+        level: "low",
+        checked: true,
+        signals: [
+          {
+            id: "phone-valid-vn-carrier",
+            pillar: "phone",
+            severity: "pass",
+            titleVi: "Định dạng số điện thoại Việt Nam hợp lệ",
+            detailVi: "Khớp thuê bao di động Việt Nam.",
+            source: "rules",
+          },
+          {
+            id: "phone-dosafe-clean",
+            pillar: "phone",
+            severity: "pass",
+            titleVi: "Chưa ghi nhận cảnh báo lừa đảo trên DOSafe",
+            detailVi: "Không thấy báo cáo trùng khớp.",
+            source: "dosafe",
+          },
+        ],
+      },
+      bank_account: {
+        pillar: "bank_account",
+        labelVi: "Tài khoản nhận tiền",
+        score: 0,
+        level: "low",
+        checked: false,
+        signals: [],
+      },
+      organizer: { pillar: "organizer", labelVi: "Người tổ chức", score: 0, level: "low", checked: false, signals: [] },
+      campaign_content: {
+        pillar: "campaign_content",
+        labelVi: "Nội dung",
+        score: 0,
+        level: "low",
+        checked: false,
+        signals: [],
+      },
+    },
+    dosafe: { status: "ok", verdicts: [] },
+    ai: { status: "skipped", decree93Gaps: [], recommendedChecksVi: [] },
+    ...overrides,
+  })
+}
+
 function makeSampleImageScanResponse(): ImageScanResponse {
   return {
     ok: true,
@@ -186,7 +328,7 @@ function makeSampleImageScanResponse(): ImageScanResponse {
   }
 }
 
-describe("checker-shared helpers", () => {
+describe("checker-shared helpers (DOS/Give#1034)", () => {
   it("extracts valid Give campaign slugs and rejects untrusted hosts", () => {
     expect(extractGiveCampaignSlug("https://give.vn/chien-dich/hoc-bong-2026")).toBe("hoc-bong-2026")
     expect(extractGiveCampaignSlug("https://www.give.vn/chien-dich/hoc-bong-2026/?ref=fb#top")).toBe("hoc-bong-2026")
@@ -204,11 +346,140 @@ describe("checker-shared helpers", () => {
     expect(formatRetryAfterVi(45)).toBe("45 giây")
     expect(formatRetryAfterVi(125)).toBe("3 phút")
   })
+
+  it("auto-detects links, VN phones, bare bank accounts (revealing bank selector), bank-prefixed accounts, and free text", () => {
+    // Give campaign link
+    const giveUrl = detectSmartCheckerInput("https://give.vn/chien-dich/hoc-bong-2026")
+    expect(giveUrl.kind).toBe("give_campaign")
+    expect(giveUrl.campaignSlug).toBe("hoc-bong-2026")
+    expect(giveUrl.needsBankSelector).toBe(false)
+    expect(giveUrl.echoVi).toContain("chiến dịch Give.vn")
+
+    // External Facebook / Telegram / web links — never reveal bank selector
+    const fbUrl = detectSmartCheckerInput("https://facebook.com/keu-goi-tu-thien")
+    expect(fbUrl.kind).toBe("url")
+    expect(fbUrl.needsBankSelector).toBe(false)
+    expect(fbUrl.echoVi).toBe("Đang kiểm tra: đường dẫn Facebook")
+
+    const tgUrl = detectSmartCheckerInput("t.me/charity_group")
+    expect(tgUrl.kind).toBe("url")
+    expect(tgUrl.normalizedUrl).toBe("https://t.me/charity_group")
+    expect(tgUrl.needsBankSelector).toBe(false)
+    expect(tgUrl.echoVi).toBe("Đang kiểm tra: đường dẫn Telegram")
+
+    const webUrl = detectSmartCheckerInput("https://example.org/bai-viet/123")
+    expect(webUrl.kind).toBe("url")
+    expect(webUrl.needsBankSelector).toBe(false)
+    expect(webUrl.echoVi).toContain("đường dẫn bài đăng")
+
+    // VN mobile phone — masked echo, never reveals bank selector
+    const phone = detectSmartCheckerInput("0901 234 545")
+    expect(phone.kind).toBe("phone")
+    expect(phone.normalizedPhone).toBe("0901234545")
+    expect(phone.needsBankSelector).toBe(false)
+    expect(phone.echoVi).toBe("Đang kiểm tra: SĐT 090***45")
+
+    const phoneIntl = detectSmartCheckerInput("+84 912.345.678")
+    expect(phoneIntl.kind).toBe("phone")
+    expect(phoneIntl.normalizedPhone).toBe("0912345678")
+    expect(phoneIntl.echoVi).toBe("Đang kiểm tra: SĐT 091***78")
+
+    // Bare bank account number — reveals bank selector & updates echo once bank selected
+    const bareBank = detectSmartCheckerInput("19034567891234")
+    expect(bareBank.kind).toBe("bank_account")
+    expect(bareBank.accountNumber).toBe("19034567891234")
+    expect(bareBank.needsBankSelector).toBe(true)
+    expect(bareBank.echoVi).toContain("số tài khoản …1234")
+
+    const bareBankWithSelected = detectSmartCheckerInput("19034567891234", "970416")
+    expect(bareBankWithSelected.kind).toBe("bank_account")
+    expect(bareBankWithSelected.bankBin).toBe("970416")
+    expect(bareBankWithSelected.needsBankSelector).toBe(true)
+    expect(bareBankWithSelected.echoVi).toBe("Đang kiểm tra: số tài khoản ACB …1234")
+
+    // Bank name + account number in text — auto-resolves bank BIN directly
+    const prefixedBank = detectSmartCheckerInput("ACB 19034567891234")
+    expect(prefixedBank.kind).toBe("bank_account")
+    expect(prefixedBank.bankBin).toBe("970416")
+    expect(prefixedBank.accountNumber).toBe("19034567891234")
+    expect(prefixedBank.needsBankSelector).toBe(false)
+    expect(prefixedBank.echoVi).toBe("Đang kiểm tra: số tài khoản ACB …1234")
+
+    // Explicit STK prefix preserves bank_account even for 09... 10-digit account numbers
+    const stkPrefix = detectSmartCheckerInput("STK 0912345678")
+    expect(stkPrefix.kind).toBe("bank_account")
+    expect(stkPrefix.needsBankSelector).toBe(true)
+
+    // Free-text campaign callout — never reveals bank selector
+    const freeText = detectSmartCheckerInput("Mọi người ơi chuyển khoản gấp giúp bé mổ tim hôm nay nhé")
+    expect(freeText.kind).toBe("text")
+    expect(freeText.needsBankSelector).toBe(false)
+    expect(freeText.echoVi).toBe("Đang kiểm tra: nội dung bài kêu gọi")
+  })
+
+  it("enforces the critical Traffic-Light safety rule: insufficient/unverified/degraded data ALWAYS returns neutral grey, NEVER green", () => {
+    // 1. Unknown phone not in scam list (only 1 pillar checked, zero verified identity) -> MUST be neutral
+    const singleUnknownPhone = classifyTrafficLightVerdict(makeInsufficientDataReport())
+    expect(singleUnknownPhone.tone).toBe("neutral")
+    expect(singleUnknownPhone.badgeTone).toBe("neutral")
+    expect(singleUnknownPhone.headlineVi).toBe("Chưa đủ dữ liệu để kết luận")
+
+    // 2. Zero checked pillars -> MUST be neutral
+    const zeroChecked = classifyTrafficLightVerdict(
+      makeInsufficientDataReport({
+        pillars: {
+          phone: { pillar: "phone", labelVi: "SĐT", score: 0, level: "low", checked: false, signals: [] },
+          bank_account: { pillar: "bank_account", labelVi: "TK", score: 0, level: "low", checked: false, signals: [] },
+          organizer: { pillar: "organizer", labelVi: "TC", score: 0, level: "low", checked: false, signals: [] },
+          campaign_content: {
+            pillar: "campaign_content",
+            labelVi: "ND",
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+        },
+        dosafe: { status: "skipped", verdicts: [] },
+      })
+    )
+    expect(zeroChecked.tone).toBe("neutral")
+    expect(zeroChecked.headlineVi).toBe("Chưa đủ dữ liệu để kết luận")
+
+    // 3. Degraded DOSafe (unavailable / rate_limited) even on verified low-risk -> MUST be neutral
+    const degraded = classifyTrafficLightVerdict({
+      ...makeVerifiedTransparentReport(),
+      dosafe: { status: "unavailable", verdicts: [] },
+    })
+    expect(degraded.tone).toBe("neutral")
+    expect(degraded.headlineVi).toBe("Chưa đủ dữ liệu để kết luận")
+
+    // 4. Verified multi-pillar transparent report -> green (`safe`)
+    const verifiedSafe = classifyTrafficLightVerdict(makeVerifiedTransparentReport())
+    expect(verifiedSafe.tone).toBe("safe")
+    expect(verifiedSafe.badgeTone).toBe("brand")
+    expect(verifiedSafe.reasonsVi.length).toBeGreaterThanOrEqual(1)
+    expect(verifiedSafe.reasonsVi.length).toBeLessThanOrEqual(3)
+
+    // 5. Suspicious / critical report -> red (`danger`), top 3 bullets free of internal jargon
+    const danger = classifyTrafficLightVerdict(makeSampleReport())
+    expect(danger.tone).toBe("danger")
+    expect(danger.badgeTone).toBe("danger")
+    expect(danger.reasonsVi).toHaveLength(3)
+    const internalJargonRe = /DOSafe|Give DB|Nghị định 93|4 lớp/i
+    expect(danger.headlineVi).not.toMatch(internalJargonRe)
+    expect(danger.guidanceVi).not.toMatch(internalJargonRe)
+    for (const reason of [...danger.reasonsVi, ...verifiedSafe.reasonsVi, ...singleUnknownPhone.reasonsVi]) {
+      expect(reason).not.toMatch(internalJargonRe)
+    }
+  })
 })
 
-describe("AiCheckerClient interactive behavior (DOS/Give#555, DOS/Give#616)", () => {
-  it("renders 3 accessible tabs, 47-bank selector, honeypot, and triggers synthetic demo preset", async () => {
+describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () => {
+  it("renders Zalo-style 1-box input, reveals bank picker ONLY for bare bank accounts, submits normalized payloads, and renders Traffic-Light verdict + collapsed details", async () => {
+    const receivedFormDatas: FormData[] = []
     const actionMock = vi.fn<PublicAiCheckAction>(async (_prev, formData) => {
+      receivedFormDatas.push(formData)
       const presetId = formData.get("presetId")
       if (presetId === "suspicious_sample") {
         return {
@@ -219,17 +490,20 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555, DOS/Give#616)", ()
           submittedAt: 1001,
         } satisfies PublicAiCheckResult
       }
+      if (presetId === "transparent_sample") {
+        return {
+          ok: true,
+          status: "demo",
+          presetId: "transparent_sample",
+          report: makeVerifiedTransparentReport(),
+          submittedAt: 1002,
+        } satisfies PublicAiCheckResult
+      }
       return {
         ok: true,
-        status: "demo",
-        presetId: "transparent_sample",
-        report: makeSampleReport({
-          overallScore: 8,
-          riskLevel: "low",
-          trustLabelVi: "Tín hiệu minh bạch ổn định",
-          dosafe: { status: "skipped", verdicts: [] },
-        }),
-        submittedAt: 1002,
+        status: "completed",
+        report: makeInsufficientDataReport(),
+        submittedAt: 1003,
       } satisfies PublicAiCheckResult
     })
 
@@ -237,13 +511,8 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555, DOS/Give#616)", ()
       root.render(createElement(AiCheckerClient, { action: actionMock }))
     })
 
-    // 3 tabs present with Scan tab active by default
-    expect(container.querySelector('[data-checker-tab="scan"]')?.textContent).toContain("Quét ảnh bài đăng / chứng từ")
-    expect(container.querySelector('[data-checker-tab="campaign"]')?.textContent).toContain("Kiểm tra chiến dịch Give")
-    expect(container.querySelector('[data-checker-tab="manual"]')?.textContent).toContain("Nhập SĐT / STK / nội dung")
-    expect(container.querySelector("[data-image-scan-dropzone]")).not.toBeNull()
-
-    // Strictly 1 primary button in the workspace on scan tab
+    // Zero old 3-tab strip; strictly 1 primary button; zero nested cards
+    expect(container.querySelector("[data-checker-tab]")).toBeNull()
     expect(container.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(container.querySelectorAll(".card .card")).toHaveLength(0)
 
@@ -253,21 +522,57 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555, DOS/Give#616)", ()
     expect(honeypot).not.toBeNull()
     expect(honeypot?.tabIndex).toBe(-1)
 
-    // Switch to manual tab and confirm bank selector covers all 47 NAPAS BINs + still 1 primary button
-    const manualTab = switchTab("manual")
-    expect(manualTab.getAttribute("aria-selected")).toBe("true")
-    expect(container.querySelectorAll(".btn-primary")).toHaveLength(1)
+    const smartTextarea = container.querySelector<HTMLTextAreaElement>("[data-smart-input]")!
+    expect(smartTextarea).not.toBeNull()
 
-    const bankSelect = container.querySelector<HTMLSelectElement>('select[name="bankBin"]')!
-    expect(bankSelect).not.toBeNull()
-    const optionValues = Array.from(bankSelect.options)
+    // 1. Typing a Facebook URL shows echo and does NOT reveal bank picker
+    setControlValue(smartTextarea, "https://facebook.com/keu-goi-khan")
+    expect(container.querySelector('[data-smart-detection-echo="url"]')?.textContent).toContain("đường dẫn Facebook")
+    expect(container.querySelector("[data-smart-bank-picker]")).toBeNull()
+
+    // 2. Typing a VN phone number shows masked echo and does NOT reveal bank picker
+    setControlValue(smartTextarea, "0901234545")
+    expect(container.querySelector('[data-smart-detection-echo="phone"]')?.textContent).toContain("SĐT 090***45")
+    expect(container.querySelector("[data-smart-bank-picker]")).toBeNull()
+
+    // 3. Typing a bare bank account reveals the 47-bank selector!
+    setControlValue(smartTextarea, "19034567891234")
+    expect(container.querySelector('[data-smart-detection-echo="bank_account"]')?.textContent).toContain("…1234")
+    const smartBankSelect = container.querySelector<HTMLSelectElement>("[data-smart-bank-picker] select")!
+    expect(smartBankSelect).not.toBeNull()
+    const optionValues = Array.from(smartBankSelect.options)
       .map((opt) => opt.value)
       .filter(Boolean)
     expect(optionValues.length).toBe(Object.keys(VN_BANK_BIN_TO_DOSAFE_CODE).length)
     expect(optionValues).toContain("970436")
-    expect(optionValues).toContain("970422")
+    expect(optionValues).toContain("970416")
 
-    // Trigger 1-tap suspicious synthetic demo preset
+    // Selecting ACB updates live echo to "Đang kiểm tra: số tài khoản ACB …1234"
+    setControlValue(smartBankSelect, "970416")
+    expect(container.querySelector('[data-smart-detection-echo="bank_account"]')?.textContent).toBe(
+      "Đang kiểm tra: số tài khoản ACB …1234"
+    )
+
+    // Submitting sends normalized accountNumber + bankBin and renders NEUTRAL grey verdict (NEVER green) for insufficient data
+    const submitBtn = container.querySelector<HTMLButtonElement>("[data-submit-check]")!
+    await act(async () => {
+      submitBtn.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
+      )
+    })
+
+    expect(receivedFormDatas).toHaveLength(1)
+    expect(receivedFormDatas[0].get("mode")).toBe("manual")
+    expect(receivedFormDatas[0].get("accountNumber")).toBe("19034567891234")
+    expect(receivedFormDatas[0].get("bankBin")).toBe("970416")
+
+    const neutralVerdict = container.querySelector('[data-traffic-light-verdict="neutral"]')!
+    expect(neutralVerdict).not.toBeNull()
+    expect(neutralVerdict.textContent).toContain("Chưa đủ dữ liệu để kết luận")
+    expect(neutralVerdict.textContent).toContain("Đã kiểm tra: số tài khoản ACB …1234")
+    expect(neutralVerdict.className).not.toContain("bg-primary-soft")
+
+    // Trigger subtle suspicious demo chip below the smart box
     const suspiciousBtn = container.querySelector<HTMLButtonElement>('[data-demo-preset="suspicious_sample"]')!
     expect(suspiciousBtn.className).toContain("min-h-11")
     await act(async () => {
@@ -276,35 +581,37 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555, DOS/Give#616)", ()
       )
     })
 
-    expect(actionMock).toHaveBeenCalledTimes(1)
-    expect(container.querySelector("[data-screening-report]")).not.toBeNull()
+    const dangerVerdict = container.querySelector('[data-traffic-light-verdict="danger"]')!
+    expect(dangerVerdict).not.toBeNull()
+    expect(dangerVerdict.querySelector("[data-verdict-headline]")?.textContent).not.toMatch(
+      /DOSafe|Give DB|Nghị định 93|4 lớp/i
+    )
+    expect(dangerVerdict.querySelectorAll("[data-verdict-reasons] li")).toHaveLength(3)
     expect(container.querySelector("[data-demo-banner]")).not.toBeNull()
     expect(container.querySelector("[data-open-verification-card]")).not.toBeNull()
-    expect(container.querySelector('[data-overall-risk-badge="critical"]')?.textContent).toContain(
-      "Cảnh báo nghiêm trọng"
-    )
-    expect(container.querySelector("[data-overall-score]")?.textContent).toBe("84/100")
-    expect(container.querySelector("[data-overall-score]")?.className).toContain("tabular-nums")
 
-    // DOSafe verdicts rendered with masked entity ID, cluster badge, sources & categories
-    const dosafeSection = container.querySelector('[data-dosafe-status="ok"]')!
+    // Full 4-pillar technical breakdown is collapsed inside a native <details>
+    const breakdownDetails = container.querySelector<HTMLDetailsElement>("[data-technical-breakdown]")!
+    expect(breakdownDetails).not.toBeNull()
+    expect(breakdownDetails.open).toBe(false)
+    expect(breakdownDetails.querySelector("summary")?.textContent).toContain("Xem chi tiết 4 lớp kiểm tra")
+    expect(breakdownDetails.querySelector("[data-overall-score]")?.textContent).toBe("84/100")
+
+    // Inside breakdown: DOSafe verdicts, AI synthesis, 4 pillars, safe https link, blocked javascript: link
+    const dosafeSection = breakdownDetails.querySelector('[data-dosafe-status="ok"]')!
     expect(dosafeSection.textContent).toContain("****8899")
     expect(dosafeSection.textContent).toContain("Liên kết cụm cảnh báo")
     expect(dosafeSection.textContent).toContain("DOSafe Community")
     expect(dosafeSection.textContent).toContain("charity_impersonation")
 
-    // AI synthesis Decree 93 gaps & recommended human checks
-    const aiSection = container.querySelector('[data-ai-synthesis="ok"]')!
+    const aiSection = breakdownDetails.querySelector('[data-ai-synthesis="ok"]')!
     expect(aiSection.textContent).toContain("tối đa 90 ngày")
     expect(aiSection.textContent).toContain("Yêu cầu sao kê tài khoản riêng")
 
-    // 4 Pillar rows rendered
-    expect(container.querySelectorAll("[data-pillar-row]")).toHaveLength(4)
-    expect(container.textContent).toContain("inbox nhận stk nhanh kẻo không kịp")
-
-    // Safe evidence URL rendered for https://, unsafe javascript: URL blocked
-    expect(container.querySelector('a[href="https://dosafe.vn/report/demo"]')).not.toBeNull()
-    expect(container.querySelector('a[href^="javascript:"]')).toBeNull()
+    expect(breakdownDetails.querySelectorAll("[data-pillar-row]")).toHaveLength(4)
+    expect(breakdownDetails.textContent).toContain("inbox nhận stk nhanh kẻo không kịp")
+    expect(breakdownDetails.querySelector('a[href="https://dosafe.vn/report/demo"]')).not.toBeNull()
+    expect(breakdownDetails.querySelector('a[href^="javascript:"]')).toBeNull()
 
     // Zero nested cards and zero raw Tailwind palette classes even after rendering full report
     expect(container.querySelectorAll(".card .card")).toHaveLength(0)
@@ -313,7 +620,7 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555, DOS/Give#616)", ()
     )
   })
 
-  it("uploads/pastes a PNG to POST /api/ai-checker/scan-image, renders masked extraction + report, prefills manual tab, and opens VerificationCardModal", async () => {
+  it("uploads/pastes a PNG to POST /api/ai-checker/scan-image, renders masked extraction + verdict, prefills advanced details, and opens VerificationCardModal", async () => {
     const sampleScan = makeSampleImageScanResponse()
     const fetchMock = vi.fn<typeof fetch>(async () => {
       return new Response(JSON.stringify(sampleScan), {
@@ -339,7 +646,7 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555, DOS/Give#616)", ()
       root.render(createElement(AiCheckerClient, { action: noopAction }))
     })
 
-    // Simulate pasting a PNG image on window while scan tab is active
+    // Simulate pasting a PNG image on window
     const pngFile = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "fb-post.png", { type: "image/png" })
     const pasteEvent = new Event("paste", { bubbles: true, cancelable: true })
     Object.defineProperty(pasteEvent, "clipboardData", {
@@ -362,7 +669,7 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555, DOS/Give#616)", ()
     const sentImage = (requestInit?.body as FormData).get("image")
     expect(sentImage).toBeInstanceOf(File)
 
-    // Verify truthful plain-Vietnamese Decree 13 banner, InfoTip, and browser preview strip with zero RAM/PII/Web Crypto jargon (DOS/Give#839)
+    // Verify privacy banner, preview image, and zero jargon
     const decree13Banner = container.querySelector("[data-decree-13-banner]")!
     expect(decree13Banner).not.toBeNull()
     expect(decree13Banner.textContent).toContain("Xử lý tạm thời để phân tích, không lưu trữ")
@@ -371,7 +678,8 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555, DOS/Give#616)", ()
     expect(previewImg).not.toBeNull()
     expect(previewImg.alt).toBe("Xem trước ảnh chụp đang chọn trên trình duyệt")
     expect(container.textContent).toContain("Ảnh xem trước tạm thời ngay trên trình duyệt (không lưu trữ)")
-    const renderedScannerCopy = [
+
+    const renderedCopy = [
       container.textContent ?? "",
       ...Array.from(container.querySelectorAll("[aria-label], [alt], [placeholder], [title]")).flatMap((el) => [
         el.getAttribute("aria-label") ?? "",
@@ -380,19 +688,18 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555, DOS/Give#616)", ()
         el.getAttribute("title") ?? "",
       ]),
     ].join(" ")
-    expect(renderedScannerCopy).not.toMatch(
+    expect(renderedCopy).not.toMatch(
       /(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])|zero-PII|Web\s*Crypto|UTF-8\s*BOM/iu
     )
 
-    // Verify extracted Decree 13 summary card + visual red flags + full 4-layer report
+    // Verify extracted Decree 13 summary card + visual red flags + Traffic-Light verdict
     const extractionCard = container.querySelector("[data-image-extraction-card]")!
     expect(extractionCard).not.toBeNull()
-    expect(extractionCard.textContent).toContain("Thông tin AI trích xuất từ ảnh (đã che theo Nghị định 13)")
     expect(extractionCard.textContent).toContain("09****678")
     expect(extractionCard.textContent).toContain("****0123")
     expect(extractionCard.textContent).toContain("Techcombank")
     expect(extractionCard.textContent).toContain("970407")
-    // Raw unmasked PII MUST NEVER appear inside the displayed extraction card
+    // Raw unmasked phone/account MUST NEVER appear inside the displayed extraction card
     expect(extractionCard.textContent).not.toContain("0912345678")
     expect(extractionCard.textContent).not.toContain("19034567890123")
 
@@ -400,7 +707,7 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555, DOS/Give#616)", ()
     expect(redFlags).not.toBeNull()
     expect(redFlags.textContent).toContain("Phông chữ số tiền trên ảnh có dấu hiệu lệch")
 
-    expect(container.querySelector("[data-screening-report]")).not.toBeNull()
+    expect(container.querySelector('[data-traffic-light-verdict="danger"]')).not.toBeNull()
     expect(container.querySelector("[data-overall-score]")?.textContent).toBe("84/100")
 
     // Open VerificationCardModal and verify Decree 13 masked Zalo caption copy + PNG export button
@@ -434,13 +741,14 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555, DOS/Give#616)", ()
       closeBtn.click()
     })
 
-    // Click "Chỉnh sửa & kiểm tra lại thủ công" and confirm manual fields are pre-filled in RAM
+    // Click "Chỉnh sửa & kiểm tra lại thủ công" and confirm advanced <details> opens with prefilled values
     const editManualBtn = container.querySelector<HTMLButtonElement>("[data-edit-extracted-manual]")!
     act(() => {
       editManualBtn.click()
     })
 
-    expect(container.querySelector('[data-checker-tab="manual"]')?.getAttribute("aria-selected")).toBe("true")
+    const advDetails = container.querySelector<HTMLDetailsElement>("[data-advanced-details]")!
+    expect(advDetails.open).toBe(true)
     expect(container.querySelector<HTMLInputElement>('input[name="phone"]')?.value).toBe("0912345678")
     expect(container.querySelector<HTMLSelectElement>('select[name="bankBin"]')?.value).toBe("970407")
     expect(container.querySelector<HTMLInputElement>('input[name="accountNumber"]')?.value).toBe("19034567890123")
@@ -454,7 +762,7 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555, DOS/Give#616)", ()
     expect(container.querySelector<HTMLInputElement>('input[name="goalAmountVnd"]')?.value).toBe("50000000")
   })
 
-  it("handles 503 AI_UNAVAILABLE and 429 RATE_LIMITED scan errors with 1-tap manual fallback", async () => {
+  it("handles 503 AI_UNAVAILABLE and 429 RATE_LIMITED scan errors with 1-tap advanced details fallback", async () => {
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(
@@ -502,7 +810,7 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555, DOS/Give#616)", ()
     expect(err503).not.toBeNull()
     expect(err503.textContent).toContain("Dịch vụ quét ảnh AI tạm thời chưa sẵn sàng")
 
-    // 429 error + click manual fallback button
+    // 429 error + click manual fallback button opens advanced <details>
     const file2 = new File([new Uint8Array([0xff, 0xd8, 0xff])], "receipt2.jpg", { type: "image/jpeg" })
     Object.defineProperty(fileInput, "files", { value: [file2], configurable: true })
     await act(async () => {
@@ -515,10 +823,10 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555, DOS/Give#616)", ()
     act(() => {
       fallbackBtn.click()
     })
-    expect(container.querySelector('[data-checker-tab="manual"]')?.getAttribute("aria-selected")).toBe("true")
+    expect(container.querySelector<HTMLDetailsElement>("[data-advanced-details]")?.open).toBe(true)
   })
 
-  it("renders rate-limited and field validation alerts cleanly inside the polite live region", async () => {
+  it("renders rate-limited alerts cleanly inside the polite live region", async () => {
     const rateLimitedAction = vi.fn<PublicAiCheckAction>(async () => ({
       ok: false,
       status: "rate_limited",
@@ -532,7 +840,9 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555, DOS/Give#616)", ()
       root.render(createElement(AiCheckerClient, { action: rateLimitedAction }))
     })
 
-    switchTab("campaign")
+    const smartTextarea = container.querySelector<HTMLTextAreaElement>("[data-smart-input]")!
+    setControlValue(smartTextarea, "https://give.vn/chien-dich/hoc-bong-2026")
+
     const submitBtn = container.querySelector<HTMLButtonElement>("[data-submit-check]")!
     await act(async () => {
       submitBtn.form?.dispatchEvent(
@@ -546,14 +856,13 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555, DOS/Give#616)", ()
     expect(alertBox?.textContent).toContain("3 phút")
   })
 
-  it("renders non-flagged safe organization DOSafe verdicts with neutral tone, localized label, and caveat note (DOS/Give#1009)", async () => {
+  it("renders non-flagged safe organization verdicts as neutral grey traffic-light and preserves #1009 caveat note inside details", async () => {
     const safeOrgAction = vi.fn<PublicAiCheckAction>(async () => ({
       ok: true,
       status: "completed",
-      report: makeSampleReport({
+      report: makeInsufficientDataReport({
         overallScore: 15,
         riskLevel: "low",
-        trustLabelVi: "Tín hiệu minh bạch ổn định",
         dosafe: {
           status: "ok",
           verdicts: [
@@ -578,7 +887,9 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555, DOS/Give#616)", ()
       root.render(createElement(AiCheckerClient, { action: safeOrgAction }))
     })
 
-    switchTab("campaign")
+    const smartTextarea = container.querySelector<HTMLTextAreaElement>("[data-smart-input]")!
+    setControlValue(smartTextarea, "Công ty TNHH DOS")
+
     const submitBtn = container.querySelector<HTMLButtonElement>("[data-submit-check]")!
     await act(async () => {
       submitBtn.form?.dispatchEvent(
@@ -586,6 +897,13 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555, DOS/Give#616)", ()
       )
     })
 
+    // Top-level verdict MUST be neutral grey ("Chưa đủ dữ liệu để kết luận"), NEVER green!
+    const verdictCard = container.querySelector('[data-traffic-light-verdict="neutral"]')!
+    expect(verdictCard).not.toBeNull()
+    expect(verdictCard.textContent).toContain("Chưa đủ dữ liệu để kết luận")
+    expect(verdictCard.innerHTML).not.toContain("bg-primary-soft")
+
+    // Inside technical breakdown details, #1009 organization caveat & neutral tone remain intact
     const verdictRow = container.querySelector("[data-dosafe-verdict]")!
     expect(verdictRow).not.toBeNull()
     expect(verdictRow.textContent).toContain("Tên tổ chức (nhập tay)")
