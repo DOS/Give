@@ -502,20 +502,87 @@ function parseOrgName(raw: string | null | undefined): NormalizedOrgName | null 
   }
 }
 
-function computeMultisetOverlap(a: readonly string[], b: readonly string[]): number {
+interface MultisetOverlapResult {
+  overlap: number
+  sharedCounts: Map<string, number>
+}
+
+function computeMultisetOverlap(a: readonly string[], b: readonly string[]): MultisetOverlapResult {
   const counts = new Map<string, number>()
   for (const token of a) {
     counts.set(token, (counts.get(token) ?? 0) + 1)
   }
   let overlap = 0
+  const sharedCounts = new Map<string, number>()
   for (const token of b) {
     const remaining = counts.get(token) ?? 0
     if (remaining > 0) {
       overlap += 1
       counts.set(token, remaining - 1)
+      sharedCounts.set(token, (sharedCounts.get(token) ?? 0) + 1)
     }
   }
-  return overlap
+  return { overlap, sharedCounts }
+}
+
+/** Linear `O(|needle| + |haystack|)` subsequence check. */
+function isTokenSubsequence(needle: readonly string[], haystack: readonly string[]): boolean {
+  let i = 0
+  for (let j = 0; j < haystack.length && i < needle.length; j += 1) {
+    if (haystack[j] === needle[i]) i += 1
+  }
+  return i === needle.length
+}
+
+function projectFirstSharedTokens(tokens: readonly string[], sharedCounts: ReadonlyMap<string, number>): string[] {
+  const remaining = new Map(sharedCounts)
+  const projected: string[] = []
+  for (const token of tokens) {
+    const count = remaining.get(token) ?? 0
+    if (count > 0) {
+      projected.push(token)
+      remaining.set(token, count - 1)
+    }
+  }
+  return projected
+}
+
+/**
+ * Verifies in linear `O(|a| + |b|)` time that the overlapping core tokens
+ * appear in the same relative order in both names so transposed names (e.g.
+ * `"Dương Ánh"` vs `"Ánh Dương"`) cannot qualify for `"strong_match"`.
+ */
+function areOverlappingTokensInOrder(
+  a: readonly string[],
+  b: readonly string[],
+  sharedCounts: ReadonlyMap<string, number>,
+  overlap: number
+): boolean {
+  const filteredA = a.filter((token) => sharedCounts.has(token))
+  const filteredB = b.filter((token) => sharedCounts.has(token))
+
+  if (filteredA.length === overlap && filteredB.length === overlap) {
+    for (let i = 0; i < overlap; i += 1) {
+      if (filteredA[i] !== filteredB[i]) return false
+    }
+    return true
+  }
+
+  if (filteredA.length === overlap) {
+    return isTokenSubsequence(filteredA, filteredB)
+  }
+
+  if (filteredB.length === overlap) {
+    return isTokenSubsequence(filteredB, filteredA)
+  }
+
+  const projectedA = projectFirstSharedTokens(filteredA, sharedCounts)
+  const projectedB = projectFirstSharedTokens(filteredB, sharedCounts)
+  if (projectedA.length !== projectedB.length) return false
+  for (let i = 0; i < projectedA.length; i += 1) {
+    if (projectedA[i] !== projectedB[i]) return false
+  }
+  return true
 }
 
 /**
@@ -575,7 +642,7 @@ export function compareOrgLegalName(
     }
   }
 
-  const overlap = computeMultisetOverlap(declared.coreTokens, official.coreTokens)
+  const { overlap, sharedCounts } = computeMultisetOverlap(declared.coreTokens, official.coreTokens)
   if (overlap === 0) {
     return {
       matchLevel: "mismatch",
@@ -587,8 +654,14 @@ export function compareOrgLegalName(
   const dice = (2 * overlap) / totalCoreTokens
   const minLen = Math.min(declared.coreTokens.length, official.coreTokens.length)
   const containment = overlap / minLen
+  const overlappingInOrder = areOverlappingTokensInOrder(
+    declared.coreTokens,
+    official.coreTokens,
+    sharedCounts,
+    overlap
+  )
 
-  if (!legalFormsConflict && dice >= 0.8 && overlap >= 2) {
+  if (!legalFormsConflict && overlappingInOrder && dice >= 0.8 && overlap >= 2) {
     return {
       matchLevel: "strong_match",
       detailVi: "Tên khai báo khớp mạnh với tên doanh nghiệp chính thức (chỉ khác chi tiết phụ nhỏ).",
@@ -600,7 +673,9 @@ export function compareOrgLegalName(
       matchLevel: "partial_match",
       detailVi: legalFormsConflict
         ? "Tên khai báo chỉ khớp một phần và khác loại hình pháp lý với dữ liệu thuế. Cần kiểm duyệt thủ công."
-        : "Tên khai báo chỉ khớp một phần với tên doanh nghiệp chính thức. Cần kiểm tra xem đây có phải tên viết tắt hay chi nhánh.",
+        : !overlappingInOrder && dice >= 0.8 && overlap >= 2
+          ? "Tên khai báo có các từ trùng khớp nhưng khác thứ tự từ so với tên doanh nghiệp chính thức. Cần kiểm duyệt thủ công để tránh nhầm pháp nhân khác."
+          : "Tên khai báo chỉ khớp một phần với tên doanh nghiệp chính thức. Cần kiểm tra xem đây có phải tên viết tắt hay chi nhánh.",
     }
   }
 

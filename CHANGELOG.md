@@ -12,6 +12,55 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v67 (2026-12-20)
+
+Changes on `dev` since Give v66 (`e3e46019`, honest Vietnamese DOSafe entity
+labels & noisy free-text org filter, 3-Layer Organization Verification engines,
+adoption of `DOS/DOS.Me#3084` self-serve PR gatekeeper & `#3083` pgTAP
+auto-discovery workflow, and Give v66 LIVE docs sync — pure app-layer & docs
+release, `0` new database migrations, `0` new required environment variables,
+`$0` Vercel AI Gateway spend, `7,007/7,007` Vitest tests across `594` files):
+
+- 3-Layer Organization Verification Engines (`#1013` / `#1016`, `3acfc86a`):
+  adds pure client-safe `apps/web/src/lib/org-verification.ts` (Vietnamese
+  10/13-digit MST & public FQDN normalizers blocking IPv4, hex-IPv4, IPv6,
+  `localhost`, and internal TLDs; linear `O(n)` Vietnamese legal-name
+  comparator `compareOrgLegalName()`; Zod schemas & license verification report
+  builder `buildOrgLicenseVerificationReport()`) and `"server-only"` engines
+  under `apps/web/src/server/org-verification/`: Layer 1 VietQR MST lookup
+  (`tax-lookup.ts`, SSRF-locked, `redirect: "error"`, 6s timeout, `<= 64 KiB`
+  bounded read), Layer 2A DNS TXT domain verifier (`domain-dns.ts`, CSPRNG
+  `give-verify-<32-hex>`, `timingSafeEqual`, clean timer cleanup), and Layer 2B
+  DOSafe GPKD/QĐTL forgery verifier (`license-verifier.ts`, `$0` AI Gateway
+  spend, JPEG/PNG/WebP `<= 4 MB` magic-byte check before outbound request),
+  backed by comprehensive unit tests (`org-verification.test.ts`,
+  `tax-lookup.test.ts`, `domain-dns.test.ts`, `license-verifier.test.ts`;
+  `7,007/7,007` Vitest tests across `594` files).
+- Give v66 LIVE Docs Sync (`#1014` / `#1015`, `7d1788dd`): syncs `CHANGELOG.md`
+  and `docs/Platform-Roadmap.md` through Give v66 (`PR #1008`, `8c883cd2`,
+  Vercel `dpl_J6BNx4HcVPZP7FU3SmgEbkcSRHq8`) LIVE on Production
+  (`https://give.vn`) and `#793` closed `done:`.
+- Adopt `DOS/DOS.Me#3084` Self-Serve Gatekeeper & `#3083` Auto-Discovered pgTAP
+  Workflow (`#1010` / `#1012`, `751599f8`): updates `AGENTS.md` and
+  `docs/product-owner-config.md` (`check-config.mjs` valid) so `DOS/Give`
+  agents can author and open product-scoped `give.*` migration PRs directly
+  into `DOS/DOS.Me` `dev` with zero shared CI workflow edits while keeping
+  `DOS.Me Product Owner` as sole DB & Security Gatekeeper merger and sole
+  `DOS/DOS.Me` `dev -> main` Production promoter.
+- Honest Vietnamese DOSafe Entity Labels & Noisy Free-Text Org Filter (`#1009`
+  / `#1011`, `d92ee75e`): replaces the misleading green `safe` DOSafe badge on
+  `/admin/ai-screening` and `/kiem-tra-ai` with neutral Vietnamese
+  `Chưa thấy cảnh báo` (`dosafeVerdictBadgeTone()`,
+  `formatDosafeVerdictLabelVi()`, `formatDosafeEntityTypeVi()`,
+  `DOSAFE_ORGANIZATION_VERDICT_NOTE_VI` in
+  `apps/web/src/lib/ai-screening/types.ts`), localizes all 8 DOSafe entity
+  types, adds explicit MST/license caveat notes on `organization` verdicts,
+  adds neutral `"info"` `SignalSeverity` for unverified `organization`
+  profiles (and renders it accurately in `AiScreeningWorkbench`,
+  `AiCheckerClient`, `AiPrecheckCard`, and `CampaignPreflightAssistant`), and
+  skips noisy short/acronym free-text org lookups via
+  `isScreenableFreeTextOrgName()` in `screening-engine.ts`.
+
 ### Give v66 (2026-12-20)
 
 Changes on `dev` since Give v65 (`234643bd`, Vietnamese `/quan-ly/*`
@@ -6353,3 +6402,24 @@ referrerPolicy="no-referrer" />` + plain text fallback, `#968` / `PR #972`,
   `/admin/roles` UI with `give.audit_log` recorded (`give.admins` on Production
   Supabase `gulptwduchsjcsbndmua` now has `2` rows: `1 admin` +
   `1 moderator`).
+
+- **Give v67 (`#1009`, `#1010`, `#1013`, `#1014`, Honest Vietnamese DOSafe
+  Entity Labels & Noisy Free-Text Org Filter, 3-Layer Organization Verification
+  Engines, `DOS/DOS.Me#3084`/`#3083` Self-Serve Gatekeeper Workflow & Give v66
+  LIVE Docs Sync):** Give `main` merged `dev` through `PR #1017` (merge commit
+  `034c3fb5cc692c09f855606b20eca2bd87a90bbb`, `dev` `3acfc86a`, Vercel
+  Production deployment `dpl_BwzG4JrxqwwzLS3SShqndEbsX4fm` in `sin1`, `● Ready`,
+  aliased to `https://give.vn`; `0` new DB migrations, `0` new required
+  environment variables, `$0` Vercel AI Gateway spend, `7,007/7,007` Vitest
+  tests across `594` files, `2026-12-20`; rollback target Give v66
+  `dpl_J6BNx4HcVPZP7FU3SmgEbkcSRHq8` /
+  `8c883cd20afda0a6e49800a397251203812456de`), deploying honest Vietnamese
+  DOSafe entity labels, neutral `Chưa thấy cảnh báo` badges, `"info"`
+  `SignalSeverity`, and noisy free-text org lookup filtering (`#1009` /
+  `PR #1011`, `d92ee75e`), adoption of the `DOS/DOS.Me#3084` Cross-Repo
+  Self-Serve PR Gatekeeper workflow & `#3083` pgTAP auto-discovery (`#1010` /
+  `PR #1012`, `751599f8`), Give v66 LIVE docs sync (`#1014` / `PR #1015`,
+  `7d1788dd`), and the 3-Layer Organization Verification engines (client-safe
+  `org-verification.ts` + `"server-only"` Layer 1 VietQR MST `tax-lookup.ts`,
+  Layer 2A DNS TXT `domain-dns.ts`, and Layer 2B DOSafe GPKD forgery
+  `license-verifier.ts`, `#1013` / `PR #1016`, `3acfc86a`).

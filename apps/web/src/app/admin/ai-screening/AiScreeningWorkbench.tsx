@@ -36,6 +36,7 @@ import {
   buildAdminCampaignContextPrompt,
   type AdminAssistantCampaignContext,
 } from "./AdminAssistantTab"
+import { OrgVerificationCard } from "./OrgVerificationCard"
 import type {
   AdminScreeningActionResult,
   AdminScreeningInitialTarget,
@@ -1099,6 +1100,8 @@ export function AiScreeningWorkbench({
               {adHocResult && adHocResult.ok && <ScreeningReportPanel result={adHocResult} />}
             </div>
           </section>
+
+          <OrgVerificationCard fetchImpl={fetchImpl} />
         </div>
       </div>
 

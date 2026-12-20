@@ -71,6 +71,7 @@ function reachable(entry: string): Map<string, string[]> {
 
 const files = sourceFiles(SRC)
 const clientEntries = files.filter((file) => isClientEntry(readFileSync(file, "utf8")))
+const CLIENT_SAFE_SHARED_MODULES = ["lib/org-verification.ts"] as const
 const SERVICE_CLIENT = join(SRC, "lib", "supabase.ts")
 const SERVER_DIR = join(SRC, "server") + sep
 
@@ -93,6 +94,24 @@ describe("client bundle boundary", () => {
         .filter(([file]) => file === SERVICE_CLIENT || file.startsWith(SERVER_DIR))
         .map(([, chain]) => show(chain))
       expect(offending).toEqual([])
+    }
+  )
+
+  it.each(CLIENT_SAFE_SHARED_MODULES.map((relPath) => [relPath, join(SRC, relPath)]))(
+    "shared client-safe module %s never loads the service-role client, src/server, server-only, node:*, or ai",
+    (_name, entry) => {
+      const chains = reachable(entry)
+      const offendingFiles = [...chains.entries()]
+        .filter(([file]) => file === SERVICE_CLIENT || file.startsWith(SERVER_DIR))
+        .map(([, chain]) => show(chain))
+      expect(offendingFiles).toEqual([])
+
+      const offendingPackages = [...chains.keys()].flatMap((file) =>
+        runtimeImports(readFileSync(file, "utf8"))
+          .filter((specifier) => specifier === "server-only" || specifier.startsWith("node:") || specifier === "ai")
+          .map((specifier) => `${relative(SRC, file)} -> ${specifier}`)
+      )
+      expect(offendingPackages).toEqual([])
     }
   )
 
