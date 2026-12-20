@@ -24,7 +24,7 @@ const COUNT = new Intl.NumberFormat("vi-VN")
  */
 export function AccountGovernanceCard({
   item,
-  canModerate = true,
+  canModerate = false,
 }: {
   item: AdminAccountWorkbenchItem
   canModerate?: boolean

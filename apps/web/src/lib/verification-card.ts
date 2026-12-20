@@ -1,3 +1,4 @@
+import { classifyTrafficLightVerdict, type TrafficLightTone } from "./ai-screening/traffic-light"
 import {
   maskBankAccountForDisplay,
   maskPhoneForDisplay,
@@ -83,6 +84,12 @@ export const VERIFICATION_RISK_LABELS_VI: Record<RiskLevel, string> = {
   critical: "Cảnh báo nghiêm trọng",
 }
 
+/**
+ * Neutral verdict label matching `classifyTrafficLightVerdict` for
+ * insufficient, unverified, or degraded checks (never emerald green `"Rủi ro thấp"`).
+ */
+export const VERIFICATION_NEUTRAL_LABEL_VI = "Chưa đủ dữ liệu để kết luận"
+
 const CARD_PILLAR_SHORT_LABELS_VI: Record<ScreeningPillar, string> = {
   phone: "Số điện thoại",
   bank_account: "Tài khoản NH",
@@ -125,6 +132,26 @@ function resolveRiskTone(level: RiskLevel): RiskVisualTone {
       return { fg: DARK_PALETTE.accent, bg: DARK_PALETTE.accentSoft, bar: DARK_PALETTE.accent }
     case "critical":
       return { fg: DARK_PALETTE.danger, bg: DARK_PALETTE.dangerSoft, bar: DARK_PALETTE.danger }
+  }
+}
+
+/**
+ * Resolves the card's primary visual tone from `classifyTrafficLightVerdict`
+ * so insufficient/unverified/degraded (`neutral`) checks always render calm
+ * neutral grey and NEVER emerald green.
+ */
+function resolveCardVerdictTone(verdictTone: TrafficLightTone, riskLevel: RiskLevel): RiskVisualTone {
+  switch (verdictTone) {
+    case "neutral":
+      return { fg: DARK_PALETTE.muted, bg: DARK_PALETTE.surfaceRaised, bar: DARK_PALETTE.muted }
+    case "safe":
+      return { fg: DARK_PALETTE.primary, bg: DARK_PALETTE.primarySoft, bar: DARK_PALETTE.primary }
+    case "warning":
+      return { fg: DARK_PALETTE.warning, bg: DARK_PALETTE.warningSoft, bar: DARK_PALETTE.warning }
+    case "danger":
+      return riskLevel === "high"
+        ? { fg: DARK_PALETTE.accent, bg: DARK_PALETTE.accentSoft, bar: DARK_PALETTE.accent }
+        : { fg: DARK_PALETTE.danger, bg: DARK_PALETTE.dangerSoft, bar: DARK_PALETTE.danger }
   }
 }
 
@@ -329,6 +356,7 @@ export interface VerificationCardPillarStat {
 export interface VerificationCardModel {
   readonly score: number
   readonly riskLevel: RiskLevel
+  readonly verdictTone: TrafficLightTone
   readonly riskBadgeLabel: string
   readonly trustLabel: string
   readonly summary: string
@@ -402,7 +430,11 @@ function severityRank(severity: SignalSeverity): number {
   }
 }
 
-function extractTopFindings(report: ScreeningReport): VerificationCardFinding[] {
+function extractTopFindings(
+  report: ScreeningReport,
+  verdictTone: TrafficLightTone,
+  neutralFallback?: string
+): VerificationCardFinding[] {
   const allSignals: RiskSignal[] = []
   const seenIds = new Set<string>()
 
@@ -459,10 +491,17 @@ function extractTopFindings(report: ScreeningReport): VerificationCardFinding[] 
 
   // Fallback if report had no explicit signal items
   if (findings.length === 0) {
-    addFinding(
-      report.riskLevel === "low" ? "pass" : "warn",
-      report.summaryVi || "Đã hoàn tất rà soát 4 lớp tín hiệu minh bạch Give, DOSafe và AI."
-    )
+    if (verdictTone === "neutral") {
+      addFinding(
+        "info",
+        neutralFallback || "Chưa đủ dữ liệu xác minh để khẳng định an toàn — hãy đối chiếu thêm sao kê công khai."
+      )
+    } else {
+      addFinding(
+        verdictTone === "safe" ? "pass" : "warn",
+        report.summaryVi || "Đã hoàn tất rà soát 4 lớp tín hiệu minh bạch Give, DOSafe và AI."
+      )
+    }
   }
 
   return findings
@@ -488,9 +527,25 @@ function resolveDefaultAccountFromReport(report: ScreeningReport): string | null
  */
 export function buildVerificationCardModel(input: VerificationCardInput): VerificationCardModel {
   const { report } = input
+  const verdict = classifyTrafficLightVerdict(report)
+  const verdictTone = verdict.tone
   const score = Number.isFinite(report.overallScore) ? Math.max(0, Math.min(100, Math.round(report.overallScore))) : 0
   const riskLevel = report.riskLevel
-  const riskBadgeLabel = VERIFICATION_RISK_LABELS_VI[riskLevel]
+  const riskBadgeLabel =
+    verdictTone === "neutral"
+      ? VERIFICATION_NEUTRAL_LABEL_VI
+      : verdictTone === "safe"
+        ? VERIFICATION_RISK_LABELS_VI.low
+        : verdictTone === "warning"
+          ? VERIFICATION_RISK_LABELS_VI.medium
+          : riskLevel === "critical"
+            ? VERIFICATION_RISK_LABELS_VI.critical
+            : VERIFICATION_RISK_LABELS_VI.high
+
+  const dosafeDegraded =
+    report.dosafe.status === "unavailable" ||
+    report.dosafe.status === "rate_limited" ||
+    report.dosafe.status === "partial"
 
   const maskedPhone = maskPhoneForCard(input.phoneRawOrMasked) ?? resolveDefaultPhoneFromReport(report)
   const maskedAccount = maskBankAccountForCard(input.accountRawOrMasked) ?? resolveDefaultAccountFromReport(report)
@@ -508,11 +563,19 @@ export function buildVerificationCardModel(input: VerificationCardInput): Verifi
     ? scrubPiiInText(input.sourceLabel, 60) || "Kiểm tra trực tiếp trên Give.vn"
     : "Kiểm tra trực tiếp trên Give.vn"
 
-  const trustLabel = scrubPiiInText(report.trustLabelVi || riskBadgeLabel, 120)
-  const summary = scrubPiiInText(report.summaryVi || trustLabel, 220)
+  const trustLabel =
+    verdictTone === "neutral"
+      ? dosafeDegraded
+        ? "Nguồn đối chiếu tạm gián đoạn — chưa thể kết luận"
+        : "Chưa đủ căn cứ xác minh — cần kiểm tra thêm"
+      : scrubPiiInText(report.trustLabelVi || riskBadgeLabel, 120)
+  const summary =
+    verdictTone === "neutral"
+      ? scrubPiiInText(verdict.guidanceVi, 220)
+      : scrubPiiInText(report.summaryVi || trustLabel, 220)
   const checkedAtDisplay = formatCheckedAtVi(input.checkedAtIso ?? report.checkedAt)
   const dosafeStatusText = summarizeDosafeStatus(report)
-  const findings = extractTopFindings(report)
+  const findings = extractTopFindings(report, verdictTone, verdict.reasonsVi[0] ?? verdict.guidanceVi)
 
   const pillars: VerificationCardPillarStat[] = SCREENING_PILLARS.map((pillarKey) => {
     const p = report.pillars[pillarKey]
@@ -528,6 +591,7 @@ export function buildVerificationCardModel(input: VerificationCardInput): Verifi
   return {
     score,
     riskLevel,
+    verdictTone,
     riskBadgeLabel,
     trustLabel,
     summary,
@@ -641,7 +705,7 @@ export function renderVerificationCardSvg(
 ): string {
   const spec = VERIFICATION_CARD_FORMATS[format] ?? VERIFICATION_CARD_FORMATS.square_1x1
   const isStory = spec.id === "story_9x16"
-  const tone = resolveRiskTone(model.riskLevel)
+  const tone = resolveCardVerdictTone(model.verdictTone, model.riskLevel)
   const padX = 64
   const contentW = spec.width - padX * 2
 
@@ -696,7 +760,7 @@ export function renderVerificationCardSvg(
 
   const vPadX = padX + 36
   const vInnerW = contentW - 72
-  const badgeW = Math.min(440, Math.max(210, Array.from(model.riskBadgeLabel).length * 15 + 48))
+  const badgeW = Math.min(480, Math.max(210, Array.from(model.riskBadgeLabel).length * 14 + 48))
   parts.push(`<rect x="${vPadX}" y="${verdictY + 30}" width="${badgeW}" height="44" rx="6" fill="${tone.bg}" />`)
   parts.push(
     `<text x="${vPadX + 22}" y="${verdictY + 59}" font-family='${SVG_SANS_FONT}' font-size="21" font-weight="700" fill="${tone.fg}">${escapeSvgXml(model.riskBadgeLabel)}</text>`
@@ -777,6 +841,8 @@ export function renderVerificationCardSvg(
     model.pillars.forEach((p, idx) => {
       const tx = vPadX + idx * (tileW + gap)
       const pTone = resolveRiskTone(p.level)
+      const pillarScoreColor =
+        !p.checked || (model.verdictTone === "neutral" && p.level === "low") ? DARK_PALETTE.muted : pTone.fg
       parts.push(
         `<rect x="${tx}" y="${tileY}" width="${tileW}" height="94" rx="6" fill="${DARK_PALETTE.surfaceRaised}" />`
       )
@@ -784,7 +850,7 @@ export function renderVerificationCardSvg(
         `<text x="${tx + 16}" y="${tileY + 32}" font-family='${SVG_SANS_FONT}' font-size="17" font-weight="500" fill="${DARK_PALETTE.muted}">${escapeSvgXml(p.label)}</text>`
       )
       parts.push(
-        `<text x="${tx + 16}" y="${tileY + 72}" font-family='${SVG_SANS_FONT}' font-size="28" font-weight="700" font-variant-numeric="tabular-nums" fill="${p.checked ? pTone.fg : DARK_PALETTE.muted}">${escapeSvgXml(p.checked ? `${p.score}/100` : "—")}</text>`
+        `<text x="${tx + 16}" y="${tileY + 72}" font-family='${SVG_SANS_FONT}' font-size="28" font-weight="700" font-variant-numeric="tabular-nums" fill="${pillarScoreColor}">${escapeSvgXml(p.checked ? `${p.score}/100` : "—")}</text>`
       )
     })
     findingsY += pillarsH + 28
@@ -889,7 +955,7 @@ export function renderVerificationCardToCanvas(
 
   const sansFont = resolveCanvasSansFont()
   const isStory = spec.id === "story_9x16"
-  const tone = resolveRiskTone(model.riskLevel)
+  const tone = resolveCardVerdictTone(model.verdictTone, model.riskLevel)
   const padX = 64
   const contentW = spec.width - padX * 2
   const vPadX = padX + 36
@@ -931,7 +997,7 @@ export function renderVerificationCardToCanvas(
 
   ctx.textAlign = "left"
   ctx.font = `700 21px ${sansFont}`
-  const riskBadgeW = Math.min(460, Math.ceil(ctx.measureText(model.riskBadgeLabel).width + 44))
+  const riskBadgeW = Math.min(500, Math.ceil(ctx.measureText(model.riskBadgeLabel).width + 44))
   fillRoundedRectCanvas(ctx, vPadX, verdictY + 30, riskBadgeW, 44, 6, tone.bg)
   ctx.fillStyle = tone.fg
   ctx.textBaseline = "middle"
@@ -1015,12 +1081,14 @@ export function renderVerificationCardToCanvas(
     model.pillars.forEach((p, idx) => {
       const tx = vPadX + idx * (tileW + gap)
       const pTone = resolveRiskTone(p.level)
+      const pillarScoreColor =
+        !p.checked || (model.verdictTone === "neutral" && p.level === "low") ? DARK_PALETTE.muted : pTone.fg
       fillRoundedRectCanvas(ctx, tx, tileY, tileW, 94, 6, DARK_PALETTE.surfaceRaised)
       ctx.font = `500 17px ${sansFont}`
       ctx.fillStyle = DARK_PALETTE.muted
       ctx.fillText(p.label, tx + 16, tileY + 16)
       ctx.font = `700 28px ${sansFont}`
-      ctx.fillStyle = p.checked ? pTone.fg : DARK_PALETTE.muted
+      ctx.fillStyle = pillarScoreColor
       ctx.fillText(p.checked ? `${p.score}/100` : "—", tx + 16, tileY + 48)
     })
     findingsY += pillarsH + 28

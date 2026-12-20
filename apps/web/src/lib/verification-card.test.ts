@@ -13,6 +13,7 @@ import {
   renderVerificationCardSvg,
   renderVerificationCardToCanvas,
   scrubPiiInText,
+  VERIFICATION_NEUTRAL_LABEL_VI,
   VERIFICATION_NON_CUSTODY_FOOTER,
   VERIFICATION_RISK_LABELS_VI,
 } from "./verification-card"
@@ -212,12 +213,82 @@ describe("verification-card SVG, Canvas & Caption rendering", () => {
     expect(svg).toContain("&quot;")
   })
 
-  it("renders all 4 risk levels with exact Vietnamese labels", () => {
-    const cases: { level: RiskLevel; score: number; expectedLabel: string }[] = [
-      { level: "low", score: 12, expectedLabel: "Rủi ro thấp" },
-      { level: "medium", score: 38, expectedLabel: "Cần kiểm chứng" },
-      { level: "high", score: 64, expectedLabel: "Rủi ro cao" },
-      { level: "critical", score: 92, expectedLabel: "Cảnh báo nghiêm trọng" },
+  it("renders all 4 risk levels with exact Vietnamese labels when backed by matching verification signals", () => {
+    const verifiedLowPillars: ScreeningReport["pillars"] = {
+      phone: { pillar: "phone", labelVi: "Số điện thoại", score: 0, level: "low", checked: true, signals: [] },
+      bank_account: {
+        pillar: "bank_account",
+        labelVi: "Tài khoản nhận tiền",
+        score: 0,
+        level: "low",
+        checked: true,
+        signals: [],
+      },
+      organizer: {
+        pillar: "organizer",
+        labelVi: "Người tổ chức",
+        score: 0,
+        level: "low",
+        checked: true,
+        signals: [
+          {
+            id: "organizer-verified",
+            pillar: "organizer",
+            severity: "pass",
+            titleVi: "Người tổ chức đã xác minh danh tính trên Give",
+            detailVi: "Đã hoàn tất xác minh.",
+            source: "give_db",
+          },
+        ],
+      },
+      campaign_content: {
+        pillar: "campaign_content",
+        labelVi: "Nội dung & Nghị định 93",
+        score: 0,
+        level: "low",
+        checked: true,
+        signals: [],
+      },
+    }
+
+    const mediumWarnPillars: ScreeningReport["pillars"] = {
+      ...verifiedLowPillars,
+      bank_account: {
+        pillar: "bank_account",
+        labelVi: "Tài khoản nhận tiền",
+        score: 38,
+        level: "medium",
+        checked: true,
+        signals: [
+          {
+            id: "bank-1",
+            pillar: "bank_account",
+            severity: "warn",
+            titleVi: "Cần đối chiếu thêm sao kê tài khoản nhận tiền",
+            detailVi: "Chưa có sao kê gần đây.",
+            source: "rules",
+          },
+        ],
+      },
+    }
+
+    const cases: {
+      level: RiskLevel
+      score: number
+      expectedLabel: string
+      expectedTone: "safe" | "warning" | "danger"
+      pillars?: ScreeningReport["pillars"]
+    }[] = [
+      { level: "low", score: 12, expectedLabel: "Rủi ro thấp", expectedTone: "safe", pillars: verifiedLowPillars },
+      {
+        level: "medium",
+        score: 38,
+        expectedLabel: "Cần kiểm chứng",
+        expectedTone: "warning",
+        pillars: mediumWarnPillars,
+      },
+      { level: "high", score: 64, expectedLabel: "Rủi ro cao", expectedTone: "danger" },
+      { level: "critical", score: 92, expectedLabel: "Cảnh báo nghiêm trọng", expectedTone: "danger" },
     ]
 
     for (const c of cases) {
@@ -227,14 +298,177 @@ describe("verification-card SVG, Canvas & Caption rendering", () => {
           overallScore: c.score,
           riskLevel: c.level,
           dosafe: { status: "ok", verdicts: [] },
+          ...(c.pillars ? { pillars: c.pillars } : {}),
         }),
         phoneRawOrMasked: "0912345678",
         accountRawOrMasked: "19034567890123",
       })
+      expect(model.verdictTone).toBe(c.expectedTone)
       const svg = renderVerificationCardSvg(model, "story_9x16")
       expect(svg).toContain(c.expectedLabel)
       expect(svg).toContain(`${c.score}/100`)
       expect(svg).toContain("ĐIỂM RỦI RO THEO 4 LỚP SÀNG LỌC")
+    }
+  })
+
+  it("aligns exported SVG, Canvas & Captions with classifyTrafficLightVerdict neutral grey safety rule (never green 'Rủi ro thấp' on insufficient/unverified/degraded checks, DOS/Give#1039)", () => {
+    const baseInsufficient = makeReport({
+      overallScore: 0,
+      riskLevel: "low",
+      trustLabelVi: "Tín hiệu minh bạch ổn định",
+      summaryVi: "Chưa phát hiện cảnh báo.",
+      pillars: {
+        phone: {
+          pillar: "phone",
+          labelVi: "Số điện thoại",
+          score: 0,
+          level: "low",
+          checked: true,
+          signals: [],
+        },
+        bank_account: {
+          pillar: "bank_account",
+          labelVi: "Tài khoản nhận tiền",
+          score: 0,
+          level: "low",
+          checked: false,
+          signals: [],
+        },
+        organizer: {
+          pillar: "organizer",
+          labelVi: "Người tổ chức",
+          score: 0,
+          level: "low",
+          checked: false,
+          signals: [],
+        },
+        campaign_content: {
+          pillar: "campaign_content",
+          labelVi: "Nội dung & Nghị định 93",
+          score: 0,
+          level: "low",
+          checked: false,
+          signals: [],
+        },
+      },
+      dosafe: { status: "ok", verdicts: [] },
+      ai: { status: "skipped", decree93Gaps: [], recommendedChecksVi: [] },
+    })
+
+    const degradedVerified = makeReport({
+      overallScore: 6,
+      riskLevel: "low",
+      trustLabelVi: "Tín hiệu minh bạch ổn định",
+      summaryVi: "Đang chờ DOSafe phản hồi.",
+      pillars: {
+        phone: { pillar: "phone", labelVi: "Số điện thoại", score: 0, level: "low", checked: true, signals: [] },
+        bank_account: {
+          pillar: "bank_account",
+          labelVi: "Tài khoản nhận tiền",
+          score: 0,
+          level: "low",
+          checked: true,
+          signals: [],
+        },
+        organizer: {
+          pillar: "organizer",
+          labelVi: "Người tổ chức",
+          score: 0,
+          level: "low",
+          checked: true,
+          signals: [
+            {
+              id: "organizer-verified",
+              pillar: "organizer",
+              severity: "pass",
+              titleVi: "Người tổ chức đã xác minh danh tính",
+              detailVi: "Đã xác minh.",
+              source: "give_db",
+            },
+          ],
+        },
+        campaign_content: {
+          pillar: "campaign_content",
+          labelVi: "Nội dung & Nghị định 93",
+          score: 0,
+          level: "low",
+          checked: true,
+          signals: [],
+        },
+      },
+      dosafe: { status: "unavailable", verdicts: [] },
+      ai: { status: "skipped", decree93Gaps: [], recommendedChecksVi: [] },
+    })
+
+    for (const report of [baseInsufficient, degradedVerified]) {
+      const model = buildVerificationCardModel({
+        report,
+        phoneRawOrMasked: "0912345678",
+      })
+      expect(model.verdictTone).toBe("neutral")
+      expect(model.riskBadgeLabel).toBe(VERIFICATION_NEUTRAL_LABEL_VI)
+      expect(model.riskBadgeLabel).not.toBe("Rủi ro thấp")
+      expect(model.trustLabel).not.toContain("Tín hiệu minh bạch ổn định")
+
+      const squareSvg = renderVerificationCardSvg(model, "square_1x1")
+      const storySvg = renderVerificationCardSvg(model, "story_9x16")
+      const captions = buildVerificationShareCaptions(model)
+
+      for (const output of [squareSvg, storySvg, captions.zalo, captions.facebook]) {
+        expect(output).toContain("Chưa đủ dữ liệu để kết luận")
+        expect(output).not.toContain("Rủi ro thấp")
+        expect(output).not.toContain("Tín hiệu minh bạch ổn định")
+      }
+
+      // Top accent bar and verdict badge MUST be neutral grey (#A3AAB8 / #1E222A), NEVER emerald (#34D399 / #0B2A21)
+      expect(squareSvg).toContain('<rect x="0" y="0" width="1080" height="14" fill="#A3AAB8" />')
+      expect(squareSvg).toContain('fill="#1E222A" />')
+      expect(squareSvg).toContain('fill="#A3AAB8">Chưa đủ dữ liệu để kết luận</text>')
+      expect(storySvg).toContain('<rect x="0" y="0" width="1080" height="14" fill="#A3AAB8" />')
+      // Checked low-risk pillar tiles in Story 9:16 must stay neutral grey (#A3AAB8), never emerald green (#34D399)
+      expect(storySvg).not.toContain('fill="#34D399">0/100</text>')
+
+      // Canvas renderer also uses neutral grey top bar & label
+      const fillStyles: string[] = []
+      const fillTexts: string[] = []
+      const fakeCtx = {
+        _fillStyle: "",
+        get fillStyle() {
+          return this._fillStyle
+        },
+        set fillStyle(val: string) {
+          this._fillStyle = val
+          fillStyles.push(val)
+        },
+        strokeStyle: "",
+        lineWidth: 1,
+        font: "",
+        textAlign: "left",
+        textBaseline: "top",
+        fillRect: vi.fn(),
+        beginPath: vi.fn(),
+        moveTo: vi.fn(),
+        lineTo: vi.fn(),
+        quadraticCurveTo: vi.fn(),
+        closePath: vi.fn(),
+        fill: vi.fn(),
+        stroke: vi.fn(),
+        arc: vi.fn(),
+        measureText: vi.fn((text: string) => ({ width: text.length * 10 })),
+        fillText: vi.fn((text: string) => {
+          fillTexts.push(text)
+        }),
+      }
+      const fakeCanvas = {
+        width: 0,
+        height: 0,
+        getContext: vi.fn(() => fakeCtx),
+      } as unknown as HTMLCanvasElement
+
+      renderVerificationCardToCanvas(fakeCanvas, model, "square_1x1")
+      expect(fillTexts).toContain("Chưa đủ dữ liệu để kết luận")
+      expect(fillTexts).not.toContain("Rủi ro thấp")
+      expect(fillStyles[1]).toBe("#A3AAB8")
     }
   })
 

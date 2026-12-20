@@ -55,7 +55,7 @@ export function AdminAccountsWorkbench({
   workbench,
   filteredItems,
   filters,
-  canModerate = true,
+  canModerate = false,
 }: {
   workbench: AdminAccountsWorkbenchData
   filteredItems: readonly AdminAccountWorkbenchItem[]

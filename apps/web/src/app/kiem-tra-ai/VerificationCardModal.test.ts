@@ -243,4 +243,36 @@ describe("VerificationCardModal Firefox-safe download & mobile Web Share (DOS/Gi
     })
     expect(clickedDownloads).toEqual(["give-kiem-tra-an-toan-1x1.png"])
   })
+
+  it("renders neutral grey 'Chưa đủ dữ liệu để kết luận' preview and captions for unverified/insufficient reports, never green 'Rủi ro thấp' (DOS/Give#1039)", () => {
+    setNavigatorShareMock({ share: undefined, canShare: undefined })
+
+    // makeSampleCardInput() has low riskLevel but zero verified platform signals -> neutral safety rule applies
+    act(() => {
+      root.render(
+        createElement(VerificationCardModal, {
+          open: true,
+          onOpenChange: () => {},
+          cardInput: makeSampleCardInput(),
+        })
+      )
+    })
+
+    const modal = document.body.querySelector("[data-verification-card-modal]")!
+    expect(modal.getAttribute("data-card-verdict-tone")).toBe("neutral")
+
+    const previewImg = modal.querySelector<HTMLImageElement>("img[data-verification-card-preview]")!
+    expect(previewImg.getAttribute("data-card-verdict-tone")).toBe("neutral")
+    expect(previewImg.alt).toContain("Chưa đủ dữ liệu để kết luận")
+    expect(previewImg.alt).not.toContain("Rủi ro thấp")
+
+    const decodedSvg = decodeURIComponent(previewImg.src.replace(/^data:image\/svg\+xml;charset=utf-8,/, ""))
+    expect(decodedSvg).toContain("Chưa đủ dữ liệu để kết luận")
+    expect(decodedSvg).not.toContain("Rủi ro thấp")
+    expect(decodedSvg).toContain('<rect x="0" y="0" width="1080" height="14" fill="#A3AAB8" />')
+
+    const captionPreview = modal.querySelector("[data-card-caption-preview]")?.textContent ?? ""
+    expect(captionPreview).toContain("Chưa đủ dữ liệu để kết luận")
+    expect(captionPreview).not.toContain("Rủi ro thấp")
+  })
 })
