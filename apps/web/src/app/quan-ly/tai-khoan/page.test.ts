@@ -1254,6 +1254,20 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
       "Yêu cầu đổi tài khoản (1)"
     )
     expect(swapOneRender.doc.querySelector("header")?.textContent).toContain("Tải CSV kiểm toán")
+
+    // 4. Blocked bound account (e.g. organizer verification reset while account is bound) never shows green "sẵn sàng" card
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: { ...organizer, verification_status: "pending" } }
+      if (call.target === "receiving_accounts") return { data: [accountsFixture[0]] }
+      if (call.target === "rpc:managed_campaigns") return { data: [campaignsFixture[0]] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      return { data: [] }
+    }
+    const blockedBoundRender = await render()
+    const blockedCardText =
+      blockedBoundRender.doc.querySelector('[aria-labelledby="readiness-checklist-heading"]')?.textContent ?? ""
+    expect(blockedCardText).toContain("Chờ xác minh hồ sơ")
+    expect(blockedCardText).not.toContain("Tài khoản đã sẵn sàng nhận ủng hộ")
   })
 
   it("replaces account_kind radios with 1 optional plain-Vietnamese checkbox and concise form intro InfoTip (DOS/Give#1028)", async () => {

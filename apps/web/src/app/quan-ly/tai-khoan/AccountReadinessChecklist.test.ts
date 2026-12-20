@@ -253,7 +253,7 @@ describe("AccountReadinessChecklist — state-driven Next-Step card (DOS/Give#10
     expect(bindAnchor?.textContent).toContain("Gắn tài khoản vào chiến dịch")
     assertNoBannedJargon(text)
 
-    // With 0 campaigns, directs to /tao-chien-dich cleanly
+    // With 0 campaigns, directs to /tao-chien-dich cleanly with zero dead-end secondary bind CTA
     const noCampaignRender = renderChecklist({
       summary: makeSummary({ totalAccounts: 1, verifiedCount: 1, readyToBindCount: 1 }),
       readiness: makeMetrics({
@@ -270,6 +270,7 @@ describe("AccountReadinessChecklist — state-driven Next-Step card (DOS/Give#10
     const createLink = noCampaignRender.doc.querySelector('a[href="/tao-chien-dich"]')
     expect(createLink).not.toBeNull()
     expect(createLink?.className).toContain("btn-primary")
+    expect(noCampaignRender.doc.querySelector('a[href="#accounts-heading"]')).toBeNull()
     assertNoBannedJargon(noCampaignRender.text)
   })
 
@@ -405,5 +406,46 @@ describe("AccountReadinessChecklist — state-driven Next-Step card (DOS/Give#10
       showDecreeChecklist: true,
     })
     expect(doc.querySelector("details")?.hasAttribute("open")).toBe(true)
+
+    // Blocked bound account (e.g. disabled or organizer unverified) must NEVER show green "active_bound"
+    const blockedBoundUnverified = buildOrganizerNextStep({
+      organizer: { ...VERIFIED_ORGANIZER, verification_status: "pending" },
+      readiness: makeMetrics({
+        totalAccounts: 1,
+        verifiedAccounts: 1,
+        usableVerifiedAccounts: 0,
+        boundActiveAccounts: 1,
+        boundBlockedAccounts: 1,
+      }),
+      realtimeSummary: SAFE_MODE_TINGEE_SUMMARY,
+    })
+    expect(blockedBoundUnverified.state).toBe("needs_attention")
+    expect(blockedBoundUnverified.badgeLabel).toBe("Chờ xác minh hồ sơ")
+    expect(blockedBoundUnverified.title).not.toContain("sẵn sàng nhận ủng hộ")
+
+    const blockedBoundDisabled = buildOrganizerNextStep({
+      organizer: VERIFIED_ORGANIZER,
+      readiness: makeMetrics({
+        totalAccounts: 1,
+        verifiedAccounts: 0,
+        usableVerifiedAccounts: 0,
+        boundActiveAccounts: 1,
+        boundBlockedAccounts: 1,
+      }),
+      realtimeSummary: SAFE_MODE_TINGEE_SUMMARY,
+    })
+    expect(blockedBoundDisabled.state).toBe("needs_attention")
+    expect(blockedBoundDisabled.badgeTone).toBe("danger")
+    expect(blockedBoundDisabled.primary?.href).toBe("#accounts-heading")
+
+    // Rejected organizer differentiates from pending ("Cần cập nhật hồ sơ", danger)
+    const rejectedOrgPendingAcc = buildOrganizerNextStep({
+      organizer: { ...VERIFIED_ORGANIZER, verification_status: "rejected" },
+      readiness: makeMetrics({ totalAccounts: 1, pendingAccounts: 1 }),
+      realtimeSummary: SAFE_MODE_TINGEE_SUMMARY,
+    })
+    expect(rejectedOrgPendingAcc.state).toBe("verify_pending")
+    expect(rejectedOrgPendingAcc.badgeLabel).toBe("Cần cập nhật hồ sơ")
+    expect(rejectedOrgPendingAcc.badgeTone).toBe("danger")
   })
 })

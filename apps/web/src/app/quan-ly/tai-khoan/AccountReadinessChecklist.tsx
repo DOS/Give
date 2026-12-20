@@ -39,6 +39,8 @@ export interface AccountReadinessMetrics {
   pendingAccounts: number
   /** Receiving accounts currently bound to an active campaign (`summary.boundActiveCount`). */
   boundActiveAccounts: number
+  /** Bound accounts currently blocked/unusable (`summary.boundBlockedCount`). */
+  boundBlockedAccounts?: number
   /** Usable verified accounts available to bind to a campaign (`summary.readyToBindCount`). */
   readyToBindAccounts: number
   /** Usable verified accounts with an active automatic bank-notification link (always 0 in Safe Mode). */
@@ -168,6 +170,7 @@ function buildFallbackMetrics(summary: AccountsWorkbenchSummary): AccountReadine
     usableVerifiedAccounts,
     pendingAccounts: summary.pendingCount,
     boundActiveAccounts: summary.boundActiveCount,
+    boundBlockedAccounts: summary.boundBlockedCount,
     readyToBindAccounts: summary.readyToBindCount,
     realtimeLinkedAccounts: 0,
     realtimePendingAccounts: 0,
@@ -200,12 +203,58 @@ export function buildOrganizerNextStep({
   autoNotifyHref?: string
 }): OrganizerNextStep {
   const canJumpToBind = hasBindableCampaign ?? readiness.campaignCount > 0
+  const boundBlockedAccounts = readiness.boundBlockedAccounts ?? 0
+  const usableBoundActiveAccounts =
+    readiness.usableVerifiedAccounts > 0 ? Math.max(0, readiness.boundActiveAccounts - boundBlockedAccounts) : 0
+  const isOrganizerRejected = organizer.verification_status === "rejected"
   const manageCampaignsTarget: ReadinessActionTarget = {
     href: "/quan-ly/chien-dich",
     label:
       readiness.campaignCount > 0
         ? `Quản lý chiến dịch (${COUNT.format(readiness.campaignCount)})`
         : "Quản lý chiến dịch",
+  }
+
+  // 0. Any bound account currently blocked/disabled/unusable -> never show green "ready" state
+  if (boundBlockedAccounts > 0 || (readiness.boundActiveAccounts > 0 && readiness.usableVerifiedAccounts === 0)) {
+    if (isOrganizerRejected) {
+      return {
+        state: "needs_attention",
+        eyebrow: "Cần xử lý",
+        title: "Cập nhật hồ sơ người tổ chức",
+        detail:
+          "Hồ sơ người tổ chức chưa đạt xác minh nên tài khoản đang gắn chiến dịch tạm không nhận được tiền ủng hộ.",
+        badgeLabel: "Cần cập nhật hồ sơ",
+        badgeTone: "danger",
+        primary: { href: "/tao-chien-dich", label: "Cập nhật hồ sơ" },
+        secondary: { href: "#accounts-heading", label: "Xem chi tiết bên dưới", isHashAnchor: true },
+      }
+    }
+
+    if (organizer.verification_status !== "verified") {
+      return {
+        state: "needs_attention",
+        eyebrow: "Cần lưu ý",
+        title: "Chờ xác minh hồ sơ người tổ chức",
+        detail:
+          "Tài khoản đang gắn chiến dịch tạm không nhận được tiền ủng hộ cho tới khi hồ sơ người tổ chức được duyệt lại.",
+        badgeLabel: "Chờ xác minh hồ sơ",
+        badgeTone: "warning",
+        primary: { href: "#accounts-heading", label: "Xem chi tiết bên dưới", isHashAnchor: true },
+      }
+    }
+
+    return {
+      state: "needs_attention",
+      eyebrow: "Cần xử lý",
+      title: "Tài khoản đang gắn chiến dịch cần kiểm tra",
+      detail:
+        "Tài khoản đang gắn chiến dịch hiện tạm khóa hoặc chưa khớp tên pháp lý nên không nhận được tiền ủng hộ. Hãy kiểm tra chi tiết bên dưới.",
+      badgeLabel: "Cần xử lý lại",
+      badgeTone: "danger",
+      primary: { href: "#accounts-heading", label: "Xem chi tiết bên dưới", isHashAnchor: true },
+      secondary: { href: "#new-account-heading", label: "Khai báo tài khoản mới", isHashAnchor: true },
+    }
   }
 
   // 1. No accounts declared yet
@@ -226,8 +275,9 @@ export function buildOrganizerNextStep({
   // 2. Pending verification with no usable verified account yet
   if (readiness.pendingAccounts > 0 && readiness.usableVerifiedAccounts === 0) {
     const waitingOrganizerProfile = organizer.verification_status !== "verified"
-    const secondaryAction: ReadinessActionTarget =
-      readiness.campaignCount > 0
+    const secondaryAction: ReadinessActionTarget = isOrganizerRejected
+      ? { href: "/tao-chien-dich", label: "Cập nhật hồ sơ" }
+      : readiness.campaignCount > 0
         ? manageCampaignsTarget
         : { href: "/tao-chien-dich", label: "Chuẩn bị bản nháp chiến dịch" }
 
@@ -235,11 +285,17 @@ export function buildOrganizerNextStep({
       state: "verify_pending",
       eyebrow: "Bước tiếp theo",
       title: `Chuyển khoản ${formatVnd(VERIFICATION_TRANSFER_AMOUNT)} để xác minh tài khoản`,
-      detail: waitingOrganizerProfile
-        ? `Hồ sơ người tổ chức của bạn đang chờ xác minh. Bạn vẫn có thể chuyển trước ${formatVnd(VERIFICATION_TRANSFER_AMOUNT)} từ tài khoản vừa khai báo tới một tài khoản khác của bạn kèm đúng mã bên dưới để Give duyệt ngay khi hồ sơ hoàn tất.`
-        : `Từ chính tài khoản vừa khai báo, chuyển ${formatVnd(VERIFICATION_TRANSFER_AMOUNT)} tới một tài khoản khác của bạn kèm đúng nội dung bên dưới để bộ phận tài chính xác nhận chính chủ.`,
-      badgeLabel: waitingOrganizerProfile ? "Chờ xác minh hồ sơ" : "Chờ tài chính duyệt",
-      badgeTone: "warning",
+      detail: isOrganizerRejected
+        ? `Hồ sơ người tổ chức cần được cập nhật trước khi Give duyệt tài khoản. Bạn vẫn có thể chuyển trước ${formatVnd(VERIFICATION_TRANSFER_AMOUNT)} từ tài khoản vừa khai báo tới một tài khoản khác của bạn kèm đúng mã bên dưới.`
+        : waitingOrganizerProfile
+          ? `Hồ sơ người tổ chức của bạn đang chờ xác minh. Bạn vẫn có thể chuyển trước ${formatVnd(VERIFICATION_TRANSFER_AMOUNT)} từ tài khoản vừa khai báo tới một tài khoản khác của bạn kèm đúng mã bên dưới để Give duyệt ngay khi hồ sơ hoàn tất.`
+          : `Từ chính tài khoản vừa khai báo, chuyển ${formatVnd(VERIFICATION_TRANSFER_AMOUNT)} tới một tài khoản khác của bạn kèm đúng nội dung bên dưới để bộ phận tài chính xác nhận chính chủ.`,
+      badgeLabel: isOrganizerRejected
+        ? "Cần cập nhật hồ sơ"
+        : waitingOrganizerProfile
+          ? "Chờ xác minh hồ sơ"
+          : "Chờ tài chính duyệt",
+      badgeTone: isOrganizerRejected ? "danger" : "warning",
       infoTip: {
         id: "next-step-verify-info",
         label: "Giải thích cách Give xác minh chuyển khoản 10.000 đồng",
@@ -255,10 +311,7 @@ export function buildOrganizerNextStep({
   }
 
   // 3. Verified & ready to bind, with no active bound account yet
-  if (
-    (readiness.readyToBindAccounts > 0 || readiness.usableVerifiedAccounts > 0) &&
-    readiness.boundActiveAccounts === 0
-  ) {
+  if (readiness.usableVerifiedAccounts > 0 && usableBoundActiveAccounts === 0) {
     if (canJumpToBind) {
       return {
         state: "ready_to_bind",
@@ -284,15 +337,12 @@ export function buildOrganizerNextStep({
         href: "/tao-chien-dich",
         label: readiness.campaignCount === 0 ? "Tạo chiến dịch ngay" : "Tạo chiến dịch mới",
       },
-      secondary:
-        readiness.campaignCount > 0
-          ? manageCampaignsTarget
-          : { href: "#accounts-heading", label: "Gắn tài khoản vào chiến dịch", isHashAnchor: true },
+      ...(readiness.campaignCount > 0 ? { secondary: manageCampaignsTarget } : {}),
     }
   }
 
-  // 4. Active & bound to a campaign
-  if (readiness.boundActiveAccounts > 0) {
+  // 4. Active & bound to a campaign (usable verified accounts only)
+  if (usableBoundActiveAccounts > 0) {
     const hasPendingAutoNotify = realtimeSummary.isRealtimeEnabled && readiness.realtimePendingAccounts > 0
     const hasUnlinkedAutoNotify =
       realtimeSummary.isRealtimeEnabled &&
@@ -348,6 +398,19 @@ export function buildOrganizerNextStep({
 
   // 5. Fallback: declared accounts exist, none pending and none usable verified
   if (readiness.verifiedAccounts > 0) {
+    if (isOrganizerRejected) {
+      return {
+        state: "needs_attention",
+        eyebrow: "Cần xử lý",
+        title: "Cập nhật hồ sơ người tổ chức",
+        detail: "Hồ sơ người tổ chức cần được cập nhật trước khi tài khoản đã xác minh có thể sử dụng để nhận ủng hộ.",
+        badgeLabel: "Cần cập nhật hồ sơ",
+        badgeTone: "danger",
+        primary: { href: "/tao-chien-dich", label: "Cập nhật hồ sơ" },
+        secondary: { href: "#accounts-heading", label: "Xem trạng thái tài khoản", isHashAnchor: true },
+      }
+    }
+
     if (organizer.verification_status !== "verified") {
       return {
         state: "needs_attention",
@@ -398,6 +461,44 @@ function renderActionTarget(target: ReadinessActionTarget, variant: "primary" | 
     <ButtonLink href={target.href} variant={variant}>
       {target.label}
     </ButtonLink>
+  )
+}
+
+/** Shared Decree 93 readiness checklist list + advisory note (reused in both Next-Step card and Advanced disclosure). */
+export function Decree93ChecklistBody({
+  decreeItems,
+}: {
+  decreeItems: ReturnType<typeof buildDecree93ReadinessChecklist>
+}) {
+  return (
+    <div className="space-y-3">
+      <ul className="divide-y divide-border border-t border-border">
+        {decreeItems.map((item) => (
+          <li key={item.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold text-fg">{item.title}</p>
+              <p className="mt-0.5 text-sm text-muted">{item.detail}</p>
+            </div>
+            <div className="shrink-0">
+              <Badge
+                tone={CHECKLIST_TONE_MAP[item.tone]}
+                icon={
+                  item.tone === "pass" ? (
+                    <CheckIcon width={14} height={14} />
+                  ) : item.tone === "danger" || item.tone === "warning" ? (
+                    <AlertCircleIcon width={14} height={14} />
+                  ) : undefined
+                }
+              >
+                {item.statusLabel}
+              </Badge>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <p className="border-t border-border pt-3 text-sm text-muted">{DECREE_93_ADVISORY_NOTE}</p>
+    </div>
   )
 }
 
@@ -545,36 +646,8 @@ export function AccountReadinessChecklist({
             </Badge>
           </summary>
 
-          <div className="mt-3 space-y-3">
-            <ul className="divide-y divide-border border-t border-border">
-              {decreeItems.map((item) => (
-                <li
-                  key={item.id}
-                  className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-fg">{item.title}</p>
-                    <p className="mt-0.5 text-sm text-muted">{item.detail}</p>
-                  </div>
-                  <div className="shrink-0">
-                    <Badge
-                      tone={CHECKLIST_TONE_MAP[item.tone]}
-                      icon={
-                        item.tone === "pass" ? (
-                          <CheckIcon width={14} height={14} />
-                        ) : item.tone === "danger" || item.tone === "warning" ? (
-                          <AlertCircleIcon width={14} height={14} />
-                        ) : undefined
-                      }
-                    >
-                      {item.statusLabel}
-                    </Badge>
-                  </div>
-                </li>
-              ))}
-            </ul>
-
-            <p className="border-t border-border pt-3 text-sm text-muted">{DECREE_93_ADVISORY_NOTE}</p>
+          <div className="mt-3">
+            <Decree93ChecklistBody decreeItems={decreeItems} />
           </div>
         </details>
       )}

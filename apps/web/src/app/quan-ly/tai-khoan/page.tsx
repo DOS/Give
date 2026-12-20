@@ -3,11 +3,11 @@ import { redirect } from "next/navigation"
 
 import { VerificationBadge } from "@/components/badges"
 import { ActionForm, SubmitButton } from "@/components/forms"
-import { Badge, type BadgeTone } from "@/components/ui/Badge"
+import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { AlertCircleIcon, CheckIcon, ChevronDownIcon, DownloadIcon } from "@/components/ui/icons"
+import { ChevronDownIcon, DownloadIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { PageHeader } from "@/components/ui/PageHeader"
 import {
@@ -17,14 +17,12 @@ import {
   accountsWorkbenchHref,
   buildDecree93ReadinessChecklist,
   CAMPAIGNS_MAX_ROWS,
-  DECREE_93_ADVISORY_NOTE,
   fetchAccountsWorkbenchData,
   filterAccountWorkbenchItems,
   hasActiveAccountsFilters,
   parseAccountsWorkbenchFilters,
   SWAPS_MAX_ROWS,
   type AccountsWorkbenchData,
-  type ChecklistTone,
 } from "@/lib/accounts-workbench"
 import { requireSession } from "@/lib/auth/session"
 import { activeBinding, bindRefusalReason, MAX_PENDING_ACCOUNTS, normalizePersonName } from "@/lib/receiving-accounts"
@@ -51,6 +49,7 @@ import { AccountLifecycleWorkbench, type BindChoice } from "./AccountLifecycleWo
 import {
   AccountReadinessChecklist,
   buildFirstAccountInfoCopy,
+  Decree93ChecklistBody,
   type AccountReadinessMetrics,
   type PendingVerificationPreview,
 } from "./AccountReadinessChecklist"
@@ -65,13 +64,6 @@ export const metadata: Metadata = {
 }
 
 const COUNT = new Intl.NumberFormat("vi-VN")
-
-const CHECKLIST_TONE_MAP: Record<ChecklistTone, BadgeTone> = {
-  pass: "brand",
-  warning: "warning",
-  danger: "danger",
-  neutral: "neutral",
-}
 
 /**
  * Organizer Receiving Accounts & Lifecycle Workbench (`/quan-ly/tai-khoan`,
@@ -223,6 +215,7 @@ export default async function MyAccountsPage({
     usableVerifiedAccounts,
     pendingAccounts: summary.pendingCount,
     boundActiveAccounts: summary.boundActiveCount,
+    boundBlockedAccounts: summary.boundBlockedCount,
     readyToBindAccounts: summary.readyToBindCount,
     realtimeLinkedAccounts,
     realtimePendingAccounts,
@@ -247,14 +240,20 @@ export default async function MyAccountsPage({
   const firstBindableItem = anyBindable ? filteredItems.find((item) => item.canBind) : undefined
   const bindTargetHref = firstBindableItem ? "#bind-account" : "#accounts-heading"
 
+  const isEligibleAutoNotifyItem = (item: (typeof filteredItems)[number]) => {
+    const isUsableVerified = item.account.verification_status === "verified" && item.unusableReason === null
+    if (!isUsableVerified || item.account.channel === "crypto" || !item.account.bank_bin) return false
+    return enabledRealtimeBins.has(item.account.bank_bin)
+  }
   const firstAutoNotifyItem = realtimeSummary.isRealtimeEnabled
-    ? filteredItems.find((item) => {
-        const isUsableVerified = item.account.verification_status === "verified" && item.unusableReason === null
-        if (!isUsableVerified || item.account.channel === "crypto" || !item.account.bank_bin) return false
-        if (!enabledRealtimeBins.has(item.account.bank_bin)) return false
-        const link = tingeeLinksByAccount[item.account.id]
-        return link?.status !== "active"
-      })
+    ? ((realtimePendingAccounts > 0
+        ? filteredItems.find(
+            (item) => isEligibleAutoNotifyItem(item) && tingeeLinksByAccount[item.account.id]?.status === "pending"
+          )
+        : undefined) ??
+      filteredItems.find(
+        (item) => isEligibleAutoNotifyItem(item) && tingeeLinksByAccount[item.account.id]?.status !== "active"
+      ))
     : undefined
   const autoNotifyHref = firstAutoNotifyItem ? "#auto-notify" : "#accounts-heading"
 
@@ -263,7 +262,8 @@ export default async function MyAccountsPage({
   const decreePassCount = decreeItems.filter((item) => item.tone === "pass").length
   const nextStepCoversUnverifiedOrganizer =
     !isFirstTimeZeroAccounts &&
-    ((summary.pendingCount > 0 && usableVerifiedAccounts === 0) ||
+    (summary.boundBlockedCount > 0 ||
+      (summary.pendingCount > 0 && usableVerifiedAccounts === 0) ||
       (summary.verifiedCount > 0 && usableVerifiedAccounts === 0))
 
   const headerActions = showFullWorkbench ? (
@@ -414,11 +414,7 @@ export default async function MyAccountsPage({
           <SubmitButton className={buttonClass()}>Khai báo tài khoản</SubmitButton>
           <span className="inline-flex items-center gap-1.5 text-sm text-muted">
             <span>Lưu ở trạng thái chờ xác minh</span>
-            <InfoTip
-              id="register_account_next_steps_info"
-              variant="info"
-              label="Giải thích các bước xác minh và cập nhật giao dịch sau khi khai báo tài khoản"
-            >
+            <InfoTip id="register_account_next_steps_info" variant="info" label={firstAccountInfoCopy.label}>
               {firstAccountInfoCopy.text}
             </InfoTip>
           </span>
@@ -552,18 +548,14 @@ export default async function MyAccountsPage({
                     <p className="text-sm font-semibold text-fg">Xuất dữ liệu kiểm toán</p>
                     <p className="text-sm text-muted">Tải danh sách tài khoản nhận tiền dạng CSV để lưu trữ.</p>
                   </div>
-                  <a
-                    href={exportHref}
-                    download={exportFilename}
-                    className={buttonClass({ variant: "secondary", size: "sm" })}
-                  >
+                  <a href={exportHref} download={exportFilename} className={buttonClass({ variant: "secondary" })}>
                     <DownloadIcon aria-hidden />
                     <span>Tải CSV kiểm toán</span>
                   </a>
                 </div>
 
                 <div className="border-t border-border pt-4">
-                  <p className="text-sm font-semibold text-fg">Lịch sử đổi tài khoản (0)</p>
+                  <p className="text-sm font-semibold text-fg">Lịch sử đổi tài khoản ({COUNT.format(swaps.length)})</p>
                   <p className="mt-1 max-w-[68ch] text-sm text-muted">
                     Chưa có yêu cầu đổi tài khoản nào. Khi tài khoản đang gắn chiến dịch gặp sự cố và không thể nhả trực
                     tiếp, bạn gửi yêu cầu đổi từ trang quản lý chiến dịch.
@@ -582,34 +574,7 @@ export default async function MyAccountsPage({
                         </span>
                       </Badge>
                     </div>
-                    <ul className="divide-y divide-border border-t border-border">
-                      {decreeItems.map((item) => (
-                        <li
-                          key={item.id}
-                          className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <p className="font-semibold text-fg">{item.title}</p>
-                            <p className="mt-0.5 text-sm text-muted">{item.detail}</p>
-                          </div>
-                          <div className="shrink-0">
-                            <Badge
-                              tone={CHECKLIST_TONE_MAP[item.tone]}
-                              icon={
-                                item.tone === "pass" ? (
-                                  <CheckIcon width={14} height={14} />
-                                ) : item.tone === "danger" || item.tone === "warning" ? (
-                                  <AlertCircleIcon width={14} height={14} />
-                                ) : undefined
-                              }
-                            >
-                              {item.statusLabel}
-                            </Badge>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                    <p className="border-t border-border pt-3 text-sm text-muted">{DECREE_93_ADVISORY_NOTE}</p>
+                    <Decree93ChecklistBody decreeItems={decreeItems} />
                   </div>
                 )}
               </div>
