@@ -18,9 +18,13 @@ import {
   demoCampaignHref,
   filterDemoStatementRows,
   filterSampleCampaigns,
+  findDemoCampaignBySlug,
   getDemoCampaignBySlug,
+  getDemoRecentDonors,
+  getDemoTopDonors,
   normalizeVietnameseSearch,
   resetDemoSimulationState,
+  resolveDemoCampaignSlug,
   SAMPLE_CAMPAIGNS,
   SAMPLE_CAMPAIGN_SLUGS,
   simulateDemoContribution,
@@ -219,7 +223,7 @@ describe("demo-campaign dataset & safety invariants (DOS/Give#520 & #536)", () =
     expect(source).not.toMatch(/from\s+["']@\/server\//)
   })
 
-  it("resolves sample projects by slug (including legacy alias) and builds centralized /trai-nghiem?du-an= URLs", () => {
+  it("resolves sample projects by slug (including legacy alias) and builds clean /trai-nghiem/<slug> URLs", () => {
     expect(getDemoCampaignBySlug(undefined)).toBe(DEMO_CAMPAIGN)
     expect(getDemoCampaignBySlug("")).toBe(DEMO_CAMPAIGN)
     expect(getDemoCampaignBySlug("nuoc-sach-ban-may")).toBe(DEMO_CAMPAIGN)
@@ -227,7 +231,99 @@ describe("demo-campaign dataset & safety invariants (DOS/Give#520 & #536)", () =
     expect(getDemoCampaignBySlug("ky-su-dai-viet").overview.slug).toBe("ky-su-dai-viet")
     expect(getDemoCampaignBySlug("lang-gom-cham").overview.type).toBe("back")
     expect(getDemoCampaignBySlug("khong-ton-tai")).toBe(DEMO_CAMPAIGN)
-    expect(demoCampaignHref("nhip-cau-dan-sinh")).toBe("/trai-nghiem?du-an=nhip-cau-dan-sinh")
+
+    expect(resolveDemoCampaignSlug("bua-com-vung-cao")).toBe("bua-com-vung-cao")
+    expect(resolveDemoCampaignSlug("nuoc-sach-vung-cao-ban-may-demo")).toBe("nuoc-sach-ban-may")
+    expect(resolveDemoCampaignSlug("khong-ton-tai")).toBeNull()
+    expect(resolveDemoCampaignSlug("")).toBeNull()
+
+    expect(findDemoCampaignBySlug("ky-su-dai-viet")?.overview.slug).toBe("ky-su-dai-viet")
+    expect(findDemoCampaignBySlug("nuoc-sach-vung-cao-ban-may-demo")).toBeNull()
+    expect(findDemoCampaignBySlug("khong-ton-tai")).toBeNull()
+
+    expect(demoCampaignHref("nhip-cau-dan-sinh")).toBe("/trai-nghiem/nhip-cau-dan-sinh")
+    expect(demoCampaignHref("nuoc-sach-ban-may")).toBe("/trai-nghiem/nuoc-sach-ban-may")
+  })
+
+  it("provides rich, distinct Story, Updates, FAQ, and Comments content for all 6 sample projects and derives Recent/Top Donors strictly from reconciled statementRows (DOS/Give#984)", () => {
+    const firstStoryHeadings = new Set<string>()
+    const firstUpdateTitles = new Set<string>()
+    const firstFaqQuestions = new Set<string>()
+
+    for (const dataset of SAMPLE_CAMPAIGNS) {
+      const { slug, type, totalResourcesVnd } = dataset.overview
+
+      // 4-5 rich story sections per project with unique section IDs & non-empty prose
+      expect(dataset.storySections.length, `${slug}:storySections`).toBeGreaterThanOrEqual(4)
+      expect(dataset.storySections.length, `${slug}:storySections`).toBeLessThanOrEqual(5)
+      const sectionIds = dataset.storySections.map((s) => s.id)
+      expect(new Set(sectionIds).size, `${slug}:storyIds`).toBe(sectionIds.length)
+      firstStoryHeadings.add(dataset.storySections[0].heading)
+      for (const section of dataset.storySections) {
+        expect(section.tocLabel.trim().length, `${slug}:${section.id}:tocLabel`).toBeGreaterThan(2)
+        expect(section.heading.trim().length, `${slug}:${section.id}:heading`).toBeGreaterThan(5)
+        expect(section.paragraphs.length, `${slug}:${section.id}:paragraphs`).toBeGreaterThanOrEqual(2)
+      }
+
+      // 3-4 timestamped updates per project, with supporters_only preview on back projects
+      expect(dataset.updates.length, `${slug}:updates`).toBeGreaterThanOrEqual(3)
+      expect(dataset.updates.length, `${slug}:updates`).toBeLessThanOrEqual(4)
+      firstUpdateTitles.add(dataset.updates[0].title)
+      if (type === "back") {
+        expect(
+          dataset.updates.some((u) => u.audience === "supporters_only"),
+          `${slug}:supporters_only`
+        ).toBe(true)
+      }
+      for (const update of dataset.updates) {
+        expect(Number.isFinite(Date.parse(update.publishedAt)), `${slug}:${update.id}:publishedAt`).toBe(true)
+        expect(update.body.length, `${slug}:${update.id}:body`).toBeGreaterThanOrEqual(2)
+      }
+
+      // 4-5 project-specific FAQs
+      expect(dataset.faqs.length, `${slug}:faqs`).toBeGreaterThanOrEqual(4)
+      expect(dataset.faqs.length, `${slug}:faqs`).toBeLessThanOrEqual(5)
+      firstFaqQuestions.add(dataset.faqs[0].question)
+
+      // 4-6 realistic community comments with at least 2 organizer replies
+      expect(dataset.comments.length, `${slug}:comments`).toBeGreaterThanOrEqual(4)
+      expect(dataset.comments.length, `${slug}:comments`).toBeLessThanOrEqual(6)
+      expect(dataset.comments.filter((c) => Boolean(c.reply)).length, `${slug}:commentReplies`).toBeGreaterThanOrEqual(
+        2
+      )
+
+      // Recent & Top Donors derive strictly from inbound statementRows and sum to exact totalResourcesVnd
+      const recent = getDemoRecentDonors(dataset)
+      const top = getDemoTopDonors(dataset)
+      const inboundCount = dataset.statementRows.filter((r) => r.direction === "in").length
+      expect(recent, `${slug}:recentLen`).toHaveLength(inboundCount)
+      expect(top, `${slug}:topLen`).toHaveLength(inboundCount)
+      expect(
+        recent.reduce((sum, d) => sum + d.amountVnd, 0),
+        `${slug}:recentSum`
+      ).toBe(totalResourcesVnd)
+      expect(
+        top.reduce((sum, d) => sum + d.amountVnd, 0),
+        `${slug}:topSum`
+      ).toBe(totalResourcesVnd)
+
+      // Verify descending timestamp order for recent and descending VND order for top
+      for (let i = 1; i < recent.length; i += 1) {
+        expect(Date.parse(recent[i - 1].bookedAt), `${slug}:recentOrder-${i}`).toBeGreaterThanOrEqual(
+          Date.parse(recent[i].bookedAt)
+        )
+      }
+      for (let i = 1; i < top.length; i += 1) {
+        expect(top[i - 1].amountVnd, `${slug}:topOrder-${i}`).toBeGreaterThanOrEqual(top[i].amountVnd)
+      }
+      expect(getDemoRecentDonors(dataset, 3)).toHaveLength(3)
+      expect(getDemoTopDonors(dataset, 2)).toHaveLength(2)
+    }
+
+    // All 6 projects have completely distinct lead story headings, update titles, and FAQ questions
+    expect(firstStoryHeadings.size).toBe(6)
+    expect(firstUpdateTitles.size).toBe(6)
+    expect(firstFaqQuestions.size).toBe(6)
   })
 
   it("filters sample projects by type and Vietnamese diacritic-insensitive query", () => {

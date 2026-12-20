@@ -70,7 +70,7 @@ export function SampleFeaturedReceipt({ dataset = DEMO_CAMPAIGN }: { dataset?: D
             Xem chi tiết
           </ButtonLink>
           <Link
-            href={`${href}#trai-nghiem`}
+            href={`${href}#sao-ke`}
             aria-label={`Xem sao kê của ${overview.shortTitle}`}
             className="inline-flex min-h-11 items-center link"
           >

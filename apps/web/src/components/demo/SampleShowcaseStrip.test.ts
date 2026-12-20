@@ -45,7 +45,7 @@ function selectTab(value: "all" | "give" | "back") {
 }
 
 describe("SampleShowcaseStrip interactive filter tabs (DOS/Give#536 & #671)", () => {
-  it("renders all 6 sample projects cleanly with real local photography covers, (Dự án mẫu) titles, zero warning banners/badges, and /trai-nghiem?du-an= links", () => {
+  it("renders all 6 sample projects cleanly with real local photography covers, (Dự án mẫu) titles, zero warning banners/badges, and /trai-nghiem/<slug> links", () => {
     renderStrip()
 
     expect(container.querySelector("#du-an-mau-heading")?.textContent?.trim()).toBe("Khám phá các chiến dịch trên Give")
@@ -63,7 +63,7 @@ describe("SampleShowcaseStrip interactive filter tabs (DOS/Give#536 & #671)", ()
 
     for (const card of cards) {
       const slug = card.getAttribute("data-sample-card")!
-      const titleLink = card.querySelector(`a[href="/trai-nghiem?du-an=${slug}"]`)
+      const titleLink = card.querySelector(`a[href="/trai-nghiem/${slug}"]`)
       expect(titleLink).not.toBeNull()
       expect(titleLink?.textContent?.trim().endsWith("(Dự án mẫu)")).toBe(true)
 

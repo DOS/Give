@@ -26,7 +26,7 @@ const FILTER_TABS: readonly { value: SampleFilterTab; label: string }[] = [
  * Uses `ClientTabs` (Radix Tabs, DESIGN.md 6) for accessible keyboard-navigable
  * filtering (`Tất cả (6)`, `Từ thiện (4)`, `Dự án sáng tạo (2)`) and a
  * 1/2/3-column grid of `SampleCampaignCard` items linking to
- * `/trai-nghiem?du-an=<slug>`. Each card title carries `(Dự án mẫu)`.
+ * `/trai-nghiem/<slug>`. Each card title carries `(Dự án mẫu)`.
  */
 export function SampleShowcaseStrip() {
   const [activeTab, setActiveTab] = useState<SampleFilterTab>("all")

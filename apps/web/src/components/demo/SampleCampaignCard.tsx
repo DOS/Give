@@ -28,7 +28,7 @@ export function sampleCoverTransitionName(slug: string): string {
  * - Single-destination stretched-link `<article>` (modern-web-guidance `card`).
  * - Authentic local editorial photography via `SampleProjectCover`.
  * - Each project's title carries `(Dự án mẫu)` directly and routes to
- *   `/trai-nghiem?du-an=<slug>` with zero real-money transfer risk.
+ *   `/trai-nghiem/<slug>` with zero real-money transfer risk.
  */
 export function SampleCampaignCard({
   dataset,
