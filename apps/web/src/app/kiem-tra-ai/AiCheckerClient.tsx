@@ -31,7 +31,6 @@ import { Progress, type ProgressTone } from "@/components/ui/Progress"
 import { Textarea } from "@/components/ui/Textarea"
 import type { ImageScanExtraction, ImageScanResponse } from "@/lib/ai-screening/image-scanner-types"
 import {
-  DOSAFE_FLAGGED_LABEL_VI,
   DOSAFE_ORGANIZATION_VERDICT_NOTE_VI,
   dosafeVerdictBadgeTone,
   formatDosafeEntityTypeVi,
@@ -260,9 +259,8 @@ function formatViDate(iso: string | undefined): string | null {
 
 function DosafeVerdictRow({ verdict }: { verdict: DosafeEntityVerdict }) {
   const isOrganization = verdict.entityType.trim().toLowerCase() === "organization"
-  const isHighRiskFlagged = verdict.flagged || verdict.riskScore >= 75
-  const badgeTone = isHighRiskFlagged ? "danger" : dosafeVerdictBadgeTone(verdict)
-  const badgeLabel = isHighRiskFlagged ? DOSAFE_FLAGGED_LABEL_VI : formatDosafeVerdictLabelVi(verdict)
+  const badgeTone = dosafeVerdictBadgeTone(verdict)
+  const badgeLabel = formatDosafeVerdictLabelVi(verdict)
   return (
     <li className="min-w-0 rounded bg-raised p-3" data-dosafe-verdict>
       <div className="flex flex-wrap items-center justify-between gap-2">

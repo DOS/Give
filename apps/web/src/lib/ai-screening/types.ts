@@ -155,13 +155,27 @@ export const DOSAFE_ORGANIZATION_VERDICT_NOTE_VI =
 /** Maps a raw DOSafe entity type to its localized Vietnamese label. */
 export function formatDosafeEntityTypeVi(entityType: string): string {
   const normalized = entityType.trim().toLowerCase()
-  return DOSAFE_ENTITY_TYPE_LABELS_VI[normalized] ?? entityType
+  return Object.hasOwn(DOSAFE_ENTITY_TYPE_LABELS_VI, normalized) ? DOSAFE_ENTITY_TYPE_LABELS_VI[normalized] : entityType
 }
 
-/** Maps a DOSafe entity verdict to its honest Vietnamese badge label. */
-export function formatDosafeVerdictLabelVi(verdict: Pick<DosafeEntityVerdict, "flagged" | "riskLevel">): string {
+/**
+ * Maps a DOSafe entity verdict to its honest Vietnamese badge label.
+ *
+ * Contradictory verdicts with `riskScore >= 75` and a non-high/critical
+ * `riskLevel` are elevated to `Có cờ cảnh báo` so high scores never render a
+ * calm `Chưa thấy cảnh báo` label.
+ */
+export function formatDosafeVerdictLabelVi(
+  verdict: Pick<DosafeEntityVerdict, "flagged" | "riskLevel"> & { riskScore?: number }
+): string {
   if (verdict.flagged) return DOSAFE_FLAGGED_LABEL_VI
-  return DOSAFE_RISK_LEVEL_LABELS_VI[verdict.riskLevel] ?? verdict.riskLevel
+  const hasHighRiskScore = typeof verdict.riskScore === "number" && verdict.riskScore >= 75
+  if (hasHighRiskScore && verdict.riskLevel !== "high" && verdict.riskLevel !== "critical") {
+    return DOSAFE_FLAGGED_LABEL_VI
+  }
+  return Object.hasOwn(DOSAFE_RISK_LEVEL_LABELS_VI, verdict.riskLevel)
+    ? DOSAFE_RISK_LEVEL_LABELS_VI[verdict.riskLevel]
+    : "Chưa xác định"
 }
 
 /**
@@ -169,11 +183,12 @@ export function formatDosafeVerdictLabelVi(verdict: Pick<DosafeEntityVerdict, "f
  *
  * Non-flagged `safe` / `low` verdicts ALWAYS use `"neutral"` (never green `"brand"`)
  * because DOSafe is a scam-blacklist lookup, not a legal-entity verification check.
+ * Any flagged verdict or `riskScore >= 75` uses `"danger"`.
  */
 export function dosafeVerdictBadgeTone(
-  verdict: Pick<DosafeEntityVerdict, "flagged" | "riskLevel">
+  verdict: Pick<DosafeEntityVerdict, "flagged" | "riskLevel"> & { riskScore?: number }
 ): "neutral" | "warning" | "danger" {
-  if (verdict.flagged) return "danger"
+  if (verdict.flagged || (typeof verdict.riskScore === "number" && verdict.riskScore >= 75)) return "danger"
   switch (verdict.riskLevel) {
     case "high":
     case "critical":

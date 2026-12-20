@@ -143,6 +143,7 @@ export function AiPrecheckCard({
         .filter((signal) => signal.severity === "flag" || signal.severity === "warn")
         .sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "flag" ? -1 : 1))
     : []
+  const infoSignals = report ? report.signals.filter((signal) => signal.severity === "info") : []
   const passSignals = report ? report.signals.filter((signal) => signal.severity === "pass") : []
   const aiSuggestions = report ? dedupeSuggestions(report) : []
   const dosafeNote = report ? dosafeStatusLabelVi(report.dosafe.status) : null
@@ -260,6 +261,19 @@ export function AiPrecheckCard({
                   <SparkIcon width={18} height={18} />
                   <span>Mở Trợ lý AI gợi ý cột mốc, FAQ &amp; cam kết NĐ 93 (1 chạm)</span>
                 </a>
+              </div>
+            )}
+
+            {infoSignals.length > 0 && (
+              <div className="border-t border-border pt-4" data-ai-precheck-info-signals>
+                <h3 className="text-base font-semibold text-fg">
+                  Thông tin bổ sung (<span className="tabular-nums">{infoSignals.length}</span>)
+                </h3>
+                <ul className="mt-2 divide-y divide-border">
+                  {infoSignals.map((signal) => (
+                    <SignalRow key={signal.id} signal={signal} scope={scope} />
+                  ))}
+                </ul>
               </div>
             )}
 
