@@ -244,4 +244,49 @@ describe("AiPrecheckCard (DOS/Give#557)", () => {
     })
     container.remove()
   })
+
+  it("renders neutral info signals in their own section rather than dropping them or marking them as passed (DOS/Give#1009)", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const action = vi.fn<() => Promise<OrganizerAiPrecheckResult>>(async () => ({
+      ok: true,
+      report: makeReport({
+        signals: [
+          {
+            id: "organizer-kind-organization-unverified",
+            pillar: "organizer",
+            severity: "info",
+            titleVi: "Hồ sơ khai báo tư cách tổ chức — cần đối chiếu MST / giấy phép pháp nhân khi duyệt",
+            detailVi: "Người tổ chức tự khai báo là tổ chức nhưng chưa hoàn tất xác minh trên Give.",
+            source: "rules",
+          },
+        ],
+      }),
+      scope: "full_owner",
+    }))
+
+    const container = document.createElement("div")
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    await act(async () => {
+      root.render(createElement(AiPrecheckCard, { isOwner: true, action }))
+    })
+
+    await act(async () => {
+      container.querySelector("button")!.click()
+    })
+
+    const infoSection = container.querySelector("[data-ai-precheck-info-signals]")
+    expect(infoSection).not.toBeNull()
+    expect(infoSection?.textContent).toContain("Thông tin bổ sung (1)")
+    expect(infoSection?.textContent).toContain(
+      "Hồ sơ khai báo tư cách tổ chức — cần đối chiếu MST / giấy phép pháp nhân khi duyệt"
+    )
+    expect(container.textContent).not.toContain("Tín hiệu đã đạt")
+
+    await act(async () => {
+      root.unmount()
+    })
+    container.remove()
+  })
 })

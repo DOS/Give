@@ -74,10 +74,16 @@ the latest protocol comment for another session's claim before taking an issue,
 and runs the acceptance gate only on its own PRs. Neither PO merges, accepts or
 posts an acceptance on the other's PR. Both Antigravity PO and Claude Code PO
 hold equal Production promotion authority (`promotion_po: any`, updated by JOY
-on 2026-11-22) for `DOS/Give` `main` / `give.vn` and `DOS/DOS.Me` `main`; every
-Production promotion still requires JOY's explicit popup approval on a concrete
-step list plus rollback plan, and the promoting PO must confirm zero competing
-open `main` promotion PRs before starting.
+on 2026-11-22) for `DOS/Give` `main` / `give.vn`; every Production promotion
+still requires JOY's explicit popup approval on a concrete step list plus
+rollback plan, and the promoting PO must confirm zero competing open `main`
+promotion PRs before starting. On `DOS/DOS.Me`, under JOY's 2026-12-20
+Cross-Repo Self-Serve PR Gatekeeper policy (`DOS/DOS.Me#3084`,
+`DOS/Give#1010`), `DOS/Give` agents may author and open `give.*` migration PRs
+directly into `DOS/DOS.Me` `dev`, while `DOS.Me Product Owner` holds exclusive
+DB & Security Gatekeeper merge authority on `DOS/DOS.Me` `dev` and exclusive
+Production promotion (`dev -> main`) authority on `DOS/DOS.Me` (superseding the
+2026-11-22 `DOS/DOS.Me` `main` promotion note).
 
 | Line                                                   | Label            | Product Line option id | PO session                                                                                              |
 | ------------------------------------------------------ | ---------------- | ---------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -115,8 +121,15 @@ open `main` promotion PRs before starting.
 - review_rules: none
 - domain_rules: `docs/Give-Technical-Design.md` for the product, money
   model and data design. All database DDL for the `give` schema lives in
-  DOS/DOS.Me `supabase/migrations` and follows DOS.Me's `AGENTS.md`
-  (migration ownership, review rounds, autonomous merge into its `dev`).
+  `DOS/DOS.Me` `supabase/migrations` and follows `DOS/DOS.Me`'s `AGENTS.md`
+  and `docs/Release-Workflow.md` under the Cross-Repo Self-Serve PR Gatekeeper
+  workflow (`DOS/DOS.Me#3084`) and DB test auto-discovery (`DOS/DOS.Me#3083`):
+  `DOS/Give` agents may author and open product-scoped `give.*` migration PRs
+  directly into `DOS/DOS.Me` `dev` with zero shared CI workflow edits, but must
+  never run `gh pr merge` or enable `--auto` on `DOS/DOS.Me`
+  (`DOS.Me Product Owner` is the sole DB & Security Gatekeeper and merger via
+  SHA-bound `PO acceptance`, and sole owner of `DOS/DOS.Me` `dev -> main`
+  Production promotions).
 - roadmap_sources: `docs/Give-Technical-Design.md` section 7 (milestones
   M0 to M4) and section 9 (open questions)
 - setup_guide: the cc-po plugin README
@@ -134,18 +147,54 @@ open `main` promotion PRs before starting.
   (project `give`, team `metados`) builds `main` and serves it at
   https://give.vn. It is a Production step (`promotion_po: any`, updated
   2026-11-22): either Antigravity PO (`Give Product Owner (Antigravity)`) or
-  Claude Code PO (`Give Product Owner`) may run it, only after JOY's explicit
-  popup approval on a concrete step list plus rollback plan, after confirming
-  zero competing open `main` promotion PRs, and only once every DOS.Me
-  migration the app code needs is on DOS.Me `main`. give.vn already served
-  `main` before this was recorded; #224 (2026-11-17) is the first promotion
-  run as a Production step.
+  Claude Code PO (`Give Product Owner`) may run it for `DOS/Give` `main` /
+  `give.vn`, only after JOY's explicit popup approval on a concrete step list
+  plus rollback plan, after confirming zero competing open `main` promotion
+  PRs, and only once every DOS.Me migration the app code needs is on DOS.Me
+  `main` (promoted exclusively by `DOS.Me Product Owner` per
+  `DOS/DOS.Me#3084`). give.vn already served `main` before this was recorded;
+  #224 (2026-11-17) is the first promotion run as a Production step.
 - test_environment: Vercel preview deployments of the `give` project. The
   `dev` branch is served at https://beta.give.vn and each PR branch gets its
   own `give-git-<branch>-metados.vercel.app` preview, both behind Vercel
   login (seen on #224 and #225, 2026-11-17). Planned against the DOS
   Supabase beta project; not yet verified which Supabase project the
   previews use.
+
+### Cross-repo `DOS/DOS.Me` self-serve migrations (`DOS/DOS.Me#3084`, `#3083`)
+
+- **Authoring `give.*` migrations:** Instead of waiting in `DOS/DOS.Me`'s build
+  queue (`DOS.Me` reserves >=2/5 Antigravity and >=1/3 Claude Code slots for its
+  own core roadmap), `DOS/Give` agents may author and open product-scoped
+  `give.*` migration PRs directly into `DOS/DOS.Me` `dev` on a same-repo branch
+  (never a fork) with: (1) a claimed `DOS/DOS.Me` `line:platform` tracking
+  issue (`Refs #<n>` in the PR body, never `Closes`/`Fixes`/`Resolves` on
+  `dev`), (2) a strictly monotonic 14-digit migration slot greater than
+  `origin/dev` max and open `DOS/DOS.Me` migration PRs/claims, (3) additive,
+  idempotent `give.*` DDL with RLS and `SECURITY DEFINER` hygiene
+  (`SET search_path = ''`, `REVOKE ... FROM PUBLIC`), (4) D-041 pre-PR critical
+  review (`codex review -c model_reasoning_effort=high --base origin/dev` +
+  `claude-review --critical --base origin/dev` + fresh-context subagent pass, or
+  disclosed Codex quota fallback), and (5) green `Protect dev` required CI
+  checks + completed `dos[bot]` review (0 unfixed P0/P1 findings, 0 unresolved
+  threads).
+- **Zero shared workflow edits (`DOS/DOS.Me#3083`):** Never edit
+  `.github/workflows/supabase-migration-replay.yml` or
+  `.github/workflows/give-pgtap.yml`. Drop `give_*.test.sql` suites in
+  `supabase/tests/database/` for `.github/workflows/give-pgtap.yml`
+  auto-discovery, and declare `-- replay-migration: <filename>.sql` in leading
+  SQL comments of non-`give_` `supabase/tests/database/<name>.test.sql` suites
+  (or use `scripts/migration/replay/*.{sh,mjs}` per `DOS/DOS.Me`
+  `supabase/tests/README.md`) so `scripts/ci/replay-autodiscovery.mjs`
+  automatically discovers and verifies idempotent replay without touching shared
+  workflows.
+- **Mandatory Gatekeeper merge & Production boundary (`DOS/DOS.Me#3084`):**
+  `DOS/Give` agents and `DOS/Give` POs **must never** run `gh pr merge` or
+  enable `--auto` on `DOS/DOS.Me` PRs. Ping `DOS.Me Product Owner` once all
+  readiness gates pass on the final 40-character head SHA:
+  `DOS.Me Product Owner` is the sole DB & Security Gatekeeper and merger via
+  SHA-bound `PO acceptance` (`--match-head-commit <accepted-40-hex-sha>`), and
+  the sole owner of `DOS/DOS.Me` `dev -> main` Production promotions.
 
 ## Checks and review
 
@@ -233,7 +282,10 @@ open `main` promotion PRs before starting.
   Code PO hold equal Production promotion authority (`DOS/Give` `main` /
   `give.vn` and `DOS/DOS.Me` `main`), always requiring JOY's popup approval on
   a concrete step list plus rollback plan and zero competing open `main`
-  promotion PRs before starting.
+  promotion PRs before starting. (`DOS/DOS.Me` `main` promotion authority
+  superseded 2026-12-20 by `DOS/DOS.Me#3084` / `DOS/Give#1010` below; equal
+  `promotion_po: any` authority for `DOS/Give` `main` / `give.vn` remains
+  unchanged.)
 - JOY (2026-11-22), in PO chat on Claude PO quota takeover: "PO claude hết
   limit rồi nên mày chủ động nhé. Takover các task đang dở của nó luôn."
   Antigravity PO (`Give Product Owner (Antigravity)`, profile `acc0`)
@@ -242,6 +294,22 @@ open `main` promotion PRs before starting.
   `line:platform` tasks while Claude is out of quota, keeping
   `po_labels: claude: po:claude, antigravity: po:agy` active so both POs
   cooperate without duplicating tasks when Claude resumes.
+- JOY (2026-12-20, `DOS/DOS.Me#3084`, `DOS/DOS.Me#3083`, `DOS/Give#1010`):
+  Adopted the Cross-Repo Self-Serve PR Gatekeeper workflow and DB test
+  auto-discovery for `DOS/Give` migrations in `DOS/DOS.Me`: `DOS/Give` agents
+  may author and open product-scoped `give.*` migration PRs directly into
+  `DOS/DOS.Me` `dev` (claimed `DOS/DOS.Me` tracking issue, strictly monotonic
+  migration slot `> origin/dev` max, idempotent DDL, D-041 pre-PR critical
+  review, green `Protect dev` CI + `dos[bot]` review) with zero edits to shared
+  CI workflows (`give_*.test.sql` auto-discovered by `give-pgtap.yml`;
+  `-- replay-migration: <filename>.sql` auto-discovered by
+  `scripts/ci/replay-autodiscovery.mjs`). External self-serve authors must
+  never run `gh pr merge` or enable `--auto` on `DOS/DOS.Me` PRs:
+  `DOS.Me Product Owner` is the sole DB & Security Gatekeeper and merger via
+  SHA-bound `PO acceptance`, and sole owner of `DOS/DOS.Me` `dev -> main`
+  Production promotions (superseding the 2026-11-22 `DOS/DOS.Me` `main`
+  promotion note while preserving equal `promotion_po: any` authority for
+  `DOS/Give` `main` / `give.vn`).
 
 Screenshot branches (`assets/pr-<n>-screenshots`): every commit on them adds
 `apps/web/vercel.json` with `{"git":{"deploymentEnabled":false}}`, so Vercel

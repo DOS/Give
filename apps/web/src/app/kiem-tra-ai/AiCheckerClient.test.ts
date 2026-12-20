@@ -4,7 +4,12 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { ImageScanResponse } from "@/lib/ai-screening/image-scanner-types"
-import { SCREENING_DISCLAIMER_VI, VN_BANK_BIN_TO_DOSAFE_CODE, type ScreeningReport } from "@/lib/ai-screening/types"
+import {
+  DOSAFE_ORGANIZATION_VERDICT_NOTE_VI,
+  SCREENING_DISCLAIMER_VI,
+  VN_BANK_BIN_TO_DOSAFE_CODE,
+  type ScreeningReport,
+} from "@/lib/ai-screening/types"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
 import { AiCheckerClient } from "./AiCheckerClient"
@@ -539,5 +544,53 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555, DOS/Give#616)", ()
     expect(alertBox).not.toBeNull()
     expect(alertBox?.textContent).toContain("6 lượt")
     expect(alertBox?.textContent).toContain("3 phút")
+  })
+
+  it("renders non-flagged safe organization DOSafe verdicts with neutral tone, localized label, and caveat note (DOS/Give#1009)", async () => {
+    const safeOrgAction = vi.fn<PublicAiCheckAction>(async () => ({
+      ok: true,
+      status: "completed",
+      report: makeSampleReport({
+        overallScore: 15,
+        riskLevel: "low",
+        trustLabelVi: "Tín hiệu minh bạch ổn định",
+        dosafe: {
+          status: "ok",
+          verdicts: [
+            {
+              entityType: "organization",
+              entityIdMasked: "Công ty TNHH DOS",
+              riskScore: 15,
+              riskLevel: "safe",
+              flagged: false,
+              categories: [],
+              sources: ["dosafe"],
+              signals: [],
+              clusterLinked: false,
+            },
+          ],
+        },
+      }),
+      submittedAt: 3001,
+    }))
+
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: safeOrgAction }))
+    })
+
+    switchTab("campaign")
+    const submitBtn = container.querySelector<HTMLButtonElement>("[data-submit-check]")!
+    await act(async () => {
+      submitBtn.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
+      )
+    })
+
+    const verdictRow = container.querySelector("[data-dosafe-verdict]")!
+    expect(verdictRow).not.toBeNull()
+    expect(verdictRow.textContent).toContain("Tên tổ chức (nhập tay)")
+    expect(verdictRow.textContent).toContain("Chưa thấy cảnh báo")
+    expect(verdictRow.textContent).toContain(DOSAFE_ORGANIZATION_VERDICT_NOTE_VI)
+    expect(verdictRow.innerHTML).not.toContain("bg-primary-soft")
   })
 })

@@ -65,6 +65,7 @@ import {
   extractExternalUrls,
   formatDosafeBankAccountEntityId,
   invokeDosClawBufferedTurn,
+  isScreenableFreeTextOrgName,
   normalizeVnPhone,
   parseDosClawConfig,
   parseOrganizerSocialTarget,
@@ -802,7 +803,11 @@ function buildPreflightDosafeTasks(
   // transmit a natural person's private `organizerLegalName`.
   if (input.organizerKind === "organization") {
     const orgDisplayName = input.organizerName?.trim()
-    if (orgDisplayName && orgDisplayName.length >= 3 && tasks.length < DOSAFE_MAX_CALLS_PER_SCREENING) {
+    if (
+      orgDisplayName &&
+      isScreenableFreeTextOrgName(orgDisplayName) &&
+      tasks.length < DOSAFE_MAX_CALLS_PER_SCREENING
+    ) {
       tasks.push({
         pillar: "organizer",
         run: () => checkDosafeEntity("organization", orgDisplayName, opts),

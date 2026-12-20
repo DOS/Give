@@ -17,7 +17,11 @@ import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { SCREENING_DISCLAIMER_VI, type ScreeningReport } from "@/lib/ai-screening/types"
+import {
+  DOSAFE_ORGANIZATION_VERDICT_NOTE_VI,
+  SCREENING_DISCLAIMER_VI,
+  type ScreeningReport,
+} from "@/lib/ai-screening/types"
 import { MODERATION_ROLES } from "@/lib/evidence-moderation"
 import { FINANCE_ROLES } from "@/lib/receiving-accounts"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
@@ -467,10 +471,222 @@ describe("AdminAiScreeningPage (/admin/ai-screening, DOS/Give#556)", () => {
       const text = container.textContent ?? ""
       expect(text).toContain("62/100")
       expect(text).toContain("Có dấu hiệu rủi ro cao")
+      expect(text).toContain("Tài khoản ngân hàng")
       expect(text).toContain("VCB:****5678")
+      expect(text).toContain("Có cờ cảnh báo")
       expect(text).toContain("Liên kết cụm lừa đảo")
       expect(text).toContain("Thiếu thời hạn kết thúc tiếp nhận đóng góp rõ ràng.")
       expect(text).toContain("Yêu cầu bổ sung giấy xác nhận của cơ sở y tế.")
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
+
+  it("renders neutral Vietnamese DOSafe badges (never green safe), localized entity types, org caveat note, and info signal badge (DOS/Give#1009)", async () => {
+    const honestReport: ScreeningReport = {
+      ...SAMPLE_REPORT,
+      overallScore: 15,
+      riskLevel: "low",
+      trustLabelVi: "Tín hiệu minh bạch ổn định",
+      pillars: {
+        ...SAMPLE_REPORT.pillars,
+        organizer: {
+          pillar: "organizer",
+          labelVi: "Người tổ chức",
+          score: 18,
+          level: "low",
+          checked: true,
+          signals: [
+            {
+              id: "organizer-kind-organization-unverified",
+              pillar: "organizer",
+              severity: "info",
+              titleVi: "Hồ sơ khai báo tư cách tổ chức — cần đối chiếu MST / giấy phép pháp nhân khi duyệt",
+              detailVi: "Người tổ chức tự khai báo là tổ chức nhưng chưa hoàn tất xác minh trên Give.",
+              source: "rules",
+            },
+          ],
+        },
+      },
+      dosafe: {
+        status: "ok",
+        verdicts: [
+          {
+            entityType: "organization",
+            entityIdMasked: "Công ty TNHH DOS",
+            riskScore: 15,
+            riskLevel: "safe",
+            flagged: false,
+            categories: [],
+            sources: ["dosafe"],
+            signals: [],
+            clusterLinked: false,
+          },
+          {
+            entityType: "phone",
+            entityIdMasked: "****4567",
+            riskScore: 10,
+            riskLevel: "low",
+            flagged: false,
+            categories: [],
+            sources: ["dosafe"],
+            signals: [],
+            clusterLinked: false,
+          },
+          {
+            entityType: "domain",
+            entityIdMasked: "quy.example.org",
+            riskScore: 45,
+            riskLevel: "medium",
+            flagged: false,
+            categories: [],
+            sources: ["dosafe"],
+            signals: [],
+            clusterLinked: false,
+          },
+          {
+            entityType: "url",
+            entityIdMasked: "evil.example/donate",
+            riskScore: 65,
+            riskLevel: "high",
+            flagged: false,
+            categories: [],
+            sources: ["dosafe"],
+            signals: [],
+            clusterLinked: false,
+          },
+          {
+            entityType: "telegram",
+            entityIdMasked: "@scam_group",
+            riskScore: 90,
+            riskLevel: "critical",
+            flagged: false,
+            categories: [],
+            sources: ["dosafe"],
+            signals: [],
+            clusterLinked: false,
+          },
+          {
+            entityType: "email",
+            entityIdMasked: "a***@example.com",
+            riskScore: 80,
+            riskLevel: "safe",
+            flagged: true,
+            categories: [],
+            sources: ["dosafe"],
+            signals: [],
+            clusterLinked: false,
+          },
+          {
+            entityType: "facebook",
+            entityIdMasked: "quy.anh.sang",
+            riskScore: 5,
+            riskLevel: "safe",
+            flagged: false,
+            categories: [],
+            sources: ["dosafe"],
+            signals: [],
+            clusterLinked: false,
+          },
+        ],
+      },
+    }
+
+    const customScreenCampaign = vi.fn(async (): Promise<AdminScreeningActionResult> => ({
+      ok: true,
+      report: honestReport,
+      targetLabel: "Chiến dịch thử nghiệm",
+      remaining: 59,
+      limit: 60,
+    }))
+
+    const container = document.createElement("div")
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      await act(async () => {
+        root.render(
+          createElement(AiScreeningWorkbench, {
+            canModerate: true,
+            canFinance: false,
+            initialTab: "queue",
+            initialTarget: {
+              kind: "campaign",
+              id: CAMP_PENDING_ID,
+              label: "Chiến dịch thử nghiệm",
+              slug: "chien-dich-thu-nghiem",
+            },
+            pendingCampaigns: [],
+            pendingAccounts: [],
+            openReports: [],
+            queueLoadWarnings: [],
+            screenCampaignAction: customScreenCampaign,
+            screenAccountAction: screenAccountMock,
+            runAdHocAction: runAdHocMock,
+          })
+        )
+      })
+
+      const trigger = container.querySelector("button.btn-primary") as HTMLButtonElement | null
+      await act(async () => {
+        trigger!.click()
+      })
+
+      // Non-flagged organization safe verdict must use neutral tone and honest Vietnamese copy
+      const orgRow = container.querySelector('[data-dosafe-verdict="organization"]')!
+      expect(orgRow).not.toBeNull()
+      expect(orgRow.textContent).toContain("Tên tổ chức (nhập tay)")
+      expect(orgRow.textContent).toContain("Chưa thấy cảnh báo")
+      expect(orgRow.textContent).toContain(DOSAFE_ORGANIZATION_VERDICT_NOTE_VI)
+      expect(orgRow.textContent).not.toMatch(/\bsafe\b/i)
+      expect(orgRow.textContent).not.toMatch(/\borganization\b/i)
+
+      const orgBadge = orgRow.querySelector("[data-dosafe-verdict-badge]")!
+      expect(orgBadge.className).toContain("bg-surface")
+      expect(orgBadge.className).toContain("text-muted")
+      expect(orgBadge.className).not.toContain("bg-primary-soft")
+      expect(orgBadge.className).not.toContain("text-primary")
+
+      // All other entity types & risk levels localized cleanly
+      const phoneRow = container.querySelector('[data-dosafe-verdict="phone"]')!
+      expect(phoneRow.textContent).toContain("Số điện thoại")
+      expect(phoneRow.textContent).toContain("Rủi ro thấp")
+      expect(phoneRow.textContent).not.toContain(DOSAFE_ORGANIZATION_VERDICT_NOTE_VI)
+      expect(phoneRow.querySelector("[data-dosafe-verdict-badge]")!.className).toContain("text-muted")
+
+      const domainRow = container.querySelector('[data-dosafe-verdict="domain"]')!
+      expect(domainRow.textContent).toContain("Tên miền")
+      expect(domainRow.textContent).toContain("Rủi ro trung bình")
+      expect(domainRow.querySelector("[data-dosafe-verdict-badge]")!.className).toContain("bg-warning-soft")
+
+      const urlRow = container.querySelector('[data-dosafe-verdict="url"]')!
+      expect(urlRow.textContent).toContain("Liên kết")
+      expect(urlRow.textContent).toContain("Rủi ro cao")
+      expect(urlRow.querySelector("[data-dosafe-verdict-badge]")!.className).toContain("bg-danger-soft")
+
+      const tgRow = container.querySelector('[data-dosafe-verdict="telegram"]')!
+      expect(tgRow.textContent).toContain("Telegram")
+      expect(tgRow.textContent).toContain("Rủi ro rất cao")
+      expect(tgRow.querySelector("[data-dosafe-verdict-badge]")!.className).toContain("bg-danger-soft")
+
+      const emailRow = container.querySelector('[data-dosafe-verdict="email"]')!
+      expect(emailRow.textContent).toContain("Email")
+      expect(emailRow.textContent).toContain("Có cờ cảnh báo")
+      expect(emailRow.querySelector("[data-dosafe-verdict-badge]")!.className).toContain("bg-danger-soft")
+
+      const fbRow = container.querySelector('[data-dosafe-verdict="facebook"]')!
+      expect(fbRow.textContent).toContain("Facebook")
+      expect(fbRow.textContent).toContain("Chưa thấy cảnh báo")
+
+      // Unverified organization info signal renders with neutral "Thông tin" badge
+      expect(container.textContent).toContain("Thông tin")
+      expect(container.textContent).toContain(
+        "Hồ sơ khai báo tư cách tổ chức — cần đối chiếu MST / giấy phép pháp nhân khi duyệt"
+      )
     } finally {
       await act(async () => {
         root.unmount()

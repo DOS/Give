@@ -7,7 +7,11 @@ import { describe, expect, it } from "vitest"
 import { BANKS } from "@/lib/banks"
 
 import {
+  DOSAFE_ORGANIZATION_VERDICT_NOTE_VI,
   dosafeBankCodeFromBin,
+  dosafeVerdictBadgeTone,
+  formatDosafeEntityTypeVi,
+  formatDosafeVerdictLabelVi,
   maskBankAccountForDisplay,
   maskPhoneForDisplay,
   riskLevelFromScore,
@@ -82,5 +86,45 @@ describe("ai-screening/types", () => {
       expect(preset.bankLabelVi).toContain("Ngân hàng Minh họa")
       expect(preset.input.skipExternalCalls).toBe(true)
     }
+  })
+
+  it("localizes DOSafe entity types and verdict labels honestly with neutral tone for safe/low verdicts", () => {
+    expect(formatDosafeEntityTypeVi("phone")).toBe("Số điện thoại")
+    expect(formatDosafeEntityTypeVi("domain")).toBe("Tên miền")
+    expect(formatDosafeEntityTypeVi("bank_account")).toBe("Tài khoản ngân hàng")
+    expect(formatDosafeEntityTypeVi("organization")).toBe("Tên tổ chức (nhập tay)")
+    expect(formatDosafeEntityTypeVi("url")).toBe("Liên kết")
+    expect(formatDosafeEntityTypeVi("email")).toBe("Email")
+    expect(formatDosafeEntityTypeVi("facebook")).toBe("Facebook")
+    expect(formatDosafeEntityTypeVi("telegram")).toBe("Telegram")
+    expect(formatDosafeEntityTypeVi(" ORGANIZATION ")).toBe("Tên tổ chức (nhập tay)")
+    expect(formatDosafeEntityTypeVi("custom_unknown")).toBe("custom_unknown")
+    expect(formatDosafeEntityTypeVi("toString")).toBe("toString")
+
+    expect(formatDosafeVerdictLabelVi({ flagged: false, riskLevel: "safe", riskScore: 15 })).toBe("Chưa thấy cảnh báo")
+    expect(formatDosafeVerdictLabelVi({ flagged: false, riskLevel: "low", riskScore: 10 })).toBe("Rủi ro thấp")
+    expect(formatDosafeVerdictLabelVi({ flagged: false, riskLevel: "medium", riskScore: 45 })).toBe("Rủi ro trung bình")
+    expect(formatDosafeVerdictLabelVi({ flagged: false, riskLevel: "high", riskScore: 70 })).toBe("Rủi ro cao")
+    expect(formatDosafeVerdictLabelVi({ flagged: false, riskLevel: "critical", riskScore: 90 })).toBe("Rủi ro rất cao")
+    expect(formatDosafeVerdictLabelVi({ flagged: true, riskLevel: "safe", riskScore: 10 })).toBe("Có cờ cảnh báo")
+    expect(formatDosafeVerdictLabelVi({ flagged: false, riskLevel: "safe", riskScore: 80 })).toBe("Có cờ cảnh báo")
+    expect(
+      formatDosafeVerdictLabelVi({
+        flagged: false,
+        riskLevel: "unexpected" as "safe",
+      })
+    ).toBe("Chưa xác định")
+
+    expect(dosafeVerdictBadgeTone({ flagged: false, riskLevel: "safe", riskScore: 15 })).toBe("neutral")
+    expect(dosafeVerdictBadgeTone({ flagged: false, riskLevel: "low", riskScore: 10 })).toBe("neutral")
+    expect(dosafeVerdictBadgeTone({ flagged: false, riskLevel: "medium", riskScore: 45 })).toBe("warning")
+    expect(dosafeVerdictBadgeTone({ flagged: false, riskLevel: "high", riskScore: 70 })).toBe("danger")
+    expect(dosafeVerdictBadgeTone({ flagged: false, riskLevel: "critical", riskScore: 90 })).toBe("danger")
+    expect(dosafeVerdictBadgeTone({ flagged: true, riskLevel: "safe", riskScore: 10 })).toBe("danger")
+    expect(dosafeVerdictBadgeTone({ flagged: false, riskLevel: "safe", riskScore: 80 })).toBe("danger")
+
+    expect(DOSAFE_ORGANIZATION_VERDICT_NOTE_VI).toBe(
+      "Chỉ quét trùng tên trong kho cảnh báo lừa đảo — không thay thế xác minh MST / giấy phép pháp nhân."
+    )
   })
 })
