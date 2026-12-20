@@ -3236,6 +3236,33 @@ describe("CampaignPage public corporate sponsor matching (DOS/Give#490)", () => 
     expect(fundingBox.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("25")
   })
 
+  it("formats non-1:1 sponsor-match ratios dynamically in the Funding Box pill (DOS/Give#1039)", async () => {
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return {
+          data: [
+            {
+              ...ACTIVE_MATCH_ROW,
+              ratio_num: 2,
+              ratio_den: 1,
+              remaining_cap_vnd: 40_000_000,
+            },
+          ],
+        }
+      }
+      return baseAnon(call)
+    }
+
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+    const pill = doc.querySelector("[data-sponsor-match-pill]")
+    expect(pill).not.toBeNull()
+    expect(pill?.textContent).toContain("Đang có tài trợ đối ứng 2:1")
+    expect(pill?.textContent).not.toContain("1:1")
+    expect(pill?.textContent).toContain("40.000.000")
+  })
+
   it("skips sponsor matching on back campaigns and unpublished previews, and degrades cleanly on RPC error", async () => {
     const baseAnon = state.anonHandler
 

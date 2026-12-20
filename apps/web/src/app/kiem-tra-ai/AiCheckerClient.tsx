@@ -310,9 +310,9 @@ function aiStatusCopy(report: ScreeningReport): { tone: BadgeTone; label: string
   }
 }
 
-function isSafeEvidenceUrl(url: string | undefined): url is string {
+export function isSafeEvidenceUrl(url: string | undefined): url is string {
   if (!url) return false
-  if (url.startsWith("/")) return true
+  if (url.startsWith("/") && !url.startsWith("//") && !url.startsWith("/\\")) return true
   try {
     const parsed = new URL(url)
     return parsed.protocol === "https:"

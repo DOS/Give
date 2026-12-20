@@ -12,7 +12,7 @@ import {
 } from "@/lib/ai-screening/types"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
-import { AiCheckerClient } from "./AiCheckerClient"
+import { AiCheckerClient, isSafeEvidenceUrl } from "./AiCheckerClient"
 import {
   classifyTrafficLightVerdict,
   detectSmartCheckerInput,
@@ -329,6 +329,20 @@ function makeSampleImageScanResponse(): ImageScanResponse {
 }
 
 describe("checker-shared helpers (DOS/Give#1034)", () => {
+  it("hardens isSafeEvidenceUrl against protocol-relative // and /\\ URLs while allowing safe relative and https URLs (DOS/Give#1039)", () => {
+    expect(isSafeEvidenceUrl("/chien-dich/hoc-bong-2026")).toBe(true)
+    expect(isSafeEvidenceUrl("/sao-ke")).toBe(true)
+    expect(isSafeEvidenceUrl("https://dosafe.vn/report/demo")).toBe(true)
+
+    expect(isSafeEvidenceUrl("//evil.example/phish")).toBe(false)
+    expect(isSafeEvidenceUrl("/\\evil.example/phish")).toBe(false)
+    expect(isSafeEvidenceUrl("http://insecure.example/report")).toBe(false)
+    expect(isSafeEvidenceUrl("javascript:alert(1)")).toBe(false)
+    expect(isSafeEvidenceUrl("data:text/html,<script>alert(1)</script>")).toBe(false)
+    expect(isSafeEvidenceUrl("")).toBe(false)
+    expect(isSafeEvidenceUrl(undefined)).toBe(false)
+  })
+
   it("extracts valid Give campaign slugs and rejects untrusted hosts", () => {
     expect(extractGiveCampaignSlug("https://give.vn/chien-dich/hoc-bong-2026")).toBe("hoc-bong-2026")
     expect(extractGiveCampaignSlug("https://www.give.vn/chien-dich/hoc-bong-2026/?ref=fb#top")).toBe("hoc-bong-2026")
@@ -1086,5 +1100,74 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     const lastFormData = actionMock.mock.calls[2]?.[1]
     expect(lastFormData?.get("mode")).toBe("campaign")
     expect(lastFormData?.get("campaignQuery")).toBe("https://give.vn/chien-dich/hoc-bong-2026")
+  })
+
+  it("blocks protocol-relative // and /\\ evidenceUrl links in rendered breakdown while keeping internal relative links (DOS/Give#1039)", async () => {
+    const report = makeSampleReport({
+      pillars: {
+        ...makeSampleReport().pillars,
+        organizer: {
+          pillar: "organizer",
+          labelVi: "Người tổ chức",
+          score: 40,
+          level: "medium",
+          checked: true,
+          signals: [
+            {
+              id: "proto-rel-slash",
+              pillar: "organizer",
+              severity: "warn",
+              titleVi: "Liên kết protocol-relative //",
+              detailVi: "Không được render thành thẻ a.",
+              source: "rules",
+              evidenceUrl: "//evil.example/phish",
+            },
+            {
+              id: "proto-rel-backslash",
+              pillar: "organizer",
+              severity: "warn",
+              titleVi: "Liên kết protocol-relative /\\",
+              detailVi: "Không được render thành thẻ a.",
+              source: "rules",
+              evidenceUrl: "/\\evil.example/phish",
+            },
+            {
+              id: "safe-internal-path",
+              pillar: "organizer",
+              severity: "info",
+              titleVi: "Liên kết nội bộ hợp lệ",
+              detailVi: "Được phép render thành thẻ Link nội bộ.",
+              source: "give_db",
+              evidenceUrl: "/chien-dich/hoc-bong-2026",
+            },
+          ],
+        },
+      },
+    })
+
+    const actionMock = vi.fn<PublicAiCheckAction>(async () => ({
+      ok: true,
+      status: "completed",
+      report,
+      submittedAt: 5001,
+    }))
+
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: actionMock }))
+    })
+
+    const smartTextarea = container.querySelector<HTMLTextAreaElement>("[data-smart-input]")!
+    setControlValue(smartTextarea, "0901234545")
+    const submitBtn = container.querySelector<HTMLButtonElement>("[data-submit-check]")!
+    await act(async () => {
+      submitBtn.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
+      )
+    })
+
+    const breakdownDetails = container.querySelector<HTMLDetailsElement>("[data-technical-breakdown]")!
+    expect(breakdownDetails.querySelector('a[href="//evil.example/phish"]')).toBeNull()
+    expect(breakdownDetails.querySelector('a[href="/\\\\evil.example/phish"]')).toBeNull()
+    expect(breakdownDetails.querySelector('a[href="/chien-dich/hoc-bong-2026"]')).not.toBeNull()
   })
 })

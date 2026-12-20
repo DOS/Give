@@ -64,7 +64,11 @@ import { acceptsPledges } from "@/lib/pledges"
 import { parsePreviewQueryParam, shouldShowRelatedCampaigns } from "@/lib/related-campaigns"
 import { listCampaignTiers, previewTiers } from "@/lib/reward-tiers"
 import { SLUG_PATTERN } from "@/lib/slug"
-import { listPublicCampaignSponsorMatches, type PublicCampaignSponsorMatch } from "@/lib/sponsor-matching"
+import {
+  formatSponsorMatchRatio,
+  listPublicCampaignSponsorMatches,
+  type PublicCampaignSponsorMatch,
+} from "@/lib/sponsor-matching"
 import { getMoneyTotals, raisedAmount } from "@/lib/statement"
 import { dbAs, dbService } from "@/lib/supabase"
 import { canEditImpactReport } from "@/lib/transparency"
@@ -818,7 +822,9 @@ export default async function CampaignPage({
                       >
                         <SparkIcon width={14} height={14} className="shrink-0" />
                         <span className="truncate tabular-nums">
-                          Đang có tài trợ đối ứng 1:1 · còn {formatVnd(activeSponsorMatch.remaining_cap_vnd)}
+                          Đang có tài trợ đối ứng{" "}
+                          {formatSponsorMatchRatio(activeSponsorMatch.ratio_num, activeSponsorMatch.ratio_den)} · còn{" "}
+                          {formatVnd(activeSponsorMatch.remaining_cap_vnd)}
                         </span>
                       </a>
                     )}

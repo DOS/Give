@@ -12,6 +12,102 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v69 (2026-12-20)
+
+Changes on `dev` since Give v68 (`b7e15747`, complete 6-wave Non-Tech UX
+Overhaul across `/admin`, `/`, `/chien-dich`, `/tao-chien-dich`,
+`/quan-ly/tai-khoan`, `/trai-nghiem/[slug]`, and `/kiem-tra-ai` — pure
+app-layer release, `0` new database migrations, `0` new required environment
+variables, `$0` Vercel AI Gateway spend, `7,102/7,102` Vitest tests across
+`605` files):
+
+- UX Wave 2C — Zalo-Style 1-Box Smart AI Checker & Accessible Traffic-Light
+  Verdict on `/kiem-tra-ai` (`#1034` / `#1036`, `173ec557`): strips hero
+  clutter; replaces the 3-tab / 9-input layout with 1 smart input bar +
+  mobile-friendly `Chọn ảnh` button, live detection echo (`detectSmartCheckerInput`),
+  and a conditional bank selector shown only for bare bank account numbers; adds
+  `classifyTrafficLightVerdict()` enforcing neutral grey
+  (`"Chưa đủ dữ liệu để kết luận"`) for insufficient, unverified, or degraded
+  checks (never false green), top 3 plain-Vietnamese reasons free of internal
+  jargon, and a collapsed `<details>` 4-pillar breakdown.
+- UX Wave 2A — 3-Tap Donate Sheet, Minimal Funding Box & 4-Tab Demo (`#1032` /
+  `#1037`, `c3aa681d`): trims the Funding Box on `/chien-dich/[slug]` to
+  `Ủng hộ`, unified `CampaignShareSheet`, and quiet `Theo dõi` (moving
+  `ReportCampaign` to the Story footer); adds in-place `DonateSheet`
+  (`[1 lần | Hằng tháng]`) preserving zero-JS `#ung-ho` fallback and portal
+  amount prefill; keeps SSR `Câu chuyện → Sao kê tóm tắt → Cập nhật` with
+  `<= 4` sticky `TabNav` anchors and print-safe `<CampaignDisclosure>` for
+  secondary sections; and streamlines `/trai-nghiem/[slug]` to 4 clean tabs.
+- UX Wave 2B — State-Driven Next-Step Card & Progressive Complexity on
+  `/quan-ly/tai-khoan` (`#1033` / `#1035`, `cf3efef7`): hides KPI strips,
+  3-row filters, header CSV export, and empty swap history at `<= 2` accounts
+  (reachable via `<details>` `"Quản lý nâng cao"`), surfaces 1 state-driven
+  `"Bước tiếp theo"` card at top (or the add-account form at `0` accounts),
+  and removes `(Tingee)` / `47 ngân hàng NAPAS` jargon.
+- UX Wave 1B — Plain-Vietnamese Copy Sweep, Shared `<TrustLine>`, Cleaner
+  Home/Header/Cards & AST Jargon Guard (`#1027` / `#1030`, `183df15a`): adds
+  shared `<TrustLine>` (`"Tiền vào thẳng tài khoản người nhận · Ai cũng xem được sao kê"`),
+  cleans Homepage hero/strips (`2` strips), `FeaturedReceipt` &
+  `SampleFeaturedReceipt`, caps `CampaignCard` at max `2` badges, renames
+  mobile `"Đăng nhập bằng DOS.Me"` → `"Đăng nhập"` with donor-first account
+  menu, and adds TypeScript AST-based `plain-language-guard.test.ts`.
+- UX Wave 1A — Declutter `/admin/accounts`, Role-Gated Blocker Link &
+  3-Cluster `/admin` Sidebar (`#1026` / `#1031`, `96ece838`): groups all 17
+  `/admin` links into 3 headed clusters (`Cần duyệt ngay`,
+  `Tài khoản & Dòng tiền`, `Công cụ & Hệ thống`) dimming zero-count queues
+  while preserving URLs & RBAC; removes the 92-word intro wall & 4 duplicate
+  KPI boxes on `/admin/accounts`, collapses Search/Kind/Sort at `<= 5` items,
+  adds a 3-check visual strip (`✓ 10.000 ₫ · ✓ Mã · ✓ Khớp tên`), collapses
+  Verify/Reject forms into `<details>`, adds role-gated 1-click
+  `/admin#organizers` blocker CTA, and hides raw LLM model IDs on
+  `/admin/ai-screening`.
+- UX Wave 1C — Focused `/tao-chien-dich` Step 1 & Single `account_kind`
+  Checkbox (`#1028` / `#1029`, `340b6323`): harmonizes `"0% giữ hộ tiền"` &
+  `"Dự án sáng tạo"`, moves `SupportToolsBar` to a quiet footer, removes
+  Step-1 preflight & VA/NAPAS walls, and replaces the 2 `account_kind` radios
+  on `/quan-ly/tai-khoan` with 1 plain optional checkbox defaulting unchecked
+  to `"standard"`.
+
+### Give v68 (2026-12-20)
+
+Changes on `dev` since Give v67 (`3acfc86a`, MST tax-ID auto-fill on
+`/tao-chien-dich`, 3-Layer Organization Verification workbench on
+`/admin/ai-screening` Tab 2, and Give v67 Opus P2 polish & v67 LIVE docs sync
+— pure app-layer & docs release, `0` new database migrations, `0` new required
+environment variables, `$0` Vercel AI Gateway spend, `7,070/7,070` Vitest
+tests across `599` files; companion DB schema prerequisites `DOS/DOS.Me#3119`
+/ `PR #3121` and `DOS/DOS.Me#3124` / `PR #3127` `b99e81d5` merged on
+`DOS/DOS.Me` `dev` for Beta only):
+
+- 3-Layer Organization Verification Workbench on `/admin/ai-screening` Tab 2
+  (`#1021` / `#1024`, `b7e15747`): adds staff-gated
+  `POST /api/admin/org-verification/check` (Layer 1 VietQR MST + Layer 2A DNS
+  TXT token generator & verifier) and
+  `POST /api/admin/org-verification/verify-license` (Layer 2B DOSafe
+  GPKD/QĐTL forgery check, bounded `4 MB + 64 KiB` multipart read, magic-byte
+  validation, fixed `business-license.${ext}` outbound filename, `$0` AI
+  Gateway spend), strictly enforcing caller-RLS
+  `dbAs(accessToken).rpc("is_admin")` (zero `dbService()`), and mounts
+  `OrgVerificationCard.tsx` inside `/admin/ai-screening` Tab 2 (`7,070/7,070`
+  Vitest tests across `599` files).
+- MST Tax-ID Auto-Fill on `/tao-chien-dich` &
+  `POST /api/me/org-verification/tax-lookup` (`#1020` / `#1023`, `8c756d5f`):
+  adds stateless authenticated Layer 1 VietQR MST lookup API (CSRF `403`,
+  session `401`, bounded `4 KiB` JSON, PostgREST JWT check before durable
+  per-user HMAC rate limit `429`/`503`, `Cache-Control: no-store`, Vercel
+  Custom Metrics) and optional `"Tra cứu mã số thuế (MST)"` helper panel in
+  `OrganizerProfileForm` when `Tổ chức` is selected, with live
+  `compareOrgLegalName()` badge, one-click legal-name fill, fail-open
+  Vietnamese notices, and full zero-JS progressive enhancement.
+- Give v67 Opus P2 Polish & Give v67 LIVE Docs Sync (`#1018` / `#1019`,
+  `ecb3fe0e`): aligns `dosafeVerdictBadgeTone()` /
+  `formatDosafeVerdictLabelVi()` for `40 <= riskScore < 75`, adds linear
+  `O(n)` `areOverlappingTokensInOrder()` in `compareOrgLegalName()`, hardens
+  outbound DOSafe license filename to `business-license.${ext}`, registers
+  `lib/org-verification.ts` in `client-boundary.test.ts`, and syncs
+  `CHANGELOG.md` & `docs/Platform-Roadmap.md` through Give v67 LIVE (`PR #1017`,
+  `034c3fb5`).
+
 ### Give v67 (2026-12-20)
 
 Changes on `dev` since Give v66 (`e3e46019`, honest Vietnamese DOSafe entity
@@ -6423,3 +6519,45 @@ referrerPolicy="no-referrer" />` + plain text fallback, `#968` / `PR #972`,
   `org-verification.ts` + `"server-only"` Layer 1 VietQR MST `tax-lookup.ts`,
   Layer 2A DNS TXT `domain-dns.ts`, and Layer 2B DOSafe GPKD forgery
   `license-verifier.ts`, `#1013` / `PR #1016`, `3acfc86a`).
+
+- **Give v68 (`#1018`, `#1020`, `#1021`, MST Tax-ID Auto-Fill on
+  `/tao-chien-dich`, 3-Layer Organization Verification Workbench on
+  `/admin/ai-screening` & Give v67 Opus P2 Polish / Docs Sync):** Give `main`
+  merged `dev` through `PR #1025` (merge commit
+  `8f0002f9ca9d15ec55150947e8eb153eb5ce9c6e`, `dev` `b7e15747`, Vercel
+  Production deployment `dpl_2GDuYRS3iJXLTzcoTv8Ta6xdTgJ1` in `sin1`, `● Ready`,
+  aliased to `https://give.vn`; `0` new DB migrations, `0` new required
+  environment variables, `$0` Vercel AI Gateway spend, `7,070/7,070` Vitest
+  tests across `599` files, `2026-12-20`; rollback baseline Give v67
+  `dpl_BwzG4JrxqwwzLS3SShqndEbsX4fm` /
+  `034c3fb5cc692c09f855606b20eca2bd87a90bbb`), deploying Give v67 Opus P2
+  polish & v67 LIVE docs sync (`#1018` / `PR #1019`, `ecb3fe0e`), MST tax-ID
+  auto-fill on `/tao-chien-dich` + `POST /api/me/org-verification/tax-lookup`
+  (`#1020` / `PR #1023`, `8c756d5f`), and the 3-Layer Organization Verification
+  workbench (`OrgVerificationCard.tsx` + `/api/admin/org-verification/{check,verify-license}`)
+  on `/admin/ai-screening` Tab 2 (`#1021` / `PR #1024`, `b7e15747`). Note:
+  companion org-verification DB migrations `DOS/DOS.Me#3119` (`PR #3121`) and
+  `DOS/DOS.Me#3124` (`PR #3127`, `b99e81d5`) are merged on `DOS/DOS.Me` `dev`
+  (Beta Supabase branch only; Give v68 has zero Production DB dependency on
+  them).
+
+- **Give v69 (`#1026`, `#1027`, `#1028`, `#1032`, `#1033`, `#1034`, Complete
+  6-Wave Non-Tech UX Overhaul across Admin, Home, Discovery, Campaign Detail,
+  Accounts & AI Checker):** Give `main` merged `dev` through `PR #1038` (merge
+  commit `aedad3ae68803f3bc6dc9385d8749bdc0a7c7c32`, `dev` `173ec557`, Vercel
+  Production deployment `dpl_7cKR38y8FpPtym12weFyvU6Euiz8` in `sin1`, `● Ready`,
+  aliased to `https://give.vn`; `0` new DB migrations, `0` new required
+  environment variables, `$0` Vercel AI Gateway spend, `7,102/7,102` Vitest
+  tests across `605` files, `2026-12-20`; rollback baseline Give v68
+  `dpl_2GDuYRS3iJXLTzcoTv8Ta6xdTgJ1` /
+  `8f0002f9ca9d15ec55150947e8eb153eb5ce9c6e`), deploying Wave 1A `/admin`
+  3-cluster sidebar & `/admin/accounts` declutter (`#1026` / `PR #1031`,
+  `96ece838`), Wave 1B plain-Vietnamese copy sweep, `<TrustLine>`, cleaner
+  Home/Header/Cards & AST jargon guard (`#1027` / `PR #1030`, `183df15a`),
+  Wave 1C focused `/tao-chien-dich` Step 1 & single `account_kind` checkbox
+  (`#1028` / `PR #1029`, `340b6323`), Wave 2A 3-tap `DonateSheet`, minimal
+  Funding Box, print-safe `<CampaignDisclosure>` & 4-tab `/trai-nghiem/[slug]`
+  (`#1032` / `PR #1037`, `c3aa681d`), Wave 2B state-driven `"Bước tiếp theo"`
+  card & progressive complexity on `/quan-ly/tai-khoan` (`#1033` / `PR #1035`,
+  `cf3efef7`), and Wave 2C Zalo-style 1-box Smart AI Checker & neutral-safe
+  Traffic-Light verdict on `/kiem-tra-ai` (`#1034` / `PR #1036`, `173ec557`).
