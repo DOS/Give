@@ -6,8 +6,8 @@ import { CampaignFaqAccordion } from "@/components/campaign/CampaignFaqAccordion
 import { CampaignTeam } from "@/components/campaign/CampaignTeam"
 import { CampaignUpdatesList } from "@/components/campaign/CampaignUpdatesList"
 import { ClosingImpactReport } from "@/components/campaign/ClosingImpactReport"
+import { FundingRailSupporters, sanitizePublicDonationRows } from "@/components/campaign/FundingRailSupporters"
 import { MilestoneList } from "@/components/campaign/MilestoneList"
-import { RecentSupporters } from "@/components/campaign/RecentSupporters"
 import { RelatedCampaignsSection } from "@/components/campaign/RelatedCampaignsSection"
 import { StatementPreview } from "@/components/campaign/StatementPreview"
 import { TransparencySummaryBox } from "@/components/campaign/TransparencySummaryBox"
@@ -386,7 +386,7 @@ export function CampaignTabNavSkeleton() {
     <div
       data-slot="campaign-tabs-skeleton"
       role="status"
-      className="flex min-h-11 min-w-0 items-center gap-6 border-b border-border py-2 print:hidden"
+      className="sticky top-16 z-20 flex min-h-11 min-w-0 items-center gap-6 border-b border-border bg-bg/95 py-2 backdrop-blur-sm print:hidden"
     >
       <span className="sr-only">Đang tải mục lục chiến dịch…</span>
       <Skeleton className="h-5 w-24" />
@@ -507,12 +507,16 @@ export async function CampaignRecentSupportersSection({
   loaders,
 }: {
   slug: string
-  supportersCount: number
+  supportersCount: number | null
   loaders: CampaignSecondaryLoaders
 }) {
   const statementRows = await loaders.getStatementRows()
   if (!statementRows) return null
-  return <RecentSupporters slug={slug} rows={statementRows} count={supportersCount} />
+  const donations = sanitizePublicDonationRows(statementRows)
+  if (donations.length === 0) return null
+  return (
+    <FundingRailSupporters slug={slug} rows={donations} count={supportersCount} nowIso={new Date().toISOString()} />
+  )
 }
 
 export async function CampaignTransparencySection({
@@ -545,6 +549,7 @@ export async function CampaignTabNavSection({
   isGive,
   isPublicLiveOrEnded,
   galleryCount,
+  rewardTiersCount = 0,
   people,
   loaders,
 }: {
@@ -552,6 +557,7 @@ export async function CampaignTabNavSection({
   isGive: boolean
   isPublicLiveOrEnded: boolean
   galleryCount: number
+  rewardTiersCount?: number
   people: number | null
   loaders: CampaignSecondaryLoaders
 }) {
@@ -567,6 +573,9 @@ export async function CampaignTabNavSection({
 
   const tabs: TabItem[] = [
     { href: `/chien-dich/${slug}`, label: "Câu chuyện", current: true },
+    ...(!isGive && rewardTiersCount > 0
+      ? [{ href: "#reward-tiers", label: "Phần thưởng", current: false, count: rewardTiersCount }]
+      : []),
     ...(galleryCount > 0 ? [{ href: "#thu-vien-anh", label: "Hình ảnh", current: false, count: galleryCount }] : []),
     ...(!isPublicLiveOrEnded ? [] : [{ href: statementHref(slug, "all"), label: "Sao kê", current: false }]),
     ...(publishedImpactReport ? [{ href: "#bao-cao-tong-ket", label: "Báo cáo tổng kết", current: false }] : []),
@@ -604,7 +613,13 @@ export async function CampaignTabNavSection({
         ]),
   ]
 
-  return <TabNav label="Nội dung chiến dịch" items={tabs} />
+  return (
+    <TabNav
+      label="Nội dung chiến dịch"
+      items={tabs}
+      className="sticky top-16 z-20 border-b border-border bg-bg/95 backdrop-blur-sm print:hidden"
+    />
+  )
 }
 
 export async function CampaignMilestonesRollupSection({
