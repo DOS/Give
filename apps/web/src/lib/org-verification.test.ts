@@ -208,6 +208,26 @@ describe("compareOrgLegalName", () => {
     expect(compareOrgLegalName("DNTN Minh An", "DOANH NGHIỆP TƯ NHÂN MINH AN").matchLevel).toBe("strong_match")
     expect(compareOrgLegalName("HTX Nông Nghiệp Xanh", "HỢP TÁC XÃ NÔNG NGHIỆP XANH").matchLevel).toBe("strong_match")
     expect(compareOrgLegalName("Ánh Dương", "CÔNG TY TNHH ÁNH DƯƠNG").matchLevel).toBe("strong_match")
+    expect(
+      compareOrgLegalName("Công ty TNHH Ánh Dương Việt Nam", "CÔNG TY TNHH ÁNH DƯƠNG VIỆT NAM HOLDINGS").matchLevel
+    ).toBe("strong_match")
+    expect(compareOrgLegalName("Công ty TNHH Bình An Khang", "CÔNG TY TNHH AN BÌNH AN KHANG").matchLevel).toBe(
+      "strong_match"
+    )
+  })
+
+  it("downgrades out-of-order overlapping core words from strong_match to partial_match", () => {
+    const transposed = compareOrgLegalName("Công ty TNHH Dương Ánh", "CÔNG TY TNHH ÁNH DƯƠNG")
+    expect(transposed.matchLevel).toBe("partial_match")
+    expect(transposed.detailVi).toContain("khác thứ tự từ")
+
+    expect(
+      compareOrgLegalName("Công ty TNHH Đầu Tư Dương Ánh Việt Nam", "CÔNG TY TNHH ĐẦU TƯ ÁNH DƯƠNG VIỆT NAM").matchLevel
+    ).toBe("partial_match")
+
+    expect(compareOrgLegalName("Công ty TNHH Khang An Bình", "CÔNG TY TNHH AN BÌNH AN KHANG").matchLevel).toBe(
+      "partial_match"
+    )
   })
 
   it("returns partial_match for conflicting legal forms or branch/subset names", () => {

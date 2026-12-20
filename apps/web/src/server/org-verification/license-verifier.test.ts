@@ -76,6 +76,7 @@ describe("verifyOrgLicenseImage", () => {
     )
     expect(passMock).toHaveBeenCalledTimes(1)
     expect(passMock.mock.calls[0][0].mimeType).toBe("image/jpeg")
+    expect(passMock.mock.calls[0][0].filename).toBe("business-license.jpg")
     expect(OrgLicenseVerificationReportSchema.parse(passReport)).toMatchObject({
       serviceStatus: "ok",
       overallStatus: "passed",
@@ -99,6 +100,7 @@ describe("verifyOrgLicenseImage", () => {
       { detectForgeryImpl: reviewMock, now: () => FIXED_DATE }
     )
     expect(reviewMock.mock.calls[0][0].mimeType).toBe("image/png")
+    expect(reviewMock.mock.calls[0][0].filename).toBe("business-license.png")
     expect(OrgLicenseVerificationReportSchema.parse(reviewReport).overallStatus).toBe("needs_review")
     expect(reviewReport.tone).toBe("warning")
 
@@ -118,9 +120,59 @@ describe("verifyOrgLicenseImage", () => {
       { detectForgeryImpl: rejectMock, now: () => FIXED_DATE }
     )
     expect(rejectMock.mock.calls[0][0].mimeType).toBe("image/webp")
+    expect(rejectMock.mock.calls[0][0].filename).toBe("business-license.webp")
     expect(OrgLicenseVerificationReportSchema.parse(rejectReport).overallStatus).toBe("warning")
     expect(rejectReport.tone).toBe("danger")
     expect(rejectReport.summaryVi).not.toContain("0901234567")
+  })
+
+  it("ignores adversarial user-supplied filenames and forwards fixed magic-byte business-license.<ext>", async () => {
+    const mockFetch = vi.fn<typeof fetch>().mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            verdict: "PASS",
+            final_score: 0.05,
+            layer_scores: { classical: 0.03, vlm_semantic: 0.07 },
+            reasoning_vi: "Hợp lệ.",
+            tamper_regions: [],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+    )
+
+    const cases = [
+      {
+        bytes: JPEG_BYTES,
+        rawFilename: 'evil"\r\nContent-Type: text/html\r\n\r\n<script>.png',
+        expectedFilename: "business-license.jpg",
+      },
+      {
+        bytes: PNG_BYTES,
+        rawFilename: `../../etc/passwd\u0000${"x".repeat(2000)}.jpg`,
+        expectedFilename: "business-license.png",
+      },
+      {
+        bytes: WEBP_BYTES,
+        rawFilename: 'license "quoted" \n\t file.jpeg',
+        expectedFilename: "business-license.webp",
+      },
+    ] as const
+
+    for (const testCase of cases) {
+      mockFetch.mockClear()
+      const report = await verifyOrgLicenseImage(
+        { bytes: testCase.bytes, filename: testCase.rawFilename },
+        { fetchImpl: mockFetch, clientIdSeed: "org-hygiene", now: () => FIXED_DATE }
+      )
+      expect(OrgLicenseVerificationReportSchema.parse(report).overallStatus).toBe("passed")
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+      const body = mockFetch.mock.calls[0][1]?.body
+      expect(body).toBeInstanceOf(FormData)
+      const uploaded = (body as FormData).get("file")
+      expect(uploaded).toBeInstanceOf(File)
+      expect((uploaded as File).name).toBe(testCase.expectedFilename)
+    }
   })
 
   it("handles DOSafe timeout, rate_limited, unavailable, skipped, and unexpected throws fail-open", async () => {

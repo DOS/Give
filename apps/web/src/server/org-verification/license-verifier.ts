@@ -16,6 +16,7 @@ import {
 
 export interface VerifyOrgLicenseInput {
   bytes: Uint8Array
+  /** User-supplied filename is ignored; outbound DOSafe upload uses `business-license.${ext}` from magic bytes. */
   filename?: string
   /** Browser-supplied Content-Type is ignored; magic-byte detection is authoritative. */
   mimeType?: string
@@ -37,6 +38,8 @@ export interface VerifyOrgLicenseOptions extends DosafeDocForgeryOptions {
  *
  * Security & resilience invariants:
  * - Magic-byte validation + 4 MB cap enforced BEFORE any outbound DOSafe request.
+ * - Fixed safe outbound filename (`business-license.${ext}`) derived solely from
+ *   magic-byte detection so raw user filenames never reach multipart headers.
  * - Zero AI Gateway spend, zero raw image/PII logging, fail-open on all errors.
  */
 export async function verifyOrgLicenseImage(
@@ -74,13 +77,14 @@ export async function verifyOrgLicenseImage(
   }
 
   const detectForgery = options.detectForgeryImpl ?? detectDosafeDocForgery
+  const safeFilename = `business-license.${detected.ext}`
 
   let callResult: DosafeDocForgeryCallResult
   try {
     callResult = await detectForgery(
       {
         bytes: input.bytes,
-        filename: input.filename?.trim() || "business-license",
+        filename: safeFilename,
         mimeType: detected.mime,
       },
       {

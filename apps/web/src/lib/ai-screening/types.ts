@@ -161,17 +161,26 @@ export function formatDosafeEntityTypeVi(entityType: string): string {
 /**
  * Maps a DOSafe entity verdict to its honest Vietnamese badge label.
  *
- * Contradictory verdicts with `riskScore >= 75` and a non-high/critical
- * `riskLevel` are elevated to `Có cờ cảnh báo` so high scores never render a
- * calm `Chưa thấy cảnh báo` label.
+ * Keeps badge labels aligned with `organizer-layer.ts` risk thresholds:
+ * - Flagged verdicts always render `Có cờ cảnh báo`.
+ * - Explicit `high` / `critical` risk levels keep their Vietnamese severity label.
+ * - Non-flagged contradictory verdicts with `riskScore >= 75` elevate to
+ *   `Có cờ cảnh báo`, and `40 <= riskScore < 75` elevate to `Rủi ro trung bình`
+ *   so elevated scores never render a calm `Chưa thấy cảnh báo` label.
  */
 export function formatDosafeVerdictLabelVi(
   verdict: Pick<DosafeEntityVerdict, "flagged" | "riskLevel"> & { riskScore?: number }
 ): string {
   if (verdict.flagged) return DOSAFE_FLAGGED_LABEL_VI
-  const hasHighRiskScore = typeof verdict.riskScore === "number" && verdict.riskScore >= 75
-  if (hasHighRiskScore && verdict.riskLevel !== "high" && verdict.riskLevel !== "critical") {
+  if (verdict.riskLevel === "high" || verdict.riskLevel === "critical") {
+    return DOSAFE_RISK_LEVEL_LABELS_VI[verdict.riskLevel]
+  }
+  const score = typeof verdict.riskScore === "number" && Number.isFinite(verdict.riskScore) ? verdict.riskScore : null
+  if (score !== null && score >= 75) {
     return DOSAFE_FLAGGED_LABEL_VI
+  }
+  if (score !== null && score >= 40) {
+    return DOSAFE_RISK_LEVEL_LABELS_VI.medium
   }
   return Object.hasOwn(DOSAFE_RISK_LEVEL_LABELS_VI, verdict.riskLevel)
     ? DOSAFE_RISK_LEVEL_LABELS_VI[verdict.riskLevel]
@@ -181,18 +190,21 @@ export function formatDosafeVerdictLabelVi(
 /**
  * Maps a DOSafe entity verdict to a semantic badge tone.
  *
- * Non-flagged `safe` / `low` verdicts ALWAYS use `"neutral"` (never green `"brand"`)
- * because DOSafe is a scam-blacklist lookup, not a legal-entity verification check.
- * Any flagged verdict or `riskScore >= 75` uses `"danger"`.
+ * Non-flagged `safe` / `low` verdicts with `riskScore < 40` ALWAYS use
+ * `"neutral"` (never green `"brand"`) because DOSafe is a scam-blacklist
+ * lookup, not a legal-entity verification check. Any flagged verdict,
+ * `high` / `critical` risk level, or `riskScore >= 75` uses `"danger"`;
+ * non-flagged verdicts with `40 <= riskScore < 75` (aligned with
+ * `organizer-layer.ts`) or `medium` risk level use `"warning"`.
  */
 export function dosafeVerdictBadgeTone(
   verdict: Pick<DosafeEntityVerdict, "flagged" | "riskLevel"> & { riskScore?: number }
 ): "neutral" | "warning" | "danger" {
-  if (verdict.flagged || (typeof verdict.riskScore === "number" && verdict.riskScore >= 75)) return "danger"
+  const score = typeof verdict.riskScore === "number" && Number.isFinite(verdict.riskScore) ? verdict.riskScore : null
+  if (verdict.flagged || (score !== null && score >= 75)) return "danger"
+  if (verdict.riskLevel === "high" || verdict.riskLevel === "critical") return "danger"
+  if (score !== null && score >= 40) return "warning"
   switch (verdict.riskLevel) {
-    case "high":
-    case "critical":
-      return "danger"
     case "medium":
       return "warning"
     case "safe":
