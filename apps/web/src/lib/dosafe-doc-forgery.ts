@@ -147,7 +147,7 @@ export const ReceiptValidityReportSchema = z.object({
   tone: z.enum(RECEIPT_VALIDITY_TONES),
   badgeLabelVi: z.string().min(1).max(120),
   headlineVi: z.string().min(1).max(200),
-  summaryVi: z.string().min(1).max(500),
+  summaryVi: z.string().min(1).max(MAX_REASONING_VI_CHARS),
   checks: z.array(ReceiptValidityCheckItemSchema),
   dosafe: DosafeDocForgeryResultSchema.nullable(),
   disclaimerVi: z.string().min(1).max(600),
@@ -1036,6 +1036,10 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
   const hasFail = checks.some((c) => c.status === "fail")
   const hasWarn = checks.some((c) => c.status === "warn")
 
+  const safeReasoningVi = scrubDosafeDocForgeryText(dosafe.reasoningVi, MAX_REASONING_VI_CHARS) || null
+  const normalizedDosafe: DosafeDocForgeryResult =
+    safeReasoningVi === dosafe.reasoningVi ? dosafe : { ...dosafe, reasoningVi: safeReasoningVi }
+
   let overallStatus: ReceiptValidityStatus
   let tone: ReceiptValidityTone
   let badgeLabelVi: string
@@ -1048,7 +1052,7 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
     badgeLabelVi = "Cảnh báo nghi vấn chỉnh sửa"
     headlineVi = "Cảnh báo: DOSafe phát hiện dấu hiệu nghi vấn chỉnh sửa trên chứng từ"
     summaryVi =
-      dosafe.reasoningVi ||
+      safeReasoningVi ||
       "Chứng từ có dấu hiệu bất thường về tính toàn vẹn ảnh. Vui lòng đối chiếu trực tiếp với sao kê ngân hàng gốc trước khi ghi nhận."
   } else if (hasFail) {
     overallStatus = "warning"
@@ -1066,7 +1070,7 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
       : "Cần kiểm tra kỹ chứng từ trước khi xác nhận"
     summaryVi = hasUnverifiedRequestedCheck
       ? "Ảnh chứng từ chưa bị đánh dấu chỉnh sửa, nhưng hệ thống chưa trích xuất đủ thông tin (số tiền, ngày, tài khoản hoặc mã tham chiếu) để đối chiếu tự động. Vui lòng kiểm tra kỹ bản gốc trước khi xác nhận."
-      : dosafe.reasoningVi ||
+      : safeReasoningVi ||
         "DOSafe hoặc bước đối chiếu ghi nhận điểm cần rà soát thủ công. Vui lòng kiểm tra kỹ bản gốc trước khi công khai."
   } else {
     overallStatus = "verified"
@@ -1074,7 +1078,7 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
     badgeLabelVi = "Chứng từ hợp lệ — chưa phát hiện dấu hiệu chỉnh sửa"
     headlineVi = "Chứng từ hợp lệ — chưa phát hiện dấu hiệu chỉnh sửa"
     summaryVi =
-      dosafe.reasoningVi ||
+      safeReasoningVi ||
       (hasVerifiedRequestedCheck
         ? "DOSafe không phát hiện dấu hiệu chỉnh sửa bất thường trên ảnh chứng từ và các tiêu chí đối chiếu đều nhất quán."
         : "DOSafe không phát hiện dấu hiệu chỉnh sửa bất thường trên ảnh chứng từ.")
@@ -1088,7 +1092,7 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
     headlineVi,
     summaryVi,
     checks,
-    dosafe,
+    dosafe: normalizedDosafe,
     disclaimerVi: DOSAFE_DOC_FORGERY_DISCLAIMER_VI,
   }
 }
