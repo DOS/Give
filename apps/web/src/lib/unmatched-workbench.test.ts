@@ -105,8 +105,8 @@ describe("unmatched workbench URL filters & href helpers", () => {
     const defaults = parseUnmatchedWorkbenchFilters({})
     expect(countActiveUnmatchedFilters(defaults)).toBe(0)
     expect(hasActiveUnmatchedFilters(defaults)).toBe(false)
-    expect(unmatchedWorkbenchHref(CAMPAIGN, defaults)).toBe(`/me/campaigns/${CAMPAIGN}/unmatched`)
-    expect(unmatchedExportHref(CAMPAIGN, defaults)).toBe(`/me/campaigns/${CAMPAIGN}/unmatched/export`)
+    expect(unmatchedWorkbenchHref(CAMPAIGN, defaults)).toBe(`/quan-ly/chien-dich/${CAMPAIGN}/chua-khop`)
+    expect(unmatchedExportHref(CAMPAIGN, defaults)).toBe(`/quan-ly/chien-dich/${CAMPAIGN}/chua-khop/export`)
 
     const active = parseUnmatchedWorkbenchFilters({
       filter: "after_close",
@@ -121,7 +121,7 @@ describe("unmatched workbench URL filters & href helpers", () => {
 
     // Export href strictly strips free-text `q` so names/memos never enter export URLs
     const expHref = unmatchedExportHref(CAMPAIGN, active)
-    expect(expHref).toBe(`/me/campaigns/${CAMPAIGN}/unmatched/export?filter=after_close&sort=amount_desc`)
+    expect(expHref).toBe(`/quan-ly/chien-dich/${CAMPAIGN}/chua-khop/export?filter=after_close&sort=amount_desc`)
     expect(expHref).not.toContain("q=")
     expect(expHref).not.toContain("Nguyen")
   })

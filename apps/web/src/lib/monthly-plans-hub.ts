@@ -186,14 +186,14 @@ export function parseMonthlyPlansStatusFilter(
   return "all"
 }
 
-/** Builds a `/me/plans` URL, omitting default `status=all`. */
+/** Builds a `/quan-ly/dinh-ky` URL, omitting default `status=all`. */
 export function monthlyPlansHref(status: MonthlyPlansStatusFilter = "all"): string {
-  return status === "all" ? "/me/plans" : `/me/plans?status=${status}`
+  return status === "all" ? "/quan-ly/dinh-ky" : `/quan-ly/dinh-ky?status=${status}`
 }
 
-/** Builds a `/me/plans/export` URL, omitting default `status=all`. */
+/** Builds a `/quan-ly/dinh-ky/export` URL, omitting default `status=all`. */
 export function monthlyPlansExportHref(status: MonthlyPlansStatusFilter = "all"): string {
-  return status === "all" ? "/me/plans/export" : `/me/plans/export?status=${status}`
+  return status === "all" ? "/quan-ly/dinh-ky/export" : `/quan-ly/dinh-ky/export?status=${status}`
 }
 
 /** Safe ASCII CSV filename restricted to `[a-z0-9-]`. */

@@ -71,15 +71,17 @@ describe("acceptCampaignInvite (DOS/Give#253)", () => {
       return undefined
     }
 
-    await expect(acceptCampaignInvite(TOKEN.toUpperCase())).rejects.toThrow(`NEXT_REDIRECT:/me/campaigns/${CAMPAIGN}`)
+    await expect(acceptCampaignInvite(TOKEN.toUpperCase())).rejects.toThrow(
+      `NEXT_REDIRECT:/quan-ly/chien-dich/${CAMPAIGN}`
+    )
     expect(state.serviceUsed).toBe(false)
     expect(state.tokens).toEqual(["editor-jwt"])
     expect(state.calls[0]?.target).toBe("rpc:accept_campaign_member_invite")
     expect(op(state.calls[0], "args")).toEqual([{ p_token: TOKEN }])
-    expect(revalidatePathMock).toHaveBeenCalledWith("/me/campaigns")
-    expect(revalidatePathMock).toHaveBeenCalledWith(`/me/campaigns/${CAMPAIGN}`)
+    expect(revalidatePathMock).toHaveBeenCalledWith("/quan-ly/chien-dich")
+    expect(revalidatePathMock).toHaveBeenCalledWith(`/quan-ly/chien-dich/${CAMPAIGN}`)
     expect(revalidatePathMock).toHaveBeenCalledWith("/chien-dich/bep-am-vung-cao")
-    expect(redirectMock).toHaveBeenCalledWith(`/me/campaigns/${CAMPAIGN}`)
+    expect(redirectMock).toHaveBeenCalledWith(`/quan-ly/chien-dich/${CAMPAIGN}`)
   })
 
   it("refuses signed-out callers and malformed tokens without touching DB or dbService", async () => {

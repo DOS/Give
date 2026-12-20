@@ -78,7 +78,7 @@ export function parseAnalyticsDays(raw: string | string[] | undefined): Analytic
 export function analyticsTabHref(campaignId: string, days: AnalyticsPeriod = DEFAULT_ANALYTICS_DAYS): string {
   const params = new URLSearchParams({ tab: "analytics" })
   if (days !== DEFAULT_ANALYTICS_DAYS) params.set("days", String(days))
-  return `/me/campaigns/${campaignId}?${params.toString()}`
+  return `/quan-ly/chien-dich/${campaignId}?${params.toString()}`
 }
 
 /** Today's YYYY-MM-DD date in Vietnam time (Asia/Ho_Chi_Minh, UTC+7). */

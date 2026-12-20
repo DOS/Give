@@ -70,13 +70,13 @@ describe("parseMyContributionFilters & URL helpers (DOS/Give#379)", () => {
     expect(hasActiveMyContributionFilters({ type: "all", status: "all", year: null })).toBe(false)
     expect(hasActiveMyContributionFilters({ type: "give", status: "all", year: null })).toBe(true)
 
-    expect(myContributionsHref({ type: "all", status: "all", year: null })).toBe("/me/contributions")
+    expect(myContributionsHref({ type: "all", status: "all", year: null })).toBe("/quan-ly/dong-gop")
     expect(myContributionsHref({ type: "give", status: "matched", year: 2026 })).toBe(
-      "/me/contributions?type=give&status=matched&year=2026"
+      "/quan-ly/dong-gop?type=give&status=matched&year=2026"
     )
-    expect(myContributionsExportHref({ type: "all", status: "all", year: null })).toBe("/me/contributions/export")
+    expect(myContributionsExportHref({ type: "all", status: "all", year: null })).toBe("/quan-ly/dong-gop/export")
     expect(myContributionsExportHref({ type: "back", status: "pending", year: 2025 })).toBe(
-      "/me/contributions/export?type=back&status=pending&year=2025"
+      "/quan-ly/dong-gop/export?type=back&status=pending&year=2025"
     )
 
     expect(myContributionsExportFilename()).toBe("give-lich-su-ung-ho.csv")

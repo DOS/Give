@@ -52,16 +52,16 @@ describe("fulfillment rules", () => {
   })
 
   it("builds filter-preserving fulfillment URLs and omits default page 1", () => {
-    expect(fulfillmentHref(CAMPAIGN)).toBe(`/me/campaigns/${CAMPAIGN}/fulfillment`)
+    expect(fulfillmentHref(CAMPAIGN)).toBe(`/quan-ly/chien-dich/${CAMPAIGN}/giao-qua`)
     expect(fulfillmentHref(CAMPAIGN, { tier: null, status: null, page: 1 })).toBe(
-      `/me/campaigns/${CAMPAIGN}/fulfillment`
+      `/quan-ly/chien-dich/${CAMPAIGN}/giao-qua`
     )
-    expect(fulfillmentHref(CAMPAIGN, { page: 2 })).toBe(`/me/campaigns/${CAMPAIGN}/fulfillment?page=2`)
+    expect(fulfillmentHref(CAMPAIGN, { page: 2 })).toBe(`/quan-ly/chien-dich/${CAMPAIGN}/giao-qua?page=2`)
     expect(fulfillmentHref(CAMPAIGN, { tier: TIER, status: "shipped", page: 1 })).toBe(
-      `/me/campaigns/${CAMPAIGN}/fulfillment?tier=${TIER}&status=shipped`
+      `/quan-ly/chien-dich/${CAMPAIGN}/giao-qua?tier=${TIER}&status=shipped`
     )
     expect(fulfillmentHref(CAMPAIGN, { tier: TIER, status: "shipped", page: 2 })).toBe(
-      `/me/campaigns/${CAMPAIGN}/fulfillment?tier=${TIER}&status=shipped&page=2`
+      `/quan-ly/chien-dich/${CAMPAIGN}/giao-qua?tier=${TIER}&status=shipped&page=2`
     )
   })
 

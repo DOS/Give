@@ -51,7 +51,7 @@ function callbackRequest(
     [`__Host-${FLOW_STATE}`]: "expected-state",
     [`__Host-${FLOW_NONCE}`]: "expected-nonce",
     [`__Host-${FLOW_VERIFIER}`]: "expected-verifier",
-    [`__Host-${FLOW_RETURN}`]: "/me/campaigns",
+    [`__Host-${FLOW_RETURN}`]: "/quan-ly/chien-dich",
   }
 ) {
   const cookieHeader = Object.entries(cookies)
@@ -99,7 +99,7 @@ describe("GET /auth/callback (DOS/Give#962)", () => {
     const response = await GET(callbackRequest())
 
     expect(response.status).toBe(307)
-    expect(response.headers.get("location")).toBe("https://give.vn/me/campaigns")
+    expect(response.headers.get("location")).toBe("https://give.vn/quan-ly/chien-dich")
     expect(response.headers.get("cache-control")).toBe("no-store")
     expect(response.cookies.get(`__Host-${SESSION_ACCESS}`)?.value).toBe("access-token-secret-123")
     expect(response.cookies.get(`__Host-${SESSION_REFRESH}`)?.value).toBe("refresh-token-secret-456")
@@ -122,7 +122,7 @@ describe("GET /auth/callback (DOS/Give#962)", () => {
     dbState.handler = () => ({ error: { code: "PGRST202", message: "function not found" } })
     const resPreMig = await GET(callbackRequest())
     expect(resPreMig.status).toBe(307)
-    expect(resPreMig.headers.get("location")).toBe("https://give.vn/me/campaigns")
+    expect(resPreMig.headers.get("location")).toBe("https://give.vn/quan-ly/chien-dich")
     await afterTasks[0]()
     expect(console.warn).not.toHaveBeenCalled()
 
@@ -145,7 +145,7 @@ describe("GET /auth/callback (DOS/Give#962)", () => {
     })
     const resAfterThrow = await GET(callbackRequest())
     expect(resAfterThrow.status).toBe(307)
-    expect(resAfterThrow.headers.get("location")).toBe("https://give.vn/me/campaigns")
+    expect(resAfterThrow.headers.get("location")).toBe("https://give.vn/quan-ly/chien-dich")
     expect(resAfterThrow.cookies.get(`__Host-${SESSION_ACCESS}`)?.value).toBe("access-token-secret-123")
   })
 
@@ -171,5 +171,18 @@ describe("GET /auth/callback (DOS/Give#962)", () => {
     const badIdToken = await GET(callbackRequest())
     expect(badIdToken.headers.get("location")).toBe("https://give.vn/?login_error=exchange")
     expect(afterTasks).toHaveLength(0)
+  })
+
+  it("canonicalizes legacy /me/* return_path cookies directly to /quan-ly/* on login callback (DOS/Give#1006)", async () => {
+    const legacyReturnRes = await GET(
+      callbackRequest("?code=auth-code&state=expected-state", {
+        [`__Host-${FLOW_STATE}`]: "expected-state",
+        [`__Host-${FLOW_NONCE}`]: "expected-nonce",
+        [`__Host-${FLOW_VERIFIER}`]: "expected-verifier",
+        [`__Host-${FLOW_RETURN}`]: "/me/campaigns?status=live",
+      })
+    )
+    expect(legacyReturnRes.status).toBe(307)
+    expect(legacyReturnRes.headers.get("location")).toBe("https://give.vn/quan-ly/chien-dich?status=live")
   })
 })

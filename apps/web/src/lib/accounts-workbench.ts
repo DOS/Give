@@ -20,7 +20,7 @@ import {
 
 /**
  * Organizer Multi-Bank Receiving Accounts & Lifecycle Verification Workbench
- * (`/me/accounts` and `GET /me/accounts/export`, DOS/Give#454).
+ * (`/quan-ly/tai-khoan` and `GET /quan-ly/tai-khoan/export`, DOS/Give#454).
  *
  * Security, privacy & Decree 93/2021 invariants:
  * - Strictly caller-authenticated `dbAs(session.accessToken)` ONLY (ZERO
@@ -28,7 +28,7 @@ import {
  * - Explicitly scoped to the signed-in organizer's own rows
  *   (`.eq("user_id", userId)` / `.eq("owner_user_id", userId)` /
  *   `.eq("organizer_id", userId)` / `.in("campaign_id", ownCampaignIds)`) so
- *   finance/admin staff visiting `/me/accounts` never pull other organizers'
+ *   finance/admin staff visiting `/quan-ly/tai-khoan` never pull other organizers'
  *   accounts, bindings, or swap requests.
  * - Explicit column lists everywhere (never `select("*")`). Export queries omit
  *   `owner_user_id`, `verification_code`, `review_note`, `decision_note`, and
@@ -56,14 +56,14 @@ const CONCURRENT_CHUNKS = 5
 export const WORKBENCH_ORGANIZER_COLUMNS =
   "user_id, kind, legal_name, display_name, verification_status, verified_at, created_at"
 
-/** Explicit receiving-account columns for `/me/accounts` page (owner-only). */
+/** Explicit receiving-account columns for `/quan-ly/tai-khoan` page (owner-only). */
 export const WORKBENCH_ACCOUNT_COLUMNS =
   "id, owner_user_id, channel, bank_bin, account_number, account_name, account_kind, " +
   "public_statement_url, verification_status, verification_code, review_note, verified_at, created_at, updated_at, " +
   "bindings:account_bindings(id, campaign_id, bound_at, released_at)"
 
 /**
- * Explicit receiving-account columns for `/me/accounts/export`.
+ * Explicit receiving-account columns for `/quan-ly/tai-khoan/export`.
  * Omits `owner_user_id`, `verification_code`, and `review_note`; `account_number`
  * is read only to compute its last-4 masked representation and is never emitted raw.
  */
@@ -76,11 +76,11 @@ export const EXPORT_ACCOUNT_COLUMNS =
 export const WORKBENCH_CAMPAIGN_COLUMNS =
   "id, slug, title, type, status, ends_at, outcome_at, payments_stopped_at, created_at"
 
-/** Explicit swap-request columns for `/me/accounts` page (owner's own campaigns). */
+/** Explicit swap-request columns for `/quan-ly/tai-khoan` page (owner's own campaigns). */
 export const WORKBENCH_SWAP_COLUMNS =
   "id, campaign_id, old_binding_id, new_receiving_account_id, new_binding_id, reason, status, decided_at, decision_note, public_note, created_at"
 
-/** Explicit minimal swap-request columns for `/me/accounts/export` (omits `reason`, `decision_note`, `public_note`). */
+/** Explicit minimal swap-request columns for `/quan-ly/tai-khoan/export` (omits `reason`, `decision_note`, `public_note`). */
 export const EXPORT_SWAP_COLUMNS =
   "id, campaign_id, old_binding_id, new_receiving_account_id, new_binding_id, status, decided_at, created_at"
 
@@ -130,7 +130,7 @@ function firstParam(value: string | string[] | undefined): string {
   return (value ?? "").trim()
 }
 
-/** Parses and allowlists `/me/accounts` and `/me/accounts/export` query parameters. */
+/** Parses and allowlists `/quan-ly/tai-khoan` and `/quan-ly/tai-khoan/export` query parameters. */
 export function parseAccountsWorkbenchFilters(
   searchParams: Record<string, string | string[] | undefined>
 ): AccountsWorkbenchFilters {
@@ -160,18 +160,18 @@ function buildFilterSearchParams(filters: AccountsWorkbenchFilters): URLSearchPa
   return params
 }
 
-/** Builds a clean `/me/accounts` URL (drops all defaults so "Tất cả" resets cleanly to `/me/accounts`). */
+/** Builds a clean `/quan-ly/tai-khoan` URL (drops all defaults so "Tất cả" resets cleanly to `/quan-ly/tai-khoan`). */
 export function accountsWorkbenchHref(filters: Partial<AccountsWorkbenchFilters> = {}): string {
   const merged: AccountsWorkbenchFilters = { ...DEFAULT_ACCOUNTS_FILTERS, ...filters }
   const query = buildFilterSearchParams(merged).toString()
-  return query ? `/me/accounts?${query}` : "/me/accounts"
+  return query ? `/quan-ly/tai-khoan?${query}` : "/quan-ly/tai-khoan"
 }
 
-/** Builds a clean `/me/accounts/export` URL with only active allowlisted filters. */
+/** Builds a clean `/quan-ly/tai-khoan/export` URL with only active allowlisted filters. */
 export function accountsExportHref(filters: Partial<AccountsWorkbenchFilters> = {}): string {
   const merged: AccountsWorkbenchFilters = { ...DEFAULT_ACCOUNTS_FILTERS, ...filters }
   const query = buildFilterSearchParams(merged).toString()
-  return query ? `/me/accounts/export?${query}` : "/me/accounts/export"
+  return query ? `/quan-ly/tai-khoan/export?${query}` : "/quan-ly/tai-khoan/export"
 }
 
 /** Safe ASCII CSV filename reflecting active filters when filtered. */
@@ -1065,13 +1065,13 @@ async function fetchWorkbenchCore(
   }
 }
 
-/** Loads all data for `/me/accounts` using caller-authenticated `dbAs(session.accessToken)`. */
+/** Loads all data for `/quan-ly/tai-khoan` using caller-authenticated `dbAs(session.accessToken)`. */
 export async function fetchAccountsWorkbenchData(db: Db, userId: string): Promise<AccountsWorkbenchData> {
   return fetchWorkbenchCore(db, userId, WORKBENCH_ACCOUNT_COLUMNS, WORKBENCH_SWAP_COLUMNS)
 }
 
 /**
- * Loads minimal data for `/me/accounts/export` using caller-authenticated `dbAs(session.accessToken)`.
+ * Loads minimal data for `/quan-ly/tai-khoan/export` using caller-authenticated `dbAs(session.accessToken)`.
  * Omits `verification_code`, `review_note`, `owner_user_id`, `reason`, and `decision_note`.
  */
 export async function fetchAccountsExportData(db: Db, userId: string): Promise<AccountsWorkbenchData> {

@@ -66,7 +66,7 @@ describe("renderEmail: donation_received", () => {
 
   it("links a signed-in donor to their contributions", () => {
     const r = renderEmail(email({ tracking_token: null, payload: { ...email().payload, guest: false } }), ORIGIN)
-    expect(r.text).toContain(`${ORIGIN}/me/contributions`)
+    expect(r.text).toContain(`${ORIGIN}/quan-ly/dong-gop`)
   })
 
   it("escapes organizer-written text and keeps headers on one line", () => {
@@ -104,7 +104,7 @@ describe("renderEmail: pledges", () => {
     )
     expect(r.subject).toBe("Đến hạn thanh toán cam kết")
     expect(r.text).toContain("500.000")
-    expect(r.text).toContain(`${ORIGIN}/me/pledges/GVABCDEFG`)
+    expect(r.text).toContain(`${ORIGIN}/quan-ly/ung-ho/GVABCDEFG`)
   })
 
   it("tells a backer their pledge lapsed", () => {
@@ -133,7 +133,7 @@ describe("renderEmail: organizer emails", () => {
   ])("%s links the organizer's campaign page", (kind, subject) => {
     const r = renderEmail(organizer(kind), ORIGIN)
     expect(r.subject).toBe(subject)
-    expect(r.text).toContain(`${ORIGIN}/me/campaigns/${CAMPAIGN}`)
+    expect(r.text).toContain(`${ORIGIN}/quan-ly/chien-dich/${CAMPAIGN}`)
     expect(r.unsubscribeUrl).toBeNull()
   })
 
@@ -218,7 +218,7 @@ describe("renderEmail: monthly plans (DOS/Give#276)", () => {
     expect(r.text).toContain(NEW_CODE_EVERY_MONTH)
     expect(r.text).toContain("Nếu bạn đã chuyển thì bỏ qua email này")
     expect(r.text).toContain("tài khoản của người tổ chức")
-    expect(r.text).toContain(`Xem mã QR tháng này: ${ORIGIN}/me/contributions`)
+    expect(r.text).toContain(`Xem mã QR tháng này: ${ORIGIN}/quan-ly/dong-gop`)
     const stop = `${ORIGIN}/plans/stop?t=${encodeURIComponent(SIGNED)}`
     expect(r.text).toContain(`Không muốn nhận lời nhắc nữa? Dừng ủng hộ hằng tháng: ${stop}`)
     expect(r.html).toContain(`href="${stop}"`)
@@ -352,7 +352,7 @@ describe("renderEmail: plan_account_swapped (DOS/Give#291)", () => {
     )
     expect(r.text).toContain("Ngày 23/11/2026")
     expect(r.text).toContain("tài khoản cũ của chiến dịch")
-    expect(r.text).toContain(`${ORIGIN}/me/contributions`)
+    expect(r.text).toContain(`${ORIGIN}/quan-ly/dong-gop`)
   })
 
   it("supports crypto channel formatting with masked last 4 characters", () => {
@@ -443,12 +443,12 @@ describe("pledge_account_swapped email (DOS/Give#92)", () => {
     expect(r.text).toContain("29/11/2026")
     expect(r.text).toContain("GV92ABC23")
     expect(r.text).toContain("Đừng chuyển tiền vào tài khoản cũ Vietcombank •••• 0001")
-    expect(r.text).toContain(`${ORIGIN}/me/pledges/GV92ABC23`)
+    expect(r.text).toContain(`${ORIGIN}/quan-ly/ung-ho/GV92ABC23`)
     expect(r.text).not.toContain("/email/unsubscribe")
     expect(r.text).not.toContain("/plans/stop")
   })
 
-  it("falls back to /me/contributions when reference_code is missing or invalid and supports crypto", () => {
+  it("falls back to /quan-ly/dong-gop when reference_code is missing or invalid and supports crypto", () => {
     const r = renderEmail(
       pledgeSwap(
         {
@@ -465,7 +465,7 @@ describe("pledge_account_swapped email (DOS/Give#92)", () => {
       ORIGIN
     )
     expect(r.text).toContain("Ví nhận mới trên mạng polygon: •••• a9F2.")
-    expect(r.text).toContain(`${ORIGIN}/me/contributions`)
+    expect(r.text).toContain(`${ORIGIN}/quan-ly/dong-gop`)
     expect(r.text).not.toContain("../evil")
   })
 
@@ -545,18 +545,18 @@ describe("renderEmail: onboarding emails (DOS/Give#962)", () => {
     expect(withName.text).toContain('Xin chào Quỹ <script>alert("x")</script> Ánh Sáng,')
     expect(withName.html).not.toContain("<script>")
     expect(withName.html).toContain("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;")
-    expect(withName.text).toContain("/me/accounts")
+    expect(withName.text).toContain("/quan-ly/tai-khoan")
     expect(withName.text).toContain("<60 giây")
     expect(withName.text).toContain("47 ngân hàng")
     expect(withName.text).toContain("VietQR")
     expect(withName.text).toContain("Nghị định 93")
-    expect(withName.text).toContain(`Mở bàn làm việc chiến dịch: ${ORIGIN}/me/campaigns`)
-    expect(withName.text).toContain(`${ORIGIN}/me/accounts`)
+    expect(withName.text).toContain(`Mở bàn làm việc chiến dịch: ${ORIGIN}/quan-ly/chien-dich`)
+    expect(withName.text).toContain(`${ORIGIN}/quan-ly/tai-khoan`)
     expect(withName.text).toContain(
       "Bạn nhận email này một lần duy nhất vì bạn vừa bắt đầu tổ chức chiến dịch trên Give.vn."
     )
-    expect(withName.html).toContain(`href="${ORIGIN}/me/campaigns"`)
-    expect(withName.html).toContain(`href="${ORIGIN}/me/accounts"`)
+    expect(withName.html).toContain(`href="${ORIGIN}/quan-ly/chien-dich"`)
+    expect(withName.html).toContain(`href="${ORIGIN}/quan-ly/tai-khoan"`)
     expect(withName.html).not.toMatch(/<img|<link|url\(/i)
     expect(withName.text).not.toContain("gộp")
     expect(withName.html).not.toContain("gộp")

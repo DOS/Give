@@ -49,8 +49,8 @@ const STAFF_REFUND_MESSAGES: Record<string, string> = {
 function refresh(campaign: CampaignWithRefs) {
   revalidatePath("/admin/refunds")
   revalidatePath(`/admin/refunds/${campaign.id}`)
-  revalidatePath(`/me/campaigns/${campaign.id}/disbursements`)
-  revalidatePath(`/me/campaigns/${campaign.id}`)
+  revalidatePath(`/quan-ly/chien-dich/${campaign.id}/giai-ngan`)
+  revalidatePath(`/quan-ly/chien-dich/${campaign.id}`)
   revalidatePath(`/chien-dich/${campaign.slug}`)
   revalidatePath(`/chien-dich/${campaign.slug}/sao-ke`)
 }

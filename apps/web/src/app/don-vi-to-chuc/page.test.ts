@@ -255,7 +255,7 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     )
     expect(toolkitSection.querySelector('a[href="/to-chuc"]')).not.toBeNull()
     expect(toolkitSection.querySelector('a[href="/minh-bach"]')).not.toBeNull()
-    expect(toolkitSection.querySelector('a[href="/me/campaigns"]')).not.toBeNull()
+    expect(toolkitSection.querySelector('a[href="/quan-ly/chien-dich"]')).not.toBeNull()
     expect(toolkitSection.textContent).toContain("Thống kê tổ chức & Hồ sơ Nghị định 93")
     expect(toolkitSection.textContent).toContain("A4/PDF")
     expect(toolkitSection.textContent).toContain("không tạo hay lưu tệp PDF trên máy chủ")
@@ -279,7 +279,7 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
       "window.print",
       "POST /api/",
       "/api/campaigns/",
-      "/me/campaigns/[id]",
+      "/quan-ly/chien-dich/[id]",
       "/chien-dich/[slug]",
       "#updates",
       "#impact-report",

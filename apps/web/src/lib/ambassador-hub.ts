@@ -8,9 +8,9 @@ import { SLUG_PATTERN } from "./slug"
 
 /**
  * Pure, client-safe domain logic for the Peer-to-Peer Ambassador Hub,
- * Growth Kit (`/me/ambassadors`), Printable A4 Ambassador Impact Certificate
- * (`/me/ambassadors/certificate`), and Zero-PII CSV Export
- * (`/me/ambassadors/export`) (DOS/Give#443).
+ * Growth Kit (`/quan-ly/dai-su`), Printable A4 Ambassador Impact Certificate
+ * (`/quan-ly/dai-su/chung-nhan`), and Zero-PII CSV Export
+ * (`/quan-ly/dai-su/export`) (DOS/Give#443).
  *
  * Security, privacy & Decree 93 invariants:
  * - Client-safe: never imports server-only modules or Supabase clients.
@@ -104,7 +104,7 @@ export function ambassadorStatusBucket(status: CampaignStatus): Exclude<Ambassad
   return "other"
 }
 
-/** Fail-open parser for `/me/ambassadors` query parameters (`status`, `type`, `sort`). */
+/** Fail-open parser for `/quan-ly/dai-su` query parameters (`status`, `type`, `sort`). */
 export function parseAmbassadorHubFilters(
   params: Record<string, string | string[] | undefined> = {}
 ): AmbassadorHubFilters {
@@ -159,19 +159,19 @@ function buildFilterSearchParams(filters: Partial<AmbassadorHubFilters> = {}): U
   return params
 }
 
-/** Canonical `/me/ambassadors` href omitting default filter values. */
+/** Canonical `/quan-ly/dai-su` href omitting default filter values. */
 export function ambassadorHubHref(filters: Partial<AmbassadorHubFilters> = {}): string {
   const qs = buildFilterSearchParams(filters).toString()
-  return qs ? `/me/ambassadors?${qs}` : "/me/ambassadors"
+  return qs ? `/quan-ly/dai-su?${qs}` : "/quan-ly/dai-su"
 }
 
-/** Canonical `/me/ambassadors/export` href preserving active filters. */
+/** Canonical `/quan-ly/dai-su/export` href preserving active filters. */
 export function ambassadorHubExportHref(filters: Partial<AmbassadorHubFilters> = {}): string {
   const qs = buildFilterSearchParams(filters).toString()
-  return qs ? `/me/ambassadors/export?${qs}` : "/me/ambassadors/export"
+  return qs ? `/quan-ly/dai-su/export?${qs}` : "/quan-ly/dai-su/export"
 }
 
-/** Safe ASCII download filename for `/me/ambassadors/export`. */
+/** Safe ASCII download filename for `/quan-ly/dai-su/export`. */
 export function ambassadorHubExportFilename(filters: Partial<AmbassadorHubFilters> = {}): string {
   const parts = ["give", "dai-su-lan-toa"]
   if (filters.status && filters.status !== "all") parts.push(filters.status)
@@ -241,7 +241,7 @@ export interface AmbassadorHubSummary {
   certificateEligible: boolean
 }
 
-/** Strict unlock gate for `/me/ambassadors/certificate`: requires BOTH positive VND and positive matched count. */
+/** Strict unlock gate for `/quan-ly/dai-su/chung-nhan`: requires BOTH positive VND and positive matched count. */
 export function isAmbassadorCertificateEligible(summary: {
   totalMatchedVnd: number
   totalMatchedCount: number

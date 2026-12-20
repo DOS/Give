@@ -26,7 +26,7 @@ import {
 } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
 
-import { fileInputClass } from "../../../me/_components/Panel"
+import { fileInputClass } from "../../../quan-ly/_components/Panel"
 import { AdminPage, AdminSection, ItemCard, ItemList } from "../../_components/ui"
 import { RefundsIntro } from "../RefundsIntro"
 import { recordStaffRefund } from "./actions"

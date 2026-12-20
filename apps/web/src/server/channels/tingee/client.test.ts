@@ -457,7 +457,7 @@ describe("TingeeClient", () => {
       allowedBanks: ["ACB"],
       bankName: "ACB",
       bankAccountType: "personal-account",
-      redirectUrl: "https://give.vn/me/accounts?tingee=returned",
+      redirectUrl: "https://give.vn/quan-ly/tai-khoan?tingee=returned",
       metadata: "give:v1:33333333-3333-4333-8333-333333333333:abcdef",
     })
     expect(session).toEqual({ url: "https://uat-bank-link.tingee.vn?token=tok123&s=sig456" })
@@ -469,7 +469,7 @@ describe("TingeeClient", () => {
       allowedBanks: ["ACB"],
       bankName: "ACB",
       bankAccountType: "personal-account",
-      redirectUrl: "https://give.vn/me/accounts?tingee=returned",
+      redirectUrl: "https://give.vn/quan-ly/tai-khoan?tingee=returned",
       metadata: "give:v1:33333333-3333-4333-8333-333333333333:abcdef",
     })
 

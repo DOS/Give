@@ -149,7 +149,7 @@ describe("describeNotice", () => {
     expect(view.body).toContain("2 khoản chi của chiến dịch “Quỹ học bổng” chưa được giải trình")
     expect(view.body).toMatch(/350\.000/)
     expect(view.body).toContain("1 khoản đã quá 7 ngày.")
-    expect(view.href).toBe(`/me/campaigns/${CAMPAIGN}/disbursements`)
+    expect(view.href).toBe(`/quan-ly/chien-dich/${CAMPAIGN}/giai-ngan`)
   })
 
   it("does not mention overdue spending when there is none, and tolerates a sparse payload", () => {
@@ -172,7 +172,7 @@ describe("describeNotice", () => {
     expect(due.body).toContain("Dự án “Đèn ngủ gỗ” đã đạt mục tiêu")
     expect(due.body).toContain(formatVnd(300_000))
     expect(due.body).toContain("09/11/2026")
-    expect(due.href).toBe("/me/pledges/GVAB12CD")
+    expect(due.href).toBe("/quan-ly/ung-ho/GVAB12CD")
 
     const reminder = describeNotice(
       notice({ kind: "payment_reminder", payload: { ...payload, amount_due: 100_000, day: 3 } })
@@ -200,7 +200,7 @@ describe("describeNotice", () => {
     expect(
       describeNotice(notice({ kind: "pledge_cancelled", payload: { reason: "campaign_cancelled" } })).body
     ).toContain("đã bị hủy")
-    expect(describeNotice(notice({ kind: "pledge_lapsed", payload })).href).toBe("/me/pledges/GVAB12CD")
+    expect(describeNotice(notice({ kind: "pledge_lapsed", payload })).href).toBe("/quan-ly/ung-ho/GVAB12CD")
 
     const refund = describeNotice(notice({ kind: "refund_due", payload }))
     expect(refund.body).toContain(formatVnd(150_000))
@@ -209,7 +209,7 @@ describe("describeNotice", () => {
     const owed = describeNotice(notice({ kind: "refund_owed", payload }))
     expect(owed.title).toBe("Cần hoàn tiền cho người ủng hộ")
     expect(owed.body).toContain("mã GVAB12CD")
-    expect(owed.href).toBe(`/me/campaigns/${notice({}).campaign_id}/disbursements`)
+    expect(owed.href).toBe(`/quan-ly/chien-dich/${notice({}).campaign_id}/giai-ngan`)
   })
 
   it("words refunds net of what was already refunded, and an overpayment (DOS/Give#89)", () => {
@@ -238,7 +238,7 @@ describe("describeNotice", () => {
     expect(over.body).toContain("đã chuyển nhiều hơn số cam kết")
     expect(over.body).toContain(`phần thừa ${formatVnd(60_000)}`)
     expect(over.body).not.toContain("không còn hiệu lực")
-    expect(over.href).toBe(`/me/campaigns/${CAMPAIGN}/disbursements`)
+    expect(over.href).toBe(`/quan-ly/chien-dich/${CAMPAIGN}/giai-ngan`)
 
     const reminder = describeNotice(
       notice({
@@ -271,7 +271,7 @@ describe("describeNotice", () => {
     expect(owed.body).toContain("chưa nhận được khoản hoàn tiền bạn đã chuyển: ngân hàng đã trả lại")
     expect(owed.body).toContain(`hoàn lại ${formatVnd(150_000)} trước 29/11/2026`)
     expect(owed.body).not.toContain("không còn hiệu lực")
-    expect(owed.href).toBe(`/me/campaigns/${CAMPAIGN}/disbursements`)
+    expect(owed.href).toBe(`/quan-ly/chien-dich/${CAMPAIGN}/giai-ngan`)
   })
 
   it("tells the organizer a bank kept a fee and to send the full amount again (DOS/Give#195)", () => {
@@ -294,7 +294,7 @@ describe("describeNotice", () => {
     expect(owed.body).toContain(`chuyển lại đủ ${formatVnd(300_000)} trước 29/11/2026`)
     expect(owed.body).not.toContain(formatVnd(289_000))
     expect(owed.body).not.toContain(formatVnd(311_000))
-    expect(owed.href).toBe(`/me/campaigns/${CAMPAIGN}/disbursements`)
+    expect(owed.href).toBe(`/quan-ly/chien-dich/${CAMPAIGN}/giai-ngan`)
 
     const backer = describeNotice(notice({ kind: "refund_due", payload }))
     expect(backer.body).toContain(`Người tạo dự án phải hoàn lại ${formatVnd(300_000)} trước 29/11/2026.`)
@@ -345,7 +345,7 @@ describe("describeNotice", () => {
     expect(backer.title).toBe("Tạm dừng yêu cầu thanh toán")
     expect(backer.body).toContain("Đừng chuyển tiền")
     expect(backer.body).toContain("Ghi chú của Give: Give đang xác minh.")
-    expect(backer.href).toBe("/me/pledges/GVAB12CD")
+    expect(backer.href).toBe("/quan-ly/ung-ho/GVAB12CD")
     const withDue = describeNotice(
       notice({
         kind: "payment_requests_stopped",
@@ -371,7 +371,7 @@ describe("describeNotice", () => {
     expect(resumed.title).toBe("Mở lại yêu cầu thanh toán")
     expect(resumed.body).toContain("12/11/2026")
     expect(resumed.body).toContain("lùi thêm đúng thời gian tạm dừng")
-    expect(resumed.href).toBe("/me/pledges/GVAB12CD")
+    expect(resumed.href).toBe("/quan-ly/ung-ho/GVAB12CD")
     const creatorResumed = describeNotice(notice({ kind: "payment_requests_resumed", payload: base }))
     expect(creatorResumed.body).toContain("thấy lại thông tin chuyển khoản")
     expect(creatorResumed.href).toBe("/chien-dich/den-ngu")
@@ -395,7 +395,7 @@ describe("describeNotice", () => {
     expect(due.body).not.toContain("Hãy thanh toán")
     expect(due.body).not.toContain(formatVnd(300_000))
     expect(due.body).not.toContain("09/11/2026")
-    expect(due.href).toBe("/me/pledges/GVAB12CD")
+    expect(due.href).toBe("/quan-ly/ung-ho/GVAB12CD")
     expect(due.linkLabel).toBe("Xem cam kết")
 
     const reminder = describeNotice(notice({ kind: "payment_reminder", payload }), { paymentRequestsStopped: true })
@@ -403,7 +403,7 @@ describe("describeNotice", () => {
     expect(reminder.body).toContain("Give đang tạm dừng yêu cầu thanh toán của dự án “Đèn ngủ gỗ”.")
     expect(reminder.body).toContain("nhắc thanh toán")
     expect(reminder.body).not.toContain("Hãy thanh toán")
-    expect(reminder.href).toBe("/me/pledges/GVAB12CD")
+    expect(reminder.href).toBe("/quan-ly/ung-ho/GVAB12CD")
     expect(reminder.linkLabel).toBe("Xem cam kết")
 
     const resumedBeforeSecondStop = describeNotice(notice({ kind: "payment_requests_resumed", payload }), {
@@ -429,7 +429,7 @@ describe("describeNotice", () => {
   })
 
   it("covers account review results", () => {
-    expect(describeNotice(notice({ kind: "account_verified", campaign_id: null })).href).toBe("/me/accounts")
+    expect(describeNotice(notice({ kind: "account_verified", campaign_id: null })).href).toBe("/quan-ly/tai-khoan")
     expect(describeNotice(notice({ kind: "account_rejected", payload: { reason: "Sai tên" } })).body).toContain(
       "Lý do: Sai tên"
     )
@@ -451,7 +451,7 @@ describe("describeNotice", () => {
     expect(view.body).toContain("chiến dịch “Quỹ học bổng”")
     expect(view.body).toContain("Nội dung: Đề nghị bổ sung giấy xác nhận của trường.")
     expect(view.body).toContain("hi@give.vn")
-    expect(view.href).toBe(`/me/campaigns/${CAMPAIGN}`)
+    expect(view.href).toBe(`/quan-ly/chien-dich/${CAMPAIGN}`)
     expect(view.linkLabel).toBe("Quản lý chiến dịch")
 
     // Falls back to the public campaign slug when campaign_id is absent, and to null when slug is unsafe.
@@ -491,7 +491,7 @@ describe("describeNotice: monthly plans (DOS/Give#276)", () => {
     first: false,
   }
 
-  it("gives a month's code and links the QR on /me/contributions", () => {
+  it("gives a month's code and links the QR on /quan-ly/dong-gop", () => {
     const view = describeNotice(notice({ kind: "plan_reminder", payload: reminder }))
     expect(view.title).toBe("Mã ủng hộ tháng 11/2026")
     expect(view.body).toContain("GVPLAN123")
@@ -499,7 +499,7 @@ describe("describeNotice: monthly plans (DOS/Give#276)", () => {
     expect(view.body).toContain(NEW_CODE_EVERY_MONTH)
     expect(view.body).toContain("Nếu bạn đã chuyển thì bỏ qua")
     expect(view.body).not.toMatch(FORBIDDEN)
-    expect(view).toMatchObject({ href: "/me/contributions", linkLabel: "Xem mã QR tháng này" })
+    expect(view).toMatchObject({ href: "/quan-ly/dong-gop", linkLabel: "Xem mã QR tháng này" })
   })
 
   it("names the campaign when the payload has it, and confirms a new plan", () => {
@@ -541,11 +541,11 @@ describe("describeNotice: monthly plans (DOS/Give#276)", () => {
     expect(view).toMatchObject({ href: "/chien-dich/nuoc-sach", linkLabel: "Xem trang chiến dịch" })
   })
 
-  it("falls back to /me/contributions and a generic account for an ended plan without a slug", () => {
+  it("falls back to /quan-ly/dong-gop and a generic account for an ended plan without a slug", () => {
     const view = describeNotice(notice({ kind: "plan_ended", payload: { ended_reason: "campaign_cancelled" } }))
     expect(view.body).toContain("Lý do: chiến dịch đã bị hủy.")
     expect(view.body).toContain("tài khoản nhận của chiến dịch")
-    expect(view.href).toBe("/me/contributions")
+    expect(view.href).toBe("/quan-ly/dong-gop")
   })
 })
 
@@ -592,7 +592,7 @@ describe("payment_account_changed notice (DOS/Give#92)", () => {
     expect(view.body).toContain("29/11/2026")
     expect(view.body).toContain("GVAB23CD")
     expect(view.body).toContain("Ngân hàng đóng tài khoản cũ.")
-    expect(view).toMatchObject({ href: "/me/pledges/GVAB23CD", linkLabel: "Thanh toán ngay" })
+    expect(view).toMatchObject({ href: "/quan-ly/ung-ho/GVAB23CD", linkLabel: "Thanh toán ngay" })
   })
 
   it("hides payment CTA and warns neutrally while payment requests are stopped (DOS/Give#93)", () => {
@@ -600,7 +600,7 @@ describe("payment_account_changed notice (DOS/Give#92)", () => {
     expect(view.title).toBe("Yêu cầu thanh toán đang tạm dừng")
     expect(view.body).toContain("đừng chuyển tiền")
     expect(view.body).not.toContain("Hãy thanh toán")
-    expect(view).toMatchObject({ href: "/me/pledges/GVAB23CD", linkLabel: "Xem cam kết" })
+    expect(view).toMatchObject({ href: "/quan-ly/ung-ho/GVAB23CD", linkLabel: "Xem cam kết" })
   })
 
   it("never leaks raw multi-digit account numbers even from malformed payloads and supports crypto", () => {
@@ -835,7 +835,7 @@ describe("describeNotice — survey_ready (DOS/Give#339)", () => {
     expect(view).toEqual({
       title: "Khảo sát nhận quà đã sẵn sàng",
       body: "Người tạo dự án “Đèn gỗ thủ công” vừa gửi khảo sát “Chọn kích cỡ áo & màu đèn”. Hãy điền thông tin nhận quà để dự án chuẩn bị giao quà đúng yêu cầu của bạn.",
-      href: "/me/pledges/GVAB12CD#khao-sat",
+      href: "/quan-ly/ung-ho/GVAB12CD#khao-sat",
       linkLabel: "Trả lời khảo sát",
     })
   })

@@ -354,6 +354,7 @@ describe("proxy session refresh", () => {
       "/u/quy-ban-may",
       "/chien-dich/xay-truong-ban-may",
       "/chien-dich/xay-truong-ban-may/sao-ke",
+      "/quan-ly/opengraph-image",
       "/me/opengraph-image",
       "/admin/opengraph-image",
       "/api/opengraph-image",
@@ -470,6 +471,135 @@ describe("proxy session refresh", () => {
       expect(response.status, passThroughUrl).toBe(200)
       expect(response.headers.get("location"), passThroughUrl).toBeNull()
       expect(response.cookies.get("__Host-give_at")?.value, passThroughUrl).toBe("at-2")
+    }
+  })
+
+  it("returns Edge HTTP 308 permanent redirect with zero Set-Cookie and query preservation for legacy /me and /me/* GET/HEAD routes while keeping POST, /api/me/*, canonical /quan-ly/*, and unknown/unsafe paths untouched (DOS/Give#1006)", async () => {
+    const campaignId = "11111111-1111-4111-8111-111111111111"
+    const batchId = "22222222-2222-4222-8222-222222222222"
+
+    const redirectCases: ReadonlyArray<readonly [string, string]> = [
+      ["https://give.vn/me", "https://give.vn/quan-ly"],
+      ["https://give.vn/me/", "https://give.vn/quan-ly"],
+      ["https://give.vn/me/accounts?tingee=returned", "https://give.vn/quan-ly/tai-khoan?tingee=returned"],
+      [
+        "https://give.vn/me/accounts/export?status=verified&bank=970436",
+        "https://give.vn/quan-ly/tai-khoan/export?status=verified&bank=970436",
+      ],
+      ["https://give.vn/me/ambassadors", "https://give.vn/quan-ly/dai-su"],
+      ["https://give.vn/me/ambassadors/certificate", "https://give.vn/quan-ly/dai-su/chung-nhan"],
+      ["https://give.vn/me/ambassadors/export?type=give", "https://give.vn/quan-ly/dai-su/export?type=give"],
+      ["https://give.vn/me/campaigns?status=live", "https://give.vn/quan-ly/chien-dich?status=live"],
+      ["https://give.vn/me/campaigns/export", "https://give.vn/quan-ly/chien-dich/export"],
+      [
+        `https://give.vn/me/campaigns/${campaignId}?tab=analytics&days=7`,
+        `https://give.vn/quan-ly/chien-dich/${campaignId}?tab=analytics&days=7`,
+      ],
+      [
+        `https://give.vn/me/campaigns/${campaignId}/analytics/export?days=30`,
+        `https://give.vn/quan-ly/chien-dich/${campaignId}/phan-tich/export?days=30`,
+      ],
+      [
+        `https://give.vn/me/campaigns/${campaignId}/disbursements`,
+        `https://give.vn/quan-ly/chien-dich/${campaignId}/giai-ngan`,
+      ],
+      [
+        `https://give.vn/me/campaigns/${campaignId}/disbursements/export`,
+        `https://give.vn/quan-ly/chien-dich/${campaignId}/giai-ngan/export`,
+      ],
+      [
+        `https://give.vn/me/campaigns/${campaignId}/fulfillment`,
+        `https://give.vn/quan-ly/chien-dich/${campaignId}/giao-qua`,
+      ],
+      [
+        `https://give.vn/me/campaigns/${campaignId}/fulfillment/export`,
+        `https://give.vn/quan-ly/chien-dich/${campaignId}/giao-qua/export`,
+      ],
+      [
+        `https://give.vn/me/campaigns/${campaignId}/fulfillment/packing-slips`,
+        `https://give.vn/quan-ly/chien-dich/${campaignId}/giao-qua/phieu-dong-goi`,
+      ],
+      [
+        `https://give.vn/me/campaigns/${campaignId}/fulfillment/survey`,
+        `https://give.vn/quan-ly/chien-dich/${campaignId}/giao-qua/khao-sat`,
+      ],
+      [
+        `https://give.vn/me/campaigns/${campaignId}/supporters`,
+        `https://give.vn/quan-ly/chien-dich/${campaignId}/nguoi-ung-ho`,
+      ],
+      [
+        `https://give.vn/me/campaigns/${campaignId}/supporters/export`,
+        `https://give.vn/quan-ly/chien-dich/${campaignId}/nguoi-ung-ho/export`,
+      ],
+      [
+        `https://give.vn/me/campaigns/${campaignId}/unmatched`,
+        `https://give.vn/quan-ly/chien-dich/${campaignId}/chua-khop`,
+      ],
+      [
+        `https://give.vn/me/campaigns/${campaignId}/unmatched/export`,
+        `https://give.vn/quan-ly/chien-dich/${campaignId}/chua-khop/export`,
+      ],
+      ["https://give.vn/me/contributions", "https://give.vn/quan-ly/dong-gop"],
+      ["https://give.vn/me/contributions/export", "https://give.vn/quan-ly/dong-gop/export"],
+      ["https://give.vn/me/contributions/report?year=2026", "https://give.vn/quan-ly/dong-gop/bao-cao?year=2026"],
+      ["https://give.vn/me/following", "https://give.vn/quan-ly/theo-doi"],
+      ["https://give.vn/me/following/export", "https://give.vn/quan-ly/theo-doi/export"],
+      ["https://give.vn/me/notices?status=unread", "https://give.vn/quan-ly/thong-bao?status=unread"],
+      ["https://give.vn/me/notices/export", "https://give.vn/quan-ly/thong-bao/export"],
+      ["https://give.vn/me/plans", "https://give.vn/quan-ly/dinh-ky"],
+      ["https://give.vn/me/plans/export", "https://give.vn/quan-ly/dinh-ky/export"],
+      ["https://give.vn/me/pledges", "https://give.vn/quan-ly/ung-ho"],
+      ["https://give.vn/me/pledges/export", "https://give.vn/quan-ly/ung-ho/export"],
+      ["https://give.vn/me/pledges/GVBK2345", "https://give.vn/quan-ly/ung-ho/GVBK2345"],
+      ["https://give.vn/me/statements", "https://give.vn/quan-ly/sao-ke"],
+      [`https://give.vn/me/statements/${batchId}`, `https://give.vn/quan-ly/sao-ke/${batchId}`],
+      [`https://give.vn/me/statements/${batchId}/export`, `https://give.vn/quan-ly/sao-ke/${batchId}/export`],
+    ]
+
+    for (const method of ["GET", "HEAD"] as const) {
+      for (const [inputUrl, expectedLocation] of redirectCases) {
+        const response = await proxy(
+          new NextRequest(inputUrl, {
+            method,
+            headers: { cookie: "__Host-give_rt=rt-1", [EMBED_HEADER]: "1" },
+          })
+        )
+        expect(response.status, `${method} ${inputUrl}`).toBe(308)
+        expect(response.headers.get("location"), `${method} ${inputUrl}`).toBe(expectedLocation)
+        expect(response.headers.get("set-cookie"), `${method} ${inputUrl}`).toBeNull()
+        expectCookiesKept(response)
+        expect(fetchMock, `${method} ${inputUrl}`).not.toHaveBeenCalled()
+      }
+    }
+
+    // Non-GET/HEAD methods (e.g. POST Server Actions), /api/me/*, canonical /quan-ly/*,
+    // and unknown / prototype-key /me/* subpaths pass through without redirect.
+    for (const [method, passThroughUrl] of [
+      ["POST", "https://give.vn/me"],
+      ["POST", "https://give.vn/me/accounts"],
+      ["POST", "https://give.vn/me/campaigns"],
+      ["PUT", "https://give.vn/me/accounts"],
+      ["GET", "https://give.vn/api/me/statements/verify-receipt"],
+      ["POST", "https://give.vn/api/me/statements/verify-receipt"],
+      ["GET", "https://give.vn/quan-ly"],
+      ["GET", "https://give.vn/quan-ly/chien-dich"],
+      ["GET", "https://give.vn/me/unknown"],
+      ["GET", "https://give.vn/me/__proto__"],
+      ["GET", "https://give.vn/me/constructor"],
+      ["GET", `https://give.vn/me/campaigns/${campaignId}/unknown`],
+    ] as const) {
+      fetchMock.mockResolvedValueOnce(
+        Response.json({ access_token: "at-2", refresh_token: "rt-2", expires_in: 3600, token_type: "bearer" })
+      )
+      const response = await proxy(
+        new NextRequest(passThroughUrl, {
+          method,
+          headers: { cookie: "__Host-give_rt=rt-1" },
+        })
+      )
+      expect(response.status, `${method} ${passThroughUrl}`).toBe(200)
+      expect(response.headers.get("location"), `${method} ${passThroughUrl}`).toBeNull()
+      expect(response.cookies.get("__Host-give_at")?.value, `${method} ${passThroughUrl}`).toBe("at-2")
     }
   })
 })
@@ -688,6 +818,9 @@ describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
       "https://give.example/tao-poster-qr",
       "https://give.example/u/quy-ban-may",
       "https://give.example/chien-dich/xay-truong-ban-may",
+      "https://give.example/quan-ly",
+      "https://give.example/quan-ly/opengraph-image",
+      "https://give.example/quan-ly/chien-dich/123/opengraph-image",
       "https://give.example/me",
       "https://give.example/me/opengraph-image",
       "https://give.example/me/campaigns/123/opengraph-image",
@@ -793,6 +926,7 @@ describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
       "https://give.example/u/quy-ban-may/ledger.csv/extra",
       "https://give.example/u/quy-ban-may/ledger.csv-other",
       "https://give.example/u/a/b/ledger.csv",
+      "https://give.example/quan-ly/ledger.csv",
       "https://give.example/me/ledger.csv",
       "https://give.example/admin/ledger.csv",
     ]) {
@@ -821,6 +955,7 @@ describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
       "https://give.example/chien-dich/xay-truong-ban-may/bao-cao/export/extra",
       "https://give.example/chien-dich/xay-truong-ban-may/bao-cao/export-other",
       "https://give.example/chien-dich/a/b/bao-cao/export",
+      "https://give.example/quan-ly/bao-cao/export",
       "https://give.example/me/bao-cao/export",
       "https://give.example/admin/bao-cao/export",
     ]) {

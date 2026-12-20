@@ -274,7 +274,7 @@ export default async function PledgePage({
             Cam kết {formatVnd(later.intended_amount)} đang ở trạng thái <PledgeStatusBadge status={later.status} />
           </p>
           <p>
-            <Link href={`/me/pledges/${later.reference_code}`} className="link">
+            <Link href={`/quan-ly/ung-ho/${later.reference_code}`} className="link">
               Xem cam kết
             </Link>
           </p>
@@ -297,7 +297,7 @@ export default async function PledgePage({
             </p>
           )}
           <div className="flex flex-wrap items-center gap-3 pt-2">
-            <ButtonLink href={`/me/pledges/${open.reference_code}`} variant="secondary">
+            <ButtonLink href={`/quan-ly/ung-ho/${open.reference_code}`} variant="secondary">
               Xem cam kết
             </ButtonLink>
             {accepting && (

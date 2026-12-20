@@ -17,7 +17,7 @@ import { SLUG_PATTERN } from "@/lib/slug"
 
 export const NOTICE_COLUMNS = "id, kind, campaign_id, payload, created_at, read_at"
 
-/** How many notices /me/notices shows, newest first. */
+/** How many notices /quan-ly/thong-bao shows, newest first. */
 export const NOTICE_PAGE_SIZE = 100
 
 export interface Notice {
@@ -64,7 +64,7 @@ function capitalize(sentence: string): string {
 function pledgeLink(payload: Notice["payload"], label: string): Pick<NoticeView, "href" | "linkLabel"> {
   const code = text(payload, "reference_code")
   return code && /^GV[0-9A-Z]{6,7}$/.test(code)
-    ? { href: `/me/pledges/${code}`, linkLabel: label }
+    ? { href: `/quan-ly/ung-ho/${code}`, linkLabel: label }
     : { href: null, linkLabel: null }
 }
 
@@ -205,7 +205,7 @@ export function describeNotice(notice: Notice, options?: NoticeRenderOptions): N
       return {
         title: "Cần giải trình khoản chi",
         body,
-        href: notice.campaign_id ? `/me/campaigns/${notice.campaign_id}/disbursements` : null,
+        href: notice.campaign_id ? `/quan-ly/chien-dich/${notice.campaign_id}/giai-ngan` : null,
         linkLabel: notice.campaign_id ? "Giải trình ngay" : null,
       }
     }
@@ -354,7 +354,7 @@ export function describeNotice(notice: Notice, options?: NoticeRenderOptions): N
       return {
         title: "Cần hoàn tiền cho người ủng hộ",
         body: capitalize(body),
-        href: notice.campaign_id ? `/me/campaigns/${notice.campaign_id}/disbursements` : null,
+        href: notice.campaign_id ? `/quan-ly/chien-dich/${notice.campaign_id}/giai-ngan` : null,
         linkLabel: notice.campaign_id ? "Giải trình hoàn tiền" : null,
       }
     }
@@ -411,7 +411,7 @@ export function describeNotice(notice: Notice, options?: NoticeRenderOptions): N
       return {
         title: "Tài khoản nhận đã được xác minh",
         body: "Bạn có thể gắn tài khoản này vào chiến dịch để nhận tiền ủng hộ.",
-        href: "/me/accounts",
+        href: "/quan-ly/tai-khoan",
         linkLabel: "Xem tài khoản nhận",
       }
     case "account_rejected": {
@@ -421,7 +421,7 @@ export function describeNotice(notice: Notice, options?: NoticeRenderOptions): N
         body: reason
           ? `Tài khoản nhận của bạn chưa được xác minh. Lý do: ${reason}`
           : "Tài khoản nhận của bạn chưa được xác minh. Hãy xem lại thông tin tài khoản.",
-        href: "/me/accounts",
+        href: "/quan-ly/tai-khoan",
         linkLabel: "Xem tài khoản nhận",
       }
     }
@@ -433,7 +433,7 @@ export function describeNotice(notice: Notice, options?: NoticeRenderOptions): N
       body += ` Bạn có thể bổ sung cập nhật hoặc chứng từ trên trang quản lý chiến dịch, hoặc phản hồi đội ngũ Give ${VIA_CONTACT_EMAIL}.`
       const link =
         notice.campaign_id && isUuid(notice.campaign_id)
-          ? { href: `/me/campaigns/${notice.campaign_id}`, linkLabel: "Quản lý chiến dịch" }
+          ? { href: `/quan-ly/chien-dich/${notice.campaign_id}`, linkLabel: "Quản lý chiến dịch" }
           : slug && SLUG_PATTERN.test(slug)
             ? { href: `/chien-dich/${slug}`, linkLabel: "Xem chiến dịch" }
             : { href: null, linkLabel: null }
@@ -467,7 +467,7 @@ export function describeNotice(notice: Notice, options?: NoticeRenderOptions): N
               ? `Nhắc lại mã ủng hộ ${thisMonth}`
               : `Mã ủng hộ ${thisMonth}`,
         body,
-        href: "/me/contributions",
+        href: "/quan-ly/dong-gop",
         linkLabel: "Xem mã QR tháng này",
       }
     }
@@ -478,7 +478,7 @@ export function describeNotice(notice: Notice, options?: NoticeRenderOptions): N
         body: planEndedParagraphs(p).join(" "),
         ...(slug && SLUG_PATTERN.test(slug)
           ? { href: `/chien-dich/${slug}`, linkLabel: "Xem trang chiến dịch" }
-          : { href: "/me/contributions", linkLabel: "Xem các khoản ủng hộ" }),
+          : { href: "/quan-ly/dong-gop", linkLabel: "Xem các khoản ủng hộ" }),
       }
     }
     case "campaign_launched": {

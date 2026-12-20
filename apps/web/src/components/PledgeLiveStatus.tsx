@@ -73,7 +73,7 @@ export interface PledgeLiveStatusProps {
 }
 
 /**
- * Live payment status watcher for `/me/pledges/[code]` (DOS/Give#894).
+ * Live payment status watcher for `/quan-ly/ung-ho/[code]` (DOS/Give#894).
  *
  * Matches `DonationStatus.tsx` polling & accessibility discipline:
  * - Polls authenticated `GET /api/pledges/[code]/status` every 5s for the first
@@ -379,7 +379,7 @@ export function PledgeLiveStatus({
             <span className="text-sm text-fg">
               Phiên đăng nhập đã hết.{" "}
               <a
-                href={`/auth/login?return_path=${encodeURIComponent(`/me/pledges/${code}`)}`}
+                href={`/auth/login?return_path=${encodeURIComponent(`/quan-ly/ung-ho/${code}`)}`}
                 className="inline-flex min-h-11 items-center link"
               >
                 Đăng nhập lại

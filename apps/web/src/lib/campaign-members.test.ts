@@ -46,7 +46,7 @@ describe("campaign-members pure helpers", () => {
 
   it("builds invitePath and teamTabHref cleanly", () => {
     expect(invitePath(VALID_TOKEN)).toBe(`/invites/${VALID_TOKEN}`)
-    expect(teamTabHref(CAMP_A)).toBe(`/me/campaigns/${CAMP_A}?tab=team`)
+    expect(teamTabHref(CAMP_A)).toBe(`/quan-ly/chien-dich/${CAMP_A}?tab=team`)
   })
 
   it("matches invitable status rules (anything except cancelled and suspended)", () => {

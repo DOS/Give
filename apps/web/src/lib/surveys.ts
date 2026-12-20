@@ -513,7 +513,7 @@ export function fulfillmentExportHref(
   if (filters.tier) params.set("tier", filters.tier)
   if (filters.status) params.set("status", filters.status)
   const query = params.toString()
-  const base = `/me/campaigns/${campaignId}/fulfillment/export`
+  const base = `/quan-ly/chien-dich/${campaignId}/giao-qua/export`
   return query ? `${base}?${query}` : base
 }
 
@@ -699,7 +699,7 @@ export async function getPledgeSurveyResponse(db: Db, contributionId: string): P
 
 /**
  * Loads published, open surveys for a set of campaigns under the backer's token.
- * Used by `/me/contributions` to display pending-survey banners for every
+ * Used by `/quan-ly/dong-gop` to display pending-survey banners for every
  * eligible paid pledge regardless of `'survey_ready'` notice delivery.
  */
 export async function listOpenSurveysForCampaigns(

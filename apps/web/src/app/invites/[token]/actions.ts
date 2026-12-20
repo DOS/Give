@@ -42,13 +42,13 @@ export async function acceptCampaignInvite(
     return fail("Chưa hoàn tất chấp nhận lời mời. Hãy thử lại.")
   }
 
-  revalidatePath("/me/campaigns")
-  revalidatePath(`/me/campaigns/${accepted.campaign_id}`)
+  revalidatePath("/quan-ly/chien-dich")
+  revalidatePath(`/quan-ly/chien-dich/${accepted.campaign_id}`)
   if (accepted.campaign_slug && SLUG_PATTERN.test(accepted.campaign_slug) && accepted.campaign_slug.length <= 80) {
     revalidatePath(`/chien-dich/${accepted.campaign_slug}`)
   } else {
     revalidatePath("/chien-dich/[slug]", "page")
   }
 
-  redirect(`/me/campaigns/${accepted.campaign_id}`)
+  redirect(`/quan-ly/chien-dich/${accepted.campaign_id}`)
 }

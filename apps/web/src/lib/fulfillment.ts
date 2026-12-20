@@ -82,14 +82,14 @@ export function parseFulfillmentFilters(params: Record<string, string | string[]
   }
 }
 
-/** Builds a /me/campaigns/[id]/fulfillment URL, preserving active filters and omitting defaults. */
+/** Builds a /quan-ly/chien-dich/[id]/giao-qua URL, preserving active filters and omitting defaults. */
 export function fulfillmentHref(campaignId: string, filters: Partial<FulfillmentFilters> = {}): string {
   const params = new URLSearchParams()
   if (filters.tier) params.set("tier", filters.tier)
   if (filters.status) params.set("status", filters.status)
   if (filters.page && filters.page > 1) params.set("page", String(filters.page))
   const query = params.toString()
-  const base = `/me/campaigns/${campaignId}/fulfillment`
+  const base = `/quan-ly/chien-dich/${campaignId}/giao-qua`
   return query ? `${base}?${query}` : base
 }
 

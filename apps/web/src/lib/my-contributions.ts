@@ -8,7 +8,7 @@ import { SLUG_PATTERN } from "./slug"
 
 /**
  * Personal contribution history filtering, verified summary totals, and
- * formula-safe CSV export for `/me/contributions` (DOS/Give#379).
+ * formula-safe CSV export for `/quan-ly/dong-gop` (DOS/Give#379).
  *
  * Security invariants:
  * - Reads strictly through the caller-authenticated `dbAs(session.accessToken)`
@@ -32,7 +32,7 @@ export const MY_CONTRIBUTION_YEAR_MAX = 2100
 export const MY_CONTRIBUTION_EXPORT_MAX_ROWS = 5_000
 /** Rows fetched per keyset batch during export (safely under PostgREST's 1,000-row cap even with +1 lookahead). */
 export const MY_CONTRIBUTION_EXPORT_BATCH_SIZE = 500
-/** Maximum rows shown in one `/me/contributions` screen render. */
+/** Maximum rows shown in one `/quan-ly/dong-gop` screen render. */
 export const MY_CONTRIBUTION_PAGE_LIMIT = 200
 
 /** Contribution statuses representing confirmed/verified incoming money. */
@@ -102,7 +102,7 @@ function parseYear(raw: string): number | null {
   return isValidYear(year) ? year : null
 }
 
-/** Parses and normalizes `/me/contributions` and `/me/contributions/export` URL query params. */
+/** Parses and normalizes `/quan-ly/dong-gop` and `/quan-ly/dong-gop/export` URL query params. */
 export function parseMyContributionFilters(
   params: Record<string, string | string[] | undefined>
 ): MyContributionFilters {
@@ -129,16 +129,16 @@ function buildFilterSearchParams(filters: Partial<MyContributionFilters>): URLSe
   return params
 }
 
-/** Builds a `/me/contributions` URL preserving active filters and omitting defaults. */
+/** Builds a `/quan-ly/dong-gop` URL preserving active filters and omitting defaults. */
 export function myContributionsHref(filters: Partial<MyContributionFilters> = {}): string {
   const query = buildFilterSearchParams(filters).toString()
-  return query ? `/me/contributions?${query}` : "/me/contributions"
+  return query ? `/quan-ly/dong-gop?${query}` : "/quan-ly/dong-gop"
 }
 
-/** Builds a `/me/contributions/export` URL preserving active filters and omitting defaults. */
+/** Builds a `/quan-ly/dong-gop/export` URL preserving active filters and omitting defaults. */
 export function myContributionsExportHref(filters: Partial<MyContributionFilters> = {}): string {
   const query = buildFilterSearchParams(filters).toString()
-  return query ? `/me/contributions/export?${query}` : "/me/contributions/export"
+  return query ? `/quan-ly/dong-gop/export?${query}` : "/quan-ly/dong-gop/export"
 }
 
 /**
@@ -174,7 +174,7 @@ export function vnCurrentYear(now = new Date()): number {
   return new Date(now.getTime() + VIETNAM_OFFSET_MS).getUTCFullYear()
 }
 
-/** Descending selectable years for the `/me/contributions` year filter, always including an active valid year. */
+/** Descending selectable years for the `/quan-ly/dong-gop` year filter, always including an active valid year. */
 export function selectableContributionYears(now = new Date(), selectedYear: number | null = null): number[] {
   const current = Math.min(MY_CONTRIBUTION_YEAR_MAX, Math.max(MY_CONTRIBUTION_YEAR_MIN, vnCurrentYear(now)))
   const floor = Math.min(current, 2025)

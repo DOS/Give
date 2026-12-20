@@ -45,7 +45,7 @@ export interface ReadinessCheckItem {
   passed: boolean
   /** True when enforced by give.transition_campaign / submitForReview; false when recommended only. */
   required: boolean
-  /** In-page anchor link to the relevant field or section in `/me/campaigns/[id]`. */
+  /** In-page anchor link to the relevant field or section in `/quan-ly/chien-dich/[id]`. */
   href: string
   /** Short jump-link label displayed when the check is incomplete. */
   actionLabel: string

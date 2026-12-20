@@ -32,7 +32,7 @@ import { ORGANIZER_KIND_LABELS } from "./organizer-profile"
 
 /**
  * Supporter Followed Organizers & Campaign Watchlist Command Center 2.0
- * (`/me/following` and `GET /me/following/export`, DOS/Give#478).
+ * (`/quan-ly/theo-doi` and `GET /quan-ly/theo-doi/export`, DOS/Give#478).
  *
  * Security, privacy & money invariants:
  * - Strictly caller-authenticated `dbAs(session.accessToken)` ONLY (ZERO `dbService()`).
@@ -168,7 +168,7 @@ export function normalizeFollowingQuery(raw: string): string {
 }
 
 /**
- * Parses and allowlists `/me/following` and `/me/following/export` query parameters
+ * Parses and allowlists `/quan-ly/theo-doi` and `/quan-ly/theo-doi/export` query parameters
  * (`status`, `type`, `supported`, `q`, `sort`), composing cleanly with
  * `parseFollowingStatusFilter`.
  */
@@ -235,18 +235,18 @@ function buildWorkbenchSearchParams(filters: Partial<FollowingWorkbenchFilters>)
 }
 
 /**
- * Builds a canonical internal `/me/following` URL preserving active filters
+ * Builds a canonical internal `/quan-ly/theo-doi` URL preserving active filters
  * and omitting defaults. Safe for `requireSession(returnPath)` and login redirects.
  */
 export function followingWorkbenchHref(filters: Partial<FollowingWorkbenchFilters> = {}): string {
   const query = buildWorkbenchSearchParams(filters).toString()
-  return query ? `/me/following?${query}` : "/me/following"
+  return query ? `/quan-ly/theo-doi?${query}` : "/quan-ly/theo-doi"
 }
 
-/** Builds a `/me/following/export` URL carrying active filters and sort order. */
+/** Builds a `/quan-ly/theo-doi/export` URL carrying active filters and sort order. */
 export function followingExportHref(filters: Partial<FollowingWorkbenchFilters> = {}): string {
   const query = buildWorkbenchSearchParams(filters).toString()
-  return query ? `/me/following/export?${query}` : "/me/following/export"
+  return query ? `/quan-ly/theo-doi/export?${query}` : "/quan-ly/theo-doi/export"
 }
 
 function vnDateStamp(now: Date): string {
@@ -513,7 +513,7 @@ const EMPTY_UPDATES_STREAM: FollowingUpdatesStreamResult = {
 }
 
 /**
- * Loads all data required for `/me/following` under the caller's `dbAs` client.
+ * Loads all data required for `/quan-ly/theo-doi` under the caller's `dbAs` client.
  * Skips secondary updates and impact-report queries when the user follows
  * neither campaigns nor navigable organizers.
  */
@@ -553,7 +553,7 @@ export async function loadFollowingWorkbenchData(
 }
 
 /**
- * Loads filtered watchlist rows for `GET /me/following/export` under `dbAs`.
+ * Loads filtered watchlist rows for `GET /quan-ly/theo-doi/export` under `dbAs`.
  * Organizers are included when no campaign-only filter (`status`, `type`, `supported`)
  * narrows the export exclusively to campaigns.
  */

@@ -113,8 +113,8 @@ describe("fulfillment-workbench filter parsing & URL builders", () => {
   })
 
   it("builds filter-preserving fulfillment & packing-slips URLs and omits defaults", () => {
-    expect(fulfillmentWorkbenchHref(CAMPAIGN)).toBe(`/me/campaigns/${CAMPAIGN}/fulfillment`)
-    expect(packingSlipsHref(CAMPAIGN)).toBe(`/me/campaigns/${CAMPAIGN}/fulfillment/packing-slips`)
+    expect(fulfillmentWorkbenchHref(CAMPAIGN)).toBe(`/quan-ly/chien-dich/${CAMPAIGN}/giao-qua`)
+    expect(packingSlipsHref(CAMPAIGN)).toBe(`/quan-ly/chien-dich/${CAMPAIGN}/giao-qua/phieu-dong-goi`)
 
     expect(
       fulfillmentWorkbenchHref(CAMPAIGN, {
@@ -124,7 +124,7 @@ describe("fulfillment-workbench filter parsing & URL builders", () => {
         survey: "missing",
         page: 1,
       })
-    ).toBe(`/me/campaigns/${CAMPAIGN}/fulfillment?tier=${TIER_1}&status=in_progress&q=GVBK1001&survey=missing`)
+    ).toBe(`/quan-ly/chien-dich/${CAMPAIGN}/giao-qua?tier=${TIER_1}&status=in_progress&q=GVBK1001&survey=missing`)
 
     expect(
       packingSlipsHref(CAMPAIGN, {
@@ -134,7 +134,7 @@ describe("fulfillment-workbench filter parsing & URL builders", () => {
         survey: "answered",
         page: 2,
       })
-    ).toBe(`/me/campaigns/${CAMPAIGN}/fulfillment/packing-slips?tier=none&status=none&survey=answered&page=2`)
+    ).toBe(`/quan-ly/chien-dich/${CAMPAIGN}/giao-qua/phieu-dong-goi?tier=none&status=none&survey=answered&page=2`)
   })
 
   it("counts active filters accurately and ignores survey filter when no survey is published", () => {

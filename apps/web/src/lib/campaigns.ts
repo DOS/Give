@@ -782,7 +782,7 @@ export async function listMyCampaigns(db: Db, userId: string): Promise<CampaignW
 
 /**
  * Loads specific campaigns through `give.managed_campaigns()` by id in bounded
- * chunks, ordered newest first. Used with `give.my_campaign_roles()` so `/me/campaigns`
+ * chunks, ordered newest first. Used with `give.my_campaign_roles()` so `/quan-ly/chien-dich`
  * lists the caller's owned and co-organized campaigns without pulling unrelated
  * staff-visible campaigns.
  */

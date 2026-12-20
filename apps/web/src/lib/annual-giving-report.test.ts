@@ -53,11 +53,11 @@ describe("parseAnnualReportYear & URL helpers (DOS/Give#432)", () => {
   })
 
   it("builds canonical report URLs and period labels", () => {
-    expect(annualGivingReportHref(2026)).toBe("/me/contributions/report?year=2026")
-    expect(annualGivingReportHref(null)).toBe("/me/contributions/report")
-    expect(annualGivingReportHref(2019)).toBe("/me/contributions/report")
-    expect(annualGivingReportHref(2101)).toBe("/me/contributions/report")
-    expect(annualGivingReportHref(2026.5)).toBe("/me/contributions/report")
+    expect(annualGivingReportHref(2026)).toBe("/quan-ly/dong-gop/bao-cao?year=2026")
+    expect(annualGivingReportHref(null)).toBe("/quan-ly/dong-gop/bao-cao")
+    expect(annualGivingReportHref(2019)).toBe("/quan-ly/dong-gop/bao-cao")
+    expect(annualGivingReportHref(2101)).toBe("/quan-ly/dong-gop/bao-cao")
+    expect(annualGivingReportHref(2026.5)).toBe("/quan-ly/dong-gop/bao-cao")
     expect(annualReportPeriodLabel(2026)).toBe("01/01/2026 – 31/12/2026 (Giờ Việt Nam, UTC+7)")
   })
 })

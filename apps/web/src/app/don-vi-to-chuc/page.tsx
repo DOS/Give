@@ -421,7 +421,7 @@ export default function ForOrganizersPage() {
           <ToolkitItem
             icon={<PrinterIcon width={24} height={24} />}
             title="Thống kê tổ chức & Hồ sơ Nghị định 93"
-            href="/me/campaigns"
+            href="/quan-ly/chien-dich"
             linkLabel="Mở bảng điều khiển chiến dịch →"
             infoId="toolkit-decree-93-report-info"
             infoLabel="Cơ chế xuất Báo cáo minh bạch Nghị định 93 trên trình duyệt"

@@ -11,7 +11,7 @@ export default function CampaignNotFound() {
       action={
         <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
           <a
-            href={`/auth/login?return_path=${encodeURIComponent("/me/campaigns")}`}
+            href={`/auth/login?return_path=${encodeURIComponent("/quan-ly/chien-dich")}`}
             className={buttonClass({ variant: "secondary" })}
           >
             Đăng nhập

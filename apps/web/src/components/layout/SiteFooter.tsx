@@ -47,9 +47,9 @@ const SECTIONS: { title: string; links: { href: string; label: string }[] }[] = 
   {
     title: "Tài khoản",
     links: [
-      { href: "/me/campaigns", label: "Chiến dịch của tôi" },
-      { href: "/me/contributions", label: "Ủng hộ của tôi" },
-      { href: "/me/accounts", label: "Tài khoản nhận" },
+      { href: "/quan-ly/chien-dich", label: "Chiến dịch của tôi" },
+      { href: "/quan-ly/dong-gop", label: "Ủng hộ của tôi" },
+      { href: "/quan-ly/tai-khoan", label: "Tài khoản nhận" },
     ],
   },
 ]

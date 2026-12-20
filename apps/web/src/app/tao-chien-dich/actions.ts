@@ -38,13 +38,13 @@ export async function saveOrganizer(_state: ActionResult, form: FormData): Promi
   if (error) return fail(dbErrorMessage(error))
 
   revalidatePath("/tao-chien-dich")
-  revalidatePath("/me")
+  revalidatePath("/quan-ly")
   revalidatePath("/")
   revalidatePath("/chien-dich")
   revalidatePath("/chien-dich/[slug]", "page")
   revalidatePath("/u/[handle]", "page")
-  revalidatePath("/me/campaigns/[id]", "page")
-  revalidatePath("/me/accounts")
+  revalidatePath("/quan-ly/chien-dich/[id]", "page")
+  revalidatePath("/quan-ly/tai-khoan")
   revalidatePath("/admin")
   revalidatePath("/admin/reports")
   revalidatePath("/admin/accounts")
@@ -136,7 +136,7 @@ export async function createCampaign(_state: ActionResult, form: FormData): Prom
     }
   }
 
-  revalidatePath("/me/campaigns")
+  revalidatePath("/quan-ly/chien-dich")
   scheduleOrganizerWelcomeEmail(session.accessToken)
-  redirect(`/me/campaigns/${id}`)
+  redirect(`/quan-ly/chien-dich/${id}`)
 }

@@ -18,6 +18,7 @@ describe("robots.ts", () => {
         allow: ["/", "/media/public/"],
         disallow: [
           "/admin",
+          "/quan-ly",
           "/me",
           "/api",
           "/auth",
@@ -32,6 +33,7 @@ describe("robots.ts", () => {
     })
     const rule = Array.isArray(result.rules) ? result.rules[0] : result.rules
     expect(rule.allow).toContain("/media/public/")
+    expect(rule.disallow).toContain("/quan-ly")
     expect(rule.disallow).toContain("/me")
     expect(rule.disallow).not.toContain("/embed")
     expect("sitemap" in result).toBe(false)

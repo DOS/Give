@@ -121,7 +121,7 @@ describe("parseStrictAnalyticsDays & export URL/filename helpers", () => {
   })
 
   it("builds export href and sanitized ASCII filename", () => {
-    expect(analyticsExportHref(CAMPAIGN_ID, 7)).toBe(`/me/campaigns/${CAMPAIGN_ID}/analytics/export?days=7`)
+    expect(analyticsExportHref(CAMPAIGN_ID, 7)).toBe(`/quan-ly/chien-dich/${CAMPAIGN_ID}/phan-tich/export?days=7`)
     expect(analyticsExportFilename("Xây Trường Vùng Cao 2026!", 30)).toBe(
       "thong-ke-xay-truong-vung-cao-2026-30ngay.csv"
     )

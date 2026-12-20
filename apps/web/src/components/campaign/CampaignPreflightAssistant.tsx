@@ -72,7 +72,7 @@ export interface CampaignPreflightAssistantProps {
    * - `false` (accepted co-organizer editor): `content_only` scope, hides all financial inputs
    */
   isOwner?: boolean
-  /** Optional count of existing FAQs on `/me/campaigns/[id]` (`surface="editor"`). */
+  /** Optional count of existing FAQs on `/quan-ly/chien-dich/[id]` (`surface="editor"`). */
   faqCount?: number
   initialDraft: CampaignPreflightDraftSnapshot
   /** Optional reactive overrides (e.g. template summary/story on `/tao-chien-dich`). */
@@ -271,7 +271,7 @@ function hasDecree93Disclosure(storyText: string, snippet: string): boolean {
 /**
  * Calm, opt-in AI Campaign Pre-Flight & Decree 93/2021 + DOSafe Assistant
  * (`DOS/Give#632`), reusable on both `/tao-chien-dich` (`surface="create"`) and
- * `/me/campaigns/[id]` (`surface="editor"`).
+ * `/quan-ly/chien-dich/[id]` (`surface="editor"`).
  *
  * Invariants:
  * - Strictly client-safe: imports only pure helpers from `@/lib/campaign-preflight`,
@@ -280,7 +280,7 @@ function hasDecree93Disclosure(storyText: string, snippet: string): boolean {
  *   (zero nested `.card .card`, semantic tokens only, `variant="secondary"` so
  *   page submit buttons remain the sole `.btn-primary`).
  * - Avoids fieldset/details elements, radio-role buttons, and bare phone IDs so
- *   existing `/tao-chien-dich` and `/me/campaigns/[id]` DOM selectors stay 100% intact.
+ *   existing `/tao-chien-dich` and `/quan-ly/chien-dich/[id]` DOM selectors stay 100% intact.
  * - Zero network requests while typing (Layer A runs deterministically locally).
  * - Layer B (`POST /api/campaigns/ai-preflight`) is opt-in on explicit button click,
  *   guarded by `AbortController` + monotonic request ID, and honors `#264`

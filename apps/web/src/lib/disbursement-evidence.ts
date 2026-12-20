@@ -7,7 +7,7 @@ import { dbService, MEDIA_BUCKET } from "@/lib/supabase"
 
 /**
  * Evidence images of an explanation of a transfer out, shared by the
- * organizer's form (/me/campaigns/[id]/disbursements) and finance's refund
+ * organizer's form (/quan-ly/chien-dich/[id]/giai-ngan) and finance's refund
  * form (/admin/refunds/[id], DOS/Give#203). Server only: it uploads with the
  * service role, so callers check who acts before calling it.
  */

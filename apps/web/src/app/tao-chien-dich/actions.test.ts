@@ -81,13 +81,13 @@ function organizer(overrides: Partial<Organizer> = {}): Organizer {
 
 const ORGANIZER_REVALIDATIONS = [
   ["/tao-chien-dich"],
-  ["/me"],
+  ["/quan-ly"],
   ["/"],
   ["/chien-dich"],
   ["/chien-dich/[slug]", "page"],
   ["/u/[handle]", "page"],
-  ["/me/campaigns/[id]", "page"],
-  ["/me/accounts"],
+  ["/quan-ly/chien-dich/[id]", "page"],
+  ["/quan-ly/tai-khoan"],
   ["/admin"],
   ["/admin/reports"],
   ["/admin/accounts"],
@@ -323,7 +323,7 @@ describe("createCampaign (DOS/Give#208)", () => {
   ])("creates a %s draft with %s funding at the minimum goal, then redirects", async (type, funding_model) => {
     state.handler = () => ({ data: { id: CAMPAIGN } })
     await expect(createCampaign(null, campaignForm({ type, organizer_id: "someone-else" }))).rejects.toThrow(
-      `NEXT_REDIRECT /me/campaigns/${CAMPAIGN}`
+      `NEXT_REDIRECT /quan-ly/chien-dich/${CAMPAIGN}`
     )
     expect(dbAs).toHaveBeenCalledExactlyOnceWith("token")
     expect(uniqueSlug).toHaveBeenCalledExactlyOnceWith("Quỹ học bổng")
@@ -347,8 +347,8 @@ describe("createCampaign (DOS/Give#208)", () => {
         ],
       },
     ])
-    expect(revalidatePath).toHaveBeenCalledExactlyOnceWith("/me/campaigns")
-    expect(redirect).toHaveBeenCalledExactlyOnceWith(`/me/campaigns/${CAMPAIGN}`)
+    expect(revalidatePath).toHaveBeenCalledExactlyOnceWith("/quan-ly/chien-dich")
+    expect(redirect).toHaveBeenCalledExactlyOnceWith(`/quan-ly/chien-dich/${CAMPAIGN}`)
     expect(vi.mocked(revalidatePath).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(redirect).mock.invocationCallOrder[0]
     )
@@ -357,7 +357,7 @@ describe("createCampaign (DOS/Give#208)", () => {
   it("retries one slug collision with a fresh slug and redirects after success", async () => {
     vi.mocked(uniqueSlug).mockReturnValueOnce("quy-hoc-bong-first").mockReturnValueOnce("quy-hoc-bong-second")
     state.handler = () => (state.calls.length === 1 ? { error: { code: "23505" } } : { data: { id: CAMPAIGN } })
-    await expect(createCampaign(null, campaignForm())).rejects.toThrow(`NEXT_REDIRECT /me/campaigns/${CAMPAIGN}`)
+    await expect(createCampaign(null, campaignForm())).rejects.toThrow(`NEXT_REDIRECT /quan-ly/chien-dich/${CAMPAIGN}`)
     expect(state.calls).toHaveLength(2)
     expect(uniqueSlug).toHaveBeenCalledTimes(2)
     expect(state.calls.map((call) => op(call, "insert")?.[0])).toEqual([
@@ -378,8 +378,8 @@ describe("createCampaign (DOS/Give#208)", () => {
         goal_amount: 10_000,
       },
     ])
-    expect(revalidatePath).toHaveBeenCalledExactlyOnceWith("/me/campaigns")
-    expect(redirect).toHaveBeenCalledExactlyOnceWith(`/me/campaigns/${CAMPAIGN}`)
+    expect(revalidatePath).toHaveBeenCalledExactlyOnceWith("/quan-ly/chien-dich")
+    expect(redirect).toHaveBeenCalledExactlyOnceWith(`/quan-ly/chien-dich/${CAMPAIGN}`)
   })
 
   it("fails cleanly after exactly two slug collisions", async () => {
@@ -449,7 +449,7 @@ describe("createCampaign templates (DOS/Give#338)", () => {
     async (template_id) => {
       state.handler = () => ({ data: { id: CAMPAIGN } })
       await expect(createCampaign(null, campaignForm({ template_id }))).rejects.toThrow(
-        `NEXT_REDIRECT /me/campaigns/${CAMPAIGN}`
+        `NEXT_REDIRECT /quan-ly/chien-dich/${CAMPAIGN}`
       )
       expect(state.calls).toEqual([
         {
@@ -471,8 +471,8 @@ describe("createCampaign templates (DOS/Give#338)", () => {
           ],
         },
       ])
-      expect(revalidatePath).toHaveBeenCalledExactlyOnceWith("/me/campaigns")
-      expect(redirect).toHaveBeenCalledExactlyOnceWith(`/me/campaigns/${CAMPAIGN}`)
+      expect(revalidatePath).toHaveBeenCalledExactlyOnceWith("/quan-ly/chien-dich")
+      expect(redirect).toHaveBeenCalledExactlyOnceWith(`/quan-ly/chien-dich/${CAMPAIGN}`)
     }
   )
 
@@ -495,7 +495,7 @@ describe("createCampaign templates (DOS/Give#338)", () => {
           template_id: "creative_product",
         })
       )
-    ).rejects.toThrow(`NEXT_REDIRECT /me/campaigns/${CAMPAIGN}`)
+    ).rejects.toThrow(`NEXT_REDIRECT /quan-ly/chien-dich/${CAMPAIGN}`)
 
     expect(state.calls[0].target).toBe("categories")
     expect(state.calls[1].target).toBe("campaigns")
@@ -527,8 +527,8 @@ describe("createCampaign templates (DOS/Give#338)", () => {
         p_position: null,
       }))
     )
-    expect(revalidatePath).toHaveBeenCalledExactlyOnceWith("/me/campaigns")
-    expect(redirect).toHaveBeenCalledExactlyOnceWith(`/me/campaigns/${CAMPAIGN}`)
+    expect(revalidatePath).toHaveBeenCalledExactlyOnceWith("/quan-ly/chien-dich")
+    expect(redirect).toHaveBeenCalledExactlyOnceWith(`/quan-ly/chien-dich/${CAMPAIGN}`)
   })
 
   it.each([
@@ -579,7 +579,7 @@ describe("createCampaign templates (DOS/Give#338)", () => {
           template_id: "medical_emergency",
         })
       )
-    ).rejects.toThrow(`NEXT_REDIRECT /me/campaigns/${CAMPAIGN}`)
+    ).rejects.toThrow(`NEXT_REDIRECT /quan-ly/chien-dich/${CAMPAIGN}`)
 
     const inserted = op(state.calls[1], "insert")?.[0] as Record<string, unknown>
     expect(inserted).not.toHaveProperty("category_id")
@@ -618,13 +618,13 @@ describe("createCampaign templates (DOS/Give#338)", () => {
             template_id: "medical_emergency",
           })
         )
-      ).rejects.toThrow(`NEXT_REDIRECT /me/campaigns/${CAMPAIGN}`)
+      ).rejects.toThrow(`NEXT_REDIRECT /quan-ly/chien-dich/${CAMPAIGN}`)
 
       const insertCall = state.calls.find((c) => c.target === "campaigns")
       expect(op(insertCall, "insert")?.[0]).not.toHaveProperty("category_id")
       expect(state.calls.filter((c) => c.target === "rpc:upsert_campaign_faq")).toHaveLength(3)
-      expect(revalidatePath).toHaveBeenCalledExactlyOnceWith("/me/campaigns")
-      expect(redirect).toHaveBeenCalledExactlyOnceWith(`/me/campaigns/${CAMPAIGN}`)
+      expect(revalidatePath).toHaveBeenCalledExactlyOnceWith("/quan-ly/chien-dich")
+      expect(redirect).toHaveBeenCalledExactlyOnceWith(`/quan-ly/chien-dich/${CAMPAIGN}`)
       expect(spy).toHaveBeenCalled()
     } finally {
       spy.mockRestore()
@@ -656,7 +656,7 @@ describe("createCampaign templates (DOS/Give#338)", () => {
           template_id: "medical_emergency",
         })
       )
-    ).rejects.toThrow(`NEXT_REDIRECT /me/campaigns/${CAMPAIGN}`)
+    ).rejects.toThrow(`NEXT_REDIRECT /quan-ly/chien-dich/${CAMPAIGN}`)
 
     expect(state.calls.filter((c) => c.target === "categories")).toHaveLength(1)
     const campaignInserts = state.calls.filter((c) => c.target === "campaigns").map((c) => op(c, "insert")?.[0])
@@ -675,8 +675,8 @@ describe("createCampaign templates (DOS/Give#338)", () => {
       }),
     ])
     expect(state.calls.filter((c) => c.target === "rpc:upsert_campaign_faq")).toHaveLength(3)
-    expect(revalidatePath).toHaveBeenCalledExactlyOnceWith("/me/campaigns")
-    expect(redirect).toHaveBeenCalledExactlyOnceWith(`/me/campaigns/${CAMPAIGN}`)
+    expect(revalidatePath).toHaveBeenCalledExactlyOnceWith("/quan-ly/chien-dich")
+    expect(redirect).toHaveBeenCalledExactlyOnceWith(`/quan-ly/chien-dich/${CAMPAIGN}`)
   })
 
   it("schedules non-blocking organizer_welcome email via after() on createCampaign success and stays fail-open (DOS/Give#962)", async () => {
@@ -690,7 +690,9 @@ describe("createCampaign templates (DOS/Give#338)", () => {
         return undefined
       }
 
-      await expect(createCampaign(null, campaignForm())).rejects.toThrow(`NEXT_REDIRECT /me/campaigns/${CAMPAIGN}`)
+      await expect(createCampaign(null, campaignForm())).rejects.toThrow(
+        `NEXT_REDIRECT /quan-ly/chien-dich/${CAMPAIGN}`
+      )
       expect(afterTasks).toHaveLength(1)
       expect(state.calls.some((c) => c.target === "rpc:enqueue_organizer_welcome_email")).toBe(false)
 

@@ -81,7 +81,7 @@ beforeEach(() => {
 describe("savePledge", () => {
   it("checks the session token, then creates the pledge as the service role and opens its page", async () => {
     await expect(savePledge(CAMPAIGN, null, null, form({ message: "Cố lên" }))).rejects.toThrow(
-      "NEXT_REDIRECT /me/pledges/GVABCDEFG"
+      "NEXT_REDIRECT /quan-ly/ung-ho/GVABCDEFG"
     )
     expect(state.userCalls[0].target).toBe("campaigns")
     expect(op(state.userCalls[1], "eq")).toEqual(["campaign_id", CAMPAIGN])
@@ -140,7 +140,7 @@ describe("savePledge", () => {
   it("changes the open pledge through change_pledge", async () => {
     state.serviceHandler = () => ({ data: { contribution_id: "x", reference_code: "GVNEWCODE" } })
     await expect(savePledge(CAMPAIGN, PLEDGE, null, form({ amount: "500000" }))).rejects.toThrow(
-      "NEXT_REDIRECT /me/pledges/GVNEWCODE"
+      "NEXT_REDIRECT /quan-ly/ung-ho/GVNEWCODE"
     )
     expect(state.serviceCalls[0].target).toBe("rpc:change_pledge")
     const args = op(state.serviceCalls[0], "args")?.[0] as Record<string, unknown>
@@ -217,7 +217,7 @@ describe("cancelPledge", () => {
   it("reads the backer's own pledge with their token, then cancels it", async () => {
     state.userHandler = userReads({ pledge: { id: PLEDGE, reference_code: "GVABCDEFG", status: "pledged" } })
     state.serviceHandler = () => ({ data: "cancelled" })
-    await expect(cancelPledge(PLEDGE, null, new FormData())).rejects.toThrow("NEXT_REDIRECT /me/pledges/GVABCDEFG")
+    await expect(cancelPledge(PLEDGE, null, new FormData())).rejects.toThrow("NEXT_REDIRECT /quan-ly/ung-ho/GVABCDEFG")
     expect(op(state.userCalls[0], "eq")).toEqual(["id", PLEDGE])
     expect(state.userCalls[0].ops.filter(([name]) => name === "eq")).toContainEqual(["eq", "contributor_user_id", USER])
     expect(op(state.serviceCalls[0], "args")).toEqual([{ p_contribution_id: PLEDGE, p_user_id: USER }])
@@ -252,7 +252,7 @@ describe("cancelPledge", () => {
 
   it("passes sanitized p_ambassador_ref to create_pledge and fails open on malformed refs (DOS/Give#319)", async () => {
     await expect(savePledge(CAMPAIGN, null, null, form({ ambassador_ref: "  AB23CD45EF " }))).rejects.toThrow(
-      "NEXT_REDIRECT /me/pledges/GVABCDEFG"
+      "NEXT_REDIRECT /quan-ly/ung-ho/GVABCDEFG"
     )
     expect(op(state.serviceCalls[0], "args")?.[0]).toMatchObject({
       p_campaign_id: CAMPAIGN,
@@ -261,14 +261,14 @@ describe("cancelPledge", () => {
 
     state.serviceCalls.length = 0
     await expect(savePledge(CAMPAIGN, null, null, form({ ambassador_ref: "not-valid!!" }))).rejects.toThrow(
-      "NEXT_REDIRECT /me/pledges/GVABCDEFG"
+      "NEXT_REDIRECT /quan-ly/ung-ho/GVABCDEFG"
     )
     expect(op(state.serviceCalls[0], "args")?.[0]).not.toHaveProperty("p_ambassador_ref")
 
     // change_pledge preserves original attribution in DB and does not pass p_ambassador_ref.
     state.serviceCalls.length = 0
     await expect(savePledge(CAMPAIGN, PLEDGE, null, form({ ambassador_ref: "ab23cd45ef" }))).rejects.toThrow(
-      "NEXT_REDIRECT /me/pledges/GVABCDEFG"
+      "NEXT_REDIRECT /quan-ly/ung-ho/GVABCDEFG"
     )
     expect(state.serviceCalls[0].target).toBe("rpc:change_pledge")
     expect(op(state.serviceCalls[0], "args")?.[0]).not.toHaveProperty("p_ambassador_ref")

@@ -29,7 +29,7 @@ describe("/chien-dich/[slug] CampaignNotFound (DOS/Give#240)", () => {
       "Chiến dịch này không tồn tại, chưa được công khai hoặc đang tạm dừng. Nếu bạn là người tổ chức, hãy đăng nhập để xem và quản lý chiến dịch."
     )
 
-    const loginLink = doc.querySelector('a[href="/auth/login?return_path=%2Fme%2Fcampaigns"]')!
+    const loginLink = doc.querySelector('a[href="/auth/login?return_path=%2Fquan-ly%2Fchien-dich"]')!
     expect(loginLink).toBeTruthy()
     expect(loginLink.textContent.trim()).toBe("Đăng nhập")
     expect(loginLink.className).toContain("btn-secondary")

@@ -107,13 +107,13 @@ describe("notices-workbench: filter parsing & canonical URLs", () => {
       noticesHref({ status: "unread", topic: "donations", page: 2 })
     )
     expect(noticesWorkbenchHref({ status: "unread", topic: "campaigns", window: "7d", q: "giải trình", page: 2 })).toBe(
-      "/me/notices?status=unread&topic=campaigns&window=7d&q=gi%E1%BA%A3i+tr%C3%ACnh&page=2"
+      "/quan-ly/thong-bao?status=unread&topic=campaigns&window=7d&q=gi%E1%BA%A3i+tr%C3%ACnh&page=2"
     )
 
     expect(noticesExportHref({ status: "unread", topic: "donations", window: "30d", q: "GVACT" })).toBe(
-      "/me/notices/export?status=unread&topic=donations&window=30d&q=GVACT"
+      "/quan-ly/thong-bao/export?status=unread&topic=donations&window=30d&q=GVACT"
     )
-    expect(noticesExportHref()).toBe("/me/notices/export")
+    expect(noticesExportHref()).toBe("/quan-ly/thong-bao/export")
   })
 
   it("detects active filters and generates safe ASCII export filenames", () => {
@@ -518,7 +518,7 @@ describe("notices-workbench: safe CSV serializer", () => {
       view: {
         title: '=HYPERLINK("https://evil.test")',
         body: '\nDòng đầu có newline, "ngoặc kép"',
-        href: `/me/campaigns/${ACTIVE_CAMPAIGN}`,
+        href: `/quan-ly/chien-dich/${ACTIVE_CAMPAIGN}`,
         linkLabel: "Quản lý chiến dịch",
       },
     }

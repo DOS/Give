@@ -147,7 +147,7 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
           về. Nếu kế hoạch ủng hộ hằng tháng của bạn còn hoạt động, mã của tháng mới có trong mục Ủng hộ của tôi.
         </p>
         <p>
-          <Link href="/me/contributions" className="inline-flex min-h-11 items-center link">
+          <Link href="/quan-ly/dong-gop" className="inline-flex min-h-11 items-center link">
             Xem ủng hộ hằng tháng
           </Link>
         </p>
@@ -302,7 +302,7 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
             <div className="mt-4 space-y-2 text-sm">
               <p className="max-w-[68ch] text-fg">{NEW_CODE_EVERY_MONTH}</p>
               <p>
-                <Link href="/me/contributions" className="link">
+                <Link href="/quan-ly/dong-gop" className="link">
                   Sửa hoặc dừng ủng hộ hằng tháng
                 </Link>
               </p>

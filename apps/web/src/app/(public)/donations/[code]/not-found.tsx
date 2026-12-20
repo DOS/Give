@@ -15,7 +15,7 @@ export default function DonationNotFound() {
       action={
         <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
           <a
-            href={`/auth/login?return_path=${encodeURIComponent("/me/contributions")}`}
+            href={`/auth/login?return_path=${encodeURIComponent("/quan-ly/dong-gop")}`}
             className={buttonClass({ variant: "secondary" })}
           >
             Đăng nhập

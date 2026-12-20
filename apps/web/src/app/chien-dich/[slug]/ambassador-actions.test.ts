@@ -118,7 +118,7 @@ describe("saveMyCampaignAmbassador (DOS/Give#319)", () => {
     expect(state.userCalls).toHaveLength(0)
   })
 
-  it("upserts strictly under user JWT (zero dbService), refreshes stats, and revalidates campaign and /me", async () => {
+  it("upserts strictly under user JWT (zero dbService), refreshes stats, and revalidates campaign and /quan-ly", async () => {
     const res = await saveMyCampaignAmbassador(
       CAMPAIGN,
       SLUG,
@@ -150,7 +150,7 @@ describe("saveMyCampaignAmbassador (DOS/Give#319)", () => {
       },
       message: "Đã tạo liên kết kêu gọi của bạn.",
     })
-    expect(state.revalidated).toEqual([`/chien-dich/${SLUG}`, "/me"])
+    expect(state.revalidated).toEqual([`/chien-dich/${SLUG}`, "/quan-ly"])
   })
 
   it("maps expired JWT and GIVE_* errors cleanly while preserving previous state", async () => {

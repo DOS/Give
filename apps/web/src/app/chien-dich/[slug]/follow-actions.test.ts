@@ -67,7 +67,7 @@ describe("toggleCampaignFollow action (DOS/Give#315)", () => {
     )
     expect(followed).toEqual({ following: true, count: 4 })
     expect(state.calls.some((c) => c.target === "campaign_follows" && op(c, "insert"))).toBe(true)
-    expect(state.revalidated).toEqual(["/chien-dich/sap-ra-mat", "/me/contributions", "/me/following"])
+    expect(state.revalidated).toEqual(["/chien-dich/sap-ra-mat", "/quan-ly/dong-gop", "/quan-ly/theo-doi"])
 
     state.calls.length = 0
     state.handler = (call) => {

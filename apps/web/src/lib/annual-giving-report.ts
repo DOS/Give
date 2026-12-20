@@ -21,7 +21,7 @@ import { SLUG_PATTERN } from "./slug"
 import type { Db } from "./campaigns"
 
 /**
- * Printable A4 Annual Personal Giving & Impact Dossier (`/me/contributions/report`,
+ * Printable A4 Annual Personal Giving & Impact Dossier (`/quan-ly/dong-gop/bao-cao`,
  * DOS/Give#432).
  *
  * Security, privacy & money invariants:
@@ -176,7 +176,7 @@ function compareCreatedAsc(a: { created_at: string; id: string }, b: { created_a
 }
 
 /**
- * Parses `?year=YYYY` for `/me/contributions/report`, defaulting to the current
+ * Parses `?year=YYYY` for `/quan-ly/dong-gop/bao-cao`, defaulting to the current
  * Vietnam calendar year (`Asia/Ho_Chi_Minh`) whenever missing or out of range.
  */
 export function parseAnnualReportYear(params: Record<string, string | string[] | undefined>, now = new Date()): number {
@@ -188,12 +188,12 @@ export function parseAnnualReportYear(params: Record<string, string | string[] |
   return Math.min(MY_CONTRIBUTION_YEAR_MAX, Math.max(MY_CONTRIBUTION_YEAR_MIN, vnCurrentYear(now)))
 }
 
-/** Builds a canonical `/me/contributions/report` URL with validated `?year=YYYY`. */
+/** Builds a canonical `/quan-ly/dong-gop/bao-cao` URL with validated `?year=YYYY`. */
 export function annualGivingReportHref(year?: number | null): string {
   if (typeof year === "number" && isValidReportYear(year)) {
-    return `/me/contributions/report?year=${year}`
+    return `/quan-ly/dong-gop/bao-cao?year=${year}`
   }
-  return "/me/contributions/report"
+  return "/quan-ly/dong-gop/bao-cao"
 }
 
 /** Human-readable Vietnam-timezone calendar year span. */

@@ -160,7 +160,7 @@ describe("sendDueEmails", () => {
     expect(sent[1].headers["List-Unsubscribe"]).toBeUndefined()
     expect(sent[1].headers["List-Unsubscribe-Post"]).toBeUndefined()
     expect(sent[1].text).toContain("Xin chào Quỹ Ánh Sáng,")
-    expect(sent[1].text).toContain("https://give.vn/me/campaigns")
+    expect(sent[1].text).toContain("https://give.vn/quan-ly/chien-dich")
     expect(sent[1].text).toContain(
       "Bạn nhận email này một lần duy nhất vì bạn vừa bắt đầu tổ chức chiến dịch trên Give.vn."
     )
@@ -300,7 +300,7 @@ describe("sendDueEmails", () => {
       expect(sent).toHaveLength(1)
       expect(sent[0].headers["List-Unsubscribe"]).toBeUndefined()
       expect(sent[0].headers["List-Unsubscribe-Post"]).toBeUndefined()
-      expect(sent[0].text).toContain("https://give.vn/me/pledges/GV92ABC23")
+      expect(sent[0].text).toContain("https://give.vn/quan-ly/ung-ho/GV92ABC23")
       expect(sent[0].text).toContain("•••• 0002")
     })
 
