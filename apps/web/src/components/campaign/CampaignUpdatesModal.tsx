@@ -2,7 +2,7 @@
 
 import clsx from "clsx"
 import Link from "next/link"
-import { useState, type ReactNode } from "react"
+import { useState, type MouseEvent, type ReactNode } from "react"
 
 import { Badge } from "@/components/ui/Badge"
 import { Button, buttonClass } from "@/components/ui/Button"
@@ -70,6 +70,17 @@ export function CampaignUpdatesModal({ slug, items }: CampaignUpdatesModalProps)
     })
   }
 
+  const handleModalListClick = (event: MouseEvent<HTMLOListElement>) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+    const target = event.target
+    if (!(target instanceof Element)) return
+    const anchor = target.closest("a[href]")
+    const href = anchor?.getAttribute("href")
+    if (href && href.startsWith("#")) {
+      handleOpenChange(false)
+    }
+  }
+
   return (
     <div data-slot="campaign-updates-toolbar" className="mt-4 flex flex-wrap items-center justify-between gap-3">
       <Button type="button" variant="secondary" size="sm" className="min-h-11" onClick={() => handleOpenChange(true)}>
@@ -88,7 +99,7 @@ export function CampaignUpdatesModal({ slug, items }: CampaignUpdatesModalProps)
             </DialogDescription>
           </DialogHeader>
 
-          <ol className="mt-4 divide-y divide-border">
+          <ol className="mt-4 divide-y divide-border" onClick={handleModalListClick}>
             {items.map((item, index) => {
               const isLatest = index === 0
               const isBackersOnly = item.visibility === "backers"

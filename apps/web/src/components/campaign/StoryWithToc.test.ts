@@ -59,15 +59,19 @@ describe("StoryWithToc (DOS/Give#986)", () => {
 
     const links = [...toc.querySelectorAll("a")]
     expect(links.map((a) => [a.getAttribute("href"), a.textContent])).toEqual([
-      ["#muc-tieu-chien-dich", "Mục tiêu chiến dịch"],
-      ["#ke-hoach-thi-cong", "Kế hoạch thi công"],
-      ["#minh-bach-giai-ngan", "Minh bạch giải ngân"],
+      ["#cau-chuyen-muc-tieu-chien-dich", "Mục tiêu chiến dịch"],
+      ["#cau-chuyen-ke-hoach-thi-cong", "Kế hoạch thi công"],
+      ["#cau-chuyen-minh-bach-giai-ngan", "Minh bạch giải ngân"],
     ])
     expect(links[0].getAttribute("aria-current")).toBe("location")
     expect(links[0].className).toContain("motion-reduce:transition-none")
 
     // Rendered Markdown headings carry matching IDs and scroll-mt-28.
-    for (const id of ["muc-tieu-chien-dich", "ke-hoach-thi-cong", "minh-bach-giai-ngan"]) {
+    for (const id of [
+      "cau-chuyen-muc-tieu-chien-dich",
+      "cau-chuyen-ke-hoach-thi-cong",
+      "cau-chuyen-minh-bach-giai-ngan",
+    ]) {
       const heading = doc.getElementById(id)
       expect(heading).not.toBeNull()
       expect(heading?.className).toContain("scroll-mt-28")
@@ -132,13 +136,15 @@ describe("StoryWithToc IntersectionObserver active highlight (DOS/Give#986)", ()
     })
 
     expect(observedElements.map((el) => el.id)).toEqual([
-      "muc-tieu-chien-dich",
-      "ke-hoach-thi-cong",
-      "minh-bach-giai-ngan",
+      "cau-chuyen-muc-tieu-chien-dich",
+      "cau-chuyen-ke-hoach-thi-cong",
+      "cau-chuyen-minh-bach-giai-ngan",
     ])
-    expect(container.querySelector('a[href="#muc-tieu-chien-dich"]')?.getAttribute("aria-current")).toBe("location")
+    expect(container.querySelector('a[href="#cau-chuyen-muc-tieu-chien-dich"]')?.getAttribute("aria-current")).toBe(
+      "location"
+    )
 
-    const targetHeading = container.querySelector("#minh-bach-giai-ngan")!
+    const targetHeading = container.querySelector("#cau-chuyen-minh-bach-giai-ngan")!
     act(() => {
       observerCallback?.(
         [{ target: targetHeading, isIntersecting: true } as unknown as IntersectionObserverEntry],
@@ -146,8 +152,12 @@ describe("StoryWithToc IntersectionObserver active highlight (DOS/Give#986)", ()
       )
     })
 
-    expect(container.querySelector('a[href="#minh-bach-giai-ngan"]')?.getAttribute("aria-current")).toBe("location")
-    expect(container.querySelector('a[href="#muc-tieu-chien-dich"]')?.getAttribute("aria-current")).toBeNull()
+    expect(container.querySelector('a[href="#cau-chuyen-minh-bach-giai-ngan"]')?.getAttribute("aria-current")).toBe(
+      "location"
+    )
+    expect(
+      container.querySelector('a[href="#cau-chuyen-muc-tieu-chien-dich"]')?.getAttribute("aria-current")
+    ).toBeNull()
 
     act(() => root.unmount())
     expect(disconnectMock).toHaveBeenCalledTimes(1)

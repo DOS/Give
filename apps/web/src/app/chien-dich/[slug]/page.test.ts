@@ -4173,9 +4173,9 @@ describe("CampaignPage Kickstarter & GoFundMe layout upgrade (DOS/Give#986)", ()
     expect(longDoc.querySelector('[data-slot="story-with-toc"]')?.className).toContain(
       "lg:grid-cols-[200px_minmax(0,1fr)]"
     )
-    expect(longDoc.getElementById("muc-tieu-chien-dich")?.className).toContain("scroll-mt-28")
-    expect(longDoc.getElementById("tien-do-du-kien")?.className).toContain("scroll-mt-28")
-    expect(longDoc.getElementById("minh-bach-sao-ke")?.className).toContain("scroll-mt-28")
+    expect(longDoc.getElementById("cau-chuyen-muc-tieu-chien-dich")?.className).toContain("scroll-mt-28")
+    expect(longDoc.getElementById("cau-chuyen-tien-do-du-kien")?.className).toContain("scroll-mt-28")
+    expect(longDoc.getElementById("cau-chuyen-minh-bach-sao-ke")?.className).toContain("scroll-mt-28")
 
     // Short story (< 2 headings) renders cleanly without an empty TOC column.
     state.anonHandler = baseAnon

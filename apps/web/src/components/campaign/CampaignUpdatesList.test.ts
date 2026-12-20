@@ -258,6 +258,20 @@ describe("CampaignUpdatesModal quick-view dialog (DOS/Give#986)", () => {
       dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
     })
     expect(document.querySelector('[role="dialog"]')).toBeNull()
+
+    // Re-open and click an in-page `#ung-ho` link inside the locked teaser -> closes modal cleanly.
+    act(() => {
+      openBtn.click()
+    })
+    const reopenedDialog = document.querySelector('[role="dialog"]')!
+    expect(reopenedDialog).not.toBeNull()
+    const inPageSupportLink = reopenedDialog.querySelector<HTMLAnchorElement>('a[href="#ung-ho"]')!
+    expect(inPageSupportLink).not.toBeNull()
+
+    act(() => {
+      inPageSupportLink.click()
+    })
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
   })
 })
 
