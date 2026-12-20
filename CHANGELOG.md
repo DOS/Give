@@ -12,6 +12,40 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v63 (2026-12-20)
+
+Changes on `dev` since Give v62 (`6c0de11d`, unwrapping
+`<untrusted_user_message>` priming envelope in `GET /api/assistant/events`
+history and Give v62 LIVE + `#874` DOS Claw Production LIVE docs sync — pure
+app-layer & docs release, `0` new database migrations, `0` new required
+environment variables, `$0` Vercel AI Gateway spend, `6,844/6,844` Vitest tests
+across `582` files):
+
+- Unwrap `<untrusted_user_message>` Priming Envelope in
+  `GET /api/assistant/events` History (`#979` / `#982`, `866d881d`): adds pure
+  exported helper `unwrapPrimedUserMessage()` in
+  `apps/web/src/server/dosclaw-chat/chat-service.ts` (re-exported via
+  `apps/web/src/server/dosclaw-chat/index.ts`), sharing exact delimiter and
+  primer constants (`UNTRUSTED_USER_MESSAGE_OPEN_TAG`,
+  `UNTRUSTED_USER_MESSAGE_CLOSE_TAG`, `GIVE_ASSISTANT_PRIMER_LEAD`,
+  `GIVE_ASSISTANT_PRIMER_GUARD`) with `buildDosClawFramedMessage` and using
+  linear, non-backtracking boundary checks to unwrap both first-turn Vietnamese
+  system-primed envelopes and follow-up `<untrusted_user_message>` envelopes
+  without corrupting plain, spoofed, or adversarial user inputs; applies
+  `unwrapPrimedUserMessage` strictly to `role === "user"` events in
+  `listAssistantSessionEvents()` (skipping empty unwrapped messages while
+  preserving `role === "assistant"` messages intact) so `/tro-ly` history reload
+  never exposes internal priming instructions in API responses; adds
+  comprehensive Vitest unit tests in
+  `apps/web/src/server/dosclaw-chat/chat-service.test.ts` (`6,844/6,844` Vitest
+  tests across `582` files).
+- Give v62 LIVE & `#874` DOS Claw Production LIVE Docs Sync (`#980` / `#981`,
+  `7a067fdb`): syncs `CHANGELOG.md`, `docs/Platform-Roadmap.md`, and
+  `docs/Give-Technical-Design.md` (Section 7) through Give v62 (`PR #978`,
+  `b212fa16`, Vercel `dpl_AXBp4ak5c57idBb16KuRPwqDFYPR` → redeploy
+  `dpl_B7wLcYdThC7v2889oT8WzXfRhMPe`) and `#874` DOS Claw Production LIVE
+  (`Give Assistant` on `https://give.vn`).
+
 ### Give v62 (2026-12-20)
 
 Changes on `dev` since Give v61 (`96668c45`, DOS Claw Direct Agent API Key
@@ -6017,3 +6051,24 @@ referrerPolicy="no-referrer" />` + plain text fallback, `#968` / `PR #972`,
   `POST https://give.vn/api/assistant/sessions` HTTP `200` returning
   `provider: "dosclaw"` and `POST https://give.vn/api/assistant/messages` HTTP
   `200` SSE stream `runId: app-7fecb9322937d77c71472eae88330ebb`).
+
+- **Give v63 (`#979`–`#980`, Unwrap `<untrusted_user_message>` Priming Envelope
+  in `GET /api/assistant/events` History & Give v62 LIVE / `#874` DOS Claw LIVE
+  Docs Sync):** Give `main` merged `dev` through `PR #983` (merge commit
+  `ff596c904a0fe1d62147d2e4cf4bf4d038515102`, `dev` `866d881d`, Vercel
+  Production deployment `dpl_6FZvniysdwsL1ZDPmVEvWmXAYoug` at
+  `https://give-hw6jfpj38-metados.vercel.app` in `sin1`, `● Ready`, aliased to
+  `https://give.vn`; `0` new DB migrations, `0` new required environment
+  variables, `$0` Vercel AI Gateway spend, `6,844/6,844` Vitest tests across
+  `582` files, `2026-12-20`; rollback target Give v62 + DOS Claw LIVE
+  `dpl_B7wLcYdThC7v2889oT8WzXfRhMPe` / `b212fa16`), deploying Give v62 LIVE +
+  `#874` DOS Claw Production LIVE docs sync (`#980` / `PR #981`, `7a067fdb`) and
+  `unwrapPrimedUserMessage` strictly on `role === "user"` events in
+  `listAssistantSessionEvents()` (`#979` / `PR #982`, `866d881d`). Live-verified
+  end-to-end on `https://give.vn`: `POST /api/assistant/sessions` → HTTP `200`
+  (`provider: "dosclaw"`, `mode: "public"`), `POST /api/assistant/messages` →
+  HTTP `200` SSE (`runId: app-0f9c7fbbd0dc1c15fe117b51174d8877`), and
+  `GET /api/assistant/events` (`X-Give-Assistant-Session`) → HTTP `200` where
+  `evt_1` (`role: "user"`) returned the exact clean user prompt with zero leaked
+  internal priming instructions or `<untrusted_user_message>` tags while `evt_2`
+  (`role: "assistant"`) remained intact.
