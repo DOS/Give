@@ -418,6 +418,60 @@ describe("proxy session refresh", () => {
       expect(response.cookies.get("__Host-give_at")?.value).toBe("at-2")
     }
   })
+
+  it("returns Edge HTTP 308 permanent redirect with zero Set-Cookie for legacy /trai-nghiem?du-an= slugs and aliases, while passing through missing or unknown slugs (DOS/Give#996)", async () => {
+    for (const [inputUrl, expectedLocation] of [
+      ["https://give.vn/trai-nghiem?du-an=bua-com-vung-cao", "https://give.vn/trai-nghiem/bua-com-vung-cao"],
+      ["https://give.vn/trai-nghiem/?du-an=bua-com-vung-cao", "https://give.vn/trai-nghiem/bua-com-vung-cao"],
+      ["https://give.vn/trai-nghiem?du-an=nuoc-sach-ban-may", "https://give.vn/trai-nghiem/nuoc-sach-ban-may"],
+      [
+        "https://give.vn/trai-nghiem?du-an=nuoc-sach-vung-cao-ban-may-demo",
+        "https://give.vn/trai-nghiem/nuoc-sach-ban-may",
+      ],
+      [
+        "https://give.vn/trai-nghiem/?du-an=%20Nuoc-Sach-Vung-Cao-Ban-May-Demo%20",
+        "https://give.vn/trai-nghiem/nuoc-sach-ban-may",
+      ],
+      [
+        "https://give.example/trai-nghiem?du-an=ky-su-dai-viet&utm_source=test",
+        "https://give.example/trai-nghiem/ky-su-dai-viet",
+      ],
+    ] as const) {
+      const response = await proxy(
+        new NextRequest(inputUrl, {
+          headers: { cookie: "__Host-give_rt=rt-1", [EMBED_HEADER]: "1" },
+        })
+      )
+      expect(response.status, inputUrl).toBe(308)
+      expect(response.headers.get("location"), inputUrl).toBe(expectedLocation)
+      expect(response.headers.get("set-cookie"), inputUrl).toBeNull()
+      expectCookiesKept(response)
+      expect(fetchMock, inputUrl).not.toHaveBeenCalled()
+    }
+
+    // Bare /trai-nghiem and unknown or prototype-key ?du-an= fall through to /trai-nghiem/page.tsx.
+    for (const passThroughUrl of [
+      "https://give.vn/trai-nghiem",
+      "https://give.vn/trai-nghiem/",
+      "https://give.vn/trai-nghiem?du-an=",
+      "https://give.vn/trai-nghiem?du-an=khong-ton-tai",
+      "https://give.vn/trai-nghiem/?du-an=khong-ton-tai",
+      "https://give.vn/trai-nghiem?du-an=__proto__",
+      "https://give.vn/trai-nghiem?du-an=constructor",
+    ]) {
+      fetchMock.mockResolvedValueOnce(
+        Response.json({ access_token: "at-2", refresh_token: "rt-2", expires_in: 3600, token_type: "bearer" })
+      )
+      const response = await proxy(
+        new NextRequest(passThroughUrl, {
+          headers: { cookie: "__Host-give_rt=rt-1" },
+        })
+      )
+      expect(response.status, passThroughUrl).toBe(200)
+      expect(response.headers.get("location"), passThroughUrl).toBeNull()
+      expect(response.cookies.get("__Host-give_at")?.value, passThroughUrl).toBe("at-2")
+    }
+  })
 })
 
 describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
@@ -622,6 +676,8 @@ describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
       "https://give.example/doanh-nghiep",
       "https://give.example/don-vi-to-chuc",
       "https://give.example/trai-nghiem",
+      "https://give.example/trai-nghiem?du-an=bua-com-vung-cao",
+      "https://give.example/trai-nghiem/?du-an=nuoc-sach-vung-cao-ban-may-demo",
       "https://give.example/kiem-tra-sao-ke",
       "https://give.example/nghi-dinh-93",
       "https://give.example/gioi-thieu",

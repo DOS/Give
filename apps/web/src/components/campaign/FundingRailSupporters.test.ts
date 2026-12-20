@@ -139,9 +139,10 @@ describe("FundingRailSupporters rendering & Top ủng hộ dialog (DOS/Give#986)
     expect(html).not.toContain("NGUYEN VAN BI MAT")
     expect(html).not.toContain("LE THI NGAN HANG")
 
-    // Highlighted top supporter shows highest amount (5.000.000 ₫, anonymized).
+    // Highlighted top supporter shows highest recent amount (5.000.000 ₫, anonymized) with recent-window badge.
     const topCard = doc.querySelector('[data-slot="top-supporter-highlight"]')!
-    expect(topCard.textContent).toContain("Top ủng hộ")
+    expect(topCard.textContent).toContain("Lớn nhất gần đây")
+    expect(topCard.textContent).not.toContain("Top ủng hộ")
     expect(topCard.textContent).toContain("Ẩn danh")
     expect(topCard.textContent).toContain(formatVnd(5_000_000))
 
@@ -171,7 +172,8 @@ describe("FundingRailSupporters rendering & Top ủng hộ dialog (DOS/Give#986)
 
     const dialog = document.querySelector('[role="dialog"]')!
     expect(dialog).not.toBeNull()
-    expect(dialog.textContent).toContain("Top ủng hộ")
+    expect(dialog.textContent).toContain("Top ủng hộ gần đây")
+    expect(dialog.textContent).toContain("Xếp hạng theo các lượt ủng hộ đối soát gần đây")
     const items = [...dialog.querySelectorAll("ol li")]
     expect(items).toHaveLength(3)
     expect(items[0].textContent).toContain("#1")

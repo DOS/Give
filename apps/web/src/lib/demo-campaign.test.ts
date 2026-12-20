@@ -11,6 +11,7 @@ import {
   createInitialDemoSimulationState,
   DEMO_BANK_ACCOUNT,
   DEMO_CAMPAIGN,
+  DEMO_CAMPAIGN_SLUGS,
   DEMO_DISCLAIMER_BODY,
   DEMO_MAX_SIMULATED_STEPS,
   DEMO_SAMPLE_BADGE,
@@ -37,6 +38,7 @@ describe("demo-campaign dataset & safety invariants (DOS/Give#520 & #536)", () =
   it("exports 6 sample projects (4 give + 2 back) with DEMO_CAMPAIGN as project #1", () => {
     expect(SAMPLE_CAMPAIGNS).toHaveLength(6)
     expect(SAMPLE_CAMPAIGNS[0]).toBe(DEMO_CAMPAIGN)
+    expect(SAMPLE_CAMPAIGN_SLUGS).toEqual(DEMO_CAMPAIGN_SLUGS)
     expect(SAMPLE_CAMPAIGN_SLUGS).toEqual([
       "nuoc-sach-ban-may",
       "bua-com-vung-cao",
@@ -236,6 +238,9 @@ describe("demo-campaign dataset & safety invariants (DOS/Give#520 & #536)", () =
     expect(resolveDemoCampaignSlug("nuoc-sach-vung-cao-ban-may-demo")).toBe("nuoc-sach-ban-may")
     expect(resolveDemoCampaignSlug("khong-ton-tai")).toBeNull()
     expect(resolveDemoCampaignSlug("")).toBeNull()
+    expect(resolveDemoCampaignSlug("__proto__")).toBeNull()
+    expect(resolveDemoCampaignSlug("constructor")).toBeNull()
+    expect(resolveDemoCampaignSlug("toString")).toBeNull()
 
     expect(findDemoCampaignBySlug("ky-su-dai-viet")?.overview.slug).toBe("ky-su-dai-viet")
     expect(findDemoCampaignBySlug("nuoc-sach-vung-cao-ban-may-demo")).toBeNull()

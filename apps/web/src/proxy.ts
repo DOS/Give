@@ -4,6 +4,7 @@ import { cookieName, cookieOptions, REFRESH_TTL_SECONDS, SESSION_ACCESS, SESSION
 import { isDeadRefreshToken, loadOidcConfig, refreshTokens, tokenFailureLog } from "@/lib/auth/oidc"
 import { appOrigin } from "@/lib/auth/origin"
 import { needsRefresh } from "@/lib/auth/token"
+import { demoCampaignHref, resolveDemoCampaignSlug } from "@/lib/demo-campaign-slugs"
 import { EMBED_HEADER } from "@/lib/embed"
 
 export { EMBED_HEADER }
@@ -51,6 +52,18 @@ export async function proxy(request: NextRequest) {
 
   const hadSpoofedEmbed = request.headers.has(EMBED_HEADER)
   if (hadSpoofedEmbed) request.headers.set(EMBED_HEADER, "0")
+
+  // Legacy `/trai-nghiem?du-an=<slug-or-alias>` URLs receive an Edge HTTP 308
+  // permanent redirect before OIDC cookie refresh so crawlers and browsers
+  // consolidate cleanly to `/trai-nghiem/<canonical-slug>` with zero Set-Cookie
+  // (DOS/Give#996). Bare `/trai-nghiem` and unknown `?du-an=` fall through to
+  // `/trai-nghiem/page.tsx`.
+  if (pathname === "/trai-nghiem" || pathname === "/trai-nghiem/") {
+    const canonicalDemoSlug = resolveDemoCampaignSlug(request.nextUrl.searchParams.get("du-an"))
+    if (canonicalDemoSlug) {
+      return NextResponse.redirect(new URL(demoCampaignHref(canonicalDemoSlug), request.url), 308)
+    }
+  }
 
   // Public Open Graph cards, open transparency data exports, and organizer public
   // ledger CSV exports ignore the session so CDN-cached responses never trigger

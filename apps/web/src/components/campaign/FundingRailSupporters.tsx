@@ -21,7 +21,7 @@ import { counterpartyLabel, statementHref, type StatementRow } from "@/lib/state
 
 /** Maximum recent reconciled donations shown inline in the right funding rail. */
 export const FUNDING_RAIL_RECENT_LIMIT = 4
-/** Maximum top reconciled donations listed inside the "Top ủng hộ" dialog. */
+/** Maximum top recent reconciled donations listed inside the "Top ủng hộ gần đây" dialog. */
 export const FUNDING_RAIL_TOP_LIMIT = 10
 
 const COUNT_FORMAT = new Intl.NumberFormat("vi-VN")
@@ -157,7 +157,7 @@ export function FundingRailSupporters({ slug, rows, count, nowIso }: FundingRail
           className="mt-3 flex items-center justify-between gap-3 rounded-md bg-primary-soft p-3"
         >
           <div className="min-w-0">
-            <Badge tone="brand">Top ủng hộ</Badge>
+            <Badge tone="brand">Lớn nhất gần đây</Badge>
             <p className="mt-1.5 font-semibold break-words text-fg">{topHighlight.displayName}</p>
             <p className="text-sm text-muted">
               {formatSupporterTimestamp(topHighlight.bookedAt, topHighlight.bookedDateOnly, nowIso)}
@@ -212,10 +212,8 @@ export function FundingRailSupporters({ slug, rows, count, nowIso }: FundingRail
       <Dialog open={topDialogOpen} onOpenChange={setTopDialogOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader className="pr-10">
-            <DialogTitle>Top ủng hộ</DialogTitle>
-            <DialogDescription>
-              Các khoản ủng hộ đã đối soát có giá trị cao nhất từ sao kê công khai gần đây.
-            </DialogDescription>
+            <DialogTitle>Top ủng hộ gần đây</DialogTitle>
+            <DialogDescription>Xếp hạng theo các lượt ủng hộ đối soát gần đây trên sao kê công khai.</DialogDescription>
           </DialogHeader>
 
           <ol className="mt-4 divide-y divide-border">

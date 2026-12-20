@@ -1,5 +1,20 @@
+import {
+  DEMO_CAMPAIGN_SLUGS,
+  demoCampaignHref,
+  LEGACY_DEMO_SLUG_ALIASES,
+  resolveDemoCampaignSlug,
+  type DemoProjectSlug,
+} from "./demo-campaign-slugs"
 import { formatVnd } from "./format"
 import { formatSponsorMatchRatio, type PublicCampaignSponsorMatch } from "./sponsor-matching"
+
+export {
+  DEMO_CAMPAIGN_SLUGS,
+  demoCampaignHref,
+  LEGACY_DEMO_SLUG_ALIASES,
+  resolveDemoCampaignSlug,
+  type DemoProjectSlug,
+}
 
 /**
  * 100% pure in-memory illustrative datasets for the Give.vn sample showcase
@@ -34,14 +49,6 @@ export const DEMO_ZERO_CUSTODY_NOTE =
   "Give.vn không thu hộ và không giữ tiền. Trong chiến dịch thật, cả tiền quyên góp cộng đồng và khoản tài trợ đối ứng doanh nghiệp đều đi thẳng vào tài khoản ngân hàng riêng của chiến dịch; cam kết đối ứng chỉ cộng vào sổ cái khi đã đối soát sao kê thực nhận."
 
 export type DemoCampaignType = "give" | "back"
-
-export type DemoProjectSlug =
-  | "nuoc-sach-ban-may"
-  | "bua-com-vung-cao"
-  | "nhip-cau-dan-sinh"
-  | "anh-sang-hoc-duong"
-  | "ky-su-dai-viet"
-  | "lang-gom-cham"
 
 export type DemoStatementCategory = "community_in" | "sponsor_match" | "disbursement"
 
@@ -3157,28 +3164,6 @@ export const SAMPLE_CAMPAIGNS: readonly DemoCampaignDataset[] = [
 ] as const
 
 export const SAMPLE_CAMPAIGN_SLUGS: readonly DemoProjectSlug[] = SAMPLE_CAMPAIGNS.map((item) => item.overview.slug)
-
-const LEGACY_SLUG_ALIASES: Readonly<Record<string, DemoProjectSlug>> = {
-  "nuoc-sach-vung-cao-ban-may-demo": "nuoc-sach-ban-may",
-}
-
-/** Centralized route builder for `/trai-nghiem/[slug]` (DOS/Give#984). */
-export function demoCampaignHref(slug: DemoProjectSlug): string {
-  return `/trai-nghiem/${encodeURIComponent(slug)}`
-}
-
-/**
- * Resolves a raw slug (or legacy alias) strictly to a canonical `DemoProjectSlug`,
- * returning `null` when missing or unknown (used by `/trai-nghiem` redirector and
- * `/trai-nghiem/[slug]` 404 checks).
- */
-export function resolveDemoCampaignSlug(rawSlug: string | null | undefined): DemoProjectSlug | null {
-  const normalized = rawSlug?.trim().toLowerCase() ?? ""
-  if (!normalized) return null
-  const canonical = LEGACY_SLUG_ALIASES[normalized] ?? normalized
-  const match = SAMPLE_CAMPAIGNS.find((item) => item.overview.slug === canonical)
-  return match ? match.overview.slug : null
-}
 
 /** Strict lookup returning the matching dataset for a canonical slug, or `null` if unknown. */
 export function findDemoCampaignBySlug(rawSlug: string | null | undefined): DemoCampaignDataset | null {
