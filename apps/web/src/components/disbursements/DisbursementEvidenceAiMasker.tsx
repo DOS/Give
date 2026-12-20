@@ -7,6 +7,7 @@ import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { Button, buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { CheckIcon, CloseIcon, DownloadIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { Progress, type ProgressTone } from "@/components/ui/Progress"
 import {
   DISBURSEMENT_AI_ALLOWED_MIMES,
@@ -20,6 +21,7 @@ import {
   type DisbursementAiEvidenceKind,
   type DisbursementAiSuggestedCategory,
 } from "@/lib/disbursement-receipt"
+import type { ReceiptValidityReport, ReceiptValidityTone } from "@/lib/dosafe-doc-forgery"
 import type { renderRedactedImageBlob } from "@/lib/pii-redaction-canvas"
 import { DISBURSEMENT_CATEGORIES, EVIDENCE_KINDS, MAX_EVIDENCE_BYTES, MAX_EVIDENCE_FILES } from "@/lib/statement"
 
@@ -251,6 +253,26 @@ function categoryLabelVi(category: DisbursementAiSuggestedCategory): string {
 
 function evidenceKindLabelVi(kind: DisbursementAiEvidenceKind): string {
   return EVIDENCE_KINDS[kind] ?? kind
+}
+
+function forgeryCalloutTone(tone: ReceiptValidityTone): "success" | "warning" | "danger" | "neutral" {
+  if (tone === "brand") return "success"
+  return tone
+}
+
+function formatDosafeScorePct(score: number): string {
+  return `${Math.round(score * 100)}%`
+}
+
+function hasDosafeTechnicalDetails(forgery: ReceiptValidityReport): boolean {
+  if (!forgery.dosafe) return false
+  return (
+    forgery.dosafe.reasons.length > 0 ||
+    forgery.dosafe.layerScores.classical !== undefined ||
+    forgery.dosafe.layerScores.vlmSemantic !== undefined ||
+    forgery.dosafe.layerScores.ruleBased !== undefined ||
+    forgery.dosafe.layerScores.ttd !== undefined
+  )
 }
 
 function isSupportedAiImageFile(file: File): boolean {
@@ -1167,6 +1189,97 @@ export function DisbursementEvidenceAiMasker({
           </div>
 
           {aiResult.data.summaryVi && <p className="text-sm text-fg">{aiResult.data.summaryVi}</p>}
+
+          {/* DOSafe Document Forgery Authenticity Check (DOS/Give#985) */}
+          {aiResult.data.forgeryCheck && (
+            <div className="space-y-3 border-t border-border pt-4" data-ai-forgery-check>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-medium text-fg">Xác thực tính nguyên vẹn chứng từ (DOSafe)</span>
+                <Badge
+                  tone={aiResult.data.forgeryCheck.tone}
+                  data-forgery-status={aiResult.data.forgeryCheck.overallStatus}
+                  data-forgery-verdict={aiResult.data.forgeryCheck.dosafe?.verdict ?? "UNAVAILABLE"}
+                >
+                  {aiResult.data.forgeryCheck.badgeLabelVi}
+                </Badge>
+                <InfoTip label="Lưu ý về kết quả kiểm tra chứng từ DOSafe theo Nghị định 93" variant="info">
+                  {aiResult.data.forgeryCheck.disclaimerVi}
+                </InfoTip>
+              </div>
+
+              <Callout
+                tone={forgeryCalloutTone(aiResult.data.forgeryCheck.tone)}
+                title={aiResult.data.forgeryCheck.headlineVi}
+              >
+                <p className="text-sm">
+                  {aiResult.data.forgeryCheck.dosafe?.reasoningVi || aiResult.data.forgeryCheck.summaryVi}
+                </p>
+                {aiResult.data.forgeryCheck.dosafe && aiResult.data.forgeryCheck.dosafe.tamperRegions.length > 0 && (
+                  <p className="text-sm font-medium tabular-nums" data-forgery-tamper-count>
+                    Phát hiện {aiResult.data.forgeryCheck.dosafe.tamperRegions.length} vùng nghi vấn chỉnh sửa trên ảnh.
+                  </p>
+                )}
+                {hasDosafeTechnicalDetails(aiResult.data.forgeryCheck) && aiResult.data.forgeryCheck.dosafe && (
+                  <details className="mt-2 border-t border-border pt-2" data-forgery-details>
+                    <summary className="cursor-pointer text-sm font-medium text-fg select-none">
+                      Xem chi tiết phân tích kỹ thuật DOSafe
+                    </summary>
+                    <div className="mt-2 space-y-2 text-sm">
+                      <dl className="grid gap-1 tabular-nums sm:grid-cols-2 [&>*]:min-w-0">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <dt className="text-muted">Điểm nghi vấn tổng hợp</dt>
+                          <dd className="font-semibold text-fg">
+                            {formatDosafeScorePct(aiResult.data.forgeryCheck.dosafe.finalScore)}
+                          </dd>
+                        </div>
+                        {aiResult.data.forgeryCheck.dosafe.layerScores.classical !== undefined && (
+                          <div className="flex items-baseline justify-between gap-2">
+                            <dt className="text-muted">Phân tích ảnh (Classical)</dt>
+                            <dd className="font-semibold text-fg">
+                              {formatDosafeScorePct(aiResult.data.forgeryCheck.dosafe.layerScores.classical)}
+                            </dd>
+                          </div>
+                        )}
+                        {aiResult.data.forgeryCheck.dosafe.layerScores.vlmSemantic !== undefined && (
+                          <div className="flex items-baseline justify-between gap-2">
+                            <dt className="text-muted">Ngữ nghĩa chứng từ (VLM)</dt>
+                            <dd className="font-semibold text-fg">
+                              {formatDosafeScorePct(aiResult.data.forgeryCheck.dosafe.layerScores.vlmSemantic)}
+                            </dd>
+                          </div>
+                        )}
+                        {aiResult.data.forgeryCheck.dosafe.layerScores.ruleBased !== undefined && (
+                          <div className="flex items-baseline justify-between gap-2">
+                            <dt className="text-muted">Quy tắc định dạng</dt>
+                            <dd className="font-semibold text-fg">
+                              {formatDosafeScorePct(aiResult.data.forgeryCheck.dosafe.layerScores.ruleBased)}
+                            </dd>
+                          </div>
+                        )}
+                        {aiResult.data.forgeryCheck.dosafe.layerScores.ttd !== undefined && (
+                          <div className="flex items-baseline justify-between gap-2">
+                            <dt className="text-muted">Phát hiện sửa chữ số (TTD)</dt>
+                            <dd className="font-semibold text-fg">
+                              {formatDosafeScorePct(aiResult.data.forgeryCheck.dosafe.layerScores.ttd)}
+                            </dd>
+                          </div>
+                        )}
+                      </dl>
+                      {aiResult.data.forgeryCheck.dosafe.reasons.length > 0 && (
+                        <ul className="list-disc space-y-1 pl-5 text-muted">
+                          {aiResult.data.forgeryCheck.dosafe.reasons.map((reason, idx) => (
+                            <li key={idx} className="break-words">
+                              {reason}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </details>
+                )}
+              </Callout>
+            </div>
+          )}
 
           {/* Amount & Date Reconciliation */}
           <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2 [&>*]:min-w-0">
