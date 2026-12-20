@@ -475,6 +475,8 @@ describe("AdminAiScreeningPage (/admin/ai-screening, DOS/Give#556)", () => {
       expect(text).toContain("VCB:****5678")
       expect(text).toContain("Có cờ cảnh báo")
       expect(text).toContain("Liên kết cụm lừa đảo")
+      expect(text).toContain("AI: đã phân tích")
+      expect(text).not.toContain("gemini-2.5-flash")
       expect(text).toContain("Thiếu thời hạn kết thúc tiếp nhận đóng góp rõ ràng.")
       expect(text).toContain("Yêu cầu bổ sung giấy xác nhận của cơ sở y tế.")
     } finally {
