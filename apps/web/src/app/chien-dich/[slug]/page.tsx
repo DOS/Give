@@ -13,10 +13,10 @@ import { CampaignViewBeacon } from "@/components/campaign/CampaignViewBeacon"
 import { MilestoneList } from "@/components/campaign/MilestoneList"
 import { SponsorMatchCard } from "@/components/campaign/SponsorMatchCard"
 import { StickyAside } from "@/components/campaign/StickyAside"
+import { StoryWithToc } from "@/components/campaign/StoryWithToc"
 import { campaignCoverTransitionName } from "@/components/CampaignCard"
 import { EmbedWidgetDisclosure } from "@/components/EmbedWidgetDisclosure"
 import { FollowButton } from "@/components/FollowButton"
-import { Markdown } from "@/components/Markdown"
 import { ProgressBar } from "@/components/ProgressBar"
 import { QrPosterButton } from "@/components/QrPosterButton"
 import { RewardTiers } from "@/components/RewardTiers"
@@ -926,31 +926,42 @@ export default async function CampaignPage({
               </section>
 
               {!publicPrelaunch && (
-                <div className={`min-w-0 max-lg:order-5 ${isGive ? "max-lg:hidden" : ""}`}>
+                <div className="min-w-0 space-y-6 max-lg:order-5">
                   {isGive ? (
                     isPublicLiveOrEnded && (
                       <Suspense fallback={<RecentSupportersSkeleton />}>
                         <CampaignRecentSupportersSection
                           slug={campaign.slug}
-                          supportersCount={totals?.supporters_count ?? 0}
+                          supportersCount={options.backers_count !== false ? (totals?.supporters_count ?? 0) : null}
                           loaders={loaders}
                         />
                       </Suspense>
                     )
                   ) : (
-                    <RewardTiers
-                      tiers={tiers}
-                      slug={campaign.slug}
-                      open={canPledge}
-                      ambassadorRef={validAmbassadorRef}
-                      closedNote={
-                        ownProject
-                          ? "Đây là dự án của bạn nên bạn không chọn mức được."
-                          : preLaunch
-                            ? "Bản xem trước: người ủng hộ chọn được mức khi dự án mở gây quỹ."
-                            : closedNote
-                      }
-                    />
+                    <>
+                      <RewardTiers
+                        tiers={tiers}
+                        slug={campaign.slug}
+                        open={canPledge}
+                        ambassadorRef={validAmbassadorRef}
+                        closedNote={
+                          ownProject
+                            ? "Đây là dự án của bạn nên bạn không chọn mức được."
+                            : preLaunch
+                              ? "Bản xem trước: người ủng hộ chọn được mức khi dự án mở gây quỹ."
+                              : closedNote
+                        }
+                      />
+                      {isPublicLiveOrEnded && totals && totals.paid_amount > 0 && (
+                        <Suspense fallback={null}>
+                          <CampaignRecentSupportersSection
+                            slug={campaign.slug}
+                            supportersCount={options.backers_count !== false ? totals.supporters_count : null}
+                            loaders={loaders}
+                          />
+                        </Suspense>
+                      )}
+                    </>
                   )}
                 </div>
               )}
@@ -980,6 +991,7 @@ export default async function CampaignPage({
                   isGive={isGive}
                   isPublicLiveOrEnded={isPublicLiveOrEnded}
                   galleryCount={galleryPhotos.length}
+                  rewardTiersCount={tiers.length}
                   people={people}
                   loaders={loaders}
                 />
@@ -994,10 +1006,7 @@ export default async function CampaignPage({
                     <CampaignVideo youtubeId={pitchVideo.youtube_id} title={campaign.title} alt={pitchVideo.alt} />
                   )}
                   {campaign.story || campaign.summary ? (
-                    <div className="max-w-[68ch] space-y-4">
-                      {campaign.summary && <p className="text-lg font-medium">{campaign.summary}</p>}
-                      {campaign.story && <Markdown>{campaign.story}</Markdown>}
-                    </div>
+                    <StoryWithToc summary={campaign.summary} story={campaign.story} />
                   ) : (
                     <EmptyState title="Chưa có câu chuyện">
                       Người tổ chức chưa viết nội dung cho chiến dịch này.

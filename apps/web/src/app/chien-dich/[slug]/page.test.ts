@@ -4142,3 +4142,199 @@ describe("CampaignPage StretchGoalProgressCard (DOS/Give#895)", () => {
     )
   })
 })
+
+describe("CampaignPage Kickstarter & GoFundMe layout upgrade (DOS/Give#986)", () => {
+  it("renders desktop sticky Story TOC for stories with >= 2 headings and keeps short stories single-column", async () => {
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return {
+          data: {
+            ...campaignFixture("live"),
+            story: [
+              "## Mục tiêu chiến dịch",
+              "Dựng 2 phòng học kiên cố.",
+              "",
+              "### Tiến độ dự kiến",
+              "Hoàn thành trước mùa mưa.",
+              "",
+              "## Minh bạch sao kê",
+              "Công khai toàn bộ chứng từ.",
+            ].join("\n"),
+          },
+        }
+      }
+      return baseAnon(call)
+    }
+
+    const longDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const tocNav = longDoc.querySelector('nav[aria-label="Mục lục câu chuyện"]')
+    expect(tocNav).not.toBeNull()
+    expect(longDoc.querySelector('[data-slot="story-with-toc"]')?.className).toContain(
+      "lg:grid-cols-[200px_minmax(0,1fr)]"
+    )
+    expect(longDoc.getElementById("muc-tieu-chien-dich")?.className).toContain("scroll-mt-28")
+    expect(longDoc.getElementById("tien-do-du-kien")?.className).toContain("scroll-mt-28")
+    expect(longDoc.getElementById("minh-bach-sao-ke")?.className).toContain("scroll-mt-28")
+
+    // Short story (< 2 headings) renders cleanly without an empty TOC column.
+    state.anonHandler = baseAnon
+    const shortDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    expect(shortDoc.querySelector('nav[aria-label="Mục lục câu chuyện"]')).toBeNull()
+    expect(shortDoc.querySelector('[data-slot="story-with-toc"]')).toBeNull()
+  })
+
+  it("renders sticky campaign TabNav with backdrop blur and includes 'Phần thưởng' tab on Back campaigns with tiers", async () => {
+    const baseAnon = state.anonHandler
+    const giveDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const giveTabs = giveDoc.querySelector('nav[aria-label="Nội dung chiến dịch"]')!
+    expect(giveTabs.className).toContain("sticky")
+    expect(giveTabs.className).toContain("top-16")
+    expect(giveTabs.className).toContain("z-20")
+    expect(giveTabs.className).toContain("bg-bg/95")
+    expect(giveTabs.className).toContain("backdrop-blur-sm")
+    expect(giveTabs.querySelector('a[href="#reward-tiers"]')).toBeNull()
+
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return { data: { ...campaignFixture("live"), type: "back", funding_model: "all_or_nothing" } }
+      }
+      if (call.target === "public_reward_tiers") {
+        return {
+          data: [
+            {
+              id: "tier-1",
+              campaign_id: CAMPAIGN,
+              title: "Gói Đồng Hành",
+              description: "Sách ảnh kỷ niệm",
+              min_amount: 200_000,
+              quantity_limit: 50,
+              quantity_claimed: 3,
+              estimated_delivery: "2027-03-01",
+              requires_shipping: false,
+              shipping_note: null,
+              sort_order: 1,
+              is_early_bird: false,
+              early_bird_ends_at: null,
+            },
+          ],
+        }
+      }
+      return baseAnon(call)
+    }
+
+    const backDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const rewardsTab = backDoc.querySelector('nav[aria-label="Nội dung chiến dịch"] a[href="#reward-tiers"]')
+    expect(rewardsTab?.textContent).toContain("Phần thưởng")
+    expect(rewardsTab?.textContent).toContain("(1)")
+  })
+
+  it("renders FundingRailSupporters in the sticky right rail when reconciled donations exist and omits it when empty or in preview", async () => {
+    const baseAnon = state.anonHandler
+    // Empty statement rows -> card omitted cleanly.
+    const emptyDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    expect(emptyDoc.querySelector('[data-slot="funding-rail-supporters"]')).toBeNull()
+
+    // Populated reconciled donations -> renders card with Top ủng hộ & Xem tất cả while preserving anonymity.
+    state.anonHandler = (call) => {
+      if (call.target === "public_statement") {
+        return {
+          data: [
+            {
+              id: "tx-1",
+              direction: "in",
+              asset: "VND",
+              amount: 2_500_000,
+              booked_at: "2026-12-19T08:00:00Z",
+              booked_date_only: false,
+              after_close: false,
+              matched: true,
+              counterparty_account_masked: null,
+              explained: null,
+              purpose: null,
+              category: null,
+              recipient: null,
+              is_refund: null,
+              explained_at: null,
+              donor_name: "HIDDEN DONOR NAME",
+              donor_anonymous: true,
+              in_explanation: null,
+              in_explained_at: null,
+              own_transfer_id: null,
+              own_transfer_at: null,
+              own_transfer_label: null,
+              return_of: null,
+              returned_by: null,
+              returned_at: null,
+              return_bank_fee: null,
+            },
+            {
+              id: "tx-2",
+              direction: "in",
+              asset: "VND",
+              amount: 500_000,
+              booked_at: "2026-12-20T08:00:00Z",
+              booked_date_only: false,
+              after_close: false,
+              matched: true,
+              counterparty_account_masked: null,
+              explained: null,
+              purpose: null,
+              category: null,
+              recipient: null,
+              is_refund: null,
+              explained_at: null,
+              donor_name: "Anh Tuấn",
+              donor_anonymous: false,
+              in_explanation: null,
+              in_explained_at: null,
+              own_transfer_id: null,
+              own_transfer_at: null,
+              own_transfer_label: null,
+              return_of: null,
+              returned_by: null,
+              returned_at: null,
+              return_bank_fee: null,
+            },
+          ],
+          count: 2,
+        }
+      }
+      return baseAnon(call)
+    }
+
+    const callsBeforePopulated = state.anonCalls.filter((c) => c.target === "public_statement").length
+    const populatedHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const populatedDoc = parseDoc(populatedHtml)
+    const rail = populatedDoc.querySelector('[data-slot="funding-rail-supporters"]')!
+    expect(rail).not.toBeNull()
+    expect(rail.textContent).toContain("Top ủng hộ")
+    expect(rail.textContent).toContain("Xem tất cả")
+    expect(rail.textContent).toContain("Anh Tuấn")
+    expect(rail.textContent).toContain("Ẩn danh")
+    expect(populatedHtml).not.toContain("HIDDEN DONOR NAME")
+
+    // Single memoized public_statement query per request (no N+1 extra query for right rail).
+    expect(state.anonCalls.filter((c) => c.target === "public_statement").length - callsBeforePopulated).toBe(1)
+
+    // Unpublished draft preview suppresses the right-rail supporters card cleanly.
+    state.session = {
+      user: { id: VIEWER, email: "org@dos.me", name: "Người tổ chức" },
+      accessToken: "org-jwt",
+    }
+    state.anonHandler = () => ({ data: null })
+    state.userHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("draft") }
+      if (
+        call.target === "campaign_milestones" ||
+        call.target === "campaign_updates" ||
+        call.target === "campaign_media"
+      ) {
+        return { data: [] }
+      }
+      return undefined
+    }
+    const previewDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    expect(previewDoc.querySelector('[data-slot="funding-rail-supporters"]')).toBeNull()
+  })
+})
