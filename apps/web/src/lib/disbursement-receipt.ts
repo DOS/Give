@@ -425,7 +425,7 @@ export function reconcileReceiptWithTransaction(input: ReceiptReconciliationInpu
         absDiffVnd: "0",
         summaryVi: `Số tiền trên chứng từ (${formatVndBigInt(receiptVnd)}) khớp chính xác 100% với giao dịch ngân hàng.`,
       }
-    } else if (absDiff <= DISBURSEMENT_AI_MINOR_DIFF_ABS_VND || absDiff * 100n <= txVnd) {
+    } else if (absDiff <= DISBURSEMENT_AI_MINOR_DIFF_ABS_VND) {
       const directionVi = diff > 0n ? "cao hơn" : "thấp hơn"
       reconciliation = {
         status: "minor_diff",
@@ -433,7 +433,7 @@ export function reconcileReceiptWithTransaction(input: ReceiptReconciliationInpu
         receiptAmountVnd: receiptVnd.toString(),
         diffVnd: diff.toString(),
         absDiffVnd: absDiff.toString(),
-        summaryVi: `Số tiền trên chứng từ (${formatVndBigInt(receiptVnd)}) ${directionVi} giao dịch ngân hàng ${formatVndBigInt(absDiff)} (trong ngưỡng chênh lệch nhỏ ≤ 50.000 ₫ hoặc ≤ 1%). Hãy ghi rõ lý do nếu có phí chuyển khoản hoặc làm tròn.`,
+        summaryVi: `Số tiền trên chứng từ (${formatVndBigInt(receiptVnd)}) ${directionVi} giao dịch ngân hàng ${formatVndBigInt(absDiff)} (trong ngưỡng chênh lệch nhỏ ≤ 50.000 ₫). Hãy ghi rõ lý do nếu có phí chuyển khoản hoặc làm tròn.`,
       }
     } else {
       const directionVi = diff > 0n ? "cao hơn" : "thấp hơn"

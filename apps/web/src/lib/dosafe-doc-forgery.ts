@@ -226,7 +226,7 @@ const GENERIC_DIGIT_SEQ_RE = /(?<![A-Za-z0-9])(\d(?:[\s.-]?\d){7,18})(?![A-Za-z0
 const CURRENCY_SUFFIX_RE = /^\s*(?:vnđ|vnd|đồng|dong|đ|₫)\b/i
 const GROUPED_THOUSANDS_RE = /^\d{1,3}(?:[.,]\d{3})+$/
 const VLM_REASON_PREFIX_RE = /^\[VLM\]\s*verdict=[A-Z_]+(?:\s*\([^)]*\))?:\s*(.+)$/i
-const REF_CODE_RE = /\b(?:GV|XM)[A-Z0-9]{4,24}\b/gi
+const REF_CODE_RE = /(?:GV|XM)[A-Z0-9]{4,24}/gi
 
 function stripControlChars(raw: string): string {
   let out = ""
@@ -689,32 +689,40 @@ function normalizeForMatch(raw: string): string {
     .replace(/[^A-Z0-9]+/g, "")
 }
 
+const GENERIC_BANK_TOKENS = new Set(["BANK", "NGANHANG", "NH", "TMCP", "VN", "VIETNAM", "NGANHANGTMCP", "NHTMCP"])
+
 function bankHintMatchesExpected(
   hint: string,
   expectedBankBin?: string | null,
   expectedBankName?: string | null
 ): boolean {
   const normHint = normalizeForMatch(hint)
-  if (!normHint) return false
+  if (!normHint || GENERIC_BANK_TOKENS.has(normHint)) return false
 
   const candidates = new Set<string>()
   if (expectedBankName) {
     const norm = normalizeForMatch(expectedBankName)
-    if (norm.length >= 2) candidates.add(norm)
+    if (norm.length >= 2 && !GENERIC_BANK_TOKENS.has(norm)) candidates.add(norm)
   }
   const bank = bankByBin(expectedBankBin)
   if (bank) {
-    candidates.add(normalizeForMatch(bank.shortName))
-    candidates.add(normalizeForMatch(bank.name))
+    const shortNorm = normalizeForMatch(bank.shortName)
+    const fullNorm = normalizeForMatch(bank.name)
+    if (shortNorm && !GENERIC_BANK_TOKENS.has(shortNorm)) candidates.add(shortNorm)
+    if (fullNorm && !GENERIC_BANK_TOKENS.has(fullNorm)) candidates.add(fullNorm)
   }
   const dosafeCode = dosafeBankCodeFromBin(expectedBankBin)
   if (dosafeCode) {
-    candidates.add(normalizeForMatch(dosafeCode))
+    const codeNorm = normalizeForMatch(dosafeCode)
+    if (codeNorm && !GENERIC_BANK_TOKENS.has(codeNorm)) candidates.add(codeNorm)
   }
 
   for (const candidate of candidates) {
     if (!candidate) continue
-    if (normHint === candidate || normHint.includes(candidate) || candidate.includes(normHint)) {
+    // Exact normalized match (supports short bank codes like MB, VCB, ACB, TCB) OR
+    // full hint containing a specific >=4-char bank name (e.g. "NGAN HANG AGRIBANK CHI NHANH HN").
+    // Never check `candidate.includes(normHint)` so vague hints like "BANK" or "NH" cannot match.
+    if (normHint === candidate || (candidate.length >= 4 && normHint.includes(candidate))) {
       return true
     }
   }
@@ -910,22 +918,52 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
   if (hasExpectedBank) {
     const extractedLast4 = dosafe.extractedHints.accountLast4
     const extractedBank = dosafe.extractedHints.bankHint
-    if (expectedLast4 && extractedLast4) {
-      if (expectedLast4 === extractedLast4) {
-        hasVerifiedRequestedCheck = true
-        checks.push({
-          key: "bank_account",
-          labelVi: "Đối chiếu tài khoản nhận",
-          status: "pass",
-          detailVi: `4 số cuối tài khoản trên chứng từ khớp với tài khoản đã chọn (****${expectedLast4}).`,
-        })
+    if (expectedLast4) {
+      if (extractedLast4) {
+        if (expectedLast4 === extractedLast4) {
+          hasVerifiedRequestedCheck = true
+          checks.push({
+            key: "bank_account",
+            labelVi: "Đối chiếu tài khoản nhận",
+            status: "pass",
+            detailVi: `4 số cuối tài khoản trên chứng từ khớp với tài khoản đã chọn (****${expectedLast4}).`,
+          })
+        } else {
+          checks.push({
+            key: "bank_account",
+            labelVi: "Đối chiếu tài khoản nhận",
+            status: "fail",
+            detailVi: `4 số cuối tài khoản đọc được (****${extractedLast4}) không khớp với tài khoản đã chọn (****${expectedLast4}).`,
+          })
+        }
       } else {
-        checks.push({
-          key: "bank_account",
-          labelVi: "Đối chiếu tài khoản nhận",
-          status: "fail",
-          detailVi: `4 số cuối tài khoản đọc được (****${extractedLast4}) không khớp với tài khoản đã chọn (****${expectedLast4}).`,
-        })
+        // Account number was requested but DOSafe could not extract last-4 digits:
+        // NEVER mark pass via bank-name match alone (fail-closed to needs_review).
+        hasUnverifiedRequestedCheck = true
+        if (extractedBank && (input.expectedBankBin || input.expectedBankName)) {
+          if (bankHintMatchesExpected(extractedBank, input.expectedBankBin, input.expectedBankName)) {
+            checks.push({
+              key: "bank_account",
+              labelVi: "Đối chiếu tài khoản nhận",
+              status: "unknown",
+              detailVi: `Tên ngân hàng (${extractedBank}) khớp, nhưng chưa trích xuất được 4 số cuối tài khoản (****${expectedLast4}) để đối chiếu tự động.`,
+            })
+          } else {
+            checks.push({
+              key: "bank_account",
+              labelVi: "Đối chiếu tài khoản nhận",
+              status: "warn",
+              detailVi: `Chưa trích xuất được 4 số cuối tài khoản (****${expectedLast4}) và tên ngân hàng đọc được (${extractedBank}) khác với tài khoản đã chọn.`,
+            })
+          }
+        } else {
+          checks.push({
+            key: "bank_account",
+            labelVi: "Đối chiếu tài khoản nhận",
+            status: "unknown",
+            detailVi: `Chưa trích xuất được 4 số cuối tài khoản từ ảnh để so khớp với tài khoản đã chọn (****${expectedLast4}).`,
+          })
+        }
       }
     } else if (extractedBank && (input.expectedBankBin || input.expectedBankName)) {
       if (bankHintMatchesExpected(extractedBank, input.expectedBankBin, input.expectedBankName)) {
@@ -950,7 +988,7 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
         key: "bank_account",
         labelVi: "Đối chiếu tài khoản nhận",
         status: "unknown",
-        detailVi: "Chưa trích xuất được 4 số cuối tài khoản hoặc tên ngân hàng từ ảnh để so khớp tự động.",
+        detailVi: "Chưa trích xuất được tên ngân hàng từ ảnh để so khớp tự động.",
       })
     }
   }
@@ -969,7 +1007,13 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
       })
     } else {
       const normExpected = normalizeForMatch(expectedRef)
-      const matched = extractedRefs.some((code) => normalizeForMatch(code) === normExpected)
+      // One-directional startsWith supports VN banks stripping spaces after a GV/XM code
+      // (e.g. `GV2026ABCDUNGHO` matches `GV2026ABCD`) while still rejecting shorter prefixes
+      // extracted from a receipt (e.g. `GV2026` fails against `GV2026TEST`).
+      const matched = extractedRefs.some((code) => {
+        const normCode = normalizeForMatch(code)
+        return normCode === normExpected || normCode.startsWith(normExpected)
+      })
       if (matched) {
         hasVerifiedRequestedCheck = true
         checks.push({

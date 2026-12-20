@@ -219,18 +219,27 @@ describe("ReceiptForgeryVerifier (DOS/Give#985)", () => {
     await flushUi()
 
     const fileInput = container.querySelector<HTMLInputElement>("#verify-receipt-file")!
+    // Select a valid file first, then replace with an invalid >4 MB file:
+    // the previous file MUST be cleared so submit cannot silently check the old file.
+    selectFile(fileInput, makeFile("old-valid.jpg", "image/jpeg", 1024))
+    await flushUi()
     selectFile(fileInput, makeFile("huge-5mb.jpg", "image/jpeg", 5 * 1024 * 1024))
     await flushUi()
 
     expect(container.querySelector("[data-verify-receipt-error]")?.textContent).toContain(
       "vượt quá giới hạn tối đa 4 MB"
     )
+    const form = container.querySelector("form")!
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+      await Promise.resolve()
+    })
+    await flushUi()
     expect(mockFetch).not.toHaveBeenCalled()
 
     // Valid-sized file hitting a proxy/platform non-JSON 413 response
     selectFile(fileInput, makeFile("ok.jpg", "image/jpeg", 1024))
     await flushUi()
-    const form = container.querySelector("form")!
     await act(async () => {
       form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
       await Promise.resolve()

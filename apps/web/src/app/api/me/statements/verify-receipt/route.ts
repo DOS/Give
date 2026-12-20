@@ -43,7 +43,7 @@ const DAILY_CAP_ENV_KEY = "GIVE_AI_DAILY_CAP_STATEMENT_VERIFY_RECEIPT"
 const DAILY_CAP_DEFAULT = 300
 
 const MAX_EXPECTED_AMOUNT_VND = 10_000_000_000_000n
-const REFERENCE_CODE_RE = /^[A-Z0-9_-]{3,32}$/
+const REFERENCE_CODE_RE = /^(?:GV|XM)[A-Z0-9]{4,24}$/
 
 const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   "Cache-Control": "no-store",
@@ -347,7 +347,7 @@ export async function POST(request: NextRequest) {
     return errorResponse(
       400,
       "INVALID_INPUT",
-      "Mã tham chiếu không hợp lệ (chỉ gồm 3–32 ký tự chữ cái, chữ số, dấu gạch ngang hoặc gạch dưới, ví dụ GV...)."
+      "Mã tham chiếu không hợp lệ (chỉ chấp nhận mã GV… hoặc XM… gồm 6–26 ký tự chữ và số)."
     )
   }
 

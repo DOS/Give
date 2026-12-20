@@ -69,8 +69,8 @@ describe("disbursement-receipt (Give v31A Phase 1, DOS/Give#639)", () => {
       expect(plusOne.reconciliation.absDiffVnd).toBe("1")
     })
 
-    it("classifies minor_diff via <= 50,000 VND absolute rule and exact <= 1% BigInt rule", () => {
-      // Absolute rule: 200,000 tx vs 250,000 receipt -> 50,000 diff (25%, but <= 50,000n)
+    it("classifies minor_diff via fixed <= 50,000 VND absolute rule (no unbounded percentage tolerance)", () => {
+      // Absolute rule: 200,000 tx vs 250,000 receipt -> 50,000 diff (<= 50,000n)
       const byAbsCap = reconcileReceiptWithTransaction({
         txAmountVnd: 200_000,
         txBookedAt: "2026-12-10T03:00:00.000Z",
@@ -80,7 +80,7 @@ describe("disbursement-receipt (Give v31A Phase 1, DOS/Give#639)", () => {
       expect(byAbsCap.reconciliation.status).toBe("minor_diff")
       expect(byAbsCap.reconciliation.diffVnd).toBe("50000")
 
-      // Absolute boundary +1: 200,000 tx vs 250,001 receipt -> > 50,000n and > 1% -> mismatch
+      // Absolute boundary +1: 200,000 tx vs 250,001 receipt -> > 50,000n -> mismatch
       const pastAbsCap = reconcileReceiptWithTransaction({
         txAmountVnd: 200_000,
         txBookedAt: "2026-12-10T03:00:00.000Z",
@@ -89,26 +89,16 @@ describe("disbursement-receipt (Give v31A Phase 1, DOS/Give#639)", () => {
       })
       expect(pastAbsCap.reconciliation.status).toBe("mismatch")
 
-      // 1% exact boundary: 10,000,000 tx vs 9,900,000 receipt -> absDiff = 100,000 (100,000 * 100 === 10,000,000)
-      const atOnePercent = reconcileReceiptWithTransaction({
+      // Large disbursement 10,000,000 vs 9,900,000 (100,000 diff = 1% > 50,000n) -> mismatch
+      const largeDiff = reconcileReceiptWithTransaction({
         txAmountVnd: 10_000_000,
         txBookedAt: "2026-12-10T03:00:00.000Z",
         receiptAmountVnd: "9,900,000",
         receiptDateIso: "2026-12-10",
       })
-      expect(atOnePercent.reconciliation.status).toBe("minor_diff")
-      expect(atOnePercent.reconciliation.diffVnd).toBe("-100000")
-      expect(atOnePercent.reconciliation.absDiffVnd).toBe("100000")
-
-      // 1% boundary +1 VND: 10,000,000 tx vs 9,899,999 receipt -> mismatch
-      const pastOnePercent = reconcileReceiptWithTransaction({
-        txAmountVnd: 10_000_000,
-        txBookedAt: "2026-12-10T03:00:00.000Z",
-        receiptAmountVnd: "9899999",
-        receiptDateIso: "2026-12-10",
-      })
-      expect(pastOnePercent.reconciliation.status).toBe("mismatch")
-      expect(pastOnePercent.reconciliation.absDiffVnd).toBe("100001")
+      expect(largeDiff.reconciliation.status).toBe("mismatch")
+      expect(largeDiff.reconciliation.diffVnd).toBe("-100000")
+      expect(largeDiff.reconciliation.absDiffVnd).toBe("100000")
     })
 
     it("returns missing_amount for null, empty, zero, decimal, or garbage receipt amounts", () => {

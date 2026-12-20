@@ -317,9 +317,26 @@ describe("evaluateReceiptValidity", () => {
     expect(report.overallStatus).toBe("warning")
     expect(report.tone).toBe("danger")
     expect(report.checks.find((c) => c.key === "reference_code")?.status).toBe("fail")
+
+    // Space-stripped VN bank memo (`GV2026ABCDUNGHO`) still matches `GV2026ABCD`
+    const strippedSpaceDosafe = parseDosafeDocForgeryResponse({
+      verdict: "PASS",
+      final_score: 0.05,
+      extracted_fields: {
+        transfer_content: "CHUYENTIEN GV2026ABCDUNGHO",
+      },
+    })!
+    const strippedReport = evaluateReceiptValidity({
+      serviceStatus: "ok",
+      dosafe: strippedSpaceDosafe,
+      expectedReferenceCode: "GV2026ABCD",
+      nowMs: FIXED_NOW_MS,
+    })
+    expect(strippedReport.overallStatus).toBe("verified")
+    expect(strippedReport.checks.find((c) => c.key === "reference_code")?.status).toBe("pass")
   })
 
-  it("matches bank name by NAPAS BIN when account last-4 is absent", () => {
+  it("matches bank name by NAPAS BIN only when no account number was expected, rejects vague tokens like BANK/NH, and fails closed if expected last-4 is missing", () => {
     const bankOnlyDosafe = parseDosafeDocForgeryResponse({
       verdict: "PASS",
       final_score: 0.1,
@@ -331,7 +348,37 @@ describe("evaluateReceiptValidity", () => {
       expectedBankBin: "970436",
       nowMs: FIXED_NOW_MS,
     })
+    expect(ok.overallStatus).toBe("verified")
     expect(ok.checks.find((c) => c.key === "bank_account")?.status).toBe("pass")
+
+    // When an expected account number IS given, bank-name match alone CANNOT return verified
+    const missingLast4 = evaluateReceiptValidity({
+      serviceStatus: "ok",
+      dosafe: bankOnlyDosafe,
+      expectedBankBin: "970436",
+      expectedAccountNumber: "0011001234567",
+      nowMs: FIXED_NOW_MS,
+    })
+    expect(missingLast4.overallStatus).toBe("needs_review")
+    expect(missingLast4.tone).toBe("warning")
+    expect(missingLast4.checks.find((c) => c.key === "bank_account")?.status).toBe("unknown")
+
+    // Generic / vague bank tokens ("BANK", "NH", "Ngan hang") must NOT match Agribank
+    for (const vague of ["BANK", "NH", "Ngân hàng", "TMCP"]) {
+      const vagueDosafe = parseDosafeDocForgeryResponse({
+        verdict: "PASS",
+        final_score: 0.1,
+        extracted_fields: { receiving_bank: vague },
+      })!
+      const vagueRes = evaluateReceiptValidity({
+        serviceStatus: "ok",
+        dosafe: vagueDosafe,
+        expectedBankBin: "970405", // Agribank
+        nowMs: FIXED_NOW_MS,
+      })
+      expect(vagueRes.overallStatus).toBe("needs_review")
+      expect(vagueRes.checks.find((c) => c.key === "bank_account")?.status).toBe("warn")
+    }
 
     const diff = evaluateReceiptValidity({
       serviceStatus: "ok",

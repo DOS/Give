@@ -117,15 +117,25 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
       setErrorMsg(null)
       setResult(null)
 
+      const clearSelection = () => {
+        revokePreview()
+        setPreviewUrl(null)
+        setSelectedFile(null)
+        if (fileInputRef.current) fileInputRef.current.value = ""
+      }
+
       if (file.size <= 0) {
+        clearSelection()
         setErrorMsg("Tệp ảnh chứng từ trống (0 byte). Vui lòng chọn ảnh hợp lệ.")
         return
       }
       if (file.size > VERIFY_RECEIPT_MAX_UPLOAD_BYTES) {
+        clearSelection()
         setErrorMsg("Ảnh chứng từ vượt quá giới hạn tối đa 4 MB. Vui lòng nén hoặc cắt gọn ảnh rồi thử lại.")
         return
       }
       if (file.type && !ALLOWED_MIME_SET.has(file.type.toLowerCase())) {
+        clearSelection()
         setErrorMsg("Chỉ hỗ trợ ảnh định dạng JPEG, PNG hoặc WebP.")
         return
       }
