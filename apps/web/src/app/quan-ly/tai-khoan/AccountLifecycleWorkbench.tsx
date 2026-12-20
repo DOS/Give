@@ -8,6 +8,7 @@ import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { BankIcon, ClockIcon, LinkIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { RefCode } from "@/components/ui/RefCode"
 import { TagLink } from "@/components/ui/Tag"
 import {
@@ -91,6 +92,9 @@ export function AccountLifecycleWorkbench({
   bindChoices,
   tingeeLinksByAccount = {},
   tingeeUiConfig = DEFAULT_TINGEE_UI_CONFIG,
+  showFullWorkbench = true,
+  firstBindableAccountId = null,
+  firstAutoNotifyAccountId = null,
 }: {
   items: readonly AccountWorkbenchItem[]
   filteredItems: readonly AccountWorkbenchItem[]
@@ -100,6 +104,10 @@ export function AccountLifecycleWorkbench({
   bindChoices: readonly BindChoice[]
   tingeeLinksByAccount?: Readonly<Record<string, OrganizerTingeeLink>>
   tingeeUiConfig?: TingeeUiConfig
+  /** When false (simple organizer with <= 2 accounts, no filters, no swaps), hides 3-row filter chips and empty swap tracker. */
+  showFullWorkbench?: boolean
+  firstBindableAccountId?: string | null
+  firstAutoNotifyAccountId?: string | null
 }) {
   const isFiltered = hasActiveAccountsFilters(filters)
 
@@ -134,7 +142,7 @@ export function AccountLifecycleWorkbench({
           )}
         </div>
 
-        {items.length > 0 && (
+        {showFullWorkbench && items.length > 0 && (
           <div className="space-y-3 rounded border border-border bg-surface/50 p-4">
             <nav aria-label="Lọc theo trạng thái xác minh" className="flex flex-wrap items-center gap-2">
               <span className="mr-1 text-xs font-semibold text-muted">Xác minh:</span>
@@ -217,13 +225,16 @@ export function AccountLifecycleWorkbench({
                 bindChoices={bindChoices}
                 tingeeLink={tingeeLinksByAccount[item.account.id] ?? null}
                 tingeeUiConfig={tingeeUiConfig}
+                showFullWorkbench={showFullWorkbench}
+                isBindTarget={item.account.id === firstBindableAccountId}
+                isAutoNotifyTarget={item.account.id === firstAutoNotifyAccountId}
               />
             ))}
           </ul>
         )}
       </section>
 
-      <SwapRequestsTracker swaps={swaps} />
+      {showFullWorkbench && <SwapRequestsTracker swaps={swaps} />}
     </div>
   )
 }
@@ -233,14 +244,21 @@ function AccountCard({
   bindChoices,
   tingeeLink,
   tingeeUiConfig,
+  showFullWorkbench,
+  isBindTarget,
+  isAutoNotifyTarget,
 }: {
   item: AccountWorkbenchItem
   bindChoices: readonly BindChoice[]
   tingeeLink: OrganizerTingeeLink | null
   tingeeUiConfig: TingeeUiConfig
+  showFullWorkbench: boolean
+  isBindTarget: boolean
+  isAutoNotifyTarget: boolean
 }) {
   const { account, activeBinding: holder, historicalBindings, legalNameParity, unusableReason, canBind } = item
   const anyBindable = bindChoices.some((c) => !c.disabledReason)
+  const showParityBadge = showFullWorkbench || !legalNameParity.isParityOk
 
   return (
     <li className="min-w-0 space-y-4 card p-4 sm:p-6">
@@ -258,14 +276,16 @@ function AccountCard({
               {item.bankName} · <span className="tabular-nums">{account.account_number}</span>
             </p>
             <p className="break-words text-fg">{account.account_name}</p>
-            <div className="flex flex-wrap items-center gap-2 pt-0.5">
-              <Badge tone={PARITY_TONES[legalNameParity.status]}>{legalNameParity.label}</Badge>
-              {item.pendingSwapCount > 0 && (
-                <Badge tone="warning">
-                  <span className="tabular-nums">{item.pendingSwapCount} yêu cầu đổi chờ duyệt</span>
-                </Badge>
-              )}
-            </div>
+            {(showParityBadge || item.pendingSwapCount > 0) && (
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                {showParityBadge && <Badge tone={PARITY_TONES[legalNameParity.status]}>{legalNameParity.label}</Badge>}
+                {item.pendingSwapCount > 0 && (
+                  <Badge tone="warning">
+                    <span className="tabular-nums">{item.pendingSwapCount} yêu cầu đổi chờ duyệt</span>
+                  </Badge>
+                )}
+              </div>
+            )}
             <p className="text-sm text-muted">
               {account.account_kind ? ACCOUNT_KIND_LABELS[account.account_kind] : ""} · Khai báo ngày{" "}
               {formatDate(account.created_at)}
@@ -297,15 +317,14 @@ function AccountCard({
           <p>
             Từ chính tài khoản này, chuyển{" "}
             <span className="font-semibold">{formatVnd(VERIFICATION_TRANSFER_AMOUNT)}</span> tới một tài khoản khác của
-            bạn, với nội dung chuyển khoản đúng là:
+            bạn, với nội dung đúng là:
           </p>
           <p className="flex flex-wrap items-center justify-between gap-3">
             <RefCode size="lg">{account.verification_code}</RefCode>
             <CopyButton value={account.verification_code} name="nội dung chuyển khoản xác minh" />
           </p>
-          <p>
-            Give đối chiếu giao dịch này trên sao kê của tài khoản (trang sao kê công khai nếu có) rồi xác minh. Nếu
-            cần, đội ngũ Give sẽ liên hệ để xem biên lai.
+          <p className="text-sm text-muted">
+            Give kiểm tra giao dịch trên sao kê của tài khoản rồi xác minh; nếu cần sẽ liên hệ để xem biên lai.
           </p>
         </Callout>
       )}
@@ -329,15 +348,18 @@ function AccountCard({
             </p>
             {holder.campaignStatus && <StatusBadge status={holder.campaignStatus} />}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <Badge tone={RELEASE_TONES[item.releaseReadiness.state]}>{item.releaseReadiness.label}</Badge>
+            <InfoTip
+              id={`release-rule-info-${account.id}`}
+              variant="help"
+              label="Giải thích khi nào có thể nhả tài khoản khỏi chiến dịch"
+            >
+              {item.releaseReadiness.detail} Khi chiến dịch còn là bản nháp, hoặc được yêu cầu chỉnh sửa mà chưa nhận
+              giao dịch nào, bạn có thể nhả tài khoản ngay; sau khi gửi duyệt, tài khoản chỉ được nhả khi chiến dịch đã
+              hoàn tất phần tiền.
+            </InfoTip>
           </div>
-          <p className="text-sm text-muted">{item.releaseReadiness.detail}</p>
-          <p className="text-sm text-fg">
-            Khi chiến dịch còn là bản nháp, hoặc được yêu cầu chỉnh sửa mà tài khoản chưa nhận giao dịch nào, bạn có thể
-            nhả tài khoản để đổi tài khoản khác; ngoài ra, sau khi gửi duyệt, tài khoản chỉ được nhả khi chiến dịch đó
-            đã xong hẳn phần tiền.
-          </p>
           {(account.verification_status === "disabled" || unusableReason) && (
             <p className="font-semibold text-danger">
               Chiến dịch này hiện không nhận được tiền ủng hộ qua tài khoản này.
@@ -358,6 +380,7 @@ function AccountCard({
       {unusableReason && <Callout tone="warning">Tài khoản tạm không dùng được: {unusableReason}</Callout>}
 
       <TingeeLinkPanel
+        id={isAutoNotifyTarget ? "auto-notify" : undefined}
         bankBin={account.bank_bin}
         bankName={item.bankName}
         isCrypto={account.channel === "crypto"}
@@ -377,45 +400,46 @@ function AccountCard({
             </Link>
           </p>
         ) : (
-          <ActionForm
-            action={bindAccount.bind(null, account.id)}
-            confirm="Gắn tài khoản này với chiến dịch đã chọn? Sau khi gửi duyệt, tài khoản chỉ được nhả khi chiến dịch đã xong hẳn phần tiền, hoặc khi chiến dịch được yêu cầu chỉnh sửa mà tài khoản chưa nhận giao dịch nào."
-            className="max-w-160 border-t border-border pt-4"
-          >
-            <label htmlFor={`campaign-${account.id}`} className="label">
-              Gắn với chiến dịch
-            </label>
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <select
-                id={`campaign-${account.id}`}
-                name="campaign_id"
-                className="field sm:flex-1"
-                required
-                defaultValue=""
-                disabled={!anyBindable}
-              >
-                <option value="" disabled>
-                  Chọn chiến dịch
-                </option>
-                {bindChoices.map((choice) => (
-                  <option key={choice.id} value={choice.id} disabled={Boolean(choice.disabledReason)}>
-                    {choice.title}
-                    {choice.disabledReason ? ` (${choice.disabledReason})` : ""}
+          <div id={isBindTarget ? "bind-account" : undefined} className="max-w-160 border-t border-border pt-4">
+            <ActionForm
+              action={bindAccount.bind(null, account.id)}
+              confirm="Gắn tài khoản này với chiến dịch đã chọn? Sau khi gửi duyệt, tài khoản chỉ được nhả khi chiến dịch đã xong hẳn phần tiền, hoặc khi chiến dịch được yêu cầu chỉnh sửa mà tài khoản chưa nhận giao dịch nào."
+            >
+              <label htmlFor={`campaign-${account.id}`} className="label">
+                Gắn với chiến dịch
+              </label>
+              <div className="flex flex-col gap-3 sm:flex-row">
+                <select
+                  id={`campaign-${account.id}`}
+                  name="campaign_id"
+                  className="field sm:flex-1"
+                  required
+                  defaultValue=""
+                  disabled={!anyBindable}
+                >
+                  <option value="" disabled>
+                    Chọn chiến dịch
                   </option>
-                ))}
-              </select>
-              {anyBindable && (
-                <SubmitButton className={buttonClass({ variant: "secondary", className: "shrink-0" })}>
-                  Gắn tài khoản
-                </SubmitButton>
+                  {bindChoices.map((choice) => (
+                    <option key={choice.id} value={choice.id} disabled={Boolean(choice.disabledReason)}>
+                      {choice.title}
+                      {choice.disabledReason ? ` (${choice.disabledReason})` : ""}
+                    </option>
+                  ))}
+                </select>
+                {anyBindable && (
+                  <SubmitButton className={buttonClass({ variant: "secondary", className: "shrink-0" })}>
+                    Gắn tài khoản
+                  </SubmitButton>
+                )}
+              </div>
+              {!anyBindable && (
+                <p className="hint">
+                  Chỉ gắn được tài khoản với chiến dịch chưa kết thúc (kể cả bản nháp) và chưa có tài khoản nhận khác.
+                </p>
               )}
-            </div>
-            {!anyBindable && (
-              <p className="hint">
-                Chỉ gắn được tài khoản với chiến dịch chưa kết thúc (kể cả bản nháp) và chưa có tài khoản nhận khác.
-              </p>
-            )}
-          </ActionForm>
+            </ActionForm>
+          </div>
         ))}
 
       {historicalBindings.length > 0 && (
