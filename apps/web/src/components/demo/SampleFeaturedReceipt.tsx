@@ -50,13 +50,20 @@ export function SampleFeaturedReceipt({ dataset = DEMO_CAMPAIGN }: { dataset?: D
       <div className="space-y-3 p-4 text-sm sm:p-6">
         <p className="flex items-center gap-2 text-muted">
           <ShieldIcon width={16} height={16} className="shrink-0 text-primary" />
-          <span>Sao kê công khai · Đối ứng CSR 1:1</span>
+          <span>{overview.type === "give" ? "Theo sao kê tài khoản nhận" : "Theo các cam kết đã ghi nhận"}</span>
         </p>
         <dl>
-          <MoneyRow label="Cộng đồng góp" amount={overview.communityRaisedVnd} />
-          <MoneyRow label="Đối ứng CSR 1:1" amount={overview.sponsorMatchedVnd} />
-          <MoneyRow label="Đã giải ngân" amount={overview.disbursedVnd} />
-          <MoneyRow label="Tồn quỹ minh bạch" amount={overview.remainingVnd} />
+          {overview.type === "give" ? (
+            <>
+              <MoneyRow label="Đã nhận" amount={overview.totalResourcesVnd} />
+              <MoneyRow label="Đã chi" amount={overview.disbursedVnd} />
+            </>
+          ) : (
+            <>
+              <MoneyRow label="Đã cam kết" amount={overview.totalResourcesVnd} />
+              <MoneyRow label="Mục tiêu" amount={overview.goalVnd} />
+            </>
+          )}
         </dl>
         <ProgressBar percent={percent} label={`Tiến độ ${overview.shortTitle}: ${percent}%`} />
         <p className="flex flex-wrap justify-between gap-x-4 text-muted tabular-nums">
@@ -65,17 +72,10 @@ export function SampleFeaturedReceipt({ dataset = DEMO_CAMPAIGN }: { dataset?: D
             {overview.supportersCount} người ủng hộ · {overview.daysRemainingLabel}
           </span>
         </p>
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border pt-3">
-          <ButtonLink href={href} variant="secondary" size="sm">
-            Xem chi tiết
+        <div className="border-t border-border pt-3">
+          <ButtonLink href={href} variant="secondary" size="sm" full>
+            Xem chiến dịch &amp; sao kê →
           </ButtonLink>
-          <Link
-            href={`${href}#sao-ke`}
-            aria-label={`Xem sao kê của ${overview.shortTitle}`}
-            className="inline-flex min-h-11 items-center link"
-          >
-            Xem sao kê
-          </Link>
         </div>
       </div>
     </article>

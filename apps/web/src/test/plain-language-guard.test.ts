@@ -1,0 +1,195 @@
+import { readFileSync } from "node:fs"
+import { dirname, join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+
+import ts from "typescript"
+import { describe, expect, it } from "vitest"
+
+/**
+ * Plain-language guard for primary public UI surfaces (DOS/Give#1027, UX Wave 1B).
+ *
+ * Scans visible JSX text, string literals, and template literals in primary public
+ * donor/organizer surfaces (excluding comments, import/export specifiers, TypeScript
+ * type annotations, and technical non-visible JSX attributes like `className`/`href`)
+ * so internal fintech/vendor/implementation jargon never regresses into everyday UI.
+ *
+ * Legal/methodology pages such as `/minh-bach` are intentionally outside this scan,
+ * and `TrustLine.tsx` is explicitly allowed one quiet `Nghị định 93` link to `/minh-bach`.
+ */
+
+const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..")
+
+const PRIMARY_PUBLIC_SURFACES = [
+  "app/page.tsx",
+  "components/layout/SiteHeader.tsx",
+  "components/CampaignCard.tsx",
+  "components/home/FeaturedReceipt.tsx",
+  "components/demo/SampleFeaturedReceipt.tsx",
+  "components/ui/TrustLine.tsx",
+] as const
+
+const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [
+  { label: "NAPAS", pattern: /\bNAPAS\b/i },
+  { label: "BIN ", pattern: /\bBIN\s|\bBIN\b/ },
+  { label: "DOSafe", pattern: /DOSafe/i },
+  { label: "Tingee", pattern: /Tingee/i },
+  { label: "bốn mắt", pattern: /bốn mắt/i },
+  { label: "4 lớp", pattern: /4 lớp/i },
+  { label: "gemini-", pattern: /gemini-/i },
+  { label: "Đăng nhập bằng DOS.Me", pattern: /Đăng nhập bằng DOS\.Me/i },
+  { label: "0% giữ hộ tiền", pattern: /0%\s*giữ hộ tiền/i },
+]
+
+/** Technical JSX attributes whose string values are never shown to visitors as copy. */
+const TECHNICAL_JSX_ATTRS = new Set([
+  "className",
+  "href",
+  "src",
+  "sizes",
+  "id",
+  "name",
+  "action",
+  "method",
+  "type",
+  "role",
+  "htmlFor",
+  "variant",
+  "size",
+  "tone",
+  "share",
+  "default",
+  "fetchPriority",
+  "loading",
+  "autoFocusSelector",
+  "panelClassName",
+  "buttonClassName",
+  "backdropClassName",
+])
+
+function isInsideTypeNode(node: ts.Node): boolean {
+  let current: ts.Node | undefined = node.parent
+  while (current) {
+    if (ts.isTypeNode(current)) return true
+    current = current.parent
+  }
+  return false
+}
+
+function isTechnicalJsxAttrValue(node: ts.Node): boolean {
+  let current: ts.Node | undefined = node.parent
+  while (current) {
+    if (ts.isJsxAttribute(current)) {
+      const attrName = ts.isIdentifier(current.name) ? current.name.text : current.name.getText()
+      return TECHNICAL_JSX_ATTRS.has(attrName) || attrName.startsWith("data-")
+    }
+    if (ts.isJsxElement(current) || ts.isJsxSelfClosingElement(current) || ts.isBlock(current)) {
+      return false
+    }
+    current = current.parent
+  }
+  return false
+}
+
+/**
+ * Extracts visible text candidates (JSX text nodes, string literals, and template
+ * literal chunks) from a TSX file while ignoring comments, module specifiers,
+ * type literals, and technical non-copy JSX attributes.
+ */
+function extractVisibleStrings(source: string, fileName = "surface.tsx"): { line: number; text: string }[] {
+  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  const results: { line: number; text: string }[] = []
+
+  function record(node: ts.Node, raw: string) {
+    const trimmed = raw.trim()
+    if (!trimmed) return
+    const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf))
+    results.push({ line: line + 1, text: trimmed })
+  }
+
+  function visit(node: ts.Node) {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      return
+    }
+    if (ts.isJsxText(node)) {
+      record(node, node.getText(sf))
+      return
+    }
+    if (
+      ts.isStringLiteral(node) ||
+      ts.isNoSubstitutionTemplateLiteral(node) ||
+      ts.isTemplateHead(node) ||
+      ts.isTemplateMiddle(node) ||
+      ts.isTemplateTail(node)
+    ) {
+      if (!isInsideTypeNode(node) && !isTechnicalJsxAttrValue(node)) {
+        record(node, node.text)
+      }
+      return
+    }
+    ts.forEachChild(node, visit)
+  }
+
+  visit(sf)
+  return results
+}
+
+function findJargonViolations(source: string, fileName = "surface.tsx"): string[] {
+  const violations: string[] = []
+  for (const entry of extractVisibleStrings(source, fileName)) {
+    for (const rule of BANNED_JARGON_RULES) {
+      if (rule.pattern.test(entry.text)) {
+        violations.push(
+          `${fileName}:${entry.line} matched banned term "${rule.label}" in ${JSON.stringify(entry.text)}`
+        )
+      }
+    }
+  }
+  return violations
+}
+
+describe("plain-language guard on Wave 1B primary public surfaces (DOS/Give#1027)", () => {
+  it("catches banned jargon in JSX text, string literals, template literals, and visible props while ignoring comments and imports", () => {
+    const cleanWithCommentAndImport = `
+      // Tingee NAPAS DOSafe BIN 970416 bốn mắt 4 lớp gemini-2.5 0% giữ hộ tiền
+      import { x } from "@/server/channels/tingee/public-copy"
+      export function Demo() {
+        return <a href="/minh-bach" className="text-muted">Theo Nghị định 93 ↗</a>
+      }
+    `
+    expect(findJargonViolations(cleanWithCommentAndImport)).toEqual([])
+
+    const leakySamples = [
+      `export const a = <p>Hỗ trợ 47 ngân hàng NAPAS</p>`,
+      `export const b = <p>Nhập mã BIN ngân hàng</p>`,
+      `export const c = <p>Quét tự động bởi DOSafe</p>`,
+      `export const d = <p>Kết nối Tingee ngay</p>`,
+      `export const e = <p>Duyệt bốn mắt trước khi chi</p>`,
+      `export const f = <p>Xác minh 4 lớp an toàn</p>`,
+      `export const g = <p>Mô hình gemini-2.5-flash</p>`,
+      `export const h = <a href="/auth/login">Đăng nhập bằng DOS.Me</a>`,
+      `export const i = <p>0% giữ hộ tiền trên hệ thống</p>`,
+      "export const j = `Đối soát tự động qua ${bank} NAPAS`",
+      `export const k = <input aria-label="Nhập BIN ngân hàng" />`,
+    ]
+    for (const sample of leakySamples) {
+      expect(findJargonViolations(sample).length, sample).toBeGreaterThan(0)
+    }
+  })
+
+  it.each(PRIMARY_PUBLIC_SURFACES)("%s contains zero banned technical/vendor jargon in visible strings", (relPath) => {
+    const source = readFileSync(join(SRC, relPath), "utf8")
+    expect(findJargonViolations(source, relPath)).toEqual([])
+  })
+
+  it("allows /minh-bach and at most 1 quiet Decree 93 link in TrustLine.tsx across primary public surfaces", () => {
+    const decreeMatches = PRIMARY_PUBLIC_SURFACES.flatMap((relPath) => {
+      const source = readFileSync(join(SRC, relPath), "utf8")
+      return extractVisibleStrings(source, relPath)
+        .filter((entry) => /Nghị định 93/i.test(entry.text))
+        .map((entry) => ({ relPath, ...entry }))
+    })
+    expect(decreeMatches).toHaveLength(1)
+    expect(decreeMatches[0].relPath).toBe("components/ui/TrustLine.tsx")
+    expect(decreeMatches[0].text).toBe("Theo Nghị định 93 ↗")
+  })
+})
