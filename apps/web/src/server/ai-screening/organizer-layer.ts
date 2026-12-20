@@ -1,6 +1,8 @@
 import "server-only"
 
 import {
+  DOSAFE_ORGANIZATION_VERDICT_NOTE_VI,
+  formatDosafeEntityTypeVi,
   PILLAR_LABELS_VI,
   riskLevelFromScore,
   type DosafeEntityVerdict,
@@ -136,14 +138,26 @@ export function evaluateOrganizerLayer(
 
   // 2. Organizer kind context
   if (organizerKind === "organization") {
-    signals.push({
-      id: "organizer-kind-organization",
-      pillar: "organizer",
-      severity: "pass",
-      titleVi: "Đơn vị đứng ra vận động là tổ chức có pháp nhân",
-      detailVi: "Tổ chức có tư cách pháp nhân giúp đối chiếu giấy phép và kiểm toán thuận lợi hơn.",
-      source: "rules",
-    })
+    if (verificationStatus === "verified") {
+      signals.push({
+        id: "organizer-kind-organization",
+        pillar: "organizer",
+        severity: "pass",
+        titleVi: "Đơn vị đứng ra vận động là tổ chức có pháp nhân",
+        detailVi: "Tổ chức có tư cách pháp nhân giúp đối chiếu giấy phép và kiểm toán thuận lợi hơn.",
+        source: "rules",
+      })
+    } else {
+      signals.push({
+        id: "organizer-kind-organization-unverified",
+        pillar: "organizer",
+        severity: "info",
+        titleVi: "Hồ sơ khai báo tư cách tổ chức — cần đối chiếu MST / giấy phép pháp nhân khi duyệt",
+        detailVi:
+          "Người tổ chức tự khai báo là tổ chức nhưng chưa hoàn tất xác minh trên Give; kiểm duyệt viên cần đối chiếu MST, quyết định thành lập hoặc giấy phép pháp nhân khi thẩm định.",
+        source: "rules",
+      })
+    }
   } else if (organizerKind === "individual" && verificationStatus !== "verified") {
     score += 8
     signals.push({
@@ -243,13 +257,15 @@ export function evaluateOrganizerLayer(
 
   // 4. DOSafe organizer / social verdicts
   for (const verdict of dosafeVerdicts) {
+    const entityLabelVi = formatDosafeEntityTypeVi(verdict.entityType)
+    const isFreeTextOrg = verdict.entityType.trim().toLowerCase() === "organization"
     if (verdict.flagged || verdict.riskScore >= 75) {
       score = Math.max(score + 50, verdict.riskScore)
       signals.push({
         id: `organizer-dosafe-flagged-${verdict.entityType}`,
         pillar: "organizer",
         severity: "flag",
-        titleVi: `DOSafe cảnh báo rủi ro cao (${verdict.entityType})`,
+        titleVi: `DOSafe cảnh báo rủi ro cao (${entityLabelVi})`,
         detailVi:
           verdict.summary ||
           `Thực thể ${verdict.entityIdMasked} bị đánh dấu trên DOSafe với điểm rủi ro ${verdict.riskScore}/100.`,
@@ -261,9 +277,18 @@ export function evaluateOrganizerLayer(
         id: `organizer-dosafe-elevated-${verdict.entityType}`,
         pillar: "organizer",
         severity: "warn",
-        titleVi: `DOSafe ghi nhận điểm rủi ro trung bình (${verdict.entityType})`,
+        titleVi: `DOSafe ghi nhận điểm rủi ro trung bình (${entityLabelVi})`,
         detailVi:
           verdict.summary || `Thực thể ${verdict.entityIdMasked} có điểm rủi ro ${verdict.riskScore}/100 trên DOSafe.`,
+        source: "dosafe",
+      })
+    } else if (isFreeTextOrg) {
+      signals.push({
+        id: `organizer-dosafe-clean-${verdict.entityType}`,
+        pillar: "organizer",
+        severity: "info",
+        titleVi: `Chưa thấy cảnh báo DOSafe cho ${entityLabelVi}`,
+        detailVi: `Đối chiếu ${verdict.entityIdMasked} chưa thấy trùng khớp trong kho cảnh báo lừa đảo DOSafe. ${DOSAFE_ORGANIZATION_VERDICT_NOTE_VI}`,
         source: "dosafe",
       })
     } else {
@@ -271,8 +296,8 @@ export function evaluateOrganizerLayer(
         id: `organizer-dosafe-clean-${verdict.entityType}`,
         pillar: "organizer",
         severity: "pass",
-        titleVi: `Không ghi nhận cảnh báo DOSafe cho ${verdict.entityType}`,
-        detailVi: `Đối chiếu ${verdict.entityIdMasked} trên DOSafe không phát hiện dấu hiệu giả mạo hoặc lừa đảo.`,
+        titleVi: `Chưa thấy cảnh báo DOSafe cho ${entityLabelVi}`,
+        detailVi: `Đối chiếu ${verdict.entityIdMasked} trên DOSafe chưa ghi nhận dấu hiệu giả mạo hoặc lừa đảo.`,
         source: "dosafe",
       })
     }

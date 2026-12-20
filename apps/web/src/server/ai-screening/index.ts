@@ -82,4 +82,9 @@ export {
   type ScreeningRateLimitCheckOptions,
   type ScreeningRateLimitResult,
 } from "./rate-limit"
-export { DOSAFE_MAX_CALLS_PER_SCREENING, runTrustScreening, type ScreeningEngineOptions } from "./screening-engine"
+export {
+  DOSAFE_MAX_CALLS_PER_SCREENING,
+  isScreenableFreeTextOrgName,
+  runTrustScreening,
+  type ScreeningEngineOptions,
+} from "./screening-engine"

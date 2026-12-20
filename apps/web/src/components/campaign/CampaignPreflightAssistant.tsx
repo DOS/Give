@@ -5,7 +5,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type Keyboard
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { Button } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
-import { AlertCircleIcon, CheckIcon, ChevronDownIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { AlertCircleIcon, CheckIcon, ChevronDownIcon, InfoIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { Progress, type ProgressTone } from "@/components/ui/Progress"
 import { PILLAR_LABELS_VI, RISK_LEVEL_LABELS_VI, type RiskLevel, type ScreeningReport } from "@/lib/ai-screening/types"
@@ -1729,14 +1729,33 @@ function LocalCheckRow({ item }: { item: PreflightCheckItem }) {
 }
 
 function ScreeningSignalRow({ signal }: { signal: PreflightScreeningSignal }) {
-  const statusLabel = signal.severity === "pass" ? "Đạt" : signal.severity === "flag" ? "Cảnh báo rủi ro" : "Cần lưu ý"
+  const statusLabel =
+    signal.severity === "pass"
+      ? "Đạt"
+      : signal.severity === "info"
+        ? "Thông tin"
+        : signal.severity === "flag"
+          ? "Cảnh báo rủi ro"
+          : "Cần lưu ý"
   const toneClass =
-    signal.severity === "pass" ? "text-primary" : signal.severity === "flag" ? "text-danger" : "text-warning"
+    signal.severity === "pass"
+      ? "text-primary"
+      : signal.severity === "info"
+        ? "text-muted"
+        : signal.severity === "flag"
+          ? "text-danger"
+          : "text-warning"
 
   return (
     <li className="flex items-start gap-3 py-3 first:pt-0 last:pb-0" data-signal-id={signal.id}>
       <span aria-hidden className={`mt-0.5 flex size-5 shrink-0 items-center justify-center ${toneClass}`}>
-        {signal.severity === "pass" ? <CheckIcon width={20} height={20} /> : <AlertCircleIcon width={20} height={20} />}
+        {signal.severity === "pass" ? (
+          <CheckIcon width={20} height={20} />
+        ) : signal.severity === "info" ? (
+          <InfoIcon width={20} height={20} />
+        ) : (
+          <AlertCircleIcon width={20} height={20} />
+        )}
       </span>
       <div className="min-w-0 flex-1 space-y-1">
         <p className="text-sm font-medium break-words text-fg">

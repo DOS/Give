@@ -8,7 +8,6 @@ import {
   type RiskSignal,
   type ScreeningInput,
   type ScreeningPillar,
-  type SignalSeverity,
 } from "@/lib/ai-screening/types"
 
 import {
@@ -24,6 +23,8 @@ export const AI_RISK_ADJUSTMENT_MIN = -15
 export const AI_RISK_ADJUSTMENT_MAX = 30
 export const DOSCLAW_MAX_AUDIT_OUTPUT_CHARS = 64 * 1024
 
+// AI audit findings intentionally emit only actionable/pass severities;
+// `"info"` in `SignalSeverity` is reserved for deterministic contextual notes.
 const AiAuditFindingSchema = z.object({
   pillar: z.enum(["phone", "bank_account", "organizer", "campaign_content"]),
   severity: z.enum(["pass", "warn", "flag"]),
@@ -249,7 +250,7 @@ function formatAuditResult(model: string, output: AiAuditOutput): AiAuditResult 
   const findings: RiskSignal[] = output.findings.map((item, index) => ({
     id: `ai-finding-${index + 1}`,
     pillar: item.pillar as ScreeningPillar,
-    severity: item.severity as SignalSeverity,
+    severity: item.severity,
     titleVi: item.titleVi,
     detailVi: item.detailVi,
     source: "ai",

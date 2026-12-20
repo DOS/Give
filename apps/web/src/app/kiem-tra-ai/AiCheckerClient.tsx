@@ -15,6 +15,7 @@ import {
   CheckIcon,
   FlagIcon,
   ImageIcon,
+  InfoIcon,
   LedgerIcon,
   LinkIcon,
   LockIcon,
@@ -30,6 +31,10 @@ import { Progress, type ProgressTone } from "@/components/ui/Progress"
 import { Textarea } from "@/components/ui/Textarea"
 import type { ImageScanExtraction, ImageScanResponse } from "@/lib/ai-screening/image-scanner-types"
 import {
+  DOSAFE_ORGANIZATION_VERDICT_NOTE_VI,
+  dosafeVerdictBadgeTone,
+  formatDosafeEntityTypeVi,
+  formatDosafeVerdictLabelVi,
   SCREENING_DEMO_PRESETS,
   SCREENING_DISCLAIMER_VI,
   SCREENING_PILLARS,
@@ -143,6 +148,8 @@ function signalSeverityIcon(severity: SignalSeverity) {
   switch (severity) {
     case "pass":
       return <CheckIcon width={16} height={16} className="mt-0.5 shrink-0 text-primary" />
+    case "info":
+      return <InfoIcon width={16} height={16} className="mt-0.5 shrink-0 text-muted" />
     case "warn":
       return <AlertCircleIcon width={16} height={16} className="mt-0.5 shrink-0 text-warning" />
     case "flag":
@@ -251,19 +258,24 @@ function formatViDate(iso: string | undefined): string | null {
 }
 
 function DosafeVerdictRow({ verdict }: { verdict: DosafeEntityVerdict }) {
-  const isFlagged = verdict.flagged || verdict.riskScore >= 75
+  const isOrganization = verdict.entityType.trim().toLowerCase() === "organization"
+  const badgeTone = dosafeVerdictBadgeTone(verdict)
+  const badgeLabel = formatDosafeVerdictLabelVi(verdict)
   return (
     <li className="min-w-0 rounded bg-raised p-3" data-dosafe-verdict>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-medium text-muted">{formatDosafeEntityTypeVi(verdict.entityType)}</span>
           <span className="text-sm font-semibold text-fg tabular-nums">{verdict.entityIdMasked}</span>
-          <Badge tone={isFlagged ? "danger" : verdict.riskScore >= 25 ? "warning" : "brand"}>
-            {isFlagged ? "Có cảnh báo" : "Chưa ghi nhận cờ"}
-          </Badge>
+          <Badge tone={badgeTone}>{badgeLabel}</Badge>
           {verdict.clusterLinked && <Badge tone="danger">Liên kết cụm cảnh báo</Badge>}
         </div>
         <span className="text-sm font-semibold text-muted tabular-nums">DOSafe: {verdict.riskScore}/100</span>
       </div>
+
+      {isOrganization && (
+        <p className="mt-1.5 max-w-[68ch] text-sm text-muted">{DOSAFE_ORGANIZATION_VERDICT_NOTE_VI}</p>
+      )}
 
       {verdict.summary && <p className="mt-1.5 max-w-[68ch] text-sm text-fg">{verdict.summary}</p>}
 
