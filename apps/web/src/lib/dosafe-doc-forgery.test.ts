@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { DISBURSEMENT_AI_DISCLAIMER_VI, DisbursementAiCheckResponseSchema } from "./disbursement-receipt"
 import {
   DOSAFE_DOC_FORGERY_DISCLAIMER_VI,
   evaluateReceiptValidity,
@@ -7,6 +8,7 @@ import {
   parseReceiptDateToVietnamYmd,
   ReceiptValidityReportSchema,
   scrubDosafeDocForgeryText,
+  VerifyReceiptResponseSchema,
 } from "./dosafe-doc-forgery"
 
 const FIXED_NOW_MS = Date.parse("2026-12-20T04:00:00.000Z") // 2026-12-20 11:00 +07:00
@@ -434,5 +436,123 @@ describe("evaluateReceiptValidity", () => {
     })
     expect(limited.overallStatus).toBe("unavailable")
     expect(limited.badgeLabelVi).toBe("DOSafe tạm quá tải")
+  })
+
+  it("validates 550-char, 600-char, and >600-char reasoning_vi across VerifyReceiptResponseSchema and DisbursementAiCheckResponseSchema (DOS/Give#992)", () => {
+    const makeReasoning = (length: number): string => {
+      const unit = "Biên lai rõ nét, phông chữ đồng nhất, không có dấu hiệu chỉnh sửa. "
+      return unit
+        .repeat(Math.ceil(length / unit.length))
+        .slice(0, length)
+        .replace(/\s$/, "a")
+    }
+
+    for (const [inputLength, expectedLength, verdict] of [
+      [550, 550, "PASS"],
+      [600, 600, "REVIEW"],
+      [750, 600, "REJECT"],
+    ] as const) {
+      const rawReasoning = makeReasoning(inputLength)
+      expect(rawReasoning).toHaveLength(inputLength)
+
+      const parsed = parseDosafeDocForgeryResponse({
+        verdict,
+        final_score: verdict === "PASS" ? 0.08 : verdict === "REVIEW" ? 0.55 : 0.91,
+        reasoning_vi: rawReasoning,
+        extracted_fields: {
+          amount: "5000000",
+          date: "2026-12-20",
+        },
+      })
+      expect(parsed).not.toBeNull()
+      expect(parsed!.reasoningVi).toHaveLength(expectedLength)
+
+      const report = evaluateReceiptValidity({
+        serviceStatus: "ok",
+        dosafe: parsed,
+        expectedAmountVnd: "5000000",
+        expectedDateIso: "2026-12-20T02:00:00Z",
+        nowMs: FIXED_NOW_MS,
+      })
+      expect(report.summaryVi).toHaveLength(expectedLength)
+      expect(ReceiptValidityReportSchema.safeParse(report).success).toBe(true)
+
+      const verifyRes = VerifyReceiptResponseSchema.safeParse({
+        ok: true,
+        validity: report,
+        accountLabel: "Vietcombank ****4567",
+        checkedAt: new Date(FIXED_NOW_MS).toISOString(),
+      })
+      expect(verifyRes.success).toBe(true)
+
+      const disbursementRes = DisbursementAiCheckResponseSchema.safeParse({
+        ok: true,
+        reconciliation: {
+          status: "exact_match",
+          txAmountVnd: "5000000",
+          receiptAmountVnd: "5000000",
+          diffVnd: "0",
+          absDiffVnd: "0",
+          summaryVi: "Số tiền khớp chính xác.",
+        },
+        dateReconciliation: {
+          status: "same_day",
+          txDateVn: "2026-12-20",
+          receiptDateVn: "2026-12-20",
+          diffDays: 0,
+          summaryVi: "Trùng ngày giao dịch.",
+        },
+        piiRisks: [],
+        suggestedCategory: "goods",
+        suggestedEvidenceKind: "receipt",
+        suggestedMilestoneId: null,
+        suggestedPurposeVi: "Mua nhu yếu phẩm cứu trợ",
+        suggestedRecipientVi: "Nhà cung cấp ABC",
+        summaryVi: report.summaryVi,
+        confidence: "high",
+        disclaimerVi: DISBURSEMENT_AI_DISCLAIMER_VI,
+        checkedAt: new Date(FIXED_NOW_MS).toISOString(),
+        forgeryCheck: report,
+      })
+      expect(disbursementRes.success).toBe(true)
+    }
+  })
+
+  it("defensively clamps unparsed >600-char or whitespace-only dosafe.reasoningVi in direct evaluateReceiptValidity() calls", () => {
+    const oversizedReasoning = "X".repeat(750)
+    const oversizedReport = evaluateReceiptValidity({
+      serviceStatus: "ok",
+      dosafe: {
+        ...passDosafe,
+        reasoningVi: oversizedReasoning,
+      },
+      nowMs: FIXED_NOW_MS,
+    })
+
+    expect(oversizedReport.summaryVi).toHaveLength(600)
+    expect(oversizedReport.dosafe?.reasoningVi).toHaveLength(600)
+    expect(ReceiptValidityReportSchema.safeParse(oversizedReport).success).toBe(true)
+    expect(
+      VerifyReceiptResponseSchema.safeParse({
+        ok: true,
+        validity: oversizedReport,
+        accountLabel: null,
+        checkedAt: new Date(FIXED_NOW_MS).toISOString(),
+      }).success
+    ).toBe(true)
+
+    const blankReport = evaluateReceiptValidity({
+      serviceStatus: "ok",
+      dosafe: {
+        ...passDosafe,
+        reasoningVi: "   \n\t  ",
+      },
+      nowMs: FIXED_NOW_MS,
+    })
+
+    expect(blankReport.summaryVi.length).toBeGreaterThanOrEqual(1)
+    expect(blankReport.summaryVi.length).toBeLessThanOrEqual(600)
+    expect(blankReport.dosafe?.reasoningVi).toBeNull()
+    expect(ReceiptValidityReportSchema.safeParse(blankReport).success).toBe(true)
   })
 })
