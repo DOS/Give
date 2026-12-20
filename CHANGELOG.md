@@ -12,6 +12,53 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v66 (2026-12-20)
+
+Changes on `dev` since Give v65 (`234643bd`, Vietnamese `/quan-ly/*`
+localization of all 35 addressable `/me/*` dashboard routes with Edge HTTP `308`
+permanent redirects, draft Decree 93/2021 replacement legal watch memo &
+`docs/Give-Technical-Design.md` Section 9 cross-references, and Give v65 LIVE
+docs sync — pure app-layer & docs release, `0` new database migrations, `0` new
+required environment variables, `$0` Vercel AI Gateway spend, `6,968/6,968`
+Vitest tests across `590` files):
+
+- Vietnamese `/quan-ly/*` Dashboard Route Localization & Edge HTTP `308`
+  Permanent Redirects (`#1006` / `#1007`, `e3e46019`): migrates all 35
+  addressable `/me/*` organizer & supporter dashboard pages and export routes
+  (46 files via `git mv`) to canonical Vietnamese `/quan-ly/*` paths
+  (`/quan-ly`, `/quan-ly/tai-khoan`, `/quan-ly/chien-dich`,
+  `/quan-ly/chien-dich/[id]` + nested `giai-ngan`, `giao-qua`,
+  `giao-qua/phieu-dong-goi`, `giao-qua/khao-sat`, `nguoi-ung-ho`, `chua-khop`,
+  `phan-tich/export`, `/quan-ly/sao-ke`, `/quan-ly/sao-ke/[batchId]`,
+  `/quan-ly/dong-gop`, `/quan-ly/dong-gop/bao-cao`, `/quan-ly/ung-ho`,
+  `/quan-ly/ung-ho/[code]`, `/quan-ly/dinh-ky`, `/quan-ly/theo-doi`,
+  `/quan-ly/thong-bao`, `/quan-ly/dai-su`, `/quan-ly/dai-su/chung-nhan`, plus
+  all `/export` endpoints); adds zero-import, prototype-safe, closed-allowlist
+  `apps/web/src/lib/dashboard-routes.ts` and Edge `GET`/`HEAD`-only HTTP
+  `308 Permanent Redirect` in `apps/web/src/proxy.ts` before OIDC cookie refresh
+  (zero `Set-Cookie`, preserves query strings such as `?tingee=returned`, leaves
+  `/api/me/*` and `POST` Server Actions completely untouched); updates
+  `robots.ts` (disallows both `/quan-ly` and `/me`), `safeReturnPath()`,
+  `buildTingeeReturnUrl()` (`/quan-ly/tai-khoan?tingee=returned`),
+  `GA_SUPPRESSED_PATH_PREFIXES`, `SpeculationRules`, `/bao-mat`, `SiteHeader`,
+  `SiteFooter`, `MePage`, `email/templates.ts`, and all internal
+  links/`revalidatePath` calls; and adds comprehensive Vitest coverage
+  (`dashboard-routes.test.ts` and `proxy.test.ts` 308 suites; `6,968/6,968`
+  Vitest tests across `590` files).
+- Draft Decree 93/2021 Replacement Legal Watch Memo (`#1002` / `#1005`,
+  `74aeaa13`, Refs `#794`): adds `docs/research/decree-93-replacement-watch.md`
+  tracking the Ministry of Finance's draft decree replacing Decree 93/2021/NĐ-CP
+  (explicitly recorded as unissued/draft as of `2026-12-20` with a strict
+  zero-app-code-change guardrail until formally signed and promulgated,
+  plain-Vietnamese executive summary, 6-area comparison matrix, reproducible
+  132-file codebase audit inventory, P2 fee prohibition mapping, and 10 numbered
+  legal counsel questions) and adds Section 9 (`P2` and `P4`) cross-references
+  in `docs/Give-Technical-Design.md`.
+- Give v65 LIVE Docs Sync (`#1003` / `#1004`, `5c09bf71`): syncs `CHANGELOG.md`
+  and `docs/Platform-Roadmap.md` through Give v65 (`PR #1001`, `3f430866`,
+  Vercel `dpl_73D9zVQFLXyuVV5QJek5Gy8WyE8G`) LIVE on Production
+  (`https://give.vn`).
+
 ### Give v65 (2026-12-20)
 
 Changes on `dev` since Give v64 (`f669ef73`, Edge HTTP `308` permanent redirect
@@ -6274,3 +6321,35 @@ referrerPolicy="no-referrer" />` + plain text fallback, `#968` / `PR #972`,
   `/trai-nghiem/bua-com-vung-cao` HTTP `200`, and
   `POST /api/me/statements/verify-receipt` HTTP `401` +
   `Cache-Control: no-store`.
+
+- **Give v66 (`#1002`, `#1003`, `#1006` & `#793`, Vietnamese `/quan-ly/*`
+  Dashboard URLs + Edge HTTP `308` Redirects, Draft Decree 93/2021 Replacement
+  Legal Watch Memo, Give v65 LIVE Docs Sync & Production 2-Admin Bootstrap
+  Closed):** Give `main` merged `dev` through `PR #1008` (merge commit
+  `8c883cd20afda0a6e49800a397251203812456de`, `dev` `e3e46019`, Vercel
+  Production deployment `dpl_J6BNx4HcVPZP7FU3SmgEbkcSRHq8` in `sin1`, `● Ready`,
+  aliased to `https://give.vn`; `0` new DB migrations, `0` new required
+  environment variables, `$0` Vercel AI Gateway spend, `6,968/6,968` Vitest
+  tests across `590` files, `2026-12-20`; rollback target Give v65
+  `dpl_73D9zVQFLXyuVV5QJek5Gy8WyE8G` / `3f430866`), deploying Give v65 LIVE docs
+  sync (`#1003` / `PR #1004`, `5c09bf71`), the draft Decree 93/2021 replacement
+  legal watch memo (`docs/research/decree-93-replacement-watch.md` +
+  `docs/Give-Technical-Design.md` Section 9 cross-references, `#1002` /
+  `PR #1005`, `74aeaa13`), and Vietnamese `/quan-ly/*` localization of all 35
+  addressable `/me/*` dashboard routes + Edge `GET`/`HEAD`-only HTTP `308`
+  permanent redirects via `dashboard-routes.ts` & `proxy.ts` (`#1006` /
+  `PR #1007`, `e3e46019`). Live-verified on `https://give.vn`: `GET /me` →
+  HTTP/2 `308` `Location: /quan-ly`, `GET /me/accounts?tingee=returned` → HTTP/2
+  `308` `Location: /quan-ly/tai-khoan?tingee=returned`,
+  `GET /me/campaigns/40c9ff9a-b065-4150-ba93-e43d342fbc4b` → HTTP/2 `308`
+  `Location: /quan-ly/chien-dich/40c9ff9a-b065-4150-ba93-e43d342fbc4b`, and
+  `GET /me/statements` → HTTP/2 `308` `Location: /quan-ly/sao-ke` (all zero
+  `Set-Cookie`), `POST /api/me/statements/verify-receipt` HTTP `401` +
+  `Cache-Control: no-store` (`/api/me/*` untouched), and `/robots.txt`
+  disallowing both `/quan-ly` and `/me`. Also closed **`#793`** (`done:`,
+  `2026-12-20`) on Production after verifying end-to-end 2-admin bootstrap on
+  `https://give.vn`: `joy@dos.ai` (`admin`) opened `/admin` and `/admin/roles`
+  via DOS ID OAuth and granted `joy@joy.vn` (`moderator`) directly from the
+  `/admin/roles` UI with `give.audit_log` recorded (`give.admins` on Production
+  Supabase `gulptwduchsjcsbndmua` now has `2` rows: `1 admin` +
+  `1 moderator`).
