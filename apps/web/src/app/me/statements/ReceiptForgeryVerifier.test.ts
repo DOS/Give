@@ -204,4 +204,40 @@ describe("ReceiptForgeryVerifier (DOS/Give#985)", () => {
     await flushUi()
     expect(container.querySelector("[data-verify-receipt-error]")?.textContent).toContain("Quá giới hạn 10 lượt.")
   })
+
+  it("rejects >4 MB files client-side before fetching and handles non-JSON HTTP 413 calmly", async () => {
+    const mockFetch = vi.fn<typeof fetch>(async () => {
+      return new Response("Request Entity Too Large", {
+        status: 413,
+        headers: { "Content-Type": "text/plain" },
+      })
+    })
+
+    act(() => {
+      root.render(createElement(ReceiptForgeryVerifier, { accounts: [], fetchImpl: mockFetch }))
+    })
+    await flushUi()
+
+    const fileInput = container.querySelector<HTMLInputElement>("#verify-receipt-file")!
+    selectFile(fileInput, makeFile("huge-5mb.jpg", "image/jpeg", 5 * 1024 * 1024))
+    await flushUi()
+
+    expect(container.querySelector("[data-verify-receipt-error]")?.textContent).toContain(
+      "vượt quá giới hạn tối đa 4 MB"
+    )
+    expect(mockFetch).not.toHaveBeenCalled()
+
+    // Valid-sized file hitting a proxy/platform non-JSON 413 response
+    selectFile(fileInput, makeFile("ok.jpg", "image/jpeg", 1024))
+    await flushUi()
+    const form = container.querySelector("form")!
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+      await Promise.resolve()
+    })
+    await flushUi()
+
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+    expect(container.querySelector("[data-verify-receipt-error]")?.textContent).toContain("4 MB")
+  })
 })

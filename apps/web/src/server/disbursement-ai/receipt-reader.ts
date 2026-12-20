@@ -473,6 +473,7 @@ export interface DisbursementAiCheckDeps {
   milestones?: readonly Milestone[]
   fetchImpl?: typeof fetch
   dosafeBaseUrlOverride?: string
+  signal?: AbortSignal
 }
 
 export type DisbursementAiCheckServiceResult =
@@ -599,6 +600,7 @@ export async function runDisbursementReceiptAiCheck(
       clientIdSeed: session.user.id,
       fetchImpl: deps.fetchImpl,
       baseUrlOverride: deps.dosafeBaseUrlOverride ?? env.DOSAFE_API_BASE_URL,
+      signal: deps.signal,
     }
   ).catch(() => ({ status: "unavailable" as const }))
 

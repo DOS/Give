@@ -273,7 +273,8 @@ export async function POST(request: NextRequest) {
         mimeType: detected.mime,
         filename: imageEntry.name || "disbursement-receipt",
       },
-      session
+      session,
+      { signal: request.signal }
     )
 
     if (!result.ok) {

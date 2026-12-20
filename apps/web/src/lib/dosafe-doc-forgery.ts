@@ -21,6 +21,13 @@ import { parsePreflightVndBigInt } from "@/lib/campaign-preflight"
 /** Matches upstream DOSafe `detect-doc-forgery` gateway cap (10 MB). */
 export const DOSAFE_DOC_FORGERY_MAX_BYTES = 10 * 1024 * 1024
 
+/**
+ * Maximum upload size accepted by Give's `/api/me/statements/verify-receipt`
+ * Vercel Function (4 MB), matching `DISBURSEMENT_AI_MAX_BYTES` to stay safely
+ * under Vercel's 4.5 MB request body limit.
+ */
+export const VERIFY_RECEIPT_MAX_UPLOAD_BYTES = 4 * 1024 * 1024
+
 export const DOSAFE_DOC_FORGERY_ALLOWED_MIMES = ["image/jpeg", "image/png", "image/webp"] as const
 export type DosafeDocForgeryMimeType = (typeof DOSAFE_DOC_FORGERY_ALLOWED_MIMES)[number]
 
@@ -951,10 +958,7 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
       })
     } else {
       const normExpected = normalizeForMatch(expectedRef)
-      const matched = extractedRefs.some((code) => {
-        const normCode = normalizeForMatch(code)
-        return normCode === normExpected || normCode.includes(normExpected) || normExpected.includes(normCode)
-      })
+      const matched = extractedRefs.some((code) => normalizeForMatch(code) === normExpected)
       if (matched) {
         checks.push({
           key: "reference_code",

@@ -244,6 +244,27 @@ describe("evaluateReceiptValidity", () => {
     expect(JSON.stringify(report)).not.toContain("999988887777")
   })
 
+  it("rejects a shorter prefix reference code instead of treating it as a match", () => {
+    const prefixDosafe = parseDosafeDocForgeryResponse({
+      verdict: "PASS",
+      final_score: 0.05,
+      extracted_fields: {
+        transfer_content: "Ung ho GV2026 cam on",
+      },
+    })!
+
+    const report = evaluateReceiptValidity({
+      serviceStatus: "ok",
+      dosafe: prefixDosafe,
+      expectedReferenceCode: "GV2026TEST",
+      nowMs: FIXED_NOW_MS,
+    })
+
+    expect(report.overallStatus).toBe("warning")
+    expect(report.tone).toBe("danger")
+    expect(report.checks.find((c) => c.key === "reference_code")?.status).toBe("fail")
+  })
+
   it("matches bank name by NAPAS BIN when account last-4 is absent", () => {
     const bankOnlyDosafe = parseDosafeDocForgeryResponse({
       verdict: "PASS",

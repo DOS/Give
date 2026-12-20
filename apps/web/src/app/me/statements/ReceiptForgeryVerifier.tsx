@@ -10,7 +10,7 @@ import { InfoTip } from "@/components/ui/InfoTip"
 import {
   DOSAFE_DOC_FORGERY_ALLOWED_MIMES,
   DOSAFE_DOC_FORGERY_DISCLAIMER_VI,
-  DOSAFE_DOC_FORGERY_MAX_BYTES,
+  VERIFY_RECEIPT_MAX_UPLOAD_BYTES,
   VerifyReceiptResponseSchema,
   type ReceiptValidityCheckStatus,
   type ReceiptValidityTone,
@@ -121,8 +121,8 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
         setErrorMsg("Tệp ảnh chứng từ trống (0 byte). Vui lòng chọn ảnh hợp lệ.")
         return
       }
-      if (file.size > DOSAFE_DOC_FORGERY_MAX_BYTES) {
-        setErrorMsg("Ảnh chứng từ vượt quá giới hạn tối đa 10 MB. Vui lòng nén hoặc cắt gọn ảnh rồi thử lại.")
+      if (file.size > VERIFY_RECEIPT_MAX_UPLOAD_BYTES) {
+        setErrorMsg("Ảnh chứng từ vượt quá giới hạn tối đa 4 MB. Vui lòng nén hoặc cắt gọn ảnh rồi thử lại.")
         return
       }
       if (file.type && !ALLOWED_MIME_SET.has(file.type.toLowerCase())) {
@@ -235,9 +235,11 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
         const errObj = rawBody as { error?: string } | null
         const msg =
           (typeof errObj?.error === "string" && errObj.error.trim()) ||
-          (res.status === 429
-            ? "Bạn đã đạt giới hạn lượt kiểm tra chứng từ tạm thời. Vui lòng thử lại sau ít phút."
-            : "Không thể kiểm tra chứng từ lúc này. Vui lòng đối chiếu trực tiếp với sao kê ngân hàng gốc.")
+          (res.status === 413
+            ? "Ảnh chứng từ vượt quá giới hạn tối đa 4 MB. Vui lòng nén hoặc cắt gọn ảnh rồi thử lại."
+            : res.status === 429
+              ? "Bạn đã đạt giới hạn lượt kiểm tra chứng từ tạm thời. Vui lòng thử lại sau ít phút."
+              : "Không thể kiểm tra chứng từ lúc này. Vui lòng đối chiếu trực tiếp với sao kê ngân hàng gốc.")
         setErrorMsg(msg)
         setStatusAnnouncement(msg)
         return
@@ -297,7 +299,7 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
             <label htmlFor="verify-receipt-file" className="label mb-0">
               Ảnh biên lai / ủy nhiệm chi / sao kê
             </label>
-            <Badge tone="neutral">JPEG · PNG · WebP · Tối đa 10 MB</Badge>
+            <Badge tone="neutral">JPEG · PNG · WebP · Tối đa 4 MB</Badge>
           </div>
 
           <div

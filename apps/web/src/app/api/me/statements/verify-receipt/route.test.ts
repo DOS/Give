@@ -49,7 +49,7 @@ vi.mock("@/server/ai-screening/dosafe-client", async (importOriginal) => {
 })
 
 import {
-  DOSAFE_DOC_FORGERY_MAX_BYTES,
+  VERIFY_RECEIPT_MAX_UPLOAD_BYTES,
   parseDosafeDocForgeryResponse,
   type VerifyReceiptErrorResponse,
   type VerifyReceiptResponse,
@@ -231,6 +231,10 @@ describe("POST /api/me/statements/verify-receipt (DOS/Give#985)", () => {
       expect(body.accountLabel).toContain("Agribank")
       expect(body.accountLabel).toContain("****3456")
       expect(JSON.stringify(body)).not.toContain("1500205123456")
+      expect(mocks.detectDosafeDocForgery).toHaveBeenLastCalledWith(
+        expect.objectContaining({ mimeType: sample.mime }),
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
+      )
     }
   })
 
@@ -292,7 +296,7 @@ describe("POST /api/me/statements/verify-receipt (DOS/Give#985)", () => {
     expect(staffOk.status).toBe(200)
   })
 
-  it("rejects non-multipart, oversized (>10 MB), spoofed magic bytes, and invalid optional fields", async () => {
+  it("rejects non-multipart, oversized (>4 MB Vercel cap), spoofed magic bytes, and invalid optional fields", async () => {
     const jsonReq = new NextRequest("https://beta.give.vn/api/me/statements/verify-receipt", {
       method: "POST",
       headers: {
@@ -306,10 +310,19 @@ describe("POST /api/me/statements/verify-receipt (DOS/Give#985)", () => {
 
     const headerLarge = await POST(
       buildMultipartRequest(VALID_JPEG_BYTES, {
-        headers: { "content-length": String(DOSAFE_DOC_FORGERY_MAX_BYTES + 100_000) },
+        headers: { "content-length": String(VERIFY_RECEIPT_MAX_UPLOAD_BYTES + 100_000) },
       })
     )
     expect(headerLarge.status).toBe(413)
+    expect(((await headerLarge.json()) as VerifyReceiptErrorResponse).code).toBe("PAYLOAD_TOO_LARGE")
+
+    // Actual 5 MB JPEG upload (> 4 MB Vercel cap, < 10 MB upstream DOSafe cap) -> 413 PAYLOAD_TOO_LARGE
+    const fiveMbJpeg = new Uint8Array(5 * 1024 * 1024)
+    fiveMbJpeg.set(VALID_JPEG_BYTES, 0)
+    const bodyLarge = await POST(buildMultipartRequest(fiveMbJpeg))
+    expect(bodyLarge.status).toBe(413)
+    expectSecurityHeaders(bodyLarge)
+    expect(((await bodyLarge.json()) as VerifyReceiptErrorResponse).code).toBe("PAYLOAD_TOO_LARGE")
 
     const svgSpoof = new TextEncoder().encode("<svg xmlns='http://www.w3.org/2000/svg'></svg>")
     const spoofRes = await POST(buildMultipartRequest(svgSpoof, { fileName: "fake.jpg", fileMime: "image/jpeg" }))

@@ -8,9 +8,9 @@ import { parsePreflightVndBigInt } from "@/lib/campaign-preflight"
 import { isStaff } from "@/lib/campaigns"
 import {
   DOSAFE_DOC_FORGERY_ALLOWED_MIMES,
-  DOSAFE_DOC_FORGERY_MAX_BYTES,
   evaluateReceiptValidity,
   parseReceiptDateToVietnamYmd,
+  VERIFY_RECEIPT_MAX_UPLOAD_BYTES,
   type VerifyReceiptErrorCode,
   type VerifyReceiptErrorResponse,
   type VerifyReceiptResponse,
@@ -34,7 +34,7 @@ export const dynamic = "force-dynamic"
 export const maxDuration = 60
 
 const MULTIPART_OVERHEAD_BYTES = 65_536
-const MAX_MULTIPART_BODY_BYTES = DOSAFE_DOC_FORGERY_MAX_BYTES + MULTIPART_OVERHEAD_BYTES
+const MAX_MULTIPART_BODY_BYTES = VERIFY_RECEIPT_MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD_BYTES
 
 const RATE_LIMIT_ENDPOINT = "statement_verify_receipt"
 const RATE_LIMIT_MAX_REQUESTS = 10
@@ -172,10 +172,10 @@ function parseOptionalDateIso(
  * 1. Same-origin CSRF check (`isSameOriginRequest`) -> `403`
  * 2. Authenticated session check (`getSession`) -> `401`
  * 3. Strict `multipart/form-data` Content-Type check -> `415`
- * 4. Preliminary `Content-Length` check (`<= 10 MB + 64 KiB`) -> `413`
+ * 4. Preliminary `Content-Length` check (`<= 4 MB + 64 KiB`, staying under Vercel's 4.5 MB cap) -> `413`
  * 5. Read-only durable per-user HMAC rate-limit dry-run (`10 req / 15 min` + daily cap) -> `429` / `503`
- * 6. Bounded streaming read (`10 MB + 64 KiB`, chunked-safe) -> `413` / `400`
- * 7. Parse FormData: validate `file` (`1..10 MB`, JPEG/PNG/WebP magic bytes) + optional fields
+ * 6. Bounded streaming read (`4 MB + 64 KiB`, chunked-safe) -> `413` / `400`
+ * 7. Parse FormData: validate `file` (`1..4 MB`, JPEG/PNG/WebP magic bytes) + optional fields
  * 8. Verify JWT & optional `accountId` strictly under `dbAs(session.accessToken)` RLS (NEVER `dbService()`)
  * 9. Consume durable per-user HMAC rate limit strictly AFTER RLS verification
  * 10. Call `detectDosafeDocForgery()` + `evaluateReceiptValidity()` -> `200` with `Cache-Control: no-store`.
@@ -203,7 +203,7 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  // 4. Preliminary Content-Length check (<= 10 MB + 64 KiB)
+  // 4. Preliminary Content-Length check (<= 4 MB + 64 KiB, staying under Vercel's 4.5 MB cap)
   const contentLengthHeader = request.headers.get("content-length")?.trim()
   if (contentLengthHeader) {
     const declared = Number(contentLengthHeader)
@@ -214,12 +214,12 @@ export async function POST(request: NextRequest) {
       return errorResponse(
         413,
         "PAYLOAD_TOO_LARGE",
-        "Ảnh chứng từ vượt quá giới hạn tối đa 10 MB. Vui lòng nén hoặc cắt gọn ảnh rồi thử lại."
+        "Ảnh chứng từ vượt quá giới hạn tối đa 4 MB. Vui lòng nén hoặc cắt gọn ảnh rồi thử lại."
       )
     }
   }
 
-  // 5. Read-only durable rate-limit pre-check BEFORE streaming up to 10 MB into RAM
+  // 5. Read-only durable rate-limit pre-check BEFORE streaming up to 4 MB into RAM
   const clientKey = deriveUserRateLimitKey(session.user.id)
   const globalDailyCap = resolveAiDailyCap(DAILY_CAP_ENV_KEY, DAILY_CAP_DEFAULT, process.env)
   const preCheck = await checkAiRateLimitDryRun({
@@ -250,14 +250,14 @@ export async function POST(request: NextRequest) {
     })
   }
 
-  // 6. Hard streaming byte-cap read into RAM (10 MB + 64 KiB, chunked-safe)
+  // 6. Hard streaming byte-cap read into RAM (4 MB + 64 KiB, chunked-safe)
   const rawBody = await readBoundedRequestBytes(request, MAX_MULTIPART_BODY_BYTES)
   if (!rawBody.ok) {
     if (rawBody.status === 413) {
       return errorResponse(
         413,
         "PAYLOAD_TOO_LARGE",
-        "Ảnh chứng từ vượt quá giới hạn tối đa 10 MB. Vui lòng nén hoặc cắt gọn ảnh rồi thử lại."
+        "Ảnh chứng từ vượt quá giới hạn tối đa 4 MB. Vui lòng nén hoặc cắt gọn ảnh rồi thử lại."
       )
     }
     return errorResponse(400, "INVALID_INPUT", "Không thể đọc dữ liệu chứng từ gửi lên. Vui lòng thử lại.")
@@ -286,11 +286,11 @@ export async function POST(request: NextRequest) {
     return errorResponse(400, "INVALID_INPUT", "Tệp ảnh chứng từ trống (0 byte). Vui lòng chọn ảnh hợp lệ.")
   }
 
-  if (fileEntry.size > DOSAFE_DOC_FORGERY_MAX_BYTES) {
+  if (fileEntry.size > VERIFY_RECEIPT_MAX_UPLOAD_BYTES) {
     return errorResponse(
       413,
       "PAYLOAD_TOO_LARGE",
-      "Ảnh chứng từ vượt quá giới hạn tối đa 10 MB. Vui lòng nén hoặc cắt gọn ảnh rồi thử lại."
+      "Ảnh chứng từ vượt quá giới hạn tối đa 4 MB. Vui lòng nén hoặc cắt gọn ảnh rồi thử lại."
     )
   }
 
@@ -305,11 +305,11 @@ export async function POST(request: NextRequest) {
     return errorResponse(400, "INVALID_INPUT", "Tệp ảnh chứng từ trống (0 byte). Vui lòng chọn ảnh hợp lệ.")
   }
 
-  if (imageBytes.byteLength > DOSAFE_DOC_FORGERY_MAX_BYTES) {
+  if (imageBytes.byteLength > VERIFY_RECEIPT_MAX_UPLOAD_BYTES) {
     return errorResponse(
       413,
       "PAYLOAD_TOO_LARGE",
-      "Ảnh chứng từ vượt quá giới hạn tối đa 10 MB. Vui lòng nén hoặc cắt gọn ảnh rồi thử lại."
+      "Ảnh chứng từ vượt quá giới hạn tối đa 4 MB. Vui lòng nén hoặc cắt gọn ảnh rồi thử lại."
     )
   }
 
@@ -433,6 +433,7 @@ export async function POST(request: NextRequest) {
       },
       {
         clientIdSeed: session.user.id,
+        signal: request.signal,
       }
     )
 
