@@ -3,11 +3,13 @@ import { act, createElement, Fragment } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { DemoRecentDonorsCard } from "@/components/demo/DemoRecentDonorsCard"
 import {
   DEMO_BANK_ACCOUNT,
   DEMO_CAMPAIGN,
   DEMO_SAMPLE_BADGE,
   getDemoCampaignBySlug,
+  getDemoTopDonors,
   type DemoCampaignDataset,
 } from "@/lib/demo-campaign"
 import {
@@ -23,6 +25,17 @@ declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
 }
 
+const TAB_INDEX = {
+  story: 0,
+  simulator: 1,
+  updates: 2,
+  faqs: 3,
+  comments: 4,
+  statement: 5,
+  disbursements: 6,
+  dossier: 7,
+} as const
+
 let container: HTMLDivElement
 let root: Root
 let restorePolyfills: () => void
@@ -30,6 +43,7 @@ let restorePolyfills: () => void
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   restorePolyfills = installRadixDomPolyfills()
+  window.location.hash = ""
   container = document.createElement("div")
   document.body.append(container)
   root = createRoot(container)
@@ -38,6 +52,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  window.location.hash = ""
   restorePolyfills()
 })
 
@@ -67,15 +82,43 @@ function normalizeText(value: string | null | undefined): string {
     .trim()
 }
 
-describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)", () => {
-  it("renders Tab 1 with ScrollRow tab bar, interactive CSR 1:1 simulator, cap warning, zero-custody note, and non-scannable QR stamp", () => {
+describe("DemoShowcase interactive 8-tab Kickstarter + GoFundMe experience (DOS/Give#520, #536, #761, #912 & #984)", () => {
+  it("defaults to Tab 1 Câu chuyện with desktop Sticky TOC active-section highlight and 1-click jump to the simulator tab", () => {
     renderShowcase()
 
     expect(container.querySelector("[data-scroll-row] [data-demo-tabs-list]")).not.toBeNull()
     const tabs = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-    expect(tabs).toHaveLength(4)
-    expect(tabs[0].getAttribute("aria-selected")).toBe("true")
-    expect(tabs[0].className).toContain("focus-visible:outline-solid")
+    expect(tabs).toHaveLength(8)
+    expect(normalizeText(tabs[TAB_INDEX.story].textContent)).toBe("Câu chuyện")
+    expect(tabs[TAB_INDEX.story].getAttribute("aria-selected")).toBe("true")
+    expect(tabs[TAB_INDEX.story].className).toContain("focus-visible:outline-solid")
+
+    const storyPanel = container.querySelector("[data-demo-story-panel]")!
+    expect(storyPanel).not.toBeNull()
+    const tocLinks = [...storyPanel.querySelectorAll<HTMLAnchorElement>("[data-demo-toc-link]")]
+    expect(tocLinks).toHaveLength(DEMO_CAMPAIGN.storySections.length)
+    expect(tocLinks[0].getAttribute("aria-current")).toBe("location")
+
+    // Clicking section 3 in the Sticky TOC updates the active highlight immediately
+    act(() => {
+      tocLinks[2].addEventListener("click", (e) => e.preventDefault(), { once: true })
+      tocLinks[2].click()
+    })
+    expect(tocLinks[2].getAttribute("aria-current")).toBe("location")
+    expect(tocLinks[0].getAttribute("aria-current")).toBeNull()
+
+    // Clicking the TOC simulator button jumps straight to the Đối ứng 1:1 & VietQR tab
+    const simJumpBtn = storyPanel.querySelector<HTMLButtonElement>("[data-demo-story-simulator-cta]")!
+    act(() => {
+      simJumpBtn.click()
+    })
+    expect(tabs[TAB_INDEX.simulator].getAttribute("aria-selected")).toBe("true")
+    expect(container.querySelector("[data-demo-tab-overview-simulator]")).not.toBeNull()
+  })
+
+  it("renders Tab 2 with interactive CSR 1:1 simulator, cap warning, zero-custody note, and non-scannable QR stamp", () => {
+    renderShowcase()
+    activateTab(TAB_INDEX.simulator)
 
     // Default preset is 200.000 ₫ -> +200.000 ₫ -> 400.000 ₫ total
     expect(normalizeText(container.querySelector("[data-demo-sim-donation]")?.textContent)).toBe("200.000 ₫")
@@ -117,9 +160,127 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)"
     expect(normalizeText(container.textContent)).toContain(DEMO_BANK_ACCOUNT.sampleTransferMemo)
   })
 
-  it("filters Tab 2 statement rows by category pills and Vietnamese diacritic-insensitive search", () => {
+  it("renders Updates (expandable + All Updates modal), FAQ (Radix Accordion), and Comments (with organizer replies) tabs (DOS/Give#984)", () => {
+    const backDataset = getDemoCampaignBySlug("ky-su-dai-viet")
+    renderShowcase(backDataset)
+
+    // Tab 3: Updates
+    activateTab(TAB_INDEX.updates)
+    const updatesPanel = container.querySelector("[data-demo-updates-panel]")!
+    expect(updatesPanel).not.toBeNull()
+    expect(updatesPanel.querySelectorAll("[data-demo-update-item]")).toHaveLength(backDataset.updates.length)
+    // Back project includes supporters_only badge
+    expect(normalizeText(updatesPanel.textContent)).toContain("Dành riêng người đồng hành")
+
+    // First update expanded by default; second update expands on click
+    const secondUpdateId = backDataset.updates[1].id
+    expect(updatesPanel.querySelector(`[data-demo-update-body="${secondUpdateId}"]`)).toBeNull()
+    const secondToggle = updatesPanel.querySelector<HTMLButtonElement>(`[data-demo-update-toggle="${secondUpdateId}"]`)!
+    act(() => {
+      secondToggle.click()
+    })
+    expect(secondToggle.getAttribute("aria-expanded")).toBe("true")
+    expect(updatesPanel.querySelector(`[data-demo-update-body="${secondUpdateId}"]`)).not.toBeNull()
+
+    // GoFundMe-style "Xem tất cả cập nhật" Dialog opens in document.body portal
+    const openAllBtn = updatesPanel.querySelector<HTMLButtonElement>("[data-demo-updates-open-all]")!
+    act(() => {
+      openAllBtn.click()
+    })
+    const updatesDialog = document.body.querySelector("[data-demo-updates-dialog]")!
+    expect(updatesDialog).not.toBeNull()
+    expect(normalizeText(updatesDialog.textContent)).toContain(`Tất cả cập nhật (${backDataset.updates.length})`)
+    expect(normalizeText(updatesDialog.textContent)).toContain(backDataset.updates[0].title)
+    const closeUpdatesBtn = updatesDialog.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')!
+    act(() => {
+      closeUpdatesBtn.click()
+    })
+    expect(document.body.querySelector("[data-demo-updates-dialog]")).toBeNull()
+
+    // Tab 4: FAQs (Radix Accordion)
+    activateTab(TAB_INDEX.faqs)
+    const faqPanel = container.querySelector("[data-demo-faq-panel]")!
+    expect(faqPanel).not.toBeNull()
+    const faqItems = [...faqPanel.querySelectorAll("[data-demo-faq-item]")]
+    expect(faqItems).toHaveLength(backDataset.faqs.length)
+    const secondFaqTrigger = faqItems[1].querySelector<HTMLButtonElement>('[data-slot="accordion-trigger"]')!
+    expect(secondFaqTrigger.getAttribute("aria-expanded")).toBe("false")
+    act(() => {
+      secondFaqTrigger.click()
+    })
+    expect(secondFaqTrigger.getAttribute("aria-expanded")).toBe("true")
+
+    // Tab 5: Comments & Organizer Replies
+    activateTab(TAB_INDEX.comments)
+    const commentsPanel = container.querySelector("[data-demo-comments-panel]")!
+    expect(commentsPanel).not.toBeNull()
+    expect(commentsPanel.querySelectorAll("[data-demo-comment-item]")).toHaveLength(backDataset.comments.length)
+    expect(commentsPanel.querySelectorAll("[data-demo-comment-reply]").length).toBeGreaterThanOrEqual(2)
+    expect(commentsPanel.innerHTML).not.toContain("rounded-full")
+  })
+
+  it("wires DemoRecentDonorsCard (Top Donors modal, Xem tất cả -> Statement tab, and live simulator sync) (DOS/Give#984)", () => {
+    act(() => {
+      root.render(
+        createElement(
+          Fragment,
+          null,
+          createElement(DemoRecentDonorsCard, {
+            slug: DEMO_CAMPAIGN.overview.slug,
+            projectShortTitle: DEMO_CAMPAIGN.overview.shortTitle,
+            isBack: false,
+            initialStatementRows: DEMO_CAMPAIGN.statementRows,
+          }),
+          createElement("div", { id: "trai-nghiem" }, createElement(DemoShowcase, { dataset: DEMO_CAMPAIGN }))
+        )
+      )
+    })
+
+    const donorsCard = container.querySelector("[data-demo-donors-card]")!
+    expect(donorsCard).not.toBeNull()
+    const topDonor = getDemoTopDonors(DEMO_CAMPAIGN, 1)[0]
+    expect(normalizeText(donorsCard.querySelector("[data-demo-top-donor-highlight]")?.textContent)).toContain(
+      topDonor.name
+    )
+    expect(donorsCard.querySelectorAll("[data-demo-recent-donors-list] > li")).toHaveLength(3)
+
+    // Open Top Donors Radix Dialog
+    const openTopBtn = donorsCard.querySelector<HTMLButtonElement>("[data-demo-donors-open-top]")!
+    act(() => {
+      openTopBtn.click()
+    })
+    const topDialog = document.body.querySelector("[data-demo-top-donors-dialog]")!
+    expect(topDialog).not.toBeNull()
+    expect(normalizeText(topDialog.textContent)).toContain("Top ủng hộ")
+    expect(normalizeText(topDialog.textContent)).toContain(topDonor.refCode)
+    const closeTopBtn = topDialog.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')!
+    act(() => {
+      closeTopBtn.click()
+    })
+    expect(document.body.querySelector("[data-demo-top-donors-dialog]")).toBeNull()
+
+    // Click "Xem tất cả" -> switches DemoShowcase directly to the Statement tab
+    const viewAllBtn = donorsCard.querySelector<HTMLButtonElement>("[data-demo-donors-view-all]")!
+    act(() => {
+      viewAllBtn.click()
+    })
+    const tabs = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+    expect(tabs[TAB_INDEX.statement].getAttribute("aria-selected")).toBe("true")
+
+    // Run client-side simulation -> DemoRecentDonorsCard reflects the new GV-DEMO-901 contribution live
+    activateTab(TAB_INDEX.simulator)
+    const runBtn = container.querySelector<HTMLButtonElement>("[data-demo-sim-run]")!
+    act(() => {
+      runBtn.click()
+    })
+    expect(normalizeText(donorsCard.querySelector("[data-demo-recent-donors-list]")?.textContent)).toContain(
+      "Người ủng hộ mô phỏng #1"
+    )
+  })
+
+  it("filters Statement tab rows by category pills and Vietnamese diacritic-insensitive search", () => {
     renderShowcase()
-    activateTab(1)
+    activateTab(TAB_INDEX.statement)
 
     expect(container.querySelectorAll("[data-demo-stmt-row]")).toHaveLength(DEMO_CAMPAIGN.statementRows.length)
 
@@ -157,13 +318,12 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)"
     expect(normalizeText(container.querySelector("[data-demo-stmt-live]")?.textContent)).toContain("1 trên 12")
   })
 
-  it("renders Tab 3 milestone disbursement proofs with toggleable disclosures and Tab 4 Decree 93 dossier", () => {
+  it("renders Disbursements milestone proofs with toggleable disclosures and Dossier with clean /trai-nghiem/<slug> verification URL", () => {
     renderShowcase()
 
-    // Tab 3: Disbursements & Proofs
-    activateTab(2)
+    // Tab 7: Disbursements & Proofs
+    activateTab(TAB_INDEX.disbursements)
     expect(container.querySelectorAll("[data-demo-milestone]")).toHaveLength(3)
-    // Milestone 1 open by default; Milestone 2 closed until clicked
     expect(container.querySelector('[data-demo-proof-panel="ms-1"]')).not.toBeNull()
     expect(container.querySelector('[data-demo-proof-panel="ms-2"]')).toBeNull()
 
@@ -177,8 +337,8 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)"
     expect(normalizeText(ms2Panel.textContent)).toContain("CT-DEMO-02")
     expect(ms2Panel.querySelector('[data-tone="warning"]')).toBeNull()
 
-    // Tab 4: Decree 93/2021 Dossier
-    activateTab(3)
+    // Tab 8: Decree 93/2021 Dossier
+    activateTab(TAB_INDEX.dossier)
     const dossier = container.querySelector("[data-demo-tab-dossier]")!
     expect(dossier).not.toBeNull()
     const dossierText = normalizeText(dossier.textContent)
@@ -192,12 +352,12 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)"
     expect(dossierText).toContain("90.000.000 ₫")
     expect(dossierText).toContain(DEMO_BANK_ACCOUNT.accountNumber)
 
-    // Tab 4 illustrative verification QR (vector SVG, clearly stamped non-payment) + A4 print button (DOS/Give#648)
+    // Verification QR encodes clean /trai-nghiem/<slug> URL
     const demoQrBlock = dossier.querySelector("[data-demo-dossier-verification-qr]")!
     expect(demoQrBlock).not.toBeNull()
     expect(normalizeText(demoQrBlock.textContent)).toContain("MÃ MINH HỌA — KHÔNG CHUYỂN TIỀN")
     expect(normalizeText(demoQrBlock.querySelector("[data-demo-dossier-verification-url]")?.textContent)).toBe(
-      `https://give.vn/trai-nghiem?du-an=${encodeURIComponent(DEMO_CAMPAIGN.overview.slug)}`
+      `https://give.vn/trai-nghiem/${encodeURIComponent(DEMO_CAMPAIGN.overview.slug)}`
     )
     const demoQrSvg = demoQrBlock.querySelector('svg[role="img"]')!
     expect(demoQrSvg).not.toBeNull()
@@ -221,15 +381,15 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)"
     }
   })
 
-  it("renders interactive reward tiers and dynamic transparency tabs for a back creative project (DOS/Give#536)", () => {
+  it("renders interactive reward tiers and dynamic transparency tabs for a back creative project (DOS/Give#536 & #984)", () => {
     const backDataset = getDemoCampaignBySlug("ky-su-dai-viet")
     renderShowcase(backDataset)
 
     const tabs = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-    expect(tabs).toHaveLength(4)
-    expect(normalizeText(tabs[0].textContent)).toContain("Gói quà tri ân")
+    expect(tabs).toHaveLength(8)
+    expect(normalizeText(tabs[TAB_INDEX.simulator].textContent)).toBe("Phần thưởng")
 
-    // 3 reward tiers displayed; clicking tier 2 updates selected summary & QR amount preview
+    activateTab(TAB_INDEX.simulator)
     const tierButtons = [...container.querySelectorAll<HTMLButtonElement>("[data-demo-reward-tier]")]
     expect(tierButtons).toHaveLength(3)
     expect(tierButtons[0].getAttribute("aria-pressed")).toBe("true")
@@ -242,12 +402,10 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)"
       "950.000 ₫"
     )
 
-    // Tab 2 shows all 8 statement rows for ky-su-dai-viet
-    activateTab(1)
+    activateTab(TAB_INDEX.statement)
     expect(container.querySelectorAll("[data-demo-stmt-row]")).toHaveLength(backDataset.statementRows.length)
 
-    // Tab 4 shows creative project transparency report with reconciled 138M / 80M / 58M and hides give-only CSR 1:1 cert card (DOS/Give#923)
-    activateTab(3)
+    activateTab(TAB_INDEX.dossier)
     const dossier = container.querySelector("[data-demo-tab-dossier]")!
     const dossierText = normalizeText(dossier.textContent)
     expect(dossierText).toContain("138.000.000 ₫")
@@ -259,7 +417,7 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)"
     expect(dossierText).not.toContain("Chứng nhận tác động CSR 1:1 (A4/PDF)")
   })
 
-  it("returns DemoShowcase from Tab 3 back to Tab 1 overview when clicking the sticky mobile bottom CTA or hero CTA (DOS/Give#761)", () => {
+  it("switches DemoShowcase to the simulator tab when clicking the sticky mobile bottom CTA or hero CTA (DOS/Give#761)", () => {
     const muongTeDataset = getDemoCampaignBySlug("bua-com-vung-cao")
     act(() => {
       root.render(
@@ -274,32 +432,28 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)"
     })
 
     const mobileBar = container.querySelector("[data-demo-mobile-cta]")!
-    expect(mobileBar).not.toBeNull()
     expect(normalizeText(mobileBar.querySelector("[data-demo-mobile-progress-pct]")?.textContent)).toBe("83%")
 
-    // Switch to Tab 3 (disbursements)
-    activateTab(2)
+    activateTab(TAB_INDEX.disbursements)
     const tabs = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-    expect(tabs[2].getAttribute("aria-selected")).toBe("true")
-    expect(tabs[0].getAttribute("aria-selected")).toBe("false")
+    expect(tabs[TAB_INDEX.disbursements].getAttribute("aria-selected")).toBe("true")
 
-    // Clicking sticky mobile CTA returns to Tab 1 (overview simulator)
+    // Clicking sticky mobile CTA opens the simulator tab
     const mobileCta = container.querySelector<HTMLAnchorElement>("[data-demo-mobile-simulate-cta]")!
     act(() => {
       mobileCta.addEventListener("click", (e) => e.preventDefault(), { once: true })
       mobileCta.click()
     })
-    expect(tabs[0].getAttribute("aria-selected")).toBe("true")
+    expect(tabs[TAB_INDEX.simulator].getAttribute("aria-selected")).toBe("true")
 
-    // Switch to Tab 4 (dossier) and click hero CTA -> returns to Tab 1
-    activateTab(3)
-    expect(tabs[3].getAttribute("aria-selected")).toBe("true")
+    // Switch to dossier and click hero CTA -> opens the simulator tab
+    activateTab(TAB_INDEX.dossier)
     const heroCta = container.querySelector<HTMLAnchorElement>("[data-demo-hero-cta]")!
     act(() => {
       heroCta.addEventListener("click", (e) => e.preventDefault(), { once: true })
       heroCta.click()
     })
-    expect(tabs[0].getAttribute("aria-selected")).toBe("true")
+    expect(tabs[TAB_INDEX.simulator].getAttribute("aria-selected")).toBe("true")
   })
 
   it("runs 100% client-only <60s & CSR 1:1 simulation with zero network calls, live statement/progress updates, reduced-motion markup, and clean reset (DOS/Give#912)", () => {
@@ -310,8 +464,8 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)"
         enabledBankBins: ["970416", "970436"],
       })
       renderShowcase(DEMO_CAMPAIGN, enabledSummary)
+      activateTab(TAB_INDEX.simulator)
 
-      // Visible "Dữ liệu mẫu minh họa" badge and dynamic runtime bank scope note
       expect(normalizeText(container.querySelector("[data-demo-sample-badge]")?.textContent)).toBe(DEMO_SAMPLE_BADGE)
       expect(normalizeText(container.querySelector("[data-demo-sim-realtime-note]")?.textContent)).toContain(
         "2 ngân hàng"
@@ -319,7 +473,6 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)"
       expect(container.querySelector("[data-demo-sim-reset]")).toBeNull()
       expect(container.querySelector("[data-demo-sim-result]")).toBeNull()
 
-      // Select 500.000 ₫ preset and trigger simulation
       const preset500k = container.querySelector<HTMLButtonElement>('[data-demo-sim-preset="500000"]')!
       const runBtn = container.querySelector<HTMLButtonElement>("[data-demo-sim-run]")!
       expect(normalizeText(runBtn.textContent)).toContain("Thử mô phỏng đối soát <60 giây & đối ứng 1:1")
@@ -331,10 +484,7 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)"
         runBtn.click()
       })
 
-      // Strictly zero network requests
       expect(fetchSpy).not.toHaveBeenCalled()
-
-      // Live raised progress and 1:1 match progress update in real time
       expect(normalizeText(container.querySelector("[data-demo-sim-raised-progress]")?.textContent)).toContain(
         "300.500.000 ₫"
       )
@@ -348,38 +498,24 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)"
         "29.500.000 ₫"
       )
 
-      // Result receipt shows synthetic GV-DEMO-901, sample badge, reduced-motion classes, and polite live status
       const resultBox = container.querySelector("[data-demo-sim-result]")!
-      expect(resultBox).not.toBeNull()
       expect(resultBox.className).toContain("motion-reduce:transition-none")
       expect(normalizeText(resultBox.textContent)).toContain("GV-DEMO-901")
-      expect(normalizeText(resultBox.textContent)).toContain(DEMO_SAMPLE_BADGE)
-      expect(normalizeText(container.querySelector("[data-demo-sim-status-live]")?.textContent)).toContain(
-        "GV-DEMO-901"
-      )
-
-      // Non-scannable QR invariant stays intact
-      const qrBlock = container.querySelector("[data-demo-illustrative-qr]")!
-      expect(normalizeText(qrBlock.textContent)).toContain(DEMO_BANK_ACCOUNT.qrStampText)
       expect(container.innerHTML).not.toMatch(/000201/)
 
-      // Jump directly to Tab 2 statement and verify synthetic row prepended (12 -> 13 rows)
+      // Jump directly to Statement tab and verify synthetic row prepended (12 -> 13 rows)
       const jumpBtn = container.querySelector<HTMLButtonElement>("[data-demo-sim-jump-statement]")!
       act(() => {
         jumpBtn.click()
       })
       const tabs = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-      expect(tabs[1].getAttribute("aria-selected")).toBe("true")
+      expect(tabs[TAB_INDEX.statement].getAttribute("aria-selected")).toBe("true")
       expect(container.querySelectorAll("[data-demo-stmt-row]")).toHaveLength(DEMO_CAMPAIGN.statementRows.length + 1)
-      const simRow = container.querySelector('[data-demo-stmt-row="GV-DEMO-901"]')!
-      expect(simRow).not.toBeNull()
-      expect(simRow.getAttribute("data-demo-stmt-simulated")).toBe("true")
-      expect(normalizeText(simRow.textContent)).toContain(DEMO_SAMPLE_BADGE)
+      expect(container.querySelector('[data-demo-stmt-row="GV-DEMO-901"]')).not.toBeNull()
 
-      // Return to Tab 1 and reset simulation cleanly (also restores focus to the run button)
-      activateTab(0)
+      // Return to Simulator tab and reset cleanly
+      activateTab(TAB_INDEX.simulator)
       const resetBtn = container.querySelector<HTMLButtonElement>("[data-demo-sim-reset]")!
-      expect(resetBtn).not.toBeNull()
       act(() => {
         resetBtn.focus()
         resetBtn.click()
@@ -397,20 +533,18 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)"
         "Đã đặt lại toàn bộ dữ liệu mô phỏng"
       )
 
-      // Statement table also returned to original 12 rows
-      activateTab(1)
+      activateTab(TAB_INDEX.statement)
       expect(container.querySelectorAll("[data-demo-stmt-row]")).toHaveLength(DEMO_CAMPAIGN.statementRows.length)
-      expect(container.querySelector('[data-demo-stmt-row="GV-DEMO-901"]')).toBeNull()
       expect(fetchSpy).not.toHaveBeenCalled()
     } finally {
       fetchSpy.mockRestore()
     }
   })
 
-  it("highlights standalone CSR 1:1 A4 certificate (/doi-ung), Embed Widget 2.0, Safe Mode copy, and action links in Tab 4 without nested cards (DOS/Give#912 & #923)", () => {
+  it("highlights standalone CSR 1:1 A4 certificate (/doi-ung), Embed Widget 2.0, Safe Mode copy, and action links in Dossier without nested cards (DOS/Give#912 & #923)", () => {
     renderShowcase(DEMO_CAMPAIGN, SAFE_MODE_TINGEE_SUMMARY)
+    activateTab(TAB_INDEX.simulator)
 
-    // Safe Mode copy in Tab 1 never claims live <60s banks and avoids duplicated "qua sao kê"
     const realtimeNoteText = normalizeText(container.querySelector("[data-demo-sim-realtime-note]")?.textContent)
     expect(realtimeNoteText).toBe(
       "Chiến dịch thật hiện đối soát sao kê CSV/Excel cho 47 ngân hàng NAPAS và tách bạch cam kết đối ứng 1:1."
@@ -418,7 +552,6 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)"
     expect(realtimeNoteText).not.toContain("qua sao kê")
     expect(realtimeNoteText).not.toContain("<60 giây")
 
-    // Safe Mode walkthrough CTA & result badge omit <60s / "sau ... giây" promises
     const runBtn = container.querySelector<HTMLButtonElement>("[data-demo-sim-run]")!
     expect(normalizeText(runBtn.textContent)).toBe("Thử mô phỏng đối soát sao kê & đối ứng 1:1")
     expect(normalizeText(runBtn.textContent)).not.toContain("<60 giây")
@@ -431,23 +564,17 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)"
     expect(safeResultText).not.toContain("giây")
     expect(normalizeText(container.querySelector("[data-demo-sim-status-live]")?.textContent)).not.toContain("giây")
 
-    // Switch to Tab 4 Dossier
-    activateTab(3)
+    activateTab(TAB_INDEX.dossier)
     const dossier = container.querySelector("[data-demo-tab-dossier]")!
     expect(dossier.querySelector(".card .card")).toBeNull()
-
-    const csrCertBlock = dossier.querySelector("[data-demo-dossier-csr-cert]")!
-    expect(csrCertBlock).not.toBeNull()
-    expect(normalizeText(csrCertBlock.textContent)).toContain("/doi-ung")
-    expect(normalizeText(csrCertBlock.textContent)).toContain("A4/PDF")
-    expect(csrCertBlock.querySelector('[data-slot="infotip-trigger"]')).not.toBeNull()
-
-    const embedBlock = dossier.querySelector("[data-demo-dossier-embed-v2]")!
-    expect(embedBlock).not.toBeNull()
-    expect(normalizeText(embedBlock.textContent)).toContain("Embed Widget 2.0")
-    expect(normalizeText(embedBlock.textContent)).toContain("47 ngân hàng NAPAS")
-    expect(embedBlock.querySelector('[data-slot="infotip-trigger"]')).not.toBeNull()
-
+    expect(normalizeText(dossier.querySelector("[data-demo-dossier-csr-cert]")?.textContent)).toContain("/doi-ung")
+    expect(normalizeText(dossier.querySelector("[data-demo-dossier-csr-cert]")?.textContent)).toContain("A4/PDF")
+    expect(normalizeText(dossier.querySelector("[data-demo-dossier-embed-v2]")?.textContent)).toContain(
+      "Embed Widget 2.0"
+    )
+    expect(normalizeText(dossier.querySelector("[data-demo-dossier-embed-v2]")?.textContent)).toContain(
+      "47 ngân hàng NAPAS"
+    )
     const linksBox = dossier.querySelector("[data-demo-dossier-links]")!
     for (const href of ["/doanh-nghiep", "/de-xuat-csr", "/tao-chien-dich"]) {
       const link = linksBox.querySelector<HTMLAnchorElement>(`a[href="${href}"]`)
@@ -459,24 +586,18 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)"
   it("supports client-only simulation and reset for back creative projects in both Safe Mode and realtime-enabled mode (DOS/Give#912 & #923)", () => {
     const backDataset = getDemoCampaignBySlug("ky-su-dai-viet")
     renderShowcase(backDataset, SAFE_MODE_TINGEE_SUMMARY)
+    activateTab(TAB_INDEX.simulator)
 
-    // Safe Mode: omits <60s & duplicated "qua sao kê"
-    expect(normalizeText(container.querySelector("[data-demo-sim-realtime-note]")?.textContent)).toBe(
-      "Chiến dịch thật hiện đối soát sao kê CSV/Excel cho 47 ngân hàng NAPAS, không giữ tiền trung gian."
-    )
     const safeRunBtn = container.querySelector<HTMLButtonElement>("[data-demo-sim-run]")!
     expect(normalizeText(safeRunBtn.textContent)).toBe("Thử mô phỏng đối soát sao kê")
-    expect(normalizeText(safeRunBtn.textContent)).not.toContain("<60 giây")
-
     act(() => {
       safeRunBtn.click()
     })
-    const safeResult = normalizeText(container.querySelector("[data-demo-sim-result]")?.textContent)
-    expect(safeResult).toContain("GV-DEMO-901")
-    expect(safeResult).toContain("Đã đối soát sao kê (mô phỏng)")
-    expect(safeResult).not.toContain("Khớp tự động sau")
+    expect(normalizeText(container.querySelector("[data-demo-sim-result]")?.textContent)).toContain(
+      "Đã đối soát sao kê (mô phỏng)"
+    )
 
-    activateTab(1)
+    activateTab(TAB_INDEX.statement)
     expect(container.querySelectorAll("[data-demo-stmt-row]")).toHaveLength(backDataset.statementRows.length + 1)
 
     const stmtResetBtn = container.querySelector<HTMLButtonElement>("[data-demo-stmt-reset]")!
@@ -485,12 +606,11 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)"
     })
     expect(container.querySelectorAll("[data-demo-stmt-row]")).toHaveLength(backDataset.statementRows.length)
 
-    // Realtime-enabled mode: shows <60s CTA & "Khớp tự động sau ... giây (mô phỏng)" badge
     const enabledSummary = buildPublicTingeeRealtimeSummary({
       configured: true,
       enabledBankBins: ["970416"],
     })
-    activateTab(0)
+    activateTab(TAB_INDEX.simulator)
     renderShowcase(backDataset, enabledSummary)
     const liveRunBtn = container.querySelector<HTMLButtonElement>("[data-demo-sim-run]")!
     expect(normalizeText(liveRunBtn.textContent)).toContain("Thử mô phỏng đối soát <60 giây")

@@ -19,15 +19,18 @@ import {
   reconcileReceiptWithTransaction,
   type DetectedPiiRiskItem,
   type DisbursementAiCheckResponse,
+  type DisbursementAiConfidence,
   type DisbursementAiErrorCode,
   type DisbursementAiEvidenceKind,
   type DisbursementAiMimeType,
   type DisbursementAiSuggestedCategory,
   type PiiRiskKind,
 } from "@/lib/disbursement-receipt"
+import { evaluateReceiptValidity } from "@/lib/dosafe-doc-forgery"
 import { getOutgoing, type OutgoingWithState } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
 import { redactPiiForLlm } from "@/server/ai-screening"
+import { detectDosafeDocForgery } from "@/server/ai-screening/dosafe-client"
 import { scrubReturnedTextPii } from "@/server/campaign-preflight/preflight-service"
 import { isSessionRejected } from "@/server/contributions"
 import {
@@ -445,6 +448,15 @@ export interface DisbursementAiCheckInput {
   transactionId: string
   bytes: Uint8Array
   mimeType: DisbursementAiMimeType
+  filename?: string
+}
+
+export interface DisbursementVisionReaderContext {
+  campaign: CampaignWithRefs
+  tx: OutgoingWithState
+  milestones: readonly Milestone[]
+  bytes: Uint8Array
+  mimeType: DisbursementAiMimeType
 }
 
 export interface DisbursementAiCheckDeps {
@@ -453,6 +465,15 @@ export interface DisbursementAiCheckDeps {
   env?: Readonly<Record<string, string | undefined>>
   rateLimitStore?: AiRateLimitStore
   nowMs?: number
+  /** Optional DOSafe forgery detector override for tests. */
+  detectForgeryImpl?: typeof detectDosafeDocForgery
+  /** Optional Vision OCR reader; when omitted, zero Vercel AI Gateway calls are made ($0 spend). */
+  visionReaderImpl?: (ctx: DisbursementVisionReaderContext) => Promise<DisbursementVisionModelOutput | null>
+  /** Optional milestones supplied when `visionReaderImpl` is active. */
+  milestones?: readonly Milestone[]
+  fetchImpl?: typeof fetch
+  dosafeBaseUrlOverride?: string
+  signal?: AbortSignal
 }
 
 export type DisbursementAiCheckServiceResult =
@@ -465,8 +486,14 @@ export type DisbursementAiCheckServiceResult =
       retryAfterSeconds?: number
     }
 
+function resolveDosafeConfidence(verdict: "PASS" | "REVIEW" | "REJECT", finalScore: number): DisbursementAiConfidence {
+  if (verdict === "PASS" && finalScore <= 0.25) return "high"
+  if (verdict === "REJECT" || finalScore >= 0.7) return "low"
+  return "medium"
+}
+
 /**
- * Ephemeral in-RAM disbursement receipt AI check orchestrator:
+ * Ephemeral in-RAM disbursement receipt authenticity & AI check orchestrator:
  * 1. Exclusively uses `dbAs(session.accessToken)` under RLS (ZERO `dbService()`).
  * 2. Enforces strict owner-only access (`campaign.organizer_id === session.user.id`):
  *    non-owners and `#264` co-organizer editors receive `403` before reading
@@ -474,12 +501,11 @@ export type DisbursementAiCheckServiceResult =
  * 3. Rejects missing transactions (`404`) and bank-returned transactions (`400`).
  * 4. Enforces durable per-user HMAC + global daily quota strictly AFTER PostgREST
  *    verifies the JWT & campaign ownership.
- * 5. Vercel AI Gateway vision calls are intentionally disabled (owner decision
- *    2026-12-15, DOS/Give#718 — `$0` Vercel AI spend): returns a clean `503`
- *    `AI_UNAVAILABLE` response guiding the organizer to use the 100% browser-local
- *    PII redaction tool and manual disbursement entry until DOS Claw vision is
- *    explicitly integrated.
- * 6. Zero external AI calls, zero DB/storage writes, zero logging of image bytes or raw PII.
+ * 5. Runs DOSafe `POST /v1/dosafe/detect-doc-forgery` (DOS/Give#985) in parallel
+ *    with any configured Vision reader — and still delivers full DOSafe
+ *    authenticity + validity screening with `$0` Vercel AI Gateway spend when
+ *    Vision OCR is disabled (DOS/Give#718).
+ * 6. Zero DB/storage writes, zero logging of raw image bytes or raw PII.
  */
 export async function runDisbursementReceiptAiCheck(
   input: DisbursementAiCheckInput,
@@ -558,7 +584,101 @@ export async function runDisbursementReceiptAiCheck(
     }
   }
 
-  // 4. Return graceful 503 with browser-local redaction & manual-entry guidance
-  //    (zero Vercel AI Gateway calls, DOS/Give#718).
+  // 4. Run DOSafe document-forgery screening in parallel with any configured
+  //    Vision OCR reader. Zero Vercel AI Gateway calls are made when
+  //    `visionReaderImpl` is absent (DOS/Give#718 — $0 Vercel AI spend).
+  const detectForgery = deps.detectForgeryImpl ?? detectDosafeDocForgery
+  const milestones = deps.milestones ?? []
+
+  const forgeryPromise = detectForgery(
+    {
+      bytes: input.bytes,
+      filename: input.filename || "disbursement-receipt",
+      mimeType: input.mimeType,
+    },
+    {
+      clientIdSeed: session.user.id,
+      fetchImpl: deps.fetchImpl,
+      baseUrlOverride: deps.dosafeBaseUrlOverride ?? env.DOSAFE_API_BASE_URL,
+      signal: deps.signal,
+    }
+  ).catch(() => ({ status: "unavailable" as const }))
+
+  const visionPromise: Promise<DisbursementVisionModelOutput | null> = deps.visionReaderImpl
+    ? deps
+        .visionReaderImpl({
+          campaign,
+          tx,
+          milestones,
+          bytes: input.bytes,
+          mimeType: input.mimeType,
+        })
+        .catch(() => null)
+    : Promise.resolve(null)
+
+  const [forgeryCall, visionOutput] = await Promise.all([forgeryPromise, visionPromise])
+
+  const normalizedAsset = (tx.asset ?? "VND").trim().toUpperCase()
+  const forgeryCheck = evaluateReceiptValidity({
+    serviceStatus: forgeryCall.status,
+    dosafe: forgeryCall.status === "ok" ? forgeryCall.result : null,
+    expectedAmountVnd: normalizedAsset === "VND" ? tx.amount : null,
+    expectedDateIso: tx.booked_at,
+    nowMs,
+  })
+
+  if (visionOutput) {
+    const normalized = normalizeDisbursementAiOutput(visionOutput, tx, milestones, nowMs)
+    return {
+      ok: true,
+      data: {
+        ...normalized,
+        forgeryCheck,
+      },
+    }
+  }
+
+  if (forgeryCall.status === "ok") {
+    const dosafe = forgeryCall.result
+    const { reconciliation, dateReconciliation } = reconcileReceiptWithTransaction({
+      txAmountVnd: tx.amount,
+      txAsset: tx.asset,
+      txBookedAt: tx.booked_at,
+      receiptAmountVnd: dosafe.extractedHints.amountVnd,
+      receiptDateIso: dosafe.extractedHints.dateVn,
+    })
+
+    return {
+      ok: true,
+      data: {
+        ok: true,
+        reconciliation,
+        dateReconciliation,
+        piiRisks: [],
+        suggestedCategory: null,
+        suggestedEvidenceKind: null,
+        suggestedMilestoneId: null,
+        suggestedPurposeVi: null,
+        suggestedRecipientVi: null,
+        summaryVi: forgeryCheck.summaryVi,
+        confidence: resolveDosafeConfidence(dosafe.verdict, dosafe.finalScore),
+        disclaimerVi: DISBURSEMENT_AI_DISCLAIMER_VI,
+        checkedAt: new Date(nowMs).toISOString(),
+        forgeryCheck,
+      },
+    }
+  }
+
+  if (forgeryCall.status === "rate_limited") {
+    return {
+      ok: false,
+      status: 503,
+      code: "AI_UNAVAILABLE",
+      error:
+        "Dịch vụ xác thực chứng từ DOSafe đang tạm quá tải. Vui lòng thử lại sau ít phút; công cụ che thông tin cá nhân trên trình duyệt vẫn luôn sẵn sàng.",
+      retryAfterSeconds: 60,
+    }
+  }
+
   return { ok: false, status: 503, code: "AI_UNAVAILABLE", error: AI_UNAVAILABLE_MESSAGE_VI }
 }

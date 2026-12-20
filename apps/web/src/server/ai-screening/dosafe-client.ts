@@ -9,9 +9,18 @@ import {
   maskPhoneForDisplay,
   type DosafeEntityVerdict,
 } from "@/lib/ai-screening/types"
+import {
+  DOSAFE_DOC_FORGERY_ALLOWED_MIMES,
+  DOSAFE_DOC_FORGERY_MAX_BYTES,
+  parseDosafeDocForgeryResponse,
+  type DosafeDocForgeryResult,
+} from "@/lib/dosafe-doc-forgery"
+import { detectImageType } from "@/lib/media"
 
 export const DEFAULT_DOSAFE_API_BASE_URL = "https://api.dos.ai/v1/dosafe"
 export const DOSAFE_TIMEOUT_MS = 4_500
+/** Extended timeout for VLM cold start on `POST /detect-doc-forgery`. */
+export const DOSAFE_DOC_FORGERY_TIMEOUT_MS = 45_000
 
 const ALLOWED_DOSAFE_HOST_RE = /^(?:[a-z0-9-]+\.)?dos\.ai$/i
 
@@ -317,4 +326,107 @@ export async function checkDosafeUrl(url: string, opts: DosafeCheckOptions = {})
   }
 
   return postDosafeJson("/url-check", { url: parsed.toString() }, "url", parsed.toString(), opts)
+}
+
+export interface DosafeDocForgeryInput {
+  bytes: Uint8Array
+  filename: string
+  mimeType: string
+}
+
+export interface DosafeDocForgeryOptions {
+  clientIdSeed?: string
+  timeoutMs?: number
+  baseUrlOverride?: string
+  fetchImpl?: typeof fetch
+  signal?: AbortSignal
+}
+
+export type DosafeDocForgeryCallResult =
+  { status: "ok"; result: DosafeDocForgeryResult } | { status: "rate_limited" | "unavailable" | "skipped" }
+
+function sanitizeUploadFilename(rawFilename: string, ext: string): string {
+  const base = rawFilename
+    .replace(/^.*[\\/]/, "")
+    .replace(/\.[^.]+$/, "")
+    .replace(/[^a-zA-Z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48)
+  return `${base || "receipt"}.${ext}`
+}
+
+/**
+ * Sends a receipt or bank voucher image to `POST ${baseUrl}/detect-doc-forgery`
+ * as `multipart/form-data` (field `file`).
+ *
+ * Security & resilience invariants:
+ * - Validates image size (`1..10 MB`) and JPEG/PNG/WebP magic bytes BEFORE any
+ *   outbound request (`skipped` on invalid/oversized payloads).
+ * - Enforces strict `https://*.dos.ai` SSRF allowlist via `resolveDosafeBaseUrl`.
+ * - Never logs raw image bytes or API keys; never throws unhandled exceptions.
+ */
+export async function detectDosafeDocForgery(
+  input: DosafeDocForgeryInput,
+  options: DosafeDocForgeryOptions = {}
+): Promise<DosafeDocForgeryCallResult> {
+  if (!input.bytes || input.bytes.byteLength < 1 || input.bytes.byteLength > DOSAFE_DOC_FORGERY_MAX_BYTES) {
+    return { status: "skipped" }
+  }
+
+  const detected = detectImageType(input.bytes)
+  if (!detected || !(DOSAFE_DOC_FORGERY_ALLOWED_MIMES as readonly string[]).includes(detected.mime)) {
+    return { status: "skipped" }
+  }
+
+  const baseUrl = resolveDosafeBaseUrl(options.baseUrlOverride)
+  if (!baseUrl) {
+    return { status: "unavailable" }
+  }
+
+  const fetchFn = options.fetchImpl ?? fetch
+  const timeoutMs =
+    typeof options.timeoutMs === "number" && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+      ? options.timeoutMs
+      : DOSAFE_DOC_FORGERY_TIMEOUT_MS
+
+  const timeoutSignal = AbortSignal.timeout(timeoutMs)
+  const signal = options.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal
+
+  const safeBytes = new Uint8Array(input.bytes.byteLength)
+  safeBytes.set(input.bytes)
+  const formData = new FormData()
+  formData.append(
+    "file",
+    new Blob([safeBytes], { type: detected.mime }),
+    sanitizeUploadFilename(input.filename || "receipt", detected.ext)
+  )
+
+  try {
+    const res = await fetchFn(`${baseUrl}/detect-doc-forgery`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        ...buildDosafeAuthHeaders(options.clientIdSeed),
+      },
+      body: formData,
+      signal,
+    })
+
+    if (res.status === 429) {
+      return { status: "rate_limited" }
+    }
+    if (!res.ok) {
+      return { status: "unavailable" }
+    }
+
+    const json: unknown = await res.json()
+    const parsed = parseDosafeDocForgeryResponse(json)
+    if (!parsed) {
+      return { status: "unavailable" }
+    }
+
+    return { status: "ok", result: parsed }
+  } catch {
+    return { status: "unavailable" }
+  }
 }

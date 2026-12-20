@@ -3,6 +3,18 @@
 import Link from "next/link"
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 
+import { DemoCommentsPanel } from "@/components/demo/DemoCommentsPanel"
+import {
+  DEMO_OPEN_SIMULATOR_EVENT,
+  DEMO_SIM_ROWS_EVENT,
+  DEMO_SWITCH_TAB_EVENT,
+  dispatchDemoSimRows,
+  type DemoSwitchTabDetail,
+  type DemoTabValue,
+} from "@/components/demo/demo-events"
+import { DemoFaqPanel } from "@/components/demo/DemoFaqPanel"
+import { DemoStoryPanel } from "@/components/demo/DemoStoryPanel"
+import { DemoUpdatesPanel } from "@/components/demo/DemoUpdatesPanel"
 import { ProgressBar } from "@/components/ProgressBar"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { Button, ButtonLink } from "@/components/ui/Button"
@@ -37,6 +49,7 @@ import {
   DEMO_SAMPLE_BADGE,
   DEMO_STATEMENT_FILTERS,
   DEMO_ZERO_CUSTODY_NOTE,
+  demoCampaignHref,
   filterDemoStatementRows,
   simulateDemoContribution,
   type DemoCampaignDataset,
@@ -52,9 +65,41 @@ import { cn } from "@/lib/utils"
 
 export const DEMO_SIMULATOR_PRESETS = [100_000, 200_000, 500_000, 1_000_000] as const
 
-export const DEMO_OPEN_SIMULATOR_EVENT = "give:demo-open-simulator"
+export { DEMO_OPEN_SIMULATOR_EVENT, DEMO_SIM_ROWS_EVENT, DEMO_SWITCH_TAB_EVENT }
 
-type DemoTabValue = "overview" | "statement" | "disbursements" | "dossier"
+const VALID_DEMO_TABS = new Set<DemoTabValue>([
+  "story",
+  "simulator",
+  "updates",
+  "faqs",
+  "comments",
+  "statement",
+  "disbursements",
+  "dossier",
+])
+
+function resolveTabFromHash(hash: string): DemoTabValue | null {
+  switch (hash) {
+    case "#mo-phong-ung-ho":
+      return "simulator"
+    case "#cap-nhat":
+      return "updates"
+    case "#hoi-dap":
+      return "faqs"
+    case "#binh-luan":
+      return "comments"
+    case "#sao-ke":
+      return "statement"
+    case "#giai-ngan":
+      return "disbursements"
+    case "#ho-so-nd93":
+      return "dossier"
+    case "#cau-chuyen":
+      return "story"
+    default:
+      return null
+  }
+}
 
 const FOCUS_RING_PILL = [
   "outline-none focus:outline-none",
@@ -174,19 +219,21 @@ export interface DemoShowcaseProps {
 }
 
 /**
- * Interactive 4-tab 60-second transparency showcase for `/trai-nghiem` (DOS/Give#520, #536 & #912).
+ * Interactive Kickstarter + GoFundMe campaign showcase for `/trai-nghiem/[slug]`
+ * (DOS/Give#520, #536, #912 & #984).
  *
- * Supports both `give` charity campaigns (client-only <60s auto-reconcile & CSR 1:1
- * walkthrough + Decree 93 dossier + CSR A4 certificate / Embed Widget 2.0 highlights)
- * and `back` creative reward projects (interactive reward tier preview + production
- * milestones + transparency report).
+ * Defaults to the editorial `Câu chuyện` (Story + Sticky TOC) tab so each of
+ * the 6 sample projects opens with distinct, rich domain content while keeping
+ * the 60-second transparency simulator, VietQR preview, updates, FAQs,
+ * community comments, reconciled statement, milestone proofs, and Decree 93
+ * dossier one click away.
  */
 export function DemoShowcase({
   dataset = DEMO_CAMPAIGN,
   realtimeSummary = SAFE_MODE_TINGEE_SUMMARY,
 }: DemoShowcaseProps) {
   const uid = useId()
-  const [activeTab, setActiveTab] = useState<DemoTabValue>("overview")
+  const [activeTab, setActiveTab] = useState<DemoTabValue>("story")
 
   // 100% client-only in-memory simulation state (zero network calls, synthetic GV-DEMO-9xx only)
   const [simState, setSimState] = useState<DemoSimulationState>(() => createInitialDemoSimulationState(dataset))
@@ -199,13 +246,23 @@ export function DemoShowcase({
     [simState, dataset]
   )
   const { overview, simulatorMatch, statementRows, entries: simEntries } = activeSimState
-  const { bankAccount, fulfilledSponsorMatch, rewardTiers, milestones, dossier } = dataset
+  const {
+    bankAccount,
+    fulfilledSponsorMatch,
+    rewardTiers,
+    milestones,
+    dossier,
+    storySections,
+    updates,
+    faqs,
+    comments,
+  } = dataset
   const isBack = overview.type === "back"
   const latestSimEntry = simEntries[0] ?? null
   const hasSimulated = simEntries.length > 0
   const reachedSimLimit = simEntries.length >= DEMO_MAX_SIMULATED_STEPS
   const realtimeBreakdownSuffix = realtimeSummary.breakdownSummary ? ` (${realtimeSummary.breakdownSummary})` : ""
-  const demoVerificationUrl = `https://give.vn/trai-nghiem?du-an=${encodeURIComponent(overview.slug)}`
+  const demoVerificationUrl = `https://give.vn${demoCampaignHref(overview.slug)}`
   const demoVerificationQr = useMemo(() => buildVerificationQrSvgData(demoVerificationUrl), [demoVerificationUrl])
 
   // Tab 1 (give): Interactive 1:1 CSR impact simulator state
@@ -249,25 +306,59 @@ export function DemoShowcase({
   const filterGroupId = `${uid}-stmt-filters`
 
   useEffect(() => {
+    dispatchDemoSimRows(overview.slug, statementRows)
+  }, [overview.slug, statementRows])
+
+  useEffect(() => {
+    let cancelled = false
+
+    const scrollToShowcaseIfPresent = () => {
+      const target = document.getElementById("trai-nghiem")
+      if (target && typeof target.scrollIntoView === "function") {
+        target.scrollIntoView({ behavior: "auto", block: "start" })
+      }
+    }
+
+    const initialTab = resolveTabFromHash(window.location.hash)
+    if (initialTab) {
+      queueMicrotask(() => {
+        if (cancelled) return
+        setActiveTab(initialTab)
+        scrollToShowcaseIfPresent()
+      })
+    }
+
     const openSimulator = () => {
-      setActiveTab("overview")
+      setActiveTab("simulator")
+    }
+    const onSwitchTab = (event: Event) => {
+      const customEvent = event as CustomEvent<DemoSwitchTabDetail>
+      const requestedTab = customEvent.detail?.tab
+      if (requestedTab && VALID_DEMO_TABS.has(requestedTab)) {
+        setActiveTab(requestedTab)
+      }
     }
     const onHashChange = () => {
-      if (window.location.hash === "#trai-nghiem" || window.location.hash === "#mo-phong-ung-ho") {
-        setActiveTab("overview")
+      const nextTab = resolveTabFromHash(window.location.hash)
+      if (nextTab) {
+        setActiveTab(nextTab)
+        scrollToShowcaseIfPresent()
       }
     }
     const onDocumentClick = (event: MouseEvent) => {
       const target = event.target
       if (target instanceof Element && target.closest("[data-demo-hero-cta]")) {
-        setActiveTab("overview")
+        setActiveTab("simulator")
       }
     }
     window.addEventListener(DEMO_OPEN_SIMULATOR_EVENT, openSimulator)
+    window.addEventListener(DEMO_SWITCH_TAB_EVENT, onSwitchTab)
     window.addEventListener("hashchange", onHashChange)
     document.addEventListener("click", onDocumentClick)
     return () => {
+      cancelled = true
       window.removeEventListener(DEMO_OPEN_SIMULATOR_EVENT, openSimulator)
+      window.removeEventListener(DEMO_SWITCH_TAB_EVENT, onSwitchTab)
       window.removeEventListener("hashchange", onHashChange)
       document.removeEventListener("click", onDocumentClick)
     }
@@ -327,22 +418,27 @@ export function DemoShowcase({
         <ScrollRow fadeClassName="bottom-px" className="[&>*]:min-w-full [&>*]:shrink-0">
           <ClientTabsList
             data-demo-tabs-list
-            aria-label="Các phần trải nghiệm minh bạch"
+            aria-label="Các phần trải nghiệm và hồ sơ dự án mẫu"
             className="mx-0 overflow-x-visible px-1"
           >
-            <ClientTabsTrigger value="overview">
-              {isBack ? "Gói quà tri ân & VietQR" : "Tổng quan & Đối ứng 1:1"}
-            </ClientTabsTrigger>
-            <ClientTabsTrigger value="statement">Sao kê đối soát tức thì</ClientTabsTrigger>
+            <ClientTabsTrigger value="story">Câu chuyện</ClientTabsTrigger>
+            <ClientTabsTrigger value="simulator">{isBack ? "Phần thưởng" : "Đối ứng 1:1 & VietQR"}</ClientTabsTrigger>
+            <ClientTabsTrigger value="updates">Cập nhật ({updates.length})</ClientTabsTrigger>
+            <ClientTabsTrigger value="faqs">Hỏi đáp ({faqs.length})</ClientTabsTrigger>
+            <ClientTabsTrigger value="comments">Bình luận ({comments.length})</ClientTabsTrigger>
+            <ClientTabsTrigger value="statement">Sao kê &amp; Đối soát</ClientTabsTrigger>
             <ClientTabsTrigger value="disbursements">Giải ngân &amp; Chứng từ</ClientTabsTrigger>
-            <ClientTabsTrigger value="dossier">
-              {isBack ? "Báo cáo minh bạch dự án" : "Hồ sơ Nghị định 93/2021"}
-            </ClientTabsTrigger>
+            <ClientTabsTrigger value="dossier">{isBack ? "Báo cáo minh bạch" : "Hồ sơ NĐ 93"}</ClientTabsTrigger>
           </ClientTabsList>
         </ScrollRow>
 
-        {/* TAB 1: Overview (CSR 1:1 Simulator for give OR Reward Tiers for back) + Illustrative VietQR */}
-        <ClientTabsContent value="overview">
+        {/* TAB 1 (DEFAULT): Long-form Editorial Story + Desktop Sticky TOC */}
+        <ClientTabsContent value="story">
+          <DemoStoryPanel isBack={isBack} sections={storySections} onOpenSimulator={() => setActiveTab("simulator")} />
+        </ClientTabsContent>
+
+        {/* TAB 2: Interactive CSR 1:1 Simulator / Reward Tiers + Illustrative VietQR */}
+        <ClientTabsContent value="simulator">
           <div className="grid gap-6 lg:grid-cols-12">
             {isBack ? (
               /* Left column (7/12): Back Creative Project Reward Tiers */
@@ -977,7 +1073,22 @@ export function DemoShowcase({
           </div>
         </ClientTabsContent>
 
-        {/* TAB 2: Instant Bank-Statement Reconciliation Filter */}
+        {/* TAB 3: Timestamped Organizer Updates + All Updates Modal */}
+        <ClientTabsContent value="updates">
+          <DemoUpdatesPanel projectTitle={overview.title} isBack={isBack} updates={updates} />
+        </ClientTabsContent>
+
+        {/* TAB 4: Project-Specific Vietnamese FAQs (Radix Accordion) */}
+        <ClientTabsContent value="faqs">
+          <DemoFaqPanel projectTitle={overview.title} faqs={faqs} />
+        </ClientTabsContent>
+
+        {/* TAB 5: Community Comments, Wishes & Verified Organizer Replies */}
+        <ClientTabsContent value="comments">
+          <DemoCommentsPanel isBack={isBack} comments={comments} />
+        </ClientTabsContent>
+
+        {/* TAB 6: Instant Bank-Statement Reconciliation Filter */}
         <ClientTabsContent value="statement">
           <div className="space-y-6" data-demo-tab-statement>
             <div className="space-y-4">

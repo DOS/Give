@@ -160,6 +160,118 @@ describe("CampaignUpdatesList (DOS/Give#377)", () => {
     )
     const doc = new DOMParser().parseFromString(html, "text/html")
     expect(doc.querySelector("button")).toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich/xay-truong/cap-nhat"]')).toBeNull()
+  })
+
+  it("shows 'Mới nhất' badge on the latest update and renders quick-view modal trigger + hub link (DOS/Give#986)", () => {
+    const html = renderToStaticMarkup(
+      createElement(CampaignUpdatesList, {
+        updates: [UNLOCKED_BACKERS_UPDATE, PUBLIC_UPDATE],
+        slug: "xay-truong",
+        campaignType: "give",
+        signedIn: true,
+        loginHref: "/auth/login",
+        supportHref: "#ung-ho",
+      })
+    )
+    const doc = new DOMParser().parseFromString(html, "text/html")
+    expect(doc.getElementById(`cap-nhat-${BACKERS_ID}`)?.textContent).toContain("Mới nhất")
+    expect(doc.getElementById(`cap-nhat-${PUBLIC_ID}`)?.textContent).not.toContain("Mới nhất")
+    expect(doc.querySelector('[data-slot="campaign-updates-toolbar"] button')?.textContent).toBe(
+      "Xem tất cả cập nhật (2)"
+    )
+    expect(doc.querySelector('a[href="/chien-dich/xay-truong/cap-nhat"]')?.textContent).toContain(
+      "Trang hành trình & cập nhật"
+    )
+  })
+})
+
+describe("CampaignUpdatesModal quick-view dialog (DOS/Give#986)", () => {
+  let container: HTMLDivElement
+  let root: Root
+
+  beforeEach(() => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    container = document.createElement("div")
+    document.body.append(container)
+    root = createRoot(container)
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+  })
+
+  it("opens Radix Dialog with 'Mới nhất' badge, expandable long updates ('Đọc thêm'/'Thu gọn'), intact locked teasers, and Escape dismiss", () => {
+    const longBody = "Đoạn báo cáo tiến độ thi công chi tiết tại điểm trường Bản Mây. ".repeat(8).trim()
+    const longUpdate: ViewerCampaignUpdate = {
+      ...PUBLIC_UPDATE,
+      id: "3770a000-0000-4000-8000-000000000009",
+      title: "Báo cáo dài tuần 4",
+      body: longBody,
+      published_at: "2026-12-10T08:00:00.000Z",
+    }
+
+    act(() => {
+      root.render(
+        createElement(CampaignUpdatesList, {
+          updates: [longUpdate, LOCKED_BACKERS_UPDATE],
+          slug: "xay-truong",
+          campaignType: "give",
+          signedIn: false,
+          loginHref: "/auth/login?return_path=%2Fchien-dich%2Fxay-truong",
+          supportHref: "#ung-ho",
+        })
+      )
+    })
+
+    const openBtn = container.querySelector<HTMLButtonElement>('[data-slot="campaign-updates-toolbar"] button')!
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+
+    act(() => {
+      openBtn.click()
+    })
+
+    const dialog = document.querySelector('[role="dialog"]')!
+    expect(dialog).not.toBeNull()
+    expect(dialog.textContent).toContain("Cập nhật chiến dịch (2)")
+    expect(dialog.textContent).toContain("Mới nhất")
+    expect(dialog.textContent).toContain("Nội dung dành riêng cho người ủng hộ")
+    expect(dialog.textContent).not.toContain("Biên lai và danh sách chi tiết")
+    expect(dialog.querySelector('a[href="/chien-dich/xay-truong/cap-nhat"]')).not.toBeNull()
+
+    const bodyWrapper = dialog.querySelector("[data-update-modal-body]")!
+    expect(bodyWrapper.getAttribute("data-collapsed")).toBe("true")
+
+    const expandBtn = [...dialog.querySelectorAll("button")].find((btn) => btn.textContent === "Đọc thêm")!
+    expect(expandBtn.getAttribute("aria-expanded")).toBe("false")
+
+    act(() => {
+      expandBtn.click()
+    })
+    expect(bodyWrapper.getAttribute("data-collapsed")).toBe("false")
+    expect(expandBtn.textContent).toBe("Thu gọn")
+    expect(expandBtn.getAttribute("aria-expanded")).toBe("true")
+
+    // Pressing Escape dismisses the modal dialog cleanly.
+    act(() => {
+      dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    })
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+
+    // Re-open and click an in-page `#ung-ho` link inside the locked teaser -> closes modal cleanly.
+    act(() => {
+      openBtn.click()
+    })
+    const reopenedDialog = document.querySelector('[role="dialog"]')!
+    expect(reopenedDialog).not.toBeNull()
+    const inPageSupportLink = reopenedDialog.querySelector<HTMLAnchorElement>('a[href="#ung-ho"]')!
+    expect(inPageSupportLink).not.toBeNull()
+
+    act(() => {
+      inPageSupportLink.click()
+    })
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
   })
 })
 

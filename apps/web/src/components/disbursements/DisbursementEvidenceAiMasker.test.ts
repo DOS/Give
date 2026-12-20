@@ -1225,4 +1225,79 @@ describe("DisbursementEvidenceAiMasker (DOS/Give#640)", () => {
       expect(btn.getAttribute("type")).toBe("button")
     }
   })
+
+  it("renders DOSafe document-forgery authenticity badge, tamper region count, and expandable technical details (DOS/Give#985)", async () => {
+    const responseWithForgery = makeAiSuccessResponse({
+      forgeryCheck: {
+        serviceStatus: "ok",
+        overallStatus: "warning",
+        tone: "danger",
+        badgeLabelVi: "Cảnh báo nghi vấn chỉnh sửa",
+        headlineVi: "Cảnh báo: DOSafe phát hiện dấu hiệu nghi vấn chỉnh sửa trên chứng từ",
+        summaryVi: "Phát hiện vùng sửa chữ số trên tổng tiền.",
+        checks: [
+          {
+            key: "authenticity",
+            labelVi: "Xác thực ảnh chứng từ (DOSafe)",
+            status: "fail",
+            detailVi: "Cảnh báo nghi vấn chỉnh sửa tại 2 vùng trên ảnh chứng từ.",
+          },
+        ],
+        dosafe: {
+          verdict: "REJECT",
+          finalScore: 0.91,
+          layerScores: { classical: 0.45, vlmSemantic: 0.93, ttd: 0.88 },
+          extractedHints: {
+            amountVnd: "15000000",
+            dateVn: "2026-12-10",
+            bankHint: "Vietcombank",
+            accountLast4: "4321",
+            referenceCodes: [],
+          },
+          fieldChecks: { font_consistency: false },
+          reasons: ["[TTD] Vùng chữ số tổng tiền có độ tương phản bất thường"],
+          reasoningVi: "Vùng số tiền có dấu hiệu bị chỉnh sửa thủ công.",
+          tamperRegions: [
+            { x: 100, y: 200, w: 80, h: 30, score: 0.91 },
+            { x: 120, y: 240, w: 60, h: 25, score: 0.84 },
+          ],
+        },
+        disclaimerVi:
+          "Kết quả kiểm tra tính xác thực chứng từ tự động từ DOSafe chỉ mang tính chất sàng lọc hỗ trợ tham khảo, KHÔNG thay thế sao kê gốc từ ngân hàng.",
+      },
+    })
+
+    const fetchMock = vi.fn<typeof fetch>(async () => {
+      return new Response(JSON.stringify(responseWithForgery), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    })
+
+    act(() => {
+      root.render(createElement(ExplainFormFixture, { fetchImpl: fetchMock }))
+    })
+    await flushUi()
+
+    const fileInput = document.getElementById(`tx-${TX_ID}-evidence`) as HTMLInputElement
+    selectFilesOnInput(fileInput, [makeImageFile("nghi-van.jpg", 4096)])
+    await flushUi()
+
+    await act(async () => {
+      findButton(container, "Đọc hóa đơn & đối chiếu AI")!.click()
+      await Promise.resolve()
+    })
+    await flushUi()
+
+    const forgeryBlock = container.querySelector("[data-ai-forgery-check]")!
+    expect(forgeryBlock).not.toBeNull()
+    expect(forgeryBlock.textContent).toContain("Cảnh báo nghi vấn chỉnh sửa")
+    expect(forgeryBlock.textContent).toContain("Vùng số tiền có dấu hiệu bị chỉnh sửa thủ công.")
+    expect(forgeryBlock.querySelector("[data-forgery-tamper-count]")?.textContent).toContain("2 vùng")
+    const details = forgeryBlock.querySelector("[data-forgery-details]")!
+    expect(details).not.toBeNull()
+    expect(details.textContent).toContain("91%")
+    expect(details.textContent).toContain("93%")
+    expect(details.textContent).toContain("Vùng chữ số tổng tiền có độ tương phản bất thường")
+  })
 })

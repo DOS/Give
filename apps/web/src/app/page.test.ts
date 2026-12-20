@@ -267,7 +267,7 @@ describe("HomePage (/, DOS/Give#233)", () => {
       expect(sampleReceipt!.textContent).toContain("Sao kê công khai · Đối ứng CSR 1:1")
       expect(sampleReceipt!.textContent).not.toContain("Dữ liệu mẫu minh họa")
       expect(sampleReceipt!.textContent).not.toContain("Không nhận chuyển khoản thật")
-      expect(sampleReceipt!.querySelector('a[href="/trai-nghiem?du-an=nuoc-sach-ban-may"]')).toBeTruthy()
+      expect(sampleReceipt!.querySelector('a[href="/trai-nghiem/nuoc-sach-ban-may"]')).toBeTruthy()
       const sampleHeroImg = sampleReceipt!.querySelector("[data-sample-featured-media] img")
       expect(sampleHeroImg).toBeTruthy()
       expect(sampleHeroImg?.getAttribute("fetchpriority")).toBe("high")
@@ -291,12 +291,12 @@ describe("HomePage (/, DOS/Give#233)", () => {
       const sampleCards = Array.from(sampleStrip!.querySelectorAll("[data-sample-card]"))
       expect(sampleCards).toHaveLength(6)
       expect(sampleCards.map((c) => c.querySelector("h3 a")?.getAttribute("href"))).toEqual([
-        "/trai-nghiem?du-an=nuoc-sach-ban-may",
-        "/trai-nghiem?du-an=bua-com-vung-cao",
-        "/trai-nghiem?du-an=nhip-cau-dan-sinh",
-        "/trai-nghiem?du-an=anh-sang-hoc-duong",
-        "/trai-nghiem?du-an=ky-su-dai-viet",
-        "/trai-nghiem?du-an=lang-gom-cham",
+        "/trai-nghiem/nuoc-sach-ban-may",
+        "/trai-nghiem/bua-com-vung-cao",
+        "/trai-nghiem/nhip-cau-dan-sinh",
+        "/trai-nghiem/anh-sang-hoc-duong",
+        "/trai-nghiem/ky-su-dai-viet",
+        "/trai-nghiem/lang-gom-cham",
       ])
       for (const card of sampleCards) {
         const slug = card.getAttribute("data-sample-card")!

@@ -14,6 +14,7 @@
 import { z } from "zod"
 
 import { parsePreflightVndBigInt } from "@/lib/campaign-preflight"
+import { ReceiptValidityReportSchema } from "@/lib/dosafe-doc-forgery"
 
 /** Matches `MAX_EVIDENCE_BYTES` (4 MB) to stay safely under Vercel's 4.5 MB body cap. */
 export const DISBURSEMENT_AI_MAX_BYTES = 4 * 1024 * 1024
@@ -167,6 +168,8 @@ export const DisbursementAiCheckResponseSchema = z.object({
   confidence: z.enum(DISBURSEMENT_AI_CONFIDENCE_LEVELS),
   disclaimerVi: z.string(),
   checkedAt: z.string(),
+  /** Optional DOSafe document-forgery & validity screening report (DOS/Give#985). */
+  forgeryCheck: ReceiptValidityReportSchema.optional(),
 })
 
 export type DisbursementAiCheckResponse = z.infer<typeof DisbursementAiCheckResponseSchema>
@@ -422,7 +425,7 @@ export function reconcileReceiptWithTransaction(input: ReceiptReconciliationInpu
         absDiffVnd: "0",
         summaryVi: `Số tiền trên chứng từ (${formatVndBigInt(receiptVnd)}) khớp chính xác 100% với giao dịch ngân hàng.`,
       }
-    } else if (absDiff <= DISBURSEMENT_AI_MINOR_DIFF_ABS_VND || absDiff * 100n <= txVnd) {
+    } else if (absDiff <= DISBURSEMENT_AI_MINOR_DIFF_ABS_VND) {
       const directionVi = diff > 0n ? "cao hơn" : "thấp hơn"
       reconciliation = {
         status: "minor_diff",
@@ -430,7 +433,7 @@ export function reconcileReceiptWithTransaction(input: ReceiptReconciliationInpu
         receiptAmountVnd: receiptVnd.toString(),
         diffVnd: diff.toString(),
         absDiffVnd: absDiff.toString(),
-        summaryVi: `Số tiền trên chứng từ (${formatVndBigInt(receiptVnd)}) ${directionVi} giao dịch ngân hàng ${formatVndBigInt(absDiff)} (trong ngưỡng chênh lệch nhỏ ≤ 50.000 ₫ hoặc ≤ 1%). Hãy ghi rõ lý do nếu có phí chuyển khoản hoặc làm tròn.`,
+        summaryVi: `Số tiền trên chứng từ (${formatVndBigInt(receiptVnd)}) ${directionVi} giao dịch ngân hàng ${formatVndBigInt(absDiff)} (trong ngưỡng chênh lệch nhỏ ≤ 50.000 ₫). Hãy ghi rõ lý do nếu có phí chuyển khoản hoặc làm tròn.`,
       }
     } else {
       const directionVi = diff > 0n ? "cao hơn" : "thấp hơn"

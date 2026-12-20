@@ -47,6 +47,7 @@ import { MeDetail } from "../_components/MePage"
 import { Panel } from "../_components/Panel"
 
 import { uploadStatement } from "./actions"
+import { ReceiptForgeryVerifier } from "./ReceiptForgeryVerifier"
 import { UploadForm, type UploadChoice } from "./UploadForm"
 
 export const metadata: Metadata = { title: "Tải sao kê", robots: { index: false, follow: false } }
@@ -224,6 +225,10 @@ export default async function StatementsPage({
             <UploadForm action={uploadStatement} accounts={choices} maxBytes={MAX_UPLOAD_BYTES} />
           </>
         )}
+      </Panel>
+
+      <Panel id="verify-receipt" title="Kiểm tra tự động chứng từ / biên lai (DOSafe)">
+        <ReceiptForgeryVerifier accounts={choices.map(({ id, label, channel }) => ({ id, label, channel }))} />
       </Panel>
 
       <section aria-labelledby="batches-heading" className="min-w-0 border-t border-border pt-8">
