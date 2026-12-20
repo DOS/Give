@@ -4557,4 +4557,23 @@ describe("CampaignPage UX Wave 2A — minimal Funding Box, calm flow & 4-tab cap
     // Zero nested bordered cards (.card .card)
     expect(doc.querySelector(".card .card")).toBeNull()
   })
+
+  it("omits the community disclosure on solo campaigns when campaign_public_team only returns the owner and there are zero ambassadors", async () => {
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:campaign_public_team") {
+        return {
+          data: [{ user_id: VIEWER, display_name: "Chủ chiến dịch", member_role: "owner" }],
+        }
+      }
+      if (call.target === "rpc:campaign_ambassador_leaderboard") {
+        return { data: [] }
+      }
+      return baseAnon(call)
+    }
+
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+    expect(doc.querySelector('[data-campaign-disclosure="community"]')).toBeNull()
+  })
 })

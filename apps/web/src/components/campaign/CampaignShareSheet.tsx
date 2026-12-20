@@ -109,7 +109,7 @@ export function CampaignShareSheet({
             <DialogDescription className="line-clamp-2">{title}</DialogDescription>
           </DialogHeader>
 
-          <div className="mt-5 space-y-5">
+          <div className="mt-6 space-y-6">
             <ShareButtons path={path} title={title} origin={origin} campaignId={campaignId} />
 
             {hasTools && (

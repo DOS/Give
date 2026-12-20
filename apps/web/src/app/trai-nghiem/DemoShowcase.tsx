@@ -258,7 +258,12 @@ export function DemoShowcase({
 }: DemoShowcaseProps) {
   const uid = useId()
   const [activeTab, setActiveTab] = useState<ActiveDemoTab>("story")
-  const [storyDisclosureKey, setStoryDisclosureKey] = useState<StorySubDisclosure | null>(null)
+  const [disclosureSignals, setDisclosureSignals] = useState<Record<StorySubDisclosure, number>>({
+    updates: 0,
+    faqs: 0,
+    comments: 0,
+  })
+  const statementSectionRef = useRef<HTMLDivElement>(null)
 
   // 100% client-only in-memory simulation state (zero network calls, synthetic GV-DEMO-9xx only)
   const [simState, setSimState] = useState<DemoSimulationState>(() => createInitialDemoSimulationState(dataset))
@@ -348,7 +353,8 @@ export function DemoShowcase({
       const resolved = normalizeDemoTab(targetTab)
       setActiveTab(resolved.tab)
       if (resolved.storyDisclosure) {
-        setStoryDisclosureKey(resolved.storyDisclosure)
+        const target = resolved.storyDisclosure
+        setDisclosureSignals((prev) => ({ ...prev, [target]: prev[target] + 1 }))
       }
     }
 
@@ -401,6 +407,14 @@ export function DemoShowcase({
     setStatementFilter(filter)
     setSearchQuery(query)
     setActiveTab("statement")
+    const target = statementSectionRef.current
+    if (target && typeof target.scrollIntoView === "function") {
+      const reducedMotion =
+        typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      target.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" })
+    }
   }
 
   function toggleMilestoneProof(milestoneId: string) {
@@ -463,7 +477,7 @@ export function DemoShowcase({
 
         {/* TAB 1 (DEFAULT): Editorial Story + Sticky TOC + Secondary Disclosures */}
         <ClientTabsContent value="story">
-          <div className="space-y-10">
+          <div className="space-y-8">
             <DemoStoryPanel
               isBack={isBack}
               sections={storySections}
@@ -471,29 +485,26 @@ export function DemoShowcase({
             />
             <div className="space-y-4">
               <CampaignDisclosure
-                key={`demo-updates-${storyDisclosureKey === "updates" ? "open" : "closed"}`}
                 slot="demo-updates"
                 title="Cập nhật"
                 count={updates.length}
-                defaultOpen={storyDisclosureKey === "updates"}
+                openSignal={disclosureSignals.updates}
               >
                 <DemoUpdatesPanel projectTitle={overview.title} isBack={isBack} updates={updates} />
               </CampaignDisclosure>
               <CampaignDisclosure
-                key={`demo-faqs-${storyDisclosureKey === "faqs" ? "open" : "closed"}`}
                 slot="demo-faqs"
                 title="Hỏi đáp"
                 count={faqs.length}
-                defaultOpen={storyDisclosureKey === "faqs"}
+                openSignal={disclosureSignals.faqs}
               >
                 <DemoFaqPanel projectTitle={overview.title} faqs={faqs} />
               </CampaignDisclosure>
               <CampaignDisclosure
-                key={`demo-comments-${storyDisclosureKey === "comments" ? "open" : "closed"}`}
                 slot="demo-comments"
                 title="Bình luận"
                 count={comments.length}
-                defaultOpen={storyDisclosureKey === "comments"}
+                openSignal={disclosureSignals.comments}
               >
                 <DemoCommentsPanel isBack={isBack} comments={comments} />
               </CampaignDisclosure>
@@ -1137,7 +1148,7 @@ export function DemoShowcase({
 
         {/* TAB 3: Combined Instant Bank-Statement Filter & Milestone Disbursement Proofs */}
         <ClientTabsContent value="statement">
-          <div className="space-y-10" data-demo-tab-statement>
+          <div ref={statementSectionRef} className="scroll-mt-24 space-y-8" data-demo-tab-statement>
             <div className="space-y-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">

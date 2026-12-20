@@ -970,7 +970,6 @@ export default async function CampaignPage({
                   slug={campaign.slug}
                   isGive={isGive}
                   isPublicLiveOrEnded={isPublicLiveOrEnded}
-                  galleryCount={galleryPhotos.length}
                   rewardTiersCount={tiers.length}
                   people={people}
                   loaders={loaders}
@@ -1006,7 +1005,7 @@ export default async function CampaignPage({
               </section>
             </div>
 
-            <div className="min-w-0 space-y-10 max-lg:order-6 lg:col-span-8 lg:row-start-4 lg:pt-6">
+            <div className="min-w-0 space-y-12 max-lg:order-6 lg:col-span-8 lg:row-start-4 lg:pt-6">
               {canHaveImpactReport && (
                 <Suspense fallback={<ImpactReportSkeleton />}>
                   <CampaignImpactReportSection loaders={loaders} />

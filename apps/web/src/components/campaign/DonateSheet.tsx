@@ -13,6 +13,7 @@ import {
 
 import { buttonClass } from "@/components/ui/Button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/Dialog"
+import { PREFILL_DONATE_AMOUNT_EVENT } from "@/components/VndAmountField"
 import { cn } from "@/lib/utils"
 
 export type DonateSheetMode = "once" | "monthly"
@@ -23,6 +24,11 @@ export const MONTHLY_PLAIN_COPY = "Give nhắc bạn mỗi tháng. Không tự t
 
 interface OpenDonateSheetDetail {
   mode?: DonateSheetMode
+}
+
+interface PrefillDonateDetail {
+  amount?: number
+  fromDonateSheet?: boolean
 }
 
 function isPlainLeftClick(event: MouseEvent): boolean {
@@ -88,8 +94,11 @@ export interface DonateSheetProps {
  * when monthly giving is enabled, a clean `[1 lần | Hằng tháng]` toggle
  * wrapping `MonthlyForm` with 1-sentence plain-Vietnamese copy.
  *
- * Also intercepts plain left-clicks on any `#ung-ho` / `#hang-thang` anchor on
- * the page (such as update CTAs) so donors stay right where they are.
+ * Keeps both mode panels mounted (hiding the inactive panel with `hidden`) so
+ * switching between `1 lần` and `Hằng tháng` preserves typed donor inputs.
+ * Opens automatically on initial `#ung-ho` / `#hang-thang` deep-link hashes,
+ * delegated `#ung-ho` / `#hang-thang` clicks, and `PREFILL_DONATE_AMOUNT_EVENT`
+ * from `SponsorMatchCard`.
  */
 export function DonateSheet({
   campaignTitle,
@@ -102,6 +111,7 @@ export function DonateSheet({
   const hasMonthly = Boolean(monthlyForm)
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<DonateSheetMode>("once")
+  const [pendingPrefill, setPendingPrefill] = useState<{ amount: number; nonce: number } | null>(null)
   const onceTabRef = useRef<HTMLButtonElement>(null)
   const monthlyTabRef = useRef<HTMLButtonElement>(null)
 
@@ -114,9 +124,35 @@ export function DonateSheet({
   )
 
   useEffect(() => {
+    let cancelled = false
+
+    const openForHash = () => {
+      if (window.location.hash === "#ung-ho") {
+        openInMode("once")
+      } else if (window.location.hash === "#hang-thang" && hasMonthly) {
+        openInMode("monthly")
+      }
+    }
+
+    if (window.location.hash === "#ung-ho" || (window.location.hash === "#hang-thang" && hasMonthly)) {
+      queueMicrotask(() => {
+        if (!cancelled) openForHash()
+      })
+    }
+
     const onOpenEvent = (event: Event) => {
       const custom = event as CustomEvent<OpenDonateSheetDetail>
       openInMode(custom.detail?.mode === "monthly" ? "monthly" : "once")
+    }
+
+    const onPrefillEvent = (event: Event) => {
+      const detail = (event as CustomEvent<PrefillDonateDetail>).detail
+      if (!detail || detail.fromDonateSheet) return
+      const amount = typeof detail.amount === "number" ? detail.amount : Number.NaN
+      openInMode("once")
+      if (Number.isSafeInteger(amount) && amount > 0) {
+        setPendingPrefill((prev) => ({ amount, nonce: (prev?.nonce ?? 0) + 1 }))
+      }
     }
 
     const onDocumentClick = (event: globalThis.MouseEvent) => {
@@ -144,23 +180,31 @@ export function DonateSheet({
       }
     }
 
-    const onHashChange = () => {
-      if (window.location.hash === "#ung-ho") {
-        openInMode("once")
-      } else if (window.location.hash === "#hang-thang" && hasMonthly) {
-        openInMode("monthly")
-      }
-    }
-
     window.addEventListener(GIVE_OPEN_DONATE_SHEET_EVENT, onOpenEvent)
+    window.addEventListener(PREFILL_DONATE_AMOUNT_EVENT, onPrefillEvent)
     document.addEventListener("click", onDocumentClick)
-    window.addEventListener("hashchange", onHashChange)
+    window.addEventListener("hashchange", openForHash)
     return () => {
+      cancelled = true
       window.removeEventListener(GIVE_OPEN_DONATE_SHEET_EVENT, onOpenEvent)
+      window.removeEventListener(PREFILL_DONATE_AMOUNT_EVENT, onPrefillEvent)
       document.removeEventListener("click", onDocumentClick)
-      window.removeEventListener("hashchange", onHashChange)
+      window.removeEventListener("hashchange", openForHash)
     }
   }, [hasMonthly, openInMode])
+
+  useEffect(() => {
+    if (!open || !pendingPrefill) return
+    window.dispatchEvent(
+      new CustomEvent<PrefillDonateDetail>(PREFILL_DONATE_AMOUNT_EVENT, {
+        detail: { amount: pendingPrefill.amount, fromDonateSheet: true },
+      })
+    )
+    const input = document.getElementById("sheet-donate-amount")
+    if (input instanceof HTMLElement) {
+      input.focus({ preventScroll: true })
+    }
+  }, [open, pendingPrefill])
 
   const activeMode: DonateSheetMode = hasMonthly ? mode : "once"
   const onceTabId = `${uid}-tab-once`
@@ -243,25 +287,26 @@ export function DonateSheet({
           </div>
         )}
 
-        <div className="mt-5">
-          {activeMode === "once" ? (
-            <div
-              id={hasMonthly ? oncePanelId : undefined}
-              role={hasMonthly ? "tabpanel" : undefined}
-              aria-labelledby={hasMonthly ? onceTabId : undefined}
-              data-donate-sheet-panel="once"
-            >
-              {oneTimeForm}
-            </div>
-          ) : (
+        <div className="mt-6">
+          <div
+            id={hasMonthly ? oncePanelId : undefined}
+            role={hasMonthly ? "tabpanel" : undefined}
+            aria-labelledby={hasMonthly ? onceTabId : undefined}
+            data-donate-sheet-panel="once"
+            hidden={activeMode !== "once"}
+          >
+            {oneTimeForm}
+          </div>
+          {hasMonthly && (
             <div
               id={monthlyPanelId}
               role="tabpanel"
               aria-labelledby={monthlyTabId}
               data-donate-sheet-panel="monthly"
+              hidden={activeMode !== "monthly"}
               className="space-y-4"
             >
-              <p className="rounded-md bg-surface px-3 py-2.5 text-sm text-fg">
+              <p className="rounded-md bg-surface px-3 py-3 text-sm text-fg">
                 {MONTHLY_PLAIN_COPY}
                 {monthlyEndDateLabel ? (
                   <span className="mt-1 block text-muted">

@@ -263,9 +263,17 @@ function SponsorMatchCalculator({
               if (donationVnd >= 1 && donationVnd <= MAX_VND_AMOUNT) {
                 window.dispatchEvent(new CustomEvent(PREFILL_DONATE_AMOUNT_EVENT, { detail: { amount: donationVnd } }))
               }
+              if (document.querySelector("[data-donate-sheet-trigger]")) {
+                event.preventDefault()
+                return
+              }
               const donateSection = document.getElementById("ung-ho")
               if (!donateSection) return
               event.preventDefault()
+              const enclosingDetails = donateSection.querySelector<HTMLDetailsElement>("details")
+              if (enclosingDetails) {
+                enclosingDetails.open = true
+              }
               donateSection.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" })
               const amountInput = document.getElementById("donate-amount")
               if (amountInput instanceof HTMLElement) {

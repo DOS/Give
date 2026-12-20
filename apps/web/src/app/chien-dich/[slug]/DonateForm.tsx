@@ -5,6 +5,7 @@ import { Field } from "@/components/ui/Field"
 import { InfoTip } from "@/components/ui/InfoTip"
 import {
   DonateImpactPreview,
+  PREFILL_DONATE_AMOUNT_EVENT,
   VndAmountField,
   type DonateMilestoneSummary,
   type DonateSponsorMatchSummary,
@@ -80,6 +81,7 @@ export function DonateForm({
         minAmount={minAmount}
         maxAmount={MAX_DONATION}
         defaultAmount={defaultAmount}
+        prefillEvent={PREFILL_DONATE_AMOUNT_EVENT}
       />
       <Field htmlFor={nameId} label="Tên hiển thị">
         <input

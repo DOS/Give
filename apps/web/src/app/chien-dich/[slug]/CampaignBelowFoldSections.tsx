@@ -556,7 +556,6 @@ export async function CampaignTabNavSection({
   slug: string
   isGive: boolean
   isPublicLiveOrEnded: boolean
-  galleryCount?: number
   rewardTiersCount?: number
   people: number | null
   loaders: CampaignSecondaryLoaders
@@ -684,13 +683,16 @@ export async function CampaignCommunityExtrasSection({
     isPublicLiveOrEnded ? loaders.getAmbassadorLeaderboard() : Promise.resolve([] as AmbassadorLeaderboardRow[]),
     loaders.getPublicTeam(),
   ])
-  const totalCount = (isPublicLiveOrEnded ? ambassadorLeaderboard.length : 0) + publicTeam.length
+  const visibleAmbassadors = isPublicLiveOrEnded ? ambassadorLeaderboard : []
+  // CampaignTeam only renders when at least one accepted editor exists (solo [owner] returns null).
+  const visibleTeam = publicTeam.some((member) => member.member_role === "editor") ? publicTeam : []
+  const totalCount = visibleAmbassadors.length + visibleTeam.length
   if (totalCount === 0) return null
   return (
     <CampaignDisclosure slot="community" title="Đội ngũ & Đại sứ kêu gọi" count={totalCount}>
       <div className="space-y-8">
-        {isPublicLiveOrEnded && <AmbassadorLeaderboard rows={ambassadorLeaderboard} />}
-        <CampaignTeam members={publicTeam} />
+        {visibleAmbassadors.length > 0 && <AmbassadorLeaderboard rows={visibleAmbassadors} />}
+        {visibleTeam.length > 0 && <CampaignTeam members={visibleTeam} />}
       </div>
     </CampaignDisclosure>
   )
@@ -782,6 +784,7 @@ export async function CampaignWishesSection({
         canViewHiddenWishes={canViewHiddenWishes}
         showHidden={showHiddenWishes}
         hiddenWishes={hiddenWishes}
+        srOnlyHeading
       />
     </CampaignDisclosure>
   )
@@ -828,6 +831,7 @@ export async function CampaignCommentsSection({
         ownCampaign={ownCampaign}
         isModerator={isModerator}
         showHidden={showHiddenComments}
+        srOnlyHeading
       />
     </CampaignDisclosure>
   )
