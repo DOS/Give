@@ -11,16 +11,22 @@ import { sortFaqs, type CampaignFaq } from "@/lib/campaign-faqs"
  * from layout, keyboard tab order, and screen readers. Plain text rendering
  * prevents any raw HTML/Markdown injection.
  */
-export function CampaignFaqAccordion({ faqs }: { faqs: readonly CampaignFaq[] }) {
+export function CampaignFaqAccordion({
+  faqs,
+  srOnlyHeading = false,
+}: {
+  faqs: readonly CampaignFaq[]
+  srOnlyHeading?: boolean
+}) {
   const ordered = sortFaqs(faqs)
   if (ordered.length === 0) return null
 
   return (
     <section id="hoi-dap" aria-labelledby="faq-heading" className="scroll-mt-24">
-      <h2 id="faq-heading" className="text-h2">
+      <h2 id="faq-heading" className={srOnlyHeading ? "sr-only" : "text-h2"}>
         Câu hỏi thường gặp
       </h2>
-      <Accordion type="multiple" className="mt-6 card">
+      <Accordion type="multiple" className={srOnlyHeading ? "card" : "mt-6 card"}>
         {ordered.map((faq) => (
           <AccordionItem key={faq.id} value={faq.id} className="px-4 py-1 sm:px-6">
             <AccordionTrigger>

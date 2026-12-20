@@ -13,10 +13,10 @@ import { cloneElement, createElement, isValidElement, type ReactElement, type Re
 import { renderToPipeableStream, renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { CampaignShareSheet, type CampaignShareSheetProps } from "@/components/campaign/CampaignShareSheet"
+import { EmbedWidgetPanel } from "@/components/EmbedWidgetPanel"
 import { REPORT_REASON_LABELS, REPORT_REASONS } from "@/lib/campaign-reports"
 import type { CampaignStatus, PublicCampaign } from "@/lib/campaigns"
-import { EmbedWidgetDisclosure } from "@/components/EmbedWidgetDisclosure"
-import { EmbedWidgetPanel, type EmbedWidgetPanelProps } from "@/components/EmbedWidgetPanel"
 import { fakeDb, type Call, type Handler } from "@/test/fake-db"
 
 import { ReportCampaignForm } from "./ReportCampaignForm"
@@ -1378,13 +1378,14 @@ describe("CampaignPage monthly giving (DOS/Give#276)", () => {
     expect(monthlyCall?.ops).toContainEqual(["eq", "campaign_id", CAMPAIGN])
     const section = doc.querySelector("#hang-thang")!
     expect(section).not.toBeNull()
-    expect(section.textContent).toContain("Give không tự trừ tiền")
+    expect(section.textContent).toContain("Give nhắc bạn mỗi tháng. Không tự trừ tiền, dừng lúc nào cũng được.")
     expect(section.querySelector("form")).toBeNull()
     const login = section.querySelector('a[href^="/auth/login"]')
     expect(login?.getAttribute("href")).toBe(`/auth/login?return_path=${encodeURIComponent(`/chien-dich/${SLUG}`)}`)
     expect(login?.textContent).toBe("Đăng nhập để ủng hộ hằng tháng")
-    expect(doc.querySelector('a[href="#hang-thang"]')?.textContent).toBe("Hoặc ủng hộ hằng tháng")
-    // The one-off form stays.
+    // Monthly giving now lives inside the Donate Sheet toggle instead of a stacked sidebar link.
+    expect(doc.querySelector('a[href="#hang-thang"]')).toBeNull()
+    // The one-off zero-JS fallback form stays reachable at #ung-ho.
     expect(doc.querySelector("#ung-ho")).not.toBeNull()
   })
 
@@ -1581,10 +1582,11 @@ describe("CampaignPage comments section (DOS/Give#250)", () => {
     const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     const doc = parseDoc(html)
 
-    // Tab links to #binh-luan with top-level count.
-    const tab = doc.querySelector('a[href="#binh-luan"]')
-    expect(tab?.textContent).toContain("Bình luận")
-    expect(tab?.textContent).toContain("(2)")
+    // Comments live inside a native SSR <details> disclosure with top-level count (TabNav capped to <= 4).
+    const commentsDisclosure = doc.querySelector('[data-campaign-disclosure="comments"]')!
+    expect(commentsDisclosure).not.toBeNull()
+    expect(commentsDisclosure.querySelector("summary")?.textContent).toContain("Bình luận")
+    expect(commentsDisclosure.querySelector("summary")?.textContent).toContain("(2)")
 
     const section = doc.querySelector("section#binh-luan")!
     expect(section).not.toBeNull()
@@ -1833,8 +1835,25 @@ describe("CampaignPage comments section (DOS/Give#250)", () => {
   })
 })
 
-describe("CampaignPage downloadable QR poster (DOS/Give#313)", () => {
-  it("renders 'Tải poster QR' on public campaigns without leaking raw account numbers or holder names", async () => {
+describe("CampaignPage downloadable QR poster (DOS/Give#313 & #1032)", () => {
+  const findShareSheetProps = (node: ReactNode): CampaignShareSheetProps | null => {
+    if (!node || typeof node !== "object") return null
+    if (Array.isArray(node)) {
+      for (const child of node) {
+        const hit = findShareSheetProps(child)
+        if (hit) return hit
+      }
+      return null
+    }
+    if (isValidElement(node)) {
+      if (node.type === CampaignShareSheet) return node.props as CampaignShareSheetProps
+      const props = node.props as { children?: ReactNode }
+      if (props?.children !== undefined) return findShareSheetProps(props.children)
+    }
+    return null
+  }
+
+  it("wires QR poster data into the unified CampaignShareSheet on public campaigns without leaking raw account numbers or holder names", async () => {
     state.serviceHandler = (call) =>
       call.target === "rpc:payment_account"
         ? {
@@ -1847,16 +1866,17 @@ describe("CampaignPage downloadable QR poster (DOS/Give#313)", () => {
           }
         : undefined
 
-    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const resolvedTree = await resolveServerTree(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const shareProps = findShareSheetProps(resolvedTree)
+    expect(shareProps?.posterData).toMatchObject({ slug: SLUG })
+    const html = renderToStaticMarkup(resolvedTree)
     const doc = parseDoc(html)
-    const posterBtn = [...doc.querySelectorAll("button")].find((b) => b.textContent?.includes("Tải poster QR"))
-    expect(posterBtn).toBeDefined()
-    expect(posterBtn?.className).toContain("btn-secondary")
+    expect(doc.querySelector("[data-campaign-share-trigger]")?.textContent?.trim()).toBe("Chia sẻ")
     expect(html).not.toContain("0011012345678")
     expect(html).not.toContain("NGUYEN VAN SECRET")
   })
 
-  it("hides 'Tải poster QR' on non-public preview pages", async () => {
+  it("hides 'Tải poster QR' and CampaignShareSheet on non-public preview pages", async () => {
     state.session = {
       user: { id: VIEWER, email: "org@dos.me", name: "Người tổ chức" },
       accessToken: "org-token",
@@ -1873,7 +1893,9 @@ describe("CampaignPage downloadable QR poster (DOS/Give#313)", () => {
       return undefined
     }
 
-    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const resolvedTree = await resolveServerTree(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    expect(findShareSheetProps(resolvedTree)).toBeNull()
+    const html = renderToStaticMarkup(resolvedTree)
     expect(html).not.toContain("Tải poster QR")
   })
 })
@@ -2109,7 +2131,7 @@ describe("CampaignPage FAQ accordion (DOS/Give#316)", () => {
     },
   ]
 
-  it("renders FAQ accordion and 'Hỏi đáp' tab on public live campaigns, public pre-launch teasers (#315), and previews", async () => {
+  it("renders FAQ accordion inside a native SSR <details> disclosure on public live campaigns, public pre-launch teasers (#315), and previews", async () => {
     const baseAnon = state.anonHandler
     state.anonHandler = (call) => {
       if (call.target === "campaign_faqs") return { data: FAQS }
@@ -2117,7 +2139,9 @@ describe("CampaignPage FAQ accordion (DOS/Give#316)", () => {
     }
 
     const publicDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
-    expect(publicDoc.querySelector('a[href="#hoi-dap"]')?.textContent).toContain("Hỏi đáp")
+    expect(publicDoc.querySelector('[data-campaign-disclosure="faq"] summary')?.textContent).toContain(
+      "Câu hỏi thường gặp"
+    )
     expect(publicDoc.querySelector("section#hoi-dap h2")?.textContent).toBe("Câu hỏi thường gặp")
     expect(publicDoc.querySelector('section#hoi-dap [data-slot="accordion-trigger"]')?.textContent).toContain(
       "Tiền ủng hộ có công khai sao kê không?"
@@ -2225,25 +2249,42 @@ describe("CampaignPage ambassador referral links & opt-in leaderboard (DOS/Give#
       return baseAnon(call)
     }
 
-    const html = await renderPageHtml(
+    const resolvedLiveTree = await resolveServerTree(
       await CampaignPage({
         params: Promise.resolve({ slug: SLUG }),
         searchParams: Promise.resolve({ ref: "AB23CD45EF" }),
       })
     )
+    const html = renderToStaticMarkup(resolvedLiveTree)
     const doc = parseDoc(html)
 
     expect(doc.body.textContent).toContain("Bạn đang ủng hộ qua lời kêu gọi của CLB Sinh viên Xanh.")
     expect(doc.querySelector('input[name="ambassador_ref"]')?.getAttribute("value")).toBe("ab23cd45ef")
     expect(doc.querySelector("section#nguoi-dong-hanh-lan-toa h2")?.textContent).toBe("Người đồng hành lan tỏa")
     expect(doc.querySelector("section#nguoi-dong-hanh-lan-toa")?.textContent).toContain("900.000")
-    // Guest sees clean login link preserving ?ref= for creating an ambassador link.
-    const ambassadorLogin = [...doc.querySelectorAll('a[href^="/auth/login"]')].find((a) =>
-      a.textContent?.includes("Tạo link kêu gọi giúp chiến dịch")
-    )
-    expect(ambassadorLogin?.getAttribute("href")).toBe(
-      `/auth/login?return_path=${encodeURIComponent(`/chien-dich/${SLUG}?ref=ab23cd45ef`)}`
-    )
+    // Unified CampaignShareSheet receives guest login link preserving ?ref= for creating an ambassador link.
+    const findShareProps = (node: ReactNode): CampaignShareSheetProps | null => {
+      if (!node || typeof node !== "object") return null
+      if (Array.isArray(node)) {
+        for (const child of node) {
+          const hit = findShareProps(child)
+          if (hit) return hit
+        }
+        return null
+      }
+      if (isValidElement(node)) {
+        if (node.type === CampaignShareSheet) return node.props as CampaignShareSheetProps
+        const props = node.props as { children?: ReactNode }
+        if (props?.children !== undefined) return findShareProps(props.children)
+      }
+      return null
+    }
+    const liveShareProps = findShareProps(resolvedLiveTree)
+    expect(liveShareProps?.ambassador).toMatchObject({
+      eligible: true,
+      signedIn: false,
+      loginHref: `/auth/login?return_path=${encodeURIComponent(`/chien-dich/${SLUG}?ref=ab23cd45ef`)}`,
+    })
   })
 
   it("preserves valid ?ref= into back campaign pledge links and RewardTiers, and fails open on invalid ?ref=", async () => {
@@ -2322,12 +2363,30 @@ describe("CampaignPage ambassador referral links & opt-in leaderboard (DOS/Give#
       }
       return baseAnon(call)
     }
-    const preDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
-    expect(preDoc.body.textContent).toContain("Tạo link kêu gọi giúp chiến dịch")
+    const findShareProps = (node: ReactNode): CampaignShareSheetProps | null => {
+      if (!node || typeof node !== "object") return null
+      if (Array.isArray(node)) {
+        for (const child of node) {
+          const hit = findShareProps(child)
+          if (hit) return hit
+        }
+        return null
+      }
+      if (isValidElement(node)) {
+        if (node.type === CampaignShareSheet) return node.props as CampaignShareSheetProps
+        const props = node.props as { children?: ReactNode }
+        if (props?.children !== undefined) return findShareProps(props.children)
+      }
+      return null
+    }
+
+    const preTree = await resolveServerTree(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const preDoc = parseDoc(renderToStaticMarkup(preTree))
+    expect(findShareProps(preTree)?.ambassador?.eligible).toBe(true)
     expect(preDoc.querySelector("section#nguoi-dong-hanh-lan-toa")).toBeNull()
     expect(state.anonCalls.some((c) => c.target === "rpc:campaign_ambassador_leaderboard")).toBe(false)
 
-    // 2. Ended (succeeded) campaign: leaderboard renders, ambassador link creation button hidden.
+    // 2. Ended (succeeded) campaign: leaderboard renders, ambassador link creation hidden in share sheet.
     state.anonCalls.length = 0
     state.anonHandler = (call) => {
       if (call.target === "campaigns") return { data: campaignFixture("succeeded") }
@@ -2338,8 +2397,9 @@ describe("CampaignPage ambassador referral links & opt-in leaderboard (DOS/Give#
       }
       return baseAnon(call)
     }
-    const endedDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
-    expect(endedDoc.body.textContent).not.toContain("Tạo link kêu gọi giúp chiến dịch")
+    const endedTree = await resolveServerTree(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const endedDoc = parseDoc(renderToStaticMarkup(endedTree))
+    expect(findShareProps(endedTree)?.ambassador).toBeUndefined()
     expect(endedDoc.querySelector("section#nguoi-dong-hanh-lan-toa")?.textContent).toContain("Đại Sứ Cũ")
 
     // 3. Draft preview: neither ambassador trigger nor leaderboard queried/rendered.
@@ -2487,8 +2547,8 @@ describe("DonorWishesWall on /chien-dich/[slug] (DOS/Give#320)", () => {
   })
 })
 
-describe("EmbedWidgetDisclosure on /chien-dich/[slug] (DOS/Give#335)", () => {
-  it("renders 'Nhúng vào website / báo chí' on public live and pre-launch campaigns, and hides it on draft/suspended previews", async () => {
+describe("EmbedWidgetDisclosure inside CampaignShareSheet on /chien-dich/[slug] (DOS/Give#335 & #1032)", () => {
+  it("enables embed widget inside CampaignShareSheet on public live and pre-launch campaigns, and hides it on draft/suspended previews", async () => {
     const baseAnon = state.anonHandler
     state.anonHandler = (call) => {
       if (call.target === "rpc:public_ambassador_ref") {
@@ -2497,43 +2557,45 @@ describe("EmbedWidgetDisclosure on /chien-dich/[slug] (DOS/Give#335)", () => {
       return baseAnon(call)
     }
 
+    const findShareSheetProps = (node: ReactNode): CampaignShareSheetProps | null => {
+      if (!node || typeof node !== "object") return null
+      if (Array.isArray(node)) {
+        for (const child of node) {
+          const hit = findShareSheetProps(child)
+          if (hit) return hit
+        }
+        return null
+      }
+      if (isValidElement(node)) {
+        if (node.type === CampaignShareSheet) return node.props as CampaignShareSheetProps
+        const props = node.props as { children?: ReactNode }
+        if (props?.children !== undefined) return findShareSheetProps(props.children)
+      }
+      return null
+    }
+
     const resolvedLiveTree = await resolveServerTree(
       await CampaignPage({
         params: Promise.resolve({ slug: SLUG }),
         searchParams: Promise.resolve({ ref: "AB23CD45EF" }),
       })
     )
-    const liveDoc = parseDoc(renderToStaticMarkup(resolvedLiveTree))
-    const liveSummary = [...liveDoc.querySelectorAll("summary")].find((s) =>
-      s.textContent?.includes("Nhúng vào website / báo chí")
+    const liveShareProps = findShareSheetProps(resolvedLiveTree)
+    expect(liveShareProps).toMatchObject({ slug: SLUG, showEmbed: true, ambassadorRef: "ab23cd45ef" })
+    const expandedEmbedDoc = parseDoc(
+      renderToStaticMarkup(
+        createElement(EmbedWidgetPanel, {
+          slug: liveShareProps!.slug,
+          title: liveShareProps!.title,
+          origin: liveShareProps!.origin,
+          campaignId: liveShareProps!.campaignId,
+          ambassadorRef: liveShareProps!.ambassadorRef,
+        })
+      )
     )
-    expect(liveSummary).toBeDefined()
-    // Closed SSR HTML defers the heavy EmbedWidgetPanel textarea until <details> opens (DOS/Give#786).
-    expect(liveSummary!.closest("details")?.querySelector("textarea")).toBeNull()
-
-    const findElementProps = (node: ReactNode, target: unknown): EmbedWidgetPanelProps | null => {
-      if (!node || typeof node !== "object") return null
-      if (Array.isArray(node)) {
-        for (const child of node) {
-          const hit = findElementProps(child, target)
-          if (hit) return hit
-        }
-        return null
-      }
-      if (isValidElement(node)) {
-        if (node.type === target) return node.props as EmbedWidgetPanelProps
-        const props = node.props as { children?: ReactNode }
-        if (props?.children !== undefined) return findElementProps(props.children, target)
-      }
-      return null
-    }
-
-    const embedProps = findElementProps(resolvedLiveTree, EmbedWidgetDisclosure)
-    expect(embedProps).toMatchObject({ slug: SLUG, ambassadorRef: "ab23cd45ef" })
-    const expandedEmbedDoc = parseDoc(renderToStaticMarkup(createElement(EmbedWidgetPanel, embedProps!)))
     expect(expandedEmbedDoc.querySelector("textarea")?.textContent).toContain(`/embed/${SLUG}?ref=ab23cd45ef`)
 
-    // Public pre-launch teaser also offers embed snippet without money leakage.
+    // Public pre-launch teaser also offers embed snippet inside CampaignShareSheet without money leakage.
     state.anonHandler = (call) => {
       if (call.target === "campaigns") {
         return {
@@ -2546,12 +2608,10 @@ describe("EmbedWidgetDisclosure on /chien-dich/[slug] (DOS/Give#335)", () => {
       }
       return baseAnon(call)
     }
-    const preDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
-    expect(
-      [...preDoc.querySelectorAll("summary")].some((s) => s.textContent?.includes("Nhúng vào website / báo chí"))
-    ).toBe(true)
+    const preTree = await resolveServerTree(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    expect(findShareSheetProps(preTree)?.showEmbed).toBe(true)
 
-    // Suspended preview hides embed disclosure.
+    // Suspended preview hides CampaignShareSheet and embed disclosure.
     state.session = { user: { id: VIEWER, email: "mod@dos.me", name: "Kiểm duyệt viên" }, accessToken: "mod-jwt" }
     state.anonHandler = () => ({ data: null })
     state.userHandler = (call) => {
@@ -2566,7 +2626,9 @@ describe("EmbedWidgetDisclosure on /chien-dich/[slug] (DOS/Give#335)", () => {
       }
       return undefined
     }
-    const suspendedHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const suspendedTree = await resolveServerTree(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    expect(findShareSheetProps(suspendedTree)).toBeNull()
+    const suspendedHtml = renderToStaticMarkup(suspendedTree)
     expect(suspendedHtml).not.toContain("Nhúng vào website / báo chí")
   })
 })
@@ -2591,7 +2653,7 @@ describe("CampaignPage multi-photo gallery visibility (DOS/Give#356)", () => {
     },
   ]
 
-  it("renders public gallery photos with /media/public URLs and tab link on live campaigns", async () => {
+  it("renders public gallery photos with /media/public URLs inside the story section on live campaigns", async () => {
     const baseAnon = state.anonHandler
     state.anonHandler = (call) => {
       if (call.target === "campaign_media") {
@@ -2604,7 +2666,6 @@ describe("CampaignPage multi-photo gallery visibility (DOS/Give#356)", () => {
     const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     expect(html).toContain('id="thu-vien-anh"')
     expect(html).toContain("Thư viện ảnh")
-    expect(html).toContain("Hình ảnh")
     expect(html).toContain("Phòng học hiện tại")
     const doc = parseDoc(html)
     const galleryImgs = [...doc.querySelectorAll("#thu-vien-anh img")].map((img) =>
@@ -4336,5 +4397,164 @@ describe("CampaignPage Kickstarter & GoFundMe layout upgrade (DOS/Give#986)", ()
     }
     const previewDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     expect(previewDoc.querySelector('[data-slot="funding-rail-supporters"]')).toBeNull()
+  })
+})
+
+describe("CampaignPage UX Wave 2A — minimal Funding Box, calm flow & 4-tab cap (DOS/Give#1032)", () => {
+  it("strips the Funding Box down to primary CTA + unified Share button + Follow toggle, moves ReportCampaign to the story section, and removes duplicate verified text", async () => {
+    state.serviceHandler = (call) =>
+      call.target === "rpc:payment_account"
+        ? {
+            data: {
+              channel: "statement_import",
+              bank_bin: "970436",
+              account_number: "0123456789",
+              account_name: "QUY BAN MAY",
+            },
+          }
+        : undefined
+
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    // Organizer attribution: single CheckIcon indicator with aria-label="Đã xác minh", zero duplicate "· Đã xác minh" text
+    const header = doc.querySelector("article header")!
+    expect(header.querySelector('[aria-label="Đã xác minh"]')).not.toBeNull()
+    expect(header.textContent).not.toContain("· Đã xác minh")
+
+    // Minimal Funding Box: 1 primary Ủng hộ CTA (href=#ung-ho) + Chia sẻ trigger + Theo dõi, no ReportCampaign or stacked share widgets
+    const fundingBox = doc.querySelector('section[aria-label="Ủng hộ chiến dịch"]')!
+    expect(fundingBox.querySelectorAll(".btn-primary")).toHaveLength(1)
+    expect(fundingBox.querySelector('a[href="#ung-ho"]')?.textContent?.trim()).toBe("Ủng hộ")
+    expect(fundingBox.querySelector("[data-campaign-share-trigger]")?.textContent?.trim()).toBe("Chia sẻ")
+    expect(fundingBox.textContent).toContain("Theo dõi")
+    expect(fundingBox.textContent).not.toContain("Báo cáo chiến dịch")
+    expect(fundingBox.textContent).not.toContain("Nhúng vào website / báo chí")
+    expect(fundingBox.textContent).not.toContain("Tải poster QR")
+    expect(fundingBox.textContent).not.toContain("Hoặc ủng hộ hằng tháng")
+
+    // ReportCampaign sits quietly inside the story section
+    const storySection = doc.querySelector('section[aria-labelledby="story-heading"]')!
+    expect(storySection.textContent).toContain("Báo cáo chiến dịch")
+  })
+
+  it("caps sticky TabNav to <= 4 anchors, preserves Story -> Statement -> Updates order, and wraps secondary sections in native <details> disclosures with FAQPage JSON-LD intact", async () => {
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "campaign_milestones") {
+        return {
+          data: [
+            {
+              id: "ms-1",
+              campaign_id: CAMPAIGN,
+              title: "Mốc 1",
+              description: null,
+              target_amount: 50_000_000,
+              unlock_note: null,
+              sort_order: 0,
+            },
+          ],
+        }
+      }
+      if (call.target === "campaign_faqs") {
+        return {
+          data: [
+            {
+              id: "faq-1",
+              campaign_id: CAMPAIGN,
+              question: "Tiền giải ngân ra sao?",
+              answer: "Công khai trên sao kê.",
+              position: 0,
+              created_at: "2026-12-01T00:00:00Z",
+              updated_at: "2026-12-01T00:00:00Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:list_campaign_updates_for_viewer") {
+        return {
+          data: [
+            {
+              id: "upd-1",
+              title: "Khởi công",
+              body: "Đã nhận vật tư.",
+              visibility: "public",
+              published_at: "2026-12-10T00:00:00Z",
+              created_at: "2026-12-10T00:00:00Z",
+              locked: false,
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:list_campaign_wishes") {
+        return {
+          data: [
+            {
+              contribution_id: "w-1",
+              amount: 100_000,
+              public_name: "Lan",
+              anonymous: false,
+              message: "Chúc thành công!",
+              confirmed_at: "2026-12-11T00:00:00Z",
+              heart_count: 1,
+              viewer_hearted: false,
+              total_count: 1,
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:list_campaign_comments") {
+        return {
+          data: [
+            {
+              id: "c-1",
+              parent_id: null,
+              author_id: OTHER,
+              author_name: "An",
+              is_organizer: false,
+              body: "Ủng hộ dự án!",
+              created_at: "2026-12-11T00:00:00Z",
+              updated_at: "2026-12-11T00:00:00Z",
+              deleted_at: null,
+              hidden_at: null,
+              hidden_by_role: null,
+              total_top_level: 1,
+            },
+          ],
+        }
+      }
+      return baseAnon(call)
+    }
+
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    // Sticky TabNav capped at <= 4 anchors
+    const navLinks = [...doc.querySelectorAll('nav[aria-label="Nội dung chiến dịch"] a')]
+    expect(navLinks.length).toBeGreaterThanOrEqual(3)
+    expect(navLinks.length).toBeLessThanOrEqual(4)
+
+    // Calm core SSR reading order: Câu chuyện -> Sao kê tóm tắt -> Cập nhật
+    const storyIdx = html.indexOf('id="story-heading"')
+    const statementIdx = html.indexOf('id="sao-ke"')
+    const updatesIdx = html.indexOf('id="cap-nhat"')
+    expect(storyIdx).toBeGreaterThan(-1)
+    expect(statementIdx).toBeGreaterThan(storyIdx)
+    expect(updatesIdx).toBeGreaterThan(statementIdx)
+
+    // Secondary sections live cleanly inside native SSR <details> disclosures
+    expect(doc.querySelector('details[data-campaign-disclosure="milestones"]')).not.toBeNull()
+    expect(doc.querySelector('details[data-campaign-disclosure="faq"]')).not.toBeNull()
+    expect(doc.querySelector('details[data-campaign-disclosure="wishes"]')).not.toBeNull()
+    expect(doc.querySelector('details[data-campaign-disclosure="comments"]')).not.toBeNull()
+
+    // SSR FAQPage JSON-LD remains intact
+    const jsonLdScripts = [...doc.querySelectorAll('script[type="application/ld+json"]')].map(
+      (s) => s.textContent ?? ""
+    )
+    expect(jsonLdScripts.some((text) => text.includes('"@type":"FAQPage"'))).toBe(true)
+
+    // Zero nested bordered cards (.card .card)
+    expect(doc.querySelector(".card .card")).toBeNull()
   })
 })

@@ -34,7 +34,7 @@ export function ReportCampaign({
 
   return (
     <details className="group">
-      <summary className="inline-flex min-h-11 w-full cursor-pointer list-none items-center justify-center gap-2 rounded text-sm text-muted hover:text-fg hover:underline [&::-webkit-details-marker]:hidden">
+      <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-sm text-muted hover:text-fg hover:underline [&::-webkit-details-marker]:hidden">
         <FlagIcon width={16} height={16} />
         Báo cáo chiến dịch
       </summary>

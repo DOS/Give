@@ -42,6 +42,7 @@ export function DonateForm({
   activeSponsorMatch,
   milestones,
   raised,
+  idPrefix = "",
 }: {
   campaignId: string
   defaultName: string
@@ -53,10 +54,16 @@ export function DonateForm({
   activeSponsorMatch?: DonateSponsorMatchSummary | null
   milestones?: readonly DonateMilestoneSummary[]
   raised?: number | null
+  idPrefix?: string
 }) {
   const hasSponsorPreview = Boolean(activeSponsorMatch && activeSponsorMatch.remainingCapVnd > 0)
   const hasMilestonePreview = Boolean(milestones && milestones.length > 0 && raised !== null && raised !== undefined)
   const hasImpactContext = hasSponsorPreview || hasMilestonePreview
+  const amountId = `${idPrefix}donate-amount`
+  const nameId = `${idPrefix}donate-name`
+  const anonId = `${idPrefix}donate-anonymous`
+  const anonInfoId = `${idPrefix}donate-anonymous-info`
+  const messageId = `${idPrefix}donate-message`
 
   return (
     <ActionForm action={donate.bind(null, campaignId)} className="space-y-6">
@@ -67,16 +74,16 @@ export function DonateForm({
         </p>
       )}
       <VndAmountField
-        id="donate-amount"
+        id={amountId}
         label="Số tiền ủng hộ (đồng)"
         presetGroupLabel="Chọn nhanh số tiền ủng hộ"
         minAmount={minAmount}
         maxAmount={MAX_DONATION}
         defaultAmount={defaultAmount}
       />
-      <Field htmlFor="donate-name" label="Tên hiển thị">
+      <Field htmlFor={nameId} label="Tên hiển thị">
         <input
-          id="donate-name"
+          id={nameId}
           name="public_name"
           maxLength={80}
           defaultValue={defaultName}
@@ -85,29 +92,29 @@ export function DonateForm({
         />
       </Field>
       <div className="flex min-h-11 items-center gap-1.5">
-        <label htmlFor="donate-anonymous" className="inline-flex min-h-11 cursor-pointer items-center gap-3 py-2">
+        <label htmlFor={anonId} className="inline-flex min-h-11 cursor-pointer items-center gap-3 py-2">
           <input
-            id="donate-anonymous"
+            id={anonId}
             type="checkbox"
             name="anonymous"
-            aria-describedby="donate-anonymous-info"
+            aria-describedby={anonInfoId}
             className="size-5 shrink-0 accent-primary"
           />
           <span className="font-medium text-fg">Ủng hộ ẩn danh</span>
         </label>
-        <InfoTip id="donate-anonymous-info" label="Lưu ý về quyền riêng tư khi ủng hộ ẩn danh">
+        <InfoTip id={anonInfoId} label="Lưu ý về quyền riêng tư khi ủng hộ ẩn danh">
           Give sẽ không hiện tên bạn trên Give. Nhưng nếu tài khoản nhận là tài khoản minh bạch, trang sao kê công khai
           của ngân hàng vẫn có thể hiện tên người chuyển.
         </InfoTip>
       </div>
       <Field
-        htmlFor="donate-message"
+        htmlFor={messageId}
         label="Lời chúc gửi chiến dịch (không bắt buộc)"
         info="Hiển thị công khai trên Tường lời chúc sau khi giao dịch được khớp sao kê (tối đa 500 ký tự)."
         infoLabel="Giải thích hiển thị lời chúc gửi chiến dịch"
       >
         <textarea
-          id="donate-message"
+          id={messageId}
           name="message"
           rows={3}
           maxLength={500}
@@ -118,7 +125,7 @@ export function DonateForm({
       <div>
         {hasImpactContext && (
           <DonateImpactPreview
-            amountFieldId="donate-amount"
+            amountFieldId={amountId}
             defaultAmount={defaultAmount}
             minAmount={minAmount}
             maxAmount={MAX_DONATION}
