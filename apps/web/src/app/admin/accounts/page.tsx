@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation"
 
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { DownloadIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import {
   adminAccountsExportFilename,
   adminAccountsExportHref,
@@ -15,6 +16,7 @@ import {
   type AdminAccountsWorkbenchData,
 } from "@/lib/admin-accounts-workbench"
 import { requireSession } from "@/lib/auth/session"
+import { MODERATION_ROLES } from "@/lib/evidence-moderation"
 import { formatVnd } from "@/lib/format"
 import { VERIFICATION_TRANSFER_AMOUNT } from "@/lib/receiving-accounts"
 import { dbAs } from "@/lib/supabase"
@@ -64,8 +66,17 @@ export default async function AdminAccountsPage({
   if (!allowed) notFound()
 
   let workbench: AdminAccountsWorkbenchData
+  let canModerate = false
   try {
-    workbench = await fetchAdminAccountsWorkbench(db, session.user.id)
+    const [loadedWorkbench, moderationCheck] = await Promise.all([
+      fetchAdminAccountsWorkbench(db, session.user.id),
+      db.rpc("is_admin", { p_roles: [...MODERATION_ROLES] }),
+    ])
+    if (moderationCheck.error && isSessionRejected(moderationCheck.error)) {
+      throw moderationCheck.error
+    }
+    workbench = loadedWorkbench
+    canModerate = !moderationCheck.error && moderationCheck.data === true
   } catch (error) {
     if (isSessionRejected(error)) {
       redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
@@ -93,16 +104,31 @@ export default async function AdminAccountsPage({
         </>
       }
       intro={
-        <p>
-          Xác minh khi đã thấy, từ một nguồn do ngân hàng phát hành (sao kê trên trang của chính ngân hàng, hoặc biên
-          lai và sao kê đã đối chiếu với ngân hàng), một giao dịch chuyển đi {formatVnd(VERIFICATION_TRANSFER_AMOUNT)}{" "}
-          từ đúng số tài khoản này, nội dung đúng bằng mã xác minh, và tên người chuyển trên giao dịch trùng tên pháp lý
-          của người tổ chức đã được xác minh. Tên chủ tài khoản và đường dẫn sao kê là do người tổ chức tự khai, chưa
-          được kiểm chứng. Mọi thao tác được ghi vào nhật ký kiểm toán.
-        </p>
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1">
+            Đối chiếu giao dịch thử {formatVnd(VERIFICATION_TRANSFER_AMOUNT)} từ ngân hàng trước khi xác minh tài khoản
+            nhận.
+          </p>
+          <InfoTip
+            id="admin-accounts-rules-info"
+            label="Quy định xác minh tài khoản nhận và nhật ký kiểm toán"
+            className="mt-0.5 shrink-0"
+          >
+            Xác minh khi đã thấy, từ một nguồn do ngân hàng phát hành (sao kê trên trang chính thức của ngân hàng, hoặc
+            biên lai và sao kê đã đối chiếu với ngân hàng), một giao dịch chuyển đi{" "}
+            {formatVnd(VERIFICATION_TRANSFER_AMOUNT)} từ đúng số tài khoản này, nội dung đúng bằng mã xác minh, và tên
+            người chuyển trên giao dịch trùng tên pháp lý của người tổ chức đã được xác minh. Tên chủ tài khoản và link
+            sao kê là do người tổ chức tự khai, chưa được kiểm chứng. Mọi thao tác được ghi vào nhật ký kiểm toán.
+          </InfoTip>
+        </div>
       }
     >
-      <AdminAccountsWorkbench workbench={workbench} filteredItems={filteredItems} filters={filters} />
+      <AdminAccountsWorkbench
+        workbench={workbench}
+        filteredItems={filteredItems}
+        filters={filters}
+        canModerate={canModerate}
+      />
     </AdminPage>
   )
 }

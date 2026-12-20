@@ -231,8 +231,18 @@ describe("AdminLayout navigation & live queue badges (DOS/Give#380)", () => {
 
     const desktopNav = doc.querySelectorAll('nav[aria-label="Trang quản trị"]')[1]!
     expect(desktopNav.querySelector('a[href="/admin/accounts"] [aria-hidden="true"]')?.textContent).toBe("4")
-    // Zero count omits badge
-    expect(desktopNav.querySelector('a[href="/admin/account-swaps"] [aria-hidden="true"]')).toBeNull()
+    // Zero count omits badge and visually dims the queue link
+    const swapsLink = desktopNav.querySelector('a[href="/admin/account-swaps"]')!
+    expect(swapsLink.querySelector('[aria-hidden="true"]')).toBeNull()
+    expect(swapsLink.getAttribute("data-empty-queue")).toBe("true")
+    expect(swapsLink.className).toContain("text-muted")
+
+    // Active queues with count > 0 are highlighted (not dimmed)
+    const accountsLink = desktopNav.querySelector('a[href="/admin/accounts"]')!
+    expect(accountsLink.getAttribute("data-empty-queue")).toBeNull()
+    expect(accountsLink.className).toContain("font-semibold")
+    expect(accountsLink.className).toContain("text-fg")
+
     expect(desktopNav.querySelector('a[href="/admin/statements"] [aria-hidden="true"]')?.textContent).toBe("12")
     expect(desktopNav.querySelector('a[href="/admin/unmatched"] [aria-hidden="true"]')?.textContent).toBe("3")
     expect(desktopNav.querySelector('a[href="/admin/refunds"] [aria-hidden="true"]')?.textContent).toBe("1")
@@ -241,11 +251,94 @@ describe("AdminLayout navigation & live queue badges (DOS/Give#380)", () => {
     const complianceLink = desktopNav.querySelector('a[href="/admin/compliance"]')
     expect(complianceLink?.textContent).toBe("Giám sát NĐ 93")
     expect(complianceLink?.querySelector('[aria-hidden="true"]')).toBeNull()
+    expect(complianceLink?.getAttribute("data-empty-queue")).toBeNull()
     expect(desktopNav.querySelector('a[href="/admin/emails"] [aria-hidden="true"]')?.textContent).toBe("7")
     expect(desktopNav.querySelector('a[href="/admin/emails"]')?.getAttribute("aria-current")).toBe("page")
     const auditLink = desktopNav.querySelector('a[href="/admin/audit"]')
     expect(auditLink?.textContent).toBe("Nhật ký kiểm toán")
     expect(auditLink?.querySelector('[aria-hidden="true"]')).toBeNull()
+
+    // 3 headed clusters group all 17 links in exact order (DOS/Give#1026)
+    const groups = Array.from(desktopNav.querySelectorAll("[data-nav-group]"))
+    expect(groups).toHaveLength(3)
+    expect(groups.map((g) => g.getAttribute("data-nav-group"))).toEqual(["urgent", "money", "system"])
+    expect(groups.map((g) => g.querySelector("p")?.textContent)).toEqual([
+      "Cần duyệt ngay",
+      "Tài khoản & Dòng tiền",
+      "Công cụ & Hệ thống",
+    ])
+    expect(Array.from(groups[0]!.querySelectorAll("a")).map((a) => a.getAttribute("href"))).toEqual([
+      "/admin",
+      "/admin/accounts",
+      "/admin/reports",
+      "/admin/evidence",
+      "/admin/refunds",
+    ])
+    expect(Array.from(groups[1]!.querySelectorAll("a")).map((a) => a.getAttribute("href"))).toEqual([
+      "/admin/account-swaps",
+      "/admin/own-transfers",
+      "/admin/statements",
+      "/admin/unmatched",
+      "/admin/inbound",
+      "/admin/matches",
+      "/admin/payment-requests",
+    ])
+    expect(Array.from(groups[2]!.querySelectorAll("a")).map((a) => a.getAttribute("href"))).toEqual([
+      "/admin/ai-screening",
+      "/admin/compliance",
+      "/admin/emails",
+      "/admin/roles",
+      "/admin/audit",
+    ])
+  })
+
+  it("never dims the active current page when count === 0 and omits empty clusters cleanly (DOS/Give#1026)", async () => {
+    state.pathname = "/admin"
+    setupRoles({
+      moderates: true,
+      finance: false,
+      admin: false,
+      counts: {
+        reviewCampaigns: 0,
+        waitingForAccount: 0,
+        recoveryCampaigns: 0,
+        pendingOrganizers: 0,
+        campaignReports: 0,
+        commentReports: 0,
+        wishReports: 0,
+      },
+    })
+    const { doc } = await renderLayout()
+    const desktopNav = doc.querySelectorAll('nav[aria-label="Trang quản trị"]')[1]!
+
+    // Active /admin has count === 0 -> never dimmed
+    const adminLink = desktopNav.querySelector('a[href="/admin"]')!
+    expect(adminLink.getAttribute("aria-current")).toBe("page")
+    expect(adminLink.getAttribute("data-empty-queue")).toBeNull()
+    expect(adminLink.className).toContain("bg-primary-soft")
+    expect(adminLink.className).toContain("text-primary")
+
+    // Inactive /admin/reports has count === 0 -> visually dimmed
+    const reportsLink = desktopNav.querySelector('a[href="/admin/reports"]')!
+    expect(reportsLink.getAttribute("data-empty-queue")).toBe("true")
+    expect(reportsLink.className).toContain("text-muted")
+
+    // AdminNav omits clusters with empty links array directly
+    const { AdminNav } = await import("./_components/AdminNav")
+    const { createElement } = await import("react")
+    const partialHtml = renderToStaticMarkup(
+      createElement(AdminNav, {
+        groups: [
+          { id: "urgent", label: "Cần duyệt ngay", links: [] },
+          { id: "system", label: "Công cụ & Hệ thống", links: [{ href: "/admin/audit", label: "Nhật ký kiểm toán" }] },
+        ],
+      })
+    )
+    const partialDoc = parser.parseFromString(partialHtml, "text/html")
+    const partialDesktopNav = partialDoc.querySelectorAll('nav[aria-label="Trang quản trị"]')[1]!
+    const partialGroups = Array.from(partialDesktopNav.querySelectorAll("[data-nav-group]"))
+    expect(partialGroups).toHaveLength(1)
+    expect(partialGroups[0]!.getAttribute("data-nav-group")).toBe("system")
   })
 
   it("shows /admin/compliance to finance-only staff, hides /admin/audit, and marks active states (DOS/Give#421, #445)", async () => {

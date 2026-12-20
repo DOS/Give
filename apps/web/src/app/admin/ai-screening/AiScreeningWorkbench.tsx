@@ -116,10 +116,7 @@ function ScreeningReportPanel({
                 {RISK_LEVEL_LABELS_VI[report.riskLevel]}
               </Badge>
               <Badge tone="neutral">{DOSAFE_STATUS_LABEL_VI[report.dosafe.status]}</Badge>
-              <Badge tone="neutral">
-                {AI_STATUS_LABEL_VI[report.ai.status]}
-                {report.ai.model ? ` (${report.ai.model})` : ""}
-              </Badge>
+              <Badge tone="neutral">{AI_STATUS_LABEL_VI[report.ai.status]}</Badge>
             </div>
             <h4 className="text-h3 break-words">
               {report.trustLabelVi} · <span className="text-muted">{targetLabel}</span>
