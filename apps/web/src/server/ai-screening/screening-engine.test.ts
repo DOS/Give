@@ -253,7 +253,7 @@ describe("screening-engine", () => {
     expect(fallbackReport.dosafe.status).toBe("ok")
     expect(fallbackReport.dosafe.verdicts).toHaveLength(1)
 
-    // 3. Specific legal name "Quỹ Từ thiện XYZ" -> screened normally
+    // 3. Specific legal name "Quỹ Từ thiện XYZ" -> screened normally when verified organization
     calledEntities.length = 0
     await runTrustScreening(
       {
@@ -265,5 +265,165 @@ describe("screening-engine", () => {
       { dosafeOptions: { fetchImpl: mockFetch }, skipAiAudit: true }
     )
     expect(calledEntities).toEqual([{ entityType: "organization", entityId: "Quỹ Từ thiện XYZ", skipWebSearch: false }])
+  })
+
+  it("never sends individual or unknown-kind organizer names to DOSafe organization endpoint and preserves URL slots (Decree 13, DOS/Give#1022)", async () => {
+    const requests: Array<{ endpoint: string; body: Record<string, unknown> }> = []
+    const mockFetch = vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+      const endpoint = new URL(String(url)).pathname
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>
+      requests.push({ endpoint, body })
+      return new Response(
+        JSON.stringify({
+          entityType: typeof body.entityType === "string" ? body.entityType : "url",
+          entityId: typeof body.entityId === "string" ? body.entityId : String(body.url ?? ""),
+          riskScore: 10,
+          riskLevel: "safe",
+          flagged: false,
+          categories: [],
+          sources: ["dosafe"],
+          signals: [],
+          clusterLinked: false,
+        }),
+        { status: 200 }
+      )
+    })
+
+    // 1. Individual organizer with personal legal name + display name only -> zero DOSafe calls
+    const individualOnlyReport = await runTrustScreening(
+      {
+        surface: "organizer",
+        organizerKind: "individual",
+        organizerVerificationStatus: "verified",
+        organizerLegalName: "Trần Thị Minh Hoa",
+        organizerName: "Nhóm Thiện Nguyện Minh Hoa",
+      },
+      { dosafeOptions: { fetchImpl: mockFetch }, skipAiAudit: true }
+    )
+    expect(requests).toHaveLength(0)
+    expect(individualOnlyReport.dosafe.status).toBe("skipped")
+    expect(individualOnlyReport.dosafe.verdicts).toHaveLength(0)
+
+    // 2. Individual organizer with phone + bank + social + 2 external URLs ->
+    //    zero "organization" calls and the freed 5th slot goes to the 2nd external URL
+    const individualWithUrlsReport = await runTrustScreening(
+      {
+        surface: "admin",
+        phone: "0903814275",
+        bankBin: "970436",
+        accountNumber: "0011012345678",
+        socialUrl: "https://facebook.com/minhhoa.charity",
+        organizerKind: "individual",
+        organizerVerificationStatus: "verified",
+        organizerLegalName: "Trần Thị Minh Hoa",
+        organizerName: "Nhóm Thiện Nguyện Minh Hoa",
+        campaignStory: "Xem sao kê tại https://one.example.org/saoke và https://two.example.org/hoadon",
+      },
+      { dosafeOptions: { fetchImpl: mockFetch }, skipAiAudit: true }
+    )
+    expect(requests).toHaveLength(DOSAFE_MAX_CALLS_PER_SCREENING)
+    expect(requests.some((req) => req.body.entityType === "organization")).toBe(false)
+    expect(JSON.stringify(requests)).not.toContain("Trần Thị Minh Hoa")
+    expect(requests.filter((req) => req.endpoint.endsWith("/url-check")).map((req) => req.body.url)).toEqual([
+      "https://one.example.org/saoke",
+      "https://two.example.org/hoadon",
+    ])
+    expect(individualWithUrlsReport.dosafe.status).toBe("ok")
+
+    // 3. Unknown / undefined organizerKind (even if verified) -> zero "organization" calls
+    requests.length = 0
+    const unknownKindReport = await runTrustScreening(
+      {
+        surface: "admin",
+        organizerKind: undefined,
+        organizerVerificationStatus: "verified",
+        organizerLegalName: "Trần Thị Minh Hoa",
+        organizerName: "Quỹ Ánh Sáng",
+      },
+      { dosafeOptions: { fetchImpl: mockFetch }, skipAiAudit: true }
+    )
+    expect(requests).toHaveLength(0)
+    expect(unknownKindReport.dosafe.status).toBe("skipped")
+  })
+
+  it("gates organization DOSafe legal-name fallback on verified status and prefers public display name (Decree 13, DOS/Give#1022)", async () => {
+    const calledEntities: Array<{ entityType?: string; entityId?: string; skipWebSearch?: boolean }> = []
+    const mockFetch = vi.fn<typeof fetch>().mockImplementation(async (_url, init) => {
+      const payload = JSON.parse(String(init?.body ?? "{}")) as {
+        entityType?: string
+        entityId?: string
+        skipWebSearch?: boolean
+      }
+      calledEntities.push(payload)
+      return new Response(
+        JSON.stringify({
+          entityType: payload.entityType ?? "organization",
+          entityId: payload.entityId ?? "",
+          riskScore: 12,
+          riskLevel: "safe",
+          flagged: false,
+          categories: [],
+          sources: ["dosafe"],
+          signals: [],
+          clusterLinked: false,
+        }),
+        { status: 200 }
+      )
+    })
+
+    // 1. Unverified organization with screenable public display name -> screens organizerName
+    await runTrustScreening(
+      {
+        surface: "admin",
+        organizerKind: "organization",
+        organizerVerificationStatus: "unverified",
+        organizerName: "Công ty TNHH DOS",
+        organizerLegalName: "Tên Pháp Lý Chưa Xác Minh",
+      },
+      { dosafeOptions: { fetchImpl: mockFetch }, skipAiAudit: true }
+    )
+    expect(calledEntities).toEqual([{ entityType: "organization", entityId: "Công ty TNHH DOS", skipWebSearch: false }])
+
+    // 2. Unverified organization with ONLY screenable legal name (no screenable public name) -> zero calls
+    calledEntities.length = 0
+    const unverifiedLegalOnly = await runTrustScreening(
+      {
+        surface: "admin",
+        organizerKind: "organization",
+        organizerVerificationStatus: "unverified",
+        organizerName: "DOS",
+        organizerLegalName: "Tên Pháp Lý Chưa Xác Minh",
+      },
+      { dosafeOptions: { fetchImpl: mockFetch }, skipAiAudit: true }
+    )
+    expect(calledEntities).toHaveLength(0)
+    expect(unverifiedLegalOnly.dosafe.status).toBe("skipped")
+
+    // 3. Verified organization with legal name only -> falls back to organizerLegalName
+    calledEntities.length = 0
+    await runTrustScreening(
+      {
+        surface: "admin",
+        organizerKind: "organization",
+        organizerVerificationStatus: "verified",
+        organizerLegalName: "Quỹ Từ thiện XYZ",
+      },
+      { dosafeOptions: { fetchImpl: mockFetch }, skipAiAudit: true }
+    )
+    expect(calledEntities).toEqual([{ entityType: "organization", entityId: "Quỹ Từ thiện XYZ", skipWebSearch: false }])
+
+    // 4. Verified organization with BOTH screenable public name and legal name -> prefers public organizerName
+    calledEntities.length = 0
+    await runTrustScreening(
+      {
+        surface: "admin",
+        organizerKind: "organization",
+        organizerVerificationStatus: "verified",
+        organizerName: "Quỹ Ánh Sáng",
+        organizerLegalName: "Quỹ Từ thiện XYZ",
+      },
+      { dosafeOptions: { fetchImpl: mockFetch }, skipAiAudit: true }
+    )
+    expect(calledEntities).toEqual([{ entityType: "organization", entityId: "Quỹ Ánh Sáng", skipWebSearch: false }])
   })
 })

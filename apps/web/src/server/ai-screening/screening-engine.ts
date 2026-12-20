@@ -129,13 +129,25 @@ function buildDosafeTasks(
     })
   }
 
-  const candidateOrgNames = [input.organizerLegalName?.trim(), input.organizerName?.trim()]
-  const orgName = candidateOrgNames.find((name): name is string => isScreenableFreeTextOrgName(name))
-  if (orgName && tasks.length < DOSAFE_MAX_CALLS_PER_SCREENING) {
-    tasks.push({
-      pillar: "organizer",
-      run: () => checkDosafeEntity("organization", orgName, opts),
-    })
+  // Decree 13 data minimisation: ONLY send `organization` entity lookups to
+  // DOSafe when the organizer is a legal organization. Prefer its public
+  // display name (`organizerName`), falling back to `organizerLegalName` ONLY
+  // when `organizerVerificationStatus === "verified"` so a natural person's
+  // (or unverified claimant's) private legal name is never transmitted.
+  const organizerKind = input.organizerKind?.trim().toLowerCase()
+  if (organizerKind === "organization") {
+    const verificationStatus = input.organizerVerificationStatus?.trim().toLowerCase()
+    const candidateOrgNames =
+      verificationStatus === "verified"
+        ? [input.organizerName?.trim(), input.organizerLegalName?.trim()]
+        : [input.organizerName?.trim()]
+    const orgName = candidateOrgNames.find((name): name is string => isScreenableFreeTextOrgName(name))
+    if (orgName && tasks.length < DOSAFE_MAX_CALLS_PER_SCREENING) {
+      tasks.push({
+        pillar: "organizer",
+        run: () => checkDosafeEntity("organization", orgName, opts),
+      })
+    }
   }
 
   // 4. External HTTPS URLs from campaign content (capped to total max 5 calls)
