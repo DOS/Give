@@ -97,6 +97,7 @@ describe("normalizeOfficialDomain, isValidOfficialDomain & DNS TXT helpers", () 
     expect(normalizeOfficialDomain("  Quy-Tu-Thien.ORG.VN.  ")).toBe("quy-tu-thien.org.vn")
     expect(normalizeOfficialDomain("sub.charity123.vn")).toBe("sub.charity123.vn")
     expect(normalizeOfficialDomain("xn--quytthin-r2a.vn")).toBe("xn--quytthin-r2a.vn")
+    expect(normalizeOfficialDomain("example.xn--p1ai")).toBe("example.xn--p1ai")
     expect(isValidOfficialDomain("give.vn")).toBe(true)
   })
 
@@ -124,6 +125,11 @@ describe("normalizeOfficialDomain, isValidOfficialDomain & DNS TXT helpers", () 
       "192.168.1.1",
       "127.1",
       "0x7f.0.0.1",
+      "127.0.0.0x1",
+      "0x7f.0.0.0x01",
+      "169.254.169.0xfe",
+      "127.0x1",
+      "give.0x1",
       "[::1]",
       "::1",
       "2001:db8::1",
@@ -214,14 +220,15 @@ describe("compareOrgLegalName", () => {
 
     const tradeService = compareOrgLegalName("Công ty TNHH Thương Mại Dịch Vụ Ánh Dương", "CÔNG TY TNHH ÁNH DƯƠNG")
     expect(tradeService.matchLevel).toBe("partial_match")
+
+    expect(compareOrgLegalName("Công ty TNHH Đầu Tư Xã Hội", "CÔNG TY TNHH ĐẦU TƯ GIÁO DỤC").matchLevel).toBe(
+      "partial_match"
+    )
   })
 
   it("returns mismatch for distinct companies sharing only legal-form boilerplate or empty inputs", () => {
     expect(compareOrgLegalName("Công ty TNHH ABC", "CÔNG TY TNHH XYZ").matchLevel).toBe("mismatch")
     expect(compareOrgLegalName("Công ty Cổ phần FPT", "CÔNG TY CỔ PHẦN VNG").matchLevel).toBe("mismatch")
-    expect(compareOrgLegalName("Công ty TNHH Đầu Tư Xã Hội", "CÔNG TY TNHH ĐẦU TƯ GIÁO DỤC").matchLevel).toBe(
-      "partial_match"
-    )
     expect(compareOrgLegalName("", "CÔNG TY CỔ PHẦN FPT").matchLevel).toBe("mismatch")
     expect(compareOrgLegalName(null, "CÔNG TY CỔ PHẦN FPT").matchLevel).toBe("mismatch")
   })

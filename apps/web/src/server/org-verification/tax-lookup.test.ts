@@ -201,5 +201,33 @@ describe("lookupVietnameseTaxCode", () => {
     expect(await lookupVietnameseTaxCode("0101248141", { fetchImpl: redirectErrorFetch })).toEqual({
       status: "unavailable",
     })
+
+    // Mid-body streaming timeout after HTTP 200 headers arrive
+    const stalledStreamFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('{"code":"00",'))
+          },
+        }),
+        { status: 200 }
+      )
+    )
+    expect(await lookupVietnameseTaxCode("0101248141", { fetchImpl: stalledStreamFetch, timeoutMs: 25 })).toEqual({
+      status: "timeout",
+    })
+
+    // Caller-initiated AbortSignal cancellation maps to unavailable (not timeout)
+    const callerController = new AbortController()
+    callerController.abort(new DOMException("Cancelled by caller", "AbortError"))
+    const abortedFetch = vi.fn<typeof fetch>().mockImplementation(async (_url, init) => {
+      throw init?.signal?.reason ?? new DOMException("Aborted", "AbortError")
+    })
+    expect(
+      await lookupVietnameseTaxCode("0101248141", {
+        fetchImpl: abortedFetch,
+        signal: callerController.signal,
+      })
+    ).toEqual({ status: "unavailable" })
   })
 })

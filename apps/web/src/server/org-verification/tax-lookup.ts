@@ -33,25 +33,26 @@ const UpstreamVietQrBusinessResponseSchema = z.object({
 const UpstreamVietQrBusinessDataSchema = z.object({
   id: z.string().trim().min(1).max(32),
   name: z.string().trim().min(1).max(300),
-  internationalName: z.string().nullish(),
-  shortName: z.string().nullish(),
-  address: z.string().nullish(),
-  status: z.string().nullish(),
+  internationalName: z.string().max(1000).nullish(),
+  shortName: z.string().max(1000).nullish(),
+  address: z.string().max(1000).nullish(),
+  status: z.string().max(1000).nullish(),
 })
 
-const XML_TAG_RE = /<\/?[a-zA-Z!|][^>]*>/g
+const XML_TAG_RE = /<\/?[a-zA-Z!|][^<>]*>/g
 
 function sanitizeBusinessText(raw: string | null | undefined, maxChars: number): string | null {
   if (typeof raw !== "string") return null
+  const bounded = raw.slice(0, maxChars * 4)
   let stripped = ""
-  for (let i = 0; i < raw.length; i += 1) {
-    const code = raw.charCodeAt(i)
+  for (let i = 0; i < bounded.length; i += 1) {
+    const code = bounded.charCodeAt(i)
     if (code === 0x09 || code === 0x0a || code === 0x0d) {
       stripped += " "
       continue
     }
     if (code <= 0x1f || code === 0x7f) continue
-    stripped += raw[i]
+    stripped += bounded[i]
   }
   const clean = stripped
     .replace(XML_TAG_RE, "")

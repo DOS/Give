@@ -221,7 +221,7 @@ export function isValidVietnameseTaxCode(raw: string | null | undefined): boolea
 const MAX_FQDN_CHARS = 253
 const MAX_LABEL_CHARS = 63
 const DNS_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
-const ALL_DIGITS_RE = /^\d+$/
+const PUBLIC_TLD_RE = /^(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/
 
 const RESERVED_INTERNAL_TLDS = new Set([
   "localhost",
@@ -278,8 +278,9 @@ export function normalizeOfficialDomain(raw: string | null | undefined): string 
   }
 
   const tld = labels[labels.length - 1]
-  // Public TLDs are never all-numeric (also rejects all IPv4 literals) and are >= 2 chars.
-  if (tld.length < 2 || ALL_DIGITS_RE.test(tld)) return null
+  // Public ICANN TLDs are purely alphabetic (>= 2 chars) or Punycode IDN (`xn--...`);
+  // this also rejects decimal and hex/octal IPv4 literals (e.g. `127.0.0.1`, `127.0.0.0x1`).
+  if (!PUBLIC_TLD_RE.test(tld)) return null
   if (RESERVED_INTERNAL_TLDS.has(tld)) return null
 
   return lower
@@ -306,7 +307,7 @@ export function buildDomainVerificationTxtHost(domain: string | null | undefined
  * Strictly validates a Give domain ownership verification token
  * (`give-verify-<32 lowercase hex chars>`).
  */
-export function isValidDomainVerificationToken(token: string | null | undefined): boolean {
+export function isValidDomainVerificationToken(token: string | null | undefined): token is string {
   return typeof token === "string" && DOMAIN_VERIFICATION_TOKEN_RE.test(token)
 }
 
@@ -448,7 +449,7 @@ function expandLegalAbbreviations(tokens: readonly string[]): string[] {
     const prev = i > 0 ? tokens[i - 1] : ""
     const prev2 = i > 1 ? tokens[i - 2] : ""
 
-    if (token === "CTY" || token === "CT") {
+    if (token === "CTY" || (token === "CT" && i === 0)) {
       expanded.push("CONG", "TY")
       continue
     }
@@ -472,9 +473,9 @@ function expandLegalAbbreviations(tokens: readonly string[]): string[] {
       expanded.push("HOP", "TAC", "XA")
       continue
     }
-    // Expand `CP` -> `CO PHAN` only in legal-prefix position (`CONG TY CP` / `CTY CP` / leading `CP`)
-    // so brand acronyms like `CP GROUP` in non-prefix positions are not altered erroneously.
-    if (token === "CP" && (prev === "CTY" || prev === "CT" || (prev2 === "CONG" && prev === "TY"))) {
+    // Expand `CP` -> `CO PHAN` only immediately after `CONG TY` / `CTY` / leading `CT`
+    // so brand acronyms like `CP GROUP` are not altered erroneously.
+    if (token === "CP" && (prev === "CTY" || (prev === "CT" && i === 1) || (prev2 === "CONG" && prev === "TY"))) {
       expanded.push("CO", "PHAN")
       continue
     }

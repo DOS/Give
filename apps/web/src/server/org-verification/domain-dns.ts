@@ -102,7 +102,7 @@ export async function verifyDomainDnsTxt(
   if (!domain || !txtHost || !isValidDomainVerificationToken(expectedToken)) {
     return { status: "invalid_input" }
   }
-  const token = expectedToken as string
+  const token = expectedToken
 
   const resolveTxtFn = options.resolveTxtImpl ?? resolveTxt
   const timeoutMs =
@@ -125,15 +125,11 @@ export async function verifyDomainDnsTxt(
       let joined = ""
       let validChunks = true
       for (const chunk of chunks) {
-        if (typeof chunk !== "string") {
+        if (typeof chunk !== "string" || joined.length + chunk.length > MAX_DNS_TXT_RECORD_CHARS) {
           validChunks = false
           break
         }
         joined += chunk
-        if (joined.length > MAX_DNS_TXT_RECORD_CHARS) {
-          validChunks = false
-          break
-        }
       }
       if (!validChunks) continue
 
@@ -154,7 +150,7 @@ export async function verifyDomainDnsTxt(
       return { status: "timeout", domain, txtHost }
     }
     const code = extractErrorCode(error)
-    if (code === "ETIMEOUT") {
+    if (code === "ETIMEOUT" || code === "ETIMEDOUT") {
       return { status: "timeout", domain, txtHost }
     }
     if (code === "ENOTFOUND" || code === "ENODATA") {
