@@ -135,6 +135,51 @@ describe("registerAccount", () => {
     ])
   })
 
+  it("maps unchecked optional account_kind checkbox to standard without inferring from public_statement_url, and accepts checked transparent_charity (DOS/Give#1028)", async () => {
+    state.userHandler = registerReads()
+    state.serviceHandler = () => ({ data: [{ receiving_account_id: ACCOUNT, verification_code: "XM2345678" }] })
+
+    // 1. Unchecked checkbox (account_kind omitted) + pasted Google Sheet URL -> MUST stay "standard" (never infer transparent_charity)
+    const uncheckedWithUrl = registerForm({
+      public_statement_url: "https://docs.google.com/spreadsheets/d/123456",
+    })
+    uncheckedWithUrl.delete("account_kind")
+    const uncheckedResult = await registerAccount(null, uncheckedWithUrl)
+    expect(uncheckedResult?.ok).toBe(true)
+    expect(op(state.serviceCalls.at(-1), "args")).toEqual([
+      {
+        p_owner_user_id: USER,
+        p_channel: "statement_import",
+        p_bank_bin: "970436",
+        p_account_number: "0011012345678",
+        p_account_name: "NGUYEN THI DAO",
+        p_account_kind: "standard",
+        p_public_statement_url: "https://docs.google.com/spreadsheets/d/123456",
+      },
+    ])
+
+    // 2. Checked checkbox (account_kind = "transparent_charity") -> submits "transparent_charity"
+    const checkedResult = await registerAccount(null, registerForm({ account_kind: "transparent_charity" }))
+    expect(checkedResult?.ok).toBe(true)
+    expect(op(state.serviceCalls.at(-1), "args")).toEqual([
+      {
+        p_owner_user_id: USER,
+        p_channel: "statement_import",
+        p_bank_bin: "970436",
+        p_account_number: "0011012345678",
+        p_account_name: "NGUYEN THI DAO",
+        p_account_kind: "transparent_charity",
+        p_public_statement_url: null,
+      },
+    ])
+
+    // 3. Invalid non-empty account_kind values still fail closed before touching DB/service role
+    const callsBeforeInvalid = state.serviceCalls.length
+    const invalidResult = await registerAccount(null, registerForm({ account_kind: "crypto" }))
+    expect(invalidResult).toEqual({ ok: false, message: "Chọn loại tài khoản" })
+    expect(state.serviceCalls).toHaveLength(callsBeforeInvalid)
+  })
+
   it("stops before the service role when the user's token is rejected", async () => {
     state.userHandler = () => ({ error: { code: "PGRST301", message: "JWT invalid" } })
 

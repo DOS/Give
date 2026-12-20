@@ -5,15 +5,10 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } fr
 
 import { buttonClass } from "@/components/ui/Button"
 import { Field } from "@/components/ui/Field"
-import { BankIcon, CheckIcon, ChevronDownIcon, HeartIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { HeartIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { formatTemplateGoal } from "@/lib/campaign-templates"
 import { formatVnd } from "@/lib/format"
-import {
-  formatVietnameseBankList,
-  SAFE_MODE_TINGEE_SUMMARY,
-  type PublicTingeeRealtimeSummary,
-} from "@/lib/tingee-public-copy"
 import { cn } from "@/lib/utils"
 import { MIN_GOAL } from "@/lib/validation"
 
@@ -89,19 +84,12 @@ export function PreservedLaunchDraftNotice({ initialDraft }: { initialDraft: San
 
 /**
  * Public Step 1 campaign launch preview on `/tao-chien-dich` for unauthenticated
- * visitors (DOS/Give#761 & #819). Lets prospective organizers explore *Từ thiện* vs
- * *Dự án sáng tạo*, draft their title & VND goal with live formatting, and review
- * Give's zero-custody & Decree 93/2021 checklist before redirecting to DOS.Me
- * sign-in — keeping free-form titles strictly in same-tab `sessionStorage` and out of
+ * visitors (DOS/Give#761, #819, #1028). Lets prospective organizers explore *Từ thiện*
+ * vs *Dự án sáng tạo* and draft their title & VND goal with live formatting before
+ * signing in — keeping free-form titles strictly in same-tab `sessionStorage` and out of
  * `/auth/login?return_path=...` URLs.
  */
-export function PublicLaunchStepPreview({
-  initialDraft,
-  realtime = SAFE_MODE_TINGEE_SUMMARY,
-}: {
-  initialDraft: SanitizedLaunchDraft
-  realtime?: PublicTingeeRealtimeSummary
-}) {
+export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: SanitizedLaunchDraft }) {
   const isHydrated = useSyncExternalStore(noOpSubscribe, getClientHydratedSnapshot, getServerHydratedSnapshot)
   const rawSession = useSyncExternalStore(
     subscribeLaunchDraftSession,
@@ -167,8 +155,7 @@ export function PublicLaunchStepPreview({
           Bước 1: Phác thảo chiến dịch của bạn
         </h2>
         <p className="mt-2 max-w-[68ch] text-sm text-muted">
-          Chọn hình thức gây quỹ, đặt tiêu đề và mục tiêu dự kiến ngay tại đây — chưa cần đăng nhập. Thông tin bên dưới
-          sẽ được tự động điền sẵn sau khi bạn đăng nhập tài khoản DOS.Me.
+          Chọn hình thức gây quỹ, đặt tiêu đề và mục tiêu dự kiến — thông tin sẽ được tự động giữ lại khi bạn đăng nhập.
         </p>
       </div>
 
@@ -185,8 +172,8 @@ export function PublicLaunchStepPreview({
               label="Giải thích sự khác biệt giữa Từ thiện và Dự án sáng tạo"
               variant="help"
             >
-              Từ thiện nhận quyên góp linh hoạt theo Nghị định 93/2021/NĐ-CP. Dự án sáng tạo có gói quà tri ân và chỉ
-              chuyển tiền khi đạt đủ 100% mục tiêu.
+              Từ thiện nhận ủng hộ linh hoạt, không cần đạt đủ mục tiêu; Dự án sáng tạo chỉ thu tiền khi đạt đủ 100% mục
+              tiêu.
             </InfoTip>
           </div>
 
@@ -205,9 +192,7 @@ export function PublicLaunchStepPreview({
                   <HeartIcon className="shrink-0 text-primary" />
                   Từ thiện
                 </span>
-                <span className="mt-1 block text-sm text-fg">
-                  Nhận ủng hộ linh hoạt vào thẳng tài khoản riêng, công khai sao kê theo Nghị định 93/2021.
-                </span>
+                <span className="mt-1 block text-sm text-fg">Nhận ủng hộ linh hoạt, không cần đạt đủ mục tiêu.</span>
               </span>
             </label>
 
@@ -226,7 +211,7 @@ export function PublicLaunchStepPreview({
                   Dự án sáng tạo
                 </span>
                 <span className="mt-1 block text-sm text-fg">
-                  Gây quỹ có gói quà tri ân; người đồng hành chỉ chuyển tiền khi dự án đạt 100% mục tiêu.
+                  Có gói quà tri ân; người ủng hộ chỉ chuyển tiền khi dự án đạt 100% mục tiêu.
                 </span>
               </span>
             </label>
@@ -319,58 +304,12 @@ export function PublicLaunchStepPreview({
           </p>
         </Field>
 
-        {/* Transparent 0%-custody & Decree 93 / Creative checklist preview (flat surface panel, zero nested borders) */}
-        <div data-zero-custody-preview className="space-y-4 rounded-md bg-surface p-4 sm:p-6">
-          <div className="flex items-start gap-3">
-            <ShieldIcon width={20} height={20} className="mt-1 shrink-0 text-primary" />
-            <div className="min-w-0">
-              <h3 className="text-h3 text-fg">
-                {isCharity
-                  ? "Chuẩn minh bạch 0% giữ hộ tiền & Nghị định 93/2021"
-                  : "Chuẩn minh bạch 0% giữ hộ tiền & bảo vệ người đồng hành"}
-              </h3>
-              <p className="mt-1 text-sm text-muted">
-                Give.vn không thu hộ và không giữ tiền trung gian. Mọi khoản đóng góp đi thẳng vào tài khoản ngân hàng
-                chính chủ của chiến dịch.
-              </p>
-            </div>
-          </div>
-
-          <ul className="space-y-3 text-sm text-fg">
-            <li className="flex items-start gap-3">
-              <CheckIcon width={16} height={16} className="mt-1 shrink-0 text-primary" />
-              <span>
-                <strong className="font-semibold">0% giữ hộ tiền (Give không giữ tiền):</strong> Chuyển khoản trực tiếp
-                qua VietQR vào tài khoản riêng đứng tên bạn; miễn phí nền tảng 0% cho chiến dịch từ thiện.
-              </span>
-            </li>
-            <li className="flex items-start gap-3">
-              <CheckIcon width={16} height={16} className="mt-1 shrink-0 text-primary" />
-              <span>
-                {isCharity ? (
-                  <>
-                    <strong className="font-semibold">Sẵn sàng theo Nghị định 93/2021/NĐ-CP:</strong> Tự động khớp mã
-                    sao kê ngân hàng và xuất Hồ sơ công khai &amp; quyết toán chuẩn A4.
-                  </>
-                ) : (
-                  <>
-                    <strong className="font-semibold">Đạt 100% mục tiêu mới chuyển tiền:</strong> Người đồng hành đăng
-                    ký gói quà tri ân trước, không rủi ro mất tiền nếu dự án chưa đủ nguồn lực.
-                  </>
-                )}
-              </span>
-            </li>
-            <li className="flex items-start gap-3">
-              <CheckIcon width={16} height={16} className="mt-1 shrink-0 text-primary" />
-              <span>
-                <strong className="font-semibold">Giải ngân gắn chứng từ theo mốc:</strong> Công khai hóa đơn, biên bản
-                nghiệm thu cho từng đợt chi để cộng đồng và doanh nghiệp CSR 1:1 kiểm chứng.
-              </span>
-            </li>
-          </ul>
-        </div>
-
-        <BankReadinessPreview realtime={realtime} />
+        <p data-launch-trust-note className="flex items-start gap-2.5 rounded-md bg-surface px-4 py-3 text-sm text-fg">
+          <ShieldIcon width={16} height={16} className="mt-0.5 shrink-0 text-primary" />
+          <span>
+            0% phí nền tảng · Tiền ủng hộ đi thẳng vào tài khoản ngân hàng đứng tên bạn qua VietQR; Give không giữ tiền.
+          </span>
+        </p>
 
         <div className="space-y-3 pt-2">
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
@@ -380,7 +319,7 @@ export function PublicLaunchStepPreview({
               data-launch-login-cta
               className={buttonClass({ variant: "primary", size: "lg", className: "max-sm:w-full" })}
             >
-              Tiếp tục đăng nhập DOS.Me để tạo chiến dịch
+              Tiếp tục đăng nhập để tạo chiến dịch
             </a>
             <Link href="/trai-nghiem" className="inline-flex min-h-11 items-center justify-center link">
               Xem thử dự án mẫu 60 giây
@@ -388,149 +327,20 @@ export function PublicLaunchStepPreview({
           </div>
           <div className="flex items-start gap-1.5 text-sm text-muted">
             <p className="max-w-[68ch]">
-              Bạn sẽ đăng nhập an toàn qua DOS.Me và quay lại đúng bản nháp này để hoàn tất hồ sơ người tổ chức.
+              Bạn sẽ đăng nhập và quay lại đúng bản nháp này để hoàn tất hồ sơ người tổ chức.
             </p>
             <InfoTip
               id="public_launch_next_steps_info"
               variant="info"
-              label="Giải thích trạng thái bản nháp riêng tư và email hướng dẫn 3 bước từ Give.vn"
+              label="Giải thích trạng thái bản nháp riêng tư sau khi đăng nhập"
               className="mt-0.5 shrink-0"
             >
-              Chiến dịch mới luôn bắt đầu ở chế độ bản nháp riêng tư (chưa công khai) để bạn hoàn thiện nội dung và gắn
-              tài khoản nhận tiền. Lần đầu tạo chiến dịch hoặc khai báo tài khoản nhận, Give.vn tự động gửi một lần duy
-              nhất email hướng dẫn 3 bước từ Give &lt;no-reply@give.vn&gt; (riêng biệt với email đăng ký tài khoản
-              DOS.ID).
+              Chiến dịch mới luôn bắt đầu ở chế độ bản nháp riêng tư (chưa công khai) để bạn bổ sung câu chuyện và gắn
+              tài khoản nhận tiền trước khi gửi duyệt.
             </InfoTip>
           </div>
         </div>
       </form>
     </section>
-  )
-}
-
-function BankReadinessPreview({ realtime }: { realtime: PublicTingeeRealtimeSummary }) {
-  const notableStatementBanks = formatVietnameseBankList(realtime.statementOnlyNotableBankNames)
-  const excludedWallets = formatVietnameseBankList(realtime.excludedWalletNames)
-
-  return (
-    <div
-      data-bank-readiness-preview
-      data-realtime-enabled={realtime.isRealtimeEnabled ? "true" : "false"}
-      className="space-y-4 rounded-md bg-surface p-4 sm:p-6"
-    >
-      <div className="flex items-start gap-3">
-        <BankIcon width={20} height={20} className="mt-1 shrink-0 text-primary" />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
-            <h3 className="text-h3 text-fg tabular-nums">
-              {realtime.isRealtimeEnabled
-                ? `Tài khoản nhận tiền — đối soát tự động dưới 60 giây (${realtime.scopeShort})`
-                : "Tài khoản nhận tiền — hỗ trợ toàn bộ 47 ngân hàng NAPAS"}
-            </h3>
-            <InfoTip
-              id="preview_bank_readiness_info"
-              label={
-                realtime.isRealtimeEnabled && realtime.infoTipLabel
-                  ? realtime.infoTipLabel
-                  : "Giải thích hỗ trợ 47 ngân hàng NAPAS và nguyên tắc không giữ tiền trung gian"
-              }
-              variant="info"
-              className="mt-1 shrink-0"
-            >
-              {realtime.isRealtimeEnabled && realtime.infoTipText
-                ? realtime.infoTipText
-                : "Mọi tài khoản thuộc mạng lưới 47 ngân hàng NAPAS đều nhận ủng hộ trực tiếp qua VietQR (0% giữ hộ tiền) và đối soát công khai bằng sao kê CSV/Excel ngay trên trình duyệt. Ví điện tử không được hỗ trợ để đảm bảo tiền không đi qua trung gian."}
-            </InfoTip>
-          </div>
-          <p className="mt-1 text-sm text-muted tabular-nums">
-            {realtime.isRealtimeEnabled
-              ? realtime.totalCount === 1
-                ? `Đối soát tự động dưới 60 giây đang bật cho ${realtime.breakdownSummary}; mọi tài khoản thuộc 47 ngân hàng NAPAS đều nhận trực tiếp qua VietQR và tải lên sao kê CSV/Excel.`
-                : `Đối soát tự động dưới 60 giây đang bật cho ${realtime.scopePhrase} (${realtime.breakdownSummary}); toàn bộ 47 ngân hàng NAPAS đều nhận trực tiếp qua VietQR và đối soát sao kê CSV/Excel.`
-              : "Mọi tài khoản thuộc 47 ngân hàng NAPAS đều nhận ủng hộ trực tiếp qua VietQR và đối soát công khai bằng sao kê CSV/Excel ngay trên trình duyệt."}
-          </p>
-        </div>
-      </div>
-
-      <details data-bank-readiness-disclosure className="group border-t border-border pt-2">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded py-2 text-sm font-semibold text-primary tabular-nums [&::-webkit-details-marker]:hidden">
-          <span>
-            {realtime.isRealtimeEnabled
-              ? `Kiểm tra danh sách ${realtime.scopeShort} tự động dưới 60 giây & 47 ngân hàng NAPAS`
-              : "Xem chi tiết tương thích 47 ngân hàng NAPAS & sao kê CSV/Excel"}
-          </span>
-          <ChevronDownIcon
-            width={16}
-            height={16}
-            className="shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
-          />
-        </summary>
-
-        <div className="mt-3 space-y-4 text-sm text-fg">
-          {realtime.isRealtimeEnabled && realtime.hasRealAccount ? (
-            <div data-realtime-direct-banks className="space-y-2">
-              <p className="font-semibold text-fg tabular-nums">
-                Liên kết tài khoản thực ({realtime.realAccountCount} ngân hàng)
-              </p>
-              <ul className="flex flex-wrap gap-2">
-                {realtime.realAccountBanks.map((bank) => (
-                  <li
-                    key={bank.bankBin}
-                    className="inline-flex min-h-7 items-center rounded bg-primary-soft px-2.5 text-sm font-medium text-primary"
-                  >
-                    {bank.displayLabel}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-
-          {realtime.isRealtimeEnabled && realtime.hasVa ? (
-            <div data-realtime-va-banks className="space-y-2">
-              <p className="font-semibold text-fg tabular-nums">
-                Tài khoản định danh VA chuyển thẳng về chiến dịch ({realtime.vaCount} ngân hàng)
-              </p>
-              <ul className="flex flex-wrap gap-2">
-                {realtime.vaBanks.map((bank) => (
-                  <li
-                    key={bank.bankBin}
-                    className="inline-flex min-h-7 items-center rounded bg-raised px-2.5 text-sm font-medium text-fg"
-                  >
-                    {bank.displayLabel}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-
-          {realtime.isRealtimeEnabled && realtime.personalOnlyNote ? (
-            <p className="text-sm text-muted">{realtime.personalOnlyNote}</p>
-          ) : null}
-
-          <div data-statement-fallback-banks className="space-y-1">
-            <p className="font-semibold text-fg tabular-nums">
-              Toàn bộ 47 ngân hàng NAPAS — đối soát sao kê CSV/Excel miễn phí
-            </p>
-            <p className="text-muted">
-              {realtime.isRealtimeEnabled
-                ? notableStatementBanks
-                  ? `Mọi ngân hàng khác trong mạng lưới 47 ngân hàng NAPAS (bao gồm ${notableStatementBanks}) đều hoạt động đầy đủ qua VietQR và tải lên sao kê CSV/Excel — kiêm lớp đối soát chéo chống trùng.`
-                  : "Mọi ngân hàng khác trong mạng lưới 47 ngân hàng NAPAS đều hoạt động đầy đủ qua VietQR và tải lên sao kê CSV/Excel — kiêm lớp đối soát chéo chống trùng."
-                : notableStatementBanks
-                  ? `Toàn bộ 47 ngân hàng NAPAS (bao gồm ${notableStatementBanks}) đều nhận ủng hộ trực tiếp qua VietQR và tải lên sao kê CSV/Excel ngay trên trình duyệt.`
-                  : "Toàn bộ 47 ngân hàng NAPAS đều nhận ủng hộ trực tiếp qua VietQR và tải lên sao kê CSV/Excel ngay trên trình duyệt."}
-            </p>
-            {excludedWallets ? (
-              <p className="text-muted">
-                Ví điện tử ({excludedWallets}) không được hỗ trợ để giữ nguyên nguyên tắc 0% giữ hộ tiền.
-              </p>
-            ) : null}
-            <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center link">
-              Thử kiểm tra sao kê 47 ngân hàng NAPAS →
-            </Link>
-          </div>
-        </div>
-      </details>
-    </div>
   )
 }

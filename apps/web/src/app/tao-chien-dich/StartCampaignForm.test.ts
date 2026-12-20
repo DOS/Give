@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { clearToasts } from "@/components/ui/Toast"
 import { CAMPAIGN_TEMPLATES, getCampaignTemplate } from "@/lib/campaign-templates"
 import type { ActionResult } from "@/lib/errors"
-import { ALL_LINKABLE_TINGEE_BANK_BINS, buildPublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
 import { newCampaignSchema } from "@/lib/validation"
 
 import {
@@ -313,100 +312,20 @@ describe("StartCampaignForm (DOS/Give#338 & #761)", () => {
     expect(document.activeElement).toBe(templateRadio("blank"))
   })
 
-  it("embeds CampaignPreflightAssistant reactively on template/typing with zero network calls and non-submitting Apply/Undo (DOS/Give#632)", async () => {
-    const fetchMock = vi.fn<typeof fetch>(async () => {
-      return new Response(
-        JSON.stringify({
-          scope: "full_owner",
-          local: { score: 68, tier: "needs_polish", checks: [], riskHighlightsVi: [], parsedGoalVnd: "100000000" },
-          screening: {
-            riskScore: 10,
-            riskLevel: "low",
-            dosafeStatus: "skipped",
-            dosafeSummaryVi: "Chưa có thực thể đối chiếu.",
-            signals: [],
-          },
-          coach: {
-            provider: "dosclaw",
-            model: "dosclaw:give-coach",
-            coachSummaryVi: "Tiêu đề có thể rõ hơn.",
-            improvedTitle: "Chung tay hỗ trợ viện phí phẫu thuật cho bé Minh Anh tại Bệnh viện Nhi đồng",
-            improvedSummary: null,
-            polishedStoryOutline: null,
-            suggestedMilestones: [],
-            topFixesVi: ["Bổ sung thời hạn tiếp nhận."],
-          },
-          disclaimerVi: "Chỉ mang tính tham khảo.",
-          checkedAt: "2026-12-13T10:00:00.000Z",
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } }
-      )
-    })
+  it("omits CampaignPreflightAssistant from Step 1 and consistently labels creative projects as Dự án sáng tạo (DOS/Give#1028)", () => {
+    renderForm()
 
-    const submitSpy = vi.fn()
-    act(() => {
-      root.render(
-        createElement(StartCampaignForm, {
-          action: async () => {
-            submitSpy()
-            return null
-          },
-          fetchImpl: fetchMock,
-        })
-      )
-    })
-
-    const assistant = container.querySelector("[data-campaign-preflight-assistant]")
-    expect(assistant).not.toBeNull()
-    expect(assistant?.getAttribute("data-preflight-surface")).toBe("create")
-
-    const initialScore = Number.parseInt(assistant?.querySelector("[data-preflight-score]")?.textContent ?? "0", 10)
-
-    // Selecting a template & typing title updates readiness score locally with ZERO network calls
-    act(() => templateRadio("medical_emergency").click())
-    setInputValue(titleInput(), "Hỗ trợ phẫu thuật cho bé Minh Anh")
-    const updatedScore = Number.parseInt(assistant?.querySelector("[data-preflight-score]")?.textContent ?? "0", 10)
-    expect(updatedScore).toBeGreaterThan(initialScore)
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(container.querySelector("[data-campaign-preflight-assistant]")).toBeNull()
+    expect(container.textContent).toContain("Dự án sáng tạo")
+    expect(container.textContent).not.toContain("Dự án có quà tặng")
 
     // Sole .btn-primary in the form remains "Tạo bản nháp"
     const primaryButtons = container.querySelectorAll(".btn-primary")
     expect(primaryButtons).toHaveLength(1)
     expect(primaryButtons[0]?.textContent).toContain("Tạo bản nháp")
-
-    // Opt-in deep check + explicit Apply & Undo on #title without submitting the form
-    await act(async () => {
-      assistant?.querySelector<HTMLButtonElement>("[data-preflight-run]")!.click()
-    })
-    await act(async () => {
-      await new Promise((resolveFn) => setTimeout(resolveFn, 0))
-    })
-
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(submitSpy).not.toHaveBeenCalled()
-    expect(titleInput().value).toBe("Hỗ trợ phẫu thuật cho bé Minh Anh")
-
-    act(() => {
-      assistant?.querySelector<HTMLButtonElement>('[data-apply-suggestion="title"]')!.click()
-    })
-    expect(titleInput().value).toBe("Chung tay hỗ trợ viện phí phẫu thuật cho bé Minh Anh tại Bệnh viện Nhi đồng")
-    expect(new FormData(container.querySelector("form")!).get("title")).toBe(
-      "Chung tay hỗ trợ viện phí phẫu thuật cho bé Minh Anh tại Bệnh viện Nhi đồng"
-    )
-
-    act(() => {
-      assistant?.querySelector<HTMLButtonElement>('[data-undo-suggestion="title"]')!.click()
-    })
-    expect(titleInput().value).toBe("Hỗ trợ phẫu thuật cho bé Minh Anh")
-    expect(submitSpy).not.toHaveBeenCalled()
   })
 
-  it("pre-fills campaign type, title, and goal_amount from sanitized Step 1 initialDraft after DOS.Me sign-in (DOS/Give#761)", () => {
-    renderForm()
-    const emptyScore = Number.parseInt(container.querySelector("[data-preflight-score]")?.textContent ?? "0", 10)
-
-    act(() => root.unmount())
-    root = createRoot(container)
+  it("pre-fills campaign type, title, and goal_amount from sanitized Step 1 initialDraft after sign-in (DOS/Give#761)", () => {
     renderForm({
       campaignType: "back",
       title: "Kỳ Sử Đại Việt — Boardgame lịch sử tương tác",
@@ -417,9 +336,6 @@ describe("StartCampaignForm (DOS/Give#338 & #761)", () => {
     expect(typeRadio("give").checked).toBe(false)
     expect(titleInput().value).toBe("Kỳ Sử Đại Việt — Boardgame lịch sử tương tác")
     expect(goalInput().value).toBe("80.000.000")
-
-    const prefilledScore = Number.parseInt(container.querySelector("[data-preflight-score]")?.textContent ?? "0", 10)
-    expect(prefilledScore).toBeGreaterThan(emptyScore)
 
     const parsed = newCampaignSchema.safeParse({
       type: typeRadio("back").checked ? "back" : "give",
@@ -454,18 +370,15 @@ describe("StartCampaignForm (DOS/Give#338 & #761)", () => {
       expect(btn.classList.contains("min-h-11")).toBe(true)
     }
 
-    const emptyScore = Number.parseInt(container.querySelector("[data-preflight-score]")?.textContent ?? "0", 10)
     setInputValue(titleInput(), "Xây cầu dân sinh bản Nậm Pồ")
 
-    // Tap 50.000.000 ₫ preset chip -> formats #goal_amount, submits "50000000", and updates CampaignPreflightAssistant
+    // Tap 50.000.000 ₫ preset chip -> formats #goal_amount and submits "50000000"
     act(() => {
       presetButtons[2].click()
     })
     expect(goalInput().value).toBe("50.000.000")
     expect(presetButtons[2].getAttribute("aria-pressed")).toBe("true")
     expect(new FormData(form).getAll("goal_amount")).toEqual(["50000000"])
-    const chipScore = Number.parseInt(container.querySelector("[data-preflight-score]")?.textContent ?? "0", 10)
-    expect(chipScore).toBeGreaterThan(emptyScore)
 
     // Backspace last zero on "50.000.000" -> "5.000.000" ("5000000")
     goalInput().focus()
@@ -536,17 +449,19 @@ describe("PublicLaunchStepPreview & launch-draft sanitization (DOS/Give#761)", (
     expect(returnPath).not.toContain("goal=")
   })
 
-  it("formats VND live, toggles charity vs creative checklist, and updates the DOS.Me login href interactively", () => {
+  it("formats VND live, switches charity vs creative draft messaging, and updates the login href without VA/NAPAS walls", () => {
     act(() => {
       root.render(createElement(PublicLaunchStepPreview, { initialDraft: parseLaunchDraftSearchParams({}) }))
     })
 
     const loginCta = container.querySelector<HTMLAnchorElement>("[data-launch-login-cta]")!
     expect(loginCta.getAttribute("href")).toBe("/auth/login?return_path=%2Ftao-chien-dich")
-    const zeroCustodyText = container.querySelector("[data-zero-custody-preview]")?.textContent ?? ""
-    expect(zeroCustodyText).toContain("0% giữ hộ tiền (Give không giữ tiền):")
-    expect(zeroCustodyText).not.toMatch(/zero-custody/i)
-    expect(zeroCustodyText).toContain("Nghị định 93/2021")
+    const trustText = container.querySelector("[data-launch-trust-note]")?.textContent ?? ""
+    expect(trustText).toContain("0% phí nền tảng")
+    expect(trustText).toContain("Give không giữ tiền")
+    expect(container.querySelector("[data-zero-custody-preview]")).toBeNull()
+    expect(container.querySelector("[data-bank-readiness-preview]")).toBeNull()
+    expect(container.textContent).not.toMatch(/zero-custody|0% giữ hộ tiền|Tài khoản định danh VA|47 ngân hàng NAPAS/i)
 
     // Switch to Dự án sáng tạo (creative)
     const creativeRadio = container.querySelector<HTMLInputElement>('input[name="kind"][value="creative"]')!
@@ -554,9 +469,6 @@ describe("PublicLaunchStepPreview & launch-draft sanitization (DOS/Give#761)", (
       creativeRadio.click()
     })
     expect(creativeRadio.checked).toBe(true)
-    expect(container.querySelector("[data-zero-custody-preview]")?.textContent).toContain(
-      "Đạt 100% mục tiêu mới chuyển tiền"
-    )
 
     // Type working title & VND goal digits -> live thousand-dot formatting + updated loginHref
     const previewTitle = container.querySelector<HTMLInputElement>("#preview_title")!
@@ -702,8 +614,6 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
   })
 
   it("hydrates PublicLaunchStepPreview, PreservedLaunchDraftNotice, and StartCampaignForm from sessionStorage with zero hydration warnings", () => {
-    renderForm()
-    const emptyScore = Number.parseInt(container.querySelector("[data-preflight-score]")?.textContent ?? "0", 10)
     act(() => root.unmount())
 
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
@@ -717,13 +627,9 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
       window.history.replaceState(null, "", "/tao-chien-dich?kind=creative&goal=120000000")
 
       const previewSsrDraft = parseLaunchDraftSearchParams({ kind: "creative", goal: "120000000" })
-      const previewRealtime = buildPublicTingeeRealtimeSummary({
-        configured: true,
-        enabledBankBins: ALL_LINKABLE_TINGEE_BANK_BINS,
-      })
       const previewContainer = document.createElement("div")
       previewContainer.innerHTML = renderToString(
-        createElement(PublicLaunchStepPreview, { initialDraft: previewSsrDraft, realtime: previewRealtime })
+        createElement(PublicLaunchStepPreview, { initialDraft: previewSsrDraft })
       )
       document.body.append(previewContainer)
 
@@ -731,17 +637,14 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
       act(() => {
         previewRoot = hydrateRoot(
           previewContainer,
-          createElement(PublicLaunchStepPreview, { initialDraft: previewSsrDraft, realtime: previewRealtime })
+          createElement(PublicLaunchStepPreview, { initialDraft: previewSsrDraft })
         )
       })
       expect(errorSpy).not.toHaveBeenCalled()
       expect(previewContainer.querySelector<HTMLInputElement>("#preview_title")?.value).toBe("Kỳ Sử Đại Việt — Mùa 2")
       expect(previewContainer.querySelector<HTMLInputElement>("#preview_goal")?.value).toBe("120.000.000")
-      expect(
-        previewContainer.querySelector("[data-bank-readiness-preview]")?.getAttribute("data-realtime-enabled")
-      ).toBe("true")
-      expect(previewContainer.querySelectorAll("[data-realtime-direct-banks] li")).toHaveLength(4)
-      expect(previewContainer.querySelectorAll("[data-realtime-va-banks] li")).toHaveLength(11)
+      expect(previewContainer.querySelector("[data-bank-readiness-preview]")).toBeNull()
+      expect(previewContainer.querySelector("[data-launch-trust-note]")?.textContent).toContain("0% phí nền tảng")
       const previewLoginCta = previewContainer.querySelector<HTMLAnchorElement>("[data-launch-login-cta]")
       const loginHref = previewLoginCta?.getAttribute("href")
       expect(loginHref).toBe("/auth/login?return_path=%2Ftao-chien-dich%3Fkind%3Dcreative%26goal%3D120000000")
@@ -780,7 +683,7 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
       act(() => noticeRoot.unmount())
       noticeContainer.remove()
 
-      // 3. StartCampaignForm SSR + hydrateRoot pre-filling uncontrolled inputs and updating CampaignPreflightAssistant
+      // 3. StartCampaignForm SSR + hydrateRoot pre-filling uncontrolled inputs
       writeLaunchDraftSession({
         kind: "creative",
         title: "Kỳ Sử Đại Việt — Boardgame lịch sử tương tác",
@@ -803,11 +706,6 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
         "Kỳ Sử Đại Việt — Boardgame lịch sử tương tác"
       )
       expect(formContainer.querySelector<HTMLInputElement>("#goal_amount")?.value).toBe("120.000.000")
-      const hydratedScore = Number.parseInt(
-        formContainer.querySelector("[data-preflight-score]")?.textContent ?? "0",
-        10
-      )
-      expect(hydratedScore).toBeGreaterThan(emptyScore)
 
       act(() => formRoot.unmount())
       formContainer.remove()
@@ -1023,7 +921,7 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
     }
   })
 
-  it("renders progressive-disclosure InfoTip guidance for private draft & one-time Give <no-reply@give.vn> 3-step email on both StartCampaignForm and PublicLaunchStepPreview (DOS/Give#969)", () => {
+  it("renders concise 1-sentence private-draft InfoTips without email/DOS.ID plumbing trivia on Step 1 (DOS/Give#1028)", () => {
     renderForm()
 
     const formTrigger = container.querySelector<HTMLButtonElement>(
@@ -1036,10 +934,8 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
     const formText = formPopover?.textContent ?? ""
     expect(formText).toContain("bản nháp riêng tư")
     expect(formText).toContain("chưa công khai")
-    expect(formText).toContain("một lần duy nhất")
-    expect(formText).toContain("3 bước")
-    expect(formText).toContain("Give <no-reply@give.vn>")
-    expect(formText).toContain("DOS.ID")
+    expect(formText).not.toContain("no-reply@give.vn")
+    expect(formText).not.toContain("DOS.ID")
     expect(formText).not.toMatch(/gộp/i)
 
     act(() => {
@@ -1060,10 +956,8 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
     const previewText = previewPopover?.textContent ?? ""
     expect(previewText).toContain("bản nháp riêng tư")
     expect(previewText).toContain("chưa công khai")
-    expect(previewText).toContain("một lần duy nhất")
-    expect(previewText).toContain("3 bước")
-    expect(previewText).toContain("Give <no-reply@give.vn>")
-    expect(previewText).toContain("DOS.ID")
+    expect(previewText).not.toContain("no-reply@give.vn")
+    expect(previewText).not.toContain("DOS.ID")
     expect(previewText).not.toMatch(/gộp/i)
     expect(container.innerHTML).not.toMatch(
       /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/

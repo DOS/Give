@@ -71,9 +71,20 @@ function accountTypeNotSupportedMessage(bankName: string): string {
 export async function registerAccount(_state: ActionResult, form: FormData): Promise<ActionResult> {
   const session = await getSession()
   if (!session) return fail(SIGNED_OUT)
-  const parsed = registerAccountSchema.safeParse(
-    formFields(form, ["bank_bin", "account_number", "account_name", "account_kind", "public_statement_url"])
-  )
+  const rawFields = formFields(form, [
+    "bank_bin",
+    "account_number",
+    "account_name",
+    "account_kind",
+    "public_statement_url",
+  ])
+  // Unchecked optional transparent-charity checkbox omits `account_kind` from FormData -> defaults safely to "standard".
+  // Explicit "transparent_charity" / "standard" strings remain valid; invalid values still fail Zod.
+  // Never infer `account_kind` from `public_statement_url`.
+  const parsed = registerAccountSchema.safeParse({
+    ...rawFields,
+    account_kind: rawFields.account_kind === "" ? "standard" : rawFields.account_kind,
+  })
   if (!parsed.success) return fail(firstError(parsed.error))
   const input = parsed.data
 
