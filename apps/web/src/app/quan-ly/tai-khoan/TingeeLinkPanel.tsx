@@ -18,6 +18,7 @@ import {
 import { allowedTingeeAccountTypesForBank, tingeeBankByBin } from "@/lib/tingee-banks"
 
 export interface TingeeLinkPanelProps {
+  id?: string
   bankBin: string | null
   bankName: string
   isCrypto: boolean
@@ -48,6 +49,7 @@ function isSafeHttpsUrl(raw: string): boolean {
  * explanation lives inside `<InfoTip>` for progressive disclosure.
  */
 export function TingeeLinkPanel({
+  id,
   bankBin,
   bankName,
   isCrypto,
@@ -137,14 +139,14 @@ export function TingeeLinkPanel({
         </label>
         {hasRestrictedAccountTypes && (
           <InfoTip label={`Giải thích loại tài khoản được hỗ trợ cho ${bankName}`}>
-            Với {bankName}, kết nối xác nhận tự động hiện chỉ hỗ trợ tài khoản cá nhân. Tài khoản hộ kinh doanh và doanh
-            nghiệp vẫn hoạt động bình thường bằng hình thức tải sao kê ngân hàng.
+            Với {bankName}, báo tiền tự động hiện chỉ hỗ trợ tài khoản cá nhân. Tài khoản hộ kinh doanh và doanh nghiệp
+            vẫn hoạt động bình thường bằng hình thức tải sao kê ngân hàng.
           </InfoTip>
         )}
         {isVaBank && (
-          <InfoTip label={`Giải thích cách nhận chuyển khoản tự động với ${bankName}`}>
+          <InfoTip label={`Giải thích cách báo tiền tự động với ${bankName}`}>
             Với {bankName}, ngân hàng sẽ cấp một số tài khoản nhận riêng gắn liền với tài khoản của bạn để Give tự động
-            ghi nhận chuyển khoản. Tiền ủng hộ vẫn đi thẳng vào tài khoản của bạn ngay lập tức; Give không giữ tiền.
+            cập nhật chuyển khoản. Tiền ủng hộ vẫn đi thẳng vào tài khoản của bạn ngay lập tức; Give không giữ tiền.
           </InfoTip>
         )}
       </div>
@@ -168,31 +170,31 @@ export function TingeeLinkPanel({
   )
 
   return (
-    <div className="space-y-3 border-t border-border pt-4">
+    <div id={id} className="space-y-3 border-t border-border pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <p className="text-sm font-semibold text-fg">Kết nối xác nhận tự động (Tingee)</p>
-          <InfoTip label="Giải thích cách hoạt động của kết nối xác nhận tự động">
-            Khi bật kết nối, ngân hàng tự động báo giao dịch chuyển khoản vào tài khoản này để Give ghi nhận ngay. Tiền
-            ủng hộ vẫn đi thẳng vào tài khoản của bạn — Give không giữ tiền và không bao giờ hỏi mật khẩu hay mã OTP
-            ngân hàng. Bạn vẫn tải sao kê bất cứ lúc nào.
+          <p className="text-sm font-semibold text-fg">Báo tiền tự động</p>
+          <InfoTip label="Giải thích cách hoạt động của báo tiền tự động">
+            Khi bật, ngân hàng tự động báo giao dịch chuyển khoản vào tài khoản này để Give cập nhật ngay. Tiền ủng hộ
+            vẫn đi thẳng vào tài khoản của bạn — Give không giữ tiền và không bao giờ hỏi mật khẩu hay mã OTP ngân hàng.
+            Bạn vẫn tải sao kê bất cứ lúc nào.
           </InfoTip>
         </div>
 
         {link?.status === "active" && !isUnlinkSuccess ? (
-          <Badge tone="brand">Đã kết nối tự động</Badge>
+          <Badge tone="brand">Đã bật báo tiền tự động</Badge>
         ) : link?.status === "pending" && !isUnlinkSuccess ? (
           <Badge tone="warning">Đang chờ xác nhận ngân hàng</Badge>
         ) : link?.status === "failed" ? (
           <Badge tone="danger">Kết nối không khớp — cần thử lại</Badge>
         ) : !isVerifiedAndUsable || !tingeeUiConfig.configured ? (
-          <Badge tone="neutral">Chưa kết nối</Badge>
+          <Badge tone="neutral">Chưa bật</Badge>
         ) : !bankEnabled ? (
           <Badge tone="neutral">Dùng tải sao kê</Badge>
         ) : needsValidPhone ? (
           <Badge tone="warning">Cần thêm số điện thoại</Badge>
         ) : (
-          <Badge tone="neutral">Chưa kết nối</Badge>
+          <Badge tone="neutral">Chưa bật</Badge>
         )}
       </div>
 
@@ -259,12 +261,12 @@ export function TingeeLinkPanel({
         </div>
       ) : !tingeeUiConfig.configured ? (
         <p className="text-sm text-muted">
-          Tính năng xác nhận tự động hiện chưa bật. Tài khoản vẫn hoạt động bình thường bằng hình thức tải sao kê ngân
+          Tính năng báo tiền tự động hiện chưa bật. Tài khoản vẫn hoạt động bình thường bằng hình thức tải sao kê ngân
           hàng.
         </p>
       ) : !isVerifiedAndUsable ? (
         <p className="text-sm text-muted">
-          Sau khi tài khoản và hồ sơ người tổ chức được xác minh, bạn có thể bật xác nhận chuyển khoản tự động tại đây.
+          Sau khi tài khoản và hồ sơ người tổ chức được xác minh, bạn có thể bật báo tiền tự động tại đây.
         </p>
       ) : (
         <div className="space-y-3">
@@ -277,11 +279,11 @@ export function TingeeLinkPanel({
 
           {!bankEnabled ? (
             <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted">
-              <span>{bankName} hiện chưa hỗ trợ kết nối tự động — bạn vẫn tải sao kê ngân hàng như bình thường.</span>
-              <InfoTip label="Giải thích phạm vi ngân hàng hỗ trợ kết nối tự động">
+              <span>{bankName} hiện chưa hỗ trợ báo tiền tự động — bạn vẫn tải sao kê ngân hàng như bình thường.</span>
+              <InfoTip label="Giải thích phạm vi ngân hàng hỗ trợ báo tiền tự động">
                 {enabledBankNames.length > 0
-                  ? `Hiện Give hỗ trợ kết nối tự động cho ${enabledBankNames.join(", ")}. Các ngân hàng khác vẫn dùng tải sao kê ngân hàng đầy đủ và minh bạch như bình thường.`
-                  : "Hiện chưa có ngân hàng nào bật kết nối tự động. Bạn vẫn dùng tải sao kê ngân hàng đầy đủ và minh bạch như bình thường."}
+                  ? `Hiện Give hỗ trợ báo tiền tự động cho ${enabledBankNames.join(", ")}. Các ngân hàng khác vẫn dùng tải sao kê ngân hàng đầy đủ và minh bạch như bình thường.`
+                  : "Hiện chưa có ngân hàng nào bật báo tiền tự động. Bạn vẫn dùng tải sao kê ngân hàng đầy đủ và minh bạch như bình thường."}
               </InfoTip>
             </div>
           ) : needsValidPhone ? (
@@ -289,10 +291,10 @@ export function TingeeLinkPanel({
               <div className="flex flex-wrap items-center gap-1.5 text-sm text-fg">
                 <span>
                   Cần cập nhật số điện thoại di động Việt Nam hợp lệ (10 chữ số, bắt đầu bằng 0) trong hồ sơ người tổ
-                  chức trước khi bật kết nối tự động.
+                  chức trước khi bật báo tiền tự động.
                 </span>
                 <InfoTip label="Giải thích vì sao cần số điện thoại hợp lệ">
-                  Số điện thoại dùng để tạo hồ sơ kết nối tự động riêng cho bạn với đối tác ngân hàng, giúp tách biệt
+                  Số điện thoại dùng để tạo hồ sơ báo tiền tự động riêng cho bạn với đối tác ngân hàng, giúp tách biệt
                   hoàn toàn dữ liệu giao dịch của bạn với các người tổ chức khác.
                 </InfoTip>
               </div>
@@ -316,7 +318,7 @@ export function TingeeLinkPanel({
                   ? "Đang mở trang ngân hàng…"
                   : link?.status === "failed"
                     ? "Thử kết nối lại"
-                    : "Kết nối ngân hàng tự động"}
+                    : "Bật báo tiền tự động"}
               </Button>
             </div>
           )}

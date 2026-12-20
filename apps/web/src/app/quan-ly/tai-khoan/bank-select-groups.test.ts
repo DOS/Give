@@ -16,7 +16,20 @@ const ALL_15_LINKABLE_BINS = TINGEE_BANKS.filter((bank) => isTingeeLinkableBankB
   (bank) => bank.bankBin
 )
 
-const BANNED_JARGON = ["webhook", "Master Merchant", "sub-merchant", "BIN", "Virtual Account", "Zero-Custody", "1133"]
+const BANNED_JARGON = [
+  "webhook",
+  "Master Merchant",
+  "sub-merchant",
+  "BIN",
+  "Virtual Account",
+  "Zero-Custody",
+  "1133",
+  "NAPAS",
+  "Tingee",
+  "đối soát",
+  "<60 giây",
+  "dưới 60 giây",
+]
 
 describe("bank-select-groups (DOS/Give#880)", () => {
   it("keeps exact flat BANKS list and omits InfoTip copy in Safe Mode", () => {
@@ -64,10 +77,10 @@ describe("bank-select-groups (DOS/Give#880)", () => {
 
     const infoCopy = buildBankSelectInfoCopy(model)
     expect(infoCopy).not.toBeNull()
-    expect(infoCopy).toContain("dưới 60 giây")
+    expect(infoCopy).toContain("báo giao dịch")
     expect(infoCopy).toContain("Give không giữ tiền")
-    expect(infoCopy).toContain("CSV/Excel")
-    expect(infoCopy).not.toContain("tài khoản định danh")
+    expect(infoCopy).toContain("sao kê ngân hàng")
+    expect(infoCopy).not.toContain("số nhận riêng")
     expect(infoCopy).not.toContain("Vietcombank")
     for (const banned of BANNED_JARGON) {
       expect(infoCopy).not.toContain(banned)
@@ -88,9 +101,9 @@ describe("bank-select-groups (DOS/Give#880)", () => {
     expect(model.hasVaGroup).toBe(true)
     expect(model.groups.map((g) => g.key)).toEqual(["real_account", "va", "statement_import"])
     expect(model.groups.map((g) => g.label)).toEqual([
-      "Tự động đối soát <60 giây · tài khoản thực",
-      "Tự động đối soát <60 giây · tài khoản định danh VA",
-      "Đối soát qua sao kê CSV/Excel · các ngân hàng NAPAS khác",
+      "Hỗ trợ báo tiền tự động · kết nối trực tiếp",
+      "Hỗ trợ báo tiền tự động · qua số nhận riêng",
+      "Cập nhật qua sao kê · các ngân hàng khác",
     ])
 
     const [realGroup, vaGroup, statementGroup] = model.groups
@@ -142,10 +155,10 @@ describe("bank-select-groups (DOS/Give#880)", () => {
 
     const infoCopy = buildBankSelectInfoCopy(model)
     expect(infoCopy).not.toBeNull()
-    expect(infoCopy).toContain("tài khoản thực")
-    expect(infoCopy).toContain("tài khoản định danh")
+    expect(infoCopy).toContain("kết nối trực tiếp")
+    expect(infoCopy).toContain("số nhận riêng")
     expect(infoCopy).toContain("Give không giữ tiền")
-    expect(infoCopy).toContain("CSV/Excel")
+    expect(infoCopy).toContain("sao kê ngân hàng")
     expect(infoCopy).toContain("Vietcombank và VPBank")
     for (const banned of BANNED_JARGON) {
       expect(infoCopy).not.toContain(banned)
@@ -166,7 +179,7 @@ describe("bank-select-groups (DOS/Give#880)", () => {
     expect(model.personalOnlyBankNames).toEqual(["Vietcombank"])
 
     const infoCopy = buildBankSelectInfoCopy(model)
-    expect(infoCopy).toContain("tài khoản định danh")
+    expect(infoCopy).toContain("số nhận riêng")
     expect(infoCopy).toContain("Riêng Vietcombank hiện chỉ hỗ trợ tài khoản cá nhân")
     expect(infoCopy).not.toContain("VPBank")
   })

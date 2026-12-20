@@ -83,14 +83,16 @@ describe("TingeeLinkPanel Safe Mode behavior (DOS/Give#25)", () => {
 
   it("still renders unlink control when !configured with an active link", () => {
     const html = renderToStaticMarkup(createElement(TingeeLinkPanel, makeProps({ link: makeLink("active") })))
-    expect(html).toContain("Kết nối xác nhận tự động (Tingee)")
-    expect(html).toContain("Đã kết nối tự động")
+    expect(html).toContain("Báo tiền tự động")
+    expect(html).not.toContain("(Tingee)")
+    expect(html).toContain("Đã bật báo tiền tự động")
     expect(html).toContain("Ngắt kết nối tự động")
   })
 
   it("still renders cancel control without restart button when !configured with a pending link", () => {
     const html = renderToStaticMarkup(createElement(TingeeLinkPanel, makeProps({ link: makeLink("pending") })))
-    expect(html).toContain("Kết nối xác nhận tự động (Tingee)")
+    expect(html).toContain("Báo tiền tự động")
+    expect(html).not.toContain("(Tingee)")
     expect(html).toContain("Đang chờ xác nhận ngân hàng")
     expect(html).toContain("Hủy kết nối đang chờ")
     expect(html).not.toContain("Mở lại trang xác nhận ngân hàng")
@@ -143,7 +145,7 @@ describe("TingeeLinkPanel Safe Mode behavior (DOS/Give#25)", () => {
     })
 
     expect(container.textContent).toContain(unlinkMessage)
-    expect(container.textContent).toContain("Tính năng xác nhận tự động hiện chưa bật")
+    expect(container.textContent).toContain("Tính năng báo tiền tự động hiện chưa bật")
     expect(container.textContent).not.toContain("Sau khi tài khoản và hồ sơ người tổ chức được xác minh")
   })
 
@@ -151,8 +153,9 @@ describe("TingeeLinkPanel Safe Mode behavior (DOS/Give#25)", () => {
     const html = renderToStaticMarkup(
       createElement(TingeeLinkPanel, makeProps({ tingeeUiConfig: ENABLED_CONFIG, link: null }))
     )
-    expect(html).toContain("Kết nối xác nhận tự động (Tingee)")
-    expect(html).toContain("Kết nối ngân hàng tự động")
+    expect(html).toContain("Báo tiền tự động")
+    expect(html).not.toContain("(Tingee)")
+    expect(html).not.toContain("Tingee")
   })
 
   it("renders plain-Vietnamese phone guidance with link to /tao-chien-dich when needsValidPhone is true (DOS/Give#862)", () => {
@@ -168,7 +171,7 @@ describe("TingeeLinkPanel Safe Mode behavior (DOS/Give#25)", () => {
     expect(html).toContain("Cần thêm số điện thoại")
     expect(html).toContain("số điện thoại di động Việt Nam hợp lệ")
     expect(html).toContain('href="/tao-chien-dich"')
-    expect(html).not.toContain("Kết nối ngân hàng tự động")
+    expect(html).not.toContain(">Bật báo tiền tự động<")
   })
 
   it("renders dynamic enabled-bank copy, VA receiving-number InfoTip, and personal-only guards for VCB/VPBank with zero jargon (DOS/Give#863)", () => {
@@ -204,10 +207,10 @@ describe("TingeeLinkPanel Safe Mode behavior (DOS/Give#25)", () => {
         })
       )
     )
-    expect(vcbHtml).toContain("Kết nối ngân hàng tự động")
+    expect(vcbHtml).toContain("Bật báo tiền tự động")
     expect(vcbHtml).toContain('value="business-account" disabled=""')
     expect(vcbHtml).toContain('value="business-household-account" disabled=""')
-    expect(vcbHtml).toContain("Với Vietcombank, kết nối xác nhận tự động hiện chỉ hỗ trợ tài khoản cá nhân.")
+    expect(vcbHtml).toContain("Với Vietcombank, báo tiền tự động hiện chỉ hỗ trợ tài khoản cá nhân.")
     expect(vcbHtml).toContain("ngân hàng sẽ cấp một số tài khoản nhận riêng")
     expect(vcbHtml).toContain("Give không giữ tiền")
 
@@ -236,7 +239,16 @@ describe("TingeeLinkPanel Safe Mode behavior (DOS/Give#25)", () => {
     expect(activeVaHtml).toContain("Giải thích số tài khoản nhận xác nhận tự động")
 
     for (const html of [tcbHtml, vcbHtml, activeVaHtml]) {
-      for (const banned of ["Virtual Account", "Zero-Custody", "webhook", "1133", "API", "Master Merchant"]) {
+      for (const banned of [
+        "Virtual Account",
+        "Zero-Custody",
+        "webhook",
+        "1133",
+        "API",
+        "Master Merchant",
+        "Tingee",
+        "NAPAS",
+      ]) {
         expect(html).not.toContain(banned)
       }
       expect(html).not.toMatch(/\bVA\b/)

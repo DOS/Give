@@ -18,9 +18,9 @@ import type { TingeeUiConfig } from "@/lib/tingee-links"
  */
 
 export const BANK_SELECT_GROUP_LABELS = {
-  real_account: "Tự động đối soát <60 giây · tài khoản thực",
-  va: "Tự động đối soát <60 giây · tài khoản định danh VA",
-  statement_import: "Đối soát qua sao kê CSV/Excel · các ngân hàng NAPAS khác",
+  real_account: "Hỗ trợ báo tiền tự động · kết nối trực tiếp",
+  va: "Hỗ trợ báo tiền tự động · qua số nhận riêng",
+  statement_import: "Cập nhật qua sao kê · các ngân hàng khác",
 } as const
 
 export type BankSelectGroupKey = keyof typeof BANK_SELECT_GROUP_LABELS
@@ -195,25 +195,25 @@ export function buildBankSelectInfoCopy(model: BankSelectModel): string | null {
 
   const sentences: string[] = []
   if (model.hasRealAccountGroup && model.hasVaGroup) {
-    sentences.push("Nhóm tài khoản thực kết nối trực tiếp để tự động đối soát dưới 60 giây.")
+    sentences.push("Nhóm kết nối trực tiếp tự động báo giao dịch ngay trên tài khoản ngân hàng của bạn.")
     sentences.push(
-      "Nhóm tài khoản định danh dùng số nhận riêng do ngân hàng cấp cho tài khoản của bạn để tự động đối soát dưới 60 giây — tiền ủng hộ vẫn về thẳng tài khoản của bạn ngay lập tức, Give không giữ tiền."
+      "Nhóm qua số nhận riêng dùng số do ngân hàng cấp gắn vào tài khoản của bạn để báo giao dịch tự động — tiền ủng hộ vẫn về thẳng tài khoản của bạn ngay lập tức, Give không giữ tiền."
     )
   } else if (model.hasRealAccountGroup) {
     sentences.push(
-      "Nhóm tài khoản thực kết nối trực tiếp để tự động đối soát dưới 60 giây — tiền ủng hộ đi thẳng vào tài khoản của bạn, Give không giữ tiền."
+      "Nhóm kết nối trực tiếp tự động báo giao dịch ngay trên tài khoản của bạn — tiền ủng hộ đi thẳng vào tài khoản của bạn, Give không giữ tiền."
     )
   } else if (model.hasVaGroup) {
     sentences.push(
-      "Nhóm tài khoản định danh dùng số nhận riêng do ngân hàng cấp cho tài khoản của bạn để tự động đối soát dưới 60 giây — tiền ủng hộ vẫn về thẳng tài khoản của bạn ngay lập tức, Give không giữ tiền."
+      "Nhóm qua số nhận riêng dùng số do ngân hàng cấp gắn vào tài khoản của bạn để báo giao dịch tự động — tiền ủng hộ vẫn về thẳng tài khoản của bạn ngay lập tức, Give không giữ tiền."
     )
   }
 
-  sentences.push("Các ngân hàng còn lại đối soát qua sao kê CSV/Excel.")
+  sentences.push("Các ngân hàng còn lại cập nhật giao dịch bằng cách tải sao kê ngân hàng.")
 
   if (model.personalOnlyBankNames.length > 0) {
     sentences.push(
-      `Riêng ${formatVietnameseList(model.personalOnlyBankNames)} hiện chỉ hỗ trợ tài khoản cá nhân khi kết nối tự động.`
+      `Riêng ${formatVietnameseList(model.personalOnlyBankNames)} hiện chỉ hỗ trợ tài khoản cá nhân khi bật báo tiền tự động.`
     )
   }
 
