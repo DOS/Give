@@ -16,9 +16,17 @@ export const GA_PUBLIC_BANK_CODE_RE = /^[A-Z0-9_-]{2,20}$/
  * - `/invites`: co-organizer invitation URLs carrying single-use secret tokens
  * - `/auth`: DOS.Me OAuth 2.1 PKCE login/callback routes
  * - `/admin`: internal moderation & compliance workbenches
- * - `/me`: authenticated donor & organizer dashboards
+ * - `/quan-ly` & legacy `/me`: authenticated donor & organizer dashboards
  */
-export const GA_SUPPRESSED_PATH_PREFIXES = ["/embed", "/donations", "/invites", "/auth", "/admin", "/me"] as const
+export const GA_SUPPRESSED_PATH_PREFIXES = [
+  "/embed",
+  "/donations",
+  "/invites",
+  "/auth",
+  "/admin",
+  "/quan-ly",
+  "/me",
+] as const
 
 export const GA_SHARE_CHANNELS = ["native", "zalo", "facebook", "copy"] as const
 export type GaShareChannel = (typeof GA_SHARE_CHANNELS)[number]
@@ -345,7 +353,7 @@ export function sanitizeGaPublicEventPayload<E extends GaPublicEventName>(
  * - No-ops when `window.gtag` is not a function (local dev, Vercel Preview / `beta.give.vn`,
  *   or when GA4 scripts are not mounted).
  * - No-ops on all restricted/suppressed routes (`/embed/*`, `/donations/*`, `/invites/*`,
- *   `/auth/*`, `/admin/*`, `/me/*`).
+ *   `/auth/*`, `/admin/*`, `/quan-ly/*`, `/me/*`).
  * - Strips unknown keys and rejects non-allowlisted values via `sanitizeGaPublicEventPayload`.
  * - Wraps `window.gtag` in `try/catch` so adblockers or script errors never break client UI.
  */

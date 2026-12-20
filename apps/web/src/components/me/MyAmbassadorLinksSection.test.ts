@@ -5,7 +5,7 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup, renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import type { AmbassadorLeaderboardToggleState } from "@/app/me/actions"
+import type { AmbassadorLeaderboardToggleState } from "@/app/quan-ly/actions"
 import { MyAmbassadorLinksSection } from "@/components/me/MyAmbassadorLinksSection"
 
 declare global {
@@ -187,7 +187,7 @@ describe("MyAmbassadorLinksSection (DOS/Give#319, #331)", () => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true
     const initialHref = window.location.href
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
-    window.location.href = "https://beta.give.vn/me"
+    window.location.href = "https://beta.give.vn/quan-ly"
 
     const props = {
       origin: "https://give-git-dev-metados.vercel.app",

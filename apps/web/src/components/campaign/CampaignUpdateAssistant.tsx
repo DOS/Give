@@ -168,12 +168,12 @@ function parseRetryAfterSeconds(headerValue: string | null, bodySeconds?: number
 /**
  * Browser-local Decree 13 PII guard, 0–100 progress update transparency scorer,
  * and opt-in AI Update Coach mounted inside `<Panel id="updates">` on
- * `/me/campaigns/[id]` (Give v31C Phase 2, DOS/Give#656).
+ * `/quan-ly/chien-dich/[id]` (Give v31C Phase 2, DOS/Give#656).
  *
  * Invariants:
  * - Strictly client-safe: imports only from `@/lib/campaign-update-assistant`,
  *   `@/lib/campaigns`, and `@/components/ui/*`.
- * - Preserves every `/me/campaigns/[id]/page.test.ts` DOM contract: zero
+ * - Preserves every `/quan-ly/chien-dich/[id]/page.test.ts` DOM contract: zero
  *   `type="submit"`, zero `.btn-primary`, zero `<ol>`, zero `<details>`, zero
  *   `<fieldset>`, zero nested `.card`, zero `rounded-full`, and zero literal
  *   `"Đăng công khai"` when `!canPublish`.

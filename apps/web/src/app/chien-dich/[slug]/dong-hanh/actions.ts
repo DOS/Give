@@ -109,7 +109,7 @@ export async function savePledge(
     .select("contribution_id, reference_code")
     .single()
   if (error) return rpcError(error)
-  redirect(`/me/pledges/${(data as CreatedPledge).reference_code}`)
+  redirect(`/quan-ly/ung-ho/${(data as CreatedPledge).reference_code}`)
 }
 
 /**
@@ -131,5 +131,5 @@ export async function cancelPledge(pledgeId: string, _state: ActionResult, _form
 
   const { error } = await dbService().rpc("cancel_pledge", { p_contribution_id: pledgeId, p_user_id: session.user.id })
   if (error) return rpcError(error)
-  redirect(`/me/pledges/${pledge.reference_code}`)
+  redirect(`/quan-ly/ung-ho/${pledge.reference_code}`)
 }

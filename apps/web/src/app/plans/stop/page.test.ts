@@ -73,11 +73,11 @@ describe("/plans/stop", () => {
     expect(html).not.toContain("<form")
   })
 
-  it("sends an expired link to /me/contributions", async () => {
+  it("sends an expired link to /quan-ly/dong-gop", async () => {
     state.result = row("expired")
     const html = await render({ t: signed })
     expect(html).toContain("Đường dẫn đã hết hạn")
-    expect(html).toContain('href="/me/contributions"')
+    expect(html).toContain('href="/quan-ly/dong-gop"')
     expect(html).not.toContain("<form")
   })
 

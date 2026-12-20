@@ -128,8 +128,8 @@ describe("disbursement-workbench URL filters & builders", () => {
   })
 
   it("builds canonical workbench/export URLs and safe ASCII filenames", () => {
-    expect(disbursementWorkbenchHref(CAMPAIGN)).toBe(`/me/campaigns/${CAMPAIGN}/disbursements`)
-    expect(disbursementExportHref(CAMPAIGN)).toBe(`/me/campaigns/${CAMPAIGN}/disbursements/export`)
+    expect(disbursementWorkbenchHref(CAMPAIGN)).toBe(`/quan-ly/chien-dich/${CAMPAIGN}/giai-ngan`)
+    expect(disbursementExportHref(CAMPAIGN)).toBe(`/quan-ly/chien-dich/${CAMPAIGN}/giai-ngan/export`)
 
     const filters = {
       kind: "expense" as const,
@@ -138,10 +138,10 @@ describe("disbursement-workbench URL filters & builders", () => {
       missing: "milestone" as const,
     }
     expect(disbursementWorkbenchHref(CAMPAIGN, filters)).toBe(
-      `/me/campaigns/${CAMPAIGN}/disbursements?kind=expense&category=goods&milestone=${MILESTONE_A}&missing=milestone`
+      `/quan-ly/chien-dich/${CAMPAIGN}/giai-ngan?kind=expense&category=goods&milestone=${MILESTONE_A}&missing=milestone`
     )
     expect(disbursementExportHref(CAMPAIGN, filters)).toBe(
-      `/me/campaigns/${CAMPAIGN}/disbursements/export?kind=expense&category=goods&milestone=${MILESTONE_A}&missing=milestone`
+      `/quan-ly/chien-dich/${CAMPAIGN}/giai-ngan/export?kind=expense&category=goods&milestone=${MILESTONE_A}&missing=milestone`
     )
 
     expect(disbursementExportFilename({ id: CAMPAIGN, slug: "Xây Trường / Bản Mây\r\n" })).toBe(

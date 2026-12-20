@@ -46,7 +46,7 @@ function tree(overrides: Partial<ComponentProps<typeof Disclosure>> = {}) {
           { id: "item-1", href: "/chien-dich" },
           createElement("span", { id: "item-1-label" }, "Khám phá")
         ),
-        createElement("a", { id: "item-2", href: "/me/campaigns" }, "Chiến dịch của tôi"),
+        createElement("a", { id: "item-2", href: "/quan-ly/chien-dich" }, "Chiến dịch của tôi"),
         createElement(
           "form",
           { id: "search-form", action: "/chien-dich" },

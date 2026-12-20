@@ -1,0 +1,951 @@
+import { Writable } from "node:stream"
+import { createElement, type ReactNode } from "react"
+import { renderToPipeableStream } from "react-dom/server"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import type { CampaignStatus, CampaignType, CampaignWithRefs } from "@/lib/campaigns"
+import { privateCoverUrl } from "@/lib/cover-urls"
+import { fakeDb, type Call, type Handler } from "@/test/fake-db"
+
+const USER = "11111111-1111-4111-8111-111111111111"
+const CAMPAIGN_A = "22222222-2222-4222-8222-222222222222"
+const CAMPAIGN_B = "33333333-3333-4333-8333-333333333333"
+const CAMPAIGN_C = "44444444-4444-4444-8444-444444444444"
+const CAMPAIGN_D = "55555555-5555-4555-8555-555555555555"
+
+const state = vi.hoisted(() => ({
+  handler: (() => undefined) as Handler,
+  calls: [] as Call[],
+  tokens: [] as (string | undefined)[],
+  serviceUsed: false,
+}))
+
+const redirectMock = vi.hoisted(() =>
+  vi.fn((url: string): never => {
+    throw new Error(`NEXT_REDIRECT:${url}`)
+  })
+)
+
+const requireSessionMock = vi.hoisted(() =>
+  vi.fn(async () => ({
+    user: { id: USER, email: "organizer@example.vn", name: "Lan" },
+    accessToken: "organizer-jwt",
+  }))
+)
+
+vi.mock("next/navigation", () => ({
+  redirect: redirectMock,
+}))
+vi.mock("@/lib/auth/session", () => ({
+  requireSession: requireSessionMock,
+}))
+vi.mock("@/lib/supabase", () => ({
+  dbAs: (token?: string) => {
+    state.tokens.push(token)
+    return fakeDb((call) => state.handler(call), state.calls)
+  },
+  dbService: () => {
+    state.serviceUsed = true
+    return fakeDb(() => undefined)
+  },
+}))
+vi.mock("../_components/MePage", () => ({
+  MePage: ({ section, children }: { section: string; children: ReactNode }) =>
+    createElement("main", { "data-section": section }, children),
+}))
+
+const { default: MyCampaignsPage } = await import("./page")
+
+function renderAsync(node: ReactNode): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let html = ""
+    let failed = false
+    const sink = new Writable({
+      write(chunk, _encoding, callback) {
+        html += chunk.toString()
+        callback()
+      },
+    })
+    const { pipe, abort } = renderToPipeableStream(node, {
+      onAllReady() {
+        if (!failed) pipe(sink)
+      },
+      onError(error) {
+        failed = true
+        abort()
+        reject(error)
+      },
+    })
+    sink.on("finish", () => {
+      if (!failed) resolve(html.replace(/\u00a0/g, " "))
+    })
+    sink.on("error", reject)
+  })
+}
+
+function makeCampaign(
+  overrides: Partial<CampaignWithRefs> & { id: string; slug: string; type: CampaignType; status: CampaignStatus }
+): CampaignWithRefs {
+  return {
+    organizer_id: USER,
+    funding_model: overrides.type === "give" ? "flexible" : "all_or_nothing",
+    category_id: null,
+    title: `Chiến dịch ${overrides.slug}`,
+    summary: "Tóm tắt",
+    story: "Câu chuyện",
+    beneficiary_name: null,
+    beneficiary_relation: null,
+    cover_media_id: null,
+    asset: "VND",
+    goal_amount: 15_000_000,
+    min_contribution: 20_000,
+    stretch_goal_amount: null,
+    display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+    starts_at: null,
+    ends_at: "2026-12-31T00:00:00Z",
+    payment_window_days: 7,
+    review_note: null,
+    submitted_at: null,
+    approved_at: null,
+    outcome_at: null,
+    created_at: "2026-11-10T03:00:00Z",
+    updated_at: "2026-11-10T03:00:00Z",
+    category: null,
+    cover: null,
+    ...overrides,
+  }
+}
+
+beforeEach(() => {
+  redirectMock.mockClear()
+  requireSessionMock.mockClear()
+  state.calls.length = 0
+  state.tokens.length = 0
+  state.serviceUsed = false
+})
+
+describe("MyCampaignsPage (DOS/Give#217, DOS/Give#260, DOS/Give#253)", () => {
+  it("requires /quan-ly/chien-dich session, queries my_campaign_roles via dbAs(accessToken), and renders level-2 EmptyState with PageHeader as sole CTA", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") return { data: [] }
+      if (call.target === "rpc:managed_campaigns") return { data: [] }
+      return undefined
+    }
+
+    const html = await renderAsync(await MyCampaignsPage())
+
+    expect(requireSessionMock).toHaveBeenCalledTimes(1)
+    expect(requireSessionMock).toHaveBeenCalledWith("/quan-ly/chien-dich")
+    expect(state.tokens).toEqual(["organizer-jwt"])
+    expect(state.serviceUsed).toBe(false)
+
+    const rolesCall = state.calls.find((c) => c.target === "rpc:my_campaign_roles")
+    expect(rolesCall).toBeDefined()
+
+    expect(html).toContain('data-section="campaigns"')
+    expect(html).toMatch(/<h1[^>]*>Chiến dịch của tôi<\/h1>/)
+    expect(html).toMatch(/<h2[^>]*>Bạn chưa có chiến dịch nào\.<\/h2>/)
+    expect([...html.matchAll(/href="\/tao-chien-dich"/g)]).toHaveLength(1)
+    expect(html).toContain(">Tạo chiến dịch<")
+    expect(html).not.toContain("<ul")
+  })
+
+  it.each(["PGRST301", "PGRST303"])(
+    "redirects to /auth/login?return_path=%2Fquan-ly%2Fchien-dich when listMyWorkspaceCampaigns rejects an expired JWT (%s)",
+    async (code) => {
+      state.handler = (call) => {
+        if (call.target === "rpc:my_campaign_roles") {
+          return { error: { code, message: "JWT expired" } }
+        }
+        return undefined
+      }
+
+      const expectedLogin = "/auth/login?return_path=%2Fquan-ly%2Fchien-dich"
+      await expect(renderAsync(await MyCampaignsPage())).rejects.toThrow(`NEXT_REDIRECT:${expectedLogin}`)
+      expect(redirectMock).toHaveBeenCalledWith(expectedLogin)
+    }
+  )
+
+  it("rethrows non-JWT database errors instead of redirecting to login", async () => {
+    const dbError = { code: "XX000", message: "database unavailable" }
+    state.handler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") return { error: dbError }
+      return undefined
+    }
+
+    await expect(renderAsync(await MyCampaignsPage())).rejects.toBe(dbError)
+    expect(redirectMock).not.toHaveBeenCalled()
+  })
+
+  it("renders h2 titles, sr-only row link disambiguators, private cover vs placeholder, and changes_requested & suspended review notes", async () => {
+    const coverPath = "campaigns/22222222-2222-4222-8222-222222222222/cover.webp"
+    state.handler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") {
+        return {
+          data: [
+            { campaign_id: CAMPAIGN_A, role: "owner" },
+            { campaign_id: CAMPAIGN_B, role: "owner" },
+            { campaign_id: CAMPAIGN_C, role: "owner" },
+            { campaign_id: CAMPAIGN_D, role: "owner" },
+          ],
+        }
+      }
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: [
+            makeCampaign({
+              id: CAMPAIGN_A,
+              slug: "bep-am-vung-cao",
+              title: "Bếp ấm vùng cao",
+              type: "give",
+              status: "live",
+              goal_amount: 25_000_000,
+              created_at: "2026-11-14T03:00:00Z",
+              review_note: "Ghi chú cũ không hiện khi đang gây quỹ",
+              cover: { storage_path: coverPath, alt: "Ảnh bìa" },
+            }),
+            makeCampaign({
+              id: CAMPAIGN_B,
+              slug: "sach-anh-thieu-nhi",
+              title: "Sách ảnh thiếu nhi",
+              type: "back",
+              status: "changes_requested",
+              created_at: "2026-11-13T03:00:00Z",
+              review_note: "Bổ sung dự toán in ấn,\ncần hỏi viết cho hi@give.vn",
+              cover: null,
+            }),
+            makeCampaign({
+              id: CAMPAIGN_C,
+              slug: "album-nhac-indie",
+              title: "Album nhạc indie",
+              type: "back",
+              status: "changes_requested",
+              created_at: "2026-11-12T03:00:00Z",
+              review_note: "   ",
+              cover: { storage_path: null, alt: null },
+            }),
+            makeCampaign({
+              id: CAMPAIGN_D,
+              slug: "lop-hoc-vung-bien",
+              title: "Lớp học vùng biên",
+              type: "give",
+              status: "suspended",
+              created_at: "2026-11-11T03:00:00Z",
+              review_note: "Đang xác minh chứng từ chi đợt 1.\nLiên hệ hi@give.vn để bổ sung.",
+              cover: null,
+            }),
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const html = await renderAsync(await MyCampaignsPage())
+    expect(state.serviceUsed).toBe(false)
+
+    const items = [...html.matchAll(/<li[\s\S]*?<\/li>/g)].map((m) => m[0])
+    expect(items).toHaveLength(4)
+
+    // Row 0: public give campaign with h2 title, private cover thumbnail, and sr-only link names; stale review_note stays hidden.
+    expect(items[0]).toContain(">Từ thiện<")
+    expect(items[0]).toContain(">Đang gây quỹ<")
+    expect(items[0]).toMatch(
+      new RegExp(`<h2[^>]*><a[^>]*href="/quan-ly/chien-dich/${CAMPAIGN_A}"[^>]*>Bếp ấm vùng cao</a></h2>`)
+    )
+    expect(items[0]).toContain("<img")
+    expect(items[0]).toContain(`src="${privateCoverUrl(coverPath)}"`)
+    expect(items[0]).toContain("25.000.000 ₫")
+    expect(items[0]).toContain('href="/chien-dich/bep-am-vung-cao"')
+    expect(items[0]).toContain('Xem trang<span class="sr-only">: Bếp ấm vùng cao</span>')
+    expect(items[0]).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN_A}"`)
+    expect(items[0]).toContain('Quản lý<span class="sr-only">: Bếp ấm vùng cao</span>')
+    expect(items[0]).not.toContain("Cần sửa:")
+    expect(items[0]).not.toContain("Lý do tạm dừng:")
+
+    // Row 1: non-public back campaign with CoverPlaceholder fallback and multiline changes_requested review_note.
+    expect(items[1]).toContain(">Dự án sáng tạo<")
+    expect(items[1]).toContain(">Cần chỉnh sửa<")
+    expect(items[1]).toMatch(
+      new RegExp(`<h2[^>]*><a[^>]*href="/quan-ly/chien-dich/${CAMPAIGN_B}"[^>]*>Sách ảnh thiếu nhi</a></h2>`)
+    )
+    expect(items[1]).not.toContain("<img")
+    expect(items[1]).toContain("<svg")
+    expect(items[1]).toContain("max-w-[68ch]")
+    expect(items[1]).toContain("whitespace-pre-line")
+    expect(items[1]).toContain("text-warning")
+    expect(items[1]).toContain("Cần sửa:")
+    expect(items[1]).toContain("Bổ sung dự toán in ấn,\ncần hỏi viết cho ")
+    expect(items[1]).toContain('href="mailto:hi@give.vn"')
+    expect(items[1]).not.toContain(">Xem trang")
+    expect(items[1]).toContain('Quản lý<span class="sr-only">: Sách ảnh thiếu nhi</span>')
+
+    // Row 2: changes_requested with blank review_note omits "Cần sửa:" and falls back when storage_path is null.
+    expect(items[2]).not.toContain("<img")
+    expect(items[2]).toContain("<svg")
+    expect(items[2]).not.toContain("Cần sửa:")
+    expect(items[2]).not.toContain(">Xem trang")
+    expect(items[2]).toContain('Quản lý<span class="sr-only">: Album nhạc indie</span>')
+
+    // Row 3: suspended campaign shows moderator review_note with danger tone, max-w-[68ch], and whitespace-pre-line.
+    expect(items[3]).toContain(">Tạm dừng<")
+    expect(items[3]).toMatch(
+      new RegExp(`<h2[^>]*><a[^>]*href="/quan-ly/chien-dich/${CAMPAIGN_D}"[^>]*>Lớp học vùng biên</a></h2>`)
+    )
+    expect(items[3]).toContain("max-w-[68ch]")
+    expect(items[3]).toContain("whitespace-pre-line")
+    expect(items[3]).toContain("text-danger")
+    expect(items[3]).toContain("Lý do tạm dừng:")
+    expect(items[3]).toContain("Đang xác minh chứng từ chi đợt 1.\nLiên hệ ")
+    expect(items[3]).toContain('href="mailto:hi@give.vn"')
+    expect(items[3]).not.toContain(">Xem trang")
+    expect(items[3]).toContain('Quản lý<span class="sr-only">: Lớp học vùng biên</span>')
+  })
+
+  it("shows 'Xem trang' strictly for public statuses and hides it for every non-public status", async () => {
+    const statuses: CampaignStatus[] = [
+      "draft",
+      "in_review",
+      "changes_requested",
+      "approved",
+      "live",
+      "settling",
+      "succeeded",
+      "failed",
+      "closed",
+      "suspended",
+      "cancelled",
+    ]
+    state.handler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") {
+        return {
+          data: statuses.map((_, i) => ({
+            campaign_id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+            role: "owner",
+          })),
+        }
+      }
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: statuses.map((status, i) =>
+            makeCampaign({
+              id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+              slug: `camp-${status}`,
+              type: "back",
+              status,
+              created_at: `2026-11-${String(20 - i).padStart(2, "0")}T00:00:00Z`,
+            })
+          ),
+        }
+      }
+      return undefined
+    }
+
+    const html = await renderAsync(await MyCampaignsPage())
+    const items = [...html.matchAll(/<li[\s\S]*?<\/li>/g)].map((m) => m[0])
+    expect(items).toHaveLength(statuses.length)
+
+    const publicSet = new Set<CampaignStatus>(["live", "settling", "succeeded", "failed", "closed"])
+    statuses.forEach((status, index) => {
+      const title = `Chiến dịch camp-${status}`
+      expect(items[index]).toContain(`Quản lý<span class="sr-only">: ${title}</span>`)
+      if (publicSet.has(status)) {
+        expect(items[index]).toContain(`href="/chien-dich/camp-${status}"`)
+        expect(items[index]).toContain(`Xem trang<span class="sr-only">: ${title}</span>`)
+      } else {
+        expect(items[index]).not.toContain(">Xem trang")
+      }
+    })
+  })
+
+  it("shows accepted co-organizer campaigns badged as 'Đồng tổ chức' with 'Chỉnh sửa' CTA and excludes staff-only rows", async () => {
+    const OTHER_OWNER = "99999999-9999-4999-8999-999999999999"
+    state.handler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") {
+        return {
+          data: [
+            { campaign_id: CAMPAIGN_A, role: "owner" },
+            { campaign_id: CAMPAIGN_B, role: "editor" },
+          ],
+        }
+      }
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: [
+            makeCampaign({
+              id: CAMPAIGN_A,
+              slug: "owner-camp",
+              title: "Chiến dịch của tôi",
+              type: "give",
+              status: "draft",
+              organizer_id: USER,
+              created_at: "2026-11-12T00:00:00Z",
+            }),
+            makeCampaign({
+              id: CAMPAIGN_B,
+              slug: "editor-camp",
+              title: "Chiến dịch đồng tổ chức",
+              type: "give",
+              status: "live",
+              organizer_id: OTHER_OWNER,
+              created_at: "2026-11-15T00:00:00Z",
+            }),
+            makeCampaign({
+              id: CAMPAIGN_C,
+              slug: "staff-only-camp",
+              title: "Chiến dịch của người khác",
+              type: "give",
+              status: "live",
+              organizer_id: OTHER_OWNER,
+              created_at: "2026-11-18T00:00:00Z",
+            }),
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const html = await renderAsync(await MyCampaignsPage())
+    const items = [...html.matchAll(/<li[\s\S]*?<\/li>/g)].map((m) => m[0])
+    expect(items).toHaveLength(2)
+    expect(html).not.toContain("Chiến dịch của người khác")
+
+    // First row (newest): co-organizer campaign.
+    expect(items[0]).toContain("Chiến dịch đồng tổ chức")
+    expect(items[0]).toContain(">Đồng tổ chức<")
+    expect(items[0]).toContain('Chỉnh sửa<span class="sr-only">: Chiến dịch đồng tổ chức</span>')
+
+    // Second row: owned campaign.
+    expect(items[1]).toContain("Chiến dịch của tôi")
+    expect(items[1]).not.toContain(">Đồng tổ chức<")
+    expect(items[1]).toContain('Quản lý<span class="sr-only">: Chiến dịch của tôi</span>')
+    expect(items[1]).toContain('Tạo bản sao chiến dịch<span class="sr-only">: Chiến dịch của tôi</span>')
+    // Co-organizer editors never see the owner-only duplicate button.
+    expect(items[0]).not.toContain("Tạo bản sao chiến dịch")
+    expect(state.serviceUsed).toBe(false)
+  })
+
+  it("hides 'Tạo bản sao chiến dịch' on suspended owned campaigns while showing it on active/ended owned campaigns (DOS/Give#316)", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") {
+        return {
+          data: [
+            { campaign_id: CAMPAIGN_A, role: "owner" },
+            { campaign_id: CAMPAIGN_B, role: "owner" },
+          ],
+        }
+      }
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: [
+            makeCampaign({
+              id: CAMPAIGN_A,
+              slug: "suspended-camp",
+              title: "Chiến dịch tạm dừng",
+              type: "give",
+              status: "suspended",
+              created_at: "2026-11-16T00:00:00Z",
+            }),
+            makeCampaign({
+              id: CAMPAIGN_B,
+              slug: "closed-camp",
+              title: "Chiến dịch đã kết thúc",
+              type: "give",
+              status: "closed",
+              created_at: "2026-11-14T00:00:00Z",
+            }),
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const html = await renderAsync(await MyCampaignsPage())
+    const items = [...html.matchAll(/<li[\s\S]*?<\/li>/g)].map((m) => m[0])
+    expect(items).toHaveLength(2)
+    expect(items[0]).toContain("Chiến dịch tạm dừng")
+    expect(items[0]).not.toContain("Tạo bản sao chiến dịch")
+    expect(items[1]).toContain("Chiến dịch đã kết thúc")
+    expect(items[1]).toContain('Tạo bản sao chiến dịch<span class="sr-only">: Chiến dịch đã kết thúc</span>')
+  })
+
+  it("renders live campaign health progress and 1-click Action Center links for owned campaigns (DOS/Give#378)", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") {
+        return {
+          data: [
+            { campaign_id: CAMPAIGN_A, role: "owner" },
+            { campaign_id: CAMPAIGN_B, role: "owner" },
+            { campaign_id: CAMPAIGN_C, role: "owner" },
+          ],
+        }
+      }
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: [
+            makeCampaign({
+              id: CAMPAIGN_A,
+              slug: "bep-am-vung-cao",
+              title: "Bếp ấm vùng cao",
+              type: "give",
+              status: "live",
+              goal_amount: 20_000_000,
+              created_at: "2026-11-16T03:00:00Z",
+            }),
+            makeCampaign({
+              id: CAMPAIGN_B,
+              slug: "sach-anh-dep",
+              title: "Sách ảnh đẹp",
+              type: "back",
+              status: "succeeded",
+              goal_amount: 30_000_000,
+              created_at: "2026-11-14T03:00:00Z",
+            }),
+            makeCampaign({
+              id: CAMPAIGN_C,
+              slug: "hoc-bong-2026",
+              title: "Học bổng 2026",
+              type: "give",
+              status: "closed",
+              goal_amount: 10_000_000,
+              created_at: "2026-11-12T03:00:00Z",
+            }),
+          ],
+        }
+      }
+      if (call.target === "public_campaigns") {
+        return {
+          data: [
+            {
+              id: CAMPAIGN_A,
+              type: "give",
+              asset: "VND",
+              goal_amount: 20_000_000,
+              pledged_amount: 0,
+              paid_amount: 16_000_000,
+              other_in_amount: 1_000_000,
+              unexplained_out_count: 2,
+              refund_owed_amount: 0,
+            },
+            {
+              id: CAMPAIGN_B,
+              type: "back",
+              asset: "VND",
+              goal_amount: 30_000_000,
+              pledged_amount: 33_000_000,
+              paid_amount: 30_000_000,
+              other_in_amount: 0,
+              unexplained_out_count: 0,
+              refund_owed_amount: 250_000,
+            },
+            {
+              id: CAMPAIGN_C,
+              type: "give",
+              asset: "VND",
+              goal_amount: 10_000_000,
+              pledged_amount: 0,
+              paid_amount: 10_000_000,
+              other_in_amount: 0,
+              unexplained_out_count: 0,
+              refund_owed_amount: 0,
+            },
+          ],
+        }
+      }
+      if (call.target === "campaign_impact_reports") {
+        return { data: [{ campaign_id: CAMPAIGN_B }] }
+      }
+      if (call.target === "bank_transactions") {
+        const selectStr = String(call.ops.find(([n]) => n === "select")?.[1] ?? "")
+        if (selectStr.includes("inbound_explanation_returns")) return { data: [], count: 0 }
+        return {
+          data: [{ campaign_id: CAMPAIGN_A }, { campaign_id: CAMPAIGN_A }, { campaign_id: CAMPAIGN_A }],
+          count: 3,
+        }
+      }
+      if (call.target === "contributions") {
+        return { count: 6 }
+      }
+      return undefined
+    }
+
+    const html = await renderAsync(await MyCampaignsPage())
+    expect(state.serviceUsed).toBe(false)
+    expect(state.tokens).toEqual(["organizer-jwt"])
+
+    // Top Action Center summary callout aggregates pending items across the 3 campaigns with warning tone.
+    const cleanHtml = html.replace(/<!--\s*-->/g, "")
+    expect(cleanHtml).toContain("bg-warning-soft")
+    expect(cleanHtml).toContain("Có 3 chiến dịch cần xử lý (5 việc cần làm)")
+    expect(cleanHtml).toContain("2 khoản chi chưa giải trình")
+    expect(cleanHtml).toContain("3 giao dịch chưa khớp")
+    expect(cleanHtml).toContain("250.000 ₫ hoàn tiền còn nợ")
+    expect(cleanHtml).toContain("6 lượt ủng hộ chờ giao quà")
+    expect(cleanHtml).toContain("1 báo cáo tổng kết chưa công bố")
+
+    const items = [...html.matchAll(/<li[\s\S]*?<\/li>/g)].map((m) => m[0])
+    expect(items).toHaveLength(3)
+
+    // Row 0 (live give): 15M / 20M (excluding 1M other_in) = 75%, disbursements + unmatched links.
+    expect(items[0]).toContain("Đã nhận ")
+    expect(items[0]).toContain("15.000.000 ₫")
+    expect(items[0]).toContain("20.000.000 ₫")
+    expect(items[0]).toContain("75%")
+    expect(items[0]).toContain('aria-label="Tiến độ gây quỹ: Bếp ấm vùng cao"')
+    expect(items[0]).toContain("Việc cần làm:")
+    expect(items[0]).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN_A}/giai-ngan"`)
+    expect(items[0]).toContain('Giải trình 2 khoản chi<span class="sr-only">: Bếp ấm vùng cao</span>')
+    expect(items[0]).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN_A}/chua-khop"`)
+    expect(items[0]).toContain('Khớp 3 giao dịch<span class="sr-only">: Bếp ấm vùng cao</span>')
+    expect(items[0]).toContain("min-h-11")
+
+    // Row 1 (succeeded back, report published): 33M / 30M = 100%, refund owed + fulfillment link, no missing report.
+    expect(items[1]).toContain("Đã cam kết ")
+    expect(items[1]).toContain("33.000.000 ₫")
+    expect(items[1]).toContain("100%")
+    expect(items[1]).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN_B}/giai-ngan"`)
+    expect(items[1]).toContain('Hoàn tiền còn nợ 250.000 ₫<span class="sr-only">: Sách ảnh đẹp</span>')
+    expect(items[1]).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN_B}/giao-qua"`)
+    expect(items[1]).toContain('Cập nhật giao quà (6)<span class="sr-only">: Sách ảnh đẹp</span>')
+    expect(items[1]).not.toContain("Viết báo cáo tổng kết")
+
+    // Row 2 (closed give, missing impact report): links directly to #impact-report anchor.
+    expect(items[2]).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN_C}#impact-report"`)
+    expect(items[2]).toContain('Viết báo cáo tổng kết<span class="sr-only">: Học bổng 2026</span>')
+  })
+
+  it("enforces strict #264 owner-only isolation for co-organizer editor rows (zero owner queries or money/fulfillment links)", async () => {
+    const OTHER_OWNER = "99999999-9999-4999-8999-999999999999"
+    state.handler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") {
+        return { data: [{ campaign_id: CAMPAIGN_A, role: "editor" }] }
+      }
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: [
+            makeCampaign({
+              id: CAMPAIGN_A,
+              slug: "du-an-dong-to-chuc",
+              title: "Dự án đồng tổ chức",
+              type: "back",
+              status: "succeeded",
+              organizer_id: OTHER_OWNER,
+              goal_amount: 10_000_000,
+            }),
+          ],
+        }
+      }
+      if (call.target === "public_campaigns") {
+        return {
+          data: [
+            {
+              id: CAMPAIGN_A,
+              type: "back",
+              asset: "VND",
+              goal_amount: 10_000_000,
+              pledged_amount: 12_000_000,
+              paid_amount: 10_000_000,
+              other_in_amount: 0,
+              unexplained_out_count: 4,
+              refund_owed_amount: 500_000,
+            },
+          ],
+        }
+      }
+      if (call.target === "campaign_impact_reports") {
+        return { data: [] }
+      }
+      return undefined
+    }
+
+    const html = await renderAsync(await MyCampaignsPage())
+    expect(state.serviceUsed).toBe(false)
+
+    // Must never issue owner-only financial or fulfillment queries for editor rows.
+    const targets = state.calls.map((c) => c.target)
+    expect(targets).not.toContain("bank_transactions")
+    expect(targets).not.toContain("contributions")
+
+    // Editor sees public live progress and narrative closing impact report action only (calm info callout, no warning tone).
+    const cleanHtml = html.replace(/<!--\s*-->/g, "")
+    expect(cleanHtml).toContain("Đã cam kết ")
+    expect(cleanHtml).toContain("12.000.000 ₫")
+    expect(cleanHtml).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN_A}#impact-report"`)
+    expect(cleanHtml).toContain('Viết báo cáo tổng kết<span class="sr-only">: Dự án đồng tổ chức</span>')
+    expect(cleanHtml).toContain("Có 1 chiến dịch cần xử lý (1 việc cần làm)")
+    expect(cleanHtml).not.toContain("bg-warning-soft")
+
+    // Editor never sees owner-only routes or counts anywhere in the Action Center callout or campaign rows.
+    const bodyHtml = html.split("</header>")[1] ?? html
+    expect(bodyHtml).not.toContain("/disbursements")
+    expect(bodyHtml).not.toContain("/unmatched")
+    expect(bodyHtml).not.toContain("/fulfillment")
+    expect(bodyHtml).not.toContain("khoản chi")
+    expect(bodyHtml).not.toContain("giao dịch")
+    expect(bodyHtml).not.toContain("hoàn tiền")
+    expect(bodyHtml).not.toContain("giao quà")
+  })
+
+  it("renders /quan-ly/chien-dich cleanly without crashing or raising false alarms if all secondary dashboard queries fail", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      state.handler = (call) => {
+        if (call.target === "rpc:my_campaign_roles") {
+          return { data: [{ campaign_id: CAMPAIGN_A, role: "owner" }] }
+        }
+        if (call.target === "rpc:managed_campaigns") {
+          return {
+            data: [
+              makeCampaign({
+                id: CAMPAIGN_A,
+                slug: "chien-dich-da-dong",
+                title: "Chiến dịch đã đóng",
+                type: "back",
+                status: "succeeded",
+                goal_amount: 15_000_000,
+              }),
+            ],
+          }
+        }
+        if (
+          call.target === "public_campaigns" ||
+          call.target === "campaign_impact_reports" ||
+          call.target === "bank_transactions" ||
+          call.target === "contributions"
+        ) {
+          return { error: { code: "XX000", message: "transient failure" } }
+        }
+        return undefined
+      }
+
+      const html = await renderAsync(await MyCampaignsPage())
+      expect(html).toContain("Chiến dịch đã đóng")
+      expect(html).toContain("Mục tiêu")
+      expect(html).toContain("15.000.000 ₫")
+      expect(html).not.toContain("Đã nhận")
+      expect(html).not.toContain("Đã cam kết")
+      expect(html).not.toContain("Việc cần làm:")
+      expect(html).not.toContain("Viết báo cáo tổng kết")
+      expect(html).not.toContain("chiến dịch cần xử lý")
+      expect(html).toContain("Tạm thời chưa tải được tổng tiền")
+      expect(warnSpy).toHaveBeenCalled()
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  it("renders v13 portfolio KPI summary cards, filter/search/sort controls, public /report links, and filter-preserving CSV export (DOS/Give#477)", async () => {
+    const OTHER_OWNER = "99999999-9999-4999-8999-999999999999"
+    state.handler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") {
+        return {
+          data: [
+            { campaign_id: CAMPAIGN_A, role: "owner" },
+            { campaign_id: CAMPAIGN_B, role: "editor" },
+            { campaign_id: CAMPAIGN_C, role: "owner" },
+            { campaign_id: CAMPAIGN_D, role: "owner" },
+          ],
+        }
+      }
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: [
+            makeCampaign({
+              id: CAMPAIGN_A,
+              slug: "bep-am-vung-cao",
+              title: "Bếp ấm vùng cao",
+              type: "give",
+              status: "live",
+              goal_amount: 20_000_000,
+              created_at: "2026-11-16T03:00:00Z",
+            }),
+            makeCampaign({
+              id: CAMPAIGN_B,
+              slug: "thu-vien-xanh",
+              title: "Thư viện xanh",
+              type: "give",
+              status: "closed",
+              organizer_id: OTHER_OWNER,
+              goal_amount: 10_000_000,
+              created_at: "2026-11-15T03:00:00Z",
+            }),
+            makeCampaign({
+              id: CAMPAIGN_C,
+              slug: "nhap-sach-anh",
+              title: "Bản nháp sách ảnh",
+              type: "back",
+              status: "draft",
+              goal_amount: 15_000_000,
+              created_at: "2026-11-14T03:00:00Z",
+            }),
+            makeCampaign({
+              id: CAMPAIGN_D,
+              slug: "cho-duyet-du-an",
+              title: "Dự án chờ duyệt",
+              type: "back",
+              status: "in_review",
+              goal_amount: 30_000_000,
+              created_at: "2026-11-13T03:00:00Z",
+            }),
+          ],
+        }
+      }
+      if (call.target === "public_campaigns") {
+        return {
+          data: [
+            {
+              id: CAMPAIGN_A,
+              type: "give",
+              asset: "VND",
+              goal_amount: 20_000_000,
+              pledged_amount: 0,
+              paid_amount: 14_000_000,
+              other_in_amount: 0,
+              unexplained_out_count: 1,
+              refund_owed_amount: 0,
+            },
+            {
+              id: CAMPAIGN_B,
+              type: "give",
+              asset: "VND",
+              goal_amount: 10_000_000,
+              pledged_amount: 0,
+              paid_amount: 9_000_000,
+              other_in_amount: 0,
+              unexplained_out_count: 0,
+              refund_owed_amount: 0,
+            },
+          ],
+        }
+      }
+      if (call.target === "campaign_impact_reports") {
+        return { data: [] }
+      }
+      if (call.target === "bank_transactions") {
+        return { data: [], count: 0 }
+      }
+      return undefined
+    }
+
+    const html = await renderAsync(await MyCampaignsPage())
+    const cleanHtml = html.replace(/<!--\s*-->/g, "")
+
+    // KPI summary strip
+    expect(cleanHtml).toContain("Tổng quan danh mục chiến dịch")
+    expect(cleanHtml).toContain("3 chủ chiến dịch · 1 đồng tổ chức")
+    expect(cleanHtml).toContain("2 nháp / chờ duyệt · 1 đã kết thúc")
+    expect(cleanHtml).toContain("23.000.000 ₫")
+    expect(cleanHtml).toContain('href="/quan-ly/chien-dich/export"')
+    expect(cleanHtml).toContain("Tải CSV danh mục")
+
+    // Filter/search/sort controls
+    expect(cleanHtml).toContain('role="search"')
+    expect(cleanHtml).toContain('action="/quan-ly/chien-dich"')
+    expect(cleanHtml).toContain('href="/quan-ly/chien-dich?status=needs_action"')
+    expect(cleanHtml).toContain('href="/quan-ly/chien-dich?sort=raised_desc"')
+
+    // Public /chien-dich/[slug]/bao-cao links strictly for public-status campaigns
+    const items = [...html.matchAll(/<li[\s\S]*?<\/li>/g)].map((m) => m[0])
+    expect(items).toHaveLength(4)
+    expect(items[0]).toContain('href="/chien-dich/bep-am-vung-cao/bao-cao"')
+    expect(items[0]).toContain('Hồ sơ minh bạch<span class="sr-only">: Bếp ấm vùng cao</span>')
+    expect(items[1]).toContain('href="/chien-dich/thu-vien-xanh/bao-cao"')
+    expect(items[2]).not.toContain("/bao-cao")
+    expect(items[3]).not.toContain("/bao-cao")
+  })
+
+  it("filters, searches diacritic-insensitively, sorts, preserves returnPath and export query params, and shows clear-filters EmptyState (DOS/Give#477)", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") {
+        return {
+          data: [
+            { campaign_id: CAMPAIGN_A, role: "owner" },
+            { campaign_id: CAMPAIGN_B, role: "owner" },
+          ],
+        }
+      }
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: [
+            makeCampaign({
+              id: CAMPAIGN_A,
+              slug: "bep-am-vung-cao",
+              title: "Bếp ấm vùng cao",
+              type: "give",
+              status: "live",
+              goal_amount: 20_000_000,
+              created_at: "2026-11-16T03:00:00Z",
+            }),
+            makeCampaign({
+              id: CAMPAIGN_B,
+              slug: "den-long-trung-thu",
+              title: "Đèn lồng trung thu",
+              type: "give",
+              status: "live",
+              goal_amount: 10_000_000,
+              created_at: "2026-11-14T03:00:00Z",
+            }),
+          ],
+        }
+      }
+      if (call.target === "public_campaigns") {
+        return {
+          data: [
+            {
+              id: CAMPAIGN_A,
+              type: "give",
+              asset: "VND",
+              goal_amount: 20_000_000,
+              pledged_amount: 0,
+              paid_amount: 10_000_000,
+              other_in_amount: 0,
+              unexplained_out_count: 0,
+              refund_owed_amount: 0,
+            },
+            {
+              id: CAMPAIGN_B,
+              type: "give",
+              asset: "VND",
+              goal_amount: 10_000_000,
+              pledged_amount: 0,
+              paid_amount: 9_000_000,
+              other_in_amount: 0,
+              unexplained_out_count: 0,
+              refund_owed_amount: 0,
+            },
+          ],
+        }
+      }
+      if (call.target === "bank_transactions") return { data: [], count: 0 }
+      return undefined
+    }
+
+    // Active filter + sort: progress_desc puts Đèn lồng (90%) before Bếp ấm (50%)
+    const sortedHtml = await renderAsync(
+      await MyCampaignsPage({
+        searchParams: Promise.resolve({ status: "live", sort: "progress_desc", ignored: "nope" }),
+      })
+    )
+    expect(requireSessionMock).toHaveBeenLastCalledWith("/quan-ly/chien-dich?status=live&sort=progress_desc")
+    expect(sortedHtml).toContain('href="/quan-ly/chien-dich/export?status=live&amp;sort=progress_desc"')
+    expect(sortedHtml).toContain("Tải CSV đang lọc")
+    const sortedItems = [...sortedHtml.matchAll(/<li[\s\S]*?<\/li>/g)].map((m) => m[0])
+    expect(sortedItems).toHaveLength(2)
+    expect(sortedItems[0]).toContain("Đèn lồng trung thu")
+    expect(sortedItems[1]).toContain("Bếp ấm vùng cao")
+
+    // Diacritic-insensitive search matching "den long"
+    const searchHtml = await renderAsync(await MyCampaignsPage({ searchParams: Promise.resolve({ q: "den long" }) }))
+    const searchItems = [...searchHtml.matchAll(/<li[\s\S]*?<\/li>/g)].map((m) => m[0])
+    expect(searchItems).toHaveLength(1)
+    expect(searchItems[0]).toContain("Đèn lồng trung thu")
+
+    // Unmatched search renders clear-filters empty state with zero <ul>
+    const emptyHtml = await renderAsync(
+      await MyCampaignsPage({ searchParams: Promise.resolve({ q: "khong-ton-tai" }) })
+    )
+    expect(emptyHtml).toContain("Không tìm thấy chiến dịch khớp “khong-ton-tai”.")
+    expect(emptyHtml).toContain('href="/quan-ly/chien-dich"')
+    expect(emptyHtml).toContain(">Xóa bộ lọc<")
+    expect(emptyHtml).not.toContain("<ul")
+  })
+})

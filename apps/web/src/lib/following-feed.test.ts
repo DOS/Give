@@ -62,13 +62,13 @@ describe("URL status filter helpers", () => {
     expect(parseFollowingStatusFilter({ status: "__proto__" })).toBe("all")
   })
 
-  it("builds canonical internal /me/following URLs safe for requireSession", () => {
-    expect(followingHref("all")).toBe("/me/following")
-    expect(followingHref("live")).toBe("/me/following?status=live")
-    expect(followingHref("prelaunch")).toBe("/me/following?status=prelaunch")
-    expect(followingHref("ended")).toBe("/me/following?status=ended")
+  it("builds canonical internal /quan-ly/theo-doi URLs safe for requireSession", () => {
+    expect(followingHref("all")).toBe("/quan-ly/theo-doi")
+    expect(followingHref("live")).toBe("/quan-ly/theo-doi?status=live")
+    expect(followingHref("prelaunch")).toBe("/quan-ly/theo-doi?status=prelaunch")
+    expect(followingHref("ended")).toBe("/quan-ly/theo-doi?status=ended")
     // Defensive cast check
-    expect(followingHref("https://evil.test" as never)).toBe("/me/following")
+    expect(followingHref("https://evil.test" as never)).toBe("/quan-ly/theo-doi")
   })
 })
 

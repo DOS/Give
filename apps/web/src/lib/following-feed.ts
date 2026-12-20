@@ -14,7 +14,7 @@ import { SLUG_PATTERN } from "./slug"
 import { listPublishedImpactReportCampaignIds } from "./transparency"
 
 /**
- * Following Hub 2.0 data helpers for `/me/following` (DOS/Give#408).
+ * Following Hub 2.0 data helpers for `/quan-ly/theo-doi` (DOS/Give#408).
  *
  * Security & privacy invariants:
  * - Never calls `dbService()`; every query executes under the caller's own
@@ -28,7 +28,7 @@ import { listPublishedImpactReportCampaignIds } from "./transparency"
  *   cancelled campaigns).
  * - Fan-out is strictly bounded to at most 20 public followed campaigns in
  *   parallel chunks of 5 via `Promise.allSettled`, so a failing campaign never
- *   crashes `/me/following`.
+ *   crashes `/quan-ly/theo-doi`.
  * - Excerpts are stripped to plain text (rendered as JSX text, never HTML).
  * - URL status filter uses a strict allowlist so `requireSession` return paths
  *   are immune to open redirects.
@@ -113,7 +113,7 @@ export function isFollowingStatusFilter(value: string): value is FollowingStatus
 }
 
 /**
- * Parses `/me/following?status=...` against the strict allowlist.
+ * Parses `/quan-ly/theo-doi?status=...` against the strict allowlist.
  * Any unknown, missing, or tampered value falls back to `"all"`.
  */
 export function parseFollowingStatusFilter(
@@ -124,13 +124,13 @@ export function parseFollowingStatusFilter(
 }
 
 /**
- * Builds a canonical internal `/me/following` URL for a status tab.
+ * Builds a canonical internal `/quan-ly/theo-doi` URL for a status tab.
  * Guaranteed to return one of the 4 allowlisted paths so it is always safe
  * to pass to `requireSession(...)` and `/auth/login?return_path=...`.
  */
 export function followingHref(status: FollowingStatusFilter): string {
-  if (status === "all" || !isFollowingStatusFilter(status)) return "/me/following"
-  return `/me/following?status=${status}`
+  if (status === "all" || !isFollowingStatusFilter(status)) return "/quan-ly/theo-doi"
+  return `/quan-ly/theo-doi?status=${status}`
 }
 
 // ---------------------------------------------------------------------------
@@ -427,7 +427,7 @@ export async function loadFollowingUpdatesStream(
  * impact report via `listPublishedImpactReportCampaignIds`.
  *
  * Strictly skips non-public and pre-launch (`approved`) campaigns and degrades
- * cleanly to an empty set on query error so `/me/following` never crashes.
+ * cleanly to an empty set on query error so `/quan-ly/theo-doi` never crashes.
  */
 export async function loadFollowingImpactReportIds(
   db: Db,

@@ -134,7 +134,7 @@ function campaignPath(payload: OutboxEmail["payload"]): string | null {
 
 function organizerPath(payload: OutboxEmail["payload"]): string {
   const id = text(payload, "campaign_id")
-  return id && isUuid(id) ? `/me/campaigns/${id}` : "/me/campaigns"
+  return id && isUuid(id) ? `/quan-ly/chien-dich/${id}` : "/quan-ly/chien-dich"
 }
 
 function isBack(payload: OutboxEmail["payload"]): boolean {
@@ -167,7 +167,7 @@ function donationReceived(email: OutboxEmail): Content {
       link = path ? { href: `${path}/sao-ke`, label: "Xem sao kê công khai" } : null
     }
   } else {
-    link = { href: "/me/contributions", label: "Xem các khoản ủng hộ của bạn" }
+    link = { href: "/quan-ly/dong-gop", label: "Xem các khoản ủng hộ của bạn" }
   }
   return {
     subject: `Give đã nhận khoản ủng hộ của bạn cho ${quoted(p, "chiến dịch")}`,
@@ -310,7 +310,7 @@ function planReminder(email: OutboxEmail): Content {
         ? "Nếu bạn đã chuyển thì bỏ qua email này: Give có thể chưa kịp ghi nhận khoản chuyển."
         : "Nếu bạn đã chuyển thì bỏ qua email này.",
     ],
-    link: { href: "/me/contributions", label: "Xem mã QR tháng này" },
+    link: { href: "/quan-ly/dong-gop", label: "Xem mã QR tháng này" },
     footer: PLAN_FOOTER,
   }
 }
@@ -324,7 +324,7 @@ function planEnded(email: OutboxEmail): Content {
     paragraphs: planEndedParagraphs(p),
     link: path
       ? { href: path, label: "Xem trang chiến dịch" }
-      : { href: "/me/contributions", label: "Xem các khoản ủng hộ của bạn" },
+      : { href: "/quan-ly/dong-gop", label: "Xem các khoản ủng hộ của bạn" },
     footer: PLAN_FOOTER,
   }
 }
@@ -352,7 +352,7 @@ function planAccountSwapped(email: OutboxEmail): Content {
     ],
     link: path
       ? { href: path, label: "Xem trang chiến dịch" }
-      : { href: "/me/contributions", label: "Xem các khoản ủng hộ của bạn" },
+      : { href: "/quan-ly/dong-gop", label: "Xem các khoản ủng hộ của bạn" },
     footer: PLAN_FOOTER,
   }
 }
@@ -399,8 +399,8 @@ function pledgeAccountSwapped(email: OutboxEmail): Content {
     heading: "Tài khoản nhận thanh toán đã thay đổi",
     paragraphs,
     link: code
-      ? { href: `/me/pledges/${code}`, label: "Xem thông tin thanh toán mới" }
-      : { href: "/me/contributions", label: "Xem các khoản ủng hộ của bạn" },
+      ? { href: `/quan-ly/ung-ho/${code}`, label: "Xem thông tin thanh toán mới" }
+      : { href: "/quan-ly/dong-gop", label: "Xem các khoản ủng hộ của bạn" },
   }
 }
 
@@ -437,13 +437,13 @@ function organizerWelcome(email: OutboxEmail): Content {
     heading: "Bắt đầu tổ chức chiến dịch trên Give.vn",
     paragraphs: [
       greeting,
-      "Bước 1 — Gắn tài khoản nhận tiền tại /me/accounts: khai báo và xác minh tài khoản ngân hàng đứng tên bạn, sau đó chọn bật xác nhận chuyển khoản tự động (<60 giây tại 15 ngân hàng hỗ trợ) hoặc tải sao kê từ 47 ngân hàng.",
+      "Bước 1 — Gắn tài khoản nhận tiền tại /quan-ly/tai-khoan: khai báo và xác minh tài khoản ngân hàng đứng tên bạn, sau đó chọn bật xác nhận chuyển khoản tự động (<60 giây tại 15 ngân hàng hỗ trợ) hoặc tải sao kê từ 47 ngân hàng.",
       "Bước 2 — Hoàn thiện nội dung chiến dịch và gửi duyệt: bổ sung câu chuyện, mục tiêu, mốc chi tiêu và tài liệu liên quan rồi gửi đội ngũ Give kiểm duyệt.",
       "Bước 3 — Ra mắt với bộ VietQR và hồ sơ Nghị định 93: ngay khi chiến dịch mở công khai, bạn có thể chia sẻ bộ mã VietQR cho người ủng hộ và xuất hồ sơ minh bạch theo Nghị định 93 bất cứ lúc nào.",
       "Mọi khoản ủng hộ đi thẳng vào tài khoản ngân hàng của bạn với 0% phí nền tảng — Give không giữ tiền.",
     ],
-    link: { href: "/me/campaigns", label: "Mở bàn làm việc chiến dịch" },
-    secondaryLinks: [{ href: "/me/accounts", label: "Quản lý tài khoản nhận tiền" }],
+    link: { href: "/quan-ly/chien-dich", label: "Mở bàn làm việc chiến dịch" },
+    secondaryLinks: [{ href: "/quan-ly/tai-khoan", label: "Quản lý tài khoản nhận tiền" }],
     footer: "Bạn nhận email này một lần duy nhất vì bạn vừa bắt đầu tổ chức chiến dịch trên Give.vn.",
   }
 }

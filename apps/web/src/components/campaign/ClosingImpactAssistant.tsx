@@ -226,13 +226,13 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
  * reconciliation strip (owner-only; strict `#264` isolation), 0–100 5-check
  * closing readiness checklist, opt-in AI Coach (explicit per-field Apply/Undo),
  * and 1-click Shareable Thank-You Summary studio mounted inside
- * `ImpactReportSection` on `/me/campaigns/[id]#impact-report`
+ * `ImpactReportSection` on `/quan-ly/chien-dich/[id]#impact-report`
  * (Give v32A Phase 2, DOS/Give#664).
  *
  * Invariants:
  * - Strictly client-safe: imports only from `@/lib/closing-impact-assistant`,
  *   `@/lib/campaigns`, `@/lib/slug`, `@/lib/transparency`, and `@/components/ui/*`.
- * - Preserves every `ImpactReportSection` & `/me/campaigns/[id]` DOM contract:
+ * - Preserves every `ImpactReportSection` & `/quan-ly/chien-dich/[id]` DOM contract:
  *   zero `type="submit"`, zero `.btn-primary`, zero `<textarea>`, zero `<ol>`,
  *   zero `<details>`, zero `<fieldset>`, zero nested `.card`, zero `rounded-full`.
  * - Layer 1 runs 100% locally in the browser with zero network requests and

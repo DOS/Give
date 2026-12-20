@@ -69,26 +69,26 @@ export async function moderateCampaignReports(
 
   revalidatePath("/admin/reports")
   if (parsed.data.action === "ask_organizer") {
-    revalidatePath("/me/notices")
+    revalidatePath("/quan-ly/thong-bao")
   } else if (parsed.data.action === "suspend") {
     revalidatePath("/admin")
-    revalidatePath(`/me/campaigns/${campaignId}`)
-    revalidatePath("/me/campaigns")
-    revalidatePath("/me/notices")
+    revalidatePath(`/quan-ly/chien-dich/${campaignId}`)
+    revalidatePath("/quan-ly/chien-dich")
+    revalidatePath("/quan-ly/thong-bao")
     revalidatePath("/chien-dich/[slug]", "page")
     revalidatePath("/chien-dich/[slug]/dong-hanh", "page")
     revalidatePath("/chien-dich/[slug]/sao-ke", "page")
-    revalidatePath("/me/pledges/[code]", "page")
+    revalidatePath("/quan-ly/ung-ho/[code]", "page")
     revalidatePath("/u/[handle]", "page")
     revalidatePath("/chien-dich")
     revalidatePath("/")
   } else if (parsed.data.action === "stop_payment_requests") {
     revalidatePath("/admin/payment-requests")
-    revalidatePath(`/me/campaigns/${campaignId}`)
-    revalidatePath("/me/contributions")
-    revalidatePath("/me/notices")
+    revalidatePath(`/quan-ly/chien-dich/${campaignId}`)
+    revalidatePath("/quan-ly/dong-gop")
+    revalidatePath("/quan-ly/thong-bao")
     revalidatePath("/chien-dich/[slug]", "page")
-    revalidatePath("/me/pledges/[code]", "page")
+    revalidatePath("/quan-ly/ung-ho/[code]", "page")
   }
 
   return done(doneMessage(parsed.data.action, typeof data === "number" ? data : 0))

@@ -106,7 +106,7 @@ export default async function AdminStatementsPage() {
     <AdminPage
       title="Đối soát sao kê"
       action={
-        <ButtonLink href="/me/statements" variant="secondary">
+        <ButtonLink href="/quan-ly/sao-ke" variant="secondary">
           Tải sao kê
         </ButtonLink>
       }
@@ -242,7 +242,7 @@ function QueueCard({
       <div className="space-y-3">
         <p className="text-sm text-muted">
           {account ?? "Tài khoản"} ·{" "}
-          <Link href={`/me/statements/${row.batch.id}`} className="link">
+          <Link href={`/quan-ly/sao-ke/${row.batch.id}`} className="link">
             lần tải #{row.batch.batch_no}
           </Link>{" "}
           ({row.batch.parser}) · dòng {row.row_no}

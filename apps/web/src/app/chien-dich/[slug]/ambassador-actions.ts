@@ -75,7 +75,7 @@ export async function saveMyCampaignAmbassador(
     }
 
     if (SLUG_PATTERN.test(slug) && slug.length <= 80) revalidatePath(`/chien-dich/${slug}`)
-    revalidatePath("/me")
+    revalidatePath("/quan-ly")
 
     return {
       ambassador: nextAmbassador,

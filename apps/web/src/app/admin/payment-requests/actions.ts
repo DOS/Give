@@ -73,6 +73,6 @@ export async function setPaymentRequestsStopped(
 
   revalidatePath("/admin/payment-requests")
   revalidatePath("/chien-dich/[slug]", "page")
-  revalidatePath("/me/pledges/[code]", "page")
+  revalidatePath("/quan-ly/ung-ho/[code]", "page")
   return done(DONE_MESSAGES[action])
 }

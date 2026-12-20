@@ -73,7 +73,7 @@ vi.mock("./actions", () => ({
   linkReturnedTransfer: vi.fn(async () => null),
   returnToUnmatched: vi.fn(async () => null),
 }))
-vi.mock("@/app/me/campaigns/[id]/unmatched/actions", () => ({ matchTransaction: vi.fn(async () => null) }))
+vi.mock("@/app/quan-ly/chien-dich/[id]/chua-khop/actions", () => ({ matchTransaction: vi.fn(async () => null) }))
 
 const { default: AdminUnmatchedPage } = await import("./page")
 

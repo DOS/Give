@@ -39,6 +39,8 @@ export const PUBLIC_SPECULATION_ALLOWLIST = [
 export const PUBLIC_SPECULATION_EXCLUDED_HREFS = [
   "/admin",
   "/admin/*",
+  "/quan-ly",
+  "/quan-ly/*",
   "/me",
   "/me/*",
   "/api",

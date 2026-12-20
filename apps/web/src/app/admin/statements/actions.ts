@@ -67,7 +67,7 @@ export async function resolveStatementRow(rowId: string, _state: ActionResult, f
 
   revalidatePath("/admin/statements")
   revalidatePath("/admin/unmatched")
-  revalidatePath("/me/statements", "layout")
+  revalidatePath("/quan-ly/sao-ke", "layout")
   const result = data as { status?: string; replayed?: boolean } | null
   // The same resolution again returns the stored outcome without writing
   // this reviewer's note or an audit row: say so, rather than report a check
@@ -135,7 +135,7 @@ async function setReviewSetting(
   if (error) return fail(dbErrorMessage(error, REVIEW_THRESHOLD_MESSAGES))
 
   revalidatePath("/admin/statements")
-  revalidatePath("/me/statements")
+  revalidatePath("/quan-ly/sao-ke")
   const result = data as { replayed?: boolean } | null
   if (result?.replayed === true) return done(`${setting.name} đã là ${formatVnd(threshold)}; không có gì thay đổi.`)
   return done(

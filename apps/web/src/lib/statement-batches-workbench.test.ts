@@ -98,12 +98,12 @@ describe("statement-batches-workbench hub filters and URL builders", () => {
   })
 
   it("builds canonical hub URLs and clears all params on reset", () => {
-    expect(statementHubHref()).toBe("/me/statements")
-    expect(statementHubHref({ account: null, state: "all" })).toBe("/me/statements")
-    expect(statementHubHref({ account: ACCOUNT_A, state: "all" })).toBe(`/me/statements?account=${ACCOUNT_A}`)
-    expect(statementHubHref({ account: null, state: "waiting" })).toBe("/me/statements?state=waiting")
+    expect(statementHubHref()).toBe("/quan-ly/sao-ke")
+    expect(statementHubHref({ account: null, state: "all" })).toBe("/quan-ly/sao-ke")
+    expect(statementHubHref({ account: ACCOUNT_A, state: "all" })).toBe(`/quan-ly/sao-ke?account=${ACCOUNT_A}`)
+    expect(statementHubHref({ account: null, state: "waiting" })).toBe("/quan-ly/sao-ke?state=waiting")
     expect(statementHubHref({ account: ACCOUNT_A, state: "imported" })).toBe(
-      `/me/statements?account=${ACCOUNT_A}&state=imported`
+      `/quan-ly/sao-ke?account=${ACCOUNT_A}&state=imported`
     )
     expect(hasActiveStatementHubFilters({ account: null, state: "all" })).toBe(false)
     expect(hasActiveStatementHubFilters({ account: ACCOUNT_A, state: "all" })).toBe(true)
@@ -290,14 +290,14 @@ describe("batch authorization, inspector filters, and KPI computation", () => {
     })
     expect(parseBatchInspectorFilters({ page: "999999" }).page).toBe(STATEMENT_BATCH_MAX_PAGE)
 
-    expect(batchInspectorHref(BATCH_1)).toBe(`/me/statements/${BATCH_1}`)
-    expect(batchInspectorHref(BATCH_1, { status: "all", direction: "all", page: 1 })).toBe(`/me/statements/${BATCH_1}`)
+    expect(batchInspectorHref(BATCH_1)).toBe(`/quan-ly/sao-ke/${BATCH_1}`)
+    expect(batchInspectorHref(BATCH_1, { status: "all", direction: "all", page: 1 })).toBe(`/quan-ly/sao-ke/${BATCH_1}`)
     expect(batchInspectorHref(BATCH_1, { status: "imported", direction: "out", page: 2 })).toBe(
-      `/me/statements/${BATCH_1}?status=imported&direction=out&page=2`
+      `/quan-ly/sao-ke/${BATCH_1}?status=imported&direction=out&page=2`
     )
-    expect(batchExportHref(BATCH_1)).toBe(`/me/statements/${BATCH_1}/export`)
+    expect(batchExportHref(BATCH_1)).toBe(`/quan-ly/sao-ke/${BATCH_1}/export`)
     expect(batchExportHref(BATCH_1, { status: "ambiguous", direction: "in" })).toBe(
-      `/me/statements/${BATCH_1}/export?status=ambiguous&direction=in`
+      `/quan-ly/sao-ke/${BATCH_1}/export?status=ambiguous&direction=in`
     )
     expect(batchExportFilename({ id: BATCH_1, batch_no: 42 })).toBe("sao-ke-kiem-toan-lan-42.csv")
     expect(batchExportFilename({ id: BATCH_1, batch_no: 42 }, { status: "not_a_transaction", direction: "out" })).toBe(

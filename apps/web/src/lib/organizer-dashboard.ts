@@ -7,7 +7,7 @@ import { listMoneyTotals, raisedAmount, type MoneyTotals } from "./statement"
 import { listPublishedImpactReportCampaignIds } from "./transparency"
 
 /**
- * Organizer Action Center data layer for `/me/campaigns` (DOS/Give#378).
+ * Organizer Action Center data layer for `/quan-ly/chien-dich` (DOS/Give#378).
  *
  * Security & resilience invariants:
  * - Strictly caller-authenticated `dbAs(session.accessToken)` reads only (zero `dbService()`).
@@ -17,7 +17,7 @@ import { listPublishedImpactReportCampaignIds } from "./transparency"
  *   `/fulfillment` action items or counts.
  * - Fail-isolated loaders (`Promise.allSettled`): if any secondary lookup fails,
  *   the affected metric degrades cleanly (`null` / `false`) without crashing
- *   `/me/campaigns` or raising false-positive action alerts.
+ *   `/quan-ly/chien-dich` or raising false-positive action alerts.
  */
 
 const QUERY_CHUNK_SIZE = 100
@@ -140,7 +140,7 @@ function needsImpactReportCheck(status: CampaignStatus): boolean {
 
 /**
  * Pure computation of per-campaign health and workspace-wide pending action
- * summary for `/me/campaigns`. Enforces `#264` owner-only isolation in depth
+ * summary for `/quan-ly/chien-dich`. Enforces `#264` owner-only isolation in depth
  * even if a caller accidentally supplies extra map entries for an editor row.
  */
 export function computeOrganizerDashboard(
@@ -195,7 +195,7 @@ export function computeOrganizerDashboard(
       actions.push({
         kind: "unexplained_disbursements",
         label: `Giải trình ${unexplainedOutCount} khoản chi`,
-        href: `/me/campaigns/${campaign.id}/disbursements`,
+        href: `/quan-ly/chien-dich/${campaign.id}/giai-ngan`,
         tone: "warning",
       })
     }
@@ -204,7 +204,7 @@ export function computeOrganizerDashboard(
       actions.push({
         kind: "unmatched_transfers",
         label: `Khớp ${rawUnmatched} giao dịch`,
-        href: `/me/campaigns/${campaign.id}/unmatched`,
+        href: `/quan-ly/chien-dich/${campaign.id}/chua-khop`,
         tone: "warning",
       })
     }
@@ -213,7 +213,7 @@ export function computeOrganizerDashboard(
       actions.push({
         kind: "refund_owed",
         label: `Hoàn tiền còn nợ ${formatVnd(refundOwedAmount)}`,
-        href: `/me/campaigns/${campaign.id}/disbursements`,
+        href: `/quan-ly/chien-dich/${campaign.id}/giai-ngan`,
         tone: "warning",
       })
     }
@@ -222,7 +222,7 @@ export function computeOrganizerDashboard(
       actions.push({
         kind: "fulfillment",
         label: `Cập nhật giao quà (${rawFulfillment})`,
-        href: `/me/campaigns/${campaign.id}/fulfillment`,
+        href: `/quan-ly/chien-dich/${campaign.id}/giao-qua`,
         tone: "primary",
       })
     }
@@ -231,7 +231,7 @@ export function computeOrganizerDashboard(
       actions.push({
         kind: "impact_report",
         label: "Viết báo cáo tổng kết",
-        href: `/me/campaigns/${campaign.id}#impact-report`,
+        href: `/quan-ly/chien-dich/${campaign.id}#impact-report`,
         tone: "primary",
       })
     }
@@ -273,7 +273,7 @@ export function computeOrganizerDashboard(
   }
 }
 
-/** Concise Vietnamese summary phrases for the Action Center callout on `/me/campaigns`. */
+/** Concise Vietnamese summary phrases for the Action Center callout on `/quan-ly/chien-dich`. */
 export function dashboardSummaryParts(summary: OrganizerDashboardSummary): string[] {
   const parts: string[] = []
   if (summary.totalUnexplainedOutCount > 0) {
@@ -458,11 +458,11 @@ async function countPendingFulfillmentByCampaign(db: Db, campaignIds: readonly s
 }
 
 /**
- * Loads live campaign health and pending organizer action counts for `/me/campaigns`
+ * Loads live campaign health and pending organizer action counts for `/quan-ly/chien-dich`
  * using the caller's authenticated `dbAs(session.accessToken)` client.
  *
  * Every secondary loader is fail-isolated via `Promise.allSettled`: if any single
- * lookup fails, all other metrics still render and `/me/campaigns` never crashes.
+ * lookup fails, all other metrics still render and `/quan-ly/chien-dich` never crashes.
  */
 export async function loadOrganizerDashboard(
   db: Db,

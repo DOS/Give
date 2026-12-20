@@ -412,9 +412,9 @@ describe("buildFulfillmentCsvRows + buildCsv formula neutralization", () => {
       responsesByContributionId: new Map(),
     })
     expect(rows[0]).not.toContain("Trạng thái khảo sát")
-    expect(fulfillmentExportHref(CAMPAIGN_ID)).toBe(`/me/campaigns/${CAMPAIGN_ID}/fulfillment/export`)
+    expect(fulfillmentExportHref(CAMPAIGN_ID)).toBe(`/quan-ly/chien-dich/${CAMPAIGN_ID}/giao-qua/export`)
     expect(fulfillmentExportHref(CAMPAIGN_ID, { tier: TIER_1, status: "shipped" })).toBe(
-      `/me/campaigns/${CAMPAIGN_ID}/fulfillment/export?tier=${TIER_1}&status=shipped`
+      `/quan-ly/chien-dich/${CAMPAIGN_ID}/giao-qua/export?tier=${TIER_1}&status=shipped`
     )
   })
 })

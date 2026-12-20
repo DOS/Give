@@ -288,7 +288,7 @@ describe("chat-service", () => {
     expect(firstTurn).toContain("đối soát chéo chống trùng")
     expect(firstTurn).toContain("47 ngân hàng NAPAS")
     expect(firstTurn).toContain("CSV/XLSX, hỗ trợ 47 ngân hàng NAPAS")
-    expect(firstTurn).toContain("/me/statements")
+    expect(firstTurn).toContain("/quan-ly/sao-ke")
     expect(firstTurn).toContain("chính xác từng đồng VNĐ")
     expect(firstTurn).toContain("/kiem-tra-sao-ke")
     expect(firstTurn).toContain("CSV/XLSX/PDF, chạy 100% cục bộ trên trình duyệt")

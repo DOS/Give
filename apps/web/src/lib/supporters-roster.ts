@@ -177,7 +177,7 @@ export function normalizeSupportersSearch(value: string | null | undefined): str
 }
 
 /**
- * Parses URL search parameters for `/me/campaigns/[id]/supporters` and its CSV
+ * Parses URL search parameters for `/quan-ly/chien-dich/[id]/nguoi-ung-ho` and its CSV
  * export route. Unknown or invalid values safely fall back to defaults.
  */
 export function parseSupportersRosterFilters(
@@ -209,7 +209,7 @@ export function hasActiveSupportersFilters(filters: Pick<SupportersRosterFilters
   return countActiveSupportersFilters(filters) > 0
 }
 
-/** Builds a `/me/campaigns/[id]/supporters` URL, omitting empty and default params. */
+/** Builds a `/quan-ly/chien-dich/[id]/nguoi-ung-ho` URL, omitting empty and default params. */
 export function supportersRosterHref(campaignId: string, filters: Partial<SupportersRosterFilters> = {}): string {
   const params = new URLSearchParams()
   if (filters.status) params.set("status", filters.status)
@@ -217,11 +217,11 @@ export function supportersRosterHref(campaignId: string, filters: Partial<Suppor
   if (filters.q) params.set("q", filters.q)
   if (filters.page && filters.page > 1) params.set("page", String(filters.page))
   const query = params.toString()
-  const base = `/me/campaigns/${campaignId}/supporters`
+  const base = `/quan-ly/chien-dich/${campaignId}/nguoi-ung-ho`
   return query ? `${base}?${query}` : base
 }
 
-/** Builds a `/me/campaigns/[id]/supporters/export` URL preserving active filters. */
+/** Builds a `/quan-ly/chien-dich/[id]/nguoi-ung-ho/export` URL preserving active filters. */
 export function supportersExportHref(
   campaignId: string,
   filters: Partial<Pick<SupportersRosterFilters, "status" | "tier" | "q">> = {}
@@ -231,7 +231,7 @@ export function supportersExportHref(
   if (filters.tier) params.set("tier", filters.tier)
   if (filters.q) params.set("q", filters.q)
   const query = params.toString()
-  const base = `/me/campaigns/${campaignId}/supporters/export`
+  const base = `/quan-ly/chien-dich/${campaignId}/nguoi-ung-ho/export`
   return query ? `${base}?${query}` : base
 }
 

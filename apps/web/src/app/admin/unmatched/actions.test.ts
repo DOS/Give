@@ -565,9 +565,9 @@ describe("linkReturnedTransfer (DOS/Give#72)", () => {
     expect(op(state.userCalls[0], "args")?.[0]).toEqual({ p_roles: ["finance", "admin"] })
     for (const path of [
       "/admin/unmatched",
-      `/me/campaigns/${CAMPAIGN}/unmatched`,
-      `/me/campaigns/${CAMPAIGN}/disbursements`,
-      `/me/campaigns/${CAMPAIGN}`,
+      `/quan-ly/chien-dich/${CAMPAIGN}/chua-khop`,
+      `/quan-ly/chien-dich/${CAMPAIGN}/giai-ngan`,
+      `/quan-ly/chien-dich/${CAMPAIGN}`,
       "/chien-dich/chau-be-abcde",
       "/chien-dich/chau-be-abcde/sao-ke",
     ]) {
@@ -804,7 +804,7 @@ describe("returnToUnmatched (DOS/Give#196)", () => {
     // The service role is used only for the RPC: no table is read or written with it.
     expect(state.serviceCalls.every((c) => c.target.startsWith("rpc:"))).toBe(true)
     expect(revalidatePath).toHaveBeenCalledWith("/admin/unmatched")
-    expect(revalidatePath).toHaveBeenCalledWith(`/me/campaigns/${CAMPAIGN}/unmatched`)
+    expect(revalidatePath).toHaveBeenCalledWith(`/quan-ly/chien-dich/${CAMPAIGN}/chua-khop`)
     expect(revalidatePath).toHaveBeenCalledWith("/chien-dich/chau-be-abcde/sao-ke")
   })
 

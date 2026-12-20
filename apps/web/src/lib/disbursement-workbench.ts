@@ -173,22 +173,22 @@ function buildFilterQuery(filters: Partial<DisbursementWorkbenchFilters>): URLSe
   return params
 }
 
-/** Builds a `/me/campaigns/[id]/disbursements` URL preserving validated active filters. */
+/** Builds a `/quan-ly/chien-dich/[id]/giai-ngan` URL preserving validated active filters. */
 export function disbursementWorkbenchHref(
   campaignId: string,
   filters: Partial<DisbursementWorkbenchFilters> = {}
 ): string {
   const query = buildFilterQuery(filters).toString()
-  return `/me/campaigns/${campaignId}/disbursements${query ? `?${query}` : ""}`
+  return `/quan-ly/chien-dich/${campaignId}/giai-ngan${query ? `?${query}` : ""}`
 }
 
-/** Builds a `/me/campaigns/[id]/disbursements/export` URL preserving validated active filters. */
+/** Builds a `/quan-ly/chien-dich/[id]/giai-ngan/export` URL preserving validated active filters. */
 export function disbursementExportHref(
   campaignId: string,
   filters: Partial<DisbursementWorkbenchFilters> = {}
 ): string {
   const query = buildFilterQuery(filters).toString()
-  return `/me/campaigns/${campaignId}/disbursements/export${query ? `?${query}` : ""}`
+  return `/quan-ly/chien-dich/${campaignId}/giai-ngan/export${query ? `?${query}` : ""}`
 }
 
 /** Safe ASCII `Content-Disposition` filename restricted to `[a-z0-9-]`. */

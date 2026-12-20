@@ -1,0 +1,733 @@
+// @vitest-environment happy-dom
+import { Writable } from "node:stream"
+
+import { Window } from "happy-dom"
+import type { ReactNode } from "react"
+import { createElement } from "react"
+import { renderToPipeableStream } from "react-dom/server"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { formatVnd } from "@/lib/format"
+import { NEW_CODE_EVERY_MONTH, PLAN_ENDED_REASON_LABELS } from "@/lib/plans"
+import { fakeDb, type Call, type Handler } from "@/test/fake-db"
+
+const USER = "11111111-1111-4111-8111-111111111111"
+const CAMPAIGN = "22222222-2222-4222-8222-222222222222"
+const OTHER_CAMPAIGN = "55555555-5555-4555-8555-555555555555"
+const PLAN = "44444444-4444-4444-8444-444444444444"
+const OLD_PLAN = "66666666-6666-4666-8666-666666666666"
+// 10:00 on 20/11/2026 in Vietnam.
+const NOW = new Date("2026-11-20T03:00:00.000Z")
+
+const ACCOUNT = { channel: "statement_import", bank_bin: "970436", account_number: "0123456789", account_name: "A" }
+
+const state = vi.hoisted(() => ({
+  handler: (() => undefined) as Handler,
+  calls: [] as Call[],
+  // The service role's give.payment_account: the campaign's usable account.
+  service: (() => undefined) as Handler,
+  serviceCalls: [] as Call[],
+}))
+
+vi.mock("@/lib/auth/session", () => ({
+  requireSession: vi.fn(async () => ({ user: { id: USER, email: null, name: null }, accessToken: "token" })),
+}))
+vi.mock("@/lib/supabase", () => ({
+  dbAs: () => fakeDb((call) => state.handler(call), state.calls),
+  dbService: () => fakeDb((call) => state.service(call), state.serviceCalls),
+}))
+vi.mock("../_components/MePage", () => ({
+  MePage: ({ children }: { children: ReactNode }) => createElement("main", null, children),
+}))
+vi.mock("./actions", () => ({ updatePlan: vi.fn(async () => null), cancelPlan: vi.fn(async () => null) }))
+
+const { default: MyContributionsPage } = await import("./page")
+
+function renderAsync(node: ReactNode): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let html = ""
+    const sink = new Writable({
+      write(chunk, _encoding, callback) {
+        html += chunk.toString()
+        callback()
+      },
+    })
+    const { pipe } = renderToPipeableStream(node, {
+      onAllReady() {
+        pipe(sink)
+      },
+      onError(error) {
+        reject(error)
+      },
+    })
+    sink.on("finish", () => resolve(html))
+    sink.on("error", reject)
+  })
+}
+
+async function render(params?: Record<string, string | string[] | undefined>) {
+  const html = await renderAsync(
+    await (params ? MyContributionsPage({ searchParams: Promise.resolve(params) }) : MyContributionsPage())
+  )
+  const win = new Window()
+  win.document.body.innerHTML = html
+  return { html, doc: win.document }
+}
+
+const campaign = { slug: "bua-trua", title: "Bữa trưa cho em", status: "live", ends_at: "2027-06-30T17:00:00.000Z" }
+
+function plan(overrides: Record<string, unknown> = {}) {
+  return {
+    id: PLAN,
+    campaign_id: CAMPAIGN,
+    amount: 200000,
+    day_of_month: 5,
+    status: "active",
+    ended_reason: null,
+    next_period: "2026-12-01",
+    created_at: "2026-11-05T01:00:00.000Z",
+    ended_at: null,
+    campaign,
+    ...overrides,
+  }
+}
+
+function donation(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "33333333-3333-4333-8333-333333333333",
+    kind: "donation",
+    campaign_id: CAMPAIGN,
+    reference_code: "GVPLAN234",
+    intended_amount: 200000,
+    received_amount: 0,
+    status: "awaiting_transfer",
+    is_anonymous: false,
+    payment_due_at: null,
+    fulfillment_status: null,
+    reward_tier_id: null,
+    created_at: "2026-11-05T01:00:00.000Z",
+    plan_id: PLAN,
+    plan_period: "2026-11-01",
+    campaign: { slug: campaign.slug, title: campaign.title, status: campaign.status },
+    ...overrides,
+  }
+}
+
+function serve(plans: unknown[], contributions: unknown[]) {
+  state.handler = (call) => {
+    if (call.target === "donation_plans") return { data: plans }
+    if (call.target === "contributions") return { data: contributions }
+    return undefined
+  }
+}
+
+const planSection = (doc: Window["document"]) =>
+  doc.querySelector('section[aria-labelledby="monthly-plans-title"]') as unknown as Element | null
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] })
+  vi.setSystemTime(NOW)
+  state.calls.length = 0
+  state.serviceCalls.length = 0
+  state.service = (call) => (call.target === "rpc:payment_account" ? { data: ACCOUNT } : undefined)
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe("MyContributionsPage monthly plans (DOS/Give#276)", () => {
+  it("shows an active plan with this month's payable donation, the edit and stop forms, and marks the list", async () => {
+    serve([plan()], [donation()])
+    const { html, doc } = await render()
+
+    const section = planSection(doc)!
+    expect(section).not.toBeNull()
+    expect(section.querySelector("h2")?.textContent).toBe("Ủng hộ hằng tháng")
+    expect(html.split(NEW_CODE_EVERY_MONTH)).toHaveLength(2)
+    expect(section.textContent).toContain("Bữa trưa cho em")
+    expect(section.textContent).toContain(`${formatVnd(200000)} mỗi tháng · Ngày 5 hằng tháng`)
+    expect(section.textContent).toContain("Đang nhắc hằng tháng")
+
+    const pay = section.querySelector('a[href="/donations/GVPLAN234"]')
+    expect(pay?.textContent).toBe("Chuyển khoản tháng này")
+    expect(pay?.className).toContain("btn-primary")
+
+    const edit = section.querySelector("details form")!
+    expect(edit.querySelector('input[name="amount"]')?.getAttribute("value")).toBe("200.000")
+    expect(edit.querySelector('select[name="day_of_month"] option[selected]')?.getAttribute("value")).toBe("5")
+    expect(edit.textContent).toContain("Áp dụng từ tháng sau")
+
+    const stop = [...section.querySelectorAll("button")].find((b) => b.textContent === "Dừng ủng hộ hằng tháng")
+    expect(stop).toBeDefined()
+    expect(stop!.closest("form")?.textContent).toContain("Mã ủng hộ đã có của tháng này vẫn dùng được.")
+
+    expect(doc.body.textContent).toContain("Tất cả lượt ủng hộ")
+    expect(doc.body.textContent).toContain("Hằng tháng · tháng 11/2026")
+    for (const word of ["quá hạn", "nợ", "còn thiếu", "tự trừ"]) expect(html).not.toContain(word)
+
+    const plansCall = state.calls.find((c) => c.target === "donation_plans")!
+    expect(plansCall.ops).toContainEqual(["eq", "contributor_user_id", USER])
+    const contributionsSelect = String(state.calls.find((c) => c.target === "contributions")?.ops[0][1])
+    expect(contributionsSelect).toContain("plan_period")
+  })
+
+  it("offers no transfer while the campaign has no usable account (give.plan_donation_payable)", async () => {
+    serve([plan()], [donation()])
+    state.service = () => ({ data: null })
+    const { doc } = await render()
+    expect(planSection(doc)!.querySelector('a[href="/donations/GVPLAN234"]')?.textContent).not.toBe(
+      "Chuyển khoản tháng này"
+    )
+  })
+
+  it("shows this month's status instead of the pay button once received, or when the campaign stopped", async () => {
+    serve([plan()], [donation({ status: "received", received_amount: 200000 })])
+    let section = planSection((await render()).doc)!
+    expect(section.textContent).toContain("Tháng 11/2026:")
+    expect(section.textContent).toContain(`Đã nhận ${formatVnd(200000)}. Cảm ơn bạn!`)
+    expect(section.querySelector('a[href="/donations/GVPLAN234"]')).toBeNull()
+
+    serve([plan({ campaign: { ...campaign, status: "suspended" } })], [donation()])
+    section = planSection((await render()).doc)!
+    expect(section.textContent).toContain("Chiến dịch hiện không nhận chuyển khoản")
+    expect(section.querySelector('a[href="/donations/GVPLAN234"]')?.textContent).toBe("Xem trạng thái")
+  })
+
+  it("says when this month's code comes while it is not issued yet", async () => {
+    serve([plan({ day_of_month: 25, next_period: "2026-11-01" })], [])
+    const { doc } = await render()
+    const section = planSection(doc)!
+    expect(section.textContent).toContain("Mã ủng hộ tháng 11/2026 sẽ có vào ngày 25/11/2026.")
+    expect(section.textContent).toContain("Áp dụng từ mã ủng hộ tháng này.")
+    // A plan without donations still shows; the list has nothing yet.
+    expect(doc.body.textContent).not.toContain("Tất cả lượt ủng hộ")
+  })
+
+  it("never promises a past month: a next_period left behind (campaign suspended) shows this month", async () => {
+    serve([plan({ day_of_month: 25, next_period: "2026-09-01" })], [])
+    const { doc } = await render()
+    const section = planSection(doc)!
+    expect(section.textContent).toContain("Mã ủng hộ tháng 11/2026 sẽ có vào ngày 25/11/2026.")
+    expect(section.textContent).not.toContain("09/2026")
+    expect(section.textContent).toContain("Áp dụng từ mã ủng hộ tháng này.")
+  })
+
+  it("finds this month's donation kept from a plan cancelled and signed up again this month", async () => {
+    serve(
+      [plan(), plan({ id: OLD_PLAN, status: "ended", ended_reason: "donor_cancelled", ended_at: NOW.toISOString() })],
+      [donation({ plan_id: OLD_PLAN })]
+    )
+    const section = planSection((await render()).doc)!
+    const items = [...section.querySelectorAll("li")]
+    expect(items).toHaveLength(2)
+    expect(items[0].querySelector('a[href="/donations/GVPLAN234"]')?.textContent).toBe("Chuyển khoản tháng này")
+    expect(items[1].textContent).toContain("Đã dừng")
+    expect(items[1].textContent).toContain(PLAN_ENDED_REASON_LABELS.donor_cancelled)
+    expect(items[1].querySelector("form")).toBeNull()
+    expect(items[1].querySelector('a[href^="/donations/"]')).toBeNull()
+  })
+
+  it("lists ended plans after active ones, with why they ended", async () => {
+    serve(
+      [
+        plan({ status: "ended", ended_reason: "organizer_disabled", ended_at: "2026-11-10T00:00:00.000Z" }),
+        plan({ id: OLD_PLAN, campaign_id: OTHER_CAMPAIGN, amount: 50000 }),
+      ],
+      []
+    )
+    const items = [...planSection((await render()).doc)!.querySelectorAll("li")]
+    expect(items[0].textContent).toContain(`${formatVnd(50000)} mỗi tháng`)
+    expect(items[1].textContent).toContain(PLAN_ENDED_REASON_LABELS.organizer_disabled)
+  })
+
+  it("shows no plan section without plans, and the empty state when there is nothing at all", async () => {
+    serve([], [donation({ plan_id: null, plan_period: null })])
+    let { doc } = await render()
+    expect(planSection(doc)).toBeNull()
+    expect(doc.body.textContent).not.toContain("Hằng tháng · tháng")
+    expect(doc.body.textContent).not.toContain("Tất cả lượt ủng hộ")
+
+    serve([], [])
+    ;({ doc } = await render())
+    expect(doc.body.textContent).toContain("Bạn chưa ủng hộ chiến dịch hay dự án nào.")
+  })
+
+  it("skips payment_account lookups when no active plan has a payable current-month donation", async () => {
+    serve(
+      [
+        plan({ id: "a1", campaign_id: CAMPAIGN }),
+        plan({ id: "a2", campaign_id: OTHER_CAMPAIGN, day_of_month: 25, next_period: "2026-11-01" }),
+        plan({ id: "a3", campaign_id: "77777777-7777-4777-8777-777777777777", status: "ended" }),
+      ],
+      [donation({ campaign_id: CAMPAIGN, status: "received", received_amount: 200000 })]
+    )
+    await render()
+    expect(state.serviceCalls.filter((c) => c.target === "rpc:payment_account")).toHaveLength(0)
+  })
+
+  it("deduplicates payment_account lookups across plans and isolates a failing lookup without logging PII", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const THIRD_CAMPAIGN = "77777777-7777-4777-8777-777777777777"
+    serve(
+      [
+        plan({ id: PLAN, campaign_id: CAMPAIGN }),
+        plan({ id: "88888888-8888-4888-8888-888888888888", campaign_id: CAMPAIGN }),
+        plan({ id: OLD_PLAN, campaign_id: OTHER_CAMPAIGN }),
+        plan({ id: "99999999-9999-4999-8999-999999999999", campaign_id: THIRD_CAMPAIGN }),
+      ],
+      [
+        donation({ id: "d1", campaign_id: CAMPAIGN, reference_code: "GVCAMP001" }),
+        donation({ id: "d2", campaign_id: OTHER_CAMPAIGN, plan_id: OLD_PLAN, reference_code: "GVCAMP002" }),
+        donation({
+          id: "d3",
+          campaign_id: THIRD_CAMPAIGN,
+          plan_id: "99999999-9999-4999-8999-999999999999",
+          reference_code: "GVCAMP003",
+        }),
+      ]
+    )
+    state.service = (call) => {
+      if (call.target !== "rpc:payment_account") return undefined
+      const id = (call.ops.find(([n]) => n === "args")?.[1] as { p_campaign_id: string }).p_campaign_id
+      if (id === CAMPAIGN) return { data: ACCOUNT }
+      if (id === OTHER_CAMPAIGN) return { data: null }
+      return { error: { code: "57014", message: "donor@example.com secret" } }
+    }
+
+    const { doc } = await render()
+    const accountCalls = state.serviceCalls.filter((c) => c.target === "rpc:payment_account")
+    expect(accountCalls).toHaveLength(3)
+    const section = planSection(doc)!
+    // CAMPAIGN has usable account -> shows transfer button
+    expect(section.querySelector('a[href="/donations/GVCAMP001"]')?.textContent).toBe("Chuyển khoản tháng này")
+    // OTHER_CAMPAIGN has no usable account -> hides transfer button
+    expect(section.querySelector('a[href="/donations/GVCAMP002"]')?.textContent).not.toBe("Chuyển khoản tháng này")
+    // THIRD_CAMPAIGN failed lookup -> stays unknown (shows button; payment page re-checks)
+    expect(section.querySelector('a[href="/donations/GVCAMP003"]')?.textContent).toBe("Chuyển khoản tháng này")
+
+    expect(errorSpy).toHaveBeenCalledTimes(1)
+    const logged = JSON.parse(String(errorSpy.mock.calls[0][0])) as Record<string, unknown>
+    expect(logged).toEqual({
+      event: "contributions.payment_account_lookup_failed",
+      campaign_id: THIRD_CAMPAIGN,
+      code: "57014",
+    })
+    expect(JSON.stringify(logged)).not.toContain("donor@example.com")
+    expect(JSON.stringify(logged)).not.toContain(USER)
+  })
+})
+
+describe("MyContributionsPage 'Tôi đã chung tay' thank-you card (DOS/Give#313)", () => {
+  it("shows the thank-you card action only for received donations and paid pledges on public campaigns, including string bigint amounts", async () => {
+    serve(
+      [],
+      [
+        donation({
+          id: "d-received",
+          reference_code: "GVRECV01",
+          status: "received",
+          // PostgREST may serialize bigint columns as strings.
+          received_amount: "250000" as unknown as number,
+          public_name: "Nguyễn Minh",
+          plan_id: null,
+          plan_period: null,
+        }),
+        donation({
+          id: "d-awaiting",
+          reference_code: "GVAWAIT1",
+          status: "awaiting_transfer",
+          received_amount: 0,
+          plan_id: null,
+          plan_period: null,
+        }),
+        donation({
+          id: "p-paid",
+          kind: "pledge",
+          reference_code: "GVPAID01",
+          status: "paid",
+          intended_amount: 500000,
+          received_amount: 500000,
+          plan_id: null,
+          plan_period: null,
+        }),
+        donation({
+          id: "d-private",
+          reference_code: "GVPRIV01",
+          status: "received",
+          received_amount: 100000,
+          campaign: null,
+          plan_id: null,
+          plan_period: null,
+        }),
+        donation({
+          id: "d-suspended",
+          reference_code: "GVSUSP01",
+          status: "received",
+          received_amount: 150000,
+          // Staff/organizer RLS still returns the embedded row for a suspended campaign.
+          campaign: { slug: campaign.slug, title: campaign.title, status: "suspended" },
+          plan_id: null,
+          plan_period: null,
+        }),
+      ]
+    )
+    const baseService = state.service
+    state.service = (call) => {
+      if (call.target === "rpc:pledge_balances") {
+        return {
+          data: [
+            {
+              contribution_id: "p-paid",
+              intended_amount: 500000,
+              received_amount: 500000,
+              refunded_amount: 0,
+              payments_stopped_at: null,
+            },
+          ],
+        }
+      }
+      return baseService(call)
+    }
+
+    const { doc } = await render()
+    const items = [...doc.querySelectorAll("ul.card > li")]
+    expect(items).toHaveLength(5)
+
+    // Received donation on public campaign (string bigint amount) -> shows thank-you card button
+    expect(items[0].textContent).toContain("Thẻ “Tôi đã chung tay”")
+    // Awaiting donation -> no thank-you card button
+    expect(items[1].textContent).not.toContain("Thẻ “Tôi đã chung tay”")
+    // Paid pledge on public campaign -> shows thank-you card button alongside "Xem cam kết"
+    expect(items[2].textContent).toContain("Thẻ “Tôi đã chung tay”")
+    expect(items[2].textContent).toContain("Xem cam kết")
+    // Received donation on null campaign -> no thank-you card button
+    expect(items[3].textContent).not.toContain("Thẻ “Tôi đã chung tay”")
+    // Received donation on suspended campaign (staff/organizer RLS visibility) -> no thank-you card button
+    expect(items[4].textContent).not.toContain("Thẻ “Tôi đã chung tay”")
+  })
+
+  it("renders 'Dấu ấn đóng góp của tôi' summary card and followed organizers at top of /quan-ly/dong-gop (DOS/Give#315)", async () => {
+    state.handler = (call) => {
+      if (call.target === "donation_plans") return { data: [] }
+      if (call.target === "contributions") return { data: [] }
+      if (call.target === "rpc:my_donor_impact_summary") {
+        return {
+          data: [
+            {
+              total_matched_vnd: 900000,
+              campaigns_supported_count: 2,
+              active_monthly_plans_count: 1,
+              followed_campaigns_count: 3,
+              followed_organizers_count: 1,
+              category_breakdown: [
+                {
+                  category_id: "cat-1",
+                  category_slug: "healthcare",
+                  category_name: "Y tế",
+                  total_vnd: 900000,
+                  campaigns_count: 2,
+                },
+              ],
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:list_my_followed_organizers") {
+        return {
+          data: [
+            {
+              handle: "quy-ban-may",
+              display_name: "Quỹ Bản Mây",
+              avatar_url: null,
+              kind: "organization",
+              verification_status: "verified",
+              followed_at: "2026-11-20T00:00:00Z",
+            },
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const { doc } = await render()
+    expect(doc.body.textContent).toContain("Dấu ấn đóng góp của tôi")
+    expect(doc.body.textContent).toContain(formatVnd(900000))
+    expect(doc.body.textContent).toContain("3 chiến dịch · 1 người tổ chức")
+    expect(doc.querySelector('a[href="/u/quy-ban-may"]')?.textContent).toContain("Quỹ Bản Mây")
+  })
+})
+
+describe("MyContributionsPage pending backer survey banner (DOS/Give#339)", () => {
+  it("shows top pending-survey banner and row CTA for eligible paid pledges, hides when answered or shipped", async () => {
+    const PLEDGE_PENDING = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    const PLEDGE_ANSWERED = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    const PLEDGE_SHIPPED = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+    const CAMP_OPEN = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+    const CAMP_OPEN_2 = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+
+    state.handler = (call) => {
+      if (call.target === "donation_plans") return { data: [] }
+      if (call.target === "contributions") {
+        return {
+          data: [
+            donation({
+              id: PLEDGE_PENDING,
+              kind: "pledge",
+              campaign_id: CAMP_OPEN,
+              reference_code: "GVSURV01",
+              status: "paid",
+              intended_amount: 400000,
+              received_amount: 400000,
+              fulfillment_status: "pending",
+              plan_id: null,
+              plan_period: null,
+              campaign: { slug: "den-go", title: "Đèn gỗ thủ công", status: "succeeded" },
+            }),
+            donation({
+              id: PLEDGE_ANSWERED,
+              kind: "pledge",
+              campaign_id: CAMP_OPEN_2,
+              reference_code: "GVSURV02",
+              status: "paid",
+              intended_amount: 300000,
+              received_amount: 300000,
+              fulfillment_status: "in_progress",
+              plan_id: null,
+              plan_period: null,
+              campaign: { slug: "sach-anh", title: "Sách ảnh Việt Nam", status: "succeeded" },
+            }),
+            donation({
+              id: PLEDGE_SHIPPED,
+              kind: "pledge",
+              campaign_id: CAMP_OPEN,
+              reference_code: "GVSURV03",
+              status: "paid",
+              intended_amount: 400000,
+              received_amount: 400000,
+              fulfillment_status: "shipped",
+              plan_id: null,
+              plan_period: null,
+              campaign: { slug: "den-go", title: "Đèn gỗ thủ công", status: "succeeded" },
+            }),
+          ],
+        }
+      }
+      if (call.target === "campaign_surveys") {
+        return {
+          data: [
+            {
+              id: "survey-1",
+              campaign_id: CAMP_OPEN,
+              title: "Khảo sát chọn màu đèn",
+              intro: null,
+              questions: [{ id: "color", label: "Màu", type: "text", required: true }],
+              published_at: "2026-11-12T00:00:00Z",
+              closed_at: null,
+              created_at: "2026-11-11T00:00:00Z",
+              updated_at: "2026-11-12T00:00:00Z",
+            },
+            {
+              id: "survey-2",
+              campaign_id: CAMP_OPEN_2,
+              title: "Khảo sát tên đề tặng",
+              intro: null,
+              questions: [{ id: "name", label: "Tên", type: "text", required: true }],
+              published_at: "2026-11-12T00:00:00Z",
+              closed_at: null,
+              created_at: "2026-11-11T00:00:00Z",
+              updated_at: "2026-11-12T00:00:00Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "pledge_survey_responses") {
+        return { data: [{ contribution_id: PLEDGE_ANSWERED }] }
+      }
+      return undefined
+    }
+    state.service = (call) => {
+      if (call.target === "rpc:pledge_balances") return { data: [] }
+      return undefined
+    }
+
+    const { doc } = await render()
+    expect(doc.body.textContent).toContain("Bạn có 1 khảo sát nhận quà đang chờ trả lời.")
+    expect(doc.body.textContent).toContain("Khảo sát chọn màu đèn")
+    expect(doc.querySelector('a[href="/quan-ly/ung-ho/GVSURV01#khao-sat"]')?.textContent).toBe("Trả lời khảo sát")
+    expect(doc.querySelector('a[href="/quan-ly/ung-ho/GVSURV02#khao-sat"]')).toBeNull()
+    expect(doc.querySelector('a[href="/quan-ly/ung-ho/GVSURV03#khao-sat"]')).toBeNull()
+
+    const items = [...doc.querySelectorAll("ul.card > li")]
+    expect(items[0].textContent).toContain("Cần trả lời khảo sát")
+    expect(items[1].textContent).toContain("Đã trả lời khảo sát")
+    expect(items[2].textContent).not.toContain("Cần trả lời khảo sát")
+  })
+})
+
+describe("MyContributionsPage filters, personal CSV export, and printable summary (DOS/Give#379)", () => {
+  it("renders GET filter form, plain <a download> CSV link, print button, and forwards VN-year filters to DB", async () => {
+    serve(
+      [],
+      [
+        donation({
+          id: "d-ok",
+          reference_code: "GV2026OK",
+          status: "received",
+          intended_amount: 300_000,
+          received_amount: 300_000,
+          plan_id: null,
+          plan_period: null,
+        }),
+      ]
+    )
+
+    const { doc } = await render({ type: "give", status: "matched", year: "2026" })
+
+    const form = doc.querySelector('form[action="/quan-ly/dong-gop"][method="get"]')
+    expect(form).not.toBeNull()
+    expect(form?.className).toContain("print:hidden")
+    expect(form?.querySelector('select[name="type"] option[selected]')?.getAttribute("value")).toBe("give")
+    expect(form?.querySelector('select[name="status"] option[selected]')?.getAttribute("value")).toBe("matched")
+    expect(form?.querySelector('select[name="year"] option[selected]')?.getAttribute("value")).toBe("2026")
+    expect(form?.querySelector('a[href="/quan-ly/dong-gop"]')?.textContent).toContain("Xóa bộ lọc")
+
+    const csvLink = doc.querySelector('a[href="/quan-ly/dong-gop/export?type=give&status=matched&year=2026"]')
+    expect(csvLink).not.toBeNull()
+    expect(csvLink?.getAttribute("download")).toBe("give-lich-su-ung-ho-2026-give-matched.csv")
+    expect(csvLink?.textContent).toContain("Tải CSV")
+
+    expect(doc.body.textContent).toContain("In / Lưu PDF")
+
+    const contribCall = state.calls.find((c) => c.target === "contributions")
+    expect(contribCall?.ops).toContainEqual(["eq", "contributor_user_id", USER])
+    expect(contribCall?.ops).toContainEqual(["eq", "kind", "donation"])
+    expect(contribCall?.ops).toContainEqual(["in", "status", ["received", "paid"]])
+    expect(contribCall?.ops).toContainEqual(["gte", "created_at", "2025-12-31T17:00:00.000Z"])
+    expect(contribCall?.ops).toContainEqual(["lt", "created_at", "2026-12-31T17:00:00.000Z"])
+
+    // Filtered views skip monthly plans and donor-impact queries since those sections are hidden
+    expect(state.calls.some((c) => c.target === "donation_plans")).toBe(false)
+    expect(state.calls.some((c) => c.target === "rpc:my_donor_impact_summary")).toBe(false)
+    expect(state.calls.some((c) => c.target === "rpc:list_my_followed_organizers")).toBe(false)
+  })
+
+  it("renders .print-only personal summary counting ONLY verified received/paid rows (net of refunds) and shows non-tax-invoice disclaimer", async () => {
+    serve(
+      [],
+      [
+        donation({
+          id: "d-received",
+          reference_code: "GVRECV01",
+          status: "received",
+          intended_amount: 200_000,
+          received_amount: 200_000,
+          plan_id: null,
+          plan_period: null,
+        }),
+        donation({
+          id: "d-awaiting",
+          reference_code: "GVAWAIT1",
+          status: "awaiting_transfer",
+          intended_amount: 999_000,
+          received_amount: 999_000,
+          plan_id: null,
+          plan_period: null,
+        }),
+        donation({
+          id: "p-paid",
+          kind: "pledge",
+          reference_code: "GVPAID01",
+          status: "paid",
+          intended_amount: 500_000,
+          received_amount: 500_000,
+          plan_id: null,
+          plan_period: null,
+          campaign: { slug: "den-go", title: "Đèn gỗ thủ công", status: "succeeded" },
+        }),
+        donation({
+          id: "p-cancelled",
+          kind: "pledge",
+          campaign_id: OTHER_CAMPAIGN,
+          reference_code: "GVCANC01",
+          status: "cancelled",
+          intended_amount: 800_000,
+          received_amount: 800_000,
+          plan_id: null,
+          plan_period: null,
+          campaign: { slug: "du-an-huy", title: "Dự án đã hủy", status: "suspended" },
+        }),
+        donation({
+          id: "p-refunded",
+          kind: "pledge",
+          campaign_id: "77777777-7777-4777-8777-777777777777",
+          reference_code: "GVREFU01",
+          status: "refunded",
+          intended_amount: 400_000,
+          received_amount: 400_000,
+          plan_id: null,
+          plan_period: null,
+        }),
+      ]
+    )
+    const baseService = state.service
+    state.service = (call) => {
+      if (call.target === "rpc:pledge_balances") {
+        return {
+          data: [
+            {
+              contribution_id: "p-paid",
+              intended_amount: 500_000,
+              received_amount: 500_000,
+              refunded_amount: 100_000,
+              payments_stopped_at: null,
+            },
+          ],
+        }
+      }
+      return baseService(call)
+    }
+
+    const { doc } = await render({ year: "2026" })
+
+    const printHeader = doc.querySelector(".print-only")
+    expect(printHeader).not.toBeNull()
+    expect(printHeader?.textContent).toContain("Phạm vi lọc: Năm 2026")
+    // 200,000 (received donation) + (500,000 - 100,000) (paid pledge net of refund) = 600,000 ₫
+    // awaiting_transfer (999k), cancelled (800k), and refunded (400k) MUST NOT be counted!
+    expect(printHeader?.textContent).toContain(formatVnd(600_000))
+    expect(printHeader?.textContent).toContain("2/5 lượt")
+    expect(printHeader?.textContent).toContain(
+      "Lưu ý: Bảng tổng hợp này là bản ghi minh bạch từ sổ cái Give, không phải hóa đơn thuế."
+    )
+
+    // Public campaigns link to their public statement; suspended campaign does NOT
+    expect(doc.querySelector('a[href="/chien-dich/bua-trua/sao-ke"]')?.textContent).toContain("Sao kê công khai")
+    expect(doc.querySelector('a[href="/chien-dich/den-go/sao-ke"]')?.textContent).toContain("Sao kê công khai")
+    expect(doc.querySelector('a[href="/chien-dich/du-an-huy/sao-ke"]')).toBeNull()
+  })
+
+  it("shows filtered empty state with clear-filter link (print:hidden) and .print-only header in both empty states", async () => {
+    serve([], [])
+
+    const { doc } = await render({ type: "back", year: "2024" })
+
+    expect(doc.querySelector('form[action="/quan-ly/dong-gop"][method="get"]')).not.toBeNull()
+    expect(doc.body.textContent).toContain("Không có lượt ủng hộ nào khớp bộ lọc hiện tại.")
+    expect(doc.body.textContent).not.toContain("Bạn chưa ủng hộ chiến dịch hay dự án nào.")
+    const clearLinks = [...doc.querySelectorAll('a[href="/quan-ly/dong-gop"]')]
+    expect(clearLinks.some((a) => a.textContent?.includes("Xóa bộ lọc") && a.className.includes("print:hidden"))).toBe(
+      true
+    )
+    expect(doc.querySelector(".print-only")?.textContent).toContain(
+      "Lưu ý: Bảng tổng hợp này là bản ghi minh bạch từ sổ cái Give, không phải hóa đơn thuế."
+    )
+
+    // Completely empty state (no filters, no rows) also renders .print-only header and hides explore button on print
+    const { doc: emptyDoc } = await render()
+    expect(emptyDoc.querySelector(".print-only")?.textContent).toContain(
+      "Lưu ý: Bảng tổng hợp này là bản ghi minh bạch từ sổ cái Give, không phải hóa đơn thuế."
+    )
+    expect(emptyDoc.querySelector('a[href="/chien-dich"]')?.className).toContain("print:hidden")
+  })
+})

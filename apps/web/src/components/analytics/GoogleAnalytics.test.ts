@@ -97,6 +97,7 @@ describe("GoogleAnalytics component (DOS/Give#744)", () => {
       "/invites/INV-TOKEN-999",
       "/auth/callback",
       "/admin/campaigns",
+      "/quan-ly/chien-dich",
       "/me/campaigns",
     ]) {
       navState.pathname = suppressedPath

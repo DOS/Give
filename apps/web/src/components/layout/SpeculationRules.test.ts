@@ -97,13 +97,15 @@ describe("SpeculationRules (DOS/Give#758)", () => {
     }
   })
 
-  it("explicitly lists /admin/*, /me/*, /api/*, /auth/*, /embed/*, and /tao-chien-dich* in not.href_matches", () => {
+  it("explicitly lists /admin/*, /quan-ly/*, /me/*, /api/*, /auth/*, /embed/*, and /tao-chien-dich* in not.href_matches", () => {
     const rules = buildPublicSpeculationRules()
     expect(rules.prefetch[0]?.where.and).toContainEqual({
       not: {
         href_matches: expect.arrayContaining([
           "/admin",
           "/admin/*",
+          "/quan-ly",
+          "/quan-ly/*",
           "/me",
           "/me/*",
           "/api",
@@ -150,6 +152,8 @@ describe("SpeculationRules (DOS/Give#758)", () => {
   it.each([
     "/admin",
     "/admin/campaigns",
+    "/quan-ly",
+    "/quan-ly/dong-gop",
     "/me",
     "/me/contributions",
     "/api",

@@ -3,7 +3,7 @@ import { NOTICE_COLUMNS, type Notice } from "@/lib/notices"
 
 /**
  * Smart inbox filtering, exhaustive topic classification, and bounded
- * `PGRST103`-safe pagination for `/me/notices` (DOS/Give#397).
+ * `PGRST103`-safe pagination for `/quan-ly/thong-bao` (DOS/Give#397).
  *
  * Security invariants:
  * - Every database helper takes the caller-authenticated `dbAs(session.accessToken)`
@@ -84,7 +84,7 @@ export const NOTICE_TOPIC_KINDS: Record<KnownNoticeTopic, readonly KnownNoticeKi
   following: kindsForTopic("following"),
 }
 
-/** Number of notices displayed per page on `/me/notices`. */
+/** Number of notices displayed per page on `/quan-ly/thong-bao`. */
 export const NOTICE_INBOX_PAGE_SIZE = 20
 
 /** Hard upper bound on page number to prevent unbounded OFFSET scans (500 * 20 = 10,000 notices). */
@@ -138,7 +138,7 @@ function parsePage(raw: string): number {
   return Math.min(parsed, NOTICE_MAX_PAGE)
 }
 
-/** Parses and normalizes `/me/notices` query params (`status`, `topic`, `page`). */
+/** Parses and normalizes `/quan-ly/thong-bao` query params (`status`, `topic`, `page`). */
 export function parseNoticeFilters(params: Record<string, string | string[] | undefined>): NoticeFilters {
   const rawStatus = firstParam(params.status)
   const rawTopic = firstParam(params.topic)
@@ -155,7 +155,7 @@ export function hasActiveNoticeFilters(filters: Pick<NoticeFilters, "status" | "
   return filters.status !== "all" || filters.topic !== "all"
 }
 
-/** Builds a canonical `/me/notices` URL preserving active filters and omitting defaults. */
+/** Builds a canonical `/quan-ly/thong-bao` URL preserving active filters and omitting defaults. */
 export function noticesHref(filters: Partial<NoticeFilters> = {}): string {
   const params = new URLSearchParams()
   if (filters.status === "unread") params.set("status", "unread")
@@ -167,7 +167,7 @@ export function noticesHref(filters: Partial<NoticeFilters> = {}): string {
     if (safePage > 1) params.set("page", String(safePage))
   }
   const query = params.toString()
-  return query ? `/me/notices?${query}` : "/me/notices"
+  return query ? `/quan-ly/thong-bao?${query}` : "/quan-ly/thong-bao"
 }
 
 /**

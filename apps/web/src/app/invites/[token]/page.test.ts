@@ -122,7 +122,7 @@ describe("InviteAcceptPage (DOS/Give#253)", () => {
 
     const html = renderToStaticMarkup(await InviteAcceptPage({ params: Promise.resolve({ token: TOKEN }) }))
     expect(html).toContain("Bạn đang là người tổ chức chính của chiến dịch này")
-    expect(html).toContain(`href="/me/campaigns/${CAMPAIGN}"`)
+    expect(html).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}"`)
     expect(html).not.toContain("Chấp nhận lời mời")
     expect(state.serviceUsed).toBe(false)
   })

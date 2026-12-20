@@ -129,7 +129,7 @@ describe("recordStaffRefund", () => {
       p_evidence: [{ storage_path: path, kind: "receipt" }],
     })
     expect(revalidatePath).toHaveBeenCalledWith(`/admin/refunds/${CAMPAIGN}`)
-    expect(revalidatePath).toHaveBeenCalledWith(`/me/campaigns/${CAMPAIGN}/disbursements`)
+    expect(revalidatePath).toHaveBeenCalledWith(`/quan-ly/chien-dich/${CAMPAIGN}/giai-ngan`)
     expect(revalidatePath).toHaveBeenCalledWith("/chien-dich/quy-a/sao-ke")
   })
 

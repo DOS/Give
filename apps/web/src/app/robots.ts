@@ -13,6 +13,7 @@ export default function robots(): MetadataRoute.Robots {
       allow: ["/", "/media/public/"],
       disallow: [
         "/admin",
+        "/quan-ly",
         "/me",
         "/api",
         "/auth",

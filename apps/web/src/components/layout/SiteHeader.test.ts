@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/me/following" }))
+vi.mock("next/navigation", () => ({ usePathname: () => "/quan-ly/theo-doi" }))
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: unknown }) =>
     createElement("a", { href, ...rest }, children as never),
@@ -14,7 +14,7 @@ vi.mock("next/link", () => ({
 const { SiteHeader } = await import("./SiteHeader")
 
 describe("SiteHeader account navigation (DOS/Give#337)", () => {
-  it("shows 'Đang theo dõi' -> /me/following in desktop and mobile menus when signed in, and hides it when signed out", () => {
+  it("shows 'Đang theo dõi' -> /quan-ly/theo-doi in desktop and mobile menus when signed in, and hides it when signed out", () => {
     const signedInHtml = renderToStaticMarkup(
       createElement(SiteHeader, {
         session: { user: { id: "u-1", email: "user@dos.me", name: "An" }, accessToken: "jwt" },
@@ -23,14 +23,14 @@ describe("SiteHeader account navigation (DOS/Give#337)", () => {
     )
     const signedInDoc = new Window().document
     signedInDoc.body.innerHTML = signedInHtml
-    const followingLinks = [...signedInDoc.querySelectorAll('a[href="/me/following"]')]
+    const followingLinks = [...signedInDoc.querySelectorAll('a[href="/quan-ly/theo-doi"]')]
     expect(followingLinks).toHaveLength(2)
     for (const link of followingLinks) {
       expect(link.textContent).toBe("Đang theo dõi")
     }
 
     const signedOutHtml = renderToStaticMarkup(createElement(SiteHeader, { session: null, unread: null }))
-    expect(signedOutHtml).not.toContain("/me/following")
+    expect(signedOutHtml).not.toContain("/quan-ly/theo-doi")
   })
 })
 
@@ -192,7 +192,7 @@ describe("SiteHeader mobile menu & mobile search opaque drawers and scrim (DOS/G
     const searchTrigger = doc.querySelector('button[aria-label="Tìm kiếm"]')!
     const menuTrigger = doc.querySelector('button[aria-label="Mở menu"]')!
     const accountTrigger = doc.querySelector('button[aria-label="Tài khoản: An"]')!
-    const followingLink = doc.querySelector('a[href="/me/following"]')!
+    const followingLink = doc.querySelector('a[href="/quan-ly/theo-doi"]')!
     const logoutBtn = doc.querySelector('form[action="/auth/logout"] button[type="submit"]')!
 
     for (const el of [searchTrigger, menuTrigger, accountTrigger, followingLink, logoutBtn]) {
@@ -207,7 +207,7 @@ describe("SiteHeader mobile menu & mobile search opaque drawers and scrim (DOS/G
     }
 
     // Bell icon links draw their ring on ::after above the unread badge; cn() strips focus-visible:outline-solid.
-    const bellLinks = [...doc.querySelectorAll('a[href="/me/notices"][aria-label]')]
+    const bellLinks = [...doc.querySelectorAll('a[href="/quan-ly/thong-bao"][aria-label]')]
     expect(bellLinks).toHaveLength(2)
     for (const bell of bellLinks) {
       const tokens = bell.className.split(/\s+/)

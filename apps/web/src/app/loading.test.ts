@@ -12,7 +12,7 @@ import CampaignStatementLoading from "./chien-dich/[slug]/sao-ke/loading"
 import CampaignsDiscoveryLoading from "./chien-dich/loading"
 import StatementCheckerLoading from "./kiem-tra-sao-ke/loading"
 import HomeLoading from "./loading"
-import CreatorWorkspaceLoading from "./me/loading"
+import CreatorWorkspaceLoading from "./quan-ly/loading"
 import DemoShowcaseLoading from "./trai-nghiem/loading"
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -70,8 +70,8 @@ const ROUTE_SKELETONS: readonly {
     minSkeletonBlocks: 20,
   },
   {
-    route: "/me",
-    relPath: "./me/loading.tsx",
+    route: "/quan-ly",
+    relPath: "./quan-ly/loading.tsx",
     Component: CreatorWorkspaceLoading,
     expectedLabel: "Đang tải không gian người tổ chức...",
     minSkeletonBlocks: 20,

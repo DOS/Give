@@ -17,7 +17,7 @@ const noSubscribe = () => () => {}
  * Shareable "Tôi đã chung tay" thank-you card button and modal (DOS/Give#313).
  *
  * Available only for matched/received contributions on /donations/[code] and
- * /me/contributions. Exports a 1080x1080 PNG on a client-side canvas with a
+ * /quan-ly/dong-gop. Exports a 1080x1080 PNG on a client-side canvas with a
  * user-controlled toggle to hide/show the VND amount (shown clearly by default).
  * Zero PII or bank details are accepted or rendered.
  */

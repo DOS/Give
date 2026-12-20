@@ -61,7 +61,11 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
   const name = session ? (session.user.name ?? session.user.email ?? "Tài khoản") : null
 
   const notices = session && (
-    <Link href="/me/notices" className={bellButton} aria-label={unread ? `Thông báo, ${unread} chưa đọc` : "Thông báo"}>
+    <Link
+      href="/quan-ly/thong-bao"
+      className={bellButton}
+      aria-label={unread ? `Thông báo, ${unread} chưa đọc` : "Thông báo"}
+    >
       <BellIcon width={24} height={24} />
       {unread && (
         <span className="absolute top-1 right-0.5 min-w-5 rounded bg-accent px-1 text-center text-xs leading-5 font-semibold text-bg">
@@ -134,19 +138,19 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
               }
               panelClassName="absolute right-0 z-50 mt-2 w-60 card p-2 shadow-float"
             >
-              <Link href="/me" className={menuLink}>
+              <Link href="/quan-ly" className={menuLink}>
                 Hồ sơ người tổ chức
               </Link>
-              <Link href="/me/campaigns" className={menuLink}>
+              <Link href="/quan-ly/chien-dich" className={menuLink}>
                 Chiến dịch của tôi
               </Link>
-              <Link href="/me/contributions" className={menuLink}>
+              <Link href="/quan-ly/dong-gop" className={menuLink}>
                 Ủng hộ của tôi
               </Link>
-              <Link href="/me/following" className={menuLink}>
+              <Link href="/quan-ly/theo-doi" className={menuLink}>
                 Đang theo dõi
               </Link>
-              <Link href="/me/accounts" className={menuLink}>
+              <Link href="/quan-ly/tai-khoan" className={menuLink}>
                 Tài khoản nhận
               </Link>
               <div className="my-1 border-t border-border" />
@@ -205,32 +209,32 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
                 {session && (
                   <>
                     <li>
-                      <Link href="/me" className={menuLink}>
+                      <Link href="/quan-ly" className={menuLink}>
                         Hồ sơ người tổ chức
                       </Link>
                     </li>
                     <li>
-                      <Link href="/me/campaigns" className={menuLink}>
+                      <Link href="/quan-ly/chien-dich" className={menuLink}>
                         Chiến dịch của tôi
                       </Link>
                     </li>
                     <li>
-                      <Link href="/me/contributions" className={menuLink}>
+                      <Link href="/quan-ly/dong-gop" className={menuLink}>
                         Ủng hộ của tôi
                       </Link>
                     </li>
                     <li>
-                      <Link href="/me/following" className={menuLink}>
+                      <Link href="/quan-ly/theo-doi" className={menuLink}>
                         Đang theo dõi
                       </Link>
                     </li>
                     <li>
-                      <Link href="/me/accounts" className={menuLink}>
+                      <Link href="/quan-ly/tai-khoan" className={menuLink}>
                         Tài khoản nhận
                       </Link>
                     </li>
                     <li>
-                      <Link href="/me/notices" className={menuLink}>
+                      <Link href="/quan-ly/thong-bao" className={menuLink}>
                         Thông báo{unread ? ` (${unread} chưa đọc)` : ""}
                       </Link>
                     </li>

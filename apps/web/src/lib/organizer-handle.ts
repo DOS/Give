@@ -1,7 +1,7 @@
 /**
  * Organizer public profile handle & avatar helpers (DOS/Give#251, #261).
  *
- * Client-safe pure module (no server/database imports) so both the `/me`
+ * Client-safe pure module (no server/database imports) so both the `/quan-ly`
  * profile editor and server actions/pages share exact validation parity with
  * `give.organizers_validate_handle` and `give.is_reserved_organizer_handle`.
  */

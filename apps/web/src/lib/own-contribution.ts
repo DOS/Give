@@ -47,14 +47,14 @@ export const OWN_CONTRIBUTION_SCOPE = "lượt bạn ủng hộ khi đăng nhậ
  * caller of the four RPCs words it here.
  */
 export const OWN_CONTRIBUTION_MESSAGES = {
-  /** The organizer matching on /me/campaigns/[id]/unmatched. */
+  /** The organizer matching on /quan-ly/chien-dich/[id]/chua-khop. */
   matchAsOrganizer: `Bạn không khớp được tiền với lượt ủng hộ của chính mình (${OWN_CONTRIBUTION_SCOPE}). Khoản tiền đó tự khớp khi nội dung chuyển khoản có đúng mã ủng hộ; nếu không, hãy nhờ nhân viên tài chính của Give (${VIA_CONTACT_EMAIL}) khớp giúp.`,
   /** Finance/admin staff matching on /admin/unmatched. */
   matchAsStaff: `Bạn không khớp được tiền với lượt ủng hộ của chính mình (${OWN_CONTRIBUTION_SCOPE}). Nhờ một nhân viên tài chính khác khớp khoản này.`,
   /** An admin correcting an explanation on /admin/unmatched, when the chosen contribution is theirs. */
   correction: `Lượt ủng hộ đã chọn là của chính bạn (${OWN_CONTRIBUTION_SCOPE}), nên bạn không chuyển khoản tiền này sang lượt đó được. Nhờ một quản trị viên khác sửa giải trình.`,
   /**
-   * The organizer explaining a refund on /me/campaigns/[id]/disbursements.
+   * The organizer explaining a refund on /quan-ly/chien-dich/[id]/giai-ngan.
    * Finance records it on /admin/refunds (DOS/Give#203).
    */
   refund: `Bạn không ghi được khoản hoàn tiền cho lượt ủng hộ của chính mình (${OWN_CONTRIBUTION_SCOPE}). Đừng giải trình khoản chuyển này ở đây: hãy báo bộ phận tài chính của Give ${VIA_CONTACT_EMAIL}, họ sẽ ghi nó là hoàn tiền cho lượt của bạn. Trong lúc chờ, khoản chuyển vẫn ở mục “Chưa giải trình”.`,

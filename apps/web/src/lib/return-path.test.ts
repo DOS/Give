@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest"
 import { safeReturnPath } from "./return-path"
 
 describe("safeReturnPath", () => {
-  it("keeps same-site paths and their query", () => {
-    expect(safeReturnPath("/me/campaigns")).toBe("/me/campaigns")
+  it("keeps same-site paths and their query, canonicalizing legacy /me/* paths to /quan-ly/*", () => {
+    expect(safeReturnPath("/quan-ly/chien-dich")).toBe("/quan-ly/chien-dich")
+    expect(safeReturnPath("/me/campaigns")).toBe("/quan-ly/chien-dich")
+    expect(safeReturnPath("/me/accounts?tingee=returned")).toBe("/quan-ly/tai-khoan?tingee=returned")
     expect(safeReturnPath("/chien-dich?type=give")).toBe("/chien-dich?type=give")
   })
 

@@ -78,8 +78,8 @@ describe("GET /api/cron/activate", () => {
       ["/"],
       ["/chien-dich"],
       ["/chien-dich/[slug]", "page"],
-      ["/me/campaigns"],
-      ["/me/campaigns/[id]", "page"],
+      ["/quan-ly/chien-dich"],
+      ["/quan-ly/chien-dich/[id]", "page"],
       ["/admin"],
     ])
 

@@ -283,7 +283,7 @@ function isSupportedAiImageFile(file: File): boolean {
 
 /**
  * Progressive-enhancement companion rendered inside `EvidenceFields` on
- * `/me/campaigns/[id]/disbursements` (Give v31A Phase 2, DOS/Give#640).
+ * `/quan-ly/chien-dich/[id]/giai-ngan` (Give v31A Phase 2, DOS/Give#640).
  *
  * Invariants:
  * - Preserves the native `<input id="${idPrefix}-evidence" name="evidence" type="file">`

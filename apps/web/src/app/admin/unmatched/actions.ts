@@ -136,8 +136,8 @@ export async function explainTransaction(
   }
 
   revalidatePath("/admin/unmatched")
-  revalidatePath(`/me/campaigns/${campaign.id}/unmatched`)
-  revalidatePath(`/me/campaigns/${campaign.id}`)
+  revalidatePath(`/quan-ly/chien-dich/${campaign.id}/chua-khop`)
+  revalidatePath(`/quan-ly/chien-dich/${campaign.id}`)
   revalidatePath(`/chien-dich/${campaign.slug}`)
   revalidatePath(`/chien-dich/${campaign.slug}/sao-ke`)
   return done(
@@ -245,9 +245,9 @@ export async function linkReturnedTransfer(
   const result = data as { outcome: ReturnOutcome; replayed: boolean } | null
 
   revalidatePath("/admin/unmatched")
-  revalidatePath(`/me/campaigns/${campaign.id}/unmatched`)
-  revalidatePath(`/me/campaigns/${campaign.id}/disbursements`)
-  revalidatePath(`/me/campaigns/${campaign.id}`)
+  revalidatePath(`/quan-ly/chien-dich/${campaign.id}/chua-khop`)
+  revalidatePath(`/quan-ly/chien-dich/${campaign.id}/giai-ngan`)
+  revalidatePath(`/quan-ly/chien-dich/${campaign.id}`)
   revalidatePath(`/chien-dich/${campaign.slug}`)
   revalidatePath(`/chien-dich/${campaign.slug}/sao-ke`)
 
@@ -395,8 +395,8 @@ export async function correctExplanation(
   const result = data as { outcome: string; contribution_id: string; replayed: boolean } | null
 
   revalidatePath("/admin/unmatched")
-  revalidatePath(`/me/campaigns/${campaign.id}/unmatched`)
-  revalidatePath(`/me/campaigns/${campaign.id}`)
+  revalidatePath(`/quan-ly/chien-dich/${campaign.id}/chua-khop`)
+  revalidatePath(`/quan-ly/chien-dich/${campaign.id}`)
   revalidatePath(`/chien-dich/${campaign.slug}`)
   revalidatePath(`/chien-dich/${campaign.slug}/sao-ke`)
 
@@ -491,8 +491,8 @@ export async function returnToUnmatched(
   const result = data as { outcome: string; replayed: boolean } | null
 
   revalidatePath("/admin/unmatched")
-  revalidatePath(`/me/campaigns/${campaign.id}/unmatched`)
-  revalidatePath(`/me/campaigns/${campaign.id}`)
+  revalidatePath(`/quan-ly/chien-dich/${campaign.id}/chua-khop`)
+  revalidatePath(`/quan-ly/chien-dich/${campaign.id}`)
   revalidatePath(`/chien-dich/${campaign.slug}`)
   revalidatePath(`/chien-dich/${campaign.slug}/sao-ke`)
 

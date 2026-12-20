@@ -227,21 +227,21 @@ function buildWorkbenchQuery(
   return params
 }
 
-/** Builds a canonical `/me/campaigns/[id]/unmatched` URL omitting default params. */
+/** Builds a canonical `/quan-ly/chien-dich/[id]/chua-khop` URL omitting default params. */
 export function unmatchedWorkbenchHref(campaignId: string, filters: Partial<UnmatchedWorkbenchFilters> = {}): string {
   const query = buildWorkbenchQuery(filters, { includeQuery: true }).toString()
-  return `/me/campaigns/${campaignId}/unmatched${query ? `?${query}` : ""}`
+  return `/quan-ly/chien-dich/${campaignId}/chua-khop${query ? `?${query}` : ""}`
 }
 
 /**
- * Builds a `/me/campaigns/[id]/unmatched/export` URL preserving structured
+ * Builds a `/quan-ly/chien-dich/[id]/chua-khop/export` URL preserving structured
  * `filter` and `sort` params. Free-text `q` is intentionally excluded so search
  * terms containing counterparty names or memo fragments never enter export URLs
  * or audit filenames.
  */
 export function unmatchedExportHref(campaignId: string, filters: Partial<UnmatchedWorkbenchFilters> = {}): string {
   const query = buildWorkbenchQuery(filters, { includeQuery: false }).toString()
-  return `/me/campaigns/${campaignId}/unmatched/export${query ? `?${query}` : ""}`
+  return `/quan-ly/chien-dich/${campaignId}/chua-khop/export${query ? `?${query}` : ""}`
 }
 
 /** Safe ASCII `Content-Disposition` filename restricted to `[a-z0-9-]`. */

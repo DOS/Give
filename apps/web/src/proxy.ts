@@ -4,6 +4,7 @@ import { cookieName, cookieOptions, REFRESH_TTL_SECONDS, SESSION_ACCESS, SESSION
 import { isDeadRefreshToken, loadOidcConfig, refreshTokens, tokenFailureLog } from "@/lib/auth/oidc"
 import { appOrigin } from "@/lib/auth/origin"
 import { needsRefresh } from "@/lib/auth/token"
+import { resolveLegacyMeRedirectPath } from "@/lib/dashboard-routes"
 import { demoCampaignHref, resolveDemoCampaignSlug } from "@/lib/demo-campaign-slugs"
 import { EMBED_HEADER } from "@/lib/embed"
 
@@ -62,6 +63,21 @@ export async function proxy(request: NextRequest) {
     const canonicalDemoSlug = resolveDemoCampaignSlug(request.nextUrl.searchParams.get("du-an"))
     if (canonicalDemoSlug) {
       return NextResponse.redirect(new URL(demoCampaignHref(canonicalDemoSlug), request.url), 308)
+    }
+  }
+
+  // Legacy `/me` and `/me/*` organizer & supporter dashboard URLs receive an
+  // Edge HTTP 308 permanent redirect before OIDC cookie refresh so bookmarks,
+  // email links, and external return URLs (e.g. `?tingee=returned`) consolidate
+  // cleanly to canonical Vietnamese `/quan-ly/*` paths with zero Set-Cookie
+  // (DOS/Give#1006). Strictly limited to GET/HEAD and closed allowlisted route
+  // mappings; POST/other methods and `/api/me/*` pass through untouched.
+  if (request.method === "GET" || request.method === "HEAD") {
+    const canonicalMePath = resolveLegacyMeRedirectPath(pathname)
+    if (canonicalMePath) {
+      const target = new URL(canonicalMePath, request.url)
+      target.search = request.nextUrl.search
+      return NextResponse.redirect(target, 308)
     }
   }
 

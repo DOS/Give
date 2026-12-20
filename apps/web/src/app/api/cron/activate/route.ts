@@ -36,8 +36,8 @@ export async function GET(request: NextRequest) {
     revalidatePath("/")
     revalidatePath("/chien-dich")
     revalidatePath("/chien-dich/[slug]", "page")
-    revalidatePath("/me/campaigns")
-    revalidatePath("/me/campaigns/[id]", "page")
+    revalidatePath("/quan-ly/chien-dich")
+    revalidatePath("/quan-ly/chien-dich/[id]", "page")
     revalidatePath("/admin")
   }
   return NextResponse.json({ activated: data })

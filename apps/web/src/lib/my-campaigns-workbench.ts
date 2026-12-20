@@ -21,7 +21,7 @@ import { SLUG_PATTERN } from "./slug"
 
 /**
  * Organizer Campaign Portfolio Command Center 2.0 data layer
- * (`/me/campaigns` and `GET /me/campaigns/export`, DOS/Give#477).
+ * (`/quan-ly/chien-dich` and `GET /quan-ly/chien-dich/export`, DOS/Give#477).
  *
  * Security, privacy & money invariants:
  * - Strictly caller-authenticated `dbAs(session.accessToken)` reads ONLY
@@ -187,7 +187,7 @@ export function normalizeMyCampaignsQuery(raw: string): string {
   return raw.replace(CONTROL_CHARS, " ").trim().replace(/\s+/g, " ").slice(0, MY_CAMPAIGNS_MAX_QUERY_LENGTH)
 }
 
-/** Parses and allowlists `/me/campaigns` and `/me/campaigns/export` query parameters. */
+/** Parses and allowlists `/quan-ly/chien-dich` and `/quan-ly/chien-dich/export` query parameters. */
 export function parseMyCampaignsFilters(params: Record<string, string | string[] | undefined>): MyCampaignsFilters {
   const rawStatus = firstParam(params.status)
   const rawType = firstParam(params.type)
@@ -237,16 +237,16 @@ function buildMyCampaignsSearchParams(filters: Partial<MyCampaignsFilters>): URL
   return params
 }
 
-/** Builds a canonical `/me/campaigns` URL preserving active filters/sort and omitting defaults. */
+/** Builds a canonical `/quan-ly/chien-dich` URL preserving active filters/sort and omitting defaults. */
 export function myCampaignsHref(filters: Partial<MyCampaignsFilters> = {}): string {
   const query = buildMyCampaignsSearchParams(filters).toString()
-  return query ? `/me/campaigns?${query}` : "/me/campaigns"
+  return query ? `/quan-ly/chien-dich?${query}` : "/quan-ly/chien-dich"
 }
 
-/** Builds a canonical `/me/campaigns/export` URL carrying active filters/sort. */
+/** Builds a canonical `/quan-ly/chien-dich/export` URL carrying active filters/sort. */
 export function myCampaignsExportHref(filters: Partial<MyCampaignsFilters> = {}): string {
   const query = buildMyCampaignsSearchParams(filters).toString()
-  return query ? `/me/campaigns/export?${query}` : "/me/campaigns/export"
+  return query ? `/quan-ly/chien-dich/export?${query}` : "/quan-ly/chien-dich/export"
 }
 
 function vnDateStamp(now: Date): string {

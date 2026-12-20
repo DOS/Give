@@ -83,9 +83,9 @@ export async function markOwnTransfer(outId: string, _state: ActionResult, form:
 
   revalidatePath("/admin/own-transfers")
   revalidatePath("/admin/unmatched")
-  revalidatePath(`/me/campaigns/${out.campaign_id}`)
-  revalidatePath(`/me/campaigns/${out.campaign_id}/disbursements`)
-  revalidatePath(`/me/campaigns/${out.campaign_id}/unmatched`)
+  revalidatePath(`/quan-ly/chien-dich/${out.campaign_id}`)
+  revalidatePath(`/quan-ly/chien-dich/${out.campaign_id}/giai-ngan`)
+  revalidatePath(`/quan-ly/chien-dich/${out.campaign_id}/chua-khop`)
   if (slug) {
     revalidatePath(`/chien-dich/${slug}`)
     revalidatePath(`/chien-dich/${slug}/sao-ke`)

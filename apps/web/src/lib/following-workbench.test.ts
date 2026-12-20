@@ -201,7 +201,7 @@ describe("following-workbench URL parsing & canonical href builders", () => {
   })
 
   it("builds canonical workbench and export URLs omitting defaults", () => {
-    expect(followingWorkbenchHref()).toBe("/me/following")
+    expect(followingWorkbenchHref()).toBe("/quan-ly/theo-doi")
     expect(
       followingWorkbenchHref({
         status: "all",
@@ -210,8 +210,8 @@ describe("following-workbench URL parsing & canonical href builders", () => {
         q: "   ",
         sort: "recent",
       })
-    ).toBe("/me/following")
-    expect(followingWorkbenchHref({ status: "live" })).toBe("/me/following?status=live")
+    ).toBe("/quan-ly/theo-doi")
+    expect(followingWorkbenchHref({ status: "live" })).toBe("/quan-ly/theo-doi?status=live")
     expect(
       followingWorkbenchHref({
         status: "closing_soon",
@@ -220,9 +220,9 @@ describe("following-workbench URL parsing & canonical href builders", () => {
         q: "Bếp ấm",
         sort: "raised_desc",
       })
-    ).toBe("/me/following?status=closing_soon&type=give&supported=yes&q=B%E1%BA%BFp+%E1%BA%A5m&sort=raised_desc")
+    ).toBe("/quan-ly/theo-doi?status=closing_soon&type=give&supported=yes&q=B%E1%BA%BFp+%E1%BA%A5m&sort=raised_desc")
 
-    expect(followingExportHref()).toBe("/me/following/export")
+    expect(followingExportHref()).toBe("/quan-ly/theo-doi/export")
     expect(
       followingExportHref({
         status: "closing_soon",
@@ -231,7 +231,7 @@ describe("following-workbench URL parsing & canonical href builders", () => {
         q: "quy",
         sort: "closing_soon",
       })
-    ).toBe("/me/following/export?status=closing_soon&type=back&supported=yes&q=quy&sort=closing_soon")
+    ).toBe("/quan-ly/theo-doi/export?status=closing_soon&type=back&supported=yes&q=quy&sort=closing_soon")
   })
 
   it("generates sanitized ASCII CSV filenames with VN date", () => {
