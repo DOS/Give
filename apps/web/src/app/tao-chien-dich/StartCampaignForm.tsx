@@ -3,7 +3,6 @@
 import clsx from "clsx"
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react"
 
-import { CampaignPreflightAssistant } from "@/components/campaign/CampaignPreflightAssistant"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { Field } from "@/components/ui/Field"
 import { HeartIcon, LedgerIcon, SparkIcon } from "@/components/ui/icons"
@@ -40,14 +39,6 @@ import {
   type SanitizedLaunchDraft,
 } from "./launch-draft"
 
-const INITIAL_CREATE_DRAFT = {
-  campaignType: "give" as const,
-  title: "",
-  summary: "",
-  story: "",
-  goalAmountVnd: "",
-}
-
 /** A campaign type choice: a bordered option; the checked one takes the selected fill (DESIGN.md 6). */
 const TYPE_CHOICE =
   "flex cursor-pointer gap-3 rounded-md border border-border bg-raised p-4 transition-colors duration-150 hover:bg-surface has-[:checked]:border-primary has-[:checked]:bg-primary-soft has-[:checked]:ring-1 has-[:checked]:ring-primary"
@@ -77,13 +68,10 @@ function isNextRedirectError(error: unknown): boolean {
 export function StartCampaignForm({
   action,
   initialDraft,
-  fetchImpl,
 }: {
   action: (state: ActionResult, formData: FormData) => Promise<ActionResult>
-  /** Optional sanitized Step 1 draft choices preserved across DOS.Me sign-in. */
+  /** Optional sanitized Step 1 draft choices preserved across sign-in. */
   initialDraft?: StartCampaignInitialDraft
-  /** Optional fetch override for unit tests, forwarded to CampaignPreflightAssistant. */
-  fetchImpl?: typeof fetch
 }) {
   const initialType: CampaignType = initialDraft?.campaignType === "back" ? "back" : "give"
   const initialTitle = sanitizeLaunchDraftTitle(initialDraft?.title)
@@ -122,9 +110,7 @@ export function StartCampaignForm({
   )
 
   const [selectedId, setSelectedId] = useState<CampaignTemplateId>("blank")
-  const [userSelectedType, setUserSelectedType] = useState<CampaignType | null>(null)
   const [goalOverride, setGoalOverride] = useState<{ amount: number | null; syncKey: number } | null>(null)
-  const selectedType: CampaignType = userSelectedType ?? hydratedDraft.campaignType
   const effectiveGoalVnd: number | null = goalOverride ? goalOverride.amount : hydratedDraft.goalVnd
   const goalSyncKey: number = goalOverride?.syncKey ?? 0
 
@@ -189,32 +175,10 @@ export function StartCampaignForm({
   const activeTemplate = selectedTemplate.id === "blank" ? null : selectedTemplate
   const suggestedGoal = activeTemplate?.suggestedGoal ?? null
 
-  const preflightInitialDraft = useMemo(
-    () => ({
-      ...INITIAL_CREATE_DRAFT,
-      campaignType: hydratedDraft.campaignType,
-      title: hydratedDraft.title,
-      goalAmountVnd: hydratedDraft.formattedGoal,
-    }),
-    [hydratedDraft.campaignType, hydratedDraft.title, hydratedDraft.formattedGoal]
-  )
-
-  const liveDraft = useMemo(() => {
-    const matched = CAMPAIGN_TEMPLATES.find((t) => t.id === selectedId) ?? CAMPAIGN_TEMPLATES[0]
-    const active = matched.id === "blank" ? null : matched
-    return {
-      campaignType: selectedType,
-      summary: active?.summary ?? "",
-      story: active?.story ?? "",
-      goalAmountVnd: effectiveGoalVnd !== null ? formatTemplateGoal(effectiveGoalVnd) : "",
-    }
-  }, [effectiveGoalVnd, selectedId, selectedType])
-
   function selectTemplate(template: CampaignTemplate) {
     if (template.id === selectedId) return
     const previous = CAMPAIGN_TEMPLATES.find((t) => t.id === selectedId)
     setSelectedId(template.id)
-    setUserSelectedType(template.type)
 
     if (giveRadioRef.current) giveRadioRef.current.checked = template.type === "give"
     if (backRadioRef.current) backRadioRef.current.checked = template.type === "back"
@@ -237,7 +201,6 @@ export function StartCampaignForm({
   }
 
   function handleTypeChange(nextType: CampaignType) {
-    setUserSelectedType(nextType)
     if (activeTemplate && !isTemplateCompatibleWithType(activeTemplate, nextType)) {
       setSelectedId("blank")
       if (activeTemplate.suggestedGoal !== null && effectiveGoalVnd === activeTemplate.suggestedGoal) {
@@ -335,10 +298,10 @@ export function StartCampaignForm({
                     {isBlank
                       ? "Bắt đầu trống"
                       : template.suggestedGoal !== null
-                        ? `${template.type === "give" ? "Từ thiện" : "Dự án"} · ${formatVnd(template.suggestedGoal)}`
+                        ? `${template.type === "give" ? "Từ thiện" : "Dự án sáng tạo"} · ${formatVnd(template.suggestedGoal)}`
                         : template.type === "give"
                           ? "Từ thiện"
-                          : "Dự án có quà tặng"}
+                          : "Dự án sáng tạo"}
                   </span>
                 </span>
                 <span id={descId} className="line-clamp-1 text-sm text-muted">
@@ -392,7 +355,7 @@ export function StartCampaignForm({
             <span className="min-w-0">
               <span className="flex items-center gap-2 font-semibold text-fg">
                 <SparkIcon className="text-accent" />
-                Dự án có quà tặng
+                Dự án sáng tạo
               </span>
               <span className="mt-1 block text-sm text-fg">
                 Người ủng hộ cam kết trước, chỉ trả tiền khi dự án đạt mục tiêu.
@@ -449,27 +412,13 @@ export function StartCampaignForm({
         infoLabel="Giải thích mục tiêu gợi ý theo mẫu"
       />
 
-      <CampaignPreflightAssistant
-        surface="create"
-        campaignType={selectedType}
-        initialDraft={preflightInitialDraft}
-        liveDraft={liveDraft}
-        fetchImpl={fetchImpl}
-        headingLevel="h3"
-      />
-
       <div className="flex flex-wrap items-center gap-3">
         <SubmitButton>Tạo bản nháp</SubmitButton>
         <span className="inline-flex items-center gap-1.5 text-sm text-muted">
           <span>Lưu ở chế độ bản nháp riêng tư</span>
-          <InfoTip
-            id="start_campaign_next_steps_info"
-            variant="info"
-            label="Giải thích trạng thái bản nháp riêng tư và email hướng dẫn 3 bước cho người tổ chức"
-          >
+          <InfoTip id="start_campaign_next_steps_info" variant="info" label="Giải thích trạng thái bản nháp riêng tư">
             Chiến dịch mới được lưu ở chế độ bản nháp riêng tư (chưa công khai) để bạn bổ sung câu chuyện và gắn tài
-            khoản nhận tiền. Lần đầu khởi tạo, Give.vn cũng tự động gửi một lần duy nhất email hướng dẫn 3 bước từ Give
-            &lt;no-reply@give.vn&gt; (riêng biệt với email đăng ký tài khoản DOS.ID).
+            khoản nhận tiền trước khi gửi duyệt.
           </InfoTip>
         </span>
       </div>

@@ -23,13 +23,7 @@ import {
   type AccountsWorkbenchData,
 } from "@/lib/accounts-workbench"
 import { requireSession } from "@/lib/auth/session"
-import {
-  ACCOUNT_KIND_LABELS,
-  activeBinding,
-  bindRefusalReason,
-  MAX_PENDING_ACCOUNTS,
-  normalizePersonName,
-} from "@/lib/receiving-accounts"
+import { activeBinding, bindRefusalReason, MAX_PENDING_ACCOUNTS, normalizePersonName } from "@/lib/receiving-accounts"
 import { dbAs } from "@/lib/supabase"
 import {
   fetchMyOrganizerTingeeProfile,
@@ -40,6 +34,7 @@ import {
   type TingeeUiConfig,
 } from "@/lib/tingee-links"
 import { SAFE_MODE_TINGEE_SUMMARY, type PublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
+import { cn } from "@/lib/utils"
 import { isTingeeLinkableBankBin } from "@/server/channels/tingee/banks"
 import { isTingeeConfigured, loadTingeeConfig } from "@/server/channels/tingee/config"
 import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
@@ -334,10 +329,20 @@ export default async function MyAccountsPage({
         <h2 id="new-account-heading" className="text-h2">
           Khai báo tài khoản mới
         </h2>
-        <p className="mt-2 max-w-[68ch] text-fg">
-          Dùng một tài khoản riêng cho việc gây quỹ, đứng tên bạn, không dùng chung với tài khoản chi tiêu cá nhân. Với
-          chiến dịch thiên tai, dịch bệnh, sự cố, mỗi chiến dịch cần một tài khoản riêng.
-        </p>
+        <div className="mt-2 flex items-start gap-1.5">
+          <p className="max-w-[68ch] text-fg">
+            Dùng tài khoản ngân hàng đứng tên bạn, tách riêng khỏi tài khoản chi tiêu cá nhân.
+          </p>
+          <InfoTip
+            id="new_account_separate_info"
+            variant="info"
+            label="Giải thích yêu cầu dùng tài khoản riêng khi gây quỹ"
+            className="mt-0.5 shrink-0"
+          >
+            Tách riêng giúp sao kê minh bạch, không lẫn giao dịch cá nhân. Với chiến dịch thiên tai, dịch bệnh hoặc sự
+            cố, mỗi chiến dịch cần một tài khoản riêng.
+          </InfoTip>
+        </div>
         <ActionForm action={registerAccount} resetOnSuccess className="mt-6 max-w-160 space-y-6">
           <div>
             {bankSelectModel.grouped && bankSelectInfoCopy ? (
@@ -416,15 +421,20 @@ export default async function MyAccountsPage({
               Đúng như ngân hàng hiển thị; phải trùng với tên pháp lý (không phân biệt dấu và hoa thường).
             </p>
           </div>
-          <fieldset>
-            <legend className="label">Loại tài khoản</legend>
-            {(["transparent_charity", "standard"] as const).map((kind) => (
-              <label key={kind} className={checkLabelClass}>
-                <input type="radio" name="account_kind" value={kind} required className={checkInputClass} />{" "}
-                {ACCOUNT_KIND_LABELS[kind]}
-              </label>
-            ))}
-          </fieldset>
+          <div>
+            <label htmlFor="account_kind" className={cn(checkLabelClass, "cursor-pointer items-start py-2")}>
+              <input
+                id="account_kind"
+                type="checkbox"
+                name="account_kind"
+                value="transparent_charity"
+                className={cn(checkInputClass, "mt-0.5 cursor-pointer")}
+              />
+              <span>
+                Đây là tài khoản thiện nguyện mở riêng có sao kê công khai từ ngân hàng (VD: tài khoản 4 số MB)
+              </span>
+            </label>
+          </div>
           <div>
             <label htmlFor="public_statement_url" className="label">
               Trang sao kê công khai (nếu có)

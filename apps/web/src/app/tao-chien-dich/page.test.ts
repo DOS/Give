@@ -10,7 +10,6 @@ vi.mock("server-only", () => ({}))
 import { getSession, requireSession } from "@/lib/auth/session"
 import type { Organizer } from "@/lib/campaigns"
 import { dbAs } from "@/lib/supabase"
-import { ALL_LINKABLE_TINGEE_BANK_BINS } from "@/lib/tingee-public-copy"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
 const USER = "11111111-1111-4111-8111-111111111111"
@@ -136,24 +135,34 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     doc.body.innerHTML = html
 
     expect(doc.querySelector("h1")?.textContent).toBe("Tạo chiến dịch")
+    expect(doc.body.textContent).toContain("0% phí nền tảng · Tiền về thẳng tài khoản của bạn")
+    expect(doc.body.textContent).not.toContain("0% giữ hộ tiền")
+    expect(doc.body.textContent).not.toContain("Dự án có quà tặng")
     const preview = doc.querySelector("[data-public-launch-preview]")
     expect(preview).not.toBeNull()
     expect(doc.querySelector('input[type="radio"][name="kind"][value="charity"]')?.hasAttribute("checked")).toBe(true)
     expect(doc.querySelector('input[type="radio"][name="kind"][value="creative"]')?.hasAttribute("checked")).toBe(false)
     expect(doc.querySelector("#preview_title")).not.toBeNull()
     expect(doc.querySelector("#preview_goal")).not.toBeNull()
-    expect(doc.querySelector("[data-zero-custody-preview]")?.textContent).toContain(
-      "0% giữ hộ tiền (Give không giữ tiền):"
-    )
+    expect(doc.querySelector("[data-launch-trust-note]")?.textContent).toContain("0% phí nền tảng")
+    expect(doc.querySelector("[data-launch-trust-note]")?.textContent).toContain("Give không giữ tiền")
+    expect(doc.querySelector("[data-zero-custody-preview]")).toBeNull()
+    expect(doc.querySelector("[data-bank-readiness-preview]")).toBeNull()
     expect(doc.body.textContent).not.toMatch(/zero-custody/i)
-    expect(doc.querySelector("[data-zero-custody-preview]")?.textContent).toContain("Nghị định 93/2021")
+    expect(doc.body.textContent).not.toContain("Tài khoản định danh VA")
+    expect(doc.body.textContent).not.toContain("47 ngân hàng NAPAS")
 
     const loginCta = doc.querySelector("[data-launch-login-cta]")
     expect(loginCta).not.toBeNull()
-    expect(loginCta?.textContent?.trim()).toBe("Tiếp tục đăng nhập DOS.Me để tạo chiến dịch")
+    expect(loginCta?.textContent?.trim()).toBe("Tiếp tục đăng nhập để tạo chiến dịch")
     expect(loginCta?.getAttribute("href")).toBe("/auth/login?return_path=%2Ftao-chien-dich")
 
-    const decree93Shortcut = doc.querySelector('a[href="/nghi-dinh-93"]')
+    // Support tools live in a quiet bottom section ("Cần hỗ trợ thêm?") after the Step 1 preview
+    const supportTools = doc.querySelector("[data-support-tools]")
+    expect(supportTools).not.toBeNull()
+    expect(supportTools?.textContent).toContain("Cần hỗ trợ thêm?")
+    expect(html.indexOf("data-public-launch-preview")).toBeLessThan(html.indexOf("data-support-tools"))
+    const decree93Shortcut = supportTools?.querySelector('a[href="/nghi-dinh-93"]')
     expect(decree93Shortcut).not.toBeNull()
     expect(decree93Shortcut?.textContent?.trim()).toBe("Checklist Nghị định 93")
     expect(decree93Shortcut?.className).toContain("min-h-11")
@@ -163,103 +172,20 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     const stepItems = [...doc.querySelectorAll("[data-launch-step]")]
     expect(stepItems).toHaveLength(3)
     expect(stepItems.map((li) => li.getAttribute("data-step-status"))).toEqual(["current", "upcoming", "upcoming"])
+    expect(doc.querySelector("#launch_public_step_3_info")?.textContent).not.toContain("Nghị định 93")
 
-    // Progressive-disclosure InfoTip clarifies private draft + one-time Give <no-reply@give.vn> 3-step email (#969)
+    // Progressive-disclosure InfoTip clarifies private draft cleanly without email/DOS.ID plumbing trivia
     const publicNextSteps = doc.querySelector("#public_launch_next_steps_info")
     expect(publicNextSteps?.getAttribute("data-slot")).toBe("infotip-popover")
     expect(publicNextSteps?.textContent).toContain("bản nháp riêng tư")
-    expect(publicNextSteps?.textContent).toContain("Give <no-reply@give.vn>")
-    expect(publicNextSteps?.textContent).toContain("DOS.ID")
+    expect(publicNextSteps?.textContent).not.toContain("no-reply@give.vn")
+    expect(publicNextSteps?.textContent).not.toContain("DOS.ID")
     expect(doc.body.textContent ?? "").not.toMatch(/gộp/i)
 
     // Unique DOM IDs and semantic tokens only
     const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
     expect(new Set(ids).size).toBe(ids.length)
     expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
-  })
-
-  it("renders Safe-Mode-aware bank compatibility preview in Step 1 across Safe Mode, ACB-only, and full 15-bank M2 rollout (DOS/Give#913)", async () => {
-    // 1. Safe Mode (default env stubbed empty): 47-bank NAPAS fallback, zero <60s or 15-bank claims
-    vi.mocked(getSession).mockResolvedValueOnce(null)
-    const safeHtml = await renderAsync(await StartPage())
-    const safeDoc = new Window().document
-    safeDoc.body.innerHTML = safeHtml
-
-    const safePanel = safeDoc.querySelector("[data-bank-readiness-preview]")
-    expect(safePanel).not.toBeNull()
-    expect(safePanel?.getAttribute("data-realtime-enabled")).toBe("false")
-    expect(safePanel?.textContent).toContain("47 ngân hàng NAPAS")
-    expect(safePanel?.textContent).not.toContain("dưới 60 giây")
-    expect(safePanel?.textContent).not.toContain("15 ngân hàng")
-    expect(safePanel?.querySelector("[data-realtime-direct-banks]")).toBeNull()
-    expect(safePanel?.querySelector("[data-realtime-va-banks]")).toBeNull()
-    expect(safePanel?.querySelector("[data-statement-fallback-banks]")).not.toBeNull()
-    const safeSummary = safePanel?.querySelector("[data-bank-readiness-disclosure] > summary")
-    expect(safeSummary?.className).toContain("min-h-11")
-    expect(safePanel?.querySelector("#preview_bank_readiness_info")?.getAttribute("data-slot")).toBe("infotip-popover")
-
-    // 2. ACB-only (1 direct bank, 0 VA banks)
-    vi.stubEnv("TINGEE_CLIENT_ID", "client_prod")
-    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret_prod")
-    vi.stubEnv("TINGEE_ENABLED_BANKS", "")
-    vi.mocked(getSession).mockResolvedValueOnce(null)
-    const acbHtml = await renderAsync(await StartPage())
-    const acbDoc = new Window().document
-    acbDoc.body.innerHTML = acbHtml
-
-    const acbPanel = acbDoc.querySelector("[data-bank-readiness-preview]")
-    expect(acbPanel?.getAttribute("data-realtime-enabled")).toBe("true")
-    expect(acbPanel?.textContent).toContain("ACB")
-    expect(acbPanel?.textContent).toContain("dưới 60 giây")
-    expect(acbPanel?.textContent).not.toContain("15 ngân hàng")
-    expect(acbPanel?.querySelector("[data-realtime-direct-banks]")?.textContent).toContain("ACB")
-    expect(acbPanel?.querySelector("[data-realtime-va-banks]")).toBeNull()
-    expect(acbPanel?.textContent).not.toMatch(/tài khoản định danh|\bVA\b|ShinhanBank/)
-
-    // 3. Full 15-bank M2 rollout (4 direct + 11 VA + 47-bank NAPAS fallback)
-    vi.stubEnv("TINGEE_ENABLED_BANKS", ALL_LINKABLE_TINGEE_BANK_BINS.join(","))
-    vi.mocked(getSession).mockResolvedValueOnce(null)
-    const fullHtml = await renderAsync(await StartPage())
-    const fullDoc = new Window().document
-    fullDoc.body.innerHTML = fullHtml
-
-    const fullPanel = fullDoc.querySelector("[data-bank-readiness-preview]")
-    expect(fullPanel?.getAttribute("data-realtime-enabled")).toBe("true")
-    expect(fullPanel?.textContent).toContain("15 ngân hàng")
-    expect(fullPanel?.textContent).toContain("47 ngân hàng NAPAS")
-    const directSection = fullPanel?.querySelector("[data-realtime-direct-banks]")
-    const vaSection = fullPanel?.querySelector("[data-realtime-va-banks]")
-    expect(directSection?.querySelectorAll("li")).toHaveLength(4)
-    expect(vaSection?.querySelectorAll("li")).toHaveLength(11)
-    for (const bank of ["ACB", "TPBank", "PGBank", "Co-opBank"]) {
-      expect(directSection?.textContent).toContain(bank)
-    }
-    for (const bank of [
-      "MBBank",
-      "BIDV",
-      "Vietcombank (cá nhân)",
-      "OCB",
-      "VPBank (cá nhân)",
-      "Sacombank",
-      "Agribank",
-      "VIB",
-      "MSB",
-      "HDBank",
-      "ShinhanBank",
-    ]) {
-      expect(vaSection?.textContent).toContain(bank)
-    }
-    const checkerLink = fullPanel?.querySelector('a[href="/kiem-tra-sao-ke"]')
-    expect(checkerLink).not.toBeNull()
-    expect(checkerLink?.className).toContain("min-h-11")
-    expect(fullPanel?.querySelectorAll(".card")).toHaveLength(0)
-
-    // Unique DOM IDs & semantic tokens only
-    const fullIds = Array.from(fullDoc.querySelectorAll("[id]")).map((el) => el.id)
-    expect(new Set(fullIds).size).toBe(fullIds.length)
-    expect(fullHtml).not.toMatch(
-      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/
-    )
   })
 
   it("sanitizes Step 1 query params on anonymous preview and strips title and non-whitelisted params from login return_path (DOS/Give#761 & #819)", async () => {
@@ -318,7 +244,7 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     expect(doc.querySelector("#launch_step_1_info")?.textContent).toContain("trùng khớp với tên chủ tài khoản")
     expect(doc.querySelector("#launch_step_2_info")?.getAttribute("data-slot")).toBe("infotip-popover")
     expect(doc.querySelector("#launch_step_3_info")?.getAttribute("data-slot")).toBe("infotip-popover")
-    expect(doc.querySelector("#launch_step_3_info")?.textContent).toContain("Nghị định 93/2021/NĐ-CP")
+    expect(doc.querySelector("#launch_step_3_info")?.textContent).not.toContain("Nghị định 93")
 
     expect(doc.querySelector("fieldset")?.getAttribute("aria-describedby")).toBeNull()
     expect(doc.querySelector("#legal_name")?.getAttribute("aria-describedby")).toBe("legal_name_hint")
@@ -338,25 +264,29 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     )
     expect(doc.querySelector("#organizer_reverify_hint")).toBeNull()
     expect(doc.querySelector("[data-mst-lookup-panel]")).toBeNull()
-    const budgetLink = doc.querySelector('a[href="/du-toan"]')
+    const supportTools = doc.querySelector("[data-support-tools]")
+    expect(supportTools).not.toBeNull()
+    expect(supportTools?.textContent).toContain("Cần hỗ trợ thêm?")
+    expect(html.indexOf('id="organizer-heading"')).toBeLessThan(html.indexOf("data-support-tools"))
+    const budgetLink = supportTools?.querySelector('a[href="/du-toan"]')
     expect(budgetLink).not.toBeNull()
     expect(budgetLink?.textContent).toContain("Lập dự toán")
     expect(budgetLink?.className).toContain("min-h-11")
     expect(budgetLink?.className).toContain("link")
     expect(budgetLink?.className).not.toContain("btn-primary")
-    const decree93Link = doc.querySelector('a[href="/nghi-dinh-93"]')
+    const decree93Link = supportTools?.querySelector('a[href="/nghi-dinh-93"]')
     expect(decree93Link).not.toBeNull()
     expect(decree93Link?.textContent?.trim()).toBe("Checklist Nghị định 93")
     expect(decree93Link?.className).toContain("min-h-11")
     expect(decree93Link?.className).toContain("link")
     expect(decree93Link?.className).not.toContain("btn-primary")
-    const assistantLink = doc.querySelector('a[href="/tro-ly"]')
+    const assistantLink = supportTools?.querySelector('a[href="/tro-ly"]')
     expect(assistantLink).not.toBeNull()
     expect(assistantLink?.textContent).toContain("Trợ lý AI DOS Claw")
     expect(assistantLink?.className).toContain("min-h-11")
     expect(assistantLink?.className).toContain("link")
     expect(assistantLink?.className).not.toContain("btn-primary")
-    const posterLink = doc.querySelector('a[href="/tao-poster-qr"]')
+    const posterLink = supportTools?.querySelector('a[href="/tao-poster-qr"]')
     expect(posterLink).not.toBeNull()
     expect(posterLink?.textContent).toContain("Poster VietQR")
     expect(posterLink?.className).toContain("min-h-11")
@@ -464,8 +394,13 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
       const startNextSteps = doc.querySelector("#start_campaign_next_steps_info")
       expect(startNextSteps?.getAttribute("data-slot")).toBe("infotip-popover")
       expect(startNextSteps?.textContent).toContain("bản nháp riêng tư")
-      expect(startNextSteps?.textContent).toContain("Give <no-reply@give.vn>")
-      expect(startNextSteps?.textContent).toContain("DOS.ID")
+      expect(startNextSteps?.textContent).not.toContain("no-reply@give.vn")
+      expect(startNextSteps?.textContent).not.toContain("DOS.ID")
+      expect(doc.querySelector("[data-campaign-preflight-assistant]")).toBeNull()
+      expect(doc.body.textContent ?? "").toContain("Dự án sáng tạo")
+      expect(doc.body.textContent ?? "").not.toContain("Dự án có quà tặng")
+      expect(doc.querySelector("[data-support-tools]")?.textContent).toContain("Cần hỗ trợ thêm?")
+      expect(html.indexOf('id="new-campaign-heading"')).toBeLessThan(html.indexOf("data-support-tools"))
       expect(doc.body.textContent ?? "").not.toMatch(/gộp/i)
       const authIds = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
       expect(new Set(authIds).size).toBe(authIds.length)

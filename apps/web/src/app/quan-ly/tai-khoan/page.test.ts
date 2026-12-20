@@ -1155,4 +1155,43 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
       /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/
     )
   })
+
+  it("replaces account_kind radios with 1 optional plain-Vietnamese checkbox and concise form intro InfoTip (DOS/Give#1028)", async () => {
+    const { doc, html } = await render()
+
+    // Zero account_kind radios remain
+    expect(doc.querySelectorAll('input[type="radio"][name="account_kind"]')).toHaveLength(0)
+
+    // Exactly 1 optional checkbox submitting "transparent_charity" when checked (unchecked -> "standard" in registerAccount)
+    const checkboxes = doc.querySelectorAll('input[type="checkbox"][name="account_kind"]')
+    expect(checkboxes).toHaveLength(1)
+    const checkbox = checkboxes[0]
+    expect(checkbox?.getAttribute("id")).toBe("account_kind")
+    expect(checkbox?.getAttribute("value")).toBe("transparent_charity")
+    expect(checkbox?.hasAttribute("required")).toBe(false)
+    expect(checkbox?.hasAttribute("checked")).toBe(false)
+
+    const label = doc.querySelector('label[for="account_kind"]')
+    expect(label).not.toBeNull()
+    expect(label?.className).toContain("min-h-11")
+    expect(label?.textContent).toContain(
+      "Đây là tài khoản thiện nguyện mở riêng có sao kê công khai từ ngân hàng (VD: tài khoản 4 số MB)"
+    )
+
+    // Concise 1-line intro + progressive-disclosure InfoTip above the form
+    const section = doc.querySelector('section[aria-labelledby="new-account-heading"]')
+    expect(section?.querySelector("p")?.textContent).toBe(
+      "Dùng tài khoản ngân hàng đứng tên bạn, tách riêng khỏi tài khoản chi tiêu cá nhân."
+    )
+    const separateInfo = doc.querySelector("#new_account_separate_info")
+    expect(separateInfo?.getAttribute("data-slot")).toBe("infotip-popover")
+    expect(separateInfo?.textContent).toContain("thiên tai, dịch bệnh")
+    const triggerLabel =
+      doc.querySelector('[popovertarget="new_account_separate_info"]')?.getAttribute("aria-label") ?? ""
+    expect(triggerLabel.length).toBeGreaterThan(10)
+
+    const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
+  })
 })
