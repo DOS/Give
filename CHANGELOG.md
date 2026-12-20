@@ -12,6 +12,100 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v64 (2026-12-20)
+
+Changes on `dev` since Give v63 (`866d881d`, clean `/trai-nghiem/[slug]` demo
+URLs & enriched Kickstarter/GoFundMe showcase content, DOSafe
+`POST /v1/dosafe/detect-doc-forgery` receipt & bank voucher authenticity checks
+across disbursement proofs and `/me/statements`, real public campaign
+`/chien-dich/[slug]` Kickstarter/GoFundMe UX upgrade, and Give v63 LIVE docs
+sync — pure app-layer & docs release, `0` new database migrations, `0` new
+required environment variables, `$0` Vercel AI Gateway spend, `6,915/6,915`
+Vitest tests across `589` files):
+
+- Align `ReceiptValidityReportSchema.summaryVi` Limit with DOSafe `reasoningVi`
+  (`#992` / `#993`, `f669ef73`): aligns `ReceiptValidityReportSchema.summaryVi`
+  in `apps/web/src/lib/dosafe-doc-forgery.ts` from `.max(500)` to
+  `.max(MAX_REASONING_VI_CHARS)` (`600`) to match
+  `DosafeDocForgeryResultSchema.reasoningVi` and prevent client-side Zod
+  validation failures when DOSafe returns 501–600-character Vietnamese
+  explanations; defensively scrubs and clamps `dosafe.reasoningVi` inside
+  `evaluateReceiptValidity()` (normalizing `report.dosafe.reasoningVi` and
+  falling back to non-empty Vietnamese summaries on blank inputs); adds
+  regression Vitest unit tests in
+  `apps/web/src/lib/dosafe-doc-forgery.test.ts` covering 550-, 600-, and
+  `>600`-character plus whitespace-only `reasoning_vi` values across
+  `VerifyReceiptResponseSchema` and `DisbursementAiCheckResponseSchema`
+  (`6,915/6,915` Vitest tests across `589` files).
+- Real Public Campaign `/chien-dich/[slug]` Kickstarter & GoFundMe UX Upgrade
+  (`#986` / `#989`, `c18d60c3`): adds linear `O(n)` Markdown heading extractor
+  `apps/web/src/lib/story-toc.ts` (`cau-chuyen-` namespaced Vietnamese ASCII
+  anchor IDs with 64-character cap), optional `enableHeadingIds` rehype plugin
+  in `apps/web/src/components/Markdown.tsx`, and desktop sticky left TOC rail
+  (`StoryWithToc.tsx` + `StoryTocNav.tsx` with `IntersectionObserver` active
+  highlight and `motion-reduce:transition-none` when `>= 2` headings); adds
+  right-rail Recent & Top Supporters card
+  (`apps/web/src/components/campaign/FundingRailSupporters.tsx`, reusing the
+  memoized `public_statement` query with `0` extra DB calls, showing up to 4
+  recent reconciled donations, highlighted Top ủng hộ badge, `Xem tất cả` link
+  to `/chien-dich/[slug]/sao-ke?filter=in`, and accessible Radix `Dialog` while
+  strictly preserving donor anonymity and preview/halted guards); upgrades
+  campaign `TabNav` (and streaming skeleton) to sticky navigation beneath the
+  header (`sticky top-16 z-20`) with section counts including `Phần thưởng` for
+  `back` campaigns; and enhances `CampaignUpdatesList.tsx` +
+  `CampaignUpdatesModal.tsx` with a GoFundMe-style Updates quick-view Radix
+  `Dialog` (`Mới nhất` badge, expandable long updates, in-page `#` link
+  dismissal, direct `/chien-dich/[slug]/cap-nhat` link, and intact
+  supporter-only locks).
+- DOSafe `POST /v1/dosafe/detect-doc-forgery` Integration for Disbursement
+  Proofs & Non-Tingee Bank Receipts (`#985` / `#991`, `c9d02558`): adds pure
+  Zod parser, PII scrubber (CCCD/CMND, VN phone numbers, full bank accounts,
+  emails, XML tags), and fail-closed `evaluateReceiptValidity()` reconciler in
+  `apps/web/src/lib/dosafe-doc-forgery.ts` (exact `BigInt` VND amount checks
+  with fixed `<= 50.000 ₫` minor tolerance, Vietnam `+07:00` date sanity,
+  receiving bank/last-4 account & `GV...`/`XM...` reference cross-checks, and
+  mandatory Decree 93/2021 disclaimer); adds `detectDosafeDocForgery()` in
+  `apps/web/src/server/ai-screening/dosafe-client.ts` (SSRF-locked
+  `https://*.dos.ai` via `resolveDosafeBaseUrl()`, `buildDosafeAuthHeaders()`,
+  server-side JPEG/PNG/WebP magic-byte & `1 B – 10 MB` validation, 45 s timeout
+  with caller `AbortSignal`, and graceful degradation `ok | rate_limited |
+unavailable | skipped`); wires parallel DOSafe forgery verification into
+  disbursement proof checking (`receipt-reader.ts`,
+  `POST /api/campaigns/disbursement-ai-check`, `disbursement-receipt.ts`,
+  `DisbursementEvidenceAiMasker.tsx`) returning `forgeryCheck` with `$0` Vercel
+  AI Gateway spend even when Vision OCR is disabled; and adds non-Tingee bank
+  receipt/voucher auto-verifier `POST /api/me/statements/verify-receipt`
+  (same-origin CSRF guard, `getSession()`, 4 MB chunked-stream-safe bounded
+  upload + magic-byte validation, caller-RLS `dbAs(session.accessToken)`
+  ownership check with `0` `dbService()`, durable fail-closed per-user
+  HMAC-SHA256 rate limiting `10 req / 15 min` + daily cap consumed post-RLS,
+  `Cache-Control: no-store`) with `ReceiptForgeryVerifier.tsx` mounted on
+  `/me/statements` using `DESIGN.md` semantic tokens, `shadcn/ui` primitives,
+  and `<InfoTip>` progressive disclosure.
+- Clean `/trai-nghiem/[slug]` Demo URLs & Rich Kickstarter/GoFundMe Showcase
+  Content (`#984` / `#990`, `65962379`): creates
+  `apps/web/src/app/trai-nghiem/[slug]/page.tsx` (+ `loading.tsx`) with
+  `generateStaticParams()` for all 6 canonical slugs (`nuoc-sach-ban-may`,
+  `bua-com-vung-cao`, `nhip-cau-dan-sinh`, `anh-sang-hoc-duong`,
+  `ky-su-dai-viet`, `lang-gom-cham`), per-slug canonical metadata, HTTP `308`
+  `permanentRedirect` for legacy aliases, and `notFound()` on unknown slugs;
+  converts `apps/web/src/app/trai-nghiem/page.tsx` into a clean redirector
+  (`permanentRedirect` for legacy `?du-an=<slug>` links, `redirect` to
+  `/trai-nghiem/nuoc-sach-ban-may` otherwise) and updates `demoCampaignHref()`
+  (`demo-campaign.ts`, `demo-campaign-cards.ts`) and `apps/web/src/app/sitemap.ts`
+  to emit all 6 clean `/trai-nghiem/<slug>` URLs; enriches all 6 pure in-memory
+  demo campaigns (`0` DB, `0` real banks, non-scannable QR, exact integer VND
+  reconciliation) with distinct Vietnamese `storySections` + desktop Sticky TOC
+  (`DemoStoryPanel`), timestamped `updates` + Radix `Dialog` (`DemoUpdatesPanel`),
+  project-specific `faqs` (`DemoFaqPanel` Radix `Accordion`), `comments` with
+  organizer replies (`DemoCommentsPanel`), and right-rail
+  `DemoRecentDonorsCard` (Recent & Top Supporters synced live with client-side
+  simulation/reset).
+- Give v63 LIVE Docs Sync (`#987` / `#988`, `84d0efc4`): syncs `CHANGELOG.md`,
+  `docs/Platform-Roadmap.md`, and `docs/Give-Technical-Design.md` (Section 7)
+  through Give v63 (`PR #983`, `ff596c90`, Vercel
+  `dpl_6FZvniysdwsL1ZDPmVEvWmXAYoug`) LIVE on Production (`https://give.vn`).
+
 ### Give v63 (2026-12-20)
 
 Changes on `dev` since Give v62 (`6c0de11d`, unwrapping
@@ -6072,3 +6166,30 @@ referrerPolicy="no-referrer" />` + plain text fallback, `#968` / `PR #972`,
   `evt_1` (`role: "user"`) returned the exact clean user prompt with zero leaked
   internal priming instructions or `<untrusted_user_message>` tags while `evt_2`
   (`role: "assistant"`) remained intact.
+
+- **Give v64 (`#984`–`#987`, `#992`, Clean `/trai-nghiem/[slug]` Demo URLs &
+  Rich Showcase, DOSafe `detect-doc-forgery` Receipt & Voucher Verification,
+  `/chien-dich/[slug]` Kickstarter/GoFundMe UX Upgrade & Give v63 LIVE Docs
+  Sync):** Give `main` merged `dev` through `PR #994` (merge commit
+  `5ed8e7f6d2420b0fa244f8dfcc58983c9b921972`, `dev` `f669ef73`, Vercel
+  Production deployment `dpl_BfVmZMUvhmj6MvrwzqaUP3smynYC` in `sin1`, `● Ready`,
+  aliased to `https://give.vn`; `0` new DB migrations, `0` new required
+  environment variables, `$0` Vercel AI Gateway spend, `6,915/6,915` Vitest
+  tests across `589` files, `2026-12-20`; rollback target Give v63
+  `dpl_6FZvniysdwsL1ZDPmVEvWmXAYoug` / `ff596c90`), deploying Give v63 LIVE
+  docs sync (`#987` / `PR #988`, `84d0efc4`), clean `/trai-nghiem/[slug]` demo
+  URLs with 6 static slugs, legacy `?du-an=` `308` redirects, `sitemap.ts`, and
+  enriched Story/TOC, Updates + modal, FAQ, Comments, and Recent/Top Supporters
+  (`#984` / `PR #990`, `65962379`), DOSafe `POST /v1/dosafe/detect-doc-forgery`
+  integration across disbursement proofs (`$0` Vercel AI Gateway when Vision OCR
+  is disabled) and `/me/statements` (`POST /api/me/statements/verify-receipt` +
+  `ReceiptForgeryVerifier.tsx`) with `summaryVi` 600-char alignment & defensive
+  clamping (`#985` / `PR #991`, `c9d02558`; `#992` / `PR #993`, `f669ef73`), and
+  the real public campaign `/chien-dich/[slug]` Kickstarter/GoFundMe UX upgrade
+  (`#986` / `PR #989`, `c18d60c3`). Live-verified on `https://give.vn`:
+  `/trai-nghiem/bua-com-vung-cao` HTTP `200`, legacy
+  `/trai-nghiem?du-an=bua-com-vung-cao` HTTP `308` →
+  `/trai-nghiem/bua-com-vung-cao`, unknown slug HTTP `404`/`noindex`,
+  `/sitemap.xml` listing all 6 clean demo slug URLs,
+  `POST /api/me/statements/verify-receipt` mounted with HTTP `401` +
+  `Cache-Control: no-store` auth gate, and core public routes HTTP `200`.
