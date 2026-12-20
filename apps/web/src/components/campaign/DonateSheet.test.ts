@@ -3,7 +3,7 @@ import { act, createElement, Fragment } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
-import { PREFILL_DONATE_AMOUNT_EVENT } from "@/components/VndAmountField"
+import { PREFILL_DONATE_AMOUNT_EVENT, VndAmountField } from "@/components/VndAmountField"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
 import { DonateSheet, DonateSheetTrigger, MONTHLY_PLAIN_COPY } from "./DonateSheet"
@@ -114,14 +114,27 @@ describe("DonateSheet & DonateSheetTrigger (DOS/Give#1032)", () => {
     expect(document.body.querySelector("[data-donate-sheet]")).toBeNull()
   })
 
-  it("opens immediately on mount when location.hash is #ung-ho and on PREFILL_DONATE_AMOUNT_EVENT", async () => {
+  it("opens immediately on mount when location.hash is #ung-ho and prefills a real VndAmountField inside the portal on PREFILL_DONATE_AMOUNT_EVENT", async () => {
     window.location.hash = "#ung-ho"
+    const realAmountForm = createElement(
+      "form",
+      { "data-test-once": "" },
+      createElement(VndAmountField, {
+        id: "sheet-donate-amount",
+        label: "Số tiền ủng hộ (đồng)",
+        presetGroupLabel: "Chọn nhanh",
+        minAmount: 10_000,
+        maxAmount: 100_000_000,
+        prefillEvent: PREFILL_DONATE_AMOUNT_EVENT,
+      })
+    )
+
     await act(async () => {
       root.render(
         createElement(DonateSheet, {
           campaignTitle: "Xây trường Bản Mây",
           minContributionLabel: "10.000 ₫",
-          oneTimeForm: createElement("form", { "data-test-once": "" }, "Biểu mẫu 1 lần"),
+          oneTimeForm: realAmountForm,
         })
       )
       await Promise.resolve()
@@ -129,30 +142,21 @@ describe("DonateSheet & DonateSheetTrigger (DOS/Give#1032)", () => {
 
     expect(document.body.querySelector("[data-donate-sheet]")).not.toBeNull()
 
-    // Close then dispatch PREFILL_DONATE_AMOUNT_EVENT -> re-opens sheet and re-broadcasts to sheet input
+    // Close then dispatch PREFILL_DONATE_AMOUNT_EVENT -> opens portal, prefills real VndAmountField to 250.000
     const closeBtn = document.body.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')!
     act(() => {
       closeBtn.click()
     })
     expect(document.body.querySelector("[data-donate-sheet]")).toBeNull()
 
-    const received: number[] = []
-    const onPrefill = (event: Event) => {
-      const detail = (event as CustomEvent<{ amount?: number; fromDonateSheet?: boolean }>).detail
-      if (detail?.fromDonateSheet && typeof detail.amount === "number") {
-        received.push(detail.amount)
-      }
-    }
-    window.addEventListener(PREFILL_DONATE_AMOUNT_EVENT, onPrefill)
-    try {
-      act(() => {
-        window.dispatchEvent(new CustomEvent(PREFILL_DONATE_AMOUNT_EVENT, { detail: { amount: 250_000 } }))
-      })
-      expect(document.body.querySelector("[data-donate-sheet]")).not.toBeNull()
-      expect(received).toEqual([250_000])
-    } finally {
-      window.removeEventListener(PREFILL_DONATE_AMOUNT_EVENT, onPrefill)
-    }
+    act(() => {
+      window.dispatchEvent(new CustomEvent(PREFILL_DONATE_AMOUNT_EVENT, { detail: { amount: 250_000 } }))
+    })
+    const sheet = document.body.querySelector("[data-donate-sheet]")!
+    expect(sheet).not.toBeNull()
+    const amountInput = sheet.querySelector<HTMLInputElement>("#sheet-donate-amount")!
+    expect(amountInput).not.toBeNull()
+    expect(amountInput.value).toBe("250.000")
   })
 
   it("omits the [1 lần | Hằng tháng] toggle when monthly giving is disabled and intercepts delegated #ung-ho anchors", () => {

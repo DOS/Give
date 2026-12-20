@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useState, useSyncExternalStore, type MouseEvent } from "react"
 
 import { ProgressBar } from "@/components/ProgressBar"
+import { dispatchOpenDonateSheet } from "@/components/campaign/DonateSheet"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { CheckBadgeIcon, LedgerIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
@@ -265,6 +266,7 @@ function SponsorMatchCalculator({
               }
               if (document.querySelector("[data-donate-sheet-trigger]")) {
                 event.preventDefault()
+                dispatchOpenDonateSheet("once")
                 return
               }
               const donateSection = document.getElementById("ung-ho")

@@ -86,6 +86,22 @@ export interface DonateSheetProps {
   monthlyEndDateLabel?: string | null
 }
 
+function DonateSheetPrefillSync({ pendingPrefill }: { pendingPrefill: { amount: number; nonce: number } | null }) {
+  useEffect(() => {
+    if (!pendingPrefill) return
+    window.dispatchEvent(
+      new CustomEvent<PrefillDonateDetail>(PREFILL_DONATE_AMOUNT_EVENT, {
+        detail: { amount: pendingPrefill.amount, fromDonateSheet: true },
+      })
+    )
+    const input = document.getElementById("sheet-donate-amount")
+    if (input instanceof HTMLElement) {
+      input.focus({ preventScroll: true })
+    }
+  }, [pendingPrefill])
+  return null
+}
+
 /**
  * In-Place 3-Tap Donate Sheet for `/chien-dich/[slug]` (DOS/Give#1032).
  *
@@ -193,19 +209,6 @@ export function DonateSheet({
     }
   }, [hasMonthly, openInMode])
 
-  useEffect(() => {
-    if (!open || !pendingPrefill) return
-    window.dispatchEvent(
-      new CustomEvent<PrefillDonateDetail>(PREFILL_DONATE_AMOUNT_EVENT, {
-        detail: { amount: pendingPrefill.amount, fromDonateSheet: true },
-      })
-    )
-    const input = document.getElementById("sheet-donate-amount")
-    if (input instanceof HTMLElement) {
-      input.focus({ preventScroll: true })
-    }
-  }, [open, pendingPrefill])
-
   const activeMode: DonateSheetMode = hasMonthly ? mode : "once"
   const onceTabId = `${uid}-tab-once`
   const monthlyTabId = `${uid}-tab-monthly`
@@ -296,6 +299,7 @@ export function DonateSheet({
             hidden={activeMode !== "once"}
           >
             {oneTimeForm}
+            <DonateSheetPrefillSync pendingPrefill={pendingPrefill} />
           </div>
           {hasMonthly && (
             <div

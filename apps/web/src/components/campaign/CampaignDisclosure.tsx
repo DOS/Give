@@ -37,7 +37,7 @@ function findHashTargetInside(root: HTMLElement, hash: string): HTMLElement | nu
   if (!rawId) return null
   const target = document.getElementById(rawId)
   if (!target) return null
-  return root.contains(target) || target.contains(root) ? target : null
+  return root.contains(target) ? target : null
 }
 
 /**
