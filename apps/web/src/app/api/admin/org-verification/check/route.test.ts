@@ -10,7 +10,7 @@ vi.mock("server-only", () => ({}))
 const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   dbAs: vi.fn(),
-  isStaff: vi.fn(),
+  rpc: vi.fn(),
   lookupVietnameseTaxCode: vi.fn(),
   verifyDomainDnsTxt: vi.fn(),
   generateDomainVerificationToken: vi.fn(),
@@ -23,14 +23,6 @@ vi.mock("@/lib/auth/session", () => ({
 vi.mock("@/lib/supabase", () => ({
   dbAs: mocks.dbAs,
 }))
-
-vi.mock("@/lib/campaigns", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/campaigns")>()
-  return {
-    ...actual,
-    isStaff: mocks.isStaff,
-  }
-})
 
 vi.mock("@/server/org-verification", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/org-verification")>()
@@ -91,8 +83,8 @@ describe("POST /api/admin/org-verification/check (DOS/Give#1021)", () => {
     setAiRateLimitStoreForTests(createInMemoryAiRateLimitStore())
 
     mocks.getSession.mockResolvedValue(STAFF_SESSION)
-    mocks.dbAs.mockReturnValue({ rpc: vi.fn() })
-    mocks.isStaff.mockResolvedValue(true)
+    mocks.rpc.mockResolvedValue({ data: true, error: null })
+    mocks.dbAs.mockReturnValue({ rpc: mocks.rpc })
     mocks.generateDomainVerificationToken.mockReturnValue(VALID_TOKEN)
     mocks.lookupVietnameseTaxCode.mockResolvedValue({
       status: "found",
@@ -124,15 +116,20 @@ describe("POST /api/admin/org-verification/check (DOS/Give#1021)", () => {
     resetDefaultInMemoryAiRateLimitStoreForTests()
   })
 
-  it("rejects cross-origin requests with 403 and Cache-Control: no-store", async () => {
-    const res = await POST(
+  it("rejects cross-origin and missing-origin requests with 403 and Cache-Control: no-store", async () => {
+    const resCross = await POST(
       buildJsonRequest({ action: "generate_token", domain: "quyanhsang.org.vn" }, { origin: "https://evil.example" })
     )
-    expect(res.status).toBe(403)
-    expect(res.headers.get("cache-control")).toBe("no-store")
-    expect(res.headers.get("x-content-type-options")).toBe("nosniff")
-    const json = await res.json()
-    expect(json).toMatchObject({ ok: false, code: "FORBIDDEN_ORIGIN" })
+    expect(resCross.status).toBe(403)
+    expect(resCross.headers.get("cache-control")).toBe("no-store")
+    expect(resCross.headers.get("x-content-type-options")).toBe("nosniff")
+    expect(await resCross.json()).toMatchObject({ ok: false, code: "FORBIDDEN_ORIGIN" })
+
+    const resMissing = await POST(
+      buildJsonRequest({ action: "generate_token", domain: "quyanhsang.org.vn" }, { origin: null })
+    )
+    expect(resMissing.status).toBe(403)
+    expect(resMissing.headers.get("cache-control")).toBe("no-store")
     expect(mocks.getSession).not.toHaveBeenCalled()
   })
 
@@ -141,36 +138,41 @@ describe("POST /api/admin/org-verification/check (DOS/Give#1021)", () => {
     const res = await POST(buildJsonRequest({ action: "check", taxId: "0101234567" }))
     expect(res.status).toBe(401)
     expect(res.headers.get("cache-control")).toBe("no-store")
-    const json = await res.json()
-    expect(json).toMatchObject({ ok: false, code: "UNAUTHORIZED" })
+    expect(await res.json()).toMatchObject({ ok: false, code: "UNAUTHORIZED" })
     expect(mocks.dbAs).not.toHaveBeenCalled()
     expect(mocks.lookupVietnameseTaxCode).not.toHaveBeenCalled()
   })
 
   it("rejects non-admin/non-moderator/non-finance callers with 403 and no-store", async () => {
-    mocks.isStaff.mockResolvedValue(false)
+    mocks.rpc.mockResolvedValueOnce({ data: false, error: null })
     const res = await POST(buildJsonRequest({ action: "check", taxId: "0101234567" }))
     expect(res.status).toBe(403)
     expect(res.headers.get("cache-control")).toBe("no-store")
-    expect(mocks.isStaff).toHaveBeenCalledWith(expect.anything(), ["moderator", "finance", "admin"])
+    expect(mocks.rpc).toHaveBeenCalledWith("is_admin", { p_roles: ["moderator", "finance", "admin"] })
     expect(mocks.lookupVietnameseTaxCode).not.toHaveBeenCalled()
     expect(mocks.verifyDomainDnsTxt).not.toHaveBeenCalled()
   })
 
-  it("maps expired JWT errors from RBAC check to 401 and unexpected DB errors to 500 fail-closed", async () => {
-    mocks.isStaff.mockRejectedValueOnce({ status: 401, code: "PGRST301", message: "JWT expired" })
+  it("maps expired PostgREST JWT errors to 401 and unexpected DB errors to 500 fail-closed", async () => {
+    mocks.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { status: 401, code: "PGRST301", message: "JWT expired" },
+    })
     const res401 = await POST(buildJsonRequest({ action: "check", taxId: "0101234567" }))
     expect(res401.status).toBe(401)
     expect(res401.headers.get("cache-control")).toBe("no-store")
 
-    mocks.isStaff.mockRejectedValueOnce(new Error("connection reset"))
+    mocks.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: "08006", message: "connection reset" },
+    })
     const res500 = await POST(buildJsonRequest({ action: "check", taxId: "0101234567" }))
     expect(res500.status).toBe(500)
     expect(res500.headers.get("cache-control")).toBe("no-store")
     expect(mocks.lookupVietnameseTaxCode).not.toHaveBeenCalled()
   })
 
-  it("validates Content-Type, body size, JSON syntax, and strict Zod schema", async () => {
+  it("validates Content-Type, body size, JSON syntax, and strict Zod schema with Vietnamese errors", async () => {
     const res415 = await POST(buildJsonRequest({ action: "check", taxId: "0101234567" }, { contentType: "text/plain" }))
     expect(res415.status).toBe(415)
     expect(res415.headers.get("cache-control")).toBe("no-store")
@@ -190,26 +192,23 @@ describe("POST /api/admin/org-verification/check (DOS/Give#1021)", () => {
 
     const resExtraKey = await POST(buildJsonRequest({ action: "check", taxId: "0101234567", injected: true }))
     expect(resExtraKey.status).toBe(400)
+    const extraJson = await resExtraKey.json()
+    expect(extraJson.error).toContain("không đúng định dạng")
   })
 
   it("validates check and generate_token inputs strictly before calling upstream engines", async () => {
-    // Missing both taxId and domain
     const resEmpty = await POST(buildJsonRequest({ action: "check" }))
     expect(resEmpty.status).toBe(400)
 
-    // Invalid MST
     const resBadTax = await POST(buildJsonRequest({ action: "check", taxId: "12345" }))
     expect(resBadTax.status).toBe(400)
 
-    // Internal/localhost domain rejected
     const resInternalDomain = await POST(buildJsonRequest({ action: "generate_token", domain: "localhost" }))
     expect(resInternalDomain.status).toBe(400)
 
-    // Domain without valid TXT token
     const resMissingToken = await POST(buildJsonRequest({ action: "check", domain: "quyanhsang.org.vn" }))
     expect(resMissingToken.status).toBe(400)
 
-    // Token without domain
     const resOrphanToken = await POST(buildJsonRequest({ action: "check", expectedDomainToken: VALID_TOKEN }))
     expect(resOrphanToken.status).toBe(400)
 
@@ -274,7 +273,7 @@ describe("POST /api/admin/org-verification/check (DOS/Give#1021)", () => {
     expect(mocks.verifyDomainDnsTxt).toHaveBeenCalledWith("quyanhsang.org.vn", VALID_TOKEN)
   })
 
-  it("supports MST-only check and domain-only check independently", async () => {
+  it("supports MST-only check, domain-only check, and returns 500 on unexpected engine throw", async () => {
     const resTax = await POST(buildJsonRequest({ action: "check", taxId: "0101234567-001" }))
     expect(resTax.status).toBe(200)
     const jsonTax = await resTax.json()
@@ -289,9 +288,14 @@ describe("POST /api/admin/org-verification/check (DOS/Give#1021)", () => {
     const jsonDomain = await resDomain.json()
     expect(jsonDomain.taxLookup).toBeNull()
     expect(jsonDomain.domainVerification.status).toBe("verified")
+
+    mocks.lookupVietnameseTaxCode.mockRejectedValueOnce(new Error("unexpected crash"))
+    const resErr = await POST(buildJsonRequest({ action: "check", taxId: "0101234567" }))
+    expect(resErr.status).toBe(500)
+    expect(resErr.headers.get("cache-control")).toBe("no-store")
   })
 
-  it("enforces fail-closed per-admin rate limiting (429 and 503 store_unavailable)", async () => {
+  it("enforces fail-closed per-admin and global rate limiting across check and generate_token", async () => {
     setAiRateLimitStoreForTests({
       consume: vi.fn(async () => ({
         allowed: false as const,
@@ -301,11 +305,28 @@ describe("POST /api/admin/org-verification/check (DOS/Give#1021)", () => {
       })),
     })
 
-    const res429 = await POST(buildJsonRequest({ action: "check", taxId: "0101234567" }))
-    expect(res429.status).toBe(429)
-    expect(res429.headers.get("cache-control")).toBe("no-store")
-    expect(res429.headers.get("retry-after")).toBe("42")
+    const res429Check = await POST(buildJsonRequest({ action: "check", taxId: "0101234567" }))
+    expect(res429Check.status).toBe(429)
+    expect(res429Check.headers.get("cache-control")).toBe("no-store")
+    expect(res429Check.headers.get("retry-after")).toBe("42")
     expect(mocks.lookupVietnameseTaxCode).not.toHaveBeenCalled()
+
+    const res429Gen = await POST(buildJsonRequest({ action: "generate_token", domain: "quyanhsang.org.vn" }))
+    expect(res429Gen.status).toBe(429)
+    expect(mocks.generateDomainVerificationToken).not.toHaveBeenCalled()
+
+    setAiRateLimitStoreForTests({
+      consume: vi.fn(async () => ({
+        allowed: false as const,
+        scope: "global" as const,
+        remaining: 0 as const,
+        retryAfterSeconds: 120,
+      })),
+    })
+
+    const resGlobal429 = await POST(buildJsonRequest({ action: "check", taxId: "0101234567" }))
+    expect(resGlobal429.status).toBe(429)
+    expect((await resGlobal429.json()).error).toContain("trong ngày")
 
     setAiRateLimitStoreForTests({
       consume: vi.fn(async () => ({

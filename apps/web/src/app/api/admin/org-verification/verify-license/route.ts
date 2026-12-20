@@ -3,7 +3,6 @@ import { createHmac } from "node:crypto"
 import { NextResponse, type NextRequest } from "next/server"
 
 import { getSession } from "@/lib/auth/session"
-import { isStaff } from "@/lib/campaigns"
 import { detectImageType } from "@/lib/media"
 import {
   normalizeVietnameseTaxCode,
@@ -140,7 +139,7 @@ async function readBoundedRequestBytes(request: NextRequest, maxBytes: number): 
  * magic-byte validation, fixed `business-license.${ext}` outbound filename, fail-open):
  * 1. Same-origin CSRF check (`isSameOriginRequest`) -> `403`
  * 2. Authenticated session check (`getSession`) -> `401`
- * 3. Staff RBAC check (`isStaff(dbAs(accessToken), ["moderator", "finance", "admin"])`, NEVER `dbService()`) -> `403`
+ * 3. Staff RBAC check (`dbAs(accessToken).rpc("is_admin", { p_roles })`, NEVER `dbService()`) -> `401` / `403` / `500`
  * 4. Strict `multipart/form-data` Content-Type check -> `415`
  * 5. Preliminary `Content-Length` check (`<= 4 MB + 64 KiB`) -> `413`
  * 6. Fail-closed dry-run rate-limit pre-check BEFORE streaming up to 4 MB into RAM -> `429` / `503`
@@ -163,21 +162,26 @@ export async function POST(request: NextRequest) {
 
   // 3. Staff RBAC check strictly under caller-authenticated RLS (never dbService)
   const db = dbAs(session.accessToken)
-  let allowed = false
   try {
-    allowed = await isStaff(db, [...ADMIN_ORG_VERIFICATION_ROLES])
+    const { data, error } = await db.rpc("is_admin", { p_roles: [...ADMIN_ORG_VERIFICATION_ROLES] })
+    if (error) {
+      if (isSessionRejected(error)) {
+        return errorResponse(401, "UNAUTHORIZED", "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.")
+      }
+      return errorResponse(500, "INTERNAL_ERROR", "Không thể xác minh quyền quản trị lúc này. Vui lòng thử lại sau.")
+    }
+    if (data !== true) {
+      return errorResponse(
+        403,
+        "FORBIDDEN",
+        "Bạn không có quyền sử dụng công cụ kiểm tra ảnh giấy phép tổ chức (yêu cầu quyền kiểm duyệt, tài chính hoặc quản trị)."
+      )
+    }
   } catch (error) {
     if (isSessionRejected(error)) {
       return errorResponse(401, "UNAUTHORIZED", "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.")
     }
     return errorResponse(500, "INTERNAL_ERROR", "Không thể xác minh quyền quản trị lúc này. Vui lòng thử lại sau.")
-  }
-  if (!allowed) {
-    return errorResponse(
-      403,
-      "FORBIDDEN",
-      "Bạn không có quyền sử dụng công cụ kiểm tra ảnh giấy phép tổ chức (yêu cầu quyền kiểm duyệt, tài chính hoặc quản trị)."
-    )
   }
 
   // 4. Strict multipart/form-data Content-Type check

@@ -10,7 +10,7 @@ vi.mock("server-only", () => ({}))
 const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   dbAs: vi.fn(),
-  isStaff: vi.fn(),
+  rpc: vi.fn(),
   verifyOrgLicenseImage: vi.fn(),
 }))
 
@@ -21,14 +21,6 @@ vi.mock("@/lib/auth/session", () => ({
 vi.mock("@/lib/supabase", () => ({
   dbAs: mocks.dbAs,
 }))
-
-vi.mock("@/lib/campaigns", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/campaigns")>()
-  return {
-    ...actual,
-    isStaff: mocks.isStaff,
-  }
-})
 
 vi.mock("@/server/org-verification", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/org-verification")>()
@@ -122,8 +114,8 @@ describe("POST /api/admin/org-verification/verify-license (DOS/Give#1021)", () =
     setAiRateLimitStoreForTests(createInMemoryAiRateLimitStore())
 
     mocks.getSession.mockResolvedValue(STAFF_SESSION)
-    mocks.dbAs.mockReturnValue({ rpc: vi.fn() })
-    mocks.isStaff.mockResolvedValue(true)
+    mocks.rpc.mockResolvedValue({ data: true, error: null })
+    mocks.dbAs.mockReturnValue({ rpc: mocks.rpc })
     mocks.verifyOrgLicenseImage.mockResolvedValue(PASSED_REPORT)
   })
 
@@ -132,11 +124,14 @@ describe("POST /api/admin/org-verification/verify-license (DOS/Give#1021)", () =
     resetDefaultInMemoryAiRateLimitStoreForTests()
   })
 
-  it("rejects cross-origin requests with 403 and no-store", async () => {
-    const res = await POST(buildMultipartRequest(VALID_PNG_BYTES, { origin: "https://attacker.example" }))
-    expect(res.status).toBe(403)
-    expect(res.headers.get("cache-control")).toBe("no-store")
-    expect(res.headers.get("x-content-type-options")).toBe("nosniff")
+  it("rejects cross-origin and missing-origin requests with 403 and no-store", async () => {
+    const resCross = await POST(buildMultipartRequest(VALID_PNG_BYTES, { origin: "https://attacker.example" }))
+    expect(resCross.status).toBe(403)
+    expect(resCross.headers.get("cache-control")).toBe("no-store")
+    expect(resCross.headers.get("x-content-type-options")).toBe("nosniff")
+
+    const resMissing = await POST(buildMultipartRequest(VALID_PNG_BYTES, { origin: null }))
+    expect(resMissing.status).toBe(403)
     expect(mocks.getSession).not.toHaveBeenCalled()
   })
 
@@ -149,20 +144,26 @@ describe("POST /api/admin/org-verification/verify-license (DOS/Give#1021)", () =
   })
 
   it("rejects non-staff callers with 403 and no-store before touching DOSafe", async () => {
-    mocks.isStaff.mockResolvedValue(false)
+    mocks.rpc.mockResolvedValueOnce({ data: false, error: null })
     const res = await POST(buildMultipartRequest(VALID_PNG_BYTES))
     expect(res.status).toBe(403)
     expect(res.headers.get("cache-control")).toBe("no-store")
-    expect(mocks.isStaff).toHaveBeenCalledWith(expect.anything(), ["moderator", "finance", "admin"])
+    expect(mocks.rpc).toHaveBeenCalledWith("is_admin", { p_roles: ["moderator", "finance", "admin"] })
     expect(mocks.verifyOrgLicenseImage).not.toHaveBeenCalled()
   })
 
-  it("maps expired JWT errors to 401 and DB failures to 500 fail-closed", async () => {
-    mocks.isStaff.mockRejectedValueOnce({ status: 401, code: "PGRST301", message: "JWT expired" })
+  it("maps expired PostgREST JWT errors to 401 and DB failures to 500 fail-closed", async () => {
+    mocks.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { status: 401, code: "PGRST301", message: "JWT expired" },
+    })
     const res401 = await POST(buildMultipartRequest(VALID_PNG_BYTES))
     expect(res401.status).toBe(401)
 
-    mocks.isStaff.mockRejectedValueOnce(new Error("db timeout"))
+    mocks.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: "08006", message: "db timeout" },
+    })
     const res500 = await POST(buildMultipartRequest(VALID_PNG_BYTES))
     expect(res500.status).toBe(500)
     expect(mocks.verifyOrgLicenseImage).not.toHaveBeenCalled()
@@ -183,7 +184,15 @@ describe("POST /api/admin/org-verification/verify-license (DOS/Give#1021)", () =
     expect(res.headers.get("cache-control")).toBe("no-store")
   })
 
-  it("rejects oversized Content-Length, oversized streaming body, missing file, empty file, and spoofed SVG magic bytes", async () => {
+  it("rejects oversized/empty/spoofed files and invalid optional fields without consuming rate-limit quota", async () => {
+    const consumeSpy = vi.fn(async (_req: { dryRun?: boolean }) => ({
+      allowed: true as const,
+      scope: "ok" as const,
+      remaining: 29,
+      retryAfterSeconds: 0 as const,
+    }))
+    setAiRateLimitStoreForTests({ consume: consumeSpy })
+
     const resHeader413 = await POST(
       buildMultipartRequest(VALID_PNG_BYTES, { contentLength: String(ORG_LICENSE_MAX_UPLOAD_BYTES + 100_000) })
     )
@@ -207,10 +216,20 @@ describe("POST /api/admin/org-verification/verify-license (DOS/Give#1021)", () =
     const resBadTax = await POST(buildMultipartRequest(VALID_PNG_BYTES, { fields: { taxId: "invalid-mst" } }))
     expect(resBadTax.status).toBe(400)
 
+    const resLongName = await POST(
+      buildMultipartRequest(VALID_PNG_BYTES, { fields: { declaredLegalName: "A".repeat(301) } })
+    )
+    expect(resLongName.status).toBe(400)
+
+    // Every rejected upload only ran dryRun pre-checks; zero non-dry-run consumptions occurred.
+    const realConsumptions = consumeSpy.mock.calls.filter(
+      (call) => !(call[0] as { dryRun?: boolean } | undefined)?.dryRun
+    )
+    expect(realConsumptions).toHaveLength(0)
     expect(mocks.verifyOrgLicenseImage).not.toHaveBeenCalled()
   })
 
-  it("enforces fail-closed rate limiting (429 and 503) before reading body or calling DOSafe", async () => {
+  it("enforces fail-closed rate limiting on both pre-check and post-validation consume (429 and 503)", async () => {
     setAiRateLimitStoreForTests({
       consume: vi.fn(async () => ({
         allowed: false as const,
@@ -224,6 +243,19 @@ describe("POST /api/admin/org-verification/verify-license (DOS/Give#1021)", () =
     expect(res429.status).toBe(429)
     expect(res429.headers.get("retry-after")).toBe("90")
     expect(res429.headers.get("cache-control")).toBe("no-store")
+    expect(mocks.verifyOrgLicenseImage).not.toHaveBeenCalled()
+
+    // Dry-run passes, then real consume hits global daily cap -> 429
+    setAiRateLimitStoreForTests({
+      consume: vi.fn(async (req) =>
+        req.dryRun
+          ? { allowed: true as const, scope: "ok" as const, remaining: 1, retryAfterSeconds: 0 as const }
+          : { allowed: false as const, scope: "global" as const, remaining: 0 as const, retryAfterSeconds: 300 }
+      ),
+    })
+    const resGlobal429 = await POST(buildMultipartRequest(VALID_PNG_BYTES))
+    expect(resGlobal429.status).toBe(429)
+    expect((await resGlobal429.json()).error).toContain("trong ngày")
     expect(mocks.verifyOrgLicenseImage).not.toHaveBeenCalled()
 
     setAiRateLimitStoreForTests({
@@ -276,6 +308,13 @@ describe("POST /api/admin/org-verification/verify-license (DOS/Give#1021)", () =
       expect(callOptions).toMatchObject({ clientIdSeed: STAFF_ID })
     }
   )
+
+  it("returns 500 with no-store if verifyOrgLicenseImage throws unexpectedly", async () => {
+    mocks.verifyOrgLicenseImage.mockRejectedValueOnce(new Error("boom"))
+    const res = await POST(buildMultipartRequest(VALID_PNG_BYTES))
+    expect(res.status).toBe(500)
+    expect(res.headers.get("cache-control")).toBe("no-store")
+  })
 
   it("never imports dbService or logs raw image bytes/PII", () => {
     const routePath = resolve(dirname(fileURLToPath(import.meta.url)), "route.ts")

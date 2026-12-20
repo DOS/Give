@@ -4,7 +4,6 @@ import { NextResponse, type NextRequest } from "next/server"
 import { z } from "zod"
 
 import { getSession } from "@/lib/auth/session"
-import { isStaff } from "@/lib/campaigns"
 import {
   buildDomainVerificationTxtHost,
   isValidDomainVerificationToken,
@@ -96,6 +95,55 @@ function deriveAdminRateLimitKey(userId: string): string {
     .digest("base64url")
 }
 
+function formatZodIssueVi(issue: z.ZodIssue | undefined): string {
+  if (!issue) return "Dữ liệu xác minh tổ chức không hợp lệ."
+  if (issue.code === "unrecognized_keys" || issue.code === "invalid_union" || issue.code === "invalid_type") {
+    return "Dữ liệu xác minh tổ chức không đúng định dạng yêu cầu."
+  }
+  return issue.message || "Dữ liệu xác minh tổ chức không hợp lệ."
+}
+
+async function consumeAdminOrgCheckRateLimit(
+  userId: string
+): Promise<{ allowed: true; remaining: number } | { allowed: false; response: NextResponse }> {
+  const rate = await consumeAiRateLimit({
+    endpoint: RATE_LIMIT_ENDPOINT,
+    clientKey: deriveAdminRateLimitKey(userId),
+    clientLimit: RATE_LIMIT_MAX_REQUESTS,
+    clientWindowSeconds: RATE_LIMIT_WINDOW_SECONDS,
+    globalDailyCap: GLOBAL_DAILY_CAP,
+    failClosedOnStoreError: true,
+  })
+
+  if (rate.allowed) {
+    return { allowed: true, remaining: rate.remaining }
+  }
+
+  const retryAfterSeconds = Math.max(1, Math.ceil(rate.retryAfterSeconds))
+  if (rate.scope === "store_unavailable") {
+    return {
+      allowed: false,
+      response: errorResponse(
+        503,
+        "SERVICE_UNAVAILABLE",
+        "Hệ thống kiểm soát lưu lượng đang tạm gián đoạn. Vui lòng thử lại sau ít phút.",
+        { retryAfterSeconds, headers: { "Retry-After": String(retryAfterSeconds) } }
+      ),
+    }
+  }
+  const msg =
+    rate.scope === "global"
+      ? "Hệ thống đã đạt hạn mức xác minh pháp nhân tự động trong ngày. Vui lòng thử lại vào ngày mai."
+      : `Bạn đã dùng hết ${RATE_LIMIT_MAX_REQUESTS} lượt xác minh pháp nhân trong 1 giờ qua. Vui lòng thử lại sau ${retryAfterSeconds} giây.`
+  return {
+    allowed: false,
+    response: errorResponse(429, "RATE_LIMITED", msg, {
+      retryAfterSeconds,
+      headers: { "Retry-After": String(retryAfterSeconds) },
+    }),
+  }
+}
+
 type BoundedJsonResult =
   { ok: true; data: unknown } | { ok: false; status: 400 | 413; code: "INVALID_INPUT" | "PAYLOAD_TOO_LARGE" }
 
@@ -158,7 +206,7 @@ async function readBoundedJson(request: NextRequest, maxBytes: number): Promise<
  * `/admin/ai-screening` Tab 2:
  * 1. Same-origin CSRF check (`isSameOriginRequest`) -> `403`
  * 2. Authenticated session check (`getSession`) -> `401`
- * 3. Staff RBAC check (`isStaff(dbAs(accessToken), ["moderator", "finance", "admin"])`, NEVER `dbService()`) -> `403`
+ * 3. Staff RBAC check (`dbAs(accessToken).rpc("is_admin", { p_roles })`, NEVER `dbService()`) -> `401` / `403` / `500`
  * 4. Strict `application/json` + bounded 8 KiB streaming body read + Zod validation -> `415` / `413` / `400`
  * 5. Fail-closed durable per-admin HMAC rate limit (`60 req / hour`) -> `429` / `503`
  * 6. Execute `generateDomainVerificationToken()` or `lookupVietnameseTaxCode()` / `verifyDomainDnsTxt()` -> `200` with `Cache-Control: no-store`.
@@ -177,21 +225,26 @@ export async function POST(request: NextRequest) {
 
   // 3. Staff RBAC check strictly under caller-authenticated RLS (never dbService)
   const db = dbAs(session.accessToken)
-  let allowed = false
   try {
-    allowed = await isStaff(db, [...ADMIN_ORG_VERIFICATION_ROLES])
+    const { data, error } = await db.rpc("is_admin", { p_roles: [...ADMIN_ORG_VERIFICATION_ROLES] })
+    if (error) {
+      if (isSessionRejected(error)) {
+        return errorResponse(401, "UNAUTHORIZED", "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.")
+      }
+      return errorResponse(500, "INTERNAL_ERROR", "Không thể xác minh quyền quản trị lúc này. Vui lòng thử lại sau.")
+    }
+    if (data !== true) {
+      return errorResponse(
+        403,
+        "FORBIDDEN",
+        "Bạn không có quyền sử dụng công cụ xác minh pháp nhân tổ chức (yêu cầu quyền kiểm duyệt, tài chính hoặc quản trị)."
+      )
+    }
   } catch (error) {
     if (isSessionRejected(error)) {
       return errorResponse(401, "UNAUTHORIZED", "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.")
     }
     return errorResponse(500, "INTERNAL_ERROR", "Không thể xác minh quyền quản trị lúc này. Vui lòng thử lại sau.")
-  }
-  if (!allowed) {
-    return errorResponse(
-      403,
-      "FORBIDDEN",
-      "Bạn không có quyền sử dụng công cụ xác minh pháp nhân tổ chức (yêu cầu quyền kiểm duyệt, tài chính hoặc quản trị)."
-    )
   }
 
   // 4. Strict application/json Content-Type & preliminary Content-Length check
@@ -222,8 +275,7 @@ export async function POST(request: NextRequest) {
 
   const parsed = AdminOrgCheckRequestSchema.safeParse(rawJson.data)
   if (!parsed.success) {
-    const firstIssue = parsed.error.issues[0]?.message ?? "Dữ liệu xác minh tổ chức không hợp lệ."
-    return errorResponse(400, "INVALID_INPUT", firstIssue)
+    return errorResponse(400, "INVALID_INPUT", formatZodIssueVi(parsed.error.issues[0]))
   }
 
   const payload = parsed.data
@@ -240,34 +292,8 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const rate = await consumeAiRateLimit({
-      endpoint: RATE_LIMIT_ENDPOINT,
-      clientKey: deriveAdminRateLimitKey(session.user.id),
-      clientLimit: RATE_LIMIT_MAX_REQUESTS,
-      clientWindowSeconds: RATE_LIMIT_WINDOW_SECONDS,
-      globalDailyCap: GLOBAL_DAILY_CAP,
-      failClosedOnStoreError: true,
-    })
-
-    if (!rate.allowed) {
-      const retryAfterSeconds = Math.max(1, Math.ceil(rate.retryAfterSeconds))
-      if (rate.scope === "store_unavailable") {
-        return errorResponse(
-          503,
-          "SERVICE_UNAVAILABLE",
-          "Hệ thống kiểm soát lưu lượng đang tạm gián đoạn. Vui lòng thử lại sau ít phút.",
-          { retryAfterSeconds, headers: { "Retry-After": String(retryAfterSeconds) } }
-        )
-      }
-      const msg =
-        rate.scope === "global"
-          ? "Hệ thống đã đạt hạn mức xác minh pháp nhân tự động trong ngày. Vui lòng thử lại vào ngày mai."
-          : `Bạn đã dùng hết ${RATE_LIMIT_MAX_REQUESTS} lượt xác minh pháp nhân trong 1 giờ qua. Vui lòng thử lại sau ${retryAfterSeconds} giây.`
-      return errorResponse(429, "RATE_LIMITED", msg, {
-        retryAfterSeconds,
-        headers: { "Retry-After": String(retryAfterSeconds) },
-      })
-    }
+    const rate = await consumeAdminOrgCheckRateLimit(session.user.id)
+    if (!rate.allowed) return rate.response
 
     const token = generateDomainVerificationToken()
     return jsonResponse(
@@ -336,34 +362,8 @@ export async function POST(request: NextRequest) {
   }
 
   // 5. Fail-closed durable per-admin rate limit strictly BEFORE outbound VietQR / DNS calls
-  const rate = await consumeAiRateLimit({
-    endpoint: RATE_LIMIT_ENDPOINT,
-    clientKey: deriveAdminRateLimitKey(session.user.id),
-    clientLimit: RATE_LIMIT_MAX_REQUESTS,
-    clientWindowSeconds: RATE_LIMIT_WINDOW_SECONDS,
-    globalDailyCap: GLOBAL_DAILY_CAP,
-    failClosedOnStoreError: true,
-  })
-
-  if (!rate.allowed) {
-    const retryAfterSeconds = Math.max(1, Math.ceil(rate.retryAfterSeconds))
-    if (rate.scope === "store_unavailable") {
-      return errorResponse(
-        503,
-        "SERVICE_UNAVAILABLE",
-        "Hệ thống kiểm soát lưu lượng đang tạm gián đoạn. Vui lòng thử lại sau ít phút.",
-        { retryAfterSeconds, headers: { "Retry-After": String(retryAfterSeconds) } }
-      )
-    }
-    const msg =
-      rate.scope === "global"
-        ? "Hệ thống đã đạt hạn mức xác minh pháp nhân tự động trong ngày. Vui lòng thử lại vào ngày mai."
-        : `Bạn đã dùng hết ${RATE_LIMIT_MAX_REQUESTS} lượt xác minh pháp nhân trong 1 giờ qua. Vui lòng thử lại sau ${retryAfterSeconds} giây.`
-    return errorResponse(429, "RATE_LIMITED", msg, {
-      retryAfterSeconds,
-      headers: { "Retry-After": String(retryAfterSeconds) },
-    })
-  }
+  const rate = await consumeAdminOrgCheckRateLimit(session.user.id)
+  if (!rate.allowed) return rate.response
 
   // 6. Run Layer 1 (VietQR MST + legal-name cross-check) and/or Layer 2A (DNS TXT) in parallel
   try {

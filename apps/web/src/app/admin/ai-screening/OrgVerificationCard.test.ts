@@ -5,13 +5,17 @@
  * - Layer 1: VietQR MST lookup + Vietnamese legal-name cross-check badges
  *   (`exact`, `strong_match`, `partial_match`, `mismatch`) + degraded states.
  * - Layer 2A: CSPRNG DNS TXT token generation (`Tạo mã TXT mới`) with copyable
- *   `_give-verification.<domain>` instructions + live DNS TXT check states.
+ *   `_give-verification.<domain>` instructions, stale-instruction clearing on
+ *   domain edits, and live DNS TXT check states (`verified`, `not_found`,
+ *   `timeout`, `unavailable`).
  * - Layer 2B: DOSafe GPKD / Quyết định thành lập forgery screening upload,
- *   client-side file validation, verdict badges, and tamper region details.
+ *   client-side file validation, mid-flight file switch abort (prevents stale
+ *   verdict attribution), cancel focus restoration, verdict badges, and tamper
+ *   region details.
  * - DESIGN.md invariants: zero `.btn-primary` in `OrgVerificationCard`, zero
  *   nested `.card .card`, `min-h-11` targets, `<InfoTip>` progressive
- *   disclosure, `aria-live="polite"`, honest four-eyes moderation note, and
- *   semantic tokens only.
+ *   disclosure, single centralized `aria-live="polite"` status announcer,
+ *   honest four-eyes moderation note, and semantic tokens only.
  */
 import { readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
@@ -20,11 +24,7 @@ import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import {
-  buildOrgLicenseVerificationReport,
-  ORG_LICENSE_MAX_UPLOAD_BYTES,
-  ORG_VERIFICATION_DISCLAIMER_VI,
-} from "@/lib/org-verification"
+import { buildOrgLicenseVerificationReport, ORG_LICENSE_MAX_UPLOAD_BYTES } from "@/lib/org-verification"
 
 import { AiScreeningWorkbench } from "./AiScreeningWorkbench"
 import { OrgVerificationCard } from "./OrgVerificationCard"
@@ -99,12 +99,11 @@ describe("OrgVerificationCard (DOS/Give#1021)", () => {
     expect(card.textContent).toContain("Lớp 2A — Xác minh tên miền chính thức (DNS TXT)")
     expect(card.textContent).toContain("Lớp 2B — Kiểm tra giả mạo ảnh GPKD / Quyết định thành lập (DOSafe)")
     expect(card.textContent).toContain("kiểm duyệt 4 mắt")
-    expect(card.textContent).toContain(ORG_VERIFICATION_DISCLAIMER_VI)
 
     expect(card.querySelectorAll(".btn-primary")).toHaveLength(0)
     expect(card.querySelectorAll(".card .card")).toHaveLength(0)
-    expect(card.querySelectorAll('[data-slot="infotip"]').length).toBeGreaterThanOrEqual(5)
-    expect(card.querySelectorAll('[aria-live="polite"]').length).toBeGreaterThanOrEqual(3)
+    expect(card.querySelectorAll('[data-slot="infotip"]').length).toBeGreaterThanOrEqual(6)
+    expect(card.querySelectorAll('[aria-live="polite"]')).toHaveLength(1)
   })
 
   it("validates MST client-side and runs Layer 1 VietQR lookup + legal-name match badge rendering", async () => {
@@ -196,6 +195,17 @@ describe("OrgVerificationCard (DOS/Give#1021)", () => {
           limit: 60,
         })
       )
+      .mockResolvedValueOnce(
+        jsonRes({
+          ok: true,
+          action: "check",
+          taxLookup: { status: "not_found" },
+          domainVerification: null,
+          checkedAt: "2026-12-20T11:00:30.000Z",
+          remaining: 57,
+          limit: 60,
+        })
+      )
       .mockResolvedValueOnce(jsonRes({ ok: false, code: "RATE_LIMITED", error: "Quá giới hạn 60 lượt/giờ." }, 429))
 
     await act(async () => {
@@ -216,10 +226,17 @@ describe("OrgVerificationCard (DOS/Give#1021)", () => {
     await act(async () => {
       taxForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
     })
+    expect(container.querySelector('[data-org-tax-result="not_found"]')?.textContent).toContain(
+      "Không tìm thấy mã số thuế"
+    )
+
+    await act(async () => {
+      taxForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
     expect(container.querySelector("[data-org-tax-error]")?.textContent).toContain("Quá giới hạn 60 lượt/giờ.")
   })
 
-  it("runs Layer 2A token generation with copyable TXT instructions and live DNS TXT check", async () => {
+  it("runs Layer 2A token generation, clears stale TXT instructions on domain edit, and renders DNS TXT states", async () => {
     const mockFetch = vi
       .fn()
       .mockResolvedValueOnce(
@@ -266,6 +283,21 @@ describe("OrgVerificationCard (DOS/Give#1021)", () => {
           limit: 60,
         })
       )
+      .mockResolvedValueOnce(
+        jsonRes({
+          ok: true,
+          action: "check",
+          taxLookup: null,
+          domainVerification: {
+            status: "unavailable",
+            domain: "quyanhsang.org.vn",
+            txtHost: "_give-verification.quyanhsang.org.vn",
+          },
+          checkedAt: "2026-12-20T11:04:00.000Z",
+          remaining: 56,
+          limit: 60,
+        })
+      )
 
     await act(async () => {
       root.render(createElement(OrgVerificationCard, { fetchImpl: mockFetch as unknown as typeof fetch }))
@@ -295,11 +327,23 @@ describe("OrgVerificationCard (DOS/Give#1021)", () => {
     })
     expect(container.querySelector('[data-org-domain-result="verified"]')?.textContent).toContain("Đã xác minh")
 
-    // Re-submit -> not_found
+    // Re-submit -> not_found, then unavailable
     await act(async () => {
       domainForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
     })
     expect(container.querySelector('[data-org-domain-result="not_found"]')?.textContent).toContain("Chưa tìm thấy")
+
+    await act(async () => {
+      domainForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    expect(container.querySelector('[data-org-domain-result="unavailable"]')?.textContent).toContain("Lỗi DNS tạm thời")
+
+    // Editing domain to another org clears stale TXT instructions & previous DNS result
+    await act(async () => {
+      setInputValue(domainInput, "other-org.vn")
+    })
+    expect(container.querySelector("[data-org-generated-txt]")).toBeNull()
+    expect(container.querySelector("[data-org-domain-result]")).toBeNull()
   })
 
   it("validates GPKD file client-side and renders DOSafe warning with tamper regions and unavailable state", async () => {
@@ -358,27 +402,37 @@ describe("OrgVerificationCard (DOS/Give#1021)", () => {
     const fileInput = container.querySelector<HTMLInputElement>("#org-verify-license-file")!
     const licenseForm = fileInput.closest("form")!
 
-    // Submit without selecting a file
+    // Submit without selecting a file marks file input aria-invalid & describedby error
     await act(async () => {
       licenseForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
     })
     expect(container.querySelector("[data-org-license-error]")?.textContent).toContain("Vui lòng chọn ảnh GPKD")
+    expect(fileInput.getAttribute("aria-invalid")).toBe("true")
+    expect(fileInput.getAttribute("aria-describedby")).toContain("org-verify-license-error")
 
-    // Oversized file rejected client-side
+    // Oversized file and non-image MIME rejected client-side
     const hugeFile = new File([new Uint8Array(ORG_LICENSE_MAX_UPLOAD_BYTES + 1)], "huge.png", { type: "image/png" })
     await act(async () => {
       setFileInput(fileInput, hugeFile)
     })
     expect(container.querySelector("[data-org-license-error]")?.textContent).toContain("4 MB")
+
+    const pdfFile = new File([new Uint8Array([0x25, 0x50, 0x44, 0x46])], "doc.pdf", { type: "application/pdf" })
+    await act(async () => {
+      setFileInput(fileInput, pdfFile)
+    })
+    expect(container.querySelector("[data-org-license-error]")?.textContent).toContain("JPEG, PNG hoặc WebP")
     expect(mockFetch).not.toHaveBeenCalled()
 
-    // Valid PNG file uploads and renders warning + tamper regions
+    // Valid PNG file uploads and renders warning + tamper regions + filename
     const validFile = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], "gpkd.png", {
       type: "image/png",
     })
     await act(async () => {
       setFileInput(fileInput, validFile)
     })
+    expect(fileInput.getAttribute("aria-invalid")).toBeNull()
+
     await act(async () => {
       licenseForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
     })
@@ -388,6 +442,8 @@ describe("OrgVerificationCard (DOS/Give#1021)", () => {
     expect(url).toBe("/api/admin/org-verification/verify-license")
     expect(init.body).toBeInstanceOf(FormData)
 
+    const resultBox = container.querySelector('[data-org-license-result="warning"]')!
+    expect(resultBox.textContent).toContain("gpkd.png")
     expect(container.querySelector('[data-org-license-badge="warning"]')?.textContent).toContain(
       "Cảnh báo nghi vấn chỉnh sửa"
     )
@@ -401,6 +457,87 @@ describe("OrgVerificationCard (DOS/Give#1021)", () => {
     expect(container.querySelector('[data-org-license-badge="unavailable"]')?.textContent).toContain(
       "DOSafe tạm gián đoạn"
     )
+  })
+
+  it("aborts in-flight Layer 2B DOSafe request when selecting a new GPKD file so stale verdicts never render", async () => {
+    const passReport = buildOrgLicenseVerificationReport({
+      serviceStatus: "ok",
+      dosafe: {
+        verdict: "PASS",
+        finalScore: 0.03,
+        layerScores: { classical: 0.02 },
+        tamperRegions: [],
+        reasoningVi: "Ảnh hợp lệ.",
+        extractedHints: {
+          amountVnd: null,
+          dateVn: null,
+          bankHint: null,
+          accountLast4: null,
+          referenceCodes: [],
+        },
+        fieldChecks: {},
+        reasons: [],
+      },
+      checkedAtIso: "2026-12-20T11:05:00.000Z",
+    })
+
+    let resolveFirstFetch!: (res: Response) => void
+    let capturedSignal: AbortSignal | undefined
+    const mockFetch = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((resolve) => {
+          capturedSignal = init?.signal ?? undefined
+          resolveFirstFetch = resolve
+        })
+    )
+
+    await act(async () => {
+      root.render(createElement(OrgVerificationCard, { fetchImpl: mockFetch as unknown as typeof fetch }))
+    })
+
+    const fileInput = container.querySelector<HTMLInputElement>("#org-verify-license-file")!
+    const licenseForm = fileInput.closest("form")!
+
+    const legitFile = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], "legit.png", {
+      type: "image/png",
+    })
+    await act(async () => {
+      setFileInput(fileInput, legitFile)
+    })
+
+    // Start in-flight check for legit.png
+    await act(async () => {
+      licenseForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    expect(capturedSignal?.aborted).toBe(false)
+
+    // Switch to forged.png while legit.png is still in-flight
+    const forgedFile = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], "forged.png", {
+      type: "image/png",
+    })
+    await act(async () => {
+      setFileInput(fileInput, forgedFile)
+    })
+
+    // In-flight request must be aborted immediately
+    expect(capturedSignal?.aborted).toBe(true)
+
+    // Even if the stale promise resolves later, legit.png's PASS report must NEVER render under forged.png
+    await act(async () => {
+      resolveFirstFetch(
+        jsonRes({
+          ok: true,
+          report: passReport,
+          checkedAt: passReport.checkedAtIso,
+          remaining: 29,
+          limit: 30,
+        })
+      )
+      await Promise.resolve()
+    })
+
+    expect(container.querySelector("[data-org-license-result]")).toBeNull()
+    expect(container.querySelector("[data-org-selected-license]")?.textContent).toContain("forged.png")
   })
 
   it("integrates into AiScreeningWorkbench Tab 2 while preserving max 1 primary button and zero nested cards", async () => {

@@ -317,13 +317,22 @@ function DomainVerificationResultPanel({ result }: { result: DomainVerificationR
   )
 }
 
-function LicenseVerificationResultPanel({ report }: { report: OrgLicenseVerificationReport }) {
+function LicenseVerificationResultPanel({
+  report,
+  checkedFilename,
+}: {
+  report: OrgLicenseVerificationReport
+  checkedFilename: string | null
+}) {
   return (
     <div className="space-y-4 rounded-md bg-surface p-4" data-org-license-result={report.overallStatus}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-2 text-sm font-semibold text-fg">
           <ShieldIcon width={16} height={16} className="shrink-0 text-primary" aria-hidden />
-          <span>Kết quả sàng lọc ảnh GPKD / QĐTL qua DOSafe</span>
+          <span>
+            Kết quả sàng lọc ảnh GPKD / QĐTL qua DOSafe
+            {checkedFilename ? ` (${checkedFilename})` : ""}
+          </span>
         </p>
         <Badge
           tone={report.tone}
@@ -370,8 +379,8 @@ function LicenseVerificationResultPanel({ report }: { report: OrgLicenseVerifica
       </ul>
 
       {report.dosafe && (
-        <details className="border-t border-border pt-3" data-org-license-technical-details>
-          <summary className="cursor-pointer text-sm font-medium text-fg select-none">
+        <details className="border-t border-border pt-2" data-org-license-technical-details>
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-fg select-none">
             Xem chi tiết phân tích kỹ thuật DOSafe
           </summary>
           <div className="mt-3 space-y-3 text-sm">
@@ -469,12 +478,14 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
   const [licenseChecking, setLicenseChecking] = useState(false)
   const [licenseError, setLicenseError] = useState<string | null>(null)
   const [licenseReport, setLicenseReport] = useState<OrgLicenseVerificationReport | null>(null)
+  const [checkedLicenseFilename, setCheckedLicenseFilename] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const licenseSubmitBtnRef = useRef<HTMLButtonElement>(null)
   const previewUrlRef = useRef<string | null>(null)
   const licenseAbortRef = useRef<AbortController | null>(null)
   const licenseSeqRef = useRef(0)
 
-  // Shared polite status announcer
+  // Single centralized polite status announcer (avoids duplicate screen-reader speech with role="alert")
   const [statusAnnouncement, setStatusAnnouncement] = useState("")
 
   const revokePreview = useCallback(() => {
@@ -509,9 +520,7 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
 
     const normalized = normalizeVietnameseTaxCode(taxId)
     if (!normalized) {
-      const msg = "Mã số thuế không hợp lệ (cần đúng 10 chữ số hoặc 13 chữ số dạng 0123456789-001)."
-      setTaxIdError(msg)
-      setStatusAnnouncement(msg)
+      setTaxIdError("Mã số thuế không hợp lệ (cần đúng 10 chữ số hoặc 13 chữ số dạng 0123456789-001).")
       taxInputRef.current?.focus()
       return
     }
@@ -548,17 +557,15 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
       if (reqId !== taxSeqRef.current || controller.signal.aborted) return
 
       if (!res.ok) {
-        const msg = extractApiError(rawBody, res.status, "Không thể tra cứu mã số thuế lúc này. Vui lòng thử lại sau.")
-        setTaxApiError(msg)
-        setStatusAnnouncement(msg)
+        setTaxApiError(
+          extractApiError(rawBody, res.status, "Không thể tra cứu mã số thuế lúc này. Vui lòng thử lại sau.")
+        )
         return
       }
 
       const parsed = CheckResponseSchema.safeParse(rawBody)
       if (!parsed.success || !parsed.data.taxLookup) {
-        const msg = "Phản hồi tra cứu MST không đúng định dạng. Vui lòng thử lại."
-        setTaxApiError(msg)
-        setStatusAnnouncement(msg)
+        setTaxApiError("Phản hồi tra cứu MST không đúng định dạng. Vui lòng thử lại.")
         return
       }
 
@@ -570,9 +577,7 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
       )
     } catch (error: unknown) {
       if (reqId !== taxSeqRef.current || controller.signal.aborted || isAbortError(error)) return
-      const msg = "Không thể kết nối máy chủ xác minh MST. Vui lòng thử lại sau."
-      setTaxApiError(msg)
-      setStatusAnnouncement(msg)
+      setTaxApiError("Không thể kết nối máy chủ xác minh MST. Vui lòng thử lại sau.")
     } finally {
       if (reqId === taxSeqRef.current) {
         setTaxLoading(false)
@@ -588,9 +593,7 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
     const normalizedDomain = normalizeOfficialDomain(domain)
     const txtHost = normalizedDomain ? buildDomainVerificationTxtHost(normalizedDomain) : null
     if (!normalizedDomain || !txtHost) {
-      const msg = "Tên miền chính thức không hợp lệ (ví dụ: to-chuc.vn, không gồm https:// hay đường dẫn)."
-      setDomainError(msg)
-      setStatusAnnouncement(msg)
+      setDomainError("Tên miền chính thức không hợp lệ (ví dụ: to-chuc.vn, không gồm https:// hay đường dẫn).")
       domainInputRef.current?.focus()
       return
     }
@@ -627,17 +630,13 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
       if (reqId !== domainSeqRef.current || controller.signal.aborted) return
 
       if (!res.ok) {
-        const msg = extractApiError(rawBody, res.status, "Không thể tạo mã DNS TXT lúc này. Vui lòng thử lại.")
-        setDomainApiError(msg)
-        setStatusAnnouncement(msg)
+        setDomainApiError(extractApiError(rawBody, res.status, "Không thể tạo mã DNS TXT lúc này. Vui lòng thử lại."))
         return
       }
 
       const parsed = GenerateTokenResponseSchema.safeParse(rawBody)
       if (!parsed.success) {
-        const msg = "Phản hồi tạo mã DNS TXT không đúng định dạng. Vui lòng thử lại."
-        setDomainApiError(msg)
-        setStatusAnnouncement(msg)
+        setDomainApiError("Phản hồi tạo mã DNS TXT không đúng định dạng. Vui lòng thử lại.")
         return
       }
 
@@ -647,9 +646,7 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
       setStatusAnnouncement(`Đã tạo mã xác minh DNS TXT mới cho tên miền ${parsed.data.domain}.`)
     } catch (error: unknown) {
       if (reqId !== domainSeqRef.current || controller.signal.aborted || isAbortError(error)) return
-      const msg = "Không thể kết nối máy chủ tạo mã DNS TXT. Vui lòng thử lại sau."
-      setDomainApiError(msg)
-      setStatusAnnouncement(msg)
+      setDomainApiError("Không thể kết nối máy chủ tạo mã DNS TXT. Vui lòng thử lại sau.")
     } finally {
       if (reqId === domainSeqRef.current) {
         setTokenGenerating(false)
@@ -666,18 +663,16 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
     const normalizedDomain = normalizeOfficialDomain(domain)
     const txtHost = normalizedDomain ? buildDomainVerificationTxtHost(normalizedDomain) : null
     if (!normalizedDomain || !txtHost) {
-      const msg = "Tên miền chính thức không hợp lệ (ví dụ: to-chuc.vn, không gồm https:// hay đường dẫn)."
-      setDomainError(msg)
-      setStatusAnnouncement(msg)
+      setDomainError("Tên miền chính thức không hợp lệ (ví dụ: to-chuc.vn, không gồm https:// hay đường dẫn).")
       domainInputRef.current?.focus()
       return
     }
 
     const trimmedToken = expectedDomainToken.trim()
     if (!isValidDomainVerificationToken(trimmedToken)) {
-      const msg = "Mã xác minh DNS TXT cần đúng định dạng give-verify-<32 ký tự hex>. Bấm Tạo mã TXT mới nếu chưa có."
-      setTokenError(msg)
-      setStatusAnnouncement(msg)
+      setTokenError(
+        "Mã xác minh DNS TXT cần đúng định dạng give-verify-<32 ký tự hex>. Bấm Tạo mã TXT mới nếu chưa có."
+      )
       tokenInputRef.current?.focus()
       return
     }
@@ -715,17 +710,13 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
       if (reqId !== domainSeqRef.current || controller.signal.aborted) return
 
       if (!res.ok) {
-        const msg = extractApiError(rawBody, res.status, "Không thể kiểm tra bản ghi DNS TXT lúc này.")
-        setDomainApiError(msg)
-        setStatusAnnouncement(msg)
+        setDomainApiError(extractApiError(rawBody, res.status, "Không thể kiểm tra bản ghi DNS TXT lúc này."))
         return
       }
 
       const parsed = CheckResponseSchema.safeParse(rawBody)
       if (!parsed.success || !parsed.data.domainVerification) {
-        const msg = "Phản hồi kiểm tra DNS TXT không đúng định dạng. Vui lòng thử lại."
-        setDomainApiError(msg)
-        setStatusAnnouncement(msg)
+        setDomainApiError("Phản hồi kiểm tra DNS TXT không đúng định dạng. Vui lòng thử lại.")
         return
       }
 
@@ -737,9 +728,7 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
       )
     } catch (error: unknown) {
       if (reqId !== domainSeqRef.current || controller.signal.aborted || isAbortError(error)) return
-      const msg = "Không thể kết nối máy chủ kiểm tra DNS TXT. Vui lòng thử lại sau."
-      setDomainApiError(msg)
-      setStatusAnnouncement(msg)
+      setDomainApiError("Không thể kết nối máy chủ kiểm tra DNS TXT. Vui lòng thử lại sau.")
     } finally {
       if (reqId === domainSeqRef.current) {
         setDomainChecking(false)
@@ -752,8 +741,18 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
   const handleSelectLicenseFile = useCallback(
     (file: File | null) => {
       if (!file) return
+
+      // Cancel any in-flight Layer 2B check immediately so a stale verdict can NEVER render for a newly selected file.
+      if (licenseAbortRef.current) {
+        licenseSeqRef.current += 1
+        licenseAbortRef.current.abort()
+        licenseAbortRef.current = null
+        setLicenseChecking(false)
+      }
+
       setLicenseError(null)
       setLicenseReport(null)
+      setCheckedLicenseFilename(null)
 
       const clearSelection = () => {
         revokePreview()
@@ -764,23 +763,17 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
 
       if (file.size <= 0) {
         clearSelection()
-        const msg = "Tệp ảnh giấy phép trống (0 byte). Vui lòng chọn ảnh hợp lệ."
-        setLicenseError(msg)
-        setStatusAnnouncement(msg)
+        setLicenseError("Tệp ảnh giấy phép trống (0 byte). Vui lòng chọn ảnh hợp lệ.")
         return
       }
       if (file.size > ORG_LICENSE_MAX_UPLOAD_BYTES) {
         clearSelection()
-        const msg = "Ảnh giấy phép vượt quá giới hạn tối đa 4 MB. Vui lòng nén hoặc chụp gọn ảnh rồi thử lại."
-        setLicenseError(msg)
-        setStatusAnnouncement(msg)
+        setLicenseError("Ảnh giấy phép vượt quá giới hạn tối đa 4 MB. Vui lòng nén hoặc chụp gọn ảnh rồi thử lại.")
         return
       }
       if (file.type && !ALLOWED_LICENSE_MIMES.has(file.type.toLowerCase())) {
         clearSelection()
-        const msg = "Chỉ hỗ trợ ảnh giấy phép định dạng JPEG, PNG hoặc WebP."
-        setLicenseError(msg)
-        setStatusAnnouncement(msg)
+        setLicenseError("Chỉ hỗ trợ ảnh giấy phép định dạng JPEG, PNG hoặc WebP.")
         return
       }
 
@@ -832,6 +825,7 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
     licenseAbortRef.current = null
     setLicenseChecking(false)
     setStatusAnnouncement("Đã hủy kiểm tra ảnh giấy phép qua DOSafe.")
+    licenseSubmitBtnRef.current?.focus()
   }
 
   const handleLicenseSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -839,9 +833,9 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
     if (licenseChecking) return
 
     if (!selectedFile) {
-      const msg = "Vui lòng chọn ảnh GPKD hoặc Quyết định thành lập (JPEG, PNG hoặc WebP ≤ 4 MB) trước khi kiểm tra."
-      setLicenseError(msg)
-      setStatusAnnouncement(msg)
+      setLicenseError(
+        "Vui lòng chọn ảnh GPKD hoặc Quyết định thành lập (JPEG, PNG hoặc WebP ≤ 4 MB) trước khi kiểm tra."
+      )
       fileInputRef.current?.focus()
       return
     }
@@ -850,20 +844,15 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
     const reqId = ++licenseSeqRef.current
     const controller = new AbortController()
     licenseAbortRef.current = controller
+    const submittedFilename = selectedFile.name
 
     setLicenseError(null)
     setLicenseReport(null)
+    setCheckedLicenseFilename(null)
     setLicenseChecking(true)
 
     const formData = new FormData()
     formData.append("file", selectedFile, selectedFile.name)
-    if (declaredLegalName.trim()) {
-      formData.append("declaredLegalName", declaredLegalName.trim())
-    }
-    const normalizedTax = normalizeVietnameseTaxCode(taxId)
-    if (normalizedTax) {
-      formData.append("taxId", normalizedTax)
-    }
 
     try {
       const res = await activeFetch("/api/admin/org-verification/verify-license", {
@@ -882,31 +871,28 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
       if (reqId !== licenseSeqRef.current || controller.signal.aborted) return
 
       if (!res.ok) {
-        const msg = extractApiError(
-          rawBody,
-          res.status,
-          "Không thể kiểm tra ảnh giấy phép lúc này. Vui lòng đối chiếu trực tiếp bản gốc."
+        setLicenseError(
+          extractApiError(
+            rawBody,
+            res.status,
+            "Không thể kiểm tra ảnh giấy phép lúc này. Vui lòng đối chiếu trực tiếp bản gốc."
+          )
         )
-        setLicenseError(msg)
-        setStatusAnnouncement(msg)
         return
       }
 
       const parsed = VerifyLicenseResponseSchema.safeParse(rawBody)
       if (!parsed.success) {
-        const msg = "Phản hồi kiểm tra ảnh giấy phép không đúng định dạng. Vui lòng thử lại."
-        setLicenseError(msg)
-        setStatusAnnouncement(msg)
+        setLicenseError("Phản hồi kiểm tra ảnh giấy phép không đúng định dạng. Vui lòng thử lại.")
         return
       }
 
+      setCheckedLicenseFilename(submittedFilename)
       setLicenseReport(parsed.data.report)
       setStatusAnnouncement(`Hoàn tất kiểm tra ảnh GPKD qua DOSafe: ${parsed.data.report.badgeLabelVi}.`)
     } catch (error: unknown) {
       if (reqId !== licenseSeqRef.current || controller.signal.aborted || isAbortError(error)) return
-      const msg = "Không thể kết nối máy chủ sàng lọc ảnh giấy phép DOSafe. Vui lòng thử lại sau."
-      setLicenseError(msg)
-      setStatusAnnouncement(msg)
+      setLicenseError("Không thể kết nối máy chủ sàng lọc ảnh giấy phép DOSafe. Vui lòng thử lại sau.")
     } finally {
       if (reqId === licenseSeqRef.current) {
         setLicenseChecking(false)
@@ -914,6 +900,14 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
       }
     }
   }
+
+  const licenseDescribedBy = [
+    "org-verify-license-hint",
+    "org-verify-license-info",
+    licenseError ? "org-verify-license-error" : null,
+  ]
+    .filter(Boolean)
+    .join(" ")
 
   return (
     <section aria-labelledby={headingId} className="space-y-6 card p-4 sm:p-6" data-org-verification-card>
@@ -1010,7 +1004,7 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
           </div>
         </form>
 
-        <div aria-live="polite" className="max-w-160 space-y-3">
+        <div className="max-w-160 space-y-3">
           {taxApiError && (
             <Callout tone="danger" role="alert" data-org-tax-error>
               <p className="text-sm">{taxApiError}</p>
@@ -1058,8 +1052,21 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
                 maxLength={253}
                 value={domain}
                 onChange={(event) => {
-                  setDomain(event.target.value)
+                  const nextValue = event.target.value
+                  setDomain(nextValue)
                   if (domainError) setDomainError(null)
+                  if (domainAbortRef.current) {
+                    domainSeqRef.current += 1
+                    domainAbortRef.current.abort()
+                    domainAbortRef.current = null
+                    setTokenGenerating(false)
+                    setDomainChecking(false)
+                  }
+                  const normalizedNext = normalizeOfficialDomain(nextValue)
+                  if (generatedTxt && normalizedNext !== generatedTxt.domain) {
+                    setGeneratedTxt(null)
+                  }
+                  setDomainResult(null)
                 }}
                 aria-describedby="org-verify-domain-hint"
                 placeholder="Ví dụ: quyanhsang.org.vn"
@@ -1088,8 +1095,13 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
                 maxLength={128}
                 value={expectedDomainToken}
                 onChange={(event) => {
-                  setExpectedDomainToken(event.target.value)
+                  const nextToken = event.target.value
+                  setExpectedDomainToken(nextToken)
                   if (tokenError) setTokenError(null)
+                  if (generatedTxt && nextToken.trim() !== generatedTxt.token) {
+                    setGeneratedTxt(null)
+                  }
+                  setDomainResult(null)
                 }}
                 aria-describedby="org-verify-domain-token-hint"
                 placeholder="give-verify-..."
@@ -1143,7 +1155,7 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
           </div>
         )}
 
-        <div aria-live="polite" className="max-w-160 space-y-3">
+        <div className="max-w-160 space-y-3">
           {domainApiError && (
             <Callout tone="danger" role="alert" data-org-domain-error>
               <p className="text-sm">{domainApiError}</p>
@@ -1173,7 +1185,11 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
               <label htmlFor="org-verify-license-file" className="label mb-0">
                 Ảnh GPKD / Quyết định thành lập
               </label>
-              <InfoTip label="Cách DOSafe kiểm tra tính toàn vẹn ảnh giấy phép" variant="info">
+              <InfoTip
+                id="org-verify-license-info"
+                label="Cách DOSafe kiểm tra tính toàn vẹn ảnh giấy phép"
+                variant="info"
+              >
                 Ảnh được xác thực định dạng theo magic bytes trong bộ nhớ, gửi sàng lọc chỉnh sửa qua DOSafe với tên tệp
                 chuẩn hóa và không lưu bản gốc lên máy chủ ($0 chi phí AI Gateway).
               </InfoTip>
@@ -1186,7 +1202,7 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
               onDragLeave={handleLicenseDragLeave}
               onDrop={handleLicenseDrop}
               className={cn(
-                "rounded-md p-4 transition-colors duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary motion-reduce:transition-none sm:p-5",
+                "rounded-md p-4 transition-colors duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary motion-reduce:transition-none sm:p-6",
                 isDragging ? "bg-primary-soft" : "bg-surface"
               )}
             >
@@ -1197,7 +1213,8 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 className="sr-only"
-                aria-describedby="org-verify-license-hint"
+                aria-invalid={licenseError ? true : undefined}
+                aria-describedby={licenseDescribedBy}
                 onChange={handleLicenseFileChange}
               />
 
@@ -1237,13 +1254,14 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
 
           <div className="flex flex-wrap items-center gap-3">
             <Button
+              ref={licenseSubmitBtnRef}
               type="submit"
               variant="secondary"
               className="min-h-11"
               disabled={licenseChecking}
               data-org-verify-license-btn
             >
-              <SparkIcon width={16} height={16} aria-hidden />
+              <SparkIcon width={20} height={20} aria-hidden />
               <span>{licenseChecking ? "Đang kiểm tra ảnh GPKD qua DOSafe…" : "Kiểm tra ảnh GPKD qua DOSafe"}</span>
             </Button>
 
@@ -1255,13 +1273,15 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
           </div>
         </form>
 
-        <div aria-live="polite" className="max-w-160 space-y-3">
+        <div className="max-w-160 space-y-3">
           {licenseError && (
-            <Callout tone="danger" role="alert" data-org-license-error>
+            <Callout id="org-verify-license-error" tone="danger" role="alert" data-org-license-error>
               <p className="text-sm">{licenseError}</p>
             </Callout>
           )}
-          {licenseReport && <LicenseVerificationResultPanel report={licenseReport} />}
+          {licenseReport && (
+            <LicenseVerificationResultPanel report={licenseReport} checkedFilename={checkedLicenseFilename} />
+          )}
         </div>
       </div>
 
@@ -1270,7 +1290,7 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
         <p className="max-w-[68ch] text-sm text-muted">
           <strong className="font-semibold text-fg">Lưu ý kiểm duyệt 4 mắt: </strong>
           Các lớp xác minh tự động trên chỉ hỗ trợ quy trình rà soát 4 mắt (four-eyes), không tự động phê duyệt hay thay
-          thế xác nhận thủ công của nhân sự kiểm duyệt. {ORG_VERIFICATION_DISCLAIMER_VI}
+          thế đối chiếu bản gốc và xác nhận cuối cùng của nhân sự kiểm duyệt.
         </p>
       </div>
 
