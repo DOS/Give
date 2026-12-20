@@ -55,10 +55,12 @@ export function AdminAccountsWorkbench({
   workbench,
   filteredItems,
   filters,
+  canModerate = true,
 }: {
   workbench: AdminAccountsWorkbenchData
   filteredItems: readonly AdminAccountWorkbenchItem[]
   filters: AdminAccountsFilters
+  canModerate?: boolean
 }) {
   const { summary } = workbench
   const hasFilters = hasActiveAdminAccountsFilters(filters)
@@ -265,7 +267,7 @@ export function AdminAccountsWorkbench({
               ) : (
                 <ItemList>
                   {pendingFiltered.map((item) => (
-                    <AccountGovernanceCard key={item.account.id} item={item} />
+                    <AccountGovernanceCard key={item.account.id} item={item} canModerate={canModerate} />
                   ))}
                 </ItemList>
               )}
@@ -285,7 +287,7 @@ export function AdminAccountsWorkbench({
               ) : (
                 <ItemList>
                   {reviewedFiltered.map((item) => (
-                    <AccountGovernanceCard key={item.account.id} item={item} />
+                    <AccountGovernanceCard key={item.account.id} item={item} canModerate={canModerate} />
                   ))}
                 </ItemList>
               )}

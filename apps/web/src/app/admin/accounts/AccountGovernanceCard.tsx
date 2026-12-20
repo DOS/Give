@@ -22,7 +22,13 @@ const COUNT = new Intl.NumberFormat("vi-VN")
  * four-eyes `own` guard and all `reviewAccount` server action forms
  * (`verified`, `rejected`/`disabled`, `pending` reopen).
  */
-export function AccountGovernanceCard({ item }: { item: AdminAccountWorkbenchItem }) {
+export function AccountGovernanceCard({
+  item,
+  canModerate = true,
+}: {
+  item: AdminAccountWorkbenchItem
+  canModerate?: boolean
+}) {
   const { account, bank, nameMatches, holder, boundCampaign, options, own, isPending } = item
   const organizer = account.organizer
   const status = account.verification_status
@@ -60,6 +66,8 @@ export function AccountGovernanceCard({ item }: { item: AdminAccountWorkbenchIte
 
       {status === "pending" && (
         <div
+          role="group"
+          aria-label="Điều kiện đối chiếu xác minh"
           data-verification-checklist
           className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-surface px-4 py-3 text-sm text-fg"
         >
@@ -176,18 +184,23 @@ export function AccountGovernanceCard({ item }: { item: AdminAccountWorkbenchIte
           {status === "pending" && options.verifyBlocked && (
             <Callout tone="warning" className="sm:col-span-full">
               <p>Chưa xác minh được: {options.verifyBlocked}</p>
-              {organizerNotVerified && (
-                <div>
-                  <ButtonLink href="/admin#organizers" variant="secondary" size="sm" className="min-h-11">
-                    Mở hồ sơ người tổ chức để duyệt →
-                  </ButtonLink>
-                </div>
-              )}
+              {organizerNotVerified &&
+                (canModerate ? (
+                  <div>
+                    <ButtonLink href="/admin#organizers" variant="secondary" size="sm" className="min-h-11">
+                      Mở hồ sơ người tổ chức để duyệt →
+                    </ButtonLink>
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted">
+                    Cần kiểm duyệt viên hoặc quản trị viên duyệt hồ sơ người tổ chức trước.
+                  </p>
+                ))}
             </Callout>
           )}
           {status === "pending" && !options.verifyBlocked && (
             <details className="group" data-account-action="verify">
-              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-primary hover:underline [&::-webkit-details-marker]:hidden">
+              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-primary underline-offset-[0.2em] hover:underline [&::-webkit-details-marker]:hidden">
                 <ChevronDownIcon
                   width={20}
                   height={20}
@@ -228,7 +241,7 @@ export function AccountGovernanceCard({ item }: { item: AdminAccountWorkbenchIte
           )}
           {options.close && (
             <details className="group" data-account-action={options.close}>
-              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-danger hover:underline [&::-webkit-details-marker]:hidden">
+              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-danger underline-offset-[0.2em] hover:underline [&::-webkit-details-marker]:hidden">
                 <ChevronDownIcon
                   width={20}
                   height={20}

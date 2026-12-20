@@ -79,7 +79,7 @@ export function AdminNav({ groups }: { groups: readonly AdminNavGroup[] }) {
                           aria-current={current ? "page" : undefined}
                           data-empty-queue={isZeroQueue ? "true" : undefined}
                           className={clsx(
-                            "flex min-h-11 items-center justify-between gap-2 rounded px-3 text-base transition-colors duration-150",
+                            "flex min-h-11 items-center justify-between gap-2 rounded px-3 text-base transition-colors duration-150 motion-reduce:transition-none",
                             "outline-none focus:outline-none",
                             "focus-visible:outline-solid",
                             "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary",

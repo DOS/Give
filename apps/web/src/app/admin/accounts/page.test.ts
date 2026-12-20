@@ -409,6 +409,39 @@ describe("AdminAccountsPage (/admin/accounts, DOS/Give#466)", () => {
     expect(html).not.toContain("Kiểm tra bốn mắt")
     expect(html).not.toContain("Sẵn sàng xác minh</span>")
     expect(html).toContain("Chờ 5 ngày")
+
+    // Finance-only staff (no moderation role) does NOT get a redirect-bouncing /admin#organizers link
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") {
+        const roles = (op(call, "args")?.[0] as { p_roles?: readonly string[] } | undefined)?.p_roles ?? []
+        return { data: roles.includes("finance") }
+      }
+      if (call.target === "receiving_accounts") {
+        const eqArgs = op(call, "eq")
+        if (eqArgs && eqArgs[0] === "verification_status" && eqArgs[1] === "pending") {
+          return {
+            data: [
+              {
+                ...PENDING_FIXTURES[0]!,
+                id: ACC_READY,
+                created_at: recentIso,
+                updated_at: recentIso,
+                organizer: {
+                  ...PENDING_FIXTURES[0]!.organizer!,
+                  verification_status: "unverified",
+                },
+              },
+            ],
+          }
+        }
+        return { data: [] }
+      }
+      return { data: [] }
+    }
+
+    const financeOnly = await renderPage()
+    expect(financeOnly.doc.querySelector('a[href="/admin#organizers"]')).toBeNull()
+    expect(financeOnly.html).toContain("Cần kiểm duyệt viên hoặc quản trị viên duyệt hồ sơ người tổ chức trước.")
   })
 
   it("auto-opens advanced filters when secondary filters are active or totalCount > 5, and removes duplicate reset button inside form (DOS/Give#1026)", async () => {
