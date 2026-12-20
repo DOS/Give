@@ -337,6 +337,7 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
       "Không công khai. Kiểm duyệt viên dùng để liên hệ khi cần."
     )
     expect(doc.querySelector("#organizer_reverify_hint")).toBeNull()
+    expect(doc.querySelector("[data-mst-lookup-panel]")).toBeNull()
     const budgetLink = doc.querySelector('a[href="/du-toan"]')
     expect(budgetLink).not.toBeNull()
     expect(budgetLink?.textContent).toContain("Lập dự toán")
@@ -449,6 +450,11 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
       expect(doc.querySelector("#phone")?.getAttribute("maxlength")).toBe("20")
       expect(doc.querySelector("#phone")?.getAttribute("aria-describedby")).toBe("phone_hint")
       expect(Boolean(doc.querySelector("#organizer_reverify_hint"))).toBe(warns)
+      const mstPanel = doc.querySelector("[data-mst-lookup-panel]")
+      expect(mstPanel).not.toBeNull()
+      expect(mstPanel?.className).toContain("noscript:hidden")
+      expect(mstPanel?.querySelectorAll(".card")).toHaveLength(0)
+      expect(doc.querySelector("#org_tax_code_info")?.getAttribute("data-slot")).toBe("infotip-popover")
 
       const templateGroup = doc.querySelector('[role="radiogroup"]')
       expect(templateGroup).not.toBeNull()
