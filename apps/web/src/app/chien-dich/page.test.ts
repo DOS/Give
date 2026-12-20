@@ -596,7 +596,7 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
         ])
         expect(sampleCards.every((c) => c.parentElement === sampleGrid)).toBe(true)
         expect(sampleCards.every((c) => c.className.split(/\s+/).includes("grid-rows-subgrid"))).toBe(true)
-        expect(sampleCards.every((c) => c.querySelector('a[href^="/trai-nghiem?du-an="]') !== null)).toBe(true)
+        expect(sampleCards.every((c) => c.querySelector('a[href^="/trai-nghiem/"]') !== null)).toBe(true)
         expect(sampleCards.every((c) => c.querySelector("h3 a")?.textContent.trim().endsWith("(Dự án mẫu)"))).toBe(true)
         sampleCards.forEach((card, index) => {
           const slug = card.getAttribute("data-sample-card")!

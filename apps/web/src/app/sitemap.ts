@@ -11,6 +11,7 @@ import {
   type Db,
 } from "@/lib/campaigns"
 import { isValidCategorySlug } from "@/lib/category-hubs"
+import { demoCampaignHref, SAMPLE_CAMPAIGN_CARDS } from "@/lib/demo-campaign-cards"
 import { isNavigableOrganizerHandle } from "@/lib/organizer-handle"
 import { SLUG_PATTERN } from "@/lib/slug"
 import { dbAs } from "@/lib/supabase"
@@ -112,11 +113,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly",
       priority: 0.8,
     },
-    {
-      url: `${origin}/trai-nghiem`,
-      changeFrequency: "weekly",
+    ...SAMPLE_CAMPAIGN_CARDS.map((card) => ({
+      url: `${origin}${demoCampaignHref(card.overview.slug)}`,
+      changeFrequency: "weekly" as const,
       priority: 0.8,
-    },
+    })),
     {
       url: `${origin}/kiem-tra-sao-ke`,
       changeFrequency: "weekly",

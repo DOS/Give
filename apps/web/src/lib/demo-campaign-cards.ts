@@ -122,7 +122,7 @@ export const SAMPLE_CAMPAIGN_CARDS: readonly DemoCampaignCardDataset[] = [
 ] as const
 
 export function demoCampaignHref(slug: DemoProjectSlug): string {
-  return `/trai-nghiem?du-an=${encodeURIComponent(slug)}`
+  return `/trai-nghiem/${encodeURIComponent(slug)}`
 }
 
 export interface SampleCampaignCardFilter {
