@@ -672,10 +672,10 @@ export async function runDisbursementReceiptAiCheck(
   if (forgeryCall.status === "rate_limited") {
     return {
       ok: false,
-      status: 429,
-      code: "RATE_LIMITED",
+      status: 503,
+      code: "AI_UNAVAILABLE",
       error:
-        "Hệ thống kiểm tra chứng từ DOSafe đang tạm quá tải. Vui lòng thử lại sau ít phút; công cụ che thông tin cá nhân trên trình duyệt vẫn luôn sẵn sàng.",
+        "Dịch vụ xác thực chứng từ DOSafe đang tạm quá tải. Vui lòng thử lại sau ít phút; công cụ che thông tin cá nhân trên trình duyệt vẫn luôn sẵn sàng.",
       retryAfterSeconds: 60,
     }
   }

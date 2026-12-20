@@ -203,6 +203,60 @@ describe("evaluateReceiptValidity", () => {
     expect(large.overallStatus).toBe("warning")
     expect(large.tone).toBe("danger")
     expect(large.checks.find((c) => c.key === "amount")?.status).toBe("fail")
+
+    // Fixed absolute tolerance only (<= 50,000 VND): a 10,000,000 VND mismatch on a 1B VND
+    // disbursement (1%) MUST fail instead of slipping through as warn
+    const billionDosafe = parseDosafeDocForgeryResponse({
+      verdict: "PASS",
+      final_score: 0.05,
+      extracted_fields: { amount: "990000000" },
+    })!
+    const billionMismatch = evaluateReceiptValidity({
+      serviceStatus: "ok",
+      dosafe: billionDosafe,
+      expectedAmountVnd: "1000000000",
+      nowMs: FIXED_NOW_MS,
+    })
+    expect(billionMismatch.overallStatus).toBe("warning")
+    expect(billionMismatch.tone).toBe("danger")
+    expect(billionMismatch.checks.find((c) => c.key === "amount")?.status).toBe("fail")
+  })
+
+  it("downgrades PASS to needs_review when requested cross-checks cannot be extracted (fail-closed)", () => {
+    const emptyExtractDosafe = parseDosafeDocForgeryResponse({
+      verdict: "PASS",
+      final_score: 0.05,
+      extracted_fields: {},
+    })!
+
+    const report = evaluateReceiptValidity({
+      serviceStatus: "ok",
+      dosafe: emptyExtractDosafe,
+      expectedAmountVnd: "5000000",
+      expectedDateIso: "2026-12-20",
+      expectedBankBin: "970436",
+      expectedAccountNumber: "0011001234567",
+      expectedReferenceCode: "GV99887766",
+      nowMs: FIXED_NOW_MS,
+    })
+
+    expect(report.overallStatus).toBe("needs_review")
+    expect(report.tone).toBe("warning")
+    expect(report.badgeLabelVi).toBe("Cần kiểm tra kỹ")
+    expect(report.checks.find((c) => c.key === "amount")?.status).toBe("unknown")
+    expect(report.checks.find((c) => c.key === "date")?.status).toBe("unknown")
+    expect(report.checks.find((c) => c.key === "bank_account")?.status).toBe("unknown")
+    expect(report.checks.find((c) => c.key === "reference_code")?.status).toBe("unknown")
+    expect(report.summaryVi).not.toContain("đều nhất quán")
+
+    // When NO cross-checks were requested, PASS without extracted fields stays verified
+    const authenticityOnly = evaluateReceiptValidity({
+      serviceStatus: "ok",
+      dosafe: emptyExtractDosafe,
+      nowMs: FIXED_NOW_MS,
+    })
+    expect(authenticityOnly.overallStatus).toBe("verified")
+    expect(authenticityOnly.tone).toBe("brand")
   })
 
   it("flags future receipt dates and out-of-window dates as fail", () => {

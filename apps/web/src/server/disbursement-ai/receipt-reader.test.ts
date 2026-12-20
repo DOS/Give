@@ -326,7 +326,7 @@ describe("receipt-reader (Give v31A Phase 1, DOS/Give#639)", () => {
     }
   })
 
-  it("returns 503 AI_UNAVAILABLE when both Vision and DOSafe are unavailable, and 429 when DOSafe rate-limits", async () => {
+  it("returns 503 AI_UNAVAILABLE when both Vision and DOSafe are unavailable or DOSafe is upstream-throttled", async () => {
     const unavailableRes = await runDisbursementReceiptAiCheck(
       { campaignId: CAMPAIGN_ID, transactionId: TX_ID, bytes: VALID_PNG_BYTES, mimeType: "image/png" },
       OWNER_SESSION,
@@ -350,7 +350,7 @@ describe("receipt-reader (Give v31A Phase 1, DOS/Give#639)", () => {
         detectForgeryImpl: vi.fn().mockResolvedValue({ status: "rate_limited" }),
       }
     )
-    expect(rateLimitedRes).toMatchObject({ ok: false, status: 429, code: "RATE_LIMITED", retryAfterSeconds: 60 })
+    expect(rateLimitedRes).toMatchObject({ ok: false, status: 503, code: "AI_UNAVAILABLE", retryAfterSeconds: 60 })
   })
 
   it("scrubs all raw PII from returned text fields while preserving VND amounts and validates enums/milestones", () => {

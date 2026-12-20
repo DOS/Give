@@ -730,6 +730,8 @@ function bankHintMatchesExpected(
 export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): ReceiptValidityReport {
   const nowMs = input.nowMs ?? Date.now()
   const checks: ReceiptValidityCheckItem[] = []
+  let hasUnverifiedRequestedCheck = false
+  let hasVerifiedRequestedCheck = false
   const dosafe = input.serviceStatus === "ok" ? input.dosafe : null
 
   // 1. DOSafe document authenticity verdict
@@ -802,19 +804,20 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
     const diff = extractedAmount - expectedAmount
     const absDiff = diff < 0n ? -diff : diff
     if (absDiff === 0n) {
+      hasVerifiedRequestedCheck = true
       checks.push({
         key: "amount",
         labelVi: "Đối chiếu số tiền VNĐ",
         status: "pass",
         detailVi: `Số tiền trích xuất từ chứng từ (${formatVndBigInt(extractedAmount)}) khớp chính xác 100% với số tiền dự kiến.`,
       })
-    } else if (absDiff <= RECEIPT_MINOR_DIFF_ABS_VND || absDiff * 100n <= expectedAmount) {
+    } else if (absDiff <= RECEIPT_MINOR_DIFF_ABS_VND) {
       const dir = diff > 0n ? "cao hơn" : "thấp hơn"
       checks.push({
         key: "amount",
         labelVi: "Đối chiếu số tiền VNĐ",
         status: "warn",
-        detailVi: `Số tiền trên chứng từ (${formatVndBigInt(extractedAmount)}) ${dir} số tiền dự kiến (${formatVndBigInt(expectedAmount)}) là ${formatVndBigInt(absDiff)} (chênh lệch nhỏ ≤ 50.000 ₫ hoặc ≤ 1%).`,
+        detailVi: `Số tiền trên chứng từ (${formatVndBigInt(extractedAmount)}) ${dir} số tiền dự kiến (${formatVndBigInt(expectedAmount)}) là ${formatVndBigInt(absDiff)} (chênh lệch nhỏ ≤ 50.000 ₫).`,
       })
     } else {
       const dir = diff > 0n ? "cao hơn" : "thấp hơn"
@@ -826,6 +829,7 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
       })
     }
   } else if (expectedAmount !== null) {
+    hasUnverifiedRequestedCheck = true
     checks.push({
       key: "amount",
       labelVi: "Đối chiếu số tiền VNĐ",
@@ -859,6 +863,7 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
       const diffDays = ymdToDayNumber(extractedDateVn) - ymdToDayNumber(expectedDateVn)
       const absDiff = Math.abs(diffDays)
       if (diffDays === 0) {
+        hasVerifiedRequestedCheck = true
         checks.push({
           key: "date",
           labelVi: "Đối chiếu ngày giao dịch",
@@ -866,6 +871,7 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
           detailVi: `Ngày trên chứng từ (${formatYmdVi(extractedDateVn)}) trùng khớp cùng ngày giao dịch.`,
         })
       } else if (absDiff <= RECEIPT_DATE_WINDOW_DAYS) {
+        hasVerifiedRequestedCheck = true
         checks.push({
           key: "date",
           labelVi: "Đối chiếu ngày giao dịch",
@@ -889,6 +895,7 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
       })
     }
   } else if (expectedDateVn) {
+    hasUnverifiedRequestedCheck = true
     checks.push({
       key: "date",
       labelVi: "Đối chiếu ngày giao dịch",
@@ -905,6 +912,7 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
     const extractedBank = dosafe.extractedHints.bankHint
     if (expectedLast4 && extractedLast4) {
       if (expectedLast4 === extractedLast4) {
+        hasVerifiedRequestedCheck = true
         checks.push({
           key: "bank_account",
           labelVi: "Đối chiếu tài khoản nhận",
@@ -921,6 +929,7 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
       }
     } else if (extractedBank && (input.expectedBankBin || input.expectedBankName)) {
       if (bankHintMatchesExpected(extractedBank, input.expectedBankBin, input.expectedBankName)) {
+        hasVerifiedRequestedCheck = true
         checks.push({
           key: "bank_account",
           labelVi: "Đối chiếu ngân hàng",
@@ -936,6 +945,7 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
         })
       }
     } else {
+      hasUnverifiedRequestedCheck = true
       checks.push({
         key: "bank_account",
         labelVi: "Đối chiếu tài khoản nhận",
@@ -950,6 +960,7 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
   if (expectedRef) {
     const extractedRefs = dosafe.extractedHints.referenceCodes
     if (extractedRefs.length === 0) {
+      hasUnverifiedRequestedCheck = true
       checks.push({
         key: "reference_code",
         labelVi: "Đối chiếu mã tham chiếu",
@@ -960,6 +971,7 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
       const normExpected = normalizeForMatch(expectedRef)
       const matched = extractedRefs.some((code) => normalizeForMatch(code) === normExpected)
       if (matched) {
+        hasVerifiedRequestedCheck = true
         checks.push({
           key: "reference_code",
           labelVi: "Đối chiếu mã tham chiếu",
@@ -1001,14 +1013,17 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
     headlineVi = "Phát hiện thông tin không khớp giữa chứng từ và dữ liệu đối chiếu"
     summaryVi =
       "Ảnh chứng từ chưa bị đánh dấu chỉnh sửa nhưng có thông tin số tiền, ngày, tài khoản hoặc mã tham chiếu không khớp. Vui lòng kiểm tra lại."
-  } else if (dosafe.verdict === "REVIEW" || hasWarn) {
+  } else if (dosafe.verdict === "REVIEW" || hasWarn || hasUnverifiedRequestedCheck) {
     overallStatus = "needs_review"
     tone = "warning"
     badgeLabelVi = "Cần kiểm tra kỹ"
-    headlineVi = "Cần kiểm tra kỹ chứng từ trước khi xác nhận"
-    summaryVi =
-      dosafe.reasoningVi ||
-      "DOSafe hoặc bước đối chiếu ghi nhận điểm cần rà soát thủ công. Vui lòng kiểm tra kỹ bản gốc trước khi công khai."
+    headlineVi = hasUnverifiedRequestedCheck
+      ? "Chưa đủ dữ liệu trích xuất để tự động đối chiếu toàn bộ tiêu chí"
+      : "Cần kiểm tra kỹ chứng từ trước khi xác nhận"
+    summaryVi = hasUnverifiedRequestedCheck
+      ? "Ảnh chứng từ chưa bị đánh dấu chỉnh sửa, nhưng hệ thống chưa trích xuất đủ thông tin (số tiền, ngày, tài khoản hoặc mã tham chiếu) để đối chiếu tự động. Vui lòng kiểm tra kỹ bản gốc trước khi xác nhận."
+      : dosafe.reasoningVi ||
+        "DOSafe hoặc bước đối chiếu ghi nhận điểm cần rà soát thủ công. Vui lòng kiểm tra kỹ bản gốc trước khi công khai."
   } else {
     overallStatus = "verified"
     tone = "brand"
@@ -1016,7 +1031,9 @@ export function evaluateReceiptValidity(input: EvaluateReceiptValidityInput): Re
     headlineVi = "Chứng từ hợp lệ — chưa phát hiện dấu hiệu chỉnh sửa"
     summaryVi =
       dosafe.reasoningVi ||
-      "DOSafe không phát hiện dấu hiệu chỉnh sửa bất thường trên ảnh chứng từ và các tiêu chí đối chiếu đều nhất quán."
+      (hasVerifiedRequestedCheck
+        ? "DOSafe không phát hiện dấu hiệu chỉnh sửa bất thường trên ảnh chứng từ và các tiêu chí đối chiếu đều nhất quán."
+        : "DOSafe không phát hiện dấu hiệu chỉnh sửa bất thường trên ảnh chứng từ.")
   }
 
   return {
