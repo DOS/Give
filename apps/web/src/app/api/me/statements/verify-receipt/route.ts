@@ -177,7 +177,7 @@ function parseOptionalDateIso(
  * 6. Bounded streaming read (`4 MB + 64 KiB`, chunked-safe) -> `413` / `400`
  * 7. Parse FormData: validate `file` (`1..4 MB`, JPEG/PNG/WebP magic bytes) + optional fields
  * 8. Verify JWT & optional `accountId` strictly under `dbAs(session.accessToken)` RLS (NEVER `dbService()`)
- * 9. Consume durable per-user HMAC rate limit strictly AFTER RLS verification
+ * 9. Consume durable per-user HMAC rate limit strictly AFTER RLS verification and BEFORE calling DOSafe
  * 10. Call `detectDosafeDocForgery()` + `evaluateReceiptValidity()` -> `200` with `Cache-Control: no-store`.
  */
 export async function POST(request: NextRequest) {
@@ -394,7 +394,9 @@ export async function POST(request: NextRequest) {
     return errorResponse(500, "INTERNAL_ERROR", "Không thể xác minh thông tin tài khoản nhận tiền lúc này.")
   }
 
-  // 9. Consume durable per-user HMAC rate limit strictly AFTER RLS verification.
+  // 9. Consume durable per-user HMAC rate limit strictly AFTER RLS verification
+  //    and BEFORE calling DOSafe: fail-closed pre-upstream consumption prevents
+  //    unthrottled upstream flood loops during DOSafe degradation or outages.
   const rateLimit = await consumeAiRateLimit({
     endpoint: RATE_LIMIT_ENDPOINT,
     clientKey,
