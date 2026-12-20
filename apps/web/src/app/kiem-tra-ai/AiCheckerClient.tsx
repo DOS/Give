@@ -446,7 +446,9 @@ function ExtractedImageSummaryPanel({
                     </span>
                   )}
                   {acc.accountHolderName && (
-                    <span className="block text-sm font-normal text-muted">Chủ TK: {acc.accountHolderName}</span>
+                    <span className="block text-sm font-normal text-muted">
+                      Chủ TK: {scrubPiiInText(acc.accountHolderName, 120)}
+                    </span>
                   )}
                 </div>
               ))}
@@ -512,6 +514,12 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
   const [manualValues, setManualValues] = useState<ManualFormValues>(EMPTY_MANUAL_VALUES)
   const [scanResult, setScanResult] = useState<{ response: ImageScanResponse; scannedAt: number } | null>(null)
   const [submittedEcho, setSubmittedEcho] = useState<string | null>(null)
+  const [submittedCardMeta, setSubmittedCardMeta] = useState<{
+    subjectLabel?: string
+    phoneRawOrMasked?: string
+    accountRawOrMasked?: string
+    bankName?: string
+  } | null>(null)
   const [cardModalOpen, setCardModalOpen] = useState(false)
 
   const formRef = useRef<HTMLFormElement | null>(null)
@@ -530,6 +538,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
             ? "Đã kiểm tra: mẫu minh bạch (dữ liệu giả lập)"
             : "Đã kiểm tra: mẫu có dấu hiệu rủi ro (dữ liệu giả lập)"
         )
+        setSubmittedCardMeta(null)
         return action(prevState, rawFormData)
       }
 
@@ -562,24 +571,29 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
         normalized.set("mode", "campaign")
         normalized.set("campaignQuery", detectedSubmission.raw)
         setSubmittedEcho(detectedSubmission.checkedEchoVi)
+        setSubmittedCardMeta(null)
         return action(prevState, normalized)
       }
 
       normalized.set("mode", "manual")
 
-      const mergedPhone =
-        advPhone || (detectedSubmission.kind === "phone" ? (detectedSubmission.normalizedPhone ?? "") : "")
-      const mergedAccountNumber =
-        advAccountNumber || (detectedSubmission.kind === "bank_account" ? (detectedSubmission.accountNumber ?? "") : "")
-      const mergedBankBin =
-        advBankBin || (detectedSubmission.kind === "bank_account" ? (detectedSubmission.bankBin ?? "") : "")
-      const mergedSocialUrl =
-        advSocialUrl || (detectedSubmission.kind === "url" ? (detectedSubmission.normalizedUrl ?? "") : "")
+      // Primary Smart Input takes precedence when present so stale hidden details never silently drop active input
+      const smartPhone = detectedSubmission.kind === "phone" ? (detectedSubmission.normalizedPhone ?? "") : ""
+      const smartAccountNumber =
+        detectedSubmission.kind === "bank_account" ? (detectedSubmission.accountNumber ?? "") : ""
+      const smartAccountBankBin = detectedSubmission.kind === "bank_account" ? (detectedSubmission.bankBin ?? "") : ""
+      const smartSocialUrl = detectedSubmission.kind === "url" ? (detectedSubmission.normalizedUrl ?? "") : ""
+      const smartStory =
+        detectedSubmission.kind === "text" || detectedSubmission.kind === "give_campaign" ? detectedSubmission.raw : ""
+
+      const mergedPhone = smartPhone || advPhone
+      const mergedAccountNumber = smartAccountNumber || advAccountNumber
+      const mergedBankBin = smartAccountNumber ? smartAccountBankBin || advBankBin : advBankBin
+      const mergedSocialUrl = smartSocialUrl || advSocialUrl
       const mergedStory =
-        advCampaignStory ||
-        (detectedSubmission.kind === "text" || detectedSubmission.kind === "give_campaign"
-          ? detectedSubmission.raw
-          : "")
+        smartStory && advCampaignStory && smartStory !== advCampaignStory
+          ? `${smartStory}\n\n${advCampaignStory}`
+          : smartStory || advCampaignStory
 
       if (mergedPhone) normalized.set("phone", mergedPhone)
       if (mergedBankBin) normalized.set("bankBin", mergedBankBin)
@@ -591,8 +605,25 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
       if (mergedStory) normalized.set("campaignStory", mergedStory)
       if (advGoalAmountVnd) normalized.set("goalAmountVnd", advGoalAmountVnd)
 
+      const submittedBank = mergedBankBin
+        ? SUPPORTED_CHECKER_BANKS.find((bank) => bank.bin === mergedBankBin)
+        : undefined
+      setSubmittedCardMeta({
+        subjectLabel: advCampaignTitle || advOrganizerName || undefined,
+        phoneRawOrMasked: mergedPhone || undefined,
+        accountRawOrMasked: mergedAccountNumber || undefined,
+        bankName: submittedBank?.shortName,
+      })
       setSubmittedEcho(detectedSubmission.checkedEchoVi || "Đã kiểm tra: thông tin chi tiết đã nhập")
-      return action(prevState, normalized)
+
+      const result = await action(prevState, normalized)
+      if (!result.ok && result.fieldErrors) {
+        const hasAdvancedFieldError = Object.keys(result.fieldErrors).some((key) => key !== "campaignQuery")
+        if (hasAdvancedFieldError) {
+          setAdvancedOpen(true)
+        }
+      }
+      return result
     },
     null
   )
@@ -620,6 +651,20 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
       resultsRef.current.focus({ preventScroll: true })
     }
   }, [activeTimestamp, isShowingScanResult, scanResult, state])
+
+  function handleSmartInputChange(nextValue: string) {
+    const prevDetected = detectSmartCheckerInput(smartInput)
+    const nextDetected = detectSmartCheckerInput(nextValue)
+    setSmartInput(nextValue)
+    if (
+      !nextDetected.needsBankSelector ||
+      (prevDetected.accountNumber &&
+        nextDetected.accountNumber &&
+        prevDetected.accountNumber !== nextDetected.accountNumber)
+    ) {
+      setSmartBankBin("")
+    }
+  }
 
   function updateManualField<K extends keyof ManualFormValues>(key: K, value: ManualFormValues[K]) {
     setManualValues((prev) => ({ ...prev, [key]: value }))
@@ -693,11 +738,15 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
 
   const hasAnyInput = Boolean(
     smartInput.trim() ||
+    smartBankBin.trim() ||
     manualValues.phone.trim() ||
+    manualValues.bankBin.trim() ||
     manualValues.accountNumber.trim() ||
+    manualValues.accountName.trim() ||
     manualValues.organizerName.trim() ||
     manualValues.socialUrl.trim() ||
     manualValues.campaignTitle.trim() ||
+    manualValues.goalAmountVnd.trim() ||
     manualValues.campaignStory.trim()
   )
 
@@ -756,15 +805,12 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
         isDemo: false,
       }
     }
-    const resolvedBin = manualValues.bankBin || (detected.kind === "bank_account" ? (detected.bankBin ?? "") : "")
-    const resolvedBank = resolvedBin ? SUPPORTED_CHECKER_BANKS.find((bank) => bank.bin === resolvedBin) : undefined
     return {
       report,
-      subjectLabel: manualValues.campaignTitle || manualValues.organizerName || undefined,
-      phoneRawOrMasked: manualValues.phone || (detected.kind === "phone" ? detected.normalizedPhone : undefined),
-      accountRawOrMasked:
-        manualValues.accountNumber || (detected.kind === "bank_account" ? detected.accountNumber : undefined),
-      bankName: resolvedBank?.shortName,
+      subjectLabel: submittedCardMeta?.subjectLabel,
+      phoneRawOrMasked: submittedCardMeta?.phoneRawOrMasked,
+      accountRawOrMasked: submittedCardMeta?.accountRawOrMasked,
+      bankName: submittedCardMeta?.bankName,
       sourceLabel: "Kiểm tra nhanh trên Give.vn",
       checkedAtIso: report.checkedAt,
       isDemo: false,
@@ -821,7 +867,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
               enterKeyHint="search"
               placeholder="Dán link bài đăng, SĐT, số tài khoản hoặc nội dung kêu gọi..."
               value={smartInput}
-              onChange={(event) => setSmartInput(event.target.value)}
+              onChange={(event) => handleSmartInputChange(event.target.value)}
               onPaste={handleSmartTextareaPaste}
               onKeyDown={handleSmartTextareaKeyDown}
               aria-describedby={detected.kind !== "empty" ? smartEchoId : undefined}
@@ -1213,6 +1259,9 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
             data-checker-error
           >
             <p className="max-w-[68ch] text-sm text-fg">{state.message}</p>
+            {state.fieldErrors?.campaignQuery && (
+              <p className="max-w-[68ch] text-sm font-medium text-danger">{state.fieldErrors.campaignQuery}</p>
+            )}
           </Callout>
         )}
 

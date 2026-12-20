@@ -410,6 +410,18 @@ describe("checker-shared helpers (DOS/Give#1034)", () => {
     expect(stkPrefix.kind).toBe("bank_account")
     expect(stkPrefix.needsBankSelector).toBe(true)
 
+    // Explicit STK prefix + bank token with punctuation (e.g. "STK: ACB 19034567891234")
+    const stkBankPrefix = detectSmartCheckerInput("STK: ACB 19034567891234")
+    expect(stkBankPrefix.kind).toBe("bank_account")
+    expect(stkBankPrefix.bankBin).toBe("970416")
+    expect(stkBankPrefix.needsBankSelector).toBe(false)
+
+    // Oversized >400-char URL falls back to free text so socialUrl 400-char Zod cap never rejects it
+    const longUrl = `https://facebook.com/posts/${"a".repeat(410)}`
+    const detectedLongUrl = detectSmartCheckerInput(longUrl)
+    expect(detectedLongUrl.kind).toBe("text")
+    expect(detectedLongUrl.needsBankSelector).toBe(false)
+
     // Free-text campaign callout — never reveals bank selector
     const freeText = detectSmartCheckerInput("Mọi người ơi chuyển khoản gấp giúp bé mổ tim hôm nay nhé")
     expect(freeText.kind).toBe("text")
@@ -446,27 +458,96 @@ describe("checker-shared helpers (DOS/Give#1034)", () => {
     expect(zeroChecked.tone).toBe("neutral")
     expect(zeroChecked.headlineVi).toBe("Chưa đủ dữ liệu để kết luận")
 
-    // 3. Degraded DOSafe (unavailable / rate_limited) even on verified low-risk -> MUST be neutral
+    // 3. Self-reported matching accountName === organizerName (`bank-holder-name-match`) with ZERO Give DB verification -> MUST stay neutral (never false green!)
+    const selfReportedMatch = classifyTrafficLightVerdict(
+      makeInsufficientDataReport({
+        pillars: {
+          phone: { pillar: "phone", labelVi: "SĐT", score: 0, level: "low", checked: false, signals: [] },
+          bank_account: {
+            pillar: "bank_account",
+            labelVi: "TK",
+            score: 0,
+            level: "low",
+            checked: true,
+            signals: [
+              {
+                id: "bank-holder-name-match",
+                pillar: "bank_account",
+                severity: "pass",
+                titleVi: "Tên chủ tài khoản trùng khớp tên pháp lý người tổ chức",
+                detailVi: "Khớp tên nhập tay.",
+                source: "rules",
+              },
+            ],
+          },
+          organizer: {
+            pillar: "organizer",
+            labelVi: "TC",
+            score: 0,
+            level: "low",
+            checked: true,
+            signals: [],
+          },
+          campaign_content: {
+            pillar: "campaign_content",
+            labelVi: "ND",
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+        },
+        dosafe: { status: "skipped", verdicts: [] },
+      })
+    )
+    expect(selfReportedMatch.tone).toBe("neutral")
+    expect(selfReportedMatch.headlineVi).toBe("Chưa đủ dữ liệu để kết luận")
+
+    // 4. Degraded DOSafe (unavailable / rate_limited) even on verified low-risk -> MUST be neutral and lead with degradation reason
     const degraded = classifyTrafficLightVerdict({
       ...makeVerifiedTransparentReport(),
       dosafe: { status: "unavailable", verdicts: [] },
     })
     expect(degraded.tone).toBe("neutral")
     expect(degraded.headlineVi).toBe("Chưa đủ dữ liệu để kết luận")
+    expect(degraded.reasonsVi[0]).toContain("tạm thời chưa phản hồi đầy đủ")
 
-    // 4. Verified multi-pillar transparent report -> green (`safe`)
+    // 5. DOSafe verdict with riskLevel="high" (even if flagged=false, riskScore=20) MUST elevate to danger
+    const dosafeHighRiskLevel = classifyTrafficLightVerdict(
+      makeInsufficientDataReport({
+        dosafe: {
+          status: "ok",
+          verdicts: [
+            {
+              entityType: "phone",
+              entityIdMasked: "****5678",
+              riskScore: 20,
+              riskLevel: "high",
+              flagged: false,
+              categories: [],
+              sources: ["dosafe"],
+              signals: [],
+              clusterLinked: false,
+            },
+          ],
+        },
+      })
+    )
+    expect(dosafeHighRiskLevel.tone).toBe("danger")
+
+    // 6. Verified multi-pillar transparent report -> green (`safe`)
     const verifiedSafe = classifyTrafficLightVerdict(makeVerifiedTransparentReport())
     expect(verifiedSafe.tone).toBe("safe")
     expect(verifiedSafe.badgeTone).toBe("brand")
     expect(verifiedSafe.reasonsVi.length).toBeGreaterThanOrEqual(1)
     expect(verifiedSafe.reasonsVi.length).toBeLessThanOrEqual(3)
 
-    // 5. Suspicious / critical report -> red (`danger`), top 3 bullets free of internal jargon
+    // 7. Suspicious / critical report -> red (`danger`), top 3 bullets free of internal jargon (including "NĐ 93")
     const danger = classifyTrafficLightVerdict(makeSampleReport())
     expect(danger.tone).toBe("danger")
     expect(danger.badgeTone).toBe("danger")
     expect(danger.reasonsVi).toHaveLength(3)
-    const internalJargonRe = /DOSafe|Give DB|Nghị định 93|4 lớp/i
+    const internalJargonRe = /DOSafe|Give DB|Nghị định 93|NĐ\s*93|4 lớp/i
     expect(danger.headlineVi).not.toMatch(internalJargonRe)
     expect(danger.guidanceVi).not.toMatch(internalJargonRe)
     for (const reason of [...danger.reasonsVi, ...verifiedSafe.reasonsVi, ...singleUnknownPhone.reasonsVi]) {
@@ -910,5 +991,80 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     expect(verdictRow.textContent).toContain("Chưa thấy cảnh báo")
     expect(verdictRow.textContent).toContain(DOSAFE_ORGANIZATION_VERDICT_NOTE_VI)
     expect(verdictRow.innerHTML).not.toContain("bg-primary-soft")
+  })
+
+  it("snapshots submitted entity metadata for VerificationCardModal, resets smartBankBin on account switch, and auto-opens advanced details on field validation error", async () => {
+    const actionMock = vi
+      .fn<PublicAiCheckAction>()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: "completed",
+        report: makeSampleReport(),
+        submittedAt: 4001,
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: "validation_error",
+        message: "Vui lòng kiểm tra lại các trường thông tin được đánh dấu bên dưới.",
+        fieldErrors: {
+          goalAmountVnd: "Mục tiêu kêu gọi chỉ nên gồm chữ số VNĐ.",
+        },
+        submittedAt: 4002,
+      })
+
+    const writeTextMock = vi.fn<(text: string) => Promise<void>>(async () => {})
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    })
+
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: actionMock }))
+    })
+
+    const smartTextarea = container.querySelector<HTMLTextAreaElement>("[data-smart-input]")!
+    const submitBtn = container.querySelector<HTMLButtonElement>("[data-submit-check]")!
+
+    // Submit Scammer A bare bank account + ACB
+    setControlValue(smartTextarea, "19034567891234")
+    const bankSelect = container.querySelector<HTMLSelectElement>("[data-smart-bank-picker] select")!
+    setControlValue(bankSelect, "970416")
+    await act(async () => {
+      submitBtn.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
+      )
+    })
+
+    // Type Innocent Person B's phone number WITHOUT submitting — share card must still keep Scammer A's submitted snapshot!
+    setControlValue(smartTextarea, "0988777666")
+    // Typing a new bare bank account resets stale ACB selection
+    setControlValue(smartTextarea, "888899990000")
+    expect(container.querySelector<HTMLSelectElement>("[data-smart-bank-picker] select")?.value).toBe("")
+
+    const openModalBtn = container.querySelector<HTMLButtonElement>("[data-open-verification-card]")!
+    act(() => {
+      openModalBtn.click()
+    })
+    const modal = document.body.querySelector("[data-verification-card-modal]")!
+    const copyZaloBtn = modal.querySelector<HTMLButtonElement>("[data-copy-zalo-caption]")!
+    await act(async () => {
+      copyZaloBtn.click()
+    })
+    const copiedZalo = writeTextMock.mock.calls[0]?.[0] ?? ""
+    expect(copiedZalo).toContain("****1234")
+    expect(copiedZalo).not.toContain("0000")
+    expect(copiedZalo).not.toContain("666")
+
+    // Close modal and trigger hidden advanced field validation error -> <details> auto-opens!
+    act(() => {
+      modal.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')?.click()
+    })
+    expect(container.querySelector<HTMLDetailsElement>("[data-advanced-details]")?.open).toBe(false)
+    await act(async () => {
+      submitBtn.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
+      )
+    })
+    expect(container.querySelector<HTMLDetailsElement>("[data-advanced-details]")?.open).toBe(true)
   })
 })

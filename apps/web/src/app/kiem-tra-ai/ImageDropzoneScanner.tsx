@@ -56,6 +56,13 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return false
 }
 
+function hasFileTransfer(dataTransfer: DataTransfer | null): boolean {
+  if (!dataTransfer) return false
+  if (dataTransfer.files && dataTransfer.files.length > 0) return true
+  if (dataTransfer.types && Array.from(dataTransfer.types).includes("Files")) return true
+  return false
+}
+
 export function extractImageFileFromClipboard(clipboardData: DataTransfer | null): File | null {
   if (!clipboardData) return null
 
@@ -252,6 +259,13 @@ export function useImageScanner({
 }: UseImageScannerOptions): ImageScannerController {
   const abortRef = useRef<AbortController | null>(null)
   const previewUrlRef = useRef<string | null>(null)
+  const onScanStartRef = useRef(onScanStart)
+  const onScanCompleteRef = useRef(onScanComplete)
+
+  useEffect(() => {
+    onScanStartRef.current = onScanStart
+    onScanCompleteRef.current = onScanComplete
+  }, [onScanStart, onScanComplete])
 
   const [isDragging, setIsDragging] = useState(false)
   const [scanning, setScanning] = useState(false)
@@ -335,7 +349,7 @@ export function useImageScanner({
       })
 
       setScanning(true)
-      onScanStart?.()
+      onScanStartRef.current?.()
 
       try {
         const prepared = await downscaleImageIfNeeded(rawFile)
@@ -382,7 +396,7 @@ export function useImageScanner({
           )
         }
 
-        onScanComplete(payload)
+        onScanCompleteRef.current(payload)
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") {
           return
@@ -396,7 +410,7 @@ export function useImageScanner({
         }
       }
     },
-    [onScanComplete, onScanStart, revokePreview]
+    [revokePreview]
   )
 
   // Listen for Ctrl+V / Cmd+V clipboard image paste anywhere on the page
@@ -423,12 +437,14 @@ export function useImageScanner({
   }
 
   function handleDragOver(event: DragEvent<HTMLDivElement>) {
+    if (!hasFileTransfer(event.dataTransfer)) return
     event.preventDefault()
     event.stopPropagation()
     if (!isDragging) setIsDragging(true)
   }
 
   function handleDragLeave(event: DragEvent<HTMLDivElement>) {
+    if (!isDragging && !hasFileTransfer(event.dataTransfer)) return
     event.preventDefault()
     event.stopPropagation()
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
@@ -437,6 +453,10 @@ export function useImageScanner({
   }
 
   function handleDrop(event: DragEvent<HTMLDivElement>) {
+    if (!hasFileTransfer(event.dataTransfer)) {
+      setIsDragging(false)
+      return
+    }
     event.preventDefault()
     event.stopPropagation()
     setIsDragging(false)

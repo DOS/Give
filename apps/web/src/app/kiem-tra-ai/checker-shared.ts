@@ -319,7 +319,7 @@ function lookupSupportedBankByToken(rawToken: string): SupportedBankOption | nul
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/đ/gi, "d")
-    .replace(/^(?:ngan\s*hang|nh|stk|so\s*tk|tk)\s+/i, "")
+    .replace(/^(?:ngan\s*hang|nh|stk|so\s*tk|tk)[:.-]*\s+/i, "")
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "")
 
@@ -406,19 +406,24 @@ export function detectSmartCheckerInput(rawInput: string, selectedBankBin?: stri
     }
   }
 
-  // 2. External URL (single token without whitespace)
+  // 2. External URL (single token without whitespace, within socialUrl 400-char cap)
   if (!/\s/.test(trimmed) && (/^https?:\/\//i.test(trimmed) || BARE_URL_HOST_RE.test(trimmed))) {
     try {
       const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
       const parsed = new URL(withProtocol)
+      const normalizedUrl = parsed.toString()
       const host = parsed.hostname.toLowerCase().replace(/^www\./, "")
-      if ((parsed.protocol === "https:" || parsed.protocol === "http:") && /\.[a-z]{2,12}$/i.test(host)) {
+      if (
+        (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+        /\.[a-z]{2,12}$/i.test(host) &&
+        normalizedUrl.length <= 400
+      ) {
         const { labelVi, showHost } = parseUrlPlatformLabelVi(host)
         const suffix = showHost ? ` (${host})` : ""
         return {
           kind: "url",
           raw: trimmed,
-          normalizedUrl: parsed.toString(),
+          normalizedUrl,
           urlPlatformLabelVi: labelVi,
           needsBankSelector: false,
           echoVi: `Đang kiểm tra: ${labelVi}${suffix}`,
@@ -504,8 +509,8 @@ export function detectSmartCheckerInput(rawInput: string, selectedBankBin?: stri
 
   // 6. Bank name/code + account number on a single line (e.g. "ACB 12345678", "19034567890123 TCB")
   if (!trimmed.includes("\n")) {
-    const leadingBankMatch = /^([a-zA-ZÀ-ỹ\s.-]{2,32}?)\s*[:-]?\s*(\d[\d\s.-]{5,24})$/.exec(trimmed)
-    const trailingBankMatch = /^(\d[\d\s.-]{5,24})\s*[:-]?\s*([a-zA-ZÀ-ỹ\s.-]{2,32})$/.exec(trimmed)
+    const leadingBankMatch = /^([a-zA-ZÀ-ỹ\s.:-]{2,32}?)\s*[:-]?\s*(\d[\d\s.-]{5,24})$/.exec(trimmed)
+    const trailingBankMatch = /^(\d[\d\s.-]{5,24})\s*[:-]?\s*([a-zA-ZÀ-ỹ\s.:-]{2,32})$/.exec(trimmed)
     const pair = leadingBankMatch
       ? { bankRaw: leadingBankMatch[1], numRaw: leadingBankMatch[2] }
       : trailingBankMatch
@@ -557,11 +562,16 @@ export interface TrafficLightVerdict {
   reasonsVi: string[]
 }
 
+/**
+ * Strictly platform/DB-verified signals that can justify a green ("safe") verdict.
+ * Self-reported inputs (such as user-typed `accountName === organizerName` emitting
+ * `bank-holder-name-match`) are intentionally excluded so unverified users or scammers
+ * can never forge a green verdict without genuine platform verification.
+ */
 const POSITIVE_VERIFIED_SIGNAL_IDS = new Set([
   "organizer-verified",
   "bank-db-verified-dedicated",
   "organizer-statement-fresh",
-  "bank-holder-name-match",
 ])
 
 const PLAIN_SIGNAL_TITLES_VI: Readonly<Record<string, string>> = {
@@ -603,14 +613,17 @@ const PLAIN_SIGNAL_TITLES_VI: Readonly<Record<string, string>> = {
  * `4 lớp`) from summary bullet copy so citizens immediately understand the verdict.
  */
 function humanizeSummaryReasonVi(raw: string): string {
-  return raw
+  const cleaned = raw
     .replace(/\bDOSafe\b/gi, "hệ thống cảnh báo cộng đồng")
     .replace(/\bGive DB\b/gi, "hồ sơ công khai trên Give")
     .replace(/Cơ sở dữ liệu Give/gi, "hồ sơ công khai trên Give")
-    .replace(/Nghị định 93(?:\/2021(?:\/NĐ-CP)?)?/gi, "quy chuẩn minh bạch thiện nguyện")
+    .replace(/(?:Nghị định|NĐ)\s*93(?:\/2021(?:\/NĐ-CP)?)?/gi, "quy chuẩn minh bạch thiện nguyện")
     .replace(/4 lớp/gi, "các tiêu chí kiểm tra")
     .replace(/\s{2,}/g, " ")
     .trim()
+
+  if (!cleaned) return ""
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1)
 }
 
 function collectUniqueSignals(report: ScreeningReport): RiskSignal[] {
@@ -679,10 +692,15 @@ export function classifyTrafficLightVerdict(report: ScreeningReport): TrafficLig
   const checkedPillarsCount = SCREENING_PILLARS.filter((key) => report.pillars[key].checked).length
   const hasFlag =
     allSignals.some((signal) => signal.severity === "flag") ||
-    report.dosafe.verdicts.some((verdict) => verdict.flagged || verdict.riskScore >= 75)
+    report.dosafe.verdicts.some(
+      (verdict) =>
+        verdict.flagged || verdict.riskScore >= 75 || verdict.riskLevel === "high" || verdict.riskLevel === "critical"
+    )
   const hasWarn =
     allSignals.some((signal) => signal.severity === "warn") ||
-    report.dosafe.verdicts.some((verdict) => verdict.riskScore >= 40 || verdict.clusterLinked)
+    report.dosafe.verdicts.some(
+      (verdict) => verdict.riskScore >= 40 || verdict.clusterLinked || verdict.riskLevel === "medium"
+    )
 
   const dosafeDegraded =
     report.dosafe.status === "unavailable" ||
@@ -743,27 +761,35 @@ export function classifyTrafficLightVerdict(report: ScreeningReport): TrafficLig
     reasonsVi.push(cleaned)
   }
 
-  for (const signal of orderedSignals) {
-    if (reasonsVi.length >= 3) break
-    const mapped = PLAIN_SIGNAL_TITLES_VI[signal.id] ?? signal.titleVi
-    pushReason(mapped)
-  }
-
   if (tone === "neutral") {
     if (dosafeDegraded) {
       pushReason("Nguồn đối chiếu cảnh báo cộng đồng tạm thời chưa phản hồi đầy đủ.")
     }
     if (checkedPillarsCount < 2) {
       pushReason("Mới chỉ có ít thông tin đầu vào nên chưa thể xác minh toàn diện danh tính và tài khoản.")
+    } else if (!hasPositiveVerification) {
+      pushReason("Chưa có xác minh danh tính hoặc sao kê đối chiếu công khai cho thông tin này.")
+    }
+    for (const signal of orderedSignals) {
+      if (reasonsVi.length >= 3) break
+      const mapped = PLAIN_SIGNAL_TITLES_VI[signal.id] ?? signal.titleVi
+      pushReason(mapped)
     }
     pushReason("Chưa thấy báo cáo lừa đảo không đồng nghĩa chắc chắn an toàn — hãy kiểm tra thêm sao kê công khai.")
-  } else if (reasonsVi.length === 0) {
-    if (tone === "danger") {
-      pushReason("Ghi nhận tín hiệu cảnh báo rủi ro cao cần xác minh kỹ trước khi chuyển tiền.")
-    } else if (tone === "warning") {
-      pushReason("Một số thông tin công khai còn thiếu hoặc cần làm rõ thêm với người kêu gọi.")
-    } else {
-      pushReason("Chưa ghi nhận dấu hiệu bất thường trên các thông tin đã đối chiếu.")
+  } else {
+    for (const signal of orderedSignals) {
+      if (reasonsVi.length >= 3) break
+      const mapped = PLAIN_SIGNAL_TITLES_VI[signal.id] ?? signal.titleVi
+      pushReason(mapped)
+    }
+    if (reasonsVi.length === 0) {
+      if (tone === "danger") {
+        pushReason("Ghi nhận tín hiệu cảnh báo rủi ro cao cần xác minh kỹ trước khi chuyển tiền.")
+      } else if (tone === "warning") {
+        pushReason("Một số thông tin công khai còn thiếu hoặc cần làm rõ thêm với người kêu gọi.")
+      } else {
+        pushReason("Chưa ghi nhận dấu hiệu bất thường trên các thông tin đã đối chiếu.")
+      }
     }
   }
 
