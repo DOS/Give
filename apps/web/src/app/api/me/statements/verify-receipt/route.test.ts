@@ -49,7 +49,9 @@ vi.mock("@/server/ai-screening/dosafe-client", async (importOriginal) => {
 })
 
 import {
+  DOSAFE_DOC_FORGERY_DISCLAIMER_VI,
   VERIFY_RECEIPT_MAX_UPLOAD_BYTES,
+  VerifyReceiptResponseSchema,
   parseDosafeDocForgeryResponse,
   type VerifyReceiptErrorResponse,
   type VerifyReceiptResponse,
@@ -382,5 +384,86 @@ describe("POST /api/me/statements/verify-receipt (DOS/Give#985)", () => {
 
     // Reset with fresh store
     setAiRateLimitStoreForTests(createInMemoryAiRateLimitStore())
+  })
+
+  it("handles degraded DOSafe statuses (unavailable, timeout, rate_limited) with HTTP 200, no-store, clean Vietnamese guidance, zero PII/internal leakage, and pre-upstream rate-limit consumption", async () => {
+    const cases = [
+      {
+        status: "unavailable" as const,
+        expectedBadge: "DOSafe tạm gián đoạn",
+        expectedGuidanceSubstr: "tạm thời chưa sẵn sàng",
+      },
+      {
+        status: "timeout" as const,
+        expectedBadge: "DOSafe phản hồi quá thời gian",
+        expectedGuidanceSubstr: "quá thời gian chờ",
+      },
+      {
+        status: "rate_limited" as const,
+        expectedBadge: "DOSafe tạm quá tải",
+        expectedGuidanceSubstr: "đang tạm quá tải",
+      },
+    ]
+
+    for (const item of cases) {
+      mocks.detectDosafeDocForgery.mockResolvedValueOnce({ status: item.status })
+      const res = await POST(
+        buildMultipartRequest(VALID_JPEG_BYTES, {
+          fields: {
+            accountId: ACCOUNT_ID,
+            expectedAmountVnd: "2000000",
+            expectedReferenceCode: "GV2026TEST",
+          },
+        })
+      )
+
+      expect(res.status).toBe(200)
+      expectSecurityHeaders(res)
+
+      const body = (await res.json()) as VerifyReceiptResponse
+      expect(VerifyReceiptResponseSchema.safeParse(body).success).toBe(true)
+      expect(body.ok).toBe(true)
+      expect(body.validity.serviceStatus).toBe(item.status)
+      expect(body.validity.overallStatus).toBe("unavailable")
+      expect(body.validity.tone).toBe("neutral")
+      expect(body.validity.dosafe).toBeNull()
+      expect(body.validity.badgeLabelVi).toBe(item.expectedBadge)
+      expect(body.validity.headlineVi).toBe("Chưa thể xác thực tự động bằng DOSafe lúc này")
+      expect(body.validity.summaryVi).toContain(item.expectedGuidanceSubstr)
+      expect(body.validity.disclaimerVi).toBe(DOSAFE_DOC_FORGERY_DISCLAIMER_VI)
+      expect(body.validity.checks).toHaveLength(1)
+      expect(body.validity.checks[0]).toMatchObject({
+        key: "authenticity",
+        status: "unknown",
+      })
+      expect(body.accountLabel).toContain("Agribank")
+      expect(body.accountLabel).toContain("****3456")
+
+      const serialized = JSON.stringify(body)
+      expect(serialized).not.toContain("1500205123456")
+      expect(serialized).not.toContain("XM123456")
+      expect(serialized).not.toContain("valid-jwt-token")
+      expect(serialized).not.toContain("owner@example.com")
+      expect(serialized).not.toContain("api.dos.ai")
+      expect(serialized).not.toContain("Bearer")
+      expect(serialized).not.toContain("TimeoutError")
+      expect(JSON.stringify(body.validity)).not.toContain("NGUYEN VAN A")
+    }
+
+    // Durable rate-limit consumption happened BEFORE calling DOSafe for all 3 degraded calls:
+    // 7 more degraded calls exhaust the 10-req/15-min budget, so the 11th returns 429 before DOSafe.
+    expect(getDefaultInMemoryAiRateLimitStoreBucketCountForTests()).toBeGreaterThan(0)
+    for (let i = 0; i < 7; i += 1) {
+      mocks.detectDosafeDocForgery.mockResolvedValueOnce({ status: "timeout" })
+      const res = await POST(buildMultipartRequest(VALID_JPEG_BYTES))
+      expect(res.status).toBe(200)
+    }
+
+    mocks.detectDosafeDocForgery.mockClear()
+    const blockedAfterOutageLoop = await POST(buildMultipartRequest(VALID_JPEG_BYTES))
+    expect(blockedAfterOutageLoop.status).toBe(429)
+    expectSecurityHeaders(blockedAfterOutageLoop)
+    expect(((await blockedAfterOutageLoop.json()) as VerifyReceiptErrorResponse).code).toBe("RATE_LIMITED")
+    expect(mocks.detectDosafeDocForgery).not.toHaveBeenCalled()
   })
 })
