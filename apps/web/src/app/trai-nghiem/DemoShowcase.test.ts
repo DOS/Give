@@ -28,12 +28,8 @@ declare global {
 const TAB_INDEX = {
   story: 0,
   simulator: 1,
-  updates: 2,
-  faqs: 3,
-  comments: 4,
-  statement: 5,
-  disbursements: 6,
-  dossier: 7,
+  statement: 2,
+  dossier: 3,
 } as const
 
 let container: HTMLDivElement
@@ -82,14 +78,19 @@ function normalizeText(value: string | null | undefined): string {
     .trim()
 }
 
-describe("DemoShowcase interactive 8-tab Kickstarter + GoFundMe experience (DOS/Give#520, #536, #761, #912 & #984)", () => {
+describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536, #761, #912, #984 & #1032)", () => {
   it("defaults to Tab 1 Câu chuyện with desktop Sticky TOC active-section highlight and 1-click jump to the simulator tab", () => {
     renderShowcase()
 
     expect(container.querySelector("[data-scroll-row] [data-demo-tabs-list]")).not.toBeNull()
     const tabs = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-    expect(tabs).toHaveLength(8)
-    expect(normalizeText(tabs[TAB_INDEX.story].textContent)).toBe("Câu chuyện")
+    expect(tabs).toHaveLength(4)
+    expect(tabs.map((tab) => normalizeText(tab.textContent))).toEqual([
+      "Câu chuyện",
+      "Ủng hộ thử",
+      "Sao kê & Giải ngân",
+      "Hồ sơ pháp lý",
+    ])
     expect(tabs[TAB_INDEX.story].getAttribute("aria-selected")).toBe("true")
     expect(tabs[TAB_INDEX.story].className).toContain("focus-visible:outline-solid")
 
@@ -160,13 +161,14 @@ describe("DemoShowcase interactive 8-tab Kickstarter + GoFundMe experience (DOS/
     expect(normalizeText(container.textContent)).toContain(DEMO_BANK_ACCOUNT.sampleTransferMemo)
   })
 
-  it("renders Updates (expandable + All Updates modal), FAQ (Radix Accordion), and Comments (with organizer replies) tabs (DOS/Give#984)", () => {
+  it("renders Updates (expandable + All Updates modal), FAQ (Radix Accordion), and Comments (with organizer replies) inside native <details> disclosures on Tab 1 (DOS/Give#984 & #1032)", () => {
     const backDataset = getDemoCampaignBySlug("ky-su-dai-viet")
     renderShowcase(backDataset)
 
-    // Tab 3: Updates
-    activateTab(TAB_INDEX.updates)
-    const updatesPanel = container.querySelector("[data-demo-updates-panel]")!
+    // Secondary disclosures live cleanly under Tab 1 Câu chuyện
+    const updatesDisclosure = container.querySelector<HTMLDetailsElement>('[data-campaign-disclosure="demo-updates"]')!
+    expect(updatesDisclosure).not.toBeNull()
+    const updatesPanel = updatesDisclosure.querySelector("[data-demo-updates-panel]")!
     expect(updatesPanel).not.toBeNull()
     expect(updatesPanel.querySelectorAll("[data-demo-update-item]")).toHaveLength(backDataset.updates.length)
     // Back project includes supporters_only badge
@@ -197,9 +199,10 @@ describe("DemoShowcase interactive 8-tab Kickstarter + GoFundMe experience (DOS/
     })
     expect(document.body.querySelector("[data-demo-updates-dialog]")).toBeNull()
 
-    // Tab 4: FAQs (Radix Accordion)
-    activateTab(TAB_INDEX.faqs)
-    const faqPanel = container.querySelector("[data-demo-faq-panel]")!
+    // FAQs (Radix Accordion) inside <details>
+    const faqDisclosure = container.querySelector<HTMLDetailsElement>('[data-campaign-disclosure="demo-faqs"]')!
+    expect(faqDisclosure).not.toBeNull()
+    const faqPanel = faqDisclosure.querySelector("[data-demo-faq-panel]")!
     expect(faqPanel).not.toBeNull()
     const faqItems = [...faqPanel.querySelectorAll("[data-demo-faq-item]")]
     expect(faqItems).toHaveLength(backDataset.faqs.length)
@@ -210,9 +213,12 @@ describe("DemoShowcase interactive 8-tab Kickstarter + GoFundMe experience (DOS/
     })
     expect(secondFaqTrigger.getAttribute("aria-expanded")).toBe("true")
 
-    // Tab 5: Comments & Organizer Replies
-    activateTab(TAB_INDEX.comments)
-    const commentsPanel = container.querySelector("[data-demo-comments-panel]")!
+    // Comments & Organizer Replies inside <details>
+    const commentsDisclosure = container.querySelector<HTMLDetailsElement>(
+      '[data-campaign-disclosure="demo-comments"]'
+    )!
+    expect(commentsDisclosure).not.toBeNull()
+    const commentsPanel = commentsDisclosure.querySelector("[data-demo-comments-panel]")!
     expect(commentsPanel).not.toBeNull()
     expect(commentsPanel.querySelectorAll("[data-demo-comment-item]")).toHaveLength(backDataset.comments.length)
     expect(commentsPanel.querySelectorAll("[data-demo-comment-reply]").length).toBeGreaterThanOrEqual(2)
@@ -321,8 +327,8 @@ describe("DemoShowcase interactive 8-tab Kickstarter + GoFundMe experience (DOS/
   it("renders Disbursements milestone proofs with toggleable disclosures and Dossier with clean /trai-nghiem/<slug> verification URL", () => {
     renderShowcase()
 
-    // Tab 7: Disbursements & Proofs
-    activateTab(TAB_INDEX.disbursements)
+    // Tab 3: Combined Statement + Disbursements & Proofs
+    activateTab(TAB_INDEX.statement)
     expect(container.querySelectorAll("[data-demo-milestone]")).toHaveLength(3)
     expect(container.querySelector('[data-demo-proof-panel="ms-1"]')).not.toBeNull()
     expect(container.querySelector('[data-demo-proof-panel="ms-2"]')).toBeNull()
@@ -386,8 +392,8 @@ describe("DemoShowcase interactive 8-tab Kickstarter + GoFundMe experience (DOS/
     renderShowcase(backDataset)
 
     const tabs = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-    expect(tabs).toHaveLength(8)
-    expect(normalizeText(tabs[TAB_INDEX.simulator].textContent)).toBe("Phần thưởng")
+    expect(tabs).toHaveLength(4)
+    expect(normalizeText(tabs[TAB_INDEX.simulator].textContent)).toBe("Ủng hộ thử")
 
     activateTab(TAB_INDEX.simulator)
     const tierButtons = [...container.querySelectorAll<HTMLButtonElement>("[data-demo-reward-tier]")]
@@ -434,9 +440,9 @@ describe("DemoShowcase interactive 8-tab Kickstarter + GoFundMe experience (DOS/
     const mobileBar = container.querySelector("[data-demo-mobile-cta]")!
     expect(normalizeText(mobileBar.querySelector("[data-demo-mobile-progress-pct]")?.textContent)).toBe("83%")
 
-    activateTab(TAB_INDEX.disbursements)
+    activateTab(TAB_INDEX.statement)
     const tabs = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-    expect(tabs[TAB_INDEX.disbursements].getAttribute("aria-selected")).toBe("true")
+    expect(tabs[TAB_INDEX.statement].getAttribute("aria-selected")).toBe("true")
 
     // Clicking sticky mobile CTA opens the simulator tab
     const mobileCta = container.querySelector<HTMLAnchorElement>("[data-demo-mobile-simulate-cta]")!
@@ -547,9 +553,9 @@ describe("DemoShowcase interactive 8-tab Kickstarter + GoFundMe experience (DOS/
 
     const realtimeNoteText = normalizeText(container.querySelector("[data-demo-sim-realtime-note]")?.textContent)
     expect(realtimeNoteText).toBe(
-      "Chiến dịch thật hiện đối soát sao kê CSV/Excel cho 47 ngân hàng NAPAS và tách bạch cam kết đối ứng 1:1."
+      "Chiến dịch thật hiện đối soát sao kê CSV/Excel từ các ngân hàng Việt Nam và tách bạch cam kết đối ứng 1:1."
     )
-    expect(realtimeNoteText).not.toContain("qua sao kê")
+    expect(realtimeNoteText).not.toContain("47 ngân hàng NAPAS")
     expect(realtimeNoteText).not.toContain("<60 giây")
 
     const runBtn = container.querySelector<HTMLButtonElement>("[data-demo-sim-run]")!
@@ -573,6 +579,9 @@ describe("DemoShowcase interactive 8-tab Kickstarter + GoFundMe experience (DOS/
       "Embed Widget 2.0"
     )
     expect(normalizeText(dossier.querySelector("[data-demo-dossier-embed-v2]")?.textContent)).toContain(
+      "Sao kê công khai · Không giữ tiền"
+    )
+    expect(normalizeText(dossier.querySelector("[data-demo-dossier-embed-v2]")?.textContent)).not.toContain(
       "47 ngân hàng NAPAS"
     )
     const linksBox = dossier.querySelector("[data-demo-dossier-links]")!

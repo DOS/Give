@@ -283,7 +283,7 @@ describe("CampaignCard", () => {
     expect(withoutDate).not.toContain("Có báo cáo tổng kết")
   })
 
-  it("displays verified statement freshness on public cards and strictly suppresses it on pre-launch cards (DOS/Give#318)", () => {
+  it("omits redundant green 'Sao kê mới nhất:' footer clutter even when lastStatementAt is passed (DOS/Give#1027)", () => {
     const auditedLive = renderToStaticMarkup(
       createElement(CampaignCard, {
         campaign: campaign(null, { status: "live" }),
@@ -291,8 +291,7 @@ describe("CampaignCard", () => {
         lastStatementAt: "2026-11-20T10:00:00Z",
       })
     )
-    expect(auditedLive).toContain("Sao kê mới nhất: 20/11/2026")
-    expect(auditedLive).toContain("tabular-nums")
+    expect(auditedLive).not.toContain("Sao kê mới nhất:")
 
     const auditedClosed = renderToStaticMarkup(
       createElement(CampaignCard, {
@@ -301,40 +300,7 @@ describe("CampaignCard", () => {
         lastStatementAt: "2026-11-18T18:00:00Z",
       })
     )
-    // 18:00 UTC = 01:00 next day in Asia/Ho_Chi_Minh (UTC+7).
-    expect(auditedClosed).toContain("Sao kê mới nhất: 19/11/2026")
-
-    const invalidDate = renderToStaticMarkup(
-      createElement(CampaignCard, {
-        campaign: campaign(null, { status: "live" }),
-        raised: 60_000_000,
-        lastStatementAt: "not-a-timestamp",
-      })
-    )
-    expect(invalidDate).not.toContain("Sao kê mới nhất:")
-
-    const prelaunchSuppressed = renderToStaticMarkup(
-      createElement(CampaignCard, {
-        campaign: campaign(null, {
-          status: "approved",
-          prelaunch_public: true,
-          starts_at: "2099-12-15T00:00:00Z",
-        }),
-        lastStatementAt: "2026-11-20T10:00:00Z",
-      })
-    )
-    expect(prelaunchSuppressed).toContain("Sắp ra mắt")
-    expect(prelaunchSuppressed).not.toContain("Sao kê mới nhất:")
-
-    for (const nonPublic of ["draft", "in_review", "changes_requested", "suspended", "cancelled"] as const) {
-      const nonPublicHtml = renderToStaticMarkup(
-        createElement(CampaignCard, {
-          campaign: campaign(null, { status: nonPublic }),
-          lastStatementAt: "2026-11-20T10:00:00Z",
-        })
-      )
-      expect(nonPublicHtml, nonPublic).not.toContain("Sao kê mới nhất:")
-    }
+    expect(auditedClosed).not.toContain("Sao kê mới nhất:")
   })
 
   it("uses 5-track CSS subgrid (row-span-5 grid-rows-subgrid gap-y-0) across live, prelaunch, and hidden-progress variants (DOS/Give#601)", () => {
@@ -387,9 +353,9 @@ describe("CampaignCard", () => {
     expect(liveArticle.children[2].querySelector('[role="progressbar"]')).not.toBeNull()
     // Track 4: Figures
     expect(liveArticle.children[3].textContent).toContain("đã nhận · 70%")
-    // Track 5: Meta + freshness
+    // Track 5: Meta only (no redundant green statement freshness footer clutter)
     expect(liveArticle.children[4].textContent).toContain("12 người ủng hộ")
-    expect(liveArticle.children[4].textContent).toContain("Sao kê mới nhất: 20/11/2026")
+    expect(liveArticle.children[4].textContent).not.toContain("Sao kê mới nhất:")
 
     // Pre-launch card also emits exactly 5 direct children with empty Track 3 placeholder
     const prelaunchArticle = parseArticle(
@@ -554,7 +520,7 @@ describe("CampaignCard", () => {
     }
   })
 
-  it("shows compact non-interactive 1:1 Sponsor Match badge on active public give cards, preserves 5 subgrid tracks alongside RealtimeReconcileBadge, and suppresses on back/inactive/non-public cards (DOS/Give#901)", () => {
+  it("caps badges per card at max 2 (TypeBadge + at most 1 trust/match badge), prioritizing Sponsor Match > Impact Report > Realtime (DOS/Give#901 & #1027)", () => {
     const activeBadge = {
       ratioLabel: "1:1",
       maxCapVnd: 50_000_000,
@@ -570,6 +536,7 @@ describe("CampaignCard", () => {
           verification_status: "verified",
         }),
         raised: 60_000_000,
+        hasImpactReport: true,
         isRealtimeReconciled: true,
         sponsorMatch: activeBadge,
       })
@@ -581,16 +548,33 @@ describe("CampaignCard", () => {
       expect.arrayContaining(["row-span-5", "grid-rows-subgrid", "gap-y-0"])
     )
 
+    // Strictly capped at max 2 badges (TypeBadge + Sponsor Match wins over Impact Report & Realtime)
+    const badgeRow = article.querySelector("[data-card-badges]")!
+    expect(badgeRow.children).toHaveLength(2)
     const sponsorBadge = article.querySelector("[data-sponsor-match-badge]")
     expect(sponsorBadge).not.toBeNull()
     expect(sponsorBadge?.textContent).toBe("Đối ứng 1:1")
-    // Compatible with RealtimeReconcileBadge in the same badge row
-    expect(article.querySelector("[data-realtime-reconcile-badge]")?.textContent).toBe("Đối soát tự động <60 giây")
+    expect(article.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
+    expect(html).not.toContain("Có báo cáo tổng kết")
     // Strictly non-interactive & semantic tokens only
     expect(article.querySelector("button")).toBeNull()
     expect(article.querySelector('[role="tooltip"]')).toBeNull()
     expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
     expect(html).not.toMatch(/\b(?:p|px|py|pt|pr|pb|pl|gap)-\d+\.5\b/)
+
+    // When Sponsor Match is absent, Impact Report takes the single secondary badge slot over Realtime (max 2)
+    const impactAndRealtimeArticle = parseArticle(
+      renderToStaticMarkup(
+        createElement(CampaignCard, {
+          campaign: campaign(null, { status: "live" }),
+          hasImpactReport: true,
+          isRealtimeReconciled: true,
+        })
+      )
+    )
+    expect(impactAndRealtimeArticle.querySelector("[data-card-badges]")?.children).toHaveLength(2)
+    expect(impactAndRealtimeArticle.textContent).toContain("Có báo cáo tổng kết")
+    expect(impactAndRealtimeArticle.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
 
     // Suppressed when sponsor match is inactive (e.g. fulfilled/paused)
     const inactiveHtml = renderToStaticMarkup(

@@ -3,7 +3,7 @@ import Link from "next/link"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Field } from "@/components/ui/Field"
-import { CloseIcon } from "@/components/ui/icons"
+import { ChevronDownIcon, CloseIcon } from "@/components/ui/icons"
 import { TagLink } from "@/components/ui/Tag"
 import {
   ADMIN_ACCOUNTS_KIND_FILTER_LABELS,
@@ -55,10 +55,12 @@ export function AdminAccountsWorkbench({
   workbench,
   filteredItems,
   filters,
+  canModerate = true,
 }: {
   workbench: AdminAccountsWorkbenchData
   filteredItems: readonly AdminAccountWorkbenchItem[]
   filters: AdminAccountsFilters
+  canModerate?: boolean
 }) {
   const { summary } = workbench
   const hasFilters = hasActiveAdminAccountsFilters(filters)
@@ -73,49 +75,14 @@ export function AdminAccountsWorkbench({
   const reviewedOnlyFilter =
     filters.status === "verified" || filters.status === "rejected" || filters.status === "disabled"
 
+  const hasSecondaryFilters = filters.kind !== "all" || filters.q !== "" || filters.sort !== "oldest"
+  const openAdvancedFilters = summary.totalCount > 5 || hasSecondaryFilters
+
   const formKey = [filters.status, filters.kind, filters.q, filters.sort].join("\0")
 
   return (
     <div className="space-y-12">
-      <section aria-label="Tổng quan xác minh tài khoản nhận" className="min-w-0">
-        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0">
-          <div className="card p-4 sm:p-6">
-            <dt className="text-sm text-muted">Chờ xác minh</dt>
-            <dd className="mt-2 text-figure text-fg tabular-nums">{COUNT.format(summary.pendingCount)}</dd>
-            <p className="mt-2 text-sm text-muted tabular-nums">
-              {summary.oldestPendingWaitDays !== null
-                ? `Chờ lâu nhất: ${COUNT.format(summary.oldestPendingWaitDays)} ngày`
-                : "Chưa có tài khoản chờ"}
-            </p>
-          </div>
-
-          <div className="card p-4 sm:p-6">
-            <dt className="text-sm text-muted">Sẵn sàng xác minh</dt>
-            <dd className="mt-2 text-figure text-fg tabular-nums">{COUNT.format(summary.readyToVerifyCount)}</dd>
-            <p className="mt-2 text-sm text-muted">Đủ điều kiện kiểm tra &amp; xác minh ngay</p>
-          </div>
-
-          <div className="card p-4 sm:p-6">
-            <dt className="text-sm text-muted">Bị chặn / kiểm tra bốn mắt</dt>
-            <dd className="mt-2 text-figure text-fg tabular-nums">{COUNT.format(summary.blockedPendingCount)}</dd>
-            <p className="mt-2 text-sm text-muted tabular-nums">
-              {COUNT.format(summary.blockedPendingCount)} bị chặn hồ sơ/tên · {COUNT.format(summary.selfOwnedCount)} tự
-              sở hữu
-            </p>
-          </div>
-
-          <div className="card p-4 sm:p-6">
-            <dt className="text-sm text-muted">Đã xử lý gần đây</dt>
-            <dd className="mt-2 text-figure text-fg tabular-nums">{COUNT.format(reviewedTotal)}</dd>
-            <p className="mt-2 text-sm text-muted tabular-nums">
-              {COUNT.format(summary.verifiedCount)} xác minh · {COUNT.format(summary.rejectedCount)} từ chối ·{" "}
-              {COUNT.format(summary.disabledCount)} khóa
-            </p>
-          </div>
-        </dl>
-      </section>
-
-      <section aria-label="Bộ lọc và tìm kiếm tài khoản nhận" className="min-w-0 space-y-6">
+      <search aria-label="Bộ lọc và tìm kiếm tài khoản nhận" className="block min-w-0 space-y-4">
         <div role="group" aria-label="Lọc nhanh theo trạng thái xác minh" className="flex flex-wrap items-center gap-2">
           {ADMIN_ACCOUNTS_STATUS_FILTERS.map((statusKey) => {
             const active = statusKey === "all" ? !hasFilters : filters.status === statusKey
@@ -136,59 +103,65 @@ export function AdminAccountsWorkbench({
           })}
         </div>
 
-        <form
-          key={formKey}
-          method="get"
-          action="/admin/accounts"
-          className="space-y-6 rounded-md bg-surface p-4 sm:p-6"
-        >
-          {filters.status !== "all" && <input type="hidden" name="status" value={filters.status} />}
+        <details open={openAdvancedFilters} className="group" data-advanced-filters>
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-sm font-semibold text-fg hover:text-primary [&::-webkit-details-marker]:hidden">
+            <ChevronDownIcon
+              width={20}
+              height={20}
+              className="shrink-0 -rotate-90 transition-transform duration-150 group-open:rotate-0 motion-reduce:transition-none"
+            />
+            <span>Tìm kiếm &amp; lọc nâng cao</span>
+          </summary>
 
-          <div className="grid gap-4 sm:grid-cols-3 [&>*]:min-w-0">
-            <Field htmlFor="accounts-search" label="Tìm kiếm">
-              <input
-                id="accounts-search"
-                type="search"
-                name="q"
-                className="field"
-                defaultValue={filters.q}
-                maxLength={ADMIN_ACCOUNTS_MAX_QUERY_LENGTH}
-                placeholder="Ngân hàng, BIN, số TK, tên chủ TK, người tổ chức, chiến dịch…"
-              />
-            </Field>
+          <form
+            key={formKey}
+            method="get"
+            action="/admin/accounts"
+            className="mt-3 space-y-6 rounded-md bg-surface p-4 sm:p-6"
+          >
+            {filters.status !== "all" && <input type="hidden" name="status" value={filters.status} />}
 
-            <Field htmlFor="accounts-kind" label="Loại tài khoản">
-              <select id="accounts-kind" name="kind" className="field" defaultValue={filters.kind}>
-                {ADMIN_ACCOUNTS_KIND_FILTERS.map((kindOption) => (
-                  <option key={kindOption} value={kindOption}>
-                    {ADMIN_ACCOUNTS_KIND_FILTER_LABELS[kindOption]}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            <div className="grid gap-4 sm:grid-cols-3 [&>*]:min-w-0">
+              <Field htmlFor="accounts-search" label="Tìm kiếm">
+                <input
+                  id="accounts-search"
+                  type="search"
+                  name="q"
+                  className="field"
+                  defaultValue={filters.q}
+                  maxLength={ADMIN_ACCOUNTS_MAX_QUERY_LENGTH}
+                  placeholder="Ngân hàng, BIN, số TK, tên chủ TK, người tổ chức, chiến dịch…"
+                />
+              </Field>
 
-            <Field htmlFor="accounts-sort" label="Sắp xếp">
-              <select id="accounts-sort" name="sort" className="field" defaultValue={filters.sort}>
-                {ADMIN_ACCOUNTS_SORTS.map((sortOption) => (
-                  <option key={sortOption} value={sortOption}>
-                    {ADMIN_ACCOUNTS_SORT_LABELS[sortOption]}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
+              <Field htmlFor="accounts-kind" label="Loại tài khoản">
+                <select id="accounts-kind" name="kind" className="field" defaultValue={filters.kind}>
+                  {ADMIN_ACCOUNTS_KIND_FILTERS.map((kindOption) => (
+                    <option key={kindOption} value={kindOption}>
+                      {ADMIN_ACCOUNTS_KIND_FILTER_LABELS[kindOption]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="submit" className={buttonClass({ variant: "primary", size: "sm" })}>
-              Áp dụng bộ lọc
-            </button>
-            {hasFilters && (
-              <ButtonLink href={resetHref} variant="secondary" size="sm">
-                Xóa bộ lọc
-              </ButtonLink>
-            )}
-          </div>
-        </form>
+              <Field htmlFor="accounts-sort" label="Sắp xếp">
+                <select id="accounts-sort" name="sort" className="field" defaultValue={filters.sort}>
+                  {ADMIN_ACCOUNTS_SORTS.map((sortOption) => (
+                    <option key={sortOption} value={sortOption}>
+                      {ADMIN_ACCOUNTS_SORT_LABELS[sortOption]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="submit" className={buttonClass({ variant: "primary", size: "sm" })}>
+                Áp dụng bộ lọc
+              </button>
+            </div>
+          </form>
+        </details>
 
         {activeFilterCount > 0 && (
           <div role="group" aria-label="Bộ lọc đang áp dụng" className="flex flex-wrap items-center gap-2 text-sm">
@@ -254,7 +227,7 @@ export function AdminAccountsWorkbench({
             </Link>
           </div>
         )}
-      </section>
+      </search>
 
       {hasFilters && filteredItems.length === 0 ? (
         <AdminSection id="results" title="Kết quả lọc" count={`0 / ${COUNT.format(summary.totalCount)}`}>
@@ -294,7 +267,7 @@ export function AdminAccountsWorkbench({
               ) : (
                 <ItemList>
                   {pendingFiltered.map((item) => (
-                    <AccountGovernanceCard key={item.account.id} item={item} />
+                    <AccountGovernanceCard key={item.account.id} item={item} canModerate={canModerate} />
                   ))}
                 </ItemList>
               )}
@@ -314,7 +287,7 @@ export function AdminAccountsWorkbench({
               ) : (
                 <ItemList>
                   {reviewedFiltered.map((item) => (
-                    <AccountGovernanceCard key={item.account.id} item={item} />
+                    <AccountGovernanceCard key={item.account.id} item={item} canModerate={canModerate} />
                   ))}
                 </ItemList>
               )}

@@ -274,7 +274,7 @@ describe("AdminAccountsPage (/admin/accounts, DOS/Give#466)", () => {
     await expect(renderPage()).rejects.toMatchObject({ code: "57014" })
   })
 
-  it("renders KPI cards, swap cross-link, CSV export link, four-eyes guard, and all reviewAccount forms", async () => {
+  it("declutters intro + KPI boxes, collapses advanced filters when <= 5 items, preserves four-eyes & reviewAccount disclosures, and renames AI trigger (DOS/Give#466, #1026)", async () => {
     const { html, doc } = await renderPage()
 
     expect(state.dbServiceCalls).toBe(0)
@@ -284,40 +284,200 @@ describe("AdminAccountsPage (/admin/accounts, DOS/Give#466)", () => {
     expect(doc.querySelector('a[href="/admin/account-swaps"]')).not.toBeNull()
     expect(doc.querySelector('a[href="/admin/accounts/export"]')).not.toBeNull()
 
-    // KPI strip & filter controls present
-    expect(doc.querySelector('section[aria-label="Tổng quan xác minh tài khoản nhận"]')).not.toBeNull()
-    expect(doc.querySelector('form[action="/admin/accounts"] input[name="q"]')).not.toBeNull()
-    expect(doc.querySelector('form[action="/admin/accounts"] select[name="kind"]')).not.toBeNull()
-    expect(doc.querySelector('form[action="/admin/accounts"] select[name="sort"]')).not.toBeNull()
+    // Crisp 1-line intro + InfoTip holding detailed verification rule & audit note
+    expect(html).toContain("Đối chiếu giao dịch thử")
+    const introInfoPopover = doc.querySelector("#admin-accounts-rules-info")
+    expect(introInfoPopover).not.toBeNull()
+    expect(introInfoPopover?.textContent).toContain("nhật ký kiểm toán")
+
+    // Duplicate 4-box KPI strip removed; status filter chips remain with counts
+    expect(doc.querySelector('section[aria-label="Tổng quan xác minh tài khoản nhận"]')).toBeNull()
+    expect(doc.querySelector('[aria-label="Lọc nhanh theo trạng thái xác minh"]')?.textContent).toContain("Tất cả (5)")
+
+    // Advanced search/kind/sort form collapsed by default when totalCount <= 5 and no secondary filter is active
+    const advancedDetails = doc.querySelector("details[data-advanced-filters]")!
+    expect(advancedDetails).not.toBeNull()
+    expect(advancedDetails.hasAttribute("open")).toBe(false)
+    expect(advancedDetails.querySelector("summary")?.textContent).toContain("Tìm kiếm & lọc nâng cao")
+    expect(advancedDetails.querySelector('form[action="/admin/accounts"] input[name="q"]')).not.toBeNull()
+    expect(advancedDetails.querySelector('form[action="/admin/accounts"] select[name="kind"]')).not.toBeNull()
+    expect(advancedDetails.querySelector('form[action="/admin/accounts"] select[name="sort"]')).not.toBeNull()
+    expect(advancedDetails.querySelector('form[action="/admin/accounts"] a[href="/admin/accounts"]')).toBeNull()
+
+    // Raw BIN subtitle removed; clean labels + InfoTip used
+    expect(html).not.toContain("BIN 9704")
+    expect(html).not.toContain("Tên chủ tài khoản (người tổ chức khai)")
+    expect(html).not.toContain("Sao kê công khai (người tổ chức cung cấp")
+    expect(html).toContain("Chủ tài khoản")
+    expect(html).toContain("Link sao kê")
+    expect(html).toContain("vcbdigibank.vietcombank.com.vn")
+
+    // 3-check visual strip for pending accounts
+    const checklists = Array.from(doc.querySelectorAll("[data-verification-checklist]"))
+    expect(checklists).toHaveLength(3)
+    expect(checklists[0]!.textContent).toContain("10.000")
+    expect(checklists[0]!.textContent).toContain("XM-READY-1234")
+    expect(checklists[0]!.textContent).toContain("Khớp tên")
+    expect(checklists[1]!.textContent).toContain("Chưa khớp tên")
 
     // Four-eyes guard preserved for self-owned account (ACC_OWN)
     expect(html).toContain("Đây là tài khoản của bạn; một nhân viên khác cần xử lý.")
     expect(doc.querySelector(`input[id="sender-${ACC_OWN}"]`)).toBeNull()
     expect(doc.querySelector(`textarea[id="reason-${ACC_OWN}"]`)).toBeNull()
 
-    // Ready-to-verify form preserved with expected_code, sender_name, evidence
+    // Ready-to-verify form collapsed inside <details> with expected_code, sender_name, evidence preserved
+    const verifyDetails = doc.querySelector(`details[data-account-action="verify"]`)!
+    expect(verifyDetails).not.toBeNull()
+    expect(verifyDetails.hasAttribute("open")).toBe(false)
+    expect(verifyDetails.querySelector("summary")?.textContent).toContain("Xác minh tài khoản")
     expect(doc.querySelector(`input[id="sender-${ACC_READY}"]`)).not.toBeNull()
     expect(doc.querySelector(`textarea[id="evidence-${ACC_READY}"]`)).not.toBeNull()
     expect(doc.querySelector(`input[name="expected_code"][value="XM-READY-1234"]`)).not.toBeNull()
 
-    // Blocked pending shows verifyBlocked warning (no verify form), still allows reject reason form
+    // Blocked pending (name mismatch, organizer verified) shows verifyBlocked warning WITHOUT /admin#organizers link, still allows collapsed reject disclosure
     expect(html).toContain("Chưa xác minh được:")
+    expect(doc.querySelector('a[href="/admin#organizers"]')).toBeNull()
     expect(doc.querySelector(`input[id="sender-${ACC_BLOCKED}"]`)).toBeNull()
+    const rejectDetails = doc.querySelector(`details[data-account-action="rejected"]`)!
+    expect(rejectDetails).not.toBeNull()
+    expect(rejectDetails.hasAttribute("open")).toBe(false)
     expect(doc.querySelector(`textarea[id="reason-${ACC_BLOCKED}"]`)).not.toBeNull()
 
-    // Verified account shows bound campaign & disable form; rejected account shows reopen form
+    // Verified account shows bound campaign & collapsed disable disclosure; rejected account shows reopen form
     expect(html).toContain("Nuôi Em Vùng Cao")
+    const disableDetails = doc.querySelector(`details[data-account-action="disabled"]`)!
+    expect(disableDetails).not.toBeNull()
+    expect(disableDetails.hasAttribute("open")).toBe(false)
     expect(doc.querySelector(`textarea[id="reason-${ACC_VERIFIED}"]`)).not.toBeNull()
     expect(html).toContain("Mở lại để xác minh")
 
-    // Inline AI / DOSafe screening triggers (DOS/Give#556)
+    // Inline AI screening trigger renamed to "Kiểm tra AI"
     const readyAiLink = doc.querySelector(`a[href="/admin/ai-screening?accountId=${ACC_READY}"]`)!
     expect(readyAiLink).not.toBeNull()
-    expect(readyAiLink.textContent).toContain("Thẩm định AI / DOSafe")
+    expect(readyAiLink.textContent).toContain("Kiểm tra AI")
+    expect(readyAiLink.textContent).not.toContain("Thẩm định AI / DOSafe")
     expect(readyAiLink.className).toContain("min-h-11")
     expect(readyAiLink.className).not.toContain("btn-primary")
     expect(doc.querySelector(`a[href="/admin/ai-screening?accountId=${ACC_BLOCKED}"]`)).not.toBeNull()
     expect(doc.querySelector(`a[href="/admin/ai-screening?accountId=${ACC_VERIFIED}"]`)).not.toBeNull()
+  })
+
+  it("renders 1-click /admin#organizers deep-link when organizer verification blocks account verification, and caps wait badge to pendingWaitDays >= 3 (DOS/Give#1026)", async () => {
+    const recentIso = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString()
+    const staleIso = new Date(Date.now() - 5 * 86_400_000).toISOString()
+
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "receiving_accounts") {
+        const eqArgs = op(call, "eq")
+        if (eqArgs && eqArgs[0] === "verification_status" && eqArgs[1] === "pending") {
+          return {
+            data: [
+              {
+                ...PENDING_FIXTURES[0]!,
+                id: ACC_READY,
+                created_at: recentIso,
+                updated_at: recentIso,
+                organizer: {
+                  ...PENDING_FIXTURES[0]!.organizer!,
+                  verification_status: "unverified",
+                },
+              },
+              {
+                ...PENDING_FIXTURES[1]!,
+                id: ACC_BLOCKED,
+                account_name: "TRAN VAN BINH",
+                created_at: staleIso,
+                updated_at: staleIso,
+              },
+            ],
+          }
+        }
+        return { data: [] }
+      }
+      return { data: [] }
+    }
+
+    const { doc, html } = await renderPage()
+    const organizerLink = doc.querySelector('a[href="/admin#organizers"]')
+    expect(organizerLink).not.toBeNull()
+    expect(organizerLink?.textContent).toContain("Mở hồ sơ người tổ chức để duyệt →")
+    expect(organizerLink?.className).toContain("min-h-11")
+
+    // Recent (< 3 days) pending card does NOT show wait badge; 5-day card shows "Chờ 5 ngày"
+    expect(html).not.toContain("Mới khai báo hôm nay")
+    expect(html).not.toContain("Kiểm tra bốn mắt")
+    expect(html).not.toContain("Sẵn sàng xác minh</span>")
+    expect(html).toContain("Chờ 5 ngày")
+
+    // Finance-only staff (no moderation role) does NOT get a redirect-bouncing /admin#organizers link
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") {
+        const roles = (op(call, "args")?.[0] as { p_roles?: readonly string[] } | undefined)?.p_roles ?? []
+        return { data: roles.includes("finance") }
+      }
+      if (call.target === "receiving_accounts") {
+        const eqArgs = op(call, "eq")
+        if (eqArgs && eqArgs[0] === "verification_status" && eqArgs[1] === "pending") {
+          return {
+            data: [
+              {
+                ...PENDING_FIXTURES[0]!,
+                id: ACC_READY,
+                created_at: recentIso,
+                updated_at: recentIso,
+                organizer: {
+                  ...PENDING_FIXTURES[0]!.organizer!,
+                  verification_status: "unverified",
+                },
+              },
+            ],
+          }
+        }
+        return { data: [] }
+      }
+      return { data: [] }
+    }
+
+    const financeOnly = await renderPage()
+    expect(financeOnly.doc.querySelector('a[href="/admin#organizers"]')).toBeNull()
+    expect(financeOnly.html).toContain("Cần kiểm duyệt viên hoặc quản trị viên duyệt hồ sơ người tổ chức trước.")
+  })
+
+  it("auto-opens advanced filters when secondary filters are active or totalCount > 5, and removes duplicate reset button inside form (DOS/Give#1026)", async () => {
+    // Active secondary filter opens <details>
+    const withQuery = await renderPage({ q: "Vietcombank" })
+    expect(withQuery.doc.querySelector("details[data-advanced-filters]")?.hasAttribute("open")).toBe(true)
+    expect(withQuery.doc.querySelector('form[action="/admin/accounts"] a[href="/admin/accounts"]')).toBeNull()
+    expect(withQuery.doc.querySelector('[aria-label="Bộ lọc đang áp dụng"] a[href="/admin/accounts"]')).not.toBeNull()
+
+    // Status-only filter with <= 5 items keeps <details> collapsed
+    const statusOnly = await renderPage({ status: "pending" })
+    expect(statusOnly.doc.querySelector("details[data-advanced-filters]")?.hasAttribute("open")).toBe(false)
+
+    // > 5 total accounts auto-opens <details>
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "receiving_accounts") {
+        const eqArgs = op(call, "eq")
+        if (eqArgs && eqArgs[0] === "verification_status" && eqArgs[1] === "pending") {
+          return {
+            data: [
+              ...PENDING_FIXTURES,
+              {
+                ...PENDING_FIXTURES[0]!,
+                id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                account_number: "999900001111",
+              },
+            ],
+          }
+        }
+        return { data: REVIEWED_FIXTURES }
+      }
+      return { data: [] }
+    }
+    const overFive = await renderPage()
+    expect(overFive.doc.querySelector("details[data-advanced-filters]")?.hasAttribute("open")).toBe(true)
   })
 
   it("propagates active filters to the CSV export link and shows clear-filters empty state when nothing matches", async () => {

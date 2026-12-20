@@ -42,6 +42,7 @@ export function DonorWishesWall({
   canViewHiddenWishes,
   showHidden,
   hiddenWishes,
+  srOnlyHeading = false,
 }: {
   slug: string
   wishes: readonly CampaignWishRow[]
@@ -53,6 +54,7 @@ export function DonorWishesWall({
   canViewHiddenWishes: boolean
   showHidden: boolean
   hiddenWishes: readonly HiddenCampaignWishRow[]
+  srOnlyHeading?: boolean
 }) {
   const totalPages = Math.max(1, Math.ceil(totalCount / WISHES_PAGE_SIZE))
 
@@ -60,15 +62,15 @@ export function DonorWishesWall({
     <section id="tuong-loi-chuc" aria-labelledby="wishes-heading" className="scroll-mt-24">
       <div className="flex flex-wrap items-baseline justify-between gap-4">
         <div>
-          <h2 id="wishes-heading" className="flex flex-wrap items-center gap-3 text-h2">
+          <h2 id="wishes-heading" className={srOnlyHeading ? "sr-only" : "flex flex-wrap items-center gap-3 text-h2"}>
             Tường lời chúc
-            {totalCount > 0 && (
+            {!srOnlyHeading && totalCount > 0 && (
               <Badge size="md" className="tabular-nums">
                 {totalCount}
               </Badge>
             )}
           </h2>
-          <p className="mt-2 max-w-[68ch] text-sm text-muted">
+          <p className={srOnlyHeading ? "max-w-[68ch] text-sm text-muted" : "mt-2 max-w-[68ch] text-sm text-muted"}>
             Những lời chúc gửi chiến dịch sau khi khoản ủng hộ được khớp sao kê.
           </p>
         </div>

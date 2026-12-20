@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 
+import { CampaignDisclosure } from "@/components/campaign/CampaignDisclosure"
 import { DemoCommentsPanel } from "@/components/demo/DemoCommentsPanel"
 import {
   DEMO_OPEN_SIMULATOR_EVENT,
@@ -66,6 +67,29 @@ import { cn } from "@/lib/utils"
 export const DEMO_SIMULATOR_PRESETS = [100_000, 200_000, 500_000, 1_000_000] as const
 
 export { DEMO_OPEN_SIMULATOR_EVENT, DEMO_SIM_ROWS_EVENT, DEMO_SWITCH_TAB_EVENT }
+
+type ActiveDemoTab = "story" | "simulator" | "statement" | "dossier"
+type StorySubDisclosure = "updates" | "faqs" | "comments"
+
+function normalizeDemoTab(tab: DemoTabValue): { tab: ActiveDemoTab; storyDisclosure?: StorySubDisclosure } {
+  switch (tab) {
+    case "story":
+      return { tab: "story" }
+    case "updates":
+      return { tab: "story", storyDisclosure: "updates" }
+    case "faqs":
+      return { tab: "story", storyDisclosure: "faqs" }
+    case "comments":
+      return { tab: "story", storyDisclosure: "comments" }
+    case "simulator":
+      return { tab: "simulator" }
+    case "statement":
+    case "disbursements":
+      return { tab: "statement" }
+    case "dossier":
+      return { tab: "dossier" }
+  }
+}
 
 const VALID_DEMO_TABS = new Set<DemoTabValue>([
   "story",
@@ -233,7 +257,13 @@ export function DemoShowcase({
   realtimeSummary = SAFE_MODE_TINGEE_SUMMARY,
 }: DemoShowcaseProps) {
   const uid = useId()
-  const [activeTab, setActiveTab] = useState<DemoTabValue>("story")
+  const [activeTab, setActiveTab] = useState<ActiveDemoTab>("story")
+  const [disclosureSignals, setDisclosureSignals] = useState<Record<StorySubDisclosure, number>>({
+    updates: 0,
+    faqs: 0,
+    comments: 0,
+  })
+  const statementSectionRef = useRef<HTMLDivElement>(null)
 
   // 100% client-only in-memory simulation state (zero network calls, synthetic GV-DEMO-9xx only)
   const [simState, setSimState] = useState<DemoSimulationState>(() => createInitialDemoSimulationState(dataset))
@@ -319,11 +349,20 @@ export function DemoShowcase({
       }
     }
 
+    const applyTabTarget = (targetTab: DemoTabValue) => {
+      const resolved = normalizeDemoTab(targetTab)
+      setActiveTab(resolved.tab)
+      if (resolved.storyDisclosure) {
+        const target = resolved.storyDisclosure
+        setDisclosureSignals((prev) => ({ ...prev, [target]: prev[target] + 1 }))
+      }
+    }
+
     const initialTab = resolveTabFromHash(window.location.hash)
     if (initialTab) {
       queueMicrotask(() => {
         if (cancelled) return
-        setActiveTab(initialTab)
+        applyTabTarget(initialTab)
         scrollToShowcaseIfPresent()
       })
     }
@@ -335,13 +374,13 @@ export function DemoShowcase({
       const customEvent = event as CustomEvent<DemoSwitchTabDetail>
       const requestedTab = customEvent.detail?.tab
       if (requestedTab && VALID_DEMO_TABS.has(requestedTab)) {
-        setActiveTab(requestedTab)
+        applyTabTarget(requestedTab)
       }
     }
     const onHashChange = () => {
       const nextTab = resolveTabFromHash(window.location.hash)
       if (nextTab) {
-        setActiveTab(nextTab)
+        applyTabTarget(nextTab)
         scrollToShowcaseIfPresent()
       }
     }
@@ -368,6 +407,14 @@ export function DemoShowcase({
     setStatementFilter(filter)
     setSearchQuery(query)
     setActiveTab("statement")
+    const target = statementSectionRef.current
+    if (target && typeof target.scrollIntoView === "function") {
+      const reducedMotion =
+        typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      target.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" })
+    }
   }
 
   function toggleMilestoneProof(milestoneId: string) {
@@ -414,7 +461,7 @@ export function DemoShowcase({
 
   return (
     <div data-demo-showcase className="min-w-0">
-      <ClientTabs value={activeTab} onValueChange={(next) => setActiveTab(next as DemoTabValue)}>
+      <ClientTabs value={activeTab} onValueChange={(next) => setActiveTab(next as ActiveDemoTab)}>
         <ScrollRow fadeClassName="bottom-px" className="[&>*]:min-w-full [&>*]:shrink-0">
           <ClientTabsList
             data-demo-tabs-list
@@ -422,19 +469,47 @@ export function DemoShowcase({
             className="mx-0 overflow-x-visible px-1"
           >
             <ClientTabsTrigger value="story">Câu chuyện</ClientTabsTrigger>
-            <ClientTabsTrigger value="simulator">{isBack ? "Phần thưởng" : "Đối ứng 1:1 & VietQR"}</ClientTabsTrigger>
-            <ClientTabsTrigger value="updates">Cập nhật ({updates.length})</ClientTabsTrigger>
-            <ClientTabsTrigger value="faqs">Hỏi đáp ({faqs.length})</ClientTabsTrigger>
-            <ClientTabsTrigger value="comments">Bình luận ({comments.length})</ClientTabsTrigger>
-            <ClientTabsTrigger value="statement">Sao kê &amp; Đối soát</ClientTabsTrigger>
-            <ClientTabsTrigger value="disbursements">Giải ngân &amp; Chứng từ</ClientTabsTrigger>
-            <ClientTabsTrigger value="dossier">{isBack ? "Báo cáo minh bạch" : "Hồ sơ NĐ 93"}</ClientTabsTrigger>
+            <ClientTabsTrigger value="simulator">Ủng hộ thử</ClientTabsTrigger>
+            <ClientTabsTrigger value="statement">Sao kê &amp; Giải ngân</ClientTabsTrigger>
+            <ClientTabsTrigger value="dossier">Hồ sơ pháp lý</ClientTabsTrigger>
           </ClientTabsList>
         </ScrollRow>
 
-        {/* TAB 1 (DEFAULT): Long-form Editorial Story + Desktop Sticky TOC */}
+        {/* TAB 1 (DEFAULT): Editorial Story + Sticky TOC + Secondary Disclosures */}
         <ClientTabsContent value="story">
-          <DemoStoryPanel isBack={isBack} sections={storySections} onOpenSimulator={() => setActiveTab("simulator")} />
+          <div className="space-y-8">
+            <DemoStoryPanel
+              isBack={isBack}
+              sections={storySections}
+              onOpenSimulator={() => setActiveTab("simulator")}
+            />
+            <div className="space-y-4">
+              <CampaignDisclosure
+                slot="demo-updates"
+                title="Cập nhật"
+                count={updates.length}
+                openSignal={disclosureSignals.updates}
+              >
+                <DemoUpdatesPanel projectTitle={overview.title} isBack={isBack} updates={updates} />
+              </CampaignDisclosure>
+              <CampaignDisclosure
+                slot="demo-faqs"
+                title="Hỏi đáp"
+                count={faqs.length}
+                openSignal={disclosureSignals.faqs}
+              >
+                <DemoFaqPanel projectTitle={overview.title} faqs={faqs} />
+              </CampaignDisclosure>
+              <CampaignDisclosure
+                slot="demo-comments"
+                title="Bình luận"
+                count={comments.length}
+                openSignal={disclosureSignals.comments}
+              >
+                <DemoCommentsPanel isBack={isBack} comments={comments} />
+              </CampaignDisclosure>
+            </div>
+          </div>
         </ClientTabsContent>
 
         {/* TAB 2: Interactive CSR 1:1 Simulator / Reward Tiers + Illustrative VietQR */}
@@ -545,12 +620,11 @@ export function DemoShowcase({
                         <InfoTip
                           label={
                             realtimeSummary.isRealtimeEnabled
-                              ? "Giải thích cơ chế mô phỏng đối soát dưới 60 giây trên trình duyệt"
-                              : "Giải thích cơ chế mô phỏng đối soát sao kê trên trình duyệt"
+                              ? "Giải thích cơ chế mô phỏng đối soát dưới 60 giây"
+                              : "Giải thích cơ chế mô phỏng đối soát sao kê"
                           }
                         >
-                          Mô phỏng chạy 100% trên bộ nhớ trình duyệt bằng mã giả lập GV-DEMO-*, không gọi máy chủ và
-                          không tạo giao dịch chuyển khoản thật.
+                          Dữ liệu mẫu sử dụng mã giả lập GV-DEMO-*, không tạo giao dịch chuyển khoản thật.
                         </InfoTip>
                       </div>
 
@@ -589,8 +663,8 @@ export function DemoShowcase({
                         </div>
                         <p data-demo-sim-realtime-note className="text-sm text-muted">
                           {realtimeSummary.isRealtimeEnabled
-                            ? `Chiến dịch thật đối soát tự động <60 giây cho ${realtimeSummary.scopePhrase}${realtimeBreakdownSuffix} và sao kê 47 ngân hàng NAPAS.`
-                            : `Chiến dịch thật hiện đối soát sao kê CSV/Excel cho ${realtimeSummary.scopeShort}, không giữ tiền trung gian.`}
+                            ? `Chiến dịch thật đối soát tự động <60 giây cho ${realtimeSummary.scopePhrase}${realtimeBreakdownSuffix} và sao kê các ngân hàng Việt Nam.`
+                            : "Chiến dịch thật hiện đối soát sao kê CSV/Excel từ các ngân hàng Việt Nam, không giữ tiền trung gian."}
                         </p>
                       </div>
 
@@ -864,13 +938,12 @@ export function DemoShowcase({
                           <InfoTip
                             label={
                               realtimeSummary.isRealtimeEnabled
-                                ? "Giải thích cơ chế mô phỏng đối soát dưới 60 giây và đối ứng 1:1 trên trình duyệt"
-                                : "Giải thích cơ chế mô phỏng đối soát sao kê và đối ứng 1:1 trên trình duyệt"
+                                ? "Giải thích cơ chế mô phỏng đối soát dưới 60 giây và đối ứng 1:1"
+                                : "Giải thích cơ chế mô phỏng đối soát sao kê và đối ứng 1:1"
                             }
                           >
-                            Mô phỏng chạy 100% trong bộ nhớ trình duyệt bằng mã giả lập GV-DEMO-*, không gọi mạng, không
-                            tạo giao dịch ngân hàng thật và giữ nguyên tắc tách bạch cam kết đối ứng với tiền thực nhận
-                            trên sổ cái.
+                            Dữ liệu mẫu sử dụng mã giả lập GV-DEMO-*, không tạo giao dịch ngân hàng thật và giữ nguyên
+                            tắc tách bạch cam kết đối ứng với tiền thực nhận trên sổ cái.
                           </InfoTip>
                         </div>
 
@@ -931,8 +1004,8 @@ export function DemoShowcase({
 
                           <p data-demo-sim-realtime-note className="text-sm text-muted">
                             {realtimeSummary.isRealtimeEnabled
-                              ? `Chiến dịch thật đối soát tự động <60 giây cho ${realtimeSummary.scopePhrase}${realtimeBreakdownSuffix} và sao kê 47 ngân hàng NAPAS.`
-                              : `Chiến dịch thật hiện đối soát sao kê CSV/Excel cho ${realtimeSummary.scopeShort} và tách bạch cam kết đối ứng 1:1.`}
+                              ? `Chiến dịch thật đối soát tự động <60 giây cho ${realtimeSummary.scopePhrase}${realtimeBreakdownSuffix} và sao kê các ngân hàng Việt Nam.`
+                              : "Chiến dịch thật hiện đối soát sao kê CSV/Excel từ các ngân hàng Việt Nam và tách bạch cam kết đối ứng 1:1."}
                           </p>
                         </div>
 
@@ -1073,24 +1146,9 @@ export function DemoShowcase({
           </div>
         </ClientTabsContent>
 
-        {/* TAB 3: Timestamped Organizer Updates + All Updates Modal */}
-        <ClientTabsContent value="updates">
-          <DemoUpdatesPanel projectTitle={overview.title} isBack={isBack} updates={updates} />
-        </ClientTabsContent>
-
-        {/* TAB 4: Project-Specific Vietnamese FAQs (Radix Accordion) */}
-        <ClientTabsContent value="faqs">
-          <DemoFaqPanel projectTitle={overview.title} faqs={faqs} />
-        </ClientTabsContent>
-
-        {/* TAB 5: Community Comments, Wishes & Verified Organizer Replies */}
-        <ClientTabsContent value="comments">
-          <DemoCommentsPanel isBack={isBack} comments={comments} />
-        </ClientTabsContent>
-
-        {/* TAB 6: Instant Bank-Statement Reconciliation Filter */}
+        {/* TAB 3: Combined Instant Bank-Statement Filter & Milestone Disbursement Proofs */}
         <ClientTabsContent value="statement">
-          <div className="space-y-6" data-demo-tab-statement>
+          <div ref={statementSectionRef} className="scroll-mt-24 space-y-8" data-demo-tab-statement>
             <div className="space-y-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -1283,172 +1341,170 @@ export function DemoShowcase({
                 </Table>
               )}
             </Card>
-          </div>
-        </ClientTabsContent>
+            <Separator />
 
-        {/* TAB 3: Milestone-Linked Disbursements & Proofs */}
-        <ClientTabsContent value="disbursements">
-          <div className="space-y-6" data-demo-tab-disbursements>
-            <dl className="grid gap-4 sm:grid-cols-3">
-              <div className="min-w-0 rounded-md bg-surface p-4">
-                <dt className="text-sm font-medium text-muted">Đã giải ngân theo mốc</dt>
-                <dd className="mt-1 text-h3 font-bold text-fg tabular-nums">
-                  {formatVnd(overview.disbursedVnd)}{" "}
-                  <span className="text-sm font-normal text-muted">({disbursedPct}% tổng nguồn lực)</span>
-                </dd>
-              </div>
-              <div className="min-w-0 rounded-md bg-surface p-4">
-                <dt className="text-sm font-medium text-muted">Tồn quỹ minh bạch còn lại</dt>
-                <dd className="mt-1 text-h3 font-bold text-primary tabular-nums">
-                  {formatVnd(overview.remainingVnd)}{" "}
-                  <span className="text-sm font-normal text-muted">
-                    ({remainingPct}% {overview.remainingVnd === 0 ? "đã quyết toán xong" : "cho giai đoạn tiếp theo"})
-                  </span>
-                </dd>
-              </div>
-              <div className="min-w-0 rounded-md bg-surface p-4">
-                <dt className="text-sm font-medium text-muted">Chứng từ giải trình công khai</dt>
-                <dd className="mt-1 text-h3 font-bold text-fg tabular-nums">
-                  {overview.evidenceDocumentCount} tài liệu{" "}
-                  <span className="text-sm font-normal text-muted">
-                    · {overview.unexplainedOutCount} khoản chi chưa giải trình
-                  </span>
-                </dd>
-              </div>
-            </dl>
-
-            <Card>
-              <CardHeader>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone={isBack ? "accent" : "brand"}>
-                    {milestones.length} mốc {isBack ? "sản xuất & bàn giao" : "công trình"}
-                  </Badge>
+            <div className="space-y-6" data-demo-tab-disbursements>
+              <dl className="grid gap-4 sm:grid-cols-3">
+                <div className="min-w-0 rounded-md bg-surface p-4">
+                  <dt className="text-sm font-medium text-muted">Đã giải ngân theo mốc</dt>
+                  <dd className="mt-1 text-h3 font-bold text-fg tabular-nums">
+                    {formatVnd(overview.disbursedVnd)}{" "}
+                    <span className="text-sm font-normal text-muted">({disbursedPct}% tổng nguồn lực)</span>
+                  </dd>
                 </div>
-                <CardTitle as="h3">Phân bổ giải ngân theo mốc &amp; chứng từ hóa đơn</CardTitle>
-                <CardDescription className="max-w-[68ch]">
-                  Mỗi khoản tiền ra trên sao kê đều gắn trực tiếp vào một mốc mục tiêu cụ thể kèm mã chứng từ, nhà cung
-                  cấp và tóm tắt hóa đơn/biên bản nghiệm thu.
-                </CardDescription>
-              </CardHeader>
+                <div className="min-w-0 rounded-md bg-surface p-4">
+                  <dt className="text-sm font-medium text-muted">Tồn quỹ minh bạch còn lại</dt>
+                  <dd className="mt-1 text-h3 font-bold text-primary tabular-nums">
+                    {formatVnd(overview.remainingVnd)}{" "}
+                    <span className="text-sm font-normal text-muted">
+                      ({remainingPct}% {overview.remainingVnd === 0 ? "đã quyết toán xong" : "cho giai đoạn tiếp theo"})
+                    </span>
+                  </dd>
+                </div>
+                <div className="min-w-0 rounded-md bg-surface p-4">
+                  <dt className="text-sm font-medium text-muted">Chứng từ giải trình công khai</dt>
+                  <dd className="mt-1 text-h3 font-bold text-fg tabular-nums">
+                    {overview.evidenceDocumentCount} tài liệu{" "}
+                    <span className="text-sm font-normal text-muted">
+                      · {overview.unexplainedOutCount} khoản chi chưa giải trình
+                    </span>
+                  </dd>
+                </div>
+              </dl>
 
-              <CardContent className="space-y-6">
-                <ol className="space-y-6">
-                  {milestones.map((ms, index) => {
-                    const isOpen = Boolean(expandedMilestones[ms.id])
-                    const panelId = `${uid}-proof-${ms.id}`
+              <Card>
+                <CardHeader>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone={isBack ? "accent" : "brand"}>
+                      {milestones.length} mốc {isBack ? "sản xuất & bàn giao" : "công trình"}
+                    </Badge>
+                  </div>
+                  <CardTitle as="h3">Phân bổ giải ngân theo mốc &amp; chứng từ hóa đơn</CardTitle>
+                  <CardDescription className="max-w-[68ch]">
+                    Mỗi khoản tiền ra trên sao kê đều gắn trực tiếp vào một mốc mục tiêu cụ thể kèm mã chứng từ, nhà
+                    cung cấp và tóm tắt hóa đơn/biên bản nghiệm thu.
+                  </CardDescription>
+                </CardHeader>
 
-                    return (
-                      <li key={ms.id} data-demo-milestone={ms.id} className="min-w-0">
-                        {index > 0 && <Separator className="mb-6" />}
+                <CardContent className="space-y-6">
+                  <ol className="space-y-6">
+                    {milestones.map((ms, index) => {
+                      const isOpen = Boolean(expandedMilestones[ms.id])
+                      const panelId = `${uid}-proof-${ms.id}`
 
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Badge tone={isBack ? "accent" : "brand"}>{ms.statusLabel}</Badge>
-                              <span className="text-sm text-muted tabular-nums">
-                                Chiếm {ms.shareOfDisbursedPercent}% tổng giải ngân
-                              </span>
-                            </div>
-                            <h4 className="mt-2 text-base font-semibold text-fg">{ms.title}</h4>
-                            <p className="mt-1 max-w-[68ch] text-sm text-muted">{ms.summary}</p>
-                          </div>
+                      return (
+                        <li key={ms.id} data-demo-milestone={ms.id} className="min-w-0">
+                          {index > 0 && <Separator className="mb-6" />}
 
-                          <div className="text-left sm:text-right">
-                            <p className="text-lg font-bold text-fg tabular-nums">{formatVnd(ms.disbursedVnd)}</p>
-                            <p className="text-sm text-muted tabular-nums">
-                              / dự toán {formatVnd(ms.budgetVnd)} ({ms.progressPercent}%)
-                            </p>
-                          </div>
-                        </div>
-
-                        <Progress
-                          value={ms.progressPercent}
-                          max={100}
-                          size="md"
-                          tone="primary"
-                          aria-label={`Tiến độ giải ngân ${ms.title}: ${ms.progressPercent}%`}
-                          className="mt-3"
-                        />
-
-                        <div className="mt-3 flex flex-wrap items-center gap-4">
-                          <button
-                            type="button"
-                            aria-expanded={isOpen}
-                            aria-controls={panelId}
-                            data-demo-proof-toggle={ms.id}
-                            onClick={() => toggleMilestoneProof(ms.id)}
-                            className={cn(
-                              "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded bg-surface px-3 py-2 text-sm font-semibold text-fg transition-colors duration-150 hover:bg-border motion-reduce:transition-none",
-                              FOCUS_RING_PILL
-                            )}
-                          >
-                            <span>{isOpen ? "Thu gọn chứng từ" : "Xem chứng từ"}</span>
-                            <ChevronDownIcon
-                              width={16}
-                              height={16}
-                              className={cn(
-                                "transition-opacity duration-150 motion-reduce:transition-none",
-                                isOpen ? "rotate-180" : ""
-                              )}
-                            />
-                          </button>
-
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="min-h-11 text-primary"
-                            onClick={() => jumpToStatement("disbursement", ms.proof.statementRefCode)}
-                          >
-                            Đối chiếu bút toán {ms.proof.statementRefCode} →
-                          </Button>
-                        </div>
-
-                        {isOpen && (
-                          <div
-                            id={panelId}
-                            data-demo-proof-panel={ms.id}
-                            className="mt-3 rounded-md bg-surface p-4 text-sm"
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-semibold text-fg tabular-nums">
-                                  Mã chứng từ: {ms.proof.voucherCode}
+                                <Badge tone={isBack ? "accent" : "brand"}>{ms.statusLabel}</Badge>
+                                <span className="text-sm text-muted tabular-nums">
+                                  Chiếm {ms.shareOfDisbursedPercent}% tổng giải ngân
                                 </span>
                               </div>
-                              <span className="text-muted tabular-nums">
-                                Ngày ghi sổ: {formatDate(ms.proof.issuedAt)}
-                              </span>
+                              <h4 className="mt-2 text-base font-semibold text-fg">{ms.title}</h4>
+                              <p className="mt-1 max-w-[68ch] text-sm text-muted">{ms.summary}</p>
                             </div>
 
-                            <dl className="mt-3 grid gap-3 sm:grid-cols-3">
-                              <div className="min-w-0">
-                                <dt className="text-muted">Đơn vị thụ hưởng / cung cấp</dt>
-                                <dd className="mt-1 font-medium text-fg">{ms.proof.vendorName}</dd>
-                              </div>
-                              <div className="min-w-0">
-                                <dt className="text-muted">Số tiền khớp sao kê</dt>
-                                <dd className="mt-1 font-semibold text-fg tabular-nums">
-                                  {formatVnd(ms.proof.amountVnd)}
-                                </dd>
-                              </div>
-                              <div className="min-w-0">
-                                <dt className="text-muted">Bút toán liên kết</dt>
-                                <dd className="mt-1">
-                                  <RefCode size="inline">{ms.proof.statementRefCode}</RefCode>
-                                </dd>
-                              </div>
-                            </dl>
-
-                            <p className="mt-3 text-fg">{ms.proof.summary}</p>
-                            <p className="mt-1 text-muted">{ms.proof.evidenceLabel}</p>
+                            <div className="text-left sm:text-right">
+                              <p className="text-lg font-bold text-fg tabular-nums">{formatVnd(ms.disbursedVnd)}</p>
+                              <p className="text-sm text-muted tabular-nums">
+                                / dự toán {formatVnd(ms.budgetVnd)} ({ms.progressPercent}%)
+                              </p>
+                            </div>
                           </div>
-                        )}
-                      </li>
-                    )
-                  })}
-                </ol>
-              </CardContent>
-            </Card>
+
+                          <Progress
+                            value={ms.progressPercent}
+                            max={100}
+                            size="md"
+                            tone="primary"
+                            aria-label={`Tiến độ giải ngân ${ms.title}: ${ms.progressPercent}%`}
+                            className="mt-3"
+                          />
+
+                          <div className="mt-3 flex flex-wrap items-center gap-4">
+                            <button
+                              type="button"
+                              aria-expanded={isOpen}
+                              aria-controls={panelId}
+                              data-demo-proof-toggle={ms.id}
+                              onClick={() => toggleMilestoneProof(ms.id)}
+                              className={cn(
+                                "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded bg-surface px-3 py-2 text-sm font-semibold text-fg transition-colors duration-150 hover:bg-border motion-reduce:transition-none",
+                                FOCUS_RING_PILL
+                              )}
+                            >
+                              <span>{isOpen ? "Thu gọn chứng từ" : "Xem chứng từ"}</span>
+                              <ChevronDownIcon
+                                width={16}
+                                height={16}
+                                className={cn(
+                                  "transition-opacity duration-150 motion-reduce:transition-none",
+                                  isOpen ? "rotate-180" : ""
+                                )}
+                              />
+                            </button>
+
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="min-h-11 text-primary"
+                              onClick={() => jumpToStatement("disbursement", ms.proof.statementRefCode)}
+                            >
+                              Đối chiếu bút toán {ms.proof.statementRefCode} →
+                            </Button>
+                          </div>
+
+                          {isOpen && (
+                            <div
+                              id={panelId}
+                              data-demo-proof-panel={ms.id}
+                              className="mt-3 rounded-md bg-surface p-4 text-sm"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-semibold text-fg tabular-nums">
+                                    Mã chứng từ: {ms.proof.voucherCode}
+                                  </span>
+                                </div>
+                                <span className="text-muted tabular-nums">
+                                  Ngày ghi sổ: {formatDate(ms.proof.issuedAt)}
+                                </span>
+                              </div>
+
+                              <dl className="mt-3 grid gap-3 sm:grid-cols-3">
+                                <div className="min-w-0">
+                                  <dt className="text-muted">Đơn vị thụ hưởng / cung cấp</dt>
+                                  <dd className="mt-1 font-medium text-fg">{ms.proof.vendorName}</dd>
+                                </div>
+                                <div className="min-w-0">
+                                  <dt className="text-muted">Số tiền khớp sao kê</dt>
+                                  <dd className="mt-1 font-semibold text-fg tabular-nums">
+                                    {formatVnd(ms.proof.amountVnd)}
+                                  </dd>
+                                </div>
+                                <div className="min-w-0">
+                                  <dt className="text-muted">Bút toán liên kết</dt>
+                                  <dd className="mt-1">
+                                    <RefCode size="inline">{ms.proof.statementRefCode}</RefCode>
+                                  </dd>
+                                </div>
+                              </dl>
+
+                              <p className="mt-3 text-fg">{ms.proof.summary}</p>
+                              <p className="mt-1 text-muted">{ms.proof.evidenceLabel}</p>
+                            </div>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ol>
+                </CardContent>
+              </Card>
+            </div>
           </div>
         </ClientTabsContent>
 
@@ -1779,7 +1835,7 @@ export function DemoShowcase({
                       <p className="text-sm text-muted">
                         {realtimeSummary.isRealtimeEnabled
                           ? `Đối soát tự động <60 giây (${realtimeSummary.scopeShort}) · Không giữ tiền`
-                          : `Sao kê công khai (${realtimeSummary.scopeShort}) · Không giữ tiền`}
+                          : "Sao kê công khai · Không giữ tiền"}
                         {overview.hasSponsorMatch ? " · CSR 1:1" : ""}
                       </p>
                     </div>

@@ -9,12 +9,11 @@ import { FeaturedReceipt } from "@/components/home/FeaturedReceipt"
 import { MoneyFlowDiagram } from "@/components/home/MoneyFlowDiagram"
 import { ButtonLink } from "@/components/ui/Button"
 import { HeartIcon, SparkIcon } from "@/components/ui/icons"
-import { InfoTip } from "@/components/ui/InfoTip"
+import { TrustLine } from "@/components/ui/TrustLine"
 import { siteOrigin } from "@/lib/auth/origin"
 import {
   DEFAULT_DISCOVERY,
   discoveryHref,
-  listCampaignStatementFreshness,
   listPublicCampaigns,
   type Db,
   type DiscoverySort,
@@ -27,15 +26,12 @@ import type { PublicSponsorMatchBadge } from "@/lib/sponsor-matching"
 import { filterSponsorMatchCandidateIds, listPublicSponsorMatchBadges } from "@/lib/sponsor-matching.server"
 import { listMoneyTotals, raisedAmount, type MoneyTotals } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
-import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 
 import { filterActiveLiveCampaigns } from "./chien-dich/explore-filters"
 
 export function generateMetadata(): Metadata {
-  const realtime = getPublicTingeeRealtimeSummary()
-  const description = realtime.isRealtimeEnabled
-    ? `Gây quỹ từ thiện và dự án sáng tạo 0% phí nền tảng, đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} và sao kê 47 ngân hàng NAPAS. Một sản phẩm của DOS.`
-    : "Gây quỹ từ thiện và dự án sáng tạo 0% phí nền tảng, đối soát sao kê công khai cho toàn bộ 47 ngân hàng NAPAS. Một sản phẩm của DOS."
+  const description =
+    "Gây quỹ từ thiện và dự án sáng tạo 0% phí nền tảng. Tiền đi thẳng vào tài khoản chiến dịch, ai cũng xem được từng đồng sao kê. Một sản phẩm của DOS."
 
   return {
     alternates: { canonical: "/" },
@@ -90,28 +86,24 @@ async function listActiveLiveCampaigns(
 }
 
 /**
- * Home (DESIGN.md 8): hero with the statement card, "Đang được quan tâm",
- * dynamic Discovery 2.0 highlight strips ("Sắp đạt mục tiêu" and "Minh bạch
- * sao kê gần đây", hidden when empty), "Hai cách gây quỹ", the trust strip
- * and the organizer band. Each section has one heading and one action.
+ * Home (DESIGN.md 8): hero with the statement card, 2 dynamic campaign strips
+ * ("Đang được quan tâm" and "Sắp đạt mục tiêu", hidden when empty), "Hai cách
+ * gây quỹ", the trust strip (`<TrustLine />` + `<MoneyFlowDiagram />`) and the
+ * organizer band. Each section has one heading and one action.
  */
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ login_error?: string }> }) {
   const { login_error: loginError } = await searchParams
   const db = dbAs()
-  const [campaigns, almostFundedLive, recentlyAuditedPage] = await Promise.all([
+  const [campaigns, almostFundedLive] = await Promise.all([
     listActiveLiveCampaigns(db, "newest", HOME_CAMPAIGNS, HOME_LIVE_NEEDED),
     listActiveLiveCampaigns(db, "almost_funded", INTERESTING, INTERESTING),
-    listPublicCampaigns(db, { ...DEFAULT_DISCOVERY, status: "all", sort: "recently_audited" }, [], INTERESTING),
   ])
   const almostFunded = almostFundedLive.slice(0, INTERESTING)
-  const recentlyAudited = recentlyAuditedPage.campaigns.filter((c) => c.status !== "approved").slice(0, INTERESTING)
-  const allListed = [...campaigns, ...almostFunded, ...recentlyAudited]
+  const allListed = [...campaigns, ...almostFunded]
   const publicIds = [...new Set(allListed.filter((c) => c.status !== "approved").map((c) => c.id))]
-  const auditedIds = recentlyAudited.map((c) => c.id)
   const sponsorMatchCandidateIds = filterSponsorMatchCandidateIds(allListed)
-  const [totals, statementFreshness, sponsorMatches] = await Promise.all([
+  const [totals, sponsorMatches] = await Promise.all([
     listMoneyTotals(db, publicIds),
-    listCampaignStatementFreshness(db, auditedIds),
     listPublicSponsorMatchBadges(db, sponsorMatchCandidateIds),
   ])
   const { featured, trending, newest } = homeSections(campaigns, totals)
@@ -120,7 +112,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const origin = siteOrigin()
   const websiteJsonLd = origin ? buildWebsiteJsonLd(origin) : null
   const organizationJsonLd = origin ? buildOrganizationJsonLd(origin) : null
-  const realtime = getPublicTingeeRealtimeSummary()
 
   return (
     <>
@@ -149,9 +140,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               Gây quỹ minh&nbsp;bạch, từng đồng đều có sao kê
             </h1>
             <p className="mt-3 max-w-[52ch] text-base text-muted sm:mt-6 sm:text-lg">
-              {realtime.isRealtimeEnabled
-                ? `Tiền đi thẳng vào tài khoản của chiến dịch. Give đối soát tự động dưới 60 giây cho ${realtime.scopePhrase}, hỗ trợ sao kê 47 ngân hàng NAPAS và công khai cho mọi người cùng xem.`
-                : "Tiền đi thẳng vào tài khoản của chiến dịch. Give hỗ trợ đối soát sao kê cho toàn bộ 47 ngân hàng NAPAS và công khai từng giao dịch cho mọi người cùng xem."}
+              Tiền đi thẳng vào tài khoản chiến dịch — 0% phí nền tảng, ai cũng xem được từng đồng sao kê.
             </p>
             <div className="mt-4 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:items-center sm:gap-6">
               {/* With 0 live campaigns, keep 1 primary CTA (/tao-chien-dich) + quiet link to interactive /demo. */}
@@ -220,18 +209,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         />
       )}
 
-      {recentlyAudited.length > 0 && (
-        <CampaignStrip
-          id="minh-bach-sao-ke-heading"
-          title="Minh bạch sao kê gần đây"
-          href={discoveryHref({ status: "all", sort: "recently_audited" })}
-          campaigns={recentlyAudited}
-          totals={totals}
-          statementFreshness={statementFreshness}
-          sponsorMatches={sponsorMatches}
-        />
-      )}
-
       <section
         id="hai-hinh-thuc"
         aria-labelledby="hai-cach-heading"
@@ -268,21 +245,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         aria-labelledby="minh-bach-heading"
         className="container-page scroll-mt-20 py-16 lg:py-24"
       >
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 id="minh-bach-heading" className="text-h2 text-balance">
-            Tiền đi thẳng vào tài khoản chiến dịch
-          </h2>
-          {realtime.isRealtimeEnabled && realtime.infoTipLabel && realtime.infoTipText ? (
-            <InfoTip id="home-realtime-banks-info" label={realtime.infoTipLabel}>
-              {realtime.infoTipText}
-            </InfoTip>
-          ) : null}
-        </div>
-        <p className="mt-2 max-w-[68ch] text-muted">
-          {realtime.isRealtimeEnabled
-            ? `Không qua ví trung gian, 0% phí nền tảng: mọi giao dịch VietQR được khớp tự động dưới 60 giây cho ${realtime.scopePhrase} và đối soát sao kê cho 47 ngân hàng NAPAS, công khai kèm chứng từ giải ngân.`
-            : "Không qua ví trung gian, 0% phí nền tảng: mọi giao dịch VietQR được đối soát công khai qua sao kê cho toàn bộ 47 ngân hàng NAPAS, kèm chứng từ giải ngân."}
-        </p>
+        <h2 id="minh-bach-heading" className="text-h2 text-balance">
+          Tiền đi thẳng vào tài khoản chiến dịch
+        </h2>
+        <TrustLine showLegalLink className="mt-2" />
         <MoneyFlowDiagram />
         <div className="mt-6">
           <Link href="/minh-bach" className="inline-flex min-h-11 items-center link">
@@ -300,12 +266,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <p className="mt-2 max-w-[68ch] text-muted">
               Tạo chiến dịch trong vài phút với 0% phí nền tảng. Tiền về thẳng tài khoản của bạn.
             </p>
-            <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-1">
+            <div className="mt-2">
               <Link href="/don-vi-to-chuc" className="inline-flex min-h-11 items-center link">
                 Dành cho tổ chức gây quỹ →
-              </Link>
-              <Link href="/doanh-nghiep" className="inline-flex min-h-11 items-center link">
-                Tài trợ đối ứng CSR 1:1 →
               </Link>
             </div>
           </div>
@@ -319,7 +282,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 }
 
 /**
- * A 3-card home strip ("Đang được quan tâm", "Sắp đạt mục tiêu", "Minh bạch sao kê gần đây"):
+ * A 3-card home strip ("Đang được quan tâm", "Sắp đạt mục tiêu"):
  * one heading, one "Xem tất cả" link, and up to three cards (two on 640–1023px so no card sits alone).
  */
 function CampaignStrip({
@@ -328,7 +291,6 @@ function CampaignStrip({
   href,
   campaigns,
   totals,
-  statementFreshness,
   sponsorMatches,
   priorityCount = 0,
   viewTransition = false,
@@ -338,7 +300,6 @@ function CampaignStrip({
   href: string
   campaigns: readonly ListedCampaign[]
   totals: ReadonlyMap<string, MoneyTotals>
-  statementFreshness?: ReadonlyMap<string, string>
   sponsorMatches?: ReadonlyMap<string, PublicSponsorMatchBadge>
   /** Number of leading cards above the fold whose cover images get LCP priority. */
   priorityCount?: number
@@ -376,7 +337,6 @@ function CampaignStrip({
               people={t ? (campaign.type === "give" ? t.supporters_count : t.backers_count) : undefined}
               priority={index < priorityCount}
               viewTransition={viewTransition}
-              lastStatementAt={statementFreshness?.get(campaign.id) ?? null}
               sponsorMatch={sponsorMatches?.get(campaign.id) ?? null}
               className={index === 2 ? "sm:max-lg:hidden" : undefined}
             />

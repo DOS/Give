@@ -23,7 +23,7 @@ import {
   SAMPLE_CAMPAIGNS,
   type DemoProjectSlug,
 } from "@/lib/demo-campaign"
-import { formatDateTime, formatVnd, progressPercent } from "@/lib/format"
+import { formatVnd, progressPercent } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 
@@ -107,11 +107,10 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
     permanentRedirect(demoCampaignHref(dataset.overview.slug))
   }
 
-  const { overview, statementRows, milestones, rewardTiers } = dataset
+  const { overview, statementRows, rewardTiers } = dataset
   const realtime = getPublicTingeeRealtimeSummary()
   const isGive = overview.type === "give"
   const goalPct = progressPercent(overview.totalResourcesVnd, overview.goalVnd)
-  const disbursedPct = progressPercent(overview.disbursedVnd, overview.totalResourcesVnd)
   const reconciledCount = statementRows.filter((r) => r.reconciliationStatus === "reconciled").length
   const heroCoverTransitionName = sampleCoverTransitionName(overview.slug)
 
@@ -189,7 +188,7 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
               </div>
 
               {/* Sticky Right Rail (4 cols on desktop): Funding Box + Sibling Recent/Top Donors Card */}
-              <StickyAside className="col-span-full min-w-0 lg:sticky lg:top-24 lg:col-span-4 lg:col-start-9 lg:row-span-3 lg:row-start-1 lg:self-start">
+              <StickyAside className="col-span-full min-w-0 lg:sticky lg:top-24 lg:col-span-4 lg:col-start-9 lg:row-span-2 lg:row-start-1 lg:self-start">
                 <aside
                   aria-label={isGive ? "Tiến độ gây quỹ và ủng hộ thử" : "Tiến độ dự án và ủng hộ thử"}
                   data-demo-funding-box
@@ -270,108 +269,19 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
                   initialStatementRows={statementRows}
                 />
               </StickyAside>
-
-              {/* Row 3 (Main 8 cols): Reconciled Money-Flow Snapshot */}
-              <div
-                data-demo-progress-snapshot
-                aria-labelledby="demo-snapshot-heading"
-                className="col-span-full min-w-0 space-y-3 lg:col-span-8 lg:row-start-3"
-              >
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 id="demo-snapshot-heading" className="text-h2">
-                    Tổng quan tiến độ &amp; dòng tiền
-                  </h2>
-                  <span className="text-sm text-muted tabular-nums">
-                    Cập nhật: {formatDateTime(overview.lastStatementAt)}
-                  </span>
-                </div>
-                <p className="max-w-[68ch] text-sm text-muted tabular-nums">
-                  Tổng nguồn lực thực nhận {formatVnd(overview.totalResourcesVnd)} khớp chính xác từng đồng giữa{" "}
-                  {statementRows.length} giao dịch sao kê, {milestones.length} mốc giải ngân và{" "}
-                  {isGive ? "Hồ sơ Nghị định 93/2021" : "Báo cáo minh bạch dự án sáng tạo"}.
-                </p>
-
-                <dl className="grid gap-3 sm:grid-cols-2">
-                  <div className="min-w-0 rounded-md bg-surface p-4">
-                    <dt className="text-sm font-medium text-muted">
-                      {isGive ? "Cộng đồng quyên góp" : "Cộng đồng cam kết"}
-                    </dt>
-                    <dd className="mt-1 text-h3 font-bold text-fg tabular-nums">
-                      {formatVnd(overview.communityRaisedVnd)}
-                    </dd>
-                    <p className="mt-1 text-sm text-muted tabular-nums">
-                      {overview.supportersCount} {isGive ? "lượt ủng hộ trực tiếp" : "người đồng hành"}
-                    </p>
-                  </div>
-
-                  {isGive ? (
-                    <div className="min-w-0 rounded-md bg-primary-soft p-4">
-                      <dt className="text-sm font-medium text-primary">Doanh nghiệp đối ứng 1:1</dt>
-                      <dd className="mt-1 text-h3 font-bold text-primary tabular-nums">
-                        {formatVnd(overview.sponsorMatchedVnd)}
-                      </dd>
-                      <p className="mt-1 text-sm text-fg">
-                        {overview.sponsorMatchedVnd > 0
-                          ? "Thực nhận & đối soát sao kê"
-                          : "Sẵn sàng kích hoạt đối ứng CSR 1:1"}
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="min-w-0 rounded-md bg-accent-soft p-4">
-                      <dt className="text-sm font-medium text-accent">Gói quà tri ân</dt>
-                      <dd className="mt-1 text-h3 font-bold text-accent tabular-nums">
-                        {rewardTiers.length} gói đồng hành
-                      </dd>
-                      <p className="mt-1 text-sm text-fg">Chỉ chuyển tiền khi đạt mục tiêu</p>
-                    </div>
-                  )}
-
-                  <div className="min-w-0 rounded-md bg-surface p-4">
-                    <dt className="text-sm font-medium text-muted">
-                      {isGive ? "Đã giải ngân theo mốc" : "Đã giải ngân sản xuất"}
-                    </dt>
-                    <dd className="mt-1 text-h3 font-bold text-fg tabular-nums">{formatVnd(overview.disbursedVnd)}</dd>
-                    <p className="mt-1 text-sm text-muted tabular-nums">
-                      {disbursedPct}% · {overview.evidenceDocumentCount} chứng từ · {overview.unexplainedOutCount} chưa
-                      giải trình
-                    </p>
-                  </div>
-
-                  <div className="min-w-0 rounded-md bg-surface p-4">
-                    <dt className="text-sm font-medium text-muted">Tồn quỹ minh bạch</dt>
-                    <dd className="mt-1 text-h3 font-bold text-primary tabular-nums">
-                      {formatVnd(overview.remainingVnd)}
-                    </dd>
-                    <p className="mt-1 text-sm text-muted">
-                      {overview.remainingVnd === 0
-                        ? "Đã giải ngân & quyết toán 100%"
-                        : "Lưu nguyên trạng trên tài khoản riêng"}
-                    </p>
-                  </div>
-                </dl>
-              </div>
             </div>
           </div>
         </section>
 
-        {/* Interactive Kickstarter + GoFundMe Tabbed Campaign Showcase */}
+        {/* Interactive 4-Tab Campaign Showcase */}
         <section
           id="trai-nghiem"
           aria-labelledby="demo-interactive-heading"
           className="container-page scroll-mt-24 pt-12 pb-16 lg:pt-16 lg:pb-24"
         >
           <h2 id="demo-interactive-heading" className="text-h2">
-            Hồ sơ dự án &amp; trải nghiệm minh bạch trong 60 giây
+            Hồ sơ dự án &amp; trải nghiệm minh bạch
           </h2>
-          <p className="mt-2 max-w-[68ch] text-muted">
-            {isGive
-              ? realtime.isRealtimeEnabled
-                ? "Đọc câu chuyện thực địa chi tiết, cập nhật, hỏi đáp, bình luận cộng đồng — hoặc chuyển nhanh sang thẻ mô phỏng đối soát <60 giây & đối ứng 1:1, sao kê ngân hàng, chứng từ theo mốc và Hồ sơ NĐ 93."
-                : "Đọc câu chuyện thực địa chi tiết, cập nhật, hỏi đáp, bình luận cộng đồng — hoặc chuyển nhanh sang thẻ mô phỏng đối soát sao kê & đối ứng 1:1, sao kê ngân hàng, chứng từ theo mốc và Hồ sơ NĐ 93."
-              : realtime.isRealtimeEnabled
-                ? "Đọc câu chuyện sáng tác chi tiết, cập nhật hậu trường, hỏi đáp, bình luận — hoặc chuyển nhanh sang thẻ Phần thưởng để mô phỏng đối soát <60 giây, lọc sao kê và xem báo cáo minh bạch."
-                : "Đọc câu chuyện sáng tác chi tiết, cập nhật hậu trường, hỏi đáp, bình luận — hoặc chuyển nhanh sang thẻ Phần thưởng để mô phỏng đối soát sao kê, lọc sao kê và xem báo cáo minh bạch."}
-          </p>
 
           <div data-demo-realtime-scope className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted">
             {realtime.isRealtimeEnabled ? (
@@ -380,21 +290,24 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
                   Đối soát tự động &lt;60 giây · {realtime.scopeShort}
                 </Badge>
                 <span>
-                  Chiến dịch thật khớp tự động cho {realtime.scopePhrase} và đối soát chéo sao kê 47 ngân hàng NAPAS.
+                  Chiến dịch thật khớp tự động cho {realtime.scopePhrase} và đối soát sao kê các ngân hàng Việt Nam.
                 </span>
-                {realtime.infoTipLabel && realtime.infoTipText && (
-                  <InfoTip label={realtime.infoTipLabel}>{realtime.infoTipText}</InfoTip>
-                )}
+                <InfoTip label="Giải thích cơ chế đối soát tự động trên Give.vn">
+                  Đối soát tự động dưới 60 giây hiện bật cho {realtime.breakdownText}, giữ nguyên nguyên tắc không giữ
+                  tiền và 0% phí nền tảng. Các ngân hàng Việt Nam khác hỗ trợ tải lên sao kê CSV/Excel để đối soát công
+                  khai.
+                </InfoTip>
               </>
             ) : (
               <>
-                <Badge tone="neutral">Sao kê công khai · {realtime.scopeShort}</Badge>
+                <Badge tone="neutral">Sao kê công khai · Ngân hàng Việt Nam</Badge>
                 <span>
-                  Chiến dịch thật đối soát sao kê CSV/Excel cho {realtime.scopeShort}, không giữ tiền trung gian.
+                  Chiến dịch thật đối soát sao kê CSV/Excel trực tiếp từ tài khoản chiến dịch, không giữ tiền trung
+                  gian.
                 </span>
-                <InfoTip label="Giải thích cơ chế đối soát sao kê 47 ngân hàng NAPAS trên Give.vn">
-                  Toàn bộ 47 ngân hàng NAPAS hỗ trợ tải lên sao kê CSV/Excel để đối soát công khai theo mã chuyển khoản
-                  GV… mà không cần giữ tiền qua trung gian.
+                <InfoTip label="Giải thích cơ chế đối soát sao kê ngân hàng trên Give.vn">
+                  Các ngân hàng Việt Nam hỗ trợ tải lên sao kê CSV/Excel để đối soát công khai theo mã chuyển khoản GV…
+                  mà không cần giữ tiền qua trung gian.
                 </InfoTip>
               </>
             )}
@@ -415,8 +328,8 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
             Sẵn sàng áp dụng chuẩn minh bạch này cho chiến dịch thật?
           </h2>
           <p className="mt-2 max-w-[68ch] text-muted">
-            Khởi tạo chiến dịch miễn phí không trích phí từ thiện, tự kiểm thử file sao kê ngân hàng Việt Nam 100% trên
-            trình duyệt không tải lên máy chủ, hoặc đồng hành cùng Give.vn cho chương trình tài trợ đối ứng CSR 1:1.
+            Khởi tạo chiến dịch miễn phí không trích phí từ thiện, thử kiểm tra file sao kê ngân hàng Việt Nam, hoặc
+            đồng hành cùng Give.vn cho chương trình tài trợ đối ứng CSR 1:1.
           </p>
 
           <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">

@@ -1,7 +1,9 @@
+import { CopyButton } from "@/components/CopyButton"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { AlertCircleIcon, CheckIcon, ChevronDownIcon, ShieldIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
+import { RefCode } from "@/components/ui/RefCode"
 import {
   buildDecree93ReadinessChecklist,
   DECREE_93_ADVISORY_NOTE,
@@ -9,8 +11,8 @@ import {
   type ChecklistTone,
   type WorkbenchOrganizer,
 } from "@/lib/accounts-workbench"
-import { BANKS } from "@/lib/banks"
-import { normalizePersonName } from "@/lib/receiving-accounts"
+import { formatVnd } from "@/lib/format"
+import { VERIFICATION_TRANSFER_AMOUNT } from "@/lib/receiving-accounts"
 import {
   formatVietnameseBankList,
   SAFE_MODE_TINGEE_SUMMARY,
@@ -37,38 +39,31 @@ export interface AccountReadinessMetrics {
   pendingAccounts: number
   /** Receiving accounts currently bound to an active campaign (`summary.boundActiveCount`). */
   boundActiveAccounts: number
+  /** Bound accounts currently blocked/unusable (`summary.boundBlockedCount`). */
+  boundBlockedAccounts?: number
   /** Usable verified accounts available to bind to a campaign (`summary.readyToBindCount`). */
   readyToBindAccounts: number
-  /** Usable verified accounts with an active Tingee realtime link (always 0 in Safe Mode). */
+  /** Usable verified accounts with an active automatic bank-notification link (always 0 in Safe Mode). */
   realtimeLinkedAccounts: number
-  /** Usable verified accounts with a pending Tingee bank confirmation (always 0 in Safe Mode). */
+  /** Usable verified accounts with a pending bank confirmation (always 0 in Safe Mode). */
   realtimePendingAccounts: number
-  /** Usable verified accounts whose bank supports runtime-enabled realtime linking. */
+  /** Usable verified accounts whose bank supports runtime-enabled automatic notifications. */
   realtimeEligibleVerifiedAccounts: number
-  /** Usable verified bank accounts reconciling via NAPAS CSV/Excel statements. */
+  /** Usable verified bank accounts updating via bank statement import. */
   statementOnlyVerifiedAccounts: number
   /** Total campaigns managed by this organizer. */
   campaignCount: number
 }
 
-export type ReadinessStepId = "declare_account" | "verify_ownership" | "reconciliation_mode" | "campaign_launch"
-
-export type ReadinessStepStatus = "done" | "current" | "warning" | "danger" | "pending"
-
-export interface ReadinessStep {
-  id: ReadinessStepId
-  stepNumber: 1 | 2 | 3 | 4
-  title: string
-  detail: string
-  status: ReadinessStepStatus
-  statusLabel: string
-  badgeTone: BadgeTone
-  infoTip?: {
-    id: string
-    label: string
-    text: string
-  }
+export interface PendingVerificationPreview {
+  accountId: string
+  bankName: string
+  accountNumber: string | null
+  verificationCode: string
 }
+
+export type NextStepStateId =
+  "declare_account" | "verify_pending" | "ready_to_bind" | "active_bound" | "needs_attention"
 
 export interface ReadinessActionTarget {
   href: string
@@ -77,122 +72,92 @@ export interface ReadinessActionTarget {
   isHashAnchor?: boolean
 }
 
-export interface ReadinessNextAction {
-  hint: string
-  primary: ReadinessActionTarget
+export interface OrganizerNextStep {
+  state: NextStepStateId
+  eyebrow: string
+  title: string
+  detail: string
+  badgeLabel: string
+  badgeTone: BadgeTone
+  infoTip?: {
+    id: string
+    label: string
+    text: string
+  }
+  primary?: ReadinessActionTarget
   secondary?: ReadinessActionTarget
 }
 
-export interface OrganizerReadinessPlan {
-  steps: readonly ReadinessStep[]
-  completedSteps: number
-  nextAction: ReadinessNextAction
-}
-
 /**
- * Builds plain-Vietnamese progressive-disclosure `<InfoTip>` copy for Step 1
- * (first receiving account registration, DOS/Give#969). Clarifies the one-time
- * 3-step organizer guide email from `Give <no-reply@give.vn>` and truthfully
- * cross-references runtime-enabled `<60s` auto-reconcile banks vs. all NAPAS
- * banks via CSV/Excel statement import (Safe-Mode clean, zero hardcoded counts).
+ * Builds plain-Vietnamese progressive-disclosure `<InfoTip>` copy for first-time
+ * account registration (Safe-Mode truthful, zero hardcoded counts or vendor jargon).
  */
 export function buildFirstAccountInfoCopy(realtimeSummary: PublicTingeeRealtimeSummary): {
   label: string
   text: string
 } {
-  const napasBankCount = COUNT.format(BANKS.length)
-  const emailSentence =
-    "Khai báo tài khoản nhận đầu tiên cũng tự động gửi một lần duy nhất email hướng dẫn 3 bước cho người tổ chức từ Give <no-reply@give.vn> (riêng biệt với email đăng ký tài khoản DOS.ID)."
+  const emailNote = "Lần khai báo đầu tiên cũng gửi một email hướng dẫn nhanh."
 
   if (!realtimeSummary.isRealtimeEnabled) {
     return {
-      label: `Giải thích email hướng dẫn 3 bước và ${napasBankCount} ngân hàng NAPAS khi khai báo tài khoản đầu tiên`,
-      text: `${emailSentence} Toàn bộ ${napasBankCount} ngân hàng NAPAS đều được hỗ trợ nhận ủng hộ trực tiếp qua VietQR và đối soát minh bạch qua sao kê CSV/Excel.`,
+      label: "Giải thích quy trình xác minh sau khi khai báo tài khoản",
+      text: `Sau khi khai báo, bạn chuyển khoản ${formatVnd(VERIFICATION_TRANSFER_AMOUNT)} kèm mã xác minh để Give xác nhận chính chủ, rồi tải sao kê ngân hàng để công khai giao dịch. ${emailNote}`,
     }
   }
 
   const totalCount = COUNT.format(realtimeSummary.totalCount)
   if (realtimeSummary.totalCount === 1) {
     return {
-      label: `Giải thích email hướng dẫn 3 bước và đối soát tự động dưới 60 giây cho ${realtimeSummary.scopePhrase}`,
-      text: `${emailSentence} Bạn có thể chọn ${realtimeSummary.scopePhrase} để bật đối soát tự động dưới 60 giây sau khi xác minh (xem chi tiết ở Bước 3), hoặc dùng bất kỳ ngân hàng nào trong ${napasBankCount} ngân hàng NAPAS qua sao kê CSV/Excel.`,
+      label: `Giải thích quy trình xác minh và báo tiền tự động cho ${realtimeSummary.scopePhrase}`,
+      text: `Sau khi xác minh, bạn có thể bật báo tiền tự động với ${realtimeSummary.scopePhrase} hoặc tải sao kê với mọi ngân hàng khác. ${emailNote}`,
     }
   }
 
   return {
-    label: `Giải thích email hướng dẫn 3 bước và ${totalCount} ngân hàng đối soát tự động dưới 60 giây`,
-    text: `${emailSentence} Bạn có thể chọn một trong ${totalCount} ngân hàng hỗ trợ để bật đối soát tự động dưới 60 giây sau khi xác minh (xem chi tiết ở Bước 3), hoặc dùng bất kỳ ngân hàng nào trong ${napasBankCount} ngân hàng NAPAS qua sao kê CSV/Excel.`,
+    label: `Giải thích quy trình xác minh và ${totalCount} ngân hàng hỗ trợ báo tiền tự động`,
+    text: `Sau khi xác minh, bạn có thể bật báo tiền tự động cho ${totalCount} ngân hàng hỗ trợ hoặc tải sao kê với mọi ngân hàng khác. ${emailNote}`,
   }
 }
 
 /**
- * Builds plain-Vietnamese progressive-disclosure `<InfoTip>` copy strictly from
- * runtime `PublicTingeeRealtimeSummary` and `BANKS.length` (zero hardcoded bank
- * counts, zero engineering jargon, Safe-Mode clean).
+ * Builds plain-Vietnamese progressive-disclosure `<InfoTip>` copy explaining
+ * automatic notifications vs bank statement uploads (Safe-Mode clean).
  */
 export function buildReconciliationInfoCopy(realtimeSummary: PublicTingeeRealtimeSummary): {
   label: string
   text: string
 } {
-  const napasBankCount = COUNT.format(BANKS.length)
-
   if (!realtimeSummary.isRealtimeEnabled) {
     return {
-      label: `Giải thích cách đối soát sao kê cho ${napasBankCount} ngân hàng NAPAS`,
-      text: `Toàn bộ ${napasBankCount} ngân hàng NAPAS đều hỗ trợ tải sao kê CSV/Excel để đối soát và công khai từng giao dịch ủng hộ. Tiền đi thẳng vào tài khoản ngân hàng của bạn qua VietQR; Give không giữ tiền và 0% phí nền tảng.`,
+      label: "Giải thích cách cập nhật giao dịch bằng sao kê ngân hàng",
+      text: "Bạn có thể tải sao kê từ ngân hàng để cập nhật và công khai từng giao dịch ủng hộ. Tiền đi thẳng vào tài khoản ngân hàng của bạn; Give không giữ tiền và 0% phí nền tảng.",
     }
   }
 
   const sentences: string[] = []
-  const realCount = COUNT.format(realtimeSummary.realAccountCount)
-  const vaCount = COUNT.format(realtimeSummary.vaCount)
   const totalCount = COUNT.format(realtimeSummary.totalCount)
+  const bankNames = [...realtimeSummary.realAccountLabels, ...realtimeSummary.vaLabels]
 
-  if (realtimeSummary.hasRealAccount && realtimeSummary.hasVa) {
-    sentences.push(
-      `Hiện hỗ trợ tự động đối soát dưới 60 giây cho ${totalCount} ngân hàng: ${realCount} ngân hàng kết nối trực tiếp tài khoản thực (${realtimeSummary.realAccountLabels.join(", ")}) và ${vaCount} ngân hàng qua số tài khoản định danh do ngân hàng cấp gắn vào tài khoản của bạn (${realtimeSummary.vaLabels.join(", ")}).`
-    )
-  } else if (realtimeSummary.hasRealAccount) {
-    if (realtimeSummary.realAccountCount === 1) {
-      sentences.push(
-        `Hiện hỗ trợ tự động đối soát dưới 60 giây qua kết nối trực tiếp tài khoản thực cho ${realtimeSummary.realAccountLabels[0]}.`
-      )
-    } else {
-      sentences.push(
-        `Hiện hỗ trợ tự động đối soát dưới 60 giây cho ${realCount} ngân hàng kết nối trực tiếp tài khoản thực (${realtimeSummary.realAccountLabels.join(", ")}).`
-      )
-    }
-  } else if (realtimeSummary.hasVa) {
-    if (realtimeSummary.vaCount === 1) {
-      sentences.push(
-        `Hiện hỗ trợ tự động đối soát dưới 60 giây cho ${realtimeSummary.vaLabels[0]} qua số tài khoản định danh do ngân hàng cấp gắn vào tài khoản của bạn.`
-      )
-    } else {
-      sentences.push(
-        `Hiện hỗ trợ tự động đối soát dưới 60 giây cho ${vaCount} ngân hàng qua số tài khoản định danh do ngân hàng cấp gắn vào tài khoản của bạn (${realtimeSummary.vaLabels.join(", ")}).`
-      )
-    }
+  if (realtimeSummary.totalCount === 1 && bankNames.length > 0) {
+    sentences.push(`Hiện hỗ trợ bật báo tiền tự động cho ${bankNames[0]}.`)
+  } else if (bankNames.length > 0) {
+    sentences.push(`Hiện hỗ trợ bật báo tiền tự động cho ${totalCount} ngân hàng (${bankNames.join(", ")}).`)
   }
 
   sentences.push("Tiền ủng hộ luôn về thẳng tài khoản ngân hàng của bạn ngay lập tức — Give không giữ tiền.")
 
   if (realtimeSummary.personalOnlyBankNames.length > 0) {
     sentences.push(
-      `Riêng ${formatVietnameseBankList(realtimeSummary.personalOnlyBankNames)} hiện chỉ áp dụng đối soát tự động cho tài khoản cá nhân.`
+      `Riêng ${formatVietnameseBankList(realtimeSummary.personalOnlyBankNames)} hiện chỉ hỗ trợ tài khoản cá nhân khi bật báo tiền tự động.`
     )
   }
 
-  const notableStatementBanks = formatVietnameseBankList(realtimeSummary.statementOnlyNotableBankNames)
-  sentences.push(
-    notableStatementBanks !== ""
-      ? `Toàn bộ ${napasBankCount} ngân hàng NAPAS (bao gồm ${notableStatementBanks}) đều hỗ trợ tải sao kê CSV/Excel để đối soát minh bạch hoặc đối chiếu chéo.`
-      : `Toàn bộ ${napasBankCount} ngân hàng NAPAS đều hỗ trợ tải sao kê CSV/Excel để đối soát minh bạch hoặc đối chiếu chéo.`
-  )
+  sentences.push("Các ngân hàng khác vẫn cập nhật đầy đủ và minh bạch bằng cách tải sao kê ngân hàng.")
 
   const label =
     realtimeSummary.totalCount === 1
-      ? `Giải thích đối soát tự động dưới 60 giây cho ${realtimeSummary.scopePhrase} và sao kê ${napasBankCount} ngân hàng NAPAS`
-      : `Giải thích ${totalCount} ngân hàng tự động đối soát dưới 60 giây và sao kê ${napasBankCount} ngân hàng NAPAS`
+      ? `Giải thích báo tiền tự động cho ${realtimeSummary.scopePhrase} và tải sao kê ngân hàng`
+      : `Giải thích ${totalCount} ngân hàng hỗ trợ báo tiền tự động và tải sao kê ngân hàng`
 
   return { label, text: sentences.join(" ") }
 }
@@ -205,6 +170,7 @@ function buildFallbackMetrics(summary: AccountsWorkbenchSummary): AccountReadine
     usableVerifiedAccounts,
     pendingAccounts: summary.pendingCount,
     boundActiveAccounts: summary.boundActiveCount,
+    boundBlockedAccounts: summary.boundBlockedCount,
     readyToBindAccounts: summary.readyToBindCount,
     realtimeLinkedAccounts: 0,
     realtimePendingAccounts: 0,
@@ -215,322 +181,271 @@ function buildFallbackMetrics(summary: AccountsWorkbenchSummary): AccountReadine
 }
 
 /**
- * Pure 4-step organizer readiness model for `/quan-ly/tai-khoan` (DOS/Give#915).
- * Derives every status, bank count, reconciliation option, and next-step CTA
- * truthfully from runtime `PublicTingeeRealtimeSummary` + organizer state.
+ * Pure state-driven "Bước tiếp theo" model for `/quan-ly/tai-khoan` (DOS/Give#1033).
+ * Produces 1 clear plain-Vietnamese next action driven by organizer + account state,
+ * strictly Safe-Mode clean (omits automatic-notification prompts when disabled).
  */
-export function buildOrganizerReadinessPlan({
+export function buildOrganizerNextStep({
   organizer,
   readiness,
   realtimeSummary,
+  hasPendingPreview = false,
+  hasBindableCampaign,
+  bindTargetHref = "#accounts-heading",
+  autoNotifyHref = "#accounts-heading",
 }: {
   organizer: WorkbenchOrganizer
   readiness: AccountReadinessMetrics
   realtimeSummary: PublicTingeeRealtimeSummary
-}): OrganizerReadinessPlan {
-  const napasBankCount = COUNT.format(BANKS.length)
-  const hasUsableVerified = readiness.usableVerifiedAccounts > 0
-  const firstAccountInfoCopy = buildFirstAccountInfoCopy(realtimeSummary)
-  const firstAccountInfoTip = {
-    id: "readiness-first-account-info",
-    label: firstAccountInfoCopy.label,
-    text: firstAccountInfoCopy.text,
+  hasPendingPreview?: boolean
+  hasBindableCampaign?: boolean
+  bindTargetHref?: string
+  autoNotifyHref?: string
+}): OrganizerNextStep {
+  const canJumpToBind = hasBindableCampaign ?? readiness.campaignCount > 0
+  const boundBlockedAccounts = readiness.boundBlockedAccounts ?? 0
+  const usableBoundActiveAccounts =
+    readiness.usableVerifiedAccounts > 0 ? Math.max(0, readiness.boundActiveAccounts - boundBlockedAccounts) : 0
+  const isOrganizerRejected = organizer.verification_status === "rejected"
+  const manageCampaignsTarget: ReadinessActionTarget = {
+    href: "/quan-ly/chien-dich",
+    label:
+      readiness.campaignCount > 0
+        ? `Quản lý chiến dịch (${COUNT.format(readiness.campaignCount)})`
+        : "Quản lý chiến dịch",
   }
-  const infoCopy = buildReconciliationInfoCopy(realtimeSummary)
 
-  // Step 1: Add a dedicated zero-custody VietQR receiving bank account
-  const step1: ReadinessStep =
-    readiness.totalAccounts > 0
-      ? {
-          id: "declare_account",
-          stepNumber: 1,
-          title: "Thêm tài khoản ngân hàng nhận riêng",
-          detail: `Đã khai báo ${COUNT.format(readiness.totalAccounts)} tài khoản nhận riêng — tiền ủng hộ đi thẳng qua VietQR, Give không giữ tiền.`,
-          status: "done",
-          statusLabel: `${COUNT.format(readiness.totalAccounts)} tài khoản`,
-          badgeTone: "brand",
-          infoTip: firstAccountInfoTip,
-        }
-      : {
-          id: "declare_account",
-          stepNumber: 1,
-          title: "Thêm tài khoản ngân hàng nhận riêng",
-          detail:
-            "Khai báo một tài khoản ngân hàng đứng tên bạn dùng riêng cho gây quỹ — tiền ủng hộ đi thẳng qua VietQR, Give không giữ tiền.",
-          status: "current",
-          statusLabel: "Cần thực hiện",
-          badgeTone: "info",
-          infoTip: firstAccountInfoTip,
-        }
+  // 0. Any bound account currently blocked/disabled/unusable -> never show green "ready" state
+  if (boundBlockedAccounts > 0 || (readiness.boundActiveAccounts > 0 && readiness.usableVerifiedAccounts === 0)) {
+    if (isOrganizerRejected) {
+      return {
+        state: "needs_attention",
+        eyebrow: "Cần xử lý",
+        title: "Cập nhật hồ sơ người tổ chức",
+        detail:
+          "Hồ sơ người tổ chức chưa đạt xác minh nên tài khoản đang gắn chiến dịch tạm không nhận được tiền ủng hộ.",
+        badgeLabel: "Cần cập nhật hồ sơ",
+        badgeTone: "danger",
+        primary: { href: "/tao-chien-dich", label: "Cập nhật hồ sơ" },
+        secondary: { href: "#accounts-heading", label: "Xem chi tiết bên dưới", isHashAnchor: true },
+      }
+    }
 
-  // Step 2: Verify ownership of the receiving account
-  let step2: ReadinessStep
-  if (hasUsableVerified) {
-    step2 = {
-      id: "verify_ownership",
-      stepNumber: 2,
-      title: "Xác minh quyền sở hữu tài khoản nhận",
-      detail:
-        readiness.pendingAccounts > 0
-          ? `${COUNT.format(readiness.usableVerifiedAccounts)} tài khoản đã xác minh và sẵn sàng nhận tiền (${COUNT.format(readiness.pendingAccounts)} tài khoản khác đang chờ xác minh).`
-          : `${COUNT.format(readiness.usableVerifiedAccounts)} tài khoản đã xác minh quyền sở hữu và khớp tên pháp lý trên Give.`,
-      status: "done",
-      statusLabel: `${COUNT.format(readiness.usableVerifiedAccounts)} đã xác minh`,
-      badgeTone: "brand",
+    if (organizer.verification_status !== "verified") {
+      return {
+        state: "needs_attention",
+        eyebrow: "Cần lưu ý",
+        title: "Chờ xác minh hồ sơ người tổ chức",
+        detail:
+          "Tài khoản đang gắn chiến dịch tạm không nhận được tiền ủng hộ cho tới khi hồ sơ người tổ chức được duyệt lại.",
+        badgeLabel: "Chờ xác minh hồ sơ",
+        badgeTone: "warning",
+        primary: { href: "#accounts-heading", label: "Xem chi tiết bên dưới", isHashAnchor: true },
+      }
     }
-  } else if (readiness.verifiedAccounts > 0) {
-    step2 = {
-      id: "verify_ownership",
-      stepNumber: 2,
-      title: "Xác minh quyền sở hữu tài khoản nhận",
+
+    return {
+      state: "needs_attention",
+      eyebrow: "Cần xử lý",
+      title: "Tài khoản đang gắn chiến dịch cần kiểm tra",
       detail:
-        organizer.verification_status !== "verified"
-          ? "Tài khoản đã xác minh tạm chưa dùng được cho tới khi hồ sơ người tổ chức hoàn tất xác minh."
-          : "Tài khoản đã xác minh đang lệch tên pháp lý sau khi cập nhật hồ sơ. Hãy kiểm tra chi tiết bên dưới.",
-      status: "warning",
-      statusLabel: "Cần xử lý lại",
-      badgeTone: "warning",
-    }
-  } else if (readiness.pendingAccounts > 0) {
-    step2 = {
-      id: "verify_ownership",
-      stepNumber: 2,
-      title: "Xác minh quyền sở hữu tài khoản nhận",
-      detail:
-        organizer.verification_status !== "verified"
-          ? "Hoàn tất chuyển khoản xác minh 10.000 ₫ đúng mã và chờ xác minh hồ sơ người tổ chức để tài chính duyệt."
-          : "Chuyển khoản 10.000 ₫ kèm đúng mã xác minh ở danh sách bên dưới để bộ phận tài chính đối chiếu chính chủ.",
-      status: "warning",
-      statusLabel: `${COUNT.format(readiness.pendingAccounts)} chờ xác minh`,
-      badgeTone: "warning",
-    }
-  } else if (readiness.totalAccounts > 0) {
-    step2 = {
-      id: "verify_ownership",
-      stepNumber: 2,
-      title: "Xác minh quyền sở hữu tài khoản nhận",
-      detail:
-        "Tài khoản đã khai báo hiện chưa đạt xác minh hoặc đang tạm khóa. Hãy xem ghi chú bên dưới hoặc khai báo tài khoản khác.",
-      status: "danger",
-      statusLabel: "Chưa đạt xác minh",
+        "Tài khoản đang gắn chiến dịch hiện tạm khóa hoặc chưa khớp tên pháp lý nên không nhận được tiền ủng hộ. Hãy kiểm tra chi tiết bên dưới.",
+      badgeLabel: "Cần xử lý lại",
       badgeTone: "danger",
-    }
-  } else {
-    step2 = {
-      id: "verify_ownership",
-      stepNumber: 2,
-      title: "Xác minh quyền sở hữu tài khoản nhận",
-      detail:
-        "Sau khi khai báo tài khoản, bạn chuyển khoản 10.000 ₫ kèm mã xác minh để bộ phận tài chính đối chiếu chính chủ.",
-      status: "pending",
-      statusLabel: "Chưa bắt đầu",
-      badgeTone: "neutral",
-    }
-  }
-
-  // Step 3: Safe-Mode-gated <60s auto-reconcile OR 47-bank NAPAS statement import
-  let step3: ReadinessStep
-  const reconciliationInfoTip = {
-    id: "readiness-reconciliation-info",
-    label: infoCopy.label,
-    text: infoCopy.text,
-  }
-
-  if (!realtimeSummary.isRealtimeEnabled) {
-    step3 = hasUsableVerified
-      ? {
-          id: "reconciliation_mode",
-          stepNumber: 3,
-          title: "Đối soát sao kê ngân hàng minh bạch",
-          detail: `Tải sao kê CSV/Excel tại mục Tải sao kê cho toàn bộ ${napasBankCount} ngân hàng NAPAS để công khai giao dịch chiến dịch.`,
-          status: "done",
-          statusLabel: `Sao kê ${napasBankCount} ngân hàng`,
-          badgeTone: "brand",
-          infoTip: reconciliationInfoTip,
-        }
-      : {
-          id: "reconciliation_mode",
-          stepNumber: 3,
-          title: "Đối soát sao kê ngân hàng minh bạch",
-          detail: `Hỗ trợ tải sao kê CSV/Excel cho toàn bộ ${napasBankCount} ngân hàng NAPAS sau khi tài khoản được xác minh.`,
-          status: "pending",
-          statusLabel: "Sẵn sàng sau xác minh",
-          badgeTone: "neutral",
-          infoTip: reconciliationInfoTip,
-        }
-  } else if (readiness.realtimeLinkedAccounts > 0) {
-    step3 = {
-      id: "reconciliation_mode",
-      stepNumber: 3,
-      title: "Bật đối soát tự động <60 giây hoặc sao kê",
-      detail: `Đã bật đối soát tự động <60 giây cho ${COUNT.format(readiness.realtimeLinkedAccounts)} tài khoản. Bạn vẫn có thể tải sao kê CSV/Excel bất cứ lúc nào.`,
-      status: "done",
-      statusLabel: `${COUNT.format(readiness.realtimeLinkedAccounts)} TK tự động <60 giây`,
-      badgeTone: "brand",
-      infoTip: reconciliationInfoTip,
-    }
-  } else if (hasUsableVerified && readiness.realtimePendingAccounts > 0) {
-    step3 = {
-      id: "reconciliation_mode",
-      stepNumber: 3,
-      title: "Bật đối soát tự động <60 giây hoặc sao kê",
-      detail: `Đang có ${COUNT.format(readiness.realtimePendingAccounts)} tài khoản chờ bạn hoàn tất xác nhận trên trang ngân hàng để bật đối soát <60 giây.`,
-      status: "warning",
-      statusLabel: "Đang chờ xác nhận ngân hàng",
-      badgeTone: "warning",
-      infoTip: reconciliationInfoTip,
-    }
-  } else if (hasUsableVerified && readiness.realtimeEligibleVerifiedAccounts > 0) {
-    step3 = {
-      id: "reconciliation_mode",
-      stepNumber: 3,
-      title: "Bật đối soát tự động <60 giây hoặc sao kê",
-      detail: `Có ${COUNT.format(readiness.realtimeEligibleVerifiedAccounts)} tài khoản hỗ trợ đối soát tự động <60 giây — bật ở thẻ tài khoản bên dưới hoặc dùng sao kê CSV/Excel.`,
-      status: "current",
-      statusLabel: "Có thể bật <60 giây",
-      badgeTone: "info",
-      infoTip: reconciliationInfoTip,
-    }
-  } else if (hasUsableVerified) {
-    step3 = {
-      id: "reconciliation_mode",
-      stepNumber: 3,
-      title: "Bật đối soát tự động <60 giây hoặc sao kê",
-      detail: `Tài khoản đã xác minh đối soát qua sao kê CSV/Excel (${napasBankCount} ngân hàng NAPAS); nếu muốn tự động <60 giây, bạn có thể thêm tài khoản thuộc ${realtimeSummary.scopeShort}.`,
-      status: "done",
-      statusLabel: `Sao kê ${napasBankCount} ngân hàng`,
-      badgeTone: "brand",
-      infoTip: reconciliationInfoTip,
-    }
-  } else {
-    step3 = {
-      id: "reconciliation_mode",
-      stepNumber: 3,
-      title: "Bật đối soát tự động <60 giây hoặc sao kê",
-      detail: `Sau khi xác minh, bật đối soát tự động <60 giây cho ${realtimeSummary.scopeShort} hoặc dùng sao kê CSV/Excel cho toàn bộ ${napasBankCount} ngân hàng NAPAS.`,
-      status: "pending",
-      statusLabel: "Tùy chọn sau xác minh",
-      badgeTone: "neutral",
-      infoTip: reconciliationInfoTip,
-    }
-  }
-
-  // Step 4: Launch or manage campaign once at least one account is verified & usable
-  let step4: ReadinessStep
-  if (hasUsableVerified && readiness.boundActiveAccounts > 0) {
-    step4 = {
-      id: "campaign_launch",
-      stepNumber: 4,
-      title: "Tạo chiến dịch mới hoặc quản lý chiến dịch",
-      detail:
-        readiness.readyToBindAccounts > 0
-          ? `Đang có ${COUNT.format(readiness.boundActiveAccounts)} tài khoản gắn chiến dịch và ${COUNT.format(readiness.readyToBindAccounts)} tài khoản sẵn sàng cho chiến dịch mới.`
-          : "Tài khoản đã gắn với chiến dịch đang hoạt động. Bạn có thể quản lý chiến dịch hiện có hoặc khai báo thêm tài khoản cho chiến dịch mới.",
-      status: "done",
-      statusLabel: `${COUNT.format(readiness.boundActiveAccounts)} đang gắn chiến dịch`,
-      badgeTone: "brand",
-    }
-  } else if (hasUsableVerified) {
-    step4 = {
-      id: "campaign_launch",
-      stepNumber: 4,
-      title: "Tạo chiến dịch mới hoặc quản lý chiến dịch",
-      detail:
-        readiness.campaignCount > 0
-          ? "Tài khoản nhận đã sẵn sàng — gắn vào chiến dịch hiện có hoặc tạo chiến dịch mới ngay."
-          : "Tài khoản nhận đã sẵn sàng — tạo chiến dịch đầu tiên ngay để bắt đầu gây quỹ minh bạch.",
-      status: "current",
-      statusLabel: "Sẵn sàng khởi tạo",
-      badgeTone: "brand",
-    }
-  } else {
-    step4 = {
-      id: "campaign_launch",
-      stepNumber: 4,
-      title: "Tạo chiến dịch mới hoặc quản lý chiến dịch",
-      detail: "Hoàn tất xác minh tối thiểu 1 tài khoản nhận để tạo chiến dịch và nhận ủng hộ công khai.",
-      status: "pending",
-      statusLabel: "Cần tài khoản đã xác minh",
-      badgeTone: "neutral",
-    }
-  }
-
-  // Contextual next-step CTA
-  let nextAction: ReadinessNextAction
-  if (hasUsableVerified) {
-    if (readiness.campaignCount === 0) {
-      nextAction = {
-        hint: "Tài khoản đã sẵn sàng nhận ủng hộ — bắt đầu tạo chiến dịch ngay.",
-        primary: { href: "/tao-chien-dich", label: "Tạo chiến dịch ngay" },
-        secondary: { href: "/quan-ly/chien-dich", label: "Quản lý chiến dịch" },
-      }
-    } else if (readiness.readyToBindAccounts > 0) {
-      nextAction = {
-        hint: `Bạn có ${COUNT.format(readiness.readyToBindAccounts)} tài khoản sẵn sàng — tạo chiến dịch mới hoặc gắn vào chiến dịch hiện có.`,
-        primary: { href: "/tao-chien-dich", label: "Tạo chiến dịch mới" },
-        secondary: {
-          href: "/quan-ly/chien-dich",
-          label: `Quản lý chiến dịch (${COUNT.format(readiness.campaignCount)})`,
-        },
-      }
-    } else {
-      nextAction = {
-        hint: "Các tài khoản đã xác minh đang gắn với chiến dịch của bạn.",
-        primary: {
-          href: "/quan-ly/chien-dich",
-          label: `Quản lý chiến dịch (${COUNT.format(readiness.campaignCount)})`,
-        },
-        secondary: { href: "/tao-chien-dich", label: "Tạo chiến dịch mới" },
-      }
-    }
-  } else if (readiness.totalAccounts === 0) {
-    nextAction = {
-      hint: "Bước tiếp theo: khai báo tài khoản ngân hàng đầu tiên ở biểu mẫu bên dưới.",
-      primary: { href: "#new-account-heading", label: "Khai báo tài khoản mới", isHashAnchor: true },
-      ...(readiness.campaignCount > 0
-        ? {
-            secondary: {
-              href: "/quan-ly/chien-dich",
-              label: `Quản lý chiến dịch (${COUNT.format(readiness.campaignCount)})`,
-            },
-          }
-        : {}),
-    }
-  } else if (readiness.pendingAccounts > 0) {
-    nextAction = {
-      hint: "Bước tiếp theo: chuyển khoản xác minh 10.000 ₫ kèm mã xác minh ở danh sách tài khoản bên dưới.",
-      primary: { href: "#accounts-heading", label: "Xem mã xác minh bên dưới", isHashAnchor: true },
-      secondary:
-        readiness.campaignCount > 0
-          ? { href: "/quan-ly/chien-dich", label: `Quản lý chiến dịch (${COUNT.format(readiness.campaignCount)})` }
-          : { href: "/tao-chien-dich", label: "Chuẩn bị bản nháp chiến dịch" },
-    }
-  } else {
-    nextAction = {
-      hint: "Bước tiếp theo: kiểm tra trạng thái tài khoản hiện có hoặc khai báo một tài khoản mới.",
-      primary: { href: "#accounts-heading", label: "Kiểm tra trạng thái tài khoản", isHashAnchor: true },
+      primary: { href: "#accounts-heading", label: "Xem chi tiết bên dưới", isHashAnchor: true },
       secondary: { href: "#new-account-heading", label: "Khai báo tài khoản mới", isHashAnchor: true },
     }
   }
 
-  const steps: readonly ReadinessStep[] = [step1, step2, step3, step4]
-  const completedSteps = steps.filter((step) => step.status === "done").length
+  // 1. No accounts declared yet
+  if (readiness.totalAccounts === 0) {
+    return {
+      state: "declare_account",
+      eyebrow: "Bước tiếp theo",
+      title: "Khai báo tài khoản ngân hàng đầu tiên",
+      detail:
+        "Thêm tài khoản đứng tên bạn dùng riêng cho chiến dịch. Tiền ủng hộ đi thẳng vào tài khoản này; Give không giữ tiền.",
+      badgeLabel: "Chưa có tài khoản",
+      badgeTone: "info",
+      primary: { href: "#new-account-heading", label: "Khai báo tài khoản mới", isHashAnchor: true },
+      ...(readiness.campaignCount > 0 ? { secondary: manageCampaignsTarget } : {}),
+    }
+  }
 
-  return { steps, completedSteps, nextAction }
-}
+  // 2. Pending verification with no usable verified account yet
+  if (readiness.pendingAccounts > 0 && readiness.usableVerifiedAccounts === 0) {
+    const waitingOrganizerProfile = organizer.verification_status !== "verified"
+    const secondaryAction: ReadinessActionTarget = isOrganizerRejected
+      ? { href: "/tao-chien-dich", label: "Cập nhật hồ sơ" }
+      : readiness.campaignCount > 0
+        ? manageCampaignsTarget
+        : { href: "/tao-chien-dich", label: "Chuẩn bị bản nháp chiến dịch" }
 
-function stepMarkerClass(status: ReadinessStepStatus): string {
-  switch (status) {
-    case "done":
-      return "bg-primary-soft text-primary"
-    case "warning":
-      return "bg-warning-soft text-warning"
-    case "danger":
-      return "bg-danger-soft text-danger"
-    case "current":
-      return "bg-primary text-primary-fg"
-    case "pending":
-      return "bg-surface text-muted"
+    return {
+      state: "verify_pending",
+      eyebrow: "Bước tiếp theo",
+      title: `Chuyển khoản ${formatVnd(VERIFICATION_TRANSFER_AMOUNT)} để xác minh tài khoản`,
+      detail: isOrganizerRejected
+        ? `Hồ sơ người tổ chức cần được cập nhật trước khi Give duyệt tài khoản. Bạn vẫn có thể chuyển trước ${formatVnd(VERIFICATION_TRANSFER_AMOUNT)} từ tài khoản vừa khai báo tới một tài khoản khác của bạn kèm đúng mã bên dưới.`
+        : waitingOrganizerProfile
+          ? `Hồ sơ người tổ chức của bạn đang chờ xác minh. Bạn vẫn có thể chuyển trước ${formatVnd(VERIFICATION_TRANSFER_AMOUNT)} từ tài khoản vừa khai báo tới một tài khoản khác của bạn kèm đúng mã bên dưới để Give duyệt ngay khi hồ sơ hoàn tất.`
+          : `Từ chính tài khoản vừa khai báo, chuyển ${formatVnd(VERIFICATION_TRANSFER_AMOUNT)} tới một tài khoản khác của bạn kèm đúng nội dung bên dưới để bộ phận tài chính xác nhận chính chủ.`,
+      badgeLabel: isOrganizerRejected
+        ? "Cần cập nhật hồ sơ"
+        : waitingOrganizerProfile
+          ? "Chờ xác minh hồ sơ"
+          : "Chờ tài chính duyệt",
+      badgeTone: isOrganizerRejected ? "danger" : "warning",
+      infoTip: {
+        id: "next-step-verify-info",
+        label: "Giải thích cách Give xác minh chuyển khoản 10.000 đồng",
+        text: "Give kiểm tra giao dịch trên sao kê của tài khoản (hoặc trang sao kê công khai nếu có) rồi xác minh. Nếu cần, đội ngũ Give sẽ liên hệ để xem biên lai.",
+      },
+      ...(hasPendingPreview
+        ? { secondary: secondaryAction }
+        : {
+            primary: { href: "#accounts-heading", label: "Xem mã xác minh bên dưới", isHashAnchor: true },
+            secondary: secondaryAction,
+          }),
+    }
+  }
+
+  // 3. Verified & ready to bind, with no active bound account yet
+  if (readiness.usableVerifiedAccounts > 0 && usableBoundActiveAccounts === 0) {
+    if (canJumpToBind) {
+      return {
+        state: "ready_to_bind",
+        eyebrow: "Bước tiếp theo",
+        title: "Gắn tài khoản vào chiến dịch",
+        detail: "Tài khoản đã được xác minh. Chọn chiến dịch ở bên dưới để gắn và bắt đầu nhận ủng hộ.",
+        badgeLabel: "Sẵn sàng gắn",
+        badgeTone: "brand",
+        primary: { href: bindTargetHref, label: "Gắn tài khoản vào chiến dịch", isHashAnchor: true },
+        secondary: { href: "/tao-chien-dich", label: "Tạo chiến dịch mới" },
+      }
+    }
+
+    return {
+      state: "ready_to_bind",
+      eyebrow: "Bước tiếp theo",
+      title: "Gắn tài khoản vào chiến dịch",
+      detail:
+        "Tài khoản đã được xác minh và sẵn sàng nhận tiền. Tạo chiến dịch để gắn tài khoản này và bắt đầu gây quỹ.",
+      badgeLabel: "Sẵn sàng gắn",
+      badgeTone: "brand",
+      primary: {
+        href: "/tao-chien-dich",
+        label: readiness.campaignCount === 0 ? "Tạo chiến dịch ngay" : "Tạo chiến dịch mới",
+      },
+      ...(readiness.campaignCount > 0 ? { secondary: manageCampaignsTarget } : {}),
+    }
+  }
+
+  // 4. Active & bound to a campaign (usable verified accounts only)
+  if (usableBoundActiveAccounts > 0) {
+    const hasPendingAutoNotify = realtimeSummary.isRealtimeEnabled && readiness.realtimePendingAccounts > 0
+    const hasUnlinkedAutoNotify =
+      realtimeSummary.isRealtimeEnabled &&
+      readiness.realtimeEligibleVerifiedAccounts > readiness.realtimeLinkedAccounts &&
+      !hasPendingAutoNotify
+    const hasActiveAutoNotify = realtimeSummary.isRealtimeEnabled && readiness.realtimeLinkedAccounts > 0
+    const reconciliationTip = buildReconciliationInfoCopy(realtimeSummary)
+
+    let detail: string
+    if (hasPendingAutoNotify) {
+      detail = "Tài khoản đã gắn chiến dịch. Hoàn tất bước xác nhận trên trang ngân hàng để bật báo tiền tự động."
+    } else if (hasUnlinkedAutoNotify) {
+      detail =
+        "Tài khoản đã gắn chiến dịch và sẵn sàng nhận ủng hộ. Bạn có thể bật báo tiền tự động để giao dịch tự cập nhật."
+    } else if (hasActiveAutoNotify) {
+      detail = "Tiền ủng hộ đi thẳng vào tài khoản đã gắn chiến dịch và tự cập nhật qua báo tiền tự động."
+    } else {
+      detail =
+        "Tiền ủng hộ đi thẳng vào tài khoản đã gắn chiến dịch. Bạn có thể tải sao kê ngân hàng để công khai giao dịch."
+    }
+
+    let secondary: ReadinessActionTarget
+    if (hasUnlinkedAutoNotify) {
+      secondary = { href: autoNotifyHref, label: "Bật báo tiền tự động", isHashAnchor: true }
+    } else if (hasPendingAutoNotify) {
+      secondary = { href: autoNotifyHref, label: "Hoàn tất báo tiền tự động", isHashAnchor: true }
+    } else if (readiness.readyToBindAccounts > 0 && canJumpToBind) {
+      secondary = { href: bindTargetHref, label: "Gắn tài khoản vào chiến dịch", isHashAnchor: true }
+    } else {
+      secondary = { href: "/tao-chien-dich", label: "Tạo chiến dịch mới" }
+    }
+
+    return {
+      state: "active_bound",
+      eyebrow: "Sẵn sàng nhận tiền",
+      title: "Tài khoản đã sẵn sàng nhận ủng hộ",
+      detail,
+      badgeLabel: hasActiveAutoNotify ? "Đang bật báo tiền tự động" : "Đang hoạt động",
+      badgeTone: "brand",
+      ...(realtimeSummary.isRealtimeEnabled && (hasUnlinkedAutoNotify || hasPendingAutoNotify || hasActiveAutoNotify)
+        ? {
+            infoTip: {
+              id: "next-step-auto-notify-info",
+              label: reconciliationTip.label,
+              text: reconciliationTip.text,
+            },
+          }
+        : {}),
+      primary: manageCampaignsTarget,
+      secondary,
+    }
+  }
+
+  // 5. Fallback: declared accounts exist, none pending and none usable verified
+  if (readiness.verifiedAccounts > 0) {
+    if (isOrganizerRejected) {
+      return {
+        state: "needs_attention",
+        eyebrow: "Cần xử lý",
+        title: "Cập nhật hồ sơ người tổ chức",
+        detail: "Hồ sơ người tổ chức cần được cập nhật trước khi tài khoản đã xác minh có thể sử dụng để nhận ủng hộ.",
+        badgeLabel: "Cần cập nhật hồ sơ",
+        badgeTone: "danger",
+        primary: { href: "/tao-chien-dich", label: "Cập nhật hồ sơ" },
+        secondary: { href: "#accounts-heading", label: "Xem trạng thái tài khoản", isHashAnchor: true },
+      }
+    }
+
+    if (organizer.verification_status !== "verified") {
+      return {
+        state: "needs_attention",
+        eyebrow: "Bước tiếp theo",
+        title: "Chờ xác minh hồ sơ người tổ chức",
+        detail: "Tài khoản đã xác minh sẽ sẵn sàng nhận tiền ngay sau khi hồ sơ người tổ chức của bạn được duyệt.",
+        badgeLabel: "Chờ xác minh hồ sơ",
+        badgeTone: "warning",
+        primary: { href: "#accounts-heading", label: "Xem trạng thái tài khoản", isHashAnchor: true },
+      }
+    }
+
+    return {
+      state: "needs_attention",
+      eyebrow: "Cần kiểm tra",
+      title: "Kiểm tra tên chủ tài khoản",
+      detail:
+        "Tên chủ tài khoản đang lệch với tên pháp lý trên hồ sơ. Xem chi tiết bên dưới hoặc khai báo tài khoản khớp tên.",
+      badgeLabel: "Cần xử lý lại",
+      badgeTone: "warning",
+      primary: { href: "#accounts-heading", label: "Xem chi tiết bên dưới", isHashAnchor: true },
+      secondary: { href: "#new-account-heading", label: "Khai báo tài khoản mới", isHashAnchor: true },
+    }
+  }
+
+  return {
+    state: "needs_attention",
+    eyebrow: "Bước tiếp theo",
+    title: "Khai báo tài khoản nhận tiền mới",
+    detail:
+      "Tài khoản trước đây chưa đạt xác minh hoặc đang tạm khóa. Xem lý do bên dưới hoặc khai báo tài khoản khác.",
+    badgeLabel: "Chưa đạt xác minh",
+    badgeTone: "danger",
+    primary: { href: "#new-account-heading", label: "Khai báo tài khoản mới", isHashAnchor: true },
+    secondary: { href: "#accounts-heading", label: "Xem lý do bên dưới", isHashAnchor: true },
   }
 }
 
@@ -549,14 +464,50 @@ function renderActionTarget(target: ReadinessActionTarget, variant: "primary" | 
   )
 }
 
+/** Shared Decree 93 readiness checklist list + advisory note (reused in both Next-Step card and Advanced disclosure). */
+export function Decree93ChecklistBody({
+  decreeItems,
+}: {
+  decreeItems: ReturnType<typeof buildDecree93ReadinessChecklist>
+}) {
+  return (
+    <div className="space-y-3">
+      <ul className="divide-y divide-border border-t border-border">
+        {decreeItems.map((item) => (
+          <li key={item.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold text-fg">{item.title}</p>
+              <p className="mt-0.5 text-sm text-muted">{item.detail}</p>
+            </div>
+            <div className="shrink-0">
+              <Badge
+                tone={CHECKLIST_TONE_MAP[item.tone]}
+                icon={
+                  item.tone === "pass" ? (
+                    <CheckIcon width={14} height={14} />
+                  ) : item.tone === "danger" || item.tone === "warning" ? (
+                    <AlertCircleIcon width={14} height={14} />
+                  ) : undefined
+                }
+              >
+                {item.statusLabel}
+              </Badge>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <p className="border-t border-border pt-3 text-sm text-muted">{DECREE_93_ADVISORY_NOTE}</p>
+    </div>
+  )
+}
+
 /**
- * Organizer receiving-account readiness progression + advisory Decree 93/2021
- * self-check for `/quan-ly/tai-khoan` (DOS/Give#454, DOS/Give#915).
+ * State-driven "Bước tiếp theo" card for `/quan-ly/tai-khoan` (DOS/Give#1033).
  *
- * - Safe-Mode-gated via runtime `PublicTingeeRealtimeSummary` (omits `<60s`
- *   promises cleanly when `isRealtimeEnabled` is false; zero hardcoded bank counts).
- * - Progressive disclosure: `<InfoTip>` for direct vs VA + 47-bank statement
- *   details, and native `<details>` for the advisory Decree 93 checklist.
+ * - Surfaces 1 calm, plain-Vietnamese next action right below the header.
+ * - Safe-Mode-gated via runtime `PublicTingeeRealtimeSummary` (omits automatic
+ *   notification prompts when disabled; zero vendor names or NAPAS jargon).
  * - Zero nested `.card` surfaces, semantic tokens only, `>= 44px` touch targets.
  */
 export function AccountReadinessChecklist({
@@ -564,153 +515,142 @@ export function AccountReadinessChecklist({
   summary,
   readiness,
   realtimeSummary = SAFE_MODE_TINGEE_SUMMARY,
+  pendingVerification = null,
+  hasBindableCampaign,
+  bindTargetHref = "#accounts-heading",
+  autoNotifyHref = "#accounts-heading",
+  showDecreeChecklist = true,
 }: {
   organizer: WorkbenchOrganizer
   summary: AccountsWorkbenchSummary
   readiness?: AccountReadinessMetrics
   realtimeSummary?: PublicTingeeRealtimeSummary
+  pendingVerification?: PendingVerificationPreview | null
+  hasBindableCampaign?: boolean
+  bindTargetHref?: string
+  autoNotifyHref?: string
+  showDecreeChecklist?: boolean
 }) {
   const effectiveReadiness = readiness ?? buildFallbackMetrics(summary)
-  const plan = buildOrganizerReadinessPlan({
+  const hasPendingPreview =
+    effectiveReadiness.pendingAccounts > 0 &&
+    effectiveReadiness.usableVerifiedAccounts === 0 &&
+    pendingVerification !== null
+  const nextStep = buildOrganizerNextStep({
     organizer,
     readiness: effectiveReadiness,
     realtimeSummary,
+    hasPendingPreview,
+    hasBindableCampaign,
+    bindTargetHref,
+    autoNotifyHref,
   })
-  const decreeItems = buildDecree93ReadinessChecklist(organizer, summary)
-  const normalizedLegalName = normalizePersonName(organizer.legal_name)
+  const decreeItems = showDecreeChecklist ? buildDecree93ReadinessChecklist(organizer, summary) : []
   const passCount = decreeItems.filter((item) => item.tone === "pass").length
   const hasDecreeDanger = decreeItems.some((item) => item.tone === "danger")
 
   return (
-    <section aria-labelledby="readiness-checklist-heading" className="min-w-0 space-y-5 card p-4 sm:p-6">
+    <section aria-labelledby="readiness-checklist-heading" className="min-w-0 space-y-4 card p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
           <span
             aria-hidden
-            className="hidden size-10 shrink-0 items-center justify-center rounded bg-primary-soft text-primary sm:flex"
+            className={`hidden size-10 shrink-0 items-center justify-center rounded sm:flex ${
+              nextStep.badgeTone === "warning"
+                ? "bg-warning-soft text-warning"
+                : nextStep.badgeTone === "danger"
+                  ? "bg-danger-soft text-danger"
+                  : "bg-primary-soft text-primary"
+            }`}
           >
-            <ShieldIcon width={20} height={20} />
+            {nextStep.badgeTone === "warning" || nextStep.badgeTone === "danger" ? (
+              <AlertCircleIcon width={20} height={20} />
+            ) : (
+              <ShieldIcon width={20} height={20} />
+            )}
           </span>
-          <div className="min-w-0">
-            <h2 id="readiness-checklist-heading" className="text-h3 text-balance text-fg">
-              Lộ trình sẵn sàng nhận tiền
-            </h2>
-            <p className="mt-1 text-sm text-muted">
-              Tên pháp lý chuẩn hóa để đối chiếu ngân hàng:{" "}
-              <span className="font-mono font-semibold text-fg">{normalizedLegalName || "—"}</span>
-            </p>
+          <div className="min-w-0 space-y-1">
+            <p className="text-sm font-medium text-muted">{nextStep.eyebrow}</p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h2 id="readiness-checklist-heading" className="text-h3 text-balance text-fg">
+                {nextStep.title}
+              </h2>
+              {nextStep.infoTip && (
+                <InfoTip id={nextStep.infoTip.id} label={nextStep.infoTip.label}>
+                  {nextStep.infoTip.text}
+                </InfoTip>
+              )}
+            </div>
+            <p className="max-w-[68ch] text-sm text-muted">{nextStep.detail}</p>
           </div>
         </div>
-        <Badge tone={plan.completedSteps === plan.steps.length ? "brand" : "info"}>
-          <span className="tabular-nums">
-            {plan.completedSteps}/{plan.steps.length} bước hoàn tất
-          </span>
+        <Badge
+          tone={nextStep.badgeTone}
+          icon={
+            nextStep.badgeTone === "brand" ? (
+              <CheckIcon width={14} height={14} />
+            ) : nextStep.badgeTone === "warning" || nextStep.badgeTone === "danger" ? (
+              <AlertCircleIcon width={14} height={14} />
+            ) : undefined
+          }
+        >
+          {nextStep.badgeLabel}
         </Badge>
       </div>
 
-      <ol role="list" className="divide-y divide-border border-t border-border">
-        {plan.steps.map((step) => (
-          <li
-            key={step.id}
-            className="flex flex-col gap-2 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
-          >
-            <div className="flex min-w-0 flex-1 items-start gap-3">
-              <span
-                aria-hidden
-                className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded text-sm font-semibold tabular-nums ${stepMarkerClass(step.status)}`}
-              >
-                {step.status === "done" ? <CheckIcon width={16} height={16} /> : step.stepNumber}
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <p className="font-semibold text-fg">
-                    <span className="sr-only">Bước {step.stepNumber}: </span>
-                    {step.title}
-                  </p>
-                  {step.infoTip && (
-                    <InfoTip id={step.infoTip.id} label={step.infoTip.label}>
-                      {step.infoTip.text}
-                    </InfoTip>
-                  )}
-                </div>
-                <p className="mt-0.5 max-w-[68ch] text-sm text-muted">{step.detail}</p>
-              </div>
-            </div>
-            <div className="shrink-0 pl-10 sm:pl-0">
-              <Badge
-                tone={step.badgeTone}
-                icon={
-                  step.status === "done" ? (
-                    <CheckIcon width={14} height={14} />
-                  ) : step.status === "danger" || step.status === "warning" ? (
-                    <AlertCircleIcon width={14} height={14} />
-                  ) : undefined
-                }
-              >
-                <span className="tabular-nums">{step.statusLabel}</span>
-              </Badge>
-            </div>
-          </li>
-        ))}
-      </ol>
-
-      <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-        <p className="max-w-[68ch] text-sm text-fg">{plan.nextAction.hint}</p>
-        <div className="flex flex-wrap items-center gap-3">
-          {renderActionTarget(plan.nextAction.primary, "primary")}
-          {plan.nextAction.secondary && renderActionTarget(plan.nextAction.secondary, "secondary")}
+      {hasPendingPreview && pendingVerification && (
+        <div className="space-y-2 rounded-md bg-surface p-4">
+          <p className="text-sm font-medium text-fg">
+            {pendingVerification.bankName}
+            {pendingVerification.accountNumber ? (
+              <>
+                {" "}
+                · <span className="tabular-nums">{pendingVerification.accountNumber}</span>
+              </>
+            ) : null}
+          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <RefCode size="lg">{pendingVerification.verificationCode}</RefCode>
+            <CopyButton value={pendingVerification.verificationCode} name="nội dung chuyển khoản xác minh" />
+          </div>
+          {effectiveReadiness.pendingAccounts > 1 && (
+            <p className="text-sm text-muted">
+              Còn {COUNT.format(effectiveReadiness.pendingAccounts - 1)} tài khoản khác đang chờ xác minh bên dưới.
+            </p>
+          )}
         </div>
-      </div>
+      )}
 
-      <details open={hasDecreeDanger || undefined} className="group border-t border-border pt-3">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
-          <span className="flex min-w-0 items-center gap-2">
-            <span>Kiểm tra sẵn sàng tài khoản (tham khảo Nghị định 93/2021)</span>
-            <ChevronDownIcon
-              width={16}
-              height={16}
-              className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
-            />
-          </span>
-          <Badge tone={passCount === decreeItems.length ? "brand" : "info"}>
-            <span className="tabular-nums">
-              {passCount}/{decreeItems.length} mục đạt
+      {(nextStep.primary || nextStep.secondary) && (
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          {nextStep.primary && renderActionTarget(nextStep.primary, "primary")}
+          {nextStep.secondary && renderActionTarget(nextStep.secondary, "secondary")}
+        </div>
+      )}
+
+      {showDecreeChecklist && (
+        <details open={hasDecreeDanger || undefined} className="group border-t border-border pt-3">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+            <span className="flex min-w-0 items-center gap-2">
+              <span>Kiểm tra sẵn sàng tài khoản (tham khảo Nghị định 93/2021)</span>
+              <ChevronDownIcon
+                width={16}
+                height={16}
+                className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+              />
             </span>
-          </Badge>
-        </summary>
+            <Badge tone={passCount === decreeItems.length ? "brand" : "info"}>
+              <span className="tabular-nums">
+                {passCount}/{decreeItems.length} mục đạt
+              </span>
+            </Badge>
+          </summary>
 
-        <div className="mt-3 space-y-3">
-          <ul className="divide-y divide-border border-t border-border">
-            {decreeItems.map((item) => (
-              <li
-                key={item.id}
-                className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold text-fg">{item.title}</p>
-                  <p className="mt-0.5 text-sm text-muted">{item.detail}</p>
-                </div>
-                <div className="shrink-0">
-                  <Badge
-                    tone={CHECKLIST_TONE_MAP[item.tone]}
-                    icon={
-                      item.tone === "pass" ? (
-                        <CheckIcon width={14} height={14} />
-                      ) : item.tone === "danger" || item.tone === "warning" ? (
-                        <AlertCircleIcon width={14} height={14} />
-                      ) : undefined
-                    }
-                  >
-                    {item.statusLabel}
-                  </Badge>
-                </div>
-              </li>
-            ))}
-          </ul>
-
-          <p className="border-t border-border pt-3 text-sm text-muted">{DECREE_93_ADVISORY_NOTE}</p>
-        </div>
-      </details>
+          <div className="mt-3">
+            <Decree93ChecklistBody decreeItems={decreeItems} />
+          </div>
+        </details>
+      )}
     </section>
   )
 }

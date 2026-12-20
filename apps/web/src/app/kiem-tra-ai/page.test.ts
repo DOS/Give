@@ -16,15 +16,12 @@ function renderPublicAiCheckerPage() {
   return { html, doc }
 }
 
-describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#555, DOS/Give#617)", () => {
-  it("exports canonical Vietnamese SEO metadata for /kiem-tra-ai highlighting screenshot scanning, DOSafe, and shareable cards", () => {
-    expect(metadata.title).toContain("AI & DOSafe")
-    expect(metadata.title).toContain("quét ảnh")
-    expect(metadata.description).toContain("quét ảnh chụp bài kêu gọi Facebook/Zalo")
-    expect(metadata.description).toContain("biên nhận chuyển khoản")
-    expect(metadata.description).toContain("DOSafe")
-    expect(metadata.description).toContain("47 ngân hàng NAPAS")
-    expect(metadata.description).toContain("Nghị định 13/2023")
+describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#1034 UX Wave 2C)", () => {
+  it("exports canonical Vietnamese SEO metadata for /kiem-tra-ai", () => {
+    expect(metadata.title).toContain("Kiểm tra độ tin cậy")
+    expect(metadata.description).toContain("số điện thoại")
+    expect(metadata.description).toContain("tài khoản ngân hàng")
+    expect(metadata.description).toContain("ảnh chụp màn hình")
     expect(metadata.description).toContain("thẻ kết quả ẩn danh")
     expect(metadata.alternates?.canonical).toBe("/kiem-tra-ai")
     expect(metadata.openGraph).toMatchObject({
@@ -35,13 +32,49 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#555, DOS/Give#617)", () =>
     })
   })
 
-  it("enforces DESIGN.md invariants: single H1, max 1 .btn-primary per section, zero nested .card .card, semantic tokens only, canonical Vietnamese links", () => {
-    const { html, doc } = renderPublicAiCheckerPage()
+  it("renders a clean hero stripped of Decree 93/13 citations, feature badges, and competing links, opening directly to the 1-box smart checker", () => {
+    const { doc } = renderPublicAiCheckerPage()
 
-    // Single H1
+    const hero = doc.querySelector("[data-ai-checker-hero]")!
+    expect(hero).not.toBeNull()
+
     const h1s = doc.querySelectorAll("h1")
     expect(h1s).toHaveLength(1)
-    expect(h1s[0].textContent).toContain("AI & DOSafe")
+    expect(h1s[0].textContent?.trim()).toBe("Kiểm tra độ tin cậy trước khi chuyển tiền")
+    expect(hero.textContent).toContain(
+      "Kiểm tra nhanh bài kêu gọi, số tài khoản hoặc số điện thoại trước khi chuyển tiền."
+    )
+
+    // Hero must NOT contain Decree 93/13 legal citations, old feature badges, or competing secondary links
+    expect(hero.textContent).not.toMatch(/Nghị định 93|Nghị định 13|DOSafe|AI Vision|4 lớp/i)
+    expect(hero.querySelector("[data-ai-checker-highlights]")).toBeNull()
+    expect(hero.querySelectorAll("a")).toHaveLength(0)
+
+    // Opens directly into 1 unified smart input + mobile-friendly Chọn ảnh button, with zero 3-tab strip
+    expect(doc.querySelector("[data-smart-input]")).not.toBeNull()
+    expect(doc.querySelector("[data-image-scan-pick]")?.textContent).toContain("Chọn ảnh")
+    expect(doc.querySelector("[data-checker-tab]")).toBeNull()
+
+    // Bank picker is NOT shown until a bare bank account number is entered
+    expect(doc.querySelector("[data-smart-bank-picker]")).toBeNull()
+
+    // Advanced details are tucked inside a closed native <details>
+    const advDetails = doc.querySelector<HTMLDetailsElement>("[data-advanced-details]")
+    expect(advDetails).not.toBeNull()
+    expect(advDetails?.open).toBe(false)
+    expect(advDetails?.textContent).toContain("Nhập thêm thông tin chi tiết")
+
+    // Demo chips live BELOW the smart box (not above it)
+    const smartBox = doc.querySelector("[data-smart-checker-box]")!
+    const demoChips = doc.querySelector("[data-demo-presets]")!
+    expect(smartBox).not.toBeNull()
+    expect(demoChips).not.toBeNull()
+    expect(Boolean(smartBox.compareDocumentPosition(demoChips) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
+    expect(demoChips.textContent).toContain("Thử nhanh với ví dụ")
+  })
+
+  it("enforces DESIGN.md invariants: max 1 .btn-primary per section, zero nested .card .card, semantic tokens only, canonical Vietnamese links", () => {
+    const { html, doc } = renderPublicAiCheckerPage()
 
     // Max 1 .btn-primary per section across entire page
     const sections = Array.from(doc.querySelectorAll("section"))
@@ -49,26 +82,6 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#555, DOS/Give#617)", () =>
     for (const section of sections) {
       expect(section.querySelectorAll(".btn-primary").length).toBeLessThanOrEqual(1)
     }
-
-    // Hero feature highlight badges cover AI Vision, DOSafe, ephemeral non-stored Decree 13 processing, and shareable result cards
-    const hero = sections[0]
-    const highlights = hero.querySelector("[data-ai-checker-highlights]")
-    expect(highlights).not.toBeNull()
-    expect(highlights?.textContent).toContain("Quét ảnh bài kêu gọi & biên nhận (AI Vision)")
-    expect(highlights?.textContent).toContain("Tra cứu DOSafe (SĐT & 47 ngân hàng)")
-    expect(highlights?.textContent).toContain("Ảnh chỉ xử lý tạm thời, không lưu trữ (Nghị định 13)")
-    expect(highlights?.textContent).toContain("Thẻ kết quả ẩn danh chia sẻ Zalo / Facebook")
-
-    // Hero has 1 primary CTA + quiet links with min-h-11
-    expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
-    expect(hero.querySelector('a[href="/kiem-tra-sao-ke"]')?.className).toContain("min-h-11")
-    expect(hero.querySelector('a[href="/nghi-dinh-93"]')?.className).toContain("min-h-11")
-    const heroAssistantLink = hero.querySelector('a[href="/tro-ly"]')
-    expect(heroAssistantLink).not.toBeNull()
-    expect(heroAssistantLink?.textContent).toContain("Trợ lý AI DOS Claw")
-    expect(heroAssistantLink?.className).toContain("min-h-11")
-    expect(heroAssistantLink?.className).toContain("link")
-    expect(heroAssistantLink?.className).not.toContain("btn-primary")
 
     const bottomSection = sections[sections.length - 1]
     const bottomAssistantLink = bottomSection.querySelector('a[href="/tro-ly"]')
@@ -78,7 +91,7 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#555, DOS/Give#617)", () =>
     expect(bottomAssistantLink?.className).toContain("link")
     expect(bottomAssistantLink?.className).not.toContain("btn-primary")
 
-    // Interactive workspace mounted with 2 synthetic demo presets, honeypot, polite live region, and disclaimer
+    // Interactive workspace mounted with 2 subtle demo chips, honeypot, polite live region, and disclaimer
     expect(doc.querySelector("[data-ai-checker-tool]")).not.toBeNull()
     expect(doc.querySelector('[data-demo-preset="transparent_sample"]')).not.toBeNull()
     expect(doc.querySelector('[data-demo-preset="suspicious_sample"]')).not.toBeNull()
@@ -87,7 +100,6 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#555, DOS/Give#617)", () =>
     expect(doc.querySelector("[data-legal-disclaimer]")).not.toBeNull()
     expect(doc.querySelector('a[href="/lien-he#bao-cao-vi-pham"]')).not.toBeNull()
     expect(doc.querySelector('a[href="/bao-mat"]')).not.toBeNull()
-    expect(doc.querySelectorAll('[data-slot="infotip"]').length).toBeGreaterThanOrEqual(5)
 
     // FAQ accordion keeps all answers (including Decree 13 ephemeral non-stored image privacy FAQ) in SSR HTML & emits valid FAQPage JSON-LD
     expect(AI_CHECKER_FAQS).toHaveLength(4)

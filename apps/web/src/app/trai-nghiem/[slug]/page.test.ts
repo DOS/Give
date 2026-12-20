@@ -94,7 +94,7 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
     expect(permanentRedirectMock).toHaveBeenCalledWith("/trai-nghiem/nuoc-sach-ban-may")
   })
 
-  it("renders nuoc-sach-ban-may with clean slug switcher, Story + Sticky TOC default tab, right-rail Recent/Top Donors card, 8 tabs, and strict design/safety invariants", async () => {
+  it("renders nuoc-sach-ban-may with clean slug switcher, Story + Sticky TOC default tab, right-rail Recent/Top Donors card, 4 clean tabs, zero duplicate Row 3 grid, and strict design/safety invariants", async () => {
     const { html, doc } = await renderDemoSlugPage("nuoc-sach-ban-may")
 
     // 6-project switcher links use clean /trai-nghiem/<slug> URLs
@@ -113,6 +113,12 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
     expect(heroCoverWrap?.getAttribute("data-cover-transition")).toBe(sampleCoverTransitionName("nuoc-sach-ban-may"))
     const heroImg = heroCoverWrap?.querySelector("img")
     expect(heroImg?.getAttribute("fetchpriority")).toBe("high")
+
+    // Duplicate Row 3 4-tile snapshot grid & jargon removed (DOS/Give#1032)
+    expect(doc.querySelector("[data-demo-progress-snapshot]")).toBeNull()
+    expect(html).not.toContain("Tổng quan tiến độ &amp; dòng tiền")
+    expect(html).not.toContain("100% trên trình duyệt không tải lên máy chủ")
+    expect(html).not.toContain("47 ngân hàng NAPAS")
 
     // Single H1 with (Dự án mẫu)
     const h1s = doc.querySelectorAll("h1")
@@ -137,18 +143,14 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
     expect(donorsCard.querySelector("[data-demo-donors-view-all]")?.textContent?.trim()).toBe("Xem tất cả")
     expect(donorsCard.querySelector("[data-demo-donors-open-top]")?.textContent?.trim()).toBe("Top ủng hộ")
 
-    // 8 Kickstarter + GoFundMe tabs with default active tab = Câu chuyện (Story + Sticky TOC)
+    // 4 clean consolidated tabs with default active tab = Câu chuyện (Story + Sticky TOC)
     const tabs = [...doc.querySelectorAll('[role="tab"]')]
-    expect(tabs).toHaveLength(8)
+    expect(tabs).toHaveLength(4)
     expect(tabs[0].textContent?.trim()).toBe("Câu chuyện")
     expect(tabs[0].getAttribute("aria-selected")).toBe("true")
-    expect(tabs[1].textContent?.trim()).toBe("Đối ứng 1:1 & VietQR")
-    expect(tabs[2].textContent?.trim()).toContain("Cập nhật")
-    expect(tabs[3].textContent?.trim()).toContain("Hỏi đáp")
-    expect(tabs[4].textContent?.trim()).toContain("Bình luận")
-    expect(tabs[5].textContent?.trim()).toBe("Sao kê & Đối soát")
-    expect(tabs[6].textContent?.trim()).toBe("Giải ngân & Chứng từ")
-    expect(tabs[7].textContent?.trim()).toBe("Hồ sơ NĐ 93")
+    expect(tabs[1].textContent?.trim()).toBe("Ủng hộ thử")
+    expect(tabs[2].textContent?.trim()).toBe("Sao kê & Giải ngân")
+    expect(tabs[3].textContent?.trim()).toBe("Hồ sơ pháp lý")
 
     // Story panel & desktop Sticky TOC rendered immediately on default tab
     const storyPanel = doc.querySelector("[data-demo-story-panel]")!
@@ -181,14 +183,14 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
       expect(doc.querySelector(".card .card"), slug).toBeNull()
 
       const tabs = [...doc.querySelectorAll('[role="tab"]')]
-      expect(tabs, slug).toHaveLength(8)
-      if (slug === "ky-su-dai-viet" || slug === "lang-gom-cham") {
-        expect(tabs[1].textContent?.trim(), slug).toBe("Phần thưởng")
-        expect(tabs[7].textContent?.trim(), slug).toBe("Báo cáo minh bạch")
-      } else {
-        expect(tabs[1].textContent?.trim(), slug).toBe("Đối ứng 1:1 & VietQR")
-        expect(tabs[7].textContent?.trim(), slug).toBe("Hồ sơ NĐ 93")
-      }
+      expect(tabs, slug).toHaveLength(4)
+      expect(
+        tabs.map((t) => t.textContent?.trim()),
+        slug
+      ).toEqual(["Câu chuyện", "Ủng hộ thử", "Sao kê & Giải ngân", "Hồ sơ pháp lý"])
+      expect(doc.querySelector("[data-demo-progress-snapshot]"), slug).toBeNull()
+      expect(html, slug).not.toContain("47 ngân hàng NAPAS")
+      expect(html, slug).not.toContain("100% trên trình duyệt không tải lên máy chủ")
 
       const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
       expect(ids.length, slug).toBeGreaterThan(0)
@@ -212,11 +214,12 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
   })
 
   it("enforces Safe Mode when TINGEE_ENABLED_BANKS is unset and reflects enabled bank scope dynamically", async () => {
-    // Safe Mode (default) — zero "<60 giây" promises
+    // Safe Mode (default) — zero "<60 giây" promises and zero "47 ngân hàng NAPAS" jargon
     const safeMode = await renderDemoSlugPage("nuoc-sach-ban-may")
     const safeScope = safeMode.doc.querySelector("[data-demo-realtime-scope]")!
-    expect(safeScope.textContent).toContain("Sao kê công khai · 47 ngân hàng NAPAS")
+    expect(safeScope.textContent).toContain("Sao kê công khai · Ngân hàng Việt Nam")
     expect(safeScope.textContent).not.toContain("Đối soát tự động <60 giây")
+    expect(safeScope.textContent).not.toContain("47 ngân hàng NAPAS")
     expect(safeMode.html).not.toContain("<60 giây")
     expect(safeMode.html).not.toMatch(/\b9704\d{2}\b/)
 

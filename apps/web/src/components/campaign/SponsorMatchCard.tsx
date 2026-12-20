@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useState, useSyncExternalStore, type MouseEvent } from "react"
 
 import { ProgressBar } from "@/components/ProgressBar"
+import { dispatchOpenDonateSheet } from "@/components/campaign/DonateSheet"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { CheckBadgeIcon, LedgerIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
@@ -263,9 +264,18 @@ function SponsorMatchCalculator({
               if (donationVnd >= 1 && donationVnd <= MAX_VND_AMOUNT) {
                 window.dispatchEvent(new CustomEvent(PREFILL_DONATE_AMOUNT_EVENT, { detail: { amount: donationVnd } }))
               }
+              if (document.querySelector("[data-donate-sheet-trigger]")) {
+                event.preventDefault()
+                dispatchOpenDonateSheet("once")
+                return
+              }
               const donateSection = document.getElementById("ung-ho")
               if (!donateSection) return
               event.preventDefault()
+              const enclosingDetails = donateSection.querySelector<HTMLDetailsElement>("details")
+              if (enclosingDetails) {
+                enclosingDetails.open = true
+              }
               donateSection.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" })
               const amountInput = document.getElementById("donate-amount")
               if (amountInput instanceof HTMLElement) {

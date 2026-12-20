@@ -498,16 +498,17 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
     expect(selectArg).not.toContain("*")
 
     expect(text).toContain("Đã quay lại từ trang xác nhận ngân hàng")
-    expect(text).toContain("Kết nối xác nhận tự động (Tingee)")
-    expect(text).toContain("Đã kết nối tự động")
+    expect(text).toContain("Báo tiền tự động")
+    expect(text).not.toContain("(Tingee)")
+    expect(text).toContain("Đã bật báo tiền tự động")
     expect(text).toContain("Tự động ghi nhận cả tiền ra (ACB)")
     expect(text).toContain("Ngắt kết nối tự động")
     expect(text).toContain("Đang chờ xác nhận ngân hàng")
     expect(text).toContain("Kết nối không khớp — cần thử lại")
     expect(text).toContain("Thử kết nối lại")
-    expect(text).toContain("Kết nối ngân hàng tự động")
+    expect(text).toContain("Bật báo tiền tự động")
     expect(text).toContain("Dùng tải sao kê")
-    expect(text).toContain("Techcombank hiện chưa hỗ trợ kết nối tự động")
+    expect(text).toContain("Techcombank hiện chưa hỗ trợ báo tiền tự động")
 
     // Unlink control remains available even when organizer verification resets
     state.handler = (call) => {
@@ -531,10 +532,11 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
     const text = doc.body.textContent ?? ""
 
     expect(text).not.toContain("Đã quay lại từ trang xác nhận ngân hàng")
-    expect(text).not.toContain("Kết nối xác nhận tự động (Tingee)")
-    expect(text).not.toContain("Chưa kết nối")
+    expect(text).not.toContain("Báo tiền tự động")
+    expect(text).not.toContain("Tingee")
+    expect(text).not.toContain("Chưa bật")
     expect(text).not.toContain(
-      "Sau khi tài khoản và hồ sơ người tổ chức được xác minh, bạn có thể bật xác nhận chuyển khoản tự động tại đây."
+      "Sau khi tài khoản và hồ sơ người tổ chức được xác minh, bạn có thể bật báo tiền tự động tại đây."
     )
     // Regular accounts workbench content still renders cleanly
     expect(text).toContain("0011012345678")
@@ -558,7 +560,8 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
       const { doc } = await render()
       const text = doc.body.textContent ?? ""
       expect(text).toContain("0011012345678")
-      expect(text).not.toContain("Kết nối xác nhận tự động (Tingee)")
+      expect(text).not.toContain("Báo tiền tự động")
+      expect(text).not.toContain("Tingee")
     }
 
     // Auth errors on tingee_links still redirect to login
@@ -639,7 +642,7 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
     expect(text).toContain("Hủy kết nối đang chờ")
     expect(text).not.toContain("Mở lại trang xác nhận ngân hàng")
     // Unlinked pending account (ACC_3) does not render Tingee panel in Safe Mode
-    expect(text).not.toContain("Chưa kết nối")
+    expect(text).not.toContain("Chưa bật")
   })
 
   it("requires explicit TINGEE_AUTO_PROVISION_SUB_MERCHANT opt-in when TINGEE_MERCHANT_ID is unset and shows phone guidance when phone is missing (DOS/Give#862)", async () => {
@@ -668,7 +671,7 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
     const disabledByDefault = await render()
     const disabledText = disabledByDefault.doc.body.textContent ?? ""
     expect(state.dbServiceCalls).toBe(0)
-    expect(disabledText).not.toContain("Kết nối ngân hàng tự động")
+    expect(disabledText).not.toContain("Bật báo tiền tự động")
     expect(disabledText).not.toContain("Cần thêm số điện thoại")
 
     // Explicit opt-in enables auto-provision UI.
@@ -698,7 +701,7 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
     expect(state.dbServiceCalls).toBe(0)
     expect(missingText).toContain("Cần thêm số điện thoại")
     expect(missingText).toContain("Cập nhật số điện thoại trong hồ sơ")
-    expect(missingText).not.toContain("Kết nối ngân hàng tự động")
+    expect(missingText).not.toContain("Bật báo tiền tự động")
 
     // Valid +84 phone lifts the phone guidance and shows the start button.
     state.handler = (call) => {
@@ -719,7 +722,7 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
     const validPhone = await render()
     const validText = validPhone.doc.body.textContent ?? ""
     expect(state.dbServiceCalls).toBe(0)
-    expect(validText).toContain("Kết nối ngân hàng tự động")
+    expect(validText).toContain("Bật báo tiền tự động")
     expect(validText).not.toContain("Cần thêm số điện thoại")
   })
 
@@ -782,11 +785,11 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
     // Active VA link displays its automated receiving number cleanly
     expect(text).toContain("Số nhận tự động: VQR963388555")
     // VCB is enabled for linking and explains personal-only support
-    expect(text).toContain("Với Vietcombank, kết nối xác nhận tự động hiện chỉ hỗ trợ tài khoản cá nhân.")
+    expect(text).toContain("Với Vietcombank, báo tiền tự động hiện chỉ hỗ trợ tài khoản cá nhân.")
     // Dynamic enabled-bank list on Techcombank card lists ACB, MBBank, Vietcombank
     expect(text).toContain("ACB, MBBank, Vietcombank")
     // Zero banned engineering jargon in rendered UI
-    for (const banned of ["Virtual Account", "Zero-Custody", "webhook", "1133", "Master Merchant"]) {
+    for (const banned of ["Virtual Account", "Zero-Custody", "webhook", "1133", "Master Merchant", "Tingee", "NAPAS"]) {
       expect(text).not.toContain(banned)
     }
     expect(text).not.toMatch(/\bVA\b/)
@@ -826,9 +829,9 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
 
     const optgroups = [...(select?.querySelectorAll("optgroup") ?? [])]
     expect(optgroups.map((group) => group.getAttribute("label"))).toEqual([
-      "Tự động đối soát <60 giây · tài khoản thực",
-      "Tự động đối soát <60 giây · tài khoản định danh VA",
-      "Đối soát qua sao kê CSV/Excel · các ngân hàng NAPAS khác",
+      "Hỗ trợ báo tiền tự động · kết nối trực tiếp",
+      "Hỗ trợ báo tiền tự động · qua số nhận riêng",
+      "Cập nhật qua sao kê · các ngân hàng khác",
     ])
 
     const [realGroup, vaGroup, statementGroup] = optgroups
@@ -859,10 +862,10 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
     const infoPopover = doc.querySelector("#bank_bin_info")
     expect(infoPopover).not.toBeNull()
     const infoText = infoPopover?.textContent ?? ""
-    expect(infoText).toContain("tài khoản thực")
-    expect(infoText).toContain("tài khoản định danh")
+    expect(infoText).toContain("kết nối trực tiếp")
+    expect(infoText).toContain("số nhận riêng")
     expect(infoText).toContain("Give không giữ tiền")
-    expect(infoText).toContain("CSV/Excel")
+    expect(infoText).toContain("sao kê ngân hàng")
     expect(infoText).toContain("Vietcombank và VPBank")
     for (const banned of [
       "webhook",
@@ -872,6 +875,10 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
       "Virtual Account",
       "Zero-Custody",
       "1133",
+      "NAPAS",
+      "Tingee",
+      "<60 giây",
+      "đối soát",
     ]) {
       expect(infoText).not.toContain(banned)
     }
@@ -891,16 +898,16 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
 
     const optgroups = [...(select?.querySelectorAll("optgroup") ?? [])]
     expect(optgroups.map((group) => group.getAttribute("label"))).toEqual([
-      "Tự động đối soát <60 giây · tài khoản thực",
-      "Đối soát qua sao kê CSV/Excel · các ngân hàng NAPAS khác",
+      "Hỗ trợ báo tiền tự động · kết nối trực tiếp",
+      "Cập nhật qua sao kê · các ngân hàng khác",
     ])
     expect([...optgroups[0].querySelectorAll("option")].map((opt) => opt.getAttribute("value"))).toEqual(["970416"])
     expect([...optgroups[1].querySelectorAll("option")]).toHaveLength(BANKS.length - 1)
     expect(doc.querySelector("#bank_bin_info")?.textContent ?? "").not.toContain("Vietcombank")
   })
 
-  it("wires Safe-Mode-gated readiness checklist with <60s guidance, InfoTip, and campaign CTAs (DOS/Give#915)", async () => {
-    // 1. Safe Mode: omits <60s promises and Tingee, keeps 47-bank statement guidance and campaign CTA
+  it("wires Safe-Mode-gated state-driven Next-Step card across 0, pending, ready-to-bind, and bound states (DOS/Give#915, DOS/Give#1033)", async () => {
+    // 1. Safe Mode with 3 accounts (full workbench): calm bound summary, omits automatic-notification claims
     vi.stubEnv("TINGEE_CLIENT_ID", "")
     vi.stubEnv("TINGEE_SECRET_TOKEN", "")
     vi.stubEnv("TINGEE_MERCHANT_ID", "")
@@ -908,15 +915,16 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
     const safeRender = await render()
     const safeText = safeRender.doc.body.textContent ?? ""
     expect(state.dbServiceCalls).toBe(0)
-    expect(safeText).toContain("Lộ trình sẵn sàng nhận tiền")
-    expect(safeText).toContain("4/4 bước hoàn tất")
+    expect(safeText).toContain("Tài khoản đã sẵn sàng nhận ủng hộ")
     expect(safeText).not.toContain("<60 giây")
     expect(safeText).not.toContain("dưới 60 giây")
-    expect(safeText).toContain(`${BANKS.length} ngân hàng NAPAS`)
-    expect(safeRender.doc.querySelector('a[href="/tao-chien-dich"]')).not.toBeNull()
+    expect(safeText).not.toContain("báo tiền tự động")
+    expect(safeText).not.toContain("Báo tiền tự động")
+    expect(safeText).not.toContain("NAPAS")
+    expect(safeText).not.toContain("Tingee")
     expect(safeRender.doc.querySelector('a[href="/quan-ly/chien-dich"]')).not.toBeNull()
 
-    // 2. Empty state (no accounts yet): guides organizer to add first account, zero campaign launch CTA
+    // 2. Empty state (0 accounts): puts clean add-account form directly at top with zero KPI/filter/CSV clutter
     state.handler = (call) => {
       if (call.target === "organizers") return { data: organizer }
       if (call.target === "receiving_accounts") return { data: [] }
@@ -925,11 +933,19 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
       return { data: [] }
     }
     const emptyRender = await render()
-    expect(emptyRender.doc.body.textContent ?? "").toContain("0/4 bước hoàn tất")
-    expect(emptyRender.doc.querySelector('a[href="#new-account-heading"]')).not.toBeNull()
+    const emptyText = emptyRender.doc.body.textContent ?? ""
+    expect(emptyText).toContain("Khai báo tài khoản mới")
+    expect(emptyText).toContain("Bước tiếp theo")
+    expect(emptyRender.doc.querySelector("form select#bank_bin")).not.toBeNull()
+    expect(emptyRender.doc.querySelector('a[href^="/quan-ly/tai-khoan/export"]')).toBeNull()
+    expect(emptyRender.doc.querySelector('section[aria-label="Hồ sơ người tổ chức"]')).toBeNull()
+    expect(emptyRender.doc.querySelector('nav[aria-label="Lọc theo trạng thái xác minh"]')).toBeNull()
+    expect(emptyText).not.toContain("Bạn chưa khai báo tài khoản nào.")
+    expect(emptyText).not.toContain("Yêu cầu đổi tài khoản")
+    expect(emptyText).not.toContain("Quản lý nâng cao")
     expect(emptyRender.doc.querySelector('a[href="/tao-chien-dich"]')).toBeNull()
 
-    // 3. Pending-verification state: Step 1 done, Step 2 warning
+    // 3. Pending-verification state (1 account): Next-Step card highlights 10.000 đ + copyable RefCode
     state.handler = (call) => {
       if (call.target === "organizers") return { data: organizer }
       if (call.target === "receiving_accounts") return { data: [accountsFixture[2]] }
@@ -938,12 +954,18 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
       return { data: [] }
     }
     const pendingRender = await render()
-    const pendingText = pendingRender.doc.body.textContent ?? ""
-    expect(pendingText).toContain("1/4 bước hoàn tất")
-    expect(pendingText).toContain("1 chờ xác minh")
-    expect(pendingRender.doc.querySelector('a[href="#accounts-heading"]')).not.toBeNull()
+    const pendingCard = pendingRender.doc.querySelector('[aria-labelledby="readiness-checklist-heading"]')
+    const pendingCardText = pendingCard?.textContent ?? ""
+    expect(pendingCardText).toMatch(/10\.000\s₫/)
+    expect(pendingCardText).toContain("GVVER003")
+    expect(pendingCardText).toContain("Chờ tài chính duyệt")
+    expect(
+      Array.from(pendingCard?.querySelectorAll('button[type="button"]') ?? []).some((btn) =>
+        btn.textContent?.includes("Sao chép")
+      )
+    ).toBe(true)
 
-    // 4. M2 15-bank mode with verified M1-only (Techcombank, unbound): Step 3 passes via NAPAS statements, CTA to /tao-chien-dich
+    // 4. Verified & ready to bind (1 account + draft campaign): 1-click "Gắn tài khoản vào chiến dịch" CTA jumps to #bind-account
     const all15Bins = TINGEE_BANKS.filter((bank) => isTingeeLinkableBankBin(bank.bankBin)).map((bank) => bank.bankBin)
     vi.stubEnv("TINGEE_CLIENT_ID", "client-915")
     vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-915")
@@ -960,18 +982,38 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
     state.handler = (call) => {
       if (call.target === "organizers") return { data: organizer }
       if (call.target === "receiving_accounts") return { data: [tcbVerifiedUnbound] }
-      if (call.target === "rpc:managed_campaigns") return { data: [] }
+      if (call.target === "rpc:managed_campaigns") return { data: [campaignsFixture[1]] }
       if (call.target === "account_swap_requests") return { data: [] }
       if (call.target === "tingee_links") return { data: [] }
       return { data: [] }
     }
-    const m1OnlyRender = await render()
-    const m1OnlyText = m1OnlyRender.doc.body.textContent ?? ""
-    expect(m1OnlyText).toContain("3/4 bước hoàn tất")
-    expect(m1OnlyText).toContain(`Sao kê ${BANKS.length} ngân hàng`)
-    expect(m1OnlyRender.doc.querySelector('a[href="/tao-chien-dich"]')?.className ?? "").toContain("btn-primary")
+    const readyBindRender = await render()
+    const bindJump = readyBindRender.doc.querySelector(
+      '[aria-labelledby="readiness-checklist-heading"] a[href="#bind-account"]'
+    )
+    expect(bindJump).not.toBeNull()
+    expect(bindJump?.textContent).toContain("Gắn tài khoản vào chiến dịch")
+    expect(bindJump?.className).toContain("btn-primary")
+    expect(readyBindRender.doc.querySelector("#bind-account")).not.toBeNull()
 
-    // 5. M2 15-bank mode with active Tingee link on verified bound account: marks all 4 steps complete
+    // 5. Active & bound with eligible unlinked bank -> calm summary + optional "Bật báo tiền tự động" CTA
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") return { data: [accountsFixture[0]] }
+      if (call.target === "rpc:managed_campaigns") return { data: [campaignsFixture[0]] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      if (call.target === "tingee_links") return { data: [] }
+      return { data: [] }
+    }
+    const boundEligibleRender = await render()
+    const boundCard = boundEligibleRender.doc.querySelector('[aria-labelledby="readiness-checklist-heading"]')
+    expect(boundCard?.textContent ?? "").toContain("Tài khoản đã sẵn sàng nhận ủng hộ")
+    const autoNotifyJump = boundCard?.querySelector('a[href="#auto-notify"]')
+    expect(autoNotifyJump).not.toBeNull()
+    expect(autoNotifyJump?.textContent).toContain("Bật báo tiền tự động")
+    expect(boundEligibleRender.doc.querySelector("#auto-notify")).not.toBeNull()
+
+    // 6. Active & bound with active link -> confirms active auto-notify without nested cards
     state.handler = (call) => {
       if (call.target === "organizers") return { data: organizer }
       if (call.target === "receiving_accounts") return { data: [accountsFixture[0]] }
@@ -1002,9 +1044,8 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
     const linkedRender = await render()
     const linkedText = linkedRender.doc.body.textContent ?? ""
     expect(state.dbServiceCalls).toBe(0)
-    expect(linkedText).toContain("4/4 bước hoàn tất")
-    expect(linkedText).toContain("1 TK tự động <60 giây")
-    expect(linkedRender.doc.querySelector("#readiness-reconciliation-info")?.textContent ?? "").toContain(
+    expect(linkedText).toContain("Đang bật báo tiền tự động")
+    expect(linkedRender.doc.querySelector("#next-step-auto-notify-info")?.textContent ?? "").toContain(
       `${all15Bins.length} ngân hàng`
     )
     expect(linkedRender.doc.querySelector('a[href="/quan-ly/chien-dich"]')?.className ?? "").toContain("btn-primary")
@@ -1048,7 +1089,7 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
       },
     ]
 
-    // 1. Only excluded-BIN linked accounts (active VCB + pending MBBank): Step 3 falls back to statement-only.
+    // 1. Only excluded-BIN linked accounts (active VCB + pending MBBank): Next-Step card falls back to statement summary.
     state.handler = (call) => {
       if (call.target === "organizers") return { data: organizer }
       if (call.target === "receiving_accounts") return { data: [accountsFixture[0], accountsFixture[1]] }
@@ -1062,13 +1103,14 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
     const excludedChecklistText =
       excludedOnly.doc.querySelector('[aria-labelledby="readiness-checklist-heading"]')?.textContent ?? ""
     expect(state.dbServiceCalls).toBe(0)
-    expect(excludedChecklistText).toContain(`Sao kê ${BANKS.length} ngân hàng`)
-    expect(excludedChecklistText).not.toContain("TK tự động <60 giây")
-    expect(excludedChecklistText).not.toContain("Đang chờ xác nhận ngân hàng")
+    expect(excludedChecklistText).toContain("tải sao kê ngân hàng")
+    expect(excludedChecklistText).not.toContain("Đang bật báo tiền tự động")
+    expect(excludedChecklistText).not.toContain("Bật báo tiền tự động")
+    expect(excludedChecklistText).not.toContain("Hoàn tất báo tiền tự động")
     // Unlink controls remain accessible on the account cards themselves
     expect(excludedOnly.doc.body.textContent ?? "").toContain("Ngắt kết nối tự động")
 
-    // 2. Adding an unlinked ACB (970416) verified account surfaces "Có thể bật <60 giây" instead of false active count.
+    // 2. Adding an unlinked ACB (970416) verified account surfaces optional "Bật báo tiền tự động" instead of false active status.
     const acbUnlinked = {
       ...accountsFixture[1],
       id: "44444444-4444-4444-8444-444444444923",
@@ -1088,49 +1130,40 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
     const mixedRender = await render()
     const mixedChecklistText =
       mixedRender.doc.querySelector('[aria-labelledby="readiness-checklist-heading"]')?.textContent ?? ""
-    expect(mixedChecklistText).toContain("Có thể bật <60 giây")
-    expect(mixedChecklistText).not.toContain("TK tự động <60 giây")
+    expect(mixedChecklistText).toContain("Bật báo tiền tự động")
+    expect(mixedChecklistText).not.toContain("Đang bật báo tiền tự động")
   })
 
-  it("renders progressive-disclosure first-account InfoTips in both readiness checklist and register form across Safe Mode and 15-bank M2 config (DOS/Give#969)", async () => {
-    // 1. Safe Mode: mentions Give <no-reply@give.vn> 3-step guide + 47 NAPAS banks, omits <60s & 15-bank claims
+  it("renders progressive-disclosure first-account InfoTip cleanly in Safe Mode and 15-bank M2 config (DOS/Give#969, DOS/Give#1033)", async () => {
+    // 1. Safe Mode: concise verification + statement copy, zero auto-notify / NAPAS / Tingee claims
     vi.stubEnv("TINGEE_CLIENT_ID", "")
     vi.stubEnv("TINGEE_SECRET_TOKEN", "")
     vi.stubEnv("TINGEE_MERCHANT_ID", "")
 
     const safeRender = await render()
     expect(state.dbServiceCalls).toBe(0)
-    const safeChecklistTip = safeRender.doc.querySelector("#readiness-first-account-info")
     const safeFormTip = safeRender.doc.querySelector("#register_account_next_steps_info")
-    expect(safeChecklistTip?.getAttribute("data-slot")).toBe("infotip-popover")
     expect(safeFormTip?.getAttribute("data-slot")).toBe("infotip-popover")
 
-    for (const tipText of [safeChecklistTip?.textContent ?? "", safeFormTip?.textContent ?? ""]) {
-      expect(tipText).toContain("Give <no-reply@give.vn>")
-      expect(tipText).toContain("3 bước")
-      expect(tipText).toContain("DOS.ID")
-      expect(tipText).toContain(`${BANKS.length} ngân hàng NAPAS`)
-      expect(tipText).toContain("CSV/Excel")
-      expect(tipText).not.toContain("60 giây")
-      expect(tipText).not.toContain("<60")
-      expect(tipText).not.toContain("15 ngân hàng")
-      expect(tipText).not.toContain("Tingee")
-      expect(tipText).not.toMatch(/gộp/i)
-    }
+    const safeTipText = safeFormTip?.textContent ?? ""
+    expect(safeTipText).toMatch(/10\.000\s₫/)
+    expect(safeTipText).toContain("sao kê ngân hàng")
+    expect(safeTipText).not.toContain("60 giây")
+    expect(safeTipText).not.toContain("<60")
+    expect(safeTipText).not.toContain("15 ngân hàng")
+    expect(safeTipText).not.toContain("Tingee")
+    expect(safeTipText).not.toContain("NAPAS")
+    expect(safeTipText).not.toContain("báo tiền tự động")
+    expect(safeTipText).not.toMatch(/gộp/i)
 
-    // Distinct accessible trigger labels & unique DOM IDs
-    const safeChecklistLabel =
-      safeRender.doc.querySelector('[popovertarget="readiness-first-account-info"]')?.getAttribute("aria-label") ?? ""
     const safeFormLabel =
       safeRender.doc.querySelector('[popovertarget="register_account_next_steps_info"]')?.getAttribute("aria-label") ??
       ""
-    expect(safeChecklistLabel.length).toBeGreaterThan(10)
     expect(safeFormLabel.length).toBeGreaterThan(10)
-    expect(safeChecklistLabel).not.toBe(safeFormLabel)
     const safeIds = Array.from(safeRender.doc.querySelectorAll("[id]")).map((el) => el.id)
     expect(new Set(safeIds).size).toBe(safeIds.length)
 
-    // 2. Full 15-bank M2 config: cross-references 15 <60s banks + 47 NAPAS banks with zero banned jargon
+    // 2. Full 15-bank M2 config: mentions dynamic 15-bank auto-notify count cleanly without NAPAS/<60s/VA jargon
     const all15Bins = TINGEE_BANKS.filter((bank) => isTingeeLinkableBankBin(bank.bankBin)).map((bank) => bank.bankBin)
     vi.stubEnv("TINGEE_CLIENT_ID", "client-969")
     vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-969")
@@ -1139,20 +1172,140 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
 
     const m2Render = await render()
     expect(state.dbServiceCalls).toBe(0)
-    const m2ChecklistTip = m2Render.doc.querySelector("#readiness-first-account-info")?.textContent ?? ""
     const m2FormTip = m2Render.doc.querySelector("#register_account_next_steps_info")?.textContent ?? ""
-    for (const tipText of [m2ChecklistTip, m2FormTip]) {
-      expect(tipText).toContain("Give <no-reply@give.vn>")
-      expect(tipText).toContain("3 bước")
-      expect(tipText).toContain(`${all15Bins.length} ngân hàng`)
-      expect(tipText).toContain("dưới 60 giây")
-      expect(tipText).toContain(`${BANKS.length} ngân hàng NAPAS`)
-      expect(tipText).toContain("CSV/Excel")
-      expect(tipText).not.toMatch(/gộp/i)
-      expect(tipText).not.toMatch(/\bVA\b/)
-    }
+    expect(m2FormTip).toContain(`${all15Bins.length} ngân hàng`)
+    expect(m2FormTip).toContain("báo tiền tự động")
+    expect(m2FormTip).not.toContain("NAPAS")
+    expect(m2FormTip).not.toContain("<60")
+    expect(m2FormTip).not.toContain("Tingee")
+    expect(m2FormTip).not.toMatch(/gộp/i)
+    expect(m2FormTip).not.toMatch(/\bVA\b/)
     expect(m2Render.html).not.toMatch(
       /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/
     )
+  })
+
+  it("enforces progressive complexity threshold: hides enterprise chrome for 1–2 accounts and restores it for >= 3, active filters, or swaps (DOS/Give#1033)", async () => {
+    vi.stubEnv("TINGEE_CLIENT_ID", "")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "")
+    vi.stubEnv("TINGEE_MERCHANT_ID", "")
+
+    // 1. Simple mode: 2 accounts, no filters, no swaps
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") return { data: [accountsFixture[0], accountsFixture[1]] }
+      if (call.target === "rpc:managed_campaigns") return { data: [campaignsFixture[0], campaignsFixture[1]] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      return { data: [] }
+    }
+    const simpleRender = await render()
+    const simpleText = simpleRender.doc.body.textContent ?? ""
+
+    // Header hides CSV audit export, keeps Tải sao kê
+    const header = simpleRender.doc.querySelector("header")
+    expect(header?.querySelector('a[href^="/quan-ly/tai-khoan/export"]')).toBeNull()
+    expect(header?.querySelector('a[href="/quan-ly/sao-ke"]')).not.toBeNull()
+
+    // Hides 4 KPI cards, monospace normalized legal name, 3-row filters, and empty SwapRequestsTracker
+    expect(simpleRender.doc.querySelector('section[aria-label="Hồ sơ người tổ chức"]')).toBeNull()
+    expect(simpleText).not.toContain("Tên pháp lý chuẩn hóa")
+    expect(simpleRender.doc.querySelector('nav[aria-label="Lọc theo trạng thái xác minh"]')).toBeNull()
+    expect(simpleRender.doc.querySelector('nav[aria-label="Lọc theo trạng thái gắn chiến dịch"]')).toBeNull()
+    expect(simpleRender.doc.querySelector("#swap-requests-heading")).toBeNull()
+
+    // Quiet <details> "Quản lý nâng cao" preserves CSV export + swap history note
+    const advancedDetails = Array.from(simpleRender.doc.querySelectorAll("details")).find((el) =>
+      el.querySelector("summary")?.textContent?.includes("Quản lý nâng cao")
+    )
+    expect(advancedDetails).toBeDefined()
+    expect(advancedDetails?.hasAttribute("open")).toBe(false)
+    expect(advancedDetails?.querySelector('a[href="/quan-ly/tai-khoan/export"]')?.textContent).toContain(
+      "Tải CSV kiểm toán"
+    )
+    expect(advancedDetails?.textContent).toContain("Lịch sử đổi tài khoản (0)")
+
+    // Clean plain-Vietnamese copy with zero duplicate DOM IDs and zero nested cards
+    expect(simpleText).not.toContain("(Tingee)")
+    expect(simpleText).not.toContain("NAPAS")
+    expect(simpleText).not.toContain("đối soát tự động")
+    expect(simpleRender.doc.querySelector(".card .card")).toBeNull()
+    const simpleIds = Array.from(simpleRender.doc.querySelectorAll("[id]")).map((el) => el.id)
+    expect(new Set(simpleIds).size).toBe(simpleIds.length)
+
+    // 2. Active filter on 2 accounts automatically unlocks full workbench
+    const filteredTwoRender = await render({ status: "verified" })
+    expect(filteredTwoRender.doc.querySelector('section[aria-label="Hồ sơ người tổ chức"]')).not.toBeNull()
+    expect(filteredTwoRender.doc.querySelector('nav[aria-label="Lọc theo trạng thái xác minh"]')).not.toBeNull()
+    expect(filteredTwoRender.doc.querySelector("#swap-requests-heading")).not.toBeNull()
+    expect(filteredTwoRender.doc.querySelector("header")?.textContent).toContain("Tải CSV đang lọc")
+
+    // 3. Existing swap on 1 account automatically unlocks full workbench
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") return { data: [accountsFixture[0]] }
+      if (call.target === "rpc:managed_campaigns") return { data: [campaignsFixture[0]] }
+      if (call.target === "account_swap_requests") return { data: [swapsFixture[0]] }
+      return { data: [] }
+    }
+    const swapOneRender = await render()
+    expect(swapOneRender.doc.querySelector('section[aria-label="Hồ sơ người tổ chức"]')).not.toBeNull()
+    expect(swapOneRender.doc.querySelector('nav[aria-label="Lọc theo trạng thái xác minh"]')).not.toBeNull()
+    expect(swapOneRender.doc.querySelector("#swap-requests-heading")?.textContent).toContain(
+      "Yêu cầu đổi tài khoản (1)"
+    )
+    expect(swapOneRender.doc.querySelector("header")?.textContent).toContain("Tải CSV kiểm toán")
+
+    // 4. Blocked bound account (e.g. organizer verification reset while account is bound) never shows green "sẵn sàng" card
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: { ...organizer, verification_status: "pending" } }
+      if (call.target === "receiving_accounts") return { data: [accountsFixture[0]] }
+      if (call.target === "rpc:managed_campaigns") return { data: [campaignsFixture[0]] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      return { data: [] }
+    }
+    const blockedBoundRender = await render()
+    const blockedCardText =
+      blockedBoundRender.doc.querySelector('[aria-labelledby="readiness-checklist-heading"]')?.textContent ?? ""
+    expect(blockedCardText).toContain("Chờ xác minh hồ sơ")
+    expect(blockedCardText).not.toContain("Tài khoản đã sẵn sàng nhận ủng hộ")
+  })
+
+  it("replaces account_kind radios with 1 optional plain-Vietnamese checkbox and concise form intro InfoTip (DOS/Give#1028)", async () => {
+    const { doc, html } = await render()
+
+    // Zero account_kind radios remain
+    expect(doc.querySelectorAll('input[type="radio"][name="account_kind"]')).toHaveLength(0)
+
+    // Exactly 1 optional checkbox submitting "transparent_charity" when checked (unchecked -> "standard" in registerAccount)
+    const checkboxes = doc.querySelectorAll('input[type="checkbox"][name="account_kind"]')
+    expect(checkboxes).toHaveLength(1)
+    const checkbox = checkboxes[0]
+    expect(checkbox?.getAttribute("id")).toBe("account_kind")
+    expect(checkbox?.getAttribute("value")).toBe("transparent_charity")
+    expect(checkbox?.hasAttribute("required")).toBe(false)
+    expect(checkbox?.hasAttribute("checked")).toBe(false)
+
+    const label = doc.querySelector('label[for="account_kind"]')
+    expect(label).not.toBeNull()
+    expect(label?.className).toContain("min-h-11")
+    expect(label?.textContent).toContain(
+      "Đây là tài khoản thiện nguyện mở riêng có sao kê công khai từ ngân hàng (VD: tài khoản 4 số MB)"
+    )
+
+    // Concise 1-line intro + progressive-disclosure InfoTip above the form
+    const section = doc.querySelector('section[aria-labelledby="new-account-heading"]')
+    expect(section?.querySelector("p")?.textContent).toBe(
+      "Dùng tài khoản ngân hàng đứng tên bạn, tách riêng khỏi tài khoản chi tiêu cá nhân."
+    )
+    const separateInfo = doc.querySelector("#new_account_separate_info")
+    expect(separateInfo?.getAttribute("data-slot")).toBe("infotip-popover")
+    expect(separateInfo?.textContent).toContain("thiên tai, dịch bệnh")
+    const triggerLabel =
+      doc.querySelector('[popovertarget="new_account_separate_info"]')?.getAttribute("aria-label") ?? ""
+    expect(triggerLabel.length).toBeGreaterThan(10)
+
+    const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
   })
 })

@@ -2,6 +2,7 @@ import "server-only"
 
 import { AccountChanges } from "@/components/AccountChanges"
 import { AmbassadorLeaderboard } from "@/components/campaign/AmbassadorLeaderboard"
+import { CampaignDisclosure } from "@/components/campaign/CampaignDisclosure"
 import { CampaignFaqAccordion } from "@/components/campaign/CampaignFaqAccordion"
 import { CampaignTeam } from "@/components/campaign/CampaignTeam"
 import { CampaignUpdatesList } from "@/components/campaign/CampaignUpdatesList"
@@ -548,7 +549,6 @@ export async function CampaignTabNavSection({
   slug,
   isGive,
   isPublicLiveOrEnded,
-  galleryCount,
   rewardTiersCount = 0,
   people,
   loaders,
@@ -556,19 +556,14 @@ export async function CampaignTabNavSection({
   slug: string
   isGive: boolean
   isPublicLiveOrEnded: boolean
-  galleryCount: number
   rewardTiersCount?: number
   people: number | null
   loaders: CampaignSecondaryLoaders
 }) {
-  const [faqs, updatesResult, impactReport, wishes, comments] = await Promise.all([
-    loaders.getFaqs(),
+  const [faqs, updatesResult] = await Promise.all([
+    !isPublicLiveOrEnded ? loaders.getFaqs() : Promise.resolve([] as CampaignFaq[]),
     loaders.getUpdates(),
-    isPublicLiveOrEnded ? loaders.getImpactReport() : Promise.resolve(null),
-    isPublicLiveOrEnded ? loaders.getWishes() : Promise.resolve(null),
-    isPublicLiveOrEnded ? loaders.getComments() : Promise.resolve(null),
   ])
-  const publishedImpactReport = isPublicLiveOrEnded && impactReport?.published_at ? impactReport : null
   const { updates } = updatesResult
 
   const tabs: TabItem[] = [
@@ -576,47 +571,25 @@ export async function CampaignTabNavSection({
     ...(!isGive && rewardTiersCount > 0
       ? [{ href: "#reward-tiers", label: "Phần thưởng", current: false, count: rewardTiersCount }]
       : []),
-    ...(galleryCount > 0 ? [{ href: "#thu-vien-anh", label: "Hình ảnh", current: false, count: galleryCount }] : []),
-    ...(!isPublicLiveOrEnded ? [] : [{ href: statementHref(slug, "all"), label: "Sao kê", current: false }]),
-    ...(publishedImpactReport ? [{ href: "#bao-cao-tong-ket", label: "Báo cáo tổng kết", current: false }] : []),
-    ...(faqs.length > 0 ? [{ href: "#hoi-dap", label: "Hỏi đáp", current: false, count: faqs.length }] : []),
+    ...(isPublicLiveOrEnded ? [{ href: statementHref(slug, "all"), label: "Sao kê", current: false }] : []),
     ...(updates.length > 0 ? [{ href: "#cap-nhat", label: "Cập nhật", current: false, count: updates.length }] : []),
-    ...(!isPublicLiveOrEnded
-      ? []
-      : [
-          ...(wishes
-            ? [
-                {
-                  href: "#tuong-loi-chuc",
-                  label: "Lời chúc",
-                  current: false,
-                  count: wishes.totalCount > 0 ? wishes.totalCount : undefined,
-                },
-              ]
-            : []),
-          ...(comments
-            ? [
-                {
-                  href: "#binh-luan",
-                  label: "Bình luận",
-                  current: false,
-                  count: comments.totalTopLevel,
-                },
-              ]
-            : []),
-          {
-            href: statementHref(slug, "in"),
-            label: isGive ? "Người ủng hộ" : "Người đồng hành",
-            current: false,
-            count: people ?? undefined,
-          },
-        ]),
   ]
+
+  if (tabs.length < 4 && isPublicLiveOrEnded) {
+    tabs.push({
+      href: statementHref(slug, "in"),
+      label: isGive ? "Người ủng hộ" : "Người đồng hành",
+      current: false,
+      count: people ?? undefined,
+    })
+  } else if (tabs.length < 4 && !isPublicLiveOrEnded && faqs.length > 0) {
+    tabs.push({ href: "#hoi-dap", label: "Hỏi đáp", current: false, count: faqs.length })
+  }
 
   return (
     <TabNav
       label="Nội dung chiến dịch"
-      items={tabs}
+      items={tabs.slice(0, 4)}
       className="sticky top-16 z-20 border-b border-border bg-bg/95 backdrop-blur-sm print:hidden"
     />
   )
@@ -635,18 +608,20 @@ export async function CampaignMilestonesRollupSection({
 }) {
   const transparencySummary = await loaders.getTransparencySummary()
   return (
-    <section aria-labelledby="milestones-heading">
-      <h2 id="milestones-heading" className="text-h2">
-        Các mốc mục tiêu
-      </h2>
-      <MilestoneList
-        milestones={milestones}
-        raisedAmount={raisedAmount}
-        preview={false}
-        rollups={transparencySummary?.milestone_rollups}
-        statementUrl={statementHref(slug, "out")}
-      />
-    </section>
+    <CampaignDisclosure slot="milestones" title="Các mốc mục tiêu" count={milestones.length}>
+      <section aria-labelledby="milestones-heading">
+        <h2 id="milestones-heading" className="sr-only">
+          Các mốc mục tiêu
+        </h2>
+        <MilestoneList
+          milestones={milestones}
+          raisedAmount={raisedAmount}
+          preview={false}
+          rollups={transparencySummary?.milestone_rollups}
+          statementUrl={statementHref(slug, "out")}
+        />
+      </section>
+    </CampaignDisclosure>
   )
 }
 
@@ -665,7 +640,9 @@ export async function CampaignFaqSection({
   return (
     <>
       {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
-      <CampaignFaqAccordion faqs={faqs} />
+      <CampaignDisclosure slot="faq" title="Câu hỏi thường gặp" count={faqs.length}>
+        <CampaignFaqAccordion faqs={faqs} srOnlyHeading />
+      </CampaignDisclosure>
     </>
   )
 }
@@ -706,11 +683,18 @@ export async function CampaignCommunityExtrasSection({
     isPublicLiveOrEnded ? loaders.getAmbassadorLeaderboard() : Promise.resolve([] as AmbassadorLeaderboardRow[]),
     loaders.getPublicTeam(),
   ])
+  const visibleAmbassadors = isPublicLiveOrEnded ? ambassadorLeaderboard : []
+  // CampaignTeam only renders when at least one accepted editor exists (solo [owner] returns null).
+  const visibleTeam = publicTeam.some((member) => member.member_role === "editor") ? publicTeam : []
+  const totalCount = visibleAmbassadors.length + visibleTeam.length
+  if (totalCount === 0) return null
   return (
-    <>
-      {isPublicLiveOrEnded && <AmbassadorLeaderboard rows={ambassadorLeaderboard} />}
-      <CampaignTeam members={publicTeam} />
-    </>
+    <CampaignDisclosure slot="community" title="Đội ngũ & Đại sứ kêu gọi" count={totalCount}>
+      <div className="space-y-8">
+        {visibleAmbassadors.length > 0 && <AmbassadorLeaderboard rows={visibleAmbassadors} />}
+        {visibleTeam.length > 0 && <CampaignTeam members={visibleTeam} />}
+      </div>
+    </CampaignDisclosure>
   )
 }
 
@@ -783,18 +767,26 @@ export async function CampaignWishesSection({
   const showHiddenWishes = canViewHiddenWishes && requestedShowHiddenWishes
 
   return (
-    <DonorWishesWall
-      slug={slug}
-      wishes={wishes.wishes}
-      totalCount={wishes.totalCount}
-      page={wishesPage}
-      signedIn={signedIn}
-      loginHref={loginHref}
-      canHideWishes={canHideWishes}
-      canViewHiddenWishes={canViewHiddenWishes}
-      showHidden={showHiddenWishes}
-      hiddenWishes={hiddenWishes}
-    />
+    <CampaignDisclosure
+      slot="wishes"
+      title="Tường lời chúc"
+      count={wishes.totalCount}
+      defaultOpen={wishesPage > 1 || showHiddenWishes}
+    >
+      <DonorWishesWall
+        slug={slug}
+        wishes={wishes.wishes}
+        totalCount={wishes.totalCount}
+        page={wishesPage}
+        signedIn={signedIn}
+        loginHref={loginHref}
+        canHideWishes={canHideWishes}
+        canViewHiddenWishes={canViewHiddenWishes}
+        showHidden={showHiddenWishes}
+        hiddenWishes={hiddenWishes}
+        srOnlyHeading
+      />
+    </CampaignDisclosure>
   )
 }
 
@@ -823,17 +815,25 @@ export async function CampaignCommentsSection({
   const showHiddenComments = isModerator && requestedShowHidden
 
   return (
-    <CampaignComments
-      campaignId={campaignId}
-      slug={slug}
-      threads={comments.threads}
-      totalTopLevel={comments.totalTopLevel}
-      page={commentsPage}
-      signedIn={signedIn}
-      ownCampaign={ownCampaign}
-      isModerator={isModerator}
-      showHidden={showHiddenComments}
-    />
+    <CampaignDisclosure
+      slot="comments"
+      title="Bình luận"
+      count={comments.totalTopLevel}
+      defaultOpen={commentsPage > 1 || showHiddenComments}
+    >
+      <CampaignComments
+        campaignId={campaignId}
+        slug={slug}
+        threads={comments.threads}
+        totalTopLevel={comments.totalTopLevel}
+        page={commentsPage}
+        signedIn={signedIn}
+        ownCampaign={ownCampaign}
+        isModerator={isModerator}
+        showHidden={showHiddenComments}
+        srOnlyHeading
+      />
+    </CampaignDisclosure>
   )
 }
 

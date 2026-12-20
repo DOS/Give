@@ -6,16 +6,18 @@ import { runPublicAiCheckAction } from "@/app/actions/ai-checker"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/Accordion"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
-import { BankIcon, ImageIcon, LedgerIcon, LockIcon, ShareIcon, ShieldIcon, UsersIcon } from "@/components/ui/icons"
-import { InfoTip } from "@/components/ui/InfoTip"
+import { BankIcon, LedgerIcon, ShieldIcon, UsersIcon } from "@/components/ui/icons"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 import { AiCheckerClient } from "./AiCheckerClient"
 import { AI_CHECKER_FAQS, type AiCheckerFaqItem } from "./checker-shared"
 
-const PAGE_TITLE = "Kiểm tra độ tin cậy & quét ảnh kêu gọi thiện nguyện bằng AI & DOSafe"
+const HERO_HEADING = "Kiểm tra độ tin cậy trước khi chuyển tiền"
+const HERO_SUBTITLE = "Kiểm tra nhanh bài kêu gọi, số tài khoản hoặc số điện thoại trước khi chuyển tiền."
+
+const PAGE_TITLE = "Kiểm tra độ tin cậy bài kêu gọi thiện nguyện, SĐT & tài khoản"
 const PAGE_DESCRIPTION =
-  "Công cụ cộng đồng miễn phí quét ảnh chụp bài kêu gọi Facebook/Zalo, biên nhận chuyển khoản (AI Vision) và sàng lọc 4 lớp rủi ro thiện nguyện qua DOSafe (SĐT & 47 ngân hàng NAPAS) theo Nghị định 93/2021. Ảnh chỉ xử lý tạm thời, không lưu trữ theo Nghị định 13/2023, kèm thẻ kết quả ẩn danh chia sẻ nhanh lên Zalo và Facebook."
+  "Công cụ cộng đồng miễn phí kiểm tra nhanh đường dẫn bài kêu gọi, số điện thoại, tài khoản ngân hàng và quét ảnh chụp màn hình trước khi chuyển tiền ủng hộ. Ảnh chỉ xử lý tạm thời, không lưu trữ, kèm thẻ kết quả ẩn danh chia sẻ nhanh lên Zalo và Facebook."
 
 export const maxDuration = 90
 
@@ -74,33 +76,6 @@ const FOUR_LAYER_PILLARS: readonly {
   },
 ]
 
-const HERO_FEATURE_BADGES: readonly {
-  id: string
-  icon: ReactNode
-  label: string
-}[] = [
-  {
-    id: "ai-vision",
-    icon: <ImageIcon width={16} height={16} />,
-    label: "Quét ảnh bài kêu gọi & biên nhận (AI Vision)",
-  },
-  {
-    id: "dosafe-lookup",
-    icon: <ShieldIcon width={16} height={16} />,
-    label: "Tra cứu DOSafe (SĐT & 47 ngân hàng)",
-  },
-  {
-    id: "ephemeral-decree-13",
-    icon: <LockIcon width={16} height={16} />,
-    label: "Ảnh chỉ xử lý tạm thời, không lưu trữ (Nghị định 13)",
-  },
-  {
-    id: "shareable-card",
-    icon: <ShareIcon width={16} height={16} />,
-    label: "Thẻ kết quả ẩn danh chia sẻ Zalo / Facebook",
-  },
-]
-
 const IMAGE_PRIVACY_FAQ: AiCheckerFaqItem = {
   id: "decree-13-ephemeral-image",
   question: "Ảnh chụp bài kêu gọi hoặc biên nhận tải lên /kiem-tra-ai có bị lưu lại không?",
@@ -111,16 +86,16 @@ const IMAGE_PRIVACY_FAQ: AiCheckerFaqItem = {
 const PAGE_FAQS: readonly AiCheckerFaqItem[] = [...AI_CHECKER_FAQS, IMAGE_PRIVACY_FAQ]
 
 /**
- * Public Community AI & DOSafe Trust Checker (`/kiem-tra-ai`, DOS/Give#555, DOS/Give#617).
+ * Public Community Smart AI Checker (`/kiem-tra-ai`, DOS/Give#1034 — UX Wave 2C).
  *
  * Strict invariants:
  * - Server Component wrapper injects `runPublicAiCheckAction` into `AiCheckerClient`
  *   so client bundles stay completely isolated from `src/server/*` and `src/lib/supabase.ts`
  *   (`client-boundary.test.ts`).
+ * - Opens directly to a clean plain-Vietnamese hero + 1 unified Zalo-style smart input bar
+ *   (zero Decree 93/13 citations, zero feature badges, zero competing links in hero).
  * - Single `container-page`, Give semantic tokens only, zero nested `.card .card`,
  *   max 1 `.btn-primary` per visual section, sequential heading outline (`h1 -> h2 -> h3`).
- * - Canonical Vietnamese routes only (`/chien-dich`, `/nghi-dinh-93`, `/kiem-tra-sao-ke`,
- *   `/tro-ly`, `/minh-bach`, `/bao-mat`, `/lien-he#bao-cao-vi-pham`).
  */
 export default function PublicAiCheckerPage() {
   const faqJsonLd = buildFaqPageJsonLd(PAGE_FAQS)
@@ -129,87 +104,28 @@ export default function PublicAiCheckerPage() {
     <>
       {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
 
-      {/* Editorial Hero (strictly 1 .btn-primary) */}
-      <section className="border-b border-border">
-        <div className="container-page pt-12 pb-16 sm:pt-16 lg:py-24">
-          <div className="min-w-0">
-            <Badge tone="brand" icon={<ShieldIcon width={14} height={14} />}>
-              Give + DOSafe · Quét ảnh AI Vision &amp; Sàng lọc 4 lớp miễn phí
-            </Badge>
-            <h1 className="mt-4 max-w-[28ch] text-h1-phone tracking-tight text-balance sm:text-h1">{PAGE_TITLE}</h1>
-            <div className="mt-4 flex flex-wrap items-center gap-1.5 sm:mt-6">
-              <p className="max-w-[68ch] text-muted">
-                Quét ảnh bài kêu gọi hoặc tra cứu SĐT, tài khoản ngân hàng qua 4 lớp sàng lọc trước khi ủng hộ.
-              </p>
-              <InfoTip label="Giải thích cơ chế 4 lớp sàng lọc và quyền riêng tư Nghị định 13">
-                Công cụ đối chiếu SĐT, 47 ngân hàng NAPAS qua DOSafe, hồ sơ người tổ chức và nội dung theo Nghị định
-                93/2021. Ảnh chỉ được xử lý tạm thời để phân tích, không lưu trữ theo Nghị định 13/2023 và cho phép tạo
-                thẻ kết quả ẩn danh chia sẻ nhanh lên Zalo, Facebook.
-              </InfoTip>
-            </div>
-
-            <ul
-              aria-label="Tính năng nổi bật của công cụ kiểm tra AI và DOSafe"
-              data-ai-checker-highlights
-              className="mt-6 flex flex-wrap gap-2"
-            >
-              {HERO_FEATURE_BADGES.map((item) => (
-                <li key={item.id} className="max-w-full">
-                  <Badge
-                    tone="info"
-                    size="md"
-                    icon={item.icon}
-                    className="h-auto min-h-7 max-w-full py-1 whitespace-normal"
-                  >
-                    {item.label}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
-
-            <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
-              <ButtonLink href="#cong-cu-kiem-tra" size="lg" className="min-h-11 max-sm:w-full">
-                Bắt đầu kiểm tra ngay
-              </ButtonLink>
-              <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center justify-center link">
-                Kiểm tra &amp; đối soát sao kê ngân hàng
-              </Link>
-              <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center justify-center link">
-                Tự kiểm tra Nghị định 93/2021
-              </Link>
-              <Link href="/tro-ly" className="inline-flex min-h-11 items-center justify-center link">
-                Hỏi Trợ lý AI DOS Claw
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Interactive 4-Layer AI & DOSafe Trust Checker Workspace */}
+      {/* Clean Hero + Direct 1-Box Smart Checker Workspace (strictly 1 .btn-primary) */}
       <section
         id="cong-cu-kiem-tra"
-        aria-labelledby="ai-checker-workspace-heading"
-        className="container-page scroll-mt-24 pt-16 lg:pt-24"
+        aria-labelledby="ai-checker-hero-heading"
+        className="container-page scroll-mt-24 pt-10 sm:pt-12 lg:pt-16"
       >
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 id="ai-checker-workspace-heading" className="text-h2 text-balance">
-            Công cụ sàng lọc tín hiệu rủi ro 4 lớp
-          </h2>
-          <InfoTip label="Giải thích các đầu vào hỗ trợ kiểm tra">
-            Bạn có thể dán hoặc thả ảnh chụp bài kêu gọi Facebook/Zalo, biên nhận chuyển khoản, đường dẫn chiến dịch
-            Give.vn hoặc nhập thủ công SĐT, số tài khoản ngân hàng để xem phân tích tức thì.
-          </InfoTip>
+        <div className="min-w-0" data-ai-checker-hero>
+          <h1
+            id="ai-checker-hero-heading"
+            className="max-w-[26ch] text-h1-phone tracking-tight text-balance sm:text-h1"
+          >
+            {HERO_HEADING}
+          </h1>
+          <p className="mt-3 max-w-[68ch] text-muted">{HERO_SUBTITLE}</p>
         </div>
-        <p className="mt-2 max-w-[68ch] text-muted">
-          Quét ảnh, kiểm tra chiến dịch Give.vn hoặc nhập SĐT/STK để nhận báo cáo sàng lọc tức thì.
-        </p>
 
-        <div className="mt-6">
+        <div className="mt-6 sm:mt-8">
           <AiCheckerClient action={runPublicAiCheckAction} />
         </div>
       </section>
 
-      {/* 4-Layer Architecture Explanation */}
+      {/* 4-Layer Architecture Explanation (below the fold) */}
       <section
         id="bon-lop-sang-loc"
         aria-labelledby="ai-checker-pillars-heading"

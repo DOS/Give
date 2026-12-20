@@ -73,7 +73,7 @@ function renderReceipt(campaign: CardCampaign, totals?: MoneyTotals) {
 const norm = (s: string) => s.replace(/\u00a0/g, " ")
 
 describe("FeaturedReceipt (DOS/Give#233)", () => {
-  it("renders give campaign statement figures, progress, supporters, remaining days, and campaign/statement links", () => {
+  it("renders simplified give campaign summary (Đã nhận, Đã chi), progress, supporters, remaining days, and 1 clear CTA link (DOS/Give#1027)", () => {
     const { html, doc, rows } = renderReceipt(makeCampaign(), makeTotals())
 
     expect(html).toContain("Từ thiện")
@@ -83,27 +83,25 @@ describe("FeaturedReceipt (DOS/Give#233)", () => {
 
     expect(rows).toEqual([
       ["Đã nhận", norm(formatVnd(65_000_000))],
-      ["Đã hoàn lại", norm(formatVnd(5_000_000))],
       ["Đã chi", norm(formatVnd(20_000_000))],
-      ["Còn lại", norm(formatVnd(40_000_000))],
     ])
+    expect(html).not.toContain("Đã hoàn lại")
+    expect(html).not.toContain("Còn lại")
     expect(html).not.toContain("không phải tiền ủng hộ")
     expect(doc.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("65")
     expect(html).toContain("65% mục tiêu")
     expect(html).toMatch(/18 người ủng hộ · Còn \d+ ngày/)
 
-    const campaignCta = Array.from(doc.querySelectorAll("a")).find(
-      (a) => a.textContent.trim() === "Xem chiến dịch & sao kê"
-    )
+    // Strictly 2 links total: heading link + 1 clear footer CTA link (no competing "Xem sao kê" link).
+    const links = Array.from(doc.querySelectorAll("a"))
+    expect(links).toHaveLength(2)
+    const campaignCta = links.find((a) => a.textContent.trim() === "Xem chiến dịch & sao kê →")
     expect(campaignCta?.getAttribute("href")).toBe("/chien-dich/bua-com-vung-cao")
     // DESIGN.md 6: Home Hero already owns the single primary CTA on the left, so the receipt CTA must be secondary.
     expect(campaignCta?.getAttribute("class")).toContain("btn-secondary")
     expect(campaignCta?.getAttribute("class")).not.toContain("btn-primary")
     expect(html).not.toContain("btn-primary")
-
-    const statementLink = Array.from(doc.querySelectorAll("a")).find((a) => a.textContent.trim() === "Xem sao kê")
-    expect(statementLink?.getAttribute("href")).toBe("/chien-dich/bua-com-vung-cao/sao-ke")
-    expect(statementLink?.getAttribute("aria-label")).toBe("Xem sao kê của Bữa cơm vùng cao cho em")
+    expect(doc.querySelector('a[href="/chien-dich/bua-com-vung-cao/sao-ke"]')).toBeNull()
     expect(doc.querySelector("[data-featured-receipt]")).toBeTruthy()
     expect(doc.querySelector("[data-featured-media]")).toBeTruthy()
     expect(html).toContain("Tài khoản riêng xác minh")
@@ -168,15 +166,13 @@ describe("FeaturedReceipt (DOS/Give#233)", () => {
     const zero = norm(formatVnd(0))
     expect(rows).toEqual([
       ["Đã nhận", zero],
-      ["Đã hoàn lại", zero],
       ["Đã chi", zero],
-      ["Còn lại", zero],
     ])
     expect(html).not.toContain("không phải tiền ủng hộ")
     expect(doc.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("0")
     expect(html).toContain("0% mục tiêu")
     expect(html).toContain("0 người ủng hộ · Đã hết hạn")
-    expect(doc.querySelector('a[href="/chien-dich/bua-com-vung-cao/sao-ke"]')).toBeTruthy()
+    expect(doc.querySelector('a[href="/chien-dich/bua-com-vung-cao"]')).toBeTruthy()
   })
 
   it("renders pledged vs goal figures and backers_count for back campaigns, both with totals and without", () => {
@@ -209,7 +205,7 @@ describe("FeaturedReceipt (DOS/Give#233)", () => {
     expect(live.html).not.toContain("không phải tiền ủng hộ")
     expect(live.html).toContain("75% mục tiêu")
     expect(live.html).toMatch(/42 người đồng hành · Còn \d+ ngày/)
-    expect(live.doc.querySelector('a[href="/chien-dich/board-game-lich-su/sao-ke"]')).toBeTruthy()
+    expect(live.doc.querySelectorAll('a[href="/chien-dich/board-game-lich-su"]')).toHaveLength(2)
 
     const empty = renderReceipt(backCampaign, undefined)
     expect(empty.rows).toEqual([
@@ -242,6 +238,6 @@ describe("FeaturedReceipt (DOS/Give#233)", () => {
     expect(allHidden.html).not.toContain("% mục tiêu")
     expect(allHidden.html).not.toContain("người ủng hộ")
     expect(allHidden.html).not.toMatch(/Còn \d+ ngày/)
-    expect(allHidden.doc.querySelector('a[href="/chien-dich/bua-com-vung-cao/sao-ke"]')).toBeTruthy()
+    expect(allHidden.doc.querySelectorAll('a[href="/chien-dich/bua-com-vung-cao"]')).toHaveLength(2)
   })
 })

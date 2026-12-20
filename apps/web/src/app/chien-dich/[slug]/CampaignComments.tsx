@@ -53,6 +53,7 @@ export function CampaignComments({
   ownCampaign,
   isModerator,
   showHidden,
+  srOnlyHeading = false,
 }: {
   campaignId: string
   slug: string
@@ -63,6 +64,7 @@ export function CampaignComments({
   ownCampaign: boolean
   isModerator: boolean
   showHidden: boolean
+  srOnlyHeading?: boolean
 }) {
   const loginHref = `/auth/login?return_path=${encodeURIComponent(`/chien-dich/${slug}`)}`
   const totalPages = Math.max(1, Math.ceil(totalTopLevel / COMMENTS_PAGE_SIZE))
@@ -70,9 +72,9 @@ export function CampaignComments({
   return (
     <section id="binh-luan" aria-labelledby="comments-heading" className="scroll-mt-24">
       <div className="flex flex-wrap items-baseline justify-between gap-4">
-        <h2 id="comments-heading" className="flex flex-wrap items-center gap-3 text-h2">
+        <h2 id="comments-heading" className={srOnlyHeading ? "sr-only" : "flex flex-wrap items-center gap-3 text-h2"}>
           Bình luận
-          {totalTopLevel > 0 && (
+          {!srOnlyHeading && totalTopLevel > 0 && (
             <Badge size="md" className="tabular-nums">
               {totalTopLevel}
             </Badge>
@@ -88,7 +90,7 @@ export function CampaignComments({
         )}
       </div>
 
-      <div className="mt-6 max-w-[640px]">
+      <div className={srOnlyHeading && !isModerator ? "max-w-[640px]" : "mt-6 max-w-[640px]"}>
         {signedIn ? (
           <ActionForm action={createComment.bind(null, campaignId, slug)} className="space-y-4" resetOnSuccess>
             <Field

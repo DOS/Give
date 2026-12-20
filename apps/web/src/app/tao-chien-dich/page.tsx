@@ -7,7 +7,6 @@ import { InfoTip } from "@/components/ui/InfoTip"
 import { getSession } from "@/lib/auth/session"
 import { getOrganizer } from "@/lib/campaigns"
 import { dbAs } from "@/lib/supabase"
-import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 
 import { createCampaign, saveOrganizer } from "./actions"
 import { parseLaunchDraftSearchParams } from "./launch-draft"
@@ -66,8 +65,7 @@ export function buildPublicLaunchSteps(): GuidedLaunchStep[] {
       status: "current",
       infoId: "launch_public_step_1_info",
       infoLabel: "Giải thích bước 1: Phác thảo chiến dịch",
-      infoText:
-        "Chọn Từ thiện hoặc Dự án sáng tạo, nhập tiêu đề và mục tiêu dự kiến trước khi đăng nhập — lựa chọn sẽ được tự động giữ lại.",
+      infoText: "Chọn hình thức, đặt tiêu đề và mục tiêu dự kiến — mọi lựa chọn được tự động giữ lại khi đăng nhập.",
     },
     {
       stepNumber: 2,
@@ -75,8 +73,7 @@ export function buildPublicLaunchSteps(): GuidedLaunchStep[] {
       status: "upcoming",
       infoId: "launch_public_step_2_info",
       infoLabel: "Giải thích bước 2: Đăng nhập và hồ sơ người tổ chức",
-      infoText:
-        "Đăng nhập qua DOS.Me và khai báo tên pháp lý trùng khớp chủ tài khoản ngân hàng nhận tiền để xác minh tự động.",
+      infoText: "Đăng nhập và khai báo tên pháp lý trùng khớp với tên chủ tài khoản ngân hàng nhận tiền.",
     },
     {
       stepNumber: 3,
@@ -84,8 +81,7 @@ export function buildPublicLaunchSteps(): GuidedLaunchStep[] {
       status: "upcoming",
       infoId: "launch_public_step_3_info",
       infoLabel: "Giải thích bước 3: Gắn tài khoản VietQR và gửi duyệt",
-      infoText:
-        "Người ủng hộ chuyển khoản trực tiếp vào tài khoản VietQR đứng tên bạn (Give không giữ hộ tiền) và công khai sao kê theo Nghị định 93/2021/NĐ-CP.",
+      infoText: "Gắn tài khoản nhận tiền đứng tên bạn để tạo mã VietQR và gửi duyệt chiến dịch.",
     },
   ]
 }
@@ -98,8 +94,7 @@ export function buildGuidedLaunchSteps(hasOrganizer: boolean): GuidedLaunchStep[
       status: hasOrganizer ? "complete" : "current",
       infoId: "launch_step_1_info",
       infoLabel: "Giải thích bước 1: Hồ sơ người tổ chức",
-      infoText:
-        "Họ tên hoặc tên tổ chức pháp lý phải trùng khớp với tên chủ tài khoản ngân hàng nhận tiền để xác minh tự động.",
+      infoText: "Tên pháp lý cần trùng khớp với tên chủ tài khoản ngân hàng nhận tiền.",
     },
     {
       stepNumber: 2,
@@ -107,8 +102,7 @@ export function buildGuidedLaunchSteps(hasOrganizer: boolean): GuidedLaunchStep[
       status: hasOrganizer ? "current" : "upcoming",
       infoId: "launch_step_2_info",
       infoLabel: "Giải thích bước 2: Tạo bản nháp chiến dịch",
-      infoText:
-        "Chọn mẫu gợi ý hoặc nhập loại chiến dịch, tiêu đề và mục tiêu. Bạn sẽ bổ sung câu chuyện, các mốc và ảnh bìa ở trình quản lý.",
+      infoText: "Nhập loại chiến dịch, tiêu đề và mục tiêu; bạn có thể bổ sung câu chuyện và ảnh bìa ở bước sau.",
     },
     {
       stepNumber: 3,
@@ -116,8 +110,7 @@ export function buildGuidedLaunchSteps(hasOrganizer: boolean): GuidedLaunchStep[
       status: "upcoming",
       infoId: "launch_step_3_info",
       infoLabel: "Giải thích bước 3: Gắn tài khoản VietQR và gửi duyệt",
-      infoText:
-        "Người ủng hộ chuyển khoản trực tiếp vào tài khoản VietQR đứng tên bạn (Give không giữ hộ tiền) và công khai sao kê theo Nghị định 93/2021/NĐ-CP.",
+      infoText: "Gắn tài khoản nhận tiền đứng tên bạn để tạo mã VietQR và gửi duyệt chiến dịch.",
     },
   ]
 }
@@ -187,7 +180,6 @@ export default async function StartPage({
 
   if (!session) {
     const publicSteps = buildPublicLaunchSteps()
-    const realtime = getPublicTingeeRealtimeSummary()
     return (
       <div className="container-page pt-8 pb-16 sm:pt-12 lg:pb-24">
         <div className="max-w-160 space-y-12">
@@ -195,16 +187,17 @@ export default async function StartPage({
             <div>
               <h1 className="text-h1-phone tracking-tight sm:text-h1">Tạo chiến dịch</h1>
               <p className="mt-3 max-w-[68ch] text-fg">
-                Khởi tạo chiến dịch gây quỹ minh bạch 0% giữ hộ tiền — phác thảo nhanh thông tin cơ bản trước khi đăng
-                nhập DOS.Me.
+                0% phí nền tảng · Tiền về thẳng tài khoản của bạn — phác thảo nhanh thông tin cơ bản trước khi đăng
+                nhập.
               </p>
-              <SupportToolsBar />
             </div>
 
             <LaunchStepper steps={publicSteps} />
           </div>
 
-          <PublicLaunchStepPreview initialDraft={initialDraft} realtime={realtime} />
+          <PublicLaunchStepPreview initialDraft={initialDraft} />
+
+          <SupportToolsSection />
         </div>
       </div>
     )
@@ -224,7 +217,6 @@ export default async function StartPage({
                 ? "Chọn mẫu gợi ý hoặc nhập loại chiến dịch, tiêu đề và mục tiêu — bạn có thể chỉnh sửa chi tiết ở bước sau."
                 : "Khai báo thông tin người đứng ra gây quỹ trước khi tạo chiến dịch."}
             </p>
-            <SupportToolsBar />
           </div>
 
           <LaunchStepper steps={launchSteps} />
@@ -260,36 +252,42 @@ export default async function StartPage({
             </div>
           </section>
         )}
+
+        <SupportToolsSection />
       </div>
     </div>
   )
 }
 
-function SupportToolsBar() {
+function SupportToolsSection() {
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-      <span className="text-muted">Công cụ hỗ trợ:</span>
-      <Link href="/du-toan" className="inline-flex min-h-11 items-center link">
-        Lập dự toán
-      </Link>
-      <span aria-hidden className="text-border">
-        ·
-      </span>
-      <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center link">
-        Checklist Nghị định 93
-      </Link>
-      <span aria-hidden className="text-border">
-        ·
-      </span>
-      <Link href="/tro-ly" className="inline-flex min-h-11 items-center link">
-        Hỏi Trợ lý AI DOS Claw
-      </Link>
-      <span aria-hidden className="text-border">
-        ·
-      </span>
-      <Link href="/tao-poster-qr" className="inline-flex min-h-11 items-center link">
-        Tạo Poster VietQR
-      </Link>
-    </div>
+    <aside aria-labelledby="support-tools-heading" data-support-tools className="border-t border-border pt-6">
+      <h2 id="support-tools-heading" className="text-sm font-medium text-muted">
+        Cần hỗ trợ thêm?
+      </h2>
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        <Link href="/du-toan" className="inline-flex min-h-11 items-center link">
+          Lập dự toán
+        </Link>
+        <span aria-hidden className="text-border">
+          ·
+        </span>
+        <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center link">
+          Checklist Nghị định 93
+        </Link>
+        <span aria-hidden className="text-border">
+          ·
+        </span>
+        <Link href="/tro-ly" className="inline-flex min-h-11 items-center link">
+          Hỏi Trợ lý AI DOS Claw
+        </Link>
+        <span aria-hidden className="text-border">
+          ·
+        </span>
+        <Link href="/tao-poster-qr" className="inline-flex min-h-11 items-center link">
+          Tạo Poster VietQR
+        </Link>
+      </div>
+    </aside>
   )
 }
