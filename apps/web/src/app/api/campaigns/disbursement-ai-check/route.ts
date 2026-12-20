@@ -263,7 +263,7 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  // 8. Execute owner-only Vision reconciliation strictly under dbAs(session.accessToken)
+  // 8. Execute owner-only DOSafe forgery + Vision reconciliation strictly under dbAs(session.accessToken)
   try {
     const result = await runDisbursementReceiptAiCheck(
       {
@@ -271,6 +271,7 @@ export async function POST(request: NextRequest) {
         transactionId,
         bytes: imageBytes,
         mimeType: detected.mime,
+        filename: imageEntry.name || "disbursement-receipt",
       },
       session
     )

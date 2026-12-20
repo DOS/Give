@@ -28,6 +28,7 @@ vi.mock("@/lib/statement", async (importOriginal) => {
 })
 
 import { PII_RISK_LABELS_VI } from "@/lib/disbursement-receipt"
+import { parseDosafeDocForgeryResponse } from "@/lib/dosafe-doc-forgery"
 import type { Session } from "@/lib/auth/session"
 import type { CampaignWithRefs, Db, Milestone } from "@/lib/campaigns"
 import type { OutgoingWithState } from "@/lib/statement"
@@ -202,21 +203,34 @@ describe("receipt-reader (Give v31A Phase 1, DOS/Give#639)", () => {
     }
   })
 
-  it("returns graceful 503 AI_UNAVAILABLE with browser-local redaction notice and makes zero network calls — even when VERCEL_OIDC_TOKEN and AI_GATEWAY_API_KEY are set", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch")
-
-    const noCreds = await runDisbursementReceiptAiCheck(
-      { campaignId: CAMPAIGN_ID, transactionId: TX_ID, bytes: VALID_PNG_BYTES, mimeType: "image/png" },
-      OWNER_SESSION,
-      { db: FAKE_DB, env: {} }
+  it("runs DOSafe doc-forgery cleanly even when Vercel AI Gateway Vision is unavailable ($0 Vercel AI spend)", async () => {
+    const mockDosafeFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          verdict: "PASS",
+          final_score: 0.08,
+          layer_scores: { classical: 0.05, vlm_semantic: 0.1 },
+          extracted_fields: {
+            amount: "15.000.000 VNĐ",
+            date: "2026-12-10",
+            id_number: "079090012345",
+          },
+          reasons: ["Ảnh biên lai đồng nhất, chưa thấy dấu hiệu chỉnh sửa."],
+          reasoning_vi: "Biên lai nguyên vẹn cho giao dịch 15.000.000 VNĐ.",
+          tamper_regions: [],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
     )
-    expect(noCreds).toMatchObject({ ok: false, status: 503, code: "AI_UNAVAILABLE" })
-    if (!noCreds.ok) {
-      expect(noCreds.error).toContain("trên trình duyệt")
-    }
 
-    const withGatewayCreds = await runDisbursementReceiptAiCheck(
-      { campaignId: CAMPAIGN_ID, transactionId: TX_ID, bytes: VALID_PNG_BYTES, mimeType: "image/png" },
+    const res = await runDisbursementReceiptAiCheck(
+      {
+        campaignId: CAMPAIGN_ID,
+        transactionId: TX_ID,
+        bytes: VALID_PNG_BYTES,
+        mimeType: "image/png",
+        filename: "hoa-don-1.png",
+      },
       OWNER_SESSION,
       {
         db: FAKE_DB,
@@ -224,13 +238,119 @@ describe("receipt-reader (Give v31A Phase 1, DOS/Give#639)", () => {
           VERCEL_OIDC_TOKEN: "oidc-token-must-be-ignored",
           AI_GATEWAY_API_KEY: "gw-key-must-be-ignored",
         },
+        fetchImpl: mockDosafeFetch,
+        nowMs: Date.parse("2026-12-10T06:00:00.000Z"),
       }
     )
-    expect(withGatewayCreds).toMatchObject({ ok: false, status: 503, code: "AI_UNAVAILABLE" })
-    if (!withGatewayCreds.ok) {
-      expect(withGatewayCreds.error).toContain("trên trình duyệt")
+
+    // Only DOSafe is called; ZERO Vercel AI Gateway calls
+    expect(mockDosafeFetch).toHaveBeenCalledTimes(1)
+    expect(mockDosafeFetch.mock.calls[0][0]).toBe("https://api.dos.ai/v1/dosafe/detect-doc-forgery")
+
+    expect(res.ok).toBe(true)
+    if (res.ok) {
+      expect(res.data.reconciliation.status).toBe("exact_match")
+      expect(res.data.dateReconciliation.status).toBe("same_day")
+      expect(res.data.forgeryCheck?.overallStatus).toBe("verified")
+      expect(res.data.forgeryCheck?.dosafe?.verdict).toBe("PASS")
+      expect(res.data.confidence).toBe("high")
+      expect(JSON.stringify(res.data)).not.toContain("079090012345")
     }
-    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it("runs DOSafe doc-forgery in parallel with a configured Vision reader and degrades gracefully if DOSafe is unavailable", async () => {
+    const rejectDosafe = parseDosafeDocForgeryResponse({
+      verdict: "REJECT",
+      final_score: 0.93,
+      reasons: ["[TTD] Phát hiện chỉnh sửa vùng số tiền"],
+      tamper_regions: [{ x: 10, y: 20, w: 80, h: 30, score: 0.93 }],
+    })!
+
+    const resBoth = await runDisbursementReceiptAiCheck(
+      { campaignId: CAMPAIGN_ID, transactionId: TX_ID, bytes: VALID_PNG_BYTES, mimeType: "image/png" },
+      OWNER_SESSION,
+      {
+        db: FAKE_DB,
+        milestones: SAMPLE_MILESTONES,
+        nowMs: Date.parse("2026-12-10T06:00:00.000Z"),
+        detectForgeryImpl: vi.fn().mockResolvedValue({ status: "ok", result: rejectDosafe }),
+        visionReaderImpl: vi.fn().mockResolvedValue({
+          receiptAmountVnd: "15000000",
+          receiptDateIso: "2026-12-10",
+          piiRisks: [],
+          suggestedCategory: "beneficiary",
+          suggestedEvidenceKind: "invoice",
+          suggestedMilestoneIndex: 1,
+          suggestedPurposeVi: "Thanh toán viện phí đợt 1",
+          suggestedRecipientVi: "Bệnh viện Nhi Đồng 1",
+          summaryVi: "Đọc thành công hóa đơn 15.000.000 VNĐ.",
+          confidence: "high",
+        }),
+      }
+    )
+
+    expect(resBoth.ok).toBe(true)
+    if (resBoth.ok) {
+      expect(resBoth.data.suggestedMilestoneId).toBe(MILESTONE_1_ID)
+      expect(resBoth.data.forgeryCheck?.overallStatus).toBe("warning")
+      expect(resBoth.data.forgeryCheck?.tone).toBe("danger")
+      expect(resBoth.data.forgeryCheck?.dosafe?.verdict).toBe("REJECT")
+    }
+
+    // Vision succeeds while DOSafe degrades -> still returns 200 with unavailable forgeryCheck
+    const resDegraded = await runDisbursementReceiptAiCheck(
+      { campaignId: CAMPAIGN_ID, transactionId: TX_ID, bytes: VALID_PNG_BYTES, mimeType: "image/png" },
+      OWNER_SESSION,
+      {
+        db: FAKE_DB,
+        milestones: SAMPLE_MILESTONES,
+        detectForgeryImpl: vi.fn().mockResolvedValue({ status: "unavailable" }),
+        visionReaderImpl: vi.fn().mockResolvedValue({
+          receiptAmountVnd: "15000000",
+          receiptDateIso: "2026-12-10",
+          piiRisks: [],
+          suggestedCategory: "beneficiary",
+          suggestedEvidenceKind: "invoice",
+          suggestedMilestoneIndex: 1,
+          suggestedPurposeVi: "Thanh toán viện phí",
+          suggestedRecipientVi: "Bệnh viện",
+          summaryVi: "Đọc xong.",
+          confidence: "high",
+        }),
+      }
+    )
+    expect(resDegraded.ok).toBe(true)
+    if (resDegraded.ok) {
+      expect(resDegraded.data.forgeryCheck?.overallStatus).toBe("unavailable")
+      expect(resDegraded.data.forgeryCheck?.serviceStatus).toBe("unavailable")
+    }
+  })
+
+  it("returns 503 AI_UNAVAILABLE when both Vision and DOSafe are unavailable, and 429 when DOSafe rate-limits", async () => {
+    const unavailableRes = await runDisbursementReceiptAiCheck(
+      { campaignId: CAMPAIGN_ID, transactionId: TX_ID, bytes: VALID_PNG_BYTES, mimeType: "image/png" },
+      OWNER_SESSION,
+      {
+        db: FAKE_DB,
+        env: {},
+        detectForgeryImpl: vi.fn().mockResolvedValue({ status: "unavailable" }),
+      }
+    )
+    expect(unavailableRes).toMatchObject({ ok: false, status: 503, code: "AI_UNAVAILABLE" })
+    if (!unavailableRes.ok) {
+      expect(unavailableRes.error).toContain("trên trình duyệt")
+    }
+
+    const rateLimitedRes = await runDisbursementReceiptAiCheck(
+      { campaignId: CAMPAIGN_ID, transactionId: TX_ID, bytes: VALID_PNG_BYTES, mimeType: "image/png" },
+      OWNER_SESSION,
+      {
+        db: FAKE_DB,
+        env: {},
+        detectForgeryImpl: vi.fn().mockResolvedValue({ status: "rate_limited" }),
+      }
+    )
+    expect(rateLimitedRes).toMatchObject({ ok: false, status: 429, code: "RATE_LIMITED", retryAfterSeconds: 60 })
   })
 
   it("scrubs all raw PII from returned text fields while preserving VND amounts and validates enums/milestones", () => {
@@ -488,6 +608,7 @@ describe("receipt-reader (Give v31A Phase 1, DOS/Give#639)", () => {
     expect(getDisbursementAiRateLimitBucketCountForTest()).toBe(0)
 
     const fetchSpy = vi.spyOn(globalThis, "fetch")
+    const mockUnavailableForgery = vi.fn().mockResolvedValue({ status: "unavailable" as const })
     for (let i = 0; i < DISBURSEMENT_AI_RATE_LIMIT_MAX_REQUESTS; i += 1) {
       const res = await runDisbursementReceiptAiCheck(
         { campaignId: CAMPAIGN_ID, transactionId: TX_ID, bytes: VALID_PNG_BYTES, mimeType: "image/png" },
@@ -496,6 +617,7 @@ describe("receipt-reader (Give v31A Phase 1, DOS/Give#639)", () => {
           db: FAKE_DB,
           env: { AI_GATEWAY_API_KEY: "test-key", VERCEL_OIDC_TOKEN: "oidc-test" },
           nowMs: t0 + i * 1_000,
+          detectForgeryImpl: mockUnavailableForgery,
         }
       )
       expect(res).toMatchObject({ ok: false, status: 503, code: "AI_UNAVAILABLE" })
@@ -508,17 +630,20 @@ describe("receipt-reader (Give v31A Phase 1, DOS/Give#639)", () => {
         db: FAKE_DB,
         env: { AI_GATEWAY_API_KEY: "test-key", VERCEL_OIDC_TOKEN: "oidc-test" },
         nowMs: t0 + 11_000,
+        detectForgeryImpl: mockUnavailableForgery,
       }
     )
     expect(limitedRes).toMatchObject({ ok: false, status: 429, code: "RATE_LIMITED" })
     if (!limitedRes.ok) {
       expect(limitedRes.retryAfterSeconds).toBeGreaterThanOrEqual(1)
     }
+    expect(mockUnavailableForgery).toHaveBeenCalledTimes(DISBURSEMENT_AI_RATE_LIMIT_MAX_REQUESTS)
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
   it("shares durable rate-limit state across instances and enforces global daily cap", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch")
+    const mockUnavailableForgery = vi.fn().mockResolvedValue({ status: "unavailable" as const })
     const sharedStore = createInMemoryAiRateLimitStore()
     const env = {
       AI_GATEWAY_API_KEY: "test-key",
@@ -537,7 +662,13 @@ describe("receipt-reader (Give v31A Phase 1, DOS/Give#639)", () => {
       const res = await runDisbursementReceiptAiCheck(
         { campaignId: CAMPAIGN_ID, transactionId: TX_ID, bytes: VALID_PNG_BYTES, mimeType: "image/png" },
         OWNER_SESSION,
-        { db: FAKE_DB, env, rateLimitStore: sharedStore, nowMs: t0 + i * 1_000 }
+        {
+          db: FAKE_DB,
+          env,
+          rateLimitStore: sharedStore,
+          nowMs: t0 + i * 1_000,
+          detectForgeryImpl: mockUnavailableForgery,
+        }
       )
       expect(res).toMatchObject({ ok: false, status: 503, code: "AI_UNAVAILABLE" })
     }
@@ -554,13 +685,20 @@ describe("receipt-reader (Give v31A Phase 1, DOS/Give#639)", () => {
     const blocked = await runDisbursementReceiptAiCheck(
       { campaignId: CAMPAIGN_ID, transactionId: TX_ID, bytes: VALID_PNG_BYTES, mimeType: "image/png" },
       OWNER_SESSION,
-      { db: FAKE_DB, env, rateLimitStore: sharedStore, nowMs: t0 + 4_000 }
+      {
+        db: FAKE_DB,
+        env,
+        rateLimitStore: sharedStore,
+        nowMs: t0 + 4_000,
+        detectForgeryImpl: mockUnavailableForgery,
+      }
     )
     expect(blocked).toMatchObject({ ok: false, status: 429, code: "RATE_LIMITED" })
     if (!blocked.ok) {
       expect(blocked.error).toContain("hạn mức")
       expect(blocked.retryAfterSeconds).toBeGreaterThanOrEqual(1)
     }
+    expect(mockUnavailableForgery).toHaveBeenCalledTimes(2)
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 

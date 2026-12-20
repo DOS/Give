@@ -14,6 +14,7 @@
 import { z } from "zod"
 
 import { parsePreflightVndBigInt } from "@/lib/campaign-preflight"
+import { ReceiptValidityReportSchema } from "@/lib/dosafe-doc-forgery"
 
 /** Matches `MAX_EVIDENCE_BYTES` (4 MB) to stay safely under Vercel's 4.5 MB body cap. */
 export const DISBURSEMENT_AI_MAX_BYTES = 4 * 1024 * 1024
@@ -167,6 +168,8 @@ export const DisbursementAiCheckResponseSchema = z.object({
   confidence: z.enum(DISBURSEMENT_AI_CONFIDENCE_LEVELS),
   disclaimerVi: z.string(),
   checkedAt: z.string(),
+  /** Optional DOSafe document-forgery & validity screening report (DOS/Give#985). */
+  forgeryCheck: ReceiptValidityReportSchema.optional(),
 })
 
 export type DisbursementAiCheckResponse = z.infer<typeof DisbursementAiCheckResponseSchema>

@@ -174,4 +174,17 @@ describe("StatementsPage finance review notice (DOS/Give#57)", () => {
     expect(hint).not.toBeNull()
     expect(hint?.textContent).toContain("Tài khoản liên kết Tingee")
   })
+
+  it("mounts the DOSafe automatic receipt & bank voucher verifier panel for non-Tingee banks (DOS/Give#985)", async () => {
+    state.accounts = [account(VIEWER, "970405", "statement_import")]
+    const html = renderToStaticMarkup(await StatementsPage())
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    const verifyPanel = doc.querySelector("section#verify-receipt")
+    expect(verifyPanel).not.toBeNull()
+    expect(verifyPanel?.textContent).toContain("DOSafe")
+    expect(verifyPanel?.textContent).toContain("ngoài 15 ngân hàng Tingee")
+    expect(verifyPanel?.querySelector("[data-receipt-forgery-verifier]")).not.toBeNull()
+    expect(verifyPanel?.querySelector("#verify-receipt-file")).not.toBeNull()
+  })
 })

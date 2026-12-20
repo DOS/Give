@@ -5,10 +5,17 @@ import {
   checkDosafeEntity,
   checkDosafeUrl,
   DEFAULT_DOSAFE_API_BASE_URL,
+  detectDosafeDocForgery,
   formatDosafeBankAccountEntityId,
   maskDosafeEntityId,
   resolveDosafeBaseUrl,
 } from "./dosafe-client"
+
+const JPEG_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01])
+const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d])
+const WEBP_BYTES = new Uint8Array([
+  0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x20,
+])
 
 const ORIGINAL_ENV = {
   DOSAFE_API_BASE_URL: process.env.DOSAFE_API_BASE_URL,
@@ -206,6 +213,169 @@ describe("dosafe-client", () => {
       const res = await checkDosafeUrl(url, { fetchImpl: neverCalled })
       expect(res, `Expected ${url} to be skipped`).toEqual({ status: "skipped" })
     }
+    expect(neverCalled).not.toHaveBeenCalled()
+  })
+
+  it("uploads JPEG/PNG/WebP via multipart FormData `file` to POST /detect-doc-forgery with Bearer auth", async () => {
+    process.env.DOSAFE_INTERNAL_API_KEY = "doc-secret"
+    const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          verdict: "PASS",
+          final_score: 0.09,
+          layer_scores: { classical: 0.1, vlm_semantic: 0.08 },
+          extracted_fields: {
+            id_number: "079090012345",
+            amount: "2.500.000 VNĐ",
+            receiving_account: "19034567890123",
+          },
+          reasons: ["Ảnh đồng nhất, chưa thấy dấu hiệu chỉnh sửa."],
+          reasoning_vi: "Biên lai nguyên vẹn cho số tiền 2.500.000 VNĐ.",
+          tamper_regions: [],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    )
+
+    const res = await detectDosafeDocForgery(
+      { bytes: JPEG_BYTES, filename: "../../hacked receipt.jpg", mimeType: "image/jpeg" },
+      { fetchImpl: mockFetch, clientIdSeed: "user-1" }
+    )
+
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+    const [url, init] = mockFetch.mock.calls[0]
+    expect(url).toBe("https://api.dos.ai/v1/dosafe/detect-doc-forgery")
+    expect(init?.method).toBe("POST")
+    const headers = init?.headers as Record<string, string>
+    expect(headers.Authorization).toBe("Bearer doc-secret")
+    expect(headers.Accept).toBe("application/json")
+    expect(headers["Content-Type"]).toBeUndefined()
+
+    expect(init?.body).toBeInstanceOf(FormData)
+    const sentFile = (init?.body as FormData).get("file")
+    expect(sentFile).toBeInstanceOf(File)
+    expect((sentFile as File).name).toBe("hacked-receipt.jpg")
+    expect((sentFile as File).type).toBe("image/jpeg")
+
+    expect(res.status).toBe("ok")
+    if (res.status === "ok") {
+      expect(res.result.verdict).toBe("PASS")
+      expect(res.result.extractedHints.amountVnd).toBe("2500000")
+      expect(res.result.extractedHints.accountLast4).toBe("0123")
+      expect(JSON.stringify(res.result)).not.toContain("079090012345")
+      expect(JSON.stringify(res.result)).not.toContain("19034567890123")
+    }
+  })
+
+  it("accepts PNG and WebP magic bytes and returns REVIEW/REJECT verdicts", async () => {
+    const mockFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ verdict: "REVIEW", final_score: 0.52, reasons: ["Kiểm tra lại góc ảnh"] }), {
+          status: 200,
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            verdict: "REJECT",
+            final_score: 0.94,
+            tamper_regions: [{ x: 10, y: 20, w: 100, h: 40, score: 0.91 }],
+          }),
+          { status: 200 }
+        )
+      )
+
+    const pngRes = await detectDosafeDocForgery(
+      { bytes: PNG_BYTES, filename: "voucher.png", mimeType: "image/png" },
+      { fetchImpl: mockFetch }
+    )
+    expect(pngRes.status).toBe("ok")
+    if (pngRes.status === "ok") expect(pngRes.result.verdict).toBe("REVIEW")
+
+    const webpRes = await detectDosafeDocForgery(
+      { bytes: WEBP_BYTES, filename: "voucher.webp", mimeType: "image/webp" },
+      { fetchImpl: mockFetch }
+    )
+    expect(webpRes.status).toBe("ok")
+    if (webpRes.status === "ok") {
+      expect(webpRes.result.verdict).toBe("REJECT")
+      expect(webpRes.result.tamperRegions).toHaveLength(1)
+    }
+  })
+
+  it("skips empty, oversized (>10 MB), and spoofed non-image bytes without calling fetch", async () => {
+    const neverCalled = vi.fn<typeof fetch>()
+
+    expect(
+      await detectDosafeDocForgery(
+        { bytes: new Uint8Array(0), filename: "empty.jpg", mimeType: "image/jpeg" },
+        { fetchImpl: neverCalled }
+      )
+    ).toEqual({ status: "skipped" })
+
+    const oversized = new Uint8Array(10 * 1024 * 1024 + 1)
+    oversized.set(JPEG_BYTES, 0)
+    expect(
+      await detectDosafeDocForgery(
+        { bytes: oversized, filename: "huge.jpg", mimeType: "image/jpeg" },
+        { fetchImpl: neverCalled }
+      )
+    ).toEqual({ status: "skipped" })
+
+    const svgSpoof = new TextEncoder().encode("<svg xmlns='http://www.w3.org/2000/svg'></svg>")
+    expect(
+      await detectDosafeDocForgery(
+        { bytes: svgSpoof, filename: "spoof.jpg", mimeType: "image/jpeg" },
+        { fetchImpl: neverCalled }
+      )
+    ).toEqual({ status: "skipped" })
+
+    expect(neverCalled).not.toHaveBeenCalled()
+  })
+
+  it("degrades gracefully on 429, 5xx, timeout, malformed JSON, and SSRF baseUrl override", async () => {
+    const rateLimitedFetch = vi.fn<typeof fetch>().mockResolvedValue(new Response("Too Many Requests", { status: 429 }))
+    expect(
+      await detectDosafeDocForgery(
+        { bytes: JPEG_BYTES, filename: "r.jpg", mimeType: "image/jpeg" },
+        { fetchImpl: rateLimitedFetch }
+      )
+    ).toEqual({ status: "rate_limited" })
+
+    const serverErrFetch = vi.fn<typeof fetch>().mockResolvedValue(new Response("Error", { status: 502 }))
+    expect(
+      await detectDosafeDocForgery(
+        { bytes: JPEG_BYTES, filename: "r.jpg", mimeType: "image/jpeg" },
+        { fetchImpl: serverErrFetch }
+      )
+    ).toEqual({ status: "unavailable" })
+
+    const timeoutFetch = vi.fn<typeof fetch>().mockRejectedValue(new DOMException("Timed out", "TimeoutError"))
+    expect(
+      await detectDosafeDocForgery(
+        { bytes: JPEG_BYTES, filename: "r.jpg", mimeType: "image/jpeg" },
+        { fetchImpl: timeoutFetch }
+      )
+    ).toEqual({ status: "unavailable" })
+
+    const badJsonFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(JSON.stringify({ verdict: "BOGUS", final_score: 99 }), { status: 200 }))
+    expect(
+      await detectDosafeDocForgery(
+        { bytes: JPEG_BYTES, filename: "r.jpg", mimeType: "image/jpeg" },
+        { fetchImpl: badJsonFetch }
+      )
+    ).toEqual({ status: "unavailable" })
+
+    const neverCalled = vi.fn<typeof fetch>()
+    expect(
+      await detectDosafeDocForgery(
+        { bytes: JPEG_BYTES, filename: "r.jpg", mimeType: "image/jpeg" },
+        { baseUrlOverride: "https://evil.example/v1/dosafe", fetchImpl: neverCalled }
+      )
+    ).toEqual({ status: "unavailable" })
     expect(neverCalled).not.toHaveBeenCalled()
   })
 })

@@ -1,0 +1,207 @@
+// @vitest-environment happy-dom
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+
+import { act, createElement } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { DOSAFE_DOC_FORGERY_DISCLAIMER_VI, type VerifyReceiptResponse } from "@/lib/dosafe-doc-forgery"
+
+import { ReceiptForgeryVerifier } from "./ReceiptForgeryVerifier"
+
+const RAW_PALETTE_CLASS =
+  /\b(?:bg|text|border|ring|from|to|via)-(?:white|black|gray|slate|zinc|neutral|stone|red|green|emerald|blue|yellow|amber|orange|indigo|purple|pink|rose|teal|cyan|lime|sky)-\d{2,3}\b|\b(?:bg|text|border)-(?:white|black)\b/
+
+const ACCOUNT_ID = "bbbbbbbb-0000-4000-8000-000000000001"
+
+const SAMPLE_RESPONSE: VerifyReceiptResponse = {
+  ok: true,
+  accountLabel: "Agribank · ****3456 · NGUYEN VAN A",
+  checkedAt: "2026-12-20T05:00:00.000Z",
+  validity: {
+    serviceStatus: "ok",
+    overallStatus: "verified",
+    tone: "brand",
+    badgeLabelVi: "Chứng từ hợp lệ — chưa phát hiện dấu hiệu chỉnh sửa",
+    headlineVi: "Chứng từ hợp lệ — chưa phát hiện dấu hiệu chỉnh sửa",
+    summaryVi: "Ảnh biên lai nguyên vẹn, khớp số tiền và mã ủng hộ.",
+    checks: [
+      {
+        key: "authenticity",
+        labelVi: "Xác thực ảnh chứng từ (DOSafe)",
+        status: "pass",
+        detailVi: "Chưa phát hiện dấu hiệu cắt ghép hay chỉnh sửa bất thường trên ảnh chứng từ.",
+      },
+      {
+        key: "amount",
+        labelVi: "Đối chiếu số tiền VNĐ",
+        status: "pass",
+        detailVi: "Số tiền trích xuất từ chứng từ (2.000.000 ₫) khớp chính xác 100% với số tiền dự kiến.",
+      },
+    ],
+    dosafe: {
+      verdict: "PASS",
+      finalScore: 0.06,
+      layerScores: { classical: 0.05, vlmSemantic: 0.07 },
+      extractedHints: {
+        amountVnd: "2000000",
+        dateVn: "2026-12-20",
+        bankHint: "Agribank",
+        accountLast4: "3456",
+        referenceCodes: ["GV2026TEST"],
+      },
+      fieldChecks: { amount_format_ok: true },
+      reasons: ["Phông chữ và bố cục biên lai nhất quán."],
+      reasoningVi: "Ảnh biên lai nguyên vẹn, khớp số tiền và mã ủng hộ.",
+      tamperRegions: [],
+    },
+    disclaimerVi: DOSAFE_DOC_FORGERY_DISCLAIMER_VI,
+  },
+}
+
+let container: HTMLDivElement
+let root: Root
+
+async function flushUi() {
+  await act(async () => {
+    await Promise.resolve()
+    await Promise.resolve()
+  })
+}
+
+function makeFile(name: string, type = "image/jpeg", size = 1024): File {
+  const bytes = new Uint8Array(size)
+  bytes[0] = 0xff
+  bytes[1] = 0xd8
+  bytes[2] = 0xff
+  return new File([bytes], name, { type })
+}
+
+function selectFile(input: HTMLInputElement, file: File) {
+  const dt = new DataTransfer()
+  dt.items.add(file)
+  Object.defineProperty(input, "files", { value: dt.files, configurable: true })
+  act(() => {
+    input.dispatchEvent(new Event("change", { bubbles: true }))
+  })
+}
+
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  container = document.createElement("div")
+  document.body.append(container)
+  root = createRoot(container)
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:receipt-preview")
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+})
+
+afterEach(() => {
+  act(() => {
+    root.unmount()
+  })
+  container.remove()
+  vi.restoreAllMocks()
+})
+
+describe("ReceiptForgeryVerifier (DOS/Give#985)", () => {
+  it("enforces DESIGN.md semantic tokens, zero nested .card, zero primary CTA, and client-only boundary", () => {
+    const dir = dirname(fileURLToPath(import.meta.url))
+    const source = readFileSync(join(dir, "ReceiptForgeryVerifier.tsx"), "utf8")
+    expect(source).not.toMatch(RAW_PALETTE_CLASS)
+    expect(source).not.toMatch(/variant\s*=\s*["']primary["']/)
+    expect(source).not.toContain("server-only")
+    expect(source).not.toContain("dbService")
+  })
+
+  it("uploads a selected receipt with optional account/amount/GV code and renders DOSafe validity report", async () => {
+    const mockFetch = vi.fn<typeof fetch>(async () => {
+      return new Response(JSON.stringify(SAMPLE_RESPONSE), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    })
+
+    act(() => {
+      root.render(
+        createElement(ReceiptForgeryVerifier, {
+          accounts: [{ id: ACCOUNT_ID, label: "Agribank · ****3456 · NGUYEN VAN A", channel: "statement_import" }],
+          fetchImpl: mockFetch,
+        })
+      )
+    })
+    await flushUi()
+
+    const fileInput = container.querySelector<HTMLInputElement>("#verify-receipt-file")!
+    selectFile(fileInput, makeFile("bien-lai.jpg"))
+    await flushUi()
+
+    const amountInput = container.querySelector<HTMLInputElement>("#verify-receipt-amount")!
+    const refInput = container.querySelector<HTMLInputElement>("#verify-receipt-ref")!
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!
+    act(() => {
+      setter.call(amountInput, "2.000.000")
+      amountInput.dispatchEvent(new Event("input", { bubbles: true }))
+      setter.call(refInput, "gv2026test")
+      refInput.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    await flushUi()
+
+    const form = container.querySelector("form")!
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+      await Promise.resolve()
+    })
+    await flushUi()
+
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+    const [url, init] = mockFetch.mock.calls[0]
+    expect(url).toBe("/api/me/statements/verify-receipt")
+    expect(init?.body).toBeInstanceOf(FormData)
+    const fd = init?.body as FormData
+    expect(fd.get("accountId")).toBe(ACCOUNT_ID)
+    expect(fd.get("expectedAmountVnd")).toBe("2.000.000")
+    expect(fd.get("expectedReferenceCode")).toBe("GV2026TEST")
+
+    const resultEl = container.querySelector("[data-verify-receipt-result]")!
+    expect(resultEl).not.toBeNull()
+    expect(resultEl.textContent).toContain("Chứng từ hợp lệ — chưa phát hiện dấu hiệu chỉnh sửa")
+    expect(resultEl.textContent).toContain("Agribank · ****3456")
+    expect(resultEl.textContent).toContain("6%")
+    expect(resultEl.querySelector("[data-verify-disclaimer]")?.textContent).toContain("Nghị định 93/2021")
+  })
+
+  it("validates missing file and displays calm Vietnamese alert on HTTP 429/500 errors", async () => {
+    const mockFetch = vi.fn<typeof fetch>(async () => {
+      return new Response(JSON.stringify({ ok: false, code: "RATE_LIMITED", error: "Quá giới hạn 10 lượt." }), {
+        status: 429,
+        headers: { "Content-Type": "application/json" },
+      })
+    })
+
+    act(() => {
+      root.render(createElement(ReceiptForgeryVerifier, { accounts: [], fetchImpl: mockFetch }))
+    })
+    await flushUi()
+
+    const form = container.querySelector("form")!
+    act(() => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    await flushUi()
+    expect(container.querySelector("[data-verify-receipt-error]")?.textContent).toContain("Vui lòng chọn ảnh")
+    expect(mockFetch).not.toHaveBeenCalled()
+
+    const fileInput = container.querySelector<HTMLInputElement>("#verify-receipt-file")!
+    selectFile(fileInput, makeFile("receipt.jpg"))
+    await flushUi()
+
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+      await Promise.resolve()
+    })
+    await flushUi()
+    expect(container.querySelector("[data-verify-receipt-error]")?.textContent).toContain("Quá giới hạn 10 lượt.")
+  })
+})
