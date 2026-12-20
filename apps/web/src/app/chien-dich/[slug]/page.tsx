@@ -6,27 +6,26 @@ import { notFound } from "next/navigation"
 import { cache, Suspense, ViewTransition, type ReactNode } from "react"
 
 import { StatusBadge, TypeBadge } from "@/components/badges"
-import { AmbassadorLinkModal } from "@/components/campaign/AmbassadorLinkModal"
+import { CampaignDisclosure } from "@/components/campaign/CampaignDisclosure"
 import { CampaignGallery } from "@/components/campaign/CampaignGallery"
+import { CampaignShareSheet, CampaignShareSheetTrigger } from "@/components/campaign/CampaignShareSheet"
 import { CampaignVideo, isValidYoutubeId } from "@/components/campaign/CampaignVideo"
 import { CampaignViewBeacon } from "@/components/campaign/CampaignViewBeacon"
+import { DonateSheet, DonateSheetTrigger, MONTHLY_PLAIN_COPY } from "@/components/campaign/DonateSheet"
 import { MilestoneList } from "@/components/campaign/MilestoneList"
 import { SponsorMatchCard } from "@/components/campaign/SponsorMatchCard"
 import { StickyAside } from "@/components/campaign/StickyAside"
 import { StoryWithToc } from "@/components/campaign/StoryWithToc"
 import { campaignCoverTransitionName } from "@/components/CampaignCard"
-import { EmbedWidgetDisclosure } from "@/components/EmbedWidgetDisclosure"
 import { FollowButton } from "@/components/FollowButton"
 import { ProgressBar } from "@/components/ProgressBar"
-import { QrPosterButton } from "@/components/QrPosterButton"
 import { RewardTiers } from "@/components/RewardTiers"
-import { ShareButtons } from "@/components/ShareButtons"
 import { StretchGoalProgressCard } from "@/components/StretchGoalProgressCard"
 import { Badge } from "@/components/ui/Badge"
 import { Button, ButtonLink, buttonClass } from "@/components/ui/Button"
 import { CoverPlaceholder } from "@/components/ui/CoverPlaceholder"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { CheckIcon, ShieldIcon, SparkIcon, UsersIcon } from "@/components/ui/icons"
+import { CheckIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
 import { Money } from "@/components/ui/Money"
 import { Skeleton } from "@/components/ui/Skeleton"
 import {
@@ -646,8 +645,10 @@ export default async function CampaignPage({
                           )}
                         </p>
                         <p className="text-muted">
-                          {organizer.kind === "organization" ? "Tổ chức gây quỹ" : "Người gây quỹ"} ·{" "}
-                          {VERIFICATION_LABELS[organizer.verification_status]}
+                          {organizer.kind === "organization" ? "Tổ chức gây quỹ" : "Người gây quỹ"}
+                          {organizer.verification_status !== "verified"
+                            ? ` · ${VERIFICATION_LABELS[organizer.verification_status]}`
+                            : null}
                         </p>
                       </>
                     )}
@@ -725,30 +726,28 @@ export default async function CampaignPage({
                         full
                         size="lg"
                       />
-                      <ShareButtons path={`/chien-dich/${campaign.slug}`} title={campaign.title} origin={origin} />
-                      <EmbedWidgetDisclosure
+                      <CampaignShareSheet
                         slug={campaign.slug}
                         title={campaign.title}
+                        path={`/chien-dich/${campaign.slug}`}
                         origin={origin}
                         ambassadorRef={validAmbassadorRef}
+                        showEmbed={true}
+                        ambassador={
+                          ambassadorLinkEligible
+                            ? {
+                                eligible: true,
+                                signedIn: !!session,
+                                loginHref,
+                                defaultName: session?.user.name ?? "",
+                                initialAmbassador: myAmbassador,
+                                action: session
+                                  ? saveMyCampaignAmbassador.bind(null, campaign.id, campaign.slug)
+                                  : undefined,
+                              }
+                            : undefined
+                        }
                       />
-                      {ambassadorLinkEligible &&
-                        (session ? (
-                          <AmbassadorLinkModal
-                            slug={campaign.slug}
-                            origin={origin}
-                            signedIn={true}
-                            loginHref={loginHref}
-                            defaultName={session.user.name ?? ""}
-                            initialAmbassador={myAmbassador}
-                            action={saveMyCampaignAmbassador.bind(null, campaign.id, campaign.slug)}
-                          />
-                        ) : (
-                          <a href={loginHref} className={buttonClass({ variant: "secondary", full: true })}>
-                            <UsersIcon />
-                            Tạo link kêu gọi giúp chiến dịch
-                          </a>
-                        ))}
                     </div>
                   </>
                 ) : (
@@ -826,19 +825,7 @@ export default async function CampaignPage({
 
                     <div className="mt-6 space-y-3">
                       {canDonate ? (
-                        <>
-                          <ButtonLink href="#ung-ho" size="lg" full>
-                            {ctaLabel}
-                          </ButtonLink>
-                          {monthlyOpen && (
-                            <Link
-                              href="#hang-thang"
-                              className="flex min-h-11 items-center justify-center text-sm font-semibold text-primary hover:underline"
-                            >
-                              Hoặc ủng hộ hằng tháng
-                            </Link>
-                          )}
-                        </>
+                        <DonateSheetTrigger href="#ung-ho" label={ctaLabel} size="lg" full />
                       ) : canPledge ? (
                         <>
                           <ButtonLink href={pledgePath} size="lg" full>
@@ -859,51 +846,44 @@ export default async function CampaignPage({
                         </>
                       )}
                       {isPublicLiveOrEnded && (
-                        <>
-                          <FollowButton
-                            following={following}
-                            count={followerCount}
-                            signedIn={!!session}
-                            loginHref={loginHref}
-                            action={toggleCampaignFollow.bind(null, campaign.id, campaign.slug)}
-                            full
-                          />
-                          <ShareButtons
-                            path={`/chien-dich/${campaign.slug}`}
-                            title={campaign.title}
-                            origin={origin}
-                            campaignId={campaign.id}
-                          />
-                          <EmbedWidgetDisclosure
-                            slug={campaign.slug}
-                            title={campaign.title}
-                            origin={origin}
-                            campaignId={campaign.id}
-                            ambassadorRef={validAmbassadorRef}
-                          />
-                          {ambassadorLinkEligible &&
-                            (session ? (
-                              <AmbassadorLinkModal
-                                campaignId={campaign.id}
-                                slug={campaign.slug}
-                                origin={origin}
-                                signedIn={true}
-                                loginHref={loginHref}
-                                defaultName={session.user.name ?? ""}
-                                initialAmbassador={myAmbassador}
-                                action={saveMyCampaignAmbassador.bind(null, campaign.id, campaign.slug)}
-                              />
-                            ) : (
-                              <a href={loginHref} className={buttonClass({ variant: "secondary", full: true })}>
-                                <UsersIcon />
-                                Tạo link kêu gọi giúp chiến dịch
-                              </a>
-                            ))}
-                          {posterData && <QrPosterButton data={posterData} />}
-                          {!ownCampaign && (
-                            <ReportCampaign campaignId={campaign.id} slug={campaign.slug} signedIn={!!session} />
-                          )}
-                        </>
+                        <div className="flex flex-wrap items-start gap-2">
+                          <div className="min-w-[8.5rem] flex-1">
+                            <CampaignShareSheet
+                              slug={campaign.slug}
+                              title={campaign.title}
+                              path={`/chien-dich/${campaign.slug}`}
+                              origin={origin}
+                              campaignId={campaign.id}
+                              ambassadorRef={validAmbassadorRef}
+                              posterData={posterData}
+                              showEmbed={true}
+                              ambassador={
+                                ambassadorLinkEligible
+                                  ? {
+                                      eligible: true,
+                                      signedIn: !!session,
+                                      loginHref,
+                                      defaultName: session?.user.name ?? "",
+                                      initialAmbassador: myAmbassador,
+                                      action: session
+                                        ? saveMyCampaignAmbassador.bind(null, campaign.id, campaign.slug)
+                                        : undefined,
+                                    }
+                                  : undefined
+                              }
+                            />
+                          </div>
+                          <div className="min-w-[8.5rem] flex-1">
+                            <FollowButton
+                              following={following}
+                              count={followerCount}
+                              signedIn={!!session}
+                              loginHref={loginHref}
+                              action={toggleCampaignFollow.bind(null, campaign.id, campaign.slug)}
+                              full
+                            />
+                          </div>
+                        </div>
                       )}
                     </div>
                   </>
@@ -990,7 +970,6 @@ export default async function CampaignPage({
                   slug={campaign.slug}
                   isGive={isGive}
                   isPublicLiveOrEnded={isPublicLiveOrEnded}
-                  galleryCount={galleryPhotos.length}
                   rewardTiersCount={tiers.length}
                   people={people}
                   loaders={loaders}
@@ -1013,83 +992,17 @@ export default async function CampaignPage({
                     </EmptyState>
                   )}
                 </div>
+                {galleryItems.length > 0 && (
+                  <div className="mt-8">
+                    <CampaignGallery photos={galleryItems} campaignTitle={campaign.title} preview={preview} />
+                  </div>
+                )}
+                {isPublicLiveOrEnded && !ownCampaign && (
+                  <div className="mt-8 border-t border-border pt-4 print:hidden">
+                    <ReportCampaign campaignId={campaign.id} slug={campaign.slug} signedIn={!!session} />
+                  </div>
+                )}
               </section>
-
-              <CampaignGallery photos={galleryItems} campaignTitle={campaign.title} preview={preview} />
-
-              {canDonate && (
-                <section id="ung-ho" aria-labelledby="donate-heading" className="max-w-[640px] scroll-mt-24">
-                  <h2 id="donate-heading" className="text-h2">
-                    Ủng hộ chiến dịch
-                  </h2>
-                  <p className="mt-2 text-sm text-muted">
-                    Góp từ {formatVnd(campaign.min_contribution)}. Tiền chuyển thẳng vào tài khoản nhận của chiến dịch.
-                  </p>
-                  <div className="mt-6 card p-4 sm:p-6">
-                    <DonateForm
-                      campaignId={campaign.id}
-                      defaultName={session?.user.name ?? ""}
-                      signedIn={!!session}
-                      ambassadorRef={validAmbassadorRef}
-                      ambassadorDisplayName={activeAmbassadorRef?.display_name ?? null}
-                      minAmount={campaign.min_contribution}
-                      defaultAmount={prefilledDonateAmount}
-                      activeSponsorMatch={donateSponsorMatch}
-                      milestones={donateMilestones}
-                      raised={totals ? raised : null}
-                    />
-                  </div>
-                </section>
-              )}
-
-              {monthlyOpen && (
-                <section id="hang-thang" aria-labelledby="monthly-heading" className="max-w-[640px] scroll-mt-24">
-                  <h2 id="monthly-heading" className="text-h2">
-                    Ủng hộ hằng tháng
-                  </h2>
-                  <p className="mt-2 max-w-[68ch] text-sm text-muted">
-                    Chọn số tiền và một ngày trong tháng. Mỗi tháng vào ngày đó, Give nhắc bạn kèm mã ủng hộ và mã QR
-                    mới để bạn tự chuyển khoản. Give không tự trừ tiền: tháng nào bạn không chuyển cũng không sao, và
-                    bạn dừng được bất cứ lúc nào. Lời nhắc tự dừng khi chiến dịch kết thúc (
-                    {formatDate(campaign.ends_at)}).
-                  </p>
-                  <div className="mt-6 card p-4 sm:p-6">
-                    {session ? (
-                      <MonthlyForm campaignId={campaign.id} defaultName={session.user.name ?? ""} />
-                    ) : (
-                      <div className="space-y-3">
-                        <p className="text-fg">Cần đăng nhập để Give gửi lời nhắc và mã ủng hộ cho bạn mỗi tháng.</p>
-                        <a href={loginHref} className={buttonClass({ variant: "secondary", size: "lg", full: true })}>
-                          Đăng nhập để ủng hộ hằng tháng
-                        </a>
-                      </div>
-                    )}
-                  </div>
-                </section>
-              )}
-
-              {milestones.length > 0 &&
-                (isPublicLiveOrEnded ? (
-                  <Suspense fallback={<MilestonesSkeleton />}>
-                    <CampaignMilestonesRollupSection
-                      slug={campaign.slug}
-                      milestones={milestones}
-                      raisedAmount={!totals ? null : raised}
-                      loaders={loaders}
-                    />
-                  </Suspense>
-                ) : (
-                  <section aria-labelledby="milestones-heading">
-                    <h2 id="milestones-heading" className="text-h2">
-                      Các mốc mục tiêu
-                    </h2>
-                    <MilestoneList milestones={milestones} raisedAmount={null} preview={true} />
-                  </section>
-                ))}
-
-              <Suspense fallback={<FaqSectionSkeleton />}>
-                <CampaignFaqSection preview={preview} halted={halted} loaders={loaders} />
-              </Suspense>
             </div>
 
             <div className="min-w-0 space-y-12 max-lg:order-6 lg:col-span-8 lg:row-start-4 lg:pt-6">
@@ -1101,11 +1014,6 @@ export default async function CampaignPage({
               {isPublicLiveOrEnded && (
                 <Suspense fallback={<StatementPreviewSkeleton />}>
                   <CampaignStatementPreviewSection slug={campaign.slug} totals={totals} loaders={loaders} />
-                </Suspense>
-              )}
-              {!preview && (
-                <Suspense fallback={<CommunityExtrasSkeleton />}>
-                  <CampaignCommunityExtrasSection isPublicLiveOrEnded={isPublicLiveOrEnded} loaders={loaders} />
                 </Suspense>
               )}
 
@@ -1121,49 +1029,177 @@ export default async function CampaignPage({
                 />
               </Suspense>
 
-              {isPublicLiveOrEnded && (
-                <Suspense fallback={<WishesWallSkeleton />}>
-                  <CampaignWishesSection
-                    slug={campaign.slug}
-                    wishesPage={wishesPage}
-                    signedIn={!!session}
-                    loginHref={loginHref}
-                    ownCampaign={ownCampaign}
-                    requestedShowHiddenWishes={requestedShowHiddenWishes}
-                    loaders={loaders}
-                  />
-                </Suspense>
-              )}
+              <div className="space-y-4">
+                {milestones.length > 0 &&
+                  (isPublicLiveOrEnded ? (
+                    <Suspense fallback={<MilestonesSkeleton />}>
+                      <CampaignMilestonesRollupSection
+                        slug={campaign.slug}
+                        milestones={milestones}
+                        raisedAmount={!totals ? null : raised}
+                        loaders={loaders}
+                      />
+                    </Suspense>
+                  ) : (
+                    <CampaignDisclosure slot="milestones" title="Các mốc mục tiêu" count={milestones.length}>
+                      <section aria-labelledby="milestones-heading">
+                        <h2 id="milestones-heading" className="sr-only">
+                          Các mốc mục tiêu
+                        </h2>
+                        <MilestoneList milestones={milestones} raisedAmount={null} preview={true} />
+                      </section>
+                    </CampaignDisclosure>
+                  ))}
 
-              {isPublicLiveOrEnded && (
-                <Suspense fallback={<CommentsSectionSkeleton />}>
-                  <CampaignCommentsSection
-                    campaignId={campaign.id}
-                    slug={campaign.slug}
-                    commentsPage={commentsPage}
-                    signedIn={!!session}
-                    ownCampaign={ownCampaign}
-                    requestedShowHidden={requestedShowHidden}
-                    loaders={loaders}
-                  />
+                <Suspense fallback={<FaqSectionSkeleton />}>
+                  <CampaignFaqSection preview={preview} halted={halted} loaders={loaders} />
                 </Suspense>
-              )}
+
+                {isPublicLiveOrEnded && (
+                  <Suspense fallback={<WishesWallSkeleton />}>
+                    <CampaignWishesSection
+                      slug={campaign.slug}
+                      wishesPage={wishesPage}
+                      signedIn={!!session}
+                      loginHref={loginHref}
+                      ownCampaign={ownCampaign}
+                      requestedShowHiddenWishes={requestedShowHiddenWishes}
+                      loaders={loaders}
+                    />
+                  </Suspense>
+                )}
+
+                {isPublicLiveOrEnded && (
+                  <Suspense fallback={<CommentsSectionSkeleton />}>
+                    <CampaignCommentsSection
+                      campaignId={campaign.id}
+                      slug={campaign.slug}
+                      commentsPage={commentsPage}
+                      signedIn={!!session}
+                      ownCampaign={ownCampaign}
+                      requestedShowHidden={requestedShowHidden}
+                      loaders={loaders}
+                    />
+                  </Suspense>
+                )}
+
+                {!preview && (
+                  <Suspense fallback={<CommunityExtrasSkeleton />}>
+                    <CampaignCommunityExtrasSection isPublicLiveOrEnded={isPublicLiveOrEnded} loaders={loaders} />
+                  </Suspense>
+                )}
+
+                {canDonate && (
+                  <section
+                    id="ung-ho"
+                    aria-labelledby="donate-heading"
+                    className="max-w-[640px] scroll-mt-24 print:hidden"
+                  >
+                    <h2 id="donate-heading" className="sr-only">
+                      Ủng hộ chiến dịch
+                    </h2>
+                    <CampaignDisclosure
+                      slot="donate-fallback"
+                      title="Ủng hộ trực tiếp trên trang"
+                      defaultOpen={Boolean(prefilledDonateAmount)}
+                    >
+                      <p className="mb-4 text-sm text-muted">
+                        Góp từ {formatVnd(campaign.min_contribution)}. Tiền chuyển thẳng vào tài khoản nhận của chiến
+                        dịch.
+                      </p>
+                      <DonateForm
+                        campaignId={campaign.id}
+                        defaultName={session?.user.name ?? ""}
+                        signedIn={!!session}
+                        ambassadorRef={validAmbassadorRef}
+                        ambassadorDisplayName={activeAmbassadorRef?.display_name ?? null}
+                        minAmount={campaign.min_contribution}
+                        defaultAmount={prefilledDonateAmount}
+                        activeSponsorMatch={donateSponsorMatch}
+                        milestones={donateMilestones}
+                        raised={totals ? raised : null}
+                      />
+                      {monthlyOpen && (
+                        <div id="hang-thang" className="mt-8 scroll-mt-24 border-t border-border pt-6">
+                          <h3 className="text-h3 text-fg">Ủng hộ hằng tháng</h3>
+                          <p className="mt-2 max-w-[68ch] text-sm text-muted">
+                            {MONTHLY_PLAIN_COPY} Lời nhắc tự dừng khi chiến dịch kết thúc (
+                            {formatDate(campaign.ends_at)}).
+                          </p>
+                          <div className="mt-4">
+                            {session ? (
+                              <MonthlyForm campaignId={campaign.id} defaultName={session.user.name ?? ""} />
+                            ) : (
+                              <div className="space-y-3">
+                                <p className="text-fg">
+                                  Cần đăng nhập để Give gửi lời nhắc và mã ủng hộ cho bạn mỗi tháng.
+                                </p>
+                                <a
+                                  href={loginHref}
+                                  className={buttonClass({ variant: "secondary", size: "lg", full: true })}
+                                >
+                                  Đăng nhập để ủng hộ hằng tháng
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </CampaignDisclosure>
+                  </section>
+                )}
+              </div>
             </div>
           </div>
         </div>
 
+        {canDonate && (
+          <DonateSheet
+            campaignTitle={campaign.title}
+            minContributionLabel={formatVnd(campaign.min_contribution)}
+            monthlyEndDateLabel={monthlyOpen && campaign.ends_at ? formatDate(campaign.ends_at) : null}
+            oneTimeForm={
+              <DonateForm
+                campaignId={campaign.id}
+                defaultName={session?.user.name ?? ""}
+                signedIn={!!session}
+                ambassadorRef={validAmbassadorRef}
+                ambassadorDisplayName={activeAmbassadorRef?.display_name ?? null}
+                minAmount={campaign.min_contribution}
+                defaultAmount={prefilledDonateAmount}
+                activeSponsorMatch={donateSponsorMatch}
+                milestones={donateMilestones}
+                raised={totals ? raised : null}
+                idPrefix="sheet-"
+              />
+            }
+            monthlyForm={
+              monthlyOpen ? (
+                session ? (
+                  <MonthlyForm campaignId={campaign.id} defaultName={session.user.name ?? ""} idPrefix="sheet-" />
+                ) : (
+                  <div className="space-y-3">
+                    <p className="text-fg">Cần đăng nhập để Give gửi lời nhắc và mã ủng hộ cho bạn mỗi tháng.</p>
+                    <a href={loginHref} className={buttonClass({ variant: "secondary", size: "lg", full: true })}>
+                      Đăng nhập để ủng hộ hằng tháng
+                    </a>
+                  </div>
+                )
+              ) : undefined
+            }
+          />
+        )}
+
         {(canDonate || canPledge) && (
           <MobileActionBar>
-            <ShareButtons
-              path={`/chien-dich/${campaign.slug}`}
-              title={campaign.title}
-              origin={origin}
-              campaignId={campaign.id}
-              compact
-            />
-            <ButtonLink href={canDonate ? "#ung-ho" : pledgePath} size="lg" className="min-w-0 flex-1">
-              {ctaLabel}
-            </ButtonLink>
+            <CampaignShareSheetTrigger />
+            {canDonate ? (
+              <DonateSheetTrigger href="#ung-ho" label={ctaLabel} size="lg" className="min-w-0 flex-1" />
+            ) : (
+              <ButtonLink href={pledgePath} size="lg" className="min-w-0 flex-1">
+                {ctaLabel}
+              </ButtonLink>
+            )}
           </MobileActionBar>
         )}
       </article>

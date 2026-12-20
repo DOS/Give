@@ -24,28 +24,39 @@ export function MonthlyForm({
   campaignId,
   defaultName,
   defaultDay = defaultPlanDay(),
+  idPrefix = "",
 }: {
   campaignId: string
   defaultName: string
   defaultDay?: number
+  idPrefix?: string
 }) {
+  const amountId = `${idPrefix}monthly-amount`
+  const dayId = `${idPrefix}monthly-day`
+  const dayInfoId = `${idPrefix}monthly-day-info`
+  const nameId = `${idPrefix}monthly-name`
+  const anonId = `${idPrefix}monthly-anonymous`
+  const anonHintId = `${idPrefix}monthly-anonymous-hint`
+  const messageId = `${idPrefix}monthly-message`
+  const messageInfoId = `${idPrefix}monthly-message-info`
+
   return (
     <ActionForm action={startMonthlyPlan.bind(null, campaignId)} className="space-y-6">
       <VndAmountField
-        id="monthly-amount"
+        id={amountId}
         label="Số tiền mỗi tháng (đồng)"
         presetGroupLabel="Chọn nhanh số tiền mỗi tháng"
         minAmount={PLAN_MIN_AMOUNT}
         maxAmount={PLAN_MAX_AMOUNT}
       />
       <Field
-        htmlFor="monthly-day"
+        htmlFor={dayId}
         label="Ngày nhắc hằng tháng"
         info="Từ ngày 1 đến 28, để tháng nào cũng có ngày đó."
-        infoId="monthly-day-info"
+        infoId={dayInfoId}
         infoLabel="Giải thích cách chọn ngày nhắc ủng hộ hằng tháng"
       >
-        <select id="monthly-day" name="day_of_month" defaultValue={String(defaultDay)} className="field">
+        <select id={dayId} name="day_of_month" defaultValue={String(defaultDay)} className="field">
           {DAYS.map((day) => (
             <option key={day} value={day}>
               Ngày {day}
@@ -53,9 +64,9 @@ export function MonthlyForm({
           ))}
         </select>
       </Field>
-      <Field htmlFor="monthly-name" label="Tên hiển thị">
+      <Field htmlFor={nameId} label="Tên hiển thị">
         <input
-          id="monthly-name"
+          id={nameId}
           name="public_name"
           maxLength={80}
           defaultValue={defaultName}
@@ -64,29 +75,29 @@ export function MonthlyForm({
         />
       </Field>
       <div className="flex min-h-11 items-center gap-1.5">
-        <label htmlFor="monthly-anonymous" className="inline-flex min-h-11 cursor-pointer items-center gap-3 py-2">
+        <label htmlFor={anonId} className="inline-flex min-h-11 cursor-pointer items-center gap-3 py-2">
           <input
-            id="monthly-anonymous"
+            id={anonId}
             type="checkbox"
             name="anonymous"
-            aria-describedby="monthly-anonymous-hint"
+            aria-describedby={anonHintId}
             className="size-5 shrink-0 accent-primary"
           />
           <span className="font-medium text-fg">Ủng hộ ẩn danh</span>
         </label>
-        <InfoTip id="monthly-anonymous-hint" label="Lưu ý về quyền riêng tư khi ủng hộ hằng tháng ẩn danh">
+        <InfoTip id={anonHintId} label="Lưu ý về quyền riêng tư khi ủng hộ hằng tháng ẩn danh">
           {PLAN_ANONYMITY_WARNING}
         </InfoTip>
       </div>
       <Field
-        htmlFor="monthly-message"
+        htmlFor={messageId}
         label="Lời nhắn (không bắt buộc)"
         info="Hiển thị công khai trên Tường lời chúc sau khi khoản ủng hộ hằng tháng được chuyển khoản và khớp sao kê (tối đa 500 ký tự)."
-        infoId="monthly-message-info"
+        infoId={messageInfoId}
         infoLabel="Giải thích hiển thị lời nhắn ủng hộ hằng tháng"
       >
         <textarea
-          id="monthly-message"
+          id={messageId}
           name="message"
           rows={3}
           maxLength={500}
