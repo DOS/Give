@@ -132,6 +132,8 @@ function resolveFindingDotColor(severity: SignalSeverity): string {
   switch (severity) {
     case "pass":
       return DARK_PALETTE.primary
+    case "info":
+      return DARK_PALETTE.muted
     case "warn":
       return DARK_PALETTE.warning
     case "flag":
@@ -393,8 +395,10 @@ function severityRank(severity: SignalSeverity): number {
       return 0
     case "warn":
       return 1
-    case "pass":
+    case "info":
       return 2
+    case "pass":
+      return 3
   }
 }
 

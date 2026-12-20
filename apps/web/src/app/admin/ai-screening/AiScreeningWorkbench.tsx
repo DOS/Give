@@ -11,12 +11,15 @@ import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Field } from "@/components/ui/Field"
 import {
+  DOSAFE_ORGANIZATION_VERDICT_NOTE_VI,
   dosafeBankCodeFromBin,
+  dosafeVerdictBadgeTone,
+  formatDosafeEntityTypeVi,
+  formatDosafeVerdictLabelVi,
   PILLAR_LABELS_VI,
   RISK_LEVEL_LABELS_VI,
   SCREENING_DISCLAIMER_VI,
   SCREENING_PILLARS,
-  type DosafeEntityVerdict,
   type RiskLevel,
   type RiskSignal,
   type ScreeningReport,
@@ -51,12 +54,14 @@ const RISK_TONE: Record<RiskLevel, BadgeTone> = {
 
 const SEVERITY_TONE: Record<SignalSeverity, BadgeTone> = {
   pass: "brand",
+  info: "neutral",
   warn: "warning",
   flag: "danger",
 }
 
 const SEVERITY_LABEL_VI: Record<SignalSeverity, string> = {
   pass: "Đạt",
+  info: "Thông tin",
   warn: "Lưu ý",
   flag: "Cảnh báo",
 }
@@ -82,14 +87,6 @@ const AI_STATUS_LABEL_VI: Record<ScreeningReport["ai"]["status"], string> = {
   skipped: "AI: bỏ qua",
   timeout: "AI: quá thời gian chờ",
   error: "AI: tạm thời không khả dụng",
-}
-
-const DOSAFE_RISK_TONE: Record<DosafeEntityVerdict["riskLevel"], BadgeTone> = {
-  safe: "brand",
-  low: "brand",
-  medium: "warning",
-  high: "danger",
-  critical: "danger",
 }
 
 const TAB_ORDER: readonly AdminScreeningTab[] = ["queue", "lookup", "assistant"] as const
@@ -214,29 +211,36 @@ function ScreeningReportPanel({
             Đối chiếu thực thể DOSafe ({report.dosafe.verdicts.length})
           </h5>
           <ul className="divide-y divide-border rounded-md bg-surface px-4">
-            {report.dosafe.verdicts.map((verdict, index) => (
-              <li
-                key={`${verdict.entityType}-${verdict.entityIdMasked}-${index}`}
-                className="flex flex-wrap items-start justify-between gap-3 py-3 text-sm"
-              >
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-fg">{verdict.entityType}</span>
-                    <span className="text-fg tabular-nums">{verdict.entityIdMasked}</span>
-                    <Badge tone={DOSAFE_RISK_TONE[verdict.riskLevel]}>
-                      {verdict.flagged ? "Có cờ cảnh báo" : verdict.riskLevel}
-                    </Badge>
-                    {verdict.clusterLinked && <Badge tone="danger">Liên kết cụm lừa đảo</Badge>}
+            {report.dosafe.verdicts.map((verdict, index) => {
+              const isOrganization = verdict.entityType.trim().toLowerCase() === "organization"
+              return (
+                <li
+                  key={`${verdict.entityType}-${verdict.entityIdMasked}-${index}`}
+                  className="flex flex-wrap items-start justify-between gap-3 py-3 text-sm"
+                  data-dosafe-verdict={verdict.entityType}
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-fg">{formatDosafeEntityTypeVi(verdict.entityType)}</span>
+                      <span className="text-fg tabular-nums">{verdict.entityIdMasked}</span>
+                      <Badge tone={dosafeVerdictBadgeTone(verdict)} data-dosafe-verdict-badge>
+                        {formatDosafeVerdictLabelVi(verdict)}
+                      </Badge>
+                      {verdict.clusterLinked && <Badge tone="danger">Liên kết cụm lừa đảo</Badge>}
+                    </div>
+                    {isOrganization && <p className="text-muted">{DOSAFE_ORGANIZATION_VERDICT_NOTE_VI}</p>}
+                    {verdict.summary && <p className="text-fg">{verdict.summary}</p>}
+                    {verdict.categories.length > 0 && (
+                      <p className="text-muted">Phân loại: {verdict.categories.join(", ")}</p>
+                    )}
+                    {verdict.signals.length > 0 && (
+                      <p className="text-muted">Tín hiệu: {verdict.signals.join(" · ")}</p>
+                    )}
                   </div>
-                  {verdict.summary && <p className="text-fg">{verdict.summary}</p>}
-                  {verdict.categories.length > 0 && (
-                    <p className="text-muted">Phân loại: {verdict.categories.join(", ")}</p>
-                  )}
-                  {verdict.signals.length > 0 && <p className="text-muted">Tín hiệu: {verdict.signals.join(" · ")}</p>}
-                </div>
-                <span className="shrink-0 font-semibold text-fg tabular-nums">{verdict.riskScore}/100</span>
-              </li>
-            ))}
+                  <span className="shrink-0 font-semibold text-fg tabular-nums">{verdict.riskScore}/100</span>
+                </li>
+              )
+            })}
           </ul>
         </div>
       )}

@@ -10,7 +10,7 @@
 
 export type ScreeningSurface = "public" | "organizer" | "admin"
 export type RiskLevel = "low" | "medium" | "high" | "critical"
-export type SignalSeverity = "pass" | "warn" | "flag"
+export type SignalSeverity = "pass" | "info" | "warn" | "flag"
 export type ScreeningPillar = "phone" | "bank_account" | "organizer" | "campaign_content"
 
 export interface RiskSignal {
@@ -126,6 +126,65 @@ export const TRUST_LABELS_VI: Record<RiskLevel, string> = {
   medium: "Cần xác minh bổ sung",
   high: "Có dấu hiệu rủi ro cao",
   critical: "Phát hiện tín hiệu cảnh báo nghiêm trọng",
+}
+
+export const DOSAFE_RISK_LEVEL_LABELS_VI: Readonly<Record<DosafeEntityVerdict["riskLevel"], string>> = {
+  safe: "Chưa thấy cảnh báo",
+  low: "Rủi ro thấp",
+  medium: "Rủi ro trung bình",
+  high: "Rủi ro cao",
+  critical: "Rủi ro rất cao",
+}
+
+export const DOSAFE_FLAGGED_LABEL_VI = "Có cờ cảnh báo"
+
+export const DOSAFE_ENTITY_TYPE_LABELS_VI: Readonly<Record<string, string>> = {
+  phone: "Số điện thoại",
+  domain: "Tên miền",
+  bank_account: "Tài khoản ngân hàng",
+  organization: "Tên tổ chức (nhập tay)",
+  url: "Liên kết",
+  email: "Email",
+  facebook: "Facebook",
+  telegram: "Telegram",
+}
+
+export const DOSAFE_ORGANIZATION_VERDICT_NOTE_VI =
+  "Chỉ quét trùng tên trong kho cảnh báo lừa đảo — không thay thế xác minh MST / giấy phép pháp nhân."
+
+/** Maps a raw DOSafe entity type to its localized Vietnamese label. */
+export function formatDosafeEntityTypeVi(entityType: string): string {
+  const normalized = entityType.trim().toLowerCase()
+  return DOSAFE_ENTITY_TYPE_LABELS_VI[normalized] ?? entityType
+}
+
+/** Maps a DOSafe entity verdict to its honest Vietnamese badge label. */
+export function formatDosafeVerdictLabelVi(verdict: Pick<DosafeEntityVerdict, "flagged" | "riskLevel">): string {
+  if (verdict.flagged) return DOSAFE_FLAGGED_LABEL_VI
+  return DOSAFE_RISK_LEVEL_LABELS_VI[verdict.riskLevel] ?? verdict.riskLevel
+}
+
+/**
+ * Maps a DOSafe entity verdict to a semantic badge tone.
+ *
+ * Non-flagged `safe` / `low` verdicts ALWAYS use `"neutral"` (never green `"brand"`)
+ * because DOSafe is a scam-blacklist lookup, not a legal-entity verification check.
+ */
+export function dosafeVerdictBadgeTone(
+  verdict: Pick<DosafeEntityVerdict, "flagged" | "riskLevel">
+): "neutral" | "warning" | "danger" {
+  if (verdict.flagged) return "danger"
+  switch (verdict.riskLevel) {
+    case "high":
+    case "critical":
+      return "danger"
+    case "medium":
+      return "warning"
+    case "safe":
+    case "low":
+    default:
+      return "neutral"
+  }
 }
 
 /**

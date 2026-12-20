@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { SCREENING_DEMO_PRESETS, SCREENING_DISCLAIMER_VI } from "@/lib/ai-screening/types"
 
 import type { DosClawTurnResult } from "./dosclaw-client"
-import { DOSAFE_MAX_CALLS_PER_SCREENING, runTrustScreening } from "./screening-engine"
+import { DOSAFE_MAX_CALLS_PER_SCREENING, isScreenableFreeTextOrgName, runTrustScreening } from "./screening-engine"
 
 const TEST_P256_PRIVATE_PEM = generateKeyPairSync("ec", { namedCurve: "prime256v1" })
   .privateKey.export({ type: "pkcs8", format: "pem" })
@@ -181,5 +181,89 @@ describe("screening-engine", () => {
     expect(report.ai.decree93Gaps).toEqual(["Thiếu giấy xác nhận chính quyền địa phương"])
     expect(report.signals.some((s) => s.source === "ai")).toBe(true)
     expect(report.signals.some((s) => s.id === "bank-dosafe-flagged")).toBe(true)
+  })
+
+  it("filters out short or single-token acronym free-text org names via isScreenableFreeTextOrgName (DOS/Give#1009)", () => {
+    expect(isScreenableFreeTextOrgName(undefined)).toBe(false)
+    expect(isScreenableFreeTextOrgName("")).toBe(false)
+    expect(isScreenableFreeTextOrgName("   ")).toBe(false)
+    expect(isScreenableFreeTextOrgName("DOS")).toBe(false)
+    expect(isScreenableFreeTextOrgName("ABC")).toBe(false)
+    expect(isScreenableFreeTextOrgName("D.O.S.")).toBe(false)
+    expect(isScreenableFreeTextOrgName("A B C")).toBe(false)
+    expect(isScreenableFreeTextOrgName("Quỹ A")).toBe(false)
+    expect(isScreenableFreeTextOrgName("UNICEF")).toBe(false)
+    expect(isScreenableFreeTextOrgName("GiveVN")).toBe(false)
+    expect(isScreenableFreeTextOrgName("123456")).toBe(false)
+    expect(isScreenableFreeTextOrgName("123 456")).toBe(false)
+
+    expect(isScreenableFreeTextOrgName("Công ty TNHH DOS")).toBe(true)
+    expect(isScreenableFreeTextOrgName("Quỹ Từ thiện XYZ")).toBe(true)
+    expect(isScreenableFreeTextOrgName("Quỹ Ánh Sáng")).toBe(true)
+    expect(isScreenableFreeTextOrgName("Vietcombank")).toBe(true)
+  })
+
+  it("skips noisy short organization lookups like 'DOS' while still screening specific org names (DOS/Give#1009)", async () => {
+    const calledEntities: Array<{ entityType?: string; entityId?: string }> = []
+    const mockFetch = vi.fn<typeof fetch>().mockImplementation(async (_url, init) => {
+      const payload = JSON.parse(String(init?.body ?? "{}")) as { entityType?: string; entityId?: string }
+      calledEntities.push(payload)
+      return new Response(
+        JSON.stringify({
+          entityType: payload.entityType ?? "organization",
+          entityId: payload.entityId ?? "",
+          riskScore: 15,
+          riskLevel: "safe",
+          flagged: false,
+          categories: [],
+          sources: ["dosafe"],
+          signals: [],
+          clusterLinked: false,
+        }),
+        { status: 200 }
+      )
+    })
+
+    // 1. Short acronym "DOS" alone -> zero DOSafe organization calls
+    const shortReport = await runTrustScreening(
+      {
+        surface: "admin",
+        organizerName: "DOS",
+        organizerKind: "organization",
+        organizerVerificationStatus: "unverified",
+      },
+      { dosafeOptions: { fetchImpl: mockFetch }, skipAiAudit: true }
+    )
+    expect(calledEntities).toHaveLength(0)
+    expect(shortReport.dosafe.status).toBe("skipped")
+    expect(shortReport.dosafe.verdicts).toHaveLength(0)
+
+    // 2. Short legal name "DOS" + specific display name "Công ty TNHH DOS" -> screens specific name
+    const fallbackReport = await runTrustScreening(
+      {
+        surface: "admin",
+        organizerLegalName: "DOS",
+        organizerName: "Công ty TNHH DOS",
+        organizerKind: "organization",
+        organizerVerificationStatus: "unverified",
+      },
+      { dosafeOptions: { fetchImpl: mockFetch }, skipAiAudit: true }
+    )
+    expect(calledEntities).toEqual([{ entityType: "organization", entityId: "Công ty TNHH DOS", skipWebSearch: false }])
+    expect(fallbackReport.dosafe.status).toBe("ok")
+    expect(fallbackReport.dosafe.verdicts).toHaveLength(1)
+
+    // 3. Specific legal name "Quỹ Từ thiện XYZ" -> screened normally
+    calledEntities.length = 0
+    await runTrustScreening(
+      {
+        surface: "admin",
+        organizerLegalName: "Quỹ Từ thiện XYZ",
+        organizerKind: "organization",
+        organizerVerificationStatus: "verified",
+      },
+      { dosafeOptions: { fetchImpl: mockFetch }, skipAiAudit: true }
+    )
+    expect(calledEntities).toEqual([{ entityType: "organization", entityId: "Quỹ Từ thiện XYZ", skipWebSearch: false }])
   })
 })

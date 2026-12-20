@@ -5,7 +5,7 @@ import { useState, useTransition } from "react"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { Button, buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
-import { AlertCircleIcon, CheckIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { AlertCircleIcon, CheckIcon, InfoIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import {
   PILLAR_LABELS_VI,
@@ -56,7 +56,7 @@ function jumpTargetForSignal(
   signal: RiskSignal,
   scope: OrganizerPrecheckScope
 ): { href: string; label: string } | null {
-  if (signal.severity === "pass") return null
+  if (signal.severity === "pass" || signal.severity === "info") return null
   if (signal.id.startsWith("content-goal-milestone") || signal.id === "content-high-goal-no-milestones") {
     return { href: "#milestones", label: "Xem các mốc" }
   }
@@ -292,7 +292,13 @@ export function AiPrecheckCard({
 
 function SignalRow({ signal, scope }: { signal: RiskSignal; scope: OrganizerPrecheckScope }) {
   const statusLabel =
-    signal.severity === "pass" ? "Đạt" : signal.severity === "flag" ? "Cảnh báo cần xử lý" : "Lưu ý nên bổ sung"
+    signal.severity === "pass"
+      ? "Đạt"
+      : signal.severity === "info"
+        ? "Thông tin"
+        : signal.severity === "flag"
+          ? "Cảnh báo cần xử lý"
+          : "Lưu ý nên bổ sung"
   const jump = jumpTargetForSignal(signal, scope)
 
   return (
@@ -303,13 +309,17 @@ function SignalRow({ signal, scope }: { signal: RiskSignal; scope: OrganizerPrec
           className={
             signal.severity === "pass"
               ? "mt-0.5 flex size-5 shrink-0 items-center justify-center text-primary"
-              : signal.severity === "flag"
-                ? "mt-0.5 flex size-5 shrink-0 items-center justify-center text-danger"
-                : "mt-0.5 flex size-5 shrink-0 items-center justify-center text-warning"
+              : signal.severity === "info"
+                ? "mt-0.5 flex size-5 shrink-0 items-center justify-center text-muted"
+                : signal.severity === "flag"
+                  ? "mt-0.5 flex size-5 shrink-0 items-center justify-center text-danger"
+                  : "mt-0.5 flex size-5 shrink-0 items-center justify-center text-warning"
           }
         >
           {signal.severity === "pass" ? (
             <CheckIcon width={20} height={20} />
+          ) : signal.severity === "info" ? (
+            <InfoIcon width={20} height={20} />
           ) : (
             <AlertCircleIcon width={20} height={20} />
           )}

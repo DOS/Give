@@ -47,7 +47,8 @@ const RISK_TONE: Readonly<Record<RiskLevel, BadgeTone>> = {
 const SEVERITY_PRIORITY: Readonly<Record<SignalSeverity, number>> = {
   flag: 0,
   warn: 1,
-  pass: 2,
+  info: 2,
+  pass: 3,
 }
 
 const MAX_TITLE_CHARS = 160

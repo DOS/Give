@@ -174,6 +174,78 @@ describe("organizer-layer", () => {
     expect(summary.signals.some((s) => s.id === "organizer-db-frequent-swaps")).toBe(true)
     expect(summary.signals.some((s) => s.id === "organizer-statement-stale")).toBe(true)
   })
+
+  it("emits neutral info signal for unverified organizations and reserves pass signal for verified ones (DOS/Give#1009)", () => {
+    const emptyOrgDb = emptyDbCrossCheckResult(true).organizer
+
+    const unverified = evaluateOrganizerLayer(
+      {
+        surface: "admin",
+        organizerName: "Công ty TNHH DOS",
+        organizerKind: "organization",
+        organizerVerificationStatus: "unverified",
+      },
+      emptyOrgDb,
+      [
+        {
+          entityType: "organization",
+          entityIdMasked: "Công ty TNHH DOS",
+          riskScore: 15,
+          riskLevel: "safe",
+          flagged: false,
+          categories: [],
+          sources: ["dosafe"],
+          signals: [],
+          clusterLinked: false,
+        },
+      ]
+    )
+
+    const unverifiedKindSignal = unverified.signals.find((s) => s.id === "organizer-kind-organization-unverified")
+    expect(unverifiedKindSignal).toBeDefined()
+    expect(unverifiedKindSignal?.severity).toBe("info")
+    expect(unverifiedKindSignal?.titleVi).toBe(
+      "Hồ sơ khai báo tư cách tổ chức — cần đối chiếu MST / giấy phép pháp nhân khi duyệt"
+    )
+    expect(unverified.signals.some((s) => s.id === "organizer-kind-organization")).toBe(false)
+
+    // Clean free-text organization DOSafe verdict is also info (not pass) with localized label
+    const cleanOrgVerdictSignal = unverified.signals.find((s) => s.id === "organizer-dosafe-clean-organization")
+    expect(cleanOrgVerdictSignal?.severity).toBe("info")
+    expect(cleanOrgVerdictSignal?.titleVi).toContain("Tên tổ chức (nhập tay)")
+    expect(cleanOrgVerdictSignal?.detailVi).toContain("không thay thế xác minh MST / giấy phép pháp nhân")
+
+    // Pending organization also gets info (not pass)
+    const pending = evaluateOrganizerLayer(
+      {
+        surface: "admin",
+        organizerName: "Quỹ Từ thiện XYZ",
+        organizerKind: "organization",
+        organizerVerificationStatus: "pending",
+      },
+      emptyOrgDb
+    )
+    expect(
+      pending.signals.some((s) => s.id === "organizer-kind-organization-unverified" && s.severity === "info")
+    ).toBe(true)
+    expect(pending.signals.some((s) => s.id === "organizer-kind-organization")).toBe(false)
+
+    // Verified organization retains the pass legal-entity signal
+    const verified = evaluateOrganizerLayer(
+      {
+        surface: "admin",
+        organizerName: "Quỹ Ánh Sáng",
+        organizerKind: "organization",
+        organizerVerificationStatus: "verified",
+      },
+      emptyOrgDb
+    )
+    const verifiedKindSignal = verified.signals.find((s) => s.id === "organizer-kind-organization")
+    expect(verifiedKindSignal).toBeDefined()
+    expect(verifiedKindSignal?.severity).toBe("pass")
+    expect(verifiedKindSignal?.titleVi).toBe("Đơn vị đứng ra vận động là tổ chức có pháp nhân")
+    expect(verified.signals.some((s) => s.id === "organizer-kind-organization-unverified")).toBe(false)
+  })
 })
 
 describe("content-layer", () => {

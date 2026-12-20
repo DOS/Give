@@ -29,6 +29,41 @@ import { evaluateOrganizerLayer, parseOrganizerSocialTarget } from "./organizer-
 import { evaluatePhoneLayer, normalizeVnPhone } from "./phone-layer"
 
 export const DOSAFE_MAX_CALLS_PER_SCREENING = 5
+const MIN_SCREENABLE_ORG_NAME_CHARS = 6
+const MIN_SINGLE_TOKEN_ORG_NAME_CHARS = 10
+
+/**
+ * Determines whether a free-text organization name is specific enough to query
+ * against DOSafe's `organization` scam-blacklist endpoint.
+ *
+ * Skips short or ambiguous inputs (`< 6` non-whitespace/substantive chars, or a
+ * single short word / all-caps acronym without spaces like `"DOS"` or `"ABC"`)
+ * so screening avoids noisy non-matches that imply false safety.
+ */
+export function isScreenableFreeTextOrgName(raw: string | null | undefined): boolean {
+  if (!raw) return false
+  const trimmed = raw.trim()
+  if (!trimmed) return false
+
+  const compact = trimmed.replace(/\s+/g, "")
+  if (Array.from(compact).length < MIN_SCREENABLE_ORG_NAME_CHARS) return false
+
+  const substantive = trimmed.replace(/[^\p{L}\p{N}]/gu, "")
+  const substantiveLen = Array.from(substantive).length
+  if (substantiveLen < MIN_SCREENABLE_ORG_NAME_CHARS || !/\p{L}/u.test(substantive)) {
+    return false
+  }
+
+  const tokens = trimmed.split(/\s+/).filter(Boolean)
+  if (tokens.length === 1) {
+    const isAllCapsOrDigits = /^[\p{Lu}\p{N}._/-]+$/u.test(trimmed)
+    if (isAllCapsOrDigits || substantiveLen < MIN_SINGLE_TOKEN_ORG_NAME_CHARS) {
+      return false
+    }
+  }
+
+  return true
+}
 
 export interface ScreeningEngineOptions {
   /** Strictly RLS-scoped Supabase client (`dbAs(accessToken)` or `dbAs()`). Never `dbService()`. */
@@ -94,8 +129,9 @@ function buildDosafeTasks(
     })
   }
 
-  const orgName = input.organizerLegalName?.trim() || input.organizerName?.trim()
-  if (orgName && orgName.length >= 3 && tasks.length < DOSAFE_MAX_CALLS_PER_SCREENING) {
+  const candidateOrgNames = [input.organizerLegalName?.trim(), input.organizerName?.trim()]
+  const orgName = candidateOrgNames.find((name): name is string => isScreenableFreeTextOrgName(name))
+  if (orgName && tasks.length < DOSAFE_MAX_CALLS_PER_SCREENING) {
     tasks.push({
       pillar: "organizer",
       run: () => checkDosafeEntity("organization", orgName, opts),
