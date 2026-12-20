@@ -138,22 +138,23 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
               }
               panelClassName="absolute right-0 z-50 mt-2 w-60 card p-2 shadow-float"
             >
-              <Link href="/quan-ly" className={menuLink}>
-                Hồ sơ người tổ chức
-              </Link>
-              <Link href="/quan-ly/chien-dich" className={menuLink}>
-                Chiến dịch của tôi
-              </Link>
               <Link href="/quan-ly/dong-gop" className={menuLink}>
                 Ủng hộ của tôi
               </Link>
               <Link href="/quan-ly/theo-doi" className={menuLink}>
                 Đang theo dõi
               </Link>
-              <Link href="/quan-ly/tai-khoan" className={menuLink}>
-                Tài khoản nhận
+              <hr className="my-1 border-0 border-t border-border" />
+              <Link href="/quan-ly/chien-dich" className={menuLink}>
+                Chiến dịch của tôi
               </Link>
-              <div className="my-1 border-t border-border" />
+              <Link href="/quan-ly/tai-khoan" className={menuLink}>
+                Tài khoản nhận tiền
+              </Link>
+              <Link href="/quan-ly" className={menuLink}>
+                Hồ sơ người tổ chức
+              </Link>
+              <hr className="my-1 border-0 border-t border-border" />
               {logout}
             </Disclosure>
           ) : (
@@ -209,16 +210,6 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
                 {session && (
                   <>
                     <li>
-                      <Link href="/quan-ly" className={menuLink}>
-                        Hồ sơ người tổ chức
-                      </Link>
-                    </li>
-                    <li>
-                      <Link href="/quan-ly/chien-dich" className={menuLink}>
-                        Chiến dịch của tôi
-                      </Link>
-                    </li>
-                    <li>
                       <Link href="/quan-ly/dong-gop" className={menuLink}>
                         Ủng hộ của tôi
                       </Link>
@@ -228,9 +219,20 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
                         Đang theo dõi
                       </Link>
                     </li>
+                    <li aria-hidden="true" className="my-1 border-t border-border" />
+                    <li>
+                      <Link href="/quan-ly/chien-dich" className={menuLink}>
+                        Chiến dịch của tôi
+                      </Link>
+                    </li>
                     <li>
                       <Link href="/quan-ly/tai-khoan" className={menuLink}>
-                        Tài khoản nhận
+                        Tài khoản nhận tiền
+                      </Link>
+                    </li>
+                    <li>
+                      <Link href="/quan-ly" className={menuLink}>
+                        Hồ sơ người tổ chức
                       </Link>
                     </li>
                     <li>
@@ -249,7 +251,7 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
                   </>
                 ) : (
                   <a href="/auth/login" className={buttonClass({ full: true })}>
-                    Đăng nhập bằng DOS.Me
+                    Đăng nhập
                   </a>
                 )}
               </div>

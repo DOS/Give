@@ -11,7 +11,7 @@ import { MoneyRow } from "@/components/ui/Money"
 import type { CardCampaign } from "@/lib/campaigns"
 import { publicCoverUrl } from "@/lib/cover-urls"
 import { daysLeft, formatVnd, progressPercent } from "@/lib/format"
-import { raisedAmount, remainingAmount, statementHref, type MoneyTotals } from "@/lib/statement"
+import { raisedAmount, type MoneyTotals } from "@/lib/statement"
 
 /**
  * The home hero's statement card (DESIGN.md 8): the featured campaign as a
@@ -88,9 +88,7 @@ export function FeaturedReceipt({ campaign, totals }: { campaign: CardCampaign; 
           {isGive ? (
             <>
               <MoneyRow label="Đã nhận" amount={totals?.paid_amount ?? 0} />
-              <MoneyRow label="Đã hoàn lại" amount={totals?.refunded_amount ?? 0} />
               <MoneyRow label="Đã chi" amount={totals?.disbursed_amount ?? 0} />
-              <MoneyRow label="Còn lại" amount={totals ? remainingAmount(totals) : 0} />
             </>
           ) : (
             <>
@@ -111,17 +109,10 @@ export function FeaturedReceipt({ campaign, totals }: { campaign: CardCampaign; 
             {meta.length > 0 && <span>{meta.join(" · ")}</span>}
           </p>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border pt-3">
-          <ButtonLink href={`/chien-dich/${campaign.slug}`} variant="secondary" size="sm">
-            Xem chiến dịch &amp; sao kê
+        <div className="border-t border-border pt-3">
+          <ButtonLink href={`/chien-dich/${campaign.slug}`} variant="secondary" size="sm" full>
+            Xem chiến dịch &amp; sao kê →
           </ButtonLink>
-          <Link
-            href={statementHref(campaign.slug, "all")}
-            aria-label={`Xem sao kê của ${campaign.title}`}
-            className="inline-flex min-h-11 items-center link"
-          >
-            Xem sao kê
-          </Link>
         </div>
       </div>
     </article>

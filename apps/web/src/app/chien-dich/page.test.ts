@@ -717,7 +717,7 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
   })
 
   describe("statement freshness on recently_audited sort (DOS/Give#318)", () => {
-    it("loads verified statement freshness on recently_audited, skips prelaunch rows, and renders 'Sao kê mới nhất: DD/MM/YYYY'", async () => {
+    it("loads verified statement freshness on recently_audited, skips prelaunch rows, and keeps card footers clean without redundant 'Sao kê mới nhất:' text (DOS/Give#318 & #1027)", async () => {
       const id1 = "00000000-0000-4000-8000-000000000001"
       const id2 = "00000000-0000-4000-8000-000000000002"
       const rows = [
@@ -744,7 +744,7 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
       expect(freshnessCall).toBeTruthy()
       expect(op(freshnessCall, "args")?.[0]).toEqual({ p_campaign_ids: [id1] })
       expect(op(freshnessCall, "args")?.[0]).not.toEqual({ p_campaign_ids: [id1, id2] })
-      expect(html).toContain("Sao kê mới nhất: 21/11/2026")
+      expect(html).not.toContain("Sao kê mới nhất:")
     })
   })
 
@@ -932,8 +932,9 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
       expect(card2).not.toBeNull()
       expect(card3).not.toBeNull()
       expect(card1.children).toHaveLength(5)
+      expect(card1.querySelector("[data-card-badges]")?.children).toHaveLength(2)
       expect(card1.querySelector("[data-sponsor-match-badge]")?.textContent).toBe("Đối ứng 1:1")
-      expect(card1.querySelector("[data-realtime-reconcile-badge]")?.textContent).toBe("Đối soát tự động <60 giây")
+      expect(card1.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
       expect(card1.querySelector("button")).toBeNull()
       expect(card2?.querySelector("[data-sponsor-match-badge]")).toBeNull()
       expect(card3?.querySelector("[data-sponsor-match-badge]")).toBeNull()

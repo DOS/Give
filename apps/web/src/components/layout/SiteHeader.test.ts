@@ -32,6 +32,77 @@ describe("SiteHeader account navigation (DOS/Give#337)", () => {
     const signedOutHtml = renderToStaticMarkup(createElement(SiteHeader, { session: null, unread: null }))
     expect(signedOutHtml).not.toContain("/quan-ly/theo-doi")
   })
+
+  it("uses plain 'Đăng nhập' on mobile and orders desktop + mobile account menus donor-first before organizer links (DOS/Give#1027)", () => {
+    const signedOutHtml = renderToStaticMarkup(createElement(SiteHeader, { session: null, unread: null }))
+    expect(signedOutHtml).not.toContain("Đăng nhập bằng DOS.Me")
+    const signedOutDoc = new Window().document
+    signedOutDoc.body.innerHTML = signedOutHtml
+    const loginLinks = [...signedOutDoc.querySelectorAll('a[href="/auth/login"]')]
+    expect(loginLinks).toHaveLength(2)
+    for (const link of loginLinks) {
+      expect(link.textContent.trim()).toBe("Đăng nhập")
+    }
+
+    const signedInHtml = renderToStaticMarkup(
+      createElement(SiteHeader, {
+        session: { user: { id: "u-1", email: "user@dos.me", name: "An" }, accessToken: "jwt" },
+        unread: null,
+      })
+    )
+    const signedInDoc = new Window().document
+    signedInDoc.body.innerHTML = signedInHtml
+
+    const expectedOrder = [
+      { href: "/quan-ly/dong-gop", label: "Ủng hộ của tôi" },
+      { href: "/quan-ly/theo-doi", label: "Đang theo dõi" },
+      { href: "/quan-ly/chien-dich", label: "Chiến dịch của tôi" },
+      { href: "/quan-ly/tai-khoan", label: "Tài khoản nhận tiền" },
+      { href: "/quan-ly", label: "Hồ sơ người tổ chức" },
+    ]
+
+    const desktopActions = [...signedInDoc.querySelector('nav[aria-label="Chính"]')!.children].find((el) =>
+      el.className.includes("lg:flex")
+    )!
+    const desktopAccountLinks = [...desktopActions.querySelectorAll('a[href^="/quan-ly"]')]
+      .filter((a) => a.getAttribute("href") !== "/quan-ly/thong-bao")
+      .map((a) => ({ href: a.getAttribute("href"), label: a.textContent.trim() }))
+    expect(desktopAccountLinks).toEqual(expectedOrder)
+    // Visual divider sits strictly between donor links ("Đang theo dõi") and organizer links ("Chiến dịch của tôi").
+    const desktopMenuChildren = [...desktopActions.querySelector("hr")!.parentElement!.children].map((el) =>
+      el.tagName === "HR" ? "HR" : (el.getAttribute("href") ?? el.tagName)
+    )
+    expect(desktopMenuChildren.slice(0, 6)).toEqual([
+      "/quan-ly/dong-gop",
+      "/quan-ly/theo-doi",
+      "HR",
+      "/quan-ly/chien-dich",
+      "/quan-ly/tai-khoan",
+      "/quan-ly",
+    ])
+
+    const mobileActions = [...signedInDoc.querySelector('nav[aria-label="Chính"]')!.children].find((el) =>
+      el.className.includes("lg:hidden")
+    )!
+    const mobileAccountLinks = [...mobileActions.querySelectorAll('a[href^="/quan-ly"]')]
+      .filter((a) => a.getAttribute("href") !== "/quan-ly/thong-bao")
+      .map((a) => ({ href: a.getAttribute("href"), label: a.textContent.trim() }))
+    expect(mobileAccountLinks).toEqual(expectedOrder)
+    const mobileListItems = [...mobileActions.querySelectorAll("ul > li")].map((li) =>
+      li.getAttribute("aria-hidden") === "true" ? "SEP" : li.querySelector("a")?.getAttribute("href")
+    )
+    expect(mobileListItems).toEqual([
+      "/chien-dich",
+      "/tao-chien-dich",
+      "/quan-ly/dong-gop",
+      "/quan-ly/theo-doi",
+      "SEP",
+      "/quan-ly/chien-dich",
+      "/quan-ly/tai-khoan",
+      "/quan-ly",
+      "/quan-ly/thong-bao",
+    ])
+  })
 })
 
 describe("SiteHeader viewport width & sticky layout contract (DOS/Give#535)", () => {

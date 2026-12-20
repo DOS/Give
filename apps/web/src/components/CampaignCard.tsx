@@ -71,7 +71,7 @@ export function CampaignCard({
   hasImpactReport = false,
   isRealtimeReconciled = false,
   sponsorMatch = null,
-  lastStatementAt = null,
+  lastStatementAt: _lastStatementAt = null,
   viewTransition,
   id,
   className,
@@ -90,8 +90,8 @@ export function CampaignCard({
   /** Shows a compact non-interactive 1:1 corporate sponsor matching badge when an active public match exists (DOS/Give#901). */
   sponsorMatch?: PublicSponsorMatchBadge | null
   /**
-   * Verified bank statement import timestamp from give.public_campaign_statement_freshness
-   * (DOS/Give#318). Strictly suppressed on non-public statuses (including pre-launch `approved`).
+   * Deprecated: card footers no longer render redundant green statement-freshness lines (DOS/Give#1027).
+   * Accepted for backwards compatibility with existing callers.
    */
   lastStatementAt?: string | null
   /**
@@ -113,13 +113,23 @@ export function CampaignCard({
   const prelaunch = campaign.status === "approved"
   const Heading = headingLevel === 2 ? "h2" : "h3"
   const validStartsAt = campaign.starts_at && !Number.isNaN(Date.parse(campaign.starts_at)) ? campaign.starts_at : null
-  const validLastStatementAt =
-    isPublicStatus(campaign.status) && lastStatementAt && !Number.isNaN(Date.parse(lastStatementAt))
-      ? lastStatementAt
-      : null
   const showRealtimeBadge = isPublicStatus(campaign.status) && isRealtimeReconciled
   const showSponsorMatchBadge =
     isGive && campaign.status === "live" && (days === null || days > 0) && Boolean(sponsorMatch?.isActive)
+  // Cap badges at max 2 per card (TypeBadge + at most 1 trust/match badge, DOS/Give#1027).
+  // Priority: prelaunch > Sponsor Match > Impact Report > Realtime (<60s); lower-priority
+  // badges are intentionally suppressed when a higher-priority secondary badge is present.
+  const secondaryBadge = prelaunch ? (
+    <Badge tone="info">Sắp ra mắt</Badge>
+  ) : showSponsorMatchBadge ? (
+    <Badge tone="brand" icon={<SparkIcon width={14} height={14} className="shrink-0" />} data-sponsor-match-badge>
+      {`Đối ứng ${sponsorMatch?.ratioLabel || "1:1"}`}
+    </Badge>
+  ) : hasImpactReport ? (
+    <Badge tone="brand">Có báo cáo tổng kết</Badge>
+  ) : showRealtimeBadge ? (
+    <RealtimeReconcileBadge />
+  ) : null
   const meta = prelaunch
     ? validStartsAt
       ? [`Mở ngày ${formatDate(validStartsAt)}`]
@@ -192,25 +202,12 @@ export function CampaignCard({
       )}
       <div className="flex min-w-0 flex-col">
         <div className="@container/card">
-          <div className={cn("flex flex-wrap items-center gap-2 px-3 pt-3", "@xs/card:px-4 @xs/card:pt-4")}>
+          <div
+            data-card-badges
+            className={cn("flex flex-wrap items-center gap-2 px-3 pt-3", "@xs/card:px-4 @xs/card:pt-4")}
+          >
             <TypeBadge type={campaign.type} />
-            {prelaunch ? (
-              <Badge tone="info">Sắp ra mắt</Badge>
-            ) : (
-              <>
-                {showSponsorMatchBadge && (
-                  <Badge
-                    tone="brand"
-                    icon={<SparkIcon width={14} height={14} className="shrink-0" />}
-                    data-sponsor-match-badge
-                  >
-                    {`Đối ứng ${sponsorMatch?.ratioLabel || "1:1"}`}
-                  </Badge>
-                )}
-                {showRealtimeBadge && <RealtimeReconcileBadge />}
-                {hasImpactReport && <Badge tone="brand">Có báo cáo tổng kết</Badge>}
-              </>
-            )}
+            {secondaryBadge}
           </div>
         </div>
         <Heading className="min-w-0">
@@ -306,11 +303,6 @@ export function CampaignCard({
       <div className="@container/card">
         <div className={cn("px-3 pt-1 pb-3", "@xs/card:px-4 @xs/card:pb-4")}>
           {meta.length > 0 && <p className="text-sm text-muted tabular-nums">{meta.join(" · ")}</p>}
-          {validLastStatementAt && (
-            <p className={cn("text-sm text-primary tabular-nums", meta.length > 0 && "mt-1")}>
-              Sao kê mới nhất: {formatDate(validLastStatementAt)}
-            </p>
-          )}
         </div>
       </div>
     </article>

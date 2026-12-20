@@ -9,7 +9,6 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { discoveryHref, type CampaignType } from "@/lib/campaigns"
-import { ALL_LINKABLE_TINGEE_BANK_BINS } from "@/lib/tingee-public-copy"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
 vi.mock("server-only", () => ({}))
@@ -181,9 +180,6 @@ async function renderHome(params: { login_error?: string } = {}) {
 beforeEach(() => {
   state.calls.length = 0
   setupHome([])
-  vi.stubEnv("TINGEE_CLIENT_ID", "")
-  vi.stubEnv("TINGEE_SECRET_TOKEN", "")
-  vi.stubEnv("TINGEE_ENABLED_BANKS", "")
 })
 
 afterEach(() => {
@@ -191,8 +187,7 @@ afterEach(() => {
 })
 
 describe("HomePage (/, DOS/Give#233)", () => {
-  it("generates runtime-accurate canonical and OpenGraph metadata for Safe Mode, ACB-only, partial, and 15-bank configs (DOS/Give#886)", () => {
-    // Safe Mode (default when Tingee env vars are unset)
+  it("generates plain-Vietnamese canonical and OpenGraph metadata with zero NAPAS/Tingee jargon (DOS/Give#1027)", () => {
     expect(generateMetadata()).toEqual({
       alternates: { canonical: "/" },
       openGraph: {
@@ -201,28 +196,10 @@ describe("HomePage (/, DOS/Give#233)", () => {
         locale: "vi_VN",
         title: "Give – Gây quỹ minh bạch",
         description:
-          "Gây quỹ từ thiện và dự án sáng tạo 0% phí nền tảng, đối soát sao kê công khai cho toàn bộ 47 ngân hàng NAPAS. Một sản phẩm của DOS.",
+          "Gây quỹ từ thiện và dự án sáng tạo 0% phí nền tảng. Tiền đi thẳng vào tài khoản chiến dịch, ai cũng xem được từng đồng sao kê. Một sản phẩm của DOS.",
         url: "/",
       },
     })
-
-    // Prod default (ACB only, 1 bank)
-    vi.stubEnv("TINGEE_CLIENT_ID", "client_prod")
-    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret_prod")
-    vi.stubEnv("TINGEE_ENABLED_BANKS", "")
-    const acbMeta = generateMetadata()
-    expect(acbMeta.openGraph?.description).toContain("dưới 60 giây cho ngân hàng ACB")
-    expect(acbMeta.openGraph?.description).not.toContain("15 ngân hàng")
-
-    // Partial rollout (2 banks)
-    vi.stubEnv("TINGEE_ENABLED_BANKS", "970416,970423")
-    expect(generateMetadata().openGraph?.description).toContain("dưới 60 giây cho 2 ngân hàng")
-
-    // Full 15-bank rollout
-    vi.stubEnv("TINGEE_ENABLED_BANKS", ALL_LINKABLE_TINGEE_BANK_BINS.join(","))
-    expect(generateMetadata().openGraph?.description).toBe(
-      "Gây quỹ từ thiện và dự án sáng tạo 0% phí nền tảng, đối soát tự động dưới 60 giây cho 15 ngân hàng và sao kê 47 ngân hàng NAPAS. Một sản phẩm của DOS."
-    )
   })
 
   describe("empty-site state (0 live campaigns, DOS/Give#536)", () => {
@@ -230,11 +207,8 @@ describe("HomePage (/, DOS/Give#233)", () => {
       const { html, doc } = await renderHome()
 
       expect(state.calls.some((c) => c.target === "categories")).toBe(false)
-      expect(state.calls.slice(0, 3).map((c) => c.target)).toEqual([
-        "rpc:discover_campaigns",
-        "rpc:discover_campaigns",
-        "rpc:discover_campaigns",
-      ])
+      expect(state.calls.slice(0, 2).map((c) => c.target)).toEqual(["rpc:discover_campaigns", "rpc:discover_campaigns"])
+      expect(state.calls.filter((c) => c.target === "rpc:discover_campaigns")).toHaveLength(2)
       const discoverCall = state.calls.find((c) => c.target === "rpc:discover_campaigns")
       expect(op(discoverCall, "args")?.[0]).toEqual({
         p_type: null,
@@ -245,8 +219,11 @@ describe("HomePage (/, DOS/Give#233)", () => {
         p_limit: 10,
       })
 
-      // First section is the hero: strictly 1 primary CTA (/tao-chien-dich), quiet link (/trai-nghiem), and SampleFeaturedReceipt.
+      // First section is the hero: plain-Vietnamese subcopy, strictly 1 primary CTA (/tao-chien-dich), quiet link (/trai-nghiem), and SampleFeaturedReceipt.
       const hero = doc.querySelector("section")!
+      expect(hero.textContent).toContain(
+        "Tiền đi thẳng vào tài khoản chiến dịch — 0% phí nền tảng, ai cũng xem được từng đồng sao kê."
+      )
       expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
       expect(hero.querySelector('.btn-primary[href="/tao-chien-dich"]')?.textContent.trim()).toBe(
         "Tạo chiến dịch của bạn"
@@ -257,16 +234,19 @@ describe("HomePage (/, DOS/Give#233)", () => {
       expect(demoHeroLink?.className).not.toContain("btn-primary")
       expect(html).not.toContain("Khám phá chiến dịch")
 
-      // Hero right column renders SampleFeaturedReceipt for nuoc-sach-ban-may (never an empty void).
+      // Hero right column renders simplified SampleFeaturedReceipt for nuoc-sach-ban-may (never an empty void).
       expect(hero.className).toContain("bg-linear-to-b")
       expect(hero.className).toContain("from-primary-soft/40")
       const sampleReceipt = hero.querySelector("[data-sample-featured-receipt]")
       expect(sampleReceipt).toBeTruthy()
       expect(sampleReceipt!.textContent).toContain("Nước sạch Vùng cao Bản Mây (Dự án mẫu)")
       expect(sampleReceipt!.textContent).toContain("Tài khoản riêng xác minh")
-      expect(sampleReceipt!.textContent).toContain("Sao kê công khai · Đối ứng CSR 1:1")
+      expect(sampleReceipt!.textContent).toContain("Theo sao kê tài khoản nhận")
+      expect(sampleReceipt!.textContent).toContain("Đã nhận")
+      expect(sampleReceipt!.textContent).toContain("Đã chi")
       expect(sampleReceipt!.textContent).not.toContain("Dữ liệu mẫu minh họa")
       expect(sampleReceipt!.textContent).not.toContain("Không nhận chuyển khoản thật")
+      expect(sampleReceipt!.querySelectorAll("a")).toHaveLength(2)
       expect(sampleReceipt!.querySelector('a[href="/trai-nghiem/nuoc-sach-ban-may"]')).toBeTruthy()
       const sampleHeroImg = sampleReceipt!.querySelector("[data-sample-featured-media] img")
       expect(sampleHeroImg).toBeTruthy()
@@ -326,88 +306,36 @@ describe("HomePage (/, DOS/Give#233)", () => {
       ])
       expect(wayLinks.every((l) => l.href?.startsWith("/chien-dich"))).toBe(true)
 
-      // Visual Money-Flow diagram (with /minh-bach charter link) and bottom organizer band render cleanly.
-      // Default env has Tingee unconfigured (Safe Mode): 47 NAPAS statement-only, zero <60s claim, zero Tingee bank InfoTip.
+      // #minh-bach renders shared <TrustLine showLegalLink /> + <MoneyFlowDiagram /> with zero NAPAS/Tingee jargon.
       const trustStrip = doc.querySelector("#minh-bach")
       expect(trustStrip).toBeTruthy()
       expect(trustStrip!.querySelector("#minh-bach-heading")?.textContent.trim()).toBe(
         "Tiền đi thẳng vào tài khoản chiến dịch"
       )
-      expect(hero.textContent).toContain("47 ngân hàng NAPAS")
-      expect(hero.textContent).not.toContain("dưới 60 giây")
-      expect(hero.textContent).not.toContain("15 ngân hàng")
-      expect(trustStrip!.textContent).toContain("47 ngân hàng NAPAS")
-      expect(trustStrip!.textContent).not.toContain("dưới 60 giây")
-      expect(trustStrip!.textContent).not.toContain("15 ngân hàng")
+      const trustLine = trustStrip!.querySelector("[data-trust-line]")
+      expect(trustLine).toBeTruthy()
+      expect(trustLine!.textContent).toContain("Tiền vào thẳng tài khoản người nhận · Ai cũng xem được sao kê")
+      expect(trustLine!.querySelector('a[href="/minh-bach"]')?.textContent?.trim()).toBe("Theo Nghị định 93 ↗")
+      expect(html).not.toContain("NAPAS")
+      expect(html).not.toContain("dưới 60 giây")
       expect(trustStrip!.querySelector("#home-realtime-banks-info")).toBeNull()
       expect(html).not.toMatch(/webhook|HMAC-SHA512|sub-merchant|Master Merchant|zero-custody|BigInt/i)
       expect(trustStrip!.querySelector("[data-money-flow-diagram]")).toBeTruthy()
       expect(trustStrip!.querySelectorAll("[data-money-flow-step]")).toHaveLength(3)
       expect(trustStrip!.textContent).toContain("0% qua ví trung gian")
-      const transparencyLink = trustStrip!.querySelector('a[href="/minh-bach"]')
-      expect(transparencyLink?.textContent?.trim()).toBe("Tìm hiểu cách Give đối soát →")
+      const minhBachLinks = Array.from(trustStrip!.querySelectorAll('a[href="/minh-bach"]')).map((a) =>
+        a.textContent.trim()
+      )
+      expect(minhBachLinks).toEqual(["Theo Nghị định 93 ↗", "Tìm hiểu cách Give đối soát →"])
+
+      // Organizer band keeps /don-vi-to-chuc + /tao-chien-dich CTA, and moves B2B CSR link out to SiteFooter.
       const organizerBand = doc.querySelector('section[aria-labelledby="to-chuc-heading"]')!
       expect(organizerBand.querySelector("#to-chuc-heading")?.textContent.trim()).toBe("Bạn có một việc cần gây quỹ?")
       expect(organizerBand.querySelectorAll(".btn-primary")).toHaveLength(1)
       expect(organizerBand.querySelector('a[href="/don-vi-to-chuc"]')?.textContent?.trim()).toBe(
         "Dành cho tổ chức gây quỹ →"
       )
-      expect(organizerBand.querySelector('a[href="/doanh-nghiep"]')?.textContent?.trim()).toBe(
-        "Tài trợ đối ứng CSR 1:1 →"
-      )
-    })
-
-    it("gates homepage realtime copy and #home-realtime-banks-info strictly on TINGEE_ENABLED_BANKS (ACB-only, partial, and full 15 banks, DOS/Give#886)", async () => {
-      // 1-bank Prod default (ACB only)
-      vi.stubEnv("TINGEE_CLIENT_ID", "client_prod")
-      vi.stubEnv("TINGEE_SECRET_TOKEN", "secret_prod")
-      vi.stubEnv("TINGEE_ENABLED_BANKS", "")
-      const acb = await renderHome()
-      expect(acb.html).toContain("dưới 60 giây cho ngân hàng ACB")
-      expect(acb.html).not.toContain("15 ngân hàng")
-      const acbInfo = acb.doc.querySelector("#home-realtime-banks-info")
-      expect(acbInfo?.getAttribute("data-slot")).toBe("infotip-popover")
-      expect(acbInfo?.textContent).toContain("ACB (liên kết tài khoản thực)")
-      expect(acbInfo?.textContent).not.toMatch(/tài khoản định danh|\bVA\b|TPBank|VPBank|ShinhanBank/)
-
-      // Partial rollout (3 banks: ACB, TPBank, VPBank)
-      vi.stubEnv("TINGEE_ENABLED_BANKS", "970416,970423,970432")
-      const partial = await renderHome()
-      expect(partial.html).toContain("dưới 60 giây cho 3 ngân hàng")
-      expect(partial.html).not.toContain("15 ngân hàng")
-      const partialInfo = partial.doc.querySelector("#home-realtime-banks-info")
-      expect(partialInfo?.textContent).toContain("2 ngân hàng liên kết tài khoản thực (ACB, TPBank)")
-      expect(partialInfo?.textContent).toContain("VPBank (cá nhân)")
-      expect(partialInfo?.textContent).not.toContain("ShinhanBank")
-
-      // Full 15-bank rollout
-      vi.stubEnv("TINGEE_ENABLED_BANKS", ALL_LINKABLE_TINGEE_BANK_BINS.join(","))
-      const full = await renderHome()
-      expect(full.html).toContain("dưới 60 giây cho 15 ngân hàng")
-      const fullInfo = full.doc.querySelector("#home-realtime-banks-info")
-      expect(fullInfo?.getAttribute("data-slot")).toBe("infotip-popover")
-      for (const bank of [
-        "ACB",
-        "TPBank",
-        "PGBank",
-        "Co-opBank",
-        "MBBank",
-        "BIDV",
-        "Vietcombank (cá nhân)",
-        "OCB",
-        "VPBank (cá nhân)",
-        "Sacombank",
-        "Agribank",
-        "VIB",
-        "MSB",
-        "HDBank",
-        "ShinhanBank",
-        "Techcombank",
-        "VietinBank",
-      ]) {
-        expect(fullInfo?.textContent).toContain(bank)
-      }
-      expect(full.html).not.toMatch(/webhook|HMAC-SHA512|sub-merchant|Master Merchant|zero-custody|BigInt/i)
+      expect(organizerBand.querySelector('a[href="/doanh-nghiep"]')).toBeNull()
     })
   })
 
@@ -434,8 +362,7 @@ describe("HomePage (/, DOS/Give#233)", () => {
         { label: "Khám phá chiến dịch", href: "/chien-dich" },
         { label: "Tạo chiến dịch của bạn", href: "/tao-chien-dich" },
         { label: "Chiến dịch số 2", href: "/chien-dich/chien-dich-2" },
-        { label: "Xem chiến dịch & sao kê", href: "/chien-dich/chien-dich-2" },
-        { label: "Xem sao kê", href: "/chien-dich/chien-dich-2/sao-ke" },
+        { label: "Xem chiến dịch & sao kê →", href: "/chien-dich/chien-dich-2" },
       ])
       // Strictly one primary button in the Home Hero region (DESIGN.md 6).
       expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
@@ -471,7 +398,7 @@ describe("HomePage (/, DOS/Give#233)", () => {
       const { html, doc } = await renderHome()
 
       expect(doc.querySelector('a[href="/chien-dich"]')?.textContent.trim()).toBe("Khám phá chiến dịch")
-      expect(doc.querySelector('a[href="/chien-dich/chien-dich-1/sao-ke"]')).toBeTruthy()
+      expect(doc.querySelector('a[href="/chien-dich/chien-dich-1"]')).toBeTruthy()
       expect(doc.querySelector("#quan-tam-heading")).toBeNull()
       expect(doc.querySelector("#sap-dat-muc-tieu-heading")).toBeNull()
       expect(doc.querySelector("#minh-bach-sao-ke-heading")).toBeNull()
@@ -479,7 +406,7 @@ describe("HomePage (/, DOS/Give#233)", () => {
       expect(html).not.toContain("Chưa có chiến dịch nào đang gây quỹ")
     })
 
-    it("renders dynamic 'Sắp đạt mục tiêu' and 'Minh bạch sao kê gần đây' highlight strips with verified dates, distinct aria-labels, deduplicated totals, and zero prelaunch leakage (DOS/Give#318)", async () => {
+    it("renders strictly 2 dynamic campaign strips ('Đang được quan tâm' and 'Sắp đạt mục tiêu') without the redundant 3rd 'Minh bạch sao kê gần đây' strip (DOS/Give#1027)", async () => {
       setupHome(
         [
           { n: 1, type: "give", goal: 100_000_000, raised: 80_000_000, supporters: 20 },
@@ -502,50 +429,27 @@ describe("HomePage (/, DOS/Give#233)", () => {
               supporters: 42,
               lastStatementAt: "2026-11-22T09:00:00Z",
             },
-            {
-              n: 21,
-              type: "give",
-              status: "live",
-              goal: 80_000_000,
-              raised: 40_000_000,
-              supporters: 15,
-              lastStatementAt: "2026-11-20T15:00:00Z",
-            },
-            {
-              n: 99,
-              type: "give",
-              status: "approved",
-              goal: 100_000_000,
-              raised: 0,
-              lastStatementAt: "2026-11-22T10:00:00Z",
-            },
           ],
         }
       )
 
       const { doc } = await renderHome()
 
-      // Verify the three discover_campaigns calls include almost_funded and recently_audited (status: all).
+      // Strictly 2 discover_campaigns calls (newest + almost_funded); no recently_audited or statement freshness RPCs on `/`.
       const discoverArgs = state.calls
         .filter((c) => c.target === "rpc:discover_campaigns")
         .map((c) => op(c, "args")?.[0])
       expect(discoverArgs).toEqual([
         { p_status: "live", p_type: null, p_category_id: null, p_search: null, p_sort: "newest", p_limit: 10 },
         { p_status: "live", p_type: null, p_category_id: null, p_search: null, p_sort: "almost_funded", p_limit: 3 },
-        { p_status: "all", p_type: null, p_category_id: null, p_search: null, p_sort: "recently_audited", p_limit: 3 },
       ])
+      expect(state.calls.some((c) => c.target === "rpc:public_campaign_statement_freshness")).toBe(false)
 
       // public_campaigns totals IDs are deduplicated (campaign 1 asked once) and exclude prelaunch #99.
       const totalsCall = state.calls.find((c) => c.target === "public_campaigns")
       const totalsIds = op(totalsCall, "in")?.[1] as string[]
       expect(new Set(totalsIds).size).toBe(totalsIds.length)
       expect(totalsIds).not.toContain("00000000-0000-4000-8000-000000000099")
-
-      // public_campaign_statement_freshness excludes prelaunch #99.
-      const freshnessCall = state.calls.find((c) => c.target === "rpc:public_campaign_statement_freshness")
-      expect(op(freshnessCall, "args")?.[0]).toEqual({
-        p_campaign_ids: ["00000000-0000-4000-8000-000000000020", "00000000-0000-4000-8000-000000000021"],
-      })
 
       // "Sắp đạt mục tiêu" strip
       const almostSection = doc.querySelector('section[aria-labelledby="sap-dat-muc-tieu-heading"]')
@@ -564,22 +468,8 @@ describe("HomePage (/, DOS/Give#233)", () => {
       ])
       expect(almostSection!.textContent).not.toContain("Sao kê mới nhất:")
 
-      // "Minh bạch sao kê gần đây" strip
-      const auditedSection = doc.querySelector('section[aria-labelledby="minh-bach-sao-ke-heading"]')
-      expect(auditedSection).toBeTruthy()
-      expect(auditedSection!.querySelector("#minh-bach-sao-ke-heading")?.textContent.trim()).toBe(
-        "Minh bạch sao kê gần đây"
-      )
-      const auditedLink = Array.from(auditedSection!.querySelectorAll("a")).find(
-        (a) => a.textContent.trim() === "Xem tất cả"
-      )
-      expect(auditedLink?.getAttribute("href")).toBe("/chien-dich?status=all&sort=recently_audited")
-      expect(auditedLink?.getAttribute("aria-label")).toBe("Xem tất cả Minh bạch sao kê gần đây")
-      const auditedCards = Array.from(auditedSection!.querySelectorAll("article"))
-      expect(auditedCards).toHaveLength(2)
-      expect(auditedCards[0].textContent).toContain("Sao kê mới nhất: 22/11/2026")
-      expect(auditedCards[1].textContent).toContain("Sao kê mới nhất: 20/11/2026")
-      expect(auditedSection!.textContent).not.toContain("Sắp ra mắt")
+      // Redundant 3rd strip "Minh bạch sao kê gần đây" is removed from `/`.
+      expect(doc.querySelector("#minh-bach-sao-ke-heading")).toBeNull()
     })
 
     it("keeps FeaturedReceipt as the sole fetchpriority=high LCP image while lazy-loading 'Đang được quan tâm' and preserving unique cover ViewTransitions (DOS/Give#505 & #778)", async () => {
@@ -622,12 +512,8 @@ describe("HomePage (/, DOS/Give#233)", () => {
         expect(img.getAttribute("fetchpriority")).toBeNull()
       }
 
-      const belowFoldImgs = Array.from(
-        doc.querySelectorAll(
-          'section[aria-labelledby="sap-dat-muc-tieu-heading"] img, section[aria-labelledby="minh-bach-sao-ke-heading"] img'
-        )
-      )
-      expect(belowFoldImgs).toHaveLength(2)
+      const belowFoldImgs = Array.from(doc.querySelectorAll('section[aria-labelledby="sap-dat-muc-tieu-heading"] img'))
+      expect(belowFoldImgs).toHaveLength(1)
       for (const img of belowFoldImgs) {
         expect(img.getAttribute("loading")).toBe("lazy")
         expect(img.getAttribute("fetchpriority")).toBeNull()
@@ -662,7 +548,7 @@ describe("HomePage (/, DOS/Give#233)", () => {
 
       const { html, doc } = await renderHome()
 
-      expect(doc.querySelector("section")!.innerHTML).toContain("/chien-dich/chien-dich-2/sao-ke")
+      expect(doc.querySelector("section")!.innerHTML).toContain("/chien-dich/chien-dich-2")
       expect(cardHrefs(doc, "quan-tam-heading")).toEqual(["/chien-dich/chien-dich-3"])
       expect(cardHrefs(doc, "sap-dat-muc-tieu-heading")).toEqual(["/chien-dich/chien-dich-2"])
       expect(html).not.toContain("chien-dich-1")
