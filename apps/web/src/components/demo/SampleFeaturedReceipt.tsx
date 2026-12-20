@@ -69,7 +69,8 @@ export function SampleFeaturedReceipt({ dataset = DEMO_CAMPAIGN }: { dataset?: D
         <p className="flex flex-wrap justify-between gap-x-4 text-muted tabular-nums">
           <span>{percent}% mục tiêu</span>
           <span>
-            {overview.supportersCount} người ủng hộ · {overview.daysRemainingLabel}
+            {overview.supportersCount} {overview.type === "give" ? "người ủng hộ" : "người đồng hành"} ·{" "}
+            {overview.daysRemainingLabel}
           </span>
         </p>
         <div className="border-t border-border pt-3">

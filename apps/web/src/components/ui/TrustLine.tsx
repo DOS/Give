@@ -22,23 +22,25 @@ export interface TrustLineProps {
  */
 export function TrustLine({ showLegalLink = false, className }: TrustLineProps) {
   return (
-    <p
-      data-trust-line
-      className={cn("flex max-w-[68ch] flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted", className)}
-    >
-      <ShieldIcon width={16} height={16} className="shrink-0 text-primary" />
-      <span>{TRUST_LINE_COPY}</span>
-      {showLegalLink && (
-        <>
-          <span aria-hidden="true">·</span>
-          <Link
-            href="/minh-bach"
-            className="hit-area inline-flex items-center font-medium text-muted underline underline-offset-4 transition-colors duration-150 hover:text-fg"
-          >
-            {TRUST_LINE_LEGAL_LABEL}
-          </Link>
-        </>
-      )}
+    <p data-trust-line className={cn("flex max-w-[68ch] items-start gap-2 text-sm text-muted", className)}>
+      <span className="inline-flex h-[1.375rem] shrink-0 items-center" aria-hidden="true">
+        <ShieldIcon width={16} height={16} className="text-primary" />
+      </span>
+      <span className="min-w-0">
+        {TRUST_LINE_COPY}
+        {showLegalLink && (
+          <>
+            {" "}
+            <span aria-hidden="true">·</span>{" "}
+            <Link
+              href="/minh-bach"
+              className="hit-area inline-flex items-center font-medium whitespace-nowrap text-muted underline underline-offset-4 transition-colors duration-150 hover:text-fg"
+            >
+              {TRUST_LINE_LEGAL_LABEL}
+            </Link>
+          </>
+        )}
+      </span>
     </p>
   )
 }

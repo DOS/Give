@@ -117,6 +117,8 @@ export function CampaignCard({
   const showSponsorMatchBadge =
     isGive && campaign.status === "live" && (days === null || days > 0) && Boolean(sponsorMatch?.isActive)
   // Cap badges at max 2 per card (TypeBadge + at most 1 trust/match badge, DOS/Give#1027).
+  // Priority: prelaunch > Sponsor Match > Impact Report > Realtime (<60s); lower-priority
+  // badges are intentionally suppressed when a higher-priority secondary badge is present.
   const secondaryBadge = prelaunch ? (
     <Badge tone="info">Sắp ra mắt</Badge>
   ) : showSponsorMatchBadge ? (

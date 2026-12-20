@@ -180,9 +180,6 @@ async function renderHome(params: { login_error?: string } = {}) {
 beforeEach(() => {
   state.calls.length = 0
   setupHome([])
-  vi.stubEnv("TINGEE_CLIENT_ID", "")
-  vi.stubEnv("TINGEE_SECRET_TOKEN", "")
-  vi.stubEnv("TINGEE_ENABLED_BANKS", "")
 })
 
 afterEach(() => {

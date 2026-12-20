@@ -24,6 +24,9 @@ describe("TrustLine (DOS/Give#1027)", () => {
     const el = doc.querySelector("[data-trust-line]")
     expect(el).not.toBeNull()
     expect(el?.tagName).toBe("P")
+    // Keep icon anchored beside wrapping text on narrow mobile screens (no flex-wrap on outer container).
+    expect(el?.className.split(/\s+/)).toEqual(expect.arrayContaining(["flex", "items-start", "gap-2"]))
+    expect(el?.className.split(/\s+/)).not.toContain("flex-wrap")
     expect(el?.textContent).toContain(TRUST_LINE_COPY)
     expect(el?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true")
     expect(el?.querySelector("a")).toBeNull()
@@ -31,7 +34,7 @@ describe("TrustLine (DOS/Give#1027)", () => {
     expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
   })
 
-  it("renders one quiet Decree 93 link pointing to /minh-bach with hit-area touch target when showLegalLink is true", () => {
+  it("renders one quiet Decree 93 link pointing to /minh-bach with single-line hit-area touch target when showLegalLink is true", () => {
     const { doc } = render({ showLegalLink: true, className: "mt-2" })
     const el = doc.querySelector("[data-trust-line]")
     expect(el?.className.split(/\s+/)).toContain("mt-2")
@@ -39,6 +42,6 @@ describe("TrustLine (DOS/Give#1027)", () => {
     expect(links).toHaveLength(1)
     expect(links?.[0].getAttribute("href")).toBe("/minh-bach")
     expect(links?.[0].textContent?.trim()).toBe(TRUST_LINE_LEGAL_LABEL)
-    expect(links?.[0].className.split(/\s+/)).toContain("hit-area")
+    expect(links?.[0].className.split(/\s+/)).toEqual(expect.arrayContaining(["hit-area", "whitespace-nowrap"]))
   })
 })

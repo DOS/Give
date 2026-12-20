@@ -100,10 +100,10 @@ function extractVisibleStrings(source: string, fileName = "surface.tsx"): { line
   const results: { line: number; text: string }[] = []
 
   function record(node: ts.Node, raw: string) {
-    const trimmed = raw.trim()
-    if (!trimmed) return
+    const normalized = raw.replace(/\s+/g, " ").trim()
+    if (!normalized) return
     const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf))
-    results.push({ line: line + 1, text: trimmed })
+    results.push({ line: line + 1, text: normalized })
   }
 
   function visit(node: ts.Node) {
@@ -170,6 +170,8 @@ describe("plain-language guard on Wave 1B primary public surfaces (DOS/Give#1027
       `export const i = <p>0% giữ hộ tiền trên hệ thống</p>`,
       "export const j = `Đối soát tự động qua ${bank} NAPAS`",
       `export const k = <input aria-label="Nhập BIN ngân hàng" />`,
+      `export const l = <p>\n        Đăng nhập\n        bằng DOS.Me\n      </p>`,
+      `export const m = <p>\n        Duyệt bốn\n        mắt trước khi chi\n      </p>`,
     ]
     for (const sample of leakySamples) {
       expect(findJargonViolations(sample).length, sample).toBeGreaterThan(0)

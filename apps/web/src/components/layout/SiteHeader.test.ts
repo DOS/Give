@@ -68,8 +68,18 @@ describe("SiteHeader account navigation (DOS/Give#337)", () => {
       .filter((a) => a.getAttribute("href") !== "/quan-ly/thong-bao")
       .map((a) => ({ href: a.getAttribute("href"), label: a.textContent.trim() }))
     expect(desktopAccountLinks).toEqual(expectedOrder)
-    // Visual divider sits between donor links and organizer links.
-    expect(desktopActions.querySelector("hr")).not.toBeNull()
+    // Visual divider sits strictly between donor links ("Đang theo dõi") and organizer links ("Chiến dịch của tôi").
+    const desktopMenuChildren = [...desktopActions.querySelector("hr")!.parentElement!.children].map((el) =>
+      el.tagName === "HR" ? "HR" : (el.getAttribute("href") ?? el.tagName)
+    )
+    expect(desktopMenuChildren.slice(0, 6)).toEqual([
+      "/quan-ly/dong-gop",
+      "/quan-ly/theo-doi",
+      "HR",
+      "/quan-ly/chien-dich",
+      "/quan-ly/tai-khoan",
+      "/quan-ly",
+    ])
 
     const mobileActions = [...signedInDoc.querySelector('nav[aria-label="Chính"]')!.children].find((el) =>
       el.className.includes("lg:hidden")
@@ -78,6 +88,20 @@ describe("SiteHeader account navigation (DOS/Give#337)", () => {
       .filter((a) => a.getAttribute("href") !== "/quan-ly/thong-bao")
       .map((a) => ({ href: a.getAttribute("href"), label: a.textContent.trim() }))
     expect(mobileAccountLinks).toEqual(expectedOrder)
+    const mobileListItems = [...mobileActions.querySelectorAll("ul > li")].map((li) =>
+      li.getAttribute("aria-hidden") === "true" ? "SEP" : li.querySelector("a")?.getAttribute("href")
+    )
+    expect(mobileListItems).toEqual([
+      "/chien-dich",
+      "/tao-chien-dich",
+      "/quan-ly/dong-gop",
+      "/quan-ly/theo-doi",
+      "SEP",
+      "/quan-ly/chien-dich",
+      "/quan-ly/tai-khoan",
+      "/quan-ly",
+      "/quan-ly/thong-bao",
+    ])
   })
 })
 
