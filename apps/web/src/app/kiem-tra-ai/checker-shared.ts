@@ -459,7 +459,7 @@ export function detectSmartCheckerInput(rawInput: string, selectedBankBin?: stri
             : `Đang kiểm tra: số tài khoản ${masked} (chọn ngân hàng bên dưới để đối chiếu chính xác hơn)`,
           checkedEchoVi: selectedBank
             ? `Đã kiểm tra: số tài khoản ${selectedBank.shortName} ${masked}`
-            : `Đã kiểm tra: số tài khoản ${masked}`,
+            : `Đã kiểm tra định dạng: số tài khoản ${masked} (chưa chọn ngân hàng)`,
         }
       }
     }
@@ -502,7 +502,7 @@ export function detectSmartCheckerInput(rawInput: string, selectedBankBin?: stri
           : `Đang kiểm tra: số tài khoản ${masked} (chọn ngân hàng bên dưới để đối chiếu chính xác hơn)`,
         checkedEchoVi: selectedBank
           ? `Đã kiểm tra: số tài khoản ${selectedBank.shortName} ${masked}`
-          : `Đã kiểm tra: số tài khoản ${masked}`,
+          : `Đã kiểm tra định dạng: số tài khoản ${masked} (chưa chọn ngân hàng)`,
       }
     }
   }

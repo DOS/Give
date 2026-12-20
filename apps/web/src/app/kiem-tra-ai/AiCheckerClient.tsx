@@ -533,13 +533,15 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
       // 1. Subtle demo chip submission passes straight through
       const presetId = rawFormData.get("presetId")
       if (typeof presetId === "string" && presetId.trim().length > 0) {
+        const result = await action(prevState, rawFormData)
+        setScanResult(null)
+        setSubmittedCardMeta(null)
         setSubmittedEcho(
           presetId === "transparent_sample"
             ? "Đã kiểm tra: mẫu minh bạch (dữ liệu giả lập)"
             : "Đã kiểm tra: mẫu có dấu hiệu rủi ro (dữ liệu giả lập)"
         )
-        setSubmittedCardMeta(null)
-        return action(prevState, rawFormData)
+        return result
       }
 
       // 2. Normalize Smart Input + optional advanced details into existing Server Action contract
@@ -563,16 +565,15 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
       const advGoalAmountVnd = readFormValue(rawFormData, "goalAmountVnd").trim()
       const advCampaignStory = readFormValue(rawFormData, "campaignStory").trim()
 
-      const hasAdvancedContent = Boolean(
-        advPhone || advAccountNumber || advOrganizerName || advSocialUrl || advCampaignTitle || advCampaignStory
-      )
-
-      if (detectedSubmission.kind === "give_campaign" && !hasAdvancedContent) {
+      // Give.vn campaign URL in the primary Smart Input always runs campaign lookup cleanly
+      if (detectedSubmission.kind === "give_campaign") {
         normalized.set("mode", "campaign")
         normalized.set("campaignQuery", detectedSubmission.raw)
-        setSubmittedEcho(detectedSubmission.checkedEchoVi)
+        const result = await action(prevState, normalized)
+        setScanResult(null)
         setSubmittedCardMeta(null)
-        return action(prevState, normalized)
+        setSubmittedEcho(detectedSubmission.checkedEchoVi)
+        return result
       }
 
       normalized.set("mode", "manual")
@@ -583,8 +584,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
         detectedSubmission.kind === "bank_account" ? (detectedSubmission.accountNumber ?? "") : ""
       const smartAccountBankBin = detectedSubmission.kind === "bank_account" ? (detectedSubmission.bankBin ?? "") : ""
       const smartSocialUrl = detectedSubmission.kind === "url" ? (detectedSubmission.normalizedUrl ?? "") : ""
-      const smartStory =
-        detectedSubmission.kind === "text" || detectedSubmission.kind === "give_campaign" ? detectedSubmission.raw : ""
+      const smartStory = detectedSubmission.kind === "text" ? detectedSubmission.raw : ""
 
       const mergedPhone = smartPhone || advPhone
       const mergedAccountNumber = smartAccountNumber || advAccountNumber
@@ -608,17 +608,26 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
       const submittedBank = mergedBankBin
         ? SUPPORTED_CHECKER_BANKS.find((bank) => bank.bin === mergedBankBin)
         : undefined
-      setSubmittedCardMeta({
-        subjectLabel: advCampaignTitle || advOrganizerName || undefined,
-        phoneRawOrMasked: mergedPhone || undefined,
-        accountRawOrMasked: mergedAccountNumber || undefined,
-        bankName: submittedBank?.shortName,
-      })
-      setSubmittedEcho(detectedSubmission.checkedEchoVi || "Đã kiểm tra: thông tin chi tiết đã nhập")
+      const resolvedCheckedEcho =
+        detectedSubmission.kind === "bank_account" && submittedBank && detectedSubmission.maskedAccountEcho
+          ? `Đã kiểm tra: số tài khoản ${submittedBank.shortName} ${detectedSubmission.maskedAccountEcho}`
+          : detectedSubmission.checkedEchoVi || "Đã kiểm tra: thông tin chi tiết đã nhập"
 
       const result = await action(prevState, normalized)
-      if (!result.ok && result.fieldErrors) {
-        const hasAdvancedFieldError = Object.keys(result.fieldErrors).some((key) => key !== "campaignQuery")
+      setScanResult(null)
+      if (result.ok) {
+        setSubmittedCardMeta({
+          subjectLabel: advCampaignTitle || advOrganizerName || undefined,
+          phoneRawOrMasked: mergedPhone || undefined,
+          accountRawOrMasked: mergedAccountNumber || undefined,
+          bankName: submittedBank?.shortName,
+        })
+        setSubmittedEcho(resolvedCheckedEcho)
+      } else if (result.fieldErrors) {
+        const errorKeys = Object.keys(result.fieldErrors)
+        const hasAdvancedFieldError = errorKeys.some(
+          (key) => key !== "campaignQuery" && !(key === "bankBin" && detectedSubmission.needsBankSelector)
+        )
         if (hasAdvancedFieldError) {
           setAdvancedOpen(true)
         }

@@ -390,6 +390,7 @@ describe("checker-shared helpers (DOS/Give#1034)", () => {
     expect(bareBank.accountNumber).toBe("19034567891234")
     expect(bareBank.needsBankSelector).toBe(true)
     expect(bareBank.echoVi).toContain("số tài khoản …1234")
+    expect(bareBank.checkedEchoVi).toBe("Đã kiểm tra định dạng: số tài khoản …1234 (chưa chọn ngân hàng)")
 
     const bareBankWithSelected = detectSmartCheckerInput("19034567891234", "970416")
     expect(bareBankWithSelected.kind).toBe("bank_account")
@@ -1066,5 +1067,24 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
       )
     })
     expect(container.querySelector<HTMLDetailsElement>("[data-advanced-details]")?.open).toBe(true)
+
+    // Pasting a Give campaign URL still submits mode="campaign" even when advanced details hold prior text
+    const orgInput = container.querySelector<HTMLInputElement>('input[name="organizerName"]')!
+    setControlValue(orgInput, "CLB Cũ")
+    setControlValue(smartTextarea, "https://give.vn/chien-dich/hoc-bong-2026")
+    actionMock.mockResolvedValueOnce({
+      ok: true,
+      status: "completed",
+      report: makeVerifiedTransparentReport(),
+      submittedAt: 4003,
+    })
+    await act(async () => {
+      submitBtn.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
+      )
+    })
+    const lastFormData = actionMock.mock.calls[2]?.[1]
+    expect(lastFormData?.get("mode")).toBe("campaign")
+    expect(lastFormData?.get("campaignQuery")).toBe("https://give.vn/chien-dich/hoc-bong-2026")
   })
 })
