@@ -7,6 +7,7 @@ import { StatusBadge, TypeBadge } from "@/components/badges"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
 import { CheckIcon, CodeIcon, LedgerIcon, LinkIcon, MessageIcon, PrinterIcon, ShareIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import {
   AMBASSADOR_NON_LIVE_POSTER_NOTE,
   AMBASSADOR_NON_PUBLIC_NOTE,
@@ -143,7 +144,7 @@ export function AmbassadorKitCard({
         : copiedTarget === "zalo"
           ? `Đã sao chép mẫu tin nhắn Zalo cho ${link.campaign_title}`
           : copiedTarget === "embed"
-            ? `Đã sao chép mã nhúng iframe cho ${link.campaign_title}`
+            ? `Đã sao chép mã nhúng web cho ${link.campaign_title}`
             : failedTarget !== null
               ? "Không sao chép được tự động. Hãy chọn và chép thủ công nội dung bên dưới."
               : ""
@@ -178,17 +179,22 @@ export function AmbassadorKitCard({
       </div>
 
       {/* Net matched KPI strip (flat surface fill, no nested border) */}
-      <dl className="grid grid-cols-1 gap-3 rounded-md bg-surface p-3 sm:grid-cols-3">
+      <dl className="grid grid-cols-2 gap-3 rounded-md bg-surface p-3 sm:grid-cols-3">
         <div className="min-w-0">
-          <dt className="text-sm text-muted">Tổng đã lan tỏa (đã trừ hoàn)</dt>
+          <dt className="inline-flex items-center gap-1 text-sm text-muted">
+            <span>Tổng đã lan tỏa</span>
+            <InfoTip label="Cách tính tổng đã lan tỏa">
+              Tổng số tiền ủng hộ đã đối soát qua liên kết của bạn, đã trừ các khoản hoàn tiền.
+            </InfoTip>
+          </dt>
           <dd className="mt-1 text-h3 text-primary tabular-nums">{formatAmbassadorVnd(kit.matchedTotalVnd)}</dd>
         </div>
         <div className="min-w-0">
           <dt className="text-sm text-muted">Lượt đã đối soát</dt>
           <dd className="mt-1 text-h3 text-fg tabular-nums">{formatAmbassadorCount(kit.matchedCount)}</dd>
         </div>
-        <div className="min-w-0">
-          <dt className="text-sm text-muted">Mã liên kết (?ref)</dt>
+        <div className="col-span-2 min-w-0 sm:col-span-1">
+          <dt className="text-sm text-muted">Mã giới thiệu</dt>
           <dd className="mt-1 font-mono text-base font-semibold break-all text-fg" translate="no">
             {kit.cleanRefCode ?? link.ref_code}
           </dd>
@@ -239,13 +245,13 @@ export function AmbassadorKitCard({
               {kit.posterA4Href && (
                 <Link href={kit.posterA4Href} className={buttonClass({ variant: "secondary", size: "sm" })}>
                   <PrinterIcon aria-hidden />
-                  <span>Poster A4 (?ref)</span>
+                  <span>Poster A4</span>
                 </Link>
               )}
               {kit.posterA5Href && (
                 <Link href={kit.posterA5Href} className={buttonClass({ variant: "secondary", size: "sm" })}>
                   <PrinterIcon aria-hidden />
-                  <span>Standee A5 (?ref)</span>
+                  <span>Standee A5</span>
                 </Link>
               )}
               {kit.statementPath && (
@@ -293,7 +299,7 @@ export function AmbassadorKitCard({
                   )}
                   {kit.embedCode && (
                     <div className="min-w-0 space-y-1">
-                      <p className="font-medium text-fg">Mã nhúng iframe (gắn sẵn ?ref=)</p>
+                      <p className="font-medium text-fg">Mã nhúng web (tự động gắn mã giới thiệu)</p>
                       <code className="block overflow-x-auto rounded bg-bg p-3 font-mono text-sm break-all text-fg">
                         {kit.embedCode}
                       </code>
