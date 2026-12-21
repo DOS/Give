@@ -1,9 +1,9 @@
 import type { Metadata } from "next"
-import Link from "next/link"
 
 import { Button, ButtonLink } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { BellIcon, CheckIcon, CloseIcon } from "@/components/ui/icons"
+import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
 import { isUuid } from "@/lib/ids"
 
 export const metadata: Metadata = {
@@ -13,14 +13,14 @@ export const metadata: Metadata = {
 }
 
 const STOPPED_EMAILS = [
-  "Email tổng kết tiến độ chiến dịch định kỳ.",
-  "Tin cập nhật tổng hợp gửi tới địa chỉ email này.",
+  "Email tổng kết khi chiến dịch kết thúc.",
+  "Các email thông báo không mang tính giao dịch gửi tới địa chỉ này.",
 ] as const
 
 const KEPT_EMAILS = [
   "Biên nhận ủng hộ và xác nhận giao dịch.",
   "Yêu cầu thanh toán khi dự án sáng tạo đạt mục tiêu.",
-  "Thông báo kiểm duyệt và an toàn tài khoản.",
+  "Quyết định kiểm duyệt và thông báo an toàn tài khoản.",
 ] as const
 
 function UnsubscribeSummary({ done }: { done: boolean }) {
@@ -82,15 +82,15 @@ export default async function UnsubscribePage({
           <BellIcon width={40} height={40} />
         </span>
         <h1 className="mt-4 text-h1-phone tracking-tight text-balance sm:text-h1">Đã hủy nhận email tổng kết</h1>
-        <p className="mt-3 max-w-[68ch] text-balance text-muted">
-          Tùy chọn nhận email tổng kết đã được cập nhật cho địa chỉ này.
+        <p className="mt-3 max-w-[68ch] text-balance text-fg">
+          Give không gửi email tổng kết chiến dịch tới địa chỉ này nữa.
         </p>
 
         <UnsubscribeSummary done />
 
         <div className="mt-8 flex w-full max-w-[68ch] flex-col justify-center gap-3 sm:flex-row">
           <ButtonLink href="/quan-ly/thong-bao" variant="secondary" className="max-sm:w-full">
-            Quản lý thông báo
+            Xem thông báo trong tài khoản
           </ButtonLink>
           <ButtonLink href="/chien-dich" className="max-sm:w-full">
             Khám phá chiến dịch
@@ -108,7 +108,7 @@ export default async function UnsubscribePage({
         action={
           <div className="flex w-full max-w-[68ch] flex-col justify-center gap-3 sm:flex-row">
             <ButtonLink href="/quan-ly/thong-bao" variant="secondary" className="max-sm:w-full">
-              Quản lý thông báo
+              Xem thông báo trong tài khoản
             </ButtonLink>
             <form method="post" action="/api/email/unsubscribe" className="max-sm:w-full">
               <input type="hidden" name="t" value={token} />
@@ -119,7 +119,11 @@ export default async function UnsubscribePage({
           </div>
         }
       >
-        Give tạm thời chưa xử lý được yêu cầu. Hãy thử lại sau ít phút hoặc điều chỉnh trực tiếp trong mục thông báo.
+        Give tạm thời chưa xử lý được yêu cầu. Hãy thử lại sau ít phút hoặc gửi email tới{" "}
+        <a href={GIVE_CONTACT_HREF} className="link">
+          {GIVE_CONTACT_EMAIL}
+        </a>{" "}
+        để được hỗ trợ hủy nhận email.
       </EmptyState>
     )
   }
@@ -132,7 +136,7 @@ export default async function UnsubscribePage({
         action={
           <div className="flex w-full max-w-[68ch] flex-col justify-center gap-3 sm:flex-row">
             <ButtonLink href="/quan-ly/thong-bao" variant="secondary" className="max-sm:w-full">
-              Quản lý thông báo
+              Xem thông báo trong tài khoản
             </ButtonLink>
             <ButtonLink href="/chien-dich" className="max-sm:w-full">
               Khám phá chiến dịch
@@ -140,8 +144,11 @@ export default async function UnsubscribePage({
           </div>
         }
       >
-        Hãy mở lại đường dẫn &ldquo;Hủy đăng ký&rdquo; trong email bạn nhận được từ Give, hoặc quản lý trực tiếp trong
-        tài khoản của bạn.
+        Hãy mở lại đường dẫn &ldquo;Hủy đăng ký&rdquo; trong email bạn nhận được từ Give, hoặc gửi email tới{" "}
+        <a href={GIVE_CONTACT_HREF} className="link">
+          {GIVE_CONTACT_EMAIL}
+        </a>{" "}
+        nếu cần hỗ trợ.
       </EmptyState>
     )
   }
@@ -152,7 +159,7 @@ export default async function UnsubscribePage({
         <BellIcon width={40} height={40} />
       </span>
       <h1 className="mt-4 text-h1-phone tracking-tight text-balance sm:text-h1">Hủy nhận email tổng kết?</h1>
-      <p className="mt-3 max-w-[68ch] text-balance text-muted">
+      <p className="mt-3 max-w-[68ch] text-balance text-fg">
         Xác nhận bên dưới để dừng nhận email tổng kết chiến dịch. Bạn vẫn nhận đầy đủ các email giao dịch quan trọng.
       </p>
 
@@ -160,7 +167,7 @@ export default async function UnsubscribePage({
 
       <div className="mt-8 flex w-full max-w-[68ch] flex-col items-center justify-center gap-3 sm:flex-row">
         <ButtonLink href="/quan-ly/thong-bao" variant="secondary" className="max-sm:w-full">
-          Quản lý thông báo
+          Xem thông báo trong tài khoản
         </ButtonLink>
         <form method="post" action="/api/email/unsubscribe" className="max-sm:w-full">
           <input type="hidden" name="t" value={token} />
@@ -169,13 +176,6 @@ export default async function UnsubscribePage({
           </Button>
         </form>
       </div>
-
-      <p className="mt-6 text-sm text-muted">
-        Muốn xem toàn bộ lịch sử thông báo của bạn?{" "}
-        <Link href="/quan-ly/thong-bao" className="inline-flex min-h-11 items-center link">
-          Mở trang Thông báo →
-        </Link>
-      </p>
     </section>
   )
 }

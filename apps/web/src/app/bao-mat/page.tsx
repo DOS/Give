@@ -58,7 +58,7 @@ const SUMMARY_POINTS = [
   },
   {
     title: "Bạn toàn quyền kiểm soát dữ liệu",
-    body: "Theo Điều 9 Nghị định 13/2023/NĐ-CP, bạn có quyền xem, sửa, rút lại đồng ý hoặc yêu cầu xóa dữ liệu — Give.vn phản hồi trong 72 giờ làm việc.",
+    body: "Theo Điều 9 Nghị định 13/2023/NĐ-CP, bạn có quyền xem, sửa, rút lại đồng ý hoặc yêu cầu xóa dữ liệu — Give.vn tiếp nhận và xử lý yêu cầu hợp lệ trong vòng 72 giờ làm việc.",
   },
 ] as const
 
@@ -412,7 +412,7 @@ export default function PrivacyPage() {
                   className="shrink-0 text-muted transition-transform duration-150 group-open/ai-details:rotate-180 motion-reduce:transition-none"
                 />
               </summary>
-              <ul className="list-disc space-y-3 pt-1 pb-4 pl-5 text-sm text-fg">
+              <ul className="list-disc space-y-3 pt-1 pb-4 pl-6 text-sm text-fg">
                 <li>
                   <strong className="font-semibold">Nhận diện sao kê ngân hàng cục bộ:</strong> Hỗ trợ 9 mẫu sao kê
                   chuyên biệt gồm MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank

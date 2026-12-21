@@ -2,6 +2,8 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
+import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
+
 import UnsubscribePage, { metadata } from "./page"
 
 const VALID_TOKEN = "11111111-2222-4333-8444-555555555555"
@@ -35,10 +37,11 @@ describe("UnsubscribePage (/email/unsubscribe, DOS/Give#254, #1095)", () => {
     const summary = doc.querySelector('[data-unsubscribe-summary="true"]')
     expect(summary).not.toBeNull()
     expect(summary?.textContent).toContain("Sẽ dừng")
+    expect(summary?.textContent).toContain("Email tổng kết khi chiến dịch kết thúc")
     expect(summary?.textContent).toContain("Vẫn gửi (giao dịch quan trọng)")
     expect(summary?.textContent).toContain("Biên nhận ủng hộ")
     expect(summary?.textContent).toContain("Yêu cầu thanh toán")
-    expect(summary?.textContent).toContain("Thông báo kiểm duyệt")
+    expect(summary?.textContent).toContain("Quyết định kiểm duyệt")
 
     const form = doc.querySelector('form[method="post"][action="/api/email/unsubscribe"]')
     expect(form).not.toBeNull()
@@ -46,7 +49,7 @@ describe("UnsubscribePage (/email/unsubscribe, DOS/Give#254, #1095)", () => {
     expect(hiddenInput?.getAttribute("value")).toBe(VALID_TOKEN)
 
     const noticeLinks = doc.querySelectorAll('a[href="/quan-ly/thong-bao"]')
-    expect(noticeLinks.length).toBeGreaterThanOrEqual(1)
+    expect(noticeLinks).toHaveLength(1)
 
     expect(html).not.toMatch(RAW_PALETTE_REGEX)
     expect(html).not.toContain("rounded-full")
@@ -70,21 +73,23 @@ describe("UnsubscribePage (/email/unsubscribe, DOS/Give#254, #1095)", () => {
     expect(text).not.toMatch(FORBIDDEN_JARGON_REGEX)
   })
 
-  it("renders retry POST form and /quan-ly/thong-bao link on result=error with valid token", async () => {
+  it("renders retry POST form, support email fallback, and /quan-ly/thong-bao link on result=error with valid token", async () => {
     const { html, doc } = await renderUnsubscribe({ t: VALID_TOKEN, result: "error" })
 
     expect(doc.querySelector("h1")?.textContent?.trim()).toBe("Chưa hủy được")
     const form = doc.querySelector('form[method="post"][action="/api/email/unsubscribe"]')
     expect(form).not.toBeNull()
     expect(form?.querySelector('input[name="t"]')?.getAttribute("value")).toBe(VALID_TOKEN)
+    expect(doc.querySelector(`a[href="${GIVE_CONTACT_HREF}"]`)?.textContent?.trim()).toBe(GIVE_CONTACT_EMAIL)
     expect(doc.querySelector('a[href="/quan-ly/thong-bao"]')).not.toBeNull()
     expect(html).not.toMatch(RAW_PALETTE_REGEX)
   })
 
-  it("renders invalid link guidance with /quan-ly/thong-bao link when token is missing or invalid", async () => {
+  it("renders invalid link guidance with support email fallback and /quan-ly/thong-bao link when token is missing or invalid", async () => {
     const { html, doc } = await renderUnsubscribe({ t: "not-a-uuid" })
 
     expect(doc.querySelector("h1")?.textContent?.trim()).toBe("Đường dẫn hủy đăng ký không hợp lệ")
+    expect(doc.querySelector(`a[href="${GIVE_CONTACT_HREF}"]`)?.textContent?.trim()).toBe(GIVE_CONTACT_EMAIL)
     expect(doc.querySelector('a[href="/quan-ly/thong-bao"]')).not.toBeNull()
     expect(doc.querySelector('a[href="/chien-dich"]')).not.toBeNull()
     expect(doc.querySelector("form")).toBeNull()
