@@ -299,10 +299,11 @@ describe("AdminStatementsPage finance review (DOS/Give#57)", () => {
     const thresholdEditor = doc.querySelector("details[data-review-threshold-editor]")
     expect(thresholdEditor).not.toBeNull()
     expect(thresholdEditor?.hasAttribute("open")).toBe(false)
+    expect(thresholdEditor?.className).toContain("group/review-threshold")
     expect(thresholdEditor?.querySelector("summary")?.textContent).toContain("Chỉnh sửa ngưỡng duyệt & giới hạn ngày")
-    expect(thresholdEditor?.querySelector("summary svg")?.getAttribute("class")).toContain(
-      "motion-reduce:transition-none"
-    )
+    const thresholdChevronClass = thresholdEditor?.querySelector("summary svg")?.getAttribute("class") ?? ""
+    expect(thresholdChevronClass).toContain("group-open/review-threshold:rotate-0")
+    expect(thresholdChevronClass).toContain("motion-reduce:transition-none")
     expect(thresholdEditor?.querySelector("#review-threshold-amount")).not.toBeNull()
     expect(thresholdEditor?.querySelector("#review-daily-limit-amount")).not.toBeNull()
   })
@@ -336,14 +337,20 @@ describe("AdminStatementsPage finance review (DOS/Give#57)", () => {
     const dupDetails = queueSection.querySelector('details[data-statement-action="duplicate"]')!
     expect(dupDetails).not.toBeNull()
     expect(dupDetails.hasAttribute("open")).toBe(false)
+    expect(dupDetails.className).toContain("group/duplicate")
     expect(dupDetails.querySelector("summary")?.textContent).toContain("Là giao dịch đã ghi (1): lần #7 dòng 1")
-    expect(dupDetails.querySelector("summary svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+    const dupChevronClass = dupDetails.querySelector("summary svg")?.getAttribute("class") ?? ""
+    expect(dupChevronClass).toContain("group-open/duplicate:rotate-0")
+    expect(dupChevronClass).toContain("motion-reduce:transition-none")
 
     const notTxDetails = queueSection.querySelector('details[data-statement-action="not_a_transaction"]')!
     expect(notTxDetails).not.toBeNull()
     expect(notTxDetails.hasAttribute("open")).toBe(false)
+    expect(notTxDetails.className).toContain("group/not-a-transaction")
     expect(notTxDetails.querySelector("summary")?.textContent).toContain("Không phải giao dịch thật: lần #7 dòng 1")
-    expect(notTxDetails.querySelector("summary svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+    const notTxChevronClass = notTxDetails.querySelector("summary svg")?.getAttribute("class") ?? ""
+    expect(notTxChevronClass).toContain("group-open/not-a-transaction:rotate-0")
+    expect(notTxChevronClass).toContain("motion-reduce:transition-none")
 
     // Non-rejectable reasons omit the not_a_transaction disclosure.
     state.queue = [row({ ambiguous_reason: "overlap_mismatch" })]

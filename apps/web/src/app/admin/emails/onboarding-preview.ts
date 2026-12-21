@@ -87,8 +87,8 @@ export function buildOnboardingEmailPreviews(
   const realtimeSummary = options.realtimeSummary ?? getPublicTingeeRealtimeSummary()
 
   const realtimeKey = realtimeSummary.isRealtimeEnabled
-    ? realtimeSummary.enabledBanks.map((bank) => bank.bankBin).join(",")
-    : "safe-mode"
+    ? `${realtimeSummary.enabledBanks.map((bank) => bank.bankBin).join(",")}\0${realtimeSummary.scopePhrase}`
+    : `safe-mode\0${realtimeSummary.scopePhrase}`
   const cacheKey = `${origin}\0${from}\0${sampleDisplayName}\0${realtimeKey}`
   if (cachedPreviewKey === cacheKey && cachedPreviews) {
     return cachedPreviews

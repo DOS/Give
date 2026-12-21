@@ -9,8 +9,8 @@ import { describe, expect, it } from "vitest"
  * Plain-language guard for primary public UI surfaces (DOS/Give#1027 UX Wave 1B,
  * expanded in DOS/Give#1052 UX Wave 3D, DOS/Give#1062 UX Wave 3E,
  * DOS/Give#1072 UX Wave 4A & 4C, DOS/Give#1083 UX Wave 5B & 5C,
- * DOS/Give#1094 UX Wave 6A, DOS/Give#1105 UX Waves 7A–7C, and
- * DOS/Give#1116 UX Waves 8A–8C).
+ * DOS/Give#1094 UX Wave 6A, DOS/Give#1105 UX Waves 7A–7C,
+ * DOS/Give#1116 UX Waves 8A–8C, and DOS/Give#1127 Give v78 surfaces).
  *
  * Scans visible JSX text, string literals, and template literals in primary public
  * donor/organizer surfaces (excluding comments, import/export specifiers, TypeScript
@@ -79,6 +79,14 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/chien-dich/[slug]/doi-ung/PrintCertificateButton.tsx",
   "app/u/[handle]/report/page.tsx",
   "app/u/[handle]/report/PrintOrganizerReportButton.tsx",
+  "components/layout/SiteFooter.tsx",
+  "app/trai-nghiem/[slug]/page.tsx",
+  "app/trai-nghiem/DemoShowcase.tsx",
+  "components/assistant/sse-client.ts",
+  "components/campaign/CampaignPreflightAssistant.tsx",
+  "components/campaign/CampaignUpdateAssistant.tsx",
+  "components/campaign/ClosingImpactAssistant.tsx",
+  "components/disbursements/DisbursementEvidenceAiMasker.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [
@@ -220,7 +228,7 @@ function findJargonViolations(source: string, fileName = "surface.tsx"): string[
   return violations
 }
 
-describe("plain-language guard on primary public surfaces (DOS/Give#1027, #1052, #1062, #1072, #1083, #1094, #1105, #1116)", () => {
+describe("plain-language guard on primary public surfaces (DOS/Give#1027, #1052, #1062, #1072, #1083, #1094, #1105, #1116, #1127)", () => {
   it("catches banned jargon in JSX text, string literals, template literals, and visible props while ignoring comments, imports, data-* attributes, and enum equality checks", () => {
     const cleanWithCommentAndImport = `
       // Tingee NAPAS DOSafe DOS Claw AER BIN 970416 bốn mắt 4 lớp gemini-2.5 0% giữ hộ tiền

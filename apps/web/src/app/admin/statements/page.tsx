@@ -330,12 +330,12 @@ function QueueCard({
           </ActionForm>
 
           <div className="space-y-4">
-            <details className="group" data-statement-action="duplicate">
+            <details className="group/duplicate" data-statement-action="duplicate">
               <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline [&::-webkit-details-marker]:hidden">
                 <ChevronDownIcon
                   width={20}
                   height={20}
-                  className="shrink-0 -rotate-90 transition-transform duration-150 group-open:rotate-0 motion-reduce:transition-none"
+                  className="shrink-0 -rotate-90 transition-transform duration-150 group-open/duplicate:rotate-0 motion-reduce:transition-none"
                 />
                 <span>
                   {RESOLUTION_LABELS.duplicate}
@@ -360,7 +360,7 @@ function QueueCard({
                       {targets.shown.map((tx) => (
                         <label
                           key={tx.id}
-                          className="flex min-w-0 cursor-pointer items-start gap-3 rounded p-3 transition-colors duration-150 hover:bg-surface has-[:checked]:bg-primary-soft"
+                          className="flex min-w-0 cursor-pointer items-start gap-3 rounded p-3 transition-colors duration-150 hover:bg-surface has-[:checked]:bg-primary-soft motion-reduce:transition-none"
                         >
                           <input
                             type="radio"
@@ -397,12 +397,12 @@ function QueueCard({
             </details>
 
             {allowsNotATransaction(row.ambiguous_reason) && (
-              <details className="group" data-statement-action="not_a_transaction">
+              <details className="group/not-a-transaction" data-statement-action="not_a_transaction">
                 <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-danger underline-offset-[0.2em] hover:underline [&::-webkit-details-marker]:hidden">
                   <ChevronDownIcon
                     width={20}
                     height={20}
-                    className="shrink-0 -rotate-90 transition-transform duration-150 group-open:rotate-0 motion-reduce:transition-none"
+                    className="shrink-0 -rotate-90 transition-transform duration-150 group-open/not-a-transaction:rotate-0 motion-reduce:transition-none"
                   />
                   <span>{RESOLUTION_LABELS.not_a_transaction}</span>
                   <span className="sr-only">: {rowContextLabel}</span>
@@ -511,12 +511,12 @@ function ReviewThreshold({ settings }: { settings: ReviewSettings | null }) {
               <span className="font-semibold text-fg tabular-nums">{formatVnd(settings.dailyLimitVnd)}</span>
             </p>
           </div>
-          <details className="group" data-review-threshold-editor>
+          <details className="group/review-threshold" data-review-threshold-editor>
             <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-sm font-semibold text-fg hover:text-primary [&::-webkit-details-marker]:hidden">
               <ChevronDownIcon
                 width={20}
                 height={20}
-                className="shrink-0 -rotate-90 transition-transform duration-150 group-open:rotate-0 motion-reduce:transition-none"
+                className="shrink-0 -rotate-90 transition-transform duration-150 group-open/review-threshold:rotate-0 motion-reduce:transition-none"
               />
               <span>Chỉnh sửa ngưỡng duyệt &amp; giới hạn ngày</span>
             </summary>

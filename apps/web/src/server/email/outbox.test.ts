@@ -150,7 +150,8 @@ describe("sendDueEmails", () => {
     expect(sent[0].headers["List-Unsubscribe"]).toBeUndefined()
     expect(sent[0].headers["List-Unsubscribe-Post"]).toBeUndefined()
     expect(sent[0].text).toContain("https://give.vn/chien-dich")
-    expect(sent[0].text).toContain("47 ngân hàng NAPAS")
+    expect(sent[0].text).toContain("47 ngân hàng Việt Nam")
+    expect(sent[0].text).not.toContain("NAPAS")
     expect(sent[0].text).not.toContain("15 ngân hàng")
     expect(sent[0].text).toContain("Bạn nhận email này một lần duy nhất vì bạn vừa đăng nhập lần đầu vào Give.vn.")
 
@@ -163,7 +164,8 @@ describe("sendDueEmails", () => {
     expect(sent[1].headers["List-Unsubscribe"]).toBeUndefined()
     expect(sent[1].headers["List-Unsubscribe-Post"]).toBeUndefined()
     expect(sent[1].text).toContain("Xin chào Quỹ Ánh Sáng,")
-    expect(sent[1].text).toContain("47 ngân hàng NAPAS")
+    expect(sent[1].text).toContain("47 ngân hàng Việt Nam")
+    expect(sent[1].text).not.toContain("NAPAS")
     expect(sent[1].text).not.toContain("15 ngân hàng")
     expect(sent[1].text).toContain("https://give.vn/quan-ly/chien-dich")
     expect(sent[1].text).toContain(
