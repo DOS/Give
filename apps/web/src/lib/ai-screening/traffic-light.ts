@@ -19,6 +19,7 @@ export interface TrafficLightVerdict {
   headlineVi: string
   guidanceVi: string
   reasonsVi: string[]
+  dosafeDegraded: boolean
 }
 
 /**
@@ -259,5 +260,6 @@ export function classifyTrafficLightVerdict(report: ScreeningReport): TrafficLig
     headlineVi,
     guidanceVi,
     reasonsVi: reasonsVi.slice(0, 3),
+    dosafeDegraded,
   }
 }

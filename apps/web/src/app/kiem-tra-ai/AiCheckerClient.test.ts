@@ -329,13 +329,21 @@ function makeSampleImageScanResponse(): ImageScanResponse {
 }
 
 describe("checker-shared helpers (DOS/Give#1034)", () => {
-  it("hardens isSafeEvidenceUrl against protocol-relative // and /\\ URLs while allowing safe relative and https URLs (DOS/Give#1039)", () => {
+  it("hardens isSafeEvidenceUrl against protocol-relative, backslash, and control-char URLs while allowing safe relative and https URLs (DOS/Give#1039, #1043)", () => {
     expect(isSafeEvidenceUrl("/chien-dich/hoc-bong-2026")).toBe(true)
-    expect(isSafeEvidenceUrl("/sao-ke")).toBe(true)
+    expect(isSafeEvidenceUrl("/sao-ke?filter=in#top")).toBe(true)
     expect(isSafeEvidenceUrl("https://dosafe.vn/report/demo")).toBe(true)
 
     expect(isSafeEvidenceUrl("//evil.example/phish")).toBe(false)
     expect(isSafeEvidenceUrl("/\\evil.example/phish")).toBe(false)
+    expect(isSafeEvidenceUrl("/path\\evil")).toBe(false)
+    expect(isSafeEvidenceUrl("/\t/evil.example")).toBe(false)
+    expect(isSafeEvidenceUrl("/\n/evil.example")).toBe(false)
+    expect(isSafeEvidenceUrl("/\r/evil.example")).toBe(false)
+    expect(isSafeEvidenceUrl("/\u0000/evil.example")).toBe(false)
+    expect(isSafeEvidenceUrl("/\u007f/evil.example")).toBe(false)
+    expect(isSafeEvidenceUrl("https://dosafe.vn/report\n/phish")).toBe(false)
+    expect(isSafeEvidenceUrl("https://dosafe.vn\\evil")).toBe(false)
     expect(isSafeEvidenceUrl("http://insecure.example/report")).toBe(false)
     expect(isSafeEvidenceUrl("javascript:alert(1)")).toBe(false)
     expect(isSafeEvidenceUrl("data:text/html,<script>alert(1)</script>")).toBe(false)
@@ -518,14 +526,17 @@ describe("checker-shared helpers (DOS/Give#1034)", () => {
     expect(selfReportedMatch.tone).toBe("neutral")
     expect(selfReportedMatch.headlineVi).toBe("Chưa đủ dữ liệu để kết luận")
 
-    // 4. Degraded DOSafe (unavailable / rate_limited) even on verified low-risk -> MUST be neutral and lead with degradation reason
-    const degraded = classifyTrafficLightVerdict({
-      ...makeVerifiedTransparentReport(),
-      dosafe: { status: "unavailable", verdicts: [] },
-    })
-    expect(degraded.tone).toBe("neutral")
-    expect(degraded.headlineVi).toBe("Chưa đủ dữ liệu để kết luận")
-    expect(degraded.reasonsVi[0]).toContain("tạm thời chưa phản hồi đầy đủ")
+    // 4. Degraded DOSafe (unavailable / rate_limited / partial) even on verified low-risk -> MUST be neutral, expose dosafeDegraded=true, and lead with degradation reason
+    for (const status of ["unavailable", "rate_limited", "partial"] as const) {
+      const degraded = classifyTrafficLightVerdict({
+        ...makeVerifiedTransparentReport(),
+        dosafe: { status, verdicts: [] },
+      })
+      expect(degraded.tone).toBe("neutral")
+      expect(degraded.dosafeDegraded).toBe(true)
+      expect(degraded.headlineVi).toBe("Chưa đủ dữ liệu để kết luận")
+      expect(degraded.reasonsVi[0]).toContain("tạm thời chưa phản hồi đầy đủ")
+    }
 
     // 5. DOSafe verdict with riskLevel="high" (even if flagged=false, riskScore=20) MUST elevate to danger
     const dosafeHighRiskLevel = classifyTrafficLightVerdict(
@@ -549,10 +560,12 @@ describe("checker-shared helpers (DOS/Give#1034)", () => {
       })
     )
     expect(dosafeHighRiskLevel.tone).toBe("danger")
+    expect(dosafeHighRiskLevel.dosafeDegraded).toBe(false)
 
     // 6. Verified multi-pillar transparent report -> green (`safe`)
     const verifiedSafe = classifyTrafficLightVerdict(makeVerifiedTransparentReport())
     expect(verifiedSafe.tone).toBe("safe")
+    expect(verifiedSafe.dosafeDegraded).toBe(false)
     expect(verifiedSafe.badgeTone).toBe("brand")
     expect(verifiedSafe.reasonsVi.length).toBeGreaterThanOrEqual(1)
     expect(verifiedSafe.reasonsVi.length).toBeLessThanOrEqual(3)

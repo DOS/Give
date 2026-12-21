@@ -12,6 +12,37 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v70 (2026-12-21)
+
+Changes on `dev` since Give v69 (`173ec557`, Decree 13 guard on DOSafe
+`organization` lookups and Give v68+v69 Opus/Promo P2 polish & v69 LIVE docs
+sync — pure app-layer & docs release, `0` new database migrations, `0` new
+required environment variables, `$0` Vercel AI Gateway spend, `7,111/7,111`
+Vitest tests across `605` files):
+
+- Decree 13 Guard on DOSafe `organization` Lookups (`#1022` / `#1041`,
+  `f23a2d86`): guards `buildDosafeTasks()` in `screening-engine.ts` by
+  `organizerKind` so DB-backed `individual` and unknown-kind organizer names
+  (including natural-person `legal_name`) are never transmitted to DOSafe's
+  `organization` endpoint, prefers public `organizerName` for legal
+  organizations and gates `organizerLegalName` fallback strictly on
+  `verified` organizations, and frees the unused DOSafe call slot for external
+  URL checks.
+- Give v68+v69 Opus/Promo P2 Polish & Give v69 LIVE Docs Sync (`#1039` /
+  `#1040`, `f0745421`): hardens `isSafeEvidenceUrl()` in
+  `AiCheckerClient.tsx` against protocol-relative `//` and `/\` URLs; extracts
+  pure client-safe `classifyTrafficLightVerdict()` to
+  `lib/ai-screening/traffic-light.ts` and aligns `verification-card.ts` +
+  `VerificationCardModal.tsx` so insufficient/unverified/degraded (`neutral`)
+  checks render calm neutral grey `"Chưa đủ dữ liệu để kết luận"` instead of
+  green `"Rủi ro thấp"`; replaces hardcoded `"1:1"` in `CampaignPage` Funding
+  Box sponsor-match pill with `formatSponsorMatchRatio()`; defaults
+  `canModerate = false` (fail-closed) in `AccountGovernanceCard.tsx` and
+  `AdminAccountsWorkbench.tsx`; aborts in-flight MST lookups (`taxSeqRef` +
+  `AbortController`) and clears stale `taxResult` on MST edits in
+  `OrgVerificationCard.tsx`; and syncs `CHANGELOG.md` +
+  `docs/Platform-Roadmap.md` through Give v68/v69 LIVE.
+
 ### Give v69 (2026-12-20)
 
 Changes on `dev` since Give v68 (`b7e15747`, complete 6-wave Non-Tech UX
@@ -6561,3 +6592,20 @@ referrerPolicy="no-referrer" />` + plain text fallback, `#968` / `PR #972`,
   card & progressive complexity on `/quan-ly/tai-khoan` (`#1033` / `PR #1035`,
   `cf3efef7`), and Wave 2C Zalo-style 1-box Smart AI Checker & neutral-safe
   Traffic-Light verdict on `/kiem-tra-ai` (`#1034` / `PR #1036`, `173ec557`).
+
+### On Production (2026-12-21)
+
+- **Give v70 (`#1022`, `#1039`, Decree 13 DOSafe `organization` Lookup Guard &
+  Give v68+v69 Opus/Promo P2 Polish / v69 LIVE Docs Sync):** Give `main` merged
+  `dev` through `PR #1042` (merge commit
+  `941bfd316de3db33c22ef11268e65221468d30a9`, `dev` `f23a2d86`, Vercel
+  Production deployment `dpl_TP42CN1MPZNoHr6ix99xLxfSG4wN` at
+  `https://give-msjkp5wvn-metados.vercel.app` in `sin1`, `● Ready`, aliased to
+  `https://give.vn`; `0` new DB migrations, `0` new required environment
+  variables, `$0` Vercel AI Gateway spend, `7,111/7,111` Vitest tests across
+  `605` files, `2026-12-21`; rollback target Give v69
+  `dpl_7cKR38y8FpPtym12weFyvU6Euiz8` /
+  `aedad3ae68803f3bc6dc9385d8749bdc0a7c7c32`), deploying Give v68+v69
+  Opus/Promo P2 polish & v69 LIVE docs sync (`#1039` / `PR #1040`, `f0745421`)
+  and the Decree 13 `organizerKind` guard on DOSafe `organization` lookups
+  (`#1022` / `PR #1041`, `f23a2d86`).

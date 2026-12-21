@@ -657,6 +657,36 @@ describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
         url: "https://give.example/api/webhooks/tingee",
       })
     ).toBe(false)
+    expect(
+      unstable_doesMiddlewareMatch({
+        config,
+        url: "https://give.example/api/speculation-rules",
+      })
+    ).toBe(false)
+    expect(
+      unstable_doesMiddlewareMatch({
+        config,
+        url: "https://give.example/api/speculation-rules/",
+      })
+    ).toBe(false)
+    expect(
+      unstable_doesMiddlewareMatch({
+        config,
+        url: "https://give.example/api/speculation-rules?v=1",
+      })
+    ).toBe(false)
+    expect(
+      unstable_doesMiddlewareMatch({
+        config,
+        url: "https://give.example/api/speculation-rules-other",
+      })
+    ).toBe(true)
+    expect(
+      unstable_doesMiddlewareMatch({
+        config,
+        url: "https://give.example/api/speculation-rules/extra",
+      })
+    ).toBe(true)
 
     expect(
       unstable_doesMiddlewareMatch({

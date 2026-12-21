@@ -1,0 +1,168 @@
+import { describe, expect, it } from "vitest"
+
+import {
+  buildPublicSpeculationRules,
+  PUBLIC_SPECULATION_ALLOWLIST,
+  PUBLIC_SPECULATION_EXCLUDED_HREFS,
+  PUBLIC_SPECULATION_EXCLUDED_SELECTORS,
+  SPECULATION_RULES_CACHE_CONTROL,
+  SPECULATION_RULES_CONTENT_TYPE,
+  SPECULATION_RULES_ENDPOINT,
+  SPECULATION_RULES_HEADER_VALUE,
+} from "@/lib/speculation-rules"
+
+const ORIGIN = "https://give.vn"
+const RULESET_BASE_URL = `${ORIGIN}${SPECULATION_RULES_ENDPOINT}`
+
+function matchesHrefRule(hrefPathAndQuery: string, baseUrl: string = RULESET_BASE_URL): boolean {
+  const url = new URL(hrefPathAndQuery, ORIGIN).toString()
+  const allowed = PUBLIC_SPECULATION_ALLOWLIST.some((pattern) => new URLPattern(pattern, baseUrl).test(url))
+  const excluded = PUBLIC_SPECULATION_EXCLUDED_HREFS.some((pattern) => new URLPattern(pattern, baseUrl).test(url))
+  return allowed && !excluded
+}
+
+describe("speculation-rules (DOS/Give#758 & DOS/Give#1045)", () => {
+  it("exports spec-compliant external ruleset header, MIME type, and cache constants", () => {
+    expect(SPECULATION_RULES_ENDPOINT).toBe("/api/speculation-rules")
+    // RFC 8941 Structured Field String must include enclosing literal double quotes.
+    expect(SPECULATION_RULES_HEADER_VALUE).toBe('"/api/speculation-rules"')
+    expect(SPECULATION_RULES_CONTENT_TYPE).toBe("application/speculationrules+json; charset=utf-8")
+    expect(SPECULATION_RULES_CACHE_CONTROL).toBe("public, max-age=3600, stale-while-revalidate=86400")
+  })
+
+  it("builds moderate document prefetch rules ONLY with no aggressive prerender", () => {
+    const rules = buildPublicSpeculationRules()
+    expect(Object.keys(rules)).toEqual(["prefetch"])
+    expect(rules).not.toHaveProperty("prerender")
+
+    expect(rules.prefetch).toHaveLength(1)
+    const [rule] = rules.prefetch
+    expect(rule.source).toBe("document")
+    expect(rule.eagerness).toBe("moderate")
+    expect(rule.tag).toBe("give-public-prefetch")
+    expect(rule.where.and).toContainEqual({
+      not: { selector_matches: PUBLIC_SPECULATION_EXCLUDED_SELECTORS },
+    })
+  })
+
+  it("uses root-relative patterns that compile identically against both site origin and /api/speculation-rules base URL", () => {
+    for (const pattern of PUBLIC_SPECULATION_ALLOWLIST) {
+      expect(pattern.startsWith("/"), `allowlist must be root-relative: ${pattern}`).toBe(true)
+      expect(() => new URLPattern(pattern, ORIGIN), `allowlist pattern (origin): ${pattern}`).not.toThrow()
+      expect(() => new URLPattern(pattern, RULESET_BASE_URL), `allowlist pattern (ruleset): ${pattern}`).not.toThrow()
+    }
+    for (const pattern of PUBLIC_SPECULATION_EXCLUDED_HREFS) {
+      expect(pattern.startsWith("/"), `excluded must be root-relative: ${pattern}`).toBe(true)
+      expect(() => new URLPattern(pattern, ORIGIN), `excluded pattern (origin): ${pattern}`).not.toThrow()
+      expect(() => new URLPattern(pattern, RULESET_BASE_URL), `excluded pattern (ruleset): ${pattern}`).not.toThrow()
+    }
+  })
+
+  it("explicitly lists /admin/*, /quan-ly/*, /me/*, /api/*, /auth/*, /embed/*, /start*, and /tao-chien-dich* in not.href_matches", () => {
+    const rules = buildPublicSpeculationRules()
+    expect(rules.prefetch[0]?.where.and).toContainEqual({
+      not: {
+        href_matches: expect.arrayContaining([
+          "/admin",
+          "/admin/*",
+          "/quan-ly",
+          "/quan-ly/*",
+          "/me",
+          "/me/*",
+          "/api",
+          "/api/*",
+          "/auth",
+          "/auth/*",
+          "/embed",
+          "/embed/*",
+          "/tao-chien-dich",
+          "/tao-chien-dich*",
+          "/tao-chien-dich/*",
+          "/start",
+          "/start/*",
+          "/u/*/ledger.csv",
+          "/u/*/ledger.csv/*",
+          "/u/*/report",
+          "/u/*/report/*",
+        ]),
+      },
+    })
+  })
+
+  it.each([
+    "/",
+    "/chien-dich",
+    "/chien-dich?type=give&category=giao-duc",
+    "/chien-dich/xay-truong-ban-may",
+    "/chien-dich/xay-truong-ban-may/sao-ke",
+    "/chien-dich/xay-truong-ban-may/cap-nhat",
+    "/danh-muc",
+    "/danh-muc/giao-duc",
+    "/to-chuc",
+    "/u/quy-ban-may",
+    "/minh-bach",
+    "/kiem-tra-sao-ke",
+    "/kiem-tra-ai",
+    "/trai-nghiem",
+    "/trai-nghiem/bua-com-vung-cao",
+    "/trai-nghiem/nuoc-sach-ban-may",
+    "/bao-mat",
+    "/dieu-khoan",
+    "/gioi-thieu",
+    "/nghi-dinh-93",
+  ])("allows conservative prefetch on public read-only route %s", (href) => {
+    expect(matchesHrefRule(href, RULESET_BASE_URL)).toBe(true)
+    expect(matchesHrefRule(href, ORIGIN)).toBe(true)
+  })
+
+  it.each([
+    "/admin",
+    "/admin/campaigns",
+    "/quan-ly",
+    "/quan-ly/dong-gop",
+    "/me",
+    "/me/contributions",
+    "/api",
+    "/api/speculation-rules",
+    "/api/analytics/event",
+    "/auth",
+    "/auth/login?return_path=%2Fchien-dich",
+    "/auth/logout",
+    "/embed",
+    "/embed/xay-truong-ban-may",
+    "/tao-chien-dich",
+    "/tao-chien-dich?type=give",
+    "/tao-chien-dich/buoc-2",
+    "/start",
+    "/start/step-2",
+    "/donations/GVA7K3M9P",
+    "/invites/single-use-secret",
+    "/plans/stop-token",
+    "/email/unsubscribe",
+    "/media/private/campaigns/123/cover.webp",
+    "/u/quy-ban-may/ledger.csv",
+    "/u/quy-ban-may/ledger.csv?year=2026",
+    "/u/quy-ban-may/ledger.csv/2026",
+    "/u/quy-ban-may/report",
+    "/u/quy-ban-may/report/export",
+    "/minh-bach/export",
+    "/minh-bach/ledger.json",
+    "/chien-dich/xay-truong-ban-may/sao-ke/export",
+    "/chien-dich/xay-truong-ban-may/bao-cao",
+    "/chien-dich/xay-truong-ban-may/bao-cao/export",
+    "/chien-dich/xay-truong-ban-may/dong-hanh",
+    "/chien-dich/xay-truong-ban-may/opengraph-image",
+    "/trai-nghiem/opengraph-image",
+    "/?logout=1",
+    "/chien-dich/xay-truong-ban-may?logout=1",
+    "/chien-dich/xay-truong-ban-may?action=hide",
+    "/chien-dich/xay-truong-ban-may?token=secret",
+    "/chien-dich/xay-truong-ban-may?code=oauth123",
+    "/chien-dich/xay-truong-ban-may?preview=1",
+    "/chien-dich/xay-truong-ban-may?show_hidden=1",
+    "/chien-dich/xay-truong-ban-may?show_hidden_wishes=1",
+  ])("strictly excludes private, mutating, embed, API, export, and action route %s", (href) => {
+    expect(matchesHrefRule(href, RULESET_BASE_URL)).toBe(false)
+    expect(matchesHrefRule(href, ORIGIN)).toBe(false)
+  })
+})

@@ -71,6 +71,28 @@ describe("RootLayout chrome & session isolation (DOS/Give#335)", () => {
     expect(html).toContain("Page")
   })
 
+  it("emits zero inline <script type='speculationrules'> tags and zero literal /* wildcard strings on both normal and embed layouts (DOS/Give#1045)", async () => {
+    const normalHtml = renderToStaticMarkup(
+      await RootLayout({ children: createElement("div", null, "Page") as ReactNode })
+    )
+    const normalDoc = new Window().document
+    normalDoc.documentElement.innerHTML = normalHtml
+    expect(normalDoc.querySelector('script[type="speculationrules"]')).toBeNull()
+    expect(normalHtml).not.toContain("speculationrules")
+    expect(normalHtml).not.toContain("/chien-dich/*")
+    expect(normalHtml).not.toContain("/danh-muc/*")
+    expect(normalHtml).not.toContain("/u/*")
+
+    state.headers = new Headers({ [EMBED_HEADER]: "1" })
+    const embedHtml = renderToStaticMarkup(
+      await RootLayout({ children: createElement("div", null, "Embed") as ReactNode })
+    )
+    const embedDoc = new Window().document
+    embedDoc.documentElement.innerHTML = embedHtml
+    expect(embedDoc.querySelector('script[type="speculationrules"]')).toBeNull()
+    expect(embedHtml).not.toContain("speculationrules")
+  })
+
   it("exits before getSession()/unreadNotices() and omits all site chrome when x-give-embed is 1", async () => {
     state.headers = new Headers({ [EMBED_HEADER]: "1" })
 

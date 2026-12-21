@@ -123,6 +123,100 @@ describe("response headers", () => {
     expect(resolved.get("x-frame-options")).toBe("DENY")
     expect(resolved.get("x-robots-tag")).toBe("noindex, nofollow")
   })
+
+  it('serves Speculation-Rules: "/api/speculation-rules" ONLY on public HTML routes and omits it on private, API, embed, static, OG, and export routes (DOS/Give#1045)', async () => {
+    for (const publicHtmlPath of [
+      "/",
+      "/chien-dich",
+      "/chien-dich/test-slug",
+      "/chien-dich/test-slug/sao-ke",
+      "/chien-dich/test-slug/cap-nhat",
+      "/chien-dich/test-slug/ap-phich",
+      "/danh-muc",
+      "/danh-muc/giao-duc",
+      "/trai-nghiem",
+      "/trai-nghiem/bua-com-vung-cao",
+      "/kiem-tra-ai",
+      "/kiem-tra-sao-ke",
+      "/minh-bach",
+      "/to-chuc",
+      "/u/test-handle",
+      "/doanh-nghiep",
+      "/don-vi-to-chuc",
+      "/du-toan",
+      "/de-xuat-csr",
+      "/tro-ly",
+      "/tao-poster-qr",
+      "/nghi-dinh-93",
+      "/gioi-thieu",
+      "/dieu-khoan",
+      "/bao-mat",
+      "/lien-he",
+      "/embedded",
+    ]) {
+      const resolved = await resolveHeadersForPath(publicHtmlPath)
+      expect(resolved.get("speculation-rules"), publicHtmlPath).toBe('"/api/speculation-rules"')
+    }
+
+    for (const excludedPath of [
+      "/api",
+      "/api/speculation-rules",
+      "/api/speculation-rules/",
+      "/api/analytics/event",
+      "/embed",
+      "/embed/",
+      "/embed/test",
+      "/Embed/test",
+      "/EMBED",
+      "/admin",
+      "/admin/campaigns",
+      "/quan-ly",
+      "/quan-ly/chien-dich",
+      "/me",
+      "/me/campaigns",
+      "/auth",
+      "/auth/login",
+      "/donations",
+      "/donations/GV123",
+      "/invites",
+      "/invites/tok",
+      "/plans",
+      "/plans/stop",
+      "/email",
+      "/email/unsubscribe",
+      "/media",
+      "/media/public/campaigns/1/1.webp",
+      "/images/demo/nuoc-sach-ban-may.jpg",
+      "/tao-chien-dich",
+      "/tao-chien-dich/buoc-2",
+      "/start",
+      "/start/step-2",
+      "/_next/static/chunks/app.js",
+      "/_next/image",
+      "/favicon.ico",
+      "/robots.txt",
+      "/sitemap.xml",
+      "/opengraph-image",
+      "/minh-bach/opengraph-image",
+      "/trai-nghiem/opengraph-image",
+      "/chien-dich/test-slug/opengraph-image",
+      "/danh-muc/giao-duc/opengraph-image",
+      "/u/test-handle/opengraph-image",
+      "/minh-bach/export",
+      "/minh-bach/export/",
+      "/minh-bach/ledger.json",
+      "/minh-bach/ledger.json/",
+      "/chien-dich/test-slug/sao-ke/export",
+      "/chien-dich/test-slug/sao-ke/export/",
+      "/chien-dich/test-slug/bao-cao/export",
+      "/chien-dich/test-slug/bao-cao/export/",
+      "/u/test-handle/ledger.csv",
+      "/u/test-handle/ledger.csv/",
+    ]) {
+      const resolved = await resolveHeadersForPath(excludedPath)
+      expect(resolved.get("speculation-rules"), excludedPath).toBeUndefined()
+    }
+  })
 })
 
 /** Simulates Next.js redirect resolution: returns the first matching rule with interpolated destination. */
