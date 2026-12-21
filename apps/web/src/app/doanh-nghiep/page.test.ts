@@ -20,7 +20,28 @@ vi.mock("@/app/actions/partner-inquiry", () => ({
 const state = vi.hoisted(() => ({
   handler: (() => undefined) as Handler,
   calls: [] as Call[],
+  // "missing" mimics running outside a Next request (the default for these
+  // tests); "memo" is a minimal unstable_cache that only stores successes.
+  cacheMode: "missing" as "missing" | "memo",
+  cacheStore: new Map<string, unknown>(),
 }))
+
+vi.mock("next/cache", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/cache")>()
+  return {
+    ...actual,
+    unstable_cache:
+      <T extends (...args: never[]) => Promise<unknown>>(fn: T, keyParts?: string[]) =>
+      async (...args: Parameters<T>) => {
+        if (state.cacheMode === "missing") throw new Error("Invariant: incrementalCache missing in unstable_cache")
+        const key = JSON.stringify(keyParts ?? [])
+        if (state.cacheStore.has(key)) return state.cacheStore.get(key)
+        const value = await fn(...args)
+        state.cacheStore.set(key, value)
+        return value
+      },
+  }
+})
 
 vi.mock("@/lib/supabase", () => ({
   dbAs: () => fakeDb((call) => state.handler(call), state.calls),
@@ -39,6 +60,8 @@ async function renderSponsorsPage() {
 
 beforeEach(() => {
   state.calls.length = 0
+  state.cacheMode = "missing"
+  state.cacheStore.clear()
   state.handler = (call) => {
     if (call.target === "rpc:discover_campaigns") return { data: [] }
     return undefined
@@ -813,6 +836,76 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
     } finally {
       errorSpy.mockRestore()
     }
+  })
+
+  it("fails closed on a transient money totals error and never caches unfiltered open give campaigns (DOS/Give#1061)", async () => {
+    const liveId = "30000000-0000-4000-8000-000000000011"
+    const stoppedId = "30000000-0000-4000-8000-000000000012"
+    const campaignRow = (id: string, slug: string, title: string) => ({
+      id,
+      slug,
+      type: "give",
+      title,
+      goal_amount: 100_000_000,
+      starts_at: "2026-11-01T00:00:00.000Z",
+      ends_at: "2999-01-01T00:00:00.000Z",
+      status: "live",
+      prelaunch_public: false,
+      display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+      cover: null,
+    })
+    let totalsFail = true
+    state.cacheMode = "memo"
+    state.handler = (call) => {
+      if (call.target === "rpc:discover_campaigns") {
+        const args = op(call, "args")?.[0] as { p_status?: string } | undefined
+        if (args?.p_status === "all") return { data: [] }
+        if (args?.p_status === "live") {
+          return {
+            data: [
+              { campaign_id: stoppedId, total_count: 2 },
+              { campaign_id: liveId, total_count: 2 },
+            ],
+          }
+        }
+      }
+      if (call.target === "campaigns") {
+        return {
+          data: [
+            campaignRow(stoppedId, "chien-dich-tam-dung", "Chiến dịch đã tạm dừng nhận tiền"),
+            campaignRow(liveId, "nuoc-sach-ban-mong", "Nước sạch bản Mông"),
+          ],
+        }
+      }
+      if (call.target === "public_campaigns") {
+        if (totalsFail) return { error: { code: "57014", message: "timeout" } }
+        return { data: [{ id: stoppedId, payments_stopped_at: "2026-12-01T00:00:00.000Z" }] }
+      }
+      return undefined
+    }
+
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      const { doc } = await renderSponsorsPage()
+      const showcase = doc.querySelector("section#chien-dich-doi-ung")!
+      expect(showcase.querySelector("[data-csr-open-campaigns-grid]")).toBeNull()
+      expect(showcase.textContent).not.toContain("Chiến dịch đã tạm dừng nhận tiền")
+      expect(showcase.querySelector("[data-csr-showcase-empty]")).not.toBeNull()
+      expect(errorSpy).toHaveBeenCalledWith("doanh-nghiep: open give campaigns lookup failed", { code: "57014" })
+      expect(state.cacheStore.has(JSON.stringify(["give-public-open-give-csr-v1"]))).toBe(false)
+    } finally {
+      errorSpy.mockRestore()
+    }
+
+    // Once totals recover, the next render filters stopped campaigns: no poisoned entry was cached.
+    totalsFail = false
+    const { doc } = await renderSponsorsPage()
+    const cards = Array.from(doc.querySelectorAll("section#chien-dich-doi-ung [data-csr-open-campaign-card]"))
+    expect(cards).toHaveLength(1)
+    expect(cards[0].textContent).toContain("Nước sạch bản Mông")
+    expect(doc.body.textContent).not.toContain("Chiến dịch đã tạm dừng nhận tiền")
+    const cached = state.cacheStore.get(JSON.stringify(["give-public-open-give-csr-v1"])) as { id: string }[]
+    expect(cached.map((campaign) => campaign.id)).toEqual([liveId])
   })
 
   it("prefills PilotInquiryFormClient in-place on click without wiping typed contact inputs and works on repeated clicks (DOS/Give#1053)", () => {

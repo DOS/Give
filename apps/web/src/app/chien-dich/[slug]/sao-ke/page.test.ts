@@ -1275,6 +1275,9 @@ describe("StatementPage UX Wave 3D quick lookup & export/print disclosure (DOS/G
     expect(dropdown).not.toBeNull()
     expect(dropdown?.hasAttribute("open")).toBe(false)
     expect(dropdown?.querySelector("summary")?.textContent).toContain("Xuất & in sao kê")
+    // Right-anchored on desktop so the menu never clips the right viewport edge (DOS/Give#1061)
+    const exportPanelClasses = dropdown?.querySelector("[data-menu-panel]")?.className.split(/\s+/) ?? []
+    expect(exportPanelClasses).toEqual(expect.arrayContaining(["md:right-0", "md:left-auto"]))
     expect(dropdown?.querySelector(`a[href="/chien-dich/${SLUG}/bao-cao"]`)).not.toBeNull()
     expect(dropdown?.querySelector(`a[href="/chien-dich/${SLUG}/sao-ke/export?q=GVA7K3M9P"]`)).not.toBeNull()
     expect(
@@ -1354,6 +1357,18 @@ describe("StatementPage UX Wave 3D quick lookup & export/print disclosure (DOS/G
     expect(matched?.textContent?.replace(/\u00a0/g, " ")).toContain("500.000 ₫")
     expect(matched?.querySelector('a[href="/donations/GVA7K3M9P"]')).not.toBeNull()
     expect(doc.querySelector('[data-statement-gv-lookup="private"]')).toBeNull()
+
+    // The campaign filter is pushed down into the signed-in PostgREST query (DOS/Give#1061)
+    const contributionCalls = state.anonCalls.filter((call) => call.target === "contributions")
+    expect(contributionCalls).toHaveLength(1)
+    const eqFilters = contributionCalls[0].ops.filter(([name]) => name === "eq").map(([, ...args]) => args)
+    expect(eqFilters).toEqual(
+      expect.arrayContaining([
+        ["reference_code", "GVA7K3M9P"],
+        ["contributor_user_id", USER_ID],
+        ["campaign_id", CAMPAIGN_ID],
+      ])
+    )
 
     // Cross-campaign contribution must never be revealed under a different campaign's statement
     state.anonHandler = (call) => {

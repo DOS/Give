@@ -12,6 +12,34 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v72 (2026-12-21)
+
+Changes on `dev` since Give v71 (`b9336a67`), promoted to Production via
+`PR #1060` (`50374cd9`, Vercel `dpl_22JHWJKRNsomw7vz6UgZj1qd99PY`; rollback
+target Give v71 `dpl_Bf84Ui7xHNtZW5y3mD6hmk2s3CKL` / `4c146c65`) — pure
+app-layer & docs release, `0` new database migrations, `0` new required
+environment variables, `$0` Vercel AI Gateway spend, `7,168/7,168` Vitest
+tests across `606` files:
+
+- UX Wave 3A — mobile-first VietQR page, 3-step tracker & instant check
+  (`#1049` / `#1054`, `39b5e647`).
+- Give v71 Opus/Promo P2 polish & Give v71 LIVE docs sync (`#1048` / `#1055`,
+  `b009d58c`): guards standalone uppercase `NGO` in
+  `isExplicitOrganizationEntityName()` against Vietnamese personal-name
+  markers and moves unaccented `tong hoi` to the 4+-token leading phrases so
+  3-word personal names never reach the DOSafe `organization` lookup
+  (Decree 13).
+- UX Wave 3B — state-driven next-step card & progressive disclosure on
+  `/quan-ly/chien-dich` and `/quan-ly/sao-ke` (`#1050` / `#1056`, `55c9627f`).
+- UX Wave 3C — decluttered step-guided campaign editor with smart auto-open
+  optional sections (`#1051` / `#1057`, `b6600c1c`).
+- Growth & CSR Bridge — 1-click CSR 1:1 proposal from live give campaigns to
+  `/de-xuat-csr` and open-give discovery on `/doanh-nghiep` (`#1053` /
+  `#1058`, `469e504d`).
+- UX Wave 3D — 3-second statement GV… lookup on `/chien-dich/[slug]/sao-ke`,
+  "Xuất & in sao kê" export/print menu & site-wide plain-language AST guard
+  (`#1052` / `#1059`, `1cdbf85e`).
+
 ### Give v71 (2026-12-21)
 
 Changes on `dev` since Give v70 (`f23a2d86`, Speculation Rules served via HTTP
