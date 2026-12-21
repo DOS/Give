@@ -194,6 +194,8 @@ describe("csr-proposal engine (DOS/Give#552)", () => {
     it("provides all 3 required Vietnamese CSR presets with 1:1 AER default", () => {
       expect(CSR_SECTOR_PRESETS.map((p) => p.id)).toEqual(["giao-duc", "nuoc-sach-moi-truong", "y-te-cuu-tro"])
       expect(CSR_RATIO_OPTIONS.find((r) => r.id === "1:1")?.recommended).toBe(true)
+      expect(getCsrRatioOption("1:1").badge).toBe("Khuyến nghị hiệu quả nhất")
+      expect(CSR_RATIO_OPTIONS.every((r) => !/\bAER\b/.test(r.badge))).toBe(true)
       expect(getCsrRatioOption("1:1").rationale).toContain("American Economic Review")
 
       for (const preset of CSR_SECTOR_PRESETS) {

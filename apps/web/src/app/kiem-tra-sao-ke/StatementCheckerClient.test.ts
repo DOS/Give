@@ -156,7 +156,10 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
 
     // 1-tap sample prompt & reassuring detection summary on preloaded MB Bank
     expect(textOnLoad).toContain("Thử ngay sao kê mẫu 1 chạm (9 ngân hàng):")
-    expect(normalizeText(container.querySelector('[data-detected-bank="mb"]')?.textContent)).toContain("970422")
+    expect(normalizeText(container.querySelector('[data-detected-bank="mb"]')?.textContent)).toBe("Nhận diện: MB Bank")
+    expect(normalizeText(container.querySelector('[data-detected-bank="mb"]')?.textContent)).not.toMatch(
+      /\bBIN\b|970422/
+    )
     expect(normalizeText(container.querySelector('[data-detection-method="dedicated"]')?.textContent)).toContain(
       "Tự động nhận diện chuẩn MB Bank"
     )
@@ -422,7 +425,7 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
     expect(normalizeText(alertBox?.textContent)).toContain(".docx")
   })
 
-  it("displays detected NAPAS bank BIN and mathematical inference badge for cryptic non-top-9 bank CSV", async () => {
+  it("displays detected bank badge without raw BIN and mathematical inference badge for cryptic non-top-9 bank CSV", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch")
     renderChecker()
 
@@ -448,8 +451,12 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
     })
 
     expect(fetchSpy).not.toHaveBeenCalled()
-    expect(normalizeText(container.querySelector('[data-detected-bank="agribank"]')?.textContent)).toContain("Agribank")
-    expect(normalizeText(container.querySelector('[data-detected-bank="agribank"]')?.textContent)).toContain("970405")
+    expect(normalizeText(container.querySelector('[data-detected-bank="agribank"]')?.textContent)).toBe(
+      "Nhận diện: Agribank"
+    )
+    expect(normalizeText(container.querySelector('[data-detected-bank="agribank"]')?.textContent)).not.toMatch(
+      /\bBIN\b|970405/
+    )
     expect(normalizeText(container.querySelector('[data-detection-method="content-math"]')?.textContent)).toContain(
       "cấu trúc cột bằng toán học"
     )
@@ -533,7 +540,8 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
       const aiPanel = container.querySelector("[data-ai-mapper-panel]")
       expect(aiPanel).not.toBeNull()
       const panelText = normalizeText(aiPanel?.textContent)
-      expect(panelText).toContain("DOS Claw AI")
+      expect(panelText).toContain("Trợ lý AI Give")
+      expect(panelText).not.toMatch(/DOS\s*Claw/i)
       expect(panelText).toContain("100% cục bộ")
 
       const triggerBtn = container.querySelector<HTMLButtonElement>("[data-ai-map-trigger]")!
@@ -570,8 +578,12 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
       expect(container.querySelector("[data-ai-mapper-panel]")).toBeNull()
       expect(container.querySelector("[data-checker-error]")).toBeNull()
       expect(container.querySelectorAll("[data-statement-row]")).toHaveLength(25)
-      expect(normalizeText(container.querySelector('[data-detected-bank="hdbank"]')?.textContent)).toContain("HDBank")
-      expect(normalizeText(container.querySelector('[data-detected-bank="hdbank"]')?.textContent)).toContain("970437")
+      expect(normalizeText(container.querySelector('[data-detected-bank="hdbank"]')?.textContent)).toBe(
+        "Nhận diện: HDBank"
+      )
+      expect(normalizeText(container.querySelector('[data-detected-bank="hdbank"]')?.textContent)).not.toMatch(
+        /\bBIN\b|970437/
+      )
       expect(normalizeText(container.querySelector("[data-ai-override-badge]")?.textContent)).toBe(
         "AI hỗ trợ nhận diện cột · Toán học đối soát chạy cục bộ"
       )

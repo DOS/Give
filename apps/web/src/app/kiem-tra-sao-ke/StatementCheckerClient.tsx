@@ -1120,15 +1120,15 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="font-semibold text-fg">
-                    Tệp có tên cột lạ? Nhờ DOS Claw AI nhận diện vị trí cột (tùy chọn)
+                    Tệp có tên cột lạ? Nhờ Trợ lý AI Give nhận diện vị trí cột (tùy chọn)
                   </p>
                   <InfoTip
                     id={aiPrivacyHintId}
                     variant="help"
-                    label="Chi tiết dữ liệu ẩn danh gửi cho DOS Claw AI khi nhận diện cột"
+                    label="Chi tiết dữ liệu ẩn danh gửi cho Trợ lý AI Give khi nhận diện cột"
                   >
                     Chỉ gửi tiêu đề và tối đa 3 dòng mẫu đã ẩn SĐT, CCCD, số tài khoản (tối đa 15 dòng, ≤ 8 KB — tuyệt
-                    đối không tải lên tệp PDF/Excel/CSV gốc) tới DOS Claw AI. Toàn bộ phép toán đối soát số dư VND và
+                    đối không tải lên tệp PDF/Excel/CSV gốc) tới Trợ lý AI Give. Toàn bộ phép toán đối soát số dư VND và
                     lọc mã GV vẫn chạy 100% cục bộ trên trình duyệt.
                   </InfoTip>
                 </div>
@@ -1243,11 +1243,9 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
               tone="info"
               data-detected-bank={result.layout.bankId}
               icon={<BankIcon width={14} height={14} />}
-              className="h-auto min-h-6 max-w-full py-0.5 whitespace-normal tabular-nums"
+              className="h-auto min-h-6 max-w-full py-0.5 whitespace-normal"
             >
-              {result.layout.bankBin
-                ? `Nhận diện: ${result.layout.bankName} · BIN ${result.layout.bankBin}`
-                : `Nhận diện: ${result.layout.bankName}`}
+              Nhận diện: {result.layout.bankName}
             </Badge>
 
             {result.pdfMeta && (
