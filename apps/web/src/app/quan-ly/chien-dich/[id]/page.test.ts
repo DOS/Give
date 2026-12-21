@@ -2628,7 +2628,9 @@ describe("EditCampaignPage Campaign Launch Kit #lan-toa (DOS/Give#798)", () => {
     expect(launchKit?.querySelector("[data-launch-kit-poster-a5]")?.getAttribute("href")).toBe(
       "/chien-dich/chien-dich-a/ap-phich?size=a5"
     )
-    expect(launchKit?.querySelector("[data-launch-kit-csr-link]")?.getAttribute("href")).toBe("/de-xuat-csr")
+    expect(launchKit?.querySelector("[data-launch-kit-csr-link]")?.getAttribute("href")).toBe(
+      "/de-xuat-csr?cap=5000000&goal=10000000&ratio=1%3A1&title=Chi%E1%BA%BFn+d%E1%BB%8Bch+th%E1%BB%AD+nghi%E1%BB%87m&days=90"
+    )
     expect(launchKit?.querySelectorAll("[data-launch-kit-template]")).toHaveLength(3)
     // Never leaks bound bank account number, legal_name, or review_note into #lan-toa
     expect(launchKit?.textContent).not.toContain("0011012345678")

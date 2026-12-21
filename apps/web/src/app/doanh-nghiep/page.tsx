@@ -7,11 +7,15 @@ import { PilotInquiryForm } from "@/components/partners/PilotInquiryForm"
 import { SponsorMatchCalculator } from "@/components/partners/SponsorMatchCalculator"
 import { ProgressBar } from "@/components/ProgressBar"
 import { Badge } from "@/components/ui/Badge"
-import { ButtonLink } from "@/components/ui/Button"
+import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { BankIcon, CheckBadgeIcon, CheckIcon, LedgerIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
-import { formatVnd, progressPercent } from "@/lib/format"
+import { listPublicCampaigns, type ListedCampaign } from "@/lib/campaigns"
+import { buildCsrPilotHref, buildCsrProposalHref } from "@/lib/csr-funnel"
+import { formatBigIntVnd } from "@/lib/csr-proposal"
+import { daysLeft, formatVnd, progressPercent } from "@/lib/format"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
+import { buildCampaignCsrScenario } from "@/lib/organizer-launch-kit"
 import {
   formatSponsorMatchRatio,
   SPONSOR_MATCH_SHOWCASE_SCAN_LIMIT,
@@ -24,6 +28,28 @@ import { loadPublicCsrShowcase } from "@/lib/sponsor-matching.server"
 import { dbAs } from "@/lib/supabase"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
+const OPEN_GIVE_DISCOVERY_LIMIT = 3
+
+function extractErrorCode(error: unknown): string {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    const code = (error as { code?: unknown }).code
+    if (typeof code === "string" && code.trim() !== "") return code.trim()
+  }
+  return "UNKNOWN"
+}
+
+function isLiveOpenGiveCampaign(campaign: ListedCampaign, now: Date): boolean {
+  if (campaign.type !== "give" || campaign.status !== "live") return false
+  if (campaign.starts_at) {
+    const startsAtMs = new Date(campaign.starts_at).getTime()
+    if (Number.isNaN(startsAtMs) || startsAtMs > now.getTime()) return false
+  }
+  if (campaign.ends_at) {
+    const endsAtMs = new Date(campaign.ends_at).getTime()
+    if (Number.isNaN(endsAtMs) || endsAtMs <= now.getTime()) return false
+  }
+  return true
+}
 
 const PAGE_TITLE = "Tài trợ đối ứng CSR 1:1 cho Doanh nghiệp"
 const PAGE_DESCRIPTION =
@@ -82,6 +108,27 @@ export default async function ForSponsorsPage() {
     loadPublicCsrShowcase(dbAs),
   ])
 
+  const now = new Date()
+  let openGiveCampaigns: ListedCampaign[] = []
+  if (showcase !== null && showcase.campaigns.length === 0) {
+    try {
+      const page = await listPublicCampaigns(
+        dbAs(),
+        { type: "give", category: null, q: null, status: "live", sort: "featured" },
+        [],
+        OPEN_GIVE_DISCOVERY_LIMIT
+      )
+      openGiveCampaigns = page.campaigns
+        .filter((campaign) => isLiveOpenGiveCampaign(campaign, now))
+        .slice(0, OPEN_GIVE_DISCOVERY_LIMIT)
+    } catch (error) {
+      console.error("doanh-nghiep: open give campaigns lookup failed", {
+        code: extractErrorCode(error),
+      })
+      openGiveCampaigns = []
+    }
+  }
+
   return (
     <>
       {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
@@ -118,7 +165,7 @@ export default async function ForSponsorsPage() {
         </div>
       </section>
 
-      <LiveCsrShowcaseSection showcase={showcase} />
+      <LiveCsrShowcaseSection showcase={showcase} openCampaigns={openGiveCampaigns} now={now} />
 
       <section
         id="quy-trinh"
@@ -233,8 +280,17 @@ export default async function ForSponsorsPage() {
   )
 }
 
-function LiveCsrShowcaseSection({ showcase }: { showcase: PublicCsrShowcase | null }) {
+function LiveCsrShowcaseSection({
+  showcase,
+  openCampaigns,
+  now,
+}: {
+  showcase: PublicCsrShowcase | null
+  openCampaigns: readonly ListedCampaign[]
+  now: Date
+}) {
   const hasMatches = showcase !== null && showcase.campaigns.length > 0
+  const hasOpenGiveCampaigns = !hasMatches && openCampaigns.length > 0
 
   return (
     <section
@@ -259,7 +315,9 @@ function LiveCsrShowcaseSection({ showcase }: { showcase: PublicCsrShowcase | nu
       <p className="mt-2 max-w-[68ch] text-muted">
         {hasMatches
           ? "Theo dõi trực tiếp các chiến dịch đang mở hoặc đã hoàn tất đối ứng 1:1 cùng chứng nhận minh bạch cho kiểm toán ESG."
-          : "Mọi số liệu hiển thị tại đây đều đọc trực tiếp từ sổ cái chiến dịch công khai — tuyệt đối không dùng số ước lượng hay giả lập."}
+          : hasOpenGiveCampaigns
+            ? "Chưa có đợt đối ứng 1:1 nào đang mở — doanh nghiệp có thể chọn ngay một chiến dịch từ thiện đang gây quỹ bên dưới để đăng ký đối ứng hoặc tạo đề xuất 1 trang A4."
+            : "Mọi số liệu hiển thị tại đây đều đọc trực tiếp từ sổ cái chiến dịch công khai — tuyệt đối không dùng số ước lượng hay giả lập."}
       </p>
 
       {hasMatches ? (
@@ -317,6 +375,22 @@ function LiveCsrShowcaseSection({ showcase }: { showcase: PublicCsrShowcase | nu
             {showcase.campaigns.map((item) => (
               <CsrShowcaseCampaignCard key={item.campaignId} item={item} />
             ))}
+          </div>
+        </>
+      ) : hasOpenGiveCampaigns ? (
+        <>
+          <div data-csr-open-campaigns-grid className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
+            {openCampaigns.map((campaign) => (
+              <OpenGiveCsrCampaignCard key={campaign.id} campaign={campaign} now={now} />
+            ))}
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
+            <Link href="/chien-dich?type=give" className="inline-flex min-h-11 items-center link">
+              Khám phá thêm chiến dịch từ thiện →
+            </Link>
+            <Link href="#mo-phong-doi-ung" className="inline-flex min-h-11 items-center link">
+              Thử công cụ mô phỏng ngân sách 1:1 →
+            </Link>
           </div>
         </>
       ) : (
@@ -450,6 +524,95 @@ function CsrShowcaseCampaignCard({ item }: { item: PublicCsrShowcaseCampaign }) 
           className="inline-flex min-h-11 items-center link"
         >
           Chứng nhận 1:1 →
+        </Link>
+      </footer>
+    </article>
+  )
+}
+
+function OpenGiveCsrCampaignCard({ campaign, now }: { campaign: ListedCampaign; now: Date }) {
+  const scenario = buildCampaignCsrScenario(
+    {
+      title: campaign.title,
+      goal_amount: campaign.goal_amount,
+      starts_at: campaign.starts_at,
+      ends_at: campaign.ends_at,
+    },
+    now
+  )
+  const pilotHref = buildCsrPilotHref(scenario)
+  const proposalHref = buildCsrProposalHref(scenario)
+  const suggestedCap = typeof scenario.cap === "bigint" ? scenario.cap : null
+  const remainingDays = campaign.display_options.time_remaining !== false ? daysLeft(campaign.ends_at, now) : null
+
+  return (
+    <article data-csr-open-campaign-card className="row-span-4 grid min-w-0 grid-rows-subgrid gap-y-0 card p-4 sm:p-6">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="brand">Đang gây quỹ</Badge>
+          <Badge tone="neutral" icon={<SparkIcon width={14} height={14} className="shrink-0" />}>
+            Sẵn sàng đối ứng 1:1
+          </Badge>
+        </div>
+        <h3 className="mt-3 line-clamp-2 text-h3 text-balance">{campaign.title}</h3>
+        {campaign.organizer && (
+          <p className="mt-1 flex min-w-0 items-center gap-2 text-sm text-muted">
+            <span className="truncate">{campaign.organizer.display_name}</span>
+            {campaign.organizer.verification_status === "verified" && (
+              <CheckIcon
+                width={16}
+                height={16}
+                className="shrink-0 text-primary"
+                role="img"
+                aria-hidden={false}
+                aria-label="Đã xác minh"
+              />
+            )}
+          </p>
+        )}
+      </div>
+
+      <div className="mt-4 min-w-0 self-start rounded bg-surface p-3 text-sm tabular-nums">
+        <p className="text-muted">
+          Mục tiêu cộng đồng: <span className="font-semibold text-fg">{formatVnd(campaign.goal_amount)}</span>
+        </p>
+        {suggestedCap !== null && (
+          <p className="mt-1 text-muted">
+            Gợi ý trần đối ứng 1:1 (50%):{" "}
+            <span className="font-semibold text-primary">{formatBigIntVnd(suggestedCap)}</span>
+          </p>
+        )}
+        {remainingDays !== null && remainingDays > 0 && (
+          <p className="mt-1 text-muted">Còn {COUNT.format(remainingDays)} ngày</p>
+        )}
+      </div>
+
+      <div className="mt-4 self-end">
+        <a
+          href={pilotHref}
+          data-csr-open-pilot-cta
+          aria-label={`Đăng ký đối ứng cho chiến dịch này: ${campaign.title}`}
+          className={buttonClass({ variant: "secondary", size: "sm", full: true, className: "min-h-11" })}
+        >
+          Đăng ký đối ứng cho chiến dịch này
+        </a>
+      </div>
+
+      <footer className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border pt-3 text-sm">
+        <Link
+          href={`/chien-dich/${campaign.slug}`}
+          aria-label={`Xem chiến dịch ${campaign.title}`}
+          className="inline-flex min-h-11 items-center link"
+        >
+          Xem chiến dịch
+        </Link>
+        <Link
+          href={proposalHref}
+          data-csr-open-proposal-cta
+          aria-label={`Tạo đề xuất A4 cho chiến dịch ${campaign.title}`}
+          className="inline-flex min-h-11 items-center link"
+        >
+          Tạo đề xuất A4 →
         </Link>
       </footer>
     </article>

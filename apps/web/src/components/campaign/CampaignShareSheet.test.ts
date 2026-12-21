@@ -131,5 +131,56 @@ describe("CampaignShareSheet (DOS/Give#1032)", () => {
     expect(sheet).not.toBeNull()
     expect(sheet.textContent).not.toContain("Tải poster QR")
     expect(sheet.textContent).not.toContain("Nhúng vào website / báo chí")
+    expect(sheet.querySelector("[data-campaign-share-csr-link]")).toBeNull()
+  })
+
+  it("renders a quiet 'Mời doanh nghiệp tài trợ 1:1' link for valid /de-xuat-csr hrefs and ignores unsafe or absent hrefs (DOS/Give#1053)", () => {
+    const validHref = "/de-xuat-csr?cap=50000000&goal=100000000&ratio=1%3A1&title=X%C3%A2y+tr%C6%B0%E1%BB%9Dng&days=30"
+    act(() => {
+      root.render(
+        createElement(CampaignShareSheet, {
+          slug: "xay-truong-ban-may",
+          title: "Xây trường Bản Mây",
+          path: "/chien-dich/xay-truong-ban-may",
+          origin: "https://give.vn",
+          csrProposalHref: validHref,
+        })
+      )
+    })
+
+    const trigger = container.querySelector<HTMLButtonElement>("[data-campaign-share-trigger]")!
+    act(() => {
+      trigger.click()
+    })
+
+    const sheet = document.body.querySelector("[data-campaign-share-sheet]")!
+    const csrLink = sheet.querySelector<HTMLAnchorElement>("[data-campaign-share-csr-link]")
+    expect(csrLink).not.toBeNull()
+    expect(csrLink?.getAttribute("href")).toBe(validHref)
+    expect(csrLink?.textContent?.trim()).toBe("Mời doanh nghiệp tài trợ 1:1")
+    expect(csrLink?.className).toContain("link")
+    expect(csrLink?.className).toContain("min-h-11")
+    expect(csrLink?.className).not.toContain("btn-primary")
+    expect(sheet.querySelector(".card")).toBeNull()
+    expect(sheet.innerHTML).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue|amber|yellow)-/
+    )
+
+    // Rejects external or unsafe hrefs defensively
+    for (const unsafeHref of ["https://evil.example/de-xuat-csr", "javascript:alert(1)", "/other?x=1", null]) {
+      act(() => {
+        root.render(
+          createElement(CampaignShareSheet, {
+            slug: "xay-truong-ban-may",
+            title: "Xây trường Bản Mây",
+            path: "/chien-dich/xay-truong-ban-may",
+            origin: "https://give.vn",
+            csrProposalHref: unsafeHref,
+          })
+        )
+      })
+      const activeSheet = document.body.querySelector("[data-campaign-share-sheet]")!
+      expect(activeSheet.querySelector("[data-campaign-share-csr-link]")).toBeNull()
+    }
   })
 })

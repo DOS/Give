@@ -60,6 +60,7 @@ import { getCampaignFollowerCount, isFollowingCampaign } from "@/lib/follows"
 import { daysLeft, formatDate, formatVnd, progressPercent } from "@/lib/format"
 import { buildCampaignJsonLd, safeJsonLd } from "@/lib/jsonld"
 import { isNavigableOrganizerHandle, organizerProfileHref } from "@/lib/organizer-handle"
+import { buildCampaignCsrProposalHref } from "@/lib/organizer-launch-kit"
 import { acceptsPledges } from "@/lib/pledges"
 import { parsePreviewQueryParam, shouldShowRelatedCampaigns } from "@/lib/related-campaigns"
 import { listCampaignTiers, previewTiers } from "@/lib/reward-tiers"
@@ -491,6 +492,15 @@ export default async function CampaignPage({
   })
   const activeSponsorMatch =
     sponsorMatches.find((match) => match.status === "active" && match.remaining_cap_vnd > 0) ?? null
+  const shareSheetCsrProposalHref =
+    donationsOpen && !campaign.payments_stopped_at && !totals?.payments_stopped_at && activeSponsorMatch === null
+      ? buildCampaignCsrProposalHref({
+          title: campaign.title,
+          goal_amount: campaign.goal_amount,
+          starts_at: campaign.starts_at,
+          ends_at: campaign.ends_at,
+        })
+      : null
   const prefilledDonateAmount = canDonate
     ? parseDonateAmountParam(queryParams.amount, { minAmount: campaign.min_contribution, maxAmount: MAX_DONATION })
     : undefined
@@ -863,6 +873,7 @@ export default async function CampaignPage({
                               ambassadorRef={validAmbassadorRef}
                               posterData={posterData}
                               showEmbed={true}
+                              csrProposalHref={shareSheetCsrProposalHref}
                               ambassador={
                                 ambassadorLinkEligible
                                   ? {

@@ -337,6 +337,14 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
     for (const section of Array.from(doc.querySelectorAll("section"))) {
       expect(section.querySelectorAll(".btn-primary").length).toBeLessThanOrEqual(1)
     }
+    // Live CSR matches exist -> never queries extra open-give discovery list
+    expect(
+      state.calls.filter(
+        (c) =>
+          c.target === "rpc:discover_campaigns" &&
+          (op(c, "args")?.[0] as { p_status?: string } | undefined)?.p_status === "live"
+      )
+    ).toHaveLength(0)
   })
 
   it("renders exhausted-cap active badge truthfully, selects open active primary in mixed rounds, and guards unreconciled fulfilled rows (DOS/Give#935)", async () => {
@@ -573,6 +581,184 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
       )
       expect(showcase.querySelector('a[href="#mo-phong-doi-ung"]')).not.toBeNull()
       expect(showcase.querySelector('a[href="#dang-ky"]')).not.toBeNull()
+    } finally {
+      errorSpy.mockRestore()
+    }
+  })
+
+  it("showcases up to 3 live open give campaigns with 1-click zero-PII pilot & A4 proposal CTAs when 0 live CSR matches exist (DOS/Give#1053)", async () => {
+    const id1 = "30000000-0000-4000-8000-000000000001"
+    const id2 = "30000000-0000-4000-8000-000000000002"
+    const id3 = "30000000-0000-4000-8000-000000000003"
+    const backId = "30000000-0000-4000-8000-000000000004"
+
+    state.handler = (call) => {
+      if (call.target === "rpc:discover_campaigns") {
+        const args = op(call, "args")?.[0] as { p_status?: string; p_type?: string; p_limit?: number } | undefined
+        if (args?.p_status === "all") {
+          return { data: [] }
+        }
+        if (args?.p_status === "live" && args?.p_type === "give") {
+          return {
+            data: [
+              { campaign_id: id1, total_count: 4 },
+              { campaign_id: id2, total_count: 4 },
+              { campaign_id: id3, total_count: 4 },
+              { campaign_id: backId, total_count: 4 },
+            ],
+          }
+        }
+      }
+      if (call.target === "campaigns") {
+        return {
+          data: [
+            {
+              id: id1,
+              slug: "hoc-bong-vung-cao",
+              type: "give",
+              title: "Học bổng vùng cao Tây Bắc",
+              goal_amount: 120_000_000,
+              starts_at: "2026-11-01T00:00:00.000Z",
+              ends_at: "2999-01-01T00:00:00.000Z",
+              status: "live",
+              prelaunch_public: false,
+              display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+              cover: null,
+            },
+            {
+              id: id2,
+              slug: "nuoc-sach-cho-em",
+              type: "give",
+              title: "Nước sạch cho điểm trường 0901234567",
+              goal_amount: 80_000_000,
+              starts_at: "2026-11-01T00:00:00.000Z",
+              ends_at: null,
+              status: "live",
+              prelaunch_public: false,
+              display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+              cover: null,
+            },
+            {
+              id: id3,
+              slug: "bua-an-ban-tru",
+              type: "give",
+              title: "Bữa ăn bán trú cho em",
+              goal_amount: 50_000_000,
+              starts_at: "2026-11-01T00:00:00.000Z",
+              ends_at: "2999-01-01T00:00:00.000Z",
+              status: "live",
+              prelaunch_public: false,
+              display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+              cover: null,
+            },
+            {
+              id: backId,
+              slug: "du-an-sach-anh",
+              type: "back",
+              title: "Dự án sách ảnh sáng tạo",
+              goal_amount: 90_000_000,
+              starts_at: "2026-11-01T00:00:00.000Z",
+              ends_at: "2999-01-01T00:00:00.000Z",
+              status: "live",
+              prelaunch_public: false,
+              display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+              cover: null,
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:public_campaign_organizers") {
+        return {
+          data: [
+            {
+              campaign_id: id1,
+              display_name: "Quỹ Khuyến Học Miền Núi",
+              kind: "organization",
+              verification_status: "verified",
+            },
+            {
+              campaign_id: id2,
+              display_name: "Nhóm Nước Sạch",
+              kind: "individual",
+              verification_status: "unverified",
+            },
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const { html, doc } = await renderSponsorsPage()
+    const showcase = doc.querySelector("section#chien-dich-doi-ung")!
+    expect(showcase.querySelector("[data-csr-showcase-empty]")).toBeNull()
+    expect(showcase.querySelector("[data-csr-showcase-totals]")).toBeNull()
+
+    const cards = Array.from(showcase.querySelectorAll("[data-csr-open-campaign-card]"))
+    expect(cards).toHaveLength(3)
+    expect(showcase.textContent).not.toContain("Dự án sách ảnh sáng tạo")
+
+    // Card 0: zero-PII pilot & A4 proposal URLs with 50% cap (60M), goal (120M), ratio 1:1, clamped days (90)
+    const pilot0 = cards[0].querySelector<HTMLAnchorElement>("[data-csr-open-pilot-cta]")!
+    const proposal0 = cards[0].querySelector<HTMLAnchorElement>("[data-csr-open-proposal-cta]")!
+    expect(pilot0.textContent?.trim()).toBe("Đăng ký đối ứng cho chiến dịch này")
+    expect(proposal0.textContent?.trim()).toContain("Tạo đề xuất A4")
+    expect(pilot0.getAttribute("href")?.startsWith("/doanh-nghiep?")).toBe(true)
+    expect(pilot0.getAttribute("href")?.endsWith("#dang-ky")).toBe(true)
+    expect(proposal0.getAttribute("href")?.startsWith("/de-xuat-csr?")).toBe(true)
+
+    const pilot0Params = new URLSearchParams(pilot0.getAttribute("href")!.split("?")[1].split("#")[0])
+    expect(pilot0Params.get("cap")).toBe("60000000")
+    expect(pilot0Params.get("goal")).toBe("120000000")
+    expect(pilot0Params.get("ratio")).toBe("1:1")
+    expect(pilot0Params.get("title")).toBe("Học bổng vùng cao Tây Bắc")
+    expect(pilot0Params.get("days")).toBe("90")
+    expect(pilot0.getAttribute("href")).not.toContain("Quỹ Khuyến Học Miền Núi")
+
+    // Card 1: title containing phone number is scrubbed/dropped from URLs by csr-funnel.ts
+    const proposal1 = cards[1].querySelector<HTMLAnchorElement>("[data-csr-open-proposal-cta]")!
+    const proposal1Params = new URLSearchParams(proposal1.getAttribute("href")!.split("?")[1])
+    expect(proposal1Params.has("title")).toBe(false)
+    expect(proposal1Params.get("cap")).toBe("40000000")
+    expect(proposal1Params.get("goal")).toBe("80000000")
+    expect(proposal1.getAttribute("href")).not.toContain("0901234567")
+
+    // Distinct accessible names across all 3 cards + DESIGN.md invariants
+    const pilotLabels = cards.map((card) => card.querySelector("[data-csr-open-pilot-cta]")?.getAttribute("aria-label"))
+    expect(new Set(pilotLabels).size).toBe(3)
+    const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    const headingLevels = Array.from(doc.querySelectorAll("h1, h2, h3, h4, h5, h6")).map((el) =>
+      Number(el.tagName.slice(1))
+    )
+    for (let i = 1; i < headingLevels.length; i += 1) {
+      expect(headingLevels[i] - headingLevels[i - 1]).toBeLessThanOrEqual(1)
+    }
+    for (const section of Array.from(doc.querySelectorAll("section"))) {
+      expect(section.querySelectorAll(".btn-primary").length).toBeLessThanOrEqual(1)
+    }
+    expect(doc.querySelector(".card .card")).toBeNull()
+    expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
+  })
+
+  it("fails open to the existing honest empty state if the fallback open give campaign query errors (DOS/Give#1053)", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    state.handler = (call) => {
+      if (call.target === "rpc:discover_campaigns") {
+        const args = op(call, "args")?.[0] as { p_status?: string } | undefined
+        if (args?.p_status === "all") return { data: [] }
+        if (args?.p_status === "live") return { error: { code: "57014", message: "timeout" } }
+      }
+      return undefined
+    }
+
+    try {
+      const { doc } = await renderSponsorsPage()
+      const showcase = doc.querySelector("section#chien-dich-doi-ung")!
+      expect(showcase.querySelector("[data-csr-open-campaigns-grid]")).toBeNull()
+      expect(showcase.querySelector("[data-csr-showcase-empty]")?.textContent).toContain(
+        "Chưa có chiến dịch đối ứng 1:1 công khai nào đang mở"
+      )
+      expect(errorSpy).toHaveBeenCalledWith("doanh-nghiep: open give campaigns lookup failed", { code: "57014" })
     } finally {
       errorSpy.mockRestore()
     }

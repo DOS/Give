@@ -89,7 +89,17 @@ describe("CampaignLaunchKitPanel (#lan-toa, DOS/Give#798)", () => {
     expect(container.querySelector("[data-launch-kit-statement-link]")?.getAttribute("href")).toBe(
       "/chien-dich/nuoc-sach-diem-truong-2026/sao-ke"
     )
-    expect(container.querySelector("[data-launch-kit-csr-link]")?.getAttribute("href")).toBe("/de-xuat-csr")
+    const csrLink = container.querySelector<HTMLAnchorElement>("[data-launch-kit-csr-link]")
+    expect(csrLink).not.toBeNull()
+    expect(csrLink?.textContent).toContain("Soạn đề xuất mời doanh nghiệp 1:1 (A4)")
+    const csrHref = csrLink?.getAttribute("href") ?? ""
+    expect(csrHref.startsWith("/de-xuat-csr?")).toBe(true)
+    const csrParams = new URLSearchParams(csrHref.split("?")[1])
+    expect(csrParams.get("cap")).toBe("137500000")
+    expect(csrParams.get("goal")).toBe("275000000")
+    expect(csrParams.get("ratio")).toBe("1:1")
+    expect(csrParams.get("title")).toBe("Nước sạch điểm trường vùng cao 2026")
+    expect(csrParams.get("days")).toBe("46")
     expect(container.querySelector("[data-launch-kit-public-link]")?.getAttribute("href")).toBe(
       "/chien-dich/nuoc-sach-diem-truong-2026"
     )
@@ -206,6 +216,10 @@ describe("CampaignLaunchKitPanel (#lan-toa, DOS/Give#798)", () => {
     expect(container.querySelector("[data-launch-kit-statement-link]")).toBeNull()
     expect(container.querySelector("[data-launch-kit-copy-statement-url]")).toBeNull()
     expect(container.querySelector('[data-launch-kit-poster-note="prelaunch"]')).not.toBeNull()
+    // Approved pre-launch give campaign keeps the compact CSR 1:1 proposal CTA for #264 co-organizers too.
+    const prelaunchCsrLink = container.querySelector<HTMLAnchorElement>("[data-launch-kit-csr-link]")
+    expect(prelaunchCsrLink?.textContent).toContain("Soạn đề xuất mời doanh nghiệp 1:1 (A4)")
+    expect(prelaunchCsrLink?.getAttribute("href")?.startsWith("/de-xuat-csr?")).toBe(true)
     // Pre-launch public campaigns and #264 content_only co-organizers can safely open the embed generator.
     const embedDetails = container.querySelector<HTMLDetailsElement>("details[data-launch-kit-embed-disclosure]")!
     expect(embedDetails).not.toBeNull()
@@ -346,5 +360,29 @@ describe("CampaignLaunchKitPanel (#lan-toa, DOS/Give#798)", () => {
     expect(errorSpy).not.toHaveBeenCalled()
     act(() => hydrated?.unmount())
     host.remove()
+  })
+
+  it("omits the CSR 1:1 proposal button for back campaigns and ended or stopped give campaigns (DOS/Give#1053)", () => {
+    for (const campaign of [
+      sampleCampaign({ type: "back", status: "live" }),
+      sampleCampaign({ type: "give", status: "succeeded" }),
+      sampleCampaign({ type: "give", status: "closed" }),
+      sampleCampaign({ type: "give", status: "live", payments_stopped_at: "2026-12-15T00:00:00.000Z" }),
+      sampleCampaign({ type: "give", status: "live", ends_at: "2026-12-10T00:00:00.000Z" }),
+    ]) {
+      act(() => {
+        root.render(
+          createElement(CampaignLaunchKitPanel, {
+            campaign,
+            totals: { raisedVnd: 100_000_000, supportersCount: 50, payments_stopped_at: null },
+            isOwner: true,
+            origin: "https://give.vn",
+            nowIso: NOW_ISO,
+          })
+        )
+      })
+      expect(container.querySelector("section#lan-toa")).not.toBeNull()
+      expect(container.querySelector("[data-launch-kit-csr-link]")).toBeNull()
+    }
   })
 })

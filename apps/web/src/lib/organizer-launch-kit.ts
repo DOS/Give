@@ -7,6 +7,8 @@ import {
   type CampaignStatus,
   type CampaignType,
 } from "./campaigns"
+import { buildCsrProposalHref, parseCsrPositiveVnd, type CsrFunnelScenarioInput } from "./csr-funnel"
+import { clampDurationDays } from "./csr-proposal"
 import { formatDate, formatVnd, progressPercent } from "./format"
 import { SLUG_PATTERN } from "./slug"
 
@@ -87,8 +89,64 @@ export interface OrganizerLaunchKitModel {
   readonly posterA4Href: string | null
   readonly posterA5Href: string | null
   readonly posterIneligibleReason: PosterIneligibleReason | null
-  readonly csrProposalHref: string
+  readonly csrProposalHref: string | null
   readonly templates: readonly [OrganizerOutreachTemplate, OrganizerOutreachTemplate, OrganizerOutreachTemplate]
+}
+
+export interface CampaignCsrScenarioSource {
+  readonly title: string
+  readonly goal_amount: number | bigint | string
+  readonly starts_at?: string | null
+  readonly ends_at?: string | null
+}
+
+/**
+ * Builds a strictly zero-PII CSR 1:1 scenario input from public campaign
+ * metadata (`DOS/Give#1053`):
+ * - `title` (sanitized & PII-scrubbed downstream by `lib/csr-funnel.ts`),
+ * - `goal` (exact positive `BigInt` VND),
+ * - suggested `cap` = 50% of `goal` using exact `BigInt` division,
+ * - `ratio: "1:1"`,
+ * - `days` clamped into Decree 93 bounds (`7..90`) when a future `ends_at`
+ *   exists (measured from `starts_at` for future pre-launch campaigns, or
+ *   `now` for live campaigns).
+ */
+export function buildCampaignCsrScenario(
+  campaign: CampaignCsrScenarioSource,
+  now: Date = new Date()
+): CsrFunnelScenarioInput {
+  const goal = parseCsrPositiveVnd(campaign.goal_amount)
+  const halfGoal = goal !== undefined ? goal / BigInt(2) : undefined
+  const cap = halfGoal !== undefined && halfGoal > BigInt(0) ? halfGoal : undefined
+
+  let days: number | undefined
+  if (campaign.ends_at) {
+    const endsAtMs = new Date(campaign.ends_at).getTime()
+    if (!Number.isNaN(endsAtMs)) {
+      const startsAtMs = campaign.starts_at ? new Date(campaign.starts_at).getTime() : Number.NaN
+      const anchorMs = !Number.isNaN(startsAtMs) && startsAtMs > now.getTime() ? startsAtMs : now.getTime()
+      if (endsAtMs > anchorMs) {
+        const rawDays = Math.ceil((endsAtMs - anchorMs) / 86_400_000)
+        days = clampDurationDays(rawDays)
+      }
+    }
+  }
+
+  return {
+    title: campaign.title,
+    ...(goal !== undefined ? { goal } : {}),
+    ...(cap !== undefined ? { cap } : {}),
+    ratio: "1:1",
+    ...(days !== undefined ? { days } : {}),
+  }
+}
+
+/**
+ * Builds a zero-PII prefilled `/de-xuat-csr` proposal href for a campaign
+ * strictly via `buildCsrProposalHref()` (`lib/csr-funnel.ts`).
+ */
+export function buildCampaignCsrProposalHref(campaign: CampaignCsrScenarioSource, now: Date = new Date()): string {
+  return buildCsrProposalHref(buildCampaignCsrScenario(campaign, now))
 }
 
 /** Canonical deep-link to the in-workbench Launch Kit section (`/quan-ly/chien-dich/[id]#lan-toa`). */
@@ -445,6 +503,9 @@ export function buildOrganizerLaunchKit({
   const posterA4Href = posterEligible ? campaignPosterHref(campaign.slug, { size: "a4" }) : null
   const posterA5Href = posterEligible ? campaignPosterHref(campaign.slug, { size: "a5" }) : null
   const posterIneligibleReason = posterEligible ? null : resolvePosterIneligibleReason(campaign, totals, stage, now)
+  const csrProposalEligible =
+    campaign.type === "give" && (campaign.status === "live" || campaign.status === "approved") && stage !== "ended"
+  const csrProposalHref = csrProposalEligible ? buildCampaignCsrProposalHref(campaign, now) : null
   const launchPostMeta = resolveLaunchPostTemplateMeta(stage)
   const ambassadorMeta = resolveAmbassadorTemplateMeta(stage)
 
@@ -500,7 +561,7 @@ export function buildOrganizerLaunchKit({
     posterA4Href,
     posterA5Href,
     posterIneligibleReason,
-    csrProposalHref: "/de-xuat-csr",
+    csrProposalHref,
     templates,
   }
 }
