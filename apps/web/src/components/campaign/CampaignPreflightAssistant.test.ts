@@ -979,4 +979,56 @@ describe("CampaignPreflightAssistant (DOS/Give#632)", () => {
     expect(container.querySelectorAll(".card .card")).toHaveLength(0)
     expect(container.querySelectorAll(".btn-primary")).toHaveLength(0)
   })
+
+  it("renders zero visible vendor jargon (DOSafe, DOS Claw, NAPAS) across create surface, drawer, and results (DOS/Give#1119)", async () => {
+    const cleanResponse = makePreflightResponse({
+      screening: {
+        riskScore: 12,
+        riskLevel: "low",
+        dosafeStatus: "ok",
+        dosafeSummaryVi: "Đã đối chiếu 2 thực thể (****5678, VCB:****9012) — chưa ghi nhận cảnh báo gian lận.",
+        signals: [
+          {
+            id: "dosafe-bank-clean",
+            pillar: "bank_account",
+            severity: "pass",
+            titleVi: "Tài khoản nhận tiền chưa có cảnh báo rủi ro",
+            detailVi: "Chưa ghi nhận phản ánh gian lận liên quan đến tài khoản VCB:****9012.",
+            source: "dosafe",
+            maskedSubject: "VCB:****9012",
+          },
+        ],
+      },
+    })
+    const fetchMock = vi.fn<typeof fetch>(async () => makeJsonResponse(cleanResponse))
+
+    act(() => {
+      root.render(
+        createElement(CampaignPreflightAssistant, {
+          surface: "create",
+          campaignType: "give",
+          initialDraft: { campaignType: "give", title: "Góp sách cho điểm trường" },
+          fetchImpl: fetchMock,
+        })
+      )
+    })
+
+    const section = container.querySelector<HTMLElement>(`#${CAMPAIGN_PREFLIGHT_SECTION_ID}`)!
+    // Open optional safety check drawer and run deep check
+    act(() => {
+      section.querySelector<HTMLButtonElement>("[data-preflight-dosafe-toggle]")!.click()
+    })
+    expect(section.textContent).not.toMatch(/DOSafe|DOS\s*Claw|\bNAPAS\b/i)
+
+    await act(async () => {
+      section.querySelector<HTMLButtonElement>("[data-preflight-run]")!.click()
+    })
+    await flushAsync()
+
+    expect(section.querySelector("[data-preflight-results]")).not.toBeNull()
+    expect(section.textContent).toContain("Trợ lý AI Give")
+    expect(section.textContent).toContain("Hệ thống kiểm tra an toàn")
+    expect(section.textContent).toContain("47 ngân hàng Việt Nam")
+    expect(section.textContent).not.toMatch(/DOSafe|DOS\s*Claw|\bNAPAS\b/i)
+  })
 })

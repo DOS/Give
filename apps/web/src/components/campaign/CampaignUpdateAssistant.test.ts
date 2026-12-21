@@ -408,7 +408,8 @@ describe("CampaignUpdateAssistant (DOS/Give#656)", () => {
     })
 
     expect(assistant.querySelector("[data-update-ai-results]")).not.toBeNull()
-    expect(assistant.querySelector("[data-update-ai-provider]")?.textContent).toBe("DOS Claw")
+    expect(assistant.querySelector("[data-update-ai-provider]")?.textContent).toBe("Trợ lý AI Give")
+    expect(assistant.textContent).not.toMatch(/DOSafe|DOS\s*Claw|\bNAPAS\b/i)
 
     // Independent Apply for title, body, and visibility
     await act(async () => {

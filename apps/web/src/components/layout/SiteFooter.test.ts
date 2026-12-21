@@ -117,7 +117,7 @@ describe("SiteFooter", () => {
     const minhBachNav = html.match(/<nav aria-label="Minh bạch"[^>]*>([\s\S]*?)<\/nav>/)
     expect(minhBachNav).not.toBeNull()
     expect(minhBachNav?.[1]).toMatch(
-      new RegExp(`<li ${LINK_ROW_RE}><a ${LINK_CLASS_RE} href="\\/kiem-tra-ai">Kiểm tra AI &amp; DOSafe<\\/a><\\/li>`)
+      new RegExp(`<li ${LINK_ROW_RE}><a ${LINK_CLASS_RE} href="\\/kiem-tra-ai">Kiểm tra an toàn AI<\\/a><\\/li>`)
     )
 
     for (const legacyHref of ["/ai-check", "/scam-check", "/check"]) {
@@ -150,7 +150,7 @@ describe("SiteFooter", () => {
     const minhBachNav = html.match(/<nav aria-label="Minh bạch"[^>]*>([\s\S]*?)<\/nav>/)
     expect(minhBachNav).not.toBeNull()
     expect(minhBachNav?.[1]).toMatch(
-      new RegExp(`<li ${LINK_ROW_RE}><a ${LINK_CLASS_RE} href="\\/tro-ly">Trợ lý AI DOS Claw<\\/a><\\/li>`)
+      new RegExp(`<li ${LINK_ROW_RE}><a ${LINK_CLASS_RE} href="\\/tro-ly">Trợ lý AI Give<\\/a><\\/li>`)
     )
 
     for (const legacyHref of ["/assistant", "/ai-assistant", "/chat"]) {
@@ -184,5 +184,9 @@ describe("SiteFooter", () => {
     )
 
     expect(html).not.toContain('href="/demo/statement-checker"')
+  })
+
+  it("renders zero vendor jargon (DOSafe, DOS Claw, NAPAS) in SiteFooter (DOS/Give#1119)", () => {
+    expect(html).not.toMatch(/DOSafe|DOS\s*Claw|\bNAPAS\b/i)
   })
 })
