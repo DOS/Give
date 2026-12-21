@@ -12,6 +12,39 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v71 (2026-12-21)
+
+Changes on `dev` since Give v70 (`f23a2d86`, Speculation Rules served via HTTP
+header `/api/speculation-rules` and Give v70 Opus/CodeRabbit P2 polish & v70
+LIVE docs sync — pure app-layer & docs release, `0` new database migrations,
+`0` new required environment variables, `$0` Vercel AI Gateway spend,
+`7,126/7,126` Vitest tests across `606` files):
+
+- Serve Speculation Rules via HTTP Header (`/api/speculation-rules`) (`#1045` /
+  `#1046`, `b9336a67`): removes inline `<script type="speculationrules">` from
+  `layout.tsx` (eliminating literal `/*` wildcards from HTML that Googlebot
+  could scrape/crawl) and serves the ruleset out-of-band via the RFC 8941
+  `Speculation-Rules: "/api/speculation-rules"` HTTP response header configured
+  in `apps/web/next.config.ts` strictly on public HTML routes (excluding API,
+  embed, authenticated/private/mutating routes, `_next`, metadata/OG endpoints,
+  and raw CSV/JSON exports); adds static `GET /api/speculation-rules`
+  (`dynamic = "force-static"`, `application/speculationrules+json; charset=utf-8`,
+  `X-Content-Type-Options: nosniff`, `X-Robots-Tag: noindex, nofollow`, zero DB
+  calls, zero `Set-Cookie`, exempt in `proxy.ts`).
+- Give v70 Opus/CodeRabbit P2 Polish & Give v70 LIVE Docs Sync (`#1043` /
+  `#1044`, `55179968`): hardens `isSafeEvidenceUrl()` against ASCII control
+  chars, backslashes, and protocol-relative bypasses via WHATWG `URL` origin
+  validation; deduplicates `dosafeDegraded` on client-safe `TrafficLightVerdict`
+  and aligns `VerificationCard` badge/bar tones with `riskBadgeLabel`
+  (`critical` → `danger`, `high` → `accent`); synchronizes `OrgVerificationCard`
+  legal-name match badge live via `compareOrgLegalName()` on `declaredLegalName`
+  edits; restores Decree-13-safe ad-hoc DOSafe `organization` lookup via
+  `organizerNameSource` (`"user_input"` vs `"database"`) and
+  `isExplicitOrganizationEntityName()` (blocking Vietnamese personal names,
+  ALL-CAPS bank/CCCD formats, emails, and `.org` domain suffixes, with explicit
+  `organizerNameSource: "database"` in `ai-precheck-action.ts`); and syncs
+  `CHANGELOG.md` + `docs/Platform-Roadmap.md` to Give v70 LIVE.
+
 ### Give v70 (2026-12-21)
 
 Changes on `dev` since Give v69 (`173ec557`, Decree 13 guard on DOSafe
@@ -6609,3 +6642,18 @@ referrerPolicy="no-referrer" />` + plain text fallback, `#968` / `PR #972`,
   Opus/Promo P2 polish & v69 LIVE docs sync (`#1039` / `PR #1040`, `f0745421`)
   and the Decree 13 `organizerKind` guard on DOSafe `organization` lookups
   (`#1022` / `PR #1041`, `f23a2d86`).
+
+- **Give v71 (`#1043`, `#1045`, Speculation-Rules HTTP Header
+  `/api/speculation-rules` & Give v70 Opus/CodeRabbit P2 Polish / v70 LIVE Docs
+  Sync):** Give `main` merged `dev` through `PR #1047` (merge commit
+  `4c146c6577324ae02f197def6550a4e8c5ccec4e`, `dev` `b9336a67`, Vercel
+  Production deployment `dpl_Bf84Ui7xHNtZW5y3mD6hmk2s3CKL` at
+  `https://give-kf2yhe0oh-metados.vercel.app` in `sin1`, `● Ready`, aliased to
+  `https://give.vn`; `0` new DB migrations, `0` new required environment
+  variables, `$0` Vercel AI Gateway spend, `7,126/7,126` Vitest tests across
+  `606` files, `2026-12-21`; rollback target Give v70
+  `dpl_TP42CN1MPZNoHr6ix99xLxfSG4wN` /
+  `941bfd316de3db33c22ef11268e65221468d30a9`), deploying Give v70
+  Opus/CodeRabbit P2 polish & v70 LIVE docs sync (`#1043` / `PR #1044`,
+  `55179968`) and out-of-band `Speculation-Rules` HTTP header delivery via
+  `GET /api/speculation-rules` (`#1045` / `PR #1046`, `b9336a67`).
