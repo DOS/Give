@@ -234,6 +234,18 @@ describe("/embed/u/[handle] page (DOS/Give#418)", () => {
     const article = doc.querySelector("article[data-embed-theme]")!
     expect(article.getAttribute("data-embed-theme")).toBe("light")
     expect(article.className).toContain("rounded-md")
+    expect(article.className.split(/\s+/)).toContain("@container/card")
+    expect(article.firstElementChild?.className.split(/\s+/)).toEqual(expect.arrayContaining(["p-3", "@xs/card:p-4"]))
+
+    // Container-query responsive layout (zero viewport sm: classes, zero raw Tailwind palette classes).
+    expect(html).toContain("@xs/card:")
+    expect(html).toContain("@sm/card:")
+    expect(html).toContain("@md/card:")
+    expect(html).not.toMatch(/\bsm:/)
+    expect(html).not.toContain("rounded-full")
+    expect(html).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue|amber|yellow)-/
+    )
 
     expect(doc.querySelector("img")?.getAttribute("src")).toBe("https://cdn.dos.me/avatars/ban-may.webp")
     expect(doc.body.textContent).toContain("Đã xác minh")
@@ -267,6 +279,10 @@ describe("/embed/u/[handle] page (DOS/Give#418)", () => {
     const compactDarkDoc = parseDoc(compactDarkHtml)
 
     expect(compactDarkDoc.querySelector("article")?.getAttribute("data-embed-theme")).toBe("dark")
+    expect(compactDarkDoc.querySelector("article")?.className.split(/\s+/)).toContain("@container/card")
+    expect(compactDarkHtml).toContain("@xs/card:p-4")
+    expect(compactDarkHtml).toContain("@sm/card:inline")
+    expect(compactDarkHtml).not.toMatch(/\bsm:/)
     expect(compactDarkDoc.querySelector("dl")).toBeNull()
     expect(compactDarkDoc.querySelector('[data-embed-metric="verified-raised"]')?.textContent).toBe("125.000.000 ₫")
     expect(compactDarkDoc.querySelector('[data-embed-metric="disbursements-explained"]')?.textContent).toBe("100%")

@@ -52,7 +52,8 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
   it("generates clean canonical metadata per slug and returns empty metadata for unknown slugs", async () => {
     const defaultMeta = await generateMetadata({ params: Promise.resolve({ slug: "nuoc-sach-ban-may" }) })
     expect(defaultMeta.title).toBe("Nước sạch Vùng cao Bản Mây (Dự án mẫu)")
-    expect(defaultMeta.description).toContain("đối ứng CSR 1:1")
+    expect(defaultMeta.description).toContain("đối ứng 1:1")
+    expect(defaultMeta.description).not.toContain("CSR 1:1")
     expect(defaultMeta.description).toContain("Nghị định 93/2021")
     expect(defaultMeta.alternates?.canonical).toBe("/trai-nghiem/nuoc-sach-ban-may")
     expect(defaultMeta.openGraph).toMatchObject({
@@ -134,6 +135,9 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
     const fundingBox = hero.querySelector("[data-demo-funding-box]")!
     expect(fundingBox.textContent).toContain("300.000.000 ₫")
     expect(fundingBox.textContent).toContain("100%")
+    expect(fundingBox.textContent).toContain("Không giữ tiền · 0% phí")
+    expect(fundingBox.textContent).not.toContain("0% giữ hộ tiền")
+    expect(fundingBox.textContent).not.toContain("CSR 1:1")
 
     const donorsCard = hero.querySelector("[data-demo-donors-card]")!
     expect(donorsCard).not.toBeNull()
@@ -191,6 +195,12 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
       expect(doc.querySelector("[data-demo-progress-snapshot]"), slug).toBeNull()
       expect(html, slug).not.toContain("47 ngân hàng NAPAS")
       expect(html, slug).not.toContain("100% trên trình duyệt không tải lên máy chủ")
+      expect(html, slug).not.toContain("0% giữ hộ tiền")
+      expect(html, slug).not.toContain("Embed Widget 2.0")
+      expect(doc.querySelector("[data-demo-funding-box]")?.textContent, slug).not.toContain("CSR 1:1")
+      expect(doc.querySelector('section[aria-labelledby="demo-next-steps-heading"]')?.textContent, slug).not.toContain(
+        "CSR 1:1"
+      )
 
       const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
       expect(ids.length, slug).toBeGreaterThan(0)

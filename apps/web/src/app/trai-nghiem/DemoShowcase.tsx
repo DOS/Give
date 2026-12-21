@@ -778,7 +778,7 @@ export function DemoShowcase({
                     </div>
                   ) : (
                     <div className="rounded-md bg-surface p-4 text-sm text-fg">
-                      <p className="font-semibold text-fg">Chiến dịch 100% từ cộng đồng — sẵn sàng bật CSR 1:1</p>
+                      <p className="font-semibold text-fg">Chiến dịch 100% từ cộng đồng — sẵn sàng bật đối ứng 1:1</p>
                       <p className="mt-1 text-muted">
                         Chiến dịch này hiện vận hành hoàn toàn bằng sao kê tự động từ đóng góp cộng đồng. Bạn vẫn có thể
                         thử công cụ mô phỏng bên dưới để xem tác động nếu có doanh nghiệp tham gia đối ứng 1:1.
@@ -1759,13 +1759,13 @@ export function DemoShowcase({
 
               <Separator />
 
-              {/* Section 4: Standalone CSR 1:1 Impact Certificate (/doi-ung, give-only) & Embed Widget 2.0 */}
+              {/* Section 4: Standalone 1:1 Matching Impact Certificate (/doi-ung, give-only) & Web Embed Widget */}
               <section aria-labelledby={`${uid}-dossier-s4`} className="space-y-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <h4 id={`${uid}-dossier-s4`} className="text-base font-semibold text-fg">
                     {isBack
-                      ? "4. Tiện ích nhúng Embed Widget 2.0"
-                      : "4. Chứng nhận tác động CSR 1:1 (A4/PDF) & Tiện ích nhúng Embed Widget 2.0"}
+                      ? "4. Tiện ích nhúng trang web"
+                      : "4. Chứng nhận tác động đối ứng 1:1 (A4/PDF) & Tiện ích nhúng trang web"}
                   </h4>
                   <Badge tone="warning">{DEMO_SAMPLE_BADGE}</Badge>
                 </div>
@@ -1777,13 +1777,13 @@ export function DemoShowcase({
                         <Badge tone="brand" icon={<SparkIcon width={14} height={14} />}>
                           Chứng nhận A4/PDF · /doi-ung
                         </Badge>
-                        <InfoTip label="Giải thích Chứng nhận tác động CSR 1:1 độc lập trên Give.vn">
+                        <InfoTip label="Giải thích Chứng nhận tác động đối ứng 1:1 độc lập trên Give.vn">
                           Chiến dịch có tài trợ đối ứng 1:1 tự động sinh trang chứng nhận in A4/PDF độc lập tại
                           /chien-dich/[slug]/doi-ung, tách bạch khoản doanh nghiệp đã chuyển khớp sao kê với cam kết
                           đang tích lũy và đính kèm mã QR kiểm chứng sổ cái công khai.
                         </InfoTip>
                       </div>
-                      <p className="text-base font-semibold text-fg">Chứng nhận tác động CSR 1:1 độc lập</p>
+                      <p className="text-base font-semibold text-fg">Chứng nhận tác động đối ứng 1:1 độc lập</p>
                       <p className="text-sm text-muted">
                         Bản chứng nhận chuẩn in A4/PDF tại <span className="font-semibold text-fg">/doi-ung</span> giúp
                         doanh nghiệp lưu hồ sơ ESG và đối chiếu trực tiếp với sao kê ngân hàng của chiến dịch.
@@ -1809,15 +1809,15 @@ export function DemoShowcase({
                   <div data-demo-dossier-embed-v2 className="min-w-0 space-y-3 rounded-md bg-surface p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <Badge tone="info" icon={<CodeIcon width={14} height={14} />}>
-                        Embed Widget 2.0 · /embed
+                        Tiện ích nhúng trang web · /embed
                       </Badge>
-                      <InfoTip label="Giải thích tiện ích nhúng Embed Widget 2.0 trên Give.vn">
+                      <InfoTip label="Giải thích tiện ích nhúng trang web trên Give.vn">
                         Tiện ích nhúng iframe chỉ đọc tại /embed/[slug] và /embed/u/[handle] hỗ trợ giao diện
-                        sáng/tối/tự động, chế độ gọn, hiển thị tiến độ đối ứng CSR 1:1, huy hiệu đối soát tự động khi
-                        bật và hoàn toàn không đặt cookie theo dõi.
+                        sáng/tối/tự động, chế độ gọn, hiển thị tiến độ đối ứng 1:1, huy hiệu đối soát tự động khi bật và
+                        hoàn toàn không đặt cookie theo dõi.
                       </InfoTip>
                     </div>
-                    <p className="text-base font-semibold text-fg">Tiện ích nhúng trực tiếp Embed Widget 2.0</p>
+                    <p className="text-base font-semibold text-fg">Tiện ích nhúng trang web trực tiếp</p>
                     <p className="text-sm text-muted">
                       Nhúng thẻ tiến độ gây quỹ lên website tổ chức, trang nội bộ doanh nghiệp hoặc bài báo với giao
                       diện sáng/tối tự động, chỉ đọc và liên kết thẳng tới sao kê công khai.
@@ -1829,14 +1829,14 @@ export function DemoShowcase({
                       </div>
                       <ProgressBar
                         percent={goalPct}
-                        label={`Minh họa Embed Widget 2.0 ${overview.shortTitle}: ${goalPct}%`}
+                        label={`Minh họa tiện ích nhúng trang web ${overview.shortTitle}: ${goalPct}%`}
                         size="sm"
                       />
                       <p className="text-sm text-muted">
                         {realtimeSummary.isRealtimeEnabled
                           ? `Đối soát tự động <60 giây (${realtimeSummary.scopeShort}) · Không giữ tiền`
                           : "Sao kê công khai · Không giữ tiền"}
-                        {overview.hasSponsorMatch ? " · CSR 1:1" : ""}
+                        {overview.hasSponsorMatch ? " · Đối ứng 1:1" : ""}
                       </p>
                     </div>
                   </div>
@@ -1847,10 +1847,10 @@ export function DemoShowcase({
                   className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1 text-sm print:hidden"
                 >
                   <Link href="/doanh-nghiep" className="inline-flex min-h-11 items-center link">
-                    Tài trợ đối ứng CSR cho Doanh nghiệp
+                    Tài trợ đối ứng cho Doanh nghiệp
                   </Link>
                   <Link href="/de-xuat-csr" className="inline-flex min-h-11 items-center link">
-                    Tạo đề xuất CSR 1:1 (A4)
+                    Tạo đề xuất đối ứng 1:1 (A4)
                   </Link>
                   <Link href="/tao-chien-dich" className="inline-flex min-h-11 items-center link">
                     Tạo chiến dịch thật miễn phí
