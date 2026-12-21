@@ -97,10 +97,10 @@ export function PledgeForm({
   }
 
   return (
-    <ActionForm action={action} className="space-y-8">
+    <ActionForm action={action} className="space-y-6 sm:space-y-8">
       {!changing && ambassadorRef && <input type="hidden" name="ambassador_ref" value={ambassadorRef} />}
       <fieldset className="space-y-3">
-        <legend className="mb-6 text-h2 text-fg">Chọn phần quà</legend>
+        <legend className="mb-3 text-h2 text-fg sm:mb-6">Chọn phần quà</legend>
         {tiers.map((t) => {
           const expired = isTierExpired(t, now)
           const soldOut = isSoldOut(t) && t.id !== defaults.tier

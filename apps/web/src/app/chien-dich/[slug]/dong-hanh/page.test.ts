@@ -310,14 +310,26 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216 & #820)", () =>
       expect(infotipPopover?.textContent).toContain("chuyển khoản trực tiếp qua VietQR")
       expect(infotipPopover?.textContent).toContain("7 ngày")
 
-      expect(doc.querySelector('[data-slot="infotip-trigger"]')?.getAttribute("aria-label")).toBe(
-        "Giải thích cam kết 0 đồng thu trước khi đồng hành dự án"
+      expect(
+        doc.querySelector('[data-upfront-guarantee] [data-slot="infotip-trigger"]')?.getAttribute("aria-label")
+      ).toBe("Giải thích cam kết 0 đồng thu trước khi đồng hành dự án")
+
+      // Mobile (< lg) compact 1-line 0 ₫ thu trước strip + InfoTip; full sticky aside kept on lg:
+      const mobileTerms = doc.querySelector("[data-pledge-terms-mobile]")
+      expect(mobileTerms).not.toBeNull()
+      expect(mobileTerms?.className).toContain("lg:hidden")
+      expect(mobileTerms?.textContent).toContain("0 ₫ thu trước")
+      expect(mobileTerms?.querySelector('[data-slot="infotip-trigger"]')?.getAttribute("aria-label")).toBe(
+        "Xem chi tiết điều kiện cam kết 0 đồng thu trước"
       )
+      expect(doc.querySelector("#pledge-terms-mobile-info")?.getAttribute("data-slot")).toBe("infotip-popover")
+      expect(doc.querySelector('aside[aria-labelledby="pledge-terms"]')?.className).toContain("hidden")
+      expect(doc.querySelector('aside[aria-labelledby="pledge-terms"]')?.className).toContain("lg:block")
 
       const primaryButtons = doc.querySelectorAll(".btn-primary")
       expect(primaryButtons).toHaveLength(1)
       const loginCta = doc.querySelector("[data-pledge-login-cta]")
-      expect(loginCta?.textContent?.trim()).toBe("Đăng nhập qua DOS.Me để xác nhận cam kết")
+      expect(loginCta?.textContent?.trim()).toBe("Đăng nhập để xác nhận cam kết")
       expect(loginCta?.getAttribute("href")).toBe(`/auth/login?return_path=${encodeURIComponent(RETURN_PATH)}`)
 
       const backLink = Array.from(doc.querySelectorAll(`a[href="/chien-dich/${SLUG}"]`)).find(
@@ -325,13 +337,13 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216 & #820)", () =>
       )
       expect(backLink?.className).toContain("min-h-11")
 
-      // Unique IDs, DESIGN.md v2 semantic tokens only, and zero leaked engineering jargon
+      // Unique IDs, DESIGN.md v2 semantic tokens only, and zero leaked engineering / auth jargon
       const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
       expect(new Set(ids).size).toBe(ids.length)
       expect(html).not.toMatch(
         /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|amber|red)-/
       )
-      expect(doc.body.textContent).not.toMatch(/all-or-nothing|zero-custody|append-only|\bRAM\b/i)
+      expect(doc.body.textContent).not.toMatch(/all-or-nothing|zero-custody|append-only|\bRAM\b|DOS\.Me/i)
     })
 
     it("highlights preselected reward tier details alongside available tiers summary and preserves ?tier= & verified ?ref= in login return_path", async () => {
@@ -439,9 +451,11 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216 & #820)", () =>
       expect(doc.querySelector("[data-preselected-tier]")).toBeNull()
       expect(doc.body.textContent).toContain("Phần quà bạn chọn hiện không còn nhận cam kết mới")
       expect(doc.body.textContent).toContain("1/2 phần quà đang mở")
+      expect(doc.querySelector("[data-pledge-login-cta]")?.textContent?.trim()).toBe("Đăng nhập để xác nhận cam kết")
       expect(doc.querySelector("[data-pledge-login-cta]")?.getAttribute("href")).toBe(
         `/auth/login?return_path=${encodeURIComponent(RETURN_PATH)}`
       )
+      expect(doc.body.textContent).not.toContain("DOS.Me")
     })
 
     it.each([null, "draft", "in_review", "changes_requested", "approved", "suspended", "cancelled"] as const)(
@@ -466,9 +480,11 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216 & #820)", () =>
       expect(doc.querySelector("[data-preselected-tier]")).toBeNull()
       expect(doc.body.textContent).toContain("Dự án hiện không nhận cam kết")
       expect(doc.querySelectorAll(".btn-primary")).toHaveLength(0)
+      expect(doc.querySelector("[data-pledge-login-cta]")?.textContent?.trim()).toBe("Đăng nhập để xem cam kết đã tạo")
       expect(doc.querySelector("[data-pledge-login-cta]")?.getAttribute("href")).toBe(
         `/auth/login?return_path=${encodeURIComponent(RETURN_PATH)}`
       )
+      expect(doc.body.textContent).not.toContain("DOS.Me")
     })
   })
 

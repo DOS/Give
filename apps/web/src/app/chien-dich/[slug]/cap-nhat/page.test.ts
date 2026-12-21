@@ -341,6 +341,23 @@ describe("/chien-dich/[slug]/cap-nhat — Public campaign rendering, SEO & priva
 
     expect(html).not.toContain("rounded-full")
     expect(html).not.toContain("transition-[width]")
+
+    // DOS/Give#1097: mobile milestone roadmap collapses behind a native <details> summary toggle while desktop keeps full tracker
+    const mobileRoadmap = doc.querySelector("details[data-mobile-milestone-roadmap]")
+    expect(mobileRoadmap).not.toBeNull()
+    expect(mobileRoadmap?.hasAttribute("open")).toBe(false)
+    expect(mobileRoadmap?.className).toContain("lg:hidden")
+    expect(mobileRoadmap?.querySelector("summary")?.textContent).toContain("Lộ trình các mốc mục tiêu")
+    expect(mobileRoadmap?.querySelector("summary")?.textContent).toContain("2 mốc")
+    expect(mobileRoadmap?.querySelector("summary")?.textContent).toContain("Đã đạt 1/2")
+    expect(mobileRoadmap?.textContent).not.toContain("Bí mật chỉ hiện khi đạt mốc 2.")
+
+    // Unique DOM IDs and semantic tokens only
+    const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(html).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|amber|red)-/
+    )
   })
 
   it("keeps MilestoneExecutionTracker.tsx and CampaignUpdatesTimeline.tsx free of rounded-full pills and transition-[width] (DOS/Give#677)", () => {
