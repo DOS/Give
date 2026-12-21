@@ -645,6 +645,95 @@ describe("FulfillmentPage (DOS/Give#217)", () => {
       expect(src).not.toMatch(/\brounded-full\b/)
       expect(src).toContain('from "@/components/ui/Progress"')
     })
+
+    it("surfaces Việc cần làm tiếp priority prompt, InfoTip in PageHeader, collapsible <details> filters, and gap-x-2 gap-y-4 chip spacing (DOS/Give#1086)", async () => {
+      // 1. Unfiltered campaign with missing survey & issues -> issue wins priority, <details> starts closed
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+        if (call.target === "campaign_surveys") {
+          return {
+            data: {
+              id: "77777777-7777-4777-8777-777777777777",
+              campaign_id: CAMPAIGN,
+              title: "Khảo sát kích cỡ",
+              intro: null,
+              questions: [],
+              published_at: "2026-11-12T00:00:00Z",
+              closed_at: null,
+              created_at: "2026-11-11T00:00:00Z",
+              updated_at: "2026-11-12T00:00:00Z",
+            },
+          }
+        }
+        if (call.target === "pledge_survey_responses") return { count: 2, data: [] }
+        if (call.target === "contributions") {
+          const selectArg = op(call, "select")
+          if (selectArg?.[1] && (selectArg[1] as { head?: boolean }).head) {
+            const isOp = op(call, "is")
+            if (isOp?.[0] === "fulfillment_status" && isOp[1] === null) return { count: 1 }
+            const statusEq = call.ops.find(([n, col]) => n === "eq" && col === "fulfillment_status")
+            const bucketCounts: Record<string, number> = {
+              pending: 2,
+              in_progress: 0,
+              shipped: 0,
+              delivered: 2,
+              issue: 1,
+            }
+            return { count: bucketCounts[String(statusEq?.[2])] ?? 0 }
+          }
+          return { count: 1, data: [makePledge({ id: PLEDGE_1, reference_code: "GVBK1001" })] }
+        }
+        return undefined
+      }
+
+      const unfilteredHtml = await renderPage()
+      expect(unfilteredHtml).toContain('data-slot="infotip"')
+      expect(unfilteredHtml).toContain("Quy định hiển thị ghi chú giao quà và quyền riêng tư")
+      expect(unfilteredHtml).toContain("Việc cần làm tiếp")
+      expect(unfilteredHtml).toContain('data-fulfillment-next-step="issue"')
+      expect(unfilteredHtml).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}/giao-qua?status=issue"`)
+      const closedDetails =
+        unfilteredHtml.match(/<details[^>]*data-fulfillment-filters-disclosure="true"[^>]*>/)?.[0] ?? ""
+      expect(closedDetails).not.toBe("")
+      expect(closedDetails).not.toMatch(/\bopen\b/)
+      expect(unfilteredHtml).toMatch(/aria-label="Lọc nhanh theo tình trạng giao quà"[^>]*gap-x-2 gap-y-4/)
+
+      // 2. Active filter auto-opens <details> and active-filter chips use gap-x-2 gap-y-4
+      const filteredHtml = await renderPage(CAMPAIGN, { status: "issue" })
+      const openDetails = filteredHtml.match(/<details[^>]*data-fulfillment-filters-disclosure="true"[^>]*>/)?.[0] ?? ""
+      expect(openDetails).toMatch(/\bopen\b/)
+      expect(filteredHtml).toMatch(/aria-label="Bộ lọc đang áp dụng"[^>]*gap-x-2 gap-y-4/)
+
+      // 3. All-delivered campaign shows honest 100% all_clear next-step card
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+        if (call.target === "campaign_surveys") return { data: null }
+        if (call.target === "contributions") {
+          const selectArg = op(call, "select")
+          if (selectArg?.[1] && (selectArg[1] as { head?: boolean }).head) {
+            const statusEq = call.ops.find(([n, col]) => n === "eq" && col === "fulfillment_status")
+            return { count: statusEq?.[2] === "delivered" ? 3 : 0 }
+          }
+          return {
+            count: 1,
+            data: [makePledge({ id: PLEDGE_1, reference_code: "GVBK1001", fulfillment_status: "delivered" })],
+          }
+        }
+        return undefined
+      }
+      const clearHtml = await renderPage()
+      expect(clearHtml).toContain('data-fulfillment-next-step="all_clear"')
+      expect(clearHtml).toContain("Đã giao quà xong cho toàn bộ người ủng hộ")
+
+      // 4. Zero raw Tailwind palette classes in page.tsx
+      const dir = dirname(fileURLToPath(import.meta.url))
+      const src = readFileSync(resolve(dir, "page.tsx"), "utf8")
+      expect(src).not.toMatch(
+        /\b(?:bg|text|border)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/
+      )
+    })
   })
 })
 

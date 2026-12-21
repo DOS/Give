@@ -6,11 +6,20 @@ import { notFound, redirect } from "next/navigation"
 import { StatusBadge } from "@/components/badges"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { SelectAll } from "@/components/SelectAll"
-import { Badge } from "@/components/ui/Badge"
+import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { CloseIcon, DownloadIcon, PrinterIcon } from "@/components/ui/icons"
+import {
+  AlertCircleIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  CloseIcon,
+  DownloadIcon,
+  PrinterIcon,
+  ShieldIcon,
+} from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { Progress } from "@/components/ui/Progress"
 import { RefCode } from "@/components/ui/RefCode"
@@ -213,15 +222,30 @@ export default async function FulfillmentPage({
     effectiveFilters.survey ?? "",
   ].join("\0")
 
+  const fullExportHref = fulfillmentExportHref(campaign.id, {})
+  const nextStep = health
+    ? computeFulfillmentNextStep({
+        campaignId: campaign.id,
+        health,
+        exportHref: fullExportHref,
+        safeSlug,
+      })
+    : null
+
   return (
     <MeDetail>
       <PageHeader
         back={{ href: `/quan-ly/chien-dich/${campaign.id}`, label: campaign.title }}
         title="Giao quà cho người ủng hộ"
       >
-        Danh sách người đã thanh toán đủ. Cập nhật tình trạng giao quà (kèm ghi chú như mã vận đơn) cho từng người, hoặc
-        đánh dấu nhiều người rồi cập nhật cùng lúc. Người ủng hộ thấy trạng thái và ghi chú trong mục Ủng hộ của tôi;
-        ghi chú không hiện công khai. Không ghi thông tin riêng của người khác vào ghi chú.
+        <div className="flex flex-wrap items-center gap-2">
+          <span>Cập nhật tiến độ giao quà và mã vận đơn cho người đã thanh toán đủ.</span>
+          <InfoTip variant="info" label="Quy định hiển thị ghi chú giao quà và quyền riêng tư">
+            Bạn có thể cập nhật từng người hoặc đánh dấu nhiều người cùng lúc. Người ủng hộ thấy trạng thái và ghi chú
+            trong mục Ủng hộ của tôi; ghi chú không hiện công khai. Không ghi thông tin riêng của người khác vào ghi
+            chú.
+          </InfoTip>
+        </div>
       </PageHeader>
 
       {!open ? (
@@ -247,6 +271,8 @@ export default async function FulfillmentPage({
         </div>
       ) : (
         <>
+          {nextStep && <FulfillmentNextStepCard nextStep={nextStep} />}
+
           {health && <FulfillmentHealthStrip campaignId={campaign.id} health={health} filters={effectiveFilters} />}
 
           <section
@@ -298,90 +324,136 @@ export default async function FulfillmentPage({
             </div>
           </section>
 
-          <form key={formKey} method="get" aria-label="Lọc người ủng hộ" className="space-y-4 card p-4 sm:p-6">
-            <div
-              className={clsx(
-                "grid gap-4 [&>*]:min-w-0",
-                surveyPublished ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"
-              )}
-            >
-              <div>
-                <label htmlFor="filter_q" className="label">
-                  Tìm mã cam kết hoặc tên
-                </label>
-                <input
-                  id="filter_q"
-                  name="q"
-                  type="search"
-                  className="field"
-                  maxLength={FULFILLMENT_QUERY_MAX}
-                  defaultValue={effectiveFilters.q ?? ""}
-                  placeholder="Ví dụ: GVBK1001 hoặc Nguyễn Minh"
+          <details
+            key={filtered ? `fulfillment-filters-open-${formKey}` : "fulfillment-filters-closed"}
+            open={filtered}
+            data-fulfillment-filters-disclosure="true"
+            className="group/fulfillment-filters min-w-0 card p-4 sm:p-6"
+          >
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+              <span className="flex min-w-0 flex-wrap items-center gap-2">
+                <span>Tìm kiếm &amp; lọc chi tiết</span>
+                {activeFilterCount > 0 ? (
+                  <Badge tone="brand">Đang lọc ({COUNT.format(activeFilterCount)})</Badge>
+                ) : (
+                  <span className="hidden font-normal text-muted sm:inline">
+                    Mã cam kết, tên, phần thưởng, tình trạng giao quà{surveyPublished ? ", khảo sát" : ""}
+                  </span>
+                )}
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-2 text-sm font-normal text-muted tabular-nums">
+                <span>
+                  {COUNT.format(total)}
+                  {scanTruncated ? "+" : ""} lượt
+                </span>
+                <ChevronDownIcon
+                  width={16}
+                  height={16}
+                  aria-hidden
+                  className="shrink-0 text-muted transition-transform duration-150 group-open/fulfillment-filters:rotate-180 motion-reduce:transition-none"
                 />
-              </div>
-              <div>
-                <label htmlFor="filter_tier" className="label">
-                  Phần thưởng
-                </label>
-                <select id="filter_tier" name="tier" className="field" defaultValue={effectiveFilters.tier ?? ""}>
-                  <option value="">Tất cả</option>
-                  {sortTiers(tiers).map((tier) => (
-                    <option key={tier.id} value={tier.id}>
-                      {tier.title}
-                    </option>
-                  ))}
-                  <option value="none">Không nhận quà</option>
-                </select>
-              </div>
-              <div>
-                <label htmlFor="filter_status" className="label">
-                  Tình trạng giao quà
-                </label>
-                <select id="filter_status" name="status" className="field" defaultValue={effectiveFilters.status ?? ""}>
-                  <option value="">Tất cả</option>
-                  <option value="none">Chưa cập nhật</option>
-                  {FULFILLMENT_STATUSES.map((status) => (
-                    <option key={status} value={status}>
-                      {FULFILLMENT_LABELS[status]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {surveyPublished && (
+              </span>
+            </summary>
+
+            <form
+              key={formKey}
+              method="get"
+              aria-label="Lọc người ủng hộ"
+              className="mt-4 space-y-4 border-t border-border pt-4"
+            >
+              <div
+                className={clsx(
+                  "grid gap-4 [&>*]:min-w-0",
+                  surveyPublished ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"
+                )}
+              >
                 <div>
-                  <label htmlFor="filter_survey" className="label">
-                    Trạng thái khảo sát
+                  <label htmlFor="filter_q" className="label">
+                    Tìm mã cam kết hoặc tên
+                  </label>
+                  <input
+                    id="filter_q"
+                    name="q"
+                    type="search"
+                    className="field"
+                    maxLength={FULFILLMENT_QUERY_MAX}
+                    defaultValue={effectiveFilters.q ?? ""}
+                    placeholder="Ví dụ: GVBK1001 hoặc Nguyễn Minh"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="filter_tier" className="label">
+                    Phần thưởng
+                  </label>
+                  <select id="filter_tier" name="tier" className="field" defaultValue={effectiveFilters.tier ?? ""}>
+                    <option value="">Tất cả</option>
+                    {sortTiers(tiers).map((tier) => (
+                      <option key={tier.id} value={tier.id}>
+                        {tier.title}
+                      </option>
+                    ))}
+                    <option value="none">Không nhận quà</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="filter_status" className="label">
+                    Tình trạng giao quà
                   </label>
                   <select
-                    id="filter_survey"
-                    name="survey"
+                    id="filter_status"
+                    name="status"
                     className="field"
-                    defaultValue={effectiveFilters.survey ?? ""}
+                    defaultValue={effectiveFilters.status ?? ""}
                   >
                     <option value="">Tất cả</option>
-                    {SURVEY_FILTER_VALUES.map((value) => (
-                      <option key={value} value={value}>
-                        {SURVEY_FILTER_LABELS[value]}
+                    <option value="none">Chưa cập nhật</option>
+                    {FULFILLMENT_STATUSES.map((status) => (
+                      <option key={status} value={status}>
+                        {FULFILLMENT_LABELS[status]}
                       </option>
                     ))}
                   </select>
                 </div>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <button type="submit" className={buttonClass({ variant: "secondary" })}>
-                Lọc
-              </button>
-              {filtered && (
-                <Link href={fulfillmentHref(campaign.id)} className="inline-flex min-h-11 items-center link">
-                  Bỏ lọc
-                </Link>
-              )}
-            </div>
-          </form>
+                {surveyPublished && (
+                  <div>
+                    <label htmlFor="filter_survey" className="label">
+                      Trạng thái khảo sát
+                    </label>
+                    <select
+                      id="filter_survey"
+                      name="survey"
+                      className="field"
+                      defaultValue={effectiveFilters.survey ?? ""}
+                    >
+                      <option value="">Tất cả</option>
+                      {SURVEY_FILTER_VALUES.map((value) => (
+                        <option key={value} value={value}>
+                          {SURVEY_FILTER_LABELS[value]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <button type="submit" className={buttonClass({ variant: "secondary" })}>
+                  Lọc
+                </button>
+                {filtered && (
+                  <Link href={fulfillmentHref(campaign.id)} className="inline-flex min-h-11 items-center link">
+                    Bỏ lọc
+                  </Link>
+                )}
+              </div>
+            </form>
+          </details>
 
           {activeFilterCount > 0 && (
-            <div role="group" aria-label="Bộ lọc đang áp dụng" className="flex flex-wrap items-center gap-2 text-sm">
+            <div
+              role="group"
+              aria-label="Bộ lọc đang áp dụng"
+              className="flex flex-wrap items-center gap-x-2 gap-y-4 text-sm"
+            >
               <span className="text-muted">Đang lọc ({activeFilterCount}):</span>
               {effectiveFilters.q && (
                 <TagLink
@@ -514,6 +586,222 @@ export default async function FulfillmentPage({
   )
 }
 
+interface FulfillmentNextStep {
+  kind: "empty" | "issue" | "survey_missing" | "unupdated" | "ready_to_ship" | "shipped" | "all_clear"
+  tone: BadgeTone
+  badgeLabel: string
+  title: string
+  detail: string
+  primary: { href: string; label: string; variant: "primary" | "secondary"; download?: string }
+  secondary?: { href: string; label: string }
+}
+
+function computeFulfillmentNextStep({
+  campaignId,
+  health,
+  exportHref,
+  safeSlug,
+}: {
+  campaignId: string
+  health: FulfillmentHealthSummary
+  exportHref: string
+  safeSlug: string
+}): FulfillmentNextStep {
+  if (health.totalPaid === 0) {
+    return {
+      kind: "empty",
+      tone: "neutral",
+      badgeLabel: "Chưa có đơn quà",
+      title: "Chưa có người ủng hộ nào thanh toán đủ",
+      detail: "Khi có người hoàn tất thanh toán cam kết, danh sách giao quà sẽ tự động hiển thị tại đây.",
+      primary: {
+        href: `/quan-ly/chien-dich/${campaignId}/nguoi-ung-ho`,
+        label: "Xem danh sách người ủng hộ",
+        variant: "secondary",
+      },
+    }
+  }
+
+  if (health.counts.issue > 0) {
+    return {
+      kind: "issue",
+      tone: "danger",
+      badgeLabel: "Cần xử lý ngay",
+      title: `Có ${COUNT.format(health.counts.issue)} lượt giao quà gặp vấn đề`,
+      detail: "Kiểm tra địa chỉ, liên hệ lại người ủng hộ hoặc cập nhật ghi chú xử lý cho các lượt đang có sự cố.",
+      primary: {
+        href: fulfillmentWorkbenchHref(campaignId, { status: "issue" }),
+        label: `Lọc lượt có vấn đề (${COUNT.format(health.counts.issue)})`,
+        variant: "primary",
+      },
+    }
+  }
+
+  if (health.surveyPublished && health.surveyMissingCount > 0) {
+    return {
+      kind: "survey_missing",
+      tone: "warning",
+      badgeLabel: "Thiếu khảo sát",
+      title: `Còn ${COUNT.format(health.surveyMissingCount)} người chưa trả lời khảo sát`,
+      detail: "Lọc danh sách chưa điền khảo sát để nhắc bổ sung thông tin nhận quà trước khi đóng gói.",
+      primary: {
+        href: fulfillmentWorkbenchHref(campaignId, { survey: "missing" }),
+        label: `Lọc người chưa trả lời (${COUNT.format(health.surveyMissingCount)})`,
+        variant: "primary",
+      },
+      secondary: {
+        href: `/quan-ly/chien-dich/${campaignId}/giao-qua/khao-sat`,
+        label: "Quản lý khảo sát",
+      },
+    }
+  }
+
+  if (health.counts.none > 0) {
+    return {
+      kind: "unupdated",
+      tone: "warning",
+      badgeLabel: "Chưa cập nhật",
+      title: `Còn ${COUNT.format(health.counts.none)} lượt chưa cập nhật tình trạng giao quà`,
+      detail: "Cập nhật trạng thái chuẩn bị hoặc mã vận đơn để người ủng hộ theo dõi tiến độ giao quà.",
+      primary: {
+        href: fulfillmentWorkbenchHref(campaignId, { status: "none" }),
+        label: `Lọc lượt chưa cập nhật (${COUNT.format(health.counts.none)})`,
+        variant: "primary",
+      },
+    }
+  }
+
+  if (health.counts.pending > 0 || health.counts.in_progress > 0) {
+    const targetStatus = health.counts.pending > 0 ? "pending" : "in_progress"
+    const count = targetStatus === "pending" ? health.counts.pending : health.counts.in_progress
+    return {
+      kind: "ready_to_ship",
+      tone: "brand",
+      badgeLabel: "Sẵn sàng gửi quà",
+      title:
+        targetStatus === "pending"
+          ? `Có ${COUNT.format(count)} lượt đang chờ chuẩn bị quà`
+          : `Có ${COUNT.format(count)} lượt đang chuẩn bị — sẵn sàng gửi đi`,
+      detail: "Mở danh sách cần đóng gói, in phiếu A4 và cập nhật mã vận đơn sau khi bàn giao đơn vị vận chuyển.",
+      primary: {
+        href: fulfillmentWorkbenchHref(campaignId, { status: targetStatus }),
+        label:
+          targetStatus === "pending"
+            ? `Lọc lượt chờ chuẩn bị (${COUNT.format(count)})`
+            : `Lọc lượt đang chuẩn bị (${COUNT.format(count)})`,
+        variant: "primary",
+      },
+      secondary: {
+        href: packingSlipsHref(campaignId, { status: targetStatus }),
+        label: "In phiếu đóng gói (A4)",
+      },
+    }
+  }
+
+  if (health.counts.shipped > 0) {
+    return {
+      kind: "shipped",
+      tone: "brand",
+      badgeLabel: "Đang vận chuyển",
+      title: `Có ${COUNT.format(health.counts.shipped)} lượt đã gửi đi — chờ xác nhận đã giao`,
+      detail: "Khi đơn hàng đã tới tay người ủng hộ, hãy chuyển sang trạng thái Đã giao để hoàn tất tiến độ.",
+      primary: {
+        href: fulfillmentWorkbenchHref(campaignId, { status: "shipped" }),
+        label: `Lọc lượt đã gửi đi (${COUNT.format(health.counts.shipped)})`,
+        variant: "primary",
+      },
+    }
+  }
+
+  return {
+    kind: "all_clear",
+    tone: "brand",
+    badgeLabel: "Hoàn tất 100%",
+    title: "Đã giao quà xong cho toàn bộ người ủng hộ",
+    detail: `Tất cả ${COUNT.format(health.totalPaid)} lượt đã thanh toán đủ đều hoàn tất giao quà. Bạn có thể tải file CSV lưu trữ bất cứ lúc nào.`,
+    primary: {
+      href: exportHref,
+      label: "Tải danh sách giao quà (CSV)",
+      variant: "secondary",
+      download: `giao-qua-${safeSlug}.csv`,
+    },
+  }
+}
+
+function FulfillmentNextStepCard({ nextStep }: { nextStep: FulfillmentNextStep }) {
+  const iconToneClass =
+    nextStep.tone === "danger"
+      ? "bg-danger-soft text-danger"
+      : nextStep.tone === "warning"
+        ? "bg-warning-soft text-warning"
+        : nextStep.tone === "brand"
+          ? "bg-primary-soft text-primary"
+          : "bg-surface text-muted"
+
+  return (
+    <section
+      aria-labelledby="fulfillment-next-step-heading"
+      data-fulfillment-next-step={nextStep.kind}
+      className="min-w-0 space-y-4 card p-4 sm:p-6"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <span
+            aria-hidden
+            className={clsx("hidden size-10 shrink-0 items-center justify-center rounded sm:flex", iconToneClass)}
+          >
+            {nextStep.tone === "brand" ? (
+              <ShieldIcon width={20} height={20} />
+            ) : (
+              <AlertCircleIcon width={20} height={20} />
+            )}
+          </span>
+          <div className="min-w-0 space-y-1">
+            <p className="text-sm font-medium text-muted">Việc cần làm tiếp</p>
+            <h2 id="fulfillment-next-step-heading" className="text-h3 text-balance text-fg tabular-nums">
+              {nextStep.title}
+            </h2>
+            <p className="max-w-[68ch] text-sm text-fg tabular-nums">{nextStep.detail}</p>
+          </div>
+        </div>
+        <Badge
+          tone={nextStep.tone}
+          icon={
+            nextStep.tone === "brand" ? (
+              <CheckIcon width={14} height={14} />
+            ) : (
+              <AlertCircleIcon width={14} height={14} />
+            )
+          }
+        >
+          {nextStep.badgeLabel}
+        </Badge>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        {nextStep.primary.download ? (
+          <a
+            href={nextStep.primary.href}
+            download={nextStep.primary.download}
+            className={buttonClass({ variant: nextStep.primary.variant })}
+          >
+            {nextStep.primary.label}
+          </a>
+        ) : (
+          <ButtonLink href={nextStep.primary.href} variant={nextStep.primary.variant}>
+            {nextStep.primary.label}
+          </ButtonLink>
+        )}
+        {nextStep.secondary && (
+          <ButtonLink href={nextStep.secondary.href} variant="secondary">
+            {nextStep.secondary.label}
+          </ButtonLink>
+        )}
+      </div>
+    </section>
+  )
+}
+
 function FulfillmentHealthStrip({
   campaignId,
   health,
@@ -559,10 +847,10 @@ function FulfillmentHealthStrip({
         aria-label="Tỷ lệ giao quà hoàn tất"
       />
 
-      <dl className="grid gap-6 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-3 [&>*]:min-w-0">
+      <dl className="grid grid-cols-2 gap-4 border-t border-border pt-4 sm:gap-6 lg:grid-cols-3 [&>*]:min-w-0">
         <div data-kpi="delivered">
           <dt className="text-sm text-muted">Đã giao hoàn tất</dt>
-          <dd className="mt-1 text-h2 font-bold text-primary tabular-nums">{health.deliveredPct}%</dd>
+          <dd className="mt-1 text-h3 font-bold text-primary tabular-nums sm:text-h2">{health.deliveredPct}%</dd>
           <dd className="mt-1 text-sm text-muted tabular-nums">
             {COUNT.format(health.counts.delivered)} / {COUNT.format(health.totalPaid)} lượt đã giao
           </dd>
@@ -570,13 +858,17 @@ function FulfillmentHealthStrip({
 
         <div data-kpi="shipped">
           <dt className="text-sm text-muted">Đã gửi đi</dt>
-          <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">{COUNT.format(health.counts.shipped)}</dd>
+          <dd className="mt-1 text-h3 font-bold text-fg tabular-nums sm:text-h2">
+            {COUNT.format(health.counts.shipped)}
+          </dd>
           <dd className="mt-1 text-sm text-muted">Đang vận chuyển tới người ủng hộ</dd>
         </div>
 
         <div data-kpi="in-progress">
           <dt className="text-sm text-muted">Đang chuẩn bị</dt>
-          <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">{COUNT.format(health.counts.in_progress)}</dd>
+          <dd className="mt-1 text-h3 font-bold text-fg tabular-nums sm:text-h2">
+            {COUNT.format(health.counts.in_progress)}
+          </dd>
           <dd className="mt-1 text-sm text-muted tabular-nums">
             Chờ chuẩn bị: {COUNT.format(health.counts.pending)} lượt
           </dd>
@@ -585,7 +877,10 @@ function FulfillmentHealthStrip({
         <div data-kpi="unupdated">
           <dt className="text-sm text-muted">Chưa cập nhật</dt>
           <dd
-            className={clsx("mt-1 text-h2 font-bold tabular-nums", health.counts.none > 0 ? "text-warning" : "text-fg")}
+            className={clsx(
+              "mt-1 text-h3 font-bold tabular-nums sm:text-h2",
+              health.counts.none > 0 ? "text-warning" : "text-fg"
+            )}
           >
             {COUNT.format(health.counts.none)}
           </dd>
@@ -595,7 +890,10 @@ function FulfillmentHealthStrip({
         <div data-kpi="issue">
           <dt className="text-sm text-muted">Có vấn đề</dt>
           <dd
-            className={clsx("mt-1 text-h2 font-bold tabular-nums", health.counts.issue > 0 ? "text-danger" : "text-fg")}
+            className={clsx(
+              "mt-1 text-h3 font-bold tabular-nums sm:text-h2",
+              health.counts.issue > 0 ? "text-danger" : "text-fg"
+            )}
           >
             {COUNT.format(health.counts.issue)}
           </dd>
@@ -605,7 +903,7 @@ function FulfillmentHealthStrip({
         {health.surveyPublished && health.surveyResponseRatePct !== null && (
           <div data-kpi="survey-rate">
             <dt className="text-sm text-muted">Phản hồi khảo sát</dt>
-            <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">{health.surveyResponseRatePct}%</dd>
+            <dd className="mt-1 text-h3 font-bold text-fg tabular-nums sm:text-h2">{health.surveyResponseRatePct}%</dd>
             <dd className="mt-1 text-sm text-muted tabular-nums">
               {COUNT.format(health.surveyRespondedCount)} đã trả lời · {COUNT.format(health.surveyMissingCount)} chưa
               trả lời
@@ -617,7 +915,7 @@ function FulfillmentHealthStrip({
       <div
         role="group"
         aria-label="Lọc nhanh theo tình trạng giao quà"
-        className="flex flex-wrap items-center gap-2 border-t border-border pt-4"
+        className="flex flex-wrap items-center gap-x-2 gap-y-4 border-t border-border pt-4"
       >
         <TagLink
           href={fulfillmentWorkbenchHref(campaignId, { ...filters, status: null, survey: null, page: 1 })}

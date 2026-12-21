@@ -6,9 +6,9 @@ import { notFound, redirect } from "next/navigation"
 import { StatusBadge, TypeBadge } from "@/components/badges"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
-import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { CloseIcon, DownloadIcon } from "@/components/ui/icons"
+import { AlertCircleIcon, CheckIcon, ChevronDownIcon, CloseIcon, DownloadIcon, ShieldIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { RefCode } from "@/components/ui/RefCode"
 import { TagLink } from "@/components/ui/Tag"
@@ -138,8 +138,18 @@ export default async function CampaignSupportersPage({
 
   const pageOverpaidCount = rows.filter((row) => row.is_overpaid).length
   const pageRefundDueCount = rows.filter((row) => row.is_refund_due).length
-  const showRefundAttention =
-    Boolean(totals && totals.refund_owed_amount > 0) || pageOverpaidCount > 0 || pageRefundDueCount > 0
+  const nextStep = computeSupportersNextStep({
+    campaignId: campaign.id,
+    campaignType: campaign.type,
+    campaignStatus: campaign.status,
+    totals,
+    filters,
+    hasFilters,
+    total,
+    pageOverpaidCount,
+    pageRefundDueCount,
+    resetHref,
+  })
 
   return (
     <MeDetail>
@@ -155,14 +165,21 @@ export default async function CampaignSupportersPage({
         actions={
           <a href={exportHref} download={exportFilename} className={buttonClass({ variant: "secondary", size: "sm" })}>
             <DownloadIcon aria-hidden />
-            <span>{hasFilters ? "Tải CSV đang lọc" : "Tải CSV đối soát"}</span>
+            <span>{hasFilters ? "Tải danh sách đang lọc (CSV)" : "Tải danh sách (CSV)"}</span>
           </a>
         }
       >
-        Tra cứu lượt {isBack ? "cam kết" : "ủng hộ"} theo mã tham chiếu <RefCode>GV…</RefCode>, trạng thái
-        {isBack ? ", phần thưởng" : ""} và số tiền thực nhận sau hoàn. Danh sách và file CSV đối soát không chứa thông
-        tin liên hệ cá nhân; lượt chọn ẩn danh luôn hiển thị là &ldquo;Người ủng hộ ẩn danh&rdquo;.
+        <div className="flex flex-wrap items-center gap-2">
+          <span>Theo dõi từng lượt {isBack ? "cam kết" : "ủng hộ"} và số tiền thực nhận sau hoàn.</span>
+          <InfoTip variant="info" label="Quy định bảo mật danh sách người ủng hộ và file CSV tải về">
+            Tra cứu theo mã <RefCode>GV…</RefCode>, trạng thái{isBack ? ", phần thưởng" : ""} và số tiền thực nhận sau
+            hoàn. Danh sách và file CSV tải về không chứa thông tin liên hệ cá nhân; lượt chọn ẩn danh luôn hiển thị là
+            &ldquo;Người ủng hộ ẩn danh&rdquo;.
+          </InfoTip>
+        </div>
       </PageHeader>
+
+      <SupportersNextStepCard nextStep={nextStep} />
 
       <MoneyReconciliationHeader
         campaignId={campaign.id}
@@ -174,110 +191,115 @@ export default async function CampaignSupportersPage({
         resetHref={resetHref}
       />
 
-      {showRefundAttention && (
-        <Callout
-          tone={pageRefundDueCount > 0 || (totals && totals.refund_owed_amount > 0) ? "danger" : "warning"}
-          title="Có khoản chuyển thừa hoặc cam kết chờ hoàn tiền"
-        >
-          <p className="tabular-nums">
-            {totals && totals.refund_owed_amount > 0
-              ? `Tổng tiền còn phải hoàn cho người ủng hộ hiện là ${formatVnd(totals.refund_owed_amount)}. `
-              : ""}
-            Khi bạn đã chuyển khoản hoàn trả từ tài khoản nhận tiền, hãy vào mục giải trình khoản chi để gắn khoản hoàn
-            đúng lượt ủng hộ.
-          </p>
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <ButtonLink href={`/quan-ly/chien-dich/${campaign.id}/giai-ngan`} variant="secondary" size="sm">
-              Giải trình khoản chi &amp; hoàn tiền
-            </ButtonLink>
-            {isBack && filters.status !== "refund_due" && (
-              <Link
-                href={supportersRosterHref(campaign.id, { status: "refund_due" })}
-                className="inline-flex min-h-11 items-center text-sm link"
-              >
-                Lọc cam kết chờ hoàn tiền
-              </Link>
-            )}
-          </div>
-        </Callout>
-      )}
-
-      <form
-        key={formKey}
-        action={resetHref}
-        method="get"
-        aria-label="Lọc và tìm kiếm người ủng hộ"
-        className="space-y-4 card p-4 sm:p-6"
+      <details
+        key={hasFilters ? `supporters-filters-open-${formKey}` : "supporters-filters-closed"}
+        open={hasFilters}
+        data-supporters-filters-disclosure="true"
+        className="group/supporters-filters min-w-0 card p-4 sm:p-6"
       >
-        <div className={clsx("grid gap-4 [&>*]:min-w-0", isBack ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
-          <div>
-            <label htmlFor="roster_q" className="label">
-              Tìm mã {isBack ? "cam kết" : "ủng hộ"} (GV…) hoặc tên
-            </label>
-            <input
-              id="roster_q"
-              name="q"
-              type="search"
-              className="field"
-              maxLength={SUPPORTERS_QUERY_MAX_LENGTH}
-              defaultValue={filters.q ?? ""}
-              placeholder="Ví dụ: GVA7K3M9P hoặc Nguyễn Minh"
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
+            <span>Tìm kiếm &amp; lọc chi tiết</span>
+            {activeFilterCount > 0 ? (
+              <Badge tone="brand">Đang lọc ({COUNT.format(activeFilterCount)})</Badge>
+            ) : (
+              <span className="hidden font-normal text-muted sm:inline">
+                Mã GV…, tên người ủng hộ, trạng thái{isBack ? ", phần thưởng" : ""}
+              </span>
+            )}
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-2 text-sm font-normal text-muted tabular-nums">
+            <span>{COUNT.format(total)} lượt</span>
+            <ChevronDownIcon
+              width={16}
+              height={16}
+              aria-hidden
+              className="shrink-0 text-muted transition-transform duration-150 group-open/supporters-filters:rotate-180 motion-reduce:transition-none"
             />
-          </div>
+          </span>
+        </summary>
 
-          <div>
-            <label htmlFor="roster_status" className="label">
-              Trạng thái
-            </label>
-            <select id="roster_status" name="status" className="field" defaultValue={filters.status ?? ""}>
-              <option value="">Tất cả trạng thái</option>
-              {statusOptions.map((status) => (
-                <option key={status} value={status}>
-                  {rosterStatusLabel(isBack ? "pledge" : "donation", status)}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {isBack && (
+        <form
+          key={formKey}
+          action={resetHref}
+          method="get"
+          aria-label="Lọc và tìm kiếm người ủng hộ"
+          className="mt-4 space-y-4 border-t border-border pt-4"
+        >
+          <div className={clsx("grid gap-4 [&>*]:min-w-0", isBack ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
             <div>
-              <label htmlFor="roster_tier" className="label">
-                Phần thưởng
+              <label htmlFor="roster_q" className="label">
+                Tìm mã {isBack ? "cam kết" : "ủng hộ"} (GV…) hoặc tên
               </label>
-              <select id="roster_tier" name="tier" className="field" defaultValue={filters.tier ?? ""}>
-                <option value="">Tất cả phần thưởng</option>
-                {sortTiers(tiers).map((tier) => (
-                  <option key={tier.id} value={tier.id}>
-                    {tier.title}
+              <input
+                id="roster_q"
+                name="q"
+                type="search"
+                className="field"
+                maxLength={SUPPORTERS_QUERY_MAX_LENGTH}
+                defaultValue={filters.q ?? ""}
+                placeholder="Ví dụ: GVA7K3M9P hoặc Nguyễn Minh"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="roster_status" className="label">
+                Trạng thái
+              </label>
+              <select id="roster_status" name="status" className="field" defaultValue={filters.status ?? ""}>
+                <option value="">Tất cả trạng thái</option>
+                {statusOptions.map((status) => (
+                  <option key={status} value={status}>
+                    {rosterStatusLabel(isBack ? "pledge" : "donation", status)}
                   </option>
                 ))}
-                <option value="none">Không nhận quà</option>
               </select>
             </div>
-          )}
-        </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-4">
-            <button type="submit" className={buttonClass({ variant: "secondary", size: "sm" })}>
-              Áp dụng bộ lọc
-            </button>
-            {hasFilters && (
-              <Link href={resetHref} className="inline-flex min-h-11 items-center text-sm link">
-                Xóa bộ lọc
-              </Link>
+            {isBack && (
+              <div>
+                <label htmlFor="roster_tier" className="label">
+                  Phần thưởng
+                </label>
+                <select id="roster_tier" name="tier" className="field" defaultValue={filters.tier ?? ""}>
+                  <option value="">Tất cả phần thưởng</option>
+                  {sortTiers(tiers).map((tier) => (
+                    <option key={tier.id} value={tier.id}>
+                      {tier.title}
+                    </option>
+                  ))}
+                  <option value="none">Không nhận quà</option>
+                </select>
+              </div>
             )}
           </div>
-          <p className="text-sm text-muted tabular-nums">
-            {total > 0 && rows.length > 0
-              ? `Hiện ${COUNT.format(rangeStart)}–${COUNT.format(rangeEnd)} trong ${COUNT.format(total)} lượt${hasFilters ? " khớp bộ lọc" : ""}`
-              : `${COUNT.format(total)} lượt${hasFilters ? " khớp bộ lọc" : ""}`}
-          </p>
-        </div>
-      </form>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-4">
+              <button type="submit" className={buttonClass({ variant: "secondary", size: "sm" })}>
+                Áp dụng bộ lọc
+              </button>
+              {hasFilters && (
+                <Link href={resetHref} className="inline-flex min-h-11 items-center text-sm link">
+                  Xóa bộ lọc
+                </Link>
+              )}
+            </div>
+            <p className="text-sm text-muted tabular-nums">
+              {total > 0 && rows.length > 0
+                ? `Hiện ${COUNT.format(rangeStart)}–${COUNT.format(rangeEnd)} trong ${COUNT.format(total)} lượt${hasFilters ? " khớp bộ lọc" : ""}`
+                : `${COUNT.format(total)} lượt${hasFilters ? " khớp bộ lọc" : ""}`}
+            </p>
+          </div>
+        </form>
+      </details>
 
       {activeFilterCount > 0 && (
-        <div role="group" aria-label="Bộ lọc đang áp dụng" className="flex flex-wrap items-center gap-2 text-sm">
+        <div
+          role="group"
+          aria-label="Bộ lọc đang áp dụng"
+          className="flex flex-wrap items-center gap-x-2 gap-y-4 text-sm"
+        >
           <span className="text-muted">Đang lọc ({activeFilterCount}):</span>
           {filters.q && (
             <TagLink
@@ -397,6 +419,260 @@ export default async function CampaignSupportersPage({
   )
 }
 
+interface SupportersNextStep {
+  kind: "refund_due" | "unexplained_out" | "fulfillment_ready" | "empty" | "filtered_empty" | "all_clear"
+  tone: BadgeTone
+  badgeLabel: string
+  title: string
+  detail: string
+  primary: { href: string; label: string; variant: "primary" | "secondary" }
+  secondary?: { href: string; label: string }
+}
+
+function computeSupportersNextStep({
+  campaignId,
+  campaignType,
+  campaignStatus,
+  totals,
+  filters,
+  hasFilters,
+  total,
+  pageOverpaidCount,
+  pageRefundDueCount,
+  resetHref,
+}: {
+  campaignId: string
+  campaignType: CampaignType
+  campaignStatus: string
+  totals: MoneyTotals | null
+  filters: SupportersRosterFilters
+  hasFilters: boolean
+  total: number
+  pageOverpaidCount: number
+  pageRefundDueCount: number
+  resetHref: string
+}): SupportersNextStep {
+  const isBack = campaignType === "back"
+  const refundOwed = totals?.refund_owed_amount ?? 0
+
+  if (refundOwed > 0 || pageRefundDueCount > 0 || pageOverpaidCount > 0) {
+    const isDanger = refundOwed > 0 || pageRefundDueCount > 0
+    const title =
+      refundOwed > 0
+        ? `Cần hoàn trả ${formatVnd(refundOwed)} cho người ủng hộ`
+        : pageRefundDueCount > 0
+          ? `Có ${COUNT.format(pageRefundDueCount)} ${isBack ? "cam kết" : "lượt ủng hộ"} đang chờ hoàn tiền`
+          : `Có ${COUNT.format(pageOverpaidCount)} lượt chuyển thừa cần hoàn lại`
+    const detail =
+      "Sau khi chuyển khoản hoàn trả từ tài khoản nhận tiền, hãy vào mục giải trình khoản chi để gắn khoản hoàn đúng lượt ủng hộ."
+    const disburseHref = `/quan-ly/chien-dich/${campaignId}/giai-ngan`
+    if (isBack && filters.status !== "refund_due" && (refundOwed > 0 || pageRefundDueCount > 0)) {
+      return {
+        kind: "refund_due",
+        tone: isDanger ? "danger" : "warning",
+        badgeLabel: "Cần hoàn tiền",
+        title,
+        detail,
+        primary: {
+          href: supportersRosterHref(campaignId, { status: "refund_due" }),
+          label: "Lọc cam kết chờ hoàn tiền",
+          variant: "primary",
+        },
+        secondary: {
+          href: disburseHref,
+          label: "Giải trình khoản chi & hoàn tiền",
+        },
+      }
+    }
+    return {
+      kind: "refund_due",
+      tone: isDanger ? "danger" : "warning",
+      badgeLabel: "Cần hoàn tiền",
+      title,
+      detail,
+      primary: {
+        href: disburseHref,
+        label: "Giải trình khoản chi & hoàn tiền",
+        variant: "primary",
+      },
+    }
+  }
+
+  if (!isBack && totals && totals.unexplained_out_count > 0) {
+    return {
+      kind: "unexplained_out",
+      tone: "warning",
+      badgeLabel: "Cần giải trình",
+      title: `Còn ${COUNT.format(totals.unexplained_out_count)} khoản chi chưa giải trình (${formatVnd(totals.unexplained_out_amount)})`,
+      detail: "Giải trình từng khoản tiền ra để người ủng hộ theo dõi rõ ràng trên sao kê công khai.",
+      primary: {
+        href: `/quan-ly/chien-dich/${campaignId}/giai-ngan`,
+        label: "Giải trình khoản chi",
+        variant: "primary",
+      },
+    }
+  }
+
+  if (isBack && campaignStatus === "succeeded" && (totals ? totals.backers_count > 0 : total > 0)) {
+    return {
+      kind: "fulfillment_ready",
+      tone: "brand",
+      badgeLabel: "Sẵn sàng giao quà",
+      title: "Dự án đã đạt mục tiêu — theo dõi tiến độ giao quà",
+      detail: "Mở bảng giao quà để cập nhật trạng thái gửi hàng, xem khảo sát người ủng hộ và in phiếu đóng gói.",
+      primary: {
+        href: `/quan-ly/chien-dich/${campaignId}/giao-qua`,
+        label: "Mở bảng giao quà",
+        variant: "primary",
+      },
+      secondary:
+        filters.status !== "paid"
+          ? {
+              href: supportersRosterHref(campaignId, { status: "paid" }),
+              label: "Lọc người đã thanh toán đủ",
+            }
+          : undefined,
+    }
+  }
+
+  if (!hasFilters && total === 0) {
+    return {
+      kind: "empty",
+      tone: "neutral",
+      badgeLabel: "Chưa có dữ liệu",
+      title: isBack ? "Chưa có lượt cam kết nào" : "Chưa có lượt ủng hộ nào",
+      detail: "Chia sẻ trang chiến dịch để đón những người ủng hộ đầu tiên. Mọi lượt mới sẽ hiển thị ngay tại đây.",
+      primary: {
+        href: `/quan-ly/chien-dich/${campaignId}`,
+        label: "Về trang quản lý chiến dịch",
+        variant: "secondary",
+      },
+    }
+  }
+
+  if (hasFilters && total === 0) {
+    return {
+      kind: "filtered_empty",
+      tone: "neutral",
+      badgeLabel: "Đang lọc",
+      title: "Không có lượt nào khớp bộ lọc hiện tại",
+      detail: "Bỏ bộ lọc để xem toàn bộ danh sách người ủng hộ của chiến dịch.",
+      primary: {
+        href: resetHref,
+        label: "Xóa bộ lọc",
+        variant: "secondary",
+      },
+    }
+  }
+
+  if (isBack) {
+    return {
+      kind: "all_clear",
+      tone: "brand",
+      badgeLabel: "Ổn định",
+      title: "Danh sách cam kết đang ổn định",
+      detail:
+        "Không có khoản hoàn tiền tồn đọng. Bạn có thể lọc nhanh các cam kết chờ thanh toán hoặc tải file CSV khi cần.",
+      primary:
+        filters.status !== "payment_due"
+          ? {
+              href: supportersRosterHref(campaignId, { status: "payment_due" }),
+              label: "Lọc cam kết chờ thanh toán",
+              variant: "secondary",
+            }
+          : {
+              href: resetHref,
+              label: "Xem tất cả cam kết",
+              variant: "secondary",
+            },
+    }
+  }
+
+  return {
+    kind: "all_clear",
+    tone: "brand",
+    badgeLabel: "Ổn định",
+    title: "Danh sách người ủng hộ đang ổn định",
+    detail: "Không có khoản hoàn tiền hay khoản chi tồn đọng. Bạn có thể lọc nhanh theo trạng thái hoặc tải file CSV.",
+    primary:
+      filters.status !== "awaiting_transfer"
+        ? {
+            href: supportersRosterHref(campaignId, { status: "awaiting_transfer" }),
+            label: "Lọc lượt chờ chuyển khoản",
+            variant: "secondary",
+          }
+        : {
+            href: resetHref,
+            label: "Xem tất cả lượt ủng hộ",
+            variant: "secondary",
+          },
+  }
+}
+
+function SupportersNextStepCard({ nextStep }: { nextStep: SupportersNextStep }) {
+  const iconToneClass =
+    nextStep.tone === "danger"
+      ? "bg-danger-soft text-danger"
+      : nextStep.tone === "warning"
+        ? "bg-warning-soft text-warning"
+        : nextStep.tone === "brand"
+          ? "bg-primary-soft text-primary"
+          : "bg-surface text-muted"
+
+  return (
+    <section
+      aria-labelledby="supporters-next-step-heading"
+      data-supporters-next-step={nextStep.kind}
+      className="min-w-0 space-y-4 card p-4 sm:p-6"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <span
+            aria-hidden
+            className={clsx("hidden size-10 shrink-0 items-center justify-center rounded sm:flex", iconToneClass)}
+          >
+            {nextStep.tone === "brand" ? (
+              <ShieldIcon width={20} height={20} />
+            ) : (
+              <AlertCircleIcon width={20} height={20} />
+            )}
+          </span>
+          <div className="min-w-0 space-y-1">
+            <p className="text-sm font-medium text-muted">Việc cần làm tiếp</p>
+            <h2 id="supporters-next-step-heading" className="text-h3 text-balance text-fg tabular-nums">
+              {nextStep.title}
+            </h2>
+            <p className="max-w-[68ch] text-sm text-fg tabular-nums">{nextStep.detail}</p>
+          </div>
+        </div>
+        <Badge
+          tone={nextStep.tone}
+          icon={
+            nextStep.tone === "brand" ? (
+              <CheckIcon width={14} height={14} />
+            ) : (
+              <AlertCircleIcon width={14} height={14} />
+            )
+          }
+        >
+          {nextStep.badgeLabel}
+        </Badge>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <ButtonLink href={nextStep.primary.href} variant={nextStep.primary.variant}>
+          {nextStep.primary.label}
+        </ButtonLink>
+        {nextStep.secondary && (
+          <ButtonLink href={nextStep.secondary.href} variant="secondary">
+            {nextStep.secondary.label}
+          </ButtonLink>
+        )}
+      </div>
+    </section>
+  )
+}
+
 function MoneyReconciliationHeader({
   campaignId,
   campaignType,
@@ -426,7 +702,7 @@ function MoneyReconciliationHeader({
     <section aria-labelledby="reconciliation-summary-heading" className="min-w-0 space-y-4 card p-4 sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="reconciliation-summary-heading" className="text-h3 text-fg">
-          Tổng quan đối soát tiền chiến dịch
+          Tổng quan tiền ủng hộ
         </h2>
         {totals ? (
           <p className="text-sm text-muted tabular-nums">
@@ -440,10 +716,10 @@ function MoneyReconciliationHeader({
       </div>
 
       {totals && (
-        <dl className="grid gap-6 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0">
+        <dl className="grid grid-cols-2 gap-4 border-t border-border pt-4 sm:gap-6 lg:grid-cols-4 [&>*]:min-w-0">
           <div>
             <dt className="text-sm text-muted">{isBack ? "Tổng cam kết" : "Đã gây quỹ"}</dt>
-            <dd className="mt-1 text-h2 font-bold text-primary tabular-nums">
+            <dd className="mt-1 text-h3 font-bold text-primary tabular-nums sm:text-h2">
               {formatVnd(raisedAmount(totals, campaignType))}
             </dd>
             <dd className="mt-1 text-sm text-muted tabular-nums">Mục tiêu {formatVnd(totals.goal_amount)}</dd>
@@ -451,7 +727,7 @@ function MoneyReconciliationHeader({
 
           <div>
             <dt className="text-sm text-muted">Tổng tiền vào tài khoản</dt>
-            <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">{formatVnd(totals.paid_amount)}</dd>
+            <dd className="mt-1 text-h3 font-bold text-fg tabular-nums sm:text-h2">{formatVnd(totals.paid_amount)}</dd>
             <dd className="mt-1 text-sm text-muted tabular-nums">
               {totals.other_in_amount > 0
                 ? `Gồm ${formatVnd(totals.other_in_amount)} không phải tiền ủng hộ`
@@ -461,8 +737,10 @@ function MoneyReconciliationHeader({
 
           <div>
             <dt className="text-sm text-muted">Đã hoàn trả</dt>
-            <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">{formatVnd(totals.refunded_amount)}</dd>
-            <dd className="mt-1 text-sm text-muted">Tổng khoản hoàn đã đối soát</dd>
+            <dd className="mt-1 text-h3 font-bold text-fg tabular-nums sm:text-h2">
+              {formatVnd(totals.refunded_amount)}
+            </dd>
+            <dd className="mt-1 text-sm text-muted">Tổng tiền đã hoàn trả</dd>
           </div>
 
           {isBack ? (
@@ -470,7 +748,7 @@ function MoneyReconciliationHeader({
               <dt className="text-sm text-muted">Còn phải hoàn</dt>
               <dd
                 className={clsx(
-                  "mt-1 text-h2 font-bold tabular-nums",
+                  "mt-1 text-h3 font-bold tabular-nums sm:text-h2",
                   totals.refund_owed_amount > 0 ? "text-danger" : "text-fg"
                 )}
               >
@@ -485,7 +763,7 @@ function MoneyReconciliationHeader({
               <dt className="text-sm text-muted">Chưa giải trình chi</dt>
               <dd
                 className={clsx(
-                  "mt-1 text-h2 font-bold tabular-nums",
+                  "mt-1 text-h3 font-bold tabular-nums sm:text-h2",
                   totals.unexplained_out_count > 0 ? "text-warning" : "text-fg"
                 )}
               >
@@ -504,7 +782,7 @@ function MoneyReconciliationHeader({
       <div
         role="group"
         aria-label="Lọc nhanh theo trạng thái"
-        className="flex flex-wrap items-center gap-2 border-t border-border pt-4"
+        className="flex flex-wrap items-center gap-x-2 gap-y-4 border-t border-border pt-4"
       >
         <TagLink href={resetHref} current={!hasFilters}>
           Tất cả
