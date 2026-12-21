@@ -163,6 +163,7 @@ export function VerificationCardModal({ open, onOpenChange, cardInput }: Verific
           className="max-w-3xl"
           closeLabel="Đóng hộp thoại thẻ kết quả chia sẻ"
           data-verification-card-modal
+          data-card-verdict-tone={model.verdictTone}
         >
           <DialogHeader className="pr-10">
             <div className="flex flex-wrap items-center gap-2">
@@ -224,6 +225,7 @@ export function VerificationCardModal({ open, onOpenChange, cardInput }: Verific
                         format === "story_9x16" ? "max-h-[420px] max-w-[240px]" : "max-h-[360px] max-w-[360px]"
                       )}
                       data-verification-card-preview
+                      data-card-verdict-tone={model.verdictTone}
                     />
                   )}
                 </div>

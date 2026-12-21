@@ -967,6 +967,14 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
                 onChange={(event) => {
                   setTaxId(event.target.value)
                   if (taxIdError) setTaxIdError(null)
+                  if (taxAbortRef.current) {
+                    taxSeqRef.current += 1
+                    taxAbortRef.current.abort()
+                    taxAbortRef.current = null
+                    setTaxLoading(false)
+                  }
+                  setTaxApiError(null)
+                  setTaxResult(null)
                 }}
                 aria-describedby="org-verify-tax-id-hint"
                 placeholder="Ví dụ: 0101234567"

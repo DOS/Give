@@ -1,10 +1,15 @@
 // @vitest-environment happy-dom
 import { Window } from "happy-dom"
+import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { buildAdminAccountsWorkbench, parseAdminAccountsFilters } from "@/lib/admin-accounts-workbench"
 import { FINANCE_ROLES, type AccountForReview } from "@/lib/receiving-accounts"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
+
+import { AccountGovernanceCard } from "./AccountGovernanceCard"
+import { AdminAccountsWorkbench } from "./AdminAccountsWorkbench"
 
 const FINANCE_ID = "11111111-1111-4111-8111-111111111111"
 const ORG_1 = "22222222-2222-4222-8222-222222222222"
@@ -493,5 +498,37 @@ describe("AdminAccountsPage (/admin/accounts, DOS/Give#466)", () => {
     const empty = await renderPage({ q: "khong-ton-tai-nao" })
     expect(empty.html).toContain("Không có tài khoản nào khớp bộ lọc hiện tại.")
     expect(empty.doc.querySelector('a[href="/admin/accounts"]')).not.toBeNull()
+  })
+
+  it("defaults canModerate to false (fail-closed) in AdminAccountsWorkbench and AccountGovernanceCard when omitted (DOS/Give#1039)", () => {
+    const unverifiedOrgAccount: AccountForReview = {
+      ...PENDING_FIXTURES[0]!,
+      organizer: {
+        ...PENDING_FIXTURES[0]!.organizer!,
+        verification_status: "unverified",
+      },
+    }
+    const wb = buildAdminAccountsWorkbench({
+      pending: [unverifiedOrgAccount],
+      reviewed: [],
+      refs: new Map(),
+      selfId: FINANCE_ID,
+    })
+
+    const workbenchHtml = renderToStaticMarkup(
+      createElement(AdminAccountsWorkbench, {
+        workbench: wb,
+        filteredItems: wb.items,
+        filters: parseAdminAccountsFilters({}),
+      })
+    )
+    const workbenchDoc = parser.parseFromString(workbenchHtml, "text/html")
+    expect(workbenchDoc.querySelector('a[href="/admin#organizers"]')).toBeNull()
+    expect(workbenchHtml).toContain("Cần kiểm duyệt viên hoặc quản trị viên duyệt hồ sơ người tổ chức trước.")
+
+    const cardHtml = renderToStaticMarkup(createElement(AccountGovernanceCard, { item: wb.items[0]! }))
+    const cardDoc = parser.parseFromString(cardHtml, "text/html")
+    expect(cardDoc.querySelector('a[href="/admin#organizers"]')).toBeNull()
+    expect(cardHtml).toContain("Cần kiểm duyệt viên hoặc quản trị viên duyệt hồ sơ người tổ chức trước.")
   })
 })

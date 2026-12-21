@@ -179,6 +179,77 @@ describe("OrgVerificationCard (DOS/Give#1021)", () => {
     expect(resultPanel.textContent).toContain("ANH SANG")
     expect(resultPanel.textContent).toContain("123 Nguyễn Huệ")
     expect(container.querySelector('[data-org-name-match="strong_match"]')?.textContent).toContain("Khớp mạnh")
+
+    // Editing MST clears stale taxResult immediately
+    await act(async () => {
+      setInputValue(taxInput, "0309998888")
+    })
+    expect(container.querySelector("[data-org-tax-result]")).toBeNull()
+  })
+
+  it("aborts in-flight Layer 1 MST lookup and clears stale results when editing MST input (DOS/Give#1039)", async () => {
+    let resolveFirstFetch!: (res: Response) => void
+    let capturedSignal: AbortSignal | undefined
+    const mockFetch = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((resolve) => {
+          capturedSignal = init?.signal ?? undefined
+          resolveFirstFetch = resolve
+        })
+    )
+
+    await act(async () => {
+      root.render(createElement(OrgVerificationCard, { fetchImpl: mockFetch as unknown as typeof fetch }))
+    })
+
+    const taxInput = container.querySelector<HTMLInputElement>("#org-verify-tax-id")!
+    const taxForm = taxInput.closest("form")!
+    const submitBtn = taxForm.querySelector<HTMLButtonElement>('button[type="submit"]')!
+
+    await act(async () => {
+      setInputValue(taxInput, "0101234567")
+    })
+
+    // Start in-flight MST lookup for 0101234567
+    await act(async () => {
+      taxForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    expect(capturedSignal?.aborted).toBe(false)
+    expect(submitBtn.disabled).toBe(true)
+
+    // Edit MST input mid-flight -> aborts controller and re-enables submit immediately
+    await act(async () => {
+      setInputValue(taxInput, "0309998888")
+    })
+    expect(capturedSignal?.aborted).toBe(true)
+    expect(submitBtn.disabled).toBe(false)
+
+    // Stale promise resolving later MUST NEVER render old org snapshot under new MST
+    await act(async () => {
+      resolveFirstFetch(
+        jsonRes({
+          ok: true,
+          action: "check",
+          taxLookup: {
+            status: "found",
+            snapshot: {
+              taxCode: "0101234567",
+              officialName: "CÔNG TY CŨ BỊ HỦY",
+              provider: "vietqr_business",
+              fetchedAtIso: "2026-12-20T12:00:00.000Z",
+            },
+          },
+          domainVerification: null,
+          checkedAt: "2026-12-20T12:00:00.000Z",
+          remaining: 59,
+          limit: 60,
+        })
+      )
+      await Promise.resolve()
+    })
+
+    expect(container.querySelector("[data-org-tax-result]")).toBeNull()
+    expect(taxInput.value).toBe("0309998888")
   })
 
   it("renders degraded Layer 1 VietQR states and 429 rate-limit callouts cleanly", async () => {
