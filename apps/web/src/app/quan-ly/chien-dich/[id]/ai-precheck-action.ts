@@ -111,6 +111,7 @@ export async function runOrganizerAiPrecheckAction(campaignId: string): Promise<
       baseInput.phone = organizer.phone ?? undefined
       baseInput.organizerLegalName = organizer.legal_name
       baseInput.organizerName = organizer.display_name
+      baseInput.organizerNameSource = "database"
       baseInput.organizerHandle = organizer.handle ?? undefined
       baseInput.organizerVerificationStatus = organizer.verification_status
       baseInput.organizerKind = organizer.kind
