@@ -198,4 +198,59 @@ describe("AdminWishReportsPage (DOS/Give#320)", () => {
     expect(op(state.calls[1], "args")?.[0]).toEqual({ p_status: "resolved", p_limit: 50 })
     expect(html).toContain("Không có báo cáo lời chúc nào khớp bộ lọc.")
   })
+
+  it("condenses intro into InfoTip and collapses destructive hide/toggle wish actions into named disclosures (DOS/Give#1129)", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "rpc:list_reported_contribution_messages") {
+        return {
+          data: [
+            reportFixture(REPORT_OPEN, { total_count: 2 }),
+            reportFixture(REPORT_RESOLVED, {
+              contribution_id: CONTRIB_HIDDEN,
+              status: "resolved",
+              message_hidden_at: "2026-11-22T08:30:00.000Z",
+              message_hidden_role: "moderator",
+              resolved_by_name: "Mod A",
+              resolved_at: "2026-11-22T09:00:00.000Z",
+              total_count: 2,
+            }),
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const doc = parseDoc(
+      renderToStaticMarkup(await AdminWishReportsPage({ searchParams: Promise.resolve({ status: "open" }) }))
+    )
+
+    const infoTrigger = doc.querySelector('button[popovertarget="admin-wish-reports-rules-info"]')
+    expect(infoTrigger?.getAttribute("aria-label")).toBe("Quy định kiểm duyệt lời chúc và sao kê")
+    expect(doc.querySelector("#admin-wish-reports-rules-info")?.textContent).toContain(
+      "số tiền ủng hộ trên sao kê không thay đổi"
+    )
+
+    const cards = [...doc.querySelectorAll('section[aria-labelledby="wish-reports"] > ul > li')]
+    expect(cards).toHaveLength(2)
+
+    // Open wish report: dismiss_reports outside <details>; destructive hide inside collapsed group/hide-wish.
+    const openCard = cards[0]!
+    expect(openCard.querySelector('button[name="action"][value="dismiss_reports"]')?.closest("details")).toBeNull()
+    const hideDetails = openCard.querySelector('details[data-wish-report-action="hide"]')!
+    expect(hideDetails).not.toBeNull()
+    expect(hideDetails.hasAttribute("open")).toBe(false)
+    expect(hideDetails.className).toContain("group/hide-wish")
+    expect(hideDetails.querySelector("summary svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+    expect(hideDetails.querySelector('button[name="action"][value="hide"]')).not.toBeNull()
+
+    // Resolved hidden wish: restore inside collapsed group/toggle-wish with hidden action input.
+    const resolvedCard = cards[1]!
+    const toggleDetails = resolvedCard.querySelector('details[data-wish-report-action="restore"]')!
+    expect(toggleDetails).not.toBeNull()
+    expect(toggleDetails.hasAttribute("open")).toBe(false)
+    expect(toggleDetails.className).toContain("group/toggle-wish")
+    expect(toggleDetails.querySelector("summary svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+    expect(toggleDetails.querySelector('input[name="action"][value="restore"]')).not.toBeNull()
+  })
 })

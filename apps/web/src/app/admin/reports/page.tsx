@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation"
 import { listStatusEventsByCampaign, type CampaignStatusEvent } from "@/components/campaign/StatusHistory"
 import { buttonClass } from "@/components/ui/Button"
 import { DownloadIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { TabNav } from "@/components/ui/Tabs"
 import {
   adminReportsExportFilename,
@@ -103,13 +104,21 @@ export default async function AdminReportsPage({
         </a>
       }
       intro={
-        <p>
-          Người dùng đã đăng nhập báo cáo chiến dịch công khai có dấu hiệu vi phạm. Một quyết định áp dụng cho toàn bộ
-          báo cáo chưa chốt của chiến dịch đó: hỏi người tổ chức (người tổ chức chỉ nhận câu hỏi của bạn trong mục Thông
-          báo, không biết ai báo cáo hay nội dung gốc người báo cáo viết), bác bỏ nếu không có vi phạm, tạm dừng chiến
-          dịch đang gây quỹ, hoặc tạm dừng yêu cầu thanh toán của dự án có quà tặng đã đạt mục tiêu. Mọi quyết định đều
-          ghi vào nhật ký kiểm toán.
-        </p>
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1">
+            Xem xét báo cáo chiến dịch công khai và chọn một quyết định áp dụng cho toàn bộ báo cáo chưa chốt của chiến
+            dịch đó.
+          </p>
+          <InfoTip
+            id="admin-reports-rules-info"
+            label="Quy định xử lý báo cáo chiến dịch và nhật ký kiểm toán"
+            className="mt-0.5 shrink-0"
+          >
+            Bạn có thể hỏi người tổ chức (người tổ chức chỉ nhận câu hỏi trong mục Thông báo, không biết ai báo cáo hay
+            nội dung gốc người báo cáo viết), bác bỏ nếu không có vi phạm, tạm dừng chiến dịch đang gây quỹ, hoặc tạm
+            dừng yêu cầu thanh toán của dự án có quà tặng đã đạt mục tiêu. Mọi quyết định đều ghi vào nhật ký kiểm toán.
+          </InfoTip>
+        </div>
       }
     >
       <TabNav

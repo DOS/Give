@@ -636,7 +636,88 @@ describe("AdminReportsPage (DOS/Give#98 + DOS/Give#480)", () => {
     const doc = parseDoc(renderToStaticMarkup(await AdminReportsPage()))
     const unresolvedSection = doc.querySelector('section[aria-labelledby="unresolved"]')!
     expect(unresolvedSection.textContent).toContain("Trường học Vùng Cao")
-    expect(unresolvedSection.querySelector("details")).toBeNull()
+    expect(unresolvedSection.querySelector("details:not([data-report-action])")).toBeNull()
+    expect(unresolvedSection.querySelector('details[data-report-action="suspend"]')).not.toBeNull()
+  })
+
+  it("condenses page intro into InfoTip and collapses destructive suspend/stop-payments actions into named disclosures while preserving 4-eyes own guard (DOS/Give#1129)", async () => {
+    const unresolvedRows: CampaignReport[] = [
+      reportRow("r-live", LIVE_ID, { status: "open", created_at: "2026-11-16T01:00:00.000Z" }),
+      reportRow("r-own", OWN_ID, { status: "open", created_at: "2026-11-16T02:00:00.000Z" }),
+      reportRow("r-back", BACK_ID, {
+        status: "awaiting_organizer",
+        action_taken: "asked_organizer",
+        created_at: "2026-11-16T03:00:00.000Z",
+      }),
+    ]
+    const campaigns: ReportedCampaign[] = [
+      campaignRow(LIVE_ID, { title: "Trường học Vùng Cao", status: "live" }),
+      campaignRow(OWN_ID, { title: "Chiến dịch Của Tôi", organizer_id: STAFF_USER, status: "live" }),
+      campaignRow(BACK_ID, {
+        title: "Đèn bàn thủ công",
+        type: "back",
+        status: "succeeded",
+        payments_stopped_at: "2026-11-16T01:00:00.000Z",
+        payments_stopped_note: "Tạm dừng để xác minh.",
+      }),
+    ]
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "campaign_reports") {
+        const eqStatus = call.ops.find(([n, col]) => n === "eq" && col === "status")?.[2] as string | undefined
+        if (eqStatus) return { data: unresolvedRows.filter((r) => r.status === eqStatus) }
+        const statusFilter = call.ops.find(([n, col]) => n === "in" && col === "status")?.[2] as string[] | undefined
+        if (!statusFilter?.includes("open")) return { data: [] }
+        return { data: unresolvedRows }
+      }
+      if (call.target === "rpc:managed_campaigns") return { data: campaigns }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const doc = parseDoc(renderToStaticMarkup(await AdminReportsPage()))
+
+    const infoTrigger = doc.querySelector('button[popovertarget="admin-reports-rules-info"]')
+    expect(infoTrigger?.getAttribute("aria-label")).toBe("Quy định xử lý báo cáo chiến dịch và nhật ký kiểm toán")
+    expect(doc.querySelector("#admin-reports-rules-info")?.textContent).toContain("nhật ký kiểm toán")
+
+    const cards = [...doc.querySelectorAll('section[aria-labelledby="unresolved"] > ul > li')]
+    expect(cards).toHaveLength(3)
+
+    // Live campaign: ask_organizer & dismiss outside <details>; suspend inside collapsed group/suspend.
+    const liveCard = cards[0]!
+    expect(liveCard.querySelector('button[value="ask_organizer"]')?.closest("details")).toBeNull()
+    expect(liveCard.querySelector('button[value="dismiss"]')?.closest("details")).toBeNull()
+    const suspendDetails = liveCard.querySelector('details[data-report-action="suspend"]')!
+    expect(suspendDetails).not.toBeNull()
+    expect(suspendDetails.hasAttribute("open")).toBe(false)
+    expect(suspendDetails.className).toContain("group/suspend")
+    expect(suspendDetails.querySelector("summary")?.textContent).toContain("Tạm dừng chiến dịch: Trường học Vùng Cao")
+    expect(suspendDetails.querySelector("summary svg")?.getAttribute("class")).toContain(
+      "motion-reduce:transition-none"
+    )
+    expect(suspendDetails.querySelector('input[name="action"][value="suspend"]')).not.toBeNull()
+    expect(suspendDetails.querySelector(`textarea#suspend-reason-${LIVE_ID}`)?.hasAttribute("required")).toBe(true)
+
+    // Own campaign: 4-eyes guard hides all forms and action disclosures.
+    const ownCard = cards[1]!
+    expect(ownCard.querySelectorAll("form")).toHaveLength(0)
+    expect(ownCard.querySelector("details[data-report-action]")).toBeNull()
+
+    // Succeeded back campaign: stop_payment_requests inside collapsed group/stop-payments.
+    const backCard = cards[2]!
+    expect(backCard.querySelector('button[value="dismiss"]')?.closest("details")).toBeNull()
+    const stopDetails = backCard.querySelector('details[data-report-action="stop_payment_requests"]')!
+    expect(stopDetails).not.toBeNull()
+    expect(stopDetails.hasAttribute("open")).toBe(false)
+    expect(stopDetails.className).toContain("group/stop-payments")
+    expect(stopDetails.querySelector("summary")?.textContent).toContain(
+      "Cập nhật tạm dừng thanh toán: Đèn bàn thủ công"
+    )
+    expect(stopDetails.querySelector("summary svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+    expect(stopDetails.querySelector('input[name="action"][value="stop_payment_requests"]')).not.toBeNull()
+    expect(stopDetails.querySelector(`textarea#stop-reason-${BACK_ID}`)?.hasAttribute("required")).toBe(true)
+    expect(stopDetails.querySelector(`textarea#stop-note-${BACK_ID}`)?.hasAttribute("required")).toBe(true)
   })
 })
 

@@ -275,4 +275,58 @@ describe("AdminCommentReportsPage (DOS/Give#250)", () => {
     const reportLink = doc.querySelector('a[href="/admin/reports"]')
     expect(reportLink?.getAttribute("aria-current")).toBe("page")
   })
+
+  it("condenses intro into InfoTip and collapses destructive comment hide/toggle actions into named disclosures (DOS/Give#1129)", async () => {
+    const rows: CommentReportRow[] = [
+      reportFixture(REPORT_VISIBLE, { total_count: 2 }),
+      reportFixture(REPORT_ACTIONED, {
+        comment_id: COMMENT_HIDDEN,
+        comment_status: "hidden",
+        status: "actioned",
+        action_taken: "hide",
+        handled_by_name: "Mod A",
+        handled_at: "2026-11-20T10:00:00.000Z",
+        total_count: 2,
+      }),
+    ]
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "rpc:list_comment_reports") return { data: rows }
+      if (call.target === "rpc:list_comment_moderation_history") return { data: [] }
+      return undefined
+    }
+
+    const doc = parseDoc(
+      renderToStaticMarkup(await AdminCommentReportsPage({ searchParams: Promise.resolve({ status: "all" }) }))
+    )
+
+    const infoTrigger = doc.querySelector('button[popovertarget="admin-comment-reports-rules-info"]')
+    expect(infoTrigger?.getAttribute("aria-label")).toBe("Quy định kiểm duyệt bình luận và nhật ký kiểm toán")
+    expect(doc.querySelector("#admin-comment-reports-rules-info")?.textContent).toContain("nhật ký kiểm toán")
+
+    const cards = [...doc.querySelectorAll('section[aria-labelledby="comment-reports"] > ul > li')]
+    expect(cards).toHaveLength(2)
+
+    // Open visible comment: dismiss directly visible; destructive hide inside collapsed group/hide-comment.
+    const openCard = cards[0]!
+    expect(openCard.querySelector('button[name="action"][value="dismiss"]')?.closest("details")).toBeNull()
+    const hideDetails = openCard.querySelector('details[data-comment-report-action="hide"]')!
+    expect(hideDetails).not.toBeNull()
+    expect(hideDetails.hasAttribute("open")).toBe(false)
+    expect(hideDetails.className).toContain("group/hide-comment")
+    expect(hideDetails.querySelector("summary svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+    expect(hideDetails.querySelector('button[name="action"][value="hide"]')).not.toBeNull()
+    expect(hideDetails.querySelector(`textarea#comment-report-hide-${REPORT_VISIBLE}`)?.hasAttribute("required")).toBe(
+      true
+    )
+
+    // Resolved hidden comment: unhide inside collapsed group/toggle-comment with hidden action input.
+    const resolvedCard = cards[1]!
+    const toggleDetails = resolvedCard.querySelector('details[data-comment-report-action="unhide"]')!
+    expect(toggleDetails).not.toBeNull()
+    expect(toggleDetails.hasAttribute("open")).toBe(false)
+    expect(toggleDetails.className).toContain("group/toggle-comment")
+    expect(toggleDetails.querySelector("summary svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+    expect(toggleDetails.querySelector('input[name="action"][value="unhide"]')).not.toBeNull()
+  })
 })
