@@ -1,10 +1,11 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
+import { InfoTip } from "@/components/ui/InfoTip"
 import type { ActionResult } from "@/lib/errors"
 import {
   generateQuestionId,
@@ -43,6 +44,90 @@ interface EditableQuestion {
   options: EditableOption[]
   help_text: string
   placeholder: string
+}
+
+export interface SurveyQuestionTemplate {
+  key: string
+  chipLabel: string
+  seedId: string
+  label: string
+  type: SurveyQuestionType
+  required: boolean
+  options?: readonly string[]
+  help_text?: string
+  placeholder?: string
+}
+
+export const SURVEY_QUESTION_TEMPLATES: readonly SurveyQuestionTemplate[] = [
+  {
+    key: "shirt-size",
+    chipLabel: "+ Cỡ áo (S/M/L/XL)",
+    seedId: "co_ao",
+    label: "Kích cỡ áo bạn chọn",
+    type: "choice",
+    required: true,
+    options: ["S", "M", "L", "XL"],
+    help_text: "Chọn cỡ phù hợp; nếu thích mặc rộng có thể chọn lớn hơn 1 cỡ.",
+  },
+  {
+    key: "color-edition",
+    chipLabel: "+ Màu sắc / phiên bản",
+    seedId: "mau_sac_phien_ban",
+    label: "Màu sắc hoặc phiên bản bạn chọn",
+    type: "choice",
+    required: true,
+    options: ["Màu cơ bản", "Phiên bản đặc biệt"],
+  },
+  {
+    key: "thank-you-name",
+    chipLabel: "+ Tên in lời cảm ơn",
+    seedId: "ten_in_loi_cam_on",
+    label: "Tên muốn hiển thị trong lời cảm ơn",
+    type: "text",
+    required: false,
+    help_text: "Để trống nếu bạn muốn giữ ẩn danh.",
+    placeholder: "Ví dụ: Nguyễn Minh",
+  },
+  {
+    key: "shipping-note",
+    chipLabel: "+ Ghi chú giao hàng",
+    seedId: "ghi_chu_giao_hang",
+    label: "Ghi chú thêm khi giao quà",
+    type: "textarea",
+    required: false,
+    help_text: "Khung giờ nhận hàng thuận tiện hoặc lưu ý cho đơn vị vận chuyển.",
+    placeholder: "Ví dụ: Giao giờ hành chính từ thứ 2 đến thứ 6",
+  },
+]
+
+function isUntouchedBlankQuestion(q: EditableQuestion): boolean {
+  if (q.label.trim() !== "" || q.help_text.trim() !== "" || q.placeholder.trim() !== "") return false
+  if (q.type === "choice") {
+    return q.options.every((opt) => !opt.locked && opt.value.trim() === "")
+  }
+  return true
+}
+
+function buildQuestionFromTemplate(template: SurveyQuestionTemplate, qKey: string, id: string): EditableQuestion {
+  const options: EditableOption[] =
+    template.type === "choice" && template.options && template.options.length >= SURVEY_OPTION_MIN
+      ? template.options.map((value, idx) => ({
+          key: `${qKey}-opt-${idx}`,
+          value,
+          locked: false,
+        }))
+      : emptyOptions(qKey)
+
+  return {
+    key: qKey,
+    id,
+    label: template.label,
+    type: template.type,
+    required: template.required,
+    options,
+    help_text: template.help_text ?? "",
+    placeholder: template.placeholder ?? "",
+  }
 }
 
 function emptyOptions(prefix: string): EditableOption[] {
@@ -167,35 +252,70 @@ function SurveyBuilderFields({
   const [title, setTitle] = useState(initialTitle)
   const [intro, setIntro] = useState(initialIntro)
   const [questions, setQuestions] = useState<EditableQuestion[]>(() => toEditable(initialQuestions, chosenOptions))
-  const [nextKey, setNextKey] = useState(() => initialQuestions.length + 2)
-  const [nextOptKey, setNextOptKey] = useState(1)
+  const nextKeyRef = useRef(initialQuestions.length + 2)
+  const nextOptKeyRef = useRef(1)
+  const [announcement, setAnnouncement] = useState("")
 
   const answeredSet = useMemo(() => new Set(answeredIds), [answeredIds])
   const serializedJson = useMemo(() => JSON.stringify(serializeQuestions(questions)), [questions])
+  const canReplaceSingleBlank =
+    questions.length === 1 && !answeredSet.has(questions[0].id) && isUntouchedBlankQuestion(questions[0])
+  const atMaxQuestions = questions.length >= SURVEY_MAX_QUESTIONS
 
   const updateQuestion = (index: number, patch: Partial<EditableQuestion>) => {
     setQuestions((prev) => prev.map((q, i) => (i === index ? { ...q, ...patch } : q)))
   }
 
   const addQuestion = () => {
-    if (questions.length >= SURVEY_MAX_QUESTIONS) return
-    const existingIds = new Set(questions.map((q) => q.id))
-    const newId = generateQuestionId(`cau_${nextKey}`, existingIds, nextKey)
-    const qKey = `q-${nextKey}`
-    setQuestions((prev) => [
-      ...prev,
-      {
-        key: qKey,
-        id: newId,
-        label: "",
-        type: "text",
-        required: true,
-        options: emptyOptions(qKey),
-        help_text: "",
-        placeholder: "",
-      },
-    ])
-    setNextKey((n) => n + 1)
+    let addedNumber: number | null = null
+    setQuestions((prev) => {
+      if (prev.length >= SURVEY_MAX_QUESTIONS) return prev
+      const seq = nextKeyRef.current
+      nextKeyRef.current += 1
+      const existingIds = new Set(prev.map((q) => q.id))
+      const newId = generateQuestionId(`cau_${seq}`, existingIds, seq)
+      const qKey = `q-${seq}`
+      addedNumber = prev.length + 1
+      return [
+        ...prev,
+        {
+          key: qKey,
+          id: newId,
+          label: "",
+          type: "text",
+          required: true,
+          options: emptyOptions(qKey),
+          help_text: "",
+          placeholder: "",
+        },
+      ]
+    })
+    if (addedNumber !== null) {
+      setAnnouncement(`Đã thêm câu hỏi ${addedNumber}.`)
+    }
+  }
+
+  const applyTemplate = (template: SurveyQuestionTemplate) => {
+    let message: string | null = null
+    setQuestions((prev) => {
+      const replaceBlank = prev.length === 1 && !answeredSet.has(prev[0].id) && isUntouchedBlankQuestion(prev[0])
+      if (!replaceBlank && prev.length >= SURVEY_MAX_QUESTIONS) return prev
+      const seq = nextKeyRef.current
+      nextKeyRef.current += 1
+      const qKey = `q-${seq}`
+      if (replaceBlank) {
+        const newId = generateQuestionId(template.seedId, new Set(), seq)
+        message = `Đã áp dụng mẫu: ${template.label}.`
+        return [buildQuestionFromTemplate(template, qKey, newId)]
+      }
+      const existingIds = new Set(prev.map((q) => q.id))
+      const newId = generateQuestionId(template.seedId, existingIds, seq)
+      message = `Đã thêm câu hỏi mẫu: ${template.label}.`
+      return [...prev, buildQuestionFromTemplate(template, qKey, newId)]
+    })
+    if (message) {
+      setAnnouncement(message)
+    }
   }
 
   const removeQuestion = (index: number) => {
@@ -228,8 +348,8 @@ function SurveyBuilderFields({
   }
 
   const addOption = (qIndex: number) => {
-    const optKey = `opt-new-${nextOptKey}`
-    setNextOptKey((n) => n + 1)
+    const optKey = `opt-new-${nextOptKeyRef.current}`
+    nextOptKeyRef.current += 1
     setQuestions((prev) =>
       prev.map((q, i) => {
         if (i !== qIndex || q.options.length >= SURVEY_OPTION_MAX) return q
@@ -292,17 +412,62 @@ function SurveyBuilderFields({
 
       <section aria-labelledby="survey-questions-heading" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="survey-questions-heading" className="text-h2 text-fg">
-            Câu hỏi khảo sát ({questions.length}/{SURVEY_MAX_QUESTIONS})
-          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id="survey-questions-heading" className="text-h2 text-fg tabular-nums">
+              Câu hỏi khảo sát ({questions.length}/{SURVEY_MAX_QUESTIONS})
+            </h2>
+            {answeredIds.length > 0 && (
+              <InfoTip variant="help" label="Vì sao một số câu hỏi bị khóa chỉnh sửa">
+                Câu hỏi đã có người trả lời không thể xóa hoặc đổi loại để tránh mất dữ liệu phản hồi. Bạn vẫn có thể
+                sửa nhãn câu hỏi, thêm phương án mới hoặc thêm câu hỏi mới.
+              </InfoTip>
+            )}
+          </div>
           <button
             type="button"
             onClick={addQuestion}
-            disabled={questions.length >= SURVEY_MAX_QUESTIONS}
+            disabled={atMaxQuestions}
             className={buttonClass({ variant: "secondary" })}
           >
             Thêm câu hỏi
           </button>
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-medium text-muted">Thêm nhanh từ mẫu phổ biến:</span>
+            <InfoTip variant="info" label="Cách dùng mẫu câu hỏi nhanh">
+              Chọn 1 mẫu để chèn sẵn câu hỏi và phương án gợi ý. Sau khi thêm, bạn có thể sửa tự do nội dung hoặc phương
+              án trước khi gửi khảo sát.
+            </InfoTip>
+          </div>
+          <div
+            role="group"
+            aria-label="Mẫu câu hỏi khảo sát nhanh"
+            data-survey-templates=""
+            className="flex flex-wrap items-center gap-x-2 gap-y-3"
+          >
+            {SURVEY_QUESTION_TEMPLATES.map((template) => (
+              <button
+                key={template.key}
+                type="button"
+                data-survey-template={template.key}
+                disabled={atMaxQuestions && !canReplaceSingleBlank}
+                onClick={() => applyTemplate(template)}
+                className="hit-area relative inline-flex h-7 shrink-0 cursor-pointer items-center rounded bg-surface px-2.5 text-sm font-medium whitespace-nowrap text-fg transition-colors duration-150 hover:bg-border disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {template.chipLabel}
+              </button>
+            ))}
+          </div>
+          {atMaxQuestions && (
+            <p className="text-sm text-muted">
+              Đã đạt giới hạn tối đa {SURVEY_MAX_QUESTIONS} câu hỏi cho mỗi khảo sát.
+            </p>
+          )}
+          <span role="status" aria-live="polite" className="sr-only">
+            {announcement}
+          </span>
         </div>
 
         <ol className="space-y-4">
@@ -313,7 +478,15 @@ function SurveyBuilderFields({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-fg">Câu hỏi {index + 1}</span>
-                    {isLocked && <Badge tone="info">Đã có người trả lời</Badge>}
+                    {isLocked && (
+                      <>
+                        <Badge tone="info">Đã có người trả lời</Badge>
+                        <InfoTip variant="help" label={`Quy tắc khóa câu hỏi ${index + 1}`}>
+                          Câu hỏi này đã có phản hồi nên không thể xóa hoặc đổi loại câu trả lời. Bạn vẫn có thể cập
+                          nhật nhãn hiển thị hoặc thêm phương án mới.
+                        </InfoTip>
+                      </>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <button

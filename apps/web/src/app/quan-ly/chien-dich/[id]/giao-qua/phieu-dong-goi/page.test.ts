@@ -295,7 +295,21 @@ describe("PackingSlipsPage (DOS/Give#420)", () => {
       // Privacy warning & print button
       expect(html).toContain("data-privacy-notice")
       expect(html).toContain("Không chụp màn hình, đăng công khai hoặc chia sẻ")
+      expect(html).toContain("Chi tiết quy định bảo mật thông tin giao quà")
       expect(html).toContain("In / Lưu phiếu đóng gói (A4 PDF)")
+
+      // Pre-print readiness strip with 1-click remediation links back to /giao-qua (DOS/Give#1109)
+      expect(html).toContain("data-preprint-readiness")
+      expect(html).toContain("Cần bổ sung thông tin")
+      expect(html).toContain("1 / 2")
+      expect(html).toContain('data-readiness-fix="address"')
+      expect(html).toContain(
+        `href="/quan-ly/chien-dich/${CAMPAIGN}/giao-qua?tier=${TIER_EARLY}&amp;status=in_progress"`
+      )
+      expect(html).toContain('data-readiness-fix="survey"')
+      expect(html).toContain(
+        `href="/quan-ly/chien-dich/${CAMPAIGN}/giao-qua?tier=${TIER_EARLY}&amp;status=in_progress&amp;survey=missing"`
+      )
 
       // Shipping Manifest summary & accessible Table region (DOS/Give#675)
       expect(html).toContain("data-shipping-manifest")
@@ -420,6 +434,28 @@ describe("PackingSlipsPage (DOS/Give#420)", () => {
       const emptyPageHtml = await renderPage(CAMPAIGN, { page: "5" })
       expect(emptyPageHtml).toContain("tổng số 240 lượt ủng hộ (Đợt 5 / 5)")
       expect(emptyPageHtml).toContain("Đợt 5 / 5 (240 phiếu)")
+    })
+
+    it("shows 'Sẵn sàng in' readiness badge without remediation links when all slips have addresses and survey responses", async () => {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 1)] }
+        if (call.target === "campaign_surveys") return { data: null }
+        if (call.target === "contributions") {
+          return {
+            count: 1,
+            data: [makePledge({ id: PLEDGE_1, reference_code: "GVBK3001", reward_tier_id: TIER_EARLY })],
+          }
+        }
+        return undefined
+      }
+
+      const html = await renderPage(CAMPAIGN)
+      expect(html).toContain("data-preprint-readiness")
+      expect(html).toContain(">Sẵn sàng in<")
+      expect(html).toContain("1 / 1")
+      expect(html).not.toContain('data-readiness-fix="address"')
+      expect(html).not.toContain('data-readiness-fix="survey"')
     })
   })
 })

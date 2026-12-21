@@ -1,9 +1,14 @@
 // @vitest-environment happy-dom
+import { act, createElement } from "react"
+import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { CampaignStatus, CampaignType } from "@/lib/campaigns"
+import { SURVEY_MAX_QUESTIONS, type SurveyQuestion } from "@/lib/surveys"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
+
+import { SURVEY_QUESTION_TEMPLATES, SurveyBuilderForm } from "./SurveyBuilderForm"
 
 const OWNER = "11111111-1111-4111-8111-111111111111"
 const CO_EDITOR = "99999999-9999-4999-8999-999999999999"
@@ -49,6 +54,10 @@ vi.mock("@/lib/supabase", () => ({
 }))
 
 const { default: CampaignSurveyPage } = await import("./page")
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
 
 function makeCampaign({
   organizer_id = OWNER,
@@ -111,7 +120,11 @@ describe("CampaignSurveyPage (DOS/Give#339)", () => {
     expect(html).toContain("Dự án đang gây quỹ. Bạn có thể soạn và lưu sẵn bản nháp khảo sát ngay bây giờ")
     expect(html).toContain("Lưu bản nháp")
     expect(html).not.toContain("Lưu &amp; gửi khảo sát cho người ủng hộ")
-    expect(html).not.toContain("Tải CSV giao quà &amp; khảo sát")
+    expect(html).not.toContain("Tải danh sách giao quà (CSV)")
+    expect(html).toContain("+ Cỡ áo (S/M/L/XL)")
+    expect(html).toContain("+ Màu sắc / phiên bản")
+    expect(html).toContain("+ Tên in lời cảm ơn")
+    expect(html).toContain("+ Ghi chú giao hàng")
   })
 
   it("renders published survey stats, close button, CSV download anchor, and locked answered questions", async () => {
@@ -165,6 +178,8 @@ describe("CampaignSurveyPage (DOS/Give#339)", () => {
     expect(html).toContain("Đóng khảo sát")
     expect(html).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}/giao-qua/export"`)
     expect(html).toContain('download="giao-qua-den-go-thu-cong.csv"')
+    expect(html).toContain("Tải danh sách giao quà (CSV)")
+    expect(html).toContain("Quy tắc chỉnh sửa câu hỏi đã có phản hồi")
     expect(html).toContain("Đã có người trả lời")
     expect(html).toContain("Đã có người chọn")
     expect(html).toContain("Lưu thay đổi khảo sát")
@@ -189,5 +204,146 @@ describe("CampaignSurveyPage (DOS/Give#339)", () => {
     const html = await renderPage()
     expect(state.calls.map((c) => c.target)).toEqual(["rpc:managed_campaigns"])
     expect(html).toContain("Chỉ soạn khảo sát người ủng hộ khi dự án đang gây quỹ hoặc đã gây quỹ thành công.")
+  })
+})
+
+describe("SurveyBuilderForm 1-click templates & invariants (DOS/Give#1109)", () => {
+  let container: HTMLDivElement
+  let root: Root
+
+  beforeEach(() => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    container = document.createElement("div")
+    document.body.append(container)
+    root = createRoot(container)
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+  })
+
+  function readSerializedQuestions(): SurveyQuestion[] {
+    const input = container.querySelector<HTMLInputElement>('input[type="hidden"][name="questions"]')!
+    return JSON.parse(input.value) as SurveyQuestion[]
+  }
+
+  it("replaces an untouched blank starter question on first template click, then appends subsequent templates with unique IDs", () => {
+    const action = vi.fn(async () => ({ ok: true as const, message: "Đã lưu" }))
+    act(() => {
+      root.render(
+        createElement(SurveyBuilderForm, {
+          formKey: "new",
+          action,
+          initialTitle: "Khảo sát",
+          initialIntro: "",
+          initialQuestions: [],
+          isPublished: false,
+          canPublish: true,
+          answeredIds: [],
+          chosenOptions: {},
+        })
+      )
+    })
+
+    const shirtBtn = container.querySelector<HTMLButtonElement>('[data-survey-template="shirt-size"]')!
+    const noteBtn = container.querySelector<HTMLButtonElement>('[data-survey-template="shipping-note"]')!
+
+    act(() => {
+      shirtBtn.click()
+    })
+    let parsed = readSerializedQuestions()
+    expect(parsed).toHaveLength(1)
+    expect(parsed[0]).toMatchObject({
+      id: "co_ao",
+      label: "Kích cỡ áo bạn chọn",
+      type: "choice",
+      required: true,
+      options: ["S", "M", "L", "XL"],
+    })
+
+    act(() => {
+      noteBtn.click()
+    })
+    parsed = readSerializedQuestions()
+    expect(parsed).toHaveLength(2)
+    expect(parsed[1]).toMatchObject({
+      id: "ghi_chu_giao_hang",
+      label: "Ghi chú thêm khi giao quà",
+      type: "textarea",
+      required: false,
+    })
+
+    // Clicking the same template again deduplicates ID without colliding
+    act(() => {
+      shirtBtn.click()
+    })
+    parsed = readSerializedQuestions()
+    expect(parsed).toHaveLength(3)
+    expect(parsed[2].id).toBe("co_ao_2")
+  })
+
+  it("never overwrites a locked answered question and disables all template chips at SURVEY_MAX_QUESTIONS", () => {
+    const action = vi.fn(async () => ({ ok: true as const, message: "Đã lưu" }))
+    const lockedSingle: SurveyQuestion[] = [
+      { id: "size", label: "Cỡ áo", type: "choice", required: true, options: ["S", "M"] },
+    ]
+    act(() => {
+      root.render(
+        createElement(SurveyBuilderForm, {
+          formKey: "locked",
+          action,
+          initialTitle: "Khảo sát",
+          initialIntro: "",
+          initialQuestions: lockedSingle,
+          isPublished: true,
+          canPublish: true,
+          answeredIds: ["size"],
+          chosenOptions: { size: ["M"] },
+        })
+      )
+    })
+
+    const nameBtn = container.querySelector<HTMLButtonElement>('[data-survey-template="thank-you-name"]')!
+    act(() => {
+      nameBtn.click()
+    })
+    const afterLockedClick = readSerializedQuestions()
+    expect(afterLockedClick).toHaveLength(2)
+    expect(afterLockedClick[0].id).toBe("size")
+    expect(afterLockedClick[1].id).toBe("ten_in_loi_cam_on")
+
+    // Render at SURVEY_MAX_QUESTIONS and verify all template chips are disabled and clicking adds nothing
+    const maxQuestions: SurveyQuestion[] = Array.from({ length: SURVEY_MAX_QUESTIONS }, (_, idx) => ({
+      id: `q_${idx + 1}`,
+      label: `Câu hỏi ${idx + 1}`,
+      type: "text",
+      required: false,
+    }))
+    act(() => {
+      root.render(
+        createElement(SurveyBuilderForm, {
+          formKey: "maxed",
+          action,
+          initialTitle: "Khảo sát đầy",
+          initialIntro: "",
+          initialQuestions: maxQuestions,
+          isPublished: false,
+          canPublish: true,
+          answeredIds: [],
+          chosenOptions: {},
+        })
+      )
+    })
+
+    const templateButtons = [...container.querySelectorAll<HTMLButtonElement>("[data-survey-template]")]
+    expect(templateButtons).toHaveLength(SURVEY_QUESTION_TEMPLATES.length)
+    for (const btn of templateButtons) {
+      expect(btn.disabled).toBe(true)
+    }
+    act(() => {
+      templateButtons[0].click()
+    })
+    expect(readSerializedQuestions()).toHaveLength(SURVEY_MAX_QUESTIONS)
   })
 })
