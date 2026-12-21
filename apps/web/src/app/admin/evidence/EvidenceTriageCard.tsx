@@ -5,6 +5,7 @@ import { ActionForm, SubmitButton } from "@/components/forms"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { Callout } from "@/components/ui/Callout"
 import { Field } from "@/components/ui/Field"
+import { ChevronDownIcon } from "@/components/ui/icons"
 import {
   EVIDENCE_STATUS_LABELS,
   type AdminEvidenceItem,
@@ -130,25 +131,80 @@ export function EvidenceTriageCard({ item }: { item: AdminEvidenceItem }) {
           </div>
         )}
 
-        <ActionForm action={moderateEvidence.bind(null, item.evidenceId)} className="max-w-160 space-y-4">
-          <Field
-            htmlFor={`reason-${item.evidenceId}`}
-            label="Lý do kiểm duyệt (bắt buộc khi ẩn)"
-            hint="Ví dụ: Lộ số CCCD, số điện thoại, địa chỉ nhà riêng hoặc hồ sơ bệnh án theo NĐ 13/2023."
-          >
-            <input id={`reason-${item.evidenceId}`} name="reason" maxLength={500} className="field" />
-          </Field>
-          <div className="flex flex-wrap gap-2">
-            {!item.isHidden && (
-              <SubmitButton name="decision" value="hide" className="btn-primary">
-                Ẩn ảnh
-              </SubmitButton>
-            )}
-            <SubmitButton name="decision" value="show" className="btn-secondary">
-              {item.isHidden ? "Hiện lại ảnh" : "Giữ ảnh"}
-            </SubmitButton>
+        {item.isHidden ? (
+          <div className="border-t border-border pt-4">
+            <details className="group/show-evidence" data-evidence-action="show">
+              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline [&::-webkit-details-marker]:hidden">
+                <ChevronDownIcon
+                  width={20}
+                  height={20}
+                  className="shrink-0 -rotate-90 transition-transform duration-150 group-open/show-evidence:rotate-0 motion-reduce:transition-none"
+                />
+                <span>Hiện lại ảnh chứng từ</span>
+                <span className="sr-only">: {kindLabel}</span>
+              </summary>
+              <ActionForm
+                action={moderateEvidence.bind(null, item.evidenceId)}
+                confirm="Hiện lại ảnh chứng từ này trên sao kê công khai?"
+                className="mt-4 max-w-160 space-y-4"
+              >
+                <Field
+                  htmlFor={`reason-${item.evidenceId}`}
+                  label="Lý do hiện lại (không bắt buộc, lưu nhật ký kiểm toán)"
+                  hint="Ví dụ: Đã đối chiếu lại, ảnh không chứa thông tin cá nhân cần che theo NĐ 13/2023."
+                >
+                  <input id={`reason-${item.evidenceId}`} name="reason" maxLength={500} className="field" />
+                </Field>
+                <SubmitButton name="decision" value="show" className="btn-secondary">
+                  Hiện lại ảnh
+                </SubmitButton>
+              </ActionForm>
+            </details>
           </div>
-        </ActionForm>
+        ) : (
+          <div className="space-y-4 border-t border-border pt-4">
+            <ActionForm action={moderateEvidence.bind(null, item.evidenceId)} className="max-w-160 space-y-3">
+              <Field
+                htmlFor={`keep-reason-${item.evidenceId}`}
+                label="Ghi chú khi giữ ảnh (không bắt buộc)"
+                hint="Lưu nhật ký kiểm toán nếu cần giải thích lý do bác bỏ báo cáo."
+              >
+                <input id={`keep-reason-${item.evidenceId}`} name="reason" maxLength={500} className="field" />
+              </Field>
+              <SubmitButton name="decision" value="show" className="btn-secondary">
+                Giữ ảnh
+              </SubmitButton>
+            </ActionForm>
+
+            <details className="group/hide-evidence" data-evidence-action="hide">
+              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-danger underline-offset-[0.2em] hover:underline [&::-webkit-details-marker]:hidden">
+                <ChevronDownIcon
+                  width={20}
+                  height={20}
+                  className="shrink-0 -rotate-90 transition-transform duration-150 group-open/hide-evidence:rotate-0 motion-reduce:transition-none"
+                />
+                <span>Ẩn ảnh chứng từ</span>
+                <span className="sr-only">: {kindLabel}</span>
+              </summary>
+              <ActionForm
+                action={moderateEvidence.bind(null, item.evidenceId)}
+                confirm="Ẩn ảnh chứng từ này khỏi sao kê công khai? Người tổ chức vẫn thấy ảnh để tải lại bản đã che."
+                className="mt-4 max-w-160 space-y-4"
+              >
+                <Field
+                  htmlFor={`reason-${item.evidenceId}`}
+                  label="Lý do ẩn ảnh (bắt buộc)"
+                  hint="Ví dụ: Lộ số CCCD, số điện thoại, địa chỉ nhà riêng hoặc hồ sơ bệnh án theo NĐ 13/2023."
+                >
+                  <input id={`reason-${item.evidenceId}`} name="reason" required maxLength={500} className="field" />
+                </Field>
+                <SubmitButton name="decision" value="hide" className="btn-danger">
+                  Ẩn ảnh
+                </SubmitButton>
+              </ActionForm>
+            </details>
+          </div>
+        )}
       </div>
     </li>
   )

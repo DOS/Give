@@ -390,4 +390,42 @@ describe("AdminEvidencePage (/admin/evidence, DOS/Give#456)", () => {
     expect(emptyFilter.doc.querySelector('nav[aria-label="Phân trang kiểm duyệt chứng từ"]')).toBeNull()
     expect(emptyFilter.html).toContain("Không có ảnh chứng từ nào khớp bộ lọc hiện tại.")
   })
+
+  it("condenses intro into InfoTip, collapses Decree 13 checklist, and wraps hide/unhide evidence forms in named disclosures (DOS/Give#1129)", async () => {
+    const reportedView = await renderPage({ status: "reported" })
+
+    const infoTrigger = reportedView.doc.querySelector('button[popovertarget="admin-evidence-rules-info"]')
+    expect(infoTrigger?.getAttribute("aria-label")).toBe("Quy định kiểm duyệt ảnh chứng từ và bảo vệ dữ liệu cá nhân")
+    expect(reportedView.doc.querySelector("#admin-evidence-rules-info")?.textContent).toContain("nhật ký kiểm toán")
+
+    const checklist = reportedView.doc.querySelector('details[data-evidence-checklist="decree-13"]')!
+    expect(checklist).not.toBeNull()
+    expect(checklist.hasAttribute("open")).toBe(false)
+    expect(checklist.className).toContain("group/pii-checklist")
+    expect(checklist.querySelector("summary svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+    expect(checklist.textContent).toContain("CCCD")
+
+    // Reported public evidence: low-risk "Giữ ảnh" directly visible; destructive "Ẩn ảnh" inside collapsed group/hide-evidence.
+    expect(reportedView.doc.querySelector('button[name="decision"][value="show"]')?.closest("details")).toBeNull()
+    const hideDetails = reportedView.doc.querySelector('details[data-evidence-action="hide"]')!
+    expect(hideDetails).not.toBeNull()
+    expect(hideDetails.hasAttribute("open")).toBe(false)
+    expect(hideDetails.className).toContain("group/hide-evidence")
+    expect(hideDetails.querySelector("summary svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+    expect(hideDetails.querySelector(`input#reason-${EV_1}[name="reason"]`)?.hasAttribute("required")).toBe(true)
+    expect(hideDetails.querySelector('button[name="decision"][value="hide"]')).not.toBeNull()
+
+    // Hidden evidence: unhide sits inside collapsed group/show-evidence with blank optional reason input.
+    const hiddenView = await renderPage({ status: "hidden" })
+    const showDetails = hiddenView.doc.querySelector('details[data-evidence-action="show"]')!
+    expect(showDetails).not.toBeNull()
+    expect(showDetails.hasAttribute("open")).toBe(false)
+    expect(showDetails.className).toContain("group/show-evidence")
+    expect(showDetails.querySelector("summary svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+    const hiddenInput = showDetails.querySelector(`input#reason-${EV_2}[name="reason"]`)!
+    expect(hiddenInput).not.toBeNull()
+    expect(hiddenInput.hasAttribute("required")).toBe(false)
+    expect(hiddenInput.getAttribute("value")).toBeNull()
+    expect(showDetails.querySelector('button[name="decision"][value="show"]')).not.toBeNull()
+  })
 })
