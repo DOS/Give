@@ -30,7 +30,7 @@ import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-
 import { DemoMobileActionBar, DemoShowcase } from "../DemoShowcase"
 
 const PAGE_DESCRIPTION =
-  "Trải nghiệm trực tiếp cơ chế minh bạch của Give.vn trong 60 giây: câu chuyện dự án chi tiết, mô phỏng tài trợ đối ứng CSR 1:1, lọc sao kê ngân hàng tức thì, chứng từ giải ngân theo mốc và Hồ sơ Nghị định 93/2021."
+  "Trải nghiệm trực tiếp cơ chế minh bạch của Give.vn trong 60 giây: câu chuyện dự án chi tiết, mô phỏng tài trợ đối ứng 1:1, lọc sao kê ngân hàng tức thì, chứng từ giải ngân theo mốc và Hồ sơ Nghị định 93/2021."
 
 export function generateStaticParams(): Array<{ slug: DemoProjectSlug }> {
   return SAMPLE_CAMPAIGN_SLUGS.map((slug) => ({ slug }))
@@ -46,7 +46,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const canonicalUrl = demoCampaignHref(overview.slug)
   const realtime = getPublicTingeeRealtimeSummary()
   const defaultDescription = realtime.isRealtimeEnabled
-    ? `Trải nghiệm trực tiếp cơ chế minh bạch của Give.vn trong 60 giây: câu chuyện dự án chi tiết, mô phỏng đối soát tự động dưới 60 giây (${realtime.scopePhrase}) & tài trợ đối ứng CSR 1:1, lọc sao kê ngân hàng tức thì, chứng từ giải ngân theo mốc và Hồ sơ Nghị định 93/2021.`
+    ? `Trải nghiệm trực tiếp cơ chế minh bạch của Give.vn trong 60 giây: câu chuyện dự án chi tiết, mô phỏng đối soát tự động dưới 60 giây (${realtime.scopePhrase}) & tài trợ đối ứng 1:1, lọc sao kê ngân hàng tức thì, chứng từ giải ngân theo mốc và Hồ sơ Nghị định 93/2021.`
     : PAGE_DESCRIPTION
   const description = isDefault ? defaultDescription : overview.summary
 
@@ -233,8 +233,8 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
                     <span className="min-w-0 tabular-nums">
                       {isGive
                         ? overview.sponsorMatchedVnd > 0
-                          ? `Đối ứng CSR 1:1 thực nhận: ${formatVnd(overview.sponsorMatchedVnd)}`
-                          : "Sẵn sàng thử mô phỏng đối ứng CSR 1:1"
+                          ? `Đối ứng 1:1 thực nhận: ${formatVnd(overview.sponsorMatchedVnd)}`
+                          : "Sẵn sàng thử mô phỏng đối ứng 1:1"
                         : `${rewardTiers.length} gói quà tri ân · Chỉ chuyển tiền khi đạt 100%`}
                     </span>
                   </div>
@@ -256,7 +256,7 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
                   <div className="mt-4 flex items-start gap-3 border-t border-border pt-4 text-sm">
                     <ShieldIcon width={16} height={16} className="mt-1 shrink-0 text-primary" />
                     <p className="min-w-0 text-muted tabular-nums">
-                      <strong className="font-semibold text-fg">0% giữ hộ tiền</strong> · {reconciledCount}/
+                      <strong className="font-semibold text-fg">Không giữ tiền · 0% phí</strong> · {reconciledCount}/
                       {statementRows.length} giao dịch khớp tự động, {overview.needsReviewCount} cần đối soát.
                     </p>
                   </div>
@@ -329,7 +329,7 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
           </h2>
           <p className="mt-2 max-w-[68ch] text-muted">
             Khởi tạo chiến dịch miễn phí không trích phí từ thiện, thử kiểm tra file sao kê ngân hàng Việt Nam, hoặc
-            đồng hành cùng Give.vn cho chương trình tài trợ đối ứng CSR 1:1.
+            đồng hành cùng Give.vn cho chương trình tài trợ đối ứng 1:1.
           </p>
 
           <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">

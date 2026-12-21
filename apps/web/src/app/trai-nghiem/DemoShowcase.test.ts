@@ -420,7 +420,10 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536, #761, #
     expect(dossierText).toContain(DEMO_BANK_ACCOUNT.accountNumber)
     expect(dossier.querySelector("[data-demo-dossier-csr-cert]")).toBeNull()
     expect(dossier.querySelector("[data-demo-dossier-embed-v2]")).not.toBeNull()
-    expect(dossierText).not.toContain("Chứng nhận tác động CSR 1:1 (A4/PDF)")
+    expect(dossierText).not.toContain("Chứng nhận tác động đối ứng 1:1 (A4/PDF)")
+    expect(dossierText).not.toContain("Embed Widget 2.0")
+    expect(dossierText).not.toContain("CSR 1:1")
+    expect(dossierText).toContain("Tiện ích nhúng trang web")
   })
 
   it("switches DemoShowcase to the simulator tab when clicking the sticky mobile bottom CTA or hero CTA (DOS/Give#761)", () => {
@@ -547,7 +550,7 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536, #761, #
     }
   })
 
-  it("highlights standalone CSR 1:1 A4 certificate (/doi-ung), Embed Widget 2.0, Safe Mode copy, and action links in Dossier without nested cards (DOS/Give#912 & #923)", () => {
+  it("highlights standalone 1:1 matching A4 certificate (/doi-ung), plain-language web embed widget, Safe Mode copy, and action links in Dossier without nested cards (DOS/Give#912, #923 & #1118)", () => {
     renderShowcase(DEMO_CAMPAIGN, SAFE_MODE_TINGEE_SUMMARY)
     activateTab(TAB_INDEX.simulator)
 
@@ -557,6 +560,8 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536, #761, #
     )
     expect(realtimeNoteText).not.toContain("47 ngân hàng NAPAS")
     expect(realtimeNoteText).not.toContain("<60 giây")
+    expect(normalizeText(container.textContent)).not.toContain("0% giữ hộ tiền")
+    expect(normalizeText(container.textContent)).not.toContain("CSR 1:1")
 
     const runBtn = container.querySelector<HTMLButtonElement>("[data-demo-sim-run]")!
     expect(normalizeText(runBtn.textContent)).toBe("Thử mô phỏng đối soát sao kê & đối ứng 1:1")
@@ -573,16 +578,24 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536, #761, #
     activateTab(TAB_INDEX.dossier)
     const dossier = container.querySelector("[data-demo-tab-dossier]")!
     expect(dossier.querySelector(".card .card")).toBeNull()
+    const dossierText = normalizeText(dossier.textContent)
+    expect(dossierText).not.toContain("0% giữ hộ tiền")
+    expect(dossierText).not.toContain("Embed Widget 2.0")
+    expect(dossierText).not.toContain("CSR 1:1")
     expect(normalizeText(dossier.querySelector("[data-demo-dossier-csr-cert]")?.textContent)).toContain("/doi-ung")
     expect(normalizeText(dossier.querySelector("[data-demo-dossier-csr-cert]")?.textContent)).toContain("A4/PDF")
+    expect(normalizeText(dossier.querySelector("[data-demo-dossier-csr-cert]")?.textContent)).toContain("đối ứng 1:1")
     expect(normalizeText(dossier.querySelector("[data-demo-dossier-embed-v2]")?.textContent)).toContain(
-      "Embed Widget 2.0"
+      "Tiện ích nhúng trang web"
     )
     expect(normalizeText(dossier.querySelector("[data-demo-dossier-embed-v2]")?.textContent)).toContain(
       "Sao kê công khai · Không giữ tiền"
     )
     expect(normalizeText(dossier.querySelector("[data-demo-dossier-embed-v2]")?.textContent)).not.toContain(
       "47 ngân hàng NAPAS"
+    )
+    expect(normalizeText(dossier.querySelector("[data-demo-dossier-embed-v2]")?.textContent)).not.toContain(
+      "Embed Widget 2.0"
     )
     const linksBox = dossier.querySelector("[data-demo-dossier-links]")!
     for (const href of ["/doanh-nghiep", "/de-xuat-csr", "/tao-chien-dich"]) {
