@@ -827,3 +827,183 @@ describe("MyFollowingPage (/quan-ly/theo-doi, DOS/Give#337, #408 & #478)", () =>
     expect(state.calls.some((c) => c.target === "campaign_impact_reports")).toBe(false)
   })
 })
+
+describe("MyFollowingPage — UX Wave 5D mobile-first watchlist declutter (DOS/Give#1076)", () => {
+  function setupSampleWatchlist() {
+    const soonEndsAt = new Date(Date.now() + 2 * 86_400_000).toISOString()
+    state.handler = (call) => {
+      if (call.target === "rpc:list_my_followed_campaigns") {
+        return {
+          data: [
+            {
+              campaign_id: CAMPAIGN_LIVE,
+              slug: "bep-am-vung-cao",
+              type: "give",
+              title: "Bếp ấm vùng cao",
+              summary: null,
+              status: "live",
+              goal_amount: 100_000_000,
+              starts_at: "2026-11-01T00:00:00Z",
+              ends_at: "2099-12-31T00:00:00Z",
+              prelaunch_public: false,
+              cover_storage_path: null,
+              cover_alt: null,
+              organizer_display_name: "Quỹ Bản Mây",
+              organizer_handle: "quy-ban-may",
+              organizer_verification_status: "verified",
+              received_amount: 45_000_000,
+              followed_at: "2026-11-20T00:00:00Z",
+              has_supported: true,
+            },
+            {
+              campaign_id: CAMPAIGN_CLOSING_SOON,
+              slug: "ao-am-mua-dong",
+              type: "give",
+              title: "Áo ấm mùa đông",
+              summary: null,
+              status: "live",
+              goal_amount: 50_000_000,
+              starts_at: "2026-11-01T00:00:00Z",
+              ends_at: soonEndsAt,
+              prelaunch_public: false,
+              cover_storage_path: null,
+              cover_alt: null,
+              organizer_display_name: "Quỹ Bản Mây",
+              organizer_handle: "quy-ban-may",
+              organizer_verification_status: "verified",
+              received_amount: 40_000_000,
+              followed_at: "2026-11-19T00:00:00Z",
+              has_supported: false,
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:list_my_followed_organizers") {
+        return {
+          data: [
+            {
+              handle: "quy-ban-may",
+              display_name: "Quỹ Bản Mây",
+              avatar_url: null,
+              kind: "organization",
+              verification_status: "verified",
+              followed_at: "2026-11-18T00:00:00Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:list_campaign_updates_for_viewer") {
+        return {
+          data: [
+            {
+              id: UPDATE_PUBLIC,
+              campaign_id: CAMPAIGN_LIVE,
+              title: "Cập nhật đợt 1",
+              body: "Đã mua đủ gạo.",
+              visibility: "public",
+              published_at: "2026-12-07T09:00:00Z",
+              created_at: "2026-12-07T09:00:00Z",
+              locked: false,
+            },
+          ],
+        }
+      }
+      return { data: [] }
+    }
+  }
+
+  it("renders compact 1-click summary filter pills, puts campaigns before updates stream, and collapses secondary filters by default", async () => {
+    setupSampleWatchlist()
+    const { html, doc } = await render()
+
+    // Compact summary strip renders 3 1-click filter pills
+    const summaryNav = doc.querySelector(
+      'section[data-following-summary-strip] nav[aria-label="Lọc nhanh danh sách đang theo dõi"]'
+    )
+    expect(summaryNav).not.toBeNull()
+    const pillLinks = [...summaryNav!.querySelectorAll("a")]
+    expect(pillLinks.map((a) => a.getAttribute("href"))).toEqual([
+      "/quan-ly/theo-doi?status=live",
+      "/quan-ly/theo-doi?status=closing_soon",
+      "/quan-ly/theo-doi?supported=yes",
+    ])
+    expect(pillLinks.map((a) => a.textContent)).toEqual(["Đang gây quỹ(2)", "Sắp hết hạn (7 ngày)(1)", "Đã ủng hộ(1)"])
+
+    // Campaigns list appears BEFORE updates stream so first followed campaign is near the top on mobile
+    expect(html.indexOf('id="followed-campaigns-heading"')).toBeLessThan(html.indexOf('id="following-updates-heading"'))
+
+    // Primary status TabNav is always visible; secondary filters live inside a closed <details>
+    expect(doc.querySelector('nav[aria-label="Lọc chiến dịch theo trạng thái"]')).not.toBeNull()
+    const details = doc.querySelector("details[data-following-filters-disclosure]")
+    expect(details).not.toBeNull()
+    expect(details!.hasAttribute("open")).toBe(false)
+    expect(details!.querySelector("[data-active-filter-count]")).toBeNull()
+  })
+
+  it("keeps secondary <details> closed when only primary status tab is active, and toggles active summary pills cleanly", async () => {
+    setupSampleWatchlist()
+    const { doc } = await render({ status: "closing_soon" })
+
+    const details = doc.querySelector("details[data-following-filters-disclosure]")!
+    expect(details.hasAttribute("open")).toBe(false)
+    expect(details.querySelector("[data-active-filter-count]")).toBeNull()
+
+    // Active "Sắp hết hạn" summary pill links back to /quan-ly/theo-doi to toggle off cleanly
+    const closingPill = doc.querySelector('section[data-following-summary-strip] nav a[aria-current="page"]')
+    expect(closingPill?.textContent).toContain("Sắp hết hạn")
+    expect(closingPill?.getAttribute("href")).toBe("/quan-ly/theo-doi")
+  })
+
+  it("auto-opens secondary <details> with active-filter count badge when secondary filters are active and preserves zero-JS GET inputs", async () => {
+    setupSampleWatchlist()
+    const { doc } = await render({ status: "live", type: "give", supported: "yes", sort: "progress_desc", q: "bep" })
+
+    const details = doc.querySelector("details[data-following-filters-disclosure]")!
+    expect(details.hasAttribute("open")).toBe(true)
+    const badge = details.querySelector("[data-active-filter-count]")
+    expect(badge?.getAttribute("data-active-filter-count")).toBe("4")
+    expect(badge?.textContent).toBe("Đang lọc (4)")
+
+    // Zero-JS GET form carries hidden inputs for status, type, supported, sort and search value
+    const form = details.querySelector('form[method="GET"][action="/quan-ly/theo-doi"]')!
+    expect(form).not.toBeNull()
+    expect(form.querySelector('input[name="status"]')?.getAttribute("value")).toBe("live")
+    expect(form.querySelector('input[name="type"]')?.getAttribute("value")).toBe("give")
+    expect(form.querySelector('input[name="supported"]')?.getAttribute("value")).toBe("yes")
+    expect(form.querySelector('input[name="sort"]')?.getAttribute("value")).toBe("progress_desc")
+    expect(form.querySelector('input[name="q"]')?.getAttribute("value")).toBe("bep")
+    expect(form.querySelector('a[href="/quan-ly/theo-doi"]')?.textContent).toBe("Xóa bộ lọc")
+  })
+
+  it("adapts summary strip and <details> search disclosure when following only organizers", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:list_my_followed_campaigns") return { data: [] }
+      if (call.target === "rpc:list_my_followed_organizers") {
+        return {
+          data: [
+            {
+              handle: "quy-ban-may",
+              display_name: "Quỹ Bản Mây",
+              avatar_url: null,
+              kind: "organization",
+              verification_status: "verified",
+              followed_at: "2026-11-18T00:00:00Z",
+            },
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const unfiltered = await render()
+    expect(unfiltered.doc.querySelector("section[data-following-summary-strip] nav")).toBeNull()
+    const closedDetails = unfiltered.doc.querySelector("details[data-following-filters-disclosure]")!
+    expect(closedDetails.hasAttribute("open")).toBe(false)
+    expect(closedDetails.querySelector("summary")?.textContent).toContain("Tìm kiếm người tổ chức")
+
+    const searched = await render({ q: "ban may" })
+    const openDetails = searched.doc.querySelector("details[data-following-filters-disclosure]")!
+    expect(openDetails.hasAttribute("open")).toBe(true)
+    expect(openDetails.querySelector("[data-active-filter-count]")?.getAttribute("data-active-filter-count")).toBe("1")
+  })
+})

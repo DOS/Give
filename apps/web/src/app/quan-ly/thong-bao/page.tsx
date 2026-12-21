@@ -165,7 +165,7 @@ async function NoticeCommandCenter({
         {totalPages > 1 && ` Đang xem trang ${page}/${totalPages} (${total} thông báo).`}
       </PageHeader>
 
-      <section aria-label="Hộp thư thông báo" className="min-w-0 space-y-6">
+      <section aria-label="Hộp thư thông báo" className="min-w-0 space-y-4 sm:space-y-6">
         <NoticeDigestStrip digest={digest} filters={filters} />
 
         <NoticeFilterBar filters={filters} scopeUnread={scopeUnread} topicUnread={topicUnread} />
