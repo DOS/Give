@@ -289,6 +289,23 @@ describe("AdminOwnTransfersPage (/admin/own-transfers, DOS/Give#479)", () => {
 
     // Recently marked pairs table preserved
     expect(html).toContain("Đối chiếu sao kê cùng ngày")
+
+    // Give v79C: InfoTip policy disclosure + collapsed named <details> for irreversible pairing
+    const infoTrigger = doc.querySelector('button[popovertarget="admin-own-transfers-rules-info"]')
+    expect(infoTrigger?.getAttribute("aria-label")).toBe("Quy định đối chiếu chuyển số dư sang tài khoản mới")
+    expect(doc.querySelector("#admin-own-transfers-rules-info")?.textContent).toContain(
+      "cùng một khoản tiền bị tính hai lần"
+    )
+
+    const pairDetails = doc.querySelectorAll('details[data-own-transfer-action="pair"]')
+    expect(pairDetails).toHaveLength(1)
+    expect(pairDetails[0]?.hasAttribute("open")).toBe(false)
+    expect(pairDetails[0]?.getAttribute("class")).toContain("group/pair")
+    expect(pairDetails[0]?.querySelector("summary svg")?.getAttribute("class")).toContain(
+      "motion-reduce:transition-none"
+    )
+    expect(pairDetails[0]?.querySelector('select[id="in-out-matchable-elsewhere"][required]')).not.toBeNull()
+    expect(pairDetails[0]?.querySelector('textarea[id="reason-out-matchable-elsewhere"][required]')).not.toBeNull()
   })
 
   it("propagates active filters to the CSV export link and filters open legs cleanly", async () => {

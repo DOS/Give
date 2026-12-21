@@ -3,6 +3,7 @@ import { ActionForm, SubmitButton } from "@/components/forms"
 import { Badge } from "@/components/ui/Badge"
 import { Callout } from "@/components/ui/Callout"
 import { Field } from "@/components/ui/Field"
+import { ChevronDownIcon } from "@/components/ui/icons"
 import { MachineId } from "@/components/ui/RefCode"
 import type { AdminOwnTransferOutLeg, AdminOwnTransferSwapItem } from "@/lib/admin-swaps-workbench"
 import { bankLabel } from "@/lib/banks"
@@ -141,40 +142,56 @@ function OutLeg({ leg }: { leg: AdminOwnTransferOutLeg }) {
           đây là chi tiêu thật, người tổ chức giải trình như một khoản chi.
         </Callout>
       ) : (
-        <ActionForm
-          action={markOwnTransfer.bind(null, out.id)}
-          confirm={`Đánh dấu khoản ${formatVnd(out.amount)} này và khoản tiền vào đã chọn là tiền chuyển sang tài khoản mới của chiến dịch? Không hoàn tác được.`}
-          className="max-w-[640px] space-y-6"
+        <details
+          className="group/pair rounded-md border border-border bg-surface/50 p-4"
+          data-own-transfer-action="pair"
         >
-          <Field
-            htmlFor={selectId}
-            label="Khoản tiền vào tương ứng ở tài khoản mới"
-            hint="Chỉ hiện các khoản cùng số tiền, gần ngày nhất ở trên."
-          >
-            <select id={selectId} name="in_transaction_id" className="field" required defaultValue="">
-              <option value="" disabled>
-                Chọn một khoản tiền vào
-              </option>
-              {candidates.map((candidate) => (
-                <option key={candidate.id} value={candidate.id}>
-                  {optionText(candidate)}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field htmlFor={reasonId} label="Căn cứ đã kiểm tra (không công khai; người tổ chức chiến dịch xem được)">
-            <textarea
-              id={reasonId}
-              name="reason"
-              className="field"
-              rows={2}
-              required
-              maxLength={OWN_TRANSFER_REASON_MAX}
-              placeholder="Ví dụ: sao kê hai tài khoản cùng ngày, người tổ chức báo chuyển số dư"
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-primary underline-offset-[0.2em] hover:underline [&::-webkit-details-marker]:hidden">
+            <ChevronDownIcon
+              width={20}
+              height={20}
+              className="shrink-0 -rotate-90 transition-transform duration-150 group-open/pair:rotate-0 motion-reduce:transition-none"
             />
-          </Field>
-          <SubmitButton>Đánh dấu cặp này</SubmitButton>
-        </ActionForm>
+            <span>Đối chiếu và đánh dấu cặp chuyển số dư ({COUNT.format(candidates.length)} ứng viên)</span>
+            <span className="sr-only">
+              : {bookedText(out)} −{formatVnd(out.amount)}
+            </span>
+          </summary>
+          <ActionForm
+            action={markOwnTransfer.bind(null, out.id)}
+            confirm={`Đánh dấu khoản ${formatVnd(out.amount)} này và khoản tiền vào đã chọn là tiền chuyển sang tài khoản mới của chiến dịch? Không hoàn tác được.`}
+            className="mt-4 max-w-[640px] space-y-6"
+          >
+            <Field
+              htmlFor={selectId}
+              label="Khoản tiền vào tương ứng ở tài khoản mới"
+              hint="Chỉ hiện các khoản cùng số tiền, gần ngày nhất ở trên."
+            >
+              <select id={selectId} name="in_transaction_id" className="field" required defaultValue="">
+                <option value="" disabled>
+                  Chọn một khoản tiền vào
+                </option>
+                {candidates.map((candidate) => (
+                  <option key={candidate.id} value={candidate.id}>
+                    {optionText(candidate)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field htmlFor={reasonId} label="Căn cứ đã kiểm tra (không công khai; người tổ chức chiến dịch xem được)">
+              <textarea
+                id={reasonId}
+                name="reason"
+                className="field"
+                rows={2}
+                required
+                maxLength={OWN_TRANSFER_REASON_MAX}
+                placeholder="Ví dụ: sao kê hai tài khoản cùng ngày, người tổ chức báo chuyển số dư"
+              />
+            </Field>
+            <SubmitButton>Đánh dấu cặp này</SubmitButton>
+          </ActionForm>
+        </details>
       )}
     </li>
   )

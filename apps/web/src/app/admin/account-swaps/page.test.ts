@@ -245,6 +245,30 @@ describe("AdminAccountSwapsPage (/admin/account-swaps, DOS/Give#92 & #479)", () 
     expect(doc.querySelector('a[href="/admin/account-swaps/export"]')).not.toBeNull()
     expect(doc.querySelector('form[action="/admin/account-swaps"] input[name="q"]')).not.toBeNull()
     expect(doc.querySelector('form[action="/admin/account-swaps"] select[name="sort"]')).not.toBeNull()
+
+    // Give v79C: InfoTip policy disclosure + collapsed named <details> for irreversible approve/reject
+    const infoTrigger = doc.querySelector('button[popovertarget="admin-account-swaps-rules-info"]')
+    expect(infoTrigger?.getAttribute("aria-label")).toBe("Quy định duyệt đổi tài khoản nhận và nhật ký kiểm toán")
+    expect(doc.querySelector("#admin-account-swaps-rules-info")?.textContent).toContain("nhật ký kiểm toán")
+
+    const approveDetails = doc.querySelectorAll('details[data-swap-action="approve"]')
+    const rejectDetails = doc.querySelectorAll('details[data-swap-action="reject"]')
+    expect(approveDetails).toHaveLength(1)
+    expect(rejectDetails).toHaveLength(2)
+    expect(approveDetails[0]?.hasAttribute("open")).toBe(false)
+    expect(approveDetails[0]?.getAttribute("class")).toContain("group/approve")
+    expect(approveDetails[0]?.querySelector("summary svg")?.getAttribute("class")).toContain(
+      "motion-reduce:transition-none"
+    )
+    expect(approveDetails[0]?.querySelector('input[type="hidden"][name="decision"][value="approved"]')).not.toBeNull()
+    expect(approveDetails[0]?.querySelector('textarea[id="approve-note-swap-due"][required]')).not.toBeNull()
+
+    for (const details of rejectDetails) {
+      expect(details.hasAttribute("open")).toBe(false)
+      expect(details.getAttribute("class")).toContain("group/reject")
+      expect(details.querySelector("summary svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+      expect(details.querySelector('input[type="hidden"][name="decision"][value="rejected"]')).not.toBeNull()
+    }
   })
 
   it("propagates active filters to the CSV export link and renders empty filter state with reset link", async () => {

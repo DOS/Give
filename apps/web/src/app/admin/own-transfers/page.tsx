@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation"
 
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { DownloadIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import {
   adminOwnTransfersExportFilename,
   adminOwnTransfersExportHref,
@@ -96,12 +97,22 @@ export default async function AdminOwnTransfersPage({
         </>
       }
       intro={
-        <p>
-          Khi người tổ chức chuyển số dư từ tài khoản cũ sang tài khoản mới sau khi đổi tài khoản, cùng một khoản tiền
-          bị tính hai lần vào đã nhận và một lần vào đã chi. Đối chiếu sao kê hai tài khoản rồi đánh dấu cặp giao dịch:
-          cặp đó không còn tính vào đã nhận hay đã chi, và sao kê công khai ghi “{OWN_TRANSFER_LABEL}”. Khoản chi tiêu
-          thật thì để người tổ chức giải trình như thường.
-        </p>
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1">
+            Đối chiếu sao kê hai tài khoản và đánh dấu cặp giao dịch chuyển số dư sang tài khoản mới để tránh tính
+            trùng.
+          </p>
+          <InfoTip
+            id="admin-own-transfers-rules-info"
+            label="Quy định đối chiếu chuyển số dư sang tài khoản mới"
+            className="mt-0.5 shrink-0"
+          >
+            Khi người tổ chức chuyển số dư từ tài khoản cũ sang tài khoản mới sau khi đổi tài khoản, cùng một khoản tiền
+            bị tính hai lần vào đã nhận và một lần vào đã chi. Đối chiếu sao kê hai tài khoản rồi đánh dấu cặp giao
+            dịch: cặp đó không còn tính vào đã nhận hay đã chi, và sao kê công khai ghi “{OWN_TRANSFER_LABEL}”. Khoản
+            chi tiêu thật thì để người tổ chức giải trình như thường.
+          </InfoTip>
+        </div>
       }
     >
       <AdminOwnTransfersWorkbench
