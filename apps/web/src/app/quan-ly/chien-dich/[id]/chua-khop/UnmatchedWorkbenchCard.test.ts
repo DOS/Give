@@ -431,4 +431,78 @@ describe("UnmatchedWorkbenchCard (DOS/Give#688)", () => {
     expect(dialog.querySelector('[data-modal-collision-warning="true"]')).not.toBeNull()
     expect(normalizedText(dialog)).toContain("Cảnh báo xung đột 1-1")
   })
+
+  it("collapses manual fallback form inside <details> when a high-confidence suggestion is visible, and opens it when dismissed or absent (DOS/Give#1073)", () => {
+    const actionSpy = vi.fn(async () => null)
+
+    // 1. High-confidence suggestion visible -> collapsed inside <details> + primary "Khớp nhanh…"
+    act(() => {
+      root.render(
+        createElement(
+          "ul",
+          null,
+          createElement(UnmatchedWorkbenchCard, {
+            tx: makeTx(),
+            candidates: [makeCandidate()],
+            smartItem: makeSmartItem(),
+            action: actionSpy,
+          })
+        )
+      )
+    })
+
+    const card = container.querySelector<HTMLLIElement>(`li[data-unmatched-tx="${TX_ID}"]`)!
+    const details = card.querySelector<HTMLDetailsElement>('details[data-manual-fallback-disclosure="true"]')
+    expect(details).not.toBeNull()
+    expect(details!.open).toBe(false)
+    expect(normalizedText(details!.querySelector("summary")!)).toContain("Chọn lượt ủng hộ khác thủ công")
+    expect(details!.querySelector('select[name="contribution_id"]')).not.toBeNull()
+    expect(details!.querySelector('input[name="reference_code"]')).not.toBeNull()
+
+    const quickBtn = Array.from(card.querySelectorAll("button")).find((b) => b.textContent?.includes("Khớp nhanh…"))!
+    expect(quickBtn.className).toContain("btn-primary")
+
+    // Dismissing the high-confidence suggestion exposes the manual fallback form directly (uncollapsed)
+    const dismissBtn = card.querySelector<HTMLButtonElement>('button[aria-label="Ẩn gợi ý GVA7K3M9P"]')!
+    act(() => {
+      dismissBtn.click()
+    })
+    expect(card.querySelector('details[data-manual-fallback-disclosure="true"]')).toBeNull()
+    expect(card.querySelector('select[name="contribution_id"]')).not.toBeNull()
+    expect(card.querySelector('input[name="reference_code"]')).not.toBeNull()
+
+    // Restoring re-collapses the manual fallback inside <details>
+    const restoreBtn = Array.from(card.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Khôi phục gợi ý đã ẩn (1)")
+    )!
+    act(() => {
+      restoreBtn.click()
+    })
+    expect(card.querySelector('details[data-manual-fallback-disclosure="true"]')).not.toBeNull()
+
+    // 2. Medium-only suggestion (no high-confidence) -> manual form stays open directly without <details>
+    const mediumOnly = makeSuggestion({ confidence: "medium", score: 50, reasons: ["exact_amount"] })
+    act(() => {
+      root.render(
+        createElement(
+          "ul",
+          null,
+          createElement(UnmatchedWorkbenchCard, {
+            tx: makeTx(),
+            candidates: [makeCandidate()],
+            smartItem: makeSmartItem({
+              suggestions: [mediumOnly],
+              topSuggestion: mediumOnly,
+              topConfidence: "medium",
+              batchEligible: false,
+            }),
+            action: actionSpy,
+          })
+        )
+      )
+    })
+    expect(card.querySelector('details[data-manual-fallback-disclosure="true"]')).toBeNull()
+    expect(card.querySelector('select[name="contribution_id"]')).not.toBeNull()
+    expect(card.querySelector('input[name="reference_code"]')).not.toBeNull()
+  })
 })

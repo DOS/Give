@@ -226,10 +226,11 @@ export function SmartReconcileQueue({
 
   return (
     <section
+      id="smart-reconcile"
       aria-labelledby={headingId}
       data-smart-reconcile-queue="true"
       data-campaign-id={campaignId}
-      className="min-w-0 space-y-6 card p-4 sm:p-6"
+      className="min-w-0 scroll-mt-24 space-y-6 card p-4 sm:p-6"
     >
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-3">
