@@ -342,11 +342,13 @@ describe("/chien-dich/[slug]/cap-nhat — Public campaign rendering, SEO & priva
     expect(html).not.toContain("rounded-full")
     expect(html).not.toContain("transition-[width]")
 
-    // DOS/Give#1097: mobile milestone roadmap collapses behind a native <details> summary toggle while desktop keeps full tracker
+    // DOS/Give#1097, #1105: mobile milestone roadmap collapses behind a native <details> summary toggle while desktop keeps full tracker with zero duplicate IDs
     const mobileRoadmap = doc.querySelector("details[data-mobile-milestone-roadmap]")
     expect(mobileRoadmap).not.toBeNull()
     expect(mobileRoadmap?.hasAttribute("open")).toBe(false)
     expect(mobileRoadmap?.className).toContain("lg:hidden")
+    expect(mobileRoadmap?.className).toContain("group/mobile-roadmap")
+    expect(mobileRoadmap?.querySelectorAll("[id]")).toHaveLength(0)
     expect(mobileRoadmap?.querySelector("summary")?.textContent).toContain("Lộ trình các mốc mục tiêu")
     expect(mobileRoadmap?.querySelector("summary")?.textContent).toContain("2 mốc")
     expect(mobileRoadmap?.querySelector("summary")?.textContent).toContain("Đã đạt 1/2")

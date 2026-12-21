@@ -74,7 +74,8 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544, #1095)", () => {
     const text = doc.body.textContent ?? ""
 
     // Effective date & Decree 13 alignment.
-    expect(text).toContain("Cập nhật lần cuối: 17/12/2026")
+    expect(text).toContain("Cập nhật lần cuối: 22/12/2026")
+    expect(text).toContain("Phiên bản 1.2")
     expect(text).toContain("Nghị định 13/2023/NĐ-CP")
     expect(text).toContain("tối thiểu hóa dữ liệu")
 
@@ -233,8 +234,8 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544, #1095)", () => {
     expect(parsed.name).toBe("Chính sách bảo mật & Bảo vệ dữ liệu cá nhân")
     expect(parsed.url).toMatch(/\/bao-mat$/)
     expect(parsed.inLanguage).toBe("vi-VN")
-    expect(parsed.dateModified).toBe("2026-12-17")
-    expect(parsed.version).toBe("1.1")
+    expect(parsed.dateModified).toBe("2026-12-22")
+    expect(parsed.version).toBe("1.2")
   })
 
   it("removes raw internal config, vendor names, and engineering jargon across metadata and visible copy (DOS/Give#838, #1095)", () => {
