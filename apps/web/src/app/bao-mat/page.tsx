@@ -2,15 +2,15 @@ import type { Metadata } from "next"
 import Link from "next/link"
 
 import { Badge } from "@/components/ui/Badge"
-import { Callout } from "@/components/ui/Callout"
-import { LockIcon } from "@/components/ui/icons"
+import { CheckIcon, ChevronDownIcon, LockIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { siteOrigin } from "@/lib/auth/origin"
 import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
 import { safeJsonLd } from "@/lib/jsonld"
 
 const PAGE_TITLE = "Chính sách bảo mật & Bảo vệ dữ liệu cá nhân"
 const PAGE_DESCRIPTION =
-  "Chính sách bảo mật và bảo vệ dữ liệu cá nhân của Give.vn tuân thủ Nghị định 13/2023/NĐ-CP: tối thiểu hóa dữ liệu, tự động ẩn danh sao kê (****XXXX), công cụ kiểm tra cục bộ trên trình duyệt, kiến trúc AI không lưu trữ (DOSafe, DOS Claw và bộ hướng dẫn cục bộ tất định), xác thực DOS.Me OAuth 2.1 và quyền chủ thể dữ liệu."
+  "Chính sách bảo mật và bảo vệ dữ liệu cá nhân của Give.vn tuân thủ Nghị định 13/2023/NĐ-CP: chỉ thu thập thông tin tối thiểu, tự động che dữ liệu nhạy cảm trên sao kê (****XXXX), công cụ kiểm tra chạy cục bộ trên trình duyệt, trợ lý AI không lưu dữ liệu cá nhân, đăng nhập an toàn và quyền chủ thể dữ liệu."
 const LAST_UPDATED_LABEL = "17/12/2026"
 const LAST_UPDATED_ISO = "2026-12-17"
 const POLICY_VERSION = "1.1"
@@ -43,22 +43,41 @@ export const metadata: Metadata = {
   },
 }
 
+const SUMMARY_POINTS = [
+  {
+    title: "Chỉ thu thập thông tin tối thiểu",
+    body: "Bạn có thể xem chiến dịch và tra cứu sao kê mà không cần đăng nhập; Give.vn không bán hay chia sẻ dữ liệu cá nhân cho quảng cáo.",
+  },
+  {
+    title: "Tự động che thông tin nhạy cảm",
+    body: "Số điện thoại, CCCD/CMND và số tài khoản đối ứng (****XXXX) trên sao kê, ảnh chứng từ và báo cáo đều được che trước khi công khai; hỗ trợ ủng hộ ẩn danh.",
+  },
+  {
+    title: "Công cụ kiểm tra chạy ngay trên trình duyệt — 0 tải lên máy chủ",
+    body: "Công cụ Kiểm tra sao kê (/kiem-tra-sao-ke) và Hồ sơ Nghị định 93 (/nghi-dinh-93) xử lý 100% trên thiết bị của bạn; các tính năng AI chỉ chạy khi bạn chủ động bấm và không lưu dữ liệu cá nhân.",
+  },
+  {
+    title: "Bạn toàn quyền kiểm soát dữ liệu",
+    body: "Theo Điều 9 Nghị định 13/2023/NĐ-CP, bạn có quyền xem, sửa, rút lại đồng ý hoặc yêu cầu xóa dữ liệu — Give.vn phản hồi trong 72 giờ làm việc.",
+  },
+] as const
+
 const TOC_ITEMS = [
   { id: "toi-thieu-hoa-du-lieu", label: "1. Nguyên tắc tối thiểu hóa dữ liệu & phạm vi thu thập" },
   { id: "an-danh-sao-ke", label: "2. Tự động ẩn danh dữ liệu cá nhân nhạy cảm trên sao kê" },
-  { id: "xu-ly-cuc-bo", label: "3. Xử lý cục bộ trên trình duyệt & kiến trúc AI không lưu trữ" },
-  { id: "xac-thuc-luu-tru", label: "4. Xác thực DOS.Me OAuth 2.1 & thời hạn lưu giữ kiểm toán" },
+  { id: "xu-ly-cuc-bo", label: "3. Xử lý cục bộ trên trình duyệt & tính năng AI không lưu trữ" },
+  { id: "xac-thuc-luu-tru", label: "4. Đăng nhập an toàn & thời hạn lưu giữ hồ sơ kiểm toán" },
   { id: "quyen-chu-the-du-lieu", label: "5. Quyền của chủ thể dữ liệu theo Điều 9 Nghị định 13/2023" },
 ] as const
 
 /**
- * Canonical Vietnamese Privacy & Personal Data Protection Policy (`/bao-mat`, DOS/Give#544).
+ * Canonical Vietnamese Privacy & Personal Data Protection Policy (`/bao-mat`, DOS/Give#544, #1095).
  * Aligned with Vietnam Decree 13/2023/NĐ-CP on Personal Data Protection.
  *
  * Strictly adheres to DESIGN.md:
  * - Single `container-page`, readable `max-w-[68ch]` prose, vertical rhythm 64px/96px.
  * - Semantic tokens only, zero raw palette classes, zero nested bordered cards.
- * - `min-h-11` TOC and cross-page links, sequential headings (`h1 -> h2 -> h3`).
+ * - `min-h-11` TOC, `<details>` disclosure summaries, and cross-page links; sequential headings (`h1 -> h2 -> h3`).
  * - `WebPage` JSON-LD serialized via `safeJsonLd`.
  */
 export default function PrivacyPage() {
@@ -110,18 +129,27 @@ export default function PrivacyPage() {
               {POLICY_VERSION} · Tuân thủ Nghị định 13/2023/NĐ-CP
             </p>
 
-            <Callout
-              tone="success"
-              title="Cam kết xử lý cục bộ — 0 tải lên máy chủ cho công cụ kiểm tra"
-              className="mt-8 max-w-[68ch]"
+            <section
+              aria-labelledby="tom-tat-bao-mat-heading"
+              data-privacy-summary="true"
+              className="mt-8 max-w-[68ch] rounded-md bg-primary-soft p-6"
             >
-              <p className="text-sm text-fg">
-                Các công cụ <strong className="font-semibold">Kiểm tra sao kê</strong> (/kiem-tra-sao-ke) và{" "}
-                <strong className="font-semibold">Hồ sơ Nghị định 93</strong> (/nghi-dinh-93) chạy 100% trên trình duyệt
-                của bạn. Tệp sao kê PDF (gốc kỹ thuật số), CSV, TSV hay Excel (.xlsx) thử nghiệm không bao giờ được tải
-                lên hay lưu trữ trên máy chủ Give.vn.
-              </p>
-            </Callout>
+              <h2 id="tom-tat-bao-mat-heading" className="text-h3 text-balance">
+                Tóm tắt dễ hiểu trong 30 giây
+              </h2>
+              <ul className="mt-4 space-y-3 text-sm text-fg">
+                {SUMMARY_POINTS.map((point) => (
+                  <li key={point.title} className="flex items-start gap-3">
+                    <span className="mt-0.5 shrink-0 text-primary">
+                      <CheckIcon width={16} height={16} />
+                    </span>
+                    <span className="min-w-0">
+                      <strong className="font-semibold">{point.title}:</strong> {point.body}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
           </div>
         </div>
       </section>
@@ -178,17 +206,44 @@ export default function PrivacyPage() {
                 email tới đội ngũ Give.
               </li>
               <li>
-                <strong className="font-semibold">Đo lường lưu lượng công khai (Google Analytics 4):</strong> Chỉ kích
-                hoạt tùy chọn trên môi trường vận hành chính thức (give.vn) khi cấu hình NEXT_PUBLIC_GA_MEASUREMENT_ID
-                và hoàn toàn tắt trên môi trường thử nghiệm hoặc cục bộ. Hệ thống luôn bật ẩn danh địa chỉ IP
-                (anonymize_ip), tắt hoàn toàn Google Signals cùng cá nhân hóa quảng cáo
-                (allow_ad_personalization_signals: false), tự động loại bỏ chuỗi truy vấn URL (query string), không bao
-                giờ tải trên các đường dẫn nhạy cảm hay tiện ích nhúng (/embed/*, /donations/*, /invites/*, /auth/*,
-                /admin/*, /quan-ly/*, /me/*) và tuyệt đối không nhận danh tính cá nhân người ủng hộ, số tài khoản ngân
-                hàng hay nội dung chuyển khoản; bạn có thể từ chối bất kỳ lúc nào qua trình duyệt hoặc tiện ích Google
-                Analytics Opt-out Browser Add-on.
+                <strong className="font-semibold">Đo lường lưu lượng công khai (Google Analytics 4):</strong> Chỉ bật
+                tùy chọn trên trang vận hành chính thức (give.vn) với chế độ bảo vệ quyền riêng tư nghiêm ngặt: ẩn địa
+                chỉ mạng, tắt hoàn toàn cá nhân hóa quảng cáo, không tải trên các trang cá nhân hay trang quản trị và
+                tuyệt đối không nhận danh tính người ủng hộ, số tài khoản ngân hàng hay nội dung chuyển khoản.
               </li>
             </ul>
+
+            <details
+              data-privacy-analytics-details="true"
+              className="group/analytics rounded-md bg-surface px-4 py-1 sm:px-6"
+            >
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 py-3 text-sm font-semibold text-fg transition-colors duration-150 select-none hover:text-primary [&::-webkit-details-marker]:hidden">
+                <span>Xem chi tiết kỹ thuật về đo lường lưu lượng &amp; danh sách trang không theo dõi</span>
+                <ChevronDownIcon
+                  width={16}
+                  height={16}
+                  className="shrink-0 text-muted transition-transform duration-150 group-open/analytics:rotate-180 motion-reduce:transition-none"
+                />
+              </summary>
+              <div className="space-y-3 pt-1 pb-4 text-sm text-fg">
+                <p>
+                  Đo lường lưu lượng công khai hoàn toàn tắt trên môi trường thử nghiệm và máy cục bộ. Khi bật trên
+                  give.vn, hệ thống luôn bật ẩn danh địa chỉ IP, tắt hoàn toàn Google Signals cùng tín hiệu cá nhân hóa
+                  quảng cáo, đồng thời tự động cắt bỏ phần tham số đính kèm trên đường dẫn trước khi ghi nhận lượt xem.
+                </p>
+                <p>
+                  Hệ thống không bao giờ tải mã đo lường trên các đường dẫn nhạy cảm, trang quản lý cá nhân hoặc tiện
+                  ích nhúng: <strong className="font-semibold">/embed/*</strong>,{" "}
+                  <strong className="font-semibold">/donations/*</strong>,{" "}
+                  <strong className="font-semibold">/invites/*</strong>,{" "}
+                  <strong className="font-semibold">/auth/*</strong>,{" "}
+                  <strong className="font-semibold">/admin/*</strong>,{" "}
+                  <strong className="font-semibold">/quan-ly/*</strong> và{" "}
+                  <strong className="font-semibold">/me/*</strong>. Bạn có thể từ chối bất kỳ lúc nào qua cài đặt trình
+                  duyệt hoặc tiện ích Google Analytics Opt-out Browser Add-on.
+                </p>
+              </div>
+            </details>
           </div>
         </section>
 
@@ -219,52 +274,71 @@ export default function PrivacyPage() {
               </li>
               <li>
                 <strong className="font-semibold">
-                  Che thông tin cá nhân trên ảnh chứng từ giải ngân &amp; xóa thông tin vị trí chụp:
+                  Che thông tin cá nhân trên ảnh chứng từ giải ngân &amp; xóa vị trí chụp:
                 </strong>{" "}
                 Trước khi công khai hóa đơn, ủy nhiệm chi hay biên bản bàn giao, chủ chiến dịch có thể bôi đen hoặc làm
                 mờ số căn cước/CCCD/CMND, số điện thoại, địa chỉ nhà riêng, số tài khoản cá nhân và mã QR ngay trên
                 trình duyệt của thiết bị đang dùng; đồng thời hệ thống tự động xóa thông tin thiết bị và tọa độ vị trí
-                chụp đính kèm trong tệp ảnh khi lưu sang định dạng WebP.
+                chụp đính kèm khi nén lưu ảnh.
               </li>
               <li>
                 <strong className="font-semibold">
                   Báo cáo minh bạch Nghị định 93 công khai không chứa thông tin định danh cá nhân:
                 </strong>{" "}
-                Tại trang báo cáo công khai của từng chiến dịch, bản xem trên web, bản in khổ A4/PDF và tệp JSON tóm tắt
+                Tại trang báo cáo công khai của từng chiến dịch, bản xem trên web, bản in khổ A4/PDF và tệp tóm tắt
                 tuyệt đối loại bỏ số tài khoản ngân hàng thô, danh tính cá nhân người ủng hộ và thông tin liên hệ riêng
-                của ban tổ chức theo Nghị định 13/2023/NĐ-CP. Mã QR vector gắn trên báo cáo chỉ mã hóa đường dẫn đối
-                chiếu công khai trên Give.vn (<strong className="font-semibold">/sao-ke</strong> và{" "}
+                của ban tổ chức theo Nghị định 13/2023/NĐ-CP. Mã QR trên báo cáo chỉ dẫn tới trang đối chiếu công khai
+                trên Give.vn (<strong className="font-semibold">/sao-ke</strong> và{" "}
                 <strong className="font-semibold">/bao-cao</strong>) — tuyệt đối không phải mã QR chuyển khoản hay
                 VietQR thanh toán.
               </li>
               <li>
-                <strong className="font-semibold">Bảo vệ dữ liệu cá nhân trong bản tin cập nhật chiến dịch:</strong> Tại
-                mục bản tin cập nhật trong trang quản lý chiến dịch, trước khi đăng công khai tiến độ, bộ quét dữ liệu
-                cá nhân theo Nghị định 13/2023 và nút tự động che ẩn 1 chạm chạy{" "}
+                <strong className="font-semibold">
+                  Tự động quét và che dữ liệu cá nhân khi soạn bản tin cập nhật &amp; báo cáo tổng kết:
+                </strong>{" "}
+                Trước khi đăng công khai tiến độ hoặc báo cáo tổng kết tác động, bộ quét dữ liệu cá nhân theo Nghị định
+                13/2023 và nút tự động che ẩn 1 chạm chạy{" "}
                 <strong className="font-semibold">100% cục bộ trên trình duyệt</strong> (0 cuộc gọi mạng khi gõ hoặc che
-                ẩn) giúp phát hiện và che số điện thoại, số căn cước/CCCD/CMND, số tài khoản ngân hàng, email và mã bệnh
-                nhân trong bản nháp trong khi vẫn giữ nguyên các con số tiền VNĐ. Nếu chủ chiến dịch hoặc đồng tổ chức
-                biên tập viên chủ động bấm tùy chọn <strong className="font-semibold">Trợ lý biên tập AI</strong>, hệ
-                thống lọc bỏ toàn bộ thông tin định danh cá nhân trước khi chuyển tới trợ lý AI DOS Claw (hoặc bộ hướng
-                dẫn cục bộ tất định khi ngoại tuyến), chỉ đọc nội dung và các mốc của chiến dịch (tuyệt đối không đọc
-                tài khoản ngân hàng hay số điện thoại cá nhân), không lưu trữ trong cơ sở dữ liệu/bộ nhớ tệp và không
-                ghi nhật ký dữ liệu cá nhân.
-              </li>
-              <li>
-                <strong className="font-semibold">Bảo vệ dữ liệu cá nhân trong báo cáo tổng kết tác động:</strong> Tại
-                mục báo cáo tổng kết tác động trong trang quản lý chiến dịch, khi soạn báo cáo tổng kết cuối chiến dịch
-                và tóm tắt tri ân, bộ quét dữ liệu cá nhân theo Nghị định 13/2023 và nút tự động che ẩn 1 chạm chạy{" "}
-                <strong className="font-semibold">100% cục bộ trên trình duyệt</strong> (0 cuộc gọi mạng khi gõ hoặc che
-                ẩn) giúp phát hiện và che số điện thoại, số căn cước/CCCD/CMND, số tài khoản ngân hàng, email và mã bệnh
-                nhân trong khi vẫn giữ nguyên các con số tiền VNĐ, ngày tháng và liên kết{" "}
-                <strong className="font-semibold">@give.vn</strong>. Nếu chủ chiến dịch hoặc đồng tổ chức biên tập viên
-                chủ động bấm tùy chọn <strong className="font-semibold">Trợ lý AI báo cáo tổng kết</strong>, hệ thống
-                lọc bỏ toàn bộ thông tin định danh cá nhân trước khi chuyển tới trợ lý AI DOS Claw (hoặc bộ hướng dẫn
-                cục bộ tất định khi ngoại tuyến), tuyệt đối không đọc tài khoản ngân hàng hay số điện thoại cá nhân,
-                không lưu trữ bản nháp trong cơ sở dữ liệu/bộ nhớ tệp, không ghi nhật ký dữ liệu cá nhân và không bao
-                giờ tự động đăng công khai.
+                ẩn), giúp phát hiện và che số điện thoại, CCCD/CMND, số tài khoản ngân hàng, email và mã bệnh nhân trong
+                khi vẫn giữ nguyên số tiền VNĐ, ngày tháng và liên kết{" "}
+                <strong className="font-semibold">@give.vn</strong>.
               </li>
             </ul>
+
+            <details
+              data-privacy-pii-scanner-details="true"
+              className="group/scanner rounded-md bg-surface px-4 py-1 sm:px-6"
+            >
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 py-3 text-sm font-semibold text-fg transition-colors duration-150 select-none hover:text-primary [&::-webkit-details-marker]:hidden">
+                <span>Xem chi tiết cơ chế lọc dữ liệu cho bản tin cập nhật &amp; báo cáo tổng kết</span>
+                <ChevronDownIcon
+                  width={16}
+                  height={16}
+                  className="shrink-0 text-muted transition-transform duration-150 group-open/scanner:rotate-180 motion-reduce:transition-none"
+                />
+              </summary>
+              <div className="space-y-3 pt-1 pb-4 text-sm text-fg">
+                <p>
+                  <strong className="font-semibold">Bản tin cập nhật chiến dịch:</strong> Tại mục bản tin cập nhật trong
+                  trang quản lý chiến dịch, công cụ kiểm tra và che ẩn 1 chạm hoạt động hoàn toàn trên trình duyệt khi
+                  bạn soạn thảo. Nếu chủ chiến dịch hoặc đồng tổ chức biên tập viên chủ động bấm tùy chọn{" "}
+                  <strong className="font-semibold">Trợ lý biên tập AI</strong>, hệ thống lọc bỏ toàn bộ thông tin định
+                  danh cá nhân trước khi xử lý, chỉ đọc nội dung và các mốc của chiến dịch (tuyệt đối không đọc tài
+                  khoản ngân hàng hay số điện thoại cá nhân), không lưu trữ trong cơ sở dữ liệu/bộ nhớ tệp và không ghi
+                  nhật ký dữ liệu cá nhân.
+                </p>
+                <p>
+                  <strong className="font-semibold">Báo cáo tổng kết tác động &amp; tóm tắt tri ân:</strong> Tại mục báo
+                  cáo tổng kết tác động trong trang quản lý chiến dịch, cơ chế quét cục bộ giữ nguyên số tiền VNĐ, ngày
+                  tháng và liên kết <strong className="font-semibold">@give.vn</strong>. Khi chủ chiến dịch hoặc đồng tổ
+                  chức biên tập viên chủ động bấm tùy chọn{" "}
+                  <strong className="font-semibold">Trợ lý AI báo cáo tổng kết</strong>, hệ thống áp dụng cùng nguyên
+                  tắc lọc sạch thông tin định danh trước khi xử lý, không lưu bản nháp vào cơ sở dữ liệu/bộ nhớ tệp,
+                  không ghi nhật ký dữ liệu cá nhân và không bao giờ tự động đăng công khai.
+                </p>
+              </div>
+            </details>
+
             <p className="text-sm text-muted">
               Lưu ý minh bạch: Chế độ ẩn danh trên Give.vn áp dụng cho toàn bộ trang web và tệp xuất từ Give.vn. Nếu
               ngân hàng của tài khoản thiện nguyện vận hành cổng tra cứu sao kê công khai riêng biệt, thông tin hiển thị
@@ -274,116 +348,106 @@ export default function PrivacyPage() {
         </section>
 
         <section id="xu-ly-cuc-bo" aria-labelledby="xu-ly-cuc-bo-heading" className="max-w-[68ch] scroll-mt-24">
-          <h2 id="xu-ly-cuc-bo-heading" className="text-h2 text-balance">
-            3. Xử lý cục bộ trên trình duyệt &amp; kiến trúc AI không lưu trữ
-          </h2>
+          <div className="flex items-start gap-2">
+            <h2 id="xu-ly-cuc-bo-heading" className="text-h2 text-balance">
+              3. Xử lý cục bộ trên trình duyệt &amp; tính năng AI không lưu trữ
+            </h2>
+            <InfoTip
+              label="Giải thích cách tách bạch công cụ cục bộ trên trình duyệt và tính năng AI tùy chọn"
+              className="mt-1.5"
+            >
+              Các công cụ kiểm tra sao kê, lập hồ sơ Nghị định 93 và che ảnh chứng từ chạy hoàn toàn trên thiết bị của
+              bạn (0 tải lên máy chủ). Các nút hỗ trợ AI luôn tắt mặc định, chỉ chạy khi bạn chủ động bấm và không lưu
+              lại dữ liệu cá nhân.
+            </InfoTip>
+          </div>
           <div className="mt-4 space-y-4 text-fg">
             <p>
               Give.vn tách bạch rõ ràng giữa các công cụ chạy hoàn toàn ngay trên trình duyệt thiết bị của bạn (0 tải
-              lên máy chủ) và các tính năng hỗ trợ AI tùy chọn xử lý tức thời không lưu trữ trên máy chủ thông qua hệ
-              thống đối chiếu rủi ro <strong className="font-semibold">DOSafe</strong>, trợ lý AI{" "}
-              <strong className="font-semibold">DOS Claw</strong> cùng{" "}
-              <strong className="font-semibold">bộ hướng dẫn cục bộ tất định</strong> (không sử dụng dịch vụ cổng chuyển
-              tiếp AI trung gian của bên thứ ba):
+              lên máy chủ) và các tính năng hỗ trợ AI tùy chọn xử lý tức thời không lưu trữ trên máy chủ (không sử dụng
+              dịch vụ cổng chuyển tiếp AI trung gian của bên thứ ba):
             </p>
             <ul className="list-disc space-y-3 pl-6">
               <li>
-                Trang <strong className="font-semibold">Kiểm tra sao kê</strong> (/kiem-tra-sao-ke) thực hiện toàn bộ
-                thao tác đọc PDF (gốc kỹ thuật số), CSV, TSV và Excel (.xlsx), tự động nhận diện 47 ngân hàng NAPAS (gồm
-                9 mẫu chuẩn chuyên biệt: MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank,
-                Sacombank), ẩn danh số điện thoại/CCCD và kiểm tra tính liên tục của số dư{" "}
-                <strong className="font-semibold">100% trong bộ nhớ trình duyệt</strong> — 0 tải lên máy chủ.
-              </li>
-              <li>
-                Trang <strong className="font-semibold">Công cụ Hồ sơ Nghị định 93</strong> (/nghi-dinh-93) xử lý việc
-                tạo biểu mẫu, tổng hợp số liệu và chuẩn bị bản in cục bộ ngay trên trình duyệt người dùng mà không gửi
-                dữ liệu nhạy cảm về máy chủ Give.vn.
+                <strong className="font-semibold">
+                  Kiểm tra sao kê (/kiem-tra-sao-ke) &amp; Hồ sơ Nghị định 93 (/nghi-dinh-93):
+                </strong>{" "}
+                Đọc tệp PDF (gốc kỹ thuật số), CSV, TSV và Excel (.xlsx), tự động nhận diện sao kê của các ngân hàng phổ
+                biến tại Việt Nam, ẩn danh số điện thoại/CCCD, kiểm tra tính liên tục của số dư và lập biểu mẫu Nghị
+                định 93 <strong className="font-semibold">100% trong bộ nhớ trình duyệt</strong> — 0 tải lên máy chủ.
               </li>
               <li>
                 <strong className="font-semibold">
-                  Báo cáo minh bạch khổ A4/PDF &amp; tệp JSON tóm tắt công khai (100% cục bộ trên trình duyệt):
+                  In báo cáo minh bạch A4/PDF &amp; che ảnh chứng từ ngay trên thiết bị:
                 </strong>{" "}
-                Tại trang báo cáo công khai của từng chiến dịch, thao tác in giấy, xuất tệp PDF khổ A4 qua hộp thoại in
-                của trình duyệt và tải tệp JSON tóm tắt không chứa thông tin định danh cá nhân được tạo{" "}
-                <strong className="font-semibold">100% cục bộ trên trình duyệt</strong> — máy chủ Give.vn không tạo và
-                không lưu trữ tệp PDF báo cáo. Mã QR vector nhúng trên bản in chỉ chứa đường dẫn đối chiếu công khai
-                trên Give.vn (không chứa mã QR chuyển khoản / VietQR thanh toán) và loại bỏ hoàn toàn số tài khoản ngân
-                hàng thô, danh tính cá nhân người ủng hộ cùng liên hệ riêng của ban tổ chức theo Nghị định
-                13/2023/NĐ-CP.
+                Bản in A4/PDF và tệp tóm tắt công khai được tạo trực tiếp qua hộp thoại in của trình duyệt (máy chủ
+                Give.vn không tạo và không lưu trữ tệp PDF báo cáo). Công cụ che ảnh chứng từ giúp bôi đen/làm mờ thông
+                tin cá nhân và tự động xóa tọa độ vị trí chụp ngay trên trình duyệt trước khi tải lên.
               </li>
               <li>
-                <strong className="font-semibold">
-                  Công cụ che thông tin cá nhân trên ảnh chứng từ giải ngân (100% cục bộ trên trình duyệt):
-                </strong>{" "}
-                Bôi đen hoặc làm mờ số căn cước/CCCD/CMND, số điện thoại, địa chỉ nhà riêng, số tài khoản cá nhân và mã
-                QR ngay trên trình duyệt thiết bị trước khi tải chứng từ lên, kết hợp tự động xóa thông tin thiết bị và
-                tọa độ vị trí chụp đính kèm khi lưu ảnh WebP.
-              </li>
-              <li>
-                <strong className="font-semibold">
-                  Kiểm tra nội dung AI (/kiem-tra-ai) &amp; Trợ lý Give (/tro-ly) — xử lý tức thời không lưu trữ:
-                </strong>{" "}
-                Chỉ xử lý trong bộ nhớ tạm thời của máy chủ khi bạn chủ động gửi văn bản/hình ảnh đối chiếu dấu hiệu rủi
-                ro qua <strong className="font-semibold">DOSafe</strong> hoặc đặt câu hỏi cho trợ lý AI{" "}
-                <strong className="font-semibold">DOS Claw</strong> (kèm{" "}
-                <strong className="font-semibold">bộ hướng dẫn cục bộ tất định</strong> khi ngoại tuyến). Hệ thống không
-                lưu nội dung câu hỏi hay tệp kiểm tra vào hồ sơ cá nhân trong cơ sở dữ liệu và không dùng dữ liệu của
-                bạn để huấn luyện mô hình AI bên ngoài.
-              </li>
-              <li>
-                <strong className="font-semibold">
-                  Ngoại lệ tùy chọn — AI đọc hóa đơn &amp; đối chiếu khoản chi giải ngân:
-                </strong>{" "}
-                Hoàn toàn tắt mặc định và chỉ chạy khi chủ chiến dịch chủ động bấm; ảnh chỉ được xử lý tức thời trong bộ
-                nhớ tạm thời của máy chủ (không lưu ảnh gốc, không ghi nhật ký dữ liệu cá nhân) qua hệ thống{" "}
-                <strong className="font-semibold">DOSafe</strong> và <strong className="font-semibold">DOS Claw</strong>{" "}
-                để đối chiếu số tiền chính xác tuyệt đối đến từng đồng VNĐ và cảnh báo vùng dữ liệu cá nhân cần che theo
-                Nghị định 13/2023 — mọi gợi ý áp dụng chủ động, có Hoàn tác, không tự ghi đè.
-              </li>
-              <li>
-                <strong className="font-semibold">
-                  Bộ quét dữ liệu cá nhân &amp; tự động che ẩn 1 chạm cho bản tin cập nhật chiến dịch (100% cục bộ trên
-                  trình duyệt):
-                </strong>{" "}
-                Tại mục bản tin cập nhật trong trang quản lý chiến dịch, công cụ quét bản nháp theo Nghị định 13/2023 và
-                tự động che ẩn 1 chạm số điện thoại, số căn cước/CCCD/CMND, số tài khoản, email, mã bệnh nhân trong khi
-                giữ nguyên các con số tiền VNĐ — thực thi{" "}
+                <strong className="font-semibold">Quét &amp; che dữ liệu cá nhân 1 chạm khi soạn thảo:</strong> Khi soạn
+                bản tin cập nhật chiến dịch hoặc báo cáo tổng kết tác động, bộ quét theo Nghị định 13/2023 chạy{" "}
                 <strong className="font-semibold">100% cục bộ trên trình duyệt</strong> với{" "}
                 <strong className="font-semibold">0 cuộc gọi mạng</strong> khi đang gõ hoặc bấm che ẩn.
               </li>
               <li>
-                <strong className="font-semibold">Ngoại lệ tùy chọn — Trợ lý biên tập AI cho bản tin cập nhật:</strong>{" "}
-                Hoàn toàn tắt mặc định và chỉ chạy khi chủ chiến dịch hoặc đồng tổ chức biên tập viên chủ động bấm; hệ
-                thống lọc bỏ thông tin định danh cá nhân trước khi chuyển tới trợ lý AI{" "}
-                <strong className="font-semibold">DOS Claw</strong> (hoặc{" "}
-                <strong className="font-semibold">bộ hướng dẫn cục bộ tất định</strong>), chỉ đọc nội dung và các mốc
-                của chiến dịch (tuyệt đối không đọc tài khoản ngân hàng hay số điện thoại cá nhân), không lưu trữ trong
-                cơ sở dữ liệu/bộ nhớ tệp và không ghi nhật ký dữ liệu cá nhân — mọi gợi ý áp dụng chủ động, có Hoàn tác,
-                không tự ghi đè.
-              </li>
-              <li>
                 <strong className="font-semibold">
-                  Bộ quét dữ liệu cá nhân &amp; tự động che ẩn 1 chạm cho báo cáo tổng kết tác động (100% cục bộ trên
-                  trình duyệt):
+                  Các tính năng hỗ trợ AI tùy chọn (/kiem-tra-ai, /tro-ly, đọc hóa đơn &amp; gợi ý biên tập):
                 </strong>{" "}
-                Tại mục báo cáo tổng kết tác động trong trang quản lý chiến dịch, công cụ quét bản nháp báo cáo tổng kết
-                và tóm tắt tri ân theo Nghị định 13/2023, tự động che ẩn 1 chạm số điện thoại, số căn cước/CCCD/CMND, số
-                tài khoản ngân hàng, email và mã bệnh nhân trong khi vẫn giữ nguyên các con số tiền VNĐ, ngày tháng và
-                liên kết <strong className="font-semibold">@give.vn</strong> — thực thi{" "}
-                <strong className="font-semibold">100% cục bộ trên trình duyệt</strong> với{" "}
-                <strong className="font-semibold">0 cuộc gọi mạng</strong> khi đang gõ hoặc bấm che ẩn.
-              </li>
-              <li>
-                <strong className="font-semibold">Ngoại lệ tùy chọn — Trợ lý AI báo cáo tổng kết tác động:</strong> Hoàn
-                toàn tắt mặc định và chỉ chạy khi chủ chiến dịch hoặc đồng tổ chức biên tập viên chủ động bấm nút Trợ lý
-                AI; hệ thống lọc bỏ toàn bộ thông tin định danh cá nhân trước khi chuyển tới trợ lý AI{" "}
-                <strong className="font-semibold">DOS Claw</strong> (hoặc{" "}
-                <strong className="font-semibold">bộ hướng dẫn cục bộ tất định</strong>), tuyệt đối không đọc tài khoản
-                ngân hàng hay số điện thoại cá nhân, không lưu trữ bản nháp trong cơ sở dữ liệu/bộ nhớ tệp, không ghi
-                nhật ký dữ liệu cá nhân và tuyệt đối không tự động đăng công khai — mọi gợi ý áp dụng chủ động 1 chạm,
-                luôn có Hoàn tác và không tự ghi đè.
+                Hoàn toàn tắt mặc định và chỉ chạy khi bạn chủ động bấm. Dữ liệu chỉ được xử lý tức thời trong bộ nhớ
+                tạm thời của máy chủ, không lưu ảnh gốc hay bản nháp vào cơ sở dữ liệu/bộ nhớ tệp, không ghi nhật ký dữ
+                liệu cá nhân và không dùng dữ liệu của bạn để huấn luyện mô hình AI bên ngoài.
               </li>
             </ul>
+
+            <details
+              data-privacy-ai-local-details="true"
+              className="group/ai-details rounded-md bg-surface px-4 py-1 sm:px-6"
+            >
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 py-3 text-sm font-semibold text-fg transition-colors duration-150 select-none hover:text-primary [&::-webkit-details-marker]:hidden">
+                <span>Xem chi tiết kỹ thuật: ngân hàng hỗ trợ &amp; từng tính năng AI tùy chọn</span>
+                <ChevronDownIcon
+                  width={16}
+                  height={16}
+                  className="shrink-0 text-muted transition-transform duration-150 group-open/ai-details:rotate-180 motion-reduce:transition-none"
+                />
+              </summary>
+              <ul className="list-disc space-y-3 pt-1 pb-4 pl-5 text-sm text-fg">
+                <li>
+                  <strong className="font-semibold">Nhận diện sao kê ngân hàng cục bộ:</strong> Hỗ trợ 9 mẫu sao kê
+                  chuyên biệt gồm MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank
+                  cùng các ngân hàng nội địa phổ biến khác tại Việt Nam — toàn bộ xử lý diễn ra ngay trong trình duyệt.
+                </li>
+                <li>
+                  <strong className="font-semibold">
+                    Kiểm tra nội dung AI (/kiem-tra-ai) &amp; Trợ lý Give (/tro-ly) — xử lý tức thời không lưu trữ:
+                  </strong>{" "}
+                  Chỉ xử lý trong bộ nhớ tạm thời của máy chủ khi bạn chủ động gửi văn bản/hình ảnh đối chiếu dấu hiệu
+                  rủi ro hoặc đặt câu hỏi cho trợ lý (có kèm hướng dẫn quy chuẩn sẵn khi ngoại tuyến). Hệ thống không
+                  lưu câu hỏi hay tệp kiểm tra vào hồ sơ cá nhân trong cơ sở dữ liệu.
+                </li>
+                <li>
+                  <strong className="font-semibold">
+                    Ngoại lệ tùy chọn — AI đọc hóa đơn &amp; đối chiếu khoản chi giải ngân:
+                  </strong>{" "}
+                  Tắt mặc định và chỉ chạy khi chủ chiến dịch chủ động bấm; ảnh chỉ được xử lý tức thời trong bộ nhớ tạm
+                  thời của máy chủ (không lưu ảnh gốc, không ghi nhật ký dữ liệu cá nhân) để đối chiếu số tiền chính xác
+                  tuyệt đối đến từng đồng VNĐ và cảnh báo vùng dữ liệu cá nhân cần che theo Nghị định 13/2023 — mọi gợi
+                  ý áp dụng chủ động, có Hoàn tác, không tự ghi đè.
+                </li>
+                <li>
+                  <strong className="font-semibold">
+                    Ngoại lệ tùy chọn — Trợ lý biên tập AI cho bản tin cập nhật &amp; báo cáo tổng kết tác động:
+                  </strong>{" "}
+                  Chỉ chạy khi chủ chiến dịch hoặc đồng tổ chức biên tập viên chủ động bấm; hệ thống lọc bỏ toàn bộ
+                  thông tin định danh cá nhân trước khi xử lý, chỉ đọc nội dung và các mốc của chiến dịch (tuyệt đối
+                  không đọc tài khoản ngân hàng hay số điện thoại cá nhân), không lưu trữ trong cơ sở dữ liệu/bộ nhớ
+                  tệp, không ghi nhật ký dữ liệu cá nhân và tuyệt đối không tự động đăng công khai — mọi gợi ý áp dụng
+                  chủ động 1 chạm, luôn có Hoàn tác và không tự ghi đè.
+                </li>
+              </ul>
+            </details>
+
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2">
               <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center link">
                 Mở công cụ kiểm tra sao kê cục bộ →
@@ -397,17 +461,21 @@ export default function PrivacyPage() {
 
         <section id="xac-thuc-luu-tru" aria-labelledby="xac-thuc-luu-tru-heading" className="max-w-[68ch] scroll-mt-24">
           <h2 id="xac-thuc-luu-tru-heading" className="text-h2 text-balance">
-            4. Xác thực DOS.Me OAuth 2.1 &amp; thời hạn lưu giữ kiểm toán
+            4. Đăng nhập an toàn &amp; thời hạn lưu giữ hồ sơ kiểm toán
           </h2>
           <div className="mt-4 space-y-4 text-fg">
-            <h3 className="pt-2 text-h3">4.1. Xác thực an toàn qua DOS.Me OAuth 2.1</h3>
+            <div className="flex items-center gap-2 pt-2">
+              <h3 className="text-h3">4.1. Đăng nhập an toàn, không lưu mật khẩu</h3>
+              <InfoTip label="Giải thích cơ chế bảo vệ phiên đăng nhập và phân quyền dữ liệu">
+                Phiên đăng nhập được lưu trong cookie bảo mật mà mã chạy trên trình duyệt không thể đọc trộm, và mỗi bản
+                ghi dữ liệu trong cơ sở dữ liệu đều được khóa theo đúng chủ sở hữu.
+              </InfoTip>
+            </div>
             <p>
-              Give.vn không tự lưu trữ mật khẩu người dùng. Mọi phiên đăng nhập được thực hiện qua hệ thống định danh
-              trung tâm <strong className="font-semibold">DOS.Me</strong> sử dụng chuẩn bảo mật{" "}
-              <strong className="font-semibold">OAuth 2.1</strong> kèm cơ chế khóa xác thực chống đánh cắp mã đăng nhập,
-              kết hợp đường truyền mã hóa HTTPS/TLS, cookie phiên bảo vệ{" "}
-              <strong className="font-semibold">HttpOnly</strong> và cơ chế phân quyền cô lập từng bản ghi dữ liệu theo
-              đúng chủ sở hữu ngay tại tầng cơ sở dữ liệu.
+              Give.vn không tự lưu trữ mật khẩu người dùng. Mọi phiên đăng nhập được thực hiện qua hệ thống tài khoản
+              trung tâm <strong className="font-semibold">DOS.Me</strong> kèm cơ chế khóa xác thực chống đánh cắp mã
+              đăng nhập, kết hợp đường truyền mã hóa HTTPS/TLS, phiên đăng nhập bảo vệ chống truy cập trái phép từ trình
+              duyệt và cơ chế phân quyền cô lập từng bản ghi dữ liệu theo đúng chủ sở hữu ngay tại tầng cơ sở dữ liệu.
             </p>
 
             <h3 className="pt-2 text-h3">4.2. Thời hạn lưu giữ dữ liệu và hồ sơ kiểm toán</h3>
