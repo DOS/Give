@@ -461,12 +461,12 @@ function computeSupportersNextStep({
       refundOwed > 0
         ? `Cần hoàn trả ${formatVnd(refundOwed)} cho người ủng hộ`
         : pageRefundDueCount > 0
-          ? `Có ${COUNT.format(pageRefundDueCount)} cam kết đang chờ hoàn tiền`
+          ? `Có ${COUNT.format(pageRefundDueCount)} ${isBack ? "cam kết" : "lượt ủng hộ"} đang chờ hoàn tiền`
           : `Có ${COUNT.format(pageOverpaidCount)} lượt chuyển thừa cần hoàn lại`
     const detail =
       "Sau khi chuyển khoản hoàn trả từ tài khoản nhận tiền, hãy vào mục giải trình khoản chi để gắn khoản hoàn đúng lượt ủng hộ."
     const disburseHref = `/quan-ly/chien-dich/${campaignId}/giai-ngan`
-    if (isBack && filters.status !== "refund_due") {
+    if (isBack && filters.status !== "refund_due" && (refundOwed > 0 || pageRefundDueCount > 0)) {
       return {
         kind: "refund_due",
         tone: isDanger ? "danger" : "warning",

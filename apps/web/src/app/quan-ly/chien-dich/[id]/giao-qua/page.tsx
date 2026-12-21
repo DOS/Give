@@ -222,11 +222,12 @@ export default async function FulfillmentPage({
     effectiveFilters.survey ?? "",
   ].join("\0")
 
+  const fullExportHref = fulfillmentExportHref(campaign.id, {})
   const nextStep = health
     ? computeFulfillmentNextStep({
         campaignId: campaign.id,
         health,
-        exportHref,
+        exportHref: fullExportHref,
         safeSlug,
       })
     : null
