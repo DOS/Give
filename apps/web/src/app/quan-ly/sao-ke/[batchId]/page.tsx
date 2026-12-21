@@ -216,7 +216,7 @@ export default async function BatchPage({
               </TagLink>
               {ROW_STATUS_ORDER.map((status) => {
                 const count = kpis.statusCounts[status]
-                if (count === 0 && filters.status !== status) return null
+                if (count === 0 && filters.status !== status && !kpis.isTruncated) return null
                 const active = filters.status === status
                 const href = batchInspectorHref(batch.id, {
                   status: active ? "all" : status,
@@ -224,7 +224,8 @@ export default async function BatchPage({
                 })
                 return (
                   <TagLink key={status} href={href} current={active}>
-                    {rowStatusLabel(status)} ({COUNT.format(count)})
+                    {rowStatusLabel(status)} ({COUNT.format(count)}
+                    {kpis.isTruncated ? "+" : ""})
                   </TagLink>
                 )
               })}
@@ -431,8 +432,10 @@ export default async function BatchPage({
 
 /**
  * Plain-Vietnamese batch outcome summary at the top of `/quan-ly/sao-ke/[batchId]`
- * (DOS/Give#1098): answers immediately whether rows entered the public ledger
- * or await Give finance review, plus the clear next step.
+ * (DOS/Give#1098, truncation honesty DOS/Give#1105): answers immediately whether
+ * rows entered the public ledger or await Give finance review, plus the clear
+ * next step. When `kpis.isTruncated` is true (>5,000 rows), frames counts with `+`
+ * over the first `N+` rows and drops any "đầy đủ" completeness claim.
  */
 function BatchOutcomeCard({
   batch,
@@ -443,14 +446,18 @@ function BatchOutcomeCard({
   kpis: BatchKpiSummary
   staff: boolean
 }) {
+  const truncatedPrefix = `Đã kiểm tra ${COUNT.format(kpis.totalRows)}+ dòng đầu: `
+
   if (kpis.ambiguousCount > 0) {
     const ambiguousHref = `${batchInspectorHref(batch.id, { status: "ambiguous", direction: "all" })}#rows-heading`
+    const plus = kpis.isTruncated ? "+" : ""
     return (
       <Callout tone="warning" title="Chờ đội ngũ Give đối chiếu" data-batch-outcome-card="waiting">
         <p className="tabular-nums">
+          {kpis.isTruncated ? truncatedPrefix : ""}
           {kpis.importedCount > 0
-            ? `Đã vào sổ cái ${COUNT.format(kpis.importedCount)} dòng. Còn ${COUNT.format(kpis.ambiguousCount)} dòng (${formatVnd(kpis.ambiguousAmountVnd)}) chưa ghi thành giao dịch và đang chờ đội ngũ Give đối chiếu với ngân hàng.`
-            : `Có ${COUNT.format(kpis.ambiguousCount)} dòng (${formatVnd(kpis.ambiguousAmountVnd)}) chưa ghi thành giao dịch và đang chờ đội ngũ Give đối chiếu với ngân hàng.`}
+            ? `${kpis.isTruncated ? "đã" : "Đã"} vào sổ cái ${COUNT.format(kpis.importedCount)}${plus} dòng. Còn ${COUNT.format(kpis.ambiguousCount)}${plus} dòng (${formatVnd(kpis.ambiguousAmountVnd)}${plus}) chưa ghi thành giao dịch và đang chờ đội ngũ Give đối chiếu với ngân hàng.`
+            : `${kpis.isTruncated ? "có" : "Có"} ${COUNT.format(kpis.ambiguousCount)}${plus} dòng (${formatVnd(kpis.ambiguousAmountVnd)}${plus}) chưa ghi thành giao dịch và đang chờ đội ngũ Give đối chiếu với ngân hàng.`}
         </p>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
           <span className="text-muted">
@@ -459,7 +466,8 @@ function BatchOutcomeCard({
               : "Bước tiếp theo: Bạn không cần tải lại file; đội ngũ Give sẽ đối chiếu và cập nhật kết quả tại đây."}
           </span>
           <Link href={ambiguousHref} className="inline-flex min-h-11 items-center link font-semibold">
-            Xem {COUNT.format(kpis.ambiguousCount)} dòng chờ đối chiếu →
+            Xem {COUNT.format(kpis.ambiguousCount)}
+            {plus} dòng chờ đối chiếu →
           </Link>
           {staff && (
             <Link href="/admin/statements" className="inline-flex min-h-11 items-center link font-semibold">
@@ -476,10 +484,13 @@ function BatchOutcomeCard({
     return (
       <Callout tone="neutral" title="Đang xử lý nhập sổ cái" data-batch-outcome-card="processing">
         <p className="tabular-nums">
-          {pendingCount > 0
-            ? `Hệ thống đang xử lý ${COUNT.format(pendingCount)} dòng trong file sao kê này.`
-            : "Hệ thống đang xử lý file sao kê này."}{" "}
-          Bước tiếp theo: Tải lại trang sau ít phút để xem kết quả đầy đủ.
+          {kpis.isTruncated
+            ? `${truncatedPrefix}hệ thống đang xử lý ${COUNT.format(pendingCount)}+ dòng trong file sao kê này. Bước tiếp theo: Tải lại trang sau ít phút để cập nhật tiến độ xử lý.`
+            : `${
+                pendingCount > 0
+                  ? `Hệ thống đang xử lý ${COUNT.format(pendingCount)} dòng trong file sao kê này.`
+                  : "Hệ thống đang xử lý file sao kê này."
+              } Bước tiếp theo: Tải lại trang sau ít phút để xem kết quả đầy đủ.`}
         </p>
       </Callout>
     )
@@ -491,6 +502,31 @@ function BatchOutcomeCard({
         <p>
           File sao kê này không có dòng giao dịch nào. Bước tiếp theo: Kiểm tra lại khoảng ngày khi xuất sao kê từ ngân
           hàng nếu bạn kỳ vọng có phát sinh.
+        </p>
+      </Callout>
+    )
+  }
+
+  if (kpis.isTruncated) {
+    const skippedParts = [
+      kpis.duplicateCount > 0 ? `${COUNT.format(kpis.duplicateCount)}+ dòng trùng` : null,
+      kpis.notATransactionCount > 0 ? `${COUNT.format(kpis.notATransactionCount)}+ dòng bỏ qua` : null,
+    ].filter(Boolean)
+    return (
+      <Callout
+        tone="neutral"
+        title={kpis.importedCount > 0 ? "Đã kiểm tra phần đầu file sao kê" : "Đã kiểm tra phần đầu — chưa có dòng mới"}
+        data-batch-outcome-card="truncated"
+      >
+        <p className="tabular-nums">
+          {kpis.importedCount > 0
+            ? `${truncatedPrefix}${COUNT.format(kpis.importedCount)}+ giao dịch hợp lệ đã được ghi vào sổ cái minh bạch${skippedParts.length > 0 ? ` (${skippedParts.join(", ")}).` : "."}`
+            : `${truncatedPrefix}chưa có giao dịch mới trong phần đầu file (các dòng này đã có từ lần tải trước hoặc không phải giao dịch).`}
+        </p>
+        <p className="text-sm text-muted">
+          Bước tiếp theo: File có hơn {COUNT.format(kpis.totalRows)} dòng nên tóm tắt này chỉ phản ánh{" "}
+          {COUNT.format(kpis.totalRows)} dòng đầu; hãy dùng bộ lọc hoặc bảng chi tiết bên dưới để kiểm tra toàn bộ các
+          dòng còn lại.
         </p>
       </Callout>
     )
@@ -640,6 +676,8 @@ function BatchKpiStrip({
               >
                 {ambiguousActive ? "Đang lọc dòng chờ duyệt (bỏ lọc)" : `Lọc ${formatVnd(kpis.ambiguousAmountVnd)} →`}
               </Link>
+            ) : kpis.isTruncated ? (
+              "Chưa thấy dòng chờ duyệt trong phần đầu file"
             ) : kpis.duplicateCount > 0 || kpis.notATransactionCount > 0 ? (
               `${COUNT.format(kpis.duplicateCount)} trùng · ${COUNT.format(kpis.notATransactionCount)} bỏ qua`
             ) : (

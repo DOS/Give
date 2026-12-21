@@ -292,12 +292,28 @@ describe("OrganizerReportPage rendering, print safety & fail-closed behavior (DO
     expect(doc.querySelector("[data-organizer-dossier-unexplained-warning]")?.textContent).toContain("1 khoản tiền ra")
     expect(doc.querySelector("[data-organizer-dossier-unexplained-warning]")?.textContent).toContain("10.000.000 ₫")
 
-    // Print safety: NO `.card` on long multi-page campaign table, and `print:overflow-visible` on table wrapper.
+    // Print safety: NO `.card` on long multi-page campaign table, `<Table scrollHint>` with `print:overflow-visible`, and accessible scroll regions.
+    const summarySection = doc.querySelector("[data-organizer-dossier-summary]")
+    const summaryTableContainer = summarySection?.querySelector('[data-slot="table-container"]')
+    expect(summaryTableContainer).not.toBeNull()
+    expect(summaryTableContainer?.getAttribute("class")).toContain("overflow-x-auto print:overflow-visible")
+    expect(summaryTableContainer?.getAttribute("role")).toBe("region")
+    expect(summaryTableContainer?.getAttribute("tabindex")).toBe("0")
+    expect(summarySection?.querySelector('[data-slot="table-scroll-hint"]')).not.toBeNull()
+
     const campaignsSection = doc.querySelector("[data-organizer-dossier-campaigns]")
     expect(campaignsSection).not.toBeNull()
     expect(campaignsSection?.getAttribute("class")?.split(/\s+/)).not.toContain("card")
-    const tableWrapper = campaignsSection?.querySelector("div.overflow-x-auto")
-    expect(tableWrapper?.getAttribute("class")).toContain("print:overflow-visible")
+    const tableWrapper = campaignsSection?.querySelector('[data-slot="table-container"]')
+    expect(tableWrapper?.getAttribute("class")).toContain("overflow-x-auto print:overflow-visible")
+    expect(tableWrapper?.getAttribute("role")).toBe("region")
+    expect(tableWrapper?.getAttribute("tabindex")).toBe("0")
+    expect(campaignsSection?.querySelector('[data-slot="table-scroll-hint"]')).not.toBeNull()
+
+    // Raw https:// URLs in header stay hidden on screen (`hidden ... print:block`)
+    const headerUrlPara = doc.querySelector("header p.hidden.print\\:block")
+    expect(headerUrlPara).not.toBeNull()
+    expect(headerUrlPara?.textContent).toContain("https://give.vn/u/quy-ban-may")
 
     // Prelaunch excluded, XSS escaped, zero PII.
     expect(html).not.toContain("Sắp ra mắt bí mật")
@@ -311,11 +327,31 @@ describe("OrganizerReportPage rendering, print safety & fail-closed behavior (DO
     // Links to CSV export, statement, campaign report, and print button.
     expect(doc.querySelector('a[href="/u/quy-ban-may/ledger.csv"]')).not.toBeNull()
     expect(doc.querySelector('a[href="/chien-dich/xay-truong-ban-may/sao-ke"]')).not.toBeNull()
-    expect(doc.querySelector('a[href="/chien-dich/xay-truong-ban-may/bao-cao"]')).not.toBeNull()
-    expect(html).toContain("In / Lưu hồ sơ A4 (PDF)")
-    expect(doc.querySelector("[data-organizer-dossier-disclaimer]")?.textContent).toContain(
-      "không phải đơn vị kiểm toán độc lập"
-    )
+    const campaignReportLink = doc.querySelector('a[href="/chien-dich/xay-truong-ban-may/bao-cao"]')
+    expect(campaignReportLink).not.toBeNull()
+    expect(campaignReportLink?.textContent).toBe("Hồ sơ minh bạch")
+    expect(html).toContain("In / Lưu hồ sơ minh bạch (PDF)")
+
+    // Plain-Vietnamese copy (DOS/Give#1108): zero formula/code/English jargon
+    expect(html).toContain("Tiền ủng hộ thực nhận, đã trừ các khoản nạp bù, lãi ngân hàng hoặc hoàn phí")
+    expect(html).not.toContain("max(0,")
+    expect(html).not.toContain("(?ref=)")
+    expect(html).not.toContain("PII")
+    expect(html).not.toContain("(Give)")
+    expect(html).not.toContain("(Back)")
+    expect(html).not.toContain("Hồ sơ A4")
+
+    // Methodology/legal text wall tucked into screen <details>, always visible in print
+    const disclaimerSection = doc.querySelector("[data-organizer-dossier-disclaimer]")
+    expect(disclaimerSection?.textContent).toContain("không phải đơn vị kiểm toán độc lập")
+    const disclaimerDetails = disclaimerSection?.querySelector("details[data-organizer-dossier-disclaimer-disclosure]")
+    expect(disclaimerDetails).not.toBeNull()
+    expect(disclaimerDetails?.getAttribute("class")).toContain("print:hidden")
+    expect(disclaimerDetails?.hasAttribute("open")).toBe(false)
+    const disclaimerPrint = disclaimerSection?.querySelector("[data-organizer-dossier-disclaimer-print]")
+    expect(disclaimerPrint).not.toBeNull()
+    expect(disclaimerPrint?.getAttribute("class")).toContain("hidden")
+    expect(disclaimerPrint?.getAttribute("class")).toContain("print:block")
   })
 
   it("renders truncation banner visible in BOTH screen and print views when exceeding 1,000 campaigns", async () => {

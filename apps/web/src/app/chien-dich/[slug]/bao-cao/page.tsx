@@ -12,7 +12,8 @@ import {
 import { Markdown } from "@/components/Markdown"
 import { VerificationQrCard } from "@/components/report/VerificationQrCard"
 import { Badge } from "@/components/ui/Badge"
-import { CheckBadgeIcon, ShieldIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
+import { CheckBadgeIcon, ChevronDownIcon, ShieldIcon } from "@/components/ui/icons"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import { siteOrigin } from "@/lib/auth/origin"
 import {
@@ -224,19 +225,97 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
 
       {/* Screen document header (hidden in print so zero duplicate masthead prints on Page 1) */}
       <header className="mt-6 space-y-3 border-b border-border pb-6 print:hidden">
-        <p className="text-sm font-semibold text-muted">Give · Hồ sơ công khai ({DOSSIER_DECREE_REFERENCE})</p>
+        <p className="text-sm font-semibold text-muted">Give · Hồ sơ công khai theo {DOSSIER_DECREE_REFERENCE}</p>
 
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={caveats.isInterim ? "info" : "brand"}>{dossier.documentBadgeLabel}</Badge>
           <Badge tone={dossier.type === "back" ? "accent" : "brand"}>{dossier.typeLabel}</Badge>
           <Badge tone="neutral">{dossier.statusLabel}</Badge>
-          <span className="text-sm text-muted">Tham chiếu: {DOSSIER_DECREE_REFERENCE}</span>
         </div>
 
         <h1 className="text-h1-phone tracking-tight sm:text-h1">{dossier.documentTitle}</h1>
         <p className="text-h2 text-fg">{dossier.title}</p>
         {dossier.summary && <p className="max-w-[68ch] text-fg">{dossier.summary}</p>}
       </header>
+
+      {/* Screen-only scannable 4-number headline summary strip above Section 1 (print uses PrintVerificationHeader) */}
+      <section aria-label="Tóm tắt tài chính nhanh" data-dossier-screen-summary className="mt-6 print:hidden">
+        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="min-w-0 rounded-md bg-surface p-4">
+            <dt className="text-sm font-medium text-muted">Tiền vào</dt>
+            <dd className="mt-1 text-h3 break-words text-fg tabular-nums">{formatVndBigInt(bigIntLedger.paidVnd)}</dd>
+            <dd className="mt-1 text-sm text-muted tabular-nums">
+              {dossier.type === "back"
+                ? `${COUNT.format(ledger.backersCount)} người đồng hành`
+                : `${COUNT.format(ledger.supportersCount)} lượt ủng hộ`}
+            </dd>
+          </div>
+
+          <div className="min-w-0 rounded-md bg-surface p-4">
+            <dt className="text-sm font-medium text-muted">Đã giải ngân</dt>
+            <dd className="mt-1 text-h3 break-words text-fg tabular-nums">
+              {formatVndBigInt(bigIntLedger.disbursedVnd)}
+            </dd>
+            <dd className="mt-1 text-sm text-muted tabular-nums">
+              {bigIntLedger.disbursedSharePercent !== null
+                ? `${bigIntLedger.disbursedSharePercent}% tiền vào`
+                : "Chưa phát sinh"}
+            </dd>
+          </div>
+
+          <div className="min-w-0 rounded-md bg-surface p-4">
+            <dt className="text-sm font-medium text-muted">Số dư</dt>
+            <dd className="mt-1 text-h3 break-words text-primary tabular-nums">
+              {formatVndBigInt(bigIntLedger.remainingVnd)}
+            </dd>
+            <dd className="mt-1 text-sm text-muted tabular-nums">
+              {bigIntLedger.refundedVnd > 0n
+                ? `Đã hoàn ${formatVndBigInt(bigIntLedger.refundedVnd)}`
+                : "Còn lại trên tài khoản"}
+            </dd>
+          </div>
+
+          <div className="min-w-0 rounded-md bg-surface p-4">
+            <dt className="text-sm font-medium text-muted">Giải trình</dt>
+            <dd
+              className={clsx(
+                "mt-1 text-h3 break-words tabular-nums",
+                hasUnexplainedOut
+                  ? "text-warning"
+                  : bigIntLedger.disbursementsExplainedPercent === 100
+                    ? "text-primary"
+                    : "text-fg"
+              )}
+            >
+              {explainedPercentText}
+            </dd>
+            <dd className="mt-1 text-sm text-muted tabular-nums">
+              {bigIntLedger.disbursedVnd === 0n
+                ? "Chưa phát sinh khoản chi"
+                : hasUnexplainedOut
+                  ? bigIntLedger.unexplainedOutCount > 0
+                    ? `Còn ${unexplainedOutCountText} khoản chưa giải trình`
+                    : `Còn ${unexplainedOutVndText} chưa giải trình`
+                  : "Đã giải trình công khai"}
+            </dd>
+          </div>
+        </dl>
+
+        {(!bigIntLedger.isReconciled || bigIntLedger.isNonVndCampaign) && (
+          <p
+            role="note"
+            data-dossier-screen-summary-caveat
+            className="mt-3 rounded-md bg-warning-soft px-4 py-3 text-sm text-fg"
+          >
+            <span className="font-semibold text-warning">Lưu ý đối chiếu: </span>
+            {bigIntLedger.isNonVndCampaign && `Chiến dịch khai báo đơn vị tiền tệ ${bigIntLedger.asset} (ngoài VND). `}
+            {!bigIntLedger.isReconciled && "Số liệu tổng hợp thu – chi cần đối chiếu bổ sung. "}
+            <a href="#dossier-ledger-heading" className="link font-medium">
+              Xem chi tiết ở Mục 2 ↓
+            </a>
+          </p>
+        )}
+      </section>
 
       {caveats.isInterim && (
         <div
@@ -355,12 +434,18 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
               <ShieldIcon width={20} height={20} />
             </span>
             <div className="min-w-0">
-              <h2 id="dossier-ledger-heading" className="text-h2">
-                2. Tổng hợp thu – chi tài khoản nhận (VND)
-              </h2>
+              <div className="flex items-center gap-2">
+                <h2 id="dossier-ledger-heading" className="text-h2">
+                  2. Tổng hợp thu – chi tài khoản nhận (VND)
+                </h2>
+                <InfoTip id="dossier-ledger-precision-info" label="Giải thích cách tính chính xác số liệu thu chi VND">
+                  Số liệu được cộng dồn bằng số nguyên chính xác đến từng đồng Việt Nam (BigInt), không làm tròn dấu
+                  phẩy động. Tỷ lệ chi đã giải trình chỉ đạt 100% khi không còn khoản chi nào thiếu giải trình công
+                  khai.
+                </InfoTip>
+              </div>
               <p className="mt-2 max-w-[68ch] text-sm text-muted">
-                Số liệu tính chính xác đến từng đồng Việt Nam (VND) từ sổ cái sao kê công khai của tài khoản nhận chiến
-                dịch.
+                Tổng hợp tiền vào, tiền đã giải ngân và số dư còn lại từ sao kê công khai của tài khoản nhận chiến dịch.
               </p>
             </div>
           </div>
@@ -1207,11 +1292,40 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
           <div
             role="note"
             data-dossier-decree13-privacy
-            className="mt-4 rounded-md bg-raised p-4 text-sm text-fg [print-color-adjust:exact]"
+            className="mt-4 hidden rounded-md bg-raised p-4 text-sm text-fg [print-color-adjust:exact] print:block"
           >
             <p className="font-semibold text-fg">Cam kết bảo vệ dữ liệu cá nhân (Nghị định 13/2023/NĐ-CP)</p>
             <p className="mt-1 max-w-[68ch] text-muted">{DECREE_93_PRIVACY_NOTICE}</p>
           </div>
+
+          <details data-dossier-technical-details className="group mt-4 rounded-md bg-raised print:hidden">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-2 text-sm font-semibold text-fg [&::-webkit-details-marker]:hidden">
+              <span>Chi tiết bảo vệ dữ liệu (Nghị định 13) &amp; kiểm chứng kỹ thuật</span>
+              <ChevronDownIcon
+                width={18}
+                height={18}
+                className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+              />
+            </summary>
+            <div className="space-y-3 border-t border-border px-4 pt-3 pb-4 text-sm text-muted">
+              <div>
+                <p className="font-semibold text-fg">Cam kết bảo vệ dữ liệu cá nhân (Nghị định 13/2023/NĐ-CP)</p>
+                <p className="mt-1 max-w-[68ch]">{DECREE_93_PRIVACY_NOTICE}</p>
+              </div>
+              <div>
+                <p className="font-semibold text-fg">Độ chính xác sổ cái &amp; kiểm chứng toàn vẹn tệp</p>
+                <p className="mt-1 max-w-[68ch]">
+                  Mọi số tiền VND được cộng dồn bằng số nguyên chính xác (BigInt), không làm tròn dấu phẩy động. Gói hồ
+                  sơ .zip đi kèm tệp mã băm SHA-256 để bất kỳ ai cũng có thể đối chiếu nguyên vẹn dữ liệu.
+                </p>
+                <p className="mt-2">
+                  <Link href="/minh-bach#kiem-chung-ho-so" className="link">
+                    Hướng dẫn kiểm chứng mã băm SHA-256 của gói hồ sơ (.zip) →
+                  </Link>
+                </p>
+              </div>
+            </div>
+          </details>
 
           <div className="mt-4 flex flex-wrap items-center gap-4 text-sm print:hidden">
             <Link href={links.statementPath} className="link">
@@ -1220,9 +1334,6 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
             <a href={links.csvExportPath} download={`sao-ke-${safeCsvSlug}.csv`} className="link">
               Tải tệp CSV sao kê →
             </a>
-            <Link href="/minh-bach#kiem-chung-ho-so" className="link">
-              Kiểm chứng mã băm SHA-256 của gói hồ sơ (.zip) →
-            </Link>
           </div>
         </section>
 

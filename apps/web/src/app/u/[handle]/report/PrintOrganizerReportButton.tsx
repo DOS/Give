@@ -8,7 +8,7 @@ export function PrintOrganizerReportButton() {
   return (
     <Button variant="primary" size="sm" onClick={() => window.print()}>
       <PrinterIcon aria-hidden />
-      <span>In / Lưu hồ sơ A4 (PDF)</span>
+      <span>In / Lưu hồ sơ minh bạch (PDF)</span>
     </Button>
   )
 }

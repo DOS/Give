@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { DownloadIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { requireSession } from "@/lib/auth/session"
 import { getCampaignById } from "@/lib/campaigns"
@@ -92,14 +93,18 @@ export default async function CampaignSurveyPage({ params }: { params: Promise<{
               className={buttonClass({ variant: "secondary" })}
             >
               <DownloadIcon aria-hidden />
-              <span>Tải CSV giao quà &amp; khảo sát</span>
+              <span>Tải danh sách giao quà (CSV)</span>
             </a>
           ) : undefined
         }
       >
-        Thu thập chi tiết cần thiết để giao quà đúng yêu cầu (ví dụ: kích cỡ áo, màu sắc, tên khắc) từ người ủng hộ đã
-        thanh toán đủ. Khi gửi lần đầu, Give tự động gửi thông báo trong ứng dụng tới các lượt ủng hộ đã thanh toán và
-        chưa gửi quà.
+        <div className="flex flex-wrap items-center gap-2">
+          <span>Thu thập kích cỡ, màu sắc hoặc ghi chú nhận quà từ người ủng hộ đã thanh toán đủ.</span>
+          <InfoTip variant="info" label="Cách gửi khảo sát cho người ủng hộ">
+            Khi gửi lần đầu, Give tự động gửi thông báo trong ứng dụng tới các lượt ủng hộ đã thanh toán đủ và chưa gửi
+            quà. Người ủng hộ điền trực tiếp trong mục Ủng hộ của tôi.
+          </InfoTip>
+        </div>
       </PageHeader>
 
       {!draftable ? (
@@ -120,9 +125,18 @@ export default async function CampaignSurveyPage({ params }: { params: Promise<{
             <section aria-labelledby="survey-status-heading" className="space-y-4 card p-4 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="space-y-1">
-                  <h2 id="survey-status-heading" className="text-h3 text-fg">
-                    Trạng thái khảo sát
-                  </h2>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 id="survey-status-heading" className="text-h3 text-fg">
+                      Trạng thái khảo sát
+                    </h2>
+                    {answeredIds.length > 0 && (
+                      <InfoTip variant="info" label="Quy tắc chỉnh sửa câu hỏi đã có phản hồi">
+                        Các câu hỏi đã có người trả lời không thể xóa hoặc đổi loại; các phương án đã có người chọn
+                        không thể xóa hoặc đổi tên. Bạn vẫn có thể sửa nội dung nhãn, thêm phương án mới hoặc thêm câu
+                        hỏi mới.
+                      </InfoTip>
+                    )}
+                  </div>
                   <p className="text-sm text-fg">
                     Đã nhận <span className="font-semibold tabular-nums">{responseCount}</span> phản hồi từ người ủng
                     hộ.
@@ -149,12 +163,6 @@ export default async function CampaignSurveyPage({ params }: { params: Promise<{
                   </ActionForm>
                 )}
               </div>
-              {answeredIds.length > 0 && (
-                <p className="text-sm text-muted">
-                  Các câu hỏi đã có người trả lời không thể xóa hoặc đổi loại; các phương án đã có người chọn không thể
-                  xóa. Bạn vẫn có thể sửa nội dung nhãn, thêm phương án mới hoặc thêm câu hỏi mới.
-                </p>
-              )}
             </section>
           )}
 

@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 
 import { StatusBadge } from "@/components/badges"
@@ -6,6 +7,8 @@ import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
+import { AlertCircleIcon, ShieldIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { RefCode } from "@/components/ui/RefCode"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
@@ -171,57 +174,167 @@ export default async function PackingSlipsPage({
     survey: effectiveFilters.survey,
     page: 1,
   })
+  const missingSurveyHref = fulfillmentWorkbenchHref(campaign.id, {
+    tier: effectiveFilters.tier,
+    status: effectiveFilters.status,
+    q: effectiveFilters.q,
+    survey: "missing",
+    page: 1,
+  })
+  const readyCount = batch.slips.filter(
+    (slip) => !(slip.requiresShipping && !slip.hasShippingAddress) && !(slip.surveyPublished && !slip.surveyAnswered)
+  ).length
+  const allReady = batch.slips.length > 0 && batch.missingAddressCount === 0 && batch.missingSurveyCount === 0
 
   const generatedAtText = formatDateTime(new Date().toISOString())
 
   return (
     <MeDetail>
-      <div className="space-y-6 print:hidden">
+      <div className="space-y-4 print:hidden">
         <PageHeader
           back={{ href: backToFulfillmentHref, label: "Quay lại quản lý giao quà" }}
           title="Phiếu đóng gói & danh sách gửi quà"
           actions={<PrintPackingSlipsButton disabled={batch.slips.length === 0} />}
         >
-          Bản in A4 dành riêng cho khâu soạn hàng và đóng gói các lượt ủng hộ đã thanh toán đủ. Chọn{" "}
-          <strong className="font-semibold text-fg">In / Lưu phiếu đóng gói (A4 PDF)</strong> để in trực tiếp hoặc lưu
-          tệp PDF.
+          Bản in A4 dành cho khâu soạn hàng và đóng gói các lượt ủng hộ đã thanh toán đủ.
         </PageHeader>
 
-        <Callout tone="warning" title="Bảo mật thông tin giao quà của người ủng hộ" className="print:hidden">
-          <p data-privacy-notice="" className="max-w-[68ch]">
-            Trang này chỉ dành riêng cho người tạo dự án và chứa thông tin cá nhân của người ủng hộ (tên, số điện thoại,
-            địa chỉ giao quà, câu trả lời khảo sát). Không chụp màn hình, đăng công khai hoặc chia sẻ cho bên không liên
-            quan tới việc đóng gói và vận chuyển.
+        <div
+          role="note"
+          aria-label="Lưu ý bảo mật thông tin người ủng hộ"
+          className="flex flex-wrap items-center gap-2 rounded-md bg-warning-soft px-4 py-3 text-sm text-fg"
+        >
+          <ShieldIcon width={16} height={16} className="shrink-0 text-warning" aria-hidden />
+          <p data-privacy-notice="" className="min-w-0 flex-1">
+            <span className="font-semibold">Thông tin giao quà nội bộ:</span> Không chụp màn hình, đăng công khai hoặc
+            chia sẻ cho bên ngoài khâu đóng gói.
           </p>
-        </Callout>
+          <InfoTip variant="info" label="Chi tiết quy định bảo mật thông tin giao quà">
+            Trang này chỉ dành riêng cho người tạo dự án và chứa thông tin cá nhân của người ủng hộ (tên, số điện thoại,
+            địa chỉ giao quà, câu trả lời khảo sát). Chỉ sử dụng cho việc đóng gói và vận chuyển.
+          </InfoTip>
+        </div>
 
-        {workbench.total > PACKING_SLIPS_BATCH_MAX && (
-          <Callout
-            tone="info"
-            title={`Giới hạn ${COUNT.format(PACKING_SLIPS_BATCH_MAX)} phiếu mỗi đợt in`}
-            className="print:hidden"
-          >
-            <p data-batch-cap-notice="" className="max-w-[68ch] tabular-nums">
-              Để trình duyệt in A4 ổn định và không bị tràn bộ nhớ, mỗi đợt chỉ hiển thị tối đa{" "}
-              {COUNT.format(PACKING_SLIPS_BATCH_MAX)} phiếu đóng gói. Đang hiển thị{" "}
-              {batch.slips.length > 0 ? `phiếu ${COUNT.format(rangeStart)}–${COUNT.format(rangeEnd)}` : "0 phiếu"} trong
-              tổng số {totalLabel} lượt ủng hộ (Đợt {workbench.page} / {totalPagesLabel}). Hãy in xong đợt này rồi
-              chuyển sang đợt tiếp theo.
-            </p>
-          </Callout>
+        {(workbench.total > PACKING_SLIPS_BATCH_MAX || workbench.scanTruncated) && (
+          <div className="space-y-2 rounded-md bg-surface px-4 py-3 text-sm text-fg">
+            {workbench.total > PACKING_SLIPS_BATCH_MAX && (
+              <div className="flex flex-wrap items-center gap-2">
+                <p data-batch-cap-notice="" className="min-w-0 flex-1 tabular-nums">
+                  <span className="font-semibold">
+                    Giới hạn {COUNT.format(PACKING_SLIPS_BATCH_MAX)} phiếu mỗi đợt in:
+                  </span>{" "}
+                  Đang hiển thị{" "}
+                  {batch.slips.length > 0 ? `phiếu ${COUNT.format(rangeStart)}–${COUNT.format(rangeEnd)}` : "0 phiếu"}{" "}
+                  trong tổng số {totalLabel} lượt ủng hộ (Đợt {workbench.page} / {totalPagesLabel}).
+                </p>
+                <InfoTip variant="info" label="Vì sao giới hạn số phiếu mỗi đợt in">
+                  Để trình duyệt in A4 ổn định và không bị tràn bộ nhớ, mỗi đợt chỉ hiển thị tối đa{" "}
+                  {COUNT.format(PACKING_SLIPS_BATCH_MAX)} phiếu đóng gói. Hãy in xong đợt này rồi chuyển sang đợt tiếp
+                  theo.
+                </InfoTip>
+              </div>
+            )}
+
+            {workbench.scanTruncated && (
+              <div className="flex flex-wrap items-center gap-2">
+                <AlertCircleIcon width={16} height={16} className="shrink-0 text-warning" aria-hidden />
+                <p data-scan-truncated-notice="" className="min-w-0 flex-1 text-warning tabular-nums">
+                  Bộ lọc tìm kiếm / khảo sát giới hạn trong {COUNT.format(WORKBENCH_SCAN_MAX_ROWS)} lượt đầu — hãy thu
+                  hẹp bộ lọc theo phần thưởng hoặc tình trạng giao quà trước khi in.
+                </p>
+                <InfoTip variant="info" label="Chi tiết giới hạn phạm vi quét bộ lọc">
+                  Dự án có hơn {COUNT.format(WORKBENCH_SCAN_MAX_ROWS)} lượt đã thanh toán khớp phần thưởng &amp; trạng
+                  thái hiện tại. Thu hẹp bộ lọc giúp đảm bảo không bỏ sót phiếu nào.
+                </InfoTip>
+              </div>
+            )}
+          </div>
         )}
 
-        {workbench.scanTruncated && (
-          <Callout
-            tone="warning"
-            title={`Bộ lọc tìm kiếm / khảo sát giới hạn trong ${COUNT.format(WORKBENCH_SCAN_MAX_ROWS)} lượt đầu`}
-            className="print:hidden"
+        {batch.slips.length > 0 && (
+          <section
+            aria-labelledby="preprint-readiness-heading"
+            data-preprint-readiness=""
+            className="space-y-3 card p-4 sm:p-6"
           >
-            <p data-scan-truncated-notice="" className="max-w-[68ch] tabular-nums">
-              Dự án có hơn {COUNT.format(WORKBENCH_SCAN_MAX_ROWS)} lượt đã thanh toán khớp phần thưởng &amp; trạng thái
-              hiện tại. Hãy thu hẹp bộ lọc theo phần thưởng hoặc tình trạng giao quà trước khi in để không bỏ sót phiếu.
-            </p>
-          </Callout>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 id="preprint-readiness-heading" className="text-sm font-semibold text-fg">
+                  Sẵn sàng trước khi in
+                </h2>
+                {allReady ? (
+                  <Badge tone="brand">Sẵn sàng in</Badge>
+                ) : (
+                  <Badge tone="warning">Cần bổ sung thông tin</Badge>
+                )}
+                <InfoTip variant="help" label="Cách tính số phiếu sẵn sàng in">
+                  Một phiếu được tính là sẵn sàng khi đã có địa chỉ giao hàng (với phần thưởng cần vận chuyển) và đã
+                  phản hồi khảo sát (nếu dự án đang mở khảo sát).
+                </InfoTip>
+              </div>
+              <p className="text-sm text-muted tabular-nums">
+                Đợt {workbench.page} / {totalPagesLabel} · Phiếu {COUNT.format(rangeStart)}–{COUNT.format(rangeEnd)}
+              </p>
+            </div>
+
+            <dl
+              className={`grid grid-cols-2 gap-4 ${surveyPublished ? "sm:grid-cols-4" : "sm:grid-cols-3"} [&>*]:min-w-0`}
+            >
+              <div data-readiness-metric="batch">
+                <dt className="text-sm text-muted">Phiếu trong đợt</dt>
+                <dd className="mt-1 text-h3 font-bold text-fg tabular-nums">{COUNT.format(batch.slips.length)}</dd>
+              </div>
+
+              <div data-readiness-metric="ready">
+                <dt className="text-sm text-muted">Sẵn sàng đóng gói</dt>
+                <dd className={`mt-1 text-h3 font-bold tabular-nums ${allReady ? "text-primary" : "text-fg"}`}>
+                  {COUNT.format(readyCount)} / {COUNT.format(batch.slips.length)}
+                </dd>
+              </div>
+
+              <div data-readiness-metric="missing-address">
+                <dt className="text-sm text-muted">Thiếu địa chỉ</dt>
+                <dd
+                  className={`mt-1 text-h3 font-bold tabular-nums ${batch.missingAddressCount > 0 ? "text-warning" : "text-fg"}`}
+                >
+                  {COUNT.format(batch.missingAddressCount)}
+                </dd>
+                {batch.missingAddressCount > 0 && (
+                  <dd className="mt-1 text-sm">
+                    <Link
+                      href={backToFulfillmentHref}
+                      data-readiness-fix="address"
+                      className="font-medium text-primary underline hover:text-primary-hover"
+                    >
+                      Xem &amp; liên hệ trên Giao quà
+                    </Link>
+                  </dd>
+                )}
+              </div>
+
+              {surveyPublished && (
+                <div data-readiness-metric="missing-survey">
+                  <dt className="text-sm text-muted">Chưa trả lời khảo sát</dt>
+                  <dd
+                    className={`mt-1 text-h3 font-bold tabular-nums ${batch.missingSurveyCount > 0 ? "text-warning" : "text-fg"}`}
+                  >
+                    {COUNT.format(batch.missingSurveyCount)}
+                  </dd>
+                  {batch.missingSurveyCount > 0 && (
+                    <dd className="mt-1 text-sm">
+                      <Link
+                        href={missingSurveyHref}
+                        data-readiness-fix="survey"
+                        className="font-medium text-primary underline hover:text-primary-hover"
+                      >
+                        Lọc chưa khảo sát
+                      </Link>
+                    </dd>
+                  )}
+                </div>
+              )}
+            </dl>
+          </section>
         )}
       </div>
 
