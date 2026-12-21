@@ -60,6 +60,7 @@ export interface ScreeningInput {
   accountName?: string
   organizerName?: string
   organizerLegalName?: string
+  organizerNameSource?: "database" | "user_input"
   organizerHandle?: string
   organizerVerificationStatus?: string
   organizerKind?: string

@@ -84,6 +84,7 @@ export {
 } from "./rate-limit"
 export {
   DOSAFE_MAX_CALLS_PER_SCREENING,
+  isExplicitOrganizationEntityName,
   isScreenableFreeTextOrgName,
   runTrustScreening,
   type ScreeningEngineOptions,

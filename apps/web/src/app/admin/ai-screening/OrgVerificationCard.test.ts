@@ -180,6 +180,31 @@ describe("OrgVerificationCard (DOS/Give#1021)", () => {
     expect(resultPanel.textContent).toContain("123 Nguyễn Huệ")
     expect(container.querySelector('[data-org-name-match="strong_match"]')?.textContent).toContain("Khớp mạnh")
 
+    // Editing declaredLegalName after MST lookup immediately recomputes nameMatch without re-fetching (DOS/Give#1043)
+    await act(async () => {
+      setInputValue(nameInput, "CÔNG TY TNHH XÃ HỘI ÁNH SÁNG")
+    })
+    expect(container.querySelector('[data-org-name-match="exact"]')?.textContent).toContain("Khớp chính xác")
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      setInputValue(nameInput, "Công ty Cổ phần Hoàn Toàn Khác")
+    })
+    expect(container.querySelector('[data-org-name-match="mismatch"]')?.textContent).toContain("Không khớp")
+
+    // Clearing declaredLegalName clears the comparison badge & detail completely
+    await act(async () => {
+      setInputValue(nameInput, "   ")
+    })
+    expect(container.querySelector("[data-org-name-match]")).toBeNull()
+    expect(container.querySelector("[data-org-name-comparison-detail]")).toBeNull()
+
+    // Typing a new name restores live comparison cleanly
+    await act(async () => {
+      setInputValue(nameInput, "CTY TNHH Xã hội Ánh Sáng")
+    })
+    expect(container.querySelector('[data-org-name-match="strong_match"]')?.textContent).toContain("Khớp mạnh")
+
     // Editing MST clears stale taxResult immediately
     await act(async () => {
       setInputValue(taxInput, "0309998888")

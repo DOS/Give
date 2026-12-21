@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type ChangeEvent,
@@ -23,6 +24,7 @@ import { MachineId } from "@/components/ui/RefCode"
 import { formatDateTime } from "@/lib/format"
 import {
   buildDomainVerificationTxtHost,
+  compareOrgLegalName,
   DOMAIN_VERIFICATION_TOKEN_RE,
   DomainVerificationResultSchema,
   isValidDomainVerificationToken,
@@ -34,6 +36,7 @@ import {
   OrgLicenseVerificationReportSchema,
   TaxLookupResultSchema,
   type DomainVerificationResult,
+  type OrgLegalNameComparison,
   type OrgLegalNameMatchLevel,
   type OrgLicenseCheckStatus,
   type OrgLicenseTone,
@@ -132,10 +135,16 @@ function isAbortError(error: unknown): boolean {
   )
 }
 
-function TaxLookupResultPanel({ result }: { result: TaxLookupResult }) {
+function TaxLookupResultPanel({
+  result,
+  liveNameComparison,
+}: {
+  result: TaxLookupResult
+  liveNameComparison: OrgLegalNameComparison | null
+}) {
   if (result.status === "found") {
     const { snapshot } = result
-    const comparison = snapshot.legalNameComparison
+    const comparison = liveNameComparison
     const matchBadge = comparison ? NAME_MATCH_BADGE[comparison.matchLevel] : null
 
     return (
@@ -512,6 +521,13 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
   }, [revokePreview])
 
   const activeFetch = fetchImpl ?? fetch
+
+  const liveNameComparison = useMemo<OrgLegalNameComparison | null>(() => {
+    if (!taxResult || taxResult.status !== "found") return null
+    const trimmed = declaredLegalName.trim()
+    if (!trimmed) return null
+    return compareOrgLegalName(trimmed, taxResult.snapshot.officialName)
+  }, [declaredLegalName, taxResult])
 
   // Layer 1 handler: MST lookup + legal-name cross-check
   const handleTaxLookupSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -1018,7 +1034,7 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
               <p className="text-sm">{taxApiError}</p>
             </Callout>
           )}
-          {taxResult && <TaxLookupResultPanel result={taxResult} />}
+          {taxResult && <TaxLookupResultPanel result={taxResult} liveNameComparison={liveNameComparison} />}
         </div>
       </div>
 

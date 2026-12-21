@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { SCREENING_DEMO_PRESETS, SCREENING_DISCLAIMER_VI } from "@/lib/ai-screening/types"
 
 import type { DosClawTurnResult } from "./dosclaw-client"
-import { DOSAFE_MAX_CALLS_PER_SCREENING, isScreenableFreeTextOrgName, runTrustScreening } from "./screening-engine"
+import {
+  DOSAFE_MAX_CALLS_PER_SCREENING,
+  isExplicitOrganizationEntityName,
+  isScreenableFreeTextOrgName,
+  runTrustScreening,
+} from "./screening-engine"
 
 const TEST_P256_PRIVATE_PEM = generateKeyPairSync("ec", { namedCurve: "prime256v1" })
   .privateKey.export({ type: "pkcs8", format: "pem" })
@@ -425,5 +430,145 @@ describe("screening-engine", () => {
       { dosafeOptions: { fetchImpl: mockFetch }, skipAiAudit: true }
     )
     expect(calledEntities).toEqual([{ entityType: "organization", entityId: "Quỹ Ánh Sáng", skipWebSearch: false }])
+  })
+
+  it("matches explicit Vietnamese and English legal-organization names while rejecting personal names via isExplicitOrganizationEntityName (DOS/Give#1043)", () => {
+    // Explicit Vietnamese & English legal-organization names -> true
+    expect(isExplicitOrganizationEntityName("Quỹ Từ thiện XYZ")).toBe(true)
+    expect(isExplicitOrganizationEntityName("Quy Tu Thien XYZ")).toBe(true)
+    expect(isExplicitOrganizationEntityName("Công ty TNHH DOS")).toBe(true)
+    expect(isExplicitOrganizationEntityName("Cty CP Ánh Sáng")).toBe(true)
+    expect(isExplicitOrganizationEntityName("Tổ chức Từ thiện Hoa Sen")).toBe(true)
+    expect(isExplicitOrganizationEntityName("Hội Chữ thập đỏ Việt Nam")).toBe(true)
+    expect(isExplicitOrganizationEntityName("Hiệp hội Doanh nghiệp TP.HCM")).toBe(true)
+    expect(isExplicitOrganizationEntityName("Trung tâm Bảo trợ xã hội")).toBe(true)
+    expect(isExplicitOrganizationEntityName("Tập đoàn Ánh Dương")).toBe(true)
+    expect(isExplicitOrganizationEntityName("Doanh nghiệp xã hội Minh Bạch")).toBe(true)
+    expect(isExplicitOrganizationEntityName("Bệnh viện Nhi Trung ương")).toBe(true)
+    expect(isExplicitOrganizationEntityName("Trường Tiểu học Mường Tè")).toBe(true)
+    expect(isExplicitOrganizationEntityName("Truong Tieu hoc Muong Te")).toBe(true)
+    expect(isExplicitOrganizationEntityName("Hợp tác xã Nông nghiệp Xanh")).toBe(true)
+    expect(isExplicitOrganizationEntityName("HTX Nông nghiệp Xanh")).toBe(true)
+    expect(isExplicitOrganizationEntityName("Bright Future Foundation")).toBe(true)
+    expect(isExplicitOrganizationEntityName("Vietnam Charity Association")).toBe(true)
+    expect(isExplicitOrganizationEntityName("Hope Charity Vietnam")).toBe(true)
+    expect(isExplicitOrganizationEntityName("Care NGO Vietnam")).toBe(true)
+    expect(isExplicitOrganizationEntityName("Give Org Vietnam")).toBe(true)
+
+    // Personal names (including Vietnamese surname/given-name lookalikes) and informal/ambiguous strings -> false
+    expect(isExplicitOrganizationEntityName("Trần Thị Minh Hoa")).toBe(false)
+    expect(isExplicitOrganizationEntityName("Nguyễn Văn An")).toBe(false)
+    expect(isExplicitOrganizationEntityName("Ngô Văn Minh")).toBe(false)
+    expect(isExplicitOrganizationEntityName("NGÔ THỊ LAN")).toBe(false)
+    expect(isExplicitOrganizationEntityName("Ngo Van Minh")).toBe(false)
+    expect(isExplicitOrganizationEntityName("Nguyễn Văn Hội")).toBe(false)
+    expect(isExplicitOrganizationEntityName("Trần Thị Hội")).toBe(false)
+    expect(isExplicitOrganizationEntityName("Nguyễn Văn Trường")).toBe(false)
+    expect(isExplicitOrganizationEntityName("Trương Thị Minh Hoa")).toBe(false)
+    expect(isExplicitOrganizationEntityName("Truong Thi Minh Hoa")).toBe(false)
+    expect(isExplicitOrganizationEntityName("Nguyễn Văn Quý")).toBe(false)
+    expect(isExplicitOrganizationEntityName("Nguyen Van Quy")).toBe(false)
+    expect(isExplicitOrganizationEntityName("Nhóm Thiện Nguyện Minh Hoa")).toBe(false)
+    expect(isExplicitOrganizationEntityName("DOS")).toBe(false)
+    expect(isExplicitOrganizationEntityName("")).toBe(false)
+    expect(isExplicitOrganizationEntityName(undefined)).toBe(false)
+  })
+
+  it("restores ad-hoc DOSafe organization lookups ONLY for explicit user-input org names while blocking personal names and DB individuals (Decree 13, DOS/Give#1043)", async () => {
+    const calledEntities: Array<{ entityType?: string; entityId?: string }> = []
+    const mockFetch = vi.fn<typeof fetch>().mockImplementation(async (_url, init) => {
+      const payload = JSON.parse(String(init?.body ?? "{}")) as { entityType?: string; entityId?: string }
+      calledEntities.push(payload)
+      return new Response(
+        JSON.stringify({
+          entityType: payload.entityType ?? "organization",
+          entityId: payload.entityId ?? "",
+          riskScore: 10,
+          riskLevel: "safe",
+          flagged: false,
+          categories: [],
+          sources: ["dosafe"],
+          signals: [],
+          clusterLinked: false,
+        }),
+        { status: 200 }
+      )
+    })
+
+    // 1. Manual public check with explicit org name "Quỹ Từ thiện XYZ" -> screened on DOSafe
+    await runTrustScreening(
+      {
+        surface: "public",
+        organizerName: "Quỹ Từ thiện XYZ",
+        organizerNameSource: "user_input",
+      },
+      { dosafeOptions: { fetchImpl: mockFetch }, skipAiAudit: true }
+    )
+    expect(calledEntities).toEqual([{ entityType: "organization", entityId: "Quỹ Từ thiện XYZ", skipWebSearch: false }])
+
+    // 2. Ad-hoc admin lookup with explicit org name "Công ty TNHH DOS" -> screened on DOSafe
+    calledEntities.length = 0
+    await runTrustScreening(
+      {
+        surface: "admin",
+        organizerName: "Công ty TNHH DOS",
+        organizerLegalName: "Công ty TNHH DOS",
+        organizerNameSource: "user_input",
+      },
+      { dosafeOptions: { fetchImpl: mockFetch }, skipAiAudit: true }
+    )
+    expect(calledEntities).toEqual([{ entityType: "organization", entityId: "Công ty TNHH DOS", skipWebSearch: false }])
+
+    // 3. Manual/ad-hoc personal full name "Trần Thị Minh Hoa" -> NEVER sent to DOSafe
+    calledEntities.length = 0
+    const personalReport = await runTrustScreening(
+      {
+        surface: "public",
+        organizerName: "Trần Thị Minh Hoa",
+        organizerNameSource: "user_input",
+      },
+      { dosafeOptions: { fetchImpl: mockFetch }, skipAiAudit: true }
+    )
+    expect(calledEntities).toHaveLength(0)
+    expect(personalReport.dosafe.status).toBe("skipped")
+
+    // 4. Short org keyword "Quỹ A" (fails isScreenableFreeTextOrgName) -> NEVER sent to DOSafe
+    calledEntities.length = 0
+    await runTrustScreening(
+      {
+        surface: "public",
+        organizerName: "Quỹ A",
+        organizerNameSource: "user_input",
+      },
+      { dosafeOptions: { fetchImpl: mockFetch }, skipAiAudit: true }
+    )
+    expect(calledEntities).toHaveLength(0)
+
+    // 5. DB-backed individual organizer (even if name contains org keyword or source is overridden) -> NEVER sent
+    calledEntities.length = 0
+    await runTrustScreening(
+      {
+        surface: "admin",
+        organizerKind: "individual",
+        organizerNameSource: "database",
+        organizerName: "Quỹ Từ thiện XYZ",
+        organizerLegalName: "Trần Thị Minh Hoa",
+      },
+      { dosafeOptions: { fetchImpl: mockFetch }, skipAiAudit: true }
+    )
+    expect(calledEntities).toHaveLength(0)
+
+    // 6. DB-backed unknown organizerKind with explicit org name -> NEVER sent (only user_input allowed without organizerKind)
+    calledEntities.length = 0
+    await runTrustScreening(
+      {
+        surface: "admin",
+        organizerNameSource: "database",
+        organizerName: "Quỹ Từ thiện XYZ",
+        organizerLegalName: "Trần Thị Minh Hoa",
+      },
+      { dosafeOptions: { fetchImpl: mockFetch }, skipAiAudit: true }
+    )
+    expect(calledEntities).toHaveLength(0)
   })
 })
