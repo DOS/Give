@@ -129,7 +129,7 @@ export function countModerationHiddenDisbursements(
   let count = 0
   for (const tx of explained) {
     if (tx.returned !== null) continue
-    if (tx.disbursement.evidence.some((item) => hiddenEvidenceIds.has(item.id))) {
+    if (tx.disbursement?.evidence?.some((item) => hiddenEvidenceIds.has(item.id))) {
       count += 1
     }
   }
@@ -193,7 +193,11 @@ export function computeDisbursementNextStep({
         `Còn ${COUNT.format(pendingCount - overdueCount)}${pendingPlus} khoản khác trong hạn ${EXPLAIN_WITHIN_DAYS} ngày`
       )
     }
-    if (missingEvidenceCount > 0) {
+    if (missingEvidenceCount > 0 && hiddenCount > 0) {
+      noteParts.push(
+        `${COUNT.format(missingEvidenceCount)}${explainedPlus} khoản thiếu chứng từ · ${COUNT.format(hiddenCount)}${explainedPlus} khoản có ảnh bị ẩn`
+      )
+    } else if (missingEvidenceCount > 0) {
       noteParts.push(`${COUNT.format(missingEvidenceCount)}${explainedPlus} khoản đã giải trình thiếu chứng từ`)
     } else if (hiddenCount > 0) {
       noteParts.push(`${COUNT.format(hiddenCount)}${explainedPlus} khoản có ảnh chứng từ bị ẩn`)
@@ -219,11 +223,13 @@ export function computeDisbursementNextStep({
         ? "Khoản ưu tiên nhất đã mở sẵn bên dưới, các khoản còn lại có thể mở từng dòng."
         : "Điền mục đích, chọn loại khoản chi và tải ảnh chứng từ bên dưới."
     const note =
-      missingEvidenceCount > 0
-        ? `Ngoài ra còn ${COUNT.format(missingEvidenceCount)}${explainedPlus} khoản đã giải trình đang thiếu ảnh chứng từ.`
-        : hiddenCount > 0
-          ? `Ngoài ra còn ${COUNT.format(hiddenCount)}${explainedPlus} khoản có ảnh chứng từ bị ẩn cần tải bản đã che thông tin cá nhân.`
-          : undefined
+      missingEvidenceCount > 0 && hiddenCount > 0
+        ? `Ngoài ra còn ${COUNT.format(missingEvidenceCount)}${explainedPlus} khoản thiếu chứng từ · ${COUNT.format(hiddenCount)}${explainedPlus} khoản có ảnh bị ẩn.`
+        : missingEvidenceCount > 0
+          ? `Ngoài ra còn ${COUNT.format(missingEvidenceCount)}${explainedPlus} khoản đã giải trình đang thiếu ảnh chứng từ.`
+          : hiddenCount > 0
+            ? `Ngoài ra còn ${COUNT.format(hiddenCount)}${explainedPlus} khoản có ảnh chứng từ bị ẩn cần tải bản đã che thông tin cá nhân.`
+            : undefined
 
     return {
       kind: "pending_unexplained",
@@ -253,7 +259,7 @@ export function computeDisbursementNextStep({
         title: hiddenCount > 0 ? "Bổ sung chứng từ thiếu hoặc bị ẩn" : "Bổ sung ảnh chứng từ còn thiếu",
         detail:
           hiddenCount > 0
-            ? `Có ${COUNT.format(missingEvidenceCount)}${explainedPlus} khoản đã giải trình chưa có ảnh hiển thị (trong đó có ảnh bị ẩn vì lộ thông tin cá nhân trên ${COUNT.format(hiddenCount)}${explainedPlus} khoản). Tải hóa đơn hoặc bản đã che kín thông tin cá nhân để hoàn thiện sao kê.`
+            ? `Hiện có ${COUNT.format(missingEvidenceCount)}${explainedPlus} khoản thiếu chứng từ · ${COUNT.format(hiddenCount)}${explainedPlus} khoản có ảnh bị ẩn. Tải hóa đơn hoặc bản đã che kín thông tin cá nhân để hoàn thiện sao kê.`
             : `Có ${COUNT.format(missingEvidenceCount)}${explainedPlus} khoản đã giải trình chưa có ảnh chứng từ hiển thị. Tải lên hóa đơn hoặc biên nhận để sao kê công khai minh bạch hơn.`,
         primary: { href, label },
         urgentPendingId: null,
@@ -279,17 +285,26 @@ export function computeDisbursementNextStep({
 
   const returnedNote =
     returnedUnexplainedCount > 0
-      ? `Có ${COUNT.format(returnedUnexplainedCount)}${pendingPlus} khoản bị ngân hàng trả lại do Give xử lý riêng, không tính vào khoản chưa giải trình.`
+      ? `Có ${COUNT.format(returnedUnexplainedCount)} khoản bị ngân hàng trả lại do Give xử lý riêng, không tính vào khoản chưa giải trình.`
       : undefined
+
+  const isTruncated = Boolean(health.explainedTruncated || health.pendingTruncated)
 
   if (isPublic) {
     return {
       kind: "all_clear",
       tone: "brand",
-      badgeLabel: "Đầy đủ hồ sơ",
-      title: explainedTotalCount > 0 ? "Hồ sơ giải ngân đã đầy đủ" : "Chưa có khoản chi cần giải trình",
-      detail:
-        explainedTotalCount > 0
+      badgeLabel: isTruncated ? "Chưa thấy khoản thiếu" : "Đầy đủ hồ sơ",
+      title: isTruncated
+        ? "Chưa thấy khoản thiếu trong phạm vi đã tải"
+        : explainedTotalCount > 0
+          ? "Hồ sơ giải ngân đã đầy đủ"
+          : "Chưa có khoản chi cần giải trình",
+      detail: isTruncated
+        ? explainedTotalCount > 0
+          ? "Các khoản chi trong phạm vi đã tải đều đã giải trình đúng hạn và có chứng từ hiển thị. Do số lượng giao dịch vượt giới hạn hiển thị, hãy tải CSV kiểm toán và đối chiếu sao kê đầy đủ trước khi xem hoặc in báo cáo Nghị định 93 (PDF A4)."
+          : "Trong phạm vi đã tải chưa ghi nhận khoản chi nào cần giải trình hay thiếu chứng từ. Do số lượng giao dịch vượt giới hạn hiển thị, hãy tải CSV kiểm toán và đối chiếu sao kê đầy đủ để rà soát toàn bộ lịch sử."
+        : explainedTotalCount > 0
           ? "Mọi khoản chi đều đã giải trình đúng hạn và có chứng từ hiển thị. Bạn có thể xem hoặc in báo cáo Nghị định 93 (PDF A4) để lưu trữ và chia sẻ."
           : "Hiện chưa có khoản chi nào đang chờ giải trình hay thiếu chứng từ. Bạn có thể xem trước báo cáo Nghị định 93 (PDF A4) của chiến dịch.",
       ...(returnedNote ? { note: returnedNote } : {}),
@@ -309,10 +324,15 @@ export function computeDisbursementNextStep({
   return {
     kind: "all_clear",
     tone: "brand",
-    badgeLabel: "Đầy đủ hồ sơ",
-    title: explainedTotalCount > 0 ? "Hồ sơ giải ngân đã đầy đủ" : "Chưa có khoản chi cần giải trình",
-    detail:
-      "Chưa có khoản chi quá hạn hoặc thiếu chứng từ. Hồ sơ báo cáo công khai sẽ sẵn sàng ngay khi chiến dịch được mở.",
+    badgeLabel: isTruncated ? "Chưa thấy khoản thiếu" : "Đầy đủ hồ sơ",
+    title: isTruncated
+      ? "Chưa thấy khoản thiếu trong phạm vi đã tải"
+      : explainedTotalCount > 0
+        ? "Hồ sơ giải ngân đã đầy đủ"
+        : "Chưa có khoản chi cần giải trình",
+    detail: isTruncated
+      ? "Trong phạm vi đã tải chưa ghi nhận khoản chi quá hạn hoặc thiếu chứng từ. Do số lượng giao dịch vượt giới hạn hiển thị, hãy tải CSV kiểm toán và đối chiếu sao kê ngân hàng để rà soát toàn bộ lịch sử; hồ sơ báo cáo công khai sẽ sẵn sàng ngay khi chiến dịch được mở."
+      : "Chưa có khoản chi quá hạn hoặc thiếu chứng từ. Hồ sơ báo cáo công khai sẽ sẵn sàng ngay khi chiến dịch được mở.",
     ...(returnedNote ? { note: returnedNote } : {}),
     primary: {
       href: `/quan-ly/chien-dich/${campaignId}`,

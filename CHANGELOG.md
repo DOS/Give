@@ -12,6 +12,36 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v73 (2026-12-21)
+
+Changes on `dev` since Give v72 (`1cdbf85e`), promoted to Production via
+`PR #1071` (`05813e34f5a224d046957a204580de1e8530e1a1`, Vercel
+`dpl_HApgEvRjV3tcZMq6Gxs5t2fpTLU6` at
+`https://give-5lue8wsox-metados.vercel.app`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v72 `dpl_22JHWJKRNsomw7vz6UgZj1qd99PY` /
+`50374cd9`) — pure app-layer & docs release, `0` new database migrations, `0`
+new required environment variables, `$0` Vercel AI Gateway spend, `7,196/7,196`
+Vitest tests across `609` files:
+
+- Give v72 P2 polish & Give v72 LIVE docs sync (`#1061` / `#1066`, `81980964`):
+  drops the `listMoneyTotals` `.catch` on `/doanh-nghiep` so transient totals
+  errors fail closed instead of caching unfiltered open `give` campaigns
+  (hoisting the cached loader to module level); pushes `.eq("campaign_id")`
+  into the signed-in contributions lookup on `/chien-dich/[slug]/sao-ke` and
+  right-anchors the `"Xuất & in sao kê"` dropdown panel on desktop; syncs
+  `CHANGELOG.md` and `docs/Platform-Roadmap.md` to Give v72 LIVE.
+- UX Wave 3E — plain-language sweep for shared child components
+  (`StatementCheckerClient`, `PartnerFaqAccordion`, `StatementAiSummaryCard`,
+  `csr-proposal`) & AST guard expansion (`#1062` / `#1067`, `25da7ffa`).
+- UX Wave 4A — chat-first everyday-Vietnamese `/tro-ly` assistant with role
+  tabs (`#1063` / `#1068`, `af9acacc`).
+- UX Wave 4B — guided disbursement next-step card (`computeDisbursementNextStep`)
+  & progressive-disclosure evidence flow on
+  `/quan-ly/chien-dich/[id]/giai-ngan` (`#1064` / `#1069`, `d284a2fc`).
+- UX Wave 4C — verified organizer directory filter sheet (`OrganizerFilterSheet`)
+  on `/to-chuc` & campaign-first organizer profile on `/u/[handle]` (`#1065` /
+  `#1070`, `5cf42fad`).
+
 ### Give v72 (2026-12-21)
 
 Changes on `dev` since Give v71 (`b9336a67`), promoted to Production via
@@ -6685,3 +6715,36 @@ referrerPolicy="no-referrer" />` + plain text fallback, `#968` / `PR #972`,
   Opus/CodeRabbit P2 polish & v70 LIVE docs sync (`#1043` / `PR #1044`,
   `55179968`) and out-of-band `Speculation-Rules` HTTP header delivery via
   `GET /api/speculation-rules` (`#1045` / `PR #1046`, `b9336a67`).
+
+- **Give v72 (`#1048`–`#1053`, UX Waves 3A–3D, Growth & CSR Bridge & Give v71
+  Opus/Promo P2 Polish / v71 LIVE Docs Sync):** Give `main` merged `dev`
+  through `PR #1060` (merge commit `50374cd9a6f489c98caa57eddec98f2f1aa38762`,
+  `dev` `1cdbf85e`, Vercel Production deployment
+  `dpl_22JHWJKRNsomw7vz6UgZj1qd99PY` in `sin1`, `● Ready`, aliased to
+  `https://give.vn`; `0` new DB migrations, `0` new required environment
+  variables, `$0` Vercel AI Gateway spend, `7,168/7,168` Vitest tests across
+  `606` files, `2026-12-21`; rollback target Give v71
+  `dpl_Bf84Ui7xHNtZW5y3mD6hmk2s3CKL` /
+  `4c146c6577324ae02f197def6550a4e8c5ccec4e`), deploying UX Waves 3A–3D
+  (`#1049`–`#1052` / `PR #1054`, `#1056`, `#1057`, `#1059`), Growth & CSR
+  Bridge (`#1053` / `PR #1058`), and Give v71 Opus/Promo P2 polish & v71 LIVE
+  docs sync (`#1048` / `PR #1055`, `b009d58c`).
+
+- **Give v73 (`#1061`–`#1065`, UX Wave 3E Plain-Language Sweep, UX Waves
+  4A–4C & Give v72 P2 Polish / v72 LIVE Docs Sync):** Give `main` merged `dev`
+  through `PR #1071` (merge commit `05813e34f5a224d046957a204580de1e8530e1a1`,
+  `dev` `5cf42fad`, Vercel Production deployment
+  `dpl_HApgEvRjV3tcZMq6Gxs5t2fpTLU6` at
+  `https://give-5lue8wsox-metados.vercel.app` in `sin1`, `● Ready`, aliased to
+  `https://give.vn`; `0` new DB migrations, `0` new required environment
+  variables, `$0` Vercel AI Gateway spend, `7,196/7,196` Vitest tests across
+  `609` files, `2026-12-21`; rollback target Give v72
+  `dpl_22JHWJKRNsomw7vz6UgZj1qd99PY` /
+  `50374cd9a6f489c98caa57eddec98f2f1aa38762`), deploying Give v72 P2 polish &
+  v72 LIVE docs sync (`#1061` / `PR #1066`, `81980964`), UX Wave 3E
+  plain-language sweep & AST guard expansion (`#1062` / `PR #1067`,
+  `25da7ffa`), UX Wave 4A chat-first `/tro-ly` assistant with role tabs
+  (`#1063` / `PR #1068`, `af9acacc`), UX Wave 4B guided disbursement next-step
+  card & progressive-disclosure evidence flow (`#1064` / `PR #1069`,
+  `d284a2fc`), and UX Wave 4C verified directory filter sheet & campaign-first
+  organizer profile (`#1065` / `PR #1070`, `5cf42fad`).
