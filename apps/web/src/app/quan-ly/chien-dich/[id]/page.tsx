@@ -118,7 +118,7 @@ import { runOrganizerAiPrecheckAction } from "./ai-precheck-action"
 import { AiPrecheckCard } from "./AiPrecheckCard"
 import { AnalyticsTab } from "./AnalyticsTab"
 import { CampaignLaunchKitPanel } from "./CampaignLaunchKitPanel"
-import { CampaignReadinessCard } from "./CampaignReadinessCard"
+import { CampaignReadinessCard, EditorDisclosureAutoOpen } from "./CampaignReadinessCard"
 import { FaqSection } from "./FaqSection"
 import { GallerySection } from "./GallerySection"
 import { saveImpactReport } from "./impact-report-actions"
@@ -160,6 +160,7 @@ export const metadata: Metadata = { title: "Quản lý chiến dịch", robots: 
 
 const DEFAULT_MIN_CONTRIBUTION_VND = MIN_GOAL
 const DEFAULT_PAYMENT_WINDOW_DAYS = 7
+const COUNT_FORMAT = new Intl.NumberFormat("vi-VN")
 
 function hasCustomizedAdvancedContentSettings(campaign: {
   type: CampaignType
@@ -642,6 +643,7 @@ export default async function EditCampaignPage({
       </div>
 
       <div className="lg:grid lg:grid-cols-12 lg:gap-x-6">
+        <EditorDisclosureAutoOpen />
         {/* The editor is long: on wide screens a sticky list of its sections in the 4-column sidebar; phones scroll. */}
         <nav
           aria-label="Các mục của trình sửa"
@@ -1397,6 +1399,7 @@ export default async function EditCampaignPage({
                   id="milestones"
                   title="Các mốc mục tiêu"
                   description={milestones.length === 0 ? undefined : "Mốc giúp người ủng hộ thấy tiền sẽ làm được gì."}
+                  className={milestones.length === 0 ? "[&>div:last-child]:mt-2" : undefined}
                 >
                   {milestones.length > 0 ? (
                     <ol className="divide-y divide-border rounded-md border border-border">
@@ -1496,7 +1499,8 @@ export default async function EditCampaignPage({
                       <Badge tone="info">
                         {prelaunchFollowers > 0 ? (
                           <>
-                            Đang bật · <span className="tabular-nums">{prelaunchFollowers}</span> người chờ
+                            Đang bật · <span className="tabular-nums">{COUNT_FORMAT.format(prelaunchFollowers)}</span>{" "}
+                            người chờ
                           </>
                         ) : (
                           "Đang bật"
@@ -1526,10 +1530,11 @@ export default async function EditCampaignPage({
                   summaryMeta={
                     allowMonthly ? (
                       planSupporters === null ? (
-                        <Badge tone="warning">Đang bật · Lỗi tải</Badge>
+                        <Badge tone="danger">Đang bật · Lỗi tải</Badge>
                       ) : planSupporters.length > 0 ? (
                         <Badge tone="brand">
-                          Đang bật · <span className="tabular-nums">{planSupporters.length}</span> người
+                          Đang bật · <span className="tabular-nums">{COUNT_FORMAT.format(planSupporters.length)}</span>{" "}
+                          người
                         </Badge>
                       ) : (
                         <Badge tone="brand">Đang bật</Badge>
@@ -1753,7 +1758,7 @@ function OptionalSectionDisclosure({
   children: ReactNode
 }) {
   return (
-    <details data-optional-section={sectionKey} open={open} className="group/optional min-w-0 scroll-mt-24">
+    <details data-optional-section={sectionKey} open={open} className="group/optional min-w-0">
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded px-1 py-3 text-base font-semibold text-fg transition-colors duration-150 hover:bg-surface focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
         <span className="flex min-w-0 items-center gap-2">
           <ChevronDownIcon

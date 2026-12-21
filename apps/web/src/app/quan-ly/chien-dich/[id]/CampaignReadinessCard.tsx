@@ -1,4 +1,7 @@
+"use client"
+
 import Link from "next/link"
+import { useEffect } from "react"
 
 import { RealtimeReconcileBadge } from "@/components/RealtimeReconcileBadge"
 import { Badge } from "@/components/ui/Badge"
@@ -10,6 +13,127 @@ import {
   type ReadinessCheckItem,
   type ReadinessStageItem,
 } from "@/lib/campaign-readiness"
+
+function openAllAncestorDetails(target: EventTarget | Element | null): boolean {
+  if (!(target instanceof Element)) return false
+  let opened = false
+  let current: Element | null = target.closest("details")
+  while (current) {
+    const details = current as HTMLDetailsElement
+    if (!details.open) {
+      details.open = true
+      opened = true
+    }
+    current = current.parentElement?.closest("details") ?? null
+  }
+  return opened
+}
+
+function revealFragmentTarget(doc: Document, rawHash: string, scroll: boolean): boolean {
+  if (!rawHash || rawHash === "#" || !rawHash.startsWith("#")) return false
+  let targetId = rawHash.slice(1)
+  try {
+    targetId = decodeURIComponent(targetId)
+  } catch {
+    // Keep raw fragment id when malformed percent-encoding is present.
+  }
+  if (!targetId) return false
+  const target = doc.getElementById(targetId)
+  if (!target) return false
+  const opened = openAllAncestorDetails(target)
+  if (opened && scroll && typeof target.scrollIntoView === "function") {
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    target.scrollIntoView({ behavior: prefersReducedMotion ? "auto" : "smooth", block: "start" })
+  }
+  return opened
+}
+
+/**
+ * Lightweight zero-UI progressive-enhancement bridge for native `<details>`
+ * disclosures in `/quan-ly/chien-dich/[id]` (DOS/Give#1051):
+ * - Opens all closed ancestor `<details>` on in-page `#anchor` clicks, initial
+ *   `location.hash`, and `hashchange` (graceful fallback for Safari < 26 &
+ *   Firefox < 139 where fragment auto-reveal of `<details>` is unavailable).
+ * - Opens all closed ancestor `<details>` when a nested form input receives a
+ *   programmatic `input` event (e.g. AI Coach 1-tap `applyMilestone` / `applyFaq`).
+ * - Opens all closed ancestor `<details>` when HTML5 constraint validation fires
+ *   `invalid` on a collapsed required/constrained control (e.g. re-collapsed
+ *   "Cài đặt nâng cao"), preventing silent non-focusable form-submit stalls.
+ */
+export function EditorDisclosureAutoOpen() {
+  useEffect(() => {
+    const doc = document
+
+    const handleHashChange = () => {
+      revealFragmentTarget(doc, window.location.hash, true)
+    }
+
+    const handleClick = (event: MouseEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return
+      }
+      const target = event.target
+      if (!(target instanceof Element)) return
+      const anchor = target.closest('a[href^="#"]')
+      if (!anchor) return
+      const href = anchor.getAttribute("href")
+      if (!href || href === "#") return
+      // Open synchronously before the browser's native fragment jump runs.
+      revealFragmentTarget(doc, href, false)
+    }
+
+    const handleInput = (event: Event) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (!target.closest("details:not([open])")) return
+      openAllAncestorDetails(target)
+    }
+
+    const handleInvalid = (event: Event) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (!openAllAncestorDetails(target)) return
+      if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+        window.requestAnimationFrame(() => {
+          if (target instanceof HTMLElement) {
+            target.focus()
+            if ("reportValidity" in target && typeof (target as HTMLInputElement).reportValidity === "function") {
+              ;(target as HTMLInputElement).reportValidity()
+            }
+          }
+        })
+      }
+    }
+
+    if (window.location.hash) {
+      revealFragmentTarget(doc, window.location.hash, true)
+    }
+
+    window.addEventListener("hashchange", handleHashChange)
+    doc.addEventListener("click", handleClick)
+    doc.addEventListener("input", handleInput, true)
+    doc.addEventListener("invalid", handleInvalid, true)
+
+    return () => {
+      window.removeEventListener("hashchange", handleHashChange)
+      doc.removeEventListener("click", handleClick)
+      doc.removeEventListener("input", handleInput, true)
+      doc.removeEventListener("invalid", handleInvalid, true)
+    }
+  }, [])
+
+  return null
+}
 
 export interface CampaignReconciliationHint {
   readonly isRealtimeEnabled: boolean
@@ -115,7 +239,12 @@ export function CampaignReadinessCard({
       )}
 
       {completedItems.length > 0 && (
-        <details data-readiness-completed className="group/completed mt-4 border-t border-border pt-3">
+        <details
+          data-readiness-completed
+          className={
+            incompleteItems.length > 0 ? "group/completed mt-4 border-t border-border pt-3" : "group/completed mt-3"
+          }
+        >
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded px-1 text-sm font-medium text-muted transition-colors duration-150 hover:bg-surface hover:text-fg focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
             <span className="flex min-w-0 items-center gap-2">
               <ChevronDownIcon

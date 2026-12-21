@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { Window } from "happy-dom"
-import { createElement } from "react"
+import { act, createElement } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
 import { evaluateCampaignReadiness, MIN_STORY_LENGTH } from "@/lib/campaign-readiness"
 
-import { CampaignReadinessCard } from "./CampaignReadinessCard"
+import { CampaignReadinessCard, EditorDisclosureAutoOpen } from "./CampaignReadinessCard"
 
 const NOW = new Date("2026-12-01T00:00:00.000Z")
 
@@ -391,6 +392,7 @@ describe("CampaignReadinessCard 4-stage stepper & checklist (DOS/Give#732)", () 
     const fullCompleted = fullDoc.querySelector("[data-readiness-completed]")
     expect(fullCompleted).not.toBeNull()
     expect(fullCompleted?.hasAttribute("open")).toBe(false)
+    expect(fullCompleted?.className).not.toContain("border-t")
     expect(fullCompleted?.querySelectorAll("ul > li")).toHaveLength(8)
 
     // 3. Zero passed items: omits [data-readiness-completed] and renders all incomplete items directly
@@ -424,5 +426,83 @@ describe("CampaignReadinessCard 4-stage stepper & checklist (DOS/Give#732)", () 
     )
     expect(emptyDoc.querySelector("[data-readiness-completed]")).toBeNull()
     expect(emptyDoc.querySelectorAll("[data-readiness-items] > li")).toHaveLength(8)
+  })
+
+  it("auto-opens closed ancestor <details> on anchor clicks, hashchange, programmatic AI-coach input, and constraint-validation invalid events (DOS/Give#1051)", async () => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const container = document.createElement("div")
+    container.innerHTML = `
+      <nav>
+        <a id="toc-milestones" href="#milestones">Các mốc mục tiêu</a>
+        <a id="toc-video" href="#pitch-video">Video giới thiệu</a>
+      </nav>
+      <details id="advanced-details" data-content-advanced-settings>
+        <summary>Cài đặt nâng cao</summary>
+        <input id="min_contribution" name="min_contribution" required />
+      </details>
+      <details id="milestones-details" data-optional-section="milestones">
+        <summary>Các mốc mục tiêu</summary>
+        <section id="milestones"><input id="milestone_title" /></section>
+      </details>
+      <details id="video-details" data-optional-section="pitch-video">
+        <summary>Video giới thiệu</summary>
+        <section id="pitch-video"></section>
+      </details>
+      <details id="faqs-outer" data-optional-section="faqs">
+        <summary>Câu hỏi thường gặp</summary>
+        <section id="faqs">
+          <details id="faqs-inner">
+            <summary>Thêm câu hỏi thường gặp</summary>
+            <input id="new_faq_question" />
+          </details>
+        </section>
+      </details>
+      <div id="mount-root"></div>
+    `
+    document.body.append(container)
+    const mountNode = container.querySelector("#mount-root")!
+    const root = createRoot(mountNode)
+
+    try {
+      await act(async () => {
+        root.render(createElement(EditorDisclosureAutoOpen))
+      })
+
+      const milestonesDetails = container.querySelector<HTMLDetailsElement>("#milestones-details")!
+      const videoDetails = container.querySelector<HTMLDetailsElement>("#video-details")!
+      const faqsOuter = container.querySelector<HTMLDetailsElement>("#faqs-outer")!
+      const faqsInner = container.querySelector<HTMLDetailsElement>("#faqs-inner")!
+      const advancedDetails = container.querySelector<HTMLDetailsElement>("#advanced-details")!
+
+      // 1. Clicking a TOC / AI-precheck anchor link synchronously opens its closed ancestor <details>
+      expect(milestonesDetails.open).toBe(false)
+      container.querySelector<HTMLAnchorElement>("#toc-milestones")!.click()
+      expect(milestonesDetails.open).toBe(true)
+
+      // 2. hashchange reveals the closed disclosure target (Safari < 26 / Firefox < 139 fallback)
+      expect(videoDetails.open).toBe(false)
+      window.location.hash = "#pitch-video"
+      window.dispatchEvent(new Event("hashchange"))
+      expect(videoDetails.open).toBe(true)
+
+      // 3. Programmatic `input` event (CampaignPreflightAssistant applyFaq) opens BOTH inner and outer <details>
+      expect(faqsOuter.open).toBe(false)
+      expect(faqsInner.open).toBe(false)
+      const faqInput = container.querySelector<HTMLInputElement>("#new_faq_question")!
+      faqInput.value = "Tiền đi đâu?"
+      faqInput.dispatchEvent(new Event("input", { bubbles: true }))
+      expect(faqsInner.open).toBe(true)
+      expect(faqsOuter.open).toBe(true)
+
+      // 4. HTML5 constraint-validation `invalid` event opens re-collapsed advanced settings synchronously
+      expect(advancedDetails.open).toBe(false)
+      const minInput = container.querySelector<HTMLInputElement>("#min_contribution")!
+      minInput.dispatchEvent(new Event("invalid", { bubbles: false, cancelable: true }))
+      expect(advancedDetails.open).toBe(true)
+    } finally {
+      window.location.hash = ""
+      act(() => root.unmount())
+      container.remove()
+    }
   })
 })
