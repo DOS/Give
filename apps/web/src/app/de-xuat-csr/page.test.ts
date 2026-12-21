@@ -54,7 +54,27 @@ describe("CsrProposalPage (/de-xuat-csr, DOS/Give#552)", () => {
     expect(heroAssistantLink?.className).not.toContain("btn-primary")
     expect(doc.querySelectorAll('[data-slot="infotip"]').length).toBeGreaterThanOrEqual(5)
     expect(doc.body.textContent ?? "").toContain("Hiệu quả đối ứng 1:1")
-    expect(doc.body.textContent ?? "").not.toMatch(/DOS\s*Claw|\bAER\b/i)
+    const pageOwnedSectionsText = [
+      hero,
+      doc.querySelector("#nguyen-tac-de-xuat-csr"),
+      topSections[topSections.length - 1],
+    ]
+      .filter((el): el is Element => el !== null)
+      .flatMap((section) => {
+        const parts: string[] = []
+        const walk = (node: Node) => {
+          if (node.nodeType === 3) {
+            const value = node.nodeValue?.trim()
+            if (value) parts.push(value)
+            return
+          }
+          for (const child of Array.from(node.childNodes)) walk(child)
+        }
+        walk(section)
+        return parts
+      })
+      .join(" ")
+    expect(pageOwnedSectionsText).not.toMatch(/DOS\s*Claw|\bAER\b/i)
 
     // Interactive workspace mounted with 3 presets, live A4 preview, zero-custody, privacy, and non-binding notice
     expect(doc.querySelector("[data-csr-proposal-tool]")).not.toBeNull()

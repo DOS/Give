@@ -164,19 +164,22 @@ describe("StatementPage export controls & print masthead (DOS/Give#336)", () => 
     const reportLink = doc.querySelector(`a[href="/chien-dich/${SLUG}/bao-cao"]`)
     expect(reportLink).not.toBeNull()
     expect(reportLink?.textContent).toContain("Báo cáo NĐ 93 (A4/PDF)")
-    expect(reportLink?.className).toContain("max-sm:min-h-11")
+    expect(reportLink?.className).toContain("min-h-11")
+    expect(reportLink?.className).toContain("focus-visible:-outline-offset-4")
     expect(reportLink?.closest(".print\\:hidden")).not.toBeNull()
 
     const csvLink = doc.querySelector(`a[href="/chien-dich/${SLUG}/sao-ke/export"]`)
     expect(csvLink).not.toBeNull()
     expect(csvLink?.textContent).toContain("Tải CSV sao kê")
     expect(csvLink?.getAttribute("download")).toBe(`sao-ke-${SLUG}.csv`)
-    expect(csvLink?.className).toContain("max-sm:min-h-11")
+    expect(csvLink?.className).toContain("min-h-11")
+    expect(csvLink?.className).toContain("focus-visible:-outline-offset-4")
     expect(csvLink?.closest(".print\\:hidden")).not.toBeNull()
 
     const printButton = [...doc.querySelectorAll("button")].find((b) => b.textContent?.includes("In / Lưu PDF A4"))
     expect(printButton).toBeDefined()
-    expect(printButton?.className).toContain("max-sm:min-h-11")
+    expect(printButton?.className).toContain("min-h-11")
+    expect(printButton?.className).toContain("focus-visible:-outline-offset-4")
     expect(printButton?.className).toContain("print:hidden")
     expect(printButton?.closest(".print\\:hidden")).not.toBeNull()
 
@@ -949,9 +952,10 @@ describe("StatementPage CSR 1:1 cross-link & first-transfer empty-state guidance
     expect(csrLink).not.toBeNull()
     expect(csrLink?.getAttribute("href")).toBe(`/chien-dich/${SLUG}/doi-ung`)
     expect(csrLink?.textContent).toContain("Chứng nhận CSR 1:1 (A4/PDF)")
-    expect(csrLink?.className).toContain("btn-secondary")
-    expect(csrLink?.className).toContain("max-sm:min-h-11")
+    expect(csrLink?.className).toContain("min-h-11")
+    expect(csrLink?.className).toContain("focus-visible:-outline-offset-4")
     expect(csrLink?.className).toContain("print:hidden")
+    expect(csrLink?.className).not.toContain("btn-secondary")
     expect(csrLink?.closest(".print\\:hidden")).not.toBeNull()
     expect(reportLink?.nextElementSibling).toBe(csrLink)
 
@@ -1298,6 +1302,92 @@ describe("StatementPage UX Wave 3D quick lookup & export/print disclosure (DOS/G
     const filterNav = doc.querySelector('nav[aria-label="Lọc giao dịch"]')
     expect(filterNav).not.toBeNull()
     expect(quickForm!.compareDocumentPosition(filterNav!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    // Anonymous visitor searching a GV… code gets a clear privacy-preserving guidance callout (never calls dbService)
+    const privateLookup = doc.querySelector('[data-statement-gv-lookup="private"]')
+    expect(privateLookup).not.toBeNull()
+    expect(privateLookup?.textContent).toContain("GVA7K3M9P")
+    expect(privateLookup?.textContent).toContain("đăng nhập tài khoản đã tạo mã")
+    expect(doc.querySelector("h3")?.textContent).not.toBe("Không có giao dịch nào khớp bộ lọc")
+    expect(state.serviceCalls).toHaveLength(0)
+  })
+
+  it("resolves a signed-in donor's own GV… code on this campaign and blocks cross-campaign leaks (DOS/Give#1052)", async () => {
+    const USER_ID = "11111111-1111-4111-8111-111111111111"
+    state.session = { user: { id: USER_ID, email: "donor@example.com", name: "Minh Anh" }, accessToken: "tok" }
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("live") }
+      if (call.target === "public_campaigns") return { data: TOTALS_ROW }
+      if (call.target === "public_statement") return { data: [], count: 0 }
+      if (call.target === "public_account_changes") return { data: [] }
+      if (call.target === "public_disbursement_evidence") return { data: [] }
+      if (call.target === "contributions") {
+        return {
+          data: {
+            id: "contrib-1",
+            kind: "donation",
+            campaign_id: CAMPAIGN_ID,
+            intended_amount: 500_000,
+            received_amount: 500_000,
+            reference_code: "GVA7K3M9P",
+            status: "received",
+            created_at: "2026-11-12T04:00:00.000Z",
+          },
+        }
+      }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({ q: "gva7k3m9p" }),
+      })
+    )
+    const doc = parseDoc(html)
+
+    const matched = doc.querySelector('[data-statement-gv-lookup="matched"]')
+    expect(matched).not.toBeNull()
+    expect(matched?.textContent).toContain("Đã tìm thấy khoản ủng hộ của bạn")
+    expect(matched?.textContent).toContain("GVA7K3M9P")
+    expect(matched?.textContent).toContain("Đã nhận")
+    expect(matched?.textContent?.replace(/\u00a0/g, " ")).toContain("500.000 ₫")
+    expect(matched?.querySelector('a[href="/donations/GVA7K3M9P"]')).not.toBeNull()
+    expect(doc.querySelector('[data-statement-gv-lookup="private"]')).toBeNull()
+
+    // Cross-campaign contribution must never be revealed under a different campaign's statement
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("live") }
+      if (call.target === "public_campaigns") return { data: TOTALS_ROW }
+      if (call.target === "public_statement") return { data: [], count: 0 }
+      if (call.target === "public_account_changes") return { data: [] }
+      if (call.target === "public_disbursement_evidence") return { data: [] }
+      if (call.target === "contributions") {
+        return {
+          data: {
+            id: "contrib-other",
+            kind: "donation",
+            campaign_id: "99999999-9999-4999-8999-999999999999",
+            intended_amount: 900_000,
+            received_amount: 900_000,
+            reference_code: "GVA7K3M9P",
+            status: "received",
+            created_at: "2026-11-12T04:00:00.000Z",
+          },
+        }
+      }
+      return undefined
+    }
+
+    const crossHtml = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({ q: "GVA7K3M9P" }),
+      })
+    )
+    const crossDoc = parseDoc(crossHtml)
+    expect(crossDoc.querySelector('[data-statement-gv-lookup="matched"]')).toBeNull()
+    expect(crossDoc.querySelector('[data-statement-gv-lookup="private"]')).not.toBeNull()
   })
 
   it("auto-opens advanced filters disclosure when date, category, or milestone filters are active", async () => {

@@ -85,7 +85,7 @@ function buildCorePillars(realtime: PublicTingeeRealtimeSummary): readonly CoreP
         ? {
             info: {
               id: "pillar-realtime-banks-info",
-              label: realtime.infoTipLabel,
+              label: plainBankNetworkCopy(realtime.infoTipLabel),
               text: plainBankNetworkCopy(realtime.infoTipText),
             },
           }

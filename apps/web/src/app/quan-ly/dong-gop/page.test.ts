@@ -772,5 +772,26 @@ describe("MyContributionsPage UX Wave 3D collapsible filter bar (DOS/Give#1052)"
     const { doc: filteredDoc } = await render({ year: "2026" })
     expect(filteredDoc.querySelector("details[data-contributions-filter-disclosure]")).toBeNull()
     expect(filteredDoc.querySelector('form[action="/quan-ly/dong-gop"][method="get"]')).not.toBeNull()
+
+    // 3. hasMoreRows (> MY_CONTRIBUTION_PAGE_LIMIT) even if visible list shrinks to <= 3 after filtering replaced pledges -> stays expanded
+    serve(
+      [],
+      [
+        donation({ id: "d-1", reference_code: "GVPAGE01", plan_id: null, plan_period: null }),
+        ...Array.from({ length: 100 }, (_, i) =>
+          donation({
+            id: `p-rep-${i}`,
+            kind: "pledge",
+            reference_code: `GVREP${String(i).padStart(3, "0")}`,
+            status: "replaced",
+            plan_id: null,
+            plan_period: null,
+          })
+        ),
+      ]
+    )
+    const { doc: pagedDoc } = await render()
+    expect(pagedDoc.querySelector("details[data-contributions-filter-disclosure]")).toBeNull()
+    expect(pagedDoc.querySelector('form[action="/quan-ly/dong-gop"][method="get"]')).not.toBeNull()
   })
 })

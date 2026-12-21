@@ -269,11 +269,12 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     )
     expect(toolkitSection.querySelector('a[href="/doanh-nghiep"]')).not.toBeNull()
 
-    // Every InfoTip trigger on /don-vi-to-chuc carries a descriptive accessible name (DESIGN.md 6.InfoTip).
+    // Every InfoTip trigger on /don-vi-to-chuc carries a descriptive accessible name (DESIGN.md 6.InfoTip) with zero NAPAS/DOSafe jargon.
     for (const trigger of Array.from(doc.querySelectorAll<HTMLButtonElement>('[data-slot="infotip-trigger"]'))) {
       const label = trigger.getAttribute("aria-label")?.trim() ?? ""
       expect(label.length).toBeGreaterThan(10)
       expect(label).not.toMatch(/^[?i]$/i)
+      expect(label).not.toMatch(/\bNAPAS\b|DOSafe/i)
     }
 
     // Zero raw engineering internals leak anywhere in rendered HTML or JSON-LD (DOS/Give#809).

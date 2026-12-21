@@ -55,7 +55,7 @@ const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [
   { label: "4 lớp", pattern: /4 lớp/i },
   { label: "gemini-", pattern: /gemini-/i },
   { label: "Đăng nhập bằng DOS.Me", pattern: /Đăng nhập bằng DOS\.Me/i },
-  { label: "0% giữ hộ tiền", pattern: /0%\s*giữ hộ tiền/i },
+  { label: "0% giữ tiền", pattern: /0%\s*giữ\s*(?:hộ\s*)?tiền/i },
 ]
 
 /** Technical JSX attributes whose string values are never shown to visitors as copy. */
@@ -206,6 +206,8 @@ describe("plain-language guard on primary public surfaces (DOS/Give#1027, DOS/Gi
       `export const g = <p>Mô hình gemini-2.5-flash</p>`,
       `export const h = <a href="/auth/login">Đăng nhập bằng DOS.Me</a>`,
       `export const i = <p>0% giữ hộ tiền trên hệ thống</p>`,
+      `export const i2 = <p>0% giữ tiền trung gian</p>`,
+      `export const i3 = <p>{channel === "tingee" ? "Kết nối Tingee" : "Sao kê"}</p>`,
       "export const j = `Đối soát tự động qua ${bank} NAPAS`",
       `export const k = <input aria-label="Nhập BIN ngân hàng" />`,
       `export const l = <p>\n        Đăng nhập\n        bằng DOS.Me\n      </p>`,

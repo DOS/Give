@@ -65,4 +65,34 @@ describe("PrintStatementButton (DOS/Give#336, #768)", () => {
       })
     ).resolves.not.toThrow()
   })
+
+  it("closes an enclosing details[data-dropdown] menu before printing when rendered as a menuItem (DOS/Give#1052)", async () => {
+    const printSpy = vi.fn()
+    Object.defineProperty(window, "print", { value: printSpy, configurable: true })
+
+    await act(async () => {
+      root.render(
+        createElement(
+          "details",
+          { "data-dropdown": "", open: true },
+          createElement("summary", null, "Xuất & in sao kê"),
+          createElement(PrintStatementButton, { menuItem: true })
+        )
+      )
+    })
+
+    const details = container.querySelector("details")!
+    const button = container.querySelector("button")!
+    expect(details.open).toBe(true)
+    expect(button.className).toContain("min-h-11")
+    expect(button.className).toContain("focus-visible:-outline-offset-4")
+    expect(button.className).not.toContain("btn-secondary")
+
+    await act(async () => {
+      button.click()
+    })
+
+    expect(details.open).toBe(false)
+    expect(printSpy).toHaveBeenCalledTimes(1)
+  })
 })

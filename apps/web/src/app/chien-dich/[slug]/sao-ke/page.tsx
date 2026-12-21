@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { cookies, headers } from "next/headers"
 import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 import { cache } from "react"
@@ -16,16 +17,20 @@ import { DisbursementBreakdownCard } from "@/components/statement/DisbursementBr
 import { StatementAiSummaryCard } from "@/components/statement/StatementAiSummaryCard"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
+import { Callout } from "@/components/ui/Callout"
 import { Dropdown } from "@/components/ui/Dropdown"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { CheckBadgeIcon, ChevronDownIcon, CloseIcon, DownloadIcon, SearchIcon, ShieldIcon } from "@/components/ui/icons"
+import { PledgeStatusBadge } from "@/components/ui/PledgeStatusBadge"
+import { RefCode } from "@/components/ui/RefCode"
 import { FilterNav, TabNav } from "@/components/ui/Tabs"
 import { TagLink } from "@/components/ui/Tag"
 import { listPublicAccountChanges } from "@/lib/account-swaps"
 import { siteOrigin } from "@/lib/auth/origin"
-import { getSession } from "@/lib/auth/session"
+import { getSession, type Session } from "@/lib/auth/session"
 import { campaignReportHref, ORGANIZER_KIND_LABELS } from "@/lib/campaign-dossier"
 import { getCampaignBySlug, getPublicOrganizer, isPublicStatus, listMilestones, type Milestone } from "@/lib/campaigns"
+import { donationStatusLabel } from "@/lib/contributions"
 import { csvFilenameSlug } from "@/lib/csv"
 import { sanitizeDecree93Origin } from "@/lib/decree-93-report"
 import { formatDate, formatDateTime, formatVnd } from "@/lib/format"
@@ -61,6 +66,8 @@ import { computeStatementBreakdown, fetchStatementBreakdownRows } from "@/lib/st
 import { dbAs, dbService } from "@/lib/supabase"
 import { isTingeeConfigured } from "@/server/channels/tingee/config"
 import { hasCampaignRealtimeReconcile } from "@/server/channels/tingee/public-status"
+import { donationCookieToken, guestContribution, hostnameFrom } from "@/server/contributions"
+import { isDonationCode } from "@/server/vietqr"
 
 import { PrintStatementButton } from "./PrintStatementButton"
 import { reportEvidence } from "./actions"
@@ -68,6 +75,91 @@ import { reportEvidence } from "./actions"
 const COUNT = new Intl.NumberFormat("vi-VN")
 
 const CATEGORY_ENTRIES = Object.entries(DISBURSEMENT_CATEGORIES) as [DisbursementCategory, string][]
+
+const EXPORT_MENU_ITEM_CLASS =
+  "flex min-h-11 w-full items-center justify-start gap-2 rounded px-2 text-sm font-medium text-fg transition-colors duration-150 hover:bg-surface focus-visible:-outline-offset-4 motion-reduce:transition-none"
+
+interface StatementGvMatch {
+  kind: "donation" | "pledge"
+  reference_code: string
+  status: string
+  intended_amount: number
+  received_amount: number
+  created_at: string
+}
+
+type StatementGvLookupResult = { status: "matched"; match: StatementGvMatch } | { status: "private"; code: string }
+
+/**
+ * Zero-leak `GV…` quick lookup for `/chien-dich/[slug]/sao-ke` (DOS/Give#1052).
+ *
+ * `give.public_statement` intentionally never exposes `reference_code` so
+ * anonymous donors remain protected under Decree 13. When a visitor enters a
+ * valid `GV…` code in `?q=`, we verify ownership strictly via:
+ * 1. The signed-in donor's own RLS-scoped contribution (`contributor_user_id`), or
+ * 2. The visitor's httpOnly guest status-token cookie (constant-time hash check).
+ *
+ * Cross-campaign or unowned codes always resolve to `{ status: "private" }`
+ * without leaking whether the code exists elsewhere.
+ */
+async function lookupOwnStatementCode(
+  campaignId: string,
+  code: string,
+  session: Session | null
+): Promise<StatementGvLookupResult> {
+  if (session) {
+    try {
+      const { data, error } = await dbAs(session.accessToken)
+        .from("contributions")
+        .select("id, kind, campaign_id, intended_amount, received_amount, reference_code, status, created_at")
+        .eq("reference_code", code)
+        .eq("contributor_user_id", session.user.id)
+        .maybeSingle()
+      if (!error && data) {
+        const row = data as unknown as StatementGvMatch & { campaign_id: string }
+        if (row.campaign_id === campaignId) {
+          return {
+            status: "matched",
+            match: {
+              kind: row.kind === "pledge" ? "pledge" : "donation",
+              reference_code: row.reference_code,
+              status: row.status,
+              intended_amount: Number(row.intended_amount ?? 0),
+              received_amount: Number(row.received_amount ?? 0),
+              created_at: row.created_at,
+            },
+          }
+        }
+      }
+    } catch {
+      // Fail-open: never break public statement rendering if private lookup errors.
+    }
+  }
+
+  try {
+    const token = donationCookieToken(await cookies(), code, hostnameFrom((await headers()).get("host")))
+    if (token) {
+      const guest = await guestContribution(dbService(), code, token)
+      if (guest && guest.campaign_id === campaignId) {
+        return {
+          status: "matched",
+          match: {
+            kind: "donation",
+            reference_code: guest.reference_code,
+            status: guest.status,
+            intended_amount: Number(guest.intended_amount ?? 0),
+            received_amount: Number(guest.received_amount ?? 0),
+            created_at: guest.created_at,
+          },
+        }
+      }
+    }
+  } catch {
+    // Request headers/cookies unavailable (e.g., static render/unit test) or lookup failed -> private fallback.
+  }
+
+  return { status: "private", code }
+}
 
 /**
  * Route-scoped A4 portrait print stylesheet for `/chien-dich/[slug]/sao-ke`
@@ -240,7 +332,7 @@ export default async function StatementPage({
   const pages = Math.max(1, Math.ceil(total / STATEMENT_PAGE_SIZE))
   // A stale link past the end (rows were explained since) goes to the last page.
   if (page > pages) redirect(statementHref(campaign.slug, filter, pages, activeFilters))
-  const [evidence, pairs] = await Promise.all([
+  const [evidence, pairs, gvLookup] = await Promise.all([
     listPublicEvidence(
       db,
       campaign.id,
@@ -249,6 +341,9 @@ export default async function StatementPage({
     ),
     // A failed read leaves out the other row's amount and day, not the returned-transfer note.
     listStatementPairs(db, campaign.id, rows).catch(() => new Map<string, StatementPair>()),
+    q && isDonationCode(q.trim().toUpperCase())
+      ? lookupOwnStatementCode(campaign.id, q.trim().toUpperCase(), session)
+      : Promise.resolve(null as StatementGvLookupResult | null),
   ])
   const milestoneById = new Map(milestones.map((m) => [m.id, m.title]))
   const selectedMilestoneTitle = milestone ? (milestoneById.get(milestone) ?? "Mốc đã chọn") : null
@@ -328,7 +423,6 @@ export default async function StatementPage({
         <div className="flex flex-wrap items-center gap-3 print:hidden" data-statement-export-menu>
           <Dropdown
             title="Xuất & in sao kê"
-            panelClassName="md:right-0 md:left-auto md:w-72"
             summary={
               <>
                 <DownloadIcon width={16} height={16} aria-hidden />
@@ -342,45 +436,26 @@ export default async function StatementPage({
               </>
             }
           >
-            <div className="flex flex-col gap-2 p-1">
-              <Link
-                href={campaignReportHref(campaign.slug)}
-                className={buttonClass({
-                  variant: "secondary",
-                  size: "sm",
-                  className: "w-full justify-start max-sm:min-h-11",
-                })}
-              >
-                <ShieldIcon aria-hidden />
+            <div className="flex flex-col gap-1">
+              <Link href={campaignReportHref(campaign.slug)} className={EXPORT_MENU_ITEM_CLASS}>
+                <ShieldIcon width={16} height={16} aria-hidden className="shrink-0 text-muted" />
                 <span>Báo cáo NĐ 93 (A4/PDF)</span>
               </Link>
               {sponsorMatches.length > 0 && (
                 <Link
                   href={`/chien-dich/${encodeURIComponent(campaign.slug)}/doi-ung`}
                   data-statement-csr-certificate-link
-                  className={buttonClass({
-                    variant: "secondary",
-                    size: "sm",
-                    className: "w-full justify-start max-sm:min-h-11 print:hidden",
-                  })}
+                  className={`${EXPORT_MENU_ITEM_CLASS} print:hidden`}
                 >
-                  <CheckBadgeIcon aria-hidden />
+                  <CheckBadgeIcon width={16} height={16} aria-hidden className="shrink-0 text-muted" />
                   <span>Chứng nhận CSR 1:1 (A4/PDF)</span>
                 </Link>
               )}
-              <a
-                href={exportHref}
-                download={`sao-ke-${safeSlug}.csv`}
-                className={buttonClass({
-                  variant: "secondary",
-                  size: "sm",
-                  className: "w-full justify-start max-sm:min-h-11",
-                })}
-              >
-                <DownloadIcon aria-hidden />
+              <a href={exportHref} download={`sao-ke-${safeSlug}.csv`} className={EXPORT_MENU_ITEM_CLASS}>
+                <DownloadIcon width={16} height={16} aria-hidden className="shrink-0 text-muted" />
                 <span>Tải CSV sao kê</span>
               </a>
-              <PrintStatementButton className="w-full justify-start" />
+              <PrintStatementButton menuItem />
             </div>
           </Dropdown>
           <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center px-1 text-sm link">
@@ -579,7 +654,7 @@ export default async function StatementPage({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3">
-                    <button type="submit" className={buttonClass({ variant: "secondary", size: "sm" })}>
+                    <button type="submit" className={buttonClass({ variant: "secondary" })}>
                       Áp dụng bộ lọc
                     </button>
                   </div>
@@ -657,8 +732,83 @@ export default async function StatementPage({
               </div>
             )}
 
+            {gvLookup?.status === "matched" && (
+              <div className="mt-4 print:hidden" data-statement-gv-lookup="matched">
+                <Callout
+                  tone={gvLookup.match.status === "received" || gvLookup.match.status === "paid" ? "success" : "info"}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-fg">Đã tìm thấy khoản ủng hộ của bạn</span>
+                    {gvLookup.match.kind === "pledge" ? (
+                      <PledgeStatusBadge status={gvLookup.match.status} />
+                    ) : (
+                      <Badge tone={gvLookup.match.status === "received" ? "brand" : "warning"}>
+                        {donationStatusLabel(gvLookup.match.status)}
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-sm text-fg tabular-nums">
+                    Mã <RefCode>{gvLookup.match.reference_code}</RefCode>
+                    {" · "}
+                    {gvLookup.match.status === "received" || gvLookup.match.status === "paid"
+                      ? `Đã ghi nhận ${formatVnd(gvLookup.match.received_amount)}`
+                      : `Dự định ${formatVnd(gvLookup.match.intended_amount)}`}
+                    {" · "}
+                    {formatDate(gvLookup.match.created_at)}
+                  </p>
+                  <p className="text-sm text-muted">
+                    Mã GV luôn được giữ riêng tư trên sao kê công khai để bảo vệ người ủng hộ ẩn danh; chỉ mình bạn thấy
+                    kết quả đối chiếu này.
+                  </p>
+                  <p>
+                    <Link
+                      href={
+                        gvLookup.match.kind === "pledge"
+                          ? `/quan-ly/ung-ho/${encodeURIComponent(gvLookup.match.reference_code)}`
+                          : `/donations/${encodeURIComponent(gvLookup.match.reference_code)}`
+                      }
+                      className="inline-flex min-h-11 items-center text-sm link font-semibold"
+                    >
+                      Xem chi tiết &amp; biên nhận →
+                    </Link>
+                  </p>
+                </Callout>
+              </div>
+            )}
+
+            {gvLookup?.status === "private" && (
+              <div className="mt-4 print:hidden" data-statement-gv-lookup="private">
+                <Callout tone="neutral">
+                  <p className="font-semibold text-fg">
+                    Mã <RefCode>{gvLookup.code}</RefCode> được giữ riêng tư trên sao kê công khai
+                  </p>
+                  <p className="text-sm text-muted">
+                    Để bảo vệ người ủng hộ ẩn danh, sao kê công khai không hiển thị mã chuyển khoản GV của người khác.{" "}
+                    {session ? (
+                      <>
+                        Nếu mã này thuộc về bạn ở chiến dịch khác hoặc một tài khoản khác, bạn có thể kiểm tra trong{" "}
+                        <Link href="/quan-ly/dong-gop" className="link">
+                          Ủng hộ của tôi
+                        </Link>{" "}
+                        hoặc mở lại liên kết theo dõi đã lưu.
+                      </>
+                    ) : (
+                      <>
+                        Hãy{" "}
+                        <Link href={loginHref} className="link">
+                          đăng nhập tài khoản đã tạo mã
+                        </Link>{" "}
+                        hoặc mở liên kết theo dõi đã lưu khi chuyển khoản. Bạn cũng có thể tìm theo tên hiển thị công
+                        khai của mình trên sao kê.
+                      </>
+                    )}
+                  </p>
+                </Callout>
+              </div>
+            )}
+
             {rows.length === 0 ? (
-              activeSearchCount > 0 ? (
+              gvLookup ? null : activeSearchCount > 0 ? (
                 <EmptyState
                   title="Không có giao dịch nào khớp bộ lọc"
                   icon={<SearchIcon width={40} height={40} />}
