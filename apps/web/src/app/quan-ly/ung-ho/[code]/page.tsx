@@ -165,6 +165,13 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
   const fulfillment = pledge.status === "paid" ? fulfillmentLabel(pledge.fulfillment_status) : null
   const month = deliveryMonth(tier?.estimated_delivery)
 
+  const isOverpaidRefundPending = pledge.status === "paid" && (excess === null ? overpaid(pledge) > 0 : excess > 0)
+  const hasUrgentAction =
+    awaitsPayment(pledge.status) ||
+    Boolean(needsSurveyBanner && publishedSurvey) ||
+    pledge.status === "refund_due" ||
+    isOverpaidRefundPending
+
   const now = new Date()
   // Fail closed: only expose a display name when is_anonymous is explicitly false.
   const isAnonymous = pledge.is_anonymous !== false
@@ -283,9 +290,12 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
               chuyển khoản bạn đã nhận trước đó.
             </p>
             {campaign.payments_stopped_note && <p className="whitespace-pre-line">{campaign.payments_stopped_note}</p>}
-            <p>
-              Give sẽ báo khi yêu cầu thanh toán được mở lại. Thời gian tạm dừng không tính vào hạn thanh toán: cam kết
-              không hết hiệu lực trong lúc tạm dừng, và khi mở lại, hạn được lùi thêm đúng số ngày đã tạm dừng.
+            <p className="flex flex-wrap items-center gap-1.5">
+              <span>Give sẽ báo khi yêu cầu thanh toán được mở lại.</span>
+              <InfoTip label="Quy định gia hạn thanh toán khi tạm dừng" variant="help">
+                Thời gian tạm dừng không tính vào hạn thanh toán: cam kết không hết hiệu lực trong lúc tạm dừng, và khi
+                mở lại, hạn được lùi thêm đúng số ngày đã tạm dừng.
+              </InfoTip>
             </p>
           </Note>
         )
@@ -299,8 +309,12 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
       } else if (view === "closed" || !payment) {
         body = (
           <Note tone="amber">
-            Đã quá hạn thanh toán của cam kết này. Đừng chuyển thêm tiền. Nếu bạn đã chuyển, Give vẫn ghi nhận khi đối
-            soát được khoản này.
+            <p className="flex flex-wrap items-center gap-1.5">
+              <span>Đã quá hạn thanh toán của cam kết này. Đừng chuyển thêm tiền.</span>
+              <InfoTip label="Nếu bạn đã chuyển khoản trước khi quá hạn" variant="info">
+                Nếu bạn đã chuyển khoản trước đó, Give vẫn ghi nhận khi đối soát được khoản này.
+              </InfoTip>
+            </p>
           </Note>
         )
       } else if (view === "nothing_due") {
@@ -339,6 +353,7 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
               hasRealtimeReconcile={hasRealtimeReconcile}
             />
             <Note tone="green">
+              <p className="font-semibold">Thanh toán VietQR</p>
               <p>
                 Dự án đã đạt mục tiêu. Hãy chuyển {formatVnd(payment.amount_due)} trước{" "}
                 <span className="font-semibold">{formatDateTime(payment.payment_due_at)}</span>.
@@ -393,12 +408,18 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
       body = (
         <Note tone="green">
           <p>Bạn đã thanh toán đủ {formatVnd(pledge.intended_amount)}. Cảm ơn bạn đã đồng hành cùng dự án.</p>
-          {(excess === null ? overpaid(pledge) > 0 : excess > 0) && (
-            <p>
-              Give ghi nhận bạn đã chuyển {formatVnd(pledge.received_amount)}, nhiều hơn số cam kết
-              {refunded > 0 ? ` (đã hoàn lại ${formatVnd(refunded)})` : ""}. Người tạo dự án
-              {excess === null ? " phải hoàn lại phần thừa" : ` còn phải hoàn lại phần thừa ${formatVnd(excess)}`};
-              trang dự án công khai khoản còn nợ cho tới khi hoàn xong.
+          {isOverpaidRefundPending && (
+            <p className="flex flex-wrap items-center gap-1.5">
+              <span>
+                <span className="font-semibold">Theo dõi hoàn tiền thừa:</span> Give ghi nhận bạn đã chuyển{" "}
+                {formatVnd(pledge.received_amount)}
+                {refunded > 0 ? ` (đã hoàn ${formatVnd(refunded)})` : ""}, còn phải hoàn{" "}
+                {excess === null ? "phần chuyển thừa" : formatVnd(excess)}.
+              </span>
+              <InfoTip label="Chính sách hoàn tiền chuyển thừa" variant="info">
+                Người tạo dự án có trách nhiệm hoàn lại phần tiền bạn chuyển vượt mức cam kết. Trang dự án công khai
+                khoản hoàn còn nợ cho tới khi hoàn xong.
+              </InfoTip>
             </p>
           )}
           {pledge.reward_tier_id && (
@@ -419,12 +440,20 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
     case "refund_due":
       body = (
         <Note tone="red">
-          Cam kết này không còn hiệu lực (chưa được thanh toán đủ trước hạn, hoặc tiền đến sau khi cam kết đã hết hiệu
-          lực), nên người tạo dự án phải hoàn lại cho bạn{" "}
-          {balance ? formatVnd(balance.refund_owed_amount) : "số tiền bạn đã chuyển"}
-          {pledge.refund_due_at ? ` trước ${formatDateTime(pledge.refund_due_at)}` : ""}.
-          {refunded > 0 ? ` Đã hoàn ${formatVnd(refunded)}; số trên là phần còn lại.` : ""} Trang dự án công khai số
-          tiền hoàn còn nợ cho tới khi hoàn xong.
+          <p className="font-semibold">
+            Theo dõi hoàn tiền: cần hoàn lại {balance ? formatVnd(balance.refund_owed_amount) : "số tiền bạn đã chuyển"}
+            {pledge.refund_due_at ? ` trước ${formatDateTime(pledge.refund_due_at)}` : ""}
+          </p>
+          <p className="flex flex-wrap items-center gap-1.5">
+            <span>
+              Cam kết đã hết hiệu lực
+              {refunded > 0 ? ` · Đã hoàn ${formatVnd(refunded)}, số trên là phần còn lại.` : "."}
+            </span>
+            <InfoTip label="Lý do hoàn tiền và cách công khai trên trang dự án" variant="info">
+              Cam kết hết hiệu lực do chưa được thanh toán đủ trước hạn hoặc tiền đến sau khi cam kết đã hết hiệu lực.
+              Trang dự án công khai số tiền hoàn còn nợ cho tới khi người tạo dự án hoàn xong.
+            </InfoTip>
+          </p>
         </Note>
       )
       break
@@ -454,6 +483,100 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
   const receiptGridPrintClass = hasReceipt ? " print:mt-0 print:block print:space-y-0" : " print:block print:space-y-6"
   const receiptMainPrintClass = hasReceipt ? " print:w-full print:space-y-0" : " print:w-full"
 
+  const pledgeAside = (
+    <aside
+      aria-label="Cam kết"
+      className={`min-w-0 lg:sticky lg:top-24 lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:self-start print:static${receiptChromePrintClass}`}
+    >
+      <dl className="grid gap-4 card p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-1">
+        <div className="min-w-0">
+          <dt className="text-sm text-muted">Số tiền cam kết</dt>
+          <dd className="mt-1">
+            <Money amount={pledge.intended_amount} size="xl" />
+          </dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-sm text-muted">Mã cam kết</dt>
+          <dd className="mt-1">
+            <RefCode size="lg">{pledge.reference_code}</RefCode>
+          </dd>
+        </div>
+        <div className="min-w-0 sm:col-span-2 lg:col-span-1">
+          <dt className="text-sm text-muted">Trạng thái</dt>
+          <dd className="mt-1">
+            <PledgeStatusBadge status={pledge.status} />
+          </dd>
+        </div>
+      </dl>
+    </aside>
+  )
+
+  const pledgeMain = (
+    <div className={`min-w-0 space-y-8 lg:col-span-8 lg:col-start-1 lg:row-start-1${receiptMainPrintClass}`}>
+      {needsSurveyBanner && publishedSurvey && (
+        <div className={hasReceipt ? "print:hidden" : undefined}>
+          <Note tone="amber">
+            <p className="font-semibold">Người tạo dự án cần thông tin nhận quà từ bạn.</p>
+            <p>Vui lòng điền khảo sát “{publishedSurvey.title}” để dự án chuẩn bị và giao đúng phần quà của bạn.</p>
+            <div className="pt-1">
+              <a href="#khao-sat" className={buttonClass({ variant: "secondary", size: "md" })}>
+                Trả lời khảo sát nhận quà
+              </a>
+            </div>
+          </Note>
+        </div>
+      )}
+
+      {body && (hasReceipt ? <div className="print:hidden">{body}</div> : body)}
+
+      {receiptModel && <VerifiedPledgeReceiptCard receipt={receiptModel} />}
+
+      {publishedSurvey &&
+        (hasReceipt ? (
+          <div className="print:hidden">
+            <PledgeSurveySection
+              pledge={pledge}
+              survey={publishedSurvey}
+              response={surveyResponse}
+              responseFailed={surveyResponseFailed}
+              canEdit={canEditSurvey}
+            />
+          </div>
+        ) : (
+          <PledgeSurveySection
+            pledge={pledge}
+            survey={publishedSurvey}
+            response={surveyResponse}
+            responseFailed={surveyResponseFailed}
+            canEdit={canEditSurvey}
+          />
+        ))}
+
+      <section aria-labelledby="pledge-details" className={hasReceipt ? "print:hidden" : undefined}>
+        <h2 id="pledge-details" className="text-h2">
+          Chi tiết cam kết
+        </h2>
+        <dl className="mt-6 divide-y divide-border border-y border-border">
+          <Detail label="Phần quà">
+            <span className="font-semibold">
+              {pledge.reward_tier_id ? (tier?.title ?? "Phần quà của dự án") : "Ủng hộ không nhận quà"}
+            </span>
+            {month && <span className="text-muted"> · dự kiến giao {month}</span>}
+          </Detail>
+          {shipping && (
+            <Detail label="Giao tới">
+              {shipping.recipient} · {shipping.phone}
+              <br />
+              {shipping.address}
+            </Detail>
+          )}
+          <Detail label="Hiển thị">{isAnonymous ? "Ẩn danh" : (pledge.public_name ?? "—")}</Detail>
+          <Detail label="Cam kết lúc">{formatDateTime(pledge.created_at)}</Detail>
+        </dl>
+      </section>
+    </div>
+  )
+
   return (
     <div className={`container-page pt-6 pb-16 sm:pt-8 lg:pb-24${receiptContainerPrintClass}`}>
       <header className={`min-w-0${receiptChromePrintClass}`}>
@@ -469,96 +592,21 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
         </h1>
       </header>
 
-      <div className={`mt-8 flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:gap-x-6${receiptGridPrintClass}`}>
-        <aside
-          aria-label="Cam kết"
-          className={`min-w-0 lg:sticky lg:top-24 lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:self-start print:static${receiptChromePrintClass}`}
-        >
-          <dl className="grid gap-4 card p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-1">
-            <div className="min-w-0">
-              <dt className="text-sm text-muted">Số tiền cam kết</dt>
-              <dd className="mt-1">
-                <Money amount={pledge.intended_amount} size="xl" />
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-sm text-muted">Mã cam kết</dt>
-              <dd className="mt-1">
-                <RefCode size="lg">{pledge.reference_code}</RefCode>
-              </dd>
-            </div>
-            <div className="min-w-0 sm:col-span-2 lg:col-span-1">
-              <dt className="text-sm text-muted">Trạng thái</dt>
-              <dd className="mt-1">
-                <PledgeStatusBadge status={pledge.status} />
-              </dd>
-            </div>
-          </dl>
-        </aside>
-
-        <div className={`min-w-0 space-y-8 lg:col-span-8 lg:row-start-1${receiptMainPrintClass}`}>
-          {needsSurveyBanner && publishedSurvey && (
-            <div className={hasReceipt ? "print:hidden" : undefined}>
-              <Note tone="amber">
-                <p className="font-semibold">Người tạo dự án cần thông tin nhận quà từ bạn.</p>
-                <p>
-                  Vui lòng điền khảo sát “{publishedSurvey.title}” để dự án chuẩn bị và giao đúng phần quà của bạn.{" "}
-                  <a href="#khao-sat" className="link font-semibold">
-                    Trả lời khảo sát nhận quà
-                  </a>
-                </p>
-              </Note>
-            </div>
-          )}
-
-          {body && (hasReceipt ? <div className="print:hidden">{body}</div> : body)}
-
-          {receiptModel && <VerifiedPledgeReceiptCard receipt={receiptModel} />}
-
-          {publishedSurvey &&
-            (hasReceipt ? (
-              <div className="print:hidden">
-                <PledgeSurveySection
-                  pledge={pledge}
-                  survey={publishedSurvey}
-                  response={surveyResponse}
-                  responseFailed={surveyResponseFailed}
-                  canEdit={canEditSurvey}
-                />
-              </div>
-            ) : (
-              <PledgeSurveySection
-                pledge={pledge}
-                survey={publishedSurvey}
-                response={surveyResponse}
-                responseFailed={surveyResponseFailed}
-                canEdit={canEditSurvey}
-              />
-            ))}
-
-          <section aria-labelledby="pledge-details" className={hasReceipt ? "print:hidden" : undefined}>
-            <h2 id="pledge-details" className="text-h2">
-              Chi tiết cam kết
-            </h2>
-            <dl className="mt-6 divide-y divide-border border-y border-border">
-              <Detail label="Phần quà">
-                <span className="font-semibold">
-                  {pledge.reward_tier_id ? (tier?.title ?? "Phần quà của dự án") : "Ủng hộ không nhận quà"}
-                </span>
-                {month && <span className="text-muted"> · dự kiến giao {month}</span>}
-              </Detail>
-              {shipping && (
-                <Detail label="Giao tới">
-                  {shipping.recipient} · {shipping.phone}
-                  <br />
-                  {shipping.address}
-                </Detail>
-              )}
-              <Detail label="Hiển thị">{isAnonymous ? "Ẩn danh" : (pledge.public_name ?? "—")}</Detail>
-              <Detail label="Cam kết lúc">{formatDateTime(pledge.created_at)}</Detail>
-            </dl>
-          </section>
-        </div>
+      <div
+        data-urgent-action-first={hasUrgentAction ? "true" : undefined}
+        className={`mt-6 flex flex-col gap-6 sm:mt-8 sm:gap-8 lg:grid lg:grid-cols-12 lg:gap-x-6${receiptGridPrintClass}`}
+      >
+        {hasUrgentAction ? (
+          <>
+            {pledgeMain}
+            {pledgeAside}
+          </>
+        ) : (
+          <>
+            {pledgeAside}
+            {pledgeMain}
+          </>
+        )}
       </div>
     </div>
   )

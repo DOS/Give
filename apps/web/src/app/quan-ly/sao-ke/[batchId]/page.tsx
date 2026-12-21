@@ -8,6 +8,7 @@ import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { CloseIcon, DownloadIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { MachineId } from "@/components/ui/RefCode"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
@@ -43,6 +44,7 @@ import {
 } from "@/lib/statement-import"
 import { dbAs } from "@/lib/supabase"
 import { isSessionRejected } from "@/server/contributions"
+import { statementParsers } from "@/server/statement-parsers"
 
 import { MeDetail } from "../../_components/MePage"
 import { ROW_TONES } from "../../_components/tones"
@@ -52,6 +54,12 @@ export const metadata: Metadata = { title: "Sao kê đã tải", robots: { index
 const COUNT = new Intl.NumberFormat("vi-VN")
 
 const ROW_STATUS_ORDER: readonly RowStatus[] = ["imported", "ambiguous", "duplicate", "not_a_transaction", "ready"]
+const UNIVERSAL_PARSER_NAME = "universal-vn"
+
+function humanizeStatementParser(parserName: string): string {
+  if (parserName === UNIVERSAL_PARSER_NAME) return "Chuẩn chung ngân hàng Việt Nam"
+  return statementParsers.get(parserName)?.label ?? "Định dạng sao kê ngân hàng"
+}
 
 export default async function BatchPage({
   params,
@@ -116,6 +124,7 @@ export default async function BatchPage({
   const fullExportFilename = batchExportFilename(batch)
   const filteredExportHref = batchExportHref(batch.id, { status: filters.status, direction: filters.direction })
   const filteredExportFilename = batchExportFilename(batch, { status: filters.status, direction: filters.direction })
+  const parserLabel = humanizeStatementParser(batch.parser)
 
   const totalRowsLabel = `${COUNT.format(kpis.totalRows)}${kpis.isTruncated ? "+" : ""}`
   const hasPrev = !pageResult.isOutOfRange && pageResult.rows.length > 0 && pageResult.page > 1
@@ -140,6 +149,8 @@ export default async function BatchPage({
         }
       />
 
+      <BatchOutcomeCard batch={batch} kpis={kpis} filters={filters} staff={staff} />
+
       <BatchKpiStrip batchId={batch.id} kpis={kpis} filters={filters} />
 
       <dl className="grid gap-x-6 gap-y-4 card p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-4 [&>*]:min-w-0">
@@ -149,8 +160,11 @@ export default async function BatchPage({
         </div>
         <div className="min-w-0">
           <dt className="text-sm text-muted">Định dạng</dt>
-          <dd className="mt-1 text-fg">
-            <MachineId>{batch.parser}</MachineId>
+          <dd className="mt-1 flex flex-wrap items-center gap-1.5 text-fg">
+            <span className="break-words">{parserLabel}</span>
+            <InfoTip label="Mã kỹ thuật của bộ đọc định dạng sao kê" variant="info">
+              Bộ đọc định dạng đã dùng: <MachineId>{batch.parser}</MachineId>.
+            </InfoTip>
           </dd>
         </div>
         <div>
@@ -175,21 +189,6 @@ export default async function BatchPage({
         </div>
       </dl>
 
-      {kpis.ambiguousCount > 0 && (
-        <Callout tone="warning">
-          Các dòng &quot;chờ nhân viên tài chính&quot; chưa được ghi thành giao dịch. Nhân viên tài chính của Give sẽ
-          đối chiếu từng dòng và ghi lại lý do.
-          {staff && (
-            <>
-              {" "}
-              <Link href="/admin/statements" className="link">
-                Mở hàng chờ xử lý →
-              </Link>
-            </>
-          )}
-        </Callout>
-      )}
-
       <section aria-labelledby="rows-heading" className="min-w-0 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="rows-heading" className="flex flex-wrap items-center gap-3 text-h2">
@@ -206,8 +205,12 @@ export default async function BatchPage({
         </div>
 
         {(kpis.totalRows > 0 || hasFilters) && (
-          <div className="space-y-3">
-            <div role="group" aria-label="Lọc nhanh theo trạng thái dòng" className="flex flex-wrap items-center gap-2">
+          <div className="space-y-4">
+            <div
+              role="group"
+              aria-label="Lọc nhanh theo trạng thái dòng"
+              className="flex flex-wrap items-center gap-x-2 gap-y-4"
+            >
               <TagLink href={resetHref} current={!hasFilters}>
                 Tất cả ({totalRowsLabel})
               </TagLink>
@@ -227,7 +230,11 @@ export default async function BatchPage({
               })}
             </div>
 
-            <div role="group" aria-label="Lọc theo chiều giao dịch" className="flex flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label="Lọc theo chiều giao dịch"
+              className="flex flex-wrap items-center gap-x-2 gap-y-4"
+            >
               {BATCH_ROW_DIRECTION_FILTERS.map((direction) => {
                 const active = filters.direction === direction
                 const href = batchInspectorHref(batch.id, {
@@ -250,7 +257,11 @@ export default async function BatchPage({
             </div>
 
             {activeFilterCount > 0 && (
-              <div role="group" aria-label="Bộ lọc đang áp dụng" className="flex flex-wrap items-center gap-2 text-sm">
+              <div
+                role="group"
+                aria-label="Bộ lọc đang áp dụng"
+                className="flex flex-wrap items-center gap-x-2 gap-y-4 text-sm"
+              >
                 <span className="text-muted">Đang lọc ({activeFilterCount}):</span>
                 {filters.status !== "all" && (
                   <TagLink
@@ -415,6 +426,102 @@ export default async function BatchPage({
         )}
       </section>
     </MeDetail>
+  )
+}
+
+/**
+ * Plain-Vietnamese batch outcome summary at the top of `/quan-ly/sao-ke/[batchId]`
+ * (DOS/Give#1098): answers immediately whether rows entered the public ledger
+ * or await Give finance review, plus the clear next step.
+ */
+function BatchOutcomeCard({
+  batch,
+  kpis,
+  filters,
+  staff,
+}: {
+  batch: { id: string; imported_at: string | null }
+  kpis: BatchKpiSummary
+  filters: BatchInspectorFilters
+  staff: boolean
+}) {
+  if (kpis.ambiguousCount > 0) {
+    const ambiguousHref = `${batchInspectorHref(batch.id, { status: "ambiguous", direction: filters.direction })}#rows-heading`
+    return (
+      <Callout tone="warning" title="Chờ đội ngũ Give đối chiếu" data-batch-outcome-card="waiting">
+        <p className="tabular-nums">
+          {kpis.importedCount > 0
+            ? `Đã vào sổ cái ${COUNT.format(kpis.importedCount)} dòng. Còn ${COUNT.format(kpis.ambiguousCount)} dòng (${formatVnd(kpis.ambiguousAmountVnd)}) chưa ghi thành giao dịch và đang chờ đội ngũ Give đối chiếu với ngân hàng.`
+            : `Có ${COUNT.format(kpis.ambiguousCount)} dòng (${formatVnd(kpis.ambiguousAmountVnd)}) chưa ghi thành giao dịch và đang chờ đội ngũ Give đối chiếu với ngân hàng.`}
+        </p>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <span className="text-muted">
+            {staff
+              ? "Bước tiếp theo: Mở hàng chờ tài chính để kiểm tra và quyết định từng dòng."
+              : "Bước tiếp theo: Bạn không cần tải lại file; đội ngũ Give sẽ đối chiếu và cập nhật kết quả tại đây."}
+          </span>
+          <Link href={ambiguousHref} className="inline-flex min-h-11 items-center link font-semibold">
+            Xem {COUNT.format(kpis.ambiguousCount)} dòng chờ đối chiếu →
+          </Link>
+          {staff && (
+            <Link href="/admin/statements" className="inline-flex min-h-11 items-center link font-semibold">
+              Mở hàng chờ xử lý →
+            </Link>
+          )}
+        </div>
+      </Callout>
+    )
+  }
+
+  if (kpis.readyCount > 0 || !batch.imported_at) {
+    const pendingCount = kpis.readyCount > 0 ? kpis.readyCount : kpis.totalRows
+    return (
+      <Callout tone="neutral" title="Đang xử lý nhập sổ cái" data-batch-outcome-card="processing">
+        <p className="tabular-nums">
+          Hệ thống đang xử lý {COUNT.format(pendingCount)} dòng trong file sao kê này. Bước tiếp theo: Tải lại trang sau
+          ít phút để xem kết quả đầy đủ.
+        </p>
+      </Callout>
+    )
+  }
+
+  if (kpis.totalRows === 0) {
+    return (
+      <Callout tone="neutral" title="Không có dòng giao dịch để nhập" data-batch-outcome-card="empty">
+        <p>
+          File sao kê này không có dòng giao dịch nào. Bước tiếp theo: Kiểm tra lại khoảng ngày khi xuất sao kê từ ngân
+          hàng nếu bạn kỳ vọng có phát sinh.
+        </p>
+      </Callout>
+    )
+  }
+
+  if (kpis.importedCount > 0) {
+    const skippedParts = [
+      kpis.duplicateCount > 0 ? `${COUNT.format(kpis.duplicateCount)} dòng trùng` : null,
+      kpis.notATransactionCount > 0 ? `${COUNT.format(kpis.notATransactionCount)} dòng bỏ qua` : null,
+    ].filter(Boolean)
+    return (
+      <Callout tone="success" title="Đã vào sổ cái" data-batch-outcome-card="imported">
+        <p className="tabular-nums">
+          {COUNT.format(kpis.importedCount)} giao dịch hợp lệ đã được ghi vào sổ cái minh bạch
+          {skippedParts.length > 0 ? ` (${skippedParts.join(", ")}).` : "."}
+        </p>
+        <p className="text-sm text-muted">
+          Bước tiếp theo: Khoản có mã GV… đã tự động khớp; nếu có khoản chưa có mã, hãy vào trang quản lý chiến dịch để
+          khớp tay.
+        </p>
+      </Callout>
+    )
+  }
+
+  return (
+    <Callout tone="neutral" title="Không có giao dịch mới cần nhập" data-batch-outcome-card="no-new">
+      <p className="tabular-nums">
+        Tất cả {COUNT.format(kpis.totalRows)} dòng trong file đều đã được ghi ở lần tải trước hoặc không phải giao dịch.
+        Bước tiếp theo: Không cần thao tác thêm; sổ cái của tài khoản vẫn đang đầy đủ.
+      </p>
+    </Callout>
   )
 }
 

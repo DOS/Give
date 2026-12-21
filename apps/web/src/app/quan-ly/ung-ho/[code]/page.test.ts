@@ -773,3 +773,156 @@ describe("PledgePaymentPage live status & realtime <60s vs statement copy (DOS/G
     }
   })
 })
+
+describe("PledgePaymentPage UX Wave 7D action-first mobile order & InfoTip policy notes (DOS/Give#1098)", () => {
+  function assertMainBeforeAside(html: string, urgentText: string) {
+    const urgentIdx = html.indexOf(urgentText)
+    const asideIdx = html.indexOf('<aside aria-label="Cam kết"')
+    expect(urgentIdx).toBeGreaterThan(-1)
+    expect(asideIdx).toBeGreaterThan(-1)
+    expect(urgentIdx).toBeLessThan(asideIdx)
+    expect(html).toContain('data-urgent-action-first="true"')
+  }
+
+  it("places VietQR payment action above metadata <aside> on mobile for payment_due pledges", async () => {
+    state.handler = (call) => {
+      if (call.target === "contributions") {
+        return {
+          data: makePledge({
+            status: "payment_due",
+            received_amount: 0,
+            payment_due_at: "2099-12-31T00:00:00Z",
+          }),
+        }
+      }
+      if (call.target === "reward_tiers") return { data: { title: "Bản sớm", estimated_delivery: null } }
+      return undefined
+    }
+    state.serviceHandler = (call) => {
+      if (call.target === "campaigns") return { data: makeCampaign() }
+      if (call.target === "rpc:pledge_payment") {
+        return {
+          data: {
+            reference_code: CODE,
+            status: "payment_due",
+            intended_amount: 350_000,
+            received_amount: 0,
+            amount_due: 350_000,
+            payment_due_at: "2099-12-31T00:00:00Z",
+            channel: "statement_import",
+            bank_bin: "970436",
+            account_number: "0011012345678",
+            account_name: "XUONG DEN GO",
+            tingee_va_account_number: null,
+            tingee_link_mode: null,
+          },
+        }
+      }
+      if (call.target === "rpc:pledge_balances") return { data: [] }
+      return undefined
+    }
+
+    const html = await renderPage()
+    assertMainBeforeAside(html, "Thanh toán VietQR")
+  })
+
+  it("places pending reward survey banner above metadata <aside> on mobile", async () => {
+    state.handler = (call) => {
+      if (call.target === "contributions") return { data: makePledge() }
+      if (call.target === "reward_tiers") return { data: { title: "Bản sớm", estimated_delivery: null } }
+      if (call.target === "campaign_surveys") return { data: makeSurvey() }
+      if (call.target === "pledge_survey_responses") return { data: null }
+      return undefined
+    }
+
+    const html = await renderPage()
+    assertMainBeforeAside(html, "Trả lời khảo sát nhận quà")
+  })
+
+  it("places refund tracking above metadata <aside> and tucks secondary policy notes into InfoTip", async () => {
+    state.handler = (call) => {
+      if (call.target === "contributions") {
+        return {
+          data: makePledge({
+            status: "refund_due",
+            received_amount: 200_000,
+            refund_due_at: "2099-12-31T00:00:00Z",
+          }),
+        }
+      }
+      if (call.target === "reward_tiers") return { data: { title: "Bản sớm", estimated_delivery: null } }
+      return undefined
+    }
+    state.serviceHandler = (call) => {
+      if (call.target === "campaigns") return { data: makeCampaign() }
+      if (call.target === "rpc:pledge_balances") {
+        return {
+          data: [
+            {
+              contribution_id: PLEDGE,
+              status: "refund_due",
+              received_amount: 200_000,
+              refunded_amount: 0,
+              amount_due: 0,
+              refund_owed_amount: 200_000,
+              payments_stopped: false,
+            },
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const html = await renderPage()
+    assertMainBeforeAside(html, "Theo dõi hoàn tiền")
+    expect(html).toContain("Lý do hoàn tiền và cách công khai trên trang dự án")
+  })
+
+  it("tucks overpayment policy note into InfoTip and prioritizes overpayment tracking above <aside>", async () => {
+    state.handler = (call) => {
+      if (call.target === "contributions") {
+        return { data: makePledge({ intended_amount: 350_000, received_amount: 500_000 }) }
+      }
+      if (call.target === "reward_tiers") return { data: { title: "Bản sớm", estimated_delivery: null } }
+      return undefined
+    }
+    state.serviceHandler = (call) => {
+      if (call.target === "campaigns") return { data: makeCampaign() }
+      if (call.target === "rpc:pledge_balances") {
+        return {
+          data: [
+            {
+              contribution_id: PLEDGE,
+              status: "paid",
+              received_amount: 500_000,
+              refunded_amount: 0,
+              amount_due: 0,
+              refund_owed_amount: 150_000,
+              payments_stopped: false,
+            },
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const html = await renderPage()
+    assertMainBeforeAside(html, "Theo dõi hoàn tiền thừa")
+    expect(html).toContain("Chính sách hoàn tiền chuyển thừa")
+  })
+
+  it("keeps metadata <aside> first for non-urgent states like pledged", async () => {
+    state.handler = (call) => {
+      if (call.target === "contributions") return { data: makePledge({ status: "pledged", received_amount: 0 }) }
+      if (call.target === "reward_tiers") return { data: { title: "Bản sớm", estimated_delivery: null } }
+      return undefined
+    }
+
+    const html = await renderPage()
+    const asideIdx = html.indexOf('<aside aria-label="Cam kết"')
+    const detailsIdx = html.indexOf('id="pledge-details"')
+    expect(asideIdx).toBeGreaterThan(-1)
+    expect(detailsIdx).toBeGreaterThan(asideIdx)
+    expect(html).not.toContain('data-urgent-action-first="true"')
+  })
+})
