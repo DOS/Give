@@ -146,6 +146,39 @@ describe("AmbassadorCertificatePage (/quan-ly/dai-su/chung-nhan, DOS/Give#443)",
     expect(html).toContain("Chứng nhận Đại sứ Lan tỏa chưa mở khóa")
     expect(html).not.toContain("In / Lưu PDF (A4)")
     expect(html).toContain("Nghị định 93/2021/NĐ-CP")
+
+    // Plain-Vietnamese copy in locked state (DOS/Give#1108)
+    expect(html).toContain("mở ngay khi có lượt ủng hộ đầu tiên đã đối soát")
+    expect(html).toContain("liên kết chia sẻ")
+    expect(html).not.toContain("max(0,")
+    expect(html).not.toContain("(?ref=)")
+    expect(html).not.toContain("PII")
+    expect(html).not.toContain("(Give)")
+    expect(html).not.toContain("(Back)")
+    expect(html).not.toContain("&gt; 0")
+    expect(html).not.toContain("> 0")
+  })
+
+  it("stays strictly locked when totalMatchedCount > 0 but net totalMatchedVnd === 0", async () => {
+    state.handler = (call) =>
+      call.target === "rpc:list_my_ambassador_links"
+        ? {
+            data: [
+              {
+                ...verifiedLinks()[2],
+                matched_count: 2,
+                matched_total_vnd: 0,
+              },
+            ],
+          }
+        : undefined
+
+    const html = renderToStaticMarkup(await AmbassadorCertificatePage())
+    const doc = new Window().document
+    doc.body.innerHTML = html
+
+    expect(doc.querySelector("[data-ambassador-certificate-locked]")).not.toBeNull()
+    expect(doc.querySelector("[data-ambassador-certificate-unlocked]")).toBeNull()
   })
 
   it("renders printable A4 certificate with route-scoped @page CSS, overflow-visible multi-page table (no .card), gated statement links, and Decree 93 disclaimer", async () => {
@@ -176,6 +209,7 @@ describe("AmbassadorCertificatePage (/quan-ly/dai-su/chung-nhan, DOS/Give#443)",
     expect(tableContainer.getAttribute("role")).toBe("region")
     expect(tableContainer.getAttribute("tabindex")).toBe("0")
     expect(tableContainer.getAttribute("aria-label")).toBe("Bảng chi tiết tác động đại sứ lan tỏa theo chiến dịch")
+    expect(tableSection.querySelector('[data-slot="table-scroll-hint"]')).not.toBeNull()
     const numericHeaders = Array.from(tableSection.querySelectorAll("thead th.tabular-nums.text-right"))
     expect(numericHeaders).toHaveLength(3)
 
@@ -188,5 +222,19 @@ describe("AmbassadorCertificatePage (/quan-ly/dai-su/chung-nhan, DOS/Give#443)",
     expect(doc.querySelector('a[href="/chien-dich/xay-truong-ban-may/sao-ke"]')).not.toBeNull()
     expect(doc.querySelector('a[href*="/chien-dich/chien-dich-tam-dung/sao-ke"]')).toBeNull()
     expect(tableSection.textContent).toContain("Không công khai")
+
+    // Plain-Vietnamese copy in unlocked state (DOS/Give#1108)
+    expect(html).toContain("Không hiển thị thông tin cá nhân người ủng hộ")
+    expect(html).toContain("liên kết chia sẻ")
+    expect(html).toContain("Chiến dịch từ thiện")
+    expect(html).toContain("Dự án sáng tạo")
+    expect(html).toContain("Tải bảng tính (CSV)")
+    expect(html).not.toContain("max(0,")
+    expect(html).not.toContain("(?ref=)")
+    expect(html).not.toContain("PII")
+    expect(html).not.toContain("(Give)")
+    expect(html).not.toContain("(Back)")
+    expect(html).not.toContain("&gt; 0")
+    expect(html).not.toContain("> 0")
   })
 })

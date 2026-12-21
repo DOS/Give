@@ -97,6 +97,9 @@ export default async function AmbassadorCertificatePage() {
 
   const exportHref = ambassadorHubExportHref()
   const exportFilename = ambassadorHubExportFilename()
+  const plainDisclaimer = cert.disclaimer
+    .replaceAll("liên kết đồng hành (?ref=)", "liên kết chia sẻ")
+    .replace(/\s*\(\?ref=\)/g, "")
 
   return (
     <div
@@ -126,7 +129,7 @@ export default async function AmbassadorCertificatePage() {
               className={buttonClass({ variant: "secondary", size: "sm" })}
             >
               <DownloadIcon aria-hidden />
-              <span>Tải CSV</span>
+              <span>Tải bảng tính (CSV)</span>
             </a>
             <PrintCertificateButton />
           </div>
@@ -149,8 +152,8 @@ export default async function AmbassadorCertificatePage() {
                 </div>
               }
             >
-              Chứng nhận tác động khổ A4 chỉ mở khi liên kết đồng hành (?ref=) của bạn ghi nhận ít nhất 1 lượt ủng hộ đã
-              đối soát thực tế (số lượt &gt; 0 và tổng số tiền ròng sau hoàn tiền &gt; 0 ₫).
+              Chứng nhận tác động sẽ mở ngay khi có lượt ủng hộ đầu tiên đã đối soát qua liên kết chia sẻ của bạn (tính
+              theo số tiền thực nhận sau khi trừ hoàn tiền, nếu có).
             </EmptyState>
           </div>
 
@@ -162,7 +165,7 @@ export default async function AmbassadorCertificatePage() {
             <h2 id="cert-locked-disclaimer-heading" className="text-h3">
               Lưu ý minh bạch &amp; phạm vi ghi nhận
             </h2>
-            <p className="mt-2 max-w-[68ch] text-sm text-fg">{cert.disclaimer}</p>
+            <p className="mt-2 max-w-[68ch] text-sm text-fg">{plainDisclaimer}</p>
           </section>
         </div>
       ) : (
@@ -183,15 +186,15 @@ export default async function AmbassadorCertificatePage() {
                 </Badge>
                 <Badge tone="info">Chỉ tính số liệu ròng sau hoàn tiền</Badge>
               </div>
-              <span className="text-sm text-muted">Khổ A4 · Không chứa PII người ủng hộ</span>
+              <span className="text-sm text-muted">Không hiển thị thông tin cá nhân người ủng hộ</span>
             </div>
 
             <div className="space-y-2 pt-1">
               <p className="text-sm font-semibold tracking-wide text-primary uppercase">Chứng nhận Đại sứ Lan tỏa</p>
               <h1 className="text-h1-phone tracking-tight break-words sm:text-h1">{cert.holderDisplayName}</h1>
               <p className="max-w-[68ch] text-fg">
-                Ghi nhận đóng góp lan tỏa cộng đồng trên nền tảng gây quỹ minh bạch Give thông qua các liên kết đồng
-                hành (?ref=) đã được đối soát thực nhận từ sao kê ngân hàng.
+                Ghi nhận đóng góp lan tỏa cộng đồng trên nền tảng gây quỹ minh bạch Give thông qua các liên kết chia sẻ
+                đã được đối soát thực nhận từ sao kê ngân hàng.
               </p>
             </div>
 
@@ -246,7 +249,7 @@ export default async function AmbassadorCertificatePage() {
               <div className="min-w-0 rounded-md bg-surface p-4 [print-color-adjust:exact]">
                 <dt className="flex items-center gap-1.5 text-sm font-medium text-muted">
                   <HeartIcon width={16} height={16} className="shrink-0 text-primary" />
-                  <span>Chiến dịch từ thiện (Give)</span>
+                  <span>Chiến dịch từ thiện</span>
                 </dt>
                 <dd className="mt-1 text-h3 text-fg tabular-nums">
                   {formatAmbassadorVnd(cert.summary.giveMatchedVnd)}
@@ -259,7 +262,7 @@ export default async function AmbassadorCertificatePage() {
               <div className="min-w-0 rounded-md bg-surface p-4 [print-color-adjust:exact]">
                 <dt className="flex items-center gap-1.5 text-sm font-medium text-muted">
                   <SparkIcon width={16} height={16} className="shrink-0 text-accent" />
-                  <span>Dự án sáng tạo (Back)</span>
+                  <span>Dự án sáng tạo</span>
                 </dt>
                 <dd className="mt-1 text-h3 text-fg tabular-nums">
                   {formatAmbassadorVnd(cert.summary.backMatchedVnd)}
@@ -385,7 +388,7 @@ export default async function AmbassadorCertificatePage() {
               3. Lưu ý pháp lý &amp; minh bạch theo Nghị định 93/2021/NĐ-CP
             </h2>
             <div className="mt-3 space-y-2 text-sm">
-              <p className="max-w-[68ch] text-fg">{cert.disclaimer}</p>
+              <p className="max-w-[68ch] text-fg">{plainDisclaimer}</p>
               <p className="max-w-[68ch] text-muted">{cert.footerNote}</p>
             </div>
           </section>
