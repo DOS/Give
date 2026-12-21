@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { DownloadIcon, HeartIcon, LedgerIcon, SparkIcon } from "@/components/ui/icons"
+import { ChevronDownIcon, DownloadIcon, HeartIcon, LedgerIcon, SparkIcon } from "@/components/ui/icons"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { PledgeStatusBadge } from "@/components/ui/PledgeStatusBadge"
 import { SkeletonList } from "@/components/ui/Skeleton"
@@ -341,6 +341,7 @@ async function ContributionList({ session, filters }: { session: Session; filter
 
   const origin = siteOrigin()
   const showFilterSection = contributions.length > 0 || hasActiveFilters
+  const collapseFilters = contributions.length <= 3 && !hasMoreRows && !hasActiveFilters
 
   return (
     <div className="space-y-10 print:space-y-6">
@@ -394,12 +395,34 @@ async function ContributionList({ session, filters }: { session: Session; filter
               Tất cả lượt ủng hộ
             </h2>
           )}
-          <MyContributionsFilterForm
-            filters={filters}
-            now={now}
-            resultCount={contributions.length}
-            hasMoreRows={hasMoreRows}
-          />
+          {collapseFilters ? (
+            <details className="group/filters print:hidden" data-contributions-filter-disclosure>
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-muted transition-colors duration-150 hover:text-fg motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+                <span>Lọc lịch sử ủng hộ ({contributions.length} lượt)</span>
+                <ChevronDownIcon
+                  width={16}
+                  height={16}
+                  aria-hidden
+                  className="shrink-0 text-muted transition-transform duration-150 group-open/filters:rotate-180 motion-reduce:transition-none"
+                />
+              </summary>
+              <div className="mt-3">
+                <MyContributionsFilterForm
+                  filters={filters}
+                  now={now}
+                  resultCount={contributions.length}
+                  hasMoreRows={hasMoreRows}
+                />
+              </div>
+            </details>
+          ) : (
+            <MyContributionsFilterForm
+              filters={filters}
+              now={now}
+              resultCount={contributions.length}
+              hasMoreRows={hasMoreRows}
+            />
+          )}
           {contributions.length > 0 ? (
             <MyContributionItems
               contributions={contributions}

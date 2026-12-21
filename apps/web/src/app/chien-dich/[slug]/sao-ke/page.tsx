@@ -16,8 +16,9 @@ import { DisbursementBreakdownCard } from "@/components/statement/DisbursementBr
 import { StatementAiSummaryCard } from "@/components/statement/StatementAiSummaryCard"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
+import { Dropdown } from "@/components/ui/Dropdown"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { CheckBadgeIcon, CloseIcon, DownloadIcon, SearchIcon, ShieldIcon } from "@/components/ui/icons"
+import { CheckBadgeIcon, ChevronDownIcon, CloseIcon, DownloadIcon, SearchIcon, ShieldIcon } from "@/components/ui/icons"
 import { FilterNav, TabNav } from "@/components/ui/Tabs"
 import { TagLink } from "@/components/ui/Tag"
 import { listPublicAccountChanges } from "@/lib/account-swaps"
@@ -254,6 +255,8 @@ export default async function StatementPage({
   const showDisbursementFilters = filter === "all" || filter === "out"
   const showCategoryControl = showDisbursementFilters || category !== null
   const showMilestoneControl = (showDisbursementFilters && milestones.length > 0) || milestone !== null
+  const hasAdvancedFilters = Boolean(milestone || category || from || to)
+  const advancedFilterCount = (milestone ? 1 : 0) + (category ? 1 : 0) + (from || to ? 1 : 0)
   const formKey = [filter, milestone ?? "", category ?? "", from ?? "", to ?? "", q ?? ""].join("\0")
   const rangeText = dateRangeLabel(from, to)
   const printFilterParts: string[] = []
@@ -322,33 +325,64 @@ export default async function StatementPage({
       </p>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-4 print:hidden">
         <h1 className="text-h1-phone tracking-tight sm:text-h1">Sao kê chiến dịch</h1>
-        <div className="flex flex-wrap items-center gap-2 print:hidden">
-          <Link
-            href={campaignReportHref(campaign.slug)}
-            className={buttonClass({ variant: "secondary", size: "sm", className: "max-sm:min-h-11" })}
+        <div className="flex flex-wrap items-center gap-3 print:hidden" data-statement-export-menu>
+          <Dropdown
+            title="Xuất & in sao kê"
+            panelClassName="md:right-0 md:left-auto md:w-72"
+            summary={
+              <>
+                <DownloadIcon width={16} height={16} aria-hidden />
+                <span>Xuất &amp; in sao kê</span>
+                <ChevronDownIcon
+                  width={16}
+                  height={16}
+                  aria-hidden
+                  className="text-muted transition-transform duration-150 group-open/dropdown:rotate-180 motion-reduce:transition-none"
+                />
+              </>
+            }
           >
-            <ShieldIcon aria-hidden />
-            <span>Báo cáo NĐ 93 (A4/PDF)</span>
-          </Link>
-          {sponsorMatches.length > 0 && (
-            <Link
-              href={`/chien-dich/${encodeURIComponent(campaign.slug)}/doi-ung`}
-              data-statement-csr-certificate-link
-              className={buttonClass({ variant: "secondary", size: "sm", className: "max-sm:min-h-11 print:hidden" })}
-            >
-              <CheckBadgeIcon aria-hidden />
-              <span>Chứng nhận CSR 1:1 (A4/PDF)</span>
-            </Link>
-          )}
-          <a
-            href={exportHref}
-            download={`sao-ke-${safeSlug}.csv`}
-            className={buttonClass({ variant: "secondary", size: "sm", className: "max-sm:min-h-11" })}
-          >
-            <DownloadIcon aria-hidden />
-            <span>Tải CSV sao kê</span>
-          </a>
-          <PrintStatementButton />
+            <div className="flex flex-col gap-2 p-1">
+              <Link
+                href={campaignReportHref(campaign.slug)}
+                className={buttonClass({
+                  variant: "secondary",
+                  size: "sm",
+                  className: "w-full justify-start max-sm:min-h-11",
+                })}
+              >
+                <ShieldIcon aria-hidden />
+                <span>Báo cáo NĐ 93 (A4/PDF)</span>
+              </Link>
+              {sponsorMatches.length > 0 && (
+                <Link
+                  href={`/chien-dich/${encodeURIComponent(campaign.slug)}/doi-ung`}
+                  data-statement-csr-certificate-link
+                  className={buttonClass({
+                    variant: "secondary",
+                    size: "sm",
+                    className: "w-full justify-start max-sm:min-h-11 print:hidden",
+                  })}
+                >
+                  <CheckBadgeIcon aria-hidden />
+                  <span>Chứng nhận CSR 1:1 (A4/PDF)</span>
+                </Link>
+              )}
+              <a
+                href={exportHref}
+                download={`sao-ke-${safeSlug}.csv`}
+                className={buttonClass({
+                  variant: "secondary",
+                  size: "sm",
+                  className: "w-full justify-start max-sm:min-h-11",
+                })}
+              >
+                <DownloadIcon aria-hidden />
+                <span>Tải CSV sao kê</span>
+              </a>
+              <PrintStatementButton className="w-full justify-start" />
+            </div>
+          </Dropdown>
           <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center px-1 text-sm link">
             Kiểm tra sao kê →
           </Link>
@@ -407,9 +441,155 @@ export default async function StatementPage({
             <h2 id="statement-heading" className="sr-only">
               Giao dịch
             </h2>
+
+            <form
+              key={formKey}
+              action={`/chien-dich/${campaign.slug}/sao-ke`}
+              method="get"
+              role="search"
+              aria-label="Tìm kiếm và lọc sao kê"
+              data-statement-quick-lookup
+              className="space-y-4 card p-4 sm:p-6 print:hidden"
+            >
+              {filter !== "all" && <input type="hidden" name="filter" value={filter} />}
+              <div className="min-w-0">
+                <label htmlFor="statement-q" className="label">
+                  Tìm khoản ủng hộ của tôi
+                </label>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
+                  <div className="relative min-w-0 flex-1">
+                    <SearchIcon
+                      className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted"
+                      aria-hidden
+                    />
+                    <input
+                      id="statement-q"
+                      name="q"
+                      type="search"
+                      defaultValue={q ?? ""}
+                      maxLength={STATEMENT_SEARCH_MAX_LENGTH}
+                      enterKeyHint="search"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      placeholder="Tìm mã ủng hộ GV… hoặc tên của bạn"
+                      className="field pl-10"
+                    />
+                  </div>
+                  <button type="submit" className={buttonClass({ variant: "primary", className: "shrink-0 sm:px-5" })}>
+                    Tìm kiếm
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+                <p className="text-muted tabular-nums">{COUNT.format(total)} giao dịch</p>
+                {hasAnyFilter && (
+                  <Link href={statementHref(campaign.slug, "all")} className="inline-flex min-h-11 items-center link">
+                    Xoá bộ lọc
+                  </Link>
+                )}
+              </div>
+
+              <details
+                className="group/adv border-t border-border pt-3"
+                open={hasAdvancedFilters || undefined}
+                data-statement-advanced-filters
+              >
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-medium text-muted transition-colors duration-150 hover:text-fg motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+                  <span>
+                    Lọc nâng cao theo ngày, danh mục hoặc mốc
+                    {advancedFilterCount > 0 ? ` (${advancedFilterCount})` : ""}
+                  </span>
+                  <ChevronDownIcon
+                    width={16}
+                    height={16}
+                    aria-hidden
+                    className="shrink-0 text-muted transition-transform duration-150 group-open/adv:rotate-180 motion-reduce:transition-none"
+                  />
+                </summary>
+
+                <div className="mt-4 space-y-4">
+                  {(showCategoryControl || showMilestoneControl) && (
+                    <div
+                      className={
+                        showCategoryControl && showMilestoneControl
+                          ? "grid gap-4 sm:grid-cols-2 [&>*]:min-w-0"
+                          : "grid gap-4 [&>*]:min-w-0"
+                      }
+                    >
+                      {showCategoryControl && (
+                        <div>
+                          <label htmlFor="statement-category" className="label">
+                            Danh mục chi
+                          </label>
+                          <select
+                            id="statement-category"
+                            name="category"
+                            className="field"
+                            defaultValue={category ?? ""}
+                          >
+                            <option value="">Tất cả danh mục</option>
+                            {CATEGORY_ENTRIES.map(([value, label]) => (
+                              <option key={value} value={value}>
+                                {label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                      {showMilestoneControl && (
+                        <div>
+                          <label htmlFor="statement-milestone" className="label">
+                            Mốc mục tiêu
+                          </label>
+                          <select
+                            id="statement-milestone"
+                            name="milestone"
+                            className="field"
+                            defaultValue={milestone ?? ""}
+                          >
+                            <option value="">Tất cả mốc mục tiêu</option>
+                            {milestones.map((item) => (
+                              <option key={item.id} value={item.id}>
+                                {item.title}
+                              </option>
+                            ))}
+                            {milestone && !milestoneById.has(milestone) && (
+                              <option value={milestone}>Mốc đã chọn</option>
+                            )}
+                          </select>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
+                    <div>
+                      <label htmlFor="statement-from" className="label">
+                        Từ ngày
+                      </label>
+                      <input id="statement-from" name="from" type="date" className="field" defaultValue={from ?? ""} />
+                    </div>
+                    <div>
+                      <label htmlFor="statement-to" className="label">
+                        Đến ngày
+                      </label>
+                      <input id="statement-to" name="to" type="date" className="field" defaultValue={to ?? ""} />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button type="submit" className={buttonClass({ variant: "secondary", size: "sm" })}>
+                      Áp dụng bộ lọc
+                    </button>
+                  </div>
+                </div>
+              </details>
+            </form>
+
             <FilterNav
               label="Lọc giao dịch"
-              className="print:hidden"
+              className="mt-4 print:hidden"
               items={STATEMENT_FILTERS.map((value) => ({
                 href: statementHref(
                   campaign.slug,
@@ -424,110 +604,6 @@ export default async function StatementPage({
                 count: value === "unexplained" ? totals.unexplained_out_count : undefined,
               }))}
             />
-
-            <form
-              key={formKey}
-              action={`/chien-dich/${campaign.slug}/sao-ke`}
-              method="get"
-              role="search"
-              aria-label="Tìm kiếm và lọc sao kê"
-              className="mt-4 space-y-4 card p-4 sm:p-6 print:hidden"
-            >
-              {filter !== "all" && <input type="hidden" name="filter" value={filter} />}
-              <div className="min-w-0">
-                <label htmlFor="statement-q" className="label">
-                  Tìm trong sao kê
-                </label>
-                <div className="relative">
-                  <SearchIcon className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
-                  <input
-                    id="statement-q"
-                    name="q"
-                    type="search"
-                    defaultValue={q ?? ""}
-                    maxLength={STATEMENT_SEARCH_MAX_LENGTH}
-                    placeholder="Tên người ủng hộ, người nhận, mục đích chi hoặc 4 số cuối tài khoản"
-                    className="field pl-10"
-                  />
-                </div>
-              </div>
-
-              {(showCategoryControl || showMilestoneControl) && (
-                <div
-                  className={
-                    showCategoryControl && showMilestoneControl
-                      ? "grid gap-4 sm:grid-cols-2 [&>*]:min-w-0"
-                      : "grid gap-4 [&>*]:min-w-0"
-                  }
-                >
-                  {showCategoryControl && (
-                    <div>
-                      <label htmlFor="statement-category" className="label">
-                        Danh mục chi
-                      </label>
-                      <select id="statement-category" name="category" className="field" defaultValue={category ?? ""}>
-                        <option value="">Tất cả danh mục</option>
-                        {CATEGORY_ENTRIES.map(([value, label]) => (
-                          <option key={value} value={value}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-                  {showMilestoneControl && (
-                    <div>
-                      <label htmlFor="statement-milestone" className="label">
-                        Mốc mục tiêu
-                      </label>
-                      <select
-                        id="statement-milestone"
-                        name="milestone"
-                        className="field"
-                        defaultValue={milestone ?? ""}
-                      >
-                        <option value="">Tất cả mốc mục tiêu</option>
-                        {milestones.map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.title}
-                          </option>
-                        ))}
-                        {milestone && !milestoneById.has(milestone) && <option value={milestone}>Mốc đã chọn</option>}
-                      </select>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
-                <div>
-                  <label htmlFor="statement-from" className="label">
-                    Từ ngày
-                  </label>
-                  <input id="statement-from" name="from" type="date" className="field" defaultValue={from ?? ""} />
-                </div>
-                <div>
-                  <label htmlFor="statement-to" className="label">
-                    Đến ngày
-                  </label>
-                  <input id="statement-to" name="to" type="date" className="field" defaultValue={to ?? ""} />
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-3">
-                  <button type="submit" className={buttonClass({ variant: "secondary" })}>
-                    Áp dụng bộ lọc
-                  </button>
-                  {hasAnyFilter && (
-                    <Link href={statementHref(campaign.slug, "all")} className="inline-flex min-h-11 items-center link">
-                      Xoá bộ lọc
-                    </Link>
-                  )}
-                </div>
-                <p className="text-sm text-muted tabular-nums">{COUNT.format(total)} giao dịch</p>
-              </div>
-            </form>
 
             {activeSearchCount > 0 && (
               <div

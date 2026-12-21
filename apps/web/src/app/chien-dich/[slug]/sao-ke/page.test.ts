@@ -1253,3 +1253,65 @@ describe("StatementPage Give Back empty-ledger CTA, copy & slug encoding (DOS/Gi
     expect(closedBlock?.textContent).toContain("người tổ chức tải lên sao kê ngân hàng của dự án")
   })
 })
+
+describe("StatementPage UX Wave 3D quick lookup & export/print disclosure (DOS/Give#1052)", () => {
+  it("elevates quick-lookup GV/name GET search above the ledger, collapses advanced filters by default, and groups export/print actions into 'Xuất & in sao kê'", async () => {
+    const html = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({ q: "GVA7K3M9P" }),
+      })
+    )
+    const doc = parseDoc(html)
+
+    // Export/print actions are grouped inside the 'Xuất & in sao kê' dropdown menu
+    const exportMenu = doc.querySelector("[data-statement-export-menu]")
+    expect(exportMenu).not.toBeNull()
+    const dropdown = exportMenu?.querySelector("details[data-dropdown]")
+    expect(dropdown).not.toBeNull()
+    expect(dropdown?.hasAttribute("open")).toBe(false)
+    expect(dropdown?.querySelector("summary")?.textContent).toContain("Xuất & in sao kê")
+    expect(dropdown?.querySelector(`a[href="/chien-dich/${SLUG}/bao-cao"]`)).not.toBeNull()
+    expect(dropdown?.querySelector(`a[href="/chien-dich/${SLUG}/sao-ke/export?q=GVA7K3M9P"]`)).not.toBeNull()
+    expect(
+      [...(dropdown?.querySelectorAll("button") ?? [])].some((b) => b.textContent?.includes("In / Lưu PDF A4"))
+    ).toBe(true)
+
+    // Quick-lookup form sits directly above FilterNav & ledger without needing to open advanced filters
+    const quickForm = doc.querySelector('form[role="search"][data-statement-quick-lookup]')
+    expect(quickForm).not.toBeNull()
+    expect(quickForm?.getAttribute("method")).toBe("get")
+    const input = quickForm?.querySelector('input#statement-q[name="q"]')
+    expect(input).not.toBeNull()
+    expect(input?.getAttribute("placeholder")).toBe("Tìm mã ủng hộ GV… hoặc tên của bạn")
+    expect(input?.getAttribute("value")).toBe("GVA7K3M9P")
+    expect(input?.getAttribute("enterkeyhint")).toBe("search")
+    expect(quickForm?.querySelector('label[for="statement-q"]')?.textContent).toContain("Tìm khoản ủng hộ của tôi")
+    expect(quickForm?.querySelector('button[type="submit"].btn-primary')?.textContent?.trim()).toBe("Tìm kiếm")
+
+    // Advanced date/category/milestone disclosure stays collapsed when only `q` is set
+    const advDetails = quickForm?.querySelector("details[data-statement-advanced-filters]")
+    expect(advDetails).not.toBeNull()
+    expect(advDetails?.hasAttribute("open")).toBe(false)
+
+    // Quick-lookup form precedes FilterNav in DOM order
+    const filterNav = doc.querySelector('nav[aria-label="Lọc giao dịch"]')
+    expect(filterNav).not.toBeNull()
+    expect(quickForm!.compareDocumentPosition(filterNav!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it("auto-opens advanced filters disclosure when date, category, or milestone filters are active", async () => {
+    const html = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({ filter: "out", category: "goods", from: "2026-11-01" }),
+      })
+    )
+    const doc = parseDoc(html)
+
+    const advDetails = doc.querySelector("details[data-statement-advanced-filters]")
+    expect(advDetails).not.toBeNull()
+    expect(advDetails?.hasAttribute("open")).toBe(true)
+    expect(advDetails?.querySelector("summary")?.textContent).toContain("(2)")
+  })
+})

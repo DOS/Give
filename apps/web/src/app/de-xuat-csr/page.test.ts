@@ -48,11 +48,13 @@ describe("CsrProposalPage (/de-xuat-csr, DOS/Give#552)", () => {
     expect(hero.querySelector('a[href="/doanh-nghiep"]')).not.toBeNull()
     const heroAssistantLink = hero.querySelector('a[href="/tro-ly"]')
     expect(heroAssistantLink).not.toBeNull()
-    expect(heroAssistantLink?.textContent).toContain("Trợ lý AI DOS Claw")
+    expect(heroAssistantLink?.textContent).toContain("Trợ lý AI Give")
     expect(heroAssistantLink?.className).toContain("min-h-11")
     expect(heroAssistantLink?.className).toContain("link")
     expect(heroAssistantLink?.className).not.toContain("btn-primary")
     expect(doc.querySelectorAll('[data-slot="infotip"]').length).toBeGreaterThanOrEqual(5)
+    expect(doc.body.textContent ?? "").toContain("Hiệu quả đối ứng 1:1")
+    expect(doc.body.textContent ?? "").not.toMatch(/DOS\s*Claw|\bAER\b/i)
 
     // Interactive workspace mounted with 3 presets, live A4 preview, zero-custody, privacy, and non-binding notice
     expect(doc.querySelector("[data-csr-proposal-tool]")).not.toBeNull()
@@ -96,7 +98,7 @@ describe("CsrProposalPage (/de-xuat-csr, DOS/Give#552)", () => {
     expect(bottomBudgetLink?.className).not.toContain("btn-primary")
     const bottomAssistantLink = bottomSection.querySelector('a[href="/tro-ly"]')
     expect(bottomAssistantLink).not.toBeNull()
-    expect(bottomAssistantLink?.textContent).toContain("Trợ lý AI DOS Claw")
+    expect(bottomAssistantLink?.textContent).toContain("Trợ lý AI Give")
     expect(bottomAssistantLink?.className).toContain("min-h-11")
     expect(bottomAssistantLink?.className).toContain("link")
     expect(bottomAssistantLink?.className).not.toContain("btn-primary")
