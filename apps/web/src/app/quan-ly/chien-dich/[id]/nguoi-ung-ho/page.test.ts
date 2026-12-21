@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { CampaignStatus, CampaignType } from "@/lib/campaigns"
 import type { RewardTier } from "@/lib/reward-tiers"
 import type { MoneyTotals } from "@/lib/statement"
-import { fakeDb, type Call, type Handler } from "@/test/fake-db"
+import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
 const USER = "11111111-1111-4111-8111-111111111111"
 const OTHER_USER = "99999999-9999-4999-8999-999999999999"
@@ -307,6 +307,92 @@ describe("CampaignSupportersPage (DOS/Give#1086 UX Wave 6C)", () => {
       expect(clearHtml).toContain('data-supporters-next-step="all_clear"')
       expect(clearHtml).toContain("Danh sách người ủng hộ đang ổn định")
       expect(clearHtml).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}/nguoi-ung-ho?status=awaiting_transfer"`)
+    })
+
+    it("makes /giai-ngan the primary CTA when refund_owed_amount > 0 is overpaid-only (zero refund_due pledges) and keeps campaign-wide title stable across filtering/paging (DOS/Give#1094)", async () => {
+      // 1. Overpaid-only: totals.refund_owed_amount > 0, but campaign-wide refund_due head count is 0
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns")
+          return { data: makeCampaign({ type: "back", status: "succeeded" }) }
+        if (call.target === "public_campaigns") return { data: makeTotals({ refund_owed_amount: 150_000 }) }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+        if (call.target === "contributions") {
+          const selectArg = op(call, "select")
+          if (selectArg?.[1] && (selectArg[1] as { head?: boolean }).head) {
+            return { count: 0 }
+          }
+          return {
+            count: 1,
+            data: [
+              makeRawRow({
+                id: CONTRIB_1,
+                reference_code: "GVOVER001",
+                status: "paid",
+                intended_amount: 500_000,
+                received_amount: 650_000,
+              }),
+            ],
+          }
+        }
+        return undefined
+      }
+
+      const overpaidHtml = await renderPage()
+      const overpaidCard =
+        overpaidHtml.match(/<section[^>]*data-supporters-next-step="refund_due"[\s\S]*?<\/section>/)?.[0] ?? ""
+      expect(overpaidCard).toContain("Cần hoàn trả 150.000 ₫ cho người ủng hộ")
+      expect(overpaidCard).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}/giai-ngan"`)
+      expect(overpaidCard).not.toContain("?status=refund_due")
+      expect(overpaidCard).not.toContain("Lọc cam kết chờ hoàn tiền")
+
+      // 2. Campaign-wide refund_due pledges exist even when current filtered/paged view has 0 refund_due rows
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ type: "back", status: "live" }) }
+        if (call.target === "public_campaigns") return { data: makeTotals({ refund_owed_amount: 400_000 }) }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+        if (call.target === "contributions") {
+          const selectArg = op(call, "select")
+          if (selectArg?.[1] && (selectArg[1] as { head?: boolean }).head) {
+            return { count: 2 }
+          }
+          return {
+            count: 1,
+            data: [makeRawRow({ id: CONTRIB_2, reference_code: "GVPAID002", status: "paid" })],
+          }
+        }
+        return undefined
+      }
+
+      const filteredHtml = await renderPage(CAMPAIGN, { status: "paid", page: "2" })
+      const filteredCard =
+        filteredHtml.match(/<section[^>]*data-supporters-next-step="refund_due"[\s\S]*?<\/section>/)?.[0] ?? ""
+      expect(filteredCard).toContain("Cần hoàn trả 400.000 ₫ cho người ủng hộ")
+      expect(filteredCard).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}/nguoi-ung-ho?status=refund_due"`)
+      expect(filteredCard).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}/giai-ngan"`)
+
+      // 3. When totals is null (non-public campaign), uses campaign-wide refund_due count rather than current-page count
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ type: "back", status: "draft" }) }
+        if (call.target === "public_campaigns") return { data: null }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+        if (call.target === "contributions") {
+          const selectArg = op(call, "select")
+          if (selectArg?.[1] && (selectArg[1] as { head?: boolean }).head) {
+            return { count: 3 }
+          }
+          return {
+            count: 1,
+            data: [makeRawRow({ id: CONTRIB_2, reference_code: "GVPAID002", status: "paid" })],
+          }
+        }
+        return undefined
+      }
+
+      const fallbackHtml = await renderPage(CAMPAIGN, { status: "paid" })
+      const fallbackCard =
+        fallbackHtml.match(/<section[^>]*data-supporters-next-step="refund_due"[\s\S]*?<\/section>/)?.[0] ?? ""
+      expect(fallbackCard).toContain("Có 3 cam kết đang chờ hoàn tiền")
+      expect(fallbackCard).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}/nguoi-ung-ho?status=refund_due"`)
     })
 
     it("uses only Give semantic tokens (zero raw Tailwind palette classes) in page.tsx", () => {

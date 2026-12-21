@@ -192,9 +192,9 @@ export default async function CampaignPosterPage({
       </nav>
 
       {/* Screen-only helper line */}
-      <p className="mt-4 max-w-[68ch] text-sm text-muted print:hidden">
-        Khổ in đang chọn: <strong className="font-semibold text-fg">{poster.sizeSpec.label}</strong>. Nhấn nút in hoặc
-        Ctrl/Cmd + P — mã QR dạng vector giữ nguyên độ nét khi in sự kiện hoặc lưu PDF.
+      <p data-poster-print-guide className="mt-4 max-w-[68ch] text-sm text-muted print:hidden">
+        Khổ in đang chọn: <strong className="font-semibold text-fg">{poster.sizeSpec.label}</strong>. Nhấn &quot;In
+        poster&quot; để in giấy A4/A5 hoặc lưu PDF — mã QR luôn sắc nét.
       </p>
 
       {/* Paper preview stage on screen; clean full-bleed sheet in print */}

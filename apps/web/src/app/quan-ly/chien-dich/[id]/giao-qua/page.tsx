@@ -227,6 +227,7 @@ export default async function FulfillmentPage({
     ? computeFulfillmentNextStep({
         campaignId: campaign.id,
         health,
+        filters: effectiveFilters,
         exportHref: fullExportHref,
         safeSlug,
       })
@@ -519,7 +520,7 @@ export default async function FulfillmentPage({
             </Callout>
           )}
 
-          <div className="space-y-6">
+          <div id="fulfillment-list" className="scroll-mt-24 space-y-6">
             {pledges.length === 0 ? (
               <EmptyState
                 level={2}
@@ -599,11 +600,13 @@ interface FulfillmentNextStep {
 function computeFulfillmentNextStep({
   campaignId,
   health,
+  filters,
   exportHref,
   safeSlug,
 }: {
   campaignId: string
   health: FulfillmentHealthSummary
+  filters: FulfillmentWorkbenchFilters
   exportHref: string
   safeSlug: string
 }): FulfillmentNextStep {
@@ -622,33 +625,49 @@ function computeFulfillmentNextStep({
     }
   }
 
+  const hasNarrowingTextOrTier = Boolean(filters.tier || filters.q)
+
   if (health.counts.issue > 0) {
+    const alreadyFiltered = filters.status === "issue" && !filters.survey && !hasNarrowingTextOrTier
     return {
       kind: "issue",
       tone: "danger",
       badgeLabel: "Cần xử lý ngay",
       title: `Có ${COUNT.format(health.counts.issue)} lượt giao quà gặp vấn đề`,
       detail: "Kiểm tra địa chỉ, liên hệ lại người ủng hộ hoặc cập nhật ghi chú xử lý cho các lượt đang có sự cố.",
-      primary: {
-        href: fulfillmentWorkbenchHref(campaignId, { status: "issue" }),
-        label: `Lọc lượt có vấn đề (${COUNT.format(health.counts.issue)})`,
-        variant: "primary",
-      },
+      primary: alreadyFiltered
+        ? {
+            href: "#fulfillment-list",
+            label: "Xem lượt có vấn đề bên dưới",
+            variant: "primary",
+          }
+        : {
+            href: fulfillmentWorkbenchHref(campaignId, { status: "issue" }),
+            label: `Lọc lượt có vấn đề (${COUNT.format(health.counts.issue)})`,
+            variant: "primary",
+          },
     }
   }
 
   if (health.surveyPublished && health.surveyMissingCount > 0) {
+    const alreadyFiltered = filters.survey === "missing" && !filters.status && !hasNarrowingTextOrTier
     return {
       kind: "survey_missing",
       tone: "warning",
       badgeLabel: "Thiếu khảo sát",
       title: `Còn ${COUNT.format(health.surveyMissingCount)} người chưa trả lời khảo sát`,
       detail: "Lọc danh sách chưa điền khảo sát để nhắc bổ sung thông tin nhận quà trước khi đóng gói.",
-      primary: {
-        href: fulfillmentWorkbenchHref(campaignId, { survey: "missing" }),
-        label: `Lọc người chưa trả lời (${COUNT.format(health.surveyMissingCount)})`,
-        variant: "primary",
-      },
+      primary: alreadyFiltered
+        ? {
+            href: "#fulfillment-list",
+            label: "Xem danh sách chưa trả lời bên dưới",
+            variant: "primary",
+          }
+        : {
+            href: fulfillmentWorkbenchHref(campaignId, { survey: "missing" }),
+            label: `Lọc người chưa trả lời (${COUNT.format(health.surveyMissingCount)})`,
+            variant: "primary",
+          },
       secondary: {
         href: `/quan-ly/chien-dich/${campaignId}/giao-qua/khao-sat`,
         label: "Quản lý khảo sát",
@@ -657,23 +676,31 @@ function computeFulfillmentNextStep({
   }
 
   if (health.counts.none > 0) {
+    const alreadyFiltered = filters.status === "none" && !filters.survey && !hasNarrowingTextOrTier
     return {
       kind: "unupdated",
       tone: "warning",
       badgeLabel: "Chưa cập nhật",
       title: `Còn ${COUNT.format(health.counts.none)} lượt chưa cập nhật tình trạng giao quà`,
       detail: "Cập nhật trạng thái chuẩn bị hoặc mã vận đơn để người ủng hộ theo dõi tiến độ giao quà.",
-      primary: {
-        href: fulfillmentWorkbenchHref(campaignId, { status: "none" }),
-        label: `Lọc lượt chưa cập nhật (${COUNT.format(health.counts.none)})`,
-        variant: "primary",
-      },
+      primary: alreadyFiltered
+        ? {
+            href: "#fulfillment-list",
+            label: "Xem lượt chưa cập nhật bên dưới",
+            variant: "primary",
+          }
+        : {
+            href: fulfillmentWorkbenchHref(campaignId, { status: "none" }),
+            label: `Lọc lượt chưa cập nhật (${COUNT.format(health.counts.none)})`,
+            variant: "primary",
+          },
     }
   }
 
   if (health.counts.pending > 0 || health.counts.in_progress > 0) {
     const targetStatus = health.counts.pending > 0 ? "pending" : "in_progress"
     const count = targetStatus === "pending" ? health.counts.pending : health.counts.in_progress
+    const alreadyFiltered = filters.status === targetStatus && !filters.survey && !hasNarrowingTextOrTier
     return {
       kind: "ready_to_ship",
       tone: "brand",
@@ -683,14 +710,20 @@ function computeFulfillmentNextStep({
           ? `Có ${COUNT.format(count)} lượt đang chờ chuẩn bị quà`
           : `Có ${COUNT.format(count)} lượt đang chuẩn bị — sẵn sàng gửi đi`,
       detail: "Mở danh sách cần đóng gói, in phiếu A4 và cập nhật mã vận đơn sau khi bàn giao đơn vị vận chuyển.",
-      primary: {
-        href: fulfillmentWorkbenchHref(campaignId, { status: targetStatus }),
-        label:
-          targetStatus === "pending"
-            ? `Lọc lượt chờ chuẩn bị (${COUNT.format(count)})`
-            : `Lọc lượt đang chuẩn bị (${COUNT.format(count)})`,
-        variant: "primary",
-      },
+      primary: alreadyFiltered
+        ? {
+            href: "#fulfillment-list",
+            label: targetStatus === "pending" ? "Xem lượt chờ chuẩn bị bên dưới" : "Xem lượt đang chuẩn bị bên dưới",
+            variant: "primary",
+          }
+        : {
+            href: fulfillmentWorkbenchHref(campaignId, { status: targetStatus }),
+            label:
+              targetStatus === "pending"
+                ? `Lọc lượt chờ chuẩn bị (${COUNT.format(count)})`
+                : `Lọc lượt đang chuẩn bị (${COUNT.format(count)})`,
+            variant: "primary",
+          },
       secondary: {
         href: packingSlipsHref(campaignId, { status: targetStatus }),
         label: "In phiếu đóng gói (A4)",
@@ -699,17 +732,24 @@ function computeFulfillmentNextStep({
   }
 
   if (health.counts.shipped > 0) {
+    const alreadyFiltered = filters.status === "shipped" && !filters.survey && !hasNarrowingTextOrTier
     return {
       kind: "shipped",
       tone: "brand",
       badgeLabel: "Đang vận chuyển",
       title: `Có ${COUNT.format(health.counts.shipped)} lượt đã gửi đi — chờ xác nhận đã giao`,
       detail: "Khi đơn hàng đã tới tay người ủng hộ, hãy chuyển sang trạng thái Đã giao để hoàn tất tiến độ.",
-      primary: {
-        href: fulfillmentWorkbenchHref(campaignId, { status: "shipped" }),
-        label: `Lọc lượt đã gửi đi (${COUNT.format(health.counts.shipped)})`,
-        variant: "primary",
-      },
+      primary: alreadyFiltered
+        ? {
+            href: "#fulfillment-list",
+            label: "Xem lượt đã gửi đi bên dưới",
+            variant: "primary",
+          }
+        : {
+            href: fulfillmentWorkbenchHref(campaignId, { status: "shipped" }),
+            label: `Lọc lượt đã gửi đi (${COUNT.format(health.counts.shipped)})`,
+            variant: "primary",
+          },
     }
   }
 
@@ -779,7 +819,7 @@ function FulfillmentNextStepCard({ nextStep }: { nextStep: FulfillmentNextStep }
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        {nextStep.primary.download ? (
+        {nextStep.primary.download || nextStep.primary.href.startsWith("#") ? (
           <a
             href={nextStep.primary.href}
             download={nextStep.primary.download}

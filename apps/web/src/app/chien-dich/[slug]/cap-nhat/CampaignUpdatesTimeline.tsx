@@ -85,12 +85,12 @@ export function CampaignUpdatesTimeline({
     <section
       id="nhat-ky-cap-nhat"
       aria-labelledby="updates-timeline-heading"
-      className="space-y-4"
+      className="space-y-3 sm:space-y-4"
       data-updates-timeline
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 id="updates-timeline-heading" className="text-h2">
+          <h2 id="updates-timeline-heading" className="text-h3 sm:text-h2">
             Nhật ký cập nhật tiến độ
           </h2>
           <Badge tone="neutral" className="tabular-nums">
@@ -183,7 +183,7 @@ export function CampaignUpdatesTimeline({
                     className="hidden sm:absolute sm:top-7 sm:-left-[31px] sm:inline-flex sm:size-3 sm:rounded sm:border-2 sm:border-bg sm:bg-primary"
                   />
 
-                  <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 sm:gap-x-4 sm:gap-y-3">
                     <div className="min-w-0 flex-1 basis-56">
                       <div className="flex flex-wrap items-center gap-2">
                         <a

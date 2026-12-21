@@ -4,39 +4,31 @@
  * (DOS/Give#675).
  */
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const VIEWER = "11111111-1111-4111-8111-111111111111"
+const OTHER_USER = "22222222-2222-4222-8222-222222222222"
 const ACCOUNT_ID = "bbbbbbbb-0000-4000-8000-000000000001"
 const BATCH_ID = "cccccccc-0000-4000-8000-000000000001"
 
-vi.mock("next/navigation", () => ({
-  notFound: vi.fn(),
-  redirect: vi.fn(),
-  usePathname: () => `/quan-ly/sao-ke/${BATCH_ID}`,
-}))
-vi.mock("@/lib/auth/session", () => ({
-  requireSession: vi.fn(async () => ({ user: { id: VIEWER, email: null, name: null }, accessToken: "token" })),
-}))
-vi.mock("@/lib/supabase", () => ({ dbAs: vi.fn(() => ({})) }))
-vi.mock("@/lib/campaigns", async (original) => ({
-  ...(await original<typeof import("@/lib/campaigns")>()),
-  isStaff: vi.fn(async () => false),
-}))
-vi.mock("@/lib/receiving-accounts", async (original) => ({
-  ...(await original<typeof import("@/lib/receiving-accounts")>()),
-  getAccount: vi.fn(async () => ({
+const notFoundMock = vi.hoisted(() =>
+  vi.fn(() => {
+    throw new Error("NEXT_NOT_FOUND")
+  })
+)
+const isStaffMock = vi.hoisted(() => vi.fn(async () => false))
+const getAccountMock = vi.hoisted(() =>
+  vi.fn(async () => ({
     id: ACCOUNT_ID,
     owner_user_id: VIEWER,
     bank_bin: "970407",
     account_number: "19000000000001",
     account_name: "NGUYEN VAN A",
     verification_status: "verified",
-  })),
-}))
-vi.mock("@/lib/statement-import", async (original) => ({
-  ...(await original<typeof import("@/lib/statement-import")>()),
-  getBatch: vi.fn(async () => ({
+  }))
+)
+const getBatchMock = vi.hoisted(() =>
+  vi.fn(async () => ({
     id: BATCH_ID,
     receiving_account_id: ACCOUNT_ID,
     batch_no: 4,
@@ -46,11 +38,10 @@ vi.mock("@/lib/statement-import", async (original) => ({
     row_count: 1,
     staged_at: "2026-12-01T08:00:00.000Z",
     imported_at: "2026-12-01T08:01:00.000Z",
-  })),
-}))
-vi.mock("@/lib/statement-batches-workbench", async (original) => ({
-  ...(await original<typeof import("@/lib/statement-batches-workbench")>()),
-  loadBatchKpiSummary: vi.fn(async () => ({
+  }))
+)
+const loadBatchKpiSummaryMock = vi.hoisted(() =>
+  vi.fn(async () => ({
     totalRows: 1,
     inCount: 1,
     inAmountVnd: 500000,
@@ -67,7 +58,33 @@ vi.mock("@/lib/statement-batches-workbench", async (original) => ({
     readyCount: 0,
     statusCounts: { imported: 1, ambiguous: 0, duplicate: 0, not_a_transaction: 0, ready: 0 },
     isTruncated: false,
-  })),
+  }))
+)
+
+vi.mock("next/navigation", () => ({
+  notFound: notFoundMock,
+  redirect: vi.fn(),
+  usePathname: () => `/quan-ly/sao-ke/${BATCH_ID}`,
+}))
+vi.mock("@/lib/auth/session", () => ({
+  requireSession: vi.fn(async () => ({ user: { id: VIEWER, email: null, name: null }, accessToken: "token" })),
+}))
+vi.mock("@/lib/supabase", () => ({ dbAs: vi.fn(() => ({})) }))
+vi.mock("@/lib/campaigns", async (original) => ({
+  ...(await original<typeof import("@/lib/campaigns")>()),
+  isStaff: isStaffMock,
+}))
+vi.mock("@/lib/receiving-accounts", async (original) => ({
+  ...(await original<typeof import("@/lib/receiving-accounts")>()),
+  getAccount: getAccountMock,
+}))
+vi.mock("@/lib/statement-import", async (original) => ({
+  ...(await original<typeof import("@/lib/statement-import")>()),
+  getBatch: getBatchMock,
+}))
+vi.mock("@/lib/statement-batches-workbench", async (original) => ({
+  ...(await original<typeof import("@/lib/statement-batches-workbench")>()),
+  loadBatchKpiSummary: loadBatchKpiSummaryMock,
   listBatchRowsPage: vi.fn(async () => ({
     rows: [
       {
@@ -99,6 +116,48 @@ vi.mock("@/lib/statement-batches-workbench", async (original) => ({
 
 const { default: BatchPage } = await import("./page")
 
+beforeEach(() => {
+  notFoundMock.mockClear()
+  isStaffMock.mockReset().mockResolvedValue(false)
+  getAccountMock.mockReset().mockResolvedValue({
+    id: ACCOUNT_ID,
+    owner_user_id: VIEWER,
+    bank_bin: "970407",
+    account_number: "19000000000001",
+    account_name: "NGUYEN VAN A",
+    verification_status: "verified",
+  })
+  getBatchMock.mockReset().mockResolvedValue({
+    id: BATCH_ID,
+    receiving_account_id: ACCOUNT_ID,
+    batch_no: 4,
+    parser: "tcb-business",
+    period_from: "2026-11-01",
+    period_to: "2026-11-30",
+    row_count: 1,
+    staged_at: "2026-12-01T08:00:00.000Z",
+    imported_at: "2026-12-01T08:01:00.000Z",
+  })
+  loadBatchKpiSummaryMock.mockReset().mockResolvedValue({
+    totalRows: 1,
+    inCount: 1,
+    inAmountVnd: 500000,
+    outCount: 0,
+    outAmountVnd: 0,
+    netAmountVnd: 500000,
+    importedCount: 1,
+    importedInVnd: 500000,
+    importedOutVnd: 0,
+    ambiguousCount: 0,
+    ambiguousAmountVnd: 0,
+    duplicateCount: 0,
+    notATransactionCount: 0,
+    readyCount: 0,
+    statusCounts: { imported: 1, ambiguous: 0, duplicate: 0, not_a_transaction: 0, ready: 0 },
+    isTruncated: false,
+  })
+})
+
 describe("Statement BatchPage responsive rows table (DOS/Give#675)", () => {
   it("renders batch transaction rows inside an accessible Table region with tabular-nums amount & balance", async () => {
     const html = renderToStaticMarkup(await BatchPage({ params: Promise.resolve({ batchId: BATCH_ID }) }))
@@ -124,5 +183,78 @@ describe("Statement BatchPage responsive rows table (DOS/Give#675)", () => {
     expect(cells[2]!.className).toContain("tabular-nums")
     expect(cells[4]!.className).toContain("text-right")
     expect(cells[4]!.className).toContain("tabular-nums")
+  })
+})
+
+describe("Statement BatchPage UX Wave 7D plain-Vietnamese outcome card & humanized parser (DOS/Give#1098)", () => {
+  it("renders plain-Vietnamese 'Đã vào sổ cái' outcome card, humanizes batch.parser into InfoTip, and uses gap-x-2 gap-y-4 on wrapped filter chips", async () => {
+    const html = renderToStaticMarkup(await BatchPage({ params: Promise.resolve({ batchId: BATCH_ID }) }))
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    const outcome = doc.querySelector<HTMLElement>('[data-batch-outcome-card="imported"]')
+    expect(outcome).not.toBeNull()
+    expect(outcome!.textContent).toContain("Đã vào sổ cái")
+    expect(outcome!.textContent).toContain("Bước tiếp theo")
+
+    // Humanized parser label inline; raw parser ID tucked inside InfoTip popover.
+    expect(html).toContain("Techcombank")
+    const infotipPopover = doc.querySelector<HTMLElement>('[data-slot="infotip-popover"]')
+    expect(infotipPopover).not.toBeNull()
+    expect(infotipPopover!.textContent).toContain("tcb-business")
+
+    // Wrapped TagLink filter groups keep non-overlapping 44px touch spacing on mobile.
+    const statusFilterGroup = doc.querySelector<HTMLElement>('[aria-label="Lọc nhanh theo trạng thái dòng"]')
+    expect(statusFilterGroup?.className).toContain("gap-x-2")
+    expect(statusFilterGroup?.className).toContain("gap-y-4")
+
+    // CSV audit export link preserved.
+    expect(html).toContain("Tải CSV kiểm toán")
+    expect(html).toContain(`/quan-ly/sao-ke/${BATCH_ID}/export`)
+  })
+
+  it("renders 'Chờ đội ngũ Give đối chiếu' outcome card and shows /admin/statements only to finance staff", async () => {
+    loadBatchKpiSummaryMock.mockResolvedValue({
+      totalRows: 3,
+      inCount: 3,
+      inAmountVnd: 1500000,
+      outCount: 0,
+      outAmountVnd: 0,
+      netAmountVnd: 1500000,
+      importedCount: 2,
+      importedInVnd: 1000000,
+      importedOutVnd: 0,
+      ambiguousCount: 1,
+      ambiguousAmountVnd: 500000,
+      duplicateCount: 0,
+      notATransactionCount: 0,
+      readyCount: 0,
+      statusCounts: { imported: 2, ambiguous: 1, duplicate: 0, not_a_transaction: 0, ready: 0 },
+      isTruncated: false,
+    })
+
+    const ownerHtml = renderToStaticMarkup(await BatchPage({ params: Promise.resolve({ batchId: BATCH_ID }) }))
+    expect(ownerHtml).toContain('data-batch-outcome-card="waiting"')
+    expect(ownerHtml).toContain("Chờ đội ngũ Give đối chiếu")
+    expect(ownerHtml).not.toContain("/admin/statements")
+
+    isStaffMock.mockResolvedValue(true)
+    const staffHtml = renderToStaticMarkup(await BatchPage({ params: Promise.resolve({ batchId: BATCH_ID }) }))
+    expect(staffHtml).toContain('data-batch-outcome-card="waiting"')
+    expect(staffHtml).toContain("/admin/statements")
+  })
+
+  it("enforces owner/staff RBAC fail-closed with notFound() for non-owners who are not finance staff", async () => {
+    getAccountMock.mockResolvedValue({
+      id: ACCOUNT_ID,
+      owner_user_id: OTHER_USER,
+      bank_bin: "970407",
+      account_number: "19000000000001",
+      account_name: "OTHER USER",
+      verification_status: "verified",
+    })
+    isStaffMock.mockResolvedValue(false)
+
+    await expect(BatchPage({ params: Promise.resolve({ batchId: BATCH_ID }) })).rejects.toThrow("NEXT_NOT_FOUND")
+    expect(notFoundMock).toHaveBeenCalledTimes(1)
   })
 })

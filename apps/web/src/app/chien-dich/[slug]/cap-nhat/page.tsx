@@ -5,9 +5,9 @@ import { cache } from "react"
 
 import { StatusBadge, TypeBadge } from "@/components/badges"
 import { ProgressBar } from "@/components/ProgressBar"
-import { Badge } from "@/components/ui/Badge"
+import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
-import { CheckBadgeIcon, LedgerIcon, ShieldIcon } from "@/components/ui/icons"
+import { CheckBadgeIcon, CheckIcon, ChevronDownIcon, FlagIcon, LedgerIcon, ShieldIcon } from "@/components/ui/icons"
 import { siteOrigin } from "@/lib/auth/origin"
 import { getSession } from "@/lib/auth/session"
 import {
@@ -18,6 +18,7 @@ import {
   isValidCampaignSlug,
   parseUpdatesHubFilters,
   TYPE_BREADCRUMB_NAMES,
+  type MilestoneExecutionState,
 } from "@/lib/campaign-updates-hub"
 import {
   discoveryHref,
@@ -41,6 +42,15 @@ import { CampaignUpdatesTimeline } from "./CampaignUpdatesTimeline"
 import { MilestoneExecutionTracker } from "./MilestoneExecutionTracker"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
+
+const MOBILE_MILESTONE_BADGE: Record<MilestoneExecutionState, { label: string; tone: BadgeTone } | null> = {
+  disbursed: { label: "Đã giải ngân", tone: "brand" },
+  reached: { label: "Đã đạt mốc", tone: "brand" },
+  in_progress: { label: "Mốc kế tiếp", tone: "info" },
+  upcoming: { label: "Chưa đạt", tone: "neutral" },
+  prelaunch: null,
+  unavailable: null,
+}
 
 /**
  * Loads a publicly visible campaign (live/ended or opted-in future pre-launch)
@@ -153,13 +163,13 @@ export default async function CampaignUpdatesHubPage({
   const { money, links, counts } = model
 
   return (
-    <div className="container-page pt-6 pb-16 sm:pt-8 lg:pb-24" data-campaign-updates-hub>
+    <div className="container-page pt-4 pb-16 sm:pt-8 lg:pb-24" data-campaign-updates-hub>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(collectionJsonLd) }} />
 
       {/* Breadcrumbs */}
       <nav aria-label="Đường dẫn" className="text-sm text-muted">
-        <ol className="flex flex-wrap items-center gap-2">
+        <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 sm:gap-2">
           <li>
             <Link href="/chien-dich" className="hover:text-fg hover:underline">
               Khám phá
@@ -173,8 +183,10 @@ export default async function CampaignUpdatesHubPage({
           </li>
           {model.category && (
             <>
-              <li aria-hidden>/</li>
-              <li>
+              <li aria-hidden className="hidden sm:list-item">
+                /
+              </li>
+              <li className="hidden sm:list-item">
                 <Link
                   href={discoveryHref({ type: model.type, category: model.category.slug })}
                   className="hover:text-fg hover:underline"
@@ -185,7 +197,7 @@ export default async function CampaignUpdatesHubPage({
             </>
           )}
           <li aria-hidden>/</li>
-          <li className="min-w-0 truncate">
+          <li className="max-w-[14rem] min-w-0 truncate sm:max-w-none">
             <Link href={links.campaignPath} className="hover:text-fg hover:underline">
               {model.title}
             </Link>
@@ -198,17 +210,19 @@ export default async function CampaignUpdatesHubPage({
       </nav>
 
       {/* Header & Campaign Navigation */}
-      <header className="mt-5 space-y-4 border-b border-border pb-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
+      <header className="mt-3 space-y-3 border-b border-border pb-4 sm:mt-5 sm:space-y-4 sm:pb-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <TypeBadge type={model.type} size="md" />
             {model.isPrelaunch ? <Badge tone="info">Sắp ra mắt</Badge> : <StatusBadge status={model.status} />}
             {counts.latestPublishedAtText && (
-              <span className="text-sm text-muted">Cập nhật gần nhất: {counts.latestPublishedAtText}</span>
+              <span className="hidden text-sm text-muted sm:inline">
+                Cập nhật gần nhất: {counts.latestPublishedAtText}
+              </span>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2" data-hub-nav-actions>
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2" data-hub-nav-actions>
             <Link href={links.campaignPath} className={buttonClass({ variant: "secondary", size: "sm" })}>
               ← Trang chiến dịch
             </Link>
@@ -228,13 +242,19 @@ export default async function CampaignUpdatesHubPage({
         </div>
 
         <div>
-          <p className="text-sm font-medium text-muted">Hành trình, lộ trình mốc &amp; nhật ký cập nhật</p>
-          <h1 className="mt-1 text-h1-phone tracking-tight break-words sm:text-h1">{model.title}</h1>
-          {model.summary && <p className="mt-2 max-w-[68ch] text-fg">{model.summary}</p>}
+          <p className="hidden text-sm font-medium text-muted sm:block">
+            Hành trình, lộ trình mốc &amp; nhật ký cập nhật
+          </p>
+          <h1 className="text-h1-phone tracking-tight break-words sm:mt-1 sm:text-h1">{model.title}</h1>
+          {model.summary && (
+            <p className="mt-1.5 line-clamp-2 max-w-[68ch] text-sm text-fg sm:mt-2 sm:line-clamp-none sm:text-base">
+              {model.summary}
+            </p>
+          )}
         </div>
 
         {(model.organizer || model.beneficiaryName) && (
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm sm:gap-x-6 sm:gap-y-2">
             {model.organizer && (
               <div className="flex items-center gap-2">
                 {model.organizer.initial && (
@@ -280,7 +300,7 @@ export default async function CampaignUpdatesHubPage({
         <section
           aria-label="Thông tin giai đoạn sắp ra mắt"
           data-prelaunch-banner
-          className="mt-6 rounded-md bg-surface p-4 text-sm text-fg sm:p-5"
+          className="mt-4 rounded-md bg-surface p-3.5 text-sm text-fg sm:mt-6 sm:p-5"
         >
           <p className="font-semibold text-fg">Chiến dịch sắp mở gây quỹ</p>
           <p className="mt-1 max-w-[68ch] text-muted">
@@ -294,16 +314,20 @@ export default async function CampaignUpdatesHubPage({
           </p>
         </section>
       ) : money.showMoneyProgress && money.raisedVnd !== null && money.goalProgressPercent !== null ? (
-        <section aria-label="Tóm tắt tiến độ chiến dịch" data-money-summary-strip className="mt-6 card p-4 sm:p-6">
-          <div className="space-y-4">
+        <section
+          aria-label="Tóm tắt tiến độ chiến dịch"
+          data-money-summary-strip
+          className="mt-4 card p-3.5 sm:mt-6 sm:p-6"
+        >
+          <div className="space-y-3 sm:space-y-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>
                 <p className="text-sm text-muted">
                   {model.type === "back" ? "Tổng cam kết hiện tại" : "Đã gây quỹ (từ sao kê công khai)"}
                 </p>
-                <p className="mt-0.5 text-h2 text-fg tabular-nums">
+                <p className="mt-0.5 text-h3 text-fg tabular-nums sm:text-h2">
                   {formatVnd(money.raisedVnd)}{" "}
-                  <span className="text-base font-normal text-muted">/ {formatVnd(money.goalAmount)}</span>
+                  <span className="text-sm font-normal text-muted sm:text-base">/ {formatVnd(money.goalAmount)}</span>
                 </p>
               </div>
               <Badge tone="brand" size="md" className="tabular-nums">
@@ -313,7 +337,7 @@ export default async function CampaignUpdatesHubPage({
 
             <ProgressBar percent={money.goalProgressPercent} label="Tiến độ gây quỹ của chiến dịch" />
 
-            <dl className="grid grid-cols-2 gap-4 pt-1 sm:grid-cols-4">
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-2 pt-0.5 sm:grid-cols-4 sm:gap-4 sm:pt-1">
               <div>
                 <dt className="text-xs font-medium text-muted">
                   {model.type === "back" ? "Người đồng hành" : "Người ủng hộ"}
@@ -346,7 +370,7 @@ export default async function CampaignUpdatesHubPage({
             </dl>
 
             {(money.lastStatementAtText || money.evidenceCount !== null) && (
-              <p className="border-t border-border pt-3 text-xs text-muted">
+              <p className="border-t border-border pt-2.5 text-xs text-muted sm:pt-3">
                 {money.lastStatementAtText && <>Sao kê cập nhật tới ngày {money.lastStatementAtText}</>}
                 {money.lastStatementAtText && money.evidenceCount !== null && " · "}
                 {money.evidenceCount !== null && <>{COUNT.format(money.evidenceCount)} chứng từ công khai</>}
@@ -357,7 +381,7 @@ export default async function CampaignUpdatesHubPage({
       ) : null}
 
       {/* Main Content: Updates Timeline + Milestone Roadmap */}
-      <div className="mt-8 grid gap-8 lg:grid-cols-12 lg:items-start">
+      <div className="mt-5 grid gap-6 sm:mt-8 lg:grid-cols-12 lg:items-start lg:gap-8">
         <div className="min-w-0 lg:col-span-7">
           <CampaignUpdatesTimeline
             slug={model.slug}
@@ -374,12 +398,154 @@ export default async function CampaignUpdatesHubPage({
         </div>
 
         <aside className="min-w-0 lg:sticky lg:top-24 lg:col-span-5">
-          <MilestoneExecutionTracker
-            milestones={model.milestones}
-            summary={model.roadmapSummary}
-            money={model.money}
-            statementPath={links.statementPath}
-          />
+          {model.milestones.length > 0 ? (
+            <>
+              {/* Mobile (< lg): collapse milestone roadmap behind a native <details> summary toggle so latest updates stay front and center. */}
+              <details data-mobile-milestone-roadmap className="group card lg:hidden">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 p-4 [&::-webkit-details-marker]:hidden">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <FlagIcon width={18} height={18} className="shrink-0 text-primary" />
+                    <span className="font-semibold text-fg">Lộ trình các mốc mục tiêu</span>
+                    <Badge tone="neutral" className="tabular-nums">
+                      {COUNT.format(model.milestones.length)} mốc
+                    </Badge>
+                    {money.showMoneyProgress && model.roadmapSummary.reachedCount !== null && (
+                      <Badge
+                        tone={model.roadmapSummary.reachedCount === model.roadmapSummary.totalCount ? "brand" : "info"}
+                        className="tabular-nums"
+                      >
+                        Đã đạt {COUNT.format(model.roadmapSummary.reachedCount)}/
+                        {COUNT.format(model.roadmapSummary.totalCount)}
+                      </Badge>
+                    )}
+                  </div>
+                  <ChevronDownIcon
+                    width={18}
+                    height={18}
+                    className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+                  />
+                </summary>
+
+                <div className="space-y-3 border-t border-border px-4 pt-3 pb-4">
+                  <p className="text-sm text-muted">
+                    Tiến độ mở khóa từng mốc được tính trực tiếp từ tổng thu công khai trên sao kê.
+                  </p>
+
+                  {money.status === "prelaunch" && (
+                    <p role="note" className="rounded-md bg-surface p-3 text-sm text-muted">
+                      Chiến dịch đang ở giai đoạn sắp ra mắt — tiến độ mở khóa theo số tiền và lịch sử giải ngân từng
+                      mốc sẽ hiển thị ngay khi mở gây quỹ.
+                    </p>
+                  )}
+
+                  {money.status === "unavailable" && (
+                    <p role="note" className="rounded-md bg-surface p-3 text-sm text-muted">
+                      Chưa tải được tổng thu chi công khai lúc này nên tạm ẩn thanh tiến độ theo từng mốc thay vì hiển
+                      thị số liệu chưa đầy đủ.
+                    </p>
+                  )}
+
+                  {money.status === "non_vnd" && (
+                    <p role="note" className="rounded-md bg-surface p-3 text-sm text-muted">
+                      Chiến dịch dùng đơn vị tiền tệ <span className="font-semibold text-fg">{money.asset}</span> (không
+                      phải VND), nên thanh tiến độ quy đổi VND được ẩn để đảm bảo tính chính xác.
+                    </p>
+                  )}
+
+                  <ol className="divide-y divide-border">
+                    {model.milestones.map((milestone) => {
+                      const badge = MOBILE_MILESTONE_BADGE[milestone.executionState]
+                      const isComplete = milestone.reached
+                      const targetLabel = milestone.isVnd
+                        ? formatVnd(milestone.targetAmount)
+                        : `${COUNT.format(milestone.targetAmount)} ${milestone.asset}`
+                      return (
+                        <li key={milestone.id} className="py-3 first:pt-0 last:pb-0">
+                          <div className="flex items-start gap-2.5">
+                            <span
+                              className={
+                                isComplete
+                                  ? "mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded bg-primary text-xs font-bold text-primary-fg"
+                                  : "mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded bg-surface text-xs font-bold text-muted tabular-nums ring-1 ring-border"
+                              }
+                              aria-hidden
+                            >
+                              {isComplete ? <CheckIcon width={14} height={14} /> : milestone.stepNumber}
+                            </span>
+                            <div className="min-w-0 flex-1 space-y-1.5">
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                  <span className="font-semibold break-words text-fg">{milestone.title}</span>
+                                  {badge && <Badge tone={badge.tone}>{badge.label}</Badge>}
+                                </div>
+                                <span className="text-sm font-semibold text-fg tabular-nums">{targetLabel}</span>
+                              </div>
+                              {milestone.description && (
+                                <p className="text-sm break-words whitespace-pre-line text-muted">
+                                  {milestone.description}
+                                </p>
+                              )}
+                              {money.showMoneyProgress && milestone.fundingPercent !== null && (
+                                <div className="space-y-1 pt-0.5">
+                                  <ProgressBar
+                                    percent={milestone.fundingPercent}
+                                    size="sm"
+                                    label={`Tiến độ mở khóa mốc ${milestone.title}`}
+                                  />
+                                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted tabular-nums">
+                                    <span className="font-medium text-fg">
+                                      {milestone.fundingPercent}% mục tiêu mốc
+                                    </span>
+                                    {milestone.reached ? (
+                                      <span className="text-primary">Đã đạt ngưỡng mở khóa</span>
+                                    ) : milestone.remainingToUnlockVnd !== null ? (
+                                      <span>Còn thiếu {formatVnd(milestone.remainingToUnlockVnd)}</span>
+                                    ) : null}
+                                  </div>
+                                </div>
+                              )}
+                              {milestone.reached && milestone.unlockNote && (
+                                <p className="rounded bg-surface px-2.5 py-1.5 text-sm break-words whitespace-pre-line text-fg">
+                                  <span className="font-medium">Khi đạt mốc: </span>
+                                  {milestone.unlockNote}
+                                </p>
+                              )}
+                              {money.showMoneyProgress &&
+                                milestone.disbursementCount !== null &&
+                                milestone.disbursementCount > 0 &&
+                                milestone.disbursedVnd !== null && (
+                                  <p className="text-xs text-muted tabular-nums">
+                                    Đã giải ngân{" "}
+                                    <span className="font-semibold text-fg">{formatVnd(milestone.disbursedVnd)}</span> ·{" "}
+                                    {COUNT.format(milestone.disbursementCount)} khoản chi
+                                  </p>
+                                )}
+                            </div>
+                          </div>
+                        </li>
+                      )
+                    })}
+                  </ol>
+                </div>
+              </details>
+
+              <div className="hidden lg:block">
+                <MilestoneExecutionTracker
+                  milestones={model.milestones}
+                  summary={model.roadmapSummary}
+                  money={model.money}
+                  statementPath={links.statementPath}
+                />
+              </div>
+            </>
+          ) : (
+            <MilestoneExecutionTracker
+              milestones={model.milestones}
+              summary={model.roadmapSummary}
+              money={model.money}
+              statementPath={links.statementPath}
+            />
+          )}
         </aside>
       </div>
     </div>

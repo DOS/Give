@@ -109,4 +109,40 @@ describe("OpenLedgerSection responsive category table (DOS/Give#675)", () => {
       expect(cell.className).toContain("tabular-nums")
     }
   })
+
+  it("preserves CSV/JSON open-data downloads and moves raw JSON auditor guidance into InfoTip (DOS/Give#1096)", () => {
+    const html = renderToStaticMarkup(createElement(OpenLedgerSection, { ledger: SAMPLE_LEDGER }))
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    const csvLink = doc.querySelector<HTMLAnchorElement>('a[data-open-ledger-download="csv"]')
+    const jsonLink = doc.querySelector<HTMLAnchorElement>('a[data-open-ledger-download="json"]')
+    expect(csvLink?.getAttribute("href")).toBe("/minh-bach/export")
+    expect(csvLink?.hasAttribute("download")).toBe(true)
+    expect(jsonLink?.getAttribute("href")).toBe("/minh-bach/ledger.json")
+    expect(jsonLink?.getAttribute("rel")).toBe("noopener noreferrer")
+
+    const introParagraph = doc.querySelector("section#du-lieu-mo p")?.textContent ?? ""
+    expect(introParagraph).not.toContain("JSON")
+
+    const jsonInfoPopover = doc.querySelector("#open-ledger-json-info")
+    expect(jsonInfoPopover?.getAttribute("data-slot")).toBe("infotip-popover")
+    expect(jsonInfoPopover?.textContent).toContain("Dữ liệu JSON")
+    expect(jsonInfoPopover?.textContent).toContain("kiểm toán viên")
+
+    const trigger = doc.querySelector('[data-slot="infotip-trigger"]')
+    expect((trigger?.getAttribute("aria-label") ?? "").length).toBeGreaterThan(10)
+    expect(doc.body.textContent ?? "").not.toMatch(/\bNAPAS\b|DOSafe/i)
+
+    // Unavailable state fails cleanly without fabricating 0 ₫ while keeping download links
+    const unavailableHtml = renderToStaticMarkup(createElement(OpenLedgerSection, { ledger: null }))
+    const unavailableDoc = new DOMParser().parseFromString(unavailableHtml, "text/html")
+    expect(unavailableDoc.querySelector('[data-open-ledger="unavailable"]')).not.toBeNull()
+    expect(unavailableDoc.querySelector("[data-open-ledger-unavailable]")).not.toBeNull()
+    expect(unavailableDoc.querySelector('a[data-open-ledger-download="csv"]')?.getAttribute("href")).toBe(
+      "/minh-bach/export"
+    )
+    expect(unavailableDoc.querySelector('a[data-open-ledger-download="json"]')?.getAttribute("href")).toBe(
+      "/minh-bach/ledger.json"
+    )
+  })
 })

@@ -4,6 +4,7 @@ import type { ReactNode } from "react"
 
 import { buttonClass } from "@/components/ui/Button"
 import { CodeIcon, DownloadIcon, HeartIcon, SparkIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import { discoveryHref } from "@/lib/campaigns"
 import { formatDateTime, formatVnd } from "@/lib/format"
@@ -47,12 +48,22 @@ export function OpenLedgerSection({ ledger }: { ledger: OpenTransparencyLedger |
     >
       <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
-          <h2 id="du-lieu-mo-heading" className="text-h2">
-            Cổng dữ liệu minh bạch mở
-          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id="du-lieu-mo-heading" className="text-h2 text-balance">
+              Cổng dữ liệu minh bạch mở
+            </h2>
+            <InfoTip
+              id="open-ledger-json-info"
+              label="Giải thích tải sổ cái CSV và dữ liệu JSON cho kiểm toán và báo chí"
+            >
+              Tệp CSV mở trực tiếp bằng Excel hoặc Google Sheets để tự cộng lại tổng thu — chi. Liên kết Dữ liệu JSON
+              cung cấp bản chụp có cấu trúc dành cho nhà báo, kiểm toán viên và công cụ phân tích độc lập, không chứa
+              thông tin cá nhân hay số tài khoản ngân hàng.
+            </InfoTip>
+          </div>
           <p className="mt-2 max-w-[68ch] text-muted">
-            Toàn bộ thống kê theo hình thức gây quỹ và danh mục được tổng hợp trực tiếp từ sổ cái công khai. Tải tệp CSV
-            hoặc bản chụp JSON để tự kiểm chứng bằng Excel, Google Sheets hoặc công cụ phân tích độc lập.
+            Toàn bộ thống kê theo hình thức gây quỹ và danh mục được tổng hợp trực tiếp từ sổ cái công khai để ai cũng
+            có thể tải về và tự đối chiếu.
           </p>
         </div>
 

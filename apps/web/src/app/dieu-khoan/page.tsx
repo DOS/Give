@@ -2,8 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 
 import { Badge } from "@/components/ui/Badge"
-import { Callout } from "@/components/ui/Callout"
-import { LedgerIcon } from "@/components/ui/icons"
+import { CheckIcon, LedgerIcon } from "@/components/ui/icons"
 import { siteOrigin } from "@/lib/auth/origin"
 import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
 import { safeJsonLd } from "@/lib/jsonld"
@@ -43,6 +42,25 @@ export const metadata: Metadata = {
   },
 }
 
+const SUMMARY_POINTS = [
+  {
+    title: "Give không giữ tiền",
+    body: "Tiền ủng hộ chuyển trực tiếp từ ngân hàng của bạn tới tài khoản ngân hàng riêng của đơn vị tổ chức; Give không phải tổ chức tín dụng hay trung gian thanh toán.",
+  },
+  {
+    title: "Trách nhiệm của người tổ chức",
+    body: "Phải dùng một tài khoản ngân hàng tách bạch cho mỗi chiến dịch, cập nhật sao kê trung thực kèm chứng từ giải ngân và tự chịu trách nhiệm tuân thủ Nghị định 93/2021/NĐ-CP.",
+  },
+  {
+    title: "Quyền và lưu ý của người ủng hộ",
+    body: "Chủ động đối chiếu tên chủ tài khoản, số tài khoản trước khi chuyển; có quyền theo dõi sao kê thực nhận và báo cáo bất thường. Với dự án sáng tạo, bạn chỉ chuyển tiền khi dự án đạt đủ 100% mục tiêu.",
+  },
+  {
+    title: "Kiểm duyệt và xử lý vi phạm",
+    body: "Give có quyền tạm dừng chiến dịch nếu phát hiện dấu hiệu gian lận hoặc chậm giải trình; mọi tranh chấp được giải quyết theo pháp luật Việt Nam.",
+  },
+] as const
+
 const TOC_ITEMS = [
   { id: "vai-tro-phap-ly", label: "1. Vai trò pháp lý của Give (nền tảng công nghệ không giữ tiền)" },
   { id: "don-vi-to-chuc", label: "2. Quyền và nghĩa vụ của Đơn vị tổ chức chiến dịch" },
@@ -52,7 +70,7 @@ const TOC_ITEMS = [
 ] as const
 
 /**
- * Canonical Vietnamese Terms of Service page (`/dieu-khoan`, DOS/Give#544).
+ * Canonical Vietnamese Terms of Service page (`/dieu-khoan`, DOS/Give#544, #1095).
  *
  * Strictly adheres to DESIGN.md:
  * - Single `container-page`, readable `max-w-[68ch]` legal prose, vertical rhythm 64px/96px.
@@ -106,15 +124,27 @@ export default function TermsPage() {
               {TERMS_VERSION} · Áp dụng theo pháp luật Việt Nam
             </p>
 
-            <Callout tone="info" title="Điểm cốt lõi cần nắm trước khi sử dụng" className="mt-8 max-w-[68ch]">
-              <p className="text-sm text-fg">
-                Give.vn là nền tảng công nghệ hỗ trợ công khai và đối soát sao kê ngân hàng. Give{" "}
-                <strong className="font-semibold">
-                  không phải là tổ chức tín dụng, không phải tổ chức trung gian thanh toán
-                </strong>{" "}
-                và không bao giờ thu hộ hay giữ tiền của bất kỳ chiến dịch nào.
-              </p>
-            </Callout>
+            <section
+              aria-labelledby="tom-tat-dieu-khoan-heading"
+              data-terms-summary="true"
+              className="mt-8 max-w-[68ch] rounded-md bg-surface p-6"
+            >
+              <h2 id="tom-tat-dieu-khoan-heading" className="text-h3 text-balance">
+                Tóm tắt dễ hiểu trong 30 giây
+              </h2>
+              <ul className="mt-4 space-y-3 text-sm text-fg">
+                {SUMMARY_POINTS.map((point) => (
+                  <li key={point.title} className="flex items-start gap-3">
+                    <span className="mt-0.5 shrink-0 text-primary">
+                      <CheckIcon width={16} height={16} />
+                    </span>
+                    <span className="min-w-0">
+                      <strong className="font-semibold">{point.title}:</strong> {point.body}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
           </div>
         </div>
       </section>

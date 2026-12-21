@@ -13,7 +13,7 @@ const RAW_PALETTE_REGEX =
 const LEGACY_EN_ROUTES = new Set(["/about", "/terms", "/privacy", "/contact", "/campaigns", "/demo", "/transparency"])
 
 const FORBIDDEN_JARGON_REGEX =
-  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage)\b|Canvas 2D|window\.print\(\)|Row-Level Security|EXIF\/GPS|POST \/api\/|\[(?:slug|id)\]/i
+  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|NEXT_PUBLIC_GA_MEASUREMENT_ID|anonymize_ip|allow_ad_personalization_signals|NAPAS|DOSafe|HttpOnly|WebP)\b|DOS\s*Claw|bộ hướng dẫn cục bộ tất định|DOS\.Me OAuth 2\.1|OAuth 2\.1|query string|Canvas 2D|window\.print\(\)|Row-Level Security|EXIF\/GPS|POST \/api\/|\[(?:slug|id)\]/i
 
 function renderTermsPage() {
   const html = renderToStaticMarkup(createElement(TermsPage)).replace(/\u00a0/g, " ")
@@ -21,7 +21,7 @@ function renderTermsPage() {
   return { html, doc }
 }
 
-describe("TermsPage (/dieu-khoan, DOS/Give#544)", () => {
+describe("TermsPage (/dieu-khoan, DOS/Give#544, #1095)", () => {
   it("exports canonical and OpenGraph metadata in Vietnamese", () => {
     expect(metadata.title).toBe("Điều khoản sử dụng")
     expect(metadata.description).toContain("không giữ tiền")
@@ -46,6 +46,24 @@ describe("TermsPage (/dieu-khoan, DOS/Give#544)", () => {
       card: "summary_large_image",
       images: ["/opengraph-image"],
     })
+  })
+
+  it("opens with a scannable 30-second plain-Vietnamese summary card before the 5 legal sections", () => {
+    const { doc } = renderTermsPage()
+    const summary = doc.querySelector('[data-terms-summary="true"]')
+    expect(summary).not.toBeNull()
+    expect(summary?.textContent).toContain("Tóm tắt dễ hiểu trong 30 giây")
+
+    const summaryItems = summary?.querySelectorAll("li") ?? []
+    expect(summaryItems.length).toBeGreaterThanOrEqual(3)
+    expect(summaryItems.length).toBeLessThanOrEqual(4)
+    expect(summary?.textContent).toContain("Give không giữ tiền")
+    expect(summary?.textContent).toContain("Trách nhiệm của người tổ chức")
+    expect(summary?.textContent).toContain("Quyền và lưu ý của người ủng hộ")
+    expect(summary?.textContent).toContain("Nghị định 93/2021/NĐ-CP")
+
+    const firstSection = doc.getElementById("vai-tro-phap-ly")!
+    expect(summary!.compareDocumentPosition(firstSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it("renders effective date, 5 TOC anchor links matching section IDs, and required Vietnamese legal clauses", () => {
@@ -128,7 +146,7 @@ describe("TermsPage (/dieu-khoan, DOS/Give#544)", () => {
     expect(parsed.version).toBe("1.1")
   })
 
-  it("uses plain Vietnamese legal terminology without raw engineering jargon (DOS/Give#838)", () => {
+  it("uses plain Vietnamese legal terminology without raw engineering jargon (DOS/Give#838, #1095)", () => {
     const { doc } = renderTermsPage()
     const text = doc.body.textContent ?? ""
 
