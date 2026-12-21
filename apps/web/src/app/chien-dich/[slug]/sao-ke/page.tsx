@@ -114,6 +114,7 @@ async function lookupOwnStatementCode(
         .select("id, kind, campaign_id, intended_amount, received_amount, reference_code, status, created_at")
         .eq("reference_code", code)
         .eq("contributor_user_id", session.user.id)
+        .eq("campaign_id", campaignId)
         .maybeSingle()
       if (!error && data) {
         const row = data as unknown as StatementGvMatch & { campaign_id: string }
@@ -423,6 +424,7 @@ export default async function StatementPage({
         <div className="flex flex-wrap items-center gap-3 print:hidden" data-statement-export-menu>
           <Dropdown
             title="Xuất & in sao kê"
+            panelClassName="md:right-0 md:left-auto"
             summary={
               <>
                 <DownloadIcon width={16} height={16} aria-hidden />

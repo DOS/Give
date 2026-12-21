@@ -50,7 +50,7 @@ describe("StatementAiSummaryCard", () => {
     expect(html).toContain("0 byte thông tin cá nhân")
   })
 
-  it("requests AI summary on 1-click trigger, renders DOS Claw or deterministic badge, highlights, watchouts, and copies shareable summary", async () => {
+  it("requests AI summary on 1-click trigger, renders Give AI or deterministic badge, highlights, watchouts, and copies shareable summary", async () => {
     const writeTextMock = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText: writeTextMock },
@@ -106,7 +106,8 @@ describe("StatementAiSummaryCard", () => {
     })
 
     const providerBadge = container.querySelector('[data-ai-summary-provider="dosclaw"]')
-    expect(providerBadge?.textContent).toContain("Give AI · DOS Claw")
+    expect(providerBadge?.textContent).toContain("Trợ lý AI Give")
+    expect(providerBadge?.textContent).not.toMatch(/DOS\s*Claw/i)
     expect(container.querySelector("[data-ai-summary-headline]")?.textContent).toContain("85.000.000 ₫")
     expect(container.querySelectorAll("[data-ai-summary-highlights] li")).toHaveLength(2)
     expect(container.querySelector("[data-ai-summary-watchouts]")?.textContent).toContain("2.000.000 ₫")

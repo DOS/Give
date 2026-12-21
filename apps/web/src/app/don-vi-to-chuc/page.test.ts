@@ -395,7 +395,8 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     ) as { acceptedAnswer?: { text?: string } } | undefined
     expect(aiControlEntry?.acceptedAnswer?.text).toContain("Hoàn tác")
     expect(aiControlEntry?.acceptedAnswer?.text).toContain("Nghị định 13/2023")
-    expect(aiControlEntry?.acceptedAnswer?.text).toContain("DOS Claw")
+    expect(aiControlEntry?.acceptedAnswer?.text).toContain("Trợ lý AI Give")
+    expect(aiControlEntry?.acceptedAnswer?.text).not.toMatch(/DOS\s*Claw/i)
     expect(aiControlEntry?.acceptedAnswer?.text).toContain("không tự ghi đè hay tự động đăng")
     expect(
       parsed.mainEntity.some((entry: { name: string }) =>
@@ -406,7 +407,8 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
       entry.name.includes("Hồ sơ Nghị định 93")
     ) as { acceptedAnswer?: { text?: string } } | undefined
     expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("dưới 60 giây cho 15 ngân hàng")
-    expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("47 ngân hàng NAPAS")
+    expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("47 ngân hàng Việt Nam")
+    expect(organizerDecree93Entry?.acceptedAnswer?.text).not.toMatch(/\bNAPAS\b/i)
     expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("đối soát chéo chống trùng")
     expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("khổ A4")
     expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("Nghị định 93/2021/NĐ-CP")

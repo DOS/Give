@@ -89,6 +89,7 @@ export const ORGANIZER_DIRECTORY_SORTS: readonly { value: OrganizerDirectorySort
 export interface OrganizerDirectoryFilters {
   kind: OrganizerDirectoryKindFilter
   activity: OrganizerDirectoryActivityFilter
+  verified: boolean
   q: string | null
   sort: OrganizerDirectorySort
   /** 1-based; page N shows the first N * ORGANIZER_DIRECTORY_DISPLAY_PAGE_SIZE organizers. */
@@ -98,6 +99,7 @@ export interface OrganizerDirectoryFilters {
 export const DEFAULT_ORGANIZER_DIRECTORY: OrganizerDirectoryFilters = {
   kind: null,
   activity: "all",
+  verified: false,
   q: null,
   sort: "transparency",
   page: 1,
@@ -190,10 +192,12 @@ export function parseOrganizerDirectoryFilters(
   params: Record<string, string | string[] | undefined>
 ): OrganizerDirectoryFilters {
   const kind = firstParam(params.kind)
+  const verifiedRaw = firstParam(params.verified).trim().toLowerCase()
   return {
     kind: kind === "organization" || kind === "individual" ? kind : null,
     activity:
       oneOf(firstParam(params.activity), ORGANIZER_DIRECTORY_ACTIVITIES) ?? DEFAULT_ORGANIZER_DIRECTORY.activity,
+    verified: verifiedRaw === "1" || verifiedRaw === "true",
     q: normalizeOrganizerSearch(firstParam(params.q)),
     sort: oneOf(firstParam(params.sort), ORGANIZER_DIRECTORY_SORTS) ?? DEFAULT_ORGANIZER_DIRECTORY.sort,
     page: parsePage(firstParam(params.page)),
@@ -207,6 +211,7 @@ export function organizerDirectoryHref(filters: Partial<OrganizerDirectoryFilter
   if (filters.activity && filters.activity !== DEFAULT_ORGANIZER_DIRECTORY.activity) {
     params.set("activity", filters.activity)
   }
+  if (filters.verified) params.set("verified", "1")
   if (filters.q) params.set("q", filters.q)
   if (filters.sort && filters.sort !== DEFAULT_ORGANIZER_DIRECTORY.sort) params.set("sort", filters.sort)
   if (filters.page && filters.page > 1) params.set("page", String(filters.page))
@@ -466,7 +471,7 @@ export function sortOrganizers(
 /** Filters and sorts directory entries in memory using normalized URL filters. */
 export function filterAndSortOrganizers(
   organizers: readonly OrganizerDirectoryEntry[],
-  filters: Pick<OrganizerDirectoryFilters, "kind" | "activity" | "q" | "sort">
+  filters: Pick<OrganizerDirectoryFilters, "kind" | "activity" | "q" | "sort"> & { verified?: boolean }
 ): OrganizerDirectoryEntry[] {
   const foldedQuery = filters.q ? foldSearchText(filters.q) : null
   const rawHandleQuery = filters.q ? filters.q.toLowerCase().replace(/^@+/, "") : null
@@ -474,6 +479,7 @@ export function filterAndSortOrganizers(
   const filtered = organizers.filter((entry) => {
     if (filters.kind && entry.kind !== filters.kind) return false
     if (filters.activity === "live" && entry.liveCampaignCount <= 0) return false
+    if (filters.verified && entry.verificationStatus !== "verified") return false
     if (filters.q) {
       if (!foldedQuery && !rawHandleQuery) return false
       const nameMatch = foldedQuery ? foldSearchText(entry.displayName).includes(foldedQuery) : false

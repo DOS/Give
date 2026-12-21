@@ -20,6 +20,8 @@ function stubTingeeEnv(config: { configured: boolean; enabledBanks?: string }): 
 const FORBIDDEN_JARGON_REGEX =
   /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|webhook|HMAC-SHA512|sub-merchant|Master Merchant)\b|Canvas 2D|window\.print\(\)|Row-Level Security|EXIF\/GPS|POST \/api\/|\[(?:slug|id)\]/i
 
+const FORBIDDEN_VENDOR_JARGON_REGEX = /\b(?:DOS\s*Claw|NAPAS|DOSafe)\b|4\s+lớp|powered\s+by/i
+
 function renderPublicAssistantPage() {
   const html = renderToStaticMarkup(createElement(PublicAssistantPage)).replace(/\u00a0/g, " ")
   const doc = new DOMParser().parseFromString(html, "text/html")
@@ -34,16 +36,16 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-describe("PublicAssistantPage (/tro-ly, DOS/Give#574)", () => {
-  it("exports dynamic canonical Vietnamese SEO metadata for /tro-ly across runtime Tingee states", () => {
+describe("PublicAssistantPage (/tro-ly, DOS/Give#574, #1063)", () => {
+  it("exports dynamic canonical Vietnamese SEO metadata for /tro-ly across runtime Tingee states with zero vendor jargon", () => {
     // Safe Mode
     const safeMetadata = generateMetadata()
     expect(safeMetadata.title).toContain("Trợ lý AI Give")
-    expect(safeMetadata.description).toContain("DOS Claw")
     expect(safeMetadata.description).toContain("Nghị định 93/2021")
-    expect(safeMetadata.description).toContain("47 ngân hàng NAPAS")
+    expect(safeMetadata.description).toContain("47 ngân hàng tại Việt Nam")
     expect(safeMetadata.description).not.toContain("dưới 60 giây")
     expect(safeMetadata.description).not.toContain("15 ngân hàng")
+    expect(String(safeMetadata.description ?? "")).not.toMatch(FORBIDDEN_VENDOR_JARGON_REGEX)
     expect(safeMetadata.alternates?.canonical).toBe("/tro-ly")
     expect(safeMetadata.openGraph).toMatchObject({
       type: "website",
@@ -56,17 +58,19 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574)", () => {
     stubTingeeEnv({ configured: true })
     const acbMetadata = generateMetadata()
     expect(acbMetadata.description).toContain("dưới 60 giây cho ngân hàng ACB")
-    expect(acbMetadata.description).toContain("47 ngân hàng NAPAS")
+    expect(acbMetadata.description).toContain("47 ngân hàng tại Việt Nam")
     expect(acbMetadata.description).not.toContain("15 ngân hàng")
+    expect(String(acbMetadata.description ?? "")).not.toMatch(FORBIDDEN_VENDOR_JARGON_REGEX)
 
     // Full 15-bank rollout
     stubTingeeEnv({ configured: true, enabledBanks: ALL_LINKABLE_TINGEE_BANK_BINS.join(",") })
     const fullMetadata = generateMetadata()
     expect(fullMetadata.description).toContain("dưới 60 giây cho 15 ngân hàng")
-    expect(fullMetadata.description).toContain("47 ngân hàng NAPAS")
+    expect(fullMetadata.description).toContain("47 ngân hàng tại Việt Nam")
+    expect(String(fullMetadata.description ?? "")).not.toMatch(FORBIDDEN_VENDOR_JARGON_REGEX)
   })
 
-  it("enforces DESIGN.md invariants: single H1, max 1 .btn-primary per section, zero nested .card .card, semantic tokens only, canonical Vietnamese links", () => {
+  it("renders chat-first above the fold with compact header, 1-tap role tabs, calm 1-line privacy footer + InfoTip, and DESIGN.md invariants", () => {
     const { html, doc } = renderPublicAssistantPage()
 
     // Single H1
@@ -74,25 +78,26 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574)", () => {
     expect(h1s).toHaveLength(1)
     expect(h1s[0].textContent).toContain("Trợ lý AI Give")
 
-    // Max 1 .btn-primary per section across entire page
+    // First section IS the compact chat-first workspace (no tall lg:py-24 hero pushing chat below the fold)
     const sections = Array.from(doc.querySelectorAll("section"))
-    expect(sections.length).toBeGreaterThanOrEqual(5)
+    expect(sections.length).toBeGreaterThanOrEqual(4)
+    const firstSection = sections[0]
+    expect(firstSection.id).toBe("tro-chuyen-tro-ly")
+    expect(firstSection.className).not.toContain("lg:py-24")
+    expect(firstSection.querySelector("h1")).not.toBeNull()
+    expect(firstSection.querySelector("[data-assistant-role-tabs]")).not.toBeNull()
+    expect(firstSection.querySelector('[data-dosclaw-chat-panel][data-chat-mode="public"]')).not.toBeNull()
+
+    // 3 role tabs render in SSR HTML
+    const roleTabs = Array.from(firstSection.querySelectorAll('[role="tab"]')).map((el) => el.textContent?.trim())
+    expect(roleTabs).toEqual(["Người ủng hộ", "Người tổ chức", "Doanh nghiệp CSR"])
+
+    // Max 1 .btn-primary per section across entire page
     for (const section of sections) {
       expect(section.querySelectorAll(".btn-primary").length).toBeLessThanOrEqual(1)
     }
 
-    // Hero has 1 primary CTA + quiet canonical Vietnamese links with min-h-11
-    const hero = sections[0]
-    expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
-    expect(hero.querySelector('a[href="/kiem-tra-ai"]')?.className).toContain("min-h-11")
-    expect(hero.querySelector('a[href="/nghi-dinh-93"]')?.className).toContain("min-h-11")
-    const heroPosterLink = hero.querySelector('a[href="/tao-poster-qr"]')
-    expect(heroPosterLink).not.toBeNull()
-    expect(heroPosterLink?.textContent).toContain("Poster VietQR")
-    expect(heroPosterLink?.className).toContain("min-h-11")
-    expect(heroPosterLink?.className).toContain("link")
-    expect(heroPosterLink?.className).not.toContain("btn-primary")
-
+    // Bottom conversion strip preserves canonical links with min-h-11
     const bottomSection = sections[sections.length - 1]
     const bottomPosterLink = bottomSection.querySelector('a[href="/tao-poster-qr"]')
     expect(bottomPosterLink).not.toBeNull()
@@ -101,14 +106,17 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574)", () => {
     expect(bottomPosterLink?.className).toContain("link")
     expect(bottomPosterLink?.className).not.toContain("btn-primary")
 
-    // Interactive chat panel mounted with role="log", polite live region, Decree 13 reminder & calm disclaimer
-    expect(doc.querySelector('[data-dosclaw-chat-panel][data-chat-mode="public"]')).not.toBeNull()
+    // Interactive chat panel mounted with role="log", polite live region, Decree 13 reminder & calm 1-line disclaimer + InfoTip
     expect(doc.querySelector('[role="log"]')).not.toBeNull()
     expect(doc.querySelector('[aria-live="polite"]')).not.toBeNull()
     expect(doc.querySelector("[data-decree13-reminder]")).not.toBeNull()
-    expect(doc.querySelector("[data-assistant-disclaimer]")).not.toBeNull()
-    expect(doc.querySelector("[data-assistant-disclaimer]")?.textContent).toContain("không thay thế tư vấn pháp lý")
-    expect(doc.querySelector("[data-assistant-disclaimer]")?.textContent).toContain("Nghị định 13/2023")
+
+    const disclaimer = doc.querySelector("[data-assistant-disclaimer]")
+    expect(disclaimer).not.toBeNull()
+    expect(disclaimer?.getAttribute("role")).toBeNull()
+    expect(disclaimer?.querySelector("#assistant-privacy-info")).not.toBeNull()
+    expect(disclaimer?.textContent).toContain("không thay thế tư vấn pháp lý")
+    expect(disclaimer?.textContent).toContain("Nghị định 13/2023")
 
     // Required canonical Vietnamese links present
     for (const expectedRoute of [
@@ -184,7 +192,7 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574)", () => {
     }
   })
 
-  it("aligns 90-day guidance with Decree 93 Article 8.2, documents truthful DOS Claw + deterministic fallback, and eliminates raw engineering jargon (DOS/Give#838)", () => {
+  it("aligns 90-day guidance with Decree 93 Article 8.2, documents truthful fallback, and eliminates vendor & engineering jargon (DOS/Give#838, #1063)", () => {
     stubTingeeEnv({ configured: true, enabledBanks: ALL_LINKABLE_TINGEE_BANK_BINS.join(",") })
     const metadata = generateMetadata()
     const fullFaqs = buildAssistantPageFaqs(getPublicTingeeRealtimeSummary())
@@ -198,8 +206,8 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574)", () => {
     expect(text).toContain("bệnh hiểm nghèo")
     expect(text).toContain("mô hình nền tảng không giữ tiền quyên góp")
     expect(text).toContain("dưới 60 giây cho 15 ngân hàng")
-    expect(text).toContain("47 ngân hàng NAPAS")
-    expect(text).toContain("bộ hướng dẫn cục bộ tất định")
+    expect(text).toContain("47 ngân hàng tại Việt Nam")
+    expect(text).toContain("bộ hướng dẫn cục bộ tích hợp sẵn")
     expect(text).toContain("không đi qua cổng chuyển tiếp AI bên thứ ba")
 
     const realtimeInfo = doc.querySelector("#assistant-realtime-banks-info")
@@ -229,6 +237,7 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574)", () => {
       const label = trigger.getAttribute("aria-label")?.trim() ?? ""
       expect(label.length).toBeGreaterThan(10)
       expect(label).not.toMatch(/^[?i]$/i)
+      expect(label).not.toMatch(FORBIDDEN_VENDOR_JARGON_REGEX)
     }
 
     const publicDecree93Prompt = QUICK_PROMPTS_BY_MODE.public.find((p) => p.id === "public-decree93")
@@ -240,17 +249,23 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574)", () => {
     expect(publicZeroCustodyPrompt?.promptVi).toContain("Mô hình nền tảng không giữ tiền quyên góp")
 
     expect(String(metadata.description ?? "")).not.toMatch(FORBIDDEN_JARGON_REGEX)
+    expect(String(metadata.description ?? "")).not.toMatch(FORBIDDEN_VENDOR_JARGON_REGEX)
     expect(text).not.toMatch(FORBIDDEN_JARGON_REGEX)
+    expect(text).not.toMatch(FORBIDDEN_VENDOR_JARGON_REGEX)
 
     for (const faq of [...ASSISTANT_PAGE_FAQS, ...fullFaqs]) {
       expect(faq.question).not.toMatch(FORBIDDEN_JARGON_REGEX)
       expect(faq.answer).not.toMatch(FORBIDDEN_JARGON_REGEX)
+      expect(faq.question).not.toMatch(FORBIDDEN_VENDOR_JARGON_REGEX)
+      expect(faq.answer).not.toMatch(FORBIDDEN_VENDOR_JARGON_REGEX)
     }
 
     for (const prompts of Object.values(QUICK_PROMPTS_BY_MODE)) {
       for (const prompt of prompts) {
         expect(prompt.labelVi).not.toMatch(FORBIDDEN_JARGON_REGEX)
         expect(prompt.promptVi).not.toMatch(FORBIDDEN_JARGON_REGEX)
+        expect(prompt.labelVi).not.toMatch(FORBIDDEN_VENDOR_JARGON_REGEX)
+        expect(prompt.promptVi).not.toMatch(FORBIDDEN_VENDOR_JARGON_REGEX)
       }
     }
   })
@@ -259,7 +274,7 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574)", () => {
     // 1. Safe Mode (0 banks)
     stubTingeeEnv({ configured: false })
     const safeRender = renderPublicAssistantPage()
-    expect(safeRender.html).toContain("47 ngân hàng NAPAS")
+    expect(safeRender.html).toContain("47 ngân hàng tại Việt Nam")
     expect(safeRender.html).not.toContain("15 ngân hàng")
     expect(safeRender.html).not.toContain("dưới 60 giây")
     expect(safeRender.doc.querySelector("#assistant-realtime-banks-info")).toBeNull()

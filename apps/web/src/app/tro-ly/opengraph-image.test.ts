@@ -1,23 +1,27 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { PUBLIC_COVER_CACHE } from "@/lib/cover-route"
+import * as ogCards from "@/lib/og-cards"
 
 import AssistantOpenGraphImage, { alt, contentType, size } from "./opengraph-image"
 
+const FORBIDDEN_VENDOR_JARGON_REGEX = /\b(?:DOS\s*Claw|NAPAS|DOSafe)\b|4\s+lớp|powered\s+by/i
+
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
-describe("AssistantOpenGraphImage (/tro-ly/opengraph-image, DOS/Give#577)", () => {
-  it("declares standard 1200x630 PNG route metadata", () => {
+describe("AssistantOpenGraphImage (/tro-ly/opengraph-image, DOS/Give#577, #1063)", () => {
+  it("declares standard 1200x630 PNG route metadata with zero vendor jargon", () => {
     expect(alt).toContain("Trợ lý AI Give")
-    expect(alt).toContain("DOS Claw")
     expect(alt).toContain("Nghị định 93/2021")
+    expect(alt).not.toMatch(FORBIDDEN_VENDOR_JARGON_REGEX)
     expect(size).toEqual({ width: 1200, height: 630 })
     expect(contentType).toBe("image/png")
   })
 
-  it("renders a valid PNG with public cache headers and zero outbound network fetches", async () => {
+  it("renders a valid PNG with everyday-Vietnamese copy, public cache headers, and zero outbound network fetches", async () => {
     const externalFetchUrls: string[] = []
     const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url
@@ -26,11 +30,26 @@ describe("AssistantOpenGraphImage (/tro-ly/opengraph-image, DOS/Give#577)", () =
     })
     vi.stubGlobal("fetch", fetchSpy)
 
+    const renderSpy = vi.spyOn(ogCards, "renderBrandOgCard")
+
     const response = await AssistantOpenGraphImage()
     expect(response.status).toBe(200)
     expect(response.headers.get("content-type")).toContain("image/png")
     expect(response.headers.get("cache-control")).toBe(PUBLIC_COVER_CACHE)
     expect(response.headers.get("x-content-type-options")).toBe("nosniff")
+
+    expect(renderSpy).toHaveBeenCalledTimes(1)
+    const [cardModel] = renderSpy.mock.calls[0]
+    for (const field of [
+      cardModel.eyebrow,
+      cardModel.headline,
+      cardModel.subtitle,
+      ...cardModel.stats,
+      cardModel.footer,
+      cardModel.footerNote,
+    ]) {
+      expect(field).not.toMatch(FORBIDDEN_VENDOR_JARGON_REGEX)
+    }
 
     const bytes = new Uint8Array(await response.arrayBuffer())
     expect(externalFetchUrls).toEqual([])

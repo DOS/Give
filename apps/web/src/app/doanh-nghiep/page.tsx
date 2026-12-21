@@ -72,32 +72,47 @@ async function fetchOpenGiveCampaignsStrict(now: Date): Promise<ListedCampaign[]
   const dateEligible = page.campaigns.filter((campaign) => isLiveOpenGiveCampaign(campaign, now))
   if (dateEligible.length === 0) return []
 
+  // No `.catch` here: a transient totals error must throw out of the
+  // `unstable_cache` callback (fail closed) so unfiltered rows, possibly with
+  // payments stopped, are never cached. `loadOpenGiveCampaigns` returns `[]`.
   const totalsById = await listMoneyTotals(
     db,
     dateEligible.map((campaign) => campaign.id)
-  ).catch(() => new Map<string, { payments_stopped_at: string | null }>())
+  )
 
   return dateEligible
     .filter((campaign) => totalsById.get(campaign.id)?.payments_stopped_at == null)
     .slice(0, OPEN_GIVE_DISCOVERY_LIMIT)
 }
 
+// Errors thrown by the cached callback itself (DB errors), so a callback error
+// whose message happens to mention `incrementalCache` is never retried directly.
+const openGiveCallbackErrors = new WeakSet<object>()
+
+const loadOpenGiveCampaignsCached = unstable_cache(
+  async () => {
+    try {
+      return await fetchOpenGiveCampaignsStrict(new Date())
+    } catch (error) {
+      if (typeof error === "object" && error !== null) openGiveCallbackErrors.add(error)
+      throw error
+    }
+  },
+  ["give-public-open-give-csr-v1"],
+  { revalidate: SPONSOR_MATCH_SHOWCASE_REVALIDATE_SECONDS }
+)
+
 async function loadOpenGiveCampaigns(now: Date): Promise<ListedCampaign[]> {
   try {
-    let callbackInvoked = false
-    const cachedLoader = unstable_cache(
-      async () => {
-        callbackInvoked = true
-        return fetchOpenGiveCampaignsStrict(new Date())
-      },
-      ["give-public-open-give-csr-v1"],
-      { revalidate: SPONSOR_MATCH_SHOWCASE_REVALIDATE_SECONDS }
-    )
     let candidates: ListedCampaign[]
     try {
-      candidates = await cachedLoader()
+      candidates = await loadOpenGiveCampaignsCached()
     } catch (cacheError) {
-      if (!callbackInvoked && isMissingNextCacheContextError(cacheError)) {
+      const fromCallback =
+        typeof cacheError === "object" && cacheError !== null && openGiveCallbackErrors.has(cacheError)
+      // Outside a Next request (tests, scripts) unstable_cache throws
+      // "incrementalCache missing" before invoking the callback.
+      if (!fromCallback && isMissingNextCacheContextError(cacheError)) {
         candidates = await fetchOpenGiveCampaignsStrict(now)
       } else {
         throw cacheError

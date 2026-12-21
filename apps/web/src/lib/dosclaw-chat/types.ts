@@ -69,7 +69,7 @@ export const QUICK_PROMPTS_BY_MODE: Readonly<Record<ChatMode, readonly QuickProm
       id: "public-fraud-check",
       labelVi: "Cách nhận biết chiến dịch rủi ro?",
       promptVi:
-        "Những dấu hiệu cờ đỏ nào cần kiểm tra trước khi quyên góp và cách dùng công cụ kiểm tra AI / DOSafe trên Give?",
+        "Những dấu hiệu rủi ro nào cần kiểm tra trước khi ủng hộ và cách dùng công cụ kiểm tra an toàn trên Give?",
     },
     {
       id: "public-budget",
