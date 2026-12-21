@@ -7,7 +7,7 @@ import { EmbedWidgetPanel } from "@/components/EmbedWidgetPanel"
 import { RealtimeReconcileBadge } from "@/components/RealtimeReconcileBadge"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
-import { CodeIcon, LedgerIcon, PrinterIcon, QrCodeIcon, ShareIcon } from "@/components/ui/icons"
+import { CodeIcon, LedgerIcon, PrinterIcon, QrCodeIcon, ShareIcon, SparkIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { siteOrigin } from "@/lib/auth/origin"
 import {
@@ -190,14 +190,17 @@ export function CampaignLaunchKitPanel({
                 Mở trang sao kê
               </ButtonLink>
             )}
-            <ButtonLink
-              href={model.csrProposalHref}
-              variant="secondary"
-              data-launch-kit-csr-link
-              className="min-h-11 max-sm:w-full"
-            >
-              Đề xuất đối ứng CSR 1:1
-            </ButtonLink>
+            {model.csrProposalHref && (
+              <ButtonLink
+                href={model.csrProposalHref}
+                variant="secondary"
+                data-launch-kit-csr-link
+                className="min-h-11 max-sm:w-full"
+              >
+                <SparkIcon width={20} height={20} />
+                Soạn đề xuất mời doanh nghiệp 1:1 (A4)
+              </ButtonLink>
+            )}
             <ButtonLink
               href={model.campaignPath}
               variant="secondary"

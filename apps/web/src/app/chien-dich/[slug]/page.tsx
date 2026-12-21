@@ -60,15 +60,13 @@ import { getCampaignFollowerCount, isFollowingCampaign } from "@/lib/follows"
 import { daysLeft, formatDate, formatVnd, progressPercent } from "@/lib/format"
 import { buildCampaignJsonLd, safeJsonLd } from "@/lib/jsonld"
 import { isNavigableOrganizerHandle, organizerProfileHref } from "@/lib/organizer-handle"
+import { buildCampaignCsrProposalHref } from "@/lib/organizer-launch-kit"
 import { acceptsPledges } from "@/lib/pledges"
 import { parsePreviewQueryParam, shouldShowRelatedCampaigns } from "@/lib/related-campaigns"
 import { listCampaignTiers, previewTiers } from "@/lib/reward-tiers"
 import { SLUG_PATTERN } from "@/lib/slug"
-import {
-  formatSponsorMatchRatio,
-  listPublicCampaignSponsorMatches,
-  type PublicCampaignSponsorMatch,
-} from "@/lib/sponsor-matching"
+import { formatSponsorMatchRatio, type PublicCampaignSponsorMatch } from "@/lib/sponsor-matching"
+import { fetchPublicCampaignSponsorMatchesStrict } from "@/lib/sponsor-matching.server"
 import { getMoneyTotals, raisedAmount } from "@/lib/statement"
 import { dbAs, dbService } from "@/lib/supabase"
 import { canEditImpactReport } from "@/lib/transparency"
@@ -302,7 +300,7 @@ export default async function CampaignPage({
     following,
     activeAmbassadorRef,
     myAmbassador,
-    sponsorMatches,
+    sponsorMatchesResult,
   ] = await Promise.all([
     listMilestones(db, campaign.id),
     listYoutubeMedia(db, campaign.id).catch(() => [] as YoutubeMediaRow[]),
@@ -363,10 +361,19 @@ export default async function CampaignPage({
           s ? getMyCampaignAmbassador(dbAs(s.accessToken), campaign.id).catch(() => null) : null
         ),
     // Public corporate sponsor matching rounds (DOS/Give#490): public live/ended `give` campaigns only via anonymous db.
+    // Keep lookup errors distinct (`null`) from empty (`[]`) so CSR bridge links fail closed on transient RPC errors.
     isGive && isPublicLiveOrEnded
-      ? listPublicCampaignSponsorMatches(db, campaign.id).catch(() => [] as PublicCampaignSponsorMatch[])
+      ? fetchPublicCampaignSponsorMatchesStrict(db, campaign.id).catch((error: unknown) => {
+          const code =
+            typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
+              ? error.code
+              : "UNKNOWN"
+          console.error("sponsor-matching: list_public_campaign_sponsor_matches failed", { code })
+          return null
+        })
       : Promise.resolve([] as PublicCampaignSponsorMatch[]),
   ])
+  const sponsorMatches = sponsorMatchesResult ?? []
   const pitchVideo =
     youtubeMedia.find((m): m is YoutubeMediaRow & { youtube_id: string } => isValidYoutubeId(m.youtube_id)) ?? null
   const canDonate = donationsOpen && account !== null
@@ -491,6 +498,19 @@ export default async function CampaignPage({
   })
   const activeSponsorMatch =
     sponsorMatches.find((match) => match.status === "active" && match.remaining_cap_vnd > 0) ?? null
+  const shareSheetCsrProposalHref =
+    donationsOpen &&
+    !campaign.payments_stopped_at &&
+    !totals?.payments_stopped_at &&
+    sponsorMatchesResult !== null &&
+    activeSponsorMatch === null
+      ? buildCampaignCsrProposalHref({
+          title: campaign.title,
+          goal_amount: campaign.goal_amount,
+          starts_at: campaign.starts_at,
+          ends_at: campaign.ends_at,
+        })
+      : null
   const prefilledDonateAmount = canDonate
     ? parseDonateAmountParam(queryParams.amount, { minAmount: campaign.min_contribution, maxAmount: MAX_DONATION })
     : undefined
@@ -863,6 +883,7 @@ export default async function CampaignPage({
                               ambassadorRef={validAmbassadorRef}
                               posterData={posterData}
                               showEmbed={true}
+                              csrProposalHref={shareSheetCsrProposalHref}
                               ambassador={
                                 ambassadorLinkEligible
                                   ? {

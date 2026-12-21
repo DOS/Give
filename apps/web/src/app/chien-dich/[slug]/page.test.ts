@@ -4604,3 +4604,197 @@ describe("CampaignPage UX Wave 2A — minimal Funding Box, calm flow & 4-tab cap
     expect(doc.querySelector('[data-campaign-disclosure="community"]')).toBeNull()
   })
 })
+
+describe("CampaignPage Growth & CSR Bridge in CampaignShareSheet (DOS/Give#1053)", () => {
+  const findShareSheetProps = (node: ReactNode): CampaignShareSheetProps | null => {
+    if (!node || typeof node !== "object") return null
+    if (Array.isArray(node)) {
+      for (const child of node) {
+        const found = findShareSheetProps(child)
+        if (found) return found
+      }
+      return null
+    }
+    if (isValidElement(node)) {
+      if (node.type === CampaignShareSheet) return node.props as CampaignShareSheetProps
+      return findShareSheetProps((node.props as { children?: ReactNode }).children)
+    }
+    return null
+  }
+
+  it("passes a zero-PII prefilled csrProposalHref to CampaignShareSheet for live public give campaigns without an active sponsor match", async () => {
+    const tree = await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })
+    const props = findShareSheetProps(tree)
+    expect(props).not.toBeNull()
+    expect(props?.csrProposalHref?.startsWith("/de-xuat-csr?")).toBe(true)
+
+    const params = new URLSearchParams(props!.csrProposalHref!.split("?")[1])
+    expect(params.get("cap")).toBe("50000000")
+    expect(params.get("goal")).toBe("100000000")
+    expect(params.get("ratio")).toBe("1:1")
+    expect(params.get("title")).toBe("Xây trường Bản Mây")
+    expect(params.get("days")).toBe("90")
+    // Strictly zero organizer/beneficiary/bank PII in query string
+    expect(props!.csrProposalHref).not.toContain("Quỹ Bản Mây")
+    expect(props!.csrProposalHref).not.toContain("Điểm trường Bản Mây")
+    expect(props!.csrProposalHref).not.toContain("0123456789")
+  })
+
+  it("omits csrProposalHref when the live give campaign already has an active sponsor match with remaining cap, and re-enables when exhausted", async () => {
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return {
+          data: [
+            {
+              id: "match-active-1",
+              campaign_id: CAMPAIGN,
+              sponsor_name: "Công ty Ánh Dương",
+              sponsor_tagline: null,
+              sponsor_website_url: null,
+              sponsor_logo_url: null,
+              ratio_num: 1,
+              ratio_den: 1,
+              match_cap_vnd: "50000000",
+              starts_at: "2026-11-01T00:00:00Z",
+              ends_at: "2099-12-31T00:00:00Z",
+              status: "active",
+              eligible_community_vnd: "10000000",
+              matched_commitment_vnd: "10000000",
+              remaining_cap_vnd: "40000000",
+              verified_amount_vnd: null,
+              eligible_at_fulfillment_vnd: null,
+              fulfilled_at: null,
+              settlement_booked_at: null,
+            },
+          ],
+        }
+      }
+      return baseAnon(call)
+    }
+
+    const activeMatchProps = findShareSheetProps(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    expect(activeMatchProps?.csrProposalHref).toBeNull()
+
+    // Exhausted active match (remaining_cap_vnd = 0) -> no active sponsor match remaining -> eligible again
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return {
+          data: [
+            {
+              id: "match-exhausted-1",
+              campaign_id: CAMPAIGN,
+              sponsor_name: "Công ty Ánh Dương",
+              sponsor_tagline: null,
+              sponsor_website_url: null,
+              sponsor_logo_url: null,
+              ratio_num: 1,
+              ratio_den: 1,
+              match_cap_vnd: "50000000",
+              starts_at: "2026-11-01T00:00:00Z",
+              ends_at: "2099-12-31T00:00:00Z",
+              status: "active",
+              eligible_community_vnd: "50000000",
+              matched_commitment_vnd: "50000000",
+              remaining_cap_vnd: "0",
+              verified_amount_vnd: null,
+              eligible_at_fulfillment_vnd: null,
+              fulfilled_at: null,
+              settlement_booked_at: null,
+            },
+          ],
+        }
+      }
+      return baseAnon(call)
+    }
+    const exhaustedMatchProps = findShareSheetProps(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    expect(exhaustedMatchProps?.csrProposalHref?.startsWith("/de-xuat-csr?")).toBe(true)
+  })
+
+  it("never passes csrProposalHref for back campaigns, ended/stopped give campaigns, or pre-launch teasers", async () => {
+    const baseAnon = state.anonHandler
+
+    // 1. Live back campaign
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return { data: { ...campaignFixture("live"), type: "back", funding_model: "all_or_nothing" } }
+      }
+      return baseAnon(call)
+    }
+    expect(
+      findShareSheetProps(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))?.csrProposalHref
+    ).toBeNull()
+
+    // 2. Ended give campaigns (succeeded, closed, expired ends_at)
+    for (const overrides of [
+      { status: "succeeded" as const },
+      { status: "closed" as const },
+      { status: "live" as const, ends_at: "2020-01-01T00:00:00.000Z" },
+    ]) {
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return { data: { ...campaignFixture("live"), ...overrides } }
+        }
+        return baseAnon(call)
+      }
+      expect(
+        findShareSheetProps(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))?.csrProposalHref
+      ).toBeNull()
+    }
+
+    // 3. Live give campaign with payments_stopped_at (on totals OR directly on campaign row)
+    state.anonHandler = (call) => {
+      if (call.target === "public_campaigns") {
+        const res = baseAnon(call) as { data: Record<string, unknown> }
+        return { data: { ...res.data, payments_stopped_at: "2026-12-01T00:00:00.000Z" } }
+      }
+      return baseAnon(call)
+    }
+    expect(
+      findShareSheetProps(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))?.csrProposalHref
+    ).toBeNull()
+
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return { data: { ...campaignFixture("live"), payments_stopped_at: "2026-12-01T00:00:00.000Z" } }
+      }
+      return baseAnon(call)
+    }
+    expect(
+      findShareSheetProps(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))?.csrProposalHref
+    ).toBeNull()
+
+    // 3b. Sponsor-match RPC failure fails closed (hides CSR bridge link so we never invite a sponsor onto a campaign whose active match failed to load)
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      state.anonHandler = (call) => {
+        if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+          return { error: { code: "57014", message: "timeout" } }
+        }
+        return baseAnon(call)
+      }
+      expect(
+        findShareSheetProps(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))?.csrProposalHref
+      ).toBeNull()
+    } finally {
+      errorSpy.mockRestore()
+    }
+
+    // 4. Approved public pre-launch teaser (not live)
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return {
+          data: {
+            ...campaignFixture("approved"),
+            prelaunch_public: true,
+            starts_at: "2099-01-01T00:00:00.000Z",
+          },
+        }
+      }
+      return baseAnon(call)
+    }
+    const prelaunchProps = findShareSheetProps(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    expect(prelaunchProps).not.toBeNull()
+    expect(prelaunchProps?.csrProposalHref).toBeUndefined()
+  })
+})
