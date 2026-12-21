@@ -310,9 +310,26 @@ function aiStatusCopy(report: ScreeningReport): { tone: BadgeTone; label: string
   }
 }
 
+const RELATIVE_URL_SENTINEL_ORIGIN = "https://give.invalid"
+
+function hasControlCharOrBackslash(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f || code === 0x5c) return true
+  }
+  return false
+}
+
 export function isSafeEvidenceUrl(url: string | undefined): url is string {
-  if (!url) return false
-  if (url.startsWith("/") && !url.startsWith("//") && !url.startsWith("/\\")) return true
+  if (!url || hasControlCharOrBackslash(url)) return false
+  if (url.startsWith("/")) {
+    if (url.startsWith("//")) return false
+    try {
+      return new URL(url, RELATIVE_URL_SENTINEL_ORIGIN).origin === RELATIVE_URL_SENTINEL_ORIGIN
+    } catch {
+      return false
+    }
+  }
   try {
     const parsed = new URL(url)
     return parsed.protocol === "https:"

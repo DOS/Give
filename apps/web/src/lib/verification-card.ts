@@ -149,9 +149,9 @@ function resolveCardVerdictTone(verdictTone: TrafficLightTone, riskLevel: RiskLe
     case "warning":
       return { fg: DARK_PALETTE.warning, bg: DARK_PALETTE.warningSoft, bar: DARK_PALETTE.warning }
     case "danger":
-      return riskLevel === "high"
-        ? { fg: DARK_PALETTE.accent, bg: DARK_PALETTE.accentSoft, bar: DARK_PALETTE.accent }
-        : { fg: DARK_PALETTE.danger, bg: DARK_PALETTE.dangerSoft, bar: DARK_PALETTE.danger }
+      return riskLevel === "critical"
+        ? { fg: DARK_PALETTE.danger, bg: DARK_PALETTE.dangerSoft, bar: DARK_PALETTE.danger }
+        : { fg: DARK_PALETTE.accent, bg: DARK_PALETTE.accentSoft, bar: DARK_PALETTE.accent }
   }
 }
 
@@ -542,10 +542,7 @@ export function buildVerificationCardModel(input: VerificationCardInput): Verifi
             ? VERIFICATION_RISK_LABELS_VI.critical
             : VERIFICATION_RISK_LABELS_VI.high
 
-  const dosafeDegraded =
-    report.dosafe.status === "unavailable" ||
-    report.dosafe.status === "rate_limited" ||
-    report.dosafe.status === "partial"
+  const { dosafeDegraded } = verdict
 
   const maskedPhone = maskPhoneForCard(input.phoneRawOrMasked) ?? resolveDefaultPhoneFromReport(report)
   const maskedAccount = maskBankAccountForCard(input.accountRawOrMasked) ?? resolveDefaultAccountFromReport(report)

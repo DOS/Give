@@ -71,7 +71,7 @@ function reachable(entry: string): Map<string, string[]> {
 
 const files = sourceFiles(SRC)
 const clientEntries = files.filter((file) => isClientEntry(readFileSync(file, "utf8")))
-const CLIENT_SAFE_SHARED_MODULES = ["lib/org-verification.ts"] as const
+const CLIENT_SAFE_SHARED_MODULES = ["lib/org-verification.ts", "lib/ai-screening/traffic-light.ts"] as const
 const SERVICE_CLIENT = join(SRC, "lib", "supabase.ts")
 const SERVER_DIR = join(SRC, "server") + sep
 

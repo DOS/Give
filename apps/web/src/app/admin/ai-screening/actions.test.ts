@@ -281,6 +281,7 @@ describe("Admin AI Screening Server Actions (/admin/ai-screening/actions.ts)", (
       accountName: "QUY ANH SANG",
       organizerName: "Quỹ Ánh Sáng",
       organizerLegalName: "Quỹ Ánh Sáng",
+      organizerNameSource: "database",
       organizerHandle: "quy-anh-sang",
       organizerVerificationStatus: "verified",
       organizerKind: "organization",
@@ -381,6 +382,7 @@ describe("Admin AI Screening Server Actions (/admin/ai-screening/actions.ts)", (
       accountNumber: "0011012345678",
       accountName: "NGUYEN THI DAO",
       organizerLegalName: "Nguyễn Thị Đào",
+      organizerNameSource: "database",
       campaignId: CAMPAIGN_ID,
     })
   })
@@ -419,6 +421,7 @@ describe("Admin AI Screening Server Actions (/admin/ai-screening/actions.ts)", (
       bankBin: "970422",
       bankCode: "MB",
       accountNumber: "09091119012",
+      organizerNameSource: "user_input",
       organizerHandle: "quy-tu-thien",
     })
   })

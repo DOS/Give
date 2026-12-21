@@ -31,6 +31,265 @@ import { evaluatePhoneLayer, normalizeVnPhone } from "./phone-layer"
 export const DOSAFE_MAX_CALLS_PER_SCREENING = 5
 const MIN_SCREENABLE_ORG_NAME_CHARS = 6
 const MIN_SINGLE_TOKEN_ORG_NAME_CHARS = 10
+const MAX_EXPLICIT_ORG_NAME_CHARS = 300
+
+const EXPLICIT_ORG_ACCENTED_PHRASES: readonly (readonly string[])[] = [
+  ["công", "ty"],
+  ["cổ", "phần"],
+  ["trách", "nhiệm", "hữu", "hạn"],
+  ["tổ", "chức"],
+  ["tập", "đoàn"],
+  ["doanh", "nghiệp"],
+  ["bệnh", "viện"],
+  ["hợp", "tác", "xã"],
+  ["hiệp", "hội"],
+  ["chi", "hội"],
+  ["tổng", "hội"],
+]
+
+const EXPLICIT_ORG_UNACCENTED_ANYWHERE_PHRASES: readonly (readonly string[])[] = [
+  ["trach", "nhiem", "huu", "han"],
+  ["tap", "doan"],
+  ["doanh", "nghiep"],
+  ["benh", "vien"],
+  ["hop", "tac", "xa"],
+]
+
+const EXPLICIT_ORG_UNACCENTED_LEADING_3_PHRASES: readonly (readonly string[])[] = [
+  ["cong", "ty"],
+  ["trung", "tam"],
+  ["hiep", "hoi"],
+  ["chi", "hoi"],
+  ["tong", "hoi"],
+]
+
+const EXPLICIT_ORG_UNAMBIGUOUS_TOKENS = new Set([
+  "cty",
+  "tnhh",
+  "htx",
+  "dntn",
+  "dnxh",
+  "foundation",
+  "association",
+  "charity",
+  "organization",
+  "organisation",
+  "corporation",
+  "company",
+  "limited",
+  "ltd",
+  "llc",
+  "jsc",
+  "corp",
+])
+
+const SCHOOL_MULTI_TOKEN_QUALIFIERS: readonly (readonly string[])[] = [
+  ["tieu", "hoc"],
+  ["dai", "hoc"],
+  ["cao", "dang"],
+  ["mam", "non"],
+  ["mau", "giao"],
+  ["pho", "thong"],
+  ["trung", "hoc"],
+  ["trung", "cap"],
+  ["noi", "tru"],
+  ["dan", "toc"],
+  ["quoc", "te"],
+  ["lien", "cap"],
+  ["day", "nghe"],
+  ["chuyen", "biet"],
+]
+
+const SCHOOL_ACRONYM_QUALIFIERS = new Set(["thcs", "thpt", "ptth", "ptdtbt", "ptdtnt", "dh", "cd"])
+
+const UNACCENTED_QUY_QUALIFIER_PHRASES: readonly (readonly string[])[] = [
+  ["tu", "thien"],
+  ["thien", "nguyen"],
+  ["bao", "tro"],
+  ["khuyen", "hoc"],
+  ["hoc", "bong"],
+  ["cong", "dong"],
+  ["xa", "hoi"],
+  ["phat", "trien"],
+  ["nhan", "ai"],
+  ["hy", "vong"],
+  ["anh", "sang"],
+  ["viet", "nam"],
+  ["ho", "tro"],
+  ["cham", "soc"],
+  ["giao", "duc"],
+  ["y", "te"],
+  ["vi", "nguoi"],
+  ["vi", "tre"],
+]
+
+const HOI_QUALIFIER_PHRASES: readonly (readonly string[])[] = [
+  ["chu", "thap", "do"],
+  ["bao", "tro"],
+  ["bao", "ve"],
+  ["tu", "thien"],
+  ["thien", "nguyen"],
+  ["khuyen", "hoc"],
+  ["lien", "hiep"],
+  ["phu", "nu"],
+  ["nong", "dan"],
+  ["cuu", "chien", "binh"],
+  ["thanh", "nien"],
+  ["sinh", "vien"],
+  ["doanh", "nhan"],
+  ["doanh", "nghiep"],
+  ["nguoi", "khuyet", "tat"],
+  ["nguoi", "mu"],
+  ["nan", "nhan"],
+  ["dong", "huong"],
+  ["y", "hoc"],
+  ["dong"],
+]
+
+function matchesPhraseAt(tokens: readonly string[], offset: number, phrase: readonly string[]): boolean {
+  if (offset < 0 || offset + phrase.length > tokens.length) return false
+  for (let i = 0; i < phrase.length; i += 1) {
+    if (tokens[offset + i] !== phrase[i]) return false
+  }
+  return true
+}
+
+function hasConsecutiveTokenPhrase(tokens: readonly string[], phrase: readonly string[]): boolean {
+  if (tokens.length < phrase.length) return false
+  for (let i = 0; i <= tokens.length - phrase.length; i += 1) {
+    if (matchesPhraseAt(tokens, i, phrase)) return true
+  }
+  return false
+}
+
+/**
+ * Checks whether a user-typed name explicitly designates a legal organization
+ * or institution (Vietnamese or English) at word boundaries, while strictly
+ * rejecting emails, domain literals, and Vietnamese personal full names
+ * (including ALL-CAPS bank/CCCD formats and surname/given-name lookalikes such
+ * as `"Ngô"`, `"NGO VAN MINH"`, `"Trương"`, `"Trường Giang"`, `"Nguyễn Trung Tâm"`,
+ * `"Cô Phấn"`, `"Cô Phan Thị Hoa"`, `"Nguyễn Công Tý"`, `"Nguyễn Chí Hội"`,
+ * `"Tô Chúc Linh"`, `"Tống Hội"`, `"Hội Nguyễn"`, `"Quy Nguyen"`, `"Quý"`).
+ *
+ * Used strictly for Decree-13-safe ad-hoc (`organizerNameSource === "user_input"`)
+ * DOSafe `organization` lookups when `organizerKind` is absent.
+ */
+export function isExplicitOrganizationEntityName(raw: string | null | undefined): boolean {
+  if (!raw) return false
+  const trimmed = raw.trim().slice(0, MAX_EXPLICIT_ORG_NAME_CHARS).normalize("NFC")
+  if (!trimmed || trimmed.includes("@")) return false
+
+  const rawTokens = trimmed.match(/[\p{L}\p{N}]+/gu)
+  if (!rawTokens || rawTokens.length === 0) return false
+
+  const lowerTokens = rawTokens.map((token) => token.toLocaleLowerCase("vi"))
+  const asciiTokens = rawTokens.map((token) =>
+    token
+      .replace(/[đĐ]/g, "d")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+  )
+  const hasVietnameseDiacritics = lowerTokens.some((token, idx) => token !== asciiTokens[idx])
+  const isAllCapsInput = trimmed === trimmed.toLocaleUpperCase("vi") && trimmed !== trimmed.toLocaleLowerCase("vi")
+
+  // 1. Multi-token organization phrases (diacritic-strict when Vietnamese accents are present;
+  //    position-guarded for phrases that collide with Vietnamese personal names).
+  if (hasVietnameseDiacritics) {
+    for (const phrase of EXPLICIT_ORG_ACCENTED_PHRASES) {
+      if (hasConsecutiveTokenPhrase(lowerTokens, phrase)) {
+        return true
+      }
+    }
+    // "Trung tâm ..." must lead with >= 3 tokens so personal names like "Nguyễn Trung Tâm" never match.
+    if (rawTokens.length >= 3 && matchesPhraseAt(lowerTokens, 0, ["trung", "tâm"])) {
+      return true
+    }
+  } else {
+    for (const phrase of EXPLICIT_ORG_UNACCENTED_ANYWHERE_PHRASES) {
+      if (hasConsecutiveTokenPhrase(asciiTokens, phrase)) {
+        return true
+      }
+    }
+    if (rawTokens.length >= 3) {
+      for (const phrase of EXPLICIT_ORG_UNACCENTED_LEADING_3_PHRASES) {
+        if (matchesPhraseAt(asciiTokens, 0, phrase)) {
+          return true
+        }
+      }
+    }
+    // Unaccented "To chuc ..." requires >= 4 tokens so 3-word names like "To Chuc Linh" never match.
+    if (rawTokens.length >= 4 && matchesPhraseAt(asciiTokens, 0, ["to", "chuc"])) {
+      return true
+    }
+  }
+
+  // 2. Standalone single-token legal/org keywords.
+  for (let i = 0; i < rawTokens.length; i += 1) {
+    const rawToken = rawTokens[i]!
+    const lowerToken = lowerTokens[i]!
+    const asciiToken = asciiTokens[i]!
+
+    // "NGO": exact uppercase ASCII token inside mixed-case input ONLY (blocks "NGO VAN MINH",
+    // "NGUYEN NGO MINH TUAN", "Ngô Văn Minh", "NGÔ THỊ LAN", "Nguyen Ngo Minh Tuan", "ngo minh tuan").
+    if (rawToken === "NGO" && !isAllCapsInput) {
+      return true
+    }
+
+    // Unambiguous legal/org keywords (require ASCII token without Vietnamese diacritics).
+    if (lowerToken === asciiToken && EXPLICIT_ORG_UNAMBIGUOUS_TOKENS.has(asciiToken)) {
+      return true
+    }
+
+    // Exact accented "quỹ" (tilde) anywhere as a standalone word (never personal name "Quý").
+    if (lowerToken === "quỹ") return true
+  }
+
+  // Standalone "org" word token (never domain/TLD suffix like "example.org" or email).
+  const whitespaceTokens = trimmed.split(/\s+/)
+  for (const wsToken of whitespaceTokens) {
+    const cleanedWsToken = wsToken.replace(/^[^\p{L}\p{N}.]+|[^\p{L}\p{N}.]+$/gu, "")
+    if (/^org$/i.test(cleanedWsToken)) {
+      return true
+    }
+  }
+
+  // 3. Position- and qualifier-guarded Vietnamese institutional prefixes ("quỹ", "hội", "trường").
+  if (rawTokens.length >= 3) {
+    const firstLower = lowerTokens[0]!
+    const secondAscii = asciiTokens[1]!
+
+    // Unaccented leading "Quy ..." requires an explicit charity/org qualifier (blocks "Quy Nguyen", "Quy Minh Anh").
+    if (
+      !hasVietnameseDiacritics &&
+      firstLower === "quy" &&
+      UNACCENTED_QUY_QUALIFIER_PHRASES.some((phrase) => matchesPhraseAt(asciiTokens, 1, phrase))
+    ) {
+      return true
+    }
+
+    // Leading "Hội ..." / "Hoi ..." requires an explicit association qualifier (blocks "Hội Nguyễn", "Hoi Nguyen").
+    if (
+      (firstLower === "hội" || (!hasVietnameseDiacritics && firstLower === "hoi")) &&
+      HOI_QUALIFIER_PHRASES.some((phrase) => matchesPhraseAt(asciiTokens, 1, phrase))
+    ) {
+      return true
+    }
+
+    // Leading "Trường ..." (exact grave accent) or unaccented "Truong ..." requires an explicit
+    // school level phrase or acronym (blocks "Trường Giang", "Trương Thị Minh Hoa", "Truong Quoc Bao").
+    if (firstLower === "trường" || (!hasVietnameseDiacritics && firstLower === "truong")) {
+      if (
+        SCHOOL_ACRONYM_QUALIFIERS.has(secondAscii) ||
+        SCHOOL_MULTI_TOKEN_QUALIFIERS.some((phrase) => matchesPhraseAt(asciiTokens, 1, phrase))
+      ) {
+        return true
+      }
+    }
+  }
+
+  return false
+}
 
 /**
  * Determines whether a free-text organization name is specific enough to query
@@ -130,10 +389,13 @@ function buildDosafeTasks(
   }
 
   // Decree 13 data minimisation: ONLY send `organization` entity lookups to
-  // DOSafe when the organizer is a legal organization. Prefer its public
-  // display name (`organizerName`), falling back to `organizerLegalName` ONLY
-  // when `organizerVerificationStatus === "verified"` so a natural person's
-  // (or unverified claimant's) private legal name is never transmitted.
+  // DOSafe when:
+  // (a) the DB-backed organizer is explicitly a legal organization (`organizerKind === "organization"`),
+  //     preferring its public display name (`organizerName`) and falling back to `organizerLegalName`
+  //     ONLY when `organizerVerificationStatus === "verified"`, OR
+  // (b) `organizerKind` is absent on a manual/ad-hoc user lookup (`organizerNameSource === "user_input"`)
+  //     AND the user-typed string passes BOTH `isScreenableFreeTextOrgName` and
+  //     `isExplicitOrganizationEntityName`, guaranteeing natural-person names never leave Give.
   const organizerKind = input.organizerKind?.trim().toLowerCase()
   if (organizerKind === "organization") {
     const verificationStatus = input.organizerVerificationStatus?.trim().toLowerCase()
@@ -146,6 +408,19 @@ function buildDosafeTasks(
       tasks.push({
         pillar: "organizer",
         run: () => checkDosafeEntity("organization", orgName, opts),
+      })
+    }
+  } else if (!organizerKind && input.organizerNameSource === "user_input") {
+    const userOrgName = input.organizerName?.trim()
+    if (
+      userOrgName &&
+      isScreenableFreeTextOrgName(userOrgName) &&
+      isExplicitOrganizationEntityName(userOrgName) &&
+      tasks.length < DOSAFE_MAX_CALLS_PER_SCREENING
+    ) {
+      tasks.push({
+        pillar: "organizer",
+        run: () => checkDosafeEntity("organization", userOrgName, opts),
       })
     }
   }

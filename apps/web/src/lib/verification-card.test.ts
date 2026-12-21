@@ -311,6 +311,42 @@ describe("verification-card SVG, Canvas & Caption rendering", () => {
     }
   })
 
+  it("aligns badge and accent-bar palette with riskBadgeLabel so 'Rủi ro cao' uses accent (#FB923C) and only 'Cảnh báo nghiêm trọng' uses danger (#F97066) (DOS/Give#1043)", () => {
+    const criticalModel = buildVerificationCardModel({
+      report: makeReport({ overallScore: 90, riskLevel: "critical" }),
+    })
+    expect(criticalModel.verdictTone).toBe("danger")
+    expect(criticalModel.riskBadgeLabel).toBe("Cảnh báo nghiêm trọng")
+    const criticalSvg = renderVerificationCardSvg(criticalModel, "square_1x1")
+    expect(criticalSvg).toContain('<rect x="0" y="0" width="1080" height="14" fill="#F97066" />')
+    expect(criticalSvg).toContain('fill="#2D1412" />')
+    expect(criticalSvg).toContain('fill="#F97066">Cảnh báo nghiêm trọng</text>')
+
+    // High riskLevel -> "Rủi ro cao" uses accent palette (#FB923C / #2A1A0E)
+    const highModel = buildVerificationCardModel({
+      report: makeReport({ overallScore: 62, riskLevel: "high" }),
+    })
+    expect(highModel.verdictTone).toBe("danger")
+    expect(highModel.riskBadgeLabel).toBe("Rủi ro cao")
+    const highSvg = renderVerificationCardSvg(highModel, "square_1x1")
+    expect(highSvg).toContain('<rect x="0" y="0" width="1080" height="14" fill="#FB923C" />')
+    expect(highSvg).toContain('fill="#2A1A0E" />')
+    expect(highSvg).toContain('fill="#FB923C">Rủi ro cao</text>')
+
+    // Non-critical overall riskLevel ("low" or "medium") elevated to verdictTone="danger" by a flagged signal
+    // MUST also render "Rủi ro cao" with accent palette (#FB923C / #2A1A0E), never critical-only danger (#F97066)
+    const elevatedMediumModel = buildVerificationCardModel({
+      report: makeReport({ overallScore: 30, riskLevel: "medium" }),
+    })
+    expect(elevatedMediumModel.verdictTone).toBe("danger")
+    expect(elevatedMediumModel.riskBadgeLabel).toBe("Rủi ro cao")
+    const elevatedMediumSvg = renderVerificationCardSvg(elevatedMediumModel, "square_1x1")
+    expect(elevatedMediumSvg).toContain('<rect x="0" y="0" width="1080" height="14" fill="#FB923C" />')
+    expect(elevatedMediumSvg).toContain('fill="#2A1A0E" />')
+    expect(elevatedMediumSvg).toContain('fill="#FB923C">Rủi ro cao</text>')
+    expect(elevatedMediumSvg).not.toContain('fill="#F97066">Rủi ro cao</text>')
+  })
+
   it("aligns exported SVG, Canvas & Captions with classifyTrafficLightVerdict neutral grey safety rule (never green 'Rủi ro thấp' on insufficient/unverified/degraded checks, DOS/Give#1039)", () => {
     const baseInsufficient = makeReport({
       overallScore: 0,
