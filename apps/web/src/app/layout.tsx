@@ -7,7 +7,6 @@ import { GoogleAnalytics } from "@/components/analytics/GoogleAnalytics"
 import { RingBoxScroll } from "@/components/layout/RingBoxScroll"
 import { SiteFooter } from "@/components/layout/SiteFooter"
 import { SiteHeader } from "@/components/layout/SiteHeader"
-import { SpeculationRules } from "@/components/layout/SpeculationRules"
 import { Toaster } from "@/components/ui/Toaster"
 import { resolveGaMeasurementId } from "@/lib/analytics/ga4"
 import { siteOrigin } from "@/lib/auth/origin"
@@ -76,7 +75,6 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <SiteFooter />
         <RingBoxScroll />
         <Toaster />
-        <SpeculationRules />
         {gaMeasurementId ? <GoogleAnalytics measurementId={gaMeasurementId} /> : null}
       </body>
     </html>
