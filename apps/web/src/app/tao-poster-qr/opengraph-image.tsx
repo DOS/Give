@@ -1,7 +1,7 @@
 import { buildPosterStudioOgCardModel, OG_IMAGE_CONTENT_TYPE, OG_IMAGE_SIZE, renderBrandOgCard } from "@/lib/og-cards"
 
 export const alt =
-  "Tạo Poster VietQR Minh Bạch · 47 ngân hàng Napas · 100% cục bộ trên trình duyệt · Chuẩn Nghị định 93/2021"
+  "Tạo Poster VietQR Minh Bạch · 47 ngân hàng tại Việt Nam · 100% cục bộ trên trình duyệt · Chuẩn Nghị định 93/2021"
 export const size = OG_IMAGE_SIZE
 export const contentType = OG_IMAGE_CONTENT_TYPE
 

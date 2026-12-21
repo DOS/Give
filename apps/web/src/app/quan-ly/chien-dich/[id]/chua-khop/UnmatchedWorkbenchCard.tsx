@@ -7,6 +7,7 @@ import { ActionForm, SubmitButton } from "@/components/forms"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
+import { ChevronDownIcon } from "@/components/ui/icons"
 import { ModalDialog } from "@/components/ui/ModalDialog"
 import { MachineId, RefCode } from "@/components/ui/RefCode"
 import { toast } from "@/components/ui/Toast"
@@ -155,6 +156,7 @@ export function UnmatchedWorkbenchCard({
   const formattedTxAmount = txAmountBigInt !== null ? formatBigIntVnd(txAmountBigInt) : formatVnd(tx.amount)
   const bookedLabel = tx.booked_date_only ? formatDate(tx.booked_at) : formatDateTime(tx.booked_at)
   const topConfidence = !effectiveBlocked ? (visibleSuggestions[0]?.confidence ?? null) : null
+  const hasVisibleHighConfidence = !effectiveBlocked && visibleSuggestions.some((s) => s.confidence === "high")
   const dismissedCount = suggestions.length - visibleSuggestions.length
 
   const handleDismissSuggestion = (contributionId: string) => {
@@ -186,6 +188,81 @@ export function UnmatchedWorkbenchCard({
     lastAttemptedContributionId === confirmingSuggestion.contributionId
       ? quickMatchState.message
       : null
+
+  const renderManualFallbackForm = (collapsed: boolean) => (
+    <ActionForm
+      action={action}
+      confirm={`Khớp giao dịch ${formattedTxAmount} với lượt ủng hộ đã chọn? Mỗi giao dịch chỉ khớp được một lần, và chưa sửa được sau khi khớp.`}
+      className={
+        collapsed
+          ? "mt-4 grid gap-4 sm:grid-cols-[2fr_1fr_auto] sm:items-end [&>*]:min-w-0"
+          : "grid gap-4 border-t border-border pt-6 sm:grid-cols-[2fr_1fr_auto] sm:items-end [&>*]:min-w-0"
+      }
+    >
+      <div>
+        <label htmlFor={`contribution-${tx.id}`} className="label">
+          Lượt ủng hộ
+        </label>
+        <select
+          id={`contribution-${tx.id}`}
+          name="contribution_id"
+          className="field"
+          value={selectedId}
+          onChange={(event) => {
+            setSelectedId(event.target.value)
+            if (event.target.value) setCodeInput("")
+          }}
+        >
+          <option value="">Chọn lượt ủng hộ…</option>
+          {suggestedCandidates.length > 0 && (
+            <optgroup label="Gợi ý phù hợp nhất">
+              {suggestedCandidates.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {candidateLabel(c)}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {sameAmount.length > 0 && (
+            <optgroup label="Đang chờ đúng số tiền này">
+              {sameAmount.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {candidateLabel(c)}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {others.length > 0 && (
+            <optgroup label="Lượt ủng hộ khác">
+              {others.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {candidateLabel(c)}
+                </option>
+              ))}
+            </optgroup>
+          )}
+        </select>
+      </div>
+      <div>
+        <label htmlFor={`code-${tx.id}`} className="label">
+          hoặc mã ủng hộ
+        </label>
+        <input
+          id={`code-${tx.id}`}
+          name="reference_code"
+          className="field font-mono uppercase"
+          placeholder="GV…"
+          maxLength={16}
+          value={codeInput}
+          onChange={(event) => {
+            setCodeInput(event.target.value)
+            if (event.target.value.trim()) setSelectedId("")
+          }}
+        />
+      </div>
+      <SubmitButton className={buttonClass(collapsed ? { variant: "secondary" } : undefined)}>Khớp</SubmitButton>
+    </ActionForm>
+  )
 
   return (
     <li data-unmatched-tx={tx.id} className="min-w-0 space-y-6 card p-4 sm:p-6">
@@ -300,12 +377,13 @@ export function UnmatchedWorkbenchCard({
             </div>
           ) : (
             <ul className="divide-y divide-border">
-              {visibleSuggestions.map((suggestion) => {
+              {visibleSuggestions.map((suggestion, suggestionIndex) => {
                 const donorName = donorDisplayName(suggestion.candidateName, suggestion.candidateIsAnonymous)
                 const remainingDue = tryToBigIntVnd(suggestion.remainingDueVndStr) ?? 0n
                 const deltaSpec = deltaBadgeSpec(suggestion)
                 const splitCluster = suggestion.splitCluster
                 const splitTotal = splitCluster ? (tryToBigIntVnd(splitCluster.clusterTotalVndStr) ?? 0n) : 0n
+                const isPrimaryQuickMatch = suggestionIndex === 0 && suggestion.confidence === "high"
 
                 return (
                   <li
@@ -339,7 +417,10 @@ export function UnmatchedWorkbenchCard({
                             setLastAttemptedContributionId(null)
                             setConfirmingSuggestion(suggestion)
                           }}
-                          className={buttonClass({ variant: "secondary", className: "min-h-11" })}
+                          className={buttonClass({
+                            variant: isPrimaryQuickMatch ? "primary" : "secondary",
+                            className: "min-h-11",
+                          })}
                         >
                           Khớp nhanh…
                         </button>
@@ -388,75 +469,20 @@ export function UnmatchedWorkbenchCard({
             <ContactText text={effectiveBlocked} />
           </Callout>
         </div>
-      ) : (
-        <ActionForm
-          action={action}
-          confirm={`Khớp giao dịch ${formattedTxAmount} với lượt ủng hộ đã chọn? Mỗi giao dịch chỉ khớp được một lần, và chưa sửa được sau khi khớp.`}
-          className="grid gap-4 border-t border-border pt-6 sm:grid-cols-[2fr_1fr_auto] sm:items-end [&>*]:min-w-0"
-        >
-          <div>
-            <label htmlFor={`contribution-${tx.id}`} className="label">
-              Lượt ủng hộ
-            </label>
-            <select
-              id={`contribution-${tx.id}`}
-              name="contribution_id"
-              className="field"
-              value={selectedId}
-              onChange={(event) => {
-                setSelectedId(event.target.value)
-                if (event.target.value) setCodeInput("")
-              }}
-            >
-              <option value="">Chọn lượt ủng hộ…</option>
-              {suggestedCandidates.length > 0 && (
-                <optgroup label="Gợi ý phù hợp nhất">
-                  {suggestedCandidates.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {candidateLabel(c)}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {sameAmount.length > 0 && (
-                <optgroup label="Đang chờ đúng số tiền này">
-                  {sameAmount.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {candidateLabel(c)}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {others.length > 0 && (
-                <optgroup label="Lượt ủng hộ khác">
-                  {others.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {candidateLabel(c)}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-          </div>
-          <div>
-            <label htmlFor={`code-${tx.id}`} className="label">
-              hoặc mã ủng hộ
-            </label>
-            <input
-              id={`code-${tx.id}`}
-              name="reference_code"
-              className="field font-mono uppercase"
-              placeholder="GV…"
-              maxLength={16}
-              value={codeInput}
-              onChange={(event) => {
-                setCodeInput(event.target.value)
-                if (event.target.value.trim()) setSelectedId("")
-              }}
+      ) : hasVisibleHighConfidence ? (
+        <details data-manual-fallback-disclosure="true" className="group/manual-fallback border-t border-border pt-4">
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-sm font-medium text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+            <ChevronDownIcon
+              width={16}
+              height={16}
+              className="shrink-0 -rotate-90 text-muted transition-transform duration-150 group-open/manual-fallback:rotate-0 motion-reduce:transition-none"
             />
-          </div>
-          <SubmitButton className={buttonClass()}>Khớp</SubmitButton>
-        </ActionForm>
+            <span>Chọn lượt ủng hộ khác thủ công</span>
+          </summary>
+          {renderManualFallbackForm(true)}
+        </details>
+      ) : (
+        renderManualFallbackForm(false)
       )}
 
       <ModalDialog

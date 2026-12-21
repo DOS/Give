@@ -99,6 +99,16 @@ describe("countModerationHiddenDisbursements", () => {
     expect(countModerationHiddenDisbursements(rows, hidden)).toBe(2)
     expect(countModerationHiddenDisbursements(rows, new Set())).toBe(0)
   })
+
+  it("handles missing disbursement or evidence arrays defensively without throwing", () => {
+    const malformed = [
+      { returned: null, disbursement: null },
+      { returned: null, disbursement: { evidence: undefined } },
+      explainedTx(["ev-hidden-1"]),
+    ] as unknown as Pick<ExplainedTransaction, "disbursement" | "returned">[]
+
+    expect(countModerationHiddenDisbursements(malformed, new Set(["ev-hidden-1"]))).toBe(1)
+  })
 })
 
 describe("computeDisbursementNextStep", () => {
@@ -196,18 +206,20 @@ describe("computeDisbursementNextStep", () => {
   })
 
   it("surfaces moderation-hidden evidence both when all images were hidden and when another visible image remains", () => {
-    // Case A: zero visible images AND moderation-hidden image
+    // Case A: zero visible images AND moderation-hidden image (including disjoint counts where hidden > missing)
     const both = computeDisbursementNextStep({
       campaignId: CAMPAIGN_ID,
       campaignSlug: CAMPAIGN_SLUG,
       isPublic: true,
-      health: baseHealth({ explainedMissingEvidenceCount: 1, explainedTotalCount: 2 }),
-      explained: [explainedTx(["ev-hidden-1"]), explainedTx(["ev-ok"])],
-      hiddenEvidenceIds: new Set(["ev-hidden-1"]),
+      health: baseHealth({ explainedMissingEvidenceCount: 1, explainedTotalCount: 3 }),
+      explained: [explainedTx(["ev-hidden-1"]), explainedTx(["ev-ok-1", "ev-hidden-2"]), explainedTx(["ev-ok-2"])],
+      hiddenEvidenceIds: new Set(["ev-hidden-1", "ev-hidden-2"]),
     })
     expect(both.kind).toBe("missing_evidence")
     expect(both.badgeLabel).toBe("Thiếu / bị ẩn chứng từ")
-    expect(both.moderationHiddenDisbursementCount).toBe(1)
+    expect(both.moderationHiddenDisbursementCount).toBe(2)
+    expect(both.detail).toContain("1 khoản thiếu chứng từ · 2 khoản có ảnh bị ẩn")
+    expect(both.detail).not.toContain("trong đó")
     expect(both.primary.href).toBe(`/quan-ly/chien-dich/${CAMPAIGN_ID}/giai-ngan?missing=evidence#done-heading`)
 
     // Case B: still has 1 visible image + 1 hidden image (missingEvidenceCount === 0) -> must NOT link to ?missing=evidence (would match 0 rows)
@@ -299,5 +311,86 @@ describe("computeDisbursementNextStep", () => {
       }),
     })
     expect(missing.detail).toContain("5.000+ khoản")
+  })
+
+  it("reports missing-evidence and hidden-evidence counts separately in overdue and pending notes when both are non-zero", () => {
+    const overdue = computeDisbursementNextStep({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: CAMPAIGN_SLUG,
+      isPublic: true,
+      health: baseHealth({
+        overdueUnexplainedCount: 1,
+        pendingUnexplainedCount: 1,
+        explainedMissingEvidenceCount: 2,
+      }),
+      moderationHiddenDisbursementCount: 3,
+    })
+    expect(overdue.note).toContain("2 khoản thiếu chứng từ · 3 khoản có ảnh bị ẩn")
+
+    const pending = computeDisbursementNextStep({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: CAMPAIGN_SLUG,
+      isPublic: true,
+      health: baseHealth({
+        pendingUnexplainedCount: 1,
+        explainedMissingEvidenceCount: 2,
+      }),
+      moderationHiddenDisbursementCount: 3,
+    })
+    expect(pending.note).toContain("2 khoản thiếu chứng từ · 3 khoản có ảnh bị ẩn")
+  })
+
+  it("softens all_clear copy and suggests CSV export when explained or pending scans are truncated, and omits '+' on returnedNote", () => {
+    const publicTruncatedExplained = computeDisbursementNextStep({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: CAMPAIGN_SLUG,
+      isPublic: true,
+      health: baseHealth({
+        explainedTotalCount: 5_000,
+        explainedTruncated: true,
+        returnedUnexplainedCount: 2,
+      }),
+    })
+    expect(publicTruncatedExplained.kind).toBe("all_clear")
+    expect(publicTruncatedExplained.badgeLabel).toBe("Chưa thấy khoản thiếu")
+    expect(publicTruncatedExplained.title).toBe("Chưa thấy khoản thiếu trong phạm vi đã tải")
+    expect(publicTruncatedExplained.title).not.toContain("đã đầy đủ")
+    expect(publicTruncatedExplained.detail).toContain("CSV")
+    expect(publicTruncatedExplained.note).toContain("Có 2 khoản bị ngân hàng trả lại")
+    expect(publicTruncatedExplained.note).not.toContain("2+")
+
+    const publicTruncatedPendingEmptyExplained = computeDisbursementNextStep({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: CAMPAIGN_SLUG,
+      isPublic: true,
+      health: baseHealth({
+        explainedTotalCount: 0,
+        pendingTruncated: true,
+        returnedUnexplainedCount: 3,
+      }),
+    })
+    expect(publicTruncatedPendingEmptyExplained.kind).toBe("all_clear")
+    expect(publicTruncatedPendingEmptyExplained.badgeLabel).toBe("Chưa thấy khoản thiếu")
+    expect(publicTruncatedPendingEmptyExplained.title).toBe("Chưa thấy khoản thiếu trong phạm vi đã tải")
+    expect(publicTruncatedPendingEmptyExplained.detail).toContain("CSV")
+    expect(publicTruncatedPendingEmptyExplained.note).toContain("Có 3 khoản bị ngân hàng trả lại")
+    expect(publicTruncatedPendingEmptyExplained.note).not.toContain("3+")
+
+    const draftTruncatedPending = computeDisbursementNextStep({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: CAMPAIGN_SLUG,
+      isPublic: false,
+      health: baseHealth({
+        explainedTotalCount: 0,
+        pendingTruncated: true,
+        returnedUnexplainedCount: 4,
+      }),
+    })
+    expect(draftTruncatedPending.kind).toBe("all_clear")
+    expect(draftTruncatedPending.badgeLabel).toBe("Chưa thấy khoản thiếu")
+    expect(draftTruncatedPending.title).toBe("Chưa thấy khoản thiếu trong phạm vi đã tải")
+    expect(draftTruncatedPending.detail).toContain("CSV")
+    expect(draftTruncatedPending.note).toContain("Có 4 khoản bị ngân hàng trả lại")
+    expect(draftTruncatedPending.note).not.toContain("4+")
   })
 })

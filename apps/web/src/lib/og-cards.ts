@@ -864,8 +864,8 @@ export function buildPosterStudioOgCardModel(): BrandOgCardModel {
     eyebrow: "Tạo Poster VietQR · 100% trên trình duyệt",
     headline: "Tạo Poster VietQR Minh Bạch chuẩn Nghị định 93/2021",
     subtitle:
-      "Hỗ trợ 47 ngân hàng Napas · Xử lý 100% cục bộ trên trình duyệt · Xuất PNG/In A4 miễn phí không lưu số tài khoản",
-    stats: ["47 ngân hàng Napas", "100% cục bộ trình duyệt", "Chuẩn NĐ 93/2021"],
+      "Hỗ trợ 47 ngân hàng tại Việt Nam · Xử lý 100% cục bộ trên trình duyệt · Xuất PNG/In A4 miễn phí không lưu số tài khoản",
+    stats: ["47 ngân hàng Việt Nam", "100% cục bộ trình duyệt", "Chuẩn NĐ 93/2021"],
     footer: "give.vn/tao-poster-qr",
     footerNote: "Give.vn · Minh bạch từng đồng",
   })

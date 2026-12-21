@@ -53,8 +53,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-const PAGE_DESCRIPTION =
-  "Các chiến dịch và người tổ chức bạn đang theo dõi trên Give. Theo dõi cập nhật mới nhất, chiến dịch sắp hết hạn và báo cáo tổng kết tại đây."
+const PAGE_DESCRIPTION = "Theo dõi tiến độ, hạn đóng và cập nhật mới nhất từ chiến dịch bạn quan tâm."
 
 /**
  * Supporter Followed Organizers & Campaign Watchlist Command Center 2.0
@@ -158,10 +157,8 @@ async function FollowingCommandCenter({
         {PAGE_DESCRIPTION}
       </PageHeader>
 
-      <div className="min-w-0 space-y-10">
+      <div className="min-w-0 space-y-6 sm:space-y-8">
         <FollowingSummaryStrip summary={summary} filters={filters} />
-
-        <FollowingUpdatesStream stream={updatesStream} />
 
         <section aria-label="Bộ lọc và tìm kiếm danh sách đang theo dõi" className="min-w-0">
           <FollowingFilterBar filters={filters} statusCounts={statusCounts} hasCampaigns={campaigns.length > 0} />
@@ -346,6 +343,8 @@ async function FollowingCommandCenter({
             )}
           </section>
         )}
+
+        <FollowingUpdatesStream stream={updatesStream} />
 
         {visibleOrganizers.length > 0 && (
           <section aria-labelledby="followed-organizers-heading" className="space-y-4">

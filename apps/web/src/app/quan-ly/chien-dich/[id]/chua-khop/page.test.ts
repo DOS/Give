@@ -460,3 +460,104 @@ describe("unmatched page: KPI strip, smart candidate ranking, #199/#119/#148/#19
     expect(section(searchHtml, "unmatched-heading")).toContain(TX_SUGGESTED)
   })
 })
+
+describe("unmatched page: Wave 5A Next-Step Priority Card & progressive disclosure (DOS/Give#1073)", () => {
+  const RAW_PALETTE_CLASS =
+    /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+  it("renders batch_ready next-step card pointing to #smart-reconcile, collapses filter form when <=5 items, and discloses PaidBreakdownCard", async () => {
+    const html = await render()
+    expect(state.dbServiceCalls).toBe(0)
+
+    const nextStepSec = section(html, "unmatched-next-step-heading")
+    expect(nextStepSec).toContain('data-unmatched-next-step="batch_ready"')
+    expect(nextStepSec).toContain("Việc cần làm ngay")
+    expect(nextStepSec).toContain('href="#smart-reconcile"')
+    expect(nextStepSec).toContain("Mở hàng đợi khớp nhanh")
+
+    // SmartReconcileQueue exposes matching #smart-reconcile anchor
+    expect(html).toContain('id="smart-reconcile"')
+
+    // PaidBreakdownCard guidance is progressively disclosed with InfoTip + <details> (no nested card)
+    expect(html).toContain('data-paid-breakdown-disclosure="true"')
+    expect(html).toContain("Tổng tiền đã vào: 3.000.000 ₫")
+    expect(html).toContain("Xem chi tiết cơ cấu tiền đã vào tài khoản")
+    expect(html).toContain("Giải thích cơ cấu tiền đã vào tài khoản khi khớp thủ công")
+
+    // Default fixture has 4 items (<= 5) and no active filters -> filter <details> is collapsed (no open attribute)
+    const filterDisclosureMatch = html.match(/<details\b[^>]*data-unmatched-filters-disclosure="true"[^>]*>/)
+    expect(filterDisclosureMatch).not.toBeNull()
+    expect(filterDisclosureMatch![0]).not.toMatch(/\bopen\b/)
+
+    // High-confidence suggested card collapses manual fallback inside <details>; non-suggested card keeps form open
+    const suggestedCard = txCard(html, TX_SUGGESTED)
+    expect(suggestedCard).toContain('data-manual-fallback-disclosure="true"')
+    expect(suggestedCard).toContain("Chọn lượt ủng hộ khác thủ công")
+
+    const lateCard = txCard(html, TX_LATE)
+    expect(lateCard).not.toContain('data-manual-fallback-disclosure="true"')
+    expect(lateCard).toContain("<form")
+
+    expect(html).not.toMatch(RAW_PALETTE_CLASS)
+  })
+
+  it("auto-opens filter <details> when filters are active or when items.length > 5", async () => {
+    // 1. Active filter with <= 5 items -> auto-open
+    const filteredHtml = await render({ filter: "returned" })
+    const filteredDetails = filteredHtml.match(/<details\b[^>]*data-unmatched-filters-disclosure="true"[^>]*>/)
+    expect(filteredDetails).not.toBeNull()
+    expect(filteredDetails![0]).toMatch(/\bopen(?:=""|\b)/)
+
+    // 2. 6 items (> 5) with no active filters -> auto-open
+    state.handler = handler({
+      open: Array.from({ length: 6 }, (_, idx) =>
+        makeUnmatchedRow(`44444444-4444-4444-8444-00000000000${idx + 1}`, 100_000)
+      ),
+    })
+    const largeQueueHtml = await render()
+    const largeDetails = largeQueueHtml.match(/<details\b[^>]*data-unmatched-filters-disclosure="true"[^>]*>/)
+    expect(largeDetails).not.toBeNull()
+    expect(largeDetails![0]).toMatch(/\bopen(?:=""|\b)/)
+  })
+
+  it("renders returned_review, manual_pending, and all_clear next-step priority states accurately", async () => {
+    // 1. returned_review -> ?filter=returned#unmatched-heading (never leaks private admin reason)
+    state.handler = handler({
+      open: [makeUnmatchedRow(TX_LATE, 500_000)],
+      returned: [
+        {
+          ...makeUnmatchedRow(TX_RETURNED, 100_000),
+          explanation: {
+            kind: "bank_adjustment",
+            returned: { returned_at: "2026-11-09T02:00:00.000Z", reason: "PRIVATE_ADMIN_NOTE_SECRET" },
+          },
+        },
+      ],
+      candidates: [],
+    })
+    const returnedHtml = await render()
+    const returnedStep = section(returnedHtml, "unmatched-next-step-heading")
+    expect(returnedStep).toContain('data-unmatched-next-step="returned_review"')
+    expect(returnedStep).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}/chua-khop?filter=returned#unmatched-heading"`)
+    expect(returnedHtml).not.toContain("PRIVATE_ADMIN_NOTE_SECRET")
+
+    // 2. manual_pending -> #unmatched-heading
+    state.handler = handler({
+      open: [makeUnmatchedRow(TX_LATE, 500_000)],
+      returned: [],
+      candidates: [],
+    })
+    const manualHtml = await render()
+    const manualStep = section(manualHtml, "unmatched-next-step-heading")
+    expect(manualStep).toContain('data-unmatched-next-step="manual_pending"')
+    expect(manualStep).toContain('href="#unmatched-heading"')
+
+    // 3. all_clear (live public campaign) -> /giai-ngan + public /sao-ke
+    state.handler = handler({ open: [], returned: [], candidates: [] })
+    const clearHtml = await render()
+    const clearStep = section(clearHtml, "unmatched-next-step-heading")
+    expect(clearStep).toContain('data-unmatched-next-step="all_clear"')
+    expect(clearStep).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}/giai-ngan"`)
+    expect(clearStep).toContain(`href="/chien-dich/${campaign.slug}/sao-ke"`)
+  })
+})

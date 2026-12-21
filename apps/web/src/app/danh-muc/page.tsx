@@ -6,6 +6,7 @@ import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { SearchIcon, ShieldIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { ScrollRow } from "@/components/ui/ScrollRow"
 import { SegmentedNav } from "@/components/ui/Tabs"
 import { siteOrigin } from "@/lib/auth/origin"
@@ -95,31 +96,41 @@ function CategoriesBenchmarkStrip({ overview }: { overview: CategoryHubsOverview
     <section
       aria-labelledby="categories-benchmark-heading"
       data-category-hubs-kpi="live"
-      className="mt-6 min-w-0 card p-4 sm:mt-8 sm:p-6"
+      className="mt-12 min-w-0 card p-4 sm:p-6 lg:mt-16"
     >
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex min-w-0 items-start gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-3">
           <span className="inline-flex size-10 shrink-0 items-center justify-center rounded bg-primary-soft text-primary">
             <ShieldIcon width={20} height={20} />
           </span>
-          <div className="min-w-0">
-            <h2 id="categories-benchmark-heading" className="text-h3">
-              Chỉ số minh bạch theo lĩnh vực
-            </h2>
-            <p className="mt-1 max-w-[68ch] text-sm text-muted">
-              Tổng hợp trực tiếp từ sổ cái sao kê ngân hàng công khai theo Nghị định 93/2021.
+          <h2 id="categories-benchmark-heading" className="min-w-0 text-h3 break-words">
+            Chỉ số minh bạch theo lĩnh vực
+          </h2>
+          <InfoTip
+            id="categories-benchmark-info"
+            label="Giải thích nguồn số liệu và phạm vi thống kê theo lĩnh vực"
+            variant="info"
+            className="shrink-0"
+          >
+            <p>
+              Số liệu được tổng hợp tự động từ sao kê ngân hàng công khai của các chiến dịch (theo Nghị định 93/2021),
+              đã trừ khoản tự nạp và cam kết chưa thanh toán. Mức 100% chi tiêu đã giải trình chỉ hiển thị khi không còn
+              khoản chi nào thiếu chứng từ.
             </p>
-          </div>
+          </InfoTip>
         </div>
         <Link href="/minh-bach" className="inline-flex min-h-11 shrink-0 items-center text-sm link">
           Xem sổ cái công khai
         </Link>
       </div>
 
-      <dl className="mt-4 grid grid-cols-1 gap-4 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
+      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border pt-3 lg:grid-cols-4 lg:gap-6">
         <div className="min-w-0">
           <dt className="text-sm font-medium text-muted">Chiến dịch công khai</dt>
-          <dd className="mt-1 text-h2 font-bold text-fg tabular-nums" data-categories-metric="public-campaigns">
+          <dd
+            className="mt-1 text-h3 font-bold text-fg tabular-nums sm:text-h2"
+            data-categories-metric="public-campaigns"
+          >
             {formatCount(overview.publicCampaignCount)}
           </dd>
           <dd className="mt-1 text-sm text-muted tabular-nums">
@@ -128,24 +139,22 @@ function CategoriesBenchmarkStrip({ overview }: { overview: CategoryHubsOverview
         </div>
 
         <div className="min-w-0">
-          <dt className="text-sm font-medium text-muted">Tiền ủng hộ đã vào tài khoản</dt>
+          <dt className="text-sm font-medium text-muted">Tiền đã nhận qua sao kê</dt>
           <dd
-            className="mt-1 text-h2 font-bold break-words text-fg tabular-nums"
+            className="mt-1 text-h3 font-bold break-words text-fg tabular-nums sm:text-h2"
             data-categories-metric="verified-inflow"
           >
             {formatVnd(overview.verifiedInflowVnd)}
           </dd>
-          <dd className="mt-1 text-sm text-muted">
-            {overview.disbursedVnd > 0
-              ? `Đã chi ${formatVnd(overview.disbursedVnd)} qua sao kê`
-              : "Đã trừ khoản tự nạp và cam kết chưa thanh toán"}
-          </dd>
+          {overview.disbursedVnd > 0 && (
+            <dd className="mt-1 text-sm text-muted tabular-nums">Đã chi {formatVnd(overview.disbursedVnd)}</dd>
+          )}
         </div>
 
         <div className="min-w-0">
           <dt className="text-sm font-medium text-muted">Chi tiêu đã giải trình</dt>
           <dd
-            className={clsx("mt-1 text-h2 font-bold tabular-nums", explainedClass)}
+            className={clsx("mt-1 text-h3 font-bold tabular-nums sm:text-h2", explainedClass)}
             data-categories-metric="disbursements-explained"
           >
             {explainedPercent !== null ? `${explainedPercent}%` : "—"}
@@ -154,8 +163,7 @@ function CategoriesBenchmarkStrip({ overview }: { overview: CategoryHubsOverview
             <dd className="mt-1 text-sm text-muted">Chưa phát sinh khoản chi</dd>
           ) : hasUnexplained ? (
             <dd className="mt-1 text-sm font-medium text-warning tabular-nums">
-              Đã giải trình {formatVnd(overview.explainedOutVnd)} · còn {formatCount(overview.unexplainedOutCount)}{" "}
-              khoản chưa giải trình
+              Còn {formatCount(overview.unexplainedOutCount)} khoản chưa giải trình
             </dd>
           ) : (
             <dd className="mt-1 text-sm text-muted tabular-nums">
@@ -166,19 +174,19 @@ function CategoriesBenchmarkStrip({ overview }: { overview: CategoryHubsOverview
 
         <div className="min-w-0">
           <dt className="text-sm font-medium text-muted">Lượt ủng hộ &amp; đồng hành</dt>
-          <dd className="mt-1 text-h2 font-bold text-fg tabular-nums" data-categories-metric="contributors">
+          <dd className="mt-1 text-h3 font-bold text-fg tabular-nums sm:text-h2" data-categories-metric="contributors">
             {formatCount(overview.contributorsCount)}
           </dd>
-          <dd className="mt-1 text-sm text-muted tabular-nums">
-            {overview.publishedImpactReportCount > 0
-              ? `${formatCount(overview.publishedImpactReportCount)} báo cáo tổng kết đã công bố`
-              : "Ghi nhận qua sao kê công khai"}
-          </dd>
+          {overview.publishedImpactReportCount > 0 && (
+            <dd className="mt-1 text-sm text-muted tabular-nums">
+              {formatCount(overview.publishedImpactReportCount)} báo cáo tổng kết
+            </dd>
+          )}
         </div>
       </dl>
 
       {scopeNotes.length > 0 && (
-        <p className="mt-4 border-t border-border pt-3 text-sm text-muted" data-category-hubs-scope-notes>
+        <p className="mt-3 border-t border-border pt-3 text-sm text-muted" data-category-hubs-scope-notes>
           {scopeNotes.join(" ")}
         </p>
       )}
@@ -213,7 +221,7 @@ function CategoryHubCard({ summary }: { summary: CategoryHubSummary }) {
     <article
       data-ring-box
       data-category-card={category.slug}
-      className="group relative row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0 card p-4 transition-colors duration-150 hover:border-muted sm:p-6"
+      className="group relative row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0 card p-4 transition-[border-color,box-shadow] duration-150 hover:border-muted hover:shadow-card-hover motion-reduce:transition-none sm:p-6"
     >
       <div className="min-w-0 pb-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -305,7 +313,7 @@ export default async function CategoriesIndexPage({
   const breadcrumbJsonLd = origin ? buildCategoriesIndexBreadcrumbJsonLd(origin) : null
 
   return (
-    <div className="container-page pt-8 pb-16 sm:pt-12 lg:pb-24">
+    <div className="container-page pt-6 pb-16 sm:pt-12 lg:pb-24">
       {breadcrumbJsonLd && (
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
       )}
@@ -316,7 +324,7 @@ export default async function CategoriesIndexPage({
       <nav aria-label="Đường dẫn" className="text-sm text-muted">
         <ol className="flex flex-wrap items-center gap-2">
           <li>
-            <Link href="/" className="hover:text-fg hover:underline">
+            <Link href="/" className="inline-flex items-center hover:text-fg hover:underline max-sm:min-h-11">
               Trang chủ
             </Link>
           </li>
@@ -327,13 +335,12 @@ export default async function CategoriesIndexPage({
         </ol>
       </nav>
 
-      <h1 className="mt-4 text-h1-phone tracking-tight sm:text-h1">{CATEGORIES_INDEX_TITLE}</h1>
+      <h1 className="mt-3 text-h1-phone tracking-tight sm:mt-4 sm:text-h1">{CATEGORIES_INDEX_TITLE}</h1>
       <p className="mt-2 max-w-[68ch] text-muted">
-        Theo dõi các lĩnh vực gây quỹ trên Give kèm số liệu sao kê công khai và tỷ lệ giải trình chi tiêu theo Nghị định
-        93/2021.
+        Chọn lĩnh vực bạn quan tâm để theo dõi chiến dịch và số liệu sao kê công khai trên Give.
       </p>
 
-      <div className="mt-6 border-b border-border pb-4 sm:mt-8 sm:pb-6">
+      <div className="mt-4 border-b border-border pb-4 sm:mt-6 sm:pb-6">
         <ScrollRow
           ringRoom
           coverClassName="md:hidden"
@@ -355,9 +362,7 @@ export default async function CategoriesIndexPage({
         <p className="mt-2 text-sm text-muted tabular-nums lg:hidden">{formatCount(summaries.length)} danh mục</p>
       </div>
 
-      {overview && <CategoriesBenchmarkStrip overview={overview} />}
-
-      <section className="mt-6 sm:mt-8" aria-labelledby="categories-list-heading">
+      <section className="mt-6" aria-labelledby="categories-list-heading">
         <h2 id="categories-list-heading" className="sr-only">
           Danh sách danh mục gây quỹ
         </h2>
@@ -392,6 +397,8 @@ export default async function CategoriesIndexPage({
           </EmptyState>
         )}
       </section>
+
+      {overview && <CategoriesBenchmarkStrip overview={overview} />}
     </div>
   )
 }
