@@ -322,6 +322,7 @@ describe("filter, search, sort & URL helpers (DOS/Give#405)", () => {
       parseOrganizerDirectoryFilters({
         kind: "bogus",
         activity: "ended",
+        verified: "0",
         q: "   @@@   ",
         sort: "unknown",
         page: "0",
@@ -330,8 +331,21 @@ describe("filter, search, sort & URL helpers (DOS/Give#405)", () => {
 
     expect(
       parseOrganizerDirectoryFilters({
+        verified: "false",
+      }).verified
+    ).toBe(false)
+
+    expect(
+      parseOrganizerDirectoryFilters({
+        verified: "true",
+      }).verified
+    ).toBe(true)
+
+    expect(
+      parseOrganizerDirectoryFilters({
         kind: "organization",
         activity: "live",
+        verified: "1",
         q: "@quy-ban-may",
         sort: "raised",
         page: "999",
@@ -339,6 +353,7 @@ describe("filter, search, sort & URL helpers (DOS/Give#405)", () => {
     ).toEqual({
       kind: "organization",
       activity: "live",
+      verified: true,
       q: "quy-ban-may",
       sort: "raised",
       page: ORGANIZER_DIRECTORY_MAX_PAGE,
@@ -348,12 +363,20 @@ describe("filter, search, sort & URL helpers (DOS/Give#405)", () => {
     expect(normalizeOrganizerSearch("---")).toBeNull()
     expect(normalizeOrganizerSearch("@---")).toBeNull()
     expect(organizerDirectoryHref(DEFAULT_ORGANIZER_DIRECTORY)).toBe("/to-chuc")
+    expect(organizerDirectoryHref({ verified: true })).toBe("/to-chuc?verified=1")
+    expect(organizerDirectoryHref({ verified: false })).toBe("/to-chuc")
     expect(
       organizerDirectoryHref(
         { kind: "individual", activity: "live", q: "minh", sort: "live", page: 2 },
         "nguoi-to-chuc-25"
       )
     ).toBe("/to-chuc?kind=individual&activity=live&q=minh&sort=live&page=2#nguoi-to-chuc-25")
+    expect(
+      organizerDirectoryHref(
+        { kind: "individual", activity: "live", verified: true, q: "minh", sort: "live", page: 2 },
+        "nguoi-to-chuc-25"
+      )
+    ).toBe("/to-chuc?kind=individual&activity=live&verified=1&q=minh&sort=live&page=2#nguoi-to-chuc-25")
   })
 
   it("supports diacritic-insensitive search on displayName and handle, kind/activity filters, and all 4 sort modes", () => {
@@ -455,6 +478,41 @@ describe("filter, search, sort & URL helpers (DOS/Give#405)", () => {
         (e) => e.handle
       )
     ).toEqual(["ban-may"])
+
+    // Verified-only filter excludes unverified, pending, and rejected entries in memory (DOS/Give#1065)
+    const mixedVerification = computeOrganizerDirectory(
+      [makeCampaign({ id: "v1" }), makeCampaign({ id: "v2" }), makeCampaign({ id: "v3" }), makeCampaign({ id: "v4" })],
+      new Map([
+        ["v1", makeOrganizer({ handle: "da-xac-minh", display_name: "Đã Xác Minh", verification_status: "verified" })],
+        ["v2", makeOrganizer({ handle: "cho-duyet", display_name: "Chờ Duyệt", verification_status: "pending" })],
+        [
+          "v3",
+          makeOrganizer({ handle: "chua-xac-minh", display_name: "Chưa Xác Minh", verification_status: "unverified" }),
+        ],
+        ["v4", makeOrganizer({ handle: "bi-tu-choi", display_name: "Bị Từ Chối", verification_status: "rejected" })],
+      ]),
+      new Set()
+    ).organizers
+
+    expect(
+      filterAndSortOrganizers(mixedVerification, {
+        kind: null,
+        activity: "all",
+        verified: true,
+        q: null,
+        sort: "transparency",
+      }).map((e) => e.handle)
+    ).toEqual(["da-xac-minh"])
+
+    expect(
+      filterAndSortOrganizers(mixedVerification, {
+        kind: null,
+        activity: "all",
+        verified: false,
+        q: null,
+        sort: "transparency",
+      })
+    ).toHaveLength(4)
 
     // All 4 sorts
     expect(sortOrganizers(entries, "transparency").map((e) => e.handle)).toEqual([

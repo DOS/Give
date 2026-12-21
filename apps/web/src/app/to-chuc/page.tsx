@@ -8,8 +8,16 @@ import { Badge } from "@/components/ui/Badge"
 import { Button, buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Dropdown } from "@/components/ui/Dropdown"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, SearchIcon, UsersIcon } from "@/components/ui/icons"
-import { ScrollRow } from "@/components/ui/ScrollRow"
+import {
+  CheckBadgeIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ClockIcon,
+  CloseIcon,
+  SearchIcon,
+  UsersIcon,
+} from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { SegmentedNav } from "@/components/ui/Tabs"
 import { TagLink } from "@/components/ui/Tag"
 import { siteOrigin } from "@/lib/auth/origin"
@@ -32,6 +40,8 @@ import {
 } from "@/lib/organizer-directory"
 import { organizerProfileHref } from "@/lib/organizer-handle"
 import { ORGANIZER_KIND_LABELS } from "@/lib/organizer-profile"
+
+import { OrganizerFilterSheet } from "./OrganizerFilterSheet"
 
 // RootLayout reads headers()/cookies() for CSP and session chrome, so route-segment ISR is bypassed;
 // loadOrganizerDirectory() caches the public snapshot for 300s at the data layer via unstable_cache.
@@ -68,6 +78,14 @@ export const metadata: Metadata = {
 }
 
 const COUNT = new Intl.NumberFormat("vi-VN")
+
+const ACTIVE_DROPDOWN_SUMMARY_CLASS = "border-primary bg-primary-soft font-semibold text-primary hover:bg-primary-soft"
+
+const VERIFIED_TOGGLE_BASE_CLASS =
+  "inline-flex min-h-11 shrink-0 items-center gap-2 rounded border px-3 text-sm whitespace-nowrap transition-colors duration-150 motion-reduce:transition-none"
+
+const VERIFIED_TOGGLE_IDLE_CLASS = "border-border bg-raised font-medium text-fg hover:bg-surface"
+const VERIFIED_TOGGLE_ACTIVE_CLASS = "border-primary bg-primary-soft font-semibold text-primary hover:bg-primary-soft"
 
 /** The id of the n-th card (1-based), so "Xem thêm" lands on the first new one. */
 const cardId = (n: number) => `nguoi-to-chuc-${n}`
@@ -239,13 +257,43 @@ export default async function OrganizersPage({
   const keep = {
     kind: filters.kind,
     activity: filters.activity,
+    verified: filters.verified,
     q: filters.q,
     sort: filters.sort,
   }
 
-  const hasActiveChips = Boolean(filters.q || filters.kind || filters.activity !== DEFAULT_ORGANIZER_DIRECTORY.activity)
+  const hasActiveChips = Boolean(
+    filters.q || filters.kind || filters.verified || filters.activity !== DEFAULT_ORGANIZER_DIRECTORY.activity
+  )
   const hasFilter = hasActiveChips
   const countText = `${COUNT.format(total)} người tổ chức`
+
+  const verifiedOptions = [
+    { href: organizerDirectoryHref({ ...keep, verified: false }), label: "Tất cả", current: !filters.verified },
+    { href: organizerDirectoryHref({ ...keep, verified: true }), label: "Đã xác minh", current: filters.verified },
+  ]
+  const activityOptions = ORGANIZER_DIRECTORY_ACTIVITIES.map((item) => ({
+    href: organizerDirectoryHref({ ...keep, activity: item.value }),
+    label: item.label,
+    current: item.value === filters.activity,
+  }))
+  const sortOptions = ORGANIZER_DIRECTORY_SORTS.map((item) => ({
+    href: organizerDirectoryHref({ ...keep, sort: item.value }),
+    label: item.label,
+    current: item.value === filters.sort,
+  }))
+  const sheetActiveCount =
+    (filters.verified ? 1 : 0) +
+    (filters.activity !== DEFAULT_ORGANIZER_DIRECTORY.activity ? 1 : 0) +
+    (filters.sort !== DEFAULT_ORGANIZER_DIRECTORY.sort ? 1 : 0)
+  const sheetDescription = [
+    snapshot ? countText : null,
+    filters.verified ? "Đã xác minh" : null,
+    activityOption.label,
+    sortOption.label,
+  ]
+    .filter(Boolean)
+    .join(" · ")
 
   const scopeNotes: string[] = []
   if (snapshot?.isTruncated) {
@@ -275,9 +323,21 @@ export default async function OrganizersPage({
       )}
 
       <h1 className="text-h1-phone tracking-tight sm:text-h1">{DIRECTORY_TITLE}</h1>
-      <p className="mt-2 max-w-[68ch] text-muted">
-        Tìm kiếm và so sánh các tổ chức, cá nhân công khai sao kê từng đồng trên Give.
-      </p>
+      <div className="mt-2 flex items-start gap-2 text-muted">
+        <p className="max-w-[68ch] min-w-0">
+          Tìm kiếm và so sánh các tổ chức, cá nhân công khai sao kê từng đồng và tỷ lệ chi tiêu đã giải trình.
+        </p>
+        <InfoTip
+          id="organizer-explained-ratio-info"
+          label="Giải thích chỉ số Chi tiêu đã giải trình"
+          variant="info"
+          className="mt-1 shrink-0"
+        >
+          <strong className="font-semibold text-fg">Chi tiêu đã giải trình</strong> là tỷ lệ phần trăm số tiền đã rút từ
+          tài khoản chiến dịch có kèm chứng từ, hoá đơn hoặc ghi chú công khai trên sao kê. Mức 100% chỉ hiển thị khi
+          không còn khoản chi nào chưa giải trình.
+        </InfoTip>
+      </div>
 
       <form
         action="/to-chuc"
@@ -290,6 +350,7 @@ export default async function OrganizersPage({
         {filters.activity !== DEFAULT_ORGANIZER_DIRECTORY.activity && (
           <input type="hidden" name="activity" value={filters.activity} />
         )}
+        {filters.verified && <input type="hidden" name="verified" value="1" />}
         {filters.sort !== DEFAULT_ORGANIZER_DIRECTORY.sort && <input type="hidden" name="sort" value={filters.sort} />}
         <label htmlFor="organizer-q" className="sr-only">
           Tìm người tổ chức theo tên hoặc @handle
@@ -312,51 +373,87 @@ export default async function OrganizersPage({
         </Button>
       </form>
 
-      <div className="mt-6 border-b border-border pb-4 sm:mt-8 sm:pb-6">
-        <ScrollRow
-          ringRoom
-          coverClassName="md:hidden"
-          wrapClassName="-my-1"
-          className="gap-2 py-1 md:overflow-visible lg:gap-3"
-        >
-          <SegmentedNav
-            label="Loại người tổ chức"
-            items={ORGANIZER_DIRECTORY_KINDS.map((tab) => ({
-              href: organizerDirectoryHref({ ...keep, kind: tab.value }),
-              label: tab.label,
-              current: filters.kind === tab.value,
-            }))}
+      <div
+        data-organizer-filter-bar
+        className="mt-6 flex flex-col gap-3 border-b border-border pb-4 sm:mt-8 sm:pb-6 md:flex-row md:items-center md:gap-2 lg:gap-3"
+      >
+        <SegmentedNav
+          label="Loại người tổ chức"
+          className="w-fit max-w-full overflow-x-auto"
+          items={ORGANIZER_DIRECTORY_KINDS.map((tab) => ({
+            href: organizerDirectoryHref({ ...keep, kind: tab.value }),
+            label: tab.label,
+            current: filters.kind === tab.value,
+          }))}
+        />
+
+        <div className="flex flex-wrap items-center justify-between gap-2 md:hidden">
+          <Link
+            href={organizerDirectoryHref({ ...keep, verified: !filters.verified })}
+            aria-current={filters.verified ? "page" : undefined}
+            data-verified-filter-toggle
+            data-active={filters.verified ? "true" : "false"}
+            className={clsx(
+              VERIFIED_TOGGLE_BASE_CLASS,
+              filters.verified ? VERIFIED_TOGGLE_ACTIVE_CLASS : VERIFIED_TOGGLE_IDLE_CLASS
+            )}
+          >
+            <CheckBadgeIcon width={16} height={16} className="shrink-0" />
+            <span>Đã xác minh</span>
+          </Link>
+          <OrganizerFilterSheet
+            verifiedOptions={verifiedOptions}
+            activityOptions={activityOptions}
+            sortOptions={sortOptions}
+            activeCount={sheetActiveCount}
+            resetHref={organizerDirectoryHref({ kind: filters.kind, q: filters.q })}
+            description={sheetDescription}
+            countText={snapshot ? countText : null}
           />
-          <Dropdown title="Hoạt động" summary={<MenuSummary name="Hoạt động" value={activityOption.label} />}>
-            <MenuLinks
-              label="Hoạt động"
-              items={ORGANIZER_DIRECTORY_ACTIVITIES.map((item) => ({
-                href: organizerDirectoryHref({ ...keep, activity: item.value }),
-                label: item.label,
-                current: item.value === filters.activity,
-              }))}
-            />
+        </div>
+
+        <div className="hidden min-w-0 flex-1 items-center gap-2 md:flex lg:gap-3">
+          <Link
+            href={organizerDirectoryHref({ ...keep, verified: !filters.verified })}
+            aria-current={filters.verified ? "page" : undefined}
+            data-verified-filter-toggle
+            data-active={filters.verified ? "true" : "false"}
+            className={clsx(
+              VERIFIED_TOGGLE_BASE_CLASS,
+              filters.verified ? VERIFIED_TOGGLE_ACTIVE_CLASS : VERIFIED_TOGGLE_IDLE_CLASS
+            )}
+          >
+            <CheckBadgeIcon width={16} height={16} className="shrink-0" />
+            <span>Đã xác minh</span>
+          </Link>
+          <Dropdown
+            title="Hoạt động"
+            summaryClassName={clsx(
+              "bg-raised",
+              filters.activity !== DEFAULT_ORGANIZER_DIRECTORY.activity && ACTIVE_DROPDOWN_SUMMARY_CLASS
+            )}
+            summary={<MenuSummary name="Hoạt động" value={activityOption.label} />}
+          >
+            <MenuLinks label="Hoạt động" items={activityOptions} />
           </Dropdown>
-          <div className="ml-auto flex shrink-0 items-center gap-4 pl-2">
-            {snapshot && <p className="hidden shrink-0 text-sm text-muted lg:block">{countText}</p>}
+          <div className="ml-auto flex min-w-0 shrink items-center gap-4 pl-2">
+            {snapshot && <p className="hidden shrink-0 text-sm text-muted tabular-nums lg:block">{countText}</p>}
             <Dropdown
               title="Sắp xếp"
+              className="md:min-w-0 md:shrink"
               panelClassName="md:right-0 md:left-auto"
+              summaryClassName={clsx(
+                "max-w-full bg-raised",
+                filters.sort !== DEFAULT_ORGANIZER_DIRECTORY.sort && ACTIVE_DROPDOWN_SUMMARY_CLASS
+              )}
               summary={<MenuSummary name="Sắp xếp" value={sortOption.label} nameFrom="xl" />}
             >
-              <MenuLinks
-                label="Sắp xếp"
-                items={ORGANIZER_DIRECTORY_SORTS.map((item) => ({
-                  href: organizerDirectoryHref({ ...keep, sort: item.value }),
-                  label: item.label,
-                  current: item.value === filters.sort,
-                }))}
-              />
+              <MenuLinks label="Sắp xếp" items={sortOptions} />
             </Dropdown>
           </div>
-        </ScrollRow>
-        {snapshot && <p className="mt-2 text-sm text-muted lg:hidden">{countText}</p>}
+        </div>
       </div>
+      {snapshot && <p className="mt-3 text-sm text-muted tabular-nums lg:hidden">{countText}</p>}
 
       {hasActiveChips && (
         <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
@@ -367,6 +464,12 @@ export default async function OrganizersPage({
               aria-label={`Bỏ lọc loại ${ORGANIZER_KIND_LABELS[filters.kind]}`}
             >
               {ORGANIZER_KIND_LABELS[filters.kind]}
+              <CloseIcon width={16} height={16} />
+            </TagLink>
+          )}
+          {filters.verified && (
+            <TagLink href={organizerDirectoryHref({ ...keep, verified: false })} aria-label="Bỏ lọc Đã xác minh">
+              Đã xác minh
               <CloseIcon width={16} height={16} />
             </TagLink>
           )}
@@ -436,16 +539,21 @@ export default async function OrganizersPage({
               </Link>
             }
           >
-            Thử từ khoá khác, chọn loại người tổ chức hoặc trạng thái hoạt động khác.
+            Thử từ khoá khác, bỏ lọc xác minh, hoặc chọn loại người tổ chức và trạng thái hoạt động khác.
           </EmptyState>
         ) : (
           <EmptyState
             title="Chưa có người tổ chức công khai nào"
             icon={<UsersIcon width={40} height={40} />}
             action={
-              <ButtonLink href="/chien-dich" variant="secondary">
-                Khám phá chiến dịch
-              </ButtonLink>
+              <div className="flex flex-col items-center gap-2 sm:flex-row sm:gap-4">
+                <ButtonLink href="/trai-nghiem" variant="secondary">
+                  Xem chiến dịch mẫu 60 giây
+                </ButtonLink>
+                <Link href="/chien-dich" className="inline-flex min-h-11 items-center link">
+                  Khám phá chiến dịch
+                </Link>
+              </div>
             }
           >
             Hồ sơ người tổ chức có chiến dịch công khai trên Give sẽ hiển thị tại đây.
