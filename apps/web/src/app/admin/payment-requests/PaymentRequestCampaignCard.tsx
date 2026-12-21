@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { Field } from "@/components/ui/Field"
+import { ChevronDownIcon } from "@/components/ui/icons"
 import {
   formatCollectionPercent,
   STOP_PUBLIC_NOTE_MAX,
@@ -12,7 +13,7 @@ import {
 } from "@/lib/admin-payment-requests-workbench"
 import { formatDate, formatDateTime, formatVnd } from "@/lib/format"
 
-import { Fact, Facts, ItemActions, ItemCard } from "../_components/ui"
+import { Fact, Facts, ItemCard } from "../_components/ui"
 import { setPaymentRequestsStopped } from "./actions"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
@@ -109,33 +110,77 @@ export function PaymentRequestCampaignCard({ item }: { item: AdminPaymentRequest
               <p className="whitespace-pre-line">Ghi chú công khai: {item.payments_stopped_note}</p>
             )}
           </Callout>
-          <ItemActions>
-            <ActionForm
-              action={setPaymentRequestsStopped.bind(null, item.id)}
-              confirm="Mở lại yêu cầu thanh toán? Trang thanh toán hiện lại và người ủng hộ đang chờ thanh toán được báo."
-              className="space-y-4"
+          <div className="space-y-4 border-t border-border pt-6">
+            <details
+              className="group/resume rounded-md border border-border bg-surface/50 p-4"
+              data-payment-request-action="resume"
             >
-              <input type="hidden" name="action" value="resume" />
-              <Field htmlFor={`resume-reason-${item.id}`} label="Lý do mở lại (nội bộ)">
-                <textarea
-                  id={`resume-reason-${item.id}`}
-                  name="reason"
-                  className="field"
-                  rows={2}
-                  required
-                  maxLength={STOP_REASON_MAX}
+              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-primary underline-offset-[0.2em] hover:underline [&::-webkit-details-marker]:hidden">
+                <ChevronDownIcon
+                  width={20}
+                  height={20}
+                  className="shrink-0 -rotate-90 transition-transform duration-150 group-open/resume:rotate-0 motion-reduce:transition-none"
                 />
-              </Field>
-              <SubmitButton>Mở lại yêu cầu thanh toán</SubmitButton>
-            </ActionForm>
-            <StopForm campaign={item} />
-          </ItemActions>
+                <span>Mở lại yêu cầu thanh toán</span>
+                <span className="sr-only">: {item.title}</span>
+              </summary>
+              <ActionForm
+                action={setPaymentRequestsStopped.bind(null, item.id)}
+                confirm="Mở lại yêu cầu thanh toán? Trang thanh toán hiện lại và người ủng hộ đang chờ thanh toán được báo."
+                className="mt-4 max-w-160 space-y-4"
+              >
+                <input type="hidden" name="action" value="resume" />
+                <Field htmlFor={`resume-reason-${item.id}`} label="Lý do mở lại (nội bộ)">
+                  <textarea
+                    id={`resume-reason-${item.id}`}
+                    name="reason"
+                    className="field"
+                    rows={2}
+                    required
+                    maxLength={STOP_REASON_MAX}
+                  />
+                </Field>
+                <SubmitButton>Mở lại yêu cầu thanh toán</SubmitButton>
+              </ActionForm>
+            </details>
+            <details
+              className="group/edit-note rounded-md border border-border bg-surface/50 p-4"
+              data-payment-request-action="edit_note"
+            >
+              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline [&::-webkit-details-marker]:hidden">
+                <ChevronDownIcon
+                  width={20}
+                  height={20}
+                  className="shrink-0 -rotate-90 transition-transform duration-150 group-open/edit-note:rotate-0 motion-reduce:transition-none"
+                />
+                <span>Đổi ghi chú công khai</span>
+                <span className="sr-only">: {item.title}</span>
+              </summary>
+              <div className="mt-4 max-w-160">
+                <StopForm campaign={item} />
+              </div>
+            </details>
+          </div>
         </>
       ) : (
         <div className="border-t border-border pt-6">
-          <div className="max-w-160">
-            <StopForm campaign={item} />
-          </div>
+          <details
+            className="group/stop rounded-md border border-border bg-surface/50 p-4"
+            data-payment-request-action="stop"
+          >
+            <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-danger underline-offset-[0.2em] hover:underline [&::-webkit-details-marker]:hidden">
+              <ChevronDownIcon
+                width={20}
+                height={20}
+                className="shrink-0 -rotate-90 transition-transform duration-150 group-open/stop:rotate-0 motion-reduce:transition-none"
+              />
+              <span>Tạm dừng yêu cầu thanh toán</span>
+              <span className="sr-only">: {item.title}</span>
+            </summary>
+            <div className="mt-4 max-w-160">
+              <StopForm campaign={item} />
+            </div>
+          </details>
         </div>
       )}
     </ItemCard>

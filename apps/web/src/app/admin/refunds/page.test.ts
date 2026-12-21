@@ -192,6 +192,13 @@ describe("AdminRefundsPage: Command Center 2.0 UI, filters, badges & export link
     const exportLink = doc.querySelector('a[href="/admin/refunds/export"]')
     expect(exportLink).not.toBeNull()
     expect(exportLink?.getAttribute("download")).toBe("give-admin-refunds-2026-12-10.csv")
+
+    // Give v79C: InfoTip policy disclosure in RefundsIntro
+    const infoTrigger = doc.querySelector('button[popovertarget="admin-refunds-rules-info"]')
+    expect(infoTrigger?.getAttribute("aria-label")).toBe("Quy định ghi khoản hoàn tiền và nguyên tắc bốn mắt")
+    expect(doc.querySelector("#admin-refunds-rules-info")?.textContent).toContain(
+      "Bạn không ghi được khoản hoàn cho lượt ủng hộ của chính mình."
+    )
   })
 
   it("filters campaigns via searchParams and preserves active filters on the CSV export link", async () => {

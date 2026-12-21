@@ -3,12 +3,13 @@ import { ActionForm, SubmitButton } from "@/components/forms"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { Callout } from "@/components/ui/Callout"
 import { Field } from "@/components/ui/Field"
+import { ChevronDownIcon } from "@/components/ui/icons"
 import { SWAP_PUBLIC_NOTE_MAX, SWAP_REASON_MAX, SWAP_STATUS_LABELS, type SwapForReview } from "@/lib/account-swaps"
 import type { AdminAccountSwapWorkbenchItem } from "@/lib/admin-swaps-workbench"
 import { bankLabel } from "@/lib/banks"
 import { formatDate, formatDateTime } from "@/lib/format"
 
-import { Fact, Facts, ItemActions, ItemCard } from "../_components/ui"
+import { Fact, Facts, ItemCard } from "../_components/ui"
 import { decideAccountSwap } from "./actions"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
@@ -43,6 +44,7 @@ export function SwapGovernanceCard({ item }: { item: AdminAccountSwapWorkbenchIt
     item
   const campaign = swap.campaign
   const organizer = swap.new_account?.organizer ?? null
+  const swapContextLabel = campaign ? campaign.title : swap.campaign_id
 
   return (
     <ItemCard>
@@ -114,61 +116,89 @@ export function SwapGovernanceCard({ item }: { item: AdminAccountSwapWorkbenchIt
         (own ? (
           <Callout tone="warning">Đây là chiến dịch của bạn; một nhân viên khác cần xử lý.</Callout>
         ) : (
-          <ItemActions>
+          <div className="space-y-4 border-t border-border pt-6">
             {blockReason ? (
               <Callout tone="warning">Chưa duyệt được: {blockReason}</Callout>
             ) : (
+              <details
+                className="group/approve rounded-md border border-border bg-surface/50 p-4"
+                data-swap-action="approve"
+              >
+                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-primary underline-offset-[0.2em] hover:underline [&::-webkit-details-marker]:hidden">
+                  <ChevronDownIcon
+                    width={20}
+                    height={20}
+                    className="shrink-0 -rotate-90 transition-transform duration-150 group-open/approve:rotate-0 motion-reduce:transition-none"
+                  />
+                  <span>Duyệt yêu cầu đổi tài khoản</span>
+                  <span className="sr-only">: {swapContextLabel}</span>
+                </summary>
+                <ActionForm
+                  action={decideAccountSwap.bind(null, swap.id)}
+                  confirm="Duyệt đổi tài khoản? Tài khoản cũ ngừng nhận cho chiến dịch và bị khóa ngay; tài khoản mới bắt đầu nhận. Không hoàn tác được."
+                  className="mt-4 max-w-160 space-y-6"
+                >
+                  <input type="hidden" name="decision" value="approved" />
+                  <Field
+                    htmlFor={`approve-note-${swap.id}`}
+                    label="Căn cứ duyệt (người tổ chức thấy; là lý do khóa tài khoản cũ)"
+                  >
+                    <textarea
+                      id={`approve-note-${swap.id}`}
+                      name="note"
+                      className="field"
+                      rows={2}
+                      required
+                      maxLength={SWAP_REASON_MAX}
+                    />
+                  </Field>
+                  <Field htmlFor={`public-note-${swap.id}`} label="Ghi chú công khai (không bắt buộc)">
+                    <input
+                      id={`public-note-${swap.id}`}
+                      name="public_note"
+                      className="field"
+                      maxLength={SWAP_PUBLIC_NOTE_MAX}
+                      placeholder="Ví dụ: Ngân hàng đã đóng tài khoản cũ."
+                    />
+                  </Field>
+                  <SubmitButton>Duyệt đổi tài khoản</SubmitButton>
+                </ActionForm>
+              </details>
+            )}
+            <details
+              className="group/reject rounded-md border border-border bg-surface/50 p-4"
+              data-swap-action="reject"
+            >
+              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-danger underline-offset-[0.2em] hover:underline [&::-webkit-details-marker]:hidden">
+                <ChevronDownIcon
+                  width={20}
+                  height={20}
+                  className="shrink-0 -rotate-90 transition-transform duration-150 group-open/reject:rotate-0 motion-reduce:transition-none"
+                />
+                <span>Từ chối yêu cầu đổi tài khoản</span>
+                <span className="sr-only">: {swapContextLabel}</span>
+              </summary>
               <ActionForm
                 action={decideAccountSwap.bind(null, swap.id)}
-                confirm="Duyệt đổi tài khoản? Tài khoản cũ ngừng nhận cho chiến dịch và bị khóa ngay; tài khoản mới bắt đầu nhận. Không hoàn tác được."
-                className="space-y-6"
+                confirm="Từ chối yêu cầu đổi tài khoản này?"
+                className="mt-4 max-w-160 space-y-4"
               >
-                <input type="hidden" name="decision" value="approved" />
-                <Field
-                  htmlFor={`approve-note-${swap.id}`}
-                  label="Căn cứ duyệt (người tổ chức thấy; là lý do khóa tài khoản cũ)"
-                >
+                <input type="hidden" name="decision" value="rejected" />
+                <Field htmlFor={`reject-note-${swap.id}`} label="Từ chối">
                   <textarea
-                    id={`approve-note-${swap.id}`}
+                    id={`reject-note-${swap.id}`}
                     name="note"
                     className="field"
                     rows={2}
                     required
                     maxLength={SWAP_REASON_MAX}
+                    placeholder="Lý do (người tổ chức sẽ thấy)"
                   />
                 </Field>
-                <Field htmlFor={`public-note-${swap.id}`} label="Ghi chú công khai (không bắt buộc)">
-                  <input
-                    id={`public-note-${swap.id}`}
-                    name="public_note"
-                    className="field"
-                    maxLength={SWAP_PUBLIC_NOTE_MAX}
-                    placeholder="Ví dụ: Ngân hàng đã đóng tài khoản cũ."
-                  />
-                </Field>
-                <SubmitButton>Duyệt đổi tài khoản</SubmitButton>
+                <SubmitButton className="btn-danger">Từ chối</SubmitButton>
               </ActionForm>
-            )}
-            <ActionForm
-              action={decideAccountSwap.bind(null, swap.id)}
-              confirm="Từ chối yêu cầu đổi tài khoản này?"
-              className="space-y-4"
-            >
-              <input type="hidden" name="decision" value="rejected" />
-              <Field htmlFor={`reject-note-${swap.id}`} label="Từ chối">
-                <textarea
-                  id={`reject-note-${swap.id}`}
-                  name="note"
-                  className="field"
-                  rows={2}
-                  required
-                  maxLength={SWAP_REASON_MAX}
-                  placeholder="Lý do (người tổ chức sẽ thấy)"
-                />
-              </Field>
-              <SubmitButton className="btn-danger">Từ chối</SubmitButton>
-            </ActionForm>
-          </ItemActions>
+            </details>
+          </div>
         ))}
     </ItemCard>
   )

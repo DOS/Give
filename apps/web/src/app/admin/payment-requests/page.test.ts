@@ -232,6 +232,36 @@ describe("AdminPaymentRequestsPage (/admin/payment-requests, DOS/Give#468)", () 
     expect(html).toContain("Mở lại yêu cầu thanh toán")
     expect(html).toContain("Đổi ghi chú công khai")
     expect(html).toContain("Tạm dừng yêu cầu thanh toán")
+
+    // Give v79C: InfoTip policy disclosure + collapsed named <details> for stop/resume/edit_note
+    const infoTrigger = doc.querySelector('button[popovertarget="admin-payment-requests-rules-info"]')
+    expect(infoTrigger?.getAttribute("aria-label")).toBe("Quy định tạm dừng và mở lại yêu cầu thanh toán")
+    expect(doc.querySelector("#admin-payment-requests-rules-info")?.textContent).toContain("nhật ký kiểm toán")
+
+    const stopDetails = doc.querySelector('details[data-payment-request-action="stop"]')
+    expect(stopDetails).not.toBeNull()
+    expect(stopDetails?.hasAttribute("open")).toBe(false)
+    expect(stopDetails?.getAttribute("class")).toContain("group/stop")
+    expect(stopDetails?.querySelector("summary svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+    expect(stopDetails?.querySelector('input[type="hidden"][name="action"][value="stop"]')).not.toBeNull()
+
+    const resumeDetails = doc.querySelector('details[data-payment-request-action="resume"]')
+    expect(resumeDetails).not.toBeNull()
+    expect(resumeDetails?.hasAttribute("open")).toBe(false)
+    expect(resumeDetails?.getAttribute("class")).toContain("group/resume")
+    expect(resumeDetails?.querySelector("summary svg")?.getAttribute("class")).toContain(
+      "motion-reduce:transition-none"
+    )
+    expect(resumeDetails?.querySelector('input[type="hidden"][name="action"][value="resume"]')).not.toBeNull()
+
+    const editNoteDetails = doc.querySelector('details[data-payment-request-action="edit_note"]')
+    expect(editNoteDetails).not.toBeNull()
+    expect(editNoteDetails?.hasAttribute("open")).toBe(false)
+    expect(editNoteDetails?.getAttribute("class")).toContain("group/edit-note")
+    expect(editNoteDetails?.querySelector("summary svg")?.getAttribute("class")).toContain(
+      "motion-reduce:transition-none"
+    )
+    expect(editNoteDetails?.querySelector('input[type="hidden"][name="action"][value="stop"]')).not.toBeNull()
   })
 
   it("preserves active filters on export link and renders clear-filters empty state when nothing matches", async () => {
