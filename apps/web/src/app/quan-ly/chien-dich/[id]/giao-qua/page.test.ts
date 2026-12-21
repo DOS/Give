@@ -699,11 +699,64 @@ describe("FulfillmentPage (DOS/Give#217)", () => {
       expect(closedDetails).not.toMatch(/\bopen\b/)
       expect(unfilteredHtml).toMatch(/aria-label="Lọc nhanh theo tình trạng giao quà"[^>]*gap-x-2 gap-y-4/)
 
-      // 2. Active filter auto-opens <details> and active-filter chips use gap-x-2 gap-y-4
+      // 2. Active filter auto-opens <details>, active-filter chips use gap-x-2 gap-y-4,
+      // and next-step card jumps to #fulfillment-list instead of repeating ?status=issue (DOS/Give#1094)
       const filteredHtml = await renderPage(CAMPAIGN, { status: "issue" })
       const openDetails = filteredHtml.match(/<details[^>]*data-fulfillment-filters-disclosure="true"[^>]*>/)?.[0] ?? ""
       expect(openDetails).toMatch(/\bopen\b/)
       expect(filteredHtml).toMatch(/aria-label="Bộ lọc đang áp dụng"[^>]*gap-x-2 gap-y-4/)
+      expect(filteredHtml).toContain('id="fulfillment-list"')
+      const filteredIssueCard =
+        filteredHtml.match(/<section[^>]*data-fulfillment-next-step="issue"[\s\S]*?<\/section>/)?.[0] ?? ""
+      expect(filteredIssueCard).toContain('href="#fulfillment-list"')
+      expect(filteredIssueCard).toContain("Xem lượt có vấn đề bên dưới")
+      expect(filteredIssueCard).not.toContain("?status=issue")
+
+      // 2a. Combined narrowing filter (?status=issue&q=khong-ton-tai) keeps the clean ?status=issue filter CTA
+      const narrowedIssueHtml = await renderPage(CAMPAIGN, { status: "issue", q: "khong-ton-tai" })
+      const narrowedIssueCard =
+        narrowedIssueHtml.match(/<section[^>]*data-fulfillment-next-step="issue"[\s\S]*?<\/section>/)?.[0] ?? ""
+      expect(narrowedIssueCard).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}/giao-qua?status=issue"`)
+      expect(narrowedIssueCard).not.toContain('href="#fulfillment-list"')
+
+      // 2b. When already filtered to ?survey=missing (and zero issues), next-step card jumps to #fulfillment-list
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+        if (call.target === "campaign_surveys") {
+          return {
+            data: {
+              id: "77777777-7777-4777-8777-777777777777",
+              campaign_id: CAMPAIGN,
+              title: "Khảo sát kích cỡ",
+              intro: null,
+              questions: [],
+              published_at: "2026-11-12T00:00:00Z",
+              closed_at: null,
+              created_at: "2026-11-11T00:00:00Z",
+              updated_at: "2026-11-12T00:00:00Z",
+            },
+          }
+        }
+        if (call.target === "pledge_survey_responses") return { count: 1, data: [] }
+        if (call.target === "contributions") {
+          const selectArg = op(call, "select")
+          if (selectArg?.[1] && (selectArg[1] as { head?: boolean }).head) {
+            const statusEq = call.ops.find(([n, col]) => n === "eq" && col === "fulfillment_status")
+            return { count: statusEq?.[2] === "pending" ? 3 : 0 }
+          }
+          return { count: 1, data: [makePledge({ id: PLEDGE_1, reference_code: "GVBK1001" })] }
+        }
+        return undefined
+      }
+      const filteredSurveyHtml = await renderPage(CAMPAIGN, { survey: "missing" })
+      const filteredSurveyCard =
+        filteredSurveyHtml.match(/<section[^>]*data-fulfillment-next-step="survey_missing"[\s\S]*?<\/section>/)?.[0] ??
+        ""
+      expect(filteredSurveyCard).toContain('href="#fulfillment-list"')
+      expect(filteredSurveyCard).toContain("Xem danh sách chưa trả lời bên dưới")
+      expect(filteredSurveyCard).not.toContain("?survey=missing")
+      expect(filteredSurveyCard).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}/giao-qua/khao-sat"`)
 
       // 3. All-delivered campaign shows honest 100% all_clear next-step card
       state.handler = (call) => {

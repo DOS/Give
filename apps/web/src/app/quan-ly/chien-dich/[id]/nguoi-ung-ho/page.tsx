@@ -13,7 +13,7 @@ import { PageHeader } from "@/components/ui/PageHeader"
 import { RefCode } from "@/components/ui/RefCode"
 import { TagLink } from "@/components/ui/Tag"
 import { requireSession } from "@/lib/auth/session"
-import { getCampaignById, type CampaignType } from "@/lib/campaigns"
+import { getCampaignById, type CampaignType, type Db } from "@/lib/campaigns"
 import { formatDateTime, formatVnd } from "@/lib/format"
 import { fulfillmentLabel } from "@/lib/fulfillment"
 import { isUuid } from "@/lib/ids"
@@ -64,6 +64,17 @@ function statusBadgeTone(kind: string, status: string): BadgeTone {
   return kind === "pledge" ? toneOf(PLEDGE_STATUS_TONES, status) : toneOf(DONATION_TONES, status)
 }
 
+async function countRefundDuePledges(db: Db, campaignId: string): Promise<number> {
+  const { count, error } = await db
+    .from("contributions")
+    .select("id", { count: "exact", head: true })
+    .eq("campaign_id", campaignId)
+    .eq("kind", "pledge")
+    .eq("status", "refund_due")
+  if (error) throw error
+  return count ?? 0
+}
+
 /**
  * Owner-only Campaign Supporters & Pledges Roster (DOS/Give#433):
  * - Enforces DOS/Give#264 strict owner-only isolation (`campaign.organizer_id ===
@@ -105,6 +116,7 @@ export default async function CampaignSupportersPage({
   let tiers: Awaited<ReturnType<typeof listCampaignTiers>> = []
   let rows: SupporterRosterRow[] = []
   let total = 0
+  let campaignRefundDueCount: number | null = null
 
   try {
     const [fetchedTotals, fetchedTiers, roster] = await Promise.all([
@@ -116,6 +128,14 @@ export default async function CampaignSupportersPage({
     tiers = fetchedTiers
     rows = roster.rows
     total = roster.total
+
+    if (isBack && (totals === null || totals.refund_owed_amount > 0)) {
+      if (filters.status === "refund_due" && !filters.tier && !filters.q) {
+        campaignRefundDueCount = total
+      } else {
+        campaignRefundDueCount = await countRefundDuePledges(db, campaign.id)
+      }
+    }
   } catch (error) {
     if (isSessionRejected(error)) redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
     throw error
@@ -146,6 +166,7 @@ export default async function CampaignSupportersPage({
     filters,
     hasFilters,
     total,
+    campaignRefundDueCount,
     pageOverpaidCount,
     pageRefundDueCount,
     resetHref,
@@ -437,6 +458,7 @@ function computeSupportersNextStep({
   filters,
   hasFilters,
   total,
+  campaignRefundDueCount,
   pageOverpaidCount,
   pageRefundDueCount,
   resetHref,
@@ -448,25 +470,28 @@ function computeSupportersNextStep({
   filters: SupportersRosterFilters
   hasFilters: boolean
   total: number
+  campaignRefundDueCount: number | null
   pageOverpaidCount: number
   pageRefundDueCount: number
   resetHref: string
 }): SupportersNextStep {
   const isBack = campaignType === "back"
   const refundOwed = totals?.refund_owed_amount ?? 0
+  const effectiveRefundDueCount = campaignRefundDueCount ?? pageRefundDueCount
 
-  if (refundOwed > 0 || pageRefundDueCount > 0 || pageOverpaidCount > 0) {
-    const isDanger = refundOwed > 0 || pageRefundDueCount > 0
+  if (refundOwed > 0 || effectiveRefundDueCount > 0 || pageOverpaidCount > 0) {
+    const isDanger = refundOwed > 0 || effectiveRefundDueCount > 0
     const title =
       refundOwed > 0
         ? `Cần hoàn trả ${formatVnd(refundOwed)} cho người ủng hộ`
-        : pageRefundDueCount > 0
-          ? `Có ${COUNT.format(pageRefundDueCount)} ${isBack ? "cam kết" : "lượt ủng hộ"} đang chờ hoàn tiền`
+        : effectiveRefundDueCount > 0
+          ? `Có ${COUNT.format(effectiveRefundDueCount)} ${isBack ? "cam kết" : "lượt ủng hộ"} đang chờ hoàn tiền`
           : `Có ${COUNT.format(pageOverpaidCount)} lượt chuyển thừa cần hoàn lại`
     const detail =
       "Sau khi chuyển khoản hoàn trả từ tài khoản nhận tiền, hãy vào mục giải trình khoản chi để gắn khoản hoàn đúng lượt ủng hộ."
     const disburseHref = `/quan-ly/chien-dich/${campaignId}/giai-ngan`
-    if (isBack && filters.status !== "refund_due" && (refundOwed > 0 || pageRefundDueCount > 0)) {
+    const hasRefundDuePledges = isBack && effectiveRefundDueCount > 0
+    if (hasRefundDuePledges && filters.status !== "refund_due") {
       return {
         kind: "refund_due",
         tone: isDanger ? "danger" : "warning",

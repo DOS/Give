@@ -8,7 +8,8 @@ import { describe, expect, it } from "vitest"
 /**
  * Plain-language guard for primary public UI surfaces (DOS/Give#1027 UX Wave 1B,
  * expanded in DOS/Give#1052 UX Wave 3D, DOS/Give#1062 UX Wave 3E,
- * DOS/Give#1072 UX Wave 4A & 4C, and DOS/Give#1083 UX Wave 5B & 5C).
+ * DOS/Give#1072 UX Wave 4A & 4C, DOS/Give#1083 UX Wave 5B & 5C,
+ * and DOS/Give#1094 UX Wave 6A).
  *
  * Scans visible JSX text, string literals, and template literals in primary public
  * donor/organizer surfaces (excluding comments, import/export specifiers, TypeScript
@@ -62,6 +63,8 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/danh-muc/page.tsx",
   "app/danh-muc/[slug]/page.tsx",
   "app/danh-muc/[slug]/CategoryFilterSheet.tsx",
+  "app/gioi-thieu/page.tsx",
+  "app/lien-he/page.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [
@@ -203,7 +206,7 @@ function findJargonViolations(source: string, fileName = "surface.tsx"): string[
   return violations
 }
 
-describe("plain-language guard on primary public surfaces (DOS/Give#1027, #1052, #1062, #1072, #1083)", () => {
+describe("plain-language guard on primary public surfaces (DOS/Give#1027, #1052, #1062, #1072, #1083, #1094)", () => {
   it("catches banned jargon in JSX text, string literals, template literals, and visible props while ignoring comments, imports, data-* attributes, and enum equality checks", () => {
     const cleanWithCommentAndImport = `
       // Tingee NAPAS DOSafe DOS Claw AER BIN 970416 bốn mắt 4 lớp gemini-2.5 0% giữ hộ tiền

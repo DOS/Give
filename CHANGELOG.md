@@ -12,6 +12,35 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v75 (2026-12-21)
+
+Changes on `dev` since Give v74 (`051fb331`), promoted to Production via
+`PR #1093` (`07661fdeb34082b4f4e1bc23c0cea60055a27b2f`, Vercel
+`dpl_HtXwQwN7kM5azpPw39PyyTiPRK4Z`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v74 `dpl_2Pq1pQTZiE17ePo1xAoivYctdz4p` /
+`f1c26ebc`) — pure app-layer & docs release, `0` new database migrations, `0`
+new required environment variables, `$0` Vercel AI Gateway spend, `7,262/7,262`
+Vitest tests across `612` files:
+
+- Give v74 P2 polish & Give v74 LIVE docs sync (`#1083` / `#1091`, `9e0192d9`):
+  stabilizes `UnmatchedWorkbenchCard` `ActionForm` across dismiss/restore,
+  registers UX Waves 5B/5C in `plain-language-guard.test.ts`, adds
+  `NoticeDigestStrip` overflow `"Xem thêm"`, handles `unmatched-next-step`
+  blocked+returned overlap and `gap-x-2 gap-y-4` chip spacing, and syncs
+  `CHANGELOG.md` and `docs/Platform-Roadmap.md` to Give v74 LIVE.
+- UX Wave 6A — plain-Vietnamese & scannable trust hub on `/gioi-thieu` and
+  `/lien-he` with 3-intent routing strip and `<InfoTip>` progressive disclosure
+  (`#1084` / `#1088`, `810ef18c`).
+- UX Wave 6B — donor monthly giving & backer pledges hub polish on
+  `/quan-ly/dinh-ky`, `/quan-ly/ung-ho`, and `/plans/stop` (`#1085` / `#1090`,
+  `fd0f354c`).
+- UX Wave 6C — organizer supporters & backer fulfillment workbench polish on
+  `/quan-ly/chien-dich/[id]/nguoi-ung-ho` and `/giao-qua` (`#1086` / `#1092`,
+  `d69eb4fa`).
+- UX Wave 6D — organizer profile hub, ambassador kit & co-organizer invite
+  polish on `/quan-ly`, `/quan-ly/dai-su`, and `/invites/[token]` (`#1087` /
+  `#1089`, `1b6df6c1`).
+
 ### Give v74 (2026-12-21)
 
 Changes on `dev` since Give v73 (`5cf42fad`), promoted to Production via
@@ -6791,3 +6820,20 @@ referrerPolicy="no-referrer" />` + plain text fallback, `#968` / `PR #972`,
   UX Wave 5C campaign-first category discovery & mobile filter sheet (`#1075` /
   `PR #1078`, `8cce21ce`), and UX Wave 5D mobile-first supporter inbox &
   watchlist declutter (`#1076` / `PR #1080`, `e849dd5b`).
+
+- **Give v75 (`#1083`–`#1087`, UX Waves 6A–6D & Give v74 P2 Polish / v74 LIVE
+  Docs Sync):** Give `main` merged `dev` through `PR #1093` (merge commit
+  `07661fdeb34082b4f4e1bc23c0cea60055a27b2f`, `dev` `9e0192d9`, Vercel Production
+  deployment `dpl_HtXwQwN7kM5azpPw39PyyTiPRK4Z` in `sin1`, `● Ready`, aliased to
+  `https://give.vn`; `0` new DB migrations, `0` new required environment
+  variables, `$0` Vercel AI Gateway spend, `7,262/7,262` Vitest tests across
+  `612` files, `2026-12-21`; rollback target Give v74
+  `dpl_2Pq1pQTZiE17ePo1xAoivYctdz4p` /
+  `f1c26ebce3ac616b69a0f7915aa9ed78341951a9`), deploying Give v74 P2 polish &
+  v74 LIVE docs sync (`#1083` / `PR #1091`, `9e0192d9`), UX Wave 6A
+  plain-Vietnamese & scannable trust hub on `/gioi-thieu` and `/lien-he`
+  (`#1084` / `PR #1088`, `810ef18c`), UX Wave 6B donor monthly giving & backer
+  pledges hub polish (`#1085` / `PR #1090`, `fd0f354c`), UX Wave 6C organizer
+  supporters & backer fulfillment workbench polish (`#1086` / `PR #1092`,
+  `d69eb4fa`), and UX Wave 6D organizer profile hub, ambassador kit &
+  co-organizer invite polish (`#1087` / `PR #1089`, `1b6df6c1`).
