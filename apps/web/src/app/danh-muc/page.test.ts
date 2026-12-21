@@ -214,6 +214,22 @@ describe("CategoriesIndexPage (/danh-muc, DOS/Give#442)", () => {
     expect(cards).toHaveLength(2)
     expect(cards[0]?.getAttribute("data-category-card")).toBe("giao-duc")
 
+    // Content-first ordering (DOS/Give#1075): category grid renders BEFORE the condensed benchmark strip
+    const listSection = doc.querySelector('section[aria-labelledby="categories-list-heading"]')!
+    const kpiSection = doc.querySelector('[data-category-hubs-kpi="live"]')!
+    expect(listSection).toBeTruthy()
+    expect(kpiSection).toBeTruthy()
+    expect(html.indexOf('aria-labelledby="categories-list-heading"')).toBeLessThan(
+      html.indexOf('data-category-hubs-kpi="live"')
+    )
+
+    // Technical caveats tucked inside InfoTip with descriptive accessible name
+    const infoTrigger = kpiSection.querySelector('[data-slot="infotip-trigger"]')
+    expect(infoTrigger?.getAttribute("aria-label")).toBe("Giải thích nguồn số liệu và phạm vi thống kê theo lĩnh vực")
+    const infoPopover = kpiSection.querySelector('[data-slot="infotip-popover"]')
+    expect(infoPopover?.textContent).toContain("Nghị định 93/2021")
+    expect(infoPopover?.textContent).toContain("tự nạp")
+
     // 3-track CSS subgrid directly inside parent grid (zero intermediate wrapper <div>, DOS/Give#602)
     const grid = cards[0]?.parentElement
     expect(grid?.className.split(/\s+/)).toEqual(expect.arrayContaining(["grid", "sm:grid-cols-2", "lg:grid-cols-3"]))
@@ -222,10 +238,20 @@ describe("CategoriesIndexPage (/danh-muc, DOS/Give#442)", () => {
       expect(card.tagName).toBe("ARTICLE")
       expect(card.parentElement).toBe(grid)
       expect(card.className.split(/\s+/)).toEqual(
-        expect.arrayContaining(["grid", "row-span-3", "grid-rows-subgrid", "gap-y-0"])
+        expect.arrayContaining([
+          "grid",
+          "row-span-3",
+          "grid-rows-subgrid",
+          "gap-y-0",
+          "hover:shadow-card-hover",
+          "motion-reduce:transition-none",
+        ])
       )
       expect(card.children).toHaveLength(3)
     }
+
+    // Zero nested cards
+    expect(doc.querySelector(".card .card")).toBeNull()
 
     expect(cards[0]?.querySelector('a[href="/danh-muc/giao-duc"]')?.textContent?.trim()).toBe("Giáo dục")
     expect(cards[0]?.querySelector('[data-category-metric="verified-inflow"]')?.textContent?.trim()).toBe(
@@ -264,12 +290,13 @@ describe("CategoriesIndexPage (/danh-muc, DOS/Give#442)", () => {
     }
   })
 
-  it("discloses truncation when ledger.isTruncated is true", async () => {
+  it("discloses truncation visibly outside InfoTip when ledger.isTruncated is true", async () => {
     state.ledger = makeLedger({ isTruncated: true })
 
     const { doc } = await renderPage()
     const note = doc.querySelector("[data-category-hubs-scope-notes]")?.textContent ?? ""
     expect(note).toContain("5.000 chiến dịch công khai đầu tiên")
+    expect(doc.querySelector('[data-slot="infotip-popover"] [data-category-hubs-scope-notes]')).toBeNull()
   })
 
   it("filters causes by ?type= and keeps 'Tất cả' reset pill pointing cleanly to /danh-muc", async () => {
