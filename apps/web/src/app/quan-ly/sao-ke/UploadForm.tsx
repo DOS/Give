@@ -44,7 +44,7 @@ function isPdfFile(file: File): boolean {
 function resolvedParserLabel(parserName: string, parsers: readonly { name: string; label: string }[]): string {
   const matched = parsers.find((p) => p.name === parserName)
   if (matched && parserName !== UNIVERSAL_PARSER_NAME) return matched.label
-  if (parserName === UNIVERSAL_PARSER_NAME) return "Chuẩn chung 47 ngân hàng VN"
+  if (parserName === UNIVERSAL_PARSER_NAME) return "Chuẩn chung ngân hàng Việt Nam"
   return matched?.label ?? parserName
 }
 
@@ -239,10 +239,10 @@ export function UploadForm({
         </select>
         {selectedAccount?.channel === "tingee" && (
           <div className="mt-2 flex flex-wrap items-center gap-1.5 text-sm text-muted" data-tingee-upload-hint>
-            <span>Tài khoản liên kết Tingee: tải sao kê để bổ sung giao dịch chi ra và số dư chạy.</span>
-            <InfoTip label="Cách ghép sao kê với giao dịch Tingee" variant="info">
-              Các giao dịch đã được Tingee ghi nhận tự động sẽ được ghép nối và bỏ qua trùng lặp, không ghi hai lần; các
-              khoản chi ra, số dư chạy và giao dịch còn thiếu sẽ được bổ sung vào sao kê công khai.
+            <span>Tài khoản bật báo tiền tự động: tải sao kê để bổ sung giao dịch chi ra và số dư chạy.</span>
+            <InfoTip label="Cách ghép sao kê với giao dịch báo tiền tự động" variant="info">
+              Các giao dịch đã được ghi nhận tự động sẽ được ghép nối và bỏ qua trùng lặp, không ghi hai lần; các khoản
+              chi ra, số dư chạy và giao dịch còn thiếu sẽ được bổ sung vào sao kê công khai.
             </InfoTip>
           </div>
         )}
@@ -250,8 +250,8 @@ export function UploadForm({
 
       {parsers.length === 0 ? (
         <Callout tone="warning" role="status">
-          Tài khoản nhận này chưa có mã ngân hàng NAPAS hợp lệ. Hãy kiểm tra lại thông tin tài khoản tại mục Tài khoản
-          nhận tiền.
+          Tài khoản nhận này chưa có thông tin ngân hàng Việt Nam hợp lệ. Hãy kiểm tra lại thông tin tài khoản tại mục
+          Tài khoản nhận tiền.
         </Callout>
       ) : (
         <>
@@ -261,11 +261,11 @@ export function UploadForm({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-medium text-fg">Định dạng sao kê</span>
-                  <Badge tone="brand">Tự động nhận diện · 47 ngân hàng NAPAS</Badge>
-                  <InfoTip label="Cơ chế tự động nhận diện định dạng sao kê 47 ngân hàng NAPAS" variant="info">
+                  <Badge tone="brand">Tự động nhận diện · ngân hàng Việt Nam</Badge>
+                  <InfoTip label="Cơ chế tự động nhận diện định dạng sao kê ngân hàng Việt Nam" variant="info">
                     {dedicatedParser
-                      ? `Tự động ưu tiên bộ đọc riêng (${dedicatedParser.label}) và chuyển sang chuẩn chung 47 ngân hàng NAPAS khi ngân hàng đổi mẫu xuất, luôn kiểm toán số dư liên tục.`
-                      : "Tự động nhận diện định dạng sao kê (47 ngân hàng NAPAS · kiểm toán số dư liên tục). Hỗ trợ file CSV và Excel (.xlsx) xuất nguyên bản từ ngân hàng."}
+                      ? `Tự động ưu tiên bộ đọc riêng (${dedicatedParser.label}) và chuyển sang chuẩn chung ngân hàng Việt Nam khi ngân hàng đổi mẫu xuất, luôn kiểm tra số dư liên tục.`
+                      : "Tự động nhận diện định dạng sao kê ngân hàng Việt Nam (kiểm tra số dư liên tục). Hỗ trợ file CSV và Excel (.xlsx) xuất nguyên bản từ ngân hàng."}
                   </InfoTip>
                 </div>
                 {parsers.length > 1 && (
@@ -288,7 +288,7 @@ export function UploadForm({
                     Định dạng sao kê (thủ công)
                   </label>
                   <InfoTip label="Khi nào cần chọn bộ đọc sao kê thủ công" variant="help">
-                    Mặc định Give tự động ưu tiên bộ đọc riêng rồi chuyển sang chuẩn chung 47 ngân hàng NAPAS. Chỉ chọn
+                    Mặc định Give tự động ưu tiên bộ đọc riêng rồi chuyển sang chuẩn chung ngân hàng Việt Nam. Chỉ chọn
                     thủ công khi bạn muốn cố định một bộ đọc cụ thể.
                   </InfoTip>
                 </div>
@@ -403,7 +403,7 @@ export function UploadForm({
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone="brand" data-preflight-bank>
                     {preflight.result.layout.bankId === "generic"
-                      ? "Chuẩn chung 47 ngân hàng VN"
+                      ? "Chuẩn chung ngân hàng Việt Nam"
                       : preflight.result.layout.bankName}
                   </Badge>
                   <Badge tone="neutral" data-preflight-rows className="tabular-nums">

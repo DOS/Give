@@ -170,6 +170,7 @@ describe("ReceiptForgeryVerifier (DOS/Give#985)", () => {
     expect(resultEl.textContent).toContain("Agribank · ****3456")
     expect(resultEl.textContent).toContain("6%")
     expect(resultEl.querySelector("[data-verify-disclaimer]")?.textContent).toContain("Nghị định 93/2021")
+    expect(container.textContent).not.toMatch(/\b(DOSafe|Tingee|NAPAS)\b/i)
   })
 
   it("validates missing file and displays calm Vietnamese alert on HTTP 429/500 errors", async () => {

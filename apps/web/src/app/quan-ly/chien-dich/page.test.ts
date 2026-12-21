@@ -665,20 +665,26 @@ describe("MyCampaignsPage (DOS/Give#217, DOS/Give#260, DOS/Give#253)", () => {
     expect(targets).not.toContain("bank_transactions")
     expect(targets).not.toContain("contributions")
 
-    // Editor sees public live progress and narrative closing impact report action only (calm info callout, no warning tone).
+    // Editor sees public live progress and narrative closing impact report action only (calm next-step card, no warning tone).
     const cleanHtml = html.replace(/<!--\s*-->/g, "")
     expect(cleanHtml).toContain("Đã cam kết ")
     expect(cleanHtml).toContain("12.000.000 ₫")
     expect(cleanHtml).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN_A}#impact-report"`)
     expect(cleanHtml).toContain('Viết báo cáo tổng kết<span class="sr-only">: Dự án đồng tổ chức</span>')
-    expect(cleanHtml).toContain("Có 1 chiến dịch cần xử lý (1 việc cần làm)")
+    expect(cleanHtml).toContain('data-campaigns-next-step="impact_report"')
+    expect(cleanHtml).toContain("Bước tiếp theo")
+    expect(cleanHtml).toContain("Công bố báo cáo tổng kết")
+    expect(cleanHtml).toContain("Tổng quan &amp; lọc nâng cao")
     expect(cleanHtml).not.toContain("bg-warning-soft")
 
-    // Editor never sees owner-only routes or counts anywhere in the Action Center callout or campaign rows.
+    // Editor never sees owner-only routes or counts anywhere in the Next-Step card or campaign rows.
     const bodyHtml = html.split("</header>")[1] ?? html
     expect(bodyHtml).not.toContain("/disbursements")
     expect(bodyHtml).not.toContain("/unmatched")
     expect(bodyHtml).not.toContain("/fulfillment")
+    expect(bodyHtml).not.toContain("/giai-ngan")
+    expect(bodyHtml).not.toContain("/chua-khop")
+    expect(bodyHtml).not.toContain("/giao-qua")
     expect(bodyHtml).not.toContain("khoản chi")
     expect(bodyHtml).not.toContain("giao dịch")
     expect(bodyHtml).not.toContain("hoàn tiền")
@@ -947,5 +953,153 @@ describe("MyCampaignsPage (DOS/Give#217, DOS/Give#260, DOS/Give#253)", () => {
     expect(emptyHtml).toContain('href="/quan-ly/chien-dich"')
     expect(emptyHtml).toContain(">Xóa bộ lọc<")
     expect(emptyHtml).not.toContain("<ul")
+  })
+
+  it("collapses KPI strip and filter bar into native <details> with state-driven next-step card when items <= 2 and no URL filters (DOS/Give#1050)", async () => {
+    // 1. Draft campaign -> "Hoàn thiện bản nháp để gửi duyệt"
+    state.handler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") {
+        return { data: [{ campaign_id: CAMPAIGN_A, role: "owner" }] }
+      }
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: [
+            makeCampaign({
+              id: CAMPAIGN_A,
+              slug: "nhap-bep-am",
+              title: "Bếp ấm bản nháp",
+              type: "give",
+              status: "draft",
+            }),
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const draftHtml = await renderAsync(await MyCampaignsPage())
+    expect(draftHtml).toContain('data-campaigns-next-step="finish_draft"')
+    expect(draftHtml).toContain("Bước tiếp theo")
+    expect(draftHtml).toContain("Hoàn thiện bản nháp để gửi duyệt")
+    expect(draftHtml).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN_A}"`)
+    expect(draftHtml).toContain("Tiếp tục hoàn thiện")
+    expect(draftHtml).toMatch(/<details[^>]*data-portfolio-advanced/)
+    expect(draftHtml).not.toMatch(/<details[^>]*open[^>]*data-portfolio-advanced/)
+    expect(draftHtml).toContain("Tổng quan &amp; lọc nâng cao")
+    expect(draftHtml).toContain("Tổng quan danh mục chiến dịch")
+    expect(draftHtml).toContain('href="/quan-ly/chien-dich/export"')
+
+    // 2. Live campaign needing disbursement proof (paired with a draft) -> disbursement proof wins priority
+    state.handler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") {
+        return {
+          data: [
+            { campaign_id: CAMPAIGN_A, role: "owner" },
+            { campaign_id: CAMPAIGN_B, role: "owner" },
+          ],
+        }
+      }
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: [
+            makeCampaign({
+              id: CAMPAIGN_A,
+              slug: "nhap-moi",
+              title: "Chiến dịch nháp mới",
+              type: "give",
+              status: "draft",
+              created_at: "2026-11-16T00:00:00Z",
+            }),
+            makeCampaign({
+              id: CAMPAIGN_B,
+              slug: "bep-am-live",
+              title: "Bếp ấm đang chạy",
+              type: "give",
+              status: "live",
+              created_at: "2026-11-14T00:00:00Z",
+            }),
+          ],
+        }
+      }
+      if (call.target === "public_campaigns") {
+        return {
+          data: [
+            {
+              id: CAMPAIGN_B,
+              type: "give",
+              asset: "VND",
+              goal_amount: 15_000_000,
+              pledged_amount: 0,
+              paid_amount: 10_000_000,
+              other_in_amount: 0,
+              unexplained_out_count: 2,
+              refund_owed_amount: 0,
+            },
+          ],
+        }
+      }
+      if (call.target === "bank_transactions") return { data: [], count: 0 }
+      return undefined
+    }
+
+    const disbursementHtml = await renderAsync(await MyCampaignsPage())
+    expect(disbursementHtml).toContain('data-campaigns-next-step="disbursement_proof"')
+    expect(disbursementHtml).toContain("Bổ sung chứng từ giải ngân")
+    expect(disbursementHtml).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN_B}/giai-ngan"`)
+    expect(disbursementHtml).toContain("Giải trình 2 khoản chi")
+    expect(disbursementHtml).toContain("Tổng quan &amp; lọc nâng cao")
+
+    // 3. Clean live campaign -> "Chia sẻ chiến dịch đang gây quỹ"
+    state.handler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") {
+        return { data: [{ campaign_id: CAMPAIGN_A, role: "owner" }] }
+      }
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: [
+            makeCampaign({
+              id: CAMPAIGN_A,
+              slug: "bep-am-cong-khai",
+              title: "Bếp ấm công khai",
+              type: "give",
+              status: "live",
+            }),
+          ],
+        }
+      }
+      if (call.target === "public_campaigns") {
+        return {
+          data: [
+            {
+              id: CAMPAIGN_A,
+              type: "give",
+              asset: "VND",
+              goal_amount: 15_000_000,
+              pledged_amount: 0,
+              paid_amount: 5_000_000,
+              other_in_amount: 0,
+              unexplained_out_count: 0,
+              refund_owed_amount: 0,
+            },
+          ],
+        }
+      }
+      if (call.target === "bank_transactions") return { data: [], count: 0 }
+      return undefined
+    }
+
+    const liveHtml = await renderAsync(await MyCampaignsPage())
+    expect(liveHtml).toContain('data-campaigns-next-step="share_live"')
+    expect(liveHtml).toContain("Chia sẻ chiến dịch đang gây quỹ")
+    expect(liveHtml).toContain('href="/chien-dich/bep-am-cong-khai"')
+    expect(liveHtml).toContain("Mở trang công khai để chia sẻ")
+    expect(liveHtml).toContain("Tổng quan &amp; lọc nâng cao")
+
+    // 4. Same 1 live campaign WITH active URL filter -> expands full workbench (no collapsed <details>)
+    const filteredHtml = await renderAsync(await MyCampaignsPage({ searchParams: Promise.resolve({ status: "live" }) }))
+    expect(filteredHtml).not.toContain("data-portfolio-advanced")
+    expect(filteredHtml).not.toContain("data-campaigns-next-step")
+    expect(filteredHtml).toContain("Tổng quan danh mục chiến dịch")
+    expect(filteredHtml).toContain('role="search"')
   })
 })
