@@ -248,12 +248,14 @@ describe("SurveyBuilderForm 1-click templates & invariants (DOS/Give#1109)", () 
 
     const shirtBtn = container.querySelector<HTMLButtonElement>('[data-survey-template="shirt-size"]')!
     const noteBtn = container.querySelector<HTMLButtonElement>('[data-survey-template="shipping-note"]')!
+    const statusRegion = () => container.querySelector('[role="status"]')?.textContent ?? ""
 
     act(() => {
       shirtBtn.click()
     })
     let parsed = readSerializedQuestions()
     expect(parsed).toHaveLength(1)
+    expect(statusRegion()).toBe("Đã áp dụng mẫu: Kích cỡ áo bạn chọn.")
     expect(parsed[0]).toMatchObject({
       id: "co_ao",
       label: "Kích cỡ áo bạn chọn",
@@ -267,6 +269,7 @@ describe("SurveyBuilderForm 1-click templates & invariants (DOS/Give#1109)", () 
     })
     parsed = readSerializedQuestions()
     expect(parsed).toHaveLength(2)
+    expect(statusRegion()).toBe("Đã thêm câu hỏi mẫu: Ghi chú thêm khi giao quà.")
     expect(parsed[1]).toMatchObject({
       id: "ghi_chu_giao_hang",
       label: "Ghi chú thêm khi giao quà",

@@ -267,7 +267,8 @@ function SurveyBuilderFields({
   }
 
   const addQuestion = () => {
-    let addedNumber: number | null = null
+    if (questions.length >= SURVEY_MAX_QUESTIONS) return
+    const nextNumber = questions.length + 1
     setQuestions((prev) => {
       if (prev.length >= SURVEY_MAX_QUESTIONS) return prev
       const seq = nextKeyRef.current
@@ -275,7 +276,6 @@ function SurveyBuilderFields({
       const existingIds = new Set(prev.map((q) => q.id))
       const newId = generateQuestionId(`cau_${seq}`, existingIds, seq)
       const qKey = `q-${seq}`
-      addedNumber = prev.length + 1
       return [
         ...prev,
         {
@@ -290,13 +290,14 @@ function SurveyBuilderFields({
         },
       ]
     })
-    if (addedNumber !== null) {
-      setAnnouncement(`Đã thêm câu hỏi ${addedNumber}.`)
-    }
+    setAnnouncement(`Đã thêm câu hỏi ${nextNumber}.`)
   }
 
   const applyTemplate = (template: SurveyQuestionTemplate) => {
-    let message: string | null = null
+    if (!canReplaceSingleBlank && questions.length >= SURVEY_MAX_QUESTIONS) return
+    const announcementText = canReplaceSingleBlank
+      ? `Đã áp dụng mẫu: ${template.label}.`
+      : `Đã thêm câu hỏi mẫu: ${template.label}.`
     setQuestions((prev) => {
       const replaceBlank = prev.length === 1 && !answeredSet.has(prev[0].id) && isUntouchedBlankQuestion(prev[0])
       if (!replaceBlank && prev.length >= SURVEY_MAX_QUESTIONS) return prev
@@ -305,17 +306,13 @@ function SurveyBuilderFields({
       const qKey = `q-${seq}`
       if (replaceBlank) {
         const newId = generateQuestionId(template.seedId, new Set(), seq)
-        message = `Đã áp dụng mẫu: ${template.label}.`
         return [buildQuestionFromTemplate(template, qKey, newId)]
       }
       const existingIds = new Set(prev.map((q) => q.id))
       const newId = generateQuestionId(template.seedId, existingIds, seq)
-      message = `Đã thêm câu hỏi mẫu: ${template.label}.`
       return [...prev, buildQuestionFromTemplate(template, qKey, newId)]
     })
-    if (message) {
-      setAnnouncement(message)
-    }
+    setAnnouncement(announcementText)
   }
 
   const removeQuestion = (index: number) => {

@@ -306,7 +306,7 @@ export default async function PackingSlipsPage({
                       data-readiness-fix="address"
                       className="font-medium text-primary underline hover:text-primary-hover"
                     >
-                      Bổ sung trên Giao quà
+                      Xem &amp; liên hệ trên Giao quà
                     </Link>
                   </dd>
                 )}
