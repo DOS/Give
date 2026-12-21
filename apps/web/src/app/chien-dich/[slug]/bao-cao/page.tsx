@@ -1298,13 +1298,16 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
             <p className="mt-1 max-w-[68ch] text-muted">{DECREE_93_PRIVACY_NOTICE}</p>
           </div>
 
-          <details data-dossier-technical-details className="group mt-4 rounded-md bg-raised print:hidden">
+          <details
+            data-dossier-technical-details
+            className="group/technical-details mt-4 rounded-md bg-raised print:hidden"
+          >
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-2 text-sm font-semibold text-fg [&::-webkit-details-marker]:hidden">
               <span>Chi tiết bảo vệ dữ liệu (Nghị định 13) &amp; kiểm chứng kỹ thuật</span>
               <ChevronDownIcon
                 width={18}
                 height={18}
-                className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+                className="shrink-0 text-muted transition-transform duration-150 group-open/technical-details:rotate-180 motion-reduce:transition-none"
               />
             </summary>
             <div className="space-y-3 border-t border-border px-4 pt-3 pb-4 text-sm text-muted">

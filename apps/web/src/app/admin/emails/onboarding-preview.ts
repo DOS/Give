@@ -5,6 +5,8 @@ import {
   ONBOARDING_EMAIL_LABELS,
   type OnboardingEmailKind,
 } from "@/lib/admin-ops-health-workbench"
+import type { PublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
+import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 import { DEFAULT_EMAIL_FROM, emailLinkOrigin, isSenderAddress } from "@/server/email/provider"
 import { renderEmail, type OutboxEmail } from "@/server/email/templates"
 
@@ -32,6 +34,8 @@ export interface BuildOnboardingPreviewOptions {
   origin?: string
   from?: string
   sampleDisplayName?: string
+  /** Override runtime Tingee bank-copy summary (defaults to `getPublicTingeeRealtimeSummary()`). */
+  realtimeSummary?: PublicTingeeRealtimeSummary
 }
 
 function sampleOutboxEmail(kind: OnboardingEmailKind, sampleDisplayName: string): OutboxEmail {
@@ -80,14 +84,18 @@ export function buildOnboardingEmailPreviews(
   const origin = options.origin?.trim() || emailLinkOrigin() || DEFAULT_PREVIEW_ORIGIN
   const from = options.from?.trim() || resolveDefaultFrom()
   const sampleDisplayName = options.sampleDisplayName ?? SAMPLE_ONBOARDING_DISPLAY_NAME
+  const realtimeSummary = options.realtimeSummary ?? getPublicTingeeRealtimeSummary()
 
-  const cacheKey = `${origin}\0${from}\0${sampleDisplayName}`
+  const realtimeKey = realtimeSummary.isRealtimeEnabled
+    ? realtimeSummary.enabledBanks.map((bank) => bank.bankBin).join(",")
+    : "safe-mode"
+  const cacheKey = `${origin}\0${from}\0${sampleDisplayName}\0${realtimeKey}`
   if (cachedPreviewKey === cacheKey && cachedPreviews) {
     return cachedPreviews
   }
 
   const previews: readonly OnboardingEmailPreview[] = ONBOARDING_EMAIL_KINDS.map((kind) => {
-    const rendered = renderEmail(sampleOutboxEmail(kind, sampleDisplayName), origin)
+    const rendered = renderEmail(sampleOutboxEmail(kind, sampleDisplayName), origin, { realtimeSummary })
     return {
       kind,
       label: ONBOARDING_EMAIL_LABELS[kind],

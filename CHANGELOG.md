@@ -12,6 +12,40 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v77 (2026-12-21)
+
+Changes on `dev` since Give v76 (`5441bb29`), promoted to Production via
+`PR #1115` (`bc9cc80ca3ce5b6fc24918aaa097d79d17d849c0`, Vercel
+`dpl_G2umxfr8v8fcx9BSFwkTjb5wK7pK`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v76 `dpl_7MbnKLQaTa8tSpA9gRcKbrk98f8Q` /
+`208a9b7f`) — pure app-layer & docs release completing **100% of non-admin
+user-facing UX polish across Waves 1–8**, `0` new database migrations, `0` new
+required environment variables, `$0` Vercel AI Gateway spend, `7,300/7,300`
+Vitest tests across `613` files:
+
+- Give v76 P2 polish & Give v76 LIVE docs sync (`#1105` / `#1112`, `3fd0c2d8`):
+  improves `/quan-ly/sao-ke/[batchId]` `BatchOutcomeCard` truncation honesty,
+  bumps `/bao-mat` privacy policy to `v1.2` (`2026-12-22`), scopes `/minh-bach`
+  auditor disclosure with `group/auditor`, registers UX Waves 7A–7C in
+  `plain-language-guard.test.ts`, extracts mobile milestone helper on
+  `/chien-dich/[slug]/cap-nhat`, and syncs `CHANGELOG.md` and
+  `docs/Platform-Roadmap.md` to Give v76 LIVE.
+- UX Wave 8A — plain-language Decree 93 campaign dossier & progressive export
+  toolbar on `/chien-dich/[slug]/bao-cao` (`#1106` / `#1113`, `0017c34d`): 3
+  primary everyday buttons + collapsible advanced export disclosure, 4-number
+  screen summary strip, and 100% A4 print fidelity preserved.
+- UX Wave 8B — 3-second impact summary & plain-Vietnamese polish on CSR 1:1
+  certificate `/chien-dich/[slug]/doi-ung` (`#1107` / `#1110`, `f541c974`):
+  BigInt accounting separation and honest `"Chứng nhận tạm tính"` preserved.
+- UX Wave 8C — plain-Vietnamese organizer portfolio dossier & ambassador
+  certificate on `/u/[handle]/report` and `/quan-ly/dai-su/chung-nhan`
+  (`#1108` / `#1111`, `aba40525`): removes `max(0, ...)`, `(?ref=)`, `PII`, and
+  `(Give)`/`(Back)` jargon, and upgrades tables to `<Table scrollHint>`.
+- UX Wave 8D — 1-click survey templates & pre-print readiness strip for reward
+  fulfillment on `/quan-ly/chien-dich/[id]/giao-qua/khao-sat` and
+  `/quan-ly/chien-dich/[id]/giao-qua/phieu-dong-goi` (`#1109` / `#1114`,
+  `b2ad8fbe`).
+
 ### Give v76 (2026-12-21)
 
 Changes on `dev` since Give v75 (`9e0192d9`), promoted to Production via

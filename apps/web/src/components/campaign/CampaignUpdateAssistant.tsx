@@ -85,7 +85,7 @@ const DEFAULT_DOM_TARGETS: Required<CampaignUpdateAssistantDomTargets> = {
 }
 
 const PROVIDER_LABELS_VI: Record<CampaignUpdateCoachProvider, string> = {
-  dosclaw: "DOS Claw",
+  dosclaw: "Trợ lý AI Give",
   "ai-gateway": "AI Gateway",
   deterministic: "Quy tắc minh bạch Give",
 }

@@ -105,113 +105,67 @@ export default async function EmbedOrganizerPage({
   return (
     <article
       data-embed-theme={options.theme}
-      className="flex min-h-screen w-full flex-col justify-between overflow-hidden rounded-md border border-border bg-raised p-4 text-fg"
+      className={clsx(
+        "@container/card",
+        "flex min-h-screen w-full flex-col overflow-hidden rounded-md border border-border bg-raised text-fg"
+      )}
     >
-      <div className={clsx("flex min-w-0 gap-3", options.compact ? "items-center" : "items-start")}>
-        <OrganizerAvatar displayName={profile.display_name} avatarUrl={profile.avatar_url} size="md" />
-        <div className="min-w-0 flex-1">
-          <div className={clsx("flex items-center justify-between", options.compact ? "gap-1" : "gap-2")}>
-            <div
-              className={clsx(
-                "flex min-w-0 items-center",
-                options.compact ? "gap-1 overflow-hidden" : "flex-wrap gap-1 sm:gap-2"
-              )}
-            >
-              <VerificationBadge status={profile.verification_status} />
-              <Badge tone="neutral">{ORGANIZER_KIND_LABELS[profile.kind]}</Badge>
-            </div>
-            <span className="shrink-0 text-sm font-bold text-primary">Give</span>
-          </div>
-
-          {options.compact ? (
-            <div className="mt-1 flex min-w-0 items-baseline gap-2">
-              <h1 className="truncate text-base font-semibold text-fg">{profile.display_name}</h1>
-              <span className="hidden shrink-0 text-sm text-muted sm:inline">@{profile.handle}</span>
-            </div>
-          ) : (
-            <>
-              <h1 className="mt-1 truncate text-base font-semibold text-fg sm:text-h3">{profile.display_name}</h1>
-              <p className="truncate text-sm text-muted">@{profile.handle}</p>
-            </>
-          )}
-        </div>
-      </div>
-
-      {options.compact ? (
-        <div className="mt-auto flex items-center justify-between gap-3 border-t border-border pt-2">
+      <div className={clsx("flex min-w-0 flex-1 flex-col justify-between p-3", "@xs/card:p-4")}>
+        <div className={clsx("flex min-w-0 gap-3", options.compact ? "items-center" : "items-start")}>
+          <OrganizerAvatar displayName={profile.display_name} avatarUrl={profile.avatar_url} size="md" />
           <div className="min-w-0 flex-1">
-            <p className="truncate">
-              <span className="text-base figure" data-embed-metric="verified-raised">
-                {formatVnd(scorecard.totalVerifiedRaisedVnd)}
-              </span>{" "}
-              <span className="text-sm text-muted">qua sao kê</span>
-            </p>
-            <p className="truncate text-sm text-muted tabular-nums">
-              Giải trình{" "}
-              <span className={clsx("font-semibold", explainedValueClass)} data-embed-metric="disbursements-explained">
-                {explainedLabel}
-              </span>
-              {" · "}
-              <span data-embed-metric="public-campaigns">{scorecard.publicCampaignCount}</span> chiến dịch
-              {" · "}
-              <span data-embed-metric="impact-reports">{scorecard.publishedImpactReportCount}</span> báo cáo
-            </p>
-          </div>
-          <a
-            href={outboundUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={buttonClass({
-              variant: "primary",
-              size: "sm",
-              className: "shrink-0 whitespace-nowrap",
-            })}
-          >
-            Xem hồ sơ
-            <span className="sr-only"> (mở thẻ mới)</span>
-          </a>
-        </div>
-      ) : (
-        <>
-          <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 border-t border-border pt-2 sm:mt-3 sm:grid-cols-4 sm:gap-y-2 sm:pt-3">
-            <div className="min-w-0">
-              <dt className="truncate text-sm text-muted">Tổng qua sao kê</dt>
-              <dd className="truncate text-base font-bold text-fg tabular-nums" data-embed-metric="verified-raised">
-                {formatVnd(scorecard.totalVerifiedRaisedVnd)}
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="truncate text-sm text-muted">Chi đã giải trình</dt>
-              <dd
-                className={clsx("truncate text-base font-bold tabular-nums", explainedValueClass)}
-                data-embed-metric="disbursements-explained"
+            <div className={clsx("flex items-center justify-between", options.compact ? "gap-1" : "gap-2")}>
+              <div
+                className={clsx(
+                  "flex min-w-0 items-center",
+                  options.compact ? "gap-1 overflow-hidden" : "flex-wrap gap-1 @xs/card:gap-2"
+                )}
               >
-                {explainedLabel}
-              </dd>
+                <VerificationBadge status={profile.verification_status} />
+                <Badge tone="neutral">{ORGANIZER_KIND_LABELS[profile.kind]}</Badge>
+              </div>
+              <span className="shrink-0 text-sm font-bold text-primary">Give</span>
             </div>
-            <div className="min-w-0">
-              <dt className="truncate text-sm text-muted">Chiến dịch công khai</dt>
-              <dd className="truncate text-base font-bold text-fg tabular-nums" data-embed-metric="public-campaigns">
-                {scorecard.publicCampaignCount}
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="truncate text-sm text-muted">Báo cáo tổng kết</dt>
-              <dd className="truncate text-base font-bold text-fg tabular-nums" data-embed-metric="impact-reports">
-                {scorecard.publishedImpactReportCount}
-              </dd>
-            </div>
-          </dl>
 
-          <div className="mt-2 flex items-center justify-between gap-3 border-t border-border pt-2 sm:mt-3 sm:pt-3">
-            <p
-              className={clsx(
-                "min-w-0 flex-1 truncate text-sm",
-                scorecard.totalUnexplainedOutCount > 0 ? "font-medium text-warning" : "text-muted"
-              )}
-            >
-              {footerNote}
-            </p>
+            {options.compact ? (
+              <div className="mt-1 flex min-w-0 items-baseline gap-2">
+                <h1 className="truncate text-base font-semibold text-fg">{profile.display_name}</h1>
+                <span className="hidden shrink-0 text-sm text-muted @sm/card:inline">@{profile.handle}</span>
+              </div>
+            ) : (
+              <>
+                <h1 className="mt-1 truncate text-base font-semibold text-fg @sm/card:text-h3">
+                  {profile.display_name}
+                </h1>
+                <p className="truncate text-sm text-muted">@{profile.handle}</p>
+              </>
+            )}
+          </div>
+        </div>
+
+        {options.compact ? (
+          <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 @xs/card:gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="truncate">
+                <span className="text-base figure" data-embed-metric="verified-raised">
+                  {formatVnd(scorecard.totalVerifiedRaisedVnd)}
+                </span>{" "}
+                <span className="text-sm text-muted">qua sao kê</span>
+              </p>
+              <p className="truncate text-sm text-muted tabular-nums">
+                Giải trình{" "}
+                <span
+                  className={clsx("font-semibold", explainedValueClass)}
+                  data-embed-metric="disbursements-explained"
+                >
+                  {explainedLabel}
+                </span>
+                {" · "}
+                <span data-embed-metric="public-campaigns">{scorecard.publicCampaignCount}</span> chiến dịch
+                {" · "}
+                <span data-embed-metric="impact-reports">{scorecard.publishedImpactReportCount}</span> báo cáo
+              </p>
+            </div>
             <a
               href={outboundUrl}
               target="_blank"
@@ -222,12 +176,68 @@ export default async function EmbedOrganizerPage({
                 className: "shrink-0 whitespace-nowrap",
               })}
             >
-              Xem hồ sơ minh bạch
+              Xem hồ sơ
               <span className="sr-only"> (mở thẻ mới)</span>
             </a>
           </div>
-        </>
-      )}
+        ) : (
+          <>
+            <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-border pt-2 @xs/card:gap-x-4 @sm/card:mt-3 @sm/card:gap-y-2 @sm/card:pt-3 @md/card:grid-cols-4">
+              <div className="min-w-0">
+                <dt className="truncate text-sm text-muted">Tổng qua sao kê</dt>
+                <dd className="truncate text-base font-bold text-fg tabular-nums" data-embed-metric="verified-raised">
+                  {formatVnd(scorecard.totalVerifiedRaisedVnd)}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="truncate text-sm text-muted">Chi đã giải trình</dt>
+                <dd
+                  className={clsx("truncate text-base font-bold tabular-nums", explainedValueClass)}
+                  data-embed-metric="disbursements-explained"
+                >
+                  {explainedLabel}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="truncate text-sm text-muted">Chiến dịch công khai</dt>
+                <dd className="truncate text-base font-bold text-fg tabular-nums" data-embed-metric="public-campaigns">
+                  {scorecard.publicCampaignCount}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="truncate text-sm text-muted">Báo cáo tổng kết</dt>
+                <dd className="truncate text-base font-bold text-fg tabular-nums" data-embed-metric="impact-reports">
+                  {scorecard.publishedImpactReportCount}
+                </dd>
+              </div>
+            </dl>
+
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 @sm/card:mt-3 @sm/card:gap-3 @sm/card:pt-3">
+              <p
+                className={clsx(
+                  "min-w-0 flex-1 truncate text-sm",
+                  scorecard.totalUnexplainedOutCount > 0 ? "font-medium text-warning" : "text-muted"
+                )}
+              >
+                {footerNote}
+              </p>
+              <a
+                href={outboundUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={buttonClass({
+                  variant: "primary",
+                  size: "sm",
+                  className: "shrink-0 whitespace-nowrap",
+                })}
+              >
+                Xem hồ sơ minh bạch
+                <span className="sr-only"> (mở thẻ mới)</span>
+              </a>
+            </div>
+          </>
+        )}
+      </div>
     </article>
   )
 }

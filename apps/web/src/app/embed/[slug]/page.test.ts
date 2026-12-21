@@ -164,6 +164,8 @@ describe("/embed/[slug] page (DOS/Give#335)", () => {
 
     const root = doc.querySelector("article[data-embed-theme]")!
     expect(root.getAttribute("data-embed-theme")).toBe("light")
+    expect(root.className.split(/\s+/)).toContain("@container/card")
+    expect(root.firstElementChild?.className.split(/\s+/)).toEqual(expect.arrayContaining(["p-3", "@xs/card:p-4"]))
 
     const coverSrc = doc.querySelector("img")?.getAttribute("src") ?? ""
     expect(decodeURIComponent(coverSrc)).toContain("/media/public/campaigns/33333333/cover.webp")

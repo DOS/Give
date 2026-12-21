@@ -12,6 +12,7 @@ import {
 } from "@/lib/notices"
 import { NEW_CODE_EVERY_MONTH, periodLabel, planStopOneClickPath, planStopPath } from "@/lib/plans"
 import { SLUG_PATTERN } from "@/lib/slug"
+import { SAFE_MODE_TINGEE_SUMMARY, type PublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
 
 /**
  * Vietnamese emails of the outbox (DOS/Give#254). Plain HTML with inline
@@ -80,6 +81,12 @@ export function carriesStopLink(kind: string): boolean {
 export interface RenderOptions {
   /** The stop token already signed (`<token>.<signature>`, server/plans/stop-link), for plan reminders. */
   signedStopToken?: string | null
+  /**
+   * Live Tingee realtime-reconciliation summary for onboarding bank copy.
+   * Defaults to `SAFE_MODE_TINGEE_SUMMARY` (fail-closed, 47 NAPAS statement-only)
+   * when omitted so pure unit tests and unconfigured runtimes never claim live realtime banks.
+   */
+  realtimeSummary?: PublicTingeeRealtimeSummary
 }
 
 export interface RenderedEmail {
@@ -100,9 +107,20 @@ export class EmailRenderError extends Error {
   }
 }
 
+interface SummaryFact {
+  label: string
+  value: string
+  /** Render reference codes (`GV...`) in monospace for easy visual scanning. */
+  mono?: boolean
+}
+
 interface Content {
   subject: string
+  /** Hidden inbox preview text shown in Gmail / Apple Mail before the email body. */
+  preheader?: string
   heading: string
+  /** Compact tinted summary callout block for key facts. */
+  summary?: SummaryFact[]
   paragraphs: string[]
   link: { href: string; label: string } | null
   secondaryLinks?: Array<{ href: string; label: string }>
@@ -149,7 +167,18 @@ function donationReceived(email: OutboxEmail): Content {
   // for now, design G2) gets the generic wording rather than a wrong unit.
   const received = text(p, "asset") === "VND" ? amount(p, "received_amount") : null
   const code = email.reference_code ?? text(p, "reference_code")
+  const title = text(p, "campaign_title")
   const guest = p?.guest === true
+  const summary: SummaryFact[] = []
+  if (title) summary.push({ label: "Chiến dịch", value: title })
+  if (received !== null) summary.push({ label: "Số tiền", value: formatVnd(received) })
+  if (code) summary.push({ label: "Mã ủng hộ", value: code, mono: true })
+
+  const preheader =
+    received !== null
+      ? `Đã ghi nhận ${formatVnd(received)}${code ? ` (mã ${code})` : ""} cho ${quoted(p, "chiến dịch")}.`
+      : `Đã ghi nhận khoản ủng hộ${code ? ` (mã ${code})` : ""} cho ${quoted(p, "chiến dịch")}.`
+
   const paragraphs = [
     `Cảm ơn bạn đã ủng hộ ${quoted(p, "chiến dịch")}.`,
     `Give đã ghi nhận ${received !== null ? formatVnd(received) : "khoản chuyển của bạn"} vào tài khoản nhận của chiến dịch` +
@@ -171,7 +200,9 @@ function donationReceived(email: OutboxEmail): Content {
   }
   return {
     subject: `Give đã nhận khoản ủng hộ của bạn cho ${quoted(p, "chiến dịch")}`,
+    preheader,
     heading: "Give đã nhận khoản ủng hộ của bạn",
+    summary,
     paragraphs: [
       ...paragraphs,
       "Email này xác nhận Give đã ghi nhận khoản chuyển, không phải hóa đơn hay chứng từ thuế.",
@@ -206,6 +237,7 @@ function pledgeEmail(email: OutboxEmail): Content {
 
 function campaignEnded(email: OutboxEmail): Content {
   const p = email.payload
+  const title = text(p, "campaign_title")
   const goal = amount(p, "goal_amount")
   const raised = amount(p, "raised_amount")
   const pledged = amount(p, "pledged_amount")
@@ -213,30 +245,50 @@ function campaignEnded(email: OutboxEmail): Content {
   const toStatus = text(p, "to_status")
   const link = { href: organizerPath(p), label: "Mở trang quản lý chiến dịch" }
   if (isBack(p)) {
+    const backSummary: SummaryFact[] = []
+    if (title) backSummary.push({ label: "Chiến dịch", value: title })
+    backSummary.push({
+      label: "Kết quả",
+      value: toStatus === "succeeded" ? "Đã đạt mục tiêu" : "Chưa đạt mục tiêu",
+    })
+    if (pledged !== null) backSummary.push({ label: "Tổng cam kết", value: formatVnd(pledged) })
+    if (goal !== null) backSummary.push({ label: "Mục tiêu", value: formatVnd(goal) })
+
     if (toStatus === "succeeded") {
+      const lead =
+        `${capitalize(quoted(p, "dự án"))} đã kết thúc với tổng cam kết ${pledged !== null ? formatVnd(pledged) : "đạt mục tiêu"}` +
+        (goal !== null ? ` (mục tiêu ${formatVnd(goal)}).` : ".")
       return {
         subject: `${capitalize(quoted(p, "dự án"))} đã đạt mục tiêu`,
+        preheader: lead,
         heading: "Dự án đã đạt mục tiêu",
+        summary: backSummary,
         paragraphs: [
-          `${capitalize(quoted(p, "dự án"))} đã kết thúc với tổng cam kết ${pledged !== null ? formatVnd(pledged) : "đạt mục tiêu"}` +
-            (goal !== null ? ` (mục tiêu ${formatVnd(goal)}).` : "."),
+          lead,
           "Give đã gửi yêu cầu thanh toán cho người ủng hộ. Tiền được chuyển thẳng vào tài khoản nhận của dự án; hãy theo dõi các khoản đã nhận và giao quà như đã hứa.",
         ],
         link,
       }
     }
+    const failedLead =
+      `${capitalize(quoted(p, "dự án"))} đã kết thúc` +
+      (pledged !== null ? ` với tổng cam kết ${formatVnd(pledged)}` : "") +
+      (goal !== null ? `, chưa đạt mục tiêu ${formatVnd(goal)}.` : ", chưa đạt mục tiêu.")
     return {
       subject: `${capitalize(quoted(p, "dự án"))} đã kết thúc và không đạt mục tiêu`,
+      preheader: failedLead,
       heading: "Dự án không đạt mục tiêu",
-      paragraphs: [
-        `${capitalize(quoted(p, "dự án"))} đã kết thúc` +
-          (pledged !== null ? ` với tổng cam kết ${formatVnd(pledged)}` : "") +
-          (goal !== null ? `, chưa đạt mục tiêu ${formatVnd(goal)}.` : ", chưa đạt mục tiêu."),
-        "Các cam kết đã được hủy, người ủng hộ không phải trả tiền.",
-      ],
+      summary: backSummary,
+      paragraphs: [failedLead, "Các cam kết đã được hủy, người ủng hộ không phải trả tiền."],
       link,
     }
   }
+  const giveSummary: SummaryFact[] = []
+  if (title) giveSummary.push({ label: "Chiến dịch", value: title })
+  if (raised !== null) giveSummary.push({ label: "Số tiền", value: formatVnd(raised) })
+  if (supporters) giveSummary.push({ label: "Người ủng hộ", value: String(supporters) })
+  if (goal !== null) giveSummary.push({ label: "Mục tiêu", value: formatVnd(goal) })
+
   let summary = `${capitalize(quoted(p, "chiến dịch"))} đã kết thúc`
   if (raised !== null) {
     summary += ` và gây quỹ được ${formatVnd(raised)}`
@@ -245,7 +297,9 @@ function campaignEnded(email: OutboxEmail): Content {
   }
   return {
     subject: `${capitalize(quoted(p, "chiến dịch"))} đã kết thúc`,
+    preheader: `${summary}.`,
     heading: "Chiến dịch đã kết thúc",
+    summary: giveSummary,
     paragraphs: [
       `${summary}.`,
       "Hãy tiếp tục giải trình các khoản chi để người ủng hộ thấy tiền đã được dùng vào việc gì.",
@@ -271,6 +325,7 @@ function planReminder(email: OutboxEmail): Content {
   const p = email.payload
   const followup = email.kind === "plan_followup"
   const first = !followup && p?.first === true
+  const title = text(p, "campaign_title")
   const month = planMonth(p)
   const monthly = amount(p, "amount")
   const due = amount(p, "intended_amount") ?? monthly
@@ -278,6 +333,16 @@ function planReminder(email: OutboxEmail): Content {
   const code = rawCode && DONATION_CODE.test(rawCode) ? rawCode : null
   const campaign = planCampaign(p)
   const thisMonth = month ? `tháng ${month}` : "tháng này"
+
+  const summary: SummaryFact[] = []
+  if (title) summary.push({ label: "Chiến dịch", value: title })
+  if (month) summary.push({ label: "Kỳ ủng hộ", value: `Tháng ${month}` })
+  if (due !== null) summary.push({ label: "Số tiền", value: formatVnd(due) })
+  if (code) summary.push({ label: "Mã ủng hộ", value: code, mono: true })
+
+  const preheader = code
+    ? `Mã ủng hộ ${thisMonth}: ${code}${due !== null ? ` (${formatVnd(due)})` : ""} cho ${campaign}.`
+    : `Mã ủng hộ ${thisMonth} cho ${campaign} đã sẵn sàng trên Give.`
 
   const intro = first
     ? `Cảm ơn bạn đã đăng ký ủng hộ ${monthly !== null ? `${formatVnd(monthly)} ` : ""}mỗi tháng cho ${campaign}.`
@@ -296,11 +361,13 @@ function planReminder(email: OutboxEmail): Content {
       : `Mã ủng hộ ${thisMonth} cho ${campaign}`
   return {
     subject,
+    preheader,
     heading: first
       ? "Kế hoạch ủng hộ hằng tháng đã bắt đầu"
       : followup
         ? `Nhắc lại mã ủng hộ ${thisMonth}`
         : `Mã ủng hộ ${thisMonth}`,
+    summary,
     paragraphs: [
       intro,
       codeLine,
@@ -360,6 +427,7 @@ function planAccountSwapped(email: OutboxEmail): Content {
 /** Receiving-account swap notice for backers with pledges still awaiting payment (DOS/Give#92). */
 function pledgeAccountSwapped(email: OutboxEmail): Content {
   const p = email.payload
+  const title = text(p, "campaign_title")
   const project = quoted(p, "dự án")
   const date = swapDateLabel(p)
   const rawCode = email.reference_code ?? text(p, "reference_code")
@@ -377,6 +445,18 @@ function pledgeAccountSwapped(email: OutboxEmail): Content {
     "Bạn có thể xem thông tin tài khoản nhận mới và mã VietQR trên trang cam kết."
   )
   const oldTarget = swappedOldAccountTarget(p, "dự án")
+
+  const summary: SummaryFact[] = []
+  if (title) summary.push({ label: "Chiến dịch", value: title })
+  if (code) summary.push({ label: "Mã ủng hộ", value: code, mono: true })
+  if (due !== null && due > 0) summary.push({ label: "Số tiền", value: formatVnd(due) })
+  if (dueAt) summary.push({ label: "Hạn thanh toán", value: dueAt })
+
+  const preheader =
+    `Tài khoản nhận mới cho ${project}` +
+    (due ? ` — thanh toán ${formatVnd(due)}` : "") +
+    (dueAt ? ` trước ${dueAt}` : "") +
+    (code ? ` (mã ${code}).` : ".")
 
   const paymentLine =
     `Hãy thanh toán${due ? ` ${formatVnd(due)}` : ""} cho cam kết của bạn${dueAt ? ` trước ${dueAt}` : ""} vào tài khoản nhận mới` +
@@ -396,7 +476,9 @@ function pledgeAccountSwapped(email: OutboxEmail): Content {
 
   return {
     subject: `Tài khoản nhận thanh toán của ${project} đã thay đổi`,
+    preheader,
     heading: "Tài khoản nhận thanh toán đã thay đổi",
+    summary,
     paragraphs,
     link: code
       ? { href: `/quan-ly/ung-ho/${code}`, label: "Xem thông tin thanh toán mới" }
@@ -404,16 +486,21 @@ function pledgeAccountSwapped(email: OutboxEmail): Content {
   }
 }
 
-/** One-time onboarding email on a user's first Give.vn sign-in (DOS/Give#962). */
-function giveWelcome(): Content {
+/** One-time onboarding email on a user's first Give.vn sign-in (DOS/Give#962, DOS/Give#1117). */
+function giveWelcome(realtime: PublicTingeeRealtimeSummary): Content {
+  const reconciliationLine = realtime.isRealtimeEnabled
+    ? `Các chiến dịch bật xác nhận chuyển khoản tự động có thể đối chiếu giao dịch trong dưới 60 giây tại ${realtime.scopePhrase}, bên cạnh sổ sao kê công khai cho từng chiến dịch.`
+    : "Mọi chiến dịch đều hỗ trợ đối chiếu sao kê từ 47 ngân hàng NAPAS và công khai sổ sao kê thu chi để mọi người tự kiểm chứng."
+
   return {
     subject: "Chào mừng bạn đến với Give.vn",
+    preheader: "0% phí nền tảng, tiền ủng hộ đi thẳng vào tài khoản người tổ chức và sao kê thu chi công khai.",
     heading: "Chào mừng bạn đến với Give.vn",
     paragraphs: [
       "Chào mừng bạn gia nhập Give.vn — nền tảng gây quỹ từ thiện và gọi vốn cộng đồng minh bạch tại Việt Nam.",
       "Trên Give.vn, tiền ủng hộ đi thẳng vào tài khoản ngân hàng của người tổ chức: Give không giữ tiền, áp dụng 0% phí nền tảng và công khai toàn bộ sao kê thu chi để mọi người đều có thể tự kiểm chứng.",
-      "Các chiến dịch bật xác nhận chuyển khoản tự động có thể đối chiếu giao dịch trong dưới 60 giây tại 15 ngân hàng hỗ trợ, bên cạnh sổ sao kê công khai cho từng chiến dịch.",
-      "Bạn có thể khám phá các chiến dịch đang mở, kiểm tra sổ sao kê toàn nền tảng tại /minh-bach, hoặc khởi tạo chiến dịch của riêng mình tại /tao-chien-dich bất cứ lúc nào.",
+      reconciliationLine,
+      "Bạn có thể khám phá các chiến dịch đang mở, kiểm tra sổ sao kê toàn nền tảng trên Bảng minh bạch, hoặc khởi tạo chiến dịch của riêng mình bất cứ lúc nào qua các liên kết bên dưới.",
     ],
     link: { href: "/chien-dich", label: "Khám phá chiến dịch minh bạch" },
     secondaryLinks: [
@@ -424,20 +511,25 @@ function giveWelcome(): Content {
   }
 }
 
-/** One-time 3-step onboarding guide when a user starts organizing on Give.vn (DOS/Give#962). */
-function organizerWelcome(email: OutboxEmail): Content {
+/** One-time 3-step onboarding guide when a user starts organizing on Give.vn (DOS/Give#962, DOS/Give#1117). */
+function organizerWelcome(email: OutboxEmail, realtime: PublicTingeeRealtimeSummary): Content {
   const rawDisplayName = text(email.payload, "display_name")
   const displayName = rawDisplayName ? headerSafe(rawDisplayName) : null
   const greeting = displayName
     ? `Xin chào ${displayName}, cảm ơn bạn đã bắt đầu hành trình tổ chức chiến dịch minh bạch trên Give.vn. Dưới đây là 3 bước để chiến dịch của bạn sớm ra mắt:`
     : "Cảm ơn bạn đã bắt đầu hành trình tổ chức chiến dịch minh bạch trên Give.vn. Dưới đây là 3 bước để chiến dịch của bạn sớm ra mắt:"
 
+  const stepOne = realtime.isRealtimeEnabled
+    ? `Bước 1 — Gắn tài khoản nhận tiền trong mục Quản lý tài khoản nhận tiền: khai báo và xác minh tài khoản ngân hàng đứng tên bạn, sau đó chọn bật xác nhận chuyển khoản tự động (dưới 60 giây tại ${realtime.scopePhrase}) hoặc tải sao kê từ 47 ngân hàng NAPAS.`
+    : "Bước 1 — Gắn tài khoản nhận tiền trong mục Quản lý tài khoản nhận tiền: khai báo và xác minh tài khoản ngân hàng đứng tên bạn và tải sao kê từ 47 ngân hàng NAPAS để công khai minh bạch từng khoản thu chi."
+
   return {
     subject: "Hướng dẫn bắt đầu tổ chức chiến dịch trên Give.vn",
+    preheader: "3 bước ra mắt chiến dịch minh bạch trên Give.vn với bộ VietQR, hồ sơ Nghị định 93 và 0% phí nền tảng.",
     heading: "Bắt đầu tổ chức chiến dịch trên Give.vn",
     paragraphs: [
       greeting,
-      "Bước 1 — Gắn tài khoản nhận tiền tại /quan-ly/tai-khoan: khai báo và xác minh tài khoản ngân hàng đứng tên bạn, sau đó chọn bật xác nhận chuyển khoản tự động (<60 giây tại 15 ngân hàng hỗ trợ) hoặc tải sao kê từ 47 ngân hàng.",
+      stepOne,
       "Bước 2 — Hoàn thiện nội dung chiến dịch và gửi duyệt: bổ sung câu chuyện, mục tiêu, mốc chi tiêu và tài liệu liên quan rồi gửi đội ngũ Give kiểm duyệt.",
       "Bước 3 — Ra mắt với bộ VietQR và hồ sơ Nghị định 93: ngay khi chiến dịch mở công khai, bạn có thể chia sẻ bộ mã VietQR cho người ủng hộ và xuất hồ sơ minh bạch theo Nghị định 93 bất cứ lúc nào.",
       "Mọi khoản ủng hộ đi thẳng vào tài khoản ngân hàng của bạn với 0% phí nền tảng — Give không giữ tiền.",
@@ -448,7 +540,7 @@ function organizerWelcome(email: OutboxEmail): Content {
   }
 }
 
-function content(email: OutboxEmail): Content {
+function content(email: OutboxEmail, realtime: PublicTingeeRealtimeSummary): Content {
   const p = email.payload
   switch (email.kind) {
     case "donation_received":
@@ -505,9 +597,9 @@ function content(email: OutboxEmail): Content {
     case "pledge_account_swapped":
       return pledgeAccountSwapped(email)
     case "give_welcome":
-      return giveWelcome()
+      return giveWelcome(realtime)
     case "organizer_welcome":
-      return organizerWelcome(email)
+      return organizerWelcome(email, realtime)
     default:
       throw new EmailRenderError(`unknown_kind:${String(email.kind).slice(0, 40)}`)
   }
@@ -541,6 +633,32 @@ export function oneClickUnsubscribePath(token: string): string {
 /** A signed stop token as server/plans/stop-link makes it: `<64 hex>.<22 base64url>`. */
 const SIGNED_STOP_TOKEN = /^[0-9a-f]{64}\.[A-Za-z0-9_-]{22}$/
 
+/** Zero-width padding after hidden preheader text so inbox previews do not pull body text in. */
+const PREHEADER_FILLER = "&zwnj;&nbsp;".repeat(24)
+
+function renderSummaryHtml(facts: readonly SummaryFact[]): string {
+  if (facts.length === 0) return ""
+  const rows = facts
+    .map((fact, idx) => {
+      const pad = idx === facts.length - 1 ? "padding:4px 0 0" : "padding:4px 0 6px"
+      const valueStyle = fact.mono
+        ? `${pad};font-size:15px;line-height:20px;font-weight:700;color:#111318;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:0.025em;text-align:right`
+        : `${pad};font-size:14px;line-height:20px;font-weight:600;color:#111318;text-align:right`
+      return (
+        `<tr>` +
+        `<td style="${pad};padding-right:12px;font-size:13px;line-height:20px;color:#065f46;vertical-align:top;white-space:nowrap">${escapeHtml(fact.label)}</td>` +
+        `<td style="${valueStyle};vertical-align:top">${escapeHtml(fact.value)}</td>` +
+        `</tr>`
+      )
+    })
+    .join("")
+  return (
+    `<div style="margin:0 0 20px;padding:12px 16px;background:#ecfdf5;border:1px solid #d1fae5;border-left:3px solid #047857;border-radius:6px">` +
+    `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">${rows}</table>` +
+    `</div>`
+  )
+}
+
 /**
  * Subject, text and HTML of one outbox row. `origin` is the site origin the
  * links point to (https://give.vn in Production). A plan reminder needs
@@ -557,7 +675,10 @@ export function renderEmail(email: OutboxEmail, origin: string, options: RenderO
     stopUrl = absolute(origin, planStopPath(signed))
     stopOneClickUrl = absolute(origin, planStopOneClickPath(signed))
   }
-  const c = content(email)
+  const realtimeSummary = options.realtimeSummary ?? SAFE_MODE_TINGEE_SUMMARY
+  const c = content(email, realtimeSummary)
+  const summaryFacts = c.summary ?? []
+  const preheader = headerSafe(c.preheader ?? c.paragraphs[0] ?? c.heading).slice(0, 160)
   const link = c.link ? { href: absolute(origin, c.link.href), label: c.link.label } : null
   const secondaryLinks = (c.secondaryLinks ?? []).map((item) => ({
     href: absolute(origin, item.href),
@@ -581,7 +702,11 @@ export function renderEmail(email: OutboxEmail, origin: string, options: RenderO
       ? "Không muốn nhận email tổng kết như thế này?"
       : "Không muốn nhận các email thông báo như thế này?"
 
-  const textParts = [c.heading, "", ...c.paragraphs.flatMap((p) => [p, ""])]
+  const textParts = [c.heading, ""]
+  if (summaryFacts.length > 0) {
+    textParts.push(...summaryFacts.map((fact) => `${fact.label}: ${fact.value}`), "")
+  }
+  textParts.push(...c.paragraphs.flatMap((p) => [p, ""]))
   if (link) textParts.push(`${link.label}: ${link.href}`, "")
   if (secondaryLinks.length > 0) {
     textParts.push(...secondaryLinks.map((item) => `${item.label}: ${item.href}`), "")
@@ -591,21 +716,23 @@ export function renderEmail(email: OutboxEmail, origin: string, options: RenderO
   if (unsubscribeUrl) textParts.push(`${unsubscribePrompt} Hủy đăng ký: ${unsubscribeUrl}`)
   if (stopUrl) textParts.push(`Không muốn nhận lời nhắc nữa? Dừng ủng hộ hằng tháng: ${stopUrl}`)
 
-  const p = (body: string, style = "margin:0 0 16px;font-size:16px;line-height:24px;color:#1f2937") =>
+  const p = (body: string, style = "margin:0 0 16px;font-size:16px;line-height:24px;color:#111318") =>
     `<p style="${style}">${body}</p>`
   const html = [
     "<!DOCTYPE html>",
     '<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
     `<title>${escapeHtml(c.subject)}</title></head>`,
-    '<body style="margin:0;padding:0;background:#f5f5f4">',
+    '<body style="margin:0;padding:0;background:#f7f8fa">',
+    `<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#f7f8fa;mso-hide:all">${escapeHtml(preheader)}${PREHEADER_FILLER}</div>`,
     '<div style="max-width:560px;margin:0 auto;padding:32px 20px;font-family:Arial,Helvetica,sans-serif">',
-    '<p style="margin:0 0 24px;font-size:20px;font-weight:700;color:#111827">Give</p>',
-    '<div style="background:#ffffff;border:1px solid #e7e5e4;border-radius:12px;padding:24px">',
-    `<h1 style="margin:0 0 16px;font-size:22px;line-height:28px;color:#111827">${escapeHtml(c.heading)}</h1>`,
+    '<p style="margin:0 0 20px;font-size:20px;font-weight:700;letter-spacing:-0.01em;color:#047857">Give</p>',
+    '<div style="background:#ffffff;border:1px solid #e6e8ec;border-top:3px solid #047857;border-radius:6px;padding:24px">',
+    `<h1 style="margin:0 0 16px;font-size:22px;line-height:28px;color:#111318">${escapeHtml(c.heading)}</h1>`,
+    renderSummaryHtml(summaryFacts),
     ...c.paragraphs.map((body) => p(escapeHtml(body))),
     link
       ? p(
-          `<a href="${escapeHtml(link.href)}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#111827;color:#ffffff;text-decoration:none;font-weight:700">${escapeHtml(link.label)}</a>`,
+          `<a href="${escapeHtml(link.href)}" style="display:inline-block;padding:12px 20px;border-radius:6px;background:#047857;color:#ffffff;text-decoration:none;font-weight:700">${escapeHtml(link.label)}</a>`,
           "margin:24px 0 16px"
         )
       : "",
@@ -614,25 +741,25 @@ export function renderEmail(email: OutboxEmail, origin: string, options: RenderO
           secondaryLinks
             .map(
               (item) =>
-                `<a href="${escapeHtml(item.href)}" style="color:#111827;text-decoration:underline">${escapeHtml(item.label)}</a>`
+                `<a href="${escapeHtml(item.href)}" style="color:#047857;text-decoration:underline">${escapeHtml(item.label)}</a>`
             )
             .join(" &middot; "),
-          "margin:0 0 16px;font-size:14px;line-height:20px;color:#57534e"
+          "margin:0 0 16px;font-size:14px;line-height:20px;color:#5b6270"
         )
       : "",
-    c.note ? p(escapeHtml(c.note), "margin:0 0 16px;font-size:14px;line-height:20px;color:#57534e") : "",
+    c.note ? p(escapeHtml(c.note), "margin:0 0 16px;font-size:14px;line-height:20px;color:#5b6270") : "",
     "</div>",
-    p(`${escapeHtml(footer)} ${escapeHtml(help)}`, "margin:16px 0 0;font-size:13px;line-height:20px;color:#57534e"),
+    p(`${escapeHtml(footer)} ${escapeHtml(help)}`, "margin:16px 0 0;font-size:13px;line-height:20px;color:#5b6270"),
     unsubscribeUrl
       ? p(
-          `${escapeHtml(unsubscribePrompt)} <a href="${escapeHtml(unsubscribeUrl)}" style="color:#57534e">Hủy đăng ký</a>.`,
-          "margin:8px 0 0;font-size:13px;line-height:20px;color:#57534e"
+          `${escapeHtml(unsubscribePrompt)} <a href="${escapeHtml(unsubscribeUrl)}" style="color:#5b6270">Hủy đăng ký</a>.`,
+          "margin:8px 0 0;font-size:13px;line-height:20px;color:#5b6270"
         )
       : "",
     stopUrl
       ? p(
-          `Không muốn nhận lời nhắc nữa? <a href="${escapeHtml(stopUrl)}" style="color:#57534e">Dừng ủng hộ hằng tháng</a>.`,
-          "margin:8px 0 0;font-size:13px;line-height:20px;color:#57534e"
+          `Không muốn nhận lời nhắc nữa? <a href="${escapeHtml(stopUrl)}" style="color:#5b6270">Dừng ủng hộ hằng tháng</a>.`,
+          "margin:8px 0 0;font-size:13px;line-height:20px;color:#5b6270"
         )
       : "",
     "</div></body></html>",

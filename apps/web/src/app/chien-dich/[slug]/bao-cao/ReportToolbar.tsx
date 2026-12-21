@@ -222,13 +222,13 @@ export function ReportToolbar({
         </Link>
       </div>
 
-      <details data-report-advanced-exports className="group rounded-md bg-surface print:hidden">
+      <details data-report-advanced-exports className="group/advanced-exports rounded-md bg-surface print:hidden">
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-medium text-fg [&::-webkit-details-marker]:hidden">
           <span>Tải dữ liệu kiểm chứng nâng cao (CSV, JSON, .zip)</span>
           <ChevronDownIcon
             width={18}
             height={18}
-            className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+            className="shrink-0 text-muted transition-transform duration-150 group-open/advanced-exports:rotate-180 motion-reduce:transition-none"
           />
         </summary>
 

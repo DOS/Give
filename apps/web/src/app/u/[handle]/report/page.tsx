@@ -684,10 +684,13 @@ export default async function OrganizerReportPage({ params }: { params: Promise<
           <h2 id="organizer-dossier-disclaimer-heading" className="text-h3">
             3. Lưu ý pháp lý &amp; phương pháp tổng hợp ({ORGANIZER_DOSSIER_DECREE_REFERENCE})
           </h2>
-          <details data-organizer-dossier-disclaimer-disclosure className="group mt-2 print:hidden">
+          <details data-organizer-dossier-disclaimer-disclosure className="group/disclaimer mt-2 print:hidden">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-primary [&::-webkit-details-marker]:hidden">
               <span>Xem lưu ý pháp lý và cách tổng hợp số liệu</span>
-              <span aria-hidden className="text-muted transition-transform duration-150 group-open:rotate-180">
+              <span
+                aria-hidden
+                className="text-muted transition-transform duration-150 group-open/disclaimer:rotate-180 motion-reduce:transition-none"
+              >
                 ▾
               </span>
             </summary>

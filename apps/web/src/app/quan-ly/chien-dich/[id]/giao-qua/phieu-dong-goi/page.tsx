@@ -181,10 +181,16 @@ export default async function PackingSlipsPage({
     survey: "missing",
     page: 1,
   })
+  const surveyOpenForReadiness = surveyPublished && survey?.closed_at == null
   const readyCount = batch.slips.filter(
-    (slip) => !(slip.requiresShipping && !slip.hasShippingAddress) && !(slip.surveyPublished && !slip.surveyAnswered)
+    (slip) =>
+      !(slip.requiresShipping && !slip.hasShippingAddress) &&
+      !(surveyOpenForReadiness && slip.surveyPublished && !slip.surveyAnswered)
   ).length
-  const allReady = batch.slips.length > 0 && batch.missingAddressCount === 0 && batch.missingSurveyCount === 0
+  const allReady =
+    batch.slips.length > 0 &&
+    batch.missingAddressCount === 0 &&
+    (!surveyOpenForReadiness || batch.missingSurveyCount === 0)
 
   const generatedAtText = formatDateTime(new Date().toISOString())
 
@@ -316,7 +322,7 @@ export default async function PackingSlipsPage({
                 <div data-readiness-metric="missing-survey">
                   <dt className="text-sm text-muted">Chưa trả lời khảo sát</dt>
                   <dd
-                    className={`mt-1 text-h3 font-bold tabular-nums ${batch.missingSurveyCount > 0 ? "text-warning" : "text-fg"}`}
+                    className={`mt-1 text-h3 font-bold tabular-nums ${surveyOpenForReadiness && batch.missingSurveyCount > 0 ? "text-warning" : "text-fg"}`}
                   >
                     {COUNT.format(batch.missingSurveyCount)}
                   </dd>

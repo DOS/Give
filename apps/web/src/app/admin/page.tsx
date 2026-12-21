@@ -10,10 +10,12 @@ import {
   type CampaignStatusEvent,
 } from "@/components/campaign/StatusHistory"
 import { ActionForm, SubmitButton } from "@/components/forms"
+import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Field } from "@/components/ui/Field"
+import { ChevronDownIcon } from "@/components/ui/icons"
 import {
   buildAdminTriageSummary,
   formatQueueBadge,
@@ -163,21 +165,36 @@ export default async function AdminReviewPage() {
                         </p>
                         <SubmitButton>Duyệt</SubmitButton>
                       </ActionForm>
-                      <ActionForm action={requestChanges.bind(null, campaign.id)} resetOnSuccess className="space-y-6">
-                        <input type="hidden" name="from_status" value="in_review" />
-                        <Field htmlFor={`reason-${campaign.id}`} label="Yêu cầu chỉnh sửa">
-                          <textarea
-                            id={`reason-${campaign.id}`}
-                            name="reason"
-                            className="field"
-                            rows={2}
-                            required
-                            maxLength={2000}
-                            placeholder="Người tổ chức cần sửa gì?"
+                      <details className="group" data-campaign-action="request_changes">
+                        <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline [&::-webkit-details-marker]:hidden">
+                          <ChevronDownIcon
+                            width={20}
+                            height={20}
+                            className="shrink-0 -rotate-90 transition-transform duration-150 group-open:rotate-0 motion-reduce:transition-none"
                           />
-                        </Field>
-                        <SubmitButton className="btn-secondary">Gửi yêu cầu</SubmitButton>
-                      </ActionForm>
+                          <span>Yêu cầu chỉnh sửa</span>
+                          <span className="sr-only">: {campaign.title}</span>
+                        </summary>
+                        <ActionForm
+                          action={requestChanges.bind(null, campaign.id)}
+                          resetOnSuccess
+                          className="mt-4 space-y-6"
+                        >
+                          <input type="hidden" name="from_status" value="in_review" />
+                          <Field htmlFor={`reason-${campaign.id}`} label="Yêu cầu chỉnh sửa">
+                            <textarea
+                              id={`reason-${campaign.id}`}
+                              name="reason"
+                              className="field"
+                              rows={2}
+                              required
+                              maxLength={2000}
+                              placeholder="Người tổ chức cần sửa gì?"
+                            />
+                          </Field>
+                          <SubmitButton className="btn-secondary">Gửi yêu cầu</SubmitButton>
+                        </ActionForm>
+                      </details>
                     </ItemActions>
                   )}
                 </ItemCard>
@@ -187,182 +204,194 @@ export default async function AdminReviewPage() {
         )}
       </AdminSection>
 
-      <AdminSection
-        id="waiting"
-        title="Đã duyệt, chờ tài khoản nhận"
-        count={waiting?.length}
-        lead="Chiến dịch (từ thiện hoặc dự án có quà tặng) đã duyệt nhưng tài khoản nhận tiền không còn dùng được, nên hệ thống không tự mở. Chiến dịch tự mở nếu tài khoản dùng được trở lại; nếu không, hãy yêu cầu chỉnh sửa để người tổ chức nhả tài khoản cũ, gắn tài khoản khác rồi gửi duyệt lại."
-      >
-        {waiting === null ? (
-          <Callout tone="danger" title="Chưa tải được danh sách này.">
-            Các phần khác của trang vẫn dùng được. Hãy tải lại trang sau.
-          </Callout>
-        ) : waiting.length === 0 ? (
-          <EmptyState title="Không có chiến dịch đã duyệt nào đang chờ tài khoản nhận." />
-        ) : (
-          <ItemList>
-            {waiting.map((campaign) => {
-              const own = campaign.organizer_id === session.user.id
-              const now = new Date()
-              const ended = campaign.ends_at !== null && new Date(campaign.ends_at) <= now
-              const due = !campaign.starts_at || new Date(campaign.starts_at) <= now
-              const advice = waitingAdvice(campaign, now)
-              return (
-                <ItemCard key={campaign.id}>
-                  <CampaignHead campaign={campaign}>
-                    <p className="mt-1 font-medium text-danger">{accountProblemLabel(campaign.account_problem)}</p>
-                  </CampaignHead>
-                  <Facts>
-                    <Fact label="Ngày bắt đầu">
-                      {campaign.starts_at ? formatDate(campaign.starts_at) : "Khi duyệt"}
-                      {ended ? " (đã quá ngày kết thúc)" : due ? " (đã tới, đang chờ mở)" : ""}
-                    </Fact>
-                    <Fact label="Ngày kết thúc">{formatDate(campaign.ends_at)}</Fact>
-                    <Fact label="Duyệt lúc">{formatDate(campaign.approved_at)}</Fact>
-                    {campaign.organizer && (
-                      <Fact label="Người tổ chức" wide>
-                        <span className="flex flex-wrap items-center gap-2">
-                          {campaign.organizer.display_name} (tên pháp lý: {campaign.organizer.legal_name})
-                          <VerificationBadge status={campaign.organizer.verification_status} />
-                        </span>
-                      </Fact>
-                    )}
-                  </Facts>
-                  <StatusHistory
-                    events={statusEventsByCampaign.get(campaign.id) ?? []}
-                    campaignTitle={campaign.title}
-                  />
-                  {advice.note && <Callout tone="warning">{advice.note}</Callout>}
-                  {advice.sendBackReason === null ? null : own ? (
-                    <Callout tone="warning">Đây là chiến dịch của bạn; một kiểm duyệt viên khác cần xử lý.</Callout>
-                  ) : (
-                    <ActionForm
-                      action={requestChanges.bind(null, campaign.id)}
-                      confirm="Trả chiến dịch đã duyệt về cho người tổ chức chỉnh sửa? Chiến dịch sẽ phải gửi duyệt lại."
-                      className="max-w-160 space-y-6 border-t border-border pt-6"
-                    >
-                      <input type="hidden" name="from_status" value="approved" />
-                      <Field htmlFor={`waiting-reason-${campaign.id}`} label="Yêu cầu chỉnh sửa">
-                        <textarea
-                          id={`waiting-reason-${campaign.id}`}
-                          name="reason"
-                          className="field"
-                          rows={4}
-                          required
-                          maxLength={2000}
-                          defaultValue={advice.sendBackReason}
-                        />
-                      </Field>
-                      <SubmitButton className="btn-secondary">Gửi yêu cầu</SubmitButton>
-                    </ActionForm>
-                  )}
-                </ItemCard>
-              )
-            })}
-          </ItemList>
-        )}
-      </AdminSection>
-
-      <AdminSection
-        id="recovery"
-        title="Cần xử lý trước khi mở"
-        count={recovery?.length}
-        lead="Chiến dịch đã duyệt nhưng quá ngày kết thúc (dù tài khoản vẫn dùng được) hoặc bị tạm dừng trước ngày bắt đầu (chưa từng công khai và chưa có lượt ủng hộ). Bạn có thể yêu cầu chỉnh sửa để chủ chiến dịch cập nhật ngày, sửa nội dung hoặc thay tài khoản nhận tiền rồi gửi duyệt lại."
-      >
-        {recovery === null ? (
-          <Callout tone="danger" title="Chưa tải được danh sách này.">
-            Các phần khác của trang vẫn dùng được. Hãy tải lại trang sau.
-          </Callout>
-        ) : recovery.length === 0 ? (
-          <EmptyState title="Không có chiến dịch nào cần xử lý trước khi mở." />
-        ) : (
-          <ItemList>
-            {recovery.map((campaign) => {
-              const own = campaign.organizer_id === session.user.id
-              const isSuspended = campaign.recovery_kind === "suspended_before_start"
-              const advice = recoveryAdvice(campaign)
-              return (
-                <ItemCard key={campaign.id}>
-                  <CampaignHead
-                    campaign={campaign}
-                    meta={
-                      <span className="text-sm text-muted">
-                        {isSuspended ? "Tạm dừng trước ngày bắt đầu" : "Đã duyệt nhưng quá ngày kết thúc"}
-                      </span>
-                    }
-                  >
-                    {campaign.account_problem !== null ? (
+      {waiting !== null && waiting.length === 0 ? (
+        <CompactEmptySection
+          id="waiting"
+          title="Đã duyệt, chờ tài khoản nhận"
+          message="Không có chiến dịch đã duyệt nào đang chờ tài khoản nhận."
+        />
+      ) : (
+        <AdminSection
+          id="waiting"
+          title="Đã duyệt, chờ tài khoản nhận"
+          count={waiting?.length}
+          lead="Chiến dịch (từ thiện hoặc dự án có quà tặng) đã duyệt nhưng tài khoản nhận tiền không còn dùng được, nên hệ thống không tự mở. Chiến dịch tự mở nếu tài khoản dùng được trở lại; nếu không, hãy yêu cầu chỉnh sửa để người tổ chức nhả tài khoản cũ, gắn tài khoản khác rồi gửi duyệt lại."
+        >
+          {waiting === null ? (
+            <Callout tone="danger" title="Chưa tải được danh sách này.">
+              Các phần khác của trang vẫn dùng được. Hãy tải lại trang sau.
+            </Callout>
+          ) : (
+            <ItemList>
+              {waiting.map((campaign) => {
+                const own = campaign.organizer_id === session.user.id
+                const now = new Date()
+                const ended = campaign.ends_at !== null && new Date(campaign.ends_at) <= now
+                const due = !campaign.starts_at || new Date(campaign.starts_at) <= now
+                const advice = waitingAdvice(campaign, now)
+                return (
+                  <ItemCard key={campaign.id}>
+                    <CampaignHead campaign={campaign}>
                       <p className="mt-1 font-medium text-danger">{accountProblemLabel(campaign.account_problem)}</p>
-                    ) : !isSuspended ? (
-                      <p className="mt-1 font-medium text-danger">
-                        Chiến dịch đã quá ngày kết thúc nên hệ thống không tự mở.
-                      </p>
-                    ) : null}
-                  </CampaignHead>
-                  <Facts>
-                    <Fact label="Ngày bắt đầu">
-                      {campaign.starts_at ? formatDate(campaign.starts_at) : "Khi duyệt"}
-                    </Fact>
-                    <Fact label="Ngày kết thúc">
-                      {formatDate(campaign.ends_at)}
-                      {!isSuspended ? " (đã qua)" : ""}
-                    </Fact>
-                    <Fact label="Duyệt lúc">{formatDate(campaign.approved_at)}</Fact>
-                    {isSuspended && campaign.review_note && (
-                      <Fact label="Lý do tạm dừng" wide>
-                        <span className="whitespace-pre-line">{campaign.review_note}</span>
+                    </CampaignHead>
+                    <Facts>
+                      <Fact label="Ngày bắt đầu">
+                        {campaign.starts_at ? formatDate(campaign.starts_at) : "Khi duyệt"}
+                        {ended ? " (đã quá ngày kết thúc)" : due ? " (đã tới, đang chờ mở)" : ""}
                       </Fact>
+                      <Fact label="Ngày kết thúc">{formatDate(campaign.ends_at)}</Fact>
+                      <Fact label="Duyệt lúc">{formatDate(campaign.approved_at)}</Fact>
+                      {campaign.organizer && (
+                        <Fact label="Người tổ chức" wide>
+                          <span className="flex flex-wrap items-center gap-2">
+                            {campaign.organizer.display_name} (tên pháp lý: {campaign.organizer.legal_name})
+                            <VerificationBadge status={campaign.organizer.verification_status} />
+                          </span>
+                        </Fact>
+                      )}
+                    </Facts>
+                    <StatusHistory
+                      events={statusEventsByCampaign.get(campaign.id) ?? []}
+                      campaignTitle={campaign.title}
+                    />
+                    {advice.note && <Callout tone="warning">{advice.note}</Callout>}
+                    {advice.sendBackReason === null ? null : own ? (
+                      <Callout tone="warning">Đây là chiến dịch của bạn; một kiểm duyệt viên khác cần xử lý.</Callout>
+                    ) : (
+                      <ActionForm
+                        action={requestChanges.bind(null, campaign.id)}
+                        confirm="Trả chiến dịch đã duyệt về cho người tổ chức chỉnh sửa? Chiến dịch sẽ phải gửi duyệt lại."
+                        className="max-w-160 space-y-6 border-t border-border pt-6"
+                      >
+                        <input type="hidden" name="from_status" value="approved" />
+                        <Field htmlFor={`waiting-reason-${campaign.id}`} label="Yêu cầu chỉnh sửa">
+                          <textarea
+                            id={`waiting-reason-${campaign.id}`}
+                            name="reason"
+                            className="field"
+                            rows={4}
+                            required
+                            maxLength={2000}
+                            defaultValue={advice.sendBackReason}
+                          />
+                        </Field>
+                        <SubmitButton className="btn-secondary">Gửi yêu cầu</SubmitButton>
+                      </ActionForm>
                     )}
-                    {campaign.organizer && (
-                      <Fact label="Người tổ chức" wide>
-                        <span className="flex flex-wrap items-center gap-2">
-                          {campaign.organizer.display_name} (tên pháp lý: {campaign.organizer.legal_name})
-                          <VerificationBadge status={campaign.organizer.verification_status} />
+                  </ItemCard>
+                )
+              })}
+            </ItemList>
+          )}
+        </AdminSection>
+      )}
+
+      {recovery !== null && recovery.length === 0 ? (
+        <CompactEmptySection
+          id="recovery"
+          title="Cần xử lý trước khi mở"
+          message="Không có chiến dịch nào cần xử lý trước khi mở."
+        />
+      ) : (
+        <AdminSection
+          id="recovery"
+          title="Cần xử lý trước khi mở"
+          count={recovery?.length}
+          lead="Chiến dịch đã duyệt nhưng quá ngày kết thúc (dù tài khoản vẫn dùng được) hoặc bị tạm dừng trước ngày bắt đầu (chưa từng công khai và chưa có lượt ủng hộ). Bạn có thể yêu cầu chỉnh sửa để chủ chiến dịch cập nhật ngày, sửa nội dung hoặc thay tài khoản nhận tiền rồi gửi duyệt lại."
+        >
+          {recovery === null ? (
+            <Callout tone="danger" title="Chưa tải được danh sách này.">
+              Các phần khác của trang vẫn dùng được. Hãy tải lại trang sau.
+            </Callout>
+          ) : (
+            <ItemList>
+              {recovery.map((campaign) => {
+                const own = campaign.organizer_id === session.user.id
+                const isSuspended = campaign.recovery_kind === "suspended_before_start"
+                const advice = recoveryAdvice(campaign)
+                return (
+                  <ItemCard key={campaign.id}>
+                    <CampaignHead
+                      campaign={campaign}
+                      meta={
+                        <span className="text-sm text-muted">
+                          {isSuspended ? "Tạm dừng trước ngày bắt đầu" : "Đã duyệt nhưng quá ngày kết thúc"}
                         </span>
-                      </Fact>
-                    )}
-                  </Facts>
-                  <StatusHistory
-                    events={statusEventsByCampaign.get(campaign.id) ?? []}
-                    campaignTitle={campaign.title}
-                  />
-                  {advice.note && <Callout tone="warning">{advice.note}</Callout>}
-                  {advice.sendBackReason === null ? null : own ? (
-                    <Callout tone="warning">Đây là chiến dịch của bạn; một kiểm duyệt viên khác cần xử lý.</Callout>
-                  ) : (
-                    <ActionForm
-                      action={requestChanges.bind(null, campaign.id)}
-                      confirm={
-                        isSuspended
-                          ? "Chuyển chiến dịch đang tạm dừng trước ngày bắt đầu về cho người tổ chức chỉnh sửa? Chiến dịch sẽ phải gửi duyệt lại."
-                          : "Trả chiến dịch đã duyệt quá ngày kết thúc về cho người tổ chức chỉnh sửa? Chiến dịch sẽ phải gửi duyệt lại."
                       }
-                      className="max-w-160 space-y-6 border-t border-border pt-6"
                     >
-                      <input type="hidden" name="from_status" value={isSuspended ? "suspended" : "approved"} />
-                      <Field htmlFor={`recovery-reason-${campaign.id}`} label="Yêu cầu chỉnh sửa">
-                        <textarea
-                          id={`recovery-reason-${campaign.id}`}
-                          name="reason"
-                          className="field"
-                          rows={4}
-                          required
-                          maxLength={2000}
-                          defaultValue={advice.sendBackReason || undefined}
-                          placeholder={
-                            advice.sendBackReason ? undefined : "Người tổ chức cần sửa gì trước khi gửi duyệt lại?"
-                          }
-                        />
-                      </Field>
-                      <SubmitButton className="btn-secondary">Gửi yêu cầu</SubmitButton>
-                    </ActionForm>
-                  )}
-                </ItemCard>
-              )
-            })}
-          </ItemList>
-        )}
-      </AdminSection>
+                      {campaign.account_problem !== null ? (
+                        <p className="mt-1 font-medium text-danger">{accountProblemLabel(campaign.account_problem)}</p>
+                      ) : !isSuspended ? (
+                        <p className="mt-1 font-medium text-danger">
+                          Chiến dịch đã quá ngày kết thúc nên hệ thống không tự mở.
+                        </p>
+                      ) : null}
+                    </CampaignHead>
+                    <Facts>
+                      <Fact label="Ngày bắt đầu">
+                        {campaign.starts_at ? formatDate(campaign.starts_at) : "Khi duyệt"}
+                      </Fact>
+                      <Fact label="Ngày kết thúc">
+                        {formatDate(campaign.ends_at)}
+                        {!isSuspended ? " (đã qua)" : ""}
+                      </Fact>
+                      <Fact label="Duyệt lúc">{formatDate(campaign.approved_at)}</Fact>
+                      {isSuspended && campaign.review_note && (
+                        <Fact label="Lý do tạm dừng" wide>
+                          <span className="whitespace-pre-line">{campaign.review_note}</span>
+                        </Fact>
+                      )}
+                      {campaign.organizer && (
+                        <Fact label="Người tổ chức" wide>
+                          <span className="flex flex-wrap items-center gap-2">
+                            {campaign.organizer.display_name} (tên pháp lý: {campaign.organizer.legal_name})
+                            <VerificationBadge status={campaign.organizer.verification_status} />
+                          </span>
+                        </Fact>
+                      )}
+                    </Facts>
+                    <StatusHistory
+                      events={statusEventsByCampaign.get(campaign.id) ?? []}
+                      campaignTitle={campaign.title}
+                    />
+                    {advice.note && <Callout tone="warning">{advice.note}</Callout>}
+                    {advice.sendBackReason === null ? null : own ? (
+                      <Callout tone="warning">Đây là chiến dịch của bạn; một kiểm duyệt viên khác cần xử lý.</Callout>
+                    ) : (
+                      <ActionForm
+                        action={requestChanges.bind(null, campaign.id)}
+                        confirm={
+                          isSuspended
+                            ? "Chuyển chiến dịch đang tạm dừng trước ngày bắt đầu về cho người tổ chức chỉnh sửa? Chiến dịch sẽ phải gửi duyệt lại."
+                            : "Trả chiến dịch đã duyệt quá ngày kết thúc về cho người tổ chức chỉnh sửa? Chiến dịch sẽ phải gửi duyệt lại."
+                        }
+                        className="max-w-160 space-y-6 border-t border-border pt-6"
+                      >
+                        <input type="hidden" name="from_status" value={isSuspended ? "suspended" : "approved"} />
+                        <Field htmlFor={`recovery-reason-${campaign.id}`} label="Yêu cầu chỉnh sửa">
+                          <textarea
+                            id={`recovery-reason-${campaign.id}`}
+                            name="reason"
+                            className="field"
+                            rows={4}
+                            required
+                            maxLength={2000}
+                            defaultValue={advice.sendBackReason || undefined}
+                            placeholder={
+                              advice.sendBackReason ? undefined : "Người tổ chức cần sửa gì trước khi gửi duyệt lại?"
+                            }
+                          />
+                        </Field>
+                        <SubmitButton className="btn-secondary">Gửi yêu cầu</SubmitButton>
+                      </ActionForm>
+                    )}
+                  </ItemCard>
+                )
+              })}
+            </ItemList>
+          )}
+        </AdminSection>
+      )}
 
       <AdminSection
         id="organizers"
@@ -423,6 +452,25 @@ export default async function AdminReviewPage() {
         )}
       </AdminSection>
     </AdminPage>
+  )
+}
+
+/** Compact 1-line status bar when an auxiliary moderation section has 0 items (DOS/Give#1120). */
+function CompactEmptySection({ id, title, message }: { id: string; title: string; message: string }) {
+  return (
+    <section
+      aria-labelledby={id}
+      data-compact-empty="true"
+      className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-md bg-surface px-4 py-3"
+    >
+      <h2 id={id} className="flex scroll-mt-24 flex-wrap items-center gap-2 text-base font-semibold text-fg">
+        <span>{title}</span>
+        <Badge size="sm" className="bg-raised tabular-nums">
+          0
+        </Badge>
+      </h2>
+      <p className="text-sm text-muted">{message}</p>
+    </section>
   )
 }
 
