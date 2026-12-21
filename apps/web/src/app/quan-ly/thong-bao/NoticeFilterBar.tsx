@@ -71,7 +71,7 @@ export function NoticeFilterBar({
         key={hasSecondaryFilters ? "notice-filters-open" : "notice-filters-closed"}
         open={hasSecondaryFilters}
         data-notice-filters-disclosure
-        className="group/notice-filters min-w-0 card px-4 py-1 sm:px-5"
+        className="group/notice-filters min-w-0 card px-4 py-1 sm:px-6"
       >
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
           <span className="flex min-w-0 flex-wrap items-center gap-2">
@@ -103,7 +103,7 @@ export function NoticeFilterBar({
             <FilterNav label="Khoảng thời gian thông báo" items={windowItems} />
           </div>
 
-          <search aria-label="Tìm kiếm thông báo" className="block border-t border-border pt-3">
+          <search role="search" aria-label="Tìm kiếm thông báo" className="block border-t border-border pt-3">
             <form
               key={`${filters.status}:${filters.topic}:${filters.window}:${filters.q}`}
               method="GET"

@@ -50,7 +50,7 @@ export function FollowingSummaryStrip({
       {summary.totalCampaigns > 0 && (
         <nav
           aria-label="Lọc nhanh danh sách đang theo dõi"
-          className="flex flex-wrap items-center gap-2 border-t border-border pt-3"
+          className="flex flex-wrap items-center gap-x-2 gap-y-4 border-t border-border pt-3"
         >
           <TagLink
             href={followingWorkbenchHref({
@@ -78,8 +78,8 @@ export function FollowingSummaryStrip({
           >
             {summary.closingSoonCount > 0 && (
               <ClockIcon
-                width={14}
-                height={14}
+                width={16}
+                height={16}
                 aria-hidden
                 className={isClosingSoonActive ? "text-primary" : "text-warning"}
               />

@@ -105,7 +105,7 @@ export function FollowingFilterBar({
         key={hasSecondaryFilters ? "following-filters-open" : "following-filters-closed"}
         open={hasSecondaryFilters}
         data-following-filters-disclosure
-        className="group/following-filters min-w-0 card px-4 py-1 sm:px-5"
+        className="group/following-filters min-w-0 card px-4 py-1 sm:px-6"
       >
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
           <span className="flex min-w-0 flex-wrap items-center gap-2">
@@ -153,6 +153,7 @@ export function FollowingFilterBar({
           )}
 
           <search
+            role="search"
             aria-label="Tìm kiếm danh sách đang theo dõi"
             className={`block ${hasCampaigns ? "border-t border-border pt-3" : ""}`}
           >

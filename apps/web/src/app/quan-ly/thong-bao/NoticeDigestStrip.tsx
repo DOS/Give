@@ -50,25 +50,25 @@ export function NoticeDigestStrip({
       </h2>
 
       {hasUrgentSection && (
-        <div aria-label="Thông báo cần xử lý ngay" className="space-y-3">
+        <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone="warning">Cần xử lý ngay</Badge>
               <p className="text-sm font-semibold text-fg tabular-nums">{`Ưu tiên cần bạn xử lý (${urgentDisplay})`}</p>
             </div>
             {digest.urgentUnreadCount > digest.urgentHighlights.length && (
-              <Link href={noticesWorkbenchHref({ status: "unread" })} className="text-sm link">
+              <Link href={noticesWorkbenchHref({ status: "unread" })} className="hit-area text-sm link">
                 Xem thêm
               </Link>
             )}
           </div>
 
           {digest.urgentHighlights.length > 0 ? (
-            <ul className="divide-y divide-border">
+            <ul aria-label="Thông báo cần xử lý ngay" className="divide-y divide-border">
               {digest.urgentHighlights.map((item) => (
                 <li
                   key={item.notice.id}
-                  className="flex flex-col gap-2 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+                  className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -94,7 +94,10 @@ export function NoticeDigestStrip({
       )}
 
       {digest.totalUnread > 0 && (
-        <div className={`flex flex-wrap items-center gap-2 ${hasUrgentSection ? "border-t border-border pt-3" : ""}`}>
+        <nav
+          aria-label="Phân bổ chưa đọc theo chủ đề"
+          className={`flex flex-wrap items-center gap-x-2 gap-y-4 ${hasUrgentSection ? "border-t border-border pt-3" : ""}`}
+        >
           <TagLink
             href={
               isAllUnreadExact
@@ -106,30 +109,26 @@ export function NoticeDigestStrip({
             <span className="tabular-nums">{`${COUNT.format(digest.totalUnread)} thông báo chưa đọc`}</span>
           </TagLink>
 
-          {nonZeroTopicBuckets.length > 0 && (
-            <nav aria-label="Phân bổ chưa đọc theo chủ đề" className="flex flex-wrap items-center gap-2">
-              {nonZeroTopicBuckets.map((bucket) => {
-                const count = digest.topicUnread[bucket]
-                const isActive = filters.status === "unread" && filters.topic === bucket
-                const isExactActive = isActive && filters.window === "all" && filters.q.length === 0
-                return (
-                  <TagLink
-                    key={bucket}
-                    href={
-                      isExactActive
-                        ? noticesWorkbenchHref({})
-                        : noticesWorkbenchHref({ status: "unread", topic: bucket, page: 1 })
-                    }
-                    current={isExactActive}
-                  >
-                    <span>{NOTICE_TOPIC_LABELS[bucket]}</span>
-                    <span className="tabular-nums">{`(${COUNT.format(count)})`}</span>
-                  </TagLink>
-                )
-              })}
-            </nav>
-          )}
-        </div>
+          {nonZeroTopicBuckets.map((bucket) => {
+            const count = digest.topicUnread[bucket]
+            const isActive = filters.status === "unread" && filters.topic === bucket
+            const isExactActive = isActive && filters.window === "all" && filters.q.length === 0
+            return (
+              <TagLink
+                key={bucket}
+                href={
+                  isExactActive
+                    ? noticesWorkbenchHref({})
+                    : noticesWorkbenchHref({ status: "unread", topic: bucket, page: 1 })
+                }
+                current={isExactActive}
+              >
+                <span>{NOTICE_TOPIC_LABELS[bucket]}</span>
+                <span className="tabular-nums">{`(${COUNT.format(count)})`}</span>
+              </TagLink>
+            )
+          })}
+        </nav>
       )}
     </section>
   )
