@@ -356,9 +356,10 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
     expect(zipAction).not.toBeNull()
     expect(zipAction?.getAttribute("href")).toBe(`/chien-dich/${SLUG}/bao-cao/export`)
     expect(zipAction?.getAttribute("download")).toMatch(new RegExp(`^ho-so-nd93-${SLUG}-\\d{4}-\\d{2}-\\d{2}\\.zip$`))
-    expect(zipAction?.textContent).toContain("Tải trọn bộ hồ sơ (.zip + SHA-256)")
+    expect(zipAction?.textContent).toContain("Tải trọn bộ hồ sơ (.zip)")
     expect(doc.querySelector('[data-report-toolbar] [data-slot="infotip-trigger"]')).not.toBeNull()
-    expect(html).toContain("In / Lưu báo cáo PDF (A4)")
+    expect(html).toContain("In / Lưu PDF")
+    expect(html).not.toContain("shasum -a 256 -c MANIFEST.txt")
     expect(doc.querySelector("[data-report-toolbar]")).not.toBeNull()
     expect(doc.querySelector("[data-verification-qr-card]")).not.toBeNull()
     expect(doc.querySelector("[data-dossier-decree13-privacy]")?.textContent).toContain("Nghị định 13/2023/NĐ-CP")
@@ -875,6 +876,9 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
     expect(doc.querySelector("[data-dossier-non-vnd-campaign-warning]")?.textContent).toContain("USD")
     expect(doc.querySelector("[data-dossier-reconciliation-warning]")?.textContent).toContain("cần đối chiếu bổ sung")
     expect(doc.querySelector("[data-dossier-excluded-non-vnd-warning]")?.textContent).toContain("1 giao dịch tiền ra")
+    const summaryCaveat = doc.querySelector("[data-dossier-screen-summary-caveat]")
+    expect(summaryCaveat?.textContent).toContain("USD")
+    expect(summaryCaveat?.querySelector('a[href="#dossier-ledger-heading"]')).not.toBeNull()
   })
 
   it("aligns exhausted active and unreconciled fulfilled CSR badges & placement with /doanh-nghiep and /doi-ung (DOS/Give#950)", async () => {
@@ -1203,5 +1207,51 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
     expect(doc.querySelector("[data-dossier-sponsor-open-note]")?.textContent?.trim()).toBe(
       "Cam kết dự kiến, chưa về tài khoản nhận và chưa tính vào tổng thu chi thực nhận."
     )
+  })
+
+  it("renders Wave 8A plain-language screen header, 4-number summary strip above Section 1, and collapsed technical disclosures while preserving A4 print blocks (DOS/Give#1106)", async () => {
+    const html = renderToStaticMarkup(await CampaignReportPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    // Deduplicated Nghị định 93/2021/NĐ-CP in screen header (appears once, never duplicated in badge row)
+    const header = doc.querySelector("header")
+    expect(header).not.toBeNull()
+    const decreeMatches = (header?.textContent ?? "").match(/Nghị định 93\/2021\/NĐ-CP/g) ?? []
+    expect(decreeMatches).toHaveLength(1)
+
+    // Scannable 4-number screen summary strip above Section 1 (print:hidden)
+    const summaryStrip = doc.querySelector("[data-dossier-screen-summary]")
+    expect(summaryStrip).not.toBeNull()
+    expect(summaryStrip?.getAttribute("class")).toContain("print:hidden")
+    const summaryTerms = Array.from(summaryStrip!.querySelectorAll("dt")).map((dt) => dt.textContent?.trim())
+    expect(summaryTerms).toEqual(["Tiền vào", "Đã giải ngân", "Số dư", "Giải trình"])
+    expect(summaryStrip?.textContent).toContain("120.000.000")
+    expect(summaryStrip?.textContent).toContain("80.000.000")
+    expect(summaryStrip?.textContent).toContain("38.000.000")
+    expect(summaryStrip?.textContent).toContain("100%")
+
+    // Summary strip precedes Section 1 in document order
+    const identitySection = doc.querySelector('section[aria-labelledby="dossier-identity-heading"]')
+    expect(identitySection).not.toBeNull()
+    expect(html.indexOf("data-dossier-screen-summary")).toBeLessThan(html.indexOf("dossier-identity-heading"))
+
+    // Technical precision note (BigInt) sits in Section 2 InfoTip (hidden in print)
+    const precisionPopover = doc.querySelector("#dossier-ledger-precision-info")
+    expect(precisionPopover).not.toBeNull()
+    expect(precisionPopover?.textContent).toContain("BigInt")
+
+    // Decree 13 & SHA-256 technical notes collapse into closed <details> on screen, while print keeps full Decree 13 block
+    const techDetails = doc.querySelector("details[data-dossier-technical-details]")
+    expect(techDetails).not.toBeNull()
+    expect(techDetails?.hasAttribute("open")).toBe(false)
+    expect(techDetails?.getAttribute("class")).toContain("print:hidden")
+    expect(techDetails?.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+    expect(techDetails?.textContent).toContain("SHA-256")
+    expect(techDetails?.textContent).toContain("BigInt")
+
+    const printPrivacyBlock = doc.querySelector("[data-dossier-decree13-privacy]")
+    expect(printPrivacyBlock).not.toBeNull()
+    expect(printPrivacyBlock?.getAttribute("class")).toContain("hidden")
+    expect(printPrivacyBlock?.getAttribute("class")).toContain("print:block")
   })
 })
