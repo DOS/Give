@@ -453,13 +453,13 @@ export default async function TransparencyPage() {
             chủ.
           </p>
 
-          <details data-auditor-disclosure="dossier-verifier" className="group mt-4">
+          <details data-auditor-disclosure="dossier-verifier" className="group/auditor mt-4">
             <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded border border-border bg-bg px-4 text-sm font-semibold text-fg transition-colors duration-150 hover:border-primary hover:text-primary [&::-webkit-details-marker]:hidden">
               <span>Mở công cụ kiểm chứng tệp hồ sơ (.zip / MANIFEST.txt)</span>
               <ChevronDownIcon
                 width={18}
                 height={18}
-                className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180"
+                className="shrink-0 text-muted transition-transform duration-150 group-open/auditor:rotate-180 motion-reduce:transition-none"
               />
             </summary>
 

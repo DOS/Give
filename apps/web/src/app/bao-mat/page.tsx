@@ -11,9 +11,9 @@ import { safeJsonLd } from "@/lib/jsonld"
 const PAGE_TITLE = "Chính sách bảo mật & Bảo vệ dữ liệu cá nhân"
 const PAGE_DESCRIPTION =
   "Chính sách bảo mật và bảo vệ dữ liệu cá nhân của Give.vn tuân thủ Nghị định 13/2023/NĐ-CP: chỉ thu thập thông tin tối thiểu, tự động che dữ liệu nhạy cảm trên sao kê (****XXXX), công cụ kiểm tra chạy cục bộ trên trình duyệt, trợ lý AI không lưu dữ liệu cá nhân, đăng nhập an toàn và quyền chủ thể dữ liệu."
-const LAST_UPDATED_LABEL = "17/12/2026"
-const LAST_UPDATED_ISO = "2026-12-17"
-const POLICY_VERSION = "1.1"
+const LAST_UPDATED_LABEL = "22/12/2026"
+const LAST_UPDATED_ISO = "2026-12-22"
+const POLICY_VERSION = "1.2"
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,

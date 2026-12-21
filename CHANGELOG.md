@@ -12,6 +12,35 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v76 (2026-12-21)
+
+Changes on `dev` since Give v75 (`9e0192d9`), promoted to Production via
+`PR #1104` (`208a9b7fa1abb8339346c07952d2e42f1a3a9d74`, Vercel
+`dpl_7MbnKLQaTa8tSpA9gRcKbrk98f8Q`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v75 `dpl_HtXwQwN7kM5azpPw39PyyTiPRK4Z` /
+`07661fde`) — pure app-layer & docs release, `0` new database migrations, `0`
+new required environment variables, `$0` Vercel AI Gateway spend, `7,285/7,285`
+Vitest tests across `613` files:
+
+- Give v75 P2 polish & Give v75 LIVE docs sync (`#1094` / `#1100`, `f7e470b7`):
+  registers UX Wave 6A `/gioi-thieu` and `/lien-he` in
+  `plain-language-guard.test.ts`, fixes `/quan-ly/chien-dich/[id]/nguoi-ung-ho`
+  campaign-wide refund title & CTA fallback, makes `computeFulfillmentNextStep`
+  filter-aware on `/giao-qua`, and syncs `CHANGELOG.md` and
+  `docs/Platform-Roadmap.md` to Give v75 LIVE.
+- UX Wave 7A — plain-Vietnamese scannable legal & privacy trust hub on
+  `/bao-mat`, `/dieu-khoan`, and `/email/unsubscribe` (`#1095` / `#1103`,
+  `5441bb29`).
+- UX Wave 7B — plain-language Open Transparency Portal & progressive auditor
+  disclosure on `/minh-bach` (`#1096` / `#1099`, `89447a28`).
+- UX Wave 7C — mobile-first backer pledge flow, updates hub & printable poster
+  polish on `/chien-dich/[slug]/dong-hanh`, `/cap-nhat`, and `/ap-phich`
+  (`#1097` / `#1101`, `111bb5e2`).
+- UX Wave 7D — action-first backer pledge detail, plain-language statement batch
+  inspector & 1-tap annual report on `/quan-ly/ung-ho/[code]`,
+  `/quan-ly/sao-ke/[batchId]`, and `/quan-ly/dong-gop/bao-cao` (`#1098` /
+  `#1102`, `261314d4`).
+
 ### Give v75 (2026-12-21)
 
 Changes on `dev` since Give v74 (`051fb331`), promoted to Production via
@@ -6837,3 +6866,22 @@ referrerPolicy="no-referrer" />` + plain text fallback, `#968` / `PR #972`,
   supporters & backer fulfillment workbench polish (`#1086` / `PR #1092`,
   `d69eb4fa`), and UX Wave 6D organizer profile hub, ambassador kit &
   co-organizer invite polish (`#1087` / `PR #1089`, `1b6df6c1`).
+
+- **Give v76 (`#1094`–`#1098`, UX Waves 7A–7D & Give v75 P2 Polish / v75 LIVE
+  Docs Sync):** Give `main` merged `dev` through `PR #1104` (merge commit
+  `208a9b7fa1abb8339346c07952d2e42f1a3a9d74`, `dev` `5441bb29`, Vercel Production
+  deployment `dpl_7MbnKLQaTa8tSpA9gRcKbrk98f8Q` in `sin1`, `● Ready`, aliased to
+  `https://give.vn`; `0` new DB migrations, `0` new required environment
+  variables, `$0` Vercel AI Gateway spend, `7,285/7,285` Vitest tests across
+  `613` files, `2026-12-21`; rollback target Give v75
+  `dpl_HtXwQwN7kM5azpPw39PyyTiPRK4Z` /
+  `07661fdeb34082b4f4e1bc23c0cea60055a27b2f`), deploying Give v75 P2 polish &
+  v75 LIVE docs sync (`#1094` / `PR #1100`, `f7e470b7`), UX Wave 7A
+  plain-Vietnamese scannable legal & privacy trust hub on `/bao-mat`,
+  `/dieu-khoan`, and `/email/unsubscribe` (`#1095` / `PR #1103`, `5441bb29`),
+  UX Wave 7B plain-language Open Transparency Portal & progressive auditor
+  disclosure on `/minh-bach` (`#1096` / `PR #1099`, `89447a28`), UX Wave 7C
+  mobile-first backer pledge flow, updates hub & printable poster polish
+  (`#1097` / `PR #1101`, `111bb5e2`), and UX Wave 7D action-first backer pledge
+  detail, plain-language statement batch inspector & 1-tap annual report
+  (`#1098` / `PR #1102`, `261314d4`).

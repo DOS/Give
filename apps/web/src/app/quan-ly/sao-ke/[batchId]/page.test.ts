@@ -243,6 +243,100 @@ describe("Statement BatchPage UX Wave 7D plain-Vietnamese outcome card & humaniz
     expect(staffHtml).toContain("/admin/statements")
   })
 
+  it("shows honest truncated copy with + counts and drops 'đầy đủ' claim when kpis.isTruncated is true (DOS/Give#1105)", async () => {
+    // Case 1: truncated batch with imported rows (no ambiguous/ready in first 5,000 rows)
+    loadBatchKpiSummaryMock.mockResolvedValue({
+      totalRows: 5000,
+      inCount: 4200,
+      inAmountVnd: 210_000_000,
+      outCount: 800,
+      outAmountVnd: 80_000_000,
+      netAmountVnd: 130_000_000,
+      importedCount: 4950,
+      importedInVnd: 205_000_000,
+      importedOutVnd: 80_000_000,
+      ambiguousCount: 0,
+      ambiguousAmountVnd: 0,
+      duplicateCount: 30,
+      notATransactionCount: 20,
+      readyCount: 0,
+      statusCounts: { imported: 4950, ambiguous: 0, duplicate: 30, not_a_transaction: 20, ready: 0 },
+      isTruncated: true,
+    })
+
+    const importedHtml = renderToStaticMarkup(await BatchPage({ params: Promise.resolve({ batchId: BATCH_ID }) }))
+    const importedDoc = new DOMParser().parseFromString(importedHtml, "text/html")
+    const importedCard = importedDoc.querySelector<HTMLElement>('[data-batch-outcome-card="truncated"]')
+    expect(importedCard).not.toBeNull()
+    expect(importedCard!.textContent).toContain("Đã kiểm tra 5.000+ dòng đầu")
+    expect(importedCard!.textContent).toContain("4.950+")
+    expect(importedCard!.textContent).toContain("30+ dòng trùng")
+    expect(importedCard!.textContent).toContain("20+ dòng bỏ qua")
+    expect(importedCard!.textContent).not.toContain("đầy đủ")
+    // Truncated batches keep zero-count status chips (e.g. ambiguous) visible so rows past 5,000 remain filterable.
+    expect(importedDoc.querySelector(`a[href="/quan-ly/sao-ke/${BATCH_ID}?status=ambiguous"]`)).not.toBeNull()
+    expect(importedDoc.querySelector('[data-kpi="batch-ambiguous"]')?.textContent).toContain(
+      "Chưa thấy dòng chờ duyệt trong phần đầu file"
+    )
+
+    // Case 2: truncated batch with zero new imports in first 5,000 rows — must not claim "đầy đủ"
+    loadBatchKpiSummaryMock.mockResolvedValue({
+      totalRows: 5000,
+      inCount: 5000,
+      inAmountVnd: 250_000_000,
+      outCount: 0,
+      outAmountVnd: 0,
+      netAmountVnd: 250_000_000,
+      importedCount: 0,
+      importedInVnd: 0,
+      importedOutVnd: 0,
+      ambiguousCount: 0,
+      ambiguousAmountVnd: 0,
+      duplicateCount: 5000,
+      notATransactionCount: 0,
+      readyCount: 0,
+      statusCounts: { imported: 0, ambiguous: 0, duplicate: 5000, not_a_transaction: 0, ready: 0 },
+      isTruncated: true,
+    })
+
+    const noNewHtml = renderToStaticMarkup(await BatchPage({ params: Promise.resolve({ batchId: BATCH_ID }) }))
+    const noNewDoc = new DOMParser().parseFromString(noNewHtml, "text/html")
+    const noNewCard = noNewDoc.querySelector<HTMLElement>('[data-batch-outcome-card="truncated"]')
+    expect(noNewCard).not.toBeNull()
+    expect(noNewCard!.textContent).toContain("Đã kiểm tra 5.000+ dòng đầu")
+    expect(noNewCard!.textContent).not.toContain("đầy đủ")
+    expect(noNewCard!.textContent).not.toContain("Tất cả 5.000 dòng")
+
+    // Case 3: truncated batch with ambiguous rows — keeps warning tone and adds + to counts
+    loadBatchKpiSummaryMock.mockResolvedValue({
+      totalRows: 5000,
+      inCount: 5000,
+      inAmountVnd: 250_000_000,
+      outCount: 0,
+      outAmountVnd: 0,
+      netAmountVnd: 250_000_000,
+      importedCount: 4990,
+      importedInVnd: 245_000_000,
+      importedOutVnd: 0,
+      ambiguousCount: 10,
+      ambiguousAmountVnd: 5_000_000,
+      duplicateCount: 0,
+      notATransactionCount: 0,
+      readyCount: 0,
+      statusCounts: { imported: 4990, ambiguous: 10, duplicate: 0, not_a_transaction: 0, ready: 0 },
+      isTruncated: true,
+    })
+
+    const waitingHtml = renderToStaticMarkup(await BatchPage({ params: Promise.resolve({ batchId: BATCH_ID }) }))
+    const waitingDoc = new DOMParser().parseFromString(waitingHtml, "text/html")
+    const waitingCard = waitingDoc.querySelector<HTMLElement>('[data-batch-outcome-card="waiting"]')
+    expect(waitingCard).not.toBeNull()
+    expect(waitingCard!.textContent).toContain("Đã kiểm tra 5.000+ dòng đầu")
+    expect(waitingCard!.textContent).toContain("4.990+")
+    expect(waitingCard!.textContent).toContain("10+")
+    expect(waitingCard!.textContent).not.toContain("đầy đủ")
+  })
+
   it("enforces owner/staff RBAC fail-closed with notFound() for non-owners who are not finance staff", async () => {
     getAccountMock.mockResolvedValue({
       id: ACCOUNT_ID,

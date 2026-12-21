@@ -18,7 +18,10 @@ import {
   isValidCampaignSlug,
   parseUpdatesHubFilters,
   TYPE_BREADCRUMB_NAMES,
+  type HubMoneySummary,
+  type MilestoneExecutionItem,
   type MilestoneExecutionState,
+  type MilestoneRoadmapSummary,
 } from "@/lib/campaign-updates-hub"
 import {
   discoveryHref,
@@ -161,6 +164,14 @@ export default async function CampaignUpdatesHubPage({
   })
 
   const { money, links, counts } = model
+  const desktopTracker = (
+    <MilestoneExecutionTracker
+      milestones={model.milestones}
+      summary={model.roadmapSummary}
+      money={model.money}
+      statementPath={links.statementPath}
+    />
+  )
 
   return (
     <div className="container-page pt-4 pb-16 sm:pt-8 lg:pb-24" data-campaign-updates-hub>
@@ -400,154 +411,164 @@ export default async function CampaignUpdatesHubPage({
         <aside className="min-w-0 lg:sticky lg:top-24 lg:col-span-5">
           {model.milestones.length > 0 ? (
             <>
-              {/* Mobile (< lg): collapse milestone roadmap behind a native <details> summary toggle so latest updates stay front and center. */}
-              <details data-mobile-milestone-roadmap className="group card lg:hidden">
-                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 p-4 [&::-webkit-details-marker]:hidden">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <FlagIcon width={18} height={18} className="shrink-0 text-primary" />
-                    <span className="font-semibold text-fg">Lộ trình các mốc mục tiêu</span>
-                    <Badge tone="neutral" className="tabular-nums">
-                      {COUNT.format(model.milestones.length)} mốc
-                    </Badge>
-                    {money.showMoneyProgress && model.roadmapSummary.reachedCount !== null && (
-                      <Badge
-                        tone={model.roadmapSummary.reachedCount === model.roadmapSummary.totalCount ? "brand" : "info"}
-                        className="tabular-nums"
-                      >
-                        Đã đạt {COUNT.format(model.roadmapSummary.reachedCount)}/
-                        {COUNT.format(model.roadmapSummary.totalCount)}
-                      </Badge>
-                    )}
-                  </div>
-                  <ChevronDownIcon
-                    width={18}
-                    height={18}
-                    className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
-                  />
-                </summary>
-
-                <div className="space-y-3 border-t border-border px-4 pt-3 pb-4">
-                  <p className="text-sm text-muted">
-                    Tiến độ mở khóa từng mốc được tính trực tiếp từ tổng thu công khai trên sao kê.
-                  </p>
-
-                  {money.status === "prelaunch" && (
-                    <p role="note" className="rounded-md bg-surface p-3 text-sm text-muted">
-                      Chiến dịch đang ở giai đoạn sắp ra mắt — tiến độ mở khóa theo số tiền và lịch sử giải ngân từng
-                      mốc sẽ hiển thị ngay khi mở gây quỹ.
-                    </p>
-                  )}
-
-                  {money.status === "unavailable" && (
-                    <p role="note" className="rounded-md bg-surface p-3 text-sm text-muted">
-                      Chưa tải được tổng thu chi công khai lúc này nên tạm ẩn thanh tiến độ theo từng mốc thay vì hiển
-                      thị số liệu chưa đầy đủ.
-                    </p>
-                  )}
-
-                  {money.status === "non_vnd" && (
-                    <p role="note" className="rounded-md bg-surface p-3 text-sm text-muted">
-                      Chiến dịch dùng đơn vị tiền tệ <span className="font-semibold text-fg">{money.asset}</span> (không
-                      phải VND), nên thanh tiến độ quy đổi VND được ẩn để đảm bảo tính chính xác.
-                    </p>
-                  )}
-
-                  <ol className="divide-y divide-border">
-                    {model.milestones.map((milestone) => {
-                      const badge = MOBILE_MILESTONE_BADGE[milestone.executionState]
-                      const isComplete = milestone.reached
-                      const targetLabel = milestone.isVnd
-                        ? formatVnd(milestone.targetAmount)
-                        : `${COUNT.format(milestone.targetAmount)} ${milestone.asset}`
-                      return (
-                        <li key={milestone.id} className="py-3 first:pt-0 last:pb-0">
-                          <div className="flex items-start gap-2.5">
-                            <span
-                              className={
-                                isComplete
-                                  ? "mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded bg-primary text-xs font-bold text-primary-fg"
-                                  : "mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded bg-surface text-xs font-bold text-muted tabular-nums ring-1 ring-border"
-                              }
-                              aria-hidden
-                            >
-                              {isComplete ? <CheckIcon width={14} height={14} /> : milestone.stepNumber}
-                            </span>
-                            <div className="min-w-0 flex-1 space-y-1.5">
-                              <div className="flex flex-wrap items-start justify-between gap-2">
-                                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                                  <span className="font-semibold break-words text-fg">{milestone.title}</span>
-                                  {badge && <Badge tone={badge.tone}>{badge.label}</Badge>}
-                                </div>
-                                <span className="text-sm font-semibold text-fg tabular-nums">{targetLabel}</span>
-                              </div>
-                              {milestone.description && (
-                                <p className="text-sm break-words whitespace-pre-line text-muted">
-                                  {milestone.description}
-                                </p>
-                              )}
-                              {money.showMoneyProgress && milestone.fundingPercent !== null && (
-                                <div className="space-y-1 pt-0.5">
-                                  <ProgressBar
-                                    percent={milestone.fundingPercent}
-                                    size="sm"
-                                    label={`Tiến độ mở khóa mốc ${milestone.title}`}
-                                  />
-                                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted tabular-nums">
-                                    <span className="font-medium text-fg">
-                                      {milestone.fundingPercent}% mục tiêu mốc
-                                    </span>
-                                    {milestone.reached ? (
-                                      <span className="text-primary">Đã đạt ngưỡng mở khóa</span>
-                                    ) : milestone.remainingToUnlockVnd !== null ? (
-                                      <span>Còn thiếu {formatVnd(milestone.remainingToUnlockVnd)}</span>
-                                    ) : null}
-                                  </div>
-                                </div>
-                              )}
-                              {milestone.reached && milestone.unlockNote && (
-                                <p className="rounded bg-surface px-2.5 py-1.5 text-sm break-words whitespace-pre-line text-fg">
-                                  <span className="font-medium">Khi đạt mốc: </span>
-                                  {milestone.unlockNote}
-                                </p>
-                              )}
-                              {money.showMoneyProgress &&
-                                milestone.disbursementCount !== null &&
-                                milestone.disbursementCount > 0 &&
-                                milestone.disbursedVnd !== null && (
-                                  <p className="text-xs text-muted tabular-nums">
-                                    Đã giải ngân{" "}
-                                    <span className="font-semibold text-fg">{formatVnd(milestone.disbursedVnd)}</span> ·{" "}
-                                    {COUNT.format(milestone.disbursementCount)} khoản chi
-                                  </p>
-                                )}
-                            </div>
-                          </div>
-                        </li>
-                      )
-                    })}
-                  </ol>
-                </div>
-              </details>
-
-              <div className="hidden lg:block">
-                <MilestoneExecutionTracker
-                  milestones={model.milestones}
-                  summary={model.roadmapSummary}
-                  money={model.money}
-                  statementPath={links.statementPath}
-                />
-              </div>
+              <MobileMilestoneRoadmap
+                milestones={model.milestones}
+                summary={model.roadmapSummary}
+                money={model.money}
+              />
+              <div className="hidden lg:block">{desktopTracker}</div>
             </>
           ) : (
-            <MilestoneExecutionTracker
-              milestones={model.milestones}
-              summary={model.roadmapSummary}
-              money={model.money}
-              statementPath={links.statementPath}
-            />
+            desktopTracker
           )}
         </aside>
       </div>
     </div>
+  )
+}
+
+/**
+ * Compact mobile (`< lg`) collapsible milestone roadmap for `/chien-dich/[slug]/cap-nhat`
+ * (DOS/Give#1097, deduplicated helper DOS/Give#1105). Keeps zero HTML IDs so desktop
+ * `MilestoneExecutionTracker` retains unique `#lo-trinh-moc` / `#milestone-roadmap-heading`.
+ */
+function MobileMilestoneRoadmap({
+  milestones,
+  summary,
+  money,
+}: {
+  milestones: readonly MilestoneExecutionItem[]
+  summary: MilestoneRoadmapSummary
+  money: HubMoneySummary
+}) {
+  const statusNote =
+    money.status === "prelaunch"
+      ? "Chiến dịch đang ở giai đoạn sắp ra mắt — tiến độ mở khóa theo số tiền và lịch sử giải ngân từng mốc sẽ hiển thị ngay khi mở gây quỹ."
+      : money.status === "unavailable"
+        ? "Chưa tải được tổng thu chi công khai lúc này nên tạm ẩn thanh tiến độ theo từng mốc thay vì hiển thị số liệu chưa đầy đủ."
+        : null
+
+  return (
+    <details data-mobile-milestone-roadmap className="group/mobile-roadmap card lg:hidden">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 p-4 [&::-webkit-details-marker]:hidden">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <FlagIcon width={18} height={18} className="shrink-0 text-primary" />
+          <span className="font-semibold text-fg">Lộ trình các mốc mục tiêu</span>
+          <Badge tone="neutral" className="tabular-nums">
+            {COUNT.format(milestones.length)} mốc
+          </Badge>
+          {money.showMoneyProgress && summary.reachedCount !== null && (
+            <Badge tone={summary.reachedCount === summary.totalCount ? "brand" : "info"} className="tabular-nums">
+              Đã đạt {COUNT.format(summary.reachedCount)}/{COUNT.format(summary.totalCount)}
+            </Badge>
+          )}
+        </div>
+        <ChevronDownIcon
+          width={18}
+          height={18}
+          className="shrink-0 text-muted transition-transform duration-150 group-open/mobile-roadmap:rotate-180 motion-reduce:transition-none"
+        />
+      </summary>
+
+      <div className="space-y-3 border-t border-border px-4 pt-3 pb-4">
+        <p className="text-sm text-muted">
+          Tiến độ mở khóa từng mốc được tính trực tiếp từ tổng thu công khai trên sao kê.
+        </p>
+
+        {statusNote && (
+          <p role="note" className="rounded-md bg-surface p-3 text-sm text-muted">
+            {statusNote}
+          </p>
+        )}
+
+        {money.status === "non_vnd" && (
+          <p role="note" className="rounded-md bg-surface p-3 text-sm text-muted">
+            Chiến dịch dùng đơn vị tiền tệ <span className="font-semibold text-fg">{money.asset}</span> (không phải
+            VND), nên thanh tiến độ quy đổi VND được ẩn để đảm bảo tính chính xác.
+          </p>
+        )}
+
+        <ol className="divide-y divide-border">
+          {milestones.map((milestone) => (
+            <MobileMilestoneRow key={milestone.id} milestone={milestone} showMoneyProgress={money.showMoneyProgress} />
+          ))}
+        </ol>
+      </div>
+    </details>
+  )
+}
+
+function MobileMilestoneRow({
+  milestone,
+  showMoneyProgress,
+}: {
+  milestone: MilestoneExecutionItem
+  showMoneyProgress: boolean
+}) {
+  const badge = MOBILE_MILESTONE_BADGE[milestone.executionState]
+  const isComplete = milestone.reached
+  const targetLabel = milestone.isVnd
+    ? formatVnd(milestone.targetAmount)
+    : `${COUNT.format(milestone.targetAmount)} ${milestone.asset}`
+
+  return (
+    <li className="py-3 first:pt-0 last:pb-0">
+      <div className="flex items-start gap-2.5">
+        <span
+          className={
+            isComplete
+              ? "mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded bg-primary text-xs font-bold text-primary-fg"
+              : "mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded bg-surface text-xs font-bold text-muted tabular-nums ring-1 ring-border"
+          }
+          aria-hidden
+        >
+          {isComplete ? <CheckIcon width={14} height={14} /> : milestone.stepNumber}
+        </span>
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <span className="font-semibold break-words text-fg">{milestone.title}</span>
+              {badge && <Badge tone={badge.tone}>{badge.label}</Badge>}
+            </div>
+            <span className="text-sm font-semibold text-fg tabular-nums">{targetLabel}</span>
+          </div>
+          {milestone.description && (
+            <p className="text-sm break-words whitespace-pre-line text-muted">{milestone.description}</p>
+          )}
+          {showMoneyProgress && milestone.fundingPercent !== null && (
+            <div className="space-y-1 pt-0.5">
+              <ProgressBar
+                percent={milestone.fundingPercent}
+                size="sm"
+                label={`Tiến độ mở khóa mốc ${milestone.title}`}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted tabular-nums">
+                <span className="font-medium text-fg">{milestone.fundingPercent}% mục tiêu mốc</span>
+                {milestone.reached ? (
+                  <span className="text-primary">Đã đạt ngưỡng mở khóa</span>
+                ) : milestone.remainingToUnlockVnd !== null ? (
+                  <span>Còn thiếu {formatVnd(milestone.remainingToUnlockVnd)}</span>
+                ) : null}
+              </div>
+            </div>
+          )}
+          {milestone.reached && milestone.unlockNote && (
+            <p className="rounded bg-surface px-2.5 py-1.5 text-sm break-words whitespace-pre-line text-fg">
+              <span className="font-medium">Khi đạt mốc: </span>
+              {milestone.unlockNote}
+            </p>
+          )}
+          {showMoneyProgress &&
+            milestone.disbursementCount !== null &&
+            milestone.disbursementCount > 0 &&
+            milestone.disbursedVnd !== null && (
+              <p className="text-xs text-muted tabular-nums">
+                Đã giải ngân <span className="font-semibold text-fg">{formatVnd(milestone.disbursedVnd)}</span> ·{" "}
+                {COUNT.format(milestone.disbursementCount)} khoản chi
+              </p>
+            )}
+        </div>
+      </div>
+    </li>
   )
 }
