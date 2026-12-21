@@ -415,6 +415,11 @@ describe("vietqr-poster browser-local engine (DOS/Give#585)", () => {
       expect(codes).toContain("missing_campaign_title")
       expect(codes).toContain("invalid_target_amount")
       expect(codes).toContain("invalid_preset_amount")
+
+      const allDiagnosticCopy = bad.diagnostics.map((d) => `${d.title} ${d.message}`).join(" ")
+      expect(allDiagnosticCopy).not.toMatch(
+        /\b(?:DOSafe|NAPAS\d*|EMVCo|QRIBFTTA|BIN|ASCII)\b|DOS\s*Claw|CRC-16|CCITT-FALSE/i
+      )
     })
 
     it("ships 4 Vietnamese presets strictly using synthetic 0000000000 placeholder and [MẪU MINH HỌA]", () => {

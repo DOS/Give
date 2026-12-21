@@ -179,7 +179,12 @@ export default function VietQrPosterStudioPage() {
           <h2 id="poster-studio-heading" className="text-h2 text-balance">
             Studio tạo Poster VietQR
           </h2>
-          <InfoTip id="poster-studio-intro-info" label="Cách hoạt động của Studio tạo Poster VietQR" variant="help">
+          <InfoTip
+            id="poster-studio-intro-info"
+            label="Cách hoạt động của Studio tạo Poster VietQR"
+            variant="help"
+            className="shrink-0"
+          >
             Chọn nhanh kịch bản mẫu hoặc nhập số tài khoản riêng của chiến dịch. Bản xem trước poster, ảnh PNG 1080px,
             tệp SVG sắc nét và bài đăng Facebook/Zalo đều cập nhật tức thì trên thiết bị của bạn.
           </InfoTip>

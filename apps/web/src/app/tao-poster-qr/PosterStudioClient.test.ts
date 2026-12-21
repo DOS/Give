@@ -22,7 +22,7 @@ declare global {
 }
 
 const FIXED_TODAY_ISO = "2026-12-12"
-const FORBIDDEN_JARGON_REGEX = /\b(?:DOSafe|NAPAS\d*|EMVCo|QRIBFTTA)\b|DOS\s*Claw|CRC-16/i
+const FORBIDDEN_JARGON_REGEX = /\b(?:DOSafe|NAPAS\d*|EMVCo|QRIBFTTA)\b|DOS\s*Claw|CRC-16|CCITT-FALSE/i
 
 let container: HTMLDivElement
 let root: Root

@@ -280,7 +280,7 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
     const filename = buildExportFilename(format, theme, "svg")
     const blob = new Blob([posterSvg], { type: "image/svg+xml;charset=utf-8" })
     triggerBlobDownload(blob, filename)
-    setLiveNote(`Đã tải file SVG vector: ${filename}.`)
+    setLiveNote(`Đã tải file SVG sắc nét: ${filename}.`)
     toast({ title: "Đã tải file SVG sắc nét", tone: "success" })
   }
 

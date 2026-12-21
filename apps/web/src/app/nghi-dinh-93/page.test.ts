@@ -8,7 +8,7 @@ import { DECREE_93_FAQS } from "@/lib/decree-93-checklist"
 import Decree93ChecklistPage, { metadata } from "./page"
 
 const FORBIDDEN_JARGON_REGEX =
-  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|QRIBFTTA)\b|DOS\s*Claw|CRC-16|Canvas 2D|window\.print\(\)|Row-Level Security|EXIF\/GPS|POST \/api\/|\[(?:slug|id)\]/i
+  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|QRIBFTTA)\b|DOS\s*Claw|CRC-16|CCITT-FALSE|Canvas 2D|window\.print\(\)|Row-Level Security|EXIF\/GPS|POST \/api\/|\[(?:slug|id)\]/i
 
 function renderDecree93Page() {
   const html = renderToStaticMarkup(createElement(Decree93ChecklistPage)).replace(/\u00a0/g, " ")
@@ -202,6 +202,7 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     }
     expect(pillars[2].querySelector("details > summary")).not.toBeNull()
     expect(bottomSection.querySelector("details > summary")).not.toBeNull()
+    expect(doc.querySelector('[data-slot="infotip-trigger"][popovertarget="nd93-workspace-info"]')).not.toBeNull()
     expect(doc.querySelector('[data-legal-disclaimer] [data-slot="infotip-popover"][popover="auto"]')).not.toBeNull()
   })
 

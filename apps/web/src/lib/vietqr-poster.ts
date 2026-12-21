@@ -773,7 +773,7 @@ export function evaluatePosterInput(input: VietQrPosterInput, todayIso?: string)
       severity: "error",
       field: "bankBin",
       title: "Ngân hàng chưa hợp lệ",
-      message: "Vui lòng chọn một trong 47 ngân hàng tại Việt Nam hỗ trợ chuyển khoản VietQR.",
+      message: `Vui lòng chọn một trong ${BANKS.length} ngân hàng tại Việt Nam hỗ trợ chuyển khoản VietQR.`,
     })
   }
 
@@ -885,14 +885,14 @@ export function evaluatePosterInput(input: VietQrPosterInput, todayIso?: string)
         severity: "info",
         field: "transferNote",
         title: "Nội dung chuyển khoản đã rút gọn còn tối đa 25 ký tự",
-        message: `Mã VietQR áp dụng tối đa 25 ký tự ASCII không dấu để mọi app ngân hàng quét ổn định: "${transferNoteAscii}".`,
+        message: `Mã VietQR áp dụng tối đa 25 ký tự không dấu để mọi app ngân hàng quét ổn định: "${transferNoteAscii}".`,
       })
     } else if (transferNoteAscii !== transferNoteRaw) {
       diagnostics.push({
         code: "transfer_note_normalized",
         severity: "info",
         field: "transferNote",
-        title: "Đã chuyển nội dung chuyển khoản sang ASCII không dấu",
+        title: "Đã chuyển nội dung chuyển khoản sang chữ không dấu",
         message: `Nội dung nhúng vào mã VietQR: "${transferNoteAscii}".`,
       })
     }
@@ -1397,7 +1397,7 @@ export function buildPosterSvg(model: VietQrPosterModel, options: PosterRenderOp
     `<rect x="${detailsX}" y="${dy}" width="${detailsW}" height="${noteBoxH}" rx="6" fill="${theme.noteBg}" stroke="${theme.noteBorder}" stroke-width="2" />`
   )
   parts.push(
-    `<text x="${detailsX + 18}" y="${dy + 28}" font-family='${SVG_SANS_FONT}' font-size="17" font-weight="600" fill="${theme.muted}">Nội dung chuyển khoản (ASCII không dấu)</text>`
+    `<text x="${detailsX + 18}" y="${dy + 28}" font-family='${SVG_SANS_FONT}' font-size="17" font-weight="600" fill="${theme.muted}">Nội dung chuyển khoản (không dấu)</text>`
   )
   parts.push(
     `<text x="${detailsX + 18}" y="${dy + (isCompact ? 62 : 70)}" font-family='${MONO_FONT}' font-size="${isCompact ? 22 : 25}" font-weight="700" letter-spacing="0.025em" fill="${theme.text}">${escapeSvgText(noteDisplay)}</text>`
@@ -1719,7 +1719,7 @@ export function renderPosterToCanvas(
   fillRoundedRectCanvas(ctx, detailsX, dy, detailsW, noteBoxH, 6, theme.noteBg, theme.noteBorder, 2)
   ctx.font = `600 17px ${sansFont}`
   ctx.fillStyle = theme.muted
-  ctx.fillText("Nội dung chuyển khoản (ASCII không dấu)", detailsX + 18, dy + 14)
+  ctx.fillText("Nội dung chuyển khoản (không dấu)", detailsX + 18, dy + 14)
 
   ctx.font = `700 ${isCompact ? 22 : 25}px ${MONO_FONT}`
   ctx.fillStyle = theme.text

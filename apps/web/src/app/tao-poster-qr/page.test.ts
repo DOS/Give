@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest"
 
 import VietQrPosterStudioPage, { metadata } from "./page"
 
-const FORBIDDEN_JARGON_REGEX = /\b(?:DOSafe|NAPAS\d*|EMVCo|QRIBFTTA)\b|DOS\s*Claw|CRC-16/i
+const FORBIDDEN_JARGON_REGEX = /\b(?:DOSafe|NAPAS\d*|EMVCo|QRIBFTTA)\b|DOS\s*Claw|CRC-16|CCITT-FALSE/i
 
 function renderPosterStudioPage() {
   const html = renderToStaticMarkup(createElement(VietQrPosterStudioPage)).replace(/\u00a0/g, " ")
@@ -123,7 +123,8 @@ describe("VietQrPosterStudioPage (/tao-poster-qr, DOS/Give#586)", () => {
       expect(heroSection.querySelector(`a[href="${duplicateHref}"]`)).toBeNull()
     }
 
-    // Studio intro & 3 Trust Pillars expose InfoTip toggletips with valid popover="auto" targets & descriptive aria-labels
+    // Hero, Studio intro & 3 Trust Pillars expose InfoTip toggletips with valid popover="auto" targets & descriptive aria-labels
+    expect(doc.querySelector('[data-slot="infotip-trigger"][popovertarget="poster-hero-scope-info"]')).not.toBeNull()
     expect(doc.querySelector('[data-slot="infotip-trigger"][popovertarget="poster-studio-intro-info"]')).not.toBeNull()
     const pillarsSection = doc.querySelector("#nguyen-tac-minh-bach-poster")!
     const pillarTriggers = pillarsSection.querySelectorAll('[data-slot="infotip-trigger"]')

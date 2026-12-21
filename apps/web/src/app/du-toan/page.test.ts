@@ -7,7 +7,7 @@ import { BUDGET_PLANNER_FAQS, BUDGET_PLANNER_PRESETS } from "@/lib/budget-planne
 
 import BudgetPlannerPage, { metadata } from "./page"
 
-const FORBIDDEN_JARGON_REGEX = /\b(?:DOSafe|NAPAS\d*|EMVCo|QRIBFTTA)\b|DOS\s*Claw|CRC-16/i
+const FORBIDDEN_JARGON_REGEX = /\b(?:DOSafe|NAPAS\d*|EMVCo|QRIBFTTA)\b|DOS\s*Claw|CRC-16|CCITT-FALSE/i
 
 function renderBudgetPlannerPage() {
   const html = renderToStaticMarkup(createElement(BudgetPlannerPage)).replace(/\u00a0/g, " ")
@@ -133,6 +133,7 @@ describe("BudgetPlannerPage (/du-toan, DOS/Give#551)", () => {
       expect(label.length).toBeGreaterThan(10)
       expect(label).not.toMatch(/^[?i]$/i)
     }
+    expect(doc.querySelector('[data-slot="infotip-trigger"][popovertarget="du-toan-workspace-info"]')).not.toBeNull()
     expect(doc.querySelector('[data-privacy-notice] [data-slot="infotip-popover"][popover="auto"]')).not.toBeNull()
   })
 
