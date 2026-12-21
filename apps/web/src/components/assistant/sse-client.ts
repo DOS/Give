@@ -16,7 +16,7 @@ export const SAFE_GIVE_CANONICAL_ROUTES: Readonly<Record<string, string>> = {
   "/du-toan": "Lập dự toán & mốc giải ngân",
   "/de-xuat-csr": "Đề xuất tài trợ CSR 1:1",
   "/doanh-nghiep": "Đối tác doanh nghiệp CSR",
-  "/kiem-tra-ai": "Kiểm tra AI & DOSafe",
+  "/kiem-tra-ai": "Kiểm tra an toàn AI",
   "/minh-bach": "Sổ cái minh bạch",
   "/tao-chien-dich": "Tạo chiến dịch 0% phí",
   "/kiem-tra-sao-ke": "Kiểm tra sao kê cục bộ",
@@ -159,7 +159,7 @@ function defaultErrorMessageVi(status: number, code: string, retryAfterSeconds?:
   }
   if (status === 503 && code === "agent_starting") {
     const wait = retryAfterSeconds ? ` sau ${formatRetryAfterVi(retryAfterSeconds)}` : " sau giây lát"
-    return `Trợ lý AI DOS Claw đang khởi động lại. Vui lòng thử lại${wait}.`
+    return `Trợ lý AI Give đang khởi động lại. Vui lòng thử lại${wait}.`
   }
   if (status === 503 || code === "agent_unavailable") {
     const wait = retryAfterSeconds ? ` sau ${formatRetryAfterVi(retryAfterSeconds)}` : " sau giây lát"

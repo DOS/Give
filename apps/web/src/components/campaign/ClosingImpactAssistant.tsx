@@ -107,7 +107,7 @@ interface PiiMaskUndoState {
 }
 
 const PROVIDER_LABELS_VI: Record<ClosingImpactCoachProvider, string> = {
-  dosclaw: "DOS Claw",
+  dosclaw: "Trợ lý AI Give",
   "ai-gateway": "AI Gateway",
   deterministic: "Quy tắc minh bạch Give",
 }

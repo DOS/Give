@@ -572,7 +572,8 @@ describe("ClosingImpactAssistant (DOS/Give#664)", () => {
     })
 
     expect(assistant.querySelector("[data-impact-ai-results]")).not.toBeNull()
-    expect(assistant.querySelector("[data-impact-ai-provider]")?.textContent).toBe("DOS Claw")
+    expect(assistant.querySelector("[data-impact-ai-provider]")?.textContent).toBe("Trợ lý AI Give")
+    expect(assistant.textContent).not.toMatch(/DOSafe|DOS\s*Claw|\bNAPAS\b/i)
 
     // Never auto-overwrites user inputs before explicit Apply click
     expect(harness.getController().getSummary()).toBe("Bản nháp tổng kết ban đầu.")

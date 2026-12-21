@@ -1233,12 +1233,12 @@ describe("DisbursementEvidenceAiMasker (DOS/Give#640)", () => {
         overallStatus: "warning",
         tone: "danger",
         badgeLabelVi: "Cảnh báo nghi vấn chỉnh sửa",
-        headlineVi: "Cảnh báo: DOSafe phát hiện dấu hiệu nghi vấn chỉnh sửa trên chứng từ",
+        headlineVi: "Cảnh báo: Hệ thống phát hiện dấu hiệu nghi vấn chỉnh sửa trên chứng từ",
         summaryVi: "Phát hiện vùng sửa chữ số trên tổng tiền.",
         checks: [
           {
             key: "authenticity",
-            labelVi: "Xác thực ảnh chứng từ (DOSafe)",
+            labelVi: "Xác thực tính nguyên vẹn chứng từ",
             status: "fail",
             detailVi: "Cảnh báo nghi vấn chỉnh sửa tại 2 vùng trên ảnh chứng từ.",
           },
@@ -1263,7 +1263,7 @@ describe("DisbursementEvidenceAiMasker (DOS/Give#640)", () => {
           ],
         },
         disclaimerVi:
-          "Kết quả kiểm tra tính xác thực chứng từ tự động từ DOSafe chỉ mang tính chất sàng lọc hỗ trợ tham khảo, KHÔNG thay thế sao kê gốc từ ngân hàng.",
+          "Kết quả xác thực tính nguyên vẹn chứng từ tự động chỉ mang tính chất sàng lọc hỗ trợ tham khảo, KHÔNG thay thế sao kê gốc từ ngân hàng.",
       },
     })
 
@@ -1299,5 +1299,12 @@ describe("DisbursementEvidenceAiMasker (DOS/Give#640)", () => {
     expect(details.textContent).toContain("91%")
     expect(details.textContent).toContain("93%")
     expect(details.textContent).toContain("Vùng chữ số tổng tiền có độ tương phản bất thường")
+    // Zero vendor jargon (DOSafe, DOS Claw, NAPAS) in visible text or accessible labels (DOS/Give#1119)
+    expect(forgeryBlock.textContent).toContain("Xác thực tính nguyên vẹn chứng từ")
+    expect(details.querySelector("summary")?.textContent?.trim()).toBe("Xem chi tiết phân tích kỹ thuật")
+    expect(container.textContent).not.toMatch(/DOSafe|DOS\s*Claw|\bNAPAS\b/i)
+    for (const el of forgeryBlock.querySelectorAll("[aria-label]")) {
+      expect(el.getAttribute("aria-label")).not.toMatch(/DOSafe|DOS\s*Claw|\bNAPAS\b/i)
+    }
   })
 })

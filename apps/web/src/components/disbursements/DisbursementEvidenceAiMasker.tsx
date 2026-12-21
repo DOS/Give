@@ -1194,7 +1194,7 @@ export function DisbursementEvidenceAiMasker({
           {aiResult.data.forgeryCheck && (
             <div className="space-y-3 border-t border-border pt-4" data-ai-forgery-check>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-medium text-fg">Xác thực tính nguyên vẹn chứng từ (DOSafe)</span>
+                <span className="text-sm font-medium text-fg">Xác thực tính nguyên vẹn chứng từ</span>
                 <Badge
                   tone={aiResult.data.forgeryCheck.tone}
                   data-forgery-status={aiResult.data.forgeryCheck.overallStatus}
@@ -1202,7 +1202,7 @@ export function DisbursementEvidenceAiMasker({
                 >
                   {aiResult.data.forgeryCheck.badgeLabelVi}
                 </Badge>
-                <InfoTip label="Lưu ý về kết quả kiểm tra chứng từ DOSafe theo Nghị định 93" variant="info">
+                <InfoTip label="Lưu ý về kết quả xác thực tính nguyên vẹn chứng từ theo Nghị định 93" variant="info">
                   {aiResult.data.forgeryCheck.disclaimerVi}
                 </InfoTip>
               </div>
@@ -1222,7 +1222,7 @@ export function DisbursementEvidenceAiMasker({
                 {hasDosafeTechnicalDetails(aiResult.data.forgeryCheck) && aiResult.data.forgeryCheck.dosafe && (
                   <details className="mt-2 border-t border-border pt-2" data-forgery-details>
                     <summary className="cursor-pointer text-sm font-medium text-fg select-none">
-                      Xem chi tiết phân tích kỹ thuật DOSafe
+                      Xem chi tiết phân tích kỹ thuật
                     </summary>
                     <div className="mt-2 space-y-2 text-sm">
                       <dl className="grid gap-1 tabular-nums sm:grid-cols-2 [&>*]:min-w-0">

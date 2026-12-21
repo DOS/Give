@@ -131,12 +131,12 @@ const DEFAULT_EDITOR_TARGETS: Required<Omit<CampaignPreflightDomTargets, "campai
 const SOURCE_LABELS_VI: Record<PreflightScreeningSignal["source"], string> = {
   rules: "Quy tắc Give",
   give_db: "Dữ liệu Give",
-  dosafe: "DOSafe",
+  dosafe: "Hệ thống kiểm tra an toàn",
   ai: "Phân tích AI",
 }
 
 const PROVIDER_LABELS_VI: Record<CampaignCoachProvider, string> = {
-  dosclaw: "DOS Claw",
+  dosclaw: "Trợ lý AI Give",
   "ai-gateway": "AI Gateway",
   deterministic: "Quy tắc minh bạch Give",
 }
@@ -189,13 +189,13 @@ function riskBadgeTone(level: RiskLevel): BadgeTone {
 function dosafeStatusLabelVi(status: ScreeningReport["dosafe"]["status"]): string | null {
   switch (status) {
     case "ok":
-      return "Đã đối chiếu DOSafe"
+      return "Đã đối chiếu qua hệ thống kiểm tra an toàn"
     case "partial":
-      return "Đã đối chiếu một phần qua DOSafe"
+      return "Đã đối chiếu một phần qua hệ thống kiểm tra an toàn"
     case "unavailable":
-      return "DOSafe tạm chưa phản hồi"
+      return "Hệ thống kiểm tra an toàn tạm chưa phản hồi"
     case "rate_limited":
-      return "DOSafe đang giới hạn lưu lượng"
+      return "Hệ thống kiểm tra an toàn đang giới hạn lưu lượng"
     case "skipped":
       return null
   }
@@ -524,7 +524,7 @@ export function CampaignPreflightAssistant({
 
     setIsLoading(true)
     setErrorState(null)
-    setStatusAnnouncement("Đang kiểm tra chuyên sâu với AI và DOSafe…")
+    setStatusAnnouncement("Đang kiểm tra an toàn chuyên sâu bằng AI…")
 
     // Capture the freshest live DOM values right before issuing the opt-in request.
     const freshDom = readDraftFromDom()
@@ -638,7 +638,7 @@ export function CampaignPreflightAssistant({
         }
         const msg =
           errorBody?.messageVi ||
-          "Không thể hoàn tất kiểm tra AI & DOSafe lúc này. Bản nháp của bạn vẫn được giữ nguyên; vui lòng thử lại sau."
+          "Không thể hoàn tất kiểm tra an toàn AI lúc này. Bản nháp của bạn vẫn được giữ nguyên; vui lòng thử lại sau."
         setErrorState({ tone: "danger", messageVi: msg })
         setStatusAnnouncement(msg)
         return
@@ -669,7 +669,7 @@ export function CampaignPreflightAssistant({
       setFaqUndo(null)
       setCopiedKey(null)
       setStatusAnnouncement(
-        `Đã hoàn tất kiểm tra AI & DOSafe. Điểm sẵn sàng ${data.local.score}/100, mức rủi ro ${RISK_LEVEL_LABELS_VI[data.screening.riskLevel]}.`
+        `Đã hoàn tất kiểm tra an toàn AI. Điểm sẵn sàng ${data.local.score}/100, mức rủi ro ${RISK_LEVEL_LABELS_VI[data.screening.riskLevel]}.`
       )
     } catch (error: unknown) {
       if (requestId !== requestSeqRef.current || controller.signal.aborted) {
@@ -682,7 +682,7 @@ export function CampaignPreflightAssistant({
         return
       }
       const msg =
-        "Không thể kết nối máy chủ kiểm tra AI & DOSafe. Kiểm tra mạng và thử lại sau — bản nháp của bạn vẫn được giữ nguyên."
+        "Không thể kết nối máy chủ kiểm tra an toàn AI. Kiểm tra mạng và thử lại sau — bản nháp của bạn vẫn được giữ nguyên."
       setErrorState({ tone: "danger", messageVi: msg })
       setStatusAnnouncement(msg)
     } finally {
@@ -938,11 +938,11 @@ export function CampaignPreflightAssistant({
 
   const headingId = `${baseId}-heading`
   const checklistId = `${baseId}-checklist`
-  const dosafeDrawerId = `${baseId}-dosafe-drawer`
-  const dosafePhoneId = `${baseId}-dosafe-phone`
-  const dosafeBankBinId = `${baseId}-dosafe-bank-bin`
-  const dosafeAccountId = `${baseId}-dosafe-account`
-  const dosafeAccountNameId = `${baseId}-dosafe-account-name`
+  const dosafeDrawerId = `${baseId}-safety-drawer`
+  const dosafePhoneId = `${baseId}-safety-phone`
+  const dosafeBankBinId = `${baseId}-safety-bank-bin`
+  const dosafeAccountId = `${baseId}-safety-account`
+  const dosafeAccountNameId = `${baseId}-safety-account-name`
 
   const HeadingTag = headingLevel
   const milestoneSumLabel = response ? sumMilestonesExact(response.coach.suggestedMilestones) : null
@@ -969,7 +969,7 @@ export function CampaignPreflightAssistant({
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <HeadingTag id={headingId} className="flex items-center gap-2 text-h3 text-fg">
             <ShieldIcon width={20} height={20} className="shrink-0 text-primary" />
-            <span>Trợ lý AI &amp; Kiểm tra Nghị định 93 + DOSafe</span>
+            <span>Trợ lý AI &amp; Kiểm tra an toàn theo Nghị định 93</span>
           </HeadingTag>
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone={tierBadgeTone(localEval.tier)} data-preflight-tier={localEval.tier}>
@@ -1004,8 +1004,8 @@ export function CampaignPreflightAssistant({
             aria-label="Điểm sẵn sàng minh bạch theo Nghị định 93"
           />
           <p className="max-w-[68ch] text-sm text-muted" data-preflight-privacy-note>
-            Chấm điểm cục bộ ngay trên trình duyệt — không gửi dữ liệu khi đang gõ; chỉ gọi AI &amp; DOSafe khi bạn bấm
-            kiểm tra chuyên sâu, che giấu PII theo NĐ 13/2023.
+            Chấm điểm cục bộ ngay trên trình duyệt — không gửi dữ liệu khi đang gõ; chỉ gọi kiểm tra an toàn AI khi bạn
+            bấm kiểm tra chuyên sâu, che giấu PII theo NĐ 13/2023.
           </p>
         </div>
 
@@ -1073,7 +1073,9 @@ export function CampaignPreflightAssistant({
               data-preflight-dosafe-toggle
               onClick={() => setDosafeDrawerOpen((prev) => !prev)}
             >
-              <span>Tùy chọn: Đối chiếu SĐT &amp; tài khoản ngân hàng qua DOSafe (47 ngân hàng NAPAS)</span>
+              <span>
+                Tùy chọn: Đối chiếu SĐT &amp; tài khoản ngân hàng qua hệ thống kiểm tra an toàn (47 ngân hàng Việt Nam)
+              </span>
               <ChevronDownIcon
                 width={16}
                 height={16}
@@ -1122,7 +1124,7 @@ export function CampaignPreflightAssistant({
                     value={dosafeBankBin}
                     onChange={(event) => setDosafeBankBin(event.target.value)}
                   >
-                    <option value="">— Chọn ngân hàng NAPAS —</option>
+                    <option value="">— Chọn ngân hàng Việt Nam —</option>
                     {BANKS.map((bank) => (
                       <option key={bank.bin} value={bank.bin}>
                         {bank.shortName} — {bank.name}
@@ -1185,10 +1187,10 @@ export function CampaignPreflightAssistant({
             <SparkIcon width={20} height={20} />
             <span>
               {isLoading
-                ? "Đang kiểm tra AI & DOSafe…"
+                ? "Đang kiểm tra an toàn AI…"
                 : response
-                  ? "Kiểm tra lại với AI & DOSafe"
-                  : "Kiểm tra chuyên sâu với AI & DOSafe"}
+                  ? "Kiểm tra lại bằng AI"
+                  : "Kiểm tra an toàn chuyên sâu bằng AI"}
             </span>
           </Button>
 
@@ -1200,7 +1202,7 @@ export function CampaignPreflightAssistant({
 
           <span className="text-sm text-muted">
             {isLoading
-              ? "Đang rà soát Nghị định 93 & DOSafe, không làm thay đổi dữ liệu bạn đang nhập."
+              ? "Đang rà soát Nghị định 93 và kiểm tra an toàn, không làm thay đổi dữ liệu bạn đang nhập."
               : "Tối đa 8 lượt / 15 phút · Không tự ý ghi đè bản nháp."}
           </span>
         </div>
@@ -1222,7 +1224,7 @@ export function CampaignPreflightAssistant({
             {/* 1. DOSafe & Trust Screening Summary */}
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="text-base font-semibold text-fg">Kết quả sàng lọc rủi ro &amp; DOSafe</h4>
+                <h4 className="text-base font-semibold text-fg">Kết quả sàng lọc rủi ro &amp; kiểm tra an toàn</h4>
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone={riskBadgeTone(response.screening.riskLevel)}>
                     {RISK_LEVEL_LABELS_VI[response.screening.riskLevel]}
