@@ -12,7 +12,7 @@ import { ShareButtons } from "@/components/ShareButtons"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { DownloadIcon, LedgerIcon } from "@/components/ui/icons"
+import { ChevronDownIcon, DownloadIcon, LedgerIcon, ShareIcon } from "@/components/ui/icons"
 import { siteOrigin } from "@/lib/auth/origin"
 import { getSession } from "@/lib/auth/session"
 import { isPublicStatus, type CardCampaign } from "@/lib/campaigns"
@@ -210,46 +210,61 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
         />
       </header>
 
-      <OrganizerTransparencyScorecard scorecard={scorecard} className="mt-8" />
+      <OrganizerTransparencyScorecard scorecard={scorecard} className="mt-6 sm:mt-8" />
 
-      <OrganizerEmbedDisclosure
-        handle={profile.handle}
-        displayName={profile.display_name}
-        origin={origin}
-        className="mt-4"
-      />
+      <div data-organizer-utility-strip className="mt-4 flex flex-wrap items-start gap-2">
+        <div data-organizer-dossier-actions className="flex flex-wrap items-center gap-2">
+          <ButtonLink
+            href={organizerReportHref(profile.handle)}
+            variant="secondary"
+            size="sm"
+            className="max-sm:min-h-11"
+          >
+            <LedgerIcon aria-hidden />
+            <span>Hồ sơ minh bạch A4</span>
+          </ButtonLink>
+          <a
+            href={organizerLedgerCsvHref(profile.handle)}
+            download={organizerLedgerCsvFilename(profile.handle)}
+            className={buttonClass({ variant: "secondary", size: "sm", className: "max-sm:min-h-11" })}
+          >
+            <DownloadIcon aria-hidden />
+            <span>Tải CSV sổ cái</span>
+          </a>
+        </div>
 
-      <div data-organizer-dossier-actions className="mt-3 flex flex-wrap items-center gap-2">
-        <ButtonLink
-          href={organizerReportHref(profile.handle)}
-          variant="secondary"
-          size="sm"
-          className="max-sm:min-h-11"
-        >
-          <LedgerIcon aria-hidden />
-          <span>Hồ sơ minh bạch A4</span>
-        </ButtonLink>
-        <a
-          href={organizerLedgerCsvHref(profile.handle)}
-          download={organizerLedgerCsvFilename(profile.handle)}
-          className={buttonClass({ variant: "secondary", size: "sm", className: "max-sm:min-h-11" })}
-        >
-          <DownloadIcon aria-hidden />
-          <span>Tải CSV sổ cái</span>
-        </a>
+        <details data-organizer-share-embed-disclosure className="group/tools min-w-0 open:w-full">
+          <summary
+            className={buttonClass({
+              variant: "secondary",
+              size: "sm",
+              className: "cursor-pointer list-none max-sm:min-h-11 [&::-webkit-details-marker]:hidden",
+            })}
+          >
+            <ShareIcon aria-hidden />
+            <span>Chia sẻ &amp; nhúng</span>
+            <ChevronDownIcon
+              width={16}
+              height={16}
+              className="shrink-0 transition-transform duration-150 group-open/tools:rotate-180 motion-reduce:transition-none"
+            />
+          </summary>
+          <div className="mt-3 space-y-4 border-t border-border pt-4">
+            <ShareButtons
+              path={organizerProfileHref(profile.handle)}
+              title={profile.display_name}
+              origin={origin}
+              shareText={buildOrganizerProfileShareText(scorecard)}
+              surface="organizer_profile"
+              className="max-w-[560px]"
+            />
+            <OrganizerEmbedDisclosure handle={profile.handle} displayName={profile.display_name} origin={origin} />
+          </div>
+        </details>
       </div>
 
-      <ShareButtons
-        path={organizerProfileHref(profile.handle)}
-        title={profile.display_name}
-        origin={origin}
-        shareText={buildOrganizerProfileShareText(scorecard)}
-        surface="organizer_profile"
-        className="mt-4 max-w-[560px]"
-      />
-
       {campaigns.length === 0 ? (
-        <section className="mt-16 lg:mt-24" aria-label="Chiến dịch công khai">
+        <section className="mt-8 sm:mt-12" aria-label="Chiến dịch công khai">
           <EmptyState
             level={2}
             title="Chưa có chiến dịch công khai nào."
@@ -263,7 +278,7 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
           </EmptyState>
         </section>
       ) : (
-        <div className="mt-16 space-y-16 lg:mt-24 lg:space-y-24">
+        <div data-organizer-campaigns className="mt-8 space-y-12 sm:mt-12 lg:space-y-16">
           {liveCampaigns.length > 0 && (
             <CampaignGrid
               id="live-campaigns"

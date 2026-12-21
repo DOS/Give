@@ -648,7 +648,7 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
     expect(prelaunchDoc.querySelector('[data-scorecard-metric="disbursements-explained"]')?.textContent).toBe("—")
   })
 
-  it("renders the OrganizerEmbedDisclosure below the scorecard with a canonical, HTML-escaped iframe snippet and zero PII (DOS/Give#418)", async () => {
+  it("consolidates dossier actions, ShareButtons, and OrganizerEmbedDisclosure into one compact utility strip directly between the scorecard and live campaigns (DOS/Give#418, #799, #821, #1065)", async () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
     const html = renderToStaticMarkup(
       await OrganizerProfilePage({ params: Promise.resolve({ handle: "quy-ban-may" }) })
@@ -656,25 +656,20 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
     const doc = new Window().document
     doc.body.innerHTML = html
 
-    const disclosure = doc.querySelector("details[data-organizer-embed-disclosure]")!
-    expect(disclosure).not.toBeNull()
-    expect(disclosure.querySelector("summary")?.textContent).toContain("Nhúng huy hiệu minh bạch")
-
-    // Disclosure sits directly below the scorecard (not nested inside the scorecard card).
     const scorecard = doc.querySelector("section[data-organizer-scorecard]")!
-    expect(scorecard.contains(disclosure)).toBe(false)
-    expect(scorecard.nextElementSibling).toBe(disclosure)
+    const utilityStrip = doc.querySelector("div[data-organizer-utility-strip]")!
+    const campaignsWrap = doc.querySelector("div[data-organizer-campaigns]")!
+    expect(utilityStrip).not.toBeNull()
+    expect(campaignsWrap).not.toBeNull()
 
-    const textarea = disclosure.querySelector("textarea")!
-    expect(textarea.textContent).toContain('src="https://give.vn/embed/u/quy-ban-may"')
-    expect(textarea.textContent).toContain('title="Hồ sơ minh bạch Quỹ Bản Mây · Give"')
-    expect(textarea.textContent).toContain('height="280"')
-    expect(textarea.textContent).not.toContain("Công ty TNHH Pháp Lý Bí Mật")
-    expect(textarea.textContent).not.toContain("0909999888")
-    expect(textarea.textContent).not.toContain("private@example.vn")
+    // Compact utility strip sits directly below the scorecard and directly above active campaigns (campaign-first layout).
+    expect(scorecard.contains(utilityStrip)).toBe(false)
+    expect(scorecard.nextElementSibling).toBe(utilityStrip)
+    expect(utilityStrip.nextElementSibling).toBe(campaignsWrap)
+    expect(doc.querySelector(".card .card")).toBeNull()
 
-    // Dossier toolbar actions enforce 44px mobile touch targets via max-sm:min-h-11 (DOS/Give#821).
-    const dossierBar = doc.querySelector("div[data-organizer-dossier-actions]")!
+    // Dossier toolbar actions live in the compact strip with 44px mobile touch targets via max-sm:min-h-11 (DOS/Give#821).
+    const dossierBar = utilityStrip.querySelector("div[data-organizer-dossier-actions]")!
     expect(dossierBar).not.toBeNull()
     const dossierReportBtn = dossierBar.querySelector('a[href="/u/quy-ban-may/report"]')
     expect(dossierReportBtn).not.toBeNull()
@@ -683,8 +678,16 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
     expect(dossierCsvBtn).not.toBeNull()
     expect(dossierCsvBtn?.className).toContain("max-sm:min-h-11")
 
-    // ShareButtons bar renders below dossier actions with canonical profile URL and zero PII (DOS/Give#799).
-    const shareBar = doc.querySelector("div[data-share-buttons]")!
+    // Share & embed tools collapse cleanly behind a single native <details> disclosure inside the strip.
+    const toolsDisclosure = utilityStrip.querySelector("details[data-organizer-share-embed-disclosure]")!
+    expect(toolsDisclosure).not.toBeNull()
+    expect(toolsDisclosure.hasAttribute("open")).toBe(false)
+    const toolsSummary = toolsDisclosure.querySelector(":scope > summary")!
+    expect(toolsSummary.textContent).toContain("Chia sẻ & nhúng")
+    expect(toolsSummary.className).toContain("max-sm:min-h-11")
+
+    // ShareButtons bar renders inside the disclosure with canonical profile URL and zero PII (DOS/Give#799).
+    const shareBar = toolsDisclosure.querySelector("div[data-share-buttons]")!
     expect(shareBar).not.toBeNull()
     const fbLink = shareBar.querySelector('a[data-share-action="facebook"]')!
     expect(fbLink).not.toBeNull()
@@ -693,6 +696,18 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
     )
     expect(shareBar.querySelector('button[data-share-action="zalo"]')).not.toBeNull()
     expect(shareBar.querySelector('button[data-share-action="copy"]')).not.toBeNull()
+
+    // OrganizerEmbedDisclosure renders inside the disclosure with canonical, HTML-escaped iframe snippet and zero PII (DOS/Give#418).
+    const embedDisclosure = toolsDisclosure.querySelector("details[data-organizer-embed-disclosure]")!
+    expect(embedDisclosure).not.toBeNull()
+    expect(embedDisclosure.querySelector("summary")?.textContent).toContain("Nhúng huy hiệu minh bạch")
+    const textarea = embedDisclosure.querySelector("textarea")!
+    expect(textarea.textContent).toContain('src="https://give.vn/embed/u/quy-ban-may"')
+    expect(textarea.textContent).toContain('title="Hồ sơ minh bạch Quỹ Bản Mây · Give"')
+    expect(textarea.textContent).toContain('height="280"')
+    expect(textarea.textContent).not.toContain("Công ty TNHH Pháp Lý Bí Mật")
+    expect(textarea.textContent).not.toContain("0909999888")
+    expect(textarea.textContent).not.toContain("private@example.vn")
   })
 
   it("marks only the first card (index === 0) of the first visible section as LCP priority (DOS/Give#776)", async () => {

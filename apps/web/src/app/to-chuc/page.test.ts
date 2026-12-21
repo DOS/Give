@@ -124,6 +124,24 @@ describe("OrganizersPage (/to-chuc, DOS/Give#405)", () => {
     expect(doc.querySelector("h1")?.textContent?.trim()).toBe("Người tổ chức minh bạch")
     expect(doc.querySelector('form[role="search"]')?.getAttribute("aria-label")).toBe("Tìm người tổ chức")
     expect(doc.querySelector('[data-organizer-directory="live"]')).toBeTruthy()
+    expect(doc.querySelector("[data-organizer-filter-bar]")).toBeTruthy()
+    expect(doc.querySelector("[data-organizer-filter-trigger]")).toBeTruthy()
+
+    // InfoTip explains "Chi tiêu đã giải trình" with a descriptive accessible name (DOS/Give#1065)
+    const infoTrigger = doc.querySelector('[data-slot="infotip-trigger"]')
+    expect(infoTrigger?.getAttribute("aria-label")).toBe("Giải thích chỉ số Chi tiêu đã giải trình")
+    const infoPopover = doc.querySelector('[data-slot="infotip-popover"]')
+    expect(infoPopover?.textContent).toContain("Chi tiêu đã giải trình")
+    expect(infoPopover?.textContent).toContain("chứng từ")
+
+    // 1-tap "Đã xác minh" quick filter toggle points to ?verified=1 with 44px touch targets
+    const verifiedToggles = Array.from(doc.querySelectorAll("[data-verified-filter-toggle]"))
+    expect(verifiedToggles.length).toBeGreaterThanOrEqual(1)
+    for (const toggle of verifiedToggles) {
+      expect(toggle.getAttribute("href")).toBe("/to-chuc?verified=1")
+      expect(toggle.getAttribute("data-active")).toBe("false")
+      expect(toggle.className).toContain("min-h-11")
+    }
 
     const cards = doc.querySelectorAll("[data-organizer-card]")
     expect(cards).toHaveLength(2)
@@ -255,7 +273,57 @@ describe("OrganizersPage (/to-chuc, DOS/Give#405)", () => {
     expect(doc.querySelectorAll('script[type="application/ld+json"]')).toHaveLength(0)
   })
 
-  it("renders empty directory state when no public organizers exist yet", async () => {
+  it("applies ?verified=1 filter, persists it across search/sort/pagination links, and toggles cleanly (DOS/Give#1065)", async () => {
+    const manyVerified = Array.from({ length: 25 }, (_, i) =>
+      makeEntry({
+        handle: `verified-org-${i + 1}`,
+        displayName: `Tổ chức xác minh ${i + 1}`,
+        verificationStatus: "verified",
+      })
+    )
+    state.snapshot = {
+      organizers: [
+        ...manyVerified,
+        makeEntry({
+          handle: "unverified-org",
+          displayName: "Chưa xác minh",
+          verificationStatus: "unverified",
+        }),
+      ],
+      scannedCampaignCount: 26,
+      excludedNonVndCampaignCount: 0,
+      isTruncated: false,
+    }
+
+    const { html, doc } = await renderPage({ verified: "1", sort: "raised" })
+    const cards = doc.querySelectorAll("[data-organizer-card]")
+    expect(cards).toHaveLength(24)
+    expect(html).not.toContain("unverified-org")
+    expect(html).toContain("Đang lọc:")
+
+    // Active verified toggles link back to URL without verified=1 while keeping sort=raised
+    const toggles = Array.from(doc.querySelectorAll("[data-verified-filter-toggle]"))
+    expect(toggles.length).toBeGreaterThanOrEqual(1)
+    for (const toggle of toggles) {
+      expect(toggle.getAttribute("data-active")).toBe("true")
+      expect(toggle.getAttribute("aria-current")).toBe("page")
+      expect(toggle.getAttribute("href")).toBe("/to-chuc?sort=raised")
+    }
+
+    // Search form carries hidden verified=1 input so submitting search retains the filter
+    const hiddenVerified = doc.querySelector('form[role="search"] input[type="hidden"][name="verified"]')
+    expect(hiddenVerified?.getAttribute("value")).toBe("1")
+
+    // Active chip can clear verified=1 cleanly
+    const clearVerifiedChip = doc.querySelector('a[aria-label="Bỏ lọc Đã xác minh"]')
+    expect(clearVerifiedChip?.getAttribute("href")).toBe("/to-chuc?sort=raised")
+
+    // Sort links and "Xem thêm" pagination link preserve verified=1
+    const loadMoreLink = Array.from(doc.querySelectorAll("a")).find((a) => a.textContent?.trim() === "Xem thêm")
+    expect(loadMoreLink?.getAttribute("href")).toBe("/to-chuc?verified=1&sort=raised&page=2#nguoi-to-chuc-25")
+  })
+
+  it("renders empty directory state with 'Xem chiến dịch mẫu 60 giây' fallback CTA when no public organizers exist yet", async () => {
     state.snapshot = {
       organizers: [],
       scannedCampaignCount: 0,
@@ -266,6 +334,13 @@ describe("OrganizersPage (/to-chuc, DOS/Give#405)", () => {
     const { doc, html } = await renderPage()
     expect(doc.querySelector('[data-organizer-directory="live"]')).toBeTruthy()
     expect(html).toContain("Chưa có người tổ chức công khai nào")
+    const demoLink = doc.querySelector('[data-organizer-directory="live"] a[href="/trai-nghiem"]')
+    expect(demoLink?.textContent?.trim()).toBe("Xem chiến dịch mẫu 60 giây")
+    const exploreLink = doc.querySelector('[data-organizer-directory="live"] a[href="/chien-dich"]')
+    expect(exploreLink?.textContent?.trim()).toBe("Khám phá chiến dịch")
+    for (const section of Array.from(doc.querySelectorAll("section"))) {
+      expect(section.querySelectorAll(".btn-primary").length).toBeLessThanOrEqual(1)
+    }
   })
 
   it("links /to-chuc under the Minh bạch column in SiteFooter", () => {
