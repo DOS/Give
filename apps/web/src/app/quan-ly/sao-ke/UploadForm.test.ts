@@ -83,7 +83,8 @@ describe("UploadForm auto-detect dropzone & inline preflight preview (DOS/Give#7
     expect(hiddenParser).not.toBeNull()
     expect(hiddenParser?.value).toBe("auto")
     expect(container.querySelector("select#parser")).toBeNull()
-    expect(container.textContent).toContain("Tự động nhận diện · 47 ngân hàng NAPAS")
+    expect(container.textContent).toContain("Tự động nhận diện · ngân hàng Việt Nam")
+    expect(container.textContent).not.toMatch(/\b(NAPAS|Tingee|DOSafe)\b/i)
 
     // Switching to Vietcombank (9-bank dedicated account) also keeps hidden parser="auto" by default.
     const accountSelect = container.querySelector<HTMLSelectElement>("select#account_id")!
@@ -285,12 +286,12 @@ describe("UploadForm auto-detect dropzone & inline preflight preview (DOS/Give#7
     expect(submitBtn.disabled).toBe(false)
   })
 
-  it("shows the Tingee pairing hint and InfoTip only when a tingee account is selected (DOS/Give#57)", () => {
+  it("shows the automatic-notification pairing hint and InfoTip only when a tingee account is selected (DOS/Give#57, #1050)", () => {
     const tingeeAccount: UploadChoice = {
       ...VCB_ACCOUNT,
       id: "33333333-3333-4333-8333-333333333333",
       channel: "tingee",
-      label: "Vietcombank · ****5678 · Tingee",
+      label: "Vietcombank · ****5678 · Tự động <60 giây",
     }
     const statementAccount: UploadChoice = {
       ...AGRIBANK_ACCOUNT,
@@ -310,6 +311,7 @@ describe("UploadForm auto-detect dropzone & inline preflight preview (DOS/Give#7
     const hint = container.querySelector("[data-tingee-upload-hint]")
     expect(hint).not.toBeNull()
     expect(hint?.textContent).toContain("bổ sung giao dịch chi ra và số dư chạy")
+    expect(hint?.textContent).not.toMatch(/\b(Tingee|NAPAS|DOSafe)\b/i)
     expect(hint?.querySelector('[data-slot="infotip"]')).not.toBeNull()
 
     const accountSelect = container.querySelector<HTMLSelectElement>("select#account_id")!

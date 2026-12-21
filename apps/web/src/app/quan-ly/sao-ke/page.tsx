@@ -5,7 +5,7 @@ import { redirect } from "next/navigation"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { CloseIcon } from "@/components/ui/icons"
+import { ChevronDownIcon, CloseIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
@@ -156,7 +156,7 @@ export default async function StatementsPage({
     : null
 
   const choices: UploadChoice[] = accounts.map((account) => {
-    const channelSuffix = account.channel === "tingee" ? " · Tingee" : ""
+    const channelSuffix = account.channel === "tingee" ? " · Tự động <60 giây" : ""
     const ownerSuffix = account.owner_user_id === session.user.id ? "" : " (của người tổ chức khác)"
     return {
       id: account.id,
@@ -169,18 +169,113 @@ export default async function StatementsPage({
   })
 
   const formKey = [filters.account ?? "", filters.state].join("\0")
+  const collapseBatchFilters = batches.length <= 3 && !hasFilters
+
+  const batchFilterControls = (
+    <>
+      <div role="group" aria-label="Lọc nhanh theo trạng thái" className="flex flex-wrap items-center gap-2">
+        <TagLink href={resetHref} current={!hasFilters}>
+          Tất cả ({COUNT.format(recentBatches.length)})
+        </TagLink>
+        {(["waiting", "imported", "processing"] as const).map((state) => {
+          const active = filters.state === state
+          const href = active
+            ? statementHubHref({ account: filters.account, state: "all" })
+            : statementHubHref({ account: filters.account, state })
+          return (
+            <TagLink key={state} href={href} current={active}>
+              {BATCH_STATE_LABELS[state]} ({COUNT.format(stateCounts[state])})
+            </TagLink>
+          )
+        })}
+      </div>
+
+      <form
+        key={formKey}
+        action={resetHref}
+        method="get"
+        aria-label="Lọc danh sách các lần tải sao kê"
+        className="grid gap-4 card p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-3 [&>*]:min-w-0"
+      >
+        <div>
+          <label htmlFor="hub-filter-account" className="label">
+            Tài khoản nhận
+          </label>
+          <select id="hub-filter-account" name="account" className="field" defaultValue={filters.account ?? ""}>
+            <option value="">Tất cả tài khoản</option>
+            {filterAccountOptions.map((option) => (
+              <option key={option.id} value={option.id.toLowerCase()}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="hub-filter-state" className="label">
+            Trạng thái xử lý
+          </label>
+          <select id="hub-filter-state" name="state" className="field" defaultValue={filters.state}>
+            {BATCH_STATE_FILTERS.map((state) => (
+              <option key={state} value={state}>
+                {BATCH_STATE_LABELS[state]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex flex-wrap items-end gap-3 sm:col-span-2 lg:col-span-1">
+          <button type="submit" className={buttonClass({ variant: "secondary", size: "md" })}>
+            Áp dụng bộ lọc
+          </button>
+          {hasFilters && (
+            <Link href={resetHref} className="inline-flex min-h-11 items-center text-sm link">
+              Xóa bộ lọc
+            </Link>
+          )}
+        </div>
+      </form>
+
+      {activeFilterCount > 0 && (
+        <div role="group" aria-label="Bộ lọc đang áp dụng" className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-muted">Đang lọc ({activeFilterCount}):</span>
+          {filters.account !== null && (
+            <TagLink
+              href={statementHubHref({ account: null, state: filters.state })}
+              aria-label={`Bỏ lọc tài khoản ${selectedAccountLabel ?? ""}`}
+              className="max-w-full"
+            >
+              <span className="min-w-0 truncate">Tài khoản: {selectedAccountLabel}</span>
+              <CloseIcon width={16} height={16} className="shrink-0" />
+            </TagLink>
+          )}
+          {filters.state !== "all" && (
+            <TagLink
+              href={statementHubHref({ account: filters.account, state: "all" })}
+              aria-label={`Bỏ lọc trạng thái ${BATCH_STATE_LABELS[filters.state]}`}
+              className="max-w-full"
+            >
+              <span className="min-w-0 truncate">Trạng thái: {BATCH_STATE_LABELS[filters.state]}</span>
+              <CloseIcon width={16} height={16} className="shrink-0" />
+            </TagLink>
+          )}
+          <Link href={resetHref} className="inline-flex min-h-11 items-center link">
+            Xóa tất cả
+          </Link>
+        </div>
+      )}
+    </>
+  )
 
   return (
     <MeDetail>
       <PageHeader back={{ href: "/quan-ly/tai-khoan", label: "Tài khoản nhận tiền" }} title="Tải sao kê ngân hàng">
-        <span className="inline-flex flex-wrap items-center gap-1.5">
-          <span>Tự động nhận diện sao kê 47 ngân hàng NAPAS, ghi giao dịch và khớp mã ủng hộ.</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span>Tự động nhận diện sao kê ngân hàng Việt Nam, ghi giao dịch và khớp mã ủng hộ.</span>
           <InfoTip label="Cách Give đối soát dòng sao kê và xử lý dòng chưa khớp" variant="info">
             Dòng nào Give chưa chắc (có thể trùng với lần tải trước, số dư không liền mạch) sẽ chờ nhân viên tài chính
             xem, không bao giờ bị bỏ qua. Tiền vào không có mã ủng hộ được ghi là &quot;chưa khớp&quot;; bạn khớp tay ở
             trang quản lý chiến dịch.
           </InfoTip>
-        </span>
+        </div>
       </PageHeader>
 
       {freshness.verifiedAccountCount > 0 && (
@@ -227,9 +322,28 @@ export default async function StatementsPage({
         )}
       </Panel>
 
-      <Panel id="verify-receipt" title="Kiểm tra tự động chứng từ / biên lai (DOSafe)">
-        <ReceiptForgeryVerifier accounts={choices.map(({ id, label, channel }) => ({ id, label, channel }))} />
-      </Panel>
+      <section
+        id="verify-receipt"
+        aria-label="Kiểm tra thêm ảnh chứng từ / biên lai"
+        className="min-w-0 scroll-mt-24 border-t border-border pt-6"
+      >
+        <details className="group/verify" data-verify-receipt-disclosure>
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+            <span className="flex min-w-0 flex-wrap items-center gap-2">
+              <span>Kiểm tra thêm ảnh chứng từ / biên lai</span>
+              <Badge tone="neutral">Tùy chọn</Badge>
+            </span>
+            <ChevronDownIcon
+              width={16}
+              height={16}
+              className="shrink-0 text-muted transition-transform duration-150 group-open/verify:rotate-180 motion-reduce:transition-none"
+            />
+          </summary>
+          <div className="mt-4">
+            <ReceiptForgeryVerifier accounts={choices.map(({ id, label, channel }) => ({ id, label, channel }))} />
+          </div>
+        </details>
+      </section>
 
       <section aria-labelledby="batches-heading" className="min-w-0 border-t border-border pt-8">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -245,99 +359,22 @@ export default async function StatementsPage({
           </h2>
         </div>
 
-        {(batches.length > 0 || hasFilters) && (
-          <div className="mb-6 space-y-4">
-            <div role="group" aria-label="Lọc nhanh theo trạng thái" className="flex flex-wrap items-center gap-2">
-              <TagLink href={resetHref} current={!hasFilters}>
-                Tất cả ({COUNT.format(recentBatches.length)})
-              </TagLink>
-              {(["waiting", "imported", "processing"] as const).map((state) => {
-                const active = filters.state === state
-                const href = active
-                  ? statementHubHref({ account: filters.account, state: "all" })
-                  : statementHubHref({ account: filters.account, state })
-                return (
-                  <TagLink key={state} href={href} current={active}>
-                    {BATCH_STATE_LABELS[state]} ({COUNT.format(stateCounts[state])})
-                  </TagLink>
-                )
-              })}
-            </div>
-
-            <form
-              key={formKey}
-              action={resetHref}
-              method="get"
-              aria-label="Lọc danh sách các lần tải sao kê"
-              className="grid gap-4 card p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-3 [&>*]:min-w-0"
-            >
-              <div>
-                <label htmlFor="hub-filter-account" className="label">
-                  Tài khoản nhận
-                </label>
-                <select id="hub-filter-account" name="account" className="field" defaultValue={filters.account ?? ""}>
-                  <option value="">Tất cả tài khoản</option>
-                  {filterAccountOptions.map((option) => (
-                    <option key={option.id} value={option.id.toLowerCase()}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="hub-filter-state" className="label">
-                  Trạng thái xử lý
-                </label>
-                <select id="hub-filter-state" name="state" className="field" defaultValue={filters.state}>
-                  {BATCH_STATE_FILTERS.map((state) => (
-                    <option key={state} value={state}>
-                      {BATCH_STATE_LABELS[state]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex flex-wrap items-end gap-3 sm:col-span-2 lg:col-span-1">
-                <button type="submit" className={buttonClass({ variant: "secondary", size: "md" })}>
-                  Áp dụng bộ lọc
-                </button>
-                {hasFilters && (
-                  <Link href={resetHref} className="inline-flex min-h-11 items-center text-sm link">
-                    Xóa bộ lọc
-                  </Link>
-                )}
-              </div>
-            </form>
-
-            {activeFilterCount > 0 && (
-              <div role="group" aria-label="Bộ lọc đang áp dụng" className="flex flex-wrap items-center gap-2 text-sm">
-                <span className="text-muted">Đang lọc ({activeFilterCount}):</span>
-                {filters.account !== null && (
-                  <TagLink
-                    href={statementHubHref({ account: null, state: filters.state })}
-                    aria-label={`Bỏ lọc tài khoản ${selectedAccountLabel ?? ""}`}
-                    className="max-w-full"
-                  >
-                    <span className="min-w-0 truncate">Tài khoản: {selectedAccountLabel}</span>
-                    <CloseIcon width={16} height={16} className="shrink-0" />
-                  </TagLink>
-                )}
-                {filters.state !== "all" && (
-                  <TagLink
-                    href={statementHubHref({ account: filters.account, state: "all" })}
-                    aria-label={`Bỏ lọc trạng thái ${BATCH_STATE_LABELS[filters.state]}`}
-                    className="max-w-full"
-                  >
-                    <span className="min-w-0 truncate">Trạng thái: {BATCH_STATE_LABELS[filters.state]}</span>
-                    <CloseIcon width={16} height={16} className="shrink-0" />
-                  </TagLink>
-                )}
-                <Link href={resetHref} className="inline-flex min-h-11 items-center link">
-                  Xóa tất cả
-                </Link>
-              </div>
-            )}
-          </div>
-        )}
+        {(batches.length > 0 || hasFilters) &&
+          (collapseBatchFilters ? (
+            <details className="group/filters mb-4" data-batches-filter-disclosure>
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-muted transition-colors duration-150 hover:text-fg motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+                <span>Lọc lịch sử tải sao kê</span>
+                <ChevronDownIcon
+                  width={16}
+                  height={16}
+                  className="shrink-0 text-muted transition-transform duration-150 group-open/filters:rotate-180 motion-reduce:transition-none"
+                />
+              </summary>
+              <div className="mt-4 space-y-4">{batchFilterControls}</div>
+            </details>
+          ) : (
+            <div className="mb-6 space-y-4">{batchFilterControls}</div>
+          ))}
 
         {batches.length === 0 ? (
           <EmptyState title="Chưa có sao kê nào được tải lên." />

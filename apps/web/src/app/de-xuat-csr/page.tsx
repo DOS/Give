@@ -45,7 +45,7 @@ const CSR_TRUST_PILLARS: readonly {
   {
     id: "matching-1-to-1",
     icon: <SparkIcon width={24} height={24} />,
-    badge: "Bằng chứng AER 1:1",
+    badge: "Hiệu quả đối ứng 1:1",
     title: "Tỷ lệ đối ứng 1:1 tối ưu hiệu quả ngân sách CSR",
     description:
       "Thay vì tài trợ một lần khó đo lường, cơ chế đối ứng 1:1 biến ngân sách doanh nghiệp thành đòn bẩy nhân đôi sự tham gia của nhân viên, khách hàng và cộng đồng trong trần ngân sách khóa trước.",
@@ -55,7 +55,7 @@ const CSR_TRUST_PILLARS: readonly {
   {
     id: "zero-custody-ledger",
     icon: <BankIcon width={24} height={24} />,
-    badge: "0% giữ tiền trung gian",
+    badge: "Không giữ tiền trung gian",
     title: "Tiền về thẳng tài khoản chiến dịch & tách biệt cam kết",
     description:
       "Give.vn không thu hộ và không giữ tiền. Cam kết đối ứng được hiển thị tách bạch khỏi tiền thực nhận và chỉ ghi nhận hoàn tất sau khi doanh nghiệp chuyển khoản trực tiếp và khớp sao kê ngân hàng.",
@@ -118,7 +118,7 @@ export default function CsrProposalPage() {
                 Xem trang Doanh nghiệp tài trợ 1:1
               </Link>
               <Link href="/tro-ly" className="inline-flex min-h-11 items-center justify-center link">
-                Hỏi Trợ lý AI DOS Claw
+                Hỏi Trợ lý AI Give
               </Link>
             </div>
           </div>
@@ -235,7 +235,7 @@ export default function CsrProposalPage() {
               Lập dự toán chiến dịch
             </Link>
             <Link href="/tro-ly" className="inline-flex min-h-11 items-center justify-center link">
-              Hỏi Trợ lý AI DOS Claw
+              Hỏi Trợ lý AI Give
             </Link>
             <Link href="/minh-bach" className="inline-flex min-h-11 items-center justify-center link">
               Sổ cái minh bạch trực tiếp

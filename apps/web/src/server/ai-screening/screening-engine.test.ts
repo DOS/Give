@@ -503,6 +503,39 @@ describe("screening-engine", () => {
     expect(isExplicitOrganizationEntityName(undefined)).toBe(false)
   })
 
+  it("guards standalone uppercase NGO and unaccented Tong Hoi against Vietnamese personal names (DOS/Give#1048)", () => {
+    // Legitimate organization names must still match
+    expect(isExplicitOrganizationEntityName("NGO Save the Children")).toBe(true)
+    expect(isExplicitOrganizationEntityName("Tổ chức NGO Ánh Sáng")).toBe(true)
+    expect(isExplicitOrganizationEntityName("Care NGO Vietnam")).toBe(true)
+    expect(isExplicitOrganizationEntityName("NGO Vận động Chính sách")).toBe(true)
+    expect(isExplicitOrganizationEntityName("Tong Hoi Y Hoc Viet Nam")).toBe(true)
+    expect(isExplicitOrganizationEntityName("Tổng hội Y học Việt Nam")).toBe(true)
+
+    // Vietnamese personal names with uppercase NGO (middle-name markers, trailing given-name,
+    // or 3-token surname-first passport style) -> false
+    expect(isExplicitOrganizationEntityName("Trần Văn NGO")).toBe(false)
+    expect(isExplicitOrganizationEntityName("Trần Văn NGO".normalize("NFD"))).toBe(false)
+    expect(isExplicitOrganizationEntityName("Tran Van NGO")).toBe(false)
+    expect(isExplicitOrganizationEntityName("Nguyễn Thị NGO")).toBe(false)
+    expect(isExplicitOrganizationEntityName("Nguyen Thi NGO")).toBe(false)
+    expect(isExplicitOrganizationEntityName("Trần Minh NGO")).toBe(false)
+    expect(isExplicitOrganizationEntityName("Nguyễn Anh Tuấn NGO")).toBe(false)
+    expect(isExplicitOrganizationEntityName("NGO Văn Minh")).toBe(false)
+    expect(isExplicitOrganizationEntityName("NGO Thị Lan")).toBe(false)
+    expect(isExplicitOrganizationEntityName("NGO Van Minh")).toBe(false)
+    expect(isExplicitOrganizationEntityName("NGO Thi Lan")).toBe(false)
+    expect(isExplicitOrganizationEntityName("NGO Minh Anh")).toBe(false)
+    expect(isExplicitOrganizationEntityName("NGO Quang Huy")).toBe(false)
+    expect(isExplicitOrganizationEntityName("NGO Minh")).toBe(false)
+    expect(isExplicitOrganizationEntityName("Trần NGO")).toBe(false)
+
+    // Unaccented 3-token personal names starting with "Tong Hoi" -> false
+    expect(isExplicitOrganizationEntityName("Tong Hoi Anh")).toBe(false)
+    expect(isExplicitOrganizationEntityName("Tong Hoi")).toBe(false)
+    expect(isExplicitOrganizationEntityName("Tống Hội Anh")).toBe(false)
+  })
+
   it("restores ad-hoc DOSafe organization lookups ONLY for explicit user-input org names while blocking personal names and DB individuals (Decree 13, DOS/Give#1043)", async () => {
     const calledEntities: Array<{ entityType?: string; entityId?: string }> = []
     const mockFetch = vi.fn<typeof fetch>().mockImplementation(async (_url, init) => {

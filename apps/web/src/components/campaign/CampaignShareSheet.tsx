@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useEffect, useState } from "react"
 
 import type { AmbassadorActionState } from "@/app/chien-dich/[slug]/ambassador-actions"
@@ -9,7 +10,7 @@ import { QrPosterButton } from "@/components/QrPosterButton"
 import { ShareButtons } from "@/components/ShareButtons"
 import { buttonClass } from "@/components/ui/Button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/Dialog"
-import { ShareIcon, UsersIcon } from "@/components/ui/icons"
+import { ShareIcon, SparkIcon, UsersIcon } from "@/components/ui/icons"
 import type { MyCampaignAmbassador } from "@/lib/ambassadors"
 import { cn } from "@/lib/utils"
 import type { CampaignPosterData } from "@/lib/viral-sharing"
@@ -35,6 +36,8 @@ export interface CampaignShareSheetProps {
   posterData?: CampaignPosterData | null
   showEmbed?: boolean
   ambassador?: CampaignShareAmbassadorConfig
+  /** Prefilled zero-PII `/de-xuat-csr` href for live public `give` campaigns without an active sponsor match. */
+  csrProposalHref?: string | null
   className?: string
 }
 
@@ -78,6 +81,7 @@ export function CampaignShareSheet({
   posterData,
   showEmbed = false,
   ambassador,
+  csrProposalHref,
   className,
 }: CampaignShareSheetProps) {
   const [open, setOpen] = useState(false)
@@ -89,6 +93,11 @@ export function CampaignShareSheet({
   }, [])
 
   const hasTools = Boolean(posterData) || Boolean(ambassador?.eligible) || showEmbed
+  const safeCsrProposalHref =
+    typeof csrProposalHref === "string" &&
+    (csrProposalHref === "/de-xuat-csr" || csrProposalHref.startsWith("/de-xuat-csr?"))
+      ? csrProposalHref
+      : null
 
   return (
     <>
@@ -144,6 +153,20 @@ export function CampaignShareSheet({
                     ambassadorRef={ambassadorRef}
                   />
                 )}
+              </div>
+            )}
+
+            {safeCsrProposalHref && (
+              <div className="border-t border-border pt-3">
+                <Link
+                  href={safeCsrProposalHref}
+                  data-campaign-share-csr-link
+                  onClick={() => setOpen(false)}
+                  className="inline-flex min-h-11 items-center gap-2 text-sm link"
+                >
+                  <SparkIcon width={16} height={16} className="shrink-0" />
+                  <span>Mời doanh nghiệp tài trợ 1:1</span>
+                </Link>
               </div>
             )}
           </div>

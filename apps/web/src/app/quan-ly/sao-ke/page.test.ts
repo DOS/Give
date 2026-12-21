@@ -103,7 +103,7 @@ describe("StatementsPage finance review notice (DOS/Give#57)", () => {
     expect(checkerLink?.className).not.toContain("btn-primary")
   })
 
-  it("auto-selects parser='auto' seamlessly for a newly unlocked NAPAS bank like Agribank (DOS/Give#609, #730)", async () => {
+  it("auto-selects parser='auto' seamlessly for a newly unlocked bank like Agribank with plain Vietnamese labels (DOS/Give#609, #730, #1050)", async () => {
     state.accounts = [account(VIEWER, "970405")]
     const html = renderToStaticMarkup(await StatementsPage())
     const doc = new DOMParser().parseFromString(html, "text/html")
@@ -112,7 +112,10 @@ describe("StatementsPage finance review notice (DOS/Give#57)", () => {
     expect(hiddenParser?.value).toBe("auto")
     expect(doc.querySelector("select#parser")).toBeNull()
     expect(doc.querySelector("[data-dropzone]")).not.toBeNull()
-    expect(doc.body.textContent).toContain("47 ngân hàng NAPAS")
+    expect(doc.body.textContent).toContain("ngân hàng Việt Nam")
+    expect(doc.body.textContent).not.toContain("NAPAS")
+    expect(doc.body.textContent).not.toContain("Tingee")
+    expect(doc.body.textContent).not.toContain("DOSafe")
     expect(doc.body.textContent).not.toContain("chưa được hỗ trợ")
   })
 
@@ -163,28 +166,71 @@ describe("StatementsPage finance review notice (DOS/Give#57)", () => {
     expect(countCell.textContent).toBe("142")
   })
 
-  it("shows Tingee accounts with a Tingee label and pairing hint (DOS/Give#57)", async () => {
+  it("shows automatic-notification accounts with plain Vietnamese label and pairing hint (DOS/Give#57, #1050)", async () => {
     state.accounts = [account(VIEWER, "970436", "tingee")]
     const html = renderToStaticMarkup(await StatementsPage())
     const doc = new DOMParser().parseFromString(html, "text/html")
 
     const option = doc.querySelector("select#account_id option")
-    expect(option?.textContent).toContain("· Tingee")
+    expect(option?.textContent).toContain("· Tự động <60 giây")
+    expect(option?.textContent).not.toContain("Tingee")
     const hint = doc.querySelector("[data-tingee-upload-hint]")
     expect(hint).not.toBeNull()
-    expect(hint?.textContent).toContain("Tài khoản liên kết Tingee")
+    expect(hint?.textContent).toContain("Tài khoản bật báo tiền tự động")
+    expect(doc.body.textContent).not.toMatch(/\b(NAPAS|Tingee|DOSafe)\b/i)
   })
 
-  it("mounts the DOSafe automatic receipt & bank voucher verifier panel for non-Tingee banks (DOS/Give#985)", async () => {
+  it("collapses ReceiptForgeryVerifier inside a native <details> disclosure with plain Vietnamese copy (DOS/Give#985, #1050)", async () => {
     state.accounts = [account(VIEWER, "970405", "statement_import")]
     const html = renderToStaticMarkup(await StatementsPage())
     const doc = new DOMParser().parseFromString(html, "text/html")
 
-    const verifyPanel = doc.querySelector("section#verify-receipt")
-    expect(verifyPanel).not.toBeNull()
-    expect(verifyPanel?.textContent).toContain("DOSafe")
-    expect(verifyPanel?.textContent).toContain("ngoài 15 ngân hàng Tingee")
-    expect(verifyPanel?.querySelector("[data-receipt-forgery-verifier]")).not.toBeNull()
-    expect(verifyPanel?.querySelector("#verify-receipt-file")).not.toBeNull()
+    const verifySection = doc.querySelector("section#verify-receipt")
+    expect(verifySection).not.toBeNull()
+    const disclosure = verifySection?.querySelector("details[data-verify-receipt-disclosure]")
+    expect(disclosure).not.toBeNull()
+    expect(disclosure?.hasAttribute("open")).toBe(false)
+    expect(disclosure?.querySelector("summary")?.textContent).toContain("Kiểm tra thêm ảnh chứng từ / biên lai")
+    expect(verifySection?.textContent).not.toContain("DOSafe")
+    expect(verifySection?.textContent).not.toContain("Tingee")
+    expect(verifySection?.querySelector("[data-receipt-forgery-verifier]")).not.toBeNull()
+    expect(verifySection?.querySelector("#verify-receipt-file")).not.toBeNull()
+  })
+
+  it("collapses batch filter bar into <details> when batch count <= 3 and no URL filters, and expands when > 3 or filtered (DOS/Give#1050)", async () => {
+    const makeBatch = (n: number) => ({
+      id: `cccccccc-0000-4000-8000-00000000000${n}`,
+      receiving_account_id: "bbbbbbbb-0000-4000-8000-000000000001",
+      batch_no: n,
+      parser: "tcb-business",
+      period_from: "2026-11-01",
+      period_to: "2026-11-30",
+      row_count: 10 * n,
+      staged_at: `2026-12-0${n}T08:00:00.000Z`,
+      imported_at: `2026-12-0${n}T08:01:00.000Z`,
+    })
+
+    // 3 batches, no filters -> collapsed inside <details>
+    state.batches = [makeBatch(1), makeBatch(2), makeBatch(3)]
+    const collapsedDoc = new DOMParser().parseFromString(renderToStaticMarkup(await StatementsPage()), "text/html")
+    const filterDisclosure = collapsedDoc.querySelector("details[data-batches-filter-disclosure]")
+    expect(filterDisclosure).not.toBeNull()
+    expect(filterDisclosure?.hasAttribute("open")).toBe(false)
+    expect(filterDisclosure?.querySelector("summary")?.textContent).toContain("Lọc lịch sử tải sao kê")
+    expect(filterDisclosure?.querySelector("form")).not.toBeNull()
+
+    // 3 batches WITH active URL filter -> expanded outside <details>
+    const filteredDoc = new DOMParser().parseFromString(
+      renderToStaticMarkup(await StatementsPage({ searchParams: Promise.resolve({ state: "imported" }) })),
+      "text/html"
+    )
+    expect(filteredDoc.querySelector("details[data-batches-filter-disclosure]")).toBeNull()
+    expect(filteredDoc.querySelector('form[aria-label="Lọc danh sách các lần tải sao kê"]')).not.toBeNull()
+
+    // 4 batches, no filters -> expanded outside <details>
+    state.batches = [makeBatch(1), makeBatch(2), makeBatch(3), makeBatch(4)]
+    const expandedDoc = new DOMParser().parseFromString(renderToStaticMarkup(await StatementsPage()), "text/html")
+    expect(expandedDoc.querySelector("details[data-batches-filter-disclosure]")).toBeNull()
+    expect(expandedDoc.querySelector('form[aria-label="Lọc danh sách các lần tải sao kê"]')).not.toBeNull()
   })
 })

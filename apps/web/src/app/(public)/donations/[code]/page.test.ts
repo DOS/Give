@@ -632,3 +632,35 @@ describe("DonationPage Safe-Mode <60s auto-reconcile & public ledger verify link
     expect(excludedHtml).toContain("nhập sao kê ngân hàng")
   })
 })
+
+describe("DonationPage UX Wave 3A mobile-first layout & friendly bank copy (DOS/Give#1049)", () => {
+  it("renders the VietQR + DonationStatus column first (order-1) before the summary aside (order-2) while keeping desktop 8/4 grid", async () => {
+    state.cookieMap.set("__Host-give_dn_GVABCDEFG", TOKEN)
+    const freshRow = guestRow({
+      status: "awaiting_transfer",
+      received_amount: 0,
+      created_at: new Date().toISOString(),
+    })
+    const base = state.serviceHandler
+    state.serviceHandler = (call) => (call.target === "contributions" ? { data: freshRow } : base(call))
+
+    const html = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+
+    // Primary column comes first (order-1, lg:col-span-8) and <aside> second (order-2, lg:col-span-4 lg:col-start-9).
+    const primaryIdx = html.indexOf("order-1 min-w-0 lg:col-span-8")
+    const asideIdx = html.indexOf('<aside aria-label="Khoản ủng hộ" class="order-2 min-w-0 lg:sticky')
+    expect(primaryIdx).toBeGreaterThan(-1)
+    expect(asideIdx).toBeGreaterThan(primaryIdx)
+    expect(html).toContain("lg:col-span-4 lg:col-start-9 lg:row-start-1")
+
+    // Friendly Vietnamese bank name only, zero technical BIN suffix, 3-step QR guide + 3-step tracker + instant check CTA.
+    expect(html).toContain(">Vietcombank</span>")
+    expect(html).not.toMatch(/\bBIN\b/)
+    expect(html).toContain("data-mobile-qr-guide")
+    expect(html).toContain("data-donation-progress-steps")
+    expect(html).toContain("Chờ chuyển khoản")
+    expect(html).toContain("Đang đối chiếu sao kê")
+    expect(html).toContain("Đã ghi nhận công khai")
+    expect(html).toContain("Tôi đã chuyển khoản — kiểm tra ngay")
+  })
+})

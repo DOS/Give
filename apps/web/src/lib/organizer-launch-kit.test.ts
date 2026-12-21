@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  buildCampaignCsrProposalHref,
+  buildCampaignCsrScenario,
   buildOrganizerLaunchKit,
   isOrganizerLaunchKitEligible,
   isOrganizerLaunchPosterEligible,
@@ -104,7 +106,14 @@ describe("organizer-launch-kit (DOS/Give#798)", () => {
     expect(liveKit.posterA4Href).toBe("/chien-dich/hoc-bong-vung-cao-2026/ap-phich")
     expect(liveKit.posterA5Href).toBe("/chien-dich/hoc-bong-vung-cao-2026/ap-phich?size=a5")
     expect(liveKit.posterIneligibleReason).toBeNull()
-    expect(liveKit.csrProposalHref).toBe("/de-xuat-csr")
+    expect(liveKit.csrProposalHref).not.toBeNull()
+    const liveCsrParams = new URLSearchParams(liveKit.csrProposalHref!.split("?")[1])
+    expect(liveKit.csrProposalHref!.startsWith("/de-xuat-csr?")).toBe(true)
+    expect(liveCsrParams.get("cap")).toBe("75000000")
+    expect(liveCsrParams.get("goal")).toBe("150000000")
+    expect(liveCsrParams.get("ratio")).toBe("1:1")
+    expect(liveCsrParams.get("title")).toBe("Học bổng Tiếp sức đến trường vùng cao 2026")
+    expect(liveCsrParams.get("days")).toBe("46")
 
     // 2. Live back campaign is also eligible for printable posters when active and not stopped
     const liveBack = sampleCampaign({ status: "live", type: "back" })
@@ -310,6 +319,120 @@ describe("organizer-launch-kit (DOS/Give#798)", () => {
           expect(kit.templates[1].body).toContain("đối soát tự động <60 giây")
         }
       }
+    }
+  })
+
+  it("computes zero-PII BigInt-safe csrProposalHref strictly for live/approved give campaigns and suppresses it for back and ended campaigns (DOS/Give#1053)", () => {
+    // BigInt-safe 50% cap at multi-trillion VND scale + days clamping 7..90
+    const hugeScenario = buildCampaignCsrScenario(
+      {
+        title: "Quỹ tái thiết hạ tầng cộng đồng",
+        goal_amount: BigInt("999999999999999"),
+        ends_at: "2027-08-01T00:00:00.000Z",
+      },
+      NOW
+    )
+    expect(hugeScenario.goal).toBe(BigInt("999999999999999"))
+    expect(hugeScenario.cap).toBe(BigInt("499999999999999"))
+    expect(hugeScenario.ratio).toBe("1:1")
+    expect(hugeScenario.days).toBe(90)
+
+    const shortHref = buildCampaignCsrProposalHref(
+      {
+        title: "Hỗ trợ khẩn cấp 3 ngày",
+        goal_amount: 40_000_000,
+        ends_at: "2026-12-19T10:00:00.000Z",
+      },
+      NOW
+    )
+    const shortParams = new URLSearchParams(shortHref.split("?")[1])
+    expect(shortParams.get("cap")).toBe("20000000")
+    expect(shortParams.get("goal")).toBe("40000000")
+    expect(shortParams.get("days")).toBe("7")
+
+    // Zero-PII defense: title containing email or phone is dropped completely by buildCsrProposalHref()
+    const piiHref = buildCampaignCsrProposalHref(
+      {
+        title: "Ủng hộ gấp liên hệ organizer@example.com 0901234567",
+        goal_amount: 100_000_000,
+        ends_at: null,
+      },
+      NOW
+    )
+    const piiParams = new URLSearchParams(piiHref.split("?")[1])
+    expect(piiParams.has("title")).toBe(false)
+    expect(piiParams.has("days")).toBe(false)
+    expect(piiParams.get("cap")).toBe("50000000")
+    expect(piiParams.get("goal")).toBe("100000000")
+    expect(piiHref).not.toContain("organizer@example.com")
+    expect(piiHref).not.toContain("0901234567")
+
+    // Approved public pre-launch give campaign gets prefilled csrProposalHref (measured from starts_at to ends_at)
+    const prelaunchGive = buildOrganizerLaunchKit({
+      campaign: sampleCampaign({
+        type: "give",
+        status: "approved",
+        prelaunch_public: true,
+        goal_amount: 200_000_000,
+        starts_at: "2027-01-10T00:00:00.000Z",
+        ends_at: "2027-02-24T00:00:00.000Z",
+      }),
+      isOwner: false,
+      now: NOW,
+    })!
+    expect(prelaunchGive.csrProposalHref).not.toBeNull()
+    const prelaunchParams = new URLSearchParams(prelaunchGive.csrProposalHref!.split("?")[1])
+    expect(prelaunchParams.get("cap")).toBe("100000000")
+    expect(prelaunchParams.get("goal")).toBe("200000000")
+    expect(prelaunchParams.get("ratio")).toBe("1:1")
+    expect(prelaunchParams.get("days")).toBe("45")
+
+    // Back campaigns (live, prelaunch, ended) NEVER expose csrProposalHref
+    for (const backCampaign of [
+      sampleCampaign({ type: "back", status: "live" }),
+      sampleCampaign({
+        type: "back",
+        status: "approved",
+        prelaunch_public: true,
+        starts_at: "2027-01-10T00:00:00.000Z",
+      }),
+      sampleCampaign({ type: "back", status: "succeeded" }),
+    ]) {
+      const kit = buildOrganizerLaunchKit({ campaign: backCampaign, isOwner: true, now: NOW })!
+      expect(kit.csrProposalHref).toBeNull()
+    }
+
+    // goal_amount = 1 omits cap rather than emitting 0n; PII title is scrubbed directly in buildCampaignCsrScenario
+    const tinyGoalScenario = buildCampaignCsrScenario(
+      {
+        title: "Liên hệ test@example.com 0901234567",
+        goal_amount: 1,
+        ends_at: null,
+      },
+      NOW
+    )
+    expect(tinyGoalScenario.goal).toBe(BigInt(1))
+    expect(tinyGoalScenario.cap).toBeUndefined()
+    expect(tinyGoalScenario.title).toBeUndefined()
+
+    // Ended / stopped / expired give campaigns NEVER expose csrProposalHref (including stopped/expired approved prelaunch)
+    for (const endedCampaign of [
+      sampleCampaign({ type: "give", status: "settling" }),
+      sampleCampaign({ type: "give", status: "succeeded" }),
+      sampleCampaign({ type: "give", status: "failed" }),
+      sampleCampaign({ type: "give", status: "closed" }),
+      sampleCampaign({ type: "give", status: "live", ends_at: "2026-12-10T00:00:00.000Z" }),
+      sampleCampaign({ type: "give", status: "live", payments_stopped_at: "2026-12-15T00:00:00.000Z" }),
+      sampleCampaign({
+        type: "give",
+        status: "approved",
+        prelaunch_public: true,
+        starts_at: "2027-01-10T00:00:00.000Z",
+        payments_stopped_at: "2026-12-15T00:00:00.000Z",
+      }),
+    ]) {
+      const kit = buildOrganizerLaunchKit({ campaign: endedCampaign, isOwner: true, now: NOW })!
+      expect(kit.csrProposalHref).toBeNull()
     }
   })
 })
