@@ -60,8 +60,14 @@ const EXPLICIT_ORG_UNACCENTED_LEADING_3_PHRASES: readonly (readonly string[])[] 
   ["trung", "tam"],
   ["hiep", "hoi"],
   ["chi", "hoi"],
+]
+
+const EXPLICIT_ORG_UNACCENTED_LEADING_4_PHRASES: readonly (readonly string[])[] = [
+  ["to", "chuc"],
   ["tong", "hoi"],
 ]
+
+const VN_PERSONAL_MIDDLE_NAME_TOKENS = new Set(["văn", "thị", "van", "thi"])
 
 const EXPLICIT_ORG_UNAMBIGUOUS_TOKENS = new Set([
   "cty",
@@ -167,9 +173,9 @@ function hasConsecutiveTokenPhrase(tokens: readonly string[], phrase: readonly s
  * or institution (Vietnamese or English) at word boundaries, while strictly
  * rejecting emails, domain literals, and Vietnamese personal full names
  * (including ALL-CAPS bank/CCCD formats and surname/given-name lookalikes such
- * as `"Ngô"`, `"NGO VAN MINH"`, `"Trương"`, `"Trường Giang"`, `"Nguyễn Trung Tâm"`,
+ * as `"Ngô"`, `"NGO VAN MINH"`, `"Trần Văn NGO"`, `"Trương"`, `"Trường Giang"`, `"Nguyễn Trung Tâm"`,
  * `"Cô Phấn"`, `"Cô Phan Thị Hoa"`, `"Nguyễn Công Tý"`, `"Nguyễn Chí Hội"`,
- * `"Tô Chúc Linh"`, `"Tống Hội"`, `"Hội Nguyễn"`, `"Quy Nguyen"`, `"Quý"`).
+ * `"Tô Chúc Linh"`, `"Tống Hội"`, `"Tong Hoi Anh"`, `"Hội Nguyễn"`, `"Quy Nguyen"`, `"Quý"`).
  *
  * Used strictly for Decree-13-safe ad-hoc (`organizerNameSource === "user_input"`)
  * DOSafe `organization` lookups when `organizerKind` is absent.
@@ -218,21 +224,41 @@ export function isExplicitOrganizationEntityName(raw: string | null | undefined)
         }
       }
     }
-    // Unaccented "To chuc ..." requires >= 4 tokens so 3-word names like "To Chuc Linh" never match.
-    if (rawTokens.length >= 4 && matchesPhraseAt(asciiTokens, 0, ["to", "chuc"])) {
-      return true
+    // Unaccented "To chuc ..." and "Tong hoi ..." require >= 4 tokens so 3-word personal names
+    // like "To Chuc Linh" or "Tong Hoi Anh" never match while "Tong Hoi Y Hoc Viet Nam" passes.
+    if (rawTokens.length >= 4) {
+      for (const phrase of EXPLICIT_ORG_UNACCENTED_LEADING_4_PHRASES) {
+        if (matchesPhraseAt(asciiTokens, 0, phrase)) {
+          return true
+        }
+      }
     }
   }
 
   // 2. Standalone single-token legal/org keywords.
+  const hasVietnamesePersonalNameMarker = lowerTokens.some((token) => VN_PERSONAL_MIDDLE_NAME_TOKENS.has(token))
+
   for (let i = 0; i < rawTokens.length; i += 1) {
     const rawToken = rawTokens[i]!
     const lowerToken = lowerTokens[i]!
     const asciiToken = asciiTokens[i]!
 
-    // "NGO": exact uppercase ASCII token inside mixed-case input ONLY (blocks "NGO VAN MINH",
-    // "NGUYEN NGO MINH TUAN", "Ngô Văn Minh", "NGÔ THỊ LAN", "Nguyen Ngo Minh Tuan", "ngo minh tuan").
-    if (rawToken === "NGO" && !isAllCapsInput) {
+    // "NGO": exact uppercase ASCII token inside mixed-case input ONLY, with >= 3 tokens
+    // (>= 4 tokens when leading at index 0 to block passport-style 3-word names like
+    // "NGO Minh Anh" or "NGO Quang Huy"), never at the trailing personal given-name
+    // position (blocks "Trần Văn NGO", "Trần Minh NGO", "NGO Minh"), and never alongside
+    // Vietnamese personal middle-name markers (`văn`/`thị`/`van`/`thi`, blocking
+    // "NGO Văn Minh", "NGO Thị Lan", "NGO Van Minh"). Still matches
+    // "NGO Save the Children", "Care NGO Vietnam", and "Tổ chức NGO Ánh Sáng"
+    // (which also matches Step 1 via `["tổ", "chức"]`).
+    if (
+      rawToken === "NGO" &&
+      !isAllCapsInput &&
+      rawTokens.length >= 3 &&
+      (i > 0 || rawTokens.length >= 4) &&
+      i < rawTokens.length - 1 &&
+      !hasVietnamesePersonalNameMarker
+    ) {
       return true
     }
 
