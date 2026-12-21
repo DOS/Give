@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { CloseIcon, DownloadIcon, LedgerIcon, ShieldIcon, UsersIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { TagLink } from "@/components/ui/Tag"
 import {
@@ -107,18 +108,22 @@ export default async function AmbassadorsHubPage({
               className={buttonClass({ variant: "secondary", size: "sm" })}
             >
               <DownloadIcon aria-hidden />
-              <span>Tải CSV</span>
+              <span>Xuất báo cáo lan tỏa</span>
             </a>
           </div>
         }
       >
-        Quản lý liên kết đồng hành (?ref=), sao chép mẫu bài đăng Facebook/Zalo, mở poster in A4/A5 cho chiến dịch đang
-        gây quỹ và theo dõi tác động đã đối soát thực tế (đã trừ hoàn tiền, không hiển thị thông tin cá nhân người ủng
-        hộ).
+        <span className="inline-flex flex-wrap items-center gap-1.5">
+          <span>Sao chép liên kết chia sẻ, mẫu bài đăng, áp phích in và theo dõi đóng góp lan tỏa thực tế.</span>
+          <InfoTip label="Cách ghi nhận tác động lan tỏa">
+            Mỗi lượt ủng hộ qua liên kết chia sẻ của bạn được ghi nhận sau khi ngân hàng đối soát (đã trừ khoản hoàn
+            tiền) và không hiển thị thông tin cá nhân người ủng hộ.
+          </InfoTip>
+        </span>
       </PageHeader>
 
       {/* Verified KPI Summary */}
-      <section aria-labelledby="ambassador-kpi-heading" className="min-w-0 space-y-4">
+      <section aria-labelledby="ambassador-kpi-heading" className="min-w-0 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="ambassador-kpi-heading" className="text-h2">
             Tổng quan tác động đã đối soát
@@ -128,43 +133,53 @@ export default async function AmbassadorsHubPage({
           </Badge>
         </div>
 
-        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="min-w-0 rounded-md bg-primary-soft/60 p-4">
-            <dt className="text-sm font-medium text-muted">Tổng đã lan tỏa (đã trừ hoàn)</dt>
-            <dd className="mt-1 text-h2 break-words text-primary tabular-nums">
+        <dl className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <div className="min-w-0 rounded-md bg-primary-soft/60 p-3 sm:p-4">
+            <dt className="inline-flex items-center gap-1 text-sm font-medium text-muted">
+              <span>Tổng đã lan tỏa</span>
+              <InfoTip label="Chi tiết số tiền đã lan tỏa">
+                Đã trừ khoản hoàn tiền. Từ thiện: {formatAmbassadorVnd(summary.giveMatchedVnd)} · Dự án:{" "}
+                {formatAmbassadorVnd(summary.backMatchedVnd)}.
+              </InfoTip>
+            </dt>
+            <dd className="mt-1 text-h3 break-words text-primary tabular-nums sm:text-h2">
               {formatAmbassadorVnd(summary.totalMatchedVnd)}
             </dd>
-            <p className="mt-1 text-sm text-muted tabular-nums">
-              Từ thiện: {formatAmbassadorVnd(summary.giveMatchedVnd)} · Dự án:{" "}
-              {formatAmbassadorVnd(summary.backMatchedVnd)}
-            </p>
           </div>
 
-          <div className="min-w-0 rounded-md bg-surface p-4">
-            <dt className="text-sm font-medium text-muted">Lượt ủng hộ đã đối soát</dt>
-            <dd className="mt-1 text-h2 text-fg tabular-nums">{formatAmbassadorCount(summary.totalMatchedCount)}</dd>
-            <p className="mt-1 text-sm text-muted tabular-nums">
-              Trên {formatAmbassadorCount(summary.activeMatchedLinksCount)} chiến dịch có đóng góp
-            </p>
+          <div className="min-w-0 rounded-md bg-surface p-3 sm:p-4">
+            <dt className="inline-flex items-center gap-1 text-sm font-medium text-muted">
+              <span>Lượt ủng hộ</span>
+              <InfoTip label="Chi tiết lượt ủng hộ đã đối soát">
+                Đã đối soát trên {formatAmbassadorCount(summary.activeMatchedLinksCount)} chiến dịch có đóng góp.
+              </InfoTip>
+            </dt>
+            <dd className="mt-1 text-h3 text-fg tabular-nums sm:text-h2">
+              {formatAmbassadorCount(summary.totalMatchedCount)}
+            </dd>
           </div>
 
-          <div className="min-w-0 rounded-md bg-surface p-4">
-            <dt className="text-sm font-medium text-muted">Liên kết đồng hành</dt>
-            <dd className="mt-1 text-h2 text-fg tabular-nums">{formatAmbassadorCount(summary.totalLinks)}</dd>
-            <p className="mt-1 text-sm text-muted tabular-nums">
-              {formatAmbassadorCount(summary.liveLinksCount)} đang gây quỹ ·{" "}
-              {formatAmbassadorCount(summary.leaderboardVisibleCount)} hiện trên bảng lan tỏa
-            </p>
+          <div className="min-w-0 rounded-md bg-surface p-3 sm:p-4">
+            <dt className="inline-flex items-center gap-1 text-sm font-medium text-muted">
+              <span>Liên kết chia sẻ</span>
+              <InfoTip label="Chi tiết liên kết chia sẻ">
+                {formatAmbassadorCount(summary.liveLinksCount)} đang gây quỹ ·{" "}
+                {formatAmbassadorCount(summary.leaderboardVisibleCount)} hiện trên bảng lan tỏa.
+              </InfoTip>
+            </dt>
+            <dd className="mt-1 text-h3 text-fg tabular-nums sm:text-h2">
+              {formatAmbassadorCount(summary.totalLinks)}
+            </dd>
           </div>
 
-          <div className="min-w-0 rounded-md bg-surface p-4">
-            <dt className="text-sm font-medium text-muted">Chứng nhận tác động A4</dt>
-            <dd className="mt-1 text-h3 text-fg">
+          <div className="min-w-0 rounded-md bg-surface p-3 sm:p-4">
+            <dt className="text-sm font-medium text-muted">Chứng nhận A4</dt>
+            <dd className="mt-1 text-base font-semibold text-fg">
               {summary.certificateEligible ? "Sẵn sàng in / lưu PDF" : "Cần ít nhất 1 lượt đối soát"}
             </dd>
-            <p className="mt-1 text-sm">
+            <p className="mt-0.5 text-sm">
               <Link href="/quan-ly/dai-su/chung-nhan" className="link">
-                {summary.certificateEligible ? "Mở chứng nhận A4 →" : "Xem điều kiện mở khóa →"}
+                {summary.certificateEligible ? "Mở chứng nhận →" : "Xem điều kiện →"}
               </Link>
             </p>
           </div>
@@ -172,7 +187,7 @@ export default async function AmbassadorsHubPage({
       </section>
 
       {/* Growth Kit List + Filters */}
-      <section aria-labelledby="ambassador-kit-heading" className="min-w-0 space-y-6 border-t border-border pt-8">
+      <section aria-labelledby="ambassador-kit-heading" className="min-w-0 space-y-5 border-t border-border pt-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="ambassador-kit-heading" className="flex flex-wrap items-center gap-3 text-h2">
             <span>Bộ công cụ lan tỏa theo chiến dịch</span>
@@ -190,7 +205,7 @@ export default async function AmbassadorsHubPage({
             <div
               role="group"
               aria-label="Lọc nhanh theo trạng thái chiến dịch"
-              className="flex flex-wrap items-center gap-2"
+              className="flex flex-wrap items-center gap-x-2 gap-y-4"
             >
               <TagLink href={resetHref} current={!hasFilters}>
                 Tất cả ({formatAmbassadorCount(summary.totalLinks)})
@@ -296,7 +311,11 @@ export default async function AmbassadorsHubPage({
             </form>
 
             {activeFilterCount > 0 && (
-              <div role="group" aria-label="Bộ lọc đang áp dụng" className="flex flex-wrap items-center gap-2 text-sm">
+              <div
+                role="group"
+                aria-label="Bộ lọc đang áp dụng"
+                className="flex flex-wrap items-center gap-x-2 gap-y-4 text-sm"
+              >
                 <span className="text-muted">Đang lọc ({activeFilterCount}):</span>
                 {filters.status !== "all" && (
                   <TagLink

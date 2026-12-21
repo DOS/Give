@@ -142,7 +142,23 @@ describe("AmbassadorsHubPage (/quan-ly/dai-su, DOS/Give#443)", () => {
     expect(html).toContain("6")
     expect(html).toContain("Đủ điều kiện mở Chứng nhận A4")
     expect(doc.querySelector('a[href="/quan-ly/dai-su/chung-nhan"]')).not.toBeNull()
-    expect(doc.querySelector('a[href="/quan-ly/dai-su/export"]')).not.toBeNull()
+    const exportLink = doc.querySelector('a[href="/quan-ly/dai-su/export"]')
+    expect(exportLink).not.toBeNull()
+    expect(exportLink?.textContent).toContain("Xuất báo cáo lan tỏa")
+    expect(html).not.toContain("Tải CSV")
+
+    // Zero raw (?ref=) / (?ref) query-syntax jargon in UI copy (DOS/Give#1087)
+    expect(html).not.toContain("(?ref=)")
+    expect(html).not.toContain("(?ref)")
+    expect(html).not.toContain("(gắn sẵn ?ref=)")
+
+    // Progressive disclosure InfoTips for attribution & KPI details (DOS/Give#1087)
+    expect(doc.querySelectorAll('[data-slot="infotip"]').length).toBeGreaterThanOrEqual(4)
+
+    // Wrapped filter TagLink pills use gap-x-2 gap-y-4 for 44px touch target separation (DOS/Give#1087)
+    const quickFilterGroup = doc.querySelector('[aria-label="Lọc nhanh theo trạng thái chiến dịch"]')
+    expect(quickFilterGroup?.getAttribute("class")).toContain("gap-x-2")
+    expect(quickFilterGroup?.getAttribute("class")).toContain("gap-y-4")
 
     // Live campaign gets A4/A5 poster links, statement link, and XSS-escaped embed code
     expect(doc.querySelector('a[href="/chien-dich/xay-truong-ban-may/ap-phich?ref=ab23cd45ef"]')).not.toBeNull()
@@ -197,6 +213,10 @@ describe("AmbassadorsHubPage (/quan-ly/dai-su, DOS/Give#443)", () => {
     const resetLinks = [...doc.querySelectorAll('a[href="/quan-ly/dai-su"]')]
     expect(resetLinks.length).toBeGreaterThanOrEqual(2)
     expect(resetLinks.some((a) => a.textContent?.includes("Tất cả"))).toBe(true)
+
+    const activeFilterGroup = doc.querySelector('[aria-label="Bộ lọc đang áp dụng"]')
+    expect(activeFilterGroup?.getAttribute("class")).toContain("gap-x-2")
+    expect(activeFilterGroup?.getAttribute("class")).toContain("gap-y-4")
   })
 
   it("renders a calm empty state pointing to /chien-dich when caller has no ambassador links", async () => {

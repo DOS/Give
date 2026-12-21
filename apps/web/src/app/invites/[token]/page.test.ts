@@ -61,6 +61,8 @@ describe("InviteAcceptPage (DOS/Give#253)", () => {
     expect(html).toContain("Lời mời tham gia đồng tổ chức")
     expect(html).toContain(`href="/auth/login?return_path=${encodeURIComponent(`/invites/${TOKEN}`)}"`)
     expect(html).toContain("Đăng nhập để xem lời mời")
+    expect(html).toContain("Đăng nhập Give")
+    expect(html).not.toContain("DOS ID")
     expect(state.calls).toHaveLength(0)
     expect(state.serviceUsed).toBe(false)
   })
@@ -92,8 +94,39 @@ describe("InviteAcceptPage (DOS/Give#253)", () => {
     expect(html).toContain("Quỹ Bếp Ấm")
     expect(html).toContain("Chấp nhận lời mời")
     expect(html).toContain("Phạm vi quyền của đồng tổ chức")
+    expect(html).toContain("Được phép:")
+    expect(html).toContain("Không được phép:")
+    expect(html).toContain("đổi tài khoản ngân hàng nhận tiền")
     expect(html).toContain("Minh")
+    expect(html).not.toContain("DOS ID")
     expect(state.serviceUsed).toBe(false)
+  })
+
+  it("falls back to plain-Vietnamese 'Tài khoản của bạn' when session has no name or email (DOS/Give#1087)", async () => {
+    state.session = { user: { id: USER, email: null, name: null }, accessToken: "editor-jwt" }
+    state.handler = (call) => {
+      if (call.target === "rpc:preview_campaign_member_invite") {
+        return {
+          data: [
+            {
+              status: "pending",
+              campaign_id: CAMPAIGN,
+              campaign_slug: "bep-am-vung-cao",
+              campaign_title: "Bếp ấm vùng cao",
+              organizer_display_name: "Quỹ Bếp Ấm",
+              role: "editor",
+              expires_at: "2026-12-01T00:00:00Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:my_campaign_roles") return { data: [] }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(await InviteAcceptPage({ params: Promise.resolve({ token: TOKEN }) }))
+    expect(html).toContain("Tài khoản của bạn")
+    expect(html).not.toContain("DOS ID")
   })
 
   it("shows owner/editor shortcut without accept button when caller already belongs to the campaign", async () => {
