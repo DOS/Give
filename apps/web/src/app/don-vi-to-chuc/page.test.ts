@@ -35,7 +35,8 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(safeMeta.title).toBe("Gây quỹ 0% phí nền tảng cho Tổ chức & Nhà vận động")
     expect(safeMeta.description).toContain("0% phí nền tảng")
     expect(safeMeta.description).toContain("VietQR")
-    expect(safeMeta.description).toContain("47 ngân hàng NAPAS")
+    expect(safeMeta.description).toContain("47 ngân hàng Việt Nam")
+    expect(safeMeta.description).not.toMatch(/\bNAPAS\b|DOSafe/i)
     expect(safeMeta.description).not.toContain("dưới 60 giây")
     expect(safeMeta.description).not.toContain("15 ngân hàng")
     expect(safeMeta.alternates?.canonical).toBe("/don-vi-to-chuc")
@@ -58,7 +59,7 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     vi.stubEnv("TINGEE_ENABLED_BANKS", ALL_LINKABLE_TINGEE_BANK_BINS.join(","))
     const fullMeta = generateMetadata()
     expect(fullMeta.description).toContain("dưới 60 giây cho 15 ngân hàng")
-    expect(fullMeta.description).toContain("47 ngân hàng NAPAS")
+    expect(fullMeta.description).toContain("47 ngân hàng Việt Nam")
   })
 
   it("renders hero, 3 core pillars, 0% fee comparator, organizer toolkit, FAQ accordion, and organizer inquiry form with full 15-bank rollout", () => {
@@ -105,7 +106,8 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(pillarsSection.textContent).toContain("A4/PDF")
     expect(pillarsSection.textContent).toContain("mã QR đối chiếu")
     expect(pillarsSection.textContent).toContain("sổ cái công khai")
-    expect(pillarsSection.textContent).toContain("47 ngân hàng NAPAS")
+    expect(pillarsSection.textContent).toContain("47 ngân hàng Việt Nam")
+    expect(pillarsSection.textContent).not.toMatch(/\bNAPAS\b|DOSafe/i)
     expect(pillarsSection.textContent).toContain("dưới 60 giây cho 15 ngân hàng")
     expect(pillarsSection.textContent).toContain("đối soát chéo chống trùng")
     const realtimeBanksInfo = pillarsSection.querySelector("#pillar-realtime-banks-info")
@@ -148,7 +150,7 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     const checkerLink = pillarsSection.querySelector('a[href="/kiem-tra-sao-ke"]')
     expect(checkerLink).not.toBeNull()
     expect(checkerLink?.textContent).toContain("PDF/CSV/Excel")
-    expect(checkerLink?.textContent).toContain("47 ngân hàng NAPAS")
+    expect(checkerLink?.textContent).toContain("47 ngân hàng Việt Nam")
     expect(checkerLink?.className).toContain("min-h-11")
     expect(checkerLink?.className).not.toContain("btn-primary")
     const decree93Link = pillarsSection.querySelector('a[href="/nghi-dinh-93"]')
@@ -158,7 +160,7 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(decree93Link?.className).not.toContain("btn-primary")
     const aiCheckerLink = pillarsSection.querySelector('a[href="/kiem-tra-ai"]')
     expect(aiCheckerLink).not.toBeNull()
-    expect(aiCheckerLink?.textContent).toContain("Kiểm tra rủi ro AI & DOSafe")
+    expect(aiCheckerLink?.textContent).toContain("Kiểm tra rủi ro bằng AI")
     expect(aiCheckerLink?.className).toContain("min-h-11")
     expect(aiCheckerLink?.className).toContain("link")
     expect(aiCheckerLink?.className).not.toContain("btn-primary")
@@ -229,7 +231,8 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(aiPreflightLink?.className).toContain("min-h-11")
     expect(aiPreflightLink?.className).toContain("link")
     expect(aiPreflightLink?.className).not.toContain("btn-primary")
-    expect(toolkitSection.textContent).toContain("Trợ lý AI tạo chiến dịch & Kiểm tra Nghị định 93 + DOSafe")
+    expect(toolkitSection.textContent).toContain("Trợ lý AI tạo chiến dịch & Kiểm tra Nghị định 93 + rủi ro")
+    expect(toolkitSection.textContent).not.toMatch(/\bNAPAS\b|DOSafe/i)
     expect(toolkitSection.textContent).toContain("Hoàn tác")
     expect(toolkitSection.textContent).toContain("Nghị định 13/2023")
     expect(toolkitSection.textContent).toContain("đồng tổ chức biên tập viên")
@@ -266,11 +269,12 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     )
     expect(toolkitSection.querySelector('a[href="/doanh-nghiep"]')).not.toBeNull()
 
-    // Every InfoTip trigger on /don-vi-to-chuc carries a descriptive accessible name (DESIGN.md 6.InfoTip).
+    // Every InfoTip trigger on /don-vi-to-chuc carries a descriptive accessible name (DESIGN.md 6.InfoTip) with zero NAPAS/DOSafe jargon.
     for (const trigger of Array.from(doc.querySelectorAll<HTMLButtonElement>('[data-slot="infotip-trigger"]'))) {
       const label = trigger.getAttribute("aria-label")?.trim() ?? ""
       expect(label.length).toBeGreaterThan(10)
       expect(label).not.toMatch(/^[?i]$/i)
+      expect(label).not.toMatch(/\bNAPAS\b|DOSafe/i)
     }
 
     // Zero raw engineering internals leak anywhere in rendered HTML or JSON-LD (DOS/Give#809).
@@ -321,14 +325,15 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     // Safe Mode: 0 realtime banks, no #pillar-realtime-banks-info InfoTip, no <60s or 15-bank claims
     const safe = renderOrganizersPage()
     expect(safe.doc.querySelector("#pillar-realtime-banks-info")).toBeNull()
-    expect(safe.html).toContain("47 ngân hàng NAPAS")
+    expect(safe.html).toContain("47 ngân hàng Việt Nam")
     expect(safe.html).not.toContain("dưới 60 giây")
     expect(safe.html).not.toContain("15 ngân hàng")
     const safeRoadmap = safe.doc.querySelector("#lo-trinh")!
     expect(safeRoadmap.textContent).toContain("Xác minh tài khoản nhận & đối soát sao kê 47 ngân hàng")
-    expect(safeRoadmap.textContent).toContain("47 ngân hàng NAPAS")
+    expect(safeRoadmap.textContent).toContain("47 ngân hàng Việt Nam")
+    expect(safeRoadmap.textContent).not.toMatch(/\bNAPAS\b|DOSafe|0%\s*giữ hộ tiền/i)
     expect(safeRoadmap.textContent).not.toContain("dưới 60 giây")
-    expect(safeRoadmap.querySelector("#roadmap-step-2-info")?.textContent).toContain("47 ngân hàng NAPAS")
+    expect(safeRoadmap.querySelector("#roadmap-step-2-info")?.textContent).toContain("47 ngân hàng tại Việt Nam")
 
     // ACB-only (Prod default)
     vi.stubEnv("TINGEE_CLIENT_ID", "client_prod")

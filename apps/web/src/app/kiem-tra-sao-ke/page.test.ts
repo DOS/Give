@@ -15,12 +15,13 @@ function renderCheckerPage() {
 }
 
 describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DOS/Give#617, DOS/Give#625, DOS/Give#755)", () => {
-  it("exports Vietnamese metadata with /kiem-tra-sao-ke canonical, PDF + CSV/TSV/Excel, 47 NAPAS banks coverage, Decree 13, and OpenGraph", () => {
+  it("exports Vietnamese metadata with /kiem-tra-sao-ke canonical, PDF + CSV/TSV/Excel, 47 Vietnamese banks coverage, Decree 13, and OpenGraph", () => {
     expect(metadata.title).toContain("Thử đọc & đối soát sao kê ngân hàng trong 5 giây")
     expect(metadata.description).toContain("PDF (gốc kỹ thuật số)")
     expect(metadata.description).toContain("CSV, TSV và Excel (.xlsx)")
     expect(metadata.description).toContain("100% trên trình duyệt")
-    expect(metadata.description).toContain("47 ngân hàng NAPAS")
+    expect(metadata.description).toContain("47 ngân hàng Việt Nam")
+    expect(metadata.description).not.toMatch(/\bNAPAS\b|DOSafe/i)
     expect(metadata.description).toContain("Nghị định 13/2023")
     expect(metadata.description).toContain("0 tải lên máy chủ")
     expect(metadata.description).toContain("SHA-256")
@@ -74,7 +75,8 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     // Compact Decree 13 eyebrow badge + 1 consolidated InfoTip covering 0-upload privacy, formats, and 9 dedicated templates
     const privacyGuarantee = workspaceSection.querySelector("[data-privacy-guarantee]")!
     expect(privacyGuarantee).not.toBeNull()
-    expect(privacyGuarantee.textContent).toContain("47 ngân hàng NAPAS · 100% trên trình duyệt · NĐ13")
+    expect(privacyGuarantee.textContent).toContain("47 ngân hàng Việt Nam · 100% trên trình duyệt · NĐ13")
+    expect(privacyGuarantee.textContent).not.toMatch(/\bNAPAS\b/i)
     expect(privacyGuarantee.textContent).toContain("100% xử lý ngay trên trình duyệt của bạn (kể cả bộ đọc PDF)")
     expect(privacyGuarantee.textContent).toContain("KHÔNG bao giờ được tải lên máy chủ")
     expect(privacyGuarantee.textContent).toContain("Nghị định 13/2023/NĐ-CP")
@@ -203,8 +205,9 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(aiCrosslink).not.toBeNull()
     expect(checkerWorkspace.compareDocumentPosition(aiCrosslink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(aiCrosslink.textContent).toContain("Chỉ có ảnh chụp bài kêu gọi hoặc biên nhận chuyển khoản?")
-    expect(aiCrosslink.textContent).toContain("AI Vision")
-    expect(aiCrosslink.textContent).toContain("47 ngân hàng NAPAS")
+    expect(aiCrosslink.textContent).toContain("trợ lý phân tích ảnh AI")
+    expect(aiCrosslink.textContent).toContain("47 ngân hàng Việt Nam")
+    expect(aiCrosslink.textContent).not.toMatch(/\bNAPAS\b|DOSafe/i)
     expect(aiCrosslink.textContent).toContain("chỉ phân tích tạm thời, không lưu ảnh trên máy chủ")
     const aiCrosslinkAnchor = aiCrosslink.querySelector('a[href="/kiem-tra-ai"]')
     expect(aiCrosslinkAnchor).not.toBeNull()
@@ -237,7 +240,8 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(faqSection.textContent).toContain("JPEG/PNG/WebP")
     expect(faqSection.textContent).toContain("/kiem-tra-ai")
     expect(faqSection.textContent).toContain("mật khẩu")
-    expect(faqSection.textContent).toContain("47 ngân hàng NAPAS")
+    expect(faqSection.textContent).toContain("47 ngân hàng tại Việt Nam")
+    expect(faqSection.textContent).not.toMatch(/\bNAPAS\b|DOSafe/i)
     expect(faqSection.textContent).toContain("ngay trên trình duyệt của bạn")
     expect(faqSection.textContent).toContain("chỉ phân tích tạm thời, không lưu ảnh trên máy chủ")
     expect(faqSection.textContent).toContain("chính xác tuyệt đối đến từng đồng")

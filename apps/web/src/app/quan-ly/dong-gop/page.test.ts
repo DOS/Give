@@ -731,3 +731,67 @@ describe("MyContributionsPage filters, personal CSV export, and printable summar
     expect(emptyDoc.querySelector('a[href="/chien-dich"]')?.className).toContain("print:hidden")
   })
 })
+
+describe("MyContributionsPage UX Wave 3D collapsible filter bar (DOS/Give#1052)", () => {
+  it("collapses the 3-column filter bar into a closed <details> disclosure when supporter has <= 3 contributions and no URL filters", async () => {
+    serve(
+      [],
+      [
+        donation({ id: "d-1", reference_code: "GVSMALL1", plan_id: null, plan_period: null }),
+        donation({ id: "d-2", reference_code: "GVSMALL2", plan_id: null, plan_period: null }),
+        donation({ id: "d-3", reference_code: "GVSMALL3", plan_id: null, plan_period: null }),
+      ]
+    )
+
+    const { doc } = await render()
+    const disclosure = doc.querySelector("details[data-contributions-filter-disclosure]")
+    expect(disclosure).not.toBeNull()
+    expect(disclosure?.hasAttribute("open")).toBe(false)
+    expect(disclosure?.className).toContain("print:hidden")
+    expect(disclosure?.querySelector("summary")?.textContent).toContain("Lọc lịch sử ủng hộ (3 lượt)")
+    expect(disclosure?.querySelector('form[action="/quan-ly/dong-gop"][method="get"]')).not.toBeNull()
+  })
+
+  it("keeps the 3-column filter bar expanded directly when supporter has > 3 contributions or active URL filters", async () => {
+    // 1. 4 contributions, no URL filters -> expanded directly without <details>
+    serve(
+      [],
+      [
+        donation({ id: "d-1", reference_code: "GVMANY01", plan_id: null, plan_period: null }),
+        donation({ id: "d-2", reference_code: "GVMANY02", plan_id: null, plan_period: null }),
+        donation({ id: "d-3", reference_code: "GVMANY03", plan_id: null, plan_period: null }),
+        donation({ id: "d-4", reference_code: "GVMANY04", plan_id: null, plan_period: null }),
+      ]
+    )
+    const { doc: manyDoc } = await render()
+    expect(manyDoc.querySelector("details[data-contributions-filter-disclosure]")).toBeNull()
+    expect(manyDoc.querySelector('form[action="/quan-ly/dong-gop"][method="get"]')).not.toBeNull()
+
+    // 2. 1 contribution WITH active URL filter -> expanded directly without <details>
+    serve([], [donation({ id: "d-1", reference_code: "GVFILT01", plan_id: null, plan_period: null })])
+    const { doc: filteredDoc } = await render({ year: "2026" })
+    expect(filteredDoc.querySelector("details[data-contributions-filter-disclosure]")).toBeNull()
+    expect(filteredDoc.querySelector('form[action="/quan-ly/dong-gop"][method="get"]')).not.toBeNull()
+
+    // 3. hasMoreRows (> MY_CONTRIBUTION_PAGE_LIMIT) even if visible list shrinks to <= 3 after filtering replaced pledges -> stays expanded
+    serve(
+      [],
+      [
+        donation({ id: "d-1", reference_code: "GVPAGE01", plan_id: null, plan_period: null }),
+        ...Array.from({ length: 100 }, (_, i) =>
+          donation({
+            id: `p-rep-${i}`,
+            kind: "pledge",
+            reference_code: `GVREP${String(i).padStart(3, "0")}`,
+            status: "replaced",
+            plan_id: null,
+            plan_period: null,
+          })
+        ),
+      ]
+    )
+    const { doc: pagedDoc } = await render()
+    expect(pagedDoc.querySelector("details[data-contributions-filter-disclosure]")).toBeNull()
+    expect(pagedDoc.querySelector('form[action="/quan-ly/dong-gop"][method="get"]')).not.toBeNull()
+  })
+})

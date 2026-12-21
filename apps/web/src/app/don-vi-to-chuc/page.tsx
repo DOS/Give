@@ -25,11 +25,16 @@ import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-
 
 const PAGE_TITLE = "Gây quỹ 0% phí nền tảng cho Tổ chức & Nhà vận động"
 
+/** Replaces internal bank-network acronym with plain Vietnamese on public copy from shared helpers. */
+function plainBankNetworkCopy(text: string): string {
+  return text.replace(/\s+NAPAS\b/gi, " Việt Nam")
+}
+
 export function generateMetadata(): Metadata {
   const realtime = getPublicTingeeRealtimeSummary()
   const description = realtime.isRealtimeEnabled
-    ? `Gây quỹ thiện nguyện 0% phí nền tảng trên Give.vn. Tiền ủng hộ đi thẳng về tài khoản ngân hàng qua VietQR, đối soát tự động dưới 60 giây cho ${realtime.scopePhrase}, sao kê 47 ngân hàng NAPAS và xuất Hồ sơ minh bạch theo Nghị định 93/2021.`
-    : "Gây quỹ thiện nguyện 0% phí nền tảng trên Give.vn. Tiền ủng hộ đi thẳng về tài khoản ngân hàng qua VietQR, đối soát sao kê công khai cho toàn bộ 47 ngân hàng NAPAS và xuất Hồ sơ minh bạch theo Nghị định 93/2021."
+    ? `Gây quỹ thiện nguyện 0% phí nền tảng trên Give.vn. Tiền ủng hộ đi thẳng về tài khoản ngân hàng qua VietQR, đối soát tự động dưới 60 giây cho ${realtime.scopePhrase}, sao kê 47 ngân hàng Việt Nam và xuất Hồ sơ minh bạch theo Nghị định 93/2021.`
+    : "Gây quỹ thiện nguyện 0% phí nền tảng trên Give.vn. Tiền ủng hộ đi thẳng về tài khoản ngân hàng qua VietQR, đối soát sao kê công khai cho toàn bộ 47 ngân hàng Việt Nam và xuất Hồ sơ minh bạch theo Nghị định 93/2021."
 
   return {
     title: PAGE_TITLE,
@@ -80,8 +85,8 @@ function buildCorePillars(realtime: PublicTingeeRealtimeSummary): readonly CoreP
         ? {
             info: {
               id: "pillar-realtime-banks-info",
-              label: realtime.infoTipLabel,
-              text: realtime.infoTipText,
+              label: plainBankNetworkCopy(realtime.infoTipLabel),
+              text: plainBankNetworkCopy(realtime.infoTipText),
             },
           }
         : {}),
@@ -91,12 +96,12 @@ function buildCorePillars(realtime: PublicTingeeRealtimeSummary): readonly CoreP
       icon: <LedgerIcon width={24} height={24} />,
       title: "Hồ sơ Nghị định 93 (A4/PDF + QR) & đối soát sao kê tự động",
       description: realtime.isRealtimeEnabled
-        ? "Nhập sao kê CSV/Excel tự động cho toàn bộ 47 ngân hàng NAPAS để khớp từng khoản thu, đối soát chéo chống trùng cho cả tài khoản đã bật tự động và công khai chứng từ giải ngân. In hoặc lưu Báo cáo minh bạch khổ A4/PDF ngay trên trình duyệt kèm mã QR đối chiếu trực tiếp với sổ cái công khai."
-        : "Nhập sao kê CSV/Excel tự động cho toàn bộ 47 ngân hàng NAPAS để khớp từng khoản thu và công khai chứng từ giải ngân. In hoặc lưu Báo cáo minh bạch khổ A4/PDF ngay trên trình duyệt kèm mã QR đối chiếu trực tiếp với sổ cái công khai.",
+        ? "Nhập sao kê CSV/Excel tự động cho toàn bộ 47 ngân hàng Việt Nam để khớp từng khoản thu, đối soát chéo chống trùng cho cả tài khoản đã bật tự động và công khai chứng từ giải ngân. In hoặc lưu Báo cáo minh bạch khổ A4/PDF ngay trên trình duyệt kèm mã QR đối chiếu trực tiếp với sổ cái công khai."
+        : "Nhập sao kê CSV/Excel tự động cho toàn bộ 47 ngân hàng Việt Nam để khớp từng khoản thu và công khai chứng từ giải ngân. In hoặc lưu Báo cáo minh bạch khổ A4/PDF ngay trên trình duyệt kèm mã QR đối chiếu trực tiếp với sổ cái công khai.",
       info: {
         id: "pillar-decree-93-info",
         label: "Danh sách ngân hàng có mẫu sao kê chuyên biệt và quy trình báo cáo Nghị định 93",
-        text: "Tích hợp sẵn 9 mẫu sao kê chuyên biệt (MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) cho 47 ngân hàng NAPAS. Báo cáo A4/PDF tạo trực tiếp trên trình duyệt, không tạo hay lưu tệp PDF trên máy chủ và tự ẩn dữ liệu cá nhân theo Nghị định 13/2023.",
+        text: "Tích hợp sẵn 9 mẫu sao kê chuyên biệt (MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) cho 47 ngân hàng Việt Nam. Báo cáo A4/PDF tạo trực tiếp trên trình duyệt, không tạo hay lưu tệp PDF trên máy chủ và tự ẩn dữ liệu cá nhân theo Nghị định 13/2023.",
       },
     },
   ] as const
@@ -124,9 +129,9 @@ function buildLaunchRoadmapSteps(realtime: PublicTingeeRealtimeSummary): readonl
 
   const bankStepDescription = realtime.isRealtimeEnabled
     ? realtime.totalCount === 1
-      ? `Liên kết tài khoản ngân hàng chính chủ để nhận tiền trực tiếp qua VietQR (0% giữ hộ tiền). Hỗ trợ đối soát tự động dưới 60 giây cho ${realtime.breakdownSummary} và nhập sao kê cho toàn bộ 47 ngân hàng NAPAS.`
-      : `Liên kết tài khoản ngân hàng chính chủ để nhận tiền trực tiếp qua VietQR (0% giữ hộ tiền). Hỗ trợ đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} (${realtime.breakdownSummary}) và nhập sao kê cho toàn bộ 47 ngân hàng NAPAS.`
-    : "Liên kết tài khoản ngân hàng chính chủ để nhận tiền trực tiếp qua VietQR (0% giữ hộ tiền) và tải lên sao kê CSV/Excel tự động cho toàn bộ 47 ngân hàng NAPAS."
+      ? `Liên kết tài khoản ngân hàng chính chủ để nhận tiền trực tiếp qua VietQR (Give không giữ tiền). Hỗ trợ đối soát tự động dưới 60 giây cho ${realtime.breakdownSummary} và nhập sao kê cho toàn bộ 47 ngân hàng Việt Nam.`
+      : `Liên kết tài khoản ngân hàng chính chủ để nhận tiền trực tiếp qua VietQR (Give không giữ tiền). Hỗ trợ đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} (${realtime.breakdownSummary}) và nhập sao kê cho toàn bộ 47 ngân hàng Việt Nam.`
+    : "Liên kết tài khoản ngân hàng chính chủ để nhận tiền trực tiếp qua VietQR (Give không giữ tiền) và tải lên sao kê CSV/Excel tự động cho toàn bộ 47 ngân hàng Việt Nam."
 
   const bankStepInfo =
     realtime.isRealtimeEnabled && realtime.infoTipText
@@ -134,13 +139,13 @@ function buildLaunchRoadmapSteps(realtime: PublicTingeeRealtimeSummary): readonl
           id: "roadmap-step-2-info",
           label: `Chi tiết ngân hàng đối soát tự động cho ${realtime.scopePhrase} ở bước xác minh tài khoản nhận`,
           variant: "info" as const,
-          text: realtime.infoTipText,
+          text: plainBankNetworkCopy(realtime.infoTipText),
         }
       : {
           id: "roadmap-step-2-info",
-          label: "Chi tiết quy trình xác minh tài khoản nhận và sao kê 47 ngân hàng NAPAS",
+          label: "Chi tiết quy trình xác minh tài khoản nhận và sao kê 47 ngân hàng Việt Nam",
           variant: "info" as const,
-          text: "Mọi tài khoản ngân hàng thuộc mạng lưới 47 ngân hàng NAPAS đều có thể nhận ủng hộ trực tiếp qua VietQR và đối soát công khai bằng sao kê CSV/Excel ngay trên trình duyệt. Give.vn không giữ tiền trung gian và không hỗ trợ ví điện tử.",
+          text: "Mọi tài khoản thuộc 47 ngân hàng tại Việt Nam đều có thể nhận ủng hộ trực tiếp qua VietQR và đối soát công khai bằng sao kê CSV/Excel ngay trên trình duyệt. Give.vn không giữ tiền trung gian và không hỗ trợ ví điện tử.",
         }
 
   return [
@@ -149,14 +154,14 @@ function buildLaunchRoadmapSteps(realtime: PublicTingeeRealtimeSummary): readonl
       stepNumber: 1,
       title: "Tạo nháp & gửi duyệt",
       description:
-        "Phác thảo tiêu đề, mục tiêu và lộ trình giải ngân ngay trên trình duyệt, kèm điểm sẵn sàng Nghị định 93 và kiểm tra chéo DOSafe trước khi gửi duyệt.",
+        "Phác thảo tiêu đề, mục tiêu và lộ trình giải ngân ngay trên trình duyệt, kèm điểm sẵn sàng Nghị định 93 và kiểm tra rủi ro tự động trước khi gửi duyệt.",
       href: "/tao-chien-dich",
       linkLabel: "Phác thảo chiến dịch ngay →",
       info: {
         id: "roadmap-step-1-info",
         label: "Cần chuẩn bị gì ở bước tạo bản nháp và gửi duyệt chiến dịch",
         variant: "help",
-        text: "Bạn có thể phác thảo ngay trên trang Tạo chiến dịch trước khi đăng nhập DOS.Me; bản phác thảo được lưu cục bộ trong phiên trình duyệt. Hồ sơ người tổ chức dùng tên pháp lý trùng khớp chủ tài khoản nhận tiền để duyệt nhanh.",
+        text: "Bạn có thể phác thảo ngay trên trang Tạo chiến dịch trước khi đăng nhập; bản phác thảo được lưu cục bộ trong phiên trình duyệt. Hồ sơ người tổ chức dùng tên pháp lý trùng khớp chủ tài khoản nhận tiền để duyệt nhanh.",
       },
     },
     {
@@ -235,8 +240,8 @@ export default function ForOrganizersPage() {
             </h1>
             <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
               {realtime.isRealtimeEnabled
-                ? `Dành cho quỹ thiện nguyện, câu lạc bộ tình nguyện, tổ chức xã hội và cá nhân vận động cộng đồng. Nhận trọn vẹn 100% số tiền ủng hộ qua VietQR, đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} kèm sao kê 47 ngân hàng NAPAS và công khai minh bạch chuẩn Nghị định 93/2021.`
-                : "Dành cho quỹ thiện nguyện, câu lạc bộ tình nguyện, tổ chức xã hội và cá nhân vận động cộng đồng. Nhận trọn vẹn 100% số tiền ủng hộ qua VietQR, đối soát sao kê công khai cho toàn bộ 47 ngân hàng NAPAS và chuẩn Nghị định 93/2021."}
+                ? `Dành cho quỹ thiện nguyện, câu lạc bộ tình nguyện, tổ chức xã hội và cá nhân vận động cộng đồng. Nhận trọn vẹn 100% số tiền ủng hộ qua VietQR, đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} kèm sao kê 47 ngân hàng Việt Nam và công khai minh bạch chuẩn Nghị định 93/2021.`
+                : "Dành cho quỹ thiện nguyện, câu lạc bộ tình nguyện, tổ chức xã hội và cá nhân vận động cộng đồng. Nhận trọn vẹn 100% số tiền ủng hộ qua VietQR, đối soát sao kê công khai cho toàn bộ 47 ngân hàng Việt Nam và chuẩn Nghị định 93/2021."}
             </p>
             <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2">
               <ButtonLink href="/tao-chien-dich" size="lg" className="max-sm:w-full">
@@ -259,8 +264,8 @@ export default function ForOrganizersPage() {
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
           {realtime.isRealtimeEnabled
-            ? `Không khấu trừ tiền thiện nguyện, không giam giữ dòng tiền, đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} và hỗ trợ sao kê toàn bộ 47 ngân hàng NAPAS.`
-            : "Không khấu trừ tiền thiện nguyện, không giam giữ dòng tiền và hỗ trợ đối soát sao kê công khai cho toàn bộ 47 ngân hàng NAPAS."}
+            ? `Không khấu trừ tiền thiện nguyện, không giam giữ dòng tiền, đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} và hỗ trợ sao kê toàn bộ 47 ngân hàng Việt Nam.`
+            : "Không khấu trừ tiền thiện nguyện, không giam giữ dòng tiền và hỗ trợ đối soát sao kê công khai cho toàn bộ 47 ngân hàng Việt Nam."}
         </p>
 
         <ul className="mt-6 grid gap-6 md:grid-cols-3">
@@ -284,13 +289,13 @@ export default function ForOrganizersPage() {
 
         <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
           <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center link">
-            Thử đối soát sao kê PDF/CSV/Excel 47 ngân hàng NAPAS (100% trên trình duyệt) →
+            Thử đối soát sao kê PDF/CSV/Excel 47 ngân hàng Việt Nam (100% trên trình duyệt) →
           </Link>
           <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center link">
             Tự kiểm tra Nghị định 93 →
           </Link>
           <Link href="/kiem-tra-ai" className="inline-flex min-h-11 items-center link">
-            Kiểm tra rủi ro AI &amp; DOSafe →
+            Kiểm tra rủi ro bằng AI →
           </Link>
           <Link href="/du-toan" className="inline-flex min-h-11 items-center link">
             Lập dự toán &amp; lộ trình giải ngân →
@@ -312,8 +317,8 @@ export default function ForOrganizersPage() {
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted tabular-nums">
           {realtime.isRealtimeEnabled
-            ? `Chuẩn bị trọn vẹn từ bản nháp đến sao kê công khai — đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} và sao kê 47 ngân hàng NAPAS.`
-            : "Chuẩn bị trọn vẹn từ bản nháp đến sao kê công khai — tiền về thẳng tài khoản qua VietQR và đối soát sao kê toàn bộ 47 ngân hàng NAPAS."}
+            ? `Chuẩn bị trọn vẹn từ bản nháp đến sao kê công khai — đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} và sao kê 47 ngân hàng Việt Nam.`
+            : "Chuẩn bị trọn vẹn từ bản nháp đến sao kê công khai — tiền về thẳng tài khoản qua VietQR và đối soát sao kê toàn bộ 47 ngân hàng Việt Nam."}
         </p>
 
         <ol className="mt-6 grid gap-6 md:grid-cols-2 [&>*]:min-w-0">
@@ -372,15 +377,15 @@ export default function ForOrganizersPage() {
         <ul className="mt-6 grid gap-8 md:grid-cols-2 md:gap-6">
           <ToolkitItem
             icon={<SparkIcon width={24} height={24} />}
-            title="Trợ lý AI tạo chiến dịch & Kiểm tra Nghị định 93 + DOSafe"
+            title="Trợ lý AI tạo chiến dịch & Kiểm tra Nghị định 93 + rủi ro"
             href="/tao-chien-dich"
             linkLabel="Mở trình tạo chiến dịch kèm Trợ lý AI →"
             infoId="toolkit-ai-preflight-info"
             infoLabel="Quyền kiểm soát nội dung và bảo vệ dữ liệu cá nhân khi dùng Trợ lý AI"
             infoText="Bộ quét chạy 100% cục bộ trên trình duyệt giúp chủ chiến dịch và đồng tổ chức biên tập viên che 1 chạm dữ liệu cá nhân theo Nghị định 13/2023 mà vẫn giữ nguyên số tiền VNĐ và ngày tháng. Đồng tổ chức biên tập viên được tách biệt hoàn toàn với số điện thoại và tài khoản ngân hàng của chủ chiến dịch."
           >
-            Chấm điểm sẵn sàng Nghị định 93/2021 (0–100) ngay trên trình duyệt khi soạn thảo và kiểm tra chéo qua DOSafe
-            cho 47 ngân hàng NAPAS. Tùy chọn Trợ lý biên tập AI và Trợ lý AI báo cáo tổng kết chỉ áp dụng khi chọn 1
+            Chấm điểm sẵn sàng Nghị định 93/2021 (0–100) ngay trên trình duyệt khi soạn thảo và kiểm tra rủi ro tự động
+            cho 47 ngân hàng Việt Nam. Tùy chọn Trợ lý biên tập AI và Trợ lý AI báo cáo tổng kết chỉ áp dụng khi chọn 1
             chạm kèm nút Hoàn tác, không tự ghi đè và không tự động đăng.
           </ToolkitItem>
 
@@ -449,8 +454,8 @@ export default function ForOrganizersPage() {
         heading="Câu hỏi thường gặp cho Tổ chức & Nhà vận động"
         description={
           realtime.isRealtimeEnabled
-            ? `Giải đáp về chính sách 0% phí nền tảng, đối soát tự động dưới 60 giây cho ${realtime.scopePhrase}, sao kê 47 ngân hàng NAPAS, quy trình xác minh và kết nối tài trợ đối ứng 1:1.`
-            : "Giải đáp về chính sách 0% phí nền tảng, đối soát sao kê 47 ngân hàng NAPAS, quy trình xác minh và kết nối tài trợ đối ứng 1:1."
+            ? `Giải đáp về chính sách 0% phí nền tảng, đối soát tự động dưới 60 giây cho ${realtime.scopePhrase}, sao kê 47 ngân hàng Việt Nam, quy trình xác minh và kết nối tài trợ đối ứng 1:1.`
+            : "Giải đáp về chính sách 0% phí nền tảng, đối soát sao kê 47 ngân hàng Việt Nam, quy trình xác minh và kết nối tài trợ đối ứng 1:1."
         }
         items={organizerFaqs}
         className="container-page pt-16 lg:pt-24"
@@ -467,8 +472,8 @@ export default function ForOrganizersPage() {
           </h2>
           <p className="mt-2 max-w-[68ch] text-muted">
             {realtime.isRealtimeEnabled
-              ? `Cần hỗ trợ xác minh pháp nhân, bật đối soát tự động dưới 60 giây cho ${realtime.scopePhrase}, thiết lập sao kê 47 ngân hàng NAPAS hoặc giới thiệu chiến dịch tới doanh nghiệp tài trợ đối ứng 1:1? Để lại thông tin để đội ngũ Give.vn đồng hành từ ngày đầu.`
-              : "Cần hỗ trợ xác minh pháp nhân, thiết lập sao kê 47 ngân hàng NAPAS hoặc giới thiệu chiến dịch tới doanh nghiệp tài trợ đối ứng 1:1? Để lại thông tin để đội ngũ Give.vn đồng hành từ ngày đầu."}
+              ? `Cần hỗ trợ xác minh pháp nhân, bật đối soát tự động dưới 60 giây cho ${realtime.scopePhrase}, thiết lập sao kê 47 ngân hàng Việt Nam hoặc giới thiệu chiến dịch tới doanh nghiệp tài trợ đối ứng 1:1? Để lại thông tin để đội ngũ Give.vn đồng hành từ ngày đầu.`
+              : "Cần hỗ trợ xác minh pháp nhân, thiết lập sao kê 47 ngân hàng Việt Nam hoặc giới thiệu chiến dịch tới doanh nghiệp tài trợ đối ứng 1:1? Để lại thông tin để đội ngũ Give.vn đồng hành từ ngày đầu."}
           </p>
           <div className="mt-6">
             <PilotInquiryForm track="organizer" id="organizer-pilot-form" />
