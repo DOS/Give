@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { buildPublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
 import {
@@ -149,6 +150,8 @@ describe("sendDueEmails", () => {
     expect(sent[0].headers["List-Unsubscribe"]).toBeUndefined()
     expect(sent[0].headers["List-Unsubscribe-Post"]).toBeUndefined()
     expect(sent[0].text).toContain("https://give.vn/chien-dich")
+    expect(sent[0].text).toContain("47 ngân hàng NAPAS")
+    expect(sent[0].text).not.toContain("15 ngân hàng")
     expect(sent[0].text).toContain("Bạn nhận email này một lần duy nhất vì bạn vừa đăng nhập lần đầu vào Give.vn.")
 
     expect(sent[1]).toMatchObject({
@@ -160,6 +163,8 @@ describe("sendDueEmails", () => {
     expect(sent[1].headers["List-Unsubscribe"]).toBeUndefined()
     expect(sent[1].headers["List-Unsubscribe-Post"]).toBeUndefined()
     expect(sent[1].text).toContain("Xin chào Quỹ Ánh Sáng,")
+    expect(sent[1].text).toContain("47 ngân hàng NAPAS")
+    expect(sent[1].text).not.toContain("15 ngân hàng")
     expect(sent[1].text).toContain("https://give.vn/quan-ly/chien-dich")
     expect(sent[1].text).toContain(
       "Bạn nhận email này một lần duy nhất vì bạn vừa bắt đầu tổ chức chiến dịch trên Give.vn."
@@ -168,6 +173,34 @@ describe("sendDueEmails", () => {
       { p_id: row(28).id, p_ok: true },
       { p_id: row(29).id, p_ok: true },
     ])
+  })
+
+  it("wires live realtimeSummary into outgoing onboarding emails when configured (DOS/Give#1117)", async () => {
+    const acbPilot = buildPublicTingeeRealtimeSummary({ configured: true, enabledBankBins: ["970416"] })
+    claims = [
+      [
+        row(31, {
+          kind: "give_welcome",
+          category: "transactional",
+          to_email: "donor2@example.com",
+          payload: {},
+          idempotency_key: "give_welcome:user-2",
+        }),
+        row(32, {
+          kind: "organizer_welcome",
+          category: "transactional",
+          to_email: "organizer2@example.com",
+          payload: { display_name: "Quỹ Minh Bạch" },
+          idempotency_key: "organizer_welcome:user-2",
+        }),
+      ],
+    ]
+    await sendDueEmails(fakeDb(handler, calls) as never, transport, { ...OPTIONS, realtimeSummary: acbPilot })
+    expect(sent).toHaveLength(2)
+    expect(sent[0].text).toContain("dưới 60 giây tại ngân hàng ACB")
+    expect(sent[1].text).toContain("dưới 60 giây tại ngân hàng ACB")
+    expect(sent[0].html).toContain("background:#047857")
+    expect(sent[0].html).not.toContain("#111827")
   })
 
   describe("monthly plan reminders (DOS/Give#276)", () => {

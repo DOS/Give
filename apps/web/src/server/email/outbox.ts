@@ -1,6 +1,8 @@
 import "server-only"
 
 import type { Db } from "@/lib/campaigns"
+import type { PublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
+import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 import { signStopToken } from "@/server/plans/stop-link"
 
 import { carriesStopLink, EmailRenderError, isEmailKind, renderEmail, type OutboxEmail } from "./templates"
@@ -79,6 +81,8 @@ export interface OutboxRunOptions {
   replyTo?: string
   now?: () => number
   budgetMs?: number
+  /** Override runtime Tingee bank-copy summary (defaults to `getPublicTingeeRealtimeSummary()`). */
+  realtimeSummary?: PublicTingeeRealtimeSummary
 }
 
 function parseRow(value: unknown): OutboxEmail | null {
@@ -112,7 +116,8 @@ export function outgoingEmail(row: OutboxEmail, options: OutboxRunOptions): Outg
   // A plan reminder's stop link is signed here, where the secret is; without
   // a token or a secret renderEmail refuses the row (stop_token_missing).
   const signedStopToken = carriesStopLink(row.kind) ? signStopToken(row.stop_token) : null
-  const rendered = renderEmail(row, options.origin, { signedStopToken })
+  const realtimeSummary = options.realtimeSummary ?? getPublicTingeeRealtimeSummary()
+  const rendered = renderEmail(row, options.origin, { signedStopToken, realtimeSummary })
   const headers: Record<string, string> = {
     // Our Message-ID for the row. SES replaces it with its own on the way
     // out, so it does not let mail clients drop a resend; X-Give-Outbox-Id

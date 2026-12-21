@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { OutboxRow } from "@/lib/email-outbox"
+import { buildPublicTingeeRealtimeSummary, SAFE_MODE_TINGEE_SUMMARY } from "@/lib/tingee-public-copy"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
 const ADMIN_ID = "11111111-1111-4111-8111-111111111111"
@@ -441,5 +442,24 @@ describe("buildOnboardingEmailPreviews (server-side preview helper, DOS/Give#968
     expect(organizer.html).toContain("&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt; &amp; &#39;Minh&#39;")
     expect(organizer.html).toContain("https://give.vn/quan-ly/chien-dich")
     expect(organizer.html).toContain("https://give.vn/quan-ly/tai-khoan")
+  })
+
+  it("switches onboarding preview bank copy between Safe Mode and live realtimeSummary without stale cache (DOS/Give#1117)", () => {
+    const safePreviews = buildOnboardingEmailPreviews({
+      origin: "https://give.vn",
+      realtimeSummary: SAFE_MODE_TINGEE_SUMMARY,
+    })
+    expect(safePreviews[0].text).toContain("47 ngân hàng NAPAS")
+    expect(safePreviews[0].text).not.toContain("15 ngân hàng")
+    expect(safePreviews[0].html).toContain("background:#047857")
+    expect(safePreviews[0].html).not.toContain("#111827")
+
+    const acbPreviews = buildOnboardingEmailPreviews({
+      origin: "https://give.vn",
+      realtimeSummary: buildPublicTingeeRealtimeSummary({ configured: true, enabledBankBins: ["970416"] }),
+    })
+    expect(acbPreviews[0].text).toContain("dưới 60 giây tại ngân hàng ACB")
+    expect(acbPreviews[1].text).toContain("dưới 60 giây tại ngân hàng ACB")
+    expect(acbPreviews[0].text).not.toContain("15 ngân hàng")
   })
 })

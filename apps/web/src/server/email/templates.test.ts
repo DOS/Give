@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { formatVnd } from "@/lib/format"
 import { NEW_CODE_EVERY_MONTH } from "@/lib/plans"
+import { ALL_LINKABLE_TINGEE_BANK_BINS, buildPublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
 
 import { EmailRenderError, escapeHtml, renderEmail, type OutboxEmail } from "./templates"
 
@@ -493,8 +494,10 @@ describe("pledge_account_swapped email (DOS/Give#92)", () => {
   })
 })
 
-describe("renderEmail: onboarding emails (DOS/Give#962)", () => {
-  it("renders give_welcome with zero-custody, 0% fee, <60s/15-bank copy, primary/secondary links, and exact footer", () => {
+describe("renderEmail: onboarding emails (DOS/Give#962, DOS/Give#1117)", () => {
+  const stripOriginUrls = (body: string) => body.replaceAll(/https:\/\/give\.vn\/[^\s"<)]+/g, "")
+
+  it("defaults to Safe Mode (47 NAPAS statement-only, zero 15-bank/<60s claims) and leaks zero raw slash paths in prose", () => {
     const r = renderEmail(
       email({
         kind: "give_welcome",
@@ -511,8 +514,11 @@ describe("renderEmail: onboarding emails (DOS/Give#962)", () => {
     expect(r.text).toContain("Give không giữ tiền")
     expect(r.text).toContain("0% phí nền tảng")
     expect(r.text).toContain("sao kê")
-    expect(r.text).toContain("dưới 60 giây")
-    expect(r.text).toContain("15 ngân hàng")
+    expect(r.text).toContain("47 ngân hàng NAPAS")
+    expect(r.text).not.toContain("dưới 60 giây")
+    expect(r.text).not.toContain("<60 giây")
+    expect(r.text).not.toContain("15 ngân hàng")
+    expect(stripOriginUrls(r.text)).not.toMatch(/\/(?:minh-bach|tao-chien-dich|quan-ly\/tai-khoan)\b/)
     expect(r.text).toContain(`Khám phá chiến dịch minh bạch: ${ORIGIN}/chien-dich`)
     expect(r.text).toContain(`${ORIGIN}/tao-chien-dich`)
     expect(r.text).toContain(`${ORIGIN}/minh-bach`)
@@ -528,7 +534,63 @@ describe("renderEmail: onboarding emails (DOS/Give#962)", () => {
     expect(r.text).not.toContain("Hủy đăng ký")
   })
 
-  it("renders organizer_welcome with 3-step guide, optional escaped display_name, and exact footer", () => {
+  it("renders live realtime bank count in give_welcome and organizer_welcome only when realtimeSummary is enabled", () => {
+    const fullRealtime = buildPublicTingeeRealtimeSummary({
+      configured: true,
+      enabledBankBins: ALL_LINKABLE_TINGEE_BANK_BINS,
+    })
+    const acbPilot = buildPublicTingeeRealtimeSummary({
+      configured: true,
+      enabledBankBins: ["970416"],
+    })
+
+    const welcomeFull = renderEmail(
+      email({
+        kind: "give_welcome",
+        category: "transactional",
+        payload: null,
+        reference_code: null,
+        tracking_token: null,
+      }),
+      ORIGIN,
+      { realtimeSummary: fullRealtime }
+    )
+    expect(welcomeFull.text).toContain("dưới 60 giây")
+    expect(welcomeFull.text).toContain("15 ngân hàng")
+
+    const welcomeAcb = renderEmail(
+      email({
+        kind: "give_welcome",
+        category: "transactional",
+        payload: null,
+        reference_code: null,
+        tracking_token: null,
+      }),
+      ORIGIN,
+      { realtimeSummary: acbPilot }
+    )
+    expect(welcomeAcb.text).toContain("dưới 60 giây")
+    expect(welcomeAcb.text).toContain("ngân hàng ACB")
+    expect(welcomeAcb.text).not.toContain("15 ngân hàng")
+
+    const orgAcb = renderEmail(
+      email({
+        kind: "organizer_welcome",
+        category: "transactional",
+        payload: { display_name: "Quỹ Ánh Sáng" },
+        reference_code: null,
+        tracking_token: null,
+      }),
+      ORIGIN,
+      { realtimeSummary: acbPilot }
+    )
+    expect(orgAcb.text).toContain("dưới 60 giây tại ngân hàng ACB")
+    expect(orgAcb.text).toContain("47 ngân hàng NAPAS")
+    expect(orgAcb.text).not.toContain("15 ngân hàng")
+    expect(stripOriginUrls(orgAcb.text)).not.toContain("/quan-ly/tai-khoan")
+  })
+
+  it("renders organizer_welcome with 3-step guide, Safe Mode default, optional escaped display_name, and zero raw paths in prose", () => {
     const withName = renderEmail(
       email({
         kind: "organizer_welcome",
@@ -545,9 +607,11 @@ describe("renderEmail: onboarding emails (DOS/Give#962)", () => {
     expect(withName.text).toContain('Xin chào Quỹ <script>alert("x")</script> Ánh Sáng,')
     expect(withName.html).not.toContain("<script>")
     expect(withName.html).toContain("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;")
-    expect(withName.text).toContain("/quan-ly/tai-khoan")
-    expect(withName.text).toContain("<60 giây")
-    expect(withName.text).toContain("47 ngân hàng")
+    expect(stripOriginUrls(withName.text)).not.toContain("/quan-ly/tai-khoan")
+    expect(withName.text).not.toContain("<60 giây")
+    expect(withName.text).not.toContain("dưới 60 giây")
+    expect(withName.text).not.toContain("15 ngân hàng")
+    expect(withName.text).toContain("47 ngân hàng NAPAS")
     expect(withName.text).toContain("VietQR")
     expect(withName.text).toContain("Nghị định 93")
     expect(withName.text).toContain(`Mở bàn làm việc chiến dịch: ${ORIGIN}/quan-ly/chien-dich`)
@@ -577,6 +641,143 @@ describe("renderEmail: onboarding emails (DOS/Give#962)", () => {
     )
     expect(withoutName.text).not.toContain("Xin chào")
     expect(withoutName.text).toContain("Cảm ơn bạn đã bắt đầu hành trình tổ chức chiến dịch minh bạch trên Give.vn.")
+  })
+})
+
+describe("renderEmail: v78A branded chrome, preheader & summary blocks (DOS/Give#1117)", () => {
+  const SIGNED = `${"cd".repeat(32)}.${"A".repeat(21)}w`
+
+  it("uses Give forest green (#047857) for brand header, CTA & links with zero generic #111827 and hidden inbox preheader", () => {
+    const r = renderEmail(email(), ORIGIN)
+    expect(r.html).toContain("color:#047857")
+    expect(r.html).toContain("background:#047857")
+    expect(r.html).not.toContain("#111827")
+    expect(r.html).toContain("display:none;max-height:0;max-width:0;overflow:hidden;opacity:0")
+    expect(r.html).toContain("mso-hide:all")
+    expect(r.html).toContain("&zwnj;&nbsp;")
+    expect(r.html).toContain("Đã ghi nhận 300.000")
+    expect(r.html).not.toMatch(/<img|<link|url\(/i)
+  })
+
+  it("renders tinted summary callout blocks for donation_received, plan_reminder, pledge_account_swapped, and campaign_ended", () => {
+    const donation = renderEmail(email(), ORIGIN)
+    expect(donation.html).toContain("background:#ecfdf5")
+    expect(donation.html).toContain(">Chiến dịch</td>")
+    expect(donation.html).toContain(">Số tiền</td>")
+    expect(donation.html).toContain(">Mã ủng hộ</td>")
+    expect(donation.html).toContain("GVABCDEFG")
+
+    const plan = renderEmail(
+      email({
+        kind: "plan_reminder",
+        tracking_token: null,
+        reference_code: "GVPLAN123",
+        stop_token: "cd".repeat(32),
+        payload: {
+          campaign_title: "Nước sạch cho bản",
+          amount: 200000,
+          intended_amount: 200000,
+          plan_period: "2026-11-01",
+          reference_code: "GVPLAN123",
+        },
+      }),
+      ORIGIN,
+      { signedStopToken: SIGNED }
+    )
+    expect(plan.html).toContain("background:#ecfdf5")
+    expect(plan.html).toContain(">Kỳ ủng hộ</td>")
+    expect(plan.html).toContain(">Mã ủng hộ</td>")
+    expect(plan.html).not.toContain("Hạn thanh toán")
+
+    const pledgeSwap = renderEmail(
+      email({
+        kind: "pledge_account_swapped",
+        tracking_token: null,
+        reference_code: "GV92ABC23",
+        payload: {
+          campaign_title: "Đèn ngủ gỗ",
+          reference_code: "GV92ABC23",
+          intended_amount: 500_000,
+          received_amount: 100_000,
+          refunded_amount: 0,
+          payment_due_at: "2026-11-29T03:00:00Z",
+          changed_date: "2026-11-22",
+        },
+      }),
+      ORIGIN
+    )
+    expect(pledgeSwap.html).toContain("background:#ecfdf5")
+    expect(pledgeSwap.html).toContain(">Chiến dịch</td>")
+    expect(pledgeSwap.html).toContain(">Mã ủng hộ</td>")
+    expect(pledgeSwap.html).toContain(">Số tiền</td>")
+    expect(pledgeSwap.html).toContain(">Hạn thanh toán</td>")
+
+    const ended = renderEmail(
+      email({
+        kind: "campaign_ended",
+        category: "notification",
+        unsubscribe_token: UNSUB,
+        tracking_token: null,
+        reference_code: null,
+        payload: {
+          campaign_title: "Nước sạch",
+          to_status: "closed",
+          raised_amount: 1_250_000,
+          supporter_count: 12,
+          goal_amount: 5_000_000,
+        },
+      }),
+      ORIGIN
+    )
+    expect(ended.html).toContain("background:#ecfdf5")
+    expect(ended.html).toContain(">Chiến dịch</td>")
+    expect(ended.html).toContain(">Số tiền</td>")
+    expect(ended.html).toContain(">Người ủng hộ</td>")
+    expect(ended.html).toContain(">Mục tiêu</td>")
+
+    const backSucceeded = renderEmail(
+      email({
+        kind: "campaign_ended",
+        category: "notification",
+        unsubscribe_token: UNSUB,
+        tracking_token: null,
+        reference_code: null,
+        payload: {
+          campaign_type: "back",
+          campaign_title: "Đèn ngủ gỗ",
+          to_status: "succeeded",
+          pledged_amount: 1_500_000,
+          goal_amount: 1_000_000,
+        },
+      }),
+      ORIGIN
+    )
+    expect(backSucceeded.html).toContain("background:#ecfdf5")
+    expect(backSucceeded.html).toContain(">Tổng cam kết</td>")
+    expect(backSucceeded.html).toContain(">Đã đạt mục tiêu</td>")
+    expect(backSucceeded.html).not.toContain(">Số tiền</td>")
+
+    const backFailed = renderEmail(
+      email({
+        kind: "campaign_ended",
+        category: "notification",
+        unsubscribe_token: UNSUB,
+        tracking_token: null,
+        reference_code: null,
+        payload: {
+          campaign_type: "back",
+          campaign_title: "Đèn ngủ gỗ",
+          to_status: "failed",
+          pledged_amount: 400_000,
+          goal_amount: 1_000_000,
+        },
+      }),
+      ORIGIN
+    )
+    expect(backFailed.html).toContain("background:#ecfdf5")
+    expect(backFailed.html).toContain(">Tổng cam kết</td>")
+    expect(backFailed.html).toContain(">Chưa đạt mục tiêu</td>")
+    expect(backFailed.html).not.toContain(">Số tiền</td>")
   })
 })
 
