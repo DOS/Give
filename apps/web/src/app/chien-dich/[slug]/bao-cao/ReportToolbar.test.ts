@@ -48,8 +48,8 @@ function renderToolbar(overrides: Partial<typeof DEFAULT_PROPS> = {}) {
   })
 }
 
-describe("ReportToolbar (DOS/Give#648)", () => {
-  it("renders accessible print:hidden toolbar with min-h-11 controls and triggers window.print()", () => {
+describe("ReportToolbar (DOS/Give#648, #1106)", () => {
+  it("renders 3 primary everyday controls plus a closed advanced-export <details> disclosure with min-h-11 targets and triggers window.print()", () => {
     const printSpy = vi.fn()
     const origPrint = window.print
     Object.defineProperty(window, "print", { value: printSpy, configurable: true, writable: true })
@@ -60,8 +60,27 @@ describe("ReportToolbar (DOS/Give#648)", () => {
       const wrapper = container.querySelector("[data-report-toolbar]")
       expect(wrapper?.className).toContain("print:hidden")
 
-      const toolbar = container.querySelector('[role="group"][aria-label*="Công cụ"]')
-      expect(toolbar).not.toBeNull()
+      const primaryGroup = container.querySelector('[role="group"][aria-label*="Công cụ"]')
+      expect(primaryGroup).not.toBeNull()
+
+      const primaryActions = Array.from(primaryGroup!.querySelectorAll("[data-report-action]")).map((el) =>
+        el.getAttribute("data-report-action")
+      )
+      expect(primaryActions).toEqual(["print", "copy", "statement"])
+
+      const advancedDetails = container.querySelector<HTMLDetailsElement>("details[data-report-advanced-exports]")
+      expect(advancedDetails).not.toBeNull()
+      expect(advancedDetails?.open).toBe(false)
+      expect(advancedDetails?.className).toContain("print:hidden")
+
+      const summary = advancedDetails?.querySelector("summary")
+      expect(summary?.textContent).toContain("Tải dữ liệu kiểm chứng nâng cao (CSV, JSON, .zip)")
+      expect(summary?.className).toContain("min-h-11")
+
+      const advancedActions = Array.from(advancedDetails!.querySelectorAll("[data-report-action]")).map((el) =>
+        el.getAttribute("data-report-action")
+      )
+      expect(advancedActions).toEqual(["csv", "json", "dossier-zip"])
 
       const printBtn = container.querySelector<HTMLButtonElement>('[data-report-action="print"]')!
       const zipLink = container.querySelector<HTMLAnchorElement>('[data-report-action="dossier-zip"]')!
@@ -72,12 +91,14 @@ describe("ReportToolbar (DOS/Give#648)", () => {
 
       expect(printBtn.type).toBe("button")
       expect(printBtn.className).toContain("btn-primary")
-      expect(printBtn.textContent).toContain("In / Lưu báo cáo PDF (A4)")
+      expect(printBtn.textContent).toContain("In / Lưu PDF")
+      expect(copyBtn.textContent).toContain("Sao chép liên kết")
+      expect(statementLink.textContent).toContain("Xem sao kê gốc")
       expect(zipLink.getAttribute("href")).toBe(`/chien-dich/${DEFAULT_PROPS.slug}/bao-cao/export`)
       expect(zipLink.getAttribute("download")).toBe(DEFAULT_PROPS.dossierZipFilename)
       expect(zipLink.className).toContain("btn-secondary")
       expect(zipLink.className).toContain("print:hidden")
-      expect(zipLink.textContent).toContain("Tải trọn bộ hồ sơ (.zip + SHA-256)")
+      expect(zipLink.textContent).toContain("Tải trọn bộ hồ sơ (.zip)")
       expect(csvLink.getAttribute("href")).toBe(DEFAULT_PROPS.csvDownloadUrl)
       expect(csvLink.getAttribute("download")).toBe(DEFAULT_PROPS.csvFilename)
       expect(statementLink.getAttribute("href")).toBe(DEFAULT_PROPS.statementUrl)
@@ -86,13 +107,12 @@ describe("ReportToolbar (DOS/Give#648)", () => {
         expect(control.className).toContain("min-h-11")
       }
 
-      const infoTipTrigger = container.querySelector<HTMLButtonElement>('[data-slot="infotip-trigger"]')
+      const infoTipTrigger = advancedDetails!.querySelector<HTMLButtonElement>('[data-slot="infotip-trigger"]')
       expect(infoTipTrigger).not.toBeNull()
-      expect(infoTipTrigger?.getAttribute("aria-label")).toContain("SHA-256")
-      const infoTipPopover = container.querySelector('[data-slot="infotip-popover"]')
-      expect(infoTipPopover?.textContent).toContain("MANIFEST.txt")
+      expect(infoTipTrigger?.getAttribute("aria-label")).toContain(".zip")
+      const infoTipPopover = advancedDetails!.querySelector('[data-slot="infotip-popover"]')
       expect(infoTipPopover?.textContent).toContain("/minh-bach#kiem-chung-ho-so")
-      expect(infoTipPopover?.textContent).toContain("shasum -a 256 -c MANIFEST.txt")
+      expect(container.textContent).not.toContain("shasum -a 256 -c MANIFEST.txt")
 
       act(() => {
         printBtn.click()

@@ -5,7 +5,15 @@ import { useEffect, useRef, useState } from "react"
 
 import { Button, buttonClass } from "@/components/ui/Button"
 import { InfoTip } from "@/components/ui/InfoTip"
-import { CheckIcon, CodeIcon, DownloadIcon, LedgerIcon, LinkIcon, PrinterIcon } from "@/components/ui/icons"
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  CodeIcon,
+  DownloadIcon,
+  LedgerIcon,
+  LinkIcon,
+  PrinterIcon,
+} from "@/components/ui/icons"
 import { DECREE_93_SCHEMA_VERSION } from "@/lib/decree-93-report"
 
 export interface ReportToolbarProps {
@@ -172,7 +180,7 @@ export function ReportToolbar({
   }
 
   return (
-    <div className="space-y-2 print:hidden" data-report-toolbar>
+    <div className="space-y-3 print:hidden" data-report-toolbar>
       <div
         role="group"
         aria-label="Công cụ xuất và đối chiếu báo cáo Nghị định 93"
@@ -187,49 +195,7 @@ export function ReportToolbar({
           onClick={handlePrint}
         >
           <PrinterIcon aria-hidden />
-          <span>In / Lưu báo cáo PDF (A4)</span>
-        </Button>
-
-        <span className="inline-flex items-center gap-2 print:hidden">
-          <a
-            href={dossierZipUrl}
-            download={dossierZipFilename ?? true}
-            data-report-action="dossier-zip"
-            className={buttonClass({ variant: "secondary", size: "sm", className: "min-h-11 print:hidden" })}
-          >
-            <DownloadIcon aria-hidden />
-            <span>Tải trọn bộ hồ sơ (.zip + SHA-256)</span>
-          </a>
-          <InfoTip
-            id="report-dossier-zip-info"
-            label="Giải thích gói hồ sơ Nghị định 93 (.zip) và mã kiểm chứng SHA-256"
-          >
-            Gói .zip gồm báo cáo JSON, Markdown, sao kê CSV, phân bổ giải ngân và tệp MANIFEST.txt chứa mã băm SHA-256.
-            Tự kiểm chứng nguyên vẹn cục bộ tại /minh-bach#kiem-chung-ho-so hoặc chạy lệnh shasum -a 256 -c
-            MANIFEST.txt.
-          </InfoTip>
-        </span>
-
-        <a
-          href={csvDownloadUrl}
-          download={csvFilename}
-          data-report-action="csv"
-          className={buttonClass({ variant: "secondary", size: "sm", className: "min-h-11" })}
-        >
-          <DownloadIcon aria-hidden />
-          <span>Tải CSV sao kê</span>
-        </a>
-
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          className="min-h-11"
-          data-report-action="json"
-          onClick={handleDownloadJson}
-        >
-          <CodeIcon aria-hidden />
-          <span>Tải tóm tắt JSON (NĐ 93)</span>
+          <span>In / Lưu PDF</span>
         </Button>
 
         <Button
@@ -243,7 +209,7 @@ export function ReportToolbar({
           onClick={() => void handleCopyLink()}
         >
           {copyState === "copied" ? <CheckIcon aria-hidden /> : <LinkIcon aria-hidden />}
-          <span>{copyState === "copied" ? "Đã sao chép liên kết" : "Sao chép liên kết đối chiếu"}</span>
+          <span>{copyState === "copied" ? "Đã sao chép liên kết" : "Sao chép liên kết"}</span>
         </Button>
 
         <Link
@@ -255,6 +221,63 @@ export function ReportToolbar({
           <span>Xem sao kê gốc</span>
         </Link>
       </div>
+
+      <details data-report-advanced-exports className="group rounded-md bg-surface print:hidden">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-medium text-fg [&::-webkit-details-marker]:hidden">
+          <span>Tải dữ liệu kiểm chứng nâng cao (CSV, JSON, .zip)</span>
+          <ChevronDownIcon
+            width={18}
+            height={18}
+            className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+          />
+        </summary>
+
+        <div className="border-t border-border px-3 pt-3 pb-3">
+          <div role="group" aria-label="Tải dữ liệu kiểm chứng nâng cao" className="flex flex-wrap items-center gap-2">
+            <a
+              href={csvDownloadUrl}
+              download={csvFilename}
+              data-report-action="csv"
+              className={buttonClass({ variant: "secondary", size: "sm", className: "min-h-11" })}
+            >
+              <DownloadIcon aria-hidden />
+              <span>Tải CSV sao kê</span>
+            </a>
+
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="min-h-11"
+              data-report-action="json"
+              onClick={handleDownloadJson}
+            >
+              <CodeIcon aria-hidden />
+              <span>Tải tóm tắt JSON</span>
+            </Button>
+
+            <span className="inline-flex items-center gap-2 print:hidden">
+              <a
+                href={dossierZipUrl}
+                download={dossierZipFilename ?? true}
+                data-report-action="dossier-zip"
+                className={buttonClass({ variant: "secondary", size: "sm", className: "min-h-11 print:hidden" })}
+              >
+                <DownloadIcon aria-hidden />
+                <span>Tải trọn bộ hồ sơ (.zip)</span>
+              </a>
+              <InfoTip
+                id="report-dossier-zip-info"
+                label="Giải thích gói hồ sơ đối chiếu (.zip) và mã kiểm chứng nguyên vẹn"
+              >
+                Gói .zip gồm bản tóm tắt JSON, bản chữ Markdown, sao kê CSV, phân bổ giải ngân và tệp mã kiểm chứng toàn
+                vẹn dữ liệu (SHA-256). Bạn có thể tự kiểm tra trực tiếp trên trình duyệt tại
+                /minh-bach#kiem-chung-ho-so.
+              </InfoTip>
+            </span>
+          </div>
+        </div>
+      </details>
 
       {/* Live region kept mounted outside the toolbar controls per modern-web-guidance. */}
       <p
