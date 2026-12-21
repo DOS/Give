@@ -42,7 +42,7 @@ describe("PrintCertificateButton (DOS/Give#902)", () => {
     })
 
     const printBtn = Array.from(container.querySelectorAll("button")).find((btn) =>
-      btn.textContent?.includes("In / Lưu chứng nhận PDF (A4)")
+      btn.textContent?.includes("In / Lưu PDF")
     )
     expect(printBtn).toBeTruthy()
 
@@ -72,7 +72,7 @@ describe("PrintCertificateButton (DOS/Give#902)", () => {
     })
 
     const copyBtn = Array.from(container.querySelectorAll("button")).find((btn) =>
-      btn.textContent?.includes("Sao chép đường dẫn xác thực")
+      btn.textContent?.includes("Sao chép liên kết")
     )
     expect(copyBtn).toBeTruthy()
 
@@ -82,7 +82,8 @@ describe("PrintCertificateButton (DOS/Give#902)", () => {
 
     expect(writeText).toHaveBeenCalledWith("https://give.vn/chien-dich/xay-truong/doi-ung")
     expect(copyBtn?.getAttribute("data-copy-state")).toBe("copied")
-    expect(container.querySelector('[role="status"]')?.textContent).toContain("Đã sao chép đường dẫn xác thực")
+    expect(copyBtn?.textContent).toContain("Đã sao chép liên kết")
+    expect(container.querySelector('[role="status"]')?.textContent).toContain("Đã sao chép liên kết xác thực")
   })
 
   it("upgrades unset or *.vercel.app serverOrigin to custom browser origin (e.g. beta.give.vn)", async () => {
@@ -143,7 +144,9 @@ describe("PrintCertificateButton (DOS/Give#902)", () => {
 
     const toolbar = container.querySelector("[data-csr-certificate-toolbar]")
     expect(toolbar?.getAttribute("class")).toContain("print:hidden")
-    expect(container.querySelector('a[href="/chien-dich/xay-truong/sao-ke"]')).not.toBeNull()
-    expect(container.querySelector('a[href="/chien-dich/xay-truong/bao-cao"]')).not.toBeNull()
+    const statementLink = container.querySelector('a[href="/chien-dich/xay-truong/sao-ke"]')
+    const reportLink = container.querySelector('a[href="/chien-dich/xay-truong/bao-cao"]')
+    expect(statementLink?.textContent).toContain("Xem sao kê")
+    expect(reportLink?.textContent).toContain("Hồ sơ minh bạch")
   })
 })

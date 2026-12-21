@@ -505,7 +505,7 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
 
       {/* Screen header (hidden in print to avoid duplicate masthead on Page 1) */}
       <header className="mt-6 space-y-3 border-b border-border pb-6 print:hidden">
-        <p className="text-sm font-semibold text-muted">Give · Chứng nhận minh bạch tài trợ doanh nghiệp</p>
+        <p className="text-sm font-semibold text-muted">Give · Chứng nhận tài trợ đối ứng</p>
 
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={certificateBadge.tone}>{certificateBadge.label}</Badge>
@@ -516,10 +516,64 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
         <h1 className="text-h1-phone tracking-tight sm:text-h1">{certificateHeading}</h1>
         <p className="text-h2 text-fg">{safeTitle}</p>
         <p className="max-w-[68ch] text-sm text-muted">
-          Tách bạch rõ giữa hạn mức cam kết, khoản đối ứng tạm tính theo đóng góp cộng đồng và số tiền thực chuyển đã
-          được đối soát trên sao kê ngân hàng công khai.
+          Tách bạch tiền thực chuyển đã đối soát sao kê với cam kết đang đối ứng của doanh nghiệp.
         </p>
       </header>
+
+      {/* Screen-only 3-second CSR Impact Summary strip directly under header, above Section 1 */}
+      <section aria-label="Tóm tắt tác động tài trợ đối ứng" data-csr-impact-summary className="mt-6 print:hidden">
+        <dl className="grid gap-3 sm:grid-cols-3">
+          <div data-csr-summary-verified className="min-w-0 rounded-md bg-primary-soft/60 p-4">
+            <dt className="flex items-center gap-1.5 text-sm font-medium text-fg">
+              <span>Thực chuyển đã đối soát</span>
+              <InfoTip label="Giải thích số tiền thực chuyển đã đối soát sao kê">
+                Số tiền doanh nghiệp đã chuyển thực tế vào tài khoản nhận của chiến dịch và khớp giao dịch trên sao kê
+                ngân hàng công khai.
+              </InfoTip>
+            </dt>
+            <dd
+              className={clsx(
+                "mt-1 text-h2 font-bold tabular-nums",
+                verifiedSettledVnd > 0n ? "text-primary" : "text-fg"
+              )}
+            >
+              {formatVndBigInt(verifiedSettledVnd)}
+            </dd>
+            <dd className="mt-1 text-sm text-muted tabular-nums">
+              {settledCount > 0
+                ? `${COUNT.format(settledCount)}/${COUNT.format(rows.length)} đợt đã ghi sổ ngân hàng`
+                : "Chưa có đợt nào về tài khoản"}
+            </dd>
+          </div>
+
+          <div data-csr-summary-pending className="min-w-0 rounded-md bg-surface p-4">
+            <dt className="flex items-center gap-1.5 text-sm font-medium text-muted">
+              <span>Cam kết đang đối ứng</span>
+              <InfoTip label="Giải thích khoản cam kết đang đối ứng tạm tính">
+                Khoản đối ứng tạm tính theo đóng góp hợp lệ ở các đợt đang mở hoặc chờ doanh nghiệp chuyển khoản; chưa
+                cộng vào tiền thực nhận.
+              </InfoTip>
+            </dt>
+            <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">{formatVndBigInt(pendingCommitmentVnd)}</dd>
+            <dd className="mt-1 text-sm text-muted tabular-nums">
+              {buildPendingSubtext(openAccruingCount, awaitingTransferCount)}
+            </dd>
+          </div>
+
+          <div data-csr-summary-cap className="min-w-0 rounded-md bg-surface p-4">
+            <dt className="flex items-center gap-1.5 text-sm font-medium text-muted">
+              <span>Tổng hạn mức</span>
+              <InfoTip label="Giải thích tổng hạn mức cam kết tài trợ đối ứng">
+                Mức trần tối đa mà doanh nghiệp cam kết tài trợ đối ứng trên toàn bộ các đợt công khai của chiến dịch.
+              </InfoTip>
+            </dt>
+            <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">{formatVndBigInt(totalCapVnd)}</dd>
+            <dd className="mt-1 text-sm text-muted tabular-nums">
+              Trên {COUNT.format(rows.length)} đợt tài trợ công khai
+            </dd>
+          </div>
+        </dl>
+      </section>
 
       {/* Honest interim / pending settlement notice whenever any round is not yet bank-reconciled */}
       {pendingCount > 0 && (
@@ -531,10 +585,22 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
             settledCount === 0 ? "bg-warning-soft" : "bg-surface"
           )}
         >
-          <p className={clsx("font-semibold", settledCount === 0 ? "text-warning" : "text-fg")}>
-            {buildInterimNoticeTitle(settledCount, openAccruingCount, awaitingTransferCount)}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <p className={clsx("font-semibold", settledCount === 0 ? "text-warning" : "text-fg")}>
+              {buildInterimNoticeTitle(settledCount, openAccruingCount, awaitingTransferCount)}
+            </p>
+            <InfoTip label="Giải thích vì sao khoản đối ứng tạm tính được tách riêng">
+              {settledCount === 0
+                ? "Các đợt tài trợ đối ứng dưới đây đang mở nhận đóng góp hoặc chờ doanh nghiệp chuyển khoản, nên số tiền thực chuyển đã đối soát sao kê hiện là 0 ₫. Số liệu chính thức sẽ cập nhật ngay khi giao dịch được ghi sổ trên sao kê công khai."
+                : "Chỉ những đợt đã đối soát sao kê ngân hàng mới được tính vào mục Thực chuyển đã đối soát. Các khoản cam kết đang mở hoặc chờ chuyển khoản được hiển thị tách biệt và chưa cộng vào tiền thực nhận."}
+            </InfoTip>
+          </div>
+          <p className="mt-1 max-w-[68ch] text-muted print:hidden">
+            {settledCount === 0
+              ? "Thực chuyển đã đối soát hiện là 0 ₫; số liệu cập nhật ngay khi tiền vào sao kê công khai."
+              : "Khoản đang mở hoặc chờ chuyển khoản được tách riêng, chưa cộng vào tiền thực nhận."}
           </p>
-          <p className="mt-1 max-w-[68ch] text-muted">
+          <p className="mt-1 hidden max-w-[68ch] text-muted print:block">
             {settledCount === 0
               ? "Các đợt tài trợ đối ứng dưới đây đang mở nhận đóng góp hoặc chờ doanh nghiệp chuyển khoản, nên số tiền thực chuyển đã đối soát sao kê hiện là 0 ₫. Số liệu chính thức sẽ cập nhật ngay khi giao dịch được ghi sổ trên sao kê công khai."
               : "Chỉ những đợt đã đối soát sao kê ngân hàng mới được tính vào mục Thực chuyển đã đối soát. Các khoản cam kết đang mở hoặc chờ chuyển khoản được hiển thị tách biệt và chưa cộng vào tiền thực nhận."}
@@ -654,8 +720,7 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
                 </InfoTip>
               </div>
               <p className="mt-1 max-w-[68ch] text-sm text-muted">
-                Tính chính xác đến từng đồng Việt Nam (VND), tách bạch tuyệt đối giữa tiền đã vào sổ cái ngân hàng và
-                cam kết đang mở hoặc chờ chuyển khoản.
+                Tính chính xác đến từng đồng (VND), tách riêng tiền đã ghi sổ ngân hàng và cam kết đang đối ứng.
               </p>
             </div>
           </div>
@@ -717,10 +782,23 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
             </div>
           </dl>
 
-          <p
+          <div
             role="note"
             data-csr-accounting-note
-            className="mt-4 rounded-md bg-surface p-3 text-sm text-muted [print-color-adjust:exact]"
+            className="mt-4 flex flex-wrap items-center gap-1.5 rounded-md bg-surface p-3 text-sm text-muted print:hidden"
+          >
+            <span>
+              Give không giữ tiền · khoản đối ứng đã đối soát ghi sổ riêng, không cộng trùng vào tiền cộng đồng.
+            </span>
+            <InfoTip label="Giải thích nguyên tắc hạch toán khoản tài trợ đối ứng trên sao kê">
+              Give không giữ tiền: các khoản tài trợ đối ứng đã đối soát được hạch toán trực tiếp trong sao kê công khai
+              của tài khoản nhận (mục &ldquo;Khoản tiền vào không phải ủng hộ&rdquo;) và không cộng trùng vào tổng tiền
+              ủng hộ cộng đồng.
+            </InfoTip>
+          </div>
+          <p
+            role="note"
+            className="mt-4 hidden rounded-md bg-surface p-3 text-sm text-muted [print-color-adjust:exact] print:block"
           >
             Give không giữ tiền: các khoản tài trợ đối ứng đã đối soát được hạch toán trực tiếp trong sao kê công khai
             của tài khoản nhận (mục &ldquo;Khoản tiền vào không phải ủng hộ&rdquo;) và không cộng trùng vào tổng tiền
@@ -871,23 +949,46 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
           className="decree93-keep-together rounded-md border border-border bg-surface p-4 [print-color-adjust:exact] sm:p-6 print:p-4"
         >
           <h2 id="csr-privacy-heading" className="text-h3">
-            4. Nguyên tắc đối chiếu độc lập &amp; bảo vệ dữ liệu cá nhân
+            4. Nguyên tắc đối chiếu &amp; bảo vệ dữ liệu
           </h2>
-          <p className="mt-2 max-w-[68ch] text-sm text-fg">
+
+          {/* Scannable screen summary with full accounting & Decree 13 details in InfoTip */}
+          <div className="mt-2 space-y-2 text-sm print:hidden">
+            <div className="flex flex-wrap items-center gap-1.5 text-fg">
+              <span>
+                Số liệu tổng hợp tự động từ dữ liệu tài trợ đối ứng và sao kê công khai · không thay thế hóa đơn tài
+                chính hay chứng từ thuế.
+              </span>
+              <InfoTip label="Giải thích phạm vi pháp lý và nguyên tắc đối chiếu độc lập">
+                Chứng nhận này tổng hợp tự động từ dữ liệu tài trợ đối ứng và sao kê công khai của tài khoản nhận chiến
+                dịch trên Give.vn. Give không giữ tiền, không phải đơn vị kiểm toán độc lập và chứng nhận này không thay
+                thế hóa đơn tài chính hay xác nhận khấu trừ thuế của cơ quan nhà nước.
+              </InfoTip>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-muted">
+              <span>Không hiển thị dữ liệu cá nhân người ủng hộ (Nghị định 13/2023/NĐ-CP).</span>
+              <InfoTip label="Giải thích quy định bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP">
+                {DECREE_93_PRIVACY_NOTICE}
+              </InfoTip>
+            </div>
+          </div>
+
+          {/* Full legal & Decree 13 text preserved on A4 print */}
+          <p className="mt-2 hidden max-w-[68ch] text-sm text-fg print:block">
             Chứng nhận này tổng hợp tự động từ dữ liệu tài trợ đối ứng và sao kê công khai của tài khoản nhận chiến dịch
             trên Give.vn. Give không giữ tiền, không phải đơn vị kiểm toán độc lập và chứng nhận này không thay thế hóa
             đơn tài chính hay xác nhận khấu trừ thuế của cơ quan nhà nước.
           </p>
-          <p className="mt-2 max-w-[68ch] text-sm text-muted" data-csr-decree13-notice>
+          <p className="mt-2 hidden max-w-[68ch] text-sm text-muted print:block" data-csr-decree13-notice>
             {DECREE_93_PRIVACY_NOTICE}
           </p>
 
           <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm print:hidden">
             <Link href={statementPath} className="inline-flex min-h-11 items-center link">
-              Đối chiếu từng giao dịch trên sao kê công khai →
+              Xem sao kê công khai →
             </Link>
             <Link href={reportPath} className="inline-flex min-h-11 items-center link">
-              Xem Hồ sơ minh bạch Nghị định 93/2021 →
+              Xem hồ sơ minh bạch →
             </Link>
           </div>
         </section>

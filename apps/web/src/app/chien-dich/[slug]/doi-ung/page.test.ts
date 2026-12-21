@@ -676,4 +676,79 @@ describe("CsrImpactCertificatePage money honesty, QR verification & A4 print hyg
       doc.querySelector('[data-csr-sponsor-row="mix-reconciled-fulfilled"] [data-csr-row-settled="true"]')?.textContent
     ).toContain("22.000.000 ₫")
   })
+
+  it("renders 3-second CSR Impact Summary strip above Section 1 with BigInt parity and InfoTip progressive disclosure (DOS/Give#1107)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    const html = renderToStaticMarkup(await CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) }))
+    const normalizedHtml = html.replace(/\u00a0/g, " ")
+    const doc = parseDoc(normalizedHtml)
+
+    // Summary strip is screen-only (print:hidden) and positioned after <header> and before Section 1
+    const summaryStrip = doc.querySelector("[data-csr-impact-summary]")
+    expect(summaryStrip).not.toBeNull()
+    expect(summaryStrip?.getAttribute("class")).toContain("print:hidden")
+
+    const headerIdx = normalizedHtml.indexOf("<header")
+    const summaryIdx = normalizedHtml.indexOf("data-csr-impact-summary")
+    const section1Idx = normalizedHtml.indexOf('id="csr-identity-heading"')
+    expect(headerIdx).toBeGreaterThan(-1)
+    expect(summaryIdx).toBeGreaterThan(headerIdx)
+    expect(section1Idx).toBeGreaterThan(summaryIdx)
+
+    // 3 exact plain-Vietnamese metric labels + exact BigInt totals (never conflating 22M + 18M = 40M)
+    const verifiedSummary = doc.querySelector("[data-csr-summary-verified]")
+    expect(verifiedSummary?.textContent).toContain("Thực chuyển đã đối soát")
+    expect(verifiedSummary?.textContent).toContain("22.000.000 ₫")
+    expect(verifiedSummary?.textContent).not.toContain("40.000.000 ₫")
+    expect(verifiedSummary?.textContent).toContain("1/2 đợt đã ghi sổ ngân hàng")
+
+    const pendingSummary = doc.querySelector("[data-csr-summary-pending]")
+    expect(pendingSummary?.textContent).toContain("Cam kết đang đối ứng")
+    expect(pendingSummary?.textContent).toContain("18.000.000 ₫")
+    expect(pendingSummary?.textContent).toContain("1 đợt đã chốt · chờ doanh nghiệp chuyển khoản")
+
+    const capSummary = doc.querySelector("[data-csr-summary-cap]")
+    expect(capSummary?.textContent).toContain("Tổng hạn mức")
+    expect(capSummary?.textContent).toContain("65.000.000 ₫")
+
+    // Accounting note & Section 4 Decree 13 details use InfoTip on screen while preserving full print text
+    const accountingNote = doc.querySelector("[data-csr-accounting-note]")
+    expect(accountingNote?.querySelector('[data-slot="infotip-trigger"]')).not.toBeNull()
+    const privacySection = doc.querySelector("[data-csr-privacy-section]")
+    expect(privacySection?.querySelectorAll('[data-slot="infotip-trigger"]').length).toBeGreaterThanOrEqual(2)
+    const decree13PrintNotice = doc.querySelector("[data-csr-decree13-notice]")
+    expect(decree13PrintNotice?.getAttribute("class")).toContain("print:block")
+    expect(decree13PrintNotice?.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+
+    // HTML validity: never nest InfoTip (which contains a <div>) inside a <p>
+    expect(doc.querySelectorAll('p [data-slot="infotip"]')).toHaveLength(0)
+
+    // Zero raw Tailwind palette classes
+    expect(normalizedHtml).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|amber|red|blue)-/
+    )
+  })
+
+  it("shows honest 0 ₫ and Chứng nhận tạm tính in the 3-second summary strip when settledCount === 0 (DOS/Give#1107)", async () => {
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return { data: [defaultSponsorMatches()[1]] }
+      }
+      return baseHandler(call)
+    }
+
+    const html = renderToStaticMarkup(await CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) }))
+    const normalizedHtml = html.replace(/\u00a0/g, " ")
+    const doc = parseDoc(normalizedHtml)
+
+    const verifiedSummary = doc.querySelector("[data-csr-summary-verified]")
+    expect(verifiedSummary?.textContent).toContain("0 ₫")
+    expect(verifiedSummary?.textContent).toContain("Chưa có đợt nào về tài khoản")
+    expect(doc.querySelector("[data-csr-summary-pending]")?.textContent).toContain("18.000.000 ₫")
+    expect(doc.querySelector("[data-csr-summary-cap]")?.textContent).toContain("40.000.000 ₫")
+    expect(doc.querySelector("[data-csr-interim-notice]")?.textContent).toContain(
+      "Chứng nhận tạm tính — chưa có khoản đối ứng nào về tài khoản nhận"
+    )
+  })
 })

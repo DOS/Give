@@ -105,7 +105,7 @@ export function PrintCertificateButton({
 
     try {
       await navigator.clipboard.writeText(shareUrl)
-      announce("Đã sao chép đường dẫn xác thực chứng nhận tài trợ đối ứng.", "success", "copied")
+      announce("Đã sao chép liên kết xác thực chứng nhận tài trợ đối ứng.", "success", "copied")
     } catch {
       announce("Không thể sao chép tự động. Hãy sao chép đường dẫn trên thanh địa chỉ.", "warning", "failed")
     }
@@ -120,7 +120,7 @@ export function PrintCertificateButton({
       >
         <Button type="button" variant="primary" size="sm" className="min-h-11" onClick={handlePrint}>
           <PrinterIcon />
-          <span>In / Lưu chứng nhận PDF (A4)</span>
+          <span>In / Lưu PDF</span>
         </Button>
 
         <Button
@@ -132,16 +132,16 @@ export function PrintCertificateButton({
           onClick={() => void handleCopyLink()}
         >
           {copyState === "copied" ? <CheckIcon /> : <LinkIcon />}
-          <span>{copyState === "copied" ? "Đã sao chép đường dẫn" : "Sao chép đường dẫn xác thực"}</span>
+          <span>{copyState === "copied" ? "Đã sao chép liên kết" : "Sao chép liên kết"}</span>
         </Button>
 
         <Link href={statementPath} className={buttonClass({ variant: "secondary", size: "sm", className: "min-h-11" })}>
           <LedgerIcon />
-          <span>Mở sao kê gốc</span>
+          <span>Xem sao kê</span>
         </Link>
 
         <Link href={reportPath} className={buttonClass({ variant: "secondary", size: "sm", className: "min-h-11" })}>
-          <span>Hồ sơ Nghị định 93</span>
+          <span>Hồ sơ minh bạch</span>
         </Link>
       </div>
 
