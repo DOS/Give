@@ -149,7 +149,7 @@ export default async function BatchPage({
         }
       />
 
-      <BatchOutcomeCard batch={batch} kpis={kpis} filters={filters} staff={staff} />
+      <BatchOutcomeCard batch={batch} kpis={kpis} staff={staff} />
 
       <BatchKpiStrip batchId={batch.id} kpis={kpis} filters={filters} />
 
@@ -437,16 +437,14 @@ export default async function BatchPage({
 function BatchOutcomeCard({
   batch,
   kpis,
-  filters,
   staff,
 }: {
   batch: { id: string; imported_at: string | null }
   kpis: BatchKpiSummary
-  filters: BatchInspectorFilters
   staff: boolean
 }) {
   if (kpis.ambiguousCount > 0) {
-    const ambiguousHref = `${batchInspectorHref(batch.id, { status: "ambiguous", direction: filters.direction })}#rows-heading`
+    const ambiguousHref = `${batchInspectorHref(batch.id, { status: "ambiguous", direction: "all" })}#rows-heading`
     return (
       <Callout tone="warning" title="Chờ đội ngũ Give đối chiếu" data-batch-outcome-card="waiting">
         <p className="tabular-nums">
@@ -478,8 +476,10 @@ function BatchOutcomeCard({
     return (
       <Callout tone="neutral" title="Đang xử lý nhập sổ cái" data-batch-outcome-card="processing">
         <p className="tabular-nums">
-          Hệ thống đang xử lý {COUNT.format(pendingCount)} dòng trong file sao kê này. Bước tiếp theo: Tải lại trang sau
-          ít phút để xem kết quả đầy đủ.
+          {pendingCount > 0
+            ? `Hệ thống đang xử lý ${COUNT.format(pendingCount)} dòng trong file sao kê này.`
+            : "Hệ thống đang xử lý file sao kê này."}{" "}
+          Bước tiếp theo: Tải lại trang sau ít phút để xem kết quả đầy đủ.
         </p>
       </Callout>
     )
@@ -508,8 +508,8 @@ function BatchOutcomeCard({
           {skippedParts.length > 0 ? ` (${skippedParts.join(", ")}).` : "."}
         </p>
         <p className="text-sm text-muted">
-          Bước tiếp theo: Khoản có mã GV… đã tự động khớp; nếu có khoản chưa có mã, hãy vào trang quản lý chiến dịch để
-          khớp tay.
+          Bước tiếp theo: Khoản có mã GV… sẽ được tự động khớp theo mã đối chiếu; nếu có khoản chưa có mã, hãy vào trang
+          quản lý chiến dịch để khớp tay.
         </p>
       </Callout>
     )

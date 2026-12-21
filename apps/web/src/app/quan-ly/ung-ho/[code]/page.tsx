@@ -290,13 +290,13 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
               chuyển khoản bạn đã nhận trước đó.
             </p>
             {campaign.payments_stopped_note && <p className="whitespace-pre-line">{campaign.payments_stopped_note}</p>}
-            <p className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span>Give sẽ báo khi yêu cầu thanh toán được mở lại.</span>
               <InfoTip label="Quy định gia hạn thanh toán khi tạm dừng" variant="help">
                 Thời gian tạm dừng không tính vào hạn thanh toán: cam kết không hết hiệu lực trong lúc tạm dừng, và khi
                 mở lại, hạn được lùi thêm đúng số ngày đã tạm dừng.
               </InfoTip>
-            </p>
+            </div>
           </Note>
         )
       } else if (view === "unavailable") {
@@ -309,12 +309,12 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
       } else if (view === "closed" || !payment) {
         body = (
           <Note tone="amber">
-            <p className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span>Đã quá hạn thanh toán của cam kết này. Đừng chuyển thêm tiền.</span>
               <InfoTip label="Nếu bạn đã chuyển khoản trước khi quá hạn" variant="info">
                 Nếu bạn đã chuyển khoản trước đó, Give vẫn ghi nhận khi đối soát được khoản này.
               </InfoTip>
-            </p>
+            </div>
           </Note>
         )
       } else if (view === "nothing_due") {
@@ -362,7 +362,7 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
                     refunded > 0 ? ` và đã hoàn lại ${formatVnd(refunded)}` : ""
                   }.`}
               </p>
-              <p className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span>
                   {hasRealtimeReconcile
                     ? "Khoản chuyển đúng mã đối chiếu được xác nhận tự động dưới 60 giây — nếu bạn đã chuyển khoản, đừng chuyển lại."
@@ -372,7 +372,7 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
                   Quá hạn mà chưa chuyển đủ, cam kết sẽ hết hiệu lực và suất quà được nhả; phần bạn đã chuyển (nếu có)
                   sẽ được người tạo dự án hoàn lại.
                 </InfoTip>
-              </p>
+              </div>
             </Note>
             <TransferDetails
               svg={svg}
@@ -409,7 +409,7 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
         <Note tone="green">
           <p>Bạn đã thanh toán đủ {formatVnd(pledge.intended_amount)}. Cảm ơn bạn đã đồng hành cùng dự án.</p>
           {isOverpaidRefundPending && (
-            <p className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span>
                 <span className="font-semibold">Theo dõi hoàn tiền thừa:</span> Give ghi nhận bạn đã chuyển{" "}
                 {formatVnd(pledge.received_amount)}
@@ -420,7 +420,7 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
                 Người tạo dự án có trách nhiệm hoàn lại phần tiền bạn chuyển vượt mức cam kết. Trang dự án công khai
                 khoản hoàn còn nợ cho tới khi hoàn xong.
               </InfoTip>
-            </p>
+            </div>
           )}
           {pledge.reward_tier_id && (
             <p>
@@ -444,7 +444,7 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
             Theo dõi hoàn tiền: cần hoàn lại {balance ? formatVnd(balance.refund_owed_amount) : "số tiền bạn đã chuyển"}
             {pledge.refund_due_at ? ` trước ${formatDateTime(pledge.refund_due_at)}` : ""}
           </p>
-          <p className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span>
               Cam kết đã hết hiệu lực
               {refunded > 0 ? ` · Đã hoàn ${formatVnd(refunded)}, số trên là phần còn lại.` : "."}
@@ -453,7 +453,7 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
               Cam kết hết hiệu lực do chưa được thanh toán đủ trước hạn hoặc tiền đến sau khi cam kết đã hết hiệu lực.
               Trang dự án công khai số tiền hoàn còn nợ cho tới khi người tạo dự án hoàn xong.
             </InfoTip>
-          </p>
+          </div>
         </Note>
       )
       break
@@ -480,13 +480,27 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
 
   const receiptContainerPrintClass = hasReceipt ? " print:p-0" : ""
   const receiptChromePrintClass = hasReceipt ? " print:hidden" : ""
-  const receiptGridPrintClass = hasReceipt ? " print:mt-0 print:block print:space-y-0" : " print:block print:space-y-6"
+  const receiptGridPrintClass = hasReceipt
+    ? " print:mt-0 print:block print:space-y-0"
+    : " print:flex print:flex-col print:gap-6"
   const receiptMainPrintClass = hasReceipt ? " print:w-full print:space-y-0" : " print:w-full"
+
+  const pledgeAsidePrintClass = [
+    !hasReceipt && hasUrgentAction ? "print:order-first" : "",
+    receiptChromePrintClass.trim(),
+  ]
+    .filter(Boolean)
+    .join(" ")
 
   const pledgeAside = (
     <aside
       aria-label="Cam kết"
-      className={`min-w-0 lg:sticky lg:top-24 lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:self-start print:static${receiptChromePrintClass}`}
+      className={[
+        "min-w-0 lg:sticky lg:top-24 lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:self-start print:static",
+        pledgeAsidePrintClass,
+      ]
+        .filter(Boolean)
+        .join(" ")}
     >
       <dl className="grid gap-4 card p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-1">
         <div className="min-w-0">

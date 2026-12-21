@@ -876,6 +876,10 @@ describe("PledgePaymentPage UX Wave 7D action-first mobile order & InfoTip polic
     const html = await renderPage()
     assertMainBeforeAside(html, "Theo dõi hoàn tiền")
     expect(html).toContain("Lý do hoàn tiền và cách công khai trên trang dự án")
+    // InfoTip renders a <div> popover and must never be nested inside <p> (hydration safety).
+    const doc = new DOMParser().parseFromString(html, "text/html")
+    expect(doc.querySelectorAll('p [data-slot="infotip"]')).toHaveLength(0)
+    expect(doc.querySelector('aside[aria-label="Cam kết"]')?.className).toContain("print:order-first")
   })
 
   it("tucks overpayment policy note into InfoTip and prioritizes overpayment tracking above <aside>", async () => {
