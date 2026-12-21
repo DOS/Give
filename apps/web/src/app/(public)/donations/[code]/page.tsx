@@ -280,9 +280,29 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
         </h1>
       </header>
       <div className={`mt-8 flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:gap-x-6 ${receiptGridPrintClass}`}>
+        <div className="order-1 min-w-0 lg:col-span-8 lg:col-start-1 lg:row-start-1 print:w-full">
+          {isRealtimeReconciled && (
+            <div className="mb-3 print:hidden">
+              <RealtimeReconcileBadge showInfoTip />
+            </div>
+          )}
+          <DonationStatus
+            code={donation.reference_code}
+            initial={{ status: donation.status, received_amount: Number(donation.received_amount) }}
+            qrExpired={qrExpired}
+            qrMsLeft={expiresAt ? Math.max(0, expiresAt.getTime() - now.getTime()) : 0}
+            expiredNote={expiredNote}
+            thankYou={thankYou}
+            receipt={receipt}
+            isRealtimeReconciled={isRealtimeReconciled}
+            publicStatementHref={publicStatementHref}
+          >
+            {instructions}
+          </DonationStatus>
+        </div>
         <aside
           aria-label="Khoản ủng hộ"
-          className={`min-w-0 lg:sticky lg:top-24 lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:self-start print:static ${receiptChromePrintClass}`}
+          className={`order-2 min-w-0 lg:sticky lg:top-24 lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:self-start print:static ${receiptChromePrintClass}`}
         >
           <dl className="grid gap-4 card p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-1">
             <div className="min-w-0">
@@ -318,26 +338,6 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
             </div>
           )}
         </aside>
-        <div className="min-w-0 lg:col-span-8 lg:row-start-1 print:w-full">
-          {isRealtimeReconciled && (
-            <div className="mb-3 print:hidden">
-              <RealtimeReconcileBadge showInfoTip />
-            </div>
-          )}
-          <DonationStatus
-            code={donation.reference_code}
-            initial={{ status: donation.status, received_amount: Number(donation.received_amount) }}
-            qrExpired={qrExpired}
-            qrMsLeft={expiresAt ? Math.max(0, expiresAt.getTime() - now.getTime()) : 0}
-            expiredNote={expiredNote}
-            thankYou={thankYou}
-            receipt={receipt}
-            isRealtimeReconciled={isRealtimeReconciled}
-            publicStatementHref={publicStatementHref}
-          >
-            {instructions}
-          </DonationStatus>
-        </div>
       </div>
     </div>
   )

@@ -10,7 +10,7 @@ import {
   nextDonationPollDelayMs,
 } from "@/lib/contributions"
 
-import { DonationStatus } from "./DonationStatus"
+import { DonationStatus, MANUAL_CHECK_COOLDOWN_SECONDS } from "./DonationStatus"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -685,5 +685,340 @@ describe("DonationStatus Safe-Mode <60s guidance & public ledger verify link (DO
       expect(container.textContent).not.toContain("Xem trên sao kê công khai →")
       expect(container.querySelector("a")).toBeNull()
     }
+  })
+})
+
+describe("DonationStatus UX Wave 3A 3-step tracker & instant check button (DOS/Give#1049)", () => {
+  it("renders the 3-step progress tracker across awaiting, checking/reconciling, and received states, and omits it for terminal non-received statuses", async () => {
+    await act(async () => {
+      root.render(
+        createElement(
+          DonationStatus,
+          {
+            key: "awaiting",
+            code: "GVABCDEFG",
+            initial: { status: "awaiting_transfer", received_amount: 0 },
+            qrExpired: false,
+            qrMsLeft: 60_000,
+            expiredNote: createElement("p", null, "Expired"),
+          },
+          createElement("p", null, "QR instructions")
+        )
+      )
+    })
+
+    const stepsList = container.querySelector("ol[data-donation-progress-steps]")!
+    expect(stepsList).not.toBeNull()
+    expect(stepsList.textContent).toContain("Chờ chuyển khoản")
+    expect(stepsList.textContent).toContain("Đang đối chiếu sao kê")
+    expect(stepsList.textContent).toContain("Đã ghi nhận công khai")
+    expect(stepsList.querySelector('[data-step="awaiting_transfer"]')?.getAttribute("aria-current")).toBe("step")
+    expect(stepsList.querySelector('[data-step="reconciling"]')?.getAttribute("data-step-state")).toBe("upcoming")
+    expect(stepsList.querySelector('[data-step="recorded"]')?.getAttribute("data-step-state")).toBe("upcoming")
+
+    await act(async () => {
+      root.render(
+        createElement(
+          DonationStatus,
+          {
+            key: "received",
+            code: "GVABCDEFG",
+            initial: { status: "received", received_amount: 250_000 },
+            qrExpired: false,
+            qrMsLeft: 0,
+            expiredNote: createElement("p", null, "Expired"),
+            receipt: RECEIPT_CONTEXT,
+          },
+          createElement("p", null, "QR instructions")
+        )
+      )
+    })
+
+    const receivedSteps = container.querySelector("ol[data-donation-progress-steps]")!
+    expect(receivedSteps.className).toContain("print:hidden")
+    expect(receivedSteps.querySelector('[data-step="awaiting_transfer"]')?.getAttribute("data-step-state")).toBe(
+      "completed"
+    )
+    expect(receivedSteps.querySelector('[data-step="reconciling"]')?.getAttribute("data-step-state")).toBe("completed")
+    expect(receivedSteps.querySelector('[data-step="recorded"]')?.getAttribute("data-step-state")).toBe("completed")
+    expect(receivedSteps.querySelector('[data-step="recorded"]')?.getAttribute("aria-current")).toBe("step")
+    expect(container.querySelector("[data-manual-check-button]")).toBeNull()
+
+    for (const terminal of ["cancelled", "refunded"] as const) {
+      await act(async () => {
+        root.render(
+          createElement(
+            DonationStatus,
+            {
+              key: terminal,
+              code: "GVABCDEFG",
+              initial: { status: terminal, received_amount: 0 },
+              qrExpired: false,
+              qrMsLeft: 0,
+              expiredNote: createElement("p", null, "Expired"),
+            },
+            createElement("p", null, "QR instructions")
+          )
+        )
+      })
+      expect(container.querySelector("ol[data-donation-progress-steps]")).toBeNull()
+      expect(container.querySelector("[data-manual-check-button]")).toBeNull()
+    }
+  })
+
+  it("triggers immediate GET /api/donations/[code]/status on click, advances tracker to step 2, and enforces a 4s anti-spam cooldown", async () => {
+    vi.useFakeTimers()
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ status: "awaiting_transfer", received_amount: 0, confirmed_at: null }),
+    } as Response)
+
+    await act(async () => {
+      root.render(
+        createElement(
+          DonationStatus,
+          {
+            code: "GVABCDEFG",
+            initial: { status: "awaiting_transfer", received_amount: 0 },
+            qrExpired: false,
+            qrMsLeft: 600_000,
+            expiredNote: createElement("p", null, "Expired"),
+          },
+          createElement("p", null, "QR instructions")
+        )
+      )
+    })
+
+    const button = container.querySelector<HTMLButtonElement>("[data-manual-check-button]")!
+    expect(button).not.toBeNull()
+    expect(button.textContent).toBe("Tôi đã chuyển khoản — kiểm tra ngay")
+    expect(button.disabled).toBe(false)
+
+    // 1-tap instant check fires immediately before the 5s adaptive poll.
+    await act(async () => {
+      button.click()
+      await Promise.resolve()
+    })
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe("/api/donations/GVABCDEFG/status")
+    expect(fetchSpy.mock.calls[0]?.[1]).toMatchObject({
+      cache: "no-store",
+      credentials: "same-origin",
+    })
+
+    // Advances 3-step tracker to Step 2 (Đang đối chiếu sao kê) and shows clear inline feedback.
+    expect(container.querySelector('[data-step="awaiting_transfer"]')?.getAttribute("data-step-state")).toBe(
+      "completed"
+    )
+    expect(container.querySelector('[data-step="reconciling"]')?.getAttribute("aria-current")).toBe("step")
+    const feedback = container.querySelector("[data-manual-check-feedback]")!
+    expect(feedback.textContent).toContain("Đã kiểm tra vừa xong")
+    expect(feedback.textContent).toContain("đối chiếu sao kê")
+
+    // Cooldown disables the button for 4 seconds and ignores rapid repeat clicks.
+    expect(button.disabled).toBe(true)
+    expect(button.textContent).toBe(`Kiểm tra lại sau ${MANUAL_CHECK_COOLDOWN_SECONDS}s`)
+    await act(async () => {
+      button.click()
+      await Promise.resolve()
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000)
+    })
+    expect(button.disabled).toBe(true)
+    expect(button.textContent).toBe("Kiểm tra lại sau 2s")
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000)
+    })
+    expect(button.disabled).toBe(false)
+    expect(button.textContent).toBe("Tôi đã chuyển khoản — kiểm tra ngay")
+  })
+
+  it("shows <60s inline feedback in realtime mode and unlocks receipt + ThankYouCardButton immediately when manual check returns received", async () => {
+    vi.useFakeTimers()
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ status: "awaiting_transfer", received_amount: 0, confirmed_at: null }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status: "received",
+          received_amount: 250_000,
+          confirmed_at: "2026-12-21T07:20:00.000Z",
+        }),
+      } as Response)
+
+    await act(async () => {
+      root.render(
+        createElement(
+          DonationStatus,
+          {
+            code: "GVABCDEFG",
+            initial: { status: "awaiting_transfer", received_amount: 0 },
+            qrExpired: false,
+            qrMsLeft: 600_000,
+            expiredNote: createElement("p", null, "Expired"),
+            isRealtimeReconciled: true,
+            receipt: { ...RECEIPT_CONTEXT, issuedAt: null },
+            thankYou: {
+              kind: "donation",
+              campaignTitle: "Bữa trưa cho em",
+              campaignSlug: "nuoi-em",
+              campaignType: "give",
+              donorName: null,
+              isAnonymous: false,
+              createdAt: "2026-12-21T07:00:00.000Z",
+              origin: "https://give.vn",
+            },
+            publicStatementHref: "/chien-dich/nuoi-em/sao-ke?q=GVABCDEFG",
+          },
+          createElement("p", null, "QR instructions")
+        )
+      )
+    })
+
+    const button = container.querySelector<HTMLButtonElement>("[data-manual-check-button]")!
+    await act(async () => {
+      button.click()
+      await Promise.resolve()
+    })
+    expect(container.querySelector("[data-manual-check-feedback]")?.textContent).toContain("<60 giây")
+
+    // Advance past the 4s cooldown (still before 5s automatic poll) and click again -> immediately transitions to received.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(MANUAL_CHECK_COOLDOWN_SECONDS * 1_000)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      button.click()
+      await Promise.resolve()
+    })
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(container.querySelector("[data-manual-check-button]")).toBeNull()
+    expect(container.querySelector("article[data-verified-receipt]")).not.toBeNull()
+    expect(container.textContent).toContain("Tải thẻ “Tôi đã chung tay”")
+    expect(container.textContent).toContain("Xem trên sao kê công khai →")
+  })
+
+  it("handles network failures with danger feedback + cooldown, and handles 401/404 by hiding the check button", async () => {
+    vi.useFakeTimers()
+    vi.spyOn(globalThis, "fetch")
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ ok: false, status: 401 } as Response)
+
+    await act(async () => {
+      root.render(
+        createElement(
+          DonationStatus,
+          {
+            code: "GVABCDEFG",
+            initial: { status: "awaiting_transfer", received_amount: 0 },
+            qrExpired: false,
+            qrMsLeft: 600_000,
+            expiredNote: createElement("p", null, "Expired"),
+          },
+          createElement("p", null, "QR instructions")
+        )
+      )
+    })
+
+    const button = container.querySelector<HTMLButtonElement>("[data-manual-check-button]")!
+    await act(async () => {
+      button.click()
+      await Promise.resolve()
+    })
+
+    const feedback = container.querySelector("[data-manual-check-feedback]")!
+    expect(feedback.textContent).toContain("Chưa kết nối được máy chủ")
+    expect(feedback.className).toContain("text-danger")
+    expect(button.disabled).toBe(true)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(MANUAL_CHECK_COOLDOWN_SECONDS * 1_000)
+    })
+
+    await act(async () => {
+      button.click()
+      await Promise.resolve()
+    })
+    expect(container.querySelector("[data-manual-check-button]")).toBeNull()
+    expect(container.textContent).toContain("Phiên đăng nhập đã hết")
+  })
+
+  it("blocks duplicate in-flight clicks and prevents a stale awaiting response from regressing a received state", async () => {
+    vi.useFakeTimers()
+    let resolveManual!: (res: Response) => void
+    let callNum = 0
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(() => {
+      callNum += 1
+      if (callNum === 1) {
+        return new Promise<Response>((resolve) => {
+          resolveManual = resolve
+        })
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({ status: "received", received_amount: 250_000, confirmed_at: "2026-12-21T07:25:00.000Z" }),
+      } as Response)
+    })
+
+    await act(async () => {
+      root.render(
+        createElement(
+          DonationStatus,
+          {
+            code: "GVABCDEFG",
+            initial: { status: "awaiting_transfer", received_amount: 0 },
+            qrExpired: false,
+            qrMsLeft: 600_000,
+            expiredNote: createElement("p", null, "Expired"),
+            receipt: { ...RECEIPT_CONTEXT, issuedAt: null },
+          },
+          createElement("p", null, "QR instructions")
+        )
+      )
+    })
+
+    const button = container.querySelector<HTMLButtonElement>("[data-manual-check-button]")!
+    // Click twice rapidly while first manual request is still in-flight -> only 1 manual fetch.
+    await act(async () => {
+      button.click()
+      button.click()
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(button.disabled).toBe(true)
+    expect(button.textContent).toBe("Đang kiểm tra trạng thái...")
+
+    // Background poll fires at 5s and marks donation received.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(container.querySelector("article[data-verified-receipt]")).not.toBeNull()
+
+    // Stale manual response resolves late with awaiting_transfer -> must NOT regress received state!
+    await act(async () => {
+      resolveManual({
+        ok: true,
+        status: 200,
+        json: async () => ({ status: "awaiting_transfer", received_amount: 0, confirmed_at: null }),
+      } as Response)
+      await Promise.resolve()
+    })
+    expect(container.querySelector("article[data-verified-receipt]")).not.toBeNull()
+    expect(container.querySelector('[role="status"]')?.textContent).toContain("Đã nhận khoản ủng hộ của bạn")
   })
 })

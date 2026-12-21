@@ -2422,7 +2422,7 @@ describe("EditCampaignPage 4-stage readiness, live VietQR donor preview & InfoTi
       account_name: "NGUYEN VAN A",
     })
     expect(valid.svg).toContain("<svg")
-    expect(valid.bankLabelText).toBe("MBBank (BIN 970422)")
+    expect(valid.bankLabelText).toBe("MBBank")
     expect(valid.accountNumber).toBe("0123456789")
     expect(valid.accountName).toBe("NGUYEN VAN A")
     expect(valid.sampleAmountVnd).toBe(SAMPLE_VIETQR_AMOUNT_VND)
@@ -2461,7 +2461,7 @@ describe("EditCampaignPage 4-stage readiness, live VietQR donor preview & InfoTi
     expect(preview).not.toBeNull()
     expect(preview?.textContent).toContain("Xem trước nhà hảo tâm · Mã minh hoạ")
     expect(preview?.querySelector("[data-vietqr-preview-qr] svg")).not.toBeNull()
-    expect(preview?.querySelector("[data-vietqr-preview-bank]")?.textContent).toBe("Vietcombank (BIN 970436)")
+    expect(preview?.querySelector("[data-vietqr-preview-bank]")?.textContent).toBe("Vietcombank")
     expect(preview?.querySelector("[data-vietqr-preview-account-number]")?.textContent).toBe("0011012345678")
     expect(preview?.querySelector("[data-vietqr-preview-account-name]")?.textContent).toBe("NGUYEN THI DAO")
     expect(preview?.querySelector("[data-vietqr-preview-amount]")?.textContent).toBe("200.000\u00a0₫")
