@@ -707,3 +707,258 @@ describe("disbursements page: Decree 93 report entry point (DOS/Give#648)", () =
     }
   )
 })
+
+describe("disbursements page: UX Wave 4B guided next-step card & progressive disclosure (DOS/Give#1064)", () => {
+  it("renders the top Next-Step Priority Card across overdue, pending, missing/hidden evidence, and all-clear states", async () => {
+    // 1) Overdue (>7 days) unexplained takes highest priority
+    const overdueHtml = await render()
+    const overdueStep = section(overdueHtml, "disbursement-next-step-heading")
+    expect(overdueStep).toContain('data-disbursement-next-step="overdue_unexplained"')
+    expect(overdueStep).toContain("Việc cần làm ngay")
+    expect(overdueStep).toContain("Quá hạn &gt; 7 ngày")
+    expect(overdueStep).toContain('href="#pending-heading"')
+    // Header rules & 7-day compliance notes live in InfoTip popovers
+    expect(overdueHtml).toContain('data-slot="infotip"')
+    expect(overdueHtml).toContain('aria-label="Quy định giải trình khoản chi trong 7 ngày và hiển thị công khai"')
+
+    // 2) Pending within 7 days (not overdue)
+    const recentBookedAt = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+    state.handler = handler({
+      unexplained: [{ ...tx(PENDING, 250_000, recentBookedAt), disbursements: null, own_out: null, returned: null }],
+      explained: [],
+    })
+    const pendingHtml = await render()
+    const pendingStep = section(pendingHtml, "disbursement-next-step-heading")
+    expect(pendingStep).toContain('data-disbursement-next-step="pending_unexplained"')
+    expect(pendingStep).toContain("Cần giải trình")
+    expect(pendingStep).toContain("250.000 ₫")
+    expect(pendingStep).toContain('href="#pending-heading"')
+
+    // 3) Explained missing evidence (no pending items)
+    state.handler = handler({
+      unexplained: [],
+      explained: [
+        {
+          ...tx(EXPLAINED, 400_000, "2026-11-05T02:00:00Z"),
+          disbursement: {
+            purpose: "Mua gạo",
+            category: "goods",
+            recipient: "Xã A",
+            is_refund: false,
+            refund_contribution_id: null,
+            milestone_id: null,
+            explained_at: "2026-11-06T02:00:00Z",
+            evidence: [],
+          },
+          returned: null,
+        },
+      ],
+    })
+    const missingHtml = await render()
+    const missingStep = section(missingHtml, "disbursement-next-step-heading")
+    expect(missingStep).toContain('data-disbursement-next-step="missing_evidence"')
+    expect(missingStep).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}/giai-ngan?missing=evidence#done-heading"`)
+
+    // 3b) Moderation-hidden evidence even when another visible image remains -> does not link to 0-row ?missing=evidence
+    state.handler = handler({
+      unexplained: [],
+      hidden: [{ evidence_id: "ev-hidden", hidden: true, reason: "Lộ CCCD" }],
+      explained: [
+        {
+          ...tx(EXPLAINED, 400_000, "2026-11-05T02:00:00Z"),
+          disbursement: {
+            purpose: "Mua gạo",
+            category: "goods",
+            recipient: "Xã A",
+            is_refund: false,
+            refund_contribution_id: null,
+            milestone_id: null,
+            explained_at: "2026-11-06T02:00:00Z",
+            evidence: [
+              {
+                id: "ev-visible",
+                storage_path: `disbursements/${CAMPAIGN}/${EXPLAINED}/a.webp`,
+                kind: "receipt",
+                created_at: "2026-11-06T02:00:00Z",
+              },
+              {
+                id: "ev-hidden",
+                storage_path: `disbursements/${CAMPAIGN}/${EXPLAINED}/b.webp`,
+                kind: "receipt",
+                created_at: "2026-11-06T02:00:00Z",
+              },
+            ],
+          },
+          returned: null,
+        },
+      ],
+    })
+    const hiddenHtml = await render()
+    const hiddenStep = section(hiddenHtml, "disbursement-next-step-heading")
+    expect(hiddenStep).toContain('data-disbursement-next-step="missing_evidence"')
+    expect(hiddenStep).toContain("Thay thế ảnh chứng từ đã bị ẩn")
+    expect(hiddenStep).toContain('href="#done-heading"')
+    expect(hiddenStep).not.toContain("?missing=evidence")
+
+    // 4) All-clear (only bank-returned unexplained + explained with visible evidence) -> Decree 93 A4 PDF CTA
+    state.handler = handler({
+      unexplained: [
+        { ...tx(RETURNED, 300_000, "2026-11-02T02:00:00Z"), disbursements: null, own_out: null, returned: link },
+      ],
+      explained: [
+        {
+          ...tx(EXPLAINED, 400_000, "2026-11-05T02:00:00Z"),
+          disbursement: {
+            purpose: "Mua gạo",
+            category: "goods",
+            recipient: "Xã A",
+            is_refund: false,
+            refund_contribution_id: null,
+            milestone_id: null,
+            explained_at: "2026-11-06T02:00:00Z",
+            evidence: [
+              {
+                id: "ev-ok",
+                storage_path: `disbursements/${CAMPAIGN}/${EXPLAINED}/ok.webp`,
+                kind: "receipt",
+                created_at: "2026-11-06T02:00:00Z",
+              },
+            ],
+          },
+          returned: null,
+        },
+      ],
+    })
+    const allClearHtml = await render()
+    const allClearStep = section(allClearHtml, "disbursement-next-step-heading")
+    expect(allClearStep).toContain('data-disbursement-next-step="all_clear"')
+    expect(allClearStep).toContain("Hồ sơ giải ngân đã đầy đủ")
+    expect(allClearStep).toContain('href="/chien-dich/quy-a/bao-cao"')
+    expect(allClearStep).toContain("Xem / In báo cáo Nghị định 93 (PDF A4)")
+    expect(allClearStep).toContain("1 khoản bị ngân hàng trả lại")
+    expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("declutters ExplainForm with 3 core inputs visible immediately and collapses optional refund/milestone/recipient controls into <details> with auto-badges", async () => {
+    const base = handler({
+      unexplained: [{ ...tx(PENDING, 100_000, "2026-11-01T02:00:00Z"), disbursements: null, returned: null }],
+      milestones: [
+        { id: MILESTONE_1, campaign_id: CAMPAIGN, title: "Mốc 1", target_amount: 500_000, sort_order: 1 },
+        { id: MILESTONE_2, campaign_id: CAMPAIGN, title: "Mốc 2", target_amount: 800_000, sort_order: 2 },
+      ],
+    })
+    state.handler = (call) =>
+      call.target === "contributions"
+        ? {
+            data: [
+              {
+                id: "c-ref-1",
+                kind: "donation",
+                reference_code: "GVREF0001",
+                public_name: "Minh",
+                is_anonymous: false,
+                received_amount: 150_000,
+                contributor_user_id: null,
+                guest_email: "minh@example.vn",
+              },
+            ],
+          }
+        : base(call)
+
+    const html = await render()
+    const pendingCard = card(html, PENDING)
+    const optionsIdx = pendingCard.indexOf('data-explain-options="true"')
+    expect(optionsIdx).toBeGreaterThan(-1)
+
+    // The 3 core inputs sit BEFORE the collapsed optional <details>
+    expect(pendingCard.indexOf(`id="tx-${PENDING}-purpose"`)).toBeLessThan(optionsIdx)
+    expect(pendingCard.indexOf(`id="tx-${PENDING}-category"`)).toBeLessThan(optionsIdx)
+    expect(pendingCard.indexOf(`id="tx-${PENDING}-evidence"`)).toBeLessThan(optionsIdx)
+    expect(pendingCard.indexOf('data-disbursement-ai-masker="true"')).toBeLessThan(optionsIdx)
+
+    // Optional controls live inside the collapsed (not open) <details> with auto-badges
+    const optionsSlice = pendingCard.slice(pendingCard.lastIndexOf("<details", optionsIdx))
+    expect(optionsSlice).not.toMatch(/^<details[^>]*\bopen\b/)
+    expect(optionsSlice).toContain("Tùy chọn bổ sung (hoàn tiền, gắn mốc mục tiêu)")
+    expect(optionsSlice).toContain("2 mốc")
+    expect(optionsSlice).toContain("1 lượt hoàn tiền")
+    expect(optionsSlice).toContain(`name="recipient"`)
+    expect(optionsSlice).toContain(`name="milestone_id"`)
+    expect(optionsSlice).toContain(`name="refund_contribution_id"`)
+    expect(optionsSlice).toContain("GVREF0001")
+    expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("expands only the most urgent pending disbursement when pending.length > 1 and collapses subsequent items into scannable <details> rows", async () => {
+    const PENDING_URGENT = "33313333-3333-4333-8333-333333333301"
+    const PENDING_OVERDUE_2 = "33323333-3333-4333-8333-333333333302"
+    const PENDING_RECENT = "33343333-3333-4333-8333-333333333303"
+    const recentBookedAt = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString()
+
+    state.handler = handler({
+      // Deliberately out of urgency order to verify deterministic urgency sorting
+      unexplained: [
+        { ...tx(PENDING_RECENT, 150_000, recentBookedAt), disbursements: null, own_out: null, returned: null },
+        {
+          ...tx(PENDING_OVERDUE_2, 250_000, "2026-11-05T02:00:00Z"),
+          disbursements: null,
+          own_out: null,
+          returned: null,
+        },
+        { ...tx(PENDING_URGENT, 500_000, "2026-11-01T02:00:00Z"), disbursements: null, own_out: null, returned: null },
+      ],
+    })
+
+    const html = await render()
+    const pendingSec = section(html, "pending-heading")
+    expect(pendingSec).toMatch(/Chưa giải trình<span[^>]*>3<\/span>/)
+
+    // Urgent oldest overdue item renders first and expanded (not wrapped in data-pending-collapsed)
+    const urgentPos = pendingSec.indexOf(`data-pending-item="${PENDING_URGENT}"`)
+    const overdue2Pos = pendingSec.indexOf(`data-pending-item="${PENDING_OVERDUE_2}"`)
+    const recentPos = pendingSec.indexOf(`data-pending-item="${PENDING_RECENT}"`)
+    expect(urgentPos).toBeGreaterThan(-1)
+    expect(urgentPos).toBeLessThan(overdue2Pos)
+    expect(overdue2Pos).toBeLessThan(recentPos)
+
+    const urgentLi = card(html, PENDING_URGENT)
+    expect(urgentLi).toContain('data-pending-urgent="true"')
+    expect(urgentLi).not.toContain('data-pending-collapsed="true"')
+    expect(urgentLi).toContain("Ưu tiên · Quá hạn &gt; 7 ngày")
+
+    // Subsequent pending items collapse into scannable <details> rows (date · amount · recipient · overdue badge)
+    const overdue2Li = card(html, PENDING_OVERDUE_2)
+    expect(overdue2Li).toContain('data-pending-collapsed="true"')
+    const overdue2Summary = overdue2Li.match(/<summary[^>]*>([\s\S]*?)<\/summary>/)?.[1] ?? ""
+    expect(overdue2Summary).toContain("−250.000 ₫")
+    expect(overdue2Summary).toContain(`Người nhận ${PENDING_OVERDUE_2.slice(0, 4)}`)
+    expect(overdue2Summary).toContain("Quá hạn &gt; 7 ngày")
+    // Full form stays in DOM inside <details> for 1-click zero-JS submit
+    expect(overdue2Li).toContain(`id="tx-${PENDING_OVERDUE_2}-purpose"`)
+
+    const recentLi = card(html, PENDING_RECENT)
+    expect(recentLi).toContain('data-pending-collapsed="true"')
+    const recentSummary = recentLi.match(/<summary[^>]*>([\s\S]*?)<\/summary>/)?.[1] ?? ""
+    expect(recentSummary).toContain("−150.000 ₫")
+    expect(recentSummary).not.toContain("Quá hạn &gt; 7 ngày")
+    expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("collapses the 4-select explained filter bar into <details> when unfiltered and auto-opens when any filter is active", async () => {
+    // Unfiltered -> collapsed (no `open` attribute on <details>)
+    const unfilteredHtml = await render()
+    const unfilteredDone = section(unfilteredHtml, "done-heading")
+    const unfilteredTag = unfilteredDone.match(/<details[^>]*data-done-filters-disclosure[^>]*>/)?.[0] ?? ""
+    expect(unfilteredTag).toContain("data-done-filters-disclosure")
+    expect(unfilteredTag).not.toMatch(/\bopen\b/)
+
+    // Filtered -> auto-opened (`open=""` attribute present on <details>)
+    const filteredHtml = await render({ missing: "evidence" })
+    const filteredDone = section(filteredHtml, "done-heading")
+    const filteredTag = filteredDone.match(/<details[^>]*data-done-filters-disclosure[^>]*>/)?.[0] ?? ""
+    expect(filteredTag).toContain("data-done-filters-disclosure")
+    expect(filteredTag).toMatch(/\bopen(?:=""|(?=\s|>))/)
+    expect(filteredDone).toContain("Đang lọc (1)")
+    expect(state.dbServiceCalls).toBe(0)
+  })
+})
