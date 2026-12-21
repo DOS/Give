@@ -21,7 +21,7 @@ import type { OrganizerAiPrecheckResult, OrganizerPrecheckScope } from "./ai-pre
 const SOURCE_LABELS_VI: Record<RiskSignal["source"], string> = {
   rules: "Quy tắc Give",
   give_db: "Dữ liệu Give",
-  dosafe: "DOSafe",
+  dosafe: "Kiểm tra an toàn tự động",
   ai: "Phân tích AI",
 }
 
@@ -37,16 +37,23 @@ function riskBadgeTone(level: RiskLevel): BadgeTone {
   }
 }
 
+function formatPlainDisclaimerVi(raw: string | undefined): string {
+  const text = raw?.trim() || SCREENING_DISCLAIMER_VI
+  return text
+    .replace(/dữ liệu đối chiếu DOSafe/gi, "dữ liệu cảnh báo an toàn")
+    .replace(/\bDOSafe\b/gi, "hệ thống cảnh báo an toàn")
+}
+
 function dosafeStatusLabelVi(status: ScreeningReport["dosafe"]["status"]): string | null {
   switch (status) {
     case "ok":
-      return "Đã đối chiếu DOSafe"
+      return "Đã đối chiếu dữ liệu cảnh báo an toàn"
     case "partial":
-      return "Đã đối chiếu một phần qua DOSafe"
+      return "Đã đối chiếu một phần dữ liệu cảnh báo an toàn"
     case "unavailable":
-      return "DOSafe tạm thời chưa phản hồi"
+      return "Kênh đối chiếu cảnh báo tạm thời chưa phản hồi"
     case "rate_limited":
-      return "DOSafe đang giới hạn lưu lượng"
+      return "Kênh đối chiếu cảnh báo đang giới hạn lưu lượng"
     case "skipped":
       return null
   }
@@ -161,7 +168,7 @@ export function AiPrecheckCard({
 
       <p className="mt-2 max-w-[68ch] text-sm text-muted">
         {isOwner
-          ? "Rà soát nhanh nội dung theo Nghị định 93, ngôn từ kêu gọi, mốc giải ngân, đối chiếu tài khoản nhận tiền, số điện thoại và tín hiệu DOSafe trước khi gửi kiểm duyệt viên."
+          ? "Rà soát nhanh nội dung theo Nghị định 93, ngôn từ kêu gọi, mốc giải ngân, đối chiếu tài khoản nhận tiền, số điện thoại và tín hiệu cảnh báo an toàn trước khi gửi kiểm duyệt viên."
           : "Rà soát nhanh nội dung chiến dịch theo Nghị định 93, ngôn từ kêu gọi và mốc giải ngân. Kiểm tra tài khoản nhận tiền và số điện thoại chỉ hiển thị với người tổ chức chính."}
       </p>
 
@@ -295,7 +302,7 @@ export function AiPrecheckCard({
                 Đây là công cụ tự kiểm tra hỗ trợ trước khi gửi duyệt; quyết định phê duyệt cuối cùng luôn do kiểm duyệt
                 viên Give thực hiện.
               </p>
-              <p>{report.disclaimerVi || SCREENING_DISCLAIMER_VI}</p>
+              <p>{formatPlainDisclaimerVi(report.disclaimerVi)}</p>
             </div>
           </>
         )}

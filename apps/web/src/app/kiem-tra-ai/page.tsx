@@ -45,23 +45,23 @@ const FOUR_LAYER_PILLARS: readonly {
   {
     id: "phone-layer",
     icon: <ShieldIcon width={24} height={24} />,
-    badge: "Lớp 1 · SĐT",
+    badge: "Bước 1 · SĐT",
     title: "Kiểm tra số điện thoại liên hệ",
     description:
-      "Nhận diện định dạng số Việt Nam, phát hiện số giả lặp bất thường và đối chiếu tín hiệu cảnh báo lừa đảo từ hệ sinh thái DOSafe.",
+      "Nhận diện định dạng số Việt Nam, phát hiện số giả lặp bất thường và đối chiếu tín hiệu cảnh báo lừa đảo cộng đồng.",
   },
   {
     id: "bank-layer",
     icon: <BankIcon width={24} height={24} />,
-    badge: "Lớp 2 · Tài khoản",
+    badge: "Bước 2 · Tài khoản",
     title: "Đối chiếu tài khoản ngân hàng",
     description:
-      "Kiểm tra cấu trúc số tài khoản theo 47 ngân hàng NAPAS, phát hiện lệch tên chủ tài khoản và tra cứu cảnh báo tài khoản rủi ro qua DOSafe.",
+      "Kiểm tra cấu trúc số tài khoản theo 47 ngân hàng Việt Nam, phát hiện lệch tên chủ tài khoản và tra cứu cảnh báo tài khoản rủi ro tự động.",
   },
   {
     id: "organizer-layer",
     icon: <UsersIcon width={24} height={24} />,
-    badge: "Lớp 3 · Người gây quỹ",
+    badge: "Bước 3 · Người gây quỹ",
     title: "Xác minh hồ sơ người tổ chức",
     description:
       "Đối chiếu trạng thái xác minh công khai, lịch sử cập nhật sao kê trên Give.vn và liên kết mạng xã hội đáng ngờ.",
@@ -69,7 +69,7 @@ const FOUR_LAYER_PILLARS: readonly {
   {
     id: "content-layer",
     icon: <LedgerIcon width={24} height={24} />,
-    badge: "Lớp 4 · Nội dung & NĐ 93",
+    badge: "Bước 4 · Nội dung & NĐ 93",
     title: "Phân tích nội dung & Nghị định 93",
     description:
       "Phát hiện mẫu dụ chuyển thẳng ví/tài khoản cá nhân, ép chuyển khẩn cấp và liệt kê các điểm công khai còn thiếu theo Nghị định 93/2021/NĐ-CP.",
@@ -80,7 +80,7 @@ const IMAGE_PRIVACY_FAQ: AiCheckerFaqItem = {
   id: "decree-13-ephemeral-image",
   question: "Ảnh chụp bài kêu gọi hoặc biên nhận tải lên /kiem-tra-ai có bị lưu lại không?",
   answer:
-    "Không. Ảnh chụp màn hình bài kêu gọi Facebook/Zalo hoặc biên nhận chuyển khoản bạn dán hoặc tải lên /kiem-tra-ai chỉ được máy chủ xử lý tạm thời trong phiên yêu cầu để AI trích xuất thông tin và đối chiếu DOSafe rồi hủy ngay — tuyệt đối không lưu vào cơ sở dữ liệu, tệp tin hay kho lưu trữ. Khi tạo thẻ kết quả kiểm tra để chia sẻ lên Zalo hoặc Facebook, hệ thống tự động che ẩn số điện thoại (09****678) và số tài khoản ngân hàng (****1234) theo Nghị định 13/2023/NĐ-CP.",
+    "Không. Ảnh chụp màn hình bài kêu gọi Facebook/Zalo hoặc biên nhận chuyển khoản bạn dán hoặc tải lên /kiem-tra-ai chỉ được máy chủ xử lý tạm thời trong phiên yêu cầu để AI trích xuất thông tin và đối chiếu cảnh báo an toàn rồi hủy ngay — tuyệt đối không lưu vào cơ sở dữ liệu, tệp tin hay kho lưu trữ. Khi tạo thẻ kết quả kiểm tra để chia sẻ lên Zalo hoặc Facebook, hệ thống tự động che ẩn số điện thoại (09****678) và số tài khoản ngân hàng (****1234) theo Nghị định 13/2023/NĐ-CP.",
 }
 
 const PAGE_FAQS: readonly AiCheckerFaqItem[] = [...AI_CHECKER_FAQS, IMAGE_PRIVACY_FAQ]
@@ -132,10 +132,11 @@ export default function PublicAiCheckerPage() {
         className="container-page scroll-mt-24 pt-16 lg:pt-24"
       >
         <h2 id="ai-checker-pillars-heading" className="text-h2 text-balance">
-          4 lớp sàng lọc bảo vệ người ủng hộ thiện nguyện
+          Các bước kiểm tra bảo vệ người ủng hộ thiện nguyện
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Kết hợp quy tắc minh bạch Give, cảnh báo DOSafe và phân tích ngữ cảnh AI hỗ trợ người ủng hộ tự kiểm chứng.
+          Kết hợp quy tắc minh bạch Give, kiểm tra an toàn tự động và phân tích ngữ cảnh AI hỗ trợ người ủng hộ tự kiểm
+          chứng.
         </p>
 
         <ul className="mt-6 grid gap-6 sm:grid-cols-2">
@@ -161,7 +162,7 @@ export default function PublicAiCheckerPage() {
         className="container-page scroll-mt-24 pt-16 lg:pt-24"
       >
         <h2 id="ai-checker-faq-heading" className="text-h2 text-balance text-fg">
-          Câu hỏi thường gặp về kiểm tra AI &amp; DOSafe
+          Câu hỏi thường gặp về công cụ kiểm tra AI
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
           Giải đáp về cách hoạt động, quyền riêng tư Nghị định 13/2023 và quy trình báo cáo vi phạm.
@@ -209,7 +210,7 @@ export default function PublicAiCheckerPage() {
               Tự kiểm tra Nghị định 93
             </Link>
             <Link href="/tro-ly" className="inline-flex min-h-11 items-center justify-center link">
-              Hỏi Trợ lý AI DOS Claw
+              Hỏi Trợ lý AI Give
             </Link>
             <Link href="/lien-he#bao-cao-vi-pham" className="inline-flex min-h-11 items-center justify-center link">
               Báo cáo vi phạm

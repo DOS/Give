@@ -116,6 +116,7 @@ describe("AiPrecheckCard (DOS/Give#557)", () => {
     expect(section?.className).toContain("card")
     // DESIGN.md invariant: zero nested bordered cards inside .card
     expect(section?.querySelectorAll(".card")).toHaveLength(0)
+    expect(section?.textContent).not.toMatch(/DOSafe|DOS\s*Claw|\bNAPAS\b|4\s*lớp/i)
 
     const button = section?.querySelector("button")
     expect(button).not.toBeNull()
@@ -152,13 +153,15 @@ describe("AiPrecheckCard (DOS/Give#557)", () => {
     expect(action).toHaveBeenCalledTimes(1)
     expect(container.textContent).toContain("Rủi ro cao")
     expect(container.textContent).toContain("68/100")
-    expect(container.textContent).toContain("Đã đối chiếu DOSafe")
+    expect(container.textContent).toContain("Đã đối chiếu dữ liệu cảnh báo an toàn")
+    expect(container.textContent).not.toMatch(/DOSafe|DOS\s*Claw|\bNAPAS\b|4\s*lớp/i)
     expect(container.textContent).toContain("Cần xem xét trước khi gửi duyệt (3)")
     expect(container.textContent).toContain("Phát hiện dấu hiệu kêu gọi chuyển tiền ngoài nền tảng Give")
     expect(container.textContent).toContain("Thiếu nhiều yếu tố công khai khuyến nghị theo Nghị định 93")
     expect(container.textContent).toContain("Bổ sung thời hạn công khai sao kê theo Nghị định 93/2021/NĐ-CP.")
     expect(container.textContent).toContain("Tín hiệu đã đạt (1)")
-    expect(container.textContent).toContain(SCREENING_DISCLAIMER_VI)
+    expect(container.textContent).toContain("chỉ mang tính chất tham khảo hỗ trợ kiểm tra nhanh")
+    expect(container.textContent).toContain("dữ liệu cảnh báo an toàn")
     expect(container.textContent).toContain("quyết định phê duyệt cuối cùng luôn do kiểm duyệt viên Give thực hiện")
     // Owner gets #receiving-account jump link for bank issues, and does NOT see co-editor scope banner
     expect(container.querySelector('a[href="#receiving-account"]')).not.toBeNull()

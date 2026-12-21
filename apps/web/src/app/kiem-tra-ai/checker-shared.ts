@@ -564,9 +564,9 @@ export interface AiCheckerFaqItem {
 export const AI_CHECKER_FAQS: readonly AiCheckerFaqItem[] = [
   {
     id: "how-dosafe-ai-works",
-    question: "Công cụ kiểm tra độ tin cậy AI & DOSafe trên Give hoạt động như thế nào?",
+    question: "Công cụ kiểm tra độ tin cậy bằng AI trên Give hoạt động như thế nào?",
     answer:
-      "Hệ thống kết hợp 4 lớp kiểm tra song song: (1) bộ quy tắc minh bạch Give (định dạng SĐT, số tài khoản, dấu hiệu dụ chuyển khoản ngoài nền tảng, khớp mục tiêu – mốc giải ngân), (2) đối chiếu dữ liệu công khai trên Give.vn, (3) tra cứu tín hiệu cảnh báo từ hệ sinh thái chống lừa đảo DOSafe, và (4) tổng hợp phân tích ngữ cảnh theo Nghị định 93/2021/NĐ-CP bằng AI.",
+      "Hệ thống kết hợp nhiều bước kiểm tra tự động song song: (1) bộ quy tắc minh bạch Give (định dạng SĐT, số tài khoản, dấu hiệu dụ chuyển khoản ngoài nền tảng, khớp mục tiêu – mốc giải ngân), (2) đối chiếu dữ liệu công khai trên Give.vn, (3) tra cứu tín hiệu cảnh báo từ dữ liệu chống lừa đảo cộng đồng, và (4) tổng hợp phân tích ngữ cảnh theo Nghị định 93/2021/NĐ-CP bằng AI.",
   },
   {
     id: "decree-13-zero-storage",

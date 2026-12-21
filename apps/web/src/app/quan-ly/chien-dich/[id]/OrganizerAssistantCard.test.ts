@@ -95,6 +95,8 @@ describe("OrganizerAssistantCard (DOS/Give#575)", () => {
     expect(doc.querySelectorAll(".btn-primary")).toHaveLength(0)
     expect(section?.querySelector("[data-editor-scope-badge]")).toBeNull()
     expect(section?.textContent).not.toContain(EDITOR_SCOPE_NOTICE_VI)
+    expect(section?.textContent).toContain("Trợ lý AI Give")
+    expect(section?.textContent).not.toMatch(/DOSafe|DOS\s*Claw|\bNAPAS\b|4\s*lớp/i)
 
     const toggle = section?.querySelector("[data-organizer-assistant-toggle]")
     expect(toggle).not.toBeNull()
@@ -231,6 +233,8 @@ describe("OrganizerAssistantCard (DOS/Give#575)", () => {
 
     const section = container.querySelector(`section#${ORGANIZER_ASSISTANT_SECTION_ID}`)!
     expect(section.getAttribute("data-assistant-scope")).toBe("content_only")
+    expect(section.textContent).toContain("Trợ lý AI Give")
+    expect(section.textContent).not.toMatch(/DOSafe|DOS\s*Claw|\bNAPAS\b|4\s*lớp/i)
 
     const editorBadge = section.querySelector("[data-editor-scope-badge]")
     expect(editorBadge).not.toBeNull()
