@@ -264,4 +264,94 @@ describe("computeUnmatchedNextStep (DOS/Give#1073)", () => {
     expect(ledgerManualStep.title).toContain("5.000+")
     expect(ledgerManualStep.detail.replace(/\u00a0/g, " ")).toContain("(tổng 99.000.000 ₫)")
   })
+
+  it("clears stale narrowing filters on manual_pending while preserving non-default sort, and preserves sort on filter CTAs", () => {
+    // 1. After resolving last returned item while URL still has ?filter=returned&sort=amount_desc
+    const manualAfterReturned = computeUnmatchedNextStep({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: CAMPAIGN_SLUG,
+      isPublic: true,
+      health: makeHealth({
+        unmatchedCount: 2,
+        unmatchedAmountVnd: 600_000,
+        suggestedReadyCount: 1,
+      }),
+      batchEligibleCount: 0,
+      filters: { filter: "returned", q: "", sort: "amount_desc" },
+    })
+    expect(manualAfterReturned.kind).toBe("manual_pending")
+    expect(manualAfterReturned.primary.href).toBe(
+      `/quan-ly/chien-dich/${CAMPAIGN_ID}/chua-khop?sort=amount_desc#unmatched-heading`
+    )
+    expect(manualAfterReturned.secondary?.href).toBe(
+      `/quan-ly/chien-dich/${CAMPAIGN_ID}/chua-khop?filter=suggested&sort=amount_desc#unmatched-heading`
+    )
+
+    // 2. All-blocked manual_pending with active search query resets narrowing filter and preserves sort
+    const blockedWithQuery = computeUnmatchedNextStep({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: CAMPAIGN_SLUG,
+      isPublic: true,
+      health: makeHealth({
+        unmatchedCount: 1,
+        blockedCount: 1,
+      }),
+      batchEligibleCount: 0,
+      filters: { filter: "all", q: "nguyen", sort: "oldest" },
+    })
+    expect(blockedWithQuery.primary.href).toBe(
+      `/quan-ly/chien-dich/${CAMPAIGN_ID}/chua-khop?sort=oldest#unmatched-heading`
+    )
+
+    // 3. returned_review preserves non-default sort
+    const returnedWithSort = computeUnmatchedNextStep({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: CAMPAIGN_SLUG,
+      isPublic: true,
+      health: makeHealth({
+        unmatchedCount: 2,
+        returnedCount: 1,
+      }),
+      batchEligibleCount: 0,
+      filters: { filter: "all", q: "", sort: "amount_desc" },
+    })
+    expect(returnedWithSort.primary.href).toBe(
+      `/quan-ly/chien-dich/${CAMPAIGN_ID}/chua-khop?filter=returned&sort=amount_desc#unmatched-heading`
+    )
+
+    // 4. Strict ?filter=suggested suppresses redundant secondary suggested filter CTA
+    const strictSuggested = computeUnmatchedNextStep({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: CAMPAIGN_SLUG,
+      isPublic: true,
+      health: makeHealth({
+        unmatchedCount: 2,
+        suggestedReadyCount: 1,
+      }),
+      batchEligibleCount: 0,
+      filters: { filter: "suggested", q: "", sort: "newest" },
+    })
+    expect(strictSuggested.secondary).toBeUndefined()
+  })
+
+  it("defensively sanitizes NaN/Infinity/negative inputs and falls back when public campaignSlug is empty", () => {
+    const step = computeUnmatchedNextStep({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: "",
+      isPublic: true,
+      health: makeHealth({
+        unmatchedCount: Number.NaN,
+        unmatchedAmountVnd: -500,
+        returnedCount: Number.NEGATIVE_INFINITY,
+        blockedCount: -1,
+        maxRows: 0,
+      }),
+      batchEligibleCount: -3,
+      batchEligibleAmountVnd: "-1000",
+    })
+
+    expect(step.kind).toBe("all_clear")
+    expect(step.primary.href).toBe(`/quan-ly/chien-dich/${CAMPAIGN_ID}/giai-ngan`)
+    expect(step.secondary?.href).toBe(`/quan-ly/chien-dich/${CAMPAIGN_ID}`)
+  })
 })

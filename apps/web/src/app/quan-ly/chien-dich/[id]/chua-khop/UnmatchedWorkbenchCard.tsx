@@ -471,7 +471,7 @@ export function UnmatchedWorkbenchCard({
         </div>
       ) : hasVisibleHighConfidence ? (
         <details data-manual-fallback-disclosure="true" className="group/manual-fallback border-t border-border pt-4">
-          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded text-sm font-medium text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-sm font-medium text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
             <ChevronDownIcon
               width={16}
               height={16}

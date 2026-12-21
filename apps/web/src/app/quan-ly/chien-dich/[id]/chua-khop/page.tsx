@@ -239,7 +239,7 @@ export default async function UnmatchedPage({
         <div className="min-w-0 space-y-12 lg:col-span-8">
           {breakdown && (
             <div data-paid-breakdown-disclosure="true" className="space-y-3">
-              <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted tabular-nums">
+              <div className="flex flex-wrap items-center gap-2 text-sm text-muted tabular-nums">
                 <span className="font-medium text-fg">Tổng tiền đã vào: {formatVnd(breakdown.paid)}</span>
                 <span aria-hidden>·</span>
                 <span>Đã khớp {formatVnd(breakdown.received)}</span>
@@ -257,7 +257,7 @@ export default async function UnmatchedPage({
                 </InfoTip>
               </div>
               <details className="group/paid-breakdown min-w-0">
-                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded text-sm font-medium text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-sm font-medium text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
                   <ChevronDownIcon
                     width={16}
                     height={16}
@@ -555,7 +555,7 @@ function UnmatchedNextStepCard({ nextStep }: { nextStep: UnmatchedNextStep }) {
               {nextStep.title}
             </h2>
             <p className="max-w-[68ch] text-sm text-fg tabular-nums">{nextStep.detail}</p>
-            {nextStep.note && <p className="pt-1 text-sm text-muted tabular-nums">{nextStep.note}</p>}
+            {nextStep.note && <p className="max-w-[68ch] pt-1 text-sm text-muted tabular-nums">{nextStep.note}</p>}
           </div>
         </div>
         <Badge

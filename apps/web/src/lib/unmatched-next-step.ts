@@ -127,10 +127,15 @@ export function computeUnmatchedNextStep({
   const isTruncated = Boolean(health.isTruncated)
   const plus = isTruncated ? "+" : ""
   const totalAmountPlus = isTruncated && health.totalsSource === "computed" ? "+" : ""
+  const sortParam = filters?.sort ? { sort: filters.sort } : {}
+  const hasNarrowingFilter = Boolean((filters?.filter && filters.filter !== "all") || filters?.q?.trim())
 
   const returnedFilterHref = isStrictReturnedFilter(filters)
     ? "#unmatched-heading"
-    : `${unmatchedWorkbenchHref(campaignId, { filter: "returned" })}#unmatched-heading`
+    : `${unmatchedWorkbenchHref(campaignId, { ...sortParam, filter: "returned" })}#unmatched-heading`
+  const clearNarrowingHref = hasNarrowingFilter
+    ? `${unmatchedWorkbenchHref(campaignId, sortParam)}#unmatched-heading`
+    : "#unmatched-heading"
 
   if (safeBatchCount > 0) {
     const amountSuffix = safeBatchAmount > 0n ? ` (tổng ${formatBigIntVnd(safeBatchAmount)}${plus})` : ""
@@ -203,7 +208,10 @@ export function computeUnmatchedNextStep({
         badgeLabel: "Bị chặn khớp",
         title: `Kiểm tra ${COUNT.format(safeBlockedCount)}${plus} khoản đang bị chặn khớp`,
         detail: `Hiện có ${COUNT.format(safeBlockedCount)}${plus} giao dịch${amountSuffix} chưa thể khớp tay trực tiếp vì tài khoản nhận không trùng chủ chiến dịch. Xem hướng dẫn trên từng thẻ bên dưới để liên hệ Give hỗ trợ.`,
-        primary: { href: "#unmatched-heading", label: "Xem giao dịch bên dưới" },
+        primary: {
+          href: clearNarrowingHref,
+          label: hasNarrowingFilter ? "Xem tất cả giao dịch chờ khớp" : "Xem giao dịch bên dưới",
+        },
       }
     }
 
@@ -221,10 +229,6 @@ export function computeUnmatchedNextStep({
       noteParts.push(`${COUNT.format(safeBlockedCount)}${plus} khoản bị chặn khớp`)
     }
 
-    const suggestedFilterHref = isStrictSuggestedFilter(filters)
-      ? "#unmatched-heading"
-      : `${unmatchedWorkbenchHref(campaignId, { filter: "suggested" })}#unmatched-heading`
-
     return {
       kind: "manual_pending",
       tone: "warning",
@@ -235,11 +239,14 @@ export function computeUnmatchedNextStep({
           ? `Có ${COUNT.format(safeUnmatchedCount)}${plus} khoản${amountSuffix} chưa đủ điều kiện khớp hàng loạt (trong đó ${COUNT.format(safeSuggestedReadyCount)}${plus} khoản có gợi ý độ tin cậy cao cần kiểm tra riêng). Đối chiếu từng thẻ bên dưới rồi xác nhận khớp.`
           : `Có ${COUNT.format(safeUnmatchedCount)}${plus} khoản${amountSuffix} thiếu mã ủng hộ hợp lệ cần bạn chọn lượt ủng hộ hoặc nhập mã GV thủ công ở danh sách bên dưới.`,
       ...(noteParts.length > 0 ? { note: noteParts.join(" · ") } : {}),
-      primary: { href: "#unmatched-heading", label: "Xem danh sách chờ khớp" },
+      primary: {
+        href: clearNarrowingHref,
+        label: hasNarrowingFilter ? "Xem tất cả giao dịch chờ khớp" : "Xem danh sách chờ khớp",
+      },
       ...(safeSuggestedReadyCount > 0 && !isStrictSuggestedFilter(filters)
         ? {
             secondary: {
-              href: suggestedFilterHref,
+              href: `${unmatchedWorkbenchHref(campaignId, { ...sortParam, filter: "suggested" })}#unmatched-heading`,
               label: "Lọc khoản có gợi ý cao",
             },
           }
