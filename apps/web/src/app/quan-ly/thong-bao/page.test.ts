@@ -703,3 +703,141 @@ describe("MyNoticesPage — Command Center & Action Digest 2.0 (DOS/Give#469)", 
     })
   })
 })
+
+describe("MyNoticesPage — UX Wave 5D mobile-first inbox declutter (DOS/Give#1076)", () => {
+  it("hides NoticeDigestStrip completely when totalUnread === 0 and collapses secondary filters into closed <details>", async () => {
+    state.handler = (call) => {
+      if (call.target === "notices") {
+        if (isHeadCount(call)) return { count: 0 }
+        if (isUrgentCandidatesCall(call)) return { data: [] }
+        return {
+          count: 1,
+          data: [
+            {
+              id: "13131313-1313-4131-8131-131313131313",
+              kind: "campaign_update_posted",
+              campaign_id: ACTIVE_CAMPAIGN,
+              payload: {
+                campaign_slug: "xay-truong",
+                campaign_title: "Xây trường",
+                update_title: "Cập nhật mới",
+              },
+              created_at: "2026-12-09T02:00:00Z",
+              read_at: "2026-12-09T03:00:00Z",
+            },
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const html = await renderAsync(await MyNoticesPage())
+
+    // Zero-count digest strip is omitted completely
+    expect(html).not.toContain("data-notice-digest-strip")
+    expect(html).not.toContain("Tổng quan thông báo &amp; việc cần xử lý")
+
+    // Primary TabNav stays visible
+    expect(html).toContain('aria-label="Trạng thái thông báo"')
+    expect(html).toContain("Tất cả")
+    expect(html).toContain("Chưa đọc")
+
+    // Secondary filters collapsed inside closed <details> with no active badge
+    const detailsTag = html.match(/<details[^>]*data-notice-filters-disclosure[^>]*>/)?.[0] ?? ""
+    expect(detailsTag).not.toBe("")
+    expect(detailsTag).not.toMatch(/\bopen\b/)
+    expect(html).not.toContain("data-active-filter-count")
+    expect(html).toContain("Bộ lọc &amp; tìm kiếm")
+  })
+
+  it("prioritizes urgent items first in NoticeDigestStrip, hides zero-count topic pills, and keeps <details> closed on status=unread alone", async () => {
+    const surveyNotice = {
+      id: "14141414-1414-4141-8141-141414141414",
+      kind: "survey_ready",
+      campaign_id: ACTIVE_CAMPAIGN,
+      payload: {
+        campaign_title: "Bàn phím cơ",
+        reference_code: "GVSRV200",
+        survey_title: "Chọn switch",
+      },
+      created_at: "2026-12-09T02:00:00Z",
+      read_at: null,
+    }
+
+    state.handler = (call) => {
+      if (call.target === "notices") {
+        if (isHeadCount(call)) {
+          const inKinds = op(call, "in")?.[1] as string[] | undefined
+          if (inKinds?.length === NOTICE_TOPIC_KINDS.donations.length) return { count: 3 }
+          if (inKinds?.length === NOTICE_TOPIC_KINDS.campaigns.length) return { count: 0 }
+          if (inKinds?.length === NOTICE_TOPIC_KINDS.following.length) return { count: 0 }
+          if (op(call, "not")) return { count: 0 }
+          return { count: 3 }
+        }
+        if (isUrgentCandidatesCall(call)) return { data: [surveyNotice] }
+        return { data: [surveyNotice], count: 3 }
+      }
+      return undefined
+    }
+
+    const html = await renderAsync(
+      await MyNoticesPage({
+        searchParams: Promise.resolve({ status: "unread" }),
+      })
+    )
+
+    // Urgent items render BEFORE the unread/topic quick-filter bar inside NoticeDigestStrip
+    const digestMatch = /<section[^>]*data-notice-digest-strip[^>]*>([\s\S]*?)<\/section>/.exec(html)
+    expect(digestMatch).not.toBeNull()
+    const digestHtml = digestMatch![1]
+    const urgentPos = digestHtml.indexOf("Ưu tiên cần bạn xử lý (1)")
+    const unreadSummaryPos = digestHtml.indexOf("3 thông báo chưa đọc")
+    expect(urgentPos).toBeGreaterThan(-1)
+    expect(unreadSummaryPos).toBeGreaterThan(urgentPos)
+
+    // Non-zero topic pill renders; zero-count topics are hidden from digest
+    expect(digestHtml).toContain("Ủng hộ &amp; thanh toán")
+    expect(digestHtml).toContain("(3)")
+    expect(digestHtml).not.toContain("(0)")
+    expect(digestHtml).not.toContain("Đang theo dõi")
+    expect(digestHtml).not.toContain("Khác")
+
+    // Only primary status=unread is active -> secondary <details> remains closed
+    const detailsTag = html.match(/<details[^>]*data-notice-filters-disclosure[^>]*>/)?.[0] ?? ""
+    expect(detailsTag).not.toBe("")
+    expect(detailsTag).not.toMatch(/\bopen\b/)
+    expect(html).not.toContain("data-active-filter-count")
+  })
+
+  it("auto-opens secondary <details> with active-filter count badge and preserves zero-JS GET hidden inputs", async () => {
+    state.handler = (call) => {
+      if (call.target === "notices") {
+        if (isHeadCount(call)) return { count: 0 }
+        if (isUrgentCandidatesCall(call)) return { data: [] }
+        return { data: [], count: 0 }
+      }
+      return undefined
+    }
+
+    const html = await renderAsync(
+      await MyNoticesPage({
+        searchParams: Promise.resolve({ status: "unread", topic: "donations", window: "7d", q: "GV123" }),
+      })
+    )
+
+    const detailsTag = html.match(/<details[^>]*data-notice-filters-disclosure[^>]*>/)?.[0] ?? ""
+    expect(detailsTag).toMatch(/\bopen\b/)
+    expect(html).toContain('data-active-filter-count="3"')
+    expect(html).toContain("Đang lọc (3)")
+
+    // Zero-JS GET search form preserves status, topic, window hidden inputs and q value
+    expect(html).toContain('method="GET"')
+    expect(html).toContain('action="/quan-ly/thong-bao"')
+    expect(html).toContain('name="status" value="unread"')
+    expect(html).toContain('name="topic" value="donations"')
+    expect(html).toContain('name="window" value="7d"')
+    expect(html).toContain('name="q"')
+    expect(html).toContain('value="GV123"')
+    expect(html).toContain("Xóa bộ lọc")
+  })
+})
