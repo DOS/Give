@@ -10,6 +10,8 @@ import ContactPage, { CONTACT_FAQS, metadata } from "./page"
 const RAW_PALETTE_REGEX =
   /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-/
 
+const BANNED_PLAIN_LANGUAGE_REGEX = /\bNAPAS\b|Tingee|DOSafe|DOS\s*Claw|\bESG\b|9 ngân hàng|CSV\/PDF|CSV\/Excel|\.xlsx/i
+
 const LEGACY_EN_ROUTES = new Set([
   "/about",
   "/terms",
@@ -28,10 +30,11 @@ function renderContactPage() {
   return { html, doc }
 }
 
-describe("ContactPage (/lien-he, DOS/Give#544)", () => {
-  it("exports canonical and OpenGraph metadata in Vietnamese", () => {
+describe("ContactPage (/lien-he, DOS/Give#544, UX Wave 6A DOS/Give#1084)", () => {
+  it("exports canonical and OpenGraph metadata in plain Vietnamese", () => {
     expect(metadata.title).toBe("Liên hệ & Hỗ trợ")
     expect(metadata.description).toContain(GIVE_CONTACT_EMAIL)
+    expect(String(metadata.description ?? "")).not.toMatch(BANNED_PLAIN_LANGUAGE_REGEX)
     expect(metadata.alternates?.canonical).toBe("/lien-he")
     expect(metadata.openGraph).toMatchObject({
       type: "website",
@@ -54,7 +57,7 @@ describe("ContactPage (/lien-he, DOS/Give#544)", () => {
     })
   })
 
-  it("renders official contact email, 4 support channels, urgent fraud reporting, quick partner routing, and FAQ accordion", () => {
+  it("opens with a 3-intent routing strip above channels, renders official contact email, 4 support channels, concise urgent fraud reporting, quick partner routing, and FAQ accordion", () => {
     const { doc } = renderContactPage()
     const text = doc.body.textContent ?? ""
 
@@ -64,23 +67,41 @@ describe("ContactPage (/lien-he, DOS/Give#544)", () => {
     const primaryEmailCta = hero.querySelector(`.btn-primary[href="${GIVE_CONTACT_HREF}"]`)
     expect(primaryEmailCta?.textContent).toContain(GIVE_CONTACT_EMAIL)
 
-    // 4 structured channels in #kenh-lien-he.
+    // Scannable 3-intent routing strip appears above #kenh-lien-he.
+    const intentSection = doc.querySelector("#chon-nhanh-nhu-cau")!
     const channelsSection = doc.querySelector("#kenh-lien-he")!
+    expect(intentSection).not.toBeNull()
     expect(channelsSection).not.toBeNull()
+    expect(intentSection.compareDocumentPosition(channelsSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeGreaterThan(0)
+    const intentLinks = Array.from(intentSection.querySelectorAll("nav a[href]"))
+    expect(intentLinks).toHaveLength(3)
+    expect(intentSection.textContent).toContain("Người ủng hộ")
+    expect(intentSection.textContent).toContain("Tổ chức gây quỹ")
+    expect(intentSection.textContent).toContain("Báo cáo khẩn cấp")
+    for (const link of intentLinks) {
+      expect(link.className).toContain("min-h-11")
+      const targetId = (link.getAttribute("href") ?? "").replace(/^#/, "")
+      expect(doc.getElementById(targetId), `Expected anchor target #${targetId}`).not.toBeNull()
+    }
+
+    // 4 structured channels in #kenh-lien-he with plain-Vietnamese copy.
     expect(channelsSection.querySelectorAll("ul > li")).toHaveLength(4)
     expect(channelsSection.textContent).toContain("Hỗ trợ người ủng hộ")
     expect(channelsSection.textContent).toContain("Tư vấn Tổ chức & CLB mở chiến dịch")
-    expect(channelsSection.textContent).toContain("9 ngân hàng")
+    expect(channelsSection.textContent).toContain("hầu hết ngân hàng Việt Nam")
+    expect(channelsSection.textContent).toContain("báo cáo minh bạch cho doanh nghiệp")
+    expect(channelsSection.textContent).not.toContain("9 ngân hàng")
     expect(channelsSection.textContent).not.toContain("5 ngân hàng")
     expect(channelsSection.textContent).toContain("Hợp tác tài trợ đối ứng CSR doanh nghiệp")
     expect(channelsSection.textContent).toContain("Báo chí, Truyền thông")
     expect(channelsSection.querySelector('a[href="/don-vi-to-chuc"]')?.className).toContain("min-h-11")
     expect(channelsSection.querySelector('a[href="/doanh-nghiep"]')?.className).toContain("min-h-11")
 
-    // Urgent abuse / fraud reporting section with [BÁO CÁO VI PHẠM] instructions.
+    // Urgent abuse / fraud reporting section with concise 3-step ordered list and [BÁO CÁO VI PHẠM] instructions.
     const abuseSection = doc.querySelector("#bao-cao-vi-pham")!
     expect(abuseSection).not.toBeNull()
     expect(abuseSection.textContent).toContain("[BÁO CÁO VI PHẠM]")
+    expect(abuseSection.querySelectorAll("ol > li")).toHaveLength(3)
     const abuseMailto = abuseSection.querySelector(`a[href^="${GIVE_CONTACT_HREF}?subject="]`)
     expect(abuseMailto).not.toBeNull()
     expect(abuseMailto?.className).toContain("min-h-11")
@@ -102,7 +123,7 @@ describe("ContactPage (/lien-he, DOS/Give#544)", () => {
     expect(faqSection.querySelectorAll('[data-slot="accordion-trigger"]')).toHaveLength(CONTACT_FAQS.length)
   })
 
-  it("enforces DESIGN.md, canonical links, sequential headings, unique IDs, and valid FAQPage JSON-LD", () => {
+  it("enforces plain-language guard, DESIGN.md, canonical links, sequential headings, unique IDs, and valid FAQPage JSON-LD", () => {
     const { html, doc } = renderContactPage()
 
     expect(doc.querySelectorAll("h1")).toHaveLength(1)
@@ -125,6 +146,16 @@ describe("ContactPage (/lien-he, DOS/Give#544)", () => {
     expect(html).not.toMatch(RAW_PALETTE_REGEX)
     expect(html).not.toContain("rounded-full")
     expect(doc.querySelector(".card .card")).toBeNull()
+
+    // Zero banned jargon across rendered body text, metadata, and JSON-LD.
+    for (const copy of [
+      doc.body.textContent ?? "",
+      String(metadata.title ?? ""),
+      String(metadata.description ?? ""),
+      doc.querySelector('script[type="application/ld+json"]')?.textContent ?? "",
+    ]) {
+      expect(copy).not.toMatch(BANNED_PLAIN_LANGUAGE_REGEX)
+    }
 
     for (const a of Array.from(doc.querySelectorAll("a[href]"))) {
       const href = a.getAttribute("href") ?? ""
