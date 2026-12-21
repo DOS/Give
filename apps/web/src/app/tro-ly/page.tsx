@@ -5,8 +5,7 @@ import type { ReactNode } from "react"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/Accordion"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
-import { Callout } from "@/components/ui/Callout"
-import { BankIcon, LedgerIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { BankIcon, LedgerIcon, ShieldIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 import { SAFE_MODE_TINGEE_SUMMARY, type PublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
@@ -16,11 +15,15 @@ import { AssistantPageClient } from "./AssistantPageClient"
 
 const PAGE_TITLE = "Trợ lý AI Give · Hỏi đáp minh bạch thiện nguyện & Nghị định 93"
 
+function toPlainVietnameseBankCopy(text: string): string {
+  return text.replace(/\b47 ngân hàng NAPAS\b/gi, "47 ngân hàng tại Việt Nam").replace(/\s+NAPAS\b/gi, "")
+}
+
 export function generateMetadata(): Metadata {
   const realtime = getPublicTingeeRealtimeSummary()
   const description = realtime.isRealtimeEnabled
-    ? `Trợ lý AI tiếng Việt do DOS Claw vận hành giải đáp trực tiếp về Nghị định 93/2021/NĐ-CP, mô hình nền tảng không giữ tiền quyên góp, đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} và sao kê 47 ngân hàng NAPAS, lập dự toán & mốc giải ngân, tài trợ đối ứng CSR 1:1 và nhận diện chiến dịch rủi ro trên Give.`
-    : "Trợ lý AI tiếng Việt do DOS Claw vận hành giải đáp trực tiếp về Nghị định 93/2021/NĐ-CP, mô hình nền tảng không giữ tiền quyên góp, đối soát sao kê 47 ngân hàng NAPAS, lập dự toán & mốc giải ngân, tài trợ đối ứng CSR 1:1 và nhận diện chiến dịch rủi ro trên Give."
+    ? `Trợ lý AI tiếng Việt của Give giải đáp trực tiếp về Nghị định 93/2021/NĐ-CP, mô hình nền tảng không giữ tiền quyên góp, đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} và sao kê 47 ngân hàng tại Việt Nam, lập dự toán & mốc giải ngân, tài trợ đối ứng CSR 1:1 và nhận diện chiến dịch rủi ro.`
+    : "Trợ lý AI tiếng Việt của Give giải đáp trực tiếp về Nghị định 93/2021/NĐ-CP, mô hình nền tảng không giữ tiền quyên góp, đối soát sao kê 47 ngân hàng tại Việt Nam, lập dự toán & mốc giải ngân, tài trợ đối ứng CSR 1:1 và nhận diện chiến dịch rủi ro."
 
   return {
     title: PAGE_TITLE,
@@ -43,14 +46,14 @@ export function buildAssistantPageFaqs(realtime: PublicTingeeRealtimeSummary): r
   answer: string
 }[] {
   const reconciliationCopy = realtime.isRealtimeEnabled
-    ? `đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} (${realtime.breakdownSummary}) kết hợp sao kê 47 ngân hàng NAPAS`
-    : "đối soát sao kê công khai cho toàn bộ 47 ngân hàng NAPAS"
+    ? `đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} (${realtime.breakdownSummary}) kết hợp sao kê 47 ngân hàng tại Việt Nam`
+    : "đối soát sao kê công khai cho 47 ngân hàng tại Việt Nam"
 
   return [
     {
       id: "assistant-what-it-helps",
-      question: "Trợ lý AI Give (vận hành bởi DOS Claw) hỗ trợ được những nội dung nào?",
-      answer: `Trợ lý AI Give giải đáp nhanh bằng tiếng Việt các quy định chính của Nghị định 93/2021/NĐ-CP: tài khoản chuyên biệt (Điều 17), trần tiếp nhận không quá 90 ngày đối với tổ chức vận động thiên tai, dịch bệnh, sự cố theo Khoản 2 Điều 8 (trừ trường hợp thực hiện theo cam kết với tổ chức, cá nhân đóng góp; cá nhân thực hiện thông báo và dừng nhận đúng hạn theo Khoản 2 Điều 17; các đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo theo Điều 22–24 và mục đích thiện nguyện ngoài phạm vi Nghị định 93 không chịu trần 90 ngày này), giải ngân và công khai sao kê (Điều 18–20). Ngoài ra trợ lý còn hướng dẫn về mô hình nền tảng không giữ tiền quyên góp, ${reconciliationCopy}, lập bảng dự toán & mốc giải ngân, tài trợ đối ứng CSR 1:1 và nhận diện dấu hiệu cờ đỏ với DOSafe.`,
+      question: "Trợ lý AI Give hỗ trợ được những nội dung nào?",
+      answer: `Trợ lý AI Give giải đáp nhanh bằng tiếng Việt các quy định chính của Nghị định 93/2021/NĐ-CP: tài khoản chuyên biệt (Điều 17), trần tiếp nhận không quá 90 ngày đối với tổ chức vận động thiên tai, dịch bệnh, sự cố theo Khoản 2 Điều 8 (trừ trường hợp thực hiện theo cam kết với tổ chức, cá nhân đóng góp; cá nhân thực hiện thông báo và dừng nhận đúng hạn theo Khoản 2 Điều 17; các đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo theo Điều 22–24 và mục đích thiện nguyện ngoài phạm vi Nghị định 93 không chịu trần 90 ngày này), giải ngân và công khai sao kê (Điều 18–20). Ngoài ra trợ lý còn hướng dẫn về mô hình nền tảng không giữ tiền quyên góp, ${reconciliationCopy}, lập bảng dự toán & mốc giải ngân, tài trợ đối ứng CSR 1:1 và nhận diện dấu hiệu rủi ro trước khi ủng hộ.`,
     },
     {
       id: "assistant-not-legal-advice",
@@ -62,13 +65,13 @@ export function buildAssistantPageFaqs(realtime: PublicTingeeRealtimeSummary): r
       id: "assistant-privacy-decree13",
       question: "Hội thoại với Trợ lý AI có bị lưu dữ liệu cá nhân theo Nghị định 13/2023 không?",
       answer:
-        "Hội thoại chỉ lưu tạm ngay trong phiên trang web đang mở và bị xóa hoàn toàn khi bạn bấm “Cuộc trò chuyện mới” hoặc tải lại trang; Give không ghi lịch sử hội thoại hay mã phiên vào bộ nhớ lưu trữ của trình duyệt. Trên máy chủ, câu hỏi được lọc dữ liệu cá nhân và xử lý tạm thời không lưu trữ qua trợ lý AI DOS Claw hoặc bộ hướng dẫn cục bộ tất định (không đi qua cổng chuyển tiếp AI bên thứ ba và không lưu nội dung trò chuyện vào cơ sở dữ liệu). Để bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP, vui lòng không nhập số CCCD, số tài khoản ngân hàng đầy đủ, số điện thoại cá nhân hay hồ sơ y tế nhạy cảm.",
+        "Hội thoại chỉ lưu tạm ngay trong phiên trang web đang mở và bị xóa hoàn toàn khi bạn bấm “Cuộc trò chuyện mới” hoặc tải lại trang; Give không ghi lịch sử hội thoại hay mã phiên vào bộ nhớ lưu trữ của trình duyệt. Trên máy chủ, câu hỏi được lọc dữ liệu cá nhân và xử lý tạm thời không lưu trữ qua hệ thống trợ lý AI nội bộ của Give hoặc bộ hướng dẫn cục bộ tích hợp sẵn (không đi qua cổng chuyển tiếp AI bên thứ ba và không lưu nội dung trò chuyện vào cơ sở dữ liệu). Để bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP, vui lòng không nhập số CCCD, số tài khoản ngân hàng đầy đủ, số điện thoại cá nhân hay hồ sơ y tế nhạy cảm.",
     },
     {
       id: "assistant-availability-fallback",
-      question: "Điều gì xảy ra nếu dịch vụ trợ lý AI DOS Claw đang khởi động lại hoặc tạm bận?",
+      question: "Điều gì xảy ra nếu dịch vụ trợ lý AI đang khởi động lại hoặc tạm bận?",
       answer:
-        "Khi dịch vụ trợ lý AI DOS Claw đang khởi động lại hoặc tạm thời quá tải, hệ thống sẽ tự động chuyển liền mạch sang bộ hướng dẫn cục bộ tất định bằng tiếng Việt ngay trên Give (không phụ thuộc cổng trung gian AI bên ngoài) hoặc hiển thị thời gian chờ đề xuất để bạn thử lại câu hỏi vừa gửi mà không bị trùng lặp yêu cầu.",
+        "Khi hệ thống trợ lý AI đang khởi động lại hoặc tạm thời quá tải, Give sẽ tự động chuyển liền mạch sang bộ hướng dẫn cục bộ tích hợp sẵn bằng tiếng Việt (không phụ thuộc cổng trung gian AI bên ngoài) hoặc hiển thị thời gian chờ đề xuất để bạn thử lại câu hỏi vừa gửi mà không bị trùng lặp yêu cầu.",
     },
   ]
 }
@@ -95,11 +98,11 @@ function buildAssistantTopics(realtime: PublicTingeeRealtimeSummary): readonly {
       icon: <LedgerIcon width={24} height={24} />,
       badge: "Nghị định 93/2021",
       title: realtime.isRealtimeEnabled
-        ? "Tuân thủ tài khoản chuyên biệt, đối soát dưới 60 giây & sao kê"
-        : "Tuân thủ tài khoản chuyên biệt & đối soát sao kê công khai",
+        ? "Tài khoản chuyên biệt, đối soát dưới 60 giây & sao kê"
+        : "Tài khoản chuyên biệt & đối soát sao kê công khai",
       description: realtime.isRealtimeEnabled
-        ? `Hỏi nhanh về Điều 17–20 Nghị định 93/2021/NĐ-CP, trần tiếp nhận tối đa 90 ngày đối với vận động thiên tai, dịch bệnh, sự cố (Khoản 2 Điều 8, phân biệt với hỗ trợ bệnh nhân bệnh hiểm nghèo Điều 22–24), đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} và sao kê 47 ngân hàng NAPAS.`
-        : "Hỏi nhanh về Điều 17–20 Nghị định 93/2021/NĐ-CP, trần tiếp nhận tối đa 90 ngày đối với vận động thiên tai, dịch bệnh, sự cố (Khoản 2 Điều 8, phân biệt với hỗ trợ bệnh nhân bệnh hiểm nghèo Điều 22–24) và đối soát sao kê công khai 47 ngân hàng NAPAS.",
+        ? `Hỏi nhanh về Điều 17–20 Nghị định 93/2021/NĐ-CP, trần tiếp nhận tối đa 90 ngày đối với vận động thiên tai, dịch bệnh, sự cố (Khoản 2 Điều 8, phân biệt với hỗ trợ bệnh nhân bệnh hiểm nghèo Điều 22–24), đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} và sao kê 47 ngân hàng tại Việt Nam.`
+        : "Hỏi nhanh về Điều 17–20 Nghị định 93/2021/NĐ-CP, trần tiếp nhận tối đa 90 ngày đối với vận động thiên tai, dịch bệnh, sự cố (Khoản 2 Điều 8, phân biệt với hỗ trợ bệnh nhân bệnh hiểm nghèo Điều 22–24) và đối soát sao kê công khai cho 47 ngân hàng tại Việt Nam.",
       href: "/nghi-dinh-93",
       linkLabel: "Mở công cụ tự kiểm tra Nghị định 93 →",
     },
@@ -116,23 +119,26 @@ function buildAssistantTopics(realtime: PublicTingeeRealtimeSummary): readonly {
     {
       id: "topic-fraud-safety",
       icon: <ShieldIcon width={24} height={24} />,
-      badge: "AI & DOSafe",
-      title: "Nhận diện cờ đỏ gian lận & kiểm tra an toàn",
+      badge: "Kiểm tra an toàn",
+      title: "Nhận diện dấu hiệu rủi ro & kiểm tra an toàn",
       description:
-        "Rà soát các dấu hiệu giả mạo kêu gọi từ thiện, hiểu mô hình nền tảng không giữ tiền quyên góp và chuyển sang công cụ kiểm tra 4 lớp AI & DOSafe.",
+        "Rà soát các dấu hiệu giả mạo kêu gọi từ thiện, hiểu mô hình nền tảng không giữ tiền quyên góp và mở công cụ kiểm tra độ tin cậy chiến dịch trên Give.",
       href: "/kiem-tra-ai",
-      linkLabel: "Kiểm tra chiến dịch bằng AI & DOSafe →",
+      linkLabel: "Kiểm tra độ tin cậy chiến dịch →",
     },
   ]
 }
 
 /**
- * Public Vietnamese AI Assistant Page (`/tro-ly`, DOS/Give#574).
+ * Public Vietnamese AI Assistant Page (`/tro-ly`, DOS/Give#574, #1063).
  *
  * Strict invariants:
+ * - Chat-first compact header so `AssistantPageClient` renders immediately above
+ *   the fold on mobile & desktop with 1-tap role tabs and calm 1-line privacy footer.
  * - Single `container-page`, Give semantic tokens only, zero nested `.card .card`,
  *   strictly <= 1 `.btn-primary` per section region, sequential heading outline (`h1 -> h2 -> h3`).
  * - `FAQPage` JSON-LD serialized strictly via `safeJsonLd` (never raw `JSON.stringify`).
+ * - Zero visible vendor/fintech jargon (`DOS Claw`, `NAPAS`, `DOSafe`, `4 lớp`).
  * - Canonical Vietnamese links only (`/kiem-tra-ai`, `/nghi-dinh-93`, `/du-toan`,
  *   `/de-xuat-csr`, `/tao-poster-qr`, `/tao-chien-dich`, `/minh-bach`, `/bao-mat`).
  */
@@ -141,100 +147,70 @@ export default function PublicAssistantPage() {
   const assistantFaqs = buildAssistantPageFaqs(realtime)
   const assistantTopics = buildAssistantTopics(realtime)
   const faqJsonLd = buildFaqPageJsonLd(assistantFaqs)
-  const assistantSubtitleVi = realtime.isRealtimeEnabled
-    ? `Đặt câu hỏi bằng tiếng Việt về Nghị định 93/2021, mô hình không giữ tiền, đối soát tự động dưới 60 giây cho ${realtime.scopePhrase}, dự toán, đối ứng CSR 1:1 và phòng chống gian lận.`
-    : "Đặt câu hỏi bằng tiếng Việt về Nghị định 93/2021, mô hình không giữ tiền, đối soát sao kê 47 ngân hàng NAPAS, dự toán, đối ứng CSR 1:1 và phòng chống gian lận."
+  const realtimeInfoTip =
+    realtime.isRealtimeEnabled && realtime.infoTipLabel && realtime.infoTipText
+      ? {
+          label: toPlainVietnameseBankCopy(realtime.infoTipLabel),
+          text: toPlainVietnameseBankCopy(realtime.infoTipText),
+        }
+      : null
 
   return (
     <>
       {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
 
-      {/* Editorial Hero (strictly 1 .btn-primary) */}
-      <section className="border-b border-border">
-        <div className="container-page pt-12 pb-16 sm:pt-16 lg:py-24">
-          <div className="min-w-0">
-            <Badge tone="brand" icon={<SparkIcon width={14} height={14} />}>
-              Trợ lý AI Give · Vận hành bởi DOS Claw
-            </Badge>
-            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">{PAGE_TITLE}</h1>
-            <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
-              {realtime.isRealtimeEnabled
-                ? `Hỏi đáp tức thì bằng tiếng Việt về quy định Nghị định 93/2021/NĐ-CP, mô hình nền tảng không giữ tiền quyên góp, đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} kèm sao kê 47 ngân hàng NAPAS, cách lập dự toán & mốc giải ngân, tài trợ đối ứng CSR 1:1 và kiểm tra độ tin cậy chiến dịch trên Give.`
-                : "Hỏi đáp tức thì bằng tiếng Việt về quy định Nghị định 93/2021/NĐ-CP, mô hình nền tảng không giữ tiền quyên góp, đối soát sao kê 47 ngân hàng NAPAS, cách lập dự toán & mốc giải ngân, tài trợ đối ứng CSR 1:1 và kiểm tra độ tin cậy chiến dịch trên Give."}
-            </p>
-
-            <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
-              <ButtonLink href="#tro-chuyen-tro-ly" size="lg" className="min-h-11 max-sm:w-full">
-                Bắt đầu hỏi trợ lý ngay
-              </ButtonLink>
-              <Link href="/kiem-tra-ai" className="inline-flex min-h-11 items-center justify-center link">
-                Kiểm tra rủi ro AI &amp; DOSafe
-              </Link>
-              <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center justify-center link">
-                Tự kiểm tra Nghị định 93/2021
-              </Link>
-              <Link href="/tao-poster-qr" className="inline-flex min-h-11 items-center justify-center link">
-                Tạo Poster VietQR minh bạch
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Interactive Streaming Chat Workspace (strictly 1 .btn-primary inside DosClawChatPanel) */}
+      {/* Chat-First Workspace above the fold (strictly 1 .btn-primary inside DosClawChatPanel) */}
       <section
         id="tro-chuyen-tro-ly"
-        aria-labelledby="assistant-workspace-heading"
-        className="container-page scroll-mt-24 pt-16 lg:pt-24"
+        aria-labelledby="assistant-page-heading"
+        className="container-page scroll-mt-24 pt-6 pb-8 sm:pt-8 sm:pb-12"
       >
-        <h2 id="assistant-workspace-heading" className="text-h2">
-          Trò chuyện trực tiếp với Trợ lý AI Give
-        </h2>
-        <p className="mt-2 max-w-[68ch] text-muted">
-          Không cần đăng nhập để tra cứu công khai. Chọn câu hỏi gợi ý hoặc nhập thắc mắc của bạn để nhận câu trả lời
-          trực tiếp từng phần.
-        </p>
-
-        <div className="mt-6">
-          <AssistantPageClient subtitleVi={assistantSubtitleVi} />
+        <div className="min-w-0">
+          <h1 id="assistant-page-heading" className="text-h1-phone tracking-tight sm:text-h1">
+            Trợ lý AI Give
+          </h1>
+          <p className="mt-2 max-w-[68ch] text-sm text-muted sm:text-base">
+            Hỏi nhanh bằng tiếng Việt về minh bạch sao kê, quy định thiện nguyện và cách kiểm tra chiến dịch — không cần
+            đăng nhập.
+          </p>
         </div>
 
-        {/* Calm non-legal-advice & Decree 13 privacy disclaimer */}
-        <Callout
-          tone="neutral"
-          title="Lưu ý tham khảo & bảo vệ dữ liệu cá nhân (Nghị định 13/2023/NĐ-CP)"
-          className="mt-6"
-          data-assistant-disclaimer
-        >
-          <p className="max-w-[68ch] text-sm text-fg">
-            Nội dung do Trợ lý AI Give (vận hành bởi DOS Claw kèm bộ hướng dẫn cục bộ tất định) cung cấp chỉ mang tính
-            hướng dẫn tham khảo về quy trình minh bạch thiện nguyện, không thay thế tư vấn pháp lý chính thức hoặc kết
-            luận thẩm định của cơ quan chức năng.
-          </p>
-          <p className="max-w-[68ch] text-sm text-muted">
-            Vui lòng không nhập số CCCD, số tài khoản ngân hàng đầy đủ, số điện thoại cá nhân hoặc dữ liệu nhạy cảm. Hội
-            thoại chỉ lưu tạm trong phiên hiện tại và không ghi vào bộ nhớ trình duyệt. Xem thêm{" "}
-            <Link href="/bao-mat" className="link">
-              Chính sách bảo mật
-            </Link>
-            .
-          </p>
-        </Callout>
+        <div className="mt-4">
+          <AssistantPageClient />
+        </div>
+
+        {/* Calm 1-line Decree 13 & non-legal-advice privacy footer + progressive-disclosure InfoTip */}
+        <div data-assistant-disclaimer className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+          <span>Hội thoại chỉ tạm trong phiên, không lưu dữ liệu cá nhân · Nội dung chỉ mang tính tham khảo</span>
+          <InfoTip
+            id="assistant-privacy-info"
+            label="Chi tiết quy tắc tham khảo và bảo vệ dữ liệu theo Nghị định 13/2023"
+          >
+            Nội dung do Trợ lý AI Give cung cấp chỉ mang tính hướng dẫn tham khảo theo quy trình minh bạch của Give,
+            không thay thế tư vấn pháp lý chính thức hoặc kết luận thẩm định của cơ quan chức năng. Theo Nghị định
+            13/2023/NĐ-CP, vui lòng không nhập số CCCD, số tài khoản ngân hàng đầy đủ, số điện thoại cá nhân hoặc dữ
+            liệu nhạy cảm; hội thoại chỉ lưu tạm trong phiên hiện tại và không ghi vào bộ nhớ trình duyệt.
+          </InfoTip>
+          <span aria-hidden="true">·</span>
+          <Link href="/bao-mat" className="inline-flex min-h-11 items-center link">
+            Chính sách bảo mật
+          </Link>
+        </div>
       </section>
 
       {/* 3 Core Topics Supported */}
       <section
         id="chu-de-tro-ly-ho-tro"
         aria-labelledby="assistant-topics-heading"
-        className="container-page scroll-mt-24 pt-16 lg:pt-24"
+        className="container-page scroll-mt-24 border-t border-border pt-16 lg:pt-24"
       >
         <div className="flex flex-wrap items-center gap-2">
           <h2 id="assistant-topics-heading" className="text-h2">
             3 nhóm chủ đề Trợ lý AI Give hỗ trợ nhanh
           </h2>
-          {realtime.isRealtimeEnabled && realtime.infoTipLabel && realtime.infoTipText ? (
-            <InfoTip id="assistant-realtime-banks-info" label={realtime.infoTipLabel}>
-              {realtime.infoTipText}
+          {realtimeInfoTip ? (
+            <InfoTip id="assistant-realtime-banks-info" label={realtimeInfoTip.label}>
+              {realtimeInfoTip.text}
             </InfoTip>
           ) : null}
         </div>
@@ -312,7 +288,7 @@ export default function PublicAssistantPage() {
               Tạo chiến dịch 0% phí trên Give
             </ButtonLink>
             <Link href="/kiem-tra-ai" className="inline-flex min-h-11 items-center justify-center link">
-              Kiểm tra AI &amp; DOSafe
+              Kiểm tra độ tin cậy chiến dịch
             </Link>
             <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center justify-center link">
               Tự kiểm tra Nghị định 93/2021

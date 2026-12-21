@@ -580,7 +580,7 @@ export function DosClawChatPanel({
             </HeadingTag>
             {provider === "dosclaw" ? (
               <Badge tone="brand" data-assistant-provider="dosclaw">
-                DOS Claw Agent
+                Trợ lý AI trực tiếp
               </Badge>
             ) : provider === "guided" ? (
               <Badge tone="neutral" data-assistant-provider="guided">
@@ -654,7 +654,12 @@ export function DosClawChatPanel({
         )}
       >
         {messages.length === 0 && !streamingText ? (
-          <div className="flex flex-col items-center justify-center rounded-md bg-surface px-4 py-12 text-center">
+          <div
+            className={cn(
+              "flex flex-col items-center justify-center rounded-md bg-surface px-4 text-center",
+              compact ? "py-6" : "py-12"
+            )}
+          >
             <MessageIcon width={40} height={40} className="text-muted" />
             <p className="mt-3 text-base font-semibold text-fg">Bắt đầu đặt câu hỏi với Trợ lý AI Give</p>
             <p className="mt-1 max-w-[48ch] text-sm text-muted">
@@ -671,11 +676,7 @@ export function DosClawChatPanel({
                 className={cn("flex min-w-0 flex-col", message.role === "user" ? "items-end" : "items-start")}
               >
                 <span className="mb-1 text-sm font-medium text-muted">
-                  {message.role === "user"
-                    ? "Bạn"
-                    : provider === "dosclaw"
-                      ? "DOS Claw · Trợ lý AI Give"
-                      : "Trợ lý AI Give"}
+                  {message.role === "user" ? "Bạn" : "Trợ lý AI Give"}
                 </span>
                 <div
                   className={cn(
@@ -694,9 +695,7 @@ export function DosClawChatPanel({
 
             {isStreaming && (
               <li data-message-role="assistant-streaming" className="flex min-w-0 flex-col items-start">
-                <span className="mb-1 text-sm font-medium text-muted">
-                  {provider === "dosclaw" ? "DOS Claw · đang phản hồi..." : "Trợ lý AI Give · đang phản hồi..."}
-                </span>
+                <span className="mb-1 text-sm font-medium text-muted">Trợ lý AI Give · đang phản hồi...</span>
                 <div className="max-w-full min-w-0 rounded-md bg-surface px-4 py-3 text-fg sm:max-w-[85%]">
                   {streamingText ? (
                     <AssistantMessageBody text={streamingText} />
@@ -775,7 +774,7 @@ export function DosClawChatPanel({
             onKeyDown={handleTextareaKeyDown}
             maxLength={DOSCLAW_CHAT_MAX_MESSAGE_CHARS}
             rows={compact ? 3 : 4}
-            placeholder="Nhập câu hỏi về Nghị định 93, lập dự toán, CSR 1:1 hoặc kiểm tra minh bạch… (Nhấn Enter để gửi, Shift+Enter để xuống dòng)"
+            placeholder="Nhập câu hỏi về minh bạch sao kê, Nghị định 93, lập dự toán hoặc kiểm tra chiến dịch… (Enter để gửi, Shift+Enter xuống dòng)"
             aria-describedby={`${hintId} ${counterId}`}
             aria-invalid={validationError ? true : undefined}
             disabled={isStreaming}
