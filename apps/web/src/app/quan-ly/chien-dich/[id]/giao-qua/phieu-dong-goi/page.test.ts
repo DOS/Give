@@ -457,6 +457,62 @@ describe("PackingSlipsPage (DOS/Give#420)", () => {
       expect(html).not.toContain('data-readiness-fix="address"')
       expect(html).not.toContain('data-readiness-fix="survey"')
     })
+
+    it("treats closed surveys as informational for pre-print readiness while keeping missing-survey count visible", async () => {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 1)] }
+        if (call.target === "campaign_surveys") {
+          return {
+            data: {
+              id: "surv-closed",
+              campaign_id: CAMPAIGN,
+              title: "Khảo sát đã đóng",
+              intro: null,
+              questions: [{ id: "color", label: "Màu gỗ", type: "choice", required: true, options: ["Sồi", "Óc chó"] }],
+              published_at: "2026-11-12T00:00:00Z",
+              closed_at: "2026-11-20T00:00:00Z",
+              created_at: "2026-11-11T00:00:00Z",
+              updated_at: "2026-11-20T00:00:00Z",
+            },
+          }
+        }
+        if (call.target === "contributions") {
+          return {
+            count: 2,
+            data: [
+              makePledge({ id: PLEDGE_1, reference_code: "GVBK4001", reward_tier_id: TIER_EARLY }),
+              makePledge({ id: PLEDGE_2, reference_code: "GVBK4002", reward_tier_id: TIER_EARLY }),
+            ],
+          }
+        }
+        if (call.target === "pledge_survey_responses") {
+          return {
+            data: [
+              {
+                id: "resp-closed-1",
+                survey_id: "surv-closed",
+                campaign_id: CAMPAIGN,
+                contribution_id: PLEDGE_1,
+                answers: { color: "Sồi" },
+                submitted_at: "2026-11-13T04:00:00Z",
+                updated_at: "2026-11-13T04:00:00Z",
+              },
+            ],
+          }
+        }
+        return undefined
+      }
+
+      const html = await renderPage(CAMPAIGN)
+      expect(html).toContain("data-preprint-readiness")
+      expect(html).toContain(">Sẵn sàng in<")
+      expect(html).not.toContain(">Cần bổ sung thông tin<")
+      expect(html).toMatch(/data-readiness-metric="ready"[\s\S]*?<dd[^>]*>2 \/ 2<\/dd>/)
+      expect(html).toContain('data-readiness-metric="missing-survey"')
+      expect(html).toMatch(/data-readiness-metric="missing-survey"[\s\S]*?<dd[^>]*text-fg[^>]*>1<\/dd>/)
+      expect(html).toContain("Chưa trả lời khảo sát")
+    })
   })
 })
 
