@@ -2,7 +2,7 @@ import Link from "next/link"
 
 import { RealtimeReconcileBadge } from "@/components/RealtimeReconcileBadge"
 import { Badge } from "@/components/ui/Badge"
-import { AlertCircleIcon, CheckIcon } from "@/components/ui/icons"
+import { AlertCircleIcon, CheckIcon, ChevronDownIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import {
   buildCampaignReadinessStages,
@@ -40,6 +40,8 @@ export function CampaignReadinessCard({
 }) {
   const missingRequired = readiness.requiredTotalCount - readiness.requiredPassedCount
   const stages = readiness.stages ?? buildCampaignReadinessStages({ items: readiness.items, isOwner })
+  const incompleteItems = readiness.items.filter((item) => !item.passed)
+  const completedItems = readiness.items.filter((item) => item.passed)
   const receivingAccountItem = readiness.items.find((item) => item.id === "receiving_account")
   const hasBoundAccount = receivingAccountItem?.passed === true
   const showReconciliationHint = isOwner && reconciliationHint !== null && hasBoundAccount
@@ -104,11 +106,37 @@ export function CampaignReadinessCard({
         ))}
       </ol>
 
-      <ul data-readiness-items className="mt-4 divide-y divide-border">
-        {readiness.items.map((item) => (
-          <ReadinessRow key={item.id} item={item} />
-        ))}
-      </ul>
+      {incompleteItems.length > 0 && (
+        <ul data-readiness-items className="mt-4 divide-y divide-border">
+          {incompleteItems.map((item) => (
+            <ReadinessRow key={item.id} item={item} />
+          ))}
+        </ul>
+      )}
+
+      {completedItems.length > 0 && (
+        <details data-readiness-completed className="group/completed mt-4 border-t border-border pt-3">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded px-1 text-sm font-medium text-muted transition-colors duration-150 hover:bg-surface hover:text-fg focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
+            <span className="flex min-w-0 items-center gap-2">
+              <ChevronDownIcon
+                width={16}
+                height={16}
+                className="shrink-0 text-muted transition-transform duration-150 group-open/completed:rotate-180 motion-reduce:transition-none"
+              />
+              <span>
+                Đã hoàn tất <span className="font-semibold text-fg tabular-nums">{completedItems.length}</span> mục
+              </span>
+            </span>
+            <span className="shrink-0 text-sm text-primary group-open/completed:hidden">Xem chi tiết</span>
+            <span className="hidden shrink-0 text-sm text-muted group-open/completed:inline">Thu gọn</span>
+          </summary>
+          <ul className="mt-3 divide-y divide-border">
+            {completedItems.map((item) => (
+              <ReadinessRow key={item.id} item={item} />
+            ))}
+          </ul>
+        </details>
+      )}
 
       {showReconciliationHint && (
         <div

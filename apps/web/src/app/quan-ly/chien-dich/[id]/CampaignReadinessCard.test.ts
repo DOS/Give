@@ -316,4 +316,113 @@ describe("CampaignReadinessCard 4-stage stepper & checklist (DOS/Give#732)", () 
     expect(editorDoc.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
     expect(editorDoc.querySelector('a[href="/quan-ly/tai-khoan"]')).toBeNull()
   })
+
+  it("keeps incomplete items visible while collapsing completed checks into a native <details> disclosure (DOS/Give#1051)", () => {
+    // 1. Partially complete draft: incomplete items in [data-readiness-items], passed items collapsed in [data-readiness-completed]
+    const partialReadiness = evaluateCampaignReadiness({
+      campaign: {
+        type: "give",
+        title: "Xây thư viện vùng cao",
+        category_id: null,
+        summary: "Trang bị tủ sách cho học sinh.",
+        story: "A".repeat(MIN_STORY_LENGTH),
+        beneficiary_name: "Điểm trường Bản Lác",
+        goal_amount: 50_000_000,
+        min_contribution: 10_000,
+        stretch_goal_amount: null,
+        starts_at: null,
+        ends_at: "2026-12-30T00:00:00.000Z",
+        cover_media_id: null,
+        cover: null,
+      },
+      isOwner: true,
+      accounts: {
+        bound: null,
+        boundUnusable: null,
+        submitBlocked: "Chưa gắn tài khoản.",
+      },
+      now: NOW,
+    })
+
+    const partialDoc = new Window().document
+    partialDoc.body.innerHTML = renderToStaticMarkup(
+      createElement(CampaignReadinessCard, { readiness: partialReadiness, isOwner: true })
+    )
+    const incompleteRows = [...partialDoc.querySelectorAll("[data-readiness-items] > li")]
+    expect(incompleteRows).toHaveLength(3)
+    const completedDetails = partialDoc.querySelector("[data-readiness-completed]")
+    expect(completedDetails).not.toBeNull()
+    expect(completedDetails?.hasAttribute("open")).toBe(false)
+    expect(completedDetails?.querySelector("summary")?.textContent).toContain("Đã hoàn tất 5 mục")
+    expect(completedDetails?.querySelector("summary h1, summary h2, summary h3, summary h4")).toBeNull()
+    expect(completedDetails?.querySelectorAll("ul > li")).toHaveLength(5)
+    expect(partialDoc.querySelectorAll("#readiness .card")).toHaveLength(0)
+
+    // 2. Fully complete draft (including cover): omits empty [data-readiness-items] and keeps all passed items collapsible
+    const fullReadiness = evaluateCampaignReadiness({
+      campaign: {
+        type: "give",
+        title: "Xây thư viện vùng cao",
+        category_id: "cat-1",
+        summary: "Trang bị tủ sách cho học sinh.",
+        story: "A".repeat(MIN_STORY_LENGTH),
+        beneficiary_name: "Điểm trường Bản Lác",
+        goal_amount: 50_000_000,
+        min_contribution: 10_000,
+        stretch_goal_amount: null,
+        starts_at: null,
+        ends_at: "2026-12-30T00:00:00.000Z",
+        cover_media_id: "media-1",
+        cover: { storage_path: "campaigns/c1/cover.webp" },
+      },
+      isOwner: true,
+      accounts: {
+        bound: { verification_status: "verified" },
+        boundUnusable: null,
+        submitBlocked: null,
+      },
+      now: NOW,
+    })
+    const fullDoc = new Window().document
+    fullDoc.body.innerHTML = renderToStaticMarkup(
+      createElement(CampaignReadinessCard, { readiness: fullReadiness, isOwner: true })
+    )
+    expect(fullDoc.querySelector("[data-readiness-items]")).toBeNull()
+    const fullCompleted = fullDoc.querySelector("[data-readiness-completed]")
+    expect(fullCompleted).not.toBeNull()
+    expect(fullCompleted?.hasAttribute("open")).toBe(false)
+    expect(fullCompleted?.querySelectorAll("ul > li")).toHaveLength(8)
+
+    // 3. Zero passed items: omits [data-readiness-completed] and renders all incomplete items directly
+    const emptyReadiness = evaluateCampaignReadiness({
+      campaign: {
+        type: "give",
+        title: "Ngắn",
+        category_id: null,
+        summary: "",
+        story: "",
+        beneficiary_name: "",
+        goal_amount: 5_000,
+        min_contribution: 10_000,
+        stretch_goal_amount: null,
+        starts_at: null,
+        ends_at: null,
+        cover_media_id: null,
+        cover: null,
+      },
+      isOwner: true,
+      accounts: {
+        bound: null,
+        boundUnusable: null,
+        submitBlocked: "Chưa gắn tài khoản.",
+      },
+      now: NOW,
+    })
+    const emptyDoc = new Window().document
+    emptyDoc.body.innerHTML = renderToStaticMarkup(
+      createElement(CampaignReadinessCard, { readiness: emptyReadiness, isOwner: true })
+    )
+    expect(emptyDoc.querySelector("[data-readiness-completed]")).toBeNull()
+    expect(emptyDoc.querySelectorAll("[data-readiness-items] > li")).toHaveLength(8)
+  })
 })

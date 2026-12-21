@@ -103,6 +103,7 @@ import { getMoneyTotals, type MoneyTotals } from "@/lib/statement"
 import { dbAs, dbService } from "@/lib/supabase"
 import type { OrganizerTingeeLink } from "@/lib/tingee-links"
 import { canEditImpactReport, getCampaignImpactReport, type CampaignImpactReport } from "@/lib/transparency"
+import { MIN_GOAL } from "@/lib/validation"
 import { isTingeeConfigured } from "@/server/channels/tingee/config"
 import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 import { hasCampaignRealtimeReconcile } from "@/server/channels/tingee/public-status"
@@ -156,6 +157,36 @@ import {
 export const maxDuration = 90
 
 export const metadata: Metadata = { title: "Quản lý chiến dịch", robots: { index: false } }
+
+const DEFAULT_MIN_CONTRIBUTION_VND = MIN_GOAL
+const DEFAULT_PAYMENT_WINDOW_DAYS = 7
+
+function hasCustomizedAdvancedContentSettings(campaign: {
+  type: CampaignType
+  goal_amount: number
+  min_contribution: number
+  stretch_goal_amount: number | null
+  payment_window_days: number
+}): boolean {
+  const isGive = campaign.type === "give"
+  if (
+    !Number.isFinite(campaign.min_contribution) ||
+    campaign.min_contribution !== DEFAULT_MIN_CONTRIBUTION_VND ||
+    campaign.min_contribution > campaign.goal_amount
+  ) {
+    return true
+  }
+  if (!isGive) {
+    if (campaign.stretch_goal_amount !== null) return true
+    if (
+      !Number.isInteger(campaign.payment_window_days) ||
+      campaign.payment_window_days !== DEFAULT_PAYMENT_WINDOW_DAYS
+    ) {
+      return true
+    }
+  }
+  return false
+}
 
 interface YoutubeMedia {
   id: string
@@ -527,26 +558,51 @@ export default async function EditCampaignPage({
       : !isOwner && campaign.status === "live" && campaign.payments_stopped_at === null
         ? { payments_stopped_at: null }
         : null
-  const toc = [
+  const hasCustomizedAdvancedSettings = hasCustomizedAdvancedContentSettings(campaign)
+  const hasGalleryData = galleryPhotos !== null && galleryPhotos.length > 0
+  const openGallery = galleryPhotos === null || hasGalleryData
+  const hasVideoData = youtubeVideo !== null
+  const openVideo = youtubeState === null || hasVideoData
+  const hasMilestonesData = milestones.length > 0
+  const hasFaqsData = faqs !== null && faqs.length > 0
+  const openFaqs = faqs === null || hasFaqsData
+  const optionalSectionFlags = [
+    hasGalleryData,
+    hasVideoData,
+    hasMilestonesData,
+    hasFaqsData,
+    ...(showPrelaunch ? [prelaunchPublic] : []),
+    ...(showMonthly ? [allowMonthly] : []),
+  ]
+  const visibleOptionalCount = optionalSectionFlags.length
+  const populatedOptionalCount = optionalSectionFlags.filter(Boolean).length
+
+  const coreToc = [
     readiness && { id: "readiness", label: "Sẵn sàng gửi duyệt" },
-    editable && { id: "ai-precheck", label: "AI tự kiểm tra" },
-    { id: ORGANIZER_ASSISTANT_SECTION_ID, label: "Trợ lý AI" },
     showLaunchKit && { id: ORGANIZER_LAUNCH_KIT_SECTION_ID, label: "Bộ công cụ lan tỏa" },
     showFulfillment && { id: "fulfillment", label: "Giao quà" },
     showMoney && { id: "money", label: "Sao kê và giải trình chi" },
     { id: "content", label: "Nội dung" },
     { id: "cover-image", label: "Ảnh bìa" },
+    !isGive && { id: "reward-tiers", label: "Phần thưởng" },
+    isOwner && { id: "receiving-account", label: "Tài khoản nhận tiền" },
+    { id: "status", label: "Trạng thái" },
+  ].filter((item): item is { id: string; label: string } => Boolean(item))
+
+  const optionalToc = [
     { id: "photo-gallery", label: "Thư viện ảnh" },
     { id: "pitch-video", label: "Video giới thiệu" },
     { id: "milestones", label: "Các mốc mục tiêu" },
-    !isGive && { id: "reward-tiers", label: "Phần thưởng" },
     { id: "faqs", label: "Câu hỏi thường gặp" },
-    showMonthly && { id: "monthly", label: "Ủng hộ hằng tháng" },
     showPrelaunch && { id: "prelaunch", label: "Trang Sắp ra mắt" },
+    showMonthly && { id: "monthly", label: "Ủng hộ hằng tháng" },
+  ].filter((item): item is { id: string; label: string } => Boolean(item))
+
+  const supportToc = [
     showUpdates && { id: "updates", label: "Cập nhật" },
     showImpactReport && { id: "impact-report", label: "Báo cáo tổng kết" },
-    isOwner && { id: "receiving-account", label: "Tài khoản nhận tiền" },
-    { id: "status", label: "Trạng thái" },
+    editable && { id: "ai-precheck", label: "AI tự kiểm tra" },
+    { id: ORGANIZER_ASSISTANT_SECTION_ID, label: "Trợ lý AI" },
   ].filter((item): item is { id: string; label: string } => Boolean(item))
 
   return (
@@ -593,7 +649,7 @@ export default async function EditCampaignPage({
         >
           <p className="px-3 text-sm font-semibold text-muted">Trên trang này</p>
           <ul className="mt-2 space-y-1">
-            {toc.map((item) => (
+            {coreToc.map((item) => (
               <li key={item.id}>
                 <a
                   href={`#${item.id}`}
@@ -604,6 +660,42 @@ export default async function EditCampaignPage({
               </li>
             ))}
           </ul>
+
+          <p className="mt-4 border-t border-border px-3 pt-4 text-sm font-semibold text-muted">
+            Mở rộng (không bắt buộc)
+          </p>
+          <ul className="mt-2 space-y-1">
+            {optionalToc.map((item) => (
+              <li key={item.id}>
+                <a
+                  href={`#${item.id}`}
+                  className="flex min-h-11 items-center rounded px-3 text-base text-fg transition-colors duration-150 hover:bg-surface focus-visible:-outline-offset-4"
+                >
+                  {item.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+
+          {supportToc.length > 0 && (
+            <>
+              <p className="mt-4 border-t border-border px-3 pt-4 text-sm font-semibold text-muted">
+                Cập nhật &amp; Hỗ trợ
+              </p>
+              <ul className="mt-2 space-y-1">
+                {supportToc.map((item) => (
+                  <li key={item.id}>
+                    <a
+                      href={`#${item.id}`}
+                      className="flex min-h-11 items-center rounded px-3 text-base text-fg transition-colors duration-150 hover:bg-surface focus-visible:-outline-offset-4"
+                    >
+                      {item.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </nav>
 
         <div className="min-w-0 space-y-12 lg:col-span-8 lg:row-start-1">
@@ -614,10 +706,6 @@ export default async function EditCampaignPage({
               reconciliationHint={readinessReconciliationHint}
             />
           )}
-          {editable && (
-            <AiPrecheckCard isOwner={isOwner} action={runOrganizerAiPrecheckAction.bind(null, campaign.id)} />
-          )}
-          <OrganizerAssistantCard campaignId={campaign.id} isOwner={isOwner} />
 
           {showLaunchKit && (
             <CampaignLaunchKitPanel
@@ -802,7 +890,7 @@ export default async function EditCampaignPage({
 
                 <div className="space-y-4 border-t border-border pt-6">
                   <h3 className="text-h3">Mục tiêu và thời gian</h3>
-                  <div className="grid gap-6 sm:grid-cols-2 [&>*]:min-w-0">
+                  <div className="space-y-6">
                     <div>
                       <label htmlFor="goal_amount" className="label">
                         Mục tiêu (₫)
@@ -816,82 +904,105 @@ export default async function EditCampaignPage({
                         defaultValue={String(campaign.goal_amount)}
                       />
                     </div>
-                    <div>
-                      <label htmlFor="min_contribution" className="label">
-                        Góp tối thiểu (₫)
-                      </label>
-                      <input
-                        id="min_contribution"
-                        name="min_contribution"
-                        className="field tabular-nums"
-                        inputMode="numeric"
-                        required
-                        defaultValue={String(campaign.min_contribution)}
-                      />
+                    <div className="grid gap-6 sm:grid-cols-2 [&>*]:min-w-0">
+                      <Field
+                        htmlFor="starts_at"
+                        label="Bắt đầu (giờ Việt Nam, không bắt buộc)"
+                        info="Để trống thì mở ngay khi được duyệt."
+                        infoId="starts_at_hint"
+                        infoLabel="Giải thích thời điểm mở chiến dịch khi để trống ngày bắt đầu"
+                      >
+                        <input
+                          id="starts_at"
+                          name="starts_at"
+                          type="datetime-local"
+                          className="field scroll-mt-24"
+                          aria-describedby="starts_at_hint"
+                          defaultValue={toVietnamLocalInput(campaign.starts_at)}
+                        />
+                      </Field>
+                      <Field
+                        htmlFor="ends_at"
+                        label="Kết thúc (giờ Việt Nam)"
+                        info={isGive ? undefined : "Dự án có quà tặng gây quỹ tối đa 60 ngày."}
+                        infoId={isGive ? undefined : "ends_at_hint"}
+                        infoLabel={isGive ? undefined : "Giải thích giới hạn thời gian gây quỹ cho dự án có quà tặng"}
+                      >
+                        <input
+                          id="ends_at"
+                          name="ends_at"
+                          type="datetime-local"
+                          className="field scroll-mt-24"
+                          aria-describedby={isGive ? undefined : "ends_at_hint"}
+                          defaultValue={toVietnamLocalInput(campaign.ends_at)}
+                        />
+                      </Field>
                     </div>
-                    {!isGive && (
-                      <>
+                    <details
+                      data-content-advanced-settings
+                      open={hasCustomizedAdvancedSettings}
+                      className="group/advanced border-t border-border pt-4"
+                    >
+                      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded px-1 text-base font-semibold text-fg transition-colors duration-150 hover:bg-surface focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
+                        <span className="flex min-w-0 items-center gap-2">
+                          <ChevronDownIcon
+                            width={20}
+                            height={20}
+                            className="shrink-0 text-muted transition-transform duration-150 group-open/advanced:rotate-180 motion-reduce:transition-none"
+                          />
+                          <span className="break-words">Cài đặt nâng cao (không bắt buộc)</span>
+                        </span>
+                        <Badge tone={hasCustomizedAdvancedSettings ? "info" : "neutral"}>
+                          {hasCustomizedAdvancedSettings ? "Đã tùy chỉnh" : "Mặc định"}
+                        </Badge>
+                      </summary>
+                      <div className="mt-4 grid gap-6 sm:grid-cols-2 [&>*]:min-w-0">
                         <div>
-                          <label htmlFor="stretch_goal_amount" className="label">
-                            Mục tiêu mở rộng (₫, không bắt buộc)
+                          <label htmlFor="min_contribution" className="label">
+                            Góp tối thiểu (₫)
                           </label>
                           <input
-                            id="stretch_goal_amount"
-                            name="stretch_goal_amount"
+                            id="min_contribution"
+                            name="min_contribution"
                             className="field scroll-mt-24 tabular-nums"
                             inputMode="numeric"
-                            defaultValue={campaign.stretch_goal_amount ? String(campaign.stretch_goal_amount) : ""}
-                          />
-                        </div>
-                        <div>
-                          <label htmlFor="payment_window_days" className="label">
-                            Số ngày để người ủng hộ thanh toán
-                          </label>
-                          <input
-                            id="payment_window_days"
-                            name="payment_window_days"
-                            type="number"
-                            min={1}
-                            max={30}
                             required
-                            className="field tabular-nums"
-                            defaultValue={campaign.payment_window_days}
+                            defaultValue={String(campaign.min_contribution)}
                           />
                         </div>
-                      </>
-                    )}
-                    <Field
-                      htmlFor="starts_at"
-                      label="Bắt đầu (giờ Việt Nam, không bắt buộc)"
-                      info="Để trống thì mở ngay khi được duyệt."
-                      infoId="starts_at_hint"
-                      infoLabel="Giải thích thời điểm mở chiến dịch khi để trống ngày bắt đầu"
-                    >
-                      <input
-                        id="starts_at"
-                        name="starts_at"
-                        type="datetime-local"
-                        className="field scroll-mt-24"
-                        aria-describedby="starts_at_hint"
-                        defaultValue={toVietnamLocalInput(campaign.starts_at)}
-                      />
-                    </Field>
-                    <Field
-                      htmlFor="ends_at"
-                      label="Kết thúc (giờ Việt Nam)"
-                      info={isGive ? undefined : "Dự án có quà tặng gây quỹ tối đa 60 ngày."}
-                      infoId={isGive ? undefined : "ends_at_hint"}
-                      infoLabel={isGive ? undefined : "Giải thích giới hạn thời gian gây quỹ cho dự án có quà tặng"}
-                    >
-                      <input
-                        id="ends_at"
-                        name="ends_at"
-                        type="datetime-local"
-                        className="field scroll-mt-24"
-                        aria-describedby={isGive ? undefined : "ends_at_hint"}
-                        defaultValue={toVietnamLocalInput(campaign.ends_at)}
-                      />
-                    </Field>
+                        {!isGive && (
+                          <>
+                            <div>
+                              <label htmlFor="stretch_goal_amount" className="label">
+                                Mục tiêu mở rộng (₫, không bắt buộc)
+                              </label>
+                              <input
+                                id="stretch_goal_amount"
+                                name="stretch_goal_amount"
+                                className="field scroll-mt-24 tabular-nums"
+                                inputMode="numeric"
+                                defaultValue={campaign.stretch_goal_amount ? String(campaign.stretch_goal_amount) : ""}
+                              />
+                            </div>
+                            <div>
+                              <label htmlFor="payment_window_days" className="label">
+                                Số ngày để người ủng hộ thanh toán
+                              </label>
+                              <input
+                                id="payment_window_days"
+                                name="payment_window_days"
+                                type="number"
+                                min={1}
+                                max={30}
+                                required
+                                className="field scroll-mt-24 tabular-nums"
+                                defaultValue={campaign.payment_window_days}
+                              />
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    </details>
                   </div>
                 </div>
 
@@ -989,159 +1100,6 @@ export default async function EditCampaignPage({
             </div>
           </Panel>
 
-          <GallerySection campaignId={campaign.id} status={campaign.status} photos={galleryPhotos} />
-
-          <Panel
-            id="pitch-video"
-            title="Video giới thiệu"
-            description="Video YouTube hiện trên trang chiến dịch và chỉ tải từ YouTube khi người xem bấm phát."
-          >
-            {!youtubeState ? (
-              <Callout tone="danger">Không tải được video giới thiệu. Hãy tải lại trang.</Callout>
-            ) : (
-              <div className="max-w-160 space-y-6">
-                {youtubeVideo ? (
-                  <div className="space-y-1">
-                    <p className="text-fg">
-                      Video hiện tại:{" "}
-                      <a
-                        href={`https://www.youtube.com/watch?v=${youtubeVideo.youtube_id}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="link break-all"
-                      >
-                        https://www.youtube.com/watch?v={youtubeVideo.youtube_id}
-                      </a>
-                    </p>
-                    {youtubeVideo.alt && <p className="text-sm break-words text-muted">Mô tả: {youtubeVideo.alt}</p>}
-                  </div>
-                ) : (
-                  !editable && <p className="text-muted">Chiến dịch không có video giới thiệu.</p>
-                )}
-
-                {editable && (
-                  <ActionForm action={saveYoutubeVideo.bind(null, campaign.id)} className="space-y-6">
-                    <div
-                      key={youtubeVideo ? `${youtubeVideo.youtube_id}:${youtubeVideo.alt ?? ""}` : "empty"}
-                      className="space-y-6"
-                    >
-                      <Field
-                        htmlFor="youtube_id"
-                        label="Liên kết hoặc mã video YouTube"
-                        hintId="youtube_id_hint"
-                        hint="Dán liên kết YouTube (youtu.be, youtube.com/watch, shorts, embed) hoặc mã video 11 ký tự."
-                      >
-                        <input
-                          id="youtube_id"
-                          name="youtube_id"
-                          className="field"
-                          required
-                          aria-describedby="youtube_id_hint"
-                          placeholder="https://www.youtube.com/watch?v=..."
-                          defaultValue={
-                            youtubeVideo ? `https://www.youtube.com/watch?v=${youtubeVideo.youtube_id}` : ""
-                          }
-                        />
-                      </Field>
-                      <Field htmlFor="youtube_alt" label="Mô tả video (không bắt buộc)">
-                        <input
-                          id="youtube_alt"
-                          name="alt"
-                          className="field"
-                          maxLength={200}
-                          defaultValue={youtubeVideo?.alt ?? ""}
-                        />
-                      </Field>
-                    </div>
-                    <SubmitButton className={buttonClass({ variant: "secondary" })}>Lưu video</SubmitButton>
-                  </ActionForm>
-                )}
-
-                {editable && youtubeVideo && (
-                  <ActionForm
-                    action={removeYoutubeVideo.bind(null, campaign.id)}
-                    confirm="Gỡ video giới thiệu khỏi chiến dịch?"
-                  >
-                    <SubmitButton className={buttonClass({ variant: "danger" })}>Gỡ video</SubmitButton>
-                  </ActionForm>
-                )}
-              </div>
-            )}
-          </Panel>
-
-          <Panel
-            id="milestones"
-            title="Các mốc mục tiêu"
-            description={milestones.length === 0 ? undefined : "Mốc giúp người ủng hộ thấy tiền sẽ làm được gì."}
-          >
-            {milestones.length > 0 ? (
-              <ol className="divide-y divide-border rounded-md border border-border">
-                {milestones.map((milestone) => (
-                  <li key={milestone.id} className="min-w-0 space-y-3 p-4">
-                    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-                      <div className="min-w-0 flex-1 basis-56">
-                        <p className="font-semibold break-words text-fg">{milestone.title}</p>
-                        {milestone.description && (
-                          <p className="mt-1 max-w-[68ch] break-words whitespace-pre-line text-fg">
-                            {milestone.description}
-                          </p>
-                        )}
-                        {milestone.unlock_note && (
-                          <p className="mt-1 max-w-[68ch] text-sm break-words whitespace-pre-line text-muted">
-                            <span className="font-medium text-fg">Khi đạt mốc:</span> {milestone.unlock_note}
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <span className="figure">{formatVnd(milestone.target_amount)}</span>
-                        {editable && (
-                          <ActionForm
-                            action={deleteMilestone.bind(null, campaign.id, milestone.id)}
-                            confirm={`Xóa mốc “${milestone.title}”?`}
-                          >
-                            <SubmitButton className={buttonClass({ variant: "danger", size: "sm" })}>
-                              Xóa<span className="sr-only"> mốc {milestone.title}</span>
-                            </SubmitButton>
-                          </ActionForm>
-                        )}
-                      </div>
-                    </div>
-                    {editable && (
-                      <details className="group">
-                        <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 link [&::-webkit-details-marker]:hidden">
-                          Sửa mốc<span className="sr-only">: {milestone.title}</span>
-                          <ChevronDownIcon width={20} height={20} className="group-open:rotate-180" />
-                        </summary>
-                        <ActionForm
-                          action={updateMilestone.bind(null, campaign.id, milestone.id)}
-                          className="mt-3 max-w-160 space-y-6"
-                        >
-                          <MilestoneFields prefix={`milestone_${milestone.id}`} milestone={milestone} />
-                          <SubmitButton className={buttonClass({ variant: "secondary" })}>
-                            Lưu mốc<span className="sr-only">: {milestone.title}</span>
-                          </SubmitButton>
-                        </ActionForm>
-                      </details>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="text-muted">Chưa có mốc nào. Mốc giúp người ủng hộ thấy tiền sẽ làm được gì.</p>
-            )}
-            {editable && (
-              <ActionForm
-                action={addMilestone.bind(null, campaign.id)}
-                resetOnSuccess
-                className="mt-6 max-w-160 space-y-6 border-t border-border pt-6"
-              >
-                <h3 className="text-h3">Thêm mốc</h3>
-                <MilestoneFields prefix="milestone" milestone={null} />
-                <SubmitButton className={buttonClass({ variant: "secondary" })}>Thêm mốc</SubmitButton>
-              </ActionForm>
-            )}
-          </Panel>
-
           {!isGive && (
             <RewardTiersSection
               campaignId={campaign.id}
@@ -1153,28 +1111,445 @@ export default async function EditCampaignPage({
             />
           )}
 
-          {showPrelaunch && (
-            <PrelaunchSection
+          {isOwner && !accounts && (
+            <Panel id="receiving-account" title="Tài khoản nhận tiền">
+              <Callout tone="danger">
+                Không tải được tài khoản nhận tiền của chiến dịch. Hãy tải lại trang, hoặc xem tại trang{" "}
+                <Link href="/quan-ly/tai-khoan" className="font-medium underline">
+                  Tài khoản nhận tiền
+                </Link>
+                .
+              </Callout>
+            </Panel>
+          )}
+
+          {isOwner && accounts && (
+            <ReceivingAccountSection
               campaignId={campaign.id}
-              slug={campaign.slug}
               status={campaign.status}
-              startsAt={campaign.starts_at}
-              prelaunchPublic={prelaunchPublic}
-              followerCount={prelaunchFollowers}
+              type={campaign.type}
+              accounts={accounts}
             />
           )}
 
-          <FaqSection campaignId={campaign.id} status={campaign.status} faqs={faqs} />
+          <Panel id="status" title="Trạng thái">
+            <div className="space-y-6">
+              {statusEvents.length > 0 && (
+                <div className="max-w-160">
+                  <StatusHistory events={statusEvents} campaignTitle={campaign.title} />
+                </div>
+              )}
+              {isOwner ? (
+                <>
+                  {editable && (
+                    <ActionForm
+                      action={submitForReview.bind(null, campaign.id)}
+                      className={
+                        statusEvents.length > 0
+                          ? "max-w-160 space-y-4 border-t border-border pt-6"
+                          : "max-w-160 space-y-4"
+                      }
+                    >
+                      <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted">
+                        <span>Nội dung sẽ tạm khóa trong thời gian chờ kiểm duyệt viên phản hồi.</span>
+                        <InfoTip
+                          id="submit_review_rules_tip"
+                          variant="help"
+                          label="Giải thích điều kiện trước khi gửi duyệt chiến dịch"
+                        >
+                          Khi gửi duyệt, bạn không sửa được nội dung cho tới khi kiểm duyệt viên trả lời. Cần có danh
+                          mục, tóm tắt, câu chuyện ít nhất 100 ký tự, ngày kết thúc
+                          {isGive ? ", người thụ hưởng" : ""} và tài khoản nhận tiền VietQR đã xác minh.
+                        </InfoTip>
+                      </div>
+                      {submitBlocked && (
+                        <Callout tone="warning" role="alert">
+                          Chưa gửi duyệt được: chiến dịch cần gắn một tài khoản nhận tiền đã xác minh, đứng tên bạn.{" "}
+                          {accounts?.bound &&
+                          accounts.boundHasTransactions &&
+                          !canAskSwap(campaign.status, campaign.type, accounts.boundHasTransactions) ? (
+                            <>
+                              Tài khoản đang gắn không còn dùng được và đã nhận giao dịch nên không nhả được: hãy liên
+                              hệ đội ngũ Give qua email <ContactEmailLink /> để được hỗ trợ.
+                            </>
+                          ) : (
+                            <>
+                              {accounts?.bound
+                                ? accounts.boundHasTransactions
+                                  ? "Tài khoản đang gắn không còn dùng được và đã nhận giao dịch nên không nhả được: gửi yêu cầu đổi tài khoản trong mục "
+                                  : "Tài khoản đang gắn không còn dùng được: nhả nó trong mục "
+                                : "Chiến dịch này chưa gắn tài khoản: chọn tài khoản trong mục "}
+                              <a href="#receiving-account" className="font-medium underline">
+                                Tài khoản nhận tiền
+                              </a>{" "}
+                              {accounts?.bound
+                                ? accounts.boundHasTransactions
+                                  ? "ở trên để bộ phận tài chính duyệt"
+                                  : "ở trên rồi gắn tài khoản khác"
+                                : "ở trên"}
+                              , hoặc khai báo và xác minh tài khoản tại trang{" "}
+                              <Link href="/quan-ly/tai-khoan" className="font-medium underline">
+                                Tài khoản nhận tiền
+                              </Link>
+                              .
+                            </>
+                          )}
+                        </Callout>
+                      )}
+                      <SubmitButton className={buttonClass({ size: "lg" })} disabled={Boolean(submitBlocked)}>
+                        Gửi duyệt
+                      </SubmitButton>
+                    </ActionForm>
+                  )}
+                  {organizerCanCancel(campaign.status) && (
+                    <ActionForm
+                      action={cancelCampaign.bind(null, campaign.id)}
+                      className={
+                        editable || statusEvents.length > 0 ? "max-w-160 border-t border-border pt-6" : "max-w-160"
+                      }
+                      confirm="Hủy chiến dịch là vĩnh viễn. Tiếp tục?"
+                    >
+                      <label htmlFor="cancel_reason" className="label">
+                        Hủy chiến dịch
+                      </label>
+                      <div className="flex flex-col gap-3 sm:flex-row">
+                        <input
+                          id="cancel_reason"
+                          name="reason"
+                          className="field sm:flex-1"
+                          placeholder="Lý do (không bắt buộc)"
+                          maxLength={500}
+                        />
+                        <SubmitButton className={buttonClass({ variant: "danger", className: "shrink-0" })}>
+                          Hủy chiến dịch
+                        </SubmitButton>
+                      </div>
+                    </ActionForm>
+                  )}
+                  {campaign.status === "draft" && (
+                    <ActionForm action={deleteDraft.bind(null, campaign.id)} confirm="Xóa hẳn bản nháp này?">
+                      <SubmitButton className={buttonClass({ variant: "danger" })}>Xóa bản nháp</SubmitButton>
+                    </ActionForm>
+                  )}
+                  {!editable && !organizerCanCancel(campaign.status) && statusEvents.length === 0 && (
+                    <p className="text-muted">Không có thao tác nào ở trạng thái này.</p>
+                  )}
+                </>
+              ) : (
+                <p className={statusEvents.length > 0 ? "border-t border-border pt-6 text-muted" : "text-muted"}>
+                  Chỉ người tổ chức chính mới có thể gửi duyệt, hủy chiến dịch hoặc xóa bản nháp.
+                </p>
+              )}
+            </div>
+          </Panel>
 
-          {showMonthly && (
-            <MonthlySection
-              campaignId={campaign.id}
-              status={campaign.status}
-              endsAt={campaign.ends_at}
-              allowMonthly={allowMonthly}
-              supporters={planSupporters}
-            />
-          )}
+          <section
+            id="optional-enhancements"
+            aria-labelledby="optional-enhancements-title"
+            className="min-w-0 scroll-mt-24 border-t border-border pt-8"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+              <div className="min-w-0 flex-1 basis-64">
+                <h2 id="optional-enhancements-title" className="text-h2 break-words">
+                  Mở rộng thêm cho chiến dịch (không bắt buộc)
+                </h2>
+                <p className="mt-2 max-w-[68ch] text-sm text-muted">
+                  Video, ảnh phụ, mốc mục tiêu, câu hỏi thường gặp — mục nào đã có dữ liệu sẽ tự động mở.
+                </p>
+              </div>
+              <Badge tone={populatedOptionalCount > 0 ? "brand" : "neutral"} data-optional-enhancements-count>
+                <span className="tabular-nums">
+                  {populatedOptionalCount}/{visibleOptionalCount} mục đã bật
+                </span>
+              </Badge>
+            </div>
+
+            <div className="mt-6 divide-y divide-border border-y border-border">
+              <OptionalSectionDisclosure
+                sectionKey="photo-gallery"
+                label="Thư viện ảnh"
+                open={openGallery}
+                summaryMeta={
+                  galleryPhotos === null ? (
+                    <Badge tone="danger">Lỗi tải</Badge>
+                  ) : galleryPhotos.length > 0 ? (
+                    <Badge tone="brand">
+                      <span className="tabular-nums">{galleryPhotos.length} ảnh</span>
+                    </Badge>
+                  ) : (
+                    <span className="text-sm font-normal text-muted tabular-nums">0 ảnh</span>
+                  )
+                }
+              >
+                <GallerySection campaignId={campaign.id} status={campaign.status} photos={galleryPhotos} />
+              </OptionalSectionDisclosure>
+
+              <OptionalSectionDisclosure
+                sectionKey="pitch-video"
+                label="Video giới thiệu"
+                open={openVideo}
+                summaryMeta={
+                  youtubeState === null ? (
+                    <Badge tone="danger">Lỗi tải</Badge>
+                  ) : youtubeVideo ? (
+                    <Badge tone="brand">Đã gắn video</Badge>
+                  ) : (
+                    <span className="text-sm font-normal text-muted">Chưa có</span>
+                  )
+                }
+              >
+                <Panel
+                  id="pitch-video"
+                  title="Video giới thiệu"
+                  description="Video YouTube hiện trên trang chiến dịch và chỉ tải từ YouTube khi người xem bấm phát."
+                >
+                  {!youtubeState ? (
+                    <Callout tone="danger">Không tải được video giới thiệu. Hãy tải lại trang.</Callout>
+                  ) : (
+                    <div className="max-w-160 space-y-6">
+                      {youtubeVideo ? (
+                        <div className="space-y-1">
+                          <p className="text-fg">
+                            Video hiện tại:{" "}
+                            <a
+                              href={`https://www.youtube.com/watch?v=${youtubeVideo.youtube_id}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="link break-all"
+                            >
+                              https://www.youtube.com/watch?v={youtubeVideo.youtube_id}
+                            </a>
+                          </p>
+                          {youtubeVideo.alt && (
+                            <p className="text-sm break-words text-muted">Mô tả: {youtubeVideo.alt}</p>
+                          )}
+                        </div>
+                      ) : (
+                        !editable && <p className="text-muted">Chiến dịch không có video giới thiệu.</p>
+                      )}
+
+                      {editable && (
+                        <ActionForm action={saveYoutubeVideo.bind(null, campaign.id)} className="space-y-6">
+                          <div
+                            key={youtubeVideo ? `${youtubeVideo.youtube_id}:${youtubeVideo.alt ?? ""}` : "empty"}
+                            className="space-y-6"
+                          >
+                            <Field
+                              htmlFor="youtube_id"
+                              label="Liên kết hoặc mã video YouTube"
+                              hintId="youtube_id_hint"
+                              hint="Dán liên kết YouTube (youtu.be, youtube.com/watch, shorts, embed) hoặc mã video 11 ký tự."
+                            >
+                              <input
+                                id="youtube_id"
+                                name="youtube_id"
+                                className="field"
+                                required
+                                aria-describedby="youtube_id_hint"
+                                placeholder="https://www.youtube.com/watch?v=..."
+                                defaultValue={
+                                  youtubeVideo ? `https://www.youtube.com/watch?v=${youtubeVideo.youtube_id}` : ""
+                                }
+                              />
+                            </Field>
+                            <Field htmlFor="youtube_alt" label="Mô tả video (không bắt buộc)">
+                              <input
+                                id="youtube_alt"
+                                name="alt"
+                                className="field"
+                                maxLength={200}
+                                defaultValue={youtubeVideo?.alt ?? ""}
+                              />
+                            </Field>
+                          </div>
+                          <SubmitButton className={buttonClass({ variant: "secondary" })}>Lưu video</SubmitButton>
+                        </ActionForm>
+                      )}
+
+                      {editable && youtubeVideo && (
+                        <ActionForm
+                          action={removeYoutubeVideo.bind(null, campaign.id)}
+                          confirm="Gỡ video giới thiệu khỏi chiến dịch?"
+                        >
+                          <SubmitButton className={buttonClass({ variant: "danger" })}>Gỡ video</SubmitButton>
+                        </ActionForm>
+                      )}
+                    </div>
+                  )}
+                </Panel>
+              </OptionalSectionDisclosure>
+
+              <OptionalSectionDisclosure
+                sectionKey="milestones"
+                label="Các mốc mục tiêu"
+                open={hasMilestonesData}
+                summaryMeta={
+                  milestones.length > 0 ? (
+                    <Badge tone="brand">
+                      <span className="tabular-nums">{milestones.length} mốc</span>
+                    </Badge>
+                  ) : (
+                    <span className="text-sm font-normal text-muted tabular-nums">0 mốc</span>
+                  )
+                }
+              >
+                <Panel
+                  id="milestones"
+                  title="Các mốc mục tiêu"
+                  description={milestones.length === 0 ? undefined : "Mốc giúp người ủng hộ thấy tiền sẽ làm được gì."}
+                >
+                  {milestones.length > 0 ? (
+                    <ol className="divide-y divide-border rounded-md border border-border">
+                      {milestones.map((milestone) => (
+                        <li key={milestone.id} className="min-w-0 space-y-3 p-4">
+                          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                            <div className="min-w-0 flex-1 basis-56">
+                              <p className="font-semibold break-words text-fg">{milestone.title}</p>
+                              {milestone.description && (
+                                <p className="mt-1 max-w-[68ch] break-words whitespace-pre-line text-fg">
+                                  {milestone.description}
+                                </p>
+                              )}
+                              {milestone.unlock_note && (
+                                <p className="mt-1 max-w-[68ch] text-sm break-words whitespace-pre-line text-muted">
+                                  <span className="font-medium text-fg">Khi đạt mốc:</span> {milestone.unlock_note}
+                                </p>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-3">
+                              <span className="figure">{formatVnd(milestone.target_amount)}</span>
+                              {editable && (
+                                <ActionForm
+                                  action={deleteMilestone.bind(null, campaign.id, milestone.id)}
+                                  confirm={`Xóa mốc “${milestone.title}”?`}
+                                >
+                                  <SubmitButton className={buttonClass({ variant: "danger", size: "sm" })}>
+                                    Xóa<span className="sr-only"> mốc {milestone.title}</span>
+                                  </SubmitButton>
+                                </ActionForm>
+                              )}
+                            </div>
+                          </div>
+                          {editable && (
+                            <details className="group">
+                              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 link [&::-webkit-details-marker]:hidden">
+                                Sửa mốc<span className="sr-only">: {milestone.title}</span>
+                                <ChevronDownIcon width={20} height={20} className="group-open:rotate-180" />
+                              </summary>
+                              <ActionForm
+                                action={updateMilestone.bind(null, campaign.id, milestone.id)}
+                                className="mt-3 max-w-160 space-y-6"
+                              >
+                                <MilestoneFields prefix={`milestone_${milestone.id}`} milestone={milestone} />
+                                <SubmitButton className={buttonClass({ variant: "secondary" })}>
+                                  Lưu mốc<span className="sr-only">: {milestone.title}</span>
+                                </SubmitButton>
+                              </ActionForm>
+                            </details>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="text-muted">Chưa có mốc nào. Mốc giúp người ủng hộ thấy tiền sẽ làm được gì.</p>
+                  )}
+                  {editable && (
+                    <ActionForm
+                      action={addMilestone.bind(null, campaign.id)}
+                      resetOnSuccess
+                      className="mt-6 max-w-160 space-y-6 border-t border-border pt-6"
+                    >
+                      <h3 className="text-h3">Thêm mốc</h3>
+                      <MilestoneFields prefix="milestone" milestone={null} />
+                      <SubmitButton className={buttonClass({ variant: "secondary" })}>Thêm mốc</SubmitButton>
+                    </ActionForm>
+                  )}
+                </Panel>
+              </OptionalSectionDisclosure>
+
+              <OptionalSectionDisclosure
+                sectionKey="faqs"
+                label="Câu hỏi thường gặp"
+                open={openFaqs}
+                summaryMeta={
+                  faqs === null ? (
+                    <Badge tone="danger">Lỗi tải</Badge>
+                  ) : faqs.length > 0 ? (
+                    <Badge tone="brand">
+                      <span className="tabular-nums">{faqs.length} câu hỏi</span>
+                    </Badge>
+                  ) : (
+                    <span className="text-sm font-normal text-muted tabular-nums">0 câu hỏi</span>
+                  )
+                }
+              >
+                <FaqSection campaignId={campaign.id} status={campaign.status} faqs={faqs} />
+              </OptionalSectionDisclosure>
+
+              {showPrelaunch && (
+                <OptionalSectionDisclosure
+                  sectionKey="prelaunch"
+                  label="Trang giới thiệu Sắp ra mắt"
+                  open={prelaunchPublic}
+                  summaryMeta={
+                    prelaunchPublic ? (
+                      <Badge tone="info">
+                        {prelaunchFollowers > 0 ? (
+                          <>
+                            Đang bật · <span className="tabular-nums">{prelaunchFollowers}</span> người chờ
+                          </>
+                        ) : (
+                          "Đang bật"
+                        )}
+                      </Badge>
+                    ) : (
+                      <span className="text-sm font-normal text-muted">Đang tắt</span>
+                    )
+                  }
+                >
+                  <PrelaunchSection
+                    campaignId={campaign.id}
+                    slug={campaign.slug}
+                    status={campaign.status}
+                    startsAt={campaign.starts_at}
+                    prelaunchPublic={prelaunchPublic}
+                    followerCount={prelaunchFollowers}
+                  />
+                </OptionalSectionDisclosure>
+              )}
+
+              {showMonthly && (
+                <OptionalSectionDisclosure
+                  sectionKey="monthly"
+                  label="Ủng hộ hằng tháng"
+                  open={allowMonthly}
+                  summaryMeta={
+                    allowMonthly ? (
+                      planSupporters === null ? (
+                        <Badge tone="warning">Đang bật · Lỗi tải</Badge>
+                      ) : planSupporters.length > 0 ? (
+                        <Badge tone="brand">
+                          Đang bật · <span className="tabular-nums">{planSupporters.length}</span> người
+                        </Badge>
+                      ) : (
+                        <Badge tone="brand">Đang bật</Badge>
+                      )
+                    ) : (
+                      <span className="text-sm font-normal text-muted">Đang tắt</span>
+                    )
+                  }
+                >
+                  <MonthlySection
+                    campaignId={campaign.id}
+                    status={campaign.status}
+                    endsAt={campaign.ends_at}
+                    allowMonthly={allowMonthly}
+                    supporters={planSupporters}
+                  />
+                </OptionalSectionDisclosure>
+              )}
+            </div>
+          </section>
 
           {showUpdates && (
             <Panel
@@ -1345,137 +1720,10 @@ export default async function EditCampaignPage({
             </Panel>
           )}
 
-          {isOwner && !accounts && (
-            <Panel id="receiving-account" title="Tài khoản nhận tiền">
-              <Callout tone="danger">
-                Không tải được tài khoản nhận tiền của chiến dịch. Hãy tải lại trang, hoặc xem tại trang{" "}
-                <Link href="/quan-ly/tai-khoan" className="font-medium underline">
-                  Tài khoản nhận tiền
-                </Link>
-                .
-              </Callout>
-            </Panel>
+          {editable && (
+            <AiPrecheckCard isOwner={isOwner} action={runOrganizerAiPrecheckAction.bind(null, campaign.id)} />
           )}
-
-          {isOwner && accounts && (
-            <ReceivingAccountSection
-              campaignId={campaign.id}
-              status={campaign.status}
-              type={campaign.type}
-              accounts={accounts}
-            />
-          )}
-
-          <Panel id="status" title="Trạng thái">
-            <div className="space-y-6">
-              {statusEvents.length > 0 && (
-                <div className="max-w-160">
-                  <StatusHistory events={statusEvents} campaignTitle={campaign.title} />
-                </div>
-              )}
-              {isOwner ? (
-                <>
-                  {editable && (
-                    <ActionForm
-                      action={submitForReview.bind(null, campaign.id)}
-                      className={
-                        statusEvents.length > 0
-                          ? "max-w-160 space-y-4 border-t border-border pt-6"
-                          : "max-w-160 space-y-4"
-                      }
-                    >
-                      <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted">
-                        <span>Nội dung sẽ tạm khóa trong thời gian chờ kiểm duyệt viên phản hồi.</span>
-                        <InfoTip
-                          id="submit_review_rules_tip"
-                          variant="help"
-                          label="Giải thích điều kiện trước khi gửi duyệt chiến dịch"
-                        >
-                          Khi gửi duyệt, bạn không sửa được nội dung cho tới khi kiểm duyệt viên trả lời. Cần có danh
-                          mục, tóm tắt, câu chuyện ít nhất 100 ký tự, ngày kết thúc
-                          {isGive ? ", người thụ hưởng" : ""} và tài khoản nhận tiền VietQR đã xác minh.
-                        </InfoTip>
-                      </div>
-                      {submitBlocked && (
-                        <Callout tone="warning" role="alert">
-                          Chưa gửi duyệt được: chiến dịch cần gắn một tài khoản nhận tiền đã xác minh, đứng tên bạn.{" "}
-                          {accounts?.bound &&
-                          accounts.boundHasTransactions &&
-                          !canAskSwap(campaign.status, campaign.type, accounts.boundHasTransactions) ? (
-                            <>
-                              Tài khoản đang gắn không còn dùng được và đã nhận giao dịch nên không nhả được: hãy liên
-                              hệ đội ngũ Give qua email <ContactEmailLink /> để được hỗ trợ.
-                            </>
-                          ) : (
-                            <>
-                              {accounts?.bound
-                                ? accounts.boundHasTransactions
-                                  ? "Tài khoản đang gắn không còn dùng được và đã nhận giao dịch nên không nhả được: gửi yêu cầu đổi tài khoản trong mục "
-                                  : "Tài khoản đang gắn không còn dùng được: nhả nó trong mục "
-                                : "Chiến dịch này chưa gắn tài khoản: chọn tài khoản trong mục "}
-                              <a href="#receiving-account" className="font-medium underline">
-                                Tài khoản nhận tiền
-                              </a>{" "}
-                              {accounts?.bound
-                                ? accounts.boundHasTransactions
-                                  ? "ở trên để bộ phận tài chính duyệt"
-                                  : "ở trên rồi gắn tài khoản khác"
-                                : "ở trên"}
-                              , hoặc khai báo và xác minh tài khoản tại trang{" "}
-                              <Link href="/quan-ly/tai-khoan" className="font-medium underline">
-                                Tài khoản nhận tiền
-                              </Link>
-                              .
-                            </>
-                          )}
-                        </Callout>
-                      )}
-                      <SubmitButton className={buttonClass({ size: "lg" })} disabled={Boolean(submitBlocked)}>
-                        Gửi duyệt
-                      </SubmitButton>
-                    </ActionForm>
-                  )}
-                  {organizerCanCancel(campaign.status) && (
-                    <ActionForm
-                      action={cancelCampaign.bind(null, campaign.id)}
-                      className={
-                        editable || statusEvents.length > 0 ? "max-w-160 border-t border-border pt-6" : "max-w-160"
-                      }
-                      confirm="Hủy chiến dịch là vĩnh viễn. Tiếp tục?"
-                    >
-                      <label htmlFor="cancel_reason" className="label">
-                        Hủy chiến dịch
-                      </label>
-                      <div className="flex flex-col gap-3 sm:flex-row">
-                        <input
-                          id="cancel_reason"
-                          name="reason"
-                          className="field sm:flex-1"
-                          placeholder="Lý do (không bắt buộc)"
-                          maxLength={500}
-                        />
-                        <SubmitButton className={buttonClass({ variant: "danger", className: "shrink-0" })}>
-                          Hủy chiến dịch
-                        </SubmitButton>
-                      </div>
-                    </ActionForm>
-                  )}
-                  {campaign.status === "draft" && (
-                    <ActionForm action={deleteDraft.bind(null, campaign.id)} confirm="Xóa hẳn bản nháp này?">
-                      <SubmitButton className={buttonClass({ variant: "danger" })}>Xóa bản nháp</SubmitButton>
-                    </ActionForm>
-                  )}
-                  {!editable && !organizerCanCancel(campaign.status) && statusEvents.length === 0 && (
-                    <p className="text-muted">Không có thao tác nào ở trạng thái này.</p>
-                  )}
-                </>
-              ) : (
-                <p className={statusEvents.length > 0 ? "border-t border-border pt-6 text-muted" : "text-muted"}>
-                  Chỉ người tổ chức chính mới có thể gửi duyệt, hủy chiến dịch hoặc xóa bản nháp.
-                </p>
-              )}
-            </div>
-          </Panel>
+          <OrganizerAssistantCard campaignId={campaign.id} isOwner={isOwner} />
         </div>
       </div>
     </MeDetail>
@@ -1484,6 +1732,45 @@ export default async function EditCampaignPage({
 
 const BIND_CONFIRM =
   "Gắn tài khoản này với chiến dịch? Sau khi gửi duyệt, tài khoản chỉ được nhả khi chiến dịch đã xong hẳn phần tiền, hoặc khi chiến dịch được yêu cầu chỉnh sửa mà tài khoản chưa nhận giao dịch nào."
+
+/**
+ * Native `<details>` disclosure wrapper for optional campaign enhancements
+ * (DOS/Give#1051): uses dividers instead of nested bordered cards (DESIGN.md 1 & 5),
+ * places the rotating chevron before the label for vertical scanning, never puts
+ * headings inside `<summary>`, and opens automatically when saved data exists.
+ */
+function OptionalSectionDisclosure({
+  sectionKey,
+  label,
+  summaryMeta,
+  open,
+  children,
+}: {
+  sectionKey: string
+  label: string
+  summaryMeta: ReactNode
+  open: boolean
+  children: ReactNode
+}) {
+  return (
+    <details data-optional-section={sectionKey} open={open} className="group/optional min-w-0 scroll-mt-24">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded px-1 py-3 text-base font-semibold text-fg transition-colors duration-150 hover:bg-surface focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
+        <span className="flex min-w-0 items-center gap-2">
+          <ChevronDownIcon
+            width={20}
+            height={20}
+            className="shrink-0 text-muted transition-transform duration-150 group-open/optional:rotate-180 motion-reduce:transition-none"
+          />
+          <span className="break-words">{label}</span>
+        </span>
+        <span className="shrink-0">{summaryMeta}</span>
+      </summary>
+      <div className="min-w-0 pt-2 pb-6 [&>section]:border-t-0 [&>section]:pt-0 [&>section>div:first-child_h2]:sr-only">
+        {children}
+      </div>
+    </details>
+  )
+}
 
 /** One receiving account as a row: bank and number, holder name, and what sits on the right. */
 function AccountRow({ account, aside }: { account: ReceivingAccount; aside?: ReactNode }) {

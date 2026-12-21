@@ -3312,3 +3312,359 @@ describe("EditCampaignPage Safe-Mode <60s reconciliation status in #lan-toa & Ca
     }
   })
 })
+
+describe("EditCampaignPage UX Wave 3C — decluttered step-guided editor & smart auto-open disclosures (DOS/Give#1051)", () => {
+  it("sequences essential launch sections open first, collapses empty optional sections & default advanced inputs, and preserves zero-JS FormData submission", async () => {
+    for (const type of ["give", "back"] as const) {
+      state.calls.length = 0
+      state.serviceCalls.length = 0
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") {
+          return {
+            data: {
+              ...campaignRow("draft", type),
+              min_contribution: 10_000,
+              stretch_goal_amount: null,
+              payment_window_days: 7,
+              allow_monthly: false,
+              prelaunch_public: false,
+              cover_media_id: null,
+              cover: null,
+            },
+          }
+        }
+        if (call.target === "categories") return { data: [] }
+        if (call.target === "campaign_milestones") return { data: [] }
+        if (call.target === "campaign_updates") return { data: [] }
+        if (call.target === "campaign_media") return { data: [] }
+        if (call.target === "campaign_faqs") return { data: [] }
+        if (call.target === "reward_tiers") return { data: [] }
+        if (call.target === "receiving_accounts") return { data: [] }
+        if (call.target === "organizers") {
+          return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+        }
+        if (call.target === "campaign_status_events") return { data: [] }
+        return undefined
+      }
+
+      const html = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+      const win = new Window()
+      const doc = win.document
+      doc.body.innerHTML = html
+
+      // 1. Core essential sections appear open and strictly before #optional-enhancements
+      const orderedIds = [
+        "readiness",
+        "content",
+        "cover-image",
+        ...(type === "back" ? ["reward-tiers"] : []),
+        "receiving-account",
+        "status",
+        "optional-enhancements",
+      ]
+      const positions = orderedIds.map((id) => html.indexOf(`id="${id}"`))
+      for (const pos of positions) expect(pos).toBeGreaterThan(-1)
+      for (let i = 1; i < positions.length; i++) {
+        expect(positions[i]).toBeGreaterThan(positions[i - 1])
+      }
+
+      // 2. All optional enhancement blocks start closed on a brand-new draft with live 0/N count
+      const expectedKeys = [
+        "photo-gallery",
+        "pitch-video",
+        "milestones",
+        "faqs",
+        "prelaunch",
+        ...(type === "give" ? ["monthly"] : []),
+      ]
+      const disclosures = [...doc.querySelectorAll("#optional-enhancements details[data-optional-section]")]
+      expect(disclosures.map((d) => d.getAttribute("data-optional-section"))).toEqual(expectedKeys)
+      for (const details of disclosures) {
+        expect(details.hasAttribute("open")).toBe(false)
+        // Modern Web Guidance: never place headings inside <summary>
+        expect(details.querySelector("summary h1, summary h2, summary h3, summary h4")).toBeNull()
+      }
+      expect(doc.querySelector("[data-optional-enhancements-count]")?.textContent).toContain(
+        `0/${expectedKeys.length} mục đã bật`
+      )
+
+      // 3. Advanced inputs inside #content start collapsed on defaults and submit cleanly with zero JS
+      const advanced = doc.querySelector("#content details[data-content-advanced-settings]")
+      expect(advanced).not.toBeNull()
+      expect(advanced?.hasAttribute("open")).toBe(false)
+      expect(advanced?.querySelector("summary")?.textContent).toContain("Cài đặt nâng cao (không bắt buộc)")
+      expect(advanced?.querySelector("summary")?.textContent).toContain("Mặc định")
+      expect(advanced?.querySelector('input#min_contribution[name="min_contribution"]')).not.toBeNull()
+      if (type === "back") {
+        expect(advanced?.querySelector('input#stretch_goal_amount[name="stretch_goal_amount"]')).not.toBeNull()
+        expect(advanced?.querySelector('input#payment_window_days[name="payment_window_days"]')).not.toBeNull()
+      } else {
+        expect(advanced?.querySelector('input[name="stretch_goal_amount"]')).toBeNull()
+        expect(advanced?.querySelector('input[name="payment_window_days"]')).toBeNull()
+      }
+
+      const contentForm = doc.querySelector("#content form")
+      expect(contentForm).not.toBeNull()
+      const fd = new win.FormData(contentForm as never)
+      expect(fd.get("min_contribution")).toBe("10000")
+      if (type === "back") {
+        expect(fd.get("stretch_goal_amount")).toBe("")
+        expect(fd.get("payment_window_days")).toBe("7")
+      }
+
+      // 4. Semantic tokens only in Wave 3C blocks (zero raw palette classes or rounded-full)
+      const optionalHtml = doc.querySelector("#optional-enhancements")?.innerHTML ?? ""
+      expect(optionalHtml).not.toContain("rounded-full")
+      expect(optionalHtml).not.toMatch(
+        /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue|amber|yellow)-/
+      )
+    }
+  })
+
+  it("auto-opens populated or degraded optional sections and customized/invalid advanced settings", async () => {
+    // 1. Populated give draft: every populated optional section auto-opens with live counts; customized min_contribution auto-opens advanced settings
+    state.calls.length = 0
+    state.serviceCalls.length = 0
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: {
+            ...campaignRow("draft", "give"),
+            min_contribution: 50_000,
+            allow_monthly: true,
+            prelaunch_public: true,
+          },
+        }
+      }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") {
+        return {
+          data: [
+            {
+              id: MILESTONE_1,
+              campaign_id: CAMPAIGN,
+              title: "Đợt 1",
+              description: null,
+              target_amount: 5_000_000,
+              unlock_note: null,
+              sort_order: 0,
+            },
+          ],
+        }
+      }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "campaign_media") {
+        const isYoutube = call.ops.some((entry) => entry[0] === "eq" && entry[1] === "kind" && entry[2] === "youtube")
+        if (isYoutube) {
+          return { data: [{ id: "yt-1", youtube_id: "dQw4w9WgXcQ", alt: "Video giới thiệu" }] }
+        }
+        return {
+          data: [
+            {
+              id: "55555555-5555-4555-8555-555555555551",
+              campaign_id: CAMPAIGN,
+              kind: "image",
+              storage_path: `campaigns/${CAMPAIGN}/55555555-5555-4555-8555-555555555551.webp`,
+              alt: "Ảnh 1",
+              sort_order: 1,
+              created_at: "2026-11-01T00:00:00.000Z",
+            },
+            {
+              id: "55555555-5555-4555-8555-555555555552",
+              campaign_id: CAMPAIGN,
+              kind: "image",
+              storage_path: `campaigns/${CAMPAIGN}/55555555-5555-4555-8555-555555555552.webp`,
+              alt: "Ảnh 2",
+              sort_order: 2,
+              created_at: "2026-11-02T00:00:00.000Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "campaign_faqs") {
+        return {
+          data: [
+            {
+              id: "faq-1",
+              campaign_id: CAMPAIGN,
+              question: "Tiền đi về đâu?",
+              answer: "Đi thẳng tài khoản nhận.",
+              position: 0,
+              created_at: "2026-11-01T00:00:00.000Z",
+              updated_at: "2026-11-01T00:00:00.000Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "organizers") {
+        return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+      }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+    state.serviceHandler = (call) =>
+      call.target === "rpc:campaign_plan_supporters"
+        ? { data: [{ display_name: "Chị Lan", is_anonymous: false, since: "2026-11-02T03:00:00.000Z" }] }
+        : undefined
+
+    const populatedDoc = new Window().document
+    populatedDoc.body.innerHTML = renderToStaticMarkup(
+      await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+    )
+
+    expect(populatedDoc.querySelector("[data-optional-enhancements-count]")?.textContent).toContain("6/6 mục đã bật")
+    for (const key of ["photo-gallery", "pitch-video", "milestones", "faqs", "prelaunch", "monthly"]) {
+      const details = populatedDoc.querySelector(`details[data-optional-section="${key}"]`)
+      expect(details?.hasAttribute("open")).toBe(true)
+    }
+    expect(populatedDoc.querySelector('details[data-optional-section="photo-gallery"] summary')?.textContent).toContain(
+      "2 ảnh"
+    )
+    expect(populatedDoc.querySelector('details[data-optional-section="pitch-video"] summary')?.textContent).toContain(
+      "Đã gắn video"
+    )
+    expect(populatedDoc.querySelector('details[data-optional-section="milestones"] summary')?.textContent).toContain(
+      "1 mốc"
+    )
+    expect(populatedDoc.querySelector('details[data-optional-section="faqs"] summary')?.textContent).toContain(
+      "1 câu hỏi"
+    )
+    expect(populatedDoc.querySelector('details[data-optional-section="prelaunch"] summary')?.textContent).toContain(
+      "Đang bật"
+    )
+    expect(populatedDoc.querySelector('details[data-optional-section="monthly"] summary')?.textContent).toContain(
+      "Đang bật · 1 người"
+    )
+
+    const advancedCustomized = populatedDoc.querySelector("#content details[data-content-advanced-settings]")
+    expect(advancedCustomized?.hasAttribute("open")).toBe(true)
+    expect(advancedCustomized?.querySelector("summary")?.textContent).toContain("Đã tùy chỉnh")
+
+    // 2. Back campaign with invalid stretch_goal_amount <= goal_amount: auto-opens advanced settings so Readiness #stretch_goal_amount jump lands on an open field
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: {
+            ...campaignRow("draft", "back"),
+            min_contribution: 10_000,
+            goal_amount: 50_000_000,
+            stretch_goal_amount: 40_000_000,
+            payment_window_days: 7,
+          },
+        }
+      }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "campaign_media") return { data: [] }
+      if (call.target === "campaign_faqs") return { data: [] }
+      if (call.target === "reward_tiers") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "organizers") {
+        return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+      }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+    const invalidStretchDoc = new Window().document
+    invalidStretchDoc.body.innerHTML = renderToStaticMarkup(
+      await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+    )
+    expect(invalidStretchDoc.querySelector('#readiness a[href="#stretch_goal_amount"]')).not.toBeNull()
+    const stretchAdvanced = invalidStretchDoc.querySelector("#content details[data-content-advanced-settings]")
+    expect(stretchAdvanced?.hasAttribute("open")).toBe(true)
+    expect(stretchAdvanced?.querySelector("#stretch_goal_amount")).not.toBeNull()
+
+    // 3. Degraded media/FAQ reads auto-open the failed disclosures so danger Callouts stay visible without inflating populated count
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: {
+            ...campaignRow("draft", "give"),
+            min_contribution: 10_000,
+            allow_monthly: false,
+            prelaunch_public: false,
+          },
+        }
+      }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "campaign_media") return { error: { code: "57014", message: "timeout" } }
+      if (call.target === "campaign_faqs") return { error: { code: "57014", message: "timeout" } }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "organizers") {
+        return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+      }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+    const degradedDoc = new Window().document
+    degradedDoc.body.innerHTML = renderToStaticMarkup(
+      await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+    )
+    expect(degradedDoc.querySelector("[data-optional-enhancements-count]")?.textContent).toContain("0/6 mục đã bật")
+    expect(degradedDoc.querySelector('details[data-optional-section="photo-gallery"]')?.hasAttribute("open")).toBe(true)
+    expect(degradedDoc.querySelector('details[data-optional-section="pitch-video"]')?.hasAttribute("open")).toBe(true)
+    expect(degradedDoc.querySelector('details[data-optional-section="faqs"]')?.hasAttribute("open")).toBe(true)
+    expect(degradedDoc.querySelector('details[data-optional-section="milestones"]')?.hasAttribute("open")).toBe(false)
+    expect(degradedDoc.querySelector('details[data-optional-section="prelaunch"]')?.hasAttribute("open")).toBe(false)
+    expect(degradedDoc.querySelector('details[data-optional-section="monthly"]')?.hasAttribute("open")).toBe(false)
+  })
+
+  it("preserves #264 co-organizer isolation across grouped optional disclosures and keeps CampaignReadinessCard jump links valid", async () => {
+    const OWNER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    state.calls.length = 0
+    state.serviceCalls.length = 0
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: {
+            ...campaignRow("draft", "give"),
+            organizer_id: OWNER,
+            category_id: null,
+            summary: "",
+            min_contribution: 10_000,
+            allow_monthly: true,
+            prelaunch_public: false,
+            cover_media_id: null,
+            cover: null,
+          },
+        }
+      }
+      if (call.target === "rpc:my_campaign_roles") {
+        return { data: [{ campaign_id: CAMPAIGN, role: "editor" }] }
+      }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "campaign_media") return { data: [] }
+      if (call.target === "campaign_faqs") return { data: [] }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const doc = new Window().document
+    doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+
+    // Strictly hides owner-only receiving account and monthly disclosure even when allow_monthly=true
+    expect(doc.querySelector("#receiving-account")).toBeNull()
+    expect(doc.querySelector("#monthly")).toBeNull()
+    expect(doc.querySelector('details[data-optional-section="monthly"]')).toBeNull()
+    expect(doc.querySelector("[data-optional-enhancements-count]")?.textContent).toContain("0/5 mục đã bật")
+    expect(state.calls.some((c) => c.target === "receiving_accounts")).toBe(false)
+    expect(state.serviceCalls).toHaveLength(0)
+
+    // Every readiness jump link resolves to a live DOM target outside any closed <details>
+    const jumpLinks = [...doc.querySelectorAll('#readiness a[href^="#"]')]
+    expect(jumpLinks.length).toBeGreaterThan(0)
+    for (const link of jumpLinks) {
+      const href = link.getAttribute("href")!
+      const target = doc.querySelector(href)
+      expect(target).not.toBeNull()
+      const closedAncestor = target?.closest("details:not([open])")
+      expect(closedAncestor).toBeNull()
+    }
+  })
+})
