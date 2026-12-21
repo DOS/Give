@@ -165,6 +165,8 @@ describe("SmartReconcileQueue (DOS/Give#688)", () => {
 
     const section = container.querySelector<HTMLElement>('[data-smart-reconcile-queue="true"]')!
     expect(section).not.toBeNull()
+    expect(section.id).toBe("smart-reconcile")
+    expect(section.className).toContain("scroll-mt-24")
     expect(section.className).not.toMatch(RAW_PALETTE_CLASS)
 
     const region = section.querySelector<HTMLElement>(

@@ -8,12 +8,20 @@ import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { CloseIcon, DownloadIcon } from "@/components/ui/icons"
+import {
+  AlertCircleIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  CloseIcon,
+  DownloadIcon,
+  ShieldIcon,
+  SparkIcon,
+} from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { TagLink } from "@/components/ui/Tag"
 import { requireSession } from "@/lib/auth/session"
-import { getCampaignById } from "@/lib/campaigns"
+import { getCampaignById, isPublicStatus } from "@/lib/campaigns"
 import { formatVnd } from "@/lib/format"
 import { isUuid } from "@/lib/ids"
 import { OWN_CONTRIBUTION_SCOPE } from "@/lib/own-contribution"
@@ -27,6 +35,7 @@ import {
   type SmartMatchReason,
 } from "@/lib/unmatched-assistant"
 import { listMatchCandidatesPaginated, MATCH_CANDIDATES_MAX_ROWS } from "@/lib/unmatched-candidates"
+import { computeUnmatchedNextStep, type UnmatchedNextStep } from "@/lib/unmatched-next-step"
 import {
   computeUnmatchedHealth,
   countActiveUnmatchedFilters,
@@ -60,6 +69,7 @@ import { UnmatchedWorkbenchCard } from "./UnmatchedWorkbenchCard"
 export const metadata: Metadata = { title: "Giao dịch chưa khớp", robots: { index: false } }
 
 const COUNT = new Intl.NumberFormat("vi-VN")
+const UNMATCHED_FILTER_AUTO_OPEN_THRESHOLD = 5
 
 function mapSmartReasonToCandidateReason(reason: SmartMatchReason): CandidateMatchReason | null {
   switch (reason) {
@@ -164,11 +174,24 @@ export default async function UnmatchedPage({
     breakdown,
     isTruncated,
   })
+  const campaignIsPublic = isPublicStatus(campaign.status)
+  const nextStep = computeUnmatchedNextStep({
+    campaignId: campaign.id,
+    campaignSlug: campaign.slug,
+    isPublic: campaignIsPublic,
+    health,
+    batchEligibleCount: batchEligibleItems.length,
+    batchEligibleAmountVnd: smartResult.summary.batchEligibleAmountVnd,
+    collisionCount: smartBatch.summary.collisionCount,
+    splitClusterCount: smartBatch.summary.splitClusterCount,
+    filters,
+  })
 
   const filteredItems = filterAndSortUnmatchedItems(items, filters)
   const visibleItems = filteredItems.slice(0, UNMATCHED_UI_PAGE_LIMIT)
   const hasFilters = hasActiveUnmatchedFilters(filters)
   const activeFilterCount = countActiveUnmatchedFilters(filters)
+  const filterDisclosureOpen = hasFilters || items.length > UNMATCHED_FILTER_AUTO_OPEN_THRESHOLD
 
   const fullExportHref = unmatchedExportHref(campaign.id)
   const fullExportFilename = unmatchedExportFilename(campaign)
@@ -207,12 +230,47 @@ export default async function UnmatchedPage({
         </div>
       </PageHeader>
 
+      <UnmatchedNextStepCard nextStep={nextStep} />
+
       <UnmatchedHealthStrip campaignId={campaign.id} health={health} filters={filters} />
 
       {/* One 8-column reading column (DESIGN.md 2.2). */}
       <div className="lg:grid lg:grid-cols-12 lg:gap-x-6">
         <div className="min-w-0 space-y-12 lg:col-span-8">
-          {breakdown && <PaidBreakdownCard breakdown={breakdown} />}
+          {breakdown && (
+            <div data-paid-breakdown-disclosure="true" className="space-y-3">
+              <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted tabular-nums">
+                <span className="font-medium text-fg">Tổng tiền đã vào: {formatVnd(breakdown.paid)}</span>
+                <span aria-hidden>·</span>
+                <span>Đã khớp {formatVnd(breakdown.received)}</span>
+                <span aria-hidden>·</span>
+                <span>Chưa khớp {formatVnd(breakdown.unmatched)}</span>
+                {breakdown.other !== 0 && (
+                  <>
+                    <span aria-hidden>·</span>
+                    <span>Khác {formatVnd(breakdown.other)}</span>
+                  </>
+                )}
+                <InfoTip variant="info" label="Giải thích cơ cấu tiền đã vào tài khoản khi khớp thủ công">
+                  Tổng tiền đã vào tài khoản không đổi khi bạn khớp tay: mỗi lần khớp chỉ chuyển số tiền từ &quot;Chưa
+                  khớp&quot; sang &quot;Đã khớp với lượt ủng hộ&quot;. Mọi thao tác đều ghi vào nhật ký kiểm toán.
+                </InfoTip>
+              </div>
+              <details className="group/paid-breakdown min-w-0">
+                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded text-sm font-medium text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+                  <ChevronDownIcon
+                    width={16}
+                    height={16}
+                    className="shrink-0 -rotate-90 text-muted transition-transform duration-150 group-open/paid-breakdown:rotate-0 motion-reduce:transition-none"
+                  />
+                  <span>Xem chi tiết cơ cấu tiền đã vào tài khoản</span>
+                </summary>
+                <div className="mt-3">
+                  <PaidBreakdownCard breakdown={breakdown} />
+                </div>
+              </details>
+            </div>
+          )}
 
           {candidatesTruncated && (
             <Callout
@@ -237,7 +295,7 @@ export default async function UnmatchedPage({
           />
 
           <section aria-labelledby="unmatched-heading">
-            <h2 id="unmatched-heading" className="mb-6 flex flex-wrap items-center gap-3 text-h2">
+            <h2 id="unmatched-heading" className="mb-6 flex scroll-mt-24 flex-wrap items-center gap-3 text-h2">
               Chờ khớp
               {hasFilters ? (
                 <Badge tone="brand">
@@ -253,72 +311,97 @@ export default async function UnmatchedPage({
             </h2>
 
             {(items.length > 0 || hasFilters) && (
-              <form
-                key={formKey}
-                action={resetHref}
-                method="get"
-                aria-label="Lọc và tìm giao dịch chưa khớp"
-                className="mb-6 space-y-4 card p-4 sm:p-6"
+              <details
+                key={filterDisclosureOpen ? `unmatched-filters-open-${formKey}` : "unmatched-filters-closed"}
+                open={filterDisclosureOpen}
+                className="group/unmatched-filters mb-6 min-w-0 card p-4 sm:p-6"
+                data-unmatched-filters-disclosure="true"
               >
-                <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
-                  <div>
-                    <label htmlFor="unmatched-filter" className="label">
-                      Nhóm ưu tiên
-                    </label>
-                    <select id="unmatched-filter" name="filter" className="field" defaultValue={filters.filter}>
-                      {UNMATCHED_FILTERS.map((value) => (
-                        <option key={value} value={value}>
-                          {UNMATCHED_FILTER_LABELS[value]}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="unmatched-sort" className="label">
-                      Sắp xếp
-                    </label>
-                    <select id="unmatched-sort" name="sort" className="field" defaultValue={filters.sort}>
-                      {UNMATCHED_SORTS.map((value) => (
-                        <option key={value} value={value}>
-                          {UNMATCHED_SORT_LABELS[value]}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label htmlFor="unmatched-search" className="label">
-                      Tìm giao dịch
-                    </label>
-                    <input
-                      id="unmatched-search"
-                      name="q"
-                      type="search"
-                      className="field"
-                      maxLength={UNMATCHED_QUERY_MAX_LENGTH}
-                      defaultValue={filters.q}
-                      placeholder="Tìm theo tên người chuyển, nội dung, mã giao dịch, mã GV… hoặc số tiền"
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+                  <span className="flex min-w-0 flex-wrap items-center gap-2">
+                    <ChevronDownIcon
+                      width={16}
+                      height={16}
+                      className="shrink-0 -rotate-90 text-muted transition-transform duration-150 group-open/unmatched-filters:rotate-0 motion-reduce:transition-none"
                     />
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-4">
-                    <button type="submit" className={buttonClass({ variant: "secondary", size: "sm" })}>
-                      Áp dụng bộ lọc
-                    </button>
-                    {hasFilters && (
-                      <Link href={resetHref} className="inline-flex min-h-11 items-center text-sm link">
-                        Xóa bộ lọc
-                      </Link>
+                    <span>Lọc và tìm giao dịch chưa khớp</span>
+                    {activeFilterCount > 0 ? (
+                      <Badge tone="brand">Đang lọc ({COUNT.format(activeFilterCount)})</Badge>
+                    ) : (
+                      <span className="font-normal text-muted tabular-nums">
+                        {COUNT.format(items.length)}
+                        {isTruncated ? "+" : ""} giao dịch
+                      </span>
                     )}
+                  </span>
+                </summary>
+                <form
+                  key={formKey}
+                  action={resetHref}
+                  method="get"
+                  aria-label="Lọc và tìm giao dịch chưa khớp"
+                  className="mt-4 space-y-4 border-t border-border pt-4"
+                >
+                  <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
+                    <div>
+                      <label htmlFor="unmatched-filter" className="label">
+                        Nhóm ưu tiên
+                      </label>
+                      <select id="unmatched-filter" name="filter" className="field" defaultValue={filters.filter}>
+                        {UNMATCHED_FILTERS.map((value) => (
+                          <option key={value} value={value}>
+                            {UNMATCHED_FILTER_LABELS[value]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="unmatched-sort" className="label">
+                        Sắp xếp
+                      </label>
+                      <select id="unmatched-sort" name="sort" className="field" defaultValue={filters.sort}>
+                        {UNMATCHED_SORTS.map((value) => (
+                          <option key={value} value={value}>
+                            {UNMATCHED_SORT_LABELS[value]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label htmlFor="unmatched-search" className="label">
+                        Tìm giao dịch
+                      </label>
+                      <input
+                        id="unmatched-search"
+                        name="q"
+                        type="search"
+                        className="field"
+                        maxLength={UNMATCHED_QUERY_MAX_LENGTH}
+                        defaultValue={filters.q}
+                        placeholder="Tìm theo tên người chuyển, nội dung, mã giao dịch, mã GV… hoặc số tiền"
+                      />
+                    </div>
                   </div>
-                  <p className="text-sm text-muted tabular-nums">
-                    {hasFilters
-                      ? `Khớp ${COUNT.format(filteredItems.length)} / ${COUNT.format(items.length)}${isTruncated ? "+" : ""} giao dịch`
-                      : `${COUNT.format(items.length)}${isTruncated ? "+" : ""} giao dịch chờ khớp`}
-                  </p>
-                </div>
-              </form>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-4">
+                      <button type="submit" className={buttonClass({ variant: "secondary", size: "sm" })}>
+                        Áp dụng bộ lọc
+                      </button>
+                      {hasFilters && (
+                        <Link href={resetHref} className="inline-flex min-h-11 items-center text-sm link">
+                          Xóa bộ lọc
+                        </Link>
+                      )}
+                    </div>
+                    <p className="text-sm text-muted tabular-nums">
+                      {hasFilters
+                        ? `Khớp ${COUNT.format(filteredItems.length)} / ${COUNT.format(items.length)}${isTruncated ? "+" : ""} giao dịch`
+                        : `${COUNT.format(items.length)}${isTruncated ? "+" : ""} giao dịch chờ khớp`}
+                    </p>
+                  </div>
+                </form>
+              </details>
             )}
 
             {activeFilterCount > 0 && (
@@ -434,6 +517,83 @@ export default async function UnmatchedPage({
         </div>
       </div>
     </MeDetail>
+  )
+}
+
+/**
+ * Top "Việc cần làm ngay" Next-Step Priority Card (DOS/Give#1073, UX Wave 5A).
+ * Single flat `card` using Give semantic tokens (DESIGN.md 1.2 & 4).
+ */
+function UnmatchedNextStepCard({ nextStep }: { nextStep: UnmatchedNextStep }) {
+  const iconToneClass = nextStep.tone === "warning" ? "bg-warning-soft text-warning" : "bg-primary-soft text-primary"
+  const primaryIsAnchor = nextStep.primary.href.startsWith("#")
+  const secondaryIsAnchor = nextStep.secondary?.href.startsWith("#") ?? false
+
+  return (
+    <section
+      aria-labelledby="unmatched-next-step-heading"
+      data-unmatched-next-step={nextStep.kind}
+      className="min-w-0 space-y-4 card p-4 sm:p-6"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <span
+            aria-hidden
+            className={`hidden size-10 shrink-0 items-center justify-center rounded sm:flex ${iconToneClass}`}
+          >
+            {nextStep.kind === "batch_ready" ? (
+              <SparkIcon width={20} height={20} />
+            ) : nextStep.kind === "all_clear" ? (
+              <ShieldIcon width={20} height={20} />
+            ) : (
+              <AlertCircleIcon width={20} height={20} />
+            )}
+          </span>
+          <div className="min-w-0 space-y-1">
+            <p className="text-sm font-medium text-muted">Việc cần làm ngay</p>
+            <h2 id="unmatched-next-step-heading" className="text-h3 text-balance text-fg tabular-nums">
+              {nextStep.title}
+            </h2>
+            <p className="max-w-[68ch] text-sm text-fg tabular-nums">{nextStep.detail}</p>
+            {nextStep.note && <p className="pt-1 text-sm text-muted tabular-nums">{nextStep.note}</p>}
+          </div>
+        </div>
+        <Badge
+          tone={nextStep.tone}
+          icon={
+            nextStep.tone === "brand" ? (
+              <CheckIcon width={14} height={14} />
+            ) : (
+              <AlertCircleIcon width={14} height={14} />
+            )
+          }
+        >
+          {nextStep.badgeLabel}
+        </Badge>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3 pt-1">
+        {primaryIsAnchor ? (
+          <a href={nextStep.primary.href} className={buttonClass({ variant: "primary" })}>
+            {nextStep.primary.label}
+          </a>
+        ) : (
+          <ButtonLink href={nextStep.primary.href} variant="primary">
+            {nextStep.primary.label}
+          </ButtonLink>
+        )}
+        {nextStep.secondary &&
+          (secondaryIsAnchor ? (
+            <a href={nextStep.secondary.href} className={buttonClass({ variant: "secondary" })}>
+              {nextStep.secondary.label}
+            </a>
+          ) : (
+            <ButtonLink href={nextStep.secondary.href} variant="secondary">
+              {nextStep.secondary.label}
+            </ButtonLink>
+          ))}
+      </div>
+    </section>
   )
 }
 
