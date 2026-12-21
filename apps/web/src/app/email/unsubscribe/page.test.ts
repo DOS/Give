@@ -23,7 +23,7 @@ async function renderUnsubscribe(params: Record<string, string | string[] | unde
 
 describe("UnsubscribePage (/email/unsubscribe, DOS/Give#254, #1095)", () => {
   it("exports noindex/nofollow and no-referrer metadata", () => {
-    expect(metadata.title).toBe("Hủy nhận email tổng kết")
+    expect(metadata.title).toBe("Hủy nhận email thông báo")
     expect(metadata.robots).toEqual({ index: false, follow: false })
     expect(metadata.referrer).toBe("no-referrer")
   })
@@ -32,7 +32,7 @@ describe("UnsubscribePage (/email/unsubscribe, DOS/Give#254, #1095)", () => {
     const { html, doc } = await renderUnsubscribe({ t: VALID_TOKEN })
     const text = doc.body.textContent ?? ""
 
-    expect(doc.querySelector("h1")?.textContent?.trim()).toBe("Hủy nhận email tổng kết?")
+    expect(doc.querySelector("h1")?.textContent?.trim()).toBe("Hủy nhận email thông báo?")
 
     const summary = doc.querySelector('[data-unsubscribe-summary="true"]')
     expect(summary).not.toBeNull()
@@ -62,7 +62,7 @@ describe("UnsubscribePage (/email/unsubscribe, DOS/Give#254, #1095)", () => {
     const { html, doc } = await renderUnsubscribe({ result: "done" })
     const text = doc.body.textContent ?? ""
 
-    expect(doc.querySelector("h1")?.textContent?.trim()).toBe("Đã hủy nhận email tổng kết")
+    expect(doc.querySelector("h1")?.textContent?.trim()).toBe("Đã hủy nhận email thông báo")
     const summary = doc.querySelector('[data-unsubscribe-summary="true"]')
     expect(summary).not.toBeNull()
     expect(summary?.textContent).toContain("Đã dừng gửi")

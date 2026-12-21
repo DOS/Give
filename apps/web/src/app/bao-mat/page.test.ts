@@ -59,6 +59,8 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544, #1095)", () => {
     expect(summaryItems.length).toBeLessThanOrEqual(4)
     expect(summary?.textContent).toContain("Chỉ thu thập thông tin tối thiểu")
     expect(summary?.textContent).toContain("****XXXX")
+    expect(summary?.textContent).toContain("ảnh chứng từ có công cụ bôi đen/làm mờ ngay trên trình duyệt")
+    expect(summary?.textContent).not.toContain("ảnh chứng từ và báo cáo đều được che")
     expect(summary?.textContent).toContain("0 tải lên máy chủ")
     expect(summary?.textContent).toContain("Điều 9 Nghị định 13/2023/NĐ-CP")
 

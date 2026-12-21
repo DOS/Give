@@ -7,7 +7,7 @@ import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
 import { isUuid } from "@/lib/ids"
 
 export const metadata: Metadata = {
-  title: "Hủy nhận email tổng kết",
+  title: "Hủy nhận email thông báo",
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 }
@@ -81,9 +81,9 @@ export default async function UnsubscribePage({
         <span className="text-primary">
           <BellIcon width={40} height={40} />
         </span>
-        <h1 className="mt-4 text-h1-phone tracking-tight text-balance sm:text-h1">Đã hủy nhận email tổng kết</h1>
+        <h1 className="mt-4 text-h1-phone tracking-tight text-balance sm:text-h1">Đã hủy nhận email thông báo</h1>
         <p className="mt-3 max-w-[68ch] text-balance text-fg">
-          Give không gửi email tổng kết chiến dịch tới địa chỉ này nữa.
+          Give không gửi email tổng kết và email thông báo không mang tính giao dịch tới địa chỉ này nữa.
         </p>
 
         <UnsubscribeSummary done />
@@ -158,9 +158,10 @@ export default async function UnsubscribePage({
       <span className="text-muted">
         <BellIcon width={40} height={40} />
       </span>
-      <h1 className="mt-4 text-h1-phone tracking-tight text-balance sm:text-h1">Hủy nhận email tổng kết?</h1>
+      <h1 className="mt-4 text-h1-phone tracking-tight text-balance sm:text-h1">Hủy nhận email thông báo?</h1>
       <p className="mt-3 max-w-[68ch] text-balance text-fg">
-        Xác nhận bên dưới để dừng nhận email tổng kết chiến dịch. Bạn vẫn nhận đầy đủ các email giao dịch quan trọng.
+        Xác nhận bên dưới để dừng nhận email tổng kết và email thông báo không mang tính giao dịch. Bạn vẫn nhận đầy đủ
+        các email giao dịch quan trọng.
       </p>
 
       <UnsubscribeSummary done={false} />
@@ -172,7 +173,7 @@ export default async function UnsubscribePage({
         <form method="post" action="/api/email/unsubscribe" className="max-sm:w-full">
           <input type="hidden" name="t" value={token} />
           <Button type="submit" className="max-sm:w-full">
-            Hủy nhận email tổng kết
+            Hủy nhận email thông báo
           </Button>
         </form>
       </div>

@@ -49,8 +49,8 @@ const SUMMARY_POINTS = [
     body: "Bạn có thể xem chiến dịch và tra cứu sao kê mà không cần đăng nhập; Give.vn không bán hay chia sẻ dữ liệu cá nhân cho quảng cáo.",
   },
   {
-    title: "Tự động che thông tin nhạy cảm",
-    body: "Số điện thoại, CCCD/CMND và số tài khoản đối ứng (****XXXX) trên sao kê, ảnh chứng từ và báo cáo đều được che trước khi công khai; hỗ trợ ủng hộ ẩn danh.",
+    title: "Tự động che thông tin nhạy cảm & công cụ che ảnh chứng từ",
+    body: "Số điện thoại, CCCD/CMND và số tài khoản đối ứng (****XXXX) trên sao kê và báo cáo công khai được tự động che; ảnh chứng từ có công cụ bôi đen/làm mờ ngay trên trình duyệt kèm tự động xóa vị trí chụp; hỗ trợ ủng hộ ẩn danh.",
   },
   {
     title: "Công cụ kiểm tra chạy ngay trên trình duyệt — 0 tải lên máy chủ",
@@ -364,8 +364,9 @@ export default function PrivacyPage() {
           <div className="mt-4 space-y-4 text-fg">
             <p>
               Give.vn tách bạch rõ ràng giữa các công cụ chạy hoàn toàn ngay trên trình duyệt thiết bị của bạn (0 tải
-              lên máy chủ) và các tính năng hỗ trợ AI tùy chọn xử lý tức thời không lưu trữ trên máy chủ (không sử dụng
-              dịch vụ cổng chuyển tiếp AI trung gian của bên thứ ba):
+              lên máy chủ) và các tính năng hỗ trợ AI tùy chọn do{" "}
+              <strong className="font-semibold">DOS Labs Vietnam trực tiếp vận hành</strong>, xử lý tức thời không lưu
+              trữ trên máy chủ (không sử dụng dịch vụ cổng chuyển tiếp AI trung gian của bên thứ ba):
             </p>
             <ul className="list-disc space-y-3 pl-6">
               <li>
