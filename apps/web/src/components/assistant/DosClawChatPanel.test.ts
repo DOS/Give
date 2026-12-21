@@ -205,7 +205,8 @@ describe("DosClawChatPanel streaming widget (DOS/Give#574)", () => {
     await flushMicrotasks()
 
     expect(fetchMock).toHaveBeenCalledTimes(2)
-    expect(container.querySelector('[data-assistant-provider="dosclaw"]')?.textContent).toContain("DOS Claw Agent")
+    expect(container.querySelector('[data-assistant-provider="dosclaw"]')?.textContent).toContain("Trợ lý AI trực tiếp")
+    expect(container.textContent).not.toMatch(/\bDOS\s*Claw\b/i)
 
     // Authoritative assistant message rendered cleanly with zero XSS script execution
     const assistantMsg = container.querySelector('[data-message-role="assistant"]')!
