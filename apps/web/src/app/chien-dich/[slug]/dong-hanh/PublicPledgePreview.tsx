@@ -57,7 +57,7 @@ function LoginActionBlock({
   return (
     <div className="space-y-2">
       <ButtonLink data-pledge-login-cta href={loginHref} variant="primary" size="lg" full>
-        Đăng nhập qua DOS.Me để xác nhận cam kết
+        Đăng nhập để xác nhận cam kết
       </ButtonLink>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
         <span className="text-muted">
@@ -170,10 +170,10 @@ export function PublicPledgePreview({
   )
 
   return (
-    <div data-public-pledge-preview className="space-y-6">
-      <div className="space-y-2">
-        <h2 className="text-h2 text-fg">Xem trước cam kết đồng hành</h2>
-        <div data-upfront-guarantee className="flex flex-wrap items-center gap-1.5 text-fg">
+    <div data-public-pledge-preview className="space-y-4 sm:space-y-6">
+      <div className="space-y-1.5 sm:space-y-2">
+        <h2 className="text-h3 text-fg sm:text-h2">Xem trước cam kết đồng hành</h2>
+        <div data-upfront-guarantee className="flex flex-wrap items-center gap-1.5 text-sm text-fg sm:text-base">
           <ShieldIcon width={20} height={20} className="shrink-0 text-primary" />
           <span data-guarantee-headline className="font-semibold text-primary">
             0 ₫ thu trước — chỉ thanh toán khi dự án đạt 100% mục tiêu
@@ -223,7 +223,7 @@ export function PublicPledgePreview({
             </p>
           </Callout>
           <ButtonLink data-pledge-login-cta href={loginHref} variant="secondary" full>
-            Đăng nhập qua DOS.Me để xem cam kết đã tạo
+            Đăng nhập để xem cam kết đã tạo
           </ButtonLink>
           {tiers.length > 0 && tiersSummary}
         </div>

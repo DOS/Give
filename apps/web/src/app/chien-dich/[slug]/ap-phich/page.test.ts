@@ -1,3 +1,4 @@
+import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const state = vi.hoisted(() => ({
@@ -9,6 +10,7 @@ vi.mock("@/lib/supabase", () => ({ dbAs: () => ({}) }))
 vi.mock("@/lib/campaigns", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/campaigns")>()),
   getCampaignBySlug: async () => state.campaign,
+  getPublicOrganizer: async () => null,
 }))
 vi.mock("@/lib/statement", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/statement")>()),
@@ -18,7 +20,7 @@ vi.mock("@/lib/statement", async (importOriginal) => ({
   },
 }))
 
-const { generateMetadata } = await import("./page")
+const { default: CampaignPosterPage, generateMetadata } = await import("./page")
 
 const NOT_FOUND = { title: "Không tìm thấy", robots: { index: false, follow: true } }
 
@@ -27,6 +29,10 @@ const liveCampaign = {
   slug: "xay-truong-ban-may",
   type: "give",
   title: "Xây trường Bản Mây",
+  summary: "Dựng lớp học kiên cố cho trẻ em vùng cao.",
+  asset: "VND",
+  goal_amount: 100_000_000,
+  display_options: { progress_bar: true, backers_count: true, time_remaining: true },
   status: "live",
   starts_at: "2026-01-01T00:00:00Z",
   ends_at: "2999-01-01T00:00:00Z",
@@ -37,7 +43,17 @@ const metadataFor = (slug = "xay-truong-ban-may") => generateMetadata({ params: 
 
 beforeEach(() => {
   state.campaign = liveCampaign
-  state.totals = { payments_stopped_at: null }
+  state.totals = {
+    id: liveCampaign.id,
+    type: "give",
+    asset: "VND",
+    goal_amount: 100_000_000,
+    paid_amount: 45_000_000,
+    pledged_amount: 0,
+    supporters_count: 32,
+    backers_count: 0,
+    payments_stopped_at: null,
+  }
 })
 
 describe("CampaignPosterPage metadata (/chien-dich/[slug]/ap-phich, DOS/Give#840)", () => {
@@ -74,4 +90,30 @@ describe("CampaignPosterPage metadata (/chien-dich/[slug]/ap-phich, DOS/Give#840
     state.totals = null
     expect(await metadataFor()).toStrictEqual(NOT_FOUND)
   })
+})
+
+describe("CampaignPosterPage SSR print guidance & QR invariants (/chien-dich/[slug]/ap-phich, DOS/Give#1097)", () => {
+  it.each(["a4", "a5"] as const)(
+    "renders plain-Vietnamese print guidance with zero print jargon while preserving %s print CSS and SSR vector QR codes",
+    async (size) => {
+      const html = renderToStaticMarkup(
+        await CampaignPosterPage({
+          params: Promise.resolve({ slug: "xay-truong-ban-may" }),
+          searchParams: Promise.resolve({ size }),
+        })
+      )
+
+      expect(html).toContain("Nhấn &quot;In poster&quot; để in giấy A4/A5 hoặc lưu PDF — mã QR luôn sắc nét.")
+      expect(html).not.toContain("Ctrl/Cmd + P")
+      expect(html).not.toContain("mã QR dạng vector")
+      expect(html).toContain(`data-poster-size="${size}"`)
+      expect(html).toContain("@page")
+      expect(html).toContain('shape-rendering="crispEdges"')
+      expect(html).toContain('data-qr-block="primary"')
+      expect(html).toContain('data-qr-block="statement"')
+      expect(html).not.toMatch(
+        /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|amber|red)-/
+      )
+    }
+  )
 })

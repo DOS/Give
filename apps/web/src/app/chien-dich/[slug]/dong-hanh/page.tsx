@@ -7,6 +7,7 @@ import { ActionForm, SubmitButton } from "@/components/forms"
 import { RealtimeReconcileBadge } from "@/components/RealtimeReconcileBadge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
+import { ShieldIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { Money } from "@/components/ui/Money"
 import { PledgeStatusBadge } from "@/components/ui/PledgeStatusBadge"
@@ -105,26 +106,44 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 function PledgePageShell({ campaign, children }: { campaign: PublicCampaign; children: ReactNode }) {
   return (
-    <div className="container-page pt-6 pb-16 sm:pt-8 lg:pb-24">
+    <div className="container-page pt-4 pb-16 sm:pt-8 lg:pb-24">
       <header className="min-w-0">
         <p className="text-sm text-muted">Ủng hộ dự án</p>
-        <h1 className="mt-2 text-h1-phone tracking-tight break-words sm:text-h1">
+        <h1 className="mt-1 text-h1-phone tracking-tight break-words sm:mt-2 sm:text-h1">
           <Link href={`/chien-dich/${campaign.slug}`} className="underline-offset-4 hover:underline">
             {campaign.title}
           </Link>
         </h1>
       </header>
 
-      <div className="mt-8 flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:gap-x-6">
-        {/* First in DOM so phones read how payment works before the form; lg moves it to the right (8/4). */}
+      <div className="mt-4 flex flex-col gap-4 lg:mt-8 lg:grid lg:grid-cols-12 lg:gap-x-6 lg:gap-y-8">
+        {/* Mobile (< lg): compact 1-line 0 ₫ thu trước strip + InfoTip so reward tier & primary CTA stay above the fold. */}
+        <div
+          data-pledge-terms-mobile
+          className="flex items-center justify-between gap-2 rounded-md bg-primary-soft px-3 py-2 text-sm text-fg lg:hidden"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <ShieldIcon width={16} height={16} className="shrink-0 text-primary" />
+            <p className="min-w-0 truncate">
+              <strong className="font-semibold text-primary">0 ₫ thu trước</strong>
+              <span className="text-muted"> · Đạt mục tiêu mới thanh toán</span>
+            </p>
+          </div>
+          <InfoTip id="pledge-terms-mobile-info" label="Xem chi tiết điều kiện cam kết 0 đồng thu trước" variant="info">
+            Mục tiêu {formatVnd(campaign.goal_amount)} · Nhận cam kết tới {formatDateTime(campaign.ends_at)}. Nếu dự án
+            đạt mục tiêu, bạn chuyển khoản trong {campaign.payment_window_days} ngày; nếu không đạt, cam kết tự hủy.
+          </InfoTip>
+        </div>
+
+        {/* Desktop (lg:): full sticky terms card in the right 4-column sidebar. */}
         <aside
           aria-labelledby="pledge-terms"
-          className="min-w-0 card p-4 sm:p-6 lg:sticky lg:top-24 lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:self-start"
+          className="hidden min-w-0 card p-6 lg:sticky lg:top-24 lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:block lg:self-start"
         >
           <h2 id="pledge-terms" className="text-h3">
             Đạt mục tiêu mới thanh toán
           </h2>
-          <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
+          <dl className="mt-4 grid gap-4">
             <div className="min-w-0">
               <dt className="text-sm text-muted">Mục tiêu</dt>
               <dd>
@@ -135,7 +154,7 @@ function PledgePageShell({ campaign, children }: { campaign: PublicCampaign; chi
               <dt className="text-sm text-muted">Nhận cam kết tới</dt>
               <dd className="font-semibold text-fg">{formatDateTime(campaign.ends_at)}</dd>
             </div>
-            <div className="min-w-0 sm:col-span-2 lg:col-span-1">
+            <div className="min-w-0">
               <dt className="text-sm text-muted">Nếu đạt mục tiêu</dt>
               <dd className="font-semibold text-fg">Bạn chuyển khoản trong {campaign.payment_window_days} ngày</dd>
             </div>
@@ -145,7 +164,7 @@ function PledgePageShell({ campaign, children }: { campaign: PublicCampaign; chi
           </p>
         </aside>
 
-        <div className="max-w-160 min-w-0 space-y-6 lg:col-span-8 lg:row-start-1">{children}</div>
+        <div className="max-w-160 min-w-0 space-y-5 sm:space-y-6 lg:col-span-8 lg:row-start-1">{children}</div>
       </div>
     </div>
   )
