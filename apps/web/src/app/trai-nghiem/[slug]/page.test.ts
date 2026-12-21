@@ -62,7 +62,7 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
       locale: "vi_VN",
       title: "Nước sạch Vùng cao Bản Mây (Dự án mẫu) · Give",
       url: "/trai-nghiem/nuoc-sach-ban-may",
-      images: [{ url: "/trai-nghiem/opengraph-image", width: 1200, height: 630 }],
+      images: [{ url: "/trai-nghiem/nuoc-sach-ban-may/opengraph-image", width: 1200, height: 630 }],
     })
 
     const muongTeMeta = await generateMetadata({ params: Promise.resolve({ slug: "bua-com-vung-cao" }) })

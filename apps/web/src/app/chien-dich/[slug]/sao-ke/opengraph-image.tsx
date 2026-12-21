@@ -1,3 +1,4 @@
+import { maskDecree13Text } from "@/components/campaign/PrintVerificationHeader"
 import { getCampaignBySlug, getPublicOrganizer, isPublicStatus } from "@/lib/campaigns"
 import { formatVnd } from "@/lib/format"
 import {
@@ -56,22 +57,27 @@ export default async function CampaignStatementOpenGraphImage({ params }: { para
       getPublicOrganizer(anon, campaign.id).catch(() => null),
     ])
 
-    const cleanTitle = sanitizeOgText(campaign.title, 70) || "Chiến dịch gây quỹ minh bạch"
-    const cleanOrganizer = organizer?.display_name ? sanitizeOgText(organizer.display_name, 48) : ""
+    const cleanTitle = sanitizeOgText(maskDecree13Text(campaign.title), 70) || "Chiến dịch gây quỹ minh bạch"
+    const cleanOrganizer = organizer?.display_name ? sanitizeOgText(maskDecree13Text(organizer.display_name), 48) : ""
     const organizerPrefix = cleanOrganizer
       ? `${cleanOrganizer}${organizer?.verification_status === "verified" ? " (Đã xác minh)" : ""} · `
       : ""
     const typeLabel = campaign.type === "give" ? "Từ thiện" : "Dự án sáng tạo"
+    const isVnd = ((totals?.asset ?? campaign.asset) || "VND").toUpperCase() === "VND"
 
-    const stats: readonly [string, string, string] = totals
-      ? [
-          `Đã nhận ${formatVnd(totals.paid_amount)}`,
-          `Đã chi ${formatVnd(totals.disbursed_amount)}`,
-          totals.unexplained_out_count > 0
-            ? `Chờ giải trình: ${formatOgCount(totals.unexplained_out_count)} khoản`
-            : `Còn lại ${formatVnd(remainingAmount(totals))}`,
-        ]
-      : ["Sao kê ngân hàng công khai", "Chứng từ giải ngân minh bạch", "0% phí nền tảng"]
+    const stats: readonly [string, string, string] =
+      totals && isVnd
+        ? [
+            `Đã nhận ${formatVnd(totals.paid_amount)}`,
+            `Đã chi ${formatVnd(totals.disbursed_amount)}`,
+            totals.unexplained_out_count > 0
+              ? `Chờ giải trình: ${formatOgCount(totals.unexplained_out_count)} khoản`
+              : `Còn lại ${formatVnd(remainingAmount(totals))}`,
+          ]
+        : ["Sao kê ngân hàng công khai", "Chứng từ giải ngân minh bạch", "0% phí nền tảng"]
+
+    const fullFooter = `give.vn/chien-dich/${campaign.slug}/sao-ke`
+    const footer = fullFooter.length <= 48 ? fullFooter : "give.vn · Sao kê công khai"
 
     return renderBrandOgCard(
       {
@@ -79,7 +85,7 @@ export default async function CampaignStatementOpenGraphImage({ params }: { para
         headline: `Sao kê: ${cleanTitle}`,
         subtitle: `${organizerPrefix}Mọi khoản tiền vào và ra đều đối chiếu công khai từ tài khoản nhận riêng của chiến dịch.`,
         stats,
-        footer: `give.vn/chien-dich/${campaign.slug}/sao-ke`,
+        footer,
         footerNote: "Give.vn · Sao kê công khai · Không giữ tiền",
       },
       { cacheable: totals !== null }

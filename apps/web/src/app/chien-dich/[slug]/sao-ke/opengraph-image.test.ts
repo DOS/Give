@@ -160,6 +160,18 @@ describe("CampaignStatementOpenGraphImage (/chien-dich/[slug]/sao-ke/opengraph-i
     expect(state.renderedModels[0]?.stats.join(" ")).not.toContain("0 ₫")
   })
 
+  it("uses a clean short footer instead of a truncated URL when slug is 80 characters", async () => {
+    const longSlug = "a".repeat(80)
+    const base = state.handler
+    state.handler = (call) =>
+      call.target === "campaigns" ? { data: campaignFixture("live", { slug: longSlug }) } : base(call)
+
+    const response = await CampaignStatementOpenGraphImage({ params: Promise.resolve({ slug: longSlug }) })
+    expect(response.status).toBe(200)
+    expect(state.renderedModels[0]?.footer).toBe("give.vn · Sao kê công khai")
+    expect((state.renderedModels[0]?.footer ?? "").length).toBeLessThanOrEqual(48)
+  })
+
   it("renders a safe fallback PNG with no-store for invalid, missing, or non-public slugs without leaking draft titles", async () => {
     const badRes = await CampaignStatementOpenGraphImage({ params: Promise.resolve({ slug: "../etc/passwd" }) })
     expect(badRes.status).toBe(200)

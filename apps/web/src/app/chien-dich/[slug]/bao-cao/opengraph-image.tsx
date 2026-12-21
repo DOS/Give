@@ -1,3 +1,4 @@
+import { maskDecree13Text } from "@/components/campaign/PrintVerificationHeader"
 import { isClosingDossierStatus } from "@/lib/campaign-dossier"
 import { getCampaignBySlug, getPublicOrganizer, isPublicStatus } from "@/lib/campaigns"
 import { formatVnd } from "@/lib/format"
@@ -65,19 +66,24 @@ export default async function CampaignReportOpenGraphImage({ params }: { params:
     ])
 
     const isClosing = isClosingDossierStatus(campaign.status)
-    const cleanTitle = sanitizeOgText(campaign.title, 76) || "Chiến dịch gây quỹ minh bạch"
-    const cleanOrganizer = organizer?.display_name ? sanitizeOgText(organizer.display_name, 48) : ""
+    const cleanTitle = sanitizeOgText(maskDecree13Text(campaign.title), 76) || "Chiến dịch gây quỹ minh bạch"
+    const cleanOrganizer = organizer?.display_name ? sanitizeOgText(maskDecree13Text(organizer.display_name), 48) : ""
     const organizerPrefix = cleanOrganizer
       ? `${cleanOrganizer}${organizer?.verification_status === "verified" ? " (Đã xác minh)" : ""} · `
       : ""
+    const isVnd = ((totals?.asset ?? campaign.asset) || "VND").toUpperCase() === "VND"
 
-    const stats: readonly [string, string, string] = totals
-      ? [
-          `Tiền vào ${formatVnd(totals.paid_amount)}`,
-          `Đã chi ${formatVnd(totals.disbursed_amount)}`,
-          buildExplainedStat(totals.disbursed_amount, totals.unexplained_out_amount, totals.unexplained_out_count),
-        ]
-      : ["Chuẩn Nghị định 93/2021", "Sao kê ngân hàng công khai", "Chứng từ giải ngân"]
+    const stats: readonly [string, string, string] =
+      totals && isVnd
+        ? [
+            `Tiền vào ${formatVnd(totals.paid_amount)}`,
+            `Đã chi ${formatVnd(totals.disbursed_amount)}`,
+            buildExplainedStat(totals.disbursed_amount, totals.unexplained_out_amount, totals.unexplained_out_count),
+          ]
+        : ["Chuẩn Nghị định 93/2021", "Sao kê ngân hàng công khai", "Chứng từ giải ngân"]
+
+    const fullFooter = `give.vn/chien-dich/${campaign.slug}/bao-cao`
+    const footer = fullFooter.length <= 48 ? fullFooter : "give.vn · Hồ sơ Nghị định 93"
 
     return renderBrandOgCard(
       {
@@ -85,7 +91,7 @@ export default async function CampaignReportOpenGraphImage({ params }: { params:
         headline: cleanTitle,
         subtitle: `${organizerPrefix}Tổng hợp thu chi, lịch sử tài khoản nhận và chứng từ giải ngân công khai theo Nghị định 93/2021.`,
         stats,
-        footer: `give.vn/chien-dich/${campaign.slug}/bao-cao`,
+        footer,
         footerNote: "Give.vn · Hồ sơ công khai chuẩn NĐ 93",
       },
       { cacheable: totals !== null }

@@ -184,6 +184,26 @@ describe("CampaignReportOpenGraphImage (/chien-dich/[slug]/bao-cao/opengraph-ima
     expect(state.renderedModels[0]?.stats[2]).toBe("Giải trình 99%")
   })
 
+  it("uses Cache-Control: no-store without fake 0 ₫ stats when totals lookup fails and keeps 80-char slug footer clean", async () => {
+    const base = state.handler
+    state.handler = (call) =>
+      call.target === "public_campaigns" ? { error: { code: "XX000", message: "transient" } } : base(call)
+
+    const failedRes = await CampaignReportOpenGraphImage({ params: Promise.resolve({ slug: SLUG }) })
+    expect(failedRes.status).toBe(200)
+    expect(failedRes.headers.get("cache-control")).toBe("no-store")
+    expect(state.renderedModels[0]?.stats.join(" ")).not.toContain("0 ₫")
+
+    const longSlug = "b".repeat(80)
+    state.handler = (call) =>
+      call.target === "campaigns" ? { data: campaignFixture("closed", { slug: longSlug }) } : base(call)
+
+    const longRes = await CampaignReportOpenGraphImage({ params: Promise.resolve({ slug: longSlug }) })
+    expect(longRes.status).toBe(200)
+    expect(state.renderedModels.at(-1)?.footer).toBe("give.vn · Hồ sơ Nghị định 93")
+    expect((state.renderedModels.at(-1)?.footer ?? "").length).toBeLessThanOrEqual(48)
+  })
+
   it("returns a safe fallback PNG with Cache-Control: no-store for invalid, missing, or non-public slugs", async () => {
     const badRes = await CampaignReportOpenGraphImage({ params: Promise.resolve({ slug: "../secret" }) })
     expect(badRes.status).toBe(200)

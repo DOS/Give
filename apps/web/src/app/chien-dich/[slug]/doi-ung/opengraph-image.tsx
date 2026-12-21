@@ -79,6 +79,8 @@ export default async function CampaignSponsorMatchOpenGraphImage({ params }: { p
 
     const sharedRatio = ratios.size === 1 ? Array.from(ratios)[0] : null
     const cleanTitle = sanitizeOgText(maskDecree13Text(campaign.title), 76) || "Chiến dịch gây quỹ minh bạch"
+    const fullFooter = `give.vn/chien-dich/${campaign.slug}/doi-ung`
+    const footer = fullFooter.length <= 48 ? fullFooter : "give.vn · Chứng nhận đối ứng"
 
     return renderBrandOgCard(
       {
@@ -90,7 +92,7 @@ export default async function CampaignSponsorMatchOpenGraphImage({ params }: { p
           `Cam kết ${formatVndBigInt(pendingCommitmentVnd)}`,
           `Hạn mức ${formatVndBigInt(totalCapVnd)}`,
         ],
-        footer: `give.vn/chien-dich/${campaign.slug}/doi-ung`,
+        footer,
         footerNote: "Give.vn · Tác động đối ứng minh bạch",
       },
       { cacheable: true }
