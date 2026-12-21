@@ -175,6 +175,9 @@ export default async function UnmatchedPage({
     isTruncated,
   })
   const campaignIsPublic = isPublicStatus(campaign.status)
+  const blockedReturnedCount = items.filter(
+    (item) => item.tx.returned_explanation !== null && item.matchBlocked !== null
+  ).length
   const nextStep = computeUnmatchedNextStep({
     campaignId: campaign.id,
     campaignSlug: campaign.slug,
@@ -184,6 +187,7 @@ export default async function UnmatchedPage({
     batchEligibleAmountVnd: smartResult.summary.batchEligibleAmountVnd,
     collisionCount: smartBatch.summary.collisionCount,
     splitClusterCount: smartBatch.summary.splitClusterCount,
+    blockedReturnedCount,
     filters,
   })
 
@@ -407,7 +411,7 @@ export default async function UnmatchedPage({
             {activeFilterCount > 0 && (
               <div
                 role="group"
-                className="mb-6 flex flex-wrap items-center gap-2 text-sm"
+                className="mb-6 flex flex-wrap items-center gap-x-2 gap-y-4 text-sm"
                 aria-label="Bộ lọc đang áp dụng"
               >
                 <span className="text-muted">Đang lọc ({activeFilterCount}):</span>

@@ -459,6 +459,9 @@ describe("CategoryHubPage (/danh-muc/[slug], DOS/Give#442)", () => {
     expect(doc.querySelector("[data-category-filter-count]")?.textContent?.trim()).toBe("(3)")
 
     // Active filters bar "Xoá tất cả" and empty state "Xoá bộ lọc" both clear cleanly to /danh-muc/giao-duc
+    const activeFiltersBar = doc.querySelector("[data-active-filters]")
+    expect(activeFiltersBar?.className).toContain("gap-x-2")
+    expect(activeFiltersBar?.className).toContain("gap-y-4")
     const clearAllLink = [...doc.querySelectorAll("[data-active-filters] a")].find(
       (a) => a.textContent?.trim() === "Xoá tất cả"
     )

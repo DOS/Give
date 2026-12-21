@@ -840,4 +840,61 @@ describe("MyNoticesPage — UX Wave 5D mobile-first inbox declutter (DOS/Give#10
     expect(html).toContain('value="GV123"')
     expect(html).toContain("Xóa bộ lọc")
   })
+
+  it("always exposes the 'Xem thêm' shortcut when urgentCountOverflow is true even if urgentUnreadCount equals urgentHighlights.length (DOS/Give#1083)", async () => {
+    // 101 urgent-kind candidates: 1 active (so urgentUnreadCount = 1, urgentHighlights.length = 1)
+    // plus 100 stopped-campaign rows so urgentCandidatesResult.overflow = true.
+    const activeSurvey = {
+      id: "15151515-1515-4151-8151-151515151515",
+      kind: "survey_ready",
+      campaign_id: ACTIVE_CAMPAIGN,
+      payload: {
+        campaign_title: "Bàn phím cơ",
+        reference_code: "GVOVF001",
+        survey_title: "Chọn keycap",
+      },
+      created_at: "2026-12-09T09:00:00Z",
+      read_at: null,
+    }
+    const stoppedReminders = Array.from({ length: 100 }, (_, i) => ({
+      id: `16161616-1616-4161-8161-${String(i + 1).padStart(12, "0")}`,
+      kind: "payment_reminder",
+      campaign_id: STOPPED_CAMPAIGN,
+      payload: {
+        campaign_title: "Đèn ngủ gỗ",
+        reference_code: `GVSTP${String(i + 1).padStart(3, "0")}`,
+        intended_amount: 500_000,
+        received_amount: 0,
+        amount_due: 500_000,
+        payment_due_at: "2026-12-15T03:00:00Z",
+      },
+      created_at: new Date(Date.UTC(2026, 11, 9, 8, 0, 0) - i * 1000).toISOString(),
+      read_at: null,
+    }))
+
+    state.handler = (call) => {
+      if (call.target === "notices") {
+        if (isHeadCount(call)) return { count: 101 }
+        if (isUrgentCandidatesCall(call)) return { data: [activeSurvey, ...stoppedReminders] }
+        return { data: [activeSurvey], count: 101 }
+      }
+      if (call.target === "campaigns") {
+        return {
+          data: [
+            { id: STOPPED_CAMPAIGN, payments_stopped_at: "2026-12-01T00:00:00Z" },
+            { id: ACTIVE_CAMPAIGN, payments_stopped_at: null },
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const html = await renderAsync(await MyNoticesPage())
+    const digestMatch = /<section[^>]*data-notice-digest-strip[^>]*>([\s\S]*?)<\/section>/.exec(html)
+    expect(digestMatch).not.toBeNull()
+    const digestHtml = digestMatch![1]
+    expect(digestHtml).toContain("Ưu tiên cần bạn xử lý (1+)")
+    expect(digestHtml).toContain('href="/quan-ly/thong-bao?status=unread"')
+    expect(digestHtml).toContain(">Xem thêm<")
+  })
 })

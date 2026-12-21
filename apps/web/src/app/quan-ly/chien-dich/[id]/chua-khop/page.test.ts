@@ -560,4 +560,11 @@ describe("unmatched page: Wave 5A Next-Step Priority Card & progressive disclosu
     expect(clearStep).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}/giai-ngan"`)
     expect(clearStep).toContain(`href="/chien-dich/${campaign.slug}/sao-ke"`)
   })
+
+  it("uses gap-x-2 gap-y-4 on wrapped active filter TagLink chips (DOS/Give#1083)", async () => {
+    const filteredHtml = await render({ filter: "returned", q: "nguyen", sort: "amount_desc" })
+    const filterGroupMatch = filteredHtml.match(/<div\b[^>]*aria-label="Bộ lọc đang áp dụng"[^>]*>/)
+    expect(filterGroupMatch).not.toBeNull()
+    expect(filterGroupMatch![0]).toContain("gap-x-2 gap-y-4")
+  })
 })

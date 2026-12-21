@@ -98,6 +98,7 @@ export function UnmatchedWorkbenchCard({
   const [selectedId, setSelectedId] = useState("")
   const [codeInput, setCodeInput] = useState("")
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => new Set())
+  const [manualFallbackOpen, setManualFallbackOpen] = useState(false)
   const [confirmingSuggestion, setConfirmingSuggestion] = useState<SerializedSmartMatchSuggestion | null>(null)
   const [lastAttemptedContributionId, setLastAttemptedContributionId] = useState<string | null>(null)
 
@@ -189,14 +190,15 @@ export function UnmatchedWorkbenchCard({
       ? quickMatchState.message
       : null
 
-  const renderManualFallbackForm = (collapsed: boolean) => (
+  const manualFallbackForm = (
     <ActionForm
+      key={`manual-fallback-${tx.id}`}
       action={action}
       confirm={`Khớp giao dịch ${formattedTxAmount} với lượt ủng hộ đã chọn? Mỗi giao dịch chỉ khớp được một lần, và chưa sửa được sau khi khớp.`}
       className={
-        collapsed
+        hasVisibleHighConfidence
           ? "mt-4 grid gap-4 sm:grid-cols-[2fr_1fr_auto] sm:items-end [&>*]:min-w-0"
-          : "grid gap-4 border-t border-border pt-6 sm:grid-cols-[2fr_1fr_auto] sm:items-end [&>*]:min-w-0"
+          : "grid gap-4 sm:grid-cols-[2fr_1fr_auto] sm:items-end [&>*]:min-w-0"
       }
     >
       <div>
@@ -260,7 +262,9 @@ export function UnmatchedWorkbenchCard({
           }}
         />
       </div>
-      <SubmitButton className={buttonClass(collapsed ? { variant: "secondary" } : undefined)}>Khớp</SubmitButton>
+      <SubmitButton className={buttonClass(hasVisibleHighConfidence ? { variant: "secondary" } : undefined)}>
+        Khớp
+      </SubmitButton>
     </ActionForm>
   )
 
@@ -469,20 +473,44 @@ export function UnmatchedWorkbenchCard({
             <ContactText text={effectiveBlocked} />
           </Callout>
         </div>
-      ) : hasVisibleHighConfidence ? (
-        <details data-manual-fallback-disclosure="true" className="group/manual-fallback border-t border-border pt-4">
-          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-sm font-medium text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
-            <ChevronDownIcon
-              width={16}
-              height={16}
-              className="shrink-0 -rotate-90 text-muted transition-transform duration-150 group-open/manual-fallback:rotate-0 motion-reduce:transition-none"
-            />
-            <span>Chọn lượt ủng hộ khác thủ công</span>
-          </summary>
-          {renderManualFallbackForm(true)}
-        </details>
       ) : (
-        renderManualFallbackForm(false)
+        <details
+          open={!hasVisibleHighConfidence || manualFallbackOpen}
+          onToggle={(event) => {
+            if (hasVisibleHighConfidence) {
+              setManualFallbackOpen(event.currentTarget.open)
+            }
+          }}
+          role={hasVisibleHighConfidence ? undefined : "group"}
+          aria-label={hasVisibleHighConfidence ? undefined : "Khớp giao dịch thủ công"}
+          data-manual-fallback-disclosure={hasVisibleHighConfidence ? "true" : undefined}
+          className={
+            hasVisibleHighConfidence
+              ? "group/manual-fallback border-t border-border pt-4"
+              : "border-t border-border pt-6"
+          }
+        >
+          <summary
+            hidden={!hasVisibleHighConfidence}
+            className={
+              hasVisibleHighConfidence
+                ? "inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-sm font-medium text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden"
+                : "hidden [&::-webkit-details-marker]:hidden"
+            }
+          >
+            {hasVisibleHighConfidence && (
+              <>
+                <ChevronDownIcon
+                  width={16}
+                  height={16}
+                  className="shrink-0 -rotate-90 text-muted transition-transform duration-150 group-open/manual-fallback:rotate-0 motion-reduce:transition-none"
+                />
+                <span>Chọn lượt ủng hộ khác thủ công</span>
+              </>
+            )}
+          </summary>
+          {manualFallbackForm}
+        </details>
       )}
 
       <ModalDialog
