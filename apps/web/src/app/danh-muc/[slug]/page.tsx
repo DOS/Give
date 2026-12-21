@@ -10,7 +10,7 @@ import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Dropdown } from "@/components/ui/Dropdown"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { CheckIcon, ChevronDownIcon, CloseIcon, SearchIcon, ShieldIcon } from "@/components/ui/icons"
-import { ScrollRow } from "@/components/ui/ScrollRow"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { FilterNav, SegmentedNav } from "@/components/ui/Tabs"
 import { TagLink } from "@/components/ui/Tag"
 import { siteOrigin } from "@/lib/auth/origin"
@@ -52,10 +52,13 @@ import { listMoneyTotals, raisedAmount, type MoneyTotals } from "@/lib/statement
 import { dbAs } from "@/lib/supabase"
 
 import { filterActiveLiveCampaigns } from "../../chien-dich/explore-filters"
+import { CategoryFilterSheet } from "./CategoryFilterSheet"
 
 // RootLayout reads headers()/cookies() for CSP and session chrome, so route-segment ISR is bypassed;
 // public transparency ledger benchmarks are cached for 300s at the data layer via unstable_cache.
 const COUNT = new Intl.NumberFormat("vi-VN")
+
+const ACTIVE_DROPDOWN_SUMMARY_CLASS = "border-primary bg-primary-soft font-semibold text-primary hover:bg-primary-soft"
 
 /** The id of the n-th card (1-based), so "Xem thêm" can land on the first new one. */
 const cardId = (n: number) => `chien-dich-${n}`
@@ -165,61 +168,69 @@ function CauseBenchmarkStrip({
     <section
       aria-labelledby="category-benchmark-heading"
       data-category-kpi="live"
-      className="mt-6 min-w-0 card p-4 sm:mt-8 sm:p-6"
+      className="mt-12 min-w-0 card p-4 sm:p-6 lg:mt-16"
     >
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex min-w-0 items-start gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-3">
           <span className="inline-flex size-10 shrink-0 items-center justify-center rounded bg-primary-soft text-primary">
             <ShieldIcon width={20} height={20} />
           </span>
-          <div className="min-w-0">
-            <h2 id="category-benchmark-heading" className="text-h3">
-              Chuẩn mực minh bạch · {categoryName}
-            </h2>
-            <p className="mt-1 max-w-[68ch] text-sm text-muted">
-              Tổng hợp thực tế từ sao kê ngân hàng công khai của các chiến dịch thuộc danh mục này (Nghị định 93/2021).
+          <h2 id="category-benchmark-heading" className="min-w-0 text-h3 break-words">
+            Minh bạch danh mục · {categoryName}
+          </h2>
+          <InfoTip
+            id="category-benchmark-info"
+            label={`Giải thích nguồn số liệu minh bạch của danh mục ${categoryName}`}
+            variant="info"
+            className="shrink-0"
+          >
+            <p>
+              Số liệu được tổng hợp thực tế từ sao kê ngân hàng công khai của các chiến dịch thuộc danh mục này (theo
+              Nghị định 93/2021), đã trừ khoản tự nạp và cam kết chưa thanh toán. Mức 100% chi tiêu đã giải trình chỉ
+              hiển thị khi không còn khoản chi nào thiếu chứng từ.
             </p>
-          </div>
+          </InfoTip>
         </div>
         <Link href="/minh-bach" className="inline-flex min-h-11 shrink-0 items-center text-sm link">
           Xem sổ cái công khai
         </Link>
       </div>
 
-      <dl className="mt-4 grid grid-cols-1 gap-4 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
+      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border pt-3 lg:grid-cols-4 lg:gap-6">
         <div className="min-w-0">
           <dt className="text-sm font-medium text-muted">Chiến dịch công khai</dt>
-          <dd className="mt-1 text-h2 font-bold text-fg tabular-nums" data-category-kpi-metric="public-campaigns">
+          <dd
+            className="mt-1 text-h3 font-bold text-fg tabular-nums sm:text-h2"
+            data-category-kpi-metric="public-campaigns"
+          >
             {formatCount(benchmark.campaignCount)}
           </dd>
           <dd className="mt-1 text-sm text-muted tabular-nums">
             {benchmark.campaignCount === 0
               ? "Chưa có chiến dịch công khai"
               : benchmark.liveCampaignCount > 0
-                ? `${formatCount(benchmark.liveCampaignCount)} chiến dịch đang gây quỹ`
-                : "Đã ghi nhận trên sổ cái công khai"}
+                ? `${formatCount(benchmark.liveCampaignCount)} đang gây quỹ`
+                : "Đã ghi nhận trên sao kê"}
           </dd>
         </div>
 
         <div className="min-w-0">
-          <dt className="text-sm font-medium text-muted">Tiền ủng hộ đã vào tài khoản</dt>
+          <dt className="text-sm font-medium text-muted">Tiền đã nhận qua sao kê</dt>
           <dd
-            className="mt-1 text-h2 font-bold break-words text-fg tabular-nums"
+            className="mt-1 text-h3 font-bold break-words text-fg tabular-nums sm:text-h2"
             data-category-kpi-metric="verified-inflow"
           >
             {formatVnd(benchmark.verifiedInflowVnd)}
           </dd>
-          <dd className="mt-1 text-sm text-muted tabular-nums">
-            {benchmark.disbursedVnd > 0
-              ? `Đã chi ${formatVnd(benchmark.disbursedVnd)} qua sao kê`
-              : "Đã trừ khoản tự nạp và cam kết chưa thanh toán"}
-          </dd>
+          {benchmark.disbursedVnd > 0 && (
+            <dd className="mt-1 text-sm text-muted tabular-nums">Đã chi {formatVnd(benchmark.disbursedVnd)}</dd>
+          )}
         </div>
 
         <div className="min-w-0">
           <dt className="text-sm font-medium text-muted">Chi tiêu đã giải trình</dt>
           <dd
-            className={clsx("mt-1 text-h2 font-bold tabular-nums", explainedClass)}
+            className={clsx("mt-1 text-h3 font-bold tabular-nums sm:text-h2", explainedClass)}
             data-category-kpi-metric="disbursements-explained"
           >
             {explainedPercent !== null ? `${explainedPercent}%` : "—"}
@@ -228,8 +239,7 @@ function CauseBenchmarkStrip({
             <dd className="mt-1 text-sm text-muted">Chưa phát sinh khoản chi</dd>
           ) : hasUnexplained ? (
             <dd className="mt-1 text-sm font-medium text-warning tabular-nums">
-              Đã giải trình {formatVnd(benchmark.explainedOutVnd)} · còn {formatCount(benchmark.unexplainedOutCount)}{" "}
-              khoản chưa giải trình
+              Còn {formatCount(benchmark.unexplainedOutCount)} khoản chưa giải trình
             </dd>
           ) : (
             <dd className="mt-1 text-sm text-muted tabular-nums">
@@ -240,19 +250,22 @@ function CauseBenchmarkStrip({
 
         <div className="min-w-0">
           <dt className="text-sm font-medium text-muted">Lượt ủng hộ &amp; đồng hành</dt>
-          <dd className="mt-1 text-h2 font-bold text-fg tabular-nums" data-category-kpi-metric="contributors">
+          <dd
+            className="mt-1 text-h3 font-bold text-fg tabular-nums sm:text-h2"
+            data-category-kpi-metric="contributors"
+          >
             {formatCount(benchmark.contributorsCount)}
           </dd>
-          <dd className="mt-1 text-sm text-muted tabular-nums">
-            {benchmark.publishedImpactReportCount > 0
-              ? `${formatCount(benchmark.publishedImpactReportCount)} báo cáo tổng kết đã công bố`
-              : "Ghi nhận trên sao kê công khai"}
-          </dd>
+          {benchmark.publishedImpactReportCount > 0 && (
+            <dd className="mt-1 text-sm text-muted tabular-nums">
+              {formatCount(benchmark.publishedImpactReportCount)} báo cáo tổng kết
+            </dd>
+          )}
         </div>
       </dl>
 
       {scopeNotes.length > 0 && (
-        <p className="mt-4 border-t border-border pt-3 text-sm text-muted" data-category-scope-notes>
+        <p className="mt-3 border-t border-border pt-3 text-sm text-muted" data-category-scope-notes>
           {scopeNotes.join(" ")}
         </p>
       )}
@@ -400,15 +413,41 @@ export default async function CategoryHubPage({
   }
 
   const resetHref = categoryHubHref(category.slug)
-  const hasFilter = Boolean(
-    filters.type ||
-    filters.status !== DEFAULT_CATEGORY_HUB_FILTERS.status ||
-    filters.sort !== DEFAULT_CATEGORY_HUB_FILTERS.sort
-  )
+  const activeFilterCount =
+    (filters.type ? 1 : 0) +
+    (filters.status !== DEFAULT_CATEGORY_HUB_FILTERS.status ? 1 : 0) +
+    (filters.sort !== DEFAULT_CATEGORY_HUB_FILTERS.sort ? 1 : 0)
+  const hasFilter = activeFilterCount > 0
 
   const shown = campaigns.length
   const more = shown < total && filters.page < CATEGORY_HUB_MAX_PAGE
   const countText = `${formatCount(total)} chiến dịch`
+
+  const typeOptions =
+    category.applies_to === "both"
+      ? CATEGORY_HUB_TYPES.map((tab) => ({
+          href: categoryHubHref(category.slug, { ...keep, type: tab.value }),
+          label: tab.label,
+          current: filters.type === tab.value,
+        }))
+      : null
+  const statusOptions = DISCOVERY_STATUSES.map((s) => ({
+    href: categoryHubHref(category.slug, {
+      ...keep,
+      status: s.value,
+      sort: statusCompatibleSort(s.value, filters.sort),
+    }),
+    label: s.label,
+    current: s.value === filters.status,
+  }))
+  const sortOptions = DISCOVERY_SORTS.map((s) => ({
+    href: categoryHubHref(category.slug, { ...keep, sort: s.value }),
+    label: s.label,
+    current: s.value === filters.sort,
+  }))
+  const sheetDescription = [countText, typeOption?.label ?? null, statusOption.label, sortOption.label]
+    .filter(Boolean)
+    .join(" · ")
 
   const otherCategories = categories.filter((c) => c.slug !== category.slug && isValidCategorySlug(c.slug)).slice(0, 8)
 
@@ -417,7 +456,7 @@ export default async function CategoryHubPage({
   const collectionJsonLd = origin ? buildCategoryHubJsonLd({ origin, category, campaigns }) : null
 
   return (
-    <div className="container-page pt-8 pb-16 sm:pt-12 lg:pb-24">
+    <div className="container-page pt-6 pb-16 sm:pt-12 lg:pb-24">
       {breadcrumbJsonLd && (
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
       )}
@@ -445,7 +484,7 @@ export default async function CategoryHubPage({
         </ol>
       </nav>
 
-      <header className="mt-4">
+      <header className="mt-3 sm:mt-4">
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={appliesToTone(category.applies_to)}>{CATEGORY_APPLIES_TO_LABELS[category.applies_to]}</Badge>
         </div>
@@ -453,64 +492,52 @@ export default async function CategoryHubPage({
         <p className="mt-2 max-w-[68ch] text-muted">{categoryHubMetaDescription(category)}</p>
       </header>
 
-      {benchmark && ledger && (
-        <CauseBenchmarkStrip
-          categoryName={category.name}
-          benchmark={benchmark}
-          isTruncated={ledger.isTruncated}
-          ledgerLimit={ledger.limit}
-        />
-      )}
+      <div data-category-filter-bar className="mt-4 border-b border-border pb-4 sm:mt-6 sm:pb-6">
+        <div className="flex items-center justify-between gap-3 md:hidden">
+          <p className="min-w-0 truncate text-sm text-muted tabular-nums">
+            <span className="font-semibold text-fg">{countText}</span>
+            {" · "}
+            <span>{statusOption.label}</span>
+          </p>
+          <CategoryFilterSheet
+            typeOptions={typeOptions}
+            statusOptions={statusOptions}
+            sortOptions={sortOptions}
+            activeCount={activeFilterCount}
+            resetHref={resetHref}
+            description={sheetDescription}
+            countText={countText}
+          />
+        </div>
 
-      <div className="mt-6 border-b border-border pb-4 sm:mt-8 sm:pb-6">
-        <ScrollRow
-          ringRoom
-          coverClassName="md:hidden"
-          wrapClassName="-my-1"
-          className="gap-2 py-1 md:overflow-visible lg:gap-3"
-        >
-          {category.applies_to === "both" && (
-            <SegmentedNav
-              label="Loại chiến dịch"
-              items={CATEGORY_HUB_TYPES.map((tab) => ({
-                href: categoryHubHref(category.slug, { ...keep, type: tab.value }),
-                label: tab.label,
-                current: filters.type === tab.value,
-              }))}
-            />
-          )}
-          <Dropdown title="Trạng thái" summary={<MenuSummary name="Trạng thái" value={statusOption.label} />}>
-            <MenuLinks
-              label="Trạng thái"
-              items={DISCOVERY_STATUSES.map((s) => ({
-                href: categoryHubHref(category.slug, {
-                  ...keep,
-                  status: s.value,
-                  sort: statusCompatibleSort(s.value, filters.sort),
-                }),
-                label: s.label,
-                current: s.value === filters.status,
-              }))}
-            />
+        <div className="hidden min-w-0 items-center gap-2 md:flex lg:gap-3">
+          {typeOptions && <SegmentedNav label="Loại chiến dịch" items={typeOptions} />}
+          <Dropdown
+            title="Trạng thái"
+            summaryClassName={clsx(
+              "bg-raised",
+              filters.status !== DEFAULT_CATEGORY_HUB_FILTERS.status && ACTIVE_DROPDOWN_SUMMARY_CLASS
+            )}
+            summary={<MenuSummary name="Trạng thái" value={statusOption.label} />}
+          >
+            <MenuLinks label="Trạng thái" items={statusOptions} />
           </Dropdown>
-          <div className="ml-auto flex shrink-0 items-center gap-4 pl-2">
+          <div className="ml-auto flex min-w-0 shrink items-center gap-4 pl-2">
             <p className="hidden shrink-0 text-sm text-muted tabular-nums lg:block">{countText}</p>
             <Dropdown
               title="Sắp xếp"
+              className="md:min-w-0 md:shrink"
               panelClassName="md:right-0 md:left-auto"
+              summaryClassName={clsx(
+                "max-w-full bg-raised",
+                filters.sort !== DEFAULT_CATEGORY_HUB_FILTERS.sort && ACTIVE_DROPDOWN_SUMMARY_CLASS
+              )}
               summary={<MenuSummary name="Sắp xếp" value={sortOption.label} nameFrom="xl" />}
             >
-              <MenuLinks
-                label="Sắp xếp"
-                items={DISCOVERY_SORTS.map((s) => ({
-                  href: categoryHubHref(category.slug, { ...keep, sort: s.value }),
-                  label: s.label,
-                  current: s.value === filters.sort,
-                }))}
-              />
+              <MenuLinks label="Sắp xếp" items={sortOptions} />
             </Dropdown>
           </div>
-        </ScrollRow>
+        </div>
 
         <FilterNav
           label="Bộ lọc nổi bật"
@@ -536,7 +563,7 @@ export default async function CategoryHubPage({
             }),
           ]}
         />
-        <p className="mt-2 text-sm text-muted tabular-nums lg:hidden">{countText}</p>
+        <p className="mt-2 hidden text-sm text-muted tabular-nums md:block lg:hidden">{countText}</p>
       </div>
 
       {hasFilter && (
@@ -638,10 +665,19 @@ export default async function CategoryHubPage({
         )}
       </section>
 
+      {benchmark && ledger && (
+        <CauseBenchmarkStrip
+          categoryName={category.name}
+          benchmark={benchmark}
+          isTruncated={ledger.isTruncated}
+          ledgerLimit={ledger.limit}
+        />
+      )}
+
       {otherCategories.length > 0 && (
         <section
           aria-labelledby="other-categories-heading"
-          className="mt-16 border-t border-border pt-8 lg:mt-24 lg:pt-12"
+          className="mt-12 border-t border-border pt-8 lg:mt-16 lg:pt-12"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 id="other-categories-heading" className="text-h3">

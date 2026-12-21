@@ -315,9 +315,28 @@ describe("CategoryHubPage (/danh-muc/[slug], DOS/Give#442)", () => {
     expect(state.dbAsArgs.every((args) => args.length === 0)).toBe(true)
 
     expect(doc.querySelector("h1")?.textContent?.trim()).toBe("Giáo dục")
+    expect(doc.querySelector("[data-category-filter-bar]")).toBeTruthy()
+    expect(doc.querySelector("[data-category-filter-trigger]")).toBeTruthy()
     expect(doc.querySelector('[data-category-kpi="live"]')).toBeTruthy()
     expect(doc.querySelector('[data-category-kpi-metric="verified-inflow"]')?.textContent?.trim()).toBe("120.000.000 ₫")
     expect(doc.querySelector('[data-category-kpi-metric="disbursements-explained"]')?.textContent?.trim()).toBe("100%")
+
+    // Campaign-first ordering (DOS/Give#1075): filter bar -> campaign cards -> condensed benchmark strip
+    const filterPos = html.indexOf("data-category-filter-bar")
+    const resultsPos = html.indexOf('aria-labelledby="results-heading"')
+    const kpiPos = html.indexOf('data-category-kpi="live"')
+    expect(filterPos).toBeGreaterThan(-1)
+    expect(resultsPos).toBeGreaterThan(filterPos)
+    expect(kpiPos).toBeGreaterThan(resultsPos)
+
+    // Technical caveats tucked inside InfoTip with descriptive accessible name
+    const kpiSection = doc.querySelector('[data-category-kpi="live"]')!
+    const infoTrigger = kpiSection.querySelector('[data-slot="infotip-trigger"]')
+    expect(infoTrigger?.getAttribute("aria-label")).toBe("Giải thích nguồn số liệu minh bạch của danh mục Giáo dục")
+    const infoPopover = kpiSection.querySelector('[data-slot="infotip-popover"]')
+    expect(infoPopover?.textContent).toContain("Nghị định 93/2021")
+    expect(infoPopover?.textContent).toContain("tự nạp")
+    expect(doc.querySelector(".card .card")).toBeNull()
     expect(html).toContain("Xây điểm trường Bản Mây")
     expect(html).toContain("75.000.000 ₫")
     expect(html).toContain("42 người ủng hộ")
@@ -354,11 +373,21 @@ describe("CategoryHubPage (/danh-muc/[slug], DOS/Give#442)", () => {
     expect(unavailable.doc.querySelector("[data-category-kpi]")).toBeNull()
     expect(unavailable.html).not.toContain("0 ₫")
 
-    state.ledger = makeLedger({ isTruncated: true })
+    state.ledger = makeLedger({
+      isTruncated: true,
+      byCategory: [
+        {
+          ...makeLedger().byCategory[0],
+          excludedNonVndCampaignCount: 2,
+        },
+      ],
+    })
     const truncated = await renderPage("giao-duc")
-    expect(truncated.doc.querySelector("[data-category-scope-notes]")?.textContent).toContain(
-      "5.000 chiến dịch công khai đầu tiên"
-    )
+    const scopeNoteText = truncated.doc.querySelector("[data-category-scope-notes]")?.textContent ?? ""
+    expect(scopeNoteText).toContain("5.000 chiến dịch công khai đầu tiên")
+    expect(scopeNoteText).toContain("2 chiến dịch dùng đơn vị tiền khác")
+    // Scope completeness disclosure stays visibly rendered outside InfoTip popover (and in print)
+    expect(truncated.doc.querySelector('[data-slot="infotip-popover"] [data-category-scope-notes]')).toBeNull()
   })
 
   it("strictly masks pre-launch (approved) campaign raised/progress figures and excludes them from totals/freshness queries", async () => {
@@ -418,8 +447,16 @@ describe("CategoryHubPage (/danh-muc/[slug], DOS/Give#442)", () => {
 
     // FilterNav "Tất cả" pill clears ALL active filters cleanly back to /danh-muc/giao-duc
     const highlightNav = doc.querySelector('nav[aria-label="Bộ lọc nổi bật"]')
+    const highlightLabels = [...(highlightNav?.querySelectorAll("a") ?? [])].map((a) => a.textContent?.trim())
+    expect(highlightLabels).toEqual(["Tất cả", "Sắp hết hạn", "Sắp đạt mục tiêu", "Mới cập nhật sao kê"])
     const resetPill = [...(highlightNav?.querySelectorAll("a") ?? [])].find((a) => a.textContent?.trim() === "Tất cả")
     expect(resetPill?.getAttribute("href")).toBe("/danh-muc/giao-duc")
+
+    // Mobile CategoryFilterSheet trigger shows active filter count badge (type + status + sort = 3)
+    const sheetTrigger = doc.querySelector("[data-category-filter-trigger]")
+    expect(sheetTrigger?.className).toContain("min-h-11")
+    expect(sheetTrigger?.className).toContain("border-primary")
+    expect(doc.querySelector("[data-category-filter-count]")?.textContent?.trim()).toBe("(3)")
 
     // Active filters bar "Xoá tất cả" and empty state "Xoá bộ lọc" both clear cleanly to /danh-muc/giao-duc
     const clearAllLink = [...doc.querySelectorAll("[data-active-filters] a")].find(
@@ -484,5 +521,21 @@ describe("CategoryHubPage (/danh-muc/[slug], DOS/Give#442)", () => {
     for (const link of links) {
       expect(link.className.split(/\s+/)).toEqual(expect.arrayContaining(["inline-flex", "max-sm:min-h-11"]))
     }
+  })
+
+  it("omits 'Loại chiến dịch' filter and ignores ?type= for single-type categories while counting status/sort filters", async () => {
+    const { doc } = await renderPage("y-te", { type: "back", status: "ended" })
+
+    expect(state.lastDiscoverFilters?.type).toBeNull()
+    expect(doc.querySelector('nav[aria-label="Loại chiến dịch"]')).toBeNull()
+    expect(doc.querySelector("[data-category-filter-trigger]")).toBeTruthy()
+    expect(doc.querySelector("[data-category-filter-count]")?.textContent?.trim()).toBe("(1)")
+  })
+
+  it("resets live-only sorts when switching status away from 'live' in status menu links", async () => {
+    const { doc } = await renderPage("giao-duc", { sort: "ending_soon" })
+    const statusNav = doc.querySelector('nav[aria-label="Trạng thái"]')
+    const endedLink = [...(statusNav?.querySelectorAll("a") ?? [])].find((a) => a.textContent?.trim() === "Đã kết thúc")
+    expect(endedLink?.getAttribute("href")).toBe("/danh-muc/giao-duc?status=ended")
   })
 })
