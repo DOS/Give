@@ -9,9 +9,10 @@ afterEach(() => {
 })
 
 describe("AiCheckerOpenGraphImage (/kiem-tra-ai/opengraph-image, DOS/Give#558)", () => {
-  it("declares standard 1200x630 PNG route metadata", () => {
-    expect(alt).toContain("AI & DOSafe")
+  it("declares standard 1200x630 PNG route metadata in plain Vietnamese without vendor jargon", () => {
+    expect(alt).toContain("AI tự động")
     expect(alt).toContain("Give")
+    expect(alt).not.toMatch(/DOSafe|DOS\s*Claw|\bNAPAS\b|4\s*lớp/i)
     expect(size).toEqual({ width: 1200, height: 630 })
     expect(contentType).toBe("image/png")
   })

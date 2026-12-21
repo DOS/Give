@@ -5,7 +5,7 @@ import {
   renderBrandOgCard,
 } from "@/lib/og-cards"
 
-export const alt = "Thử đọc & đối soát sao kê PDF, CSV, Excel 47 ngân hàng NAPAS · Give"
+export const alt = "Thử đọc & đối soát sao kê PDF, CSV, Excel 47 ngân hàng Việt Nam · Give"
 export const size = OG_IMAGE_SIZE
 export const contentType = OG_IMAGE_CONTENT_TYPE
 

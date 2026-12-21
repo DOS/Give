@@ -9,13 +9,14 @@ afterEach(() => {
 })
 
 describe("StatementCheckerOpenGraphImage (/kiem-tra-sao-ke/opengraph-image, DOS/Give#529, DOS/Give#625)", () => {
-  it("declares standard 1200x630 PNG route metadata highlighting PDF, CSV, Excel and 47 NAPAS banks", () => {
+  it("declares standard 1200x630 PNG route metadata highlighting PDF, CSV, Excel and 47 Vietnamese banks without vendor jargon", () => {
     expect(alt).toContain("sao kê")
     expect(alt).toContain("PDF")
     expect(alt).toContain("CSV")
     expect(alt).toContain("Excel")
-    expect(alt).toContain("47 ngân hàng NAPAS")
+    expect(alt).toContain("47 ngân hàng Việt Nam")
     expect(alt).toContain("Give")
+    expect(alt).not.toMatch(/DOSafe|DOS\s*Claw|\bNAPAS\b|4\s*lớp/i)
     expect(size).toEqual({ width: 1200, height: 630 })
     expect(contentType).toBe("image/png")
   })

@@ -2074,7 +2074,7 @@ describe("EditCampaignPage supporters-only updates composer & badges (DOS/Give#3
       const precheck = doc.querySelector("#ai-precheck")
       expect(precheck).not.toBeNull()
       expect(precheck?.textContent).toContain("AI kiểm tra trước khi gửi duyệt")
-      expect(precheck?.textContent).toContain("tài khoản nhận tiền, số điện thoại và tín hiệu DOSafe")
+      expect(precheck?.textContent).toContain("tài khoản nhận tiền, số điện thoại và tín hiệu cảnh báo an toàn")
       const trigger = precheck?.querySelector("button")
       expect(trigger?.className).toContain("btn-secondary")
       expect(trigger?.className).not.toContain("btn-primary")

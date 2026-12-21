@@ -279,7 +279,7 @@ function SupportToolsSection() {
           ·
         </span>
         <Link href="/tro-ly" className="inline-flex min-h-11 items-center link">
-          Hỏi Trợ lý AI DOS Claw
+          Hỏi Trợ lý AI Give
         </Link>
         <span aria-hidden className="text-border">
           ·

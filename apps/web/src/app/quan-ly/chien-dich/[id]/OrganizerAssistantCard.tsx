@@ -137,8 +137,8 @@ export function OrganizerAssistantCard({
 
         <p className="mt-2 max-w-[68ch] text-sm text-muted">
           {isOwner
-            ? "Trao đổi trực tiếp với DOS Claw để rà soát Nghị định 93/2021, hoàn thiện câu chuyện minh bạch, kiểm tra dự toán các mốc giải ngân và chuẩn bị chứng từ sao kê."
-            : "Trao đổi với DOS Claw để hoàn thiện câu chuyện, dự toán và nội dung minh bạch theo Nghị định 93/2021. Ở quyền đồng tổ chức, trợ lý chỉ xem nội dung chiến dịch và hoàn toàn không truy cập số điện thoại, tài khoản nhận tiền hay hồ sơ pháp lý của chủ chiến dịch."}
+            ? "Trao đổi trực tiếp với Trợ lý AI Give để rà soát Nghị định 93/2021, hoàn thiện câu chuyện minh bạch, kiểm tra dự toán các mốc giải ngân và chuẩn bị chứng từ sao kê."
+            : "Trao đổi với Trợ lý AI Give để hoàn thiện câu chuyện, dự toán và nội dung minh bạch theo Nghị định 93/2021. Ở quyền đồng tổ chức, trợ lý chỉ xem nội dung chiến dịch và hoàn toàn không truy cập số điện thoại, tài khoản nhận tiền hay hồ sơ pháp lý của chủ chiến dịch."}
         </p>
 
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">

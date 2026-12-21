@@ -86,7 +86,7 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#1034 UX Wave 2C)", () => {
     const bottomSection = sections[sections.length - 1]
     const bottomAssistantLink = bottomSection.querySelector('a[href="/tro-ly"]')
     expect(bottomAssistantLink).not.toBeNull()
-    expect(bottomAssistantLink?.textContent).toContain("Trợ lý AI DOS Claw")
+    expect(bottomAssistantLink?.textContent).toContain("Trợ lý AI Give")
     expect(bottomAssistantLink?.className).toContain("min-h-11")
     expect(bottomAssistantLink?.className).toContain("link")
     expect(bottomAssistantLink?.className).not.toContain("btn-primary")
@@ -130,7 +130,8 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#1034 UX Wave 2C)", () => {
     expect(imageFaqLd?.acceptedAnswer?.text).toContain("****1234")
     expect(imageFaqLd?.acceptedAnswer?.text).toContain("Nghị định 13/2023/NĐ-CP")
 
-    const jargonRe = /(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])|zero-PII|Web\s*Crypto|UTF-8\s*BOM/iu
+    const jargonRe =
+      /(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII|NAPAS)(?![\p{L}\p{N}_])|zero-PII|Web\s*Crypto|UTF-8\s*BOM|DOSafe|DOS\s*Claw|4\s*lớp/iu
     const ariaAndAltLabels = Array.from(doc.querySelectorAll("[aria-label], [alt], [placeholder], [title]"))
       .flatMap((el) => [
         el.getAttribute("aria-label") ?? "",
@@ -147,6 +148,10 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#1034 UX Wave 2C)", () => {
       jsonLdScript!.textContent ?? "",
     ]) {
       expect(copy).not.toMatch(jargonRe)
+    }
+    for (const faq of AI_CHECKER_FAQS) {
+      expect(faq.question).not.toMatch(jargonRe)
+      expect(faq.answer).not.toMatch(jargonRe)
     }
 
     // Canonical Vietnamese slugs only (zero legacy English routes)
