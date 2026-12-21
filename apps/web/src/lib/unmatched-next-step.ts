@@ -74,6 +74,8 @@ export interface ComputeUnmatchedNextStepInput {
   collisionCount?: number
   /** Count of non-blocked transactions belonging to detected split-payment clusters (optional). */
   splitClusterCount?: number
+  /** Count of admin-returned explanations that are simultaneously `matchBlocked` (optional). */
+  blockedReturnedCount?: number
   /** Active URL workbench filters (avoids redundant reloads when already strictly filtered). */
   filters?: Partial<UnmatchedWorkbenchFilters>
 }
@@ -109,6 +111,7 @@ export function computeUnmatchedNextStep({
   batchEligibleAmountVnd,
   collisionCount = 0,
   splitClusterCount = 0,
+  blockedReturnedCount = 0,
   filters,
 }: ComputeUnmatchedNextStepInput): UnmatchedNextStep {
   const safeBatchCount = safeCount(batchEligibleCount)
@@ -122,6 +125,14 @@ export function computeUnmatchedNextStep({
   const safeBlockedCount = safeCount(health.blockedCount)
   const safeCollisionCount = safeCount(collisionCount)
   const safeSplitClusterCount = safeCount(splitClusterCount)
+  const inferredBlockedReturned =
+    safeUnmatchedCount > 0 && safeBlockedCount >= safeUnmatchedCount ? safeReturnedCount : 0
+  const safeBlockedReturnedCount = Math.min(
+    safeReturnedCount,
+    safeBlockedCount,
+    Math.max(safeCount(blockedReturnedCount), inferredBlockedReturned)
+  )
+  const actionableReturnedCount = Math.max(0, safeReturnedCount - safeBlockedReturnedCount)
   const maxRows = safeCount(health.maxRows) || UNMATCHED_WORKBENCH_MAX_ROWS
 
   const isTruncated = Boolean(health.isTruncated)
@@ -137,17 +148,22 @@ export function computeUnmatchedNextStep({
     ? `${unmatchedWorkbenchHref(campaignId, sortParam)}#unmatched-heading`
     : "#unmatched-heading"
 
+  const blockedReturnedSuffix =
+    safeBlockedReturnedCount > 0
+      ? ` (gồm ${COUNT.format(safeBlockedReturnedCount)}${plus} khoản giải trình bị đưa về)`
+      : ""
+
   if (safeBatchCount > 0) {
     const amountSuffix = safeBatchAmount > 0n ? ` (tổng ${formatBigIntVnd(safeBatchAmount)}${plus})` : ""
     const noteParts: string[] = []
-    if (safeReturnedCount > 0) {
-      noteParts.push(`${COUNT.format(safeReturnedCount)}${plus} khoản giải trình bị đưa về cần khớp lại`)
+    if (actionableReturnedCount > 0) {
+      noteParts.push(`${COUNT.format(actionableReturnedCount)}${plus} khoản giải trình bị đưa về cần khớp lại`)
     }
     if (safeCollisionCount > 0) {
       noteParts.push(`${COUNT.format(safeCollisionCount)}${plus} khoản có xung đột gợi ý 1-1 cần đối chiếu riêng`)
     }
     if (safeBlockedCount > 0) {
-      noteParts.push(`${COUNT.format(safeBlockedCount)}${plus} khoản bị chặn khớp`)
+      noteParts.push(`${COUNT.format(safeBlockedCount)}${plus} khoản bị chặn khớp${blockedReturnedSuffix}`)
     }
 
     return {
@@ -158,28 +174,29 @@ export function computeUnmatchedNextStep({
       detail: `Có ${COUNT.format(safeBatchCount)}${plus} giao dịch${amountSuffix} khớp chính xác số tiền, độ tin cậy cao và không xung đột. Chọn trong hàng đợi thông minh bên dưới rồi xác nhận trong hộp thoại kiểm tra — hệ thống không tự động khớp.`,
       ...(noteParts.length > 0 ? { note: noteParts.join(" · ") } : {}),
       primary: { href: "#smart-reconcile", label: "Mở hàng đợi khớp nhanh" },
-      ...(safeReturnedCount > 0
+      ...(actionableReturnedCount > 0
         ? {
             secondary: {
               href: returnedFilterHref,
               label: isStrictReturnedFilter(filters)
                 ? "Xem khoản bị đưa về"
-                : `Lọc ${COUNT.format(safeReturnedCount)}${plus} khoản bị đưa về`,
+                : `Lọc ${COUNT.format(actionableReturnedCount)}${plus} khoản bị đưa về`,
             },
           }
         : {}),
     }
   }
 
-  if (safeReturnedCount > 0) {
-    const amountSuffix = safeReturnedAmount > 0 ? ` (tổng ${formatVnd(safeReturnedAmount)}${plus})` : ""
+  if (actionableReturnedCount > 0) {
+    const amountSuffix =
+      safeReturnedAmount > 0 && safeBlockedReturnedCount === 0 ? ` (tổng ${formatVnd(safeReturnedAmount)}${plus})` : ""
     const otherUnmatchedCount = Math.max(0, safeUnmatchedCount - safeReturnedCount)
     const noteParts: string[] = []
     if (otherUnmatchedCount > 0) {
       noteParts.push(`Còn ${COUNT.format(otherUnmatchedCount)}${plus} khoản chờ khớp khác`)
     }
     if (safeBlockedCount > 0) {
-      noteParts.push(`${COUNT.format(safeBlockedCount)}${plus} khoản bị chặn khớp`)
+      noteParts.push(`${COUNT.format(safeBlockedCount)}${plus} khoản bị chặn khớp${blockedReturnedSuffix}`)
     }
 
     const alreadyFiltered = isStrictReturnedFilter(filters)
@@ -187,8 +204,8 @@ export function computeUnmatchedNextStep({
       kind: "returned_review",
       tone: "warning",
       badgeLabel: "Cần khớp lại",
-      title: `Khớp lại ${COUNT.format(safeReturnedCount)}${plus} khoản giải trình bị đưa về`,
-      detail: `Có ${COUNT.format(safeReturnedCount)}${plus} khoản${amountSuffix} từng được giải trình nhầm và đã được quản trị viên đưa về chưa khớp. Hãy đối chiếu và gắn đúng lượt ủng hộ; các khoản này không thể giải trình lại là không phải tiền ủng hộ.`,
+      title: `Khớp lại ${COUNT.format(actionableReturnedCount)}${plus} khoản giải trình bị đưa về`,
+      detail: `Có ${COUNT.format(actionableReturnedCount)}${plus} khoản${amountSuffix} từng được giải trình nhầm và đã được quản trị viên đưa về chưa khớp. Hãy đối chiếu và gắn đúng lượt ủng hộ; các khoản này không thể giải trình lại là không phải tiền ủng hộ.`,
       ...(noteParts.length > 0 ? { note: noteParts.join(" · ") } : {}),
       primary: {
         href: returnedFilterHref,
@@ -208,6 +225,9 @@ export function computeUnmatchedNextStep({
         badgeLabel: "Bị chặn khớp",
         title: `Kiểm tra ${COUNT.format(safeBlockedCount)}${plus} khoản đang bị chặn khớp`,
         detail: `Hiện có ${COUNT.format(safeBlockedCount)}${plus} giao dịch${amountSuffix} chưa thể khớp tay trực tiếp vì tài khoản nhận không trùng chủ chiến dịch. Xem hướng dẫn trên từng thẻ bên dưới để liên hệ Give hỗ trợ.`,
+        ...(safeReturnedCount > 0
+          ? { note: `Trong đó có ${COUNT.format(safeReturnedCount)}${plus} khoản giải trình bị đưa về.` }
+          : {}),
         primary: {
           href: clearNarrowingHref,
           label: hasNarrowingFilter ? "Xem tất cả giao dịch chờ khớp" : "Xem giao dịch bên dưới",
@@ -226,7 +246,7 @@ export function computeUnmatchedNextStep({
       noteParts.push(`${COUNT.format(safeAfterCloseCount)}${plus} khoản tiền vào sau khi đóng`)
     }
     if (safeBlockedCount > 0) {
-      noteParts.push(`${COUNT.format(safeBlockedCount)}${plus} khoản bị chặn khớp`)
+      noteParts.push(`${COUNT.format(safeBlockedCount)}${plus} khoản bị chặn khớp${blockedReturnedSuffix}`)
     }
 
     return {
