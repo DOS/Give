@@ -100,8 +100,9 @@ export default async function AdminEvidencePage({
             className="mt-0.5 shrink-0"
           >
             Ẩn ngay ảnh lộ thông tin cá nhân để gỡ khỏi sao kê công khai (người tổ chức vẫn thấy ảnh bị ẩn để tải lại
-            bản đã che), hoặc giữ ảnh nếu báo cáo không đúng. Mọi thao tác ẩn/hiện đều ghi nhật ký kiểm toán; tệp CSV
-            xuất ra không chứa dữ liệu cá nhân người báo cáo.
+            bản đã che), hoặc giữ ảnh nếu báo cáo không đúng. Mọi thay đổi trạng thái ẩn hoặc hiện lại ảnh đều ghi nhật
+            ký kiểm toán (giữ ảnh sẽ đóng các báo cáo đang mở); tệp CSV xuất ra không chứa dữ liệu cá nhân người báo
+            cáo.
           </InfoTip>
         </div>
       }

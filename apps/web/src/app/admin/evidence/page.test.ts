@@ -405,8 +405,13 @@ describe("AdminEvidencePage (/admin/evidence, DOS/Give#456)", () => {
     expect(checklist.querySelector("summary svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
     expect(checklist.textContent).toContain("CCCD")
 
-    // Reported public evidence: low-risk "Giữ ảnh" directly visible; destructive "Ẩn ảnh" inside collapsed group/hide-evidence.
-    expect(reportedView.doc.querySelector('button[name="decision"][value="show"]')?.closest("details")).toBeNull()
+    // Reported public evidence: low-risk "Giữ ảnh" directly visible (with hidden empty reason so keep never claims to log a discarded note); destructive "Ẩn ảnh" inside collapsed group/hide-evidence.
+    const keepButton = reportedView.doc.querySelector('button[name="decision"][value="show"]')!
+    expect(keepButton.closest("details")).toBeNull()
+    expect(
+      keepButton.closest("form")?.querySelector('input[type="hidden"][name="reason"]')?.getAttribute("value")
+    ).toBe("")
+    expect(reportedView.doc.querySelector(`input#keep-reason-${EV_1}`)).toBeNull()
     const hideDetails = reportedView.doc.querySelector('details[data-evidence-action="hide"]')!
     expect(hideDetails).not.toBeNull()
     expect(hideDetails.hasAttribute("open")).toBe(false)

@@ -163,14 +163,8 @@ export function EvidenceTriageCard({ item }: { item: AdminEvidenceItem }) {
           </div>
         ) : (
           <div className="space-y-4 border-t border-border pt-4">
-            <ActionForm action={moderateEvidence.bind(null, item.evidenceId)} className="max-w-160 space-y-3">
-              <Field
-                htmlFor={`keep-reason-${item.evidenceId}`}
-                label="Ghi chú khi giữ ảnh (không bắt buộc)"
-                hint="Lưu nhật ký kiểm toán nếu cần giải thích lý do bác bỏ báo cáo."
-              >
-                <input id={`keep-reason-${item.evidenceId}`} name="reason" maxLength={500} className="field" />
-              </Field>
+            <ActionForm action={moderateEvidence.bind(null, item.evidenceId)} className="max-w-160">
+              <input type="hidden" name="reason" value="" />
               <SubmitButton name="decision" value="show" className="btn-secondary">
                 Giữ ảnh
               </SubmitButton>
