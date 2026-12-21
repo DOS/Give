@@ -133,7 +133,7 @@ export default async function AnnualGivingReportPage({
 
   return (
     <div
-      className="container-page pt-6 pb-16 sm:pt-8 lg:pb-24 print:max-w-none print:px-0 print:pt-0 print:pb-0"
+      className="container-page pt-4 pb-16 sm:pt-8 lg:pb-24 print:max-w-none print:px-0 print:pt-0 print:pb-0"
       data-annual-giving-report
     >
       <style>{ANNUAL_REPORT_PRINT_STYLES}</style>
@@ -145,8 +145,8 @@ export default async function AnnualGivingReportPage({
         </p>
       </div>
 
-      {/* Screen-only navigation, year switcher & actions */}
-      <nav aria-label="Điều hướng hồ sơ năm" className="flex flex-wrap items-center justify-between gap-4 print:hidden">
+      {/* Screen-only navigation, 1-tap year switcher & actions */}
+      <nav aria-label="Điều hướng hồ sơ năm" className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <Link
           href={backHref}
           className="-ml-1 inline-flex min-h-11 items-center gap-2 px-1 text-sm text-muted hover:text-fg hover:underline"
@@ -156,32 +156,30 @@ export default async function AnnualGivingReportPage({
         </Link>
 
         <div className="flex flex-wrap items-center gap-2">
-          <form
-            key={report.year}
-            action="/quan-ly/dong-gop/bao-cao"
-            method="get"
+          <div
+            role="group"
             aria-label="Chọn năm báo cáo"
-            className="flex items-center gap-2"
+            data-annual-report-year-switcher
+            className="flex flex-wrap items-center gap-2 print:hidden"
           >
-            <label htmlFor="annual-report-year" className="sr-only">
-              Chọn năm báo cáo
-            </label>
-            <select
-              id="annual-report-year"
-              name="year"
-              defaultValue={String(report.year)}
-              className="min-h-11 rounded border border-border bg-surface px-3 text-sm font-medium text-fg focus:border-primary focus:ring-2 focus:ring-primary focus:outline-none sm:min-h-9"
-            >
-              {years.map((y) => (
-                <option key={y} value={String(y)}>
+            {years.map((y) => {
+              const active = y === report.year
+              return (
+                <Link
+                  key={y}
+                  href={annualGivingReportHref(y)}
+                  aria-current={active ? "page" : undefined}
+                  className={
+                    active
+                      ? "inline-flex min-h-11 items-center justify-center rounded bg-primary-soft px-3 text-sm font-semibold text-primary tabular-nums transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      : "inline-flex min-h-11 items-center justify-center rounded bg-surface px-3 text-sm font-medium text-fg tabular-nums transition-colors duration-150 hover:bg-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  }
+                >
                   Năm {y}
-                </option>
-              ))}
-            </select>
-            <button type="submit" className={buttonClass({ variant: "secondary", size: "sm" })}>
-              Xem năm
-            </button>
-          </form>
+                </Link>
+              )
+            })}
+          </div>
 
           <a href={exportHref} download={exportFilename} className={buttonClass({ variant: "secondary", size: "sm" })}>
             <DownloadIcon aria-hidden />
@@ -193,7 +191,7 @@ export default async function AnnualGivingReportPage({
       </nav>
 
       {/* Document Title Header */}
-      <header className="mt-6 space-y-3 border-b border-border pb-6 print:mt-0 print:pb-4">
+      <header className="mt-4 space-y-2 border-b border-border pb-4 sm:mt-6 sm:space-y-3 sm:pb-6 print:mt-0 print:pb-4">
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone="brand">Hồ sơ năm {report.year}</Badge>
           <Badge tone="info">Chỉ gồm khoản đã xác nhận</Badge>
@@ -201,34 +199,34 @@ export default async function AnnualGivingReportPage({
         </div>
 
         <h1 className="text-h1-phone tracking-tight sm:text-h1">Hồ sơ tổng hợp ủng hộ cá nhân năm {report.year}</h1>
-        <p className="max-w-[68ch] text-fg">
+        <p className="max-w-[68ch] text-sm text-fg sm:text-base">
           Bản tổng hợp các khoản ủng hộ chiến dịch từ thiện và đồng hành dự án sáng tạo đã được xác nhận thực nhận trong
           năm {report.year}, kèm liên kết sao kê công khai để đối chiếu độc lập.
         </p>
 
-        <dl className="grid gap-4 pt-2 sm:grid-cols-2 lg:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 pt-1 sm:gap-4 sm:pt-2 lg:grid-cols-4">
           <div className="min-w-0">
             <dt className="text-sm font-medium text-muted">Người ủng hộ</dt>
-            <dd className="mt-1 text-base font-semibold break-words text-fg">
+            <dd className="mt-0.5 text-sm font-semibold break-words text-fg sm:mt-1 sm:text-base">
               {report.donorDisplayName ?? "Tài khoản Give cá nhân"}
             </dd>
           </div>
           <div className="min-w-0">
             <dt className="text-sm font-medium text-muted">Kỳ tổng hợp</dt>
-            <dd className="mt-1 text-base text-fg tabular-nums">{report.periodLabel}</dd>
+            <dd className="mt-0.5 text-sm text-fg tabular-nums sm:mt-1 sm:text-base">{report.periodLabel}</dd>
           </div>
           <div className="min-w-0">
             <dt className="text-sm font-medium text-muted">Thời điểm xuất hồ sơ</dt>
-            <dd className="mt-1 text-base text-fg tabular-nums">{report.generatedAtText}</dd>
+            <dd className="mt-0.5 text-sm text-fg tabular-nums sm:mt-1 sm:text-base">{report.generatedAtText}</dd>
           </div>
           <div className="min-w-0">
             <dt className="text-sm font-medium text-muted">Phạm vi ghi nhận</dt>
-            <dd className="mt-1 text-base text-fg">Đã ghi nhận &amp; Đã thanh toán</dd>
+            <dd className="mt-0.5 text-sm text-fg sm:mt-1 sm:text-base">Đã ghi nhận &amp; Đã thanh toán</dd>
           </div>
         </dl>
       </header>
 
-      <div className="mt-8 space-y-8 print:mt-6 print:space-y-6">
+      <div className="mt-5 space-y-6 sm:mt-8 sm:space-y-8 print:mt-6 print:space-y-6">
         {/* Truncation Warning: strictly visible in BOTH screen AND print views */}
         {report.isTruncated && (
           <div

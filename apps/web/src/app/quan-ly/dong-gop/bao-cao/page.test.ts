@@ -75,4 +75,33 @@ describe("AnnualGivingReportPage responsive printable tables (DOS/Give#675)", ()
     expect(appendixAmountCell.className).toContain("text-right")
     expect(appendixAmountCell.className).toContain("tabular-nums")
   })
+
+  it("renders 1-tap year switcher links (min-h-11, print:hidden) instead of a select+submit form while preserving A4 print CSS and legal disclaimer (DOS/Give#1098)", async () => {
+    const html = renderToStaticMarkup(await AnnualGivingReportPage({ searchParams: Promise.resolve({ year: "2026" }) }))
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    // 2-step <select> + "Xem năm" submit form is gone.
+    expect(doc.querySelector("select#annual-report-year")).toBeNull()
+    expect(html).not.toContain("Xem năm")
+
+    // 1-tap year switcher links with min-h-11 and print:hidden.
+    const switcher = doc.querySelector<HTMLElement>("[data-annual-report-year-switcher]")
+    expect(switcher).not.toBeNull()
+    expect(switcher!.className).toContain("print:hidden")
+
+    const links = [...switcher!.querySelectorAll("a")]
+    expect(links.length).toBeGreaterThanOrEqual(2)
+    for (const link of links) {
+      expect(link.className).toContain("min-h-11")
+      expect(link.getAttribute("href")).toMatch(/^\/quan-ly\/dong-gop\/bao-cao\?year=\d{4}$/)
+    }
+    const activeLink = links.find((a) => a.getAttribute("aria-current") === "page")
+    expect(activeLink?.textContent).toContain("2026")
+
+    // A4 print CSS and NON_TAX_INVOICE_DISCLAIMER preserved.
+    expect(html).toContain("size: A4 portrait")
+    expect(doc.querySelector("[data-annual-report-non-tax-disclaimer]")?.textContent).toContain(
+      "không phải hóa đơn tài chính"
+    )
+  })
 })
