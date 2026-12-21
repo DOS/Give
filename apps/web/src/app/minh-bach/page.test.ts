@@ -92,7 +92,9 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     // Safe Mode (unconfigured)
     const safeMetadata = generateMetadata()
     expect(safeMetadata.title).toBe("Minh bạch & Sổ cái công khai")
-    expect(safeMetadata.description).toContain("47 ngân hàng NAPAS")
+    expect(safeMetadata.description).toContain("các ngân hàng tại Việt Nam")
+    expect(safeMetadata.description).not.toContain("NAPAS")
+    expect(safeMetadata.description).not.toContain("DOSafe")
     expect(safeMetadata.description).not.toContain("dưới 60 giây")
     expect(safeMetadata.description).not.toContain("15 ngân hàng")
     expect(safeMetadata.alternates?.canonical).toBe("/minh-bach")
@@ -107,14 +109,16 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     stubTingeeEnv({ configured: true })
     const acbMetadata = generateMetadata()
     expect(acbMetadata.description).toContain("dưới 60 giây cho ngân hàng ACB")
-    expect(acbMetadata.description).toContain("47 ngân hàng NAPAS")
+    expect(acbMetadata.description).toContain("các ngân hàng tại Việt Nam")
+    expect(acbMetadata.description).not.toContain("NAPAS")
     expect(acbMetadata.description).not.toContain("15 ngân hàng")
 
     // Full 15-bank rollout
     stubTingeeEnv({ configured: true, enabledBanks: ALL_LINKABLE_TINGEE_BANK_BINS.join(",") })
     const fullMetadata = generateMetadata()
     expect(fullMetadata.description).toContain("dưới 60 giây cho 15 ngân hàng")
-    expect(fullMetadata.description).toContain("47 ngân hàng NAPAS")
+    expect(fullMetadata.description).toContain("các ngân hàng tại Việt Nam")
+    expect(fullMetadata.description).not.toContain("NAPAS")
   })
 
   it("renders live platform aggregates, both Give/Back 3-step flows, Decree 93/2021 rules, CSV/PDF verification, and FAQPage JSON-LD under full 15-bank config", async () => {
@@ -142,9 +146,34 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     expect(state.loadCalls).toBe(1)
 
     // KPI strip live values (accessible <section aria-labelledby>, not generic <div>)
-    const ledger = doc.querySelector('section[data-platform-ledger="live"]')
+    const ledger = doc.querySelector('section#so-lieu-thuc[data-platform-ledger="live"]')
     expect(ledger).toBeTruthy()
     expect(ledger?.getAttribute("aria-labelledby")).toBe("platform-ledger-heading")
+    expect(ledger?.className.split(/\s+/)).toContain("scroll-mt-24")
+
+    // Mobile jump-nav bar (DOS/Give#1096): 4 compact links matching scroll-mt-24 section targets
+    const jumpNav = doc.querySelector("nav[data-jump-nav]")
+    expect(jumpNav).not.toBeNull()
+    expect(jumpNav?.getAttribute("aria-label")).toBe("Điều hướng nhanh trang minh bạch")
+    const jumpLinks = Array.from(jumpNav?.querySelectorAll("a") ?? [])
+    expect(
+      jumpLinks.map((a) => ({
+        href: a.getAttribute("href"),
+        label: a.textContent?.trim(),
+      }))
+    ).toEqual([
+      { href: "#so-lieu-thuc", label: "Số liệu thực" },
+      { href: "#hai-cach", label: "Cách tiền đi" },
+      { href: "#kiem-chung", label: "Tự kiểm chứng" },
+      { href: "#hoi-dap", label: "Hỏi đáp" },
+    ])
+    for (const link of jumpLinks) {
+      expect(link.className).toContain("min-h-11")
+      const targetId = link.getAttribute("href")?.slice(1) ?? ""
+      const targetEl = doc.querySelector(`#${targetId}`)
+      expect(targetEl, `Missing jump-nav target #${targetId}`).not.toBeNull()
+      expect(targetEl?.className.split(/\s+/)).toContain("scroll-mt-24")
+    }
     expect(doc.querySelector('[data-ledger-metric="public-campaigns"]')?.textContent?.trim()).toBe("12")
     expect(doc.querySelector('[data-ledger-metric="verified-inflow"]')?.textContent?.trim()).toBe("450.000.000 ₫")
     expect(doc.querySelector('[data-ledger-metric="disbursements-explained"]')?.textContent?.trim()).toBe("90%")
@@ -191,22 +220,28 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
       )
     }
 
-    // Decree 93 SHA-256 Dossier Integrity Verifier mounts in #kiem-chung-ho-so right after #kiem-chung (DOS/Give#709)
+    // Decree 93 SHA-256 Dossier Integrity Verifier mounts inside progressive auditor <details> in #kiem-chung-ho-so right after #kiem-chung (DOS/Give#709, DOS/Give#1096)
     const verifySection = doc.querySelector("section#kiem-chung")
     const dossierSection = doc.querySelector("section#kiem-chung-ho-so")
     const faqSection = doc.querySelector("section#hoi-dap")
     expect(dossierSection).not.toBeNull()
     expect(dossierSection?.getAttribute("aria-labelledby")).toBe("kiem-chung-ho-so-heading")
+    expect(dossierSection?.className.split(/\s+/)).toContain("scroll-mt-24")
     expect(verifySection?.nextElementSibling).toBe(dossierSection)
     expect(dossierSection?.nextElementSibling).toBe(faqSection)
     expect(dossierSection?.querySelector("h2")?.textContent).toContain("Kiểm chứng toàn vẹn hồ sơ Nghị định 93")
-    expect(dossierSection?.querySelector("[data-dossier-verifier]")).not.toBeNull()
-    expect(dossierSection?.querySelector('[data-dossier-demo="valid"]')?.textContent).toContain("Thử hồ sơ mẫu hợp lệ")
-    expect(dossierSection?.querySelector('[data-dossier-demo="tampered"]')?.textContent).toContain(
+    const auditorDetails = dossierSection?.querySelector('details[data-auditor-disclosure="dossier-verifier"]')
+    expect(auditorDetails).not.toBeNull()
+    expect(auditorDetails?.hasAttribute("open")).toBe(false)
+    expect(auditorDetails?.querySelector("summary")?.className).toContain("min-h-11")
+    expect(auditorDetails?.querySelector("[data-dossier-verifier]")).not.toBeNull()
+    expect(auditorDetails?.querySelector('[data-dossier-demo="valid"]')?.textContent).toContain("Thử hồ sơ mẫu hợp lệ")
+    expect(auditorDetails?.querySelector('[data-dossier-demo="tampered"]')?.textContent).toContain(
       "Thử hồ sơ bị sửa 1 ký tự"
     )
-    expect(dossierSection?.querySelectorAll("details")).toHaveLength(0)
-    expect(doc.querySelectorAll("details")).toHaveLength(TRANSPARENCY_FAQS.length)
+    expect(dossierSection?.querySelectorAll("details")).toHaveLength(1)
+    expect(doc.querySelectorAll("details")).toHaveLength(TRANSPARENCY_FAQS.length + 1)
+    expect(doc.querySelectorAll(".card .card")).toHaveLength(0)
     const decree93Link = mechanismSection?.querySelector('a[href="/nghi-dinh-93"]')
     expect(decree93Link).not.toBeNull()
     expect(decree93Link?.textContent).toContain("Tự kiểm tra Nghị định 93")
@@ -214,7 +249,8 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     expect(decree93Link?.className).not.toContain("btn-primary")
     const aiCheckerLink = mechanismSection?.querySelector('a[href="/kiem-tra-ai"]')
     expect(aiCheckerLink).not.toBeNull()
-    expect(aiCheckerLink?.textContent).toContain("Kiểm tra rủi ro AI & DOSafe")
+    expect(aiCheckerLink?.textContent?.trim()).toBe("Kiểm tra rủi ro AI →")
+    expect(aiCheckerLink?.textContent).not.toContain("DOSafe")
     expect(aiCheckerLink?.className).toContain("min-h-11")
     expect(aiCheckerLink?.className).toContain("link")
     expect(aiCheckerLink?.className).not.toContain("btn-primary")
@@ -275,7 +311,7 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
       doc.querySelector('script[type="application/ld+json"]')?.textContent ?? "",
     ]) {
       expect(copy).not.toMatch(
-        /zero-custody|append-only|all-or-nothing|zero-PII|Web\s*Crypto|UTF-8\s*BOM|webhook|HMAC-SHA512|sub-merchant|Master Merchant|(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])/iu
+        /\bNAPAS\b|DOSafe|zero-custody|append-only|all-or-nothing|zero-PII|Web\s*Crypto|UTF-8\s*BOM|webhook|HMAC-SHA512|sub-merchant|Master Merchant|(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])/iu
       )
     }
 
@@ -300,10 +336,14 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     // 1. Safe Mode (0 banks)
     stubTingeeEnv({ configured: false })
     const safeRender = await renderPage()
-    expect(safeRender.html).toContain("47 ngân hàng NAPAS")
+    expect(safeRender.html).toContain("các ngân hàng tại Việt Nam")
+    expect(safeRender.html).not.toContain("NAPAS")
+    expect(safeRender.html).not.toContain("DOSafe")
     expect(safeRender.html).not.toContain("15 ngân hàng")
     expect(safeRender.html).not.toContain("dưới 60 giây")
     expect(safeRender.doc.querySelector("#mechanism-realtime-banks-info")).toBeNull()
+    expect(TRANSPARENCY_FAQS[0].answer).toContain("các ngân hàng tại Việt Nam")
+    expect(TRANSPARENCY_FAQS[0].answer).not.toContain("NAPAS")
     expect(TRANSPARENCY_FAQS[0].answer).not.toContain("15 ngân hàng")
     expect(TRANSPARENCY_FAQS[0].answer).not.toContain("dưới 60 giây")
 
@@ -311,11 +351,14 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     stubTingeeEnv({ configured: true })
     const acbRender = await renderPage()
     expect(acbRender.html).toContain("dưới 60 giây cho ngân hàng ACB")
+    expect(acbRender.html).not.toContain("NAPAS")
+    expect(acbRender.html).not.toContain("DOSafe")
     expect(acbRender.html).not.toContain("15 ngân hàng")
     expect(acbRender.html).not.toContain("tài khoản định danh VA")
     const acbInfo = acbRender.doc.querySelector("#mechanism-realtime-banks-info")
     expect(acbInfo).not.toBeNull()
     expect(acbInfo?.textContent).toContain("ACB")
+    expect(acbInfo?.textContent).not.toContain("NAPAS")
     expect(acbInfo?.textContent).not.toContain("ShinhanBank")
     expect(acbInfo?.textContent).not.toContain("Co-opBank")
 
@@ -372,7 +415,7 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     // Full static guide and FAQ still render
     expect(html).toContain("Hai hình thức gây quỹ, cùng một chuẩn minh bạch")
     expect(html).toContain("Ai cũng có thể tự kiểm chứng độc lập")
-    expect(doc.querySelectorAll("details")).toHaveLength(TRANSPARENCY_FAQS.length)
+    expect(doc.querySelectorAll("details")).toHaveLength(TRANSPARENCY_FAQS.length + 1)
   })
 
   it("shows scope notes when data is truncated or non-VND campaigns are excluded from VND totals", async () => {
@@ -489,7 +532,7 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     const tipTrigger = activeStrip?.querySelector('[data-slot="infotip-trigger"]')
     expect((tipTrigger?.getAttribute("aria-label") ?? "").length).toBeGreaterThan(10)
     expect(activeStrip?.textContent ?? "").not.toMatch(
-      /zero-custody|append-only|zero-PII|webhook|HMAC-SHA512|sub-merchant|Master Merchant|(?<![\p{L}\p{N}_])PII(?![\p{L}\p{N}_])/iu
+      /\bNAPAS\b|DOSafe|zero-custody|append-only|zero-PII|webhook|HMAC-SHA512|sub-merchant|Master Merchant|(?<![\p{L}\p{N}_])PII(?![\p{L}\p{N}_])/iu
     )
 
     // 3. Configured with 0/4 linked campaigns -> fails closed to 0 without inflated claims
