@@ -316,6 +316,15 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // Serve Speculation Rules out-of-band via the RFC 8941 Structured Field
+        // HTTP header on public HTML routes only (DOS/Give#1045). Excludes API,
+        // embed, authenticated/private/mutating routes, Next.js internals, static
+        // assets, crawler/OG metadata endpoints, and raw CSV/JSON exports.
+        source:
+          "/((?!(?:api|embed|admin|quan-ly|me|auth|donations|invites|plans|email|media|images|tao-chien-dich|start|_next)(?:/|$)|(?:favicon\\.ico|robots\\.txt|sitemap\\.xml)(?:/|$)|(?:[^/]+/)*opengraph-image(?:/|$)|minh-bach/(?:export|ledger\\.json)(?:/|$)|chien-dich/[^/]+/(?:sao-ke|bao-cao)/export(?:/|$)|u/[^/]+/ledger\\.csv(?:/|$)).*)",
+        headers: [{ key: "Speculation-Rules", value: '"/api/speculation-rules"' }],
+      },
+      {
         // Embeddable campaign widget (DOS/Give#335): allows third-party framing
         // via CSP frame-ancestors * and omits X-Frame-Options.
         source: "/embed/:path*",

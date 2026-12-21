@@ -1,9 +1,30 @@
-import { safeJsonLd } from "@/lib/jsonld"
+/**
+ * Shared public Speculation Rules definitions served via the
+ * `Speculation-Rules: "/api/speculation-rules"` HTTP response header
+ * (`GET /api/speculation-rules`, DOS/Give#758 & DOS/Give#1045).
+ *
+ * Serving rules out-of-band via HTTP header instead of inline
+ * `<script type="speculationrules">` keeps rendered HTML free of literal `/*`
+ * wildcard strings that Googlebot's HTML parser otherwise scrapes and crawls.
+ */
+export const SPECULATION_RULES_ENDPOINT = "/api/speculation-rules"
+
+/** RFC 8941 Structured Field String required by the `Speculation-Rules` header spec. */
+export const SPECULATION_RULES_HEADER_VALUE = `"${SPECULATION_RULES_ENDPOINT}"`
+
+/** Strict MIME type required by Chromium's external Speculation Rules parser. */
+export const SPECULATION_RULES_CONTENT_TYPE = "application/speculationrules+json; charset=utf-8"
+
+export const SPECULATION_RULES_CACHE_CONTROL = "public, max-age=3600, stale-while-revalidate=86400"
 
 /**
- * Public read-only routes eligible for conservative `moderate` document prefetch
- * (DOS/Give#758). Every path outside this allowlist is ignored by default, and
+ * Public read-only routes eligible for conservative `moderate` document prefetch.
+ * Every path outside this allowlist is ignored by default, and
  * `PUBLIC_SPECULATION_EXCLUDED_HREFS` adds defense-in-depth `not` exclusions.
+ *
+ * Every entry MUST be root-relative (starting with `/`) so WHATWG `URLPattern`
+ * resolves identically against the external ruleset URL
+ * `https://give.vn/api/speculation-rules` as against any page URL.
  */
 export const PUBLIC_SPECULATION_ALLOWLIST = [
   "/",
@@ -17,6 +38,7 @@ export const PUBLIC_SPECULATION_ALLOWLIST = [
   "/kiem-tra-sao-ke",
   "/kiem-tra-ai",
   "/trai-nghiem",
+  "/trai-nghiem/*",
   "/doanh-nghiep",
   "/don-vi-to-chuc",
   "/du-toan",
@@ -52,6 +74,8 @@ export const PUBLIC_SPECULATION_EXCLUDED_HREFS = [
   "/tao-chien-dich",
   "/tao-chien-dich*",
   "/tao-chien-dich/*",
+  "/start",
+  "/start/*",
   "/donations",
   "/donations/*",
   "/invites",
@@ -87,6 +111,11 @@ export const PUBLIC_SPECULATION_EXCLUDED_HREFS = [
 
 export const PUBLIC_SPECULATION_EXCLUDED_SELECTORS = "[rel~=nofollow], [download], [target=_blank], [data-no-prefetch]"
 
+/**
+ * Builds conservative Speculation Rules API document prefetch rules
+ * (`eagerness: "moderate"`, never aggressive `prerender` so analytics beacons
+ * and dynamic state stay free of unintended side effects).
+ */
 export function buildPublicSpeculationRules() {
   return {
     prefetch: [
@@ -104,16 +133,4 @@ export function buildPublicSpeculationRules() {
       },
     ],
   }
-}
-
-const SERIALIZED_SPECULATION_RULES = safeJsonLd(buildPublicSpeculationRules())
-
-/**
- * Conservative Speculation Rules API document prefetch (`eagerness: "moderate"`,
- * never aggressive `prerender` so analytics beacons and dynamic state stay free
- * of unintended side effects). Mounted in `RootLayout` for normal pages only and
- * omitted on `/embed/*` widgets (DOS/Give#758).
- */
-export function SpeculationRules() {
-  return <script type="speculationrules" dangerouslySetInnerHTML={{ __html: SERIALIZED_SPECULATION_RULES }} />
 }
