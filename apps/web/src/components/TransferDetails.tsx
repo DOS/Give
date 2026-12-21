@@ -10,14 +10,13 @@ import { formatVnd } from "@/lib/format"
 
 /**
  * Formats a NAPAS bank BIN for donor transfer instructions: shows the
- * human-readable bank short name alongside the BIN when recognized
- * (e.g. "MBBank (BIN 970422)"), and falls back cleanly to the raw BIN
- * (or "—" when blank) for unknown codes.
+ * friendly Vietnamese bank short name when recognized (e.g. "MBBank"),
+ * and falls back cleanly to the raw BIN (or "—" when blank) for unknown
+ * codes, without exposing technical `(BIN ...)` jargon (DOS/Give#1049).
  */
 export function formatTransferBankLabel(bankBin: string): string {
   const normalizedBin = bankBin.trim()
-  const label = bankLabel(normalizedBin || null)
-  return normalizedBin && label !== normalizedBin ? `${label} (BIN ${normalizedBin})` : label
+  return bankLabel(normalizedBin || null)
 }
 
 /**
@@ -149,6 +148,33 @@ export function TransferDetails({
           />
           <p className="mt-3 text-sm text-muted">{qrCaption}</p>
           <SaveQrButton svg={svg} filename={filename} />
+          <ol
+            role="list"
+            data-mobile-qr-guide
+            aria-label="Hướng dẫn quét mã QR trên điện thoại"
+            className="mt-4 space-y-2 rounded-md bg-surface p-3 text-left text-sm text-fg"
+          >
+            <li className="flex items-start gap-2">
+              <span className="shrink-0 font-semibold text-primary tabular-nums" aria-hidden="true">
+                1.
+              </span>
+              <span className="min-w-0">Lưu ảnh QR</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="shrink-0 font-semibold text-primary tabular-nums" aria-hidden="true">
+                2.
+              </span>
+              <span className="min-w-0">Mở app ngân hàng chọn Quét từ thư viện ảnh</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="shrink-0 font-semibold text-primary tabular-nums" aria-hidden="true">
+                3.
+              </span>
+              <span className="min-w-0">
+                Giữ nguyên nội dung <RefCode>{reference.trim() || "GV…"}</RefCode>
+              </span>
+            </li>
+          </ol>
         </div>
         <div className="min-w-0">
           <dl className="divide-y divide-border">

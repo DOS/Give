@@ -1,5 +1,6 @@
 "use client"
 
+import clsx from "clsx"
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState, type ReactNode, type SVGProps } from "react"
 
@@ -46,6 +47,17 @@ function CheckIcon(props: SVGProps<SVGSVGElement>) {
 }
 
 type Watch = "watching" | "paused" | "lost" | "signed_out"
+
+/** Anti-spam cooldown (seconds) for the 1-tap "Tôi đã chuyển khoản — kiểm tra ngay" check (DOS/Give#1049). */
+export const MANUAL_CHECK_COOLDOWN_SECONDS = 4
+
+const PROGRESS_STEPS = [
+  { id: "awaiting_transfer", label: "Chờ chuyển khoản" },
+  { id: "reconciling", label: "Đang đối chiếu sao kê" },
+  { id: "recorded", label: "Đã ghi nhận công khai" },
+] as const
+
+type ProgressStepState = "completed" | "current" | "upcoming"
 
 /**
  * Live status watcher for `/donations/[code]` (DOS/Give#29): polls read-only
@@ -99,11 +111,45 @@ export function DonationStatus({
   const [issuedAt, setIssuedAt] = useState<string | null>(receipt?.issuedAt ?? null)
   const [watch, setWatch] = useState<Watch>(canWatch ? "watching" : "paused")
   const [qrExpired, setQrExpired] = useState(qrExpiredAtRender)
+  const [manualChecking, setManualChecking] = useState(false)
+  const [cooldownUntil, setCooldownUntil] = useState<number | null>(null)
+  const [cooldownSec, setCooldownSec] = useState(0)
+  const [hasReportedTransfer, setHasReportedTransfer] = useState(false)
+  const [manualFeedback, setManualFeedback] = useState<{ tone: "info" | "danger"; text: string } | null>(null)
   const resumeNow = useRef(false)
+  const mountedRef = useRef(true)
+  const manualControllerRef = useRef<AbortController | null>(null)
+  const manualInFlightRef = useRef(false)
 
   useEffect(() => {
     isExpiredRef.current = isExpiredStatus
   }, [isExpiredStatus])
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      manualControllerRef.current?.abort()
+      manualControllerRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    if (cooldownUntil === null || received) return
+    const syncRemaining = () => {
+      const remaining = Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1_000))
+      setCooldownSec(remaining)
+      if (remaining <= 0) {
+        setCooldownUntil(null)
+      }
+    }
+    const interval = setInterval(syncRemaining, 1_000)
+    document.addEventListener("visibilitychange", syncRemaining)
+    return () => {
+      clearInterval(interval)
+      document.removeEventListener("visibilitychange", syncRemaining)
+    }
+  }, [cooldownUntil, received])
 
   const check = useCallback(
     async (signal: AbortSignal): Promise<ContributionStatus | Watch | null> => {
@@ -166,7 +212,7 @@ export function DonationStatus({
       }
       let nextExpired = isExpiredRef.current
       if (next) {
-        setStatus(next)
+        setStatus((prev) => (prev.status === "received" && next.status !== "received" ? prev : next))
         if (isDonationReceiptEligible({ status: next.status, receivedAmount: next.received_amount })) {
           setIssuedAt((prev) => prev ?? next.confirmed_at ?? new Date().toISOString())
         }
@@ -227,6 +273,82 @@ export function DonationStatus({
     return () => clearTimeout(timer)
   }, [qrMsLeft, qrExpired])
 
+  const handleManualCheck = async () => {
+    if (!canWatch || manualInFlightRef.current || cooldownSec > 0) return
+    manualInFlightRef.current = true
+    setManualChecking(true)
+    setManualFeedback(null)
+
+    const controller = new AbortController()
+    manualControllerRef.current?.abort()
+    manualControllerRef.current = controller
+
+    const next = await check(controller.signal)
+    manualInFlightRef.current = false
+    if (manualControllerRef.current === controller) {
+      manualControllerRef.current = null
+    }
+    if (!mountedRef.current || controller.signal.aborted) return
+
+    setManualChecking(false)
+
+    const startCooldown = () => {
+      setCooldownUntil(Date.now() + MANUAL_CHECK_COOLDOWN_SECONDS * 1_000)
+      setCooldownSec(MANUAL_CHECK_COOLDOWN_SECONDS)
+    }
+
+    const clearCooldown = () => {
+      setCooldownUntil(null)
+      setCooldownSec(0)
+    }
+
+    if (typeof next === "string") {
+      clearCooldown()
+      setWatch(next)
+      return
+    }
+
+    if (!next) {
+      setManualFeedback({
+        tone: "danger",
+        text: "Chưa kết nối được máy chủ để kiểm tra. Vui lòng thử lại sau vài giây.",
+      })
+      startCooldown()
+      return
+    }
+
+    setStatus((prev) => (prev.status === "received" && next.status !== "received" ? prev : next))
+    if (isDonationReceiptEligible({ status: next.status, receivedAmount: next.received_amount })) {
+      setIssuedAt((prev) => prev ?? next.confirmed_at ?? new Date().toISOString())
+    }
+
+    if (next.status === "received") {
+      clearCooldown()
+      setManualFeedback(null)
+      return
+    }
+
+    if (next.status === "awaiting_transfer" || next.status === "expired") {
+      setHasReportedTransfer(true)
+      isExpiredRef.current = next.status === "expired"
+      if (watch === "paused") {
+        resumeNow.current = false
+        setWatch("watching")
+      }
+      setManualFeedback({
+        tone: "info",
+        text: isRealtimeReconciled
+          ? "Đã kiểm tra vừa xong — tiền chưa kịp ghi nhận. Hệ thống sẽ tự xác nhận trong <60 giây ngay khi ngân hàng báo có."
+          : "Đã kiểm tra vừa xong — chưa thấy giao dịch trên sao kê. Đừng chuyển lại; Give sẽ tự cập nhật khi đối chiếu sao kê.",
+      })
+      startCooldown()
+      return
+    }
+
+    clearCooldown()
+    setManualFeedback(null)
+  }
+
   const normalizedReceivedAmount = Number(status.received_amount)
   const hasPositiveReceivedAmount = Number.isSafeInteger(normalizedReceivedAmount) && normalizedReceivedAmount > 0
   const receiptModel = receipt
@@ -239,6 +361,9 @@ export function DonationStatus({
     : null
 
   const showInstructions = !received && !qrExpired && status.status !== "expired"
+  const showProgressTracker = received || canWatch
+  const showManualCheck = canWatch && watch !== "signed_out" && watch !== "lost"
+  const activeStepIndex = received ? 2 : manualChecking || hasReportedTransfer ? 1 : 0
   const safePublicStatementHref = isSafePublicStatementHref(publicStatementHref) ? publicStatementHref : null
   const statusBannerClass = received
     ? receiptModel
@@ -248,6 +373,54 @@ export function DonationStatus({
 
   return (
     <div className={received ? "space-y-6 print:space-y-0" : "space-y-6"}>
+      {showProgressTracker && (
+        <ol
+          role="list"
+          data-donation-progress-steps
+          aria-label="Tiến trình xác nhận khoản ủng hộ"
+          className={clsx(
+            "grid grid-cols-1 gap-2 rounded-md bg-surface p-3 sm:grid-cols-3 sm:gap-3 sm:p-4",
+            received && receiptModel && "print:hidden"
+          )}
+        >
+          {PROGRESS_STEPS.map((step, index) => {
+            const stepState: ProgressStepState = received
+              ? "completed"
+              : index < activeStepIndex
+                ? "completed"
+                : index === activeStepIndex
+                  ? "current"
+                  : "upcoming"
+            const isCurrent = index === activeStepIndex
+            const isCompleted = stepState === "completed"
+            return (
+              <li
+                key={step.id}
+                data-step={step.id}
+                data-step-state={stepState}
+                aria-current={isCurrent ? "step" : undefined}
+                className={clsx(
+                  "flex min-w-0 items-center gap-2 rounded p-2 text-sm",
+                  isCurrent && "bg-primary-soft font-semibold text-fg",
+                  !isCurrent && isCompleted && "font-medium text-fg",
+                  stepState === "upcoming" && "text-muted"
+                )}
+              >
+                <span
+                  aria-hidden="true"
+                  className={clsx(
+                    "flex size-6 shrink-0 items-center justify-center rounded text-sm font-semibold tabular-nums",
+                    isCompleted || isCurrent ? "bg-primary text-primary-fg" : "bg-raised text-muted"
+                  )}
+                >
+                  {isCompleted ? <CheckIcon width={14} height={14} strokeWidth={2.2} /> : index + 1}
+                </span>
+                <span className="min-w-0">{step.label}</span>
+              </li>
+            )
+          })}
+        </ol>
+      )}
       <div role="status" aria-live="polite" aria-atomic="true" className={statusBannerClass}>
         {received ? (
           <>
@@ -333,6 +506,37 @@ export function DonationStatus({
           </>
         )}
       </div>
+      {showManualCheck && (
+        <div className="flex flex-col gap-2 print:hidden">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              data-manual-check-button
+              disabled={manualChecking || cooldownSec > 0}
+              aria-busy={manualChecking || undefined}
+              className={buttonClass({ variant: "primary", className: "w-full sm:w-auto" })}
+              onClick={() => {
+                void handleManualCheck()
+              }}
+            >
+              {manualChecking
+                ? "Đang kiểm tra trạng thái..."
+                : cooldownSec > 0
+                  ? `Kiểm tra lại sau ${cooldownSec}s`
+                  : "Tôi đã chuyển khoản — kiểm tra ngay"}
+            </button>
+          </div>
+          {manualFeedback && (
+            <p
+              data-manual-check-feedback
+              aria-live="polite"
+              className={clsx("max-w-[68ch] text-sm", manualFeedback.tone === "danger" ? "text-danger" : "text-fg")}
+            >
+              {manualFeedback.text}
+            </p>
+          )}
+        </div>
+      )}
       {received
         ? receiptModel && <VerifiedReceiptCard receipt={receiptModel} />
         : showInstructions
