@@ -26,6 +26,7 @@ const state = vi.hoisted(() => ({
     tingeeAccountIds: new Set<string>(),
     tingeeSourceTxIds: new Set<string>(),
   } as TingeeQueueContext,
+  owners: new Map<string, string>(),
 }))
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
@@ -53,7 +54,7 @@ vi.mock("@/lib/statement-import", async (original) => ({
   getReviewSettings: vi.fn(async () => state.settings),
   getCandidateRows: vi.fn(async () => ({ rows: new Map(), voidIds: state.voidIds })),
   getTingeeQueueContext: vi.fn(async () => state.tingeeContext),
-  accountOwners: vi.fn(async () => new Map()),
+  accountOwners: vi.fn(async () => state.owners),
   listAccountBindings: vi.fn(async () => []),
   listDuplicateTargets: vi.fn(async () => state.targets),
   accountLabels: vi.fn(async () => new Map()),
@@ -118,6 +119,7 @@ beforeEach(() => {
   state.targets = { shown: [], total: 0 }
   state.voidIds = new Set()
   state.tingeeContext = { tingeeAccountIds: new Set(), tingeeSourceTxIds: new Set() }
+  state.owners = new Map()
 })
 
 describe("AdminStatementsPage finance review (DOS/Give#57)", () => {
@@ -284,5 +286,77 @@ describe("AdminStatementsPage finance review (DOS/Give#57)", () => {
     const hidden = doc.querySelector<HTMLInputElement>('input[type="hidden"][name="override_candidate"]')
     expect(hidden?.getAttribute("value")).toBe("on")
     expect(doc.querySelector('input[type="checkbox"][name="override_candidate"]')).toBeNull()
+  })
+
+  it("condenses the page intro into a concise lead plus InfoTip and collapses ReviewThreshold editing forms (DOS/Give#1120)", async () => {
+    const doc = await render()
+
+    const infoTrigger = doc.querySelector('button[popovertarget="admin-statements-rules-info"]')
+    expect(infoTrigger?.getAttribute("aria-label")).toBe("Quy định đối soát sao kê và nhật ký kiểm toán")
+    const infoPopover = doc.querySelector("#admin-statements-rules-info")
+    expect(infoPopover?.textContent).toContain("nhật ký kiểm toán")
+
+    const thresholdEditor = doc.querySelector("details[data-review-threshold-editor]")
+    expect(thresholdEditor).not.toBeNull()
+    expect(thresholdEditor?.hasAttribute("open")).toBe(false)
+    expect(thresholdEditor?.querySelector("summary")?.textContent).toContain("Chỉnh sửa ngưỡng duyệt & giới hạn ngày")
+    expect(thresholdEditor?.querySelector("summary svg")?.getAttribute("class")).toContain(
+      "motion-reduce:transition-none"
+    )
+    expect(thresholdEditor?.querySelector("#review-threshold-amount")).not.toBeNull()
+    expect(thresholdEditor?.querySelector("#review-daily-limit-amount")).not.toBeNull()
+  })
+
+  it("keeps primary import visible and collapses duplicate and not_a_transaction into named disclosures while preserving 4-eyes own guard (DOS/Give#1120)", async () => {
+    state.queue = [row()]
+    state.targets = {
+      shown: [
+        {
+          id: "eeeeeeee-0000-4000-8000-000000000009",
+          provider_tx_id: "FT263099",
+          booked_at: "2026-10-01T02:01:00Z",
+          booked_date_only: false,
+          amount: 25000000,
+          description: "ung ho",
+          counterparty_name: "NGUYEN D",
+          source: "statement_import",
+        },
+      ],
+      total: 1,
+    }
+
+    const doc = await render()
+    const queueSection = doc.querySelector('section[aria-labelledby="queue"]')!
+    // Primary import form sits outside any <details> and warns when duplicate targets exist.
+    const importResolution = queueSection.querySelector('input[name="resolution"][value="import"]')!
+    expect(importResolution.closest("details")).toBeNull()
+    expect(importResolution.closest("form")?.textContent).toContain("Có 1 giao dịch đã ghi cùng chiều, cùng số tiền")
+
+    // Secondary duplicate and destructive not_a_transaction sit inside collapsed named <details>.
+    const dupDetails = queueSection.querySelector('details[data-statement-action="duplicate"]')!
+    expect(dupDetails).not.toBeNull()
+    expect(dupDetails.hasAttribute("open")).toBe(false)
+    expect(dupDetails.querySelector("summary")?.textContent).toContain("Là giao dịch đã ghi (1): lần #7 dòng 1")
+    expect(dupDetails.querySelector("summary svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+
+    const notTxDetails = queueSection.querySelector('details[data-statement-action="not_a_transaction"]')!
+    expect(notTxDetails).not.toBeNull()
+    expect(notTxDetails.hasAttribute("open")).toBe(false)
+    expect(notTxDetails.querySelector("summary")?.textContent).toContain("Không phải giao dịch thật: lần #7 dòng 1")
+    expect(notTxDetails.querySelector("summary svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+
+    // Non-rejectable reasons omit the not_a_transaction disclosure.
+    state.queue = [row({ ambiguous_reason: "overlap_mismatch" })]
+    const overlapDoc = await render()
+    expect(overlapDoc.querySelector('details[data-statement-action="not_a_transaction"]')).toBeNull()
+    state.queue = [row()]
+
+    // 4-eyes own guard still blocks all action forms and disclosures.
+    state.owners = new Map([[ACCOUNT, VIEWER]])
+    const ownDoc = await render()
+    const ownQueueSection = ownDoc.querySelector('section[aria-labelledby="queue"]')!
+    expect(ownQueueSection.textContent).toContain("Một nhân viên tài chính khác cần xử lý dòng này.")
+    expect(ownQueueSection.querySelectorAll("form")).toHaveLength(0)
+    expect(ownQueueSection.querySelector("details[data-statement-action]")).toBeNull()
   })
 })
