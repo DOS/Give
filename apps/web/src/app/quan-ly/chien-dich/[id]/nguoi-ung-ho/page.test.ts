@@ -1,0 +1,321 @@
+// @vitest-environment happy-dom
+import { readFileSync } from "node:fs"
+import { dirname, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+
+import { renderToStaticMarkup } from "react-dom/server"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import type { CampaignStatus, CampaignType } from "@/lib/campaigns"
+import type { RewardTier } from "@/lib/reward-tiers"
+import type { MoneyTotals } from "@/lib/statement"
+import { fakeDb, type Call, type Handler } from "@/test/fake-db"
+
+const USER = "11111111-1111-4111-8111-111111111111"
+const OTHER_USER = "99999999-9999-4999-8999-999999999999"
+const CAMPAIGN = "22222222-2222-4222-8222-222222222222"
+const TIER_EARLY = "33333333-3333-4333-8333-333333333333"
+const CONTRIB_1 = "55555555-5555-4555-8555-555555555555"
+const CONTRIB_2 = "66666666-6666-4666-8666-666666666666"
+
+const state = vi.hoisted(() => ({
+  handler: (() => undefined) as Handler,
+  calls: [] as Call[],
+  tokens: [] as (string | undefined)[],
+  serviceUsed: false,
+}))
+
+const notFoundMock = vi.hoisted(() =>
+  vi.fn(() => {
+    throw new Error("NEXT_NOT_FOUND")
+  })
+)
+
+const redirectMock = vi.hoisted(() =>
+  vi.fn((url: string) => {
+    throw new Error(`NEXT_REDIRECT:${url}`)
+  })
+)
+
+const requireSessionMock = vi.hoisted(() =>
+  vi.fn(async () => ({
+    user: { id: USER, email: "organizer@example.vn", name: "Organizer" },
+    accessToken: "organizer-jwt",
+  }))
+)
+
+vi.mock("next/navigation", () => ({
+  notFound: notFoundMock,
+  redirect: redirectMock,
+  usePathname: () => `/quan-ly/chien-dich/${CAMPAIGN}/nguoi-ung-ho`,
+}))
+vi.mock("@/lib/auth/session", () => ({
+  requireSession: requireSessionMock,
+}))
+vi.mock("@/lib/supabase", () => ({
+  dbAs: (token?: string) => {
+    state.tokens.push(token)
+    return fakeDb((call) => state.handler(call), state.calls)
+  },
+  dbService: () => {
+    state.serviceUsed = true
+    return fakeDb(() => undefined, [])
+  },
+}))
+
+const { default: CampaignSupportersPage } = await import("./page")
+
+function makeCampaign({ organizer_id = USER, type = "back" as CampaignType, status = "live" as CampaignStatus } = {}) {
+  return {
+    id: CAMPAIGN,
+    organizer_id,
+    slug: "den-go-thu-cong",
+    title: "Đèn gỗ thủ công",
+    type,
+    funding_model: type === "give" ? "flexible" : "all_or_nothing",
+    status,
+  }
+}
+
+function makeTotals(overrides: Partial<MoneyTotals> = {}) {
+  return {
+    id: CAMPAIGN,
+    campaign_id: CAMPAIGN,
+    goal_amount: 10_000_000,
+    pledged_amount: 5_000_000,
+    paid_amount: 4_000_000,
+    unmatched_in_amount: 0,
+    other_in_amount: 0,
+    disbursed_amount: 0,
+    refunded_amount: 0,
+    refund_owed_amount: 0,
+    unexplained_out_amount: 0,
+    unexplained_out_count: 0,
+    supporters_count: 2,
+    backers_count: 2,
+    ...overrides,
+  }
+}
+
+function makeTier(id: string, title: string, sort_order: number): RewardTier {
+  return {
+    id,
+    campaign_id: CAMPAIGN,
+    title,
+    description: null,
+    min_amount: 200_000,
+    quantity_limit: null,
+    quantity_claimed: 1,
+    estimated_delivery: "2027-03-01",
+    requires_shipping: true,
+    shipping_note: null,
+    status: "active",
+    sort_order,
+    retired_at: null,
+    is_early_bird: false,
+    available_until: null,
+  }
+}
+
+function makeRawRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: CONTRIB_1,
+    kind: "pledge",
+    reference_code: "GV7K3M9P",
+    intended_amount: 500_000,
+    received_amount: 500_000,
+    status: "paid",
+    public_name: "Nguyễn Minh",
+    is_anonymous: false,
+    reward_tier_id: TIER_EARLY,
+    payment_due_at: null,
+    fulfillment_status: "pending",
+    created_at: "2026-11-10T04:00:00Z",
+    refunds: [],
+    ...overrides,
+  }
+}
+
+async function renderPage(
+  id = CAMPAIGN,
+  searchParams: Record<string, string | string[] | undefined> = {}
+): Promise<string> {
+  const page = await CampaignSupportersPage({
+    params: Promise.resolve({ id }),
+    searchParams: Promise.resolve(searchParams),
+  })
+  return renderToStaticMarkup(page).replace(/\u00a0/g, " ")
+}
+
+beforeEach(() => {
+  notFoundMock.mockClear()
+  redirectMock.mockClear()
+  requireSessionMock.mockClear()
+  state.calls.length = 0
+  state.tokens.length = 0
+  state.serviceUsed = false
+})
+
+describe("CampaignSupportersPage (DOS/Give#1086 UX Wave 6C)", () => {
+  describe("owner-only #264 isolation and session guards", () => {
+    it("calls notFound() for non-UUID id without querying DB", async () => {
+      await expect(renderPage("not-a-uuid")).rejects.toThrow("NEXT_NOT_FOUND")
+      expect(requireSessionMock).toHaveBeenCalledWith("/quan-ly/chien-dich")
+      expect(state.calls).toHaveLength(0)
+      expect(state.serviceUsed).toBe(false)
+    })
+
+    it("calls notFound() for foreign organizer_id using dbAs only", async () => {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ organizer_id: OTHER_USER }) }
+        return undefined
+      }
+      await expect(renderPage()).rejects.toThrow("NEXT_NOT_FOUND")
+      expect(state.tokens).toEqual(["organizer-jwt"])
+      expect(state.serviceUsed).toBe(false)
+    })
+
+    it("redirects to login on PGRST301", async () => {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { error: { code: "PGRST301", message: "JWT expired" } }
+        return undefined
+      }
+      const expected = `/auth/login?return_path=${encodeURIComponent(`/quan-ly/chien-dich/${CAMPAIGN}/nguoi-ung-ho`)}`
+      await expect(renderPage()).rejects.toThrow(`NEXT_REDIRECT:${expected}`)
+      expect(redirectMock).toHaveBeenCalledWith(expected)
+    })
+  })
+
+  describe("Việc cần làm tiếp priority prompt, InfoTip, and collapsible filters", () => {
+    it("surfaces refund_due next-step card with 1-tap filter link, uses InfoTip + plain CSV label, and keeps filter <details> closed when unfiltered", async () => {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ type: "back", status: "live" }) }
+        if (call.target === "public_campaigns") return { data: makeTotals({ refund_owed_amount: 250_000 }) }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+        if (call.target === "contributions") {
+          return {
+            count: 2,
+            data: [
+              makeRawRow({
+                id: CONTRIB_1,
+                reference_code: "GVREFUND1",
+                status: "refund_due",
+                public_name: "Lê Ẩn",
+                is_anonymous: true,
+              }),
+              makeRawRow({ id: CONTRIB_2, reference_code: "GVOK0002" }),
+            ],
+          }
+        }
+        return undefined
+      }
+
+      const html = await renderPage()
+      expect(state.serviceUsed).toBe(false)
+
+      // Plain Vietnamese export label & InfoTip progressive disclosure
+      expect(html).toContain("Tải danh sách (CSV)")
+      expect(html).not.toContain("Tải CSV đối soát")
+      expect(html).toContain('data-slot="infotip"')
+      expect(html).toContain("Quy định bảo mật danh sách người ủng hộ và file CSV tải về")
+
+      // Anonymous masking preserved
+      expect(html).toContain("Người ủng hộ ẩn danh")
+      expect(html).not.toContain("Lê Ẩn")
+
+      // Next-step card prioritizes refunds due with 1-tap filter link
+      expect(html).toContain('data-supporters-next-step="refund_due"')
+      expect(html).toContain("Việc cần làm tiếp")
+      expect(html).toContain("Cần hoàn trả 250.000 ₫ cho người ủng hộ")
+      expect(html).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}/nguoi-ung-ho?status=refund_due"`)
+      expect(html).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}/giai-ngan"`)
+
+      // Filter <details> is closed when no filters are active
+      const detailsTag = html.match(/<details[^>]*data-supporters-filters-disclosure="true"[^>]*>/)?.[0] ?? ""
+      expect(detailsTag).not.toBe("")
+      expect(detailsTag).not.toMatch(/\bopen\b/)
+
+      // Quick status TagLink row uses gap-x-2 gap-y-4 for 44px touch targets
+      expect(html).toMatch(/aria-label="Lọc nhanh theo trạng thái"[^>]*gap-x-2 gap-y-4/)
+    })
+
+    it("auto-opens filter <details> when any query/status filter is active and spaces active-filter TagLink chips with gap-x-2 gap-y-4", async () => {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") {
+          return { data: makeCampaign({ type: "back", status: "succeeded" }) }
+        }
+        if (call.target === "public_campaigns") return { data: makeTotals({ refund_owed_amount: 0 }) }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+        if (call.target === "contributions") return { count: 1, data: [makeRawRow()] }
+        return undefined
+      }
+
+      const html = await renderPage(CAMPAIGN, { q: "Minh", status: "paid" })
+      const detailsTag = html.match(/<details[^>]*data-supporters-filters-disclosure="true"[^>]*>/)?.[0] ?? ""
+      expect(detailsTag).toMatch(/\bopen\b/)
+      expect(html).toContain("Đang lọc (2)")
+      expect(html).toContain("Tải danh sách đang lọc (CSV)")
+      expect(html).toMatch(/aria-label="Bộ lọc đang áp dụng"[^>]*gap-x-2 gap-y-4/)
+
+      // Succeeded back campaign with no refunds surfaces fulfillment_ready next step
+      expect(html).toContain('data-supporters-next-step="fulfillment_ready"')
+      expect(html).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}/giao-qua"`)
+    })
+
+    it("surfaces unexplained_out next step on give campaigns when disbursements are pending", async () => {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ type: "give", status: "live" }) }
+        if (call.target === "public_campaigns") {
+          return { data: makeTotals({ unexplained_out_count: 2, unexplained_out_amount: 1_500_000 }) }
+        }
+        if (call.target === "contributions") {
+          return { count: 1, data: [makeRawRow({ kind: "donation", status: "received", reward_tier_id: null })] }
+        }
+        return undefined
+      }
+
+      const html = await renderPage()
+      expect(html).toContain('data-supporters-next-step="unexplained_out"')
+      expect(html).toContain("Còn 2 khoản chi chưa giải trình (1.500.000 ₫)")
+      expect(html).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}/giai-ngan"`)
+    })
+
+    it("stays honest when roster is empty or all clear", async () => {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ type: "give", status: "live" }) }
+        if (call.target === "public_campaigns") {
+          return { data: makeTotals({ supporters_count: 0, paid_amount: 0, pledged_amount: 0 }) }
+        }
+        if (call.target === "contributions") return { count: 0, data: [] }
+        return undefined
+      }
+
+      const emptyHtml = await renderPage()
+      expect(emptyHtml).toContain('data-supporters-next-step="empty"')
+      expect(emptyHtml).toContain("Chưa có lượt ủng hộ nào")
+
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ type: "give", status: "live" }) }
+        if (call.target === "public_campaigns") return { data: makeTotals() }
+        if (call.target === "contributions") {
+          return { count: 1, data: [makeRawRow({ kind: "donation", status: "received", reward_tier_id: null })] }
+        }
+        return undefined
+      }
+
+      const clearHtml = await renderPage()
+      expect(clearHtml).toContain('data-supporters-next-step="all_clear"')
+      expect(clearHtml).toContain("Danh sách người ủng hộ đang ổn định")
+      expect(clearHtml).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}/nguoi-ung-ho?status=awaiting_transfer"`)
+    })
+
+    it("uses only Give semantic tokens (zero raw Tailwind palette classes) in page.tsx", () => {
+      const dir = dirname(fileURLToPath(import.meta.url))
+      const src = readFileSync(resolve(dir, "page.tsx"), "utf8")
+      expect(src).not.toMatch(
+        /\b(?:bg|text|border)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/
+      )
+      expect(src).not.toContain("Tải CSV đối soát")
+    })
+  })
+})
