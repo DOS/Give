@@ -50,6 +50,8 @@ describe("/plans/stop", () => {
     expect(html).toContain('action="/api/plans/stop"')
     expect(html).toContain('method="post"')
     expect(html).toContain(`name="t" value="${signed}"`)
+    expect(html).toContain('href="/quan-ly/dinh-ky"')
+    expect(html).toContain("không bao giờ tự động thu tiền")
     expect(html.match(/<button/g)).toHaveLength(1)
     // Opening the page only reads the link's status.
     expect(state.calls.map((c) => c.target)).toEqual(["rpc:plan_stop_token_status"])
@@ -70,14 +72,17 @@ describe("/plans/stop", () => {
     const html = await render({ t: signed })
     expect(html).toContain("Kế hoạch đã dừng")
     expect(html).toContain('href="/chien-dich/nuoc-sach"')
+    expect(html).toContain('href="/quan-ly/dinh-ky"')
     expect(html).not.toContain("<form")
   })
 
-  it("sends an expired link to /quan-ly/dong-gop", async () => {
+  it("sends an expired link to /quan-ly/dinh-ky alongside /quan-ly/dong-gop with reassurance", async () => {
     state.result = row("expired")
     const html = await render({ t: signed })
     expect(html).toContain("Đường dẫn đã hết hạn")
     expect(html).toContain('href="/quan-ly/dong-gop"')
+    expect(html).toContain('href="/quan-ly/dinh-ky"')
+    expect(html).toContain("không bao giờ tự động thu tiền")
     expect(html).not.toContain("<form")
   })
 
@@ -95,7 +100,10 @@ describe("/plans/stop", () => {
 
   it("confirms a stop only for a valid token whose plan is stopped", async () => {
     state.result = { data: [{ state: "stopped", campaign_title: "Áo ấm", campaign_slug: "ao-am", amount: 50000 }] }
-    expect(await render({ t: signed, result: "done" })).toContain("Đã dừng ủng hộ hằng tháng")
+    const doneHtml = await render({ t: signed, result: "done" })
+    expect(doneHtml).toContain("Đã dừng ủng hộ hằng tháng")
+    expect(doneHtml).toContain('href="/quan-ly/dinh-ky"')
+    expect(doneHtml).toContain('href="/quan-ly/dong-gop"')
     state.result = { data: [{ state: "active", campaign_title: "Áo ấm", campaign_slug: "ao-am", amount: 50000 }] }
     const notStopped = await render({ t: signed, result: "done" })
     expect(notStopped).not.toContain("Đã dừng ủng hộ hằng tháng")
