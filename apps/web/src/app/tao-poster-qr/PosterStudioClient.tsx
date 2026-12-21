@@ -280,7 +280,7 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
     const filename = buildExportFilename(format, theme, "svg")
     const blob = new Blob([posterSvg], { type: "image/svg+xml;charset=utf-8" })
     triggerBlobDownload(blob, filename)
-    setLiveNote(`Đã tải file SVG vector: ${filename}.`)
+    setLiveNote(`Đã tải file SVG sắc nét: ${filename}.`)
     toast({ title: "Đã tải file SVG sắc nét", tone: "success" })
   }
 
@@ -434,7 +434,7 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
                 2. Thông tin tài khoản &amp; chiến dịch
               </h3>
               <InfoTip id="poster-form-info" label="Cách cập nhật xem trước poster" variant="help">
-                Mã VietQR chuẩn EMVCo / NAPAS247 và bản xem trước poster cập nhật tức thì ngay khi bạn nhập thông tin.
+                Mã VietQR chuẩn ngân hàng Việt Nam và bản xem trước poster cập nhật tức thì ngay khi bạn nhập thông tin.
               </InfoTip>
             </div>
 
@@ -445,7 +445,7 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
               <Field
                 htmlFor="poster-bank-bin"
                 label="Ngân hàng nhận"
-                info="Hỗ trợ đầy đủ 47 ngân hàng thuộc hệ thống NAPAS247. Chọn đúng ngân hàng phát hành tài khoản nhận để ứng dụng ngân hàng quét VietQR chính xác."
+                info="Hỗ trợ 47 ngân hàng tại Việt Nam. Chọn đúng ngân hàng phát hành tài khoản nhận để ứng dụng ngân hàng quét VietQR chính xác."
                 infoLabel="Giải thích chọn ngân hàng nhận VietQR"
                 error={bankError?.message}
               >
@@ -559,7 +559,7 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
               <Field
                 htmlFor="poster-transfer-note"
                 label="Nội dung chuyển khoản"
-                info="Tự động bỏ dấu tiếng Việt và rút gọn tối đa 25 ký tự ASCII để mọi ứng dụng ngân hàng đọc ổn định và giúp bạn lọc sao kê nhanh."
+                info="Tự động bỏ dấu tiếng Việt và rút gọn tối đa 25 ký tự không dấu để mọi ứng dụng ngân hàng đọc ổn định và giúp bạn lọc sao kê nhanh."
                 infoLabel="Vì sao nội dung chuyển khoản giới hạn 25 ký tự không dấu"
                 infoVariant="help"
               >
@@ -582,7 +582,7 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
                 className="rounded-md bg-surface p-3 text-sm"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-medium text-muted">Nhúng vào VietQR (ASCII không dấu):</span>
+                  <span className="font-medium text-muted">Nhúng vào VietQR (không dấu):</span>
                   <span className="font-semibold text-primary tabular-nums">
                     {asciiNotePreview.length}/{MAX_TRANSFER_NOTE_ASCII_LENGTH} ký tự
                   </span>

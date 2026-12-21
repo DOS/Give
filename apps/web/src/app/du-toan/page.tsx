@@ -67,7 +67,7 @@ const BUDGET_PILLARS: readonly {
     description:
       "Bảng dự toán rõ ràng đi cùng tài khoản riêng và kiểm chứng ảnh/nội dung giúp chiến dịch dễ thuyết phục nhà hảo tâm cá nhân lẫn nhà tài trợ doanh nghiệp.",
     href: "/kiem-tra-ai",
-    linkLabel: "Kiểm tra rủi ro AI & DOSafe →",
+    linkLabel: "Kiểm tra độ tin cậy chiến dịch →",
   },
 ]
 
@@ -89,13 +89,13 @@ export default function BudgetPlannerPage() {
 
       {/* Editorial Hero */}
       <section className="border-b border-border">
-        <div className="container-page pt-12 pb-16 sm:pt-16 lg:py-24">
+        <div className="container-page py-8 sm:py-12 lg:py-14">
           <div className="min-w-0">
             <Badge tone="brand" icon={<LedgerIcon width={14} height={14} />}>
               Dự toán minh bạch · 100% trên trình duyệt
             </Badge>
-            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">{PAGE_TITLE}</h1>
-            <div className="mt-4 flex items-start gap-2 sm:mt-6">
+            <h1 className="mt-3 max-w-[26ch] text-h1-phone tracking-tight text-balance sm:text-h1">{PAGE_TITLE}</h1>
+            <div className="mt-3 flex items-start gap-2 sm:mt-4">
               <p className="max-w-[68ch] text-muted">
                 Lập bảng dự toán VND chính xác, kiểm tra dự phòng ≤ 15% và chia lộ trình giải ngân kèm chứng từ đối
                 chiếu.
@@ -106,7 +106,7 @@ export default function BudgetPlannerPage() {
               </InfoTip>
             </div>
 
-            <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6 print:hidden">
+            <div className="mt-4 flex flex-col gap-2 sm:mt-6 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6 print:hidden">
               <ButtonLink href="/tao-chien-dich" size="lg" className="max-sm:w-full">
                 Tạo chiến dịch 0% phí trên Give
               </ButtonLink>
@@ -125,16 +125,24 @@ export default function BudgetPlannerPage() {
       <section
         id="cong-cu-lap-du-toan"
         aria-labelledby="du-toan-workspace-heading"
-        className="container-page scroll-mt-24 pt-16 lg:pt-24"
+        className="container-page scroll-mt-24 pt-8 sm:pt-12 lg:pt-16"
       >
-        <h2 id="du-toan-workspace-heading" className="text-h2">
-          Bảng tính dự toán &amp; lộ trình giải ngân trực tiếp
-        </h2>
-        <p className="mt-2 max-w-[68ch] text-muted">
-          Chọn 1 trong 4 mẫu chiến dịch hoặc tự thêm hạng mục — mọi phép tính dùng số nguyên VND ngay trên trình duyệt.
-        </p>
+        <div className="flex items-center gap-2">
+          <h2 id="du-toan-workspace-heading" className="text-h2 text-balance">
+            Bảng tính dự toán &amp; lộ trình giải ngân trực tiếp
+          </h2>
+          <InfoTip
+            id="du-toan-workspace-info"
+            label="Cách sử dụng bảng tính dự toán và lộ trình giải ngân"
+            variant="help"
+            className="shrink-0"
+          >
+            Chọn 1 trong 4 mẫu chiến dịch hoặc tự thêm hạng mục — mọi phép tính dùng số nguyên VND chính xác ngay trên
+            trình duyệt, không gửi dữ liệu lên máy chủ.
+          </InfoTip>
+        </div>
 
-        <div className="mt-6">
+        <div className="mt-4 sm:mt-6">
           <BudgetPlannerClient />
         </div>
       </section>
@@ -213,8 +221,8 @@ export default function BudgetPlannerPage() {
               động.
             </p>
             <InfoTip label="Chi tiết công cụ tích hợp khi tạo chiến dịch trên Give.vn" className="mt-0.5 shrink-0">
-              Tích hợp sẵn thang điểm sẵn sàng Nghị định 93 theo thời gian thực (0–100), kiểm tra chéo DOSafe và Trợ lý
-              AI gợi ý hoàn thiện câu chuyện, chia mốc giải ngân (áp dụng 1 chạm, không tự ghi đè).
+              Tích hợp sẵn thang điểm sẵn sàng Nghị định 93 theo thời gian thực (0–100), kiểm tra độ tin cậy tự động và
+              Trợ lý AI gợi ý hoàn thiện câu chuyện, chia mốc giải ngân (áp dụng 1 chạm, không tự ghi đè).
             </InfoTip>
           </div>
 
@@ -229,13 +237,13 @@ export default function BudgetPlannerPage() {
               Xem sổ cái minh bạch
             </Link>
             <Link href="/kiem-tra-ai" className="inline-flex min-h-11 items-center justify-center link">
-              Kiểm tra rủi ro AI &amp; DOSafe
+              Kiểm tra độ tin cậy chiến dịch
             </Link>
             <Link href="/de-xuat-csr" className="inline-flex min-h-11 items-center justify-center link">
               Tạo đề xuất tài trợ CSR 1:1
             </Link>
             <Link href="/tro-ly" className="inline-flex min-h-11 items-center justify-center link">
-              Hỏi Trợ lý AI DOS Claw
+              Hỏi Trợ lý Give
             </Link>
             <Link href="/tao-poster-qr" className="inline-flex min-h-11 items-center justify-center link">
               Tạo Poster VietQR minh bạch

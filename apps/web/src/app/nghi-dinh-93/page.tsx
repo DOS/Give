@@ -98,13 +98,13 @@ export default function Decree93ChecklistPage() {
 
       {/* Editorial Hero */}
       <section className="border-b border-border">
-        <div className="container-page pt-12 pb-16 sm:pt-16 lg:py-24">
+        <div className="container-page py-8 sm:py-12 lg:py-14">
           <div className="min-w-0">
             <Badge tone="brand" icon={<ShieldIcon width={14} height={14} />}>
               Nghị định 93/2021/NĐ-CP · 100% trên trình duyệt
             </Badge>
-            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">{PAGE_TITLE}</h1>
-            <div className="mt-4 flex items-start gap-2 sm:mt-6">
+            <h1 className="mt-3 max-w-[26ch] text-h1-phone tracking-tight text-balance sm:text-h1">{PAGE_TITLE}</h1>
+            <div className="mt-3 flex items-start gap-2 sm:mt-4">
               <p className="max-w-[68ch] text-muted">
                 Tự chấm điểm 10 tiêu chí Nghị định 93/2021 và tạo sẵn Mẫu 1 (Điều 17), Mẫu 2 (Điều 19) để sao chép hoặc
                 in PDF miễn phí.
@@ -115,7 +115,7 @@ export default function Decree93ChecklistPage() {
               </InfoTip>
             </div>
 
-            <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6 print:hidden">
+            <div className="mt-4 flex flex-col gap-2 sm:mt-6 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6 print:hidden">
               <ButtonLink href="/tao-chien-dich" size="lg" className="max-sm:w-full">
                 Tạo chiến dịch chuẩn Nghị định 93
               </ButtonLink>
@@ -134,16 +134,24 @@ export default function Decree93ChecklistPage() {
       <section
         id="bang-tu-ra-soat"
         aria-labelledby="nd93-workspace-heading"
-        className="container-page scroll-mt-24 pt-16 lg:pt-24"
+        className="container-page scroll-mt-24 pt-8 sm:pt-12 lg:pt-16"
       >
-        <h2 id="nd93-workspace-heading" className="text-h2">
-          Bảng tự rà soát 10 tiêu chí Nghị định 93/2021/NĐ-CP
-        </h2>
-        <p className="mt-2 max-w-[68ch] text-muted">
-          Đánh dấu các bước đã chuẩn bị — điểm số và kế hoạch ưu tiên cập nhật ngay trên thiết bị của bạn.
-        </p>
+        <div className="flex items-center gap-2">
+          <h2 id="nd93-workspace-heading" className="text-h2 text-balance">
+            Bảng tự rà soát 10 tiêu chí Nghị định 93/2021/NĐ-CP
+          </h2>
+          <InfoTip
+            id="nd93-workspace-info"
+            label="Cách sử dụng bảng tự rà soát 10 tiêu chí Nghị định 93/2021"
+            variant="help"
+            className="shrink-0"
+          >
+            Đánh dấu các bước đã chuẩn bị — điểm số và kế hoạch ưu tiên cập nhật ngay trên thiết bị của bạn, không gửi
+            dữ liệu lên máy chủ.
+          </InfoTip>
+        </div>
 
-        <div className="mt-6">
+        <div className="mt-4 sm:mt-6">
           <Decree93ChecklistClient />
         </div>
       </section>
@@ -238,13 +246,13 @@ export default function Decree93ChecklistPage() {
               Xem chi tiết bộ công cụ tự động hóa
             </summary>
             <p className="mt-1 max-w-[68ch] text-sm text-muted">
-              Tích hợp sẵn thang điểm sẵn sàng Nghị định 93 theo thời gian thực (0–100) ngay khi soạn thảo, kiểm tra
-              chéo DOSafe và Trợ lý AI gợi ý viết câu chuyện, chia mốc giải ngân (áp dụng 1 chạm, không tự ghi đè); đăng
-              bản tin cập nhật tiến độ trong trang quản lý chiến dịch có bộ quét &amp; che ẩn dữ liệu cá nhân 1 chạm cục
-              bộ theo Nghị định 13/2023 (giữ nguyên số tiền VNĐ, nhắc đặt Công khai với cập nhật tài chính); soạn báo
-              cáo tổng kết tác động &amp; tóm tắt tri ân cuối chiến dịch (đối soát số dư quyết toán chính xác đến từng
-              đồng); đồng thời in hoặc xuất Báo cáo minh bạch khổ A4/PDF trực tiếp trên trình duyệt trên trang báo cáo
-              công khai của từng chiến dịch kèm mã QR đối chiếu trực tiếp về sổ cái sao kê công khai.
+              Tích hợp sẵn thang điểm sẵn sàng Nghị định 93 theo thời gian thực (0–100) ngay khi soạn thảo, kiểm tra độ
+              tin cậy tự động và Trợ lý AI gợi ý viết câu chuyện, chia mốc giải ngân (áp dụng 1 chạm, không tự ghi đè);
+              đăng bản tin cập nhật tiến độ trong trang quản lý chiến dịch có bộ quét &amp; che ẩn dữ liệu cá nhân 1
+              chạm cục bộ theo Nghị định 13/2023 (giữ nguyên số tiền VNĐ, nhắc đặt Công khai với cập nhật tài chính);
+              soạn báo cáo tổng kết tác động &amp; tóm tắt tri ân cuối chiến dịch (đối soát số dư quyết toán chính xác
+              đến từng đồng); đồng thời in hoặc xuất Báo cáo minh bạch khổ A4/PDF trực tiếp trên trình duyệt trên trang
+              báo cáo công khai của từng chiến dịch kèm mã QR đối chiếu trực tiếp về sổ cái sao kê công khai.
             </p>
           </details>
 
@@ -259,7 +267,7 @@ export default function Decree93ChecklistPage() {
               Thử kiểm tra sao kê PDF/CSV/Excel cục bộ
             </Link>
             <Link href="/kiem-tra-ai" className="inline-flex min-h-11 items-center justify-center link">
-              Kiểm tra rủi ro AI &amp; DOSafe
+              Kiểm tra độ tin cậy chiến dịch
             </Link>
             <Link href="/du-toan" className="inline-flex min-h-11 items-center justify-center link">
               Lập dự toán chiến dịch
@@ -268,7 +276,7 @@ export default function Decree93ChecklistPage() {
               Tạo đề xuất tài trợ CSR 1:1
             </Link>
             <Link href="/tro-ly" className="inline-flex min-h-11 items-center justify-center link">
-              Hỏi Trợ lý AI DOS Claw
+              Hỏi Trợ lý Give
             </Link>
             <Link href="/tao-poster-qr" className="inline-flex min-h-11 items-center justify-center link">
               Tạo Poster VietQR minh bạch

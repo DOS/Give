@@ -11,7 +11,8 @@ afterEach(() => {
 describe("PosterStudioOpenGraphImage (/tao-poster-qr/opengraph-image, DOS/Give#587)", () => {
   it("declares standard 1200x630 PNG route metadata", () => {
     expect(alt).toContain("Tạo Poster VietQR Minh Bạch")
-    expect(alt).toContain("47 ngân hàng Napas")
+    expect(alt).toContain("47 ngân hàng tại Việt Nam")
+    expect(alt).not.toMatch(/\bNAPAS\d*\b/i)
     expect(alt).toContain("Nghị định 93/2021")
     expect(size).toEqual({ width: 1200, height: 630 })
     expect(contentType).toBe("image/png")
