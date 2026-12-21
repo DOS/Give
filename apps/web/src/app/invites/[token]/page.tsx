@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { UsersIcon } from "@/components/ui/icons"
+import { CheckIcon, LockIcon, UsersIcon } from "@/components/ui/icons"
 import { getSession } from "@/lib/auth/session"
 import {
   getMyCampaignRole,
@@ -101,8 +101,8 @@ export default async function InviteAcceptPage({ params }: { params: Promise<{ t
           </div>
         }
       >
-        Đăng nhập bằng tài khoản DOS ID của bạn để xem chi tiết lời mời và chấp nhận vai trò biên tập viên cho chiến
-        dịch này. Liên kết lời mời chỉ dùng một lần và có thời hạn.
+        Đăng nhập Give để xem chi tiết lời mời và chấp nhận vai trò đồng tổ chức (biên tập viên) cho chiến dịch này.
+        Liên kết lời mời chỉ dùng một lần và có thời hạn.
       </EmptyState>
     )
   }
@@ -147,7 +147,7 @@ export default async function InviteAcceptPage({ params }: { params: Promise<{ t
   const campaignId = preview.campaign_id && isUuid(preview.campaign_id) ? preview.campaign_id : null
   const existingRole = campaignId ? await getMyCampaignRole(db, campaignId).catch(() => null) : null
   const organizerName = memberDisplayName(preview.organizer_display_name, "owner")
-  const accountLabel = session.user.name?.trim() || session.user.email?.trim() || "Tài khoản DOS ID của bạn"
+  const accountLabel = session.user.name?.trim() || session.user.email?.trim() || "Tài khoản của bạn"
 
   return (
     <div className="container-page py-12 sm:py-16">
@@ -172,12 +172,22 @@ export default async function InviteAcceptPage({ params }: { params: Promise<{ t
         </div>
 
         <Callout tone="info" title="Phạm vi quyền của đồng tổ chức">
-          <p>
-            Khi chấp nhận, bạn có thể sửa nội dung, ảnh bìa, video giới thiệu, các mốc mục tiêu, phần thưởng và đăng cập
-            nhật theo trạng thái chiến dịch. Tên hiển thị của bạn sẽ xuất hiện trong mục Đội ngũ tổ chức khi chiến dịch
-            công khai. Tài khoản nhận tiền, sao kê, giải trình khoản chi, hoàn tiền, giao quà và quản lý thành viên luôn
-            chỉ thuộc về người tổ chức chính.
-          </p>
+          <ul className="mt-1 space-y-2 text-sm text-fg">
+            <li className="flex items-start gap-2">
+              <CheckIcon width={16} height={16} className="mt-0.5 shrink-0 text-primary" />
+              <span>
+                <strong className="font-semibold">Được phép:</strong> cập nhật câu chuyện, ảnh bìa, mục tiêu, phần quà
+                và đăng tiến độ chiến dịch (tên bạn sẽ hiển thị trong mục Đội ngũ tổ chức).
+              </span>
+            </li>
+            <li className="flex items-start gap-2">
+              <LockIcon width={16} height={16} className="mt-0.5 shrink-0 text-muted" />
+              <span>
+                <strong className="font-semibold">Không được phép:</strong> đổi tài khoản ngân hàng nhận tiền, thao tác
+                tiền, sao kê, giải trình chi tiêu, hoàn tiền hay quản lý thành viên (chỉ thuộc về người tổ chức chính).
+              </span>
+            </li>
+          </ul>
         </Callout>
 
         {existingRole === "owner" && campaignId ? (

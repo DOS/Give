@@ -12,6 +12,32 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v74 (2026-12-21)
+
+Changes on `dev` since Give v73 (`5cf42fad`), promoted to Production via
+`PR #1082` (`f1c26ebce3ac616b69a0f7915aa9ed78341951a9`, Vercel
+`dpl_2Pq1pQTZiE17ePo1xAoivYctdz4p`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v73 `dpl_HApgEvRjV3tcZMq6Gxs5t2fpTLU6` /
+`05813e34`) — pure app-layer & docs release, `0` new database migrations, `0`
+new required environment variables, `$0` Vercel AI Gateway spend, `7,238/7,238`
+Vitest tests across `611` files:
+
+- Give v73 P2 polish & Give v73 LIVE docs sync (`#1072` / `#1077`, `fc929f02`):
+  refines `disbursement-next-step.ts` truncation/count accuracy, expands the
+  Wave 4A/4C plain-language AST guard, and syncs `CHANGELOG.md` and
+  `docs/Platform-Roadmap.md` to Give v73 LIVE.
+- UX Wave 5A — guided unmatched reconciliation next-step card
+  (`lib/unmatched-next-step.ts`) & progressive disclosure on
+  `/quan-ly/chien-dich/[id]/chua-khop` (`#1073` / `#1081`, `051fb331`).
+- UX Wave 5B — everyday-Vietnamese sweep & mobile tool-first polish for free
+  organizer tools `/nghi-dinh-93`, `/du-toan`, and `/tao-poster-qr` (`#1074` /
+  `#1079`, `6c7b6bba`).
+- UX Wave 5C — campaign-first category discovery & mobile filter sheet
+  (`CategoryFilterSheet`) on `/danh-muc` and `/danh-muc/[slug]` (`#1075` /
+  `#1078`, `8cce21ce`).
+- UX Wave 5D — mobile-first supporter inbox & watchlist declutter on
+  `/quan-ly/thong-bao` and `/quan-ly/theo-doi` (`#1076` / `#1080`, `e849dd5b`).
+
 ### Give v73 (2026-12-21)
 
 Changes on `dev` since Give v72 (`1cdbf85e`), promoted to Production via
@@ -6748,3 +6774,20 @@ referrerPolicy="no-referrer" />` + plain text fallback, `#968` / `PR #972`,
   card & progressive-disclosure evidence flow (`#1064` / `PR #1069`,
   `d284a2fc`), and UX Wave 4C verified directory filter sheet & campaign-first
   organizer profile (`#1065` / `PR #1070`, `5cf42fad`).
+
+- **Give v74 (`#1072`–`#1076`, UX Waves 5A–5D & Give v73 P2 Polish / v73 LIVE
+  Docs Sync):** Give `main` merged `dev` through `PR #1082` (merge commit
+  `f1c26ebce3ac616b69a0f7915aa9ed78341951a9`, `dev` `051fb331`, Vercel Production
+  deployment `dpl_2Pq1pQTZiE17ePo1xAoivYctdz4p` in `sin1`, `● Ready`, aliased to
+  `https://give.vn`; `0` new DB migrations, `0` new required environment
+  variables, `$0` Vercel AI Gateway spend, `7,238/7,238` Vitest tests across
+  `611` files, `2026-12-21`; rollback target Give v73
+  `dpl_HApgEvRjV3tcZMq6Gxs5t2fpTLU6` /
+  `05813e34f5a224d046957a204580de1e8530e1a1`), deploying Give v73 P2 polish &
+  v73 LIVE docs sync (`#1072` / `PR #1077`, `fc929f02`), UX Wave 5A guided
+  unmatched reconciliation next-step card & progressive disclosure (`#1073` /
+  `PR #1081`, `051fb331`), UX Wave 5B everyday-Vietnamese sweep & mobile
+  tool-first polish for free organizer tools (`#1074` / `PR #1079`, `6c7b6bba`),
+  UX Wave 5C campaign-first category discovery & mobile filter sheet (`#1075` /
+  `PR #1078`, `8cce21ce`), and UX Wave 5D mobile-first supporter inbox &
+  watchlist declutter (`#1076` / `PR #1080`, `e849dd5b`).

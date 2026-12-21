@@ -56,7 +56,7 @@ export function NoticeDigestStrip({
               <Badge tone="warning">Cần xử lý ngay</Badge>
               <p className="text-sm font-semibold text-fg tabular-nums">{`Ưu tiên cần bạn xử lý (${urgentDisplay})`}</p>
             </div>
-            {digest.urgentUnreadCount > digest.urgentHighlights.length && (
+            {(digest.urgentUnreadCount > digest.urgentHighlights.length || digest.urgentCountOverflow) && (
               <Link href={noticesWorkbenchHref({ status: "unread" })} className="hit-area text-sm link">
                 Xem thêm
               </Link>

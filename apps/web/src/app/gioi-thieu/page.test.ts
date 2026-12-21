@@ -13,6 +13,9 @@ import AboutPage, { ABOUT_FAQS, generateMetadata } from "./page"
 const RAW_PALETTE_REGEX =
   /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-/
 
+const BANNED_PLAIN_LANGUAGE_REGEX =
+  /\bNAPAS\b|Tingee|DOSafe|DOS\s*Claw|\bESG\b|9 ngân hàng|CSV\/Excel|\.xlsx|PDF\/CSV\/Excel|CSV\/PDF|không giữ hộ tiền/i
+
 const LEGACY_EN_ROUTES = new Set([
   "/about",
   "/terms",
@@ -41,17 +44,17 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
-  it("generates runtime-accurate canonical and OpenGraph metadata in Vietnamese across Tingee states (DOS/Give#886)", () => {
+describe("AboutPage (/gioi-thieu, DOS/Give#544, UX Wave 6A DOS/Give#1084)", () => {
+  it("generates runtime-accurate canonical and OpenGraph metadata in plain Vietnamese across Tingee states (DOS/Give#886, #1084)", () => {
     const safeMeta = generateMetadata()
     expect(safeMeta.title).toBe("Giới thiệu Give — Nền tảng gây quỹ minh bạch không giữ tiền")
     expect(safeMeta.description).toContain("không giữ tiền")
     expect(safeMeta.description).toContain("0% phí nền tảng")
-    expect(safeMeta.description).toContain("47 ngân hàng NAPAS")
-    expect(safeMeta.description).toContain("PDF/CSV/Excel")
+    expect(safeMeta.description).toContain("hầu hết ngân hàng Việt Nam")
+    expect(safeMeta.description).toContain("file sao kê ngân hàng")
+    expect(safeMeta.description).not.toMatch(BANNED_PLAIN_LANGUAGE_REGEX)
     expect(safeMeta.description).not.toContain("dưới 60 giây")
     expect(safeMeta.description).not.toContain("15 ngân hàng")
-    expect(safeMeta.description).not.toContain("9 ngân hàng Việt Nam")
     expect(safeMeta.description).not.toMatch(/\b5 ngân hàng\b/)
     expect(safeMeta.alternates?.canonical).toBe("/gioi-thieu")
     expect(safeMeta.openGraph).toMatchObject({
@@ -68,15 +71,17 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
     const acbMeta = generateMetadata()
     expect(acbMeta.description).toContain("dưới 60 giây cho ngân hàng ACB")
     expect(acbMeta.description).not.toContain("15 ngân hàng")
+    expect(acbMeta.description).not.toMatch(BANNED_PLAIN_LANGUAGE_REGEX)
 
     // Full 15-bank rollout
     vi.stubEnv("TINGEE_ENABLED_BANKS", ALL_LINKABLE_TINGEE_BANK_BINS.join(","))
     const fullMeta = generateMetadata()
     expect(fullMeta.description).toContain("dưới 60 giây cho 15 ngân hàng")
-    expect(fullMeta.description).toContain("47 ngân hàng NAPAS")
+    expect(fullMeta.description).toContain("hầu hết ngân hàng Việt Nam")
+    expect(fullMeta.description).not.toMatch(BANNED_PLAIN_LANGUAGE_REGEX)
   })
 
-  it("covers zero-custody, 0% fee, Give & Back modes, 15 realtime banks, 9 statement templates, Decree 93, DOS Labs Vietnam, and editorial cross-links", () => {
+  it("covers zero-custody, 0% fee, Give & Back modes, 15 realtime banks, plain-Vietnamese bank & CSR copy, Decree 93, DOS Labs Vietnam, and editorial cross-links", () => {
     vi.stubEnv("TINGEE_CLIENT_ID", "client_prod")
     vi.stubEnv("TINGEE_SECRET_TOKEN", "secret_prod")
     vi.stubEnv("TINGEE_ENABLED_BANKS", ALL_LINKABLE_TINGEE_BANK_BINS.join(","))
@@ -84,20 +89,19 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
     const text = doc.body.textContent ?? ""
 
     expect(text).toContain("Give không giữ tiền")
-    expect(text).toContain("không giữ hộ tiền")
     expect(text).toContain("VietQR")
     expect(text).toContain("0% phí nền tảng")
     expect(text).toContain("Give — Từ thiện linh hoạt")
-    expect(text).toContain("Back — Dự án sáng tạo (Chỉ thu khi đạt đủ 100% mục tiêu)")
+    expect(text).toContain("Back — Dự án sáng tạo")
     expect(text).toContain("chỉ thu khi đạt đủ 100% mục tiêu")
     expect(text).toContain("chỉ phân tích tạm thời, không lưu ảnh trên máy chủ")
     expect(text).toContain("Nghị định 93/2021")
     expect(text).toContain("DOS Labs Vietnam")
-    expect(text).toContain("47 ngân hàng NAPAS")
+    expect(text).toContain("hầu hết ngân hàng Việt Nam")
+    expect(text).toContain("file sao kê ngân hàng")
+    expect(text).toContain("báo cáo minh bạch cho doanh nghiệp")
     expect(text).toContain("dưới 60 giây cho 15 ngân hàng")
     expect(text).toContain("đối soát chéo chống trùng")
-    expect(text).toContain("PDF gốc kỹ thuật số")
-    expect(text).toContain("9 mẫu sao kê")
     expect(text).not.toContain("Give chỉ tiếp nhận sao kê ngân hàng")
     expect(text).not.toMatch(/\b5 ngân hàng\b/)
     expect(text).not.toContain("5 mẫu sao kê")
@@ -157,15 +161,16 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
     expect(faqSection.querySelectorAll('[data-slot="accordion-trigger"]')).toHaveLength(ABOUT_FAQS.length)
   })
 
-  it("renders truthful Safe Mode, ACB-only (1 bank), and partial copy on /gioi-thieu (DOS/Give#886)", () => {
-    // Safe Mode: 47 NAPAS + 9 statement templates only; zero <60s or 15-bank claims
+  it("renders truthful Safe Mode, ACB-only (1 bank), and partial copy on /gioi-thieu without jargon (DOS/Give#886, #1084)", () => {
+    // Safe Mode: statement-only for most Vietnamese banks; zero <60s or 15-bank claims
     const safe = renderAboutPage()
     const safeText = safe.doc.body.textContent ?? ""
-    expect(safeText).toContain("47 ngân hàng NAPAS")
-    expect(safeText).toContain("9 mẫu sao kê chuyên biệt")
+    expect(safeText).toContain("hầu hết ngân hàng Việt Nam")
+    expect(safeText).toContain("file sao kê ngân hàng")
+    expect(safeText).not.toMatch(BANNED_PLAIN_LANGUAGE_REGEX)
     expect(safeText).not.toContain("dưới 60 giây")
     expect(safeText).not.toContain("15 ngân hàng")
-    expect(safe.doc.querySelector("#about-pillar-napas-info")?.textContent).not.toContain("dưới 60 giây")
+    expect(safe.doc.querySelector("#about-pillar-banks-info")?.textContent).not.toContain("dưới 60 giây")
     expect(safe.doc.querySelector("#about-supported-banks-info")?.textContent).not.toContain("dưới 60 giây")
 
     // ACB-only Prod default
@@ -175,16 +180,19 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
     const acbText = acb.doc.body.textContent ?? ""
     expect(acbText).toContain("dưới 60 giây cho ngân hàng ACB")
     expect(acbText).not.toContain("15 ngân hàng")
+    expect(acbText).not.toMatch(BANNED_PLAIN_LANGUAGE_REGEX)
     expect(acbText).not.toMatch(/tài khoản định danh|\bVA\b|ShinhanBank|Co-opBank|PGBank/)
 
     // Partial rollout (3 banks)
     vi.stubEnv("TINGEE_ENABLED_BANKS", "970416,970423,970432")
     const partial = renderAboutPage()
-    expect(partial.doc.body.textContent ?? "").toContain("dưới 60 giây cho 3 ngân hàng")
-    expect(partial.doc.body.textContent ?? "").not.toContain("15 ngân hàng")
+    const partialText = partial.doc.body.textContent ?? ""
+    expect(partialText).toContain("dưới 60 giây cho 3 ngân hàng")
+    expect(partialText).not.toContain("15 ngân hàng")
+    expect(partialText).not.toMatch(BANNED_PLAIN_LANGUAGE_REGEX)
   })
 
-  it("enforces DESIGN.md, canonical links, heading outline, unique IDs, and valid FAQPage JSON-LD", () => {
+  it("enforces plain-language guard, DESIGN.md, progressive disclosure InfoTips, canonical links, heading outline, unique IDs, and valid FAQPage JSON-LD", () => {
     vi.stubEnv("TINGEE_CLIENT_ID", "client_prod")
     vi.stubEnv("TINGEE_SECRET_TOKEN", "secret_prod")
     vi.stubEnv("TINGEE_ENABLED_BANKS", ALL_LINKABLE_TINGEE_BANK_BINS.join(","))
@@ -242,11 +250,16 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
     expect(toolsSection.querySelector('a[href="/kiem-tra-sao-ke"]')).not.toBeNull()
     expect(toolsSection.querySelector('a[href="/kiem-tra-ai"]')).not.toBeNull()
     expect(toolsSection.querySelector('a[href="/tao-chien-dich"]')).not.toBeNull()
-    expect(toolsSection.textContent).toContain("Trợ lý AI viết chiến dịch & Kiểm tra Nghị định 93 + DOSafe")
     expect(toolsSection.textContent).toContain("không tự ghi đè")
     expect(toolsSection.textContent).toContain("Nghị định 13")
+
+    // Progressive disclosure InfoTips on architecture pillars, mode cards, and tools (DESIGN.md Rule 4).
     for (const tipId of [
-      "#about-pillar-napas-info",
+      "#about-pillar-direct-info",
+      "#about-pillar-fee-info",
+      "#about-pillar-banks-info",
+      "#about-mode-give-info",
+      "#about-mode-back-info",
       "#about-supported-banks-info",
       "#about-tool-ai-checker-info",
       "#about-tool-ai-assistant-info",
@@ -258,6 +271,8 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
       expect(label.length).toBeGreaterThan(10)
       expect(label).not.toMatch(/^[?i]$/i)
     }
+
+    // Zero banned jargon across rendered HTML, visible body text, metadata, and JSON-LD.
     expect(html).not.toMatch(
       /zero-custody|append-only|all-or-nothing|webhook|HMAC-SHA512|sub-merchant|Master Merchant/i
     )
@@ -267,6 +282,7 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
       String(meta.description ?? ""),
       doc.querySelector('script[type="application/ld+json"]')?.textContent ?? "",
     ]) {
+      expect(copy).not.toMatch(BANNED_PLAIN_LANGUAGE_REGEX)
       expect(copy).not.toMatch(
         /zero-custody|append-only|all-or-nothing|webhook|HMAC-SHA512|sub-merchant|Master Merchant|\bRAM\b|\bBigInt\b/i
       )

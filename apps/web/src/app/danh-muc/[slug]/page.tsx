@@ -567,7 +567,7 @@ export default async function CategoryHubPage({
       </div>
 
       {hasFilter && (
-        <div className="mt-4 flex flex-wrap items-center gap-2 text-sm" data-active-filters>
+        <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-4 text-sm" data-active-filters>
           <span className="text-muted">Đang lọc:</span>
           {typeOption && (
             <TagLink

@@ -6,6 +6,7 @@ import { VerificationBadge } from "@/components/badges"
 import { MyAmbassadorLinksSection } from "@/components/me/MyAmbassadorLinksSection"
 import { ButtonLink } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
+import { BellIcon, FlagIcon, HeartIcon, LedgerIcon } from "@/components/ui/icons"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { listMyAmbassadorLinks, type MyAmbassadorLink } from "@/lib/ambassadors"
 import { siteOrigin } from "@/lib/auth/origin"
@@ -21,6 +22,33 @@ import { toggleMyAmbassadorLeaderboard, updateOrganizerPublicProfile } from "./a
 import { PublicProfileForm } from "./PublicProfileForm"
 
 export const metadata: Metadata = { title: "Hồ sơ người tổ chức", robots: { index: false } }
+
+const QUICK_ACTIONS = [
+  { href: "/quan-ly/chien-dich", label: "Chiến dịch của tôi", icon: FlagIcon },
+  { href: "/quan-ly/sao-ke", label: "Sao kê & giải ngân", icon: LedgerIcon },
+  { href: "/quan-ly/dong-gop", label: "Khoản ủng hộ", icon: HeartIcon },
+  { href: "/quan-ly/thong-bao", label: "Thông báo", icon: BellIcon },
+] as const
+
+function QuickActionsStrip() {
+  return (
+    <nav aria-label="Lối tắt quản lý" className="min-w-0">
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {QUICK_ACTIONS.map(({ href, label, icon: Icon }) => (
+          <li key={href} className="min-w-0">
+            <Link
+              href={href}
+              className="flex min-h-11 min-w-0 items-center gap-2 rounded-md bg-surface px-3 py-2 text-sm font-medium text-fg transition-colors duration-150 hover:bg-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Icon width={16} height={16} className="shrink-0 text-primary" />
+              <span className="min-w-0 break-words">{label}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
+}
 
 export default async function MyProfilePage() {
   const session = await requireSession("/quan-ly")
@@ -50,6 +78,7 @@ export default async function MyProfilePage() {
         <PageHeader title="Hồ sơ người tổ chức">
           Thiết lập trang công khai để người ủng hộ tìm hiểu về bạn và các chiến dịch bạn tổ chức.
         </PageHeader>
+        <QuickActionsStrip />
         <EmptyState
           level={2}
           title="Bạn chưa có hồ sơ người tổ chức."
@@ -84,6 +113,8 @@ export default async function MyProfilePage() {
         Đường dẫn hồ sơ và phần giới thiệu hiển thị công khai trên trang người tổ chức của bạn.
       </PageHeader>
 
+      <QuickActionsStrip />
+
       <section aria-labelledby="public-profile-heading" className="max-w-160">
         <h2 id="public-profile-heading" className="text-h2">
           Trang hồ sơ công khai
@@ -116,9 +147,9 @@ export default async function MyProfilePage() {
           </div>
         </dl>
         <p className="mt-4 text-sm text-muted">
-          Cần cập nhật tên hiển thị, tên pháp lý, tư cách hoặc số điện thoại?{" "}
+          Cần đổi tên hiển thị, tên pháp lý, tư cách gây quỹ hoặc số điện thoại?{" "}
           <Link href="/tao-chien-dich" className="link">
-            Chỉnh sửa tại Tạo chiến dịch
+            Cập nhật thông tin xác minh
           </Link>
           .
         </p>

@@ -354,4 +354,85 @@ describe("computeUnmatchedNextStep (DOS/Give#1073)", () => {
     expect(step.primary.href).toBe(`/quan-ly/chien-dich/${CAMPAIGN_ID}/giai-ngan`)
     expect(step.secondary?.href).toBe(`/quan-ly/chien-dich/${CAMPAIGN_ID}`)
   })
+
+  it("routes to blocked manual_pending instead of returned_review when all returned rows are simultaneously matchBlocked (DOS/Give#1083)", () => {
+    // 1. All unmatched rows are both returned and blocked (inferred even without blockedReturnedCount)
+    const allBlockedReturned = computeUnmatchedNextStep({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: CAMPAIGN_SLUG,
+      isPublic: true,
+      health: makeHealth({
+        unmatchedCount: 2,
+        unmatchedAmountVnd: 500_000,
+        returnedCount: 2,
+        returnedAmountVnd: 500_000,
+        blockedCount: 2,
+      }),
+      batchEligibleCount: 0,
+    })
+    expect(allBlockedReturned.kind).toBe("manual_pending")
+    expect(allBlockedReturned.badgeLabel).toBe("Bị chặn khớp")
+    expect(allBlockedReturned.detail).toContain("liên hệ Give hỗ trợ")
+    expect(allBlockedReturned.note).toContain("2 khoản giải trình bị đưa về")
+
+    // 2. Mixed queue: only returned row is blocked while other unmatched rows remain actionable
+    const mixedBlockedReturned = computeUnmatchedNextStep({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: CAMPAIGN_SLUG,
+      isPublic: true,
+      health: makeHealth({
+        unmatchedCount: 3,
+        unmatchedAmountVnd: 900_000,
+        returnedCount: 1,
+        returnedAmountVnd: 200_000,
+        blockedCount: 1,
+      }),
+      batchEligibleCount: 0,
+      blockedReturnedCount: 1,
+    })
+    expect(mixedBlockedReturned.kind).toBe("manual_pending")
+    expect(mixedBlockedReturned.badgeLabel).toBe("Chờ khớp thủ công")
+    expect(mixedBlockedReturned.note).toContain("1 khoản bị chặn khớp (gồm 1 khoản giải trình bị đưa về)")
+
+    // 3. batch_ready when all returned rows are blocked suppresses misleading "cần khớp lại" secondary CTA
+    const batchWithBlockedReturned = computeUnmatchedNextStep({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: CAMPAIGN_SLUG,
+      isPublic: true,
+      health: makeHealth({
+        unmatchedCount: 3,
+        unmatchedAmountVnd: 900_000,
+        returnedCount: 1,
+        returnedAmountVnd: 200_000,
+        blockedCount: 1,
+      }),
+      batchEligibleCount: 2,
+      batchEligibleAmountVnd: 700_000n,
+      blockedReturnedCount: 1,
+    })
+    expect(batchWithBlockedReturned.kind).toBe("batch_ready")
+    expect(batchWithBlockedReturned.secondary).toBeUndefined()
+    expect(batchWithBlockedReturned.note).not.toContain("cần khớp lại")
+    expect(batchWithBlockedReturned.note).toContain("1 khoản bị chặn khớp (gồm 1 khoản giải trình bị đưa về)")
+
+    // 4. Partial overlap: 2 returned rows where 1 is blocked and 1 is actionable
+    const partialBlockedReturned = computeUnmatchedNextStep({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: CAMPAIGN_SLUG,
+      isPublic: true,
+      health: makeHealth({
+        unmatchedCount: 3,
+        unmatchedAmountVnd: 900_000,
+        returnedCount: 2,
+        returnedAmountVnd: 600_000,
+        blockedCount: 1,
+      }),
+      batchEligibleCount: 0,
+      blockedReturnedCount: 1,
+    })
+    expect(partialBlockedReturned.kind).toBe("returned_review")
+    expect(partialBlockedReturned.title).toContain("Khớp lại 1 khoản giải trình bị đưa về")
+    expect(partialBlockedReturned.detail).toContain("Có 1 khoản từng được giải trình nhầm")
+    expect(partialBlockedReturned.note).toContain("1 khoản bị chặn khớp (gồm 1 khoản giải trình bị đưa về)")
+  })
 })

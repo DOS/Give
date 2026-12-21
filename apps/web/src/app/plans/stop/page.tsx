@@ -57,29 +57,41 @@ function forCampaign(status: TokenStatus | null): string {
 
 function StopForm({ token, label }: { token: string; label: string }) {
   return (
-    <form method="post" action="/api/plans/stop">
+    <form method="post" action="/api/plans/stop" className="w-full sm:w-auto">
       <input type="hidden" name={STOP_TOKEN_PARAM} value={token} />
-      <Button type="submit">{label}</Button>
+      <Button type="submit" className="w-full sm:w-auto">
+        {label}
+      </Button>
     </form>
   )
 }
 
-const contributionsLink = <ButtonLink href="/quan-ly/dong-gop">Mở trang Ủng hộ của tôi</ButtonLink>
+const managePlansActions = (
+  <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:justify-center">
+    <ButtonLink href="/quan-ly/dong-gop" variant="secondary" className="w-full sm:w-auto">
+      Ủng hộ của tôi
+    </ButtonLink>
+    <ButtonLink href="/quan-ly/dinh-ky" className="w-full sm:w-auto">
+      Quản lý ủng hộ hằng tháng
+    </ButtonLink>
+  </div>
+)
 
 function Invalid() {
   return (
-    <EmptyState level={1} title="Đường dẫn không hợp lệ" action={contributionsLink}>
-      Hãy mở lại đường dẫn &ldquo;Dừng ủng hộ hằng tháng&rdquo; trong email nhắc mới nhất của Give, hoặc đăng nhập và
-      dừng kế hoạch ở trang Ủng hộ của tôi.
+    <EmptyState level={1} title="Đường dẫn không hợp lệ" action={managePlansActions}>
+      Hãy mở lại đường dẫn &ldquo;Dừng ủng hộ hằng tháng&rdquo; trong email nhắc mới nhất của Give, hoặc đăng nhập để
+      dừng kế hoạch ở trang Ủng hộ hằng tháng. Give chỉ gửi lời nhắc và không bao giờ tự động thu tiền từ tài khoản của
+      bạn.
     </EmptyState>
   )
 }
 
 function Expired() {
   return (
-    <EmptyState level={1} title="Đường dẫn đã hết hạn" action={contributionsLink}>
-      Đường dẫn dừng trong email chỉ dùng được trong 60 ngày. Hãy đăng nhập Give và dừng kế hoạch ở trang Ủng hộ của
-      tôi.
+    <EmptyState level={1} title="Đường dẫn đã hết hạn" action={managePlansActions}>
+      Đường dẫn dừng trong email có hiệu lực trong 60 ngày. Bạn có thể đăng nhập để dừng kế hoạch bất cứ lúc nào ở trang
+      Ủng hộ hằng tháng; Give chỉ gửi lời nhắc và không bao giờ tự động thu tiền từ tài khoản của bạn.
     </EmptyState>
   )
 }
@@ -102,8 +114,20 @@ export default async function PlanStopPage({
 
   if (result === "error") {
     return (
-      <EmptyState level={1} title="Chưa dừng được" action={<StopForm token={token} label="Thử lại" />}>
-        Give tạm thời chưa xử lý được yêu cầu. Hãy thử lại sau ít phút.
+      <EmptyState
+        level={1}
+        title="Chưa dừng được"
+        action={
+          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:justify-center">
+            <ButtonLink href="/quan-ly/dinh-ky" variant="secondary" className="w-full sm:w-auto">
+              Quản lý ủng hộ hằng tháng
+            </ButtonLink>
+            <StopForm token={token} label="Thử lại" />
+          </div>
+        }
+      >
+        Give tạm thời chưa xử lý được yêu cầu. Hãy thử lại sau ít phút, hoặc đăng nhập để dừng kế hoạch tại trang Ủng hộ
+        hằng tháng.
       </EmptyState>
     )
   }
@@ -113,13 +137,9 @@ export default async function PlanStopPage({
   // ?result=done never claims a plan stopped.
   if (result === "done" && status?.state === "stopped") {
     return (
-      <EmptyState
-        level={1}
-        title="Đã dừng ủng hộ hằng tháng"
-        action={<ButtonLink href="/chien-dich">Khám phá chiến dịch</ButtonLink>}
-      >
-        Give sẽ không tạo mã ủng hộ mới và không nhắc bạn cho kế hoạch này nữa. Nếu bạn đã lưu mẫu chuyển tiền trong app
-        ngân hàng, hãy xóa mẫu đó.
+      <EmptyState level={1} title="Đã dừng ủng hộ hằng tháng" action={managePlansActions}>
+        Give sẽ không tạo mã ủng hộ mới và không nhắc bạn cho kế hoạch này nữa. Các khoản bạn đã ủng hộ vẫn giữ nguyên;
+        nếu bạn đã lưu mẫu chuyển tiền trong app ngân hàng, hãy xóa mẫu đó.
       </EmptyState>
     )
   }
@@ -131,14 +151,24 @@ export default async function PlanStopPage({
         level={1}
         title="Kế hoạch đã dừng"
         action={
-          status.campaign_slug ? (
-            <ButtonLink href={`/chien-dich/${status.campaign_slug}`}>Xem trang chiến dịch</ButtonLink>
-          ) : (
-            <ButtonLink href="/chien-dich">Khám phá chiến dịch</ButtonLink>
-          )
+          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:justify-center">
+            <ButtonLink href="/quan-ly/dinh-ky" variant="secondary" className="w-full sm:w-auto">
+              Quản lý ủng hộ hằng tháng
+            </ButtonLink>
+            {status.campaign_slug ? (
+              <ButtonLink href={`/chien-dich/${status.campaign_slug}`} className="w-full sm:w-auto">
+                Xem trang chiến dịch
+              </ButtonLink>
+            ) : (
+              <ButtonLink href="/chien-dich" className="w-full sm:w-auto">
+                Khám phá chiến dịch
+              </ButtonLink>
+            )}
+          </div>
         }
       >
-        Kế hoạch ủng hộ hằng tháng{forCampaign(status)} đã dừng. Give không tạo mã mới và không nhắc bạn nữa.
+        Kế hoạch ủng hộ hằng tháng{forCampaign(status)} đã dừng. Give không tạo mã mới, không nhắc bạn và không bao giờ
+        tự động thu tiền từ tài khoản của bạn.
       </EmptyState>
     )
   }
@@ -147,12 +177,20 @@ export default async function PlanStopPage({
     <EmptyState
       level={1}
       title="Dừng ủng hộ hằng tháng?"
-      action={<StopForm token={token} label="Dừng ủng hộ hằng tháng" />}
+      action={
+        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:justify-center">
+          <ButtonLink href="/quan-ly/dinh-ky" variant="secondary" className="w-full sm:w-auto">
+            Quản lý ủng hộ hằng tháng
+          </ButtonLink>
+          <StopForm token={token} label="Dừng ủng hộ hằng tháng" />
+        </div>
+      }
     >
       {status?.amount
-        ? `Bạn đang ủng hộ ${formatVnd(status.amount)} mỗi tháng${forCampaign(status)}.`
-        : `Bạn đang ủng hộ hằng tháng${forCampaign(status)}.`}{" "}
-      Sau khi dừng, Give không tạo mã ủng hộ mới và không nhắc bạn nữa; các khoản bạn đã ủng hộ vẫn giữ nguyên.
+        ? `Bạn đang nhận lời nhắc ủng hộ ${formatVnd(status.amount)} mỗi tháng${forCampaign(status)}.`
+        : `Bạn đang nhận lời nhắc ủng hộ hằng tháng${forCampaign(status)}.`}{" "}
+      Give chỉ gửi lời nhắc và không bao giờ tự động thu tiền. Sau khi dừng, Give không tạo mã ủng hộ mới và không nhắc
+      bạn nữa; các khoản bạn đã ủng hộ vẫn giữ nguyên.
     </EmptyState>
   )
 }

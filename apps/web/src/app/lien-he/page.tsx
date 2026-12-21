@@ -45,6 +45,46 @@ const SUPPORT_EMAIL_HREF = `${GIVE_CONTACT_HREF}?subject=${encodeURIComponent("[
 const PRESS_EMAIL_HREF = `${GIVE_CONTACT_HREF}?subject=${encodeURIComponent("[BÁO CHÍ & TRUYỀN THÔNG] Liên hệ Give.vn")}`
 const ABUSE_REPORT_HREF = `${GIVE_CONTACT_HREF}?subject=${encodeURIComponent("[BÁO CÁO VI PHẠM] Báo cáo dấu hiệu gian lận trên Give.vn")}`
 
+interface QuickIntentItem {
+  readonly id: string
+  readonly href: string
+  readonly title: string
+  readonly summary: string
+  readonly actionLabel: string
+  readonly tone: "primary" | "danger"
+  readonly icon: ReactNode
+}
+
+const QUICK_INTENTS: readonly QuickIntentItem[] = [
+  {
+    id: "intent-donor",
+    href: "#ho-tro-nguoi-ung-ho",
+    title: "Người ủng hộ",
+    summary: "Tra cứu chuyển khoản, quên mã đối chiếu GV… hoặc tự kiểm tra sao kê.",
+    actionLabel: "Xem kênh hỗ trợ →",
+    tone: "primary",
+    icon: <HeartIcon width={20} height={20} />,
+  },
+  {
+    id: "intent-organizer",
+    href: "#tu-van-to-chuc",
+    title: "Tổ chức gây quỹ",
+    summary: "Xác minh tài khoản riêng, mở chiến dịch 0% phí và hồ sơ Nghị định 93.",
+    actionLabel: "Xem hướng dẫn & đăng ký →",
+    tone: "primary",
+    icon: <UsersIcon width={20} height={20} />,
+  },
+  {
+    id: "intent-urgent",
+    href: "#bao-cao-vi-pham",
+    title: "Báo cáo khẩn cấp",
+    summary: "Phản ánh dấu hiệu giả mạo, sai lệch sao kê hoặc sử dụng sai mục đích.",
+    actionLabel: "Báo cáo ngay →",
+    tone: "danger",
+    icon: <ShieldIcon width={20} height={20} />,
+  },
+] as const
+
 export const CONTACT_FAQS: readonly PartnerFaqItem[] = [
   {
     id: "contact-official-email",
@@ -70,12 +110,13 @@ export const CONTACT_FAQS: readonly PartnerFaqItem[] = [
 ] as const
 
 /**
- * Canonical Vietnamese Contact & Support Hub (`/lien-he`, DOS/Give#544).
+ * Canonical Vietnamese Contact & Support Hub (`/lien-he`, DOS/Give#544, UX Wave 6A DOS/Give#1084).
  *
  * Strictly adheres to DESIGN.md:
  * - Single `container-page`, vertical rhythm 64px phone / 96px desktop.
  * - Uses `GIVE_CONTACT_EMAIL` / `GIVE_CONTACT_HREF` from `@/lib/contact` everywhere.
  * - Semantic tokens only, zero raw palette classes, zero nested bordered cards.
+ * - Scannable 3-intent routing strip above channel details, mobile-first at 390px.
  * - Max 1 primary CTA per visual region, `min-h-11` interactive targets, sequential headings.
  * - `FAQPage` JSON-LD serialized via `safeJsonLd`.
  */
@@ -92,12 +133,11 @@ export default function ContactPage() {
             <Badge tone="brand" icon={<MessageIcon width={14} height={14} />}>
               Liên hệ chính thức · Give.vn
             </Badge>
-            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">
+            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight text-balance sm:text-h1">
               Liên hệ &amp; Hỗ trợ đội ngũ Give
             </h1>
             <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
-              Cần hỗ trợ tra cứu giao dịch ủng hộ, tư vấn mở chiến dịch 0% phí nền tảng, kết nối tài trợ đối ứng CSR 1:1
-              hoặc báo cáo dấu hiệu vi phạm? Chọn đúng kênh bên dưới hoặc gửi trực tiếp tới{" "}
+              Chọn đúng nhu cầu bên dưới để đi thẳng tới kênh phù hợp, hoặc gửi email trực tiếp tới{" "}
               <strong className="font-semibold text-fg">{GIVE_CONTACT_EMAIL}</strong>.
             </p>
             <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2">
@@ -116,24 +156,68 @@ export default function ContactPage() {
       </section>
 
       <section
+        id="chon-nhanh-nhu-cau"
+        aria-labelledby="chon-nhanh-nhu-cau-heading"
+        className="container-page scroll-mt-24 pt-12 lg:pt-16"
+      >
+        <h2 id="chon-nhanh-nhu-cau-heading" className="text-h2 text-balance">
+          Bạn đang cần hỗ trợ điều gì?
+        </h2>
+        <nav aria-label="Lối tắt theo nhu cầu hỗ trợ" className="mt-6">
+          <ul className="grid gap-4 md:grid-cols-3 md:gap-6">
+            {QUICK_INTENTS.map((intent) => (
+              <li key={intent.id} className="min-w-0">
+                <a
+                  href={intent.href}
+                  className="group flex h-full min-h-11 flex-col rounded-md border border-border bg-raised p-4 transition-[border-color,box-shadow] duration-150 hover:border-primary hover:shadow-card-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none sm:p-6"
+                >
+                  <span
+                    className={
+                      intent.tone === "danger"
+                        ? "inline-flex size-10 items-center justify-center rounded bg-danger-soft text-danger"
+                        : "inline-flex size-10 items-center justify-center rounded bg-primary-soft text-primary"
+                    }
+                  >
+                    {intent.icon}
+                  </span>
+                  <h3 className="mt-4 text-h3 text-fg">{intent.title}</h3>
+                  <p className="mt-2 text-sm text-muted">{intent.summary}</p>
+                  <span
+                    className={
+                      intent.tone === "danger"
+                        ? "mt-auto pt-4 text-sm font-semibold text-danger group-hover:underline"
+                        : "mt-auto pt-4 text-sm font-semibold text-primary group-hover:underline"
+                    }
+                  >
+                    {intent.actionLabel}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </section>
+
+      <section
         id="kenh-lien-he"
         aria-labelledby="kenh-lien-he-heading"
         className="container-page scroll-mt-24 pt-16 lg:pt-24"
       >
-        <h2 id="kenh-lien-he-heading" className="text-h2">
+        <h2 id="kenh-lien-he-heading" className="text-h2 text-balance">
           Các kênh hỗ trợ và hợp tác
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Mọi trao đổi chính thức của Give.vn được tiếp nhận tập trung qua địa chỉ{" "}
-          <strong className="font-semibold text-fg">{GIVE_CONTACT_EMAIL}</strong> và các biểu mẫu chuyên biệt để bảo đảm
-          phản hồi nhanh, không thất lạc thông tin.
+          Mọi trao đổi chính thức của Give.vn được tiếp nhận tập trung qua{" "}
+          <strong className="font-semibold text-fg">{GIVE_CONTACT_EMAIL}</strong> và các biểu mẫu chuyên biệt để phản
+          hồi nhanh, không thất lạc thông tin.
         </p>
 
         <ul className="mt-6 grid gap-6 md:grid-cols-2">
           <ChannelPanel
+            id="ho-tro-nguoi-ung-ho"
             icon={<HeartIcon width={24} height={24} />}
             title="Hỗ trợ người ủng hộ"
-            description="Giải đáp về mã VietQR, trường hợp quên ghi mã đối chiếu GV…, chế độ ủng hộ ẩn danh hoặc cách tự kiểm tra sao kê chiến dịch."
+            description="Giải đáp về mã VietQR, trường hợp quên ghi mã đối chiếu GV…, ủng hộ ẩn danh hoặc cách tự kiểm tra sao kê chiến dịch."
             action={
               <a href={SUPPORT_EMAIL_HREF} className="inline-flex min-h-11 items-center link">
                 Gửi yêu cầu hỗ trợ người ủng hộ →
@@ -142,9 +226,10 @@ export default function ContactPage() {
           />
 
           <ChannelPanel
+            id="tu-van-to-chuc"
             icon={<UsersIcon width={24} height={24} />}
             title="Tư vấn Tổ chức & CLB mở chiến dịch"
-            description="Đồng hành xác minh pháp nhân/người đại diện, thiết lập tài khoản nhận tiền riêng, nhập sao kê 9 ngân hàng và lập Hồ sơ Nghị định 93/2021."
+            description="Đồng hành xác minh tổ chức, thiết lập tài khoản nhận tiền riêng, tải file sao kê cho hầu hết ngân hàng Việt Nam và lập Hồ sơ Nghị định 93/2021."
             action={
               <Link href="/don-vi-to-chuc" className="inline-flex min-h-11 items-center link">
                 Xem trang dành cho Tổ chức &amp; Nhà vận động →
@@ -153,9 +238,10 @@ export default function ContactPage() {
           />
 
           <ChannelPanel
+            id="hop-tac-doanh-nghiep"
             icon={<SparkIcon width={24} height={24} />}
             title="Hợp tác tài trợ đối ứng CSR doanh nghiệp"
-            description="Thiết kế chiến dịch tài trợ đối ứng 1:1 không qua trung gian giữ tiền, theo dõi tiến độ sao kê trực tiếp và xuất chứng từ CSV/PDF cho kiểm toán ESG."
+            description="Thiết kế chiến dịch tài trợ đối ứng 1:1 không qua trung gian giữ tiền, theo dõi sao kê trực tiếp và xuất báo cáo minh bạch cho doanh nghiệp."
             action={
               <Link href="/doanh-nghiep" className="inline-flex min-h-11 items-center link">
                 Xem giải pháp CSR 1:1 cho Doanh nghiệp →
@@ -164,6 +250,7 @@ export default function ContactPage() {
           />
 
           <ChannelPanel
+            id="bao-chi-truyen-thong"
             icon={<MessageIcon width={24} height={24} />}
             title="Báo chí, Truyền thông & Đối tác công nghệ"
             description="Liên hệ phỏng vấn, trích dẫn số liệu minh bạch công khai, hợp tác truyền thông cộng đồng hoặc trao đổi kỹ thuật với DOS Labs Vietnam."
@@ -181,29 +268,25 @@ export default function ContactPage() {
         aria-labelledby="bao-cao-vi-pham-heading"
         className="container-page scroll-mt-24 pt-16 lg:pt-24"
       >
-        <h2 id="bao-cao-vi-pham-heading" className="text-h2">
+        <h2 id="bao-cao-vi-pham-heading" className="text-h2 text-balance">
           Kênh báo cáo dấu hiệu gian lận &amp; vi phạm khẩn cấp
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Nếu bạn phát hiện chiến dịch có dấu hiệu giả mạo danh tính, chỉnh sửa sao kê, sử dụng sai mục đích gây quỹ
-          hoặc xâm phạm quyền lợi người ủng hộ, hãy báo ngay cho đội ngũ Give.vn.
+          Phát hiện chiến dịch giả mạo, sai lệch sao kê hoặc sử dụng sai mục đích? Báo ngay để đội ngũ ưu tiên kiểm tra
+          trong ngày.
         </p>
 
         <Callout tone="danger" title="Ưu tiên xử lý với tiêu đề [BÁO CÁO VI PHẠM]" className="mt-6 max-w-[68ch]">
           <p className="text-sm text-fg">
-            Gửi email tới <strong className="font-semibold">{GIVE_CONTACT_EMAIL}</strong> với tiêu đề bắt đầu bằng{" "}
-            <strong className="font-semibold">[BÁO CÁO VI PHẠM]</strong> và kèm tối đa các thông tin sau để đội ngũ kiểm
-            tra ngay:
+            Gửi email tới <strong className="font-semibold">{GIVE_CONTACT_EMAIL}</strong> kèm 3 thông tin ngắn gọn:
           </p>
-          <ul className="list-disc space-y-2 pl-6 text-sm text-fg">
-            <li>Đường dẫn (link) đầy đủ của chiến dịch hoặc trang hồ sơ người tổ chức bị phản ánh.</li>
-            <li>Mô tả cụ thể dấu hiệu gian lận hoặc nội dung vi phạm mà bạn phát hiện.</li>
-            <li>
-              Bằng chứng đi kèm (ảnh chụp màn hình, sao kê đối chứng, thông báo từ cơ quan/tổ chức liên quan nếu có).
-            </li>
-          </ul>
+          <ol className="list-decimal space-y-2 pl-6 text-sm text-fg">
+            <li>Link chiến dịch hoặc trang hồ sơ người tổ chức bị phản ánh.</li>
+            <li>Dấu hiệu giả mạo hoặc vi phạm bạn phát hiện.</li>
+            <li>Ảnh chụp màn hình hoặc sao kê đối chứng (nếu có).</li>
+          </ol>
           <p className="text-sm text-muted">
-            Danh tính và thông tin liên hệ của người báo cáo được Give.vn bảo mật theo{" "}
+            Danh tính người báo cáo được bảo mật theo{" "}
             <Link href="/bao-mat" className="link">
               Chính sách bảo mật
             </Link>
@@ -222,12 +305,11 @@ export default function ContactPage() {
         aria-labelledby="dang-ky-nhanh-heading"
         className="container-page scroll-mt-24 pt-16 lg:pt-24"
       >
-        <h2 id="dang-ky-nhanh-heading" className="text-h2">
+        <h2 id="dang-ky-nhanh-heading" className="text-h2 text-balance">
           Gửi đăng ký đồng hành trực tuyến ngay
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Chọn đúng biểu mẫu theo vai trò để đội ngũ Give.vn tiếp nhận đầy đủ thông tin và chủ động liên hệ lại trong
-          vòng 2 ngày làm việc.
+          Chọn biểu mẫu theo vai trò để đội ngũ Give.vn chủ động liên hệ lại trong vòng 2 ngày làm việc.
         </p>
 
         <div className="mt-6 grid gap-6 md:grid-cols-2">
@@ -237,8 +319,8 @@ export default function ContactPage() {
             </span>
             <h3 className="mt-4 text-h3">Tổ chức thiện nguyện, CLB &amp; Nhà vận động</h3>
             <p className="mt-2 max-w-[68ch] text-muted">
-              Đăng ký gói đồng hành xác minh 0% phí nền tảng, hướng dẫn tách bạch tài khoản nhận tiền và thiết lập mẫu
-              nhập sao kê tự động.
+              Đăng ký đồng hành xác minh 0% phí nền tảng, hướng dẫn tách bạch tài khoản nhận tiền và tải file sao kê
+              công khai.
             </p>
             <div className="mt-4">
               <Link href="/don-vi-to-chuc#dang-ky" className="inline-flex min-h-11 items-center link">
@@ -253,8 +335,8 @@ export default function ContactPage() {
             </span>
             <h3 className="mt-4 text-h3">Doanh nghiệp &amp; Quỹ CSR</h3>
             <p className="mt-2 max-w-[68ch] text-muted">
-              Đăng ký chương trình thí điểm tài trợ đối ứng 1:1 cùng các chiến dịch đã xác minh trên Give.vn, triển khai
-              trong 5–7 ngày làm việc.
+              Đăng ký thí điểm tài trợ đối ứng 1:1 cùng các chiến dịch đã xác minh trên Give.vn, triển khai trong 5–7
+              ngày làm việc.
             </p>
             <div className="mt-4">
               <Link href="/doanh-nghiep#dang-ky" className="inline-flex min-h-11 items-center link">
@@ -299,18 +381,20 @@ export default function ContactPage() {
 }
 
 function ChannelPanel({
+  id,
   icon,
   title,
   description,
   action,
 }: {
+  id: string
   icon: ReactNode
   title: string
   description: string
   action: ReactNode
 }) {
   return (
-    <li className="min-w-0 rounded-md bg-surface p-6">
+    <li id={id} className="min-w-0 scroll-mt-24 rounded-md bg-surface p-6">
       <span className="inline-flex size-11 items-center justify-center rounded bg-primary-soft text-primary">
         {icon}
       </span>

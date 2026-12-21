@@ -505,4 +505,81 @@ describe("UnmatchedWorkbenchCard (DOS/Give#688)", () => {
     expect(card.querySelector('select[name="contribution_id"]')).not.toBeNull()
     expect(card.querySelector('input[name="reference_code"]')).not.toBeNull()
   })
+
+  it("preserves manual ActionForm error state and DOM identity across suggestion dismiss and restore (DOS/Give#1083)", async () => {
+    const originalConfirm = window.confirm
+    const confirmSpy = vi.fn(() => true)
+    window.confirm = confirmSpy
+    const actionSpy = vi.fn(async (): Promise<ActionResult> => {
+      return { ok: false, message: "Mã ủng hộ không tồn tại trong chiến dịch này." }
+    })
+
+    try {
+      act(() => {
+        root.render(
+          createElement(
+            "ul",
+            null,
+            createElement(UnmatchedWorkbenchCard, {
+              tx: makeTx(),
+              candidates: [makeCandidate()],
+              smartItem: makeSmartItem(),
+              action: actionSpy,
+            })
+          )
+        )
+      })
+
+      const card = container.querySelector<HTMLLIElement>(`li[data-unmatched-tx="${TX_ID}"]`)!
+      const formBefore = card.querySelector<HTMLFormElement>("form")!
+      expect(formBefore).not.toBeNull()
+
+      // Expand the collapsed manual fallback <details> and submit a failing manual match
+      const details = card.querySelector<HTMLDetailsElement>('details[data-manual-fallback-disclosure="true"]')!
+      act(() => {
+        details.open = true
+        details.dispatchEvent(new Event("toggle"))
+      })
+
+      const submitBtn = formBefore.querySelector<HTMLButtonElement>('button[type="submit"]')!
+      await act(async () => {
+        submitBtn.click()
+      })
+      await flushAsync()
+
+      expect(confirmSpy).toHaveBeenCalledTimes(1)
+      expect(actionSpy).toHaveBeenCalledTimes(1)
+      expect(normalizedText(formBefore.querySelector('[role="alert"]')!)).toContain(
+        "Mã ủng hộ không tồn tại trong chiến dịch này."
+      )
+
+      // Dismiss the high-confidence suggestion -> same <form> stays mounted and error message survives
+      const dismissBtn = card.querySelector<HTMLButtonElement>('button[aria-label="Ẩn gợi ý GVA7K3M9P"]')!
+      act(() => {
+        dismissBtn.click()
+      })
+      expect(card.querySelector('details[data-manual-fallback-disclosure="true"]')).toBeNull()
+      const formAfterDismiss = card.querySelector<HTMLFormElement>("form")!
+      expect(formAfterDismiss).toBe(formBefore)
+      expect(normalizedText(formAfterDismiss.querySelector('[role="alert"]')!)).toContain(
+        "Mã ủng hộ không tồn tại trong chiến dịch này."
+      )
+
+      // Restore the suggestion -> same <form> stays mounted and error message still survives
+      const restoreBtn = Array.from(card.querySelectorAll("button")).find((b) =>
+        b.textContent?.includes("Khôi phục gợi ý đã ẩn (1)")
+      )!
+      act(() => {
+        restoreBtn.click()
+      })
+      expect(card.querySelector('details[data-manual-fallback-disclosure="true"]')).not.toBeNull()
+      const formAfterRestore = card.querySelector<HTMLFormElement>("form")!
+      expect(formAfterRestore).toBe(formBefore)
+      expect(normalizedText(formAfterRestore.querySelector('[role="alert"]')!)).toContain(
+        "Mã ủng hộ không tồn tại trong chiến dịch này."
+      )
+    } finally {
+      window.confirm = originalConfirm
+    }
+  })
 })

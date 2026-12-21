@@ -83,6 +83,11 @@ describe("MyProfilePage (/quan-ly, DOS/Give#251)", () => {
     expect(html).toContain('data-section="profile"')
     expect(html).toContain("Bạn chưa có hồ sơ người tổ chức.")
     expect(html).toContain('href="/tao-chien-dich"')
+    expect(html).toContain('aria-label="Lối tắt quản lý"')
+    expect(html).toContain('href="/quan-ly/chien-dich"')
+    expect(html).toContain('href="/quan-ly/sao-ke"')
+    expect(html).toContain('href="/quan-ly/dong-gop"')
+    expect(html).toContain('href="/quan-ly/thong-bao"')
     expect(html).not.toContain('name="handle"')
   })
 
@@ -102,7 +107,15 @@ describe("MyProfilePage (/quan-ly, DOS/Give#251)", () => {
     expect(doc.querySelector('textarea[name="bio"]')?.textContent).toBe("Xây trường học cho trẻ em vùng cao.")
     expect(html).toContain("không làm mất trạng thái xác minh")
     expect(html).toContain("Quỹ Bản Mây")
-    expect(doc.querySelector('a[href="/tao-chien-dich"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/tao-chien-dich"]')?.textContent).toBe("Cập nhật thông tin xác minh")
+    expect(html).not.toContain("Chỉnh sửa tại Tạo chiến dịch")
+
+    const quickNav = doc.querySelector('nav[aria-label="Lối tắt quản lý"]')
+    expect(quickNav).not.toBeNull()
+    expect(quickNav?.querySelector('a[href="/quan-ly/chien-dich"]')?.textContent).toContain("Chiến dịch của tôi")
+    expect(quickNav?.querySelector('a[href="/quan-ly/sao-ke"]')?.textContent).toContain("Sao kê & giải ngân")
+    expect(quickNav?.querySelector('a[href="/quan-ly/dong-gop"]')?.textContent).toContain("Khoản ủng hộ")
+    expect(quickNav?.querySelector('a[href="/quan-ly/thong-bao"]')?.textContent).toContain("Thông báo")
   })
 
   it("omits the public profile link when the organizer has not set a handle yet", async () => {

@@ -93,14 +93,11 @@ export default async function MyBackerPledgesPage({
         actions={
           <a href={exportHref} download={exportFilename} className={buttonClass({ variant: "secondary", size: "sm" })}>
             <DownloadIcon aria-hidden />
-            <span>{isFiltered ? "Tải CSV đang lọc" : "Tải CSV danh mục"}</span>
+            <span>{isFiltered ? "Tải danh sách đang lọc (CSV)" : "Tải danh sách cam kết (CSV)"}</span>
           </a>
         }
       >
-        <p>
-          Theo dõi toàn bộ cam kết dự án sáng tạo, hạn thanh toán VietQR, khảo sát nhận quà đang mở và tiến độ giao quà
-          từ người tạo dự án tại một nơi duy nhất.
-        </p>
+        <p>Xem nhanh các cam kết cần chuyển khoản VietQR, khảo sát nhận quà đang mở và tiến độ giao quà của bạn.</p>
       </PageHeader>
 
       {hub.isTruncated && (
@@ -129,7 +126,7 @@ export default async function MyBackerPledgesPage({
           <section aria-labelledby="pledges-summary-heading" className="min-w-0 space-y-4 card p-4 sm:p-6">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 id="pledges-summary-heading" className="text-h3 text-fg">
-                Tổng quan danh mục cam kết
+                Tổng quan cam kết của bạn
               </h2>
               <p className="text-sm text-muted tabular-nums">
                 {COUNT.format(summary.totalPledgesCount)} cam kết hiện hành
@@ -146,7 +143,7 @@ export default async function MyBackerPledgesPage({
                   {COUNT.format(summary.paidPledgesCount)} cam kết đã thanh toán khớp sao kê
                 </dd>
                 {summary.nonVndPaidCount > 0 && (
-                  <dd className="mt-1 text-xs text-muted">
+                  <dd className="mt-1 text-sm text-muted">
                     Chưa cộng {COUNT.format(summary.nonVndPaidCount)} cam kết bằng {summary.nonVndAssets.join(", ")}{" "}
                     (chỉ tổng hợp VND).
                   </dd>
