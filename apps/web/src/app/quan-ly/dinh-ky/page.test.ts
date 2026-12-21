@@ -311,9 +311,29 @@ describe("MyMonthlyPlansPage (/quan-ly/dinh-ky, DOS/Give#444)", () => {
     expect(planCards[1].textContent).toContain(PLAN_ENDED_REASON_LABELS.donor_cancelled)
     expect(planCards[1].querySelector("form")).toBeNull()
 
-    // CSV export link
+    // CSV export link (plain Vietnamese, zero "sổ cái" or "UTC+07:00" jargon)
     const csvLink = doc.querySelector('a[href="/quan-ly/dinh-ky/export"]')
     expect(csvLink?.getAttribute("download")).toBe("give-ung-ho-hang-thang.csv")
+    expect(csvLink?.textContent).toContain("Tải bảng tổng hợp (CSV)")
+    expect(html).not.toContain("Tải CSV sổ cái")
+    expect(html).not.toContain("UTC+07:00")
+    expect(scheduleSection.textContent).toContain("giờ Việt Nam")
+
+    // Progressive disclosure: legal/anonymity notices live in a closed <details> below upcoming schedule
+    const notesDetails = doc.querySelector("details[data-monthly-plan-notes-disclosure]")
+    expect(notesDetails).not.toBeNull()
+    expect(notesDetails?.hasAttribute("open")).toBe(false)
+    expect(notesDetails?.textContent).toContain(NEW_CODE_EVERY_MONTH)
+    expect(notesDetails?.textContent).toContain(PLAN_ANONYMITY_WARNING)
+
+    // Voluntary InfoTip trigger has explicit accessible name
+    const infoTipTrigger = doc.querySelector('button[data-slot="infotip-trigger"]')
+    expect(infoTipTrigger?.getAttribute("aria-label")).toBe("Giải thích nguyên tắc ủng hộ hằng tháng tự nguyện")
+
+    // Wrapped TagLink filter row uses gap-x-2 gap-y-4 for 44px touch-target clearance
+    const statusFilterNav = doc.querySelector('nav[aria-label="Lọc kế hoạch hằng tháng theo trạng thái"]')
+    expect(statusFilterNav?.getAttribute("class")).toContain("gap-x-2")
+    expect(statusFilterNav?.getAttribute("class")).toContain("gap-y-4")
   })
 
   it("filters by ?status=active|ended and shows clean reset pills when filtered bucket is empty", async () => {
@@ -323,7 +343,9 @@ describe("MyMonthlyPlansPage (/quan-ly/dinh-ky, DOS/Give#444)", () => {
     }
 
     const activeView = await render({ status: "active" })
-    expect(activeView.doc.querySelector('a[href="/quan-ly/dinh-ky/export?status=active"]')).not.toBeNull()
+    const filteredCsvLink = activeView.doc.querySelector('a[href="/quan-ly/dinh-ky/export?status=active"]')
+    expect(filteredCsvLink).not.toBeNull()
+    expect(filteredCsvLink?.textContent).toContain("Tải bảng đang lọc (CSV)")
     expect(activeView.doc.querySelector('a[href="/quan-ly/dinh-ky"]')?.textContent).toContain("Xem tất cả")
 
     const endedEmpty = await render({ status: "ended" })

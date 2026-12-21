@@ -3,9 +3,10 @@ import Link from "next/link"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { QrCodeIcon } from "@/components/ui/icons"
+import { ChevronDownIcon, QrCodeIcon } from "@/components/ui/icons"
 import { PledgeStatusBadge } from "@/components/ui/PledgeStatusBadge"
 import { RefCode } from "@/components/ui/RefCode"
+import { TabNav } from "@/components/ui/Tabs"
 import { TagLink } from "@/components/ui/Tag"
 import {
   BACKER_FULFILLMENT_FILTER_LABELS,
@@ -55,6 +56,41 @@ export function BackerPledgesList({
 }) {
   const isFiltered = hasActiveBackerPledgesFilters(filters)
   const showPagination = !pageSlice.isOutOfRange && pageSlice.rows.length > 0 && pageSlice.totalPages > 1
+
+  const isAllTab = !isFiltered
+  const isPayTab = filters.status === "awaiting_payment" && filters.fulfillment === "all" && filters.survey === "all"
+  const isSurveyTab = filters.status === "all" && filters.fulfillment === "all" && filters.survey === "pending"
+  const isShippedTab = filters.status === "all" && filters.fulfillment === "shipped" && filters.survey === "all"
+  const hasSecondaryFilters = isFiltered && !isPayTab && !isSurveyTab && !isShippedTab
+  const activeFilterCount =
+    (filters.status !== "all" ? 1 : 0) + (filters.fulfillment !== "all" ? 1 : 0) + (filters.survey !== "all" ? 1 : 0)
+
+  const quickActionTabs = [
+    {
+      href: "/quan-ly/ung-ho",
+      label: "Tất cả",
+      current: isAllTab,
+      count: summary.totalPledgesCount,
+    },
+    {
+      href: backerPledgesHref({ status: "awaiting_payment" }),
+      label: "Cần thanh toán",
+      current: isPayTab,
+      count: summary.awaitingPaymentCount,
+    },
+    {
+      href: backerPledgesHref({ survey: "pending" }),
+      label: "Cần điền khảo sát",
+      current: isSurveyTab,
+      count: summary.pendingSurveysCount,
+    },
+    {
+      href: backerPledgesHref({ fulfillment: "shipped" }),
+      label: "Đang giao quà",
+      current: isShippedTab,
+      count: summary.shippedCount,
+    },
+  ]
 
   const statusCounts: Record<BackerPledgeStatusFilter, number> = {
     all: summary.totalPledgesCount,
@@ -106,68 +142,98 @@ export function BackerPledgesList({
         )}
       </div>
 
-      <div className="space-y-3 card p-4 sm:p-5">
-        <div className="space-y-1.5">
-          <p className="text-xs font-semibold tracking-wide text-muted uppercase">Trạng thái cam kết</p>
-          <nav aria-label="Lọc theo trạng thái cam kết" className="flex flex-wrap items-center gap-2">
-            {BACKER_PLEDGE_STATUS_FILTERS.map((status) => (
-              <TagLink
-                key={status}
-                href={backerPledgesHref({
-                  status,
-                  fulfillment: filters.fulfillment,
-                  survey: filters.survey,
-                })}
-                current={filters.status === status}
-              >
-                <span>{BACKER_PLEDGE_STATUS_FILTER_LABELS[status]}</span>
-                <span className="tabular-nums">({COUNT.format(statusCounts[status])})</span>
-              </TagLink>
-            ))}
-          </nav>
-        </div>
+      <div className="min-w-0 space-y-3">
+        <TabNav label="Lọc nhanh cam kết" items={quickActionTabs} />
 
-        <div className="space-y-1.5 border-t border-border pt-3">
-          <p className="text-xs font-semibold tracking-wide text-muted uppercase">Tình trạng giao quà</p>
-          <nav aria-label="Lọc theo tình trạng giao quà" className="flex flex-wrap items-center gap-2">
-            {BACKER_FULFILLMENT_FILTERS.map((fulfillment) => (
-              <TagLink
-                key={fulfillment}
-                href={backerPledgesHref({
-                  status: filters.status,
-                  fulfillment,
-                  survey: filters.survey,
-                })}
-                current={filters.fulfillment === fulfillment}
-              >
-                <span>{BACKER_FULFILLMENT_FILTER_LABELS[fulfillment]}</span>
-                {fulfillment !== "all" && (
-                  <span className="tabular-nums">({COUNT.format(fulfillmentCounts[fulfillment])})</span>
-                )}
-              </TagLink>
-            ))}
-          </nav>
-        </div>
+        <details
+          key={hasSecondaryFilters ? "pledges-filters-open" : "pledges-filters-closed"}
+          open={hasSecondaryFilters}
+          data-pledges-filters-disclosure
+          className="group/pledges-filters min-w-0 card px-4 py-1 sm:px-6"
+        >
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+            <span className="flex min-w-0 flex-wrap items-center gap-2">
+              <span>Bộ lọc chi tiết</span>
+              {hasSecondaryFilters ? (
+                <Badge tone="brand" data-active-filter-count={activeFilterCount}>
+                  {`Đang lọc (${COUNT.format(activeFilterCount)})`}
+                </Badge>
+              ) : (
+                <span className="hidden font-normal text-muted sm:inline">Trạng thái cam kết, giao quà, khảo sát</span>
+              )}
+            </span>
+            <ChevronDownIcon
+              width={16}
+              height={16}
+              aria-hidden
+              className="shrink-0 text-muted transition-transform duration-150 group-open/pledges-filters:rotate-180 motion-reduce:transition-none"
+            />
+          </summary>
 
-        <div className="space-y-1.5 border-t border-border pt-3">
-          <p className="text-xs font-semibold tracking-wide text-muted uppercase">Khảo sát nhận quà</p>
-          <nav aria-label="Lọc theo khảo sát nhận quà" className="flex flex-wrap items-center gap-2">
-            {BACKER_SURVEY_FILTERS.map((survey) => (
-              <TagLink
-                key={survey}
-                href={backerPledgesHref({
-                  status: filters.status,
-                  fulfillment: filters.fulfillment,
-                  survey,
-                })}
-                current={filters.survey === survey}
-              >
-                <span>{BACKER_SURVEY_FILTER_LABELS[survey]}</span>
-                {survey !== "all" && <span className="tabular-nums">({COUNT.format(surveyCounts[survey])})</span>}
-              </TagLink>
-            ))}
-          </nav>
-        </div>
+          <div className="space-y-4 border-t border-border pt-3 pb-4">
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-muted">Trạng thái cam kết</p>
+              <nav aria-label="Lọc theo trạng thái cam kết" className="flex flex-wrap items-center gap-x-2 gap-y-4">
+                {BACKER_PLEDGE_STATUS_FILTERS.map((status) => (
+                  <TagLink
+                    key={status}
+                    href={backerPledgesHref({
+                      status,
+                      fulfillment: filters.fulfillment,
+                      survey: filters.survey,
+                    })}
+                    current={filters.status === status}
+                  >
+                    <span>{BACKER_PLEDGE_STATUS_FILTER_LABELS[status]}</span>
+                    <span className="tabular-nums">({COUNT.format(statusCounts[status])})</span>
+                  </TagLink>
+                ))}
+              </nav>
+            </div>
+
+            <div className="space-y-2 border-t border-border pt-3">
+              <p className="text-sm font-medium text-muted">Tình trạng giao quà</p>
+              <nav aria-label="Lọc theo tình trạng giao quà" className="flex flex-wrap items-center gap-x-2 gap-y-4">
+                {BACKER_FULFILLMENT_FILTERS.map((fulfillment) => (
+                  <TagLink
+                    key={fulfillment}
+                    href={backerPledgesHref({
+                      status: filters.status,
+                      fulfillment,
+                      survey: filters.survey,
+                    })}
+                    current={filters.fulfillment === fulfillment}
+                  >
+                    <span>{BACKER_FULFILLMENT_FILTER_LABELS[fulfillment]}</span>
+                    {fulfillment !== "all" && (
+                      <span className="tabular-nums">({COUNT.format(fulfillmentCounts[fulfillment])})</span>
+                    )}
+                  </TagLink>
+                ))}
+              </nav>
+            </div>
+
+            <div className="space-y-2 border-t border-border pt-3">
+              <p className="text-sm font-medium text-muted">Khảo sát nhận quà</p>
+              <nav aria-label="Lọc theo khảo sát nhận quà" className="flex flex-wrap items-center gap-x-2 gap-y-4">
+                {BACKER_SURVEY_FILTERS.map((survey) => (
+                  <TagLink
+                    key={survey}
+                    href={backerPledgesHref({
+                      status: filters.status,
+                      fulfillment: filters.fulfillment,
+                      survey,
+                    })}
+                    current={filters.survey === survey}
+                  >
+                    <span>{BACKER_SURVEY_FILTER_LABELS[survey]}</span>
+                    {survey !== "all" && <span className="tabular-nums">({COUNT.format(surveyCounts[survey])})</span>}
+                  </TagLink>
+                ))}
+              </nav>
+            </div>
+          </div>
+        </details>
       </div>
 
       {pageSlice.isOutOfRange ? (
@@ -200,7 +266,7 @@ export function BackerPledgesList({
             </ButtonLink>
           }
         >
-          Thử bỏ bớt điều kiện lọc trạng thái, tiến độ giao quà hoặc khảo sát để xem toàn bộ danh mục của bạn.
+          Thử bỏ bớt điều kiện lọc trạng thái, tiến độ giao quà hoặc khảo sát để xem toàn bộ cam kết của bạn.
         </EmptyState>
       ) : (
         <>

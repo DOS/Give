@@ -329,6 +329,58 @@ describe("MyBackerPledgesPage (/quan-ly/ung-ho, DOS/Give#453)", () => {
     // Public link gating: public campaign linked, suspended campaign NOT linked
     expect(doc.querySelector('a[href="/chien-dich/boardgame-viet"]')).not.toBeNull()
     expect(doc.querySelector('a[href="/chien-dich/bi-tam-dung"]')).toBeNull()
+
+    // Plain-Vietnamese CSV export button (zero "Tải CSV danh mục" jargon)
+    const csvLink = doc.querySelector('a[href="/quan-ly/ung-ho/export"]')
+    expect(csvLink?.textContent).toContain("Tải danh sách cam kết (CSV)")
+    expect(html).not.toContain("Tải CSV danh mục")
+
+    // 4 primary quick-action tabs + collapsed secondary filter disclosure by default
+    const quickNav = doc.querySelector('nav[aria-label="Lọc nhanh cam kết"]')
+    expect(quickNav).not.toBeNull()
+    const quickLabels = [...(quickNav?.querySelectorAll("a") ?? [])].map((a) => a.textContent?.trim() ?? "")
+    expect(quickLabels).toHaveLength(4)
+    expect(quickLabels[0]).toContain("Tất cả")
+    expect(quickLabels[1]).toContain("Cần thanh toán")
+    expect(quickLabels[2]).toContain("Cần điền khảo sát")
+    expect(quickLabels[3]).toContain("Đang giao quà")
+
+    const details = doc.querySelector("details[data-pledges-filters-disclosure]")
+    expect(details).not.toBeNull()
+    expect(details?.hasAttribute("open")).toBe(false)
+    for (const label of ["Lọc theo trạng thái cam kết", "Lọc theo tình trạng giao quà", "Lọc theo khảo sát nhận quà"]) {
+      const nav = details?.querySelector(`nav[aria-label="${label}"]`)
+      expect(nav?.getAttribute("class")).toContain("gap-x-2")
+      expect(nav?.getAttribute("class")).toContain("gap-y-4")
+    }
+  })
+
+  it("keeps secondary filter panel closed on primary quick-action tabs and auto-opens when a secondary filter is active", async () => {
+    state.handler = (call) => {
+      if (call.target === "contributions") {
+        return { data: [makeDbPledge()] }
+      }
+      return { data: [] }
+    }
+
+    // Primary quick-action tab stays collapsed
+    const payTab = await render({ status: "awaiting_payment" })
+    expect(payTab.doc.querySelector("details[data-pledges-filters-disclosure]")?.hasAttribute("open")).toBe(false)
+    expect(payTab.doc.querySelector('a[href="/quan-ly/ung-ho/export?status=awaiting_payment"]')?.textContent).toContain(
+      "Tải danh sách đang lọc (CSV)"
+    )
+
+    // Secondary filter auto-opens the <details> disclosure with active count badge
+    const secondary = await render({ status: "paid" })
+    const secondaryDetails = secondary.doc.querySelector("details[data-pledges-filters-disclosure]")
+    expect(secondaryDetails?.hasAttribute("open")).toBe(true)
+    expect(secondaryDetails?.querySelector("[data-active-filter-count]")?.textContent).toContain("Đang lọc (1)")
+
+    // Combined filters also auto-open with count 2
+    const combined = await render({ status: "awaiting_payment", survey: "pending" })
+    const combinedDetails = combined.doc.querySelector("details[data-pledges-filters-disclosure]")
+    expect(combinedDetails?.hasAttribute("open")).toBe(true)
+    expect(combinedDetails?.querySelector("[data-active-filter-count]")?.textContent).toContain("Đang lọc (2)")
   })
 
   it("discloses non-VND paid pledges explicitly without mixing them into VND total", async () => {

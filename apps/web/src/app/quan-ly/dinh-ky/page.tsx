@@ -8,7 +8,8 @@ import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Field } from "@/components/ui/Field"
-import { ClockIcon, DownloadIcon, QrCodeIcon } from "@/components/ui/icons"
+import { ChevronDownIcon, ClockIcon, DownloadIcon, QrCodeIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { RefCode } from "@/components/ui/RefCode"
 import { TagLink } from "@/components/ui/Tag"
@@ -73,12 +74,14 @@ const INLINE_HISTORY_LIMIT = 12
  *   PII columns (ZERO `dbService()` calls).
  * - Separates active voluntary monthly intention from lifetime confirmed VND
  *   (`status === "received"` `received_amount` only).
- * - Displays an upcoming 30-day Vietnam-time (`UTC+07:00`) reminder schedule
+ * - Displays an upcoming 30-day Vietnam-time reminder schedule
  *   with direct VietQR links, `?status=all|active|ended` filter tabs with
  *   clean reset pills, per-plan monthly history timelines, and inline edit/stop
  *   controls reusing `updatePlan` / `cancelPlan`.
- * - Enforces Decree 93 Art. 4.3 voluntary copy and prominently surfaces
- *   `NEW_CODE_EVERY_MONTH` and `PLAN_ANONYMITY_WARNING`.
+ * - Enforces Decree 93 Art. 4.3 voluntary copy and surfaces
+ *   `NEW_CODE_EVERY_MONTH` and `PLAN_ANONYMITY_WARNING` via progressive
+ *   disclosure (`<details>`) so summary & upcoming VietQR reminders sit above
+ *   the fold on mobile.
  */
 export default async function MyMonthlyPlansPage({
   searchParams,
@@ -137,21 +140,12 @@ export default async function MyMonthlyPlansPage({
         actions={
           <a href={exportHref} download={exportFilename} className={buttonClass({ variant: "secondary", size: "sm" })}>
             <DownloadIcon aria-hidden />
-            <span>{isFiltered ? "Tải CSV đang lọc" : "Tải CSV sổ cái"}</span>
+            <span>{isFiltered ? "Tải bảng đang lọc (CSV)" : "Tải bảng tổng hợp (CSV)"}</span>
           </a>
         }
       >
-        <p>
-          Theo dõi các kế hoạch nhắc ủng hộ tự nguyện hằng tháng, lịch nhắc 30 ngày tới theo giờ Việt Nam và lịch sử
-          từng kỳ đã tạo mã. Mọi khoản chuyển khoản đều do bạn chủ động thực hiện mỗi tháng; nếu một tháng bạn không
-          chuyển khoản thì hoàn toàn không phát sinh nghĩa vụ nào.
-        </p>
+        <p>Theo dõi kế hoạch nhắc ủng hộ hằng tháng tự nguyện và lịch nhắc 30 ngày tới theo giờ Việt Nam.</p>
       </PageHeader>
-
-      <Callout tone="info" title="Lưu ý quan trọng khi ủng hộ hằng tháng">
-        <p>{NEW_CODE_EVERY_MONTH}</p>
-        <p>{PLAN_ANONYMITY_WARNING}</p>
-      </Callout>
 
       {(isHistoryTruncated || isPlansTruncated) && (
         <Callout tone="warning" title="Dữ liệu hiển thị đang được giới hạn">
@@ -165,22 +159,31 @@ export default async function MyMonthlyPlansPage({
       )}
 
       {plans.length === 0 ? (
-        <EmptyState
-          level={2}
-          icon={<ClockIcon width={40} height={40} />}
-          title="Bạn chưa có kế hoạch ủng hộ hằng tháng nào."
-          action={<ButtonLink href="/chien-dich">Khám phá chiến dịch</ButtonLink>}
-        >
-          Khi chọn ủng hộ hằng tháng trên một chiến dịch từ thiện đang mở, Give sẽ gửi lời nhắc kèm mã VietQR mới vào
-          đúng ngày bạn chọn mỗi tháng.
-        </EmptyState>
+        <>
+          <EmptyState
+            level={2}
+            icon={<ClockIcon width={40} height={40} />}
+            title="Bạn chưa có kế hoạch ủng hộ hằng tháng nào."
+            action={<ButtonLink href="/chien-dich">Khám phá chiến dịch</ButtonLink>}
+          >
+            Khi chọn ủng hộ hằng tháng trên một chiến dịch từ thiện đang mở, Give sẽ gửi lời nhắc kèm mã VietQR mới vào
+            đúng ngày bạn chọn mỗi tháng.
+          </EmptyState>
+          <MonthlyPlanNotesDisclosure />
+        </>
       ) : (
         <>
           <section aria-labelledby="plans-summary-heading" className="min-w-0 space-y-4 card p-4 sm:p-6">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 id="plans-summary-heading" className="text-h3 text-fg">
-                Tổng quan ủng hộ hằng tháng
-              </h2>
+              <div className="flex items-center gap-1.5">
+                <h2 id="plans-summary-heading" className="text-h3 text-fg">
+                  Tổng quan ủng hộ hằng tháng
+                </h2>
+                <InfoTip label="Giải thích nguyên tắc ủng hộ hằng tháng tự nguyện" variant="info">
+                  Mọi khoản chuyển khoản đều do bạn chủ động thực hiện mỗi tháng; nếu một tháng bạn không chuyển khoản
+                  thì hoàn toàn không phát sinh nghĩa vụ nào.
+                </InfoTip>
+              </div>
               <p className="text-sm text-muted tabular-nums">
                 {COUNT.format(summary.lifetimeIssuedCount)} kỳ đã tạo mã
               </p>
@@ -219,6 +222,8 @@ export default async function MyMonthlyPlansPage({
 
           <UpcomingScheduleSection items={schedule} />
 
+          <MonthlyPlanNotesDisclosure />
+
           <section aria-labelledby="plans-list-heading" className="min-w-0 space-y-6">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
               <h2 id="plans-list-heading" className="text-h2">
@@ -231,7 +236,10 @@ export default async function MyMonthlyPlansPage({
               )}
             </div>
 
-            <nav aria-label="Lọc kế hoạch hằng tháng theo trạng thái" className="flex flex-wrap items-center gap-2">
+            <nav
+              aria-label="Lọc kế hoạch hằng tháng theo trạng thái"
+              className="flex flex-wrap items-center gap-x-2 gap-y-4"
+            >
               {MONTHLY_PLANS_STATUS_FILTERS.map((status) => (
                 <TagLink key={status} href={monthlyPlansHref(status)} current={statusFilter === status}>
                   <span>{MONTHLY_PLANS_STATUS_LABELS[status]}</span>
@@ -279,6 +287,26 @@ export default async function MyMonthlyPlansPage({
   )
 }
 
+function MonthlyPlanNotesDisclosure() {
+  return (
+    <details data-monthly-plan-notes-disclosure className="group/plan-notes min-w-0 card px-4 py-1 sm:px-6">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+        <span>Lưu ý về mã ủng hộ mỗi tháng &amp; ẩn danh</span>
+        <ChevronDownIcon
+          width={16}
+          height={16}
+          aria-hidden
+          className="shrink-0 text-muted transition-transform duration-150 group-open/plan-notes:rotate-180 motion-reduce:transition-none"
+        />
+      </summary>
+      <div className="space-y-2 border-t border-border pt-3 pb-4 text-sm text-muted">
+        <p className="max-w-[68ch]">{NEW_CODE_EVERY_MONTH}</p>
+        <p className="max-w-[68ch]">{PLAN_ANONYMITY_WARNING}</p>
+      </div>
+    </details>
+  )
+}
+
 function UpcomingScheduleSection({ items }: { items: readonly UpcomingReminderItem[] }) {
   return (
     <section aria-labelledby="upcoming-reminders-heading" className="min-w-0 space-y-4">
@@ -287,7 +315,7 @@ function UpcomingScheduleSection({ items }: { items: readonly UpcomingReminderIt
           Lịch nhắc 30 ngày tới
         </h2>
         <p className="mt-1 max-w-[68ch] text-sm text-muted">
-          Tính theo giờ Việt Nam (UTC+07:00), tôn trọng ngày cuối tháng ngắn và ngày kết thúc chiến dịch.
+          Tính theo giờ Việt Nam, tự động điều chỉnh theo ngày cuối tháng ngắn và ngày kết thúc chiến dịch.
         </p>
       </div>
 
