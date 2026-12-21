@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useId, useRef, useState, type ChangeEvent, type DragEvent } from "react"
+import { useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent } from "react"
 
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { Button } from "@/components/ui/Button"
@@ -184,8 +184,23 @@ export function validateBrowserFilesBeforeRead(files: readonly File[]): BrowserF
 export function DossierIntegrityVerifier() {
   const fileInputId = useId()
   const fileHintId = useId()
+  const rootRef = useRef<HTMLDivElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const runIdRef = useRef(0)
+
+  // Deep-linking to `/minh-bach#kiem-chung-ho-so` expands the enclosing auditor disclosure automatically.
+  useEffect(() => {
+    function openIfDeepLinked() {
+      if (typeof window === "undefined" || window.location.hash !== "#kiem-chung-ho-so") return
+      const disclosure = rootRef.current?.closest("details")
+      if (disclosure && !disclosure.open) {
+        disclosure.open = true
+      }
+    }
+    openIfDeepLinked()
+    window.addEventListener("hashchange", openIfDeepLinked)
+    return () => window.removeEventListener("hashchange", openIfDeepLinked)
+  }, [])
 
   const [isDragging, setIsDragging] = useState(false)
   const [verifying, setVerifying] = useState(false)
@@ -355,7 +370,7 @@ export function DossierIntegrityVerifier() {
   const manifestSha256 = result?.metadata.manifestSha256 ?? null
 
   return (
-    <div data-dossier-verifier className="min-w-0 space-y-6">
+    <div ref={rootRef} data-dossier-verifier className="min-w-0 space-y-6">
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true" data-dossier-live>
         {announcement}
       </div>

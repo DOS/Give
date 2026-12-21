@@ -39,11 +39,25 @@ import { OpenLedgerSection } from "./OpenLedgerSection"
 // loadPlatformStats() and loadOpenTransparencyLedger() cache for 300s via unstable_cache.
 const PAGE_TITLE = "Minh bạch & Sổ cái công khai"
 
+const JUMP_NAV_ITEMS = [
+  { href: "#so-lieu-thuc", label: "Số liệu thực" },
+  { href: "#hai-cach", label: "Cách tiền đi" },
+  { href: "#kiem-chung", label: "Tự kiểm chứng" },
+  { href: "#hoi-dap", label: "Hỏi đáp" },
+] as const
+
+function toPlainVietnameseBankScope(text: string): string {
+  return text
+    .replace(/Toàn bộ 47 ngân hàng NAPAS/g, "Các ngân hàng tại Việt Nam")
+    .replace(/toàn bộ 47 ngân hàng NAPAS/g, "các ngân hàng tại Việt Nam")
+    .replace(/47 ngân hàng NAPAS/g, "các ngân hàng tại Việt Nam")
+}
+
 export function generateMetadata(): Metadata {
   const realtime = getPublicTingeeRealtimeSummary()
   const description = realtime.isRealtimeEnabled
-    ? `Give không giữ tiền. Tìm hiểu cách đối soát 2 lớp — tự động dưới 60 giây cho ${realtime.scopePhrase} và sao kê 47 ngân hàng NAPAS qua mã VietQR GV…, quy tắc mỗi chiến dịch một tài khoản riêng theo Nghị định 93/2021 và số liệu công khai toàn nền tảng.`
-    : "Give không giữ tiền. Tìm hiểu cách đối soát sao kê công khai cho toàn bộ 47 ngân hàng NAPAS qua mã VietQR GV…, quy tắc mỗi chiến dịch một tài khoản riêng theo Nghị định 93/2021 và số liệu công khai toàn nền tảng."
+    ? `Give không giữ tiền. Tìm hiểu cách đối soát 2 lớp — tự động dưới 60 giây cho ${realtime.scopePhrase} và sao kê các ngân hàng tại Việt Nam qua mã VietQR GV…, quy tắc mỗi chiến dịch một tài khoản riêng theo Nghị định 93/2021 và số liệu công khai toàn nền tảng.`
+    : "Give không giữ tiền. Tìm hiểu cách đối soát sao kê công khai cho các ngân hàng tại Việt Nam qua mã VietQR GV…, quy tắc mỗi chiến dịch một tài khoản riêng theo Nghị định 93/2021 và số liệu công khai toàn nền tảng."
 
   return {
     title: PAGE_TITLE,
@@ -74,8 +88,8 @@ export function buildTransparencyFaqs(
       id: "no-fund-holding",
       question: "Give có giữ tiền hay thu phí từ khoản ủng hộ không?",
       answer: realtime.isRealtimeEnabled
-        ? `Không. Give không giữ tiền hộ, không thu phí nền tảng và không đứng làm tài khoản trung gian. Tiền ủng hộ đi thẳng từ ứng dụng ngân hàng của bạn vào tài khoản nhận riêng của chiến dịch. Give đối soát theo 2 lớp: tự động dưới 60 giây cho ${realtime.scopePhrase} (${realtime.breakdownSummary}) và tải lên sao kê CSV/Excel cho toàn bộ 47 ngân hàng NAPAS (kiêm lớp đối soát chéo chống trùng) để công khai cho cộng đồng cùng theo dõi.`
-        : "Không. Give không giữ tiền hộ, không thu phí nền tảng và không đứng làm tài khoản trung gian. Tiền ủng hộ đi thẳng từ ứng dụng ngân hàng của bạn vào tài khoản nhận riêng của chiến dịch. Give đối soát công khai qua sao kê CSV/Excel cho toàn bộ 47 ngân hàng NAPAS để cộng đồng cùng theo dõi.",
+        ? `Không. Give không giữ tiền hộ, không thu phí nền tảng và không đứng làm tài khoản trung gian. Tiền ủng hộ đi thẳng từ ứng dụng ngân hàng của bạn vào tài khoản nhận riêng của chiến dịch. Give đối soát theo 2 lớp: tự động dưới 60 giây cho ${realtime.scopePhrase} (${realtime.breakdownSummary}) và tải lên sao kê CSV/Excel cho các ngân hàng tại Việt Nam (kiêm lớp đối soát chéo chống trùng) để công khai cho cộng đồng cùng theo dõi.`
+        : "Không. Give không giữ tiền hộ, không thu phí nền tảng và không đứng làm tài khoản trung gian. Tiền ủng hộ đi thẳng từ ứng dụng ngân hàng của bạn vào tài khoản nhận riêng của chiến dịch. Give đối soát công khai qua sao kê CSV/Excel cho các ngân hàng tại Việt Nam để cộng đồng cùng theo dõi.",
     },
     {
       id: "missing-code",
@@ -146,8 +160,8 @@ export default async function TransparencyPage() {
             </h1>
             <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
               {realtime.isRealtimeEnabled
-                ? `Tiền ủng hộ đi thẳng từ ngân hàng của bạn vào tài khoản nhận riêng của từng chiến dịch. Give đối soát theo 2 lớp — tự động dưới 60 giây cho ${realtime.scopePhrase} và sao kê 47 ngân hàng NAPAS (kiêm đối soát chéo chống trùng) — rồi công khai toàn bộ để ai cũng có thể tự kiểm chứng.`
-                : "Tiền ủng hộ đi thẳng từ ngân hàng của bạn vào tài khoản nhận riêng của từng chiến dịch. Give đối soát công khai qua sao kê cho toàn bộ 47 ngân hàng NAPAS để ai cũng có thể tự kiểm chứng."}
+                ? `Tiền ủng hộ đi thẳng từ ngân hàng của bạn vào tài khoản nhận riêng của từng chiến dịch. Give đối soát theo 2 lớp — tự động dưới 60 giây cho ${realtime.scopePhrase} và sao kê các ngân hàng tại Việt Nam (kiêm đối soát chéo chống trùng) — rồi công khai toàn bộ để ai cũng có thể tự kiểm chứng.`
+                : "Tiền ủng hộ đi thẳng từ ngân hàng của bạn vào tài khoản nhận riêng của từng chiến dịch. Give đối soát công khai qua sao kê cho các ngân hàng tại Việt Nam để ai cũng có thể tự kiểm chứng."}
             </p>
             <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:items-center sm:gap-6">
               <ButtonLink href="/chien-dich" size="lg" className="max-sm:w-full">
@@ -157,6 +171,21 @@ export default async function TransparencyPage() {
                 Cách tự kiểm chứng sao kê
               </Link>
             </div>
+            <nav
+              aria-label="Điều hướng nhanh trang minh bạch"
+              data-jump-nav
+              className="mt-6 flex flex-wrap items-center gap-2 print:hidden"
+            >
+              {JUMP_NAV_ITEMS.map((item) => (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  className="inline-flex min-h-11 items-center rounded bg-surface px-3 text-sm font-medium text-fg transition-colors duration-150 hover:bg-primary-soft hover:text-primary"
+                >
+                  {item.label}
+                </a>
+              ))}
+            </nav>
           </div>
 
           <PlatformLedgerStrip stats={stats} realtime={realtime} realtimeCoverage={realtimeCoverage} />
@@ -203,12 +232,12 @@ export default async function TransparencyPage() {
                 body: realtime.isRealtimeEnabled ? (
                   <>
                     Giao dịch khớp tự động dưới 60 giây cho {realtime.scopePhrase} hoặc cập nhật từ sao kê CSV/Excel cho
-                    toàn bộ 47 ngân hàng NAPAS theo mã <RefCode>GV…</RefCode>. Mọi khoản tiền ra đều phải công khai mục
+                    các ngân hàng tại Việt Nam theo mã <RefCode>GV…</RefCode>. Mọi khoản tiền ra đều phải công khai mục
                     đích chi và chứng từ.
                   </>
                 ) : (
                   <>
-                    Giao dịch cập nhật từ sao kê CSV/Excel cho toàn bộ 47 ngân hàng NAPAS theo mã <RefCode>GV…</RefCode>
+                    Giao dịch cập nhật từ sao kê CSV/Excel cho các ngân hàng tại Việt Nam theo mã <RefCode>GV…</RefCode>
                     . Mọi khoản tiền ra đều phải công khai mục đích chi và chứng từ.
                   </>
                 ),
@@ -263,14 +292,22 @@ export default async function TransparencyPage() {
                 : "Đối soát VietQR bằng mã GV… qua sao kê ngân hàng"
             }
             infoId={realtime.isRealtimeEnabled ? "mechanism-realtime-banks-info" : undefined}
-            infoLabel={realtime.isRealtimeEnabled ? (realtime.infoTipLabel ?? undefined) : undefined}
-            infoText={realtime.isRealtimeEnabled ? (realtime.infoTipText ?? undefined) : undefined}
+            infoLabel={
+              realtime.isRealtimeEnabled && realtime.infoTipLabel
+                ? toPlainVietnameseBankScope(realtime.infoTipLabel)
+                : undefined
+            }
+            infoText={
+              realtime.isRealtimeEnabled && realtime.infoTipText
+                ? toPlainVietnameseBankScope(realtime.infoTipText)
+                : undefined
+            }
           >
             Mỗi khoản đóng góp có một mã riêng (ví dụ <RefCode>GVA7K3M9P</RefCode>) không chứa ký tự dễ nhầm (0/O,
             1/I/L). Give chỉ ghi nhận &ldquo;đã nhận&rdquo; khi khớp giao dịch thực tế từ ngân hàng —{" "}
             {realtime.isRealtimeEnabled
-              ? `tự động dưới 60 giây cho ${realtime.scopePhrase} hoặc qua sao kê CSV/Excel 47 ngân hàng NAPAS (kiêm đối soát chéo chống trùng)`
-              : "qua sao kê CSV/Excel cho toàn bộ 47 ngân hàng NAPAS"}{" "}
+              ? `tự động dưới 60 giây cho ${realtime.scopePhrase} hoặc qua sao kê CSV/Excel các ngân hàng tại Việt Nam (kiêm đối soát chéo chống trùng)`
+              : "qua sao kê CSV/Excel cho các ngân hàng tại Việt Nam"}{" "}
             — không bao giờ xác nhận chỉ vì ai đó bấm &ldquo;tôi đã chuyển&rdquo;.
           </MechanismPoint>
 
@@ -305,7 +342,7 @@ export default async function TransparencyPage() {
             Tự kiểm tra Nghị định 93 (10 tiêu chí &amp; biểu mẫu công khai) →
           </Link>
           <Link href="/kiem-tra-ai" className="inline-flex min-h-11 items-center link">
-            Kiểm tra rủi ro AI &amp; DOSafe →
+            Kiểm tra rủi ro AI →
           </Link>
         </div>
       </section>
@@ -395,25 +432,41 @@ export default async function TransparencyPage() {
       <section
         id="kiem-chung-ho-so"
         aria-labelledby="kiem-chung-ho-so-heading"
-        className="container-page scroll-mt-24 pt-16 lg:pt-24"
+        className="container-page scroll-mt-24 pt-12 lg:pt-16"
       >
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 id="kiem-chung-ho-so-heading" className="text-h2 text-balance">
-            Kiểm chứng toàn vẹn hồ sơ Nghị định 93 (SHA-256)
-          </h2>
-          <InfoTip label="Giải thích kiểm chứng SHA-256 cục bộ và bảo mật Nghị định 13">
-            Kiểm tra xem gói hồ sơ .zip hoặc các tệp kèm MANIFEST.txt có bị chỉnh sửa dù chỉ 1 ký tự kể từ lúc xuất hay
-            không. Toàn bộ phép băm SHA-256 chạy 100% cục bộ ngay trên trình duyệt của bạn (0 tải lên máy chủ theo Nghị
-            định 13/2023).
-          </InfoTip>
-        </div>
-        <p className="mt-2 max-w-[68ch] text-muted">
-          Kéo thả tệp .zip hồ sơ hoặc các tệp kèm MANIFEST.txt để tự kiểm chứng mã băm SHA-256 ngay trên trình duyệt —
-          không cần tài khoản và không gửi tệp lên máy chủ.
-        </p>
+        <div className="rounded-md bg-surface p-4 sm:p-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id="kiem-chung-ho-so-heading" className="text-h3 text-balance">
+              Kiểm chứng toàn vẹn hồ sơ Nghị định 93 (dành cho kiểm toán &amp; báo chí)
+            </h2>
+            <InfoTip
+              id="dossier-verifier-scope-info"
+              label="Giải thích kiểm chứng SHA-256 cục bộ và bảo mật Nghị định 13"
+            >
+              Kiểm tra xem gói hồ sơ .zip hoặc các tệp kèm MANIFEST.txt có bị chỉnh sửa dù chỉ 1 ký tự kể từ lúc xuất
+              hay không. Toàn bộ phép băm SHA-256 chạy 100% cục bộ ngay trên trình duyệt của bạn (0 tải lên máy chủ theo
+              Nghị định 13/2023).
+            </InfoTip>
+          </div>
+          <p className="mt-1 max-w-[68ch] text-sm text-muted">
+            Công cụ kiểm tra mã băm SHA-256 chạy ngay trên trình duyệt — không cần tài khoản và không gửi tệp lên máy
+            chủ.
+          </p>
 
-        <div className="mt-6">
-          <DossierIntegrityVerifier />
+          <details data-auditor-disclosure="dossier-verifier" className="group mt-4">
+            <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded border border-border bg-bg px-4 text-sm font-semibold text-fg transition-colors duration-150 hover:border-primary hover:text-primary [&::-webkit-details-marker]:hidden">
+              <span>Mở công cụ kiểm chứng tệp hồ sơ (.zip / MANIFEST.txt)</span>
+              <ChevronDownIcon
+                width={18}
+                height={18}
+                className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180"
+              />
+            </summary>
+
+            <div className="mt-4">
+              <DossierIntegrityVerifier />
+            </div>
+          </details>
         </div>
       </section>
 
@@ -526,9 +579,10 @@ function PlatformLedgerStrip({
 
   return (
     <section
+      id="so-lieu-thuc"
       aria-labelledby="platform-ledger-heading"
       data-platform-ledger={isUnavailable ? "unavailable" : "live"}
-      className="mt-8 min-w-0 card p-4 sm:mt-12 sm:p-6"
+      className="mt-8 min-w-0 scroll-mt-24 card p-4 sm:mt-12 sm:p-6"
     >
       <div className="flex items-start gap-3">
         <span className="inline-flex size-10 shrink-0 items-center justify-center rounded bg-primary-soft text-primary">
@@ -648,10 +702,10 @@ function RealtimeCoverageStrip({
 
   const helperText = hasLinked
     ? allLinked
-      ? `Đang bật cho ${realtime.scopePhrase} (${realtime.breakdownSummary}) · Kết hợp đối soát chéo sao kê 47 ngân hàng NAPAS.`
-      : `Đang bật cho ${realtime.scopePhrase} (${realtime.breakdownSummary}) · Các chiến dịch còn lại cập nhật qua sao kê 47 ngân hàng NAPAS.`
+      ? `Đang bật cho ${realtime.scopePhrase} (${realtime.breakdownSummary}) · Kết hợp đối soát chéo sao kê các ngân hàng tại Việt Nam.`
+      : `Đang bật cho ${realtime.scopePhrase} (${realtime.breakdownSummary}) · Các chiến dịch còn lại cập nhật qua sao kê các ngân hàng tại Việt Nam.`
     : hasLive
-      ? `Chưa có chiến dịch đang gây quỹ nào liên kết tài khoản đối soát tự động (${realtime.scopePhrase}); các chiến dịch hiện tại cập nhật qua sao kê 47 ngân hàng NAPAS.`
+      ? `Chưa có chiến dịch đang gây quỹ nào liên kết tài khoản đối soát tự động (${realtime.scopePhrase}); các chiến dịch hiện tại cập nhật qua sao kê các ngân hàng tại Việt Nam.`
       : `Sẵn sàng cho ${realtime.scopePhrase}; số liệu phủ sóng sẽ tự cập nhật ngay khi có chiến dịch đang gây quỹ liên kết.`
 
   return (
@@ -666,7 +720,7 @@ function RealtimeCoverageStrip({
           >
             Chỉ tính các chiến dịch đang gây quỹ có tài khoản nhận đã liên kết đối soát tự động dưới 60 giây với{" "}
             {realtime.scopePhrase}. Tỷ lệ được làm tròn xuống (chỉ hiển thị 100% khi toàn bộ chiến dịch đang chạy đã
-            liên kết). Các chiến dịch khác vẫn công khai sao kê đầy đủ cho 47 ngân hàng NAPAS.
+            liên kết). Các chiến dịch khác vẫn công khai sao kê đầy đủ cho các ngân hàng tại Việt Nam.
           </InfoTip>
         </div>
         <span

@@ -536,4 +536,33 @@ describe("DossierIntegrityVerifier interactive flows (DOS/Give#709)", () => {
       /(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])|zero-PII|Web\s*Crypto|UTF-8\s*BOM/iu
     )
   })
+
+  it("auto-expands an enclosing auditor <details> when deep-linked to #kiem-chung-ho-so (DOS/Give#1096)", () => {
+    const originalHash = window.location.hash
+    try {
+      window.location.hash = "#hoi-dap"
+      const details = document.createElement("details")
+      const mount = document.createElement("div")
+      details.append(mount)
+      container.append(details)
+
+      const nestedRoot = createRoot(mount)
+      act(() => {
+        nestedRoot.render(createElement(DossierIntegrityVerifier))
+      })
+      expect(details.open).toBe(false)
+
+      act(() => {
+        window.location.hash = "#kiem-chung-ho-so"
+        window.dispatchEvent(new Event("hashchange"))
+      })
+      expect(details.open).toBe(true)
+
+      act(() => {
+        nestedRoot.unmount()
+      })
+    } finally {
+      window.location.hash = originalHash
+    }
+  })
 })
