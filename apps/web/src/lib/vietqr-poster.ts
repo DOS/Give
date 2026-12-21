@@ -773,7 +773,7 @@ export function evaluatePosterInput(input: VietQrPosterInput, todayIso?: string)
       severity: "error",
       field: "bankBin",
       title: "Ngân hàng chưa hợp lệ",
-      message: "Vui lòng chọn ngân hàng nhận có mã BIN thuộc hệ thống chuyển nhanh NAPAS247 / VietQR.",
+      message: "Vui lòng chọn một trong 47 ngân hàng tại Việt Nam hỗ trợ chuyển khoản VietQR.",
     })
   }
 
@@ -794,7 +794,7 @@ export function evaluatePosterInput(input: VietQrPosterInput, todayIso?: string)
       field: "accountNumber",
       title: "Số tài khoản dài 20 ký tự",
       message:
-        "Chuẩn NAPAS247 v1.0 khuyến nghị tối đa 19 ký tự cho số tài khoản. Hãy quét thử trên ứng dụng ngân hàng trước khi phát hành.",
+        "Hầu hết ứng dụng ngân hàng khuyến nghị tối đa 19 ký tự cho số tài khoản VietQR. Hãy quét thử trên ứng dụng ngân hàng trước khi phát hành.",
     })
   }
 

@@ -7,6 +7,8 @@ import { describe, expect, it } from "vitest"
 
 import VietQrPosterStudioPage, { metadata } from "./page"
 
+const FORBIDDEN_JARGON_REGEX = /\b(?:DOSafe|NAPAS\d*|EMVCo|QRIBFTTA)\b|DOS\s*Claw|CRC-16/i
+
 function renderPosterStudioPage() {
   const html = renderToStaticMarkup(createElement(VietQrPosterStudioPage)).replace(/\u00a0/g, " ")
   const doc = new DOMParser().parseFromString(html, "text/html")
@@ -78,6 +80,7 @@ describe("VietQrPosterStudioPage (/tao-poster-qr, DOS/Give#586)", () => {
     for (const href of ["/tao-chien-dich", "/kiem-tra-sao-ke", "/nghi-dinh-93", "/du-toan", "/tro-ly"]) {
       expect(bottomSection.querySelector(`a[href="${href}"]`)).not.toBeNull()
     }
+    expect(bottomSection.querySelector('a[href="/tro-ly"]')?.textContent).toContain("Hỏi Trợ lý Give")
 
     // FAQPage JSON-LD via safeJsonLd & visible FAQ content in SSR HTML
     const jsonLdScript = doc.querySelector('script[type="application/ld+json"]')
@@ -109,9 +112,12 @@ describe("VietQrPosterStudioPage (/tao-poster-qr, DOS/Give#586)", () => {
   it("declutters Hero and uses accessible InfoTip progressive disclosure across Studio intro and Trust Pillars (DOS/Give#697)", () => {
     const { doc } = renderPosterStudioPage()
 
-    // Hero stays focused: 1 primary CTA to #studio-poster-qr, zero duplicate cross-links from bottom strip
+    // Hero stays focused: print:hidden, mobile-first compact padding, 1 primary CTA to #studio-poster-qr, zero duplicate cross-links from bottom strip
     const topSections = [...doc.body.children].filter((el) => el.tagName === "SECTION")
     const heroSection = topSections[0]
+    expect(heroSection.className.split(/\s+/)).toContain("print:hidden")
+    const heroContainer = heroSection.querySelector(".container-page")
+    expect(heroContainer?.className.split(/\s+/)).toEqual(expect.arrayContaining(["py-8", "sm:py-12", "lg:py-14"]))
     expect(heroSection.querySelector('.btn-primary[href="#studio-poster-qr"]')).not.toBeNull()
     for (const duplicateHref of ["/kiem-tra-sao-ke", "/nghi-dinh-93", "/tao-chien-dich", "/tro-ly"]) {
       expect(heroSection.querySelector(`a[href="${duplicateHref}"]`)).toBeNull()
@@ -155,5 +161,18 @@ describe("VietQrPosterStudioPage (/tao-poster-qr, DOS/Give#586)", () => {
     for (let i = 1; i < headingLevels.length; i += 1) {
       expect(headingLevels[i] - headingLevels[i - 1]).toBeLessThanOrEqual(1)
     }
+  })
+
+  it("uses plain everyday Vietnamese without vendor/protocol jargon across metadata, page copy, and FAQ JSON-LD (DOS/Give#1074)", () => {
+    const { doc } = renderPosterStudioPage()
+    const text = doc.body.textContent ?? ""
+    const jsonLdText = doc.querySelector('script[type="application/ld+json"]')?.textContent ?? ""
+
+    expect(String(metadata.title ?? "")).not.toMatch(FORBIDDEN_JARGON_REGEX)
+    expect(String(metadata.description ?? "")).not.toMatch(FORBIDDEN_JARGON_REGEX)
+    expect(text).not.toMatch(FORBIDDEN_JARGON_REGEX)
+    expect(jsonLdText).not.toMatch(FORBIDDEN_JARGON_REGEX)
+    expect(text).toContain("Mã VietQR chuẩn ngân hàng Việt Nam")
+    expect(text).toContain("hỗ trợ 47 ngân hàng tại Việt Nam")
   })
 })

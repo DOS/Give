@@ -22,6 +22,7 @@ declare global {
 }
 
 const FIXED_TODAY_ISO = "2026-12-12"
+const FORBIDDEN_JARGON_REGEX = /\b(?:DOSafe|NAPAS\d*|EMVCo|QRIBFTTA)\b|DOS\s*Claw|CRC-16/i
 
 let container: HTMLDivElement
 let root: Root
@@ -91,7 +92,7 @@ describe("PosterStudioClient (/tao-poster-qr, DOS/Give#586)", () => {
     )
   })
 
-  it("renders privacy notice, demo warning, 4 presets, 47 NAPAS banks, single .btn-primary, and zero nested cards", () => {
+  it("renders privacy notice, demo warning, 4 presets, 47 Vietnamese banks, single .btn-primary, and zero nested cards", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch")
     const storageSetSpy = vi.spyOn(Storage.prototype, "setItem")
 
@@ -106,7 +107,7 @@ describe("PosterStudioClient (/tao-poster-qr, DOS/Give#586)", () => {
     expect(container.textContent).not.toMatch(/zero-custody/i)
     expect(container.querySelector("[data-demo-warning]")).not.toBeNull()
 
-    // 4 quick-start Vietnamese presets & 47 NAPAS banks
+    // 4 quick-start Vietnamese presets & 47 Vietnamese banks
     expect(container.querySelectorAll("[data-poster-preset]")).toHaveLength(VIETQR_POSTER_PRESETS.length)
     const bankSelect = container.querySelector<HTMLSelectElement>("#poster-bank-bin")!
     expect(bankSelect.options).toHaveLength(BANKS.length)
@@ -539,5 +540,20 @@ describe("PosterStudioClient (/tao-poster-qr, DOS/Give#586)", () => {
       HTMLCanvasElement.prototype.getContext = origGetContext
       HTMLCanvasElement.prototype.toBlob = origToBlob
     }
+  })
+
+  it("uses plain everyday Vietnamese without vendor/protocol jargon in rendered studio UI and warnings (DOS/Give#1074)", () => {
+    renderStudio()
+
+    expect(container.textContent ?? "").not.toMatch(FORBIDDEN_JARGON_REGEX)
+    expect(container.querySelector("#poster-form-info")?.textContent).toContain("Mã VietQR chuẩn ngân hàng Việt Nam")
+    expect(container.querySelector("#poster-bank-bin-info")?.textContent).toContain("47 ngân hàng tại Việt Nam")
+
+    // Trigger 20-char account length warning and confirm diagnostic copy also stays plain Vietnamese
+    const accountInput = container.querySelector<HTMLInputElement>("#poster-account-number")!
+    act(() => {
+      setControlValue(accountInput, "12345678901234567890")
+    })
+    expect(container.textContent ?? "").not.toMatch(FORBIDDEN_JARGON_REGEX)
   })
 })

@@ -7,6 +7,8 @@ import { BUDGET_PLANNER_FAQS, BUDGET_PLANNER_PRESETS } from "@/lib/budget-planne
 
 import BudgetPlannerPage, { metadata } from "./page"
 
+const FORBIDDEN_JARGON_REGEX = /\b(?:DOSafe|NAPAS\d*|EMVCo|QRIBFTTA)\b|DOS\s*Claw|CRC-16/i
+
 function renderBudgetPlannerPage() {
   const html = renderToStaticMarkup(createElement(BudgetPlannerPage)).replace(/\u00a0/g, " ")
   const doc = new DOMParser().parseFromString(html, "text/html")
@@ -42,6 +44,8 @@ describe("BudgetPlannerPage (/du-toan, DOS/Give#551)", () => {
     }
 
     const hero = sections[0]
+    const heroContainer = hero.querySelector(".container-page")
+    expect(heroContainer?.className.split(/\s+/)).toEqual(expect.arrayContaining(["py-8", "sm:py-12", "lg:py-14"]))
     expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(hero.querySelector('.btn-primary[href="/tao-chien-dich"]')).not.toBeNull()
     expect(hero.querySelector('a[href="/nghi-dinh-93"]')).not.toBeNull()
@@ -52,12 +56,14 @@ describe("BudgetPlannerPage (/du-toan, DOS/Give#551)", () => {
     expect(bottomSection.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(bottomSection.querySelector('.btn-primary[href="/tao-chien-dich"]')).not.toBeNull()
     expect(bottomSection.textContent).toContain("thang điểm sẵn sàng Nghị định 93 theo thời gian thực")
-    expect(bottomSection.textContent).toContain("DOSafe")
+    expect(bottomSection.textContent).toContain("kiểm tra độ tin cậy tự động")
     expect(bottomSection.textContent).toContain("Trợ lý AI")
     expect(bottomSection.textContent).toContain("mốc giải ngân")
     expect(bottomSection.querySelector('a[href="/nghi-dinh-93"]')).not.toBeNull()
     expect(bottomSection.querySelector('a[href="/minh-bach"]')).not.toBeNull()
-    expect(bottomSection.querySelector('a[href="/kiem-tra-ai"]')).not.toBeNull()
+    const bottomAiLink = bottomSection.querySelector('a[href="/kiem-tra-ai"]')
+    expect(bottomAiLink).not.toBeNull()
+    expect(bottomAiLink?.textContent).toContain("Kiểm tra độ tin cậy chiến dịch")
     const bottomCsrLink = bottomSection.querySelector('a[href="/de-xuat-csr"]')
     expect(bottomCsrLink).not.toBeNull()
     expect(bottomCsrLink?.className).toContain("min-h-11")
@@ -65,7 +71,7 @@ describe("BudgetPlannerPage (/du-toan, DOS/Give#551)", () => {
     expect(bottomCsrLink?.className).not.toContain("btn-primary")
     const bottomAssistantLink = bottomSection.querySelector('a[href="/tro-ly"]')
     expect(bottomAssistantLink).not.toBeNull()
-    expect(bottomAssistantLink?.textContent).toContain("Trợ lý AI DOS Claw")
+    expect(bottomAssistantLink?.textContent).toContain("Hỏi Trợ lý Give")
     expect(bottomAssistantLink?.className).toContain("min-h-11")
     expect(bottomAssistantLink?.className).toContain("link")
     expect(bottomAssistantLink?.className).not.toContain("btn-primary")
@@ -144,5 +150,19 @@ describe("BudgetPlannerPage (/du-toan, DOS/Give#551)", () => {
     for (let i = 1; i < headingLevels.length; i += 1) {
       expect(headingLevels[i] - headingLevels[i - 1]).toBeLessThanOrEqual(1)
     }
+  })
+
+  it("uses plain everyday Vietnamese without vendor/protocol jargon (DOS/Give#1074)", () => {
+    const { doc } = renderBudgetPlannerPage()
+    const text = doc.body.textContent ?? ""
+    const jsonLdText = doc.querySelector('script[type="application/ld+json"]')?.textContent ?? ""
+
+    expect(String(metadata.title ?? "")).not.toMatch(FORBIDDEN_JARGON_REGEX)
+    expect(String(metadata.description ?? "")).not.toMatch(FORBIDDEN_JARGON_REGEX)
+    expect(text).not.toMatch(FORBIDDEN_JARGON_REGEX)
+    expect(jsonLdText).not.toMatch(FORBIDDEN_JARGON_REGEX)
+    expect(doc.querySelector('#nguyen-tac-du-toan-minh-bach a[href="/kiem-tra-ai"]')?.textContent).toContain(
+      "Kiểm tra độ tin cậy chiến dịch"
+    )
   })
 })

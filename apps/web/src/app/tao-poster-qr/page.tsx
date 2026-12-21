@@ -13,7 +13,7 @@ import { PosterStudioClient } from "./PosterStudioClient"
 
 const PAGE_TITLE = "Tạo Poster VietQR gây quỹ minh bạch chuẩn Nghị định 93/2021"
 const PAGE_DESCRIPTION =
-  "Studio tạo Poster VietQR chuẩn EMVCo / NAPAS247 hoàn toàn trên trình duyệt (xử lý cục bộ theo Nghị định 13/2023): không giữ tiền, nhắc mốc 90 ngày Khoản 2 Điều 8 Nghị định 93/2021 cho đợt cứu trợ thiên tai, dịch bệnh, sự cố, xuất ảnh PNG 1080px, SVG sắc nét, in A4 và bộ bài đăng Facebook/Zalo miễn phí."
+  "Studio tạo Poster VietQR chuẩn ngân hàng Việt Nam hoàn toàn trên trình duyệt (xử lý cục bộ theo Nghị định 13/2023): hỗ trợ 47 ngân hàng tại Việt Nam, không giữ tiền, nhắc mốc 90 ngày Khoản 2 Điều 8 Nghị định 93/2021 cho đợt cứu trợ thiên tai, dịch bệnh, sự cố, xuất ảnh PNG 1080px, SVG sắc nét, in A4 và bộ bài đăng Facebook/Zalo miễn phí."
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -65,7 +65,7 @@ const POSTER_TRUST_PILLARS: readonly {
     summary: "Tự rà soát hạn tiếp nhận theo loại vận động và chuẩn hóa nội dung chuyển khoản.",
     detailLabel: "Chi tiết kiểm tra theo Nghị định 93/2021",
     detail:
-      "Tự động nhắc mốc tiếp nhận tối đa 90 ngày đối với đợt vận động khắc phục thiên tai, dịch bệnh, sự cố (Khoản 2 Điều 8 với tổ chức, trừ khi theo cam kết với bên đóng góp; Mẫu thông báo phụ lục với cá nhân — không áp dụng cho hỗ trợ bệnh hiểm nghèo hay mục đích thiện nguyện khác), nhắc tách tài khoản riêng (Điều 17) và chuẩn hóa nội dung chuyển khoản ASCII ≤ 25 ký tự.",
+      "Tự động nhắc mốc tiếp nhận tối đa 90 ngày đối với đợt vận động khắc phục thiên tai, dịch bệnh, sự cố (Khoản 2 Điều 8 với tổ chức, trừ khi theo cam kết với bên đóng góp; Mẫu thông báo phụ lục với cá nhân — không áp dụng cho hỗ trợ bệnh hiểm nghèo hay mục đích thiện nguyện khác), nhắc tách tài khoản riêng (Điều 17) và chuẩn hóa nội dung chuyển khoản không dấu ≤ 25 ký tự.",
     href: "/nghi-dinh-93",
     linkLabel: "Rà soát Nghị định 93/2021 →",
   },
@@ -88,7 +88,7 @@ const POSTER_STUDIO_FAQS: readonly { readonly id: string; readonly question: str
     id: "vietqr-bank-compatibility",
     question: "Mã VietQR tạo từ công cụ này có quét được trên tất cả app ngân hàng Việt Nam không?",
     answer:
-      "Có. Studio mã hóa chuỗi EMVCo / NAPAS247 (dịch vụ chuyển khoản tài khoản QRIBFTTA, mã tiền tệ 704 VNĐ, mã kiểm tra CRC-16/CCITT-FALSE) cho toàn bộ 47 ngân hàng thuộc hệ thống NAPAS. Bạn vẫn nên mở app ngân hàng quét thử trước khi phát hành poster.",
+      "Có. Studio tạo Mã VietQR chuẩn ngân hàng Việt Nam, hỗ trợ 47 ngân hàng tại Việt Nam để quét trực tiếp trên hầu hết ứng dụng ngân hàng. Bạn vẫn nên mở app ngân hàng quét thử trước khi phát hành poster.",
   },
   {
     id: "zero-custody-and-privacy",
@@ -112,7 +112,7 @@ const POSTER_STUDIO_FAQS: readonly { readonly id: string; readonly question: str
     id: "ascii-transfer-note",
     question: "Vì sao nội dung chuyển khoản tự động bỏ dấu tiếng Việt và rút gọn còn tối đa 25 ký tự?",
     answer:
-      "Một số ứng dụng ngân hàng sẽ từ chối hoặc cắt lỗi nếu trường nội dung trong mã VietQR chứa ký tự tiếng Việt có dấu hoặc quá dài. Chuẩn hóa về ASCII không dấu tối đa 25 ký tự giúp mọi app ngân hàng đọc ổn định và giúp bạn đối chiếu sao kê chính xác hơn.",
+      "Một số ứng dụng ngân hàng sẽ từ chối hoặc cắt lỗi nếu trường nội dung trong mã VietQR chứa ký tự tiếng Việt có dấu hoặc quá dài. Chuẩn hóa thành chữ không dấu tối đa 25 ký tự giúp mọi app ngân hàng đọc ổn định và giúp bạn đối chiếu sao kê chính xác hơn.",
   },
   {
     id: "format-and-file-type",
@@ -139,17 +139,28 @@ export default function VietQrPosterStudioPage() {
 
       {/* Editorial Hero (hidden in print so A4 printout contains only the clean poster) */}
       <section className="border-b border-border print:hidden">
-        <div className="container-page py-12 sm:py-16">
+        <div className="container-page py-8 sm:py-12 lg:py-14">
           <div className="min-w-0">
             <Badge tone="brand" icon={<QrCodeIcon width={14} height={14} />}>
-              VietQR EMVCo · 100% cục bộ trình duyệt
+              Mã VietQR chuẩn ngân hàng Việt Nam · 100% trên trình duyệt
             </Badge>
-            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">{PAGE_TITLE}</h1>
-            <p className="mt-3 max-w-[68ch] text-muted">
-              Tạo poster VietQR chuẩn 47 ngân hàng, tải ảnh PNG/SVG sắc nét và bộ bài đăng Facebook/Zalo miễn phí.
-            </p>
+            <h1 className="mt-3 max-w-[26ch] text-h1-phone tracking-tight text-balance sm:text-h1">{PAGE_TITLE}</h1>
+            <div className="mt-3 flex items-start gap-2 sm:mt-4">
+              <p className="max-w-[68ch] text-muted">
+                Tạo poster VietQR hỗ trợ 47 ngân hàng tại Việt Nam, tải ảnh PNG/SVG sắc nét và bộ bài đăng Facebook/Zalo
+                miễn phí.
+              </p>
+              <InfoTip
+                id="poster-hero-scope-info"
+                label="Chi tiết xử lý cục bộ và chuẩn Nghị định 93/2021 của công cụ tạo Poster VietQR"
+                className="mt-0.5 shrink-0"
+              >
+                Chạy 100% trên trình duyệt theo Nghị định 13/2023, không thu hộ hay giữ tiền và tự nhắc mốc 90 ngày với
+                đợt cứu trợ thiên tai, dịch bệnh, sự cố theo Nghị định 93/2021.
+              </InfoTip>
+            </div>
 
-            <div className="mt-6">
+            <div className="mt-4 sm:mt-6">
               <ButtonLink href="#studio-poster-qr" size="lg" className="max-sm:w-full">
                 Tạo Poster VietQR ngay
               </ButtonLink>
@@ -162,19 +173,19 @@ export default function VietQrPosterStudioPage() {
       <section
         id="studio-poster-qr"
         aria-labelledby="poster-studio-heading"
-        className="container-page scroll-mt-24 pt-16 lg:pt-24 print:pt-0"
+        className="container-page scroll-mt-24 pt-8 sm:pt-12 lg:pt-16 print:pt-0"
       >
         <div className="flex items-center gap-2 print:hidden">
-          <h2 id="poster-studio-heading" className="text-h2">
+          <h2 id="poster-studio-heading" className="text-h2 text-balance">
             Studio tạo Poster VietQR
           </h2>
           <InfoTip id="poster-studio-intro-info" label="Cách hoạt động của Studio tạo Poster VietQR" variant="help">
             Chọn nhanh kịch bản mẫu hoặc nhập số tài khoản riêng của chiến dịch. Bản xem trước poster, ảnh PNG 1080px,
-            tệp SVG vector và bài đăng Facebook/Zalo đều cập nhật tức thì trên thiết bị của bạn.
+            tệp SVG sắc nét và bài đăng Facebook/Zalo đều cập nhật tức thì trên thiết bị của bạn.
           </InfoTip>
         </div>
 
-        <div className="mt-6 print:mt-0">
+        <div className="mt-4 sm:mt-6 print:mt-0">
           <PosterStudioClient />
         </div>
       </section>
@@ -267,7 +278,7 @@ export default function VietQrPosterStudioPage() {
               Lập dự toán chiến dịch
             </Link>
             <Link href="/tro-ly" className="inline-flex min-h-11 items-center justify-center link">
-              Hỏi Trợ lý AI DOS Claw
+              Hỏi Trợ lý Give
             </Link>
           </div>
         </div>

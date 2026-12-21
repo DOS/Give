@@ -15,7 +15,7 @@ import {
 } from "./decree-93-checklist"
 
 const FORBIDDEN_JARGON_REGEX =
-  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage)\b|Canvas 2D|window\.print\(\)|Row-Level Security|EXIF\/GPS|POST \/api\/|\[(?:slug|id)\]/i
+  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|QRIBFTTA)\b|DOS\s*Claw|CRC-16|Canvas 2D|window\.print\(\)|Row-Level Security|EXIF\/GPS|POST \/api\/|\[(?:slug|id)\]/i
 
 describe("decree-93-checklist pure compliance engine (DOS/Give#543)", () => {
   it("defines exactly 10 statutory Decree 93/2021 criteria distributed 3 / 3 / 4 across 3 phases", () => {
@@ -301,7 +301,7 @@ describe("decree-93-checklist pure compliance engine (DOS/Give#543)", () => {
       ...DECREE_93_CRITERIA.map((c) => `${c.title} ${c.explanation} ${c.giveAutomation} ${c.actionHint}`),
       ...DECREE_93_FAQS.map((f) => `${f.question} ${f.answer}`),
     ].join(" ")
-    expect(allChecklistText).toContain("47 ngân hàng NAPAS")
+    expect(allChecklistText).toContain("47 ngân hàng tại Việt Nam")
     expect(allChecklistText).toContain("/kiem-tra-sao-ke")
     expect(allChecklistText).not.toContain("5 ngân hàng")
     expect(allChecklistText).not.toContain("9 ngân hàng lớn")

@@ -8,7 +8,7 @@ import { DECREE_93_FAQS } from "@/lib/decree-93-checklist"
 import Decree93ChecklistPage, { metadata } from "./page"
 
 const FORBIDDEN_JARGON_REGEX =
-  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage)\b|Canvas 2D|window\.print\(\)|Row-Level Security|EXIF\/GPS|POST \/api\/|\[(?:slug|id)\]/i
+  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|QRIBFTTA)\b|DOS\s*Claw|CRC-16|Canvas 2D|window\.print\(\)|Row-Level Security|EXIF\/GPS|POST \/api\/|\[(?:slug|id)\]/i
 
 function renderDecree93Page() {
   const html = renderToStaticMarkup(createElement(Decree93ChecklistPage)).replace(/\u00a0/g, " ")
@@ -37,9 +37,11 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     expect(h1s).toHaveLength(1)
     expect(h1s[0].textContent).toContain("Nghị định 93/2021")
 
-    // Hero region: strictly 1 .btn-primary -> /tao-chien-dich + focused quiet links -> /kiem-tra-sao-ke, /du-toan
+    // Hero region: mobile-first compact spacing + strictly 1 .btn-primary -> /tao-chien-dich + focused quiet links -> /kiem-tra-sao-ke, /du-toan
     const sections = [...doc.querySelectorAll("section")]
     const hero = sections[0]
+    const heroContainer = hero.querySelector(".container-page")
+    expect(heroContainer?.className.split(/\s+/)).toEqual(expect.arrayContaining(["py-8", "sm:py-12", "lg:py-14"]))
     expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(hero.querySelector('.btn-primary[href="/tao-chien-dich"]')).not.toBeNull()
     const heroCheckerLink = hero.querySelector('a[href="/kiem-tra-sao-ke"]')
@@ -85,7 +87,7 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     expect(bottomSection.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(bottomSection.querySelector('.btn-primary[href="/tao-chien-dich"]')).not.toBeNull()
     expect(bottomSection.textContent).toContain("thang điểm sẵn sàng Nghị định 93 theo thời gian thực")
-    expect(bottomSection.textContent).toContain("DOSafe")
+    expect(bottomSection.textContent).toContain("kiểm tra độ tin cậy tự động")
     expect(bottomSection.textContent).toContain("Trợ lý AI")
     expect(bottomSection.textContent).toContain("mốc giải ngân")
     expect(bottomSection.textContent).toContain("trang báo cáo công khai của từng chiến dịch")
@@ -107,7 +109,7 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     expect(bottomSection.querySelector('a[href="/kiem-tra-sao-ke"]')).not.toBeNull()
     const bottomAiLink = bottomSection.querySelector('a[href="/kiem-tra-ai"]')
     expect(bottomAiLink).not.toBeNull()
-    expect(bottomAiLink?.textContent).toContain("Kiểm tra rủi ro AI & DOSafe")
+    expect(bottomAiLink?.textContent).toContain("Kiểm tra độ tin cậy chiến dịch")
     expect(bottomAiLink?.className).toContain("min-h-11")
     expect(bottomAiLink?.className).toContain("link")
     expect(bottomAiLink?.className).not.toContain("btn-primary")
@@ -125,7 +127,7 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     expect(bottomCsrLink?.className).not.toContain("btn-primary")
     const bottomAssistantLink = bottomSection.querySelector('a[href="/tro-ly"]')
     expect(bottomAssistantLink).not.toBeNull()
-    expect(bottomAssistantLink?.textContent).toContain("Trợ lý AI DOS Claw")
+    expect(bottomAssistantLink?.textContent).toContain("Hỏi Trợ lý Give")
     expect(bottomAssistantLink?.className).toContain("min-h-11")
     expect(bottomAssistantLink?.className).toContain("link")
     expect(bottomAssistantLink?.className).not.toContain("btn-primary")
@@ -219,11 +221,14 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     }
   })
 
-  it("uses plain Vietnamese without raw engineering jargon or route bracket templates (DOS/Give#838)", () => {
+  it("uses plain Vietnamese without vendor/protocol or raw engineering jargon (DOS/Give#838, DOS/Give#1074)", () => {
     const { doc } = renderDecree93Page()
     const text = doc.body.textContent ?? ""
+    const jsonLdText = doc.querySelector('script[type="application/ld+json"]')?.textContent ?? ""
 
+    expect(String(metadata.title ?? "")).not.toMatch(FORBIDDEN_JARGON_REGEX)
     expect(String(metadata.description ?? "")).not.toMatch(FORBIDDEN_JARGON_REGEX)
     expect(text).not.toMatch(FORBIDDEN_JARGON_REGEX)
+    expect(jsonLdText).not.toMatch(FORBIDDEN_JARGON_REGEX)
   })
 })
