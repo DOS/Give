@@ -79,7 +79,7 @@ export function buildOrganizerFaqs(summary: PublicTingeeRealtimeSummary): readon
           ]
             .filter((part) => part !== "")
             .join(" "),
-          `Các ngân hàng NAPAS còn lại${notableStatementBanks ? ` (trong đó có ${notableStatementBanks})` : ""} vẫn nhận tiền trực tiếp qua VietQR và cập nhật sổ cái bằng tải lên sao kê CSV/Excel.`,
+          `Các ngân hàng Việt Nam còn lại${notableStatementBanks ? ` (trong đó có ${notableStatementBanks})` : ""} vẫn nhận tiền trực tiếp qua VietQR và cập nhật sổ cái bằng tải lên sao kê CSV/Excel.`,
         ],
       }
     : {
@@ -88,7 +88,7 @@ export function buildOrganizerFaqs(summary: PublicTingeeRealtimeSummary): readon
         answer:
           "Tiền về thẳng tài khoản ngân hàng riêng mà tổ chức đã đăng ký và xác minh cho chiến dịch, không qua ví trung gian và không phải chờ chu kỳ giải ngân. Mỗi lượt ủng hộ tạo sẵn mã VietQR kèm mã đối chiếu riêng để đối soát công khai qua sao kê ngân hàng.",
         bullets: [
-          "Hỗ trợ nhận tiền trực tiếp qua VietQR và cập nhật sổ cái bằng tải lên sao kê CSV/Excel cho toàn bộ 47 ngân hàng NAPAS.",
+          "Hỗ trợ nhận tiền trực tiếp qua VietQR và cập nhật sổ cái bằng tải lên sao kê CSV/Excel cho toàn bộ 47 ngân hàng Việt Nam.",
         ],
       }
 
@@ -98,8 +98,8 @@ export function buildOrganizerFaqs(summary: PublicTingeeRealtimeSummary): readon
       ? "Tính năng đối soát tự động, nhập sao kê và xuất Hồ sơ Nghị định 93 hoạt động ra sao?"
       : "Tính năng nhập sao kê và xuất Hồ sơ Nghị định 93 hoạt động ra sao?",
     answer: summary.isRealtimeEnabled
-      ? `Give.vn hỗ trợ 2 lớp đối soát: tự động dưới 60 giây cho ${summary.scopePhrase} và tải lên sao kê CSV/Excel cho toàn bộ 47 ngân hàng NAPAS (kiêm lớp đối soát chéo chống trùng cho cả tài khoản đã bật tự động). Từ số liệu đã đối soát, bạn có thể soạn báo cáo tổng kết tác động kèm tóm tắt tri ân và in hoặc lưu Báo cáo minh bạch khổ A4 chuẩn Nghị định 93/2021/NĐ-CP ngay trên trình duyệt.`
-      : "Give.vn hỗ trợ tải lên sao kê CSV/Excel cho toàn bộ 47 ngân hàng NAPAS để tự động khớp mã đối chiếu và công khai từng giao dịch thu–chi. Từ số liệu đã đối soát, bạn có thể soạn báo cáo tổng kết tác động kèm tóm tắt tri ân và in hoặc lưu Báo cáo minh bạch khổ A4 chuẩn Nghị định 93/2021/NĐ-CP ngay trên trình duyệt.",
+      ? `Give.vn hỗ trợ 2 lớp đối soát: tự động dưới 60 giây cho ${summary.scopePhrase} và tải lên sao kê CSV/Excel cho toàn bộ 47 ngân hàng Việt Nam (kiêm lớp đối soát chéo chống trùng cho cả tài khoản đã bật tự động). Từ số liệu đã đối soát, bạn có thể soạn báo cáo tổng kết tác động kèm tóm tắt tri ân và in hoặc lưu Báo cáo minh bạch khổ A4 chuẩn Nghị định 93/2021/NĐ-CP ngay trên trình duyệt.`
+      : "Give.vn hỗ trợ tải lên sao kê CSV/Excel cho toàn bộ 47 ngân hàng Việt Nam để tự động khớp mã đối chiếu và công khai từng giao dịch thu–chi. Từ số liệu đã đối soát, bạn có thể soạn báo cáo tổng kết tác động kèm tóm tắt tri ân và in hoặc lưu Báo cáo minh bạch khổ A4 chuẩn Nghị định 93/2021/NĐ-CP ngay trên trình duyệt.",
     bullets: [
       "Hỗ trợ sẵn 9 mẫu sao kê chuyên biệt: MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank và Sacombank.",
       "Đối soát chính xác từng đồng thực nhận, giải ngân, hoàn trả và số dư còn lại (tỷ lệ giải trình khoản chi tối đa 99% khi còn giao dịch chi chưa đính kèm chứng từ), kèm mã QR đối chiếu trực tiếp với sổ cái công khai.",
@@ -130,15 +130,15 @@ export function buildOrganizerFaqs(summary: PublicTingeeRealtimeSummary): readon
     },
     {
       id: "organizer-ai-preflight",
-      question: "Trợ lý AI tạo chiến dịch & Kiểm tra Nghị định 93 + DOSafe hoạt động như thế nào?",
+      question: "Trợ lý AI tạo chiến dịch & kiểm tra an toàn tự động theo Nghị định 93 hoạt động như thế nào?",
       answer:
-        "Ngay trong trình khởi tạo và bảng quản lý chiến dịch, Give.vn tích hợp thang điểm sẵn sàng Nghị định 93/2021 (0–100) chạy trực tiếp trên trình duyệt, không gọi mạng khi bạn đang soạn thảo. Khi cần, bạn chủ động bật Trợ lý AI DOS Claw và kiểm tra chéo DOSafe (47 ngân hàng NAPAS) để rà soát tiêu đề, câu chuyện, dự toán và mốc giải ngân trước khi gửi duyệt.",
+        "Ngay trong trình khởi tạo và bảng quản lý chiến dịch, Give.vn tích hợp thang điểm sẵn sàng Nghị định 93/2021 (0–100) chạy trực tiếp trên trình duyệt, không gọi mạng khi bạn đang soạn thảo. Khi cần, bạn chủ động bật Trợ lý AI Give và kiểm tra an toàn tự động (47 ngân hàng Việt Nam) để rà soát tiêu đề, câu chuyện, dự toán và mốc giải ngân trước khi gửi duyệt.",
     },
     {
       id: "organizer-ai-control-privacy",
       question: "Trợ lý AI có tự ghi đè nội dung chiến dịch hoặc làm lộ thông tin cá nhân không?",
       answer:
-        "Không bao giờ: mọi gợi ý viết bài, mốc giải ngân, bản tin cập nhật và báo cáo tổng kết tác động chỉ áp dụng khi bạn bấm chọn 1 chạm, luôn có nút Hoàn tác và không tự ghi đè hay tự động đăng. Trước khi gửi yêu cầu tới Trợ lý AI DOS Claw, hệ thống tự động che ẩn thông tin cá nhân theo Nghị định 13/2023 và không lưu trữ bản nháp.",
+        "Không bao giờ: mọi gợi ý viết bài, mốc giải ngân, bản tin cập nhật và báo cáo tổng kết tác động chỉ áp dụng khi bạn bấm chọn 1 chạm, luôn có nút Hoàn tác và không tự ghi đè hay tự động đăng. Trước khi gửi yêu cầu tới Trợ lý AI Give, hệ thống tự động che ẩn thông tin cá nhân theo Nghị định 13/2023 và không lưu trữ bản nháp.",
       bullets: [
         "Khi soạn bản tin cập nhật hoặc báo cáo tổng kết, bộ quét chạy 100% cục bộ trên trình duyệt (không gọi mạng) giúp chủ chiến dịch và đồng tổ chức biên tập viên che 1 chạm số điện thoại, CCCD, số tài khoản, email và mã bệnh nhân mà vẫn giữ nguyên các con số tiền VNĐ cùng ngày tháng.",
         "Trợ lý AI chỉ đọc nội dung đã che thông tin nhạy cảm cùng số liệu tổng hợp của chiến dịch, không ghi lưu dữ liệu cá nhân.",

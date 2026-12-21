@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest"
 
 /**
  * Plain-language guard for primary public UI surfaces (DOS/Give#1027 UX Wave 1B,
- * expanded in DOS/Give#1052 UX Wave 3D).
+ * expanded in DOS/Give#1052 UX Wave 3D and DOS/Give#1062 UX Wave 3E).
  *
  * Scans visible JSX text, string literals, and template literals in primary public
  * donor/organizer surfaces (excluding comments, import/export specifiers, TypeScript
@@ -42,6 +42,10 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/kiem-tra-sao-ke/page.tsx",
   "app/don-vi-to-chuc/page.tsx",
   "app/de-xuat-csr/page.tsx",
+  "components/partners/PartnerFaqAccordion.tsx",
+  "lib/csr-proposal.ts",
+  "app/kiem-tra-sao-ke/StatementCheckerClient.tsx",
+  "components/statement/StatementAiSummaryCard.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [
@@ -131,7 +135,8 @@ function isTechnicalJsxAttrValue(node: ts.Node): boolean {
  * type literals, and technical non-copy JSX attributes.
  */
 function extractVisibleStrings(source: string, fileName = "surface.tsx"): { line: number; text: string }[] {
-  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  const scriptKind = fileName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, scriptKind)
   const results: { line: number; text: string }[] = []
 
   function record(node: ts.Node, raw: string) {
@@ -182,14 +187,19 @@ function findJargonViolations(source: string, fileName = "surface.tsx"): string[
   return violations
 }
 
-describe("plain-language guard on primary public surfaces (DOS/Give#1027, DOS/Give#1052)", () => {
-  it("catches banned jargon in JSX text, string literals, template literals, and visible props while ignoring comments, imports, and enum equality checks", () => {
+describe("plain-language guard on primary public surfaces (DOS/Give#1027, DOS/Give#1052, DOS/Give#1062)", () => {
+  it("catches banned jargon in JSX text, string literals, template literals, and visible props while ignoring comments, imports, data-* attributes, and enum equality checks", () => {
     const cleanWithCommentAndImport = `
       // Tingee NAPAS DOSafe DOS Claw AER BIN 970416 bốn mắt 4 lớp gemini-2.5 0% giữ hộ tiền
       import { x } from "@/server/channels/tingee/public-copy"
-      export function Demo({ channel }: { channel: string }) {
+      export function Demo({ channel, provider }: { channel: string; provider: string }) {
         const auto = channel === "tingee"
-        return <a href="/minh-bach" className="text-muted">{auto ? "Theo Nghị định 93 ↗" : "Theo Nghị định 93 ↗"}</a>
+        const ai = provider === "dosclaw"
+        return (
+          <a href="/minh-bach" className="text-muted" data-ai-summary-provider="dosclaw">
+            {auto || ai ? "Theo Nghị định 93 ↗" : "Theo Nghị định 93 ↗"}
+          </a>
+        )
       }
     `
     expect(findJargonViolations(cleanWithCommentAndImport)).toEqual([])

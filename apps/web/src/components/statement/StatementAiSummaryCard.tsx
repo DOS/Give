@@ -258,7 +258,7 @@ export function StatementAiSummaryCard({ request, headingLevel = "h2", className
           <div className="flex flex-wrap items-center justify-between gap-2">
             {summary.provider === "dosclaw" ? (
               <Badge tone="brand" data-ai-summary-provider="dosclaw">
-                Give AI · DOS Claw
+                Trợ lý AI Give
               </Badge>
             ) : (
               <Badge tone="info" data-ai-summary-provider="deterministic">

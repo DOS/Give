@@ -134,7 +134,7 @@ export const CSR_RATIO_OPTIONS: readonly CsrRatioOption[] = [
     ratioNum: BigInt(1),
     ratioDen: BigInt(1),
     recommended: true,
-    badge: "Khuyến nghị AER",
+    badge: "Khuyến nghị hiệu quả nhất",
     rationale:
       "Nghiên cứu thực nghiệm trên American Economic Review cho thấy tỷ lệ 1:1 tăng rõ rệt tỷ lệ hưởng ứng và tổng số tiền quyên góp, dễ truyền thông và tối ưu ngân sách CSR hơn mức 2:1 hay 3:1.",
   },

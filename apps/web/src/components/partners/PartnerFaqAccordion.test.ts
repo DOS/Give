@@ -118,7 +118,8 @@ describe("PartnerFaqAccordion (DOS/Give#512 & #809)", () => {
     expect(organizerText).toContain("VietQR")
     expect(organizerText).toContain("xác minh")
     expect(organizerText).toContain("Nghị định 93")
-    expect(organizerText).toContain("47 ngân hàng NAPAS")
+    expect(organizerText).toContain("47 ngân hàng Việt Nam")
+    expect(organizerText).not.toMatch(/\bNAPAS\b|DOSafe|DOS\s*Claw/i)
     // Default ORGANIZER_FAQS fails closed to Safe Mode (zero unverified realtime claims)
     expect(organizerText).not.toContain("dưới 60 giây")
     expect(organizerText).not.toContain("15 ngân hàng")
@@ -140,8 +141,8 @@ describe("PartnerFaqAccordion (DOS/Give#512 & #809)", () => {
     expect(organizerText).toContain("1:1")
     expect(organizerText).toContain("0–100")
     expect(organizerText).toContain("không gọi mạng")
-    expect(organizerText).toContain("DOS Claw")
-    expect(organizerText).toContain("DOSafe")
+    expect(organizerText).toContain("Trợ lý AI Give")
+    expect(organizerText).toContain("kiểm tra an toàn tự động")
     expect(organizerText).toContain("1 chạm")
     expect(organizerText).toContain("Hoàn tác")
     expect(organizerText).toContain("không tự ghi đè")
@@ -167,7 +168,8 @@ describe("PartnerFaqAccordion (DOS/Give#512 & #809)", () => {
     expect(aiControlFull).toContain("mã bệnh nhân")
     expect(aiControlFull).toContain("giữ nguyên các con số tiền VNĐ")
     expect(aiControlFull).toContain("ngày tháng")
-    expect(aiControlFull).toContain("DOS Claw")
+    expect(aiControlFull).toContain("Trợ lý AI Give")
+    expect(aiControlFull).not.toMatch(/DOS\s*Claw/i)
     expect(aiControlFull).toContain("không tự ghi đè hay tự động đăng")
     expect(aiControlFull).toContain("đồng tổ chức biên tập viên")
     expect(aiControlFull).toContain("không ghi lưu dữ liệu cá nhân")
@@ -209,6 +211,7 @@ describe("PartnerFaqAccordion (DOS/Give#512 & #809)", () => {
       for (const token of FORBIDDEN_ENGINEERING_TOKENS) {
         expect(copy, `${name} forbidden ${token}`).not.toContain(token)
       }
+      expect(copy, `${name} plain-language guard`).not.toMatch(/\bNAPAS\b|DOSafe|DOS\s*Claw/i)
     }
 
     const acbFaqs = buildOrganizerFaqs(
