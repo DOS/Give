@@ -360,9 +360,9 @@ describe("AdminReviewPage (/admin, DOS/Give#218)", () => {
       )
       expect(queueSection.querySelector("h2")?.textContent).toContain("0")
 
-      expect(waitingSection.querySelector("h3")?.textContent.trim()).toBe(
-        "Không có chiến dịch đã duyệt nào đang chờ tài khoản nhận."
-      )
+      expect(waitingSection.getAttribute("data-compact-empty")).toBe("true")
+      expect(waitingSection.querySelector("h3")).toBeNull()
+      expect(waitingSection.textContent).toContain("Không có chiến dịch đã duyệt nào đang chờ tài khoản nhận.")
       expect(waitingSection.querySelector("h2")?.textContent).toContain("0")
 
       expect(organizersSection.querySelector("h3")?.textContent.trim()).toBe("Không có hồ sơ nào chờ xác minh.")
@@ -469,7 +469,14 @@ describe("AdminReviewPage (/admin, DOS/Give#218)", () => {
       expect(
         Array.from(queueCards[0]!.querySelectorAll('button[type="submit"]')).map((b) => b.textContent.trim())
       ).toEqual(["Duyệt", "Gửi yêu cầu"])
-      const queueRequestForm = queueCards[0]!.querySelectorAll("form")[1]!
+      const requestDisclosure = queueCards[0]!.querySelector('details[data-campaign-action="request_changes"]')!
+      expect(requestDisclosure).toBeTruthy()
+      expect(requestDisclosure.hasAttribute("open")).toBe(false)
+      expect(requestDisclosure.querySelector("summary")?.textContent).toContain("Yêu cầu chỉnh sửa: Xây cầu Kênh Tẻ")
+      expect(requestDisclosure.querySelector("summary svg")?.getAttribute("class")).toContain(
+        "motion-reduce:transition-none"
+      )
+      const queueRequestForm = requestDisclosure.querySelector("form")!
       expect(queueRequestForm.className).toContain("space-y-6")
       expect(queueRequestForm.querySelector('input[name="from_status"]')?.getAttribute("value")).toBe("in_review")
       const queueTextarea = queueRequestForm.querySelector(`textarea#reason-${otherQueue.id}[name="reason"]`)!
@@ -479,13 +486,14 @@ describe("AdminReviewPage (/admin, DOS/Give#218)", () => {
         "Yêu cầu chỉnh sửa"
       )
 
-      // Moderator's own campaign in #queue shows warning Callout instead of action forms.
+      // Moderator's own campaign in #queue shows warning Callout instead of action forms or disclosures.
       expect(queueCards[1]!.textContent).toContain("Chiến dịch của kiểm duyệt viên")
       expect(queueCards[1]!.querySelector('a[href="/chien-dich/chien-dich-cccc"]')?.textContent).toBe(
         "Xem trước: Chiến dịch của kiểm duyệt viên (mở thẻ mới)"
       )
       expect(queueCards[1]!.textContent).toContain("Đây là chiến dịch của bạn; một kiểm duyệt viên khác cần duyệt.")
       expect(queueCards[1]!.querySelectorAll("form")).toHaveLength(0)
+      expect(queueCards[1]!.querySelector('details[data-campaign-action="request_changes"]')).toBeNull()
 
       // --- #waiting ---
       const waitingCards = Array.from(waitingSection.querySelectorAll("li"))
@@ -752,8 +760,8 @@ describe("AdminReviewPage (/admin, DOS/Give#218)", () => {
       expect(qReason.className).toContain("max-w-[68ch]")
       expect(qReason.textContent).toBe("Bổ sung dự toán vật tư.\nNêu rõ đơn vị thi công.")
 
-      // Queued campaign with 0 events renders no <details>.
-      expect(queueCards[1]!.querySelector("details")).toBeNull()
+      // Queued campaign with 0 events renders no status-history <details> (only the action disclosure).
+      expect(queueCards[1]!.querySelector("details:not([data-campaign-action])")).toBeNull()
 
       // Waiting campaign with 1 event renders <details>.
       const waitingCards = Array.from(waitingSection.querySelector("ul")!.children)
@@ -777,20 +785,20 @@ describe("AdminReviewPage (/admin, DOS/Give#218)", () => {
       const { queueSection, waitingSection } = await renderAdmin()
 
       expect(queueSection.textContent).toContain("Áo mưa cho học trò")
-      expect(queueSection.querySelector("details")).toBeNull()
+      expect(queueSection.querySelector("details:not([data-campaign-action])")).toBeNull()
       expect(waitingSection.textContent).toContain("Cầu dân sinh Xóm Bến")
       expect(waitingSection.querySelector("details")).toBeNull()
     })
   })
 
   describe("pre-launch recovery section (#recovery, DOS/Give#77)", () => {
-    it("renders EmptyState when no campaign needs pre-launch recovery and isolates RPC errors", async () => {
+    it("renders compact empty status bar when no campaign needs pre-launch recovery and isolates RPC errors", async () => {
       setupAdmin({ recovery: [] })
       const { recoverySection } = await renderAdmin()
+      expect(recoverySection.getAttribute("data-compact-empty")).toBe("true")
       expect(recoverySection.querySelector("h2")?.textContent).toContain("0")
-      expect(recoverySection.querySelector("h3")?.textContent.trim()).toBe(
-        "Không có chiến dịch nào cần xử lý trước khi mở."
-      )
+      expect(recoverySection.querySelector("h3")).toBeNull()
+      expect(recoverySection.textContent).toContain("Không có chiến dịch nào cần xử lý trước khi mở.")
 
       const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
       const queued = reviewRow("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", { title: "Áo ấm vùng cao" })

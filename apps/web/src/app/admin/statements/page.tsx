@@ -6,6 +6,8 @@ import { ActionForm, SubmitButton } from "@/components/forms"
 import { ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
+import { ChevronDownIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { requireSession } from "@/lib/auth/session"
 import { isStaff } from "@/lib/campaigns"
 import { formatDate, formatDateTime, formatVnd } from "@/lib/format"
@@ -111,13 +113,21 @@ export default async function AdminStatementsPage() {
         </ButtonLink>
       }
       intro={
-        <p>
-          Các dòng sao kê dưới đây chưa được ghi thành giao dịch vì Give không chắc chúng là giao dịch mới hay lặp lại
-          một giao dịch đã ghi. Đối chiếu với sao kê trên trang của chính ngân hàng rồi chọn một cách xử lý. Ghi chú là
-          bắt buộc; mỗi lần xử lý được ghi vào nhật ký kiểm toán và không đổi được. Sao kê do người tổ chức tự tải lên
-          còn chờ đội tài chính duyệt cho đến khi một lần tải của chiến dịch được duyệt trọn vẹn, ở mọi dòng từ ngưỡng
-          duyệt trở lên, và khi tổng trong ngày chạm giới hạn mỗi ngày.
-        </p>
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1">
+            Đối chiếu từng dòng sao kê chờ xử lý với sao kê chính thức của ngân hàng rồi chọn một cách xử lý.
+          </p>
+          <InfoTip
+            id="admin-statements-rules-info"
+            label="Quy định đối soát sao kê và nhật ký kiểm toán"
+            className="mt-0.5 shrink-0"
+          >
+            Các dòng ở đây chưa được ghi thành giao dịch vì Give cần xác nhận là giao dịch mới, lặp lại giao dịch đã
+            ghi, hoặc chờ đội tài chính duyệt (khi chiến dịch chưa có lần tải nào được duyệt trọn vẹn, số tiền từ ngưỡng
+            duyệt trở lên, hoặc tổng trong ngày chạm giới hạn mỗi ngày). Ghi chú là bắt buộc; mỗi lần xử lý được ghi vào
+            nhật ký kiểm toán và không đổi được.
+          </InfoTip>
+        </div>
       }
     >
       <AdminSection
@@ -237,6 +247,7 @@ function QueueCard({
       row.ambiguous_reason === "provider_id_conflict" ||
       row.ambiguous_reason === "possible_recorded" ||
       (hasTingeeHistory && (voidCandidate || targets.total > targets.shown.length || Boolean(row.provider_tx_id))))
+  const rowContextLabel = `lần #${row.batch.batch_no} dòng ${row.row_no}`
   return (
     <ItemCard>
       <div className="space-y-3">
@@ -268,59 +279,6 @@ function QueueCard({
         <ItemActions>
           <ActionForm
             action={resolveStatementRow.bind(null, row.id)}
-            confirm="Đánh dấu dòng này là giao dịch đã ghi? Dòng sẽ không được ghi thêm lần nữa."
-            className="space-y-4"
-          >
-            <input type="hidden" name="resolution" value="duplicate" />
-            <p className="label">{RESOLUTION_LABELS.duplicate}</p>
-            {targets.shown.length === 0 ? (
-              <p className="text-sm text-muted">
-                Không có giao dịch đã ghi nào cùng chiều, cùng số tiền trong vòng {DUPLICATE_WINDOW_DAYS} ngày.
-              </p>
-            ) : (
-              <>
-                <fieldset className="space-y-1 text-sm">
-                  <legend className="sr-only">Giao dịch mà dòng này lặp lại</legend>
-                  {targets.shown.map((tx) => (
-                    <label
-                      key={tx.id}
-                      className="flex min-w-0 cursor-pointer items-start gap-3 rounded p-3 transition-colors duration-150 hover:bg-surface has-[:checked]:bg-primary-soft"
-                    >
-                      <input
-                        type="radio"
-                        name="bank_transaction_id"
-                        value={tx.id}
-                        required
-                        defaultChecked={tx.id === candidateTx}
-                        className="mt-1 size-4 shrink-0 accent-primary"
-                      />
-                      <span className="min-w-0 break-words">
-                        {bookedLabel(tx)} · <span className="tabular-nums">{formatVnd(tx.amount)}</span> ·{" "}
-                        {tx.description ?? "—"}
-                        {tx.counterparty_name ? ` · ${tx.counterparty_name}` : ""}{" "}
-                        <MachineId className="text-muted">{tx.provider_tx_id}</MachineId>
-                        {isTingeeTx(tx) && <span className="text-muted"> (Tingee)</span>}
-                        {tx.id === candidateTx && (
-                          <span className="text-muted"> (dòng trước ứng với giao dịch này)</span>
-                        )}
-                      </span>
-                    </label>
-                  ))}
-                </fieldset>
-                {targets.total > targets.shown.length && (
-                  <Callout tone="warning">
-                    Còn {targets.total - targets.shown.length} giao dịch khác cùng số tiền xa ngày hơn không hiện ở đây.
-                    Nếu không thấy đúng giao dịch, đừng chọn đại một giao dịch.
-                  </Callout>
-                )}
-                <NoteField id={`dup-note-${row.id}`} />
-                <SubmitButton className="btn-secondary">Là giao dịch đã ghi</SubmitButton>
-              </>
-            )}
-          </ActionForm>
-
-          <ActionForm
-            action={resolveStatementRow.bind(null, row.id)}
             confirm="Nhập dòng này thành một giao dịch mới? Số tiền sẽ được tính vào sao kê của chiến dịch và không xóa được."
             className="space-y-4"
           >
@@ -329,6 +287,12 @@ function QueueCard({
             <p className="text-sm text-muted">
               Chỉ chọn khi bạn đã thấy giao dịch này trên sao kê của ngân hàng và nó chưa được ghi.
             </p>
+            {targets.total > 0 && (
+              <Callout tone="warning">
+                Có {targets.total} giao dịch đã ghi cùng chiều, cùng số tiền trong vòng {DUPLICATE_WINDOW_DAYS} ngày.
+                Hãy mở mục “{RESOLUTION_LABELS.duplicate}” để đối chiếu trước khi nhập mới.
+              </Callout>
+            )}
             {/* Void candidate has no earlier tx, unless Tingee history or an external match needs confirmation. */}
             {voidCandidate && !hasTingeeHistory && !needsExternalCandidateOverride && (
               <input type="hidden" name="override_candidate" value="on" />
@@ -365,30 +329,108 @@ function QueueCard({
             <SubmitButton>Nhập thành giao dịch mới</SubmitButton>
           </ActionForm>
 
-          {allowsNotATransaction(row.ambiguous_reason) && (
-            <ActionForm
-              action={resolveStatementRow.bind(null, row.id)}
-              confirm="Đánh dấu dòng này không phải giao dịch thật? Dòng sẽ được bỏ qua, không ghi vào sổ và không đổi lại được."
-              className="space-y-4"
-            >
-              <input type="hidden" name="resolution" value="not_a_transaction" />
-              <p className="label">{RESOLUTION_LABELS.not_a_transaction}</p>
-              <p className="text-sm text-muted">
-                {row.ambiguous_reason === "finance_review"
-                  ? "Từ chối: chỉ chọn khi dòng này không có trên sao kê của tài khoản trên trang ngân hàng (sao kê bị sửa hoặc không phải của tài khoản này)."
-                  : "Chỉ chọn khi dòng này không có trên sao kê thật của tài khoản (ví dụ file thử, tải nhầm tài khoản)."}
-              </p>
-              <NoteField
-                id={`not-tx-note-${row.id}`}
-                placeholder={
-                  row.ambiguous_reason === "finance_review"
-                    ? "Ghi chú bắt buộc: đã đối chiếu với nguồn nào và thấy gì khác (ngày giờ, số tiền, mã giao dịch)"
-                    : "Ghi chú bắt buộc: vì sao không phải giao dịch thật và đã đối chiếu với nguồn nào (ví dụ: file thử, tải nhầm tài khoản)"
-                }
-              />
-              <SubmitButton className="btn-secondary">Không phải giao dịch thật</SubmitButton>
-            </ActionForm>
-          )}
+          <div className="space-y-4">
+            <details className="group" data-statement-action="duplicate">
+              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline [&::-webkit-details-marker]:hidden">
+                <ChevronDownIcon
+                  width={20}
+                  height={20}
+                  className="shrink-0 -rotate-90 transition-transform duration-150 group-open:rotate-0 motion-reduce:transition-none"
+                />
+                <span>
+                  {RESOLUTION_LABELS.duplicate}
+                  {targets.total > 0 ? ` (${targets.total})` : ""}
+                </span>
+                <span className="sr-only">: {rowContextLabel}</span>
+              </summary>
+              <ActionForm
+                action={resolveStatementRow.bind(null, row.id)}
+                confirm="Đánh dấu dòng này là giao dịch đã ghi? Dòng sẽ không được ghi thêm lần nữa."
+                className="mt-4 space-y-4"
+              >
+                <input type="hidden" name="resolution" value="duplicate" />
+                {targets.shown.length === 0 ? (
+                  <p className="text-sm text-muted">
+                    Không có giao dịch đã ghi nào cùng chiều, cùng số tiền trong vòng {DUPLICATE_WINDOW_DAYS} ngày.
+                  </p>
+                ) : (
+                  <>
+                    <fieldset className="space-y-1 text-sm">
+                      <legend className="sr-only">Giao dịch mà dòng này lặp lại</legend>
+                      {targets.shown.map((tx) => (
+                        <label
+                          key={tx.id}
+                          className="flex min-w-0 cursor-pointer items-start gap-3 rounded p-3 transition-colors duration-150 hover:bg-surface has-[:checked]:bg-primary-soft"
+                        >
+                          <input
+                            type="radio"
+                            name="bank_transaction_id"
+                            value={tx.id}
+                            required
+                            defaultChecked={tx.id === candidateTx}
+                            className="mt-1 size-4 shrink-0 accent-primary"
+                          />
+                          <span className="min-w-0 break-words">
+                            {bookedLabel(tx)} · <span className="tabular-nums">{formatVnd(tx.amount)}</span> ·{" "}
+                            {tx.description ?? "—"}
+                            {tx.counterparty_name ? ` · ${tx.counterparty_name}` : ""}{" "}
+                            <MachineId className="text-muted">{tx.provider_tx_id}</MachineId>
+                            {isTingeeTx(tx) && <span className="text-muted"> (Tingee)</span>}
+                            {tx.id === candidateTx && (
+                              <span className="text-muted"> (dòng trước ứng với giao dịch này)</span>
+                            )}
+                          </span>
+                        </label>
+                      ))}
+                    </fieldset>
+                    {targets.total > targets.shown.length && (
+                      <Callout tone="warning">
+                        Còn {targets.total - targets.shown.length} giao dịch khác cùng số tiền xa ngày hơn không hiện ở
+                        đây. Nếu không thấy đúng giao dịch, đừng chọn đại một giao dịch.
+                      </Callout>
+                    )}
+                    <NoteField id={`dup-note-${row.id}`} />
+                    <SubmitButton className="btn-secondary">Là giao dịch đã ghi</SubmitButton>
+                  </>
+                )}
+              </ActionForm>
+            </details>
+
+            {allowsNotATransaction(row.ambiguous_reason) && (
+              <details className="group" data-statement-action="not_a_transaction">
+                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-danger underline-offset-[0.2em] hover:underline [&::-webkit-details-marker]:hidden">
+                  <ChevronDownIcon
+                    width={20}
+                    height={20}
+                    className="shrink-0 -rotate-90 transition-transform duration-150 group-open:rotate-0 motion-reduce:transition-none"
+                  />
+                  <span>{RESOLUTION_LABELS.not_a_transaction}</span>
+                  <span className="sr-only">: {rowContextLabel}</span>
+                </summary>
+                <ActionForm
+                  action={resolveStatementRow.bind(null, row.id)}
+                  confirm="Đánh dấu dòng này không phải giao dịch thật? Dòng sẽ được bỏ qua, không ghi vào sổ và không đổi lại được."
+                  className="mt-4 space-y-4"
+                >
+                  <input type="hidden" name="resolution" value="not_a_transaction" />
+                  <p className="text-sm text-muted">
+                    {row.ambiguous_reason === "finance_review"
+                      ? "Từ chối: chỉ chọn khi dòng này không có trên sao kê của tài khoản trên trang ngân hàng (sao kê bị sửa hoặc không phải của tài khoản này)."
+                      : "Chỉ chọn khi dòng này không có trên sao kê thật của tài khoản (ví dụ file thử, tải nhầm tài khoản)."}
+                  </p>
+                  <NoteField
+                    id={`not-tx-note-${row.id}`}
+                    placeholder={
+                      row.ambiguous_reason === "finance_review"
+                        ? "Ghi chú bắt buộc: đã đối chiếu với nguồn nào và thấy gì khác (ngày giờ, số tiền, mã giao dịch)"
+                        : "Ghi chú bắt buộc: vì sao không phải giao dịch thật và đã đối chiếu với nguồn nào (ví dụ: file thử, tải nhầm tài khoản)"
+                    }
+                  />
+                  <SubmitButton className="btn-danger">Không phải giao dịch thật</SubmitButton>
+                </ActionForm>
+              </details>
+            )}
+          </div>
         </ItemActions>
       )}
     </ItemCard>
@@ -458,21 +500,43 @@ function ReviewThreshold({ settings }: { settings: ReviewSettings | null }) {
       {settings === null ? (
         <Callout tone="warning">Chưa đọc được ngưỡng duyệt. Hãy tải lại trang sau.</Callout>
       ) : (
-        <div className="grid gap-8 md:grid-cols-2">
-          <SettingForm
-            id="review-threshold"
-            action={setReviewThreshold}
-            label="Ngưỡng duyệt mỗi dòng"
-            value={settings.thresholdVnd}
-            confirm="Đổi ngưỡng duyệt sao kê?"
-          />
-          <SettingForm
-            id="review-daily-limit"
-            action={setReviewDailyLimit}
-            label="Giới hạn mỗi ngày của chiến dịch"
-            value={settings.dailyLimitVnd}
-            confirm="Đổi giới hạn mỗi ngày?"
-          />
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-md bg-surface px-4 py-3 text-sm">
+            <p>
+              Ngưỡng duyệt mỗi dòng:{" "}
+              <span className="font-semibold text-fg tabular-nums">{formatVnd(settings.thresholdVnd)}</span>
+            </p>
+            <p>
+              Giới hạn mỗi ngày của chiến dịch:{" "}
+              <span className="font-semibold text-fg tabular-nums">{formatVnd(settings.dailyLimitVnd)}</span>
+            </p>
+          </div>
+          <details className="group" data-review-threshold-editor>
+            <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-sm font-semibold text-fg hover:text-primary [&::-webkit-details-marker]:hidden">
+              <ChevronDownIcon
+                width={20}
+                height={20}
+                className="shrink-0 -rotate-90 transition-transform duration-150 group-open:rotate-0 motion-reduce:transition-none"
+              />
+              <span>Chỉnh sửa ngưỡng duyệt &amp; giới hạn ngày</span>
+            </summary>
+            <div className="mt-4 grid gap-8 rounded-md bg-surface p-4 sm:p-6 md:grid-cols-2">
+              <SettingForm
+                id="review-threshold"
+                action={setReviewThreshold}
+                label="Ngưỡng duyệt mỗi dòng"
+                value={settings.thresholdVnd}
+                confirm="Đổi ngưỡng duyệt sao kê?"
+              />
+              <SettingForm
+                id="review-daily-limit"
+                action={setReviewDailyLimit}
+                label="Giới hạn mỗi ngày của chiến dịch"
+                value={settings.dailyLimitVnd}
+                confirm="Đổi giới hạn mỗi ngày?"
+              />
+            </div>
+          </details>
         </div>
       )}
     </AdminSection>
