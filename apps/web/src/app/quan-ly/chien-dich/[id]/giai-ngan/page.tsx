@@ -309,7 +309,8 @@ export default async function DisbursementsPage({
                               {overdue && <Badge tone="danger">Quá hạn &gt; {EXPLAIN_WITHIN_DAYS} ngày</Badge>}
                             </span>
                             <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-muted">
-                              <span className="hidden sm:inline">Mở giải trình</span>
+                              <span className="hidden group-open/pending-item:hidden sm:inline">Mở giải trình</span>
+                              <span className="hidden sm:group-open/pending-item:inline">Thu gọn</span>
                               <ChevronDownIcon
                                 width={16}
                                 height={16}
@@ -733,11 +734,11 @@ function DisbursementNextStepCard({ nextStep }: { nextStep: DisbursementNextStep
           </span>
           <div className="min-w-0 space-y-1">
             <p className="text-sm font-medium text-muted">Việc cần làm ngay</p>
-            <h2 id="disbursement-next-step-heading" className="text-h3 text-balance text-fg">
+            <h2 id="disbursement-next-step-heading" className="text-h3 text-balance text-fg tabular-nums">
               {nextStep.title}
             </h2>
-            <p className="max-w-[68ch] text-sm text-muted tabular-nums">{nextStep.detail}</p>
-            {nextStep.note && <p className="pt-1 text-sm text-fg tabular-nums">{nextStep.note}</p>}
+            <p className="max-w-[68ch] text-sm text-fg tabular-nums">{nextStep.detail}</p>
+            {nextStep.note && <p className="pt-1 text-sm text-muted tabular-nums">{nextStep.note}</p>}
           </div>
         </div>
         <Badge
@@ -1036,7 +1037,14 @@ function ExplainForm({
         <label htmlFor={`${p}-category`} className="label">
           Loại khoản chi
         </label>
-        <select id={`${p}-category`} name="category" className="field" required defaultValue="">
+        <select
+          id={`${p}-category`}
+          name="category"
+          className="field"
+          required
+          defaultValue=""
+          aria-describedby={`${p}-category-hint`}
+        >
           <option value="" disabled>
             Chọn loại
           </option>
@@ -1046,6 +1054,9 @@ function ExplainForm({
             </option>
           ))}
         </select>
+        <p id={`${p}-category-hint`} className="hint">
+          Nếu chọn “Hoàn tiền cho người ủng hộ”, hãy mở Tùy chọn bổ sung bên dưới để chọn lượt ủng hộ.
+        </p>
       </div>
 
       <EvidenceFields

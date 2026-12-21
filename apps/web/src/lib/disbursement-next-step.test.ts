@@ -281,11 +281,13 @@ describe("computeDisbursementNextStep", () => {
       isPublic: true,
       health: baseHealth({
         overdueUnexplainedCount: 5_000,
+        overdueUnexplainedAmountVnd: 50_000_000,
         pendingUnexplainedCount: 5_000,
         pendingTruncated: true,
       }),
     })
     expect(overdue.title).toContain("5.000+ khoản chi quá hạn")
+    expect(overdue.detail.replace(/\u00a0/g, " ")).toContain("50.000.000 ₫+")
 
     const missing = computeDisbursementNextStep({
       campaignId: CAMPAIGN_ID,

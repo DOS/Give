@@ -186,7 +186,7 @@ export function computeDisbursementNextStep({
   const explainedPlus = health.explainedTruncated ? "+" : ""
 
   if (overdueCount > 0) {
-    const amountSuffix = overdueAmount > 0 ? ` (tổng ${formatVnd(overdueAmount)})` : ""
+    const amountSuffix = overdueAmount > 0 ? ` (tổng ${formatVnd(overdueAmount)}${pendingPlus})` : ""
     const noteParts: string[] = []
     if (pendingCount > overdueCount) {
       noteParts.push(
@@ -213,7 +213,7 @@ export function computeDisbursementNextStep({
   }
 
   if (pendingCount > 0) {
-    const amountSuffix = pendingAmount > 0 ? ` (tổng ${formatVnd(pendingAmount)})` : ""
+    const amountSuffix = pendingAmount > 0 ? ` (tổng ${formatVnd(pendingAmount)}${pendingPlus})` : ""
     const guidance =
       pendingCount > 1
         ? "Khoản ưu tiên nhất đã mở sẵn bên dưới, các khoản còn lại có thể mở từng dòng."
@@ -253,7 +253,7 @@ export function computeDisbursementNextStep({
         title: hiddenCount > 0 ? "Bổ sung chứng từ thiếu hoặc bị ẩn" : "Bổ sung ảnh chứng từ còn thiếu",
         detail:
           hiddenCount > 0
-            ? `Có ${COUNT.format(missingEvidenceCount)}${explainedPlus} khoản đã giải trình chưa có ảnh hiển thị và ${COUNT.format(hiddenCount)}${explainedPlus} khoản có ảnh bị ẩn vì lộ thông tin cá nhân. Tải hóa đơn hoặc bản đã che kín thông tin cá nhân để hoàn thiện sao kê.`
+            ? `Có ${COUNT.format(missingEvidenceCount)}${explainedPlus} khoản đã giải trình chưa có ảnh hiển thị (trong đó có ảnh bị ẩn vì lộ thông tin cá nhân trên ${COUNT.format(hiddenCount)}${explainedPlus} khoản). Tải hóa đơn hoặc bản đã che kín thông tin cá nhân để hoàn thiện sao kê.`
             : `Có ${COUNT.format(missingEvidenceCount)}${explainedPlus} khoản đã giải trình chưa có ảnh chứng từ hiển thị. Tải lên hóa đơn hoặc biên nhận để sao kê công khai minh bạch hơn.`,
         primary: { href, label },
         urgentPendingId: null,
