@@ -250,4 +250,117 @@ describe("ReceiptForgeryVerifier (DOS/Give#985)", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1)
     expect(container.querySelector("[data-verify-receipt-error]")?.textContent).toContain("4 MB")
   })
+
+  it("strips internal vendor names cleanly from unavailable and warning API responses (DOS/Give#1050)", async () => {
+    const unavailableResponse: VerifyReceiptResponse = {
+      ok: true,
+      accountLabel: "Agribank · ****3456 · NGUYEN VAN A",
+      checkedAt: "2026-12-20T05:00:00.000Z",
+      validity: {
+        serviceStatus: "rate_limited",
+        overallStatus: "unavailable",
+        tone: "neutral",
+        badgeLabelVi: "DOSafe tạm quá tải",
+        headlineVi: "Chưa thể xác thực tự động bằng DOSafe lúc này",
+        summaryVi: "Hệ thống DOSafe đang tạm quá tải. Vui lòng thử lại sau ít phút.",
+        checks: [
+          {
+            key: "authenticity",
+            labelVi: "Xác thực ảnh chứng từ (DOSafe)",
+            status: "unknown",
+            detailVi: "Dịch vụ kiểm tra xác thực chứng từ DOSafe tạm thời chưa sẵn sàng.",
+          },
+        ],
+        dosafe: null,
+        disclaimerVi: DOSAFE_DOC_FORGERY_DISCLAIMER_VI,
+      },
+    }
+
+    const warningResponse: VerifyReceiptResponse = {
+      ok: true,
+      accountLabel: "Agribank · ****3456 · NGUYEN VAN A",
+      checkedAt: "2026-12-20T05:00:00.000Z",
+      validity: {
+        serviceStatus: "ok",
+        overallStatus: "warning",
+        tone: "danger",
+        badgeLabelVi: "Cảnh báo nghi vấn chỉnh sửa",
+        headlineVi: "Cảnh báo: DOSafe phát hiện dấu hiệu nghi vấn chỉnh sửa trên chứng từ",
+        summaryVi: "DOSafe không xác nhận được tính nguyên vẹn của ảnh biên lai.",
+        checks: [
+          {
+            key: "authenticity",
+            labelVi: "Xác thực ảnh chứng từ (DOSafe)",
+            status: "fail",
+            detailVi: "Kiểm tra DOSafe phát hiện vùng chữ số bất thường.",
+          },
+        ],
+        dosafe: {
+          verdict: "REJECT",
+          finalScore: 0.92,
+          layerScores: { classical: 0.9 },
+          extractedHints: {
+            amountVnd: null,
+            dateVn: null,
+            bankHint: null,
+            accountLast4: null,
+            referenceCodes: [],
+          },
+          fieldChecks: {},
+          reasons: ["DOSafe phát hiện vùng chỉnh sửa quanh số tiền."],
+          reasoningVi: "Phát hiện bất thường.",
+          tamperRegions: [{ x: 10, y: 10, w: 50, h: 20 }],
+        },
+        disclaimerVi: DOSAFE_DOC_FORGERY_DISCLAIMER_VI,
+      },
+    }
+
+    const mockFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(unavailableResponse), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(warningResponse), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      )
+
+    act(() => {
+      root.render(createElement(ReceiptForgeryVerifier, { accounts: [], fetchImpl: mockFetch }))
+    })
+    await flushUi()
+
+    const fileInput = container.querySelector<HTMLInputElement>("#verify-receipt-file")!
+    selectFile(fileInput, makeFile("receipt-1.jpg"))
+    await flushUi()
+
+    const form = container.querySelector("form")!
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+      await Promise.resolve()
+    })
+    await flushUi()
+
+    expect(container.textContent).toContain("Hệ thống tạm quá tải")
+    expect(container.textContent).toContain("Chưa thể xác thực tự động lúc này")
+    expect(container.textContent).toContain("Hệ thống đang tạm quá tải")
+    expect(container.textContent).not.toContain("Hệ thống hệ thống")
+    expect(container.textContent).not.toMatch(/\b(DOSafe|Tingee|NAPAS)\b/i)
+
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+      await Promise.resolve()
+    })
+    await flushUi()
+
+    expect(container.textContent).toContain("Cảnh báo: Hệ thống phát hiện dấu hiệu nghi vấn chỉnh sửa trên chứng từ")
+    expect(container.textContent).toContain("Hệ thống không xác nhận được tính nguyên vẹn")
+    expect(container.textContent).toContain("Hệ thống phát hiện vùng chỉnh sửa quanh số tiền.")
+    expect(container.textContent).not.toMatch(/\b(DOSafe|Tingee|NAPAS)\b/i)
+  })
 })

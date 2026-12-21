@@ -268,14 +268,14 @@ export default async function StatementsPage({
   return (
     <MeDetail>
       <PageHeader back={{ href: "/quan-ly/tai-khoan", label: "Tài khoản nhận tiền" }} title="Tải sao kê ngân hàng">
-        <span className="inline-flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <span>Tự động nhận diện sao kê ngân hàng Việt Nam, ghi giao dịch và khớp mã ủng hộ.</span>
           <InfoTip label="Cách Give đối soát dòng sao kê và xử lý dòng chưa khớp" variant="info">
             Dòng nào Give chưa chắc (có thể trùng với lần tải trước, số dư không liền mạch) sẽ chờ nhân viên tài chính
             xem, không bao giờ bị bỏ qua. Tiền vào không có mã ủng hộ được ghi là &quot;chưa khớp&quot;; bạn khớp tay ở
             trang quản lý chiến dịch.
           </InfoTip>
-        </span>
+        </div>
       </PageHeader>
 
       {freshness.verifiedAccountCount > 0 && (
@@ -327,7 +327,7 @@ export default async function StatementsPage({
         aria-label="Kiểm tra thêm ảnh chứng từ / biên lai"
         className="min-w-0 scroll-mt-24 border-t border-border pt-6"
       >
-        <details className="group" data-verify-receipt-disclosure>
+        <details className="group/verify" data-verify-receipt-disclosure>
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
             <span className="flex min-w-0 flex-wrap items-center gap-2">
               <span>Kiểm tra thêm ảnh chứng từ / biên lai</span>
@@ -336,7 +336,7 @@ export default async function StatementsPage({
             <ChevronDownIcon
               width={16}
               height={16}
-              className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+              className="shrink-0 text-muted transition-transform duration-150 group-open/verify:rotate-180 motion-reduce:transition-none"
             />
           </summary>
           <div className="mt-4">
@@ -361,13 +361,13 @@ export default async function StatementsPage({
 
         {(batches.length > 0 || hasFilters) &&
           (collapseBatchFilters ? (
-            <details className="group mb-4" data-batches-filter-disclosure>
+            <details className="group/filters mb-4" data-batches-filter-disclosure>
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-muted transition-colors duration-150 hover:text-fg motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
                 <span>Lọc lịch sử tải sao kê</span>
                 <ChevronDownIcon
                   width={16}
                   height={16}
-                  className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+                  className="shrink-0 text-muted transition-transform duration-150 group-open/filters:rotate-180 motion-reduce:transition-none"
                 />
               </summary>
               <div className="mt-4 space-y-4">{batchFilterControls}</div>

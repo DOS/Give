@@ -37,8 +37,14 @@ const RECEIPT_VERIFICATION_DISCLAIMER_VI =
 function stripInternalVendorCopy(text: string): string {
   return text
     .replace(/\s*\(DOSafe\)/gi, "")
-    .replace(/\s+từ\s+DOSafe\b/gi, "")
+    .replace(/\b(Hệ thống|Dịch vụ kiểm tra xác thực chứng từ|Dịch vụ xác thực chứng từ|Dịch vụ)\s+DOSafe\b/gi, "$1")
+    .replace(/\s+(?:từ|bằng|qua)\s+DOSafe\b/gi, "")
+    .replace(/\b(kiểm tra)\s+DOSafe\b/gi, "$1")
+    .replace(/^DOSafe\b/i, "Hệ thống")
+    .replace(/(:\s*)DOSafe\b/gi, "$1Hệ thống")
     .replace(/\bDOSafe\b/gi, "hệ thống")
+    .replace(/\s{2,}/g, " ")
+    .trim()
 }
 
 function checkStatusBadge(status: ReceiptValidityCheckStatus): { tone: BadgeTone; label: string } {
@@ -253,7 +259,7 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
       if (!res.ok) {
         const errObj = rawBody as { error?: string } | null
         const msg =
-          (typeof errObj?.error === "string" && errObj.error.trim()) ||
+          (typeof errObj?.error === "string" && errObj.error.trim() ? stripInternalVendorCopy(errObj.error) : "") ||
           (res.status === 413
             ? "Ảnh chứng từ vượt quá giới hạn tối đa 4 MB. Vui lòng nén hoặc cắt gọn ảnh rồi thử lại."
             : res.status === 429
@@ -273,7 +279,9 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
       }
 
       setResult(parsed.data)
-      setStatusAnnouncement(`Đã hoàn tất kiểm tra ảnh chứng từ: ${parsed.data.validity.badgeLabelVi}.`)
+      setStatusAnnouncement(
+        `Đã hoàn tất kiểm tra ảnh chứng từ: ${stripInternalVendorCopy(parsed.data.validity.badgeLabelVi)}.`
+      )
     } catch (error: unknown) {
       if (requestId !== requestSeqRef.current || controller.signal.aborted) return
       if (
@@ -468,7 +476,7 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
               data-verify-receipt-status={result.validity.overallStatus}
               data-verify-receipt-verdict={result.validity.dosafe?.verdict ?? "UNAVAILABLE"}
             >
-              {result.validity.badgeLabelVi}
+              {stripInternalVendorCopy(result.validity.badgeLabelVi)}
             </Badge>
           </div>
 
@@ -478,8 +486,11 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
             </p>
           )}
 
-          <Callout tone={validityCalloutTone(result.validity.tone)} title={result.validity.headlineVi}>
-            <p className="text-sm">{result.validity.summaryVi}</p>
+          <Callout
+            tone={validityCalloutTone(result.validity.tone)}
+            title={stripInternalVendorCopy(result.validity.headlineVi)}
+          >
+            <p className="text-sm">{stripInternalVendorCopy(result.validity.summaryVi)}</p>
             {result.validity.dosafe && result.validity.dosafe.tamperRegions.length > 0 && (
               <p className="text-sm font-medium tabular-nums" data-verify-tamper-count>
                 Phát hiện {result.validity.dosafe.tamperRegions.length} vùng nghi vấn chỉnh sửa trên ảnh chứng từ.
@@ -503,13 +514,13 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
           </ul>
 
           {result.validity.dosafe && (
-            <details className="group border-t border-border pt-3" data-verify-technical-details>
+            <details className="group/tech border-t border-border pt-3" data-verify-technical-details>
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-medium text-fg select-none [&::-webkit-details-marker]:hidden">
                 <span>Xem chi tiết phân tích kỹ thuật</span>
                 <ChevronDownIcon
                   width={16}
                   height={16}
-                  className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+                  className="shrink-0 text-muted transition-transform duration-150 group-open/tech:rotate-180 motion-reduce:transition-none"
                 />
               </summary>
               <div className="mt-3 space-y-3 text-sm">
@@ -555,7 +566,7 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
                   <ul className="list-disc space-y-1 pl-5 text-muted">
                     {result.validity.dosafe.reasons.map((reason, idx) => (
                       <li key={idx} className="break-words">
-                        {reason}
+                        {stripInternalVendorCopy(reason)}
                       </li>
                     ))}
                   </ul>

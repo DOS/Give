@@ -108,13 +108,13 @@ async function CampaignPortfolio({
 
         <CampaignPortfolioList items={visibleItems} totalCount={items.length} filters={filters} />
 
-        <details className="group border-t border-border pt-6" data-portfolio-advanced>
+        <details className="group/advanced border-t border-border pt-6" data-portfolio-advanced>
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-muted transition-colors duration-150 hover:text-fg motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
             <span>Tổng quan &amp; lọc nâng cao</span>
             <ChevronDownIcon
               width={16}
               height={16}
-              className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+              className="shrink-0 text-muted transition-transform duration-150 group-open/advanced:rotate-180 motion-reduce:transition-none"
             />
           </summary>
           <div className="mt-4 space-y-6">
@@ -240,10 +240,13 @@ function buildCampaignsNextStep(items: readonly MyCampaignPortfolioItem[]): Camp
 
   const changesRequested = items.find((item) => item.campaign.status === "changes_requested")
   if (changesRequested) {
+    const isEditor = changesRequested.campaign.role === "editor"
     return {
       state: "changes_requested",
       title: "Chỉnh sửa chiến dịch theo góp ý duyệt",
-      detail: `Chiến dịch «${changesRequested.campaign.title}» cần cập nhật lại theo góp ý của kiểm duyệt viên trước khi gửi duyệt lại.`,
+      detail: isEditor
+        ? `Chiến dịch «${changesRequested.campaign.title}» cần cập nhật lại theo góp ý của kiểm duyệt viên trước khi chủ chiến dịch gửi duyệt lại.`
+        : `Chiến dịch «${changesRequested.campaign.title}» cần cập nhật lại theo góp ý của kiểm duyệt viên trước khi gửi duyệt lại.`,
       badgeLabel: "Cần chỉnh sửa",
       badgeTone: "warning",
       primary: { href: `/quan-ly/chien-dich/${changesRequested.campaign.id}`, label: "Mở và chỉnh sửa" },
@@ -258,7 +261,7 @@ function buildCampaignsNextStep(items: readonly MyCampaignPortfolioItem[]): Camp
       title: "Hoàn thiện bản nháp để gửi duyệt",
       detail: isEditor
         ? `Chiến dịch «${draftItem.campaign.title}» đang ở trạng thái nháp. Cùng hoàn thiện câu chuyện và hình ảnh trước khi chủ chiến dịch gửi duyệt.`
-        : `Chiến dịch «${draftItem.campaign.title}» đang ở trạng thái nháp và chỉ bạn thấy. Hoàn thiện nội dung, gắn tài khoản nhận tiền rồi gửi duyệt.`,
+        : `Chiến dịch «${draftItem.campaign.title}» đang ở trạng thái nháp và chưa công khai. Hoàn thiện nội dung, gắn tài khoản nhận tiền rồi gửi duyệt.`,
       badgeLabel: "Bản nháp",
       badgeTone: "info",
       primary: { href: `/quan-ly/chien-dich/${draftItem.campaign.id}`, label: "Tiếp tục hoàn thiện" },
