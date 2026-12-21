@@ -112,23 +112,23 @@ export function CampaignFilterBar({
   return (
     <div className="min-w-0 space-y-3 card p-4 sm:p-5">
       <div className="space-y-1">
-        <p className="text-xs font-semibold tracking-wide text-muted uppercase">Trạng thái chiến dịch</p>
+        <p className="text-sm font-medium text-muted">Trạng thái chiến dịch</p>
         <FilterNav label="Lọc theo trạng thái chiến dịch" items={statusItems} />
       </div>
 
       <div className="grid gap-3 border-t border-border pt-3 lg:grid-cols-2">
         <div className="min-w-0 space-y-1">
-          <p className="text-xs font-semibold tracking-wide text-muted uppercase">Loại chiến dịch</p>
+          <p className="text-sm font-medium text-muted">Loại chiến dịch</p>
           <FilterNav label="Lọc theo loại chiến dịch" items={typeItems} />
         </div>
         <div className="min-w-0 space-y-1">
-          <p className="text-xs font-semibold tracking-wide text-muted uppercase">Vai trò của bạn</p>
+          <p className="text-sm font-medium text-muted">Vai trò của bạn</p>
           <FilterNav label="Lọc theo vai trò" items={roleItems} />
         </div>
       </div>
 
       <div className="space-y-1 border-t border-border pt-3">
-        <p className="text-xs font-semibold tracking-wide text-muted uppercase">Sắp xếp</p>
+        <p className="text-sm font-medium text-muted">Sắp xếp</p>
         <FilterNav label="Sắp xếp chiến dịch" items={sortItems} />
       </div>
 

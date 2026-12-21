@@ -5,11 +5,10 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEv
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { Button, buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
-import { ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { ChevronDownIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import {
   DOSAFE_DOC_FORGERY_ALLOWED_MIMES,
-  DOSAFE_DOC_FORGERY_DISCLAIMER_VI,
   VERIFY_RECEIPT_MAX_UPLOAD_BYTES,
   VerifyReceiptResponseSchema,
   type ReceiptValidityCheckStatus,
@@ -31,6 +30,22 @@ export interface ReceiptForgeryVerifierProps {
 }
 
 const ALLOWED_MIME_SET = new Set<string>(DOSAFE_DOC_FORGERY_ALLOWED_MIMES)
+
+const RECEIPT_VERIFICATION_DISCLAIMER_VI =
+  "Kết quả kiểm tra ảnh chứng từ tự động chỉ mang tính chất sàng lọc hỗ trợ tham khảo, KHÔNG thay thế sao kê gốc từ ngân hàng và KHÔNG phải kết luận pháp lý theo Nghị định 93/2021/NĐ-CP. Người tổ chức và đội tài chính luôn cần đối chiếu trực tiếp với chứng từ gốc."
+
+function stripInternalVendorCopy(text: string): string {
+  return text
+    .replace(/\s*\(DOSafe\)/gi, "")
+    .replace(/\b(Hệ thống|Dịch vụ kiểm tra xác thực chứng từ|Dịch vụ xác thực chứng từ|Dịch vụ)\s+DOSafe\b/gi, "$1")
+    .replace(/\s+(?:từ|bằng|qua)\s+DOSafe\b/gi, "")
+    .replace(/\b(kiểm tra)\s+DOSafe\b/gi, "$1")
+    .replace(/^DOSafe\b/i, "Hệ thống")
+    .replace(/(:\s*)DOSafe\b/gi, "$1Hệ thống")
+    .replace(/\bDOSafe\b/gi, "hệ thống")
+    .replace(/\s{2,}/g, " ")
+    .trim()
+}
 
 function checkStatusBadge(status: ReceiptValidityCheckStatus): { tone: BadgeTone; label: string } {
   switch (status) {
@@ -145,7 +160,7 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
       previewUrlRef.current = nextUrl
       setPreviewUrl(nextUrl)
       setSelectedFile(file)
-      setStatusAnnouncement(`Đã chọn ảnh chứng từ ${file.name}. Bấm Kiểm tra xác thực DOSafe để bắt đầu.`)
+      setStatusAnnouncement(`Đã chọn ảnh chứng từ ${file.name}. Bấm Kiểm tra ảnh chứng từ để bắt đầu.`)
     },
     [revokePreview]
   )
@@ -209,7 +224,7 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
     setIsChecking(true)
     setErrorMsg(null)
     setResult(null)
-    setStatusAnnouncement(`Đang gửi ảnh ${selectedFile.name} tới DOSafe để kiểm tra tính xác thực…`)
+    setStatusAnnouncement(`Đang gửi ảnh ${selectedFile.name} để kiểm tra tính xác thực…`)
 
     const formData = new FormData()
     formData.append("file", selectedFile, selectedFile.name)
@@ -244,7 +259,7 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
       if (!res.ok) {
         const errObj = rawBody as { error?: string } | null
         const msg =
-          (typeof errObj?.error === "string" && errObj.error.trim()) ||
+          (typeof errObj?.error === "string" && errObj.error.trim() ? stripInternalVendorCopy(errObj.error) : "") ||
           (res.status === 413
             ? "Ảnh chứng từ vượt quá giới hạn tối đa 4 MB. Vui lòng nén hoặc cắt gọn ảnh rồi thử lại."
             : res.status === 429
@@ -264,7 +279,9 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
       }
 
       setResult(parsed.data)
-      setStatusAnnouncement(`Đã hoàn tất kiểm tra DOSafe: ${parsed.data.validity.badgeLabelVi}.`)
+      setStatusAnnouncement(
+        `Đã hoàn tất kiểm tra ảnh chứng từ: ${stripInternalVendorCopy(parsed.data.validity.badgeLabelVi)}.`
+      )
     } catch (error: unknown) {
       if (requestId !== requestSeqRef.current || controller.signal.aborted) return
       if (
@@ -273,7 +290,7 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
       ) {
         return
       }
-      const msg = "Không thể kết nối máy chủ kiểm tra chứng từ DOSafe. Vui lòng thử lại sau ít phút."
+      const msg = "Không thể kết nối hệ thống kiểm tra chứng từ lúc này. Vui lòng thử lại sau ít phút."
       setErrorMsg(msg)
       setStatusAnnouncement(msg)
     } finally {
@@ -290,17 +307,17 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
     <div className="max-w-160 space-y-5" data-receipt-forgery-verifier>
       <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted">
         <span>
-          Dành cho ngân hàng ngoài 15 ngân hàng Tingee thời gian thực: tải ảnh biên lai chuyển khoản, ủy nhiệm chi hoặc
-          ảnh chụp sao kê để DOSafe kiểm tra tính nguyên vẹn và đối chiếu số tiền / mã GV…
+          Tải ảnh biên lai chuyển khoản, ủy nhiệm chi hoặc ảnh chụp sao kê để hệ thống kiểm tra tính nguyên vẹn và đối
+          chiếu số tiền / mã GV…
         </span>
-        <InfoTip label="Cách DOSafe kiểm tra chứng từ và lưu ý Nghị định 93" variant="info">
+        <InfoTip label="Cách kiểm tra ảnh chứng từ và lưu ý Nghị định 93" variant="info">
           Ảnh được phân tích trực tiếp trong bộ nhớ (không lưu trữ bản gốc lên máy chủ) để phát hiện dấu hiệu cắt ghép,
-          chỉnh sửa chữ số và đối chiếu các thông tin cơ bản. {DOSAFE_DOC_FORGERY_DISCLAIMER_VI}
+          chỉnh sửa chữ số và đối chiếu các thông tin cơ bản. {RECEIPT_VERIFICATION_DISCLAIMER_VI}
         </InfoTip>
       </div>
 
       <form
-        aria-label="Kiểm tra tự động tính xác thực chứng từ ngân hàng bằng DOSafe"
+        aria-label="Kiểm tra thêm ảnh chứng từ và biên lai ngân hàng"
         className="space-y-4"
         onSubmit={(event) => void handleSubmit(event)}
       >
@@ -430,7 +447,7 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" variant="secondary" className="min-h-11" disabled={isChecking}>
             <SparkIcon width={16} height={16} aria-hidden />
-            <span>{isChecking ? "Đang kiểm tra xác thực DOSafe…" : "Kiểm tra xác thực DOSafe"}</span>
+            <span>{isChecking ? "Đang kiểm tra ảnh chứng từ…" : "Kiểm tra ảnh chứng từ"}</span>
           </Button>
 
           {isChecking && (
@@ -452,14 +469,14 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="flex items-center gap-2 text-sm font-semibold text-fg">
               <ShieldIcon width={16} height={16} className="shrink-0 text-primary" aria-hidden />
-              <span>Kết quả kiểm tra chứng từ DOSafe</span>
+              <span>Kết quả kiểm tra ảnh chứng từ</span>
             </p>
             <Badge
               tone={result.validity.tone}
               data-verify-receipt-status={result.validity.overallStatus}
               data-verify-receipt-verdict={result.validity.dosafe?.verdict ?? "UNAVAILABLE"}
             >
-              {result.validity.badgeLabelVi}
+              {stripInternalVendorCopy(result.validity.badgeLabelVi)}
             </Badge>
           </div>
 
@@ -469,8 +486,11 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
             </p>
           )}
 
-          <Callout tone={validityCalloutTone(result.validity.tone)} title={result.validity.headlineVi}>
-            <p className="text-sm">{result.validity.summaryVi}</p>
+          <Callout
+            tone={validityCalloutTone(result.validity.tone)}
+            title={stripInternalVendorCopy(result.validity.headlineVi)}
+          >
+            <p className="text-sm">{stripInternalVendorCopy(result.validity.summaryVi)}</p>
             {result.validity.dosafe && result.validity.dosafe.tamperRegions.length > 0 && (
               <p className="text-sm font-medium tabular-nums" data-verify-tamper-count>
                 Phát hiện {result.validity.dosafe.tamperRegions.length} vùng nghi vấn chỉnh sửa trên ảnh chứng từ.
@@ -484,19 +504,24 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
               return (
                 <li key={check.key} className="space-y-1 py-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-medium text-fg">{check.labelVi}</span>
+                    <span className="text-sm font-medium text-fg">{stripInternalVendorCopy(check.labelVi)}</span>
                     <Badge tone={badge.tone}>{badge.label}</Badge>
                   </div>
-                  <p className="text-sm text-muted">{check.detailVi}</p>
+                  <p className="text-sm text-muted">{stripInternalVendorCopy(check.detailVi)}</p>
                 </li>
               )
             })}
           </ul>
 
           {result.validity.dosafe && (
-            <details className="border-t border-border pt-3" data-verify-technical-details>
-              <summary className="cursor-pointer text-sm font-medium text-fg select-none">
-                Xem chi tiết phân tích kỹ thuật DOSafe
+            <details className="group/tech border-t border-border pt-3" data-verify-technical-details>
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-medium text-fg select-none [&::-webkit-details-marker]:hidden">
+                <span>Xem chi tiết phân tích kỹ thuật</span>
+                <ChevronDownIcon
+                  width={16}
+                  height={16}
+                  className="shrink-0 text-muted transition-transform duration-150 group-open/tech:rotate-180 motion-reduce:transition-none"
+                />
               </summary>
               <div className="mt-3 space-y-3 text-sm">
                 <dl className="grid gap-1.5 tabular-nums sm:grid-cols-2 [&>*]:min-w-0">
@@ -541,7 +566,7 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
                   <ul className="list-disc space-y-1 pl-5 text-muted">
                     {result.validity.dosafe.reasons.map((reason, idx) => (
                       <li key={idx} className="break-words">
-                        {reason}
+                        {stripInternalVendorCopy(reason)}
                       </li>
                     ))}
                   </ul>
@@ -551,7 +576,7 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
           )}
 
           <p className="text-sm text-muted" data-verify-disclaimer>
-            {result.validity.disclaimerVi}
+            {stripInternalVendorCopy(result.validity.disclaimerVi)}
           </p>
         </div>
       )}
