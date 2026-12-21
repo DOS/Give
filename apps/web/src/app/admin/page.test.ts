@@ -472,10 +472,11 @@ describe("AdminReviewPage (/admin, DOS/Give#218)", () => {
       const requestDisclosure = queueCards[0]!.querySelector('details[data-campaign-action="request_changes"]')!
       expect(requestDisclosure).toBeTruthy()
       expect(requestDisclosure.hasAttribute("open")).toBe(false)
+      expect(requestDisclosure.className).toContain("group/request-changes")
       expect(requestDisclosure.querySelector("summary")?.textContent).toContain("Yêu cầu chỉnh sửa: Xây cầu Kênh Tẻ")
-      expect(requestDisclosure.querySelector("summary svg")?.getAttribute("class")).toContain(
-        "motion-reduce:transition-none"
-      )
+      const requestChevronClass = requestDisclosure.querySelector("summary svg")?.getAttribute("class") ?? ""
+      expect(requestChevronClass).toContain("group-open/request-changes:rotate-0")
+      expect(requestChevronClass).toContain("motion-reduce:transition-none")
       const queueRequestForm = requestDisclosure.querySelector("form")!
       expect(queueRequestForm.className).toContain("space-y-6")
       expect(queueRequestForm.querySelector('input[name="from_status"]')?.getAttribute("value")).toBe("in_review")

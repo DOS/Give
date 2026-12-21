@@ -490,7 +490,7 @@ function pledgeAccountSwapped(email: OutboxEmail): Content {
 function giveWelcome(realtime: PublicTingeeRealtimeSummary): Content {
   const reconciliationLine = realtime.isRealtimeEnabled
     ? `Các chiến dịch bật xác nhận chuyển khoản tự động có thể đối chiếu giao dịch trong dưới 60 giây tại ${realtime.scopePhrase}, bên cạnh sổ sao kê công khai cho từng chiến dịch.`
-    : "Mọi chiến dịch đều hỗ trợ đối chiếu sao kê từ 47 ngân hàng NAPAS và công khai sổ sao kê thu chi để mọi người tự kiểm chứng."
+    : "Mọi chiến dịch đều hỗ trợ đối chiếu sao kê từ 47 ngân hàng Việt Nam và công khai sổ sao kê thu chi để mọi người tự kiểm chứng."
 
   return {
     subject: "Chào mừng bạn đến với Give.vn",
@@ -520,8 +520,8 @@ function organizerWelcome(email: OutboxEmail, realtime: PublicTingeeRealtimeSumm
     : "Cảm ơn bạn đã bắt đầu hành trình tổ chức chiến dịch minh bạch trên Give.vn. Dưới đây là 3 bước để chiến dịch của bạn sớm ra mắt:"
 
   const stepOne = realtime.isRealtimeEnabled
-    ? `Bước 1 — Gắn tài khoản nhận tiền trong mục Quản lý tài khoản nhận tiền: khai báo và xác minh tài khoản ngân hàng đứng tên bạn, sau đó chọn bật xác nhận chuyển khoản tự động (dưới 60 giây tại ${realtime.scopePhrase}) hoặc tải sao kê từ 47 ngân hàng NAPAS.`
-    : "Bước 1 — Gắn tài khoản nhận tiền trong mục Quản lý tài khoản nhận tiền: khai báo và xác minh tài khoản ngân hàng đứng tên bạn và tải sao kê từ 47 ngân hàng NAPAS để công khai minh bạch từng khoản thu chi."
+    ? `Bước 1 — Gắn tài khoản nhận tiền trong mục Quản lý tài khoản nhận tiền: khai báo và xác minh tài khoản ngân hàng đứng tên bạn, sau đó chọn bật xác nhận chuyển khoản tự động (dưới 60 giây tại ${realtime.scopePhrase}) hoặc tải sao kê từ 47 ngân hàng Việt Nam.`
+    : "Bước 1 — Gắn tài khoản nhận tiền trong mục Quản lý tài khoản nhận tiền: khai báo và xác minh tài khoản ngân hàng đứng tên bạn và tải sao kê từ 47 ngân hàng Việt Nam để công khai minh bạch từng khoản thu chi."
 
   return {
     subject: "Hướng dẫn bắt đầu tổ chức chiến dịch trên Give.vn",
