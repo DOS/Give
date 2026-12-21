@@ -402,7 +402,20 @@ describe("organizer-launch-kit (DOS/Give#798)", () => {
       expect(kit.csrProposalHref).toBeNull()
     }
 
-    // Ended / stopped / expired give campaigns NEVER expose csrProposalHref
+    // goal_amount = 1 omits cap rather than emitting 0n; PII title is scrubbed directly in buildCampaignCsrScenario
+    const tinyGoalScenario = buildCampaignCsrScenario(
+      {
+        title: "Liên hệ test@example.com 0901234567",
+        goal_amount: 1,
+        ends_at: null,
+      },
+      NOW
+    )
+    expect(tinyGoalScenario.goal).toBe(BigInt(1))
+    expect(tinyGoalScenario.cap).toBeUndefined()
+    expect(tinyGoalScenario.title).toBeUndefined()
+
+    // Ended / stopped / expired give campaigns NEVER expose csrProposalHref (including stopped/expired approved prelaunch)
     for (const endedCampaign of [
       sampleCampaign({ type: "give", status: "settling" }),
       sampleCampaign({ type: "give", status: "succeeded" }),
@@ -410,6 +423,13 @@ describe("organizer-launch-kit (DOS/Give#798)", () => {
       sampleCampaign({ type: "give", status: "closed" }),
       sampleCampaign({ type: "give", status: "live", ends_at: "2026-12-10T00:00:00.000Z" }),
       sampleCampaign({ type: "give", status: "live", payments_stopped_at: "2026-12-15T00:00:00.000Z" }),
+      sampleCampaign({
+        type: "give",
+        status: "approved",
+        prelaunch_public: true,
+        starts_at: "2027-01-10T00:00:00.000Z",
+        payments_stopped_at: "2026-12-15T00:00:00.000Z",
+      }),
     ]) {
       const kit = buildOrganizerLaunchKit({ campaign: endedCampaign, isOwner: true, now: NOW })!
       expect(kit.csrProposalHref).toBeNull()

@@ -4742,7 +4742,7 @@ describe("CampaignPage Growth & CSR Bridge in CampaignShareSheet (DOS/Give#1053)
       ).toBeNull()
     }
 
-    // 3. Live give campaign with payments_stopped_at
+    // 3. Live give campaign with payments_stopped_at (on totals OR directly on campaign row)
     state.anonHandler = (call) => {
       if (call.target === "public_campaigns") {
         const res = baseAnon(call) as { data: Record<string, unknown> }
@@ -4753,6 +4753,32 @@ describe("CampaignPage Growth & CSR Bridge in CampaignShareSheet (DOS/Give#1053)
     expect(
       findShareSheetProps(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))?.csrProposalHref
     ).toBeNull()
+
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return { data: { ...campaignFixture("live"), payments_stopped_at: "2026-12-01T00:00:00.000Z" } }
+      }
+      return baseAnon(call)
+    }
+    expect(
+      findShareSheetProps(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))?.csrProposalHref
+    ).toBeNull()
+
+    // 3b. Sponsor-match RPC failure fails closed (hides CSR bridge link so we never invite a sponsor onto a campaign whose active match failed to load)
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      state.anonHandler = (call) => {
+        if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+          return { error: { code: "57014", message: "timeout" } }
+        }
+        return baseAnon(call)
+      }
+      expect(
+        findShareSheetProps(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))?.csrProposalHref
+      ).toBeNull()
+    } finally {
+      errorSpy.mockRestore()
+    }
 
     // 4. Approved public pre-launch teaser (not live)
     state.anonHandler = (call) => {

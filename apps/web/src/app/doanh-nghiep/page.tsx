@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { unstable_cache } from "next/cache"
 import Link from "next/link"
 import type { ReactNode } from "react"
 
@@ -18,6 +19,7 @@ import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 import { buildCampaignCsrScenario } from "@/lib/organizer-launch-kit"
 import {
   formatSponsorMatchRatio,
+  SPONSOR_MATCH_SHOWCASE_REVALIDATE_SECONDS,
   SPONSOR_MATCH_SHOWCASE_SCAN_LIMIT,
   sponsorMatchStatusMeta,
   sponsorMonogram,
@@ -25,10 +27,14 @@ import {
   type PublicCsrShowcaseCampaign,
 } from "@/lib/sponsor-matching"
 import { loadPublicCsrShowcase } from "@/lib/sponsor-matching.server"
+import { listMoneyTotals } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
+
+import { CsrPilotPrefillLink } from "./CsrPilotPrefillLink"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
 const OPEN_GIVE_DISCOVERY_LIMIT = 3
+const OPEN_GIVE_SCAN_LIMIT = 6
 
 function extractErrorCode(error: unknown): string {
   if (typeof error === "object" && error !== null && "code" in error) {
@@ -36,6 +42,10 @@ function extractErrorCode(error: unknown): string {
     if (typeof code === "string" && code.trim() !== "") return code.trim()
   }
   return "UNKNOWN"
+}
+
+function isMissingNextCacheContextError(error: unknown): boolean {
+  return error instanceof Error && error.message.includes("incrementalCache")
 }
 
 function isLiveOpenGiveCampaign(campaign: ListedCampaign, now: Date): boolean {
@@ -49,6 +59,57 @@ function isLiveOpenGiveCampaign(campaign: ListedCampaign, now: Date): boolean {
     if (Number.isNaN(endsAtMs) || endsAtMs <= now.getTime()) return false
   }
   return true
+}
+
+async function fetchOpenGiveCampaignsStrict(now: Date): Promise<ListedCampaign[]> {
+  const db = dbAs()
+  const page = await listPublicCampaigns(
+    db,
+    { type: "give", category: null, q: null, status: "live", sort: "featured" },
+    [],
+    OPEN_GIVE_SCAN_LIMIT
+  )
+  const dateEligible = page.campaigns.filter((campaign) => isLiveOpenGiveCampaign(campaign, now))
+  if (dateEligible.length === 0) return []
+
+  const totalsById = await listMoneyTotals(
+    db,
+    dateEligible.map((campaign) => campaign.id)
+  ).catch(() => new Map<string, { payments_stopped_at: string | null }>())
+
+  return dateEligible
+    .filter((campaign) => totalsById.get(campaign.id)?.payments_stopped_at == null)
+    .slice(0, OPEN_GIVE_DISCOVERY_LIMIT)
+}
+
+async function loadOpenGiveCampaigns(now: Date): Promise<ListedCampaign[]> {
+  try {
+    let callbackInvoked = false
+    const cachedLoader = unstable_cache(
+      async () => {
+        callbackInvoked = true
+        return fetchOpenGiveCampaignsStrict(new Date())
+      },
+      ["give-public-open-give-csr-v1"],
+      { revalidate: SPONSOR_MATCH_SHOWCASE_REVALIDATE_SECONDS }
+    )
+    let candidates: ListedCampaign[]
+    try {
+      candidates = await cachedLoader()
+    } catch (cacheError) {
+      if (!callbackInvoked && isMissingNextCacheContextError(cacheError)) {
+        candidates = await fetchOpenGiveCampaignsStrict(now)
+      } else {
+        throw cacheError
+      }
+    }
+    return candidates.filter((campaign) => isLiveOpenGiveCampaign(campaign, now)).slice(0, OPEN_GIVE_DISCOVERY_LIMIT)
+  } catch (error) {
+    console.error("doanh-nghiep: open give campaigns lookup failed", {
+      code: extractErrorCode(error),
+    })
+    return []
+  }
 }
 
 const PAGE_TITLE = "Tài trợ đối ứng CSR 1:1 cho Doanh nghiệp"
@@ -109,25 +170,7 @@ export default async function ForSponsorsPage() {
   ])
 
   const now = new Date()
-  let openGiveCampaigns: ListedCampaign[] = []
-  if (showcase !== null && showcase.campaigns.length === 0) {
-    try {
-      const page = await listPublicCampaigns(
-        dbAs(),
-        { type: "give", category: null, q: null, status: "live", sort: "featured" },
-        [],
-        OPEN_GIVE_DISCOVERY_LIMIT
-      )
-      openGiveCampaigns = page.campaigns
-        .filter((campaign) => isLiveOpenGiveCampaign(campaign, now))
-        .slice(0, OPEN_GIVE_DISCOVERY_LIMIT)
-    } catch (error) {
-      console.error("doanh-nghiep: open give campaigns lookup failed", {
-        code: extractErrorCode(error),
-      })
-      openGiveCampaigns = []
-    }
-  }
+  const openGiveCampaigns = showcase !== null && showcase.campaigns.length === 0 ? await loadOpenGiveCampaigns(now) : []
 
   return (
     <>
@@ -542,8 +585,15 @@ function OpenGiveCsrCampaignCard({ campaign, now }: { campaign: ListedCampaign; 
   )
   const pilotHref = buildCsrPilotHref(scenario)
   const proposalHref = buildCsrProposalHref(scenario)
-  const suggestedCap = typeof scenario.cap === "bigint" ? scenario.cap : null
-  const remainingDays = campaign.display_options.time_remaining !== false ? daysLeft(campaign.ends_at, now) : null
+  const suggestedCap = scenario.cap ?? null
+  const remainingDays = campaign.display_options?.time_remaining !== false ? daysLeft(campaign.ends_at, now) : null
+  const serializableScenario = {
+    ...(scenario.cap !== undefined ? { cap: scenario.cap.toString() } : {}),
+    ...(scenario.goal !== undefined ? { goal: scenario.goal.toString() } : {}),
+    ...(scenario.ratio !== undefined ? { ratio: scenario.ratio } : {}),
+    ...(scenario.title !== undefined ? { title: scenario.title } : {}),
+    ...(scenario.days !== undefined ? { days: scenario.days } : {}),
+  }
 
   return (
     <article data-csr-open-campaign-card className="row-span-4 grid min-w-0 grid-rows-subgrid gap-y-0 card p-4 sm:p-6">
@@ -588,14 +638,14 @@ function OpenGiveCsrCampaignCard({ campaign, now }: { campaign: ListedCampaign; 
       </div>
 
       <div className="mt-4 self-end">
-        <a
+        <CsrPilotPrefillLink
           href={pilotHref}
-          data-csr-open-pilot-cta
-          aria-label={`Đăng ký đối ứng cho chiến dịch này: ${campaign.title}`}
+          scenario={serializableScenario}
+          ariaLabel={`Đăng ký đối ứng cho chiến dịch này: ${campaign.title}`}
           className={buttonClass({ variant: "secondary", size: "sm", full: true, className: "min-h-11" })}
         >
           Đăng ký đối ứng cho chiến dịch này
-        </a>
+        </CsrPilotPrefillLink>
       </div>
 
       <footer className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border pt-3 text-sm">

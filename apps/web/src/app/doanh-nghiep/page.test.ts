@@ -1,8 +1,17 @@
 // @vitest-environment happy-dom
+import { act, createElement, Fragment } from "react"
+import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { PilotInquiryFormClient } from "@/components/partners/PilotInquiryFormClient"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
+
+import { CsrPilotPrefillLink } from "./CsrPilotPrefillLink"
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
 
 vi.mock("@/app/actions/partner-inquiry", () => ({
   submitPilotInquiry: vi.fn(),
@@ -591,6 +600,8 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
     const id2 = "30000000-0000-4000-8000-000000000002"
     const id3 = "30000000-0000-4000-8000-000000000003"
     const backId = "30000000-0000-4000-8000-000000000004"
+    const stoppedId = "30000000-0000-4000-8000-000000000005"
+    const expiredId = "30000000-0000-4000-8000-000000000006"
 
     state.handler = (call) => {
       if (call.target === "rpc:discover_campaigns") {
@@ -601,10 +612,12 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
         if (args?.p_status === "live" && args?.p_type === "give") {
           return {
             data: [
-              { campaign_id: id1, total_count: 4 },
-              { campaign_id: id2, total_count: 4 },
-              { campaign_id: id3, total_count: 4 },
-              { campaign_id: backId, total_count: 4 },
+              { campaign_id: stoppedId, total_count: 6 },
+              { campaign_id: expiredId, total_count: 6 },
+              { campaign_id: id1, total_count: 6 },
+              { campaign_id: id2, total_count: 6 },
+              { campaign_id: id3, total_count: 6 },
+              { campaign_id: backId, total_count: 6 },
             ],
           }
         }
@@ -612,6 +625,32 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
       if (call.target === "campaigns") {
         return {
           data: [
+            {
+              id: stoppedId,
+              slug: "chien-dich-tam-dung-nhan-tien",
+              type: "give",
+              title: "Chiến dịch đã tạm dừng nhận tiền",
+              goal_amount: 100_000_000,
+              starts_at: "2026-11-01T00:00:00.000Z",
+              ends_at: "2999-01-01T00:00:00.000Z",
+              status: "live",
+              prelaunch_public: false,
+              display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+              cover: null,
+            },
+            {
+              id: expiredId,
+              slug: "chien-dich-het-han",
+              type: "give",
+              title: "Chiến dịch đã quá hạn kết thúc",
+              goal_amount: 100_000_000,
+              starts_at: "2020-01-01T00:00:00.000Z",
+              ends_at: "2020-12-31T00:00:00.000Z",
+              status: "live",
+              prelaunch_public: false,
+              display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+              cover: null,
+            },
             {
               id: id1,
               slug: "hoc-bong-vung-cao",
@@ -667,6 +706,16 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
           ],
         }
       }
+      if (call.target === "public_campaigns") {
+        return {
+          data: [
+            {
+              id: stoppedId,
+              payments_stopped_at: "2026-12-01T00:00:00.000Z",
+            },
+          ],
+        }
+      }
       if (call.target === "rpc:public_campaign_organizers") {
         return {
           data: [
@@ -696,6 +745,8 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
     const cards = Array.from(showcase.querySelectorAll("[data-csr-open-campaign-card]"))
     expect(cards).toHaveLength(3)
     expect(showcase.textContent).not.toContain("Dự án sách ảnh sáng tạo")
+    expect(showcase.textContent).not.toContain("Chiến dịch đã tạm dừng nhận tiền")
+    expect(showcase.textContent).not.toContain("Chiến dịch đã quá hạn kết thúc")
 
     // Card 0: zero-PII pilot & A4 proposal URLs with 50% cap (60M), goal (120M), ratio 1:1, clamped days (90)
     const pilot0 = cards[0].querySelector<HTMLAnchorElement>("[data-csr-open-pilot-cta]")!
@@ -761,6 +812,91 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
       expect(errorSpy).toHaveBeenCalledWith("doanh-nghiep: open give campaigns lookup failed", { code: "57014" })
     } finally {
       errorSpy.mockRestore()
+    }
+  })
+
+  it("prefills PilotInquiryFormClient in-place on click without wiping typed contact inputs and works on repeated clicks (DOS/Give#1053)", () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const container = document.createElement("div")
+    document.body.append(container)
+    const root: Root = createRoot(container)
+    const replaceStateSpy = vi.spyOn(window.history, "replaceState").mockImplementation(() => {})
+
+    try {
+      act(() => {
+        root.render(
+          createElement(
+            Fragment,
+            null,
+            createElement(
+              CsrPilotPrefillLink,
+              {
+                href: "/doanh-nghiep?cap=60000000&goal=120000000&ratio=1%3A1&title=H%E1%BB%8Dc+b%E1%BB%95ng+T%C3%A2y+B%E1%BA%AFc&days=45#dang-ky",
+                scenario: {
+                  cap: "60000000",
+                  goal: "120000000",
+                  ratio: "1:1",
+                  title: "Học bổng Tây Bắc",
+                  days: 45,
+                },
+                ariaLabel: "Đăng ký đối ứng cho chiến dịch này: Học bổng Tây Bắc",
+              },
+              "Đăng ký đối ứng cho chiến dịch này"
+            ),
+            createElement(
+              "section",
+              { id: "dang-ky" },
+              createElement(PilotInquiryFormClient, {
+                track: "sponsor",
+                id: "test-sponsor-form",
+                action: vi.fn(async () => ({ ok: true, message: "ok", submittedAt: Date.now() })),
+                initialSearch: "",
+              })
+            )
+          )
+        )
+      })
+
+      const contactInput = container.querySelector<HTMLInputElement>('input[name="contactName"]')!
+      const scaleSelect = container.querySelector<HTMLSelectElement>('select[name="scale"]')!
+      const notesArea = container.querySelector<HTMLTextAreaElement>('textarea[name="notes"]')!
+      const ctaLink = container.querySelector<HTMLAnchorElement>("[data-csr-open-pilot-cta]")!
+
+      // Simulate user typing contact info before clicking the campaign card CTA
+      act(() => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+        setter?.call(contactInput, "Nguyễn Minh An")
+        contactInput.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+      expect(contactInput.value).toBe("Nguyễn Minh An")
+
+      // First click prefills scale + notes in-place while preserving typed contact info
+      act(() => {
+        ctaLink.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }))
+      })
+      expect(replaceStateSpy).toHaveBeenCalledTimes(1)
+      expect(contactInput.value).toBe("Nguyễn Minh An")
+      expect(scaleSelect.value).toBe("50m_200m")
+      expect(notesArea.value).toContain("Học bổng Tây Bắc")
+      expect(notesArea.value).toContain("60.000.000 ₫")
+
+      // Clear notes and click the exact same card CTA again -> re-prefills cleanly!
+      act(() => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set
+        setter?.call(notesArea, "")
+        notesArea.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+      expect(notesArea.value).toBe("")
+
+      act(() => {
+        ctaLink.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }))
+      })
+      expect(notesArea.value).toContain("Học bổng Tây Bắc")
+      expect(contactInput.value).toBe("Nguyễn Minh An")
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+      replaceStateSpy.mockRestore()
     }
   })
 })

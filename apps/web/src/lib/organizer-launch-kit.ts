@@ -7,7 +7,12 @@ import {
   type CampaignStatus,
   type CampaignType,
 } from "./campaigns"
-import { buildCsrProposalHref, parseCsrPositiveVnd, type CsrFunnelScenarioInput } from "./csr-funnel"
+import {
+  buildCsrProposalHref,
+  normalizeCsrFunnelScenario,
+  parseCsrPositiveVnd,
+  type CsrFunnelScenario,
+} from "./csr-funnel"
 import { clampDurationDays } from "./csr-proposal"
 import { formatDate, formatVnd, progressPercent } from "./format"
 import { SLUG_PATTERN } from "./slug"
@@ -114,7 +119,7 @@ export interface CampaignCsrScenarioSource {
 export function buildCampaignCsrScenario(
   campaign: CampaignCsrScenarioSource,
   now: Date = new Date()
-): CsrFunnelScenarioInput {
+): CsrFunnelScenario {
   const goal = parseCsrPositiveVnd(campaign.goal_amount)
   const halfGoal = goal !== undefined ? goal / BigInt(2) : undefined
   const cap = halfGoal !== undefined && halfGoal > BigInt(0) ? halfGoal : undefined
@@ -132,13 +137,13 @@ export function buildCampaignCsrScenario(
     }
   }
 
-  return {
+  return normalizeCsrFunnelScenario({
     title: campaign.title,
     ...(goal !== undefined ? { goal } : {}),
     ...(cap !== undefined ? { cap } : {}),
     ratio: "1:1",
     ...(days !== undefined ? { days } : {}),
-  }
+  })
 }
 
 /**
@@ -504,7 +509,11 @@ export function buildOrganizerLaunchKit({
   const posterA5Href = posterEligible ? campaignPosterHref(campaign.slug, { size: "a5" }) : null
   const posterIneligibleReason = posterEligible ? null : resolvePosterIneligibleReason(campaign, totals, stage, now)
   const csrProposalEligible =
-    campaign.type === "give" && (campaign.status === "live" || campaign.status === "approved") && stage !== "ended"
+    campaign.type === "give" &&
+    (campaign.status === "live" || campaign.status === "approved") &&
+    stage !== "ended" &&
+    !hasPaymentsStopped(campaign, totals) &&
+    !hasCampaignDeadlinePassed(campaign, now)
   const csrProposalHref = csrProposalEligible ? buildCampaignCsrProposalHref(campaign, now) : null
   const launchPostMeta = resolveLaunchPostTemplateMeta(stage)
   const ambassadorMeta = resolveAmbassadorTemplateMeta(stage)
