@@ -5,10 +5,6 @@ import { notFound, redirect } from "next/navigation"
 import type { ReactNode } from "react"
 
 import { ContactEmailLink, ContactText } from "@/components/ContactText"
-import {
-  DisbursementEvidenceAiMasker,
-  type DisbursementMilestoneOption,
-} from "@/components/disbursements/DisbursementEvidenceAiMasker"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
@@ -86,6 +82,7 @@ import { MeDetail } from "../../../_components/MePage"
 import { fileInputClass } from "../../../_components/Panel"
 
 import { addEvidence, explainDisbursement, linkDisbursementMilestone } from "./actions"
+import { LazyEvidenceAiMasker, type DisbursementMilestoneOption } from "./LazyEvidenceAiMasker"
 
 export const metadata: Metadata = { title: "Giải trình khoản chi", robots: { index: false } }
 
@@ -1235,7 +1232,7 @@ function EvidenceFields({
           </select>
         </div>
       </div>
-      <DisbursementEvidenceAiMasker
+      <LazyEvidenceAiMasker
         idPrefix={idPrefix}
         campaignId={campaignId}
         transactionId={transactionId}
