@@ -5,6 +5,7 @@ import { notFound, permanentRedirect } from "next/navigation"
 import { cache } from "react"
 
 import { VerificationBadge } from "@/components/badges"
+import { ShareButtons } from "@/components/ShareButtons"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
@@ -68,7 +69,7 @@ export async function generateMetadata({ params }: { params: Promise<{ handle: s
     }
   }
   const canonicalPath = organizerReportHref(profile.handle)
-  const ogImageUrl = `/u/${profile.handle}/opengraph-image`
+  const ogImageUrl = `/u/${profile.handle}/report/opengraph-image`
   const title = `Hồ sơ minh bạch: ${profile.display_name}`
   const description = `Hồ sơ minh bạch danh mục công khai của ${profile.display_name} (@${profile.handle}) trên Give theo tinh thần ${ORGANIZER_DOSSIER_DECREE_REFERENCE}: tổng hợp thu chi VND, tỷ lệ giải trình và liên kết sao kê từng chiến dịch.`
   return {
@@ -241,6 +242,16 @@ export default async function OrganizerReportPage({ params }: { params: Promise<
             <dd className="mt-1 text-base text-fg tabular-nums">{dossier.generatedAtText}</dd>
           </div>
         </dl>
+
+        <div data-organizer-dossier-share className="pt-2 print:hidden">
+          <ShareButtons
+            path={organizerReportHref(organizer.handle)}
+            title={`Hồ sơ minh bạch: ${organizer.displayName}`}
+            origin={siteOrigin()}
+            surface="organizer_profile"
+            shareText={`Xem hồ sơ minh bạch danh mục công khai của ${organizer.displayName} (@${organizer.handle}) trên Give.`}
+          />
+        </div>
 
         <p className="hidden text-sm break-all text-muted print:block">
           Hồ sơ gốc:{" "}

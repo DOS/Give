@@ -956,4 +956,62 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
       }
     })
   })
+
+  describe("structured JSON-LD (DOS/Give#1144)", () => {
+    it("emits BreadcrumbList and CollectionPage/ItemList JSON-LD safely via safeJsonLd", async () => {
+      vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+      const row = {
+        ...campaignRow(1, "give", "live"),
+        slug: "xay-truong-ban-may",
+        title: "Xây trường </script> Bản Mây",
+      }
+      state.handler = (call) => {
+        if (call.target === "categories") return { data: [] }
+        if (call.target === "rpc:discover_campaigns") return { data: [{ campaign_id: row.id, total_count: 1 }] }
+        if (call.target === "campaigns") return { data: [row] }
+        if (call.target === "rpc:public_campaign_organizers") return { data: [] }
+        if (call.target === "public_campaigns") return { data: [] }
+        if (call.target === "rpc:list_public_campaign_sponsor_matches") return { data: [] }
+        return undefined
+      }
+
+      const { doc, html } = await renderDiscovery({ type: "give" })
+      const scripts = Array.from(doc.querySelectorAll('script[type="application/ld+json"]'))
+      expect(scripts).toHaveLength(2)
+      expect(html).not.toContain("</script> Bản Mây")
+
+      const parsed = scripts.map((s) => JSON.parse(s.textContent ?? "null") as Record<string, unknown>)
+      const breadcrumb = parsed.find((item) => item["@type"] === "BreadcrumbList")
+      const collection = parsed.find((item) => item["@type"] === "CollectionPage")
+
+      expect(breadcrumb).toEqual({
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Trang chủ", item: "https://give.vn/" },
+          { "@type": "ListItem", position: 2, name: "Khám phá chiến dịch", item: "https://give.vn/chien-dich" },
+          { "@type": "ListItem", position: 3, name: "Từ thiện", item: "https://give.vn/chien-dich?type=give" },
+        ],
+      })
+      expect(collection).toEqual({
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        name: "Khám phá chiến dịch · Give",
+        description: "Khám phá các chiến dịch từ thiện và dự án sáng tạo minh bạch từng đồng trên Give.",
+        url: "https://give.vn/chien-dich",
+        mainEntity: {
+          "@type": "ItemList",
+          numberOfItems: 1,
+          itemListElement: [
+            {
+              "@type": "ListItem",
+              position: 1,
+              name: "Xây trường </script> Bản Mây",
+              url: "https://give.vn/chien-dich/xay-truong-ban-may",
+            },
+          ],
+        },
+      })
+    })
+  })
 })

@@ -5,6 +5,7 @@ import { cache } from "react"
 
 import { StatusBadge, TypeBadge } from "@/components/badges"
 import { ProgressBar } from "@/components/ProgressBar"
+import { ShareButtons } from "@/components/ShareButtons"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
 import { CheckBadgeIcon, CheckIcon, ChevronDownIcon, FlagIcon, LedgerIcon, ShieldIcon } from "@/components/ui/icons"
@@ -103,7 +104,31 @@ async function loadViewerUpdatesForHub(
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const campaign = await loadPublicCampaign((await params).slug)
-  return buildUpdatesHubMetadata(campaign)
+  const base = buildUpdatesHubMetadata(campaign)
+  if (!campaign) return base
+  const ogImageUrl = `/chien-dich/${encodeURIComponent(campaign.slug)}/cap-nhat/opengraph-image`
+  return {
+    ...base,
+    openGraph: base.openGraph
+      ? {
+          ...base.openGraph,
+          images: [
+            {
+              url: ogImageUrl,
+              width: 1200,
+              height: 630,
+              alt: campaign.title,
+            },
+          ],
+        }
+      : undefined,
+    twitter: base.twitter
+      ? {
+          ...base.twitter,
+          images: [ogImageUrl],
+        }
+      : undefined,
+  }
 }
 
 /**
@@ -304,6 +329,16 @@ export default async function CampaignUpdatesHubPage({
             )}
           </div>
         )}
+
+        <div data-updates-hub-share className="pt-1">
+          <ShareButtons
+            path={links.updatesPath}
+            title={`Hành trình & Cập nhật: ${model.title}`}
+            origin={origin}
+            campaignId={model.campaignId}
+            shareText={`Theo dõi hành trình, lộ trình mốc và cập nhật tiến độ của chiến dịch "${model.title}" trên Give.`}
+          />
+        </div>
       </header>
 
       {/* Journey Summary Strip */}

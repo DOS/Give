@@ -1419,4 +1419,33 @@ describe("StatementPage UX Wave 3D quick lookup & export/print disclosure (DOS/G
     expect(advDetails?.hasAttribute("open")).toBe(true)
     expect(advDetails?.querySelector("summary")?.textContent).toContain("(2)")
   })
+
+  it("renders print-hidden 1-click ShareButtons and Next.js 16 error boundaries for /sao-ke and /chien-dich/[slug] (DOS/Give#1144)", async () => {
+    const html = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({}),
+      })
+    )
+    const doc = parseDoc(html)
+
+    const shareSection = doc.querySelector("[data-statement-share]")
+    expect(shareSection).not.toBeNull()
+    expect(shareSection?.getAttribute("class")).toContain("print:hidden")
+    expect(shareSection?.querySelector("[data-share-buttons]")).not.toBeNull()
+    expect(shareSection?.querySelector('[data-share-action="zalo"]')).not.toBeNull()
+    expect(shareSection?.querySelector('[data-share-action="facebook"]')).not.toBeNull()
+    expect(shareSection?.querySelector('[data-share-action="copy"]')).not.toBeNull()
+
+    const { default: CampaignStatementErrorPage } = await import("./error")
+    const { default: CampaignDetailErrorPage } = await import("../error")
+    const retry = vi.fn()
+    const stmtErrHtml = renderToStaticMarkup(CampaignStatementErrorPage({ error: new Error("boom"), retry }))
+    expect(stmtErrHtml).toContain("Không tải được sao kê chiến dịch")
+    expect(stmtErrHtml).toContain("Thử lại")
+
+    const detailErrHtml = renderToStaticMarkup(CampaignDetailErrorPage({ error: new Error("boom"), retry }))
+    expect(detailErrHtml).toContain("Không tải được trang chiến dịch")
+    expect(detailErrHtml).toContain("Thử lại")
+  })
 })

@@ -75,6 +75,7 @@ vi.mock("@/lib/supabase", () => ({
 }))
 
 const { default: CampaignUpdatesHubPage, generateMetadata } = await import("./page")
+const { default: CampaignUpdatesLoading } = await import("./loading")
 const { default: CampaignUpdatesErrorPage } = await import("./error")
 const { default: CampaignUpdatesNotFound } = await import("./not-found")
 
@@ -596,15 +597,46 @@ describe("/chien-dich/[slug]/cap-nhat — Visibility filter, reset & pagination"
   })
 })
 
-describe("/chien-dich/[slug]/cap-nhat — error.tsx & not-found.tsx", () => {
-  it("renders Next.js 16 error boundary ({ error, retry }) and not-found page cleanly", () => {
+describe("/chien-dich/[slug]/cap-nhat — error.tsx, loading.tsx, OG metadata & ShareButtons", () => {
+  it("renders Next.js 16 error boundary ({ error, retry }), accessible loading.tsx, and not-found page cleanly", () => {
     const retry = vi.fn()
     const errHtml = renderToStaticMarkup(CampaignUpdatesErrorPage({ error: new Error("boom"), retry }))
     expect(errHtml).toContain("Không tải được nhật ký cập nhật")
     expect(errHtml).toContain("Thử lại")
 
+    const loadingHtml = renderToStaticMarkup(CampaignUpdatesLoading())
+    expect(loadingHtml).toContain('role="status"')
+    expect(loadingHtml).toContain('aria-busy="true"')
+    expect(loadingHtml).toContain("motion-reduce:animate-none")
+
     const nfHtml = renderToStaticMarkup(CampaignUpdatesNotFound())
     expect(nfHtml).toContain("Không tìm thấy trang hành trình chiến dịch")
     expect(nfHtml).toContain("/chien-dich")
+  })
+
+  it("wires /cap-nhat/opengraph-image metadata and renders 1-click ShareButtons (DOS/Give#1144)", async () => {
+    const meta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
+    expect(meta.openGraph).toMatchObject({
+      images: [
+        {
+          url: `/chien-dich/${SLUG}/cap-nhat/opengraph-image`,
+          width: 1200,
+          height: 630,
+          alt: "Xây trường Bản Mây",
+        },
+      ],
+    })
+    expect(meta.twitter).toMatchObject({
+      images: [`/chien-dich/${SLUG}/cap-nhat/opengraph-image`],
+    })
+
+    const html = renderToStaticMarkup(await CampaignUpdatesHubPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+    const shareWrapper = doc.querySelector("[data-updates-hub-share]")
+    expect(shareWrapper).not.toBeNull()
+    expect(shareWrapper?.querySelector("[data-share-buttons]")).not.toBeNull()
+    expect(shareWrapper?.querySelector('[data-share-action="zalo"]')).not.toBeNull()
+    expect(shareWrapper?.querySelector('[data-share-action="facebook"]')).not.toBeNull()
+    expect(shareWrapper?.querySelector('[data-share-action="copy"]')).not.toBeNull()
   })
 })

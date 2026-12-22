@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/EmptyState"
 import { CheckIcon, ChevronDownIcon, CloseIcon, SearchIcon } from "@/components/ui/icons"
 import { SegmentedNav } from "@/components/ui/Tabs"
 import { TagLink } from "@/components/ui/Tag"
+import { siteOrigin } from "@/lib/auth/origin"
 import {
   categoriesFor,
   DEFAULT_DISCOVERY,
@@ -29,6 +30,7 @@ import {
   type DiscoveryFilters,
 } from "@/lib/campaigns"
 import { filterSponsorMatchCandidateIds, listPublicSponsorMatchBadges } from "@/lib/sponsor-matching.server"
+import { safeJsonLd } from "@/lib/jsonld"
 import { listMoneyTotals, raisedAmount } from "@/lib/statement"
 import { dbAs, dbService } from "@/lib/supabase"
 import { isTingeeConfigured } from "@/server/channels/tingee/config"
@@ -262,8 +264,62 @@ export default async function CampaignsPage({
   const countText =
     sampleFallback.length > 0 ? `${COUNT.format(sampleFallback.length)} dự án` : `${COUNT.format(total)} chiến dịch`
 
+  const origin = siteOrigin()
+  const baseUrl = origin ? origin.replace(/\/+$/, "") : ""
+  const toAbsoluteUrl = (path: string) => (baseUrl ? `${baseUrl}${path}` : path)
+
+  const breadcrumbItems: { name: string; href: string }[] = [
+    { name: "Trang chủ", href: "/" },
+    { name: DISCOVERY_TITLE, href: "/chien-dich" },
+    ...(filters.type
+      ? [
+          {
+            name: filters.type === "give" ? "Từ thiện" : "Dự án sáng tạo",
+            href: discoveryHref({ type: filters.type }),
+          },
+        ]
+      : []),
+    ...(category
+      ? [
+          {
+            name: category.name,
+            href: discoveryHref({ type: filters.type, category: category.slug }),
+          },
+        ]
+      : []),
+  ]
+  const breadcrumbJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: breadcrumbItems.map((item, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: item.name,
+      item: toAbsoluteUrl(item.href),
+    })),
+  }
+  const collectionJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: `${DISCOVERY_TITLE} · Give`,
+    description: DISCOVERY_DESCRIPTION,
+    url: toAbsoluteUrl("/chien-dich"),
+    mainEntity: {
+      "@type": "ItemList",
+      numberOfItems: campaigns.length,
+      itemListElement: campaigns.map((campaign, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        name: campaign.title,
+        url: toAbsoluteUrl(`/chien-dich/${encodeURIComponent(campaign.slug)}`),
+      })),
+    },
+  }
+
   return (
     <div className="container-page pt-6 pb-16 sm:pt-12 lg:pb-24">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(collectionJsonLd) }} />
       <h1 className="text-h1-phone tracking-tight sm:text-h1">Khám phá chiến dịch</h1>
       <p className="mt-2 max-w-[68ch] text-muted">Ủng hộ một hoàn cảnh, hoặc đồng hành cùng một dự án sáng tạo.</p>
 
