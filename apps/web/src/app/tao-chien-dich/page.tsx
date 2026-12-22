@@ -16,7 +16,7 @@ import { StartCampaignForm } from "./StartCampaignForm"
 
 const START_DESCRIPTION =
   "Khởi tạo chiến dịch gây quỹ minh bạch 0% phí nền tảng trên Give.vn — tiền ủng hộ đi thẳng về tài khoản qua VietQR, không giữ hộ tiền và công khai sao kê theo Nghị định 93/2021."
-const START_OG_IMAGE = "/don-vi-to-chuc/opengraph-image"
+const START_OG_IMAGE = "/tao-chien-dich/opengraph-image"
 
 export const metadata: Metadata = {
   title: "Tạo chiến dịch",

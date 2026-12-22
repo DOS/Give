@@ -69,6 +69,8 @@ vi.mock("@/lib/supabase", () => ({
 }))
 
 const { default: OrganizerReportPage, generateMetadata } = await import("./page")
+const { default: OrganizerReportLoading } = await import("./loading")
+const { default: OrganizerProfileErrorPage } = await import("../error")
 
 function defaultHandler(call: Call) {
   if (call.target === "rpc:public_organizer_profile") {
@@ -258,7 +260,7 @@ describe("OrganizerReportPage rendering, print safety & fail-closed behavior (DO
       url: "/u/quy-ban-may/report",
       images: [
         {
-          url: "/u/quy-ban-may/opengraph-image",
+          url: "/u/quy-ban-may/report/opengraph-image",
           width: 1200,
           height: 630,
           alt: "Hồ sơ minh bạch: Quỹ Bản Mây",
@@ -267,7 +269,7 @@ describe("OrganizerReportPage rendering, print safety & fail-closed behavior (DO
     })
     expect(meta.twitter).toMatchObject({
       card: "summary_large_image",
-      images: ["/u/quy-ban-may/opengraph-image"],
+      images: ["/u/quy-ban-may/report/opengraph-image"],
     })
 
     const html = renderToStaticMarkup(
@@ -449,5 +451,28 @@ describe("OrganizerReportPage rendering, print safety & fail-closed behavior (DO
 
     const html = renderToStaticMarkup(await OrganizerReportPage({ params: Promise.resolve({ handle: "quy-ban-may" }) }))
     expect(html).toContain("Chưa có chiến dịch công khai nào để tổng hợp.")
+  })
+
+  it("renders print-hidden 1-click ShareButtons, accessible loading.tsx, and /u/[handle] error boundary (DOS/Give#1144)", async () => {
+    const html = renderToStaticMarkup(await OrganizerReportPage({ params: Promise.resolve({ handle: "quy-ban-may" }) }))
+    const doc = parseDoc(html)
+
+    const shareWrapper = doc.querySelector("[data-organizer-dossier-share]")
+    expect(shareWrapper).not.toBeNull()
+    expect(shareWrapper?.getAttribute("class")).toContain("print:hidden")
+    expect(shareWrapper?.querySelector("[data-share-buttons]")).not.toBeNull()
+    expect(shareWrapper?.querySelector('[data-share-action="zalo"]')).not.toBeNull()
+    expect(shareWrapper?.querySelector('[data-share-action="facebook"]')).not.toBeNull()
+    expect(shareWrapper?.querySelector('[data-share-action="copy"]')).not.toBeNull()
+
+    const loadingHtml = renderToStaticMarkup(OrganizerReportLoading())
+    expect(loadingHtml).toContain('role="status"')
+    expect(loadingHtml).toContain('aria-busy="true"')
+    expect(loadingHtml).toContain("motion-reduce:animate-none")
+
+    const retry = vi.fn()
+    const errorHtml = renderToStaticMarkup(OrganizerProfileErrorPage({ error: new Error("boom"), retry }))
+    expect(errorHtml).toContain("Không tải được hồ sơ người tổ chức")
+    expect(errorHtml).toContain("Thử lại")
   })
 })
