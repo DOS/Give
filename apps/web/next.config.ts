@@ -306,12 +306,25 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        // Global defaults with X-Frame-Options: DENY, excluding /embed and /embed/*
-        // which are intentionally frameable read-only widgets (DOS/Give#335).
+        // Global Permissions-Policy disabling unused hardware & payment APIs
+        // across every route including /embed/* (DOS/Give#1163).
+        source: "/:path*",
+        headers: [
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+          },
+        ],
+      },
+      {
+        // Global defaults with clickjacking defense (X-Frame-Options: DENY +
+        // CSP frame-ancestors 'none', DOS/Give#1163), excluding /embed and
+        // /embed/* which are intentionally frameable read-only widgets (DOS/Give#335).
         source: "/((?!embed(?:/|$)).*)",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         ],
       },
@@ -333,6 +346,14 @@ const nextConfig: NextConfig = {
           { key: "Content-Security-Policy", value: "frame-ancestors *" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         ],
+      },
+      {
+        // Media routes (/media/public/*, /media/private/*, /media/evidence/*)
+        // serve uploaded images under a strict sandbox CSP; declare it here
+        // after the global rule so Next.js config headers never shadow the
+        // route handler's default-src 'none' header (DOS/Give#1163).
+        source: "/media/:path*",
+        headers: [{ key: "Content-Security-Policy", value: "default-src 'none'; frame-ancestors 'none'" }],
       },
       {
         // Guest donation and tracking URLs carry reference codes or status
