@@ -171,7 +171,7 @@ function ScreeningReportPanel({
 
       {/* 4-pillar diagnostic breakdown inside named <details> disclosure */}
       <details className="group/pillars rounded-md bg-surface px-4 py-2" data-screening-section="pillars">
-        <summary className="flex min-h-11 w-full cursor-pointer list-none flex-wrap items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-11 w-full cursor-pointer list-none flex-wrap items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
           <ChevronDownIcon
             width={20}
             height={20}
@@ -232,7 +232,7 @@ function ScreeningReportPanel({
       {/* DOSafe entity verdicts inside named <details> disclosure */}
       {report.dosafe.verdicts.length > 0 && (
         <details className="group/dosafe rounded-md bg-surface px-4 py-2" data-screening-section="dosafe">
-          <summary className="flex min-h-11 w-full cursor-pointer list-none flex-wrap items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-11 w-full cursor-pointer list-none flex-wrap items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
             <ChevronDownIcon
               width={20}
               height={20}
@@ -283,7 +283,7 @@ function ScreeningReportPanel({
       {/* AI structured audit, Decree 93 gaps, and human review checklist inside named <details> disclosure */}
       {hasAiAudit && (
         <details className="group/ai-audit rounded-md bg-surface px-4 py-2" data-screening-section="ai-audit">
-          <summary className="flex min-h-11 w-full cursor-pointer list-none flex-wrap items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-11 w-full cursor-pointer list-none flex-wrap items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
             <ChevronDownIcon
               width={20}
               height={20}
@@ -1073,7 +1073,7 @@ export function AiScreeningWorkbench({
               </div>
 
               <details className="group/lookup-advanced rounded-md bg-surface px-4 py-2" data-lookup-section="advanced">
-                <summary className="flex min-h-11 w-full cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline [&::-webkit-details-marker]:hidden">
+                <summary className="flex min-h-11 w-full cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
                   <ChevronDownIcon
                     width={20}
                     height={20}

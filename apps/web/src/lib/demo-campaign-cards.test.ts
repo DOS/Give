@@ -53,6 +53,11 @@ describe("demo-campaign-cards parity & homepage client bundle isolation (DOS/Giv
       const fullSlugs = fullFilterSampleCampaigns({ type }).map((c) => c.overview.slug)
       expect(cardSlugs).toEqual(fullSlugs)
     }
+
+    // Never ship hardcoded "Còn N ngày" countdown copy on homepage/explore cards (DOS/Give#1137)
+    for (const card of SAMPLE_CAMPAIGN_CARDS) {
+      expect(card.overview.daysRemainingLabel, card.overview.slug).not.toMatch(/còn\s+\d+\s+ngày/i)
+    }
   })
 
   it("keeps SampleShowcaseStrip and SampleCampaignCard free of demo-campaign.ts imports and under 5 KB", () => {

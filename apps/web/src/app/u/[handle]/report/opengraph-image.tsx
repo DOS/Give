@@ -89,18 +89,54 @@ export default async function OrganizerReportOpenGraphImage({ params }: { params
     const verifiedSuffix = profile.verification_status === "verified" ? " · Đã xác minh" : ""
     const kindLabel = ORGANIZER_KIND_LABELS[profile.kind]
 
-    const stats: readonly [string, string, string] =
-      scorecard !== null
-        ? [
-            scorecard.publicCampaignCount > 0
-              ? `Đã nhận ${formatVnd(scorecard.totalVerifiedRaisedVnd)}`
-              : "Chưa có chiến dịch công khai",
-            `${formatOgCount(scorecard.publicCampaignCount)} chiến dịch công khai`,
-            scorecard.disbursementsExplainedPercent !== null
-              ? `Giải trình ${scorecard.disbursementsExplainedPercent}%`
-              : "Chưa phát sinh chi",
-          ]
-        : ["Chuẩn Nghị định 93/2021", "Sao kê ngân hàng công khai", "Không giữ tiền"]
+    let stats: readonly [string, string, string]
+    if (scorecard === null || (scorecard.publicCampaignCount <= 0 && scorecard.isTruncated)) {
+      stats = ORGANIZER_REPORT_FALLBACK_MODEL.stats
+    } else if (scorecard.publicCampaignCount <= 0) {
+      stats = ["Chưa có chiến dịch công khai", "0 chiến dịch công khai", "Chưa phát sinh chi"]
+    } else {
+      const allNonVnd =
+        scorecard.excludedNonVndCampaignCount > 0 &&
+        scorecard.excludedNonVndCampaignCount >= scorecard.publicCampaignCount
+      const someNonVnd = scorecard.excludedNonVndCampaignCount > 0 && !allNonVnd
+
+      const inflowStat = allNonVnd
+        ? "Chưa có chiến dịch VND"
+        : someNonVnd
+          ? `Tổng VND ${formatVnd(scorecard.totalVerifiedRaisedVnd)}`
+          : `Đã nhận ${formatVnd(scorecard.totalVerifiedRaisedVnd)}`
+
+      const campaignStat = scorecard.isTruncated
+        ? `${formatOgCount(scorecard.publicCampaignCount)}+ chiến dịch công khai`
+        : `${formatOgCount(scorecard.publicCampaignCount)} chiến dịch công khai`
+
+      const explainedStat = allNonVnd
+        ? "Chưa có số liệu chi VND"
+        : scorecard.disbursementsExplainedPercent !== null
+          ? `Giải trình ${scorecard.disbursementsExplainedPercent}%`
+          : "Chưa phát sinh chi"
+
+      stats = [inflowStat, campaignStat, explainedStat]
+    }
+
+    const isTruncatedWithPublic = scorecard !== null && scorecard.isTruncated && scorecard.publicCampaignCount > 0
+    const hasPartialNonVnd =
+      scorecard !== null &&
+      scorecard.publicCampaignCount > 0 &&
+      scorecard.excludedNonVndCampaignCount > 0 &&
+      scorecard.excludedNonVndCampaignCount < scorecard.publicCampaignCount
+
+    const subtitleScope = isTruncatedWithPublic
+      ? `Tổng hợp ${formatOgCount(ORGANIZER_SCORECARD_CAMPAIGN_LIMIT)} chiến dịch gần nhất, tỷ lệ giải trình và sao kê công khai.`
+      : "Tổng hợp thu chi VND, tỷ lệ giải trình và liên kết sao kê đối chiếu công khai."
+
+    const footerNote = isTruncatedWithPublic
+      ? hasPartialNonVnd
+        ? `Give.vn · ${formatOgCount(ORGANIZER_SCORECARD_CAMPAIGN_LIMIT)} chiến dịch gần nhất · Chỉ tính VND`
+        : `Give.vn · Tổng hợp ${formatOgCount(ORGANIZER_SCORECARD_CAMPAIGN_LIMIT)} chiến dịch gần nhất`
+      : hasPartialNonVnd
+        ? "Give.vn · Hồ sơ minh bạch danh mục · Chỉ tính VND"
+        : "Give.vn · Hồ sơ minh bạch danh mục"
 
     const fullFooter = `give.vn/u/${profile.handle}/report`
     const footer = fullFooter.length <= 48 ? fullFooter : "give.vn · Hồ sơ minh bạch tổ chức"
@@ -109,10 +145,10 @@ export default async function OrganizerReportOpenGraphImage({ params }: { params
       {
         eyebrow: "Hồ sơ minh bạch danh mục · Nghị định 93/2021",
         headline: cleanName,
-        subtitle: `${kindLabel}${verifiedSuffix} (@${profile.handle}) · Tổng hợp thu chi VND, tỷ lệ giải trình và liên kết sao kê đối chiếu công khai.`,
+        subtitle: `${kindLabel}${verifiedSuffix} (@${profile.handle}) · ${subtitleScope}`,
         stats,
         footer,
-        footerNote: "Give.vn · Hồ sơ minh bạch danh mục",
+        footerNote,
       },
       { cacheable: scorecard !== null }
     )
