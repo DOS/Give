@@ -1448,4 +1448,86 @@ describe("StatementPage UX Wave 3D quick lookup & export/print disclosure (DOS/G
     expect(detailErrHtml).toContain("Không tải được trang chiến dịch")
     expect(detailErrHtml).toContain("Thử lại")
   })
+
+  it("emits safeJsonLd-escaped Dataset and BreadcrumbList JSON-LD with Decree-13 masking and zero donor PII (DOS/Give#1153)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    const prevHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return {
+          data: campaignFixture("live", {
+            title: 'Xây trường 0912345678 </script><script>alert("xss")</script>',
+          }),
+        }
+      }
+      if (call.target === "rpc:public_organizer") {
+        return {
+          data: [
+            {
+              display_name: "Quỹ Bản Mây · secret@example.vn",
+              kind: "organization",
+              verification_status: "verified",
+              handle: "quy-ban-may",
+            },
+          ],
+        }
+      }
+      return prevHandler(call)
+    }
+
+    const html = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({}),
+      })
+    )
+    const doc = parseDoc(html)
+    const scripts = [...doc.querySelectorAll('script[type="application/ld+json"]')]
+    expect(scripts).toHaveLength(2)
+
+    const rawScripts = scripts.map((s) => s.textContent ?? "").join("\n")
+    expect(rawScripts).not.toContain("<script>")
+    expect(rawScripts).not.toContain("0912345678")
+    expect(rawScripts).not.toContain("secret@example.vn")
+
+    const payloads = scripts.map((s) => JSON.parse(s.textContent ?? "null") as Record<string, unknown>)
+    const dataset = payloads.find((p) => p["@type"] === "Dataset")
+    const breadcrumb = payloads.find((p) => p["@type"] === "BreadcrumbList")
+
+    expect(dataset).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "Dataset",
+      name: 'Sao kê: Xây trường ••••678 </script><script>alert("xss")</script>',
+      url: `https://give.vn/chien-dich/${SLUG}/sao-ke`,
+      inLanguage: "vi",
+      isAccessibleForFree: true,
+      creator: {
+        "@type": "Organization",
+        name: "Quỹ Bản Mây · [đã ẩn email theo NĐ 13]",
+        url: "https://give.vn/u/quy-ban-may",
+      },
+      distribution: [
+        {
+          "@type": "DataDownload",
+          encodingFormat: "text/csv",
+          contentUrl: `https://give.vn/chien-dich/${SLUG}/sao-ke/export`,
+        },
+      ],
+    })
+    expect(breadcrumb).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Trang chủ", item: "https://give.vn/" },
+        { "@type": "ListItem", position: 2, name: "Khám phá", item: "https://give.vn/chien-dich" },
+        {
+          "@type": "ListItem",
+          position: 3,
+          name: 'Xây trường ••••678 </script><script>alert("xss")</script>',
+          item: `https://give.vn/chien-dich/${SLUG}`,
+        },
+        { "@type": "ListItem", position: 4, name: "Sao kê", item: `https://give.vn/chien-dich/${SLUG}/sao-ke` },
+      ],
+    })
+  })
 })
