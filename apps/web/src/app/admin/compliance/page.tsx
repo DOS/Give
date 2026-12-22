@@ -8,7 +8,8 @@ import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Field } from "@/components/ui/Field"
-import { CloseIcon, DownloadIcon } from "@/components/ui/icons"
+import { ChevronDownIcon, CloseIcon, DownloadIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { TagLink } from "@/components/ui/Tag"
 import {
   ADMIN_COMPLIANCE_SCAN_LIMIT,
@@ -174,6 +175,10 @@ export default async function AdminCompliancePage({
   const rangeEnd = rangeStart > 0 ? rangeStart + pageSlice.rows.length - 1 : 0
   const { summary } = radar
   const formKey = [filters.risk, filters.type, filters.status, filters.sort].join("\0")
+  const secondaryFilterCount = [filters.type !== "all", filters.status !== "all", filters.sort !== "risk"].filter(
+    Boolean
+  ).length
+  const hasSecondaryFilters = secondaryFilterCount > 0
 
   return (
     <AdminPage
@@ -185,12 +190,20 @@ export default async function AdminCompliancePage({
         </a>
       }
       intro={
-        <p>
-          Bảng ra-đa tài chính giúp bộ phận Tài chính và Quản trị phát hiện sớm 5 nhóm rủi ro theo tinh thần Nghị định
-          93/2021/NĐ-CP: khoản chi chưa giải trình, hoàn tiền còn nợ trên dự án, yêu cầu thanh toán bị tạm dừng, sao kê
-          quá hạn trên {STALE_STATEMENT_DAYS} ngày hoặc chưa tải, và chiến dịch đã kết thúc chưa đăng báo cáo tổng kết.
-          Tệp CSV xuất ra hoàn toàn không chứa dữ liệu cá nhân (zero-PII).
-        </p>
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1">
+            Ra-đa phát hiện sớm 5 nhóm rủi ro tài chính và minh bạch theo tinh thần Nghị định 93/2021/NĐ-CP.
+          </p>
+          <InfoTip
+            id="admin-compliance-rules-info"
+            label="Quy định giám sát tuân thủ Nghị định 93 và tệp CSV không chứa dữ liệu cá nhân"
+            className="mt-0.5 shrink-0"
+          >
+            Hệ thống rà soát 5 nhóm rủi ro: khoản chi chưa giải trình, hoàn tiền còn nợ trên dự án, yêu cầu thanh toán
+            bị tạm dừng, sao kê quá hạn trên {STALE_STATEMENT_DAYS} ngày hoặc chưa tải, và chiến dịch đã kết thúc chưa
+            đăng báo cáo tổng kết. Tệp CSV xuất ra hoàn toàn không chứa dữ liệu cá nhân (zero-PII).
+          </InfoTip>
+        </div>
       }
     >
       {radar.isTruncated && (
@@ -284,57 +297,77 @@ export default async function AdminCompliancePage({
           })}
         </div>
 
-        <form
-          key={formKey}
-          method="get"
-          action="/admin/compliance"
-          className="space-y-6 rounded-md bg-surface p-4 sm:p-6"
+        <details
+          open={hasSecondaryFilters || undefined}
+          className="group/filters rounded-md border border-border bg-surface p-4 sm:p-6"
+          data-compliance-disclosure="filters"
         >
-          {filters.risk !== "all" && <input type="hidden" name="risk" value={filters.risk} />}
-
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 [&>*]:min-w-0">
-            <Field htmlFor="compliance-type" label="Loại chiến dịch">
-              <select id="compliance-type" name="type" className="field" defaultValue={filters.type}>
-                {COMPLIANCE_TYPE_FILTERS.map((typeOption) => (
-                  <option key={typeOption} value={typeOption}>
-                    {COMPLIANCE_TYPE_LABELS[typeOption]}
-                  </option>
-                ))}
-              </select>
-            </Field>
-
-            <Field htmlFor="compliance-status" label="Trạng thái">
-              <select id="compliance-status" name="status" className="field" defaultValue={filters.status}>
-                {COMPLIANCE_STATUS_FILTERS.map((statusOption) => (
-                  <option key={statusOption} value={statusOption}>
-                    {COMPLIANCE_STATUS_LABELS[statusOption]}
-                  </option>
-                ))}
-              </select>
-            </Field>
-
-            <Field htmlFor="compliance-sort" label="Sắp xếp">
-              <select id="compliance-sort" name="sort" className="field" defaultValue={filters.sort}>
-                {COMPLIANCE_SORTS.map((sortOption) => (
-                  <option key={sortOption} value={sortOption}>
-                    {COMPLIANCE_SORT_LABELS[sortOption]}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="submit" className={buttonClass({ variant: "primary", size: "sm" })}>
-              Áp dụng bộ lọc
-            </button>
-            {(hasFilters || filters.sort !== "risk") && (
-              <ButtonLink href={resetHref} variant="secondary" size="sm">
-                Xóa bộ lọc
-              </ButtonLink>
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+            <ChevronDownIcon
+              width={20}
+              height={20}
+              className="shrink-0 -rotate-90 transition-transform duration-150 group-open/filters:rotate-0 motion-reduce:transition-none"
+            />
+            <span>Bộ lọc nâng cao &amp; sắp xếp</span>
+            {secondaryFilterCount > 0 && (
+              <Badge tone="brand" className="tabular-nums">
+                {COUNT.format(secondaryFilterCount)}
+              </Badge>
             )}
-          </div>
-        </form>
+          </summary>
+
+          <form
+            key={formKey}
+            method="get"
+            action="/admin/compliance"
+            className="mt-4 space-y-6 border-t border-border pt-4"
+          >
+            {filters.risk !== "all" && <input type="hidden" name="risk" value={filters.risk} />}
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 [&>*]:min-w-0">
+              <Field htmlFor="compliance-type" label="Loại chiến dịch">
+                <select id="compliance-type" name="type" className="field" defaultValue={filters.type}>
+                  {COMPLIANCE_TYPE_FILTERS.map((typeOption) => (
+                    <option key={typeOption} value={typeOption}>
+                      {COMPLIANCE_TYPE_LABELS[typeOption]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+
+              <Field htmlFor="compliance-status" label="Trạng thái">
+                <select id="compliance-status" name="status" className="field" defaultValue={filters.status}>
+                  {COMPLIANCE_STATUS_FILTERS.map((statusOption) => (
+                    <option key={statusOption} value={statusOption}>
+                      {COMPLIANCE_STATUS_LABELS[statusOption]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+
+              <Field htmlFor="compliance-sort" label="Sắp xếp">
+                <select id="compliance-sort" name="sort" className="field" defaultValue={filters.sort}>
+                  {COMPLIANCE_SORTS.map((sortOption) => (
+                    <option key={sortOption} value={sortOption}>
+                      {COMPLIANCE_SORT_LABELS[sortOption]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="submit" className={buttonClass({ variant: "primary", size: "sm" })}>
+                Áp dụng bộ lọc
+              </button>
+              {(hasFilters || filters.sort !== "risk") && (
+                <ButtonLink href={resetHref} variant="secondary" size="sm">
+                  Xóa bộ lọc
+                </ButtonLink>
+              )}
+            </div>
+          </form>
+        </details>
 
         {activeFilterCount > 0 && (
           <div role="group" aria-label="Bộ lọc đang áp dụng" className="flex flex-wrap items-center gap-2 text-sm">

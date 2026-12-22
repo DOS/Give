@@ -6,7 +6,8 @@ import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Field } from "@/components/ui/Field"
-import { DownloadIcon } from "@/components/ui/icons"
+import { ChevronDownIcon, DownloadIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { MachineId } from "@/components/ui/RefCode"
 import { TabNav } from "@/components/ui/Tabs"
 import {
@@ -86,6 +87,14 @@ export default async function AdminAuditPage({
     pageResult.page < pageResult.totalPages ? adminAuditHref({ ...filters, page: pageResult.page + 1 }) : null
 
   const unknownSelectedActor = filters.actor !== "all" && filters.actor !== "system" && !staffLabels.has(filters.actor)
+  const secondaryFilterCount = [
+    Boolean(filters.entity),
+    Boolean(filters.entityId || filters.rawEntityId),
+    filters.actor !== "all",
+    Boolean(filters.from),
+    Boolean(filters.to),
+  ].filter(Boolean).length
+  const hasSecondaryFilters = secondaryFilterCount > 0 || filters.invalidEntityId
 
   return (
     <AdminPage
@@ -99,90 +108,118 @@ export default async function AdminAuditPage({
         )
       }
       intro={
-        <p>
-          Toàn bộ dấu vết thay đổi trong hệ thống Give (múi giờ Việt Nam UTC+07:00), chỉ dành cho quản trị viên. Dữ liệu
-          cá nhân nhạy cảm (email, số điện thoại, số tài khoản, nội dung chuyển khoản gốc, địa chỉ, khóa bí mật) luôn
-          được ẩn tự động cả trên màn hình lẫn tệp CSV xuất ra.
-        </p>
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1">
+            Toàn bộ dấu vết thay đổi trong hệ thống Give theo múi giờ Việt Nam (UTC+07:00), chỉ dành cho quản trị viên.
+          </p>
+          <InfoTip
+            id="admin-audit-privacy-info"
+            label="Quy định tự động ẩn dữ liệu cá nhân trong nhật ký kiểm toán"
+            className="mt-0.5 shrink-0"
+          >
+            Dữ liệu cá nhân nhạy cảm (email, số điện thoại, số tài khoản, nội dung chuyển khoản gốc, địa chỉ, khóa bí
+            mật) luôn được ẩn tự động cả trên màn hình lẫn tệp CSV xuất ra.
+          </InfoTip>
+        </div>
       }
     >
       <section aria-label="Bộ lọc nhật ký kiểm toán" className="min-w-0 space-y-6">
         <TabNav label="Lọc theo miền kiểm toán" items={domainTabs} />
 
-        <form method="get" action="/admin/audit" className="space-y-6 rounded-md bg-surface p-4 sm:p-6">
-          {filters.domain !== "all" && <input type="hidden" name="domain" value={filters.domain} />}
-
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 [&>*]:min-w-0">
-            <Field htmlFor="audit-entity" label="Loại đối tượng">
-              <select id="audit-entity" name="entity" className="field" defaultValue={filters.entity ?? ""}>
-                <option value="">Tất cả đối tượng</option>
-                {ADMIN_AUDIT_ENTITIES.map((entity) => (
-                  <option key={entity} value={entity}>
-                    {ADMIN_AUDIT_ENTITY_LABELS[entity]} ({entity})
-                  </option>
-                ))}
-              </select>
-            </Field>
-
-            <Field
-              htmlFor="audit-entity-id"
-              label="Mã đối tượng (UUID)"
-              hintId={filters.invalidEntityId ? "audit-entity-id-error" : undefined}
-              hint={
-                filters.invalidEntityId ? (
-                  <span className="text-danger">Cần nhập đúng định dạng UUID gồm 36 ký tự.</span>
-                ) : undefined
-              }
-            >
-              <input
-                id="audit-entity-id"
-                name="entity_id"
-                type="text"
-                defaultValue={filters.entityId ?? filters.rawEntityId}
-                placeholder="00000000-0000-4000-8000-000000000000"
-                autoComplete="off"
-                spellCheck={false}
-                aria-invalid={filters.invalidEntityId || undefined}
-                aria-describedby={filters.invalidEntityId ? "audit-entity-id-error" : undefined}
-                className="field font-mono"
-              />
-            </Field>
-
-            <Field htmlFor="audit-actor" label="Người thực hiện">
-              <select id="audit-actor" name="actor" className="field" defaultValue={filters.actor}>
-                <option value="all">Tất cả người thực hiện</option>
-                <option value="system">Hệ thống (tự động)</option>
-                {staff.map((member) => (
-                  <option key={member.user_id} value={member.user_id.toLowerCase()}>
-                    {formatStaffOptionLabel(member)}
-                  </option>
-                ))}
-                {unknownSelectedActor && (
-                  <option value={filters.actor}>Tài khoản khác ({filters.actor.slice(0, 8)})</option>
-                )}
-              </select>
-            </Field>
-
-            <Field htmlFor="audit-from" label="Từ ngày (VN)">
-              <input id="audit-from" name="from" type="date" defaultValue={filters.from ?? ""} className="field" />
-            </Field>
-
-            <Field htmlFor="audit-to" label="Đến ngày (VN)">
-              <input id="audit-to" name="to" type="date" defaultValue={filters.to ?? ""} className="field" />
-            </Field>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="submit" className={buttonClass({ variant: "primary", size: "sm" })}>
-              Áp dụng bộ lọc
-            </button>
-            {activeFilters && (
-              <ButtonLink href="/admin/audit" variant="secondary" size="sm">
-                Xóa bộ lọc
-              </ButtonLink>
+        <details
+          open={hasSecondaryFilters || undefined}
+          className="group/filters rounded-md border border-border bg-surface p-4 sm:p-6"
+          data-audit-disclosure="filters"
+        >
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+            <ChevronDownIcon
+              width={20}
+              height={20}
+              className="shrink-0 -rotate-90 transition-transform duration-150 group-open/filters:rotate-0 motion-reduce:transition-none"
+            />
+            <span>Bộ lọc chi tiết theo đối tượng, người thực hiện &amp; ngày</span>
+            {secondaryFilterCount > 0 && (
+              <Badge tone="brand" className="tabular-nums">
+                {secondaryFilterCount.toLocaleString("vi-VN")}
+              </Badge>
             )}
-          </div>
-        </form>
+          </summary>
+
+          <form method="get" action="/admin/audit" className="mt-4 space-y-6 border-t border-border pt-4">
+            {filters.domain !== "all" && <input type="hidden" name="domain" value={filters.domain} />}
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 [&>*]:min-w-0">
+              <Field htmlFor="audit-entity" label="Loại đối tượng">
+                <select id="audit-entity" name="entity" className="field" defaultValue={filters.entity ?? ""}>
+                  <option value="">Tất cả đối tượng</option>
+                  {ADMIN_AUDIT_ENTITIES.map((entity) => (
+                    <option key={entity} value={entity}>
+                      {ADMIN_AUDIT_ENTITY_LABELS[entity]} ({entity})
+                    </option>
+                  ))}
+                </select>
+              </Field>
+
+              <Field
+                htmlFor="audit-entity-id"
+                label="Mã đối tượng (UUID)"
+                hintId={filters.invalidEntityId ? "audit-entity-id-error" : undefined}
+                hint={
+                  filters.invalidEntityId ? (
+                    <span className="text-danger">Cần nhập đúng định dạng UUID gồm 36 ký tự.</span>
+                  ) : undefined
+                }
+              >
+                <input
+                  id="audit-entity-id"
+                  name="entity_id"
+                  type="text"
+                  defaultValue={filters.entityId ?? filters.rawEntityId}
+                  placeholder="00000000-0000-4000-8000-000000000000"
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-invalid={filters.invalidEntityId || undefined}
+                  aria-describedby={filters.invalidEntityId ? "audit-entity-id-error" : undefined}
+                  className="field font-mono"
+                />
+              </Field>
+
+              <Field htmlFor="audit-actor" label="Người thực hiện">
+                <select id="audit-actor" name="actor" className="field" defaultValue={filters.actor}>
+                  <option value="all">Tất cả người thực hiện</option>
+                  <option value="system">Hệ thống (tự động)</option>
+                  {staff.map((member) => (
+                    <option key={member.user_id} value={member.user_id.toLowerCase()}>
+                      {formatStaffOptionLabel(member)}
+                    </option>
+                  ))}
+                  {unknownSelectedActor && (
+                    <option value={filters.actor}>Tài khoản khác ({filters.actor.slice(0, 8)})</option>
+                  )}
+                </select>
+              </Field>
+
+              <Field htmlFor="audit-from" label="Từ ngày (VN)">
+                <input id="audit-from" name="from" type="date" defaultValue={filters.from ?? ""} className="field" />
+              </Field>
+
+              <Field htmlFor="audit-to" label="Đến ngày (VN)">
+                <input id="audit-to" name="to" type="date" defaultValue={filters.to ?? ""} className="field" />
+              </Field>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="submit" className={buttonClass({ variant: "primary", size: "sm" })}>
+                Áp dụng bộ lọc
+              </button>
+              {activeFilters && (
+                <ButtonLink href="/admin/audit" variant="secondary" size="sm">
+                  Xóa bộ lọc
+                </ButtonLink>
+              )}
+            </div>
+          </form>
+        </details>
       </section>
 
       <AdminSection
@@ -259,9 +296,14 @@ export default async function AdminAuditPage({
                     <td className="max-w-md min-w-56 px-4 py-3 break-words">
                       <p className="text-fg">{summary.changeSummary || "—"}</p>
                       {hasDetails && (
-                        <details className="mt-2">
-                          <summary className="min-h-11 cursor-pointer rounded py-3 text-sm font-medium text-primary select-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-                            Xem trước / sau
+                        <details className="group/diff mt-2" data-audit-disclosure="diff">
+                          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded py-3 text-sm font-medium text-primary select-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+                            <ChevronDownIcon
+                              width={16}
+                              height={16}
+                              className="shrink-0 -rotate-90 transition-transform duration-150 group-open/diff:rotate-0 motion-reduce:transition-none"
+                            />
+                            <span>Xem trước / sau</span>
                           </summary>
                           <dl className="mt-2 space-y-2 border-t border-border pt-2 text-sm">
                             {summary.beforeSummary && (
