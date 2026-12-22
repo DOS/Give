@@ -170,4 +170,217 @@ describe("OrganizerReportOpenGraphImage (/u/[handle]/report/opengraph-image, DOS
     expect(missingRes.headers.get("cache-control")).toBe("no-store")
     expect(JSON.stringify(state.renderedModels.at(-1))).not.toMatch(FORBIDDEN_JARGON)
   })
+
+  it("renders N+ campaign count and 100-campaign scope label when scorecard is truncated (DOS/Give#1151)", async () => {
+    const base = state.handler
+    const ids = Array.from({ length: 100 }, (_, i) => `22222222-2222-4222-8222-${String(i + 1).padStart(12, "0")}`)
+    state.handler = (call) => {
+      if (call.target === "rpc:list_organizer_public_campaigns") {
+        return {
+          data: ids.map((id, i) => ({
+            id,
+            slug: `chien-dich-${i + 1}`,
+            type: "give",
+            title: `Chiến dịch ${i + 1}`,
+            goal_amount: 10_000_000,
+            ends_at: "2026-12-31T00:00:00.000Z",
+            status: "live",
+            created_at: "2026-11-10T00:00:00.000Z",
+          })),
+        }
+      }
+      if (call.target === "public_campaigns") {
+        return {
+          data: ids.map((id) => ({
+            id,
+            type: "give",
+            asset: "VND",
+            goal_amount: 10_000_000,
+            pledged_amount: 0,
+            paid_amount: 5_000_000,
+            disbursable_amount: 5_000_000,
+            disbursed_amount: 5_000_000,
+            refunded_amount: 0,
+            unexplained_out_amount: 0,
+            unexplained_out_count: 0,
+            supporters_count: 5,
+            other_in_amount: 0,
+            refund_owed_amount: 0,
+            backers_count: 0,
+            payments_stopped_at: null,
+            payments_stopped_note: null,
+            own_transfer_amount: 0,
+          })),
+        }
+      }
+      return base(call)
+    }
+
+    const res = await OrganizerReportOpenGraphImage({ params: Promise.resolve({ handle: HANDLE }) })
+    expect(res.status).toBe(200)
+    expect(res.headers.get("cache-control")).toBe(PUBLIC_COVER_CACHE)
+
+    const model = state.renderedModels[0]
+    expect(model?.stats[1]).toBe("100+ chiến dịch công khai")
+    expect(model?.subtitle).toContain("100 chiến dịch gần nhất")
+    expect(model?.footerNote).toContain("100 chiến dịch gần nhất")
+  })
+
+  it("uses neutral fallback stats when truncated with 0 public campaigns in the recent window (DOS/Give#1151)", async () => {
+    const base = state.handler
+    const ids = Array.from({ length: 100 }, (_, i) => `33333333-3333-4333-8333-${String(i + 1).padStart(12, "0")}`)
+    state.handler = (call) => {
+      if (call.target === "rpc:list_organizer_public_campaigns") {
+        return {
+          data: ids.map((id, i) => ({
+            id,
+            slug: `sap-ra-mat-${i + 1}`,
+            type: "give",
+            title: `Sắp ra mắt ${i + 1}`,
+            goal_amount: 10_000_000,
+            ends_at: "2026-12-31T00:00:00.000Z",
+            status: "approved",
+            created_at: "2026-11-10T00:00:00.000Z",
+          })),
+        }
+      }
+      return base(call)
+    }
+
+    const res = await OrganizerReportOpenGraphImage({ params: Promise.resolve({ handle: HANDLE }) })
+    expect(res.status).toBe(200)
+    expect(res.headers.get("cache-control")).toBe(PUBLIC_COVER_CACHE)
+
+    const model = state.renderedModels[0]
+    expect(model?.stats).toEqual(["Chuẩn Nghị định 93/2021", "Sao kê ngân hàng công khai", "Không giữ tiền"])
+  })
+
+  it("handles excludedNonVndCampaignCount for all-non-VND and partial-non-VND portfolios (DOS/Give#1151)", async () => {
+    const base = state.handler
+    const SECOND_ID = "44444444-4444-4444-8444-444444444444"
+
+    // Case 1: all public campaigns are non-VND -> "Chưa có chiến dịch VND" (never "0 ₫")
+    state.handler = (call) => {
+      if (call.target === "public_campaigns") {
+        return {
+          data: [
+            {
+              id: LIVE_ID,
+              type: "give",
+              asset: "USD",
+              goal_amount: 5_000,
+              pledged_amount: 0,
+              paid_amount: 2_500,
+              disbursable_amount: 2_500,
+              disbursed_amount: 1_000,
+              refunded_amount: 0,
+              unexplained_out_amount: 0,
+              unexplained_out_count: 0,
+              supporters_count: 10,
+              other_in_amount: 0,
+              refund_owed_amount: 0,
+              backers_count: 0,
+              payments_stopped_at: null,
+              payments_stopped_note: null,
+              own_transfer_amount: 0,
+            },
+          ],
+        }
+      }
+      return base(call)
+    }
+
+    const allNonVndRes = await OrganizerReportOpenGraphImage({ params: Promise.resolve({ handle: HANDLE }) })
+    expect(allNonVndRes.status).toBe(200)
+    expect(allNonVndRes.headers.get("cache-control")).toBe(PUBLIC_COVER_CACHE)
+    const allNonVndModel = state.renderedModels.at(-1)
+    expect(allNonVndModel?.stats[0]).toBe("Chưa có chiến dịch VND")
+    expect(allNonVndModel?.stats[0]).not.toContain("0 ₫")
+    expect(allNonVndModel?.stats[2]).toBe("Chưa có số liệu chi VND")
+
+    // Case 2: mix of VND and non-VND -> explicitly labeled as VND-only total
+    state.handler = (call) => {
+      if (call.target === "rpc:list_organizer_public_campaigns") {
+        return {
+          data: [
+            {
+              id: LIVE_ID,
+              slug: "chien-dich-vnd",
+              type: "give",
+              title: "Chiến dịch VND",
+              goal_amount: 100_000_000,
+              ends_at: "2026-12-31T00:00:00.000Z",
+              status: "live",
+              created_at: "2026-11-10T00:00:00.000Z",
+            },
+            {
+              id: SECOND_ID,
+              slug: "chien-dich-usd",
+              type: "give",
+              title: "Chiến dịch USD",
+              goal_amount: 5_000,
+              ends_at: "2026-12-31T00:00:00.000Z",
+              status: "live",
+              created_at: "2026-11-11T00:00:00.000Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "public_campaigns") {
+        return {
+          data: [
+            {
+              id: LIVE_ID,
+              type: "give",
+              asset: "VND",
+              goal_amount: 100_000_000,
+              pledged_amount: 0,
+              paid_amount: 120_000_000,
+              disbursable_amount: 120_000_000,
+              disbursed_amount: 80_000_000,
+              refunded_amount: 0,
+              unexplained_out_amount: 0,
+              unexplained_out_count: 0,
+              supporters_count: 90,
+              other_in_amount: 0,
+              refund_owed_amount: 0,
+              backers_count: 0,
+              payments_stopped_at: null,
+              payments_stopped_note: null,
+              own_transfer_amount: 0,
+            },
+            {
+              id: SECOND_ID,
+              type: "give",
+              asset: "USD",
+              goal_amount: 5_000,
+              pledged_amount: 0,
+              paid_amount: 2_500,
+              disbursable_amount: 2_500,
+              disbursed_amount: 1_000,
+              refunded_amount: 0,
+              unexplained_out_amount: 0,
+              unexplained_out_count: 0,
+              supporters_count: 10,
+              other_in_amount: 0,
+              refund_owed_amount: 0,
+              backers_count: 0,
+              payments_stopped_at: null,
+              payments_stopped_note: null,
+              own_transfer_amount: 0,
+            },
+          ],
+        }
+      }
+      return base(call)
+    }
+
+    const partialRes = await OrganizerReportOpenGraphImage({ params: Promise.resolve({ handle: HANDLE }) })
+    expect(partialRes.status).toBe(200)
+    expect(partialRes.headers.get("cache-control")).toBe(PUBLIC_COVER_CACHE)
+    const partialModel = state.renderedModels.at(-1)
+    expect(partialModel?.stats[0]).toContain("Tổng VND")
+    expect(partialModel?.stats[0]).toContain("120.000.000")
+    expect(partialModel?.footerNote).toContain("Chỉ tính VND")
+  })
 })
