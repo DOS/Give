@@ -306,6 +306,34 @@ describe("AdminMatchesPage (/admin/matches, DOS/Give#491)", () => {
     expect(editSummary?.className).toContain("focus-visible:outline-primary")
     expect(editSummary?.className).toContain("motion-reduce:transition-none")
 
+    // v80B: InfoTip disclosures + named collapsed <details> for create, filters, status, edit, and reconcile
+    expect(doc.querySelector("#admin-matches-rules-info")).not.toBeNull()
+    expect(doc.querySelector("#admin-matches-create-info")).not.toBeNull()
+
+    const createDetails = doc.querySelector('details[data-match-action="create"]')
+    expect(createDetails?.hasAttribute("open")).toBe(false)
+    expect(createDetails?.getAttribute("class")).toContain("group/create-match")
+    expect(createDetails?.querySelector("summary svg")?.getAttribute("class")).toContain(
+      "motion-reduce:transition-none"
+    )
+
+    const filtersDetails = doc.querySelector("details[data-matches-filters]")
+    expect(filtersDetails?.hasAttribute("open")).toBe(false)
+    expect(filtersDetails?.getAttribute("class")).toContain("group/filters")
+
+    for (const [action, group] of [
+      ["status", "group/status-match"],
+      ["edit", "group/edit-match"],
+      ["reconcile", "group/reconcile-match"],
+    ] as const) {
+      const details = cards[0]?.querySelector(`details[data-match-action="${action}"]`)
+      expect(details).not.toBeNull()
+      expect(details?.hasAttribute("open")).toBe(false)
+      expect(details?.getAttribute("class")).toContain(group)
+      expect(details?.querySelector("summary svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+    }
+    expect(cards[1]?.querySelectorAll("details")).toHaveLength(0)
+
     expect(html).not.toContain("rounded-full")
     expect(html).not.toContain("transition-[width]")
   })

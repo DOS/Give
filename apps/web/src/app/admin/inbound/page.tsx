@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation"
 
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { DownloadIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import {
   adminInboundExportFilename,
   adminInboundExportHref,
@@ -152,13 +153,22 @@ export default async function AdminInboundPage({
         </>
       }
       intro={
-        <p>
-          Mỗi sao kê tải lên (hoặc thông báo từ ngân hàng, cổng thanh toán) là một sự kiện Give xử lý tự động. Sự kiện
-          nào thử 10 lần vẫn lỗi thì dừng ở đây, chờ nhân viên tài chính quyết định. Gửi lại khi nguyên nhân đã được
-          khắc phục (ví dụ cơ sở dữ liệu đã chạy lại bình thường): Give thử lại từ đầu trong vài phút. Bỏ qua khi sự
-          kiện không bao giờ nên được xử lý (file thử, tải nhầm tài khoản): ghi lý do; dữ liệu đã ghi trước đó vẫn giữ
-          nguyên. Mỗi lần gửi lại hay bỏ qua đều được ghi vào nhật ký kiểm toán.
-        </p>
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1">
+            Kiểm tra và gửi lại hoặc bỏ qua các sự kiện sao kê và thông báo tiền vào đã thử lại 10 lần vẫn lỗi.
+          </p>
+          <InfoTip
+            id="admin-inbound-rules-info"
+            label="Quy định xử lý sự kiện tiền vào bị dừng và nhật ký kiểm toán"
+            className="mt-0.5 shrink-0"
+          >
+            Mỗi sao kê tải lên (hoặc thông báo từ ngân hàng, cổng thanh toán) là một sự kiện Give xử lý tự động. Sự kiện
+            nào thử 10 lần vẫn lỗi thì dừng ở đây, chờ nhân viên tài chính quyết định. Gửi lại khi nguyên nhân đã được
+            khắc phục (ví dụ cơ sở dữ liệu đã chạy lại bình thường): Give thử lại từ đầu trong vài phút. Bỏ qua khi sự
+            kiện không bao giờ nên được xử lý (file thử, tải nhầm tài khoản): ghi lý do; dữ liệu đã ghi trước đó vẫn giữ
+            nguyên. Mỗi lần gửi lại hay bỏ qua đều được ghi vào nhật ký kiểm toán.
+          </InfoTip>
+        </div>
       }
     >
       <AdminInboundWorkbench
