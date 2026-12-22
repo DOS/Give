@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  buildBreadcrumbListJsonLd,
   buildCampaignJsonLd,
+  buildCampaignReportJsonLd,
+  buildDemoCampaignJsonLd,
+  buildDemoCollectionJsonLd,
   buildFaqPageJsonLd,
   buildOrganizationJsonLd,
+  buildOrganizerReportJsonLd,
   buildProfilePageJsonLd,
+  buildStatementDatasetJsonLd,
   buildWebsiteJsonLd,
   safeJsonLd,
 } from "./jsonld"
@@ -303,5 +309,273 @@ describe("buildProfilePageJsonLd", () => {
         dateCreated: " 2026-10-01 ",
       }).dateCreated
     ).toBe("2026-10-01")
+  })
+})
+
+describe("buildBreadcrumbListJsonLd", () => {
+  it("returns null when no valid items are provided", () => {
+    expect(buildBreadcrumbListJsonLd("https://give.vn", [])).toBeNull()
+    expect(buildBreadcrumbListJsonLd("https://give.vn", [{ name: "   ", path: "/" }])).toBeNull()
+  })
+
+  it("builds sequential BreadcrumbList with Decree-13 masked names and normalized origin", () => {
+    const result = buildBreadcrumbListJsonLd("https://give.vn///", [
+      { name: "Trang chủ", path: "/" },
+      { name: "Khám phá", path: "/chien-dich" },
+      { name: "Xây trường 0912345678 donor@example.com", path: "/chien-dich/xay-truong" },
+    ])
+
+    expect(result).toStrictEqual({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Trang chủ", item: "https://give.vn/" },
+        { "@type": "ListItem", position: 2, name: "Khám phá", item: "https://give.vn/chien-dich" },
+        {
+          "@type": "ListItem",
+          position: 3,
+          name: "Xây trường ••••678 [đã ẩn email theo NĐ 13]",
+          item: "https://give.vn/chien-dich/xay-truong",
+        },
+      ],
+    })
+  })
+
+  it("falls back to relative paths when origin is unset", () => {
+    const result = buildBreadcrumbListJsonLd(undefined, [
+      { name: "Trang chủ", path: "/" },
+      { name: "Trải nghiệm", path: "trai-nghiem" },
+    ])
+    expect(result?.itemListElement[1]).toStrictEqual({
+      "@type": "ListItem",
+      position: 2,
+      name: "Trải nghiệm",
+      item: "/trai-nghiem",
+    })
+  })
+})
+
+describe("buildDemoCollectionJsonLd", () => {
+  it("builds CollectionPage + ItemList for /trai-nghiem with Decree-13 masking", () => {
+    const result = buildDemoCollectionJsonLd({
+      origin: "https://give.vn/",
+      campaigns: [
+        { slug: "nuoc-sach-ban-may", title: "Nước sạch Bản Mây (Dự án mẫu)" },
+        { slug: "bua-com-vung-cao", title: "Bữa cơm 0912345678 (Dự án mẫu)" },
+        { slug: "   ", title: "Ignored" },
+      ],
+    })
+
+    expect(result).toStrictEqual({
+      "@context": "https://schema.org",
+      "@type": "CollectionPage",
+      name: "Trải nghiệm dự án mẫu · Give",
+      description:
+        "Trải nghiệm trực tiếp cơ chế minh bạch của Give với các chiến dịch từ thiện và dự án sáng tạo mẫu, sao kê công khai, chứng từ giải ngân và Hồ sơ Nghị định 93/2021.",
+      url: "https://give.vn/trai-nghiem",
+      inLanguage: "vi",
+      mainEntity: {
+        "@type": "ItemList",
+        numberOfItems: 2,
+        itemListElement: [
+          {
+            "@type": "ListItem",
+            position: 1,
+            url: "https://give.vn/trai-nghiem/nuoc-sach-ban-may",
+            name: "Nước sạch Bản Mây (Dự án mẫu)",
+          },
+          {
+            "@type": "ListItem",
+            position: 2,
+            url: "https://give.vn/trai-nghiem/bua-com-vung-cao",
+            name: "Bữa cơm ••••678 (Dự án mẫu)",
+          },
+        ],
+      },
+    })
+  })
+})
+
+describe("buildDemoCampaignJsonLd", () => {
+  it("builds WebPage + Project JSON-LD for /trai-nghiem/[slug] with Decree-13 masking and OG fallback", () => {
+    const result = buildDemoCampaignJsonLd({
+      origin: "https://give.vn",
+      slug: "nuoc-sach-ban-may",
+      title: "Nước sạch Bản Mây (Dự án mẫu)",
+      summary: "  Mô phỏng minh bạch với email test@example.com và STK 19036888999012.  ",
+      organizerName: "Quỹ Bản Mây",
+      organizerKind: "organization",
+    })
+
+    expect(result).toStrictEqual({
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      name: "Nước sạch Bản Mây (Dự án mẫu)",
+      description: "Mô phỏng minh bạch với email [đã ẩn email theo NĐ 13] và STK ••••9012.",
+      inLanguage: "vi",
+      image: "https://give.vn/trai-nghiem/nuoc-sach-ban-may/opengraph-image",
+      url: "https://give.vn/trai-nghiem/nuoc-sach-ban-may",
+      mainEntity: {
+        "@type": "Project",
+        name: "Nước sạch Bản Mây (Dự án mẫu)",
+        description: "Mô phỏng minh bạch với email [đã ẩn email theo NĐ 13] và STK ••••9012.",
+        image: "https://give.vn/trai-nghiem/nuoc-sach-ban-may/opengraph-image",
+        url: "https://give.vn/trai-nghiem/nuoc-sach-ban-may",
+        organizer: {
+          "@type": "Organization",
+          name: "Quỹ Bản Mây",
+        },
+      },
+    })
+  })
+})
+
+describe("buildStatementDatasetJsonLd", () => {
+  it("builds Dataset JSON-LD for /chien-dich/[slug]/sao-ke with CSV distribution, Decree-13 masking, and zero PII", () => {
+    const result = buildStatementDatasetJsonLd({
+      origin: "https://give.vn/",
+      slug: "xay-truong-ban-may",
+      title: 'Xây trường 0912345678 </script><script>alert("xss")</script>',
+      organizer: {
+        displayName: "Quỹ Bản Mây · secret@example.vn",
+        kind: "organization",
+        handle: "quy-ban-may",
+      },
+      dateModified: "2026-12-20T08:00:00Z",
+    })
+
+    expect(result).toStrictEqual({
+      "@context": "https://schema.org",
+      "@type": "Dataset",
+      name: 'Sao kê: Xây trường ••••678 </script><script>alert("xss")</script>',
+      description: "Mọi khoản tiền vào và ra của tài khoản nhận, kèm giải trình chi của người tổ chức.",
+      url: "https://give.vn/chien-dich/xay-truong-ban-may/sao-ke",
+      inLanguage: "vi",
+      isAccessibleForFree: true,
+      dateModified: "2026-12-20T08:00:00Z",
+      creator: {
+        "@type": "Organization",
+        name: "Quỹ Bản Mây · [đã ẩn email theo NĐ 13]",
+        url: "https://give.vn/u/quy-ban-may",
+      },
+      publisher: {
+        "@type": "Organization",
+        name: "Give",
+        url: "https://give.vn",
+      },
+      isPartOf: {
+        "@type": "WebPage",
+        name: 'Xây trường ••••678 </script><script>alert("xss")</script>',
+        url: "https://give.vn/chien-dich/xay-truong-ban-may",
+      },
+      distribution: [
+        {
+          "@type": "DataDownload",
+          encodingFormat: "text/csv",
+          contentUrl: "https://give.vn/chien-dich/xay-truong-ban-may/sao-ke/export",
+        },
+      ],
+    })
+
+    const serialized = safeJsonLd(result)
+    expect(serialized).not.toContain("<script>")
+    expect(serialized).not.toContain("0912345678")
+    expect(serialized).not.toContain("secret@example.vn")
+    expect(JSON.parse(serialized)).toStrictEqual(result)
+  })
+
+  it("drops invalid dates and reserved organizer handles gracefully", () => {
+    const result = buildStatementDatasetJsonLd({
+      slug: "xay-truong-ban-may",
+      title: "Xây trường Bản Mây",
+      organizer: { displayName: "Anh Bình", kind: "individual", handle: "admin" },
+      dateModified: "not-a-date",
+    })
+
+    expect(result.dateModified).toBeUndefined()
+    expect(result.creator).toStrictEqual({ "@type": "Person", name: "Anh Bình" })
+    expect(result.url).toBe("/chien-dich/xay-truong-ban-may/sao-ke")
+  })
+})
+
+describe("buildCampaignReportJsonLd", () => {
+  it("builds Report JSON-LD for /chien-dich/[slug]/bao-cao with Decree-13 masking and OG fallback", () => {
+    const result = buildCampaignReportJsonLd({
+      origin: "https://give.vn",
+      slug: "xay-truong-ban-may",
+      title: "Xây trường Bản Mây (CCCD 079203001234)",
+      documentTitle: "Hồ sơ quyết toán",
+      organizer: {
+        displayName: "Quỹ Bản Mây",
+        kind: "organization",
+        handle: "quy-ban-may",
+      },
+      datePublished: "2026-12-01T00:00:00Z",
+      dateModified: "2026-12-20T00:00:00Z",
+      imageUrl: "/media/private/campaigns/c1/secret.webp",
+    })
+
+    expect(result).toStrictEqual({
+      "@context": "https://schema.org",
+      "@type": "Report",
+      name: "Hồ sơ quyết toán: Xây trường Bản Mây (CCCD ••••1234)",
+      description: "Hồ sơ minh bạch tài chính và quyết toán công khai theo tinh thần Nghị định 93/2021/NĐ-CP.",
+      url: "https://give.vn/chien-dich/xay-truong-ban-may/bao-cao",
+      image: "https://give.vn/chien-dich/xay-truong-ban-may/bao-cao/opengraph-image",
+      inLanguage: "vi",
+      datePublished: "2026-12-01T00:00:00Z",
+      dateModified: "2026-12-20T00:00:00Z",
+      author: {
+        "@type": "Organization",
+        name: "Quỹ Bản Mây",
+        url: "https://give.vn/u/quy-ban-may",
+      },
+      publisher: {
+        "@type": "Organization",
+        name: "Give",
+        url: "https://give.vn",
+      },
+      about: {
+        "@type": "Project",
+        name: "Xây trường Bản Mây (CCCD ••••1234)",
+        url: "https://give.vn/chien-dich/xay-truong-ban-may",
+      },
+    })
+  })
+})
+
+describe("buildOrganizerReportJsonLd", () => {
+  it("builds Report JSON-LD for /u/[handle]/report with Decree-13 masking and zero PII", () => {
+    const result = buildOrganizerReportJsonLd({
+      origin: "https://give.vn/",
+      handle: "quy-ban-may",
+      displayName: "Quỹ Bản Mây 0909888777",
+      kind: "organization",
+      description: "Hồ sơ minh bạch công khai của Quỹ Bản Mây (secret@example.vn).",
+      dateModified: "2026-12-20T09:00:00Z",
+      imageUrl: "javascript:alert(1)",
+    })
+
+    expect(result).toStrictEqual({
+      "@context": "https://schema.org",
+      "@type": "Report",
+      name: "Hồ sơ minh bạch: Quỹ Bản Mây ••••777",
+      description: "Hồ sơ minh bạch công khai của Quỹ Bản Mây ([đã ẩn email theo NĐ 13]).",
+      url: "https://give.vn/u/quy-ban-may/report",
+      image: "https://give.vn/u/quy-ban-may/report/opengraph-image",
+      inLanguage: "vi",
+      dateModified: "2026-12-20T09:00:00Z",
+      about: {
+        "@type": "Organization",
+        name: "Quỹ Bản Mây ••••777",
+        alternateName: "@quy-ban-may",
+        url: "https://give.vn/u/quy-ban-may",
+      },
+      publisher: {
+        "@type": "Organization",
+        name: "Give",
+        url: "https://give.vn",
+      },
+    })
   })
 })

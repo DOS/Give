@@ -14,6 +14,7 @@ import { ButtonLink } from "@/components/ui/Button"
 import { CheckBadgeIcon, ClockIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { ScrollRow } from "@/components/ui/ScrollRow"
+import { siteOrigin } from "@/lib/auth/origin"
 import {
   DEMO_CAMPAIGN,
   demoCampaignHref,
@@ -24,6 +25,7 @@ import {
   type DemoProjectSlug,
 } from "@/lib/demo-campaign"
 import { formatVnd, progressPercent } from "@/lib/format"
+import { buildBreadcrumbListJsonLd, buildDemoCampaignJsonLd, safeJsonLd } from "@/lib/jsonld"
 import { cn } from "@/lib/utils"
 import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 
@@ -113,9 +115,31 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
   const goalPct = progressPercent(overview.totalResourcesVnd, overview.goalVnd)
   const reconciledCount = statementRows.filter((r) => r.reconciliationStatus === "reconciled").length
   const heroCoverTransitionName = sampleCoverTransitionName(overview.slug)
+  const origin = siteOrigin()
+  const canonicalPath = demoCampaignHref(overview.slug)
+  const demoOrganizerKind = overview.organizerKindLabel.toLowerCase().includes("cá nhân")
+    ? "individual"
+    : "organization"
+  const demoJsonLd = buildDemoCampaignJsonLd({
+    origin,
+    slug: overview.slug,
+    title: overview.title,
+    summary: overview.summary,
+    organizerName: overview.organizerName,
+    organizerKind: demoOrganizerKind,
+  })
+  const breadcrumbJsonLd = buildBreadcrumbListJsonLd(origin, [
+    { name: "Trang chủ", path: "/" },
+    { name: "Trải nghiệm", path: "/trai-nghiem" },
+    { name: overview.title, path: canonicalPath },
+  ])
 
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(demoJsonLd) }} />
+      {breadcrumbJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
+      )}
       <article>
         {/* Above-the-fold 8/4 Campaign Detail Hero + Sticky Fundraising & Donors Rail */}
         <section className="border-b border-border">

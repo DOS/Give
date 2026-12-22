@@ -13,6 +13,7 @@ import { DownloadIcon, ShieldIcon } from "@/components/ui/icons"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import { siteOrigin } from "@/lib/auth/origin"
 import { formatVnd } from "@/lib/format"
+import { buildBreadcrumbListJsonLd, buildOrganizerReportJsonLd, safeJsonLd } from "@/lib/jsonld"
 import {
   fetchOrganizerDossierForProfileStrict,
   ORGANIZER_DOSSIER_DECREE_REFERENCE,
@@ -154,11 +155,32 @@ export default async function OrganizerReportPage({ params }: { params: Promise<
     </>
   )
 
+  const origin = siteOrigin()
+  const reportPath = organizerReportHref(organizer.handle)
+  const organizerReportJsonLd = buildOrganizerReportJsonLd({
+    origin,
+    handle: organizer.handle,
+    displayName: organizer.displayName,
+    kind: organizer.kind,
+    description: `Hồ sơ minh bạch danh mục công khai của ${organizer.displayName} (@${organizer.handle}) trên Give theo tinh thần ${ORGANIZER_DOSSIER_DECREE_REFERENCE}: tổng hợp thu chi VND, tỷ lệ giải trình và liên kết sao kê từng chiến dịch.`,
+    dateModified: dossier.latestStatementAt ?? dossier.generatedAtIso,
+  })
+  const breadcrumbJsonLd = buildBreadcrumbListJsonLd(origin, [
+    { name: "Trang chủ", path: "/" },
+    { name: "Tổ chức", path: "/to-chuc" },
+    { name: organizer.displayName, path: links.profilePath },
+    { name: "Hồ sơ minh bạch", path: reportPath },
+  ])
+
   return (
     <div
       className="container-page pt-6 pb-16 sm:pt-8 lg:pb-24 print:max-w-none print:px-0 print:pt-0 print:pb-0"
       data-organizer-dossier
     >
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(organizerReportJsonLd) }} />
+      {breadcrumbJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
+      )}
       <style>{ORGANIZER_REPORT_PRINT_STYLES}</style>
 
       {/* Deduplicated Print-only A4 brand letterhead (concise single line, no Page 1 header duplication) */}

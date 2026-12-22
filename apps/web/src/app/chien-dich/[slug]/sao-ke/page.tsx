@@ -35,6 +35,7 @@ import { donationStatusLabel } from "@/lib/contributions"
 import { csvFilenameSlug } from "@/lib/csv"
 import { sanitizeDecree93Origin } from "@/lib/decree-93-report"
 import { formatDate, formatDateTime, formatVnd } from "@/lib/format"
+import { buildBreadcrumbListJsonLd, buildStatementDatasetJsonLd, safeJsonLd } from "@/lib/jsonld"
 import { SLUG_PATTERN } from "@/lib/slug"
 import { listPublicCampaignSponsorMatches, type PublicCampaignSponsorMatch } from "@/lib/sponsor-matching"
 import {
@@ -372,6 +373,27 @@ export default async function StatementPage({
   const canonicalUrl = `${resolvedOrigin}${canonicalPath}`
   const printedAtIso = new Date().toISOString()
   const printedAt = formatDateTime(printedAtIso)
+  const campaignPath = `/chien-dich/${encodeURIComponent(campaign.slug)}`
+  const statementJsonLd = buildStatementDatasetJsonLd({
+    origin,
+    slug: campaign.slug,
+    title: campaign.title,
+    organizer: organizer
+      ? {
+          displayName: organizer.display_name,
+          kind: organizer.kind,
+          handle: organizer.handle,
+        }
+      : null,
+    dateModified: campaign.updated_at,
+    exportPath: statementExportHref(campaign.slug, "all"),
+  })
+  const breadcrumbJsonLd = buildBreadcrumbListJsonLd(origin, [
+    { name: "Trang chủ", path: "/" },
+    { name: "Khám phá", path: "/chien-dich" },
+    { name: campaign.title, path: campaignPath },
+    { name: "Sao kê", path: canonicalPath },
+  ])
 
   const printContextParts: string[] = []
   if (printFilterParts.length > 0) printContextParts.push(`Bộ lọc: ${printFilterParts.join(" · ")}`)
@@ -395,6 +417,10 @@ export default async function StatementPage({
 
   return (
     <div className="statement-print-root container-page pt-6 pb-16 sm:pt-8 lg:pb-24 print:pt-0 print:pb-0">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(statementJsonLd) }} />
+      {breadcrumbJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
+      )}
       <style data-statement-print-css>{STATEMENT_A4_PRINT_CSS}</style>
       <PrintVerificationHeader
         variant="statement"
