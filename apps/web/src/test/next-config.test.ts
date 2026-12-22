@@ -48,7 +48,9 @@ describe("image optimizer allow-list", () => {
 })
 
 describe("response headers", () => {
-  it("keeps X-Frame-Options: DENY on all non-embed routes while excluding /embed and /embed/* (DOS/Give#335)", async () => {
+  const EXPECTED_PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+
+  it("enforces X-Frame-Options: DENY, CSP frame-ancestors 'none', and Permissions-Policy on non-embed routes while preserving /embed/* framing (DOS/Give#335 & #1163)", async () => {
     const rules = (await nextConfig.headers?.()) ?? []
     const globalIdx = rules.findIndex((r) => r.source === "/((?!embed(?:/|$)).*)")
     const embedIdx = rules.findIndex((r) => r.source === "/embed/:path*")
@@ -69,13 +71,15 @@ describe("response headers", () => {
       const headers = await resolveHeadersForPath(path)
       expect(headers.get("x-frame-options"), path).toBe("DENY")
       expect(headers.get("x-content-type-options"), path).toBe("nosniff")
-      expect(headers.get("content-security-policy"), path).toBeUndefined()
+      expect(headers.get("content-security-policy"), path).toBe("frame-ancestors 'none'")
+      expect(headers.get("permissions-policy"), path).toBe(EXPECTED_PERMISSIONS_POLICY)
     }
 
     for (const embedPath of ["/embed", "/embed/", "/embed/abc", "/embed/abc/nested"]) {
       const headers = await resolveHeadersForPath(embedPath)
       expect(headers.get("x-frame-options"), embedPath).toBeUndefined()
       expect(headers.get("content-security-policy"), embedPath).toBe("frame-ancestors *")
+      expect(headers.get("permissions-policy"), embedPath).toBe(EXPECTED_PERMISSIONS_POLICY)
       expect(headers.get("x-content-type-options"), embedPath).toBe("nosniff")
       expect(headers.get("referrer-policy"), embedPath).toBe("strict-origin-when-cross-origin")
     }
@@ -85,6 +89,7 @@ describe("response headers", () => {
     for (const mixedCaseEmbed of ["/Embed/abc", "/EMBED"]) {
       const headers = await resolveHeadersForPath(mixedCaseEmbed)
       expect(headers.get("x-frame-options"), mixedCaseEmbed).toBeUndefined()
+      expect(headers.get("permissions-policy"), mixedCaseEmbed).toBe(EXPECTED_PERMISSIONS_POLICY)
     }
   })
 
