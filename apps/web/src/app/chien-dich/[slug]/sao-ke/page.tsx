@@ -238,7 +238,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const loaded = await loadCampaign((await params).slug)
   if (!loaded) return { title: "Không tìm thấy" }
   const canonicalPath = `/chien-dich/${encodeURIComponent(loaded.campaign.slug)}/sao-ke`
-  const ogImageUrl = `/chien-dich/${encodeURIComponent(loaded.campaign.slug)}/opengraph-image`
+  const ogImageUrl = `/chien-dich/${encodeURIComponent(loaded.campaign.slug)}/sao-ke/opengraph-image`
   const title = `Sao kê: ${loaded.campaign.title}`
   const description = "Mọi khoản tiền vào và ra của tài khoản nhận, kèm giải trình chi của người tổ chức."
   return {
