@@ -3,10 +3,13 @@ import { describe, expect, it } from "vitest"
 import {
   ANONYMOUS_RECEIPT_DONOR_LABEL,
   buildDonationReceiptModel,
+  buildPublicCampaignShareTarget,
   buildPublicStatementVerificationLink,
   isDonationReceiptEligible,
   NON_PUBLIC_STATEMENT_NOTE,
   NON_TAX_INVOICE_DISCLAIMER,
+  RECEIPT_SHARE_DESCRIPTION,
+  RECEIPT_SHARE_HEADING,
   resolveReceiptDonorDisplay,
   VERIFIED_RECEIPT_STATUS_LABEL,
   VERIFIED_RECEIPT_TITLE,
@@ -226,6 +229,121 @@ describe("buildDonationReceiptModel (DOS/Give#395)", () => {
 
     for (const badPeriod of ["not-a-date", "2026-00-01", "2026-11-15"]) {
       expect(buildDonationReceiptModel(baseInput({ planPeriod: badPeriod }))?.planPeriodLabel).toBeNull()
+    }
+  })
+})
+
+describe("buildPublicCampaignShareTarget (DOS/Give#1152)", () => {
+  it("derives the public /chien-dich/<slug> share target with zero donor PII or amount", () => {
+    const model = buildDonationReceiptModel(
+      baseInput({
+        donorName: "Trần Bảo Anh",
+        receivedAmount: 750_000,
+        referenceCode: "GV998877",
+      })
+    )!
+    const target = buildPublicCampaignShareTarget(model)
+
+    expect(target).not.toBeNull()
+    expect(target!.path).toBe("/chien-dich/nuoi-em")
+    expect(target!.origin).toBe("https://give.vn")
+    expect(target!.title).toBe("Bữa trưa cho em")
+    expect(target!.shareText).toContain("Bữa trưa cho em")
+    expect(RECEIPT_SHARE_HEADING).toBe("Lan tỏa chiến dịch cùng bạn bè")
+    expect(RECEIPT_SHARE_DESCRIPTION).toContain("không kèm tên hay số tiền")
+
+    const combined = `${target!.path} ${target!.origin ?? ""} ${target!.title} ${target!.shareText}`
+    expect(combined).not.toContain("/sao-ke")
+    expect(combined).not.toContain("/donations")
+    expect(combined).not.toContain("/quan-ly")
+    expect(combined).not.toContain("Trần Bảo Anh")
+    expect(combined).not.toContain("750")
+    expect(combined).not.toContain("GV998877")
+  })
+
+  it("drops untrusted or mismatched origins while keeping a valid public campaign path", () => {
+    expect(
+      buildPublicCampaignShareTarget({
+        isCampaignPublic: true,
+        campaignTitle: "  Bữa trưa cho em  ",
+        statementLink: { path: "/chien-dich/nuoi-em/sao-ke", url: "/chien-dich/nuoi-em/sao-ke" },
+      })
+    ).toMatchObject({
+      path: "/chien-dich/nuoi-em",
+      origin: undefined,
+      title: "Bữa trưa cho em",
+    })
+
+    expect(
+      buildPublicCampaignShareTarget({
+        isCampaignPublic: true,
+        campaignTitle: "Bữa trưa cho em",
+        statementLink: {
+          path: "/chien-dich/nuoi-em/sao-ke",
+          url: "https://give.vn/donations/GVABCDEFG",
+        },
+      })
+    ).toMatchObject({
+      path: "/chien-dich/nuoi-em",
+      origin: undefined,
+    })
+
+    expect(
+      buildPublicCampaignShareTarget({
+        isCampaignPublic: true,
+        campaignTitle: "Bữa trưa cho em",
+        statementLink: {
+          path: "/chien-dich/nuoi-em/sao-ke",
+          url: "javascript:alert(1)",
+        },
+      })
+    ).toMatchObject({
+      path: "/chien-dich/nuoi-em",
+      origin: undefined,
+    })
+  })
+
+  it("suppresses sharing completely when campaign is non-public, title is blank, or path is not a valid public statement path", () => {
+    expect(
+      buildPublicCampaignShareTarget({
+        isCampaignPublic: false,
+        campaignTitle: "Bữa trưa cho em",
+        statementLink: { path: "/chien-dich/nuoi-em/sao-ke", url: "https://give.vn/chien-dich/nuoi-em/sao-ke" },
+      })
+    ).toBeNull()
+
+    expect(
+      buildPublicCampaignShareTarget({
+        isCampaignPublic: true,
+        campaignTitle: "   ",
+        statementLink: { path: "/chien-dich/nuoi-em/sao-ke", url: "https://give.vn/chien-dich/nuoi-em/sao-ke" },
+      })
+    ).toBeNull()
+
+    expect(
+      buildPublicCampaignShareTarget({
+        isCampaignPublic: true,
+        campaignTitle: "Bữa trưa cho em",
+        statementLink: null,
+      })
+    ).toBeNull()
+
+    for (const badPath of [
+      "/donations/GVABCDEFG",
+      "/quan-ly/ung-ho/GVBK2345",
+      "/chien-dich/nuoi-em",
+      "/chien-dich/../admin/sao-ke",
+      "/chien-dich/Nuoi-Em/sao-ke",
+      `/chien-dich/${"a".repeat(81)}/sao-ke`,
+      "javascript:alert(1)",
+    ]) {
+      expect(
+        buildPublicCampaignShareTarget({
+          isCampaignPublic: true,
+          campaignTitle: "Bữa trưa cho em",
+          statementLink: { path: badPath, url: `https://give.vn${badPath}` },
+        })
+      ).toBeNull()
     }
   })
 })
