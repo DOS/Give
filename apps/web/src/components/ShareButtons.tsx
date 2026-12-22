@@ -150,12 +150,28 @@ export function ShareButtons({
       })
     } catch {
       if (!mountedRef.current) return
-      setStatus("Không chép được, hãy chép đường dẫn trên thanh địa chỉ")
-      toast({
-        title: "Không sao chép được đường dẫn",
-        description: "Hãy chép đường dẫn trên thanh địa chỉ.",
-        tone: "danger",
-      })
+      const matchesAddressBar =
+        typeof window !== "undefined" &&
+        window.location.pathname === path &&
+        !window.location.search &&
+        !window.location.hash
+      if (matchesAddressBar) {
+        setStatus("Không chép được, hãy chép đường dẫn trên thanh địa chỉ")
+        toast({
+          title: "Không sao chép được đường dẫn",
+          description: "Hãy chép đường dẫn trên thanh địa chỉ.",
+          tone: "danger",
+        })
+      } else {
+        setStatus(`Không chép được, hãy sao chép thủ công: ${url}`)
+        toast({
+          title: "Không sao chép được đường dẫn",
+          description: `Hãy sao chép thủ công đường dẫn công khai: ${url}`,
+          tone: "danger",
+          duration: 10_000,
+        })
+        return
+      }
     }
     if (timerRef.current !== null) {
       clearTimeout(timerRef.current)
@@ -285,7 +301,7 @@ export function ShareButtons({
           {copiedLink ? "Đã sao chép" : "Sao chép link"}
         </button>
       </div>
-      <p className="text-center text-sm text-muted" aria-live="polite" aria-atomic="true">
+      <p className="text-center text-sm break-words text-muted" aria-live="polite" aria-atomic="true">
         {status}
       </p>
     </div>

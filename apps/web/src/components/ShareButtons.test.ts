@@ -152,6 +152,7 @@ describe("ShareButtons (DOS/Give#270)", () => {
 
   it("resets the 3000ms status timer on rapid clicks without premature wipe, handles clipboard errors, and cleans up on unmount", async () => {
     vi.useFakeTimers()
+    window.location.href = "https://give.vn/chien-dich/xay-cau"
     const writeTextMock = vi.fn().mockResolvedValue(undefined)
     setClipboardWriteText(writeTextMock)
 
@@ -626,5 +627,51 @@ describe("ShareButtons (DOS/Give#270)", () => {
 
     act(() => prodHydrated?.unmount())
     prodHost.remove()
+  })
+
+  it("guides copying the resolved public url instead of the browser address bar when clipboard fails on receipt or filtered pages (DOS/Give#1162)", async () => {
+    vi.useFakeTimers()
+    for (const [pageUrl, sharePath] of [
+      ["https://give.vn/donations/GVA7K3M9P", "/chien-dich/xay-cau"],
+      ["https://give.vn/quan-ly/ung-ho/GVA7K3M9P", "/chien-dich/xay-cau"],
+      ["https://give.vn/chien-dich/xay-cau/sao-ke?q=GVA7K3M9P", "/chien-dich/xay-cau/sao-ke"],
+    ] as const) {
+      clearToasts()
+      window.location.href = pageUrl
+      const writeTextMock = vi.fn().mockRejectedValue(new Error("Clipboard blocked"))
+      setClipboardWriteText(writeTextMock)
+
+      renderShareButtons({
+        path: sharePath,
+        title: "Xây cầu nông thôn",
+        origin: "https://give.vn",
+      })
+
+      const copyBtn = container.querySelector<HTMLButtonElement>('[data-share-action="copy"]')!
+      const liveRegion = container.querySelector('[aria-live="polite"]')!
+      await act(async () => {
+        copyBtn.click()
+      })
+
+      const expectedPublicUrl = `https://give.vn${sharePath}`
+      expect(liveRegion.textContent).toBe(`Không chép được, hãy sao chép thủ công: ${expectedPublicUrl}`)
+      expect(liveRegion.textContent).not.toContain("thanh địa chỉ")
+      expect(liveRegion.textContent).not.toContain("GVA7K3M9P")
+
+      // Manual-copy fallback stays visible past 3000ms so users on mobile have time to copy.
+      act(() => {
+        vi.advanceTimersByTime(5000)
+      })
+      expect(liveRegion.textContent).toBe(`Không chép được, hãy sao chép thủ công: ${expectedPublicUrl}`)
+
+      const latestToast = getToastsSnapshot().at(-1)
+      expect(latestToast).toMatchObject({
+        title: "Không sao chép được đường dẫn",
+        description: `Hãy sao chép thủ công đường dẫn công khai: ${expectedPublicUrl}`,
+        tone: "danger",
+        duration: 10_000,
+      })
+      expect(latestToast?.description).not.toContain("thanh địa chỉ")
+    }
   })
 })

@@ -1,7 +1,7 @@
 "use client"
 
 import dynamic from "next/dynamic"
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { Component, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import { CopyButton } from "@/components/CopyButton"
 import type { EmbedWidgetPanelProps } from "@/components/EmbedWidgetPanel"
@@ -52,7 +52,30 @@ const LazyEmbedWidgetPanel = dynamic<EmbedWidgetPanelProps>(
 
 const preloadEmbedWidgetPanel = () => {
   if (typeof window !== "undefined") {
-    void import("@/components/EmbedWidgetPanel")
+    void import("@/components/EmbedWidgetPanel").catch(() => {})
+  }
+}
+
+export class EmbedWidgetErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  override state = { hasError: false }
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true }
+  }
+
+  override render() {
+    if (this.state.hasError) {
+      return (
+        <div
+          role="alert"
+          data-launch-kit-embed-error
+          className="mt-3 rounded border border-border bg-raised p-3 text-sm text-muted"
+        >
+          Công cụ tạm thời chưa tải được — hãy tải lại trang.
+        </div>
+      )
+    }
+    return this.props.children
   }
 }
 
@@ -320,12 +343,14 @@ export function CampaignLaunchKitPanel({
               {embedOpen ? "Ẩn xem trước & mã nhúng" : "Xem trước & lấy mã nhúng"}
             </summary>
             {embedOpen && (
-              <LazyEmbedWidgetPanel
-                slug={campaign.slug}
-                title={model.cleanTitle}
-                origin={model.origin}
-                className="mt-3 space-y-4 rounded bg-raised p-3 sm:p-4"
-              />
+              <EmbedWidgetErrorBoundary>
+                <LazyEmbedWidgetPanel
+                  slug={campaign.slug}
+                  title={model.cleanTitle}
+                  origin={model.origin}
+                  className="mt-3 space-y-4 rounded bg-raised p-3 sm:p-4"
+                />
+              </EmbedWidgetErrorBoundary>
             )}
           </details>
         </div>

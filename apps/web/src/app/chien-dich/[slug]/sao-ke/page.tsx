@@ -30,7 +30,14 @@ import { listPublicAccountChanges } from "@/lib/account-swaps"
 import { siteOrigin } from "@/lib/auth/origin"
 import { getSession, type Session } from "@/lib/auth/session"
 import { campaignReportHref, ORGANIZER_KIND_LABELS } from "@/lib/campaign-dossier"
-import { getCampaignBySlug, getPublicOrganizer, isPublicStatus, listMilestones, type Milestone } from "@/lib/campaigns"
+import {
+  getCampaignBySlug,
+  getPublicOrganizer,
+  isPublicStatus,
+  listCampaignStatementFreshness,
+  listMilestones,
+  type Milestone,
+} from "@/lib/campaigns"
 import { donationStatusLabel } from "@/lib/contributions"
 import { csvFilenameSlug } from "@/lib/csv"
 import { sanitizeDecree93Origin } from "@/lib/decree-93-report"
@@ -307,6 +314,7 @@ export default async function StatementPage({
     organizer,
     isRealtimeReconciled,
     sponsorMatches,
+    statementFreshness,
   ] = await Promise.all([
     getMoneyTotals(db, campaign.id),
     listStatement(db, campaign.id, filter, page, activeFilters),
@@ -324,6 +332,8 @@ export default async function StatementPage({
     campaign.type === "give"
       ? listPublicCampaignSponsorMatches(db, campaign.id).catch(() => [] as PublicCampaignSponsorMatch[])
       : Promise.resolve([] as PublicCampaignSponsorMatch[]),
+    // Verified statement freshness for Dataset JSON-LD dateModified (DOS/Give#1162).
+    listCampaignStatementFreshness(db, [campaign.id]).catch(() => new Map<string, string>()),
   ])
   if (!totals) notFound()
   const breakdown = breakdownRows
@@ -374,6 +384,7 @@ export default async function StatementPage({
   const printedAtIso = new Date().toISOString()
   const printedAt = formatDateTime(printedAtIso)
   const campaignPath = `/chien-dich/${encodeURIComponent(campaign.slug)}`
+  const lastStatementAt = statementFreshness.get(campaign.id) ?? null
   const statementJsonLd = buildStatementDatasetJsonLd({
     origin,
     slug: campaign.slug,
@@ -385,7 +396,7 @@ export default async function StatementPage({
           handle: organizer.handle,
         }
       : null,
-    dateModified: campaign.updated_at,
+    dateModified: lastStatementAt,
     exportPath: statementExportHref(campaign.slug, "all"),
   })
   const breadcrumbJsonLd = buildBreadcrumbListJsonLd(origin, [
