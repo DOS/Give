@@ -49,7 +49,6 @@ import {
   formatDosafeEntityTypeVi,
   formatDosafeVerdictLabelVi,
   SCREENING_DEMO_PRESETS,
-  SCREENING_DISCLAIMER_VI,
   SCREENING_PILLARS,
   type DosafeEntityVerdict,
   type RiskLevel,
@@ -71,6 +70,7 @@ import {
   CHECKER_RISK_BADGE_LABELS_VI,
   classifyTrafficLightVerdict,
   detectSmartCheckerInput,
+  formatPlainDisclaimerVi,
   IMAGE_SCAN_CONFIDENCE_LABELS_VI,
   IMAGE_SCAN_SOURCE_KIND_LABELS_VI,
   SUPPORTED_CHECKER_BANKS,
@@ -336,13 +336,6 @@ export function isSafeEvidenceUrl(url: string | undefined): url is string {
   } catch {
     return false
   }
-}
-
-function formatPlainDisclaimerVi(raw: string | undefined): string {
-  const text = raw?.trim() || SCREENING_DISCLAIMER_VI
-  return text
-    .replace(/dữ liệu đối chiếu DOSafe/gi, "dữ liệu cảnh báo an toàn")
-    .replace(/\bDOSafe\b/gi, "hệ thống cảnh báo an toàn")
 }
 
 function formatViDate(iso: string | undefined): string | null {
@@ -1414,7 +1407,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
             )}
 
             {/* Collapsed 4-Pillar Technical Breakdown & Raw Entity Verification Rows */}
-            <details className="group rounded-md bg-surface p-4" data-technical-breakdown>
+            <details className="group/technical-breakdown rounded-md bg-surface p-4" data-technical-breakdown>
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-fg">
                 <span>Xem chi tiết các hạng mục kiểm tra</span>
                 <span className="inline-flex items-center gap-2 text-sm text-muted tabular-nums">
@@ -1422,7 +1415,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
                   <ChevronDownIcon
                     width={18}
                     height={18}
-                    className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180"
+                    className="shrink-0 text-muted transition-transform duration-150 group-open/technical-breakdown:rotate-180 motion-reduce:transition-none"
                   />
                 </span>
               </summary>

@@ -12,6 +12,42 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v79 (2026-12-22)
+
+Changes on `dev` since Give v78 (`321918fd`), promoted to Production via
+`PR #1139` (`6e213afe004f4c906688db95ef939e5c0f3a3414`, Vercel
+`dpl_Ac9U9ttjPiaaNLtB368Zz2kMNsiR`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v78 `dpl_CKV6yfySywmSEpGcPfgm8zjCmacU` /
+`5e1ca341`) — pure app-layer & docs release delivering **plain-Vietnamese AI &
+organizer copy, scannable 4-eyes triage across admin Trust & Safety and
+money-risk queues, viral proof-sharing OG images, and high-traffic route loading
+skeletons**, `0` new database migrations, `0` new required environment
+variables, `$0` Vercel AI Gateway spend, `7,347/7,347` Vitest tests across
+`618` files:
+
+- Give v78 P3 polish & Give v78 LIVE docs sync (`#1127` / `#1132`, `2564f0bd`):
+  tightens `/admin` & `/admin/statements` P3 polish, updates email tests,
+  registers v78 surfaces in `plain-language-guard.test.ts`, and syncs
+  `CHANGELOG.md` and `docs/Platform-Roadmap.md` to Give v78 LIVE.
+- Give v79A — plain-Vietnamese sweep for `/kiem-tra-ai`, `/tao-chien-dich` &
+  organizer AI cards (`#1128` / `#1135`, `cc03ed15`): removes remaining vendor
+  and technical jargon across `AiCheckerClient.tsx`, `kiem-tra-ai/page.tsx`,
+  `checker-shared.ts`, `AiPrecheckCard.tsx`, and `OrganizerAssistantCard.tsx`.
+- Give v79B — Admin Trust & Safety scannable 4-eyes triage UX on
+  `/admin/reports*` & `/admin/evidence` (`#1129` / `#1134`, `03521cc3`): makes
+  moderation and evidence queues scannable while preserving 100% of 4-eyes and
+  RBAC guards.
+- Give v79C — scannable 4-eyes triage UX on admin money-risk queues
+  (`#1130` / `#1133`, `96c8cff6`): upgrades `/admin/unmatched`,
+  `/admin/refunds`, `/admin/account-swaps`, and `/admin/own-transfers` with
+  calm scannable triage and collapsible secondary disclosures while preserving
+  all money-safety and 4-eyes invariants.
+- Give v79D — viral proof-sharing OG images & high-traffic route loading
+  skeletons (`#1131` / `#1136`, `d23efa9f`): adds dynamic `1200×630` Open Graph
+  proof cards for `/chien-dich/[slug]/sao-ke`, `/bao-cao`, `/doi-ung`, and
+  `/u/[handle]/report`, plus shimmer loading skeletons for high-traffic public
+  routes.
+
 ### Give v78 (2026-12-21)
 
 Changes on `dev` since Give v77 (`b2ad8fbe`), promoted to Production via

@@ -699,11 +699,16 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     expect(container.querySelector("[data-demo-banner]")).not.toBeNull()
     expect(container.querySelector("[data-open-verification-card]")).not.toBeNull()
 
-    // Full technical breakdown is collapsed inside a native <details>
+    // Full technical breakdown is collapsed inside a native <details> with named group/technical-breakdown
     const breakdownDetails = container.querySelector<HTMLDetailsElement>("[data-technical-breakdown]")!
     expect(breakdownDetails).not.toBeNull()
     expect(breakdownDetails.open).toBe(false)
+    expect(breakdownDetails.className).toContain("group/technical-breakdown")
+    expect(breakdownDetails.className).not.toMatch(/(?:^|\s)group(?:\s|$)/)
     expect(breakdownDetails.querySelector("summary")?.textContent).toContain("Xem chi tiết các hạng mục kiểm tra")
+    const breakdownChevron = breakdownDetails.querySelector("summary svg")
+    expect(breakdownChevron?.getAttribute("class")).toContain("group-open/technical-breakdown:rotate-180")
+    expect(breakdownChevron?.getAttribute("class")).toContain("motion-reduce:transition-none")
     expect(breakdownDetails.querySelector("[data-overall-score]")?.textContent).toBe("84/100")
 
     // Inside breakdown: DOSafe verdicts, AI synthesis, 4 pillars, safe https link, blocked javascript: link
