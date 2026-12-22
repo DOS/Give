@@ -1,5 +1,6 @@
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
+import { ChevronDownIcon } from "@/components/ui/icons"
 import { MachineId } from "@/components/ui/RefCode"
 import { staffDisplayLabel } from "@/lib/admin-roles-workbench"
 import { formatDate } from "@/lib/format"
@@ -50,39 +51,70 @@ export function StaffDirectoryList({ staff, selfUserId }: { staff: readonly Staf
               </p>
             </div>
             <div className="flex flex-wrap items-start gap-2">
-              <ActionForm
-                action={grantRole}
-                className="flex flex-wrap items-start gap-2"
-                confirm={
-                  self ? "Đổi quyền của chính bạn? Nếu hạ quyền, bạn sẽ mất quyền truy cập trang này ngay." : undefined
-                }
+              <details
+                className="group/change-role rounded-md border border-border bg-surface/50 px-3 py-1"
+                data-staff-action="change-role"
               >
-                <input type="hidden" name="user" value={member.user_id} />
-                {self && <input type="hidden" name="confirm_self" value="yes" />}
-                <label htmlFor={`role-${member.user_id}`} className="sr-only">
-                  Đổi quyền của {name}
-                </label>
-                <div className="w-44">
-                  <select id={`role-${member.user_id}`} name="role" className="field" defaultValue={member.role}>
-                    {STAFF_ROLES.map((role) => (
-                      <option key={role} value={role}>
-                        {ROLE_LABELS[role]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <SubmitButton className="btn-secondary">Đổi quyền</SubmitButton>
-              </ActionForm>
-              <ActionForm
-                action={revokeRole.bind(null, member.user_id)}
-                confirm={
-                  self
-                    ? "Thu quyền của chính bạn? Bạn sẽ mất quyền truy cập trang này ngay."
-                    : `Thu quyền ${ROLE_LABELS[member.role] ?? member.role} của ${name}?`
-                }
+                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded text-sm font-semibold text-primary underline-offset-[0.2em] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+                  <ChevronDownIcon
+                    width={16}
+                    height={16}
+                    className="shrink-0 -rotate-90 transition-transform duration-150 group-open/change-role:rotate-0 motion-reduce:transition-none"
+                  />
+                  <span>Đổi quyền</span>
+                  <span className="sr-only"> của {name}</span>
+                </summary>
+                <ActionForm
+                  action={grantRole}
+                  className="mt-2 flex flex-wrap items-start gap-2 border-t border-border pt-3 pb-2"
+                  confirm={
+                    self
+                      ? "Đổi quyền của chính bạn? Nếu hạ quyền, bạn sẽ mất quyền truy cập trang này ngay."
+                      : undefined
+                  }
+                >
+                  <input type="hidden" name="user" value={member.user_id} />
+                  {self && <input type="hidden" name="confirm_self" value="yes" />}
+                  <label htmlFor={`role-${member.user_id}`} className="sr-only">
+                    Đổi quyền của {name}
+                  </label>
+                  <div className="w-44">
+                    <select id={`role-${member.user_id}`} name="role" className="field" defaultValue={member.role}>
+                      {STAFF_ROLES.map((role) => (
+                        <option key={role} value={role}>
+                          {ROLE_LABELS[role]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <SubmitButton className="btn-secondary">Đổi quyền</SubmitButton>
+                </ActionForm>
+              </details>
+              <details
+                className="group/revoke-role rounded-md border border-border bg-surface/50 px-3 py-1"
+                data-staff-action="revoke-role"
               >
-                <SubmitButton className="btn-danger">Thu quyền</SubmitButton>
-              </ActionForm>
+                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded text-sm font-semibold text-danger underline-offset-[0.2em] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+                  <ChevronDownIcon
+                    width={16}
+                    height={16}
+                    className="shrink-0 -rotate-90 transition-transform duration-150 group-open/revoke-role:rotate-0 motion-reduce:transition-none"
+                  />
+                  <span>Thu quyền</span>
+                  <span className="sr-only"> của {name}</span>
+                </summary>
+                <ActionForm
+                  action={revokeRole.bind(null, member.user_id)}
+                  className="mt-2 border-t border-border pt-3 pb-2"
+                  confirm={
+                    self
+                      ? "Thu quyền của chính bạn? Bạn sẽ mất quyền truy cập trang này ngay."
+                      : `Thu quyền ${ROLE_LABELS[member.role] ?? member.role} của ${name}?`
+                  }
+                >
+                  <SubmitButton className="btn-danger">Thu quyền</SubmitButton>
+                </ActionForm>
+              </details>
             </div>
           </li>
         )
