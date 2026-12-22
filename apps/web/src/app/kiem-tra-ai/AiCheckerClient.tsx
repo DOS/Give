@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic"
 import Link from "next/link"
 import {
+  Component,
   useActionState,
   useEffect,
   useId,
@@ -11,6 +12,7 @@ import {
   useState,
   type ClipboardEvent,
   type KeyboardEvent,
+  type ReactNode,
 } from "react"
 
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
@@ -90,7 +92,30 @@ const LazyVerificationCardModal = dynamic<VerificationCardModalProps>(
 
 const preloadVerificationCardModal = () => {
   if (typeof window !== "undefined") {
-    void import("./VerificationCardModal")
+    void import("./VerificationCardModal").catch(() => {})
+  }
+}
+
+export class VerificationCardErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  override state = { hasError: false }
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true }
+  }
+
+  override render() {
+    if (this.state.hasError) {
+      return (
+        <div
+          role="alert"
+          data-verification-card-error
+          className="rounded-md border border-border bg-surface p-3 text-sm text-muted"
+        >
+          Công cụ tạm thời chưa tải được — hãy tải lại trang.
+        </div>
+      )
+    }
+    return this.props.children
   }
 }
 
@@ -1636,11 +1661,13 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
 
       {/* Browser-Local Shareable Verification Card Modal (Decree 13 Masked, lazy-loaded on open) */}
       {hasOpenedCardModal && (
-        <LazyVerificationCardModal
-          open={cardModalOpen}
-          onOpenChange={setCardModalOpen}
-          cardInput={verificationCardInput}
-        />
+        <VerificationCardErrorBoundary>
+          <LazyVerificationCardModal
+            open={cardModalOpen}
+            onOpenChange={setCardModalOpen}
+            cardInput={verificationCardInput}
+          />
+        </VerificationCardErrorBoundary>
       )}
     </div>
   )

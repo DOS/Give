@@ -12,6 +12,41 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v81 (2026-12-22)
+
+Changes on `dev` since Give v80 (`5873c7c6`), promoted to Production via
+`PR #1161` (`07e789999e5b550d15f07efe7554ec40d3d97b1e`, Vercel
+`dpl_7Y9rWp1y8pXdu5TZfeGjfeRqcUqf`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v80 `dpl_73njZQErEY7djSLvJTkAb81BMnMf` /
+`066a9264`) — pure app-layer & docs release delivering **100% sitemap SEO
+JSON-LD coverage, Decree 13-safe viral share strips on verified receipts,
+`/quan-ly/*` loading skeletons & nested error boundaries, and `next/dynamic`
+code-splitting for Canvas 2D & embed islands**, `0` new database migrations,
+`0` new required environment variables, `$0` Vercel AI Gateway spend,
+`7,432/7,432` Vitest tests across `626` files:
+
+- Give v81A — Give v80 P2/P3 polish, audit fixes (`#1137`, `#1138`) & Give v80
+  LIVE docs sync (`#1151` / `#1160`, `5d09aa0d`): applies post-v80 polish and
+  audit fixes (`#1137`, `#1138`) and syncs `CHANGELOG.md` and
+  `docs/Platform-Roadmap.md` to Give v80 LIVE.
+- Give v81B — Decree 13-safe viral share strip on verified receipts (`#1152` /
+  `#1156`, `6b4aaa35`): adds `ShareButtons` on verified `/donations/[code]` and
+  `/quan-ly/ung-ho/[code]` receipts targeting the public campaign path with
+  zero donor PII or receipt codes in share payloads.
+- Give v81C — 100% sitemap SEO JSON-LD coverage (`#1153` / `#1159`, `60847988`):
+  emits Decree 13-masked `safeJsonLd`-escaped structured data and
+  `BreadcrumbList` JSON-LD across `/trai-nghiem/[slug]`,
+  `/chien-dich/[slug]/sao-ke`, `/chien-dich/[slug]/bao-cao`, and
+  `/u/[handle]/report`.
+- Give v81D — `/quan-ly/*` loading skeletons and nested error boundaries
+  (`#1154` / `#1157`, `961b40cf`): adds semantic `<Skeleton>` `loading.tsx` and
+  fail-closed `error.tsx` boundaries across organizer and donor dashboard
+  routes.
+- Give v81E — lazy-load Canvas 2D & embed islands via `next/dynamic` (`#1155` /
+  `#1158`, `1cf211d6`): splits `DisbursementEvidenceAiMasker`,
+  `VerificationCardModal`, and `EmbedWidgetPanel` behind `ssr: false` dynamic
+  imports with semantic skeleton fallbacks.
+
 ### Give v80 (2026-12-22)
 
 Changes on `dev` since Give v79 (`d23efa9f`), promoted to Production via

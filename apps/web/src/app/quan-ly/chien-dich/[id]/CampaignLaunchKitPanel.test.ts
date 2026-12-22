@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { OrganizerLaunchKitCampaignInput } from "@/lib/organizer-launch-kit"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
-import { CampaignLaunchKitPanel } from "./CampaignLaunchKitPanel"
+import { CampaignLaunchKitPanel, EmbedWidgetErrorBoundary } from "./CampaignLaunchKitPanel"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -409,6 +409,35 @@ describe("CampaignLaunchKitPanel (#lan-toa, DOS/Give#798)", () => {
     expect(panelSrc).toContain("ssr: false")
     expect(panelSrc).not.toMatch(/^import\s+\{\s*EmbedWidgetPanel\b/m)
     expect(panelSrc).toContain('import("@/components/EmbedWidgetPanel")')
+    expect(panelSrc).toContain('import("@/components/EmbedWidgetPanel").catch(() => {})')
+    expect(panelSrc).toContain("<EmbedWidgetErrorBoundary>")
     expect(panelSrc).toContain("data-launch-kit-embed-loading")
+  })
+
+  it("isolates EmbedWidgetPanel chunk errors in a local error boundary without wiping sibling workbench state (DOS/Give#1162)", () => {
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    function ThrowingEmbedChunk(): never {
+      throw new Error("ChunkLoadError: Loading embed chunk failed")
+    }
+
+    act(() => {
+      root.render(
+        createElement(
+          "div",
+          null,
+          createElement("input", { "data-workbench-draft": "true", defaultValue: "Bản nháp chiến dịch" }),
+          createElement(EmbedWidgetErrorBoundary, null, createElement(ThrowingEmbedChunk))
+        )
+      )
+    })
+
+    const alert = container.querySelector("[data-launch-kit-embed-error]")
+    expect(alert).not.toBeNull()
+    expect(alert?.getAttribute("role")).toBe("alert")
+    expect(alert?.textContent).toContain("Công cụ tạm thời chưa tải được — hãy tải lại trang.")
+    expect(container.querySelector<HTMLInputElement>("[data-workbench-draft]")?.value).toBe("Bản nháp chiến dịch")
+    expect(container.querySelectorAll(".card")).toHaveLength(0)
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(0)
+    consoleErrorSpy.mockRestore()
   })
 })

@@ -293,48 +293,6 @@ export function buildBreadcrumbListJsonLd(origin: string | undefined, items: rea
   }
 }
 
-export interface DemoCollectionJsonLdInput {
-  origin?: string
-  campaigns: readonly {
-    slug: string
-    title: string
-  }[]
-}
-
-/**
- * Schema.org `CollectionPage` + `ItemList` structured data for `/trai-nghiem`.
- * Strictly zero-PII and Decree-13 masked.
- */
-export function buildDemoCollectionJsonLd({ origin, campaigns }: DemoCollectionJsonLdInput) {
-  const baseUrl = resolveOrigin(origin)
-  const items = campaigns
-    .map((campaign) => ({
-      slug: campaign.slug.trim(),
-      title: sanitizePublicJsonLdText(campaign.title),
-    }))
-    .filter((campaign) => campaign.slug.length > 0 && campaign.title.length > 0)
-
-  return {
-    "@context": "https://schema.org",
-    "@type": "CollectionPage",
-    name: "Trải nghiệm dự án mẫu · Give",
-    description:
-      "Trải nghiệm trực tiếp cơ chế minh bạch của Give với các chiến dịch từ thiện và dự án sáng tạo mẫu, sao kê công khai, chứng từ giải ngân và Hồ sơ Nghị định 93/2021.",
-    url: toJsonLdUrl("/trai-nghiem", baseUrl),
-    inLanguage: "vi",
-    mainEntity: {
-      "@type": "ItemList",
-      numberOfItems: items.length,
-      itemListElement: items.map((campaign, index) => ({
-        "@type": "ListItem",
-        position: index + 1,
-        url: toJsonLdUrl(`/trai-nghiem/${encodeURIComponent(campaign.slug)}`, baseUrl),
-        name: campaign.title,
-      })),
-    },
-  }
-}
-
 export interface DemoCampaignJsonLdInput {
   origin?: string
   slug: string

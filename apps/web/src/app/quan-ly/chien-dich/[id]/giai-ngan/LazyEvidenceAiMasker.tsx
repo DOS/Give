@@ -1,6 +1,7 @@
 "use client"
 
 import dynamic from "next/dynamic"
+import { Component, type ReactNode } from "react"
 
 import type {
   DisbursementEvidenceAiMaskerProps,
@@ -53,7 +54,33 @@ export function preloadEvidenceAiMasker(): Promise<unknown> {
       : typeof target?.render?.preload === "function"
         ? target.render.preload()
         : Promise.resolve()
-  return Promise.all([import("@/components/disbursements/DisbursementEvidenceAiMasker"), loadablePreload])
+  return Promise.all([
+    import("@/components/disbursements/DisbursementEvidenceAiMasker").catch(() => {}),
+    Promise.resolve(loadablePreload).catch(() => {}),
+  ])
+}
+
+export class EvidenceAiMaskerErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  override state = { hasError: false }
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true }
+  }
+
+  override render() {
+    if (this.state.hasError) {
+      return (
+        <div
+          role="alert"
+          data-evidence-ai-masker-error
+          className="min-w-0 rounded-md border border-border bg-surface p-3 text-sm text-muted"
+        >
+          Công cụ tạm thời chưa tải được — hãy tải lại trang.
+        </div>
+      )
+    }
+    return this.props.children
+  }
 }
 
 /**
@@ -68,7 +95,9 @@ export function preloadEvidenceAiMasker(): Promise<unknown> {
 export function LazyEvidenceAiMasker(props: DisbursementEvidenceAiMaskerProps) {
   return (
     <div data-disbursement-ai-masker="true" data-mode={props.mode} data-id-prefix={props.idPrefix} className="min-w-0">
-      <DynamicDisbursementEvidenceAiMasker {...props} />
+      <EvidenceAiMaskerErrorBoundary>
+        <DynamicDisbursementEvidenceAiMasker {...props} />
+      </EvidenceAiMaskerErrorBoundary>
     </div>
   )
 }
