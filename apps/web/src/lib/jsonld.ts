@@ -20,11 +20,20 @@ function sanitizePublicJsonLdText(value: string | null | undefined): string {
 
 function resolveOrigin(origin: string | null | undefined): string {
   const trimmed = origin?.trim()
-  return trimmed ? normalizeOrigin(trimmed) : ""
+  if (!trimmed) return ""
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return ""
+    if (parsed.origin === "null") return ""
+    return normalizeOrigin(parsed.origin)
+  } catch {
+    return ""
+  }
 }
 
 function toJsonLdUrl(path: string, baseUrl: string): string {
-  const normalizedPath = path.startsWith("/") ? path : `/${path}`
+  const cleaned = path.replace(CONTROL_CHARS_RE, "").trim()
+  const normalizedPath = `/${cleaned.replace(/^\/+/, "")}`
   return baseUrl ? `${baseUrl}${normalizedPath}` : normalizedPath
 }
 

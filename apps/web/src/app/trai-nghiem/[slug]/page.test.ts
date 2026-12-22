@@ -280,10 +280,9 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
       "@type": "BreadcrumbList",
       itemListElement: [
         { "@type": "ListItem", position: 1, name: "Trang chủ", item: "https://give.vn/" },
-        { "@type": "ListItem", position: 2, name: "Trải nghiệm", item: "https://give.vn/trai-nghiem" },
         {
           "@type": "ListItem",
-          position: 3,
+          position: 2,
           name: DEMO_CAMPAIGN.overview.title,
           item: "https://give.vn/trai-nghiem/nuoc-sach-ban-may",
         },

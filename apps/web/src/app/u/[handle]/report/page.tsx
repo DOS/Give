@@ -163,7 +163,7 @@ export default async function OrganizerReportPage({ params }: { params: Promise<
     displayName: organizer.displayName,
     kind: organizer.kind,
     description: `Hồ sơ minh bạch danh mục công khai của ${organizer.displayName} (@${organizer.handle}) trên Give theo tinh thần ${ORGANIZER_DOSSIER_DECREE_REFERENCE}: tổng hợp thu chi VND, tỷ lệ giải trình và liên kết sao kê từng chiến dịch.`,
-    dateModified: dossier.latestStatementAt ?? dossier.generatedAtIso,
+    dateModified: dossier.latestStatementAt,
   })
   const breadcrumbJsonLd = buildBreadcrumbListJsonLd(origin, [
     { name: "Trang chủ", path: "/" },

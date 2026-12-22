@@ -130,7 +130,6 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
   })
   const breadcrumbJsonLd = buildBreadcrumbListJsonLd(origin, [
     { name: "Trang chủ", path: "/" },
-    { name: "Trải nghiệm", path: "/trai-nghiem" },
     { name: overview.title, path: canonicalPath },
   ])
 

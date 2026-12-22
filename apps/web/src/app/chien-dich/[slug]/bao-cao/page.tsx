@@ -191,7 +191,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
           handle: dossier.organizer.handle,
         }
       : null,
-    dateModified: dossier.lastStatementAt ?? dossier.generatedAtIso,
+    dateModified: dossier.lastStatementAt,
   })
   const breadcrumbJsonLd = buildBreadcrumbListJsonLd(origin, [
     { name: "Trang chủ", path: "/" },
