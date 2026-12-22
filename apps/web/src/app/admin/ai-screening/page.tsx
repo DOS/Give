@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 
+import { InfoTip } from "@/components/ui/InfoTip"
 import { getCachedAdminRoles } from "@/lib/admin-queues"
 import { maskBankAccountForDisplay, maskPhoneForDisplay } from "@/lib/ai-screening/types"
 import { requireSession } from "@/lib/auth/session"
@@ -346,11 +347,21 @@ export default async function AdminAiScreeningPage({
     <AdminPage
       title="Thẩm định AI & DOSafe"
       intro={
-        <p>
-          Bàn làm việc đối chiếu 4 lớp (số điện thoại, tài khoản nhận tiền, người tổ chức và nội dung theo Nghị định
-          93/2021/NĐ-CP) kết hợp dữ liệu Give DB theo quyền của bạn, cơ sở dữ liệu cảnh báo DOSafe và phân tích AI có
-          cấu trúc.
-        </p>
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1">
+            Đối chiếu 4 lớp (SĐT, tài khoản nhận tiền, người tổ chức và nội dung theo Nghị định 93/2021/NĐ-CP) từ hàng
+            chờ thẩm định hoặc tra cứu nhanh.
+          </p>
+          <InfoTip
+            id="admin-ai-screening-rules-info"
+            label="Quy định thẩm định AI & DOSafe và phạm vi quyền dữ liệu"
+            className="mt-0.5 shrink-0"
+          >
+            Bàn làm việc kết hợp dữ liệu Give DB theo đúng quyền của bạn, cơ sở dữ liệu cảnh báo lừa đảo DOSafe và phân
+            tích AI có cấu trúc. AI &amp; DOSafe chỉ hỗ trợ kiểm duyệt — không tự động từ chối chiến dịch hay khóa tài
+            khoản; quyết định cuối cùng thuộc về nhân sự quản trị.
+          </InfoTip>
+        </div>
       }
     >
       <AiScreeningWorkbench

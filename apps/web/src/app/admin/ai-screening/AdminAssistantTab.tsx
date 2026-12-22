@@ -5,6 +5,7 @@ import { useId } from "react"
 import { DosClawChatPanel } from "@/components/assistant/DosClawChatPanel"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { Button } from "@/components/ui/Button"
+import { InfoTip } from "@/components/ui/InfoTip"
 import {
   RISK_LEVEL_LABELS_VI,
   SCREENING_PILLARS,
@@ -213,12 +214,22 @@ export function AdminAssistantTab({ linkedCampaign, onClearCampaignContext, fetc
       {/* Flat borderless context strip (DESIGN.md: zero nested .card .card) */}
       <div className="min-w-0 space-y-4 rounded-md bg-surface p-4 sm:p-6" data-admin-assistant-context>
         <div className="min-w-0 space-y-1">
-          <h2 id={headingId} className="text-h2">
-            Trợ lý DOS Claw hỗ trợ điều tra &amp; thẩm định
-          </h2>
+          <div className="flex items-start gap-2">
+            <h2 id={headingId} className="min-w-0 flex-1 text-h2">
+              Trợ lý DOS Claw hỗ trợ điều tra &amp; thẩm định
+            </h2>
+            <InfoTip
+              id="admin-assistant-policy-info"
+              label="Phạm vi hỗ trợ và nguyên tắc bảo vệ dữ liệu cá nhân của DOS Claw"
+              className="mt-1 shrink-0"
+            >
+              Trao đổi trực tiếp với DOS Claw về quy định Nghị định 93/2021/NĐ-CP, cờ đỏ gian lận và danh sách kiểm tra
+              thủ công. Hệ thống chỉ truyền ngữ cảnh chiến dịch đã lược bỏ dữ liệu cá nhân nhạy cảm và luôn giữ ẩn danh
+              người báo cáo theo Nghị định 13/2023/NĐ-CP.
+            </InfoTip>
+          </div>
           <p className="max-w-[68ch] text-sm text-muted">
-            Trao đổi trực tiếp với DOS Claw về quy định Nghị định 93/2021/NĐ-CP, cờ đỏ gian lận và danh sách kiểm tra
-            thủ công. Chỉ truyền ngữ cảnh chiến dịch đã lược bỏ dữ liệu cá nhân nhạy cảm.
+            Hỏi đáp về Nghị định 93/2021/NĐ-CP, dấu hiệu rủi ro và danh sách kiểm tra thủ công.
           </p>
         </div>
 

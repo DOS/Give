@@ -696,4 +696,86 @@ describe("AdminAiScreeningPage (/admin/ai-screening, DOS/Give#556)", () => {
       container.remove()
     }
   })
+
+  it("renders v80D progressive disclosures: InfoTip policy hints and named <details> groups with reduced-motion guards (DOS/Give#1143)", async () => {
+    setupDb({ moderates: true, finance: true, admin: true })
+    const { doc } = await renderPage({ phone: "0909123456" })
+
+    // Page header & workbench policy InfoTips
+    expect(doc.querySelector("#admin-ai-screening-rules-info")).not.toBeNull()
+    expect(doc.querySelector("#ai-screening-disclaimer-info")).not.toBeNull()
+    expect(doc.querySelector("#ad-hoc-lookup-rules-info")).not.toBeNull()
+    expect(doc.querySelector("#admin-assistant-policy-info")).not.toBeNull()
+
+    // Ad-hoc advanced fields live inside a collapsed named <details> group while keeping all form inputs bound
+    const advancedDetails = doc.querySelector('details[data-lookup-section="advanced"]')
+    expect(advancedDetails).not.toBeNull()
+    expect(advancedDetails?.className).toContain("group/lookup-advanced")
+    expect(advancedDetails?.hasAttribute("open")).toBe(false)
+    const advancedSummary = advancedDetails?.querySelector("summary")
+    expect(advancedSummary).not.toBeNull()
+    expect(advancedSummary?.querySelector("h1, h2, h3, h4, h5, h6")).toBeNull()
+    expect(advancedSummary?.querySelector("svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+
+    // All secondary fields remain inside the ad-hoc <form>
+    expect(advancedDetails?.querySelector('input[name="organizerName"]')).not.toBeNull()
+    expect(advancedDetails?.querySelector('input[name="organizerHandle"]')).not.toBeNull()
+    expect(advancedDetails?.querySelector('input[name="socialUrl"]')).not.toBeNull()
+    expect(advancedDetails?.querySelector('input[name="campaignTitle"]')).not.toBeNull()
+    expect(advancedDetails?.querySelector('textarea[name="campaignText"]')).not.toBeNull()
+
+    // Inline screening report renders 3 named <details> sections collapsed by default
+    const container = document.createElement("div")
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    try {
+      await act(async () => {
+        root.render(
+          createElement(AiScreeningWorkbench, {
+            canModerate: true,
+            canFinance: false,
+            initialTab: "queue",
+            initialTarget: {
+              kind: "campaign",
+              id: CAMP_PENDING_ID,
+              label: "Học bổng vùng cao",
+              slug: "hoc-bong-vung-cao",
+            },
+            pendingCampaigns: [],
+            pendingAccounts: [],
+            openReports: [],
+            queueLoadWarnings: [],
+            screenCampaignAction: screenCampaignMock,
+            screenAccountAction: screenAccountMock,
+            runAdHocAction: runAdHocMock,
+          })
+        )
+      })
+
+      const trigger = container.querySelector("button.btn-primary") as HTMLButtonElement | null
+      await act(async () => {
+        trigger!.click()
+      })
+
+      for (const [section, groupClass] of [
+        ["pillars", "group/pillars"],
+        ["dosafe", "group/dosafe"],
+        ["ai-audit", "group/ai-audit"],
+      ] as const) {
+        const details = container.querySelector<HTMLDetailsElement>(`details[data-screening-section="${section}"]`)
+        expect(details).not.toBeNull()
+        expect(details?.className).toContain(groupClass)
+        expect(details?.open).toBe(false)
+        const summary = details?.querySelector("summary")
+        expect(summary).not.toBeNull()
+        expect(summary?.querySelector("h1, h2, h3, h4, h5, h6")).toBeNull()
+        expect(summary?.querySelector("svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+      }
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
 })
