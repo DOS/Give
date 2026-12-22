@@ -6,7 +6,7 @@ import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Field } from "@/components/ui/Field"
-import { CloseIcon } from "@/components/ui/icons"
+import { ChevronDownIcon, CloseIcon } from "@/components/ui/icons"
 import { TagLink } from "@/components/ui/Tag"
 import {
   ADMIN_ROLE_CAPABILITY_MATRIX,
@@ -99,6 +99,10 @@ export function AdminRolesWorkbench({
   const activeFilterCount = countActiveAdminRolesFilters(filters)
   const resetHref = adminRolesHref()
   const formKey = [filters.role, filters.action, filters.q, filters.sort].join("\0")
+  const secondaryFilterCount = [filters.q !== "", filters.action !== "all", filters.sort !== "role"].filter(
+    Boolean
+  ).length
+  const hasSecondaryFilters = secondaryFilterCount > 0
 
   return (
     <div className="space-y-12">
@@ -201,38 +205,52 @@ export function AdminRolesWorkbench({
       </AdminSection>
 
       <AdminSection id="grant" title="Cấp quyền">
-        <ActionForm action={grantRole} resetOnSuccess className="max-w-160 space-y-6">
-          <div className="grid gap-6 sm:grid-cols-2 [&>*]:min-w-0">
-            <Field htmlFor="grant-user" label="Email hoặc mã người dùng DOS.Me">
-              <input
-                id="grant-user"
-                name="user"
-                className="field"
-                required
-                maxLength={320}
-                autoComplete="off"
-                placeholder="ten@vidu.com"
-              />
+        <details
+          className="group/grant-role max-w-160 rounded-md border border-border bg-surface/50 p-4 sm:p-6"
+          data-roles-action="grant"
+        >
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-primary underline-offset-[0.2em] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+            <ChevronDownIcon
+              width={20}
+              height={20}
+              className="shrink-0 -rotate-90 transition-transform duration-150 group-open/grant-role:rotate-0 motion-reduce:transition-none"
+            />
+            <span>Mở biểu mẫu cấp quyền nhân sự mới</span>
+          </summary>
+          <ActionForm action={grantRole} resetOnSuccess className="mt-4 space-y-6 border-t border-border pt-4">
+            <div className="grid gap-6 sm:grid-cols-2 [&>*]:min-w-0">
+              <Field htmlFor="grant-user" label="Email hoặc mã người dùng DOS.Me">
+                <input
+                  id="grant-user"
+                  name="user"
+                  className="field"
+                  required
+                  maxLength={320}
+                  autoComplete="off"
+                  placeholder="ten@vidu.com"
+                />
+              </Field>
+              <Field
+                htmlFor="grant-role"
+                label="Quyền"
+                info="Nếu người này đã có quyền khác, quyền cũ sẽ được thay bằng quyền mới."
+                infoLabel="Giải thích khi cấp quyền cho nhân sự đã có quyền"
+              >
+                <select id="grant-role" name="role" className="field" defaultValue="moderator">
+                  {STAFF_ROLES.map((role) => (
+                    <option key={role} value={role}>
+                      {ROLE_LABELS[role]}: {ROLE_DESCRIPTIONS[role]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            <Field htmlFor="grant-reason" label="Lý do (không bắt buộc)">
+              <input id="grant-reason" name="reason" className="field" maxLength={500} />
             </Field>
-            <Field
-              htmlFor="grant-role"
-              label="Quyền"
-              hint="Nếu người này đã có quyền khác, quyền cũ sẽ được thay bằng quyền mới."
-            >
-              <select id="grant-role" name="role" className="field" defaultValue="moderator">
-                {STAFF_ROLES.map((role) => (
-                  <option key={role} value={role}>
-                    {ROLE_LABELS[role]}: {ROLE_DESCRIPTIONS[role]}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-          <Field htmlFor="grant-reason" label="Lý do (không bắt buộc)">
-            <input id="grant-reason" name="reason" className="field" maxLength={500} />
-          </Field>
-          <SubmitButton>Cấp quyền</SubmitButton>
-        </ActionForm>
+            <SubmitButton>Cấp quyền</SubmitButton>
+          </ActionForm>
+        </details>
       </AdminSection>
 
       <section aria-label="Bộ lọc và tìm kiếm phân quyền" className="min-w-0 space-y-6">
@@ -256,54 +274,74 @@ export function AdminRolesWorkbench({
           })}
         </div>
 
-        <form key={formKey} method="get" action="/admin/roles" className="space-y-6 rounded-md bg-surface p-4 sm:p-6">
-          {filters.role !== "all" && <input type="hidden" name="role" value={filters.role} />}
-
-          <div className="grid gap-4 sm:grid-cols-3 [&>*]:min-w-0">
-            <Field htmlFor="roles-search" label="Tìm kiếm">
-              <input
-                id="roles-search"
-                type="search"
-                name="q"
-                className="field"
-                defaultValue={filters.q}
-                maxLength={ADMIN_ROLES_MAX_QUERY_LENGTH}
-                placeholder="Tên, email, mã người dùng, người thao tác, lý do…"
-              />
-            </Field>
-
-            <Field htmlFor="roles-action" label="Hành động trong nhật ký">
-              <select id="roles-action" name="action" className="field" defaultValue={filters.action}>
-                {ADMIN_ROLES_ACTION_FILTERS.map((actionOption) => (
-                  <option key={actionOption} value={actionOption}>
-                    {ADMIN_ROLES_ACTION_FILTER_LABELS[actionOption]}
-                  </option>
-                ))}
-              </select>
-            </Field>
-
-            <Field htmlFor="roles-sort" label="Sắp xếp">
-              <select id="roles-sort" name="sort" className="field" defaultValue={filters.sort}>
-                {ADMIN_ROLES_SORTS.map((sortOption) => (
-                  <option key={sortOption} value={sortOption}>
-                    {ADMIN_ROLES_SORT_LABELS[sortOption]}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="submit" className={buttonClass({ variant: "primary", size: "sm" })}>
-              Áp dụng bộ lọc
-            </button>
-            {hasFilters && (
-              <ButtonLink href={resetHref} variant="secondary" size="sm">
-                Xóa bộ lọc
-              </ButtonLink>
+        <details
+          open={hasSecondaryFilters || undefined}
+          className="group/filters rounded-md border border-border bg-surface p-4 sm:p-6"
+          data-roles-disclosure="filters"
+        >
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+            <ChevronDownIcon
+              width={20}
+              height={20}
+              className="shrink-0 -rotate-90 transition-transform duration-150 group-open/filters:rotate-0 motion-reduce:transition-none"
+            />
+            <span>Tìm kiếm &amp; lọc nâng cao</span>
+            {secondaryFilterCount > 0 && (
+              <Badge tone="brand" className="tabular-nums">
+                {COUNT.format(secondaryFilterCount)}
+              </Badge>
             )}
-          </div>
-        </form>
+          </summary>
+
+          <form key={formKey} method="get" action="/admin/roles" className="mt-4 space-y-6 border-t border-border pt-4">
+            {filters.role !== "all" && <input type="hidden" name="role" value={filters.role} />}
+
+            <div className="grid gap-4 sm:grid-cols-3 [&>*]:min-w-0">
+              <Field htmlFor="roles-search" label="Tìm kiếm">
+                <input
+                  id="roles-search"
+                  type="search"
+                  name="q"
+                  className="field"
+                  defaultValue={filters.q}
+                  maxLength={ADMIN_ROLES_MAX_QUERY_LENGTH}
+                  placeholder="Tên, email, mã người dùng, người thao tác, lý do…"
+                />
+              </Field>
+
+              <Field htmlFor="roles-action" label="Hành động trong nhật ký">
+                <select id="roles-action" name="action" className="field" defaultValue={filters.action}>
+                  {ADMIN_ROLES_ACTION_FILTERS.map((actionOption) => (
+                    <option key={actionOption} value={actionOption}>
+                      {ADMIN_ROLES_ACTION_FILTER_LABELS[actionOption]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+
+              <Field htmlFor="roles-sort" label="Sắp xếp">
+                <select id="roles-sort" name="sort" className="field" defaultValue={filters.sort}>
+                  {ADMIN_ROLES_SORTS.map((sortOption) => (
+                    <option key={sortOption} value={sortOption}>
+                      {ADMIN_ROLES_SORT_LABELS[sortOption]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="submit" className={buttonClass({ variant: "primary", size: "sm" })}>
+                Áp dụng bộ lọc
+              </button>
+              {hasFilters && (
+                <ButtonLink href={resetHref} variant="secondary" size="sm">
+                  Xóa bộ lọc
+                </ButtonLink>
+              )}
+            </div>
+          </form>
+        </details>
 
         {activeFilterCount > 0 && (
           <div role="group" aria-label="Bộ lọc đang áp dụng" className="flex flex-wrap items-center gap-2 text-sm">

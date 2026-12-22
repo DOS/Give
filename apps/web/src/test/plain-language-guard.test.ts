@@ -10,7 +10,8 @@ import { describe, expect, it } from "vitest"
  * expanded in DOS/Give#1052 UX Wave 3D, DOS/Give#1062 UX Wave 3E,
  * DOS/Give#1072 UX Wave 4A & 4C, DOS/Give#1083 UX Wave 5B & 5C,
  * DOS/Give#1094 UX Wave 6A, DOS/Give#1105 UX Waves 7A–7C,
- * DOS/Give#1116 UX Waves 8A–8C, and DOS/Give#1127 Give v78 surfaces).
+ * DOS/Give#1116 UX Waves 8A–8C, DOS/Give#1127 Give v78 surfaces,
+ * and DOS/Give#1140 Give v79A plain-Vietnamese surfaces).
  *
  * Scans visible JSX text, string literals, and template literals in primary public
  * donor/organizer surfaces (excluding comments, import/export specifiers, TypeScript
@@ -87,6 +88,11 @@ const PRIMARY_PUBLIC_SURFACES = [
   "components/campaign/CampaignUpdateAssistant.tsx",
   "components/campaign/ClosingImpactAssistant.tsx",
   "components/disbursements/DisbursementEvidenceAiMasker.tsx",
+  "app/kiem-tra-ai/AiCheckerClient.tsx",
+  "app/kiem-tra-ai/page.tsx",
+  "app/kiem-tra-ai/checker-shared.ts",
+  "app/quan-ly/chien-dich/[id]/AiPrecheckCard.tsx",
+  "app/quan-ly/chien-dich/[id]/OrganizerAssistantCard.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [
@@ -155,6 +161,14 @@ function isEqualityComparisonOperand(node: ts.Node): boolean {
   )
 }
 
+/**
+ * Ignores internal enum/discriminator `switch` `case` labels (e.g. `case "dosafe":`)
+ * which branch on internal enum keys and never render the string literal to users.
+ */
+function isSwitchCaseDiscriminator(node: ts.Node): boolean {
+  return Boolean(node.parent && ts.isCaseClause(node.parent) && node.parent.expression === node)
+}
+
 function isTechnicalJsxAttrValue(node: ts.Node): boolean {
   let current: ts.Node | undefined = node.parent
   while (current) {
@@ -202,7 +216,12 @@ function extractVisibleStrings(source: string, fileName = "surface.tsx"): { line
       ts.isTemplateMiddle(node) ||
       ts.isTemplateTail(node)
     ) {
-      if (!isInsideTypeNode(node) && !isTechnicalJsxAttrValue(node) && !isEqualityComparisonOperand(node)) {
+      if (
+        !isInsideTypeNode(node) &&
+        !isTechnicalJsxAttrValue(node) &&
+        !isEqualityComparisonOperand(node) &&
+        !isSwitchCaseDiscriminator(node)
+      ) {
         record(node, node.text)
       }
       return
@@ -228,17 +247,23 @@ function findJargonViolations(source: string, fileName = "surface.tsx"): string[
   return violations
 }
 
-describe("plain-language guard on primary public surfaces (DOS/Give#1027, #1052, #1062, #1072, #1083, #1094, #1105, #1116, #1127)", () => {
-  it("catches banned jargon in JSX text, string literals, template literals, and visible props while ignoring comments, imports, data-* attributes, and enum equality checks", () => {
+describe("plain-language guard on primary public surfaces (DOS/Give#1027, #1052, #1062, #1072, #1083, #1094, #1105, #1116, #1127, #1140)", () => {
+  it("catches banned jargon in JSX text, string literals, template literals, and visible props while ignoring comments, imports, data-* attributes, and enum equality/switch checks", () => {
     const cleanWithCommentAndImport = `
       // Tingee NAPAS DOSafe DOS Claw AER BIN 970416 bốn mắt 4 lớp gemini-2.5 0% giữ hộ tiền
       import { x } from "@/server/channels/tingee/public-copy"
-      export function Demo({ channel, provider }: { channel: string; provider: string }) {
+      export function Demo({ channel, provider, source }: { channel: string; provider: string; source: string }) {
         const auto = channel === "tingee"
         const ai = provider === "dosclaw"
+        let sourceLabel = "Quy tắc Give"
+        switch (source) {
+          case "dosafe":
+            sourceLabel = "Kiểm tra an toàn tự động"
+            break
+        }
         return (
           <a href="/minh-bach" className="text-muted" data-ai-summary-provider="dosclaw">
-            {auto || ai ? "Theo Nghị định 93 ↗" : "Theo Nghị định 93 ↗"}
+            {auto || ai ? sourceLabel : "Theo Nghị định 93 ↗"}
           </a>
         )
       }

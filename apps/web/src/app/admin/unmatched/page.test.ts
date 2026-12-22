@@ -382,4 +382,33 @@ describe("AdminUnmatchedPage: Workbench 2.0 KPIs, currency honesty, filters, pag
     expect(outOfRangeHtml).toContain("Trang không tồn tại")
     expect(docOor.querySelector('a[href="/admin/unmatched?status=orphan"]')).not.toBeNull()
   })
+
+  it("uses InfoTip intro disclosures and named collapsible filter drawer (v80B)", async () => {
+    state.handler = handlerWith(() => undefined)
+
+    const defaultHtml = renderToStaticMarkup(await AdminUnmatchedPage())
+    const defaultDoc = parseDoc(defaultHtml)
+
+    const rulesInfo = defaultDoc.querySelector("#admin-unmatched-rules-info")
+    expect(rulesInfo).not.toBeNull()
+    expect(rulesInfo?.textContent).toContain("nhật ký kiểm toán")
+
+    const orphanInfo = defaultDoc.querySelector("#admin-unmatched-orphan-info")
+    expect(orphanInfo).not.toBeNull()
+
+    const defaultFilters = defaultDoc.querySelector("details[data-unmatched-filters]")
+    expect(defaultFilters).not.toBeNull()
+    expect(defaultFilters?.hasAttribute("open")).toBe(false)
+    expect(defaultFilters?.getAttribute("class")).toContain("group/filters")
+    expect(defaultFilters?.querySelector("summary svg")?.getAttribute("class")).toContain(
+      "motion-reduce:transition-none"
+    )
+
+    const activeHtml = renderToStaticMarkup(
+      await AdminUnmatchedPage({ searchParams: Promise.resolve({ status: "orphan", bank: "970436" }) })
+    )
+    const activeDoc = parseDoc(activeHtml)
+    const activeFilters = activeDoc.querySelector("details[data-unmatched-filters]")
+    expect(activeFilters?.hasAttribute("open")).toBe(true)
+  })
 })

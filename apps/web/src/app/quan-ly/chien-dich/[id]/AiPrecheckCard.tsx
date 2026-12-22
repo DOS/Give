@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react"
 
+import { formatPlainDisclaimerVi } from "@/app/kiem-tra-ai/checker-shared"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { Button, buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
@@ -10,7 +11,6 @@ import { InfoTip } from "@/components/ui/InfoTip"
 import {
   PILLAR_LABELS_VI,
   RISK_LEVEL_LABELS_VI,
-  SCREENING_DISCLAIMER_VI,
   type RiskLevel,
   type RiskSignal,
   type ScreeningReport,
@@ -35,13 +35,6 @@ function riskBadgeTone(level: RiskLevel): BadgeTone {
     case "critical":
       return "danger"
   }
-}
-
-function formatPlainDisclaimerVi(raw: string | undefined): string {
-  const text = raw?.trim() || SCREENING_DISCLAIMER_VI
-  return text
-    .replace(/dữ liệu đối chiếu DOSafe/gi, "dữ liệu cảnh báo an toàn")
-    .replace(/\bDOSafe\b/gi, "hệ thống cảnh báo an toàn")
 }
 
 function dosafeStatusLabelVi(status: ScreeningReport["dosafe"]["status"]): string | null {

@@ -6,6 +6,7 @@ import { useState } from "react"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { Callout } from "@/components/ui/Callout"
 import { Field } from "@/components/ui/Field"
+import { ChevronDownIcon } from "@/components/ui/icons"
 import { SPONSOR_NOTE_MAX, type ReconcilableBankTransaction } from "@/lib/admin-matches-workbench"
 import type { ActionResult } from "@/lib/errors"
 import { formatDate, formatDateTime, formatVnd } from "@/lib/format"
@@ -62,70 +63,84 @@ export function ReconcileMatchForm({
   }
 
   return (
-    <div className="space-y-4 rounded-md border border-border bg-surface p-4">
-      <div className="space-y-1">
-        <h4 className="font-medium text-fg">Đối soát chuyển khoản ngân hàng từ nhà tài trợ</h4>
+    <details
+      className="group/reconcile-match rounded-md border border-border bg-surface p-4"
+      data-match-action="reconcile"
+    >
+      <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-2 rounded text-base font-semibold text-primary underline-offset-[0.2em] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+        <span className="inline-flex items-center gap-2">
+          <ChevronDownIcon
+            width={20}
+            height={20}
+            className="shrink-0 -rotate-90 transition-transform duration-150 group-open/reconcile-match:rotate-0 motion-reduce:transition-none"
+          />
+          <span>Đối soát chuyển khoản ngân hàng từ nhà tài trợ</span>
+        </span>
+        <span className="text-sm font-normal text-muted tabular-nums">({candidates.length} giao dịch)</span>
+      </summary>
+
+      <div className="mt-4 space-y-4 border-t border-border pt-4">
         <p className="text-sm text-muted">
           Chọn đúng khoản tiền vào (VND) trên sao kê ngân hàng của chiến dịch. Cam kết tích lũy hiện tại:{" "}
           <strong className="text-fg tabular-nums">{formatVnd(matchedCommitmentVnd)}</strong> / hạn mức{" "}
           <strong className="text-fg tabular-nums">{formatVnd(matchCapVnd)}</strong>.
         </p>
-      </div>
 
-      {anyOverCap && !selectedTx && (
-        <p className="text-sm text-muted">
-          Lưu ý: giao dịch có gắn nhãn <strong>[Vượt hạn mức cam kết]</strong> có số tiền lớn hơn hạn mức đã cấu hình —
-          hãy kiểm tra kỹ chứng từ chuyển khoản trước khi đối soát.
-        </p>
-      )}
-
-      <ActionForm
-        action={action}
-        confirm="Xác nhận đối soát giao dịch ngân hàng này cho đợt tài trợ đối ứng? Sau khi hoàn tất, đợt tài trợ và liên kết giao dịch không thể hoàn tác."
-        className="space-y-4"
-      >
-        <input type="hidden" name="campaign_slug" value={campaignSlug} />
-
-        <Field htmlFor={`reconcile-tx-${matchId}`} label={`Giao dịch tiền vào chưa khớp (${candidates.length})`}>
-          <select
-            id={`reconcile-tx-${matchId}`}
-            name="bank_transaction_id"
-            className="field"
-            required
-            value={selectedId}
-            onChange={(event) => setSelectedId(event.target.value)}
-          >
-            <option value="">-- Chọn giao dịch ngân hàng --</option>
-            {candidates.map((tx) => (
-              <option key={tx.id} value={tx.id}>
-                {formatTxLabel(tx, matchCapVnd)}
-              </option>
-            ))}
-          </select>
-        </Field>
-
-        {selectedTx && selectedTx.amount > matchCapVnd && (
-          <Callout tone="warning">
-            Cảnh báo vượt hạn mức: giao dịch đã chọn có số tiền{" "}
-            <strong className="tabular-nums">{formatVnd(selectedTx.amount)}</strong>, lớn hơn hạn mức cam kết{" "}
-            <strong className="tabular-nums">{formatVnd(matchCapVnd)}</strong>. Hãy đối chiếu lại sao kê và ủy nhiệm chi
-            để chắc chắn đây đúng là khoản tài trợ đối ứng trước khi xác nhận.
-          </Callout>
+        {anyOverCap && !selectedTx && (
+          <p className="text-sm text-muted">
+            Lưu ý: giao dịch có gắn nhãn <strong>[Vượt hạn mức cam kết]</strong> có số tiền lớn hơn hạn mức đã cấu hình
+            — hãy kiểm tra kỹ chứng từ chuyển khoản trước khi đối soát.
+          </p>
         )}
 
-        <Field htmlFor={`reconcile-note-${matchId}`} label="Ghi chú đối soát (không bắt buộc)">
-          <textarea
-            id={`reconcile-note-${matchId}`}
-            name="note"
-            className="field"
-            rows={2}
-            maxLength={SPONSOR_NOTE_MAX}
-            placeholder="Ví dụ: Đã đối chiếu UNC số 2026-889 từ Công ty Ánh Dương theo hợp đồng tài trợ."
-          />
-        </Field>
+        <ActionForm
+          action={action}
+          confirm="Xác nhận đối soát giao dịch ngân hàng này cho đợt tài trợ đối ứng? Sau khi hoàn tất, đợt tài trợ và liên kết giao dịch không thể hoàn tác."
+          className="space-y-4"
+        >
+          <input type="hidden" name="campaign_slug" value={campaignSlug} />
 
-        <SubmitButton>Xác nhận đối soát chuyển khoản</SubmitButton>
-      </ActionForm>
-    </div>
+          <Field htmlFor={`reconcile-tx-${matchId}`} label={`Giao dịch tiền vào chưa khớp (${candidates.length})`}>
+            <select
+              id={`reconcile-tx-${matchId}`}
+              name="bank_transaction_id"
+              className="field"
+              required
+              value={selectedId}
+              onChange={(event) => setSelectedId(event.target.value)}
+            >
+              <option value="">-- Chọn giao dịch ngân hàng --</option>
+              {candidates.map((tx) => (
+                <option key={tx.id} value={tx.id}>
+                  {formatTxLabel(tx, matchCapVnd)}
+                </option>
+              ))}
+            </select>
+          </Field>
+
+          {selectedTx && selectedTx.amount > matchCapVnd && (
+            <Callout tone="warning">
+              Cảnh báo vượt hạn mức: giao dịch đã chọn có số tiền{" "}
+              <strong className="tabular-nums">{formatVnd(selectedTx.amount)}</strong>, lớn hơn hạn mức cam kết{" "}
+              <strong className="tabular-nums">{formatVnd(matchCapVnd)}</strong>. Hãy đối chiếu lại sao kê và ủy nhiệm
+              chi để chắc chắn đây đúng là khoản tài trợ đối ứng trước khi xác nhận.
+            </Callout>
+          )}
+
+          <Field htmlFor={`reconcile-note-${matchId}`} label="Ghi chú đối soát (không bắt buộc)">
+            <textarea
+              id={`reconcile-note-${matchId}`}
+              name="note"
+              className="field"
+              rows={2}
+              maxLength={SPONSOR_NOTE_MAX}
+              placeholder="Ví dụ: Đã đối chiếu UNC số 2026-889 từ Công ty Ánh Dương theo hợp đồng tài trợ."
+            />
+          </Field>
+
+          <SubmitButton>Xác nhận đối soát chuyển khoản</SubmitButton>
+        </ActionForm>
+      </div>
+    </details>
   )
 }

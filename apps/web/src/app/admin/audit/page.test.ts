@@ -167,8 +167,29 @@ describe("AdminAuditPage (/admin/audit, DOS/Give#421)", () => {
     expect(html).not.toContain("SECRET_MEMO_123")
     expect(html).not.toContain("9876543210")
 
+    // Progressive disclosure: concise intro + InfoTip + named <details> filter drawer
+    expect(doc.querySelector('#admin-audit-privacy-info[data-slot="infotip-popover"]')).not.toBeNull()
+    const filterDetails = doc.querySelector('details[data-audit-disclosure="filters"]')!
+    expect(filterDetails).not.toBeNull()
+    expect(filterDetails.hasAttribute("open")).toBe(true) // from/to active
+    expect(filterDetails.getAttribute("class")).toContain("group/filters")
+    expect(filterDetails.querySelector("svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+    const filterSummary = filterDetails.querySelector("summary")!
+    expect((filterSummary.getAttribute("class") ?? "").split(/\s+/)).toEqual(
+      expect.arrayContaining([
+        "min-h-11",
+        "focus-visible:outline-2",
+        "focus-visible:outline-offset-2",
+        "focus-visible:outline-primary",
+      ])
+    )
+
     // Summary disclosure satisfies >= 44px touch target and keyboard focus ring (DOS/Give#676)
-    const summary = doc.querySelector("details > summary")!
+    const diffDetails = doc.querySelector('details[data-audit-disclosure="diff"]')!
+    expect(diffDetails).not.toBeNull()
+    expect(diffDetails.getAttribute("class")).toContain("group/diff")
+    expect(diffDetails.querySelector("svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+    const summary = diffDetails.querySelector("summary")!
     expect(summary).not.toBeNull()
     expect(summary.textContent?.trim()).toBe("Xem trước / sau")
     expect((summary.getAttribute("class") ?? "").split(/\s+/)).toEqual(
@@ -179,6 +200,10 @@ describe("AdminAuditPage (/admin/audit, DOS/Give#421)", () => {
         "focus-visible:outline-primary",
       ])
     )
+
+    // Default unfiltered view collapses secondary filter drawer
+    const unfiltered = await renderPage()
+    expect(unfiltered.doc.querySelector('details[data-audit-disclosure="filters"]')?.hasAttribute("open")).toBe(false)
   })
 
   it("shows validation callout and omits export link on malformed entity_id without querying audit_log", async () => {
@@ -186,6 +211,7 @@ describe("AdminAuditPage (/admin/audit, DOS/Give#421)", () => {
 
     expect(html).toContain("Mã đối tượng không hợp lệ")
     expect(doc.querySelector('a[href^="/admin/audit/export"]')).toBeNull()
+    expect(doc.querySelector('details[data-audit-disclosure="filters"]')?.hasAttribute("open")).toBe(true)
     expect(state.calls.some((c) => c.target === "audit_log")).toBe(false)
   })
 

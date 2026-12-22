@@ -4,7 +4,8 @@ import { ActionForm, SubmitButton } from "@/components/forms"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Field } from "@/components/ui/Field"
-import { CloseIcon } from "@/components/ui/icons"
+import { ChevronDownIcon, CloseIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { TagLink } from "@/components/ui/Tag"
 import {
   ADMIN_MATCHES_MAX_QUERY_LENGTH,
@@ -133,13 +134,35 @@ export function AdminMatchesWorkbench({
         </dl>
       </section>
 
-      <AdminSection
-        id="create-match"
-        title="Tạo đợt tài trợ đối ứng 1:1 mới"
-        lead="Mỗi chiến dịch từ thiện chỉ có tối đa một đợt tài trợ đối ứng đang mở tại một thời điểm. Không tự cấu hình cho chiến dịch do chính bạn tổ chức."
-      >
-        <div className="card p-4 sm:p-6">
-          <ActionForm action={upsertSponsorMatch} resetOnSuccess className="space-y-6">
+      <AdminSection id="create-match" title="Tạo đợt tài trợ đối ứng 1:1 mới">
+        <div className="flex max-w-[68ch] items-start gap-2 text-sm text-muted">
+          <p className="min-w-0 flex-1">
+            Mở biểu mẫu để cấu hình đợt tài trợ mới cho chiến dịch từ thiện chưa có đợt đang mở.
+          </p>
+          <InfoTip
+            id="admin-matches-create-info"
+            label="Quy tắc tạo đợt tài trợ đối ứng và kiểm tra bốn mắt"
+            className="mt-0.5 shrink-0"
+          >
+            Mỗi chiến dịch từ thiện chỉ có tối đa một đợt tài trợ đối ứng đang mở tại một thời điểm. Không tự cấu hình
+            cho chiến dịch do chính bạn tổ chức.
+          </InfoTip>
+        </div>
+
+        <details
+          className="group/create-match rounded-md border border-border bg-surface/50 p-4 sm:p-6"
+          data-match-action="create"
+        >
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-primary underline-offset-[0.2em] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+            <ChevronDownIcon
+              width={20}
+              height={20}
+              className="shrink-0 -rotate-90 transition-transform duration-150 group-open/create-match:rotate-0 motion-reduce:transition-none"
+            />
+            <span>Mở biểu mẫu tạo đợt tài trợ đối ứng 1:1</span>
+          </summary>
+
+          <ActionForm action={upsertSponsorMatch} resetOnSuccess className="mt-4 space-y-6 border-t border-border pt-4">
             <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
               <Field htmlFor="create-campaign-id" label="Chiến dịch từ thiện (Give)">
                 <select id="create-campaign-id" name="campaign_id" className="field" required defaultValue="">
@@ -236,7 +259,7 @@ export function AdminMatchesWorkbench({
 
             <SubmitButton>Tạo đợt tài trợ đối ứng 1:1</SubmitButton>
           </ActionForm>
-        </div>
+        </details>
       </AdminSection>
 
       <section aria-label="Bộ lọc và tìm kiếm đợt tài trợ đối ứng" className="min-w-0 space-y-6">
@@ -263,44 +286,64 @@ export function AdminMatchesWorkbench({
           })}
         </div>
 
-        <form key={formKey} method="get" action="/admin/matches" className="space-y-6 rounded-md bg-surface p-4 sm:p-6">
-          {filters.status !== "all" && <input type="hidden" name="status" value={filters.status} />}
+        <details
+          className="group/filters rounded-md border border-border bg-surface p-4 sm:p-6"
+          data-matches-filters
+          open={filters.q !== "" || filters.sort !== "priority" ? true : undefined}
+        >
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+            <ChevronDownIcon
+              width={20}
+              height={20}
+              className="shrink-0 -rotate-90 transition-transform duration-150 group-open/filters:rotate-0 motion-reduce:transition-none"
+            />
+            <span>Tìm kiếm &amp; sắp xếp</span>
+          </summary>
 
-          <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
-            <Field htmlFor="matches-search" label="Tìm kiếm">
-              <input
-                id="matches-search"
-                type="search"
-                name="q"
-                className="field"
-                defaultValue={filters.q}
-                maxLength={ADMIN_MATCHES_MAX_QUERY_LENGTH}
-                placeholder="Nhà tài trợ, tên chiến dịch, slug chiến dịch, ghi chú đối soát…"
-              />
-            </Field>
+          <form
+            key={formKey}
+            method="get"
+            action="/admin/matches"
+            className="mt-4 space-y-6 border-t border-border pt-4"
+          >
+            {filters.status !== "all" && <input type="hidden" name="status" value={filters.status} />}
 
-            <Field htmlFor="matches-sort" label="Sắp xếp">
-              <select id="matches-sort" name="sort" className="field" defaultValue={filters.sort}>
-                {ADMIN_MATCHES_SORTS.map((sortOption) => (
-                  <option key={sortOption} value={sortOption}>
-                    {ADMIN_MATCHES_SORT_LABELS[sortOption]}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
+            <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
+              <Field htmlFor="matches-search" label="Tìm kiếm">
+                <input
+                  id="matches-search"
+                  type="search"
+                  name="q"
+                  className="field"
+                  defaultValue={filters.q}
+                  maxLength={ADMIN_MATCHES_MAX_QUERY_LENGTH}
+                  placeholder="Nhà tài trợ, tên chiến dịch, slug chiến dịch, ghi chú đối soát…"
+                />
+              </Field>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="submit" className={buttonClass({ variant: "primary", size: "sm" })}>
-              Áp dụng bộ lọc
-            </button>
-            {hasFilters && (
-              <ButtonLink href={resetHref} variant="secondary" size="sm">
-                Xóa bộ lọc
-              </ButtonLink>
-            )}
-          </div>
-        </form>
+              <Field htmlFor="matches-sort" label="Sắp xếp">
+                <select id="matches-sort" name="sort" className="field" defaultValue={filters.sort}>
+                  {ADMIN_MATCHES_SORTS.map((sortOption) => (
+                    <option key={sortOption} value={sortOption}>
+                      {ADMIN_MATCHES_SORT_LABELS[sortOption]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="submit" className={buttonClass({ variant: "primary", size: "sm" })}>
+                Áp dụng bộ lọc
+              </button>
+              {hasFilters && (
+                <ButtonLink href={resetHref} variant="secondary" size="sm">
+                  Xóa bộ lọc
+                </ButtonLink>
+              )}
+            </div>
+          </form>
+        </details>
 
         {activeFilterCount > 0 && (
           <div role="group" aria-label="Bộ lọc đang áp dụng" className="flex flex-wrap items-center gap-2 text-sm">

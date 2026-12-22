@@ -323,8 +323,9 @@ describe("AdminAssistantTab component (DOS/Give#576)", () => {
     expect(container.querySelector("[data-assistant-send]")?.className).toContain("btn-secondary")
     expect(container.querySelectorAll(".btn-primary")).toHaveLength(0)
 
-    // Proper heading hierarchy: h2 in tab header -> h3 inside DosClawChatPanel
+    // Proper heading hierarchy: h2 in tab header -> h3 inside DosClawChatPanel + policy InfoTip
     expect(container.querySelector("h2")?.textContent).toContain("Trợ lý DOS Claw")
+    expect(container.querySelector("#admin-assistant-policy-info")).not.toBeNull()
     expect(chatPanel?.querySelector("h3")).not.toBeNull()
 
     // Admin quick prompts rendered
@@ -341,11 +342,13 @@ describe("AdminAssistantTab component (DOS/Give#576)", () => {
   })
 
   it("uses Give semantic tokens exclusively with zero raw Tailwind palette classes or rounded-full pills", () => {
-    const source = readFileSync(resolve(__dirname, "AdminAssistantTab.tsx"), "utf8")
     const forbiddenRawPalette =
       /\b(?:bg|text|border)-(?:gray|slate|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/
-    expect(source).not.toMatch(forbiddenRawPalette)
-    expect(source).not.toContain("rounded-full")
+    for (const fileName of ["AdminAssistantTab.tsx", "AiScreeningWorkbench.tsx", "page.tsx"]) {
+      const source = readFileSync(resolve(__dirname, fileName), "utf8")
+      expect(source, `${fileName} must use semantic tokens only`).not.toMatch(forbiddenRawPalette)
+      expect(source, `${fileName} must not use rounded-full`).not.toContain("rounded-full")
+    }
   })
 })
 

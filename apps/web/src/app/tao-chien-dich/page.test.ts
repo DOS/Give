@@ -92,7 +92,7 @@ afterEach(() => {
 })
 
 describe("StartPage (DOS/Give#208 & #761)", () => {
-  it("exports rich Vietnamese share metadata referencing /don-vi-to-chuc/opengraph-image while preserving robots index: false (DOS/Give#778)", () => {
+  it("exports rich Vietnamese share metadata referencing /tao-chien-dich/opengraph-image while preserving robots index: false (DOS/Give#778, #1144)", () => {
     expect(metadata.title).toBe("Tạo chiến dịch")
     expect(metadata.description).toContain("0% phí nền tảng")
     expect(metadata.description).toContain("Nghị định 93/2021")
@@ -106,7 +106,7 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
       url: "/tao-chien-dich",
       images: [
         {
-          url: "/don-vi-to-chuc/opengraph-image",
+          url: "/tao-chien-dich/opengraph-image",
           width: 1200,
           height: 630,
           alt: "Tạo chiến dịch gây quỹ minh bạch 0% phí nền tảng · Give",
@@ -117,7 +117,7 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
       card: "summary_large_image",
       title: "Tạo chiến dịch · Give",
       description: metadata.description,
-      images: ["/don-vi-to-chuc/opengraph-image"],
+      images: ["/tao-chien-dich/opengraph-image"],
     })
   })
 

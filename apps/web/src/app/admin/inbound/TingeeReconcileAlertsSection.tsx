@@ -1,6 +1,7 @@
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { Badge } from "@/components/ui/Badge"
 import { Callout } from "@/components/ui/Callout"
+import { ChevronDownIcon } from "@/components/ui/icons"
 import { MachineId } from "@/components/ui/RefCode"
 import { formatDateTime } from "@/lib/format"
 import {
@@ -172,25 +173,39 @@ function ReconcileAlertCard({
       </div>
 
       <div className="border-t border-border pt-6">
-        <ActionForm
-          action={dismissTingeeReconcileAlert.bind(null, alert.id)}
-          confirm="Đánh dấu đã xử lý cảnh báo đối soát Tingee này? Ghi chú sẽ được lưu vào nhật ký kiểm toán."
-          className="max-w-[40rem] space-y-2"
+        <details
+          className="group/dismiss-alert rounded-md border border-border bg-surface/50 p-4"
+          data-reconcile-alert-action="dismiss"
         >
-          <label htmlFor={noteFieldId} className="label">
-            Ghi chú xử lý
-          </label>
-          <textarea
-            id={noteFieldId}
-            name="note"
-            required
-            rows={2}
-            maxLength={MAX_DISMISS_NOTE_LENGTH}
-            className="field"
-            placeholder="Ghi rõ cách đã kiểm tra và xử lý (bắt buộc), ví dụ: đã đối chiếu sao kê và khớp giao dịch"
-          />
-          <SubmitButton className="btn-secondary">Đánh dấu đã xử lý</SubmitButton>
-        </ActionForm>
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+            <ChevronDownIcon
+              width={20}
+              height={20}
+              className="shrink-0 -rotate-90 transition-transform duration-150 group-open/dismiss-alert:rotate-0 motion-reduce:transition-none"
+            />
+            <span>Đánh dấu đã xử lý cảnh báo</span>
+            <span className="sr-only">: {alert.id}</span>
+          </summary>
+          <ActionForm
+            action={dismissTingeeReconcileAlert.bind(null, alert.id)}
+            confirm="Đánh dấu đã xử lý cảnh báo đối soát Tingee này? Ghi chú sẽ được lưu vào nhật ký kiểm toán."
+            className="mt-4 max-w-160 space-y-3"
+          >
+            <label htmlFor={noteFieldId} className="label">
+              Ghi chú xử lý
+            </label>
+            <textarea
+              id={noteFieldId}
+              name="note"
+              required
+              rows={2}
+              maxLength={MAX_DISMISS_NOTE_LENGTH}
+              className="field"
+              placeholder="Ghi rõ cách đã kiểm tra và xử lý (bắt buộc), ví dụ: đã đối chiếu sao kê và khớp giao dịch"
+            />
+            <SubmitButton className="btn-secondary">Đánh dấu đã xử lý</SubmitButton>
+          </ActionForm>
+        </details>
       </div>
     </ItemCard>
   )

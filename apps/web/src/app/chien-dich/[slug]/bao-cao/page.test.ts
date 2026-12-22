@@ -1254,4 +1254,22 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
     expect(printPrivacyBlock?.getAttribute("class")).toContain("hidden")
     expect(printPrivacyBlock?.getAttribute("class")).toContain("print:block")
   })
+
+  it("renders 1-click ShareButtons inside the screen-only header and provides an accessible loading.tsx skeleton (DOS/Give#1144)", async () => {
+    const html = renderToStaticMarkup(await CampaignReportPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    const shareWrapper = doc.querySelector("header.print\\:hidden [data-dossier-share]")
+    expect(shareWrapper).not.toBeNull()
+    expect(shareWrapper?.querySelector("[data-share-buttons]")).not.toBeNull()
+    expect(shareWrapper?.querySelector('[data-share-action="zalo"]')).not.toBeNull()
+    expect(shareWrapper?.querySelector('[data-share-action="facebook"]')).not.toBeNull()
+    expect(shareWrapper?.querySelector('[data-share-action="copy"]')).not.toBeNull()
+
+    const { default: CampaignReportLoading } = await import("./loading")
+    const loadingHtml = renderToStaticMarkup(CampaignReportLoading())
+    expect(loadingHtml).toContain('role="status"')
+    expect(loadingHtml).toContain('aria-busy="true"')
+    expect(loadingHtml).toContain("motion-reduce:animate-none")
+  })
 })

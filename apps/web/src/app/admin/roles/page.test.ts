@@ -241,6 +241,29 @@ describe("StaffRolesPage (/admin/roles, DOS/Give#481)", () => {
     expect(html).toContain("Đổi quyền")
     expect(html).toContain("Thu quyền")
 
+    // Progressive disclosure: intro InfoTip + named <details> disclosures for grant, filters & per-member role changes
+    expect(doc.querySelector('#admin-roles-governance-info[data-slot="infotip-popover"]')).not.toBeNull()
+    const grantDetails = doc.querySelector('details[data-roles-action="grant"]')!
+    expect(grantDetails).not.toBeNull()
+    expect(grantDetails.hasAttribute("open")).toBe(false)
+    expect(grantDetails.getAttribute("class")).toContain("group/grant-role")
+    expect(grantDetails.querySelector("svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+
+    const filterDetails = doc.querySelector('details[data-roles-disclosure="filters"]')!
+    expect(filterDetails).not.toBeNull()
+    expect(filterDetails.hasAttribute("open")).toBe(false)
+    expect(filterDetails.getAttribute("class")).toContain("group/filters")
+    expect(filterDetails.querySelector("svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+
+    const changeRoleDetails = doc.querySelectorAll('details[data-staff-action="change-role"]')
+    const revokeRoleDetails = doc.querySelectorAll('details[data-staff-action="revoke-role"]')
+    expect(changeRoleDetails).toHaveLength(3)
+    expect(revokeRoleDetails).toHaveLength(3)
+    expect(changeRoleDetails[0]?.getAttribute("class")).toContain("group/change-role")
+    expect(changeRoleDetails[0]?.querySelector("svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+    expect(revokeRoleDetails[0]?.getAttribute("class")).toContain("group/revoke-role")
+    expect(revokeRoleDetails[0]?.querySelector("svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+
     // Audit table rows rendered
     expect(html).toContain("former.mod@dos.me")
     expect(html).toContain("Ngưng phụ trách kiểm duyệt")
@@ -276,6 +299,7 @@ describe("StaffRolesPage (/admin/roles, DOS/Give#481)", () => {
     const filtered = await renderPage({ role: "finance", action: "grant", q: "doi soat", sort: "newest" })
     const exportLink = filtered.doc.querySelector('a[href^="/admin/roles/export"]')!
     expect(exportLink.getAttribute("href")).toBe("/admin/roles/export?role=finance&action=grant&q=doi+soat&sort=newest")
+    expect(filtered.doc.querySelector('details[data-roles-disclosure="filters"]')?.hasAttribute("open")).toBe(true)
     expect(filtered.html).toContain("Bổ sung nhân sự đối soát tài chính")
     expect(filtered.html).not.toContain("Ngưng phụ trách kiểm duyệt")
 

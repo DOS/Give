@@ -6,7 +6,8 @@ import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Field } from "@/components/ui/Field"
-import { CloseIcon } from "@/components/ui/icons"
+import { ChevronDownIcon, CloseIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { TagLink } from "@/components/ui/Tag"
 import {
   ADMIN_UNMATCHED_SORT_LABELS,
@@ -191,108 +192,128 @@ export function AdminUnmatchedWorkbench({
           })}
         </div>
 
-        <form
-          key={formKey}
-          method="get"
-          action="/admin/unmatched"
-          className="space-y-6 rounded-md bg-surface p-4 sm:p-6"
+        <details
+          className="group/filters rounded-md border border-border bg-surface p-4 sm:p-6"
+          data-unmatched-filters
+          open={hasFilters || filters.sort !== "newest" ? true : undefined}
         >
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0">
-            <Field htmlFor="unmatched-status" label="Trạng thái / nguyên nhân">
-              <select id="unmatched-status" name="status" className="field" defaultValue={filters.status}>
-                {ADMIN_UNMATCHED_STATUS_FILTERS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {ADMIN_UNMATCHED_STATUS_LABELS[opt]}
-                  </option>
-                ))}
-              </select>
-            </Field>
-
-            <Field htmlFor="unmatched-bank" label="Ngân hàng">
-              <select id="unmatched-bank" name="bank" className="field" defaultValue={filters.bank}>
-                <option value="all">Tất cả ngân hàng</option>
-                {bankOptions.map((opt) => (
-                  <option key={opt.bin} value={opt.bin}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-
-            <Field htmlFor="unmatched-account" label="Tài khoản nhận">
-              <select id="unmatched-account" name="account" className="field" defaultValue={filters.account}>
-                <option value="all">Tất cả tài khoản nhận</option>
-                {accountOptions.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.maskedLabel}
-                  </option>
-                ))}
-                {filters.account !== "all" && !selectedAccountMeta && (
-                  <option value={filters.account}>Tài khoản đang chọn ({filters.account.slice(0, 8)}…)</option>
-                )}
-              </select>
-            </Field>
-
-            <Field htmlFor="unmatched-sort" label="Sắp xếp">
-              <select id="unmatched-sort" name="sort" className="field" defaultValue={filters.sort}>
-                {ADMIN_UNMATCHED_SORTS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {ADMIN_UNMATCHED_SORT_LABELS[opt]}
-                  </option>
-                ))}
-              </select>
-            </Field>
-
-            <Field htmlFor="unmatched-min-amount" label="Số tiền từ (VND)">
-              <input
-                id="unmatched-min-amount"
-                name="min_amount"
-                type="number"
-                min={0}
-                step={1000}
-                inputMode="numeric"
-                className="field"
-                defaultValue={filters.minAmount ?? ""}
-                placeholder="VD: 100000"
+          <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+            <span className="inline-flex items-center gap-2">
+              <ChevronDownIcon
+                width={20}
+                height={20}
+                className="shrink-0 -rotate-90 transition-transform duration-150 group-open/filters:rotate-0 motion-reduce:transition-none"
               />
-            </Field>
+              <span>Bộ lọc nâng cao &amp; sắp xếp</span>
+            </span>
+            <span className="text-sm font-normal text-muted tabular-nums">
+              {pageSlice.total > 0 && !pageSlice.isOutOfRange
+                ? `Đang hiện ${COUNT.format(rangeStart)}–${COUNT.format(rangeEnd)} / ${COUNT.format(pageSlice.total)} giao dịch${hasFilters ? " khớp bộ lọc" : ""}`
+                : `${COUNT.format(pageSlice.total)} giao dịch${hasFilters ? " khớp bộ lọc" : ""}`}
+            </span>
+          </summary>
 
-            <Field htmlFor="unmatched-max-amount" label="Số tiền đến (VND)">
-              <input
-                id="unmatched-max-amount"
-                name="max_amount"
-                type="number"
-                min={0}
-                step={1000}
-                inputMode="numeric"
-                className="field"
-                defaultValue={filters.maxAmount ?? ""}
-                placeholder="VD: 5000000"
-              />
-            </Field>
+          <form
+            key={formKey}
+            method="get"
+            action="/admin/unmatched"
+            className="mt-4 space-y-6 border-t border-border pt-4"
+          >
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0">
+              <Field htmlFor="unmatched-status" label="Trạng thái / nguyên nhân">
+                <select id="unmatched-status" name="status" className="field" defaultValue={filters.status}>
+                  {ADMIN_UNMATCHED_STATUS_FILTERS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {ADMIN_UNMATCHED_STATUS_LABELS[opt]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
 
-            <Field htmlFor="unmatched-date-from" label="Từ ngày ghi nhận">
-              <input
-                id="unmatched-date-from"
-                name="date_from"
-                type="date"
-                className="field"
-                defaultValue={filters.dateFrom}
-              />
-            </Field>
+              <Field htmlFor="unmatched-bank" label="Ngân hàng">
+                <select id="unmatched-bank" name="bank" className="field" defaultValue={filters.bank}>
+                  <option value="all">Tất cả ngân hàng</option>
+                  {bankOptions.map((opt) => (
+                    <option key={opt.bin} value={opt.bin}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
 
-            <Field htmlFor="unmatched-date-to" label="Đến ngày ghi nhận">
-              <input
-                id="unmatched-date-to"
-                name="date_to"
-                type="date"
-                className="field"
-                defaultValue={filters.dateTo}
-              />
-            </Field>
-          </div>
+              <Field htmlFor="unmatched-account" label="Tài khoản nhận">
+                <select id="unmatched-account" name="account" className="field" defaultValue={filters.account}>
+                  <option value="all">Tất cả tài khoản nhận</option>
+                  {accountOptions.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.maskedLabel}
+                    </option>
+                  ))}
+                  {filters.account !== "all" && !selectedAccountMeta && (
+                    <option value={filters.account}>Tài khoản đang chọn ({filters.account.slice(0, 8)}…)</option>
+                  )}
+                </select>
+              </Field>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
+              <Field htmlFor="unmatched-sort" label="Sắp xếp">
+                <select id="unmatched-sort" name="sort" className="field" defaultValue={filters.sort}>
+                  {ADMIN_UNMATCHED_SORTS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {ADMIN_UNMATCHED_SORT_LABELS[opt]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+
+              <Field htmlFor="unmatched-min-amount" label="Số tiền từ (VND)">
+                <input
+                  id="unmatched-min-amount"
+                  name="min_amount"
+                  type="number"
+                  min={0}
+                  step={1000}
+                  inputMode="numeric"
+                  className="field"
+                  defaultValue={filters.minAmount ?? ""}
+                  placeholder="VD: 100000"
+                />
+              </Field>
+
+              <Field htmlFor="unmatched-max-amount" label="Số tiền đến (VND)">
+                <input
+                  id="unmatched-max-amount"
+                  name="max_amount"
+                  type="number"
+                  min={0}
+                  step={1000}
+                  inputMode="numeric"
+                  className="field"
+                  defaultValue={filters.maxAmount ?? ""}
+                  placeholder="VD: 5000000"
+                />
+              </Field>
+
+              <Field htmlFor="unmatched-date-from" label="Từ ngày ghi nhận">
+                <input
+                  id="unmatched-date-from"
+                  name="date_from"
+                  type="date"
+                  className="field"
+                  defaultValue={filters.dateFrom}
+                />
+              </Field>
+
+              <Field htmlFor="unmatched-date-to" label="Đến ngày ghi nhận">
+                <input
+                  id="unmatched-date-to"
+                  name="date_to"
+                  type="date"
+                  className="field"
+                  defaultValue={filters.dateTo}
+                />
+              </Field>
+            </div>
+
             <div className="flex flex-wrap items-center gap-3">
               <button type="submit" className={buttonClass({ variant: "primary", size: "sm" })}>
                 Áp dụng bộ lọc
@@ -303,13 +324,8 @@ export function AdminUnmatchedWorkbench({
                 </ButtonLink>
               )}
             </div>
-            <p className="text-sm text-muted tabular-nums">
-              {pageSlice.total > 0 && !pageSlice.isOutOfRange
-                ? `Đang hiện ${COUNT.format(rangeStart)}–${COUNT.format(rangeEnd)} / ${COUNT.format(pageSlice.total)} giao dịch${hasFilters ? " khớp bộ lọc" : ""}`
-                : `${COUNT.format(pageSlice.total)} giao dịch${hasFilters ? " khớp bộ lọc" : ""}`}
-            </p>
-          </div>
-        </form>
+          </form>
+        </details>
 
         {activeFilterCount > 0 && (
           <div role="group" aria-label="Bộ lọc đang áp dụng" className="flex flex-wrap items-center gap-2 text-sm">
@@ -465,8 +481,21 @@ export function AdminUnmatchedWorkbench({
                   ? `${COUNT.format(pageOrphans.length)} trang này / ${COUNT.format(filteredOrphanCount)}`
                   : filteredOrphanCount
               }
-              lead={`Tiền đã vào một tài khoản nhận nhưng không được tính cho chiến dịch nào. Lý do có thể là: ${UNATTRIBUTED_CAUSES}. Các khoản này không nằm trong tổng của chiến dịch nào và không khớp hay giải trình được ở đây. Khoản chuyển thử để xác minh tài khoản là bình thường; các khoản khác cần quản trị viên kiểm tra tài khoản nhận.`}
             >
+              <div className="flex max-w-[68ch] items-start gap-2 text-sm text-muted">
+                <p className="min-w-0 flex-1">
+                  Tiền đã vào tài khoản nhận nhưng chưa gắn với chiến dịch nào; không tính vào tổng chiến dịch.
+                </p>
+                <InfoTip
+                  id="admin-unmatched-orphan-info"
+                  label="Nguyên nhân tiền vào không thuộc chiến dịch nào"
+                  className="mt-0.5 shrink-0"
+                >
+                  Lý do có thể là: {UNATTRIBUTED_CAUSES}. Các khoản này không nằm trong tổng của chiến dịch nào và không
+                  khớp hay giải trình được ở đây. Khoản chuyển thử để xác minh tài khoản là bình thường; các khoản khác
+                  cần quản trị viên kiểm tra tài khoản nhận.
+                </InfoTip>
+              </div>
               {pageOrphans.length === 0 ? (
                 <EmptyState
                   title={

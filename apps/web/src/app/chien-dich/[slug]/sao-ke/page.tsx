@@ -13,6 +13,7 @@ import {
 import { MoneyTotals } from "@/components/MoneyTotals"
 import { PublicEvidenceList } from "@/components/PublicEvidence"
 import { RealtimeReconcileBadge } from "@/components/RealtimeReconcileBadge"
+import { ShareButtons } from "@/components/ShareButtons"
 import { DisbursementBreakdownCard } from "@/components/statement/DisbursementBreakdownCard"
 import { StatementAiSummaryCard } from "@/components/statement/StatementAiSummaryCard"
 import { Badge } from "@/components/ui/Badge"
@@ -501,6 +502,20 @@ export default async function StatementPage({
               <AccountChanges changes={accountChanges} />
             </div>
           )}
+          <section
+            aria-label="Chia sẻ sao kê công khai"
+            data-statement-share
+            className="space-y-3 card p-4 print:hidden"
+          >
+            <p className="text-sm font-semibold text-fg">Chia sẻ sao kê công khai</p>
+            <ShareButtons
+              path={canonicalPath}
+              title={`Sao kê: ${campaign.title}`}
+              origin={origin}
+              campaignId={campaign.id}
+              shareText={`Xem sao kê công khai và chứng từ giải ngân của chiến dịch "${campaign.title}" trên Give.`}
+            />
+          </section>
         </div>
 
         <div className="min-w-0 space-y-6 lg:col-span-8 lg:row-start-1">

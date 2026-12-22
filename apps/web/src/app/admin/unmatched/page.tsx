@@ -17,6 +17,7 @@ import {
 } from "@/components/Reconciliation"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { DownloadIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import {
   adminUnmatchedExportFilename,
   adminUnmatchedExportHref,
@@ -193,29 +194,43 @@ export default async function AdminUnmatchedPage({
         </>
       }
       intro={
-        <>
-          <p>
-            Tiền đã vào tài khoản nhận của chiến dịch nhưng không có mã ủng hộ hợp lệ, nên đang được tính là &quot;chưa
-            khớp&quot;. Khớp tay khi đã rõ khoản này của lượt ủng hộ nào; người tổ chức cũng khớp được ở trang chiến
-            dịch của họ. Khớp tay chỉ chuyển tiền từ &quot;chưa khớp&quot; sang &quot;đã khớp&quot;, tổng đã thanh toán
-            của chiến dịch không đổi. Mỗi giao dịch chỉ khớp được một lần, và mỗi lần được ghi vào nhật ký kiểm toán.
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1">
+            Khớp tay, giải trình hoặc ghi nhận tiền bị trả lại cho các giao dịch tiền vào không có mã ủng hộ hợp lệ.
           </p>
-          <p>
-            Không ai khớp tay, sửa giải trình hay ghi nhận tiền bị trả lại cho lượt ủng hộ của chính mình (
-            {OWN_CONTRIBUTION_SCOPE}): các lượt đó và các khoản hoàn tiền cho chúng không có trong danh sách của bạn.
-            Nhờ một nhân viên tài chính hoặc quản trị viên khác xử lý.
-          </p>
-          <p>
-            Khoản không phải tiền ủng hộ (người tổ chức nạp thêm, ngân hàng hoàn phí, lãi) thì giải trình thay vì khớp,
-            kể cả khi chiến dịch đã hủy hoặc đã đóng: ghi lý do và bằng chứng đã kiểm tra. Sao kê công khai chỉ hiện
-            loại khoản tiền; tổng đã thanh toán không đổi, và giao dịch không còn chặn việc nhả tài khoản nhận.
-          </p>
-          <p>
-            Tiền của khoản chi hay khoản hoàn tiền bị ngân hàng trả lại thì ghi nhận ở từng giao dịch, mục &quot;Tiền
-            chuyển đi bị ngân hàng trả lại?&quot;. Giải trình nhầm một khoản thực ra là tiền ủng hộ: quản trị viên dùng
-            &quot;Sửa giải trình&quot; hoặc &quot;Đưa về chưa khớp&quot; ở mục &quot;Đã giải trình gần đây&quot;.
-          </p>
-        </>
+          <InfoTip
+            id="admin-unmatched-rules-info"
+            label="Quy định đối soát giao dịch chưa khớp, kiểm tra bốn mắt và giải trình"
+            className="mt-0.5 shrink-0"
+          >
+            <span className="block space-y-2">
+              <span className="block">
+                Tiền đã vào tài khoản nhận của chiến dịch nhưng không có mã ủng hộ hợp lệ, nên đang được tính là
+                &quot;chưa khớp&quot;. Khớp tay khi đã rõ khoản này của lượt ủng hộ nào; người tổ chức cũng khớp được ở
+                trang chiến dịch của họ. Khớp tay chỉ chuyển tiền từ &quot;chưa khớp&quot; sang &quot;đã khớp&quot;,
+                tổng đã thanh toán của chiến dịch không đổi. Mỗi giao dịch chỉ khớp được một lần, và mỗi lần được ghi
+                vào nhật ký kiểm toán.
+              </span>
+              <span className="block">
+                Không ai khớp tay, sửa giải trình hay ghi nhận tiền bị trả lại cho lượt ủng hộ của chính mình (
+                {OWN_CONTRIBUTION_SCOPE}): các lượt đó và các khoản hoàn tiền cho chúng không có trong danh sách của
+                bạn. Nhờ một nhân viên tài chính hoặc quản trị viên khác xử lý.
+              </span>
+              <span className="block">
+                Khoản không phải tiền ủng hộ (người tổ chức nạp thêm, ngân hàng hoàn phí, lãi) thì giải trình thay vì
+                khớp, kể cả khi chiến dịch đã hủy hoặc đã đóng: ghi lý do và bằng chứng đã kiểm tra. Sao kê công khai
+                chỉ hiện loại khoản tiền; tổng đã thanh toán không đổi, và giao dịch không còn chặn việc nhả tài khoản
+                nhận.
+              </span>
+              <span className="block">
+                Tiền của khoản chi hay khoản hoàn tiền bị ngân hàng trả lại thì ghi nhận ở từng giao dịch, mục
+                &quot;Tiền chuyển đi bị ngân hàng trả lại?&quot;. Giải trình nhầm một khoản thực ra là tiền ủng hộ: quản
+                trị viên dùng &quot;Sửa giải trình&quot; hoặc &quot;Đưa về chưa khớp&quot; ở mục &quot;Đã giải trình gần
+                đây&quot;.
+              </span>
+            </span>
+          </InfoTip>
+        </div>
       }
     >
       <UnmatchedMetricsSummary summary={summary} />

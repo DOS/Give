@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation"
 
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { DownloadIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import {
   adminRolesExportFilename,
   adminRolesExportHref,
@@ -94,10 +95,19 @@ export default async function StaffRolesPage({
         </>
       }
       intro={
-        <p>
-          Mỗi lần cấp, đổi hoặc thu quyền đều được ghi vào nhật ký. Luôn phải còn ít nhất một quản trị viên và khuyến
-          nghị duy trì ít nhất hai quản trị viên dự phòng.
-        </p>
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1">
+            Quản lý phân quyền nhân sự và lịch sử thay đổi quyền trên Give; chỉ dành cho quản trị viên.
+          </p>
+          <InfoTip
+            id="admin-roles-governance-info"
+            label="Nguyên tắc quản trị phân quyền và dự phòng quản trị viên"
+            className="mt-0.5 shrink-0"
+          >
+            Mỗi lần cấp, đổi hoặc thu quyền đều được ghi vào nhật ký kiểm toán. Cơ sở dữ liệu luôn yêu cầu còn ít nhất
+            một quản trị viên, và khuyến nghị duy trì ít nhất hai quản trị viên dự phòng.
+          </InfoTip>
+        </div>
       }
     >
       <AdminRolesWorkbench

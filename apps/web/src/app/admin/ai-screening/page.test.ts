@@ -689,6 +689,133 @@ describe("AdminAiScreeningPage (/admin/ai-screening, DOS/Give#556)", () => {
       expect(container.textContent).toContain(
         "Hồ sơ khai báo tư cách tổ chức — cần đối chiếu MST / giấy phép pháp nhân khi duyệt"
       )
+
+      // Collapsed DOSafe <details> summary counts danger-tone verdicts (flagged OR high/critical/riskScore >= 75)
+      // honestReport has 3 danger verdicts: url (high), telegram (critical), email (flagged)
+      const dosafeSummary = container.querySelector('details[data-screening-section="dosafe"] > summary')
+      expect(dosafeSummary?.textContent).toContain("3 cờ cảnh báo")
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
+
+  it("renders v80D progressive disclosures: InfoTip policy hints and named <details> groups with reduced-motion guards (DOS/Give#1143)", async () => {
+    setupDb({ moderates: true, finance: true, admin: true })
+    const { doc } = await renderPage({ phone: "0909123456" })
+
+    // Page header & workbench policy InfoTips
+    expect(doc.querySelector("#admin-ai-screening-rules-info")).not.toBeNull()
+    expect(doc.querySelector("#ai-screening-disclaimer-info")).not.toBeNull()
+    expect(doc.querySelector("#ad-hoc-lookup-rules-info")).not.toBeNull()
+    expect(doc.querySelector("#admin-assistant-policy-info")).not.toBeNull()
+
+    // Ad-hoc advanced fields live inside a collapsed named <details> group while keeping all form inputs bound
+    const advancedDetails = doc.querySelector('details[data-lookup-section="advanced"]')
+    expect(advancedDetails).not.toBeNull()
+    expect(advancedDetails?.className).toContain("group/lookup-advanced")
+    expect(advancedDetails?.hasAttribute("open")).toBe(false)
+    const advancedSummary = advancedDetails?.querySelector("summary")
+    expect(advancedSummary).not.toBeNull()
+    expect(advancedSummary?.querySelector("h1, h2, h3, h4, h5, h6")).toBeNull()
+    expect(advancedSummary?.querySelector("svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+
+    // All secondary fields remain inside the ad-hoc <form>
+    expect(advancedDetails?.querySelector('input[name="organizerName"]')).not.toBeNull()
+    expect(advancedDetails?.querySelector('input[name="organizerHandle"]')).not.toBeNull()
+    expect(advancedDetails?.querySelector('input[name="socialUrl"]')).not.toBeNull()
+    expect(advancedDetails?.querySelector('input[name="campaignTitle"]')).not.toBeNull()
+    expect(advancedDetails?.querySelector('textarea[name="campaignText"]')).not.toBeNull()
+
+    // Unflagged verdict with riskScore >= 75 still increments collapsed DOSafe summary badge
+    const highRiskUnflaggedReport: ScreeningReport = {
+      ...SAMPLE_REPORT,
+      dosafe: {
+        status: "ok",
+        verdicts: [
+          {
+            entityType: "phone",
+            entityIdMasked: "****9999",
+            riskScore: 80,
+            riskLevel: "safe",
+            flagged: false,
+            categories: [],
+            sources: ["dosafe"],
+            signals: [],
+            clusterLinked: false,
+          },
+        ],
+      },
+    }
+    const screenHighRiskUnflagged = vi.fn(async (): Promise<AdminScreeningActionResult> => ({
+      ok: true,
+      report: highRiskUnflaggedReport,
+      targetLabel: "Học bổng vùng cao",
+      remaining: 59,
+      limit: 60,
+    }))
+
+    // Inline screening report renders 3 named <details> sections collapsed by default
+    const container = document.createElement("div")
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    try {
+      await act(async () => {
+        root.render(
+          createElement(AiScreeningWorkbench, {
+            canModerate: true,
+            canFinance: false,
+            initialTab: "queue",
+            initialTarget: {
+              kind: "campaign",
+              id: CAMP_PENDING_ID,
+              label: "Học bổng vùng cao",
+              slug: "hoc-bong-vung-cao",
+            },
+            pendingCampaigns: [],
+            pendingAccounts: [],
+            openReports: [],
+            queueLoadWarnings: [],
+            screenCampaignAction: screenHighRiskUnflagged,
+            screenAccountAction: screenAccountMock,
+            runAdHocAction: runAdHocMock,
+          })
+        )
+      })
+
+      const trigger = container.querySelector("button.btn-primary") as HTMLButtonElement | null
+      await act(async () => {
+        trigger!.click()
+      })
+
+      const dosafeSummary = container.querySelector('details[data-screening-section="dosafe"] > summary')
+      expect(dosafeSummary?.textContent).toContain("1 cờ cảnh báo")
+
+      for (const [section, groupClass] of [
+        ["pillars", "group/pillars"],
+        ["dosafe", "group/dosafe"],
+        ["ai-audit", "group/ai-audit"],
+      ] as const) {
+        const details = container.querySelector<HTMLDetailsElement>(`details[data-screening-section="${section}"]`)
+        expect(details).not.toBeNull()
+        expect(details?.className).toContain(groupClass)
+        expect(details?.open).toBe(false)
+        const summary = details?.querySelector("summary")
+        expect(summary).not.toBeNull()
+        expect(summary?.querySelector("h1, h2, h3, h4, h5, h6")).toBeNull()
+        expect(summary?.querySelector("svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+      }
+
+      // Invalid URL inside collapsed advanced <details> reopens <details> on invalid event
+      const advDetails = container.querySelector<HTMLDetailsElement>('details[data-lookup-section="advanced"]')!
+      const socialInput = advDetails.querySelector<HTMLInputElement>('input[name="socialUrl"]')!
+      expect(advDetails.open).toBe(false)
+      act(() => {
+        socialInput.dispatchEvent(new Event("invalid", { bubbles: false, cancelable: true }))
+      })
+      expect(advDetails.open).toBe(true)
     } finally {
       await act(async () => {
         root.unmount()

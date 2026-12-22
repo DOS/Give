@@ -5,6 +5,7 @@ import { ActionForm, SubmitButton } from "@/components/forms"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { Callout } from "@/components/ui/Callout"
 import { Field } from "@/components/ui/Field"
+import { ChevronDownIcon } from "@/components/ui/icons"
 import { Progress } from "@/components/ui/Progress"
 import {
   adminSponsorMatchStatusLabel,
@@ -271,38 +272,60 @@ export function SponsorMatchCard({ item }: { item: AdminSponsorMatchWorkbenchIte
             Bạn là người tổ chức chiến dịch này — cần nhân sự tài chính khác thao tác/đối soát.
           </Callout>
         ) : (
-          <div className="space-y-6 border-t border-border pt-6">
+          <div className="space-y-4 border-t border-border pt-6">
             {transitions.length > 0 && (
-              <ActionForm action={updateSponsorMatchStatus.bind(null, match.id)} className="space-y-3">
-                <input type="hidden" name="campaign_slug" value={match.campaign_slug} />
-                <Field htmlFor={`status-reason-${match.id}`} label="Ghi chú chuyển trạng thái (không bắt buộc)">
-                  <input
-                    id={`status-reason-${match.id}`}
-                    name="reason"
-                    className="field"
-                    maxLength={SPONSOR_NOTE_MAX}
-                    placeholder="Ví dụ: Đã hết hạn đợt tài trợ, chuyển chờ nhà tài trợ chuyển khoản."
+              <details
+                className="group/status-match rounded-md border border-border bg-surface/50 p-4"
+                data-match-action="status"
+              >
+                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+                  <ChevronDownIcon
+                    width={20}
+                    height={20}
+                    className="shrink-0 -rotate-90 transition-transform duration-150 group-open/status-match:rotate-0 motion-reduce:transition-none"
                   />
-                </Field>
-                <div className="flex flex-wrap gap-3">
-                  {transitions.map((t) => (
-                    <SubmitButton
-                      key={t.nextStatus}
-                      name="status"
-                      value={t.nextStatus}
-                      className={t.className}
-                      confirm={t.confirm}
-                    >
-                      {t.label}
-                    </SubmitButton>
-                  ))}
-                </div>
-              </ActionForm>
+                  <span>Chuyển trạng thái đợt tài trợ</span>
+                  <span className="sr-only">: {match.sponsor_name}</span>
+                </summary>
+                <ActionForm action={updateSponsorMatchStatus.bind(null, match.id)} className="mt-4 space-y-3">
+                  <input type="hidden" name="campaign_slug" value={match.campaign_slug} />
+                  <Field htmlFor={`status-reason-${match.id}`} label="Ghi chú chuyển trạng thái (không bắt buộc)">
+                    <input
+                      id={`status-reason-${match.id}`}
+                      name="reason"
+                      className="field"
+                      maxLength={SPONSOR_NOTE_MAX}
+                      placeholder="Ví dụ: Đã hết hạn đợt tài trợ, chuyển chờ nhà tài trợ chuyển khoản."
+                    />
+                  </Field>
+                  <div className="flex flex-wrap gap-3">
+                    {transitions.map((t) => (
+                      <SubmitButton
+                        key={t.nextStatus}
+                        name="status"
+                        value={t.nextStatus}
+                        className={t.className}
+                        confirm={t.confirm}
+                      >
+                        {t.label}
+                      </SubmitButton>
+                    ))}
+                  </div>
+                </ActionForm>
+              </details>
             )}
 
-            <details className="rounded-md border border-border p-4">
-              <summary className="inline-flex min-h-11 cursor-pointer items-center rounded font-medium text-fg transition-colors duration-150 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none">
-                Chỉnh sửa thông tin đợt tài trợ ({match.sponsor_name})
+            <details
+              className="group/edit-match rounded-md border border-border bg-surface/50 p-4"
+              data-match-action="edit"
+            >
+              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded font-medium text-fg transition-colors duration-150 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+                <ChevronDownIcon
+                  width={20}
+                  height={20}
+                  className="shrink-0 -rotate-90 transition-transform duration-150 group-open/edit-match:rotate-0 motion-reduce:transition-none"
+                />
+                <span>Chỉnh sửa thông tin đợt tài trợ ({match.sponsor_name})</span>
               </summary>
               <ActionForm action={upsertSponsorMatch} className="mt-4 space-y-4">
                 <input type="hidden" name="match_id" value={match.id} />

@@ -11,6 +11,7 @@ import {
 } from "@/components/campaign/PrintVerificationHeader"
 import { Markdown } from "@/components/Markdown"
 import { VerificationQrCard } from "@/components/report/VerificationQrCard"
+import { ShareButtons } from "@/components/ShareButtons"
 import { Badge } from "@/components/ui/Badge"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { CheckBadgeIcon, ChevronDownIcon, ShieldIcon } from "@/components/ui/icons"
@@ -236,6 +237,16 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
         <h1 className="text-h1-phone tracking-tight sm:text-h1">{dossier.documentTitle}</h1>
         <p className="text-h2 text-fg">{dossier.title}</p>
         {dossier.summary && <p className="max-w-[68ch] text-fg">{dossier.summary}</p>}
+        <div data-dossier-share className="pt-2">
+          <ShareButtons
+            path={campaignReportHref(dossier.slug)}
+            title={`${dossier.documentTitle}: ${dossier.title}`}
+            origin={verificationQrs.origin}
+            campaignId={dossier.campaignId}
+            surface="report"
+            shareText={`Xem ${dossier.documentTitle.toLowerCase()} theo ${DOSSIER_DECREE_REFERENCE} của chiến dịch "${dossier.title}" trên Give.`}
+          />
+        </div>
       </header>
 
       {/* Screen-only scannable 4-number headline summary strip above Section 1 (print uses PrintVerificationHeader) */}

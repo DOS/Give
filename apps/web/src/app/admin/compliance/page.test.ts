@@ -270,6 +270,20 @@ describe("AdminCompliancePage (/admin/compliance, DOS/Give#445)", () => {
     expect(doc.querySelector('a[href="/u/quy-minh-bach"]')?.textContent).toBe("Quỹ Minh Bạch")
     expect(doc.querySelector('a[href="/u/admin"]')).toBeNull()
     expect(html).toContain("Nhóm Dự Án")
+
+    // Progressive disclosure: concise intro + InfoTip + named <details> filter drawer
+    expect(doc.querySelector('#admin-compliance-rules-info[data-slot="infotip-popover"]')).not.toBeNull()
+    const filterDetails = doc.querySelector('details[data-compliance-disclosure="filters"]')!
+    expect(filterDetails).not.toBeNull()
+    expect(filterDetails.hasAttribute("open")).toBe(false)
+    expect(filterDetails.getAttribute("class")).toContain("group/filters")
+    expect(filterDetails.querySelector("svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+
+    // Secondary filter drawer auto-expands when type/status/sort filter is active
+    const filtered = await renderPage({ type: "give", sort: "unexplained" })
+    const openFilterDetails = filtered.doc.querySelector('details[data-compliance-disclosure="filters"]')!
+    expect(openFilterDetails.hasAttribute("open")).toBe(true)
+    expect(openFilterDetails.querySelector("summary")?.textContent).toContain("2")
   })
 
   it("hides /admin/payment-requests drill-down for finance-only staff while showing it for admin/moderator staff", async () => {
