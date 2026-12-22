@@ -111,7 +111,9 @@ function ScreeningReportPanel({
       sum + report.pillars[pillarKey].signals.filter((s) => s.severity === "flag" || s.severity === "warn").length,
     0
   )
-  const flaggedVerdictCount = report.dosafe.verdicts.filter((v) => v.flagged).length
+  const flaggedVerdictCount = report.dosafe.verdicts.filter(
+    (v) => dosafeVerdictBadgeTone(v) === "danger" || v.clusterLinked
+  ).length
   const hasAiAudit = Boolean(
     report.ai.summaryVi || report.ai.decree93Gaps.length > 0 || report.ai.recommendedChecksVi.length > 0
   )
@@ -169,7 +171,7 @@ function ScreeningReportPanel({
 
       {/* 4-pillar diagnostic breakdown inside named <details> disclosure */}
       <details className="group/pillars rounded-md bg-surface px-4 py-2" data-screening-section="pillars">
-        <summary className="inline-flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-11 w-full cursor-pointer list-none flex-wrap items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline [&::-webkit-details-marker]:hidden">
           <ChevronDownIcon
             width={20}
             height={20}
@@ -230,7 +232,7 @@ function ScreeningReportPanel({
       {/* DOSafe entity verdicts inside named <details> disclosure */}
       {report.dosafe.verdicts.length > 0 && (
         <details className="group/dosafe rounded-md bg-surface px-4 py-2" data-screening-section="dosafe">
-          <summary className="inline-flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-11 w-full cursor-pointer list-none flex-wrap items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline [&::-webkit-details-marker]:hidden">
             <ChevronDownIcon
               width={20}
               height={20}
@@ -281,7 +283,7 @@ function ScreeningReportPanel({
       {/* AI structured audit, Decree 93 gaps, and human review checklist inside named <details> disclosure */}
       {hasAiAudit && (
         <details className="group/ai-audit rounded-md bg-surface px-4 py-2" data-screening-section="ai-audit">
-          <summary className="inline-flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-11 w-full cursor-pointer list-none flex-wrap items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline [&::-webkit-details-marker]:hidden">
             <ChevronDownIcon
               width={20}
               height={20}
@@ -1071,7 +1073,7 @@ export function AiScreeningWorkbench({
               </div>
 
               <details className="group/lookup-advanced rounded-md bg-surface px-4 py-2" data-lookup-section="advanced">
-                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline [&::-webkit-details-marker]:hidden">
+                <summary className="flex min-h-11 w-full cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline [&::-webkit-details-marker]:hidden">
                   <ChevronDownIcon
                     width={20}
                     height={20}
@@ -1125,6 +1127,10 @@ export function AiScreeningWorkbench({
                       autoCapitalize="none"
                       spellCheck={false}
                       maxLength={500}
+                      onInvalid={(event) => {
+                        const details = event.currentTarget.closest("details")
+                        if (details) details.open = true
+                      }}
                       placeholder="https://facebook.com/... hoặc https://..."
                       className="field"
                     />
