@@ -91,6 +91,19 @@ describe("response headers", () => {
       expect(headers.get("x-frame-options"), mixedCaseEmbed).toBeUndefined()
       expect(headers.get("permissions-policy"), mixedCaseEmbed).toBe(EXPECTED_PERMISSIONS_POLICY)
     }
+
+    // /media/* keeps its stricter sandbox CSP combined with frame-ancestors 'none'
+    // so Next.js config headers never shadow the route handler's default-src 'none'.
+    for (const mediaPath of [
+      "/media/public/campaigns/1/1.webp",
+      "/media/private/campaigns/1/1.webp",
+      "/media/public/evidence/1/1/1.webp",
+    ]) {
+      const headers = await resolveHeadersForPath(mediaPath)
+      expect(headers.get("content-security-policy"), mediaPath).toBe("default-src 'none'; frame-ancestors 'none'")
+      expect(headers.get("x-frame-options"), mediaPath).toBe("DENY")
+      expect(headers.get("permissions-policy"), mediaPath).toBe(EXPECTED_PERMISSIONS_POLICY)
+    }
   })
 
   it("strips Referer and disables caching on /donations/* after the site-wide defaults (DOS/Give#50)", async () => {

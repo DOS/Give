@@ -348,6 +348,14 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // Media routes (/media/public/*, /media/private/*, /media/evidence/*)
+        // serve uploaded images under a strict sandbox CSP; declare it here
+        // after the global rule so Next.js config headers never shadow the
+        // route handler's default-src 'none' header (DOS/Give#1163).
+        source: "/media/:path*",
+        headers: [{ key: "Content-Security-Policy", value: "default-src 'none'; frame-ancestors 'none'" }],
+      },
+      {
         // Guest donation and tracking URLs carry reference codes or status
         // tokens: never send a Referer from them and never store them in
         // shared or browser caches (DOS/Give#50).

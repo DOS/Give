@@ -47,11 +47,15 @@ describe("Root GlobalError fallback (DOS/Give#1163)", () => {
   })
 
   it("omits the digest line when error.digest is absent or blank", () => {
-    const html = renderToStaticMarkup(createElement(GlobalError, { error: new Error("boom"), retry: vi.fn() }))
-    expect(html).not.toContain("Mã tham chiếu:")
+    const htmlAbsent = renderToStaticMarkup(createElement(GlobalError, { error: new Error("boom"), retry: vi.fn() }))
+    expect(htmlAbsent).not.toContain("Mã tham chiếu:")
+
+    const blankError = Object.assign(new Error("boom"), { digest: "   " })
+    const htmlBlank = renderToStaticMarkup(createElement(GlobalError, { error: blankError, retry: vi.fn() }))
+    expect(htmlBlank).not.toContain("Mã tham chiếu:")
   })
 
-  it("invokes retry() first when provided, falling back to reset() when retry is omitted", () => {
+  it("invokes retry() first when provided, falling back to reset() and window.location.reload()", () => {
     const retry = vi.fn()
     const reset = vi.fn()
 
@@ -67,5 +71,24 @@ describe("Root GlobalError fallback (DOS/Give#1163)", () => {
     expect(onClickReset).toBeTypeOf("function")
     onClickReset?.()
     expect(reset).toHaveBeenCalledTimes(1)
+
+    const reload = vi.fn()
+    const originalLocation = window.location
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...originalLocation, reload },
+    })
+    try {
+      const withNeither = GlobalError({ error: new Error("boom") })
+      const onClickNeither = findButtonOnClick(withNeither)
+      expect(onClickNeither).toBeTypeOf("function")
+      onClickNeither?.()
+      expect(reload).toHaveBeenCalledTimes(1)
+    } finally {
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: originalLocation,
+      })
+    }
   })
 })
