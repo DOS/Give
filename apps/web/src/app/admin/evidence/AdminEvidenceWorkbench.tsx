@@ -4,7 +4,7 @@ import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Field } from "@/components/ui/Field"
-import { CloseIcon } from "@/components/ui/icons"
+import { ChevronDownIcon, CloseIcon } from "@/components/ui/icons"
 import { TagLink } from "@/components/ui/Tag"
 import {
   ADMIN_EVIDENCE_SCAN_LIMIT,
@@ -86,15 +86,23 @@ export function AdminEvidenceWorkbench({
         </Callout>
       )}
 
-      <Callout tone="info" title="Danh mục kiểm tra che dữ liệu cá nhân (Nghị định 13/2023/NĐ-CP)">
-        <ul className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
+      <details className="group/pii-checklist rounded-md bg-surface px-4 py-3" data-evidence-checklist="decree-13">
+        <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline [&::-webkit-details-marker]:hidden">
+          <ChevronDownIcon
+            width={20}
+            height={20}
+            className="shrink-0 -rotate-90 transition-transform duration-150 group-open/pii-checklist:rotate-0 motion-reduce:transition-none"
+          />
+          <span>Danh mục kiểm tra che dữ liệu cá nhân (Nghị định 13/2023/NĐ-CP)</span>
+        </summary>
+        <ul className="mt-3 grid gap-2 border-t border-border pt-3 text-sm sm:grid-cols-2">
           {DECREE_13_PII_CHECKLIST.map((entry) => (
             <li key={entry.id} className="min-w-0">
               <strong className="font-semibold text-fg">{entry.label}:</strong> {entry.detail}
             </li>
           ))}
         </ul>
-      </Callout>
+      </details>
 
       <section aria-label="Tổng quan kiểm duyệt ảnh chứng từ" className="min-w-0">
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0">

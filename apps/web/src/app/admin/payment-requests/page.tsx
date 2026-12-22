@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation"
 
 import { buttonClass } from "@/components/ui/Button"
 import { DownloadIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import {
   adminPaymentRequestsExportFilename,
   adminPaymentRequestsExportHref,
@@ -82,14 +83,25 @@ export default async function AdminPaymentRequestsPage({
         </a>
       }
       intro={
-        <p>
-          Dự án ủng hộ đạt mục tiêu thì người ủng hộ được yêu cầu chuyển tiền thẳng vào tài khoản của người tạo dự án.
-          Khi nghi gian lận, hãy tạm dừng yêu cầu thanh toán: Give ngừng nhắc thanh toán, ẩn thông tin chuyển khoản, báo
-          cho người ủng hộ đang chờ thanh toán và người tạo dự án, và trang dự án hiện ghi chú công khai. Lý do nội bộ
-          chỉ lưu vào nhật ký kiểm toán. Trong lúc tạm dừng không cam kết nào hết hạn; khi mở lại, hạn thanh toán và
-          ngày nhắc của các cam kết đang chờ được lùi thêm đúng thời gian đã tạm dừng. Tiền vẫn chuyển tới được ghi nhận
-          như thường. Đổi ghi chú của một lần tạm dừng chỉ đổi trang dự án; thông báo đã gửi giữ ghi chú cũ.
-        </p>
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1">
+            Tạm dừng yêu cầu thanh toán khi nghi gian lận ở dự án ủng hộ đã đạt mục tiêu, hoặc mở lại khi đã xác minh
+            xong.
+          </p>
+          <InfoTip
+            id="admin-payment-requests-rules-info"
+            label="Quy định tạm dừng và mở lại yêu cầu thanh toán"
+            className="mt-0.5 shrink-0"
+          >
+            Dự án ủng hộ đạt mục tiêu thì người ủng hộ được yêu cầu chuyển tiền thẳng vào tài khoản của người tạo dự án.
+            Khi nghi gian lận, hãy tạm dừng yêu cầu thanh toán: Give ngừng nhắc thanh toán, ẩn thông tin chuyển khoản,
+            báo cho người ủng hộ đang chờ thanh toán và người tạo dự án, và trang dự án hiện ghi chú công khai. Lý do
+            nội bộ chỉ lưu vào nhật ký kiểm toán. Trong lúc tạm dừng không cam kết nào hết hạn; khi mở lại, hạn thanh
+            toán và ngày nhắc của các cam kết đang chờ được lùi thêm đúng thời gian đã tạm dừng. Tiền vẫn chuyển tới
+            được ghi nhận như thường. Đổi ghi chú của một lần tạm dừng chỉ đổi trang dự án; thông báo đã gửi giữ ghi chú
+            cũ.
+          </InfoTip>
+        </div>
       }
     >
       <AdminPaymentRequestsWorkbench workbench={workbench} filteredItems={filteredItems} filters={filters} />

@@ -699,11 +699,11 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     expect(container.querySelector("[data-demo-banner]")).not.toBeNull()
     expect(container.querySelector("[data-open-verification-card]")).not.toBeNull()
 
-    // Full 4-pillar technical breakdown is collapsed inside a native <details>
+    // Full technical breakdown is collapsed inside a native <details>
     const breakdownDetails = container.querySelector<HTMLDetailsElement>("[data-technical-breakdown]")!
     expect(breakdownDetails).not.toBeNull()
     expect(breakdownDetails.open).toBe(false)
-    expect(breakdownDetails.querySelector("summary")?.textContent).toContain("Xem chi tiết 4 lớp kiểm tra")
+    expect(breakdownDetails.querySelector("summary")?.textContent).toContain("Xem chi tiết các hạng mục kiểm tra")
     expect(breakdownDetails.querySelector("[data-overall-score]")?.textContent).toBe("84/100")
 
     // Inside breakdown: DOSafe verdicts, AI synthesis, 4 pillars, safe https link, blocked javascript: link
@@ -1182,5 +1182,88 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     expect(breakdownDetails.querySelector('a[href="//evil.example/phish"]')).toBeNull()
     expect(breakdownDetails.querySelector('a[href="/\\\\evil.example/phish"]')).toBeNull()
     expect(breakdownDetails.querySelector('a[href="/chien-dich/hoc-bong-2026"]')).not.toBeNull()
+  })
+
+  it("uses plain Vietnamese across bank selector, breakdown chrome, and status variants with zero DOSafe/DOS Claw/NAPAS/4 lớp jargon (DOS/Give#1128)", async () => {
+    const jargonRe = /DOSafe|DOS\s*Claw|\bNAPAS\b|4\s*lớp/i
+    const statuses: ScreeningReport["dosafe"]["status"][] = ["ok", "partial", "rate_limited", "unavailable", "skipped"]
+    let callCount = 0
+    const actionMock = vi.fn<PublicAiCheckAction>(async () => {
+      const status = statuses[callCount % statuses.length]
+      callCount += 1
+      return {
+        ok: true,
+        status: "completed",
+        report: makeInsufficientDataReport({
+          overallScore: 22,
+          riskLevel: "low",
+          dosafe: {
+            status,
+            verdicts:
+              status === "ok"
+                ? [
+                    {
+                      entityType: "phone",
+                      entityIdMasked: "090****45",
+                      riskScore: 10,
+                      riskLevel: "safe",
+                      flagged: false,
+                      categories: [],
+                      sources: ["Cộng đồng"],
+                      signals: [],
+                      clusterLinked: false,
+                    },
+                  ]
+                : [],
+          },
+          ai: {
+            status: callCount % 2 === 0 ? "skipped_no_key" : "timeout",
+            decree93Gaps: [],
+            recommendedChecksVi: [],
+          },
+          pillars: {
+            ...makeInsufficientDataReport().pillars,
+            phone: {
+              pillar: "phone",
+              labelVi: "Số điện thoại",
+              score: 10,
+              level: "low",
+              checked: true,
+              signals: [
+                {
+                  id: "phone-clean-signal",
+                  pillar: "phone",
+                  severity: "pass",
+                  titleVi: "Chưa ghi nhận cảnh báo lừa đảo",
+                  detailVi: "Chưa thấy báo cáo rủi ro trùng khớp.",
+                  source: "dosafe",
+                },
+              ],
+            },
+          },
+        }),
+        submittedAt: 6000 + callCount,
+      }
+    })
+
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: actionMock }))
+    })
+
+    // Trigger bare bank account input so the bank selector option renders
+    const smartTextarea = container.querySelector<HTMLTextAreaElement>("[data-smart-input]")!
+    setControlValue(smartTextarea, "12345678")
+    expect(container.querySelector("[data-smart-bank-picker]")?.textContent).toContain("47 ngân hàng Việt Nam")
+    expect(container.textContent).not.toMatch(jargonRe)
+
+    const submitBtn = container.querySelector<HTMLButtonElement>("[data-submit-check]")!
+    for (let i = 0; i < statuses.length; i += 1) {
+      await act(async () => {
+        submitBtn.form?.dispatchEvent(
+          new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
+        )
+      })
+      expect(container.textContent).not.toMatch(jargonRe)
+    }
   })
 })

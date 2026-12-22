@@ -200,7 +200,7 @@ function signalSourceLabelVi(source: RiskSignal["source"]): string {
     case "give_db":
       return "Dữ liệu Give"
     case "dosafe":
-      return "DOSafe"
+      return "Kiểm tra an toàn tự động"
     case "ai":
       return "Phân tích AI"
   }
@@ -239,43 +239,43 @@ function dosafeStatusCopy(report: ScreeningReport): { tone: BadgeTone; label: st
       return flaggedCount > 0
         ? {
             tone: "danger",
-            label: `Phát hiện ${flaggedCount} cảnh báo từ DOSafe`,
+            label: `Phát hiện ${flaggedCount} cảnh báo an toàn`,
             description:
-              "Hệ sinh thái chống lừa đảo DOSafe ghi nhận tín hiệu cảnh báo khớp với thực thể được kiểm tra. Hãy dừng lại xác minh kỹ trước khi chuyển tiền.",
+              "Hệ thống kiểm tra an toàn tự động ghi nhận tín hiệu cảnh báo khớp với thông tin được tra cứu. Hãy dừng lại xác minh kỹ trước khi chuyển tiền.",
           }
         : {
             tone: "neutral",
-            label: "Đã đối chiếu DOSafe · Chưa có cảnh báo",
+            label: "Đã đối chiếu an toàn · Chưa có cảnh báo",
             description:
-              "Các thực thể hợp lệ đã được đối chiếu qua DOSafe và hiện chưa ghi nhận báo cáo lừa đảo trùng khớp.",
+              "Các thông tin hợp lệ đã được đối chiếu qua dữ liệu cảnh báo an toàn và hiện chưa ghi nhận báo cáo lừa đảo trùng khớp.",
           }
     case "partial":
       return {
         tone: flaggedCount > 0 ? "danger" : "warning",
-        label: "Đối chiếu DOSafe một phần",
+        label: "Đối chiếu cảnh báo an toàn một phần",
         description:
-          "Một phần thực thể đã đối chiếu thành công qua DOSafe; một số thực thể còn lại tạm chưa phản hồi kịp thời.",
+          "Một phần thông tin đã đối chiếu thành công qua dữ liệu cảnh báo an toàn; một số mục còn lại tạm chưa phản hồi kịp thời.",
       }
     case "rate_limited":
       return {
         tone: "warning",
-        label: "DOSafe tạm giới hạn lưu lượng",
+        label: "Kênh đối chiếu cảnh báo tạm giới hạn lưu lượng",
         description:
-          "Kênh tra cứu DOSafe tạm quá tải lưu lượng; kết quả bên dưới vẫn tổng hợp từ bộ quy tắc Give và phân tích nội dung.",
+          "Kênh tra cứu cảnh báo an toàn tạm quá tải lưu lượng; kết quả bên dưới vẫn tổng hợp từ bộ quy tắc Give và phân tích nội dung.",
       }
     case "unavailable":
       return {
         tone: "warning",
-        label: "DOSafe tạm thời gián đoạn",
+        label: "Kênh đối chiếu cảnh báo tạm thời gián đoạn",
         description:
-          "Chưa thể kết nối tới DOSafe ở thời điểm này. Các quy tắc minh bạch Give và phân tích nội dung vẫn hoạt động bình thường.",
+          "Chưa thể kết nối tới kênh đối chiếu cảnh báo an toàn ở thời điểm này. Các quy tắc minh bạch Give và phân tích nội dung vẫn hoạt động bình thường.",
       }
     case "skipped":
       return {
         tone: "neutral",
-        label: "Không gọi DOSafe trực tiếp",
+        label: "Chưa cần đối chiếu cảnh báo trực tiếp",
         description:
-          "Lượt kiểm tra này chạy ở chế độ hồ sơ giả lập minh họa hoặc chưa có thực thể định danh (SĐT, số tài khoản kèm ngân hàng, liên kết) để đối chiếu DOSafe.",
+          "Lượt kiểm tra này chạy ở chế độ hồ sơ giả lập minh họa hoặc chưa có thông tin định danh (SĐT, số tài khoản kèm ngân hàng, liên kết) để đối chiếu cảnh báo an toàn.",
       }
   }
 }
@@ -298,14 +298,14 @@ function aiStatusCopy(report: ScreeningReport): { tone: BadgeTone; label: string
       return {
         tone: "neutral",
         label: "Phân tích AI chưa bật trên môi trường này",
-        note: "Hệ thống vẫn hoàn tất đánh giá 4 lớp bằng bộ quy tắc minh bạch Give và dữ liệu đối chiếu sẵn có.",
+        note: "Hệ thống vẫn hoàn tất đánh giá bằng bộ quy tắc minh bạch Give và dữ liệu đối chiếu sẵn có.",
       }
     case "timeout":
     case "error":
       return {
         tone: "warning",
         label: "Phân tích AI tạm thời không khả dụng",
-        note: "Kênh AI phản hồi chậm hoặc gián đoạn; điểm rủi ro vẫn được tính đầy đủ từ quy tắc Give và đối chiếu DOSafe.",
+        note: "Kênh AI phản hồi chậm hoặc gián đoạn; điểm rủi ro vẫn được tính đầy đủ từ quy tắc Give và đối chiếu cảnh báo an toàn.",
       }
   }
 }
@@ -338,6 +338,13 @@ export function isSafeEvidenceUrl(url: string | undefined): url is string {
   }
 }
 
+function formatPlainDisclaimerVi(raw: string | undefined): string {
+  const text = raw?.trim() || SCREENING_DISCLAIMER_VI
+  return text
+    .replace(/dữ liệu đối chiếu DOSafe/gi, "dữ liệu cảnh báo an toàn")
+    .replace(/\bDOSafe\b/gi, "hệ thống cảnh báo an toàn")
+}
+
 function formatViDate(iso: string | undefined): string | null {
   if (!iso) return null
   const date = new Date(iso)
@@ -362,7 +369,7 @@ function DosafeVerdictRow({ verdict }: { verdict: DosafeEntityVerdict }) {
           <Badge tone={badgeTone}>{badgeLabel}</Badge>
           {verdict.clusterLinked && <Badge tone="danger">Liên kết cụm cảnh báo</Badge>}
         </div>
-        <span className="text-sm font-semibold text-muted tabular-nums">DOSafe: {verdict.riskScore}/100</span>
+        <span className="text-sm font-semibold text-muted tabular-nums">Mức rủi ro: {verdict.riskScore}/100</span>
       </div>
 
       {isOrganization && (
@@ -459,7 +466,7 @@ function ExtractedImageSummaryPanel({
                     <span className="font-normal text-muted">
                       {" "}
                       · {acc.bankName}
-                      {acc.bankBin ? ` (BIN ${acc.bankBin})` : ""}
+                      {acc.bankBin ? ` (mã ${acc.bankBin})` : ""}
                     </span>
                   )}
                   {acc.accountHolderName && (
@@ -933,7 +940,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
                   aria-invalid={Boolean(fieldErrors?.bankBin)}
                   className={cn("field", FIELD_CONTROL_CLASS)}
                 >
-                  <option value="">Chọn ngân hàng (47 ngân hàng NAPAS)</option>
+                  <option value="">Chọn ngân hàng (47 ngân hàng Việt Nam)</option>
                   {SUPPORTED_CHECKER_BANKS.map((bank) => (
                     <option key={bank.bin} value={bank.bin}>
                       {bank.shortName} ({bank.code})
@@ -1409,7 +1416,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
             {/* Collapsed 4-Pillar Technical Breakdown & Raw Entity Verification Rows */}
             <details className="group rounded-md bg-surface p-4" data-technical-breakdown>
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-fg">
-                <span>Xem chi tiết 4 lớp kiểm tra</span>
+                <span>Xem chi tiết các hạng mục kiểm tra</span>
                 <span className="inline-flex items-center gap-2 text-sm text-muted tabular-nums">
                   <span data-overall-score>{report.overallScore}/100</span>
                   <ChevronDownIcon
@@ -1439,7 +1446,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
                 {dosafeCopy && (
                   <div className="min-w-0 space-y-3 rounded-md bg-raised p-4" data-dosafe-status={report.dosafe.status}>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-base font-semibold text-fg">Trạng thái đối chiếu hệ sinh thái DOSafe</h3>
+                      <h3 className="text-base font-semibold text-fg">Trạng thái đối chiếu cảnh báo an toàn</h3>
                       <Badge tone={dosafeCopy.tone}>{dosafeCopy.label}</Badge>
                     </div>
                     <p className="max-w-[68ch] text-sm text-muted">{dosafeCopy.description}</p>
@@ -1499,7 +1506,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
 
                 {/* 4 Pillar Breakdown Rows */}
                 <div className="min-w-0 space-y-3" data-pillars-breakdown>
-                  <h3 className="text-base font-semibold text-fg">Chi tiết 4 lớp kiểm tra</h3>
+                  <h3 className="text-base font-semibold text-fg">Chi tiết các hạng mục kiểm tra</h3>
 
                   <ul className="space-y-3">
                     {SCREENING_PILLARS.map((pillarKey) => {
@@ -1532,7 +1539,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
                           {pillar.signals.length === 0 ? (
                             <p className="text-sm text-muted">
                               {pillar.checked
-                                ? "Không phát hiện tín hiệu bất thường ở lớp kiểm tra này."
+                                ? "Không phát hiện tín hiệu bất thường ở hạng mục kiểm tra này."
                                 : "Chưa có dữ liệu thuộc nhóm này trong lượt kiểm tra."}
                             </p>
                           ) : (
@@ -1592,7 +1599,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
             Kết quả chỉ mang tính tham khảo — không lưu thông tin cá nhân hay ảnh bạn tải lên.
           </span>
           <InfoTip label="Xem đầy đủ lưu ý pháp lý và bảo vệ dữ liệu cá nhân">
-            <span className="block">{report?.disclaimerVi ?? SCREENING_DISCLAIMER_VI}</span>
+            <span className="block">{formatPlainDisclaimerVi(report?.disclaimerVi)}</span>
             <span className="mt-2 block text-muted">
               Bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP: Give không lưu trữ số điện thoại, số tài khoản hay
               nội dung bài viết bạn gửi vào cơ sở dữ liệu hoặc nhật ký máy chủ; các thực thể định danh luôn được che ẩn

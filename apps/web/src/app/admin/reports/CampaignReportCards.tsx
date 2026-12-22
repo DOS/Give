@@ -7,6 +7,7 @@ import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { Field } from "@/components/ui/Field"
+import { ChevronDownIcon } from "@/components/ui/icons"
 import { MachineId } from "@/components/ui/RefCode"
 import {
   formatReportAge,
@@ -261,81 +262,107 @@ export function UnresolvedCampaignCard({
 function SuspendForm({ campaign }: { campaign: ReportedCampaign }) {
   const alreadySuspended = campaign.status === "suspended"
   return (
-    <ActionForm
-      action={moderateCampaignReports.bind(null, campaign.id)}
-      confirm={
-        alreadySuspended
-          ? undefined
-          : "Tạm dừng chiến dịch này? Chiến dịch sẽ ẩn khỏi trang công khai ngay và các báo cáo đang mở được đánh dấu đã xử lý."
-      }
-      className="space-y-6"
-    >
-      <input type="hidden" name="action" value="suspend" />
-      <Field
-        htmlFor={`suspend-reason-${campaign.id}`}
-        label={
-          alreadySuspended
-            ? "Ghi chú chốt báo cáo theo trạng thái tạm dừng"
-            : "Lý do tạm dừng (người tổ chức thấy trên trang quản lý)"
-        }
+    <details className="group/suspend" data-report-action="suspend">
+      <summary
+        className={`inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold underline-offset-[0.2em] hover:underline [&::-webkit-details-marker]:hidden ${
+          alreadySuspended ? "text-fg hover:text-primary" : "text-danger"
+        }`}
       >
-        <textarea
-          id={`suspend-reason-${campaign.id}`}
-          name="reason"
-          rows={2}
-          required
-          maxLength={MODERATION_NOTE_MAX}
-          placeholder="Ví dụ: Chưa đối chiếu được giấy tờ xác nhận của đơn vị thụ hưởng."
-          className="field"
+        <ChevronDownIcon
+          width={20}
+          height={20}
+          className="shrink-0 -rotate-90 transition-transform duration-150 group-open/suspend:rotate-0 motion-reduce:transition-none"
         />
-      </Field>
-      <SubmitButton className={alreadySuspended ? "btn-secondary" : "btn-danger"}>
-        {alreadySuspended ? "Chốt theo trạng thái tạm dừng" : "Tạm dừng chiến dịch"}
-      </SubmitButton>
-    </ActionForm>
+        <span>{alreadySuspended ? "Chốt theo trạng thái tạm dừng" : "Tạm dừng chiến dịch"}</span>
+        <span className="sr-only">: {campaign.title}</span>
+      </summary>
+      <ActionForm
+        action={moderateCampaignReports.bind(null, campaign.id)}
+        confirm={
+          alreadySuspended
+            ? undefined
+            : "Tạm dừng chiến dịch này? Chiến dịch sẽ ẩn khỏi trang công khai ngay và các báo cáo đang mở được đánh dấu đã xử lý."
+        }
+        className="mt-4 space-y-6"
+      >
+        <input type="hidden" name="action" value="suspend" />
+        <Field
+          htmlFor={`suspend-reason-${campaign.id}`}
+          label={
+            alreadySuspended
+              ? "Ghi chú chốt báo cáo theo trạng thái tạm dừng"
+              : "Lý do tạm dừng (người tổ chức thấy trên trang quản lý)"
+          }
+        >
+          <textarea
+            id={`suspend-reason-${campaign.id}`}
+            name="reason"
+            rows={2}
+            required
+            maxLength={MODERATION_NOTE_MAX}
+            placeholder="Ví dụ: Chưa đối chiếu được giấy tờ xác nhận của đơn vị thụ hưởng."
+            className="field"
+          />
+        </Field>
+        <SubmitButton className={alreadySuspended ? "btn-secondary" : "btn-danger"}>
+          {alreadySuspended ? "Chốt theo trạng thái tạm dừng" : "Tạm dừng chiến dịch"}
+        </SubmitButton>
+      </ActionForm>
+    </details>
   )
 }
 
 function StopPaymentRequestsForm({ campaign }: { campaign: ReportedCampaign }) {
   const stopped = !!campaign.payments_stopped_at
   return (
-    <ActionForm
-      action={moderateCampaignReports.bind(null, campaign.id)}
-      confirm={
-        stopped
-          ? "Cập nhật ghi chú công khai của lần tạm dừng này và chốt các báo cáo đang mở?"
-          : "Tạm dừng yêu cầu thanh toán của dự án này? Người ủng hộ đang chờ thanh toán và người tạo dự án sẽ được báo, trang dự án hiện ghi chú công khai."
-      }
-      className="space-y-6"
-    >
-      <input type="hidden" name="action" value="stop_payment_requests" />
-      <Field htmlFor={`stop-reason-${campaign.id}`} label="Lý do tạm dừng (nội bộ, ghi vào nhật ký kiểm toán)">
-        <textarea
-          id={`stop-reason-${campaign.id}`}
-          name="reason"
-          rows={2}
-          required
-          maxLength={MODERATION_NOTE_MAX}
-          placeholder="Ví dụ: Có báo cáo gian lận, đang đối chiếu bằng chứng với người tạo dự án."
-          className="field"
+    <details className="group/stop-payments" data-report-action="stop_payment_requests">
+      <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-danger underline-offset-[0.2em] hover:underline [&::-webkit-details-marker]:hidden">
+        <ChevronDownIcon
+          width={20}
+          height={20}
+          className="shrink-0 -rotate-90 transition-transform duration-150 group-open/stop-payments:rotate-0 motion-reduce:transition-none"
         />
-      </Field>
-      <Field htmlFor={`stop-note-${campaign.id}`} label="Ghi chú công khai (người ủng hộ và trang dự án thấy)">
-        <textarea
-          id={`stop-note-${campaign.id}`}
-          name="public_note"
-          rows={2}
-          required
-          maxLength={STOP_PUBLIC_NOTE_MAX}
-          defaultValue={campaign.payments_stopped_note ?? ""}
-          placeholder="Ví dụ: Give đang xác minh dự án này. Đừng chuyển tiền cho tới khi có thông báo mới."
-          className="field"
-        />
-      </Field>
-      <SubmitButton className="btn-danger">
-        {stopped ? "Cập nhật tạm dừng thanh toán" : "Tạm dừng yêu cầu thanh toán"}
-      </SubmitButton>
-    </ActionForm>
+        <span>{stopped ? "Cập nhật tạm dừng thanh toán" : "Tạm dừng yêu cầu thanh toán"}</span>
+        <span className="sr-only">: {campaign.title}</span>
+      </summary>
+      <ActionForm
+        action={moderateCampaignReports.bind(null, campaign.id)}
+        confirm={
+          stopped
+            ? "Cập nhật ghi chú công khai của lần tạm dừng này và chốt các báo cáo đang mở?"
+            : "Tạm dừng yêu cầu thanh toán của dự án này? Người ủng hộ đang chờ thanh toán và người tạo dự án sẽ được báo, trang dự án hiện ghi chú công khai."
+        }
+        className="mt-4 space-y-6"
+      >
+        <input type="hidden" name="action" value="stop_payment_requests" />
+        <Field htmlFor={`stop-reason-${campaign.id}`} label="Lý do tạm dừng (nội bộ, ghi vào nhật ký kiểm toán)">
+          <textarea
+            id={`stop-reason-${campaign.id}`}
+            name="reason"
+            rows={2}
+            required
+            maxLength={MODERATION_NOTE_MAX}
+            placeholder="Ví dụ: Có báo cáo gian lận, đang đối chiếu bằng chứng với người tạo dự án."
+            className="field"
+          />
+        </Field>
+        <Field htmlFor={`stop-note-${campaign.id}`} label="Ghi chú công khai (người ủng hộ và trang dự án thấy)">
+          <textarea
+            id={`stop-note-${campaign.id}`}
+            name="public_note"
+            rows={2}
+            required
+            maxLength={STOP_PUBLIC_NOTE_MAX}
+            defaultValue={campaign.payments_stopped_note ?? ""}
+            placeholder="Ví dụ: Give đang xác minh dự án này. Đừng chuyển tiền cho tới khi có thông báo mới."
+            className="field"
+          />
+        </Field>
+        <SubmitButton className="btn-danger">
+          {stopped ? "Cập nhật tạm dừng thanh toán" : "Tạm dừng yêu cầu thanh toán"}
+        </SubmitButton>
+      </ActionForm>
+    </details>
   )
 }
 

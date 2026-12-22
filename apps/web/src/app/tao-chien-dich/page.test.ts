@@ -148,7 +148,7 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     expect(doc.querySelector("[data-launch-trust-note]")?.textContent).toContain("Give không giữ tiền")
     expect(doc.querySelector("[data-zero-custody-preview]")).toBeNull()
     expect(doc.querySelector("[data-bank-readiness-preview]")).toBeNull()
-    expect(doc.body.textContent).not.toMatch(/zero-custody/i)
+    expect(doc.body.textContent).not.toMatch(/zero-custody|DOSafe|DOS\s*Claw|\bNAPAS\b|4\s*lớp/i)
     expect(doc.body.textContent).not.toContain("Tài khoản định danh VA")
     expect(doc.body.textContent).not.toContain("47 ngân hàng NAPAS")
 
@@ -282,7 +282,8 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     expect(decree93Link?.className).not.toContain("btn-primary")
     const assistantLink = supportTools?.querySelector('a[href="/tro-ly"]')
     expect(assistantLink).not.toBeNull()
-    expect(assistantLink?.textContent).toContain("Trợ lý AI DOS Claw")
+    expect(assistantLink?.textContent).toContain("Trợ lý AI Give")
+    expect(doc.body.textContent).not.toMatch(/DOSafe|DOS\s*Claw|\bNAPAS\b|4\s*lớp/i)
     expect(assistantLink?.className).toContain("min-h-11")
     expect(assistantLink?.className).toContain("link")
     expect(assistantLink?.className).not.toContain("btn-primary")

@@ -1,6 +1,6 @@
 import { buildAiCheckerOgCardModel, OG_IMAGE_CONTENT_TYPE, OG_IMAGE_SIZE, renderBrandOgCard } from "@/lib/og-cards"
 
-export const alt = "Kiểm tra độ tin cậy chiến dịch thiện nguyện bằng AI & DOSafe · Give"
+export const alt = "Kiểm tra độ tin cậy chiến dịch thiện nguyện bằng AI tự động · Give"
 export const size = OG_IMAGE_SIZE
 export const contentType = OG_IMAGE_CONTENT_TYPE
 

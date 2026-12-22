@@ -12,6 +12,42 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v78 (2026-12-21)
+
+Changes on `dev` since Give v77 (`b2ad8fbe`), promoted to Production via
+`PR #1126` (`5e1ca34156f34d38c5ac6becc5e7223593635784`, Vercel
+`dpl_CKV6yfySywmSEpGcPfgm8zjCmacU`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v77 `dpl_G2umxfr8v8fcx9BSFwkTjb5wK7pK` /
+`bc9cc80c`) — pure app-layer & docs release delivering **branded scannable
+outgoing emails, plain-language demo/footer/organizer AI copy, and scannable
+4-eyes admin triage**, `0` new database migrations, `0` new required
+environment variables, `$0` Vercel AI Gateway spend, `7,316/7,316` Vitest tests
+across `613` files:
+
+- Give v77 P2 polish & Give v77 LIVE docs sync (`#1116` / `#1122`, `cfd94bc1`):
+  registers UX Waves 8A–8C in `plain-language-guard.test.ts`, tightens
+  survey/packing-slip polish, and syncs `CHANGELOG.md` and
+  `docs/Platform-Roadmap.md` to Give v77 LIVE.
+- Give v78A — branded scannable outgoing emails & Safe-Mode bank copy
+  (`#1117` / `#1124`, `2f19a5e1`): upgrades transactional and notification
+  templates to Give forest green (`#047857`), hidden inbox preheaders, and
+  tinted summary callout blocks, and wires runtime Safe-Mode bank copy into
+  onboarding emails and `/admin/emails` read-only previews.
+- Plain-language demo copy & `@container/card` organizer embed
+  (`#1118` / `#1123`, `c421550e`): removes vendor/fintech jargon from
+  `/trai-nghiem/[slug]` & `DemoShowcase.tsx` and upgrades the organizer embed
+  card to responsive container queries.
+- Plain-language sweep on `SiteFooter` and organizer AI assistants
+  (`#1119` / `#1121`, `19bb2913`): removes remaining vendor jargon from
+  `SiteFooter.tsx`, `sse-client.ts`, `CampaignPreflightAssistant.tsx`,
+  `CampaignUpdateAssistant.tsx`, `ClosingImpactAssistant.tsx`, and
+  `DisbursementEvidenceAiMasker.tsx`.
+- Scannable 4-eyes triage and collapsible disclosures on `/admin/statements`
+  and `/admin` (`#1120` / `#1125`, `321918fd`): keeps primary approve/import
+  actions visible while collapsing secondary/destructive actions and
+  `ReviewThreshold` editing into `<details>` disclosures, condenses empty
+  auxiliary sections, and preserves 100% of 4-eyes `own` guards and RBAC checks.
+
 ### Give v77 (2026-12-21)
 
 Changes on `dev` since Give v76 (`5441bb29`), promoted to Production via

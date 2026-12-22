@@ -8,6 +8,7 @@ import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Field } from "@/components/ui/Field"
 import { ChevronDownIcon, MessageIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { FilterNav, TabNav } from "@/components/ui/Tabs"
 import { requireSession } from "@/lib/auth/session"
 import {
@@ -35,7 +36,7 @@ import { MODERATION_ROLES } from "@/lib/evidence-moderation"
 import { formatDateTime } from "@/lib/format"
 import { dbAs } from "@/lib/supabase"
 
-import { AdminPage, AdminSection, Fact, Facts, ItemCard, ItemList } from "../../_components/ui"
+import { AdminPage, AdminSection, Fact, Facts, ItemActions, ItemCard, ItemList } from "../../_components/ui"
 import { moderateComment, resolveCommentReport } from "./actions"
 
 export const metadata: Metadata = { title: "Báo cáo bình luận", robots: { index: false } }
@@ -95,12 +96,19 @@ export default async function AdminCommentReportsPage({
     <AdminPage
       title="Báo cáo bình luận"
       intro={
-        <p>
-          Người dùng đã đăng nhập báo cáo bình luận vi phạm quy định cộng đồng. Bạn có thể ẩn bình luận (bình luận biến
-          khỏi trang công khai và mọi báo cáo đang mở của bình luận đó được chốt), bác bỏ báo cáo nếu không có vi phạm,
-          hoặc hiện lại bình luận đã ẩn. Nếu tác giả đã xóa bình luận, chỉ có thể bác bỏ để đóng báo cáo. Mọi quyết định
-          đều ghi vào nhật ký kiểm toán.
-        </p>
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1">
+            Xem xét bình luận bị báo cáo để bác bỏ báo cáo, ẩn bình luận vi phạm hoặc hiện lại bình luận đã ẩn.
+          </p>
+          <InfoTip
+            id="admin-comment-reports-rules-info"
+            label="Quy định kiểm duyệt bình luận và nhật ký kiểm toán"
+            className="mt-0.5 shrink-0"
+          >
+            Ẩn bình luận sẽ gỡ khỏi trang công khai và chốt toàn bộ báo cáo đang mở của bình luận đó. Nếu tác giả đã xóa
+            bình luận, chỉ có thể bác bỏ để đóng báo cáo. Mọi quyết định đều ghi vào nhật ký kiểm toán.
+          </InfoTip>
+        </div>
       }
     >
       <TabNav
@@ -266,7 +274,7 @@ function CommentReportCard({
       {!isDeleted && history.length > 0 && <CommentModerationHistory history={history} reportId={report.report_id} />}
 
       {isOpen ? (
-        <div className="space-y-4 border-t border-border pt-6">
+        <div className="space-y-4">
           {isDeleted && (
             <Callout tone="neutral">
               <p className="max-w-[68ch] text-sm">
@@ -283,51 +291,133 @@ function CommentReportCard({
               </p>
             </Callout>
           )}
-          <div className="max-w-[640px]">
-            <ActionForm action={resolveCommentReport.bind(null, report.report_id)} className="space-y-4" resetOnSuccess>
-              <Field
-                htmlFor={`comment-report-resolve-${report.report_id}`}
-                hintId={`comment-report-resolve-hint-${report.report_id}`}
-                label="Lý do xử lý (bắt buộc, lưu nhật ký kiểm toán)"
-                hint={`Tối đa ${COMMENT_MODERATION_REASON_MAX} ký tự.`}
+          {isDeleted ? (
+            <div className="max-w-160 border-t border-border pt-6">
+              <ActionForm
+                action={resolveCommentReport.bind(null, report.report_id)}
+                className="space-y-4"
+                resetOnSuccess
               >
-                <textarea
-                  id={`comment-report-resolve-${report.report_id}`}
-                  aria-describedby={`comment-report-resolve-hint-${report.report_id}`}
-                  name="reason"
-                  rows={2}
-                  required
-                  maxLength={COMMENT_MODERATION_REASON_MAX}
-                  placeholder={
-                    isDeleted
-                      ? "Ví dụ: Tác giả đã chủ động xóa bình luận vi phạm."
-                      : "Ví dụ: Bình luận chứa ngôn từ xúc phạm / Không phát hiện vi phạm."
-                  }
-                  className="field"
-                />
-              </Field>
-              <div className="flex flex-wrap gap-2">
-                {!isDeleted && (
-                  <SubmitButton name="action" value="hide" className={isHidden ? "btn-secondary" : "btn-danger"}>
-                    {isHidden ? "Chốt theo trạng thái đã ẩn" : "Ẩn bình luận"}
-                  </SubmitButton>
-                )}
+                <Field
+                  htmlFor={`comment-report-resolve-${report.report_id}`}
+                  hintId={`comment-report-resolve-hint-${report.report_id}`}
+                  label="Lý do bác bỏ (bắt buộc, lưu nhật ký kiểm toán)"
+                  hint={`Tối đa ${COMMENT_MODERATION_REASON_MAX} ký tự.`}
+                >
+                  <textarea
+                    id={`comment-report-resolve-${report.report_id}`}
+                    aria-describedby={`comment-report-resolve-hint-${report.report_id}`}
+                    name="reason"
+                    rows={2}
+                    required
+                    maxLength={COMMENT_MODERATION_REASON_MAX}
+                    placeholder="Ví dụ: Tác giả đã chủ động xóa bình luận vi phạm."
+                    className="field"
+                  />
+                </Field>
                 <SubmitButton name="action" value="dismiss" className="btn-secondary">
                   Bác bỏ báo cáo
                 </SubmitButton>
-              </div>
-            </ActionForm>
-          </div>
+              </ActionForm>
+            </div>
+          ) : (
+            <ItemActions>
+              <ActionForm
+                action={resolveCommentReport.bind(null, report.report_id)}
+                className="space-y-4"
+                resetOnSuccess
+              >
+                <Field
+                  htmlFor={`comment-report-resolve-${report.report_id}`}
+                  hintId={`comment-report-resolve-hint-${report.report_id}`}
+                  label="Lý do bác bỏ (bắt buộc, lưu nhật ký kiểm toán)"
+                  hint={`Tối đa ${COMMENT_MODERATION_REASON_MAX} ký tự.`}
+                >
+                  <textarea
+                    id={`comment-report-resolve-${report.report_id}`}
+                    aria-describedby={`comment-report-resolve-hint-${report.report_id}`}
+                    name="reason"
+                    rows={2}
+                    required
+                    maxLength={COMMENT_MODERATION_REASON_MAX}
+                    placeholder="Ví dụ: Không phát hiện vi phạm quy định cộng đồng."
+                    className="field"
+                  />
+                </Field>
+                <SubmitButton name="action" value="dismiss" className="btn-secondary">
+                  Bác bỏ báo cáo
+                </SubmitButton>
+              </ActionForm>
+
+              <details className="group/hide-comment" data-comment-report-action="hide">
+                <summary
+                  className={`inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold underline-offset-[0.2em] hover:underline [&::-webkit-details-marker]:hidden ${
+                    isHidden ? "text-fg hover:text-primary" : "text-danger"
+                  }`}
+                >
+                  <ChevronDownIcon
+                    width={20}
+                    height={20}
+                    className="shrink-0 -rotate-90 transition-transform duration-150 group-open/hide-comment:rotate-0 motion-reduce:transition-none"
+                  />
+                  <span>{isHidden ? "Chốt theo trạng thái đã ẩn" : "Ẩn bình luận"}</span>
+                  <span className="sr-only">: {report.campaign_title}</span>
+                </summary>
+                <ActionForm
+                  action={resolveCommentReport.bind(null, report.report_id)}
+                  confirm={
+                    isHidden ? undefined : "Ẩn bình luận này khỏi trang công khai và chốt toàn bộ báo cáo đang mở?"
+                  }
+                  className="mt-4 space-y-4"
+                  resetOnSuccess
+                >
+                  <Field
+                    htmlFor={`comment-report-hide-${report.report_id}`}
+                    hintId={`comment-report-hide-hint-${report.report_id}`}
+                    label={
+                      isHidden
+                        ? "Ghi chú chốt báo cáo theo trạng thái đã ẩn (bắt buộc)"
+                        : "Lý do ẩn bình luận (bắt buộc, lưu nhật ký kiểm toán)"
+                    }
+                    hint={`Tối đa ${COMMENT_MODERATION_REASON_MAX} ký tự.`}
+                  >
+                    <textarea
+                      id={`comment-report-hide-${report.report_id}`}
+                      aria-describedby={`comment-report-hide-hint-${report.report_id}`}
+                      name="reason"
+                      rows={2}
+                      required
+                      maxLength={COMMENT_MODERATION_REASON_MAX}
+                      placeholder="Ví dụ: Bình luận chứa ngôn từ xúc phạm hoặc liên kết lừa đảo."
+                      className="field"
+                    />
+                  </Field>
+                  <SubmitButton name="action" value="hide" className={isHidden ? "btn-secondary" : "btn-danger"}>
+                    {isHidden ? "Chốt theo trạng thái đã ẩn" : "Ẩn bình luận"}
+                  </SubmitButton>
+                </ActionForm>
+              </details>
+            </ItemActions>
+          )}
         </div>
       ) : (
         report.comment_id && (
           <div className="border-t border-border pt-6">
-            <details className="group">
-              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded text-sm font-medium text-fg hover:text-primary [&::-webkit-details-marker]:hidden">
+            <details className="group/toggle-comment" data-comment-report-action={isHidden ? "unhide" : "hide"}>
+              <summary
+                className={`inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold underline-offset-[0.2em] hover:underline [&::-webkit-details-marker]:hidden ${
+                  isHidden ? "text-fg hover:text-primary" : "text-danger"
+                }`}
+              >
+                <ChevronDownIcon
+                  width={20}
+                  height={20}
+                  className="shrink-0 -rotate-90 transition-transform duration-150 group-open/toggle-comment:rotate-0 motion-reduce:transition-none"
+                />
                 <span>{isHidden ? "Hiện lại bình luận" : "Ẩn bình luận"}</span>
-                <ChevronDownIcon width={16} height={16} className="shrink-0 group-open:rotate-180" />
+                <span className="sr-only">: {report.campaign_title}</span>
               </summary>
-              <div className="mt-4 max-w-[640px]">
+              <div className="mt-4 max-w-160">
                 <ActionForm
                   action={moderateComment.bind(null, report.comment_id)}
                   confirm={
@@ -379,12 +469,16 @@ function CommentModerationHistory({
   reportId: string
 }) {
   return (
-    <details className="group">
+    <details className="group/comment-history">
       <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded font-medium text-fg hover:text-primary [&::-webkit-details-marker]:hidden">
         <span className="tabular-nums">
           Lịch sử kiểm duyệt ({history.length})<span className="sr-only"> cho báo cáo {reportId}</span>
         </span>
-        <ChevronDownIcon width={20} height={20} className="shrink-0 group-open:rotate-180" />
+        <ChevronDownIcon
+          width={20}
+          height={20}
+          className="shrink-0 transition-transform duration-150 group-open/comment-history:rotate-180 motion-reduce:transition-none"
+        />
       </summary>
       <ol className="mt-2 divide-y divide-border border-t border-border">
         {history.map((entry) => {

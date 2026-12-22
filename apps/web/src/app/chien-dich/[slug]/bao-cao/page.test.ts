@@ -298,7 +298,7 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
       title: "Hồ sơ quyết toán: Xây trường Bản Mây",
       images: [
         {
-          url: `/chien-dich/${SLUG}/opengraph-image`,
+          url: `/chien-dich/${SLUG}/bao-cao/opengraph-image`,
           width: 1200,
           height: 630,
           alt: "Xây trường Bản Mây",
@@ -307,7 +307,7 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
     })
     expect(meta.twitter).toMatchObject({
       card: "summary_large_image",
-      images: [`/chien-dich/${SLUG}/opengraph-image`],
+      images: [`/chien-dich/${SLUG}/bao-cao/opengraph-image`],
     })
     expect((meta.openGraph as { url?: string } | undefined)?.url).toContain(`/chien-dich/${SLUG}/bao-cao`)
 

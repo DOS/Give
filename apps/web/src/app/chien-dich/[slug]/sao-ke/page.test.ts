@@ -139,7 +139,7 @@ describe("StatementPage export controls & print masthead (DOS/Give#336)", () => 
       url: `/chien-dich/${SLUG}/sao-ke`,
       images: [
         {
-          url: `/chien-dich/${SLUG}/opengraph-image`,
+          url: `/chien-dich/${SLUG}/sao-ke/opengraph-image`,
           width: 1200,
           height: 630,
           alt: "Xây trường Bản Mây",
@@ -148,7 +148,7 @@ describe("StatementPage export controls & print masthead (DOS/Give#336)", () => 
     })
     expect(meta.twitter).toMatchObject({
       card: "summary_large_image",
-      images: [`/chien-dich/${SLUG}/opengraph-image`],
+      images: [`/chien-dich/${SLUG}/sao-ke/opengraph-image`],
     })
   })
 

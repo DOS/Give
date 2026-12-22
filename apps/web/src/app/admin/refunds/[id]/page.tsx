@@ -6,6 +6,7 @@ import { StatusBadge } from "@/components/badges"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
+import { ChevronDownIcon } from "@/components/ui/icons"
 import { requireSession } from "@/lib/auth/session"
 import { getCampaignById, isPublicStatus, isStaff } from "@/lib/campaigns"
 import { formatDate, formatDateTime, formatVnd } from "@/lib/format"
@@ -158,108 +159,122 @@ function RefundForm({
     )
   }
   return (
-    <ActionForm
-      action={recordStaffRefund.bind(null, campaignId, tx.id)}
-      className="space-y-6 border-t border-border pt-6 [&>*]:max-w-160"
-      confirm={`Ghi khoản −${formatVnd(tx.amount)} là hoàn tiền cho lượt ủng hộ đã chọn? Giải trình sẽ công khai trên sao kê và không sửa được.`}
-    >
-      <div>
-        <label htmlFor={`${p}-refund`} className="label">
-          Hoàn tiền cho lượt ủng hộ
-        </label>
-        <select
-          id={`${p}-refund`}
-          name="refund_contribution_id"
-          className="field"
-          required
-          defaultValue=""
-          aria-describedby={`${p}-refund-hint`}
+    <div className="border-t border-border pt-6">
+      <details className="group/refund rounded-md border border-border bg-surface/50 p-4" data-refund-action="record">
+        <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-primary underline-offset-[0.2em] hover:underline [&::-webkit-details-marker]:hidden">
+          <ChevronDownIcon
+            width={20}
+            height={20}
+            className="shrink-0 -rotate-90 transition-transform duration-150 group-open/refund:rotate-0 motion-reduce:transition-none"
+          />
+          <span>Ghi khoản hoàn tiền ({options.length} lượt ủng hộ phù hợp)</span>
+          <span className="sr-only">: −{formatVnd(tx.amount)}</span>
+        </summary>
+        <ActionForm
+          action={recordStaffRefund.bind(null, campaignId, tx.id)}
+          className="mt-4 space-y-6 [&>*]:max-w-160"
+          confirm={`Ghi khoản −${formatVnd(tx.amount)} là hoàn tiền cho lượt ủng hộ đã chọn? Giải trình sẽ công khai trên sao kê và không sửa được.`}
         >
-          <option value="" disabled>
-            Chọn lượt ủng hộ
-          </option>
-          {options.map((x) => (
-            <option key={x.id} value={x.id}>
-              {refundOptionLabel(x, formatVnd)}
-            </option>
-          ))}
-        </select>
-        <p id={`${p}-refund-hint`} className="hint">
-          Đối chiếu mã ủng hộ với người tổ chức và chứng từ chuyển khoản. Chỉ hiện lượt còn hoàn được từ{" "}
-          {formatVnd(tx.amount)} trở lên. Lượt ủng hộ của chính bạn ({OWN_CONTRIBUTION_SCOPE}) không có trong danh sách.
-        </p>
-      </div>
-      <div>
-        <label htmlFor={`${p}-purpose`} className="label">
-          Mục đích (công khai)
-        </label>
-        <textarea
-          id={`${p}-purpose`}
-          name="purpose"
-          className="field"
-          rows={2}
-          required
-          maxLength={1000}
-          aria-describedby={`${p}-purpose-hint`}
-        />
-        <p id={`${p}-purpose-hint`} className="hint">
-          Ví dụ: Hoàn lại khoản ủng hộ theo yêu cầu của người ủng hộ.
-        </p>
-      </div>
-      <div>
-        <label htmlFor={`${p}-recipient`} className="label">
-          Người nhận (công khai)
-        </label>
-        <input
-          id={`${p}-recipient`}
-          name="recipient"
-          className="field"
-          maxLength={200}
-          aria-describedby={`${p}-recipient-hint`}
-        />
-        <p id={`${p}-recipient-hint`} className="hint">
-          Không bắt buộc. Khoản hoàn tiền cho người ủng hộ ẩn danh không hiện tên này.
-        </p>
-      </div>
-      <div className="grid gap-6 sm:grid-cols-3 [&>*]:min-w-0">
-        <div className="space-y-2 sm:col-span-2">
           <div>
-            <label htmlFor={`${p}-evidence`} className="label">
-              Ảnh chứng từ chuyển khoản
+            <label htmlFor={`${p}-refund`} className="label">
+              Hoàn tiền cho lượt ủng hộ
             </label>
-            <input
-              id={`${p}-evidence`}
-              name="evidence"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              multiple
-              aria-describedby={`${p}-evidence-hint`}
-              className={fileInputClass}
-            />
-            <p id={`${p}-evidence-hint`} className="hint">
-              Tối đa {MAX_EVIDENCE_FILES} ảnh JPEG, PNG hoặc WebP, tổng 4 MB mỗi lần. Thông tin vị trí và thiết bị trong
-              ảnh được xóa trước khi lưu.
+            <select
+              id={`${p}-refund`}
+              name="refund_contribution_id"
+              className="field"
+              required
+              defaultValue=""
+              aria-describedby={`${p}-refund-hint`}
+            >
+              <option value="" disabled>
+                Chọn lượt ủng hộ
+              </option>
+              {options.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {refundOptionLabel(x, formatVnd)}
+                </option>
+              ))}
+            </select>
+            <p id={`${p}-refund-hint`} className="hint">
+              Đối chiếu mã ủng hộ với người tổ chức và chứng từ chuyển khoản. Chỉ hiện lượt còn hoàn được từ{" "}
+              {formatVnd(tx.amount)} trở lên. Lượt ủng hộ của chính bạn ({OWN_CONTRIBUTION_SCOPE}) không có trong danh
+              sách.
             </p>
           </div>
-          <Callout>
-            Chứng từ của khoản hoàn tiền không được công khai: chỉ người tổ chức chiến dịch, bộ phận tài chính và quản
-            trị viên của Give xem được.
-          </Callout>
-        </div>
-        <div>
-          <label htmlFor={`${p}-kind`} className="label">
-            Loại chứng từ
-          </label>
-          <select id={`${p}-kind`} name="evidence_kind" className="field" defaultValue="receipt">
-            {Object.entries(EVIDENCE_KINDS).map(([value, kindLabel]) => (
-              <option key={value} value={value}>
-                {kindLabel}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-      <SubmitButton>Ghi là hoàn tiền</SubmitButton>
-    </ActionForm>
+          <div>
+            <label htmlFor={`${p}-purpose`} className="label">
+              Mục đích (công khai)
+            </label>
+            <textarea
+              id={`${p}-purpose`}
+              name="purpose"
+              className="field"
+              rows={2}
+              required
+              maxLength={1000}
+              aria-describedby={`${p}-purpose-hint`}
+            />
+            <p id={`${p}-purpose-hint`} className="hint">
+              Ví dụ: Hoàn lại khoản ủng hộ theo yêu cầu của người ủng hộ.
+            </p>
+          </div>
+          <div>
+            <label htmlFor={`${p}-recipient`} className="label">
+              Người nhận (công khai)
+            </label>
+            <input
+              id={`${p}-recipient`}
+              name="recipient"
+              className="field"
+              maxLength={200}
+              aria-describedby={`${p}-recipient-hint`}
+            />
+            <p id={`${p}-recipient-hint`} className="hint">
+              Không bắt buộc. Khoản hoàn tiền cho người ủng hộ ẩn danh không hiện tên này.
+            </p>
+          </div>
+          <div className="grid gap-6 sm:grid-cols-3 [&>*]:min-w-0">
+            <div className="space-y-2 sm:col-span-2">
+              <div>
+                <label htmlFor={`${p}-evidence`} className="label">
+                  Ảnh chứng từ chuyển khoản
+                </label>
+                <input
+                  id={`${p}-evidence`}
+                  name="evidence"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  aria-describedby={`${p}-evidence-hint`}
+                  className={fileInputClass}
+                />
+                <p id={`${p}-evidence-hint`} className="hint">
+                  Tối đa {MAX_EVIDENCE_FILES} ảnh JPEG, PNG hoặc WebP, tổng 4 MB mỗi lần. Thông tin vị trí và thiết bị
+                  trong ảnh được xóa trước khi lưu.
+                </p>
+              </div>
+              <Callout>
+                Chứng từ của khoản hoàn tiền không được công khai: chỉ người tổ chức chiến dịch, bộ phận tài chính và
+                quản trị viên của Give xem được.
+              </Callout>
+            </div>
+            <div>
+              <label htmlFor={`${p}-kind`} className="label">
+                Loại chứng từ
+              </label>
+              <select id={`${p}-kind`} name="evidence_kind" className="field" defaultValue="receipt">
+                {Object.entries(EVIDENCE_KINDS).map(([value, kindLabel]) => (
+                  <option key={value} value={value}>
+                    {kindLabel}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <SubmitButton>Ghi là hoàn tiền</SubmitButton>
+        </ActionForm>
+      </details>
+    </div>
   )
 }

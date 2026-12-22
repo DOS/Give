@@ -8,6 +8,7 @@ import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Field } from "@/components/ui/Field"
 import { ChevronDownIcon, HeartIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { FilterNav, TabNav } from "@/components/ui/Tabs"
 import { requireSession } from "@/lib/auth/session"
 import { isStaff } from "@/lib/campaigns"
@@ -28,7 +29,7 @@ import { MODERATION_ROLES } from "@/lib/evidence-moderation"
 import { formatDateTime, formatVnd } from "@/lib/format"
 import { dbAs } from "@/lib/supabase"
 
-import { AdminPage, AdminSection, Fact, Facts, ItemCard, ItemList } from "../../_components/ui"
+import { AdminPage, AdminSection, Fact, Facts, ItemActions, ItemCard, ItemList } from "../../_components/ui"
 import { moderateReportedWish } from "./actions"
 
 export const metadata: Metadata = { title: "Báo cáo lời chúc", robots: { index: false } }
@@ -65,11 +66,20 @@ export default async function AdminWishReportsPage({
     <AdminPage
       title="Báo cáo lời chúc"
       intro={
-        <p>
-          Người dùng đã đăng nhập báo cáo lời chúc không phù hợp trên Tường lời chúc. Ẩn lời chúc chỉ che nội dung lời
-          chúc khỏi trang công khai và chốt toàn bộ báo cáo đang mở của lời chúc đó; số tiền ủng hộ trên sao kê không
-          thay đổi. Nếu khôi phục một lời chúc vẫn còn báo cáo đang mở, hãy bấm Bác bỏ báo cáo để đóng hàng chờ.
-        </p>
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1">
+            Xem xét lời chúc bị báo cáo trên Tường lời chúc để bác bỏ báo cáo, ẩn lời chúc hoặc khôi phục hiển thị.
+          </p>
+          <InfoTip
+            id="admin-wish-reports-rules-info"
+            label="Quy định kiểm duyệt lời chúc và sao kê"
+            className="mt-0.5 shrink-0"
+          >
+            Ẩn lời chúc chỉ che nội dung lời chúc khỏi trang công khai và chốt toàn bộ báo cáo đang mở của lời chúc đó;
+            số tiền ủng hộ trên sao kê không thay đổi. Nếu khôi phục một lời chúc vẫn còn báo cáo đang mở, hãy bấm Bác
+            bỏ báo cáo để đóng hàng chờ.
+          </InfoTip>
+        </div>
       }
     >
       <TabNav
@@ -186,7 +196,7 @@ function WishReportCard({ report }: { report: ReportedWishRow }) {
       )}
 
       {isOpen ? (
-        <div className="space-y-4 border-t border-border pt-6">
+        <div className="space-y-4">
           {isHidden && (
             <Callout tone="warning">
               <p className="max-w-[68ch] text-sm">
@@ -195,7 +205,7 @@ function WishReportCard({ report }: { report: ReportedWishRow }) {
               </p>
             </Callout>
           )}
-          <div className="max-w-[640px]">
+          <ItemActions>
             <ActionForm
               action={moderateReportedWish.bind(null, report.contribution_id)}
               className="space-y-4"
@@ -213,14 +223,11 @@ function WishReportCard({ report }: { report: ReportedWishRow }) {
                   name="reason"
                   rows={2}
                   maxLength={WISH_REASON_MAX}
-                  placeholder="Ví dụ: Lời chúc vi phạm quy định cộng đồng / Không phát hiện vi phạm."
+                  placeholder="Ví dụ: Không phát hiện vi phạm quy định cộng đồng."
                   className="field"
                 />
               </Field>
               <div className="flex flex-wrap gap-2">
-                <SubmitButton name="action" value="hide" className={isHidden ? "btn-secondary" : "btn-danger"}>
-                  {isHidden ? "Xác nhận ẩn & chốt báo cáo" : "Ẩn lời chúc & chốt báo cáo"}
-                </SubmitButton>
                 <SubmitButton name="action" value="dismiss_reports" className="btn-secondary">
                   Bác bỏ báo cáo
                 </SubmitButton>
@@ -231,16 +238,71 @@ function WishReportCard({ report }: { report: ReportedWishRow }) {
                 )}
               </div>
             </ActionForm>
-          </div>
+
+            <details className="group/hide-wish" data-wish-report-action="hide">
+              <summary
+                className={`inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold underline-offset-[0.2em] hover:underline [&::-webkit-details-marker]:hidden ${
+                  isHidden ? "text-fg hover:text-primary" : "text-danger"
+                }`}
+              >
+                <ChevronDownIcon
+                  width={20}
+                  height={20}
+                  className="shrink-0 -rotate-90 transition-transform duration-150 group-open/hide-wish:rotate-0 motion-reduce:transition-none"
+                />
+                <span>{isHidden ? "Xác nhận ẩn & chốt báo cáo" : "Ẩn lời chúc & chốt báo cáo"}</span>
+                <span className="sr-only">: {report.campaign_title}</span>
+              </summary>
+              <ActionForm
+                action={moderateReportedWish.bind(null, report.contribution_id)}
+                confirm={
+                  isHidden
+                    ? undefined
+                    : "Ẩn lời chúc này khỏi trang công khai và chốt toàn bộ báo cáo đang mở? Số tiền ủng hộ trên sao kê không thay đổi."
+                }
+                className="mt-4 space-y-4"
+                resetOnSuccess
+              >
+                <Field
+                  htmlFor={`wish-report-hide-reason-${report.report_id}`}
+                  hintId={`wish-report-hide-reason-hint-${report.report_id}`}
+                  label="Lý do ẩn (không bắt buộc, lưu nhật ký kiểm toán)"
+                  hint={`Tối đa ${WISH_REASON_MAX} ký tự.`}
+                >
+                  <textarea
+                    id={`wish-report-hide-reason-${report.report_id}`}
+                    aria-describedby={`wish-report-hide-reason-hint-${report.report_id}`}
+                    name="reason"
+                    rows={2}
+                    maxLength={WISH_REASON_MAX}
+                    placeholder="Ví dụ: Lời chúc vi phạm quy định cộng đồng hoặc chứa quảng cáo rác."
+                    className="field"
+                  />
+                </Field>
+                <SubmitButton name="action" value="hide" className={isHidden ? "btn-secondary" : "btn-danger"}>
+                  {isHidden ? "Xác nhận ẩn & chốt báo cáo" : "Ẩn lời chúc & chốt báo cáo"}
+                </SubmitButton>
+              </ActionForm>
+            </details>
+          </ItemActions>
         </div>
       ) : (
         <div className="border-t border-border pt-6">
-          <details className="group">
-            <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded text-sm font-medium text-fg hover:text-primary [&::-webkit-details-marker]:hidden">
+          <details className="group/toggle-wish" data-wish-report-action={isHidden ? "restore" : "hide"}>
+            <summary
+              className={`inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold underline-offset-[0.2em] hover:underline [&::-webkit-details-marker]:hidden ${
+                isHidden ? "text-fg hover:text-primary" : "text-danger"
+              }`}
+            >
+              <ChevronDownIcon
+                width={20}
+                height={20}
+                className="shrink-0 -rotate-90 transition-transform duration-150 group-open/toggle-wish:rotate-0 motion-reduce:transition-none"
+              />
               <span>{isHidden ? "Khôi phục lời chúc" : "Ẩn lời chúc"}</span>
-              <ChevronDownIcon width={16} height={16} className="shrink-0 group-open:rotate-180" />
+              <span className="sr-only">: {report.campaign_title}</span>
             </summary>
-            <div className="mt-4 max-w-[640px]">
+            <div className="mt-4 max-w-160">
               <ActionForm
                 action={moderateReportedWish.bind(null, report.contribution_id)}
                 confirm={

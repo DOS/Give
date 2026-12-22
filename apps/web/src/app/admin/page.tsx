@@ -165,12 +165,12 @@ export default async function AdminReviewPage() {
                         </p>
                         <SubmitButton>Duyệt</SubmitButton>
                       </ActionForm>
-                      <details className="group" data-campaign-action="request_changes">
+                      <details className="group/request-changes" data-campaign-action="request_changes">
                         <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline [&::-webkit-details-marker]:hidden">
                           <ChevronDownIcon
                             width={20}
                             height={20}
-                            className="shrink-0 -rotate-90 transition-transform duration-150 group-open:rotate-0 motion-reduce:transition-none"
+                            className="shrink-0 -rotate-90 transition-transform duration-150 group-open/request-changes:rotate-0 motion-reduce:transition-none"
                           />
                           <span>Yêu cầu chỉnh sửa</span>
                           <span className="sr-only">: {campaign.title}</span>
@@ -478,7 +478,7 @@ function CompactEmptySection({ id, title, message }: { id: string; title: string
 function TriageStrip({ items, failedCount }: { items: readonly AdminTriageItem[]; failedCount: number }) {
   const totalPending = items.reduce((sum, item) => sum + item.count, 0)
   const itemClassName =
-    "flex min-h-11 items-center justify-between gap-3 rounded bg-surface px-3 py-2 transition-colors duration-150 hover:bg-border focus-visible:-outline-offset-2"
+    "flex min-h-11 items-center justify-between gap-3 rounded bg-surface px-3 py-2 transition-colors duration-150 hover:bg-border focus-visible:-outline-offset-2 motion-reduce:transition-none"
 
   return (
     <section aria-labelledby="triage" className="space-y-4 card p-4 sm:p-6">

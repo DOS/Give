@@ -100,7 +100,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const title = `${prefix}: ${dossier.title}`
   const description =
     "Hồ sơ minh bạch tài chính và quyết toán công khai theo tinh thần Nghị định 93/2021/NĐ-CP: tổng hợp thu chi VND, lịch sử đổi tài khoản nhận, phân bổ giải ngân và báo cáo tổng kết."
-  const ogImageUrl = `/chien-dich/${encodeURIComponent(dossier.slug)}/opengraph-image`
+  const ogImageUrl = `/chien-dich/${encodeURIComponent(dossier.slug)}/bao-cao/opengraph-image`
   return {
     title,
     description,
