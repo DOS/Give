@@ -277,11 +277,23 @@ describe("CsrImpactCertificatePage fail-closed security & gating (DOS/Give#902)"
 })
 
 describe("CsrImpactCertificatePage money honesty, QR verification & A4 print hygiene (DOS/Give#902)", () => {
-  it("sets robots noindex/nofollow metadata and ratio-neutral title for mixed-ratio CSR certificates", async () => {
+  it("sets robots noindex/nofollow metadata, explicit OpenGraph/Twitter OG images, and ratio-neutral title for mixed-ratio CSR certificates", async () => {
     const meta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
     expect(meta.title).toBe("Chứng nhận Tác động Tài trợ Đối ứng: Xây trường Bản Mây")
     expect(meta.robots).toEqual({ index: false, follow: false })
     expect(meta.alternates?.canonical).toBe(`/chien-dich/${SLUG}/doi-ung`)
+    expect(meta.openGraph?.images).toEqual([
+      {
+        url: `/chien-dich/${SLUG}/doi-ung/opengraph-image`,
+        width: 1200,
+        height: 630,
+        alt: "Xây trường Bản Mây",
+      },
+    ])
+    expect(meta.twitter).toMatchObject({
+      card: "summary_large_image",
+      images: [`/chien-dich/${SLUG}/doi-ung/opengraph-image`],
+    })
   })
 
   it("includes shared ratio (e.g. 1:1) in title and H1 when all rounds share one ratio", async () => {

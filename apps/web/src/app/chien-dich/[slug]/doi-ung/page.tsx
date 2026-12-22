@@ -338,13 +338,39 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     }
   }
 
+  const title = `${data.certificateHeading}: ${data.safeTitle}`
+  const description =
+    "Chứng nhận tác động tài trợ đối ứng doanh nghiệp công khai, tách bạch cam kết và thực chuyển đã đối soát sao kê ngân hàng trên Give.vn."
+  const ogImageUrl = `${data.certificatePath}/opengraph-image`
+
   return {
-    title: `${data.certificateHeading}: ${data.safeTitle}`,
-    description:
-      "Chứng nhận tác động tài trợ đối ứng doanh nghiệp công khai, tách bạch cam kết và thực chuyển đã đối soát sao kê ngân hàng trên Give.vn.",
+    title,
+    description,
     robots: { index: false, follow: false },
     alternates: {
       canonical: data.certificatePath,
+    },
+    openGraph: {
+      type: "article",
+      siteName: "Give",
+      locale: "vi_VN",
+      url: data.certificateQr.url,
+      title,
+      description,
+      images: [
+        {
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+          alt: data.safeTitle,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [ogImageUrl],
     },
   }
 }

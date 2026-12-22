@@ -10,6 +10,7 @@
 
 import type { ImageScanConfidence, ImageScanSourceKind } from "@/lib/ai-screening/image-scanner-types"
 import {
+  SCREENING_DISCLAIMER_VI,
   VN_BANK_BIN_TO_DOSAFE_CODE,
   type RiskLevel,
   type ScreeningDemoPreset,
@@ -176,6 +177,17 @@ export function formatRetryAfterVi(seconds: number): string {
   if (safe < 60) return `${safe} giây`
   const minutes = Math.ceil(safe / 60)
   return `${minutes} phút`
+}
+
+/**
+ * Formats an AI screening disclaimer in plain Vietnamese for public/organizer UI,
+ * falling back to `SCREENING_DISCLAIMER_VI` and replacing internal vendor jargon.
+ */
+export function formatPlainDisclaimerVi(raw: string | undefined): string {
+  const text = raw?.trim() || SCREENING_DISCLAIMER_VI
+  return text
+    .replace(/dữ liệu đối chiếu DOSafe/gi, "dữ liệu cảnh báo an toàn")
+    .replace(/\bDOSafe\b/gi, "hệ thống cảnh báo an toàn")
 }
 
 /* -------------------------------------------------------------------------- */
@@ -563,7 +575,7 @@ export interface AiCheckerFaqItem {
 
 export const AI_CHECKER_FAQS: readonly AiCheckerFaqItem[] = [
   {
-    id: "how-dosafe-ai-works",
+    id: "how-ai-checker-works",
     question: "Công cụ kiểm tra độ tin cậy bằng AI trên Give hoạt động như thế nào?",
     answer:
       "Hệ thống kết hợp nhiều bước kiểm tra tự động song song: (1) bộ quy tắc minh bạch Give (định dạng SĐT, số tài khoản, dấu hiệu dụ chuyển khoản ngoài nền tảng, khớp mục tiêu – mốc giải ngân), (2) đối chiếu dữ liệu công khai trên Give.vn, (3) tra cứu tín hiệu cảnh báo từ dữ liệu chống lừa đảo cộng đồng, và (4) tổng hợp phân tích ngữ cảnh theo Nghị định 93/2021/NĐ-CP bằng AI.",
