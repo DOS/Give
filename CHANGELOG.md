@@ -12,6 +12,42 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v80 (2026-12-22)
+
+Changes on `dev` since Give v79 (`d23efa9f`), promoted to Production via
+`PR #1150` (`066a9264fdaa694256e7dbc64e60daf08c587c6e`, Vercel
+`dpl_73njZQErEY7djSLvJTkAb81BMnMf`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v79 `dpl_Ac9U9ttjPiaaNLtB368Zz2kMNsiR` /
+`6e213afe`) — pure app-layer & docs release completing **100% (15/15) `/admin/*`
+UX modernization**, viral proof-sharing `ShareButtons`, 3 remaining OG images
+plus `proxy.ts` exemption, route `loading.tsx`/`error.tsx` boundaries, and
+`/chien-dich` JSON-LD, `0` new database migrations, `0` new required environment
+variables, `$0` Vercel AI Gateway spend, `7,379/7,379` Vitest tests across
+`624` files:
+
+- Give v80A — Give v79 P3 polish & Give v79 LIVE docs sync (`#1140` / `#1146`,
+  `6b675977`): adds v79A AST plain-language guard coverage, shared
+  `formatPlainDisclaimerVi`, `doi-ung` OG symmetry, `group/technical-breakdown`,
+  and syncs `CHANGELOG.md` and `docs/Platform-Roadmap.md` to Give v79 LIVE.
+- Give v80B — Admin Money-Reconciliation & Inbound Ops scannable 4-eyes triage
+  UX (`#1141` / `#1147`, `ef54e9d6`): upgrades `/admin/unmatched`,
+  `/admin/matches`, and `/admin/inbound` with scannable 4-eyes triage and
+  progressive disclosures while preserving all money-safety invariants.
+- Give v80C — Admin Governance, Compliance & RBAC scannable UX + `error.tsx`
+  (`#1142` / `#1145`, `9c888a59`): upgrades `/admin/compliance`, `/admin/audit`,
+  and `/admin/roles` with scannable filter/diff disclosures and fail-closed
+  error boundaries.
+- Give v80D — Admin AI Screening Workbench scannable triage UX (`#1143` /
+  `#1148`, `5873c7c6`): upgrades `/admin/ai-screening` with collapsible 4-pillar
+  diagnostics, DOSafe verdicts, AI audit & advanced lookup disclosures,
+  completing 100% (15/15) `/admin/*` UX modernization.
+- Give v80E — Viral proof-sharing `ShareButtons`, 3 OG images, `proxy.ts`
+  exemption, route `loading.tsx`/`error.tsx` & `/chien-dich` JSON-LD (`#1144` /
+  `#1149`, `ad83d1be`): adds `ShareButtons` and dynamic `1200×630` OG cards for
+  `/u/[handle]/report`, `/chien-dich/[slug]/cap-nhat`, and `/tao-chien-dich`,
+  exempts OG routes in `proxy.ts`, adds loading/error boundaries, and emits
+  `/chien-dich` structured JSON-LD.
+
 ### Give v79 (2026-12-22)
 
 Changes on `dev` since Give v78 (`321918fd`), promoted to Production via
@@ -38,14 +74,14 @@ variables, `$0` Vercel AI Gateway spend, `7,347/7,347` Vitest tests across
   moderation and evidence queues scannable while preserving 100% of 4-eyes and
   RBAC guards.
 - Give v79C — scannable 4-eyes triage UX on admin money-risk queues
-  (`#1130` / `#1133`, `96c8cff6`): upgrades `/admin/unmatched`,
+  (`#1130` / `#1133`, `96c8cff6`): upgrades `/admin/payment-requests`,
   `/admin/refunds`, `/admin/account-swaps`, and `/admin/own-transfers` with
   calm scannable triage and collapsible secondary disclosures while preserving
   all money-safety and 4-eyes invariants.
 - Give v79D — viral proof-sharing OG images & high-traffic route loading
   skeletons (`#1131` / `#1136`, `d23efa9f`): adds dynamic `1200×630` Open Graph
   proof cards for `/chien-dich/[slug]/sao-ke`, `/bao-cao`, `/doi-ung`, and
-  `/u/[handle]/report`, plus shimmer loading skeletons for high-traffic public
+  `/trai-nghiem/[slug]`, plus shimmer loading skeletons for high-traffic public
   routes.
 
 ### Give v78 (2026-12-21)

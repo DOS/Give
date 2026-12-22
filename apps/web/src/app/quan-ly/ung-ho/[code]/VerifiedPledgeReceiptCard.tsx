@@ -3,11 +3,17 @@
 import Link from "next/link"
 import { useSyncExternalStore } from "react"
 
+import { ShareButtons } from "@/components/ShareButtons"
 import { Badge } from "@/components/ui/Badge"
 import { Button } from "@/components/ui/Button"
 import { CheckBadgeIcon, PrinterIcon, ShieldIcon } from "@/components/ui/icons"
 import { RefCode } from "@/components/ui/RefCode"
 import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
+import {
+  buildPublicCampaignShareTarget,
+  RECEIPT_SHARE_DESCRIPTION,
+  RECEIPT_SHARE_HEADING,
+} from "@/lib/donation-receipt"
 import { isPledgeReceiptEligible, NON_PUBLIC_STATEMENT_NOTE, type PledgeReceiptModel } from "@/lib/pledge-receipt"
 import { SLUG_PATTERN } from "@/lib/slug"
 
@@ -72,6 +78,7 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
   }
 
   const safeStatement = resolveSafeStatementUrl(receipt.statementLink, browserOrigin)
+  const shareTarget = buildPublicCampaignShareTarget(receipt)
   const showDetailedMoneyBreakdown = receipt.hasRefundDisclosure || receipt.overpaymentBalanceUnavailable
 
   return (
@@ -261,6 +268,20 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
             </Link>
           )}
         </div>
+
+        {shareTarget && (
+          <div data-receipt-share="" className="mt-6 rounded-lg border border-border bg-surface p-4 print:hidden">
+            <h3 className="text-sm font-semibold text-fg">{RECEIPT_SHARE_HEADING}</h3>
+            <p className="mt-1 text-sm text-muted">{RECEIPT_SHARE_DESCRIPTION}</p>
+            <ShareButtons
+              path={shareTarget.path}
+              title={shareTarget.title}
+              origin={shareTarget.origin}
+              shareText={shareTarget.shareText}
+              className="mt-3"
+            />
+          </div>
+        )}
 
         <footer className="mt-6 border-t border-dashed border-border pt-4 text-sm text-muted print:mt-4 print:pt-3">
           <p className="max-w-[68ch]">

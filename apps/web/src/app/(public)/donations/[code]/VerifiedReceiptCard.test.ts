@@ -8,6 +8,7 @@ import {
   buildDonationReceiptModel,
   NON_PUBLIC_STATEMENT_NOTE,
   NON_TAX_INVOICE_DISCLAIMER,
+  RECEIPT_SHARE_HEADING,
   type DonationReceiptInput,
   type DonationReceiptModel,
 } from "@/lib/donation-receipt"
@@ -255,5 +256,102 @@ describe("VerifiedReceiptCard (DOS/Give#395)", () => {
 
     act(() => prodHydrated?.unmount())
     prodHost.remove()
+  })
+
+  it("renders a print:hidden viral share strip pointing only to /chien-dich/<slug> with zero PII (DOS/Give#1152)", async () => {
+    window.location.href = "https://give.vn/donations/GVABCDEFG"
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    })
+    const shareSpy = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "share", {
+      value: shareSpy,
+      configurable: true,
+    })
+
+    await act(async () => {
+      root.render(
+        createElement(VerifiedReceiptCard, {
+          receipt: makeReceipt({
+            donorName: "Nguyễn Minh",
+            receivedAmount: 250_000,
+            referenceCode: "GVABCDEFG",
+          }),
+        })
+      )
+    })
+
+    const strip = container.querySelector("[data-receipt-share]")!
+    expect(strip).not.toBeNull()
+    expect(strip.className).toContain("print:hidden")
+    expect(strip.querySelector("h3")?.textContent).toBe(RECEIPT_SHARE_HEADING)
+    expect(strip.querySelector("[data-share-buttons]")).not.toBeNull()
+
+    const fbLink = strip.querySelector<HTMLAnchorElement>('[data-share-action="facebook"]')!
+    expect(fbLink).not.toBeNull()
+    expect(fbLink.href).toBe(
+      `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent("https://give.vn/chien-dich/nuoi-em")}`
+    )
+    expect(fbLink.href).not.toContain("donations")
+    expect(fbLink.href).not.toContain("GVABCDEFG")
+    expect(fbLink.href).not.toContain("sao-ke")
+
+    await act(async () => {
+      strip.querySelector<HTMLButtonElement>('[data-share-action="copy"]')?.click()
+    })
+    expect(writeText).toHaveBeenCalledWith("https://give.vn/chien-dich/nuoi-em")
+
+    await act(async () => {
+      strip.querySelector<HTMLButtonElement>('[data-share-action="zalo"]')?.click()
+    })
+    const zaloPayload = writeText.mock.calls[1]?.[0] as string
+    expect(zaloPayload).toContain("Bữa trưa cho em")
+    expect(zaloPayload).toContain("https://give.vn/chien-dich/nuoi-em")
+    expect(zaloPayload).not.toContain("Nguyễn Minh")
+    expect(zaloPayload).not.toContain("250")
+    expect(zaloPayload).not.toContain("GVABCDEFG")
+    expect(zaloPayload).not.toContain("/donations")
+
+    await act(async () => {
+      strip.querySelector<HTMLButtonElement>('[data-share-action="share"]')?.click()
+    })
+    expect(shareSpy).toHaveBeenCalledTimes(1)
+    const shareArg = shareSpy.mock.calls[0]?.[0] as { title?: string; text?: string; url?: string }
+    expect(shareArg.url).toBe("https://give.vn/chien-dich/nuoi-em")
+    expect(shareArg.title).toBe("Bữa trưa cho em")
+    expect(shareArg.text).toContain("Bữa trưa cho em")
+    expect(`${shareArg.title} ${shareArg.text} ${shareArg.url}`).not.toContain("Nguyễn Minh")
+    expect(`${shareArg.title} ${shareArg.text} ${shareArg.url}`).not.toContain("250")
+    expect(`${shareArg.title} ${shareArg.text} ${shareArg.url}`).not.toContain("GVABCDEFG")
+    expect(`${shareArg.title} ${shareArg.text} ${shareArg.url}`).not.toContain("/donations")
+  })
+
+  it("suppresses the viral share strip completely when campaign is non-public (DOS/Give#1152)", async () => {
+    await act(async () => {
+      root.render(
+        createElement(VerifiedReceiptCard, {
+          receipt: makeReceipt({
+            campaign: { title: "Chiến dịch tạm dừng", slug: "tam-dung", status: "suspended", type: "give" },
+          }),
+        })
+      )
+    })
+
+    expect(container.querySelector("[data-receipt-share]")).toBeNull()
+    expect(container.querySelector("[data-share-buttons]")).toBeNull()
+    expect(container.textContent).not.toContain(RECEIPT_SHARE_HEADING)
+
+    await act(async () => {
+      root.render(
+        createElement(VerifiedReceiptCard, {
+          receipt: { ...makeReceipt(), isCampaignPublic: false },
+        })
+      )
+    })
+
+    expect(container.querySelector("[data-receipt-share]")).toBeNull()
+    expect(container.querySelector("[data-share-buttons]")).toBeNull()
   })
 })

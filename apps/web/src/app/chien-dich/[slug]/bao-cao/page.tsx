@@ -32,6 +32,7 @@ import { csvFilenameSlug } from "@/lib/csv"
 import { decree93DossierZipFilename } from "@/lib/decree-93-dossier-files"
 import { DECREE_93_PRIVACY_NOTICE, formatVndBigInt } from "@/lib/decree-93-report"
 import { formatVnd } from "@/lib/format"
+import { buildBreadcrumbListJsonLd, buildCampaignReportJsonLd, safeJsonLd } from "@/lib/jsonld"
 import { statementHref } from "@/lib/statement"
 import type { BreakdownTone } from "@/lib/statement-breakdown"
 import { loadPublicDecree93ReportData } from "@/server/decree-93-report/loader"
@@ -174,12 +175,40 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
       ? [{ label: "Chưa giải trình", value: unexplainedOutSummary, tone: "warning" as const }]
       : []),
   ]
+  const origin = siteOrigin()
+  const reportPath = campaignReportHref(dossier.slug)
+  const reportJsonLd = buildCampaignReportJsonLd({
+    origin,
+    slug: dossier.slug,
+    title: dossier.title,
+    documentTitle: dossier.documentTitle,
+    description:
+      "Hồ sơ minh bạch tài chính và quyết toán công khai theo tinh thần Nghị định 93/2021/NĐ-CP: tổng hợp thu chi VND, lịch sử đổi tài khoản nhận, phân bổ giải ngân và báo cáo tổng kết.",
+    organizer: dossier.organizer
+      ? {
+          displayName: dossier.organizer.displayName,
+          kind: dossier.organizer.kind,
+          handle: dossier.organizer.handle,
+        }
+      : null,
+    dateModified: dossier.lastStatementAt,
+  })
+  const breadcrumbJsonLd = buildBreadcrumbListJsonLd(origin, [
+    { name: "Trang chủ", path: "/" },
+    { name: "Khám phá", path: "/chien-dich" },
+    { name: dossier.title, path: links.campaignPath },
+    { name: dossier.documentTitle, path: reportPath },
+  ])
 
   return (
     <div
       className="decree93-report-root container-page pt-6 pb-16 sm:pt-8 lg:pb-24 print:pt-0 print:pb-0"
       data-campaign-dossier
     >
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(reportJsonLd) }} />
+      {breadcrumbJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
+      )}
       {/* Route-scoped A4 portrait print stylesheet (zero global CSS mutation). */}
       <style data-decree93-print-css>{printCss}</style>
 

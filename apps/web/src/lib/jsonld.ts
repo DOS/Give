@@ -1,6 +1,72 @@
+import { maskDecree13Text } from "@/components/campaign/PrintVerificationHeader"
+
 import type { OrganizerKind } from "./campaigns"
 import { GIVE_CONTACT_EMAIL } from "./contact"
 import { isNavigableOrganizerHandle, safeAvatarUrl } from "./organizer-handle"
+
+const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f]+/g
+
+/**
+ * Normalizes and Decree-13-masks user-supplied text for public Schema.org JSON-LD:
+ * strips ASCII control characters, collapses whitespace, and scrubs accidental
+ * emails, Vietnamese phone numbers, CMND/CCCD, and raw bank account numbers.
+ */
+function sanitizePublicJsonLdText(value: string | null | undefined): string {
+  if (typeof value !== "string") return ""
+  const collapsed = value.replace(CONTROL_CHARS_RE, " ").replace(/\s+/g, " ").trim()
+  if (!collapsed) return ""
+  return maskDecree13Text(collapsed).trim()
+}
+
+function resolveOrigin(origin: string | null | undefined): string {
+  const trimmed = origin?.trim()
+  if (!trimmed) return ""
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return ""
+    if (parsed.origin === "null") return ""
+    return normalizeOrigin(parsed.origin)
+  } catch {
+    return ""
+  }
+}
+
+function toJsonLdUrl(path: string, baseUrl: string): string {
+  const cleaned = path.replace(CONTROL_CHARS_RE, "").trim()
+  const normalizedPath = `/${cleaned.replace(/^\/+/, "")}`
+  return baseUrl ? `${baseUrl}${normalizedPath}` : normalizedPath
+}
+
+function validIsoDate(value: string | null | undefined): string | undefined {
+  const trimmed = value?.trim()
+  if (!trimmed) return undefined
+  return ISO_DATE_PATTERN.test(trimmed) && !Number.isNaN(Date.parse(trimmed)) ? trimmed : undefined
+}
+
+function buildGivePublisher(baseUrl: string) {
+  return {
+    "@type": "Organization" as const,
+    name: "Give",
+    ...(baseUrl ? { url: baseUrl } : {}),
+  }
+}
+
+export interface JsonLdOrganizerInput {
+  displayName: string
+  kind?: OrganizerKind
+  handle?: string | null
+}
+
+function buildPublicOrganizerEntity(organizer: JsonLdOrganizerInput | null | undefined, baseUrl: string) {
+  const safeName = sanitizePublicJsonLdText(organizer?.displayName)
+  if (!safeName) return undefined
+  const navigableHandle = organizer?.handle && isNavigableOrganizerHandle(organizer.handle) ? organizer.handle : null
+  return {
+    "@type": organizer?.kind === "organization" ? ("Organization" as const) : ("Person" as const),
+    name: safeName,
+    ...(navigableHandle ? { url: toJsonLdUrl(`/u/${encodeURIComponent(navigableHandle)}`, baseUrl) } : {}),
+  }
+}
 
 /**
  * Serializes a JSON-LD object safely for inline `<script type="application/ld+json">`
@@ -192,5 +258,308 @@ export function buildProfilePageJsonLd({
       ...(trimmedBio ? { description: trimmedBio } : {}),
       ...(safeImage ? { image: safeImage } : {}),
     },
+  }
+}
+
+export interface BreadcrumbJsonLdItem {
+  name: string
+  path: string
+}
+
+/**
+ * Reusable Schema.org `BreadcrumbList` JSON-LD builder.
+ * Masks every label via Decree-13 `maskDecree13Text` and drops empty entries.
+ */
+export function buildBreadcrumbListJsonLd(origin: string | undefined, items: readonly BreadcrumbJsonLdItem[]) {
+  const baseUrl = resolveOrigin(origin)
+  const validItems: { name: string; path: string }[] = []
+  for (const item of items) {
+    const safeName = sanitizePublicJsonLdText(item.name)
+    const trimmedPath = item.path.trim()
+    if (!safeName || !trimmedPath) continue
+    validItems.push({ name: safeName, path: trimmedPath })
+  }
+  if (validItems.length === 0) return null
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: validItems.map((item, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: item.name,
+      item: toJsonLdUrl(item.path, baseUrl),
+    })),
+  }
+}
+
+export interface DemoCollectionJsonLdInput {
+  origin?: string
+  campaigns: readonly {
+    slug: string
+    title: string
+  }[]
+}
+
+/**
+ * Schema.org `CollectionPage` + `ItemList` structured data for `/trai-nghiem`.
+ * Strictly zero-PII and Decree-13 masked.
+ */
+export function buildDemoCollectionJsonLd({ origin, campaigns }: DemoCollectionJsonLdInput) {
+  const baseUrl = resolveOrigin(origin)
+  const items = campaigns
+    .map((campaign) => ({
+      slug: campaign.slug.trim(),
+      title: sanitizePublicJsonLdText(campaign.title),
+    }))
+    .filter((campaign) => campaign.slug.length > 0 && campaign.title.length > 0)
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: "Trải nghiệm dự án mẫu · Give",
+    description:
+      "Trải nghiệm trực tiếp cơ chế minh bạch của Give với các chiến dịch từ thiện và dự án sáng tạo mẫu, sao kê công khai, chứng từ giải ngân và Hồ sơ Nghị định 93/2021.",
+    url: toJsonLdUrl("/trai-nghiem", baseUrl),
+    inLanguage: "vi",
+    mainEntity: {
+      "@type": "ItemList",
+      numberOfItems: items.length,
+      itemListElement: items.map((campaign, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        url: toJsonLdUrl(`/trai-nghiem/${encodeURIComponent(campaign.slug)}`, baseUrl),
+        name: campaign.title,
+      })),
+    },
+  }
+}
+
+export interface DemoCampaignJsonLdInput {
+  origin?: string
+  slug: string
+  title: string
+  summary?: string | null
+  organizerName?: string | null
+  organizerKind?: OrganizerKind
+  imageUrl?: string | null
+}
+
+/**
+ * Schema.org `WebPage` + `Project` structured data for `/trai-nghiem/[slug]`.
+ * Pure in-memory showcase metadata with Decree-13 masking and zero bank/donor PII.
+ */
+export function buildDemoCampaignJsonLd({
+  origin,
+  slug,
+  title,
+  summary,
+  organizerName,
+  organizerKind,
+  imageUrl,
+}: DemoCampaignJsonLdInput) {
+  const baseUrl = resolveOrigin(origin)
+  const canonicalPath = `/trai-nghiem/${encodeURIComponent(slug)}`
+  const canonicalUrl = toJsonLdUrl(canonicalPath, baseUrl)
+  const safeTitle = sanitizePublicJsonLdText(title) || "Dự án mẫu trên Give"
+  const safeSummary = sanitizePublicJsonLdText(summary)
+  const safeOrganizerName = sanitizePublicJsonLdText(organizerName)
+  const resolvedImage = resolvePublicImageUrl(imageUrl, baseUrl, `${canonicalPath}/opengraph-image`)
+  const organizerEntity = safeOrganizerName
+    ? {
+        "@type": organizerKind === "organization" ? ("Organization" as const) : ("Person" as const),
+        name: safeOrganizerName,
+      }
+    : undefined
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    name: safeTitle,
+    ...(safeSummary ? { description: safeSummary } : {}),
+    inLanguage: "vi",
+    image: resolvedImage,
+    url: canonicalUrl,
+    mainEntity: {
+      "@type": "Project",
+      name: safeTitle,
+      ...(safeSummary ? { description: safeSummary } : {}),
+      image: resolvedImage,
+      url: canonicalUrl,
+      ...(organizerEntity ? { organizer: organizerEntity } : {}),
+    },
+  }
+}
+
+export interface StatementDatasetJsonLdInput {
+  origin?: string
+  slug: string
+  title: string
+  description?: string | null
+  organizer?: JsonLdOrganizerInput | null
+  dateModified?: string | null
+  exportPath?: string | null
+}
+
+/**
+ * Schema.org `Dataset` structured data for `/chien-dich/[slug]/sao-ke`.
+ * Describes the public bank statement ledger strictly without donor PII or bank account numbers.
+ */
+export function buildStatementDatasetJsonLd({
+  origin,
+  slug,
+  title,
+  description,
+  organizer,
+  dateModified,
+  exportPath,
+}: StatementDatasetJsonLdInput) {
+  const baseUrl = resolveOrigin(origin)
+  const encodedSlug = encodeURIComponent(slug)
+  const campaignPath = `/chien-dich/${encodedSlug}`
+  const canonicalPath = `${campaignPath}/sao-ke`
+  const safeTitle = sanitizePublicJsonLdText(title) || "Chiến dịch trên Give"
+  const safeDescription =
+    sanitizePublicJsonLdText(description) ||
+    "Mọi khoản tiền vào và ra của tài khoản nhận, kèm giải trình chi của người tổ chức."
+  const creator = buildPublicOrganizerEntity(organizer, baseUrl)
+  const validModified = validIsoDate(dateModified)
+  const csvPath = exportPath?.trim() || `${canonicalPath}/export`
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "Dataset",
+    name: `Sao kê: ${safeTitle}`,
+    description: safeDescription,
+    url: toJsonLdUrl(canonicalPath, baseUrl),
+    inLanguage: "vi",
+    isAccessibleForFree: true,
+    ...(validModified ? { dateModified: validModified } : {}),
+    ...(creator ? { creator } : {}),
+    publisher: buildGivePublisher(baseUrl),
+    isPartOf: {
+      "@type": "WebPage",
+      name: safeTitle,
+      url: toJsonLdUrl(campaignPath, baseUrl),
+    },
+    distribution: [
+      {
+        "@type": "DataDownload",
+        encodingFormat: "text/csv",
+        contentUrl: toJsonLdUrl(csvPath, baseUrl),
+      },
+    ],
+  }
+}
+
+export interface CampaignReportJsonLdInput {
+  origin?: string
+  slug: string
+  title: string
+  documentTitle?: string | null
+  description?: string | null
+  organizer?: JsonLdOrganizerInput | null
+  datePublished?: string | null
+  dateModified?: string | null
+  imageUrl?: string | null
+}
+
+/**
+ * Schema.org `Report` structured data for `/chien-dich/[slug]/bao-cao`
+ * (Decree 93/2021 public transparency & closing dossier, zero PII).
+ */
+export function buildCampaignReportJsonLd({
+  origin,
+  slug,
+  title,
+  documentTitle,
+  description,
+  organizer,
+  datePublished,
+  dateModified,
+  imageUrl,
+}: CampaignReportJsonLdInput) {
+  const baseUrl = resolveOrigin(origin)
+  const encodedSlug = encodeURIComponent(slug)
+  const campaignPath = `/chien-dich/${encodedSlug}`
+  const canonicalPath = `${campaignPath}/bao-cao`
+  const safeTitle = sanitizePublicJsonLdText(title) || "Chiến dịch trên Give"
+  const safeDocTitle = sanitizePublicJsonLdText(documentTitle) || "Hồ sơ minh bạch"
+  const safeDescription =
+    sanitizePublicJsonLdText(description) ||
+    "Hồ sơ minh bạch tài chính và quyết toán công khai theo tinh thần Nghị định 93/2021/NĐ-CP."
+  const resolvedImage = resolvePublicImageUrl(imageUrl, baseUrl, `${canonicalPath}/opengraph-image`)
+  const author = buildPublicOrganizerEntity(organizer, baseUrl)
+  const validPublished = validIsoDate(datePublished)
+  const validModified = validIsoDate(dateModified)
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "Report",
+    name: `${safeDocTitle}: ${safeTitle}`,
+    description: safeDescription,
+    url: toJsonLdUrl(canonicalPath, baseUrl),
+    image: resolvedImage,
+    inLanguage: "vi",
+    ...(validPublished ? { datePublished: validPublished } : {}),
+    ...(validModified ? { dateModified: validModified } : {}),
+    ...(author ? { author } : {}),
+    publisher: buildGivePublisher(baseUrl),
+    about: {
+      "@type": "Project",
+      name: safeTitle,
+      url: toJsonLdUrl(campaignPath, baseUrl),
+    },
+  }
+}
+
+export interface OrganizerReportJsonLdInput {
+  origin?: string
+  handle: string
+  displayName: string
+  kind?: OrganizerKind
+  description?: string | null
+  dateModified?: string | null
+  imageUrl?: string | null
+}
+
+/**
+ * Schema.org `Report` structured data for `/u/[handle]/report`
+ * (organizer transparency portfolio dossier, Decree-13 masked, zero PII).
+ */
+export function buildOrganizerReportJsonLd({
+  origin,
+  handle,
+  displayName,
+  kind,
+  description,
+  dateModified,
+  imageUrl,
+}: OrganizerReportJsonLdInput) {
+  const baseUrl = resolveOrigin(origin)
+  const encodedHandle = encodeURIComponent(handle)
+  const profilePath = `/u/${encodedHandle}`
+  const canonicalPath = `${profilePath}/report`
+  const safeName = sanitizePublicJsonLdText(displayName) || `@${handle}`
+  const safeDescription = sanitizePublicJsonLdText(description)
+  const resolvedImage = resolvePublicImageUrl(imageUrl, baseUrl, `${canonicalPath}/opengraph-image`)
+  const validModified = validIsoDate(dateModified)
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "Report",
+    name: `Hồ sơ minh bạch: ${safeName}`,
+    ...(safeDescription ? { description: safeDescription } : {}),
+    url: toJsonLdUrl(canonicalPath, baseUrl),
+    image: resolvedImage,
+    inLanguage: "vi",
+    ...(validModified ? { dateModified: validModified } : {}),
+    about: {
+      "@type": kind === "organization" ? ("Organization" as const) : ("Person" as const),
+      name: safeName,
+      alternateName: `@${handle}`,
+      url: toJsonLdUrl(profilePath, baseUrl),
+    },
+    publisher: buildGivePublisher(baseUrl),
   }
 }

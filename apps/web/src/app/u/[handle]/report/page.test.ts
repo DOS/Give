@@ -317,9 +317,9 @@ describe("OrganizerReportPage rendering, print safety & fail-closed behavior (DO
     expect(headerUrlPara).not.toBeNull()
     expect(headerUrlPara?.textContent).toContain("https://give.vn/u/quy-ban-may")
 
-    // Prelaunch excluded, XSS escaped, zero PII.
+    // Prelaunch excluded, XSS escaped, zero PII (only non-executable JSON-LD scripts allowed).
     expect(html).not.toContain("Sắp ra mắt bí mật")
-    expect(doc.querySelector("script")).toBeNull()
+    expect(doc.querySelector('script:not([type="application/ld+json"])')).toBeNull()
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;")
     expect(html).not.toContain("Công ty TNHH Pháp Lý Bí Mật")
     expect(html).not.toContain("0909888777")
@@ -474,5 +474,54 @@ describe("OrganizerReportPage rendering, print safety & fail-closed behavior (DO
     const errorHtml = renderToStaticMarkup(OrganizerProfileErrorPage({ error: new Error("boom"), retry }))
     expect(errorHtml).toContain("Không tải được hồ sơ người tổ chức")
     expect(errorHtml).toContain("Thử lại")
+  })
+
+  it("emits safeJsonLd-escaped Report and BreadcrumbList JSON-LD with Decree-13 masking and zero private organizer PII (DOS/Give#1153)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    const html = renderToStaticMarkup(await OrganizerReportPage({ params: Promise.resolve({ handle: "quy-ban-may" }) }))
+    const doc = parseDoc(html)
+    const scripts = [...doc.querySelectorAll('script[type="application/ld+json"]')]
+    expect(scripts).toHaveLength(2)
+
+    const rawScripts = scripts.map((s) => s.textContent ?? "").join("\n")
+    expect(rawScripts).not.toContain("<script>")
+    expect(rawScripts).not.toContain("Công ty TNHH Pháp Lý Bí Mật")
+    expect(rawScripts).not.toContain("0909888777")
+    expect(rawScripts).not.toContain("secret@example.vn")
+    expect(rawScripts).not.toContain("11111111-1111-4111-8111-111111111111")
+
+    const payloads = scripts.map((s) => JSON.parse(s.textContent ?? "null") as Record<string, unknown>)
+    const report = payloads.find((p) => p["@type"] === "Report")
+    const breadcrumb = payloads.find((p) => p["@type"] === "BreadcrumbList")
+
+    expect(report).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "Report",
+      name: "Hồ sơ minh bạch: Quỹ Bản Mây",
+      url: "https://give.vn/u/quy-ban-may/report",
+      image: "https://give.vn/u/quy-ban-may/report/opengraph-image",
+      inLanguage: "vi",
+      about: {
+        "@type": "Organization",
+        name: "Quỹ Bản Mây",
+        alternateName: "@quy-ban-may",
+        url: "https://give.vn/u/quy-ban-may",
+      },
+      publisher: {
+        "@type": "Organization",
+        name: "Give",
+        url: "https://give.vn",
+      },
+    })
+    expect(breadcrumb).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Trang chủ", item: "https://give.vn/" },
+        { "@type": "ListItem", position: 2, name: "Tổ chức", item: "https://give.vn/to-chuc" },
+        { "@type": "ListItem", position: 3, name: "Quỹ Bản Mây", item: "https://give.vn/u/quy-ban-may" },
+        { "@type": "ListItem", position: 4, name: "Hồ sơ minh bạch", item: "https://give.vn/u/quy-ban-may/report" },
+      ],
+    })
   })
 })

@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { SAMPLE_PROJECT_COVERS } from "@/components/demo/SampleProjectCover"
 
@@ -463,5 +463,34 @@ describe("demo-campaign dataset & safety invariants (DOS/Give#520 & #536)", () =
     expect(backAfter.entries[0].refCode).toBe("GV-DEMO-901")
     expect(backAfter.entries[0].sponsorMatchVnd).toBe(0)
     expect(backAfter.overview.totalResourcesVnd).toBe(backInit.overview.totalResourcesVnd + 450_000)
+  })
+
+  it("uses date-independent frozen-snapshot labels so no sample shows a contradictory 'Còn N ngày' countdown after its end date (DOS/Give#1137)", () => {
+    vi.useFakeTimers()
+    try {
+      // Advance system clock well past every sample campaign's period end date (latest is 25/12/2026)
+      vi.setSystemTime(new Date("2027-06-01T00:00:00Z"))
+      const nowMs = Date.now()
+
+      for (const dataset of SAMPLE_CAMPAIGNS) {
+        const { slug, daysRemainingLabel, periodLabel } = dataset.overview
+        const endDateMatch = periodLabel.match(/(\d{2})\/(\d{2})\/(\d{4})\s*$/)
+        expect(endDateMatch, `${slug}:periodLabel`).not.toBeNull()
+        const endDateStr = `${endDateMatch![1]}/${endDateMatch![2]}/${endDateMatch![3]}`
+        const endMs = Date.UTC(Number(endDateMatch![3]), Number(endDateMatch![2]) - 1, Number(endDateMatch![1]))
+        expect(nowMs, `${slug}:clockAfterEnd`).toBeGreaterThan(endMs)
+
+        // Never claim relative remaining days ("Còn N ngày") that contradict a past period
+        expect(daysRemainingLabel, `${slug}:noRelativeCountdown`).not.toMatch(/còn\s+\d+\s+ngày/i)
+
+        if (slug === "anh-sang-hoc-duong") {
+          expect(daysRemainingLabel).toBe("Đã kết thúc")
+        } else {
+          expect(daysRemainingLabel, `${slug}:periodEndDate`).toBe(`Đến ${endDateStr}`)
+        }
+      }
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

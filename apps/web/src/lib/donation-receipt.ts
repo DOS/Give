@@ -26,6 +26,9 @@ export const NON_TAX_INVOICE_DISCLAIMER =
   "Đây là biên nhận đối soát minh bạch điện tử do Give ghi nhận theo sao kê tài khoản nhận của chiến dịch, không phải hóa đơn tài chính, hóa đơn giá trị gia tăng (VAT) hay chứng từ khấu trừ thuế. Give không giữ tiền và không thay mặt người tổ chức phát hành hóa đơn."
 export const VERIFIED_RECEIPT_FOOTER =
   "give.vn · Tiền vào thẳng tài khoản nhận của chiến dịch · Đối chiếu sao kê công khai"
+export const RECEIPT_SHARE_HEADING = "Lan tỏa chiến dịch cùng bạn bè"
+export const RECEIPT_SHARE_DESCRIPTION =
+  "Chỉ chia sẻ liên kết công khai của chiến dịch — không kèm tên hay số tiền của bạn."
 
 export type ReceiptViewerKind = "guest" | "donor"
 
@@ -49,6 +52,17 @@ export interface DonationReceiptOrganizer {
 export interface PublicStatementVerificationLink {
   path: string
   url: string
+}
+
+export interface PublicCampaignShareTarget {
+  /** Public campaign path strictly matching `/chien-dich/<valid-slug>` (never receipt URLs). */
+  path: string
+  /** Configured http(s) origin extracted from a verified `statementLink.url`, or undefined when relative/untrusted. */
+  origin: string | undefined
+  /** Public campaign title only (zero donor PII, zero amount). */
+  title: string
+  /** Plain-Vietnamese share copy referencing only the public campaign title (zero donor PII, zero amount). */
+  shareText: string
 }
 
 export interface DonationReceiptInput {
@@ -146,6 +160,54 @@ export function buildPublicStatementVerificationLink(
   return {
     path,
     url: safeOrigin ? `${safeOrigin}${path}` : path,
+  }
+}
+
+const STATEMENT_PATH_PREFIX = "/chien-dich/"
+const STATEMENT_PATH_SUFFIX = "/sao-ke"
+
+/**
+ * Derives a Decree 13-safe public campaign share target (`/chien-dich/<slug>`)
+ * from a verified receipt model's public metadata.
+ *
+ * Privacy Invariants:
+ * - Returns `null` unless `isCampaignPublic === true`, `campaignTitle` is
+ *   non-empty, and `statementLink.path` strictly matches
+ *   `/chien-dich/<valid-slug>/sao-ke`.
+ * - NEVER emits `/donations/[code]` or `/quan-ly/ung-ho/[code]` URLs.
+ * - Accepts only public campaign metadata so donor name, contact info,
+ *   reference code, and donation amount can never enter the share payload.
+ */
+export function buildPublicCampaignShareTarget(input: {
+  isCampaignPublic: boolean
+  campaignTitle: string | null | undefined
+  statementLink: PublicStatementVerificationLink | null | undefined
+}): PublicCampaignShareTarget | null {
+  if (input.isCampaignPublic !== true) return null
+
+  const title = input.campaignTitle?.trim() ?? ""
+  if (title.length === 0) return null
+
+  const link = input.statementLink
+  if (!link || typeof link.path !== "string") return null
+  if (!link.path.startsWith(STATEMENT_PATH_PREFIX) || !link.path.endsWith(STATEMENT_PATH_SUFFIX)) return null
+
+  const slug = link.path.slice(STATEMENT_PATH_PREFIX.length, -STATEMENT_PATH_SUFFIX.length)
+  if (!isValidCampaignSlug(slug)) return null
+
+  let origin: string | undefined
+  if (typeof link.url === "string" && link.url !== link.path) {
+    const parsedOrigin = siteOrigin(link.url)
+    if (parsedOrigin && link.url === `${parsedOrigin}${link.path}`) {
+      origin = parsedOrigin
+    }
+  }
+
+  return {
+    path: `/chien-dich/${slug}`,
+    origin,
+    title,
+    shareText: `Mình vừa đồng hành cùng "${title}" trên Give — tiền vào thẳng tài khoản nhận, có sao kê công khai. Cùng lan tỏa nhé!`,
   }
 }
 

@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -45,6 +48,21 @@ afterEach(() => {
   vi.unstubAllGlobals()
   restorePolyfills()
 })
+
+async function waitForVerificationCardModal(): Promise<Element> {
+  const start = Date.now()
+  let modal = document.body.querySelector("[data-verification-card-modal]")
+  while (!modal) {
+    if (Date.now() - start > 5000) {
+      throw new Error("Timed out waiting for lazy VerificationCardModal chunk")
+    }
+    await act(async () => {
+      await new Promise((resolveFn) => setTimeout(resolveFn, 10))
+    })
+    modal = document.body.querySelector("[data-verification-card-modal]")
+  }
+  return modal
+}
 
 function setControlValue(el: HTMLTextAreaElement | HTMLInputElement | HTMLSelectElement, value: string) {
   const proto =
@@ -825,12 +843,13 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     expect(container.querySelector("[data-overall-score]")?.textContent).toBe("84/100")
 
     // Open VerificationCardModal and verify Decree 13 masked Zalo caption copy + PNG export button
+    expect(document.body.querySelector("[data-verification-card-modal]")).toBeNull()
     const openModalBtn = container.querySelector<HTMLButtonElement>("[data-open-verification-card]")!
-    act(() => {
+    await act(async () => {
       openModalBtn.click()
     })
 
-    const modal = document.body.querySelector("[data-verification-card-modal]")!
+    const modal = await waitForVerificationCardModal()
     expect(modal).not.toBeNull()
     expect(modal.textContent).toContain("SĐT & số tài khoản trên thẻ và bài đăng đã được tự động che theo Nghị định 13")
     expect(modal.querySelector("img[data-verification-card-preview]")).not.toBeNull()
@@ -1075,10 +1094,10 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     expect(container.querySelector<HTMLSelectElement>("[data-smart-bank-picker] select")?.value).toBe("")
 
     const openModalBtn = container.querySelector<HTMLButtonElement>("[data-open-verification-card]")!
-    act(() => {
+    await act(async () => {
       openModalBtn.click()
     })
-    const modal = document.body.querySelector("[data-verification-card-modal]")!
+    const modal = await waitForVerificationCardModal()
     const copyZaloBtn = modal.querySelector<HTMLButtonElement>("[data-copy-zalo-caption]")!
     await act(async () => {
       copyZaloBtn.click()
@@ -1270,5 +1289,23 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
       })
       expect(container.textContent).not.toMatch(jargonRe)
     }
+  })
+
+  it("lazy-loads VerificationCardModal via next/dynamic (ssr: false) and mounts only when opened (DOS/Give#1155)", () => {
+    const clientSrc = readFileSync(resolve(__dirname, "./AiCheckerClient.tsx"), "utf8")
+    expect(clientSrc).toContain('import dynamic from "next/dynamic"')
+    expect(clientSrc).toContain("ssr: false")
+    expect(clientSrc).not.toMatch(/^import\s+\{\s*VerificationCardModal\b/m)
+    expect(clientSrc).toContain('import("./VerificationCardModal")')
+
+    const noopAction = vi.fn<PublicAiCheckAction>(async () => ({
+      ok: true,
+      status: "ignored",
+      submittedAt: 1,
+    }))
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: noopAction }))
+    })
+    expect(document.body.querySelector("[data-verification-card-modal]")).toBeNull()
   })
 })

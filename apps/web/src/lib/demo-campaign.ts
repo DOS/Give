@@ -570,7 +570,7 @@ export const DEMO_CAMPAIGN: DemoCampaignDataset & {
     summary:
       "Xây dựng tuyến ống dẫn nước sạch đầu nguồn và bể lọc 20m³ cho 42 hộ dân vùng cao, đối ứng CSR 1:1 và công khai đầy đủ sao kê, hồ sơ Nghị định 93.",
     badgeHighlight: "CSR 1:1 đối ứng · Hồ sơ NĐ93",
-    daysRemainingLabel: "Còn 12 ngày",
+    daysRemainingLabel: "Đến 30/11/2026",
     hasSponsorMatch: true,
     hasDecree93Dossier: true,
     organizerName: "Quỹ Bản Mây",
@@ -861,7 +861,7 @@ const BUA_COM_CAMPAIGN: DemoCampaignDataset = {
     summary:
       "Tài trợ bữa trưa đủ đạm và sữa học đường trong 1 học kỳ cho 120 học sinh điểm trường vùng cao, sao kê tự động theo từng tuần chi bếp ăn.",
     badgeHighlight: "Sao kê tự động",
-    daysRemainingLabel: "Còn 18 ngày",
+    daysRemainingLabel: "Đến 20/12/2026",
     hasSponsorMatch: false,
     hasDecree93Dossier: true,
     organizerName: "Quỹ Trò Nghèo Vùng Cao",
@@ -1308,7 +1308,7 @@ const NHIP_CAU_CAMPAIGN: DemoCampaignDataset = {
     summary:
       "Xây mới cầu treo dân sinh dài 48m chịu tải an toàn giúp 280 hộ dân và học sinh qua suối mùa mưa lũ, có CSR 1:1 đối ứng và 3 mốc giải ngân nghiệm thu kỹ thuật.",
     badgeHighlight: "CSR 1:1 · 3 mốc giải ngân",
-    daysRemainingLabel: "Còn 9 ngày",
+    daysRemainingLabel: "Đến 15/12/2026",
     hasSponsorMatch: true,
     hasDecree93Dossier: true,
     organizerName: "Hội Cựu Sinh Viên Xây Cầu",
@@ -2250,7 +2250,7 @@ const KY_SU_CAMPAIGN: DemoCampaignDataset = {
     summary:
       "Bộ boardgame chiến thuật tái hiện hào khí Đông A với 120 lá bài vẽ tay và sách khảo cứu lịch sử; vượt 115% mục tiêu với 3 gói quà tri ân minh bạch tiến độ in ấn.",
     badgeHighlight: "3 gói quà tri ân",
-    daysRemainingLabel: "Còn 14 ngày",
+    daysRemainingLabel: "Đến 10/12/2026",
     hasSponsorMatch: false,
     hasDecree93Dossier: false,
     organizerName: "Nhóm Tác Giả Sử Ký Trẻ",
@@ -2744,7 +2744,7 @@ const LANG_GOM_CAMPAIGN: DemoCampaignDataset = {
     summary:
       "Ghi lại kỹ nghệ nặn gốm không bàn xoay và nung lộ thiên hàng trăm năm của nghệ nhân Chăm Bàu Trúc ở độ phân giải 4K, gồm 2 gói đồng hành bảo tồn di sản.",
     badgeHighlight: "2 gói đồng hành",
-    daysRemainingLabel: "Còn 21 ngày",
+    daysRemainingLabel: "Đến 25/12/2026",
     hasSponsorMatch: false,
     hasDecree93Dossier: false,
     organizerName: "Xưởng Phim Tài Liệu Độc Lập",

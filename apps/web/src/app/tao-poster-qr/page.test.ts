@@ -176,4 +176,18 @@ describe("VietQrPosterStudioPage (/tao-poster-qr, DOS/Give#586)", () => {
     expect(text).toContain("Mã VietQR chuẩn ngân hàng Việt Nam")
     expect(text).toContain("hỗ trợ 47 ngân hàng tại Việt Nam")
   })
+
+  it("wraps the hero badge cleanly on narrow mobile viewports without horizontal clipping (DOS/Give#1138)", () => {
+    const { doc } = renderPosterStudioPage()
+    const heroSection = [...doc.body.children].find((el) => el.tagName === "SECTION")
+    const heroBadge = [...(heroSection?.querySelectorAll("span") ?? [])].find((el) =>
+      el.textContent?.includes("Mã VietQR chuẩn ngân hàng Việt Nam · 100% trên trình duyệt")
+    )
+    expect(heroBadge).toBeDefined()
+    const badgeClasses = heroBadge!.className.split(/\s+/)
+    expect(badgeClasses).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-7", "max-w-full", "py-1", "whitespace-normal"])
+    )
+    expect(badgeClasses).not.toContain("whitespace-nowrap")
+  })
 })

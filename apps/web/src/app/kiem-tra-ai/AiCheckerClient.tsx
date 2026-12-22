@@ -1,5 +1,6 @@
 "use client"
 
+import dynamic from "next/dynamic"
 import Link from "next/link"
 import {
   useActionState,
@@ -80,7 +81,18 @@ import {
   type TrafficLightTone,
 } from "./checker-shared"
 import { extractImageFileFromClipboard, ImageScanFeedbackStrip, useImageScanner } from "./ImageDropzoneScanner"
-import { VerificationCardModal } from "./VerificationCardModal"
+import type { VerificationCardModalProps } from "./VerificationCardModal"
+
+const LazyVerificationCardModal = dynamic<VerificationCardModalProps>(
+  () => import("./VerificationCardModal").then((mod) => mod.VerificationCardModal),
+  { ssr: false }
+)
+
+const preloadVerificationCardModal = () => {
+  if (typeof window !== "undefined") {
+    void import("./VerificationCardModal")
+  }
+}
 
 export interface AiCheckerClientProps {
   action: PublicAiCheckAction
@@ -537,6 +549,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
     accountRawOrMasked?: string
     bankName?: string
   } | null>(null)
+  const [hasOpenedCardModal, setHasOpenedCardModal] = useState(false)
   const [cardModalOpen, setCardModalOpen] = useState(false)
 
   const formRef = useRef<HTMLFormElement | null>(null)
@@ -1342,7 +1355,12 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
                 <Button
                   type="button"
                   variant="secondary"
-                  onClick={() => setCardModalOpen(true)}
+                  onMouseEnter={preloadVerificationCardModal}
+                  onFocus={preloadVerificationCardModal}
+                  onClick={() => {
+                    setHasOpenedCardModal(true)
+                    setCardModalOpen(true)
+                  }}
                   className="min-h-11 max-sm:w-full"
                   data-open-verification-card
                 >
@@ -1616,8 +1634,14 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
         </div>
       </Callout>
 
-      {/* Browser-Local Shareable Verification Card Modal (Decree 13 Masked) */}
-      <VerificationCardModal open={cardModalOpen} onOpenChange={setCardModalOpen} cardInput={verificationCardInput} />
+      {/* Browser-Local Shareable Verification Card Modal (Decree 13 Masked, lazy-loaded on open) */}
+      {hasOpenedCardModal && (
+        <LazyVerificationCardModal
+          open={cardModalOpen}
+          onOpenChange={setCardModalOpen}
+          cardInput={verificationCardInput}
+        />
+      )}
     </div>
   )
 }

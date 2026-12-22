@@ -251,4 +251,47 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
     const multiMeta = await generateMetadata({ params: Promise.resolve({ slug: "nuoc-sach-ban-may" }) })
     expect(multiMeta.description).toContain("2 ngân hàng")
   })
+
+  it("emits safeJsonLd-escaped WebPage/Project and BreadcrumbList JSON-LD with zero bank BIN or donor PII (DOS/Give#1153)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    const { doc } = await renderDemoSlugPage("nuoc-sach-ban-may")
+    const scripts = [...doc.querySelectorAll('script[type="application/ld+json"]')]
+    expect(scripts).toHaveLength(2)
+
+    const payloads = scripts.map((s) => JSON.parse(s.textContent ?? "null") as Record<string, unknown>)
+    const webPage = payloads.find((p) => p["@type"] === "WebPage")
+    const breadcrumb = payloads.find((p) => p["@type"] === "BreadcrumbList")
+
+    expect(webPage).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      name: DEMO_CAMPAIGN.overview.title,
+      url: "https://give.vn/trai-nghiem/nuoc-sach-ban-may",
+      image: "https://give.vn/trai-nghiem/nuoc-sach-ban-may/opengraph-image",
+      inLanguage: "vi",
+      mainEntity: {
+        "@type": "Project",
+        name: DEMO_CAMPAIGN.overview.title,
+        url: "https://give.vn/trai-nghiem/nuoc-sach-ban-may",
+      },
+    })
+    expect(breadcrumb).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Trang chủ", item: "https://give.vn/" },
+        {
+          "@type": "ListItem",
+          position: 2,
+          name: DEMO_CAMPAIGN.overview.title,
+          item: "https://give.vn/trai-nghiem/nuoc-sach-ban-may",
+        },
+      ],
+    })
+
+    const rawJsonLd = scripts.map((s) => s.textContent ?? "").join("\n")
+    expect(rawJsonLd).not.toContain("<script")
+    expect(rawJsonLd).not.toMatch(/\b9704\d{2}\b/)
+    expect(rawJsonLd).not.toContain("000201")
+  })
 })

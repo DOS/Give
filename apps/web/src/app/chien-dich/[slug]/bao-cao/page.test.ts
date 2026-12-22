@@ -1272,4 +1272,70 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
     expect(loadingHtml).toContain('aria-busy="true"')
     expect(loadingHtml).toContain("motion-reduce:animate-none")
   })
+
+  it("emits safeJsonLd-escaped Report and BreadcrumbList JSON-LD with Decree-13 masking and zero PII (DOS/Give#1153)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    const prevHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return {
+          data: {
+            ...campaignFixture("closed"),
+            title: 'Xây trường 0912345678 </script><script>alert("xss")</script>',
+          },
+        }
+      }
+      return prevHandler(call)
+    }
+
+    const html = renderToStaticMarkup(await CampaignReportPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+    const scripts = [...doc.querySelectorAll('script[type="application/ld+json"]')]
+    expect(scripts).toHaveLength(2)
+
+    const rawScripts = scripts.map((s) => s.textContent ?? "").join("\n")
+    expect(rawScripts).not.toContain("<script>")
+    expect(rawScripts).not.toContain("0912345678")
+
+    const payloads = scripts.map((s) => JSON.parse(s.textContent ?? "null") as Record<string, unknown>)
+    const report = payloads.find((p) => p["@type"] === "Report")
+    const breadcrumb = payloads.find((p) => p["@type"] === "BreadcrumbList")
+
+    expect(report).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "Report",
+      url: `https://give.vn/chien-dich/${SLUG}/bao-cao`,
+      image: `https://give.vn/chien-dich/${SLUG}/bao-cao/opengraph-image`,
+      inLanguage: "vi",
+      about: {
+        "@type": "Project",
+        name: 'Xây trường ••••678 </script><script>alert("xss")</script>',
+        url: `https://give.vn/chien-dich/${SLUG}`,
+      },
+      publisher: {
+        "@type": "Organization",
+        name: "Give",
+        url: "https://give.vn",
+      },
+    })
+    expect(breadcrumb).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Trang chủ", item: "https://give.vn/" },
+        { "@type": "ListItem", position: 2, name: "Khám phá", item: "https://give.vn/chien-dich" },
+        {
+          "@type": "ListItem",
+          position: 3,
+          name: 'Xây trường ••••678 </script><script>alert("xss")</script>',
+          item: `https://give.vn/chien-dich/${SLUG}`,
+        },
+        expect.objectContaining({
+          "@type": "ListItem",
+          position: 4,
+          item: `https://give.vn/chien-dich/${SLUG}/bao-cao`,
+        }),
+      ],
+    })
+  })
 })
