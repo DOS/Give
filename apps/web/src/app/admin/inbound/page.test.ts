@@ -214,12 +214,36 @@ describe("AdminInboundPage (/admin/inbound, DOS/Give#467)", () => {
 
     // Finance-only DOES see KPI strip, aging badges, export link, and preserved retry/dismiss actions
     expect(doc.querySelector('a[href="/admin/inbound/export"]')).not.toBeNull()
+    expect(doc.querySelector("#admin-inbound-rules-info")).not.toBeNull()
     expect(html).toContain("****8888")
     expect(html).toContain("phần 2/5 của file")
     expect(html).toContain("Dừng 1 ngày")
-    expect(doc.querySelector(`textarea#note-${EVENT_1}[name="note"]`)).not.toBeNull()
+    expect(doc.querySelector(`textarea#note-${EVENT_1}[name="note"][required]`)).not.toBeNull()
     expect(html).toContain("Gửi lại")
     expect(html).toContain("Bỏ qua")
+
+    // v80B: named collapsible filter drawer and per-card retry/dismiss disclosures
+    const filtersDetails = doc.querySelector("details[data-inbound-filters]")
+    expect(filtersDetails?.hasAttribute("open")).toBe(false)
+    expect(filtersDetails?.getAttribute("class")).toContain("group/filters")
+    expect(filtersDetails?.querySelector("summary svg")?.getAttribute("class")).toContain(
+      "motion-reduce:transition-none"
+    )
+
+    const retryDetails = doc.querySelectorAll('details[data-inbound-action="retry"]')
+    const dismissDetails = doc.querySelectorAll('details[data-inbound-action="dismiss"]')
+    expect(retryDetails).toHaveLength(2)
+    expect(dismissDetails).toHaveLength(2)
+    expect(retryDetails[0]?.hasAttribute("open")).toBe(false)
+    expect(retryDetails[0]?.getAttribute("class")).toContain("group/retry")
+    expect(retryDetails[0]?.querySelector("summary svg")?.getAttribute("class")).toContain(
+      "motion-reduce:transition-none"
+    )
+    expect(dismissDetails[0]?.hasAttribute("open")).toBe(false)
+    expect(dismissDetails[0]?.getAttribute("class")).toContain("group/dismiss")
+    expect(dismissDetails[0]?.querySelector("summary svg")?.getAttribute("class")).toContain(
+      "motion-reduce:transition-none"
+    )
   })
 
   it("renders admin-only AuditTrail and /admin/emails cross-link for admin staff and preserves filters on export link", async () => {
@@ -230,6 +254,7 @@ describe("AdminInboundPage (/admin/inbound, DOS/Give#467)", () => {
     expect(state.calls.some((c) => c.target === "rpc:list_admins")).toBe(true)
     expect(doc.querySelector('a[href="/admin/emails"]')).not.toBeNull()
     expect(doc.querySelector('a[href="/admin/inbound/export?channel=statement_import&error=timeout"]')).not.toBeNull()
+    expect(doc.querySelector("details[data-inbound-filters]")?.hasAttribute("open")).toBe(true)
     expect(html).toContain("Nhật ký kiểm toán")
     expect(html).toContain("Tải nhầm file thử")
     expect(html).toContain("superadmin@dos.me")
@@ -309,7 +334,14 @@ describe("AdminInboundPage (/admin/inbound, DOS/Give#467)", () => {
     expect(html).toContain("3 lần ghi nhận")
     expect(html).toContain("tx-ambig-42")
     expect(html).toContain("Số giao dịch trùng khả dĩ: 2")
-    expect(doc.querySelector(`textarea#reconcile-alert-note-${ALERT_1}[name="note"]`)).not.toBeNull()
+    expect(doc.querySelector(`textarea#reconcile-alert-note-${ALERT_1}[name="note"][required]`)).not.toBeNull()
+    const alertDismissDetails = doc.querySelectorAll('details[data-reconcile-alert-action="dismiss"]')
+    expect(alertDismissDetails).toHaveLength(2)
+    expect(alertDismissDetails[0]?.hasAttribute("open")).toBe(false)
+    expect(alertDismissDetails[0]?.getAttribute("class")).toContain("group/dismiss-alert")
+    expect(alertDismissDetails[0]?.querySelector("summary svg")?.getAttribute("class")).toContain(
+      "motion-reduce:transition-none"
+    )
     expect(html).toContain("Đánh dấu đã xử lý")
     expect(html).toContain("Đánh dấu đã xử lý cảnh báo đối soát Tingee")
     expect(html).toContain("Đã hoàn tiền thẻ ngoài hệ thống")

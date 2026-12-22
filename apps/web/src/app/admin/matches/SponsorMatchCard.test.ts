@@ -121,9 +121,21 @@ describe("admin SponsorMatchCard (DOS/Give#956)", () => {
       { value: "cancelled", label: "Hủy đợt" },
     ])
 
-    // Reconcile form & remaining 0 ₫ remain intact
+    // Reconcile form & remaining 0 ₫ remain intact inside named collapsed disclosures (v80B)
     expect(html).toContain("Đối soát chuyển khoản ngân hàng từ nhà tài trợ")
     expect(html).toContain("0 ₫")
+    for (const [action, group] of [
+      ["status", "group/status-match"],
+      ["edit", "group/edit-match"],
+      ["reconcile", "group/reconcile-match"],
+    ] as const) {
+      const details = doc.querySelector(`details[data-match-action="${action}"]`)
+      expect(details).not.toBeNull()
+      expect(details?.hasAttribute("open")).toBe(false)
+      expect(details?.getAttribute("class")).toContain(group)
+      expect(details?.querySelector("summary svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
+    }
+    expect(doc.querySelectorAll('input[type="hidden"][name="campaign_slug"]')).toHaveLength(3)
   })
 
   it("preserves four-eyes guard on exhausted active rounds owned by the viewing finance staff", () => {

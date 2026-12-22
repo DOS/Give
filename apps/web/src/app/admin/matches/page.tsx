@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation"
 
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { DownloadIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import {
   adminMatchesExportFilename,
   adminMatchesExportHref,
@@ -91,12 +92,21 @@ export default async function AdminMatchesPage({
         </>
       }
       intro={
-        <p>
-          Cấu hình cam kết tài trợ đối ứng 1:1 từ doanh nghiệp/nhà tài trợ cho chiến dịch từ thiện và đối soát bằng giao
-          dịch tiền vào thực tế trên sao kê ngân hàng. Khi còn mở, hệ thống theo dõi hạn mức và số tiền cộng đồng đủ
-          điều kiện; chỉ sau khi tài chính đối soát đúng khoản chuyển khoản thực tế trên sao kê, số tiền thực nhận mới
-          được xác nhận hoàn tất và ghi vào nhật ký kiểm toán.
-        </p>
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1">
+            Cấu hình đợt tài trợ đối ứng 1:1 từ nhà tài trợ và đối soát số tiền thực nhận trên sao kê ngân hàng.
+          </p>
+          <InfoTip
+            id="admin-matches-rules-info"
+            label="Quy định tài trợ đối ứng 1:1, đối soát sao kê và nhật ký kiểm toán"
+            className="mt-0.5 shrink-0"
+          >
+            Cấu hình cam kết tài trợ đối ứng 1:1 từ doanh nghiệp/nhà tài trợ cho chiến dịch từ thiện và đối soát bằng
+            giao dịch tiền vào thực tế trên sao kê ngân hàng. Khi còn mở, hệ thống theo dõi hạn mức và số tiền cộng đồng
+            đủ điều kiện; chỉ sau khi tài chính đối soát đúng khoản chuyển khoản thực tế trên sao kê, số tiền thực nhận
+            mới được xác nhận hoàn tất và ghi vào nhật ký kiểm toán.
+          </InfoTip>
+        </div>
       }
     >
       <AdminMatchesWorkbench workbench={workbench} filteredItems={filteredItems} filters={filters} />

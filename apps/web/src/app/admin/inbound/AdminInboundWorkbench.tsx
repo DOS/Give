@@ -6,7 +6,7 @@ import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Field } from "@/components/ui/Field"
-import { CloseIcon } from "@/components/ui/icons"
+import { ChevronDownIcon, CloseIcon } from "@/components/ui/icons"
 import { MachineId } from "@/components/ui/RefCode"
 import { TagLink } from "@/components/ui/Tag"
 import {
@@ -37,7 +37,7 @@ import {
 import type { AuditEntry } from "@/lib/statement-import"
 import type { TingeeSlaMetrics } from "@/server/channels/tingee/sla-metrics"
 
-import { AdminSection, DataTable, ItemActions, ItemCard, ItemList } from "../_components/ui"
+import { AdminSection, DataTable, ItemCard, ItemList } from "../_components/ui"
 import { dismissInboundEvent, retryInboundEvent } from "./actions"
 import { TingeeReconcileAlertsSection } from "./TingeeReconcileAlertsSection"
 import { TingeeSlaPanel } from "./TingeeSlaPanel"
@@ -231,58 +231,78 @@ export function AdminInboundWorkbench({
           })}
         </div>
 
-        <form key={formKey} method="get" action="/admin/inbound" className="space-y-6 rounded-md bg-surface p-4 sm:p-6">
-          {filters.channel !== "all" && <input type="hidden" name="channel" value={filters.channel} />}
+        <details
+          className="group/filters rounded-md border border-border bg-surface p-4 sm:p-6"
+          data-inbound-filters
+          open={filters.error !== "all" || filters.q !== "" || filters.sort !== "oldest" ? true : undefined}
+        >
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+            <ChevronDownIcon
+              width={20}
+              height={20}
+              className="shrink-0 -rotate-90 transition-transform duration-150 group-open/filters:rotate-0 motion-reduce:transition-none"
+            />
+            <span>Bộ lọc nâng cao &amp; sắp xếp</span>
+          </summary>
 
-          <div className="grid gap-4 sm:grid-cols-3 [&>*]:min-w-0">
-            <Field htmlFor="inbound-error" label="Nhóm lỗi">
-              <select id="inbound-error" name="error" className="field" defaultValue={filters.error}>
-                <option value="all">Tất cả nhóm lỗi</option>
-                {INBOUND_ERROR_CATEGORIES.map((category) => {
-                  const count = summary.errorCategoryCounts[category]
-                  return (
-                    <option key={category} value={category}>
-                      {INBOUND_ERROR_CATEGORY_LABELS[category]}
-                      {count > 0 ? ` (${COUNT.format(count)})` : ""}
+          <form
+            key={formKey}
+            method="get"
+            action="/admin/inbound"
+            className="mt-4 space-y-6 border-t border-border pt-4"
+          >
+            {filters.channel !== "all" && <input type="hidden" name="channel" value={filters.channel} />}
+
+            <div className="grid gap-4 sm:grid-cols-3 [&>*]:min-w-0">
+              <Field htmlFor="inbound-error" label="Nhóm lỗi">
+                <select id="inbound-error" name="error" className="field" defaultValue={filters.error}>
+                  <option value="all">Tất cả nhóm lỗi</option>
+                  {INBOUND_ERROR_CATEGORIES.map((category) => {
+                    const count = summary.errorCategoryCounts[category]
+                    return (
+                      <option key={category} value={category}>
+                        {INBOUND_ERROR_CATEGORY_LABELS[category]}
+                        {count > 0 ? ` (${COUNT.format(count)})` : ""}
+                      </option>
+                    )
+                  })}
+                </select>
+              </Field>
+
+              <Field htmlFor="inbound-sort" label="Sắp xếp">
+                <select id="inbound-sort" name="sort" className="field" defaultValue={filters.sort}>
+                  {INBOUND_SORT_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {INBOUND_SORT_LABELS[opt]}
                     </option>
-                  )
-                })}
-              </select>
-            </Field>
+                  ))}
+                </select>
+              </Field>
 
-            <Field htmlFor="inbound-sort" label="Sắp xếp">
-              <select id="inbound-sort" name="sort" className="field" defaultValue={filters.sort}>
-                {INBOUND_SORT_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {INBOUND_SORT_LABELS[opt]}
-                  </option>
-                ))}
-              </select>
-            </Field>
+              <Field htmlFor="inbound-search" label="Tìm kiếm">
+                <input
+                  id="inbound-search"
+                  type="search"
+                  name="q"
+                  defaultValue={filters.q}
+                  className="field"
+                  placeholder="Tài khoản nhận, mã lỗi, kênh hoặc ID..."
+                />
+              </Field>
+            </div>
 
-            <Field htmlFor="inbound-search" label="Tìm kiếm">
-              <input
-                id="inbound-search"
-                type="search"
-                name="q"
-                defaultValue={filters.q}
-                className="field"
-                placeholder="Tài khoản nhận, mã lỗi, kênh hoặc ID..."
-              />
-            </Field>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="submit" className={buttonClass({ variant: "primary", size: "sm" })}>
-              Áp dụng bộ lọc
-            </button>
-            {(hasFilters || filters.sort !== "oldest") && (
-              <ButtonLink href={resetHref} variant="secondary" size="sm">
-                Xóa bộ lọc
-              </ButtonLink>
-            )}
-          </div>
-        </form>
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="submit" className={buttonClass({ variant: "primary", size: "sm" })}>
+                Áp dụng bộ lọc
+              </button>
+              {(hasFilters || filters.sort !== "oldest") && (
+                <ButtonLink href={resetHref} variant="secondary" size="sm">
+                  Xóa bộ lọc
+                </ButtonLink>
+              )}
+            </div>
+          </form>
+        </details>
 
         {activeFilterCount > 0 && (
           <div role="group" aria-label="Bộ lọc đang áp dụng" className="flex flex-wrap items-center gap-2 text-sm">
@@ -400,38 +420,63 @@ function ParkedEventCard({ item }: { item: AdminInboundMonitorItem }) {
         </p>
       </div>
 
-      <ItemActions>
-        <ActionForm
-          action={retryInboundEvent.bind(null, item.id)}
-          confirm="Gửi lại sự kiện này để Give tự xử lý lại?"
-          className="space-y-2"
+      <div className="space-y-4 border-t border-border pt-6">
+        <details className="group/retry rounded-md border border-border bg-surface/50 p-4" data-inbound-action="retry">
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-primary underline-offset-[0.2em] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+            <ChevronDownIcon
+              width={20}
+              height={20}
+              className="shrink-0 -rotate-90 transition-transform duration-150 group-open/retry:rotate-0 motion-reduce:transition-none"
+            />
+            <span>Gửi lại sự kiện</span>
+            <span className="sr-only">: {item.id}</span>
+          </summary>
+          <ActionForm
+            action={retryInboundEvent.bind(null, item.id)}
+            confirm="Gửi lại sự kiện này để Give tự xử lý lại?"
+            className="mt-4 max-w-160 space-y-3"
+          >
+            <p className="text-sm text-muted">
+              Give thử lại trong lần chạy tới, với 10 lượt thử mới. Chỉ nên gửi lại khi nguyên nhân đã được khắc phục.
+            </p>
+            <SubmitButton className="btn-secondary">Gửi lại</SubmitButton>
+          </ActionForm>
+        </details>
+
+        <details
+          className="group/dismiss rounded-md border border-border bg-surface/50 p-4"
+          data-inbound-action="dismiss"
         >
-          <p className="label">Gửi lại</p>
-          <p className="text-sm text-muted">
-            Give thử lại trong lần chạy tới, với 10 lượt thử mới. Chỉ nên gửi lại khi nguyên nhân đã được khắc phục.
-          </p>
-          <SubmitButton className="btn-secondary">Gửi lại</SubmitButton>
-        </ActionForm>
-        <ActionForm
-          action={dismissInboundEvent.bind(null, item.id)}
-          confirm="Bỏ qua sự kiện này? Give sẽ không bao giờ tự xử lý nó nữa."
-          className="space-y-2"
-        >
-          <label htmlFor={`note-${item.id}`} className="label">
-            Bỏ qua
-          </label>
-          <textarea
-            id={`note-${item.id}`}
-            name="note"
-            required
-            rows={2}
-            maxLength={MAX_DISMISS_NOTE_LENGTH}
-            className="field"
-            placeholder="Lý do (bắt buộc), ví dụ: file thử, tải nhầm tài khoản"
-          />
-          <SubmitButton className="btn-secondary">Bỏ qua</SubmitButton>
-        </ActionForm>
-      </ItemActions>
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-danger underline-offset-[0.2em] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+            <ChevronDownIcon
+              width={20}
+              height={20}
+              className="shrink-0 -rotate-90 transition-transform duration-150 group-open/dismiss:rotate-0 motion-reduce:transition-none"
+            />
+            <span>Bỏ qua sự kiện</span>
+            <span className="sr-only">: {item.id}</span>
+          </summary>
+          <ActionForm
+            action={dismissInboundEvent.bind(null, item.id)}
+            confirm="Bỏ qua sự kiện này? Give sẽ không bao giờ tự xử lý nó nữa."
+            className="mt-4 max-w-160 space-y-3"
+          >
+            <label htmlFor={`note-${item.id}`} className="label">
+              Lý do bỏ qua (bắt buộc)
+            </label>
+            <textarea
+              id={`note-${item.id}`}
+              name="note"
+              required
+              rows={2}
+              maxLength={MAX_DISMISS_NOTE_LENGTH}
+              className="field"
+              placeholder="Lý do (bắt buộc), ví dụ: file thử, tải nhầm tài khoản"
+            />
+            <SubmitButton className="btn-danger">Bỏ qua</SubmitButton>
+          </ActionForm>
+        </details>
+      </div>
     </ItemCard>
   )
 }
