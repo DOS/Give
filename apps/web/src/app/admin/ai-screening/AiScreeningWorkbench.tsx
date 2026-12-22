@@ -10,6 +10,8 @@ import { Button, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Field } from "@/components/ui/Field"
+import { ChevronDownIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import {
   DOSAFE_ORGANIZATION_VERDICT_NOTE_VI,
   dosafeBankCodeFromBin,
@@ -104,9 +106,20 @@ function ScreeningReportPanel({
   onAskAssistant?: () => void
 }) {
   const { report, targetLabel, remaining, limit } = result
+  const attentionSignalCount = SCREENING_PILLARS.reduce(
+    (sum, pillarKey) =>
+      sum + report.pillars[pillarKey].signals.filter((s) => s.severity === "flag" || s.severity === "warn").length,
+    0
+  )
+  const flaggedVerdictCount = report.dosafe.verdicts.filter(
+    (v) => dosafeVerdictBadgeTone(v) === "danger" || v.clusterLinked
+  ).length
+  const hasAiAudit = Boolean(
+    report.ai.summaryVi || report.ai.decree93Gaps.length > 0 || report.ai.recommendedChecksVi.length > 0
+  )
 
   return (
-    <div className="space-y-6 border-t border-border pt-6" aria-live="polite">
+    <div className="space-y-4 border-t border-border pt-6" aria-live="polite">
       {/* Top verdict strip (borderless surface panel — DESIGN.md: zero nested bordered cards) */}
       <div className="space-y-3 rounded-md bg-surface p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -138,7 +151,7 @@ function ScreeningReportPanel({
         {onAskAssistant && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
             <p className="max-w-[68ch] text-sm text-muted">
-              Cần phân tích sâu hơn các tín hiệu rủi ro và danh sách kiểm tra theo Nghị định 93?
+              Phân tích sâu tín hiệu rủi ro và danh sách kiểm tra theo Nghị định 93 với trợ lý điều tra.
             </p>
             <Button
               type="button"
@@ -156,14 +169,28 @@ function ScreeningReportPanel({
         )}
       </div>
 
-      {/* 4-pillar breakdown (flat surface tiles, zero nested borders) */}
-      <div className="space-y-3">
-        <h5 className="text-base font-semibold text-fg">Phân tích 4 lớp thẩm định</h5>
-        <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
+      {/* 4-pillar diagnostic breakdown inside named <details> disclosure */}
+      <details className="group/pillars rounded-md bg-surface px-4 py-2" data-screening-section="pillars">
+        <summary className="flex min-h-11 w-full cursor-pointer list-none flex-wrap items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline [&::-webkit-details-marker]:hidden">
+          <ChevronDownIcon
+            width={20}
+            height={20}
+            className="shrink-0 -rotate-90 transition-transform duration-150 group-open/pillars:rotate-0 motion-reduce:transition-none"
+          />
+          <span>Phân tích 4 lớp thẩm định</span>
+          {attentionSignalCount > 0 ? (
+            <Badge tone="warning" className="tabular-nums">
+              {attentionSignalCount} điểm lưu ý
+            </Badge>
+          ) : (
+            <Badge tone="neutral">4 lớp</Badge>
+          )}
+        </summary>
+        <div className="mt-3 grid gap-4 pb-2 sm:grid-cols-2 [&>*]:min-w-0">
           {SCREENING_PILLARS.map((pillarKey) => {
             const pillar = report.pillars[pillarKey]
             return (
-              <div key={pillarKey} className="space-y-3 rounded-md bg-surface p-4">
+              <div key={pillarKey} className="space-y-3 rounded-md bg-raised p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="font-semibold text-fg">{PILLAR_LABELS_VI[pillarKey]}</p>
                   <div className="flex items-center gap-2">
@@ -200,15 +227,25 @@ function ScreeningReportPanel({
             )
           })}
         </div>
-      </div>
+      </details>
 
-      {/* DOSafe entity verdicts */}
+      {/* DOSafe entity verdicts inside named <details> disclosure */}
       {report.dosafe.verdicts.length > 0 && (
-        <div className="space-y-3">
-          <h5 className="text-base font-semibold text-fg">
-            Đối chiếu thực thể DOSafe ({report.dosafe.verdicts.length})
-          </h5>
-          <ul className="divide-y divide-border rounded-md bg-surface px-4">
+        <details className="group/dosafe rounded-md bg-surface px-4 py-2" data-screening-section="dosafe">
+          <summary className="flex min-h-11 w-full cursor-pointer list-none flex-wrap items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline [&::-webkit-details-marker]:hidden">
+            <ChevronDownIcon
+              width={20}
+              height={20}
+              className="shrink-0 -rotate-90 transition-transform duration-150 group-open/dosafe:rotate-0 motion-reduce:transition-none"
+            />
+            <span>Đối chiếu thực thể DOSafe ({report.dosafe.verdicts.length})</span>
+            {flaggedVerdictCount > 0 && (
+              <Badge tone="danger" className="tabular-nums">
+                {flaggedVerdictCount} cờ cảnh báo
+              </Badge>
+            )}
+          </summary>
+          <ul className="mt-2 divide-y divide-border pb-2">
             {report.dosafe.verdicts.map((verdict, index) => {
               const isOrganization = verdict.entityType.trim().toLowerCase() === "organization"
               return (
@@ -240,37 +277,51 @@ function ScreeningReportPanel({
               )
             })}
           </ul>
-        </div>
+        </details>
       )}
 
-      {/* AI structured audit, Decree 93 gaps, and human review checklist */}
-      {(report.ai.summaryVi || report.ai.decree93Gaps.length > 0 || report.ai.recommendedChecksVi.length > 0) && (
-        <div className="space-y-4 rounded-md bg-surface p-4 sm:p-6">
-          <h5 className="text-base font-semibold text-fg">Nhận định AI & khuyến nghị đối chiếu thủ công</h5>
-          {report.ai.summaryVi && <p className="max-w-[68ch] text-sm text-fg">{report.ai.summaryVi}</p>}
+      {/* AI structured audit, Decree 93 gaps, and human review checklist inside named <details> disclosure */}
+      {hasAiAudit && (
+        <details className="group/ai-audit rounded-md bg-surface px-4 py-2" data-screening-section="ai-audit">
+          <summary className="flex min-h-11 w-full cursor-pointer list-none flex-wrap items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline [&::-webkit-details-marker]:hidden">
+            <ChevronDownIcon
+              width={20}
+              height={20}
+              className="shrink-0 -rotate-90 transition-transform duration-150 group-open/ai-audit:rotate-0 motion-reduce:transition-none"
+            />
+            <span>Nhận định AI &amp; khuyến nghị đối chiếu thủ công</span>
+            {report.ai.decree93Gaps.length > 0 && (
+              <Badge tone="warning" className="tabular-nums">
+                {report.ai.decree93Gaps.length} điểm NĐ 93
+              </Badge>
+            )}
+          </summary>
+          <div className="mt-3 space-y-4 pb-2">
+            {report.ai.summaryVi && <p className="max-w-[68ch] text-sm text-fg">{report.ai.summaryVi}</p>}
 
-          {report.ai.decree93Gaps.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-sm font-semibold text-warning">Điểm cần bổ sung theo Nghị định 93/2021/NĐ-CP</p>
-              <ul className="list-disc space-y-1 pl-5 text-sm text-fg">
-                {report.ai.decree93Gaps.map((gap, i) => (
-                  <li key={i}>{gap}</li>
-                ))}
-              </ul>
-            </div>
-          )}
+            {report.ai.decree93Gaps.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-sm font-semibold text-warning">Điểm cần bổ sung theo Nghị định 93/2021/NĐ-CP</p>
+                <ul className="list-disc space-y-1 pl-5 text-sm text-fg">
+                  {report.ai.decree93Gaps.map((gap, i) => (
+                    <li key={i}>{gap}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
-          {report.ai.recommendedChecksVi.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-sm font-semibold text-fg">Gợi ý kiểm tra thủ công cho nhân sự Give</p>
-              <ul className="list-disc space-y-1 pl-5 text-sm text-fg">
-                {report.ai.recommendedChecksVi.map((step, i) => (
-                  <li key={i}>{step}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
+            {report.ai.recommendedChecksVi.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-sm font-semibold text-fg">Gợi ý kiểm tra thủ công cho nhân sự Give</p>
+                <ul className="list-disc space-y-1 pl-5 text-sm text-fg">
+                  {report.ai.recommendedChecksVi.map((step, i) => (
+                    <li key={i}>{step}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </details>
       )}
     </div>
   )
@@ -444,9 +495,19 @@ export function AiScreeningWorkbench({
 
   return (
     <div className="space-y-8">
-      <Callout tone="info" title="AI & DOSafe chỉ hỗ trợ kiểm duyệt — không tự động từ chối hay khóa tài khoản">
-        <p className="max-w-[68ch] text-sm text-fg">{SCREENING_DISCLAIMER_VI}</p>
-      </Callout>
+      <div className="flex items-start gap-2 rounded-md bg-surface px-4 py-3 text-sm text-fg">
+        <p className="min-w-0 flex-1">
+          <strong className="font-semibold">AI &amp; DOSafe chỉ hỗ trợ kiểm duyệt</strong> — không tự động từ chối chiến
+          dịch hay khóa tài khoản.
+        </p>
+        <InfoTip
+          id="ai-screening-disclaimer-info"
+          label="Lưu ý pháp lý về kết quả thẩm định AI & DOSafe"
+          className="mt-0.5 shrink-0"
+        >
+          {SCREENING_DISCLAIMER_VI}
+        </InfoTip>
+      </div>
 
       {queueLoadWarnings.length > 0 && (
         <Callout tone="warning" title="Một phần hàng chờ chưa tải được đầy đủ">
@@ -624,7 +685,7 @@ export function AiScreeningWorkbench({
               id="pending-campaigns"
               title="Chiến dịch chờ duyệt"
               count={pendingCampaigns.length}
-              lead="Chạy đối chiếu 4 lớp (SĐT, tài khoản nhận gắn kèm, hồ sơ người tổ chức, nội dung & Nghị định 93) trực tiếp trên từng chiến dịch đang chờ duyệt."
+              lead="Đối chiếu 4 lớp trực tiếp trên từng chiến dịch đang chờ duyệt."
             >
               {pendingCampaigns.length === 0 ? (
                 <EmptyState title="Không có chiến dịch nào đang chờ duyệt." />
@@ -730,7 +791,7 @@ export function AiScreeningWorkbench({
               id="pending-accounts"
               title="Tài khoản nhận tiền chờ xác minh"
               count={pendingAccounts.length}
-              lead="Đối chiếu tài khoản ngân hàng qua DOSafe, kiểm tra tái sử dụng chéo theo Nghị định 93 và khớp tên chủ tài khoản pháp lý."
+              lead="Đối chiếu tài khoản ngân hàng qua DOSafe và quy định Nghị định 93."
             >
               {pendingAccounts.length === 0 ? (
                 <EmptyState title="Không có tài khoản nhận tiền nào chờ xác minh." />
@@ -808,7 +869,7 @@ export function AiScreeningWorkbench({
               id="open-reports"
               title="Báo cáo chiến dịch đang mở"
               count={openReports.length}
-              lead="Chạy sàng lọc nhanh cho các chiến dịch đang có báo cáo mở để hỗ trợ kiểm duyệt viên quyết định hỏi người tổ chức, bác bỏ hay tạm dừng."
+              lead="Sàng lọc nhanh các chiến dịch đang có báo cáo cộng đồng mở."
             >
               {openReports.length === 0 ? (
                 <EmptyState title="Không có báo cáo chiến dịch nào đang mở." />
@@ -906,13 +967,22 @@ export function AiScreeningWorkbench({
         <div className="space-y-8">
           <section aria-labelledby={lookupHeadingId} className="space-y-6 card p-4 sm:p-6">
             <div className="space-y-2">
-              <h2 id={lookupHeadingId} className="text-h2">
-                Tra cứu nhanh thực thể (DOSafe + Give DB + AI)
-              </h2>
+              <div className="flex items-start gap-2">
+                <h2 id={lookupHeadingId} className="min-w-0 flex-1 text-h2">
+                  Tra cứu nhanh thực thể (DOSafe + Give DB + AI)
+                </h2>
+                <InfoTip
+                  id="ad-hoc-lookup-rules-info"
+                  label="Cách hoạt động của tra cứu nhanh thực thể và ẩn thông tin nhạy cảm"
+                  className="mt-1 shrink-0"
+                >
+                  Nhập một hoặc nhiều thông tin để đối chiếu chéo với dữ liệu Give DB theo quyền truy cập của bạn, cơ sở
+                  dữ liệu cảnh báo lừa đảo DOSafe và bộ kiểm tra Nghị định 93/2021/NĐ-CP. Số điện thoại và số tài khoản
+                  được tự động che bớt khi hiển thị kết quả (****XXXX).
+                </InfoTip>
+              </div>
               <p className="max-w-[68ch] text-sm text-muted">
-                Nhập một hoặc nhiều thông tin bên dưới để đối chiếu chéo với dữ liệu Give (theo quyền truy cập của bạn),
-                cơ sở dữ liệu cảnh báo lừa đảo DOSafe và bộ kiểm tra Nghị định 93. Số điện thoại và số tài khoản được ẩn
-                bớt khi hiển thị kết quả (`****XXXX`).
+                Nhập ít nhất một trường định danh hoặc nội dung kêu gọi để chạy đối chiếu 4 lớp.
               </p>
             </div>
 
@@ -921,8 +991,8 @@ export function AiScreeningWorkbench({
                 <Field
                   htmlFor="lookup-phone"
                   label="Số điện thoại"
-                  hint="Hỗ trợ định dạng 0xxx hoặc +84xxx."
-                  hintId="lookup-phone-hint"
+                  info="Hỗ trợ định dạng 0xxx hoặc +84xxx. Kết quả hiển thị sẽ tự động che bớt còn ****XXXX."
+                  infoLabel="Định dạng số điện thoại hỗ trợ"
                 >
                   <input
                     id="lookup-phone"
@@ -932,7 +1002,6 @@ export function AiScreeningWorkbench({
                     autoComplete="off"
                     defaultValue={initialPhone}
                     maxLength={30}
-                    aria-describedby="lookup-phone-hint"
                     placeholder="Ví dụ: 0900000000"
                     className="field"
                   />
@@ -972,8 +1041,8 @@ export function AiScreeningWorkbench({
                 <Field
                   htmlFor="lookup-account-number"
                   label="Số tài khoản ngân hàng"
-                  hint="Chữ số hoặc chữ cái, tự chuẩn hóa khoảng trắng/dấu gạch."
-                  hintId="lookup-account-hint"
+                  info="Chấp nhận chữ số hoặc chữ cái; hệ thống tự chuẩn hóa khoảng trắng/dấu gạch và che bớt còn ****XXXX khi hiển thị."
+                  infoLabel="Quy tắc nhập số tài khoản ngân hàng"
                 >
                   <input
                     id="lookup-account-number"
@@ -985,7 +1054,6 @@ export function AiScreeningWorkbench({
                     autoCapitalize="none"
                     spellCheck={false}
                     maxLength={40}
-                    aria-describedby="lookup-account-hint"
                     placeholder="Ví dụ: 102000112233"
                     className="field"
                   />
@@ -1002,85 +1070,101 @@ export function AiScreeningWorkbench({
                     className="field"
                   />
                 </Field>
-
-                <Field htmlFor="lookup-organizer-name" label="Tên người tổ chức / pháp lý">
-                  <input
-                    id="lookup-organizer-name"
-                    name="organizerName"
-                    type="text"
-                    autoComplete="off"
-                    maxLength={150}
-                    placeholder="Ví dụ: Quỹ Hỗ Trợ Cộng Đồng"
-                    className="field"
-                  />
-                </Field>
-
-                <Field htmlFor="lookup-organizer-handle" label="Handle trên Give">
-                  <input
-                    id="lookup-organizer-handle"
-                    name="organizerHandle"
-                    type="text"
-                    autoComplete="off"
-                    autoCorrect="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    maxLength={80}
-                    placeholder="Ví dụ: quy-anh-sang"
-                    className="field"
-                  />
-                </Field>
               </div>
 
-              <Field
-                htmlFor="lookup-social-url"
-                label="Đường dẫn mạng xã hội / trang sao kê"
-                hint="Hỗ trợ Facebook, Telegram hoặc tên miền trang web cần kiểm tra trên DOSafe."
-                hintId="lookup-url-hint"
-              >
-                <input
-                  id="lookup-social-url"
-                  name="socialUrl"
-                  type="url"
-                  inputMode="url"
-                  autoComplete="off"
-                  autoCorrect="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  maxLength={500}
-                  aria-describedby="lookup-url-hint"
-                  placeholder="https://facebook.com/... hoặc https://..."
-                  className="field"
-                />
-              </Field>
+              <details className="group/lookup-advanced rounded-md bg-surface px-4 py-2" data-lookup-section="advanced">
+                <summary className="flex min-h-11 w-full cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline [&::-webkit-details-marker]:hidden">
+                  <ChevronDownIcon
+                    width={20}
+                    height={20}
+                    className="shrink-0 -rotate-90 transition-transform duration-150 group-open/lookup-advanced:rotate-0 motion-reduce:transition-none"
+                  />
+                  <span>Mở rộng tra cứu tổ chức, mạng xã hội &amp; nội dung kêu gọi (tùy chọn)</span>
+                </summary>
+                <div className="mt-4 space-y-6 pb-2">
+                  <div className="grid gap-6 sm:grid-cols-2 [&>*]:min-w-0">
+                    <Field htmlFor="lookup-organizer-name" label="Tên người tổ chức / pháp lý">
+                      <input
+                        id="lookup-organizer-name"
+                        name="organizerName"
+                        type="text"
+                        autoComplete="off"
+                        maxLength={150}
+                        placeholder="Ví dụ: Quỹ Hỗ Trợ Cộng Đồng"
+                        className="field"
+                      />
+                    </Field>
 
-              <Field htmlFor="lookup-campaign-title" label="Tiêu đề chiến dịch (tùy chọn)">
-                <input
-                  id="lookup-campaign-title"
-                  name="campaignTitle"
-                  type="text"
-                  autoComplete="off"
-                  maxLength={200}
-                  placeholder="Tiêu đề lời kêu gọi cần kiểm tra"
-                  className="field"
-                />
-              </Field>
+                    <Field htmlFor="lookup-organizer-handle" label="Handle trên Give">
+                      <input
+                        id="lookup-organizer-handle"
+                        name="organizerHandle"
+                        type="text"
+                        autoComplete="off"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        maxLength={80}
+                        placeholder="Ví dụ: quy-anh-sang"
+                        className="field"
+                      />
+                    </Field>
+                  </div>
 
-              <Field
-                htmlFor="lookup-campaign-text"
-                label="Nội dung chiến dịch / lời kêu gọi (tùy chọn)"
-                hint="Dán nội dung bài đăng, mô tả chiến dịch hoặc kịch bản kêu gọi để AI kiểm tra dấu hiệu ép chuyển gấp, chuyển ngoài nền tảng và Nghị định 93."
-                hintId="lookup-text-hint"
-              >
-                <textarea
-                  id="lookup-campaign-text"
-                  name="campaignText"
-                  rows={5}
-                  maxLength={15_000}
-                  aria-describedby="lookup-text-hint"
-                  placeholder="Dán nội dung cần thẩm định..."
-                  className="field"
-                />
-              </Field>
+                  <Field
+                    htmlFor="lookup-social-url"
+                    label="Đường dẫn mạng xã hội / trang sao kê"
+                    info="Hỗ trợ liên kết Facebook, Telegram hoặc tên miền trang web cần đối chiếu trên cơ sở dữ liệu cảnh báo DOSafe."
+                    infoLabel="Đường dẫn mạng xã hội được hỗ trợ"
+                  >
+                    <input
+                      id="lookup-social-url"
+                      name="socialUrl"
+                      type="url"
+                      inputMode="url"
+                      autoComplete="off"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      maxLength={500}
+                      onInvalid={(event) => {
+                        const details = event.currentTarget.closest("details")
+                        if (details) details.open = true
+                      }}
+                      placeholder="https://facebook.com/... hoặc https://..."
+                      className="field"
+                    />
+                  </Field>
+
+                  <Field htmlFor="lookup-campaign-title" label="Tiêu đề chiến dịch (tùy chọn)">
+                    <input
+                      id="lookup-campaign-title"
+                      name="campaignTitle"
+                      type="text"
+                      autoComplete="off"
+                      maxLength={200}
+                      placeholder="Tiêu đề lời kêu gọi cần kiểm tra"
+                      className="field"
+                    />
+                  </Field>
+
+                  <Field
+                    htmlFor="lookup-campaign-text"
+                    label="Nội dung chiến dịch / lời kêu gọi (tùy chọn)"
+                    info="Dán nội dung bài đăng, mô tả chiến dịch hoặc kịch bản kêu gọi để AI kiểm tra dấu hiệu ép chuyển gấp, chuyển ngoài nền tảng và tuân thủ Nghị định 93/2021/NĐ-CP."
+                    infoLabel="Cách AI phân tích nội dung lời kêu gọi"
+                  >
+                    <textarea
+                      id="lookup-campaign-text"
+                      name="campaignText"
+                      rows={5}
+                      maxLength={15_000}
+                      placeholder="Dán nội dung cần thẩm định..."
+                      className="field"
+                    />
+                  </Field>
+                </div>
+              </details>
 
               <div className="flex flex-wrap items-center gap-3">
                 <Button type="submit" variant="primary" disabled={adHocPending}>
