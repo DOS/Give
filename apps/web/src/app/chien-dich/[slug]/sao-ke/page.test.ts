@@ -1472,6 +1472,11 @@ describe("StatementPage UX Wave 3D quick lookup & export/print disclosure (DOS/G
           ],
         }
       }
+      if (call.target === "rpc:public_campaign_statement_freshness") {
+        return {
+          data: [{ campaign_id: CAMPAIGN_ID, last_statement_at: "2026-12-20T08:00:00Z" }],
+        }
+      }
       return prevHandler(call)
     }
 
@@ -1501,6 +1506,7 @@ describe("StatementPage UX Wave 3D quick lookup & export/print disclosure (DOS/G
       url: `https://give.vn/chien-dich/${SLUG}/sao-ke`,
       inLanguage: "vi",
       isAccessibleForFree: true,
+      dateModified: "2026-12-20T08:00:00Z",
       creator: {
         "@type": "Organization",
         name: "Quỹ Bản Mây · [đã ẩn email theo NĐ 13]",
@@ -1529,5 +1535,23 @@ describe("StatementPage UX Wave 3D quick lookup & export/print disclosure (DOS/G
         { "@type": "ListItem", position: 4, name: "Sao kê", item: `https://give.vn/chien-dich/${SLUG}/sao-ke` },
       ],
     })
+  })
+
+  it("omits Dataset JSON-LD dateModified when last_statement_at is unavailable instead of falling back to campaign.updated_at (DOS/Give#1162)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    const html = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({}),
+      })
+    )
+    const doc = parseDoc(html)
+    const payloads = [...doc.querySelectorAll('script[type="application/ld+json"]')].map(
+      (s) => JSON.parse(s.textContent ?? "null") as Record<string, unknown>
+    )
+    const dataset = payloads.find((p) => p["@type"] === "Dataset")
+    expect(dataset).toBeDefined()
+    expect(dataset?.dateModified).toBeUndefined()
+    expect("dateModified" in (dataset ?? {})).toBe(false)
   })
 })

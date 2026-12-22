@@ -15,7 +15,7 @@ import {
 } from "@/lib/ai-screening/types"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
-import { AiCheckerClient, isSafeEvidenceUrl } from "./AiCheckerClient"
+import { AiCheckerClient, isSafeEvidenceUrl, VerificationCardErrorBoundary } from "./AiCheckerClient"
 import {
   classifyTrafficLightVerdict,
   detectSmartCheckerInput,
@@ -1297,6 +1297,8 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     expect(clientSrc).toContain("ssr: false")
     expect(clientSrc).not.toMatch(/^import\s+\{\s*VerificationCardModal\b/m)
     expect(clientSrc).toContain('import("./VerificationCardModal")')
+    expect(clientSrc).toContain('import("./VerificationCardModal").catch(() => {})')
+    expect(clientSrc).toContain("<VerificationCardErrorBoundary>")
 
     const noopAction = vi.fn<PublicAiCheckAction>(async () => ({
       ok: true,
@@ -1307,5 +1309,30 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
       root.render(createElement(AiCheckerClient, { action: noopAction }))
     })
     expect(document.body.querySelector("[data-verification-card-modal]")).toBeNull()
+  })
+
+  it("isolates VerificationCardModal chunk errors in a local error boundary without wiping check results (DOS/Give#1162)", () => {
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    function ThrowingModalChunk(): never {
+      throw new Error("ChunkLoadError: Loading verification card chunk failed")
+    }
+
+    act(() => {
+      root.render(
+        createElement(
+          "div",
+          null,
+          createElement("div", { "data-preserved-verdict": "true" }, "Kết quả kiểm tra vẫn giữ nguyên"),
+          createElement(VerificationCardErrorBoundary, null, createElement(ThrowingModalChunk))
+        )
+      )
+    })
+
+    const alert = container.querySelector("[data-verification-card-error]")
+    expect(alert).not.toBeNull()
+    expect(alert?.getAttribute("role")).toBe("alert")
+    expect(alert?.textContent).toContain("Công cụ tạm thời chưa tải được — hãy tải lại trang.")
+    expect(container.querySelector("[data-preserved-verdict]")?.textContent).toBe("Kết quả kiểm tra vẫn giữ nguyên")
+    consoleErrorSpy.mockRestore()
   })
 })

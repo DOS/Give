@@ -6,9 +6,9 @@ import { Window } from "happy-dom"
 import { act, createElement } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { LazyEvidenceAiMasker, preloadEvidenceAiMasker } from "./LazyEvidenceAiMasker"
+import { EvidenceAiMaskerErrorBoundary, LazyEvidenceAiMasker, preloadEvidenceAiMasker } from "./LazyEvidenceAiMasker"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -33,7 +33,44 @@ describe("LazyEvidenceAiMasker code-splitting & semantic skeleton fallback (DOS/
     expect(lazySrc).toContain('import dynamic from "next/dynamic"')
     expect(lazySrc).toContain("ssr: false")
     expect(lazySrc).toContain('import("@/components/disbursements/DisbursementEvidenceAiMasker")')
+    expect(lazySrc).toContain(".catch(() => {})")
+    expect(lazySrc).toContain("<EvidenceAiMaskerErrorBoundary>")
     expect(lazySrc).not.toMatch(/^import\s+\{\s*DisbursementEvidenceAiMasker\b/m)
+  })
+
+  it("isolates dynamic chunk errors in a local error boundary without wiping sibling form state (DOS/Give#1162)", () => {
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    function ThrowingChunk(): never {
+      throw new Error("ChunkLoadError: Loading chunk failed")
+    }
+
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const container = document.createElement("div")
+    document.body.append(container)
+    const root = createRoot(container)
+    try {
+      act(() => {
+        root.render(
+          createElement(
+            "div",
+            null,
+            createElement("input", { "data-sibling-field": "true", defaultValue: "Ghi chú giải ngân đã nhập" }),
+            createElement(EvidenceAiMaskerErrorBoundary, null, createElement(ThrowingChunk))
+          )
+        )
+      })
+
+      const alert = container.querySelector("[data-evidence-ai-masker-error]")
+      expect(alert).not.toBeNull()
+      expect(alert?.getAttribute("role")).toBe("alert")
+      expect(alert?.textContent).toContain("Công cụ tạm thời chưa tải được — hãy tải lại trang.")
+      const siblingInput = container.querySelector<HTMLInputElement>("[data-sibling-field]")
+      expect(siblingInput?.value).toBe("Ghi chú giải ngân đã nhập")
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+      consoleErrorSpy.mockRestore()
+    }
   })
 
   it("renders a semantic <Skeleton> fallback during SSR while preserving data hooks and resolves the masker on the client", async () => {

@@ -5,7 +5,6 @@ import {
   buildCampaignJsonLd,
   buildCampaignReportJsonLd,
   buildDemoCampaignJsonLd,
-  buildDemoCollectionJsonLd,
   buildFaqPageJsonLd,
   buildOrganizationJsonLd,
   buildOrganizerReportJsonLd,
@@ -351,47 +350,6 @@ describe("buildBreadcrumbListJsonLd", () => {
       position: 2,
       name: "Trải nghiệm",
       item: "/trai-nghiem",
-    })
-  })
-})
-
-describe("buildDemoCollectionJsonLd", () => {
-  it("builds CollectionPage + ItemList for /trai-nghiem with Decree-13 masking", () => {
-    const result = buildDemoCollectionJsonLd({
-      origin: "https://give.vn/",
-      campaigns: [
-        { slug: "nuoc-sach-ban-may", title: "Nước sạch Bản Mây (Dự án mẫu)" },
-        { slug: "bua-com-vung-cao", title: "Bữa cơm 0912345678 (Dự án mẫu)" },
-        { slug: "   ", title: "Ignored" },
-      ],
-    })
-
-    expect(result).toStrictEqual({
-      "@context": "https://schema.org",
-      "@type": "CollectionPage",
-      name: "Trải nghiệm dự án mẫu · Give",
-      description:
-        "Trải nghiệm trực tiếp cơ chế minh bạch của Give với các chiến dịch từ thiện và dự án sáng tạo mẫu, sao kê công khai, chứng từ giải ngân và Hồ sơ Nghị định 93/2021.",
-      url: "https://give.vn/trai-nghiem",
-      inLanguage: "vi",
-      mainEntity: {
-        "@type": "ItemList",
-        numberOfItems: 2,
-        itemListElement: [
-          {
-            "@type": "ListItem",
-            position: 1,
-            url: "https://give.vn/trai-nghiem/nuoc-sach-ban-may",
-            name: "Nước sạch Bản Mây (Dự án mẫu)",
-          },
-          {
-            "@type": "ListItem",
-            position: 2,
-            url: "https://give.vn/trai-nghiem/bua-com-vung-cao",
-            name: "Bữa cơm ••••678 (Dự án mẫu)",
-          },
-        ],
-      },
     })
   })
 })
