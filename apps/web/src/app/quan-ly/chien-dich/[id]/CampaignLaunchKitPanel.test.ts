@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+
 import { act, createElement } from "react"
 import { createRoot, hydrateRoot, type Root } from "react-dom/client"
 import { renderToString } from "react-dom/server"
@@ -34,6 +37,21 @@ let container: HTMLDivElement
 let root: Root
 let restorePolyfills: () => void
 let initialHref: string
+
+async function waitForEmbedPreview(scope: Element): Promise<HTMLIFrameElement> {
+  const start = Date.now()
+  let frame = scope.querySelector<HTMLIFrameElement>("iframe[data-embed-preview-frame]")
+  while (!frame) {
+    if (Date.now() - start > 5000) {
+      throw new Error("Timed out waiting for lazy EmbedWidgetPanel chunk")
+    }
+    await act(async () => {
+      await new Promise((resolveFn) => setTimeout(resolveFn, 10))
+    })
+    frame = scope.querySelector<HTMLIFrameElement>("iframe[data-embed-preview-frame]")
+  }
+  return frame
+}
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -146,12 +164,12 @@ describe("CampaignLaunchKitPanel (#lan-toa, DOS/Give#798)", () => {
     const embedSummary = embedDetails.querySelector("summary")!
     expect(embedSummary.className.split(/\s+/)).toEqual(expect.arrayContaining(["min-h-11", "sm:min-h-9"]))
 
-    act(() => {
+    await act(async () => {
       embedDetails.open = true
       embedDetails.dispatchEvent(new Event("toggle"))
     })
 
-    const previewFrame = embedTile.querySelector<HTMLIFrameElement>("iframe[data-embed-preview-frame]")!
+    const previewFrame = await waitForEmbedPreview(embedTile)
     expect(previewFrame).not.toBeNull()
     expect(previewFrame.getAttribute("src")).toBe("/embed/nuoc-sach-diem-truong-2026")
     expect(previewFrame.getAttribute("height")).toBe("280")
@@ -190,7 +208,7 @@ describe("CampaignLaunchKitPanel (#lan-toa, DOS/Give#798)", () => {
     )
   })
 
-  it("hides poster & /sao-ke links on approved pre-launch and shows #264 content_only badge for co-organizers", () => {
+  it("hides poster & /sao-ke links on approved pre-launch and shows #264 content_only badge for co-organizers", async () => {
     act(() => {
       root.render(
         createElement(CampaignLaunchKitPanel, {
@@ -224,13 +242,12 @@ describe("CampaignLaunchKitPanel (#lan-toa, DOS/Give#798)", () => {
     const embedDetails = container.querySelector<HTMLDetailsElement>("details[data-launch-kit-embed-disclosure]")!
     expect(embedDetails).not.toBeNull()
     expect(container.querySelector("iframe[data-embed-preview-frame]")).toBeNull()
-    act(() => {
+    await act(async () => {
       embedDetails.open = true
       embedDetails.dispatchEvent(new Event("toggle"))
     })
-    expect(container.querySelector("iframe[data-embed-preview-frame]")?.getAttribute("src")).toBe(
-      "/embed/nuoc-sach-diem-truong-2026"
-    )
+    const prelaunchFrame = await waitForEmbedPreview(container)
+    expect(prelaunchFrame.getAttribute("src")).toBe("/embed/nuoc-sach-diem-truong-2026")
   })
 
   it("renders nothing when the campaign is non-public (draft / in_review / suspended)", () => {
@@ -384,5 +401,14 @@ describe("CampaignLaunchKitPanel (#lan-toa, DOS/Give#798)", () => {
       expect(container.querySelector("section#lan-toa")).not.toBeNull()
       expect(container.querySelector("[data-launch-kit-csr-link]")).toBeNull()
     }
+  })
+
+  it("lazy-loads EmbedWidgetPanel via next/dynamic (ssr: false) inside closed <details> (DOS/Give#1155)", () => {
+    const panelSrc = readFileSync(resolve(__dirname, "./CampaignLaunchKitPanel.tsx"), "utf8")
+    expect(panelSrc).toContain('import dynamic from "next/dynamic"')
+    expect(panelSrc).toContain("ssr: false")
+    expect(panelSrc).not.toMatch(/^import\s+\{\s*EmbedWidgetPanel\b/m)
+    expect(panelSrc).toContain('import("@/components/EmbedWidgetPanel")')
+    expect(panelSrc).toContain("data-launch-kit-embed-loading")
   })
 })

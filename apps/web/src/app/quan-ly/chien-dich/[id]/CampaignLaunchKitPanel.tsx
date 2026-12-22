@@ -1,14 +1,16 @@
 "use client"
 
+import dynamic from "next/dynamic"
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import { CopyButton } from "@/components/CopyButton"
-import { EmbedWidgetPanel } from "@/components/EmbedWidgetPanel"
+import type { EmbedWidgetPanelProps } from "@/components/EmbedWidgetPanel"
 import { RealtimeReconcileBadge } from "@/components/RealtimeReconcileBadge"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { CodeIcon, LedgerIcon, PrinterIcon, QrCodeIcon, ShareIcon, SparkIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
+import { Skeleton } from "@/components/ui/Skeleton"
 import { siteOrigin } from "@/lib/auth/origin"
 import {
   buildOrganizerLaunchKit,
@@ -22,6 +24,37 @@ import {
 import { Panel } from "../../_components/Panel"
 
 const noSubscribe = () => () => {}
+
+const LazyEmbedWidgetPanel = dynamic<EmbedWidgetPanelProps>(
+  () => import("@/components/EmbedWidgetPanel").then((mod) => mod.EmbedWidgetPanel),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        data-launch-kit-embed-loading
+        role="status"
+        aria-live="polite"
+        aria-busy="true"
+        className="mt-3 space-y-3 rounded bg-raised p-3 sm:p-4"
+      >
+        <span className="sr-only">Đang tải xem trước và mã nhúng chiến dịch…</span>
+        <div className="flex flex-wrap gap-2">
+          <Skeleton className="h-9 w-24" />
+          <Skeleton className="h-9 w-24" />
+          <Skeleton className="h-9 w-20" />
+        </div>
+        <Skeleton className="h-44 w-full" />
+        <Skeleton className="h-20 w-full" />
+      </div>
+    ),
+  }
+)
+
+const preloadEmbedWidgetPanel = () => {
+  if (typeof window !== "undefined") {
+    void import("@/components/EmbedWidgetPanel")
+  }
+}
 
 const STAGE_BADGES: Record<OrganizerLaunchKitStage, { label: string; tone: "brand" | "info" | "neutral" }> = {
   live: { label: "Đang mở lan tỏa", tone: "brand" },
@@ -274,6 +307,8 @@ export function CampaignLaunchKitPanel({
             onToggle={(event) => setEmbedOpen(event.currentTarget.open)}
           >
             <summary
+              onMouseEnter={preloadEmbedWidgetPanel}
+              onFocus={preloadEmbedWidgetPanel}
               className={buttonClass({
                 variant: "secondary",
                 size: "sm",
@@ -285,7 +320,7 @@ export function CampaignLaunchKitPanel({
               {embedOpen ? "Ẩn xem trước & mã nhúng" : "Xem trước & lấy mã nhúng"}
             </summary>
             {embedOpen && (
-              <EmbedWidgetPanel
+              <LazyEmbedWidgetPanel
                 slug={campaign.slug}
                 title={model.cleanTitle}
                 origin={model.origin}
