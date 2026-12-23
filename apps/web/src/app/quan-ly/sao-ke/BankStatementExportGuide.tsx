@@ -231,13 +231,7 @@ export function BankStatementExportGuide({ linkedBankBins, defaultOpen = true }:
                   )}
                 >
                   <span>{guide.shortName}</span>
-                  {isLinked && (
-                    <span
-                      className="size-1.5 shrink-0 rounded bg-primary"
-                      aria-hidden="true"
-                      title="Ngân hàng tài khoản nhận của bạn"
-                    />
-                  )}
+                  {isLinked && <span className="size-1.5 shrink-0 rounded bg-primary" aria-hidden="true" />}
                 </button>
               )
             })}

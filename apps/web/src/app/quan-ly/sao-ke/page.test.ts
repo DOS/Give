@@ -262,5 +262,13 @@ describe("StatementsPage finance review notice (DOS/Give#57)", () => {
     const returningDoc = new DOMParser().parseFromString(renderToStaticMarkup(await StatementsPage()), "text/html")
     const returningDisclosure = returningDoc.querySelector("details[data-bank-export-guide-disclosure]")
     expect(returningDisclosure?.hasAttribute("open")).toBe(false)
+
+    // Staff viewer with only other organizers' accounts does not label their bank as "Tài khoản của bạn"
+    state.accounts = [account(OTHER, "970422")]
+    state.batches = []
+    const staffDoc = new DOMParser().parseFromString(renderToStaticMarkup(await StatementsPage()), "text/html")
+    const staffGuide = staffDoc.querySelector("[data-bank-export-guide]")
+    expect(staffGuide?.querySelector("[data-active-bank-bin]")?.getAttribute("data-active-bank-bin")).toBe("970436")
+    expect(staffGuide?.textContent).not.toContain("Tài khoản của bạn")
   })
 })

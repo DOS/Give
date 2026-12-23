@@ -176,10 +176,6 @@ export default async function StatementsPage({
     .filter((account) => account.owner_user_id === session.user.id)
     .map((account) => account.bank_bin)
     .filter((bin): bin is string => Boolean(bin))
-  const guideBankBins =
-    ownBankBins.length > 0
-      ? ownBankBins
-      : accounts.map((account) => account.bank_bin).filter((bin): bin is string => Boolean(bin))
 
   const batchFilterControls = (
     <>
@@ -332,7 +328,7 @@ export default async function StatementsPage({
         )}
       </Panel>
 
-      <BankStatementExportGuide linkedBankBins={guideBankBins} defaultOpen={batches.length === 0} />
+      <BankStatementExportGuide linkedBankBins={ownBankBins} defaultOpen={batches.length === 0} />
 
       <section
         id="verify-receipt"
