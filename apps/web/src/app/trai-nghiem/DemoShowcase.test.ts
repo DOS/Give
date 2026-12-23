@@ -88,8 +88,8 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536, #761, #
     expect(tabs.map((tab) => normalizeText(tab.textContent))).toEqual([
       "Câu chuyện",
       "Ủng hộ thử",
-      "Sao kê & Giải ngân",
-      "Hồ sơ pháp lý",
+      "Thu chi",
+      "Báo cáo",
     ])
     expect(tabs[TAB_INDEX.story].getAttribute("aria-selected")).toBe("true")
     expect(tabs[TAB_INDEX.story].className).toContain("focus-visible:outline-solid")
@@ -284,11 +284,38 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536, #761, #
     )
   })
 
-  it("filters Statement tab rows by category pills and Vietnamese diacritic-insensitive search", () => {
+  it("renders a 3-column banking-app Thu chi table, hides 0-count sponsor filter chip, tucks raw memo into <details>, and supports diacritic-insensitive + amount search (DOS/Give#1183)", () => {
     renderShowcase()
     activateTab(TAB_INDEX.statement)
 
-    expect(container.querySelectorAll("[data-demo-stmt-row]")).toHaveLength(DEMO_CAMPAIGN.statementRows.length)
+    // No redundant labels above filters/search or visible "Đang hiển thị X / Y" counter
+    const stmtTab = container.querySelector("[data-demo-tab-statement]")!
+    expect(normalizeText(stmtTab.textContent)).not.toContain("Lọc theo loại giao dịch")
+    expect(stmtTab.querySelector("[data-demo-stmt-count]")).toBeNull()
+
+    // Plain-Vietnamese filter chips (sponsor_match visible because nuoc-sach-ban-may has 1 row)
+    const filterButtons = [...stmtTab.querySelectorAll<HTMLButtonElement>("[data-demo-stmt-filter]")]
+    expect(filterButtons.map((btn) => normalizeText(btn.textContent).replace(/\s*\(\d+\)$/, ""))).toEqual([
+      "Tất cả",
+      "Tiền ủng hộ",
+      "Doanh nghiệp tặng thêm",
+      "Đã chi",
+      "Chờ xác nhận",
+    ])
+
+    // Clean 3-column banking-app headers: Ngày, Nội dung, Số tiền
+    const tableHeaders = [...stmtTab.querySelectorAll("thead th")].map((th) => normalizeText(th.textContent))
+    expect(tableHeaders).toEqual(["Ngày", "Nội dung", "Số tiền"])
+
+    // Zero stacked double badges per row; raw bank memo & ref code tucked inside closed <details>
+    const rows = [...container.querySelectorAll<HTMLTableRowElement>("[data-demo-stmt-row]")]
+    expect(rows).toHaveLength(DEMO_CAMPAIGN.statementRows.length)
+    for (const row of rows) {
+      expect(row.querySelectorAll('[data-slot="badge"]').length).toBeLessThanOrEqual(1)
+      const details = row.querySelector<HTMLDetailsElement>("[data-demo-stmt-details]")
+      expect(details).not.toBeNull()
+      expect(details?.open).toBe(false)
+    }
 
     // Filter to sponsor_match (1 row: GV-DEMO-008)
     const sponsorFilterBtn = container.querySelector<HTMLButtonElement>('[data-demo-stmt-filter="sponsor_match"]')!
@@ -313,6 +340,7 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536, #761, #
       allBtn.click()
     })
     const searchInput = container.querySelector<HTMLInputElement>('input[type="search"]')!
+    expect(searchInput.placeholder).toBe("Tìm tên, số tiền hoặc mã...")
     const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
     act(() => {
       valueSetter?.call(searchInput, "do khanh linh")
@@ -322,6 +350,15 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536, #761, #
     expect(container.querySelectorAll("[data-demo-stmt-row]")).toHaveLength(1)
     expect(container.querySelector('[data-demo-stmt-row="GV-DEMO-007"]')).not.toBeNull()
     expect(normalizeText(container.querySelector("[data-demo-stmt-live]")?.textContent)).toContain("1 trên 12")
+
+    // Search by amount ("120000000") matches the 120.000.000 ₫ sponsor match row
+    act(() => {
+      valueSetter?.call(searchInput, "120000000")
+      searchInput.dispatchEvent(new Event("input", { bubbles: true }))
+      searchInput.dispatchEvent(new Event("change", { bubbles: true }))
+    })
+    expect(container.querySelectorAll("[data-demo-stmt-row]")).toHaveLength(1)
+    expect(container.querySelector('[data-demo-stmt-row="GV-DEMO-008"]')).not.toBeNull()
   })
 
   it("renders Disbursements milestone proofs with toggleable disclosures and Dossier with clean /trai-nghiem/<slug> verification URL", () => {
@@ -375,6 +412,23 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536, #761, #
     const printSpy = vi.fn()
     Object.defineProperty(window, "print", { value: printSpy, configurable: true, writable: true })
     try {
+      const scopeDetails = dossier.querySelector<HTMLDetailsElement>('[data-demo-dossier-details="scope"]')!
+      const legalDetails = dossier.querySelector<HTMLDetailsElement>('[data-demo-dossier-details="legal"]')!
+      expect(scopeDetails.open).toBe(false)
+      expect(legalDetails.open).toBe(false)
+
+      act(() => {
+        window.dispatchEvent(new Event("beforeprint"))
+      })
+      expect(scopeDetails.open).toBe(true)
+      expect(legalDetails.open).toBe(true)
+
+      act(() => {
+        window.dispatchEvent(new Event("afterprint"))
+      })
+      expect(scopeDetails.open).toBe(false)
+      expect(legalDetails.open).toBe(false)
+
       const printBtn = dossier.querySelector<HTMLButtonElement>("[data-demo-dossier-print]")!
       expect(printBtn).not.toBeNull()
       expect(normalizeText(printBtn.textContent)).toContain("In / Lưu bản xem trước PDF (A4)")
@@ -410,6 +464,8 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536, #761, #
 
     activateTab(TAB_INDEX.statement)
     expect(container.querySelectorAll("[data-demo-stmt-row]")).toHaveLength(backDataset.statementRows.length)
+    // Back project has 0 sponsor_match rows -> "Doanh nghiệp tặng thêm" chip is completely hidden
+    expect(container.querySelector('[data-demo-stmt-filter="sponsor_match"]')).toBeNull()
 
     activateTab(TAB_INDEX.dossier)
     const dossier = container.querySelector("[data-demo-tab-dossier]")!

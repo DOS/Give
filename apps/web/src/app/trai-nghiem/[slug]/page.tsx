@@ -280,7 +280,7 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
                     <ShieldIcon width={16} height={16} className="mt-1 shrink-0 text-primary" />
                     <p className="min-w-0 text-muted tabular-nums">
                       <strong className="font-semibold text-fg">Không giữ tiền · 0% phí</strong> · {reconciledCount}/
-                      {statementRows.length} giao dịch khớp tự động, {overview.needsReviewCount} cần đối soát.
+                      {statementRows.length} giao dịch đã xác nhận, {overview.needsReviewCount} chờ xác nhận.
                     </p>
                   </div>
                 </aside>
@@ -302,38 +302,32 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
           aria-labelledby="demo-interactive-heading"
           className="container-page scroll-mt-24 pt-12 pb-16 lg:pt-16 lg:pb-24"
         >
-          <h2 id="demo-interactive-heading" className="text-h2">
-            Hồ sơ dự án &amp; trải nghiệm minh bạch
-          </h2>
-
-          <div data-demo-realtime-scope className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted">
-            {realtime.isRealtimeEnabled ? (
-              <>
-                <Badge tone="brand" icon={<ClockIcon width={14} height={14} />}>
-                  Đối soát tự động &lt;60 giây · {realtime.scopeShort}
-                </Badge>
-                <span>
-                  Chiến dịch thật khớp tự động cho {realtime.scopePhrase} và đối soát sao kê các ngân hàng Việt Nam.
-                </span>
-                <InfoTip label="Giải thích cơ chế đối soát tự động trên Give.vn">
-                  Đối soát tự động dưới 60 giây hiện bật cho {realtime.breakdownText}, giữ nguyên nguyên tắc không giữ
-                  tiền và 0% phí nền tảng. Các ngân hàng Việt Nam khác hỗ trợ tải lên sao kê CSV/Excel để đối soát công
-                  khai.
-                </InfoTip>
-              </>
-            ) : (
-              <>
-                <Badge tone="neutral">Sao kê công khai · Ngân hàng Việt Nam</Badge>
-                <span>
-                  Chiến dịch thật đối soát sao kê CSV/Excel trực tiếp từ tài khoản chiến dịch, không giữ tiền trung
-                  gian.
-                </span>
-                <InfoTip label="Giải thích cơ chế đối soát sao kê ngân hàng trên Give.vn">
-                  Các ngân hàng Việt Nam hỗ trợ tải lên sao kê CSV/Excel để đối soát công khai theo mã chuyển khoản GV…
-                  mà không cần giữ tiền qua trung gian.
-                </InfoTip>
-              </>
-            )}
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 id="demo-interactive-heading" className="text-h2">
+              Minh bạch dự án
+            </h2>
+            <div data-demo-realtime-scope className="flex flex-wrap items-center gap-1.5 text-sm text-muted">
+              {realtime.isRealtimeEnabled ? (
+                <>
+                  <Badge tone="brand" icon={<ClockIcon width={14} height={14} />}>
+                    Tự cập nhật &lt;60 giây
+                  </Badge>
+                  <InfoTip label="Giải thích cơ chế tự cập nhật dưới 60 giây trên Give.vn">
+                    Chiến dịch thật tự cập nhật dưới 60 giây cho {realtime.scopePhrase} ({realtime.breakdownText}), giữ
+                    nguyên nguyên tắc không giữ tiền và 0% phí nền tảng. Các ngân hàng Việt Nam khác hỗ trợ tải lên sao
+                    kê CSV/Excel để đối chiếu công khai.
+                  </InfoTip>
+                </>
+              ) : (
+                <>
+                  <Badge tone="neutral">Sao kê công khai · Ngân hàng Việt Nam</Badge>
+                  <InfoTip label="Giải thích cơ chế công khai sao kê ngân hàng trên Give.vn">
+                    Chiến dịch thật đối chiếu sao kê CSV/Excel trực tiếp từ tài khoản ngân hàng của chiến dịch theo mã
+                    chuyển khoản GV…, không giữ tiền trung gian.
+                  </InfoTip>
+                </>
+              )}
+            </div>
           </div>
 
           <div className="mt-6">

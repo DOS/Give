@@ -336,10 +336,10 @@ export const DEMO_STATEMENT_FILTERS: readonly {
   label: string
 }[] = [
   { value: "all", label: "Tất cả" },
-  { value: "community_in", label: "Tiền vào cộng đồng" },
-  { value: "sponsor_match", label: "Tài trợ đối ứng 1:1" },
-  { value: "disbursement", label: "Giải ngân" },
-  { value: "needs_review", label: "Cần đối soát" },
+  { value: "community_in", label: "Tiền ủng hộ" },
+  { value: "sponsor_match", label: "Doanh nghiệp tặng thêm" },
+  { value: "disbursement", label: "Đã chi" },
+  { value: "needs_review", label: "Chờ xác nhận" },
 ] as const
 
 export function countStatementRowsByFilter(rows: readonly DemoStatementRow[]): Record<DemoStatementFilter, number> {
@@ -370,6 +370,8 @@ export function filterDemoStatementRows(
   query: string
 ): DemoStatementRow[] {
   const normalizedQuery = normalizeVietnameseSearch(query)
+  const isAmountLikeQuery = /^\d[\d.,\s]*(?:₫|d|vnd)?$/.test(normalizedQuery)
+  const queryDigits = isAmountLikeQuery ? normalizedQuery.replace(/\D/g, "") : ""
 
   return rows.filter((row) => {
     if (filter === "community_in" && row.category !== "community_in") return false
@@ -378,6 +380,10 @@ export function filterDemoStatementRows(
     if (filter === "needs_review" && row.reconciliationStatus !== "needs_review") return false
 
     if (!normalizedQuery) return true
+
+    if (queryDigits.length > 0 && String(row.amountVnd) === queryDigits) {
+      return true
+    }
 
     const haystack = normalizeVietnameseSearch(
       [row.refCode, row.counterpartyLabel, row.memo, row.voucherCode ?? "", row.auditNote].join(" ")
