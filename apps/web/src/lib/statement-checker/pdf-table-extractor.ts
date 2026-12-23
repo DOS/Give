@@ -1397,6 +1397,7 @@ export function extractPdfTableGrid(
     let currentRowPage = -1
     let lastRowLineY = 0
     let continuationCount = 0
+    let deferredFooterPage = -1
     const deferredPageFooters: string[] = []
 
     for (let i = 0; i < bodyLines.length; i += 1) {
@@ -1482,6 +1483,32 @@ export function extractPdfTableGrid(
         }
       }
 
+      if (
+        i <= lastTxLineIndex &&
+        currentRow === null &&
+        line.pageNumber === deferredFooterPage &&
+        !hasMoney &&
+        !startsNewDate
+      ) {
+        // Subsequent lines of a multi-line footer on the same page stay deferred when no transaction follows on that page.
+        let hasLaterTxOnPage = false
+        for (let j = i + 1; j < bodyLines.length; j += 1) {
+          const candidate = bodyLines[j]
+          if (candidate.pageNumber !== line.pageNumber) break
+          const candCells = assignSegmentsToColumns(candidate.segments, splits)
+          if (candCells.every((c) => c === "")) continue
+          if (isSummaryRow(candCells, candidate.fullText, header.columns)) continue
+          if (hasValidMoneyInRow(candCells, moneyCols) || rowStartsNewDate(candCells, header.columns.date, true)) {
+            hasLaterTxOnPage = true
+            break
+          }
+        }
+        if (!hasLaterTxOnPage) {
+          deferredPageFooters.push(line.fullText)
+          continue
+        }
+      }
+
       if (currentRow !== null && !hasMoney && !startsNewDate && continuationCount >= MAX_CONTINUATION_LINES) {
         hasAmbiguousContinuation = true
       }
@@ -1529,6 +1556,7 @@ export function extractPdfTableGrid(
               hasAmbiguousContinuation = true
             }
             deferredPageFooters.push(line.fullText)
+            deferredFooterPage = line.pageNumber
             currentRow = null
             currentRowPage = -1
             continuationCount = 0

@@ -901,5 +901,43 @@ describe("statement-checker pdf-table-extractor (pure geometry)", () => {
     }
     const overflowRes = extractPdfTableGrid([{ pageNumber: 1, width: 595, height: 842, items: overflowItems }])
     expect(overflowRes.hasAmbiguousContinuation).toBe(true)
+
+    // 7. Two-line page-1 footer on a 2-page PDF is deferred cleanly after page 2's transaction (no mid-table orphan)
+    const twoLineFooterPage1: PdfPageText = {
+      pageNumber: 1,
+      width: 595,
+      height: 842,
+      items: [
+        frag("Ngày giao dịch", 40, 540, 75),
+        frag("Diễn giải", 140, 540, 50),
+        frag("Phát sinh có", 340, 540, 65),
+        frag("Số dư", 460, 540, 40),
+        frag("15/11/2026", 40, 500, 55),
+        frag("Ung ho dot 1", 140, 500, 90),
+        frag("500,000", 340, 500, 45),
+        frag("1,500,000", 460, 500, 55),
+        // Two-line footer well below the transaction
+        frag("Ngân hàng TMCP Kỹ thương Việt Nam", 40, 420, 180),
+        frag("191 Bà Triệu, Hà Nội", 40, 406, 120),
+      ],
+    }
+    const twoLineFooterPage2: PdfPageText = {
+      pageNumber: 2,
+      width: 595,
+      height: 842,
+      items: [
+        frag("16/11/2026", 40, 740, 55),
+        frag("Ung ho dot 2", 140, 740, 90),
+        frag("200,000", 340, 740, 45),
+        frag("1,700,000", 460, 740, 55),
+      ],
+    }
+    const twoLineFooterRes = extractPdfTableGrid([twoLineFooterPage1, twoLineFooterPage2])
+    expect(twoLineFooterRes.hasAmbiguousContinuation).toBeUndefined()
+    // Header + tx1 + tx2 + 2 deferred footer rows = 5 rows; tx2 is directly after tx1
+    expect(twoLineFooterRes.grid[1]?.[0]).toBe("15/11/2026")
+    expect(twoLineFooterRes.grid[2]?.[0]).toBe("16/11/2026")
+    expect(twoLineFooterRes.grid[3]).toEqual(["Ngân hàng TMCP Kỹ thương Việt Nam"])
+    expect(twoLineFooterRes.grid[4]).toEqual(["191 Bà Triệu, Hà Nội"])
   })
 })
