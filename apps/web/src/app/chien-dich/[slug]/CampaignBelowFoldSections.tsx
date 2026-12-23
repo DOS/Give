@@ -599,11 +599,15 @@ export async function CampaignMilestonesRollupSection({
   slug,
   milestones,
   raisedAmount,
+  canDonate = false,
+  minContribution,
   loaders,
 }: {
   slug: string
   milestones: readonly Milestone[]
   raisedAmount: number | null
+  canDonate?: boolean
+  minContribution?: number
   loaders: CampaignSecondaryLoaders
 }) {
   const transparencySummary = await loaders.getTransparencySummary()
@@ -617,6 +621,8 @@ export async function CampaignMilestonesRollupSection({
           milestones={milestones}
           raisedAmount={raisedAmount}
           preview={false}
+          canDonate={canDonate}
+          minContribution={minContribution}
           rollups={transparencySummary?.milestone_rollups}
           statementUrl={statementHref(slug, "out")}
         />
