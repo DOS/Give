@@ -348,6 +348,48 @@ describe("/embed/doi-ung/[slug] rendering, BigInt accounting & security (DOS/Giv
     expect(allPausedDoc.querySelector("[data-csr-embed-status]")?.textContent?.trim()).toBe("Tạm dừng")
   })
 
+  it("shows 'Chờ chuyển khoản' for multi-round campaigns with closed_pending_transfer alongside fulfilled or exhausted-active rounds", async () => {
+    const baseHandler = state.anonHandler
+    const closedPendingRound = {
+      ...defaultSponsorMatches()[1],
+      id: "closed-pending-1",
+      status: "closed_pending_transfer" as const,
+      remaining_cap_vnd: 0,
+      verified_amount_vnd: null,
+    }
+    const exhaustedActiveRound = {
+      ...defaultSponsorMatches()[1],
+      id: "exhausted-active-2",
+      status: "active" as const,
+      remaining_cap_vnd: 0,
+      verified_amount_vnd: null,
+    }
+
+    // 1. [fulfilled+verified, closed_pending_transfer]
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return { data: [defaultSponsorMatches()[0], closedPendingRound] }
+      }
+      return baseHandler(call)
+    }
+    const fulfilledAndClosedDoc = parseDoc(
+      renderToStaticMarkup(await EmbedCsrImpactPage({ params: Promise.resolve({ slug: SLUG }) }))
+    )
+    expect(fulfilledAndClosedDoc.querySelector("[data-csr-embed-status]")?.textContent?.trim()).toBe("Chờ chuyển khoản")
+
+    // 2. [exhausted active, closed_pending_transfer]
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return { data: [exhaustedActiveRound, closedPendingRound] }
+      }
+      return baseHandler(call)
+    }
+    const exhaustedAndClosedDoc = parseDoc(
+      renderToStaticMarkup(await EmbedCsrImpactPage({ params: Promise.resolve({ slug: SLUG }) }))
+    )
+    expect(exhaustedAndClosedDoc.querySelector("[data-csr-embed-status]")?.textContent?.trim()).toBe("Chờ chuyển khoản")
+  })
+
   it("supports allowlisted theme and compact options while rejecting injected query strings", async () => {
     const compactDoc = parseDoc(
       renderToStaticMarkup(

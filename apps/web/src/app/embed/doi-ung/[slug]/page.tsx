@@ -66,6 +66,7 @@ function summarizeSponsorMatches(
   let awaitingTransferCount = 0
   let hasOpenActive = false
   let hasOpenPaused = false
+  let hasClosedPendingTransfer = false
   let hasExhaustedActive = false
   let hasUnreconciledFulfilled = false
 
@@ -101,6 +102,7 @@ function summarizeSponsorMatches(
 
     if (isOpenActive) hasOpenActive = true
     if (isOpenPaused) hasOpenPaused = true
+    if (match.status === "closed_pending_transfer") hasClosedPendingTransfer = true
     if (isExhaustedActive) hasExhaustedActive = true
     if (isUnreconciledFulfilled) hasUnreconciledFulfilled = true
 
@@ -135,6 +137,9 @@ function summarizeSponsorMatches(
   } else if (hasOpenPaused) {
     headlineStatusLabel = "Tạm dừng"
     headlineStatusTone = "warning"
+  } else if (hasClosedPendingTransfer) {
+    headlineStatusLabel = "Chờ chuyển khoản"
+    headlineStatusTone = "info"
   } else if (hasExhaustedActive && !hasUnreconciledFulfilled) {
     headlineStatusLabel = "Đã chạm trần đối ứng"
     headlineStatusTone = "neutral"

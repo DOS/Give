@@ -11,8 +11,8 @@ import { EMBED_THEME_LABELS, EMBED_THEMES, escapeHtmlAttr, type EmbedTheme } fro
 
 const noSubscribe = () => () => {}
 
-export const CSR_EMBED_HEIGHT_DEFAULT = 280
-export const CSR_EMBED_HEIGHT_COMPACT = 188
+export const CSR_EMBED_HEIGHT_DEFAULT = 376
+export const CSR_EMBED_HEIGHT_COMPACT = 200
 
 function safeHttpOrigin(origin: string | undefined): string {
   if (!origin) return ""

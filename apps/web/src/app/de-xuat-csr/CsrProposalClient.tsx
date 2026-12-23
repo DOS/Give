@@ -797,8 +797,9 @@ export function CsrProposalClient({ initialSearch }: CsrProposalClientProps = {}
                   </div>
                 </dl>
                 <p className="max-w-[68ch] text-xs text-muted">
-                  Ước tính minh họa theo Thông tư 96/2015/TT-BTC (kèm hồ sơ Nghị định 93), không phải tư vấn thuế có giá
-                  trị pháp lý ràng buộc.
+                  Chỉ áp dụng nếu khoản tài trợ thuộc lĩnh vực đủ điều kiện (giáo dục, y tế, thiên tai, nhà cho người
+                  nghèo) kèm hồ sơ Nghị định 93 — ước tính minh họa theo Thông tư 96/2015/TT-BTC, không phải tư vấn thuế
+                  ràng buộc.
                 </p>
               </div>
             </section>
