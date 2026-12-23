@@ -1335,4 +1335,166 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     expect(container.querySelector("[data-preserved-verdict]")?.textContent).toBe("Kết quả kiểm tra vẫn giữ nguyên")
     consoleErrorSpy.mockRestore()
   })
+
+  it("supports ?q= initialQuery prefill without auto-submitting, copies prefill share link, and records clearable in-session comparison history (max 5, client memory only)", async () => {
+    const writeTextMock = vi.fn<(text: string) => Promise<void>>(async () => {})
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    })
+
+    let submitSeq = 0
+    const actionMock = vi.fn<PublicAiCheckAction>(async () => {
+      submitSeq += 1
+      return {
+        ok: true,
+        status: "completed",
+        report: makeSampleReport({ overallScore: 60 + submitSeq }),
+        submittedAt: 1_770_000_000_000 + submitSeq,
+      }
+    })
+
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: actionMock, initialQuery: "0912345678" }))
+    })
+
+    // Prefills input cleanly and NEVER auto-fires action on mount
+    const textarea = container.querySelector<HTMLTextAreaElement>("[data-smart-input]")!
+    expect(textarea.value).toBe("0912345678")
+    expect(actionMock).not.toHaveBeenCalled()
+
+    // 1-tap copy prefill link copies /kiem-tra-ai?q=... and announces via polite status
+    const copyBtn = container.querySelector<HTMLButtonElement>("[data-copy-prefill-link]")!
+    expect(copyBtn).not.toBeNull()
+    await act(async () => {
+      copyBtn.click()
+    })
+    expect(writeTextMock).toHaveBeenCalledTimes(1)
+    expect(writeTextMock.mock.calls[0]?.[0]).toContain("/kiem-tra-ai?q=0912345678")
+    expect(container.querySelector("[data-copy-prefill-status]")?.textContent).toContain("Đã sao chép đường dẫn")
+
+    // Run 6 checks -> in-session comparison strip keeps at most 5 recent items in client memory
+    const form = container.querySelector<HTMLFormElement>("[data-checker-form]")!
+    for (let i = 0; i < 6; i += 1) {
+      setControlValue(textarea, `091234567${i}`)
+      await act(async () => {
+        form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+      })
+    }
+
+    const strip = container.querySelector("[data-session-comparison-strip]")!
+    expect(strip).not.toBeNull()
+    expect(strip.querySelectorAll("[data-comparison-item]")).toHaveLength(5)
+    expect(strip.querySelector("[data-session-comparison-count]")?.textContent).toContain("5/5")
+
+    // Clearable in 1 tap
+    const clearHistoryBtn = strip.querySelector<HTMLButtonElement>("[data-clear-session-history]")!
+    act(() => {
+      clearHistoryBtn.click()
+    })
+    expect(container.querySelector("[data-session-comparison-strip]")).toBeNull()
+  })
+
+  it("renders DOSafe forgery findings, tamper regions, scrubbed extractedHints, and handles 504 SCAN_TIMEOUT gracefully", async () => {
+    const forgeryScanResponse: ImageScanResponse = {
+      ok: true,
+      extraction: {
+        sourceKind: "transfer_receipt",
+        phones: [],
+        bankAccounts: [
+          {
+            accountNumber: "",
+            accountMasked: "****4321",
+            bankName: "Vietcombank",
+            bankBin: "970436",
+            accountHolderName: null,
+          },
+        ],
+        organizerName: null,
+        campaignTitle: null,
+        storyExcerpt: "Phát hiện vùng chữ số tiền có dấu hiệu chỉnh sửa.",
+        amountMentionedVnd: "50000000",
+        visualRedFlags: ["Phông chữ số tiền lệch."],
+        confidence: "high",
+        containsNoFundraisingData: false,
+      },
+      report: makeSampleReport({ overallScore: 91, riskLevel: "critical" }),
+      forgery: {
+        verdict: "REJECT",
+        finalScore: 0.91,
+        layerScores: { classical: 0.88, vlmSemantic: 0.94, ruleBased: 0.72, ttd: 0.9 },
+        tamperRegions: [{ x: 100, y: 200, w: 220, h: 50, score: 0.93 }],
+        extractedHints: {
+          amountVnd: "50000000",
+          dateVn: "2026-12-21",
+          bankHint: "Vietcombank",
+          accountLast4: "4321",
+          referenceCodes: ["GV2026ABCD"],
+        },
+        reasoningVi: "Phát hiện vùng chữ số tiền có dấu hiệu chỉnh sửa.",
+        reasons: ["Phông chữ số tiền lệch."],
+        fieldChecks: { font_consistency: false },
+        disclaimerVi: SCREENING_DISCLAIMER_VI,
+        checkedAt: "2026-12-23T11:00:00.000Z",
+        zeroAiGatewaySpend: true,
+      },
+      message: "Phát hiện dấu hiệu nghi chỉnh sửa trên ảnh chứng từ.",
+    }
+
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(forgeryScanResponse), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            ok: false,
+            code: "SCAN_TIMEOUT",
+            degradedReason: "timeout",
+            error: "Hệ thống kiểm tra ảnh chứng từ phản hồi quá thời gian chờ.",
+          }),
+          { status: 504, headers: { "content-type": "application/json" } }
+        )
+      )
+    vi.stubGlobal("fetch", fetchMock)
+
+    const noopAction = vi.fn<PublicAiCheckAction>(async () => ({
+      ok: true,
+      status: "ignored",
+      submittedAt: 1,
+    }))
+
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: noopAction }))
+    })
+
+    const fileInput = container.querySelector<HTMLInputElement>("[data-image-scan-input]")!
+    const pngFile = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "receipt.png", { type: "image/png" })
+    Object.defineProperty(fileInput, "files", { value: [pngFile], configurable: true })
+
+    await act(async () => {
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }))
+    })
+
+    const forgeryPanel = container.querySelector('[data-image-forgery-panel][data-forgery-verdict="REJECT"]')!
+    expect(forgeryPanel).not.toBeNull()
+    expect(forgeryPanel.querySelector("[data-forgery-reasoning]")?.textContent).toContain("dấu hiệu chỉnh sửa")
+    expect(forgeryPanel.querySelector("[data-forgery-tamper-regions]")?.textContent).toContain("1 vùng nghi vấn")
+    expect(forgeryPanel.querySelector("[data-forgery-extracted-hints]")?.textContent).toContain("50.000.000 ₫")
+    expect(forgeryPanel.querySelector("[data-forgery-extracted-hints]")?.textContent).toContain("21/12/2026")
+    expect(forgeryPanel.querySelector("[data-forgery-extracted-hints]")?.textContent).toContain("****4321")
+    expect(forgeryPanel.querySelector("[data-forgery-extracted-hints]")?.textContent).toContain("GV2026ABCD")
+    expect(forgeryPanel.querySelector("[data-forgery-disclaimer]")?.textContent).not.toContain("DOSafe")
+
+    // Second upload hits 504 SCAN_TIMEOUT -> shows graceful degraded warning with manual fallback
+    Object.defineProperty(fileInput, "files", { value: [pngFile], configurable: true })
+    await act(async () => {
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }))
+    })
+    expect(container.querySelector("[data-image-scan-error]")?.textContent).toContain("quá thời gian chờ")
+  })
 })

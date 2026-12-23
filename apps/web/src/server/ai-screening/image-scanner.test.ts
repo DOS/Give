@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { createInMemoryAiRateLimitStore, setAiRateLimitStoreForTests } from "@/server/rate-limit/ai-rate-limit"
+import { setAiRateLimitStoreForTests } from "@/server/rate-limit/ai-rate-limit"
+
+import type { DosafeDocForgeryCallResult, DosafeDocForgeryInput } from "./dosafe-client"
 
 import {
   checkImageScanRateLimit,
@@ -120,13 +122,33 @@ describe("image-scanner", () => {
     expect(normalized.containsNoFundraisingData).toBe(false)
   })
 
-  it("returns AI_UNAVAILABLE gracefully with manual-tab Vietnamese guidance and makes zero network calls — even when VERCEL_OIDC_TOKEN and AI_GATEWAY_API_KEY are set", async () => {
+  it("calls DOSafe detect-doc-forgery with $0 AI Gateway spend for PASS, REVIEW, and REJECT verdicts and preserves neutral/amber/red traffic-light semantics", async () => {
+    const { classifyTrafficLightVerdict } = await import("@/lib/ai-screening/traffic-light")
     const fetchSpy = vi.spyOn(globalThis, "fetch")
     const screeningSpy = vi.fn()
-    const sharedStore = createInMemoryAiRateLimitStore(() => 1_770_000_000_000)
-    const consumeSpy = vi.spyOn(sharedStore, "consume")
 
-    const withGatewayCreds = await scanProofImageAndScreen(
+    const detectPass = vi.fn<(input: DosafeDocForgeryInput) => Promise<DosafeDocForgeryCallResult>>(async () => ({
+      status: "ok" as const,
+      result: {
+        verdict: "PASS" as const,
+        finalScore: 0.08,
+        layerScores: { classical: 0.05, vlmSemantic: 0.1, ruleBased: 0.04, ttd: 0.06 },
+        extractedHints: {
+          amountVnd: "5000000",
+          dateVn: "2026-12-20",
+          bankHint: "Vietcombank",
+          accountLast4: "4321",
+          referenceCodes: ["GV2026ABCD"],
+        },
+        fieldChecks: { amount_consistent: true },
+        reasons: [],
+        reasoningVi: "Chưa phát hiện dấu hiệu chỉnh sửa chữ số trên biên lai.",
+        tamperRegions: [],
+        durationMs: 420,
+      },
+    }))
+
+    const passRes = await scanProofImageAndScreen(
       { bytes: SAMPLE_PNG_BYTES, mimeType: "image/png" },
       {
         env: {
@@ -134,27 +156,149 @@ describe("image-scanner", () => {
           AI_GATEWAY_API_KEY: "gw-key-must-be-ignored",
         },
         runTrustScreeningImpl: screeningSpy,
-        rateLimitStore: sharedStore,
+        detectForgeryImpl: detectPass,
+        now: () => new Date("2026-12-23T11:00:00.000Z"),
       }
     )
 
-    expect(withGatewayCreds).toEqual({
-      ok: false,
-      code: "AI_UNAVAILABLE",
-      error: expect.stringContaining("Kiểm tra thủ công"),
+    expect(detectPass).toHaveBeenCalledTimes(1)
+    expect(detectPass.mock.calls[0]?.[0]).toMatchObject({
+      filename: "proof-image.png",
+      mimeType: "image/png",
     })
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(screeningSpy).not.toHaveBeenCalled()
-    expect(consumeSpy).not.toHaveBeenCalled()
-    expect(sharedStore.size()).toBe(0)
 
-    const withoutCreds = await scanProofImageAndScreen({ bytes: SAMPLE_PNG_BYTES, mimeType: "image/png" }, { env: {} })
-    expect(withoutCreds).toEqual({
+    expect(passRes.ok).toBe(true)
+    if (passRes.ok) {
+      expect(passRes.forgery?.verdict).toBe("PASS")
+      expect(passRes.forgery?.zeroAiGatewaySpend).toBe(true)
+      expect(passRes.forgery?.extractedHints).toEqual({
+        amountVnd: "5000000",
+        dateVn: "2026-12-20",
+        bankHint: "Vietcombank",
+        accountLast4: "4321",
+        referenceCodes: ["GV2026ABCD"],
+      })
+      expect(passRes.extraction.bankAccounts[0]?.accountMasked).toBe("****4321")
+      expect(passRes.extraction.bankAccounts[0]?.accountNumber).toBe("")
+      expect(passRes.extraction.bankAccounts[0]?.bankBin).toBe("970436")
+      // PASS stays neutral grey (never green) — image screening alone never claims legal authenticity
+      expect(classifyTrafficLightVerdict(passRes.report!).tone).toBe("neutral")
+    }
+
+    const detectReview = vi.fn(async () => ({
+      status: "ok" as const,
+      result: {
+        verdict: "REVIEW" as const,
+        finalScore: 0.54,
+        layerScores: { classical: 0.48, vlmSemantic: 0.58 },
+        extractedHints: {
+          amountVnd: "15000000",
+          dateVn: null,
+          bankHint: "MBBank",
+          accountLast4: "9876",
+          referenceCodes: [],
+        },
+        fieldChecks: {},
+        reasons: ["Ảnh mờ ở vùng số tiền, cần đối chiếu bản gốc."],
+        reasoningVi: "Vùng số tiền hơi mờ, cần đối chiếu trực tiếp với sao kê ngân hàng.",
+        tamperRegions: [{ x: 120, y: 240, w: 180, h: 42, score: 0.56 }],
+      },
+    }))
+
+    const reviewRes = await scanProofImageAndScreen(
+      { bytes: SAMPLE_PNG_BYTES, mimeType: "image/png" },
+      { detectForgeryImpl: detectReview }
+    )
+    expect(reviewRes.ok).toBe(true)
+    if (reviewRes.ok) {
+      expect(reviewRes.forgery?.verdict).toBe("REVIEW")
+      expect(reviewRes.forgery?.tamperRegions).toHaveLength(1)
+      expect(classifyTrafficLightVerdict(reviewRes.report!).tone).toBe("warning")
+    }
+
+    const detectReject = vi.fn(async () => ({
+      status: "ok" as const,
+      result: {
+        verdict: "REJECT" as const,
+        finalScore: 0.91,
+        layerScores: { classical: 0.88, vlmSemantic: 0.94, ttd: 0.9 },
+        extractedHints: {
+          amountVnd: "50000000",
+          dateVn: "2026-12-21",
+          bankHint: "Techcombank",
+          accountLast4: "1111",
+          referenceCodes: [],
+        },
+        fieldChecks: { font_consistency: false },
+        reasons: ["Phông chữ số tiền khác biệt rõ rệt so với phần còn lại của biên lai."],
+        reasoningVi: "Phát hiện vùng chữ số tiền có dấu hiệu bị chỉnh sửa.",
+        tamperRegions: [{ x: 100, y: 200, w: 220, h: 50, score: 0.93 }],
+      },
+    }))
+
+    const rejectRes = await scanProofImageAndScreen(
+      { bytes: SAMPLE_PNG_BYTES, mimeType: "image/png" },
+      { detectForgeryImpl: detectReject }
+    )
+    expect(rejectRes.ok).toBe(true)
+    if (rejectRes.ok) {
+      expect(rejectRes.forgery?.verdict).toBe("REJECT")
+      expect(rejectRes.forgery?.zeroAiGatewaySpend).toBe(true)
+      expect(classifyTrafficLightVerdict(rejectRes.report!).tone).toBe("danger")
+    }
+  })
+
+  it("returns clean degraded responses on DOSafe timeout, unavailable, and rate_limited, and blocks invalid images before calling DOSafe", async () => {
+    const detectTimeout = vi.fn(async () => ({ status: "timeout" as const }))
+    const timeoutRes = await scanProofImageAndScreen(
+      { bytes: SAMPLE_PNG_BYTES, mimeType: "image/png" },
+      { detectForgeryImpl: detectTimeout }
+    )
+    expect(timeoutRes).toEqual({
+      ok: false,
+      code: "SCAN_TIMEOUT",
+      degradedReason: "timeout",
+      error: expect.stringContaining("quá thời gian chờ"),
+    })
+
+    const detectUnavailable = vi.fn(async () => ({ status: "unavailable" as const }))
+    const unavailRes = await scanProofImageAndScreen(
+      { bytes: SAMPLE_PNG_BYTES, mimeType: "image/png" },
+      { detectForgeryImpl: detectUnavailable }
+    )
+    expect(unavailRes).toEqual({
       ok: false,
       code: "AI_UNAVAILABLE",
-      error: expect.stringContaining("Kiểm tra thủ công"),
+      degradedReason: "unavailable",
+      error: expect.stringContaining("chưa sẵn sàng"),
     })
-    expect(fetchSpy).not.toHaveBeenCalled()
+
+    const detectRateLimited = vi.fn(async () => ({ status: "rate_limited" as const }))
+    const rateLimitedRes = await scanProofImageAndScreen(
+      { bytes: SAMPLE_PNG_BYTES, mimeType: "image/png" },
+      { detectForgeryImpl: detectRateLimited }
+    )
+    expect(rateLimitedRes).toEqual({
+      ok: false,
+      code: "RATE_LIMITED",
+      degradedReason: "rate_limited",
+      retryAfterSeconds: 60,
+      error: expect.stringContaining("tạm quá tải"),
+    })
+
+    // Invalid SVG bytes must be rejected before calling DOSafe
+    const detectSpy = vi.fn()
+    const svgRes = await scanProofImageAndScreen(
+      { bytes: new TextEncoder().encode("<svg></svg>"), mimeType: "image/png" },
+      { detectForgeryImpl: detectSpy }
+    )
+    expect(svgRes.ok).toBe(false)
+    if (!svgRes.ok) {
+      expect(svgRes.code).toBe("UNSUPPORTED_MEDIA_TYPE")
+    }
+    expect(detectSpy).not.toHaveBeenCalled()
   })
 
   it("derives privacy-preserving HMAC keys and enforces 5 requests / 15 minutes rate limit", async () => {

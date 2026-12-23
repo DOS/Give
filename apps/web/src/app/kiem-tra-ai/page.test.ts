@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
@@ -10,8 +9,9 @@ vi.mock("@/app/actions/ai-checker", () => ({
 import { AI_CHECKER_FAQS } from "./checker-shared"
 import PublicAiCheckerPage, { metadata } from "./page"
 
-function renderPublicAiCheckerPage() {
-  const html = renderToStaticMarkup(createElement(PublicAiCheckerPage)).replace(/\u00a0/g, " ")
+async function renderPublicAiCheckerPage(params?: Record<string, string | string[] | undefined>) {
+  const element = await PublicAiCheckerPage(params ? { searchParams: Promise.resolve(params) } : {})
+  const html = renderToStaticMarkup(element).replace(/\u00a0/g, " ")
   const doc = new DOMParser().parseFromString(html, "text/html")
   return { html, doc }
 }
@@ -32,8 +32,8 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#1034 UX Wave 2C)", () => {
     })
   })
 
-  it("renders a clean hero stripped of Decree 93/13 citations, feature badges, and competing links, opening directly to the 1-box smart checker", () => {
-    const { doc } = renderPublicAiCheckerPage()
+  it("renders a clean hero stripped of Decree 93/13 citations, feature badges, and competing links, opening directly to the 1-box smart checker", async () => {
+    const { doc } = await renderPublicAiCheckerPage()
 
     const hero = doc.querySelector("[data-ai-checker-hero]")!
     expect(hero).not.toBeNull()
@@ -73,8 +73,8 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#1034 UX Wave 2C)", () => {
     expect(demoChips.textContent).toContain("Thử nhanh với ví dụ")
   })
 
-  it("enforces DESIGN.md invariants: max 1 .btn-primary per section, zero nested .card .card, semantic tokens only, canonical Vietnamese links", () => {
-    const { html, doc } = renderPublicAiCheckerPage()
+  it("enforces DESIGN.md invariants: max 1 .btn-primary per section, zero nested .card .card, semantic tokens only, canonical Vietnamese links", async () => {
+    const { html, doc } = await renderPublicAiCheckerPage()
 
     // Max 1 .btn-primary per section across entire page
     const sections = Array.from(doc.querySelectorAll("section"))
@@ -172,8 +172,8 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#1034 UX Wave 2C)", () => {
     expect(doc.querySelectorAll(".card .card")).toHaveLength(0)
   })
 
-  it("maintains unique DOM IDs and sequential heading hierarchy without skipped levels", () => {
-    const { doc } = renderPublicAiCheckerPage()
+  it("maintains unique DOM IDs and sequential heading hierarchy without skipped levels", async () => {
+    const { doc } = await renderPublicAiCheckerPage()
 
     const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
     expect(ids.length).toBeGreaterThan(0)
@@ -186,5 +186,16 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#1034 UX Wave 2C)", () => {
     for (let i = 1; i < headingLevels.length; i += 1) {
       expect(headingLevels[i] - headingLevels[i - 1]).toBeLessThanOrEqual(1)
     }
+  })
+
+  it("prefills the smart input from sanitized ?q= searchParams capped at 500 chars", async () => {
+    const { doc } = await renderPublicAiCheckerPage({ q: "0912345678\u0000\u0007" })
+    const textarea = doc.querySelector<HTMLTextAreaElement>("[data-smart-input]")
+    expect(textarea?.textContent).toBe("0912345678")
+
+    const longQuery = "a".repeat(700)
+    const { doc: cappedDoc } = await renderPublicAiCheckerPage({ q: [longQuery, "ignored"] })
+    const cappedTextarea = cappedDoc.querySelector<HTMLTextAreaElement>("[data-smart-input]")
+    expect(cappedTextarea?.textContent?.length).toBe(500)
   })
 })

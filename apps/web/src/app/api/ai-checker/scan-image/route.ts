@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server"
 import {
   IMAGE_SCAN_ALLOWED_MIME_TYPES,
   IMAGE_SCAN_MAX_BYTES,
+  type ImageScanDegradedReason,
   type ImageScanErrorCode,
   type ImageScanErrorResponse,
   type ImageScanResponse,
@@ -40,13 +41,18 @@ function errorResponse(
   status: number,
   code: ImageScanErrorCode,
   error: string,
-  extra?: { retryAfterSeconds?: number; headers?: Record<string, string> }
+  extra?: {
+    retryAfterSeconds?: number
+    degradedReason?: ImageScanDegradedReason
+    headers?: Record<string, string>
+  }
 ): NextResponse {
   const payload: ImageScanErrorResponse = {
     ok: false,
     code,
     error,
     ...(extra?.retryAfterSeconds !== undefined ? { retryAfterSeconds: extra.retryAfterSeconds } : {}),
+    ...(extra?.degradedReason !== undefined ? { degradedReason: extra.degradedReason } : {}),
   }
   return jsonResponse(payload, status, extra?.headers)
 }
@@ -253,7 +259,7 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  // 7. Ephemeral in-RAM Vision extraction + 47-bank NAPAS & DOSafe screening
+  // 7. Ephemeral in-RAM proof image forgery check via DOSafe ($0 AI Gateway spend).
   //    Strictly anonymous RLS DB client via `dbAs()` — never `dbService()`.
   const scanResult = await scanProofImageAndScreen(
     {
@@ -262,12 +268,34 @@ export async function POST(request: NextRequest) {
     },
     {
       screeningOptions: { db: tryCreateAnonDb() },
+      dosafeOptions: { clientIdSeed: clientKey },
     }
   )
 
   if (!scanResult.ok) {
-    const status = scanResult.code === "AI_UNAVAILABLE" ? 503 : 502
-    return errorResponse(status, scanResult.code, scanResult.error)
+    const status =
+      scanResult.code === "SCAN_TIMEOUT"
+        ? 504
+        : scanResult.code === "AI_UNAVAILABLE"
+          ? 503
+          : scanResult.code === "RATE_LIMITED"
+            ? 429
+            : scanResult.code === "PAYLOAD_TOO_LARGE"
+              ? 413
+              : scanResult.code === "UNSUPPORTED_MEDIA_TYPE"
+                ? 415
+                : scanResult.code === "INVALID_IMAGE"
+                  ? 400
+                  : 502
+    const retryAfterHeaders =
+      scanResult.retryAfterSeconds !== undefined
+        ? { "Retry-After": String(Math.max(1, Math.ceil(scanResult.retryAfterSeconds))) }
+        : undefined
+    return errorResponse(status, scanResult.code, scanResult.error, {
+      retryAfterSeconds: scanResult.retryAfterSeconds,
+      degradedReason: scanResult.degradedReason,
+      headers: retryAfterHeaders,
+    })
   }
 
   return jsonResponse(scanResult satisfies ImageScanResponse, 200)

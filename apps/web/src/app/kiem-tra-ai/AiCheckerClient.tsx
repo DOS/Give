@@ -43,6 +43,7 @@ import { Progress, type ProgressTone } from "@/components/ui/Progress"
 import { Textarea } from "@/components/ui/Textarea"
 import {
   IMAGE_SCAN_ALLOWED_MIME_TYPES,
+  type ImageForgeryAnalysis,
   type ImageScanExtraction,
   type ImageScanResponse,
 } from "@/lib/ai-screening/image-scanner-types"
@@ -121,6 +122,240 @@ export class VerificationCardErrorBoundary extends Component<{ children: ReactNo
 
 export interface AiCheckerClientProps {
   action: PublicAiCheckAction
+  /** Optional sanitized `?q=` prefill query from `/kiem-tra-ai?q=...` (never auto-submits). */
+  initialQuery?: string
+}
+
+const MAX_PREFILL_LINK_CHARS = 500
+const MAX_SESSION_COMPARISON_ITEMS = 5
+
+interface SessionComparisonItem {
+  id: string
+  labelVi: string
+  kind: "text" | "image" | "campaign" | "demo"
+  verdictTone: TrafficLightTone
+  badgeTone: BadgeTone
+  badgeLabelVi: string
+  score: number
+  forgeryVerdict?: ImageForgeryAnalysis["verdict"]
+  checkedAtLabel: string
+}
+
+function sanitizeClientInitialQuery(raw: string | undefined): string {
+  if (!raw) return ""
+  let cleaned = ""
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i)
+    if (code === 0x0d) continue
+    if (code === 0x0a || code === 0x09) {
+      cleaned += " "
+      continue
+    }
+    if (code <= 0x1f || code === 0x7f) continue
+    cleaned += raw[i]
+  }
+  return cleaned.replace(/\s+/g, " ").trim().slice(0, MAX_PREFILL_LINK_CHARS).trim()
+}
+
+function formatViTimeShort(timestampMs: number): string {
+  try {
+    return new Date(timestampMs).toLocaleTimeString("vi-VN", {
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+  } catch {
+    return ""
+  }
+}
+
+function formatForgeryPct(score: number): string {
+  return `${Math.round(score * 100)}%`
+}
+
+function formatForgeryDateVi(ymd: string | null): string | null {
+  if (!ymd) return null
+  const parts = ymd.split("-")
+  if (parts.length !== 3) return ymd
+  return `${parts[2]}/${parts[1]}/${parts[0]}`
+}
+
+function forgeryVerdictBadgeMeta(verdict: ImageForgeryAnalysis["verdict"]): {
+  tone: BadgeTone
+  labelVi: string
+} {
+  switch (verdict) {
+    case "PASS":
+      return { tone: "neutral", labelVi: "Chưa thấy dấu hiệu chỉnh sửa ảnh" }
+    case "REVIEW":
+      return { tone: "warning", labelVi: "Cần đối chiếu thêm với chứng từ gốc" }
+    case "REJECT":
+      return { tone: "danger", labelVi: "Phát hiện dấu hiệu nghi chỉnh sửa ảnh" }
+  }
+}
+
+function ImageForgeryAnalysisPanel({ forgery }: { forgery: ImageForgeryAnalysis }) {
+  const verdictMeta = forgeryVerdictBadgeMeta(forgery.verdict)
+  const formattedAmount = formatMentionedAmountVi(forgery.extractedHints.amountVnd)
+  const formattedDate = formatForgeryDateVi(forgery.extractedHints.dateVn)
+  const hasHints = Boolean(
+    formattedAmount ||
+    formattedDate ||
+    forgery.extractedHints.bankHint ||
+    forgery.extractedHints.accountLast4 ||
+    forgery.extractedHints.referenceCodes.length > 0
+  )
+  const hasLayerScores =
+    forgery.layerScores.classical !== undefined ||
+    forgery.layerScores.vlmSemantic !== undefined ||
+    forgery.layerScores.ruleBased !== undefined ||
+    forgery.layerScores.ttd !== undefined
+
+  return (
+    <div
+      className="min-w-0 space-y-4 rounded-md bg-surface p-4"
+      data-image-forgery-panel
+      data-forgery-verdict={forgery.verdict}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <ShieldIcon width={18} height={18} className="shrink-0 text-primary" />
+          <h3 className="text-base font-semibold text-fg">Phân tích dấu hiệu chỉnh sửa ảnh chứng từ</h3>
+        </div>
+        <Badge tone={verdictMeta.tone} data-forgery-verdict-badge={forgery.verdict}>
+          {verdictMeta.labelVi}
+        </Badge>
+      </div>
+
+      {forgery.reasoningVi && (
+        <p className="max-w-[68ch] text-sm text-fg" data-forgery-reasoning>
+          {scrubPiiInText(forgery.reasoningVi, 600)}
+        </p>
+      )}
+
+      {forgery.tamperRegions.length > 0 && (
+        <div className="space-y-2 rounded bg-warning-soft p-3" data-forgery-tamper-regions>
+          <p className="flex items-center gap-2 text-sm font-semibold text-warning tabular-nums">
+            <AlertCircleIcon width={16} height={16} className="shrink-0" />
+            <span>Phát hiện {forgery.tamperRegions.length} vùng nghi vấn chỉnh sửa trên ảnh</span>
+          </p>
+          <ul className="space-y-1 text-sm text-fg tabular-nums">
+            {forgery.tamperRegions.slice(0, 6).map((region, idx) => (
+              <li key={idx}>
+                Vùng {idx + 1}: vị trí ({Math.round(region.x)}, {Math.round(region.y)}) · kích thước{" "}
+                {Math.round(region.w)}×{Math.round(region.h)}
+                {region.score !== undefined ? ` · mức nghi vấn ${formatForgeryPct(region.score)}` : ""}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {hasHints && (
+        <dl className="grid gap-3 text-sm sm:grid-cols-2" data-forgery-extracted-hints>
+          {formattedAmount && (
+            <div className="min-w-0 rounded bg-raised p-3">
+              <dt className="text-muted">Số tiền đọc được trên chứng từ</dt>
+              <dd className="mt-1 font-semibold text-fg tabular-nums">{formattedAmount}</dd>
+            </div>
+          )}
+          {formattedDate && (
+            <div className="min-w-0 rounded bg-raised p-3">
+              <dt className="text-muted">Ngày giao dịch ghi trên ảnh</dt>
+              <dd className="mt-1 font-semibold text-fg tabular-nums">{formattedDate}</dd>
+            </div>
+          )}
+          {(forgery.extractedHints.bankHint || forgery.extractedHints.accountLast4) && (
+            <div className="min-w-0 rounded bg-raised p-3">
+              <dt className="text-muted">Ngân hàng / tài khoản (đã che theo Nghị định 13)</dt>
+              <dd className="mt-1 font-semibold text-fg tabular-nums">
+                {[
+                  forgery.extractedHints.bankHint ? scrubPiiInText(forgery.extractedHints.bankHint, 80) : null,
+                  forgery.extractedHints.accountLast4 ? `****${forgery.extractedHints.accountLast4}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </dd>
+            </div>
+          )}
+          {forgery.extractedHints.referenceCodes.length > 0 && (
+            <div className="min-w-0 rounded bg-raised p-3">
+              <dt className="text-muted">Mã tham chiếu nhận diện</dt>
+              <dd className="mt-1 flex flex-wrap gap-1.5 font-mono text-sm font-semibold text-fg">
+                {forgery.extractedHints.referenceCodes.map((code) => (
+                  <span key={code} className="rounded bg-surface px-1.5 py-0.5">
+                    {code}
+                  </span>
+                ))}
+              </dd>
+            </div>
+          )}
+        </dl>
+      )}
+
+      {(hasLayerScores || forgery.reasons.length > 0) && (
+        <details className="group/forgery-layers rounded bg-raised p-3" data-forgery-layer-details>
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium text-fg">
+            <span>Xem chỉ số chi tiết phân tích ảnh</span>
+            <span className="inline-flex items-center gap-2 text-sm text-muted tabular-nums">
+              <span>{formatForgeryPct(forgery.finalScore)}</span>
+              <ChevronDownIcon
+                width={16}
+                height={16}
+                className="shrink-0 text-muted transition-transform duration-150 group-open/forgery-layers:rotate-180 motion-reduce:transition-none"
+              />
+            </span>
+          </summary>
+          <div className="mt-3 space-y-3 border-t border-border pt-3 text-sm">
+            {hasLayerScores && (
+              <dl className="grid gap-2 tabular-nums sm:grid-cols-2">
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-muted">Điểm nghi vấn tổng hợp</dt>
+                  <dd className="font-semibold text-fg">{formatForgeryPct(forgery.finalScore)}</dd>
+                </div>
+                {forgery.layerScores.classical !== undefined && (
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-muted">Phân tích cấu trúc ảnh</dt>
+                    <dd className="font-semibold text-fg">{formatForgeryPct(forgery.layerScores.classical)}</dd>
+                  </div>
+                )}
+                {forgery.layerScores.vlmSemantic !== undefined && (
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-muted">Đối chiếu ngữ nghĩa chứng từ</dt>
+                    <dd className="font-semibold text-fg">{formatForgeryPct(forgery.layerScores.vlmSemantic)}</dd>
+                  </div>
+                )}
+                {forgery.layerScores.ruleBased !== undefined && (
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-muted">Quy tắc định dạng chứng từ</dt>
+                    <dd className="font-semibold text-fg">{formatForgeryPct(forgery.layerScores.ruleBased)}</dd>
+                  </div>
+                )}
+                {forgery.layerScores.ttd !== undefined && (
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-muted">Phát hiện chỉnh sửa chữ số</dt>
+                    <dd className="font-semibold text-fg">{formatForgeryPct(forgery.layerScores.ttd)}</dd>
+                  </div>
+                )}
+              </dl>
+            )}
+            {forgery.reasons.length > 0 && (
+              <ul className="list-disc space-y-1 pl-5 text-muted">
+                {forgery.reasons.map((reason, idx) => (
+                  <li key={idx} className="max-w-[68ch] break-words">
+                    {scrubPiiInText(reason, 300)}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </details>
+      )}
+
+      <p className="max-w-[68ch] text-sm text-muted" data-forgery-disclaimer>
+        {formatPlainDisclaimerVi(forgery.disclaimerVi)}
+      </p>
+    </div>
+  )
 }
 
 interface ManualFormValues {
@@ -560,9 +795,9 @@ function ExtractedImageSummaryPanel({
  * - Critical safety rule: insufficient / unverified / degraded data ALWAYS renders neutral grey (`neutral`),
  *   NEVER green (`safe`).
  */
-export function AiCheckerClient({ action }: AiCheckerClientProps) {
+export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) {
   const idPrefix = useId()
-  const [smartInput, setSmartInput] = useState("")
+  const [smartInput, setSmartInput] = useState(() => sanitizeClientInitialQuery(initialQuery))
   const [smartBankBin, setSmartBankBin] = useState("")
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [manualValues, setManualValues] = useState<ManualFormValues>(EMPTY_MANUAL_VALUES)
@@ -576,12 +811,32 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
   } | null>(null)
   const [hasOpenedCardModal, setHasOpenedCardModal] = useState(false)
   const [cardModalOpen, setCardModalOpen] = useState(false)
+  const [sessionHistory, setSessionHistory] = useState<SessionComparisonItem[]>([])
+  const [copyLinkStatus, setCopyLinkStatus] = useState<"idle" | "copied" | "failed">("idle")
+  const [copyLinkAnnouncement, setCopyLinkAnnouncement] = useState("")
 
   const formRef = useRef<HTMLFormElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const phoneInputRef = useRef<HTMLInputElement | null>(null)
   const resultsRef = useRef<HTMLDivElement | null>(null)
   const lastAnnouncedAtRef = useRef<number | undefined>(undefined)
+  const copyLinkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastCopyAnnouncementRef = useRef("")
+
+  useEffect(() => {
+    return () => {
+      if (copyLinkTimerRef.current) {
+        clearTimeout(copyLinkTimerRef.current)
+      }
+    }
+  }, [])
+
+  function pushSessionComparison(entry: SessionComparisonItem) {
+    setSessionHistory((prev) => {
+      const filtered = prev.filter((item) => item.id !== entry.id)
+      return [entry, ...filtered].slice(0, MAX_SESSION_COMPARISON_ITEMS)
+    })
+  }
 
   const [state, formAction, pending] = useActionState<PublicAiCheckResult | null, FormData>(
     async (prevState, rawFormData) => {
@@ -591,11 +846,26 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
         const result = await action(prevState, rawFormData)
         setScanResult(null)
         setSubmittedCardMeta(null)
+        const demoLabel =
+          presetId === "transparent_sample" ? "Mẫu minh bạch (giả lập)" : "Mẫu có dấu hiệu rủi ro (giả lập)"
         setSubmittedEcho(
           presetId === "transparent_sample"
             ? "Đã kiểm tra: mẫu minh bạch (dữ liệu giả lập)"
             : "Đã kiểm tra: mẫu có dấu hiệu rủi ro (dữ liệu giả lập)"
         )
+        if (result.ok && result.report) {
+          const demoVerdict = classifyTrafficLightVerdict(result.report)
+          pushSessionComparison({
+            id: `demo-${result.submittedAt}`,
+            labelVi: demoLabel,
+            kind: "demo",
+            verdictTone: demoVerdict.tone,
+            badgeTone: demoVerdict.badgeTone,
+            badgeLabelVi: demoVerdict.badgeLabelVi,
+            score: result.report.overallScore,
+            checkedAtLabel: formatViTimeShort(result.submittedAt),
+          })
+        }
         return result
       }
 
@@ -628,6 +898,19 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
         setScanResult(null)
         setSubmittedCardMeta(null)
         setSubmittedEcho(detectedSubmission.checkedEchoVi)
+        if (result.ok && result.report) {
+          const campVerdict = classifyTrafficLightVerdict(result.report)
+          pushSessionComparison({
+            id: `campaign-${result.submittedAt}`,
+            labelVi: result.campaign?.title || detectedSubmission.campaignSlug || "Chiến dịch Give.vn",
+            kind: "campaign",
+            verdictTone: campVerdict.tone,
+            badgeTone: campVerdict.badgeTone,
+            badgeLabelVi: campVerdict.badgeLabelVi,
+            score: result.report.overallScore,
+            checkedAtLabel: formatViTimeShort(result.submittedAt),
+          })
+        }
         return result
       }
 
@@ -678,6 +961,20 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
           bankName: submittedBank?.shortName,
         })
         setSubmittedEcho(resolvedCheckedEcho)
+        if (result.report) {
+          const manualVerdict = classifyTrafficLightVerdict(result.report)
+          const cleanLabel = resolvedCheckedEcho.replace(/^Đã kiểm tra(?:\s+định dạng)?:\s*/i, "").trim()
+          pushSessionComparison({
+            id: `text-${result.submittedAt}`,
+            labelVi: scrubPiiInText(cleanLabel || "Thông tin kiểm tra", 80),
+            kind: "text",
+            verdictTone: manualVerdict.tone,
+            badgeTone: manualVerdict.badgeTone,
+            badgeLabelVi: manualVerdict.badgeLabelVi,
+            score: result.report.overallScore,
+            checkedAtLabel: formatViTimeShort(result.submittedAt),
+          })
+        }
       } else if (result.fieldErrors) {
         const errorKeys = Object.keys(result.fieldErrors)
         const hasAdvancedFieldError = errorKeys.some(
@@ -704,6 +1001,23 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
     onScanComplete: (response) => {
       const now = Math.max(Date.now(), actionSubmittedAt + 1)
       setScanResult({ response, scannedAt: now })
+      if (response.report) {
+        const imgVerdict = classifyTrafficLightVerdict(response.report)
+        const bankHintLabel = response.forgery?.extractedHints.accountLast4
+          ? `Ảnh chứng từ (****${response.forgery.extractedHints.accountLast4})`
+          : IMAGE_SCAN_SOURCE_KIND_LABELS_VI[response.extraction.sourceKind]
+        pushSessionComparison({
+          id: `image-${now}`,
+          labelVi: bankHintLabel,
+          kind: "image",
+          verdictTone: imgVerdict.tone,
+          badgeTone: imgVerdict.badgeTone,
+          badgeLabelVi: imgVerdict.badgeLabelVi,
+          score: response.report.overallScore,
+          forgeryVerdict: response.forgery?.verdict,
+          checkedAtLabel: formatViTimeShort(now),
+        })
+      }
     },
   })
 
@@ -738,6 +1052,41 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
     setSmartInput("")
     setSmartBankBin("")
     setManualValues(EMPTY_MANUAL_VALUES)
+    setCopyLinkStatus("idle")
+    setCopyLinkAnnouncement("")
+  }
+
+  async function handleCopyPrefillLink() {
+    const trimmed = smartInput.trim()
+    if (!trimmed || trimmed.length > MAX_PREFILL_LINK_CHARS || typeof window === "undefined") return
+    const shareUrl = `${window.location.origin}/kiem-tra-ai?q=${encodeURIComponent(trimmed)}`
+
+    if (copyLinkTimerRef.current) {
+      clearTimeout(copyLinkTimerRef.current)
+    }
+
+    let ok = false
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(shareUrl)
+        ok = true
+      }
+    } catch {
+      ok = false
+    }
+
+    setCopyLinkStatus(ok ? "copied" : "failed")
+    let announcement = ok ? "Đã sao chép đường dẫn kiểm tra nhanh." : "Không thể sao chép đường dẫn lúc này."
+    if (announcement === lastCopyAnnouncementRef.current) {
+      announcement += "\u00A0"
+    }
+    lastCopyAnnouncementRef.current = announcement
+    setCopyLinkAnnouncement(announcement)
+
+    copyLinkTimerRef.current = setTimeout(() => {
+      setCopyLinkStatus("idle")
+      setCopyLinkAnnouncement("")
+    }, 2500)
   }
 
   function handleOpenAdvancedFallback() {
@@ -816,7 +1165,9 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
 
   const fieldErrors = !isShowingScanResult && state && !state.ok ? state.fieldErrors : undefined
   const activeExtraction = isShowingScanResult ? (scanResult?.response.extraction ?? null) : null
+  const activeForgery = isShowingScanResult ? (scanResult?.response.forgery ?? null) : null
   const report = isShowingScanResult ? (scanResult?.response.report ?? undefined) : state?.report
+  const canCopyPrefillLink = smartInput.trim().length > 0 && smartInput.trim().length <= MAX_PREFILL_LINK_CHARS
   const verdict = report ? classifyTrafficLightVerdict(report) : null
   const dosafeCopy = report ? dosafeStatusCopy(report) : null
   const aiCopy = report ? aiStatusCopy(report) : null
@@ -998,6 +1349,29 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
                 {scanner.scanning ? "Đang quét ảnh..." : "Chọn ảnh"}
               </Button>
 
+              {canCopyPrefillLink && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => void handleCopyPrefillLink()}
+                  className="min-h-11"
+                  data-copy-prefill-link
+                  data-copied={copyLinkStatus === "copied" ? "true" : undefined}
+                  data-failed={copyLinkStatus === "failed" ? "true" : undefined}
+                >
+                  {copyLinkStatus === "copied" ? (
+                    <CheckIcon width={18} height={18} />
+                  ) : (
+                    <LinkIcon width={18} height={18} />
+                  )}
+                  {copyLinkStatus === "copied"
+                    ? "Đã chép link"
+                    : copyLinkStatus === "failed"
+                      ? "Chép link thất bại"
+                      : "Sao chép link"}
+                </Button>
+              )}
+
               {hasAnyInput && (
                 <Button
                   type="button"
@@ -1025,6 +1399,11 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
               {pending ? "Đang kiểm tra..." : "Kiểm tra ngay"}
             </Button>
           </div>
+
+          {/* Dedicated live region outside the copy button for screen readers */}
+          <span role="status" aria-live="polite" className="sr-only" data-copy-prefill-status>
+            {copyLinkAnnouncement}
+          </span>
 
           {/* Inline Image Scan Preview / Error / Empty Feedback Strip */}
           <ImageScanFeedbackStrip scanner={scanner} onSwitchToManual={handleOpenAdvancedFallback} />
@@ -1292,6 +1671,53 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
         </form>
       </div>
 
+      {/* In-Session Local Comparison Strip (client memory only, max 5 recent checks, clearable) */}
+      {sessionHistory.length > 0 && (
+        <section
+          aria-label="So sánh nhanh các lượt kiểm tra trong phiên"
+          className="space-y-3 rounded-md bg-surface p-4"
+          data-session-comparison-strip
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-semibold text-fg">So sánh trong phiên này</h2>
+              <Badge tone="neutral" data-session-comparison-count>
+                {sessionHistory.length}/{MAX_SESSION_COMPARISON_ITEMS} lượt gần nhất
+              </Badge>
+              <span className="text-sm text-muted">Chỉ giữ tạm trên trình duyệt, tự xóa khi tải lại trang.</span>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setSessionHistory([])}
+              className="min-h-11"
+              data-clear-session-history
+            >
+              Xóa lịch sử phiên
+            </Button>
+          </div>
+
+          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {sessionHistory.map((item) => (
+              <li
+                key={item.id}
+                className="flex min-w-0 flex-col justify-between gap-2 rounded bg-raised p-3"
+                data-comparison-item={item.verdictTone}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="min-w-0 truncate text-sm font-semibold text-fg">{item.labelVi}</span>
+                  <span className="shrink-0 text-xs text-muted tabular-nums">{item.checkedAtLabel}</span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Badge tone={item.badgeTone}>{item.badgeLabelVi}</Badge>
+                  <span className="text-sm font-semibold text-muted tabular-nums">{item.score}/100</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {/* Live Result / Feedback Region (`aria-live="polite"`) */}
       <div
         ref={resultsRef}
@@ -1441,13 +1867,21 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
               </div>
             )}
 
+            {/* Proof Image Forgery Analysis Panel (when report came from DOSafe doc-forgery) */}
+            {activeForgery && <ImageForgeryAnalysisPanel forgery={activeForgery} />}
+
             {/* Extracted Image Summary Panel (when report came from Screenshot Scanner) */}
-            {activeExtraction && (
-              <ExtractedImageSummaryPanel
-                extraction={activeExtraction}
-                onEditManual={() => handlePrefillManualFromExtraction(activeExtraction)}
-              />
-            )}
+            {activeExtraction &&
+              (activeExtraction.phones.length > 0 ||
+                activeExtraction.bankAccounts.length > 0 ||
+                activeExtraction.organizerName ||
+                activeExtraction.campaignTitle ||
+                activeExtraction.visualRedFlags.length > 0) && (
+                <ExtractedImageSummaryPanel
+                  extraction={activeExtraction}
+                  onEditManual={() => handlePrefillManualFromExtraction(activeExtraction)}
+                />
+              )}
 
             {/* Collapsed 4-Pillar Technical Breakdown & Raw Entity Verification Rows */}
             <details className="group/technical-breakdown rounded-md bg-surface p-4" data-technical-breakdown>

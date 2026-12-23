@@ -170,6 +170,16 @@ function mapHttpErrorToUi(status: number, body: ImageScanApiResponse | null): Sc
         showManualFallback: false,
       }
     }
+    if (body.code === "SCAN_TIMEOUT" || status === 504) {
+      return {
+        title: "Hệ thống kiểm tra ảnh phản hồi chậm",
+        message:
+          body.error ||
+          "Quá thời gian chờ phân tích ảnh chứng từ. Bạn có thể thử lại hoặc dán trực tiếp link, SĐT hoặc số tài khoản vào ô kiểm tra.",
+        tone: "warning",
+        showManualFallback: true,
+      }
+    }
     if (body.code === "AI_UNAVAILABLE" || status === 503) {
       return {
         title: "Dịch vụ quét ảnh AI tạm thời chưa sẵn sàng",
@@ -207,6 +217,15 @@ function mapHttpErrorToUi(status: number, body: ImageScanApiResponse | null): Sc
     return {
       title: "Tạm đạt giới hạn quét ảnh AI",
       message: "Bạn đã dùng hết lượt quét ảnh trong 15 phút. Bạn có thể nhập SĐT hoặc số tài khoản để kiểm tra ngay.",
+      tone: "warning",
+      showManualFallback: true,
+    }
+  }
+  if (status === 504) {
+    return {
+      title: "Hệ thống kiểm tra ảnh phản hồi chậm",
+      message:
+        "Quá thời gian chờ phân tích ảnh chứng từ. Bạn có thể thử lại hoặc nhập SĐT, số tài khoản để kiểm tra ngay.",
       tone: "warning",
       showManualFallback: true,
     }
@@ -529,7 +548,7 @@ export function ImageScanFeedbackStrip({
                   data-image-scan-loading
                 >
                   <ShieldIcon width={16} height={16} className="shrink-0" />
-                  <span>Đang đọc ảnh và đối chiếu cảnh báo...</span>
+                  <span>Đang kiểm tra dấu hiệu chỉnh sửa ảnh...</span>
                 </p>
               )}
             </div>
