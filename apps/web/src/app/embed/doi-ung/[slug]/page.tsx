@@ -250,7 +250,7 @@ const loadPublicCsrEmbed = cache(async (slug: string): Promise<CsrEmbedSummary |
   const [sponsorMatches, organizer, totals] = await Promise.all([
     fetchPublicCampaignSponsorMatchesStrict(db, campaign.id),
     getPublicOrganizer(db, campaign.id).catch(() => null),
-    getMoneyTotals(db, campaign.id).catch(() => null),
+    getMoneyTotals(db, campaign.id),
   ])
 
   if (sponsorMatches.length === 0) {

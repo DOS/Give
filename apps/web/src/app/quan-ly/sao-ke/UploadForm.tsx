@@ -15,7 +15,7 @@ import {
   StatementCheckerError,
   type PdfExtractionProgress,
   type StatementCheckResult,
-} from "@/lib/statement-checker"
+} from "@/lib/statement-checker/core"
 import type { StatementUploadChannel } from "@/lib/statement-import"
 import { cn } from "@/lib/utils"
 
