@@ -233,4 +233,34 @@ describe("StatementsPage finance review notice (DOS/Give#57)", () => {
     expect(expandedDoc.querySelector("details[data-batches-filter-disclosure]")).toBeNull()
     expect(expandedDoc.querySelector('form[aria-label="Lọc danh sách các lần tải sao kê"]')).not.toBeNull()
   })
+
+  it("mounts BankStatementExportGuide pre-selected to the organizer's own bank BIN and collapses when batches exist (DOS/Give#1192)", async () => {
+    state.accounts = [account(OTHER, "970436"), account(VIEWER, "970422")]
+    state.batches = []
+
+    const firstTimeDoc = new DOMParser().parseFromString(renderToStaticMarkup(await StatementsPage()), "text/html")
+    const guide = firstTimeDoc.querySelector("[data-bank-export-guide]")
+    expect(guide).not.toBeNull()
+    const disclosure = guide?.querySelector("details[data-bank-export-guide-disclosure]")
+    expect(disclosure?.hasAttribute("open")).toBe(true)
+    expect(guide?.querySelector("[data-active-bank-bin]")?.getAttribute("data-active-bank-bin")).toBe("970422")
+    expect(guide?.querySelector('a[href="/kiem-tra-sao-ke"]')).not.toBeNull()
+
+    state.batches = [
+      {
+        id: "cccccccc-0000-4000-8000-000000000001",
+        receiving_account_id: "bbbbbbbb-0000-4000-8000-000000000001",
+        batch_no: 1,
+        parser: "mb-bank",
+        period_from: "2026-11-01",
+        period_to: "2026-11-30",
+        row_count: 10,
+        staged_at: "2026-12-01T08:00:00.000Z",
+        imported_at: "2026-12-01T08:01:00.000Z",
+      },
+    ]
+    const returningDoc = new DOMParser().parseFromString(renderToStaticMarkup(await StatementsPage()), "text/html")
+    const returningDisclosure = returningDoc.querySelector("details[data-bank-export-guide-disclosure]")
+    expect(returningDisclosure?.hasAttribute("open")).toBe(false)
+  })
 })
