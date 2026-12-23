@@ -1,6 +1,6 @@
 import { identifyBankFromText, normalizeHeaderText } from "./bank-detector"
 import { isDateLikeCell, parseCleanVndBigInt } from "./column-inference"
-import { parseStatementVnd } from "./reconciliation-matcher"
+import { extractGvCodes, parseStatementVnd } from "./reconciliation-matcher"
 import { MAX_PARSED_ROWS, type ColumnMapping } from "./types"
 
 /**
@@ -439,6 +439,7 @@ function isBottomBoilerplateFooter(line: VisualLine): boolean {
   if (!norm) return true
   if (SUMMARY_ROW_PATTERN.test(norm)) return false
   if (isFooterMetadataLine(line.fullText)) return false
+  if (extractGvCodes(line.fullText).codes.length > 0) return false
   if (FOOTER_BOILERPLATE_PATTERN.test(norm)) return true
 
   return false
@@ -1160,13 +1161,13 @@ function mergeContinuationIntoRow(
     }
   }
 
-  // 2. Handle ref column doc code / continuation if empty.
+  // 2. Handle ref column doc code / continuation if empty or wrapped across lines.
   if (refCol !== null) {
     const refExtra = (contCells[refCol] ?? "").trim()
     if (refExtra) {
       if (!targetRow[refCol]) {
         targetRow[refCol] = refExtra
-      } else if (VCB_DOC_CODE_REGEX.test(refExtra) && !targetRow[refCol].includes(refExtra)) {
+      } else if (!targetRow[refCol].includes(refExtra)) {
         targetRow[refCol] = `${targetRow[refCol]} ${refExtra}`
       }
     }
@@ -1311,6 +1312,9 @@ export function extractPdfTableGrid(
       if (norm.length >= 6) preambleLineSet.add(norm)
     }
 
+    if (preambleLines.length > MAX_PREAMBLE_ROWS) {
+      truncatedByRows = true
+    }
     const cappedPreamble =
       preambleLines.length <= MAX_PREAMBLE_ROWS ? preambleLines : preambleLines.slice(0, MAX_PREAMBLE_ROWS)
 
@@ -1483,6 +1487,9 @@ export function extractPdfTableGrid(
         const norm = normalizeHeaderText(line.fullText)
         if (norm.length >= 6) preambleLineSet.add(norm)
       }
+      if (preambleLines.length > MAX_PREAMBLE_ROWS) {
+        truncatedByRows = true
+      }
       for (const line of preambleLines.slice(0, MAX_PREAMBLE_ROWS)) {
         grid.push([line.fullText])
       }
@@ -1504,10 +1511,24 @@ export function extractPdfTableGrid(
       const splits = computeHeaderlessColumnSplits(tableLines)
       const emptyMoneySet = new Set<number>()
 
+      let lastTableTxIdx = -1
+      for (let k = tableLines.length - 1; k >= 0; k -= 1) {
+        const candLine = tableLines[k]
+        const candCells =
+          splits.length > 0 ? assignSegmentsToColumns(candLine.segments, splits) : candLine.segments.map((s) => s.text)
+        if (candCells.every((c) => c === "")) continue
+        if (isSummaryRow(candCells, candLine.fullText, null)) continue
+        if (hasValidMoneyInRow(candCells, null) || rowStartsNewDate(candCells, null, false)) {
+          lastTableTxIdx = k
+          break
+        }
+      }
+
       let currentRow: string[] | null = null
       let continuationCount = 0
 
-      for (const line of tableLines) {
+      for (let i = 0; i < tableLines.length; i += 1) {
+        const line = tableLines[i]
         if (line.pageNumber > firstPage) {
           const normFull = normalizeHeaderText(line.fullText)
           if (normFull.length >= 6 && !lineLooksLikeTransactionData(line) && preambleLineSet.has(normFull)) {
@@ -1541,7 +1562,19 @@ export function extractPdfTableGrid(
         const hasMoney = hasValidMoneyInRow(cells, null)
         const startsNewDate = rowStartsNewDate(cells, null, false)
 
+        if (i > lastTableTxIdx && !hasMoney && !startsNewDate && isFooterMetadataLine(line.fullText)) {
+          if (grid.length >= maxRows) {
+            truncatedByRows = true
+            break
+          }
+          grid.push([line.fullText])
+          currentRow = null
+          continuationCount = 0
+          continue
+        }
+
         if (currentRow !== null && !hasMoney && !startsNewDate && continuationCount < MAX_CONTINUATION_LINES) {
+          hasAmbiguousContinuation = true
           mergeContinuationIntoRow(currentRow, cells, null, emptyMoneySet)
           continuationCount += 1
           continue

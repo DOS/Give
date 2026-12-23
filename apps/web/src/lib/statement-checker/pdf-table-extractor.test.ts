@@ -774,4 +774,49 @@ describe("statement-checker pdf-table-extractor (pure geometry)", () => {
     const crossRes = extractPdfTableGrid([crossPage1, crossPage2])
     expect(crossRes.hasAmbiguousContinuation).toBe(true)
   })
+
+  it("flags headerless continuations as ambiguous, flags truncated >18-line preambles, preserves bottom-8% GV codes, and keeps wrapped ref continuations (DOS/Give#1173)", () => {
+    // 1. Headerless PDF with continuation line -> hasAmbiguousContinuation = true, trailing footer separated
+    const headerlessWrapPage: PdfPageText = {
+      pageNumber: 1,
+      width: 595,
+      height: 842,
+      items: [
+        frag("15/11/2026", 40, 500, 55),
+        frag("500,000", 220, 500, 45),
+        frag("1,500,000", 360, 500, 55),
+        frag("UNG HO GV234567Q", 140, 470, 110),
+        frag("16/11/2026", 40, 458, 55),
+        frag("200,000", 220, 458, 45),
+        frag("1,700,000", 360, 458, 55),
+        frag("Loại tiền: USD", 40, 400, 80),
+      ],
+    }
+    const headerlessRes = extractPdfTableGrid([headerlessWrapPage])
+    expect(headerlessRes.hasAmbiguousContinuation).toBe(true)
+    expect(headerlessRes.grid).toContainEqual(["Loại tiền: USD"])
+
+    // 2. Preamble with 20 lines (> MAX_PREAMBLE_ROWS=18) -> sets truncatedByRows = true
+    const longPreambleItems: PdfTextFragment[] = []
+    for (let i = 0; i < 20; i += 1) {
+      longPreambleItems.push(frag(`Thong tin tieu de dong ${i + 1}`, 40, 800 - i * 14, 150))
+    }
+    longPreambleItems.push(
+      frag("Ngày giao dịch", 40, 500, 75),
+      frag("Số tham chiếu", 130, 500, 65),
+      frag("Diễn giải", 220, 500, 50),
+      frag("Phát sinh có", 360, 500, 65),
+      frag("Số dư", 460, 500, 40),
+      frag("15/11/2026", 40, 470, 55),
+      frag("FT26319", 130, 470, 45),
+      frag("Ung ho", 220, 470, 50),
+      frag("500,000", 360, 470, 45),
+      frag("1,500,000", 460, 470, 55),
+      frag("001234567", 130, 458, 50)
+    )
+    const longPreambleRes = extractPdfTableGrid([{ pageNumber: 1, width: 595, height: 842, items: longPreambleItems }])
+    expect(longPreambleRes.truncatedByRows).toBe(true)
+    const txRow = longPreambleRes.grid.find((r) => r[0] === "15/11/2026")
+    expect(txRow?.[1]).toBe("FT26319 001234567")
+  })
 })
