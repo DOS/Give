@@ -961,4 +961,28 @@ describe("disbursements page: UX Wave 4B guided next-step card & progressive dis
     expect(filteredDone).toContain("Đang lọc (1)")
     expect(state.dbServiceCalls).toBe(0)
   })
+
+  it("renders DisbursementExplainAssist quick-fill chips inside ExplainForm while preserving all native field names (DOS/Give#1200)", async () => {
+    state.handler = handler({
+      unexplained: [
+        { ...tx(PENDING, 500_000, "2026-11-10T02:00:00Z"), disbursements: null, own_out: null, returned: null },
+      ],
+    })
+
+    const html = await render()
+    const pendingCard = card(html, PENDING)
+    expect(pendingCard).toContain(`data-disbursement-explain-assist="true"`)
+    expect(pendingCard).toContain(`data-id-prefix="tx-${PENDING}"`)
+    expect(pendingCard).toContain('data-quick-fill-chip="supplies"')
+    expect(pendingCard).toContain('data-quick-fill-chip="beneficiary_aid"')
+    expect(pendingCard).toContain('data-quick-fill-chip="logistics"')
+    expect(pendingCard).toContain('data-quick-fill-chip="vendor_payment"')
+    expect(pendingCard).toContain('name="purpose"')
+    expect(pendingCard).toContain('name="category"')
+    expect(pendingCard).toContain('name="recipient"')
+    expect(pendingCard).toContain('name="evidence"')
+    expect(pendingCard).toContain('name="evidence_kind"')
+    expect(pendingCard).toContain('name="refund_contribution_id"')
+    expect(state.dbServiceCalls).toBe(0)
+  })
 })

@@ -82,6 +82,7 @@ import { MeDetail } from "../../../_components/MePage"
 import { fileInputClass } from "../../../_components/Panel"
 
 import { addEvidence, explainDisbursement, linkDisbursementMilestone } from "./actions"
+import { DisbursementExplainAssist } from "./DisbursementExplainAssist"
 import { LazyEvidenceAiMasker, type DisbursementMilestoneOption } from "./LazyEvidenceAiMasker"
 
 export const metadata: Metadata = { title: "Giải trình khoản chi", robots: { index: false } }
@@ -1028,6 +1029,7 @@ function ExplainForm({
         <p id={`${p}-purpose-hint`} className="hint">
           Ví dụ: Mua 200 bộ sách giáo khoa lớp 3 cho trường tiểu học A.
         </p>
+        <DisbursementExplainAssist idPrefix={p} />
       </div>
 
       <div>
