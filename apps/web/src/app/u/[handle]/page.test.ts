@@ -678,16 +678,19 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
     expect(dossierCsvBtn).not.toBeNull()
     expect(dossierCsvBtn?.className).toContain("max-sm:min-h-11")
 
-    // Share & embed tools collapse cleanly behind a single native <details> disclosure inside the strip.
-    const toolsDisclosure = utilityStrip.querySelector("details[data-organizer-share-embed-disclosure]")!
-    expect(toolsDisclosure).not.toBeNull()
-    expect(toolsDisclosure.hasAttribute("open")).toBe(false)
-    const toolsSummary = toolsDisclosure.querySelector(":scope > summary")!
-    expect(toolsSummary.textContent).toContain("Chia sẻ & nhúng")
-    expect(toolsSummary.className).toContain("max-sm:min-h-11")
+    // Share & embed tools are flattened into two top-level 1-tap sibling <details> disclosures (zero nested <details>, DOS/Give#1202).
+    expect(doc.querySelector("details details")).toBeNull()
 
-    // ShareButtons bar renders inside the disclosure with canonical profile URL and zero PII (DOS/Give#799).
-    const shareBar = toolsDisclosure.querySelector("div[data-share-buttons]")!
+    const shareDisclosure = utilityStrip.querySelector("details[data-organizer-share-disclosure]")!
+    expect(shareDisclosure).not.toBeNull()
+    expect(shareDisclosure.hasAttribute("open")).toBe(false)
+    expect(shareDisclosure.getAttribute("name")).toBe("organizer-utility-tools")
+    const shareSummary = shareDisclosure.querySelector(":scope > summary")!
+    expect(shareSummary.textContent).toContain("Chia sẻ")
+    expect(shareSummary.className).toContain("max-sm:min-h-11")
+
+    // ShareButtons bar renders inside the 1-tap share disclosure with canonical profile URL and zero PII (DOS/Give#799).
+    const shareBar = shareDisclosure.querySelector("div[data-share-buttons]")!
     expect(shareBar).not.toBeNull()
     const fbLink = shareBar.querySelector('a[data-share-action="facebook"]')!
     expect(fbLink).not.toBeNull()
@@ -697,10 +700,13 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
     expect(shareBar.querySelector('button[data-share-action="zalo"]')).not.toBeNull()
     expect(shareBar.querySelector('button[data-share-action="copy"]')).not.toBeNull()
 
-    // OrganizerEmbedDisclosure renders inside the disclosure with canonical, HTML-escaped iframe snippet and zero PII (DOS/Give#418).
-    const embedDisclosure = toolsDisclosure.querySelector("details[data-organizer-embed-disclosure]")!
+    // OrganizerEmbedDisclosure renders as a top-level sibling 1-tap disclosure with canonical, HTML-escaped iframe snippet and zero PII (DOS/Give#418, #1202).
+    const embedDisclosure = utilityStrip.querySelector("details[data-organizer-embed-disclosure]")!
     expect(embedDisclosure).not.toBeNull()
-    expect(embedDisclosure.querySelector("summary")?.textContent).toContain("Nhúng huy hiệu minh bạch")
+    expect(embedDisclosure.hasAttribute("open")).toBe(false)
+    expect(embedDisclosure.getAttribute("name")).toBe("organizer-utility-tools")
+    expect(shareDisclosure.contains(embedDisclosure)).toBe(false)
+    expect(embedDisclosure.querySelector(":scope > summary")?.textContent).toContain("Nhúng huy hiệu minh bạch")
     const textarea = embedDisclosure.querySelector("textarea")!
     expect(textarea.textContent).toContain('src="https://give.vn/embed/u/quy-ban-may"')
     expect(textarea.textContent).toContain('title="Hồ sơ minh bạch Quỹ Bản Mây · Give"')
@@ -708,6 +714,178 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
     expect(textarea.textContent).not.toContain("Công ty TNHH Pháp Lý Bí Mật")
     expect(textarea.textContent).not.toContain("0909999888")
     expect(textarea.textContent).not.toContain("private@example.vn")
+  })
+
+  it("displays live CSR 1:1 sponsor match badges only on open give campaigns with active remaining cap and fails open on RPC error (DOS/Give#1202)", async () => {
+    const LIVE_EXHAUSTED_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    const LIVE_BACK_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    const PRELAUNCH_GIVE_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+    const PAST_GIVE_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+
+    state.handler = (call) => {
+      if (call.target === "rpc:list_organizer_public_campaigns") {
+        return {
+          data: [
+            {
+              id: LIVE_ID,
+              slug: "xay-truong-ban-may",
+              type: "give",
+              title: "Xây trường Bản Mây",
+              summary: null,
+              goal_amount: 100_000_000,
+              ends_at: "2999-12-31T00:00:00Z",
+              status: "live",
+              display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+              cover_storage_path: null,
+              cover_alt: null,
+              created_at: "2026-11-10T00:00:00Z",
+            },
+            {
+              id: LIVE_EXHAUSTED_ID,
+              slug: "bep-an-vung-cao",
+              type: "give",
+              title: "Bếp ăn vùng cao",
+              summary: null,
+              goal_amount: 50_000_000,
+              ends_at: "2999-12-31T00:00:00Z",
+              status: "live",
+              display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+              cover_storage_path: null,
+              cover_alt: null,
+              created_at: "2026-11-09T00:00:00Z",
+            },
+            {
+              id: LIVE_BACK_ID,
+              slug: "sach-anh-vung-cao",
+              type: "back",
+              title: "Sách ảnh vùng cao",
+              summary: null,
+              goal_amount: 60_000_000,
+              ends_at: "2999-12-31T00:00:00Z",
+              status: "live",
+              display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+              cover_storage_path: null,
+              cover_alt: null,
+              created_at: "2026-11-08T00:00:00Z",
+            },
+            {
+              id: PRELAUNCH_GIVE_ID,
+              slug: "sap-mo-give",
+              type: "give",
+              title: "Sắp mở Give",
+              summary: null,
+              goal_amount: 40_000_000,
+              ends_at: "2999-12-31T00:00:00Z",
+              status: "approved",
+              display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+              cover_storage_path: null,
+              cover_alt: null,
+              created_at: "2026-11-07T00:00:00Z",
+            },
+            {
+              id: PAST_GIVE_ID,
+              slug: "da-ket-thuc-give",
+              type: "give",
+              title: "Đã kết thúc Give",
+              summary: null,
+              goal_amount: 40_000_000,
+              ends_at: "2026-01-01T00:00:00Z",
+              status: "live",
+              display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+              cover_storage_path: null,
+              cover_alt: null,
+              created_at: "2026-11-06T00:00:00Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        const campaignId = (op(call, "args")?.[0] as { p_campaign_id?: string } | undefined)?.p_campaign_id
+        if (campaignId === LIVE_ID) {
+          return {
+            data: [
+              {
+                id: "10000000-0000-4000-8000-000000000001",
+                campaign_id: LIVE_ID,
+                sponsor_name: "Công ty Minh Bạch",
+                sponsor_logo_url: null,
+                sponsor_website_url: null,
+                ratio_num: 1,
+                ratio_den: 1,
+                match_cap_vnd: 50_000_000,
+                matched_commitment_vnd: 10_000_000,
+                verified_amount_vnd: 0,
+                remaining_cap_vnd: 40_000_000,
+                eligible_community_vnd: 10_000_000,
+                status: "active",
+                starts_at: "2026-11-01T00:00:00Z",
+                ends_at: null,
+              },
+            ],
+          }
+        }
+        if (campaignId === LIVE_EXHAUSTED_ID) {
+          return {
+            data: [
+              {
+                id: "10000000-0000-4000-8000-000000000002",
+                campaign_id: LIVE_EXHAUSTED_ID,
+                sponsor_name: "Công ty Hết Hạn Mức",
+                sponsor_logo_url: null,
+                sponsor_website_url: null,
+                ratio_num: 1,
+                ratio_den: 1,
+                match_cap_vnd: 20_000_000,
+                matched_commitment_vnd: 20_000_000,
+                verified_amount_vnd: 20_000_000,
+                remaining_cap_vnd: 0,
+                eligible_community_vnd: 20_000_000,
+                status: "active",
+                starts_at: "2026-11-01T00:00:00Z",
+                ends_at: null,
+              },
+            ],
+          }
+        }
+        return { data: [] }
+      }
+      return defaultHandler(call)
+    }
+
+    const html = renderToStaticMarkup(
+      await OrganizerProfilePage({ params: Promise.resolve({ handle: "quy-ban-may" }) })
+    ).replace(/\u00a0/g, " ")
+    const doc = new Window().document
+    doc.body.innerHTML = html
+
+    // Only open live `give` campaigns are queried for CSR 1:1 badges (never back, approved, or past/expired).
+    const matchRpcIds = state.calls
+      .filter((c) => c.target === "rpc:list_public_campaign_sponsor_matches")
+      .map((c) => (op(c, "args")?.[0] as { p_campaign_id?: string } | undefined)?.p_campaign_id)
+    expect(matchRpcIds).toEqual([LIVE_ID, LIVE_EXHAUSTED_ID])
+
+    // Only the open `give` campaign with active remaining cap renders the CSR 1:1 badge.
+    const liveArticles = Array.from(doc.querySelectorAll('section[aria-labelledby="live-campaigns"] article'))
+    expect(liveArticles).toHaveLength(3)
+    expect(liveArticles[0]?.textContent).toContain("Đối ứng 1:1")
+    expect(liveArticles[1]?.textContent).not.toContain("Đối ứng 1:1")
+    expect(liveArticles[2]?.textContent).not.toContain("Đối ứng 1:1")
+
+    // Fail-open: when sponsor-match RPC errors, profile page still renders without throwing or showing badges.
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const prevHandler = state.handler
+    state.handler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return { data: null, error: { code: "PGRST500", message: "db unavailable" } }
+      }
+      return prevHandler(call)
+    }
+    const failOpenHtml = renderToStaticMarkup(
+      await OrganizerProfilePage({ params: Promise.resolve({ handle: "quy-ban-may" }) })
+    )
+    expect(failOpenHtml).toContain("Quỹ Bản Mây")
+    expect(failOpenHtml).not.toContain("Đối ứng 1:1")
+    errorSpy.mockRestore()
   })
 
   it("marks only the first card (index === 0) of the first visible section as LCP priority (DOS/Give#776)", async () => {

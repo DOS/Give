@@ -32,6 +32,8 @@ import {
   computeOrganizerScorecard,
   ORGANIZER_SCORECARD_CAMPAIGN_LIMIT,
 } from "@/lib/organizer-scorecard"
+import type { PublicSponsorMatchBadge } from "@/lib/sponsor-matching"
+import { filterSponsorMatchCandidateIds, listPublicSponsorMatchBadges } from "@/lib/sponsor-matching.server"
 import { listMoneyTotals, raisedAmount, type MoneyTotals } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
 import { listPublishedImpactReportCampaignIds } from "@/lib/transparency"
@@ -82,6 +84,7 @@ function CampaignGrid({
   campaigns,
   totals,
   impactReportIds,
+  sponsorMatches,
   prioritizeFirst = false,
 }: {
   id: string
@@ -89,6 +92,7 @@ function CampaignGrid({
   campaigns: readonly CardCampaign[]
   totals: ReadonlyMap<string, MoneyTotals>
   impactReportIds: ReadonlySet<string>
+  sponsorMatches?: ReadonlyMap<string, PublicSponsorMatchBadge>
   prioritizeFirst?: boolean
 }) {
   return (
@@ -108,6 +112,7 @@ function CampaignGrid({
               priority={prioritizeFirst && index === 0}
               headingLevel={3}
               hasImpactReport={impactReportIds.has(campaign.id)}
+              sponsorMatch={sponsorMatches?.get(campaign.id) ?? null}
             />
           )
         })}
@@ -140,21 +145,26 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
       s ? isFollowingOrganizerByHandle(dbAs(s.accessToken), profile.handle).catch(() => false) : false
     ),
   ])
-  const liveAndEndedIds = campaigns.filter((c) => isPublicStatus(c.status)).map((c) => c.id)
-  const [totals, impactReportIds] =
-    liveAndEndedIds.length > 0
-      ? await Promise.all([
-          listMoneyTotals(db, liveAndEndedIds),
-          listPublishedImpactReportCampaignIds(db, liveAndEndedIds).catch(() => new Set<string>()),
-        ])
-      : [new Map<string, MoneyTotals>(), new Set<string>()]
-
   // A campaign past `ends_at` keeps `status = 'live'` until the finalize cron runs. It no longer takes
   // donations, so it belongs under "Đã kết thúc".
   const liveCampaigns = campaigns.filter((c) => isActiveLiveCampaign(c))
   const liveIds = new Set(liveCampaigns.map((c) => c.id))
   const prelaunchCampaigns = campaigns.filter((c) => c.status === "approved")
   const pastCampaigns = campaigns.filter((c) => isPublicStatus(c.status) && !liveIds.has(c.id))
+
+  const liveAndEndedIds = campaigns.filter((c) => isPublicStatus(c.status)).map((c) => c.id)
+  const sponsorMatchCandidateIds = filterSponsorMatchCandidateIds(liveCampaigns)
+  const [totals, impactReportIds, sponsorMatches] = await Promise.all([
+    liveAndEndedIds.length > 0 ? listMoneyTotals(db, liveAndEndedIds) : Promise.resolve(new Map<string, MoneyTotals>()),
+    liveAndEndedIds.length > 0
+      ? listPublishedImpactReportCampaignIds(db, liveAndEndedIds).catch(() => new Set<string>())
+      : Promise.resolve(new Set<string>()),
+    sponsorMatchCandidateIds.length > 0
+      ? listPublicSponsorMatchBadges(db, sponsorMatchCandidateIds).catch(
+          () => new Map<string, PublicSponsorMatchBadge>()
+        )
+      : Promise.resolve(new Map<string, PublicSponsorMatchBadge>()),
+  ])
   const scorecard = {
     ...computeOrganizerScorecard(campaigns, totals, impactReportIds, {
       campaignLimitReached: campaigns.length >= ORGANIZER_SCORECARD_CAMPAIGN_LIMIT,
@@ -233,7 +243,11 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
           </a>
         </div>
 
-        <details data-organizer-share-embed-disclosure className="group/tools min-w-0 open:w-full">
+        <details
+          data-organizer-share-disclosure
+          name="organizer-utility-tools"
+          className="group/share min-w-0 open:w-full"
+        >
           <summary
             className={buttonClass({
               variant: "secondary",
@@ -242,14 +256,14 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
             })}
           >
             <ShareIcon aria-hidden />
-            <span>Chia sẻ &amp; nhúng</span>
+            <span>Chia sẻ</span>
             <ChevronDownIcon
               width={16}
               height={16}
-              className="shrink-0 transition-transform duration-150 group-open/tools:rotate-180 motion-reduce:transition-none"
+              className="shrink-0 transition-transform duration-150 group-open/share:rotate-180 motion-reduce:transition-none"
             />
           </summary>
-          <div className="mt-3 space-y-4 border-t border-border pt-4">
+          <div className="mt-3 border-t border-border pt-4">
             <ShareButtons
               path={organizerProfileHref(profile.handle)}
               title={profile.display_name}
@@ -258,9 +272,16 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
               surface="organizer_profile"
               className="max-w-[560px]"
             />
-            <OrganizerEmbedDisclosure handle={profile.handle} displayName={profile.display_name} origin={origin} />
           </div>
         </details>
+
+        <OrganizerEmbedDisclosure
+          handle={profile.handle}
+          displayName={profile.display_name}
+          origin={origin}
+          name="organizer-utility-tools"
+          className="open:w-full"
+        />
       </div>
 
       {campaigns.length === 0 ? (
@@ -286,6 +307,7 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
               campaigns={liveCampaigns}
               totals={totals}
               impactReportIds={impactReportIds}
+              sponsorMatches={sponsorMatches}
               prioritizeFirst
             />
           )}

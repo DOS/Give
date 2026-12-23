@@ -1,6 +1,7 @@
 import clsx from "clsx"
 
 import { ShieldIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { formatVnd } from "@/lib/format"
 import { ORGANIZER_SCORECARD_CAMPAIGN_LIMIT, type OrganizerScorecard } from "@/lib/organizer-scorecard"
 
@@ -99,7 +100,19 @@ export function OrganizerTransparencyScorecard({
         </div>
 
         <div className="min-w-0">
-          <dt className="text-sm font-medium text-muted">Tỷ lệ chi đã giải trình</dt>
+          <dt className="flex items-center gap-1.5 text-sm font-medium text-muted">
+            <span>Tỷ lệ chi đã giải trình</span>
+            <InfoTip
+              id="scorecard-disbursements-explained-info"
+              label="Giải thích Tỷ lệ chi đã giải trình"
+              variant="info"
+              className="shrink-0"
+            >
+              <strong className="font-semibold text-fg">Tỷ lệ chi đã giải trình</strong> là phần trăm số tiền đã rút từ
+              tài khoản chiến dịch có kèm chứng từ, hoá đơn hoặc ghi chú công khai trên sao kê. Chỉ đạt mức tối đa khi
+              không còn khoản chi nào chưa giải trình.
+            </InfoTip>
+          </dt>
           <dd
             className={clsx("mt-1 text-h2 font-bold tabular-nums", explainedValueClass)}
             data-scorecard-metric="disbursements-explained"
