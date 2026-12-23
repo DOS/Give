@@ -1,6 +1,6 @@
-import { normalizeHeaderText } from "./bank-detector"
+import { identifyBankFromText, normalizeHeaderText } from "./bank-detector"
 import { isDateLikeCell, parseCleanVndBigInt } from "./column-inference"
-import { parseStatementVnd } from "./reconciliation-matcher"
+import { extractGvCodes, parseStatementVnd } from "./reconciliation-matcher"
 import { MAX_PARSED_ROWS, type ColumnMapping } from "./types"
 
 /**
@@ -65,6 +65,8 @@ export interface PdfTableExtractionResult {
   truncatedByRows: boolean
   totalExtractedChars: number
   isLikelyScanned: boolean
+  /** True when a wrapped line sat closer to the next dated/money row than the previous row (vertically centred cells). */
+  hasAmbiguousContinuation?: boolean
 }
 
 interface VisualSegment {
@@ -436,12 +438,25 @@ function isBottomBoilerplateFooter(line: VisualLine): boolean {
   const norm = normalizeHeaderText(line.fullText)
   if (!norm) return true
   if (SUMMARY_ROW_PATTERN.test(norm)) return false
+  if (isFooterMetadataLine(line.fullText)) return false
+  if (extractGvCodes(line.fullText).codes.length > 0) return false
   if (FOOTER_BOILERPLATE_PATTERN.test(norm)) return true
 
-  // A standalone single-segment line in the bottom 8% margin with no money values is boilerplate.
-  if (line.segments.length === 1 && parseStatementVnd(line.segments[0].text) === null) {
-    return true
-  }
+  return false
+}
+
+const FOOTER_METADATA_PATTERN =
+  /\b(?:loai tien|don vi tien te|currency|ngay gio in|ngay in|in luc|gio in|ngay xuat|thoi gian in|thoi gian xuat|printed on|printed at|exported at|tu gio|den gio|from time|to time|gio bat dau|gio ket thuc|start time|end time)\b/
+const FOOTER_FOREIGN_CCY_PATTERN =
+  /\b(?:usd|eur|gbp|jpy|aud|cad|sgd|chf|cny|krw|thb|hkd|twd|myr|(?<!dak\s)lak|khr|idr|php|nzd|rub)\b/
+
+function isFooterMetadataLine(fullText: string): boolean {
+  const norm = normalizeHeaderText(fullText)
+  if (!norm) return false
+  if (FOOTER_METADATA_PATTERN.test(norm)) return true
+  const stripped = norm.replace(/\bdak\s+lak\b/g, " ")
+  if (FOOTER_FOREIGN_CCY_PATTERN.test(stripped) || /[$€£¥₩฿]/.test(fullText)) return true
+  if (identifyBankFromText(fullText) !== null) return true
   return false
 }
 
@@ -753,11 +768,14 @@ function discoverHeader(lines: readonly VisualLine[]): HeaderCandidate | null {
         }
 
         if (chosenSegments && chosenMap) {
-          // Adopt 2-line merged header when it improves score OR adds bilingual/wrapped clarification
-          // onto an already-usable header line.
+          // Adopt 2-line merged header when it improves score OR adds a genuine bilingual/unit header line
+          // (never absorb a leading wrapped transaction memo line into an already-usable header).
           const improvesScore = !candidate || chosenMap.score > candidate.score
+          const nextLineIsUnitOnly =
+            nextLine.segments.length >= 1 &&
+            nextLine.segments.every((s) => /^\(?(?:vnd|vnđ|đ|đồng)\)?$/i.test(s.text.trim()))
           const clarifiesHeader =
-            candidate !== null && chosenMap.score >= candidate.score && nextLine.segments.length >= 1
+            candidate !== null && chosenMap.score >= candidate.score && (nextLineHasHeaderSignal || nextLineIsUnitOnly)
           if (improvesScore || clarifiesHeader) {
             candidate = {
               lineIndex: i,
@@ -1139,20 +1157,25 @@ function mergeContinuationIntoRow(
       } else if (VCB_DOC_CODE_REGEX.test(dateExtra)) {
         if (refCol !== null && !targetRow[refCol]) {
           targetRow[refCol] = dateExtra
+        } else if (refCol !== null && targetRow[refCol] !== dateExtra) {
+          targetRow[refCol] = `${targetRow[refCol]} ${dateExtra}`
         } else if (refCol === null && descCol !== null) {
           targetRow[descCol] = targetRow[descCol] ? `${targetRow[descCol]} ${dateExtra}` : dateExtra
         }
+      } else if (descCol !== null) {
+        // Never silently discard wrapped memo text that landed in the date column.
+        targetRow[descCol] = targetRow[descCol] ? `${targetRow[descCol]} ${dateExtra}` : dateExtra
       }
     }
   }
 
-  // 2. Handle ref column doc code / continuation if empty.
+  // 2. Handle ref column doc code / continuation if empty or wrapped across lines.
   if (refCol !== null) {
     const refExtra = (contCells[refCol] ?? "").trim()
     if (refExtra) {
       if (!targetRow[refCol]) {
         targetRow[refCol] = refExtra
-      } else if (VCB_DOC_CODE_REGEX.test(refExtra) && !targetRow[refCol].includes(refExtra)) {
+      } else if (targetRow[refCol] !== refExtra) {
         targetRow[refCol] = `${targetRow[refCol]} ${refExtra}`
       }
     }
@@ -1177,25 +1200,30 @@ function mergeContinuationIntoRow(
 
   if (counterpartyAccount !== null) {
     const acctExtra = (contCells[counterpartyAccount] ?? "").trim()
-    if (acctExtra && !targetRow[counterpartyAccount]) {
-      targetRow[counterpartyAccount] = acctExtra
+    if (acctExtra) {
+      if (!targetRow[counterpartyAccount]) {
+        targetRow[counterpartyAccount] = acctExtra
+      } else if (/^\d+$/.test(acctExtra)) {
+        targetRow[counterpartyAccount] = `${targetRow[counterpartyAccount]}${acctExtra}`
+      } else if (descCol !== null) {
+        targetRow[descCol] = targetRow[descCol] ? `${targetRow[descCol]} ${acctExtra}` : acctExtra
+      }
     }
   }
 
-  // 4. Preserve any remaining wrapped text in unlabeled non-money columns.
+  // 4. Preserve any remaining wrapped text in unlabeled columns (and non-numeric memo overflow in money columns).
   for (let c = 0; c < contCells.length && c < targetRow.length; c += 1) {
-    if (
-      c === dateCol ||
-      c === refCol ||
-      c === descCol ||
-      c === counterpartyName ||
-      c === counterpartyAccount ||
-      moneyColSet.has(c)
-    ) {
+    if (c === dateCol || c === refCol || c === descCol || c === counterpartyName || c === counterpartyAccount) {
       continue
     }
     const piece = (contCells[c] ?? "").trim()
     if (!piece) continue
+    if (moneyColSet.has(c)) {
+      if (parseStatementVnd(piece) === null && descCol !== null) {
+        targetRow[descCol] = targetRow[descCol] ? `${targetRow[descCol]} ${piece}` : piece
+      }
+      continue
+    }
     if (descCol !== null && !targetRow[c] && /[A-Za-zÀ-ỹ]/.test(piece)) {
       targetRow[descCol] = targetRow[descCol] ? `${targetRow[descCol]} ${piece}` : piece
     } else {
@@ -1264,10 +1292,38 @@ export function extractPdfTableGrid(
     }
   }
 
-  // Filter out standalone pagination & bottom-8% boilerplate footers across all pages.
-  const cleanLines = allVisualLines.filter(
-    (line) => !isPaginationLine(line.fullText) && !isBottomBoilerplateFooter(line)
-  )
+  // Filter out standalone pagination & bottom-8% boilerplate footers across all pages,
+  // comparing against the last KEPT line (not a previously dropped footer) so stacked
+  // multi-line footers are dropped cleanly; if a boilerplate line sits right below a
+  // kept line (<= 3x font height), flag `hasAmbiguousContinuation` instead of silently merging.
+  let hasAmbiguousContinuation = false
+  const cleanLines: VisualLine[] = []
+  let lastNonFooterKeptLine: VisualLine | null = null
+  for (const line of allVisualLines) {
+    if (isPaginationLine(line.fullText)) {
+      const inMargin = line.pageHeight <= 0 || line.y <= line.pageHeight * 0.1 || line.y >= line.pageHeight * 0.9
+      if (inMargin) continue
+    }
+    if (!isBottomBoilerplateFooter(line)) {
+      cleanLines.push(line)
+      const isBottomMarginMetadata =
+        line.pageHeight > 0 && line.y <= line.pageHeight * 0.08 && isFooterMetadataLine(line.fullText)
+      if (!isBottomMarginMetadata) {
+        lastNonFooterKeptLine = line
+      }
+      continue
+    }
+    const lineHeight = Math.max(line.segments[0]?.height ?? 10, 10)
+    if (
+      lastNonFooterKeptLine !== null &&
+      lastNonFooterKeptLine.pageNumber === line.pageNumber &&
+      lastNonFooterKeptLine.y - line.y <= lineHeight * 3
+    ) {
+      hasAmbiguousContinuation = true
+      cleanLines.push(line)
+      lastNonFooterKeptLine = line
+    }
+  }
 
   if (cleanLines.length === 0) {
     return {
@@ -1296,6 +1352,9 @@ export function extractPdfTableGrid(
       if (norm.length >= 6) preambleLineSet.add(norm)
     }
 
+    if (preambleLines.length > MAX_PREAMBLE_ROWS) {
+      truncatedByRows = true
+    }
     const cappedPreamble =
       preambleLines.length <= MAX_PREAMBLE_ROWS ? preambleLines : preambleLines.slice(0, MAX_PREAMBLE_ROWS)
 
@@ -1319,8 +1378,27 @@ export function extractPdfTableGrid(
     const moneyCols = getMoneyColumnIndices(header.columns)
     const moneyColSet = new Set<number>(moneyCols)
 
+    // Precompute the last body line index that carries a transaction date or valid money amount.
+    // Only lines strictly AFTER `lastTxLineIndex` are treated as footer metadata so mid-table
+    // wrapped transfer memos mentioning a bank name or currency are never cut out of their row.
+    let lastTxLineIndex = -1
+    for (let k = bodyLines.length - 1; k >= 0; k -= 1) {
+      const candLine = bodyLines[k]
+      const candCells = assignSegmentsToColumns(candLine.segments, splits)
+      if (candCells.every((c) => c === "")) continue
+      if (isSummaryRow(candCells, candLine.fullText, header.columns)) continue
+      if (hasValidMoneyInRow(candCells, moneyCols) || rowStartsNewDate(candCells, header.columns.date, true)) {
+        lastTxLineIndex = k
+        break
+      }
+    }
+
     let currentRow: string[] | null = null
+    let currentRowPage = -1
+    let lastRowLineY = 0
     let continuationCount = 0
+    let deferredFooterPage = -1
+    const deferredPageFooters: string[] = []
 
     for (let i = 0; i < bodyLines.length; i += 1) {
       const line = bodyLines[i]
@@ -1346,12 +1424,22 @@ export function extractPdfTableGrid(
 
       // Summary / opening / closing balance rows are never merged into preceding transactions.
       if (isSummaryRow(cells, line.fullText, header.columns)) {
+        const lineHeight = Math.max(line.segments[0]?.height ?? 10, 10)
+        if (
+          currentRow !== null &&
+          !hasValidMoneyInRow(cells, moneyCols) &&
+          line.pageNumber === currentRowPage &&
+          lastRowLineY - line.y <= lineHeight * 2.2
+        ) {
+          hasAmbiguousContinuation = true
+        }
         if (grid.length >= maxRows) {
           truncatedByRows = true
           break
         }
         grid.push(cells)
         currentRow = null
+        currentRowPage = -1
         continuationCount = 0
         continue
       }
@@ -1359,8 +1447,144 @@ export function extractPdfTableGrid(
       const hasMoney = hasValidMoneyInRow(cells, moneyCols)
       const startsNewDate = rowStartsNewDate(cells, header.columns.date, true)
 
+      // Strictly after the last transaction row, emit bank banners, currency labels, export timestamps,
+      // time-range footers, or any non-wrapped footer block (outside normal 2.2x line spacing) as separate rows.
+      if (i > lastTxLineIndex && !hasMoney && !startsNewDate) {
+        const lineHeight = Math.max(line.segments[0]?.height ?? 10, 10)
+        const outsideWrapSpacing =
+          currentRow === null || line.pageNumber !== currentRowPage || lastRowLineY - line.y > lineHeight * 2.2
+        const footerMeta = isFooterMetadataLine(line.fullText)
+        if (footerMeta || outsideWrapSpacing) {
+          if (!outsideWrapSpacing) {
+            hasAmbiguousContinuation = true
+          } else if (
+            currentRow !== null &&
+            line.pageNumber > currentRowPage &&
+            !footerMeta &&
+            [
+              header.columns.description,
+              header.columns.ref,
+              header.columns.counterpartyName,
+              header.columns.counterpartyAccount,
+            ].some((col) => col !== null && Boolean((cells[col] ?? "").trim()))
+          ) {
+            // A non-metadata line at the top of a new page after the last transaction may be its wrapped memo.
+            hasAmbiguousContinuation = true
+          }
+          if (grid.length >= maxRows) {
+            truncatedByRows = true
+            break
+          }
+          grid.push([line.fullText])
+          currentRow = null
+          currentRowPage = -1
+          continuationCount = 0
+          continue
+        }
+      }
+
+      if (
+        i <= lastTxLineIndex &&
+        currentRow === null &&
+        line.pageNumber === deferredFooterPage &&
+        !hasMoney &&
+        !startsNewDate
+      ) {
+        // Subsequent lines of a multi-line footer on the same page stay deferred when no transaction follows on that page.
+        let hasLaterTxOnPage = false
+        for (let j = i + 1; j < bodyLines.length; j += 1) {
+          const candidate = bodyLines[j]
+          if (candidate.pageNumber !== line.pageNumber) break
+          const candCells = assignSegmentsToColumns(candidate.segments, splits)
+          if (candCells.every((c) => c === "")) continue
+          if (isSummaryRow(candCells, candidate.fullText, header.columns)) continue
+          if (hasValidMoneyInRow(candCells, moneyCols) || rowStartsNewDate(candCells, header.columns.date, true)) {
+            hasLaterTxOnPage = true
+            break
+          }
+        }
+        if (!hasLaterTxOnPage) {
+          deferredPageFooters.push(line.fullText)
+          continue
+        }
+      }
+
+      if (currentRow !== null && !hasMoney && !startsNewDate && continuationCount >= MAX_CONTINUATION_LINES) {
+        hasAmbiguousContinuation = true
+      }
+
       if (currentRow !== null && !hasMoney && !startsNewDate && continuationCount < MAX_CONTINUATION_LINES) {
+        // Find the next transaction anchor on the same page as `line`.
+        let nextAnchorY: number | null = null
+        for (let j = i + 1; j < bodyLines.length; j += 1) {
+          const candidate = bodyLines[j]
+          if (candidate.pageNumber !== line.pageNumber) break
+          const candCells = assignSegmentsToColumns(candidate.segments, splits)
+          if (candCells.every((c) => c === "")) continue
+          if (
+            isSummaryRow(candCells, candidate.fullText, header.columns) ||
+            (j > lastTxLineIndex && isFooterMetadataLine(candidate.fullText))
+          ) {
+            break
+          }
+          if (hasValidMoneyInRow(candCells, moneyCols) || rowStartsNewDate(candCells, header.columns.date, true)) {
+            nextAnchorY = candidate.y
+            break
+          }
+        }
+
+        if (nextAnchorY !== null) {
+          if (line.pageNumber !== currentRowPage) {
+            // A continuation line at the top of a new page before that page's first dated/money row
+            // is ambiguous (may be the leading wrapped memo of page N's first vertically-centred row).
+            hasAmbiguousContinuation = true
+          } else {
+            const prevGap = lastRowLineY - line.y
+            const nextGap = line.y - nextAnchorY
+            if (prevGap >= 0 && nextGap >= 0 && nextGap <= prevGap * 1.15) {
+              hasAmbiguousContinuation = true
+            }
+          }
+        } else if (i <= lastTxLineIndex) {
+          // No transaction follows on this page: defer any footer-metadata line or any line outside
+          // normal wrap spacing (2.2x line height) instead of merging page footers into the last transaction.
+          const lineHeight = Math.max(line.segments[0]?.height ?? 10, 10)
+          const gapFromPrev = line.pageNumber === currentRowPage ? lastRowLineY - line.y : Number.POSITIVE_INFINITY
+          const outsideWrapSpacing = line.pageNumber !== currentRowPage || gapFromPrev > lineHeight * 2.2
+          const footerMeta = isFooterMetadataLine(line.fullText)
+          if (footerMeta || outsideWrapSpacing) {
+            const memoCols = new Set(
+              [
+                header.columns.description,
+                header.columns.ref,
+                header.columns.counterpartyName,
+                header.columns.counterpartyAccount,
+              ].filter((col): col is number => col !== null)
+            )
+            const nonEmptyCols = cells.map((c, idx) => (c.trim() ? idx : -1)).filter((idx) => idx >= 0)
+            const onlyInMemoCols = nonEmptyCols.length > 0 && nonEmptyCols.every((idx) => memoCols.has(idx))
+            if (
+              !outsideWrapSpacing ||
+              (!footerMeta && (extractGvCodes(line.fullText).codes.length > 0 || onlyInMemoCols))
+            ) {
+              hasAmbiguousContinuation = true
+            }
+            deferredPageFooters.push(line.fullText)
+            deferredFooterPage = line.pageNumber
+            currentRow = null
+            currentRowPage = -1
+            continuationCount = 0
+            continue
+          }
+          if (gapFromPrev > lineHeight * 1.5) {
+            hasAmbiguousContinuation = true
+          }
+        }
+
         mergeContinuationIntoRow(currentRow, cells, header.columns, moneyColSet)
+        if (line.pageNumber === currentRowPage) {
+          lastRowLineY = line.y
+        }
         continuationCount += 1
         continue
       }
@@ -1371,8 +1595,23 @@ export function extractPdfTableGrid(
       }
 
       grid.push(cells)
-      currentRow = hasMoney || startsNewDate ? cells : null
+      if (hasMoney || startsNewDate) {
+        currentRow = cells
+        currentRowPage = line.pageNumber
+        lastRowLineY = line.y
+      } else {
+        currentRow = null
+        currentRowPage = -1
+      }
       continuationCount = 0
+    }
+
+    for (const footerText of deferredPageFooters) {
+      if (grid.length >= maxRows) {
+        truncatedByRows = true
+        break
+      }
+      grid.push([footerText])
     }
   } else {
     // Headerless fallback: preserve preamble lines above first multi-segment table row,
@@ -1392,6 +1631,9 @@ export function extractPdfTableGrid(
       for (const line of preambleLines) {
         const norm = normalizeHeaderText(line.fullText)
         if (norm.length >= 6) preambleLineSet.add(norm)
+      }
+      if (preambleLines.length > MAX_PREAMBLE_ROWS) {
+        truncatedByRows = true
       }
       for (const line of preambleLines.slice(0, MAX_PREAMBLE_ROWS)) {
         grid.push([line.fullText])
@@ -1414,10 +1656,24 @@ export function extractPdfTableGrid(
       const splits = computeHeaderlessColumnSplits(tableLines)
       const emptyMoneySet = new Set<number>()
 
+      let lastTableTxIdx = -1
+      for (let k = tableLines.length - 1; k >= 0; k -= 1) {
+        const candLine = tableLines[k]
+        const candCells =
+          splits.length > 0 ? assignSegmentsToColumns(candLine.segments, splits) : candLine.segments.map((s) => s.text)
+        if (candCells.every((c) => c === "")) continue
+        if (isSummaryRow(candCells, candLine.fullText, null)) continue
+        if (hasValidMoneyInRow(candCells, null) || rowStartsNewDate(candCells, null, false)) {
+          lastTableTxIdx = k
+          break
+        }
+      }
+
       let currentRow: string[] | null = null
       let continuationCount = 0
 
-      for (const line of tableLines) {
+      for (let i = 0; i < tableLines.length; i += 1) {
+        const line = tableLines[i]
         if (line.pageNumber > firstPage) {
           const normFull = normalizeHeaderText(line.fullText)
           if (normFull.length >= 6 && !lineLooksLikeTransactionData(line) && preambleLineSet.has(normFull)) {
@@ -1451,7 +1707,23 @@ export function extractPdfTableGrid(
         const hasMoney = hasValidMoneyInRow(cells, null)
         const startsNewDate = rowStartsNewDate(cells, null, false)
 
+        if (i > lastTableTxIdx && !hasMoney && !startsNewDate && isFooterMetadataLine(line.fullText)) {
+          if (grid.length >= maxRows) {
+            truncatedByRows = true
+            break
+          }
+          grid.push([line.fullText])
+          currentRow = null
+          continuationCount = 0
+          continue
+        }
+
+        if (currentRow !== null && !hasMoney && !startsNewDate && continuationCount >= MAX_CONTINUATION_LINES) {
+          hasAmbiguousContinuation = true
+        }
+
         if (currentRow !== null && !hasMoney && !startsNewDate && continuationCount < MAX_CONTINUATION_LINES) {
+          hasAmbiguousContinuation = true
           mergeContinuationIntoRow(currentRow, cells, null, emptyMoneySet)
           continuationCount += 1
           continue
@@ -1477,5 +1749,6 @@ export function extractPdfTableGrid(
     truncatedByRows,
     totalExtractedChars,
     isLikelyScanned: false,
+    ...(hasAmbiguousContinuation ? { hasAmbiguousContinuation: true } : {}),
   }
 }

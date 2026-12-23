@@ -160,6 +160,7 @@ export default async function StatementsPage({
     const ownerSuffix = account.owner_user_id === session.user.id ? "" : " (của người tổ chức khác)"
     return {
       id: account.id,
+      bankBin: account.bank_bin ?? null,
       channel: account.channel,
       label: `${accountLabel(account)}${channelSuffix}${ownerSuffix}`,
       parsers: account.bank_bin

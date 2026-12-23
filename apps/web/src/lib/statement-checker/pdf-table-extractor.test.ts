@@ -621,4 +621,343 @@ describe("statement-checker pdf-table-extractor (pure geometry)", () => {
     expect(noDateResult.grid[0]).toEqual(["TX-REPEAT", "1.000.000", "CHUYEN KHOAN UNG HO"])
     expect(noDateResult.grid[1]).toEqual(["TX-REPEAT", "1.000.000", "CHUYEN KHOAN UNG HO"])
   })
+
+  it("flags vertically centred wrapped description lines closer to the next dated row (DOS/Give#1173)", () => {
+    // Row 1 is a single-line row at y=500.
+    // Row 2 has vertically centred date/amount at y=458, with its leading wrapped description
+    // ("UNG HO GV234567Q") sitting above at y=470 (gap 30 from row 1, gap 12 to row 2).
+    const centeredPage: PdfPageText = {
+      pageNumber: 1,
+      width: 595,
+      height: 842,
+      items: [
+        frag("Ngày giao dịch", 40, 540, 75),
+        frag("Diễn giải", 140, 540, 50),
+        frag("Phát sinh có", 340, 540, 65),
+        frag("Số dư", 460, 540, 40),
+        // Row 1 (single-line)
+        frag("15/11/2026", 40, 500, 55),
+        frag("Chuyen khoan dot 1", 140, 500, 110),
+        frag("500,000", 340, 500, 45),
+        frag("1,500,000", 460, 500, 55),
+        // Row 2 leading wrapped line above its vertically centred date/amount
+        frag("UNG HO GV234567Q", 140, 470, 110),
+        frag("16/11/2026", 40, 458, 55),
+        frag("mua lu mien Trung", 140, 458, 110),
+        frag("200,000", 340, 458, 45),
+        frag("1,700,000", 460, 458, 55),
+      ],
+    }
+
+    const centeredResult = extractPdfTableGrid([centeredPage])
+    expect(centeredResult.hasAmbiguousContinuation).toBe(true)
+
+    // Contrast: normal top-aligned wrapped line sits closely below row 1 (gap 12) and far from row 2 (gap 30).
+    const topAlignedPage: PdfPageText = {
+      pageNumber: 1,
+      width: 595,
+      height: 842,
+      items: [
+        frag("Ngày giao dịch", 40, 540, 75),
+        frag("Diễn giải", 140, 540, 50),
+        frag("Phát sinh có", 340, 540, 65),
+        frag("Số dư", 460, 540, 40),
+        // Row 1 with wrapped continuation line tightly below (y=500 -> y=488, gap 12)
+        frag("15/11/2026", 40, 500, 55),
+        frag("Chuyen khoan dot 1", 140, 500, 110),
+        frag("500,000", 340, 500, 45),
+        frag("1,500,000", 460, 500, 55),
+        frag("chi tiet them cua dong 1", 140, 488, 120),
+        // Row 2 well below (y=450, gap 38)
+        frag("16/11/2026", 40, 450, 55),
+        frag("Chuyen khoan dot 2", 140, 450, 110),
+        frag("200,000", 340, 450, 45),
+        frag("1,700,000", 460, 450, 55),
+      ],
+    }
+
+    const topAlignedResult = extractPdfTableGrid([topAlignedPage])
+    expect(topAlignedResult.hasAmbiguousContinuation).toBeUndefined()
+  })
+
+  it("emits footer bank name, currency, and time-range lines as separate rows instead of merging into the last transaction (DOS/Give#1173)", () => {
+    const pageWithFooters: PdfPageText = {
+      pageNumber: 1,
+      width: 595,
+      height: 842,
+      items: [
+        frag("Ngày giao dịch", 40, 540, 75),
+        frag("Diễn giải", 140, 540, 50),
+        frag("Phát sinh có", 340, 540, 65),
+        frag("Số dư", 460, 540, 40),
+        frag("15/11/2026", 40, 500, 55),
+        frag("Ung ho mua lu", 140, 500, 90),
+        frag("500,000", 340, 500, 45),
+        frag("1,500,000", 460, 500, 55),
+        // Footer lines below the last transaction (above the bottom 8% margin)
+        frag("Loại tiền: USD", 40, 440, 80),
+        frag("Ngân hàng TMCP Kỹ thương Việt Nam", 40, 420, 180),
+        frag("Từ giờ 08:00 đến giờ 15:00", 40, 400, 140),
+      ],
+    }
+
+    const result = extractPdfTableGrid([pageWithFooters])
+    // Header + 1 tx row + 3 separate footer rows = 5 rows
+    expect(result.grid).toHaveLength(5)
+    expect(result.grid[1][1]).toBe("Ung ho mua lu")
+    expect(result.grid[2]).toEqual(["Loại tiền: USD"])
+    expect(result.grid[3]).toEqual(["Ngân hàng TMCP Kỹ thương Việt Nam"])
+    expect(result.grid[4]).toEqual(["Từ giờ 08:00 đến giờ 15:00"])
+  })
+
+  it("keeps mid-table wrapped memos mentioning a bank name merged, flags cross-page ambiguous wraps, and preserves bottom-8% metadata lines (DOS/Give#1173)", () => {
+    // 1. Mid-table wrapped memo mentioning VIETCOMBANK stays merged with row 1.
+    const midTableBankMemoPage: PdfPageText = {
+      pageNumber: 1,
+      width: 595,
+      height: 842,
+      items: [
+        frag("Ngày giao dịch", 40, 540, 75),
+        frag("Diễn giải", 140, 540, 50),
+        frag("Phát sinh có", 340, 540, 65),
+        frag("Số dư", 460, 540, 40),
+        frag("15/11/2026", 40, 500, 55),
+        frag("Ung ho mua lu", 140, 500, 90),
+        frag("500,000", 340, 500, 45),
+        frag("1,500,000", 460, 500, 55),
+        frag("GV234567Q tai VIETCOMBANK", 140, 488, 140),
+        frag("16/11/2026", 40, 440, 55),
+        frag("Ung ho dot 2", 140, 440, 80),
+        frag("200,000", 340, 440, 45),
+        frag("1,700,000", 460, 440, 55),
+        // Bottom 8% (y <= 67.36 on 842pt page) metadata lines must NOT be discarded!
+        frag("Từ giờ 08:00 đến giờ 15:00", 40, 45, 140),
+        frag("Loại tiền: USD", 40, 30, 80),
+      ],
+    }
+
+    const midRes = extractPdfTableGrid([midTableBankMemoPage])
+    expect(midRes.hasAmbiguousContinuation).toBeUndefined()
+    expect(midRes.grid[1][1]).toContain("GV234567Q tai VIETCOMBANK")
+    expect(midRes.grid).toContainEqual(["Từ giờ 08:00 đến giờ 15:00"])
+    expect(midRes.grid).toContainEqual(["Loại tiền: USD"])
+
+    // 2. Cross-page leading wrapped line at top of page 2 before page 2's first dated row -> ambiguous.
+    const crossPage1: PdfPageText = {
+      pageNumber: 1,
+      width: 595,
+      height: 842,
+      items: [
+        frag("Ngày giao dịch", 40, 540, 75),
+        frag("Diễn giải", 140, 540, 50),
+        frag("Phát sinh có", 340, 540, 65),
+        frag("Số dư", 460, 540, 40),
+        frag("15/11/2026", 40, 500, 55),
+        frag("Chuyen khoan dot 1", 140, 500, 110),
+        frag("500,000", 340, 500, 45),
+        frag("1,500,000", 460, 500, 55),
+      ],
+    }
+    const crossPage2: PdfPageText = {
+      pageNumber: 2,
+      width: 595,
+      height: 842,
+      items: [
+        frag("UNG HO GV234567Q", 140, 760, 110),
+        frag("16/11/2026", 40, 745, 55),
+        frag("Chuyen khoan dot 2", 140, 745, 110),
+        frag("200,000", 340, 745, 45),
+        frag("1,700,000", 460, 745, 55),
+      ],
+    }
+
+    const crossRes = extractPdfTableGrid([crossPage1, crossPage2])
+    expect(crossRes.hasAmbiguousContinuation).toBe(true)
+  })
+
+  it("flags headerless continuations as ambiguous, flags truncated >18-line preambles, preserves bottom-8% GV codes, and keeps wrapped ref continuations (DOS/Give#1173)", () => {
+    // 1. Headerless PDF with continuation line -> hasAmbiguousContinuation = true, trailing footer separated
+    const headerlessWrapPage: PdfPageText = {
+      pageNumber: 1,
+      width: 595,
+      height: 842,
+      items: [
+        frag("15/11/2026", 40, 500, 55),
+        frag("500,000", 220, 500, 45),
+        frag("1,500,000", 360, 500, 55),
+        frag("UNG HO GV234567Q", 140, 470, 110),
+        frag("16/11/2026", 40, 458, 55),
+        frag("200,000", 220, 458, 45),
+        frag("1,700,000", 360, 458, 55),
+        frag("Loại tiền: USD", 40, 400, 80),
+      ],
+    }
+    const headerlessRes = extractPdfTableGrid([headerlessWrapPage])
+    expect(headerlessRes.hasAmbiguousContinuation).toBe(true)
+    expect(headerlessRes.grid).toContainEqual(["Loại tiền: USD"])
+
+    // 2. Preamble with 20 lines (> MAX_PREAMBLE_ROWS=18) -> sets truncatedByRows = true
+    const longPreambleItems: PdfTextFragment[] = []
+    for (let i = 0; i < 20; i += 1) {
+      longPreambleItems.push(frag(`Thong tin tieu de dong ${i + 1}`, 40, 800 - i * 14, 150))
+    }
+    longPreambleItems.push(
+      frag("Ngày giao dịch", 40, 500, 75),
+      frag("Số tham chiếu", 130, 500, 65),
+      frag("Diễn giải", 220, 500, 50),
+      frag("Phát sinh có", 360, 500, 65),
+      frag("Số dư", 460, 500, 40),
+      frag("15/11/2026", 40, 470, 55),
+      frag("FT26319", 130, 470, 45),
+      frag("Ung ho", 220, 470, 50),
+      frag("500,000", 360, 470, 45),
+      frag("1,500,000", 460, 470, 55),
+      frag("001234567", 130, 458, 50)
+    )
+    const longPreambleRes = extractPdfTableGrid([{ pageNumber: 1, width: 595, height: 842, items: longPreambleItems }])
+    expect(longPreambleRes.truncatedByRows).toBe(true)
+    const txRow = longPreambleRes.grid.find((r) => r[0] === "15/11/2026")
+    expect(txRow?.[1]).toBe("FT26319 001234567")
+
+    // 3. One-line bilingual header must NOT swallow a vertically-centred first row's leading memo line
+    const bilingualFirstRowPage: PdfPageText = {
+      pageNumber: 1,
+      width: 595,
+      height: 842,
+      items: [
+        frag("Ngày giao dịch/Date", 40, 540, 85),
+        frag("Diễn giải/Description", 140, 540, 100),
+        frag("Phát sinh có/Credit", 340, 540, 85),
+        frag("Số dư/Balance", 460, 540, 65),
+        frag("UNG HO GV234567Q", 140, 520, 110),
+        frag("15/11/2026", 40, 508, 55),
+        frag("mua lu mien Trung", 140, 508, 110),
+        frag("500,000", 340, 508, 45),
+        frag("1,500,000", 460, 508, 55),
+      ],
+    }
+    const bilingualFirstRowRes = extractPdfTableGrid([bilingualFirstRowPage])
+    expect(bilingualFirstRowRes.grid[0]?.[1]).toBe("Diễn giải/Description")
+    expect(bilingualFirstRowRes.grid[1]?.[1]).toBe("UNG HO GV234567Q")
+
+    // 4. Wrapped memo mentioning a bank name 12pt below the final transaction fails closed via hasAmbiguousContinuation
+    const finalRowBankWrapPage: PdfPageText = {
+      pageNumber: 1,
+      width: 595,
+      height: 842,
+      items: [
+        frag("Ngày giao dịch", 40, 540, 75),
+        frag("Diễn giải", 140, 540, 50),
+        frag("Phát sinh có", 340, 540, 65),
+        frag("Số dư", 460, 540, 40),
+        frag("15/11/2026", 40, 500, 55),
+        frag("Ung ho mua lu", 140, 500, 90),
+        frag("500,000", 340, 500, 45),
+        frag("1,500,000", 460, 500, 55),
+        frag("GV234567Q tai VIETCOMBANK", 140, 488, 140),
+      ],
+    }
+    const finalRowBankWrapRes = extractPdfTableGrid([finalRowBankWrapPage])
+    expect(finalRowBankWrapRes.hasAmbiguousContinuation).toBe(true)
+
+    // 5. Last transaction's wrapped memo spilling onto page 2 with no subsequent transaction -> ambiguous
+    const lastRowCrossPage1: PdfPageText = {
+      pageNumber: 1,
+      width: 595,
+      height: 842,
+      items: [
+        frag("Ngày giao dịch", 40, 540, 75),
+        frag("Diễn giải", 140, 540, 50),
+        frag("Phát sinh có", 340, 540, 65),
+        frag("Số dư", 460, 540, 40),
+        frag("15/11/2026", 40, 100, 55),
+        frag("UNG HO", 140, 100, 55),
+        frag("500,000", 340, 100, 45),
+        frag("1,500,000", 460, 100, 55),
+      ],
+    }
+    const lastRowCrossPage2: PdfPageText = {
+      pageNumber: 2,
+      width: 595,
+      height: 842,
+      items: [frag("GV234567Q", 140, 760, 70)],
+    }
+    const lastRowCrossRes = extractPdfTableGrid([lastRowCrossPage1, lastRowCrossPage2])
+    expect(lastRowCrossRes.hasAmbiguousContinuation).toBe(true)
+
+    // 6. Last transaction with > MAX_CONTINUATION_LINES (13 wrapped lines) -> ambiguous
+    const overflowItems: PdfTextFragment[] = [
+      frag("Ngày giao dịch", 40, 780, 75),
+      frag("Diễn giải", 140, 780, 50),
+      frag("Phát sinh có", 340, 780, 65),
+      frag("Số dư", 460, 780, 40),
+      frag("15/11/2026", 40, 750, 55),
+      frag("Dong mo dau", 140, 750, 80),
+      frag("500,000", 340, 750, 45),
+      frag("1,500,000", 460, 750, 55),
+    ]
+    for (let k = 1; k <= 13; k += 1) {
+      overflowItems.push(frag(`Dong tiep theo ${k}`, 140, 750 - k * 12, 95))
+    }
+    const overflowRes = extractPdfTableGrid([{ pageNumber: 1, width: 595, height: 842, items: overflowItems }])
+    expect(overflowRes.hasAmbiguousContinuation).toBe(true)
+
+    // 7. Two-line page-1 footer on a 2-page PDF is deferred cleanly after page 2's transaction (no mid-table orphan)
+    const twoLineFooterPage1: PdfPageText = {
+      pageNumber: 1,
+      width: 595,
+      height: 842,
+      items: [
+        frag("Ngày giao dịch", 40, 540, 75),
+        frag("Diễn giải", 140, 540, 50),
+        frag("Phát sinh có", 340, 540, 65),
+        frag("Số dư", 460, 540, 40),
+        frag("15/11/2026", 40, 500, 55),
+        frag("Ung ho dot 1", 140, 500, 90),
+        frag("500,000", 340, 500, 45),
+        frag("1,500,000", 460, 500, 55),
+        // Two-line footer well below the transaction
+        frag("Ngân hàng TMCP Kỹ thương Việt Nam", 40, 420, 180),
+        frag("191 Bà Triệu, Hà Nội", 40, 406, 120),
+      ],
+    }
+    const twoLineFooterPage2: PdfPageText = {
+      pageNumber: 2,
+      width: 595,
+      height: 842,
+      items: [
+        frag("16/11/2026", 40, 740, 55),
+        frag("Ung ho dot 2", 140, 740, 90),
+        frag("200,000", 340, 740, 45),
+        frag("1,700,000", 460, 740, 55),
+      ],
+    }
+    const twoLineFooterRes = extractPdfTableGrid([twoLineFooterPage1, twoLineFooterPage2])
+    expect(twoLineFooterRes.hasAmbiguousContinuation).toBeUndefined()
+    // Header + tx1 + tx2 + 2 deferred footer rows = 5 rows; tx2 is directly after tx1
+    expect(twoLineFooterRes.grid[1]?.[0]).toBe("15/11/2026")
+    expect(twoLineFooterRes.grid[2]?.[0]).toBe("16/11/2026")
+    expect(twoLineFooterRes.grid[3]).toEqual(["Ngân hàng TMCP Kỹ thương Việt Nam"])
+    expect(twoLineFooterRes.grid[4]).toEqual(["191 Bà Triệu, Hà Nội"])
+
+    // 8. Orphan memo line at bottom of page 1 (30pt gap or 18pt gap) before page 2 tx -> ambiguous
+    const bottomMemoSplitPage1: PdfPageText = {
+      pageNumber: 1,
+      width: 595,
+      height: 842,
+      items: [
+        frag("Ngày giao dịch", 40, 540, 75),
+        frag("Diễn giải", 140, 540, 50),
+        frag("Phát sinh có", 340, 540, 65),
+        frag("Số dư", 460, 540, 40),
+        frag("15/11/2026", 40, 500, 55),
+        frag("Ung ho dot 1", 140, 500, 90),
+        frag("500,000", 340, 500, 45),
+        frag("1,500,000", 460, 500, 55),
+        frag("UNG HO GV234567Q", 140, 470, 110),
+      ],
+    }
+    const bottomMemoSplitRes = extractPdfTableGrid([bottomMemoSplitPage1, twoLineFooterPage2])
+    expect(bottomMemoSplitRes.hasAmbiguousContinuation).toBe(true)
+  })
 })
