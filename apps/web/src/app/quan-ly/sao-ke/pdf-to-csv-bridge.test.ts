@@ -885,6 +885,37 @@ describe("buildPdfToCsvBridgeResult, universal-vn & normalizeStatement round-tri
     )
     expect(unreadableDebitBridge.summary.invalidMoneyRowCount).toBe(1)
     expect(unreadableDebitBridge.summary.canSubmit).toBe(false)
+
+    // 22. One-row statement with combined "Phát sinh nợ/có" mapped to debit -> blocked
+    const combinedDebitHeaderGrid = [
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      ["Ngày giao dịch", "Diễn giải", "Phát sinh nợ/có", "Số dư"],
+      ["15/11/2026", "Ung ho", "+500,000", "1,500,000"],
+    ]
+    const combinedDebitBridge = buildPdfToCsvBridgeResult(
+      {
+        layout: {
+          ...BASE_LAYOUT,
+          headerRowIndex: 1,
+          columns: {
+            date: 0,
+            description: 1,
+            debit: 2,
+            credit: null,
+            amount: null,
+            balance: 3,
+            ref: null,
+            counterpartyAccount: null,
+            counterpartyName: null,
+          },
+        },
+        summary: BASE_SUMMARY,
+        rows: baseRows,
+      },
+      { selectedAccountBankBin: "970407", rawGrid: combinedDebitHeaderGrid }
+    )
+    expect(combinedDebitBridge.summary.hasAmbiguousDirection).toBe(true)
+    expect(combinedDebitBridge.summary.canSubmit).toBe(false)
   })
 
   it("omits stated period from downloadable CSV backup when PDF fails integrity checks so manual re-upload is refused by normalizeStatement", async () => {

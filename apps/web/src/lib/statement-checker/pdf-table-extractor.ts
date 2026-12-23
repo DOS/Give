@@ -1300,7 +1300,10 @@ export function extractPdfTableGrid(
   const cleanLines: VisualLine[] = []
   let lastNonFooterKeptLine: VisualLine | null = null
   for (const line of allVisualLines) {
-    if (isPaginationLine(line.fullText)) continue
+    if (isPaginationLine(line.fullText)) {
+      const inMargin = line.pageHeight <= 0 || line.y <= line.pageHeight * 0.1 || line.y >= line.pageHeight * 0.9
+      if (inMargin) continue
+    }
     if (!isBottomBoilerplateFooter(line)) {
       cleanLines.push(line)
       const isBottomMarginMetadata =
@@ -1515,19 +1518,22 @@ export function extractPdfTableGrid(
               hasAmbiguousContinuation = true
             }
           }
-        } else if (i <= lastTxLineIndex && isFooterMetadataLine(line.fullText)) {
-          // Repeated page-bottom footer metadata on an earlier page (no transaction follows on this page):
-          // never merge it into the page's last transaction; defer to table footer for metadata inspection.
+        } else if (i <= lastTxLineIndex) {
+          // No transaction follows on this page: defer any footer-metadata line or any line outside
+          // normal wrap spacing (2.2x line height) instead of merging page footers into the last transaction.
           const lineHeight = Math.max(line.segments[0]?.height ?? 10, 10)
           const outsideWrapSpacing = line.pageNumber !== currentRowPage || lastRowLineY - line.y > lineHeight * 2.2
-          if (!outsideWrapSpacing) {
-            hasAmbiguousContinuation = true
+          const footerMeta = isFooterMetadataLine(line.fullText)
+          if (footerMeta || outsideWrapSpacing) {
+            if (!outsideWrapSpacing) {
+              hasAmbiguousContinuation = true
+            }
+            deferredPageFooters.push(line.fullText)
+            currentRow = null
+            currentRowPage = -1
+            continuationCount = 0
+            continue
           }
-          deferredPageFooters.push(line.fullText)
-          currentRow = null
-          currentRowPage = -1
-          continuationCount = 0
-          continue
         }
 
         mergeContinuationIntoRow(currentRow, cells, header.columns, moneyColSet)

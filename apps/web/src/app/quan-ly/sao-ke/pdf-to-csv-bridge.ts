@@ -793,11 +793,31 @@ export function extractPdfStatementMetadata(
   const openingResult = extractLabelledBalance(balanceScanRows, OPENING_INLINE_RE)
   const closingResult = extractLabelledBalance(balanceScanRows, CLOSING_INLINE_RE)
 
-  // 7. Detect ambiguous single-amount direction (e.g. unsigned Amount + Direction/Nợ/Có column,
-  // or any dated row falling back to an unsigned `amount` column without a stated opening balance).
+  // 7. Detect ambiguous direction:
+  // (a) Combined debit+credit header mapped to debit/credit (e.g. "Số tiền (Nợ/Có)", "Phát sinh nợ/có") even if `amount === null`.
+  // (b) Unsigned single-amount + Direction/Nợ/Có column (excluding currency headers like "Loại tiền"),
+  //     or any dated row falling back to an unsigned `amount` column without a stated opening balance.
   let hasAmbiguousDirection = false
-  if (columns && columns.amount !== null) {
-    const hasDirectionHeader = headerRow.some((cell) => matchesHeaderAliasSet(cell, DIRECTION_HEADERS))
+  if (columns) {
+    const isCombinedDebitCreditCell = (rawCell: string): boolean => {
+      if (matchesHeaderAliasSet(rawCell, CURRENCY_HEADERS)) return false
+      if (matchesHeaderAliasSet(rawCell, DIRECTION_HEADERS)) return true
+      const folded = foldLabelText(rawCell.normalize("NFKC"))
+      const hasDebitWord = /\b(?:no|ghi no|debit|dr)\b/.test(folded)
+      const hasCreditWord = /\b(?:co|ghi co|credit|cr)\b/.test(folded)
+      return hasDebitWord && hasCreditWord
+    }
+    if (
+      (columns.debit !== null && isCombinedDebitCreditCell(headerRow[columns.debit] ?? "")) ||
+      (columns.credit !== null && isCombinedDebitCreditCell(headerRow[columns.credit] ?? ""))
+    ) {
+      hasAmbiguousDirection = true
+    }
+  }
+  if (!hasAmbiguousDirection && columns && columns.amount !== null) {
+    const hasDirectionHeader = headerRow.some(
+      (cell) => !matchesHeaderAliasSet(cell, CURRENCY_HEADERS) && matchesHeaderAliasSet(cell, DIRECTION_HEADERS)
+    )
     if (hasDirectionHeader) {
       hasAmbiguousDirection = true
     } else {
