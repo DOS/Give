@@ -872,6 +872,19 @@ describe("buildPdfToCsvBridgeResult, universal-vn & normalizeStatement round-tri
     )
     expect(valueDateBridge.summary.hasAmbiguousDateColumn).toBe(true)
     expect(valueDateBridge.summary.canSubmit).toBe(false)
+
+    // 21. Unreadable text in debit cell of a dated row -> blocked (never silently dropped)
+    const unreadableDebitGrid = [
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      [...PDF_BRIDGE_CSV_HEADERS],
+      ["15/11/2026", "R1", "Ung ho", "GV234567Q", "100,000", "100,000", "", ""],
+    ]
+    const unreadableDebitBridge = buildPdfToCsvBridgeResult(
+      { layout: { ...BASE_LAYOUT, headerRowIndex: 1 }, summary: BASE_SUMMARY, rows: baseRows },
+      { selectedAccountBankBin: "970407", rawGrid: unreadableDebitGrid }
+    )
+    expect(unreadableDebitBridge.summary.invalidMoneyRowCount).toBe(1)
+    expect(unreadableDebitBridge.summary.canSubmit).toBe(false)
   })
 
   it("omits stated period from downloadable CSV backup when PDF fails integrity checks so manual re-upload is refused by normalizeStatement", async () => {

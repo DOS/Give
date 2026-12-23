@@ -195,17 +195,27 @@ const DATE_ONLY_STRIP_RE = new RegExp(`${DATE_TOKEN}[,.]?`, "g")
 const CURRENCY_HEADERS = new Set(["loai tien", "loai tien te", "tien te", "don vi tien te", "currency", "ccy"])
 const VALUE_DATE_HEADERS = new Set(["ngay hieu luc", "ngay gia tri", "value date", "effective date"])
 const TRANSACTION_DATE_HEADERS = new Set([
+  "ngay",
   "ngay giao dich",
   "ngay gd",
   "ngay hach toan",
+  "ngay thuc hien",
+  "ngay lap",
   "ngay gio",
   "ngay gio giao dich",
   "ngay gio gd",
   "ngay chung tu",
   "ngay ct",
+  "thoi gian",
   "thoi gian giao dich",
   "thoi gian gd",
+  "date",
+  "datetime",
   "transaction date",
+  "transaction time",
+  "execution date",
+  "document date",
+  "voucher date",
   "txn date",
   "tnx date",
   "posting date",
@@ -552,7 +562,8 @@ function detectOutsideBankBanners(outsideRows: readonly (readonly string[])[]): 
 export function extractPdfStatementMetadata(
   grid: readonly (readonly string[])[] | undefined,
   headerRowIndex: number,
-  columns?: DetectedBankLayout["columns"]
+  columns?: DetectedBankLayout["columns"],
+  isHeaderless?: boolean
 ): ExtractedPdfMetadata {
   if (!grid || grid.length === 0) {
     return {
@@ -571,8 +582,11 @@ export function extractPdfStatementMetadata(
     }
   }
 
-  const preamble = headerRowIndex > 0 ? grid.slice(0, headerRowIndex) : []
-  const headerRow = headerRowIndex >= 0 ? (grid[headerRowIndex] ?? []) : []
+  // For headerless PDFs (`layout.headers.length === 0`), `headerRowIndex` points to `firstDataRow - 1`
+  // which is still a preamble line — include it in `preamble` so partial-day/currency/balance lines aren't skipped.
+  const preambleEnd = headerRowIndex >= 0 ? headerRowIndex + (isHeaderless ? 1 : 0) : 0
+  const preamble = preambleEnd > 0 ? grid.slice(0, preambleEnd) : []
+  const headerRow = !isHeaderless && headerRowIndex >= 0 ? (grid[headerRowIndex] ?? []) : []
   const bodyRows = grid.slice(Math.max(0, headerRowIndex + 1))
 
   // Identify trailing footer rows after the last dated transaction row.
@@ -873,9 +887,25 @@ function auditRawGridBodyRows(
 
     rawDatedRowCount += 1
 
+    const isPlaceholder = (v: string) => !v || v === "-" || v === "—" || v === "–" || v === "N/A"
     const debitIdx = layout.columns.debit
     const creditIdx = layout.columns.credit
-    if (debitIdx !== null || creditIdx !== null) {
+    const amountIdx = layout.columns.amount
+    const balanceIdx = layout.columns.balance
+
+    let hasUnreadableMoneyCell = false
+    for (const colIdx of [debitIdx, creditIdx, amountIdx, balanceIdx]) {
+      if (colIdx === null) continue
+      const rawCell = (row[colIdx] ?? "").trim()
+      if (!isPlaceholder(rawCell) && parseStatementVnd(rawCell) === null) {
+        hasUnreadableMoneyCell = true
+        break
+      }
+    }
+
+    if (hasUnreadableMoneyCell) {
+      rawInvalidMoneyRowCount += 1
+    } else if (debitIdx !== null || creditIdx !== null) {
       const debitRaw = debitIdx !== null ? (row[debitIdx] ?? "").trim() : ""
       const creditRaw = creditIdx !== null ? (row[creditIdx] ?? "").trim() : ""
       const debitVal = debitRaw ? parseStatementVnd(debitRaw) : null
@@ -1240,7 +1270,13 @@ export function buildPdfToCsvBridgeResult(
   }
 
   const layout: DetectedBankLayout = checkResult.layout
-  const extractedMeta = extractPdfStatementMetadata(options.rawGrid, layout.headerRowIndex, layout.columns)
+  const isHeaderless = layout.headers.length === 0
+  const extractedMeta = extractPdfStatementMetadata(
+    options.rawGrid,
+    layout.headerRowIndex,
+    layout.columns,
+    isHeaderless
+  )
   const bodyAudit = auditRawGridBodyRows(options.rawGrid, layout, exportedRows.length)
 
   const hasBalanceColumn = layout.columns.balance !== null

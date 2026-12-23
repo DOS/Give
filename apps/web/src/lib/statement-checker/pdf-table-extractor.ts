@@ -1390,6 +1390,7 @@ export function extractPdfTableGrid(
     let currentRowPage = -1
     let lastRowLineY = 0
     let continuationCount = 0
+    const deferredPageFooters: string[] = []
 
     for (let i = 0; i < bodyLines.length; i += 1) {
       const line = bodyLines[i]
@@ -1492,6 +1493,19 @@ export function extractPdfTableGrid(
               hasAmbiguousContinuation = true
             }
           }
+        } else if (i <= lastTxLineIndex && isFooterMetadataLine(line.fullText)) {
+          // Repeated page-bottom footer metadata on an earlier page (no transaction follows on this page):
+          // never merge it into the page's last transaction; defer to table footer for metadata inspection.
+          const lineHeight = Math.max(line.segments[0]?.height ?? 10, 10)
+          const outsideWrapSpacing = line.pageNumber !== currentRowPage || lastRowLineY - line.y > lineHeight * 2.2
+          if (!outsideWrapSpacing) {
+            hasAmbiguousContinuation = true
+          }
+          deferredPageFooters.push(line.fullText)
+          currentRow = null
+          currentRowPage = -1
+          continuationCount = 0
+          continue
         }
 
         mergeContinuationIntoRow(currentRow, cells, header.columns, moneyColSet)
@@ -1517,6 +1531,14 @@ export function extractPdfTableGrid(
         currentRowPage = -1
       }
       continuationCount = 0
+    }
+
+    for (const footerText of deferredPageFooters) {
+      if (grid.length >= maxRows) {
+        truncatedByRows = true
+        break
+      }
+      grid.push([footerText])
     }
   } else {
     // Headerless fallback: preserve preamble lines above first multi-segment table row,
