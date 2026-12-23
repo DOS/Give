@@ -676,6 +676,45 @@ describe("buildPdfToCsvBridgeResult, universal-vn & normalizeStatement round-tri
     expect(bilingualMeta.hasForeignCurrency).toBe(false)
     expect(bilingualMeta.openingBalance).toBe(0n)
     expect(bilingualMeta.hasUnreadableBalanceLabel).toBe(false)
+
+    // 14. Dotted partial-day times ("08.00 - 15.00") and non-zero fee/VAT columns -> blocked
+    const dottedTimeGrid = [
+      ["Từ ngày 15/11/2026 08.00 đến ngày 15/11/2026 15.00"],
+      [...PDF_BRIDGE_CSV_HEADERS],
+      ["15/11/2026", "R1", "Ung ho", "", "100,000", "100,000", "", ""],
+    ]
+    const dottedTimeMeta = extractPdfStatementMetadata(dottedTimeGrid, 1, BASE_LAYOUT.columns)
+    expect(dottedTimeMeta.hasUnplacedTimeMarker).toBe(true)
+
+    const feeGrid = [
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      ["Ngày giao dịch", "Diễn giải", "Phát sinh nợ", "Phát sinh có", "Phí", "Số dư"],
+      ["15/11/2026", "Giai ngan", "1,000,000", "", "1,100", "998,900"],
+    ]
+    const feeBridge = buildPdfToCsvBridgeResult(
+      {
+        layout: {
+          ...BASE_LAYOUT,
+          headerRowIndex: 1,
+          columns: {
+            date: 0,
+            description: 1,
+            debit: 2,
+            credit: 3,
+            balance: 5,
+            amount: null,
+            ref: null,
+            counterpartyAccount: null,
+            counterpartyName: null,
+          },
+        },
+        summary: BASE_SUMMARY,
+        rows: baseRows,
+      },
+      { selectedAccountBankBin: "970407", rawGrid: feeGrid }
+    )
+    expect(feeBridge.summary.invalidMoneyRowCount).toBe(1)
+    expect(feeBridge.summary.canSubmit).toBe(false)
   })
 
   it("omits stated period from downloadable CSV backup when PDF fails integrity checks so manual re-upload is refused by normalizeStatement", async () => {

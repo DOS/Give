@@ -182,13 +182,26 @@ const END_OF_DAY_RE = /^23:59(?::\d{2})?$/
 
 const TIME_RANGE_RE = /\b(?:tu gio|den gio|from time|to time|gio bat dau|gio ket thuc|start time|end time)\b/
 const ANY_TIME_RE =
-  /(?<!\d|\d[.,:])\d{1,2} ?: ?\d{2}(?!\d)|(?<!\d|\d[.,:])\d{1,2} ?(?:h|g|gio)(?: ?\d{2}|(?![a-z\d]))|(?<!\d|\d[.,:])\d{1,2} ?(?:am|pm|sa|ch)\b/
+  /(?<!\d|\d[.,:])\d{1,2} ?: ?\d{2}(?!\d)|(?<!\d|\d[.,:])\d{1,2} ?(?:h|g|gio)(?: ?\d{2}|(?![a-z\d]))|(?<!\d|\d[.,:])\d{1,2}\.\d{2}(?![\d.,])|(?<!\d|\d[.,:])\d{1,2} ?(?:am|pm|sa|ch)\b/
 const WHOLE_DAY_RANGE_RE =
   /(?<![\d:.,])(?:0?0:00(?::00)?|12:00(?::00)? ?(?:am|sa)) ?(?:-|–|—|~|→|\/|to|den) ?(?:23:59(?::\d{2})?|24:00(?::00)?|11:59(?::\d{2})? ?(?:pm|ch))(?![\d:])/g
 const PERIOD_DATE_STRIP_RE = new RegExp(`${DATE_TOKEN}${TIME_TOKEN}[,.]?`, "g")
 const DATE_ONLY_STRIP_RE = new RegExp(`${DATE_TOKEN}[,.]?`, "g")
 
 const CURRENCY_HEADERS = new Set(["loai tien", "loai tien te", "tien te", "don vi tien te", "currency", "ccy"])
+const FEE_VAT_HEADERS = new Set([
+  "phi",
+  "phi giao dich",
+  "phi gd",
+  "fee",
+  "fees",
+  "charge",
+  "charges",
+  "thue",
+  "thue gtgt",
+  "vat",
+  "tax",
+])
 const DIRECTION_HEADERS = new Set([
   "loai",
   "loai gd",
@@ -668,6 +681,8 @@ export function extractPdfStatementMetadata(
       hasUnplacedTimeMarker = true
       break
     }
+    // Exempt opening/closing balance summary lines whose money values may end in `.00` (e.g. `10.00`).
+    if (OPENING_INLINE_RE.test(line) || CLOSING_INLINE_RE.test(line)) continue
     const withoutExport = stripExportTimestampClause(line)
     const cleaned = withoutExport.replace(WHOLE_DAY_RANGE_RE, " ").replace(DATE_ONLY_STRIP_RE, " ")
     if (ANY_TIME_RE.test(cleaned)) {
@@ -742,6 +757,14 @@ function auditRawGridBodyRows(
     return { unaccountedDatedRowCount: 0, rawInvalidMoneyRowCount: 0 }
   }
 
+  const headerRow = layout.headerRowIndex >= 0 ? (grid[layout.headerRowIndex] ?? []) : []
+  const feeVatCols: number[] = []
+  headerRow.forEach((cell, idx) => {
+    if (FEE_VAT_HEADERS.has(foldLabelText(cell.normalize("NFKC")))) {
+      feeVatCols.push(idx)
+    }
+  })
+
   const bodyRows = grid.slice(Math.max(0, layout.headerRowIndex + 1))
   let lastDatedBodyIdx = -1
   for (let i = bodyRows.length - 1; i >= 0; i -= 1) {
@@ -782,6 +805,23 @@ function auditRawGridBodyRows(
       if ((debitVal !== null && debitVal < 0) || (creditVal !== null && creditVal < 0)) {
         rawInvalidMoneyRowCount += 1
       } else if (debitVal !== null && debitVal > 0 && creditVal !== null && creditVal > 0) {
+        rawInvalidMoneyRowCount += 1
+      }
+    }
+
+    // Reject rows carrying non-zero or unreadable fee/VAT column values since client ColumnMapping omits them.
+    if (feeVatCols.length > 0) {
+      let hasFeeOrVat = false
+      for (const colIdx of feeVatCols) {
+        const rawFee = (row[colIdx] ?? "").trim()
+        if (!rawFee || rawFee === "-" || rawFee === "—" || rawFee === "–") continue
+        const parsedFee = parseStatementVnd(rawFee)
+        if (parsedFee === null || parsedFee !== 0) {
+          hasFeeOrVat = true
+          break
+        }
+      }
+      if (hasFeeOrVat) {
         rawInvalidMoneyRowCount += 1
       }
     }

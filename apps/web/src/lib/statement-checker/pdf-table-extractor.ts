@@ -1167,7 +1167,7 @@ function mergeContinuationIntoRow(
     if (refExtra) {
       if (!targetRow[refCol]) {
         targetRow[refCol] = refExtra
-      } else if (!targetRow[refCol].includes(refExtra)) {
+      } else if (targetRow[refCol] !== refExtra) {
         targetRow[refCol] = `${targetRow[refCol]} ${refExtra}`
       }
     }
@@ -1192,8 +1192,12 @@ function mergeContinuationIntoRow(
 
   if (counterpartyAccount !== null) {
     const acctExtra = (contCells[counterpartyAccount] ?? "").trim()
-    if (acctExtra && !targetRow[counterpartyAccount]) {
-      targetRow[counterpartyAccount] = acctExtra
+    if (acctExtra) {
+      if (!targetRow[counterpartyAccount]) {
+        targetRow[counterpartyAccount] = acctExtra
+      } else if (/^\d+$/.test(acctExtra)) {
+        targetRow[counterpartyAccount] = `${targetRow[counterpartyAccount]}${acctExtra}`
+      }
     }
   }
 
@@ -1279,10 +1283,19 @@ export function extractPdfTableGrid(
     }
   }
 
-  // Filter out standalone pagination & bottom-8% boilerplate footers across all pages.
-  const cleanLines = allVisualLines.filter(
-    (line) => !isPaginationLine(line.fullText) && !isBottomBoilerplateFooter(line)
-  )
+  // Filter out standalone pagination & bottom-8% boilerplate footers across all pages,
+  // while keeping any line directly below a transaction on the same page (<= 3x font height)
+  // so wrapped memos near the bottom margin are never silently deleted.
+  const cleanLines = allVisualLines.filter((line, idx) => {
+    if (isPaginationLine(line.fullText)) return false
+    if (!isBottomBoilerplateFooter(line)) return true
+    const prev = idx > 0 ? allVisualLines[idx - 1] : null
+    const lineHeight = Math.max(line.segments[0]?.height ?? 10, 10)
+    if (prev && prev.pageNumber === line.pageNumber && prev.y - line.y <= lineHeight * 3) {
+      return true
+    }
+    return false
+  })
 
   if (cleanLines.length === 0) {
     return {
