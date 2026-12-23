@@ -32,6 +32,35 @@ import {
 } from "@/lib/campaigns"
 import { cn } from "@/lib/utils"
 
+import type { ExploreTrustFilters } from "./explore-filters"
+
+const DEFAULT_TRUST_FILTERS: ExploreTrustFilters = {
+  match: false,
+  realtime: false,
+}
+
+const TRUST_FILTER_OPTIONS = [
+  { key: "match", label: "Đang đối ứng 1:1" },
+  { key: "realtime", label: "Đối soát tự động <60 giây" },
+] as const
+
+function sheetDiscoveryHref(filters: Partial<DiscoveryFilters> & Partial<ExploreTrustFilters>): string {
+  const baseHref = discoveryHref({
+    type: filters.type,
+    category: filters.category,
+    q: filters.q,
+    status: filters.status,
+    sort: filters.sort,
+    page: filters.page,
+  })
+  const extra = new URLSearchParams()
+  if (filters.match) extra.set("match", "1")
+  if (filters.realtime) extra.set("realtime", "1")
+  const extraQuery = extra.toString()
+  if (!extraQuery) return baseHref
+  return baseHref.includes("?") ? `${baseHref}&${extraQuery}` : `${baseHref}?${extraQuery}`
+}
+
 const TRIGGER_BASE_CLASS =
   "inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded border px-3 text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none"
 
@@ -73,6 +102,7 @@ function SlidersIcon() {
 
 export interface ExploreFilterSheetProps {
   filters: DiscoveryFilters
+  trustFilters?: ExploreTrustFilters
   categories: readonly Category[]
   activeCategoryName: string | null
   statusLabel: string
@@ -134,6 +164,7 @@ export function buildExploreFilterGaPayload(next: {
  */
 export function ExploreFilterSheet({
   filters,
+  trustFilters = DEFAULT_TRUST_FILTERS,
   categories,
   activeCategoryName,
   statusLabel,
@@ -149,13 +180,17 @@ export function ExploreFilterSheet({
     q: filters.q,
     status: filters.status,
     sort: filters.sort,
+    match: trustFilters.match,
+    realtime: trustFilters.realtime,
   }
 
   const activeCount =
     (filters.category ? 1 : 0) +
     (filters.q ? 1 : 0) +
     (filters.status !== DEFAULT_DISCOVERY.status ? 1 : 0) +
-    (filters.sort !== DEFAULT_DISCOVERY.sort ? 1 : 0)
+    (filters.sort !== DEFAULT_DISCOVERY.sort ? 1 : 0) +
+    (trustFilters.match ? 1 : 0) +
+    (trustFilters.realtime ? 1 : 0)
 
   const applyFiltersAndClose = (next: {
     type: DiscoveryFilters["type"]
@@ -204,6 +239,8 @@ export function ExploreFilterSheet({
           {filters.category && <input type="hidden" name="category" value={filters.category} />}
           {filters.status !== DEFAULT_DISCOVERY.status && <input type="hidden" name="status" value={filters.status} />}
           {filters.sort !== DEFAULT_DISCOVERY.sort && <input type="hidden" name="sort" value={filters.sort} />}
+          {trustFilters.match && <input type="hidden" name="match" value="1" />}
+          {trustFilters.realtime && <input type="hidden" name="realtime" value="1" />}
           <label htmlFor="q" className="label">
             Tìm theo từ khoá
           </label>
@@ -227,6 +264,36 @@ export function ExploreFilterSheet({
           </div>
         </form>
 
+        <section aria-labelledby="explore-sheet-trust-heading" className="mt-6">
+          <h3 id="explore-sheet-trust-heading" className="text-sm font-semibold text-fg">
+            Tín hiệu minh bạch
+          </h3>
+          <ul className="mt-2 space-y-2">
+            {TRUST_FILTER_OPTIONS.map((option) => {
+              const active = trustFilters[option.key]
+              const nextTrust = { ...trustFilters, [option.key]: !active }
+              return (
+                <li key={option.key}>
+                  <Link
+                    href={sheetDiscoveryHref({ ...keep, ...nextTrust })}
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => applyFiltersAndClose(keep)}
+                    className={cn(
+                      STATUS_OPTION_BASE_CLASS,
+                      active
+                        ? "border-primary bg-primary-soft font-semibold text-primary"
+                        : "border-border bg-bg text-fg hover:bg-surface"
+                    )}
+                  >
+                    <span>{option.label}</span>
+                    {active && <CheckIcon width={16} height={16} className="shrink-0" />}
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+
         <section aria-labelledby="explore-sheet-status-heading" className="mt-6">
           <h3 id="explore-sheet-status-heading" className="text-sm font-semibold text-fg">
             Trạng thái
@@ -237,7 +304,7 @@ export function ExploreFilterSheet({
               return (
                 <li key={item.value} className="min-w-0">
                   <Link
-                    href={discoveryHref({ ...keep, status: item.value })}
+                    href={sheetDiscoveryHref({ ...keep, status: item.value })}
                     aria-current={current ? "page" : undefined}
                     onClick={() => applyFiltersAndClose({ ...keep, status: item.value })}
                     className={cn(
@@ -266,7 +333,7 @@ export function ExploreFilterSheet({
               return (
                 <li key={item.value}>
                   <Link
-                    href={discoveryHref({ ...keep, sort: item.value })}
+                    href={sheetDiscoveryHref({ ...keep, sort: item.value })}
                     aria-current={current ? "page" : undefined}
                     onClick={() => applyFiltersAndClose({ ...keep, sort: item.value })}
                     className={cn(
@@ -295,7 +362,7 @@ export function ExploreFilterSheet({
               return (
                 <li key={item.slug ?? "all"}>
                   <Link
-                    href={discoveryHref({ ...keep, category: item.slug })}
+                    href={sheetDiscoveryHref({ ...keep, category: item.slug })}
                     aria-current={current ? "page" : undefined}
                     onClick={() => applyFiltersAndClose({ ...keep, category: item.slug })}
                     className={cn(
@@ -317,7 +384,7 @@ export function ExploreFilterSheet({
         <DialogFooter className="mt-6 border-t border-border pt-4">
           {activeCount > 0 && (
             <Link
-              href={discoveryHref({ type: filters.type })}
+              href={sheetDiscoveryHref({ type: filters.type })}
               onClick={() =>
                 applyFiltersAndClose({
                   type: filters.type,

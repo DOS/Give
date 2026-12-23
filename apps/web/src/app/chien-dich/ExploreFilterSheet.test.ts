@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { DEFAULT_DISCOVERY, type Category, type DiscoveryFilters } from "@/lib/campaigns"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
+import { DEFAULT_EXPLORE_TRUST_FILTERS, type ExploreTrustFilters } from "./explore-filters"
 import { buildExploreFilterGaPayload, ExploreFilterSheet } from "./ExploreFilterSheet"
 
 declare global {
@@ -69,7 +70,11 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function renderSheet(filterOverrides: Partial<DiscoveryFilters> = {}, defaultOpen = true) {
+function renderSheet(
+  filterOverrides: Partial<DiscoveryFilters> = {},
+  defaultOpen = true,
+  trustFilters: ExploreTrustFilters = DEFAULT_EXPLORE_TRUST_FILTERS
+) {
   const filters: DiscoveryFilters = {
     ...DEFAULT_DISCOVERY,
     ...filterOverrides,
@@ -78,6 +83,7 @@ function renderSheet(filterOverrides: Partial<DiscoveryFilters> = {}, defaultOpe
     root.render(
       createElement(ExploreFilterSheet, {
         filters,
+        trustFilters,
         categories: CATEGORIES,
         activeCategoryName: CATEGORIES.find((c) => c.slug === filters.category)?.name ?? null,
         statusLabel: "Đang gây quỹ",
@@ -303,5 +309,35 @@ describe("ExploreFilterSheet GA4 public events (DOS/Give#769)", () => {
         endedLink.click()
       })
     }).not.toThrow()
+  })
+
+  it("syncs trust quick-filters (match=1, realtime=1) into active count, hidden search inputs, toggle links, and reset (DOS/Give#1174)", () => {
+    renderSheet({ type: "give", category: "y-te" }, true, { match: true, realtime: true })
+
+    const trigger = host.querySelector<HTMLButtonElement>("[data-explore-filter-trigger]")!
+    expect(trigger.textContent.replace(/\s+/g, " ").trim()).toBe("Bộ lọc(3)")
+
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!
+    const hiddenInputs = Array.from(dialog.querySelectorAll('form[role="search"] input[type="hidden"]')).map(
+      (input) => [input.getAttribute("name"), input.getAttribute("value")]
+    )
+    expect(hiddenInputs).toEqual([
+      ["type", "give"],
+      ["category", "y-te"],
+      ["match", "1"],
+      ["realtime", "1"],
+    ])
+
+    const matchLink = Array.from(dialog.querySelectorAll("a")).find((a) => a.textContent?.trim() === "Đang đối ứng 1:1")
+    const realtimeLink = Array.from(dialog.querySelectorAll("a")).find(
+      (a) => a.textContent?.trim() === "Đối soát tự động <60 giây"
+    )
+    expect(matchLink?.getAttribute("aria-current")).toBe("page")
+    expect(matchLink?.getAttribute("href")).toBe("/chien-dich?type=give&category=y-te&realtime=1")
+    expect(realtimeLink?.getAttribute("aria-current")).toBe("page")
+    expect(realtimeLink?.getAttribute("href")).toBe("/chien-dich?type=give&category=y-te&match=1")
+
+    const resetLink = Array.from(dialog.querySelectorAll("a")).find((a) => a.textContent?.trim() === "Đặt lại bộ lọc")
+    expect(resetLink?.getAttribute("href")).toBe("/chien-dich?type=give")
   })
 })
