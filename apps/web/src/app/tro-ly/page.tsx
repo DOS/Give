@@ -11,7 +11,26 @@ import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 import { SAFE_MODE_TINGEE_SUMMARY, type PublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
 import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 
-import { AssistantPageClient } from "./AssistantPageClient"
+import { AssistantPageClient, type PublicAssistantRole } from "./AssistantPageClient"
+
+export interface PublicAssistantPageProps {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
+}
+
+export function resolveInitialAssistantRole(raw: string | string[] | undefined): PublicAssistantRole {
+  const candidate = Array.isArray(raw) ? raw[0] : raw
+  if (typeof candidate !== "string") return "donor"
+  switch (candidate.trim().toLowerCase()) {
+    case "donor":
+      return "donor"
+    case "organizer":
+      return "organizer"
+    case "csr":
+      return "csr"
+    default:
+      return "donor"
+  }
+}
 
 const PAGE_TITLE = "Trợ lý AI Give · Hỏi đáp minh bạch thiện nguyện & Nghị định 93"
 
@@ -142,7 +161,9 @@ function buildAssistantTopics(realtime: PublicTingeeRealtimeSummary): readonly {
  * - Canonical Vietnamese links only (`/kiem-tra-ai`, `/nghi-dinh-93`, `/du-toan`,
  *   `/de-xuat-csr`, `/tao-poster-qr`, `/tao-chien-dich`, `/minh-bach`, `/bao-mat`).
  */
-export default function PublicAssistantPage() {
+export default async function PublicAssistantPage({ searchParams }: PublicAssistantPageProps = {}) {
+  const resolvedSearchParams = searchParams ? await searchParams : undefined
+  const initialRole = resolveInitialAssistantRole(resolvedSearchParams?.role)
   const realtime = getPublicTingeeRealtimeSummary()
   const assistantFaqs = buildAssistantPageFaqs(realtime)
   const assistantTopics = buildAssistantTopics(realtime)
@@ -176,7 +197,7 @@ export default function PublicAssistantPage() {
         </div>
 
         <div className="mt-4">
-          <AssistantPageClient />
+          <AssistantPageClient defaultRole={initialRole} />
         </div>
 
         {/* Calm 1-line Decree 13 & non-legal-advice privacy footer + progressive-disclosure InfoTip */}

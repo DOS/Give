@@ -12,6 +12,47 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v85 (2026-12-23)
+
+Changes on `dev` since Give v84 (`fcafaf4d`), promoted to Production via
+`PR #1198` (`c81d6576dae393b172b5ddf08f66fc9396d1cb98`, `dev`
+`04c0f028594a8ec55581df1abc9409a75bc1cf92`, Vercel
+`dpl_3b1ybbpjQtFqgtoYPguKHcaoceck`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v84 `dpl_FCiBxCt1sUxMQyKaMjRumru3vFkL` /
+`d090b7ff`) — pure app-layer & docs release delivering **banking-app
+plain-Vietnamese simplification on `/chien-dich/[slug]/sao-ke` & `MoneyTotals`,
+mobile 3-tap donate ergonomics & compact `MobileActionBar` progress strip, live
+`DraftCampaignCardPreview` on `/tao-chien-dich`, 1-click per-bank statement
+export guide on `/quan-ly/sao-ke`, and Give v84 P2 polish & LIVE docs sync**,
+`0` new database migrations, `0` new required environment variables, `$0` Vercel
+AI Gateway spend, `7,565/7,565` Vitest tests across `636` files:
+
+- Give v85A — Give v84 P2 polish & Give v84 LIVE docs sync (`#1188` / `#1193`,
+  `e7ad0dc3`): propagates transient `getMoneyTotals` DB errors on
+  `/embed/doi-ung/[slug]` instead of showing a false `"Đã kết thúc"` state,
+  imports `UploadForm.tsx` strictly from `@/lib/statement-checker/core`, and
+  syncs `CHANGELOG.md` and `docs/Platform-Roadmap.md` to Give v84 LIVE.
+- Give v85B — Banking-app plain-Vietnamese simplification on
+  `/chien-dich/[slug]/sao-ke` & `MoneyTotals` (`#1189` / `#1196`, `04c0f028`):
+  replaces multi-line statement walls with a compact 1-line intro + `<InfoTip>`,
+  scannable 1-primary-line rows with print-safe `<details>` auto-expanding for
+  A4 prints, preserves ledger-accurate `"Chưa giải trình"` for
+  `explained = false`, and keeps `BigInt` / Decree 13/93 / `GV…` private lookup
+  intact.
+- Give v85C — Mobile 3-tap donate ergonomics & conversion polish
+  (`/chien-dich/[slug]` & `DonateSheet`, `#1190` / `#1197`, `0a0dc10f`): adds a
+  collapsible `Lời chúc` disclosure (auto-opening on prefill/error),
+  `"Lấy mã VietQR chuyển khoản"` primary CTA with zero-fee reassurance, and a
+  compact `tabular-nums` progress strip on `MobileActionBar`.
+- Give v85D — Live `DraftCampaignCardPreview` on `/tao-chien-dich` (`#1191` /
+  `#1195`, `a5691a55`): adds a live campaign card preview while drafting
+  (sticky desktop right column, collapsible mobile `<details>` preview, zero
+  `zod` imports in client components).
+- Give v85E — 1-click per-bank statement export guide on `/quan-ly/sao-ke`
+  (`#1192` / `#1194`, `c95c0eb4`): adds `BankStatementExportGuide` covering 9
+  major Vietnamese mobile banking apps, auto-highlighting the organizer's linked
+  bank BINs with `0` extra DB queries and a `/kiem-tra-sao-ke` dry-run link.
+
 ### Give v84 (2026-12-23)
 
 Changes on `dev` since Give v83 (`47e1c9eb`), promoted to Production via
