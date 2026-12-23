@@ -101,6 +101,7 @@ export interface ExtractedPdfMetadata {
   hasUnreadableExportTime: boolean
   hasUnplacedTimeMarker: boolean
   hasForeignCurrency: boolean
+  hasAmbiguousDirection: boolean
   confirmedBankBin: string | null
   confirmedBankName: string | null
 }
@@ -121,6 +122,7 @@ export interface PdfToCsvBridgeSummary {
   hasUnreadableExportTime: boolean
   hasUnplacedTimeMarker: boolean
   hasForeignCurrency: boolean
+  hasAmbiguousDirection: boolean
   rowCount: number
   inboundCount: number
   outboundCount: number
@@ -181,6 +183,27 @@ const ANY_TIME_RE =
 const WHOLE_DAY_RANGE_RE =
   /(?<![\d:.,])(?:0?0:00(?::00)?|12:00(?::00)? ?(?:am|sa)) ?(?:-|–|—|~|→|\/|to|den) ?(?:23:59(?::\d{2})?|24:00(?::00)?|11:59(?::\d{2})? ?(?:pm|ch))(?![\d:])/g
 const PERIOD_DATE_STRIP_RE = new RegExp(`${DATE_TOKEN}${TIME_TOKEN}[,.]?`, "g")
+const DATE_ONLY_STRIP_RE = new RegExp(`${DATE_TOKEN}[,.]?`, "g")
+
+const CURRENCY_HEADERS = new Set(["loai tien", "loai tien te", "tien te", "don vi tien te", "currency", "ccy"])
+const DIRECTION_HEADERS = new Set([
+  "loai",
+  "loai gd",
+  "loai giao dich",
+  "dc",
+  "cd",
+  "cr/dr",
+  "dr/cr",
+  "c/d",
+  "d/c",
+  "no/co",
+  "co/no",
+  "debit/credit",
+  "credit/debit",
+  "type",
+  "direction",
+])
+const EXPLICIT_SIGNED_AMOUNT_RE = /^\s*(?:[+\-−]|\([^)]+\))/
 
 const EXPORT_LABEL_INLINE_RE =
   /\b(?:ngay gio in bao cao|thoi gian in bao cao|ngay gio in|ngay xuat sao ke|ngay gio xuat|thoi gian xuat|thoi gian in|thoi diem in|printed date|printed time|print time|printed on|printed at|exported at|export time|export date|created on|ngay in|in luc|gio in|ngay xuat|ngay tao|ngay lap)\b/
@@ -399,7 +422,8 @@ function extractExportTime(rows: readonly (readonly string[])[]): ExportTimeResu
  */
 export function extractPdfStatementMetadata(
   grid: readonly (readonly string[])[] | undefined,
-  headerRowIndex: number
+  headerRowIndex: number,
+  columns?: DetectedBankLayout["columns"]
 ): ExtractedPdfMetadata {
   if (!grid || grid.length === 0) {
     return {
@@ -411,6 +435,7 @@ export function extractPdfStatementMetadata(
       hasUnreadableExportTime: false,
       hasUnplacedTimeMarker: false,
       hasForeignCurrency: false,
+      hasAmbiguousDirection: false,
       confirmedBankBin: null,
       confirmedBankName: null,
     }
@@ -441,10 +466,35 @@ export function extractPdfStatementMetadata(
     confirmedBankName = identified.bankName
   }
 
-  // 2. Foreign currency scan across all outside-table rows and header row (matching universal-vn).
-  const hasForeignCurrency = [...outsideRows, headerRow].some((row) =>
+  // 2. Foreign currency scan across outside-table rows, header row, per-row currency column, and money cells.
+  let hasForeignCurrency = [...outsideRows, headerRow].some((row) =>
     row.some((cell) => cell.trim() !== "" && FOREIGN_CURRENCY_RE.test(cell))
   )
+
+  if (!hasForeignCurrency) {
+    const currencyColIdx = headerRow.findIndex((cell) => CURRENCY_HEADERS.has(foldLabelText(cell.normalize("NFKC"))))
+    const moneyCols = columns
+      ? [columns.debit, columns.credit, columns.amount, columns.balance].filter((idx): idx is number => idx !== null)
+      : []
+
+    for (const row of bodyRows) {
+      if (currencyColIdx >= 0) {
+        const ccy = foldLabelText((row[currencyColIdx] ?? "").normalize("NFKC"))
+        if (ccy !== "" && ccy !== "vnd") {
+          hasForeignCurrency = true
+          break
+        }
+      }
+      for (const colIdx of moneyCols) {
+        const val = (row[colIdx] ?? "").trim()
+        if (val !== "" && FOREIGN_CURRENCY_RE.test(val)) {
+          hasForeignCurrency = true
+          break
+        }
+      }
+      if (hasForeignCurrency) break
+    }
+  }
 
   // 3. Extract stated period strictly from preamble rows.
   let period: StatedStatementPeriod | null = null
@@ -542,17 +592,45 @@ export function extractPdfStatementMetadata(
     }
     // Skip lines that are solely the export timestamp line.
     if (EXPORT_LABEL_INLINE_RE.test(line)) continue
-    const cleaned = line.replace(WHOLE_DAY_RANGE_RE, " ").replace(PERIOD_DATE_STRIP_RE, " ")
+    const cleaned = line.replace(WHOLE_DAY_RANGE_RE, " ").replace(DATE_ONLY_STRIP_RE, " ")
     if (ANY_TIME_RE.test(cleaned)) {
       hasUnplacedTimeMarker = true
       break
     }
   }
 
-  // 6. Extract opening/closing balances from preamble + footer (also scanning inline summary rows in bodyRows).
-  const balanceScanRows = [...preamble, ...bodyRows]
+  // 6. Extract opening/closing balances from preamble + non-dated summary/footer rows
+  // (never scan dated transaction rows so a transfer memo like "chuyen so du cuoi thang" cannot false-match).
+  const dateColIdx = columns?.date ?? null
+  const nonDatedBodyRows = bodyRows.filter((row) => {
+    if (dateColIdx !== null) {
+      return normalizeStatementDateForCsv(row[dateColIdx] ?? "") === null
+    }
+    return !row.some((cell) => normalizeStatementDateForCsv(cell) !== null)
+  })
+  const balanceScanRows = [...preamble, ...nonDatedBodyRows]
   const openingResult = extractLabelledBalance(balanceScanRows, OPENING_INLINE_RE)
   const closingResult = extractLabelledBalance(balanceScanRows, CLOSING_INLINE_RE)
+
+  // 7. Detect ambiguous single-amount direction (e.g. unsigned Amount + Direction column, or unsigned Amount without opening balance).
+  let hasAmbiguousDirection = false
+  if (columns && columns.debit === null && columns.credit === null && columns.amount !== null) {
+    const hasDirectionHeader = headerRow.some((cell) => DIRECTION_HEADERS.has(foldLabelText(cell.normalize("NFKC"))))
+    if (hasDirectionHeader) {
+      hasAmbiguousDirection = true
+    } else {
+      const hasOpening = openingResult.status === "ok"
+      for (const row of bodyRows) {
+        if (dateColIdx !== null && normalizeStatementDateForCsv(row[dateColIdx] ?? "") === null) continue
+        const rawAmt = (row[columns.amount] ?? "").trim()
+        if (!rawAmt || rawAmt === "-" || rawAmt === "—" || rawAmt === "–") continue
+        if (!EXPLICIT_SIGNED_AMOUNT_RE.test(rawAmt) && !hasOpening) {
+          hasAmbiguousDirection = true
+          break
+        }
+      }
+    }
+  }
 
   return {
     period,
@@ -563,6 +641,7 @@ export function extractPdfStatementMetadata(
     hasUnreadableExportTime,
     hasUnplacedTimeMarker,
     hasForeignCurrency,
+    hasAmbiguousDirection,
     confirmedBankBin,
     confirmedBankName,
   }
@@ -943,7 +1022,7 @@ export function buildPdfToCsvBridgeResult(
   }
 
   const layout: DetectedBankLayout = checkResult.layout
-  const extractedMeta = extractPdfStatementMetadata(options.rawGrid, layout.headerRowIndex)
+  const extractedMeta = extractPdfStatementMetadata(options.rawGrid, layout.headerRowIndex, layout.columns)
   const bodyAudit = auditRawGridBodyRows(options.rawGrid, layout, exportedRows.length)
 
   const hasBalanceColumn = layout.columns.balance !== null
@@ -1033,6 +1112,7 @@ export function buildPdfToCsvBridgeResult(
     !extractedMeta.hasUnreadableExportTime &&
     !extractedMeta.hasUnplacedTimeMarker &&
     !extractedMeta.hasForeignCurrency &&
+    !extractedMeta.hasAmbiguousDirection &&
     hasCompleteBalances &&
     balanceCheck.status !== "discrepancy" &&
     bankMismatch === null
@@ -1055,6 +1135,7 @@ export function buildPdfToCsvBridgeResult(
       hasUnreadableExportTime: extractedMeta.hasUnreadableExportTime,
       hasUnplacedTimeMarker: extractedMeta.hasUnplacedTimeMarker,
       hasForeignCurrency: extractedMeta.hasForeignCurrency,
+      hasAmbiguousDirection: extractedMeta.hasAmbiguousDirection,
       rowCount: exportedRows.length,
       inboundCount,
       outboundCount,

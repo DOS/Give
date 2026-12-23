@@ -130,6 +130,7 @@ export function UploadForm({
   const pdfHasInvalidMoneyRows = preflight?.status === "pdf_ready" && preflight.bridge.summary.invalidMoneyRowCount > 0
   const pdfMissingPeriod = preflight?.status === "pdf_ready" && preflight.bridge.summary.statedPeriod === null
   const pdfHasForeignCurrency = preflight?.status === "pdf_ready" && preflight.bridge.summary.hasForeignCurrency
+  const pdfHasAmbiguousDirection = preflight?.status === "pdf_ready" && preflight.bridge.summary.hasAmbiguousDirection
   const pdfHasPartialTimeOrMetaError =
     preflight?.status === "pdf_ready" &&
     (preflight.bridge.summary.hasUnplacedTimeMarker ||
@@ -147,6 +148,7 @@ export function UploadForm({
     !pdfHasInvalidMoneyRows &&
     !pdfMissingPeriod &&
     !pdfHasForeignCurrency &&
+    !pdfHasAmbiguousDirection &&
     !pdfHasPartialTimeOrMetaError &&
     !pdfBalanceBroken &&
     livePdfBankMismatch === null
@@ -704,6 +706,18 @@ export function UploadForm({
                   >
                     Cảnh báo: tệp PDF có mốc giờ lọc trong ngày hoặc thông tin ngày xuất / số dư đầu-cuối kỳ chưa đọc rõ
                     nên không thể xác nhận sao kê trọn ngày. Vui lòng xuất file CSV/Excel gốc từ ngân hàng.
+                  </div>
+                )}
+
+                {pdfHasAmbiguousDirection && (
+                  <div
+                    role="alert"
+                    data-preflight-ambiguous-direction
+                    className="rounded-md bg-warning-soft p-3 text-sm font-medium text-warning"
+                  >
+                    Cảnh báo: tệp PDF dùng một cột số tiền không ghi dấu cộng/trừ rõ ràng (hoặc tách cột Loại Nợ/Có) nên
+                    chưa thể xác định chắc chắn giao dịch tiền vào hay tiền ra. Vui lòng xuất file CSV/Excel gốc từ ngân
+                    hàng.
                   </div>
                 )}
 

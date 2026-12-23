@@ -428,6 +428,7 @@ describe("buildPdfToCsvBridgeResult, universal-vn & normalizeStatement round-tri
       hasUnreadableExportTime: false,
       hasUnplacedTimeMarker: false,
       hasForeignCurrency: false,
+      hasAmbiguousDirection: false,
       confirmedBankBin: null,
       confirmedBankName: null,
     })
@@ -537,6 +538,92 @@ describe("buildPdfToCsvBridgeResult, universal-vn & normalizeStatement round-tri
     expect(guessBridge.summary.bankMismatch).toBeNull()
     expect(guessBridge.csv).not.toContain("Ngân hàng,")
     expect(guessBridge.summary.canSubmit).toBe(true)
+
+    // 7. Per-row currency column ("USD") inside the table -> blocked
+    const rowCcyGrid = [
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      ["Ngày giao dịch", "Diễn giải", "Phát sinh nợ", "Phát sinh có", "Số dư", "Loại tiền"],
+      ["15/11/2026", "Ung ho", "", "1,500.00", "1,500.00", "USD"],
+    ]
+    const rowCcyBridge = buildPdfToCsvBridgeResult(
+      {
+        layout: {
+          ...BASE_LAYOUT,
+          headerRowIndex: 1,
+          columns: {
+            date: 0,
+            description: 1,
+            debit: 2,
+            credit: 3,
+            balance: 4,
+            amount: null,
+            ref: null,
+            counterpartyAccount: null,
+            counterpartyName: null,
+          },
+        },
+        summary: BASE_SUMMARY,
+        rows: baseRows,
+      },
+      { selectedAccountBankBin: "970407", rawGrid: rowCcyGrid }
+    )
+    expect(rowCcyBridge.summary.hasForeignCurrency).toBe(true)
+    expect(rowCcyBridge.summary.canSubmit).toBe(false)
+
+    // 8. Second preamble line with date+time range ("Thời gian: 15/11/2026 08:00 - 15/11/2026 15:00") -> blocked
+    const secondLineTimeGrid = [
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      ["Thời gian: 15/11/2026 08:00 - 15/11/2026 15:00"],
+      [...PDF_BRIDGE_CSV_HEADERS],
+      ["15/11/2026", "R1", "Ung ho", "", "100,000", "100,000", "", ""],
+    ]
+    const secondLineTimeBridge = buildPdfToCsvBridgeResult(
+      { layout: { ...BASE_LAYOUT, headerRowIndex: 2 }, summary: BASE_SUMMARY, rows: baseRows },
+      { selectedAccountBankBin: "970407", rawGrid: secondLineTimeGrid }
+    )
+    expect(secondLineTimeBridge.summary.hasUnplacedTimeMarker).toBe(true)
+    expect(secondLineTimeBridge.summary.canSubmit).toBe(false)
+
+    // 9. Unsigned single-amount + D/C column (or 1-row unsigned amount without opening balance) -> blocked (P0)
+    const unsignedAmountGrid = [
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      ["Ngày giao dịch", "Diễn giải", "Loại", "Số tiền", "Số dư"],
+      ["15/11/2026", "Chi tien", "DR", "100,000", "900,000"],
+    ]
+    const unsignedBridge = buildPdfToCsvBridgeResult(
+      {
+        layout: {
+          ...BASE_LAYOUT,
+          headerRowIndex: 1,
+          columns: {
+            date: 0,
+            description: 1,
+            debit: null,
+            credit: null,
+            amount: 3,
+            balance: 4,
+            ref: null,
+            counterpartyAccount: null,
+            counterpartyName: null,
+          },
+        },
+        summary: BASE_SUMMARY,
+        rows: baseRows,
+      },
+      { selectedAccountBankBin: "970407", rawGrid: unsignedAmountGrid }
+    )
+    expect(unsignedBridge.summary.hasAmbiguousDirection).toBe(true)
+    expect(unsignedBridge.summary.canSubmit).toBe(false)
+
+    // 10. Transfer memo containing "so du cuoi" on a dated transaction row does NOT trigger false closing-balance error
+    const memoGrid = [
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      [...PDF_BRIDGE_CSV_HEADERS],
+      ["15/11/2026", "R1", "chuyen so du cuoi thang", "", "100,000", "100,000", "", ""],
+    ]
+    const memoMeta = extractPdfStatementMetadata(memoGrid, 1, BASE_LAYOUT.columns)
+    expect(memoMeta.closingBalance).toBeNull()
+    expect(memoMeta.hasUnreadableBalanceLabel).toBe(false)
   })
 
   it("emits unambiguous bank banners accepted by universalVnParser for all 47 Vietnamese banks", async () => {
