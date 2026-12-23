@@ -267,7 +267,7 @@ describe("StatementPage export controls & print masthead (DOS/Give#336)", () => 
 
     const csvLink = doc.querySelector(`a[href="/chien-dich/${SLUG}/sao-ke/export?filter=out"]`)
     expect(csvLink).not.toBeNull()
-    expect(doc.querySelector(".print-only")?.textContent).toContain("Bộ lọc: Tiền ra")
+    expect(doc.querySelector(".print-only")?.textContent).toContain("Bộ lọc: Tiền chi ra")
   })
 
   it.each(["draft", "approved", "suspended", "cancelled"] as const)(
@@ -386,14 +386,19 @@ describe("StatementPage filter & search controls (DOS/Give#358)", () => {
     expect(summary?.textContent).toContain("Từ 01/11/2026 đến 30/11/2026")
     expect(summary?.textContent).toContain("“xi măng”")
 
-    // Tabular numeric alignment on ledger timestamps, masked bank accounts, explanation dates, and pagination (DOS/Give#751)
+    // Tabular numeric alignment on ledger timestamps, masked bank accounts, explanation dates, and pagination (DOS/Give#751, #1189)
     const rowItem = doc.querySelector("ol.card > li")
-    expect(rowItem?.querySelector("p")?.className).toContain("tabular-nums")
-    expect(html).toContain('class="ml-2 text-sm font-normal text-muted tabular-nums">TK ****1234</span>')
+    const rowParagraphs = rowItem?.querySelectorAll(":scope > div > p") ?? []
+    expect(rowParagraphs[0]?.textContent).toBe("Mua xi măng đợt 1")
+    expect(rowParagraphs[1]?.className).toContain("tabular-nums")
+    const rowDetails = rowItem?.querySelector("details[data-statement-row-details]")
+    expect(rowDetails).not.toBeNull()
+    expect(rowDetails?.textContent).toContain("TK ****1234")
+    expect(rowDetails?.querySelector(".tabular-nums")?.textContent).toContain("TK ****1234")
     expect(doc.querySelector('nav[aria-label="Trang"] > span.text-muted')?.className).toContain("tabular-nums")
 
-    // Linked milestone label rendered on disbursement row
-    expect(html).toContain("Mốc: Giai đoạn 1: Xây móng")
+    // Linked milestone label rendered inside print-safe row details
+    expect(rowDetails?.textContent).toContain("Mốc: Giai đoạn 1: Xây móng")
 
     // CSV export link carries every active filter
     const expectedFilterParams = `filter=out&milestone=${MILESTONE_ID}&category=goods&from=2026-11-01&to=2026-11-30&q=xi+m%C4%83ng`
@@ -405,7 +410,7 @@ describe("StatementPage filter & search controls (DOS/Give#358)", () => {
 
     // Print masthead includes filter context
     const mastheadText = doc.querySelector(".print-only")?.textContent ?? ""
-    expect(mastheadText).toContain("Tiền ra")
+    expect(mastheadText).toContain("Tiền chi ra")
     expect(mastheadText).toContain("Giai đoạn 1: Xây móng")
     expect(mastheadText).toContain("Mua hàng, vật phẩm")
     expect(mastheadText).toContain("Từ 01/11/2026 đến 30/11/2026")
@@ -1553,5 +1558,187 @@ describe("StatementPage UX Wave 3D quick lookup & export/print disclosure (DOS/G
     expect(dataset).toBeDefined()
     expect(dataset?.dateModified).toBeUndefined()
     expect("dateModified" in (dataset ?? {})).toBe(false)
+  })
+})
+
+describe("StatementPage banking-app plain-Vietnamese simplification (DOS/Give#1189)", () => {
+  it("renders everyday Vietnamese filter tabs, compact 1-line trust strip with InfoTip, and print-safe details CSS", async () => {
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("live") }
+      if (call.target === "public_campaigns") return { data: TOTALS_ROW }
+      if (call.target === "public_account_changes") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "public_disbursement_evidence") {
+        return {
+          data: [
+            {
+              id: "ev-1",
+              bank_transaction_id: "tx-out-ev",
+              storage_path: `${CAMPAIGN_ID}/tx-out-ev/receipt-1.jpg`,
+              kind: "receipt",
+              created_at: "2026-11-11T03:00:00.000Z",
+            },
+            {
+              id: "ev-2",
+              bank_transaction_id: "tx-out-ev",
+              storage_path: `${CAMPAIGN_ID}/tx-out-ev/invoice-2.jpg`,
+              kind: "invoice",
+              created_at: "2026-11-11T03:05:00.000Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "public_statement") {
+        const isBreakdown =
+          call.ops.some(([name, ...args]) => name === "eq" && args[0] === "direction" && args[1] === "out") &&
+          !call.ops.some(([name, , opts]) => name === "select" && typeof opts === "object" && opts !== null)
+        if (isBreakdown) return { data: [] }
+        return {
+          data: [
+            {
+              id: "tx-in-clean",
+              direction: "in",
+              asset: "VND",
+              amount: 250_000,
+              booked_at: "2026-11-12T04:00:00.000Z",
+              booked_date_only: false,
+              after_close: false,
+              matched: true,
+              counterparty_account_masked: null,
+              explained: null,
+              purpose: null,
+              category: null,
+              recipient: null,
+              is_refund: null,
+              explained_at: null,
+              donor_name: "Minh Anh",
+              donor_anonymous: false,
+              in_explanation: null,
+              in_explained_at: null,
+              own_transfer_id: null,
+              own_transfer_at: null,
+              own_transfer_label: null,
+              return_of: null,
+              returned_by: null,
+              returned_at: null,
+              return_bank_fee: null,
+              milestone_id: null,
+            },
+            {
+              id: "tx-out-ev",
+              direction: "out",
+              asset: "VND",
+              amount: 500_000,
+              booked_at: "2026-11-11T02:00:00.000Z",
+              booked_date_only: false,
+              after_close: false,
+              matched: false,
+              counterparty_account_masked: "****5678",
+              explained: true,
+              purpose: "Mua vở cho học sinh",
+              category: "goods",
+              recipient: "Nhà sách Bản Mây",
+              is_refund: false,
+              explained_at: "2026-11-11T03:00:00.000Z",
+              donor_name: null,
+              donor_anonymous: null,
+              in_explanation: null,
+              in_explained_at: null,
+              own_transfer_id: null,
+              own_transfer_at: null,
+              own_transfer_label: null,
+              return_of: null,
+              returned_by: null,
+              returned_at: null,
+              return_bank_fee: null,
+              milestone_id: null,
+            },
+            {
+              id: "tx-out-unexplained",
+              direction: "out",
+              asset: "VND",
+              amount: 200_000,
+              booked_at: "2026-11-10T02:00:00.000Z",
+              booked_date_only: false,
+              after_close: false,
+              matched: false,
+              counterparty_account_masked: null,
+              explained: false,
+              purpose: null,
+              category: null,
+              recipient: null,
+              is_refund: false,
+              explained_at: null,
+              donor_name: null,
+              donor_anonymous: null,
+              in_explanation: null,
+              in_explained_at: null,
+              own_transfer_id: null,
+              own_transfer_at: null,
+              own_transfer_label: null,
+              return_of: null,
+              returned_by: null,
+              returned_at: null,
+              return_bank_fee: null,
+              milestone_id: null,
+            },
+          ],
+          count: 3,
+        }
+      }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({}),
+      })
+    )
+    const doc = parseDoc(html)
+
+    // Everyday Vietnamese filter labels (ledger-accurate)
+    const filterNav = doc.querySelector('nav[aria-label="Lọc giao dịch"]')
+    expect(filterNav?.textContent).toContain("Tất cả")
+    expect(filterNav?.textContent).toContain("Tiền nhận vào")
+    expect(filterNav?.textContent).toContain("Tiền chi ra")
+    expect(filterNav?.textContent).toContain("Chưa giải trình")
+
+    // Compact 1-line trust strip + InfoTip replaces 4-line text wall
+    const trustStrip = doc.querySelector("[data-statement-trust-strip]")
+    expect(trustStrip).not.toBeNull()
+    expect(trustStrip?.className).toContain("print:hidden")
+    expect(trustStrip?.textContent).toContain("Give không giữ tiền")
+    expect(trustStrip?.querySelector('button[data-slot="infotip-trigger"]')).not.toBeNull()
+
+    // Banking-app rows: clean donation omits details; explained disbursement with 2 proofs uses "Xem chứng từ (2)"; unexplained uses "Chi tiết"
+    const items = [...doc.querySelectorAll("ol.card > li")]
+    expect(items).toHaveLength(3)
+
+    expect(items[0].textContent).toContain("Minh Anh")
+    expect(items[0].textContent).toContain("Tiền ủng hộ")
+    expect(items[0].querySelector("details[data-statement-row-details]")).toBeNull()
+
+    expect(items[1].textContent).toContain("Mua vở cho học sinh")
+    const outDetails = items[1].querySelector("details[data-statement-row-details]")
+    expect(outDetails).not.toBeNull()
+    expect(outDetails?.querySelector("summary")?.textContent?.trim()).toBe("Xem chứng từ (2)")
+    expect(outDetails?.querySelector("summary")?.className).toContain("min-h-11")
+    expect(outDetails?.textContent).toContain("Nhà sách Bản Mây")
+    expect(outDetails?.textContent).toContain("TK ****5678")
+    expect(outDetails?.querySelector('ul[aria-label="Ảnh chứng từ"]')).not.toBeNull()
+    expect(items[1].querySelector("[data-statement-row-print-fallback]")?.textContent).toContain("TK ****5678")
+
+    expect(items[2].textContent).toContain("Chưa giải trình")
+    const unexpDetails = items[2].querySelector("details[data-statement-row-details]")
+    expect(unexpDetails).not.toBeNull()
+    expect(unexpDetails?.querySelector("summary")?.textContent?.trim()).toBe("Chi tiết")
+    expect(unexpDetails?.textContent).toContain("Người tổ chức chưa giải trình khoản chi này.")
+
+    // A4 print stylesheet auto-expands row details under @media print with @supports fallback
+    const printCss = doc.querySelector("style[data-statement-print-css]")?.textContent ?? ""
+    expect(printCss).toContain("@supports selector(::details-content)")
+    expect(printCss).toContain("details[data-statement-row-details]::details-content")
+    expect(printCss).toContain("@supports not selector(::details-content)")
   })
 })

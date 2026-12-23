@@ -22,6 +22,7 @@ import { Callout } from "@/components/ui/Callout"
 import { Dropdown } from "@/components/ui/Dropdown"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { CheckBadgeIcon, ChevronDownIcon, CloseIcon, DownloadIcon, SearchIcon, ShieldIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { PledgeStatusBadge } from "@/components/ui/PledgeStatusBadge"
 import { RefCode } from "@/components/ui/RefCode"
 import { FilterNav, TabNav } from "@/components/ui/Tabs"
@@ -214,6 +215,25 @@ const STATEMENT_A4_PRINT_CSS = [
   "  .statement-print-root .overflow-x-auto,",
   '  .statement-print-root [data-slot="table-container"] {',
   "    overflow: visible !important;",
+  "  }",
+  "  @supports selector(::details-content) {",
+  "    .statement-print-root details[data-statement-row-details]::details-content {",
+  "      display: block !important;",
+  "      opacity: 1 !important;",
+  "      block-size: auto !important;",
+  "      content-visibility: visible !important;",
+  "    }",
+  "    .statement-print-root details[data-statement-row-details] > summary {",
+  "      display: none;",
+  "    }",
+  "  }",
+  "  @supports not selector(::details-content) {",
+  "    .statement-print-root details[data-statement-row-details]:not([open]) {",
+  "      display: none;",
+  "    }",
+  "    .statement-print-root details[data-statement-row-details]:not([open]) + [data-statement-row-print-fallback] {",
+  "      display: block !important;",
+  "    }",
   "  }",
   "}",
 ].join("\n")
@@ -516,17 +536,22 @@ export default async function StatementPage({
           },
         ]}
       />
-      {isRealtimeReconciled && (
-        <div className="mt-6 print:hidden">
-          <RealtimeReconcileBadge showInfoTip />
-        </div>
-      )}
-      <p className={`${isRealtimeReconciled ? "mt-3" : "mt-6"} max-w-[68ch] text-fg print:hidden`}>
-        Đây là bản sao sao kê tài khoản nhận của chiến dịch. Give không giữ tiền và không sửa số liệu: mỗi khoản chi do
-        người tổ chức tự giải trình, kèm ảnh chứng từ. Tiền vào hiện tên hiển thị người ủng hộ đã chọn, hoặc &quot;Ẩn
-        danh&quot;; tên chủ tài khoản ngân hàng, số tài khoản của người ủng hộ và nội dung chuyển khoản không được công
-        khai.
-      </p>
+      <div
+        data-statement-trust-strip
+        className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-2 text-sm text-muted print:hidden"
+      >
+        {isRealtimeReconciled && <RealtimeReconcileBadge showInfoTip />}
+        <span className="inline-flex items-center gap-1.5 text-fg">
+          <ShieldIcon width={16} height={16} aria-hidden className="shrink-0 text-primary" />
+          <span>Give không giữ tiền · Sao kê gốc từ tài khoản nhận, ẩn thông tin cá nhân theo NĐ 13.</span>
+        </span>
+        <InfoTip label="Giải thích nguyên tắc sao kê công khai và bảo vệ dữ liệu cá nhân">
+          Đây là bản sao sao kê tài khoản nhận của chiến dịch. Give không giữ tiền và không sửa số liệu: mỗi khoản chi
+          do người tổ chức tự giải trình, kèm ảnh chứng từ. Tiền vào hiện tên hiển thị người ủng hộ đã chọn, hoặc
+          &quot;Ẩn danh&quot;; tên chủ tài khoản ngân hàng, số tài khoản của người ủng hộ và nội dung chuyển khoản không
+          được công khai.
+        </InfoTip>
+      </div>
 
       {/* Detail page, 8/4 (DESIGN.md 2.2): the figures come first on phones, beside the rows from 1024px. */}
       <div className="mt-8 flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:gap-x-6 print:mt-0 print:block print:space-y-6">
@@ -999,71 +1024,155 @@ function StatementItem({
   // A transfer between the campaign's own accounts after a swap (DOS/Give#84):
   // neither a donation nor spending, so neither green nor an explanation block.
   const ownTransfer = Boolean(row.own_transfer_label)
+  const bookedText = row.booked_date_only ? formatDate(row.booked_at) : formatDateTime(row.booked_at)
+  const counterparty = counterpartyLabel(row)
+  const isNotDonation = !ownTransfer && explainedNotDonation(row)
+  const isExplainedOut = !ownTransfer && !incoming && Boolean(row.explained)
+  const isUnexplainedOut = !ownTransfer && !incoming && !row.explained
+  const isReturnedIn = incoming && Boolean(row.return_of)
+  const isAfterCloseDonation = incoming && !ownTransfer && !row.return_of && row.after_close
+
+  const primaryLabel =
+    isReturnedIn && pair
+      ? `Ngân hàng trả lại ${pair.is_refund ? "khoản hoàn tiền" : "khoản chi"}`
+      : isExplainedOut && row.purpose
+        ? row.purpose
+        : counterparty
+
+  let sublineStatus: { label: string; warn?: boolean }
+  if (ownTransfer) {
+    sublineStatus = { label: "Chuyển tài khoản" }
+  } else if (isReturnedIn) {
+    sublineStatus = { label: "Ngân hàng trả lại" }
+  } else if (isNotDonation) {
+    sublineStatus = { label: "Không phải tiền ủng hộ" }
+  } else if (incoming) {
+    sublineStatus = isAfterCloseDonation
+      ? { label: "Sau khi kết thúc", warn: true }
+      : row.matched
+        ? { label: "Tiền ủng hộ" }
+        : { label: "Chưa khớp mã" }
+  } else if (isExplainedOut) {
+    if (row.returned_by) {
+      sublineStatus = { label: "Bị ngân hàng trả lại" }
+    } else if (row.is_refund) {
+      sublineStatus = { label: "Hoàn tiền" }
+    } else {
+      sublineStatus = { label: category ?? "Đã chi" }
+    }
+  } else {
+    sublineStatus = { label: "Chưa giải trình", warn: true }
+  }
+
+  const showRecipientInDetails = isExplainedOut && Boolean(row.purpose)
+  const showCategoryInDetails = isExplainedOut && Boolean(row.returned_by && category)
+  const hasDetails =
+    ownTransfer ||
+    isReturnedIn ||
+    isUnexplainedOut ||
+    isAfterCloseDonation ||
+    (isNotDonation && Boolean(row.in_explained_at)) ||
+    Boolean(row.counterparty_account_masked) ||
+    (isExplainedOut &&
+      Boolean(
+        showRecipientInDetails ||
+        showCategoryInDetails ||
+        milestoneTitle ||
+        row.explained_at ||
+        evidence.length > 0 ||
+        row.returned_by
+      ))
+
+  const detailsSummaryLabel = evidence.length > 0 ? `Xem chứng từ (${evidence.length})` : "Chi tiết"
+
+  const auditDetailLines = (
+    <>
+      {(showRecipientInDetails || row.counterparty_account_masked) && (
+        <p className="break-words">
+          {showRecipientInDetails && (
+            <>
+              <span className="font-medium text-fg">Người nhận:</span> {counterparty}
+            </>
+          )}
+          {row.counterparty_account_masked && (
+            <span className={showRecipientInDetails ? "ml-2 tabular-nums" : "tabular-nums"}>
+              TK {row.counterparty_account_masked}
+            </span>
+          )}
+        </p>
+      )}
+      {showCategoryInDetails && <p className="break-words">Danh mục: {category}</p>}
+      {ownTransfer && (
+        <>
+          <p className="text-fg">
+            {incoming
+              ? "Tiền từ tài khoản cũ của chiến dịch, không tính là tiền ủng hộ mới."
+              : "Chuyển sang tài khoản mới của chiến dịch, không tính là khoản chi."}
+          </p>
+          {row.own_transfer_at && <p className="tabular-nums">Give xác nhận ngày {formatDate(row.own_transfer_at)}</p>}
+        </>
+      )}
+      {isExplainedOut && milestoneTitle && <p className="break-words">Mốc: {milestoneTitle}</p>}
+      {isExplainedOut && row.explained_at && (
+        <p className="tabular-nums">Giải trình ngày {formatDate(row.explained_at)}</p>
+      )}
+      {isExplainedOut && row.returned_by && <ReturnedNote row={row} pair={pair} />}
+      {isUnexplainedOut && <p className="text-warning">Người tổ chức chưa giải trình khoản chi này.</p>}
+      {isNotDonation && row.in_explained_at && (
+        <p className="tabular-nums">Give giải trình ngày {formatDate(row.in_explained_at)}</p>
+      )}
+      {isReturnedIn && <ReturnedNote row={row} pair={pair} />}
+      {isAfterCloseDonation && <p className="text-warning">Tiền về sau khi chiến dịch đã kết thúc.</p>}
+    </>
+  )
 
   return (
     <li
       className={
         deferOffscreen
-          ? "statement-ledger-item flex flex-wrap items-start justify-between gap-3 p-4 [contain-intrinsic-size:auto_96px] [content-visibility:auto] print:break-inside-avoid print:[content-visibility:visible]"
-          : "statement-ledger-item flex flex-wrap items-start justify-between gap-3 p-4 print:break-inside-avoid"
+          ? "statement-ledger-item flex items-start justify-between gap-3 p-4 [contain-intrinsic-size:auto_96px] [content-visibility:auto] print:break-inside-avoid print:[content-visibility:visible]"
+          : "statement-ledger-item flex items-start justify-between gap-3 p-4 print:break-inside-avoid"
       }
     >
       <div className="min-w-0 flex-1 space-y-1">
-        <p className="text-sm text-muted tabular-nums">
-          {row.booked_date_only ? formatDate(row.booked_at) : formatDateTime(row.booked_at)}
-          {" · "}
-          {incoming ? "Tiền vào" : "Tiền ra"}
+        <p className="font-medium break-words text-fg">{primaryLabel}</p>
+        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-muted tabular-nums">
+          <span>{bookedText}</span>
+          <span aria-hidden>·</span>
+          <span className={sublineStatus.warn ? "font-medium text-warning" : undefined}>{sublineStatus.label}</span>
         </p>
-        <p className="font-medium break-words">
-          {incoming && row.return_of && pair
-            ? `Ngân hàng trả lại ${pair.is_refund ? "khoản hoàn tiền" : "khoản chi"}`
-            : counterpartyLabel(row)}
-          {row.counterparty_account_masked && (
-            <span className="ml-2 text-sm font-normal text-muted tabular-nums">
-              TK {row.counterparty_account_masked}
-            </span>
-          )}
-        </p>
-        {ownTransfer && (
-          <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
-            <Badge tone="info">Chuyển tài khoản</Badge>
-            <span className="text-fg">
-              {incoming
-                ? "Tiền từ tài khoản cũ của chiến dịch, không tính là tiền ủng hộ mới."
-                : "Chuyển sang tài khoản mới của chiến dịch, không tính là khoản chi."}
-            </span>
-            {row.own_transfer_at && (
-              <span className="tabular-nums">Give xác nhận ngày {formatDate(row.own_transfer_at)}</span>
-            )}
-          </p>
-        )}
-        {!ownTransfer && !incoming && row.explained && (
-          <div className="text-fg">
-            <p className="break-words">{row.purpose}</p>
-            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
-              {row.is_refund && <Badge tone="info">Hoàn tiền</Badge>}
-              {category && <span>{category}</span>}
-              {milestoneTitle && <span>Mốc: {milestoneTitle}</span>}
-              {row.explained_at && <span className="tabular-nums">Giải trình ngày {formatDate(row.explained_at)}</span>}
-            </p>
-            <PublicEvidenceList evidence={evidence} report={report} loginHref={loginHref} />
-            {row.returned_by && <ReturnedNote row={row} pair={pair} />}
-          </div>
-        )}
-        {!ownTransfer && !incoming && !row.explained && (
-          <p className="text-warning">Người tổ chức chưa giải trình khoản chi này.</p>
-        )}
-        {!ownTransfer && explainedNotDonation(row) && (
-          <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
-            <Badge>Không phải tiền ủng hộ</Badge>
-            {row.in_explained_at && (
-              <span className="tabular-nums">Give giải trình ngày {formatDate(row.in_explained_at)}</span>
-            )}
-          </p>
-        )}
-        {incoming && row.return_of && <ReturnedNote row={row} pair={pair} />}
-        {incoming && !ownTransfer && !row.return_of && row.after_close && (
-          <p className="text-sm text-warning">Tiền về sau khi chiến dịch đã kết thúc.</p>
+        {hasDetails && (
+          <>
+            <details
+              data-statement-row-details
+              className="group/row pt-0.5 text-sm print:[&::details-content]:block print:[&::details-content]:opacity-100 print:[&::details-content]:[block-size:auto] print:[&::details-content]:[content-visibility:visible]"
+            >
+              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded text-sm font-medium text-muted transition-colors duration-150 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+                <span>{detailsSummaryLabel}</span>
+                <ChevronDownIcon
+                  width={16}
+                  height={16}
+                  aria-hidden
+                  className="shrink-0 text-muted transition-transform duration-150 group-open/row:rotate-180 motion-reduce:transition-none"
+                />
+              </summary>
+              <div className="mt-2 space-y-1.5 rounded-md bg-surface p-3 text-sm text-muted">
+                {auditDetailLines}
+                {isExplainedOut && evidence.length > 0 && (
+                  <PublicEvidenceList evidence={evidence} report={report} loginHref={loginHref} />
+                )}
+              </div>
+            </details>
+            <div
+              data-statement-row-print-fallback
+              className="mt-2 hidden space-y-1.5 rounded-md bg-surface p-3 text-sm text-muted"
+            >
+              {auditDetailLines}
+              {isExplainedOut && evidence.length > 0 && (
+                <p className="tabular-nums">Chứng từ công khai đính kèm: {evidence.length} ảnh (xem trên give.vn).</p>
+              )}
+            </div>
+          </>
         )}
       </div>
       <p className={`shrink-0 font-semibold tabular-nums ${incoming && !ownTransfer ? "text-primary" : "text-fg"}`}>
