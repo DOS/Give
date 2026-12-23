@@ -709,4 +709,69 @@ describe("statement-checker pdf-table-extractor (pure geometry)", () => {
     expect(result.grid[3]).toEqual(["Ngân hàng TMCP Kỹ thương Việt Nam"])
     expect(result.grid[4]).toEqual(["Từ giờ 08:00 đến giờ 15:00"])
   })
+
+  it("keeps mid-table wrapped memos mentioning a bank name merged, flags cross-page ambiguous wraps, and preserves bottom-8% metadata lines (DOS/Give#1173)", () => {
+    // 1. Mid-table wrapped memo mentioning VIETCOMBANK stays merged with row 1.
+    const midTableBankMemoPage: PdfPageText = {
+      pageNumber: 1,
+      width: 595,
+      height: 842,
+      items: [
+        frag("Ngày giao dịch", 40, 540, 75),
+        frag("Diễn giải", 140, 540, 50),
+        frag("Phát sinh có", 340, 540, 65),
+        frag("Số dư", 460, 540, 40),
+        frag("15/11/2026", 40, 500, 55),
+        frag("Ung ho mua lu", 140, 500, 90),
+        frag("500,000", 340, 500, 45),
+        frag("1,500,000", 460, 500, 55),
+        frag("GV234567Q tai VIETCOMBANK", 140, 488, 140),
+        frag("16/11/2026", 40, 440, 55),
+        frag("Ung ho dot 2", 140, 440, 80),
+        frag("200,000", 340, 440, 45),
+        frag("1,700,000", 460, 440, 55),
+        // Bottom 8% (y <= 67.36 on 842pt page) metadata lines must NOT be discarded!
+        frag("Từ giờ 08:00 đến giờ 15:00", 40, 45, 140),
+        frag("Loại tiền: USD", 40, 30, 80),
+      ],
+    }
+
+    const midRes = extractPdfTableGrid([midTableBankMemoPage])
+    expect(midRes.hasAmbiguousContinuation).toBeUndefined()
+    expect(midRes.grid[1][1]).toContain("GV234567Q tai VIETCOMBANK")
+    expect(midRes.grid).toContainEqual(["Từ giờ 08:00 đến giờ 15:00"])
+    expect(midRes.grid).toContainEqual(["Loại tiền: USD"])
+
+    // 2. Cross-page leading wrapped line at top of page 2 before page 2's first dated row -> ambiguous.
+    const crossPage1: PdfPageText = {
+      pageNumber: 1,
+      width: 595,
+      height: 842,
+      items: [
+        frag("Ngày giao dịch", 40, 540, 75),
+        frag("Diễn giải", 140, 540, 50),
+        frag("Phát sinh có", 340, 540, 65),
+        frag("Số dư", 460, 540, 40),
+        frag("15/11/2026", 40, 500, 55),
+        frag("Chuyen khoan dot 1", 140, 500, 110),
+        frag("500,000", 340, 500, 45),
+        frag("1,500,000", 460, 500, 55),
+      ],
+    }
+    const crossPage2: PdfPageText = {
+      pageNumber: 2,
+      width: 595,
+      height: 842,
+      items: [
+        frag("UNG HO GV234567Q", 140, 760, 110),
+        frag("16/11/2026", 40, 745, 55),
+        frag("Chuyen khoan dot 2", 140, 745, 110),
+        frag("200,000", 340, 745, 45),
+        frag("1,700,000", 460, 745, 55),
+      ],
+    }
+
+    const crossRes = extractPdfTableGrid([crossPage1, crossPage2])
+    expect(crossRes.hasAmbiguousContinuation).toBe(true)
+  })
 })

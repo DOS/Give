@@ -743,24 +743,32 @@ function auditRawGridBodyRows(
   }
 
   const bodyRows = grid.slice(Math.max(0, layout.headerRowIndex + 1))
+  let lastDatedBodyIdx = -1
+  for (let i = bodyRows.length - 1; i >= 0; i -= 1) {
+    if (normalizeStatementDateForCsv(bodyRows[i][layout.columns.date] ?? "") !== null) {
+      lastDatedBodyIdx = i
+      break
+    }
+  }
+
   let rawDatedRowCount = 0
   let rawInvalidMoneyRowCount = 0
-  let leadingOrphanRows = 0
-  let sawFirstDatedRow = false
+  let orphanUndatedRows = 0
 
-  for (const row of bodyRows) {
+  for (let i = 0; i < bodyRows.length; i += 1) {
+    const row = bodyRows[i]
     const dateCell = row[layout.columns.date] ?? ""
     if (normalizeStatementDateForCsv(dateCell) === null) {
-      if (!sawFirstDatedRow && row.some((c) => c.trim() !== "")) {
+      // Count any non-empty, non-summary undated row appearing before or between dated transaction rows.
+      if (i < lastDatedBodyIdx && row.some((c) => c.trim() !== "")) {
         const joined = foldLabelText(row.join(" ").normalize("NFKC"))
         if (!OPENING_INLINE_RE.test(joined) && !CLOSING_INLINE_RE.test(joined)) {
-          leadingOrphanRows += 1
+          orphanUndatedRows += 1
         }
       }
       continue
     }
 
-    sawFirstDatedRow = true
     rawDatedRowCount += 1
 
     const debitIdx = layout.columns.debit
@@ -780,7 +788,7 @@ function auditRawGridBodyRows(
   }
 
   return {
-    unaccountedDatedRowCount: Math.abs(rawDatedRowCount - exportedRowCount) + leadingOrphanRows,
+    unaccountedDatedRowCount: Math.abs(rawDatedRowCount - exportedRowCount) + orphanUndatedRows,
     rawInvalidMoneyRowCount,
   }
 }

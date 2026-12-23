@@ -438,12 +438,9 @@ function isBottomBoilerplateFooter(line: VisualLine): boolean {
   const norm = normalizeHeaderText(line.fullText)
   if (!norm) return true
   if (SUMMARY_ROW_PATTERN.test(norm)) return false
+  if (isFooterMetadataLine(line.fullText)) return false
   if (FOOTER_BOILERPLATE_PATTERN.test(norm)) return true
 
-  // A standalone single-segment line in the bottom 8% margin with no money values is boilerplate.
-  if (line.segments.length === 1 && parseStatementVnd(line.segments[0].text) === null) {
-    return true
-  }
   return false
 }
 
@@ -1337,6 +1334,21 @@ export function extractPdfTableGrid(
     const moneyCols = getMoneyColumnIndices(header.columns)
     const moneyColSet = new Set<number>(moneyCols)
 
+    // Precompute the last body line index that carries a transaction date or valid money amount.
+    // Only lines strictly AFTER `lastTxLineIndex` are treated as footer metadata so mid-table
+    // wrapped transfer memos mentioning a bank name or currency are never cut out of their row.
+    let lastTxLineIndex = -1
+    for (let k = bodyLines.length - 1; k >= 0; k -= 1) {
+      const candLine = bodyLines[k]
+      const candCells = assignSegmentsToColumns(candLine.segments, splits)
+      if (candCells.every((c) => c === "")) continue
+      if (isSummaryRow(candCells, candLine.fullText, header.columns)) continue
+      if (hasValidMoneyInRow(candCells, moneyCols) || rowStartsNewDate(candCells, header.columns.date, true)) {
+        lastTxLineIndex = k
+        break
+      }
+    }
+
     let currentRow: string[] | null = null
     let currentRowPage = -1
     let lastRowLineY = 0
@@ -1380,8 +1392,9 @@ export function extractPdfTableGrid(
       const hasMoney = hasValidMoneyInRow(cells, moneyCols)
       const startsNewDate = rowStartsNewDate(cells, header.columns.date, true)
 
-      // Never merge bank banners, currency labels, export timestamps, or time-range footers into transactions.
-      if (!hasMoney && !startsNewDate && isFooterMetadataLine(line.fullText)) {
+      // Strictly after the last transaction row, emit bank banners, currency labels, export timestamps,
+      // or time-range footers as separate rows instead of merging them into the final transaction.
+      if (i > lastTxLineIndex && !hasMoney && !startsNewDate && isFooterMetadataLine(line.fullText)) {
         if (grid.length >= maxRows) {
           truncatedByRows = true
           break
@@ -1394,28 +1407,31 @@ export function extractPdfTableGrid(
       }
 
       if (currentRow !== null && !hasMoney && !startsNewDate && continuationCount < MAX_CONTINUATION_LINES) {
-        // Check Y-proximity to the next transaction anchor on the same page to detect vertically centred cells
-        // whose leading wrapped description line sits above its own date/amount line.
-        if (line.pageNumber === currentRowPage) {
-          let nextAnchorY: number | null = null
-          for (let j = i + 1; j < bodyLines.length; j += 1) {
-            const candidate = bodyLines[j]
-            if (candidate.pageNumber !== line.pageNumber) break
-            const candCells = assignSegmentsToColumns(candidate.segments, splits)
-            if (candCells.every((c) => c === "")) continue
-            if (
-              isSummaryRow(candCells, candidate.fullText, header.columns) ||
-              isFooterMetadataLine(candidate.fullText)
-            ) {
-              break
-            }
-            if (hasValidMoneyInRow(candCells, moneyCols) || rowStartsNewDate(candCells, header.columns.date, true)) {
-              nextAnchorY = candidate.y
-              break
-            }
+        // Find the next transaction anchor on the same page as `line`.
+        let nextAnchorY: number | null = null
+        for (let j = i + 1; j < bodyLines.length; j += 1) {
+          const candidate = bodyLines[j]
+          if (candidate.pageNumber !== line.pageNumber) break
+          const candCells = assignSegmentsToColumns(candidate.segments, splits)
+          if (candCells.every((c) => c === "")) continue
+          if (
+            isSummaryRow(candCells, candidate.fullText, header.columns) ||
+            (j > lastTxLineIndex && isFooterMetadataLine(candidate.fullText))
+          ) {
+            break
           }
+          if (hasValidMoneyInRow(candCells, moneyCols) || rowStartsNewDate(candCells, header.columns.date, true)) {
+            nextAnchorY = candidate.y
+            break
+          }
+        }
 
-          if (nextAnchorY !== null) {
+        if (nextAnchorY !== null) {
+          if (line.pageNumber !== currentRowPage) {
+            // A continuation line at the top of a new page before that page's first dated/money row
+            // is ambiguous (may be the leading wrapped memo of page N's first vertically-centred row).
+            hasAmbiguousContinuation = true
+          } else {
             const prevGap = lastRowLineY - line.y
             const nextGap = line.y - nextAnchorY
             if (prevGap >= 0 && nextGap >= 0 && nextGap <= prevGap * 1.15) {
