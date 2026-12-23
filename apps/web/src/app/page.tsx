@@ -8,7 +8,7 @@ import { SampleShowcaseStrip } from "@/components/demo/SampleShowcaseStrip"
 import { FeaturedReceipt } from "@/components/home/FeaturedReceipt"
 import { MoneyFlowDiagram } from "@/components/home/MoneyFlowDiagram"
 import { ButtonLink } from "@/components/ui/Button"
-import { HeartIcon, SparkIcon } from "@/components/ui/icons"
+import { CheckBadgeIcon, HeartIcon, LedgerIcon, SparkIcon } from "@/components/ui/icons"
 import { TrustLine } from "@/components/ui/TrustLine"
 import { siteOrigin } from "@/lib/auth/origin"
 import {
@@ -52,6 +52,53 @@ const LOGIN_ERRORS: Record<string, string> = {
   tokens: "Không nhận được phiên đăng nhập từ DOS.Me. Hãy thử lại.",
   exchange: "Đăng nhập DOS.Me không thành công. Hãy thử lại.",
   unavailable: "Đăng nhập DOS.Me chưa được cấu hình trên môi trường này.",
+}
+
+const ROLE_QUICK_PATHS: readonly {
+  id: "donor" | "organizer" | "csr"
+  title: string
+  summary: string
+  links: readonly { href: string; label: string }[]
+}[] = [
+  {
+    id: "donor",
+    title: "Người ủng hộ",
+    summary: "Xem chiến dịch đang mở và tự kiểm tra minh bạch miễn phí trước khi chuyển tiền.",
+    links: [
+      { href: "/chien-dich", label: "Xem chiến dịch →" },
+      { href: "/kiem-tra-ai", label: "Kiểm tra độ tin cậy bằng AI →" },
+      { href: "/kiem-tra-sao-ke", label: "Kiểm tra sao kê ngân hàng →" },
+    ],
+  },
+  {
+    id: "organizer",
+    title: "Người tổ chức",
+    summary: "Mở chiến dịch 0% phí nền tảng, tiền về thẳng tài khoản và tự động đối soát.",
+    links: [
+      { href: "/tao-chien-dich", label: "Tạo chiến dịch 0% phí →" },
+      { href: "/don-vi-to-chuc", label: "Hướng dẫn cho đơn vị tổ chức →" },
+    ],
+  },
+  {
+    id: "csr",
+    title: "Doanh nghiệp CSR 1:1",
+    summary: "Tài trợ đối ứng 1:1 minh bạch từng đồng, có đầy đủ hồ sơ xác nhận cho doanh nghiệp.",
+    links: [
+      { href: "/doanh-nghiep", label: "Tìm hiểu tài trợ đối ứng →" },
+      { href: "/de-xuat-csr", label: "Tạo đề xuất CSR 1:1 →" },
+    ],
+  },
+]
+
+function roleQuickPathIcon(id: (typeof ROLE_QUICK_PATHS)[number]["id"]): ReactNode {
+  switch (id) {
+    case "donor":
+      return <HeartIcon width={20} height={20} />
+    case "organizer":
+      return <LedgerIcon width={20} height={20} />
+    case "csr":
+      return <CheckBadgeIcon width={20} height={20} />
+  }
 }
 
 /** How many live campaigns the home page loads: one featured, three for "Đang được quan tâm", the rest spare. */
@@ -178,6 +225,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           )}
         </div>
       </section>
+
+      <RoleQuickPathStrip />
 
       {campaigns.length === 0 ? (
         <SampleShowcaseStrip />
@@ -342,6 +391,48 @@ function CampaignStrip({
             />
           )
         })}
+      </div>
+    </section>
+  )
+}
+
+/** Compact 3-role quick-path strip giving donors, organizers, and CSR 1:1 sponsors a 1-tap entry path (DOS/Give#1201). */
+function RoleQuickPathStrip() {
+  return (
+    <section
+      id="loi-vao-nhanh"
+      aria-labelledby="loi-vao-nhanh-heading"
+      data-role-quick-paths
+      className="container-page scroll-mt-20 pt-12 lg:pt-16"
+    >
+      <h2 id="loi-vao-nhanh-heading" className="text-h2 text-balance">
+        Bắt đầu theo vai trò của bạn
+      </h2>
+      <div className="mt-6 grid gap-4 lg:grid-cols-3 lg:gap-6">
+        {ROLE_QUICK_PATHS.map((role) => (
+          <div
+            key={role.id}
+            data-role-quick-path-card={role.id}
+            className="flex min-w-0 flex-col rounded-md border border-border bg-raised p-4 sm:p-6"
+          >
+            <div className="flex items-center gap-3">
+              <span className="inline-flex size-10 shrink-0 items-center justify-center rounded bg-primary-soft text-primary">
+                {roleQuickPathIcon(role.id)}
+              </span>
+              <h3 className="text-h3 text-balance">{role.title}</h3>
+            </div>
+            <p className="mt-3 text-sm text-pretty text-muted">{role.summary}</p>
+            <ul className="mt-3 flex flex-col gap-1">
+              {role.links.map((item) => (
+                <li key={item.href}>
+                  <Link href={item.href} className="inline-flex min-h-11 items-center text-sm link">
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
       </div>
     </section>
   )

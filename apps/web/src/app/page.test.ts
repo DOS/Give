@@ -670,7 +670,13 @@ describe("HomePage (/, DOS/Give#233)", () => {
       const h1 = doc.querySelector("h1")
       expect(h1?.className.split(/\s+/)).toContain("text-balance")
 
-      const visibleSectionH2Ids = ["quan-tam-heading", "hai-cach-heading", "minh-bach-heading", "to-chuc-heading"]
+      const visibleSectionH2Ids = [
+        "loi-vao-nhanh-heading",
+        "quan-tam-heading",
+        "hai-cach-heading",
+        "minh-bach-heading",
+        "to-chuc-heading",
+      ]
       for (const id of visibleSectionH2Ids) {
         const heading = doc.getElementById(id)
         expect(heading?.tagName).toBe("H2")
@@ -748,6 +754,62 @@ describe("HomePage (/, DOS/Give#233)", () => {
         expect(degraded.html).toContain("Chiến dịch số 2")
       } finally {
         errorSpy.mockRestore()
+      }
+    })
+  })
+
+  describe("3-role quick-path strip (DOS/Give#1201)", () => {
+    it("renders Donor, Organizer, and CSR 1:1 quick-path cards with all key links, >=44px tap targets, zero .btn-primary buttons, and zero extra DB queries", async () => {
+      const { doc } = await renderHome()
+
+      // Strictly 0 extra DB queries: only the 2 baseline discover_campaigns RPCs on an empty site.
+      expect(state.calls).toHaveLength(2)
+      expect(state.calls.filter((c) => c.target === "rpc:discover_campaigns")).toHaveLength(2)
+
+      const strip = doc.querySelector("[data-role-quick-paths]")
+      expect(strip).toBeTruthy()
+      expect(strip!.querySelector("#loi-vao-nhanh-heading")?.textContent.trim()).toBe("Bắt đầu theo vai trò của bạn")
+      expect(strip!.querySelectorAll(".btn-primary")).toHaveLength(0)
+
+      const cards = Array.from(strip!.querySelectorAll("[data-role-quick-path-card]"))
+      expect(cards).toHaveLength(3)
+      expect(cards.map((c) => c.getAttribute("data-role-quick-path-card"))).toEqual(["donor", "organizer", "csr"])
+      expect(cards.map((c) => c.querySelector("h3")?.textContent.trim())).toEqual([
+        "Người ủng hộ",
+        "Người tổ chức",
+        "Doanh nghiệp CSR 1:1",
+      ])
+
+      const linksByRole = Object.fromEntries(
+        cards.map((card) => [
+          card.getAttribute("data-role-quick-path-card")!,
+          Array.from(card.querySelectorAll("a")).map((a) => ({
+            href: a.getAttribute("href"),
+            label: a.textContent.trim(),
+            className: a.className,
+          })),
+        ])
+      )
+
+      expect(linksByRole.donor.map(({ href, label }) => ({ href, label }))).toEqual([
+        { href: "/chien-dich", label: "Xem chiến dịch →" },
+        { href: "/kiem-tra-ai", label: "Kiểm tra độ tin cậy bằng AI →" },
+        { href: "/kiem-tra-sao-ke", label: "Kiểm tra sao kê ngân hàng →" },
+      ])
+      expect(linksByRole.organizer.map(({ href, label }) => ({ href, label }))).toEqual([
+        { href: "/tao-chien-dich", label: "Tạo chiến dịch 0% phí →" },
+        { href: "/don-vi-to-chuc", label: "Hướng dẫn cho đơn vị tổ chức →" },
+      ])
+      expect(linksByRole.csr.map(({ href, label }) => ({ href, label }))).toEqual([
+        { href: "/doanh-nghiep", label: "Tìm hiểu tài trợ đối ứng →" },
+        { href: "/de-xuat-csr", label: "Tạo đề xuất CSR 1:1 →" },
+      ])
+
+      for (const link of strip!.querySelectorAll("a")) {
+        expect(link.className.split(/\s+/)).toContain("min-h-11")
+      }
+      for (const card of cards) {
+        expect(card.className.split(/\s+/)).toContain("min-w-0")
       }
     })
   })
