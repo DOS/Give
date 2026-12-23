@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { readLaunchDraftSession } from "@/app/tao-chien-dich/launch-draft"
 import { BUDGET_PLANNER_STORAGE_KEY, createDraftFromPreset, serializeBudgetDraft } from "@/lib/budget-planner"
+import { OBJECT_URL_REVOKE_DELAY_MS } from "@/lib/client-download"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
 import { BudgetPlannerClient, buildBudgetLaunchHref, sanitizeBudgetLaunchTitle } from "./BudgetPlannerClient"
@@ -347,6 +348,97 @@ describe("BudgetPlannerClient interactive flow (DOS/Give#551)", () => {
       }
     } finally {
       document.removeEventListener("click", preventAnchorNav)
+    }
+  })
+
+  it("downloads a UTF-8 BOM formula-safe Excel/CSV Blob locally with >=44px tap target and URL cleanup (DOS/Give#1203)", async () => {
+    vi.useFakeTimers()
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+    let capturedBlob: Blob | null = null
+    let capturedDownloadAttr = ""
+    const createObjectUrlSpy = vi.spyOn(URL, "createObjectURL").mockImplementation((obj: Blob | MediaSource) => {
+      capturedBlob = obj as Blob
+      return "blob:https://give.vn/budget-export"
+    })
+    const revokeObjectUrlSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+    const anchorClickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement
+    ) {
+      capturedDownloadAttr = this.download
+    })
+
+    try {
+      renderPlanner()
+
+      const downloadBtn = container.querySelector<HTMLButtonElement>("[data-download-csv]")!
+      expect(downloadBtn).not.toBeNull()
+      expect(normalizeText(downloadBtn.textContent)).toBe("Tải bảng tính (Excel/CSV)")
+      expect(downloadBtn.className.split(/\s+/)).toContain("min-h-11")
+
+      // Inject a spreadsheet formula payload into campaign title before downloading
+      const titleInput = container.querySelector<HTMLInputElement>("#budget-campaign-title")!
+      act(() => {
+        setInputValue(titleInput, '=CMD("calc") Học bổng 2026')
+      })
+
+      act(() => {
+        downloadBtn.click()
+      })
+
+      expect(createObjectUrlSpy).toHaveBeenCalledTimes(1)
+      expect(anchorClickSpy).toHaveBeenCalledTimes(1)
+      expect(capturedDownloadAttr).toBe("give-du-toan-cmd-calc-hoc-bong-2026.csv")
+      expect(capturedBlob).toBeInstanceOf(Blob)
+      expect(capturedBlob!.type).toBe("text/csv;charset=utf-8")
+
+      // Verify exact CSV content (UTF-8 BOM, neutralized formula, Vietnamese diacritics, BigInt totals)
+      const csvText = await capturedBlob!.text()
+      expect(csvText.startsWith("\uFEFF")).toBe(true)
+      expect(csvText).toContain('"\'=CMD(""calc"") Học bổng 2026"')
+      expect(csvText).toContain("Tổng dự toán (VND),150000000,100%")
+      expect(csvText).toContain("TỔNG PHÂN BỔ GIẢI NGÂN,,,150000000,100%,,")
+
+      // Polite live status announcement updated
+      const liveText = normalizeText(container.querySelector("[data-budget-live]")?.textContent)
+      expect(liveText).toContain("Đã tải bảng tính give-du-toan-cmd-calc-hoc-bong-2026.csv")
+      expect(liveText).toContain("150.000.000 ₫")
+
+      // Deferred URL.revokeObjectURL cleanup fires cleanly
+      expect(revokeObjectUrlSpy).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(OBJECT_URL_REVOKE_DELAY_MS)
+      expect(revokeObjectUrlSpy).toHaveBeenCalledWith("blob:https://give.vn/budget-export")
+
+      // 100% browser-local: zero network requests
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("announces graceful fallback when URL.createObjectURL is unavailable", () => {
+    const originalCreateObjectURL = URL.createObjectURL
+    Object.defineProperty(URL, "createObjectURL", {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    })
+    try {
+      renderPlanner()
+      const downloadBtn = container.querySelector<HTMLButtonElement>("[data-download-csv]")!
+      expect(() => {
+        act(() => {
+          downloadBtn.click()
+        })
+      }).not.toThrow()
+      expect(normalizeText(container.querySelector("[data-budget-live]")?.textContent)).toContain(
+        "không hỗ trợ tải tệp trực tiếp"
+      )
+    } finally {
+      Object.defineProperty(URL, "createObjectURL", {
+        value: originalCreateObjectURL,
+        configurable: true,
+        writable: true,
+      })
     }
   })
 })

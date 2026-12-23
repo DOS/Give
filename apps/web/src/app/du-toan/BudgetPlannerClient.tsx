@@ -13,7 +13,7 @@ import { Badge } from "@/components/ui/Badge"
 import { Button, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { ClientTabs, ClientTabsContent, ClientTabsList, ClientTabsTrigger } from "@/components/ui/ClientTabs"
-import { CheckIcon, CloseIcon, LedgerIcon, PrinterIcon, ShieldIcon } from "@/components/ui/icons"
+import { CheckIcon, CloseIcon, DownloadIcon, LedgerIcon, PrinterIcon, ShieldIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { FIELD_CONTROL_CLASS, Input } from "@/components/ui/Input"
 import { Label } from "@/components/ui/Label"
@@ -29,6 +29,8 @@ import {
   type BudgetLineItem,
   type BudgetPlanDraft,
   type BudgetPresetId,
+  buildBudgetCsv,
+  buildBudgetCsvFilename,
   buildMarkdownBudgetSummary,
   buildPlainTextBudgetSummary,
   clampPercent,
@@ -52,6 +54,7 @@ import {
   sanitizeBudgetText,
   serializeBudgetDraft,
 } from "@/lib/budget-planner"
+import { triggerBlobDownload } from "@/lib/client-download"
 import { cn } from "@/lib/utils"
 
 const storageListeners = new Set<() => void>()
@@ -348,6 +351,20 @@ export function BudgetPlannerClient() {
     }
   }
 
+  function handleDownloadCsv() {
+    if (typeof document === "undefined" || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
+      setLiveMessage("Trình duyệt hiện tại không hỗ trợ tải tệp trực tiếp.")
+      return
+    }
+    const csvContent = buildBudgetCsv(draft, evaluation)
+    const filename = buildBudgetCsvFilename(draft)
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8" })
+    triggerBlobDownload(blob, filename)
+    setLiveMessage(
+      `Đã tải bảng tính ${filename} (${evaluation.items.length} hạng mục, tổng ${formatVndBigInt(evaluation.grandTotalVnd)}).`
+    )
+  }
+
   function handlePrint() {
     if (typeof window !== "undefined" && typeof window.print === "function") {
       window.print()
@@ -546,6 +563,10 @@ export function BudgetPlannerClient() {
         <div className="mt-6 flex flex-wrap items-center gap-3 print:hidden">
           <CopyButton value={plainSummary} label="Sao chép cho Zalo / Facebook" name="bản dự toán văn bản thuần" />
           <CopyButton value={markdownSummary} label="Sao chép Markdown" name="bản dự toán Markdown" />
+          <Button variant="secondary" onClick={handleDownloadCsv} data-download-csv className="min-h-11">
+            <DownloadIcon width={20} height={20} />
+            Tải bảng tính (Excel/CSV)
+          </Button>
           <Button variant="secondary" onClick={handlePrint} data-print-budget className="min-h-11">
             <PrinterIcon width={20} height={20} />
             In / Lưu PDF A4
