@@ -91,16 +91,25 @@ describe("detectTextPiiKinds & detectDisbursementPii (Decree 13 browser-local gu
     expect(detectTextPiiKinds("SĐT: 02438123456")).toEqual(["phone"])
   })
 
-  it("flags 12-digit CCCD and labeled CMND/CCCD", () => {
+  it("flags 12-digit CCCD, labeled CMND/CCCD, trailing punctuation, and grouped digits", () => {
     expect(detectTextPiiKinds("CCCD 001203045678 của người nhận")).toEqual(["cccd"])
     expect(detectTextPiiKinds("Số 001203045678")).toEqual(["cccd"])
     expect(detectTextPiiKinds("CMND 123456789")).toEqual(["cccd"])
+    expect(detectTextPiiKinds("CCCD số 001203045678, xã A")).toEqual(["cccd"])
+    expect(detectTextPiiKinds("0012 0304 5678")).toEqual(["cccd"])
   })
 
-  it("flags bank account numbers and standalone 9-digit CMND numbers", () => {
+  it("flags bank account numbers (including trailing punctuation and grouped digits) and standalone 9-digit CMND", () => {
     expect(detectTextPiiKinds("Chuyển STK 19034567890123")).toEqual(["bank_account"])
-    expect(detectTextPiiKinds("Tài khoản 19034567890123")).toEqual(["bank_account"])
-    expect(detectTextPiiKinds("CMND cũ 123456789")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("Tài khoản 19034567890123.")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("STK 1903 4567 8901 23")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("Số 123456789.")).toEqual(["bank_account"])
+  })
+
+  it("ships complete Vietnamese quick-fill templates without unfinished ellipsis placeholders", () => {
+    for (const template of DISBURSEMENT_QUICK_TEMPLATES) {
+      expect(template.purpose).not.toContain("...")
+    }
   })
 
   it("flags email addresses", () => {

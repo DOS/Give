@@ -23,7 +23,7 @@ export const DISBURSEMENT_QUICK_TEMPLATES: readonly DisbursementQuickTemplate[] 
   {
     id: "supplies",
     label: "Mua vật tư / thực phẩm",
-    purpose: "Mua vật tư, nhu yếu phẩm phục vụ chiến dịch (đợt ...).",
+    purpose: "Mua vật tư, nhu yếu phẩm phục vụ chiến dịch.",
     category: "goods",
   },
   {
@@ -70,6 +70,24 @@ const LABELED_CCCD_SHORT_MASK_RE = /(?:CCCD|CMND)(?:\s*[:#.-])?\s*\d{2}\*{4}\d{3
 const PHONE_MASK_RE = /(?:\d{2}\*{4}\d{3}|(?<!\d)\*{4}\d{3})(?!\d)/g
 const ACCOUNT_MASK_RE = /(?<!\d)\*{4}\d{4}(?!\d)/g
 
+// Protected non-PII patterns stripped before supplementary detector-local checks
+// (trailing sentence punctuation and space/dot/hyphen-grouped CCCD/accounts).
+const PROTECTED_NON_PII_PATTERNS: readonly RegExp[] = [
+  /(?<![\p{L}0-9-])GV-DEMO-[A-Z0-9]{2,8}(?![\p{L}0-9])/giu,
+  /(?<![A-Za-z])GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{7}(?!\d)/gi,
+  /(?<![\d/.-])\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}(?![\d/.-])/g,
+  /(?<![\d/.-])\d{4}[/.-]\d{1,2}[/.-]\d{1,2}(?![\d/.-])/g,
+  /(?<![\d:])\d{1,2}:\d{2}(?::\d{2})?(?![\d:])/g,
+  /(?<![\d.,])[1-9]\d{0,2}(?:[.,]\d{3})+(?![\d.,])/g,
+]
+
+const LABELED_CCCD_EXTENDED_RE =
+  /(?:(?:số\s+)?(?:CCCD|CMND)(?:\s+số)?)(?:\s*[:#.-])?\s*(\d(?:[\s.-]?\d){8,11})(?![A-Za-z0-9]|[.,/-]\d)/giu
+const GROUPED_OR_PUNCT_CCCD_12_RE = /(?<![A-Za-z0-9.,/])(?<![A-Za-z0-9]-)0(?:[\s.-]?\d){11}(?![A-Za-z0-9]|[.,/-]\d)/g
+const LABELED_ACCOUNT_EXTENDED_RE =
+  /(?:số\s+tài\s+khoản|tài\s+khoản|STK|số\s*TK|so\s*TK|(?<!\p{L})(?:TK|ACC))(?:\s*[:#.-])?\s*(\d(?:[\s.-]?\d){7,19})(?![A-Za-z0-9]|[.,/-]\d)/giu
+const STANDALONE_ACCOUNT_PUNCT_RE = /(?<![A-Za-z0-9.,/])(?<![A-Za-z0-9]-)\d{9,16}(?![A-Za-z0-9]|[.,/-]\d)/g
+
 function countMatches(text: string, regex: RegExp): number {
   const re = new RegExp(regex.source, regex.flags)
   let count = 0
@@ -79,17 +97,26 @@ function countMatches(text: string, regex: RegExp): number {
   return count
 }
 
+function stripProtectedNonPii(text: string): string {
+  let cleaned = text
+  for (const pattern of PROTECTED_NON_PII_PATTERNS) {
+    cleaned = cleaned.replace(new RegExp(pattern.source, pattern.flags), " ")
+  }
+  return cleaned
+}
+
 /**
  * Pure browser-local Decree 13 PII detector for disbursement text fields.
  * Reuses `maskStatementDescription` (read-only) so `GV...` reference codes,
  * dates, times, formatted VND amounts, and already-masked tokens (`****1234`)
- * never trigger false positives, and adds email detection.
+ * never trigger false positives, adds email detection, and supplements with
+ * detector-local checks for sentence-punctuated or grouped CCCD/account numbers.
  */
 export function detectTextPiiKinds(raw: string): DisbursementPiiKind[] {
   const text = raw.trim()
   if (!text) return []
 
-  const kinds: DisbursementPiiKind[] = []
+  const kinds = new Set<DisbursementPiiKind>()
   const maskResult = maskStatementDescription(text)
 
   if (maskResult.redactions > 0) {
@@ -100,17 +127,54 @@ export function detectTextPiiKinds(raw: string): DisbursementPiiKind[] {
     const phoneDelta = Math.max(0, rawPhoneDelta - Math.max(0, labeledCccdShortDelta))
     const accountDelta = countMatches(maskResult.masked, ACCOUNT_MASK_RE) - countMatches(text, ACCOUNT_MASK_RE)
 
-    if (phoneDelta > 0) kinds.push("phone")
-    if (cccd12Delta > 0 || labeledCccdShortDelta > 0) kinds.push("cccd")
-    if (accountDelta > 0) kinds.push("bank_account")
-    if (kinds.length === 0) kinds.push("sensitive_number")
+    if (phoneDelta > 0) kinds.add("phone")
+    if (cccd12Delta > 0 || labeledCccdShortDelta > 0) kinds.add("cccd")
+    if (accountDelta > 0) kinds.add("bank_account")
+    if (kinds.size === 0) kinds.add("sensitive_number")
+  }
+
+  // Supplementary checks on unmasked residual text for trailing punctuation (e.g. "19034567890123.")
+  // and space/dot/hyphen-grouped CCCD or labeled account numbers (e.g. "0012 0304 5678", "STK 1903 4567 8901 23").
+  let residual = stripProtectedNonPii(maskResult.masked)
+  const labeledCccdRe = new RegExp(LABELED_CCCD_EXTENDED_RE.source, LABELED_CCCD_EXTENDED_RE.flags)
+  residual = residual.replace(labeledCccdRe, (full, digitsGroup: string) => {
+    const digits = digitsGroup.replace(/\D/g, "")
+    if (digits.length >= 9 && digits.length <= 12) {
+      kinds.add("cccd")
+      return " "
+    }
+    return full
+  })
+
+  const groupedCccdRe = new RegExp(GROUPED_OR_PUNCT_CCCD_12_RE.source, GROUPED_OR_PUNCT_CCCD_12_RE.flags)
+  residual = residual.replace(groupedCccdRe, (full) => {
+    const digits = full.replace(/\D/g, "")
+    if (digits.length === 12) {
+      kinds.add("cccd")
+      return " "
+    }
+    return full
+  })
+
+  const labeledAccountRe = new RegExp(LABELED_ACCOUNT_EXTENDED_RE.source, LABELED_ACCOUNT_EXTENDED_RE.flags)
+  residual = residual.replace(labeledAccountRe, (full, digitsGroup: string) => {
+    const digits = digitsGroup.replace(/\D/g, "")
+    if (digits.length >= 8 && digits.length <= 20) {
+      kinds.add("bank_account")
+      return " "
+    }
+    return full
+  })
+
+  if (countMatches(residual, STANDALONE_ACCOUNT_PUNCT_RE) > 0) {
+    kinds.add("bank_account")
   }
 
   if (countMatches(text, EMAIL_REGEX) > 0) {
-    kinds.push("email")
+    kinds.add("email")
   }
 
-  return kinds
+  return Array.from(kinds)
 }
 
 export function detectDisbursementPii(fields: { purpose: string; recipient: string }): DisbursementFieldPiiMatch[] {
