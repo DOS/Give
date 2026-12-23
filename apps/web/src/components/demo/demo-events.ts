@@ -1,4 +1,4 @@
-import type { DemoProjectSlug, DemoStatementRow } from "@/lib/demo-campaign"
+import type { DemoProjectSlug, DemoStatementRow } from "@/lib/demo-campaign-shared"
 
 export type DemoTabValue =
   "story" | "simulator" | "updates" | "faqs" | "comments" | "statement" | "disbursements" | "dossier"

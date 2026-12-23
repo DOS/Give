@@ -22,7 +22,7 @@ import {
   getDemoTopDonors,
   type DemoProjectSlug,
   type DemoStatementRow,
-} from "@/lib/demo-campaign"
+} from "@/lib/demo-campaign-shared"
 import { formatDate, formatVnd } from "@/lib/format"
 import { cn } from "@/lib/utils"
 

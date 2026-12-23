@@ -2,7 +2,7 @@
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/Accordion"
 import { InfoTip } from "@/components/ui/InfoTip"
-import { DEMO_SAMPLE_BADGE, type DemoFaqItem } from "@/lib/demo-campaign"
+import { DEMO_SAMPLE_BADGE, type DemoFaqItem } from "@/lib/demo-campaign-shared"
 
 export interface DemoFaqPanelProps {
   projectTitle: string

@@ -1,7 +1,7 @@
 "use client"
 
 import dynamic from "next/dynamic"
-import { useState } from "react"
+import { Component, useState, type ReactNode } from "react"
 
 import { buttonClass } from "@/components/ui/Button"
 import { CodeIcon } from "@/components/ui/icons"
@@ -20,7 +20,30 @@ const LazyEmbedWidgetPanel = dynamic(
 
 const preloadEmbedWidgetPanel = () => {
   if (typeof window !== "undefined") {
-    void import("@/components/EmbedWidgetPanel")
+    void import("@/components/EmbedWidgetPanel").catch(() => {})
+  }
+}
+
+export class EmbedWidgetDisclosureErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  override state = { hasError: false }
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true }
+  }
+
+  override render() {
+    if (this.state.hasError) {
+      return (
+        <div
+          role="alert"
+          data-embed-widget-error
+          className="mt-4 rounded border border-border bg-raised p-3 text-sm text-muted"
+        >
+          Công cụ tạm thời chưa tải được — hãy tải lại trang.
+        </div>
+      )
+    }
+    return this.props.children
   }
 }
 
@@ -67,13 +90,15 @@ export function EmbedWidgetDisclosure({
         Nhúng vào website / báo chí
       </summary>
       {hasOpened && (
-        <LazyEmbedWidgetPanel
-          slug={slug}
-          title={title}
-          origin={origin}
-          campaignId={campaignId}
-          ambassadorRef={ambassadorRef}
-        />
+        <EmbedWidgetDisclosureErrorBoundary>
+          <LazyEmbedWidgetPanel
+            slug={slug}
+            title={title}
+            origin={origin}
+            campaignId={campaignId}
+            ambassadorRef={ambassadorRef}
+          />
+        </EmbedWidgetDisclosureErrorBoundary>
       )}
     </details>
   )

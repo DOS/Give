@@ -45,7 +45,6 @@ import { buildVerificationQrSvgData } from "@/lib/decree-93-report"
 import {
   countStatementRowsByFilter,
   createInitialDemoSimulationState,
-  DEMO_CAMPAIGN,
   DEMO_MAX_SIMULATED_STEPS,
   DEMO_SAMPLE_BADGE,
   DEMO_STATEMENT_FILTERS,
@@ -58,7 +57,7 @@ import {
   type DemoStatementCategory,
   type DemoStatementFilter,
   type DemoStatementRow,
-} from "@/lib/demo-campaign"
+} from "@/lib/demo-campaign-shared"
 import { formatDate, formatDateTime, formatVnd, progressPercent } from "@/lib/format"
 import { computeSponsorMatchPreview, formatSponsorMatchRatio } from "@/lib/sponsor-matching"
 import { SAFE_MODE_TINGEE_SUMMARY, type PublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
@@ -238,7 +237,7 @@ function IllustrativeNonScannableQr({ stampText }: { stampText: string }) {
 }
 
 export interface DemoShowcaseProps {
-  dataset?: DemoCampaignDataset
+  dataset: DemoCampaignDataset
   realtimeSummary?: PublicTingeeRealtimeSummary
 }
 
@@ -252,10 +251,7 @@ export interface DemoShowcaseProps {
  * community comments, reconciled statement, milestone proofs, and Decree 93
  * dossier one click away.
  */
-export function DemoShowcase({
-  dataset = DEMO_CAMPAIGN,
-  realtimeSummary = SAFE_MODE_TINGEE_SUMMARY,
-}: DemoShowcaseProps) {
+export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMARY }: DemoShowcaseProps) {
   const uid = useId()
   const [activeTab, setActiveTab] = useState<ActiveDemoTab>("story")
   const [disclosureSignals, setDisclosureSignals] = useState<Record<StorySubDisclosure, number>>({
@@ -1872,7 +1868,7 @@ export function DemoShowcase({
  * jumps smoothly to `#trai-nghiem`. `data-action-bar` activates Give's global
  * `scroll-margin-bottom` keyboard focus clearance (`globals.css`).
  */
-export function DemoMobileActionBar({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
+export function DemoMobileActionBar({ dataset }: Pick<DemoShowcaseProps, "dataset">) {
   const { overview } = dataset
   const goalPct = progressPercent(overview.totalResourcesVnd, overview.goalVnd)
 
