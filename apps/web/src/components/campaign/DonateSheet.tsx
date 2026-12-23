@@ -13,6 +13,7 @@ import {
 
 import { buttonClass } from "@/components/ui/Button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/Dialog"
+import { ChevronDownIcon } from "@/components/ui/icons"
 import { PREFILL_DONATE_AMOUNT_EVENT } from "@/components/VndAmountField"
 import { cn } from "@/lib/utils"
 
@@ -84,6 +85,92 @@ export interface DonateSheetProps {
   oneTimeForm: ReactNode
   monthlyForm?: ReactNode
   monthlyEndDateLabel?: string | null
+}
+
+const DONATE_MESSAGE_ERROR_PATTERN = /lời nhắn|lời chúc/i
+
+/**
+ * 1-tap `<details>` disclosure for the optional donor message in `DonateForm`
+ * (DOS/Give#1190). Keeps amount presets, display name/anonymous toggle, and
+ * primary VietQR submit CTA above the fold on 375-390px mobile viewports.
+ *
+ * Automatically opens when a prefilled/default message is present, when native
+ * constraint validation rejects the textarea, or when `ActionForm` renders a
+ * server error referencing the message/note field.
+ */
+export function DonateMessageDisclosure({
+  messageId,
+  defaultMessage,
+  children,
+}: {
+  messageId: string
+  defaultMessage?: string
+  children?: ReactNode
+}) {
+  const detailsRef = useRef<HTMLDetailsElement>(null)
+  const hasDefaultMessage = Boolean(defaultMessage && defaultMessage.trim().length > 0)
+
+  useEffect(() => {
+    const details = detailsRef.current
+    if (!details) return
+
+    const textarea = details.querySelector<HTMLTextAreaElement>(`#${CSS.escape(messageId)}`)
+    if (textarea && textarea.value.trim().length > 0) {
+      details.open = true
+    }
+
+    const onInvalid = () => {
+      details.open = true
+    }
+    textarea?.addEventListener("invalid", onInvalid)
+
+    const form = details.closest("form")
+    const openOnNoteAlert = () => {
+      if (!form) return
+      const alerts = form.querySelectorAll('[role="alert"]')
+      for (const alert of alerts) {
+        if (DONATE_MESSAGE_ERROR_PATTERN.test(alert.textContent ?? "")) {
+          details.open = true
+          return
+        }
+      }
+    }
+
+    openOnNoteAlert()
+
+    let observer: MutationObserver | null = null
+    if (form && typeof MutationObserver !== "undefined") {
+      observer = new MutationObserver(() => {
+        openOnNoteAlert()
+      })
+      observer.observe(form, { childList: true, subtree: true, characterData: true })
+    }
+
+    return () => {
+      textarea?.removeEventListener("invalid", onInvalid)
+      observer?.disconnect()
+    }
+  }, [messageId])
+
+  return (
+    <details
+      ref={detailsRef}
+      data-donate-message-disclosure
+      open={hasDefaultMessage || undefined}
+      className="group min-w-0 border-t border-border pt-2"
+    >
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded py-2 text-sm font-medium text-fg transition-colors duration-150 hover:text-primary focus-visible:-outline-offset-2 motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+        <span>+ Thêm lời chúc gửi chiến dịch</span>
+        <ChevronDownIcon
+          width={18}
+          height={18}
+          aria-hidden="true"
+          className="shrink-0 text-muted transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+        />
+      </summary>
+      <div className="pt-2">{children}</div>
+    </details>
+  )
 }
 
 function DonateSheetPrefillSync({ pendingPrefill }: { pendingPrefill: { amount: number; nonce: number } | null }) {
@@ -290,7 +377,7 @@ export function DonateSheet({
           </div>
         )}
 
-        <div className="mt-6">
+        <div className="mt-4 sm:mt-5">
           <div
             id={hasMonthly ? oncePanelId : undefined}
             role={hasMonthly ? "tabpanel" : undefined}

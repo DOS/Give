@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { PREFILL_DONATE_AMOUNT_EVENT, VndAmountField } from "@/components/VndAmountField"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
-import { DonateSheet, DonateSheetTrigger, MONTHLY_PLAIN_COPY } from "./DonateSheet"
+import { DonateMessageDisclosure, DonateSheet, DonateSheetTrigger, MONTHLY_PLAIN_COPY } from "./DonateSheet"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -206,5 +206,46 @@ describe("DonateSheet & DonateSheetTrigger (DOS/Give#1032)", () => {
       trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true, button: 0 }))
     })
     expect(document.body.querySelector("[data-donate-sheet]")).toBeNull()
+  })
+
+  it("renders DonateMessageDisclosure collapsed by default with >=44px tap target and expands on defaultMessage (DOS/Give#1190)", () => {
+    act(() => {
+      root.render(
+        createElement(
+          "form",
+          null,
+          createElement(
+            DonateMessageDisclosure,
+            { messageId: "sheet-donate-message" },
+            createElement("textarea", { id: "sheet-donate-message", name: "message" })
+          )
+        )
+      )
+    })
+
+    const details = container.querySelector<HTMLDetailsElement>("[data-donate-message-disclosure]")!
+    expect(details.open).toBe(false)
+    const summary = details.querySelector("summary")!
+    expect(summary.textContent).toContain("+ Thêm lời chúc gửi chiến dịch")
+    expect(summary.className).toContain("min-h-11")
+
+    act(() => {
+      root.render(
+        createElement(
+          "form",
+          null,
+          createElement(
+            DonateMessageDisclosure,
+            { messageId: "sheet-donate-message", defaultMessage: "Gửi chút tấm lòng" },
+            createElement("textarea", {
+              id: "sheet-donate-message",
+              name: "message",
+              defaultValue: "Gửi chút tấm lòng",
+            })
+          )
+        )
+      )
+    })
+    expect(container.querySelector<HTMLDetailsElement>("[data-donate-message-disclosure]")!.open).toBe(true)
   })
 })

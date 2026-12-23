@@ -320,4 +320,90 @@ describe("DonateForm quick-pick VND amounts & formatting (DOS/Give#357)", () => 
     expect(donateMock).toHaveBeenCalledTimes(1)
     expect(donateMock.mock.calls[0][2].getAll("amount")).toEqual(["500000"])
   })
+
+  it("collapses optional message behind 1-tap <details> and clarifies VietQR submit CTA + reassurance (DOS/Give#1190)", () => {
+    act(() => {
+      root.render(
+        createElement(DonateForm, {
+          campaignId: CAMPAIGN_ID,
+          defaultName: "Lan",
+          signedIn: false,
+        })
+      )
+    })
+
+    const form = container.querySelector("form")!
+    const details = form.querySelector<HTMLDetailsElement>("[data-donate-message-disclosure]")!
+    expect(details).not.toBeNull()
+    expect(details.open).toBe(false)
+
+    const summary = details.querySelector("summary")!
+    expect(summary.textContent).toContain("+ Thêm lời chúc gửi chiến dịch")
+    expect(summary.className).toContain("min-h-11")
+
+    const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!
+    expect(submit.textContent?.trim()).toBe("Lấy mã VietQR chuyển khoản")
+
+    const reassurance = form.querySelector("[data-donate-reassurance]")!
+    expect(reassurance.textContent?.trim()).toBe("0% phí · Không cần đăng nhập · Chuyển thẳng tài khoản chiến dịch")
+
+    // Signed-in donors get the concise reassurance without redundant login copy
+    act(() => {
+      root.render(
+        createElement(DonateForm, {
+          campaignId: CAMPAIGN_ID,
+          defaultName: "Lan",
+          signedIn: true,
+        })
+      )
+    })
+    expect(form.querySelector("[data-donate-reassurance]")?.textContent?.trim()).toBe(
+      "0% phí · Chuyển thẳng tài khoản chiến dịch"
+    )
+  })
+
+  it("auto-opens message <details> when defaultMessage is prefilled or donate returns a note error (DOS/Give#1190)", async () => {
+    // 1. Prefilled defaultMessage renders open in SSR HTML
+    const ssrHtml = renderToStaticMarkup(
+      createElement(DonateForm, {
+        campaignId: CAMPAIGN_ID,
+        defaultName: "Lan",
+        signedIn: false,
+        defaultMessage: "Chúc chiến dịch thành công!",
+      })
+    )
+    const ssrDiv = document.createElement("div")
+    ssrDiv.innerHTML = ssrHtml
+    const ssrDetails = ssrDiv.querySelector<HTMLDetailsElement>("[data-donate-message-disclosure]")!
+    expect(ssrDetails.hasAttribute("open")).toBe(true)
+
+    // 2. Server validation error referencing message auto-opens closed <details>
+    donateMock.mockResolvedValueOnce({ ok: false, message: "Lời nhắn tối đa 500 ký tự" })
+    act(() => {
+      root.render(
+        createElement(DonateForm, {
+          campaignId: CAMPAIGN_ID,
+          defaultName: "Lan",
+          signedIn: false,
+        })
+      )
+    })
+    const form = container.querySelector("form")!
+    const details = form.querySelector<HTMLDetailsElement>("[data-donate-message-disclosure]")!
+    expect(details.open).toBe(false)
+
+    await act(async () => {
+      form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }))
+      await Promise.resolve()
+    })
+    expect(details.open).toBe(true)
+
+    // 3. Native invalid event on textarea also opens <details>
+    details.open = false
+    const textarea = form.querySelector<HTMLTextAreaElement>("textarea#donate-message")!
+    act(() => {
+      textarea.dispatchEvent(new Event("invalid", { bubbles: false, cancelable: true }))
+    })
+    expect(details.open).toBe(true)
+  })
 })
