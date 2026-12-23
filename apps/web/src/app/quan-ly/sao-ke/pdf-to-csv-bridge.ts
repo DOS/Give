@@ -181,6 +181,8 @@ const START_OF_DAY_RE = /^0?0:00(?::00)?$/
 const END_OF_DAY_RE = /^23:59(?::\d{2})?$/
 
 const TIME_RANGE_RE = /\b(?:tu gio|den gio|from time|to time|gio bat dau|gio ket thuc|start time|end time)\b/
+const ANY_NON_DOTTED_TIME_RE =
+  /(?<!\d|\d[.,:])\d{1,2} ?: ?\d{2}(?!\d)|(?<!\d|\d[.,:])\d{1,2} ?(?:h|g|gio)(?: ?\d{2}|(?![a-z\d]))|(?<!\d|\d[.,:])\d{1,2} ?(?:am|pm|sa|ch)\b/
 const ANY_TIME_RE =
   /(?<!\d|\d[.,:])\d{1,2} ?: ?\d{2}(?!\d)|(?<!\d|\d[.,:])\d{1,2} ?(?:h|g|gio)(?: ?\d{2}|(?![a-z\d]))|(?<!\d|\d[.,:])\d{1,2}\.\d{2}(?![\d.,])|(?<!\d|\d[.,:])\d{1,2} ?(?:am|pm|sa|ch)\b/
 const WHOLE_DAY_RANGE_RE =
@@ -723,13 +725,13 @@ export function extractPdfStatementMetadata(
       hasUnplacedTimeMarker = true
       break
     }
-    // Exempt opening/closing balance & summary total lines whose money values may end in `.00` (e.g. `0.00`).
-    if (OPENING_INLINE_RE.test(line) || CLOSING_INLINE_RE.test(line) || SUMMARY_TOTAL_INLINE_RE.test(line)) {
-      continue
-    }
     const withoutExport = stripExportTimestampClause(line)
     const cleaned = withoutExport.replace(WHOLE_DAY_RANGE_RE, " ").replace(DATE_ONLY_STRIP_RE, " ")
-    if (ANY_TIME_RE.test(cleaned)) {
+    // On opening/closing/total lines, money values may contain `.00` (e.g. `0.00`), so exempt ONLY
+    // the dotted-time branch while still checking colon (`08:00`), `h`/`gio`, and `am`/`pm` times.
+    const isBalanceOrTotalLine =
+      OPENING_INLINE_RE.test(line) || CLOSING_INLINE_RE.test(line) || SUMMARY_TOTAL_INLINE_RE.test(line)
+    if (isBalanceOrTotalLine ? ANY_NON_DOTTED_TIME_RE.test(cleaned) : ANY_TIME_RE.test(cleaned)) {
       hasUnplacedTimeMarker = true
       break
     }

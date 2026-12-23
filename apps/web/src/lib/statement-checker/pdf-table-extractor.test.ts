@@ -818,5 +818,26 @@ describe("statement-checker pdf-table-extractor (pure geometry)", () => {
     expect(longPreambleRes.truncatedByRows).toBe(true)
     const txRow = longPreambleRes.grid.find((r) => r[0] === "15/11/2026")
     expect(txRow?.[1]).toBe("FT26319 001234567")
+
+    // 3. One-line bilingual header must NOT swallow a vertically-centred first row's leading memo line
+    const bilingualFirstRowPage: PdfPageText = {
+      pageNumber: 1,
+      width: 595,
+      height: 842,
+      items: [
+        frag("Ngày giao dịch/Date", 40, 540, 85),
+        frag("Diễn giải/Description", 140, 540, 100),
+        frag("Phát sinh có/Credit", 340, 540, 85),
+        frag("Số dư/Balance", 460, 540, 65),
+        frag("UNG HO GV234567Q", 140, 520, 110),
+        frag("15/11/2026", 40, 508, 55),
+        frag("mua lu mien Trung", 140, 508, 110),
+        frag("500,000", 340, 508, 45),
+        frag("1,500,000", 460, 508, 55),
+      ],
+    }
+    const bilingualFirstRowRes = extractPdfTableGrid([bilingualFirstRowPage])
+    expect(bilingualFirstRowRes.grid[0]?.[1]).toBe("Diễn giải/Description")
+    expect(bilingualFirstRowRes.grid[1]?.[1]).toBe("UNG HO GV234567Q")
   })
 })

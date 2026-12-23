@@ -785,6 +785,16 @@ describe("buildPdfToCsvBridgeResult, universal-vn & normalizeStatement round-tri
     ]
     const zeroSummaryMeta = extractPdfStatementMetadata(zeroSummaryGrid, 1, BASE_LAYOUT.columns)
     expect(zeroSummaryMeta.hasUnplacedTimeMarker).toBe(false)
+
+    // 16. Opening/closing balance line sharing a row with a partial-day time range still flags hasUnplacedTimeMarker
+    const balanceWithTimeGrid = [
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      ["Số dư đầu kỳ: 1,000,000 Thời gian: 08:00 - 15:00"],
+      [...PDF_BRIDGE_CSV_HEADERS],
+      ["15/11/2026", "R1", "Ung ho", "", "100,000", "1,100,000", "", ""],
+    ]
+    const balanceWithTimeMeta = extractPdfStatementMetadata(balanceWithTimeGrid, 2, BASE_LAYOUT.columns)
+    expect(balanceWithTimeMeta.hasUnplacedTimeMarker).toBe(true)
   })
 
   it("omits stated period from downloadable CSV backup when PDF fails integrity checks so manual re-upload is refused by normalizeStatement", async () => {

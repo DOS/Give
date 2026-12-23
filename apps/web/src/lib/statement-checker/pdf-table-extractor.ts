@@ -768,11 +768,14 @@ function discoverHeader(lines: readonly VisualLine[]): HeaderCandidate | null {
         }
 
         if (chosenSegments && chosenMap) {
-          // Adopt 2-line merged header when it improves score OR adds bilingual/wrapped clarification
-          // onto an already-usable header line.
+          // Adopt 2-line merged header when it improves score OR adds a genuine bilingual/unit header line
+          // (never absorb a leading wrapped transaction memo line into an already-usable header).
           const improvesScore = !candidate || chosenMap.score > candidate.score
+          const nextLineIsUnitOnly =
+            nextLine.segments.length >= 1 &&
+            nextLine.segments.every((s) => /^\(?(?:vnd|vnđ|đ|đồng)\)?$/i.test(s.text.trim()))
           const clarifiesHeader =
-            candidate !== null && chosenMap.score >= candidate.score && nextLine.segments.length >= 1
+            candidate !== null && chosenMap.score >= candidate.score && (nextLineHasHeaderSignal || nextLineIsUnitOnly)
           if (improvesScore || clarifiesHeader) {
             candidate = {
               lineIndex: i,
@@ -1154,9 +1157,14 @@ function mergeContinuationIntoRow(
       } else if (VCB_DOC_CODE_REGEX.test(dateExtra)) {
         if (refCol !== null && !targetRow[refCol]) {
           targetRow[refCol] = dateExtra
+        } else if (refCol !== null && targetRow[refCol] !== dateExtra) {
+          targetRow[refCol] = `${targetRow[refCol]} ${dateExtra}`
         } else if (refCol === null && descCol !== null) {
           targetRow[descCol] = targetRow[descCol] ? `${targetRow[descCol]} ${dateExtra}` : dateExtra
         }
+      } else if (descCol !== null) {
+        // Never silently discard wrapped memo text that landed in the date column.
+        targetRow[descCol] = targetRow[descCol] ? `${targetRow[descCol]} ${dateExtra}` : dateExtra
       }
     }
   }
@@ -1421,17 +1429,22 @@ export function extractPdfTableGrid(
       const startsNewDate = rowStartsNewDate(cells, header.columns.date, true)
 
       // Strictly after the last transaction row, emit bank banners, currency labels, export timestamps,
-      // or time-range footers as separate rows instead of merging them into the final transaction.
-      if (i > lastTxLineIndex && !hasMoney && !startsNewDate && isFooterMetadataLine(line.fullText)) {
-        if (grid.length >= maxRows) {
-          truncatedByRows = true
-          break
+      // time-range footers, or any non-wrapped footer block (outside normal 2.2x line spacing) as separate rows.
+      if (i > lastTxLineIndex && !hasMoney && !startsNewDate) {
+        const lineHeight = Math.max(line.segments[0]?.height ?? 10, 10)
+        const outsideWrapSpacing =
+          currentRow === null || line.pageNumber !== currentRowPage || lastRowLineY - line.y > lineHeight * 2.2
+        if (isFooterMetadataLine(line.fullText) || outsideWrapSpacing) {
+          if (grid.length >= maxRows) {
+            truncatedByRows = true
+            break
+          }
+          grid.push([line.fullText])
+          currentRow = null
+          currentRowPage = -1
+          continuationCount = 0
+          continue
         }
-        grid.push([line.fullText])
-        currentRow = null
-        currentRowPage = -1
-        continuationCount = 0
-        continue
       }
 
       if (currentRow !== null && !hasMoney && !startsNewDate && continuationCount < MAX_CONTINUATION_LINES) {
