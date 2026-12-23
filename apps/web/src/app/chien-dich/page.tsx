@@ -30,6 +30,7 @@ import {
   type Db,
   type DiscoveryFilters,
 } from "@/lib/campaigns"
+import { SPONSOR_MATCH_BATCH_MAX_IDS } from "@/lib/sponsor-matching"
 import { filterSponsorMatchCandidateIds, listPublicSponsorMatchBadges } from "@/lib/sponsor-matching.server"
 import { safeJsonLd } from "@/lib/jsonld"
 import { listMoneyTotals, raisedAmount } from "@/lib/statement"
@@ -278,7 +279,12 @@ export default async function CampaignsPage({
   }
   const searchHiddenInputs = buildExploreSearchHiddenInputs(keep)
   const shown = campaigns.length
-  const more = (hasTrustFilter ? baseCampaigns.length < baseTotal : shown < total) && filters.page < DISCOVERY_MAX_PAGE
+  const sponsorCapReached = trustFilters.match && sponsorMatchCandidateIds.length >= SPONSOR_MATCH_BATCH_MAX_IDS
+  const hasMoreBaseRows = baseCampaigns.length < baseTotal
+  const more = hasTrustFilter
+    ? hasMoreBaseRows && filters.page < DISCOVERY_MAX_PAGE && !sponsorCapReached
+    : shown < total && filters.page < DISCOVERY_MAX_PAGE
+  const hasUnscannedTrustRows = hasTrustFilter && (hasMoreBaseRows || sponsorCapReached)
   const canShowSamples = shown === 0 && !category && !hasTrustFilter && !isDiscoveryHighlightSort(filters.sort)
   const sampleFallback = canShowSamples
     ? filterExploreSampleCampaigns({ type: filters.type, q: filters.q, status: filters.status })
@@ -345,7 +351,7 @@ export default async function CampaignsPage({
       <h1 className="text-h1-phone tracking-tight sm:text-h1">Khám phá chiến dịch</h1>
       <p className="mt-2 max-w-[68ch] text-muted">Ủng hộ một hoàn cảnh, hoặc đồng hành cùng một dự án sáng tạo.</p>
 
-      <search data-explore-search className="mt-4 sm:mt-5">
+      <search data-explore-search aria-label="Tìm kiếm chiến dịch" className="mt-4 sm:mt-5">
         <form action="/chien-dich" method="get" className="flex items-center gap-2">
           {searchHiddenInputs.map((input) => (
             <input key={`${input.name}:${input.value}`} type="hidden" name={input.name} value={input.value} />
@@ -636,6 +642,26 @@ export default async function CampaignsPage({
               ))}
             </div>
           </div>
+        ) : hasTrustFilter && more ? (
+          <EmptyState
+            title={`Chưa có chiến dịch khớp trong ${COUNT.format(baseCampaigns.length)} chiến dịch đầu`}
+            icon={<SearchIcon width={40} height={40} />}
+            action={
+              <div className="flex flex-col items-center gap-2 sm:flex-row sm:gap-4">
+                <Link
+                  href={exploreDiscoveryHref({ ...keep, page: filters.page + 1 })}
+                  className={buttonClass({ variant: "primary" })}
+                >
+                  Xem thêm
+                </Link>
+                <Link href="/chien-dich" className={buttonClass({ variant: "secondary" })}>
+                  Xoá bộ lọc
+                </Link>
+              </div>
+            }
+          >
+            Tải thêm chiến dịch để tiếp tục lọc, hoặc thử từ khoá và danh mục khác.
+          </EmptyState>
         ) : hasFilter ? (
           <EmptyState
             title="Không có chiến dịch nào khớp bộ lọc"
@@ -664,7 +690,9 @@ export default async function CampaignsPage({
         {shown > 0 && (
           <div className="mt-12 flex flex-col items-center gap-3 text-center">
             <p className="text-sm text-muted">
-              Đang xem {COUNT.format(shown)} trên {countText}
+              {hasUnscannedTrustRows
+                ? `Tìm thấy ${COUNT.format(shown)} chiến dịch trong ${COUNT.format(baseCampaigns.length)} chiến dịch đã tải`
+                : `Đang xem ${COUNT.format(shown)} trên ${countText}`}
             </p>
             {more ? (
               <Link
@@ -674,7 +702,7 @@ export default async function CampaignsPage({
                 Xem thêm
               </Link>
             ) : (
-              (hasTrustFilter ? baseCampaigns.length < baseTotal : shown < total) && (
+              (hasTrustFilter ? hasMoreBaseRows || sponsorCapReached : shown < total) && (
                 <p className="text-sm text-muted">Chọn thêm bộ lọc để xem các chiến dịch còn lại.</p>
               )
             )}

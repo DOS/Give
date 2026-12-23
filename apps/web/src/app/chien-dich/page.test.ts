@@ -1232,5 +1232,85 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
       expect(safeRealtime.doc.querySelector("[data-discovery-sample-showcase]")).toBeNull()
       expect(safeRealtime.doc.querySelector("h3")?.textContent.trim()).toBe("Không có chiến dịch nào khớp bộ lọc")
     })
+
+    it("avoids pagination dead-end when page 1 has 0 trust matches while more rows exist, shows honest partial count, and stops at 48-ID sponsor cap", async () => {
+      const page1Rows = Array.from({ length: DISCOVERY_PAGE_SIZE }, (_, i) => campaignRow(i + 1, "give", "live"))
+      const page2Rows = Array.from({ length: DISCOVERY_PAGE_SIZE * 2 }, (_, i) => campaignRow(i + 1, "give", "live"))
+
+      // 1. Page 1 has 0 matches out of 24 loaded (total=60) -> offers "Xem thêm" to reach page 2.
+      state.handler = (call) => {
+        if (call.target === "categories") return { data: CATEGORIES }
+        if (call.target === "rpc:discover_campaigns") {
+          return { data: page1Rows.map((r) => ({ campaign_id: r.id, total_count: 60 })) }
+        }
+        if (call.target === "campaigns") return { data: page1Rows }
+        if (call.target === "rpc:public_campaign_organizers") return { data: [] }
+        if (call.target === "public_campaigns") return { data: page1Rows.map((r) => totalsRow(r.id, r.type)) }
+        if (call.target === "rpc:list_public_campaign_sponsor_matches") return { data: [] }
+        return undefined
+      }
+
+      const emptyPage1 = await renderDiscovery({ match: "1" })
+      expect(emptyPage1.doc.querySelector("h3")?.textContent.trim()).toBe(
+        "Chưa có chiến dịch khớp trong 24 chiến dịch đầu"
+      )
+      const loadMoreEmpty = Array.from(emptyPage1.doc.querySelectorAll("a")).find(
+        (a) => a.textContent.trim() === "Xem thêm"
+      )
+      expect(loadMoreEmpty?.getAttribute("href")).toBe("/chien-dich?page=2&match=1")
+
+      // 2. Page 2 (48 eligible give rows = SPONSOR_MATCH_BATCH_MAX_IDS) with 1 match at rank 25 ->
+      //    shows honest partial count and stops offering "Xem thêm" at the 48-ID sponsor cap.
+      const matchRowId = page2Rows[24].id
+      state.handler = (call) => {
+        if (call.target === "categories") return { data: CATEGORIES }
+        if (call.target === "rpc:discover_campaigns") {
+          return { data: page2Rows.map((r) => ({ campaign_id: r.id, total_count: 60 })) }
+        }
+        if (call.target === "campaigns") return { data: page2Rows }
+        if (call.target === "rpc:public_campaign_organizers") return { data: [] }
+        if (call.target === "public_campaigns") return { data: page2Rows.map((r) => totalsRow(r.id, r.type)) }
+        if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+          const arg = (op(call, "args")?.[0] as { p_campaign_id?: string } | undefined)?.p_campaign_id
+          if (arg === matchRowId) {
+            return {
+              data: [
+                {
+                  id: "m-p2",
+                  campaign_id: matchRowId,
+                  sponsor_name: "Công ty Trang Hai",
+                  sponsor_tagline: null,
+                  sponsor_website_url: null,
+                  sponsor_logo_url: null,
+                  ratio_num: 1,
+                  ratio_den: 1,
+                  match_cap_vnd: "50000000",
+                  starts_at: "2026-11-01T00:00:00.000Z",
+                  ends_at: null,
+                  status: "active",
+                  eligible_community_vnd: "0",
+                  matched_commitment_vnd: "0",
+                  remaining_cap_vnd: "50000000",
+                  verified_amount_vnd: null,
+                  eligible_at_fulfillment_vnd: null,
+                  fulfilled_at: null,
+                  settlement_booked_at: null,
+                },
+              ],
+            }
+          }
+          return { data: [] }
+        }
+        return undefined
+      }
+
+      const matchedPage2 = await renderDiscovery({ page: "2", match: "1" })
+      expect(matchedPage2.doc.querySelectorAll("article")).toHaveLength(1)
+      expect(matchedPage2.html).toContain("Tìm thấy 1 chiến dịch trong 48 chiến dịch đã tải")
+      expect(
+        Array.from(matchedPage2.doc.querySelectorAll("a")).find((a) => a.textContent.trim() === "Xem thêm")
+      ).toBeUndefined()
+      expect(matchedPage2.html).toContain("Chọn thêm bộ lọc để xem các chiến dịch còn lại.")
+    })
   })
 })
