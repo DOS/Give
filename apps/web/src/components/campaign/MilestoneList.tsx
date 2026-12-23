@@ -4,7 +4,7 @@ import Link from "next/link"
 import { MilestonePushButton } from "@/components/campaign/MilestonePushButton"
 import { ProgressBar } from "@/components/ProgressBar"
 import { Badge } from "@/components/ui/Badge"
-import { CheckBadgeIcon, CheckIcon } from "@/components/ui/icons"
+import { CheckIcon, LedgerIcon } from "@/components/ui/icons"
 import type { Milestone } from "@/lib/campaigns"
 import { formatVnd } from "@/lib/format"
 import type { MilestoneRollup } from "@/lib/transparency"
@@ -135,9 +135,9 @@ export function computeSuggestedMilestoneAmount(remainingVnd: bigint, minContrib
  * (`Đã đạt mốc`), the active next milestone (progress bar, remaining VND, and
  * optional 1-tap `"Góp phần chạm mốc này"` CTA on open `give` campaigns), and
  * upcoming milestones. When `rollups` from `give.campaign_transparency_summary`
- * are provided on a public campaign, each milestone also displays its verified
- * disbursement proof badge, linked disbursement total, disbursement count, and
- * public evidence count. On organizer/moderator previews (`raisedAmount === null`),
+ * are provided on a public campaign, each milestone also displays its public
+ * disbursement evidence badge, linked disbursement total, disbursement count,
+ * and public evidence count. On organizer/moderator previews (`raisedAmount === null`),
  * milestones are not marked reached and non-empty `unlock_note` text is shown
  * with a `"Khi đạt mốc:"` prefix for verification.
  */
@@ -215,7 +215,7 @@ export function MilestoneList({
                 "min-w-0 flex-1",
                 active
                   ? clsx("rounded-md border border-primary/30 bg-surface p-4", !isLast && "mb-6")
-                  : !isLast && "border-b border-border pb-6"
+                  : !isLast && clsx("mb-6 pb-6", nextStatus !== "active" && "border-b border-border")
               )}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -229,11 +229,11 @@ export function MilestoneList({
                   {active && <Badge tone="info">Mốc tiếp theo</Badge>}
                   {proofCount > 0 && (
                     <Badge
-                      tone="brand"
-                      icon={<CheckBadgeIcon width={12} height={12} />}
+                      tone="info"
+                      icon={<LedgerIcon width={12} height={12} />}
                       data-milestone-proof-badge={milestone.id}
                     >
-                      {proofCount} chứng từ đã xác minh
+                      {proofCount} chứng từ công khai
                     </Badge>
                   )}
                 </div>

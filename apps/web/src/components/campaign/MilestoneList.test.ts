@@ -4,7 +4,7 @@
  * - Reached badge (`Đã đạt mốc`) and `unlock_note` (`whitespace-pre-line`) when `raisedAmount >= target_amount`
  * - Hidden `unlock_note` on unreached public milestones and preview verification (`Khi đạt mốc:`) when `raisedAmount === null`
  * - Pure `BigInt` progress stepper computation (`computeMilestoneSteps`, `computeSuggestedMilestoneAmount`)
- * - Visual stepper states (`reached`, `active`, `upcoming`), progress bar, remaining VND, and verified proof badges
+ * - Visual stepper states (`reached`, `active`, `upcoming`), progress bar, remaining VND, and public evidence badges
  * - `MilestonePushButton` client island (`PREFILL_DONATE_AMOUNT_EVENT` dispatch and omission when `canDonate=false`)
  */
 import { Window } from "happy-dom"
@@ -289,12 +289,13 @@ describe("MilestoneList visual stepper & proof badges (DOS/Give#1175)", () => {
     const items = [...doc.querySelectorAll("ol > li")]
     expect(items).toHaveLength(3)
 
-    // Step 1: reached + verified proof badge, no push CTA.
+    // Step 1: reached + public evidence badge, no push CTA.
     expect(items[0].getAttribute("data-milestone-status")).toBe("reached")
     expect(items[0].getAttribute("aria-current")).toBeNull()
     expect(items[0].querySelector('[data-milestone-proof-badge="step-1"]')?.textContent).toContain(
-      "4 chứng từ đã xác minh"
+      "4 chứng từ công khai"
     )
+    expect(items[0].textContent).not.toContain("đã xác minh")
     expect(items[0].querySelector("[data-milestone-push-button]")).toBeNull()
 
     // Step 2: active next milestone with progress bar, exact remaining VND, and 1-tap push CTA.
