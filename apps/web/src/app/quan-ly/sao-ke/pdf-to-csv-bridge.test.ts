@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 
+import { BANKS } from "@/lib/banks"
 import { analyzeStatementGrid } from "@/lib/statement-checker"
+import { normalizeStatement } from "@/server/channels/statement-import/normalize"
 import { universalVnParser } from "@/server/statement-parsers/universal-vn"
 
 import {
@@ -8,6 +10,7 @@ import {
   buildPdfToCsvBridgeResult,
   createBridgeCsvFile,
   evaluateBankMismatch,
+  extractPdfStatementMetadata,
   formatBridgeNumericCell,
   formatBridgeTextCell,
   normalizeStatementDateForCsv,
@@ -173,8 +176,17 @@ describe("evaluateBankMismatch & verifyBigIntRunningBalance", () => {
   })
 })
 
-describe("buildPdfToCsvBridgeResult & universal-vn round-trip", () => {
-  it("generates strict RFC-4180 CSV that round-trips cleanly through universalVnParser with exact BigInt values", async () => {
+describe("buildPdfToCsvBridgeResult, universal-vn & normalizeStatement round-trip", () => {
+  it("generates strict RFC-4180 CSV with preamble that passes universalVnParser and normalizeStatement end-to-end", async () => {
+    const rawGrid = [
+      ["NGÂN HÀNG TMCP KỸ THƯƠNG VIỆT NAM"],
+      ["Từ ngày: 15/11/2026 đến ngày: 16/11/2026"],
+      ["Số dư đầu kỳ:", "1,000,000"],
+      [...PDF_BRIDGE_CSV_HEADERS],
+      ["15/11/2026 08:15:00", "FT263190001", "=Ung ho mua lu, GV234567Q", "", "500,000", "1,500,000", "", ""],
+      ["Số dư cuối kỳ:", "-250,000"],
+    ]
+
     const rows: PdfBridgeRowInput[] = [
       {
         rowNumber: 1,
@@ -219,7 +231,7 @@ describe("buildPdfToCsvBridgeResult & universal-vn round-trip", () => {
 
     const bridge = buildPdfToCsvBridgeResult(
       {
-        layout: BASE_LAYOUT,
+        layout: { ...BASE_LAYOUT, headerRowIndex: 3 },
         summary: { ...BASE_SUMMARY, totalRows: 3, matchedGvCount: 1 },
         rows,
         pdfMeta: { totalPages: 2, processedPages: 2, truncatedByPages: false },
@@ -227,6 +239,7 @@ describe("buildPdfToCsvBridgeResult & universal-vn round-trip", () => {
       {
         selectedAccountBankBin: "970407",
         originalFileName: "Sao kê Techcombank T11.pdf",
+        rawGrid,
       }
     )
 
@@ -234,34 +247,45 @@ describe("buildPdfToCsvBridgeResult & universal-vn round-trip", () => {
     expect(bridge.csvFileName).toBe("sao-ke-techcombank-t11-chuyen-doi.csv")
     expect(bridge.summary.detectedBankName).toBe("Techcombank")
     expect(bridge.summary.bankMismatch).toBeNull()
+    expect(bridge.summary.statedPeriod).toEqual({ from: "2026-11-15", to: "2026-11-16" })
+    expect(bridge.summary.openingBalance).toBe(1_000_000n)
+    expect(bridge.summary.closingBalance).toBe(-250_000n)
     expect(bridge.summary.rowCount).toBe(3)
     expect(bridge.summary.matchedGvCount).toBe(1)
     expect(bridge.summary.totalInboundVnd).toBe(750_000n)
     expect(bridge.summary.totalOutboundVnd).toBe(2_000_000n)
     expect(bridge.summary.balanceCheck.status).toBe("continuous")
     expect(bridge.summary.hasCompleteBalances).toBe(true)
+    expect(bridge.summary.canSubmit).toBe(true)
 
     // Verify formula neutralization in raw CSV output
     expect(bridge.csv).toContain('"\'=Ung ho mua lu, GV234567Q"')
     expect(bridge.csv).toContain('"\'+Chuyen tien tu thien ""dot 1"""')
 
-    // Round-trip directly through Give's production universal-vn server parser!
+    // Round-trip directly through Give's production universal-vn parser AND normalizeStatement!
     const csvBytes = new TextEncoder().encode(bridge.csv)
     const parsed = await universalVnParser.parse(csvBytes, { bankBin: "970407" })
+    expect(parsed.coverage).toBe("full")
+    expect(parsed.periodFrom).toBe("2026-11-15")
+    expect(parsed.periodTo).toBe("2026-11-16")
+    expect(parsed.openingBalance).toBe(1_000_000n)
+    expect(parsed.closingBalance).toBe(-250_000n)
 
-    expect(parsed.rows).toHaveLength(3)
-    expect(parsed.rows[0]?.direction).toBe("in")
-    expect(parsed.rows[0]?.amount).toBe(500_000n)
-    expect(parsed.rows[0]?.balanceAfter).toBe(1_500_000n)
-    expect(parsed.rows[0]?.description).toContain("GV234567Q")
+    const staged = normalizeStatement(universalVnParser, parsed, new Date("2026-11-20T08:00:00+07:00"))
+    expect(staged.rows).toHaveLength(3)
+    expect(staged.period_from).toBe("2026-11-15")
+    expect(staged.period_to).toBe("2026-11-16")
+    expect(staged.opening_balance).toBe("1000000")
+    expect(staged.closing_balance).toBe("-250000")
+    expect(staged.rows[0]?.direction).toBe("in")
+    expect(staged.rows[0]?.amount).toBe("500000")
+    expect(staged.rows[0]?.balance_after).toBe("1500000")
+    expect(staged.rows[2]?.direction).toBe("out")
+    expect(staged.rows[2]?.amount).toBe("2000000")
+    expect(staged.rows[2]?.balance_after).toBe("-250000")
 
-    expect(parsed.rows[1]?.direction).toBe("in")
-    expect(parsed.rows[1]?.amount).toBe(250_000n)
-    expect(parsed.rows[1]?.balanceAfter).toBe(1_750_000n)
-
-    expect(parsed.rows[2]?.direction).toBe("out")
-    expect(parsed.rows[2]?.amount).toBe(2_000_000n)
-    expect(parsed.rows[2]?.balanceAfter).toBe(-250_000n)
+    // Wrong-bank server guard still rejects the bridge CSV when submitted against another bank BIN!
+    await expect(universalVnParser.parse(csvBytes, { bankBin: "970436" })).rejects.toThrow()
 
     const file = createBridgeCsvFile(bridge)
     expect(file).toBeInstanceOf(File)
@@ -270,9 +294,11 @@ describe("buildPdfToCsvBridgeResult & universal-vn round-trip", () => {
     expect(file.size).toBe(bridge.csvByteLength)
   })
 
-  it("round-trips newest-first mobile PDF statements cleanly through analyzeStatementGrid -> bridge -> universalVnParser", async () => {
+  it("round-trips newest-first mobile PDF statements cleanly through analyzeStatementGrid -> bridge -> universalVnParser -> normalizeStatement", async () => {
     const grid = [
       ["NGÂN HÀNG TMCP CÔNG THƯƠNG VIỆT NAM - VIETINBANK"],
+      ["Từ ngày 15/11/2026 đến ngày 17/11/2026"],
+      ["Số dư đầu kỳ: 0", "Số dư cuối kỳ: 1,400,000"],
       ["Ngày giao dịch", "Số tham chiếu", "Diễn giải", "Phát sinh nợ", "Phát sinh có", "Số dư"],
       ["17/11/2026 10:00:00", "REF3", "Giai ngan", "100,000", "", "1,400,000"],
       ["16/11/2026 09:00:00", "REF2", "Ung ho dot 2", "", "500,000", "1,500,000"],
@@ -288,22 +314,147 @@ describe("buildPdfToCsvBridgeResult & universal-vn round-trip", () => {
     const bridge = buildPdfToCsvBridgeResult(checked, {
       selectedAccountBankBin: "970415",
       originalFileName: "vietinbank-mobile.pdf",
+      rawGrid: grid,
     })
 
     expect(bridge.summary.detectedBankBin).toBe("970415")
     expect(bridge.summary.bankMismatch).toBeNull()
+    expect(bridge.summary.statedPeriod).toEqual({ from: "2026-11-15", to: "2026-11-17" })
     expect(bridge.summary.balanceCheck.status).toBe("continuous")
     expect(bridge.summary.balanceCheck.order).toBe("newest_first")
+    expect(bridge.summary.canSubmit).toBe(true)
 
     const parsed = await universalVnParser.parse(new TextEncoder().encode(bridge.csv), { bankBin: "970415" })
+    const staged = normalizeStatement(universalVnParser, parsed, new Date("2026-11-20T08:00:00+07:00"))
     // universal-vn normalizes rows to oldest-first chronological order
-    expect(parsed.rows).toHaveLength(3)
+    expect(staged.rows).toHaveLength(3)
     expect(parsed.rows[0]?.amount).toBe(1_000_000n)
     expect(parsed.rows[0]?.balanceAfter).toBe(1_000_000n)
     expect(parsed.rows[1]?.amount).toBe(500_000n)
     expect(parsed.rows[1]?.balanceAfter).toBe(1_500_000n)
     expect(parsed.rows[2]?.amount).toBe(100_000n)
     expect(parsed.rows[2]?.balanceAfter).toBe(1_400_000n)
+  })
+
+  it("blocks direct submission on missing period, truncation, skipped rows, bank mismatch, or broken opening balance", () => {
+    const validGrid = [
+      ["NGÂN HÀNG TMCP KỸ THƯƠNG VIỆT NAM"],
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      [...PDF_BRIDGE_CSV_HEADERS],
+    ]
+    const twoRows: PdfBridgeRowInput[] = [
+      {
+        rowNumber: 1,
+        dateText: "15/11/2026",
+        direction: "in",
+        amountVnd: 500_000n,
+        balanceVnd: 500_000n,
+        refNo: "R1",
+        rawDescription: "Ung ho",
+        counterpartyName: null,
+        counterpartyAccountRaw: null,
+        primaryGvCode: null,
+        matchStatus: "unmatched_in",
+      },
+      {
+        rowNumber: 2,
+        dateText: "15/11/2026",
+        direction: "in",
+        amountVnd: 200_000n,
+        balanceVnd: 700_000n,
+        refNo: "R2",
+        rawDescription: "Ung ho 2",
+        counterpartyName: null,
+        counterpartyAccountRaw: null,
+        primaryGvCode: null,
+        matchStatus: "unmatched_in",
+      },
+    ]
+
+    // Missing stated period -> canSubmit: false (never derives period from row dates)
+    const noPeriod = buildPdfToCsvBridgeResult(
+      { layout: BASE_LAYOUT, summary: BASE_SUMMARY, rows: twoRows },
+      { selectedAccountBankBin: "970407" }
+    )
+    expect(noPeriod.summary.statedPeriod).toBeNull()
+    expect(noPeriod.summary.canSubmit).toBe(false)
+
+    // Truncated -> canSubmit: false
+    const truncated = buildPdfToCsvBridgeResult(
+      {
+        layout: { ...BASE_LAYOUT, headerRowIndex: 2 },
+        summary: { ...BASE_SUMMARY, truncated: true },
+        rows: twoRows,
+      },
+      { selectedAccountBankBin: "970407", rawGrid: validGrid }
+    )
+    expect(truncated.summary.truncated).toBe(true)
+    expect(truncated.summary.canSubmit).toBe(false)
+
+    // Skipped invalid rows from matcher -> canSubmit: false
+    const skipped = buildPdfToCsvBridgeResult(
+      {
+        layout: { ...BASE_LAYOUT, headerRowIndex: 2 },
+        summary: { ...BASE_SUMMARY, skippedInvalidRows: 1 },
+        rows: twoRows,
+      },
+      { selectedAccountBankBin: "970407", rawGrid: validGrid }
+    )
+    expect(skipped.summary.totalSkippedRows).toBe(1)
+    expect(skipped.summary.canSubmit).toBe(false)
+
+    // Bank mismatch -> canSubmit: false
+    const mismatch = buildPdfToCsvBridgeResult(
+      { layout: { ...BASE_LAYOUT, headerRowIndex: 2 }, summary: BASE_SUMMARY, rows: twoRows },
+      { selectedAccountBankBin: "970436", rawGrid: validGrid }
+    )
+    expect(mismatch.summary.bankMismatch).not.toBeNull()
+    expect(mismatch.summary.canSubmit).toBe(false)
+
+    // Extract metadata helper returns null on empty grid
+    expect(extractPdfStatementMetadata([], 0)).toEqual({
+      period: null,
+      openingBalance: null,
+      closingBalance: null,
+    })
+  })
+
+  it("emits unambiguous bank banners accepted by universalVnParser for all 47 Vietnamese banks", async () => {
+    const grid = [["Từ ngày 15/11/2026 đến ngày 15/11/2026"], [...PDF_BRIDGE_CSV_HEADERS]]
+    const rows: PdfBridgeRowInput[] = [
+      {
+        rowNumber: 1,
+        dateText: "15/11/2026",
+        direction: "in",
+        amountVnd: 100_000n,
+        balanceVnd: 100_000n,
+        refNo: "R1",
+        rawDescription: "Ung ho",
+        counterpartyName: null,
+        counterpartyAccountRaw: null,
+        primaryGvCode: null,
+        matchStatus: "unmatched_in",
+      },
+    ]
+
+    for (const bank of BANKS) {
+      const bridge = buildPdfToCsvBridgeResult(
+        {
+          layout: {
+            ...BASE_LAYOUT,
+            bankId: bank.shortName.toLowerCase(),
+            bankName: bank.shortName,
+            bankBin: bank.bin,
+            headerRowIndex: 1,
+          },
+          summary: BASE_SUMMARY,
+          rows,
+        },
+        { selectedAccountBankBin: bank.bin, rawGrid: grid }
+      )
+      const parsed = await universalVnParser.parse(new TextEncoder().encode(bridge.csv), { bankBin: bank.bin })
+      expect(parsed.rows).toHaveLength(1)
+    }
   })
 
   it("produces fallback filename when original filename is empty", () => {

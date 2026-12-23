@@ -123,8 +123,26 @@ export function UploadForm({
         })
       : null
 
+  const pdfTruncated =
+    preflight?.status === "pdf_ready" &&
+    (preflight.bridge.summary.truncated || Boolean(preflight.bridge.summary.pdfMeta?.truncatedByPages))
+  const pdfHasSkippedRows = preflight?.status === "pdf_ready" && preflight.bridge.summary.totalSkippedRows > 0
+  const pdfMissingPeriod = preflight?.status === "pdf_ready" && preflight.bridge.summary.statedPeriod === null
+  const pdfBalanceBroken =
+    preflight?.status === "pdf_ready" &&
+    (preflight.bridge.summary.balanceCheck.status === "discrepancy" || !preflight.bridge.summary.hasCompleteBalances)
+
+  const pdfCanSubmit =
+    preflight?.status === "pdf_ready" &&
+    preflight.bridge.summary.rowCount > 0 &&
+    !pdfTruncated &&
+    !pdfHasSkippedRows &&
+    !pdfMissingPeriod &&
+    !pdfBalanceBroken &&
+    livePdfBankMismatch === null
+
   const selectedIsPdf = selectedFile !== null && isPdfFile(selectedFile)
-  const submitDisabled = pending || (selectedIsPdf && preflight?.status !== "pdf_ready")
+  const submitDisabled = pending || (selectedIsPdf && !pdfCanSubmit)
 
   async function runPreflight(file: File, targetBankBin: string | null) {
     abortControllerRef.current?.abort()
@@ -178,6 +196,7 @@ export function UploadForm({
         const bridge = buildPdfToCsvBridgeResult(checkResult, {
           selectedAccountBankBin: targetBankBin,
           originalFileName: file.name,
+          rawGrid: extracted.grid,
         })
 
         if (bridge.summary.rowCount === 0) {
@@ -312,9 +331,9 @@ export function UploadForm({
         const rawFile = selectedFile ?? (formFile instanceof File && formFile.size > 0 ? formFile : null)
         let uploadFile = rawFile
         if (rawFile && isPdfFile(rawFile)) {
-          if (preflight?.status !== "pdf_ready") return
+          if (preflight?.status !== "pdf_ready" || !pdfCanSubmit) return
           uploadFile = preflight.csvFile
-          if (!manualOverrideOpen && parsers.some((p) => p.name === UNIVERSAL_PARSER_NAME)) {
+          if (parsers.some((p) => p.name === UNIVERSAL_PARSER_NAME)) {
             data.set("parser", UNIVERSAL_PARSER_NAME)
           }
         }
@@ -577,7 +596,8 @@ export function UploadForm({
                   </Badge>
                   <Badge
                     tone={
-                      preflight.bridge.summary.balanceCheck.status === "continuous"
+                      preflight.bridge.summary.balanceCheck.status === "continuous" &&
+                      preflight.bridge.summary.hasCompleteBalances
                         ? "brand"
                         : preflight.bridge.summary.balanceCheck.status === "discrepancy" ||
                             !preflight.bridge.summary.hasCompleteBalances
@@ -586,7 +606,8 @@ export function UploadForm({
                     }
                     data-preflight-balance
                   >
-                    {preflight.bridge.summary.balanceCheck.status === "continuous"
+                    {preflight.bridge.summary.balanceCheck.status === "continuous" &&
+                    preflight.bridge.summary.hasCompleteBalances
                       ? "Số dư liên tục"
                       : preflight.bridge.summary.balanceCheck.status === "discrepancy"
                         ? `Lệch số dư (${COUNT.format(preflight.bridge.summary.balanceCheck.discrepancies.length)} dòng)`
@@ -643,6 +664,41 @@ export function UploadForm({
                   </div>
                 )}
 
+                {pdfTruncated && (
+                  <div
+                    role="alert"
+                    data-preflight-truncated
+                    className="rounded-md bg-warning-soft p-3 text-sm font-medium text-warning"
+                  >
+                    Cảnh báo: tệp PDF vượt giới hạn đọc an toàn trên trình duyệt (150 trang hoặc 5.000 dòng) nên chưa
+                    đầy đủ toàn bộ giao dịch. Vui lòng xuất khoảng thời gian ngắn hơn hoặc tải file CSV/Excel gốc từ
+                    ngân hàng.
+                  </div>
+                )}
+
+                {pdfHasSkippedRows && (
+                  <div
+                    role="alert"
+                    data-preflight-skipped-rows
+                    className="rounded-md bg-warning-soft p-3 text-sm font-medium text-warning tabular-nums"
+                  >
+                    Cảnh báo: có {COUNT.format(preflight.bridge.summary.totalSkippedRows)} dòng không đọc được ngày hoặc
+                    số tiền hợp lệ nên không thể tải lên trực tiếp. Hãy tải bản sao CSV về kiểm tra hoặc xuất file
+                    CSV/Excel gốc từ ngân hàng.
+                  </div>
+                )}
+
+                {pdfMissingPeriod && (
+                  <div
+                    role="alert"
+                    data-preflight-missing-period
+                    className="rounded-md bg-warning-soft p-3 text-sm font-medium text-warning"
+                  >
+                    Cảnh báo: tệp PDF chưa ghi rõ khoảng thời gian sao kê («Từ ngày … đến ngày …») nên hệ thống không
+                    thể xác nhận sao kê trọn ngày. Vui lòng xuất file CSV/Excel gốc từ ngân hàng.
+                  </div>
+                )}
+
                 {!preflight.bridge.summary.hasCompleteBalances &&
                   preflight.bridge.summary.balanceCheck.status !== "discrepancy" && (
                     <div
@@ -654,18 +710,6 @@ export function UploadForm({
                       kiểm tra hoặc xuất file CSV/Excel có cột số dư từ ngân hàng.
                     </div>
                   )}
-
-                {(preflight.bridge.summary.skippedInvalidDateCount > 0 ||
-                  preflight.bridge.summary.skippedInvalidAmountCount > 0) && (
-                  <p className="text-sm text-muted tabular-nums">
-                    Đã bỏ qua{" "}
-                    {COUNT.format(
-                      preflight.bridge.summary.skippedInvalidDateCount +
-                        preflight.bridge.summary.skippedInvalidAmountCount
-                    )}{" "}
-                    dòng không có ngày hoặc số tiền giao dịch hợp lệ.
-                  </p>
-                )}
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   <button

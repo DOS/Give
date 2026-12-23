@@ -312,13 +312,16 @@ describe("UploadForm auto-detect dropzone & inline preflight preview (DOS/Give#7
     expect(submitBtn.disabled).toBe(false)
   })
 
-  it("parses mobile-bank PDF locally, warns on bank mismatch, and submits converted RFC-4180 CSV File (DOS/Give#1173)", async () => {
+  it("parses mobile-bank PDF locally, blocks on bank mismatch, and submits converted RFC-4180 CSV File (DOS/Give#1173)", async () => {
     extractPdfMock.mockResolvedValueOnce({
       grid: [
         ["NGÂN HÀNG TMCP KỸ THƯƠNG VIỆT NAM - TECHCOMBANK"],
+        ["Từ ngày 15/11/2026 đến ngày 16/11/2026"],
+        ["Số dư đầu kỳ:", "1,000,000"],
         ["Ngày giao dịch", "Số tham chiếu", "Diễn giải", "Phát sinh nợ", "Phát sinh có", "Số dư"],
         ["15/11/2026 08:15:00", "FT26319001", "Ung ho mua lu GV234567Q", "", "500,000", "1,500,000"],
         ["16/11/2026 09:00:00", "FT26320002", "Giai ngan mua gao", "200,000", "", "1,300,000"],
+        ["Số dư cuối kỳ:", "1,300,000"],
       ],
       truncatedByParser: false,
       pdfMeta: { totalPages: 1, processedPages: 1, truncatedByPages: false },
@@ -367,17 +370,24 @@ describe("UploadForm auto-detect dropzone & inline preflight preview (DOS/Give#7
     expect(preview.querySelector("[data-preflight-pdf-badge]")?.textContent).toContain("Chuyển sang CSV cục bộ")
     expect(preview.querySelector("[data-download-bridge-csv]")).not.toBeNull()
 
-    // Bank mismatch warning appears while Vietcombank is selected and clears when switched to Techcombank.
+    // Bank mismatch warning appears AND blocks submit while Vietcombank is selected.
     const mismatchBanner = preview.querySelector("[data-preflight-bank-mismatch]")
     expect(mismatchBanner).not.toBeNull()
     expect(mismatchBanner?.textContent).toContain("Techcombank")
     expect(mismatchBanner?.textContent).toContain("Vietcombank")
+    expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true)
 
+    // Switching to Techcombank clears mismatch and enables submit.
     const accountSelect = container.querySelector<HTMLSelectElement>("select#account_id")!
     setSelectValue(accountSelect, TCB_ACCOUNT.id)
     expect(container.querySelector("[data-preflight-bank-mismatch]")).toBeNull()
+    expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false)
 
-    // 1-click submit attaches the generated .csv File and universal-vn parser.
+    // Even if manual override is opened, PDF-bridged CSV forces parser="universal-vn".
+    act(() => {
+      container.querySelector<HTMLButtonElement>("[data-parser-override-toggle]")?.click()
+    })
+
     const formEl = container.querySelector<HTMLFormElement>("form")!
     act(() => {
       formEl.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
@@ -390,6 +400,46 @@ describe("UploadForm auto-detect dropzone & inline preflight preview (DOS/Give#7
     expect(uploaded).toBeInstanceOf(File)
     expect(uploaded?.name).toBe("techcombank-t11-chuyen-doi.csv")
     expect(uploaded?.type).toContain("text/csv")
+  })
+
+  it("blocks submission and warns loudly when a PDF is truncated or missing its stated period", async () => {
+    extractPdfMock.mockResolvedValueOnce({
+      grid: [
+        ["NGÂN HÀNG TMCP KỸ THƯƠNG VIỆT NAM - TECHCOMBANK"],
+        ["Ngày giao dịch", "Số tham chiếu", "Diễn giải", "Phát sinh nợ", "Phát sinh có", "Số dư"],
+        ["15/11/2026 08:15:00", "FT26319001", "Ung ho", "", "500,000", "1,500,000"],
+        ["16/11/2026 09:00:00", "FT26320002", "Giai ngan", "200,000", "", "1,300,000"],
+      ],
+      truncatedByParser: true,
+      pdfMeta: { totalPages: 200, processedPages: 150, truncatedByPages: true },
+    })
+
+    act(() => {
+      root.render(
+        createElement(UploadForm, {
+          action: async () => null,
+          accounts: [TCB_ACCOUNT],
+          maxBytes: 4 * 1024 * 1024,
+        })
+      )
+    })
+
+    const dropzone = container.querySelector<HTMLElement>("[data-dropzone]")!
+    const pdfFile = new File(["%PDF-1.4 big"], "tcb-big.pdf", { type: "application/pdf" })
+
+    act(() => {
+      const dropEvent = new Event("drop", { bubbles: true, cancelable: true }) as Event & {
+        dataTransfer: { files: File[] }
+      }
+      dropEvent.dataTransfer = { files: [pdfFile] }
+      dropzone.dispatchEvent(dropEvent)
+    })
+
+    await flushAsync()
+
+    expect(container.querySelector("[data-preflight-truncated]")).not.toBeNull()
+    expect(container.querySelector("[data-preflight-missing-period]")).not.toBeNull()
+    expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true)
   })
 
   it("shows the automatic-notification pairing hint and InfoTip only when a tingee account is selected (DOS/Give#57, #1050)", () => {
