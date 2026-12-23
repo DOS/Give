@@ -281,7 +281,15 @@ function PrintSafeDetails({
         "print:[&::details-content]:block print:[&::details-content]:opacity-100 print:[&::details-content]:[block-size:auto] print:[&::details-content]:[content-visibility:visible]"
       )}
     >
-      <summary className={cn("cursor-pointer font-medium", FOCUS_RING_PILL, summaryClassName)}>{summary}</summary>
+      <summary
+        className={cn(
+          "flex cursor-pointer list-none items-center font-medium [&::-webkit-details-marker]:hidden",
+          FOCUS_RING_PILL,
+          summaryClassName
+        )}
+      >
+        {summary}
+      </summary>
       <div className="mt-2 space-y-2 text-muted">{children}</div>
     </details>
   )
@@ -1365,7 +1373,7 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                             <details data-demo-stmt-details={row.refCode} className="mt-1.5 text-sm">
                               <summary
                                 className={cn(
-                                  "inline-flex min-h-8 cursor-pointer items-center rounded text-sm font-medium text-muted hover:text-fg",
+                                  "inline-flex min-h-8 cursor-pointer list-none items-center rounded text-sm font-medium text-muted hover:text-fg [&::-webkit-details-marker]:hidden",
                                   FOCUS_RING_PILL
                                 )}
                               >

@@ -370,7 +370,7 @@ export function filterDemoStatementRows(
   query: string
 ): DemoStatementRow[] {
   const normalizedQuery = normalizeVietnameseSearch(query)
-  const isAmountLikeQuery = /^[\d.,\s₫]+$/.test(normalizedQuery)
+  const isAmountLikeQuery = /^\d[\d.,\s]*(?:₫|d|vnd)?$/.test(normalizedQuery)
   const queryDigits = isAmountLikeQuery ? normalizedQuery.replace(/\D/g, "") : ""
 
   return rows.filter((row) => {
