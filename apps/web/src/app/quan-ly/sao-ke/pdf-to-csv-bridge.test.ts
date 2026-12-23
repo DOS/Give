@@ -1,0 +1,313 @@
+import { describe, expect, it } from "vitest"
+
+import { analyzeStatementGrid } from "@/lib/statement-checker"
+import { universalVnParser } from "@/server/statement-parsers/universal-vn"
+
+import {
+  buildBridgeCsvFileName,
+  buildPdfToCsvBridgeResult,
+  createBridgeCsvFile,
+  evaluateBankMismatch,
+  formatBridgeNumericCell,
+  formatBridgeTextCell,
+  normalizeStatementDateForCsv,
+  PDF_BRIDGE_CSV_HEADERS,
+  toExactBigIntVnd,
+  verifyBigIntRunningBalance,
+  type PdfBridgeRowInput,
+} from "./pdf-to-csv-bridge"
+
+const BASE_LAYOUT = {
+  bankId: "tcb",
+  bankName: "Techcombank",
+  bankBin: "970407",
+  detectionMethod: "dedicated" as const,
+  confidence: "high" as const,
+  headerRowIndex: 0,
+  columns: {
+    date: 0,
+    ref: 1,
+    description: 2,
+    debit: 3,
+    credit: 4,
+    amount: null,
+    balance: 5,
+    counterpartyAccount: 6,
+    counterpartyName: 7,
+  },
+  headers: [...PDF_BRIDGE_CSV_HEADERS],
+}
+
+const BASE_SUMMARY = {
+  totalRows: 0,
+  matchedGvCount: 0,
+  unmatchedInboundCount: 0,
+  outboundCount: 0,
+  totalInboundVnd: 0,
+  matchedGvVnd: 0,
+  unmatchedInboundVnd: 0,
+  totalOutboundVnd: 0,
+  balanceStatus: "continuous" as const,
+  balanceOrder: "oldest_first" as const,
+  balanceCheckedTransitions: 0,
+  balanceDiscrepancies: [],
+  piiRedactedRowsCount: 0,
+  piiRedactedItemsCount: 0,
+  skippedInvalidRows: 0,
+  truncated: false,
+}
+
+describe("normalizeStatementDateForCsv", () => {
+  it("normalizes Vietnamese day-first, ISO, multiline, and time-first dates cleanly", () => {
+    expect(normalizeStatementDateForCsv("15/11/2026")).toBe("2026-11-15")
+    expect(normalizeStatementDateForCsv("15/11/2026 08:30:15")).toBe("2026-11-15 08:30:15")
+    expect(normalizeStatementDateForCsv("15/11/2026\n08:30")).toBe("2026-11-15 08:30:00")
+    expect(normalizeStatementDateForCsv("08:30:15 15/11/2026")).toBe("2026-11-15 08:30:15")
+    expect(normalizeStatementDateForCsv("15-11-26, 9:05")).toBe("2026-11-15 09:05:00")
+    expect(normalizeStatementDateForCsv("15.11.2026")).toBe("2026-11-15")
+    expect(normalizeStatementDateForCsv("2026-11-15T14:22:09+07:00")).toBe("2026-11-15 14:22:09")
+  })
+
+  it("rejects empty placeholders and invalid calendar dates", () => {
+    expect(normalizeStatementDateForCsv("")).toBeNull()
+    expect(normalizeStatementDateForCsv("—")).toBeNull()
+    expect(normalizeStatementDateForCsv("31/02/2026")).toBeNull()
+    expect(normalizeStatementDateForCsv("15/13/2026")).toBeNull()
+    expect(normalizeStatementDateForCsv("15/11/2026 25:00:00")).toBeNull()
+  })
+})
+
+describe("toExactBigIntVnd & numeric/text cell formatting", () => {
+  it("accepts exact BigInt and safe integers, rejecting floats and unsafe numbers", () => {
+    expect(toExactBigIntVnd(500_000)).toBe(500_000n)
+    expect(toExactBigIntVnd(9_007_199_254_740_993n)).toBe(9_007_199_254_740_993n)
+    expect(toExactBigIntVnd(12.34)).toBeNull()
+    expect(toExactBigIntVnd(Number.MAX_SAFE_INTEGER + 1)).toBeNull()
+    expect(toExactBigIntVnd(Number.NaN)).toBeNull()
+    expect(toExactBigIntVnd(null)).toBeNull()
+  })
+
+  it("neutralizes spreadsheet formula injection (=, +, -, @, \\t, \\r) and applies RFC-4180 quoting", () => {
+    expect(formatBridgeTextCell("=SUM(A1:A2)")).toBe("'=SUM(A1:A2)")
+    expect(formatBridgeTextCell("+CMD|' /C calc'!A0")).toBe("'+CMD|' /C calc'!A0")
+    expect(formatBridgeTextCell("-100+200")).toBe("'-100+200")
+    expect(formatBridgeTextCell("@IMPORTXML(A1)")).toBe("'@IMPORTXML(A1)")
+    expect(formatBridgeTextCell('\t=HYPERLINK("https://evil")')).toBe('"\' =HYPERLINK(""https://evil"")"')
+    expect(formatBridgeTextCell("\r=1+1")).toBe("' =1+1")
+    expect(formatBridgeTextCell("   =2+2")).toBe("'   =2+2")
+    expect(formatBridgeTextCell('Ung ho, "chien dich" mua lu\nGV2345678')).toBe(
+      '"Ung ho, ""chien dich"" mua lu GV2345678"'
+    )
+  })
+
+  it("formats BigInt amounts and negative overdraft balances without formula-quote corruption", () => {
+    expect(formatBridgeNumericCell(1_500_000n)).toBe("1500000")
+    expect(formatBridgeNumericCell(-250_000n)).toBe("-250000")
+    expect(formatBridgeNumericCell(9_007_199_254_740_993n)).toBe("9007199254740993")
+    expect(formatBridgeNumericCell(null)).toBe("")
+  })
+})
+
+describe("evaluateBankMismatch & verifyBigIntRunningBalance", () => {
+  it("warns in plain Vietnamese when detected PDF bank mismatches selected receiving account", () => {
+    const mismatch = evaluateBankMismatch({
+      detectedBankBin: "970407",
+      detectedBankName: "Techcombank",
+      selectedAccountBankBin: "970436",
+    })
+    expect(mismatch).not.toBeNull()
+    expect(mismatch?.detectedBankName).toBe("Techcombank")
+    expect(mismatch?.expectedBankName).toBe("Vietcombank")
+    expect(mismatch?.message).toContain("Techcombank")
+    expect(mismatch?.message).toContain("Vietcombank")
+    expect(mismatch?.message).not.toMatch(/\b(NAPAS|Tingee|DOSafe)\b/i)
+
+    expect(
+      evaluateBankMismatch({
+        detectedBankBin: "970407",
+        detectedBankName: "Techcombank",
+        selectedAccountBankBin: "970407",
+      })
+    ).toBeNull()
+
+    expect(
+      evaluateBankMismatch({
+        detectedBankBin: null,
+        detectedBankName: "Chuẩn chung",
+        selectedAccountBankBin: "970436",
+      })
+    ).toBeNull()
+  })
+
+  it("verifies exact BigInt running-balance continuity beyond MAX_SAFE_INTEGER and detects breaks", () => {
+    const hugeBase = 9_007_199_254_740_993n // > Number.MAX_SAFE_INTEGER
+    const continuous = verifyBigIntRunningBalance(
+      [
+        { rowNumber: 1, direction: "in", amount: 500_000n, balance: hugeBase },
+        { rowNumber: 2, direction: "in", amount: 1_000_000n, balance: hugeBase + 1_000_000n },
+        { rowNumber: 3, direction: "out", amount: 250_000n, balance: hugeBase + 750_000n },
+      ],
+      true
+    )
+    expect(continuous.status).toBe("continuous")
+    expect(continuous.order).toBe("oldest_first")
+    expect(continuous.checkedTransitions).toBe(2)
+    expect(continuous.discrepancies).toHaveLength(0)
+
+    const broken = verifyBigIntRunningBalance(
+      [
+        { rowNumber: 1, direction: "in", amount: 500_000n, balance: 1_500_000n },
+        { rowNumber: 2, direction: "in", amount: 200_000n, balance: 1_700_000n },
+        { rowNumber: 3, direction: "out", amount: 100_000n, balance: 1_999_999n },
+      ],
+      true
+    )
+    expect(broken.status).toBe("discrepancy")
+    expect(broken.discrepancies).toHaveLength(1)
+    expect(broken.discrepancies[0]).toEqual({
+      rowNumber: 3,
+      expectedVnd: 1_600_000n,
+      actualVnd: 1_999_999n,
+      deltaVnd: 399_999n,
+    })
+  })
+})
+
+describe("buildPdfToCsvBridgeResult & universal-vn round-trip", () => {
+  it("generates strict RFC-4180 CSV that round-trips cleanly through universalVnParser with exact BigInt values", async () => {
+    const rows: PdfBridgeRowInput[] = [
+      {
+        rowNumber: 1,
+        dateText: "15/11/2026 08:15:00",
+        direction: "in",
+        amountVnd: 500_000n,
+        balanceVnd: 1_500_000n,
+        refNo: "FT263190001",
+        rawDescription: "=Ung ho mua lu, GV234567Q",
+        counterpartyName: "NGUYEN VAN A",
+        counterpartyAccountRaw: "19001234567890",
+        primaryGvCode: "GV234567Q",
+        matchStatus: "matched_gv",
+      },
+      {
+        rowNumber: 2,
+        dateText: "15/11/2026\n09:30:00",
+        direction: "in",
+        amountVnd: 250_000n,
+        balanceVnd: 1_750_000n,
+        refNo: "FT263190002",
+        rawDescription: '+Chuyen tien tu thien "dot 1"',
+        counterpartyName: "TRAN THI B",
+        counterpartyAccountRaw: "0123456789",
+        primaryGvCode: null,
+        matchStatus: "unmatched_in",
+      },
+      {
+        rowNumber: 3,
+        dateText: "16/11/2026 14:00:00",
+        direction: "out",
+        amountVnd: 2_000_000n,
+        balanceVnd: -250_000n,
+        refNo: "FT263200003",
+        rawDescription: "Giai ngan mua nhu yeu pham",
+        counterpartyName: "CUA HANG GAO",
+        counterpartyAccountRaw: null,
+        primaryGvCode: null,
+        matchStatus: "outbound",
+      },
+    ]
+
+    const bridge = buildPdfToCsvBridgeResult(
+      {
+        layout: BASE_LAYOUT,
+        summary: { ...BASE_SUMMARY, totalRows: 3, matchedGvCount: 1 },
+        rows,
+        pdfMeta: { totalPages: 2, processedPages: 2, truncatedByPages: false },
+      },
+      {
+        selectedAccountBankBin: "970407",
+        originalFileName: "Sao kê Techcombank T11.pdf",
+      }
+    )
+
+    expect(bridge.csv.startsWith("\uFEFF")).toBe(true)
+    expect(bridge.csvFileName).toBe("sao-ke-techcombank-t11-chuyen-doi.csv")
+    expect(bridge.summary.detectedBankName).toBe("Techcombank")
+    expect(bridge.summary.bankMismatch).toBeNull()
+    expect(bridge.summary.rowCount).toBe(3)
+    expect(bridge.summary.matchedGvCount).toBe(1)
+    expect(bridge.summary.totalInboundVnd).toBe(750_000n)
+    expect(bridge.summary.totalOutboundVnd).toBe(2_000_000n)
+    expect(bridge.summary.balanceCheck.status).toBe("continuous")
+    expect(bridge.summary.hasCompleteBalances).toBe(true)
+
+    // Verify formula neutralization in raw CSV output
+    expect(bridge.csv).toContain('"\'=Ung ho mua lu, GV234567Q"')
+    expect(bridge.csv).toContain('"\'+Chuyen tien tu thien ""dot 1"""')
+
+    // Round-trip directly through Give's production universal-vn server parser!
+    const csvBytes = new TextEncoder().encode(bridge.csv)
+    const parsed = await universalVnParser.parse(csvBytes, { bankBin: "970407" })
+
+    expect(parsed.rows).toHaveLength(3)
+    expect(parsed.rows[0]?.direction).toBe("in")
+    expect(parsed.rows[0]?.amount).toBe(500_000n)
+    expect(parsed.rows[0]?.balanceAfter).toBe(1_500_000n)
+    expect(parsed.rows[0]?.description).toContain("GV234567Q")
+
+    expect(parsed.rows[1]?.direction).toBe("in")
+    expect(parsed.rows[1]?.amount).toBe(250_000n)
+    expect(parsed.rows[1]?.balanceAfter).toBe(1_750_000n)
+
+    expect(parsed.rows[2]?.direction).toBe("out")
+    expect(parsed.rows[2]?.amount).toBe(2_000_000n)
+    expect(parsed.rows[2]?.balanceAfter).toBe(-250_000n)
+
+    const file = createBridgeCsvFile(bridge)
+    expect(file).toBeInstanceOf(File)
+    expect(file.name).toBe("sao-ke-techcombank-t11-chuyen-doi.csv")
+    expect(file.type).toBe("text/csv;charset=utf-8")
+    expect(file.size).toBe(bridge.csvByteLength)
+  })
+
+  it("round-trips newest-first mobile PDF statements cleanly through analyzeStatementGrid -> bridge -> universalVnParser", async () => {
+    const grid = [
+      ["NGÂN HÀNG TMCP CÔNG THƯƠNG VIỆT NAM - VIETINBANK"],
+      ["Ngày giao dịch", "Số tham chiếu", "Diễn giải", "Phát sinh nợ", "Phát sinh có", "Số dư"],
+      ["17/11/2026 10:00:00", "REF3", "Giai ngan", "100,000", "", "1,400,000"],
+      ["16/11/2026 09:00:00", "REF2", "Ung ho dot 2", "", "500,000", "1,500,000"],
+      ["15/11/2026 08:00:00", "REF1", "Ung ho dot 1", "", "1,000,000", "1,000,000"],
+    ]
+
+    const checked = analyzeStatementGrid(grid, {
+      sourceKind: "local_file",
+      sourceLabel: "vietinbank-mobile.pdf",
+      fileName: "vietinbank-mobile.pdf",
+    })
+
+    const bridge = buildPdfToCsvBridgeResult(checked, {
+      selectedAccountBankBin: "970415",
+      originalFileName: "vietinbank-mobile.pdf",
+    })
+
+    expect(bridge.summary.detectedBankBin).toBe("970415")
+    expect(bridge.summary.bankMismatch).toBeNull()
+    expect(bridge.summary.balanceCheck.status).toBe("continuous")
+    expect(bridge.summary.balanceCheck.order).toBe("newest_first")
+
+    const parsed = await universalVnParser.parse(new TextEncoder().encode(bridge.csv), { bankBin: "970415" })
+    // universal-vn normalizes rows to oldest-first chronological order
+    expect(parsed.rows).toHaveLength(3)
+    expect(parsed.rows[0]?.amount).toBe(1_000_000n)
+    expect(parsed.rows[0]?.balanceAfter).toBe(1_000_000n)
+    expect(parsed.rows[1]?.amount).toBe(500_000n)
+    expect(parsed.rows[1]?.balanceAfter).toBe(1_500_000n)
+    expect(parsed.rows[2]?.amount).toBe(100_000n)
+    expect(parsed.rows[2]?.balanceAfter).toBe(1_400_000n)
+  })
+
+  it("produces fallback filename when original filename is empty", () => {
+    expect(buildBridgeCsvFileName("")).toBe("sao-ke-pdf-chuyen-doi.csv")
+    expect(buildBridgeCsvFileName(null)).toBe("sao-ke-pdf-chuyen-doi.csv")
+  })
+})
