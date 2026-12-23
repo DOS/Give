@@ -62,10 +62,12 @@ describe("OrganizerEmbedDisclosure (DOS/Give#418)", () => {
       handle: "quy-ban-may",
       displayName: 'Quỹ "Bản Mây" & <Trẻ Em>',
       origin: "https://give.vn",
+      name: "organizer-utility-tools",
     })
 
     const details = container.querySelector<HTMLDetailsElement>("details[data-organizer-embed-disclosure]")!
     expect(details).not.toBeNull()
+    expect(details.getAttribute("name")).toBe("organizer-utility-tools")
     const summary = details.querySelector("summary")!
     expect(summary.textContent).toContain("Nhúng huy hiệu minh bạch")
     // Live preview iframe stays lazy until disclosure is opened (DOS/Give#903).

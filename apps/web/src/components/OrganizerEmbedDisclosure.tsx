@@ -4,7 +4,7 @@ import clsx from "clsx"
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 
 import { buttonClass } from "@/components/ui/Button"
-import { CheckIcon, CodeIcon } from "@/components/ui/icons"
+import { CheckIcon, ChevronDownIcon, CodeIcon } from "@/components/ui/icons"
 import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
 import {
   buildOrganizerEmbedIframeCode,
@@ -30,11 +30,13 @@ export function OrganizerEmbedDisclosure({
   handle,
   displayName,
   origin: configuredOrigin,
+  name,
   className,
 }: {
   handle: string
   displayName: string
   origin?: string
+  name?: string
   className?: string
 }) {
   const [isOpen, setIsOpen] = useState(false)
@@ -108,6 +110,7 @@ export function OrganizerEmbedDisclosure({
   return (
     <details
       ref={detailsRef}
+      name={name}
       data-organizer-embed-disclosure
       className={clsx("group min-w-0", className)}
       onToggle={(event) => setIsOpen(event.currentTarget.open)}
@@ -119,8 +122,13 @@ export function OrganizerEmbedDisclosure({
           className: "min-h-11 cursor-pointer list-none sm:min-h-9 [&::-webkit-details-marker]:hidden",
         })}
       >
-        <CodeIcon />
-        Nhúng huy hiệu minh bạch
+        <CodeIcon aria-hidden />
+        <span>Nhúng huy hiệu minh bạch</span>
+        <ChevronDownIcon
+          width={16}
+          height={16}
+          className="shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+        />
       </summary>
       <div className="mt-4 max-w-[640px] space-y-4 card p-4 sm:p-6">
         <p className="max-w-[68ch] text-sm text-muted">
