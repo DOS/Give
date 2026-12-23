@@ -149,7 +149,7 @@ export function DemoStoryPanel({ isBack, sections, onOpenSimulator }: DemoStoryP
                   data-demo-story-simulator-cta
                   onClick={onOpenSimulator}
                 >
-                  {isBack ? "Chọn gói quà tri ân" : "Thử đối ứng 1:1 & VietQR"}
+                  {isBack ? "Chọn gói quà tri ân" : "Ủng hộ thử & VietQR"}
                 </Button>
               </div>
             )}
@@ -211,17 +211,16 @@ export function DemoStoryPanel({ isBack, sections, onOpenSimulator }: DemoStoryP
                   />
                   <span>
                     {isBack
-                      ? "Muốn xem quyền lợi từng gói quà tri ân và mô phỏng đối soát?"
-                      : "Muốn thử mô phỏng đối soát & tài trợ đối ứng 1:1 ngay?"}
+                      ? "Xem quyền lợi từng gói quà & ủng hộ thử?"
+                      : "Thử ủng hộ mô phỏng & doanh nghiệp tặng thêm?"}
                   </span>
                 </p>
                 <p className="max-w-[68ch] text-sm text-muted">
-                  Trải nghiệm toàn bộ luồng chuyển khoản minh họa, mã QR không quét thanh toán và sổ cái tức thì chỉ với
-                  1 cú bấm.
+                  Xem luồng chuyển khoản minh họa và cập nhật thu chi tức thì chỉ với 1 cú bấm.
                 </p>
               </div>
               <Button type="button" variant="primary" size="md" onClick={onOpenSimulator}>
-                {isBack ? "Mở gói quà & mô phỏng" : "Mở mô phỏng 1:1 & VietQR"}
+                {isBack ? "Xem gói quà & ủng hộ thử" : "Mở ủng hộ thử"}
               </Button>
             </div>
           )}

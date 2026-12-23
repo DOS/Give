@@ -5,6 +5,7 @@ import { notFound } from "next/navigation"
 import { cache } from "react"
 
 import { formatLatestPublicAccountTarget, maskDecree13Text } from "@/components/campaign/PrintVerificationHeader"
+import { CsrEmbedCopyPanel } from "@/components/partners/CsrEmbedCopyPanel"
 import { VerificationQrCard } from "@/components/report/VerificationQrCard"
 import { Badge } from "@/components/ui/Badge"
 import { CheckBadgeIcon, ShieldIcon } from "@/components/ui/icons"
@@ -1038,6 +1039,14 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
             subtitle: "Quét để kiểm tra trạng thái mới nhất của chứng nhận này",
             ariaLabel: `Mã QR mở chứng nhận tài trợ đối ứng trực tuyến trên Give.vn cho chiến dịch ${safeTitle}`,
           }}
+        />
+
+        {/* Screen-only live CSR 1:1 embed preview & 1-tap copy panel (hidden in A4 print) */}
+        <CsrEmbedCopyPanel
+          slug={campaign.slug}
+          campaignTitle={safeTitle}
+          serverOrigin={configuredServerOrigin}
+          fallbackOrigin={canonicalOrigin}
         />
 
         {/* Print-only A4 archiving & signature block */}

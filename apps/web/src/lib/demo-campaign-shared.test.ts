@@ -4,6 +4,8 @@ import { dirname, relative, resolve } from "node:path"
 import ts from "typescript"
 import { describe, expect, it } from "vitest"
 
+import { DEMO_STATEMENT_FILTERS, filterDemoStatementRows, type DemoStatementRow } from "./demo-campaign-shared"
+
 const WEB_SRC_DIR = resolve(__dirname, "..")
 const DATASET_MODULE_PATH = resolve(__dirname, "demo-campaign.ts")
 const SHARED_MODULE_PATH = resolve(__dirname, "demo-campaign-shared.ts")
@@ -189,5 +191,69 @@ describe("demo-campaign client bundle isolation (DOS/Give#1168)", () => {
     const showcaseSource = readFileSync(resolve(WEB_SRC_DIR, "app/trai-nghiem/DemoShowcase.tsx"), "utf8")
     expect(showcaseSource).toContain('from "@/lib/demo-campaign-shared"')
     expect(showcaseSource).not.toContain("= DEMO_CAMPAIGN")
+  })
+
+  it("exposes plain-Vietnamese statement filter labels and matches amount queries (DOS/Give#1183)", () => {
+    expect(DEMO_STATEMENT_FILTERS.map((f) => f.label)).toEqual([
+      "Tất cả",
+      "Tiền ủng hộ",
+      "Doanh nghiệp tặng thêm",
+      "Đã chi",
+      "Chờ xác nhận",
+    ])
+
+    const sampleRows: DemoStatementRow[] = [
+      {
+        id: "r1",
+        refCode: "GV-DEMO-001",
+        bookedAt: "2026-03-10T08:00:00Z",
+        direction: "in",
+        category: "community_in",
+        reconciliationStatus: "reconciled",
+        amountVnd: 500_000,
+        counterpartyLabel: "Nguyễn Minh Anh",
+        memo: "GV-DEMO-001 UNG HO",
+        milestoneId: null,
+        voucherCode: null,
+        auditNote: "Đã khớp mã",
+      },
+      {
+        id: "r2",
+        refCode: "GV-DEMO-002",
+        bookedAt: "2026-03-10T09:00:00Z",
+        direction: "in",
+        category: "community_in",
+        reconciliationStatus: "reconciled",
+        amountVnd: 5_000_000,
+        counterpartyLabel: "Trần Quốc Bảo",
+        memo: "GV-DEMO-002 UNG HO",
+        milestoneId: null,
+        voucherCode: null,
+        auditNote: "Đã khớp mã",
+      },
+      {
+        id: "r3",
+        refCode: "GV-DEMO-003",
+        bookedAt: "2026-03-10T10:00:00Z",
+        direction: "in",
+        category: "sponsor_match",
+        reconciliationStatus: "reconciled",
+        amountVnd: 50_000_000,
+        counterpartyLabel: "Công ty Mẫu",
+        memo: "GV-DEMO-003 DOI UNG",
+        milestoneId: null,
+        voucherCode: null,
+        auditNote: "Đã khớp mã",
+      },
+    ]
+
+    expect(filterDemoStatementRows(sampleRows, "all", "500000").map((r) => r.id)).toEqual(["r1"])
+    expect(filterDemoStatementRows(sampleRows, "all", "500.000").map((r) => r.id)).toEqual(["r1"])
+    expect(filterDemoStatementRows(sampleRows, "all", "500.000 ₫").map((r) => r.id)).toEqual(["r1"])
+    expect(filterDemoStatementRows(sampleRows, "all", "500.000đ").map((r) => r.id)).toEqual(["r1"])
+    expect(filterDemoStatementRows(sampleRows, "all", "500.000 d").map((r) => r.id)).toEqual(["r1"])
+    expect(filterDemoStatementRows(sampleRows, "all", "500000 VND").map((r) => r.id)).toEqual(["r1"])
+    expect(filterDemoStatementRows(sampleRows, "all", "002").map((r) => r.id)).toEqual(["r2"])
+    expect(filterDemoStatementRows(sampleRows, "all", "999999")).toHaveLength(0)
   })
 })

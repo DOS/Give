@@ -1,9 +1,9 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import dynamic from "next/dynamic"
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { ActionForm, SubmitButton } from "@/components/forms"
-import { Markdown } from "@/components/Markdown"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
@@ -21,6 +21,54 @@ import {
 } from "@/lib/transparency"
 
 import { LazyClosingImpactAssistant } from "./LazyOrganizerCoaches"
+
+const LazyMarkdown = dynamic(() => import("@/components/Markdown").then((mod) => mod.Markdown), {
+  ssr: false,
+  loading: () => (
+    <p data-markdown-loading className="text-sm text-muted">
+      Đang tải bản xem trước…
+    </p>
+  ),
+})
+
+type LoadableWithPreload = {
+  preload?: () => Promise<unknown>
+  render?: { preload?: () => Promise<unknown> }
+}
+
+export function preloadImpactMarkdown(): Promise<unknown> {
+  if (typeof window === "undefined") return Promise.resolve()
+  const target = LazyMarkdown as unknown as LoadableWithPreload | null | undefined
+  const loadablePreload = Promise.resolve().then(() => {
+    if (typeof target?.preload === "function") return target.preload()
+    if (typeof target?.render?.preload === "function") return target.render.preload()
+    return undefined
+  })
+  return Promise.all([import("@/components/Markdown").catch(() => {}), loadablePreload.catch(() => {})])
+}
+
+export class ImpactMarkdownErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  override state = { hasError: false }
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true }
+  }
+
+  override render() {
+    if (this.state.hasError) {
+      return (
+        <div
+          role="alert"
+          data-impact-markdown-error
+          className="rounded-md border border-border bg-surface p-3 text-sm text-muted"
+        >
+          Không thể tải bản xem trước Markdown — hãy tải lại trang.
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
 
 type SaveImpactReportAction = (state: ActionResult, formData: FormData) => Promise<ActionResult>
 
@@ -171,7 +219,9 @@ export function ImpactReportSection({
                 </dl>
               )}
               <div className="max-w-[68ch]">
-                <Markdown>{report.summary}</Markdown>
+                <ImpactMarkdownErrorBoundary>
+                  <LazyMarkdown>{report.summary}</LazyMarkdown>
+                </ImpactMarkdownErrorBoundary>
               </div>
             </div>
           )}
@@ -209,6 +259,8 @@ export function ImpactReportSection({
                 )}
                 <button
                   type="button"
+                  onMouseEnter={() => void preloadImpactMarkdown()}
+                  onFocus={() => void preloadImpactMarkdown()}
                   onClick={() => setPreviewMode((v) => !v)}
                   className="text-sm font-medium text-primary hover:underline"
                 >
@@ -221,7 +273,9 @@ export function ImpactReportSection({
                   <input type="hidden" name="summary" value={summary} />
                   <div className="mt-2 min-h-40 rounded-md bg-surface p-4">
                     {summary.trim() ? (
-                      <Markdown>{summary}</Markdown>
+                      <ImpactMarkdownErrorBoundary>
+                        <LazyMarkdown>{summary}</LazyMarkdown>
+                      </ImpactMarkdownErrorBoundary>
                     ) : (
                       <p className="text-sm text-muted">Chưa có nội dung để xem trước.</p>
                     )}

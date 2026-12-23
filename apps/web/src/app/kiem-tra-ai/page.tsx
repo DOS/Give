@@ -85,8 +85,35 @@ const IMAGE_PRIVACY_FAQ: AiCheckerFaqItem = {
 
 const PAGE_FAQS: readonly AiCheckerFaqItem[] = [...AI_CHECKER_FAQS, IMAGE_PRIVACY_FAQ]
 
+const MAX_PREFILL_QUERY_CHARS = 500
+
+function sanitizePrefillQuery(raw: string | string[] | undefined): string {
+  const candidate = Array.isArray(raw) ? raw[0] : raw
+  if (typeof candidate !== "string") return ""
+  let cleaned = ""
+  for (let i = 0; i < candidate.length; i += 1) {
+    const code = candidate.charCodeAt(i)
+    if (code === 0x0d) continue
+    if (code === 0x0a || code === 0x09) {
+      cleaned += " "
+      continue
+    }
+    if (code <= 0x1f || code === 0x7f) continue
+    cleaned += candidate[i]
+  }
+  const sliced = cleaned.replace(/\s+/g, " ").trim().slice(0, MAX_PREFILL_QUERY_CHARS)
+  const lastCode = sliced.length > 0 ? sliced.charCodeAt(sliced.length - 1) : 0
+  const safeSliced = lastCode >= 0xd800 && lastCode <= 0xdbff ? sliced.slice(0, -1) : sliced
+  return safeSliced.trim()
+}
+
+export interface PublicAiCheckerPageProps {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
+}
+
 /**
- * Public Community Smart AI Checker (`/kiem-tra-ai`, DOS/Give#1034 — UX Wave 2C).
+ * Public Community Smart AI Checker (`/kiem-tra-ai`, DOS/Give#1034 — UX Wave 2C,
+ * DOS/Give#1172 — Give v84A `?q=` prefill & proof image forgery verification).
  *
  * Strict invariants:
  * - Server Component wrapper injects `runPublicAiCheckAction` into `AiCheckerClient`
@@ -97,7 +124,9 @@ const PAGE_FAQS: readonly AiCheckerFaqItem[] = [...AI_CHECKER_FAQS, IMAGE_PRIVAC
  * - Single `container-page`, Give semantic tokens only, zero nested `.card .card`,
  *   max 1 `.btn-primary` per visual section, sequential heading outline (`h1 -> h2 -> h3`).
  */
-export default function PublicAiCheckerPage() {
+export default async function PublicAiCheckerPage({ searchParams }: PublicAiCheckerPageProps = {}) {
+  const resolvedSearchParams = searchParams ? await searchParams : undefined
+  const initialQuery = sanitizePrefillQuery(resolvedSearchParams?.q)
   const faqJsonLd = buildFaqPageJsonLd(PAGE_FAQS)
 
   return (
@@ -121,7 +150,7 @@ export default function PublicAiCheckerPage() {
         </div>
 
         <div className="mt-6 sm:mt-8">
-          <AiCheckerClient action={runPublicAiCheckAction} />
+          <AiCheckerClient action={runPublicAiCheckAction} initialQuery={initialQuery} />
         </div>
       </section>
 

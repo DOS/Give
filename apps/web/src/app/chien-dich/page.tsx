@@ -8,7 +8,8 @@ import { SAMPLE_CARD_COVER_SIZES } from "@/components/demo/SampleProjectCover"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Dropdown } from "@/components/ui/Dropdown"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { CheckIcon, ChevronDownIcon, CloseIcon, SearchIcon } from "@/components/ui/icons"
+import { CheckIcon, ChevronDownIcon, CloseIcon, SearchIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { ScrollRow } from "@/components/ui/ScrollRow"
 import { SegmentedNav } from "@/components/ui/Tabs"
 import { TagLink } from "@/components/ui/Tag"
 import { siteOrigin } from "@/lib/auth/origin"
@@ -29,6 +30,7 @@ import {
   type Db,
   type DiscoveryFilters,
 } from "@/lib/campaigns"
+import { SPONSOR_MATCH_BATCH_MAX_IDS } from "@/lib/sponsor-matching"
 import { filterSponsorMatchCandidateIds, listPublicSponsorMatchBadges } from "@/lib/sponsor-matching.server"
 import { safeJsonLd } from "@/lib/jsonld"
 import { listMoneyTotals, raisedAmount } from "@/lib/statement"
@@ -36,7 +38,16 @@ import { dbAs, dbService } from "@/lib/supabase"
 import { isTingeeConfigured } from "@/server/channels/tingee/config"
 import { listRealtimeCampaignIds } from "@/server/channels/tingee/public-status"
 
-import { filterActiveLiveCampaigns, filterExploreSampleCampaigns } from "./explore-filters"
+import {
+  buildExploreSearchHiddenInputs,
+  EXPLORE_TRUST_FILTER_OPTIONS,
+  exploreDiscoveryHref,
+  filterActiveLiveCampaigns,
+  filterCampaignsByTrustSignals,
+  filterExploreSampleCampaigns,
+  hasActiveTrustFilter,
+  parseExploreTrustFilters,
+} from "./explore-filters"
 import { ExploreFilterSheet } from "./ExploreFilterSheet"
 
 const DISCOVERY_TITLE = "Khám phá chiến dịch"
@@ -202,7 +213,10 @@ export default async function CampaignsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  const rawFilters = parseDiscoveryFilters(await searchParams)
+  const resolvedSearchParams = await searchParams
+  const rawFilters = parseDiscoveryFilters(resolvedSearchParams)
+  const trustFilters = parseExploreTrustFilters(resolvedSearchParams)
+  const hasTrustFilter = hasActiveTrustFilter(trustFilters)
   const db = dbAs()
   // `listPublicCampaigns` fetches cumulative `LIMIT (page * PAGE_SIZE)` from row 1 (no SQL OFFSET).
   // When a full page drops newly-expired `live` rows before cron finalizes them, top up once so page N stays full.
@@ -222,13 +236,13 @@ export default async function CampaignsPage({
       filteredLive = filterActiveLiveCampaigns(rawPage.campaigns, filters.status)
     }
   }
-  const campaigns = filteredLive.campaigns.slice(0, requestedLimit)
-  const total =
+  const baseCampaigns = filteredLive.campaigns.slice(0, requestedLimit)
+  const baseTotal =
     rawPage.campaigns.length >= rawPage.total
       ? filteredLive.campaigns.length
-      : Math.max(campaigns.length, rawPage.total - filteredLive.droppedCount)
-  const nonPrelaunchIds = campaigns.filter((c) => c.status !== "approved").map((c) => c.id)
-  const sponsorMatchCandidateIds = filterSponsorMatchCandidateIds(campaigns)
+      : Math.max(baseCampaigns.length, rawPage.total - filteredLive.droppedCount)
+  const nonPrelaunchIds = baseCampaigns.filter((c) => c.status !== "approved").map((c) => c.id)
+  const sponsorMatchCandidateIds = filterSponsorMatchCandidateIds(baseCampaigns)
   const [totals, statementFreshness, realtimeCampaignIds, sponsorMatches] = await Promise.all([
     listMoneyTotals(db, nonPrelaunchIds),
     filters.sort === "recently_audited"
@@ -237,13 +251,19 @@ export default async function CampaignsPage({
     loadRealtimeCampaignIds(nonPrelaunchIds),
     listPublicSponsorMatchBadges(db, sponsorMatchCandidateIds),
   ])
+  const campaigns = filterCampaignsByTrustSignals(baseCampaigns, trustFilters, {
+    sponsorMatches,
+    realtimeCampaignIds,
+  })
+  const total = hasTrustFilter ? campaigns.length : baseTotal
   const status = DISCOVERY_STATUSES.find((s) => s.value === filters.status) ?? DISCOVERY_STATUSES[0]
   const sort = DISCOVERY_SORTS.find((s) => s.value === filters.sort) ?? DISCOVERY_SORTS[0]
-  const filtered = Boolean(category || filters.q)
+  const filtered = Boolean(category || filters.q || hasTrustFilter)
   const hasFilter = Boolean(
     filters.type ||
     category ||
     filters.q ||
+    hasTrustFilter ||
     filters.status !== DEFAULT_DISCOVERY.status ||
     isDiscoveryHighlightSort(filters.sort)
   )
@@ -254,10 +274,18 @@ export default async function CampaignsPage({
     q: filters.q,
     status: filters.status,
     sort: filters.sort,
+    match: trustFilters.match,
+    realtime: trustFilters.realtime,
   }
+  const searchHiddenInputs = buildExploreSearchHiddenInputs(keep)
   const shown = campaigns.length
-  const more = shown < total && filters.page < DISCOVERY_MAX_PAGE
-  const canShowSamples = shown === 0 && !category && !isDiscoveryHighlightSort(filters.sort)
+  const sponsorCapReached = trustFilters.match && sponsorMatchCandidateIds.length >= SPONSOR_MATCH_BATCH_MAX_IDS
+  const hasMoreBaseRows = baseCampaigns.length < baseTotal
+  const more = hasTrustFilter
+    ? hasMoreBaseRows && filters.page < DISCOVERY_MAX_PAGE && !sponsorCapReached
+    : shown < total && filters.page < DISCOVERY_MAX_PAGE
+  const hasUnscannedTrustRows = hasTrustFilter && (hasMoreBaseRows || sponsorCapReached)
+  const canShowSamples = shown === 0 && !category && !hasTrustFilter && !isDiscoveryHighlightSort(filters.sort)
   const sampleFallback = canShowSamples
     ? filterExploreSampleCampaigns({ type: filters.type, q: filters.q, status: filters.status })
     : []
@@ -323,15 +351,61 @@ export default async function CampaignsPage({
       <h1 className="text-h1-phone tracking-tight sm:text-h1">Khám phá chiến dịch</h1>
       <p className="mt-2 max-w-[68ch] text-muted">Ủng hộ một hoàn cảnh, hoặc đồng hành cùng một dự án sáng tạo.</p>
 
+      <search data-explore-search aria-label="Tìm kiếm chiến dịch" className="mt-4 sm:mt-5">
+        <form action="/chien-dich" method="get" className="flex items-center gap-2">
+          {searchHiddenInputs.map((input) => (
+            <input key={`${input.name}:${input.value}`} type="hidden" name={input.name} value={input.value} />
+          ))}
+          <label htmlFor="explore-search-q" className="sr-only">
+            Tìm kiếm chiến dịch
+          </label>
+          <div className="relative min-w-0 flex-1">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
+            <input
+              key={filters.q ?? ""}
+              id="explore-search-q"
+              name="q"
+              type="search"
+              defaultValue={filters.q ?? ""}
+              placeholder="Tìm theo tên chiến dịch, địa phương, tổ chức"
+              className={clsx("field min-h-11 pl-10 [&::-webkit-search-cancel-button]:hidden", filters.q && "pr-11")}
+              minLength={2}
+              maxLength={80}
+              enterKeyHint="search"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+            />
+            {filters.q && (
+              <Link
+                href={exploreDiscoveryHref({ ...keep, q: null })}
+                aria-label="Xoá từ khoá tìm kiếm"
+                data-explore-search-clear
+                className="absolute top-1/2 right-0 inline-flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded text-muted transition-colors duration-150 hover:text-fg focus-visible:-outline-offset-2 motion-reduce:transition-none"
+              >
+                <CloseIcon width={16} height={16} />
+              </Link>
+            )}
+          </div>
+          <button
+            type="submit"
+            className={buttonClass({ variant: "secondary", className: "min-h-11 shrink-0 px-4 text-sm" })}
+          >
+            Tìm
+          </button>
+        </form>
+      </search>
+
       <div
         data-explore-filter-bar
-        className="mt-4 flex flex-col gap-3 border-b border-border pb-4 sm:mt-6 sm:pb-6 md:flex-row md:items-center md:gap-2 lg:gap-3"
+        className="mt-4 flex flex-col gap-3 border-b border-border pb-4 sm:mt-5 sm:pb-5 md:flex-row md:items-center md:gap-2 lg:gap-3"
       >
         <SegmentedNav
           label="Loại chiến dịch"
           className="w-fit max-w-full overflow-x-auto"
           items={TYPE_TABS.map((tab) => ({
-            href: discoveryHref({ ...keep, type: tab.value, category: null }),
+            href: exploreDiscoveryHref({ ...keep, type: tab.value, category: null }),
             label: tab.label,
             current: filters.type === tab.value,
           }))}
@@ -345,6 +419,7 @@ export default async function CampaignsPage({
           </p>
           <ExploreFilterSheet
             filters={filters}
+            trustFilters={trustFilters}
             categories={visibleCategories}
             activeCategoryName={category?.name ?? null}
             statusLabel={status.label}
@@ -366,7 +441,7 @@ export default async function CampaignsPage({
                 { slug: null, name: "Mọi danh mục" },
                 ...visibleCategories.map((c) => ({ slug: c.slug as string | null, name: c.name })),
               ].map((item) => ({
-                href: discoveryHref({ ...keep, category: item.slug }),
+                href: exploreDiscoveryHref({ ...keep, category: item.slug }),
                 label: item.name,
                 current: filters.category === item.slug,
               }))}
@@ -383,7 +458,7 @@ export default async function CampaignsPage({
             <MenuLinks
               label="Trạng thái"
               items={DISCOVERY_STATUSES.map((s) => ({
-                href: discoveryHref({ ...keep, status: s.value }),
+                href: exploreDiscoveryHref({ ...keep, status: s.value }),
                 label: s.label,
                 current: s.value === filters.status,
               }))}
@@ -403,7 +478,7 @@ export default async function CampaignsPage({
               <MenuLinks
                 label="Sắp xếp"
                 items={DISCOVERY_SORTS.map((s) => ({
-                  href: discoveryHref({ ...keep, sort: s.value }),
+                  href: exploreDiscoveryHref({ ...keep, sort: s.value }),
                   label: s.label,
                   current: s.value === filters.sort,
                 }))}
@@ -412,25 +487,117 @@ export default async function CampaignsPage({
           </div>
         </div>
       </div>
+
+      {visibleCategories.length > 0 && (
+        <nav aria-label="Chọn nhanh danh mục" data-explore-category-strip className="mt-3">
+          <ScrollRow as="ul" ringRoom fadeClassName="" className="gap-2 py-1">
+            <li className="shrink-0">
+              <Link
+                href={exploreDiscoveryHref({ ...keep, category: null })}
+                aria-current={filters.category === null ? "page" : undefined}
+                className={clsx(
+                  "inline-flex min-h-11 shrink-0 items-center rounded border px-3 text-sm whitespace-nowrap transition-colors duration-150 motion-reduce:transition-none",
+                  filters.category === null
+                    ? "border-primary bg-primary-soft font-semibold text-primary"
+                    : "border-border bg-raised font-medium text-fg hover:bg-surface"
+                )}
+              >
+                Mọi danh mục
+              </Link>
+            </li>
+            {visibleCategories.map((item) => {
+              const current = filters.category === item.slug
+              return (
+                <li key={item.slug} className="shrink-0">
+                  <Link
+                    href={exploreDiscoveryHref({ ...keep, category: item.slug })}
+                    aria-current={current ? "page" : undefined}
+                    className={clsx(
+                      "inline-flex min-h-11 shrink-0 items-center rounded border px-3 text-sm whitespace-nowrap transition-colors duration-150 motion-reduce:transition-none",
+                      current
+                        ? "border-primary bg-primary-soft font-semibold text-primary"
+                        : "border-border bg-raised font-medium text-fg hover:bg-surface"
+                    )}
+                  >
+                    {item.name}
+                  </Link>
+                </li>
+              )
+            })}
+          </ScrollRow>
+        </nav>
+      )}
+
+      <div
+        data-explore-trust-filters
+        role="group"
+        aria-label="Bộ lọc tin cậy"
+        className="mt-2 flex flex-wrap items-center gap-2"
+      >
+        {EXPLORE_TRUST_FILTER_OPTIONS.map((option) => {
+          const active = trustFilters[option.key]
+          const nextTrust = { ...trustFilters, [option.key]: !active }
+          return (
+            <Link
+              key={option.key}
+              href={exploreDiscoveryHref({ ...keep, ...nextTrust })}
+              aria-current={active ? "page" : undefined}
+              data-trust-filter={option.key}
+              data-active={active ? "true" : "false"}
+              className={clsx(
+                "inline-flex min-h-11 items-center gap-1.5 rounded border px-3 text-sm transition-colors duration-150 motion-reduce:transition-none",
+                active
+                  ? "border-primary bg-primary-soft font-semibold text-primary"
+                  : "border-border bg-raised font-medium text-fg hover:bg-surface"
+              )}
+            >
+              {active ? (
+                <CheckIcon width={16} height={16} className="shrink-0" />
+              ) : option.key === "match" ? (
+                <SparkIcon width={16} height={16} className="shrink-0 text-primary" />
+              ) : (
+                <ShieldIcon width={16} height={16} className="shrink-0 text-primary" />
+              )}
+              <span>{option.label}</span>
+            </Link>
+          )
+        })}
+      </div>
+
       <p className="mt-3 hidden text-sm text-muted tabular-nums md:block lg:hidden">{countText}</p>
 
       {filtered && (
         <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted">Đang lọc:</span>
           {category && (
-            <TagLink href={discoveryHref({ ...keep, category: null })} aria-label={`Bỏ lọc danh mục ${category.name}`}>
+            <TagLink
+              href={exploreDiscoveryHref({ ...keep, category: null })}
+              aria-label={`Bỏ lọc danh mục ${category.name}`}
+            >
               {category.name}
               <CloseIcon width={16} height={16} />
             </TagLink>
           )}
           {filters.q && (
-            <TagLink href={discoveryHref({ ...keep, q: null })} aria-label={`Bỏ tìm “${filters.q}”`}>
+            <TagLink href={exploreDiscoveryHref({ ...keep, q: null })} aria-label={`Bỏ tìm “${filters.q}”`}>
               “{filters.q}”
               <CloseIcon width={16} height={16} />
             </TagLink>
           )}
+          {EXPLORE_TRUST_FILTER_OPTIONS.map((option) =>
+            trustFilters[option.key] ? (
+              <TagLink
+                key={option.key}
+                href={exploreDiscoveryHref({ ...keep, [option.key]: false })}
+                aria-label={option.removeAriaLabel}
+              >
+                {option.label}
+                <CloseIcon width={16} height={16} />
+              </TagLink>
+            ) : null
+          )}
           <Link
-            href={discoveryHref({ ...keep, category: null, q: null })}
+            href={exploreDiscoveryHref({ ...keep, category: null, q: null, match: false, realtime: false })}
             className="inline-flex min-h-11 items-center link"
           >
             Xoá tất cả
@@ -475,6 +642,26 @@ export default async function CampaignsPage({
               ))}
             </div>
           </div>
+        ) : hasTrustFilter && more ? (
+          <EmptyState
+            title={`Chưa có chiến dịch khớp trong ${COUNT.format(baseCampaigns.length)} chiến dịch đầu`}
+            icon={<SearchIcon width={40} height={40} />}
+            action={
+              <div className="flex flex-col items-center gap-2 sm:flex-row sm:gap-4">
+                <Link
+                  href={exploreDiscoveryHref({ ...keep, page: filters.page + 1 })}
+                  className={buttonClass({ variant: "primary" })}
+                >
+                  Xem thêm
+                </Link>
+                <Link href="/chien-dich" className={buttonClass({ variant: "secondary" })}>
+                  Xoá bộ lọc
+                </Link>
+              </div>
+            }
+          >
+            Tải thêm chiến dịch để tiếp tục lọc, hoặc thử từ khoá và danh mục khác.
+          </EmptyState>
         ) : hasFilter ? (
           <EmptyState
             title="Không có chiến dịch nào khớp bộ lọc"
@@ -503,17 +690,21 @@ export default async function CampaignsPage({
         {shown > 0 && (
           <div className="mt-12 flex flex-col items-center gap-3 text-center">
             <p className="text-sm text-muted">
-              Đang xem {COUNT.format(shown)} trên {countText}
+              {hasUnscannedTrustRows
+                ? `Tìm thấy ${COUNT.format(shown)} chiến dịch trong ${COUNT.format(baseCampaigns.length)} chiến dịch đã tải`
+                : `Đang xem ${COUNT.format(shown)} trên ${countText}`}
             </p>
             {more ? (
               <Link
-                href={discoveryHref({ ...keep, page: filters.page + 1 }, cardId(shown + 1))}
+                href={exploreDiscoveryHref({ ...keep, page: filters.page + 1 }, cardId(shown + 1))}
                 className={buttonClass({ variant: "secondary" })}
               >
                 Xem thêm
               </Link>
             ) : (
-              shown < total && <p className="text-sm text-muted">Chọn thêm bộ lọc để xem các chiến dịch còn lại.</p>
+              (hasTrustFilter ? hasMoreBaseRows || sponsorCapReached : shown < total) && (
+                <p className="text-sm text-muted">Chọn thêm bộ lọc để xem các chiến dịch còn lại.</p>
+              )
             )}
           </div>
         )}

@@ -813,12 +813,12 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
         return undefined
       }
 
-      // Safe Mode (default: Tingee env unset) -> zero dbService calls and zero badges
+      // Safe Mode (default: Tingee env unset) -> zero dbService calls and zero realtime badges on cards
       vi.stubEnv("TINGEE_CLIENT_ID", "")
       vi.stubEnv("TINGEE_SECRET_TOKEN", "")
       const safeResult = await renderDiscovery({})
       expect(state.serviceCalls).toHaveLength(0)
-      expect(safeResult.html).not.toContain("Đối soát tự động")
+      expect(safeResult.doc.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
 
       // Tingee configured -> only card 1 shows non-interactive badge; zero PII/account IDs leaked
       vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
@@ -847,9 +847,9 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
         return undefined
       }
 
-      const { html } = await renderDiscovery({})
+      const { html, doc } = await renderDiscovery({})
       expect(html).toContain("Chiến dịch số 1")
-      expect(html).not.toContain("Đối soát tự động")
+      expect(doc.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
       expect(warnSpy).toHaveBeenCalled()
     })
   })
@@ -1012,6 +1012,305 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
           ],
         },
       })
+    })
+  })
+
+  describe("Discovery 2.5 inline search, 1-tap category strip & trust quick-filters (DOS/Give#1174)", () => {
+    it("renders filter-preserving inline search with clear button, 1-tap category strip, and trust filter chips", async () => {
+      const { doc } = await renderDiscovery({
+        type: "give",
+        category: "y-te",
+        q: "trường học",
+        status: "ended",
+        sort: "ending",
+        match: "1",
+        realtime: "1",
+      })
+
+      const searchLandmark = doc.querySelector("search[data-explore-search]")
+      expect(searchLandmark).toBeTruthy()
+      const hiddenInputs = Array.from(searchLandmark!.querySelectorAll('form input[type="hidden"]')).map((input) => [
+        input.getAttribute("name"),
+        input.getAttribute("value"),
+      ])
+      expect(hiddenInputs).toEqual([
+        ["type", "give"],
+        ["category", "y-te"],
+        ["status", "ended"],
+        ["sort", "ending"],
+        ["match", "1"],
+        ["realtime", "1"],
+      ])
+
+      const searchInput = searchLandmark!.querySelector("input#explore-search-q")
+      expect(searchInput?.getAttribute("value")).toBe("trường học")
+      expect(searchInput?.className).toContain("min-h-11")
+
+      const clearSearchLink = searchLandmark!.querySelector("[data-explore-search-clear]")
+      expect(clearSearchLink?.getAttribute("href")).toBe(
+        "/chien-dich?type=give&category=y-te&status=ended&sort=ending&match=1&realtime=1"
+      )
+      expect(clearSearchLink?.className).toContain("min-h-11")
+
+      // 1-tap category strip narrows by type=give and preserves q + status + sort + trust filters.
+      expect(navLinks(doc, "Chọn nhanh danh mục")).toEqual([
+        {
+          label: "Mọi danh mục",
+          href: "/chien-dich?type=give&q=tr%C6%B0%E1%BB%9Dng+h%E1%BB%8Dc&status=ended&sort=ending&match=1&realtime=1",
+          current: false,
+        },
+        {
+          label: "Y tế",
+          href: "/chien-dich?type=give&category=y-te&q=tr%C6%B0%E1%BB%9Dng+h%E1%BB%8Dc&status=ended&sort=ending&match=1&realtime=1",
+          current: true,
+        },
+        {
+          label: "Cộng đồng",
+          href: "/chien-dich?type=give&category=cong-dong&q=tr%C6%B0%E1%BB%9Dng+h%E1%BB%8Dc&status=ended&sort=ending&match=1&realtime=1",
+          current: false,
+        },
+      ])
+
+      // Mobile filter badge counts category + q + status + sort + match + realtime = 6.
+      expect(doc.querySelector("[data-explore-filter-trigger]")?.textContent.replace(/\s+/g, " ").trim()).toBe(
+        "Bộ lọc(6)"
+      )
+
+      // Removable chips in "Đang lọc:" include both trust filters and "Xoá tất cả" clears category, q, match, realtime.
+      expect(doc.querySelector('a[aria-label="Bỏ lọc Đang đối ứng 1:1"]')?.getAttribute("href")).toBe(
+        "/chien-dich?type=give&category=y-te&q=tr%C6%B0%E1%BB%9Dng+h%E1%BB%8Dc&status=ended&sort=ending&realtime=1"
+      )
+      expect(doc.querySelector('a[aria-label="Bỏ lọc Đối soát tự động <60 giây"]')?.getAttribute("href")).toBe(
+        "/chien-dich?type=give&category=y-te&q=tr%C6%B0%E1%BB%9Dng+h%E1%BB%8Dc&status=ended&sort=ending&match=1"
+      )
+      const clearAll = Array.from(doc.querySelectorAll("a")).find((a) => a.textContent.trim() === "Xoá tất cả")
+      expect(clearAll?.getAttribute("href")).toBe("/chien-dich?type=give&status=ended&sort=ending")
+    })
+
+    it("filters in memory by match=1 (active cap > 0 only) and realtime=1 with 0 extra DB queries and respects Safe Mode", async () => {
+      const rowActiveMatchAndRealtime = campaignRow(1, "give", "live")
+      const rowExhaustedMatch = campaignRow(2, "give", "live")
+      const rowRealtimeOnly = campaignRow(3, "back", "live")
+      const rows = [rowActiveMatchAndRealtime, rowExhaustedMatch, rowRealtimeOnly]
+      const acc1 = "11111111-1111-4111-8111-111111111111"
+      const acc3 = "33333333-3333-4333-8333-333333333333"
+
+      state.handler = (call) => {
+        if (call.target === "categories") return { data: CATEGORIES }
+        if (call.target === "rpc:discover_campaigns") {
+          return { data: rows.map((r) => ({ campaign_id: r.id, total_count: rows.length })) }
+        }
+        if (call.target === "campaigns") return { data: rows }
+        if (call.target === "rpc:public_campaign_organizers") return { data: [] }
+        if (call.target === "public_campaigns") return { data: rows.map((r) => totalsRow(r.id, r.type)) }
+        if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+          const arg = (op(call, "args")?.[0] as { p_campaign_id?: string } | undefined)?.p_campaign_id
+          if (arg === rowActiveMatchAndRealtime.id) {
+            return {
+              data: [
+                {
+                  id: "m-active",
+                  campaign_id: rowActiveMatchAndRealtime.id,
+                  sponsor_name: "Công ty Ánh Dương",
+                  sponsor_tagline: null,
+                  sponsor_website_url: null,
+                  sponsor_logo_url: null,
+                  ratio_num: 1,
+                  ratio_den: 1,
+                  match_cap_vnd: "50000000",
+                  starts_at: "2026-11-01T00:00:00.000Z",
+                  ends_at: null,
+                  status: "active",
+                  eligible_community_vnd: "10000000",
+                  matched_commitment_vnd: "10000000",
+                  remaining_cap_vnd: "40000000",
+                  verified_amount_vnd: null,
+                  eligible_at_fulfillment_vnd: null,
+                  fulfilled_at: null,
+                  settlement_booked_at: null,
+                },
+              ],
+            }
+          }
+          if (arg === rowExhaustedMatch.id) {
+            return {
+              data: [
+                {
+                  id: "m-exhausted",
+                  campaign_id: rowExhaustedMatch.id,
+                  sponsor_name: "Công ty Hết Hạn Mức",
+                  sponsor_tagline: null,
+                  sponsor_website_url: null,
+                  sponsor_logo_url: null,
+                  ratio_num: 1,
+                  ratio_den: 1,
+                  match_cap_vnd: "50000000",
+                  starts_at: "2026-11-01T00:00:00.000Z",
+                  ends_at: null,
+                  status: "active",
+                  eligible_community_vnd: "50000000",
+                  matched_commitment_vnd: "50000000",
+                  remaining_cap_vnd: "0",
+                  verified_amount_vnd: null,
+                  eligible_at_fulfillment_vnd: null,
+                  fulfilled_at: null,
+                  settlement_booked_at: null,
+                },
+              ],
+            }
+          }
+          return { data: [] }
+        }
+        return undefined
+      }
+      state.serviceHandler = (call) => {
+        if (call.target === "account_bindings") {
+          return {
+            data: [
+              { campaign_id: rowActiveMatchAndRealtime.id, receiving_account_id: acc1 },
+              { campaign_id: rowRealtimeOnly.id, receiving_account_id: acc3 },
+            ],
+          }
+        }
+        if (call.target === "tingee_links") {
+          return {
+            data: [
+              { receiving_account_id: acc1, bank_bin: "970416" },
+              { receiving_account_id: acc3, bank_bin: "970416" },
+            ],
+          }
+        }
+        return undefined
+      }
+
+      vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
+      vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-test")
+
+      // Baseline call count without trust filters
+      state.calls.length = 0
+      state.serviceCalls.length = 0
+      await renderDiscovery({})
+      const baselineDbCalls = state.calls.length
+      const baselineServiceCalls = state.serviceCalls.length
+
+      // match=1 -> ONLY row 1 (excludes exhausted cap row 2 and back row 3) with 0 extra DB queries.
+      state.calls.length = 0
+      state.serviceCalls.length = 0
+      const matchOnly = await renderDiscovery({ match: "1" })
+      expect(state.calls.length).toBe(baselineDbCalls)
+      expect(state.serviceCalls.length).toBe(baselineServiceCalls)
+      const matchCards = Array.from(matchOnly.doc.querySelectorAll("article"))
+      expect(matchCards).toHaveLength(1)
+      expect(matchCards[0].textContent).toContain("Chiến dịch số 1")
+      expect(matchOnly.html).toContain("1 chiến dịch")
+
+      // realtime=1 -> row 1 and row 3 with 0 extra DB queries.
+      state.calls.length = 0
+      state.serviceCalls.length = 0
+      const realtimeOnly = await renderDiscovery({ realtime: "1" })
+      expect(state.calls.length).toBe(baselineDbCalls)
+      expect(state.serviceCalls.length).toBe(baselineServiceCalls)
+      const realtimeCards = Array.from(realtimeOnly.doc.querySelectorAll("article"))
+      expect(realtimeCards).toHaveLength(2)
+      expect(realtimeCards.map((c) => c.querySelector("h3")?.textContent.trim())).toEqual([
+        "Chiến dịch số 1",
+        "Chiến dịch số 3",
+      ])
+
+      // Combined match=1&realtime=1 -> ONLY row 1.
+      const combined = await renderDiscovery({ match: "1", realtime: "1" })
+      expect(Array.from(combined.doc.querySelectorAll("article"))).toHaveLength(1)
+      expect(combined.doc.querySelector("article")?.textContent).toContain("Chiến dịch số 1")
+
+      // Safe Mode (Tingee env unset) + realtime=1 -> 0 dbService calls, 0 matching cards, no sample fallback.
+      vi.stubEnv("TINGEE_CLIENT_ID", "")
+      vi.stubEnv("TINGEE_SECRET_TOKEN", "")
+      state.serviceCalls.length = 0
+      const safeRealtime = await renderDiscovery({ realtime: "1" })
+      expect(state.serviceCalls).toHaveLength(0)
+      expect(safeRealtime.doc.querySelectorAll("article")).toHaveLength(0)
+      expect(safeRealtime.doc.querySelector("[data-discovery-sample-showcase]")).toBeNull()
+      expect(safeRealtime.doc.querySelector("h3")?.textContent.trim()).toBe("Không có chiến dịch nào khớp bộ lọc")
+    })
+
+    it("avoids pagination dead-end when page 1 has 0 trust matches while more rows exist, shows honest partial count, and stops at 48-ID sponsor cap", async () => {
+      const page1Rows = Array.from({ length: DISCOVERY_PAGE_SIZE }, (_, i) => campaignRow(i + 1, "give", "live"))
+      const page2Rows = Array.from({ length: DISCOVERY_PAGE_SIZE * 2 }, (_, i) => campaignRow(i + 1, "give", "live"))
+
+      // 1. Page 1 has 0 matches out of 24 loaded (total=60) -> offers "Xem thêm" to reach page 2.
+      state.handler = (call) => {
+        if (call.target === "categories") return { data: CATEGORIES }
+        if (call.target === "rpc:discover_campaigns") {
+          return { data: page1Rows.map((r) => ({ campaign_id: r.id, total_count: 60 })) }
+        }
+        if (call.target === "campaigns") return { data: page1Rows }
+        if (call.target === "rpc:public_campaign_organizers") return { data: [] }
+        if (call.target === "public_campaigns") return { data: page1Rows.map((r) => totalsRow(r.id, r.type)) }
+        if (call.target === "rpc:list_public_campaign_sponsor_matches") return { data: [] }
+        return undefined
+      }
+
+      const emptyPage1 = await renderDiscovery({ match: "1" })
+      expect(emptyPage1.doc.querySelector("h3")?.textContent.trim()).toBe(
+        "Chưa có chiến dịch khớp trong 24 chiến dịch đầu"
+      )
+      const loadMoreEmpty = Array.from(emptyPage1.doc.querySelectorAll("a")).find(
+        (a) => a.textContent.trim() === "Xem thêm"
+      )
+      expect(loadMoreEmpty?.getAttribute("href")).toBe("/chien-dich?page=2&match=1")
+
+      // 2. Page 2 (48 eligible give rows = SPONSOR_MATCH_BATCH_MAX_IDS) with 1 match at rank 25 ->
+      //    shows honest partial count and stops offering "Xem thêm" at the 48-ID sponsor cap.
+      const matchRowId = page2Rows[24].id
+      state.handler = (call) => {
+        if (call.target === "categories") return { data: CATEGORIES }
+        if (call.target === "rpc:discover_campaigns") {
+          return { data: page2Rows.map((r) => ({ campaign_id: r.id, total_count: 60 })) }
+        }
+        if (call.target === "campaigns") return { data: page2Rows }
+        if (call.target === "rpc:public_campaign_organizers") return { data: [] }
+        if (call.target === "public_campaigns") return { data: page2Rows.map((r) => totalsRow(r.id, r.type)) }
+        if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+          const arg = (op(call, "args")?.[0] as { p_campaign_id?: string } | undefined)?.p_campaign_id
+          if (arg === matchRowId) {
+            return {
+              data: [
+                {
+                  id: "m-p2",
+                  campaign_id: matchRowId,
+                  sponsor_name: "Công ty Trang Hai",
+                  sponsor_tagline: null,
+                  sponsor_website_url: null,
+                  sponsor_logo_url: null,
+                  ratio_num: 1,
+                  ratio_den: 1,
+                  match_cap_vnd: "50000000",
+                  starts_at: "2026-11-01T00:00:00.000Z",
+                  ends_at: null,
+                  status: "active",
+                  eligible_community_vnd: "0",
+                  matched_commitment_vnd: "0",
+                  remaining_cap_vnd: "50000000",
+                  verified_amount_vnd: null,
+                  eligible_at_fulfillment_vnd: null,
+                  fulfilled_at: null,
+                  settlement_booked_at: null,
+                },
+              ],
+            }
+          }
+          return { data: [] }
+        }
+        return undefined
+      }
+
+      const matchedPage2 = await renderDiscovery({ page: "2", match: "1" })
+      expect(matchedPage2.doc.querySelectorAll("article")).toHaveLength(1)
+      expect(matchedPage2.html).toContain("Tìm thấy 1 chiến dịch trong 48 chiến dịch đã tải")
+      expect(
+        Array.from(matchedPage2.doc.querySelectorAll("a")).find((a) => a.textContent.trim() === "Xem thêm")
+      ).toBeUndefined()
+      expect(matchedPage2.html).toContain("Chọn thêm bộ lọc để xem các chiến dịch còn lại.")
     })
   })
 })

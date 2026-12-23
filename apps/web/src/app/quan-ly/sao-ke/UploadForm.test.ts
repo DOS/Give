@@ -14,9 +14,14 @@ import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { getSampleBankPreset } from "@/lib/statement-checker"
+import { getSampleBankPreset, StatementCheckerError } from "@/lib/statement-checker"
 
 import { UploadForm, type UploadChoice } from "./UploadForm"
+
+const extractPdfMock = vi.hoisted(() => vi.fn())
+vi.mock("@/lib/statement-checker/pdf-parser", () => ({
+  extractPdfStatementGrid: extractPdfMock,
+}))
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -33,9 +38,20 @@ const AGRIBANK_ACCOUNT: UploadChoice = {
 
 const VCB_ACCOUNT: UploadChoice = {
   id: "22222222-2222-4222-8222-222222222222",
+  bankBin: "970436",
   label: "Vietcombank · ****5678",
   parsers: [
     { name: "vietcombank", label: "Vietcombank (CSV / Excel)" },
+    { name: "universal-vn", label: "Tự động nhận diện (47 ngân hàng · CSV / Excel)" },
+  ],
+}
+
+const TCB_ACCOUNT: UploadChoice = {
+  id: "44444444-4444-4444-8444-444444444444",
+  bankBin: "970407",
+  label: "Techcombank · ****9012",
+  parsers: [
+    { name: "tcb-business", label: "Techcombank Business (CSV / Excel)" },
     { name: "universal-vn", label: "Tự động nhận diện (47 ngân hàng · CSV / Excel)" },
   ],
 }
@@ -55,6 +71,7 @@ async function flushAsync() {
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  extractPdfMock.mockReset()
   container = document.createElement("div")
   document.body.append(container)
   root = createRoot(container)
@@ -154,10 +171,10 @@ describe("UploadForm auto-detect dropzone & inline preflight preview (DOS/Give#7
     expect(dropzone).not.toBeNull()
     expect(dropzone.getAttribute("data-dragging")).toBe("false")
     expect(dropzone.className).toContain("bg-surface")
-    expect(container.textContent).toContain("CSV · XLSX · Tối đa 5 MB")
+    expect(container.textContent).toContain("CSV · XLSX (5 MB) · PDF (15 MB)")
 
     const fileInput = container.querySelector<HTMLInputElement>("input#file")!
-    expect(fileInput.getAttribute("accept")).toBe(".csv,.xlsx")
+    expect(fileInput.getAttribute("accept")).toBe(".csv,.xlsx,.pdf")
 
     act(() => {
       dropzone.dispatchEvent(new Event("dragover", { bubbles: true, cancelable: true }))
@@ -238,7 +255,14 @@ describe("UploadForm auto-detect dropzone & inline preflight preview (DOS/Give#7
     expect(container.querySelector("[data-resolved-parser='mb-bank']")).not.toBeNull()
   })
 
-  it("shows a non-blocking warning with a link to /kiem-tra-sao-ke for PDF or unrecognized files", async () => {
+  it("shows a warning with a link to /kiem-tra-sao-ke for unreadable PDF or unrecognized CSV files", async () => {
+    extractPdfMock.mockRejectedValueOnce(
+      new StatementCheckerError(
+        "PDF_SCANNED_NO_TEXT",
+        "Tệp PDF này là bản scan hoặc ảnh chụp nên không có lớp chữ kỹ thuật số."
+      )
+    )
+
     act(() => {
       root.render(
         createElement(UploadForm, {
@@ -266,8 +290,10 @@ describe("UploadForm auto-detect dropzone & inline preflight preview (DOS/Give#7
     expect(preview).not.toBeNull()
     expect(preview.getAttribute("data-preflight-status")).toBe("warning")
     expect(preview.querySelector('a[href="/kiem-tra-sao-ke"]')).not.toBeNull()
+    // Raw unconvertible PDF must not be submitted to the server.
+    expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true)
 
-    // Unrecognized CSV header also shows non-blocking warning without disabling the submit button.
+    // Unrecognized CSV header still shows non-blocking warning without disabling the submit button.
     const unknownCsv = new File(["col_a,col_b\n1,2"], "custom.csv", { type: "text/csv" })
     act(() => {
       const dropEvent = new Event("drop", { bubbles: true, cancelable: true }) as Event & {
@@ -284,6 +310,136 @@ describe("UploadForm auto-detect dropzone & inline preflight preview (DOS/Give#7
     expect(warnPreview.querySelector('a[href="/kiem-tra-sao-ke"]')).not.toBeNull()
     const submitBtn = container.querySelector<HTMLButtonElement>('button[type="submit"]')!
     expect(submitBtn.disabled).toBe(false)
+  })
+
+  it("parses mobile-bank PDF locally, blocks on bank mismatch, and submits converted RFC-4180 CSV File (DOS/Give#1173)", async () => {
+    extractPdfMock.mockResolvedValueOnce({
+      grid: [
+        ["NGÂN HÀNG TMCP KỸ THƯƠNG VIỆT NAM - TECHCOMBANK"],
+        ["Từ ngày 15/11/2026 đến ngày 16/11/2026"],
+        ["Số dư đầu kỳ:", "1,000,000"],
+        ["Ngày giao dịch", "Số tham chiếu", "Diễn giải", "Phát sinh nợ", "Phát sinh có", "Số dư"],
+        ["15/11/2026 08:15:00", "FT26319001", "Ung ho mua lu GV234567Q", "", "500,000", "1,500,000"],
+        ["16/11/2026 09:00:00", "FT26320002", "Giai ngan mua gao", "200,000", "", "1,300,000"],
+        ["Số dư cuối kỳ:", "1,300,000"],
+      ],
+      truncatedByParser: false,
+      pdfMeta: { totalPages: 1, processedPages: 1, truncatedByPages: false },
+    })
+
+    const submittedForm: FormData[] = []
+    const action = vi.fn(async (_state, form: FormData) => {
+      submittedForm.push(form)
+      return {
+        ok: true as const,
+        message: "Đã nhập sao kê: 2 giao dịch được ghi, 0 dòng trùng đã bỏ qua.",
+        parser: "universal-vn",
+      }
+    })
+
+    act(() => {
+      root.render(
+        createElement(UploadForm, {
+          action,
+          accounts: [VCB_ACCOUNT, TCB_ACCOUNT],
+          maxBytes: 4 * 1024 * 1024,
+        })
+      )
+    })
+
+    const dropzone = container.querySelector<HTMLElement>("[data-dropzone]")!
+    const pdfFile = new File(["%PDF-1.4 mock"], "techcombank-t11.pdf", { type: "application/pdf" })
+
+    act(() => {
+      const dropEvent = new Event("drop", { bubbles: true, cancelable: true }) as Event & {
+        dataTransfer: { files: File[] }
+      }
+      dropEvent.dataTransfer = { files: [pdfFile] }
+      dropzone.dispatchEvent(dropEvent)
+    })
+
+    await flushAsync()
+
+    expect(extractPdfMock).toHaveBeenCalledTimes(1)
+    const preview = container.querySelector<HTMLElement>("[data-preflight-preview]")!
+    expect(preview).not.toBeNull()
+    expect(preview.getAttribute("data-preflight-status")).toBe("pdf_ready")
+    expect(preview.querySelector("[data-preflight-bank]")?.textContent).toContain("Techcombank")
+    expect(preview.querySelector("[data-preflight-rows]")?.textContent).toContain("2 giao dịch")
+    expect(preview.querySelector("[data-preflight-balance]")?.textContent).toBe("Số dư liên tục")
+    expect(preview.querySelector("[data-preflight-pdf-badge]")?.textContent).toContain("Chuyển sang CSV cục bộ")
+    expect(preview.querySelector("[data-download-bridge-csv]")).not.toBeNull()
+
+    // Bank mismatch warning appears AND blocks submit while Vietcombank is selected.
+    const mismatchBanner = preview.querySelector("[data-preflight-bank-mismatch]")
+    expect(mismatchBanner).not.toBeNull()
+    expect(mismatchBanner?.textContent).toContain("Techcombank")
+    expect(mismatchBanner?.textContent).toContain("Vietcombank")
+    expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true)
+
+    // Switching to Techcombank clears mismatch and enables submit.
+    const accountSelect = container.querySelector<HTMLSelectElement>("select#account_id")!
+    setSelectValue(accountSelect, TCB_ACCOUNT.id)
+    expect(container.querySelector("[data-preflight-bank-mismatch]")).toBeNull()
+    expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false)
+
+    // Even if manual override is opened, PDF-bridged CSV forces parser="universal-vn".
+    act(() => {
+      container.querySelector<HTMLButtonElement>("[data-parser-override-toggle]")?.click()
+    })
+
+    const formEl = container.querySelector<HTMLFormElement>("form")!
+    act(() => {
+      formEl.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    await flushAsync()
+
+    expect(action).toHaveBeenCalledTimes(1)
+    expect(submittedForm[0]?.get("parser")).toBe("universal-vn")
+    const uploaded = submittedForm[0]?.get("file") as File | null
+    expect(uploaded).toBeInstanceOf(File)
+    expect(uploaded?.name).toBe("techcombank-t11-chuyen-doi.csv")
+    expect(uploaded?.type).toContain("text/csv")
+  })
+
+  it("blocks submission and warns loudly when a PDF is truncated or missing its stated period", async () => {
+    extractPdfMock.mockResolvedValueOnce({
+      grid: [
+        ["NGÂN HÀNG TMCP KỸ THƯƠNG VIỆT NAM - TECHCOMBANK"],
+        ["Ngày giao dịch", "Số tham chiếu", "Diễn giải", "Phát sinh nợ", "Phát sinh có", "Số dư"],
+        ["15/11/2026 08:15:00", "FT26319001", "Ung ho", "", "500,000", "1,500,000"],
+        ["16/11/2026 09:00:00", "FT26320002", "Giai ngan", "200,000", "", "1,300,000"],
+      ],
+      truncatedByParser: true,
+      pdfMeta: { totalPages: 200, processedPages: 150, truncatedByPages: true },
+    })
+
+    act(() => {
+      root.render(
+        createElement(UploadForm, {
+          action: async () => null,
+          accounts: [TCB_ACCOUNT],
+          maxBytes: 4 * 1024 * 1024,
+        })
+      )
+    })
+
+    const dropzone = container.querySelector<HTMLElement>("[data-dropzone]")!
+    const pdfFile = new File(["%PDF-1.4 big"], "tcb-big.pdf", { type: "application/pdf" })
+
+    act(() => {
+      const dropEvent = new Event("drop", { bubbles: true, cancelable: true }) as Event & {
+        dataTransfer: { files: File[] }
+      }
+      dropEvent.dataTransfer = { files: [pdfFile] }
+      dropzone.dispatchEvent(dropEvent)
+    })
+
+    await flushAsync()
+
+    expect(container.querySelector("[data-preflight-truncated]")).not.toBeNull()
+    expect(container.querySelector("[data-preflight-missing-period]")).not.toBeNull()
+    expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true)
   })
 
   it("shows the automatic-notification pairing hint and InfoTip only when a tingee account is selected (DOS/Give#57, #1050)", () => {

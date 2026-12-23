@@ -1064,6 +1064,8 @@ export default async function CampaignPage({
                         slug={campaign.slug}
                         milestones={milestones}
                         raisedAmount={!totals ? null : raised}
+                        canDonate={canDonate}
+                        minContribution={campaign.min_contribution}
                         loaders={loaders}
                       />
                     </Suspense>
