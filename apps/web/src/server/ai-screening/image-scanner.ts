@@ -683,8 +683,15 @@ function buildExtractionFromForgeryResult(result: DosafeDocForgeryResult): Image
       ? "high"
       : "medium"
 
+  const hasReceiptHints = Boolean(
+    result.extractedHints.amountVnd ||
+    result.extractedHints.dateVn ||
+    result.extractedHints.accountLast4 ||
+    result.extractedHints.referenceCodes.length > 0
+  )
+
   return {
-    sourceKind: "transfer_receipt",
+    sourceKind: hasReceiptHints ? "transfer_receipt" : "other",
     phones: [],
     bankAccounts,
     organizerName: null,

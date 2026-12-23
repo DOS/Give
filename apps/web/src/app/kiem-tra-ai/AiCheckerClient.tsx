@@ -141,6 +141,8 @@ interface SessionComparisonItem {
   checkedAtLabel: string
 }
 
+const URL_VN_PHONE_RE = /(?:^|[^\d])(?:\+84|0084|84|0)(?:3|5|7|8|9)\d{8}(?!\d)/
+
 function sanitizeClientInitialQuery(raw: string | undefined): string {
   if (!raw) return ""
   let cleaned = ""
@@ -154,7 +156,29 @@ function sanitizeClientInitialQuery(raw: string | undefined): string {
     if (code <= 0x1f || code === 0x7f) continue
     cleaned += raw[i]
   }
-  return cleaned.replace(/\s+/g, " ").trim().slice(0, MAX_PREFILL_LINK_CHARS).trim()
+  const sliced = cleaned.replace(/\s+/g, " ").trim().slice(0, MAX_PREFILL_LINK_CHARS)
+  const lastCode = sliced.length > 0 ? sliced.charCodeAt(sliced.length - 1) : 0
+  const safeSliced = lastCode >= 0xd800 && lastCode <= 0xdbff ? sliced.slice(0, -1) : sliced
+  return safeSliced.trim()
+}
+
+/**
+ * Decree 13 guard for `?q=` shareable prefill links: prevents raw personal
+ * phone numbers, bank accounts, or other personal identifiers from being placed
+ * into shareable URLs that leak into browser history, server logs, or previews.
+ */
+function isSafeToSharePrefillQuery(raw: string, kind: SmartInputKind): boolean {
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed.length > MAX_PREFILL_LINK_CHARS) return false
+  if (kind === "empty" || kind === "phone" || kind === "bank_account") return false
+  if (kind === "url") {
+    return !URL_VN_PHONE_RE.test(trimmed)
+  }
+  if (kind === "text") {
+    const normalized = trimmed.replace(/\s+/g, " ")
+    return scrubPiiInText(normalized, MAX_PREFILL_LINK_CHARS) === normalized
+  }
+  return true
 }
 
 function formatViTimeShort(timestampMs: number): string {
@@ -1063,8 +1087,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
 
   async function handleCopyPrefillLink() {
     const trimmed = smartInput.trim()
-    if (!trimmed || trimmed.length > MAX_PREFILL_LINK_CHARS || typeof window === "undefined") return
-    const shareUrl = `${window.location.origin}/kiem-tra-ai?q=${encodeURIComponent(trimmed)}`
+    if (!isSafeToSharePrefillQuery(trimmed, detected.kind) || typeof window === "undefined") return
 
     if (copyLinkTimerRef.current) {
       clearTimeout(copyLinkTimerRef.current)
@@ -1072,6 +1095,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
 
     let ok = false
     try {
+      const shareUrl = `${window.location.origin}/kiem-tra-ai?q=${encodeURIComponent(trimmed)}`
       if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
         await navigator.clipboard.writeText(shareUrl)
         ok = true
@@ -1112,7 +1136,10 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
       organizerName: extraction.organizerName ?? "",
       socialUrl: "",
       campaignTitle: extraction.campaignTitle ?? "",
-      goalAmountVnd: extraction.sourceKind === "transfer_receipt" ? "" : (extraction.amountMentionedVnd ?? ""),
+      goalAmountVnd:
+        extraction.sourceKind === "transfer_receipt" || Boolean(activeForgery)
+          ? ""
+          : (extraction.amountMentionedVnd ?? ""),
       campaignStory: extraction.storyExcerpt ?? "",
     })
     setAdvancedOpen(true)
@@ -1173,14 +1200,18 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
   const activeForgery = isShowingScanResult ? (scanResult?.response.forgery ?? null) : null
   const report = isShowingScanResult ? (scanResult?.response.report ?? undefined) : state?.report
   // Never place raw personal phone or bank account numbers in `?q=` shareable URLs (Decree 13 privacy).
-  const canCopyPrefillLink =
-    smartInput.trim().length > 0 &&
-    smartInput.trim().length <= MAX_PREFILL_LINK_CHARS &&
-    detected.kind !== "phone" &&
-    detected.kind !== "bank_account"
+  const canCopyPrefillLink = isSafeToSharePrefillQuery(smartInput, detected.kind)
   const verdict = report ? classifyTrafficLightVerdict(report) : null
   const dosafeCopy = report ? dosafeStatusCopy(report) : null
-  const aiCopy = report ? aiStatusCopy(report) : null
+  const aiCopy = report
+    ? activeForgery
+      ? {
+          tone: "neutral" as const,
+          label: "Phân tích ảnh chứng từ tự động",
+          note: "Ảnh chỉ được xử lý tạm thời trong phiên yêu cầu để nhận diện dấu hiệu chỉnh sửa và không lưu trữ.",
+        }
+      : aiStatusCopy(report)
+    : null
 
   const activeCheckedEcho = (() => {
     if (isShowingScanResult && activeExtraction) {
@@ -2004,9 +2035,15 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
                                 {CHECKER_PILLAR_TITLES_VI[pillarKey]}
                               </span>
                               {pillar.checked ? (
-                                <Badge tone={riskBadgeTone(pillar.level)}>
-                                  {CHECKER_RISK_BADGE_LABELS_VI[pillar.level]}
-                                </Badge>
+                                activeForgery &&
+                                pillarKey === "campaign_content" &&
+                                activeForgery.verdict === "PASS" ? (
+                                  <Badge tone="neutral">Chưa thấy dấu hiệu chỉnh sửa</Badge>
+                                ) : (
+                                  <Badge tone={riskBadgeTone(pillar.level)}>
+                                    {CHECKER_RISK_BADGE_LABELS_VI[pillar.level]}
+                                  </Badge>
+                                )
                               ) : (
                                 <Badge tone="neutral">Chưa có dữ liệu</Badge>
                               )}

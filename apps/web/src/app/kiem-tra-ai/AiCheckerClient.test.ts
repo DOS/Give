@@ -1377,9 +1377,19 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     )
     expect(container.querySelector("[data-copy-prefill-status]")?.textContent).toContain("Đã sao chép đường dẫn")
 
-    // Decree 13 privacy: copy-link button is hidden when input is a raw personal phone or bank account
+    // Decree 13 privacy: copy-link button is hidden for raw phone, bank account, free text with PII, or phone URLs
     setControlValue(textarea, "0912345678")
     expect(container.querySelector("[data-copy-prefill-link]")).toBeNull()
+
+    setControlValue(textarea, "STK 0123456789 Vietcombank NGUYEN VAN A")
+    expect(container.querySelector("[data-copy-prefill-link]")).toBeNull()
+
+    setControlValue(textarea, "https://zalo.me/0912345678")
+    expect(container.querySelector("[data-copy-prefill-link]")).toBeNull()
+
+    // Public social post URL with numeric post ID (not a VN phone) stays shareable
+    setControlValue(textarea, "https://facebook.com/groups/thiennguyen/posts/1234567890123456")
+    expect(container.querySelector("[data-copy-prefill-link]")).not.toBeNull()
 
     // Run 6 checks -> in-session comparison strip keeps at most 5 recent items in client memory
     const form = container.querySelector<HTMLFormElement>("[data-checker-form]")!

@@ -101,7 +101,10 @@ function sanitizePrefillQuery(raw: string | string[] | undefined): string {
     if (code <= 0x1f || code === 0x7f) continue
     cleaned += candidate[i]
   }
-  return cleaned.replace(/\s+/g, " ").trim().slice(0, MAX_PREFILL_QUERY_CHARS).trim()
+  const sliced = cleaned.replace(/\s+/g, " ").trim().slice(0, MAX_PREFILL_QUERY_CHARS)
+  const lastCode = sliced.length > 0 ? sliced.charCodeAt(sliced.length - 1) : 0
+  const safeSliced = lastCode >= 0xd800 && lastCode <= 0xdbff ? sliced.slice(0, -1) : sliced
+  return safeSliced.trim()
 }
 
 export interface PublicAiCheckerPageProps {
