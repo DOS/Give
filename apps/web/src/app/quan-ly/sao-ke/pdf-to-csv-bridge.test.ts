@@ -795,6 +795,36 @@ describe("buildPdfToCsvBridgeResult, universal-vn & normalizeStatement round-tri
     ]
     const balanceWithTimeMeta = extractPdfStatementMetadata(balanceWithTimeGrid, 2, BASE_LAYOUT.columns)
     expect(balanceWithTimeMeta.hasUnplacedTimeMarker).toBe(true)
+
+    // 17. Combined "Nợ/Có" or "Debit/Credit" direction header through real analyzeStatementGrid -> blocked (P0)
+    const noCoGrid = [
+      ["NGÂN HÀNG TMCP KỸ THƯƠNG VIỆT NAM"],
+      ["Từ ngày 15/11/2026 đến ngày 16/11/2026"],
+      ["Ngày giao dịch", "Diễn giải", "Nợ/Có", "Số tiền", "Số dư"],
+      ["15/11/2026", "Chi tien", "D", "100,000", "900,000"],
+      ["16/11/2026", "Ung ho", "C", "50,000", "950,000"],
+    ]
+    const noCoChecked = analyzeStatementGrid(noCoGrid, {
+      sourceKind: "local_file",
+      sourceLabel: "noco.pdf",
+      fileName: "noco.pdf",
+    })
+    const noCoBridge = buildPdfToCsvBridgeResult(noCoChecked, {
+      selectedAccountBankBin: "970407",
+      rawGrid: noCoGrid,
+    })
+    expect(noCoBridge.summary.hasAmbiguousDirection).toBe(true)
+    expect(noCoBridge.summary.canSubmit).toBe(false)
+
+    // 18. Date after balance label ("Số dư đầu ngày 15/11/2026: 1,000,000") parses 1,000,000 (not 15)
+    const datedBalanceGrid = [
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      ["Số dư đầu ngày 15/11/2026: 1,000,000"],
+      [...PDF_BRIDGE_CSV_HEADERS],
+      ["15/11/2026", "R1", "Ung ho", "", "100,000", "1,100,000", "", ""],
+    ]
+    const datedBalanceMeta = extractPdfStatementMetadata(datedBalanceGrid, 2, BASE_LAYOUT.columns)
+    expect(datedBalanceMeta.openingBalance).toBe(1_000_000n)
   })
 
   it("omits stated period from downloadable CSV backup when PDF fails integrity checks so manual re-upload is refused by normalizeStatement", async () => {

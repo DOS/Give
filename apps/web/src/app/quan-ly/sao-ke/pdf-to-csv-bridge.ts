@@ -241,6 +241,8 @@ const DIRECTION_HEADERS = new Set([
   "d/c",
   "no/co",
   "co/no",
+  "ghi no/ghi co",
+  "ghi co/ghi no",
   "debit/credit",
   "credit/debit",
   "type",
@@ -404,7 +406,11 @@ function extractLabelledBalance(rows: readonly (readonly string[])[], labelPatte
       if (!match) continue
 
       sawLabel = true
-      const afterLabel = folded.slice(match.index + match[0].length).replace(BILINGUAL_ALIAS_SKIP_RE, "")
+      const afterLabel = folded
+        .slice(match.index + match[0].length)
+        .replace(BILINGUAL_ALIAS_SKIP_RE, "")
+        .replace(/^\s*(?:ngay\s+)?/, "")
+        .replace(DATE_ONLY_STRIP_RE, "")
       const inlineToken = INLINE_MONEY_TOKEN_RE.exec(afterLabel)
       if (inlineToken) {
         const candidate = inlineToken[0].replace(/^\s*:?\s*/, "").trim()
@@ -750,9 +756,10 @@ export function extractPdfStatementMetadata(
   const openingResult = extractLabelledBalance(balanceScanRows, OPENING_INLINE_RE)
   const closingResult = extractLabelledBalance(balanceScanRows, CLOSING_INLINE_RE)
 
-  // 7. Detect ambiguous single-amount direction (e.g. unsigned Amount + Direction column, or unsigned Amount without opening balance).
+  // 7. Detect ambiguous single-amount direction (e.g. unsigned Amount + Direction/Nợ/Có column,
+  // or any dated row falling back to an unsigned `amount` column without a stated opening balance).
   let hasAmbiguousDirection = false
-  if (columns && columns.debit === null && columns.credit === null && columns.amount !== null) {
+  if (columns && columns.amount !== null) {
     const hasDirectionHeader = headerRow.some((cell) => matchesHeaderAliasSet(cell, DIRECTION_HEADERS))
     if (hasDirectionHeader) {
       hasAmbiguousDirection = true
@@ -760,6 +767,9 @@ export function extractPdfStatementMetadata(
       const hasOpening = openingResult.status === "ok"
       for (const row of bodyRows) {
         if (dateColIdx !== null && normalizeStatementDateForCsv(row[dateColIdx] ?? "") === null) continue
+        const debitVal = columns.debit !== null ? parseStatementVnd((row[columns.debit] ?? "").trim()) : null
+        const creditVal = columns.credit !== null ? parseStatementVnd((row[columns.credit] ?? "").trim()) : null
+        if ((debitVal !== null && debitVal !== 0) || (creditVal !== null && creditVal !== 0)) continue
         const rawAmt = (row[columns.amount] ?? "").trim()
         if (!rawAmt || rawAmt === "-" || rawAmt === "—" || rawAmt === "–") continue
         if (!EXPLICIT_SIGNED_AMOUNT_RE.test(rawAmt) && !hasOpening) {

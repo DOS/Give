@@ -1209,20 +1209,19 @@ function mergeContinuationIntoRow(
     }
   }
 
-  // 4. Preserve any remaining wrapped text in unlabeled non-money columns.
+  // 4. Preserve any remaining wrapped text in unlabeled columns (and non-numeric memo overflow in money columns).
   for (let c = 0; c < contCells.length && c < targetRow.length; c += 1) {
-    if (
-      c === dateCol ||
-      c === refCol ||
-      c === descCol ||
-      c === counterpartyName ||
-      c === counterpartyAccount ||
-      moneyColSet.has(c)
-    ) {
+    if (c === dateCol || c === refCol || c === descCol || c === counterpartyName || c === counterpartyAccount) {
       continue
     }
     const piece = (contCells[c] ?? "").trim()
     if (!piece) continue
+    if (moneyColSet.has(c)) {
+      if (parseStatementVnd(piece) === null && descCol !== null) {
+        targetRow[descCol] = targetRow[descCol] ? `${targetRow[descCol]} ${piece}` : piece
+      }
+      continue
+    }
     if (descCol !== null && !targetRow[c] && /[A-Za-zÀ-ỹ]/.test(piece)) {
       targetRow[descCol] = targetRow[descCol] ? `${targetRow[descCol]} ${piece}` : piece
     } else {
