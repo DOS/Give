@@ -412,6 +412,23 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536, #761, #
     const printSpy = vi.fn()
     Object.defineProperty(window, "print", { value: printSpy, configurable: true, writable: true })
     try {
+      const scopeDetails = dossier.querySelector<HTMLDetailsElement>('[data-demo-dossier-details="scope"]')!
+      const legalDetails = dossier.querySelector<HTMLDetailsElement>('[data-demo-dossier-details="legal"]')!
+      expect(scopeDetails.open).toBe(false)
+      expect(legalDetails.open).toBe(false)
+
+      act(() => {
+        window.dispatchEvent(new Event("beforeprint"))
+      })
+      expect(scopeDetails.open).toBe(true)
+      expect(legalDetails.open).toBe(true)
+
+      act(() => {
+        window.dispatchEvent(new Event("afterprint"))
+      })
+      expect(scopeDetails.open).toBe(false)
+      expect(legalDetails.open).toBe(false)
+
       const printBtn = dossier.querySelector<HTMLButtonElement>("[data-demo-dossier-print]")!
       expect(printBtn).not.toBeNull()
       expect(normalizeText(printBtn.textContent)).toContain("In / Lưu bản xem trước PDF (A4)")

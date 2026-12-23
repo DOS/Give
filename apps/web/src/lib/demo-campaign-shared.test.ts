@@ -217,10 +217,40 @@ describe("demo-campaign client bundle isolation (DOS/Give#1168)", () => {
         voucherCode: null,
         auditNote: "Đã khớp mã",
       },
+      {
+        id: "r2",
+        refCode: "GV-DEMO-002",
+        bookedAt: "2026-03-10T09:00:00Z",
+        direction: "in",
+        category: "community_in",
+        reconciliationStatus: "reconciled",
+        amountVnd: 5_000_000,
+        counterpartyLabel: "Trần Quốc Bảo",
+        memo: "GV-DEMO-002 UNG HO",
+        milestoneId: null,
+        voucherCode: null,
+        auditNote: "Đã khớp mã",
+      },
+      {
+        id: "r3",
+        refCode: "GV-DEMO-003",
+        bookedAt: "2026-03-10T10:00:00Z",
+        direction: "in",
+        category: "sponsor_match",
+        reconciliationStatus: "reconciled",
+        amountVnd: 50_000_000,
+        counterpartyLabel: "Công ty Mẫu",
+        memo: "GV-DEMO-003 DOI UNG",
+        milestoneId: null,
+        voucherCode: null,
+        auditNote: "Đã khớp mã",
+      },
     ]
 
-    expect(filterDemoStatementRows(sampleRows, "all", "500000")).toHaveLength(1)
-    expect(filterDemoStatementRows(sampleRows, "all", "500.000")).toHaveLength(1)
+    expect(filterDemoStatementRows(sampleRows, "all", "500000").map((r) => r.id)).toEqual(["r1"])
+    expect(filterDemoStatementRows(sampleRows, "all", "500.000").map((r) => r.id)).toEqual(["r1"])
+    expect(filterDemoStatementRows(sampleRows, "all", "500.000 ₫").map((r) => r.id)).toEqual(["r1"])
+    expect(filterDemoStatementRows(sampleRows, "all", "002").map((r) => r.id)).toEqual(["r2"])
     expect(filterDemoStatementRows(sampleRows, "all", "999999")).toHaveLength(0)
   })
 })

@@ -370,6 +370,8 @@ export function filterDemoStatementRows(
   query: string
 ): DemoStatementRow[] {
   const normalizedQuery = normalizeVietnameseSearch(query)
+  const isAmountLikeQuery = /^[\d.,\s₫]+$/.test(normalizedQuery)
+  const queryDigits = isAmountLikeQuery ? normalizedQuery.replace(/\D/g, "") : ""
 
   return rows.filter((row) => {
     if (filter === "community_in" && row.category !== "community_in") return false
@@ -379,16 +381,12 @@ export function filterDemoStatementRows(
 
     if (!normalizedQuery) return true
 
+    if (queryDigits.length > 0 && String(row.amountVnd) === queryDigits) {
+      return true
+    }
+
     const haystack = normalizeVietnameseSearch(
-      [
-        row.refCode,
-        row.counterpartyLabel,
-        row.memo,
-        row.voucherCode ?? "",
-        row.auditNote,
-        String(row.amountVnd),
-        formatVnd(row.amountVnd),
-      ].join(" ")
+      [row.refCode, row.counterpartyLabel, row.memo, row.voucherCode ?? "", row.auditNote].join(" ")
     )
     return haystack.includes(normalizedQuery)
   })

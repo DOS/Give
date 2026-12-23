@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { CampaignDisclosure } from "@/components/campaign/CampaignDisclosure"
 import { DemoCommentsPanel } from "@/components/demo/DemoCommentsPanel"
@@ -230,6 +230,60 @@ function IllustrativeNonScannableQr({ stampText }: { stampText: string }) {
         </span>
       </figcaption>
     </figure>
+  )
+}
+
+function PrintSafeDetails({
+  summary,
+  summaryClassName,
+  dataAttr,
+  children,
+}: {
+  summary: string
+  summaryClassName?: string
+  dataAttr: string
+  children: ReactNode
+}) {
+  const detailsRef = useRef<HTMLDetailsElement>(null)
+  const wasClosedBeforePrintRef = useRef(false)
+
+  useEffect(() => {
+    const details = detailsRef.current
+    if (!details) return
+
+    const onBeforePrint = () => {
+      if (!details.open) {
+        wasClosedBeforePrintRef.current = true
+        details.open = true
+      }
+    }
+    const onAfterPrint = () => {
+      if (wasClosedBeforePrintRef.current) {
+        wasClosedBeforePrintRef.current = false
+        details.open = false
+      }
+    }
+
+    window.addEventListener("beforeprint", onBeforePrint)
+    window.addEventListener("afterprint", onAfterPrint)
+    return () => {
+      window.removeEventListener("beforeprint", onBeforePrint)
+      window.removeEventListener("afterprint", onAfterPrint)
+    }
+  }, [])
+
+  return (
+    <details
+      ref={detailsRef}
+      data-demo-dossier-details={dataAttr}
+      className={cn(
+        "rounded-md bg-surface px-4 py-3 text-sm",
+        "print:[&::details-content]:block print:[&::details-content]:opacity-100 print:[&::details-content]:[block-size:auto] print:[&::details-content]:[content-visibility:visible]"
+      )}
+    >
+      <summary className={cn("cursor-pointer font-medium", FOCUS_RING_PILL, summaryClassName)}>{summary}</summary>
+      <div className="mt-2 space-y-2 text-muted">{children}</div>
+    </details>
   )
 }
 
@@ -1584,15 +1638,14 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                     </dd>
                   </div>
                 </dl>
-                <details className="rounded-md bg-surface px-4 py-3 text-sm">
-                  <summary className={cn("cursor-pointer font-medium text-muted hover:text-fg", FOCUS_RING_PILL)}>
-                    Chi tiết phạm vi &amp; tài khoản tiếp nhận
-                  </summary>
-                  <div className="mt-2 space-y-2 text-muted">
-                    <p className="max-w-[68ch]">{dossier.campaignScope}</p>
-                    <p className="max-w-[68ch]">{dossier.receivingAccountNote}</p>
-                  </div>
-                </details>
+                <PrintSafeDetails
+                  dataAttr="scope"
+                  summary="Chi tiết phạm vi & tài khoản tiếp nhận"
+                  summaryClassName="text-muted hover:text-fg"
+                >
+                  <p className="max-w-[68ch]">{dossier.campaignScope}</p>
+                  <p className="max-w-[68ch]">{dossier.receivingAccountNote}</p>
+                </PrintSafeDetails>
               </section>
 
               <Separator />
@@ -1662,7 +1715,7 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                     <TableRow>
                       <TableCell className="font-medium text-fg">Tổng đã chi (có hóa đơn)</TableCell>
                       <TableCell className="text-muted">
-                        {milestones.length} đợt chi · {overview.evidenceDocumentCount} hóa đơn ·{" "}
+                        {milestones.length} đợt chi · {overview.evidenceDocumentCount} tài liệu chứng từ ·{" "}
                         {overview.unexplainedOutCount} chưa có hóa đơn
                       </TableCell>
                       <TableCell numeric className="font-semibold text-fg">
@@ -1718,15 +1771,14 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                   ))}
                 </ul>
 
-                <details className="rounded-md bg-surface px-4 py-3 text-sm">
-                  <summary className={cn("cursor-pointer font-medium text-fg", FOCUS_RING_PILL)}>
-                    Kế hoạch tồn quỹ &amp; công bố pháp lý
-                  </summary>
-                  <div className="mt-2 space-y-2 text-muted">
-                    <p className="max-w-[68ch]">{dossier.remainingBalancePlan}</p>
-                    <p className="max-w-[68ch]">{dossier.legalDisclaimer}</p>
-                  </div>
-                </details>
+                <PrintSafeDetails
+                  dataAttr="legal"
+                  summary="Kế hoạch tồn quỹ & công bố pháp lý"
+                  summaryClassName="text-fg"
+                >
+                  <p className="max-w-[68ch]">{dossier.remainingBalancePlan}</p>
+                  <p className="max-w-[68ch]">{dossier.legalDisclaimer}</p>
+                </PrintSafeDetails>
 
                 {demoVerificationQr && (
                   <figure
