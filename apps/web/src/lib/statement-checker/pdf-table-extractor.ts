@@ -1284,18 +1284,30 @@ export function extractPdfTableGrid(
   }
 
   // Filter out standalone pagination & bottom-8% boilerplate footers across all pages,
-  // while keeping any line directly below a transaction on the same page (<= 3x font height)
-  // so wrapped memos near the bottom margin are never silently deleted.
-  const cleanLines = allVisualLines.filter((line, idx) => {
-    if (isPaginationLine(line.fullText)) return false
-    if (!isBottomBoilerplateFooter(line)) return true
-    const prev = idx > 0 ? allVisualLines[idx - 1] : null
-    const lineHeight = Math.max(line.segments[0]?.height ?? 10, 10)
-    if (prev && prev.pageNumber === line.pageNumber && prev.y - line.y <= lineHeight * 3) {
-      return true
+  // comparing against the last KEPT line (not a previously dropped footer) so stacked
+  // multi-line footers are dropped cleanly; if a boilerplate line sits right below a
+  // kept line (<= 3x font height), flag `hasAmbiguousContinuation` instead of silently merging.
+  let hasAmbiguousContinuation = false
+  const cleanLines: VisualLine[] = []
+  let lastKeptLine: VisualLine | null = null
+  for (const line of allVisualLines) {
+    if (isPaginationLine(line.fullText)) continue
+    if (!isBottomBoilerplateFooter(line)) {
+      cleanLines.push(line)
+      lastKeptLine = line
+      continue
     }
-    return false
-  })
+    const lineHeight = Math.max(line.segments[0]?.height ?? 10, 10)
+    if (
+      lastKeptLine !== null &&
+      lastKeptLine.pageNumber === line.pageNumber &&
+      lastKeptLine.y - line.y <= lineHeight * 3
+    ) {
+      hasAmbiguousContinuation = true
+      cleanLines.push(line)
+      lastKeptLine = line
+    }
+  }
 
   if (cleanLines.length === 0) {
     return {
@@ -1312,7 +1324,6 @@ export function extractPdfTableGrid(
   const header = discoverHeader(cleanLines)
   const grid: string[][] = []
   let truncatedByRows = truncatedByFragments
-  let hasAmbiguousContinuation = false
 
   if (header) {
     const headerPage = cleanLines[header.lineIndex].pageNumber

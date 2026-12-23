@@ -715,6 +715,76 @@ describe("buildPdfToCsvBridgeResult, universal-vn & normalizeStatement round-tri
     )
     expect(feeBridge.summary.invalidMoneyRowCount).toBe(1)
     expect(feeBridge.summary.canSubmit).toBe(false)
+
+    // 15. Bilingual currency/fee headers ("Loại tiền/Currency", "Loại tiền / Currency", "Phí/Fee") & "Tổng cộng | 0.00" footer
+    const bilingualCcyGrid = [
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      ["Ngày giao dịch", "Diễn giải", "Phát sinh nợ", "Phát sinh có", "Số dư", "Loại tiền/Currency"],
+      ["15/11/2026", "Ung ho", "", "1,500.00", "1,500.00", "USD"],
+    ]
+    const bilingualCcyBridge = buildPdfToCsvBridgeResult(
+      {
+        layout: {
+          ...BASE_LAYOUT,
+          headerRowIndex: 1,
+          columns: {
+            date: 0,
+            description: 1,
+            debit: 2,
+            credit: 3,
+            balance: 4,
+            amount: null,
+            ref: null,
+            counterpartyAccount: null,
+            counterpartyName: null,
+          },
+        },
+        summary: BASE_SUMMARY,
+        rows: baseRows,
+      },
+      { selectedAccountBankBin: "970407", rawGrid: bilingualCcyGrid }
+    )
+    expect(bilingualCcyBridge.summary.hasForeignCurrency).toBe(true)
+    expect(bilingualCcyBridge.summary.canSubmit).toBe(false)
+
+    const bilingualFeeGrid = [
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      ["Ngày giao dịch", "Diễn giải", "Phát sinh nợ", "Phát sinh có", "Phí / Fee", "Số dư"],
+      ["15/11/2026", "Giai ngan", "1,000,000", "", "1,100", "998,900"],
+    ]
+    const bilingualFeeBridge = buildPdfToCsvBridgeResult(
+      {
+        layout: {
+          ...BASE_LAYOUT,
+          headerRowIndex: 1,
+          columns: {
+            date: 0,
+            description: 1,
+            debit: 2,
+            credit: 3,
+            balance: 5,
+            amount: null,
+            ref: null,
+            counterpartyAccount: null,
+            counterpartyName: null,
+          },
+        },
+        summary: BASE_SUMMARY,
+        rows: baseRows,
+      },
+      { selectedAccountBankBin: "970407", rawGrid: bilingualFeeGrid }
+    )
+    expect(bilingualFeeBridge.summary.invalidMoneyRowCount).toBe(1)
+    expect(bilingualFeeBridge.summary.canSubmit).toBe(false)
+
+    const zeroSummaryGrid = [
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      [...PDF_BRIDGE_CSV_HEADERS],
+      ["15/11/2026", "R1", "Ung ho", "", "100,000", "100,000", "", ""],
+      ["Tổng cộng", "0.00", "100,000.00"],
+    ]
+    const zeroSummaryMeta = extractPdfStatementMetadata(zeroSummaryGrid, 1, BASE_LAYOUT.columns)
+    expect(zeroSummaryMeta.hasUnplacedTimeMarker).toBe(false)
   })
 
   it("omits stated period from downloadable CSV backup when PDF fails integrity checks so manual re-upload is refused by normalizeStatement", async () => {

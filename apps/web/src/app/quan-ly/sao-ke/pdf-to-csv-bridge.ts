@@ -202,6 +202,31 @@ const FEE_VAT_HEADERS = new Set([
   "vat",
   "tax",
 ])
+const SUMMARY_TOTAL_INLINE_RE = /\b(?:tong cong|tong phat sinh|cong phat sinh|tong ghi no|tong ghi co|total|subtotal)\b/
+const STANDALONE_FOREIGN_CCY_RE =
+  /^(?:usd|eur|gbp|jpy|aud|cad|sgd|chf|cny|krw|thb|hkd|twd|myr|lak|khr|idr|php|nzd|rub)$/i
+
+function matchesHeaderAliasSet(rawCell: string, aliases: ReadonlySet<string>): boolean {
+  const full = foldLabelText(rawCell.normalize("NFKC"))
+  if (!full) return false
+  if (aliases.has(full)) return true
+
+  // Split bilingual headers like "Loại tiền/Currency", "Loại tiền / Currency", "Phí (Fee)", "Loại|Type".
+  const parts = rawCell
+    .normalize("NFKC")
+    .split(/[/|()\n]+/)
+    .map(foldLabelText)
+    .filter(Boolean)
+  if (parts.some((p) => aliases.has(p))) return true
+
+  // Handle space-merged 2-line PDF headers like "Loại tiền Currency" or "Phí giao dịch Fee".
+  for (const alias of aliases) {
+    if (full.startsWith(`${alias} `) || full.endsWith(` ${alias}`)) {
+      return true
+    }
+  }
+  return false
+}
 const DIRECTION_HEADERS = new Set([
   "loai",
   "loai gd",
@@ -545,10 +570,17 @@ export function extractPdfStatementMetadata(
   )
 
   if (!hasForeignCurrency) {
-    const currencyColIdx = headerRow.findIndex((cell) => CURRENCY_HEADERS.has(foldLabelText(cell.normalize("NFKC"))))
+    const currencyColIdx = headerRow.findIndex((cell) => matchesHeaderAliasSet(cell, CURRENCY_HEADERS))
     const moneyCols = columns
       ? [columns.debit, columns.credit, columns.amount, columns.balance].filter((idx): idx is number => idx !== null)
       : []
+    const textColSet = new Set<number>(
+      columns
+        ? [columns.description, columns.ref, columns.counterpartyName, columns.counterpartyAccount].filter(
+            (idx): idx is number => idx !== null
+          )
+        : []
+    )
 
     for (const row of bodyRows) {
       if (currencyColIdx >= 0) {
@@ -563,6 +595,16 @@ export function extractPdfStatementMetadata(
         if (val !== "" && hasForeignCurrencyInText(val)) {
           hasForeignCurrency = true
           break
+        }
+      }
+      if (!hasForeignCurrency) {
+        for (let c = 0; c < row.length; c += 1) {
+          if (textColSet.has(c)) continue
+          const val = (row[c] ?? "").trim()
+          if (val !== "" && STANDALONE_FOREIGN_CCY_RE.test(val)) {
+            hasForeignCurrency = true
+            break
+          }
         }
       }
       if (hasForeignCurrency) break
@@ -681,8 +723,10 @@ export function extractPdfStatementMetadata(
       hasUnplacedTimeMarker = true
       break
     }
-    // Exempt opening/closing balance summary lines whose money values may end in `.00` (e.g. `10.00`).
-    if (OPENING_INLINE_RE.test(line) || CLOSING_INLINE_RE.test(line)) continue
+    // Exempt opening/closing balance & summary total lines whose money values may end in `.00` (e.g. `0.00`).
+    if (OPENING_INLINE_RE.test(line) || CLOSING_INLINE_RE.test(line) || SUMMARY_TOTAL_INLINE_RE.test(line)) {
+      continue
+    }
     const withoutExport = stripExportTimestampClause(line)
     const cleaned = withoutExport.replace(WHOLE_DAY_RANGE_RE, " ").replace(DATE_ONLY_STRIP_RE, " ")
     if (ANY_TIME_RE.test(cleaned)) {
@@ -707,7 +751,7 @@ export function extractPdfStatementMetadata(
   // 7. Detect ambiguous single-amount direction (e.g. unsigned Amount + Direction column, or unsigned Amount without opening balance).
   let hasAmbiguousDirection = false
   if (columns && columns.debit === null && columns.credit === null && columns.amount !== null) {
-    const hasDirectionHeader = headerRow.some((cell) => DIRECTION_HEADERS.has(foldLabelText(cell.normalize("NFKC"))))
+    const hasDirectionHeader = headerRow.some((cell) => matchesHeaderAliasSet(cell, DIRECTION_HEADERS))
     if (hasDirectionHeader) {
       hasAmbiguousDirection = true
     } else {
@@ -760,7 +804,7 @@ function auditRawGridBodyRows(
   const headerRow = layout.headerRowIndex >= 0 ? (grid[layout.headerRowIndex] ?? []) : []
   const feeVatCols: number[] = []
   headerRow.forEach((cell, idx) => {
-    if (FEE_VAT_HEADERS.has(foldLabelText(cell.normalize("NFKC")))) {
+    if (matchesHeaderAliasSet(cell, FEE_VAT_HEADERS)) {
       feeVatCols.push(idx)
     }
   })
