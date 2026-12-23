@@ -125,6 +125,7 @@ export interface PdfToCsvBridgeSummary {
   hasForeignCurrency: boolean
   hasAmbiguousDirection: boolean
   hasConflictingBankBanners: boolean
+  hasAmbiguousContinuation: boolean
   rowCount: number
   inboundCount: number
   outboundCount: number
@@ -219,7 +220,7 @@ const BILINGUAL_ALIAS_SKIP_RE = /^(?:\s*\/\s*[^:\d]+)?/
 const INLINE_MONEY_TOKEN_RE = /^\s*:?\s*(?:(?:\(\s*)?[+-]?\s*\d[\d.,\s]*(?:\s*(?:vn[dđ]|₫))?(?:\s*\))?)/i
 
 const FOREIGN_CURRENCY_RE =
-  /\b(?:usd|eur|gbp|jpy|aud|cad|sgd|chf|cny|krw|thb|hkd|twd|myr|lak|khr|idr|php|nzd|rub)\b|[$€£¥₩฿]/i
+  /\b(?:usd|eur|gbp|jpy|aud|cad|sgd|chf|cny|krw|thb|hkd|twd|myr|(?<!dak\s)lak|khr|idr|php|nzd|rub)\b|[$€£¥₩฿]/i
 
 const UNSAFE_CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]+/g
 const SIX_DIGIT_BIN_RE = /^\d{6}$/
@@ -520,8 +521,14 @@ export function extractPdfStatementMetadata(
   const { confirmedBankBin, confirmedBankName, hasConflictingBankBanners } = detectOutsideBankBanners(outsideRows)
 
   // 2. Foreign currency scan across outside-table rows, header row, per-row currency column, and money cells.
+  // Strip "dak lak" (Vietnamese province name) before scanning so branches in Đắk Lắk are never misread as Lao Kip (LAK).
+  const hasForeignCurrencyInText = (text: string): boolean => {
+    const stripped = foldLabelText(text.normalize("NFKC")).replace(/\bdak\s+lak\b/g, " ")
+    return FOREIGN_CURRENCY_RE.test(stripped) || /[$€£¥₩฿]/.test(text)
+  }
+
   let hasForeignCurrency = [...outsideRows, headerRow].some((row) =>
-    row.some((cell) => cell.trim() !== "" && FOREIGN_CURRENCY_RE.test(cell))
+    row.some((cell) => cell.trim() !== "" && hasForeignCurrencyInText(cell))
   )
 
   if (!hasForeignCurrency) {
@@ -540,7 +547,7 @@ export function extractPdfStatementMetadata(
       }
       for (const colIdx of moneyCols) {
         const val = (row[colIdx] ?? "").trim()
-        if (val !== "" && FOREIGN_CURRENCY_RE.test(val)) {
+        if (val !== "" && hasForeignCurrencyInText(val)) {
           hasForeignCurrency = true
           break
         }
@@ -1136,6 +1143,27 @@ export function buildPdfToCsvBridgeResult(
   const totalSkippedRows =
     skippedByMatcherCount + skippedInvalidDateCount + skippedInvalidAmountCount + unaccountedDatedRowCount
 
+  const hasAmbiguousContinuation = Boolean(checkResult.pdfMeta?.hasAmbiguousContinuation)
+
+  // Whether all PDF-intrinsic integrity checks pass (independent of which receiving account is currently selected).
+  // When any PDF-intrinsic check fails, omit the "Từ ngày … Đến ngày …" line from the downloadable CSV backup
+  // so a blocked PDF can NEVER be bypassed by downloading and re-uploading its CSV backup.
+  const isPdfIntegrityValid =
+    exportedRows.length > 0 &&
+    !truncated &&
+    totalSkippedRows === 0 &&
+    invalidMoneyRowCount === 0 &&
+    extractedMeta.period !== null &&
+    !extractedMeta.hasUnreadableBalanceLabel &&
+    !extractedMeta.hasUnreadableExportTime &&
+    !extractedMeta.hasUnplacedTimeMarker &&
+    !extractedMeta.hasForeignCurrency &&
+    !extractedMeta.hasAmbiguousDirection &&
+    !extractedMeta.hasConflictingBankBanners &&
+    !hasAmbiguousContinuation &&
+    hasCompleteBalances &&
+    balanceCheck.status !== "discrepancy"
+
   // Preamble rows preserve confirmed bank identity, stated statement period,
   // export time, and stated opening/closing balances so server-side
   // universal-vn & normalizeStatement enforce every money-safety invariant.
@@ -1144,7 +1172,7 @@ export function buildPdfToCsvBridgeResult(
   if (bannerText) {
     preambleLines.push([formatBridgeTextCell("Ngân hàng"), formatBridgeTextCell(bannerText)].join(","))
   }
-  if (extractedMeta.period) {
+  if (isPdfIntegrityValid && extractedMeta.period) {
     preambleLines.push(
       [
         formatBridgeTextCell("Từ ngày"),
@@ -1186,21 +1214,7 @@ export function buildPdfToCsvBridgeResult(
   const csvFileName = buildBridgeCsvFileName(options.originalFileName)
   const csvByteLength = new TextEncoder().encode(csv).byteLength
 
-  const canSubmit =
-    exportedRows.length > 0 &&
-    !truncated &&
-    totalSkippedRows === 0 &&
-    invalidMoneyRowCount === 0 &&
-    extractedMeta.period !== null &&
-    !extractedMeta.hasUnreadableBalanceLabel &&
-    !extractedMeta.hasUnreadableExportTime &&
-    !extractedMeta.hasUnplacedTimeMarker &&
-    !extractedMeta.hasForeignCurrency &&
-    !extractedMeta.hasAmbiguousDirection &&
-    !extractedMeta.hasConflictingBankBanners &&
-    hasCompleteBalances &&
-    balanceCheck.status !== "discrepancy" &&
-    bankMismatch === null
+  const canSubmit = isPdfIntegrityValid && bankMismatch === null
 
   return {
     csv,
@@ -1222,6 +1236,7 @@ export function buildPdfToCsvBridgeResult(
       hasForeignCurrency: extractedMeta.hasForeignCurrency,
       hasAmbiguousDirection: extractedMeta.hasAmbiguousDirection,
       hasConflictingBankBanners: extractedMeta.hasConflictingBankBanners,
+      hasAmbiguousContinuation,
       rowCount: exportedRows.length,
       inboundCount,
       outboundCount,

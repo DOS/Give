@@ -133,6 +133,8 @@ export function UploadForm({
   const pdfHasAmbiguousDirection = preflight?.status === "pdf_ready" && preflight.bridge.summary.hasAmbiguousDirection
   const pdfHasConflictingBankBanners =
     preflight?.status === "pdf_ready" && preflight.bridge.summary.hasConflictingBankBanners
+  const pdfHasAmbiguousContinuation =
+    preflight?.status === "pdf_ready" && preflight.bridge.summary.hasAmbiguousContinuation
   const pdfHasPartialTimeOrMetaError =
     preflight?.status === "pdf_ready" &&
     (preflight.bridge.summary.hasUnplacedTimeMarker ||
@@ -152,6 +154,7 @@ export function UploadForm({
     !pdfHasForeignCurrency &&
     !pdfHasAmbiguousDirection &&
     !pdfHasConflictingBankBanners &&
+    !pdfHasAmbiguousContinuation &&
     !pdfHasPartialTimeOrMetaError &&
     !pdfBalanceBroken &&
     livePdfBankMismatch === null
@@ -648,6 +651,18 @@ export function UploadForm({
                   <span className="font-medium text-fg">{preflight.bridge.csvFileName}</span> sẵn sàng gửi vào quy trình
                   nhập sao kê &amp; đối chiếu tài chính.
                 </p>
+
+                {pdfHasAmbiguousContinuation && (
+                  <div
+                    role="alert"
+                    data-preflight-ambiguous-continuation
+                    className="rounded-md bg-warning-soft p-3 text-sm font-medium text-warning"
+                  >
+                    Cảnh báo: bố cục PDF có dòng nội dung xuống dòng nằm sát giao dịch kế tiếp nên có nguy cơ ghép nhầm
+                    mã ủng hộ giữa các dòng. Vui lòng xuất file CSV/Excel gốc từ ngân hàng để đảm bảo chính xác tuyệt
+                    đối.
+                  </div>
+                )}
 
                 {pdfHasConflictingBankBanners && (
                   <div

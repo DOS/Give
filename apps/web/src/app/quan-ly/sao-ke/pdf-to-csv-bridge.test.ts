@@ -663,17 +663,57 @@ describe("buildPdfToCsvBridgeResult, universal-vn & normalizeStatement round-tri
 
     // 13. Bilingual balance labels and 2-line full-day period parse cleanly without false errors
     const bilingualGrid = [
+      ["CHI NHÁNH ĐẮK LẮK - DAK LAK"],
       ["Từ ngày 15/11/2026 00:00:00"],
       ["Đến ngày 16/11/2026 23:59:59"],
       ["Số dư đầu kỳ/Opening balance: 0"],
       [...PDF_BRIDGE_CSV_HEADERS],
       ["15/11/2026", "R1", "Ung ho", "", "100,000", "100,000", "", ""],
     ]
-    const bilingualMeta = extractPdfStatementMetadata(bilingualGrid, 3, BASE_LAYOUT.columns)
+    const bilingualMeta = extractPdfStatementMetadata(bilingualGrid, 4, BASE_LAYOUT.columns)
     expect(bilingualMeta.period).toEqual({ from: "2026-11-15", to: "2026-11-16" })
     expect(bilingualMeta.hasUnplacedTimeMarker).toBe(false)
+    expect(bilingualMeta.hasForeignCurrency).toBe(false)
     expect(bilingualMeta.openingBalance).toBe(0n)
     expect(bilingualMeta.hasUnreadableBalanceLabel).toBe(false)
+  })
+
+  it("omits stated period from downloadable CSV backup when PDF fails integrity checks so manual re-upload is refused by normalizeStatement", async () => {
+    const truncatedGrid = [
+      ["NGÂN HÀNG TMCP KỸ THƯƠNG VIỆT NAM"],
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      [...PDF_BRIDGE_CSV_HEADERS],
+      ["15/11/2026", "R1", "Ung ho", "", "100,000", "100,000", "", ""],
+    ]
+    const rows: PdfBridgeRowInput[] = [
+      {
+        rowNumber: 1,
+        dateText: "15/11/2026",
+        direction: "in",
+        amountVnd: 100_000n,
+        balanceVnd: 100_000n,
+        refNo: "R1",
+        rawDescription: "Ung ho",
+        counterpartyName: null,
+        counterpartyAccountRaw: null,
+        primaryGvCode: null,
+        matchStatus: "unmatched_in",
+      },
+    ]
+
+    const blockedBridge = buildPdfToCsvBridgeResult(
+      {
+        layout: { ...BASE_LAYOUT, headerRowIndex: 2 },
+        summary: { ...BASE_SUMMARY, truncated: true },
+        rows,
+      },
+      { selectedAccountBankBin: "970407", rawGrid: truncatedGrid }
+    )
+    expect(blockedBridge.summary.canSubmit).toBe(false)
+    expect(blockedBridge.csv).not.toContain("Từ ngày,")
+
+    const parsed = await universalVnParser.parse(new TextEncoder().encode(blockedBridge.csv), { bankBin: "970407" })
+    expect(() => normalizeStatement(universalVnParser, parsed, new Date("2026-11-20T08:00:00+07:00"))).toThrow()
   })
 
   it("emits unambiguous bank banners accepted by universalVnParser for all 47 Vietnamese banks", async () => {

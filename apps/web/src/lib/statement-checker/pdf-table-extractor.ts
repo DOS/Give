@@ -1,4 +1,4 @@
-import { normalizeHeaderText } from "./bank-detector"
+import { identifyBankFromText, normalizeHeaderText } from "./bank-detector"
 import { isDateLikeCell, parseCleanVndBigInt } from "./column-inference"
 import { parseStatementVnd } from "./reconciliation-matcher"
 import { MAX_PARSED_ROWS, type ColumnMapping } from "./types"
@@ -65,6 +65,8 @@ export interface PdfTableExtractionResult {
   truncatedByRows: boolean
   totalExtractedChars: number
   isLikelyScanned: boolean
+  /** True when a wrapped line sat closer to the next dated/money row than the previous row (vertically centred cells). */
+  hasAmbiguousContinuation?: boolean
 }
 
 interface VisualSegment {
@@ -442,6 +444,21 @@ function isBottomBoilerplateFooter(line: VisualLine): boolean {
   if (line.segments.length === 1 && parseStatementVnd(line.segments[0].text) === null) {
     return true
   }
+  return false
+}
+
+const FOOTER_METADATA_PATTERN =
+  /\b(?:loai tien|don vi tien te|currency|ngay gio in|ngay in|in luc|gio in|ngay xuat|thoi gian in|thoi gian xuat|printed on|printed at|exported at|tu gio|den gio|from time|to time|gio bat dau|gio ket thuc|start time|end time)\b/
+const FOOTER_FOREIGN_CCY_PATTERN =
+  /\b(?:usd|eur|gbp|jpy|aud|cad|sgd|chf|cny|krw|thb|hkd|twd|myr|(?<!dak\s)lak|khr|idr|php|nzd|rub)\b/
+
+function isFooterMetadataLine(fullText: string): boolean {
+  const norm = normalizeHeaderText(fullText)
+  if (!norm) return false
+  if (FOOTER_METADATA_PATTERN.test(norm)) return true
+  const stripped = norm.replace(/\bdak\s+lak\b/g, " ")
+  if (FOOTER_FOREIGN_CCY_PATTERN.test(stripped) || /[$€£¥₩฿]/.test(fullText)) return true
+  if (identifyBankFromText(fullText) !== null) return true
   return false
 }
 
@@ -1284,6 +1301,7 @@ export function extractPdfTableGrid(
   const header = discoverHeader(cleanLines)
   const grid: string[][] = []
   let truncatedByRows = truncatedByFragments
+  let hasAmbiguousContinuation = false
 
   if (header) {
     const headerPage = cleanLines[header.lineIndex].pageNumber
@@ -1320,6 +1338,8 @@ export function extractPdfTableGrid(
     const moneyColSet = new Set<number>(moneyCols)
 
     let currentRow: string[] | null = null
+    let currentRowPage = -1
+    let lastRowLineY = 0
     let continuationCount = 0
 
     for (let i = 0; i < bodyLines.length; i += 1) {
@@ -1352,6 +1372,7 @@ export function extractPdfTableGrid(
         }
         grid.push(cells)
         currentRow = null
+        currentRowPage = -1
         continuationCount = 0
         continue
       }
@@ -1359,8 +1380,54 @@ export function extractPdfTableGrid(
       const hasMoney = hasValidMoneyInRow(cells, moneyCols)
       const startsNewDate = rowStartsNewDate(cells, header.columns.date, true)
 
+      // Never merge bank banners, currency labels, export timestamps, or time-range footers into transactions.
+      if (!hasMoney && !startsNewDate && isFooterMetadataLine(line.fullText)) {
+        if (grid.length >= maxRows) {
+          truncatedByRows = true
+          break
+        }
+        grid.push([line.fullText])
+        currentRow = null
+        currentRowPage = -1
+        continuationCount = 0
+        continue
+      }
+
       if (currentRow !== null && !hasMoney && !startsNewDate && continuationCount < MAX_CONTINUATION_LINES) {
+        // Check Y-proximity to the next transaction anchor on the same page to detect vertically centred cells
+        // whose leading wrapped description line sits above its own date/amount line.
+        if (line.pageNumber === currentRowPage) {
+          let nextAnchorY: number | null = null
+          for (let j = i + 1; j < bodyLines.length; j += 1) {
+            const candidate = bodyLines[j]
+            if (candidate.pageNumber !== line.pageNumber) break
+            const candCells = assignSegmentsToColumns(candidate.segments, splits)
+            if (candCells.every((c) => c === "")) continue
+            if (
+              isSummaryRow(candCells, candidate.fullText, header.columns) ||
+              isFooterMetadataLine(candidate.fullText)
+            ) {
+              break
+            }
+            if (hasValidMoneyInRow(candCells, moneyCols) || rowStartsNewDate(candCells, header.columns.date, true)) {
+              nextAnchorY = candidate.y
+              break
+            }
+          }
+
+          if (nextAnchorY !== null) {
+            const prevGap = lastRowLineY - line.y
+            const nextGap = line.y - nextAnchorY
+            if (prevGap >= 0 && nextGap >= 0 && nextGap <= prevGap * 1.15) {
+              hasAmbiguousContinuation = true
+            }
+          }
+        }
+
         mergeContinuationIntoRow(currentRow, cells, header.columns, moneyColSet)
+        if (line.pageNumber === currentRowPage) {
+          lastRowLineY = line.y
+        }
         continuationCount += 1
         continue
       }
@@ -1371,7 +1438,14 @@ export function extractPdfTableGrid(
       }
 
       grid.push(cells)
-      currentRow = hasMoney || startsNewDate ? cells : null
+      if (hasMoney || startsNewDate) {
+        currentRow = cells
+        currentRowPage = line.pageNumber
+        lastRowLineY = line.y
+      } else {
+        currentRow = null
+        currentRowPage = -1
+      }
       continuationCount = 0
     }
   } else {
@@ -1477,5 +1551,6 @@ export function extractPdfTableGrid(
     truncatedByRows,
     totalExtractedChars,
     isLikelyScanned: false,
+    ...(hasAmbiguousContinuation ? { hasAmbiguousContinuation: true } : {}),
   }
 }

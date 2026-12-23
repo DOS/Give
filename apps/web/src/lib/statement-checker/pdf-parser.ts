@@ -343,6 +343,7 @@ export async function extractPdfStatementGrid(
         totalPages: extracted.totalPages,
         processedPages: extracted.processedPages,
         truncatedByPages: extracted.truncatedByPages,
+        ...(extracted.hasAmbiguousContinuation ? { hasAmbiguousContinuation: true } : {}),
       },
     }
   } catch (error) {

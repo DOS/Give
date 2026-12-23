@@ -621,4 +621,92 @@ describe("statement-checker pdf-table-extractor (pure geometry)", () => {
     expect(noDateResult.grid[0]).toEqual(["TX-REPEAT", "1.000.000", "CHUYEN KHOAN UNG HO"])
     expect(noDateResult.grid[1]).toEqual(["TX-REPEAT", "1.000.000", "CHUYEN KHOAN UNG HO"])
   })
+
+  it("flags vertically centred wrapped description lines closer to the next dated row (DOS/Give#1173)", () => {
+    // Row 1 is a single-line row at y=500.
+    // Row 2 has vertically centred date/amount at y=458, with its leading wrapped description
+    // ("UNG HO GV234567Q") sitting above at y=470 (gap 30 from row 1, gap 12 to row 2).
+    const centeredPage: PdfPageText = {
+      pageNumber: 1,
+      width: 595,
+      height: 842,
+      items: [
+        frag("Ngày giao dịch", 40, 540, 75),
+        frag("Diễn giải", 140, 540, 50),
+        frag("Phát sinh có", 340, 540, 65),
+        frag("Số dư", 460, 540, 40),
+        // Row 1 (single-line)
+        frag("15/11/2026", 40, 500, 55),
+        frag("Chuyen khoan dot 1", 140, 500, 110),
+        frag("500,000", 340, 500, 45),
+        frag("1,500,000", 460, 500, 55),
+        // Row 2 leading wrapped line above its vertically centred date/amount
+        frag("UNG HO GV234567Q", 140, 470, 110),
+        frag("16/11/2026", 40, 458, 55),
+        frag("mua lu mien Trung", 140, 458, 110),
+        frag("200,000", 340, 458, 45),
+        frag("1,700,000", 460, 458, 55),
+      ],
+    }
+
+    const centeredResult = extractPdfTableGrid([centeredPage])
+    expect(centeredResult.hasAmbiguousContinuation).toBe(true)
+
+    // Contrast: normal top-aligned wrapped line sits closely below row 1 (gap 12) and far from row 2 (gap 30).
+    const topAlignedPage: PdfPageText = {
+      pageNumber: 1,
+      width: 595,
+      height: 842,
+      items: [
+        frag("Ngày giao dịch", 40, 540, 75),
+        frag("Diễn giải", 140, 540, 50),
+        frag("Phát sinh có", 340, 540, 65),
+        frag("Số dư", 460, 540, 40),
+        // Row 1 with wrapped continuation line tightly below (y=500 -> y=488, gap 12)
+        frag("15/11/2026", 40, 500, 55),
+        frag("Chuyen khoan dot 1", 140, 500, 110),
+        frag("500,000", 340, 500, 45),
+        frag("1,500,000", 460, 500, 55),
+        frag("chi tiet them cua dong 1", 140, 488, 120),
+        // Row 2 well below (y=450, gap 38)
+        frag("16/11/2026", 40, 450, 55),
+        frag("Chuyen khoan dot 2", 140, 450, 110),
+        frag("200,000", 340, 450, 45),
+        frag("1,700,000", 460, 450, 55),
+      ],
+    }
+
+    const topAlignedResult = extractPdfTableGrid([topAlignedPage])
+    expect(topAlignedResult.hasAmbiguousContinuation).toBeUndefined()
+  })
+
+  it("emits footer bank name, currency, and time-range lines as separate rows instead of merging into the last transaction (DOS/Give#1173)", () => {
+    const pageWithFooters: PdfPageText = {
+      pageNumber: 1,
+      width: 595,
+      height: 842,
+      items: [
+        frag("Ngày giao dịch", 40, 540, 75),
+        frag("Diễn giải", 140, 540, 50),
+        frag("Phát sinh có", 340, 540, 65),
+        frag("Số dư", 460, 540, 40),
+        frag("15/11/2026", 40, 500, 55),
+        frag("Ung ho mua lu", 140, 500, 90),
+        frag("500,000", 340, 500, 45),
+        frag("1,500,000", 460, 500, 55),
+        // Footer lines below the last transaction (above the bottom 8% margin)
+        frag("Loại tiền: USD", 40, 440, 80),
+        frag("Ngân hàng TMCP Kỹ thương Việt Nam", 40, 420, 180),
+        frag("Từ giờ 08:00 đến giờ 15:00", 40, 400, 140),
+      ],
+    }
+
+    const result = extractPdfTableGrid([pageWithFooters])
+    // Header + 1 tx row + 3 separate footer rows = 5 rows
+    expect(result.grid).toHaveLength(5)
+    expect(result.grid[1][1]).toBe("Ung ho mua lu")
+    expect(result.grid[2]).toEqual(["Loại tiền: USD"])
+    expect(result.grid[3]).toEqual(["Ngân hàng TMCP Kỹ thương Việt Nam"])
+    expect(result.grid[4]).toEqual(["Từ giờ 08:00 đến giờ 15:00"])
+  })
 })

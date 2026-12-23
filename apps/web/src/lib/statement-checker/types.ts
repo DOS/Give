@@ -133,6 +133,8 @@ export interface PdfDocumentMeta {
   totalPages: number
   processedPages: number
   truncatedByPages: boolean
+  /** True when a wrapped continuation line sat closer to (or ambiguously between) the next dated row, e.g. vertically centred PDF cells. */
+  hasAmbiguousContinuation?: boolean
 }
 
 export interface LocalStatementGridResult {
