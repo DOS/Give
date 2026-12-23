@@ -39,16 +39,12 @@ type LoadableWithPreload = {
 export function preloadImpactMarkdown(): Promise<unknown> {
   if (typeof window === "undefined") return Promise.resolve()
   const target = LazyMarkdown as unknown as LoadableWithPreload | null | undefined
-  const loadablePreload =
-    typeof target?.preload === "function"
-      ? target.preload()
-      : typeof target?.render?.preload === "function"
-        ? target.render.preload()
-        : Promise.resolve()
-  return Promise.all([
-    import("@/components/Markdown").catch(() => {}),
-    Promise.resolve(loadablePreload).catch(() => {}),
-  ])
+  const loadablePreload = Promise.resolve().then(() => {
+    if (typeof target?.preload === "function") return target.preload()
+    if (typeof target?.render?.preload === "function") return target.render.preload()
+    return undefined
+  })
+  return Promise.all([import("@/components/Markdown").catch(() => {}), loadablePreload.catch(() => {})])
 }
 
 export class ImpactMarkdownErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {

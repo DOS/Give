@@ -646,6 +646,11 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
     }
 
     setErrorState(null)
+    setIsReadingPdf(false)
+    setPdfProgress(null)
+    setPendingSource(null)
+    setIsAiMapping(false)
+    setAiErrorMessage(null)
     setIsParsing(true)
     void import("@/lib/statement-checker/samples")
       .then((mod) => {

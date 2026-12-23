@@ -76,7 +76,8 @@ export const STATEMENT_SAMPLE_CHIPS: readonly SampleBankChipMeta[] = [
     shortLabel: "ACB",
     accountLabel: "DEMO-93-GIVE-2026",
     periodLabel: "04/11/2026 – 15/11/2026",
-    description: "Bố cục sao kê ACB (Ngày hiệu lực / Diễn giải / Rút ra / Gửi vào / Số dư cuối).",
+    description:
+      "Bố cục sao kê ACB (Mã giao dịch / Số tiền rút / Số tiền gửi / Diễn giải) phân tách bằng dấu chấm phẩy.",
   },
   {
     id: "tcb",
@@ -84,7 +85,7 @@ export const STATEMENT_SAMPLE_CHIPS: readonly SampleBankChipMeta[] = [
     shortLabel: "Techcombank",
     accountLabel: "DEMO-93-GIVE-2026",
     periodLabel: "05/11/2026 – 16/11/2026",
-    description: "Bố cục sao kê Techcombank (Ngân hàng đối tác / Số tiền có dấu +/- / Số dư).",
+    description: "Bố cục sao kê song ngữ Techcombank Business (Nợ/Debit · Có/Credit · Số dư/Running Balance).",
   },
   {
     id: "vpbank",
@@ -92,7 +93,8 @@ export const STATEMENT_SAMPLE_CHIPS: readonly SampleBankChipMeta[] = [
     shortLabel: "VPBank",
     accountLabel: "DEMO-93-GIVE-2026",
     periodLabel: "06/11/2026 – 17/11/2026",
-    description: "Bố cục sao kê VPBank (Ngày giao dịch / Số tiền ghi nợ / Số tiền ghi có / Số dư cuối).",
+    description:
+      "Bố cục sao kê VPBank NEO (Ngày thực hiện / Nội dung chuyển khoản / Rút ra / Nộp vào / Số dư khả dụng).",
   },
   {
     id: "tpbank",
@@ -100,7 +102,8 @@ export const STATEMENT_SAMPLE_CHIPS: readonly SampleBankChipMeta[] = [
     shortLabel: "TPBank",
     accountLabel: "DEMO-93-GIVE-2026",
     periodLabel: "07/11/2026 – 18/11/2026",
-    description: "Bố cục sao kê TPBank (Ngày GD / Tiền ra / Tiền vào / Số dư), thứ tự cũ → mới.",
+    description:
+      "Bố cục sao kê TPBank eBank (Thời gian giao dịch / Tiền ra / Tiền vào / Số dư sau giao dịch / Đối ứng).",
   },
   {
     id: "vietinbank",
@@ -108,7 +111,8 @@ export const STATEMENT_SAMPLE_CHIPS: readonly SampleBankChipMeta[] = [
     shortLabel: "VietinBank",
     accountLabel: "DEMO-93-GIVE-2026",
     periodLabel: "08/11/2026 – 19/11/2026",
-    description: "Bố cục sao kê VietinBank (Số chứng từ / Phát sinh Nợ / Phát sinh Có / Số dư sau GD).",
+    description:
+      "Bố cục sao kê VietinBank eFAST (Ngày hạch toán / Số tiền nợ / Số tiền có / Mô tả giao dịch), thứ tự mới → cũ.",
   },
   {
     id: "sacombank",
@@ -116,7 +120,8 @@ export const STATEMENT_SAMPLE_CHIPS: readonly SampleBankChipMeta[] = [
     shortLabel: "Sacombank",
     accountLabel: "DEMO-93-GIVE-2026",
     periodLabel: "09/11/2026 – 20/11/2026",
-    description: "Bố cục sao kê Sacombank (Ngày hạch toán / Ghi nợ / Ghi có / Diễn giải), thứ tự cũ → mới.",
+    description:
+      "Bố cục sao kê Sacombank iBanking (Ngày chứng từ / Rút tiền / Nộp tiền / Số dư cuối / Chi tiết giao dịch).",
   },
 ] as const
 
