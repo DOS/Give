@@ -259,9 +259,9 @@ export type StatementFilter = (typeof STATEMENT_FILTERS)[number]
 
 export const STATEMENT_FILTER_LABELS: Record<StatementFilter, string> = {
   all: "Tất cả",
-  in: "Tiền ủng hộ",
-  out: "Đã chi",
-  unexplained: "Chưa có hóa đơn",
+  in: "Tiền nhận vào",
+  out: "Tiền chi ra",
+  unexplained: "Chưa giải trình",
 }
 
 export const STATEMENT_PAGE_SIZE = 50

@@ -1468,12 +1468,12 @@ describe("inbound explanation kinds & sponsor_match label (DOS/Give#490)", () =>
 })
 
 describe("STATEMENT_FILTER_LABELS everyday Vietnamese copy (DOS/Give#1189)", () => {
-  it("uses plain everyday Vietnamese labels for public statement filter tabs", () => {
+  it("uses plain everyday Vietnamese labels aligned with ledger queries for public statement filter tabs", () => {
     expect(STATEMENT_FILTER_LABELS).toEqual({
       all: "Tất cả",
-      in: "Tiền ủng hộ",
-      out: "Đã chi",
-      unexplained: "Chưa có hóa đơn",
+      in: "Tiền nhận vào",
+      out: "Tiền chi ra",
+      unexplained: "Chưa giải trình",
     })
   })
 })

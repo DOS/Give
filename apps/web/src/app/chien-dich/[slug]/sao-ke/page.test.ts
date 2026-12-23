@@ -267,7 +267,7 @@ describe("StatementPage export controls & print masthead (DOS/Give#336)", () => 
 
     const csvLink = doc.querySelector(`a[href="/chien-dich/${SLUG}/sao-ke/export?filter=out"]`)
     expect(csvLink).not.toBeNull()
-    expect(doc.querySelector(".print-only")?.textContent).toContain("Bộ lọc: Đã chi")
+    expect(doc.querySelector(".print-only")?.textContent).toContain("Bộ lọc: Tiền chi ra")
   })
 
   it.each(["draft", "approved", "suspended", "cancelled"] as const)(
@@ -410,7 +410,7 @@ describe("StatementPage filter & search controls (DOS/Give#358)", () => {
 
     // Print masthead includes filter context
     const mastheadText = doc.querySelector(".print-only")?.textContent ?? ""
-    expect(mastheadText).toContain("Đã chi")
+    expect(mastheadText).toContain("Tiền chi ra")
     expect(mastheadText).toContain("Giai đoạn 1: Xây móng")
     expect(mastheadText).toContain("Mua hàng, vật phẩm")
     expect(mastheadText).toContain("Từ 01/11/2026 đến 30/11/2026")
@@ -1697,12 +1697,12 @@ describe("StatementPage banking-app plain-Vietnamese simplification (DOS/Give#11
     )
     const doc = parseDoc(html)
 
-    // Everyday Vietnamese filter labels
+    // Everyday Vietnamese filter labels (ledger-accurate)
     const filterNav = doc.querySelector('nav[aria-label="Lọc giao dịch"]')
     expect(filterNav?.textContent).toContain("Tất cả")
-    expect(filterNav?.textContent).toContain("Tiền ủng hộ")
-    expect(filterNav?.textContent).toContain("Đã chi")
-    expect(filterNav?.textContent).toContain("Chưa có hóa đơn")
+    expect(filterNav?.textContent).toContain("Tiền nhận vào")
+    expect(filterNav?.textContent).toContain("Tiền chi ra")
+    expect(filterNav?.textContent).toContain("Chưa giải trình")
 
     // Compact 1-line trust strip + InfoTip replaces 4-line text wall
     const trustStrip = doc.querySelector("[data-statement-trust-strip]")
@@ -1723,18 +1723,22 @@ describe("StatementPage banking-app plain-Vietnamese simplification (DOS/Give#11
     const outDetails = items[1].querySelector("details[data-statement-row-details]")
     expect(outDetails).not.toBeNull()
     expect(outDetails?.querySelector("summary")?.textContent?.trim()).toBe("Xem chứng từ (2)")
+    expect(outDetails?.querySelector("summary")?.className).toContain("min-h-11")
     expect(outDetails?.textContent).toContain("Nhà sách Bản Mây")
     expect(outDetails?.textContent).toContain("TK ****5678")
     expect(outDetails?.querySelector('ul[aria-label="Ảnh chứng từ"]')).not.toBeNull()
+    expect(items[1].querySelector("[data-statement-row-print-fallback]")?.textContent).toContain("TK ****5678")
 
-    expect(items[2].textContent).toContain("Chưa có hóa đơn")
+    expect(items[2].textContent).toContain("Chưa giải trình")
     const unexpDetails = items[2].querySelector("details[data-statement-row-details]")
     expect(unexpDetails).not.toBeNull()
     expect(unexpDetails?.querySelector("summary")?.textContent?.trim()).toBe("Chi tiết")
     expect(unexpDetails?.textContent).toContain("Người tổ chức chưa giải trình khoản chi này.")
 
-    // A4 print stylesheet auto-expands row details under @media print
+    // A4 print stylesheet auto-expands row details under @media print with @supports fallback
     const printCss = doc.querySelector("style[data-statement-print-css]")?.textContent ?? ""
+    expect(printCss).toContain("@supports selector(::details-content)")
     expect(printCss).toContain("details[data-statement-row-details]::details-content")
+    expect(printCss).toContain("@supports not selector(::details-content)")
   })
 })

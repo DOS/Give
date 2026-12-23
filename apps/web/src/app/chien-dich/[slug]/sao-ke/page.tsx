@@ -216,14 +216,24 @@ const STATEMENT_A4_PRINT_CSS = [
   '  .statement-print-root [data-slot="table-container"] {',
   "    overflow: visible !important;",
   "  }",
-  "  .statement-print-root details[data-statement-row-details]::details-content {",
-  "    display: block !important;",
-  "    opacity: 1 !important;",
-  "    block-size: auto !important;",
-  "    content-visibility: visible !important;",
+  "  @supports selector(::details-content) {",
+  "    .statement-print-root details[data-statement-row-details]::details-content {",
+  "      display: block !important;",
+  "      opacity: 1 !important;",
+  "      block-size: auto !important;",
+  "      content-visibility: visible !important;",
+  "    }",
+  "    .statement-print-root details[data-statement-row-details] > summary {",
+  "      display: none;",
+  "    }",
   "  }",
-  "  .statement-print-root details[data-statement-row-details] > summary {",
-  "    display: none;",
+  "  @supports not selector(::details-content) {",
+  "    .statement-print-root details[data-statement-row-details]:not([open]) {",
+  "      display: none;",
+  "    }",
+  "    .statement-print-root details[data-statement-row-details]:not([open]) + [data-statement-row-print-fallback] {",
+  "      display: block !important;",
+  "    }",
   "  }",
   "}",
 ].join("\n")
@@ -1051,10 +1061,11 @@ function StatementItem({
       sublineStatus = { label: category ?? "Đã chi" }
     }
   } else {
-    sublineStatus = { label: "Chưa có hóa đơn", warn: true }
+    sublineStatus = { label: "Chưa giải trình", warn: true }
   }
 
   const showRecipientInDetails = isExplainedOut && Boolean(row.purpose)
+  const showCategoryInDetails = isExplainedOut && Boolean(row.returned_by && category)
   const hasDetails =
     ownTransfer ||
     isReturnedIn ||
@@ -1063,9 +1074,57 @@ function StatementItem({
     (isNotDonation && Boolean(row.in_explained_at)) ||
     Boolean(row.counterparty_account_masked) ||
     (isExplainedOut &&
-      Boolean(showRecipientInDetails || milestoneTitle || row.explained_at || evidence.length > 0 || row.returned_by))
+      Boolean(
+        showRecipientInDetails ||
+        showCategoryInDetails ||
+        milestoneTitle ||
+        row.explained_at ||
+        evidence.length > 0 ||
+        row.returned_by
+      ))
 
   const detailsSummaryLabel = evidence.length > 0 ? `Xem chứng từ (${evidence.length})` : "Chi tiết"
+
+  const auditDetailLines = (
+    <>
+      {(showRecipientInDetails || row.counterparty_account_masked) && (
+        <p className="break-words">
+          {showRecipientInDetails && (
+            <>
+              <span className="font-medium text-fg">Người nhận:</span> {counterparty}
+            </>
+          )}
+          {row.counterparty_account_masked && (
+            <span className={showRecipientInDetails ? "ml-2 tabular-nums" : "tabular-nums"}>
+              TK {row.counterparty_account_masked}
+            </span>
+          )}
+        </p>
+      )}
+      {showCategoryInDetails && <p className="break-words">Danh mục: {category}</p>}
+      {ownTransfer && (
+        <>
+          <p className="text-fg">
+            {incoming
+              ? "Tiền từ tài khoản cũ của chiến dịch, không tính là tiền ủng hộ mới."
+              : "Chuyển sang tài khoản mới của chiến dịch, không tính là khoản chi."}
+          </p>
+          {row.own_transfer_at && <p className="tabular-nums">Give xác nhận ngày {formatDate(row.own_transfer_at)}</p>}
+        </>
+      )}
+      {isExplainedOut && milestoneTitle && <p className="break-words">Mốc: {milestoneTitle}</p>}
+      {isExplainedOut && row.explained_at && (
+        <p className="tabular-nums">Giải trình ngày {formatDate(row.explained_at)}</p>
+      )}
+      {isExplainedOut && row.returned_by && <ReturnedNote row={row} pair={pair} />}
+      {isUnexplainedOut && <p className="text-warning">Người tổ chức chưa giải trình khoản chi này.</p>}
+      {isNotDonation && row.in_explained_at && (
+        <p className="tabular-nums">Give giải trình ngày {formatDate(row.in_explained_at)}</p>
+      )}
+      {isReturnedIn && <ReturnedNote row={row} pair={pair} />}
+      {isAfterCloseDonation && <p className="text-warning">Tiền về sau khi chiến dịch đã kết thúc.</p>}
+    </>
+  )
 
   return (
     <li
@@ -1083,56 +1142,37 @@ function StatementItem({
           <span className={sublineStatus.warn ? "font-medium text-warning" : undefined}>{sublineStatus.label}</span>
         </p>
         {hasDetails && (
-          <details
-            data-statement-row-details
-            className="pt-0.5 text-sm print:[&::details-content]:block print:[&::details-content]:opacity-100 print:[&::details-content]:[block-size:auto] print:[&::details-content]:[content-visibility:visible]"
-          >
-            <summary className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1 rounded text-sm font-medium text-muted transition-colors duration-150 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none print:hidden [&::-webkit-details-marker]:hidden">
-              <span>{detailsSummaryLabel}</span>
-            </summary>
-            <div className="mt-2 space-y-1.5 rounded-md bg-surface p-3 text-sm text-muted">
-              {(showRecipientInDetails || row.counterparty_account_masked) && (
-                <p className="break-words">
-                  {showRecipientInDetails && (
-                    <>
-                      <span className="font-medium text-fg">Người nhận:</span> {counterparty}
-                    </>
-                  )}
-                  {row.counterparty_account_masked && (
-                    <span className={showRecipientInDetails ? "ml-2 tabular-nums" : "tabular-nums"}>
-                      TK {row.counterparty_account_masked}
-                    </span>
-                  )}
-                </p>
-              )}
-              {ownTransfer && (
-                <>
-                  <p className="text-fg">
-                    {incoming
-                      ? "Tiền từ tài khoản cũ của chiến dịch, không tính là tiền ủng hộ mới."
-                      : "Chuyển sang tài khoản mới của chiến dịch, không tính là khoản chi."}
-                  </p>
-                  {row.own_transfer_at && (
-                    <p className="tabular-nums">Give xác nhận ngày {formatDate(row.own_transfer_at)}</p>
-                  )}
-                </>
-              )}
-              {isExplainedOut && milestoneTitle && <p className="break-words">Mốc: {milestoneTitle}</p>}
-              {isExplainedOut && row.explained_at && (
-                <p className="tabular-nums">Giải trình ngày {formatDate(row.explained_at)}</p>
-              )}
+          <>
+            <details
+              data-statement-row-details
+              className="group/row pt-0.5 text-sm print:[&::details-content]:block print:[&::details-content]:opacity-100 print:[&::details-content]:[block-size:auto] print:[&::details-content]:[content-visibility:visible]"
+            >
+              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded text-sm font-medium text-muted transition-colors duration-150 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+                <span>{detailsSummaryLabel}</span>
+                <ChevronDownIcon
+                  width={16}
+                  height={16}
+                  aria-hidden
+                  className="shrink-0 text-muted transition-transform duration-150 group-open/row:rotate-180 motion-reduce:transition-none"
+                />
+              </summary>
+              <div className="mt-2 space-y-1.5 rounded-md bg-surface p-3 text-sm text-muted">
+                {auditDetailLines}
+                {isExplainedOut && evidence.length > 0 && (
+                  <PublicEvidenceList evidence={evidence} report={report} loginHref={loginHref} />
+                )}
+              </div>
+            </details>
+            <div
+              data-statement-row-print-fallback
+              className="mt-2 hidden space-y-1.5 rounded-md bg-surface p-3 text-sm text-muted"
+            >
+              {auditDetailLines}
               {isExplainedOut && evidence.length > 0 && (
-                <PublicEvidenceList evidence={evidence} report={report} loginHref={loginHref} />
+                <p className="tabular-nums">Chứng từ công khai đính kèm: {evidence.length} ảnh (xem trên give.vn).</p>
               )}
-              {isExplainedOut && row.returned_by && <ReturnedNote row={row} pair={pair} />}
-              {isUnexplainedOut && <p className="text-warning">Người tổ chức chưa giải trình khoản chi này.</p>}
-              {isNotDonation && row.in_explained_at && (
-                <p className="tabular-nums">Give giải trình ngày {formatDate(row.in_explained_at)}</p>
-              )}
-              {isReturnedIn && <ReturnedNote row={row} pair={pair} />}
-              {isAfterCloseDonation && <p className="text-warning">Tiền về sau khi chiến dịch đã kết thúc.</p>}
             </div>
-          </details>
+          </>
         )}
       </div>
       <p className={`shrink-0 font-semibold tabular-nums ${incoming && !ownTransfer ? "text-primary" : "text-fg"}`}>

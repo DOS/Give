@@ -59,13 +59,19 @@ export function MoneyTotals({ totals, statementHref }: { totals: Totals; stateme
         {isBack && <MoneyRow label="Đã cam kết" amount={totals.pledged_amount} figure="pledged" />}
         <MoneyRow label="Đã chi" amount={totals.disbursed_amount} figure="disbursed" />
         <MoneyRow
-          label="Chưa có hóa đơn"
+          label="Chưa giải trình"
           amount={totals.unexplained_out_amount}
           figure="unexplained"
           note={`${totals.unexplained_out_count} khoản`}
           tone={unexplained ? "warn" : "default"}
         />
       </dl>
+      <div className="hidden space-y-1 text-sm text-muted print:block" data-money-totals-print-notes>
+        <p>Còn lại = đã nhận − đã chi − đã hoàn lại, theo sao kê đã ghi nhận.</p>
+        {totals.disbursed_amount > 0 && (
+          <p className="tabular-nums">Trong số đã chi, {formatVnd(explainedOutAmount(totals))} đã được giải trình.</p>
+        )}
+      </div>
       {statementHref && (
         <Link href={statementHref} className="inline-flex min-h-11 items-center link">
           Xem sao kê và giải trình chi
