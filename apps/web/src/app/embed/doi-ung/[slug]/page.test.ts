@@ -548,6 +548,39 @@ describe("/embed/doi-ung/[slug] rendering, BigInt accounting & security (DOS/Giv
     expect(meta.robots).toEqual({ index: false, follow: false })
   })
 
+  it("propagates transient getMoneyTotals DB errors instead of showing false stopped state, while failing closed on a genuine null row (DOS/Give#1188)", async () => {
+    const baseHandler = state.anonHandler
+
+    // 1. Transient DB read error on public_campaigns propagates (no false "Đã kết thúc" / 0 ₫ remaining)
+    state.anonHandler = (call) => {
+      if (call.target === "public_campaigns") {
+        return { error: { code: "57014", message: "statement timeout" } }
+      }
+      return baseHandler(call)
+    }
+    await expect(EmbedCsrImpactPage({ params: Promise.resolve({ slug: SLUG }) })).rejects.toMatchObject({
+      code: "57014",
+    })
+    const meta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
+    expect(meta.robots).toEqual({ index: false, follow: false })
+
+    // 2. Genuine null row from public_campaigns still fails closed as stopped ("Đã kết thúc" & 0 ₫ remaining)
+    state.anonHandler = (call) => {
+      if (call.target === "public_campaigns") {
+        return { data: null }
+      }
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return { data: [defaultSponsorMatches()[1]] }
+      }
+      return baseHandler(call)
+    }
+    const nullTotalsDoc = parseDoc(
+      renderToStaticMarkup(await EmbedCsrImpactPage({ params: Promise.resolve({ slug: SLUG }) }))
+    )
+    expect(nullTotalsDoc.querySelector("[data-csr-embed-status]")?.textContent?.trim()).toBe("Đã kết thúc")
+    expect(nullTotalsDoc.querySelector("[data-csr-embed-remaining]")?.textContent?.trim()).toBe("0 ₫")
+  })
+
   it("supports allowlisted theme and compact options while rejecting injected query strings", async () => {
     const compactDoc = parseDoc(
       renderToStaticMarkup(

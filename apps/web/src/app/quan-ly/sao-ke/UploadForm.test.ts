@@ -10,6 +10,8 @@
  *   continuity, and `GV…` count on valid CSV/XLSX, or a non-blocking warning + `/kiem-tra-sao-ke`
  *   link on PDF / unrecognized headers without ever blocking submission.
  */
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -473,5 +475,12 @@ describe("UploadForm auto-detect dropzone & inline preflight preview (DOS/Give#7
     const accountSelect = container.querySelector<HTMLSelectElement>("select#account_id")!
     setSelectValue(accountSelect, statementAccount.id)
     expect(container.querySelector("[data-tingee-upload-hint]")).toBeNull()
+  })
+
+  it("imports statement-checker primitives strictly from @/lib/statement-checker/core so samples.ts stays out of the client bundle (DOS/Give#1188)", () => {
+    const source = readFileSync(resolve(import.meta.dirname, "UploadForm.tsx"), "utf8")
+    expect(source).toContain('from "@/lib/statement-checker/core"')
+    expect(source).not.toMatch(/from\s+["']@\/lib\/statement-checker["']/)
+    expect(source).not.toMatch(/from\s+["']@\/lib\/statement-checker\/samples["']/)
   })
 })

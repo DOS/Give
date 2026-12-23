@@ -963,4 +963,89 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
       /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/
     )
   })
+
+  it("live-updates DraftCampaignCardPreview on Step 1 PublicLaunchStepPreview as title, kind, and goal change (DOS/Give#1191)", () => {
+    act(() => {
+      root.render(
+        createElement(PublicLaunchStepPreview, {
+          initialDraft: parseLaunchDraftSearchParams(undefined),
+        })
+      )
+    })
+
+    const desktopCard = () => container.querySelector("[data-draft-preview-desktop] [data-draft-preview-card]")!
+    const mobileDetails = () => container.querySelector<HTMLDetailsElement>("[data-draft-preview-mobile]")!
+
+    expect(mobileDetails().hasAttribute("open")).toBe(false)
+    expect(desktopCard().textContent).toContain("Từ thiện")
+    expect(
+      desktopCard()
+        .querySelector("[data-draft-preview-goal]")
+        ?.textContent?.replace(/\u00a0/g, " ")
+    ).toBe("0 ₫ / Mục tiêu chưa đặt")
+
+    const creativeRadio = container.querySelector<HTMLInputElement>(
+      'input[type="radio"][name="kind"][value="creative"]'
+    )!
+    act(() => creativeRadio.click())
+    expect(desktopCard().textContent).toContain("Dự án sáng tạo")
+
+    const titleEl = container.querySelector<HTMLInputElement>("#preview_title")!
+    setInputValue(titleEl, "Kỳ Sử Đại Việt mùa 3")
+    expect(desktopCard().querySelector("[data-draft-preview-title]")?.textContent).toBe("Kỳ Sử Đại Việt mùa 3")
+
+    const presetBtn = container.querySelector<HTMLButtonElement>('[data-launch-goal-preset="50000000"]')!
+    act(() => presetBtn.click())
+    expect(
+      desktopCard()
+        .querySelector("[data-draft-preview-goal]")
+        ?.textContent?.replace(/\u00a0/g, " ")
+    ).toBe("0 ₫ / Mục tiêu 50.000.000 ₫")
+    expect(desktopCard().querySelector("[data-draft-preview-trust]")?.textContent).toContain(
+      "0% phí · VietQR trực tiếp"
+    )
+  })
+
+  it("live-updates DraftCampaignCardPreview on Step 2 StartCampaignForm when typing title, selecting templates, or switching type (DOS/Give#1191)", () => {
+    act(() => {
+      root.render(
+        createElement(StartCampaignForm, {
+          action: async () => null,
+          organizerName: "Quỹ vùng cao",
+          organizerVerified: true,
+        })
+      )
+    })
+
+    const desktopCard = () => container.querySelector("[data-draft-preview-desktop] [data-draft-preview-card]")!
+    expect(desktopCard().textContent).toContain("Từ thiện")
+    expect(desktopCard().querySelector("[data-draft-preview-category]")).toBeNull()
+    expect(desktopCard().querySelector("[data-draft-preview-organizer]")?.textContent).toContain("Quỹ vùng cao")
+
+    setInputValue(titleInput(), "Nước sạch cho 40 hộ dân vùng cao")
+    expect(desktopCard().querySelector("[data-draft-preview-title]")?.textContent).toBe(
+      "Nước sạch cho 40 hộ dân vùng cao"
+    )
+
+    act(() => templateRadio("medical_emergency").click())
+    expect(desktopCard().querySelector("[data-draft-preview-category]")?.textContent).toBe("Y tế")
+    expect(
+      desktopCard()
+        .querySelector("[data-draft-preview-goal]")
+        ?.textContent?.replace(/\u00a0/g, " ")
+    ).toBe("0 ₫ / Mục tiêu 100.000.000 ₫")
+
+    act(() => templateRadio("creative_product").click())
+    expect(desktopCard().textContent).toContain("Dự án sáng tạo")
+    expect(desktopCard().querySelector("[data-draft-preview-category]")?.textContent).toBe("Công nghệ")
+    expect(
+      desktopCard()
+        .querySelector("[data-draft-preview-goal]")
+        ?.textContent?.replace(/\u00a0/g, " ")
+    ).toBe("0 ₫ / Mục tiêu 80.000.000 ₫")
+
+    act(() => typeRadio("give").click())
+    expect(desktopCard().textContent).toContain("Từ thiện")
+    expect(desktopCard().querySelector("[data-draft-preview-category]")).toBeNull()
+  })
 })

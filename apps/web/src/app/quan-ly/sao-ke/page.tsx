@@ -47,6 +47,7 @@ import { MeDetail } from "../_components/MePage"
 import { Panel } from "../_components/Panel"
 
 import { uploadStatement } from "./actions"
+import { BankStatementExportGuide } from "./BankStatementExportGuide"
 import { ReceiptForgeryVerifier } from "./ReceiptForgeryVerifier"
 import { UploadForm, type UploadChoice } from "./UploadForm"
 
@@ -171,6 +172,10 @@ export default async function StatementsPage({
 
   const formKey = [filters.account ?? "", filters.state].join("\0")
   const collapseBatchFilters = batches.length <= 3 && !hasFilters
+  const ownBankBins = accounts
+    .filter((account) => account.owner_user_id === session.user.id)
+    .map((account) => account.bank_bin)
+    .filter((bin): bin is string => Boolean(bin))
 
   const batchFilterControls = (
     <>
@@ -322,6 +327,8 @@ export default async function StatementsPage({
           </>
         )}
       </Panel>
+
+      <BankStatementExportGuide linkedBankBins={ownBankBins} defaultOpen={batches.length === 0} />
 
       <section
         id="verify-receipt"

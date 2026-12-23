@@ -4798,3 +4798,131 @@ describe("CampaignPage Growth & CSR Bridge in CampaignShareSheet (DOS/Give#1053)
     expect(prelaunchProps?.csrProposalHref).toBeUndefined()
   })
 })
+
+describe("CampaignPage MobileActionBar progress strip (DOS/Give#1190)", () => {
+  beforeEach(() => {
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "public_campaigns") {
+        return {
+          data: {
+            campaign_id: CAMPAIGN,
+            paid_amount: 25_000_000,
+            other_in_amount: 0,
+            disbursed_amount: 0,
+            refunded_amount: 0,
+            unexplained_out_amount: 0,
+            unexplained_out_count: 0,
+            supporters_count: 12,
+            pledged_amount: 0,
+            refund_owed_amount: 0,
+            backers_count: 0,
+            payments_stopped_at: null,
+            payments_stopped_note: null,
+            own_transfer_amount: 0,
+          },
+        }
+      }
+      return baseAnon(call)
+    }
+    state.serviceHandler = (call) => {
+      if (call.target === "rpc:payment_account") {
+        return {
+          data: {
+            channel: "statement_import",
+            bank_bin: "970436",
+            account_number: "0123456789",
+            account_name: "QUY BAN MAY",
+          },
+        }
+      }
+      return undefined
+    }
+  })
+
+  it("renders compact single-line tabular-nums progress strip above [Share] / [Ủng hộ] on live give campaigns", async () => {
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    const actionBar = doc.querySelector("[data-action-bar]")!
+    expect(actionBar).not.toBeNull()
+    expect(actionBar.className).toContain("print:hidden")
+
+    const strip = actionBar.querySelector("[data-mobile-progress-strip]")!
+    expect(strip).not.toBeNull()
+    expect(strip.className).toContain("tabular-nums")
+    const stripText = strip.textContent?.replace(/\s+/g, " ").trim() ?? ""
+    expect(stripText).toContain("Đã nhận")
+    expect(stripText).toContain("25.000.000")
+    expect(stripText).toContain("25%")
+    expect(strip.querySelector("[data-mobile-sponsor-pill]")).toBeNull()
+
+    // Action row keeps Share trigger and primary DonateSheetTrigger intact
+    expect(actionBar.querySelector('[data-donate-sheet-trigger="once"]')?.textContent?.trim()).toBe("Ủng hộ")
+  })
+
+  it("shows compact Đối ứng 1:1 pill in MobileActionBar when an active sponsor match has remaining cap", async () => {
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return {
+          data: [
+            {
+              id: "11111111-1111-4111-8111-111111111111",
+              campaign_id: CAMPAIGN,
+              sponsor_name: "Quỹ Ánh Dương",
+              sponsor_tagline: null,
+              sponsor_website_url: null,
+              sponsor_logo_url: null,
+              ratio_num: 1,
+              ratio_den: 1,
+              match_cap_vnd: 50_000_000,
+              starts_at: "2026-11-01T00:00:00.000Z",
+              ends_at: null,
+              status: "active",
+              eligible_community_vnd: 10_000_000,
+              matched_commitment_vnd: 10_000_000,
+              remaining_cap_vnd: 40_000_000,
+              verified_amount_vnd: null,
+              eligible_at_fulfillment_vnd: null,
+              fulfilled_at: null,
+              settlement_booked_at: null,
+            },
+          ],
+        }
+      }
+      return baseAnon(call)
+    }
+
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    const pill = doc.querySelector("[data-action-bar] [data-mobile-sponsor-pill]")!
+    expect(pill).not.toBeNull()
+    expect(pill.textContent?.replace(/\s+/g, " ").trim()).toBe("Đối ứng 1:1")
+  })
+
+  it("omits percentage in MobileActionBar when display_options.progress_bar is false", async () => {
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return {
+          data: {
+            ...campaignFixture("live"),
+            display_options: { progress_bar: false, backers_count: true, time_remaining: true },
+          },
+        }
+      }
+      return baseAnon(call)
+    }
+
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    const strip = doc.querySelector("[data-action-bar] [data-mobile-progress-strip]")!
+    const stripText = strip.textContent?.replace(/\s+/g, " ").trim() ?? ""
+    expect(stripText).toContain("Đã nhận")
+    expect(stripText).toContain("25.000.000")
+    expect(stripText).not.toContain("%")
+  })
+})

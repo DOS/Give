@@ -82,4 +82,21 @@ describe("MoneyTotals", () => {
     )
     expect(figures(html).pledged).toBe(formatVnd(9_000_000))
   })
+
+  it("moves inline prose explanations into an InfoTip next to the heading (DOS/Give#1189)", () => {
+    const html = renderToStaticMarkup(createElement(MoneyTotals, { totals }))
+    expect(html).toContain('data-slot="infotip-trigger"')
+    expect(html).toContain('aria-label="Giải thích cách tính số liệu minh bạch tài chính"')
+    expect(html).toContain('data-slot="infotip-popover"')
+    expect(html).toContain("Give không giữ tiền")
+    expect(html).toContain("Còn lại = đã nhận − đã chi − đã hoàn lại")
+    expect(html).toContain(`Trong số đã chi, ${formatVnd(500_000)} đã được giải trình.`)
+    // Concise KPI labels stay directly visible
+    expect(html).toContain(">Đã nhận<")
+    expect(html).toContain(">Còn lại<")
+    expect(html).toContain(">Đã chi<")
+    expect(html).toContain(">Chưa giải trình<")
+    // Print-only copy preserves formula & explained total on A4 prints (since InfoTip is print:hidden)
+    expect(html).toContain("data-money-totals-print-notes")
+  })
 })

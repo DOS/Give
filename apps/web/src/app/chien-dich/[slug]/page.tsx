@@ -1220,7 +1220,38 @@ export default async function CampaignPage({
         )}
 
         {(canDonate || canPledge) && (
-          <MobileActionBar>
+          <MobileActionBar
+            progressStrip={
+              totals !== null ? (
+                <div
+                  data-mobile-progress-strip
+                  className="mb-1.5 flex items-center justify-between gap-2 text-xs leading-5 tabular-nums"
+                >
+                  <p className="min-w-0 truncate text-muted">
+                    {isGive ? "Đã nhận" : "Đã cam kết"}{" "}
+                    <span className="font-semibold text-fg">{formatVnd(raised)}</span>
+                    {options.progress_bar !== false && (
+                      <>
+                        {" · "}
+                        <span className="font-semibold text-primary">{percent}%</span>
+                      </>
+                    )}
+                  </p>
+                  {activeSponsorMatch && (
+                    <span
+                      data-mobile-sponsor-pill
+                      className="inline-flex shrink-0 items-center gap-1 rounded bg-primary-soft px-2 py-0.5 text-xs font-semibold text-primary"
+                    >
+                      <SparkIcon width={12} height={12} className="shrink-0" />
+                      <span>
+                        Đối ứng {formatSponsorMatchRatio(activeSponsorMatch.ratio_num, activeSponsorMatch.ratio_den)}
+                      </span>
+                    </span>
+                  )}
+                </div>
+              ) : undefined
+            }
+          >
             <CampaignShareSheetTrigger />
             {canDonate ? (
               <DonateSheetTrigger href="#ung-ho" label={ctaLabel} size="lg" className="min-w-0 flex-1" />
@@ -1274,10 +1305,15 @@ function ImpactReportSkeleton() {
   )
 }
 
-function MobileActionBar({ children }: { children: ReactNode }) {
+function MobileActionBar({ progressStrip, children }: { progressStrip?: ReactNode; children: ReactNode }) {
   return (
     <div data-action-bar className="sticky bottom-0 z-30 border-t border-border bg-bg lg:hidden print:hidden">
-      <div className="container-page flex gap-2 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]">{children}</div>
+      <div
+        className={clsx("container-page pb-[max(12px,env(safe-area-inset-bottom))]", progressStrip ? "pt-2" : "pt-3")}
+      >
+        {progressStrip}
+        <div className="flex gap-2">{children}</div>
+      </div>
     </div>
   )
 }

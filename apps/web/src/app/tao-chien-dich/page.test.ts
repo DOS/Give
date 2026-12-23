@@ -157,6 +157,17 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     expect(loginCta?.textContent?.trim()).toBe("Tiếp tục đăng nhập để tạo chiến dịch")
     expect(loginCta?.getAttribute("href")).toBe("/auth/login?return_path=%2Ftao-chien-dich")
 
+    // Live campaign card preview on Step 1 (DOS/Give#1191): collapsed mobile <details> + desktop sticky <aside>
+    const cardPreview = doc.querySelector("[data-draft-campaign-preview]")
+    expect(cardPreview).not.toBeNull()
+    const mobilePreview = cardPreview?.querySelector("[data-draft-preview-mobile]")
+    expect(mobilePreview?.tagName).toBe("DETAILS")
+    expect(mobilePreview?.hasAttribute("open")).toBe(false)
+    expect(mobilePreview?.textContent).toContain("Xem trước thẻ chiến dịch")
+    const desktopPreview = cardPreview?.querySelector("[data-draft-preview-desktop]")
+    expect(desktopPreview?.textContent).toContain("0% phí · VietQR trực tiếp")
+    expect(desktopPreview?.textContent?.replace(/\u00a0/g, " ")).toContain("0 ₫ / Mục tiêu chưa đặt")
+
     // Support tools live in a quiet bottom section ("Cần hỗ trợ thêm?") after the Step 1 preview
     const supportTools = doc.querySelector("[data-support-tools]")
     expect(supportTools).not.toBeNull()
@@ -351,7 +362,7 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
       expect(html).toContain(">Lưu hồ sơ</button>")
       expect(html).not.toContain(">Tạo hồ sơ</button>")
 
-      const details = /<details\b([^>]*)>([\s\S]*?)<\/details>/.exec(html)
+      const details = /<details\b([^>]*data-organizer-profile-details[^>]*)>([\s\S]*?)<\/details>/.exec(html)
       expect(details).not.toBeNull()
       expect(details?.[1]).not.toMatch(/\bopen\b/)
       const summary = /<summary\b[^>]*>([\s\S]*?)<\/summary>/.exec(details?.[2] ?? "")?.[1]
@@ -367,6 +378,14 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
 
       const doc = new Window().document
       doc.body.innerHTML = html
+      const step2Preview = doc.querySelector("[data-draft-campaign-preview]")
+      expect(step2Preview).not.toBeNull()
+      const step2MobilePreview = step2Preview?.querySelector("[data-draft-preview-mobile]")
+      expect(step2MobilePreview?.hasAttribute("open")).toBe(false)
+      const step2DesktopCard = step2Preview?.querySelector("[data-draft-preview-desktop] [data-draft-preview-card]")
+      expect(step2DesktopCard?.textContent).toContain("Quỹ vùng cao")
+      expect(step2DesktopCard?.textContent).toContain("0% phí · VietQR trực tiếp")
+      expect(Boolean(step2DesktopCard?.querySelector('[aria-label="Đã xác minh"]'))).toBe(status === "verified")
       const fieldsets = doc.querySelectorAll("fieldset")
       expect(fieldsets[0]?.getAttribute("aria-describedby")).toBe("campaign_type_hint")
       expect(doc.querySelector("#campaign_type_hint")?.getAttribute("data-slot")).toBe("infotip-popover")

@@ -1,4 +1,5 @@
 import { donate } from "@/app/(public)/donations/actions"
+import { DonateMessageDisclosure } from "@/components/campaign/DonateSheet"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { buttonClass } from "@/components/ui/Button"
 import { Field } from "@/components/ui/Field"
@@ -40,6 +41,7 @@ export function DonateForm({
   ambassadorDisplayName,
   minAmount = 1,
   defaultAmount,
+  defaultMessage,
   activeSponsorMatch,
   milestones,
   raised,
@@ -52,6 +54,7 @@ export function DonateForm({
   ambassadorDisplayName?: string | null
   minAmount?: number
   defaultAmount?: number
+  defaultMessage?: string
   activeSponsorMatch?: DonateSponsorMatchSummary | null
   milestones?: readonly DonateMilestoneSummary[]
   raised?: number | null
@@ -67,7 +70,7 @@ export function DonateForm({
   const messageId = `${idPrefix}donate-message`
 
   return (
-    <ActionForm action={donate.bind(null, campaignId)} className="space-y-6">
+    <ActionForm action={donate.bind(null, campaignId)} className="space-y-4 sm:space-y-5">
       {ambassadorRef && <input type="hidden" name="ambassador_ref" value={ambassadorRef} />}
       {ambassadorDisplayName && (
         <p className="rounded-md bg-primary-soft px-3 py-2 text-sm text-fg">
@@ -109,21 +112,24 @@ export function DonateForm({
           của ngân hàng vẫn có thể hiện tên người chuyển.
         </InfoTip>
       </div>
-      <Field
-        htmlFor={messageId}
-        label="Lời chúc gửi chiến dịch (không bắt buộc)"
-        info="Hiển thị công khai trên Tường lời chúc sau khi giao dịch được khớp sao kê (tối đa 500 ký tự)."
-        infoLabel="Giải thích hiển thị lời chúc gửi chiến dịch"
-      >
-        <textarea
-          id={messageId}
-          name="message"
-          rows={3}
-          maxLength={500}
-          placeholder="Ví dụ: Chúc chiến dịch sớm đạt mục tiêu và mang lại nhiều điều tốt đẹp!"
-          className="field"
-        />
-      </Field>
+      <DonateMessageDisclosure messageId={messageId} defaultMessage={defaultMessage}>
+        <Field
+          htmlFor={messageId}
+          label="Lời chúc gửi chiến dịch (không bắt buộc)"
+          info="Hiển thị công khai trên Tường lời chúc sau khi giao dịch được khớp sao kê (tối đa 500 ký tự)."
+          infoLabel="Giải thích hiển thị lời chúc gửi chiến dịch"
+        >
+          <textarea
+            id={messageId}
+            name="message"
+            rows={3}
+            maxLength={500}
+            defaultValue={defaultMessage}
+            placeholder="Ví dụ: Chúc chiến dịch sớm đạt mục tiêu và mang lại nhiều điều tốt đẹp!"
+            className="field"
+          />
+        </Field>
+      </DonateMessageDisclosure>
       <div>
         {hasImpactContext && (
           <DonateImpactPreview
@@ -136,12 +142,13 @@ export function DonateForm({
             raised={raised}
           />
         )}
-        <SubmitButton className={buttonClass({ size: "lg", full: true })}>Ủng hộ</SubmitButton>
+        <SubmitButton className={buttonClass({ size: "lg", full: true })}>Lấy mã VietQR chuyển khoản</SubmitButton>
+        <p data-donate-reassurance className="mt-2 text-center text-xs text-muted">
+          {signedIn
+            ? "0% phí · Chuyển thẳng tài khoản chiến dịch"
+            : "0% phí · Không cần đăng nhập · Chuyển thẳng tài khoản chiến dịch"}
+        </p>
       </div>
-      <p className="text-center text-sm text-muted">
-        {signedIn ? "" : "Không cần đăng nhập. "}Bạn sẽ nhận mã VietQR để chuyển khoản thẳng vào tài khoản nhận của
-        chiến dịch.
-      </p>
     </ActionForm>
   )
 }

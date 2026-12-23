@@ -182,8 +182,8 @@ export default async function StartPage({
     const publicSteps = buildPublicLaunchSteps()
     return (
       <div className="container-page pt-8 pb-16 sm:pt-12 lg:pb-24">
-        <div className="max-w-160 space-y-12">
-          <div className="space-y-6">
+        <div className="space-y-12">
+          <div className="max-w-160 space-y-6">
             <div>
               <h1 className="text-h1-phone tracking-tight sm:text-h1">Tạo chiến dịch</h1>
               <p className="mt-3 max-w-[68ch] text-fg">
@@ -197,7 +197,9 @@ export default async function StartPage({
 
           <PublicLaunchStepPreview initialDraft={initialDraft} />
 
-          <SupportToolsSection />
+          <div className="max-w-160">
+            <SupportToolsSection />
+          </div>
         </div>
       </div>
     )
@@ -208,8 +210,8 @@ export default async function StartPage({
 
   return (
     <div className="container-page pt-8 pb-16 sm:pt-12 lg:pb-24">
-      <div className="max-w-160 space-y-12">
-        <div className="space-y-6">
+      <div className={organizer ? "space-y-12" : "max-w-160 space-y-12"}>
+        <div className="max-w-160 space-y-6">
           <div>
             <h1 className="text-h1-phone tracking-tight sm:text-h1">Tạo chiến dịch</h1>
             <p className="mt-3 max-w-[68ch] text-fg">
@@ -228,10 +230,15 @@ export default async function StartPage({
               <h2 id="new-campaign-heading" className="text-h2">
                 Chiến dịch mới
               </h2>
-              <StartCampaignForm action={createCampaign} initialDraft={initialDraft} />
+              <StartCampaignForm
+                action={createCampaign}
+                initialDraft={initialDraft}
+                organizerName={organizer.display_name}
+                organizerVerified={organizer.verification_status === "verified"}
+              />
             </section>
 
-            <details className="border-t border-border pt-6">
+            <details data-organizer-profile-details className="max-w-160 border-t border-border pt-6">
               <summary className="min-h-11 cursor-pointer py-2 font-semibold break-words text-fg">
                 Hồ sơ người tổ chức: {organizer.display_name}{" "}
                 <VerificationBadge status={organizer.verification_status} />
@@ -253,7 +260,9 @@ export default async function StartPage({
           </section>
         )}
 
-        <SupportToolsSection />
+        <div className="max-w-160">
+          <SupportToolsSection />
+        </div>
       </div>
     </div>
   )

@@ -12,6 +12,54 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v84 (2026-12-23)
+
+Changes on `dev` since Give v83 (`47e1c9eb`), promoted to Production via
+`PR #1187` (`d090b7ff77ee7bdb612ac94c425731282e00faab`, `dev`
+`fcafaf4d6349cde14a6e33977e07ae2b12e6c75e`, Vercel
+`dpl_FCiBxCt1sUxMQyKaMjRumru3vFkL`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v83 `dpl_38VQk6KLeBejNjMubodpy1WpyVh1` /
+`3d6e03da`) — pure app-layer & docs release delivering **revived `/kiem-tra-ai`
+proof image forgery check via DOSafe (`$0` AI), mobile-bank PDF statement
+preview & RFC-4180 CSV bridge, Discovery 2.5 on `/chien-dich`, visual milestone
+progress stepper & 1-tap push CTA, live CSR 1:1 embed badge
+(`/embed/doi-ung/[slug]`) & CIT 20% estimator, Client Bundle Diet Wave 2, and
+plain-Vietnamese banking-app UX on `/trai-nghiem/[slug]`**, `0` new database
+migrations, `0` new required environment variables, `$0` Vercel AI Gateway
+spend, `7,537/7,537` Vitest tests across `634` files:
+
+- Give v84A — Revive `/kiem-tra-ai` proof image forgery check via DOSafe
+  (`$0` AI) & `?q=` prefill (`#1172` / `#1181`, `0d886b97`): restores
+  client-initiated proof screenshot forgery verification via DOSafe
+  (`detect-doc-forgery`) at `$0` Vercel AI Gateway spend and supports `?q=`
+  query prefill.
+- Give v84B — Mobile bank PDF statement preview & RFC-4180 CSV bridge
+  (`#1173` / `#1186`, `fcafaf4d`): adds 100% in-browser mobile-bank PDF
+  statement parsing, `BigInt` running-balance & bank-mismatch verification, and
+  formula-safe RFC-4180 CSV bridge submission on `/quan-ly/sao-ke`.
+- Give v84C — Discovery 2.5 on `/chien-dich` (`#1174` / `#1180`, `3ce5f2b5`):
+  adds upgraded discovery filtering and scannable campaign browsing on
+  `/chien-dich`.
+- Give v84D — Visual milestone progress stepper & 1-tap push CTA (`#1175` /
+  `#1179`, `9cbf09f0`): adds visual milestone progress tracking and a 1-tap
+  push CTA for campaign updates.
+- Give v84E — Live CSR 1:1 embed badge (`/embed/doi-ung/[slug]`) & CIT 20%
+  estimator (`#1176` / `#1182`, `f33794e6`): adds clickjacking-safe,
+  strictly anonymous read-only CSR 1:1 embed cards at `/embed/doi-ung/[slug]`
+  with exact `BigInt` settled vs pending accounting and a CIT 20% corporate tax
+  deduction estimator.
+- Give v84F — Client Bundle Diet Wave 2 & Give v83 LIVE docs sync (`#1177` /
+  `#1185`, `8cc4f6c1`): splits heavy statement-checker samples/parsers out of
+  the initial client bundle via `@/lib/statement-checker/core` and syncs
+  `CHANGELOG.md` and `docs/Platform-Roadmap.md` to Give v83 LIVE.
+- Give v84G — Plain-Vietnamese banking-app UX on `/trai-nghiem/[slug]`
+  (`#1183` / `#1184`, `8680c4c2`): upgrades `/trai-nghiem/[slug]` with
+  scannable, plain-Vietnamese banking-app UX.
+- Cross-repo DB handoff (`#1178` Step 1): `DOS/DOS.Me#3270`
+  (`20270121090000_give_campaign_email_subscribers.sql`, `40/40` pgTAP) handed
+  off to `DOS.Me` PO for Gatekeeper merge (Give v84 Production has `0` new DB
+  dependencies).
+
 ### Give v83 (2026-12-23)
 
 Changes on `dev` since Give v82 (`8ad21532`), promoted to Production via
