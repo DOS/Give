@@ -1434,6 +1434,9 @@ export function extractPdfTableGrid(
         const outsideWrapSpacing =
           currentRow === null || line.pageNumber !== currentRowPage || lastRowLineY - line.y > lineHeight * 2.2
         if (isFooterMetadataLine(line.fullText) || outsideWrapSpacing) {
+          if (!outsideWrapSpacing) {
+            hasAmbiguousContinuation = true
+          }
           if (grid.length >= maxRows) {
             truncatedByRows = true
             break

@@ -839,5 +839,25 @@ describe("statement-checker pdf-table-extractor (pure geometry)", () => {
     const bilingualFirstRowRes = extractPdfTableGrid([bilingualFirstRowPage])
     expect(bilingualFirstRowRes.grid[0]?.[1]).toBe("Diễn giải/Description")
     expect(bilingualFirstRowRes.grid[1]?.[1]).toBe("UNG HO GV234567Q")
+
+    // 4. Wrapped memo mentioning a bank name 12pt below the final transaction fails closed via hasAmbiguousContinuation
+    const finalRowBankWrapPage: PdfPageText = {
+      pageNumber: 1,
+      width: 595,
+      height: 842,
+      items: [
+        frag("Ngày giao dịch", 40, 540, 75),
+        frag("Diễn giải", 140, 540, 50),
+        frag("Phát sinh có", 340, 540, 65),
+        frag("Số dư", 460, 540, 40),
+        frag("15/11/2026", 40, 500, 55),
+        frag("Ung ho mua lu", 140, 500, 90),
+        frag("500,000", 340, 500, 45),
+        frag("1,500,000", 460, 500, 55),
+        frag("GV234567Q tai VIETCOMBANK", 140, 488, 140),
+      ],
+    }
+    const finalRowBankWrapRes = extractPdfTableGrid([finalRowBankWrapPage])
+    expect(finalRowBankWrapRes.hasAmbiguousContinuation).toBe(true)
   })
 })
