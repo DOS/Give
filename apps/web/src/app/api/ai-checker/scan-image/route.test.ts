@@ -373,6 +373,24 @@ describe("POST /api/ai-checker/scan-image (DOS/Give#615)", () => {
     expect(((await res.json()) as ImageScanErrorResponse).code).toBe("SCAN_FAILED")
   })
 
+  it("returns 504 SCAN_TIMEOUT with degradedReason when DOSafe times out", async () => {
+    scannerMock.scanProofImageAndScreen.mockResolvedValueOnce({
+      ok: false,
+      code: "SCAN_TIMEOUT",
+      degradedReason: "timeout",
+      error: "Hệ thống kiểm tra ảnh chứng từ phản hồi quá thời gian chờ.",
+    } satisfies ImageScanErrorResponse)
+
+    const res = await POST(buildMultipartRequest(VALID_PNG_BYTES, { headers: { "x-real-ip": "203.0.113.79" } }))
+    expect(res.status).toBe(504)
+    expect(res.headers.get("cache-control")).toBe("no-store")
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff")
+    const body = (await res.json()) as ImageScanErrorResponse
+    expect(body.ok).toBe(false)
+    expect(body.code).toBe("SCAN_TIMEOUT")
+    expect(body.degradedReason).toBe("timeout")
+  })
+
   it("enforces global daily cap across distinct IPs with 429, Retry-After, Vietnamese copy, and zero LLM calls", async () => {
     vi.stubEnv(AI_DAILY_CAP_ENV_KEYS.imageScan, "2")
 

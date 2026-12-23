@@ -5,17 +5,30 @@ import { createHmac } from "node:crypto"
 import { z } from "zod"
 
 import {
+  IMAGE_SCAN_ALLOWED_MIME_TYPES,
   IMAGE_SCAN_CONFIDENCE_LEVELS,
+  IMAGE_SCAN_MAX_BYTES,
   IMAGE_SCAN_SOURCE_KINDS,
   type ExtractedBankAccount,
   type ExtractedPhone,
+  type ImageForgeryAnalysis,
   type ImageScanErrorResponse,
   type ImageScanExtraction,
   type ImageScanMimeType,
   type ImageScanResponse,
+  type TrustScreeningReport,
 } from "@/lib/ai-screening/image-scanner-types"
-import { maskBankAccountForDisplay, maskPhoneForDisplay, VN_BANK_BIN_TO_DOSAFE_CODE } from "@/lib/ai-screening/types"
+import {
+  maskBankAccountForDisplay,
+  maskPhoneForDisplay,
+  SCREENING_DISCLAIMER_VI,
+  VN_BANK_BIN_TO_DOSAFE_CODE,
+  type RiskLevel,
+  type RiskSignal,
+} from "@/lib/ai-screening/types"
 import { bankByBin } from "@/lib/banks"
+import { DOSAFE_DOC_FORGERY_DISCLAIMER_VI, type DosafeDocForgeryResult } from "@/lib/dosafe-doc-forgery"
+import { detectImageType } from "@/lib/media"
 import { identifyBankFromText, normalizeHeaderText } from "@/lib/statement-checker/bank-detector"
 import {
   AI_DAILY_CAP_DEFAULTS,
@@ -29,6 +42,12 @@ import {
   type AiRateLimitStore,
 } from "@/server/rate-limit/ai-rate-limit"
 
+import {
+  detectDosafeDocForgery,
+  type DosafeDocForgeryCallResult,
+  type DosafeDocForgeryInput,
+  type DosafeDocForgeryOptions,
+} from "./dosafe-client"
 import { extractVnPhonesFromText, normalizeVnPhone } from "./phone-layer"
 import type { runTrustScreening, ScreeningEngineOptions } from "./screening-engine"
 
@@ -91,7 +110,13 @@ export const VISION_USER_PROMPT = [
 ].join("\n")
 
 const AI_UNAVAILABLE_ERROR_VI =
-  "Tính năng quét ảnh AI tạm thời chưa sẵn sàng. Bạn vẫn có thể chuyển sang tab Kiểm tra thủ công để nhập số điện thoại, số tài khoản ngân hàng hoặc dán nội dung bài kêu gọi để đối chiếu ngay qua Give & DOSafe."
+  "Dịch vụ kiểm tra ảnh chứng từ tạm thời chưa sẵn sàng. Bạn vẫn có thể dán link, số điện thoại hoặc số tài khoản trực tiếp vào ô kiểm tra để đối chiếu ngay."
+
+const SCAN_TIMEOUT_ERROR_VI =
+  "Hệ thống kiểm tra ảnh chứng từ phản hồi quá thời gian chờ. Bạn có thể thử lại hoặc nhập số điện thoại, số tài khoản trực tiếp để kiểm tra ngay."
+
+const SCAN_RATE_LIMITED_ERROR_VI =
+  "Kênh kiểm tra ảnh chứng từ đang tạm quá tải. Vui lòng thử lại sau ít phút hoặc nhập số điện thoại, số tài khoản trực tiếp để đối chiếu."
 
 /**
  * Isolated short aliases that are safe ONLY when matching an explicit bankName
@@ -462,30 +487,348 @@ export interface ImageScannerDeps {
   runTrustScreeningImpl?: typeof runTrustScreening
   screeningOptions?: ScreeningEngineOptions
   rateLimitStore?: AiRateLimitStore
+  detectForgeryImpl?: (
+    input: DosafeDocForgeryInput,
+    options?: DosafeDocForgeryOptions
+  ) => Promise<DosafeDocForgeryCallResult>
+  dosafeOptions?: DosafeDocForgeryOptions
+  now?: () => Date
 }
 
 export type ScanProofImageResult = ImageScanResponse | ImageScanErrorResponse
 
+function buildForgeryScreeningReport(result: DosafeDocForgeryResult, checkedAtIso: string): TrustScreeningReport {
+  const rawPct = Math.round(result.finalScore * 100)
+  let overallScore: number
+  let riskLevel: RiskLevel
+  let trustLabelVi: string
+  let summaryVi: string
+  let forgerySignal: RiskSignal
+
+  if (result.verdict === "REJECT") {
+    overallScore = Math.max(75, Math.min(100, rawPct))
+    riskLevel = result.finalScore >= 0.85 ? "critical" : "high"
+    trustLabelVi = "Phát hiện dấu hiệu nghi chỉnh sửa ảnh chứng từ"
+    summaryVi =
+      result.reasoningVi ||
+      "Ảnh chứng từ có nhiều dấu hiệu bất thường nghi chỉnh sửa. Hãy dừng lại đối chiếu sao kê gốc từ ngân hàng trước khi chuyển tiền."
+    forgerySignal = {
+      id: "image-forgery-reject",
+      pillar: "campaign_content",
+      severity: "flag",
+      titleVi: "Ảnh chứng từ có dấu hiệu nghi chỉnh sửa hoặc cắt ghép",
+      detailVi: summaryVi,
+      source: "dosafe",
+    }
+  } else if (result.verdict === "REVIEW") {
+    overallScore = Math.max(40, Math.min(74, rawPct))
+    riskLevel = "medium"
+    trustLabelVi = "Ảnh chứng từ cần đối chiếu thêm với bản gốc"
+    summaryVi =
+      result.reasoningVi ||
+      "Ảnh chứng từ có một số điểm chưa rõ nét hoặc cần kiểm chứng lại trực tiếp với sao kê gốc từ ngân hàng."
+    forgerySignal = {
+      id: "image-forgery-review",
+      pillar: "campaign_content",
+      severity: "warn",
+      titleVi: "Ảnh chứng từ có điểm cần kiểm chứng thêm",
+      detailVi: summaryVi,
+      source: "dosafe",
+    }
+  } else {
+    overallScore = Math.max(0, Math.min(25, rawPct))
+    riskLevel = "low"
+    trustLabelVi = "Chưa phát hiện dấu hiệu chỉnh sửa ảnh"
+    summaryVi =
+      result.reasoningVi ||
+      "Chưa phát hiện dấu hiệu cắt ghép hay chỉnh sửa rõ rệt trên ảnh chứng từ. Kết quả chỉ mang tính tham khảo và không thay thế sao kê gốc."
+    // Neutral info signal (never a platform-verified pass) so traffic light stays neutral grey and never claims legal authenticity.
+    forgerySignal = {
+      id: "image-forgery-pass",
+      pillar: "campaign_content",
+      severity: "info",
+      titleVi: "Chưa phát hiện dấu hiệu chỉnh sửa rõ rệt trên ảnh",
+      detailVi: summaryVi,
+      source: "dosafe",
+    }
+  }
+
+  const contentSignals: RiskSignal[] = [forgerySignal]
+  if (result.tamperRegions.length > 0) {
+    contentSignals.push({
+      id: "image-forgery-tamper-regions",
+      pillar: "campaign_content",
+      severity: result.verdict === "REJECT" ? "flag" : result.verdict === "REVIEW" ? "warn" : "info",
+      titleVi: `Phát hiện ${result.tamperRegions.length} vùng nghi vấn chỉnh sửa trên ảnh`,
+      detailVi:
+        "Hệ thống ghi nhận vùng ảnh có mật độ điểm ảnh hoặc kiểu chữ khác biệt so với phần còn lại của chứng từ.",
+      source: "dosafe",
+    })
+  }
+
+  const hasBankHint = Boolean(result.extractedHints.bankHint || result.extractedHints.accountLast4)
+  const bankSignals: RiskSignal[] = hasBankHint
+    ? [
+        {
+          id: "image-forgery-bank-hint",
+          pillar: "bank_account",
+          severity: "info",
+          titleVi: "Trích xuất thông tin ngân hàng tham khảo (đã che theo Nghị định 13)",
+          detailVi: [
+            result.extractedHints.bankHint ? `Ngân hàng: ${result.extractedHints.bankHint}` : null,
+            result.extractedHints.accountLast4
+              ? `4 số cuối tài khoản: ****${result.extractedHints.accountLast4}`
+              : null,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          source: "dosafe",
+        },
+      ]
+    : []
+
+  const recommendedChecksVi = [
+    "Đối chiếu trực tiếp số tiền, ngày giao dịch và tên người nhận với sao kê gốc từ ngân hàng.",
+    "Không chỉ dựa vào ảnh chụp màn hình biên nhận để xác nhận giao dịch đã thực sự ghi có.",
+  ]
+
+  return {
+    overallScore,
+    riskLevel,
+    trustLabelVi,
+    summaryVi,
+    pillars: {
+      phone: {
+        pillar: "phone",
+        labelVi: "Số điện thoại",
+        score: 0,
+        level: "low",
+        checked: false,
+        signals: [],
+      },
+      bank_account: {
+        pillar: "bank_account",
+        labelVi: "Tài khoản nhận tiền",
+        score: 0,
+        level: "low",
+        checked: false,
+        signals: bankSignals,
+      },
+      organizer: {
+        pillar: "organizer",
+        labelVi: "Người tổ chức",
+        score: 0,
+        level: "low",
+        checked: false,
+        signals: [],
+      },
+      campaign_content: {
+        pillar: "campaign_content",
+        labelVi: "Nội dung & Nghị định 93",
+        score: overallScore,
+        level: riskLevel,
+        checked: true,
+        signals: contentSignals,
+      },
+    },
+    signals: [...contentSignals, ...bankSignals],
+    dosafe: {
+      status: "skipped",
+      verdicts: [],
+    },
+    ai: {
+      status: "skipped",
+      summaryVi,
+      decree93Gaps: [],
+      recommendedChecksVi,
+    },
+    disclaimerVi: SCREENING_DISCLAIMER_VI,
+    checkedAt: checkedAtIso,
+  }
+}
+
+function buildExtractionFromForgeryResult(result: DosafeDocForgeryResult): ImageScanExtraction {
+  const bankAccounts: ExtractedBankAccount[] = []
+  if (result.extractedHints.accountLast4) {
+    const resolved = resolveNapasBank(result.extractedHints.bankHint)
+    bankAccounts.push({
+      accountNumber: "",
+      accountMasked: `****${result.extractedHints.accountLast4}`,
+      bankName: resolved.bankName,
+      bankBin: resolved.bankBin,
+      accountHolderName: null,
+    })
+  }
+
+  const visualRedFlags: string[] = []
+  if (result.verdict !== "PASS" || result.tamperRegions.length > 0) {
+    const seen = new Set<string>()
+    for (const reason of result.reasons) {
+      if (visualRedFlags.length >= MAX_RED_FLAGS) break
+      const cleaned = sanitizeText(reason, MAX_RED_FLAG_CHARS)
+      if (!cleaned) continue
+      const key = cleaned.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      visualRedFlags.push(cleaned)
+    }
+    if (visualRedFlags.length === 0 && result.tamperRegions.length > 0) {
+      visualRedFlags.push(`Phát hiện ${result.tamperRegions.length} vùng nghi vấn chỉnh sửa trên ảnh chứng từ.`)
+    }
+  }
+
+  const confidence: ImageScanExtraction["confidence"] =
+    (result.verdict === "PASS" && result.finalScore <= 0.25) ||
+    (result.verdict === "REJECT" && result.finalScore >= 0.75)
+      ? "high"
+      : "medium"
+
+  const hasReceiptHints = Boolean(
+    result.extractedHints.amountVnd ||
+    result.extractedHints.dateVn ||
+    result.extractedHints.accountLast4 ||
+    result.extractedHints.referenceCodes.length > 0
+  )
+
+  return {
+    sourceKind: hasReceiptHints ? "transfer_receipt" : "other",
+    phones: [],
+    bankAccounts,
+    organizerName: null,
+    campaignTitle: null,
+    storyExcerpt: null,
+    amountMentionedVnd: result.extractedHints.amountVnd,
+    visualRedFlags,
+    confidence,
+    containsNoFundraisingData: false,
+  }
+}
+
 /**
- * Ephemeral in-RAM screenshot scanner entrypoint for `POST /api/ai-checker/scan-image`.
+ * Ephemeral in-RAM proof image forgery scanner entrypoint for
+ * `POST /api/ai-checker/scan-image` (DOS/Give#1172 — Give v84A).
  *
- * Vercel AI Gateway vision calls are intentionally disabled (owner decision 2026-12-15,
- * DOS/Give#718 — `$0` Vercel AI spend). Returns a clean, deterministic `AI_UNAVAILABLE`
- * response with Vietnamese guidance to use the manual text/phone/bank tab until DOS Claw
- * vision support is explicitly integrated.
+ * Delegates tampering detection to Give's existing DOSafe
+ * `POST /v1/dosafe/detect-doc-forgery` client (`$0` Vercel AI Gateway spend).
  *
  * Security & privacy invariants:
- * - Zero external AI network calls, zero disk/storage writes, zero logging of image bytes or raw PII.
- * - Strictly anonymous RLS DB boundary (never `dbService()`).
+ * - Strictly `$0` Vercel AI Gateway spend (`zeroAiGatewaySpend: true`).
+ * - RAM-only image handling: zero disk/DB/storage writes, zero raw image/PII logs.
+ * - Enforces byte-size and JPEG/PNG/WebP magic-byte validation BEFORE calling DOSafe.
+ * - Fixed safe outbound filename (`proof-image.${ext}`) derived solely from magic bytes.
+ * - Decree 13-scrubbed `extractedHints` and plain-Vietnamese disclaimer (never claims legal authenticity).
  */
 export async function scanProofImageAndScreen(
-  _input: ScanProofImageInput,
-  _deps: ImageScannerDeps = {}
+  input: ScanProofImageInput,
+  deps: ImageScannerDeps = {}
 ): Promise<ScanProofImageResult> {
+  if (!input.bytes || input.bytes.byteLength < 1) {
+    return {
+      ok: false,
+      code: "INVALID_IMAGE",
+      error: "Tệp ảnh trống (0 byte). Vui lòng chọn ảnh hợp lệ.",
+    }
+  }
+
+  if (input.bytes.byteLength > IMAGE_SCAN_MAX_BYTES) {
+    return {
+      ok: false,
+      code: "PAYLOAD_TOO_LARGE",
+      error: "Ảnh tải lên vượt quá giới hạn tối đa 4,5 MB. Vui lòng nén hoặc cắt gọn ảnh rồi thử lại.",
+    }
+  }
+
+  const detected = detectImageType(input.bytes)
+  if (!detected || !(IMAGE_SCAN_ALLOWED_MIME_TYPES as readonly string[]).includes(detected.mime)) {
+    return {
+      ok: false,
+      code: "UNSUPPORTED_MEDIA_TYPE",
+      error: "Chỉ hỗ trợ tệp ảnh JPEG, PNG hoặc WebP hợp lệ (không hỗ trợ SVG, HTML, PDF hoặc tệp đổi đuôi giả mạo).",
+    }
+  }
+
+  const detectForgery = deps.detectForgeryImpl ?? detectDosafeDocForgery
+  const checkedAtIso = (deps.now?.() ?? new Date()).toISOString()
+
+  let callResult: DosafeDocForgeryCallResult
+  try {
+    callResult = await detectForgery(
+      {
+        bytes: input.bytes,
+        filename: `proof-image.${detected.ext}`,
+        mimeType: detected.mime,
+      },
+      deps.dosafeOptions
+    )
+  } catch {
+    return {
+      ok: false,
+      code: "AI_UNAVAILABLE",
+      degradedReason: "unavailable",
+      error: AI_UNAVAILABLE_ERROR_VI,
+    }
+  }
+
+  if (callResult.status === "timeout") {
+    return {
+      ok: false,
+      code: "SCAN_TIMEOUT",
+      degradedReason: "timeout",
+      error: SCAN_TIMEOUT_ERROR_VI,
+    }
+  }
+
+  if (callResult.status === "rate_limited") {
+    return {
+      ok: false,
+      code: "RATE_LIMITED",
+      degradedReason: "rate_limited",
+      retryAfterSeconds: 60,
+      error: SCAN_RATE_LIMITED_ERROR_VI,
+    }
+  }
+
+  if (callResult.status !== "ok") {
+    return {
+      ok: false,
+      code: "AI_UNAVAILABLE",
+      degradedReason: "unavailable",
+      error: AI_UNAVAILABLE_ERROR_VI,
+    }
+  }
+
+  const result = callResult.result
+  const forgery: ImageForgeryAnalysis = {
+    verdict: result.verdict,
+    finalScore: result.finalScore,
+    layerScores: result.layerScores,
+    tamperRegions: result.tamperRegions,
+    extractedHints: result.extractedHints,
+    reasoningVi: result.reasoningVi,
+    reasons: result.reasons,
+    fieldChecks: result.fieldChecks,
+    disclaimerVi: DOSAFE_DOC_FORGERY_DISCLAIMER_VI,
+    checkedAt: checkedAtIso,
+    zeroAiGatewaySpend: true,
+    ...(result.durationMs !== undefined ? { durationMs: result.durationMs } : {}),
+  }
+
+  const extraction = buildExtractionFromForgeryResult(result)
+  const report = buildForgeryScreeningReport(result, checkedAtIso)
+
+  const message =
+    result.verdict === "REJECT"
+      ? "Phát hiện dấu hiệu nghi chỉnh sửa trên ảnh chứng từ. Hãy đối chiếu trực tiếp với sao kê gốc từ ngân hàng."
+      : result.verdict === "REVIEW"
+        ? "Ảnh chứng từ có điểm cần kiểm chứng thêm. Hãy đối chiếu lại với sao kê gốc từ ngân hàng."
+        : "Chưa phát hiện dấu hiệu chỉnh sửa rõ rệt trên ảnh chứng từ (kết quả chỉ mang tính tham khảo)."
+
   return {
-    ok: false,
-    code: "AI_UNAVAILABLE",
-    error: AI_UNAVAILABLE_ERROR_VI,
+    ok: true,
+    extraction,
+    report,
+    forgery,
+    message,
   }
 }
 
