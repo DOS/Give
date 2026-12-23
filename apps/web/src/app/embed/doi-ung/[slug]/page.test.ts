@@ -462,6 +462,58 @@ describe("/embed/doi-ung/[slug] rendering, BigInt accounting & security (DOS/Giv
     expect(stoppedPaymentsDoc.querySelector("[data-csr-embed-status]")?.textContent?.trim()).toBe("Đã kết thúc")
   })
 
+  it("shows 'Sắp mở đối ứng' and preserves remaining cap for future-start rounds or future-start campaigns", async () => {
+    const baseHandler = state.anonHandler
+
+    // 1. Active round with future starts_at
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return {
+          data: [
+            {
+              ...defaultSponsorMatches()[1],
+              id: "future-round",
+              starts_at: "2099-01-01T00:00:00.000Z",
+              remaining_cap_vnd: 40_000_000,
+              matched_commitment_vnd: 0,
+            },
+          ],
+        }
+      }
+      return baseHandler(call)
+    }
+    const futureRoundDoc = parseDoc(
+      renderToStaticMarkup(await EmbedCsrImpactPage({ params: Promise.resolve({ slug: SLUG }) }))
+    )
+    expect(futureRoundDoc.querySelector("[data-csr-embed-status]")?.textContent?.trim()).toBe("Sắp mở đối ứng")
+    expect(futureRoundDoc.querySelector("[data-csr-embed-remaining]")?.textContent?.trim()).toBe("40.000.000 ₫")
+
+    // 2. Live campaign with future starts_at
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return { data: { ...campaignFixture("live", "give"), starts_at: "2099-01-01T00:00:00.000Z" } }
+      }
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return {
+          data: [
+            {
+              ...defaultSponsorMatches()[1],
+              id: "campaign-future-round",
+              remaining_cap_vnd: 40_000_000,
+              matched_commitment_vnd: 0,
+            },
+          ],
+        }
+      }
+      return baseHandler(call)
+    }
+    const futureCampaignDoc = parseDoc(
+      renderToStaticMarkup(await EmbedCsrImpactPage({ params: Promise.resolve({ slug: SLUG }) }))
+    )
+    expect(futureCampaignDoc.querySelector("[data-csr-embed-status]")?.textContent?.trim()).toBe("Sắp mở đối ứng")
+    expect(futureCampaignDoc.querySelector("[data-csr-embed-remaining]")?.textContent?.trim()).toBe("40.000.000 ₫")
+  })
+
   it("shows 'Tạm dừng' for multi-round paused campaigns with 0 remaining cap and propagates transient RPC errors while keeping metadata fail-closed", async () => {
     const baseHandler = state.anonHandler
     const pausedZeroCap = {

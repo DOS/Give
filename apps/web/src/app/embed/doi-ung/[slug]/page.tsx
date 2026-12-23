@@ -53,18 +53,16 @@ function computeUtilizationPercent(utilizedVnd: bigint, capVnd: bigint): number 
   return Number((utilizedVnd * 100n) / capVnd)
 }
 
-function isCampaignAcceptingSupport(campaign: PublicCampaign, paymentsStopped: boolean, now: Date): boolean {
-  if (campaign.status !== "live" || paymentsStopped) return false
+function getCampaignTimingState(campaign: PublicCampaign, paymentsStopped: boolean, now: Date) {
   const days = daysLeft(campaign.ends_at, now)
-  if (days !== null && days <= 0) return false
-  if (
+  const expired = days !== null && days <= 0
+  const endedOrStopped = campaign.status !== "live" || paymentsStopped || expired
+  const notStarted =
+    !endedOrStopped &&
     campaign.starts_at !== null &&
     !Number.isNaN(Date.parse(campaign.starts_at)) &&
     new Date(campaign.starts_at).getTime() > now.getTime()
-  ) {
-    return false
-  }
-  return true
+  return { endedOrStopped, notStarted }
 }
 
 function summarizeSponsorMatches(
@@ -74,7 +72,11 @@ function summarizeSponsorMatches(
   sponsorMatches: readonly PublicCampaignSponsorMatch[],
   now: Date = new Date()
 ): CsrEmbedSummary {
-  const campaignAcceptingSupport = isCampaignAcceptingSupport(campaign, paymentsStopped, now)
+  const { endedOrStopped: campaignEndedOrStopped, notStarted: campaignNotStarted } = getCampaignTimingState(
+    campaign,
+    paymentsStopped,
+    now
+  )
 
   let totalCapVnd = 0n
   let verifiedSettledVnd = 0n
@@ -84,6 +86,7 @@ function summarizeSponsorMatches(
   let openAccruingCount = 0
   let awaitingTransferCount = 0
   let hasOpenActive = false
+  let hasScheduledActive = false
   let hasPaused = false
   let hasClosedPendingTransfer = false
   let hasExhaustedActive = false
@@ -105,13 +108,23 @@ function summarizeSponsorMatches(
       new Date(match.ends_at).getTime() <= now.getTime()
     const roundNotStarted =
       !Number.isNaN(Date.parse(match.starts_at)) && new Date(match.starts_at).getTime() > now.getTime()
+    const isScheduledActive =
+      match.status === "active" &&
+      remainingCap > 0n &&
+      !campaignEndedOrStopped &&
+      !roundEnded &&
+      (campaignNotStarted || roundNotStarted)
     const isOpenActive =
-      match.status === "active" && remainingCap > 0n && campaignAcceptingSupport && !roundEnded && !roundNotStarted
-    const isClosedActive =
-      match.status === "active" && remainingCap > 0n && (!campaignAcceptingSupport || roundEnded || roundNotStarted)
+      match.status === "active" &&
+      remainingCap > 0n &&
+      !campaignEndedOrStopped &&
+      !campaignNotStarted &&
+      !roundEnded &&
+      !roundNotStarted
+    const isClosedActive = match.status === "active" && remainingCap > 0n && (campaignEndedOrStopped || roundEnded)
     const isOpenPaused = match.status === "paused" && remainingCap > 0n
-    const isAccruingOpen = isOpenActive || isOpenPaused
-    const isExhaustedActive = match.status === "active" && remainingCap <= 0n
+    const isAccruingOpen = isOpenActive || isScheduledActive || isOpenPaused
+    const isExhaustedActive = match.status === "active" && remainingCap <= 0n && match.remaining_cap_known !== false
     const isUnreconciledFulfilled = match.status === "fulfilled" && !isReconciledSettled
     const verifiedSettled = isReconciledSettled ? parseNonNegativeBigInt(match.verified_amount_vnd) : null
 
@@ -130,6 +143,7 @@ function summarizeSponsorMatches(
     }
 
     if (isOpenActive) hasOpenActive = true
+    if (isScheduledActive) hasScheduledActive = true
     if (match.status === "paused") hasPaused = true
     if (match.status === "closed_pending_transfer") hasClosedPendingTransfer = true
     if (isExhaustedActive) hasExhaustedActive = true
@@ -145,12 +159,21 @@ function summarizeSponsorMatches(
       singleRoundBadge = {
         label: isExhaustedActive
           ? "Đã chạm trần đối ứng"
-          : isClosedActive
-            ? "Đã kết thúc"
-            : isUnreconciledFulfilled
-              ? "Chờ đối soát"
-              : baseMeta.shortLabel,
-        tone: isExhaustedActive || isClosedActive ? "neutral" : isUnreconciledFulfilled ? "warning" : baseMeta.tone,
+          : isScheduledActive
+            ? "Sắp mở đối ứng"
+            : isClosedActive
+              ? "Đã kết thúc"
+              : isUnreconciledFulfilled
+                ? "Chờ đối soát"
+                : baseMeta.shortLabel,
+        tone:
+          isExhaustedActive || isClosedActive
+            ? "neutral"
+            : isScheduledActive
+              ? "info"
+              : isUnreconciledFulfilled
+                ? "warning"
+                : baseMeta.tone,
       }
     }
   }
@@ -166,6 +189,9 @@ function summarizeSponsorMatches(
   } else if (hasOpenActive) {
     headlineStatusLabel = "Đang mở đối ứng"
     headlineStatusTone = "brand"
+  } else if (hasScheduledActive) {
+    headlineStatusLabel = "Sắp mở đối ứng"
+    headlineStatusTone = "info"
   } else if (hasPaused) {
     headlineStatusLabel = "Tạm dừng"
     headlineStatusTone = "warning"
@@ -231,7 +257,7 @@ const loadPublicCsrEmbed = cache(async (slug: string): Promise<CsrEmbedSummary |
     return null
   }
 
-  const paymentsStopped = totals?.payments_stopped_at != null
+  const paymentsStopped = totals === null || totals.payments_stopped_at != null
   return summarizeSponsorMatches(campaign, paymentsStopped, organizer, sponsorMatches)
 })
 
