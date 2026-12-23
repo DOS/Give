@@ -1355,12 +1355,14 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     })
 
     act(() => {
-      root.render(createElement(AiCheckerClient, { action: actionMock, initialQuery: "0912345678" }))
+      root.render(
+        createElement(AiCheckerClient, { action: actionMock, initialQuery: "https://give.vn/chien-dich/hoc-bong-2026" })
+      )
     })
 
     // Prefills input cleanly and NEVER auto-fires action on mount
     const textarea = container.querySelector<HTMLTextAreaElement>("[data-smart-input]")!
-    expect(textarea.value).toBe("0912345678")
+    expect(textarea.value).toBe("https://give.vn/chien-dich/hoc-bong-2026")
     expect(actionMock).not.toHaveBeenCalled()
 
     // 1-tap copy prefill link copies /kiem-tra-ai?q=... and announces via polite status
@@ -1370,8 +1372,14 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
       copyBtn.click()
     })
     expect(writeTextMock).toHaveBeenCalledTimes(1)
-    expect(writeTextMock.mock.calls[0]?.[0]).toContain("/kiem-tra-ai?q=0912345678")
+    expect(writeTextMock.mock.calls[0]?.[0]).toContain(
+      "/kiem-tra-ai?q=https%3A%2F%2Fgive.vn%2Fchien-dich%2Fhoc-bong-2026"
+    )
     expect(container.querySelector("[data-copy-prefill-status]")?.textContent).toContain("Đã sao chép đường dẫn")
+
+    // Decree 13 privacy: copy-link button is hidden when input is a raw personal phone or bank account
+    setControlValue(textarea, "0912345678")
+    expect(container.querySelector("[data-copy-prefill-link]")).toBeNull()
 
     // Run 6 checks -> in-session comparison strip keeps at most 5 recent items in client memory
     const form = container.querySelector<HTMLFormElement>("[data-checker-form]")!

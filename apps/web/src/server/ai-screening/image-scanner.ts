@@ -558,7 +558,7 @@ function buildForgeryScreeningReport(result: DosafeDocForgeryResult, checkedAtIs
     contentSignals.push({
       id: "image-forgery-tamper-regions",
       pillar: "campaign_content",
-      severity: result.verdict === "REJECT" ? "flag" : "warn",
+      severity: result.verdict === "REJECT" ? "flag" : result.verdict === "REVIEW" ? "warn" : "info",
       titleVi: `Phát hiện ${result.tamperRegions.length} vùng nghi vấn chỉnh sửa trên ảnh`,
       detailVi:
         "Hệ thống ghi nhận vùng ảnh có mật độ điểm ảnh hoặc kiểu chữ khác biệt so với phần còn lại của chứng từ.",
@@ -611,7 +611,7 @@ function buildForgeryScreeningReport(result: DosafeDocForgeryResult, checkedAtIs
         labelVi: "Tài khoản nhận tiền",
         score: 0,
         level: "low",
-        checked: hasBankHint,
+        checked: false,
         signals: bankSignals,
       },
       organizer: {
@@ -633,7 +633,7 @@ function buildForgeryScreeningReport(result: DosafeDocForgeryResult, checkedAtIs
     },
     signals: [...contentSignals, ...bankSignals],
     dosafe: {
-      status: "ok",
+      status: "skipped",
       verdicts: [],
     },
     ai: {
@@ -689,7 +689,7 @@ function buildExtractionFromForgeryResult(result: DosafeDocForgeryResult): Image
     bankAccounts,
     organizerName: null,
     campaignTitle: null,
-    storyExcerpt: result.reasoningVi,
+    storyExcerpt: null,
     amountMentionedVnd: result.extractedHints.amountVnd,
     visualRedFlags,
     confidence,

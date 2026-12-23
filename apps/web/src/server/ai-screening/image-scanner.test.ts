@@ -183,6 +183,10 @@ describe("image-scanner", () => {
       expect(passRes.extraction.bankAccounts[0]?.accountMasked).toBe("****4321")
       expect(passRes.extraction.bankAccounts[0]?.accountNumber).toBe("")
       expect(passRes.extraction.bankAccounts[0]?.bankBin).toBe("970436")
+      expect(passRes.extraction.storyExcerpt).toBeNull()
+      // No entity lookup ran on forgery-only path: dosafe status is skipped and bank pillar stays unchecked
+      expect(passRes.report?.dosafe.status).toBe("skipped")
+      expect(passRes.report?.pillars.bank_account.checked).toBe(false)
       // PASS stays neutral grey (never green) — image screening alone never claims legal authenticity
       expect(classifyTrafficLightVerdict(passRes.report!).tone).toBe("neutral")
     }

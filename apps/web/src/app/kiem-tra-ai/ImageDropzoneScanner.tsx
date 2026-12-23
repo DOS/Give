@@ -20,7 +20,6 @@ import { formatRetryAfterVi } from "./checker-shared"
 
 const MAX_DOWNSCALE_EDGE_PX = 1600
 const DOWNSCALE_JPEG_QUALITY = 0.85
-const DOWNSCALE_TRIGGER_BYTES = Math.floor(IMAGE_SCAN_MAX_BYTES * 0.8)
 
 export interface UseImageScannerOptions {
   /** Only listens to global clipboard paste (`Ctrl+V` / `Cmd+V`) when true. */
@@ -93,12 +92,12 @@ function formatFileSizeVi(bytes: number): string {
 }
 
 /**
- * Best-effort client-side downscale for oversized phone screenshots (> 1600px
- * longest side or near the 4.5 MB limit) purely in RAM. Falls back cleanly to
- * the original File in headless or test environments without bitmap decoding.
+ * Best-effort client-side downscale ONLY when the raw image exceeds the 4.5 MB
+ * upload cap, purely in RAM. Images already within 4.5 MB are sent untouched to
+ * preserve original pixel/compression forensics and tamper-region coordinates.
  */
 async function downscaleImageIfNeeded(file: File): Promise<File> {
-  if (typeof createImageBitmap !== "function" || typeof document === "undefined") {
+  if (file.size <= IMAGE_SCAN_MAX_BYTES || typeof createImageBitmap !== "function" || typeof document === "undefined") {
     return file
   }
 
@@ -106,8 +105,7 @@ async function downscaleImageIfNeeded(file: File): Promise<File> {
   try {
     bitmap = await createImageBitmap(file)
     const longestSide = Math.max(bitmap.width, bitmap.height)
-    const needsResize = longestSide > MAX_DOWNSCALE_EDGE_PX || file.size > DOWNSCALE_TRIGGER_BYTES
-    if (!needsResize || bitmap.width <= 0 || bitmap.height <= 0) {
+    if (bitmap.width <= 0 || bitmap.height <= 0) {
       return file
     }
 

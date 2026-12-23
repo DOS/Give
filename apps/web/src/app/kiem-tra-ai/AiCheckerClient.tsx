@@ -179,6 +179,11 @@ function formatForgeryDateVi(ymd: string | null): string | null {
   return `${parts[2]}/${parts[1]}/${parts[0]}`
 }
 
+function formatPlainForgeryCopyVi(raw: string, maxChars: number): string {
+  const withoutPrefix = raw.replace(/^\[VLM\]\s*verdict=[A-Z_]+(?:\s*\([^)]*\))?:\s*/i, "").trim()
+  return scrubPiiInText(formatPlainDisclaimerVi(withoutPrefix), maxChars)
+}
+
 function forgeryVerdictBadgeMeta(verdict: ImageForgeryAnalysis["verdict"]): {
   tone: BadgeTone
   labelVi: string
@@ -228,7 +233,7 @@ function ImageForgeryAnalysisPanel({ forgery }: { forgery: ImageForgeryAnalysis 
 
       {forgery.reasoningVi && (
         <p className="max-w-[68ch] text-sm text-fg" data-forgery-reasoning>
-          {scrubPiiInText(forgery.reasoningVi, 600)}
+          {formatPlainForgeryCopyVi(forgery.reasoningVi, 600)}
         </p>
       )}
 
@@ -342,7 +347,7 @@ function ImageForgeryAnalysisPanel({ forgery }: { forgery: ImageForgeryAnalysis 
               <ul className="list-disc space-y-1 pl-5 text-muted">
                 {forgery.reasons.map((reason, idx) => (
                   <li key={idx} className="max-w-[68ch] break-words">
-                    {scrubPiiInText(reason, 300)}
+                    {formatPlainForgeryCopyVi(reason, 300)}
                   </li>
                 ))}
               </ul>
@@ -1107,7 +1112,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
       organizerName: extraction.organizerName ?? "",
       socialUrl: "",
       campaignTitle: extraction.campaignTitle ?? "",
-      goalAmountVnd: extraction.amountMentionedVnd ?? "",
+      goalAmountVnd: extraction.sourceKind === "transfer_receipt" ? "" : (extraction.amountMentionedVnd ?? ""),
       campaignStory: extraction.storyExcerpt ?? "",
     })
     setAdvancedOpen(true)
@@ -1167,7 +1172,12 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
   const activeExtraction = isShowingScanResult ? (scanResult?.response.extraction ?? null) : null
   const activeForgery = isShowingScanResult ? (scanResult?.response.forgery ?? null) : null
   const report = isShowingScanResult ? (scanResult?.response.report ?? undefined) : state?.report
-  const canCopyPrefillLink = smartInput.trim().length > 0 && smartInput.trim().length <= MAX_PREFILL_LINK_CHARS
+  // Never place raw personal phone or bank account numbers in `?q=` shareable URLs (Decree 13 privacy).
+  const canCopyPrefillLink =
+    smartInput.trim().length > 0 &&
+    smartInput.trim().length <= MAX_PREFILL_LINK_CHARS &&
+    detected.kind !== "phone" &&
+    detected.kind !== "bank_account"
   const verdict = report ? classifyTrafficLightVerdict(report) : null
   const dosafeCopy = report ? dosafeStatusCopy(report) : null
   const aiCopy = report ? aiStatusCopy(report) : null
@@ -1190,8 +1200,8 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
       return {
         report,
         subjectLabel: activeExtraction.campaignTitle ?? activeExtraction.organizerName ?? undefined,
-        phoneRawOrMasked: primaryPhone?.phone ?? primaryPhone?.phoneMasked ?? undefined,
-        accountRawOrMasked: primaryBank?.accountNumber ?? primaryBank?.accountMasked ?? undefined,
+        phoneRawOrMasked: primaryPhone?.phone || primaryPhone?.phoneMasked || undefined,
+        accountRawOrMasked: primaryBank?.accountNumber || primaryBank?.accountMasked || undefined,
         bankName: primaryBank?.bankName ?? undefined,
         sourceLabel: IMAGE_SCAN_SOURCE_KIND_LABELS_VI[activeExtraction.sourceKind],
         checkedAtIso: report.checkedAt,
