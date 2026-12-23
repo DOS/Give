@@ -859,5 +859,47 @@ describe("statement-checker pdf-table-extractor (pure geometry)", () => {
     }
     const finalRowBankWrapRes = extractPdfTableGrid([finalRowBankWrapPage])
     expect(finalRowBankWrapRes.hasAmbiguousContinuation).toBe(true)
+
+    // 5. Last transaction's wrapped memo spilling onto page 2 with no subsequent transaction -> ambiguous
+    const lastRowCrossPage1: PdfPageText = {
+      pageNumber: 1,
+      width: 595,
+      height: 842,
+      items: [
+        frag("Ngày giao dịch", 40, 540, 75),
+        frag("Diễn giải", 140, 540, 50),
+        frag("Phát sinh có", 340, 540, 65),
+        frag("Số dư", 460, 540, 40),
+        frag("15/11/2026", 40, 100, 55),
+        frag("UNG HO", 140, 100, 55),
+        frag("500,000", 340, 100, 45),
+        frag("1,500,000", 460, 100, 55),
+      ],
+    }
+    const lastRowCrossPage2: PdfPageText = {
+      pageNumber: 2,
+      width: 595,
+      height: 842,
+      items: [frag("GV234567Q", 140, 760, 70)],
+    }
+    const lastRowCrossRes = extractPdfTableGrid([lastRowCrossPage1, lastRowCrossPage2])
+    expect(lastRowCrossRes.hasAmbiguousContinuation).toBe(true)
+
+    // 6. Last transaction with > MAX_CONTINUATION_LINES (13 wrapped lines) -> ambiguous
+    const overflowItems: PdfTextFragment[] = [
+      frag("Ngày giao dịch", 40, 780, 75),
+      frag("Diễn giải", 140, 780, 50),
+      frag("Phát sinh có", 340, 780, 65),
+      frag("Số dư", 460, 780, 40),
+      frag("15/11/2026", 40, 750, 55),
+      frag("Dong mo dau", 140, 750, 80),
+      frag("500,000", 340, 750, 45),
+      frag("1,500,000", 460, 750, 55),
+    ]
+    for (let k = 1; k <= 13; k += 1) {
+      overflowItems.push(frag(`Dong tiep theo ${k}`, 140, 750 - k * 12, 95))
+    }
+    const overflowRes = extractPdfTableGrid([{ pageNumber: 1, width: 595, height: 842, items: overflowItems }])
+    expect(overflowRes.hasAmbiguousContinuation).toBe(true)
   })
 })

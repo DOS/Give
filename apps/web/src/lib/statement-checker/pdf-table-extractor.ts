@@ -1298,23 +1298,27 @@ export function extractPdfTableGrid(
   // kept line (<= 3x font height), flag `hasAmbiguousContinuation` instead of silently merging.
   let hasAmbiguousContinuation = false
   const cleanLines: VisualLine[] = []
-  let lastKeptLine: VisualLine | null = null
+  let lastNonFooterKeptLine: VisualLine | null = null
   for (const line of allVisualLines) {
     if (isPaginationLine(line.fullText)) continue
     if (!isBottomBoilerplateFooter(line)) {
       cleanLines.push(line)
-      lastKeptLine = line
+      const isBottomMarginMetadata =
+        line.pageHeight > 0 && line.y <= line.pageHeight * 0.08 && isFooterMetadataLine(line.fullText)
+      if (!isBottomMarginMetadata) {
+        lastNonFooterKeptLine = line
+      }
       continue
     }
     const lineHeight = Math.max(line.segments[0]?.height ?? 10, 10)
     if (
-      lastKeptLine !== null &&
-      lastKeptLine.pageNumber === line.pageNumber &&
-      lastKeptLine.y - line.y <= lineHeight * 3
+      lastNonFooterKeptLine !== null &&
+      lastNonFooterKeptLine.pageNumber === line.pageNumber &&
+      lastNonFooterKeptLine.y - line.y <= lineHeight * 3
     ) {
       hasAmbiguousContinuation = true
       cleanLines.push(line)
-      lastKeptLine = line
+      lastNonFooterKeptLine = line
     }
   }
 
@@ -1445,8 +1449,22 @@ export function extractPdfTableGrid(
         const lineHeight = Math.max(line.segments[0]?.height ?? 10, 10)
         const outsideWrapSpacing =
           currentRow === null || line.pageNumber !== currentRowPage || lastRowLineY - line.y > lineHeight * 2.2
-        if (isFooterMetadataLine(line.fullText) || outsideWrapSpacing) {
+        const footerMeta = isFooterMetadataLine(line.fullText)
+        if (footerMeta || outsideWrapSpacing) {
           if (!outsideWrapSpacing) {
+            hasAmbiguousContinuation = true
+          } else if (
+            currentRow !== null &&
+            line.pageNumber > currentRowPage &&
+            !footerMeta &&
+            [
+              header.columns.description,
+              header.columns.ref,
+              header.columns.counterpartyName,
+              header.columns.counterpartyAccount,
+            ].some((col) => col !== null && Boolean((cells[col] ?? "").trim()))
+          ) {
+            // A non-metadata line at the top of a new page after the last transaction may be its wrapped memo.
             hasAmbiguousContinuation = true
           }
           if (grid.length >= maxRows) {
@@ -1459,6 +1477,10 @@ export function extractPdfTableGrid(
           continuationCount = 0
           continue
         }
+      }
+
+      if (currentRow !== null && !hasMoney && !startsNewDate && continuationCount >= MAX_CONTINUATION_LINES) {
+        hasAmbiguousContinuation = true
       }
 
       if (currentRow !== null && !hasMoney && !startsNewDate && continuationCount < MAX_CONTINUATION_LINES) {
@@ -1643,6 +1665,10 @@ export function extractPdfTableGrid(
           currentRow = null
           continuationCount = 0
           continue
+        }
+
+        if (currentRow !== null && !hasMoney && !startsNewDate && continuationCount >= MAX_CONTINUATION_LINES) {
+          hasAmbiguousContinuation = true
         }
 
         if (currentRow !== null && !hasMoney && !startsNewDate && continuationCount < MAX_CONTINUATION_LINES) {
