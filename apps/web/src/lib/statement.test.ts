@@ -45,6 +45,7 @@ import {
   returnedUnexplainedText,
   STATEMENT_CSV_HEADERS,
   STATEMENT_EXPORT_BATCH_SIZE,
+  STATEMENT_FILTER_LABELS,
   STATEMENT_PAGE_SIZE,
   STATEMENT_SEARCH_MAX_LENGTH,
   statementCsvRow,
@@ -1463,5 +1464,16 @@ describe("inbound explanation kinds & sponsor_match label (DOS/Give#490)", () =>
     }
     expect(counterpartyLabel(sponsorRow)).toBe("Tài trợ đối ứng từ doanh nghiệp")
     expect(statementCsvRow(sponsorRow)[5]).toBe("Tài trợ đối ứng từ doanh nghiệp")
+  })
+})
+
+describe("STATEMENT_FILTER_LABELS everyday Vietnamese copy (DOS/Give#1189)", () => {
+  it("uses plain everyday Vietnamese labels for public statement filter tabs", () => {
+    expect(STATEMENT_FILTER_LABELS).toEqual({
+      all: "Tất cả",
+      in: "Tiền ủng hộ",
+      out: "Đã chi",
+      unexplained: "Chưa có hóa đơn",
+    })
   })
 })
