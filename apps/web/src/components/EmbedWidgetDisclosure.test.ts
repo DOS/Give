@@ -7,7 +7,7 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { EmbedWidgetDisclosure } from "./EmbedWidgetDisclosure"
+import { EmbedWidgetDisclosure, EmbedWidgetDisclosureErrorBoundary } from "./EmbedWidgetDisclosure"
 import { EmbedWidgetPanel } from "./EmbedWidgetPanel"
 
 declare global {
@@ -84,6 +84,8 @@ describe("EmbedWidgetDisclosure (DOS/Give#335 & #786)", () => {
     const disclosureSrc = readFileSync(resolve(__dirname, "./EmbedWidgetDisclosure.tsx"), "utf8")
     expect(disclosureSrc).toContain('import dynamic from "next/dynamic"')
     expect(disclosureSrc).toContain("ssr: false")
+    expect(disclosureSrc).toContain('import("@/components/EmbedWidgetPanel").catch(() => {})')
+    expect(disclosureSrc).toContain("<EmbedWidgetDisclosureErrorBoundary>")
     expect(disclosureSrc).not.toContain("@/lib/embed")
 
     renderDisclosure({
@@ -268,5 +270,30 @@ describe("EmbedWidgetDisclosure (DOS/Give#335 & #786)", () => {
 
     act(() => hydrated?.unmount())
     host.remove()
+  })
+
+  it("isolates EmbedWidgetPanel chunk errors in a local error boundary without wiping sibling sidebar content", () => {
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    function ThrowingEmbedChunk(): never {
+      throw new Error("ChunkLoadError: Loading embed chunk failed")
+    }
+
+    act(() => {
+      root.render(
+        createElement(
+          "div",
+          null,
+          createElement("p", { "data-campaign-sidebar-sibling": "true" }, "Thông tin ủng hộ chiến dịch"),
+          createElement(EmbedWidgetDisclosureErrorBoundary, null, createElement(ThrowingEmbedChunk))
+        )
+      )
+    })
+
+    const alert = container.querySelector("[data-embed-widget-error]")
+    expect(alert).not.toBeNull()
+    expect(alert?.getAttribute("role")).toBe("alert")
+    expect(alert?.textContent).toContain("Công cụ tạm thời chưa tải được — hãy tải lại trang.")
+    expect(container.querySelector("[data-campaign-sidebar-sibling]")?.textContent).toBe("Thông tin ủng hộ chiến dịch")
+    consoleErrorSpy.mockRestore()
   })
 })

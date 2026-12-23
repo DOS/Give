@@ -38,8 +38,7 @@ const FALLBACK_STYLES = `
     background-color: var(--bg, var(--give-bg));
     color: var(--text, var(--give-text));
     font-family:
-      var(--font-be-vietnam-pro),
-      system-ui,
+      var(--font-be-vietnam-pro, system-ui),
       -apple-system,
       BlinkMacSystemFont,
       "Segoe UI",
