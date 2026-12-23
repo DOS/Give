@@ -181,9 +181,12 @@ describe("buildPdfToCsvBridgeResult, universal-vn & normalizeStatement round-tri
     const rawGrid = [
       ["NGÂN HÀNG TMCP KỸ THƯƠNG VIỆT NAM"],
       ["Từ ngày: 15/11/2026 đến ngày: 16/11/2026"],
+      ["Ngày xuất: 17/11/2026 09:00:00"],
       ["Số dư đầu kỳ:", "1,000,000"],
       [...PDF_BRIDGE_CSV_HEADERS],
       ["15/11/2026 08:15:00", "FT263190001", "=Ung ho mua lu, GV234567Q", "", "500,000", "1,500,000", "", ""],
+      ["15/11/2026\n09:30:00", "FT263190002", '+Chuyen tien tu thien "dot 1"', "", "250,000", "1,750,000", "", ""],
+      ["16/11/2026 14:00:00", "FT263200003", "Giai ngan mua nhu yeu pham", "2,000,000", "", "-250,000", "", ""],
       ["Số dư cuối kỳ:", "-250,000"],
     ]
 
@@ -231,7 +234,7 @@ describe("buildPdfToCsvBridgeResult, universal-vn & normalizeStatement round-tri
 
     const bridge = buildPdfToCsvBridgeResult(
       {
-        layout: { ...BASE_LAYOUT, headerRowIndex: 3 },
+        layout: { ...BASE_LAYOUT, headerRowIndex: 4 },
         summary: { ...BASE_SUMMARY, totalRows: 3, matchedGvCount: 1 },
         rows,
         pdfMeta: { totalPages: 2, processedPages: 2, truncatedByPages: false },
@@ -246,8 +249,10 @@ describe("buildPdfToCsvBridgeResult, universal-vn & normalizeStatement round-tri
     expect(bridge.csv.startsWith("\uFEFF")).toBe(true)
     expect(bridge.csvFileName).toBe("sao-ke-techcombank-t11-chuyen-doi.csv")
     expect(bridge.summary.detectedBankName).toBe("Techcombank")
+    expect(bridge.summary.confirmedBankBin).toBe("970407")
     expect(bridge.summary.bankMismatch).toBeNull()
     expect(bridge.summary.statedPeriod).toEqual({ from: "2026-11-15", to: "2026-11-16" })
+    expect(bridge.summary.exportedAt).toBe("2026-11-17 09:00:00")
     expect(bridge.summary.openingBalance).toBe(1_000_000n)
     expect(bridge.summary.closingBalance).toBe(-250_000n)
     expect(bridge.summary.rowCount).toBe(3)
@@ -341,6 +346,8 @@ describe("buildPdfToCsvBridgeResult, universal-vn & normalizeStatement round-tri
       ["NGÂN HÀNG TMCP KỸ THƯƠNG VIỆT NAM"],
       ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
       [...PDF_BRIDGE_CSV_HEADERS],
+      ["15/11/2026", "R1", "Ung ho", "", "500,000", "500,000", "", ""],
+      ["15/11/2026", "R2", "Ung ho 2", "", "200,000", "700,000", "", ""],
     ]
     const twoRows: PdfBridgeRowInput[] = [
       {
@@ -416,11 +423,123 @@ describe("buildPdfToCsvBridgeResult, universal-vn & normalizeStatement round-tri
       period: null,
       openingBalance: null,
       closingBalance: null,
+      hasUnreadableBalanceLabel: false,
+      exportedAt: null,
+      hasUnreadableExportTime: false,
+      hasUnplacedTimeMarker: false,
+      hasForeignCurrency: false,
+      confirmedBankBin: null,
+      confirmedBankName: null,
     })
   })
 
+  it("blocks on foreign currency, unplaced time markers, unreadable balances, invalid debit/credit, unaccounted dated rows, and never hard-blocks header-only bank guesses", () => {
+    const baseRows: PdfBridgeRowInput[] = [
+      {
+        rowNumber: 1,
+        dateText: "15/11/2026",
+        direction: "in",
+        amountVnd: 100_000n,
+        balanceVnd: 100_000n,
+        refNo: "R1",
+        rawDescription: "Ung ho",
+        counterpartyName: null,
+        counterpartyAccountRaw: null,
+        primaryGvCode: null,
+        matchStatus: "unmatched_in",
+      },
+    ]
+
+    // 1. Foreign currency in preamble -> blocked
+    const usdGrid = [
+      ["Tài khoản thanh toán USD"],
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      [...PDF_BRIDGE_CSV_HEADERS],
+      ["15/11/2026", "R1", "Ung ho", "", "100,000", "100,000", "", ""],
+    ]
+    const usdBridge = buildPdfToCsvBridgeResult(
+      { layout: { ...BASE_LAYOUT, headerRowIndex: 2 }, summary: BASE_SUMMARY, rows: baseRows },
+      { selectedAccountBankBin: "970407", rawGrid: usdGrid }
+    )
+    expect(usdBridge.summary.hasForeignCurrency).toBe(true)
+    expect(usdBridge.summary.canSubmit).toBe(false)
+
+    // 2. Unplaced partial-day time marker ("Từ giờ 08:00 đến giờ 15:00") -> blocked
+    const timeGrid = [
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      ["Từ giờ 08:00 đến giờ 15:00"],
+      [...PDF_BRIDGE_CSV_HEADERS],
+      ["15/11/2026", "R1", "Ung ho", "", "100,000", "100,000", "", ""],
+    ]
+    const timeBridge = buildPdfToCsvBridgeResult(
+      { layout: { ...BASE_LAYOUT, headerRowIndex: 2 }, summary: BASE_SUMMARY, rows: baseRows },
+      { selectedAccountBankBin: "970407", rawGrid: timeGrid }
+    )
+    expect(timeBridge.summary.hasUnplacedTimeMarker).toBe(true)
+    expect(timeBridge.summary.canSubmit).toBe(false)
+
+    // 3. Single-cell PDF line with both opening & closing balance (no colon) -> parsed cleanly
+    const inlineBalGrid = [
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      ["Số dư đầu kỳ 0 Số dư cuối kỳ 100,000"],
+      [...PDF_BRIDGE_CSV_HEADERS],
+      ["15/11/2026", "R1", "Ung ho", "", "100,000", "100,000", "", ""],
+    ]
+    const inlineBalMeta = extractPdfStatementMetadata(inlineBalGrid, 2)
+    expect(inlineBalMeta.openingBalance).toBe(0n)
+    expect(inlineBalMeta.closingBalance).toBe(100_000n)
+    expect(inlineBalMeta.hasUnreadableBalanceLabel).toBe(false)
+
+    // 4. Unreadable opening balance label -> blocked
+    const unreadableBalGrid = [
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      ["Số dư đầu kỳ: không xác định"],
+      [...PDF_BRIDGE_CSV_HEADERS],
+      ["15/11/2026", "R1", "Ung ho", "", "100,000", "100,000", "", ""],
+    ]
+    const unreadableBalBridge = buildPdfToCsvBridgeResult(
+      { layout: { ...BASE_LAYOUT, headerRowIndex: 2 }, summary: BASE_SUMMARY, rows: baseRows },
+      { selectedAccountBankBin: "970407", rawGrid: unreadableBalGrid }
+    )
+    expect(unreadableBalBridge.summary.hasUnreadableBalanceLabel).toBe(true)
+    expect(unreadableBalBridge.summary.canSubmit).toBe(false)
+
+    // 5. Row with both debit & credit or unaccounted dated row -> blocked
+    const badMoneyGrid = [
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      [...PDF_BRIDGE_CSV_HEADERS],
+      ["15/11/2026", "R1", "Ung ho", "200,000", "500,000", "100,000", "", ""],
+      ["15/11/2026", "R2", "TOTAL ENERGIES thanh toan", "", "50,000", "150,000", "", ""],
+    ]
+    const badMoneyBridge = buildPdfToCsvBridgeResult(
+      { layout: { ...BASE_LAYOUT, headerRowIndex: 1 }, summary: BASE_SUMMARY, rows: baseRows },
+      { selectedAccountBankBin: "970407", rawGrid: badMoneyGrid }
+    )
+    expect(badMoneyBridge.summary.invalidMoneyRowCount).toBe(1)
+    expect(badMoneyBridge.summary.unaccountedDatedRowCount).toBe(1)
+    expect(badMoneyBridge.summary.canSubmit).toBe(false)
+
+    // 6. Header-only bank guess (no bank name in preamble) does NOT fabricate banner or hard-block Agribank
+    const noBannerGrid = [
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      [...PDF_BRIDGE_CSV_HEADERS],
+      ["15/11/2026", "R1", "Ung ho", "", "100,000", "100,000", "", ""],
+    ]
+    const guessBridge = buildPdfToCsvBridgeResult(
+      {
+        layout: { ...BASE_LAYOUT, bankId: "mb", bankName: "MB Bank", bankBin: "970422", headerRowIndex: 1 },
+        summary: BASE_SUMMARY,
+        rows: baseRows,
+      },
+      { selectedAccountBankBin: "970405", rawGrid: noBannerGrid }
+    )
+    expect(guessBridge.summary.confirmedBankBin).toBeNull()
+    expect(guessBridge.summary.bankMismatch).toBeNull()
+    expect(guessBridge.csv).not.toContain("Ngân hàng,")
+    expect(guessBridge.summary.canSubmit).toBe(true)
+  })
+
   it("emits unambiguous bank banners accepted by universalVnParser for all 47 Vietnamese banks", async () => {
-    const grid = [["Từ ngày 15/11/2026 đến ngày 15/11/2026"], [...PDF_BRIDGE_CSV_HEADERS]]
     const rows: PdfBridgeRowInput[] = [
       {
         rowNumber: 1,
@@ -438,6 +557,12 @@ describe("buildPdfToCsvBridgeResult, universal-vn & normalizeStatement round-tri
     ]
 
     for (const bank of BANKS) {
+      const grid = [
+        [bank.name],
+        ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+        [...PDF_BRIDGE_CSV_HEADERS],
+        ["15/11/2026", "R1", "Ung ho", "", "100,000", "100,000", "", ""],
+      ]
       const bridge = buildPdfToCsvBridgeResult(
         {
           layout: {
@@ -445,13 +570,14 @@ describe("buildPdfToCsvBridgeResult, universal-vn & normalizeStatement round-tri
             bankId: bank.shortName.toLowerCase(),
             bankName: bank.shortName,
             bankBin: bank.bin,
-            headerRowIndex: 1,
+            headerRowIndex: 2,
           },
           summary: BASE_SUMMARY,
           rows,
         },
         { selectedAccountBankBin: bank.bin, rawGrid: grid }
       )
+      expect(bridge.summary.confirmedBankBin).toBe(bank.bin)
       const parsed = await universalVnParser.parse(new TextEncoder().encode(bridge.csv), { bankBin: bank.bin })
       expect(parsed.rows).toHaveLength(1)
     }

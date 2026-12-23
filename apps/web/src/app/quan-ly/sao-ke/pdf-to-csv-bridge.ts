@@ -1,5 +1,6 @@
 import { bankByBin, bankLabel } from "@/lib/banks"
 import { csvFilenameSlug, neutralizeCsvFormula } from "@/lib/csv"
+import { identifyBankFromText } from "@/lib/statement-checker/bank-detector"
 import { parseStatementVnd } from "@/lib/statement-checker/reconciliation-matcher"
 import type {
   BalanceOrder,
@@ -19,13 +20,16 @@ import type {
  * - Zero imports from `@/server/*` or `@/lib/supabase`.
  * - Exact integer `BigInt` VND arithmetic for all totals and running-balance
  *   continuity checks (zero floating-point drift).
- * - Preserves bank identity banner, stated statement period ("Từ ngày … Đến ngày …"),
- *   and stated opening/closing balances from the PDF preamble/footer so the
- *   server enforces wrong-bank refusal, full-period coverage, and opening/closing
- *   balance continuity. NEVER derives period dates from transaction rows.
- * - Blocks direct submission when the PDF is truncated, has skipped/unparseable
- *   rows, lacks a stated period, has missing or broken running balances, or
- *   mismatches the selected receiving account's bank.
+ * - Preserves ONLY confirmed preamble bank identity (via `identifyBankFromText`,
+ *   never column-header guesses), stated statement period ("Từ ngày … Đến ngày …"),
+ *   stated export time ("Ngày in / Ngày xuất …"), and stated opening/closing
+ *   balances so the server enforces wrong-bank refusal, full-period coverage,
+ *   export-time bounds, and opening/closing balance continuity.
+ * - Blocks direct submission on truncation, skipped/unaccounted dated rows,
+ *   invalid debit+credit or negative money cells, foreign currency markers,
+ *   unplaced partial-day time markers, unreadable balance/export labels,
+ *   missing stated period, missing/broken running balances, or confirmed bank
+ *   mismatch against the selected receiving account.
  * - Neutralizes spreadsheet formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`)
  *   in all text cells while keeping integer money/balance cells unquoted plain
  *   digits so `universal-vn` parses them deterministically.
@@ -54,6 +58,7 @@ export interface PdfBridgeRowInput {
   counterpartyAccountRaw: string | null
   primaryGvCode: string | null
   matchStatus: ParsedStatementRow["matchStatus"]
+  warnings?: readonly string[]
 }
 
 export interface BigIntBalanceDiscrepancy {
@@ -91,16 +96,31 @@ export interface ExtractedPdfMetadata {
   period: StatedStatementPeriod | null
   openingBalance: bigint | null
   closingBalance: bigint | null
+  hasUnreadableBalanceLabel: boolean
+  exportedAt: string | null
+  hasUnreadableExportTime: boolean
+  hasUnplacedTimeMarker: boolean
+  hasForeignCurrency: boolean
+  confirmedBankBin: string | null
+  confirmedBankName: string | null
 }
 
 export interface PdfToCsvBridgeSummary {
   detectedBankId: string
+  /** Confirmed 6-digit bank BIN extracted strictly from PDF preamble/footer text (never header guess). */
+  confirmedBankBin: string | null
+  /** Display bank BIN (confirmed preamble BIN when available, otherwise layout hint). */
   detectedBankBin: string | null
   detectedBankName: string
   bankMismatch: BankMismatchWarning | null
   statedPeriod: StatedStatementPeriod | null
+  exportedAt: string | null
   openingBalance: bigint | null
   closingBalance: bigint | null
+  hasUnreadableBalanceLabel: boolean
+  hasUnreadableExportTime: boolean
+  hasUnplacedTimeMarker: boolean
+  hasForeignCurrency: boolean
   rowCount: number
   inboundCount: number
   outboundCount: number
@@ -110,6 +130,8 @@ export interface PdfToCsvBridgeSummary {
   skippedInvalidDateCount: number
   skippedInvalidAmountCount: number
   skippedByMatcherCount: number
+  unaccountedDatedRowCount: number
+  invalidMoneyRowCount: number
   totalSkippedRows: number
   balanceCheck: BigIntBalanceCheck
   hasCompleteBalances: boolean
@@ -129,7 +151,7 @@ export interface PdfToCsvBridgeResult {
 export interface BuildPdfToCsvBridgeOptions {
   selectedAccountBankBin?: string | null
   originalFileName?: string | null
-  /** Raw 2D grid extracted from the PDF so stated period and opening/closing balances can be read from preamble/footer. */
+  /** Raw 2D grid extracted from the PDF so stated period, export time, bank banner, and balances can be verified. */
   rawGrid?: readonly (readonly string[])[]
 }
 
@@ -153,10 +175,25 @@ const SINGLE_TO_RE = new RegExp(`(?:^| \\| )(?:den ngay${TO_GAP}|to(?: date)?:?(
 const START_OF_DAY_RE = /^0?0:00(?::00)?$/
 const END_OF_DAY_RE = /^23:59(?::\d{2})?$/
 
-const OPENING_BALANCE_LABEL_RE =
-  /^(?:so du dau|so du dau ngay|so du dau ky|opening balance|beginning balance|begin balance)$/
-const CLOSING_BALANCE_LABEL_RE =
-  /^(?:so du cuoi|so du cuoi ngay|so du cuoi ky|closing balance|ending balance|end balance)$/
+const TIME_RANGE_RE = /\b(?:tu gio|den gio|from time|to time|gio bat dau|gio ket thuc|start time|end time)\b/
+const ANY_TIME_RE =
+  /(?<!\d|\d[.,:])\d{1,2} ?: ?\d{2}(?!\d)|(?<!\d|\d[.,:])\d{1,2} ?(?:h|g|gio)(?: ?\d{2}|(?![a-z\d]))|(?<!\d|\d[.,:])\d{1,2} ?(?:am|pm|sa|ch)\b/
+const WHOLE_DAY_RANGE_RE =
+  /(?<![\d:.,])(?:0?0:00(?::00)?|12:00(?::00)? ?(?:am|sa)) ?(?:-|–|—|~|→|\/|to|den) ?(?:23:59(?::\d{2})?|24:00(?::00)?|11:59(?::\d{2})? ?(?:pm|ch))(?![\d:])/g
+const PERIOD_DATE_STRIP_RE = new RegExp(`${DATE_TOKEN}${TIME_TOKEN}[,.]?`, "g")
+
+const EXPORT_LABEL_INLINE_RE =
+  /\b(?:ngay gio in bao cao|thoi gian in bao cao|ngay gio in|ngay xuat sao ke|ngay gio xuat|thoi gian xuat|thoi gian in|thoi diem in|printed date|printed time|print time|printed on|printed at|exported at|export time|export date|created on|ngay in|in luc|gio in|ngay xuat|ngay tao|ngay lap)\b/
+const EXPORT_DATETIME_VALUE_RE =
+  /(?:(\d{1,2}:\d{2}(?::\d{2})?)\s+(\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-](?:\d{4}|\d{2}))|(\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-](?:\d{4}|\d{2}))(?:(?:[ T,]+)(\d{1,2}:\d{2}(?::\d{2})?))?)/
+
+const OPENING_INLINE_RE =
+  /\b(?:so du dau ky|so du dau ngay|so du dau|opening balance|beginning balance|begin balance)\b/
+const CLOSING_INLINE_RE = /\b(?:so du cuoi ky|so du cuoi ngay|so du cuoi|closing balance|ending balance|end balance)\b/
+const INLINE_MONEY_TOKEN_RE = /^\s*:?\s*(?:(?:\(\s*)?[+-]?\s*\d[\d.,\s]*(?:\s*(?:vn[dđ]|₫))?(?:\s*\))?)/i
+
+const FOREIGN_CURRENCY_RE =
+  /\b(?:usd|eur|gbp|jpy|aud|cad|sgd|chf|cny|krw|thb|hkd|twd|myr|lak|khr|idr|php|nzd|rub)\b|[$€£¥₩฿]/i
 
 const UNSAFE_CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]+/g
 const SIX_DIGIT_BIN_RE = /^\d{6}$/
@@ -280,36 +317,84 @@ function normalizeDayOnly(rawDate: string): string | null {
   return normalized.slice(0, 10)
 }
 
-function extractLabelledBalance(rows: readonly (readonly string[])[], pattern: RegExp): bigint | null {
+type LabelledBalanceResult = { status: "none" } | { status: "ok"; value: bigint } | { status: "unreadable" }
+
+/**
+ * Extracts a labelled opening or closing balance from outside-table PDF rows.
+ * Handles both multi-cell rows (`["Số dư đầu kỳ:", "1,000,000"]`) and
+ * single-cell PDF lines with or without colons (`"Số dư đầu kỳ 1,000,000 Số dư cuối kỳ 1,300,000"`).
+ * Returns `{ status: "unreadable" }` if the label appears but its amount cannot be parsed.
+ */
+function extractLabelledBalance(rows: readonly (readonly string[])[], labelPattern: RegExp): LabelledBalanceResult {
+  let sawLabel = false
+
   for (const row of rows) {
     for (let i = 0; i < row.length; i += 1) {
-      const cell = (row[i] ?? "").trim()
-      if (!cell) continue
-      const colonIdx = cell.indexOf(":")
-      if (colonIdx > 0) {
-        const headParts = cell.slice(0, colonIdx).split(/[/\n]/).map(foldLabelText).filter(Boolean)
-        const valueText = cell.slice(colonIdx + 1).trim()
-        if (headParts.some((p) => pattern.test(p)) && valueText) {
-          const parsed = parseStatementVnd(valueText)
-          if (parsed !== null) return BigInt(parsed)
+      const rawCell = (row[i] ?? "").trim()
+      if (!rawCell) continue
+      const folded = foldLabelText(rawCell.normalize("NFKC"))
+      const match = labelPattern.exec(folded)
+      if (!match) continue
+
+      sawLabel = true
+      const afterLabel = folded.slice(match.index + match[0].length)
+      const inlineToken = INLINE_MONEY_TOKEN_RE.exec(afterLabel)
+      if (inlineToken) {
+        const candidate = inlineToken[0].replace(/^\s*:?\s*/, "").trim()
+        const parsed = parseStatementVnd(candidate)
+        if (parsed !== null) {
+          return { status: "ok", value: BigInt(parsed) }
         }
-      }
-      const parts = cell.split(/[/\n]/).map(foldLabelText).filter(Boolean)
-      if (parts.some((p) => pattern.test(p))) {
+      } else {
         const nextCell = row.slice(i + 1).find((c) => c.trim() !== "")
         if (nextCell) {
           const parsed = parseStatementVnd(nextCell)
-          if (parsed !== null) return BigInt(parsed)
+          if (parsed !== null) {
+            return { status: "ok", value: BigInt(parsed) }
+          }
         }
       }
     }
   }
-  return null
+
+  return sawLabel ? { status: "unreadable" } : { status: "none" }
+}
+
+type ExportTimeResult = { status: "none" } | { status: "ok"; value: string } | { status: "unreadable" }
+
+function extractExportTime(rows: readonly (readonly string[])[]): ExportTimeResult {
+  let sawLabel = false
+
+  for (const row of rows) {
+    const joinedFolded = row
+      .map((cell) => foldLabelText(cell.normalize("NFKC")))
+      .filter(Boolean)
+      .join(" ")
+    if (!joinedFolded) continue
+
+    const labelMatch = EXPORT_LABEL_INLINE_RE.exec(joinedFolded)
+    if (!labelMatch) continue
+
+    sawLabel = true
+    const afterLabel = joinedFolded.slice(labelMatch.index + labelMatch[0].length).replace(/^\s*:?\s*/, "")
+    const dtMatch = EXPORT_DATETIME_VALUE_RE.exec(afterLabel)
+    if (!dtMatch) continue
+
+    const rawCandidate = dtMatch[1] && dtMatch[2] ? `${dtMatch[2]} ${dtMatch[1]}` : dtMatch[0]
+    const normalized = normalizeStatementDateForCsv(rawCandidate)
+    if (normalized) {
+      return { status: "ok", value: normalized }
+    }
+  }
+
+  return sawLabel ? { status: "unreadable" } : { status: "none" }
 }
 
 /**
- * Extracts explicitly stated statement period ("Từ ngày … Đến ngày …") and
- * opening/closing balances from the PDF's preamble and footer rows.
+ * Extracts explicitly stated statement period ("Từ ngày … Đến ngày …"),
+ * confirmed bank identity (strictly from preamble/footer text), export time,
+ * foreign-currency flags, unplaced partial-day time markers, and opening/closing
+ * balances from the PDF's outside-table rows.
  * NEVER derives period dates from transaction rows.
  */
 export function extractPdfStatementMetadata(
@@ -317,15 +402,54 @@ export function extractPdfStatementMetadata(
   headerRowIndex: number
 ): ExtractedPdfMetadata {
   if (!grid || grid.length === 0) {
-    return { period: null, openingBalance: null, closingBalance: null }
+    return {
+      period: null,
+      openingBalance: null,
+      closingBalance: null,
+      hasUnreadableBalanceLabel: false,
+      exportedAt: null,
+      hasUnreadableExportTime: false,
+      hasUnplacedTimeMarker: false,
+      hasForeignCurrency: false,
+      confirmedBankBin: null,
+      confirmedBankName: null,
+    }
   }
 
   const preamble = headerRowIndex > 0 ? grid.slice(0, headerRowIndex) : []
-  const footerStart = Math.max(0, headerRowIndex + 1)
-  const footerCandidates = grid.slice(footerStart)
+  const headerRow = headerRowIndex >= 0 ? (grid[headerRowIndex] ?? []) : []
+  const bodyRows = grid.slice(Math.max(0, headerRowIndex + 1))
 
-  // Extract stated period strictly from preamble rows.
+  // Identify trailing footer rows after the last dated transaction row.
+  let lastDataRowOffset = -1
+  for (let i = bodyRows.length - 1; i >= 0; i -= 1) {
+    if (bodyRows[i].some((cell) => normalizeStatementDateForCsv(cell) !== null)) {
+      lastDataRowOffset = i
+      break
+    }
+  }
+  const footerRows = lastDataRowOffset >= 0 ? bodyRows.slice(lastDataRowOffset + 1) : bodyRows
+  const outsideRows = [...preamble, ...footerRows]
+
+  // 1. Confirmed bank identity strictly from preamble/footer text (never column-header guesses).
+  let confirmedBankBin: string | null = null
+  let confirmedBankName: string | null = null
+  const preambleText = preamble.flatMap((row) => row).join(" ")
+  const identified = identifyBankFromText(preambleText)
+  if (identified) {
+    confirmedBankBin = identified.bankBin
+    confirmedBankName = identified.bankName
+  }
+
+  // 2. Foreign currency scan across all outside-table rows and header row (matching universal-vn).
+  const hasForeignCurrency = [...outsideRows, headerRow].some((row) =>
+    row.some((cell) => cell.trim() !== "" && FOREIGN_CURRENCY_RE.test(cell))
+  )
+
+  // 3. Extract stated period strictly from preamble rows.
   let period: StatedStatementPeriod | null = null
+  let hasUnplacedTimeMarker = false
+
   const foldedPreambleLines = preamble.map((row) =>
     row
       .map((cell) => foldLabelText(cell.normalize("NFKC")))
@@ -333,7 +457,11 @@ export function extractPdfStatementMetadata(
       .join(" | ")
   )
 
-  for (const line of foldedPreambleLines) {
+  let periodLineIndex = -1
+  let periodRestLine: string | null = null
+
+  for (let i = 0; i < foldedPreambleLines.length; i += 1) {
+    const line = foldedPreambleLines[i]
     const m = PERIOD_PAIR_RE.exec(line.slice(0, 300))
     if (!m) continue
     const fromDay = normalizeDayOnly(m[1])
@@ -348,7 +476,14 @@ export function extractPdfStatementMetadata(
       (toTime === null || END_OF_DAY_RE.test(toTime))
     ) {
       period = { from: fromDay, to: toDay }
+      periodLineIndex = i
+      const end = m.index + m[0].length
+      periodRestLine =
+        line.slice(0, m.index) + m[0].replace(PERIOD_DATE_STRIP_RE, " ") + line.slice(end).replace(/^[,.]/, " ")
       break
+    }
+    if ((fromTime !== null && !START_OF_DAY_RE.test(fromTime)) || (toTime !== null && !END_OF_DAY_RE.test(toTime))) {
+      hasUnplacedTimeMarker = true
     }
   }
 
@@ -359,14 +494,22 @@ export function extractPdfStatementMetadata(
       const slice = line.slice(0, 300)
       if (!fromDay) {
         const m = SINGLE_FROM_RE.exec(slice)
-        if (m && (m[2] === undefined || START_OF_DAY_RE.test(m[2]))) {
-          fromDay = normalizeDayOnly(m[1])
+        if (m) {
+          if (m[2] !== undefined && !START_OF_DAY_RE.test(m[2])) {
+            hasUnplacedTimeMarker = true
+          } else {
+            fromDay = normalizeDayOnly(m[1])
+          }
         }
       }
       if (!toDay) {
         const m = SINGLE_TO_RE.exec(slice)
-        if (m && (m[2] === undefined || END_OF_DAY_RE.test(m[2]))) {
-          toDay = normalizeDayOnly(m[1])
+        if (m) {
+          if (m[2] !== undefined && !END_OF_DAY_RE.test(m[2])) {
+            hasUnplacedTimeMarker = true
+          } else {
+            toDay = normalizeDayOnly(m[1])
+          }
         }
       }
     }
@@ -375,11 +518,101 @@ export function extractPdfStatementMetadata(
     }
   }
 
-  const outsideRows = [...preamble, ...footerCandidates]
-  const openingBalance = extractLabelledBalance(outsideRows, OPENING_BALANCE_LABEL_RE)
-  const closingBalance = extractLabelledBalance(outsideRows, CLOSING_BALANCE_LABEL_RE)
+  // 4. Extract export time from preamble/footer rows.
+  const exportTimeResult = extractExportTime(outsideRows)
+  const exportedAt = exportTimeResult.status === "ok" ? exportTimeResult.value : null
+  const hasUnreadableExportTime = exportTimeResult.status === "unreadable"
 
-  return { period, openingBalance, closingBalance }
+  // 5. Detect unplaced partial-day time markers outside the period and export-time rows.
+  const outsideFoldedLines = [
+    ...foldedPreambleLines.map((line, i) => (i === periodLineIndex && periodRestLine !== null ? periodRestLine : line)),
+    ...footerRows.map((row) =>
+      row
+        .map((cell) => foldLabelText(cell.normalize("NFKC")))
+        .filter(Boolean)
+        .join(" | ")
+    ),
+  ]
+
+  for (const line of outsideFoldedLines) {
+    if (!line) continue
+    if (TIME_RANGE_RE.test(line)) {
+      hasUnplacedTimeMarker = true
+      break
+    }
+    // Skip lines that are solely the export timestamp line.
+    if (EXPORT_LABEL_INLINE_RE.test(line)) continue
+    const cleaned = line.replace(WHOLE_DAY_RANGE_RE, " ").replace(PERIOD_DATE_STRIP_RE, " ")
+    if (ANY_TIME_RE.test(cleaned)) {
+      hasUnplacedTimeMarker = true
+      break
+    }
+  }
+
+  // 6. Extract opening/closing balances from preamble + footer (also scanning inline summary rows in bodyRows).
+  const balanceScanRows = [...preamble, ...bodyRows]
+  const openingResult = extractLabelledBalance(balanceScanRows, OPENING_INLINE_RE)
+  const closingResult = extractLabelledBalance(balanceScanRows, CLOSING_INLINE_RE)
+
+  return {
+    period,
+    openingBalance: openingResult.status === "ok" ? openingResult.value : null,
+    closingBalance: closingResult.status === "ok" ? closingResult.value : null,
+    hasUnreadableBalanceLabel: openingResult.status === "unreadable" || closingResult.status === "unreadable",
+    exportedAt,
+    hasUnreadableExportTime,
+    hasUnplacedTimeMarker,
+    hasForeignCurrency,
+    confirmedBankBin,
+    confirmedBankName,
+  }
+}
+
+/**
+ * Audits raw PDF body rows against the exported bridge rows to catch:
+ * 1. Dated transaction rows silently dropped as summary rows or empty-money rows.
+ * 2. Rows with both debit & credit non-zero, or negative debit/credit cells
+ *    (which the server's `universal-vn` parser strictly refuses).
+ */
+function auditRawGridBodyRows(
+  grid: readonly (readonly string[])[] | undefined,
+  layout: DetectedBankLayout,
+  exportedRowCount: number
+): { unaccountedDatedRowCount: number; rawInvalidMoneyRowCount: number } {
+  if (!grid || grid.length === 0 || layout.columns.date === null) {
+    return { unaccountedDatedRowCount: 0, rawInvalidMoneyRowCount: 0 }
+  }
+
+  const bodyRows = grid.slice(Math.max(0, layout.headerRowIndex + 1))
+  let rawDatedRowCount = 0
+  let rawInvalidMoneyRowCount = 0
+
+  for (const row of bodyRows) {
+    const dateCell = row[layout.columns.date] ?? ""
+    if (normalizeStatementDateForCsv(dateCell) === null) continue
+
+    rawDatedRowCount += 1
+
+    const debitIdx = layout.columns.debit
+    const creditIdx = layout.columns.credit
+    if (debitIdx !== null || creditIdx !== null) {
+      const debitRaw = debitIdx !== null ? (row[debitIdx] ?? "").trim() : ""
+      const creditRaw = creditIdx !== null ? (row[creditIdx] ?? "").trim() : ""
+      const debitVal = debitRaw ? parseStatementVnd(debitRaw) : null
+      const creditVal = creditRaw ? parseStatementVnd(creditRaw) : null
+
+      if ((debitVal !== null && debitVal < 0) || (creditVal !== null && creditVal < 0)) {
+        rawInvalidMoneyRowCount += 1
+      } else if (debitVal !== null && debitVal > 0 && creditVal !== null && creditVal > 0) {
+        rawInvalidMoneyRowCount += 1
+      }
+    }
+  }
+
+  return {
+    unaccountedDatedRowCount: Math.abs(rawDatedRowCount - exportedRowCount),
+    rawInvalidMoneyRowCount,
+  }
 }
 
 /**
@@ -594,9 +827,9 @@ export function verifyBigIntRunningBalance(
 }
 
 /**
- * Compares the detected bank BIN from the PDF against the selected receiving
- * account's bank BIN. Returns a plain-Vietnamese warning when both are known
- * 6-digit Vietnamese bank BINs and differ, otherwise `null`.
+ * Compares the confirmed bank BIN from the PDF preamble against the selected
+ * receiving account's bank BIN. Returns a plain-Vietnamese warning when both
+ * are known 6-digit Vietnamese bank BINs and differ, otherwise `null`.
  */
 export function evaluateBankMismatch(params: {
   detectedBankBin: string | null | undefined
@@ -633,16 +866,14 @@ export function buildBridgeCsvFileName(originalFileName: string | null | undefin
 }
 
 /**
- * Builds an unambiguous bank banner line for a known 6-digit Vietnamese bank BIN
+ * Builds an unambiguous bank banner line for a confirmed 6-digit Vietnamese bank BIN
  * so `universal-vn`'s server-side `assertBankBannerConsistent` enforces wrong-bank
  * rejection even if client checks are bypassed.
  */
-function buildBankBannerText(bankBin: string | null): string | null {
-  if (!bankBin || !SIX_DIGIT_BIN_RE.test(bankBin)) return null
-  const bank = bankByBin(bankBin)
+function buildBankBannerText(confirmedBankBin: string | null): string | null {
+  if (!confirmedBankBin || !SIX_DIGIT_BIN_RE.test(confirmedBankBin)) return null
+  const bank = bankByBin(confirmedBankBin)
   if (!bank) return null
-  // Official legal name matches every bank in VN_BANK_IDENTITY_PATTERNS cleanly
-  // without false cross-bank collisions (e.g., CBBank vs Vietcombank, Vikki).
   return bank.name
 }
 
@@ -659,6 +890,7 @@ export function buildPdfToCsvBridgeResult(
   const exportedRows: NormalizedBridgeRow[] = []
   let skippedInvalidDateCount = 0
   let skippedInvalidAmountCount = 0
+  let matcherWarningRowCount = 0
   let inboundCount = 0
   let outboundCount = 0
   let matchedGvCount = 0
@@ -666,6 +898,10 @@ export function buildPdfToCsvBridgeResult(
   let totalOutboundVnd = ZERO
 
   for (const row of checkResult.rows) {
+    if (row.warnings && row.warnings.length > 0) {
+      matcherWarningRowCount += 1
+    }
+
     const normalizedDate = normalizeStatementDateForCsv(row.dateText)
     if (!normalizedDate) {
       skippedInvalidDateCount += 1
@@ -708,6 +944,7 @@ export function buildPdfToCsvBridgeResult(
 
   const layout: DetectedBankLayout = checkResult.layout
   const extractedMeta = extractPdfStatementMetadata(options.rawGrid, layout.headerRowIndex)
+  const bodyAudit = auditRawGridBodyRows(options.rawGrid, layout, exportedRows.length)
 
   const hasBalanceColumn = layout.columns.balance !== null
   const balanceCheck = verifyBigIntRunningBalance(exportedRows, hasBalanceColumn, {
@@ -716,25 +953,31 @@ export function buildPdfToCsvBridgeResult(
   })
   const hasCompleteBalances = exportedRows.length > 0 && balanceCheck.missingBalanceRowCount === 0
 
-  const detectedBankBin = layout.bankBin ?? null
+  // Confirmed bank identity comes strictly from PDF preamble text — never from column-header guesses.
+  const confirmedBankBin = extractedMeta.confirmedBankBin
+  const detectedBankBin = confirmedBankBin ?? layout.bankBin ?? null
   const detectedBankName =
-    layout.bankId === "generic" ? "Chuẩn chung ngân hàng Việt Nam" : layout.bankName || "Ngân hàng Việt Nam"
+    extractedMeta.confirmedBankName ??
+    (layout.bankId === "generic" ? "Chuẩn chung ngân hàng Việt Nam" : layout.bankName || "Ngân hàng Việt Nam")
 
   const bankMismatch = evaluateBankMismatch({
-    detectedBankBin,
+    detectedBankBin: confirmedBankBin,
     detectedBankName,
     selectedAccountBankBin: options.selectedAccountBankBin,
   })
 
   const truncated = Boolean(checkResult.summary.truncated || checkResult.pdfMeta?.truncatedByPages)
   const skippedByMatcherCount = checkResult.summary.skippedInvalidRows
-  const totalSkippedRows = skippedByMatcherCount + skippedInvalidDateCount + skippedInvalidAmountCount
+  const unaccountedDatedRowCount = bodyAudit.unaccountedDatedRowCount
+  const invalidMoneyRowCount = Math.max(matcherWarningRowCount, bodyAudit.rawInvalidMoneyRowCount)
+  const totalSkippedRows =
+    skippedByMatcherCount + skippedInvalidDateCount + skippedInvalidAmountCount + unaccountedDatedRowCount
 
-  // Preamble rows preserve bank identity, stated statement period, and stated
-  // opening/closing balances so server-side universal-vn & normalizeStatement
-  // enforce every money-safety invariant end-to-end.
+  // Preamble rows preserve confirmed bank identity, stated statement period,
+  // export time, and stated opening/closing balances so server-side
+  // universal-vn & normalizeStatement enforce every money-safety invariant.
   const preambleLines: string[] = []
-  const bannerText = buildBankBannerText(detectedBankBin)
+  const bannerText = buildBankBannerText(confirmedBankBin)
   if (bannerText) {
     preambleLines.push([formatBridgeTextCell("Ngân hàng"), formatBridgeTextCell(bannerText)].join(","))
   }
@@ -747,6 +990,9 @@ export function buildPdfToCsvBridgeResult(
         formatBridgeTextCell(extractedMeta.period.to),
       ].join(",")
     )
+  }
+  if (extractedMeta.exportedAt) {
+    preambleLines.push([formatBridgeTextCell("Ngày xuất"), formatBridgeTextCell(extractedMeta.exportedAt)].join(","))
   }
   if (extractedMeta.openingBalance !== null) {
     preambleLines.push(
@@ -781,7 +1027,12 @@ export function buildPdfToCsvBridgeResult(
     exportedRows.length > 0 &&
     !truncated &&
     totalSkippedRows === 0 &&
+    invalidMoneyRowCount === 0 &&
     extractedMeta.period !== null &&
+    !extractedMeta.hasUnreadableBalanceLabel &&
+    !extractedMeta.hasUnreadableExportTime &&
+    !extractedMeta.hasUnplacedTimeMarker &&
+    !extractedMeta.hasForeignCurrency &&
     hasCompleteBalances &&
     balanceCheck.status !== "discrepancy" &&
     bankMismatch === null
@@ -792,12 +1043,18 @@ export function buildPdfToCsvBridgeResult(
     csvByteLength,
     summary: {
       detectedBankId: layout.bankId,
+      confirmedBankBin,
       detectedBankBin,
       detectedBankName,
       bankMismatch,
       statedPeriod: extractedMeta.period,
+      exportedAt: extractedMeta.exportedAt,
       openingBalance: extractedMeta.openingBalance,
       closingBalance: extractedMeta.closingBalance,
+      hasUnreadableBalanceLabel: extractedMeta.hasUnreadableBalanceLabel,
+      hasUnreadableExportTime: extractedMeta.hasUnreadableExportTime,
+      hasUnplacedTimeMarker: extractedMeta.hasUnplacedTimeMarker,
+      hasForeignCurrency: extractedMeta.hasForeignCurrency,
       rowCount: exportedRows.length,
       inboundCount,
       outboundCount,
@@ -807,6 +1064,8 @@ export function buildPdfToCsvBridgeResult(
       skippedInvalidDateCount,
       skippedInvalidAmountCount,
       skippedByMatcherCount,
+      unaccountedDatedRowCount,
+      invalidMoneyRowCount,
       totalSkippedRows,
       balanceCheck,
       hasCompleteBalances,

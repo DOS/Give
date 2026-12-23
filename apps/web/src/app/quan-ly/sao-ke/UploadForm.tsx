@@ -117,7 +117,7 @@ export function UploadForm({
   const livePdfBankMismatch =
     preflight?.status === "pdf_ready"
       ? evaluateBankMismatch({
-          detectedBankBin: preflight.bridge.summary.detectedBankBin,
+          detectedBankBin: preflight.bridge.summary.confirmedBankBin,
           detectedBankName: preflight.bridge.summary.detectedBankName,
           selectedAccountBankBin: selectedAccount?.bankBin ?? null,
         })
@@ -127,7 +127,14 @@ export function UploadForm({
     preflight?.status === "pdf_ready" &&
     (preflight.bridge.summary.truncated || Boolean(preflight.bridge.summary.pdfMeta?.truncatedByPages))
   const pdfHasSkippedRows = preflight?.status === "pdf_ready" && preflight.bridge.summary.totalSkippedRows > 0
+  const pdfHasInvalidMoneyRows = preflight?.status === "pdf_ready" && preflight.bridge.summary.invalidMoneyRowCount > 0
   const pdfMissingPeriod = preflight?.status === "pdf_ready" && preflight.bridge.summary.statedPeriod === null
+  const pdfHasForeignCurrency = preflight?.status === "pdf_ready" && preflight.bridge.summary.hasForeignCurrency
+  const pdfHasPartialTimeOrMetaError =
+    preflight?.status === "pdf_ready" &&
+    (preflight.bridge.summary.hasUnplacedTimeMarker ||
+      preflight.bridge.summary.hasUnreadableExportTime ||
+      preflight.bridge.summary.hasUnreadableBalanceLabel)
   const pdfBalanceBroken =
     preflight?.status === "pdf_ready" &&
     (preflight.bridge.summary.balanceCheck.status === "discrepancy" || !preflight.bridge.summary.hasCompleteBalances)
@@ -137,7 +144,10 @@ export function UploadForm({
     preflight.bridge.summary.rowCount > 0 &&
     !pdfTruncated &&
     !pdfHasSkippedRows &&
+    !pdfHasInvalidMoneyRows &&
     !pdfMissingPeriod &&
+    !pdfHasForeignCurrency &&
+    !pdfHasPartialTimeOrMetaError &&
     !pdfBalanceBroken &&
     livePdfBankMismatch === null
 
@@ -463,7 +473,7 @@ export function UploadForm({
                   gửi lên máy chủ). Tối đa 5.000 dòng; tải lại cùng một file không ghi trùng.
                 </InfoTip>
               </div>
-              <Badge tone="neutral">CSV · XLSX · PDF · Tối đa 5 MB</Badge>
+              <Badge tone="neutral">CSV · XLSX (5 MB) · PDF (15 MB)</Badge>
             </div>
 
             <div
@@ -673,6 +683,38 @@ export function UploadForm({
                     Cảnh báo: tệp PDF vượt giới hạn đọc an toàn trên trình duyệt (150 trang hoặc 5.000 dòng) nên chưa
                     đầy đủ toàn bộ giao dịch. Vui lòng xuất khoảng thời gian ngắn hơn hoặc tải file CSV/Excel gốc từ
                     ngân hàng.
+                  </div>
+                )}
+
+                {pdfHasForeignCurrency && (
+                  <div
+                    role="alert"
+                    data-preflight-foreign-currency
+                    className="rounded-md bg-warning-soft p-3 text-sm font-medium text-warning"
+                  >
+                    Cảnh báo: phát hiện ký hiệu ngoại tệ trong tệp PDF. Hệ thống chỉ hỗ trợ nhập sao kê bằng tiền VND.
+                  </div>
+                )}
+
+                {pdfHasPartialTimeOrMetaError && (
+                  <div
+                    role="alert"
+                    data-preflight-partial-metadata
+                    className="rounded-md bg-warning-soft p-3 text-sm font-medium text-warning"
+                  >
+                    Cảnh báo: tệp PDF có mốc giờ lọc trong ngày hoặc thông tin ngày xuất / số dư đầu-cuối kỳ chưa đọc rõ
+                    nên không thể xác nhận sao kê trọn ngày. Vui lòng xuất file CSV/Excel gốc từ ngân hàng.
+                  </div>
+                )}
+
+                {pdfHasInvalidMoneyRows && (
+                  <div
+                    role="alert"
+                    data-preflight-invalid-money
+                    className="rounded-md bg-warning-soft p-3 text-sm font-medium text-warning tabular-nums"
+                  >
+                    Cảnh báo: phát hiện {COUNT.format(preflight.bridge.summary.invalidMoneyRowCount)} dòng có số tiền
+                    không hợp lệ (âm hoặc vừa nợ vừa có) nên không thể tải lên trực tiếp.
                   </div>
                 )}
 

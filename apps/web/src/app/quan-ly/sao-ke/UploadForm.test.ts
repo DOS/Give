@@ -171,7 +171,7 @@ describe("UploadForm auto-detect dropzone & inline preflight preview (DOS/Give#7
     expect(dropzone).not.toBeNull()
     expect(dropzone.getAttribute("data-dragging")).toBe("false")
     expect(dropzone.className).toContain("bg-surface")
-    expect(container.textContent).toContain("CSV · XLSX · PDF · Tối đa 5 MB")
+    expect(container.textContent).toContain("CSV · XLSX (5 MB) · PDF (15 MB)")
 
     const fileInput = container.querySelector<HTMLInputElement>("input#file")!
     expect(fileInput.getAttribute("accept")).toBe(".csv,.xlsx,.pdf")
