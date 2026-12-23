@@ -240,7 +240,9 @@ describe("/embed/doi-ung/[slug] rendering, BigInt accounting & security (DOS/Giv
     expect(doc.querySelector("[data-csr-embed-pending]")?.textContent?.trim()).toBe("15.000.000 ₫")
     expect(doc.querySelector("[data-csr-embed-remaining]")?.textContent?.trim()).toBe("25.000.000 ₫")
     expect(doc.querySelector("[data-csr-embed-cap]")?.textContent).toContain("90.000.000 ₫")
-    expect(doc.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("50")
+    const progressBar = doc.querySelector('[role="progressbar"]')
+    expect(progressBar?.getAttribute("aria-valuenow")).toBe("50")
+    expect(progressBar?.getAttribute("aria-label")).toBe("Tỷ lệ hạn mức đối ứng đã sử dụng")
 
     // Direct outbound link to /chien-dich/[slug]/doi-ung with target=_blank rel=noopener noreferrer
     const link = doc.querySelector("a[data-csr-embed-certificate-link]")!
@@ -309,6 +311,41 @@ describe("/embed/doi-ung/[slug] rendering, BigInt accounting & security (DOS/Giv
     expect(unreconciledDoc.querySelector("[data-csr-embed-status]")?.textContent?.trim()).toBe("Chờ đối soát")
     expect(unreconciledDoc.querySelector("[data-csr-embed-verified]")?.textContent?.trim()).toBe("0 ₫")
     expect(unreconciledDoc.querySelector("[data-csr-embed-pending]")?.textContent?.trim()).toBe("30.000.000 ₫")
+  })
+
+  it("shows 'Tạm dừng' instead of 'Đang mở đối ứng' for multi-round paused-only campaigns ([fulfilled, paused] and [paused, paused])", async () => {
+    const baseHandler = state.anonHandler
+    const pausedRound = {
+      ...defaultSponsorMatches()[1],
+      id: "paused-round-1",
+      status: "paused" as const,
+      remaining_cap_vnd: 25_000_000,
+    }
+
+    // 1. [fulfilled, paused]
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return { data: [defaultSponsorMatches()[0], pausedRound] }
+      }
+      return baseHandler(call)
+    }
+    const mixedPausedDoc = parseDoc(
+      renderToStaticMarkup(await EmbedCsrImpactPage({ params: Promise.resolve({ slug: SLUG }) }))
+    )
+    expect(mixedPausedDoc.querySelector("[data-csr-embed-status]")?.textContent?.trim()).toBe("Tạm dừng")
+    expect(mixedPausedDoc.querySelector("[data-csr-embed-status]")?.textContent).not.toContain("Đang mở đối ứng")
+
+    // 2. [paused, paused]
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return { data: [pausedRound, { ...pausedRound, id: "paused-round-2" }] }
+      }
+      return baseHandler(call)
+    }
+    const allPausedDoc = parseDoc(
+      renderToStaticMarkup(await EmbedCsrImpactPage({ params: Promise.resolve({ slug: SLUG }) }))
+    )
+    expect(allPausedDoc.querySelector("[data-csr-embed-status]")?.textContent?.trim()).toBe("Tạm dừng")
   })
 
   it("supports allowlisted theme and compact options while rejecting injected query strings", async () => {

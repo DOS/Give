@@ -25,7 +25,7 @@ export const VIETNAM_STANDARD_CIT_RATE_PERCENT = 20
 export const CIT_TAX_DEDUCTION_LEGAL_BASIS = "Thông tư 96/2015/TT-BTC & Luật Thuế TNDN"
 
 export const CIT_TAX_DEDUCTION_ADVISORY_NOTE =
-  "Ước tính minh họa theo thuế suất phổ thông 20% tại Thông tư 96/2015/TT-BTC và Luật Thuế TNDN đối với khoản tài trợ đủ điều kiện cho giáo dục, y tế, khắc phục hậu quả thiên tai hoặc làm nhà cho người nghèo kèm bộ hồ sơ đối chiếu Nghị định 93/2021 và chứng từ chuyển khoản ngân hàng. Đây chỉ là số liệu tham khảo, không phải tư vấn thuế có giá trị pháp lý ràng buộc — doanh nghiệp cần đối chiếu với bộ phận kế toán hoặc đơn vị tư vấn thuế độc lập."
+  "Ước tính minh họa theo thuế suất phổ thông 20% tại Thông tư 96/2015/TT-BTC và Luật Thuế TNDN đối với khoản tài trợ đủ điều kiện cho giáo dục, y tế, khắc phục hậu quả thiên tai hoặc làm nhà cho người nghèo kèm bộ hồ sơ đối chiếu Nghị định 93/2021 và chứng từ chuyển khoản ngân hàng (doanh nghiệp quy mô nhỏ áp dụng thuế suất ưu đãi 15%–17% sẽ có mức giảm thuế tương ứng thấp hơn). Đây chỉ là số liệu tham khảo, không phải tư vấn thuế có giá trị pháp lý ràng buộc — doanh nghiệp cần đối chiếu với bộ phận kế toán hoặc đơn vị tư vấn thuế độc lập."
 
 export interface CitTaxBenefitEstimate {
   readonly sponsorshipVnd: bigint

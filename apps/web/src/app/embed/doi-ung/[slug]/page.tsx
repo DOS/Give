@@ -64,6 +64,8 @@ function summarizeSponsorMatches(
   let settledCount = 0
   let openAccruingCount = 0
   let awaitingTransferCount = 0
+  let hasOpenActive = false
+  let hasOpenPaused = false
   let hasExhaustedActive = false
   let hasUnreconciledFulfilled = false
 
@@ -76,8 +78,10 @@ function summarizeSponsorMatches(
     const matchedCommitment = parseNonNegativeBigInt(match.matched_commitment_vnd)
     const remainingCap = parseNonNegativeBigInt(match.remaining_cap_vnd)
     const isReconciledSettled = match.status === "fulfilled" && match.verified_amount_vnd !== null
-    const isAccruingOpen = (match.status === "active" || match.status === "paused") && remainingCap > 0n
-    const isExhaustedActive = match.status === "active" && !isAccruingOpen
+    const isOpenActive = match.status === "active" && remainingCap > 0n
+    const isOpenPaused = match.status === "paused" && remainingCap > 0n
+    const isAccruingOpen = isOpenActive || isOpenPaused
+    const isExhaustedActive = match.status === "active" && !isOpenActive
     const isUnreconciledFulfilled = match.status === "fulfilled" && !isReconciledSettled
     const verifiedSettled = isReconciledSettled ? parseNonNegativeBigInt(match.verified_amount_vnd) : null
 
@@ -95,6 +99,8 @@ function summarizeSponsorMatches(
       }
     }
 
+    if (isOpenActive) hasOpenActive = true
+    if (isOpenPaused) hasOpenPaused = true
     if (isExhaustedActive) hasExhaustedActive = true
     if (isUnreconciledFulfilled) hasUnreconciledFulfilled = true
 
@@ -123,9 +129,12 @@ function summarizeSponsorMatches(
   } else if (settledCount === sponsorMatches.length) {
     headlineStatusLabel = "Đã đối soát sao kê"
     headlineStatusTone = "brand"
-  } else if (openAccruingCount > 0) {
+  } else if (hasOpenActive) {
     headlineStatusLabel = "Đang mở đối ứng"
     headlineStatusTone = "brand"
+  } else if (hasOpenPaused) {
+    headlineStatusLabel = "Tạm dừng"
+    headlineStatusTone = "warning"
   } else if (hasExhaustedActive && !hasUnreconciledFulfilled) {
     headlineStatusLabel = "Đã chạm trần đối ứng"
     headlineStatusTone = "neutral"
@@ -295,7 +304,7 @@ export default async function EmbedCsrImpactPage({
         </div>
 
         <div className={clsx("mt-auto", options.compact ? "pt-2" : "pt-3")}>
-          <ProgressBar percent={summary.utilizationPercent} size="sm" />
+          <ProgressBar percent={summary.utilizationPercent} size="sm" label="Tỷ lệ hạn mức đối ứng đã sử dụng" />
 
           {options.compact ? (
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
