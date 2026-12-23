@@ -157,6 +157,30 @@ beforeEach(() => {
     if (call.target === "rpc:public_organizer") {
       return { data: [{ display_name: "Quỹ Bản Mây", kind: "organization", verification_status: "verified" }] }
     }
+    if (call.target === "public_campaigns") {
+      return {
+        data: {
+          id: CAMPAIGN_ID,
+          type: "give",
+          asset: "VND",
+          goal_amount: 100_000_000,
+          pledged_amount: 0,
+          paid_amount: 45_000_000,
+          disbursable_amount: 45_000_000,
+          disbursed_amount: 0,
+          refunded_amount: 0,
+          unexplained_out_amount: 0,
+          unexplained_out_count: 0,
+          supporters_count: 18,
+          other_in_amount: 0,
+          refund_owed_amount: 0,
+          backers_count: 0,
+          payments_stopped_at: null,
+          payments_stopped_note: null,
+          own_transfer_amount: 0,
+        },
+      }
+    }
     return undefined
   }
 })
@@ -388,6 +412,88 @@ describe("/embed/doi-ung/[slug] rendering, BigInt accounting & security (DOS/Giv
       renderToStaticMarkup(await EmbedCsrImpactPage({ params: Promise.resolve({ slug: SLUG }) }))
     )
     expect(exhaustedAndClosedDoc.querySelector("[data-csr-embed-status]")?.textContent?.trim()).toBe("Chờ chuyển khoản")
+  })
+
+  it("shows 'Đã kết thúc' instead of 'Đang mở đối ứng' when campaign is closed, round ends_at passed, or payments are stopped", async () => {
+    const baseHandler = state.anonHandler
+
+    // 1. Closed campaign with active round
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("closed", "give") }
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") return { data: [defaultSponsorMatches()[1]] }
+      return baseHandler(call)
+    }
+    const closedCampaignDoc = parseDoc(
+      renderToStaticMarkup(await EmbedCsrImpactPage({ params: Promise.resolve({ slug: SLUG }) }))
+    )
+    expect(closedCampaignDoc.querySelector("[data-csr-embed-status]")?.textContent?.trim()).toBe("Đã kết thúc")
+
+    // 2. Live campaign with expired round ends_at
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return {
+          data: [
+            {
+              ...defaultSponsorMatches()[1],
+              id: "expired-round",
+              ends_at: "2020-01-01T00:00:00.000Z",
+            },
+          ],
+        }
+      }
+      return baseHandler(call)
+    }
+    const expiredRoundDoc = parseDoc(
+      renderToStaticMarkup(await EmbedCsrImpactPage({ params: Promise.resolve({ slug: SLUG }) }))
+    )
+    expect(expiredRoundDoc.querySelector("[data-csr-embed-status]")?.textContent?.trim()).toBe("Đã kết thúc")
+
+    // 3. Live campaign with payments stopped
+    state.anonHandler = (call) => {
+      if (call.target === "public_campaigns") {
+        return { data: { id: CAMPAIGN_ID, payments_stopped_at: "2026-12-01T00:00:00.000Z" } }
+      }
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") return { data: [defaultSponsorMatches()[1]] }
+      return baseHandler(call)
+    }
+    const stoppedPaymentsDoc = parseDoc(
+      renderToStaticMarkup(await EmbedCsrImpactPage({ params: Promise.resolve({ slug: SLUG }) }))
+    )
+    expect(stoppedPaymentsDoc.querySelector("[data-csr-embed-status]")?.textContent?.trim()).toBe("Đã kết thúc")
+  })
+
+  it("shows 'Tạm dừng' for multi-round paused campaigns with 0 remaining cap and propagates transient RPC errors while keeping metadata fail-closed", async () => {
+    const baseHandler = state.anonHandler
+    const pausedZeroCap = {
+      ...defaultSponsorMatches()[1],
+      id: "paused-zero-1",
+      status: "paused" as const,
+      remaining_cap_vnd: 0,
+    }
+
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return { data: [pausedZeroCap, { ...pausedZeroCap, id: "paused-zero-2" }] }
+      }
+      return baseHandler(call)
+    }
+    const pausedZeroDoc = parseDoc(
+      renderToStaticMarkup(await EmbedCsrImpactPage({ params: Promise.resolve({ slug: SLUG }) }))
+    )
+    expect(pausedZeroDoc.querySelector("[data-csr-embed-status]")?.textContent?.trim()).toBe("Tạm dừng")
+
+    // Transient RPC error propagates instead of falsely returning 404; generateMetadata stays fail-closed
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return { error: { code: "57014", message: "statement timeout" } }
+      }
+      return baseHandler(call)
+    }
+    await expect(EmbedCsrImpactPage({ params: Promise.resolve({ slug: SLUG }) })).rejects.toMatchObject({
+      code: "57014",
+    })
+    const meta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
+    expect(meta.robots).toEqual({ index: false, follow: false })
   })
 
   it("supports allowlisted theme and compact options while rejecting injected query strings", async () => {
