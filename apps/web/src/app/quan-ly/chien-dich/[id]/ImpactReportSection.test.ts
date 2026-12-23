@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+
 import { act, createElement } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -6,14 +9,14 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
 import { IMPACT_HIGHLIGHTS_MAX } from "@/lib/transparency"
 
-import { ImpactReportSection } from "./ImpactReportSection"
+import { ImpactMarkdownErrorBoundary, ImpactReportSection, preloadImpactMarkdown } from "./ImpactReportSection"
 import { preloadOrganizerCoaches } from "./LazyOrganizerCoaches"
 
 const CAMPAIGN = "33333333-3333-4333-8333-333333333333"
 const noopAction = vi.fn(async () => null)
 
 beforeAll(async () => {
-  await preloadOrganizerCoaches()
+  await Promise.all([preloadOrganizerCoaches(), preloadImpactMarkdown()])
 })
 
 afterEach(() => {
@@ -63,27 +66,75 @@ describe("ImpactReportSection (DOS/Give#314)", () => {
     expect(html).not.toContain("Lưu bản nháp")
   })
 
-  it("shows read-only notice and renders existing report content when campaign status is non-editable", () => {
-    const html = renderToStaticMarkup(
-      createElement(ImpactReportSection, {
-        campaignStatus: "suspended",
-        action: noopAction,
-        report: {
-          campaign_id: CAMPAIGN,
-          summary: "## Kết quả\n\nĐã bàn giao **3 phòng học**.\n\n<script>alert(1)</script>",
-          highlights: [{ label: "Phòng học", value: "3 phòng" }],
-          published_at: "2026-11-20T08:00:00Z",
-          created_at: "2026-11-20T08:00:00Z",
-          updated_at: "2026-11-20T08:00:00Z",
-        },
+  it("lazy-loads Markdown via next/dynamic (ssr: false) with a local chunk error boundary (DOS/Give#1177)", () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const src = readFileSync(resolve(__dirname, "ImpactReportSection.tsx"), "utf8")
+    expect(src).toContain('from "next/dynamic"')
+    expect(src).toContain("ssr: false")
+    expect(src).not.toMatch(/^import\s+\{[^}]*Markdown[^}]*\}\s+from\s+["']@\/components\/Markdown["']/m)
+
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const container = document.createElement("div")
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    function ThrowingChild(): null {
+      throw new Error("ChunkLoadError")
+    }
+    try {
+      act(() => {
+        root.render(createElement(ImpactMarkdownErrorBoundary, null, createElement(ThrowingChild)))
       })
-    )
-    expect(html).toContain("chế độ chỉ đọc")
-    expect(html).not.toContain("<textarea")
-    expect(html).toContain("Phòng học")
-    expect(html).toContain("3 phòng")
-    expect(html).toContain("3 phòng học")
-    expect(html).not.toContain("<script>")
+      const alert = container.querySelector('[role="alert"][data-impact-markdown-error]')
+      expect(alert).not.toBeNull()
+      expect(alert?.textContent).toContain("tải lại trang")
+    } finally {
+      consoleErrorSpy.mockRestore()
+      act(() => {
+        root.unmount()
+      })
+    }
+  })
+
+  it("shows read-only notice and renders existing report content when campaign status is non-editable", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const container = document.createElement("div")
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      await act(async () => {
+        root.render(
+          createElement(ImpactReportSection, {
+            campaignStatus: "suspended",
+            action: noopAction,
+            report: {
+              campaign_id: CAMPAIGN,
+              summary: "## Kết quả\n\nĐã bàn giao **3 phòng học**.\n\n<script>alert(1)</script>",
+              highlights: [{ label: "Phòng học", value: "3 phòng" }],
+              published_at: "2026-11-20T08:00:00Z",
+              created_at: "2026-11-20T08:00:00Z",
+              updated_at: "2026-11-20T08:00:00Z",
+            },
+          })
+        )
+      })
+      const start = Date.now()
+      while (container.querySelector("[data-markdown-loading]") && Date.now() - start < 5000) {
+        await act(async () => {
+          await new Promise((resolveFn) => setTimeout(resolveFn, 10))
+        })
+      }
+      expect(container.textContent).toContain("chế độ chỉ đọc")
+      expect(container.querySelector("textarea")).toBeNull()
+      expect(container.textContent).toContain("Phòng học")
+      expect(container.textContent).toContain("3 phòng")
+      expect(container.textContent).toContain("3 phòng học")
+      expect(container.querySelector("script")).toBeNull()
+    } finally {
+      act(() => {
+        root.unmount()
+      })
+    }
   })
 
   it("toggles Markdown preview with a hidden input instead of a hidden required textarea, and caps highlights at 10", () => {

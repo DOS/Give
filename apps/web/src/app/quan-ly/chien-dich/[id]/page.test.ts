@@ -1905,6 +1905,12 @@ describe("EditCampaignPage pre-submission readiness checklist & live Markdown pr
       await act(async () => {
         storyPreviewTab.click()
       })
+      const storyStart = Date.now()
+      while (storyPreviewPanel.querySelector("[data-markdown-loading]") && Date.now() - storyStart < 5000) {
+        await act(async () => {
+          await new Promise((resolveFn) => setTimeout(resolveFn, 10))
+        })
+      }
       expect(storyPreviewPanel.hidden).toBe(false)
       expect(storyPreviewPanel.querySelector("h2")?.textContent).toBe("Kế hoạch triển khai")
       expect(storyPreviewPanel.querySelector("strong")?.textContent).toBe("100 em nhỏ")
@@ -1919,6 +1925,12 @@ describe("EditCampaignPage pre-submission readiness checklist & live Markdown pr
       await act(async () => {
         updatePreviewTab.click()
       })
+      const updateStart = Date.now()
+      while (updatePreviewPanel.querySelector("[data-markdown-loading]") && Date.now() - updateStart < 5000) {
+        await act(async () => {
+          await new Promise((resolveFn) => setTimeout(resolveFn, 10))
+        })
+      }
       expect(updatePreviewPanel.hidden).toBe(false)
       expect(updatePreviewPanel.querySelector("strong")?.textContent).toBe("30 bộ sách")
       expect(updatePreviewPanel.innerHTML).not.toContain("javascript:")

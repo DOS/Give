@@ -30,6 +30,23 @@ const extractGridOverride = vi.hoisted(() => ({
   callCount: 0,
 }))
 
+vi.mock("@/lib/statement-checker/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/statement-checker/core")>()
+  return {
+    ...actual,
+    extractLocalStatementGrid: (
+      file: File,
+      options?: { signal?: AbortSignal; onProgress?: (progress: PdfExtractionProgress) => void }
+    ) => {
+      extractGridOverride.callCount += 1
+      if (extractGridOverride.impl) {
+        return extractGridOverride.impl(file, options) as ReturnType<typeof actual.extractLocalStatementGrid>
+      }
+      return actual.extractLocalStatementGrid(file, options)
+    },
+  }
+})
+
 vi.mock("@/lib/statement-checker", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/statement-checker")>()
   return {
@@ -258,7 +275,15 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
     expect(normalizeText(container.textContent)).not.toContain("0900000888")
   })
 
-  it("preloads MB Bank sample in 0 clicks and switches cleanly across all 9 bank presets with masked PII", () => {
+  it("imports lightweight statement-checker/core and defers samples.ts via dynamic import (DOS/Give#1177)", () => {
+    const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "StatementCheckerClient.tsx"), "utf8")
+    expect(src).toContain('from "@/lib/statement-checker/core"')
+    expect(src).not.toMatch(/from\s+["']@\/lib\/statement-checker["']/)
+    expect(src).not.toMatch(/^import\s+.*from\s+["']@\/lib\/statement-checker\/samples["']/m)
+    expect(src).toContain('import("@/lib/statement-checker/samples")')
+  })
+
+  it("preloads MB Bank sample in 0 clicks and switches cleanly across all 9 bank presets with masked PII", async () => {
     renderChecker()
 
     const presetButtons = container.querySelectorAll<HTMLButtonElement>("[data-sample-bank]")
@@ -303,9 +328,10 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
 
     for (const check of bankChecks) {
       const btn = container.querySelector<HTMLButtonElement>(`[data-sample-bank="${check.id}"]`)!
-      act(() => {
+      await act(async () => {
         btn.click()
       })
+      await waitForCondition(() => container.querySelector(`[data-detected-bank="${check.id}"]`) !== null)
       expect(btn.getAttribute("aria-pressed")).toBe("true")
       expect(normalizeText(container.querySelector(`[data-detected-bank="${check.id}"]`)?.textContent)).toContain(
         check.name
