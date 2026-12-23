@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/Dialog"
 import { ChevronDownIcon, ImageIcon, LockIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
-import { DEMO_SAMPLE_BADGE, type DemoCampaignUpdate } from "@/lib/demo-campaign"
+import { DEMO_SAMPLE_BADGE, type DemoCampaignUpdate } from "@/lib/demo-campaign-shared"
 import { formatDate } from "@/lib/format"
 import { cn } from "@/lib/utils"
 

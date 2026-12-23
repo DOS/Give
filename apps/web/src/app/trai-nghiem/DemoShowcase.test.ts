@@ -52,11 +52,11 @@ afterEach(() => {
   restorePolyfills()
 })
 
-function renderShowcase(dataset?: DemoCampaignDataset, realtimeSummary?: PublicTingeeRealtimeSummary) {
+function renderShowcase(dataset: DemoCampaignDataset = DEMO_CAMPAIGN, realtimeSummary?: PublicTingeeRealtimeSummary) {
   act(() => {
     root.render(
       createElement(DemoShowcase, {
-        ...(dataset ? { dataset } : {}),
+        dataset,
         ...(realtimeSummary ? { realtimeSummary } : {}),
       })
     )

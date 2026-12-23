@@ -12,6 +12,39 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v82 (2026-12-22)
+
+Changes on `dev` since Give v81 (`5d09aa0d`), promoted to Production via
+`PR #1169` (`bb438d146bafacf9e650459055be8af147f2bb1d`, Vercel
+`dpl_6DDhXECeHTgsAkSeeN932qVzuFKh`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v81 `dpl_7Y9rWp1y8pXdu5TZfeGjfeRqcUqf` /
+`07e78999`) — pure app-layer & docs release delivering **self-contained root
+`global-error.tsx` Vietnamese fallback, modern security headers
+(`Permissions-Policy` & `CSP frame-ancestors`), 11 donor money-path & public
+portal `loading.tsx`/`error.tsx` resilience boundaries, and v81 `next/dynamic`
+chunk resilience polish**, `0` new database migrations, `0` new required
+environment variables, `$0` Vercel AI Gateway spend, `7,458/7,458` Vitest tests
+across `628` files:
+
+- Give v82A — Give v81 P2/P3 polish & Give v81 LIVE docs sync (`#1162` /
+  `#1167`, `8ad21532`): adds local chunk error boundaries and `.catch()`
+  preload guards on `AiCheckerClient`, `CampaignLaunchKitPanel`, and
+  `LazyEvidenceAiMasker`, sources `/sao-ke` JSON-LD `dateModified` from
+  verified `last_statement_at`, adds clipboard fallback on receipt
+  `ShareButtons`, removes dead `buildDemoCollectionJsonLd`, and syncs
+  `CHANGELOG.md` and `docs/Platform-Roadmap.md` to Give v81 LIVE.
+- Give v82B — Root `global-error.tsx` Vietnamese fallback & modern security
+  headers (`#1163` / `#1165`, `1d2e463b`): adds a self-contained root App
+  Router error boundary (zero PII/stack-trace leakage) plus global
+  `Permissions-Policy`, `CSP frame-ancestors 'none'` (preserving `/embed/*`),
+  and `/media/*` sandbox CSP headers in `apps/web/next.config.ts`.
+- Give v82C — Donor money-path & public portal `loading.tsx`/`error.tsx`
+  boundaries (`#1164` / `#1166`, `b07e4da5`): adds 11 semantic shimmer
+  skeletons and fail-closed Vietnamese error boundaries across
+  `/donations/[code]`, `/minh-bach`, `/doanh-nghiep`,
+  `/chien-dich/[slug]/dong-hanh`, `/chien-dich/[slug]/doi-ung`, and
+  `/chien-dich/[slug]/ap-phich`.
+
 ### Give v81 (2026-12-22)
 
 Changes on `dev` since Give v80 (`5873c7c6`), promoted to Production via

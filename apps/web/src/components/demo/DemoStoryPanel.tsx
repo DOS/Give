@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 
 import { Button } from "@/components/ui/Button"
 import { SparkIcon } from "@/components/ui/icons"
-import type { DemoStorySection } from "@/lib/demo-campaign"
+import type { DemoStorySection } from "@/lib/demo-campaign-shared"
 import { cn } from "@/lib/utils"
 
 export interface DemoStoryPanelProps {

@@ -3,7 +3,7 @@
 import { Badge } from "@/components/ui/Badge"
 import { CheckBadgeIcon, MessageIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
-import { DEMO_SAMPLE_BADGE, type DemoComment } from "@/lib/demo-campaign"
+import { DEMO_SAMPLE_BADGE, type DemoComment } from "@/lib/demo-campaign-shared"
 import { formatDate, formatVnd } from "@/lib/format"
 import { cn } from "@/lib/utils"
 

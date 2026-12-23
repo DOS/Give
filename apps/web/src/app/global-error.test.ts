@@ -30,6 +30,8 @@ describe("Root GlobalError fallback (DOS/Give#1163)", () => {
     expect(html).toContain('<html lang="vi">')
     expect(html).toContain("<title>Có lỗi xảy ra · Give</title>")
     expect(html).toContain("<style>")
+    expect(html).toContain("var(--font-be-vietnam-pro, system-ui)")
+    expect(html).not.toContain("var(--font-be-vietnam-pro),")
     expect(html).toContain("prefers-color-scheme: dark")
     expect(html).toContain("<main")
     expect(html).toContain("Có lỗi xảy ra</h1>")
