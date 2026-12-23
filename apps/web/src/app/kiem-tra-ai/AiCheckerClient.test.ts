@@ -1387,6 +1387,12 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     setControlValue(textarea, "https://zalo.me/0912345678")
     expect(container.querySelector("[data-copy-prefill-link]")).toBeNull()
 
+    setControlValue(textarea, "https://zalo.me/091-234-5678")
+    expect(container.querySelector("[data-copy-prefill-link]")).toBeNull()
+
+    setControlValue(textarea, "https://zalo.me/091.234.5678")
+    expect(container.querySelector("[data-copy-prefill-link]")).toBeNull()
+
     // Public social post URL with numeric post ID (not a VN phone) stays shareable
     setControlValue(textarea, "https://facebook.com/groups/thiennguyen/posts/1234567890123456")
     expect(container.querySelector("[data-copy-prefill-link]")).not.toBeNull()

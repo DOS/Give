@@ -172,7 +172,8 @@ function isSafeToSharePrefillQuery(raw: string, kind: SmartInputKind): boolean {
   if (!trimmed || trimmed.length > MAX_PREFILL_LINK_CHARS) return false
   if (kind === "empty" || kind === "phone" || kind === "bank_account") return false
   if (kind === "url") {
-    return !URL_VN_PHONE_RE.test(trimmed)
+    const compactUrl = trimmed.replace(/[.\s-]/g, "")
+    return !URL_VN_PHONE_RE.test(trimmed) && !URL_VN_PHONE_RE.test(compactUrl)
   }
   if (kind === "text") {
     const normalized = trimmed.replace(/\s+/g, " ")
@@ -323,7 +324,7 @@ function ImageForgeryAnalysisPanel({ forgery }: { forgery: ImageForgeryAnalysis 
 
       {(hasLayerScores || forgery.reasons.length > 0) && (
         <details className="group/forgery-layers rounded bg-raised p-3" data-forgery-layer-details>
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium text-fg">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium text-fg [&::-webkit-details-marker]:hidden">
             <span>Xem chỉ số chi tiết phân tích ảnh</span>
             <span className="inline-flex items-center gap-2 text-sm text-muted tabular-nums">
               <span>{formatForgeryPct(forgery.finalScore)}</span>
