@@ -134,7 +134,7 @@ export function DemoRecentDonorsCard({
                   : donor.category === "sponsor_match"
                     ? " · Đối ứng 1:1"
                     : donor.reconciliationStatus === "needs_review"
-                      ? " · Cần đối soát"
+                      ? " · Chờ xác nhận"
                       : ""}
               </p>
             </div>
@@ -204,7 +204,7 @@ export function DemoRecentDonorsCard({
                       <RefCode size="inline">{donor.refCode}</RefCode>
                       <span className="tabular-nums">{formatDate(donor.bookedAt)}</span>
                       {donor.category === "sponsor_match" && <Badge tone="brand">Đối ứng 1:1</Badge>}
-                      {donor.reconciliationStatus === "needs_review" && <Badge tone="warning">Cần đối soát</Badge>}
+                      {donor.reconciliationStatus === "needs_review" && <Badge tone="warning">Chờ xác nhận</Badge>}
                       {donor.isSimulated && <Badge tone="info">Mô phỏng</Badge>}
                     </div>
                   </div>
@@ -221,7 +221,7 @@ export function DemoRecentDonorsCard({
               </Button>
             </DialogClose>
             <Button type="button" variant="primary" size="md" onClick={() => handleViewAllStatement(true)}>
-              Xem toàn bộ sao kê
+              Xem toàn bộ thu chi
             </Button>
           </DialogFooter>
         </DialogContent>

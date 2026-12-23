@@ -54,7 +54,6 @@ import {
   simulateDemoContribution,
   type DemoCampaignDataset,
   type DemoSimulationState,
-  type DemoStatementCategory,
   type DemoStatementFilter,
   type DemoStatementRow,
 } from "@/lib/demo-campaign-shared"
@@ -144,22 +143,20 @@ function formatInputDigits(amount: number): string {
   return new Intl.NumberFormat("vi-VN").format(Math.trunc(amount))
 }
 
-function categoryMeta(category: DemoStatementCategory): { label: string; tone: BadgeTone } {
-  switch (category) {
-    case "community_in":
-      return { label: "Tiền vào cộng đồng", tone: "info" }
-    case "sponsor_match":
-      return { label: "Tài trợ đối ứng 1:1", tone: "brand" }
-    case "disbursement":
-      return { label: "Giải ngân", tone: "neutral" }
+function rowSublineMeta(row: DemoStatementRow): { badge?: { label: string; tone: BadgeTone }; plainLabel?: string } {
+  if (row.isSimulated) {
+    return { badge: { label: "Mô phỏng", tone: "warning" } }
   }
-}
-
-function reconciliationMeta(row: DemoStatementRow): { label: string; tone: BadgeTone } {
   if (row.reconciliationStatus === "needs_review") {
-    return { label: "Cần đối soát", tone: "warning" }
+    return { badge: { label: "Chờ xác nhận", tone: "warning" } }
   }
-  return { label: "Đã đối soát", tone: "brand" }
+  if (row.category === "sponsor_match") {
+    return { badge: { label: "Doanh nghiệp tặng thêm", tone: "brand" } }
+  }
+  if (row.voucherCode) {
+    return { badge: { label: `Hóa đơn ${row.voucherCode}`, tone: "neutral" } }
+  }
+  return { plainLabel: row.category === "disbursement" ? "Đã chi" : "Tiền ủng hộ" }
 }
 
 /**
@@ -229,7 +226,7 @@ function IllustrativeNonScannableQr({ stampText }: { stampText: string }) {
       <figcaption className="mt-3 text-sm font-medium text-fg">
         {stampText}
         <span className="mt-1 block text-sm font-normal text-muted">
-          Hình minh họa tĩnh không thể quét thanh toán — chỉ để xem luồng chuyển thẳng vào tài khoản chiến dịch.
+          Hình minh họa không thể quét — chỉ xem luồng chuyển thẳng vào tài khoản dự án.
         </span>
       </figcaption>
     </figure>
@@ -315,6 +312,10 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
   const [searchQuery, setSearchQuery] = useState("")
 
   const filterCounts = useMemo(() => countStatementRowsByFilter(statementRows), [statementRows])
+  const visibleStatementFilters = useMemo(
+    () => DEMO_STATEMENT_FILTERS.filter((item) => item.value !== "sponsor_match" || filterCounts.sponsor_match > 0),
+    [filterCounts.sponsor_match]
+  )
   const filteredRows = useMemo(
     () => filterDemoStatementRows(statementRows, statementFilter, searchQuery),
     [statementRows, statementFilter, searchQuery]
@@ -329,7 +330,6 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
   const simCapHintId = `${uid}-sim-cap`
   const simPresetGroupId = `${uid}-sim-presets`
   const searchInputId = `${uid}-stmt-search`
-  const filterGroupId = `${uid}-stmt-filters`
 
   useEffect(() => {
     dispatchDemoSimRows(overview.slug, statementRows)
@@ -466,8 +466,8 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
           >
             <ClientTabsTrigger value="story">Câu chuyện</ClientTabsTrigger>
             <ClientTabsTrigger value="simulator">Ủng hộ thử</ClientTabsTrigger>
-            <ClientTabsTrigger value="statement">Sao kê &amp; Giải ngân</ClientTabsTrigger>
-            <ClientTabsTrigger value="dossier">Hồ sơ pháp lý</ClientTabsTrigger>
+            <ClientTabsTrigger value="statement">Thu chi</ClientTabsTrigger>
+            <ClientTabsTrigger value="dossier">Báo cáo</ClientTabsTrigger>
           </ClientTabsList>
         </ScrollRow>
 
@@ -524,10 +524,9 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                     </Badge>
                     <Badge tone="neutral">Chỉ chuyển tiền khi đạt mục tiêu</Badge>
                   </div>
-                  <CardTitle as="h3">Chọn gói đồng hành &amp; xem quyền lợi tri ân</CardTitle>
+                  <CardTitle as="h3">Chọn gói đồng hành &amp; quyền lợi tri ân</CardTitle>
                   <CardDescription className="max-w-[68ch]">
-                    Với dự án sáng tạo trên Give.vn, người đồng hành chọn gói quà tri ân và chỉ chuyển tiền trực tiếp
-                    vào tài khoản dự án sau khi đạt 100% mục tiêu.
+                    Chỉ chuyển thẳng vào tài khoản dự án khi đạt 100% mục tiêu.
                   </CardDescription>
                 </CardHeader>
 
@@ -715,10 +714,17 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                   <div
                     role="note"
                     data-demo-zero-custody
-                    className="flex items-start gap-3 rounded-md bg-surface p-4 text-sm text-muted"
+                    className="flex items-center justify-between gap-3 rounded-md bg-surface p-4 text-sm"
                   >
-                    <ShieldIcon width={16} height={16} className="mt-1 shrink-0 text-primary" />
-                    <p className="text-fg">{DEMO_ZERO_CUSTODY_NOTE}</p>
+                    <div className="flex items-center gap-2.5">
+                      <ShieldIcon width={16} height={16} className="shrink-0 text-primary" />
+                      <p className="font-medium text-fg">
+                        Give.vn không giữ tiền — tiền đi thẳng vào tài khoản riêng của chiến dịch.
+                      </p>
+                    </div>
+                    <InfoTip label="Giải thích nguyên tắc không giữ tiền trên Give.vn">
+                      {DEMO_ZERO_CUSTODY_NOTE}
+                    </InfoTip>
                   </div>
                 </CardContent>
               </Card>
@@ -728,17 +734,15 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                 <CardHeader>
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge tone="brand" icon={<SparkIcon width={14} height={14} />}>
-                      Tài trợ đối ứng 1:1 · Mô phỏng
+                      Doanh nghiệp tặng thêm 1:1 · Mô phỏng
                     </Badge>
                     <Badge tone="warning" data-demo-sample-badge>
                       {DEMO_SAMPLE_BADGE}
                     </Badge>
-                    <Badge tone="neutral">Không giữ tiền trung gian</Badge>
                   </div>
-                  <CardTitle as="h3">Mô phỏng tác động đối ứng 1:1 trực tiếp</CardTitle>
+                  <CardTitle as="h3">Thử ủng hộ &amp; xem doanh nghiệp tặng thêm</CardTitle>
                   <CardDescription className="max-w-[68ch]">
-                    Chọn một mức đóng góp hoặc nhập số tiền bất kỳ để xem doanh nghiệp cam kết đối ứng {ratioLabel} theo
-                    đúng cơ chế hạn mức trên Give.vn.
+                    Chọn mức ủng hộ hoặc nhập số tiền bất kỳ để xem doanh nghiệp tặng thêm {ratioLabel}.
                   </CardDescription>
                 </CardHeader>
 
@@ -767,17 +771,16 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                             className="inline-flex min-h-11 cursor-pointer items-center text-sm link"
                             onClick={() => jumpToStatement("sponsor_match")}
                           >
-                            Xem bút toán {firstSponsorRef} trên sao kê →
+                            Xem giao dịch {firstSponsorRef} trong Thu chi →
                           </button>
                         </div>
                       )}
                     </div>
                   ) : (
                     <div className="rounded-md bg-surface p-4 text-sm text-fg">
-                      <p className="font-semibold text-fg">Chiến dịch 100% từ cộng đồng — sẵn sàng bật đối ứng 1:1</p>
+                      <p className="font-semibold text-fg">Chiến dịch 100% từ cộng đồng</p>
                       <p className="mt-1 text-muted">
-                        Chiến dịch này hiện vận hành hoàn toàn bằng sao kê tự động từ đóng góp cộng đồng. Bạn vẫn có thể
-                        thử công cụ mô phỏng bên dưới để xem tác động nếu có doanh nghiệp tham gia đối ứng 1:1.
+                        Bạn vẫn có thể thử mô phỏng bên dưới để xem tác động khi có doanh nghiệp tặng thêm 1:1.
                       </p>
                     </div>
                   )}
@@ -824,7 +827,7 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
 
                         <div>
                           <label htmlFor={simInputId} className="label">
-                            Hoặc nhập số tiền dự kiến quyên góp (VND)
+                            Hoặc nhập số tiền khác (VND)
                           </label>
                           <div className="relative max-w-xs">
                             <Input
@@ -1050,7 +1053,7 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                               )}
                               onClick={() => jumpToStatement("all")}
                             >
-                              Xem {latestSimEntry.refCode} trên bảng sao kê tức thì →
+                              Xem {latestSimEntry.refCode} trong bảng Thu chi →
                             </button>
                           </div>
                         )}
@@ -1071,10 +1074,17 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                   <div
                     role="note"
                     data-demo-zero-custody
-                    className="flex items-start gap-3 rounded-md bg-surface p-4 text-sm text-muted"
+                    className="flex items-center justify-between gap-3 rounded-md bg-surface p-4 text-sm"
                   >
-                    <ShieldIcon width={16} height={16} className="mt-1 shrink-0 text-primary" />
-                    <p className="text-fg">{DEMO_ZERO_CUSTODY_NOTE}</p>
+                    <div className="flex items-center gap-2.5">
+                      <ShieldIcon width={16} height={16} className="shrink-0 text-primary" />
+                      <p className="font-medium text-fg">
+                        Give.vn không giữ tiền — tiền đi thẳng vào tài khoản riêng của chiến dịch.
+                      </p>
+                    </div>
+                    <InfoTip label="Giải thích nguyên tắc không giữ tiền trên Give.vn">
+                      {DEMO_ZERO_CUSTODY_NOTE}
+                    </InfoTip>
                   </div>
                 </CardContent>
               </Card>
@@ -1095,8 +1105,8 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                 </CardTitle>
                 <CardDescription>
                   {isBack
-                    ? "Khi dự án đạt 100% mục tiêu, mỗi người đồng hành nhận một mã cam kết riêng để đối soát trực tiếp."
-                    : "Mỗi lượt ủng hộ tạo một mã riêng để sao kê ngân hàng tự động khớp giao dịch mà không qua trung gian giữ tiền."}
+                    ? "Mỗi người đồng hành nhận mã riêng để hệ thống tự ghi nhận khi đạt 100% mục tiêu."
+                    : "Mỗi lượt ủng hộ có mã riêng để tự cập nhật vào bảng Thu chi, không qua trung gian."}
                 </CardDescription>
               </CardHeader>
 
@@ -1142,13 +1152,13 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
           </div>
         </ClientTabsContent>
 
-        {/* TAB 3: Combined Instant Bank-Statement Filter & Milestone Disbursement Proofs */}
+        {/* TAB 3: Banking-App 3-Column Thu chi Table & Milestone Proofs */}
         <ClientTabsContent value="statement">
           <div ref={statementSectionRef} className="scroll-mt-24 space-y-8" data-demo-tab-statement>
             <div className="space-y-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-h3 text-fg">Sao kê đối soát tức thì ({statementRows.length} giao dịch)</h3>
+                  <h3 className="text-h3 text-fg">Lịch sử thu chi ({statementRows.length})</h3>
                   {hasSimulated && (
                     <Badge tone="warning">
                       {DEMO_SAMPLE_BADGE} · +{simEntries.length} mô phỏng
@@ -1174,40 +1184,35 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                 </div>
               </div>
 
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-                <div className="min-w-0">
-                  <p id={filterGroupId} className="label">
-                    Lọc theo loại giao dịch
-                  </p>
-                  <div role="group" aria-labelledby={filterGroupId} className="flex flex-wrap gap-2">
-                    {DEMO_STATEMENT_FILTERS.map((item) => {
-                      const active = statementFilter === item.value
-                      return (
-                        <button
-                          key={item.value}
-                          ref={item.value === "all" ? stmtAllFilterRef : undefined}
-                          type="button"
-                          aria-pressed={active}
-                          data-demo-stmt-filter={item.value}
-                          onClick={() => setStatementFilter(item.value)}
-                          className={cn(
-                            "min-h-11 cursor-pointer rounded px-3 py-2 text-sm font-semibold tabular-nums transition-colors duration-150 motion-reduce:transition-none",
-                            FOCUS_RING_PILL,
-                            active ? "bg-primary-soft text-primary" : "bg-surface text-fg hover:bg-border"
-                          )}
-                        >
-                          {item.label} ({filterCounts[item.value]})
-                        </button>
-                      )
-                    })}
-                  </div>
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div role="group" aria-label="Lọc giao dịch thu chi" className="flex flex-wrap gap-2">
+                  {visibleStatementFilters.map((item) => {
+                    const active = statementFilter === item.value
+                    return (
+                      <button
+                        key={item.value}
+                        ref={item.value === "all" ? stmtAllFilterRef : undefined}
+                        type="button"
+                        aria-pressed={active}
+                        data-demo-stmt-filter={item.value}
+                        onClick={() => setStatementFilter(item.value)}
+                        className={cn(
+                          "min-h-11 cursor-pointer rounded px-3 py-2 text-sm font-semibold tabular-nums transition-colors duration-150 motion-reduce:transition-none",
+                          FOCUS_RING_PILL,
+                          active ? "bg-primary-soft text-primary" : "bg-surface text-fg hover:bg-border"
+                        )}
+                      >
+                        {item.label} ({filterCounts[item.value]})
+                      </button>
+                    )
+                  })}
                 </div>
 
-                <div className="w-full min-w-0 lg:max-w-sm">
-                  <label htmlFor={searchInputId} className="label">
-                    Tìm theo mã GV-DEMO, tên hoặc nội dung
+                <div className="flex w-full min-w-0 items-center gap-2 lg:max-w-sm">
+                  <label htmlFor={searchInputId} className="sr-only">
+                    Tìm giao dịch thu chi
                   </label>
-                  <div className="relative">
+                  <div className="relative flex-1">
                     <SearchIcon
                       width={16}
                       height={16}
@@ -1218,35 +1223,28 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                       type="search"
                       value={searchQuery}
                       onChange={(event) => setSearchQuery(event.target.value)}
-                      placeholder="Thử gõ: doi ung, moc 1, GV-DEMO..."
+                      placeholder="Tìm tên, số tiền hoặc mã..."
                       className="pl-9"
                     />
                   </div>
+                  {hasActiveStatementFilter && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="min-h-11 shrink-0"
+                      onClick={() => {
+                        setStatementFilter("all")
+                        setSearchQuery("")
+                      }}
+                    >
+                      Xóa lọc
+                    </Button>
+                  )}
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted tabular-nums">
-                <p data-demo-stmt-count>
-                  Đang hiển thị <strong className="font-semibold text-fg">{filteredRows.length}</strong> /{" "}
-                  {statementRows.length} giao dịch
-                </p>
-                {hasActiveStatementFilter && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="min-h-11"
-                    onClick={() => {
-                      setStatementFilter("all")
-                      setSearchQuery("")
-                    }}
-                  >
-                    Đặt lại bộ lọc
-                  </Button>
-                )}
-              </div>
-
               <div className="sr-only" aria-live="polite" aria-atomic="true" data-demo-stmt-live>
-                Tìm thấy {filteredRows.length} trên {statementRows.length} giao dịch sao kê.
+                Tìm thấy {filteredRows.length} trên {statementRows.length} giao dịch.
               </div>
             </div>
 
@@ -1256,7 +1254,7 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                   <LedgerIcon width={40} height={40} className="text-muted" />
                   <h4 className="mt-4 text-h3 text-fg">Không tìm thấy giao dịch phù hợp</h4>
                   <p className="mt-2 max-w-[46ch] text-sm text-muted">
-                    Thử xóa từ khóa tìm kiếm hoặc chuyển về chế độ xem tất cả {statementRows.length} giao dịch sao kê.
+                    Thử xóa từ khóa hoặc xem lại toàn bộ {statementRows.length} giao dịch thu chi.
                   </p>
                   <Button
                     variant="secondary"
@@ -1271,28 +1269,24 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                   </Button>
                 </div>
               ) : (
-                <Table regionLabel={`Bảng sao kê đối soát ${overview.shortTitle}`}>
+                <Table regionLabel={`Bảng thu chi ${overview.shortTitle}`}>
                   <TableCaption className="sr-only">
-                    Sao kê đối soát gồm tiền vào cộng đồng, tài trợ đối ứng 1:1, giải ngân và giao dịch cần đối soát
+                    Lịch sử thu chi gồm tiền ủng hộ, doanh nghiệp tặng thêm, khoản đã chi và giao dịch chờ xác nhận
                   </TableCaption>
                   <TableHeader>
                     <TableRow className="hover:bg-surface">
                       <TableHead scope="col" className="whitespace-nowrap">
-                        Thời gian &amp; Mã
+                        Ngày
                       </TableHead>
-                      <TableHead scope="col" className="whitespace-nowrap">
-                        Phân loại &amp; Trạng thái
-                      </TableHead>
-                      <TableHead scope="col">Nội dung sao kê &amp; Giải trình</TableHead>
+                      <TableHead scope="col">Nội dung</TableHead>
                       <TableHead scope="col" numeric className="whitespace-nowrap">
-                        Số tiền (VND)
+                        Số tiền
                       </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {filteredRows.map((row) => {
-                      const cat = categoryMeta(row.category)
-                      const status = reconciliationMeta(row)
+                      const subline = rowSublineMeta(row)
                       const isInbound = row.direction === "in"
 
                       return (
@@ -1302,30 +1296,61 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                           data-demo-stmt-simulated={row.isSimulated ? "true" : undefined}
                           className={row.isSimulated ? "bg-surface" : undefined}
                         >
-                          <TableCell className="whitespace-nowrap">
-                            <div className="flex flex-col gap-1">
-                              <RefCode size="inline">{row.refCode}</RefCode>
-                              <span className="text-sm text-muted tabular-nums">{formatDateTime(row.bookedAt)}</span>
-                            </div>
+                          <TableCell className="align-top text-sm whitespace-nowrap text-muted tabular-nums">
+                            {formatDate(row.bookedAt)}
                           </TableCell>
-                          <TableCell className="whitespace-nowrap">
-                            <div className="flex flex-col items-start gap-1.5">
-                              <Badge tone={cat.tone}>{cat.label}</Badge>
-                              <Badge tone={status.tone}>{status.label}</Badge>
-                              {row.isSimulated && <Badge tone="warning">{DEMO_SAMPLE_BADGE}</Badge>}
-                            </div>
-                          </TableCell>
-                          <TableCell className="min-w-[16rem] break-words">
+                          <TableCell className="min-w-[14rem] align-top break-words">
                             <p className="font-semibold text-fg">{row.counterpartyLabel}</p>
-                            <p className="mt-1 text-sm text-muted">{row.memo}</p>
-                            <p className="mt-1 text-sm text-fg">
-                              {row.auditNote}
-                              {row.voucherCode ? ` · Chứng từ: ${row.voucherCode}` : ""}
-                            </p>
+                            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
+                              {subline.badge ? (
+                                <Badge tone={subline.badge.tone}>{subline.badge.label}</Badge>
+                              ) : (
+                                <span>{subline.plainLabel}</span>
+                              )}
+                            </div>
+                            <details data-demo-stmt-details={row.refCode} className="mt-1.5 text-sm">
+                              <summary
+                                className={cn(
+                                  "inline-flex min-h-8 cursor-pointer items-center rounded text-sm font-medium text-muted hover:text-fg",
+                                  FOCUS_RING_PILL
+                                )}
+                              >
+                                Chi tiết
+                              </summary>
+                              <dl className="mt-2 space-y-1.5 rounded-md bg-surface p-3 text-sm text-muted">
+                                <div className="flex flex-wrap items-baseline gap-x-2">
+                                  <dt className="font-medium text-fg">Mã giao dịch:</dt>
+                                  <dd>
+                                    <RefCode size="inline">{row.refCode}</RefCode>
+                                  </dd>
+                                </div>
+                                <div className="flex flex-wrap items-baseline gap-x-2">
+                                  <dt className="font-medium text-fg">Thời gian:</dt>
+                                  <dd className="tabular-nums">{formatDateTime(row.bookedAt)}</dd>
+                                </div>
+                                <div className="flex flex-wrap items-baseline gap-x-2">
+                                  <dt className="font-medium text-fg">Nội dung chuyển khoản:</dt>
+                                  <dd className="break-all">{row.memo}</dd>
+                                </div>
+                                {row.voucherCode && (
+                                  <div className="flex flex-wrap items-baseline gap-x-2">
+                                    <dt className="font-medium text-fg">Mã hóa đơn:</dt>
+                                    <dd className="tabular-nums">{row.voucherCode}</dd>
+                                  </div>
+                                )}
+                                <div>
+                                  <dt className="font-medium text-fg">Ghi chú:</dt>
+                                  <dd className="mt-0.5 text-fg">{row.auditNote}</dd>
+                                </div>
+                              </dl>
+                            </details>
                           </TableCell>
                           <TableCell
                             numeric
-                            className={cn("font-bold whitespace-nowrap", isInbound ? "text-primary" : "text-fg")}
+                            className={cn(
+                              "align-top font-bold whitespace-nowrap tabular-nums",
+                              isInbound ? "text-primary" : "text-fg"
+                            )}
                           >
                             {isInbound ? "+" : "−"}
                             {formatVnd(row.amountVnd)}
@@ -1342,27 +1367,27 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
             <div className="space-y-6" data-demo-tab-disbursements>
               <dl className="grid gap-4 sm:grid-cols-3">
                 <div className="min-w-0 rounded-md bg-surface p-4">
-                  <dt className="text-sm font-medium text-muted">Đã giải ngân theo mốc</dt>
+                  <dt className="text-sm font-medium text-muted">Đã chi theo mốc</dt>
                   <dd className="mt-1 text-h3 font-bold text-fg tabular-nums">
                     {formatVnd(overview.disbursedVnd)}{" "}
-                    <span className="text-sm font-normal text-muted">({disbursedPct}% tổng nguồn lực)</span>
+                    <span className="text-sm font-normal text-muted">({disbursedPct}%)</span>
                   </dd>
                 </div>
                 <div className="min-w-0 rounded-md bg-surface p-4">
-                  <dt className="text-sm font-medium text-muted">Tồn quỹ minh bạch còn lại</dt>
+                  <dt className="text-sm font-medium text-muted">Còn lại trong quỹ</dt>
                   <dd className="mt-1 text-h3 font-bold text-primary tabular-nums">
                     {formatVnd(overview.remainingVnd)}{" "}
                     <span className="text-sm font-normal text-muted">
-                      ({remainingPct}% {overview.remainingVnd === 0 ? "đã quyết toán xong" : "cho giai đoạn tiếp theo"})
+                      ({remainingPct}% {overview.remainingVnd === 0 ? "đã hoàn tất" : "dành cho mốc tiếp"})
                     </span>
                   </dd>
                 </div>
                 <div className="min-w-0 rounded-md bg-surface p-4">
-                  <dt className="text-sm font-medium text-muted">Chứng từ giải trình công khai</dt>
+                  <dt className="text-sm font-medium text-muted">Hóa đơn &amp; chứng từ</dt>
                   <dd className="mt-1 text-h3 font-bold text-fg tabular-nums">
                     {overview.evidenceDocumentCount} tài liệu{" "}
                     <span className="text-sm font-normal text-muted">
-                      · {overview.unexplainedOutCount} khoản chi chưa giải trình
+                      · {overview.unexplainedOutCount} khoản chưa có hóa đơn
                     </span>
                   </dd>
                 </div>
@@ -1374,12 +1399,12 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                     <Badge tone={isBack ? "accent" : "brand"}>
                       {milestones.length} mốc {isBack ? "sản xuất & bàn giao" : "công trình"}
                     </Badge>
+                    <InfoTip label="Giải thích liên kết giữa các mốc chi tiền và hóa đơn">
+                      Mỗi khoản tiền ra trong bảng Thu chi đều gắn với một mốc cụ thể kèm mã hóa đơn, nhà cung cấp và
+                      biên bản nghiệm thu công khai.
+                    </InfoTip>
                   </div>
-                  <CardTitle as="h3">Phân bổ giải ngân theo mốc &amp; chứng từ hóa đơn</CardTitle>
-                  <CardDescription className="max-w-[68ch]">
-                    Mỗi khoản tiền ra trên sao kê đều gắn trực tiếp vào một mốc mục tiêu cụ thể kèm mã chứng từ, nhà
-                    cung cấp và tóm tắt hóa đơn/biên bản nghiệm thu.
-                  </CardDescription>
+                  <CardTitle as="h3">Chi tiền theo từng mốc &amp; hóa đơn</CardTitle>
                 </CardHeader>
 
                 <CardContent className="space-y-6">
@@ -1450,7 +1475,7 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                               className="min-h-11 text-primary"
                               onClick={() => jumpToStatement("disbursement", ms.proof.statementRefCode)}
                             >
-                              Đối chiếu bút toán {ms.proof.statementRefCode} →
+                              Xem giao dịch {ms.proof.statementRefCode} →
                             </Button>
                           </div>
 
@@ -1522,13 +1547,10 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                 <span className="text-sm text-muted tabular-nums">Mã hồ sơ: {dossier.dossierCode}</span>
               </div>
               <CardTitle as="h3">
-                {isBack
-                  ? "Báo cáo Công khai Minh bạch & Tiến độ Sản xuất"
-                  : "Hồ sơ Công khai Minh bạch & Quyết toán (Nghị định 93/2021)"}
+                {isBack ? "Báo cáo minh bạch & tiến độ dự án" : "Báo cáo thu chi & quyết toán (Nghị định 93/2021)"}
               </CardTitle>
               <CardDescription className="max-w-[68ch]">
-                Bố cục chuẩn A4 tổng hợp tự động từ sổ cái sao kê ngân hàng và chứng từ giải ngân để công bố công khai
-                hoặc lưu trữ đối chiếu.
+                Bản tổng hợp chuẩn A4 tự động từ lịch sử thu chi và hóa đơn để công khai hoặc lưu trữ.
               </CardDescription>
             </CardHeader>
 
@@ -1536,7 +1558,7 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
               {/* Section 1: Campaign & Dedicated Account */}
               <section aria-labelledby={`${uid}-dossier-s1`} className="space-y-3">
                 <h4 id={`${uid}-dossier-s1`} className="text-base font-semibold text-fg">
-                  1. Thông tin {isBack ? "dự án" : "chiến dịch"} &amp; tài khoản tiếp nhận riêng biệt
+                  1. Thông tin {isBack ? "dự án" : "chiến dịch"} &amp; tài khoản riêng
                 </h4>
                 <dl className="grid gap-4 rounded-md bg-surface p-4 text-sm sm:grid-cols-2">
                   <div className="min-w-0">
@@ -1556,14 +1578,21 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                     </dd>
                   </div>
                   <div className="min-w-0">
-                    <dt className="text-muted">Tài khoản tiếp nhận riêng biệt (giả lập)</dt>
+                    <dt className="text-muted">Tài khoản tiếp nhận riêng (giả lập)</dt>
                     <dd className="mt-1 font-semibold text-fg tabular-nums">
                       {bankAccount.accountNumber} · {bankAccount.bankName}
                     </dd>
                   </div>
                 </dl>
-                <p className="max-w-[68ch] text-sm text-muted">{dossier.campaignScope}</p>
-                <p className="max-w-[68ch] text-sm text-muted">{dossier.receivingAccountNote}</p>
+                <details className="rounded-md bg-surface px-4 py-3 text-sm">
+                  <summary className={cn("cursor-pointer font-medium text-muted hover:text-fg", FOCUS_RING_PILL)}>
+                    Chi tiết phạm vi &amp; tài khoản tiếp nhận
+                  </summary>
+                  <div className="mt-2 space-y-2 text-muted">
+                    <p className="max-w-[68ch]">{dossier.campaignScope}</p>
+                    <p className="max-w-[68ch]">{dossier.receivingAccountNote}</p>
+                  </div>
+                </details>
               </section>
 
               <Separator />
@@ -1571,37 +1600,37 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
               {/* Section 2: Reconciled Income & Expenditure Summary */}
               <section aria-labelledby={`${uid}-dossier-s2`} className="space-y-4">
                 <h4 id={`${uid}-dossier-s2`} className="text-base font-semibold text-fg">
-                  2. Tổng hợp thu – chi đối soát trên sao kê
+                  2. Tổng hợp thu chi
                 </h4>
 
-                <Table regionLabel={`Bảng tổng hợp thu chi đối soát ${overview.shortTitle}`}>
+                <Table regionLabel={`Bảng tổng hợp thu chi ${overview.shortTitle}`}>
                   <TableCaption className="sr-only">
-                    Bảng tổng hợp nguồn thu cộng đồng, tài trợ đối ứng 1:1, giải ngân và tồn quỹ
+                    Bảng tổng hợp tiền ủng hộ, doanh nghiệp tặng thêm 1:1, khoản đã chi và số tiền còn lại
                   </TableCaption>
                   <TableHeader>
                     <TableRow className="hover:bg-surface">
-                      <TableHead scope="col">Khoản mục sổ cái</TableHead>
-                      <TableHead scope="col">Ghi chú đối soát</TableHead>
+                      <TableHead scope="col">Khoản mục</TableHead>
+                      <TableHead scope="col">Ghi chú</TableHead>
                       <TableHead scope="col" numeric className="whitespace-nowrap">
-                        Số tiền (VND)
+                        Số tiền
                       </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     <TableRow>
-                      <TableCell className="font-medium text-fg">Thu từ cộng đồng (khớp mã GV-DEMO)</TableCell>
+                      <TableCell className="font-medium text-fg">Tiền ủng hộ đã xác nhận</TableCell>
                       <TableCell className="text-muted">
-                        {matchedCommunityRows.length} giao dịch khớp tự động qua VietQR
+                        {matchedCommunityRows.length} giao dịch khớp mã tự động
                       </TableCell>
                       <TableCell numeric className="font-semibold text-fg">
                         {formatVnd(overview.communityMatchedVnd)}
                       </TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell className="font-medium text-fg">Thu từ cộng đồng (thiếu mã — cần đối soát)</TableCell>
+                      <TableCell className="font-medium text-fg">Tiền ủng hộ chờ xác nhận</TableCell>
                       <TableCell className="text-muted">
                         {needsReviewRows.length > 0
-                          ? `${needsReviewRows.length} giao dịch công khai chờ xác nhận${firstReviewRef ? ` (${firstReviewRef})` : ""}`
+                          ? `${needsReviewRows.length} giao dịch thiếu mã đang công khai${firstReviewRef ? ` (${firstReviewRef})` : ""}`
                           : "0 giao dịch thiếu mã"}
                       </TableCell>
                       <TableCell numeric className="font-semibold text-fg">
@@ -1610,13 +1639,11 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                     </TableRow>
                     {!isBack && (
                       <TableRow>
-                        <TableCell className="font-medium text-fg">
-                          Tài trợ đối ứng doanh nghiệp 1:1 (thực nhận)
-                        </TableCell>
+                        <TableCell className="font-medium text-fg">Doanh nghiệp tặng thêm 1:1 (đã nhận)</TableCell>
                         <TableCell className="text-muted">
                           {sponsorRows.length > 0
                             ? `${sponsorRows.length} giao dịch chuyển thẳng tài khoản chiến dịch${firstSponsorRef ? ` (${firstSponsorRef})` : ""}`
-                            : "Chưa phát sinh tài trợ đối ứng doanh nghiệp"}
+                            : "Chưa phát sinh khoản tặng thêm"}
                         </TableCell>
                         <TableCell numeric className="font-semibold text-primary">
                           {formatVnd(overview.sponsorMatchedVnd)}
@@ -1624,7 +1651,7 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                       </TableRow>
                     )}
                     <TableRow className="bg-surface hover:bg-surface">
-                      <TableCell className="font-bold text-fg">Tổng nguồn lực thực nhận vào tài khoản</TableCell>
+                      <TableCell className="font-bold text-fg">Tổng tiền đã nhận</TableCell>
                       <TableCell className="text-muted">
                         Đạt {goalPct}% mục tiêu {formatVnd(overview.goalVnd)}
                       </TableCell>
@@ -1633,21 +1660,21 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                       </TableCell>
                     </TableRow>
                     <TableRow>
-                      <TableCell className="font-medium text-fg">Tổng đã giải ngân có chứng từ</TableCell>
+                      <TableCell className="font-medium text-fg">Tổng đã chi (có hóa đơn)</TableCell>
                       <TableCell className="text-muted">
-                        {milestones.length} đợt chi theo mốc · {overview.evidenceDocumentCount} tài liệu chứng từ ·{" "}
-                        {overview.unexplainedOutCount} chưa giải trình
+                        {milestones.length} đợt chi · {overview.evidenceDocumentCount} hóa đơn ·{" "}
+                        {overview.unexplainedOutCount} chưa có hóa đơn
                       </TableCell>
                       <TableCell numeric className="font-semibold text-fg">
                         −{formatVnd(overview.disbursedVnd)}
                       </TableCell>
                     </TableRow>
                     <TableRow className="bg-primary-soft hover:bg-primary-soft">
-                      <TableCell className="font-bold text-primary">Số dư tồn quỹ minh bạch còn lại</TableCell>
+                      <TableCell className="font-bold text-primary">Còn lại trong quỹ</TableCell>
                       <TableCell className="text-fg">
                         {overview.remainingVnd === 0
-                          ? "Đã hoàn tất giải ngân và quyết toán 100%"
-                          : "Lưu tại tài khoản tiếp nhận riêng của chiến dịch"}
+                          ? "Đã chi và quyết toán 100%"
+                          : "Giữ tại tài khoản riêng của chiến dịch"}
                       </TableCell>
                       <TableCell numeric className="font-bold text-primary">
                         {formatVnd(overview.remainingVnd)}
@@ -1670,7 +1697,7 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
               {/* Section 3: Disbursement Proof Index & Zero-Custody Notice */}
               <section aria-labelledby={`${uid}-dossier-s3`} className="space-y-4">
                 <h4 id={`${uid}-dossier-s3`} className="text-base font-semibold text-fg">
-                  3. Danh mục chứng từ giải ngân &amp; công bố không giữ hộ tiền
+                  3. Danh sách hóa đơn &amp; công bố không giữ tiền
                 </h4>
 
                 <ul className="space-y-3">
@@ -1683,7 +1710,7 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                         <span className="font-semibold text-fg">{ms.proof.voucherCode}</span>
                         <span className="text-muted">
                           {" "}
-                          · {ms.title} ({ms.proof.statementRefCode}, ngày {formatDate(ms.proof.issuedAt)})
+                          · {ms.title} ({ms.proof.statementRefCode}, {formatDate(ms.proof.issuedAt)})
                         </span>
                       </div>
                       <span className="font-semibold text-fg tabular-nums">{formatVnd(ms.disbursedVnd)}</span>
@@ -1691,12 +1718,15 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                   ))}
                 </ul>
 
-                <p className="max-w-[68ch] text-sm text-muted">{dossier.remainingBalancePlan}</p>
-
-                <div role="note" className="rounded-md bg-surface p-4 text-sm text-fg">
-                  <p className="font-semibold text-fg">Công bố pháp lý &amp; nguyên tắc không giữ tiền</p>
-                  <p className="mt-1 max-w-[68ch] text-muted">{dossier.legalDisclaimer}</p>
-                </div>
+                <details className="rounded-md bg-surface px-4 py-3 text-sm">
+                  <summary className={cn("cursor-pointer font-medium text-fg", FOCUS_RING_PILL)}>
+                    Kế hoạch tồn quỹ &amp; công bố pháp lý
+                  </summary>
+                  <div className="mt-2 space-y-2 text-muted">
+                    <p className="max-w-[68ch]">{dossier.remainingBalancePlan}</p>
+                    <p className="max-w-[68ch]">{dossier.legalDisclaimer}</p>
+                  </div>
+                </details>
 
                 {demoVerificationQr && (
                   <figure

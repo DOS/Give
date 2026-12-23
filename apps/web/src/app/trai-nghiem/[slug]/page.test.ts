@@ -153,8 +153,9 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
     expect(tabs[0].textContent?.trim()).toBe("Câu chuyện")
     expect(tabs[0].getAttribute("aria-selected")).toBe("true")
     expect(tabs[1].textContent?.trim()).toBe("Ủng hộ thử")
-    expect(tabs[2].textContent?.trim()).toBe("Sao kê & Giải ngân")
-    expect(tabs[3].textContent?.trim()).toBe("Hồ sơ pháp lý")
+    expect(tabs[2].textContent?.trim()).toBe("Thu chi")
+    expect(tabs[3].textContent?.trim()).toBe("Báo cáo")
+    expect(doc.querySelector("#demo-interactive-heading")?.textContent?.trim()).toBe("Minh bạch dự án")
 
     // Story panel & desktop Sticky TOC rendered immediately on default tab
     const storyPanel = doc.querySelector("[data-demo-story-panel]")!
@@ -191,7 +192,7 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
       expect(
         tabs.map((t) => t.textContent?.trim()),
         slug
-      ).toEqual(["Câu chuyện", "Ủng hộ thử", "Sao kê & Giải ngân", "Hồ sơ pháp lý"])
+      ).toEqual(["Câu chuyện", "Ủng hộ thử", "Thu chi", "Báo cáo"])
       expect(doc.querySelector("[data-demo-progress-snapshot]"), slug).toBeNull()
       expect(html, slug).not.toContain("47 ngân hàng NAPAS")
       expect(html, slug).not.toContain("100% trên trình duyệt không tải lên máy chủ")
@@ -233,11 +234,11 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
     expect(safeMode.html).not.toContain("<60 giây")
     expect(safeMode.html).not.toMatch(/\b9704\d{2}\b/)
 
-    // Single enabled bank (ACB = 970416)
+    // Single enabled bank (ACB = 970416) — concise pill "Tự cập nhật <60 giây", bank list tucked in InfoTip
     stubTingeeEnv({ configured: true, enabledBanks: "970416" })
     const singleBank = await renderDemoSlugPage("nuoc-sach-ban-may")
     const singleScope = singleBank.doc.querySelector("[data-demo-realtime-scope]")!
-    expect(singleScope.textContent).toContain("Đối soát tự động <60 giây · ACB")
+    expect(singleScope.textContent).toContain("Tự cập nhật <60 giây")
     expect(singleBank.html).not.toMatch(/\b9704\d{2}\b/)
     const singleMeta = await generateMetadata({ params: Promise.resolve({ slug: "nuoc-sach-ban-may" }) })
     expect(singleMeta.description).toContain("ngân hàng ACB")
@@ -246,7 +247,7 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
     stubTingeeEnv({ configured: true, enabledBanks: "970416,970436" })
     const multiBank = await renderDemoSlugPage("nuoc-sach-ban-may")
     const multiScope = multiBank.doc.querySelector("[data-demo-realtime-scope]")!
-    expect(multiScope.textContent).toContain("Đối soát tự động <60 giây · 2 ngân hàng")
+    expect(multiScope.textContent).toContain("Tự cập nhật <60 giây")
     expect(multiBank.html).not.toMatch(/\b9704\d{2}\b/)
     const multiMeta = await generateMetadata({ params: Promise.resolve({ slug: "nuoc-sach-ban-may" }) })
     expect(multiMeta.description).toContain("2 ngân hàng")

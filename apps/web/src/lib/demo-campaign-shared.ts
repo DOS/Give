@@ -336,10 +336,10 @@ export const DEMO_STATEMENT_FILTERS: readonly {
   label: string
 }[] = [
   { value: "all", label: "Tất cả" },
-  { value: "community_in", label: "Tiền vào cộng đồng" },
-  { value: "sponsor_match", label: "Tài trợ đối ứng 1:1" },
-  { value: "disbursement", label: "Giải ngân" },
-  { value: "needs_review", label: "Cần đối soát" },
+  { value: "community_in", label: "Tiền ủng hộ" },
+  { value: "sponsor_match", label: "Doanh nghiệp tặng thêm" },
+  { value: "disbursement", label: "Đã chi" },
+  { value: "needs_review", label: "Chờ xác nhận" },
 ] as const
 
 export function countStatementRowsByFilter(rows: readonly DemoStatementRow[]): Record<DemoStatementFilter, number> {
@@ -380,7 +380,15 @@ export function filterDemoStatementRows(
     if (!normalizedQuery) return true
 
     const haystack = normalizeVietnameseSearch(
-      [row.refCode, row.counterpartyLabel, row.memo, row.voucherCode ?? "", row.auditNote].join(" ")
+      [
+        row.refCode,
+        row.counterpartyLabel,
+        row.memo,
+        row.voucherCode ?? "",
+        row.auditNote,
+        String(row.amountVnd),
+        formatVnd(row.amountVnd),
+      ].join(" ")
     )
     return haystack.includes(normalizedQuery)
   })
