@@ -825,6 +825,53 @@ describe("buildPdfToCsvBridgeResult, universal-vn & normalizeStatement round-tri
     ]
     const datedBalanceMeta = extractPdfStatementMetadata(datedBalanceGrid, 2, BASE_LAYOUT.columns)
     expect(datedBalanceMeta.openingBalance).toBe(1_000_000n)
+
+    // 19. Missing description column -> blocked so GV codes cannot be silently lost
+    const noDescBridge = buildPdfToCsvBridgeResult(
+      {
+        layout: {
+          ...BASE_LAYOUT,
+          headerRowIndex: 1,
+          columns: { ...BASE_LAYOUT.columns, description: null },
+        },
+        summary: BASE_SUMMARY,
+        rows: baseRows,
+      },
+      { selectedAccountBankBin: "970407", rawGrid: noBannerGrid }
+    )
+    expect(noDescBridge.summary.hasDescriptionColumn).toBe(false)
+    expect(noDescBridge.summary.canSubmit).toBe(false)
+
+    // 20. Value-date column selected when a separate transaction-date column exists -> blocked
+    const valueDateFirstGrid = [
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      ["Ngày hiệu lực", "Ngày giao dịch", "Diễn giải", "Phát sinh nợ", "Phát sinh có", "Số dư"],
+      ["16/11/2026", "15/11/2026", "Ung ho", "", "100,000", "100,000"],
+    ]
+    const valueDateBridge = buildPdfToCsvBridgeResult(
+      {
+        layout: {
+          ...BASE_LAYOUT,
+          headerRowIndex: 1,
+          columns: {
+            date: 0,
+            description: 2,
+            debit: 3,
+            credit: 4,
+            balance: 5,
+            amount: null,
+            ref: null,
+            counterpartyAccount: null,
+            counterpartyName: null,
+          },
+        },
+        summary: BASE_SUMMARY,
+        rows: baseRows,
+      },
+      { selectedAccountBankBin: "970407", rawGrid: valueDateFirstGrid }
+    )
+    expect(valueDateBridge.summary.hasAmbiguousDateColumn).toBe(true)
+    expect(valueDateBridge.summary.canSubmit).toBe(false)
   })
 
   it("omits stated period from downloadable CSV backup when PDF fails integrity checks so manual re-upload is refused by normalizeStatement", async () => {

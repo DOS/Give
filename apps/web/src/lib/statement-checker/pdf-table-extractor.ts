@@ -1205,6 +1205,8 @@ function mergeContinuationIntoRow(
         targetRow[counterpartyAccount] = acctExtra
       } else if (/^\d+$/.test(acctExtra)) {
         targetRow[counterpartyAccount] = `${targetRow[counterpartyAccount]}${acctExtra}`
+      } else if (descCol !== null) {
+        targetRow[descCol] = targetRow[descCol] ? `${targetRow[descCol]} ${acctExtra}` : acctExtra
       }
     }
   }
@@ -1413,6 +1415,15 @@ export function extractPdfTableGrid(
 
       // Summary / opening / closing balance rows are never merged into preceding transactions.
       if (isSummaryRow(cells, line.fullText, header.columns)) {
+        const lineHeight = Math.max(line.segments[0]?.height ?? 10, 10)
+        if (
+          currentRow !== null &&
+          !hasValidMoneyInRow(cells, moneyCols) &&
+          line.pageNumber === currentRowPage &&
+          lastRowLineY - line.y <= lineHeight * 2.2
+        ) {
+          hasAmbiguousContinuation = true
+        }
         if (grid.length >= maxRows) {
           truncatedByRows = true
           break

@@ -126,6 +126,8 @@ export interface PdfToCsvBridgeSummary {
   hasAmbiguousDirection: boolean
   hasConflictingBankBanners: boolean
   hasAmbiguousContinuation: boolean
+  hasDescriptionColumn: boolean
+  hasAmbiguousDateColumn: boolean
   rowCount: number
   inboundCount: number
   outboundCount: number
@@ -191,6 +193,27 @@ const PERIOD_DATE_STRIP_RE = new RegExp(`${DATE_TOKEN}${TIME_TOKEN}[,.]?`, "g")
 const DATE_ONLY_STRIP_RE = new RegExp(`${DATE_TOKEN}[,.]?`, "g")
 
 const CURRENCY_HEADERS = new Set(["loai tien", "loai tien te", "tien te", "don vi tien te", "currency", "ccy"])
+const VALUE_DATE_HEADERS = new Set(["ngay hieu luc", "ngay gia tri", "value date", "effective date"])
+const TRANSACTION_DATE_HEADERS = new Set([
+  "ngay giao dich",
+  "ngay gd",
+  "ngay hach toan",
+  "ngay gio",
+  "ngay gio giao dich",
+  "ngay gio gd",
+  "ngay chung tu",
+  "ngay ct",
+  "thoi gian giao dich",
+  "thoi gian gd",
+  "transaction date",
+  "txn date",
+  "tnx date",
+  "posting date",
+  "post date",
+  "trans date",
+  "date/time",
+  "ngay/gio",
+])
 const FEE_VAT_HEADERS = new Set([
   "phi",
   "phi giao dich",
@@ -1248,6 +1271,18 @@ export function buildPdfToCsvBridgeResult(
     skippedByMatcherCount + skippedInvalidDateCount + skippedInvalidAmountCount + unaccountedDatedRowCount
 
   const hasAmbiguousContinuation = Boolean(checkResult.pdfMeta?.hasAmbiguousContinuation)
+  const hasDescriptionColumn = layout.columns.description !== null
+
+  // Guard against value-date column overriding a separate transaction-date column (e.g. "Ngày hiệu lực | Ngày giao dịch").
+  const headerRowForDateCheck =
+    options.rawGrid && layout.headerRowIndex >= 0 ? (options.rawGrid[layout.headerRowIndex] ?? []) : []
+  const chosenDateHeader = layout.columns.date !== null ? (headerRowForDateCheck[layout.columns.date] ?? "") : ""
+  const hasAmbiguousDateColumn =
+    layout.columns.date !== null &&
+    matchesHeaderAliasSet(chosenDateHeader, VALUE_DATE_HEADERS) &&
+    headerRowForDateCheck.some(
+      (cell, idx) => idx !== layout.columns.date && matchesHeaderAliasSet(cell, TRANSACTION_DATE_HEADERS)
+    )
 
   // Whether all PDF-intrinsic integrity checks pass (independent of which receiving account is currently selected).
   // When any PDF-intrinsic check fails, omit the "Từ ngày … Đến ngày …" line from the downloadable CSV backup
@@ -1265,6 +1300,8 @@ export function buildPdfToCsvBridgeResult(
     !extractedMeta.hasAmbiguousDirection &&
     !extractedMeta.hasConflictingBankBanners &&
     !hasAmbiguousContinuation &&
+    hasDescriptionColumn &&
+    !hasAmbiguousDateColumn &&
     hasCompleteBalances &&
     balanceCheck.status !== "discrepancy"
 
@@ -1341,6 +1378,8 @@ export function buildPdfToCsvBridgeResult(
       hasAmbiguousDirection: extractedMeta.hasAmbiguousDirection,
       hasConflictingBankBanners: extractedMeta.hasConflictingBankBanners,
       hasAmbiguousContinuation,
+      hasDescriptionColumn,
+      hasAmbiguousDateColumn,
       rowCount: exportedRows.length,
       inboundCount,
       outboundCount,

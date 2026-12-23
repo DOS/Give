@@ -135,6 +135,9 @@ export function UploadForm({
     preflight?.status === "pdf_ready" && preflight.bridge.summary.hasConflictingBankBanners
   const pdfHasAmbiguousContinuation =
     preflight?.status === "pdf_ready" && preflight.bridge.summary.hasAmbiguousContinuation
+  const pdfMissingDescriptionColumn =
+    preflight?.status === "pdf_ready" && !preflight.bridge.summary.hasDescriptionColumn
+  const pdfHasAmbiguousDateColumn = preflight?.status === "pdf_ready" && preflight.bridge.summary.hasAmbiguousDateColumn
   const pdfHasPartialTimeOrMetaError =
     preflight?.status === "pdf_ready" &&
     (preflight.bridge.summary.hasUnplacedTimeMarker ||
@@ -155,6 +158,8 @@ export function UploadForm({
     !pdfHasAmbiguousDirection &&
     !pdfHasConflictingBankBanners &&
     !pdfHasAmbiguousContinuation &&
+    !pdfMissingDescriptionColumn &&
+    !pdfHasAmbiguousDateColumn &&
     !pdfHasPartialTimeOrMetaError &&
     !pdfBalanceBroken &&
     livePdfBankMismatch === null
@@ -651,6 +656,17 @@ export function UploadForm({
                   <span className="font-medium text-fg">{preflight.bridge.csvFileName}</span> sẵn sàng gửi vào quy trình
                   nhập sao kê &amp; đối chiếu tài chính.
                 </p>
+
+                {(pdfMissingDescriptionColumn || pdfHasAmbiguousDateColumn) && (
+                  <div
+                    role="alert"
+                    data-preflight-missing-columns
+                    className="rounded-md bg-warning-soft p-3 text-sm font-medium text-warning"
+                  >
+                    Cảnh báo: không nhận diện rõ cột nội dung giao dịch hoặc cột ngày giao dịch gốc trong tệp PDF nên
+                    không thể tải lên trực tiếp. Vui lòng xuất file CSV/Excel gốc từ ngân hàng.
+                  </div>
+                )}
 
                 {pdfHasAmbiguousContinuation && (
                   <div
