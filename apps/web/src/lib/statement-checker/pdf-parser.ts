@@ -32,7 +32,6 @@ import {
 
 const PDF_MAGIC_BYTES = [0x25, 0x50, 0x44, 0x46, 0x2d] as const // "%PDF-"
 const PDF_MAGIC_SCAN_LIMIT = 1024
-const IMAGE_OP_CHECK_PAGE_LIMIT = 3
 const LOW_TEXT_PAGE_CHAR_THRESHOLD = 40
 /**
  * Conservative threshold of transaction-like visual lines before stopping page reads early
@@ -219,13 +218,13 @@ export async function extractPdfStatementGrid(
     const totalPages = pdfDoc.numPages
     const maxPagesToRead = Math.min(totalPages, MAX_PDF_PAGES)
     const truncatedByPages = totalPages > MAX_PDF_PAGES
-    const imageCheckLimit = Math.min(IMAGE_OP_CHECK_PAGE_LIMIT, maxPagesToRead)
 
     const pages: PdfPageText[] = []
     let totalFragments = 0
     let estimatedTxLines = 0
     let stoppedEarlyByRows = false
     let hitFragmentCap = false
+    let hasImageOnlyPage = false
 
     for (let pageNumber = 1; pageNumber <= maxPagesToRead; pageNumber += 1) {
       if (aborted || signal?.aborted) {
@@ -284,9 +283,9 @@ export async function extractPdfStatementGrid(
           totalFragments += 1
         }
 
-        // Only inspect operator list on the first few sparse pages so normal digital PDFs pay 0 overhead.
+        // Inspect operator list on any sparse page so an image-only page inside a mixed PDF is never silently skipped.
         let hasImageOperators = false
-        if (pageNumber <= imageCheckLimit && pageChars < LOW_TEXT_PAGE_CHAR_THRESHOLD) {
+        if (pageChars < LOW_TEXT_PAGE_CHAR_THRESHOLD) {
           const opList = await page.getOperatorList()
           if (aborted || signal?.aborted) {
             throw abortError()
@@ -294,6 +293,7 @@ export async function extractPdfStatementGrid(
           for (const fn of opList.fnArray) {
             if (imageOpSet.has(fn)) {
               hasImageOperators = true
+              hasImageOnlyPage = true
               break
             }
           }
@@ -338,7 +338,11 @@ export async function extractPdfStatementGrid(
     return {
       grid: extracted.grid,
       truncatedByParser:
-        extracted.truncatedByRows || extracted.truncatedByPages || stoppedEarlyByRows || hitFragmentCap,
+        extracted.truncatedByRows ||
+        extracted.truncatedByPages ||
+        stoppedEarlyByRows ||
+        hitFragmentCap ||
+        hasImageOnlyPage,
       pdfMeta: {
         totalPages: extracted.totalPages,
         processedPages: extracted.processedPages,

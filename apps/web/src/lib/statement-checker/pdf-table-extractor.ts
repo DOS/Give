@@ -1549,10 +1549,24 @@ export function extractPdfTableGrid(
           // No transaction follows on this page: defer any footer-metadata line or any line outside
           // normal wrap spacing (2.2x line height) instead of merging page footers into the last transaction.
           const lineHeight = Math.max(line.segments[0]?.height ?? 10, 10)
-          const outsideWrapSpacing = line.pageNumber !== currentRowPage || lastRowLineY - line.y > lineHeight * 2.2
+          const gapFromPrev = line.pageNumber === currentRowPage ? lastRowLineY - line.y : Number.POSITIVE_INFINITY
+          const outsideWrapSpacing = line.pageNumber !== currentRowPage || gapFromPrev > lineHeight * 2.2
           const footerMeta = isFooterMetadataLine(line.fullText)
           if (footerMeta || outsideWrapSpacing) {
-            if (!outsideWrapSpacing) {
+            const memoCols = new Set(
+              [
+                header.columns.description,
+                header.columns.ref,
+                header.columns.counterpartyName,
+                header.columns.counterpartyAccount,
+              ].filter((col): col is number => col !== null)
+            )
+            const nonEmptyCols = cells.map((c, idx) => (c.trim() ? idx : -1)).filter((idx) => idx >= 0)
+            const onlyInMemoCols = nonEmptyCols.length > 0 && nonEmptyCols.every((idx) => memoCols.has(idx))
+            if (
+              !outsideWrapSpacing ||
+              (!footerMeta && (extractGvCodes(line.fullText).codes.length > 0 || onlyInMemoCols))
+            ) {
               hasAmbiguousContinuation = true
             }
             deferredPageFooters.push(line.fullText)
@@ -1561,6 +1575,9 @@ export function extractPdfTableGrid(
             currentRowPage = -1
             continuationCount = 0
             continue
+          }
+          if (gapFromPrev > lineHeight * 1.5) {
+            hasAmbiguousContinuation = true
           }
         }
 

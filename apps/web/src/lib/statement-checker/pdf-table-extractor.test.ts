@@ -939,5 +939,25 @@ describe("statement-checker pdf-table-extractor (pure geometry)", () => {
     expect(twoLineFooterRes.grid[2]?.[0]).toBe("16/11/2026")
     expect(twoLineFooterRes.grid[3]).toEqual(["Ngân hàng TMCP Kỹ thương Việt Nam"])
     expect(twoLineFooterRes.grid[4]).toEqual(["191 Bà Triệu, Hà Nội"])
+
+    // 8. Orphan memo line at bottom of page 1 (30pt gap or 18pt gap) before page 2 tx -> ambiguous
+    const bottomMemoSplitPage1: PdfPageText = {
+      pageNumber: 1,
+      width: 595,
+      height: 842,
+      items: [
+        frag("Ngày giao dịch", 40, 540, 75),
+        frag("Diễn giải", 140, 540, 50),
+        frag("Phát sinh có", 340, 540, 65),
+        frag("Số dư", 460, 540, 40),
+        frag("15/11/2026", 40, 500, 55),
+        frag("Ung ho dot 1", 140, 500, 90),
+        frag("500,000", 340, 500, 45),
+        frag("1,500,000", 460, 500, 55),
+        frag("UNG HO GV234567Q", 140, 470, 110),
+      ],
+    }
+    const bottomMemoSplitRes = extractPdfTableGrid([bottomMemoSplitPage1, twoLineFooterPage2])
+    expect(bottomMemoSplitRes.hasAmbiguousContinuation).toBe(true)
   })
 })
