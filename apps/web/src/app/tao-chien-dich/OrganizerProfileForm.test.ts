@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
 /** OrganizerProfileForm MST tax-ID lookup & progressive enhancement tests (DOS/Give#1020). */
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+
 import { act, createElement } from "react"
 import { createRoot, hydrateRoot, type Root } from "react-dom/client"
 import { renderToString } from "react-dom/server"
@@ -539,5 +542,12 @@ describe("OrganizerProfileForm (DOS/Give#1020)", () => {
     expect(html).toContain('name="phone"')
     expect(html).toContain("noscript:hidden")
     expect(html).not.toMatch(/gộp/i)
+  })
+
+  it("does not import zod or the Zod-bearing org-verification module (DOS/Give#1177)", () => {
+    const src = readFileSync(resolve(__dirname, "OrganizerProfileForm.tsx"), "utf8")
+    expect(src).not.toMatch(/from\s+["']zod["']/)
+    expect(src).not.toMatch(/from\s+["']@\/lib\/org-verification["']/)
+    expect(src).toContain('from "@/lib/org-verification-pure"')
   })
 })

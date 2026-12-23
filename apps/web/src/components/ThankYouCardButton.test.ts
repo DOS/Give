@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -6,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { formatVnd } from "@/lib/format"
 import { ANONYMOUS_DONOR_CARD_LABEL, type ThankYouCardInput } from "@/lib/viral-sharing"
 
-import { ThankYouCardButton } from "./ThankYouCardButton"
+import { ThankYouCardButton, ThankYouCardErrorBoundary } from "./ThankYouCardButton"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -58,6 +61,19 @@ function cardFixture(overrides: Partial<ThankYouCardInput> = {}): ThankYouCardIn
   }
 }
 
+async function waitForThankYouDialog(): Promise<Element> {
+  const start = Date.now()
+  while (!document.querySelector('[role="dialog"]')) {
+    if (Date.now() - start > 5000) {
+      throw new Error("Timed out waiting for lazy ThankYouCardModal chunk")
+    }
+    await act(async () => {
+      await new Promise((resolveFn) => setTimeout(resolveFn, 10))
+    })
+  }
+  return document.querySelector('[role="dialog"]')!
+}
+
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   initialHref = window.location.href
@@ -90,7 +106,37 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe("ThankYouCardButton (DOS/Give#313)", () => {
+describe("ThankYouCardButton (DOS/Give#313, lazy modal DOS/Give#1177)", () => {
+  it("lazy-loads ThankYouCardModal via next/dynamic (ssr: false) with .catch() preload guard and zero static canvas/viral imports", () => {
+    const src = readFileSync(resolve(__dirname, "ThankYouCardButton.tsx"), "utf8")
+    expect(src).toContain('from "next/dynamic"')
+    expect(src).toContain("ssr: false")
+    expect(src).toContain('import("./ThankYouCardModal")')
+    expect(src).toContain('import("./ThankYouCardModal").catch(() => {})')
+    expect(src).not.toMatch(/^import\s+\{\s*ThankYouCardModal\b/m)
+    expect(src).not.toContain("@/lib/canvas-cards")
+    expect(src).not.toMatch(/^import\s+\{[^}]*buildThankYouCardModel[^}]*\}/m)
+  })
+
+  it("isolates modal chunk errors in ThankYouCardErrorBoundary with a Vietnamese alert fallback", () => {
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    function ThrowingChild(): null {
+      throw new Error("ChunkLoadError")
+    }
+
+    try {
+      act(() => {
+        root.render(createElement(ThankYouCardErrorBoundary, null, createElement(ThrowingChild)))
+      })
+
+      const alert = container.querySelector('[role="alert"][data-thank-you-card-error]')
+      expect(alert).not.toBeNull()
+      expect(alert?.textContent).toContain("tải lại trang")
+    } finally {
+      consoleErrorSpy.mockRestore()
+    }
+  })
+
   it("shows VND amount clearly by default and completely omits it when the privacy toggle is enabled", async () => {
     const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:thankyou-url")
     const revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
@@ -114,10 +160,9 @@ describe("ThankYouCardButton (DOS/Give#313)", () => {
       trigger.click()
     })
 
+    const dialog = await waitForThankYouDialog()
     // Portaled into document.body (outside container / role="status")
     expect(container.querySelector('[role="dialog"]')).toBeNull()
-    const dialog = document.querySelector('[role="dialog"]')!
-    expect(dialog).not.toBeNull()
     expect(dialog.textContent).toContain("Nguyễn Minh")
     expect(dialog.textContent).toContain("GVABCDEFG")
     expect(dialog.textContent).toContain(formatVnd(250_000))
@@ -150,7 +195,7 @@ describe("ThankYouCardButton (DOS/Give#313)", () => {
     expect(document.body.querySelector("a[download]")).toBeNull()
   })
 
-  it("renders anonymous donor label when isAnonymous is true without leaking donorName", () => {
+  it("renders anonymous donor label when isAnonymous is true without leaking donorName", async () => {
     act(() => {
       root.render(
         createElement(ThankYouCardButton, {
@@ -163,16 +208,16 @@ describe("ThankYouCardButton (DOS/Give#313)", () => {
       container.querySelector<HTMLButtonElement>("button")!.click()
     })
 
+    const dialog = await waitForThankYouDialog()
     // Portaled into document.body (outside container / role="status")
     expect(container.querySelector('[role="dialog"]')).toBeNull()
-    const dialog = document.querySelector('[role="dialog"]')!
     expect(dialog.textContent).toContain(ANONYMOUS_DONOR_CARD_LABEL)
     expect(dialog.textContent).not.toContain("Tên riêng tư")
     expect(drawnText).toContain(ANONYMOUS_DONOR_CARD_LABEL)
     expect(drawnText.join(" ")).not.toContain("Tên riêng tư")
   })
 
-  it("prefers active custom host over a vercel.app preview alias on the thank-you canvas URL (DOS/Give#785)", () => {
+  it("prefers active custom host over a vercel.app preview alias on the thank-you canvas URL (DOS/Give#785)", async () => {
     window.location.href = "https://beta.give.vn/donations/GVABCDEFG"
 
     act(() => {
@@ -187,6 +232,7 @@ describe("ThankYouCardButton (DOS/Give#313)", () => {
       container.querySelector<HTMLButtonElement>("button")!.click()
     })
 
+    await waitForThankYouDialog()
     expect(drawnText).toContain("Sao kê: beta.give.vn/chien-dich/bua-trua-cho-em/sao-ke")
     expect(drawnText.join(" ")).not.toContain("vercel.app")
   })
@@ -212,7 +258,7 @@ describe("ThankYouCardButton (DOS/Give#313)", () => {
       container.querySelector<HTMLButtonElement>("button")!.click()
     })
 
-    const dialog = document.querySelector('[role="dialog"]')!
+    const dialog = await waitForThankYouDialog()
     expect(dialog.querySelectorAll(".btn-primary")).toHaveLength(1)
 
     const shareBtn = dialog.querySelector<HTMLButtonElement>("[data-thank-you-share]")!

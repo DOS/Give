@@ -46,19 +46,20 @@ import { triggerBlobDownload } from "@/lib/client-download"
 import { formatVnd } from "@/lib/format"
 import { buildLocalCheckerAiSummaryInput } from "@/lib/statement-ai-summary"
 import {
-  analyzeSampleBank,
+  analyzeStatementCsv,
   analyzeStatementGrid,
   countStatementRowsByFilter,
   extractAnonymizedPreview,
   extractLocalStatementGrid,
   filterStatementRows,
-  getSampleBankPreset,
+  getSampleBankChipMeta,
+  makeReferenceCode,
   maskStatementDescription,
   MAX_DISPLAY_ROWS,
   MAX_PARSED_ROWS,
   MAX_PDF_PAGES,
   STATEMENT_FILTER_OPTIONS,
-  STATEMENT_SAMPLE_PRESETS,
+  STATEMENT_SAMPLE_CHIPS,
   StatementCheckerError,
   type DetectedBankLayout,
   type DetectionMethod,
@@ -69,7 +70,7 @@ import {
   type StatementCheckerErrorCode,
   type StatementCheckResult,
   type StatementFilter,
-} from "@/lib/statement-checker"
+} from "@/lib/statement-checker/core"
 import {
   buildReconciliationPrintModel,
   buildRedactedStatementCsv,
@@ -80,6 +81,42 @@ import { cn } from "@/lib/utils"
 
 const noSubscribe = () => () => {}
 let initialClientLoadDate: Date | null = null
+
+const DEFAULT_MB_GV_1 = makeReferenceCode("7K2M9Q")
+const DEFAULT_MB_GV_2 = makeReferenceCode("4P8N3R")
+const DEFAULT_MB_GV_3 = makeReferenceCode("9W5T6X")
+const DEFAULT_MB_SAMPLE_CSV = [
+  "NGAN HANG TMCP QUAN DOI - MB BANK (SAO KE MINH HOA)",
+  "So tai khoan: DEMO-93-GIVE-2026,Tu ngay: 01/11/2026,Den ngay: 10/11/2026",
+  "Ngày giao dịch,Số bút toán,Phát sinh nợ,Phát sinh có,Số dư,Nội dung giao dịch,Tài khoản đối ứng",
+  `01/11/2026 08:15,FT2630500001,0,5.000.000,15.000.000,"${DEFAULT_MB_GV_1} NGUYEN MINH ANH UNG HO NUOC SACH BAN MAY",19000000112233`,
+  `02/11/2026 10:42,FT2630600002,0,2.000.000,17.000.000,"${DEFAULT_MB_GV_2} TRAN HOANG NAM SDT 0900000123 UNG HO DU AN",19000000445566`,
+  `04/11/2026 14:20,FT2630800003,0,1.500.000,18.500.000,"GV-DEMO-204 LE THI THU HA CCCD 001200005678 CHUC THANH CONG",19000000778899`,
+  `05/11/2026 19:05,FT2630900004,0,3.000.000,21.500.000,"UNG HO NUOC SACH VUNG CAO BAN MAY",19000000223344`,
+  `07/11/2026 09:30,FT2631100005,0,10.000.000,31.500.000,"${DEFAULT_MB_GV_3} TAP THE KY THUAT DONG GOP MOC 1",19000000556677`,
+  `08/11/2026 15:10,FT2631200006,12.000.000,0,19.500.000,"CHI VAT TU ONG DAN HDPE MOC 1 HOA DON CT-DEMO-01",19000000889900`,
+  `10/11/2026 11:00,FT2631400007,0,500.000,20.000.000,"GV-DEMO-208 DO KHANH LINH UNG HO AN DANH",19000000334455`,
+].join("\n")
+
+function buildDefaultMbSampleResult(): StatementCheckResult {
+  const mbMeta = getSampleBankChipMeta("mb")
+  return analyzeStatementCsv(DEFAULT_MB_SAMPLE_CSV, {
+    sourceKind: "sample",
+    sourceLabel: `Sao kê mẫu ${mbMeta.bankName} (${mbMeta.accountLabel})`,
+    fileName: null,
+  })
+}
+
+let cachedSamplesModule: typeof import("@/lib/statement-checker/samples") | null = null
+
+function preloadSampleBankPresets(): void {
+  if (typeof window === "undefined" || cachedSamplesModule) return
+  void import("@/lib/statement-checker/samples")
+    .then((mod) => {
+      cachedSamplesModule = mod
+    })
+    .catch(() => {})
+}
 
 function getInitialClientDateSnapshot(): Date {
   if (!initialClientLoadDate) {
@@ -443,7 +480,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   const [activeSampleId, setActiveSampleId] = useState<SampleBankId>("mb")
   const [activeReconciliation, setActiveReconciliation] = useState<ActiveReconciliationState>(() => ({
     resultId: 0,
-    result: analyzeSampleBank("mb"),
+    result: buildDefaultMbSampleResult(),
     fileSha256: null,
     localFileKind: null,
   }))
@@ -530,7 +567,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   const zeroMemoHintId = `infotip-${safeUidToken}-zero-memo-hint`
   const printHeadingId = `${uid}-print-report-heading`
 
-  const activePreset = getSampleBankPreset(activeSampleId)
+  const activePreset = getSampleBankChipMeta(activeSampleId)
   const hasBalanceColumn = result.layout.columns.balance !== null
   const balanceMeta = balanceBadgeMeta(result)
   const detectionMethod = resolveDetectionMethod(result.layout)
@@ -558,12 +595,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
     setCopyShaStatus("idle")
   }
 
-  function selectSampleBank(bankId: SampleBankId) {
-    recordGaPublicEvent("statement_checker_sample", { bank_code: bankId.trim().toUpperCase() })
-    requestSeqRef.current += 1
-    abortActiveRun()
-    clearCopyShaFeedback()
-    const next = analyzeSampleBank(bankId)
+  function applySampleResult(bankId: SampleBankId, next: StatementCheckResult) {
     const nextResultId = ++resultIdRef.current
     setActiveSampleId(bankId)
     setActiveReconciliation({
@@ -589,6 +621,62 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
     setAnnouncement(
       `Đã nạp sao kê mẫu ${next.layout.bankName}: ${next.summary.totalRows} giao dịch, ${next.summary.matchedGvCount} khớp mã GV.`
     )
+  }
+
+  function selectSampleBank(bankId: SampleBankId) {
+    recordGaPublicEvent("statement_checker_sample", { bank_code: bankId.trim().toUpperCase() })
+    const seq = ++requestSeqRef.current
+    abortActiveRun()
+    clearCopyShaFeedback()
+
+    if (bankId === "mb") {
+      setIsParsing(false)
+      applySampleResult("mb", buildDefaultMbSampleResult())
+      return
+    }
+
+    if (cachedSamplesModule) {
+      setIsParsing(false)
+      const preset = cachedSamplesModule.getSampleBankPreset(bankId)
+      const next = analyzeStatementCsv(preset.csv, {
+        sourceKind: "sample",
+        sourceLabel: `Sao kê mẫu ${preset.bankName} (${preset.accountLabel})`,
+        fileName: null,
+      })
+      applySampleResult(bankId, next)
+      return
+    }
+
+    setErrorState(null)
+    setIsReadingPdf(false)
+    setPdfProgress(null)
+    setPendingSource(null)
+    setIsAiMapping(false)
+    setAiErrorMessage(null)
+    setIsParsing(true)
+    void import("@/lib/statement-checker/samples")
+      .then((mod) => {
+        cachedSamplesModule = mod
+        if (unmountedRef.current || requestSeqRef.current !== seq) return
+        const preset = mod.getSampleBankPreset(bankId)
+        const next = analyzeStatementCsv(preset.csv, {
+          sourceKind: "sample",
+          sourceLabel: `Sao kê mẫu ${preset.bankName} (${preset.accountLabel})`,
+          fileName: null,
+        })
+        applySampleResult(bankId, next)
+      })
+      .catch(() => {
+        if (unmountedRef.current || requestSeqRef.current !== seq) return
+        const message = "Không thể tải bộ sao kê mẫu lúc này — hãy tải lại trang hoặc chọn tệp từ máy của bạn."
+        setErrorState({ code: null, message })
+        setAnnouncement(message)
+      })
+      .finally(() => {
+        if (!unmountedRef.current && requestSeqRef.current === seq) {
+          setIsParsing(false)
+        }
+      })
   }
 
   function handleCancelLocalRead() {
@@ -1190,7 +1278,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
 
           <ScrollRow ringRoom fadeClassName="" wrapClassName="-my-1" className="gap-2 py-1">
             <div role="group" aria-labelledby={sampleGroupId} className="flex items-center gap-2">
-              {STATEMENT_SAMPLE_PRESETS.map((preset) => {
+              {STATEMENT_SAMPLE_CHIPS.map((preset) => {
                 const isSelected = result.sourceKind === "sample" && activeSampleId === preset.id
                 return (
                   <button
@@ -1198,6 +1286,8 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
                     type="button"
                     aria-pressed={isSelected}
                     data-sample-bank={preset.id}
+                    onMouseEnter={preloadSampleBankPresets}
+                    onFocus={preloadSampleBankPresets}
                     onClick={() => selectSampleBank(preset.id)}
                     className={cn(
                       "inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded px-3 py-2 text-sm whitespace-nowrap transition-colors duration-150 motion-reduce:transition-none",

@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
-import { z } from "zod"
 
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
@@ -14,12 +13,12 @@ import type { ActionResult } from "@/lib/errors"
 import {
   compareOrgLegalName,
   normalizeVietnameseTaxCode,
-  OrgLegalNameComparisonSchema,
-  TaxLookupSnapshotSchema,
+  ORG_LEGAL_NAME_MATCH_LEVELS,
+  VIETNAMESE_TAX_CODE_RE,
   type OrgLegalNameComparison,
   type OrgLegalNameMatchLevel,
   type TaxLookupSnapshot,
-} from "@/lib/org-verification"
+} from "@/lib/org-verification-pure"
 
 const LEGAL_NAME_MAX_LENGTH = 120
 const DISPLAY_NAME_MAX_LENGTH = 80
@@ -28,22 +27,129 @@ const FAIL_OPEN_NOTICE_VI = "Không chặn việc tạo hồ sơ — bạn vẫn
 const INVALID_MST_ERROR_VI =
   "Mã số thuế chưa đúng định dạng. Vui lòng nhập 10 chữ số (hoặc viết liền 13 chữ số cho chi nhánh)."
 
-const TaxLookupClientResponseSchema = z.discriminatedUnion("ok", [
-  z.object({
-    ok: z.literal(true),
-    status: z.enum(["found", "not_found", "timeout", "rate_limited", "unavailable"]),
-    taxId: z.string(),
-    snapshot: TaxLookupSnapshotSchema.nullable(),
-    nameComparison: OrgLegalNameComparisonSchema.nullable().optional(),
-    messageVi: z.string(),
-  }),
-  z.object({
-    ok: z.literal(false),
-    status: z.string(),
-    messageVi: z.string(),
-    retryAfterSeconds: z.number().optional(),
-  }),
-])
+const TAX_LOOKUP_OK_STATUSES = new Set(["found", "not_found", "timeout", "rate_limited", "unavailable"] as const)
+const MATCH_LEVEL_SET = new Set<string>(ORG_LEGAL_NAME_MATCH_LEVELS)
+
+type TaxLookupOkStatus = "found" | "not_found" | "timeout" | "rate_limited" | "unavailable"
+
+type TaxLookupClientResponse =
+  | {
+      ok: true
+      status: TaxLookupOkStatus
+      taxId: string
+      snapshot: TaxLookupSnapshot | null
+      nameComparison?: OrgLegalNameComparison | null
+      messageVi: string
+    }
+  | {
+      ok: false
+      status: string
+      messageVi: string
+      retryAfterSeconds?: number
+    }
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function isBoundedString(value: unknown, min: number, max: number): value is string {
+  return typeof value === "string" && value.length >= min && value.length <= max
+}
+
+function isNullableBoundedString(value: unknown, max: number): value is string | null {
+  return value === null || (typeof value === "string" && value.length <= max)
+}
+
+function parseOrgLegalNameComparison(value: unknown): OrgLegalNameComparison | null {
+  if (!isPlainRecord(value)) return null
+  if (typeof value.matchLevel !== "string" || !MATCH_LEVEL_SET.has(value.matchLevel)) return null
+  if (!isBoundedString(value.detailVi, 1, 400)) return null
+  return {
+    matchLevel: value.matchLevel as OrgLegalNameMatchLevel,
+    detailVi: value.detailVi,
+  }
+}
+
+function parseTaxLookupSnapshot(value: unknown): TaxLookupSnapshot | null {
+  if (!isPlainRecord(value)) return null
+  if (typeof value.taxCode !== "string" || !VIETNAMESE_TAX_CODE_RE.test(value.taxCode)) return null
+  if (!isBoundedString(value.officialName, 1, 300)) return null
+  if (!isNullableBoundedString(value.internationalName, 300)) return null
+  if (!isNullableBoundedString(value.shortName, 160)) return null
+  if (!isNullableBoundedString(value.address, 500)) return null
+  if (!isNullableBoundedString(value.taxStatus, 200)) return null
+  if (value.provider !== "vietqr_business") return null
+  if (!isBoundedString(value.fetchedAtIso, 1, 64)) return null
+
+  let legalNameComparison: OrgLegalNameComparison | undefined
+  if (value.legalNameComparison !== undefined) {
+    const parsed = parseOrgLegalNameComparison(value.legalNameComparison)
+    if (!parsed) return null
+    legalNameComparison = parsed
+  }
+
+  let bankAccountHolderComparison: OrgLegalNameComparison | undefined
+  if (value.bankAccountHolderComparison !== undefined) {
+    const parsed = parseOrgLegalNameComparison(value.bankAccountHolderComparison)
+    if (!parsed) return null
+    bankAccountHolderComparison = parsed
+  }
+
+  return {
+    taxCode: value.taxCode,
+    officialName: value.officialName,
+    internationalName: value.internationalName,
+    shortName: value.shortName,
+    address: value.address,
+    taxStatus: value.taxStatus,
+    provider: "vietqr_business",
+    fetchedAtIso: value.fetchedAtIso,
+    ...(legalNameComparison ? { legalNameComparison } : {}),
+    ...(bankAccountHolderComparison ? { bankAccountHolderComparison } : {}),
+  }
+}
+
+function parseTaxLookupClientResponse(raw: unknown): TaxLookupClientResponse | null {
+  if (!isPlainRecord(raw) || typeof raw.ok !== "boolean") return null
+  if (raw.ok) {
+    if (typeof raw.status !== "string" || !TAX_LOOKUP_OK_STATUSES.has(raw.status as TaxLookupOkStatus)) return null
+    if (typeof raw.taxId !== "string" || typeof raw.messageVi !== "string") return null
+    const snapshot = raw.snapshot === null ? null : parseTaxLookupSnapshot(raw.snapshot)
+    if (raw.snapshot !== null && !snapshot) return null
+    let nameComparison: OrgLegalNameComparison | null | undefined
+    if (raw.nameComparison !== undefined) {
+      if (raw.nameComparison === null) {
+        nameComparison = null
+      } else {
+        const parsedComparison = parseOrgLegalNameComparison(raw.nameComparison)
+        if (!parsedComparison) return null
+        nameComparison = parsedComparison
+      }
+    }
+    return {
+      ok: true,
+      status: raw.status as TaxLookupOkStatus,
+      taxId: raw.taxId,
+      snapshot,
+      ...(nameComparison !== undefined ? { nameComparison } : {}),
+      messageVi: raw.messageVi,
+    }
+  }
+
+  if (typeof raw.status !== "string" || typeof raw.messageVi !== "string") return null
+  if (
+    raw.retryAfterSeconds !== undefined &&
+    (typeof raw.retryAfterSeconds !== "number" || !Number.isFinite(raw.retryAfterSeconds))
+  ) {
+    return null
+  }
+  return {
+    ok: false,
+    status: raw.status,
+    messageVi: raw.messageVi,
+    ...(raw.retryAfterSeconds !== undefined ? { retryAfterSeconds: raw.retryAfterSeconds } : {}),
+  }
+}
 
 type LookupViewState =
   | { status: "idle" }
@@ -230,8 +336,8 @@ export function OrganizerProfileForm({
 
       if (seq !== requestSeqRef.current || controller.signal.aborted) return
 
-      const parsed = TaxLookupClientResponseSchema.safeParse(rawJson)
-      if (!parsed.success) {
+      const data = parseTaxLookupClientResponse(rawJson)
+      if (!data) {
         setLookupState({
           status: "notice",
           tone: response.status === 401 ? "danger" : "warning",
@@ -242,8 +348,6 @@ export function OrganizerProfileForm({
         })
         return
       }
-
-      const data = parsed.data
       if (!data.ok) {
         if (data.status === "invalid_tax_id") {
           setTaxInputError(data.messageVi)

@@ -12,6 +12,24 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v83 (2026-12-23)
+
+Changes on `dev` since Give v82 (`8ad21532`), promoted to Production via
+`PR #1171` (`3d6e03da6f2f18943ef2c95d21920196c750615d`, `dev` `47e1c9eb`, Vercel
+`dpl_38VQk6KLeBejNjMubodpy1WpyVh1`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v82 `dpl_6DDhXECeHTgsAkSeeN932qVzuFKh` /
+`bb438d14`) — pure app-layer & docs release delivering **client JS bundle diet
+Wave 1 (`-59.9%` raw / `-61.9%` gzip live on `/trai-nghiem/nuoc-sach-ban-may`)
+plus v82 polish & docs sync**, `0` new database migrations, `0` new required
+environment variables, `$0` Vercel AI Gateway spend, `7,461/7,461` Vitest tests
+across `629` files:
+
+- Give v83A — Split sample datasets out of client JS + v82 polish & docs sync
+  (`#1168` / `#1170`, `47e1c9eb`): keeps static demo campaign payloads on the
+  server (`-59.9%` raw / `-61.9%` gzip live on `/trai-nghiem/nuoc-sach-ban-may`),
+  applies post-v82 polish, and syncs `CHANGELOG.md` and
+  `docs/Platform-Roadmap.md` to Give v82 LIVE.
+
 ### Give v82 (2026-12-22)
 
 Changes on `dev` since Give v81 (`5d09aa0d`), promoted to Production via
