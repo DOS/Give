@@ -20,6 +20,58 @@ export const DEFAULT_AVG_DONOR_GIFT_VND: DonorAvgGiftPreset = 200_000
 export const SPONSOR_SIMULATOR_ZERO_CUSTODY_DISCLAIMER =
   "Give.vn không thu hộ hay giữ tiền tài trợ. Khoản đối ứng chỉ được ghi nhận là tiền thực nhận sau khi doanh nghiệp chuyển trực tiếp vào tài khoản chiến dịch và đối soát khớp trên sao kê ngân hàng."
 
+export const VIETNAM_STANDARD_CIT_RATE_PERCENT = 20
+
+export const CIT_TAX_DEDUCTION_LEGAL_BASIS = "Thông tư 96/2015/TT-BTC & Luật Thuế TNDN"
+
+export const CIT_TAX_DEDUCTION_ADVISORY_NOTE =
+  "Ước tính minh họa theo thuế suất phổ thông 20% tại Thông tư 96/2015/TT-BTC và Luật Thuế TNDN đối với khoản tài trợ đủ điều kiện cho giáo dục, y tế, khắc phục hậu quả thiên tai hoặc làm nhà cho người nghèo kèm bộ hồ sơ đối chiếu Nghị định 93/2021 và chứng từ chuyển khoản ngân hàng. Đây chỉ là số liệu tham khảo, không phải tư vấn thuế có giá trị pháp lý ràng buộc — doanh nghiệp cần đối chiếu với bộ phận kế toán hoặc đơn vị tư vấn thuế độc lập."
+
+export interface CitTaxBenefitEstimate {
+  readonly sponsorshipVnd: bigint
+  readonly citRatePercent: number
+  readonly estimatedTaxSavingsVnd: bigint
+  readonly netAfterTaxCostVnd: bigint
+}
+
+function toNonNegativeBigInt(value: bigint | number | string): bigint {
+  if (typeof value === "bigint") return value > 0n ? value : 0n
+  if (typeof value === "number") {
+    if (!Number.isFinite(value) || value <= 0) return 0n
+    return BigInt(Math.trunc(value))
+  }
+  const trimmed = value.trim()
+  if (!/^\d+$/.test(trimmed)) return 0n
+  return BigInt(trimmed)
+}
+
+/**
+ * Estimates the illustrative Vietnamese Corporate Income Tax (CIT / Thuế TNDN)
+ * deduction benefit and net after-tax CSR cost using exact `BigInt` VND math
+ * under Thông tư 96/2015/TT-BTC (default 20% standard CIT rate).
+ *
+ * Uses conservative integer floor division so estimated tax savings are never
+ * overstated and `estimatedTaxSavingsVnd + netAfterTaxCostVnd === sponsorshipVnd`
+ * always holds to the exact đồng.
+ */
+export function estimateCitTaxBenefit(
+  sponsorshipVnd: bigint | number | string,
+  citRatePercent: number = VIETNAM_STANDARD_CIT_RATE_PERCENT
+): CitTaxBenefitEstimate {
+  const safeSponsorship = toNonNegativeBigInt(sponsorshipVnd)
+  const safeRate = Number.isFinite(citRatePercent) ? Math.min(100, Math.max(0, Math.trunc(citRatePercent))) : 0
+
+  const estimatedTaxSavingsVnd = (safeSponsorship * BigInt(safeRate)) / 100n
+  const netAfterTaxCostVnd = safeSponsorship - estimatedTaxSavingsVnd
+
+  return {
+    sponsorshipVnd: safeSponsorship,
+    citRatePercent: safeRate,
+    estimatedTaxSavingsVnd,
+    netAfterTaxCostVnd,
+  }
+}
+
 export interface CorporateMatchSimulation {
   sponsorCapVnd: number
   communityRaisedVnd: number
