@@ -12,6 +12,7 @@ import { formatVnd } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { MIN_GOAL } from "@/lib/validation"
 
+import { DraftCampaignCardPreview } from "./DraftCampaignCardPreview"
 import {
   buildLaunchLoginHref,
   buildLaunchReturnPath,
@@ -159,188 +160,207 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
         </p>
       </div>
 
-      <form action="/auth/login" method="get" onSubmit={handleSubmit} className="space-y-6" noValidate>
-        <input type="hidden" name="return_path" value={returnPath} />
-        <fieldset aria-describedby="public_campaign_kind_hint">
-          <legend className="sr-only">Loại chiến dịch</legend>
-          <div className="mb-2 flex items-center gap-2">
-            <span aria-hidden="true" className="text-sm font-medium text-fg">
-              Loại chiến dịch
-            </span>
-            <InfoTip
-              id="public_campaign_kind_hint"
-              label="Giải thích sự khác biệt giữa Từ thiện và Dự án sáng tạo"
-              variant="help"
-            >
-              Từ thiện nhận ủng hộ linh hoạt, không cần đạt đủ mục tiêu; Dự án sáng tạo chỉ thu tiền khi đạt đủ 100% mục
-              tiêu.
-            </InfoTip>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2 [&>*]:min-w-0">
-            <label className={TYPE_CHOICE}>
-              <input
-                type="radio"
-                name="kind"
-                value="charity"
-                checked={isCharity}
-                onChange={() => setKindOverride("charity")}
-                className="mt-1 size-5 shrink-0 accent-primary"
-              />
-              <span className="min-w-0">
-                <span className="flex items-center gap-2 font-semibold text-fg">
-                  <HeartIcon className="shrink-0 text-primary" />
-                  Từ thiện
-                </span>
-                <span className="mt-1 block text-sm text-fg">Nhận ủng hộ linh hoạt, không cần đạt đủ mục tiêu.</span>
+      <div className="grid gap-8 lg:grid-cols-12 lg:items-start lg:gap-6 [&>*]:min-w-0">
+        <form
+          action="/auth/login"
+          method="get"
+          onSubmit={handleSubmit}
+          className="max-w-160 space-y-6 lg:col-span-8"
+          noValidate
+        >
+          <input type="hidden" name="return_path" value={returnPath} />
+          <fieldset aria-describedby="public_campaign_kind_hint">
+            <legend className="sr-only">Loại chiến dịch</legend>
+            <div className="mb-2 flex items-center gap-2">
+              <span aria-hidden="true" className="text-sm font-medium text-fg">
+                Loại chiến dịch
               </span>
-            </label>
+              <InfoTip
+                id="public_campaign_kind_hint"
+                label="Giải thích sự khác biệt giữa Từ thiện và Dự án sáng tạo"
+                variant="help"
+              >
+                Từ thiện nhận ủng hộ linh hoạt, không cần đạt đủ mục tiêu; Dự án sáng tạo chỉ thu tiền khi đạt đủ 100%
+                mục tiêu.
+              </InfoTip>
+            </div>
 
-            <label className={TYPE_CHOICE}>
-              <input
-                type="radio"
-                name="kind"
-                value="creative"
-                checked={!isCharity}
-                onChange={() => setKindOverride("creative")}
-                className="mt-1 size-5 shrink-0 accent-primary"
-              />
-              <span className="min-w-0">
-                <span className="flex items-center gap-2 font-semibold text-fg">
-                  <SparkIcon className="shrink-0 text-accent" />
-                  Dự án sáng tạo
+            <div className="grid gap-3 sm:grid-cols-2 [&>*]:min-w-0">
+              <label className={TYPE_CHOICE}>
+                <input
+                  type="radio"
+                  name="kind"
+                  value="charity"
+                  checked={isCharity}
+                  onChange={() => setKindOverride("charity")}
+                  className="mt-1 size-5 shrink-0 accent-primary"
+                />
+                <span className="min-w-0">
+                  <span className="flex items-center gap-2 font-semibold text-fg">
+                    <HeartIcon className="shrink-0 text-primary" />
+                    Từ thiện
+                  </span>
+                  <span className="mt-1 block text-sm text-fg">Nhận ủng hộ linh hoạt, không cần đạt đủ mục tiêu.</span>
                 </span>
-                <span className="mt-1 block text-sm text-fg">
-                  Có gói quà tri ân; người ủng hộ chỉ chuyển tiền khi dự án đạt 100% mục tiêu.
+              </label>
+
+              <label className={TYPE_CHOICE}>
+                <input
+                  type="radio"
+                  name="kind"
+                  value="creative"
+                  checked={!isCharity}
+                  onChange={() => setKindOverride("creative")}
+                  className="mt-1 size-5 shrink-0 accent-primary"
+                />
+                <span className="min-w-0">
+                  <span className="flex items-center gap-2 font-semibold text-fg">
+                    <SparkIcon className="shrink-0 text-accent" />
+                    Dự án sáng tạo
+                  </span>
+                  <span className="mt-1 block text-sm text-fg">
+                    Có gói quà tri ân; người ủng hộ chỉ chuyển tiền khi dự án đạt 100% mục tiêu.
+                  </span>
                 </span>
-              </span>
-            </label>
-          </div>
-        </fieldset>
+              </label>
+            </div>
+          </fieldset>
 
-        <Field htmlFor="preview_title" label="Tiêu đề dự kiến">
-          <input
-            id="preview_title"
-            type="text"
-            className="field"
-            maxLength={MAX_LAUNCH_DRAFT_TITLE_LENGTH}
-            value={title}
-            onChange={(event) => setTitleOverride(event.target.value)}
-            placeholder={
-              isCharity
-                ? "Ví dụ: Nước sạch đầu nguồn cho 42 hộ dân vùng cao"
-                : "Ví dụ: Kỳ Sử Đại Việt — Boardgame lịch sử tương tác"
-            }
-          />
-          <p className="hint">Bạn có thể chỉnh sửa lại tiêu đề, bổ sung câu chuyện và ảnh bìa ở bước tiếp theo.</p>
-        </Field>
-
-        <Field htmlFor="preview_goal" label="Mục tiêu dự kiến (₫)">
-          <input
-            id="preview_goal"
-            name="goal"
-            type="text"
-            inputMode="numeric"
-            autoComplete="off"
-            aria-invalid={isBelowMinGoal || undefined}
-            aria-describedby="preview_goal_live"
-            className="field tabular-nums"
-            value={goalInput}
-            onChange={(event) => {
-              const raw = event.target.value
-              if (raw.trim() === "") {
-                setGoalOverride("")
-                return
+          <Field htmlFor="preview_title" label="Tiêu đề dự kiến">
+            <input
+              id="preview_title"
+              type="text"
+              className="field"
+              maxLength={MAX_LAUNCH_DRAFT_TITLE_LENGTH}
+              value={title}
+              onChange={(event) => setTitleOverride(event.target.value)}
+              placeholder={
+                isCharity
+                  ? "Ví dụ: Nước sạch đầu nguồn cho 42 hộ dân vùng cao"
+                  : "Ví dụ: Kỳ Sử Đại Việt — Boardgame lịch sử tương tác"
               }
-              const parsed = parseGoalTypingDigits(raw)
-              setGoalOverride(parsed !== null ? formatTemplateGoal(parsed) : "")
-            }}
-            onBlur={() => setGoalBlurred(true)}
-            placeholder={isCharity ? "50.000.000" : "80.000.000"}
-          />
+            />
+            <p className="hint">Bạn có thể chỉnh sửa lại tiêu đề, bổ sung câu chuyện và ảnh bìa ở bước tiếp theo.</p>
+          </Field>
 
-          <div role="group" aria-label="Mức mục tiêu tham khảo" className="mt-2 flex flex-wrap gap-2">
-            {PUBLIC_LAUNCH_GOAL_PRESETS.map((preset) => {
-              const active = goalVnd === preset
-              return (
-                <button
-                  key={preset}
-                  type="button"
-                  aria-pressed={active}
-                  data-launch-goal-preset={preset}
-                  onClick={() => {
-                    setGoalOverride(formatTemplateGoal(preset))
-                    setGoalBlurred(false)
-                  }}
-                  className={cn(
-                    "min-h-11 cursor-pointer rounded px-3 py-2 text-sm font-semibold tabular-nums transition-colors duration-150 motion-reduce:transition-none",
-                    "outline-none focus:outline-none",
-                    "focus-visible:outline-solid",
-                    "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-                    active ? "bg-primary-soft text-primary" : "bg-surface text-fg hover:bg-border"
-                  )}
-                >
-                  {formatVnd(preset)}
-                </button>
-              )
-            })}
-          </div>
+          <Field htmlFor="preview_goal" label="Mục tiêu dự kiến (₫)">
+            <input
+              id="preview_goal"
+              name="goal"
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              aria-invalid={isBelowMinGoal || undefined}
+              aria-describedby="preview_goal_live"
+              className="field tabular-nums"
+              value={goalInput}
+              onChange={(event) => {
+                const raw = event.target.value
+                if (raw.trim() === "") {
+                  setGoalOverride("")
+                  return
+                }
+                const parsed = parseGoalTypingDigits(raw)
+                setGoalOverride(parsed !== null ? formatTemplateGoal(parsed) : "")
+              }}
+              onBlur={() => setGoalBlurred(true)}
+              placeholder={isCharity ? "50.000.000" : "80.000.000"}
+            />
+
+            <div role="group" aria-label="Mức mục tiêu tham khảo" className="mt-2 flex flex-wrap gap-2">
+              {PUBLIC_LAUNCH_GOAL_PRESETS.map((preset) => {
+                const active = goalVnd === preset
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    aria-pressed={active}
+                    data-launch-goal-preset={preset}
+                    onClick={() => {
+                      setGoalOverride(formatTemplateGoal(preset))
+                      setGoalBlurred(false)
+                    }}
+                    className={cn(
+                      "min-h-11 cursor-pointer rounded px-3 py-2 text-sm font-semibold tabular-nums transition-colors duration-150 motion-reduce:transition-none",
+                      "outline-none focus:outline-none",
+                      "focus-visible:outline-solid",
+                      "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                      active ? "bg-primary-soft text-primary" : "bg-surface text-fg hover:bg-border"
+                    )}
+                  >
+                    {formatVnd(preset)}
+                  </button>
+                )
+              })}
+            </div>
+
+            <p
+              id="preview_goal_live"
+              aria-live="polite"
+              data-preview-goal-formatted
+              className={cn("mt-2 text-sm tabular-nums", isBelowMinGoal ? "text-danger" : "text-muted")}
+            >
+              {isBelowMinGoal
+                ? "Mục tiêu tối thiểu khi tạo bản nháp là 10.000 ₫."
+                : goalVnd !== null
+                  ? `Mục tiêu dự kiến: ${formatVnd(goalVnd)} · ${
+                      isCharity
+                        ? "Giải ngân linh hoạt theo từng mốc công trình."
+                        : "Chỉ thu tiền người đồng hành khi đạt 100% mục tiêu."
+                    }`
+                  : "Nhập số tiền từ 10.000 ₫ hoặc chọn nhanh một mức tham khảo."}
+            </p>
+          </Field>
 
           <p
-            id="preview_goal_live"
-            aria-live="polite"
-            data-preview-goal-formatted
-            className={cn("mt-2 text-sm tabular-nums", isBelowMinGoal ? "text-danger" : "text-muted")}
+            data-launch-trust-note
+            className="flex items-start gap-2.5 rounded-md bg-surface px-4 py-3 text-sm text-fg"
           >
-            {isBelowMinGoal
-              ? "Mục tiêu tối thiểu khi tạo bản nháp là 10.000 ₫."
-              : goalVnd !== null
-                ? `Mục tiêu dự kiến: ${formatVnd(goalVnd)} · ${
-                    isCharity
-                      ? "Giải ngân linh hoạt theo từng mốc công trình."
-                      : "Chỉ thu tiền người đồng hành khi đạt 100% mục tiêu."
-                  }`
-                : "Nhập số tiền từ 10.000 ₫ hoặc chọn nhanh một mức tham khảo."}
+            <ShieldIcon width={16} height={16} className="mt-0.5 shrink-0 text-primary" />
+            <span>
+              0% phí nền tảng · Tiền ủng hộ đi thẳng vào tài khoản ngân hàng đứng tên bạn qua VietQR; Give không giữ
+              tiền.
+            </span>
           </p>
-        </Field>
 
-        <p data-launch-trust-note className="flex items-start gap-2.5 rounded-md bg-surface px-4 py-3 text-sm text-fg">
-          <ShieldIcon width={16} height={16} className="mt-0.5 shrink-0 text-primary" />
-          <span>
-            0% phí nền tảng · Tiền ủng hộ đi thẳng vào tài khoản ngân hàng đứng tên bạn qua VietQR; Give không giữ tiền.
-          </span>
-        </p>
+          <div className="space-y-3 pt-2">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
+              <a
+                href={loginHref}
+                onClick={persistDraftToSession}
+                data-launch-login-cta
+                className={buttonClass({ variant: "primary", size: "lg", className: "max-sm:w-full" })}
+              >
+                Tiếp tục đăng nhập để tạo chiến dịch
+              </a>
+              <Link href="/trai-nghiem" className="inline-flex min-h-11 items-center justify-center link">
+                Xem thử dự án mẫu 60 giây
+              </Link>
+            </div>
+            <div className="flex items-start gap-1.5 text-sm text-muted">
+              <p className="max-w-[68ch]">
+                Bạn sẽ đăng nhập và quay lại đúng bản nháp này để hoàn tất hồ sơ người tổ chức.
+              </p>
+              <InfoTip
+                id="public_launch_next_steps_info"
+                variant="info"
+                label="Giải thích trạng thái bản nháp riêng tư sau khi đăng nhập"
+                className="mt-0.5 shrink-0"
+              >
+                Chiến dịch mới luôn bắt đầu ở chế độ bản nháp riêng tư (chưa công khai) để bạn bổ sung câu chuyện và gắn
+                tài khoản nhận tiền trước khi gửi duyệt.
+              </InfoTip>
+            </div>
+          </div>
+        </form>
 
-        <div className="space-y-3 pt-2">
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
-            <a
-              href={loginHref}
-              onClick={persistDraftToSession}
-              data-launch-login-cta
-              className={buttonClass({ variant: "primary", size: "lg", className: "max-sm:w-full" })}
-            >
-              Tiếp tục đăng nhập để tạo chiến dịch
-            </a>
-            <Link href="/trai-nghiem" className="inline-flex min-h-11 items-center justify-center link">
-              Xem thử dự án mẫu 60 giây
-            </Link>
-          </div>
-          <div className="flex items-start gap-1.5 text-sm text-muted">
-            <p className="max-w-[68ch]">
-              Bạn sẽ đăng nhập và quay lại đúng bản nháp này để hoàn tất hồ sơ người tổ chức.
-            </p>
-            <InfoTip
-              id="public_launch_next_steps_info"
-              variant="info"
-              label="Giải thích trạng thái bản nháp riêng tư sau khi đăng nhập"
-              className="mt-0.5 shrink-0"
-            >
-              Chiến dịch mới luôn bắt đầu ở chế độ bản nháp riêng tư (chưa công khai) để bạn bổ sung câu chuyện và gắn
-              tài khoản nhận tiền trước khi gửi duyệt.
-            </InfoTip>
-          </div>
-        </div>
-      </form>
+        <DraftCampaignCardPreview
+          type={isCharity ? "give" : "back"}
+          title={title}
+          goalVnd={goalVnd}
+          className="lg:sticky lg:top-24 lg:col-span-4"
+        />
+      </div>
     </section>
   )
 }

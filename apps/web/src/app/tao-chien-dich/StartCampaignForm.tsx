@@ -21,6 +21,7 @@ import { formatVnd } from "@/lib/format"
 import { MIN_GOAL } from "@/lib/validation"
 import { MAX_VND_AMOUNT } from "@/lib/vnd-amount"
 
+import { DraftCampaignCardPreview, draftCategoryLabelFromSlug } from "./DraftCampaignCardPreview"
 import {
   clearLaunchDraftSession,
   getBrowserSearchSnapshot,
@@ -68,10 +69,16 @@ function isNextRedirectError(error: unknown): boolean {
 export function StartCampaignForm({
   action,
   initialDraft,
+  organizerName = null,
+  organizerVerified = false,
 }: {
   action: (state: ActionResult, formData: FormData) => Promise<ActionResult>
   /** Optional sanitized Step 1 draft choices preserved across sign-in. */
   initialDraft?: StartCampaignInitialDraft
+  /** Optional organizer display name shown in the live campaign card preview. */
+  organizerName?: string | null
+  /** Whether the organizer's verification badge is verified for the live preview. */
+  organizerVerified?: boolean
 }) {
   const initialType: CampaignType = initialDraft?.campaignType === "back" ? "back" : "give"
   const initialTitle = sanitizeLaunchDraftTitle(initialDraft?.title)
@@ -110,6 +117,8 @@ export function StartCampaignForm({
   )
 
   const [selectedId, setSelectedId] = useState<CampaignTemplateId>("blank")
+  const [previewType, setPreviewType] = useState<CampaignType>(initialType)
+  const [previewTitle, setPreviewTitle] = useState<string>(initialTitle)
   const [goalOverride, setGoalOverride] = useState<{ amount: number | null; syncKey: number } | null>(null)
   const effectiveGoalVnd: number | null = goalOverride ? goalOverride.amount : hydratedDraft.goalVnd
   const goalSyncKey: number = goalOverride?.syncKey ?? 0
@@ -119,6 +128,21 @@ export function StartCampaignForm({
   const backRadioRef = useRef<HTMLInputElement>(null)
   const titleInputRef = useRef<HTMLInputElement>(null)
   const appliedHydrationRef = useRef(false)
+
+  useEffect(() => {
+    if (!isHydrated) return
+    const titleEl = titleInputRef.current
+    if (titleEl && titleEl.value !== initialTitle) {
+      setPreviewTitle(titleEl.value)
+    }
+    const backEl = backRadioRef.current
+    if (backEl) {
+      const domCheckedType: CampaignType = backEl.checked ? "back" : "give"
+      if (domCheckedType !== initialType) {
+        setPreviewType(domCheckedType)
+      }
+    }
+  }, [initialTitle, initialType, isHydrated])
 
   useEffect(() => {
     if (!isHydrated || appliedHydrationRef.current) return
@@ -131,6 +155,7 @@ export function StartCampaignForm({
     if (titleEl && titleEl.value === initialTitle && hydratedDraft.title) {
       titleEl.value = hydratedDraft.title
       titleEl.dispatchEvent(new Event("input", { bubbles: true }))
+      setPreviewTitle(hydratedDraft.title)
     }
 
     const giveEl = giveRadioRef.current
@@ -142,6 +167,7 @@ export function StartCampaignForm({
         backEl.checked = hydratedDraft.campaignType === "back"
         const activeRadio = hydratedDraft.campaignType === "back" ? backEl : giveEl
         activeRadio.dispatchEvent(new Event("change", { bubbles: true }))
+        setPreviewType(hydratedDraft.campaignType)
       }
     }
   }, [hydratedDraft, initialTitle, initialType, isHydrated])
@@ -179,6 +205,7 @@ export function StartCampaignForm({
     if (template.id === selectedId) return
     const previous = CAMPAIGN_TEMPLATES.find((t) => t.id === selectedId)
     setSelectedId(template.id)
+    setPreviewType(template.type)
 
     if (giveRadioRef.current) giveRadioRef.current.checked = template.type === "give"
     if (backRadioRef.current) backRadioRef.current.checked = template.type === "back"
@@ -201,6 +228,7 @@ export function StartCampaignForm({
   }
 
   function handleTypeChange(nextType: CampaignType) {
+    setPreviewType(nextType)
     if (activeTemplate && !isTemplateCompatibleWithType(activeTemplate, nextType)) {
       setSelectedId("blank")
       if (activeTemplate.suggestedGoal !== null && effectiveGoalVnd === activeTemplate.suggestedGoal) {
@@ -231,197 +259,212 @@ export function StartCampaignForm({
     optionRefs.current[nextIndex]?.focus()
   }
 
-  return (
-    <ActionForm action={isHydrated ? handleCreateAction : action} className="mt-6 space-y-6">
-      <input type="hidden" name="template_id" value={selectedId} />
+  const previewCategoryLabel = draftCategoryLabelFromSlug(activeTemplate?.categorySlug)
 
-      <div className="noscript:hidden">
-        <div className="mb-2 flex items-center gap-1.5">
-          <div id="template_picker_label" className="text-sm font-medium text-fg">
-            Mẫu khởi tạo
+  return (
+    <div className="mt-6 grid gap-8 lg:grid-cols-12 lg:items-start lg:gap-6 [&>*]:min-w-0">
+      <ActionForm action={isHydrated ? handleCreateAction : action} className="max-w-160 space-y-6 lg:col-span-8">
+        <input type="hidden" name="template_id" value={selectedId} />
+
+        <div className="noscript:hidden">
+          <div className="mb-2 flex items-center gap-1.5">
+            <div id="template_picker_label" className="text-sm font-medium text-fg">
+              Mẫu khởi tạo
+            </div>
+            <InfoTip id="template_hint" variant="help" label="Giải thích cách hoạt động của mẫu khởi tạo chiến dịch">
+              {activeTemplate
+                ? "Bản nháp sẽ được điền sẵn danh mục gợi ý, tóm tắt, khung câu chuyện và 3 câu hỏi thường gặp để bạn chỉnh sửa."
+                : "Chọn một mẫu để gợi ý nhanh loại chiến dịch, mục tiêu và khung nội dung, hoặc tự tạo từ đầu."}
+            </InfoTip>
           </div>
-          <InfoTip id="template_hint" variant="help" label="Giải thích cách hoạt động của mẫu khởi tạo chiến dịch">
-            {activeTemplate
-              ? "Bản nháp sẽ được điền sẵn danh mục gợi ý, tóm tắt, khung câu chuyện và 3 câu hỏi thường gặp để bạn chỉnh sửa."
-              : "Chọn một mẫu để gợi ý nhanh loại chiến dịch, mục tiêu và khung nội dung, hoặc tự tạo từ đầu."}
-          </InfoTip>
-        </div>
-        <div
-          role="radiogroup"
-          aria-labelledby="template_picker_label"
-          aria-describedby="template_hint"
-          className="grid gap-2.5 sm:grid-cols-2 [&>*]:min-w-0"
-        >
-          {CAMPAIGN_TEMPLATES.map((template, index) => {
-            const selected = selectedId === template.id
-            const isBlank = template.id === "blank"
-            const nameId = `template_name_${template.id}`
-            const metaId = `template_meta_${template.id}`
-            const descId = `template_desc_${template.id}`
-            return (
-              <button
-                key={template.id}
-                ref={(el) => {
-                  optionRefs.current[index] = el
-                }}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                aria-labelledby={nameId}
-                aria-describedby={`${metaId} ${descId}`}
-                tabIndex={selected ? 0 : -1}
-                data-template-id={template.id}
-                onClick={() => selectTemplate(template)}
-                onKeyDown={(event) => handleTemplateKeyDown(event, index)}
-                className={clsx(
-                  "flex min-h-11 w-full cursor-pointer flex-col items-start gap-1 rounded-md border px-3.5 py-2.5 text-left transition-colors duration-150",
-                  isBlank && "sm:col-span-2",
-                  selected
-                    ? "border-primary bg-primary-soft ring-1 ring-primary"
-                    : "border-border bg-raised hover:bg-surface"
-                )}
-              >
-                <span className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
-                  <span className="inline-flex min-w-0 items-center gap-2">
-                    {isBlank ? (
-                      <LedgerIcon width={16} height={16} className="shrink-0 text-muted" />
-                    ) : template.type === "give" ? (
-                      <HeartIcon width={16} height={16} className="shrink-0 text-primary" />
-                    ) : (
-                      <SparkIcon width={16} height={16} className="shrink-0 text-accent" />
-                    )}
-                    <span id={nameId} className="text-sm font-semibold break-words text-fg">
-                      {template.name}
+          <div
+            role="radiogroup"
+            aria-labelledby="template_picker_label"
+            aria-describedby="template_hint"
+            className="grid gap-2.5 sm:grid-cols-2 [&>*]:min-w-0"
+          >
+            {CAMPAIGN_TEMPLATES.map((template, index) => {
+              const selected = selectedId === template.id
+              const isBlank = template.id === "blank"
+              const nameId = `template_name_${template.id}`
+              const metaId = `template_meta_${template.id}`
+              const descId = `template_desc_${template.id}`
+              return (
+                <button
+                  key={template.id}
+                  ref={(el) => {
+                    optionRefs.current[index] = el
+                  }}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  aria-labelledby={nameId}
+                  aria-describedby={`${metaId} ${descId}`}
+                  tabIndex={selected ? 0 : -1}
+                  data-template-id={template.id}
+                  onClick={() => selectTemplate(template)}
+                  onKeyDown={(event) => handleTemplateKeyDown(event, index)}
+                  className={clsx(
+                    "flex min-h-11 w-full cursor-pointer flex-col items-start gap-1 rounded-md border px-3.5 py-2.5 text-left transition-colors duration-150",
+                    isBlank && "sm:col-span-2",
+                    selected
+                      ? "border-primary bg-primary-soft ring-1 ring-primary"
+                      : "border-border bg-raised hover:bg-surface"
+                  )}
+                >
+                  <span className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                    <span className="inline-flex min-w-0 items-center gap-2">
+                      {isBlank ? (
+                        <LedgerIcon width={16} height={16} className="shrink-0 text-muted" />
+                      ) : template.type === "give" ? (
+                        <HeartIcon width={16} height={16} className="shrink-0 text-primary" />
+                      ) : (
+                        <SparkIcon width={16} height={16} className="shrink-0 text-accent" />
+                      )}
+                      <span id={nameId} className="text-sm font-semibold break-words text-fg">
+                        {template.name}
+                      </span>
+                    </span>
+                    <span id={metaId} className="text-sm text-muted tabular-nums">
+                      {isBlank
+                        ? "Bắt đầu trống"
+                        : template.suggestedGoal !== null
+                          ? `${template.type === "give" ? "Từ thiện" : "Dự án sáng tạo"} · ${formatVnd(template.suggestedGoal)}`
+                          : template.type === "give"
+                            ? "Từ thiện"
+                            : "Dự án sáng tạo"}
                     </span>
                   </span>
-                  <span id={metaId} className="text-sm text-muted tabular-nums">
-                    {isBlank
-                      ? "Bắt đầu trống"
-                      : template.suggestedGoal !== null
-                        ? `${template.type === "give" ? "Từ thiện" : "Dự án sáng tạo"} · ${formatVnd(template.suggestedGoal)}`
-                        : template.type === "give"
-                          ? "Từ thiện"
-                          : "Dự án sáng tạo"}
+                  <span id={descId} className="line-clamp-1 text-sm text-muted">
+                    {template.tagline}
                   </span>
-                </span>
-                <span id={descId} className="line-clamp-1 text-sm text-muted">
-                  {template.tagline}
-                </span>
-              </button>
-            )
-          })}
+                </button>
+              )
+            })}
+          </div>
         </div>
-      </div>
 
-      <fieldset aria-describedby="campaign_type_hint">
-        <legend className="sr-only">Loại chiến dịch</legend>
-        <div className="mb-2 flex items-center gap-1.5">
-          <span aria-hidden="true" className="text-sm font-medium text-fg">
-            Loại chiến dịch
-          </span>
-          <InfoTip id="campaign_type_hint" label="Lưu ý về việc thay đổi loại chiến dịch sau khi gửi duyệt">
-            Không đổi được loại sau khi gửi duyệt.
-          </InfoTip>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2 [&>*]:min-w-0">
-          <label className={TYPE_CHOICE}>
-            <input
-              ref={giveRadioRef}
-              type="radio"
-              name="type"
-              value="give"
-              defaultChecked={initialType === "give"}
-              onChange={() => handleTypeChange("give")}
-              className="mt-1 size-5 shrink-0 accent-primary"
-            />
-            <span className="min-w-0">
-              <span className="flex items-center gap-2 font-semibold text-fg">
-                <HeartIcon className="text-primary" />
-                Từ thiện
-              </span>
-              <span className="mt-1 block text-sm text-fg">Nhận ủng hộ linh hoạt, không cần đạt đủ mục tiêu.</span>
+        <fieldset aria-describedby="campaign_type_hint">
+          <legend className="sr-only">Loại chiến dịch</legend>
+          <div className="mb-2 flex items-center gap-1.5">
+            <span aria-hidden="true" className="text-sm font-medium text-fg">
+              Loại chiến dịch
             </span>
-          </label>
-          <label className={TYPE_CHOICE}>
-            <input
-              ref={backRadioRef}
-              type="radio"
-              name="type"
-              value="back"
-              defaultChecked={initialType === "back"}
-              onChange={() => handleTypeChange("back")}
-              className="mt-1 size-5 shrink-0 accent-primary"
-            />
-            <span className="min-w-0">
-              <span className="flex items-center gap-2 font-semibold text-fg">
-                <SparkIcon className="text-accent" />
-                Dự án sáng tạo
+            <InfoTip id="campaign_type_hint" label="Lưu ý về việc thay đổi loại chiến dịch sau khi gửi duyệt">
+              Không đổi được loại sau khi gửi duyệt.
+            </InfoTip>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 [&>*]:min-w-0">
+            <label className={TYPE_CHOICE}>
+              <input
+                ref={giveRadioRef}
+                type="radio"
+                name="type"
+                value="give"
+                defaultChecked={initialType === "give"}
+                onChange={() => handleTypeChange("give")}
+                className="mt-1 size-5 shrink-0 accent-primary"
+              />
+              <span className="min-w-0">
+                <span className="flex items-center gap-2 font-semibold text-fg">
+                  <HeartIcon className="text-primary" />
+                  Từ thiện
+                </span>
+                <span className="mt-1 block text-sm text-fg">Nhận ủng hộ linh hoạt, không cần đạt đủ mục tiêu.</span>
               </span>
-              <span className="mt-1 block text-sm text-fg">
-                Người ủng hộ cam kết trước, chỉ trả tiền khi dự án đạt mục tiêu.
+            </label>
+            <label className={TYPE_CHOICE}>
+              <input
+                ref={backRadioRef}
+                type="radio"
+                name="type"
+                value="back"
+                defaultChecked={initialType === "back"}
+                onChange={() => handleTypeChange("back")}
+                className="mt-1 size-5 shrink-0 accent-primary"
+              />
+              <span className="min-w-0">
+                <span className="flex items-center gap-2 font-semibold text-fg">
+                  <SparkIcon className="text-accent" />
+                  Dự án sáng tạo
+                </span>
+                <span className="mt-1 block text-sm text-fg">
+                  Người ủng hộ cam kết trước, chỉ trả tiền khi dự án đạt mục tiêu.
+                </span>
               </span>
-            </span>
-          </label>
-        </div>
-      </fieldset>
+            </label>
+          </div>
+        </fieldset>
 
-      <Field
-        htmlFor="title"
-        label="Tiêu đề"
-        info={
-          activeTemplate
-            ? `Gợi ý theo mẫu ${activeTemplate.name}. Bạn có thể tự đặt tiêu đề riêng (5–120 ký tự).`
-            : undefined
-        }
-        infoId="title_hint"
-        infoLabel="Giải thích gợi ý tiêu đề theo mẫu"
-      >
-        <input
-          ref={titleInputRef}
-          id="title"
-          name="title"
-          className="field"
-          defaultValue={initialTitle}
-          required
-          minLength={5}
-          maxLength={120}
-          placeholder={activeTemplate ? activeTemplate.titlePlaceholder : undefined}
+        <Field
+          htmlFor="title"
+          label="Tiêu đề"
+          info={
+            activeTemplate
+              ? `Gợi ý theo mẫu ${activeTemplate.name}. Bạn có thể tự đặt tiêu đề riêng (5–120 ký tự).`
+              : undefined
+          }
+          infoId="title_hint"
+          infoLabel="Giải thích gợi ý tiêu đề theo mẫu"
+        >
+          <input
+            ref={titleInputRef}
+            id="title"
+            name="title"
+            className="field"
+            defaultValue={initialTitle}
+            onChange={(event) => setPreviewTitle(event.target.value)}
+            required
+            minLength={5}
+            maxLength={120}
+            placeholder={activeTemplate ? activeTemplate.titlePlaceholder : undefined}
+          />
+        </Field>
+
+        <VndAmountField
+          id="goal_amount"
+          name="goal_amount"
+          label="Mục tiêu (₫)"
+          presetGroupLabel="Chọn nhanh mức mục tiêu"
+          presets={CAMPAIGN_GOAL_PRESETS}
+          minAmount={MIN_GOAL}
+          maxAmount={MAX_VND_AMOUNT}
+          placeholder={suggestedGoal !== null ? formatTemplateGoal(suggestedGoal) : "50.000.000"}
+          value={effectiveGoalVnd}
+          syncKey={goalSyncKey}
+          onAmountChange={(nextAmount) =>
+            setGoalOverride((prev) => ({ amount: nextAmount, syncKey: prev?.syncKey ?? 0 }))
+          }
+          info={
+            suggestedGoal !== null
+              ? `Mục tiêu gợi ý cho mẫu này (${formatVnd(suggestedGoal)}). Bạn có thể sửa lại bất kỳ mức nào từ 10.000 ₫.`
+              : undefined
+          }
+          infoId="goal_amount_hint"
+          infoLabel="Giải thích mục tiêu gợi ý theo mẫu"
         />
-      </Field>
 
-      <VndAmountField
-        id="goal_amount"
-        name="goal_amount"
-        label="Mục tiêu (₫)"
-        presetGroupLabel="Chọn nhanh mức mục tiêu"
-        presets={CAMPAIGN_GOAL_PRESETS}
-        minAmount={MIN_GOAL}
-        maxAmount={MAX_VND_AMOUNT}
-        placeholder={suggestedGoal !== null ? formatTemplateGoal(suggestedGoal) : "50.000.000"}
-        value={effectiveGoalVnd}
-        syncKey={goalSyncKey}
-        onAmountChange={(nextAmount) =>
-          setGoalOverride((prev) => ({ amount: nextAmount, syncKey: prev?.syncKey ?? 0 }))
-        }
-        info={
-          suggestedGoal !== null
-            ? `Mục tiêu gợi ý cho mẫu này (${formatVnd(suggestedGoal)}). Bạn có thể sửa lại bất kỳ mức nào từ 10.000 ₫.`
-            : undefined
-        }
-        infoId="goal_amount_hint"
-        infoLabel="Giải thích mục tiêu gợi ý theo mẫu"
+        <div className="flex flex-wrap items-center gap-3">
+          <SubmitButton>Tạo bản nháp</SubmitButton>
+          <span className="inline-flex items-center gap-1.5 text-sm text-muted">
+            <span>Lưu ở chế độ bản nháp riêng tư</span>
+            <InfoTip id="start_campaign_next_steps_info" variant="info" label="Giải thích trạng thái bản nháp riêng tư">
+              Chiến dịch mới được lưu ở chế độ bản nháp riêng tư (chưa công khai) để bạn bổ sung câu chuyện và gắn tài
+              khoản nhận tiền trước khi gửi duyệt.
+            </InfoTip>
+          </span>
+        </div>
+      </ActionForm>
+
+      <DraftCampaignCardPreview
+        type={previewType}
+        title={previewTitle}
+        goalVnd={effectiveGoalVnd}
+        categoryLabel={previewCategoryLabel}
+        organizerName={organizerName}
+        organizerVerified={organizerVerified}
+        className="lg:sticky lg:top-24 lg:col-span-4"
       />
-
-      <div className="flex flex-wrap items-center gap-3">
-        <SubmitButton>Tạo bản nháp</SubmitButton>
-        <span className="inline-flex items-center gap-1.5 text-sm text-muted">
-          <span>Lưu ở chế độ bản nháp riêng tư</span>
-          <InfoTip id="start_campaign_next_steps_info" variant="info" label="Giải thích trạng thái bản nháp riêng tư">
-            Chiến dịch mới được lưu ở chế độ bản nháp riêng tư (chưa công khai) để bạn bổ sung câu chuyện và gắn tài
-            khoản nhận tiền trước khi gửi duyệt.
-          </InfoTip>
-        </span>
-      </div>
-    </ActionForm>
+    </div>
   )
 }
