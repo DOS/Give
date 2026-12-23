@@ -102,6 +102,7 @@ export interface ExtractedPdfMetadata {
   hasUnplacedTimeMarker: boolean
   hasForeignCurrency: boolean
   hasAmbiguousDirection: boolean
+  hasConflictingBankBanners: boolean
   confirmedBankBin: string | null
   confirmedBankName: string | null
 }
@@ -123,6 +124,7 @@ export interface PdfToCsvBridgeSummary {
   hasUnplacedTimeMarker: boolean
   hasForeignCurrency: boolean
   hasAmbiguousDirection: boolean
+  hasConflictingBankBanners: boolean
   rowCount: number
   inboundCount: number
   outboundCount: number
@@ -208,11 +210,12 @@ const EXPLICIT_SIGNED_AMOUNT_RE = /^\s*(?:[+\-−]|\([^)]+\))/
 const EXPORT_LABEL_INLINE_RE =
   /\b(?:ngay gio in bao cao|thoi gian in bao cao|ngay gio in|ngay xuat sao ke|ngay gio xuat|thoi gian xuat|thoi gian in|thoi diem in|printed date|printed time|print time|printed on|printed at|exported at|export time|export date|created on|ngay in|in luc|gio in|ngay xuat|ngay tao|ngay lap)\b/
 const EXPORT_DATETIME_VALUE_RE =
-  /(?:(\d{1,2}:\d{2}(?::\d{2})?)\s+(\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-](?:\d{4}|\d{2}))|(\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-](?:\d{4}|\d{2}))(?:(?:[ T,]+)(\d{1,2}:\d{2}(?::\d{2})?))?)/
+  /(?:(\d{1,2}:\d{2}(?::\d{2})?)(?:\s*(am|pm|sa|ch)\b)?\s+(\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-](?:\d{4}|\d{2}))|(\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-](?:\d{4}|\d{2}))(?:(?:[ T,]+)(\d{1,2}:\d{2}(?::\d{2})?)(?:\s*(am|pm|sa|ch)\b)?)?)/
 
 const OPENING_INLINE_RE =
   /\b(?:so du dau ky|so du dau ngay|so du dau|opening balance|beginning balance|begin balance)\b/
 const CLOSING_INLINE_RE = /\b(?:so du cuoi ky|so du cuoi ngay|so du cuoi|closing balance|ending balance|end balance)\b/
+const BILINGUAL_ALIAS_SKIP_RE = /^(?:\s*\/\s*[^:\d]+)?/
 const INLINE_MONEY_TOKEN_RE = /^\s*:?\s*(?:(?:\(\s*)?[+-]?\s*\d[\d.,\s]*(?:\s*(?:vn[dđ]|₫))?(?:\s*\))?)/i
 
 const FOREIGN_CURRENCY_RE =
@@ -360,7 +363,7 @@ function extractLabelledBalance(rows: readonly (readonly string[])[], labelPatte
       if (!match) continue
 
       sawLabel = true
-      const afterLabel = folded.slice(match.index + match[0].length)
+      const afterLabel = folded.slice(match.index + match[0].length).replace(BILINGUAL_ALIAS_SKIP_RE, "")
       const inlineToken = INLINE_MONEY_TOKEN_RE.exec(afterLabel)
       if (inlineToken) {
         const candidate = inlineToken[0].replace(/^\s*:?\s*/, "").trim()
@@ -403,7 +406,12 @@ function extractExportTime(rows: readonly (readonly string[])[]): ExportTimeResu
     const dtMatch = EXPORT_DATETIME_VALUE_RE.exec(afterLabel)
     if (!dtMatch) continue
 
-    const rawCandidate = dtMatch[1] && dtMatch[2] ? `${dtMatch[2]} ${dtMatch[1]}` : dtMatch[0]
+    // Refuse 12-hour AM/PM/SA/CH meridiem suffixes (matching universal-vn bankDate) instead of silently shifting by 12h.
+    if (dtMatch[2] || dtMatch[6]) {
+      return { status: "unreadable" }
+    }
+
+    const rawCandidate = dtMatch[1] && dtMatch[3] ? `${dtMatch[3]} ${dtMatch[1]}` : dtMatch[0]
     const normalized = normalizeStatementDateForCsv(rawCandidate)
     if (normalized) {
       return { status: "ok", value: normalized }
@@ -411,6 +419,57 @@ function extractExportTime(rows: readonly (readonly string[])[]): ExportTimeResu
   }
 
   return sawLabel ? { status: "unreadable" } : { status: "none" }
+}
+
+function stripExportTimestampClause(line: string): string {
+  const labelMatch = EXPORT_LABEL_INLINE_RE.exec(line)
+  if (!labelMatch) return line
+  const afterStart = labelMatch.index + labelMatch[0].length
+  const afterLabel = line.slice(afterStart)
+  const colonPrefix = /^\s*:?\s*/.exec(afterLabel)?.[0] ?? ""
+  const rest = afterLabel.slice(colonPrefix.length)
+  const dtMatch = EXPORT_DATETIME_VALUE_RE.exec(rest)
+  if (!dtMatch || dtMatch.index !== 0) {
+    return line.slice(0, labelMatch.index) + " " + line.slice(afterStart)
+  }
+  return line.slice(0, labelMatch.index) + " " + rest.slice(dtMatch[0].length)
+}
+
+function detectOutsideBankBanners(outsideRows: readonly (readonly string[])[]): {
+  confirmedBankBin: string | null
+  confirmedBankName: string | null
+  hasConflictingBankBanners: boolean
+} {
+  const found = new Map<string, string>()
+
+  const scanText = (text: string) => {
+    const id = identifyBankFromText(text)
+    if (id && !found.has(id.bankBin)) {
+      found.set(id.bankBin, id.bankName)
+    }
+  }
+
+  for (const row of outsideRows) {
+    const fullRow = row.join(" ").trim()
+    if (!fullRow) continue
+    scanText(fullRow)
+    for (const cell of row) {
+      if (!cell.trim()) continue
+      scanText(cell)
+      for (const segment of cell.split(/[|,;]+/)) {
+        if (segment.trim()) scanText(segment)
+      }
+    }
+  }
+
+  if (found.size > 1) {
+    return { confirmedBankBin: null, confirmedBankName: null, hasConflictingBankBanners: true }
+  }
+  if (found.size === 1) {
+    const [[bin, name]] = [...found.entries()]
+    return { confirmedBankBin: bin, confirmedBankName: name, hasConflictingBankBanners: false }
+  }
+  return { confirmedBankBin: null, confirmedBankName: null, hasConflictingBankBanners: false }
 }
 
 /**
@@ -436,6 +495,7 @@ export function extractPdfStatementMetadata(
       hasUnplacedTimeMarker: false,
       hasForeignCurrency: false,
       hasAmbiguousDirection: false,
+      hasConflictingBankBanners: false,
       confirmedBankBin: null,
       confirmedBankName: null,
     }
@@ -456,15 +516,8 @@ export function extractPdfStatementMetadata(
   const footerRows = lastDataRowOffset >= 0 ? bodyRows.slice(lastDataRowOffset + 1) : bodyRows
   const outsideRows = [...preamble, ...footerRows]
 
-  // 1. Confirmed bank identity strictly from preamble/footer text (never column-header guesses).
-  let confirmedBankBin: string | null = null
-  let confirmedBankName: string | null = null
-  const preambleText = preamble.flatMap((row) => row).join(" ")
-  const identified = identifyBankFromText(preambleText)
-  if (identified) {
-    confirmedBankBin = identified.bankBin
-    confirmedBankName = identified.bankName
-  }
+  // 1. Confirmed bank identity strictly from outside-table (preamble + footer) text (never column-header guesses).
+  const { confirmedBankBin, confirmedBankName, hasConflictingBankBanners } = detectOutsideBankBanners(outsideRows)
 
   // 2. Foreign currency scan across outside-table rows, header row, per-row currency column, and money cells.
   let hasForeignCurrency = [...outsideRows, headerRow].some((row) =>
@@ -509,6 +562,10 @@ export function extractPdfStatementMetadata(
 
   let periodLineIndex = -1
   let periodRestLine: string | null = null
+  let singleFromLineIndex = -1
+  let singleFromRestLine: string | null = null
+  let singleToLineIndex = -1
+  let singleToRestLine: string | null = null
 
   for (let i = 0; i < foldedPreambleLines.length; i += 1) {
     const line = foldedPreambleLines[i]
@@ -540,7 +597,8 @@ export function extractPdfStatementMetadata(
   if (!period) {
     let fromDay: string | null = null
     let toDay: string | null = null
-    for (const line of foldedPreambleLines) {
+    for (let i = 0; i < foldedPreambleLines.length; i += 1) {
+      const line = foldedPreambleLines[i]
       const slice = line.slice(0, 300)
       if (!fromDay) {
         const m = SINGLE_FROM_RE.exec(slice)
@@ -549,6 +607,10 @@ export function extractPdfStatementMetadata(
             hasUnplacedTimeMarker = true
           } else {
             fromDay = normalizeDayOnly(m[1])
+            singleFromLineIndex = i
+            const end = m.index + m[0].length
+            singleFromRestLine =
+              line.slice(0, m.index) + m[0].replace(PERIOD_DATE_STRIP_RE, " ") + line.slice(end).replace(/^[,.]/, " ")
           }
         }
       }
@@ -559,6 +621,10 @@ export function extractPdfStatementMetadata(
             hasUnplacedTimeMarker = true
           } else {
             toDay = normalizeDayOnly(m[1])
+            singleToLineIndex = i
+            const end = m.index + m[0].length
+            singleToRestLine =
+              line.slice(0, m.index) + m[0].replace(PERIOD_DATE_STRIP_RE, " ") + line.slice(end).replace(/^[,.]/, " ")
           }
         }
       }
@@ -573,9 +639,14 @@ export function extractPdfStatementMetadata(
   const exportedAt = exportTimeResult.status === "ok" ? exportTimeResult.value : null
   const hasUnreadableExportTime = exportTimeResult.status === "unreadable"
 
-  // 5. Detect unplaced partial-day time markers outside the period and export-time rows.
+  // 5. Detect unplaced partial-day time markers outside the matched period and export timestamp clauses.
   const outsideFoldedLines = [
-    ...foldedPreambleLines.map((line, i) => (i === periodLineIndex && periodRestLine !== null ? periodRestLine : line)),
+    ...foldedPreambleLines.map((line, i) => {
+      if (i === periodLineIndex && periodRestLine !== null) return periodRestLine
+      if (i === singleFromLineIndex && singleFromRestLine !== null) return singleFromRestLine
+      if (i === singleToLineIndex && singleToRestLine !== null) return singleToRestLine
+      return line
+    }),
     ...footerRows.map((row) =>
       row
         .map((cell) => foldLabelText(cell.normalize("NFKC")))
@@ -590,9 +661,8 @@ export function extractPdfStatementMetadata(
       hasUnplacedTimeMarker = true
       break
     }
-    // Skip lines that are solely the export timestamp line.
-    if (EXPORT_LABEL_INLINE_RE.test(line)) continue
-    const cleaned = line.replace(WHOLE_DAY_RANGE_RE, " ").replace(DATE_ONLY_STRIP_RE, " ")
+    const withoutExport = stripExportTimestampClause(line)
+    const cleaned = withoutExport.replace(WHOLE_DAY_RANGE_RE, " ").replace(DATE_ONLY_STRIP_RE, " ")
     if (ANY_TIME_RE.test(cleaned)) {
       hasUnplacedTimeMarker = true
       break
@@ -642,6 +712,7 @@ export function extractPdfStatementMetadata(
     hasUnplacedTimeMarker,
     hasForeignCurrency,
     hasAmbiguousDirection,
+    hasConflictingBankBanners,
     confirmedBankBin,
     confirmedBankName,
   }
@@ -650,7 +721,9 @@ export function extractPdfStatementMetadata(
 /**
  * Audits raw PDF body rows against the exported bridge rows to catch:
  * 1. Dated transaction rows silently dropped as summary rows or empty-money rows.
- * 2. Rows with both debit & credit non-zero, or negative debit/credit cells
+ * 2. Orphan undated text rows between the header and the first dated transaction
+ *    (which can occur on vertically centred PDF cells).
+ * 3. Rows with both debit & credit non-zero, or negative debit/credit cells
  *    (which the server's `universal-vn` parser strictly refuses).
  */
 function auditRawGridBodyRows(
@@ -665,11 +738,22 @@ function auditRawGridBodyRows(
   const bodyRows = grid.slice(Math.max(0, layout.headerRowIndex + 1))
   let rawDatedRowCount = 0
   let rawInvalidMoneyRowCount = 0
+  let leadingOrphanRows = 0
+  let sawFirstDatedRow = false
 
   for (const row of bodyRows) {
     const dateCell = row[layout.columns.date] ?? ""
-    if (normalizeStatementDateForCsv(dateCell) === null) continue
+    if (normalizeStatementDateForCsv(dateCell) === null) {
+      if (!sawFirstDatedRow && row.some((c) => c.trim() !== "")) {
+        const joined = foldLabelText(row.join(" ").normalize("NFKC"))
+        if (!OPENING_INLINE_RE.test(joined) && !CLOSING_INLINE_RE.test(joined)) {
+          leadingOrphanRows += 1
+        }
+      }
+      continue
+    }
 
+    sawFirstDatedRow = true
     rawDatedRowCount += 1
 
     const debitIdx = layout.columns.debit
@@ -689,7 +773,7 @@ function auditRawGridBodyRows(
   }
 
   return {
-    unaccountedDatedRowCount: Math.abs(rawDatedRowCount - exportedRowCount),
+    unaccountedDatedRowCount: Math.abs(rawDatedRowCount - exportedRowCount) + leadingOrphanRows,
     rawInvalidMoneyRowCount,
   }
 }
@@ -1113,6 +1197,7 @@ export function buildPdfToCsvBridgeResult(
     !extractedMeta.hasUnplacedTimeMarker &&
     !extractedMeta.hasForeignCurrency &&
     !extractedMeta.hasAmbiguousDirection &&
+    !extractedMeta.hasConflictingBankBanners &&
     hasCompleteBalances &&
     balanceCheck.status !== "discrepancy" &&
     bankMismatch === null
@@ -1136,6 +1221,7 @@ export function buildPdfToCsvBridgeResult(
       hasUnplacedTimeMarker: extractedMeta.hasUnplacedTimeMarker,
       hasForeignCurrency: extractedMeta.hasForeignCurrency,
       hasAmbiguousDirection: extractedMeta.hasAmbiguousDirection,
+      hasConflictingBankBanners: extractedMeta.hasConflictingBankBanners,
       rowCount: exportedRows.length,
       inboundCount,
       outboundCount,

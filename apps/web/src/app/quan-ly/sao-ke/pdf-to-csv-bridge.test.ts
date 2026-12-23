@@ -429,6 +429,7 @@ describe("buildPdfToCsvBridgeResult, universal-vn & normalizeStatement round-tri
       hasUnplacedTimeMarker: false,
       hasForeignCurrency: false,
       hasAmbiguousDirection: false,
+      hasConflictingBankBanners: false,
       confirmedBankBin: null,
       confirmedBankName: null,
     })
@@ -624,6 +625,55 @@ describe("buildPdfToCsvBridgeResult, universal-vn & normalizeStatement round-tri
     const memoMeta = extractPdfStatementMetadata(memoGrid, 1, BASE_LAYOUT.columns)
     expect(memoMeta.closingBalance).toBeNull()
     expect(memoMeta.hasUnreadableBalanceLabel).toBe(false)
+
+    // 11. Footer-only bank name is detected; conflicting preamble/footer banks are blocked
+    const footerBankGrid = [
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      [...PDF_BRIDGE_CSV_HEADERS],
+      ["15/11/2026", "R1", "Ung ho", "", "100,000", "100,000", "", ""],
+      ["Ngân hàng TMCP Kỹ thương Việt Nam"],
+    ]
+    const footerMeta = extractPdfStatementMetadata(footerBankGrid, 1, BASE_LAYOUT.columns)
+    expect(footerMeta.confirmedBankBin).toBe("970407")
+    expect(footerMeta.hasConflictingBankBanners).toBe(false)
+
+    const conflictGrid = [
+      ["Vietcombank"],
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      [...PDF_BRIDGE_CSV_HEADERS],
+      ["15/11/2026", "R1", "Ung ho", "", "100,000", "100,000", "", ""],
+      ["Techcombank"],
+    ]
+    const conflictBridge = buildPdfToCsvBridgeResult(
+      { layout: { ...BASE_LAYOUT, headerRowIndex: 2 }, summary: BASE_SUMMARY, rows: baseRows },
+      { selectedAccountBankBin: "970407", rawGrid: conflictGrid }
+    )
+    expect(conflictBridge.summary.hasConflictingBankBanners).toBe(true)
+    expect(conflictBridge.summary.canSubmit).toBe(false)
+
+    // 12. AM/PM/SA/CH export times are marked unreadable (never silently shifted by 12h)
+    const ampmGrid = [
+      ["Từ ngày 15/11/2026 đến ngày 15/11/2026"],
+      ["Ngày in: 18/11/2026 12:30 AM"],
+      [...PDF_BRIDGE_CSV_HEADERS],
+      ["15/11/2026", "R1", "Ung ho", "", "100,000", "100,000", "", ""],
+    ]
+    const ampmMeta = extractPdfStatementMetadata(ampmGrid, 2, BASE_LAYOUT.columns)
+    expect(ampmMeta.hasUnreadableExportTime).toBe(true)
+
+    // 13. Bilingual balance labels and 2-line full-day period parse cleanly without false errors
+    const bilingualGrid = [
+      ["Từ ngày 15/11/2026 00:00:00"],
+      ["Đến ngày 16/11/2026 23:59:59"],
+      ["Số dư đầu kỳ/Opening balance: 0"],
+      [...PDF_BRIDGE_CSV_HEADERS],
+      ["15/11/2026", "R1", "Ung ho", "", "100,000", "100,000", "", ""],
+    ]
+    const bilingualMeta = extractPdfStatementMetadata(bilingualGrid, 3, BASE_LAYOUT.columns)
+    expect(bilingualMeta.period).toEqual({ from: "2026-11-15", to: "2026-11-16" })
+    expect(bilingualMeta.hasUnplacedTimeMarker).toBe(false)
+    expect(bilingualMeta.openingBalance).toBe(0n)
+    expect(bilingualMeta.hasUnreadableBalanceLabel).toBe(false)
   })
 
   it("emits unambiguous bank banners accepted by universalVnParser for all 47 Vietnamese banks", async () => {

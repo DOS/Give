@@ -131,6 +131,8 @@ export function UploadForm({
   const pdfMissingPeriod = preflight?.status === "pdf_ready" && preflight.bridge.summary.statedPeriod === null
   const pdfHasForeignCurrency = preflight?.status === "pdf_ready" && preflight.bridge.summary.hasForeignCurrency
   const pdfHasAmbiguousDirection = preflight?.status === "pdf_ready" && preflight.bridge.summary.hasAmbiguousDirection
+  const pdfHasConflictingBankBanners =
+    preflight?.status === "pdf_ready" && preflight.bridge.summary.hasConflictingBankBanners
   const pdfHasPartialTimeOrMetaError =
     preflight?.status === "pdf_ready" &&
     (preflight.bridge.summary.hasUnplacedTimeMarker ||
@@ -149,6 +151,7 @@ export function UploadForm({
     !pdfMissingPeriod &&
     !pdfHasForeignCurrency &&
     !pdfHasAmbiguousDirection &&
+    !pdfHasConflictingBankBanners &&
     !pdfHasPartialTimeOrMetaError &&
     !pdfBalanceBroken &&
     livePdfBankMismatch === null
@@ -645,6 +648,17 @@ export function UploadForm({
                   <span className="font-medium text-fg">{preflight.bridge.csvFileName}</span> sẵn sàng gửi vào quy trình
                   nhập sao kê &amp; đối chiếu tài chính.
                 </p>
+
+                {pdfHasConflictingBankBanners && (
+                  <div
+                    role="alert"
+                    data-preflight-conflicting-banks
+                    className="rounded-md bg-warning-soft p-3 text-sm font-medium text-warning"
+                  >
+                    Cảnh báo: tệp PDF có tên nhiều ngân hàng khác nhau ở phần tiêu đề/chân trang nên không thể xác nhận
+                    đúng ngân hàng phát hành. Vui lòng xuất file CSV/Excel gốc từ ngân hàng.
+                  </div>
+                )}
 
                 {livePdfBankMismatch && (
                   <div
