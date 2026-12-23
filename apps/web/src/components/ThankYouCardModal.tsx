@@ -55,7 +55,6 @@ export function ThankYouCardModal({ open, onClose, card, returnFocusRef }: Thank
 
   useEffect(() => {
     if (!open || !canvasRef.current) return
-    setStatus(null)
     let cancelled = false
     renderThankYouCanvas(canvasRef.current, model)
     void waitForCanvasFonts().then(() => {

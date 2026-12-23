@@ -630,11 +630,13 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
     clearCopyShaFeedback()
 
     if (bankId === "mb") {
+      setIsParsing(false)
       applySampleResult("mb", buildDefaultMbSampleResult())
       return
     }
 
     if (cachedSamplesModule) {
+      setIsParsing(false)
       const preset = cachedSamplesModule.getSampleBankPreset(bankId)
       const next = analyzeStatementCsv(preset.csv, {
         sourceKind: "sample",
@@ -666,10 +668,14 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
       })
       .catch(() => {
         if (unmountedRef.current || requestSeqRef.current !== seq) return
-        setIsParsing(false)
         const message = "Không thể tải bộ sao kê mẫu lúc này — hãy tải lại trang hoặc chọn tệp từ máy của bạn."
         setErrorState({ code: null, message })
         setAnnouncement(message)
+      })
+      .finally(() => {
+        if (!unmountedRef.current && requestSeqRef.current === seq) {
+          setIsParsing(false)
+        }
       })
   }
 
