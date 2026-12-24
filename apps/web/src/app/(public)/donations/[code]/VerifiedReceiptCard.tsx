@@ -1,14 +1,16 @@
 "use client"
 
 import Link from "next/link"
-import { useSyncExternalStore } from "react"
+import { useMemo, useSyncExternalStore } from "react"
 
+import { CopyButton } from "@/components/CopyButton"
 import { ShareButtons } from "@/components/ShareButtons"
 import { Badge } from "@/components/ui/Badge"
 import { Button } from "@/components/ui/Button"
 import { CheckBadgeIcon, PrinterIcon, ShieldIcon } from "@/components/ui/icons"
 import { RefCode } from "@/components/ui/RefCode"
 import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
+import { buildVerificationQrSvgData } from "@/lib/decree-93-report"
 import {
   buildPublicCampaignShareTarget,
   isDonationReceiptEligible,
@@ -37,8 +39,9 @@ function isSafeStatementPath(path: string): boolean {
  */
 function resolveSafeStatementUrl(
   link: DonationReceiptModel["statementLink"],
-  browserOrigin: string
-): { path: string; displayUrl: string } | null {
+  browserOrigin: string,
+  referenceCode: string
+): { publicPath: string; ownerPath: string; displayUrl: string; qrUrl: string | null } | null {
   if (!link || !isSafeStatementPath(link.path)) return null
   let serverOrigin: string | undefined
   if (link.url !== link.path) {
@@ -48,9 +51,15 @@ function resolveSafeStatementUrl(
     }
   }
   const displayOrigin = resolveDisplayOrigin(serverOrigin, browserOrigin)
+  const trimmedCode = referenceCode.trim()
+  const publicPath = link.path
+  const ownerPath = trimmedCode ? `${link.path}?q=${encodeURIComponent(trimmedCode)}` : link.path
+  const publicFullUrl = displayOrigin ? `${displayOrigin}${publicPath}` : null
   return {
-    path: link.path,
-    displayUrl: displayOrigin ? `${displayOrigin}${link.path}` : link.path,
+    publicPath,
+    ownerPath,
+    displayUrl: publicFullUrl ?? publicPath,
+    qrUrl: publicFullUrl,
   }
 }
 
@@ -70,14 +79,19 @@ export function VerifiedReceiptCard({ receipt }: { receipt: DonationReceiptModel
     () => ""
   )
 
-  if (
-    !isDonationReceiptEligible({ status: "received", receivedAmount: receipt.receivedAmount }) ||
-    receipt.referenceCode.trim().length === 0
-  ) {
+  const isEligible =
+    isDonationReceiptEligible({ status: "received", receivedAmount: receipt.receivedAmount }) &&
+    receipt.referenceCode.trim().length > 0
+  const safeStatement = isEligible
+    ? resolveSafeStatementUrl(receipt.statementLink, browserOrigin, receipt.referenceCode)
+    : null
+  const qrUrl = safeStatement?.qrUrl ?? null
+  const verificationQr = useMemo(() => (qrUrl ? buildVerificationQrSvgData(qrUrl) : null), [qrUrl])
+
+  if (!isEligible) {
     return null
   }
 
-  const safeStatement = resolveSafeStatementUrl(receipt.statementLink, browserOrigin)
   const shareTarget = buildPublicCampaignShareTarget(receipt)
 
   return (
@@ -112,10 +126,11 @@ export function VerifiedReceiptCard({ receipt }: { receipt: DonationReceiptModel
 
       <div className="p-4 sm:p-6">
         <dl className="divide-y divide-border text-sm">
-          <div className="flex flex-col gap-1 py-3 first:pt-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
+          <div className="flex flex-col gap-2 py-3 first:pt-0 sm:flex-row sm:items-center sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
             <dt className="shrink-0 text-muted">Mã đối chiếu</dt>
-            <dd className="min-w-0 sm:text-right print:text-right">
+            <dd className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end sm:text-right print:justify-end print:text-right">
               <RefCode>{receipt.referenceCode}</RefCode>
+              <CopyButton value={receipt.referenceCode} name="mã đối chiếu" className="min-h-11 print:hidden" />
             </dd>
           </div>
 
@@ -181,7 +196,7 @@ export function VerifiedReceiptCard({ receipt }: { receipt: DonationReceiptModel
             <dd className="min-w-0 break-words sm:text-right print:text-right">
               {safeStatement ? (
                 <Link
-                  href={safeStatement.path}
+                  href={safeStatement.publicPath}
                   className="link break-all print:font-normal print:text-fg print:no-underline"
                 >
                   {safeStatement.displayUrl}
@@ -193,13 +208,41 @@ export function VerifiedReceiptCard({ receipt }: { receipt: DonationReceiptModel
           </div>
         </dl>
 
+        {verificationQr && (
+          <figure
+            data-receipt-verification-qr=""
+            className="mt-4 flex flex-col items-start gap-3 rounded-md border border-border bg-surface p-3 [print-color-adjust:exact] sm:flex-row sm:items-center print:mt-3 print:break-inside-avoid print:flex-row print:items-center print:bg-bg print:p-3"
+          >
+            <svg
+              viewBox={`0 0 ${verificationQr.size} ${verificationQr.size}`}
+              width={96}
+              height={96}
+              shapeRendering="crispEdges"
+              role="img"
+              aria-label={`Mã QR đối chiếu sao kê công khai cho mã ${receipt.referenceCode}`}
+              className="size-24 shrink-0 rounded border border-border print:size-20"
+            >
+              <rect width={verificationQr.size} height={verificationQr.size} fill="#ffffff" />
+              <path d={verificationQr.path} fill="#111318" />
+            </svg>
+            <figcaption className="min-w-0 flex-1 space-y-1">
+              <p className="text-sm font-semibold text-fg">
+                Quét để đối chiếu sao kê công khai · Không phải mã chuyển tiền
+              </p>
+              <p className="text-xs break-all text-muted" data-receipt-verification-qr-url="">
+                {verificationQr.url}
+              </p>
+            </figcaption>
+          </figure>
+        )}
+
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 print:hidden">
           <Button variant="primary" size="md" onClick={() => window.print()}>
             <PrinterIcon aria-hidden />
             <span>In / Lưu biên nhận PDF</span>
           </Button>
           {safeStatement && (
-            <Link href={safeStatement.path} className="inline-flex min-h-11 items-center text-sm link">
+            <Link href={safeStatement.ownerPath} className="inline-flex min-h-11 items-center text-sm link">
               Xem sao kê công khai
             </Link>
           )}

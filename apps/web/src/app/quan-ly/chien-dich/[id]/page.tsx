@@ -1486,7 +1486,12 @@ export default async function EditCampaignPage({
                   )
                 }
               >
-                <FaqSection campaignId={campaign.id} status={campaign.status} faqs={faqs} />
+                <FaqSection
+                  campaignId={campaign.id}
+                  status={campaign.status}
+                  faqs={faqs}
+                  campaignType={campaign.type}
+                />
               </OptionalSectionDisclosure>
 
               {showPrelaunch && (

@@ -84,11 +84,13 @@ afterEach(() => {
 })
 
 describe("detectTextPiiKinds & detectDisbursementPii (Decree 13 browser-local guard)", () => {
-  it("flags Vietnamese mobile phones, international +84 phones, and labeled phones", () => {
+  it("flags Vietnamese mobile phones, international +84 phones, and labeled or grouped/bracketed landlines", () => {
     expect(detectTextPiiKinds("Gọi 0912345678 để nhận hàng")).toEqual(["phone"])
     expect(detectTextPiiKinds("Liên hệ 0912.345.678")).toEqual(["phone"])
     expect(detectTextPiiKinds("Hotline +84 912 345 678")).toEqual(["phone"])
     expect(detectTextPiiKinds("SĐT: 02438123456")).toEqual(["phone"])
+    expect(detectTextPiiKinds("Gọi 024 3812 3456")).toEqual(["phone"])
+    expect(detectTextPiiKinds("Văn phòng (024) 3812 3456")).toEqual(["phone"])
   })
 
   it("flags 12-digit CCCD, labeled CMND/CCCD, trailing punctuation, and grouped digits", () => {
@@ -121,6 +123,7 @@ describe("detectTextPiiKinds & detectDisbursementPii (Decree 13 browser-local gu
     expect(detectTextPiiKinds("Mua 200 bộ sách giáo khoa lớp 3 (1.500.000 đ) ngày 20/12/2026")).toEqual([])
     expect(detectTextPiiKinds("Chi phí vận chuyển đợt 1, hóa đơn 012345, tổng 25,000,000 VND")).toEqual([])
     expect(detectTextPiiKinds("Hoàn tiền mã GV-DEMO-AB12 cho tài khoản ****1234 lúc 14:30")).toEqual([])
+    expect(detectTextPiiKinds("Đợt giải ngân 01/11/2026-15/11/2026")).toEqual([])
     expect(detectTextPiiKinds("")).toEqual([])
   })
 
@@ -137,6 +140,17 @@ describe("detectTextPiiKinds & detectDisbursementPii (Decree 13 browser-local gu
     expect(detectTextPiiKinds("Đợt 01 150000000 đ")).toEqual([])
     expect(detectTextPiiKinds("Ngày 20/05 150000000 đ")).toEqual([])
     expect(detectTextPiiKinds("Lúc 14:00 150000000 đ")).toEqual([])
+    expect(detectTextPiiKinds("Phí ngân hàng 150000000 đ")).toEqual([])
+    expect(detectTextPiiKinds("Gói 100MB 150000000 đ")).toEqual([])
+  })
+
+  it("still flags bare bank-prefixed 9–12 digit numbers followed by currency (DOS/Give#1224)", () => {
+    expect(detectTextPiiKinds("Vietcombank 1023456789 VND")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("VCB: 1023456789 đ")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("Ngân hàng BIDV 1023456789 VND")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("Chuyển MB Bank 1023456789 đồng")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("VP Bank 1023456789 VND")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("Ngan hang ACB: 1023456789₫")).toEqual(["bank_account"])
   })
 
   it("still flags PII-labeled numbers, leading-zero CCCD/phones, and non-currency suffixes next to >=100M digit runs (DOS/Give#1213)", () => {
@@ -156,7 +170,7 @@ describe("detectTextPiiKinds & detectDisbursementPii (Decree 13 browser-local gu
     expect(detectTextPiiKinds("+84912345678 đ")).toEqual(["phone"])
     expect(detectTextPiiKinds("+84 912345678 đ")).toEqual(["phone"])
     expect(detectTextPiiKinds("84912345678 đ")).toEqual(["phone"])
-    expect(detectTextPiiKinds("842438123456 đ")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("842438123456 đ")).toEqual(["phone"])
     expect(detectTextPiiKinds("STK 1903 456789012 VND")).toEqual(["bank_account"])
     expect(detectTextPiiKinds("STK Vietcombank 1023456789 VND")).toEqual(["bank_account"])
     expect(detectTextPiiKinds("STK Vietcombank, 1023456789 VND")).toEqual(["bank_account"])

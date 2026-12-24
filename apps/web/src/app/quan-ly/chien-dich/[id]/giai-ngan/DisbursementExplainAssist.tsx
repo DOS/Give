@@ -65,6 +65,11 @@ const PII_KIND_LABELS: Record<DisbursementPiiKind, string> = {
 }
 
 const EMAIL_REGEX = /[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g
+const DATE_RANGE_RE =
+  /(?<![\d/.-])(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})\s*[-–]\s*(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})(?![\d/.-])/g
+const UNLABELED_VN_LANDLINE_RE =
+  /(?<![A-Za-z0-9.,/])(?<![A-Za-z0-9]-)(?:\+?84[\s.-]?|0)2\d(?:[\s.-]?\d){8}(?![A-Za-z0-9]|[\s.-]\d)/g
+const BRACKETED_VN_LANDLINE_RE = /\((?:\+?84[\s.-]?)?0?2\d{1,2}\)[\s.-]?\d(?:[\s.-]?\d){6,7}(?![A-Za-z0-9]|[\s.-]\d)/g
 const CCCD_12_MASK_RE = /\d{4}\*{4}\d{4}/g
 const LABELED_CCCD_SHORT_MASK_RE = /(?:CCCD|CMND)(?:\s*[:#.-])?\s*\d{2}\*{4}\d{3}(?!\d)/gi
 const PHONE_MASK_RE = /(?:\d{2}\*{4}\d{3}|(?<!\d)\*{4}\d{3})(?!\d)/g
@@ -99,7 +104,7 @@ const PII_LABEL_PREFIX_RE =
 const UNAMBIGUOUS_PII_LABEL_WITH_QUALIFIER_RE =
   /(?<!\p{L})(?:số\s{1,4}tài\s{1,4}khoản|so\s{1,4}tai\s{1,4}khoan|số\s{0,4}TK|so\s{0,4}TK|SOTK|STK|CCCD|CMND)[^\d.;\n]{0,32}$/iu
 const BANK_QUALIFIED_ACCOUNT_PREFIX_RE =
-  /(?<!\p{L})(?:tài\s{1,4}khoản|tai\s{1,4}khoan|TK|ACC)(?:\s{0,4}[:#.\-=]\s{0,4}|\s{1,4})(?:(?:ngân\s{1,4}hàng|ngan\s{1,4}hang)(?:\s{1,4}(?:VCB|Vietcombank|TCB|Techcombank|BIDV|MBBank|MB|ACB|VPBank|TPBank|VietinBank|CTG|Sacombank|STB|Agribank|OCB|VIB|MSB|HDBank|SHB|ShinhanBank|Shinhan|Eximbank|SeABank|LPBank|NamABank|ABBANK|BacABank|PVcomBank|VietBank|KienlongBank|BVBank|NCB|PGBank|Co-opBank|Woori|HSBC))?|VCB|Vietcombank|TCB|Techcombank|BIDV|MBBank|MB|ACB|VPBank|TPBank|VietinBank|CTG|Sacombank|STB|Agribank|OCB|VIB|MSB|HDBank|SHB|ShinhanBank|Shinhan|Eximbank|SeABank|LPBank|NamABank|ABBANK|BacABank|PVcomBank|VietBank|KienlongBank|BVBank|NCB|PGBank|Co-opBank|Woori|HSBC)[\s,:#.\-=]{1,4}$/iu
+  /(?<![\p{L}0-9])(?:(?:tài\s{1,4}khoản|tai\s{1,4}khoan|TK|ACC)(?:\s{0,4}[:#.\-=]\s{0,4}|\s{1,4})(?:ngân\s{1,4}hàng|ngan\s{1,4}hang)|(?:(?:tài\s{1,4}khoản|tai\s{1,4}khoan|TK|ACC)(?:\s{0,4}[:#.\-=]\s{0,4}|\s{1,4}))?(?:(?:ngân\s{1,4}hàng|ngan\s{1,4}hang)\s{1,4})?(?:VCB|Vietcombank|TCB|Techcombank|BIDV|MB\s{0,2}Bank|MB|ACB|VP\s{0,2}Bank|TP\s{0,2}Bank|Vietin\s{0,2}Bank|CTG|Sacombank|STB|Agribank|OCB|VIB|MSB|HD\s{0,2}Bank|SHB|Shinhan(?:\s{0,2}Bank)?|Eximbank|SeA\s{0,2}Bank|LP\s{0,2}Bank|Nam\s{0,2}A\s{0,2}Bank|ABBANK|Bac\s{0,2}A\s{0,2}Bank|PVcom\s{0,2}Bank|Viet\s{0,2}Bank|Kienlong\s{0,2}Bank|BV\s{0,2}Bank|NCB|PG\s{0,2}Bank|Co-opBank|Woori|HSBC))[\s,:#.\-=]{1,4}$/iu
 const LEADING_ZERO_GROUP_PREFIX_RE = /(?:^|[^\p{L}0-9/:])0\d{2,5}[\s.-]{1,2}$/u
 const VN_INTL_PHONE_PREFIX_RE = /(?:^|[^\p{L}0-9])(?:\+?84)[\s.-]{1,4}$/u
 const VN_INTL_PHONE_DIGITS_RE = /^84(?:[35789]\d{8}|2\d{9})$/
@@ -161,7 +166,18 @@ export function detectTextPiiKinds(raw: string): DisbursementPiiKind[] {
   if (!text) return []
 
   const kinds = new Set<DisbursementPiiKind>()
-  const prepared = stripUnlabeledCurrencyAmounts(text)
+  let prepared = stripUnlabeledCurrencyAmounts(text)
+  prepared = prepared.replace(new RegExp(DATE_RANGE_RE.source, DATE_RANGE_RE.flags), " ")
+  const landlineRe = new RegExp(UNLABELED_VN_LANDLINE_RE.source, UNLABELED_VN_LANDLINE_RE.flags)
+  prepared = prepared.replace(landlineRe, () => {
+    kinds.add("phone")
+    return " "
+  })
+  const bracketedLandlineRe = new RegExp(BRACKETED_VN_LANDLINE_RE.source, BRACKETED_VN_LANDLINE_RE.flags)
+  prepared = prepared.replace(bracketedLandlineRe, () => {
+    kinds.add("phone")
+    return " "
+  })
   const maskResult = maskStatementDescription(prepared)
 
   if (maskResult.redactions > 0) {

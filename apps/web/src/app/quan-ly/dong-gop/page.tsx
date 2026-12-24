@@ -474,7 +474,7 @@ function MyContributionsQuickFilters({ filters, now }: { filters: MyContribution
     },
     {
       key: "pending",
-      label: "Chờ chuyển khoản",
+      label: "Đang chờ xử lý",
       href: myContributionsHref({
         type: filters.type,
         status: filters.status === "pending" ? "all" : "pending",
