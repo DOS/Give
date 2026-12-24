@@ -48,7 +48,7 @@ export const ANNUAL_REPORT_BATCH_SIZE = MY_CONTRIBUTION_EXPORT_BATCH_SIZE
 export const FALLBACK_CAMPAIGN_TITLE = "Chiến dịch không còn công khai"
 
 export const GROSS_RECEIVED_REFUND_CAVEAT =
-  "Số liệu cộng dồn theo số tiền thực nhận (received_amount) của các khoản đã xác nhận (Đã ghi nhận / Đã thanh toán) trong quyền đọc cá nhân của tài khoản. Các cam kết đã hủy, đang chờ hoàn hoặc đã hoàn tiền không được cộng vào tổng; tuy nhiên báo cáo cá nhân này không truy vấn bảng số dư hoàn trả nội bộ (pledge_balances), nên nếu một cam kết dự án ở trạng thái Đã thanh toán có phát sinh hoàn trả sau thanh toán, khoản điều chỉnh đó chưa được khấu trừ ở đây — vui lòng đối chiếu thêm tại trang chi tiết cam kết và sao kê công khai của dự án."
+  "Số liệu được cộng dồn theo số tiền thực nhận của các khoản đã xác nhận (Đã ghi nhận hoặc Đã thanh toán) trong tài khoản của bạn. Các lượt đang chờ chuyển khoản, đã hủy, quá hạn, đang chờ hoàn hoặc đã hoàn tiền không được tính vào tổng. Riêng với dự án sáng tạo ở trạng thái Đã thanh toán, nếu có khoản hoàn trả phát sinh sau khi thanh toán (như hoàn phần chuyển dư hoặc điều chỉnh hoàn tiền), báo cáo tổng hợp năm chưa tự động trừ phần hoàn đó — vui lòng kiểm tra chi tiết tại trang cam kết và sao kê công khai của dự án."
 
 export { NON_TAX_INVOICE_DISCLAIMER, VERIFIED_RECEIPT_FOOTER, selectableContributionYears, vnCurrentYear, vnYearBounds }
 
@@ -93,6 +93,8 @@ export interface AnnualReportAppendixEntry {
   isPublicCampaign: boolean
   statementPath: string | null
   statementUrl: string | null
+  receiptPath: string | null
+  statementVerifyPath: string | null
 }
 
 export interface AnnualGivingReportInput {
@@ -144,6 +146,17 @@ function isValidReportYear(value: number): boolean {
 function nonNegativeAmount(value: unknown): number {
   const n = typeof value === "number" ? value : Number(value ?? 0)
   return Number.isFinite(n) && n > 0 ? n : 0
+}
+
+/**
+ * Matches `isDonationCode` (`apps/web/src/server/vietqr/payload.ts`) so receipt
+ * and `?q=` verification links are emitted ONLY for codes accepted by
+ * `/donations/[code]` and `/quan-ly/ung-ho/[code]` (no 0/O/1/I/L look-alikes).
+ */
+const SAFE_REFERENCE_CODE_PATTERN = /^GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,7}$/
+
+function isValidReferenceCode(value: string): boolean {
+  return SAFE_REFERENCE_CODE_PATTERN.test(value)
 }
 
 function isValidPublicCampaign(
@@ -350,9 +363,18 @@ export function buildAnnualGivingReport(input: AnnualGivingReportInput): AnnualG
     const typeLabel = TYPE_LABELS[type]
     const campaignTitle = row.campaign?.title?.trim() || FALLBACK_CAMPAIGN_TITLE
     const publicCampaign = isValidPublicCampaign(row.campaign)
+    const normalizedCode = typeof row.reference_code === "string" ? row.reference_code.trim() : ""
+    const validCode = isValidReferenceCode(normalizedCode)
     const campaignPath = publicCampaign ? `/chien-dich/${row.campaign!.slug}` : null
     const statementPath = publicCampaign ? publicCampaignStatementLink(row.campaign) || null : null
     const statementUrl = publicCampaign ? publicCampaignStatementLink(row.campaign, input.origin) || null : null
+    const receiptPath = validCode
+      ? row.kind === "pledge"
+        ? `/quan-ly/ung-ho/${encodeURIComponent(normalizedCode)}`
+        : `/donations/${encodeURIComponent(normalizedCode)}`
+      : null
+    const statementVerifyPath =
+      publicCampaign && validCode ? publicCampaignStatementLink(row.campaign, undefined, normalizedCode) || null : null
 
     if (type === "back") {
       backingTotalVnd += amountVnd
@@ -410,6 +432,8 @@ export function buildAnnualGivingReport(input: AnnualGivingReportInput): AnnualG
       isPublicCampaign: publicCampaign,
       statementPath,
       statementUrl,
+      receiptPath,
+      statementVerifyPath,
     })
   }
 
