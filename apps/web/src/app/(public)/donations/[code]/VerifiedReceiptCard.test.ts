@@ -87,11 +87,21 @@ describe("VerifiedReceiptCard (DOS/Give#395)", () => {
     expect(article.textContent).toContain("Quỹ Bữa Trưa")
     expect(article.textContent).toContain("Đã xác minh")
     expect(article.textContent).toContain("Nguyễn Minh")
-    expect(article.textContent).toContain("https://give.vn/chien-dich/nuoi-em/sao-ke?q=GVABCDEFG")
+    expect(article.textContent).toContain("https://give.vn/chien-dich/nuoi-em/sao-ke")
+    expect(article.textContent).not.toContain("?q=GVABCDEFG")
     expect(article.textContent).toContain(NON_TAX_INVOICE_DISCLAIMER)
 
-    const links = Array.from(article.querySelectorAll('a[href="/chien-dich/nuoi-em/sao-ke?q=GVABCDEFG"]'))
-    expect(links.length).toBeGreaterThanOrEqual(2)
+    const dlStatementLink = article.querySelector<HTMLAnchorElement>("dl a")
+    expect(dlStatementLink).not.toBeNull()
+    expect(dlStatementLink?.getAttribute("href")).toBe("/chien-dich/nuoi-em/sao-ke")
+    expect(dlStatementLink?.textContent).toBe("https://give.vn/chien-dich/nuoi-em/sao-ke")
+
+    const screenStatementLink = article.querySelector<HTMLAnchorElement>(
+      'a[href="/chien-dich/nuoi-em/sao-ke?q=GVABCDEFG"]'
+    )
+    expect(screenStatementLink).not.toBeNull()
+    expect(screenStatementLink?.textContent).toBe("Xem sao kê công khai")
+    expect(screenStatementLink?.parentElement?.className).toContain("print:hidden")
 
     const printButton = Array.from(article.querySelectorAll("button")).find((btn) =>
       btn.textContent?.includes("In / Lưu biên nhận PDF")
@@ -231,10 +241,13 @@ describe("VerifiedReceiptCard (DOS/Give#395)", () => {
       betaHydrated = hydrateRoot(betaHost, createElement(VerifiedReceiptCard, { receipt: betaReceipt }))
     })
 
-    const betaLink = betaHost.querySelector('a[href="/chien-dich/nuoi-em/sao-ke?q=GVABCDEFG"]')
-    expect(betaLink?.textContent).toBe("https://beta.give.vn/chien-dich/nuoi-em/sao-ke?q=GVABCDEFG")
+    const betaLink = betaHost.querySelector('dl a[href="/chien-dich/nuoi-em/sao-ke"]')
+    expect(betaLink?.textContent).toBe("https://beta.give.vn/chien-dich/nuoi-em/sao-ke")
     expect(betaHost.querySelector("[data-receipt-verification-qr-url]")?.textContent).toBe(
-      "https://beta.give.vn/chien-dich/nuoi-em/sao-ke?q=GVABCDEFG"
+      "https://beta.give.vn/chien-dich/nuoi-em/sao-ke"
+    )
+    expect(betaHost.querySelector('a[href="/chien-dich/nuoi-em/sao-ke?q=GVABCDEFG"]')?.textContent).toBe(
+      "Xem sao kê công khai"
     )
     expect(betaHost.textContent).not.toContain("vercel.app")
     expect(errorSpy).not.toHaveBeenCalled()
@@ -245,7 +258,7 @@ describe("VerifiedReceiptCard (DOS/Give#395)", () => {
     window.location.href = "https://give.vn/donations/GVABCDEFG"
     const prodReceipt = makeReceipt({ origin: "https://give.vn" })
     const prodSsrHtml = renderToString(createElement(VerifiedReceiptCard, { receipt: prodReceipt }))
-    expect(prodSsrHtml).toContain("https://give.vn/chien-dich/nuoi-em/sao-ke?q=GVABCDEFG")
+    expect(prodSsrHtml).toContain("https://give.vn/chien-dich/nuoi-em/sao-ke")
     expect(prodSsrHtml).toContain("data-receipt-verification-qr")
 
     const prodHost = document.createElement("div")
@@ -258,10 +271,13 @@ describe("VerifiedReceiptCard (DOS/Give#395)", () => {
       prodHydrated = hydrateRoot(prodHost, createElement(VerifiedReceiptCard, { receipt: prodReceipt }))
     })
 
-    const prodLink = prodHost.querySelector('a[href="/chien-dich/nuoi-em/sao-ke?q=GVABCDEFG"]')
-    expect(prodLink?.textContent).toBe("https://give.vn/chien-dich/nuoi-em/sao-ke?q=GVABCDEFG")
+    const prodLink = prodHost.querySelector('dl a[href="/chien-dich/nuoi-em/sao-ke"]')
+    expect(prodLink?.textContent).toBe("https://give.vn/chien-dich/nuoi-em/sao-ke")
     expect(prodHost.querySelector("[data-receipt-verification-qr-url]")?.textContent).toBe(
-      "https://give.vn/chien-dich/nuoi-em/sao-ke?q=GVABCDEFG"
+      "https://give.vn/chien-dich/nuoi-em/sao-ke"
+    )
+    expect(prodHost.querySelector('a[href="/chien-dich/nuoi-em/sao-ke?q=GVABCDEFG"]')?.textContent).toBe(
+      "Xem sao kê công khai"
     )
     expect(prodHost.innerHTML).toBe(prodPreHydrationHtml)
     expect(errorSpy).not.toHaveBeenCalled()
@@ -287,8 +303,9 @@ describe("VerifiedReceiptCard (DOS/Give#395)", () => {
     expect(qrBlock.className).toContain("print:break-inside-avoid")
     expect(qrBlock.textContent).toContain("Quét để đối chiếu sao kê công khai · Không phải mã chuyển tiền")
     expect(qrBlock.querySelector("[data-receipt-verification-qr-url]")?.textContent).toBe(
-      "https://give.vn/chien-dich/nuoi-em/sao-ke?q=GVABCDEFG"
+      "https://give.vn/chien-dich/nuoi-em/sao-ke"
     )
+    expect(qrBlock.querySelector("[data-receipt-verification-qr-url]")?.textContent).not.toContain("?q=")
 
     const svg = qrBlock.querySelector("svg")!
     expect(svg).not.toBeNull()

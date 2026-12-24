@@ -39,7 +39,7 @@ function resolveSafeStatementUrl(
   link: PledgeReceiptModel["statementLink"],
   browserOrigin: string,
   referenceCode: string
-): { path: string; displayUrl: string; qrUrl: string | null } | null {
+): { publicPath: string; ownerPath: string; displayUrl: string; qrUrl: string | null } | null {
   if (!link || !isSafeStatementPath(link.path)) return null
   let serverOrigin: string | undefined
   if (link.url !== link.path) {
@@ -50,12 +50,14 @@ function resolveSafeStatementUrl(
   }
   const displayOrigin = resolveDisplayOrigin(serverOrigin, browserOrigin)
   const trimmedCode = referenceCode.trim()
-  const pathWithQuery = trimmedCode ? `${link.path}?q=${encodeURIComponent(trimmedCode)}` : link.path
-  const fullUrl = displayOrigin ? `${displayOrigin}${pathWithQuery}` : null
+  const publicPath = link.path
+  const ownerPath = trimmedCode ? `${link.path}?q=${encodeURIComponent(trimmedCode)}` : link.path
+  const publicFullUrl = displayOrigin ? `${displayOrigin}${publicPath}` : null
   return {
-    path: pathWithQuery,
-    displayUrl: fullUrl ?? pathWithQuery,
-    qrUrl: fullUrl,
+    publicPath,
+    ownerPath,
+    displayUrl: publicFullUrl ?? publicPath,
+    qrUrl: publicFullUrl,
   }
 }
 
@@ -258,7 +260,7 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
             <dd className="min-w-0 break-words sm:text-right print:text-right">
               {safeStatement ? (
                 <Link
-                  href={safeStatement.path}
+                  href={safeStatement.publicPath}
                   className="link break-all print:font-normal print:text-fg print:no-underline"
                 >
                   {safeStatement.displayUrl}
@@ -304,7 +306,7 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
             <span>In / Lưu biên nhận PDF</span>
           </Button>
           {safeStatement && (
-            <Link href={safeStatement.path} className="inline-flex min-h-11 items-center text-sm link">
+            <Link href={safeStatement.ownerPath} className="inline-flex min-h-11 items-center text-sm link">
               Xem sao kê công khai
             </Link>
           )}

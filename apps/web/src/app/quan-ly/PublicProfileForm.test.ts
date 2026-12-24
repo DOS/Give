@@ -157,6 +157,8 @@ describe("PublicProfileForm v88E live card preview, InfoTip & Decree 13 bio PII 
   it.each([
     { label: "VN mobile phone", value: "Liên hệ 0901234567 để biết thêm." },
     { label: "international VN phone", value: "Hotline +84 912 345 678." },
+    { label: "grouped VN landline", value: "Văn phòng 024 3812 3456." },
+    { label: "bracketed VN landline", value: "Văn phòng (024) 3812 3456." },
     { label: "12-digit CCCD", value: "CCCD 001203045678 của đại diện." },
     { label: "punctuated standalone CCCD", value: "Số định danh 001203045678." },
     { label: "grouped CCCD", value: "Mã công dân 0012 0304 5678." },

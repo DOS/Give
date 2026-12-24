@@ -65,6 +65,11 @@ const PII_KIND_LABELS: Record<DisbursementPiiKind, string> = {
 }
 
 const EMAIL_REGEX = /[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g
+const DATE_RANGE_RE =
+  /(?<![\d/.-])(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})\s*[-–]\s*(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})(?![\d/.-])/g
+const UNLABELED_VN_LANDLINE_RE =
+  /(?<![A-Za-z0-9.,/])(?<![A-Za-z0-9]-)(?:\+?84[\s.-]?|0)2\d(?:[\s.-]?\d){8}(?![A-Za-z0-9]|[\s.-]\d)/g
+const BRACKETED_VN_LANDLINE_RE = /\((?:\+?84[\s.-]?)?0?2\d{1,2}\)[\s.-]?\d(?:[\s.-]?\d){6,7}(?![A-Za-z0-9]|[\s.-]\d)/g
 const CCCD_12_MASK_RE = /\d{4}\*{4}\d{4}/g
 const LABELED_CCCD_SHORT_MASK_RE = /(?:CCCD|CMND)(?:\s*[:#.-])?\s*\d{2}\*{4}\d{3}(?!\d)/gi
 const PHONE_MASK_RE = /(?:\d{2}\*{4}\d{3}|(?<!\d)\*{4}\d{3})(?!\d)/g
@@ -161,7 +166,18 @@ export function detectTextPiiKinds(raw: string): DisbursementPiiKind[] {
   if (!text) return []
 
   const kinds = new Set<DisbursementPiiKind>()
-  const prepared = stripUnlabeledCurrencyAmounts(text)
+  let prepared = stripUnlabeledCurrencyAmounts(text)
+  prepared = prepared.replace(new RegExp(DATE_RANGE_RE.source, DATE_RANGE_RE.flags), " ")
+  const landlineRe = new RegExp(UNLABELED_VN_LANDLINE_RE.source, UNLABELED_VN_LANDLINE_RE.flags)
+  prepared = prepared.replace(landlineRe, () => {
+    kinds.add("phone")
+    return " "
+  })
+  const bracketedLandlineRe = new RegExp(BRACKETED_VN_LANDLINE_RE.source, BRACKETED_VN_LANDLINE_RE.flags)
+  prepared = prepared.replace(bracketedLandlineRe, () => {
+    kinds.add("phone")
+    return " "
+  })
   const maskResult = maskStatementDescription(prepared)
 
   if (maskResult.redactions > 0) {
