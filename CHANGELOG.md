@@ -12,6 +12,44 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v87 (2026-12-24)
+
+Changes on `dev` since Give v86.1 (`1892aafc`), promoted to Production via
+`PR #1223` (`6282b7b7c6c602f0979c632f30070912763d6f31`, `dev`
+`e7dc05933bb632c622b096d748737f77d73a8081`, Vercel
+`dpl_GNxuD4hur8a4nYj5LrTsmSnFTqBK`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v86.1 `dpl_AzUMJfcuyNDfBtYBa8qUBgqzWMqz`
+/ `5edcc8f1`) — pure app-layer & docs release delivering **disbursement PII
+guard false-positive fix for unlabeled `>=100M` VND amounts, `/quan-ly/dong-gop`
+verified receipt link & quick-filter chips, public 9-bank statement export guide
+on `/kiem-tra-sao-ke`, zero-PII scenario link & `.txt`/`.md` downloads on
+`/de-xuat-csr`, and live 90-day Decree 93 window checker & Mẫu 1/Mẫu 2 `.txt`
+downloads on `/nghi-dinh-93`**, `0` new database migrations, `0` new required
+environment variables, `$0` Vercel AI Gateway spend:
+
+- Give v87A — Disbursement PII currency fix & Give v86/v86.1 LIVE docs sync
+  (`#1213` / `#1222`, `e7dc0593`): prevents false-positive Decree 13
+  `bank_account` warnings on unlabeled `>=100M` VND currency amounts
+  (`150000000 đ`, `150000000 VND`, `200000000 đồng`) in
+  `DisbursementExplainAssist` while keeping labeled PII, bank-qualified
+  accounts, and leading-zero CCCD/phones strictly flagged; syncs `CHANGELOG.md`
+  and `docs/Platform-Roadmap.md` to Give v86 & v86.1 LIVE.
+- Give v87B — `/quan-ly/dong-gop` verified receipt link, `?q=` statement
+  deep-link & quick-filter chips (`#1214` / `#1218`, `ab0517b2`): adds 1-tap
+  `Xem biên nhận` (`/donations/[code]`) for all confirmed donations, `?q=`
+  public statement deep-links, and 0-query URL quick-filter chips.
+- Give v87C — Public 9-bank statement export guide on `/kiem-tra-sao-ke`
+  (`#1215` / `#1219`, `1a050632`): extracts shared 3-step
+  `BankStatementExportGuide` and mounts it as a collapsible `<aside>` on
+  `/kiem-tra-sao-ke` (`defaultOpen={false}`, `showTryCheckerLink={false}`).
+- Give v87D — Zero-PII shareable scenario URL & `.txt`/`.md` downloads on
+  `/de-xuat-csr` (`#1216` / `#1221`, `1514f796`): adds 1-click zero-PII
+  `Sao chép link kịch bản` and browser-local UTF-8 BOM `.txt`/`.md` downloads.
+- Give v87E — Live 90-day Decree 93 receiving-window checker & Mẫu 1/Mẫu 2
+  `.txt` downloads on `/nghi-dinh-93` (`#1217` / `#1220`, `16f5ebed`): adds
+  strict-calendar 90-day window validation and 1-click browser-local UTF-8 BOM
+  `.txt` template downloads for Mẫu 1 (Điều 17) & Mẫu 2 (Điều 19).
+
 ### Give v86.1 (2026-12-24)
 
 Legal & compliance hotfix on `dev` since Give v86 (`2279d7a4`), promoted to
