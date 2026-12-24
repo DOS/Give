@@ -137,23 +137,23 @@ export function PublicPiiGuardedTextarea({
         onChange={handleChange}
         aria-describedby={describedBy}
       />
-      {hasPii && (
-        <Callout
-          id={warningId}
-          tone="warning"
-          role="status"
-          aria-live="polite"
-          title={`Lưu ý bảo vệ dữ liệu cá nhân: ${formatPiiKindLabels(piiKinds)}`}
-          data-public-pii-warning="true"
-          className="mt-2 text-sm"
-        >
-          <p className="max-w-[68ch]">
-            Nội dung này sẽ hiển thị ở {surfaceLabel}. Để bảo vệ quyền riêng tư theo Nghị định 13/2023/NĐ-CP, hãy xóa
-            SĐT, số tài khoản, CCCD/CMND hoặc email cá nhân trước khi gửi. Bạn vẫn có thể gửi nếu chắc chắn muốn công
-            khai.
-          </p>
-        </Callout>
-      )}
+      <div role="status" aria-live="polite">
+        {hasPii && (
+          <Callout
+            id={warningId}
+            tone="warning"
+            title={`Lưu ý bảo vệ dữ liệu cá nhân: ${formatPiiKindLabels(piiKinds)}`}
+            data-public-pii-warning="true"
+            className="mt-2 text-sm"
+          >
+            <p className="max-w-[68ch]">
+              Nội dung này sẽ hiển thị ở {surfaceLabel}. Để bảo vệ quyền riêng tư theo Nghị định 13/2023/NĐ-CP, hãy xóa
+              SĐT, số tài khoản, CCCD/CMND hoặc email cá nhân trước khi gửi. Bạn vẫn có thể gửi nếu chắc chắn muốn công
+              khai.
+            </p>
+          </Callout>
+        )}
+      </div>
     </>
   )
 }

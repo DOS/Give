@@ -122,8 +122,8 @@ describe("PublicPiiGuardedTextarea (Give v90C, DOS/Give#1249)", () => {
 
       const warning = container.querySelector<HTMLElement>("#comment-new-pii-warning")!
       expect(warning).not.toBeNull()
-      expect(warning.getAttribute("role")).toBe("status")
-      expect(warning.getAttribute("aria-live")).toBe("polite")
+      expect(warning.parentElement!.getAttribute("role")).toBe("status")
+      expect(warning.parentElement!.getAttribute("aria-live")).toBe("polite")
       expect(warning.textContent).toContain(expectedLabel)
       expect(warning.textContent).toContain("bình luận công khai")
       expect(warning.textContent).toContain("Nghị định 13/2023/NĐ-CP")
@@ -214,7 +214,7 @@ describe("PublicPiiGuardedTextarea (Give v90C, DOS/Give#1249)", () => {
     expect(prefilledTextarea.getAttribute("aria-describedby")).toBe("comment-edit-hint-42 comment-edit-pii-warning-42")
     const warning = prefilledDiv.querySelector("#comment-edit-pii-warning-42")!
     expect(warning).not.toBeNull()
-    expect(warning.getAttribute("role")).toBe("status")
-    expect(warning.getAttribute("aria-live")).toBe("polite")
+    expect(warning.parentElement!.getAttribute("role")).toBe("status")
+    expect(warning.parentElement!.getAttribute("aria-live")).toBe("polite")
   })
 })
