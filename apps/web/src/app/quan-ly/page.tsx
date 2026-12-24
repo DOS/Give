@@ -3,7 +3,6 @@ import Link from "next/link"
 import { redirect } from "next/navigation"
 
 import { VerificationBadge } from "@/components/badges"
-import { CopyButton } from "@/components/CopyButton"
 import { MyAmbassadorLinksSection } from "@/components/me/MyAmbassadorLinksSection"
 import { ButtonLink } from "@/components/ui/Button"
 import { Callout, type CalloutTone } from "@/components/ui/Callout"
@@ -21,7 +20,7 @@ import { isSessionRejected } from "@/server/contributions"
 
 import { MePage } from "./_components/MePage"
 import { toggleMyAmbassadorLeaderboard, updateOrganizerPublicProfile } from "./actions"
-import { PublicProfileForm } from "./PublicProfileForm"
+import { CopyPublicProfileButton, PublicProfileForm } from "./PublicProfileForm"
 
 export const metadata: Metadata = { title: "Hồ sơ người tổ chức", robots: { index: false } }
 
@@ -119,7 +118,6 @@ export default async function MyProfilePage() {
   }
 
   const publicHref = isNavigableOrganizerHandle(organizer.handle) ? organizerProfileHref(organizer.handle) : null
-  const shareOrigin = origin ?? "https://give.vn"
   const verificationCallout =
     organizer.verification_status === "verified" ? null : VERIFICATION_CALLOUTS[organizer.verification_status]
 
@@ -134,12 +132,7 @@ export default async function MyProfilePage() {
               <ButtonLink href={publicHref} variant="secondary" className="min-h-11">
                 Xem trang công khai
               </ButtonLink>
-              <CopyButton
-                value={`${shareOrigin}${publicHref}`}
-                label="Sao chép liên kết"
-                name="đường dẫn hồ sơ công khai"
-                className="min-h-11"
-              />
+              <CopyPublicProfileButton publicHref={publicHref} origin={origin} />
               <ButtonLink href={`${publicHref}/report`} variant="secondary" className="min-h-11">
                 <LedgerIcon width={20} height={20} className="shrink-0" />
                 <span>Báo cáo minh bạch (A4)</span>

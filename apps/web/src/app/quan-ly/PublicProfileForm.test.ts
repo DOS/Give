@@ -9,7 +9,7 @@ vi.mock("next/link", () => ({
     createElement("a", { href, ...rest }, children as never),
 }))
 
-const { PublicProfileForm } = await import("./PublicProfileForm")
+const { CopyPublicProfileButton, PublicProfileForm } = await import("./PublicProfileForm")
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -122,6 +122,7 @@ describe("PublicProfileForm v88E live card preview, InfoTip & Decree 13 bio PII 
           displayName: "Quỹ Bản Mây",
           organizerKind: "individual",
           verificationStatus: "pending",
+          origin: "https://give.vn",
           action: async () => null,
         })
       )
@@ -157,7 +158,10 @@ describe("PublicProfileForm v88E live card preview, InfoTip & Decree 13 bio PII 
     { label: "VN mobile phone", value: "Liên hệ 0901234567 để biết thêm." },
     { label: "international VN phone", value: "Hotline +84 912 345 678." },
     { label: "12-digit CCCD", value: "CCCD 001203045678 của đại diện." },
+    { label: "punctuated standalone CCCD", value: "Số định danh 001203045678." },
+    { label: "grouped CCCD", value: "Mã công dân 0012 0304 5678." },
     { label: "bank account number", value: "STK 19034567890123 Vietcombank." },
+    { label: "Vietnamese labeled punctured account", value: "Số tài khoản: 19034567890123." },
     { label: "email address", value: "Gửi mail về organizer@example.vn nhé." },
   ])("shows non-blocking role=alert Decree 13 warning for $label and clears when removed", ({ value }) => {
     act(() => {
@@ -193,17 +197,58 @@ describe("PublicProfileForm v88E live card preview, InfoTip & Decree 13 bio PII 
     expect(bioInput.getAttribute("aria-describedby")).toBe("bio_hint")
   })
 
-  it("does not raise false-positive PII alerts on formatted VND amounts or dates", () => {
+  it("does not raise false-positive PII alerts on formatted or unformatted >=100M VND amounts or dates", () => {
     act(() => {
       root.render(
         createElement(PublicProfileForm, {
           initialHandle: "quy-ban-may",
-          initialBio: "Mục tiêu 150.000.000 đ hoàn thành trước 24/12/2026.",
+          initialBio: "Mục tiêu 150.000.000 đ (150000000 đ) hoàn thành trước 24/12/2026.",
           action: async () => null,
         })
       )
     })
 
     expect(container.querySelector('#bio_pii_warning[role="alert"]')).toBeNull()
+  })
+
+  it("CopyPublicProfileButton resolves display origin safely and copies full public URL", async () => {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    })
+
+    act(() => {
+      root.render(
+        createElement(CopyPublicProfileButton, {
+          publicHref: "/u/quy-ban-may",
+          origin: "https://give.vn",
+        })
+      )
+    })
+
+    const button = container.querySelector<HTMLButtonElement>("button")!
+    expect(button.className).toContain("min-h-11")
+    await act(async () => {
+      button.click()
+    })
+
+    expect(writeText).toHaveBeenCalledWith("https://give.vn/u/quy-ban-may")
+
+    // When configured origin is a Vercel preview alias, resolveDisplayOrigin prefers browser origin.
+    act(() => {
+      root.render(
+        createElement(CopyPublicProfileButton, {
+          publicHref: "/u/quy-ban-may",
+          origin: "https://give-preview.vercel.app",
+        })
+      )
+    })
+
+    await act(async () => {
+      button.click()
+    })
+
+    expect(writeText).toHaveBeenLastCalledWith(`${window.location.origin}/u/quy-ban-may`)
   })
 })

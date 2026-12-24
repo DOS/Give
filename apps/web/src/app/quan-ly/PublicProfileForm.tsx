@@ -1,14 +1,16 @@
 "use client"
 
 import Link from "next/link"
-import { startTransition, useActionState, useState } from "react"
+import { startTransition, useActionState, useState, useSyncExternalStore } from "react"
 
 import { VerificationBadge } from "@/components/badges"
 import { ContactText } from "@/components/ContactText"
+import { CopyButton } from "@/components/CopyButton"
 import { OrganizerAvatar } from "@/components/OrganizerAvatar"
 import { Badge } from "@/components/ui/Badge"
 import { Callout } from "@/components/ui/Callout"
 import { InfoTip } from "@/components/ui/InfoTip"
+import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
 import type { OrganizerKind, VerificationStatus } from "@/lib/campaigns"
 import type { ActionResult } from "@/lib/errors"
 import {
@@ -20,23 +22,43 @@ import {
   validateOrganizerHandle,
 } from "@/lib/organizer-handle"
 import { ORGANIZER_KIND_LABELS } from "@/lib/organizer-profile"
-import { maskStatementDescription } from "@/lib/statement-checker/privacy-masker"
+
+import { detectTextPiiKinds } from "./chien-dich/[id]/giai-ngan/DisbursementExplainAssist"
 
 type FormAction = (state: ActionResult, formData: FormData) => Promise<ActionResult>
 
-const BIO_EMAIL_REGEX = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+\b/
+const noSubscribe = () => () => {}
 
-function hasBioPiiAdvisory(bio: string): boolean {
-  const trimmed = bio.trim()
-  if (!trimmed) return false
-  if (BIO_EMAIL_REGEX.test(trimmed)) return true
-  return maskStatementDescription(trimmed).redactions > 0
+function useResolvedProfileOrigin(configuredOrigin?: string): string {
+  const browserOrigin = useSyncExternalStore(
+    noSubscribe,
+    () => siteOrigin(window.location.origin) ?? "",
+    () => ""
+  )
+  return resolveDisplayOrigin(configuredOrigin, browserOrigin) ?? "https://give.vn"
 }
 
-function resolveDisplayHost(origin?: string): string {
-  const trimmed = origin?.trim().replace(/\/+$/, "")
+function resolveDisplayHost(resolvedOrigin: string): string {
+  const trimmed = resolvedOrigin.trim().replace(/\/+$/, "")
   if (!trimmed) return "give.vn"
   return trimmed.replace(/^https?:\/\//i, "") || "give.vn"
+}
+
+/**
+ * 1-tap share link copy button for `/quan-ly` (DOS/Give#1228).
+ * Resolves the active origin via `resolveDisplayOrigin` so beta/staging
+ * deployments never copy a `*.vercel.app` alias or mismatched origin.
+ */
+export function CopyPublicProfileButton({ publicHref, origin }: { publicHref: string; origin?: string }) {
+  const resolvedOrigin = useResolvedProfileOrigin(origin)
+  return (
+    <CopyButton
+      value={`${resolvedOrigin}${publicHref}`}
+      label="Sao chép liên kết"
+      name="đường dẫn hồ sơ công khai"
+      className="min-h-11"
+    />
+  )
 }
 
 function PublicProfileCardPreview({
@@ -68,7 +90,11 @@ function PublicProfileCardPreview({
           {(verificationStatus || organizerKind) && (
             <div className="mb-2 flex flex-wrap items-center gap-2">
               {verificationStatus && <VerificationBadge status={verificationStatus} />}
-              {organizerKind && <Badge tone="neutral">{ORGANIZER_KIND_LABELS[organizerKind]}</Badge>}
+              {organizerKind && (
+                <Badge tone="neutral" className="bg-bg">
+                  {ORGANIZER_KIND_LABELS[organizerKind]}
+                </Badge>
+              )}
             </div>
           )}
           <p className="font-semibold break-words text-fg">{previewName}</p>
@@ -141,8 +167,8 @@ export function PublicProfileForm({
   const handleCheck = validateOrganizerHandle(handleInput)
   const bioLength = bioInput.replace(/\r\n?/g, "\n").trim().length
   const savedHref = isNavigableOrganizerHandle(initialHandle) ? organizerProfileHref(initialHandle) : null
-  const displayHost = resolveDisplayHost(origin)
-  const showBioPiiWarning = hasBioPiiAdvisory(bioInput)
+  const displayHost = resolveDisplayHost(useResolvedProfileOrigin(origin))
+  const showBioPiiWarning = detectTextPiiKinds(bioInput).length > 0
 
   return (
     <form
