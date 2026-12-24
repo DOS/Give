@@ -88,28 +88,38 @@ const LABELED_ACCOUNT_EXTENDED_RE =
   /(?:số\s+tài\s+khoản|tài\s+khoản|STK|số\s*TK|so\s*TK|(?<!\p{L})(?:TK|ACC))(?:\s*[:#.-])?\s*(\d(?:[\s.-]?\d){7,19})(?![A-Za-z0-9]|[.,/-]\d)/giu
 const STANDALONE_ACCOUNT_PUNCT_RE = /(?<![A-Za-z0-9.,/])(?<![A-Za-z0-9]-)\d{9,16}(?![A-Za-z0-9]|[.,/-]\d)/g
 
-// Unformatted >=100M VND amounts (9+ digits starting with 1-9, never leading 0)
-// immediately followed by a Vietnamese currency suffix (word-boundary guarded so
-// e.g. "địa chỉ" is not matched).
-const UNLABELED_CURRENCY_AMOUNT_RE = /(?<![\p{L}0-9.,/+])([1-9]\d{8,})[ \t]*(?:₫|(?:đồng|vn[dđ]|đ)(?![\p{L}0-9]))/giu
+// Unformatted >=100M VND amounts (9–12 digits starting with 1-9, never leading 0,
+// capped at 12 digits so 13+ digit bank accounts like 14-digit Techcombank accounts
+// are never treated as amounts) immediately followed by a Vietnamese currency suffix
+// (word-boundary guarded so e.g. "địa chỉ" is not matched).
+const UNLABELED_CURRENCY_AMOUNT_RE =
+  /(?<![\p{L}0-9.,/+])(?<![\p{L}0-9]-)([1-9]\d{8,11})[ \t]*(?:₫|(?:đồng|vn[dđ]|đ)(?![\p{L}0-9]))/giu
 const PII_LABEL_PREFIX_RE =
-  /(?:(?<!\p{L})(?:số\s{1,4}tài\s{1,4}khoản|so\s{1,4}tai\s{1,4}khoan|tài\s{1,4}khoản|tai\s{1,4}khoan|số\s{0,4}TK|so\s{0,4}TK|SOTK|STK|TK|ACC|CCCD|CMND|ĐTDĐ|DTDD|SĐT|SDT|ĐT|DT|TEL|PHONE)(?:\s{1,4}(?:số|so))?)(?:\s{0,4}[:#.\-=])?\s{0,4}$/iu
-const VN_INTL_MOBILE_DIGITS_RE = /^84[35789]\d{8}$/
+  /(?:(?<!\p{L})(?:số\s{1,4}tài\s{1,4}khoản|so\s{1,4}tai\s{1,4}khoan|tài\s{1,4}khoản|tai\s{1,4}khoan|số\s{0,4}TK|so\s{0,4}TK|SOTK|STK|TK|ACC|CCCD|CMND|ĐTDĐ|DTDD|SĐT|SDT|ĐT|DT|TEL|PHONE)(?:\s{1,4}(?:số|so))?)(?:\s{0,4}[:#.\-=])?\s{0,4}(?:\d{1,6}[\s.-]{1,2}){0,4}$/iu
+const UNAMBIGUOUS_PII_LABEL_WITH_QUALIFIER_RE =
+  /(?<!\p{L})(?:số\s{1,4}tài\s{1,4}khoản|so\s{1,4}tai\s{1,4}khoan|số\s{0,4}TK|so\s{0,4}TK|SOTK|STK|CCCD|CMND)[^\d.;,\n]{0,24}$/iu
+const VN_INTL_PHONE_PREFIX_RE = /(?:^|[^\p{L}0-9])(?:\+?84)[\s.-]{1,4}$/u
+const VN_INTL_PHONE_DIGITS_RE = /^84(?:[35789]\d{8}|2\d{9})$/
 
 /**
  * Strips unlabeled unformatted `>=100M` VND currency amounts (e.g. `150000000 đ`,
  * `150000000VND`, `200000000 đồng`, `120000000₫`) so they do not trigger false-positive
  * `bank_account` warnings, while strictly preserving leading-zero IDs/phones,
- * international `84...` mobile numbers, and any number preceded by a PII label.
+ * international `84...` phone numbers, 13+ digit bank accounts, and any number
+ * preceded by a PII label (including bank-qualified or grouped prefixes).
  */
 export function stripUnlabeledCurrencyAmounts(text: string): string {
   const re = new RegExp(UNLABELED_CURRENCY_AMOUNT_RE.source, UNLABELED_CURRENCY_AMOUNT_RE.flags)
   return text.replace(re, (full, digits: string, offset: number) => {
-    if (VN_INTL_MOBILE_DIGITS_RE.test(digits)) {
+    if (VN_INTL_PHONE_DIGITS_RE.test(digits)) {
       return full
     }
-    const prefix = text.slice(Math.max(0, offset - 48), offset)
-    if (PII_LABEL_PREFIX_RE.test(prefix)) {
+    const prefix = text.slice(Math.max(0, offset - 64), offset)
+    if (
+      VN_INTL_PHONE_PREFIX_RE.test(prefix) ||
+      PII_LABEL_PREFIX_RE.test(prefix) ||
+      UNAMBIGUOUS_PII_LABEL_WITH_QUALIFIER_RE.test(prefix)
+    ) {
       return full
     }
     return " "
