@@ -9,7 +9,13 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
 import { IMPACT_HIGHLIGHTS_MAX } from "@/lib/transparency"
 
-import { ImpactMarkdownErrorBoundary, ImpactReportSection, preloadImpactMarkdown } from "./ImpactReportSection"
+import {
+  detectImpactReportPii,
+  ImpactMarkdownErrorBoundary,
+  ImpactReportSection,
+  preloadImpactMarkdown,
+  STARTER_HIGHLIGHT_CHIPS,
+} from "./ImpactReportSection"
 import { preloadOrganizerCoaches } from "./LazyOrganizerCoaches"
 
 const CAMPAIGN = "33333333-3333-4333-8333-333333333333"
@@ -459,5 +465,270 @@ describe("ImpactReportSection ClosingImpactAssistant integration (DOS/Give#664)"
         root.unmount()
       })
     }
+  })
+})
+
+describe("ImpactReportSection Give v89B — Decree 13 PII guard & starter highlight chips (DOS/Give#1237)", () => {
+  const setNativeVal = (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+    Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(el, value)
+    el.dispatchEvent(new Event("input", { bubbles: true }))
+  }
+
+  it("detects PII live in summary, highlight label, and highlight value, renders non-blocking role=alert Callout with InfoTip, and clears when removed", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const container = document.createElement("div")
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      act(() => {
+        root.render(
+          createElement(ImpactReportSection, {
+            campaignStatus: "closed",
+            campaignType: "give",
+            action: noopAction,
+            report: null,
+          })
+        )
+      })
+
+      // Clean initial state: no PII warning callout.
+      expect(container.querySelector('[role="alert"][data-impact-report-pii-warning="true"]')).toBeNull()
+
+      const summaryEl = container.querySelector<HTMLTextAreaElement>("textarea#impact-summary")!
+      const labelEl = container.querySelector<HTMLInputElement>('input[name="highlight_label"]')!
+      const valueEl = container.querySelector<HTMLInputElement>('input[name="highlight_value"]')!
+
+      // Type phone + email in summary, CCCD in highlight label, bank account in highlight value.
+      await act(async () => {
+        setNativeVal(summaryEl, "Liên hệ anh Minh 0912345678 hoặc minh.nguyen@example.com để đối chiếu.")
+        setNativeVal(labelEl, "CCCD 001203045678")
+        setNativeVal(valueEl, "STK 19034567890123")
+      })
+
+      const alert = container.querySelector('[role="alert"][data-impact-report-pii-warning="true"]')
+      expect(alert).not.toBeNull()
+
+      const summaryField = alert?.querySelector('[data-impact-pii-field="summary"]')
+      expect(summaryField?.textContent).toContain("Nội dung báo cáo tổng kết")
+      expect(summaryField?.textContent).toContain("Số điện thoại")
+      expect(summaryField?.textContent).toContain("Địa chỉ email")
+
+      const labelField = alert?.querySelector('[data-impact-pii-field="highlight-label-1"]')
+      expect(labelField?.textContent).toContain("Chỉ số nổi bật #1 (Tiêu đề)")
+      expect(labelField?.textContent).toContain("Số CCCD / CMND")
+
+      const valueField = alert?.querySelector('[data-impact-pii-field="highlight-value-1"]')
+      expect(valueField?.textContent).toContain("Chỉ số nổi bật #1 (Giá trị)")
+      expect(valueField?.textContent).toContain("Số tài khoản ngân hàng")
+
+      // Includes <InfoTip> privacy explanation with accessible trigger label.
+      const infoTipTrigger = alert?.querySelector('[data-slot="infotip-trigger"]')
+      expect(infoTipTrigger?.getAttribute("aria-label")).toContain("thông tin cá nhân")
+      const infoTipPopover = alert?.querySelector('[data-slot="infotip-popover"]')
+      expect(infoTipPopover?.textContent).toContain("Nghị định 13/2023")
+      expect(infoTipPopover?.textContent).toContain("công khai vĩnh viễn")
+
+      // Non-blocking: draft & publish submit buttons remain enabled.
+      const draftBtn = container.querySelector<HTMLButtonElement>('button[name="intent"][value="draft"]')!
+      const publishBtn = container.querySelector<HTMLButtonElement>('button[name="intent"][value="publish"]')!
+      expect(draftBtn.disabled).toBe(false)
+      expect(publishBtn.disabled).toBe(false)
+
+      // Removing PII clears the warning completely.
+      await act(async () => {
+        setNativeVal(summaryEl, "Đã bàn giao 50.000.000 ₫ cho điểm trường ngày 24/12/2026 (mã GVA7K3M9P).")
+        setNativeVal(labelEl, "Tổng số tiền đã giải ngân")
+        setNativeVal(valueEl, "150000000 đ")
+      })
+      expect(container.querySelector('[role="alert"][data-impact-report-pii-warning="true"]')).toBeNull()
+    } finally {
+      act(() => {
+        root.unmount()
+      })
+    }
+  })
+
+  it("does not false-positive on clean VND amounts, dates, date ranges, or Give reference codes", () => {
+    const matches = detectImpactReportPii(
+      "Tổng giải ngân 150.000.000 ₫ (150000000 đ) giai đoạn 01/11/2026 - 30/11/2026 theo mã GVA7K3M9P.",
+      [
+        { label: "Tổng giải ngân đợt 1", value: "50.000.000 ₫" },
+        { label: "Thời gian hoàn thành", value: "24/12/2026" },
+        { label: "Phần quà trao tặng", value: "250 suất" },
+      ]
+    )
+    expect(matches).toEqual([])
+  })
+
+  it("renders 4 plain-VN starter highlight chips per campaignType (give vs back) with min-h-11 and type=button", () => {
+    expect(STARTER_HIGHLIGHT_CHIPS.give).toHaveLength(4)
+    expect(STARTER_HIGHLIGHT_CHIPS.back).toHaveLength(4)
+
+    for (const campaignType of ["give", "back"] as const) {
+      const container = document.createElement("div")
+      document.body.appendChild(container)
+      const root = createRoot(container)
+      try {
+        act(() => {
+          root.render(
+            createElement(ImpactReportSection, {
+              campaignStatus: "closed",
+              campaignType,
+              action: noopAction,
+              report: null,
+            })
+          )
+        })
+
+        const chips = [...container.querySelectorAll<HTMLButtonElement>("[data-impact-starter-chip]")]
+        expect(chips).toHaveLength(4)
+        for (const [idx, chip] of chips.entries()) {
+          expect(chip.type).toBe("button")
+          expect(chip.className).toContain("min-h-11")
+          expect(chip.dataset.impactStarterChip).toBe(STARTER_HIGHLIGHT_CHIPS[campaignType][idx].id)
+          expect(chip.textContent).toContain(STARTER_HIGHLIGHT_CHIPS[campaignType][idx].label)
+        }
+      } finally {
+        act(() => {
+          root.unmount()
+        })
+      }
+    }
+  })
+
+  it("populates the first empty row, never overwrites typed highlights, and enforces IMPACT_HIGHLIGHTS_MAX", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const container = document.createElement("div")
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      act(() => {
+        root.render(
+          createElement(ImpactReportSection, {
+            campaignStatus: "closed",
+            campaignType: "give",
+            action: noopAction,
+            report: null,
+          })
+        )
+      })
+
+      const getChips = () => [...container.querySelectorAll<HTMLButtonElement>("[data-impact-starter-chip]")]
+      const getLabels = () =>
+        [...container.querySelectorAll<HTMLInputElement>('input[name="highlight_label"]')].map((el) => el.value)
+      const getValues = () =>
+        [...container.querySelectorAll<HTMLInputElement>('input[name="highlight_value"]')].map((el) => el.value)
+
+      // Initial state has 1 empty row -> first chip fills row 1 in place (no extra row).
+      await act(async () => {
+        getChips()[0].click()
+      })
+      expect(getLabels()).toEqual([STARTER_HIGHLIGHT_CHIPS.give[0].label])
+      expect(getValues()).toEqual([""])
+
+      // Type a custom value in row 1, then click chip 2 -> appends row 2 without touching row 1.
+      const firstValueInput = container.querySelector<HTMLInputElement>('input[name="highlight_value"]')!
+      await act(async () => {
+        setNativeVal(firstValueInput, "120 em")
+      })
+      await act(async () => {
+        getChips()[1].click()
+      })
+      expect(getLabels()).toEqual([STARTER_HIGHLIGHT_CHIPS.give[0].label, STARTER_HIGHLIGHT_CHIPS.give[1].label])
+      expect(getValues()).toEqual(["120 em", ""])
+
+      // Add a row that has ONLY value typed (empty label) -> must NOT be overwritten by a chip.
+      const addBtn = [...container.querySelectorAll("button")].find((b) =>
+        b.textContent?.includes("Thêm chỉ số nổi bật")
+      )!
+      await act(async () => {
+        addBtn.click()
+      })
+      const valueInputs = container.querySelectorAll<HTMLInputElement>('input[name="highlight_value"]')
+      await act(async () => {
+        setNativeVal(valueInputs[2], "99 điểm")
+      })
+      await act(async () => {
+        getChips()[2].click()
+      })
+      expect(getLabels()).toEqual([
+        STARTER_HIGHLIGHT_CHIPS.give[0].label,
+        STARTER_HIGHLIGHT_CHIPS.give[1].label,
+        "",
+        STARTER_HIGHLIGHT_CHIPS.give[2].label,
+      ])
+      expect(getValues()).toEqual(["120 em", "", "99 điểm", ""])
+
+      // Already-added chip is disabled and does not duplicate rows.
+      expect(getChips()[0].disabled).toBe(true)
+
+      // Fill remaining rows up to IMPACT_HIGHLIGHTS_MAX (10) via "+ Thêm chỉ số nổi bật" -> unused chip 4 disables too.
+      for (let i = 4; i < IMPACT_HIGHLIGHTS_MAX; i += 1) {
+        const nextAddBtn = [...container.querySelectorAll("button")].find((b) =>
+          b.textContent?.includes("Thêm chỉ số nổi bật")
+        )!
+        await act(async () => {
+          nextAddBtn.click()
+        })
+        const allLabels = container.querySelectorAll<HTMLInputElement>('input[name="highlight_label"]')
+        await act(async () => {
+          setNativeVal(allLabels[allLabels.length - 1], `Chỉ số tùy chỉnh ${i + 1}`)
+        })
+      }
+      expect(getLabels()).toHaveLength(IMPACT_HIGHLIGHTS_MAX)
+      expect(getChips().every((chip) => chip.disabled)).toBe(true)
+
+      // Snapshot before extra click attempt -> nothing overwritten, length stays IMPACT_HIGHLIGHTS_MAX.
+      const snapshotLabels = getLabels()
+      const snapshotValues = getValues()
+      await act(async () => {
+        getChips()[3].click()
+      })
+      expect(getLabels()).toEqual(snapshotLabels)
+      expect(getValues()).toEqual(snapshotValues)
+    } finally {
+      act(() => {
+        root.unmount()
+      })
+    }
+  })
+
+  it('upgrades "Xem trước Markdown" toggle button to min-h-11 and uses zero raw Tailwind palette classes', () => {
+    const container = document.createElement("div")
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    try {
+      act(() => {
+        root.render(
+          createElement(ImpactReportSection, {
+            campaignStatus: "closed",
+            campaignType: "give",
+            action: noopAction,
+            report: null,
+          })
+        )
+      })
+      const previewBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
+        b.textContent?.includes("Xem trước Markdown")
+      )
+      expect(previewBtn).toBeDefined()
+      expect(previewBtn?.type).toBe("button")
+      expect(previewBtn?.className).toContain("min-h-11")
+    } finally {
+      act(() => {
+        root.unmount()
+      })
+    }
+
+    const src = readFileSync(resolve(__dirname, "ImpactReportSection.tsx"), "utf8")
+    expect(src).toContain('from "./giai-ngan/DisbursementExplainAssist"')
+    expect(src).toContain("detectTextPiiKinds")
+    // Zero raw Tailwind palette classes (DESIGN.md Section 4 — semantic tokens only).
+    expect(src).not.toMatch(
+      /\b(?:bg|text|border|ring|outline|from|to|via)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/
+    )
   })
 })
