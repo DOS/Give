@@ -518,6 +518,7 @@ describe("CampaignSupportersPage (DOS/Give#1086 UX Wave 6C)", () => {
       ["draft campaign", { status: "draft" as CampaignStatus, slug: "bi-mat-nhap" }],
       ["under_review campaign", { status: "under_review" as CampaignStatus, slug: "cho-duyet-rieng" }],
       ["public campaign with invalid slug", { status: "live" as CampaignStatus, slug: "BAD/SLUG!" }],
+      ["public campaign with >80-char slug", { status: "live" as CampaignStatus, slug: "a".repeat(81) }],
     ])("never emits public statement links or leaks private/invalid slugs for %s", async (_label, overrides) => {
       state.handler = (call) => {
         if (call.target === "rpc:managed_campaigns") {
@@ -550,6 +551,36 @@ describe("CampaignSupportersPage (DOS/Give#1086 UX Wave 6C)", () => {
       expect(html).not.toContain("Đối chiếu sao kê")
       // The slug might leak safely in the CSV export filename (nguoi-ung-ho-bi-mat-nhap.csv),
       // but should never leak in a statement URL. We checked for statement links above.
+    })
+
+    it("accepts a valid 80-char slug for public statement deep-links (DOS/Give#1260)", async () => {
+      const slug80 = "a".repeat(80)
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") {
+          return { data: makeCampaign({ type: "give", status: "live", slug: slug80 }) }
+        }
+        if (call.target === "public_campaigns") return { data: makeTotals() }
+        if (call.target === "contributions") {
+          return {
+            count: 1,
+            data: [
+              makeRawRow({
+                id: CONTRIB_1,
+                kind: "donation",
+                reference_code: "GVMAX80OK",
+                status: "received",
+                intended_amount: 500_000,
+                received_amount: 500_000,
+                reward_tier_id: null,
+              }),
+            ],
+          }
+        }
+        return undefined
+      }
+
+      const html = await renderPage()
+      expect(html).toContain(`href="/chien-dich/${slug80}/sao-ke?filter=in"`)
     })
   })
 })

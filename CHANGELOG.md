@@ -12,6 +12,51 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v90 (2026-12-24)
+
+Changes on `dev` since Give v89 (`e931bfdd`), promoted to Production via
+`PR #1258` (`df18e3c75f2d3f81e5077f303731c25f46cd6dd0`, `dev`
+`06abb0ac4c1311bedc85403e3a69bf673d19bebd`, Vercel
+`dpl_HZvpmHdKgn6S2wwgU72A6zHuGSx1`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v89 `dpl_8Eiju75KqvR4sKvbYvfGx1txP9g4`
+/ `bd691e9a`) — pure app-layer & docs release delivering **tightened `MB` unit
+PII & `give-disbursed` chip amount exemption, `UpdateQuickAssist` 1-tap starter
+chips & permanent-update Decree 13 PII guard, reusable
+`PublicPiiGuardedTextarea` across public comments & donor wishes, organizer
+`CopyButton` & contextual statement/`/chua-khop` deep-links on `/nguoi-ung-ho`
+& `/giao-qua`, and 100% SSR zero-JS A4 verification QR parity on Ambassador
+Certificate & Annual Giving Dossier**, `0` new database migrations, `0` new
+required environment variables, `$0` Vercel AI Gateway spend:
+
+- Give v90A — Tighten `MB` PII horizontal-space regex, `give-disbursed` chip
+  amount exemption & Give v89 LIVE docs sync (`#1247` / `#1253`, `6ebd2a77`):
+  refines `MB` megabyte-unit lookbehind for horizontal whitespace/NBSP/decimals
+  while preserving ordinal/date bank prefixes, exempts bare 9–12 digit VND
+  amounts on `Tổng số tiền đã giải ngân` highlight rows in
+  `ImpactReportSection`, and syncs `CHANGELOG.md` and `docs/Platform-Roadmap.md`
+  to Give v89 LIVE.
+- Give v90B — `UpdateQuickAssist` 1-tap starter chips & Decree 13 PII guard on
+  permanent campaign updates (`#1248` / `#1255`, `35988537`): adds 4 one-tap
+  plain-Vietnamese starter chips (`give` vs `back`), inline overwrite
+  confirmation, and live browser-local Decree 13 PII warning on
+  `/quan-ly/chien-dich/[id]` (`#updates`).
+- Give v90C — Reusable `PublicPiiGuardedTextarea` on public comments & donor
+  wishes (`#1249` / `#1256`, `6719f5ff`): adds browser-local Decree 13 PII
+  advisory with preserved `aria-describedby` and native zero-JS submit parity on
+  donor wishes, monthly wishes, and public campaign comments/replies/edits
+  (`/chien-dich/[slug]`).
+- Give v90D — 1-tap `CopyButton` on `GV…` codes & contextual statement /
+  `/chua-khop` deep-links in organizer views (`#1250` / `#1257`, `06abb0ac`):
+  adds 1-tap reference code copy and contextual `?filter=in` public statement /
+  `/chua-khop` deep-links on `/quan-ly/chien-dich/[id]/nguoi-ung-ho` &
+  `/quan-ly/chien-dich/[id]/giao-qua` (strictly gated on `isPublicStatus` +
+  `#264` owner isolation).
+- Give v90E — 100% SSR zero-JS A4 verification QR parity on Ambassador
+  Certificate & Annual Giving Dossier (`#1251` / `#1254`, `47e47f47`): adds
+  monochrome vector A4 verification QR cards (strictly public sanitized URLs
+  only, zero `/quan-ly/*` or PII) and screen-only `CopyButton` on
+  `/quan-ly/dai-su/chung-nhan` & `/quan-ly/dong-gop/bao-cao`.
+
 ### Give v89 (2026-12-24)
 
 Changes on `dev` since Give v88 (`1919e7ca`), promoted to Production via

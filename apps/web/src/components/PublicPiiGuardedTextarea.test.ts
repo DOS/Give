@@ -7,7 +7,10 @@
  * - Native form reset clearing stale PII warnings
  * - Zero-JS SSR render parity (`<textarea name="...">` works natively)
  */
-import { act, createElement } from "react"
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+
+import { act, createElement, createRef } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -216,5 +219,57 @@ describe("PublicPiiGuardedTextarea (Give v90C, DOS/Give#1249)", () => {
     expect(warning).not.toBeNull()
     expect(warning.parentElement!.getAttribute("role")).toBe("status")
     expect(warning.parentElement!.getAttribute("aria-live")).toBe("polite")
+  })
+
+  it("re-attaches native form reset listener reliably across remounts and forwards ref (DOS/Give#1260)", () => {
+    vi.useFakeTimers()
+    try {
+      const textareaRef = createRef<HTMLTextAreaElement>()
+      const renderInForm = (formKey: string) =>
+        createElement(
+          "form",
+          { key: formKey, "data-form-key": formKey },
+          createElement(PublicPiiGuardedTextarea, {
+            id: `guarded-${formKey}`,
+            warningId: `guarded-warn-${formKey}`,
+            surfaceLabel: "bình luận công khai",
+            name: "body",
+            ref: textareaRef,
+          })
+        )
+
+      act(() => {
+        root.render(renderInForm("form-a"))
+      })
+      expect(textareaRef.current?.id).toBe("guarded-form-a")
+
+      // Remount inside a brand-new <form> element
+      act(() => {
+        root.render(renderInForm("form-b"))
+      })
+      const formB = container.querySelector<HTMLFormElement>('form[data-form-key="form-b"]')!
+      const textareaB = formB.querySelector<HTMLTextAreaElement>("textarea#guarded-form-b")!
+      expect(textareaRef.current).toBe(textareaB)
+
+      act(() => {
+        setTextareaValue(textareaB, "Email: remount@example.vn")
+      })
+      expect(container.querySelector("#guarded-warn-form-b")).not.toBeNull()
+
+      act(() => {
+        formB.reset()
+        vi.runAllTimers()
+      })
+      expect(textareaB.value).toBe("")
+      expect(container.querySelector("#guarded-warn-form-b")).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("imports shared PII detection from @/lib/pii-guard without route-layer coupling (DOS/Give#1260)", () => {
+    const src = readFileSync(resolve(__dirname, "./PublicPiiGuardedTextarea.tsx"), "utf8")
+    expect(src).toContain('from "@/lib/pii-guard"')
+    expect(src).not.toContain("DisbursementExplainAssist")
   })
 })

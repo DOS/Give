@@ -145,6 +145,9 @@ describe("detectTextPiiKinds & detectDisbursementPii (Decree 13 browser-local gu
     expect(detectTextPiiKinds("Gói 100 MB 150000000 đ")).toEqual([])
     expect(detectTextPiiKinds("100\u00a0MB 150000000 đ")).toEqual([])
     expect(detectTextPiiKinds("File 2.5 MB 150000000 đ")).toEqual([])
+    expect(detectTextPiiKinds("Gói 100-200 MB 150000000 đ")).toEqual([])
+    expect(detectTextPiiKinds("Giải ngân 84900000000 đ")).toEqual([])
+    expect(detectTextPiiKinds("Quỹ 842000000000 VND")).toEqual([])
   })
 
   it("still flags bare bank-prefixed 9–12 digit numbers followed by currency (DOS/Give#1224, DOS/Give#1236, DOS/Give#1247)", () => {
@@ -318,7 +321,7 @@ describe("DisbursementExplainAssist DOM interactions & design invariants (DOS/Gi
   it("uses only Give semantic tokens, zero raw Tailwind palette classes, and zero network/DB/AI imports", () => {
     const src = readFileSync(resolve(__dirname, "./DisbursementExplainAssist.tsx"), "utf8")
     expect(src.startsWith('"use client"')).toBe(true)
-    expect(src).toContain('from "@/lib/statement-checker/privacy-masker"')
+    expect(src).toContain('from "@/lib/pii-guard"')
     expect(src).not.toMatch(RAW_PALETTE_CLASS)
     expect(src).not.toContain("fetch(")
     expect(src).not.toContain("@/lib/supabase")

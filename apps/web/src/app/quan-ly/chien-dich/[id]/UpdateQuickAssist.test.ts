@@ -4,11 +4,17 @@ import { resolve } from "node:path"
 
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { CampaignType } from "@/lib/campaigns"
 
-import { detectUpdatePii, UPDATE_STARTER_TEMPLATES, UpdateQuickAssist } from "./UpdateQuickAssist"
+import {
+  detectUpdatePii,
+  UPDATE_PII_DEBOUNCE_MS,
+  UPDATE_PII_DEBOUNCE_THRESHOLD,
+  UPDATE_STARTER_TEMPLATES,
+  UpdateQuickAssist,
+} from "./UpdateQuickAssist"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -230,15 +236,20 @@ describe("UpdateQuickAssist DOM interactions, ARIA & design invariants (DOS/Give
     expect(assistHost.querySelector("[data-update-overwrite-confirm]")).toBeNull()
   })
 
-  it("shows live non-blocking Decree 13 Callout (role='status', aria-live='polite') reminding updates are permanent on new & draft edit forms", async () => {
-    // 1. New update form
+  it("shows live non-blocking Decree 13 Callout inside an always-mounted polite status region reminding updates are permanent on new & draft edit forms", async () => {
+    // 1. New update form: live region is mounted even before any PII is entered
     const { title, body, assistHost, form } = mountUpdateFormFixture({ prefix: "update" })
+
+    const liveRegion = assistHost.querySelector('[data-update-pii-live-region="true"]')
+    expect(liveRegion).not.toBeNull()
+    expect(liveRegion?.getAttribute("role")).toBe("status")
+    expect(liveRegion?.getAttribute("aria-live")).toBe("polite")
+    expect(assistHost.querySelector('[data-update-pii-warning="true"]')).toBeNull()
 
     typeInto(title, "Gọi 0912345678 khi cần hỗ trợ")
     let warning = assistHost.querySelector('[data-update-pii-warning="true"]')
     expect(warning).not.toBeNull()
-    expect(warning?.getAttribute("role")).toBe("status")
-    expect(warning?.getAttribute("aria-live")).toBe("polite")
+    expect(warning?.parentElement).toBe(liveRegion)
     expect(warning?.textContent).toContain("Nghị định 13/2023")
     expect(warning?.textContent).toContain("hồ sơ vĩnh viễn, không thể sửa hay xóa")
     expect(warning?.querySelector('[data-update-pii-field="title"]')?.textContent).toContain("Số điện thoại")
@@ -253,12 +264,13 @@ describe("UpdateQuickAssist DOM interactions, ARIA & design invariants (DOS/Give
     expect(bodyItem).toContain("Số tài khoản ngân hàng")
     expect(bodyItem).toContain("Địa chỉ email")
 
-    // Form reset clears warning
+    // Form reset clears warning while keeping live region mounted
     await act(async () => {
       form.reset()
       await new Promise((r) => setTimeout(r, 10))
     })
     expect(assistHost.querySelector('[data-update-pii-warning="true"]')).toBeNull()
+    expect(assistHost.querySelector('[data-update-pii-live-region="true"]')).not.toBeNull()
 
     // 2. Draft edit form (`showTemplates: false`) hides chips and flags initial & edited PII
     act(() => {
@@ -278,19 +290,125 @@ describe("UpdateQuickAssist DOM interactions, ARIA & design invariants (DOS/Give
 
     expect(draftFixture.assistHost.querySelectorAll("[data-update-starter-chip]")).toHaveLength(0)
     expect(draftFixture.assistHost.querySelector('[data-slot="infotip"]')).not.toBeNull()
+    const draftLiveRegion = draftFixture.assistHost.querySelector('[data-update-pii-live-region="true"]')
+    expect(draftLiveRegion?.getAttribute("role")).toBe("status")
+    expect(draftLiveRegion?.getAttribute("aria-live")).toBe("polite")
     const draftWarning = draftFixture.assistHost.querySelector('[data-update-pii-warning="true"]')
-    expect(draftWarning?.getAttribute("role")).toBe("status")
-    expect(draftWarning?.getAttribute("aria-live")).toBe("polite")
+    expect(draftWarning?.parentElement).toBe(draftLiveRegion)
     expect(draftWarning?.querySelector('[data-update-pii-field="body"]')?.textContent).toContain("Địa chỉ email")
 
     typeInto(draftFixture.body, "Chứng từ đợt 2 đã được công khai trong mục Sao kê.")
     expect(draftFixture.assistHost.querySelector('[data-update-pii-warning="true"]')).toBeNull()
   })
 
+  it("trim-normalizes matchedTemplate so leading/trailing whitespace edits keep active chip pressed (DOS/Give#1260)", () => {
+    const { title, body, assistHost } = mountUpdateFormFixture({ campaignType: "give" })
+
+    const firstChip = assistHost.querySelector<HTMLButtonElement>('[data-update-starter-chip="give_received_start"]')
+    act(() => {
+      firstChip?.click()
+    })
+    expect(firstChip?.getAttribute("aria-pressed")).toBe("true")
+
+    // Add trailing/leading spaces and newlines to template title & body
+    typeInto(title, `  ${UPDATE_STARTER_TEMPLATES.give[0].title}   `)
+    typeInto(body, `\n${UPDATE_STARTER_TEMPLATES.give[0].body}\n  `)
+
+    // Active chip must remain pressed in sync with hasCustomUpdateText
+    expect(firstChip?.getAttribute("aria-pressed")).toBe("true")
+
+    // Switching to another template still succeeds directly without false overwrite prompt
+    const secondChip = assistHost.querySelector<HTMLButtonElement>(
+      '[data-update-starter-chip="give_disbursement_receipts"]'
+    )
+    act(() => {
+      secondChip?.click()
+    })
+    expect(assistHost.querySelector("[data-update-overwrite-confirm]")).toBeNull()
+    expect(secondChip?.getAttribute("aria-pressed")).toBe("true")
+    expect(title.value).toBe(UPDATE_STARTER_TEMPLATES.give[1].title)
+  })
+
+  it("debounces PII detection on long updates while keeping initial/immediate sync deterministic (DOS/Give#1260)", () => {
+    vi.useFakeTimers()
+    try {
+      const longCleanPrefix = "Cập nhật tiến độ triển khai dự án thiện nguyện minh bạch. ".repeat(12)
+      expect(longCleanPrefix.length).toBeGreaterThanOrEqual(UPDATE_PII_DEBOUNCE_THRESHOLD)
+
+      // 1. Initial long draft with PII must be flagged immediately (deterministic SSR/hydration)
+      const draft = mountUpdateFormFixture({
+        prefix: "update_long_draft",
+        showTemplates: false,
+        initialTitle: "Tổng kết đợt 3",
+        initialBody: `${longCleanPrefix} Liên hệ 0912345678`,
+      })
+      expect(draft.assistHost.querySelector('[data-update-pii-warning="true"]')).not.toBeNull()
+
+      // 2. Typing into a long update debounces PII scan by UPDATE_PII_DEBOUNCE_MS
+      act(() => {
+        root.unmount()
+      })
+      container.innerHTML = ""
+
+      const { body, assistHost } = mountUpdateFormFixture({ prefix: "update_long_new" })
+      typeInto(body, `${longCleanPrefix} Gọi 0912345678`)
+      // Not shown synchronously before debounce window elapses
+      expect(assistHost.querySelector('[data-update-pii-warning="true"]')).toBeNull()
+
+      act(() => {
+        vi.advanceTimersByTime(UPDATE_PII_DEBOUNCE_MS - 10)
+      })
+      expect(assistHost.querySelector('[data-update-pii-warning="true"]')).toBeNull()
+
+      act(() => {
+        vi.advanceTimersByTime(10)
+      })
+      expect(assistHost.querySelector('[data-update-pii-warning="true"]')).not.toBeNull()
+      expect(assistHost.querySelector('[data-update-pii-field="body"]')?.textContent).toContain("Số điện thoại")
+
+      // Applying a starter template cancels pending debounce and clears warning immediately
+      typeInto(body, `${longCleanPrefix} SĐT 0988777666`)
+      const firstChip = assistHost.querySelector<HTMLButtonElement>('[data-update-starter-chip="give_received_start"]')
+      act(() => {
+        firstChip?.click()
+      })
+      const confirmApply = assistHost.querySelector<HTMLButtonElement>('[data-update-confirm-apply="true"]')
+      act(() => {
+        confirmApply?.click()
+      })
+      expect(assistHost.querySelector('[data-update-pii-warning="true"]')).toBeNull()
+      act(() => {
+        vi.advanceTimersByTime(UPDATE_PII_DEBOUNCE_MS + 50)
+      })
+      expect(assistHost.querySelector('[data-update-pii-warning="true"]')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("uses CSS.escape safely when restoring chip focus for prefixes with special selector characters (DOS/Give#1260)", () => {
+    const specialPrefix = 'update:"[special]\\1'
+    const { title, assistHost } = mountUpdateFormFixture({ prefix: specialPrefix, campaignType: "give" })
+    typeInto(title, "Tiêu đề tự viết của người tổ chức")
+
+    const chip = assistHost.querySelector<HTMLButtonElement>('[data-update-starter-chip="give_delivered_gifts"]')
+    act(() => {
+      chip?.click()
+    })
+    const cancelBtn = assistHost.querySelector<HTMLButtonElement>('[data-update-confirm-cancel="true"]')
+    expect(cancelBtn).not.toBeNull()
+
+    act(() => {
+      cancelBtn?.click()
+    })
+    expect(document.activeElement).toBe(chip)
+  })
+
   it("uses only Give semantic tokens, zero raw Tailwind palette classes, and zero network/DB/AI imports", () => {
     const src = readFileSync(resolve(__dirname, "./UpdateQuickAssist.tsx"), "utf8")
     expect(src.startsWith('"use client"')).toBe(true)
-    expect(src).toContain('from "./giai-ngan/DisbursementExplainAssist"')
+    expect(src).toContain('from "@/lib/pii-guard"')
+    expect(src).toContain("CSS.escape")
     expect(src).not.toMatch(RAW_PALETTE_CLASS)
     expect(src).not.toContain("fetch(")
     expect(src).not.toContain("@/lib/supabase")
