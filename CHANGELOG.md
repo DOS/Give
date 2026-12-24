@@ -12,6 +12,60 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v86.1 (2026-12-24)
+
+Legal & compliance hotfix on `dev` since Give v86 (`2279d7a4`), promoted to
+Production via `PR #1212` (`5edcc8f17d23d7d8a2ae0386a07a3874efba5cd6`, `dev`
+`1892aafc4eded8b34b42dd98d67a6f52976dcdef`, Vercel
+`dpl_AzUMJfcuyNDfBtYBa8qUBgqzWMqz`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v86 `dpl_EMeLtz47FozcXtx9DFDYrRi7gxFr` /
+`ae4b8cf7`) — pure app-layer hotfix with `0` new database migrations, `0` new
+required environment variables, and `$0` Vercel AI Gateway spend:
+
+- CSR CIT eligibility legal copy hotfix (`#1208` / `#1210`, `1892aafc`):
+  removes outdated numerical 20% CIT tax-saving and after-tax CSR cost
+  estimates (citing superseded `TT 96/2015/TT-BTC`) from `/doanh-nghiep` and
+  `/de-xuat-csr` (including A4 preview/print), replacing them with the shared
+  neutral `CitEligibilityNote` citing Law `67/2025/QH15` Art. 9, Decree
+  `320/2025/NĐ-CP` Art. 9, and Circular `20/2026/TT-BTC` Art. 3, and advising
+  confirmation with the sponsor's accountant or tax adviser.
+
+### Give v86 (2026-12-24)
+
+Changes on `dev` since Give v85 (`04c0f028`), promoted to Production via
+`PR #1211` (`ae4b8cf7301355f9fad9b612b741001f4ada0b11`, `dev`
+`2279d7a48286fcbff45684a2f3aef260d37e758f`, Vercel
+`dpl_EMeLtz47FozcXtx9DFDYrRi7gxFr`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v85 `dpl_3b1ybbpjQtFqgtoYPguKHcaoceck` /
+`c81d6576`) — pure app-layer & docs release delivering **`/tro-ly?role=...`
+deep-linking, browser-local disbursement quick-fill chips & live Decree 13 PII
+guard, homepage 3-role quick-path strip, `/u/[handle]` trust parity, and
+1-click Excel/CSV export on `/du-toan`**, `0` new database migrations, `0` new
+required environment variables, `$0` Vercel AI Gateway spend, `7,588/7,588`
+Vitest tests across `637` files:
+
+- Give v86A — Give v85 LIVE docs sync & `/tro-ly?role=donor|organizer|csr`
+  deep-linking (`#1199` / `#1206`, `b6f60500`): syncs `CHANGELOG.md` and
+  `docs/Platform-Roadmap.md` to Give v85 LIVE and adds closed-allowlist role
+  pre-selection on `/tro-ly` (`0` extra DB queries, `$0` AI Gateway).
+- Give v86B — Disbursement quick-fill chips & live Decree 13 PII guard
+  (`#1200` / `#1209`, `2279d7a4`): adds `DisbursementExplainAssist` on
+  `/quan-ly/chien-dich/[id]/giai-ngan` with 4 one-tap plain-Vietnamese starter
+  templates (with overwrite confirmation) and a browser-local Decree 13 PII
+  pre-submit warning for Vietnamese phones, 9/12-digit CCCD/CMND, bank
+  accounts, and emails.
+- Give v86C — Homepage 3-role quick-path strip (`#1201` / `#1205`, `064385c0`):
+  adds a scannable Donor · Organizer · CSR 1:1 entry strip on `/` linking
+  directly to `/doanh-nghiep`, `/de-xuat-csr`, `/kiem-tra-ai`, and
+  `/kiem-tra-sao-ke` (`0` extra DB queries).
+- Give v86D — `/u/[handle]` trust parity (`#1202` / `#1207`, `5ee92f1b`): adds
+  fail-open live CSR 1:1 badges on active `give` campaigns, plain-Vietnamese
+  `<InfoTip>` on `OrganizerTransparencyScorecard`, and flattened 1-tap sibling
+  `<details>` share/embed disclosures.
+- Give v86E — 1-click Excel/CSV export on `/du-toan` (`#1203` / `#1204`,
+  `147146a6`): adds browser-local UTF-8 BOM, RFC-4180 formula-safe CSV export
+  (`buildBudgetCsv`) with exact `BigInt` VND totals.
+
 ### Give v85 (2026-12-23)
 
 Changes on `dev` since Give v84 (`fcafaf4d`), promoted to Production via
