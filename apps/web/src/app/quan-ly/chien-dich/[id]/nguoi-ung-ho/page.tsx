@@ -4,6 +4,7 @@ import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 
 import { StatusBadge, TypeBadge } from "@/components/badges"
+import { CopyButton } from "@/components/CopyButton"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
@@ -13,12 +14,13 @@ import { PageHeader } from "@/components/ui/PageHeader"
 import { RefCode } from "@/components/ui/RefCode"
 import { TagLink } from "@/components/ui/Tag"
 import { requireSession } from "@/lib/auth/session"
-import { getCampaignById, type CampaignType, type Db } from "@/lib/campaigns"
+import { getCampaignById, isPublicStatus, type CampaignType, type Db } from "@/lib/campaigns"
 import { formatDateTime, formatVnd } from "@/lib/format"
 import { fulfillmentLabel } from "@/lib/fulfillment"
 import { isUuid } from "@/lib/ids"
 import { awaitsPayment } from "@/lib/pledges"
 import { listCampaignTiers, sortTiers } from "@/lib/reward-tiers"
+import { SLUG_PATTERN } from "@/lib/slug"
 import { getMoneyTotals, raisedAmount, type MoneyTotals } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
 import {
@@ -158,6 +160,7 @@ export default async function CampaignSupportersPage({
 
   const pageOverpaidCount = rows.filter((row) => row.is_overpaid).length
   const pageRefundDueCount = rows.filter((row) => row.is_refund_due).length
+  const publicStatementSlug = isPublicStatus(campaign.status) && SLUG_PATTERN.test(campaign.slug) ? campaign.slug : null
   const nextStep = computeSupportersNextStep({
     campaignId: campaign.id,
     campaignType: campaign.type,
@@ -395,7 +398,13 @@ export default async function CampaignSupportersPage({
         ) : (
           <ul className="divide-y divide-border card">
             {rows.map((row) => (
-              <SupporterRowItem key={row.id} row={row} tierTitle={tierTitle} />
+              <SupporterRowItem
+                key={row.id}
+                row={row}
+                tierTitle={tierTitle}
+                campaignId={campaign.id}
+                publicStatementSlug={publicStatementSlug}
+              />
             ))}
           </ul>
         )}
@@ -822,8 +831,28 @@ function MoneyReconciliationHeader({
   )
 }
 
-function SupporterRowItem({ row, tierTitle }: { row: SupporterRosterRow; tierTitle: ReadonlyMap<string, string> }) {
+function SupporterRowItem({
+  row,
+  tierTitle,
+  campaignId,
+  publicStatementSlug,
+}: {
+  row: SupporterRosterRow
+  tierTitle: ReadonlyMap<string, string>
+  campaignId: string
+  publicStatementSlug: string | null
+}) {
   const isPledge = row.kind === "pledge"
+  const trimmedCode = row.reference_code.trim()
+  const hasReceivedTransfer = row.net_received > 0 || row.received_amount > 0
+  const statementVerifyHref =
+    publicStatementSlug && hasReceivedTransfer && trimmedCode.length > 0
+      ? `/chien-dich/${encodeURIComponent(publicStatementSlug)}/sao-ke?filter=in`
+      : null
+  const unmatchedHref =
+    row.status === "awaiting_transfer" || awaitsPayment(row.status)
+      ? `/quan-ly/chien-dich/${encodeURIComponent(campaignId)}/chua-khop`
+      : null
   const highlightClass = row.is_refund_due
     ? "border-l-4 border-l-danger"
     : row.is_overpaid
@@ -835,6 +864,14 @@ function SupporterRowItem({ row, tierTitle }: { row: SupporterRosterRow; tierTit
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <RefCode>{row.reference_code}</RefCode>
+          {trimmedCode.length > 0 && (
+            <CopyButton
+              value={trimmedCode}
+              label="Sao chép mã"
+              name={`mã đối chiếu ${trimmedCode}`}
+              className="min-h-11 px-3 text-sm"
+            />
+          )}
           <Badge tone={statusBadgeTone(row.kind, row.status)}>{rosterStatusLabel(row.kind, row.status)}</Badge>
           {row.is_overpaid && <Badge tone="warning">Chuyển thừa {formatVnd(row.overpaid_amount)}</Badge>}
           {row.is_refund_due && <Badge tone="danger">Chờ hoàn {formatVnd(row.refund_owed_amount)}</Badge>}
@@ -896,6 +933,21 @@ function SupporterRowItem({ row, tierTitle }: { row: SupporterRosterRow; tierTit
       )}
       {!row.needs_refund_attention && isPledge && row.amount_due > 0 && (
         <p className="text-sm text-muted tabular-nums">Còn cần thanh toán {formatVnd(row.amount_due)}.</p>
+      )}
+
+      {(statementVerifyHref || unmatchedHref) && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border pt-2 text-sm">
+          {statementVerifyHref && (
+            <Link href={statementVerifyHref} className="inline-flex min-h-11 items-center link font-medium">
+              Đối chiếu sao kê
+            </Link>
+          )}
+          {unmatchedHref && (
+            <Link href={unmatchedHref} className="inline-flex min-h-11 items-center link font-medium">
+              Kiểm tra giao dịch chưa khớp
+            </Link>
+          )}
+        </div>
       )}
     </li>
   )
