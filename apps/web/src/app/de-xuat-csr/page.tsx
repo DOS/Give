@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { BankIcon, LedgerIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
+import { siteOrigin } from "@/lib/auth/origin"
 import { CSR_PROPOSAL_FAQS } from "@/lib/csr-proposal"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 
@@ -141,7 +142,7 @@ export default function CsrProposalPage() {
         </div>
 
         <div className="mt-6 print:mt-0">
-          <CsrProposalClient />
+          <CsrProposalClient origin={siteOrigin()} />
         </div>
       </section>
 
