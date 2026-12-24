@@ -32,7 +32,7 @@ export const CIT_ELIGIBILITY_SUMMARY =
   "Khoản tài trợ có được tính vào chi phí được trừ hay không phụ thuộc mục đích, đơn vị nhận và hồ sơ theo quy định thuế TNDN hiện hành. Doanh nghiệp cần xác nhận với kế toán hoặc đơn vị tư vấn thuế trước khi lập ngân sách."
 
 export const CIT_ELIGIBILITY_DETAIL =
-  "Căn cứ tham khảo: Điều 9 Luật Thuế TNDN số 67/2025/QH15, Điều 9 Nghị định 320/2025/NĐ-CP và Điều 3 Thông tư 20/2026/TT-BTC. Chi phí được trừ không đồng nghĩa với số thuế được giảm: mức giảm thực tế còn tùy thuế suất và thu nhập tính thuế của doanh nghiệp. Riêng hồ sơ minh bạch theo Nghị định 93/2021 không đủ để xác định điều kiện này."
+  "Căn cứ tham khảo: Điều 9 Luật Thuế TNDN số 67/2025/QH15, Điều 9 Nghị định 320/2025/NĐ-CP và Điều 3 Thông tư 20/2026/TT-BTC. Chi phí được trừ không đồng nghĩa với số thuế được giảm: mức giảm thực tế còn tùy thuế suất và thu nhập tính thuế của doanh nghiệp. Riêng hồ sơ minh bạch theo Nghị định 93/2021 không đủ để xác định khoản tài trợ có được tính vào chi phí được trừ hay không."
 
 export interface CorporateMatchSimulation {
   sponsorCapVnd: number

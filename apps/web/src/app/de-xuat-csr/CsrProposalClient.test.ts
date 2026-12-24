@@ -237,13 +237,18 @@ describe("CsrProposalClient interactive & privacy flow (/de-xuat-csr, DOS/Give#5
       expect(note).toContain("đơn vị tư vấn thuế")
       expect(note).not.toMatch(/₫|\d\s*%/)
       expect(container.querySelector("[data-dossier-preview]")?.textContent).not.toMatch(/thuế/i)
-      expect(container.textContent).not.toMatch(/96\/2015|sau thuế|ước tính giảm/)
+      // Outside the neutral note, no other part of the tool may mention tax
+      const rest = container.cloneNode(true) as HTMLElement
+      rest.querySelector("[data-cit-eligibility-note]")?.remove()
+      expect(rest.textContent).not.toMatch(/thuế|TNDN/i)
     }
 
+    const initialMatched = container.querySelector("[data-preview-matched]")?.textContent
     expectNeutral()
     act(() => {
       container.querySelector<HTMLButtonElement>('[data-sector-preset="y-te-cuu-tro"]')!.click()
     })
+    expect(container.querySelector("[data-preview-matched]")?.textContent).not.toBe(initialMatched)
     expectNeutral()
   })
 
