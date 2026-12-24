@@ -512,10 +512,10 @@ export default async function AnnualGivingReportPage({
                       <TableCell className="px-0 py-3 pr-4 whitespace-nowrap">
                         <div className="inline-flex items-center gap-2">
                           <RefCode>{entry.referenceCode}</RefCode>
-                          {entry.referenceCode.trim().length > 0 && (
+                          {entry.referenceCode.length > 0 && (
                             <CopyButton
-                              value={entry.referenceCode.trim()}
-                              name={`mã đối chiếu ${entry.referenceCode.trim()}`}
+                              value={entry.referenceCode}
+                              name={`mã đối chiếu ${entry.referenceCode}`}
                               className="min-h-11 px-2.5 py-1 text-sm print:hidden"
                             />
                           )}

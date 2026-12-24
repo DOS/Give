@@ -586,7 +586,14 @@ describe("ImpactReportSection Give v89B — Decree 13 PII guard & starter highli
       },
     ])
 
-    // International 84... phone numbers, 13+ digit accounts, and explicit bank prefixes stay flagged.
+    // Round trailing-zero 84... VND amounts (e.g. 84.9B / 842B VND) are exempted as currency,
+    // while real international 84... phone numbers, 13+ digit accounts, and explicit bank prefixes stay flagged.
+    expect(
+      detectImpactReportPii("", [
+        { label: "Tổng số tiền đã giải ngân", value: "84900000000" },
+        { label: "Tổng số tiền đã giải ngân", value: "842000000000" },
+      ])
+    ).toEqual([])
     expect(detectImpactReportPii("", [{ label: "Tổng số tiền đã giải ngân", value: "84912345678" }])).toEqual([
       {
         fieldKey: "highlight-value-1",

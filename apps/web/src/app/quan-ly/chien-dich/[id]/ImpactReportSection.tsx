@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils"
 import {
   detectTextPiiKinds,
   formatPiiKindLabels,
+  isLikelyVnIntlPhoneDigits,
   type DisbursementPiiKind,
 } from "./giai-ngan/DisbursementExplainAssist"
 import { LazyClosingImpactAssistant } from "./LazyOrganizerCoaches"
@@ -97,12 +98,11 @@ export interface StarterHighlightChip {
 
 const GIVE_DISBURSED_CHIP_LABEL = "Tổng số tiền đã giải ngân"
 const BARE_VND_AMOUNT_RE = /^[1-9]\d{8,11}$/
-const VN_INTL_PHONE_DIGITS_RE = /^84(?:[35789]\d{8}|2\d{9})$/
 
 function isBareDisbursedVndAmount(label: string, value: string): boolean {
   if (label.trim() !== GIVE_DISBURSED_CHIP_LABEL) return false
   const trimmed = value.trim()
-  return BARE_VND_AMOUNT_RE.test(trimmed) && !VN_INTL_PHONE_DIGITS_RE.test(trimmed)
+  return BARE_VND_AMOUNT_RE.test(trimmed) && !isLikelyVnIntlPhoneDigits(trimmed)
 }
 
 /**
