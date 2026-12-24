@@ -287,9 +287,14 @@ describe("MyMonthlyPlansPage (/quan-ly/dinh-ky, DOS/Give#444)", () => {
     expect(summarySection.textContent).toContain(formatVnd(700_000))
     expect(summarySection.textContent).toContain("2 kỳ đã khớp sao kê ngân hàng")
 
-    // 30-day upcoming reminder schedule: Nov payable_now VietQR + Dec 05 scheduled
+    // 30-day upcoming reminder schedule: Nov payable_now VietQR + 1-tap CopyButton + Dec 05 scheduled
     const scheduleSection = doc.querySelector('section[aria-labelledby="upcoming-reminders-heading"]')!
     expect(scheduleSection.querySelector('a[href="/donations/GVNOV2026"]')?.textContent).toContain("Mở mã VietQR")
+    const scheduleCopyBtn = [...scheduleSection.querySelectorAll("button")].find((btn) =>
+      btn.textContent?.includes("mã ủng hộ GVNOV2026")
+    )
+    expect(scheduleCopyBtn).toBeDefined()
+    expect(scheduleCopyBtn?.getAttribute("class")).toContain("min-h-11")
     expect(scheduleSection.textContent).toContain("Tháng 12/2026 · Ngày 05/12/2026")
     expect(scheduleSection.textContent).toContain("Còn 15 ngày")
 
@@ -307,6 +312,52 @@ describe("MyMonthlyPlansPage (/quan-ly/dinh-ky, DOS/Give#444)", () => {
     expect(planCards[0].textContent).toContain("GVNOV2026")
     expect(planCards[0].textContent).toContain("GVOCT2026")
     expect(planCards[0].textContent).toContain("GVSEP2026")
+
+    // Give v89D: HistoryRow CopyButton (min-h-11), "Xem biên nhận", and fail-closed ?q= "Đối chiếu sao kê"
+    const activeHistoryRows = [...planCards[0].querySelectorAll("ol > li")]
+    expect(activeHistoryRows).toHaveLength(3)
+
+    // Payable awaiting_transfer row: CopyButton + "Mở mã VietQR", NO ?q= statement link
+    const novRow = activeHistoryRows.find((li) => li.textContent?.includes("GVNOV2026"))!
+    const novCopy = [...novRow.querySelectorAll("button")].find((b) => b.textContent?.includes("mã ủng hộ GVNOV2026"))
+    expect(novCopy?.getAttribute("class")).toContain("min-h-11")
+    expect(novRow.querySelector('a[href="/donations/GVNOV2026"]')?.textContent).toBe("Mở mã VietQR")
+    expect(novRow.querySelector('a[href*="?q="]')).toBeNull()
+
+    // Confirmed (received) row on public campaign: CopyButton + "Xem biên nhận" + "Đối chiếu sao kê" (?q=GVOCT2026)
+    const octRow = activeHistoryRows.find((li) => li.textContent?.includes("GVOCT2026"))!
+    const octCopy = [...octRow.querySelectorAll("button")].find((b) => b.textContent?.includes("mã ủng hộ GVOCT2026"))
+    expect(octCopy?.getAttribute("class")).toContain("min-h-11")
+    const octReceipt = octRow.querySelector('a[href="/donations/GVOCT2026"]')
+    expect(octReceipt?.textContent).toBe("Xem biên nhận")
+    expect(octReceipt?.getAttribute("class")).toContain("min-h-11")
+    const octStatement = octRow.querySelector('a[href="/chien-dich/bua-trua-cho-em/sao-ke?q=GVOCT2026"]')
+    expect(octStatement?.textContent).toBe("Đối chiếu sao kê")
+    expect(octStatement?.getAttribute("class")).toContain("min-h-11")
+
+    // Expired row on public campaign: CopyButton + "Xem chi tiết", NEVER leaks ?q=
+    const sepRow = activeHistoryRows.find((li) => li.textContent?.includes("GVSEP2026"))!
+    const sepCopy = [...sepRow.querySelectorAll("button")].find((b) => b.textContent?.includes("mã ủng hộ GVSEP2026"))
+    expect(sepCopy?.getAttribute("class")).toContain("min-h-11")
+    expect(sepRow.querySelector('a[href="/donations/GVSEP2026"]')?.textContent).toBe("Xem chi tiết")
+    expect(sepRow.querySelector('a[href*="?q="]')).toBeNull()
+
+    // Confirmed (received) row on non-public (suspended) campaign: "Xem biên nhận" + CopyButton, NO statement link
+    const endedHistoryRows = [...planCards[1].querySelectorAll("ol > li")]
+    expect(endedHistoryRows).toHaveLength(1)
+    const endedRow = endedHistoryRows[0]
+    const endedCopy = [...endedRow.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("mã ủng hộ GVEND2026")
+    )
+    expect(endedCopy?.getAttribute("class")).toContain("min-h-11")
+    expect(endedRow.querySelector('a[href="/donations/GVEND2026"]')?.textContent).toBe("Xem biên nhận")
+    expect(endedRow.querySelector('a[href*="/sao-ke"]')).toBeNull()
+    expect(endedRow.querySelector('a[href*="?q="]')).toBeNull()
+
+    // Global leak check: unpaid/expired/non-public codes never appear in any ?q= link
+    expect(doc.querySelector('a[href*="?q=GVNOV2026"]')).toBeNull()
+    expect(doc.querySelector('a[href*="?q=GVSEP2026"]')).toBeNull()
+    expect(doc.querySelector('a[href*="?q=GVEND2026"]')).toBeNull()
 
     expect(planCards[1].textContent).toContain(PLAN_ENDED_REASON_LABELS.donor_cancelled)
     expect(planCards[1].querySelector("form")).toBeNull()

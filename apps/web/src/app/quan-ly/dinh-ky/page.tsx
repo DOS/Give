@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { redirect } from "next/navigation"
 
+import { CopyButton } from "@/components/CopyButton"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
@@ -353,12 +354,17 @@ function UpcomingScheduleSection({ items }: { items: readonly UpcomingReminderIt
                   <p className="text-h3 break-words text-fg">{item.campaignTitle}</p>
                 )}
 
-                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-fg tabular-nums">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-sm text-fg tabular-nums">
                   <span className="font-semibold">{formatVnd(item.amount)}</span>
                   {item.kind === "payable_now" && item.referenceCode ? (
                     <>
                       <span className="text-muted">· Mã kỳ này:</span>
                       <RefCode>{item.referenceCode}</RefCode>
+                      <CopyButton
+                        value={item.referenceCode}
+                        name={`mã ủng hộ ${item.referenceCode}`}
+                        className="min-h-11"
+                      />
                       {item.qrUntilIso && (
                         <span className="text-muted">· Mã QR hiển thị đến {formatDate(item.qrUntilIso)}</span>
                       )}
@@ -366,7 +372,7 @@ function UpcomingScheduleSection({ items }: { items: readonly UpcomingReminderIt
                   ) : (
                     <span className="text-muted">· Give sẽ tạo mã ủng hộ mới và gửi lời nhắc vào ngày này.</span>
                   )}
-                </p>
+                </div>
               </div>
 
               {item.kind === "payable_now" && item.vietQrHref && (
@@ -597,7 +603,11 @@ function HistoryRow({ row, plan, now }: { row: PlanContributionRow; plan: Monthl
   const rowPayable =
     plan.campaign !== null &&
     planDonationPayable({ status: row.status, plan_period: row.plan_period, campaign: plan.campaign }, now)
+  const isReceived = row.status === "received"
   const donationHref = `/donations/${encodeURIComponent(row.reference_code)}`
+  const trimmedCode = row.reference_code.trim()
+  const statementHref =
+    isReceived && trimmedCode ? publicPlanStatementLink(row.campaign ?? plan.campaign, undefined, trimmedCode) : ""
 
   return (
     <li className="flex flex-col gap-2 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
@@ -608,10 +618,11 @@ function HistoryRow({ row, plan, now }: { row: PlanContributionRow; plan: Monthl
           </span>
           <Badge tone={toneOf(DONATION_TONES, row.status)}>{donationStatusLabel(row.status)}</Badge>
           <RefCode>{row.reference_code}</RefCode>
+          {trimmedCode && <CopyButton value={trimmedCode} name={`mã ủng hộ ${trimmedCode}`} className="min-h-11" />}
           {row.is_anonymous && <span className="text-muted">· Ẩn danh</span>}
         </div>
         <p className="text-muted tabular-nums">
-          {row.status === "received"
+          {isReceived
             ? `Đã nhận ${formatVnd(row.received_amount)}`
             : rowPayable
               ? `Dự định ${formatVnd(row.intended_amount)} · Bạn có thể chuyển khoản bằng mã này hoặc bỏ qua kỳ này`
@@ -622,9 +633,16 @@ function HistoryRow({ row, plan, now }: { row: PlanContributionRow; plan: Monthl
         </p>
       </div>
 
-      <Link href={donationHref} className="inline-flex min-h-11 shrink-0 items-center link font-medium">
-        {rowPayable ? "Mở mã VietQR" : "Xem chi tiết"}
-      </Link>
+      <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1">
+        {statementHref && (
+          <Link href={statementHref} className="inline-flex min-h-11 shrink-0 items-center link font-medium">
+            Đối chiếu sao kê
+          </Link>
+        )}
+        <Link href={donationHref} className="inline-flex min-h-11 shrink-0 items-center link font-medium">
+          {isReceived ? "Xem biên nhận" : rowPayable ? "Mở mã VietQR" : "Xem chi tiết"}
+        </Link>
+      </div>
     </li>
   )
 }

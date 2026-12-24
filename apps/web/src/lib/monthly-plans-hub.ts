@@ -222,14 +222,22 @@ export function publicPlanCampaignHref(
   return `/chien-dich/${campaign.slug}`
 }
 
-/** Public campaign statement path (or absolute URL with valid origin) gated strictly on `isPublicStatus` + `SLUG_PATTERN`. */
+/**
+ * Public campaign statement path (or absolute URL with valid origin) gated
+ * strictly on `isPublicStatus` + `SLUG_PATTERN`. Optionally appends
+ * `?q=<encoded referenceCode>` for 1-tap statement reconciliation while
+ * preserving bare `/sao-ke` when `referenceCode` is omitted or blank.
+ */
 export function publicPlanStatementLink(
   campaign: { slug: string; status: CampaignStatus } | null | undefined,
-  origin?: string
+  origin?: string,
+  referenceCode?: string | null
 ): string {
   const base = publicPlanCampaignHref(campaign)
   if (!base) return ""
-  const path = `${base}/sao-ke`
+  const trimmedCode = typeof referenceCode === "string" ? referenceCode.trim() : ""
+  const query = trimmedCode ? `?q=${encodeURIComponent(trimmedCode)}` : ""
+  const path = `${base}/sao-ke${query}`
   const safeOrigin = origin ? siteOrigin(origin) : undefined
   return safeOrigin ? `${safeOrigin}${path}` : path
 }
