@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { redirect } from "next/navigation"
 
+import { VerificationQrCard } from "@/components/report/VerificationQrCard"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
@@ -18,6 +19,7 @@ import {
 import { listMyAmbassadorLinks, type MyAmbassadorLink } from "@/lib/ambassadors"
 import { siteOrigin } from "@/lib/auth/origin"
 import { requireSession } from "@/lib/auth/session"
+import { buildVerificationQrSvgData, sanitizeDecree93Origin } from "@/lib/decree-93-report"
 import { dbAs } from "@/lib/supabase"
 import { isSessionRejected } from "@/server/contributions"
 
@@ -100,6 +102,19 @@ export default async function AmbassadorCertificatePage() {
   const plainDisclaimer = cert.disclaimer
     .replaceAll("liên kết đồng hành (?ref=)", "liên kết chia sẻ")
     .replace(/\s*\(\?ref=\)/g, "")
+
+  // Strict Zero-PII / Public-URL-Only QR Invariant (DOS/Give#1251):
+  // Never encode `/quan-ly/*` or donor/ambassador PII — only the top verified
+  // public campaign's `/chien-dich/[slug]/sao-ke` (fallback `${safeOrigin}/minh-bach`).
+  const safeOrigin = sanitizeDecree93Origin(origin)
+  const topPublicRow = cert.eligible
+    ? cert.verifiedRows.find((row) => row.statementUrl !== null && row.statementPath !== null)
+    : undefined
+  const topCampaignQr = topPublicRow?.statementPath
+    ? buildVerificationQrSvgData(`${safeOrigin}${topPublicRow.statementPath}`)
+    : null
+  const verificationQr = cert.eligible ? (topCampaignQr ?? buildVerificationQrSvgData(`${safeOrigin}/minh-bach`)) : null
+  const isCampaignStatementQr = Boolean(topCampaignQr && topPublicRow)
 
   return (
     <div
@@ -377,6 +392,31 @@ export default async function AmbassadorCertificatePage() {
               </TableBody>
             </Table>
           </section>
+
+          {/* SSR Zero-JS Public Verification QR Card (DOS/Give#1251) */}
+          {verificationQr && (
+            <VerificationQrCard
+              campaignTitle={isCampaignStatementQr ? topPublicRow!.campaignTitle : "Chứng nhận Đại sứ Lan tỏa Give"}
+              statementQr={verificationQr}
+              generatedAtText={cert.generatedAtText}
+              generatedAtIso={cert.generatedAtIso}
+              description="Quét bằng camera điện thoại để đối chiếu bản in A4 này với sao kê công khai trực tuyến trên Give.vn. Mã QR chỉ chứa đường dẫn công khai, không chứa thông tin cá nhân."
+              statementQrMeta={
+                isCampaignStatementQr
+                  ? {
+                      title: "Sao kê chiến dịch tiêu biểu",
+                      subtitle: `Quét để đối chiếu sao kê công khai của "${topPublicRow!.campaignTitle}"`,
+                      ariaLabel: `Mã QR đối chiếu sao kê công khai trên Give.vn cho chiến dịch ${topPublicRow!.campaignTitle}`,
+                    }
+                  : {
+                      title: "Trang minh bạch Give.vn",
+                      subtitle: "Quét để xem sổ cái công khai và công cụ kiểm chứng sao kê trên Give.vn",
+                      ariaLabel: "Mã QR mở trang minh bạch công khai trên Give.vn",
+                    }
+              }
+              className="print:break-inside-avoid"
+            />
+          )}
 
           {/* Decree 93 Non-Tax-Receipt & Transparency Disclaimer */}
           <section
