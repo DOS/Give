@@ -181,12 +181,16 @@ describe("MyContributionsPage monthly plans (DOS/Give#276)", () => {
     )
   })
 
-  it("shows this month's status instead of the pay button once received, or when the campaign stopped", async () => {
+  it("shows this month's status and receipt link instead of the pay button once received, or status link when the campaign stopped", async () => {
     serve([plan()], [donation({ status: "received", received_amount: 200000 })])
     let section = planSection((await render()).doc)!
     expect(section.textContent).toContain("Tháng 11/2026:")
     expect(section.textContent).toContain(`Đã nhận ${formatVnd(200000)}. Cảm ơn bạn!`)
-    expect(section.querySelector('a[href="/donations/GVPLAN234"]')).toBeNull()
+    const receiptLink = section.querySelector('a[href="/donations/GVPLAN234"]')
+    expect(receiptLink?.textContent).toBe("Xem biên nhận")
+    expect(receiptLink?.className).not.toContain("btn-primary")
+    expect(receiptLink?.className).toContain("min-h-11")
+    expect(receiptLink?.className).toContain("print:hidden")
 
     serve([plan({ campaign: { ...campaign, status: "suspended" } })], [donation()])
     section = planSection((await render()).doc)!
@@ -936,5 +940,193 @@ describe("MyContributionsPage v87B — verified receipt link, ?q= statement deep
     expect(filteredChips[1].getAttribute("aria-current")).toBe("page")
     expect(filteredChips[2].getAttribute("aria-current")).toBeNull()
     expect(filteredChips[3].getAttribute("aria-current")).toBe("page")
+  })
+})
+
+describe("MyContributionsPage v91D — 1-tap CopyButton, CurrentMonth receipt link & A4 print styling (DOS/Give#1263)", () => {
+  it("renders a screen-only 1-tap CopyButton next to every GV code in MyContributionItems for donations and pledges, skipping blank codes", async () => {
+    serve(
+      [],
+      [
+        donation({
+          id: "d-recv",
+          reference_code: "GVRECV91",
+          status: "received",
+          received_amount: 250_000,
+          plan_id: null,
+          plan_period: null,
+        }),
+        donation({
+          id: "p-paid",
+          kind: "pledge",
+          reference_code: "GVPLED91",
+          status: "paid",
+          intended_amount: 500_000,
+          received_amount: 500_000,
+          plan_id: null,
+          plan_period: null,
+          campaign: { slug: "den-go", title: "Đèn gỗ thủ công", status: "succeeded" },
+        }),
+        donation({
+          id: "d-blank",
+          reference_code: "   ",
+          status: "awaiting_transfer",
+          intended_amount: 100_000,
+          received_amount: 0,
+          plan_id: null,
+          plan_period: null,
+        }),
+      ]
+    )
+    const baseService = state.service
+    state.service = (call) => {
+      if (call.target === "rpc:pledge_balances") return { data: [] }
+      return baseService(call)
+    }
+
+    const { doc } = await render()
+    const items = [...doc.querySelectorAll("ul.card > li[data-contribution-item]")]
+    expect(items).toHaveLength(3)
+
+    // Donation row CopyButton: screen-only, min-h-11, distinct Vietnamese accessible name
+    const donationCopy = items[0].querySelector('button[type="button"]')
+    expect(donationCopy).not.toBeNull()
+    expect(donationCopy?.className).toContain("print:hidden")
+    expect(donationCopy?.className).toContain("min-h-11")
+    expect(donationCopy?.textContent).toContain("Sao chép")
+    expect(donationCopy?.textContent).toContain("mã ủng hộ GVRECV91")
+
+    // Pledge row CopyButton: screen-only, min-h-11, distinct pledge accessible name
+    const pledgeCopy = items[1].querySelector('button[type="button"]')
+    expect(pledgeCopy).not.toBeNull()
+    expect(pledgeCopy?.className).toContain("print:hidden")
+    expect(pledgeCopy?.className).toContain("min-h-11")
+    expect(pledgeCopy?.textContent).toContain("mã cam kết GVPLED91")
+
+    // Blank/whitespace code renders no CopyButton
+    expect(items[2].querySelector('button[type="button"]')).toBeNull()
+
+    // Print utility classes on list & rows use semantic DESIGN.md tokens only (no raw Tailwind palette classes)
+    const listEl = doc.querySelector("ul.card")
+    expect(listEl?.className).toContain("print:bg-bg")
+    expect(listEl?.className).toContain("print:text-fg")
+    expect(listEl?.className).not.toMatch(
+      /\b(bg|text|border)-(white|black|gray|slate|zinc|neutral|green|emerald|red|blue|amber)-?/
+    )
+    for (const item of items) {
+      expect(item.className).toContain("print:break-inside-avoid")
+      expect(item.className).toContain("print:bg-bg")
+      expect(item.className).toContain("print:text-fg")
+      expect(item.className).not.toMatch(
+        /\b(bg|text|border)-(white|black|gray|slate|zinc|neutral|green|emerald|red|blue|amber)-?/
+      )
+    }
+  })
+
+  it("renders a screen-only CopyButton in CurrentMonth when awaiting transfer and omits it when received or non-payable", async () => {
+    serve([plan()], [donation({ reference_code: "GVPLAN91", status: "awaiting_transfer" })])
+    const { doc: payableDoc } = await render()
+    const payableSection = planSection(payableDoc)!
+    const copyBtn = [...payableSection.querySelectorAll('button[type="button"]')].find((b) =>
+      b.textContent?.includes("mã ủng hộ GVPLAN91")
+    )
+    expect(copyBtn).toBeDefined()
+    expect(copyBtn?.className).toContain("print:hidden")
+    expect(copyBtn?.className).toContain("min-h-11")
+
+    // Received state: shows "Xem biên nhận", no CopyButton in CurrentMonth
+    serve([plan()], [donation({ reference_code: "GVPLAN92", status: "received", received_amount: 200_000 })])
+    const { doc: receivedDoc } = await render()
+    const receivedSection = planSection(receivedDoc)!
+    expect(
+      [...receivedSection.querySelectorAll('button[type="button"]')].some((b) =>
+        b.textContent?.includes("mã ủng hộ GVPLAN92")
+      )
+    ).toBe(false)
+    const receiptLink = receivedSection.querySelector('a[href="/donations/GVPLAN92"]')
+    expect(receiptLink?.textContent).toBe("Xem biên nhận")
+    expect(receiptLink?.getAttribute("aria-label")).toBe("Xem biên nhận mã ủng hộ GVPLAN92")
+
+    // Suspended / non-payable state: no CopyButton in CurrentMonth
+    serve([plan({ campaign: { ...campaign, status: "suspended" } })], [donation({ reference_code: "GVPLAN93" })])
+    const { doc: suspendedDoc } = await render()
+    const suspendedSection = planSection(suspendedDoc)!
+    expect(
+      [...suspendedSection.querySelectorAll('button[type="button"]')].some((b) =>
+        b.textContent?.includes("mã ủng hộ GVPLAN93")
+      )
+    ).toBe(false)
+  })
+
+  it("renders route-scoped A4 @page print CSS, break protection, and print-only footer pointing to /quan-ly/dong-gop/bao-cao across populated and empty states", async () => {
+    const prevSiteUrl = process.env.NEXT_PUBLIC_SITE_URL
+    process.env.NEXT_PUBLIC_SITE_URL = "https://give.vn"
+    try {
+      serve(
+        [],
+        [
+          donation({
+            id: "d-print",
+            reference_code: "GVPRNT91",
+            status: "received",
+            received_amount: 300_000,
+            plan_id: null,
+            plan_period: null,
+          }),
+        ]
+      )
+
+      const { doc } = await render({ year: "2025" })
+
+      const root = doc.querySelector("[data-my-contributions-root]")
+      expect(root).not.toBeNull()
+      expect(root?.className).toContain("print:bg-bg")
+      expect(root?.className).toContain("print:text-fg")
+
+      const styleEl = doc.querySelector("style[data-my-contributions-print-style]")
+      expect(styleEl).not.toBeNull()
+      const css = styleEl?.textContent ?? ""
+      expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+      expect(css).toContain("[data-my-contributions-root]")
+      expect(css).toContain(
+        ".container-page:has([data-my-contributions-root]) > div:not(:has([data-my-contributions-root]))"
+      )
+      expect(css).toContain("break-inside: avoid;")
+      expect(css).toContain("break-after: avoid;")
+      expect(css).toContain("[data-contributions-print-header]")
+      expect(css).toContain("[data-contributions-print-footer]")
+      expect(css).toContain("[data-contribution-item]")
+
+      const printHeader = doc.querySelector("[data-contributions-print-header]")
+      expect(printHeader).not.toBeNull()
+      expect(printHeader?.className).toContain("print-only")
+      expect(printHeader?.className).toContain("print:break-inside-avoid")
+      expect(printHeader?.className).toContain("print:bg-bg")
+      expect(printHeader?.className).toContain("print:text-fg")
+
+      const printFooter = doc.querySelector("[data-contributions-print-footer]")
+      expect(printFooter).not.toBeNull()
+      expect(printFooter?.className).toContain("print-only")
+      expect(printFooter?.className).toContain("hidden")
+      expect(printFooter?.className).toContain("print:block")
+      expect(printFooter?.className).toContain("print:break-inside-avoid")
+      expect(printFooter?.textContent).toContain("QR")
+      expect(printFooter?.textContent).toContain("Hồ sơ năm 2025")
+      expect(printFooter?.textContent).toContain("https://give.vn/quan-ly/dong-gop/bao-cao?year=2025")
+      expect(printFooter?.textContent).toContain("không phải hóa đơn thuế")
+
+      // Empty state also preserves the route-scoped A4 print CSS and print-only footer
+      serve([], [])
+      const { doc: emptyDoc } = await render()
+      expect(emptyDoc.querySelector("style[data-my-contributions-print-style]")?.textContent).toContain(
+        "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }"
+      )
+      const emptyFooter = emptyDoc.querySelector("[data-contributions-print-footer]")
+      expect(emptyFooter).not.toBeNull()
+      expect(emptyFooter?.textContent).toContain("https://give.vn/quan-ly/dong-gop/bao-cao?year=2026")
+    } finally {
+      if (prevSiteUrl === undefined) delete process.env.NEXT_PUBLIC_SITE_URL
+      else process.env.NEXT_PUBLIC_SITE_URL = prevSiteUrl
+    }
   })
 })

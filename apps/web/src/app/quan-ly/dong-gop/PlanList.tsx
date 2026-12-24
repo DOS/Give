@@ -1,5 +1,6 @@
 import Link from "next/link"
 
+import { CopyButton } from "@/components/CopyButton"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
@@ -162,8 +163,8 @@ function PlanItem({
           </p>
           {active && <CurrentMonth plan={plan} month={month} current={current} payable={payable} />}
         </div>
-        {payable && current && (
-          <ButtonLink href={`/donations/${current.reference_code}`} className="shrink-0">
+        {payable && current && current.reference_code.trim().length > 0 && (
+          <ButtonLink href={`/donations/${encodeURIComponent(current.reference_code.trim())}`} className="shrink-0">
             Chuyển khoản tháng này
           </ButtonLink>
         )}
@@ -243,15 +244,37 @@ function CurrentMonth({
       </p>
     )
   }
+  const trimmedCode = current.reference_code.trim()
+  const donationHref = trimmedCode.length > 0 ? `/donations/${encodeURIComponent(trimmedCode)}` : null
   return (
-    <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
       <span>Tháng {periodLabel(month)}:</span>
       {current.status === "received" ? (
-        <span className="text-fg">Đã nhận {formatVnd(current.received_amount)}. Cảm ơn bạn!</span>
+        <>
+          <span className="text-fg tabular-nums">Đã nhận {formatVnd(current.received_amount)}. Cảm ơn bạn!</span>
+          {donationHref && (
+            <Link
+              href={donationHref}
+              aria-label={`Xem biên nhận mã ủng hộ ${trimmedCode}`}
+              className="inline-flex min-h-11 items-center link font-medium print:hidden"
+            >
+              Xem biên nhận
+            </Link>
+          )}
+        </>
       ) : payable ? (
-        <span className="text-fg">
-          Chờ chuyển khoản {formatVnd(current.intended_amount)}, mã <RefCode>{current.reference_code}</RefCode>
-        </span>
+        <>
+          <span className="text-fg tabular-nums">
+            Chờ chuyển khoản {formatVnd(current.intended_amount)}, mã <RefCode>{current.reference_code}</RefCode>
+          </span>
+          {trimmedCode.length > 0 && (
+            <CopyButton
+              value={trimmedCode}
+              name={`mã ủng hộ ${trimmedCode}`}
+              className="min-h-11 px-2.5 py-1 text-sm print:hidden"
+            />
+          )}
+        </>
       ) : (
         <>
           <Badge tone={toneOf(DONATION_TONES, current.status)}>
@@ -259,11 +282,17 @@ function CurrentMonth({
               ? "Chiến dịch hiện không nhận chuyển khoản"
               : donationStatusLabel(current.status)}
           </Badge>
-          <Link href={`/donations/${current.reference_code}`} className="link">
-            Xem trạng thái
-          </Link>
+          {donationHref && (
+            <Link
+              href={donationHref}
+              aria-label={`Xem trạng thái mã ủng hộ ${trimmedCode}`}
+              className="inline-flex min-h-11 items-center link print:hidden"
+            >
+              Xem trạng thái
+            </Link>
+          )}
         </>
       )}
-    </p>
+    </div>
   )
 }
