@@ -143,6 +143,8 @@ describe("AmbassadorCertificatePage (/quan-ly/dai-su/chung-nhan, DOS/Give#443)",
 
     expect(doc.querySelector("[data-ambassador-certificate-locked]")).not.toBeNull()
     expect(doc.querySelector("[data-ambassador-certificate-unlocked]")).toBeNull()
+    expect(doc.querySelector("[data-verification-qr-card]")).toBeNull()
+    expect(doc.querySelector("[data-verification-qr]")).toBeNull()
     expect(html).toContain("Chứng nhận Đại sứ Lan tỏa chưa mở khóa")
     expect(html).not.toContain("In / Lưu PDF (A4)")
     expect(html).toContain("Nghị định 93/2021/NĐ-CP")
@@ -223,6 +225,23 @@ describe("AmbassadorCertificatePage (/quan-ly/dai-su/chung-nhan, DOS/Give#443)",
     expect(doc.querySelector('a[href*="/chien-dich/chien-dich-tam-dung/sao-ke"]')).toBeNull()
     expect(tableSection.textContent).toContain("Không công khai")
 
+    // SSR zero-JS VerificationQrCard parity (DOS/Give#1251): points strictly to top public campaign /sao-ke
+    const qrCard = doc.querySelector("[data-verification-qr-card]")
+    expect(qrCard).not.toBeNull()
+    expect(qrCard!.className).toContain("print:break-inside-avoid")
+    const qrSvg = qrCard!.querySelector('[data-verification-qr="statement"] svg')
+    expect(qrSvg).not.toBeNull()
+    expect(qrSvg!.querySelector('rect[fill="#ffffff"]')).not.toBeNull()
+    expect(qrSvg!.querySelector('path[fill="#111318"]')).not.toBeNull()
+    const qrUrl = qrCard!.querySelector('[data-verification-qr-url="statement"]')?.textContent?.trim()
+    expect(qrUrl).toBe("https://give.vn/chien-dich/xay-truong-ban-may/sao-ke")
+    expect(qrUrl).not.toContain("/quan-ly/")
+    expect(qrUrl).not.toContain("?q=")
+    expect(qrCard!.querySelector('[data-verification-qr="report"]')).toBeNull()
+    expect(qrCard!.querySelector("[data-verification-qr-non-payment]")?.textContent).toContain(
+      "không phải mã QR chuyển tiền"
+    )
+
     // Plain-Vietnamese copy in unlocked state (DOS/Give#1108)
     expect(html).toContain("Không hiển thị thông tin cá nhân người ủng hộ")
     expect(html).toContain("liên kết chia sẻ")
@@ -236,5 +255,25 @@ describe("AmbassadorCertificatePage (/quan-ly/dai-su/chung-nhan, DOS/Give#443)",
     expect(html).not.toContain("(Back)")
     expect(html).not.toContain("&gt; 0")
     expect(html).not.toContain("> 0")
+  })
+
+  it("falls back VerificationQrCard to public /minh-bach when no verified campaign is currently public (DOS/Give#1251)", async () => {
+    state.handler = (call) =>
+      call.target === "rpc:list_my_ambassador_links" ? { data: [verifiedLinks()[1]!] } : undefined
+
+    const html = renderToStaticMarkup(await AmbassadorCertificatePage())
+    const doc = new Window().document
+    doc.body.innerHTML = html
+
+    expect(doc.querySelector("[data-ambassador-certificate-unlocked]")).not.toBeNull()
+    const qrCard = doc.querySelector("[data-verification-qr-card]")
+    expect(qrCard).not.toBeNull()
+    const qrUrl = qrCard!.querySelector('[data-verification-qr-url="statement"]')?.textContent?.trim()
+    expect(qrUrl).toBe("https://give.vn/minh-bach")
+    expect(qrUrl).not.toContain("/quan-ly/")
+    expect(qrUrl).not.toContain("chien-dich-tam-dung")
+    expect(qrCard!.querySelector("[data-verification-qr-non-payment]")?.textContent).toContain(
+      "không phải mã QR chuyển tiền"
+    )
   })
 })

@@ -319,6 +319,9 @@ describe("FulfillmentPage (DOS/Give#217)", () => {
       expect(rows[0]).toContain("Bản sớm")
       expect(rows[0]).toContain("450.000 ₫")
       expect(rows[0]).toMatch(/<span[^>]*translate="no"[^>]*font-mono[^>]*>GVBK1001<\/span>/)
+      expect(rows[0]).toMatch(
+        /<button[^>]*type="button"[^>]*min-h-11[^>]*>[\s\S]*?Sao chép mã[\s\S]*?mã cam kết GVBK1001/
+      )
       expect(rows[0]).toContain("<address")
       const addrRecipient = rows[0].indexOf("Người nhận: Trần Thu Hà")
       const addrPhone = rows[0].indexOf("Số điện thoại: 0901234567")
@@ -343,6 +346,9 @@ describe("FulfillmentPage (DOS/Give#217)", () => {
       expect(rows[1]).toContain("(ẩn danh trên trang công khai)")
       expect(rows[1]).toContain("Không nhận quà")
       expect(rows[1]).toMatch(/<span[^>]*translate="no"[^>]*font-mono[^>]*>GVBK1002<\/span>/)
+      expect(rows[1]).toMatch(
+        /<button[^>]*type="button"[^>]*min-h-11[^>]*>[\s\S]*?Sao chép mã[\s\S]*?mã cam kết GVBK1002/
+      )
       expect(rows[1]).not.toContain("<address")
       expect(rows[1]).toContain(`name="status_${PLEDGE_2}"`)
       expect(rows[1]).toContain(`name="note_${PLEDGE_2}"`)

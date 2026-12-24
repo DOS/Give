@@ -12,6 +12,46 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v89 (2026-12-24)
+
+Changes on `dev` since Give v88 (`1919e7ca`), promoted to Production via
+`PR #1246` (`bd691e9a6640c4a7b74ac08c2d3e6a14b2b6e9e4`, `dev`
+`e931bfdd7bb12717be67ff8b59f52fe7a2e80c27`, Vercel
+`dpl_8Eiju75KqvR4sKvbYvfGx1txP9g4`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v88 `dpl_4cueBZFBFSuou2tpTzX1u4gb7sUQ`
+/ `47a6b523`) — pure app-layer & docs release delivering **spaced `100 MB`
+megabyte-unit PII false-positive fix & FAQ ARIA group role, Closing Impact
+Report Decree 13 PII guard & 1-tap starter highlight chips, dual SSR zero-JS A4
+verification QR & 1-tap link copy on `/u/[handle]/report`, and 1-tap
+`CopyButton` + confirmed-only `?q=` statement deep-link parity on
+`/quan-ly/dinh-ky` & `/quan-ly/ung-ho`**, `0` new database migrations, `0` new
+required environment variables, `$0` Vercel AI Gateway spend:
+
+- Give v89A — MB unit PII false-positive fix, `FaqQuickAssist` ARIA group role
+  & Give v88 LIVE docs sync (`#1236` / `#1244`, `4c9bc07e`): prevents
+  false-positive Decree 13 `bank_account` warnings on spaced `100 MB` megabyte
+  units in `DisbursementExplainAssist`, upgrades `FaqQuickAssist` interactive
+  overwrite-confirm bar to `role="group"` with an accessible `aria-label`, and
+  syncs `CHANGELOG.md` and `docs/Platform-Roadmap.md` to Give v88 LIVE.
+- Give v89B — Closing Impact Report Decree 13 PII guard & 1-tap starter
+  highlight chips (`#1237` / `#1245`, `e931bfdd`): adds browser-local Decree 13
+  PII advisory (reusing shared `detectTextPiiKinds`) and 4 one-tap
+  plain-Vietnamese starter highlight chips per campaign type (`give` vs `back`)
+  in `ImpactReportSection`.
+- Give v89C — Dual SSR zero-JS A4 verification QR & 1-tap dossier link copy on
+  `/u/[handle]/report` (`#1238` / `#1241`, `af7e0411`): adds monochrome vector
+  A4 verification QR cards (`<VerificationQrCard>`, explicitly non-payment) and
+  1-tap `CopyButton` on the public Organizer Transparency Dossier.
+- Give v89D — 1-tap `Xem biên nhận`, `?q=` statement deep-link & `CopyButton`
+  parity on `/quan-ly/dinh-ky` (`#1239` / `#1242`, `cc34fb74`): brings 1-tap
+  reference code copy, plain-Vietnamese `Xem biên nhận` label, and
+  confirmed-only `?q=` public statement deep-links to the Monthly Recurring
+  Giving Hub.
+- Give v89E — 1-tap `CopyButton`, `?q=` statement deep-link & all-or-nothing
+  `<InfoTip>` parity on `/quan-ly/ung-ho` (`#1240` / `#1243`, `228142e3`): adds
+  1-tap reference code copy, confirmed-only `?q=` public statement deep-links,
+  and concise all-or-nothing `<InfoTip>` disclosure on the Backer Pledges Hub.
+
 ### Give v88 (2026-12-24)
 
 Changes on `dev` since Give v87 (`e7dc0593`), promoted to Production via

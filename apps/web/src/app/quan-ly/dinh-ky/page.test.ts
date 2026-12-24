@@ -317,14 +317,15 @@ describe("MyMonthlyPlansPage (/quan-ly/dinh-ky, DOS/Give#444)", () => {
     const activeHistoryRows = [...planCards[0].querySelectorAll("ol > li")]
     expect(activeHistoryRows).toHaveLength(3)
 
-    // Payable awaiting_transfer row: CopyButton + "Mở mã VietQR", NO ?q= statement link
+    // Payable awaiting_transfer row: CopyButton + "Mở mã VietQR", NO ?filter=in&q= statement link
     const novRow = activeHistoryRows.find((li) => li.textContent?.includes("GVNOV2026"))!
     const novCopy = [...novRow.querySelectorAll("button")].find((b) => b.textContent?.includes("mã ủng hộ GVNOV2026"))
     expect(novCopy?.getAttribute("class")).toContain("min-h-11")
     expect(novRow.querySelector('a[href="/donations/GVNOV2026"]')?.textContent).toBe("Mở mã VietQR")
+    expect(novRow.querySelector('a[href*="?filter=in&q="]')).toBeNull()
     expect(novRow.querySelector('a[href*="?q="]')).toBeNull()
 
-    // Confirmed (received) row on public campaign: CopyButton + "Xem biên nhận" + "Đối chiếu sao kê" (?q=GVOCT2026)
+    // Confirmed (received) row on public campaign: CopyButton + "Xem biên nhận" + "Đối chiếu sao kê" (?filter=in&q=GVOCT2026)
     const octRow = activeHistoryRows.find((li) => li.textContent?.includes("GVOCT2026"))!
     const octCopy = [...octRow.querySelectorAll("button")].find((b) => b.textContent?.includes("mã ủng hộ GVOCT2026"))
     expect(octCopy?.getAttribute("class")).toContain("min-h-11")
@@ -335,11 +336,12 @@ describe("MyMonthlyPlansPage (/quan-ly/dinh-ky, DOS/Give#444)", () => {
     expect(octStatement?.textContent).toBe("Đối chiếu sao kê")
     expect(octStatement?.getAttribute("class")).toContain("min-h-11")
 
-    // Expired row on public campaign: CopyButton + "Xem chi tiết", NEVER leaks ?q=
+    // Expired row on public campaign: CopyButton + "Xem chi tiết", NEVER leaks ?filter=in&q=
     const sepRow = activeHistoryRows.find((li) => li.textContent?.includes("GVSEP2026"))!
     const sepCopy = [...sepRow.querySelectorAll("button")].find((b) => b.textContent?.includes("mã ủng hộ GVSEP2026"))
     expect(sepCopy?.getAttribute("class")).toContain("min-h-11")
     expect(sepRow.querySelector('a[href="/donations/GVSEP2026"]')?.textContent).toBe("Xem chi tiết")
+    expect(sepRow.querySelector('a[href*="?filter=in&q="]')).toBeNull()
     expect(sepRow.querySelector('a[href*="?q="]')).toBeNull()
 
     // Confirmed (received) row on non-public (suspended) campaign: "Xem biên nhận" + CopyButton, NO statement link

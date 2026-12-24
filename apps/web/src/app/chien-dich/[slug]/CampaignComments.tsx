@@ -2,6 +2,7 @@ import clsx from "clsx"
 import Link from "next/link"
 
 import { ActionForm, SubmitButton } from "@/components/forms"
+import { PublicPiiGuardedTextarea } from "@/components/PublicPiiGuardedTextarea"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink, buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
@@ -99,8 +100,10 @@ export function CampaignComments({
               label="Viết bình luận"
               hint={`Tối đa ${COMMENT_BODY_MAX} ký tự. Chỉ văn bản thuần, không chèn ảnh hay liên kết.`}
             >
-              <textarea
+              <PublicPiiGuardedTextarea
                 id="comment-new-body"
+                warningId="comment-new-pii-warning"
+                surfaceLabel="bình luận công khai"
                 aria-describedby="comment-new-hint"
                 name="body"
                 rows={3}
@@ -286,8 +289,10 @@ function CommentItem({
                       label="Nội dung phản hồi"
                       hint={`Tối đa ${COMMENT_BODY_MAX} ký tự. Chỉ văn bản thuần.`}
                     >
-                      <textarea
+                      <PublicPiiGuardedTextarea
                         id={`comment-reply-${comment.id}`}
+                        warningId={`comment-reply-pii-warning-${comment.id}`}
+                        surfaceLabel="phản hồi công khai"
                         aria-describedby={`comment-reply-hint-${comment.id}`}
                         name="body"
                         rows={2}
@@ -317,8 +322,10 @@ function CommentItem({
                         label="Chỉnh sửa bình luận"
                         hint={`Tối đa ${COMMENT_BODY_MAX} ký tự.`}
                       >
-                        <textarea
+                        <PublicPiiGuardedTextarea
                           id={`comment-edit-${comment.id}`}
+                          warningId={`comment-edit-pii-warning-${comment.id}`}
+                          surfaceLabel="bình luận công khai"
                           aria-describedby={`comment-edit-hint-${comment.id}`}
                           name="body"
                           rows={3}

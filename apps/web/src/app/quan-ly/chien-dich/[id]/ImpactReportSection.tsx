@@ -95,6 +95,16 @@ export interface StarterHighlightChip {
   readonly valuePlaceholder: string
 }
 
+const GIVE_DISBURSED_CHIP_LABEL = "Tổng số tiền đã giải ngân"
+const BARE_VND_AMOUNT_RE = /^[1-9]\d{8,11}$/
+const VN_INTL_PHONE_DIGITS_RE = /^84(?:[35789]\d{8}|2\d{9})$/
+
+function isBareDisbursedVndAmount(label: string, value: string): boolean {
+  if (label.trim() !== GIVE_DISBURSED_CHIP_LABEL) return false
+  const trimmed = value.trim()
+  return BARE_VND_AMOUNT_RE.test(trimmed) && !VN_INTL_PHONE_DIGITS_RE.test(trimmed)
+}
+
 /**
  * 4 plain-Vietnamese 1-tap starter highlight chips per campaign type
  * (Give v89B, DOS/Give#1237). 100% browser-local, 0 DB queries, $0 AI spend.
@@ -103,7 +113,7 @@ export const STARTER_HIGHLIGHT_CHIPS: Record<CampaignType, readonly StarterHighl
   give: [
     { id: "give-beneficiaries", label: "Số người thụ hưởng", valuePlaceholder: "Ví dụ: 120 em học sinh" },
     { id: "give-items", label: "Phần quà / vật tư đã trao", valuePlaceholder: "Ví dụ: 250 phần quà" },
-    { id: "give-disbursed", label: "Tổng số tiền đã giải ngân", valuePlaceholder: "Ví dụ: 50.000.000 ₫" },
+    { id: "give-disbursed", label: GIVE_DISBURSED_CHIP_LABEL, valuePlaceholder: "Ví dụ: 50.000.000 ₫" },
     { id: "give-locations", label: "Điểm tiếp nhận hoàn thành", valuePlaceholder: "Ví dụ: 3 điểm trường" },
   ],
   back: [
@@ -117,6 +127,8 @@ export const STARTER_HIGHLIGHT_CHIPS: Record<CampaignType, readonly StarterHighl
 /**
  * Scans `summary` and every highlight `label`/`value` using Give's shared
  * browser-local Decree 13/2023 PII detector (`detectTextPiiKinds`).
+ * Rows labeled with the `give-disbursed` chip (`Tổng số tiền đã giải ngân`)
+ * treat bare 9–12 digit non-zero-prefixed values as VND amounts (DOS/Give#1247).
  */
 export function detectImpactReportPii(
   summary: string,
@@ -141,7 +153,7 @@ export function detectImpactReportPii(
         kinds: labelKinds,
       })
     }
-    const valueKinds = detectTextPiiKinds(item.value)
+    const valueKinds = isBareDisbursedVndAmount(item.label, item.value) ? [] : detectTextPiiKinds(item.value)
     if (valueKinds.length > 0) {
       matches.push({
         fieldKey: `highlight-value-${rowNum}`,

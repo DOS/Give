@@ -562,6 +562,70 @@ describe("ImpactReportSection Give v89B — Decree 13 PII guard & starter highli
     expect(matches).toEqual([])
   })
 
+  it("exempts bare 9–12 digit non-zero-prefixed VND amounts in give-disbursed rows while still flagging phones, CCCD, 13+ digit accounts, and bank prefixes (DOS/Give#1247)", () => {
+    expect(
+      detectImpactReportPii("", [
+        { label: "Tổng số tiền đã giải ngân", value: "120000000" },
+        { label: "  Tổng số tiền đã giải ngân  ", value: " 150000000000 " },
+      ])
+    ).toEqual([])
+
+    // Leading-zero phone / CCCD still flagged in give-disbursed row.
+    expect(detectImpactReportPii("", [{ label: "Tổng số tiền đã giải ngân", value: "0912345678" }])).toEqual([
+      {
+        fieldKey: "highlight-value-1",
+        fieldLabel: "Chỉ số nổi bật #1 (Giá trị)",
+        kinds: ["phone"],
+      },
+    ])
+    expect(detectImpactReportPii("", [{ label: "Tổng số tiền đã giải ngân", value: "001203045678" }])).toEqual([
+      {
+        fieldKey: "highlight-value-1",
+        fieldLabel: "Chỉ số nổi bật #1 (Giá trị)",
+        kinds: ["cccd"],
+      },
+    ])
+
+    // International 84... phone numbers, 13+ digit accounts, and explicit bank prefixes stay flagged.
+    expect(detectImpactReportPii("", [{ label: "Tổng số tiền đã giải ngân", value: "84912345678" }])).toEqual([
+      {
+        fieldKey: "highlight-value-1",
+        fieldLabel: "Chỉ số nổi bật #1 (Giá trị)",
+        kinds: ["phone"],
+      },
+    ])
+    expect(detectImpactReportPii("", [{ label: "Tổng số tiền đã giải ngân", value: "19034567890123" }])).toEqual([
+      {
+        fieldKey: "highlight-value-1",
+        fieldLabel: "Chỉ số nổi bật #1 (Giá trị)",
+        kinds: ["bank_account"],
+      },
+    ])
+    expect(detectImpactReportPii("", [{ label: "Tổng số tiền đã giải ngân", value: "STK 120000000" }])).toEqual([
+      {
+        fieldKey: "highlight-value-1",
+        fieldLabel: "Chỉ số nổi bật #1 (Giá trị)",
+        kinds: ["bank_account"],
+      },
+    ])
+    expect(detectImpactReportPii("", [{ label: "Tổng số tiền đã giải ngân", value: "VCB 120000000" }])).toEqual([
+      {
+        fieldKey: "highlight-value-1",
+        fieldLabel: "Chỉ số nổi bật #1 (Giá trị)",
+        kinds: ["bank_account"],
+      },
+    ])
+
+    // Other highlight labels still flag bare 9–12 digit numbers.
+    expect(detectImpactReportPii("", [{ label: "Số tài khoản", value: "120000000" }])).toEqual([
+      {
+        fieldKey: "highlight-value-1",
+        fieldLabel: "Chỉ số nổi bật #1 (Giá trị)",
+        kinds: ["bank_account"],
+      },
+    ])
+  })
+
   it("renders 4 plain-VN starter highlight chips per campaignType (give vs back) with min-h-11 and type=button", () => {
     expect(STARTER_HIGHLIGHT_CHIPS.give).toHaveLength(4)
     expect(STARTER_HIGHLIGHT_CHIPS.back).toHaveLength(4)

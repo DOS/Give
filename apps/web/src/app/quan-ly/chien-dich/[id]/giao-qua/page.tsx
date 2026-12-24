@@ -4,6 +4,7 @@ import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 
 import { StatusBadge } from "@/components/badges"
+import { CopyButton } from "@/components/CopyButton"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { SelectAll } from "@/components/SelectAll"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
@@ -1086,6 +1087,7 @@ function FulfillmentForm({
           const status = isFulfillmentStatus(pledge.fulfillment_status) ? pledge.fulfillment_status : null
           const rowStateKey = `${pledge.fulfillment_status ?? "none"}:${pledge.fulfillment_updated_at ?? ""}:${pledge.fulfillment_note ?? ""}`
           const surveyResponse = survey ? (surveyResponses.get(pledge.id) ?? null) : null
+          const trimmedCode = pledge.reference_code.trim()
           return (
             <li key={pledge.id} className="grid gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
               <div className="flex min-w-0 gap-1">
@@ -1113,11 +1115,23 @@ function FulfillmentForm({
                       </Badge>
                     )}
                   </div>
-                  <p className="break-words text-fg">
-                    {pledge.reward_tier_id ? (tierTitle.get(pledge.reward_tier_id) ?? "Phần thưởng") : "Không nhận quà"}{" "}
-                    · <span className="tabular-nums">{formatVnd(pledge.intended_amount)}</span> · Mã{" "}
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 break-words text-fg">
+                    <span>
+                      {pledge.reward_tier_id
+                        ? (tierTitle.get(pledge.reward_tier_id) ?? "Phần thưởng")
+                        : "Không nhận quà"}{" "}
+                      · <span className="tabular-nums">{formatVnd(pledge.intended_amount)}</span> · Mã
+                    </span>
                     <RefCode>{pledge.reference_code}</RefCode>
-                  </p>
+                    {trimmedCode.length > 0 && (
+                      <CopyButton
+                        value={trimmedCode}
+                        label="Sao chép mã"
+                        name={`mã cam kết ${trimmedCode}`}
+                        className="min-h-11 px-3 text-sm"
+                      />
+                    )}
+                  </div>
                   {address.length > 0 && (
                     <address className="text-fg not-italic">
                       {address.map((line, i) => (
