@@ -222,6 +222,8 @@ describe("FaqQuickAssist DOM interactions & design invariants (DOS/Give#1227)", 
     expect(question.value).toBe(customQuestion)
     const confirmBar = assistHost.querySelector('[data-faq-overwrite-confirm="back_reward_delivery"]')
     expect(confirmBar).not.toBeNull()
+    expect(confirmBar?.getAttribute("role")).toBe("group")
+    expect(confirmBar?.getAttribute("aria-label")).toBe("Xác nhận thay đổi mẫu câu hỏi")
     expect(confirmBar?.textContent).toContain("Thay bằng mẫu này")
     expect(confirmBar?.textContent).toContain("Giữ nội dung đang viết")
 
