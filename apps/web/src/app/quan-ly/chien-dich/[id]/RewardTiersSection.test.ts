@@ -1,9 +1,15 @@
-import { createElement } from "react"
+// @vitest-environment happy-dom
+import { act, createElement } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
 import type { CampaignStatus } from "@/lib/campaigns"
 import { MAX_TIERS, type RewardTier } from "@/lib/reward-tiers"
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
 vi.mock("@/lib/auth/session", () => ({ requireSession: vi.fn() }))
@@ -233,6 +239,121 @@ describe("RewardTiersSection (DOS/Give#217)", () => {
       expect(html).toContain('min="2030-05-01T09:00"')
       expect(html).toContain('max="2030-05-20T23:59"')
       expect(html).toContain('value="2030-05-05T20:00"')
+    })
+  })
+
+  describe("Decree 13 PII guard on reward tier descriptions (Give v91B, DOS/Give#1261)", () => {
+    function setTextareaValue(textarea: HTMLTextAreaElement, value: string) {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set
+      if (setter) {
+        setter.call(textarea, value)
+      } else {
+        textarea.value = value
+      }
+      textarea.dispatchEvent(new Event("input", { bubbles: true }))
+      textarea.dispatchEvent(new Event("change", { bubbles: true }))
+    }
+
+    it("flags prefilled PII in SSR with unique warning IDs across multiple edit-tier forms and keeps forms unblocked", () => {
+      const html = renderSection("draft", [
+        makeTier({
+          id: TIER_A,
+          title: "Gói đặc biệt",
+          sort_order: 0,
+          description: "Liên hệ 0912345678 hoặc qua email creator@example.com để chọn size.",
+        }),
+        makeTier({
+          id: TIER_B,
+          title: "Gói thứ hai",
+          sort_order: 1,
+          description: "Chuyển thêm vào STK 19034567890123 nếu cần khắc tên.",
+        }),
+      ])
+      const doc = document.createElement("div")
+      doc.innerHTML = html
+
+      const editDescA = doc.querySelector<HTMLTextAreaElement>(`#tier_${TIER_A}_description[name="description"]`)!
+      expect(editDescA).not.toBeNull()
+      expect(editDescA.getAttribute("maxlength")).toBe("2000")
+      expect(editDescA.getAttribute("aria-describedby")).toBe(`tier_${TIER_A}_description_pii_warning`)
+
+      const warningA = doc.querySelector(`#tier_${TIER_A}_description_pii_warning`)!
+      expect(warningA).not.toBeNull()
+      expect(warningA.parentElement?.getAttribute("role")).toBe("status")
+      expect(warningA.parentElement?.getAttribute("aria-live")).toBe("polite")
+      expect(warningA.textContent).toContain("Số điện thoại")
+      expect(warningA.textContent).toContain("Địa chỉ email")
+      expect(warningA.textContent).toContain("mô tả phần thưởng công khai trên trang dự án")
+      expect(warningA.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+
+      const editDescB = doc.querySelector<HTMLTextAreaElement>(`#tier_${TIER_B}_description[name="description"]`)!
+      expect(editDescB.getAttribute("aria-describedby")).toBe(`tier_${TIER_B}_description_pii_warning`)
+      const warningB = doc.querySelector(`#tier_${TIER_B}_description_pii_warning`)!
+      expect(warningB).not.toBeNull()
+      expect(warningB.textContent).toContain("Số tài khoản ngân hàng")
+
+      // Add-tier form starts clean with always-mounted polite status wrapper and no active warning.
+      const newDesc = doc.querySelector<HTMLTextAreaElement>('#new_tier_description[name="description"]')!
+      expect(newDesc).not.toBeNull()
+      expect(newDesc.getAttribute("aria-describedby")).toBeNull()
+      expect(doc.querySelector("#new_tier_description_pii_warning")).toBeNull()
+    })
+
+    it("warns live on phone, bank account, CCCD, and email in new-tier description without blocking submission", () => {
+      globalThis.IS_REACT_ACT_ENVIRONMENT = true
+      const container = document.createElement("div")
+      document.body.append(container)
+      const root = createRoot(container)
+
+      try {
+        act(() => {
+          root.render(
+            createElement(RewardTiersSection, {
+              campaignId: CAMPAIGN,
+              status: "draft",
+              minContribution: 50_000,
+              tiers: [],
+            })
+          )
+        })
+
+        const textarea = container.querySelector<HTMLTextAreaElement>('#new_tier_description[name="description"]')!
+        const form = textarea.closest("form")!
+        expect(textarea).not.toBeNull()
+        expect(container.querySelector("#new_tier_description_pii_warning")).toBeNull()
+
+        // Clean VND copy produces zero false positives.
+        act(() => {
+          setTextareaValue(textarea, "Gồm 1 cuốn sách in màu trị giá 250.000 ₫ và lời cảm ơn in trên bìa.")
+        })
+        expect(container.querySelector("#new_tier_description_pii_warning")).toBeNull()
+
+        for (const [sample, expectedLabel] of [
+          ["Gọi 0987654321 để nhận quà", "Số điện thoại"],
+          ["Chuyển thêm vào STK 19034567890123", "Số tài khoản ngân hàng"],
+          ["Cung cấp CCCD 001203045678 khi nhận", "Số CCCD / CMND"],
+          ["Gửi mail về reward@example.com", "Địa chỉ email"],
+        ] as const) {
+          act(() => {
+            setTextareaValue(textarea, sample)
+          })
+          const warning = container.querySelector("#new_tier_description_pii_warning")!
+          expect(warning).not.toBeNull()
+          expect(warning.textContent).toContain(expectedLabel)
+          expect(textarea.getAttribute("aria-describedby")).toBe("new_tier_description_pii_warning")
+          expect(new FormData(form).get("description")).toBe(sample)
+        }
+
+        // Clearing PII removes the warning cleanly.
+        act(() => {
+          setTextareaValue(textarea, "Gồm 1 cuốn sách có chữ ký tác giả.")
+        })
+        expect(container.querySelector("#new_tier_description_pii_warning")).toBeNull()
+        expect(textarea.getAttribute("aria-describedby")).toBeNull()
+      } finally {
+        act(() => root.unmount())
+        container.remove()
+      }
     })
   })
 })
