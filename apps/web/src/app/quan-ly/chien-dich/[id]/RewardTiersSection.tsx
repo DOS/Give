@@ -1,4 +1,5 @@
 import { ActionForm, SubmitButton } from "@/components/forms"
+import { PublicPiiGuardedTextarea } from "@/components/PublicPiiGuardedTextarea"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
@@ -269,9 +270,11 @@ function TierFields({
         <label htmlFor={`${prefix}_description`} className="label">
           Mô tả (không bắt buộc)
         </label>
-        <textarea
+        <PublicPiiGuardedTextarea
           id={`${prefix}_description`}
           name="description"
+          warningId={`${prefix}_description_pii_warning`}
+          surfaceLabel="mô tả phần thưởng công khai trên trang dự án"
           className="field"
           rows={3}
           maxLength={2000}

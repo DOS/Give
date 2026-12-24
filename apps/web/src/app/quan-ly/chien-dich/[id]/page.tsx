@@ -13,6 +13,7 @@ import {
 import { ContactEmailLink, ContactText } from "@/components/ContactText"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { MarkdownEditorField } from "@/components/MarkdownEditorField"
+import { PublicPiiGuardedTextarea } from "@/components/PublicPiiGuardedTextarea"
 import { formatTransferBankLabel } from "@/components/TransferDetails"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
@@ -834,15 +835,29 @@ export default async function EditCampaignPage({
                     infoId="summary_hint"
                     infoLabel="Giải thích vị trí hiển thị tóm tắt chiến dịch"
                   >
-                    <textarea
-                      id="summary"
-                      name="summary"
-                      className="field scroll-mt-24"
-                      rows={2}
-                      maxLength={200}
-                      aria-describedby="summary_hint"
-                      defaultValue={campaign.summary ?? ""}
-                    />
+                    {editable ? (
+                      <PublicPiiGuardedTextarea
+                        id="summary"
+                        name="summary"
+                        warningId="summary_pii_warning"
+                        surfaceLabel="tóm tắt công khai của chiến dịch"
+                        className="field scroll-mt-24"
+                        rows={2}
+                        maxLength={200}
+                        aria-describedby="summary_hint"
+                        defaultValue={campaign.summary ?? ""}
+                      />
+                    ) : (
+                      <textarea
+                        id="summary"
+                        name="summary"
+                        className="field scroll-mt-24"
+                        rows={2}
+                        maxLength={200}
+                        aria-describedby="summary_hint"
+                        defaultValue={campaign.summary ?? ""}
+                      />
+                    )}
                   </Field>
                   <MarkdownEditorField
                     id="story"
@@ -855,6 +870,10 @@ export default async function EditCampaignPage({
                     hint="Ít nhất 100 ký tự. Hỗ trợ Markdown (tiêu đề, danh sách, liên kết)."
                     textareaClassName="font-mono leading-relaxed"
                     disabled={!editable}
+                    piiGuard={{
+                      warningId: "story_pii_warning",
+                      surfaceLabel: "câu chuyện công khai của chiến dịch",
+                    }}
                   />
                 </div>
 
@@ -2261,9 +2280,11 @@ function MilestoneFields({ prefix, milestone }: { prefix: string; milestone: Mil
         hintId={unlockHintId}
         hint="Tối đa 500 ký tự, hiện công khai trên trang chiến dịch khi đạt mốc này."
       >
-        <textarea
+        <PublicPiiGuardedTextarea
           id={`${prefix}_unlock_note`}
           name="unlock_note"
+          warningId={`${prefix}_unlock_note_pii_warning`}
+          surfaceLabel="ghi chú đạt mốc công khai trên trang chiến dịch"
           className="field"
           rows={2}
           maxLength={500}

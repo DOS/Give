@@ -3682,3 +3682,202 @@ describe("EditCampaignPage UX Wave 3C — decluttered step-guided editor & smart
     }
   })
 })
+
+describe("EditCampaignPage Decree 13 PII guards on summary, story, milestone unlock_note & UpdateFields non-duplication (Give v91B, DOS/Give#1261)", () => {
+  function setTextareaValue(textarea: HTMLTextAreaElement, value: string) {
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set
+    if (setter) {
+      setter.call(textarea, value)
+    } else {
+      textarea.value = value
+    }
+    textarea.dispatchEvent(new Event("input", { bubbles: true }))
+    textarea.dispatchEvent(new Event("change", { bubbles: true }))
+  }
+
+  it("guards campaign summary, debounced story, and add/edit milestone unlock_note while keeping forms unblocked", async () => {
+    vi.useFakeTimers()
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return { data: { ...campaignRow("draft", "give"), cover_media_id: null } }
+      }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") {
+        return {
+          data: [
+            {
+              id: MILESTONE_1,
+              campaign_id: CAMPAIGN,
+              title: "Mua vật liệu",
+              description: "Đợt 1",
+              target_amount: 3_000_000,
+              unlock_note: "Đăng ảnh hóa đơn công khai",
+              sort_order: 0,
+            },
+          ],
+        }
+      }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "organizers") {
+        return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+      }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const container = document.createElement("div")
+    document.body.append(container)
+    const root = createRoot(container)
+
+    try {
+      const pageElement = await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      await act(async () => {
+        root.render(pageElement)
+      })
+
+      // 1. Campaign summary
+      const summary = container.querySelector<HTMLTextAreaElement>('textarea#summary[name="summary"]')!
+      expect(summary).not.toBeNull()
+      expect(summary.getAttribute("aria-describedby")).toBe("summary_hint")
+      expect(container.querySelector("#summary_pii_warning")).toBeNull()
+
+      act(() => {
+        setTextareaValue(summary, "Liên hệ 0912345678 để hỗ trợ")
+      })
+      const summaryWarning = container.querySelector("#summary_pii_warning")!
+      expect(summaryWarning).not.toBeNull()
+      expect(summaryWarning.parentElement?.getAttribute("role")).toBe("status")
+      expect(summaryWarning.parentElement?.getAttribute("aria-live")).toBe("polite")
+      expect(summaryWarning.textContent).toContain("Số điện thoại")
+      expect(summaryWarning.textContent).toContain("tóm tắt công khai của chiến dịch")
+      expect(summary.getAttribute("aria-describedby")).toBe("summary_hint summary_pii_warning")
+      expect(new FormData(summary.closest("form")!).get("summary")).toBe("Liên hệ 0912345678 để hỗ trợ")
+
+      // 2. Campaign story (debounced MarkdownEditorField)
+      const story = container.querySelector<HTMLTextAreaElement>('textarea#story[name="story"]')!
+      expect(story).not.toBeNull()
+      expect(story.getAttribute("aria-describedby")).toBe("story_hint")
+      expect(container.querySelector("#story_pii_warning")).toBeNull()
+
+      act(() => {
+        setTextareaValue(story, "Gửi hóa đơn về organizer@example.com hoặc STK 19034567890123.")
+      })
+      // Still debounced synchronously before 200 ms.
+      expect(container.querySelector("#story_pii_warning")).toBeNull()
+
+      act(() => {
+        vi.advanceTimersByTime(200)
+      })
+      const storyWarning = container.querySelector("#story_pii_warning")!
+      expect(storyWarning).not.toBeNull()
+      expect(storyWarning.parentElement?.getAttribute("role")).toBe("status")
+      expect(storyWarning.parentElement?.getAttribute("aria-live")).toBe("polite")
+      expect(storyWarning.textContent).toContain("Địa chỉ email")
+      expect(storyWarning.textContent).toContain("Số tài khoản ngân hàng")
+      expect(storyWarning.textContent).toContain("câu chuyện công khai của chiến dịch")
+      expect(story.getAttribute("aria-describedby")).toBe("story_hint story_pii_warning")
+      expect(new FormData(story.closest("form")!).get("story")).toContain("organizer@example.com")
+
+      // 3. Milestone unlock_note (both add-milestone and edit-milestone forms)
+      const addUnlock = container.querySelector<HTMLTextAreaElement>(
+        '#milestones textarea#milestone_unlock_note[name="unlock_note"]'
+      )!
+      expect(addUnlock.getAttribute("aria-describedby")).toBe("milestone_unlock_note_hint")
+      act(() => {
+        setTextareaValue(addUnlock, "CCCD 001203045678 đại diện nhận quỹ")
+      })
+      const addUnlockWarning = container.querySelector("#milestone_unlock_note_pii_warning")!
+      expect(addUnlockWarning).not.toBeNull()
+      expect(addUnlockWarning.textContent).toContain("Số CCCD / CMND")
+      expect(addUnlockWarning.textContent).toContain("ghi chú đạt mốc công khai trên trang chiến dịch")
+      expect(addUnlock.getAttribute("aria-describedby")).toBe(
+        "milestone_unlock_note_hint milestone_unlock_note_pii_warning"
+      )
+      expect(new FormData(addUnlock.closest("form")!).get("unlock_note")).toBe("CCCD 001203045678 đại diện nhận quỹ")
+
+      const editUnlock = container.querySelector<HTMLTextAreaElement>(
+        `#milestones textarea#milestone_${MILESTONE_1}_unlock_note[name="unlock_note"]`
+      )!
+      expect(editUnlock.getAttribute("aria-describedby")).toBe(`milestone_${MILESTONE_1}_unlock_note_hint`)
+      act(() => {
+        setTextareaValue(editUnlock, "Gọi 0987654321 khi hoàn tất")
+      })
+      const editUnlockWarning = container.querySelector(`#milestone_${MILESTONE_1}_unlock_note_pii_warning`)!
+      expect(editUnlockWarning).not.toBeNull()
+      expect(editUnlockWarning.textContent).toContain("Số điện thoại")
+      expect(editUnlock.getAttribute("aria-describedby")).toBe(
+        `milestone_${MILESTONE_1}_unlock_note_hint milestone_${MILESTONE_1}_unlock_note_pii_warning`
+      )
+    } finally {
+      vi.useRealTimers()
+      act(() => root.unmount())
+      container.remove()
+    }
+  })
+
+  it("does NOT duplicate PII warnings on UpdateFields (UpdateQuickAssist remains the sole PII guard)", async () => {
+    vi.useFakeTimers()
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return { data: { ...campaignRow("live", "give"), cover_media_id: null } }
+      }
+      if (call.target === "public_campaigns") return { data: publicTotals() }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") {
+        return {
+          data: [
+            {
+              id: UPDATE_DRAFT,
+              campaign_id: CAMPAIGN,
+              title: "Bản nháp cập nhật",
+              body: "Nội dung sạch",
+              visibility: "public" as const,
+              published_at: null,
+              created_at: "2026-11-18T08:00:00.000Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const container = document.createElement("div")
+    document.body.append(container)
+    const root = createRoot(container)
+
+    try {
+      const pageElement = await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      await act(async () => {
+        root.render(pageElement)
+      })
+
+      const updatesSection = container.querySelector("#updates")!
+      const newUpdateBody = updatesSection.querySelector<HTMLTextAreaElement>("#update_body")!
+      const draftUpdateBody = updatesSection.querySelector<HTMLTextAreaElement>(`#update_${UPDATE_DRAFT}_body`)!
+
+      act(() => {
+        setTextareaValue(newUpdateBody, "Liên hệ SĐT 0912345678")
+        setTextareaValue(draftUpdateBody, "Email an@example.com")
+        vi.advanceTimersByTime(300)
+      })
+
+      // UpdateQuickAssist renders its own warnings on both new and draft forms, while MarkdownEditorField adds ZERO duplicate warnings.
+      expect(updatesSection.querySelectorAll('[data-update-pii-warning="true"]')).toHaveLength(2)
+      expect(updatesSection.querySelectorAll('[data-public-pii-warning="true"]')).toHaveLength(0)
+      expect(newUpdateBody.getAttribute("aria-describedby")).toBe("update_body_hint")
+      expect(draftUpdateBody.getAttribute("aria-describedby")).toBe(`update_${UPDATE_DRAFT}_body_hint`)
+    } finally {
+      vi.useRealTimers()
+      act(() => root.unmount())
+      container.remove()
+    }
+  })
+})
