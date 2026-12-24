@@ -617,7 +617,7 @@ export function evaluateDecree93DateRange(
   const launchToEndDays = launchMs !== null ? Math.round((endMs - launchMs) / MS_PER_UTC_DAY) + 1 : null
   const measuredFromLaunchDate = launchToEndDays !== null
   const launchAfterReceivingStart = launchMs !== null && launchMs > startMs
-  const referenceDays = launchToEndDays ?? inclusiveDays
+  const referenceDays = launchToEndDays !== null ? Math.max(inclusiveDays, launchToEndDays) : inclusiveDays
 
   const organizerType: Decree93OrganizerType = context?.organizerType ?? "unspecified"
   const campaignPurpose: Decree93CampaignPurpose = context?.campaignPurpose ?? "unspecified"
@@ -675,24 +675,41 @@ function buildOpeningNoticeDurationNote(input: NoticeTemplateInput): string {
   const extensionBasis = input.extensionBasis ?? "none"
 
   if (organizerType === "article_6_organization" && campaignPurpose === "disaster_relief") {
-    if (extensionBasis === "donor_commitment") {
+    const rangeEval = evaluateDecree93DateRange(input.startDate, input.endDate, {
+      organizerType,
+      campaignPurpose,
+      extensionBasis,
+      launchDate: input.launchDate,
+    })
+    const isConfirmedWithin90 = rangeEval.status === "article_8_within_90_days"
+
+    if (!isConfirmedWithin90 && extensionBasis === "donor_commitment") {
       return "Lưu ý tham chiếu: Cơ quan, tổ chức thuộc Điều 6 vận động khắc phục thiên tai, dịch bệnh, sự cố áp dụng thời gian tiếp nhận theo cam kết với tổ chức, cá nhân đóng góp (ngoại lệ tại Khoản 2 Điều 8 NĐ 93/2021/NĐ-CP; đối chiếu từ ngày phát động cuộc vận động) và dừng tiếp nhận, đóng tài khoản khi hết hạn theo Điểm a Khoản 1 Điều 9."
     }
-    if (extensionBasis === "committee_decision") {
+    if (!isConfirmedWithin90 && extensionBasis === "committee_decision") {
       return "Lưu ý tham chiếu: Cơ quan, tổ chức thuộc Điều 6 vận động khắc phục thiên tai, dịch bệnh, sự cố áp dụng thời gian kéo dài theo quyết định của Ban Vận động cấp tỉnh trở lên (Khoản 2 Điều 8 NĐ 93/2021/NĐ-CP; đơn vị vận động không tự quyết định gia hạn) và dừng tiếp nhận, đóng tài khoản theo thời hạn được quyết định tại Điểm a Khoản 1 Điều 9."
     }
     return "Lưu ý tham chiếu: Đối với cơ quan, tổ chức thuộc Điều 6 vận động khắc phục thiên tai, dịch bệnh, sự cố, thời gian tiếp nhận thông thường không quá 90 ngày kể từ ngày phát động cuộc vận động theo Khoản 2 Điều 8 NĐ 93/2021/NĐ-CP (trừ trường hợp thực hiện theo cam kết với tổ chức, cá nhân đóng góp hoặc có quyết định kéo dài của Ban Vận động cấp tỉnh trở lên khi cần thiết — đơn vị vận động không tự gia hạn); kết thúc tiếp nhận và đóng tài khoản khi hết hạn theo Điểm a Khoản 1 Điều 9."
   }
 
   if (organizerType === "individual") {
-    return "Lưu ý tham chiếu: Cá nhân vận động thực hiện nghĩa vụ thông báo công khai, gửi UBND cấp xã và thông báo cho ngân hàng dừng tiếp nhận đóng góp khi hết thời hạn đã cam kết theo Điều 17 và Mẫu số 01 Phụ lục NĐ 93/2021/NĐ-CP (quy định riêng, không tự động đồng nhất với mốc 90 ngày tại Khoản 2 Điều 8 áp dụng cho cơ quan, tổ chức thuộc Điều 6)."
+    if (campaignPurpose === "serious_illness") {
+      return "Lưu ý tham chiếu: Cá nhân vận động hỗ trợ bệnh nhân mắc bệnh hiểm nghèo thực hiện theo quy định riêng tại Chương III (Điều 22–24) NĐ 93/2021/NĐ-CP (không áp dụng mốc 90 ngày tại Khoản 2 Điều 8 của tổ chức cứu trợ thiên tai hay thủ tục thông báo thiên tai tại Điều 17 & Mẫu số 01 Phụ lục), đồng thời vẫn phải tuân thủ quy định liên quan, dừng nhận đúng thời hạn đã công bố/cam kết và công khai kết quả đầy đủ."
+    }
+    if (campaignPurpose === "other_charitable") {
+      return "Lưu ý tham chiếu: Đợt vận động của cá nhân cho mục đích thiện nguyện, cộng đồng khác nằm ngoài phạm vi Khoản 2 Điều 8 và thủ tục cứu trợ thiên tai tại Điều 17 & Mẫu số 01 Phụ lục NĐ 93/2021/NĐ-CP, nhưng không có nghĩa là không có quy định hay cam kết thời hạn áp dụng — vẫn cần tuân thủ quy định pháp luật liên quan, dừng nhận đúng hạn đã công bố và công khai minh bạch."
+    }
+    if (campaignPurpose === "disaster_relief") {
+      return "Lưu ý tham chiếu: Cá nhân vận động khắc phục thiên tai, dịch bệnh, sự cố thực hiện nghĩa vụ thông báo công khai, gửi UBND cấp xã và thông báo cho ngân hàng dừng tiếp nhận đóng góp khi hết thời hạn đã cam kết theo Điều 17 và Mẫu số 01 Phụ lục NĐ 93/2021/NĐ-CP (quy định riêng, không tự động đồng nhất với mốc 90 ngày tại Khoản 2 Điều 8 áp dụng cho cơ quan, tổ chức thuộc Điều 6)."
+    }
+    return "Lưu ý tham chiếu: Cá nhân vận động khắc phục thiên tai, dịch bệnh, sự cố thực hiện nghĩa vụ thông báo công khai, gửi UBND cấp xã và báo ngân hàng dừng tiếp nhận khi hết thời hạn cam kết theo Điều 17 và Mẫu số 01 Phụ lục NĐ 93/2021/NĐ-CP (quy định riêng, không tự động đồng nhất với Khoản 2 Điều 8 của tổ chức thuộc Điều 6); hỗ trợ bệnh nhân mắc bệnh hiểm nghèo thực hiện riêng theo Điều 22–24, còn mục đích thiện nguyện khác vẫn phải tuân thủ quy định pháp luật liên quan và thời hạn đã cam kết."
   }
 
   if (campaignPurpose === "serious_illness" || campaignPurpose === "other_charitable") {
     return "Lưu ý tham chiếu: Đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo (Điều 22–24) hoặc mục đích thiện nguyện, cộng đồng khác nằm ngoài phạm vi mốc 90 ngày tại Khoản 2 Điều 8 NĐ 93/2021/NĐ-CP, nhưng vẫn phải tuân thủ quy định pháp luật liên quan, dừng tiếp nhận đúng thời hạn đã công bố/cam kết và công khai kết quả đầy đủ."
   }
 
-  return "Lưu ý tham chiếu: Với cơ quan, tổ chức thuộc Điều 6 vận động khắc phục thiên tai, dịch bệnh, sự cố, thời gian tiếp nhận thông thường không quá 90 ngày kể từ ngày phát động cuộc vận động theo Khoản 2 Điều 8 NĐ 93/2021/NĐ-CP (trừ trường hợp thực hiện theo cam kết với tổ chức, cá nhân đóng góp hoặc có quyết định kéo dài của Ban Vận động cấp tỉnh trở lên khi cần thiết — đơn vị không tự gia hạn; dừng tiếp nhận và đóng tài khoản theo Điểm a Khoản 1 Điều 9). Cá nhân vận động thực hiện nghĩa vụ thông báo và dừng tiếp nhận riêng theo Điều 17 và Mẫu số 01 Phụ lục; các mục đích thiện nguyện khác ngoài Khoản 2 Điều 8 vẫn phải tuân thủ quy định liên quan và dừng nhận đúng thời hạn đã cam kết."
+  return "Lưu ý tham chiếu: Với cơ quan, tổ chức thuộc Điều 6 vận động khắc phục thiên tai, dịch bệnh, sự cố, thời gian tiếp nhận thông thường không quá 90 ngày kể từ ngày phát động cuộc vận động theo Khoản 2 Điều 8 NĐ 93/2021/NĐ-CP (trừ trường hợp thực hiện theo cam kết với tổ chức, cá nhân đóng góp hoặc có quyết định kéo dài của Ban Vận động cấp tỉnh trở lên khi cần thiết — đơn vị không tự gia hạn; dừng tiếp nhận và đóng tài khoản theo Điểm a Khoản 1 Điều 9). Cá nhân vận động khắc phục thiên tai, dịch bệnh, sự cố thực hiện nghĩa vụ thông báo và dừng tiếp nhận riêng theo Điều 17 và Mẫu số 01 Phụ lục; hỗ trợ bệnh nhân mắc bệnh hiểm nghèo (Điều 22–24) và các mục đích thiện nguyện khác ngoài Khoản 2 Điều 8 vẫn phải tuân thủ quy định liên quan và dừng nhận đúng thời hạn đã cam kết."
 }
 
 /**
@@ -704,7 +721,11 @@ export function buildOpeningNoticeTemplate(input: NoticeTemplateInput = {}): str
   const organizer = cleanPlainField(input.organizerName, "[Họ tên cá nhân / Tên tổ chức vận động]")
   const campaign = cleanPlainField(input.campaignTitle, "[Tên đợt vận động / chiến dịch quyên góp]")
   const locality = cleanPlainField(input.targetLocality, "[Xã/Phường, Quận/Huyện, Tỉnh/Thành phố thụ hưởng]")
-  const launchDate = cleanPlainField(input.launchDate, "")
+  const allowLaunchDatePrefix =
+    input.organizerType !== "individual" &&
+    input.campaignPurpose !== "serious_illness" &&
+    input.campaignPurpose !== "other_charitable"
+  const launchDate = allowLaunchDatePrefix ? cleanPlainField(input.launchDate, "") : ""
   const startDate = cleanPlainField(input.startDate, "[Ngày/Tháng/Năm bắt đầu tiếp nhận]")
   const endDate = cleanPlainField(input.endDate, "[Ngày/Tháng/Năm kết thúc tiếp nhận đã công bố]")
   const disbursementDeadline = cleanPlainField(

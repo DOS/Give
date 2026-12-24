@@ -493,7 +493,8 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     expect(normalizeText(unspecifiedCallout?.textContent)).toContain("Điều 17 & Mẫu số 01 Phụ lục")
     expect(container.querySelector<HTMLButtonElement>('[data-download-template="opening"]')?.disabled).toBe(false)
 
-    // Individual organizer -> neutral separate Article 17 / Annex Form 01 guidance
+    // Individual organizer -> neutral separate Article 17 / Annex Form 01 guidance for disaster relief,
+    // Chapter III (Articles 22-24) for serious illness, and out-of-scope notice for other charitable causes
     act(() => {
       setSelectValue(organizerTypeSelect, "individual")
       setSelectValue(purposeSelect, "disaster_relief")
@@ -504,6 +505,28 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     expect(normalizeText(individualCallout?.textContent)).toContain("95 ngày lịch")
     expect(normalizeText(individualCallout?.textContent)).toContain("Điều 17 và Mẫu số 01 Phụ lục")
     expect(normalizeText(individualCallout?.textContent)).toContain("không tự động đồng nhất")
+
+    act(() => {
+      setSelectValue(purposeSelect, "serious_illness")
+    })
+    const individualIllnessCallout = container.querySelector<HTMLElement>(
+      '[data-date-range-status="advisory_individual"]'
+    )
+    expect(normalizeText(individualIllnessCallout?.textContent)).toContain("Chương III (Điều 22–24)")
+    expect(normalizeText(individualIllnessCallout?.textContent)).toContain("ngoài phạm vi Khoản 2 Điều 8")
+
+    act(() => {
+      setSelectValue(purposeSelect, "other_charitable")
+    })
+    const individualOtherCallout = container.querySelector<HTMLElement>(
+      '[data-date-range-status="advisory_individual"]'
+    )
+    expect(normalizeText(individualOtherCallout?.textContent)).toContain(
+      "ngoài phạm vi Khoản 2 Điều 8 và thủ tục cứu trợ thiên tai tại Điều 17"
+    )
+    expect(normalizeText(individualOtherCallout?.textContent)).toContain(
+      "không có nghĩa là không có quy định pháp luật hay cam kết thời hạn áp dụng"
+    )
 
     // Article 6 organization + other charitable purpose -> neutral outside Article 8(2), clarifying law/commitments still apply
     act(() => {

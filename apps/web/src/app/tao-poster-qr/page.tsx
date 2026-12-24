@@ -13,7 +13,7 @@ import { PosterStudioClient } from "./PosterStudioClient"
 
 const PAGE_TITLE = "Tạo Poster VietQR gây quỹ minh bạch chuẩn Nghị định 93/2021"
 const PAGE_DESCRIPTION =
-  "Studio tạo Poster VietQR chuẩn ngân hàng Việt Nam hoàn toàn trên trình duyệt (xử lý cục bộ theo Nghị định 13/2023): hỗ trợ 47 ngân hàng tại Việt Nam, không giữ tiền, nhắc mốc 90 ngày Khoản 2 Điều 8 Nghị định 93/2021 cho đợt cứu trợ thiên tai, dịch bệnh, sự cố, xuất ảnh PNG 1080px, SVG sắc nét, in A4 và bộ bài đăng Facebook/Zalo miễn phí."
+  "Studio tạo Poster VietQR chuẩn ngân hàng Việt Nam hoàn toàn trên trình duyệt (xử lý cục bộ theo Nghị định 13/2023): hỗ trợ 47 ngân hàng tại Việt Nam, không giữ tiền, nhắc tham khảo mốc 90 ngày Khoản 2 Điều 8 Nghị định 93/2021 cho tổ chức thuộc Điều 6 cứu trợ thiên tai, dịch bệnh, sự cố, xuất ảnh PNG 1080px, SVG sắc nét, in A4 và bộ bài đăng Facebook/Zalo miễn phí."
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -159,8 +159,8 @@ export default function VietQrPosterStudioPage() {
                 label="Chi tiết xử lý cục bộ và chuẩn Nghị định 93/2021 của công cụ tạo Poster VietQR"
                 className="mt-0.5 shrink-0"
               >
-                Chạy 100% trên trình duyệt theo Nghị định 13/2023, không thu hộ hay giữ tiền và tự nhắc mốc 90 ngày với
-                đợt cứu trợ thiên tai, dịch bệnh, sự cố theo Nghị định 93/2021.
+                Chạy 100% trên trình duyệt theo Nghị định 13/2023, không thu hộ hay giữ tiền và tự nhắc tham khảo mốc 90
+                ngày cho tổ chức thuộc Điều 6 cứu trợ thiên tai, dịch bệnh, sự cố theo Nghị định 93/2021.
               </InfoTip>
             </div>
 

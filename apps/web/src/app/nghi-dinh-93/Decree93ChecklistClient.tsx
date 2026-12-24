@@ -403,9 +403,8 @@ export function Decree93ChecklistClient() {
     }
   }
 
-  function handleDateFieldBlur(field: Decree93DateRangeField) {
-    const raw = templateInput[field] ?? ""
-    if (isSingleDateInputInvalid(field, raw)) {
+  function handleDateFieldBlur(field: Decree93DateRangeField, rawValue: string) {
+    if (isSingleDateInputInvalid(field, rawValue)) {
       setTouchedDateFields((prev) => (prev[field] ? prev : { ...prev, [field]: true }))
     }
   }
@@ -756,7 +755,7 @@ export function Decree93ChecklistClient() {
                 type="text"
                 value={templateInput.startDate ?? ""}
                 onChange={(event) => handleFieldChange("startDate", event.target.value)}
-                onBlur={() => handleDateFieldBlur("startDate")}
+                onBlur={(event) => handleDateFieldBlur("startDate", event.currentTarget.value)}
                 placeholder="VD: 15/12/2026"
                 aria-invalid={isStartDateInvalid ? true : undefined}
                 aria-describedby={hasDateRangeStatus ? DATE_RANGE_STATUS_ID : undefined}
@@ -776,7 +775,7 @@ export function Decree93ChecklistClient() {
                 type="text"
                 value={templateInput.endDate ?? ""}
                 onChange={(event) => handleFieldChange("endDate", event.target.value)}
-                onBlur={() => handleDateFieldBlur("endDate")}
+                onBlur={(event) => handleDateFieldBlur("endDate", event.currentTarget.value)}
                 placeholder="VD: 15/02/2027"
                 aria-invalid={isEndDateInvalid ? true : undefined}
                 aria-describedby={hasDateRangeStatus ? DATE_RANGE_STATUS_ID : undefined}
@@ -798,7 +797,7 @@ export function Decree93ChecklistClient() {
                     type="text"
                     value={templateInput.launchDate ?? ""}
                     onChange={(event) => handleFieldChange("launchDate", event.target.value)}
-                    onBlur={() => handleDateFieldBlur("launchDate")}
+                    onBlur={(event) => handleDateFieldBlur("launchDate", event.currentTarget.value)}
                     placeholder="VD: 10/12/2026"
                     aria-invalid={isLaunchDateInvalid ? true : undefined}
                     aria-describedby={hasDateRangeStatus ? DATE_RANGE_STATUS_ID : undefined}
@@ -851,9 +850,12 @@ export function Decree93ChecklistClient() {
                     tai, dịch bệnh, sự cố tính từ <strong className="font-semibold text-fg">ngày phát động</strong> (có
                     thể khác ngày bắt đầu tiếp nhận), trừ khi thực hiện theo cam kết với bên đóng góp hoặc có quyết định
                     kéo dài của <strong className="font-semibold text-fg">Ban Vận động cấp tỉnh trở lên</strong> (đơn vị
-                    không tự gia hạn; dừng nhận và đóng tài khoản theo Điểm a Khoản 1 Điều 9). Cá nhân vận động thực
-                    hiện riêng theo Điều 17 &amp; Mẫu số 01 Phụ lục; mục đích khác ngoài Điều 8 vẫn cần tuân thủ quy
-                    định liên quan và thời hạn đã cam kết. Chọn Chủ thể và Mục đích ở trên để xem hướng dẫn sát hơn.
+                    không tự gia hạn; dừng nhận và đóng tài khoản theo Điểm a Khoản 1 Điều 9).
+                  </p>
+                  <p className="max-w-[68ch] text-muted">
+                    Cá nhân cứu trợ thiên tai thực hiện riêng theo Điều 17 &amp; Mẫu số 01 Phụ lục; hỗ trợ bệnh nhân mắc
+                    bệnh hiểm nghèo (Điều 22–24) hay mục đích khác ngoài Điều 8 vẫn cần tuân thủ quy định liên quan và
+                    thời hạn đã cam kết. Chọn Chủ thể và Mục đích ở trên để xem hướng dẫn sát hơn.
                   </p>
                 </Callout>
               )}
@@ -875,10 +877,11 @@ export function Decree93ChecklistClient() {
                   <p className="max-w-[68ch] text-muted">
                     {dateRangeEvaluation.campaignPurpose === "disaster_relief"
                       ? "Cá nhân vận động khắc phục thiên tai, dịch bệnh, sự cố thực hiện nghĩa vụ thông báo công khai, gửi UBND cấp xã và báo ngân hàng dừng tiếp nhận khi hết thời hạn cam kết theo Điều 17 và Mẫu số 01 Phụ lục NĐ 93/2021 (quy định riêng, không tự động đồng nhất với mốc 90 ngày tại Khoản 2 Điều 8 dành cho tổ chức thuộc Điều 6)."
-                      : dateRangeEvaluation.campaignPurpose === "serious_illness" ||
-                          dateRangeEvaluation.campaignPurpose === "other_charitable"
-                        ? "Cá nhân vận động hỗ trợ bệnh nhân mắc bệnh hiểm nghèo (Điều 22–24) hoặc mục đích thiện nguyện khác thực hiện nghĩa vụ thông báo và công khai theo Điều 17 (ngoài phạm vi Khoản 2 Điều 8). Ngoài phạm vi Khoản 2 Điều 8 không có nghĩa là không có quy định hay cam kết thời hạn áp dụng — vẫn cần dừng nhận đúng hạn đã công bố và công khai kết quả."
-                        : "Cá nhân vận động thực hiện nghĩa vụ thông báo công khai, gửi UBND cấp xã và báo ngân hàng dừng tiếp nhận khi hết thời hạn đã cam kết theo Điều 17 và Mẫu số 01 Phụ lục NĐ 93/2021 (quy định riêng, không tự động đồng nhất với Khoản 2 Điều 8 của tổ chức thuộc Điều 6). Dù nằm ngoài phạm vi Điều 8, các quy định liên quan và thời hạn đã cam kết vẫn áp dụng."}
+                      : dateRangeEvaluation.campaignPurpose === "serious_illness"
+                        ? "Cá nhân vận động hỗ trợ bệnh nhân mắc bệnh hiểm nghèo thực hiện theo quy định riêng tại Chương III (Điều 22–24) NĐ 93/2021 — ngoài phạm vi Khoản 2 Điều 8 và thủ tục cứu trợ thiên tai tại Điều 17 & Mẫu số 01 Phụ lục. Ngoài phạm vi Khoản 2 Điều 8 không có nghĩa là không có quy định hay cam kết thời hạn áp dụng — vẫn cần dừng nhận đúng hạn đã công bố và công khai kết quả."
+                        : dateRangeEvaluation.campaignPurpose === "other_charitable"
+                          ? "Đợt vận động của cá nhân cho mục đích thiện nguyện, cộng đồng khác nằm ngoài phạm vi Khoản 2 Điều 8 và thủ tục cứu trợ thiên tai tại Điều 17 & Mẫu số 01 Phụ lục NĐ 93/2021. Tuy nhiên, ngoài phạm vi Khoản 2 Điều 8 không có nghĩa là không có quy định pháp luật hay cam kết thời hạn áp dụng — vẫn cần tuân thủ quy định liên quan, dừng nhận đúng hạn đã công bố và công khai minh bạch."
+                          : "Cá nhân vận động khắc phục thiên tai, dịch bệnh, sự cố thực hiện thông báo công khai, gửi UBND cấp xã và báo ngân hàng dừng tiếp nhận theo Điều 17 và Mẫu số 01 Phụ lục NĐ 93/2021 (quy định riêng, không tự động đồng nhất với Khoản 2 Điều 8 của tổ chức thuộc Điều 6); hỗ trợ bệnh nhân mắc bệnh hiểm nghèo áp dụng riêng theo Điều 22–24, còn mục đích thiện nguyện khác vẫn phải tuân thủ quy định liên quan và thời hạn đã cam kết."}
                   </p>
                 </Callout>
               )}

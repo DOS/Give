@@ -194,11 +194,42 @@ describe("decree-93-checklist pure compliance engine (DOS/Give#543)", () => {
     const individualOpening = buildOpeningNoticeTemplate({
       organizerType: "individual",
       campaignPurpose: "disaster_relief",
+      launchDate: "28/12/2026",
       startDate: "01/01/2027",
       endDate: "05/04/2027",
     })
     expect(individualOpening).toContain("Điều 17 và Mẫu số 01 Phụ lục")
     expect(individualOpening).toContain("không tự động đồng nhất với mốc 90 ngày tại Khoản 2 Điều 8")
+    expect(individualOpening).not.toContain("Ngày phát động cuộc vận động:")
+
+    const individualIllnessOpening = buildOpeningNoticeTemplate({
+      organizerType: "individual",
+      campaignPurpose: "serious_illness",
+      startDate: "01/01/2027",
+      endDate: "05/04/2027",
+    })
+    expect(individualIllnessOpening).toContain("Chương III (Điều 22–24)")
+    expect(individualIllnessOpening).toContain("không áp dụng mốc 90 ngày")
+
+    const individualOtherOpening = buildOpeningNoticeTemplate({
+      organizerType: "individual",
+      campaignPurpose: "other_charitable",
+      startDate: "01/01/2027",
+      endDate: "05/04/2027",
+    })
+    expect(individualOtherOpening).toContain("ngoài phạm vi Khoản 2 Điều 8 và thủ tục cứu trợ thiên tai tại Điều 17")
+    expect(individualOtherOpening).toContain("không có nghĩa là không có quy định hay cam kết thời hạn áp dụng")
+
+    // When Article 6 org dates are shortened to <= 90 days, Mẫu 1 does not falsely claim an over-90 extension applies
+    const orgWithin90WithStaleBasis = buildOpeningNoticeTemplate({
+      organizerType: "article_6_organization",
+      campaignPurpose: "disaster_relief",
+      extensionBasis: "committee_decision",
+      startDate: "01/01/2026",
+      endDate: "30/03/2026",
+    })
+    expect(orgWithin90WithStaleBasis).toContain("không quá 90 ngày kể từ ngày phát động cuộc vận động")
+    expect(orgWithin90WithStaleBasis).not.toContain("áp dụng thời gian kéo dài theo quyết định")
 
     const otherPurposeOpening = buildOpeningNoticeTemplate({
       organizerType: "article_6_organization",
@@ -572,10 +603,25 @@ describe("decree-93-checklist pure compliance engine (DOS/Give#543)", () => {
       status: "article_8_within_90_days",
       days: 89,
       launchToEndDays: 85,
-      referenceDays: 85,
+      referenceDays: 89,
       measuredFromLaunchDate: true,
       launchAfterReceivingStart: true,
       tone: "info",
+    })
+    // A mistyped launch date after receiving-start cannot mask an over-90-day receiving span
+    expect(
+      evaluateDecree93DateRange("01/01/2027", "05/04/2027", {
+        ...orgDisaster,
+        launchDate: "10/01/2027",
+      })
+    ).toMatchObject({
+      status: "article_8_over_90_days",
+      days: 95,
+      launchToEndDays: 86,
+      referenceDays: 95,
+      measuredFromLaunchDate: true,
+      launchAfterReceivingStart: true,
+      tone: "warning",
     })
 
     // Leap year 2028: accepts 29/02/2028 across formats and counts Feb 29 accurately (Jan 31 + Feb 29 + Mar 30 = 90)
