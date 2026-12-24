@@ -143,15 +143,20 @@ describe("detectTextPiiKinds & detectDisbursementPii (Decree 13 browser-local gu
     expect(detectTextPiiKinds("Phí ngân hàng 150000000 đ")).toEqual([])
     expect(detectTextPiiKinds("Gói 100MB 150000000 đ")).toEqual([])
     expect(detectTextPiiKinds("Gói 100 MB 150000000 đ")).toEqual([])
+    expect(detectTextPiiKinds("100\u00a0MB 150000000 đ")).toEqual([])
+    expect(detectTextPiiKinds("File 2.5 MB 150000000 đ")).toEqual([])
   })
 
-  it("still flags bare bank-prefixed 9–12 digit numbers followed by currency (DOS/Give#1224, DOS/Give#1236)", () => {
+  it("still flags bare bank-prefixed 9–12 digit numbers followed by currency (DOS/Give#1224, DOS/Give#1236, DOS/Give#1247)", () => {
     expect(detectTextPiiKinds("Vietcombank 1023456789 VND")).toEqual(["bank_account"])
     expect(detectTextPiiKinds("VCB: 1023456789 đ")).toEqual(["bank_account"])
     expect(detectTextPiiKinds("Ngân hàng BIDV 1023456789 VND")).toEqual(["bank_account"])
     expect(detectTextPiiKinds("Chuyển MB Bank 1023456789 đồng")).toEqual(["bank_account"])
     expect(detectTextPiiKinds("MB Bank 1023456789 VND")).toEqual(["bank_account"])
     expect(detectTextPiiKinds("MB 1023456789 đ")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("Đợt 2 MB 1023456789 đ")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("Đợt 1\nMB 1023456789 đ")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("Ngày 20/05 MB 1023456789 đ")).toEqual(["bank_account"])
     expect(detectTextPiiKinds("STK MB 150000000 đ")).toEqual(["bank_account"])
     expect(detectTextPiiKinds("VP Bank 1023456789 VND")).toEqual(["bank_account"])
     expect(detectTextPiiKinds("Ngan hang ACB: 1023456789₫")).toEqual(["bank_account"])
