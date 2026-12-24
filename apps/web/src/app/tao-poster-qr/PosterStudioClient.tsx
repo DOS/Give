@@ -683,7 +683,7 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
               <Field
                 htmlFor="poster-deadline-date"
                 label="Hạn kết thúc tiếp nhận"
-                info="Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP giới hạn tiếp nhận không quá 90 ngày đối với tổ chức vận động khắc phục thiên tai, dịch bệnh, sự cố (trừ trường hợp theo cam kết với bên đóng góp; cá nhân theo Mẫu thông báo phụ lục). Hỗ trợ bệnh nhân hiểm nghèo hoặc thiện nguyện khác không bị áp trần 90 ngày này."
+                info="Mốc 90 ngày (Khoản 2 Điều 8 NĐ 93/2021) áp dụng cho cơ quan, tổ chức thuộc Điều 6 cứu trợ thiên tai, dịch bệnh, sự cố tính từ ngày phát động — trừ cam kết với bên đóng góp hoặc quyết định kéo dài của Ban Vận động cấp tỉnh trở lên (đơn vị không tự gia hạn; dừng nhận/đóng tài khoản theo Điều 9). Cá nhân thực hiện riêng theo Điều 17 & Mẫu số 01; hỗ trợ bệnh hiểm nghèo hay mục đích khác vẫn theo quy định và thời hạn cam kết."
                 infoLabel="Quy định hạn tiếp nhận 90 ngày theo Khoản 2 Điều 8 Nghị định 93/2021"
                 infoVariant="help"
                 error={deadlineError?.message}

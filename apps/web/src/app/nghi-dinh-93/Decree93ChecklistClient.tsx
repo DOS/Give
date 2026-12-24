@@ -13,9 +13,10 @@ import { Button, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { Checkbox } from "@/components/ui/Checkbox"
 import { ClientTabs, ClientTabsContent, ClientTabsList, ClientTabsTrigger } from "@/components/ui/ClientTabs"
+import { Field } from "@/components/ui/Field"
 import { CheckIcon, DownloadIcon, LedgerIcon, PrinterIcon, ShieldIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
-import { Input } from "@/components/ui/Input"
+import { FIELD_CONTROL_CLASS, Input } from "@/components/ui/Input"
 import { Label } from "@/components/ui/Label"
 import { Progress } from "@/components/ui/Progress"
 import { triggerBlobDownload } from "@/lib/client-download"
@@ -27,6 +28,10 @@ import {
   DECREE_93_LEGAL_DISCLAIMER_TITLE,
   DECREE_93_PHASES,
   DECREE_93_STORAGE_KEY,
+  type Decree93Article8ExtensionBasis,
+  type Decree93CampaignPurpose,
+  type Decree93DateRangeField,
+  type Decree93OrganizerType,
   evaluateDecree93Checklist,
   evaluateDecree93DateRange,
   type NoticeTemplateInput,
@@ -246,13 +251,22 @@ export function Decree93ChecklistClient() {
   const [liveAnnouncement, setLiveAnnouncement] = useState<{ seq: number; message: string }>({ seq: 0, message: "" })
   const [templateInput, setTemplateInput] = useState<NoticeTemplateInput>({
     organizerName: "",
+    organizerType: "unspecified",
+    campaignPurpose: "unspecified",
+    extensionBasis: "none",
     campaignTitle: "",
     targetLocality: "",
+    launchDate: "",
     startDate: "",
     endDate: "",
     bankAccountInfo: "",
   })
-  const [touchedDateFields, setTouchedDateFields] = useState<{ startDate: boolean; endDate: boolean }>({
+  const [touchedDateFields, setTouchedDateFields] = useState<{
+    launchDate: boolean
+    startDate: boolean
+    endDate: boolean
+  }>({
+    launchDate: false,
     startDate: false,
     endDate: false,
   })
@@ -264,14 +278,44 @@ export function Decree93ChecklistClient() {
   const checkedSet = useMemo(() => new Set(checkedIds), [checkedIds])
   const evaluation = useMemo(() => evaluateDecree93Checklist(checkedIds), [checkedIds])
 
-  const openingNoticeText = useMemo(() => buildOpeningNoticeTemplate(templateInput), [templateInput])
-  const closingReportText = useMemo(() => buildClosingReportTemplate(templateInput), [templateInput])
-  const dateRangeEvaluation = useMemo(
-    () => evaluateDecree93DateRange(templateInput.startDate, templateInput.endDate),
-    [templateInput.startDate, templateInput.endDate]
+  const isArticle6DisasterScope =
+    templateInput.organizerType === "article_6_organization" && templateInput.campaignPurpose === "disaster_relief"
+
+  const effectiveTemplateInput = useMemo<NoticeTemplateInput>(
+    () => ({
+      ...templateInput,
+      launchDate: isArticle6DisasterScope ? templateInput.launchDate : "",
+      extensionBasis: isArticle6DisasterScope ? (templateInput.extensionBasis ?? "none") : "none",
+    }),
+    [isArticle6DisasterScope, templateInput]
   )
+
+  const openingNoticeText = useMemo(() => buildOpeningNoticeTemplate(effectiveTemplateInput), [effectiveTemplateInput])
+  const closingReportText = useMemo(() => buildClosingReportTemplate(effectiveTemplateInput), [effectiveTemplateInput])
+  const dateRangeEvaluation = useMemo(
+    () =>
+      evaluateDecree93DateRange(effectiveTemplateInput.startDate, effectiveTemplateInput.endDate, {
+        organizerType: effectiveTemplateInput.organizerType,
+        campaignPurpose: effectiveTemplateInput.campaignPurpose,
+        extensionBasis: effectiveTemplateInput.extensionBasis,
+        launchDate: effectiveTemplateInput.launchDate,
+      }),
+    [
+      effectiveTemplateInput.campaignPurpose,
+      effectiveTemplateInput.endDate,
+      effectiveTemplateInput.extensionBasis,
+      effectiveTemplateInput.launchDate,
+      effectiveTemplateInput.organizerType,
+      effectiveTemplateInput.startDate,
+    ]
+  )
+  const isLaunchDateInvalid =
+    (dateRangeEvaluation.status === "reversed" && dateRangeEvaluation.reversedReason === "end_before_launch") ||
+    (dateRangeEvaluation.status === "invalid_format" &&
+      touchedDateFields.launchDate &&
+      dateRangeEvaluation.invalidFields.includes("launchDate"))
   const isStartDateInvalid =
-    dateRangeEvaluation.status === "reversed" ||
+    (dateRangeEvaluation.status === "reversed" && dateRangeEvaluation.reversedReason === "end_before_start") ||
     (dateRangeEvaluation.status === "invalid_format" &&
       touchedDateFields.startDate &&
       dateRangeEvaluation.invalidFields.includes("startDate"))
@@ -282,7 +326,7 @@ export function Decree93ChecklistClient() {
       dateRangeEvaluation.invalidFields.includes("endDate"))
   const visibleDateRangeStatus =
     dateRangeEvaluation.status === "invalid_format"
-      ? isStartDateInvalid || isEndDateInvalid
+      ? isLaunchDateInvalid || isStartDateInvalid || isEndDateInvalid
         ? "invalid_format"
         : "empty"
       : dateRangeEvaluation.status
@@ -336,22 +380,31 @@ export function Decree93ChecklistClient() {
     applyCheckedIds([], "Đã đặt lại bảng tự rà soát về 0 tiêu chí.")
   }
 
-  function isSingleDateInputInvalid(field: "startDate" | "endDate", rawValue: string): boolean {
-    const evaluation =
-      field === "startDate" ? evaluateDecree93DateRange(rawValue, "") : evaluateDecree93DateRange("", rawValue)
-    return evaluation.status === "invalid_format"
+  function isSingleDateInputInvalid(field: Decree93DateRangeField, rawValue: string): boolean {
+    const singleEval =
+      field === "launchDate"
+        ? evaluateDecree93DateRange("", "", { launchDate: rawValue })
+        : field === "startDate"
+          ? evaluateDecree93DateRange(rawValue, "")
+          : evaluateDecree93DateRange("", rawValue)
+    return singleEval.status === "invalid_format"
   }
 
-  function handleFieldChange(field: keyof NoticeTemplateInput, value: string) {
+  function handleFieldChange<K extends keyof NoticeTemplateInput>(
+    field: K,
+    value: NonNullable<NoticeTemplateInput[K]>
+  ) {
     setTemplateInput((prev) => ({ ...prev, [field]: value }))
-    if ((field === "startDate" || field === "endDate") && !isSingleDateInputInvalid(field, value)) {
-      setTouchedDateFields((prev) => (prev[field] ? { ...prev, [field]: false } : prev))
+    if (field === "launchDate" || field === "startDate" || field === "endDate") {
+      const dateField: Decree93DateRangeField = field
+      if (typeof value === "string" && !isSingleDateInputInvalid(dateField, value)) {
+        setTouchedDateFields((prev) => (prev[dateField] ? { ...prev, [dateField]: false } : prev))
+      }
     }
   }
 
-  function handleDateFieldBlur(field: "startDate" | "endDate") {
-    const raw = templateInput[field] ?? ""
-    if (isSingleDateInputInvalid(field, raw)) {
+  function handleDateFieldBlur(field: Decree93DateRangeField, rawValue: string) {
+    if (isSingleDateInputInvalid(field, rawValue)) {
       setTouchedDateFields((prev) => (prev[field] ? prev : { ...prev, [field]: true }))
     }
   }
@@ -644,70 +697,360 @@ export function Decree93ChecklistClient() {
               />
             </div>
 
-            <div className="min-w-0">
-              <Label htmlFor="nd93-start-date">Ngày bắt đầu tiếp nhận</Label>
+            <Field
+              htmlFor="nd93-organizer-type"
+              label="Chủ thể vận động (tùy chọn)"
+              info="Khoản 2 Điều 8 NĐ 93/2021 áp dụng cho cơ quan, tổ chức, đơn vị thuộc Điều 6. Cá nhân vận động thực hiện nghĩa vụ thông báo và dừng tiếp nhận riêng theo Điều 17 và Mẫu số 01 Phụ lục."
+              infoLabel="Phân biệt chủ thể vận động theo Điều 6 và Điều 17 Nghị định 93/2021"
+              infoVariant="help"
+              className="min-w-0"
+            >
+              <select
+                id="nd93-organizer-type"
+                name="organizer_type"
+                value={templateInput.organizerType ?? "unspecified"}
+                onChange={(event) => handleFieldChange("organizerType", event.target.value as Decree93OrganizerType)}
+                className={cn(FIELD_CONTROL_CLASS, "cursor-pointer")}
+              >
+                <option value="unspecified">Chưa xác định (chỉ tính số ngày lịch)</option>
+                <option value="article_6_organization">Tổ chức, cơ quan, đơn vị (Điều 6)</option>
+                <option value="individual">Cá nhân vận động (Điều 17)</option>
+              </select>
+            </Field>
+
+            <Field
+              htmlFor="nd93-campaign-purpose"
+              label="Mục đích vận động (tùy chọn)"
+              info="Mốc 90 ngày tại Khoản 2 Điều 8 gắn với đợt vận động khắc phục thiên tai, dịch bệnh, sự cố của tổ chức thuộc Điều 6. Mục đích khác ngoài Khoản 2 Điều 8 vẫn cần tuân thủ quy định pháp luật liên quan và thời hạn đã cam kết."
+              infoLabel="Phạm vi mục đích vận động theo Nghị định 93/2021"
+              infoVariant="help"
+              className="min-w-0"
+            >
+              <select
+                id="nd93-campaign-purpose"
+                name="campaign_purpose"
+                value={templateInput.campaignPurpose ?? "unspecified"}
+                onChange={(event) =>
+                  handleFieldChange("campaignPurpose", event.target.value as Decree93CampaignPurpose)
+                }
+                className={cn(FIELD_CONTROL_CLASS, "cursor-pointer")}
+              >
+                <option value="unspecified">Chưa xác định</option>
+                <option value="disaster_relief">Khắc phục thiên tai, dịch bệnh, sự cố</option>
+                <option value="serious_illness">Hỗ trợ bệnh nhân mắc bệnh hiểm nghèo (Điều 22–24)</option>
+                <option value="other_charitable">Mục đích thiện nguyện / cộng đồng khác</option>
+              </select>
+            </Field>
+
+            <Field
+              htmlFor="nd93-start-date"
+              label="Ngày bắt đầu tiếp nhận"
+              info="Đây là ngày bắt đầu nhận đóng góp qua tài khoản. Lưu ý: Khoản 2 Điều 8 tính mốc 90 ngày kể từ ngày phát động cuộc vận động, có thể sớm hơn ngày bắt đầu tiếp nhận."
+              infoLabel="Phân biệt ngày bắt đầu tiếp nhận và ngày phát động cuộc vận động"
+              infoVariant="help"
+              className="min-w-0"
+            >
               <Input
                 id="nd93-start-date"
                 type="text"
                 value={templateInput.startDate ?? ""}
                 onChange={(event) => handleFieldChange("startDate", event.target.value)}
-                onBlur={() => handleDateFieldBlur("startDate")}
+                onBlur={(event) => handleDateFieldBlur("startDate", event.currentTarget.value)}
                 placeholder="VD: 15/12/2026"
                 aria-invalid={isStartDateInvalid ? true : undefined}
                 aria-describedby={hasDateRangeStatus ? DATE_RANGE_STATUS_ID : undefined}
               />
-            </div>
+            </Field>
 
-            <div className="min-w-0">
-              <Label htmlFor="nd93-end-date">Ngày kết thúc tiếp nhận (≤ 90 ngày với thiên tai, sự cố)</Label>
+            <Field
+              htmlFor="nd93-end-date"
+              label="Ngày kết thúc tiếp nhận"
+              info="Công cụ chỉ tính số ngày lịch tham khảo, không kết luận tuân thủ hay vi phạm và không chặn ngày dài hơn 90 ngày. Mốc 90 ngày (Khoản 2 Điều 8) áp dụng cho cơ quan, tổ chức thuộc Điều 6 cứu trợ thiên tai, dịch bệnh, sự cố, trừ trường hợp theo cam kết với bên đóng góp hoặc Ban Vận động cấp tỉnh trở lên quyết định kéo dài."
+              infoLabel="Giải thích ngày kết thúc tiếp nhận và mốc tham chiếu 90 ngày"
+              infoVariant="help"
+              className="min-w-0"
+            >
               <Input
                 id="nd93-end-date"
                 type="text"
                 value={templateInput.endDate ?? ""}
                 onChange={(event) => handleFieldChange("endDate", event.target.value)}
-                onBlur={() => handleDateFieldBlur("endDate")}
+                onBlur={(event) => handleDateFieldBlur("endDate", event.currentTarget.value)}
                 placeholder="VD: 15/02/2027"
                 aria-invalid={isEndDateInvalid ? true : undefined}
                 aria-describedby={hasDateRangeStatus ? DATE_RANGE_STATUS_ID : undefined}
               />
-            </div>
+            </Field>
+
+            {isArticle6DisasterScope && (
+              <>
+                <Field
+                  htmlFor="nd93-launch-date"
+                  label="Ngày phát động cuộc vận động (nếu khác ngày bắt đầu)"
+                  info="Khoản 2 Điều 8 tính mốc 90 ngày kể từ ngày phát động cuộc vận động. Nếu ngày phát động sớm hơn ngày bắt đầu tiếp nhận, nhập thêm để công cụ tính đối chiếu chính xác hơn."
+                  infoLabel="Giải thích ngày phát động cuộc vận động theo Khoản 2 Điều 8"
+                  infoVariant="help"
+                  className="min-w-0"
+                >
+                  <Input
+                    id="nd93-launch-date"
+                    type="text"
+                    value={templateInput.launchDate ?? ""}
+                    onChange={(event) => handleFieldChange("launchDate", event.target.value)}
+                    onBlur={(event) => handleDateFieldBlur("launchDate", event.currentTarget.value)}
+                    placeholder="VD: 10/12/2026"
+                    aria-invalid={isLaunchDateInvalid ? true : undefined}
+                    aria-describedby={hasDateRangeStatus ? DATE_RANGE_STATUS_ID : undefined}
+                  />
+                </Field>
+
+                <Field
+                  htmlFor="nd93-extension-basis"
+                  label="Căn cứ kéo dài trên 90 ngày (nếu có)"
+                  info="Theo Khoản 2 Điều 8, đơn vị vận động không tự quyết định gia hạn quá 90 ngày: chỉ áp dụng khi thực hiện theo cam kết với tổ chức, cá nhân đóng góp hoặc có quyết định kéo dài của Ban Vận động cấp tỉnh trở lên (gắn với dừng nhận, đóng tài khoản theo Điểm a Khoản 1 Điều 9)."
+                  infoLabel="Hai ngoại lệ kéo dài thời gian tiếp nhận theo Khoản 2 Điều 8"
+                  infoVariant="help"
+                  className="min-w-0"
+                >
+                  <select
+                    id="nd93-extension-basis"
+                    name="extension_basis"
+                    value={templateInput.extensionBasis ?? "none"}
+                    onChange={(event) =>
+                      handleFieldChange("extensionBasis", event.target.value as Decree93Article8ExtensionBasis)
+                    }
+                    className={cn(FIELD_CONTROL_CLASS, "cursor-pointer")}
+                  >
+                    <option value="none">Chưa nêu căn cứ kéo dài</option>
+                    <option value="donor_commitment">Thực hiện theo cam kết với tổ chức, cá nhân đóng góp</option>
+                    <option value="committee_decision">Có quyết định kéo dài của Ban Vận động cấp tỉnh trở lên</option>
+                  </select>
+                </Field>
+              </>
+            )}
           </div>
 
           <div aria-live="polite" aria-atomic="true">
-            {visibleDateRangeStatus === "within_90_days" && dateRangeEvaluation.status === "within_90_days" && (
-              <Callout
-                id={DATE_RANGE_STATUS_ID}
-                tone="success"
-                data-date-range-status="within_90_days"
-                className="mt-4 text-sm"
-              >
-                <p className="max-w-[68ch]">
-                  Thời gian tiếp nhận:{" "}
-                  <strong className="font-semibold tabular-nums">{dateRangeEvaluation.days} ngày</strong> (tính cả ngày
-                  bắt đầu và kết thúc) — trong mốc tối đa 90 ngày đối với đợt vận động thiên tai, dịch bệnh, sự cố theo
-                  Khoản 2 Điều 8 Nghị định 93/2021.
-                </p>
-              </Callout>
-            )}
+            {visibleDateRangeStatus === "advisory_unspecified" &&
+              dateRangeEvaluation.status === "advisory_unspecified" && (
+                <Callout
+                  id={DATE_RANGE_STATUS_ID}
+                  tone="neutral"
+                  data-date-range-status="advisory_unspecified"
+                  className="mt-4 text-sm"
+                >
+                  <p className="max-w-[68ch]">
+                    Khoảng thời gian tiếp nhận:{" "}
+                    <strong className="font-semibold tabular-nums">{dateRangeEvaluation.days} ngày lịch</strong> (tính
+                    cả ngày bắt đầu và kết thúc). Đây chỉ là kết quả đếm ngày tham khảo — chưa chọn đủ chủ thể và mục
+                    đích nên <strong className="font-semibold">không phải kết luận tuân thủ hay vi phạm</strong>.
+                  </p>
+                  <p className="max-w-[68ch] text-muted">
+                    Mốc 90 ngày (Khoản 2 Điều 8 NĐ 93/2021) chỉ áp dụng cho cơ quan, tổ chức thuộc Điều 6 cứu trợ thiên
+                    tai, dịch bệnh, sự cố tính từ <strong className="font-semibold text-fg">ngày phát động</strong> (có
+                    thể khác ngày bắt đầu tiếp nhận), trừ khi thực hiện theo cam kết với bên đóng góp hoặc có quyết định
+                    kéo dài của <strong className="font-semibold text-fg">Ban Vận động cấp tỉnh trở lên</strong> (đơn vị
+                    không tự gia hạn; dừng nhận và đóng tài khoản theo Điểm a Khoản 1 Điều 9).
+                  </p>
+                  <p className="max-w-[68ch] text-muted">
+                    Cá nhân cứu trợ thiên tai thực hiện riêng theo Điều 17 &amp; Mẫu số 01 Phụ lục; hỗ trợ bệnh nhân mắc
+                    bệnh hiểm nghèo (Điều 22–24) hay mục đích khác ngoài Điều 8 vẫn cần tuân thủ quy định liên quan và
+                    thời hạn đã cam kết. Chọn Chủ thể và Mục đích ở trên để xem hướng dẫn sát hơn.
+                  </p>
+                </Callout>
+              )}
 
-            {visibleDateRangeStatus === "over_90_days" && dateRangeEvaluation.status === "over_90_days" && (
-              <Callout
-                id={DATE_RANGE_STATUS_ID}
-                tone="warning"
-                data-date-range-status="over_90_days"
-                className="mt-4 text-sm"
-              >
-                <p className="max-w-[68ch]">
-                  Thời gian tiếp nhận:{" "}
-                  <strong className="font-semibold tabular-nums">{dateRangeEvaluation.days} ngày</strong> (tính cả ngày
-                  bắt đầu và kết thúc) — vượt mốc 90 ngày theo Khoản 2 Điều 8 Nghị định 93/2021 đối với đợt vận động
-                  thiên tai, dịch bệnh, sự cố (trừ khi có cam kết riêng với bên đóng góp). Các đợt hỗ trợ bệnh hiểm
-                  nghèo hoặc mục đích thiện nguyện khác không bị áp trần 90 ngày.
-                </p>
-              </Callout>
-            )}
+            {visibleDateRangeStatus === "advisory_individual" &&
+              dateRangeEvaluation.status === "advisory_individual" && (
+                <Callout
+                  id={DATE_RANGE_STATUS_ID}
+                  tone="neutral"
+                  data-date-range-status="advisory_individual"
+                  className="mt-4 text-sm"
+                >
+                  <p className="max-w-[68ch]">
+                    Khoảng thời gian tiếp nhận:{" "}
+                    <strong className="font-semibold tabular-nums">{dateRangeEvaluation.days} ngày lịch</strong> (tính
+                    cả ngày bắt đầu và kết thúc) — công cụ tính ngày tham khảo,{" "}
+                    <strong className="font-semibold">không phải kết luận tuân thủ hay vi phạm</strong>.
+                  </p>
+                  <p className="max-w-[68ch] text-muted">
+                    {dateRangeEvaluation.campaignPurpose === "disaster_relief"
+                      ? "Cá nhân vận động khắc phục thiên tai, dịch bệnh, sự cố thực hiện nghĩa vụ thông báo công khai, gửi UBND cấp xã và báo ngân hàng dừng tiếp nhận khi hết thời hạn cam kết theo Điều 17 và Mẫu số 01 Phụ lục NĐ 93/2021 (quy định riêng, không tự động đồng nhất với mốc 90 ngày tại Khoản 2 Điều 8 dành cho tổ chức thuộc Điều 6)."
+                      : dateRangeEvaluation.campaignPurpose === "serious_illness"
+                        ? "Cá nhân vận động hỗ trợ bệnh nhân mắc bệnh hiểm nghèo thực hiện theo quy định riêng tại Chương III (Điều 22–24) NĐ 93/2021 — ngoài phạm vi Khoản 2 Điều 8 và thủ tục cứu trợ thiên tai tại Điều 17 & Mẫu số 01 Phụ lục. Ngoài phạm vi Khoản 2 Điều 8 không có nghĩa là không có quy định hay cam kết thời hạn áp dụng — vẫn cần dừng nhận đúng hạn đã công bố và công khai kết quả."
+                        : dateRangeEvaluation.campaignPurpose === "other_charitable"
+                          ? "Đợt vận động của cá nhân cho mục đích thiện nguyện, cộng đồng khác nằm ngoài phạm vi Khoản 2 Điều 8 và thủ tục cứu trợ thiên tai tại Điều 17 & Mẫu số 01 Phụ lục NĐ 93/2021. Tuy nhiên, ngoài phạm vi Khoản 2 Điều 8 không có nghĩa là không có quy định pháp luật hay cam kết thời hạn áp dụng — vẫn cần tuân thủ quy định liên quan, dừng nhận đúng hạn đã công bố và công khai minh bạch."
+                          : "Cá nhân vận động khắc phục thiên tai, dịch bệnh, sự cố thực hiện thông báo công khai, gửi UBND cấp xã và báo ngân hàng dừng tiếp nhận theo Điều 17 và Mẫu số 01 Phụ lục NĐ 93/2021 (quy định riêng, không tự động đồng nhất với Khoản 2 Điều 8 của tổ chức thuộc Điều 6); hỗ trợ bệnh nhân mắc bệnh hiểm nghèo áp dụng riêng theo Điều 22–24, còn mục đích thiện nguyện khác vẫn phải tuân thủ quy định liên quan và thời hạn đã cam kết."}
+                  </p>
+                </Callout>
+              )}
 
-            {visibleDateRangeStatus === "reversed" && (
+            {visibleDateRangeStatus === "advisory_outside_article_8" &&
+              dateRangeEvaluation.status === "advisory_outside_article_8" && (
+                <Callout
+                  id={DATE_RANGE_STATUS_ID}
+                  tone="neutral"
+                  data-date-range-status="advisory_outside_article_8"
+                  className="mt-4 text-sm"
+                >
+                  <p className="max-w-[68ch]">
+                    Khoảng thời gian tiếp nhận:{" "}
+                    <strong className="font-semibold tabular-nums">{dateRangeEvaluation.days} ngày lịch</strong> (tính
+                    cả ngày bắt đầu và kết thúc) — công cụ tính ngày tham khảo,{" "}
+                    <strong className="font-semibold">không phải kết luận tuân thủ hay vi phạm</strong>.
+                  </p>
+                  <p className="max-w-[68ch] text-muted">
+                    Đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo (Điều 22–24) hoặc mục đích thiện nguyện, cộng đồng khác nằm
+                    ngoài phạm vi mốc 90 ngày tại Khoản 2 Điều 8 NĐ 93/2021. Tuy nhiên, ngoài phạm vi Khoản 2 Điều 8{" "}
+                    <strong className="font-semibold text-fg">
+                      không có nghĩa là không có quy định pháp luật hay thời hạn cam kết áp dụng
+                    </strong>{" "}
+                    — đơn vị vẫn cần tuân thủ quy định liên quan, dừng nhận đúng hạn đã công bố và công khai sao kê minh
+                    bạch.
+                  </p>
+                </Callout>
+              )}
+
+            {visibleDateRangeStatus === "article_8_within_90_days" &&
+              dateRangeEvaluation.status === "article_8_within_90_days" && (
+                <Callout
+                  id={DATE_RANGE_STATUS_ID}
+                  tone="info"
+                  data-date-range-status="article_8_within_90_days"
+                  className="mt-4 text-sm"
+                >
+                  <p className="max-w-[68ch]">
+                    {dateRangeEvaluation.measuredFromLaunchDate ? (
+                      <>
+                        Khoảng thời gian tính từ ngày phát động:{" "}
+                        <strong className="font-semibold tabular-nums">
+                          {dateRangeEvaluation.launchToEndDays} ngày lịch
+                        </strong>{" "}
+                        (tiếp nhận:{" "}
+                        <strong className="font-semibold tabular-nums">{dateRangeEvaluation.days} ngày lịch</strong>,
+                        tính cả ngày đầu và cuối) — nằm trong mốc tham chiếu 90 ngày của Khoản 2 Điều 8 NĐ 93/2021 đối
+                        với cơ quan, tổ chức (Điều 6) cứu trợ thiên tai, dịch bệnh, sự cố.
+                      </>
+                    ) : (
+                      <>
+                        Khoảng thời gian tiếp nhận:{" "}
+                        <strong className="font-semibold tabular-nums">{dateRangeEvaluation.days} ngày lịch</strong>{" "}
+                        (tính cả ngày bắt đầu và kết thúc) — nằm trong mốc tham chiếu 90 ngày của Khoản 2 Điều 8 NĐ
+                        93/2021 đối với cơ quan, tổ chức (Điều 6) cứu trợ thiên tai, dịch bệnh, sự cố. Lưu ý: Khoản 2
+                        Điều 8 tính từ <strong className="font-semibold">ngày phát động cuộc vận động</strong>; hãy nhập
+                        thêm Ngày phát động ở trên nếu sớm hơn ngày bắt đầu tiếp nhận.
+                      </>
+                    )}
+                  </p>
+                  <p className="max-w-[68ch] text-muted">
+                    {dateRangeEvaluation.launchAfterReceivingStart &&
+                      "Lưu ý: Ngày phát động đang nhập muộn hơn ngày bắt đầu tiếp nhận — vui lòng rà soát lại mốc ngày. "}
+                    Đây chỉ là kết quả đếm ngày lịch tham khảo,{" "}
+                    <strong className="font-semibold text-fg">không phải xác nhận tuân thủ pháp luật</strong>. Khi hết
+                    thời hạn tiếp nhận, cần dừng nhận và đóng tài khoản theo Điểm a Khoản 1 Điều 9 &amp; Điều 17.
+                  </p>
+                </Callout>
+              )}
+
+            {visibleDateRangeStatus === "article_8_over_90_days" &&
+              dateRangeEvaluation.status === "article_8_over_90_days" && (
+                <Callout
+                  id={DATE_RANGE_STATUS_ID}
+                  tone="warning"
+                  data-date-range-status="article_8_over_90_days"
+                  className="mt-4 text-sm"
+                >
+                  <p className="max-w-[68ch]">
+                    {dateRangeEvaluation.measuredFromLaunchDate ? (
+                      <>
+                        Khoảng thời gian tính từ ngày phát động:{" "}
+                        <strong className="font-semibold tabular-nums">
+                          {dateRangeEvaluation.launchToEndDays} ngày lịch
+                        </strong>{" "}
+                        (tiếp nhận:{" "}
+                        <strong className="font-semibold tabular-nums">{dateRangeEvaluation.days} ngày lịch</strong>) —
+                        vượt mốc tham chiếu thông thường 90 ngày kể từ ngày phát động tại Khoản 2 Điều 8 NĐ 93/2021 đối
+                        với cơ quan, tổ chức (Điều 6) cứu trợ thiên tai, dịch bệnh, sự cố.
+                      </>
+                    ) : (
+                      <>
+                        Khoảng thời gian tiếp nhận:{" "}
+                        <strong className="font-semibold tabular-nums">{dateRangeEvaluation.days} ngày lịch</strong>{" "}
+                        (tính cả ngày bắt đầu và kết thúc) — vượt mốc tham chiếu thông thường 90 ngày tại Khoản 2 Điều 8
+                        NĐ 93/2021 đối với cơ quan, tổ chức (Điều 6) cứu trợ thiên tai, dịch bệnh, sự cố (lưu ý: Khoản 2
+                        Điều 8 tính từ <strong className="font-semibold">ngày phát động cuộc vận động</strong>, có thể
+                        khác ngày bắt đầu tiếp nhận).
+                      </>
+                    )}
+                  </p>
+                  <p className="max-w-[68ch]">
+                    {dateRangeEvaluation.launchAfterReceivingStart &&
+                      "Lưu ý: Ngày phát động đang nhập muộn hơn ngày bắt đầu tiếp nhận — vui lòng kiểm tra lại. "}
+                    Khoản 2 Điều 8 chỉ cho phép tiếp nhận trên 90 ngày theo 2 căn cứ: (1){" "}
+                    <strong className="font-semibold">thực hiện theo cam kết với tổ chức, cá nhân đóng góp</strong>,
+                    hoặc (2) trường hợp cần thiết,{" "}
+                    <strong className="font-semibold">Ban Vận động cấp tỉnh trở lên quyết định kéo dài</strong> thời
+                    gian tiếp nhận (
+                    <strong className="font-semibold">đơn vị vận động không tự quyết định gia hạn</strong>
+                    ). Khi hết thời hạn hoặc thời gian kéo dài theo quyết định của cấp có thẩm quyền, cần dừng tiếp nhận
+                    và đóng tài khoản theo Điểm a Khoản 1 Điều 9. Đây là lưu ý tham khảo (không phải kết luận vi phạm và
+                    không chặn tải biểu mẫu).
+                  </p>
+                </Callout>
+              )}
+
+            {visibleDateRangeStatus === "article_8_exception_documented" &&
+              dateRangeEvaluation.status === "article_8_exception_documented" && (
+                <Callout
+                  id={DATE_RANGE_STATUS_ID}
+                  tone="info"
+                  data-date-range-status="article_8_exception_documented"
+                  className="mt-4 text-sm"
+                >
+                  <p className="max-w-[68ch]">
+                    {dateRangeEvaluation.measuredFromLaunchDate ? (
+                      <>
+                        Khoảng thời gian tính từ ngày phát động:{" "}
+                        <strong className="font-semibold tabular-nums">
+                          {dateRangeEvaluation.launchToEndDays} ngày lịch
+                        </strong>{" "}
+                        (tiếp nhận:{" "}
+                        <strong className="font-semibold tabular-nums">{dateRangeEvaluation.days} ngày lịch</strong>)
+                      </>
+                    ) : (
+                      <>
+                        Khoảng thời gian tiếp nhận:{" "}
+                        <strong className="font-semibold tabular-nums">{dateRangeEvaluation.days} ngày lịch</strong>{" "}
+                        (tính cả ngày bắt đầu và kết thúc)
+                      </>
+                    )}{" "}
+                    — vượt mốc tham chiếu 90 ngày và bạn đã chọn căn cứ{" "}
+                    <strong className="font-semibold">
+                      {dateRangeEvaluation.extensionBasis === "committee_decision"
+                        ? "có quyết định kéo dài của Ban Vận động cấp tỉnh trở lên"
+                        : "thực hiện theo cam kết với tổ chức, cá nhân đóng góp"}
+                    </strong>{" "}
+                    (Khoản 2 Điều 8 NĐ 93/2021
+                    {dateRangeEvaluation.extensionBasis === "committee_decision"
+                      ? "; đơn vị vận động không tự quyết định gia hạn"
+                      : ""}
+                    ).
+                  </p>
+                  <p className="max-w-[68ch] text-muted">
+                    {dateRangeEvaluation.launchAfterReceivingStart &&
+                      "Lưu ý: Ngày phát động đang nhập muộn hơn ngày bắt đầu tiếp nhận — vui lòng kiểm tra lại. "}
+                    Đây chỉ là ghi nhận tham khảo theo thông tin bạn tự khai báo,{" "}
+                    <strong className="font-semibold text-fg">không phải xác nhận hợp lệ về mặt pháp lý</strong>
+                    {!dateRangeEvaluation.measuredFromLaunchDate &&
+                      " (lưu ý Khoản 2 Điều 8 tính từ ngày phát động cuộc vận động)"}
+                    . Hãy lưu giữ đầy đủ văn bản cam kết hoặc quyết định của cấp có thẩm quyền, và dừng tiếp nhận, đóng
+                    tài khoản đúng thời hạn theo Điểm a Khoản 1 Điều 9.
+                  </p>
+                </Callout>
+              )}
+
+            {visibleDateRangeStatus === "reversed" && dateRangeEvaluation.status === "reversed" && (
               <Callout
                 id={DATE_RANGE_STATUS_ID}
                 tone="danger"
@@ -715,8 +1058,9 @@ export function Decree93ChecklistClient() {
                 className="mt-4 text-sm"
               >
                 <p className="max-w-[68ch]">
-                  Ngày kết thúc tiếp nhận đang sớm hơn ngày bắt đầu. Vui lòng kiểm tra lại để ngày kết thúc từ ngày bắt
-                  đầu trở về sau.
+                  {dateRangeEvaluation.reversedReason === "end_before_launch"
+                    ? "Ngày kết thúc tiếp nhận đang sớm hơn ngày phát động cuộc vận động. Vui lòng kiểm tra lại để ngày kết thúc từ ngày phát động trở về sau."
+                    : "Ngày kết thúc tiếp nhận đang sớm hơn ngày bắt đầu. Vui lòng kiểm tra lại để ngày kết thúc từ ngày bắt đầu trở về sau."}
                 </p>
               </Callout>
             )}

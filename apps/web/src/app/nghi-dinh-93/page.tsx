@@ -44,13 +44,13 @@ const PRACTICAL_PILLARS: readonly {
   {
     id: "separate-account",
     icon: <BankIcon width={24} height={24} />,
-    article: "Điều 8 & Điều 17 NĐ 93/2021",
-    title: "Tài khoản ngân hàng riêng & mốc tiếp nhận 90 ngày",
+    article: "Điều 8, 9 & Điều 17 NĐ 93/2021",
+    title: "Tài khoản ngân hàng riêng & thời hạn tiếp nhận đúng phạm vi",
     description:
-      "Mở 1 tài khoản riêng cho mỗi đợt, thông báo UBND cấp xã trước khi kêu gọi và dừng nhận đúng hạn (tối đa 90 ngày với thiên tai, dịch bệnh, sự cố).",
-    detailsSummary: "Xem phạm vi áp dụng mốc 90 ngày",
+      "Mở 1 tài khoản riêng cho mỗi đợt, thông báo UBND cấp xã trước khi kêu gọi và dừng tiếp nhận đúng thời hạn công bố (đối chiếu mốc 90 ngày khi thuộc Điều 8).",
+    detailsSummary: "Xem phạm vi áp dụng mốc 90 ngày & hai ngoại lệ",
     details:
-      "Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP giới hạn thời gian tiếp nhận không quá 90 ngày đối với tổ chức vận động khắc phục thiên tai, dịch bệnh, sự cố (trừ trường hợp thực hiện theo cam kết với tổ chức, cá nhân đóng góp). Với cá nhân vận động khắc phục thiên tai, dịch bệnh, sự cố, mốc tối đa 90 ngày được hướng dẫn tại Mẫu thông báo phụ lục và phải thông báo ngân hàng dừng nhận khi hết hạn cam kết theo Khoản 2 Điều 17. Các đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo (Điều 22–24) hoặc mục đích thiện nguyện khác ngoài phạm vi Nghị định 93 không bị áp trần 90 ngày này, nhưng vẫn nên dừng nhận đúng thời hạn đã công bố để minh bạch với người đóng góp.",
+      "Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP quy định thời gian tiếp nhận không quá 90 ngày kể từ ngày phát động cuộc vận động đối với cơ quan, tổ chức, đơn vị thuộc Điều 6 khi vận động khắc phục thiên tai, dịch bệnh, sự cố — có hai ngoại lệ: (1) thực hiện theo cam kết với tổ chức, cá nhân đóng góp, hoặc (2) trường hợp cần thiết, Ban Vận động cấp tỉnh trở lên quyết định kéo dài thời gian tiếp nhận (đơn vị vận động không tự quyết định gia hạn), gắn với nghĩa vụ dừng nhận và đóng tài khoản theo Điểm a Khoản 1 Điều 9. Cá nhân vận động thực hiện nghĩa vụ thông báo công khai, gửi UBND cấp xã và báo ngân hàng dừng nhận khi hết hạn cam kết theo quy định riêng tại Điều 17 và Mẫu số 01 Phụ lục (không tự động đồng nhất với Khoản 2 Điều 8). Các đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo (Điều 22–24) hoặc mục đích thiện nguyện khác nằm ngoài phạm vi Khoản 2 Điều 8, nhưng vẫn cần tuân thủ quy định pháp luật liên quan và dừng nhận đúng thời hạn đã cam kết.",
     href: "/don-vi-to-chuc",
     linkLabel: "Xem quy trình 0% phí cho ban tổ chức →",
   },
