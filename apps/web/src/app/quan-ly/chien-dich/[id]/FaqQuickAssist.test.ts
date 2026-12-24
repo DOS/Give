@@ -94,6 +94,7 @@ describe("detectFaqTextPiiKinds & detectFaqPii (Decree 13 browser-local guard)",
     expect(detectFaqTextPiiKinds("Gọi 024 3812 3456")).toEqual(["phone"])
     expect(detectFaqTextPiiKinds("Hotline 02438123456")).toEqual(["phone"])
     expect(detectFaqTextPiiKinds("+84 24 3812 3456")).toEqual(["phone"])
+    expect(detectFaqTextPiiKinds("Văn phòng (024) 3812 3456")).toEqual(["phone"])
   })
 
   it("flags 12-digit CCCD, labeled CMND/CCCD, grouped digits, and trailing punctuation", () => {
@@ -120,6 +121,7 @@ describe("detectFaqTextPiiKinds & detectFaqPii (Decree 13 browser-local guard)",
   it("does not false-positive on clean GV codes, dates, times, VND amounts, or already-masked tokens", () => {
     expect(detectFaqTextPiiKinds("Ghi đúng mã GV2345678 hoặc GV-DEMO-AB12 khi chuyển khoản")).toEqual([])
     expect(detectFaqTextPiiKinds("Giải ngân đợt 1 ngày 20/12/2026 lúc 14:30, tổng 25.000.000 đ")).toEqual([])
+    expect(detectFaqTextPiiKinds("Giải ngân 09.12.2026-15.12.2026")).toEqual([])
     expect(detectFaqTextPiiKinds("Mục tiêu 150000000 đ (150,000,000 VND) hoàn thành trước 2027-03-15")).toEqual([])
     expect(detectFaqTextPiiKinds("Tài khoản công khai ****1234 nhận 200000000 đồng")).toEqual([])
     expect(detectFaqTextPiiKinds("")).toEqual([])
