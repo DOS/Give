@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { DownloadIcon, HeartIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { RefCode } from "@/components/ui/RefCode"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import {
@@ -274,13 +275,20 @@ export default async function AnnualGivingReportPage({
                   <ShieldIcon width={20} height={20} />
                 </span>
                 <div className="min-w-0">
-                  <h2 id="annual-report-summary-heading" className="text-h2">
-                    1. Tổng quan đóng góp đã xác nhận (VND)
-                  </h2>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 id="annual-report-summary-heading" className="text-h2">
+                      1. Tổng quan đóng góp đã xác nhận (VND)
+                    </h2>
+                    <InfoTip label="Giải thích cách tính tổng đóng góp đã xác nhận" className="print:hidden">
+                      Tổng tiền cộng dồn theo số tiền thực nhận của các lượt đã xác nhận (Đã ghi nhận hoặc Đã thanh
+                      toán) trong năm {report.year}. Các lượt chờ chuyển khoản, đã hủy, quá hạn hoặc đã hoàn tiền không
+                      được tính; nếu cam kết dự án đã thanh toán có hoàn trả phát sinh sau đó, vui lòng đối chiếu thêm
+                      tại trang cam kết và sao kê công khai.
+                    </InfoTip>
+                  </div>
                   <p className="mt-2 max-w-[68ch] text-sm text-muted">
-                    Tổng hợp theo số tiền thực nhận (<span className="font-medium text-fg">received_amount</span>) của
-                    các khoản đã xác nhận trong năm {report.year}. Các lượt chờ chuyển khoản, đã hủy, quá hạn hoặc đã
-                    hoàn tiền không được cộng vào số liệu này.
+                    Tổng hợp theo số tiền thực nhận của các khoản đã xác nhận trong năm {report.year} (chưa tính các
+                    lượt chờ chuyển khoản, đã hủy hoặc đã hoàn tiền).
                   </p>
                 </div>
               </div>
@@ -473,6 +481,9 @@ export default async function AnnualGivingReportPage({
                     <TableHead numeric className="px-0 py-2 font-semibold">
                       Thực nhận (VND)
                     </TableHead>
+                    <TableHead className="px-0 py-2 pl-4 font-semibold print:hidden">
+                      Biên nhận &amp; đối chiếu
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody className="tabular-nums">
@@ -493,6 +504,32 @@ export default async function AnnualGivingReportPage({
                       <TableCell numeric className="px-0 py-3 font-semibold whitespace-nowrap">
                         {formatVnd(entry.receivedAmountVnd)}
                       </TableCell>
+                      <TableCell className="px-0 py-2 pl-4 whitespace-nowrap print:hidden">
+                        {entry.receiptPath || entry.statementVerifyPath ? (
+                          <div data-annual-report-row-actions className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            {entry.receiptPath && (
+                              <Link
+                                href={entry.receiptPath}
+                                aria-label={`Xem biên nhận ${entry.referenceCode}`}
+                                className="inline-flex min-h-11 items-center text-sm link"
+                              >
+                                Biên nhận
+                              </Link>
+                            )}
+                            {entry.statementVerifyPath && (
+                              <Link
+                                href={entry.statementVerifyPath}
+                                aria-label={`Đối chiếu ${entry.referenceCode} trên sao kê công khai`}
+                                className="inline-flex min-h-11 items-center text-sm link"
+                              >
+                                Đối chiếu
+                              </Link>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-sm text-muted">—</span>
+                        )}
+                      </TableCell>
                     </TableRow>
                   ))}
 
@@ -504,6 +541,7 @@ export default async function AnnualGivingReportPage({
                     <TableCell numeric className="px-0 py-3 font-bold whitespace-nowrap text-primary">
                       {formatVnd(report.totalConfirmedVnd)}
                     </TableCell>
+                    <TableCell className="px-0 py-3 pl-4 print:hidden" />
                   </TableRow>
                 </TableBody>
               </Table>

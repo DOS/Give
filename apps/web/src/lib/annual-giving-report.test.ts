@@ -404,6 +404,99 @@ describe("buildAnnualGivingReport — campaign grouping, __proto__ safety, URL h
     }
     const nullGroup = report.campaigns.find((c) => c.campaignId === "c-null")
     expect(nullGroup?.title).toBe(FALLBACK_CAMPAIGN_TITLE)
+    for (const entry of report.appendix) {
+      expect(entry.statementVerifyPath).toBeNull()
+    }
+  })
+
+  it("keeps GROSS_RECEIVED_REFUND_CAVEAT in plain Vietnamese with zero raw SQL identifiers (DOS/Give#1226)", () => {
+    expect(GROSS_RECEIVED_REFUND_CAVEAT).not.toContain("received_amount")
+    expect(GROSS_RECEIVED_REFUND_CAVEAT).not.toContain("pledge_balances")
+    expect(GROSS_RECEIVED_REFUND_CAVEAT).toContain("số tiền thực nhận")
+    expect(GROSS_RECEIVED_REFUND_CAVEAT).toContain("hoàn trả")
+  })
+
+  it("emits typed receiptPath and fail-closed ?q= statementVerifyPath on appendix entries (DOS/Give#1226)", () => {
+    const report = buildAnnualGivingReport({
+      year: 2026,
+      rows: [
+        makeRow({
+          id: "don-public",
+          kind: "donation",
+          status: "received",
+          reference_code: "GV2623DN",
+          created_at: "2026-03-01T03:00:00.000Z",
+          campaign: { slug: "lop-hoc-vung-cao", title: "Lớp học vùng cao", status: "live" },
+        }),
+        makeRow({
+          id: "plg-public",
+          kind: "pledge",
+          status: "paid",
+          reference_code: "GV2623BK",
+          created_at: "2026-04-01T03:00:00.000Z",
+          campaign: { slug: "phim-tai-lieu", title: "Phim tài liệu", status: "succeeded" },
+        }),
+        makeRow({
+          id: "don-non-public",
+          kind: "donation",
+          status: "received",
+          reference_code: "GV2623PR",
+          created_at: "2026-05-01T03:00:00.000Z",
+          campaign: { slug: "tam-dung", title: "Chiến dịch tạm dừng", status: "suspended" },
+        }),
+        makeRow({
+          id: "don-bad-code",
+          kind: "donation",
+          status: "received",
+          reference_code: "../admin",
+          created_at: "2026-06-01T03:00:00.000Z",
+          campaign: { slug: "lop-hoc-vung-cao", title: "Lớp học vùng cao", status: "live" },
+        }),
+        makeRow({
+          id: "don-lookalike-code",
+          kind: "donation",
+          status: "received",
+          reference_code: "GV900001",
+          created_at: "2026-06-15T03:00:00.000Z",
+          campaign: { slug: "lop-hoc-vung-cao", title: "Lớp học vùng cao", status: "live" },
+        }),
+        makeRow({
+          id: "plg-empty-code",
+          kind: "pledge",
+          status: "paid",
+          reference_code: "   ",
+          created_at: "2026-07-01T03:00:00.000Z",
+          campaign: { slug: "phim-tai-lieu", title: "Phim tài liệu", status: "live" },
+        }),
+      ],
+    })
+
+    const byId = new Map(report.appendix.map((entry) => [entry.id, entry]))
+
+    expect(byId.get("don-public")).toMatchObject({
+      receiptPath: "/donations/GV2623DN",
+      statementVerifyPath: "/chien-dich/lop-hoc-vung-cao/sao-ke?q=GV2623DN",
+    })
+    expect(byId.get("plg-public")).toMatchObject({
+      receiptPath: "/quan-ly/ung-ho/GV2623BK",
+      statementVerifyPath: "/chien-dich/phim-tai-lieu/sao-ke?q=GV2623BK",
+    })
+    expect(byId.get("don-non-public")).toMatchObject({
+      receiptPath: "/donations/GV2623PR",
+      statementVerifyPath: null,
+    })
+    expect(byId.get("don-bad-code")).toMatchObject({
+      receiptPath: null,
+      statementVerifyPath: null,
+    })
+    expect(byId.get("don-lookalike-code")).toMatchObject({
+      receiptPath: null,
+      statementVerifyPath: null,
+    })
+    expect(byId.get("plg-empty-code")).toMatchObject({
+      receiptPath: null,
+      statementVerifyPath: null,
+    })
   })
 })
 

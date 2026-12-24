@@ -25,15 +25,37 @@ vi.mock("@/lib/annual-giving-report", async (original) => ({
         id: "eeeeeeee-0000-4000-8000-000000000001",
         kind: "donation",
         campaign_id: "ffffffff-0000-4000-8000-000000000001",
-        reference_code: "GV900001",
+        reference_code: "GV923456",
         intended_amount: 500000,
         received_amount: 500000,
         status: "received",
         created_at: "2026-06-15T03:00:00.000Z",
         campaign: { slug: "lop-hoc-vung-cao", title: "Lớp học vùng cao", status: "live" },
       },
+      {
+        id: "eeeeeeee-0000-4000-8000-000000000002",
+        kind: "pledge",
+        campaign_id: "ffffffff-0000-4000-8000-000000000002",
+        reference_code: "GV923457",
+        intended_amount: 300000,
+        received_amount: 300000,
+        status: "paid",
+        created_at: "2026-07-15T03:00:00.000Z",
+        campaign: { slug: "phim-tai-lieu", title: "Phim tài liệu", status: "succeeded" },
+      },
+      {
+        id: "eeeeeeee-0000-4000-8000-000000000003",
+        kind: "donation",
+        campaign_id: "ffffffff-0000-4000-8000-000000000003",
+        reference_code: "GV923458",
+        intended_amount: 200000,
+        received_amount: 200000,
+        status: "received",
+        created_at: "2026-08-15T03:00:00.000Z",
+        campaign: { slug: "tam-dung", title: "Chiến dịch tạm dừng", status: "suspended" },
+      },
     ],
-    scannedRows: 1,
+    scannedRows: 3,
     isTruncated: false,
     maxRows: 5000,
   })),
@@ -103,5 +125,64 @@ describe("AnnualGivingReportPage responsive printable tables (DOS/Give#675)", ()
     expect(doc.querySelector("[data-annual-report-non-tax-disclaimer]")?.textContent).toContain(
       "không phải hóa đơn tài chính"
     )
+  })
+
+  it("renders plain Vietnamese with zero raw SQL identifiers and provides screen-only 1-tap receipt & ?q= statement deep-links (DOS/Give#1226)", async () => {
+    const html = renderToStaticMarkup(await AnnualGivingReportPage({ searchParams: Promise.resolve({ year: "2026" }) }))
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    // Zero raw SQL column/table identifiers anywhere in rendered HTML.
+    expect(html).not.toContain("received_amount")
+    expect(html).not.toContain("pledge_balances")
+
+    // Section 1 moves supplemental methodology detail into a print:hidden InfoTip.
+    const summarySection = doc.querySelector<HTMLElement>('section[aria-labelledby="annual-report-summary-heading"]')
+    expect(summarySection).not.toBeNull()
+    const infoTip = summarySection!.querySelector<HTMLElement>('[data-slot="infotip"]')
+    expect(infoTip).not.toBeNull()
+    expect(infoTip!.className).toContain("print:hidden")
+
+    // Section 3 appendix rows render screen-only (print:hidden, min-h-11) receipt & ?q= statement links,
+    // while keeping the <RefCode> cell uncluttered for A4 print.
+    const appendixSection = doc.querySelector<HTMLElement>("[data-annual-report-appendix]")
+    expect(appendixSection).not.toBeNull()
+
+    const appendixRows = [...appendixSection!.querySelectorAll("tbody tr")]
+    // 3 data rows + 1 total row
+    expect(appendixRows).toHaveLength(4)
+
+    // Row 1: public donation -> /donations/GV923456 + /chien-dich/lop-hoc-vung-cao/sao-ke?q=GV923456
+    const row1Cells = [...appendixRows[0]!.querySelectorAll('td[data-slot="table-cell"]')]
+    expect(row1Cells[2]!.textContent?.trim()).toBe("GV923456")
+    expect(row1Cells[2]!.querySelector("a")).toBeNull()
+    expect(row1Cells[6]!.className).toContain("print:hidden")
+    const row1Receipt = row1Cells[6]!.querySelector<HTMLAnchorElement>('a[href="/donations/GV923456"]')
+    const row1Verify = row1Cells[6]!.querySelector<HTMLAnchorElement>(
+      'a[href="/chien-dich/lop-hoc-vung-cao/sao-ke?q=GV923456"]'
+    )
+    expect(row1Receipt?.textContent).toBe("Biên nhận")
+    expect(row1Receipt?.className).toContain("min-h-11")
+    expect(row1Verify?.textContent).toBe("Đối chiếu")
+    expect(row1Verify?.className).toContain("min-h-11")
+
+    // Row 2: public pledge -> /quan-ly/ung-ho/GV923457 + /chien-dich/phim-tai-lieu/sao-ke?q=GV923457
+    const row2Cells = [...appendixRows[1]!.querySelectorAll('td[data-slot="table-cell"]')]
+    expect(row2Cells[2]!.textContent?.trim()).toBe("GV923457")
+    expect(row2Cells[6]!.className).toContain("print:hidden")
+    const row2Receipt = row2Cells[6]!.querySelector<HTMLAnchorElement>('a[href="/quan-ly/ung-ho/GV923457"]')
+    const row2Verify = row2Cells[6]!.querySelector<HTMLAnchorElement>(
+      'a[href="/chien-dich/phim-tai-lieu/sao-ke?q=GV923457"]'
+    )
+    expect(row2Receipt?.textContent).toBe("Biên nhận")
+    expect(row2Receipt?.className).toContain("min-h-11")
+    expect(row2Verify?.textContent).toBe("Đối chiếu")
+    expect(row2Verify?.className).toContain("min-h-11")
+
+    // Row 3: non-public (suspended) donation -> receipt link kept, ?q= statement deep-link omitted (fail-closed)
+    const row3Cells = [...appendixRows[2]!.querySelectorAll('td[data-slot="table-cell"]')]
+    expect(row3Cells[2]!.textContent?.trim()).toBe("GV923458")
+    expect(row3Cells[6]!.className).toContain("print:hidden")
+    expect(row3Cells[6]!.querySelector('a[href="/donations/GV923458"]')?.textContent).toBe("Biên nhận")
+    expect(row3Cells[6]!.querySelector('a[href*="/sao-ke"]')).toBeNull()
   })
 })
