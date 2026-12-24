@@ -1,0 +1,159 @@
+"use client"
+
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type Ref,
+  type TextareaHTMLAttributes,
+} from "react"
+
+import {
+  detectTextPiiKinds,
+  formatPiiKindLabels,
+} from "@/app/quan-ly/chien-dich/[id]/giai-ngan/DisbursementExplainAssist"
+import { Callout } from "@/components/ui/Callout"
+
+export interface PublicPiiGuardedTextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+  /** Unique DOM id for the inline Decree 13 warning box, merged into `aria-describedby` when active. */
+  warningId: string
+  /** Plain-Vietnamese description of the public surface (e.g. `"lời chúc công khai"`, `"bình luận công khai"`). */
+  surfaceLabel?: string
+  /** Optional ref forwarded to the underlying `<textarea>` element. */
+  ref?: Ref<HTMLTextAreaElement>
+}
+
+function toTextValue(value: TextareaHTMLAttributes<HTMLTextAreaElement>["value"]): string {
+  if (typeof value === "string") return value
+  if (typeof value === "number") return String(value)
+  if (Array.isArray(value)) return value.join("")
+  return ""
+}
+
+/**
+ * Merges an optional `extraId` into an existing space-separated `aria-describedby`
+ * token list without clobbering existing hint/info/error IDs or introducing duplicates.
+ */
+export function mergeAriaDescribedBy(existing: string | undefined, extraId: string | undefined): string | undefined {
+  const tokens = (existing ?? "").split(/\s+/).filter(Boolean)
+  if (extraId && !tokens.includes(extraId)) {
+    tokens.push(extraId)
+  }
+  return tokens.length > 0 ? tokens.join(" ") : undefined
+}
+
+/**
+ * Reusable client wrapper around a standard `<textarea>` that runs Give's
+ * browser-local Decree 13/2023 PII detector (`detectTextPiiKinds`) on change
+ * and renders an inline non-blocking warning (`role="status"`, `aria-live="polite"`)
+ * when phone numbers, bank accounts, CCCD/CMND, or email addresses are detected
+ * (Give v90C, DOS/Give#1249).
+ *
+ * Strictly non-blocking, zero network calls, zero-JS compatible (`<textarea name="...">`
+ * submits natively), and preserves any existing `aria-describedby` tokens.
+ */
+export function PublicPiiGuardedTextarea({
+  warningId,
+  surfaceLabel = "nội dung công khai",
+  value,
+  defaultValue,
+  onChange,
+  "aria-describedby": ariaDescribedBy,
+  ref,
+  ...rest
+}: PublicPiiGuardedTextareaProps) {
+  const isControlled = value !== undefined
+  const [uncontrolledValue, setUncontrolledValue] = useState<string>(() => toTextValue(defaultValue))
+  const internalRef = useRef<HTMLTextAreaElement | null>(null)
+
+  const setTextareaRef = useCallback(
+    (node: HTMLTextAreaElement | null) => {
+      internalRef.current = node
+      if (typeof ref === "function") {
+        ref(node)
+      } else if (ref && typeof ref === "object") {
+        ref.current = node
+      }
+    },
+    [ref]
+  )
+
+  useEffect(() => {
+    if (isControlled) return
+    const el = internalRef.current
+    if (!el) return
+
+    let cancelled = false
+    let resetTimer: ReturnType<typeof setTimeout> | undefined
+
+    queueMicrotask(() => {
+      if (!cancelled && internalRef.current) {
+        const domVal = internalRef.current.value
+        setUncontrolledValue((prev) => (prev === domVal ? prev : domVal))
+      }
+    })
+
+    const form = el.form
+    const handleReset = () => {
+      if (resetTimer !== undefined) clearTimeout(resetTimer)
+      // Wait for native form.reset() to restore the textarea's DOM value.
+      resetTimer = setTimeout(() => {
+        if (!cancelled && internalRef.current) {
+          setUncontrolledValue(internalRef.current.value)
+        }
+      }, 0)
+    }
+
+    form?.addEventListener("reset", handleReset)
+    return () => {
+      cancelled = true
+      if (resetTimer !== undefined) clearTimeout(resetTimer)
+      form?.removeEventListener("reset", handleReset)
+    }
+  }, [isControlled])
+
+  const currentText = isControlled ? toTextValue(value) : uncontrolledValue
+  const piiKinds = useMemo(() => detectTextPiiKinds(currentText), [currentText])
+  const hasPii = piiKinds.length > 0
+  const describedBy = mergeAriaDescribedBy(ariaDescribedBy, hasPii ? warningId : undefined)
+
+  const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
+    if (!isControlled) {
+      setUncontrolledValue(event.currentTarget.value)
+    }
+    onChange?.(event)
+  }
+
+  return (
+    <>
+      <textarea
+        ref={setTextareaRef}
+        {...rest}
+        value={value}
+        defaultValue={defaultValue}
+        onChange={handleChange}
+        aria-describedby={describedBy}
+      />
+      {hasPii && (
+        <Callout
+          id={warningId}
+          tone="warning"
+          role="status"
+          aria-live="polite"
+          title={`Lưu ý bảo vệ dữ liệu cá nhân: ${formatPiiKindLabels(piiKinds)}`}
+          data-public-pii-warning="true"
+          className="mt-2 text-sm"
+        >
+          <p className="max-w-[68ch]">
+            Nội dung này sẽ hiển thị ở {surfaceLabel}. Để bảo vệ quyền riêng tư theo Nghị định 13/2023/NĐ-CP, hãy xóa
+            SĐT, số tài khoản, CCCD/CMND hoặc email cá nhân trước khi gửi. Bạn vẫn có thể gửi nếu chắc chắn muốn công
+            khai.
+          </p>
+        </Callout>
+      )}
+    </>
+  )
+}

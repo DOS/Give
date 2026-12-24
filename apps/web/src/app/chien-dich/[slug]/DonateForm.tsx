@@ -1,6 +1,7 @@
 import { donate } from "@/app/(public)/donations/actions"
 import { DonateMessageDisclosure } from "@/components/campaign/DonateSheet"
 import { ActionForm, SubmitButton } from "@/components/forms"
+import { PublicPiiGuardedTextarea } from "@/components/PublicPiiGuardedTextarea"
 import { buttonClass } from "@/components/ui/Button"
 import { Field } from "@/components/ui/Field"
 import { InfoTip } from "@/components/ui/InfoTip"
@@ -119,8 +120,10 @@ export function DonateForm({
           info="Hiển thị công khai trên Tường lời chúc sau khi giao dịch được khớp sao kê (tối đa 500 ký tự)."
           infoLabel="Giải thích hiển thị lời chúc gửi chiến dịch"
         >
-          <textarea
+          <PublicPiiGuardedTextarea
             id={messageId}
+            warningId={`${messageId}-pii-warning`}
+            surfaceLabel="lời chúc công khai"
             name="message"
             rows={3}
             maxLength={500}
