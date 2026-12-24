@@ -146,6 +146,7 @@ describe("detectTextPiiKinds & detectDisbursementPii (Decree 13 browser-local gu
     expect(detectTextPiiKinds("VCB: 1023456789 đ")).toEqual(["bank_account"])
     expect(detectTextPiiKinds("Ngân hàng BIDV 1023456789 VND")).toEqual(["bank_account"])
     expect(detectTextPiiKinds("Chuyển MB Bank 1023456789 đồng")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("VP Bank 1023456789 VND")).toEqual(["bank_account"])
     expect(detectTextPiiKinds("Ngan hang ACB: 1023456789₫")).toEqual(["bank_account"])
   })
 
