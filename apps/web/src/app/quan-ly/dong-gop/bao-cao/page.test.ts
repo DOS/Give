@@ -4,9 +4,47 @@
  * `/quan-ly/dong-gop/bao-cao` (DOS/Give#675).
  */
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const VIEWER = "11111111-1111-4111-8111-111111111111"
+
+const defaultRows = [
+  {
+    id: "eeeeeeee-0000-4000-8000-000000000001",
+    kind: "donation" as const,
+    campaign_id: "ffffffff-0000-4000-8000-000000000001",
+    reference_code: "GV923456",
+    intended_amount: 500000,
+    received_amount: 500000,
+    status: "received",
+    created_at: "2026-06-15T03:00:00.000Z",
+    campaign: { slug: "lop-hoc-vung-cao", title: "Lớp học vùng cao", status: "live" as const },
+  },
+  {
+    id: "eeeeeeee-0000-4000-8000-000000000002",
+    kind: "pledge" as const,
+    campaign_id: "ffffffff-0000-4000-8000-000000000002",
+    reference_code: "GV923457",
+    intended_amount: 300000,
+    received_amount: 300000,
+    status: "paid",
+    created_at: "2026-07-15T03:00:00.000Z",
+    campaign: { slug: "phim-tai-lieu", title: "Phim tài liệu", status: "succeeded" as const },
+  },
+  {
+    id: "eeeeeeee-0000-4000-8000-000000000003",
+    kind: "donation" as const,
+    campaign_id: "ffffffff-0000-4000-8000-000000000003",
+    reference_code: "GV923458",
+    intended_amount: 200000,
+    received_amount: 200000,
+    status: "received",
+    created_at: "2026-08-15T03:00:00.000Z",
+    campaign: { slug: "tam-dung", title: "Chiến dịch tạm dừng", status: "suspended" as const },
+  },
+]
+
+const fetchAnnualReportRowsMock = vi.hoisted(() => vi.fn())
 
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }))
 vi.mock("@/lib/auth/session", () => ({
@@ -19,49 +57,20 @@ vi.mock("@/lib/auth/origin", () => ({ siteOrigin: vi.fn(() => "https://give.vn")
 vi.mock("@/lib/supabase", () => ({ dbAs: vi.fn(() => ({})) }))
 vi.mock("@/lib/annual-giving-report", async (original) => ({
   ...(await original<typeof import("@/lib/annual-giving-report")>()),
-  fetchAnnualReportRows: vi.fn(async () => ({
-    rows: [
-      {
-        id: "eeeeeeee-0000-4000-8000-000000000001",
-        kind: "donation",
-        campaign_id: "ffffffff-0000-4000-8000-000000000001",
-        reference_code: "GV923456",
-        intended_amount: 500000,
-        received_amount: 500000,
-        status: "received",
-        created_at: "2026-06-15T03:00:00.000Z",
-        campaign: { slug: "lop-hoc-vung-cao", title: "Lớp học vùng cao", status: "live" },
-      },
-      {
-        id: "eeeeeeee-0000-4000-8000-000000000002",
-        kind: "pledge",
-        campaign_id: "ffffffff-0000-4000-8000-000000000002",
-        reference_code: "GV923457",
-        intended_amount: 300000,
-        received_amount: 300000,
-        status: "paid",
-        created_at: "2026-07-15T03:00:00.000Z",
-        campaign: { slug: "phim-tai-lieu", title: "Phim tài liệu", status: "succeeded" },
-      },
-      {
-        id: "eeeeeeee-0000-4000-8000-000000000003",
-        kind: "donation",
-        campaign_id: "ffffffff-0000-4000-8000-000000000003",
-        reference_code: "GV923458",
-        intended_amount: 200000,
-        received_amount: 200000,
-        status: "received",
-        created_at: "2026-08-15T03:00:00.000Z",
-        campaign: { slug: "tam-dung", title: "Chiến dịch tạm dừng", status: "suspended" },
-      },
-    ],
-    scannedRows: 3,
-    isTruncated: false,
-    maxRows: 5000,
-  })),
+  fetchAnnualReportRows: fetchAnnualReportRowsMock,
 }))
 
 const { default: AnnualGivingReportPage } = await import("./page")
+
+beforeEach(() => {
+  fetchAnnualReportRowsMock.mockReset()
+  fetchAnnualReportRowsMock.mockResolvedValue({
+    rows: defaultRows,
+    scannedRows: defaultRows.length,
+    isTruncated: false,
+    maxRows: 5000,
+  })
+})
 
 describe("AnnualGivingReportPage responsive printable tables (DOS/Give#675)", () => {
   it("renders both campaign summary and appendix tables as accessible print-safe Table regions", async () => {
@@ -151,10 +160,15 @@ describe("AnnualGivingReportPage responsive printable tables (DOS/Give#675)", ()
     // 3 data rows + 1 total row
     expect(appendixRows).toHaveLength(4)
 
-    // Row 1: public donation -> /donations/GV923456 + /chien-dich/lop-hoc-vung-cao/sao-ke?q=GV923456
+    // Row 1: public donation -> /donations/GV923456 + /chien-dich/lop-hoc-vung-cao/sao-ke?q=GV923456 + print:hidden CopyButton
     const row1Cells = [...appendixRows[0]!.querySelectorAll('td[data-slot="table-cell"]')]
-    expect(row1Cells[2]!.textContent?.trim()).toBe("GV923456")
+    expect(row1Cells[2]!.textContent?.trim()).toContain("GV923456")
     expect(row1Cells[2]!.querySelector("a")).toBeNull()
+    const row1Copy = row1Cells[2]!.querySelector<HTMLButtonElement>("button")
+    expect(row1Copy).not.toBeNull()
+    expect(row1Copy!.className).toContain("print:hidden")
+    expect(row1Copy!.className).toContain("min-h-11")
+    expect(row1Copy!.textContent).toContain("GV923456")
     expect(row1Cells[6]!.className).toContain("print:hidden")
     const row1Receipt = row1Cells[6]!.querySelector<HTMLAnchorElement>('a[href="/donations/GV923456"]')
     const row1Verify = row1Cells[6]!.querySelector<HTMLAnchorElement>(
@@ -165,9 +179,13 @@ describe("AnnualGivingReportPage responsive printable tables (DOS/Give#675)", ()
     expect(row1Verify?.textContent).toBe("Đối chiếu")
     expect(row1Verify?.className).toContain("min-h-11")
 
-    // Row 2: public pledge -> /quan-ly/ung-ho/GV923457 + /chien-dich/phim-tai-lieu/sao-ke?q=GV923457
+    // Row 2: public pledge -> /quan-ly/ung-ho/GV923457 + /chien-dich/phim-tai-lieu/sao-ke?q=GV923457 + print:hidden CopyButton
     const row2Cells = [...appendixRows[1]!.querySelectorAll('td[data-slot="table-cell"]')]
-    expect(row2Cells[2]!.textContent?.trim()).toBe("GV923457")
+    expect(row2Cells[2]!.textContent?.trim()).toContain("GV923457")
+    const row2Copy = row2Cells[2]!.querySelector<HTMLButtonElement>("button")
+    expect(row2Copy).not.toBeNull()
+    expect(row2Copy!.className).toContain("print:hidden")
+    expect(row2Copy!.textContent).toContain("GV923457")
     expect(row2Cells[6]!.className).toContain("print:hidden")
     const row2Receipt = row2Cells[6]!.querySelector<HTMLAnchorElement>('a[href="/quan-ly/ung-ho/GV923457"]')
     const row2Verify = row2Cells[6]!.querySelector<HTMLAnchorElement>(
@@ -178,11 +196,82 @@ describe("AnnualGivingReportPage responsive printable tables (DOS/Give#675)", ()
     expect(row2Verify?.textContent).toBe("Đối chiếu")
     expect(row2Verify?.className).toContain("min-h-11")
 
-    // Row 3: non-public (suspended) donation -> receipt link kept, ?q= statement deep-link omitted (fail-closed)
+    // Row 3: non-public (suspended) donation -> receipt link kept, ?q= statement deep-link omitted (fail-closed), print:hidden CopyButton kept
     const row3Cells = [...appendixRows[2]!.querySelectorAll('td[data-slot="table-cell"]')]
-    expect(row3Cells[2]!.textContent?.trim()).toBe("GV923458")
+    expect(row3Cells[2]!.textContent?.trim()).toContain("GV923458")
+    const row3Copy = row3Cells[2]!.querySelector<HTMLButtonElement>("button")
+    expect(row3Copy).not.toBeNull()
+    expect(row3Copy!.className).toContain("print:hidden")
+    expect(row3Copy!.textContent).toContain("GV923458")
     expect(row3Cells[6]!.className).toContain("print:hidden")
     expect(row3Cells[6]!.querySelector('a[href="/donations/GV923458"]')?.textContent).toBe("Biên nhận")
     expect(row3Cells[6]!.querySelector('a[href*="/sao-ke"]')).toBeNull()
+  })
+
+  it("renders dual SSR VerificationQrCard pointing strictly to public URLs when year has contributions (DOS/Give#1251)", async () => {
+    const html = renderToStaticMarkup(await AnnualGivingReportPage({ searchParams: Promise.resolve({ year: "2026" }) }))
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    const qrCard = doc.querySelector<HTMLElement>("[data-verification-qr-card]")
+    expect(qrCard).not.toBeNull()
+    expect(qrCard!.className).toContain("print:break-inside-avoid")
+
+    const statementSvg = qrCard!.querySelector('[data-verification-qr="statement"] svg')
+    const checkerSvg = qrCard!.querySelector('[data-verification-qr="report"] svg')
+    expect(statementSvg).not.toBeNull()
+    expect(checkerSvg).not.toBeNull()
+    expect(statementSvg!.querySelector('rect[fill="#ffffff"]')).not.toBeNull()
+    expect(statementSvg!.querySelector('path[fill="#111318"]')).not.toBeNull()
+    expect(checkerSvg!.querySelector('rect[fill="#ffffff"]')).not.toBeNull()
+    expect(checkerSvg!.querySelector('path[fill="#111318"]')).not.toBeNull()
+
+    const statementUrl = qrCard!.querySelector('[data-verification-qr-url="statement"]')?.textContent?.trim()
+    const checkerUrl = qrCard!.querySelector('[data-verification-qr-url="report"]')?.textContent?.trim()
+    expect(statementUrl).toBe("https://give.vn/chien-dich/lop-hoc-vung-cao/sao-ke")
+    expect(checkerUrl).toBe("https://give.vn/kiem-tra-sao-ke")
+    expect(statementUrl).not.toContain("/quan-ly/")
+    expect(statementUrl).not.toContain("?q=")
+    expect(checkerUrl).not.toContain("/quan-ly/")
+    expect(checkerUrl).not.toContain("?q=")
+
+    expect(qrCard!.querySelector("[data-verification-qr-non-payment]")?.textContent).toContain(
+      "không phải mã QR chuyển tiền"
+    )
+  })
+
+  it("falls back primary QR to public /minh-bach when no confirmed campaign is public (DOS/Give#1251)", async () => {
+    fetchAnnualReportRowsMock.mockResolvedValueOnce({
+      rows: [defaultRows[2]!],
+      scannedRows: 1,
+      isTruncated: false,
+      maxRows: 5000,
+    })
+
+    const html = renderToStaticMarkup(await AnnualGivingReportPage({ searchParams: Promise.resolve({ year: "2026" }) }))
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    const qrCard = doc.querySelector<HTMLElement>("[data-verification-qr-card]")
+    expect(qrCard).not.toBeNull()
+    const statementUrl = qrCard!.querySelector('[data-verification-qr-url="statement"]')?.textContent?.trim()
+    const checkerUrl = qrCard!.querySelector('[data-verification-qr-url="report"]')?.textContent?.trim()
+    expect(statementUrl).toBe("https://give.vn/minh-bach")
+    expect(checkerUrl).toBe("https://give.vn/kiem-tra-sao-ke")
+    expect(statementUrl).not.toContain("tam-dung")
+    expect(statementUrl).not.toContain("/quan-ly/")
+  })
+
+  it("omits VerificationQrCard when the selected year has zero confirmed contributions (DOS/Give#1251)", async () => {
+    fetchAnnualReportRowsMock.mockResolvedValueOnce({
+      rows: [],
+      scannedRows: 0,
+      isTruncated: false,
+      maxRows: 5000,
+    })
+
+    const html = renderToStaticMarkup(await AnnualGivingReportPage({ searchParams: Promise.resolve({ year: "2026" }) }))
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    expect(doc.querySelector("[data-verification-qr-card]")).toBeNull()
+    expect(doc.querySelector("[data-verification-qr]")).toBeNull()
   })
 })

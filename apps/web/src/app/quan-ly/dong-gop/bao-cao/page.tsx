@@ -2,6 +2,8 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { redirect } from "next/navigation"
 
+import { CopyButton } from "@/components/CopyButton"
+import { VerificationQrCard } from "@/components/report/VerificationQrCard"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
@@ -19,6 +21,7 @@ import {
 } from "@/lib/annual-giving-report"
 import { siteOrigin } from "@/lib/auth/origin"
 import { requireSession } from "@/lib/auth/session"
+import { buildVerificationQrSvgData, sanitizeDecree93Origin } from "@/lib/decree-93-report"
 import { formatVnd } from "@/lib/format"
 import { myContributionsExportFilename, myContributionsExportHref, myContributionsHref } from "@/lib/my-contributions"
 import { dbAs } from "@/lib/supabase"
@@ -131,6 +134,21 @@ export default async function AnnualGivingReportPage({
   const exportHref = myContributionsExportHref({ status: "matched", year })
   const exportFilename = myContributionsExportFilename({ status: "matched", year })
   const hasContributions = report.totalConfirmedCount > 0
+
+  // Strict Zero-PII / Public-URL-Only QR Invariant (DOS/Give#1251):
+  // Never encode `/quan-ly/*`, `?q=` filters, or donor PII — only the top public
+  // campaign's `/chien-dich/[slug]/sao-ke` (fallback `${safeOrigin}/minh-bach`)
+  // plus `${safeOrigin}/kiem-tra-sao-ke` independent statement checker.
+  const safeOrigin = sanitizeDecree93Origin(origin)
+  const topPublicCampaign = hasContributions
+    ? report.campaigns.find((group) => group.isPublic && group.statementPath !== null)
+    : undefined
+  const topCampaignQr = topPublicCampaign?.statementPath
+    ? buildVerificationQrSvgData(`${safeOrigin}${topPublicCampaign.statementPath}`)
+    : null
+  const statementQr = hasContributions ? (topCampaignQr ?? buildVerificationQrSvgData(`${safeOrigin}/minh-bach`)) : null
+  const checkerQr = hasContributions ? buildVerificationQrSvgData(`${safeOrigin}/kiem-tra-sao-ke`) : null
+  const isCampaignStatementQr = Boolean(topCampaignQr && topPublicCampaign)
 
   return (
     <div
@@ -492,7 +510,16 @@ export default async function AnnualGivingReportPage({
                       <TableCell className="px-0 py-3 pr-3 text-muted tabular-nums">{COUNT.format(idx + 1)}</TableCell>
                       <TableCell className="px-0 py-3 pr-4 whitespace-nowrap">{entry.createdAtText}</TableCell>
                       <TableCell className="px-0 py-3 pr-4 whitespace-nowrap">
-                        <RefCode>{entry.referenceCode}</RefCode>
+                        <div className="inline-flex items-center gap-2">
+                          <RefCode>{entry.referenceCode}</RefCode>
+                          {entry.referenceCode.trim().length > 0 && (
+                            <CopyButton
+                              value={entry.referenceCode.trim()}
+                              name={`mã đối chiếu ${entry.referenceCode.trim()}`}
+                              className="min-h-11 px-2.5 py-1 text-sm print:hidden"
+                            />
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell className="px-0 py-3 pr-4">
                         <div className="min-w-0">
@@ -546,6 +573,39 @@ export default async function AnnualGivingReportPage({
                 </TableBody>
               </Table>
             </section>
+
+            {/* SSR Zero-JS Public Verification QR Card (DOS/Give#1251) */}
+            {statementQr && (
+              <VerificationQrCard
+                campaignTitle={
+                  isCampaignStatementQr ? topPublicCampaign!.title : `Hồ sơ tổng hợp ủng hộ năm ${report.year}`
+                }
+                statementQr={statementQr}
+                reportQr={checkerQr}
+                generatedAtText={report.generatedAtText}
+                generatedAtIso={now.toISOString()}
+                description="Quét bằng camera điện thoại để đối chiếu bản in A4 này với sao kê công khai và công cụ kiểm tra sao kê độc lập trên Give.vn. Mã QR chỉ chứa đường dẫn công khai, không chứa thông tin cá nhân."
+                statementQrMeta={
+                  isCampaignStatementQr
+                    ? {
+                        title: "Sao kê chiến dịch tiêu biểu",
+                        subtitle: `Quét để đối chiếu sao kê công khai của "${topPublicCampaign!.title}"`,
+                        ariaLabel: `Mã QR đối chiếu sao kê công khai trên Give.vn cho chiến dịch ${topPublicCampaign!.title}`,
+                      }
+                    : {
+                        title: "Trang minh bạch Give.vn",
+                        subtitle: "Quét để xem sổ cái công khai trên Give.vn",
+                        ariaLabel: "Mã QR mở trang minh bạch công khai trên Give.vn",
+                      }
+                }
+                reportQrMeta={{
+                  title: "Kiểm tra sao kê độc lập",
+                  subtitle: "Quét để đối chiếu tệp sao kê ngân hàng trực tiếp trên trình duyệt",
+                  ariaLabel: "Mã QR mở công cụ kiểm tra sao kê độc lập trên Give.vn",
+                }}
+                className="print:break-inside-avoid"
+              />
+            )}
           </>
         )}
 
