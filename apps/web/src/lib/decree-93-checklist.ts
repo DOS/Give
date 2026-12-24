@@ -56,30 +56,94 @@ export interface Decree93Evaluation {
   readonly missingCriteria: readonly Decree93Criterion[]
 }
 
+export type Decree93OrganizerType = "unspecified" | "article_6_organization" | "individual"
+
+export type Decree93CampaignPurpose = "unspecified" | "disaster_relief" | "serious_illness" | "other_charitable"
+
+export type Decree93Article8ExtensionBasis = "none" | "donor_commitment" | "committee_decision"
+
 export interface NoticeTemplateInput {
   organizerName?: string
+  organizerType?: Decree93OrganizerType
+  campaignPurpose?: Decree93CampaignPurpose
+  extensionBasis?: Decree93Article8ExtensionBasis
   campaignTitle?: string
   targetLocality?: string
+  launchDate?: string
   startDate?: string
   endDate?: string
   disbursementDeadline?: string
   bankAccountInfo?: string
 }
 
-export type Decree93DateRangeField = "startDate" | "endDate"
+export type Decree93DateRangeField = "launchDate" | "startDate" | "endDate"
 
-export type Decree93DateRangeStatus = "empty" | "invalid_format" | "reversed" | "within_90_days" | "over_90_days"
+export type Decree93DateRangeStatus =
+  | "empty"
+  | "invalid_format"
+  | "reversed"
+  | "advisory_unspecified"
+  | "advisory_individual"
+  | "advisory_outside_article_8"
+  | "article_8_within_90_days"
+  | "article_8_over_90_days"
+  | "article_8_exception_documented"
+
+export type Decree93DateRangeTone = "neutral" | "info" | "warning" | "danger"
+
+export type Decree93ReversedReason = "end_before_start" | "end_before_launch"
+
+export interface Decree93DateRangeContext {
+  readonly organizerType?: Decree93OrganizerType
+  readonly campaignPurpose?: Decree93CampaignPurpose
+  readonly extensionBasis?: Decree93Article8ExtensionBasis
+  readonly launchDate?: string
+}
+
+export type Decree93ValidDateRangeStatus =
+  | "advisory_unspecified"
+  | "advisory_individual"
+  | "advisory_outside_article_8"
+  | "article_8_within_90_days"
+  | "article_8_over_90_days"
+  | "article_8_exception_documented"
 
 export type Decree93DateRangeEvaluation =
-  | { readonly status: "empty"; readonly days: null }
+  | {
+      readonly status: "empty"
+      readonly days: null
+      readonly launchToEndDays: null
+      readonly referenceDays: null
+      readonly tone: "neutral"
+    }
   | {
       readonly status: "invalid_format"
       readonly days: null
+      readonly launchToEndDays: null
+      readonly referenceDays: null
       readonly invalidFields: readonly Decree93DateRangeField[]
+      readonly tone: "neutral"
     }
-  | { readonly status: "reversed"; readonly days: null }
-  | { readonly status: "within_90_days"; readonly days: number }
-  | { readonly status: "over_90_days"; readonly days: number }
+  | {
+      readonly status: "reversed"
+      readonly days: null
+      readonly launchToEndDays: null
+      readonly referenceDays: null
+      readonly reversedReason: Decree93ReversedReason
+      readonly tone: "danger"
+    }
+  | {
+      readonly status: Decree93ValidDateRangeStatus
+      readonly days: number
+      readonly launchToEndDays: number | null
+      readonly referenceDays: number
+      readonly measuredFromLaunchDate: boolean
+      readonly launchAfterReceivingStart: boolean
+      readonly organizerType: Decree93OrganizerType
+      readonly campaignPurpose: Decree93CampaignPurpose
+      readonly extensionBasis: Decree93Article8ExtensionBasis
+      readonly tone: Exclude<Decree93DateRangeTone, "danger">
+    }
 
 export const DECREE_93_MAX_DISASTER_DAYS = 90
 
@@ -111,8 +175,8 @@ export const DECREE_93_PHASES: readonly Decree93Phase[] = [
     title: "Giai đoạn 2: Trong vận động",
     shortTitle: "Trong vận động",
     subtitle:
-      "Tiếp nhận tập trung có mã đối soát, ghi chép sổ theo dõi và dừng nhận đúng hạn (tối đa 90 ngày với thiên tai, dịch bệnh, sự cố).",
-    articleSummary: "Điều 8, 17 & 19 NĐ 93/2021",
+      "Tiếp nhận tập trung có mã đối soát, ghi chép sổ theo dõi và dừng nhận đúng thời hạn công bố (đối chiếu mốc 90 ngày khi thuộc Khoản 2 Điều 8).",
+    articleSummary: "Điều 8, 9, 17 & 19 NĐ 93/2021",
   },
   {
     id: "after",
@@ -197,14 +261,14 @@ export const DECREE_93_CRITERIA: readonly Decree93Criterion[] = [
     id: "stop-within-90-days",
     phase: "during",
     order: 6,
-    articleRef: "Khoản 2 Điều 8 & Khoản 2 Điều 17 NĐ 93/2021",
-    title: "Dừng tiếp nhận đúng hạn (tối đa 90 ngày với thiên tai, dịch bệnh, sự cố) & khóa nhận thêm",
+    articleRef: "Khoản 2 Điều 8, Điểm a Khoản 1 Điều 9 & Khoản 2 Điều 17 NĐ 93/2021",
+    title: "Dừng tiếp nhận đúng thời hạn công bố & khóa nhận thêm (đối chiếu mốc 90 ngày khi thuộc Điều 8)",
     explanation:
-      "Với đợt vận động thiên tai, dịch bệnh, sự cố: tổ chức nhận tối đa 90 ngày (Khoản 2 Điều 8, trừ khi theo cam kết với bên đóng góp; cá nhân theo Mẫu thông báo phụ lục) và báo ngân hàng dừng nhận khi hết hạn (Khoản 2 Điều 17). Hỗ trợ bệnh hiểm nghèo hoặc mục đích khác không áp trần 90 ngày.",
+      "Tổ chức (Điều 6) cứu trợ thiên tai, dịch bệnh, sự cố nhận tối đa 90 ngày từ ngày phát động (Khoản 2 Điều 8), trừ cam kết với bên đóng góp hoặc Ban Vận động cấp tỉnh trở lên kéo dài (không tự gia hạn; Điều 9). Cá nhân theo Điều 17 & Mẫu 01; bệnh hiểm nghèo hay mục đích khác vẫn theo luật & cam kết.",
     giveAutomation:
       "Give.vn tự động dừng nhận ủng hộ mới khi đến mốc đóng chiến dịch, tắt mã VietQR và hiển thị công khai thời điểm kết thúc tiếp nhận.",
     actionHint:
-      "Ấn định rõ ngày kết thúc tiếp nhận (không quá 90 ngày với đợt vận động thiên tai, dịch bệnh, sự cố theo Khoản 2 Điều 8, trừ khi có cam kết riêng với bên đóng góp), thông báo đóng đợt và báo ngân hàng dừng nhận thêm ngay khi hết hạn.",
+      "Ấn định rõ ngày kết thúc tiếp nhận. Nếu là cơ quan, tổ chức thuộc Điều 6 vận động thiên tai, dịch bệnh, sự cố, đối chiếu mốc 90 ngày kể từ ngày phát động (Khoản 2 Điều 8; chỉ vượt 90 ngày theo cam kết với bên đóng góp hoặc quyết định kéo dài của Ban Vận động cấp tỉnh trở lên, không tự gia hạn) và dừng nhận, đóng tài khoản khi hết hạn (Điểm a Khoản 1 Điều 9). Cá nhân thực hiện thông báo và báo ngân hàng dừng nhận theo Khoản 2 Điều 17 & Mẫu số 01 Phụ lục; các mục đích khác vẫn dừng nhận đúng hạn đã cam kết.",
   },
 
   // Phase 3: Giải ngân & Công khai sao kê (4 items)
@@ -279,9 +343,9 @@ export const DECREE_93_FAQS: readonly Decree93FaqItem[] = [
   },
   {
     id: "nd93-90-day-limit",
-    question: "Thời gian tiếp nhận quyên góp tối đa theo Nghị định 93/2021 là bao lâu?",
+    question: "Thời gian tiếp nhận quyên góp và mốc 90 ngày theo Nghị định 93/2021 được áp dụng ra sao?",
     answer:
-      "Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP quy định thời gian tiếp nhận không quá 90 ngày kể từ ngày phát động đối với tổ chức vận động khắc phục thiên tai, dịch bệnh, sự cố (trừ trường hợp thực hiện theo cam kết với tổ chức, cá nhân đóng góp; với cá nhân vận động thiên tai, dịch bệnh, sự cố, mốc tối đa 90 ngày được ghi tại chú thích Mẫu thông báo kèm theo Nghị định). Các đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo (Điều 22–24) hoặc mục đích thiện nguyện khác ngoài phạm vi Nghị định 93 (giáo dục, môi trường, dự án cộng đồng) không bị áp trần 90 ngày này, nhưng khi hết thời hạn đã cam kết vẫn phải dừng tiếp nhận và công khai kết quả.",
+      "Theo Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP, mốc thời gian tiếp nhận không quá 90 ngày kể từ ngày phát động cuộc vận động áp dụng đối với các cơ quan, tổ chức, đơn vị quy định tại Điều 6 khi vận động khắc phục khó khăn do thiên tai, dịch bệnh, sự cố. Quy định này có hai ngoại lệ: (1) thực hiện theo cam kết với tổ chức, cá nhân đóng góp; hoặc (2) trường hợp cần thiết, Ban Vận động cấp tỉnh trở lên quyết định kéo dài thời gian tiếp nhận đóng góp tự nguyện (đơn vị vận động không tự quyết định gia hạn). Khi hết thời gian tiếp nhận hoặc thời gian kéo dài theo quyết định của cấp có thẩm quyền, đơn vị phải kết thúc tiếp nhận và đóng tài khoản tiếp nhận theo Điểm a Khoản 1 Điều 9. Đối với cá nhân vận động, nghĩa vụ thông báo công khai, gửi UBND cấp xã và báo ngân hàng dừng nhận khi hết thời hạn cam kết được điều chỉnh riêng tại Điều 17 và Mẫu số 01 Phụ lục (không tự động đồng nhất với Khoản 2 Điều 8 của tổ chức). Các đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo (Điều 22–24) hoặc mục đích thiện nguyện, cộng đồng khác nằm ngoài phạm vi Khoản 2 Điều 8, nhưng không có nghĩa là không chịu quy định pháp luật liên quan hay bỏ qua cam kết thời hạn — ban tổ chức vẫn cần dừng tiếp nhận đúng mốc đã công bố và công khai kết quả minh bạch.",
   },
   {
     id: "nd93-public-disclosure",
@@ -467,21 +531,37 @@ function parseStrictUtcCalendarDate(raw: string): number | null {
 }
 
 /**
- * Evaluates a Decree 93/2021 receiving date range using strict UTC calendar
- * round-trip validation (`DD/MM/YYYY`, `DD-MM-YYYY`, or `YYYY-MM-DD`).
+ * Advisory calendar-day calculator for Decree 93/2021 receiving windows using
+ * strict UTC calendar round-trip validation (`DD/MM/YYYY`, `DD-MM-YYYY`, or `YYYY-MM-DD`).
  *
  * Counts inclusive calendar days (`same day = 1 day`, e.g., `01/01/2026` to
- * `31/03/2026` = `90` days) against the 90-day disaster/epidemic/incident
- * receiving window in Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP.
+ * `31/03/2026` = `90` days). Never returns a legal compliance or violation verdict:
+ * - Keeps status neutral (`advisory_unspecified`) whenever organizer type or purpose is missing.
+ * - Separates individual organizers (`advisory_individual`, Article 17 & Annex Form 01)
+ *   and non-disaster purposes (`advisory_outside_article_8`) from Article 8(2).
+ * - Applies the 90-day reference window ONLY to Article 6 organizations raising
+ *   disaster/epidemic/incident relief, counted from `launchDate` when supplied
+ *   (or noting the launch-date distinction when only receiving-start is provided),
+ *   and accounts for both statutory extension pathways (`donor_commitment` and
+ *   `committee_decision` by a provincial-level or higher fundraising committee).
  */
-export function evaluateDecree93DateRange(startDate?: string, endDate?: string): Decree93DateRangeEvaluation {
+export function evaluateDecree93DateRange(
+  startDate?: string,
+  endDate?: string,
+  context?: Decree93DateRangeContext
+): Decree93DateRangeEvaluation {
   const startTrimmed = typeof startDate === "string" ? startDate.trim() : ""
   const endTrimmed = typeof endDate === "string" ? endDate.trim() : ""
+  const launchTrimmed = typeof context?.launchDate === "string" ? context.launchDate.trim() : ""
 
   const startMs = startTrimmed.length > 0 ? parseStrictUtcCalendarDate(startTrimmed) : null
   const endMs = endTrimmed.length > 0 ? parseStrictUtcCalendarDate(endTrimmed) : null
+  const launchMs = launchTrimmed.length > 0 ? parseStrictUtcCalendarDate(launchTrimmed) : null
 
   const invalidFields: Decree93DateRangeField[] = []
+  if (launchTrimmed.length > 0 && launchMs === null) {
+    invalidFields.push("launchDate")
+  }
   if (startTrimmed.length > 0 && startMs === null) {
     invalidFields.push("startDate")
   }
@@ -490,24 +570,91 @@ export function evaluateDecree93DateRange(startDate?: string, endDate?: string):
   }
 
   if (invalidFields.length > 0) {
-    return { status: "invalid_format", days: null, invalidFields }
+    return {
+      status: "invalid_format",
+      days: null,
+      launchToEndDays: null,
+      referenceDays: null,
+      invalidFields,
+      tone: "neutral",
+    }
   }
 
   if (startMs === null || endMs === null) {
-    return { status: "empty", days: null }
+    return {
+      status: "empty",
+      days: null,
+      launchToEndDays: null,
+      referenceDays: null,
+      tone: "neutral",
+    }
   }
 
   const diffDays = Math.round((endMs - startMs) / MS_PER_UTC_DAY)
   if (diffDays < 0) {
-    return { status: "reversed", days: null }
+    return {
+      status: "reversed",
+      days: null,
+      launchToEndDays: null,
+      referenceDays: null,
+      reversedReason: "end_before_start",
+      tone: "danger",
+    }
+  }
+
+  if (launchMs !== null && endMs < launchMs) {
+    return {
+      status: "reversed",
+      days: null,
+      launchToEndDays: null,
+      referenceDays: null,
+      reversedReason: "end_before_launch",
+      tone: "danger",
+    }
   }
 
   const inclusiveDays = diffDays + 1
-  if (inclusiveDays <= DECREE_93_MAX_DISASTER_DAYS) {
-    return { status: "within_90_days", days: inclusiveDays }
+  const launchToEndDays = launchMs !== null ? Math.round((endMs - launchMs) / MS_PER_UTC_DAY) + 1 : null
+  const measuredFromLaunchDate = launchToEndDays !== null
+  const launchAfterReceivingStart = launchMs !== null && launchMs > startMs
+  const referenceDays = launchToEndDays ?? inclusiveDays
+
+  const organizerType: Decree93OrganizerType = context?.organizerType ?? "unspecified"
+  const campaignPurpose: Decree93CampaignPurpose = context?.campaignPurpose ?? "unspecified"
+  const extensionBasis: Decree93Article8ExtensionBasis = context?.extensionBasis ?? "none"
+
+  const base = {
+    days: inclusiveDays,
+    launchToEndDays,
+    referenceDays,
+    measuredFromLaunchDate,
+    launchAfterReceivingStart,
+    organizerType,
+    campaignPurpose,
+    extensionBasis,
+  } as const
+
+  if (organizerType === "individual") {
+    return { ...base, status: "advisory_individual", tone: "neutral" }
   }
 
-  return { status: "over_90_days", days: inclusiveDays }
+  if (organizerType === "unspecified" || campaignPurpose === "unspecified") {
+    return { ...base, status: "advisory_unspecified", tone: "neutral" }
+  }
+
+  if (campaignPurpose === "serious_illness" || campaignPurpose === "other_charitable") {
+    return { ...base, status: "advisory_outside_article_8", tone: "neutral" }
+  }
+
+  if (referenceDays <= DECREE_93_MAX_DISASTER_DAYS) {
+    return { ...base, status: "article_8_within_90_days", tone: "info" }
+  }
+
+  if (extensionBasis === "donor_commitment" || extensionBasis === "committee_decision") {
+    return { ...base, status: "article_8_exception_documented", tone: "info" }
+  }
+
+  return { ...base, status: "article_8_over_90_days", tone: "warning" }
 }
 
 function cleanPlainField(value: string | undefined, fallback: string): string {
@@ -522,6 +669,32 @@ function cleanPlainField(value: string | undefined, fallback: string): string {
   return normalized.length > 0 ? normalized : fallback
 }
 
+function buildOpeningNoticeDurationNote(input: NoticeTemplateInput): string {
+  const organizerType = input.organizerType ?? "unspecified"
+  const campaignPurpose = input.campaignPurpose ?? "unspecified"
+  const extensionBasis = input.extensionBasis ?? "none"
+
+  if (organizerType === "article_6_organization" && campaignPurpose === "disaster_relief") {
+    if (extensionBasis === "donor_commitment") {
+      return "Lưu ý tham chiếu: Cơ quan, tổ chức thuộc Điều 6 vận động khắc phục thiên tai, dịch bệnh, sự cố áp dụng thời gian tiếp nhận theo cam kết với tổ chức, cá nhân đóng góp (ngoại lệ tại Khoản 2 Điều 8 NĐ 93/2021/NĐ-CP; đối chiếu từ ngày phát động cuộc vận động) và dừng tiếp nhận, đóng tài khoản khi hết hạn theo Điểm a Khoản 1 Điều 9."
+    }
+    if (extensionBasis === "committee_decision") {
+      return "Lưu ý tham chiếu: Cơ quan, tổ chức thuộc Điều 6 vận động khắc phục thiên tai, dịch bệnh, sự cố áp dụng thời gian kéo dài theo quyết định của Ban Vận động cấp tỉnh trở lên (Khoản 2 Điều 8 NĐ 93/2021/NĐ-CP; đơn vị vận động không tự quyết định gia hạn) và dừng tiếp nhận, đóng tài khoản theo thời hạn được quyết định tại Điểm a Khoản 1 Điều 9."
+    }
+    return "Lưu ý tham chiếu: Đối với cơ quan, tổ chức thuộc Điều 6 vận động khắc phục thiên tai, dịch bệnh, sự cố, thời gian tiếp nhận thông thường không quá 90 ngày kể từ ngày phát động cuộc vận động theo Khoản 2 Điều 8 NĐ 93/2021/NĐ-CP (trừ trường hợp thực hiện theo cam kết với tổ chức, cá nhân đóng góp hoặc có quyết định kéo dài của Ban Vận động cấp tỉnh trở lên khi cần thiết — đơn vị vận động không tự gia hạn); kết thúc tiếp nhận và đóng tài khoản khi hết hạn theo Điểm a Khoản 1 Điều 9."
+  }
+
+  if (organizerType === "individual") {
+    return "Lưu ý tham chiếu: Cá nhân vận động thực hiện nghĩa vụ thông báo công khai, gửi UBND cấp xã và thông báo cho ngân hàng dừng tiếp nhận đóng góp khi hết thời hạn đã cam kết theo Điều 17 và Mẫu số 01 Phụ lục NĐ 93/2021/NĐ-CP (quy định riêng, không tự động đồng nhất với mốc 90 ngày tại Khoản 2 Điều 8 áp dụng cho cơ quan, tổ chức thuộc Điều 6)."
+  }
+
+  if (campaignPurpose === "serious_illness" || campaignPurpose === "other_charitable") {
+    return "Lưu ý tham chiếu: Đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo (Điều 22–24) hoặc mục đích thiện nguyện, cộng đồng khác nằm ngoài phạm vi mốc 90 ngày tại Khoản 2 Điều 8 NĐ 93/2021/NĐ-CP, nhưng vẫn phải tuân thủ quy định pháp luật liên quan, dừng tiếp nhận đúng thời hạn đã công bố/cam kết và công khai kết quả đầy đủ."
+  }
+
+  return "Lưu ý tham chiếu: Với cơ quan, tổ chức thuộc Điều 6 vận động khắc phục thiên tai, dịch bệnh, sự cố, thời gian tiếp nhận thông thường không quá 90 ngày kể từ ngày phát động cuộc vận động theo Khoản 2 Điều 8 NĐ 93/2021/NĐ-CP (trừ trường hợp thực hiện theo cam kết với tổ chức, cá nhân đóng góp hoặc có quyết định kéo dài của Ban Vận động cấp tỉnh trở lên khi cần thiết — đơn vị không tự gia hạn; dừng tiếp nhận và đóng tài khoản theo Điểm a Khoản 1 Điều 9). Cá nhân vận động thực hiện nghĩa vụ thông báo và dừng tiếp nhận riêng theo Điều 17 và Mẫu số 01 Phụ lục; các mục đích thiện nguyện khác ngoài Khoản 2 Điều 8 vẫn phải tuân thủ quy định liên quan và dừng nhận đúng thời hạn đã cam kết."
+}
+
 /**
  * Mẫu 1: Thông báo công khai mở đợt vận động đóng góp tự nguyện
  * (tham khảo theo Điều 17 Nghị định 93/2021/NĐ-CP).
@@ -531,16 +704,16 @@ export function buildOpeningNoticeTemplate(input: NoticeTemplateInput = {}): str
   const organizer = cleanPlainField(input.organizerName, "[Họ tên cá nhân / Tên tổ chức vận động]")
   const campaign = cleanPlainField(input.campaignTitle, "[Tên đợt vận động / chiến dịch quyên góp]")
   const locality = cleanPlainField(input.targetLocality, "[Xã/Phường, Quận/Huyện, Tỉnh/Thành phố thụ hưởng]")
-  const startDate = cleanPlainField(input.startDate, "[Ngày/Tháng/Năm bắt đầu]")
-  const endDate = cleanPlainField(
-    input.endDate,
-    "[Ngày/Tháng/Năm kết thúc — tối đa 90 ngày với thiên tai, dịch bệnh, sự cố]"
-  )
+  const launchDate = cleanPlainField(input.launchDate, "")
+  const startDate = cleanPlainField(input.startDate, "[Ngày/Tháng/Năm bắt đầu tiếp nhận]")
+  const endDate = cleanPlainField(input.endDate, "[Ngày/Tháng/Năm kết thúc tiếp nhận đã công bố]")
   const disbursementDeadline = cleanPlainField(
     input.disbursementDeadline,
     "[Dự kiến hoàn tất trong vòng ... ngày sau khi đóng tiếp nhận]"
   )
   const bankAccount = cleanPlainField(input.bankAccountInfo, "[Số tài khoản riêng — Ngân hàng — Tên chủ tài khoản]")
+  const launchDatePrefix = launchDate ? `Ngày phát động cuộc vận động: ${launchDate}. ` : ""
+  const durationNote = buildOpeningNoticeDurationNote(input)
 
   return [
     "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM",
@@ -562,7 +735,7 @@ export function buildOpeningNoticeTemplate(input: NoticeTemplateInput = {}): str
     `   - Tài khoản ngân hàng riêng cho đợt vận động: ${bankAccount}`,
     "   - Nội dung chuyển khoản khuyến nghị: [Tên đợt vận động / Mã đối soát GV]",
     "   - Tiếp nhận hiện vật (nếu có): [Ghi rõ địa điểm, người phụ trách và sổ theo dõi hiện vật]",
-    `5. Thời gian tiếp nhận đóng góp: Từ ${startDate} đến ${endDate} (không vượt quá 90 ngày đối với đợt vận động khắc phục thiên tai, dịch bệnh, sự cố theo Khoản 2 Điều 8 và Mẫu thông báo kèm theo NĐ 93/2021/NĐ-CP, trừ trường hợp theo cam kết với bên đóng góp; thông báo ngân hàng dừng nhận thêm ngay khi hết hạn theo Khoản 2 Điều 17).`,
+    `5. Thời gian tiếp nhận đóng góp: ${launchDatePrefix}Từ ${startDate} đến ${endDate} (${durationNote})`,
     `6. Thời gian cam kết phân phối, giải ngân: ${disbursementDeadline}.`,
     "7. Cam kết phối hợp & công khai minh bạch:",
     "   - Phối hợp UBND / UBMTTQ địa phương nơi thụ hưởng để xác định đúng đối tượng nhận hỗ trợ (Điều 18).",

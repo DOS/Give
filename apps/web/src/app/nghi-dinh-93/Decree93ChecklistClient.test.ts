@@ -59,6 +59,12 @@ function setInputValue(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event("input", { bubbles: true }))
 }
 
+function setSelectValue(select: HTMLSelectElement, value: string) {
+  const valueSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set
+  valueSetter?.call(select, value)
+  select.dispatchEvent(new Event("change", { bubbles: true }))
+}
+
 describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
   it("renders all 10 criteria, updates live score/tiers/action plan/aria-live, and persists to localStorage without fetch", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch")
@@ -151,11 +157,17 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
       const titleInput = container.querySelector<HTMLInputElement>("#nd93-campaign-title")!
       const localityInput = container.querySelector<HTMLInputElement>("#nd93-target-locality")!
 
-      // Labels are explicitly associated via htmlFor, and end-date label qualifies the 90-day scope
+      // Labels are explicitly associated via htmlFor, and end-date label avoids an unconditional 90-day cap (DOS/Give#1252)
       expect(container.querySelector('label[for="nd93-organizer-name"]')).not.toBeNull()
       expect(container.querySelector('label[for="nd93-campaign-title"]')).not.toBeNull()
       expect(container.querySelector('label[for="nd93-target-locality"]')).not.toBeNull()
-      expect(container.querySelector('label[for="nd93-end-date"]')?.textContent).toContain("thiên tai")
+      expect(normalizeText(container.querySelector('label[for="nd93-end-date"]')?.textContent)).toBe(
+        "Ngày kết thúc tiếp nhận"
+      )
+      expect(container.querySelector('label[for="nd93-end-date"]')?.textContent).not.toContain("≤ 90 ngày")
+      expect(container.querySelector("#nd93-end-date-info")?.textContent).toContain("Khoản 2 Điều 8")
+      expect(container.querySelector("#nd93-end-date-info")?.textContent).toContain("Ban Vận động cấp tỉnh trở lên")
+      expect(container.querySelector("#nd93-start-date-info")?.textContent).toContain("ngày phát động cuộc vận động")
       expect(container.textContent).toContain("Khoản 2 Điều 8")
       expect(container.textContent).not.toContain("Điều 7")
 
@@ -417,14 +429,18 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     }
   })
 
-  it("renders live 90-day Decree 93 receiving-window feedback for invalid, within-limit, over-limit, and reversed dates (DOS/Give#1217)", () => {
+  it("renders qualified advisory receiving-window feedback across unknown context, individual vs Article 6 org, launch date, and both Article 8(2) exceptions without blocking (DOS/Give#1217, #1252)", () => {
     renderChecklist()
 
+    const organizerTypeSelect = container.querySelector<HTMLSelectElement>("#nd93-organizer-type")!
+    const purposeSelect = container.querySelector<HTMLSelectElement>("#nd93-campaign-purpose")!
     const startInput = container.querySelector<HTMLInputElement>("#nd93-start-date")!
     const endInput = container.querySelector<HTMLInputElement>("#nd93-end-date")!
 
-    // Empty initially: zero premature warnings
+    // Empty initially: zero premature warnings, contextual Article 6 fields hidden until selected
     expect(container.querySelector("[data-date-range-status]")).toBeNull()
+    expect(container.querySelector("#nd93-launch-date")).toBeNull()
+    expect(container.querySelector("#nd93-extension-basis")).toBeNull()
     expect(startInput.getAttribute("aria-invalid")).toBeNull()
     expect(endInput.getAttribute("aria-invalid")).toBeNull()
 
@@ -457,44 +473,134 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     expect(normalizeText(invalidCallout?.textContent)).toContain("Nhập theo dạng DD/MM/YYYY, ví dụ 15/12/2026")
     expect(startInput.getAttribute("aria-invalid")).toBe("true")
     expect(endInput.getAttribute("aria-invalid")).toBeNull()
-    expect(startInput.getAttribute("aria-describedby")).toBe("nd93-date-range-status")
+    expect(startInput.getAttribute("aria-describedby")).toContain("nd93-date-range-status")
 
-    // Exactly 90 inclusive days -> positive confirmation within 90-day window
+    // Synthetic 01/01/2027 - 05/04/2027 (95 days) with unspecified organizer/purpose -> neutral advisory, NOT warning or compliance badge
     act(() => {
-      setInputValue(startInput, "01/01/2026")
+      setInputValue(startInput, "01/01/2027")
       startInput.focus()
       startInput.blur()
+      setInputValue(endInput, "05/04/2027")
+    })
+    const unspecifiedCallout = container.querySelector<HTMLElement>('[data-date-range-status="advisory_unspecified"]')
+    expect(unspecifiedCallout).not.toBeNull()
+    expect(unspecifiedCallout?.className).toContain("bg-surface")
+    expect(normalizeText(unspecifiedCallout?.textContent)).toContain("95 ngày lịch")
+    expect(normalizeText(unspecifiedCallout?.textContent)).toContain("không phải kết luận tuân thủ hay vi phạm")
+    expect(normalizeText(unspecifiedCallout?.textContent)).toContain("Ban Vận động cấp tỉnh trở lên")
+    expect(normalizeText(unspecifiedCallout?.textContent)).toContain("không tự gia hạn")
+    expect(normalizeText(unspecifiedCallout?.textContent)).toContain("Điểm a Khoản 1 Điều 9")
+    expect(normalizeText(unspecifiedCallout?.textContent)).toContain("Điều 17 & Mẫu số 01 Phụ lục")
+    expect(container.querySelector<HTMLButtonElement>('[data-download-template="opening"]')?.disabled).toBe(false)
+
+    // Individual organizer -> neutral separate Article 17 / Annex Form 01 guidance
+    act(() => {
+      setSelectValue(organizerTypeSelect, "individual")
+      setSelectValue(purposeSelect, "disaster_relief")
+    })
+    const individualCallout = container.querySelector<HTMLElement>('[data-date-range-status="advisory_individual"]')
+    expect(individualCallout).not.toBeNull()
+    expect(individualCallout?.className).toContain("bg-surface")
+    expect(normalizeText(individualCallout?.textContent)).toContain("95 ngày lịch")
+    expect(normalizeText(individualCallout?.textContent)).toContain("Điều 17 và Mẫu số 01 Phụ lục")
+    expect(normalizeText(individualCallout?.textContent)).toContain("không tự động đồng nhất")
+
+    // Article 6 organization + other charitable purpose -> neutral outside Article 8(2), clarifying law/commitments still apply
+    act(() => {
+      setSelectValue(organizerTypeSelect, "article_6_organization")
+      setSelectValue(purposeSelect, "other_charitable")
+    })
+    const outsideCallout = container.querySelector<HTMLElement>('[data-date-range-status="advisory_outside_article_8"]')
+    expect(outsideCallout).not.toBeNull()
+    expect(outsideCallout?.className).toContain("bg-surface")
+    expect(normalizeText(outsideCallout?.textContent)).toContain("95 ngày lịch")
+    expect(normalizeText(outsideCallout?.textContent)).toContain(
+      "không có nghĩa là không có quy định pháp luật hay thời hạn cam kết áp dụng"
+    )
+
+    // Article 6 organization + disaster relief -> reveals launchDate & extensionBasis controls
+    act(() => {
+      setSelectValue(purposeSelect, "disaster_relief")
+    })
+    const launchInput = container.querySelector<HTMLInputElement>("#nd93-launch-date")!
+    const extensionSelect = container.querySelector<HTMLSelectElement>("#nd93-extension-basis")!
+    expect(launchInput).not.toBeNull()
+    expect(extensionSelect).not.toBeNull()
+
+    // 95 days with no extension basis -> calm advisory warning citing both exceptions & non-self-authorization
+    const overCallout = container.querySelector<HTMLElement>('[data-date-range-status="article_8_over_90_days"]')
+    expect(overCallout).not.toBeNull()
+    expect(normalizeText(overCallout?.textContent)).toContain("95 ngày lịch")
+    expect(normalizeText(overCallout?.textContent)).toContain("ngày phát động cuộc vận động")
+    expect(normalizeText(overCallout?.textContent)).toContain("cam kết với tổ chức, cá nhân đóng góp")
+    expect(normalizeText(overCallout?.textContent)).toContain("Ban Vận động cấp tỉnh trở lên quyết định kéo dài")
+    expect(normalizeText(overCallout?.textContent)).toContain("đơn vị vận động không tự quyết định gia hạn")
+    expect(normalizeText(overCallout?.textContent)).toContain("Điểm a Khoản 1 Điều 9")
+    expect(normalizeText(overCallout?.textContent)).toContain("không phải kết luận vi phạm và không chặn tải biểu mẫu")
+
+    // Selecting either statutory extension pathway switches to neutral/info advisory and updates Mẫu 1 live
+    act(() => {
+      setSelectValue(extensionSelect, "committee_decision")
+    })
+    const committeeCallout = container.querySelector<HTMLElement>(
+      '[data-date-range-status="article_8_exception_documented"]'
+    )
+    expect(committeeCallout).not.toBeNull()
+    expect(committeeCallout?.className).toContain("bg-surface")
+    expect(normalizeText(committeeCallout?.textContent)).toContain("Ban Vận động cấp tỉnh trở lên")
+    expect(normalizeText(committeeCallout?.textContent)).toContain("không phải xác nhận hợp lệ về mặt pháp lý")
+    expect(container.querySelector('[data-template-preview="opening"]')?.textContent).toContain(
+      "quyết định của Ban Vận động cấp tỉnh trở lên"
+    )
+
+    act(() => {
+      setSelectValue(extensionSelect, "donor_commitment")
+    })
+    expect(
+      normalizeText(container.querySelector('[data-date-range-status="article_8_exception_documented"]')?.textContent)
+    ).toContain("cam kết với tổ chức, cá nhân đóng góp")
+    expect(container.querySelector('[data-template-preview="opening"]')?.textContent).toContain(
+      "theo cam kết với tổ chức, cá nhân đóng góp"
+    )
+
+    // Reset extension basis and test 89/90-day boundary + distinct earlier launch date pushing span over 90 days
+    act(() => {
+      setSelectValue(extensionSelect, "none")
+      setInputValue(startInput, "01/01/2026")
+      setInputValue(endInput, "30/03/2026")
+    })
+    const within89Callout = container.querySelector<HTMLElement>('[data-date-range-status="article_8_within_90_days"]')
+    expect(within89Callout).not.toBeNull()
+    expect(within89Callout?.className).toContain("bg-surface")
+    expect(normalizeText(within89Callout?.textContent)).toContain("89 ngày lịch")
+    expect(normalizeText(within89Callout?.textContent)).toContain("không phải xác nhận tuân thủ pháp luật")
+
+    act(() => {
       setInputValue(endInput, "31/03/2026")
     })
-    const withinCallout = container.querySelector<HTMLElement>('[data-date-range-status="within_90_days"]')
-    expect(withinCallout).not.toBeNull()
-    expect(normalizeText(withinCallout?.textContent)).toContain("90 ngày")
-    expect(normalizeText(withinCallout?.textContent)).toContain("Khoản 2 Điều 8")
-    expect(startInput.getAttribute("aria-invalid")).toBeNull()
-    expect(endInput.getAttribute("aria-invalid")).toBeNull()
+    expect(
+      normalizeText(container.querySelector('[data-date-range-status="article_8_within_90_days"]')?.textContent)
+    ).toContain("90 ngày lịch")
 
-    // Editing a previously blurred valid date mid-keystroke (e.g. backspacing a digit) stays quiet until blur
+    // Earlier campaign launch date (26/12/2025 -> 30/03/2026 = 95 days) triggers over-90 advisory even when receiving window is 89 days
     act(() => {
+      setInputValue(endInput, "30/03/2026")
+      setInputValue(launchInput, "26/12/2025")
+    })
+    const launchOverCallout = container.querySelector<HTMLElement>('[data-date-range-status="article_8_over_90_days"]')
+    expect(launchOverCallout).not.toBeNull()
+    expect(normalizeText(launchOverCallout?.textContent)).toContain("95 ngày lịch")
+    expect(normalizeText(launchOverCallout?.textContent)).toContain("89 ngày lịch")
+
+    // Editing a previously blurred valid date mid-keystroke stays quiet until blur
+    act(() => {
+      setInputValue(launchInput, "")
       setInputValue(startInput, "01/01/202")
     })
     expect(container.querySelector("[data-date-range-status]")).toBeNull()
     expect(startInput.getAttribute("aria-invalid")).toBeNull()
-    act(() => {
-      setInputValue(startInput, "01/01/2026")
-    })
 
-    // 91 inclusive days -> calm warning citing Khoản 2 Điều 8 and clarifying non-disaster causes are uncapped
-    act(() => {
-      setInputValue(endInput, "01/04/2026")
-    })
-    const overCallout = container.querySelector<HTMLElement>('[data-date-range-status="over_90_days"]')
-    expect(overCallout).not.toBeNull()
-    expect(normalizeText(overCallout?.textContent)).toContain("91 ngày")
-    expect(normalizeText(overCallout?.textContent)).toContain("Khoản 2 Điều 8")
-    expect(normalizeText(overCallout?.textContent)).toContain("bệnh hiểm nghèo")
-    expect(normalizeText(overCallout?.textContent)).toContain("không bị áp trần 90 ngày")
-
-    // Reversed dates -> clear warning and aria-invalid on both date inputs
+    // Reversed dates -> clear error and aria-invalid on the reversed inputs
     act(() => {
       setInputValue(startInput, "15/02/2027")
       setInputValue(endInput, "15/12/2026")
@@ -535,8 +641,8 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
       setInputValue(titleInput, "Cứu trợ bão lũ miền Trung 2026")
       setInputValue(localityInput, "Huyện Lệ Thủy, Quảng Bình")
       setInputValue(bankInput, "0123456789 - MB Bank - NGUYEN VAN AN")
-      setInputValue(startInput, "01/11/2026")
-      setInputValue(endInput, "20/12/2026")
+      setInputValue(startInput, "01/01/2027")
+      setInputValue(endInput, "05/04/2027")
     })
 
     const openingDownloadBtn = container.querySelector<HTMLButtonElement>('[data-download-template="opening"]')!
@@ -548,7 +654,7 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     expect(openingDownloadBtn.className.split(/\s+/)).toContain("min-h-11")
     expect(closingDownloadBtn.className.split(/\s+/)).toContain("min-h-11")
 
-    // Download Mẫu 1 (Điều 17)
+    // Download Mẫu 1 (Điều 17) — never blocked even for 95-day ranges, includes both statutory exceptions (DOS/Give#1252)
     act(() => {
       openingDownloadBtn.click()
     })
@@ -563,8 +669,10 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     expect(openingText).toContain("Điều 17 Nghị định 93/2021/NĐ-CP")
     expect(openingText).toContain("Nguyễn Văn An")
     expect(openingText).toContain("Cứu trợ bão lũ miền Trung 2026")
-    expect(openingText).toContain("01/11/2026")
-    expect(openingText).toContain("20/12/2026")
+    expect(openingText).toContain("01/01/2027")
+    expect(openingText).toContain("05/04/2027")
+    expect(openingText).toContain("Ban Vận động cấp tỉnh trở lên")
+    expect(openingText).toContain("Điểm a Khoản 1 Điều 9")
     expect(normalizeText(container.querySelector("[data-checklist-live]")?.textContent)).toContain(
       "mau-1-thong-bao-dieu-17-nd93.txt"
     )

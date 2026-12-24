@@ -937,8 +937,8 @@ export function evaluatePosterInput(input: VietQrPosterInput, todayIso?: string)
           code: "decree93_exceeds_90_days",
           severity: "warning",
           field: "deadlineDate",
-          title: "Thời gian tiếp nhận vượt mốc 90 ngày (Khoản 2 Điều 8 NĐ 93/2021)",
-          message: `Hiện tại: ${durationDays} ngày. Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP giới hạn tiếp nhận không quá 90 ngày đối với tổ chức vận động khắc phục thiên tai, dịch bệnh, sự cố (trừ trường hợp thực hiện theo cam kết với tổ chức, cá nhân đóng góp; cá nhân áp dụng theo Mẫu thông báo kèm theo Nghị định). Các đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo (Điều 22–24) hoặc mục đích thiện nguyện khác không bị áp trần 90 ngày này.`,
+          title: "Lưu ý tham khảo: thời gian dự kiến trên 90 ngày (Khoản 2 Điều 8 NĐ 93/2021)",
+          message: `Hiện tại: ${durationDays} ngày (tính tham khảo, không phải kết luận tuân thủ hay vi phạm). Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP quy định mốc không quá 90 ngày kể từ ngày phát động cuộc vận động cho cơ quan, tổ chức thuộc Điều 6 cứu trợ thiên tai, dịch bệnh, sự cố — trừ khi thực hiện theo cam kết với tổ chức, cá nhân đóng góp hoặc Ban Vận động cấp tỉnh trở lên quyết định kéo dài (đơn vị không tự gia hạn; dừng nhận và đóng tài khoản theo Điểm a Khoản 1 Điều 9). Cá nhân vận động thực hiện riêng theo Điều 17 & Mẫu số 01 Phụ lục; hỗ trợ bệnh nhân mắc bệnh hiểm nghèo (Điều 22–24) hay mục đích thiện nguyện khác ngoài phạm vi Khoản 2 Điều 8 vẫn cần tuân thủ quy định liên quan và thời hạn đã cam kết.`,
         })
       }
     }
