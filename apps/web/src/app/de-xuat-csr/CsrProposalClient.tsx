@@ -9,15 +9,26 @@ import { Button, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { ClientTabs, ClientTabsContent, ClientTabsList, ClientTabsTrigger } from "@/components/ui/ClientTabs"
 import { Field } from "@/components/ui/Field"
-import { LedgerIcon, LockIcon, PrinterIcon, ShieldIcon, SparkIcon, UsersIcon } from "@/components/ui/icons"
+import {
+  DownloadIcon,
+  LedgerIcon,
+  LockIcon,
+  PrinterIcon,
+  ShieldIcon,
+  SparkIcon,
+  UsersIcon,
+} from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { Input } from "@/components/ui/Input"
 import { Label } from "@/components/ui/Label"
 import { Progress } from "@/components/ui/Progress"
 import { Separator } from "@/components/ui/Separator"
 import { Textarea } from "@/components/ui/Textarea"
+import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
+import { triggerBlobDownload } from "@/lib/client-download"
 import {
   buildCsrPilotHref,
+  buildCsrProposalHref,
   type CsrFunnelScenario,
   hasCsrFunnelScenario,
   parseCsrFunnelSearchParams,
@@ -102,11 +113,14 @@ function applyScenarioToState(baseSectorId: CsrSectorPresetId, scenario: CsrFunn
 
 export interface CsrProposalClientProps {
   initialSearch?: string
+  origin?: string
 }
 
 const noSubscribe = () => () => {}
 const getBrowserSearch = () => window.location.search
 const getServerSearch = () => ""
+const getBrowserOrigin = () => siteOrigin(window.location.origin) ?? ""
+const getServerOrigin = () => ""
 
 /**
  * 100% browser-local Corporate 1:1 Sponsor Matching Proposal Generator
@@ -123,8 +137,10 @@ const getServerSearch = () => ""
  *   `.btn-primary` (`In / Lưu PDF A4`), `min-h-11` targets, `tabular-nums`,
  *   polite `aria-live` math announcements, and clean A4 print layout.
  */
-export function CsrProposalClient({ initialSearch }: CsrProposalClientProps = {}) {
+export function CsrProposalClient({ initialSearch, origin: configuredOrigin }: CsrProposalClientProps) {
   const browserSearch = useSyncExternalStore(noSubscribe, getBrowserSearch, getServerSearch)
+  const browserOrigin = useSyncExternalStore(noSubscribe, getBrowserOrigin, getServerOrigin)
+  const resolvedOrigin = resolveDisplayOrigin(configuredOrigin, browserOrigin) ?? ""
   const effectiveSearch = initialSearch ?? browserSearch
   const initialForm = useMemo(() => {
     const scenario = parseCsrFunnelSearchParams(effectiveSearch)
@@ -164,16 +180,15 @@ export function CsrProposalClient({ initialSearch }: CsrProposalClientProps = {}
   const normalized = useMemo(() => normalizeCsrProposalFields(proposalInput), [proposalInput])
   const outreachPitch = useMemo(() => buildCsrOutreachPitch(proposalInput), [proposalInput])
   const a4ProposalText = useMemo(() => buildCsrA4ProposalText(proposalInput), [proposalInput])
-  const pilotHref = useMemo(
-    () =>
-      buildCsrPilotHref({
-        sector: form.sectorId,
-        cap: form.maxSponsorMatchVnd,
-        goal: form.communityTargetVnd,
-        ratio: form.ratioId,
-        title: form.campaignTitle,
-        days: form.durationDays,
-      }),
+  const scenarioHandoffInput = useMemo(
+    () => ({
+      sector: form.sectorId,
+      cap: form.maxSponsorMatchVnd,
+      goal: form.communityTargetVnd,
+      ratio: form.ratioId,
+      title: form.campaignTitle,
+      days: form.durationDays,
+    }),
     [
       form.sectorId,
       form.maxSponsorMatchVnd,
@@ -183,6 +198,9 @@ export function CsrProposalClient({ initialSearch }: CsrProposalClientProps = {}
       form.durationDays,
     ]
   )
+  const pilotHref = useMemo(() => buildCsrPilotHref(scenarioHandoffInput), [scenarioHandoffInput])
+  const shareScenarioHref = useMemo(() => buildCsrProposalHref(scenarioHandoffInput), [scenarioHandoffInput])
+  const shareScenarioUrl = `${resolvedOrigin}${shareScenarioHref}`
 
   const { math, preset, ratioOption } = normalized
 
@@ -213,6 +231,20 @@ export function CsrProposalClient({ initialSearch }: CsrProposalClientProps = {}
   function handleResetAll() {
     setCustomForm(createInitialState(form.sectorId))
     setLiveNote("Đã đặt lại toàn bộ thông tin đề xuất và xóa trắng thông tin liên hệ trong phiên.")
+  }
+
+  function announceLive(message: string) {
+    setLiveNote((prev) => (prev === message ? `${message}\u00A0` : message))
+  }
+
+  function handleDownloadTextFile(content: string, filename: string, mimeType: string, label: string) {
+    if (typeof document === "undefined" || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
+      announceLive("Trình duyệt hiện tại không hỗ trợ tải tệp trực tiếp.")
+      return
+    }
+    const blob = new Blob(["\uFEFF", content], { type: mimeType })
+    triggerBlobDownload(blob, filename)
+    announceLive(`Đã tải xuống tệp ${label} (${filename}) ngay trên trình duyệt.`)
   }
 
   function handlePrint() {
@@ -643,6 +675,19 @@ export function CsrProposalClient({ initialSearch }: CsrProposalClientProps = {}
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between print:hidden">
             <h3 className="text-h3 text-fg">3. Xem trước đề xuất 1 trang A4</h3>
             <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1" data-csr-share-scenario>
+                <CopyButton
+                  value={shareScenarioUrl}
+                  label="Sao chép link kịch bản"
+                  name="liên kết kịch bản đối ứng CSR"
+                  className="min-h-11"
+                />
+                <InfoTip label="Giải thích quyền riêng tư khi sao chép link kịch bản CSR">
+                  Liên kết chỉ lưu lĩnh vực, ngân sách dương, tỷ lệ, số ngày và tên chiến dịch đã lọc email/SĐT (tối đa
+                  120 ký tự) — không bao giờ đưa các ô tên doanh nghiệp, đơn vị hay thông tin liên hệ vào URL (tránh ghi
+                  tên cá nhân vào tên chiến dịch).
+                </InfoTip>
+              </div>
               <CopyButton value={outreachPitch} label="Sao chép Zalo / Email" name="tin nhắn ngỏ lời Zalo và Email" />
               <CopyButton value={a4ProposalText} label="Sao chép đề xuất A4" name="toàn bộ đề xuất CSR 1 trang A4" />
               <Button variant="primary" onClick={handlePrint} data-print-proposal>
@@ -889,7 +934,30 @@ export function CsrProposalClient({ initialSearch }: CsrProposalClientProps = {}
                         hoặc Email.
                       </InfoTip>
                     </div>
-                    <CopyButton value={outreachPitch} label="Sao chép lời ngỏ" name="lời ngỏ Zalo và Email" />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        variant="secondary"
+                        onClick={() =>
+                          handleDownloadTextFile(
+                            outreachPitch,
+                            "give-loi-ngo-csr.txt",
+                            "text/plain;charset=utf-8",
+                            "lời ngỏ Zalo / Email"
+                          )
+                        }
+                        data-download-pitch-txt
+                        className="min-h-11"
+                      >
+                        <DownloadIcon width={20} height={20} />
+                        Tải file .txt
+                      </Button>
+                      <CopyButton
+                        value={outreachPitch}
+                        label="Sao chép lời ngỏ"
+                        name="lời ngỏ Zalo và Email"
+                        className="min-h-11"
+                      />
+                    </div>
                   </div>
                   <pre
                     data-pitch-preview
@@ -915,7 +983,30 @@ export function CsrProposalClient({ initialSearch }: CsrProposalClientProps = {}
                         trợ.
                       </InfoTip>
                     </div>
-                    <CopyButton value={a4ProposalText} label="Sao chép toàn bộ A4" name="toàn bộ văn bản đề xuất A4" />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        variant="secondary"
+                        onClick={() =>
+                          handleDownloadTextFile(
+                            a4ProposalText,
+                            "give-de-xuat-csr-a4.md",
+                            "text/markdown;charset=utf-8",
+                            "đề xuất CSR A4 Markdown"
+                          )
+                        }
+                        data-download-dossier-md
+                        className="min-h-11"
+                      >
+                        <DownloadIcon width={20} height={20} />
+                        Tải file .md
+                      </Button>
+                      <CopyButton
+                        value={a4ProposalText}
+                        label="Sao chép toàn bộ A4"
+                        name="toàn bộ văn bản đề xuất A4"
+                        className="min-h-11"
+                      />
+                    </div>
                   </div>
                   <pre
                     data-dossier-preview

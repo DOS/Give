@@ -85,6 +85,29 @@ describe("CsrProposalPage (/de-xuat-csr, DOS/Give#552)", () => {
     expect(doc.querySelector("[data-non-binding-disclaimer]")?.textContent).toContain(
       "KHÔNG phải hợp đồng cam kết pháp lý ràng buộc"
     )
+
+    // Give v87D: zero-PII scenario copy button + InfoTip + .txt/.md local download buttons (all secondary, min-h-11)
+    const shareWrap = doc.querySelector("[data-csr-share-scenario]")
+    expect(shareWrap).not.toBeNull()
+    const shareBtn = shareWrap?.querySelector("button")
+    expect(shareBtn?.textContent).toContain("Sao chép link kịch bản")
+    expect(shareBtn?.className).toContain("btn-secondary")
+    expect(shareBtn?.className).toContain("min-h-11")
+    expect(shareWrap?.querySelector('[data-slot="infotip"]')).not.toBeNull()
+
+    const downloadTxtBtn = doc.querySelector("[data-download-pitch-txt]")
+    expect(downloadTxtBtn?.textContent).toContain("Tải file .txt")
+    expect(downloadTxtBtn?.className).toContain("btn-secondary")
+    expect(downloadTxtBtn?.className).toContain("min-h-11")
+
+    const downloadMdBtn = doc.querySelector("[data-download-dossier-md]")
+    expect(downloadMdBtn?.textContent).toContain("Tải file .md")
+    expect(downloadMdBtn?.className).toContain("btn-secondary")
+    expect(downloadMdBtn?.className).toContain("min-h-11")
+
+    const workspaceSection = doc.querySelector("#soan-de-xuat")
+    expect(workspaceSection?.querySelectorAll(".btn-primary")).toHaveLength(1)
+    expect(workspaceSection?.querySelector(".btn-primary")?.textContent).toContain("In / Lưu PDF A4")
     expect(html).toContain("Khoản 2 Điều 8")
     expect(html).not.toContain("Điều 7")
     expect(doc.body.textContent ?? "").not.toMatch(/zero-custody/i)
