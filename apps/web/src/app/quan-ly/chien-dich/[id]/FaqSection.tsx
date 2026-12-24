@@ -10,10 +10,11 @@ import {
   sortFaqs,
   type CampaignFaq,
 } from "@/lib/campaign-faqs"
-import type { CampaignStatus } from "@/lib/campaigns"
+import type { CampaignStatus, CampaignType } from "@/lib/campaigns"
 
 import { Panel } from "../../_components/Panel"
 import { deleteCampaignFaq, moveCampaignFaq, saveCampaignFaq } from "../faq-actions"
+import { FaqQuickAssist } from "./FaqQuickAssist"
 
 /**
  * Structured campaign FAQ editor in /quan-ly/chien-dich/[id] (DOS/Give#316).
@@ -24,11 +25,14 @@ export function FaqSection({
   campaignId,
   status,
   faqs,
+  campaignType = "give",
 }: {
   campaignId: string
   status: CampaignStatus
   /** null when FAQs could not be read. */
   faqs: CampaignFaq[] | null
+  /** Campaign type tailoring 1-tap starter chips (`give` vs `back`); defaults safely to `"give"`. */
+  campaignType?: CampaignType
 }) {
   const editable = canEditFaqs(status)
   const ordered = faqs ? sortFaqs(faqs) : []
@@ -101,7 +105,7 @@ export function FaqSection({
                       className="mt-3 max-w-160 space-y-6"
                     >
                       <div key={`${faq.id}:${faq.updated_at}`} className="space-y-6">
-                        <FaqFields prefix={`faq_${faq.id}`} faq={faq} />
+                        <FaqFields prefix={`faq_${faq.id}`} faq={faq} campaignType={campaignType} />
                       </div>
                       <SubmitButton className={buttonClass({ variant: "secondary" })}>
                         Lưu câu hỏi<span className="sr-only">: {faq.question}</span>
@@ -131,7 +135,7 @@ export function FaqSection({
             resetOnSuccess
             className="mt-2 mb-4 max-w-160 space-y-6"
           >
-            <FaqFields prefix="new_faq" faq={null} />
+            <FaqFields prefix="new_faq" faq={null} campaignType={campaignType} />
             <SubmitButton className={buttonClass({ variant: "secondary" })}>Thêm câu hỏi</SubmitButton>
           </ActionForm>
         </details>
@@ -144,7 +148,15 @@ export function FaqSection({
   )
 }
 
-function FaqFields({ prefix, faq }: { prefix: string; faq: CampaignFaq | null }) {
+function FaqFields({
+  prefix,
+  faq,
+  campaignType,
+}: {
+  prefix: string
+  faq: CampaignFaq | null
+  campaignType: CampaignType
+}) {
   return (
     <>
       <div>
@@ -184,6 +196,7 @@ function FaqFields({ prefix, faq }: { prefix: string; faq: CampaignFaq | null })
           Tối đa {FAQ_ANSWER_MAX.toLocaleString("vi-VN")} ký tự. Xuống dòng được giữ nguyên; không hỗ trợ HTML.
         </p>
       </div>
+      <FaqQuickAssist prefix={prefix} campaignType={campaignType} showTemplates={faq === null} />
     </>
   )
 }
