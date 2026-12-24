@@ -1,4 +1,5 @@
 import { ActionForm, SubmitButton } from "@/components/forms"
+import { PublicPiiGuardedTextarea } from "@/components/PublicPiiGuardedTextarea"
 import { buttonClass } from "@/components/ui/Button"
 import { Field } from "@/components/ui/Field"
 import { InfoTip } from "@/components/ui/InfoTip"
@@ -96,8 +97,10 @@ export function MonthlyForm({
         infoId={messageInfoId}
         infoLabel="Giải thích hiển thị lời nhắn ủng hộ hằng tháng"
       >
-        <textarea
+        <PublicPiiGuardedTextarea
           id={messageId}
+          warningId={`${messageId}-pii-warning`}
+          surfaceLabel="lời nhắn công khai"
           name="message"
           rows={3}
           maxLength={500}
