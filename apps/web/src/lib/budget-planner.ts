@@ -1,3 +1,5 @@
+import { buildCsv, csvFilenameSlug, type CsvCell } from "./csv"
+
 /**
  * Pure browser-local transparent campaign budget & milestone planner engine
  * (`/du-toan`, DOS/Give#551).
@@ -1173,6 +1175,145 @@ export function buildMarkdownBudgetSummary(
   )
 
   return lines.join("\n")
+}
+
+function sanitizeCsvFreeText(value: unknown, maxLength = 300): string {
+  if (typeof value !== "string") return ""
+  const cleaned = value.replace(/\u0000/g, "")
+  return cleaned.length > maxLength ? cleaned.slice(0, maxLength) : cleaned
+}
+
+/**
+ * Builds a clean ASCII `.csv` filename slug for a budget plan export.
+ */
+export function buildBudgetCsvFilename(draft: Pick<BudgetPlanDraft, "campaignTitle" | "presetId">): string {
+  const base = sanitizeBudgetText(draft.campaignTitle, 80) || draft.presetId || "du-toan"
+  return `give-du-toan-${csvFilenameSlug(base, "du-toan")}.csv`
+}
+
+/**
+ * Generates a UTF-8 BOM, RFC-4180, spreadsheet formula-injection-safe CSV export
+ * of the campaign budget items, category subtotals, and disbursement milestones
+ * using exact `BigInt` integer VND arithmetic (100% browser-local).
+ */
+export function buildBudgetCsv(
+  draft: BudgetPlanDraft,
+  evaluation: BudgetPlanEvaluation = evaluateBudgetPlan(draft)
+): string {
+  const rawTitle = sanitizeCsvFreeText(draft.campaignTitle, 160)
+  const title = rawTitle.trim() ? rawTitle : "[Tên chiến dịch chưa nhập]"
+  const typeLabel = draft.campaignType === "creative" ? "Dự án sáng tạo (Back)" : "Chiến dịch thiện nguyện"
+  const directShareBps = computeShareBps(evaluation.directProgramTotalVnd, evaluation.grandTotalVnd)
+  const totalShareLabel = evaluation.grandTotalVnd > 0n ? "100%" : "0%"
+
+  const rows: CsvCell[][] = [
+    ["DỰ TOÁN MINH BẠCH & LỘ TRÌNH GIẢI NGÂN (GIVE.VN)"],
+    ["Tên chiến dịch", title],
+    ["Phân loại", typeLabel],
+    ["Trạng thái cân đối", evaluation.statusLabel],
+    ["Tổng dự toán (VND)", evaluation.grandTotalVnd.toString(), totalShareLabel],
+    ["Chi trực tiếp & triển khai (VND)", evaluation.directProgramTotalVnd.toString(), formatBpsPercent(directShareBps)],
+    [
+      "Dự phòng phát sinh (VND)",
+      evaluation.contingencyTotalVnd.toString(),
+      formatBpsPercent(evaluation.contingencyBps),
+    ],
+    [],
+    ["I. CHI TIẾT HẠNG MỤC DỰ TOÁN"],
+    ["STT", "Nhóm chi", "Tên hạng mục", "Số lượng", "Đơn giá (VND)", "Thành tiền (VND)", "Tỷ trọng", "Ghi chú"],
+  ]
+
+  if (evaluation.items.length === 0) {
+    rows.push(["", "", "Chưa có hạng mục nào", 0, "0", "0", "0%", ""])
+  } else {
+    evaluation.items.forEach((entry, idx) => {
+      const cat = getBudgetCategoryMeta(entry.item.category).label
+      const rawLabel = sanitizeCsvFreeText(entry.item.label, 160)
+      const label = rawLabel.trim() ? rawLabel : `Hạng mục #${idx + 1}`
+      const notes = sanitizeCsvFreeText(entry.item.notes, 300)
+      const qty = clampQuantity(entry.item.quantity)
+      rows.push([
+        idx + 1,
+        cat,
+        label,
+        qty,
+        entry.unitCostVnd.toString(),
+        entry.lineTotalVnd.toString(),
+        formatBpsPercent(entry.shareBps),
+        notes,
+      ])
+    })
+  }
+
+  rows.push(["", "", "TỔNG CỘNG DỰ TOÁN", "", "", evaluation.grandTotalVnd.toString(), totalShareLabel, ""])
+
+  rows.push([], ["II. TỔNG HỢP THEO NHÓM CHI"], ["Nhóm chi", "Số hạng mục", "Tổng tiền (VND)", "Tỷ trọng"])
+
+  for (const cat of evaluation.categoryTotals) {
+    rows.push([cat.category.label, cat.itemCount, cat.totalVnd.toString(), formatBpsPercent(cat.shareBps)])
+  }
+  rows.push(["TỔNG CỘNG", evaluation.items.length, evaluation.grandTotalVnd.toString(), totalShareLabel])
+
+  rows.push(
+    [],
+    ["III. LỘ TRÌNH GIẢI NGÂN & CHỨNG TỪ ĐỐI CHIẾU"],
+    [
+      "Đợt",
+      "Mục tiêu giải ngân",
+      "Cách phân bổ",
+      "Giá trị phân bổ",
+      "Số tiền giải ngân (VND)",
+      "Tỷ trọng",
+      "Thời gian dự kiến",
+      "Chứng từ công khai",
+    ]
+  )
+
+  if (evaluation.milestones.length === 0) {
+    rows.push(["", "Chưa thiết lập đợt giải ngân", "", "", "0", "0%", "", ""])
+  } else {
+    evaluation.milestones.forEach((entry, idx) => {
+      const rawMilestoneTitle = sanitizeCsvFreeText(entry.milestone.title, 160)
+      const mTitle = rawMilestoneTitle.trim() ? rawMilestoneTitle : `Đợt ${idx + 1}`
+      const isPercent = entry.milestone.allocationMode === "percent"
+      const modeLabel = isPercent ? "Theo tỷ lệ (%)" : "Số tiền cố định (VND)"
+      const allocationValue = isPercent
+        ? `${clampPercent(entry.milestone.percent)}%`
+        : parseVndBigInt(entry.milestone.amountVnd).toString()
+      const rawPhase = sanitizeCsvFreeText(entry.milestone.plannedPhase, 120)
+      const phase = rawPhase.trim() ? rawPhase : "Chưa ấn định"
+      const proof = getProofTypeMeta(entry.milestone.proofType).label
+      rows.push([
+        idx + 1,
+        mTitle,
+        modeLabel,
+        allocationValue,
+        entry.resolvedAmountVnd.toString(),
+        formatBpsPercent(entry.shareBps),
+        phase,
+        proof,
+      ])
+    })
+  }
+
+  rows.push([
+    "",
+    "TỔNG PHÂN BỔ GIẢI NGÂN",
+    "",
+    "",
+    evaluation.allocatedTotalVnd.toString(),
+    formatBpsPercent(evaluation.allocatedBps),
+    "",
+    "",
+  ])
+
+  if (evaluation.unallocatedVnd < 0n) {
+    rows.push(["", "CHÊNH LỆCH VƯỢT DỰ TOÁN", "", "", (-evaluation.unallocatedVnd).toString(), "", "", ""])
+  } else {
+    rows.push(["", "CÒN LẠI CHƯA PHÂN BỔ", "", "", evaluation.unallocatedVnd.toString(), "", "", ""])
+  }
+
+  return buildCsv(rows, { bom: true, newline: "\r\n" })
 }
 
 const VALID_PRESET_IDS = new Set<string>(BUDGET_PLANNER_PRESETS.map((p) => p.id))

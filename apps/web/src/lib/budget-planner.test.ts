@@ -7,6 +7,8 @@ import {
   BUDGET_PLANNER_FAQS,
   BUDGET_PLANNER_PRESETS,
   type BudgetPlanDraft,
+  buildBudgetCsv,
+  buildBudgetCsvFilename,
   buildMarkdownBudgetSummary,
   buildPlainTextBudgetSummary,
   clampPercent,
@@ -466,10 +468,152 @@ describe("budget-planner engine (DOS/Give#551)", () => {
       ...highContingencyOverEval.diagnostics.flatMap((d) => [d.title, d.message]),
       buildPlainTextBudgetSummary(sampleDraft),
       buildMarkdownBudgetSummary(sampleDraft),
+      buildBudgetCsv(sampleDraft),
     ]
 
     for (const entry of userFacingStrings) {
       expect(entry).not.toMatch(FORBIDDEN_JARGON_REGEX)
     }
+  })
+
+  it("builds UTF-8 BOM RFC-4180 formula-safe CSV with Vietnamese diacritics, BigInt totals, and milestone subtotals (DOS/Give#1203)", () => {
+    const presetDraft = createDraftFromPreset("scholarship")
+    const csv = buildBudgetCsv(presetDraft)
+
+    // Starts with UTF-8 BOM for Windows/macOS Excel Vietnamese diacritics
+    expect(csv.startsWith("\uFEFF")).toBe(true)
+    expect(csv).toContain("\r\n")
+    expect(csv).toContain("Học bổng Tiếp sức đến trường vùng cao 2026")
+    expect(csv).toContain("Hỗ trợ trực tiếp / Hiện vật")
+    expect(csv).toContain("Hóa đơn GTGT / Hóa đơn đỏ")
+    // Exact integer BigInt VND amounts & totals
+    expect(csv).toContain("Tổng dự toán (VND),150000000,100%")
+    expect(csv).toContain("TỔNG CỘNG DỰ TOÁN,,,150000000,100%,")
+    expect(csv).toContain("TỔNG PHÂN BỔ GIẢI NGÂN,,,150000000,100%,,")
+    expect(csv).toContain("CÒN LẠI CHƯA PHÂN BỔ,,,0,,,")
+
+    // Filename slug is clean ASCII kebab-case
+    expect(buildBudgetCsvFilename(presetDraft)).toBe("give-du-toan-hoc-bong-tiep-suc-den-truong-vung-cao-2026.csv")
+    expect(buildBudgetCsvFilename({ campaignTitle: "   ", presetId: "clean_water" })).toBe(
+      "give-du-toan-clean-water.csv"
+    )
+  })
+
+  it("neutralizes spreadsheet formula-injection payloads and RFC-4180 quotes commas, double-quotes, and newlines in CSV export", () => {
+    const adversarialDraft: BudgetPlanDraft = {
+      presetId: "scholarship",
+      campaignTitle: '=CMD("calc"), "dự án"\nDòng 2',
+      campaignType: "charity",
+      items: [
+        {
+          id: "inj-1",
+          category: "direct_aid",
+          label: "+1+1",
+          quantity: 1,
+          unitCostVnd: "1000000",
+          notes: "-2+3",
+        },
+        {
+          id: "inj-2",
+          category: "logistics",
+          label: "@SUM(A1:A10)",
+          quantity: 2,
+          unitCostVnd: "500000",
+          notes: '\t=HYPERLINK("https://evil.example")',
+        },
+        {
+          id: "inj-3",
+          category: "verification",
+          label: 'Kiểm định "chuẩn", mẫu 1\r\nGhi chú dòng 2',
+          quantity: 1,
+          unitCostVnd: "500000",
+          notes: "\r=1+1",
+        },
+      ],
+      milestones: [
+        {
+          id: "inj-m1",
+          title: '  =IMPORTXML("https://evil.example","//a")',
+          allocationMode: "amount",
+          percent: 0,
+          amountVnd: "3000000",
+          plannedPhase: "\u200b+2+2",
+          proofType: "red_invoice",
+        },
+      ],
+    }
+
+    const csv = buildBudgetCsv(adversarialDraft)
+    expect(csv.startsWith("\uFEFF")).toBe(true)
+
+    // RFC-4180 doubled quotes + quoted commas/newlines + leading single-quote neutralization
+    expect(csv).toContain('"\'=CMD(""calc""), ""dự án""\nDòng 2"')
+    expect(csv).toContain(",'+1+1,")
+    expect(csv).toContain(",'-2+3\r\n")
+    expect(csv).toContain(",'@SUM(A1:A10),")
+    expect(csv).toContain('"\'\t=HYPERLINK(""https://evil.example"")"\r\n')
+    expect(csv).toContain('"Kiểm định ""chuẩn"", mẫu 1\r\nGhi chú dòng 2"')
+    expect(csv).toContain('"\'\r=1+1"\r\n')
+    expect(csv).toContain('"\'  =IMPORTXML(""https://evil.example"",""//a"")"')
+    expect(csv).toContain(",'\u200b+2+2,")
+
+    // Over-allocated delta (3,000,000 allocated vs 2,500,000 total = 500,000 over) emitted as positive integer VND
+    expect(csv).toContain("Tổng dự toán (VND),2500000,100%")
+    expect(csv).toContain("TỔNG PHÂN BỔ GIẢI NGÂN,,,3000000,120%,,")
+    expect(csv).toContain("CHÊNH LỆCH VƯỢT DỰ TOÁN,,,500000,,,")
+  })
+
+  it("preserves exact BigInt precision beyond Number.MAX_SAFE_INTEGER and handles empty drafts in buildBudgetCsv", () => {
+    const hugeDraft: BudgetPlanDraft = {
+      presetId: "clean_water",
+      campaignTitle: "Cầu dân sinh liên tỉnh",
+      campaignType: "charity",
+      items: [
+        {
+          id: "big-1",
+          category: "construction",
+          label: "Cầu bê tông",
+          quantity: 1000,
+          unitCostVnd: "12345678901234",
+          notes: "",
+        },
+        {
+          id: "big-2",
+          category: "direct_aid",
+          label: "Phụ kiện",
+          quantity: 1,
+          unitCostVnd: "1",
+          notes: "",
+        },
+      ],
+      milestones: [
+        {
+          id: "big-m1",
+          title: "Đợt 1",
+          allocationMode: "percent",
+          percent: 100,
+          amountVnd: "0",
+          plannedPhase: "Q1",
+          proofType: "acceptance_report",
+        },
+      ],
+    }
+
+    const hugeCsv = buildBudgetCsv(hugeDraft)
+    expect(hugeCsv).toContain("12345678901234001")
+    expect(hugeCsv).toContain("Tổng dự toán (VND),12345678901234001,100%")
+    expect(hugeCsv).toContain("TỔNG PHÂN BỔ GIẢI NGÂN,,,12345678901234001,100%,,")
+
+    const emptyCsv = buildBudgetCsv({
+      presetId: "scholarship",
+      campaignTitle: "",
+      campaignType: "charity",
+      items: [],
+      milestones: [],
+    })
+    expect(emptyCsv.startsWith("\uFEFF")).toBe(true)
+    expect(emptyCsv).toContain("Chưa có hạng mục nào")
+    expect(emptyCsv).toContain("Chưa thiết lập đợt giải ngân")
+    expect(emptyCsv).toContain("Tổng dự toán (VND),0,0%")
   })
 })

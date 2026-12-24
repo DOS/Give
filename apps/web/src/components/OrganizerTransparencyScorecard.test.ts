@@ -50,6 +50,17 @@ describe("OrganizerTransparencyScorecard (DOS/Give#359)", () => {
     // Valid semantic <dl> structure: no <p> inside <dl>.
     expect(doc.querySelector("dl p")).toBeNull()
     expect(doc.querySelectorAll("dl dt")).toHaveLength(4)
+
+    // Plain-Vietnamese InfoTip explains "Tỷ lệ chi đã giải trình" (DOS/Give#1202).
+    const infoTrigger = doc.querySelector(
+      'button[data-slot="infotip-trigger"][popovertarget="scorecard-disbursements-explained-info"]'
+    )
+    expect(infoTrigger).not.toBeNull()
+    expect(infoTrigger?.getAttribute("aria-label")).toBe("Giải thích Tỷ lệ chi đã giải trình")
+    const infoPopover = doc.querySelector('#scorecard-disbursements-explained-info[role="tooltip"]')
+    expect(infoPopover).not.toBeNull()
+    expect(infoPopover?.textContent).toContain("Tỷ lệ chi đã giải trình")
+    expect(infoPopover?.textContent).toContain("chứng từ, hoá đơn hoặc ghi chú công khai trên sao kê")
   })
 
   it("renders clean dash fallback when there are zero disbursements — never misleading 0% or NaN", () => {

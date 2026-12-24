@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -9,7 +8,12 @@ import { QUICK_PROMPTS_BY_MODE } from "@/lib/dosclaw-chat/types"
 import { ALL_LINKABLE_TINGEE_BANK_BINS } from "@/lib/tingee-public-copy"
 import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 
-import PublicAssistantPage, { ASSISTANT_PAGE_FAQS, buildAssistantPageFaqs, generateMetadata } from "./page"
+import PublicAssistantPage, {
+  ASSISTANT_PAGE_FAQS,
+  buildAssistantPageFaqs,
+  generateMetadata,
+  resolveInitialAssistantRole,
+} from "./page"
 
 function stubTingeeEnv(config: { configured: boolean; enabledBanks?: string }): void {
   vi.stubEnv("TINGEE_CLIENT_ID", config.configured ? "client-test" : "")
@@ -22,8 +26,9 @@ const FORBIDDEN_JARGON_REGEX =
 
 const FORBIDDEN_VENDOR_JARGON_REGEX = /\b(?:DOS\s*Claw|NAPAS|DOSafe)\b|4\s+lớp|powered\s+by/i
 
-function renderPublicAssistantPage() {
-  const html = renderToStaticMarkup(createElement(PublicAssistantPage)).replace(/\u00a0/g, " ")
+async function renderPublicAssistantPage(params?: Record<string, string | string[] | undefined>) {
+  const element = await PublicAssistantPage(params ? { searchParams: Promise.resolve(params) } : {})
+  const html = renderToStaticMarkup(element).replace(/\u00a0/g, " ")
   const doc = new DOMParser().parseFromString(html, "text/html")
   return { html, doc }
 }
@@ -70,8 +75,8 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574, #1063)", () => {
     expect(String(fullMetadata.description ?? "")).not.toMatch(FORBIDDEN_VENDOR_JARGON_REGEX)
   })
 
-  it("renders chat-first above the fold with compact header, 1-tap role tabs, calm 1-line privacy footer + InfoTip, and DESIGN.md invariants", () => {
-    const { html, doc } = renderPublicAssistantPage()
+  it("renders chat-first above the fold with compact header, 1-tap role tabs, calm 1-line privacy footer + InfoTip, and DESIGN.md invariants", async () => {
+    const { html, doc } = await renderPublicAssistantPage()
 
     // Single H1
     const h1s = doc.querySelectorAll("h1")
@@ -176,8 +181,8 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574, #1063)", () => {
     }
   })
 
-  it("maintains unique DOM IDs and sequential heading hierarchy without skipped levels", () => {
-    const { doc } = renderPublicAssistantPage()
+  it("maintains unique DOM IDs and sequential heading hierarchy without skipped levels", async () => {
+    const { doc } = await renderPublicAssistantPage()
 
     const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
     expect(ids.length).toBeGreaterThan(0)
@@ -192,11 +197,11 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574, #1063)", () => {
     }
   })
 
-  it("aligns 90-day guidance with Decree 93 Article 8.2, documents truthful fallback, and eliminates vendor & engineering jargon (DOS/Give#838, #1063)", () => {
+  it("aligns 90-day guidance with Decree 93 Article 8.2, documents truthful fallback, and eliminates vendor & engineering jargon (DOS/Give#838, #1063)", async () => {
     stubTingeeEnv({ configured: true, enabledBanks: ALL_LINKABLE_TINGEE_BANK_BINS.join(",") })
     const metadata = generateMetadata()
     const fullFaqs = buildAssistantPageFaqs(getPublicTingeeRealtimeSummary())
-    const { doc } = renderPublicAssistantPage()
+    const { doc } = await renderPublicAssistantPage()
     const text = doc.body.textContent ?? ""
 
     expect(text).toContain("Khoản 2 Điều 8")
@@ -270,10 +275,10 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574, #1063)", () => {
     }
   })
 
-  it("gates /tro-ly copy truthfully across Safe Mode (0 banks), ACB-only (1 bank), and partial rollout (DOS/Give#886)", () => {
+  it("gates /tro-ly copy truthfully across Safe Mode (0 banks), ACB-only (1 bank), and partial rollout (DOS/Give#886)", async () => {
     // 1. Safe Mode (0 banks)
     stubTingeeEnv({ configured: false })
-    const safeRender = renderPublicAssistantPage()
+    const safeRender = await renderPublicAssistantPage()
     expect(safeRender.html).toContain("47 ngân hàng tại Việt Nam")
     expect(safeRender.html).not.toContain("15 ngân hàng")
     expect(safeRender.html).not.toContain("dưới 60 giây")
@@ -283,7 +288,7 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574, #1063)", () => {
 
     // 2. Prod default: ACB-only (1 bank)
     stubTingeeEnv({ configured: true })
-    const acbRender = renderPublicAssistantPage()
+    const acbRender = await renderPublicAssistantPage()
     expect(acbRender.html).toContain("dưới 60 giây cho ngân hàng ACB")
     expect(acbRender.html).not.toContain("15 ngân hàng")
     expect(acbRender.html).not.toContain("tài khoản định danh VA")
@@ -295,12 +300,60 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574, #1063)", () => {
 
     // 3. Partial rollout (2 banks: ACB + VPBank)
     stubTingeeEnv({ configured: true, enabledBanks: "970416,970432" })
-    const partialRender = renderPublicAssistantPage()
+    const partialRender = await renderPublicAssistantPage()
     expect(partialRender.html).toContain("dưới 60 giây cho 2 ngân hàng")
     expect(partialRender.html).not.toContain("15 ngân hàng")
     const partialInfo = partialRender.doc.querySelector("#assistant-realtime-banks-info")
     expect(partialInfo?.textContent).toContain("ACB")
     expect(partialInfo?.textContent).toContain("VPBank (cá nhân)")
     expect(partialInfo?.textContent).not.toContain("Vietcombank")
+  })
+
+  it("deep-links ?role=donor|organizer|csr against a closed allowlist and safely falls back to donor (DOS/Give#1199)", async () => {
+    // Pure allowlist helper coverage
+    expect(resolveInitialAssistantRole("donor")).toBe("donor")
+    expect(resolveInitialAssistantRole("organizer")).toBe("organizer")
+    expect(resolveInitialAssistantRole("csr")).toBe("csr")
+    expect(resolveInitialAssistantRole("  ORGANIZER  ")).toBe("organizer")
+    expect(resolveInitialAssistantRole(["csr", "donor"])).toBe("csr")
+    expect(resolveInitialAssistantRole(["invalid", "csr"])).toBe("donor")
+    expect(resolveInitialAssistantRole(undefined)).toBe("donor")
+    expect(resolveInitialAssistantRole("")).toBe("donor")
+    expect(resolveInitialAssistantRole("admin")).toBe("donor")
+    expect(resolveInitialAssistantRole("__proto__")).toBe("donor")
+    expect(resolveInitialAssistantRole("<script>alert(1)</script>")).toBe("donor")
+
+    // SSR output for ?role=donor
+    const donorRender = await renderPublicAssistantPage({ role: "donor" })
+    expect(donorRender.doc.querySelector('[data-role-tab="donor"]')?.getAttribute("aria-selected")).toBe("true")
+    expect(donorRender.doc.querySelector('[data-role-tab="organizer"]')?.getAttribute("aria-selected")).toBe("false")
+    expect(donorRender.doc.querySelector('[data-role-tab="csr"]')?.getAttribute("aria-selected")).toBe("false")
+    expect(donorRender.doc.querySelector('[role="tabpanel"]')?.getAttribute("data-active-role")).toBe("donor")
+
+    // SSR output for ?role=organizer
+    const organizerRender = await renderPublicAssistantPage({ role: "organizer" })
+    expect(organizerRender.doc.querySelector('[data-role-tab="organizer"]')?.getAttribute("aria-selected")).toBe("true")
+    expect(organizerRender.doc.querySelector('[data-role-tab="donor"]')?.getAttribute("aria-selected")).toBe("false")
+    expect(organizerRender.doc.querySelector('[data-role-tab="csr"]')?.getAttribute("aria-selected")).toBe("false")
+    expect(organizerRender.doc.querySelector('[role="tabpanel"]')?.getAttribute("data-active-role")).toBe("organizer")
+    expect(organizerRender.html).toContain("Cần chuẩn bị gì khi mở chiến dịch?")
+
+    // SSR output for ?role=csr
+    const csrRender = await renderPublicAssistantPage({ role: "csr" })
+    expect(csrRender.doc.querySelector('[data-role-tab="csr"]')?.getAttribute("aria-selected")).toBe("true")
+    expect(csrRender.doc.querySelector('[data-role-tab="donor"]')?.getAttribute("aria-selected")).toBe("false")
+    expect(csrRender.doc.querySelector('[data-role-tab="organizer"]')?.getAttribute("aria-selected")).toBe("false")
+    expect(csrRender.doc.querySelector('[role="tabpanel"]')?.getAttribute("data-active-role")).toBe("csr")
+    expect(csrRender.html).toContain("Tài trợ đối ứng 1:1 hoạt động ra sao?")
+
+    // SSR output for missing ?role=
+    const missingRender = await renderPublicAssistantPage()
+    expect(missingRender.doc.querySelector('[data-role-tab="donor"]')?.getAttribute("aria-selected")).toBe("true")
+    expect(missingRender.doc.querySelector('[role="tabpanel"]')?.getAttribute("data-active-role")).toBe("donor")
+
+    // SSR output for invalid ?role=
+    const invalidRender = await renderPublicAssistantPage({ role: "admin" })
+    expect(invalidRender.doc.querySelector('[data-role-tab="donor"]')?.getAttribute("aria-selected")).toBe("true")
+    expect(invalidRender.doc.querySelector('[role="tabpanel"]')?.getAttribute("data-active-role")).toBe("donor")
   })
 })
