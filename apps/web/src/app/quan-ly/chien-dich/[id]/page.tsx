@@ -136,6 +136,7 @@ import { campaignPrelaunchPublic, PrelaunchSection, showPrelaunchSection } from 
 import { getCampaignFollowerCount } from "@/lib/follows"
 import { FulfillmentLink, RewardTiersSection } from "./RewardTiersSection"
 import { TeamTab } from "./TeamTab"
+import { UpdateQuickAssist } from "./UpdateQuickAssist"
 
 import {
   addMilestone,
@@ -1593,6 +1594,7 @@ export default async function EditCampaignPage({
                   <UpdateFields
                     prefix="update"
                     update={null}
+                    campaignType={campaign.type}
                     bodyHint={
                       canPublish
                         ? "Hỗ trợ Markdown (tiêu đề, danh sách, liên kết). Bản nháp chỉ mình bạn thấy và có thể sửa hoặc xóa bất cứ lúc nào. Cập nhật đã đăng công khai không thể sửa hay xóa."
@@ -1688,7 +1690,11 @@ export default async function EditCampaignPage({
                                 action={updateDraftUpdate.bind(null, campaign.id, update.id)}
                                 className="mt-3 max-w-160 space-y-6"
                               >
-                                <UpdateFields prefix={`update_${update.id}`} update={update} />
+                                <UpdateFields
+                                  prefix={`update_${update.id}`}
+                                  update={update}
+                                  campaignType={campaign.type}
+                                />
                                 <SubmitButton
                                   name="intent"
                                   value="draft"
@@ -2272,10 +2278,12 @@ function MilestoneFields({ prefix, milestone }: { prefix: string; milestone: Mil
 function UpdateFields({
   prefix,
   update,
+  campaignType,
   bodyHint,
 }: {
   prefix: string
   update: CampaignUpdate | null
+  campaignType: CampaignType
   bodyHint?: string
 }) {
   const resolvedHint = bodyHint ?? "Hỗ trợ Markdown (tiêu đề, danh sách, liên kết)."
@@ -2341,6 +2349,13 @@ function UpdateFields({
         maxLength={50000}
         hintId={bodyHintId}
         hint={resolvedHint}
+      />
+      <UpdateQuickAssist
+        prefix={prefix}
+        campaignType={campaignType}
+        showTemplates={update === null}
+        initialTitle={update?.title ?? ""}
+        initialBody={update?.body ?? ""}
       />
     </div>
   )
