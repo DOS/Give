@@ -1,5 +1,6 @@
 import Link from "next/link"
 
+import { CopyButton } from "@/components/CopyButton"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
@@ -41,7 +42,8 @@ const COUNT = new Intl.NumberFormat("vi-VN")
  * - Out-of-range pagination (`pageSlice.isOutOfRange`) renders a friendly
  *   recovery `EmptyState` and hides `<nav aria-label="Phân trang cam kết">`.
  * - Public campaign and statement links render ONLY when `campaignHref` /
- *   `statementHref` are present (gated on `isPublicStatus` + `SLUG_PATTERN`).
+ *   `statementHref` / `statementVerifyHref` are present (gated on `isPublicStatus`
+ *   + `SLUG_PATTERN`; `?q=` verify deep-links only on confirmed `paid` pledges).
  * - VietQR CTAs render ONLY when `canPayNow` is true (never when payment
  *   requests are stopped or the payment window is closed).
  */
@@ -390,13 +392,20 @@ function BackerPledgeRowCard({ item }: { item: BackerPledgeItem }) {
           )}
         </div>
 
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted tabular-nums">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted tabular-nums">
           <RefCode>{pledge.reference_code}</RefCode>
+          {pledge.reference_code.trim().length > 0 && (
+            <CopyButton
+              value={pledge.reference_code}
+              name={`mã cam kết ${pledge.reference_code}`}
+              className="min-h-11 px-3 text-sm"
+            />
+          )}
           <span>· Tạo lúc {formatDateTime(pledge.created_at)}</span>
           {pledge.status === "paid" && pledge.fulfillment_updated_at && (
             <span>· Cập nhật giao quà {formatDateTime(pledge.fulfillment_updated_at)}</span>
           )}
-        </p>
+        </div>
 
         {pledge.status === "paid" && pledge.fulfillment_note && (
           <p className="rounded-md bg-surface px-3 py-2 text-sm break-words whitespace-pre-line text-fg">
@@ -424,10 +433,16 @@ function BackerPledgeRowCard({ item }: { item: BackerPledgeItem }) {
           {pledge.status === "paid" ? "Biên nhận & chi tiết" : "Chi tiết cam kết"}
         </ButtonLink>
 
-        {item.statementHref && (
-          <Link href={item.statementHref} className="inline-flex min-h-11 items-center text-sm link">
-            Sao kê công khai
+        {item.statementVerifyHref ? (
+          <Link href={item.statementVerifyHref} className="inline-flex min-h-11 items-center text-sm link">
+            Đối chiếu sao kê
           </Link>
+        ) : (
+          item.statementHref && (
+            <Link href={item.statementHref} className="inline-flex min-h-11 items-center text-sm link">
+              Sao kê công khai
+            </Link>
+          )
         )}
       </div>
     </li>

@@ -154,15 +154,74 @@ describe("backer-pledges-hub (DOS/Give#453)", () => {
     expect(hasActiveBackerPledgesFilters({ status: "all", fulfillment: "all", survey: "pending" })).toBe(true)
   })
 
-  it("gates public campaign & statement URLs strictly on isPublicStatus + SLUG_PATTERN", () => {
+  it("gates public campaign & statement URLs strictly on isPublicStatus + SLUG_PATTERN and supports ?q= reference deep-links", () => {
     expect(publicPledgeCampaignHref({ slug: "boardgame-viet", status: "succeeded" })).toBe("/chien-dich/boardgame-viet")
     expect(publicPledgeStatementLink({ slug: "boardgame-viet", status: "live" }, "https://give.vn")).toBe(
       "https://give.vn/chien-dich/boardgame-viet/sao-ke"
     )
+    expect(publicPledgeStatementLink({ slug: "boardgame-viet", status: "succeeded" }, undefined, "GVPLG0001")).toBe(
+      "/chien-dich/boardgame-viet/sao-ke?q=GVPLG0001"
+    )
+    expect(
+      publicPledgeStatementLink({ slug: "boardgame-viet", status: "succeeded" }, "https://give.vn", "  GV+01/2  ")
+    ).toBe("https://give.vn/chien-dich/boardgame-viet/sao-ke?q=GV%2B01%2F2")
+    expect(publicPledgeStatementLink({ slug: "boardgame-viet", status: "succeeded" }, undefined, "   ")).toBe(
+      "/chien-dich/boardgame-viet/sao-ke"
+    )
     expect(publicPledgeCampaignHref({ slug: "tam-dung", status: "suspended" })).toBeNull()
     expect(publicPledgeStatementLink({ slug: "tam-dung", status: "draft" })).toBeNull()
+    expect(publicPledgeStatementLink({ slug: "tam-dung", status: "suspended" }, undefined, "GVPLG0001")).toBeNull()
     expect(publicPledgeCampaignHref({ slug: "../escape", status: "live" })).toBeNull()
+    expect(publicPledgeStatementLink({ slug: "../escape", status: "live" }, undefined, "GVPLG0001")).toBeNull()
     expect(publicPledgeCampaignHref(null)).toBeNull()
+  })
+
+  it("populates statementVerifyHref strictly for confirmed paid pledges on public campaigns with non-empty reference_code (DOS/Give#1240)", () => {
+    const items = buildBackerPledgeItems({
+      pledges: [
+        makePledge({ id: "paid-public", status: "paid", reference_code: "GVPAID001" }),
+        makePledge({ id: "paid-empty-ref", status: "paid", reference_code: "   " }),
+        makePledge({
+          id: "paid-suspended",
+          campaign_id: CAMP_SUSP,
+          status: "paid",
+          reference_code: "GVSUSP001",
+          campaign: {
+            slug: "tam-dung",
+            title: "Dự án tạm dừng",
+            status: "suspended",
+            type: "back",
+            asset: "VND",
+            ends_at: null,
+            payments_stopped_at: null,
+          },
+        }),
+        makePledge({ id: "pledged-public", status: "pledged", reference_code: "GVPLG0002" }),
+        makePledge({ id: "due-public", status: "payment_due", reference_code: "GVDUE0003" }),
+        makePledge({ id: "partial-public", status: "partially_paid", reference_code: "GVPRT0004" }),
+        makePledge({ id: "refund-public", status: "refund_due", reference_code: "GVRFD0005" }),
+        makePledge({ id: "cancelled-public", status: "cancelled", reference_code: "GVCNC0006" }),
+      ],
+      tiersById: new Map(),
+      openSurveysByCampaignId: new Map(),
+      respondedContributionIds: new Set(),
+      now: NOW,
+    })
+
+    const byId = new Map(items.map((item) => [item.pledge.id, item]))
+    expect(byId.get("paid-public")?.statementHref).toBe("/chien-dich/boardgame-viet/sao-ke")
+    expect(byId.get("paid-public")?.statementVerifyHref).toBe("/chien-dich/boardgame-viet/sao-ke?q=GVPAID001")
+
+    expect(byId.get("paid-empty-ref")?.statementHref).toBe("/chien-dich/boardgame-viet/sao-ke")
+    expect(byId.get("paid-empty-ref")?.statementVerifyHref).toBeNull()
+
+    expect(byId.get("paid-suspended")?.statementHref).toBeNull()
+    expect(byId.get("paid-suspended")?.statementVerifyHref).toBeNull()
+
+    for (const unpaidId of ["pledged-public", "due-public", "partial-public", "refund-public", "cancelled-public"]) {
+      expect(byId.get(unpaidId)?.statementHref).toBe("/chien-dich/boardgame-viet/sao-ke")
+      expect(byId.get(unpaidId)?.statementVerifyHref).toBeNull()
+    }
   })
 
   it("computes honest VND math strictly from paid VND rows and discloses non-VND paid rows", () => {
@@ -482,6 +541,7 @@ describe("backer-pledges-hub (DOS/Give#453)", () => {
     expect(lines[1]).toContain(",500000,500000,VND,Đã thanh toán,")
     expect(lines[1]).toContain("https://give.vn/chien-dich/boardgame-viet")
     expect(lines[1]).toContain("https://give.vn/chien-dich/boardgame-viet/sao-ke")
+    expect(lines[1]).not.toContain("?q=")
     expect(lines[2]).toContain(",300000,0,VND,Chờ thanh toán,")
     expect(lines[2]).not.toContain("/chien-dich/tam-dung")
   })
