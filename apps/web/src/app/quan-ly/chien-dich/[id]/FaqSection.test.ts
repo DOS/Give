@@ -73,4 +73,43 @@ describe("FaqSection (DOS/Give#316)", () => {
     )
     expect(errHtml).toContain("Không tải được danh sách câu hỏi thường gặp.")
   })
+
+  it("mounts FaqQuickAssist with give starter chips by default, back chips when campaignType='back', and PII InfoTip on both new and edit forms (DOS/Give#1227)", () => {
+    const defaultHtml = renderToStaticMarkup(
+      createElement(FaqSection, { campaignId: CAMPAIGN, status: "draft", faqs: [makeFaq(0)] })
+    )
+    expect(defaultHtml).toContain('data-faq-quick-assist="true"')
+    expect(defaultHtml).toContain('data-faq-prefix="new_faq"')
+    expect(defaultHtml).toContain(`data-faq-prefix="faq_${makeFaq(0).id}"`)
+    expect(defaultHtml).toContain('data-faq-campaign-type="give"')
+    expect(defaultHtml).toContain("Tiền ủng hộ đi về đâu?")
+    expect(defaultHtml).toContain("Xem sao kê công khai ở đâu?")
+    expect(defaultHtml).toContain("Quên ghi mã GV… thì sao?")
+    expect(defaultHtml).toContain("Khi nào giải ngân &amp; xem hóa đơn?")
+    expect(defaultHtml).toContain('data-slot="infotip"')
+
+    const backHtml = renderToStaticMarkup(
+      createElement(FaqSection, {
+        campaignId: CAMPAIGN,
+        status: "live",
+        faqs: [],
+        campaignType: "back",
+      })
+    )
+    expect(backHtml).toContain('data-faq-campaign-type="back"')
+    expect(backHtml).toContain("Nếu không đủ 100% mục tiêu?")
+    expect(backHtml).toContain("Khi nào giao phần quà?")
+    expect(backHtml).toContain("Xem sao kê dự án ở đâu?")
+    expect(backHtml).toContain("Quên ghi mã GV… khi thanh toán?")
+
+    const readOnlyHtml = renderToStaticMarkup(
+      createElement(FaqSection, {
+        campaignId: CAMPAIGN,
+        status: "in_review",
+        faqs: [makeFaq(0)],
+        campaignType: "back",
+      })
+    )
+    expect(readOnlyHtml).not.toContain('data-faq-quick-assist="true"')
+  })
 })
