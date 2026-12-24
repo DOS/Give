@@ -144,8 +144,8 @@ describe("BankStatementExportGuide UI (DOS/Give#1192)", () => {
 
   it("uses semantic design tokens exclusively with zero raw Tailwind palette classes or pills", () => {
     const here = dirname(fileURLToPath(import.meta.url))
-    const source = readFileSync(join(here, "BankStatementExportGuide.tsx"), "utf8")
-    expect(source).not.toMatch(RAW_PALETTE_CLASS)
-    expect(source).not.toContain("rounded-full")
+    const sharedSource = readFileSync(join(here, "../../../components/statement/BankStatementExportGuide.tsx"), "utf8")
+    expect(sharedSource).not.toMatch(RAW_PALETTE_CLASS)
+    expect(sharedSource).not.toContain("rounded-full")
   })
 })

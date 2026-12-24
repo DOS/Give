@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 
+import { BankStatementExportGuide } from "@/components/statement/BankStatementExportGuide"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/Accordion"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
@@ -125,6 +126,14 @@ export default function StatementCheckerPage() {
         <div className="mt-6 print:mt-0">
           <StatementCheckerClient origin={origin} />
         </div>
+
+        {/* Collapsible 3-step export guide for 9 major Vietnamese mobile banking apps (DOS/Give#1215) */}
+        <BankStatementExportGuide
+          as="aside"
+          defaultOpen={false}
+          showTryCheckerLink={false}
+          className="mt-6 print:hidden"
+        />
 
         {/* Contextual cross-link for visitors with screenshots instead of CSV/XLSX/PDF statements (DOS/Give#617) */}
         <aside
