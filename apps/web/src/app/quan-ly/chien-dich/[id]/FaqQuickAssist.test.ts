@@ -107,10 +107,12 @@ describe("detectFaqTextPiiKinds & detectFaqPii (Decree 13 browser-local guard)",
     expect(detectFaqTextPiiKinds("020 203 045 678")).toEqual(["cccd"])
   })
 
-  it("flags bank account numbers (standalone, labeled, grouped, trailing punctuation)", () => {
+  it("flags bank account numbers (standalone, labeled, grouped, trailing punctuation, and bare bank-prefixed currency)", () => {
     expect(detectFaqTextPiiKinds("Chuyển STK 19034567890123")).toEqual(["bank_account"])
     expect(detectFaqTextPiiKinds("Tài khoản 19034567890123.")).toEqual(["bank_account"])
     expect(detectFaqTextPiiKinds("STK 1903 4567 8901 23")).toEqual(["bank_account"])
+    expect(detectFaqTextPiiKinds("Vietcombank 1023456789 VND")).toEqual(["bank_account"])
+    expect(detectFaqTextPiiKinds("VCB: 1023456789 đ")).toEqual(["bank_account"])
   })
 
   it("flags email addresses", () => {
@@ -309,7 +311,7 @@ describe("FaqQuickAssist DOM interactions & design invariants (DOS/Give#1227)", 
   it("uses only Give semantic tokens, zero raw Tailwind palette classes, and zero network/DB/AI imports", () => {
     const src = readFileSync(resolve(__dirname, "./FaqQuickAssist.tsx"), "utf8")
     expect(src.startsWith('"use client"')).toBe(true)
-    expect(src).toContain('from "@/lib/statement-checker/privacy-masker"')
+    expect(src).toContain('from "./giai-ngan/DisbursementExplainAssist"')
     expect(src).not.toMatch(RAW_PALETTE_CLASS)
     expect(src).not.toContain("fetch(")
     expect(src).not.toContain("@/lib/supabase")

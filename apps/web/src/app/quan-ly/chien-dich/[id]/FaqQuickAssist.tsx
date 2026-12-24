@@ -7,7 +7,8 @@ import { buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { InfoTip } from "@/components/ui/InfoTip"
 import type { CampaignType } from "@/lib/campaigns"
-import { maskStatementDescription } from "@/lib/statement-checker/privacy-masker"
+
+import { detectTextPiiKinds, type DisbursementPiiKind } from "./giai-ngan/DisbursementExplainAssist"
 
 export interface FaqStarterTemplate {
   readonly id: string
@@ -88,7 +89,7 @@ const ALL_TEMPLATES: readonly FaqStarterTemplate[] = [...FAQ_STARTER_TEMPLATES.g
 const ALL_TEMPLATE_QUESTIONS = new Set<string>(ALL_TEMPLATES.map((t) => t.question))
 const ALL_TEMPLATE_ANSWERS = new Set<string>(ALL_TEMPLATES.map((t) => t.answer))
 
-export type FaqPiiKind = "phone" | "cccd" | "bank_account" | "email" | "sensitive_number"
+export type FaqPiiKind = DisbursementPiiKind
 
 export interface FaqFieldPiiMatch {
   readonly field: "question" | "answer"
@@ -104,164 +105,13 @@ const PII_KIND_LABELS: Record<FaqPiiKind, string> = {
   sensitive_number: "Thông tin định danh / tài khoản cá nhân",
 }
 
-const EMAIL_REGEX = /[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g
-const DATE_RANGE_RE =
-  /(?<![\d/.-])(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})\s*[-–]\s*(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})(?![\d/.-])/g
-const UNLABELED_VN_LANDLINE_RE =
-  /(?<![A-Za-z0-9.,/])(?<![A-Za-z0-9]-)(?:\+?84[\s.-]?|0)2\d(?:[\s.-]?\d){8}(?![A-Za-z0-9]|[\s.-]\d)/g
-const BRACKETED_VN_LANDLINE_RE = /\((?:\+?84[\s.-]?)?0?2\d{1,2}\)[\s.-]?\d(?:[\s.-]?\d){6,7}(?![A-Za-z0-9]|[\s.-]\d)/g
-const CCCD_12_MASK_RE = /\d{4}\*{4}\d{4}/g
-const LABELED_CCCD_SHORT_MASK_RE = /(?:CCCD|CMND)(?:\s*[:#.-])?\s*\d{2}\*{4}\d{3}(?!\d)/gi
-const PHONE_MASK_RE = /(?:\d{2}\*{4}\d{3}|(?<!\d)\*{4}\d{3})(?!\d)/g
-const ACCOUNT_MASK_RE = /(?<!\d)\*{4}\d{4}(?!\d)/g
-
-const PROTECTED_NON_PII_PATTERNS: readonly RegExp[] = [
-  /(?<![\p{L}0-9-])GV-DEMO-[A-Z0-9]{2,8}(?![\p{L}0-9])/giu,
-  /(?<![A-Za-z])GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{7}(?!\d)/gi,
-  /(?<![\d/.-])\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}(?![\d/.-])/g,
-  /(?<![\d/.-])\d{4}[/.-]\d{1,2}[/.-]\d{1,2}(?![\d/.-])/g,
-  /(?<![\d:])\d{1,2}:\d{2}(?::\d{2})?(?![\d:])/g,
-  /(?<![\d.,])[1-9]\d{0,2}(?:[.,]\d{3})+(?![\d.,])/g,
-]
-
-const LABELED_CCCD_EXTENDED_RE =
-  /(?:(?:số\s+)?(?:CCCD|CMND)(?:\s+số)?)(?:\s*[:#.-])?\s*(\d(?:[\s.-]?\d){8,11})(?![A-Za-z0-9]|[.,/-]\d)/giu
-const GROUPED_OR_PUNCT_CCCD_12_RE = /(?<![A-Za-z0-9.,/])(?<![A-Za-z0-9]-)0(?:[\s.-]?\d){11}(?![A-Za-z0-9]|[.,/-]\d)/g
-const LABELED_ACCOUNT_EXTENDED_RE =
-  /(?:số\s+tài\s+khoản|tài\s+khoản|STK|số\s*TK|so\s*TK|(?<!\p{L})(?:TK|ACC))(?:\s*[:#.-])?\s*(\d(?:[\s.-]?\d){7,19})(?![A-Za-z0-9]|[.,/-]\d)/giu
-const STANDALONE_ACCOUNT_PUNCT_RE = /(?<![A-Za-z0-9.,/])(?<![A-Za-z0-9]-)\d{9,16}(?![A-Za-z0-9]|[.,/-]\d)/g
-
-// Unformatted >=100M VND amounts (9–12 digits starting with 1-9, never leading 0)
-// immediately followed by a Vietnamese currency suffix.
-const UNLABELED_CURRENCY_AMOUNT_RE =
-  /(?<![\p{L}0-9.,/+])(?<![\p{L}0-9]-)([1-9]\d{8,11})[ \t]*(?:₫|(?:đồng|vn[dđ]|đ)(?![\p{L}0-9]))/giu
-const PII_LABEL_PREFIX_RE =
-  /(?:(?<!\p{L})(?:số\s{1,4}tài\s{1,4}khoản|so\s{1,4}tai\s{1,4}khoan|tài\s{1,4}khoản|tai\s{1,4}khoan|số\s{0,4}TK|so\s{0,4}TK|SOTK|STK|TK|ACC|CCCD|CMND|ĐTDĐ|DTDD|SĐT|SDT|ĐT|DT|TEL|PHONE)(?:\s{1,4}(?:số|so))?)(?:\s{0,4}[:#.\-=])?\s{0,4}(?:\d{1,6}[\s.-]{1,2}){0,4}$/iu
-const UNAMBIGUOUS_PII_LABEL_WITH_QUALIFIER_RE =
-  /(?<!\p{L})(?:số\s{1,4}tài\s{1,4}khoản|so\s{1,4}tai\s{1,4}khoan|số\s{0,4}TK|so\s{0,4}TK|SOTK|STK|CCCD|CMND)[^\d.;\n]{0,32}$/iu
-const BANK_QUALIFIED_ACCOUNT_PREFIX_RE =
-  /(?<!\p{L})(?:tài\s{1,4}khoản|tai\s{1,4}khoan|TK|ACC)(?:\s{0,4}[:#.\-=]\s{0,4}|\s{1,4})(?:(?:ngân\s{1,4}hàng|ngan\s{1,4}hang)(?:\s{1,4}(?:VCB|Vietcombank|TCB|Techcombank|BIDV|MBBank|MB|ACB|VPBank|TPBank|VietinBank|CTG|Sacombank|STB|Agribank|OCB|VIB|MSB|HDBank|SHB|ShinhanBank|Shinhan|Eximbank|SeABank|LPBank|NamABank|ABBANK|BacABank|PVcomBank|VietBank|KienlongBank|BVBank|NCB|PGBank|Co-opBank|Woori|HSBC))?|VCB|Vietcombank|TCB|Techcombank|BIDV|MBBank|MB|ACB|VPBank|TPBank|VietinBank|CTG|Sacombank|STB|Agribank|OCB|VIB|MSB|HDBank|SHB|ShinhanBank|Shinhan|Eximbank|SeABank|LPBank|NamABank|ABBANK|BacABank|PVcomBank|VietBank|KienlongBank|BVBank|NCB|PGBank|Co-opBank|Woori|HSBC)[\s,:#.\-=]{1,4}$/iu
-const LEADING_ZERO_GROUP_PREFIX_RE = /(?:^|[^\p{L}0-9/:])0\d{2,5}[\s.-]{1,2}$/u
-const VN_INTL_PHONE_PREFIX_RE = /(?:^|[^\p{L}0-9])(?:\+?84)[\s.-]{1,4}$/u
-const VN_INTL_PHONE_DIGITS_RE = /^84(?:[35789]\d{8}|2\d{9})$/
-
-function stripUnlabeledCurrencyAmounts(text: string): string {
-  const re = new RegExp(UNLABELED_CURRENCY_AMOUNT_RE.source, UNLABELED_CURRENCY_AMOUNT_RE.flags)
-  return text.replace(re, (full, digits: string, offset: number) => {
-    if (VN_INTL_PHONE_DIGITS_RE.test(digits)) {
-      return full
-    }
-    const prefix = text.slice(Math.max(0, offset - 64), offset)
-    if (
-      LEADING_ZERO_GROUP_PREFIX_RE.test(prefix) ||
-      VN_INTL_PHONE_PREFIX_RE.test(prefix) ||
-      PII_LABEL_PREFIX_RE.test(prefix) ||
-      UNAMBIGUOUS_PII_LABEL_WITH_QUALIFIER_RE.test(prefix) ||
-      BANK_QUALIFIED_ACCOUNT_PREFIX_RE.test(prefix)
-    ) {
-      return full
-    }
-    return " "
-  })
-}
-
-function countMatches(text: string, regex: RegExp): number {
-  const re = new RegExp(regex.source, regex.flags)
-  let count = 0
-  while (re.exec(text) !== null) {
-    count += 1
-  }
-  return count
-}
-
-function stripProtectedNonPii(text: string): string {
-  let cleaned = text
-  for (const pattern of PROTECTED_NON_PII_PATTERNS) {
-    cleaned = cleaned.replace(new RegExp(pattern.source, pattern.flags), " ")
-  }
-  return cleaned
-}
-
 /**
  * Pure browser-local Decree 13 PII detector for campaign FAQ text fields.
- * Reuses `maskStatementDescription` (read-only) so clean `GV…` codes, dates,
- * times, formatted or unformatted VND amounts, and already-masked tokens
- * (`****1234`) do not false-positive, while flagging VN phones, CCCD/CMND,
- * bank account numbers, and emails.
+ * Delegates to the shared `detectTextPiiKinds` helper so Disbursement, FAQ,
+ * and Public Profile bio share identical Decree 13 detection rules.
  */
 export function detectFaqTextPiiKinds(raw: string): FaqPiiKind[] {
-  const text = raw.trim()
-  if (!text) return []
-
-  const kinds = new Set<FaqPiiKind>()
-  let prepared = stripUnlabeledCurrencyAmounts(text)
-  prepared = prepared.replace(new RegExp(DATE_RANGE_RE.source, DATE_RANGE_RE.flags), " ")
-  const landlineRe = new RegExp(UNLABELED_VN_LANDLINE_RE.source, UNLABELED_VN_LANDLINE_RE.flags)
-  prepared = prepared.replace(landlineRe, () => {
-    kinds.add("phone")
-    return " "
-  })
-  const bracketedLandlineRe = new RegExp(BRACKETED_VN_LANDLINE_RE.source, BRACKETED_VN_LANDLINE_RE.flags)
-  prepared = prepared.replace(bracketedLandlineRe, () => {
-    kinds.add("phone")
-    return " "
-  })
-  const maskResult = maskStatementDescription(prepared)
-
-  if (maskResult.redactions > 0) {
-    const cccd12Delta = countMatches(maskResult.masked, CCCD_12_MASK_RE) - countMatches(prepared, CCCD_12_MASK_RE)
-    const labeledCccdShortDelta =
-      countMatches(maskResult.masked, LABELED_CCCD_SHORT_MASK_RE) - countMatches(prepared, LABELED_CCCD_SHORT_MASK_RE)
-    const rawPhoneDelta = countMatches(maskResult.masked, PHONE_MASK_RE) - countMatches(prepared, PHONE_MASK_RE)
-    const phoneDelta = Math.max(0, rawPhoneDelta - Math.max(0, labeledCccdShortDelta))
-    const accountDelta = countMatches(maskResult.masked, ACCOUNT_MASK_RE) - countMatches(prepared, ACCOUNT_MASK_RE)
-
-    if (phoneDelta > 0) kinds.add("phone")
-    if (cccd12Delta > 0 || labeledCccdShortDelta > 0) kinds.add("cccd")
-    if (accountDelta > 0) kinds.add("bank_account")
-    if (kinds.size === 0) kinds.add("sensitive_number")
-  }
-
-  let residual = stripProtectedNonPii(maskResult.masked)
-  const labeledCccdRe = new RegExp(LABELED_CCCD_EXTENDED_RE.source, LABELED_CCCD_EXTENDED_RE.flags)
-  residual = residual.replace(labeledCccdRe, (full, digitsGroup: string) => {
-    const digits = digitsGroup.replace(/\D/g, "")
-    if (digits.length >= 9 && digits.length <= 12) {
-      kinds.add("cccd")
-      return " "
-    }
-    return full
-  })
-
-  const groupedCccdRe = new RegExp(GROUPED_OR_PUNCT_CCCD_12_RE.source, GROUPED_OR_PUNCT_CCCD_12_RE.flags)
-  residual = residual.replace(groupedCccdRe, (full) => {
-    const digits = full.replace(/\D/g, "")
-    if (digits.length === 12) {
-      kinds.add("cccd")
-      return " "
-    }
-    return full
-  })
-
-  const labeledAccountRe = new RegExp(LABELED_ACCOUNT_EXTENDED_RE.source, LABELED_ACCOUNT_EXTENDED_RE.flags)
-  residual = residual.replace(labeledAccountRe, (full, digitsGroup: string) => {
-    const digits = digitsGroup.replace(/\D/g, "")
-    if (digits.length >= 8 && digits.length <= 20) {
-      kinds.add("bank_account")
-      return " "
-    }
-    return full
-  })
-
-  if (countMatches(residual, STANDALONE_ACCOUNT_PUNCT_RE) > 0) {
-    kinds.add("bank_account")
-  }
-
-  if (countMatches(text, EMAIL_REGEX) > 0) {
-    kinds.add("email")
-  }
-
-  return Array.from(kinds)
+  return detectTextPiiKinds(raw)
 }
 
 export function detectFaqPii(fields: { question: string; answer: string }): FaqFieldPiiMatch[] {
