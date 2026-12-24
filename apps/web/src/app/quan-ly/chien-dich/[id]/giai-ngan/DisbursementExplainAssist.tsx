@@ -88,6 +88,49 @@ const LABELED_ACCOUNT_EXTENDED_RE =
   /(?:số\s+tài\s+khoản|tài\s+khoản|STK|số\s*TK|so\s*TK|(?<!\p{L})(?:TK|ACC))(?:\s*[:#.-])?\s*(\d(?:[\s.-]?\d){7,19})(?![A-Za-z0-9]|[.,/-]\d)/giu
 const STANDALONE_ACCOUNT_PUNCT_RE = /(?<![A-Za-z0-9.,/])(?<![A-Za-z0-9]-)\d{9,16}(?![A-Za-z0-9]|[.,/-]\d)/g
 
+// Unformatted >=100M VND amounts (9–12 digits starting with 1-9, never leading 0,
+// capped at 12 digits so 13+ digit bank accounts like 14-digit Techcombank accounts
+// are never treated as amounts) immediately followed by a Vietnamese currency suffix
+// (word-boundary guarded so e.g. "địa chỉ" is not matched).
+const UNLABELED_CURRENCY_AMOUNT_RE =
+  /(?<![\p{L}0-9.,/+])(?<![\p{L}0-9]-)([1-9]\d{8,11})[ \t]*(?:₫|(?:đồng|vn[dđ]|đ)(?![\p{L}0-9]))/giu
+const PII_LABEL_PREFIX_RE =
+  /(?:(?<!\p{L})(?:số\s{1,4}tài\s{1,4}khoản|so\s{1,4}tai\s{1,4}khoan|tài\s{1,4}khoản|tai\s{1,4}khoan|số\s{0,4}TK|so\s{0,4}TK|SOTK|STK|TK|ACC|CCCD|CMND|ĐTDĐ|DTDD|SĐT|SDT|ĐT|DT|TEL|PHONE)(?:\s{1,4}(?:số|so))?)(?:\s{0,4}[:#.\-=])?\s{0,4}(?:\d{1,6}[\s.-]{1,2}){0,4}$/iu
+const UNAMBIGUOUS_PII_LABEL_WITH_QUALIFIER_RE =
+  /(?<!\p{L})(?:số\s{1,4}tài\s{1,4}khoản|so\s{1,4}tai\s{1,4}khoan|số\s{0,4}TK|so\s{0,4}TK|SOTK|STK|CCCD|CMND)[^\d.;\n]{0,32}$/iu
+const BANK_QUALIFIED_ACCOUNT_PREFIX_RE =
+  /(?<!\p{L})(?:tài\s{1,4}khoản|tai\s{1,4}khoan|TK|ACC)(?:\s{0,4}[:#.\-=]\s{0,4}|\s{1,4})(?:(?:ngân\s{1,4}hàng|ngan\s{1,4}hang)(?:\s{1,4}(?:VCB|Vietcombank|TCB|Techcombank|BIDV|MBBank|MB|ACB|VPBank|TPBank|VietinBank|CTG|Sacombank|STB|Agribank|OCB|VIB|MSB|HDBank|SHB|ShinhanBank|Shinhan|Eximbank|SeABank|LPBank|NamABank|ABBANK|BacABank|PVcomBank|VietBank|KienlongBank|BVBank|NCB|PGBank|Co-opBank|Woori|HSBC))?|VCB|Vietcombank|TCB|Techcombank|BIDV|MBBank|MB|ACB|VPBank|TPBank|VietinBank|CTG|Sacombank|STB|Agribank|OCB|VIB|MSB|HDBank|SHB|ShinhanBank|Shinhan|Eximbank|SeABank|LPBank|NamABank|ABBANK|BacABank|PVcomBank|VietBank|KienlongBank|BVBank|NCB|PGBank|Co-opBank|Woori|HSBC)[\s,:#.\-=]{1,4}$/iu
+const LEADING_ZERO_GROUP_PREFIX_RE = /(?:^|[^\p{L}0-9/:])0\d{2,5}[\s.-]{1,2}$/u
+const VN_INTL_PHONE_PREFIX_RE = /(?:^|[^\p{L}0-9])(?:\+?84)[\s.-]{1,4}$/u
+const VN_INTL_PHONE_DIGITS_RE = /^84(?:[35789]\d{8}|2\d{9})$/
+
+/**
+ * Strips unlabeled unformatted `>=100M` VND currency amounts (e.g. `150000000 đ`,
+ * `150000000VND`, `200000000 đồng`, `120000000₫`) so they do not trigger false-positive
+ * `bank_account` warnings, while strictly preserving leading-zero IDs/phones,
+ * international `84...` phone numbers, 13+ digit bank accounts, and any number
+ * preceded by a PII label (including bank-qualified or grouped prefixes).
+ */
+export function stripUnlabeledCurrencyAmounts(text: string): string {
+  const re = new RegExp(UNLABELED_CURRENCY_AMOUNT_RE.source, UNLABELED_CURRENCY_AMOUNT_RE.flags)
+  return text.replace(re, (full, digits: string, offset: number) => {
+    if (VN_INTL_PHONE_DIGITS_RE.test(digits)) {
+      return full
+    }
+    const prefix = text.slice(Math.max(0, offset - 64), offset)
+    if (
+      LEADING_ZERO_GROUP_PREFIX_RE.test(prefix) ||
+      VN_INTL_PHONE_PREFIX_RE.test(prefix) ||
+      PII_LABEL_PREFIX_RE.test(prefix) ||
+      UNAMBIGUOUS_PII_LABEL_WITH_QUALIFIER_RE.test(prefix) ||
+      BANK_QUALIFIED_ACCOUNT_PREFIX_RE.test(prefix)
+    ) {
+      return full
+    }
+    return " "
+  })
+}
+
 function countMatches(text: string, regex: RegExp): number {
   const re = new RegExp(regex.source, regex.flags)
   let count = 0
@@ -108,24 +151,26 @@ function stripProtectedNonPii(text: string): string {
 /**
  * Pure browser-local Decree 13 PII detector for disbursement text fields.
  * Reuses `maskStatementDescription` (read-only) so `GV...` reference codes,
- * dates, times, formatted VND amounts, and already-masked tokens (`****1234`)
- * never trigger false positives, adds email detection, and supplements with
- * detector-local checks for sentence-punctuated or grouped CCCD/account numbers.
+ * dates, times, formatted VND amounts, unlabeled unformatted `>=100M` VND
+ * currency amounts, and already-masked tokens (`****1234`) never trigger false
+ * positives, adds email detection, and supplements with detector-local checks
+ * for sentence-punctuated or grouped CCCD/account numbers.
  */
 export function detectTextPiiKinds(raw: string): DisbursementPiiKind[] {
   const text = raw.trim()
   if (!text) return []
 
   const kinds = new Set<DisbursementPiiKind>()
-  const maskResult = maskStatementDescription(text)
+  const prepared = stripUnlabeledCurrencyAmounts(text)
+  const maskResult = maskStatementDescription(prepared)
 
   if (maskResult.redactions > 0) {
-    const cccd12Delta = countMatches(maskResult.masked, CCCD_12_MASK_RE) - countMatches(text, CCCD_12_MASK_RE)
+    const cccd12Delta = countMatches(maskResult.masked, CCCD_12_MASK_RE) - countMatches(prepared, CCCD_12_MASK_RE)
     const labeledCccdShortDelta =
-      countMatches(maskResult.masked, LABELED_CCCD_SHORT_MASK_RE) - countMatches(text, LABELED_CCCD_SHORT_MASK_RE)
-    const rawPhoneDelta = countMatches(maskResult.masked, PHONE_MASK_RE) - countMatches(text, PHONE_MASK_RE)
+      countMatches(maskResult.masked, LABELED_CCCD_SHORT_MASK_RE) - countMatches(prepared, LABELED_CCCD_SHORT_MASK_RE)
+    const rawPhoneDelta = countMatches(maskResult.masked, PHONE_MASK_RE) - countMatches(prepared, PHONE_MASK_RE)
     const phoneDelta = Math.max(0, rawPhoneDelta - Math.max(0, labeledCccdShortDelta))
-    const accountDelta = countMatches(maskResult.masked, ACCOUNT_MASK_RE) - countMatches(text, ACCOUNT_MASK_RE)
+    const accountDelta = countMatches(maskResult.masked, ACCOUNT_MASK_RE) - countMatches(prepared, ACCOUNT_MASK_RE)
 
     if (phoneDelta > 0) kinds.add("phone")
     if (cccd12Delta > 0 || labeledCccdShortDelta > 0) kinds.add("cccd")
