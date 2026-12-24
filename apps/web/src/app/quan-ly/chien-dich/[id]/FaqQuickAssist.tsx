@@ -58,7 +58,7 @@ export const FAQ_STARTER_TEMPLATES: Record<CampaignType, readonly FaqStarterTemp
       label: "Nếu không đủ 100% mục tiêu?",
       question: "Nếu không đủ 100% mục tiêu?",
       answer:
-        "Tùy mô hình gọi vốn hiển thị trên trang dự án: nếu là mô hình Tất cả hoặc không gì cả và không đạt 100% mục tiêu khi hết hạn, dự án sẽ không thực hiện và ban tổ chức sẽ hoàn lại tiền cho người ủng hộ theo quy định. Nếu là mô hình Linh hoạt, dự án vẫn triển khai phần việc tương ứng với số vốn đã gọi được.",
+        "Bạn chỉ cam kết và chưa chuyển tiền trong thời gian gọi vốn. Nếu dự án không đạt đủ 100% mục tiêu khi hết hạn, mọi cam kết tự động hủy và bạn không phải chuyển tiền. Chỉ khi đạt mục tiêu, bạn mới nhận yêu cầu chuyển khoản thẳng vào tài khoản dự án.",
     },
     {
       id: "back_reward_delivery",
@@ -105,6 +105,8 @@ const PII_KIND_LABELS: Record<FaqPiiKind, string> = {
 }
 
 const EMAIL_REGEX = /[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g
+const UNLABELED_VN_LANDLINE_RE =
+  /(?<![A-Za-z0-9.,/])(?<![A-Za-z0-9]-)(?:\+?84[\s.-]?|0)2\d(?:[\s.-]?\d){8}(?![A-Za-z0-9]|[\s.-]\d)/g
 const CCCD_12_MASK_RE = /\d{4}\*{4}\d{4}/g
 const LABELED_CCCD_SHORT_MASK_RE = /(?:CCCD|CMND)(?:\s*[:#.-])?\s*\d{2}\*{4}\d{3}(?!\d)/gi
 const PHONE_MASK_RE = /(?:\d{2}\*{4}\d{3}|(?<!\d)\*{4}\d{3})(?!\d)/g
@@ -189,7 +191,12 @@ export function detectFaqTextPiiKinds(raw: string): FaqPiiKind[] {
   if (!text) return []
 
   const kinds = new Set<FaqPiiKind>()
-  const prepared = stripUnlabeledCurrencyAmounts(text)
+  let prepared = stripUnlabeledCurrencyAmounts(text)
+  const landlineRe = new RegExp(UNLABELED_VN_LANDLINE_RE.source, UNLABELED_VN_LANDLINE_RE.flags)
+  prepared = prepared.replace(landlineRe, () => {
+    kinds.add("phone")
+    return " "
+  })
   const maskResult = maskStatementDescription(prepared)
 
   if (maskResult.redactions > 0) {
@@ -413,6 +420,23 @@ export function FaqQuickAssist({ prefix, campaignType = "give", showTemplates = 
     [answerValue, applyTemplate, prefix, questionValue]
   )
 
+  const handleCancelOverwrite = useCallback(() => {
+    const cancelledId = pendingOverwrite?.id
+    setPendingOverwrite(null)
+    if (typeof document === "undefined") return
+    const chipEl = cancelledId
+      ? (document.querySelector(
+          `[data-faq-prefix="${prefix}"] [data-faq-starter-chip="${cancelledId}"]`
+        ) as HTMLButtonElement | null)
+      : null
+    if (chipEl) {
+      chipEl.focus()
+      return
+    }
+    const answerEl = document.getElementById(`${prefix}_answer`) as HTMLTextAreaElement | null
+    answerEl?.focus()
+  }, [pendingOverwrite, prefix])
+
   const piiMatches = useMemo(
     () => detectFaqPii({ question: questionValue, answer: answerValue }),
     [questionValue, answerValue]
@@ -484,14 +508,14 @@ export function FaqQuickAssist({ prefix, campaignType = "give", showTemplates = 
               type="button"
               data-faq-confirm-apply="true"
               onClick={() => applyTemplate(pendingOverwrite)}
-              className={buttonClass({ variant: "secondary", size: "sm" })}
+              className={buttonClass({ variant: "secondary", size: "sm", className: "min-h-11" })}
             >
               Thay bằng mẫu này
             </button>
             <button
               type="button"
               data-faq-confirm-cancel="true"
-              onClick={() => setPendingOverwrite(null)}
+              onClick={handleCancelOverwrite}
               className="inline-flex min-h-11 cursor-pointer items-center rounded-md px-3 text-sm font-medium text-muted transition-colors duration-150 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
             >
               Giữ nội dung đang viết

@@ -86,11 +86,14 @@ afterEach(() => {
 })
 
 describe("detectFaqTextPiiKinds & detectFaqPii (Decree 13 browser-local guard)", () => {
-  it("flags Vietnamese phones, +84 phones, and labeled landlines", () => {
+  it("flags Vietnamese phones, +84 phones, and labeled or unlabeled 02x landlines", () => {
     expect(detectFaqTextPiiKinds("Liên hệ 0912345678 để hỏi thêm")).toEqual(["phone"])
     expect(detectFaqTextPiiKinds("Zalo 0912.345.678")).toEqual(["phone"])
     expect(detectFaqTextPiiKinds("Hotline +84 912 345 678")).toEqual(["phone"])
     expect(detectFaqTextPiiKinds("SĐT: 02438123456")).toEqual(["phone"])
+    expect(detectFaqTextPiiKinds("Gọi 024 3812 3456")).toEqual(["phone"])
+    expect(detectFaqTextPiiKinds("Hotline 02438123456")).toEqual(["phone"])
+    expect(detectFaqTextPiiKinds("+84 24 3812 3456")).toEqual(["phone"])
   })
 
   it("flags 12-digit CCCD, labeled CMND/CCCD, grouped digits, and trailing punctuation", () => {
@@ -99,6 +102,8 @@ describe("detectFaqTextPiiKinds & detectFaqPii (Decree 13 browser-local guard)",
     expect(detectFaqTextPiiKinds("CMND 123456789")).toEqual(["cccd"])
     expect(detectFaqTextPiiKinds("CCCD số 001203045678, xã A")).toEqual(["cccd"])
     expect(detectFaqTextPiiKinds("0012 0304 5678")).toEqual(["cccd"])
+    expect(detectFaqTextPiiKinds("020203045678")).toEqual(["cccd"])
+    expect(detectFaqTextPiiKinds("020 203 045 678")).toEqual(["cccd"])
   })
 
   it("flags bank account numbers (standalone, labeled, grouped, trailing punctuation)", () => {
@@ -120,7 +125,7 @@ describe("detectFaqTextPiiKinds & detectFaqPii (Decree 13 browser-local guard)",
     expect(detectFaqTextPiiKinds("")).toEqual([])
   })
 
-  it("keeps all built-in give & back starter templates free of PII and unfinished ASCII ellipses", () => {
+  it("keeps all built-in give & back starter templates accurate, free of PII, and free of unfinished ASCII ellipses", () => {
     for (const type of ["give", "back"] as const) {
       expect(FAQ_STARTER_TEMPLATES[type]).toHaveLength(4)
       for (const tpl of FAQ_STARTER_TEMPLATES[type]) {
@@ -129,6 +134,9 @@ describe("detectFaqTextPiiKinds & detectFaqPii (Decree 13 browser-local guard)",
         expect(detectFaqPii({ question: tpl.question, answer: tpl.answer })).toEqual([])
       }
     }
+    const backUnderGoal = FAQ_STARTER_TEMPLATES.back.find((t) => t.id === "back_under_goal")
+    expect(backUnderGoal?.answer).not.toContain("hoàn lại tiền")
+    expect(backUnderGoal?.answer).not.toContain("Linh hoạt")
   })
 
   it("reports PII separately per field (question and answer)", () => {
@@ -213,13 +221,19 @@ describe("FaqQuickAssist DOM interactions & design invariants (DOS/Give#1227)", 
     expect(confirmBar?.textContent).toContain("Thay bằng mẫu này")
     expect(confirmBar?.textContent).toContain("Giữ nội dung đang viết")
 
-    // Cancel preserves custom text
+    // Both confirmation buttons have >=44px touch target
+    const applyBtnPreview = assistHost.querySelector<HTMLButtonElement>('[data-faq-confirm-apply="true"]')
     const cancelBtn = assistHost.querySelector<HTMLButtonElement>('[data-faq-confirm-cancel="true"]')
+    expect(applyBtnPreview?.className).toContain("min-h-11")
+    expect(cancelBtn?.className).toContain("min-h-11")
+
+    // Cancel preserves custom text and restores focus to triggering chip
     act(() => {
       cancelBtn?.click()
     })
     expect(question.value).toBe(customQuestion)
     expect(assistHost.querySelector("[data-faq-overwrite-confirm]")).toBeNull()
+    expect(document.activeElement).toBe(targetChip)
 
     // Also prompts when only answer has custom text
     typeInto(question, "")
