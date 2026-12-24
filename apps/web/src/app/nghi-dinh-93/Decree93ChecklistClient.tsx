@@ -13,11 +13,12 @@ import { Button, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { Checkbox } from "@/components/ui/Checkbox"
 import { ClientTabs, ClientTabsContent, ClientTabsList, ClientTabsTrigger } from "@/components/ui/ClientTabs"
-import { CheckIcon, LedgerIcon, PrinterIcon, ShieldIcon } from "@/components/ui/icons"
+import { CheckIcon, DownloadIcon, LedgerIcon, PrinterIcon, ShieldIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { Input } from "@/components/ui/Input"
 import { Label } from "@/components/ui/Label"
 import { Progress } from "@/components/ui/Progress"
+import { triggerBlobDownload } from "@/lib/client-download"
 import {
   buildClosingReportTemplate,
   buildOpeningNoticeTemplate,
@@ -27,6 +28,7 @@ import {
   DECREE_93_PHASES,
   DECREE_93_STORAGE_KEY,
   evaluateDecree93Checklist,
+  evaluateDecree93DateRange,
   type NoticeTemplateInput,
   parseStoredChecklistState,
   serializeChecklistState,
@@ -116,6 +118,9 @@ const ACCOUNT_OR_PHONE_PREFIX_RE =
 const LEADING_PHONE_PREFIX_BEFORE_DATE_RE = /(?:^|[^\p{L}\p{N}])\(?(?:0\d{1,3})\)?[\s.,()-]+$/u
 
 const MAX_RAW_LAUNCH_TITLE_SCAN_LENGTH = 4096
+const OPENING_NOTICE_TXT_FILENAME = "mau-1-thong-bao-dieu-17-nd93.txt"
+const CLOSING_REPORT_TXT_FILENAME = "mau-2-bao-cao-dieu-19-nd93.txt"
+const DATE_RANGE_STATUS_ID = "nd93-date-range-status"
 
 function encodePlaceholderKey(index: number): string {
   let n = index
@@ -228,7 +233,7 @@ export function buildDecree93LaunchHref(
  * - Zero `fetch()`, zero server actions, zero uploads; optional safe localStorage
  *   persistence under `give_nd93_checklist_v1`.
  * - Semantic Give design tokens only, zero nested bordered cards, `min-w-0` on every
- *   grid child, `min-h-11` interactive targets, single polite `aria-live` announcer.
+ *   grid child, `min-h-11` interactive targets, polite `aria-live` status regions.
  */
 export function Decree93ChecklistClient() {
   const rawStoredState = useSyncExternalStore(
@@ -238,7 +243,7 @@ export function Decree93ChecklistClient() {
   )
   // In-memory fallback only when localStorage writes throw (e.g. private browsing).
   const [fallbackIds, setFallbackIds] = useState<string[] | null>(null)
-  const [liveMessage, setLiveMessage] = useState<string>("")
+  const [liveAnnouncement, setLiveAnnouncement] = useState<{ seq: number; message: string }>({ seq: 0, message: "" })
   const [templateInput, setTemplateInput] = useState<NoticeTemplateInput>({
     organizerName: "",
     campaignTitle: "",
@@ -246,6 +251,10 @@ export function Decree93ChecklistClient() {
     startDate: "",
     endDate: "",
     bankAccountInfo: "",
+  })
+  const [touchedDateFields, setTouchedDateFields] = useState<{ startDate: boolean; endDate: boolean }>({
+    startDate: false,
+    endDate: false,
   })
 
   const checkedIds = useMemo(
@@ -257,6 +266,27 @@ export function Decree93ChecklistClient() {
 
   const openingNoticeText = useMemo(() => buildOpeningNoticeTemplate(templateInput), [templateInput])
   const closingReportText = useMemo(() => buildClosingReportTemplate(templateInput), [templateInput])
+  const dateRangeEvaluation = useMemo(
+    () => evaluateDecree93DateRange(templateInput.startDate, templateInput.endDate),
+    [templateInput.startDate, templateInput.endDate]
+  )
+  const isStartDateInvalid =
+    dateRangeEvaluation.status === "reversed" ||
+    (dateRangeEvaluation.status === "invalid_format" &&
+      touchedDateFields.startDate &&
+      dateRangeEvaluation.invalidFields.includes("startDate"))
+  const isEndDateInvalid =
+    dateRangeEvaluation.status === "reversed" ||
+    (dateRangeEvaluation.status === "invalid_format" &&
+      touchedDateFields.endDate &&
+      dateRangeEvaluation.invalidFields.includes("endDate"))
+  const visibleDateRangeStatus =
+    dateRangeEvaluation.status === "invalid_format"
+      ? isStartDateInvalid || isEndDateInvalid
+        ? "invalid_format"
+        : "empty"
+      : dateRangeEvaluation.status
+  const hasDateRangeStatus = visibleDateRangeStatus !== "empty"
   const scrubbedLaunchTitle = useMemo(
     () => sanitizeDecree93LaunchTitle(templateInput.campaignTitle),
     [templateInput.campaignTitle]
@@ -274,12 +304,16 @@ export function Decree93ChecklistClient() {
     })
   }
 
+  function announceLiveMessage(message: string) {
+    setLiveAnnouncement((prev) => ({ seq: prev.seq + 1, message }))
+  }
+
   function applyCheckedIds(nextIds: string[], announcementPrefix?: string) {
     const persisted = nextIds.length === 0 ? removeLocalChecklist() : writeLocalChecklist(nextIds)
     setFallbackIds(persisted ? null : nextIds)
     const nextEval = evaluateDecree93Checklist(nextIds)
     const statusText = `Điểm tự rà soát: ${nextEval.score}/${nextEval.total} tiêu chí (${nextEval.percentage}%), mức ${nextEval.tierLabel}.`
-    setLiveMessage(announcementPrefix ? `${announcementPrefix} ${statusText}` : statusText)
+    announceLiveMessage(announcementPrefix ? `${announcementPrefix} ${statusText}` : statusText)
   }
 
   function handleToggleCriterion(criterionId: string, criterionTitle: string, nextChecked: boolean) {
@@ -302,8 +336,24 @@ export function Decree93ChecklistClient() {
     applyCheckedIds([], "Đã đặt lại bảng tự rà soát về 0 tiêu chí.")
   }
 
+  function isSingleDateInputInvalid(field: "startDate" | "endDate", rawValue: string): boolean {
+    const evaluation =
+      field === "startDate" ? evaluateDecree93DateRange(rawValue, "") : evaluateDecree93DateRange("", rawValue)
+    return evaluation.status === "invalid_format"
+  }
+
   function handleFieldChange(field: keyof NoticeTemplateInput, value: string) {
     setTemplateInput((prev) => ({ ...prev, [field]: value }))
+    if ((field === "startDate" || field === "endDate") && !isSingleDateInputInvalid(field, value)) {
+      setTouchedDateFields((prev) => (prev[field] ? { ...prev, [field]: false } : prev))
+    }
+  }
+
+  function handleDateFieldBlur(field: "startDate" | "endDate") {
+    const raw = templateInput[field] ?? ""
+    if (isSingleDateInputInvalid(field, raw)) {
+      setTouchedDateFields((prev) => (prev[field] ? prev : { ...prev, [field]: true }))
+    }
   }
 
   function handlePrint() {
@@ -312,11 +362,26 @@ export function Decree93ChecklistClient() {
     }
   }
 
+  function handleDownloadTemplate(template: "opening" | "closing") {
+    const isOpening = template === "opening"
+    const content = isOpening ? openingNoticeText : closingReportText
+    const filename = isOpening ? OPENING_NOTICE_TXT_FILENAME : CLOSING_REPORT_TXT_FILENAME
+    const blob = new Blob([`\uFEFF${content}`], { type: "text/plain;charset=utf-8" })
+    triggerBlobDownload(blob, filename)
+    announceLiveMessage(
+      isOpening
+        ? `Đã tải xuống tệp ${OPENING_NOTICE_TXT_FILENAME} (Mẫu 1 Thông báo mở vận động Điều 17).`
+        : `Đã tải xuống tệp ${CLOSING_REPORT_TXT_FILENAME} (Mẫu 2 Báo cáo công khai kết quả Điều 19).`
+    )
+  }
+
   return (
     <div data-decree93-tool className="space-y-12">
-      {/* Centralized polite live region for screen-reader score announcements */}
+      {/* Centralized polite live region for screen-reader score & download announcements */}
       <p className="sr-only" aria-live="polite" aria-atomic="true" data-checklist-live>
-        {liveMessage}
+        <span key={liveAnnouncement.seq} data-live-seq={liveAnnouncement.seq}>
+          {liveAnnouncement.message}
+        </span>
       </p>
 
       {/* Live score summary card */}
@@ -586,7 +651,10 @@ export function Decree93ChecklistClient() {
                 type="text"
                 value={templateInput.startDate ?? ""}
                 onChange={(event) => handleFieldChange("startDate", event.target.value)}
+                onBlur={() => handleDateFieldBlur("startDate")}
                 placeholder="VD: 15/12/2026"
+                aria-invalid={isStartDateInvalid ? true : undefined}
+                aria-describedby={hasDateRangeStatus ? DATE_RANGE_STATUS_ID : undefined}
               />
             </div>
 
@@ -597,9 +665,75 @@ export function Decree93ChecklistClient() {
                 type="text"
                 value={templateInput.endDate ?? ""}
                 onChange={(event) => handleFieldChange("endDate", event.target.value)}
+                onBlur={() => handleDateFieldBlur("endDate")}
                 placeholder="VD: 15/02/2027"
+                aria-invalid={isEndDateInvalid ? true : undefined}
+                aria-describedby={hasDateRangeStatus ? DATE_RANGE_STATUS_ID : undefined}
               />
             </div>
+          </div>
+
+          <div aria-live="polite" aria-atomic="true">
+            {visibleDateRangeStatus === "within_90_days" && dateRangeEvaluation.status === "within_90_days" && (
+              <Callout
+                id={DATE_RANGE_STATUS_ID}
+                tone="success"
+                data-date-range-status="within_90_days"
+                className="mt-4 text-sm"
+              >
+                <p className="max-w-[68ch]">
+                  Thời gian tiếp nhận:{" "}
+                  <strong className="font-semibold tabular-nums">{dateRangeEvaluation.days} ngày</strong> (tính cả ngày
+                  bắt đầu và kết thúc) — trong mốc tối đa 90 ngày đối với đợt vận động thiên tai, dịch bệnh, sự cố theo
+                  Khoản 2 Điều 8 Nghị định 93/2021.
+                </p>
+              </Callout>
+            )}
+
+            {visibleDateRangeStatus === "over_90_days" && dateRangeEvaluation.status === "over_90_days" && (
+              <Callout
+                id={DATE_RANGE_STATUS_ID}
+                tone="warning"
+                data-date-range-status="over_90_days"
+                className="mt-4 text-sm"
+              >
+                <p className="max-w-[68ch]">
+                  Thời gian tiếp nhận:{" "}
+                  <strong className="font-semibold tabular-nums">{dateRangeEvaluation.days} ngày</strong> (tính cả ngày
+                  bắt đầu và kết thúc) — vượt mốc 90 ngày theo Khoản 2 Điều 8 Nghị định 93/2021 đối với đợt vận động
+                  thiên tai, dịch bệnh, sự cố (trừ khi có cam kết riêng với bên đóng góp). Các đợt hỗ trợ bệnh hiểm
+                  nghèo hoặc mục đích thiện nguyện khác không bị áp trần 90 ngày.
+                </p>
+              </Callout>
+            )}
+
+            {visibleDateRangeStatus === "reversed" && (
+              <Callout
+                id={DATE_RANGE_STATUS_ID}
+                tone="danger"
+                data-date-range-status="reversed"
+                className="mt-4 text-sm"
+              >
+                <p className="max-w-[68ch]">
+                  Ngày kết thúc tiếp nhận đang sớm hơn ngày bắt đầu. Vui lòng kiểm tra lại để ngày kết thúc từ ngày bắt
+                  đầu trở về sau.
+                </p>
+              </Callout>
+            )}
+
+            {visibleDateRangeStatus === "invalid_format" && (
+              <Callout
+                id={DATE_RANGE_STATUS_ID}
+                tone="neutral"
+                data-date-range-status="invalid_format"
+                className="mt-4 text-sm"
+              >
+                <p className="max-w-[68ch]">
+                  Nhập theo dạng DD/MM/YYYY, ví dụ 15/12/2026 (hỗ trợ cả DD-MM-YYYY và YYYY-MM-DD, ngày hợp lệ trên
+                  lịch).
+                </p>
+              </Callout>
+            )}
           </div>
         </div>
 
@@ -636,7 +770,16 @@ export function Decree93ChecklistClient() {
                     label="Sao chép mẫu 1"
                     name="Mẫu 1 Thông báo mở vận động Điều 17"
                   />
-                  <Button variant="secondary" onClick={handlePrint}>
+                  <Button
+                    variant="secondary"
+                    onClick={() => handleDownloadTemplate("opening")}
+                    data-download-template="opening"
+                    className="min-h-11"
+                  >
+                    <DownloadIcon width={20} height={20} />
+                    Tải file .txt
+                  </Button>
+                  <Button variant="secondary" onClick={handlePrint} className="min-h-11">
                     <PrinterIcon width={20} height={20} />
                     In / Lưu PDF
                   </Button>
@@ -674,7 +817,16 @@ export function Decree93ChecklistClient() {
                     label="Sao chép mẫu 2"
                     name="Mẫu 2 Báo cáo công khai kết quả Điều 19"
                   />
-                  <Button variant="secondary" onClick={handlePrint}>
+                  <Button
+                    variant="secondary"
+                    onClick={() => handleDownloadTemplate("closing")}
+                    data-download-template="closing"
+                    className="min-h-11"
+                  >
+                    <DownloadIcon width={20} height={20} />
+                    Tải file .txt
+                  </Button>
+                  <Button variant="secondary" onClick={handlePrint} className="min-h-11">
                     <PrinterIcon width={20} height={20} />
                     In / Lưu PDF
                   </Button>

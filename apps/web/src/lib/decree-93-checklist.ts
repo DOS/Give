@@ -66,6 +66,23 @@ export interface NoticeTemplateInput {
   bankAccountInfo?: string
 }
 
+export type Decree93DateRangeField = "startDate" | "endDate"
+
+export type Decree93DateRangeStatus = "empty" | "invalid_format" | "reversed" | "within_90_days" | "over_90_days"
+
+export type Decree93DateRangeEvaluation =
+  | { readonly status: "empty"; readonly days: null }
+  | {
+      readonly status: "invalid_format"
+      readonly days: null
+      readonly invalidFields: readonly Decree93DateRangeField[]
+    }
+  | { readonly status: "reversed"; readonly days: null }
+  | { readonly status: "within_90_days"; readonly days: number }
+  | { readonly status: "over_90_days"; readonly days: number }
+
+export const DECREE_93_MAX_DISASTER_DAYS = 90
+
 export interface Decree93FaqItem {
   readonly id: string
   readonly question: string
@@ -404,6 +421,93 @@ export function parseStoredChecklistState(raw: string | null): string[] {
 export function serializeChecklistState(checkedIds: Iterable<string>): string {
   const evaluation = evaluateDecree93Checklist(checkedIds)
   return JSON.stringify(evaluation.completedIds)
+}
+
+const MS_PER_UTC_DAY = 86_400_000
+const DMY_SLASH_DATE_RE = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/
+const DMY_DASH_DATE_RE = /^(\d{1,2})-(\d{1,2})-(\d{4})$/
+const ISO_YMD_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
+
+function parseStrictUtcCalendarDate(raw: string): number | null {
+  let year: number
+  let month: number
+  let day: number
+
+  const slashMatch = DMY_SLASH_DATE_RE.exec(raw)
+  if (slashMatch) {
+    day = Number(slashMatch[1])
+    month = Number(slashMatch[2])
+    year = Number(slashMatch[3])
+  } else {
+    const dashMatch = DMY_DASH_DATE_RE.exec(raw)
+    if (dashMatch) {
+      day = Number(dashMatch[1])
+      month = Number(dashMatch[2])
+      year = Number(dashMatch[3])
+    } else {
+      const isoMatch = ISO_YMD_DATE_RE.exec(raw)
+      if (!isoMatch) return null
+      year = Number(isoMatch[1])
+      month = Number(isoMatch[2])
+      day = Number(isoMatch[3])
+    }
+  }
+
+  if (year < 1000 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) {
+    return null
+  }
+
+  const utcMs = Date.UTC(year, month - 1, day)
+  const check = new Date(utcMs)
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) {
+    return null
+  }
+
+  return utcMs
+}
+
+/**
+ * Evaluates a Decree 93/2021 receiving date range using strict UTC calendar
+ * round-trip validation (`DD/MM/YYYY`, `DD-MM-YYYY`, or `YYYY-MM-DD`).
+ *
+ * Counts inclusive calendar days (`same day = 1 day`, e.g., `01/01/2026` to
+ * `31/03/2026` = `90` days) against the 90-day disaster/epidemic/incident
+ * receiving window in Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP.
+ */
+export function evaluateDecree93DateRange(startDate?: string, endDate?: string): Decree93DateRangeEvaluation {
+  const startTrimmed = typeof startDate === "string" ? startDate.trim() : ""
+  const endTrimmed = typeof endDate === "string" ? endDate.trim() : ""
+
+  const startMs = startTrimmed.length > 0 ? parseStrictUtcCalendarDate(startTrimmed) : null
+  const endMs = endTrimmed.length > 0 ? parseStrictUtcCalendarDate(endTrimmed) : null
+
+  const invalidFields: Decree93DateRangeField[] = []
+  if (startTrimmed.length > 0 && startMs === null) {
+    invalidFields.push("startDate")
+  }
+  if (endTrimmed.length > 0 && endMs === null) {
+    invalidFields.push("endDate")
+  }
+
+  if (invalidFields.length > 0) {
+    return { status: "invalid_format", days: null, invalidFields }
+  }
+
+  if (startMs === null || endMs === null) {
+    return { status: "empty", days: null }
+  }
+
+  const diffDays = Math.round((endMs - startMs) / MS_PER_UTC_DAY)
+  if (diffDays < 0) {
+    return { status: "reversed", days: null }
+  }
+
+  const inclusiveDays = diffDays + 1
+  if (inclusiveDays <= DECREE_93_MAX_DISASTER_DAYS) {
+    return { status: "within_90_days", days: inclusiveDays }
+  }
+
+  return { status: "over_90_days", days: inclusiveDays }
 }
 
 function cleanPlainField(value: string | undefined, fallback: string): string {
