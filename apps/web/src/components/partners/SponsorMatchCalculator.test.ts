@@ -160,6 +160,26 @@ describe("SponsorMatchCalculator (DOS/Give#512)", () => {
     }
   })
 
+  it("shows neutral CIT eligibility copy with no tax amounts at default and changed budgets (DOS/Give#1208)", () => {
+    act(() => {
+      root.render(createElement(SponsorMatchCalculator))
+    })
+
+    const expectNeutral = () => {
+      const note = container.querySelector("[data-cit-eligibility-note]")?.textContent ?? ""
+      expect(note).toContain("đơn vị tư vấn thuế")
+      expect(note).not.toMatch(/₫|\d\s*%/)
+      expect(container.textContent).not.toMatch(/96\/2015|sau thuế|ước tính giảm/)
+    }
+
+    expectNeutral()
+    act(() => {
+      container.querySelector<HTMLButtonElement>('button[data-cap-preset="500000000"]')!.click()
+    })
+    expect(container.querySelector("[data-sim-total]")?.textContent).toContain("1.000.000.000")
+    expectNeutral()
+  })
+
   it("hydrates initial cap from ?cap= URL parameter on client mount while keeping SSR deterministic", () => {
     window.history.replaceState(null, "", "/doanh-nghiep?cap=250000000#dang-ky")
     act(() => {

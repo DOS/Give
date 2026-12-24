@@ -3,6 +3,7 @@
 import { useMemo, useState, useSyncExternalStore } from "react"
 
 import { CopyButton } from "@/components/CopyButton"
+import { CitEligibilityNote } from "@/components/partners/CitEligibilityNote"
 import { Badge } from "@/components/ui/Badge"
 import { Button, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
@@ -21,7 +22,6 @@ import {
   hasCsrFunnelScenario,
   parseCsrFunnelSearchParams,
 } from "@/lib/csr-funnel"
-import { CIT_TAX_DEDUCTION_ADVISORY_NOTE, estimateCitTaxBenefit } from "@/lib/partner-calculators"
 import {
   AVG_DONOR_GIFT_QUICK_PRESETS,
   buildCsrA4ProposalText,
@@ -185,7 +185,6 @@ export function CsrProposalClient({ initialSearch }: CsrProposalClientProps = {}
   )
 
   const { math, preset, ratioOption } = normalized
-  const citEstimate = useMemo(() => estimateCitTaxBenefit(math.actualMatchedVnd), [math.actualMatchedVnd])
 
   function handleSelectSector(sectorId: CsrSectorPresetId) {
     const nextPreset = getCsrSectorPreset(sectorId)
@@ -773,35 +772,7 @@ export function CsrProposalClient({ initialSearch }: CsrProposalClientProps = {}
                 />
               </div>
 
-              <div data-preview-cit-estimate className="space-y-3 rounded-md bg-surface p-4">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <p className="text-sm font-semibold text-fg">
-                    Ước tính chi phí được trừ thuế TNDN ({citEstimate.citRatePercent}% · TT 96/2015/TT-BTC)
-                  </p>
-                  <InfoTip label="Lưu ý tham khảo về ước tính khấu trừ thuế TNDN theo Thông tư 96/2015/TT-BTC">
-                    {CIT_TAX_DEDUCTION_ADVISORY_NOTE}
-                  </InfoTip>
-                </div>
-                <dl className="grid gap-3 sm:grid-cols-2">
-                  <div className="min-w-0">
-                    <dt className="text-sm text-muted">Thuế TNDN ước tính giảm ({citEstimate.citRatePercent}%)</dt>
-                    <dd data-preview-cit-savings className="mt-0.5 text-h3 font-bold text-primary tabular-nums">
-                      {formatBigIntVnd(citEstimate.estimatedTaxSavingsVnd)}
-                    </dd>
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="text-sm text-muted">Chi phí CSR ròng sau thuế (ước tính)</dt>
-                    <dd data-preview-cit-net-cost className="mt-0.5 text-h3 font-bold text-fg tabular-nums">
-                      {formatBigIntVnd(citEstimate.netAfterTaxCostVnd)}
-                    </dd>
-                  </div>
-                </dl>
-                <p className="max-w-[68ch] text-xs text-muted">
-                  Chỉ áp dụng nếu khoản tài trợ thuộc lĩnh vực đủ điều kiện (giáo dục, y tế, thiên tai, nhà cho người
-                  nghèo) kèm hồ sơ Nghị định 93 — ước tính minh họa theo Thông tư 96/2015/TT-BTC, không phải tư vấn thuế
-                  ràng buộc.
-                </p>
-              </div>
+              <CitEligibilityNote />
             </section>
 
             <Separator />

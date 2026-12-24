@@ -2,11 +2,11 @@
 
 import { type MouseEvent, useId, useState, useSyncExternalStore } from "react"
 
+import { CitEligibilityNote } from "@/components/partners/CitEligibilityNote"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card"
 import { ShieldIcon, SparkIcon, UsersIcon } from "@/components/ui/icons"
-import { InfoTip } from "@/components/ui/InfoTip"
 import { Progress } from "@/components/ui/Progress"
 import { Separator } from "@/components/ui/Separator"
 import {
@@ -15,15 +15,12 @@ import {
   dispatchCsrPilotPrefill,
   parseCsrFunnelSearchParams,
 } from "@/lib/csr-funnel"
-import { formatVndBigInt } from "@/lib/decree-93-report"
 import { formatVnd } from "@/lib/format"
 import {
-  CIT_TAX_DEDUCTION_ADVISORY_NOTE,
   computeCorporateMatchSimulation,
   DEFAULT_AVG_DONOR_GIFT_VND,
   DEFAULT_SPONSOR_CAP_VND,
   DONOR_AVG_GIFT_PRESETS,
-  estimateCitTaxBenefit,
   formatViCount,
   SPONSOR_CAP_PRESETS,
   SPONSOR_SIMULATOR_ZERO_CUSTODY_DISCLAIMER,
@@ -73,7 +70,6 @@ export function SponsorMatchCalculator({
   const giftGroupLabelId = `${uid}-gift-label`
 
   const simulation = computeCorporateMatchSimulation(selectedCap, selectedAvgGift)
-  const citEstimate = estimateCitTaxBenefit(simulation.sponsorMatchVnd)
   const scenarioInput = {
     cap: selectedCap,
     goal: simulation.communityRaisedVnd,
@@ -240,34 +236,7 @@ export function SponsorMatchCalculator({
             />
           </div>
 
-          <div data-sim-cit-estimate className="space-y-3 rounded-md bg-surface p-4">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <p className="text-sm font-semibold text-fg">
-                Ước tính chi phí được trừ thuế TNDN ({citEstimate.citRatePercent}% · TT 96/2015/TT-BTC)
-              </p>
-              <InfoTip label="Lưu ý tham khảo về ước tính khấu trừ thuế TNDN theo Thông tư 96/2015/TT-BTC">
-                {CIT_TAX_DEDUCTION_ADVISORY_NOTE}
-              </InfoTip>
-            </div>
-            <dl className="grid gap-3 sm:grid-cols-2">
-              <div className="min-w-0">
-                <dt className="text-sm text-muted">Thuế TNDN ước tính giảm ({citEstimate.citRatePercent}%)</dt>
-                <dd data-sim-cit-savings className="mt-0.5 text-h3 font-bold text-primary tabular-nums">
-                  {formatVndBigInt(citEstimate.estimatedTaxSavingsVnd)}
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-sm text-muted">Chi phí CSR ròng sau thuế (ước tính)</dt>
-                <dd data-sim-cit-net-cost className="mt-0.5 text-h3 font-bold text-fg tabular-nums">
-                  {formatVndBigInt(citEstimate.netAfterTaxCostVnd)}
-                </dd>
-              </div>
-            </dl>
-            <p className="max-w-[68ch] text-xs text-muted">
-              Minh họa tham khảo cho khoản tài trợ đủ điều kiện kèm hồ sơ Nghị định 93 — không phải tư vấn thuế ràng
-              buộc.
-            </p>
-          </div>
+          <CitEligibilityNote />
         </div>
 
         <Separator />
