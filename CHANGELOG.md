@@ -12,6 +12,53 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v88 (2026-12-24)
+
+Changes on `dev` since Give v87 (`e7dc0593`), promoted to Production via
+`PR #1235` (`47a6b523247f355b4741c05519d484b0dbef4931`, `dev`
+`1919e7ca5735e186b05cb37c69dd3a436d9ecc54`, Vercel
+`dpl_4cueBZFBFSuou2tpTzX1u4gb7sUQ`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v87 `dpl_GNxuD4hur8a4nYj5LrTsmSnFTqBK`
+/ `6282b7b7`) — pure app-layer & docs release delivering **bare bank-name PII
+guard hardening, scannable A4 verification QR & 1-tap deep-links on verified
+receipts, plain-Vietnamese annual giving dossier, 1-tap FAQ starter chips &
+Decree 13 PII guard, and `/quan-ly` organizer profile hub upgrade**, `0` new
+database migrations, `0` new required environment variables, `$0` Vercel AI
+Gateway spend:
+
+- Give v88A — Bare bank-name PII guard, pending chip copy & Give v87 LIVE docs
+  sync (`#1224` / `#1230`, `eb5128b4`): hardens
+  `BANK_QUALIFIED_ACCOUNT_PREFIX_RE` to flag bare bank-name prefixes
+  (`Vietcombank`, `VCB`, `BIDV`, `MB Bank`, `VP Bank`, `ACB`, etc.) before
+  9–12 digit currency-suffixed runs, renames the `status=pending` quick-filter
+  chip on `/quan-ly/dong-gop` to `"Đang chờ xử lý"`, and syncs `CHANGELOG.md`
+  and `docs/Platform-Roadmap.md` to Give v87 LIVE.
+- Give v88B — Scannable A4 verification QR, `?q=` statement deep-link & 1-tap
+  code copy on verified receipts (`#1225` / `#1229`, `edee2850` + `#1234`,
+  `1919e7ca`): adds monochrome vector A4 verification QR (encoding the
+  unfiltered public statement URL with explicit non-payment caption),
+  screen-only `?q=` statement deep-link, and 1-tap `CopyButton` on
+  `VerifiedReceiptCard` (`/donations/[code]`) and `VerifiedPledgeReceiptCard`
+  (`/quan-ly/ung-ho/[code]`).
+- Give v88C — Plain-Vietnamese annual giving dossier & 1-tap receipt / `?q=`
+  statement deep-links (`#1226` / `#1231`, `e42cfca9`): removes raw SQL
+  identifiers (`received_amount`, `pledge_balances`) from
+  `/quan-ly/dong-gop/bao-cao` & `annual-giving-report.ts` and adds screen-only
+  1-tap `Biên nhận` & `Đối chiếu` (`?q=GV…`) deep-links per confirmed row.
+- Give v88D — FAQ 1-tap starter chips & browser-local Decree 13 PII guard
+  (`#1227` / `#1233`, `31d3ee20` + `#1234`, `1919e7ca`): adds `FaqQuickAssist`
+  with 4 one-tap plain-Vietnamese starter templates (`give` vs `back`), inline
+  overwrite confirmation, and live browser-local Decree 13 PII advisory on
+  campaign cockpit `FaqSection`.
+- Give v88E — Organizer profile hub upgrade on `/quan-ly` (`#1228` / `#1232`,
+  `59f75aa5` + `#1234`, `1919e7ca`): adds live `[data-public-profile-preview]`,
+  1-tap `CopyButton` + `/u/<handle>/report` shortcut, status-aware verification
+  callout, and shared Decree 13 bio PII guard.
+- Give v88 pre-promo P1/P2 fixes (`#1234`, `1919e7ca`): unifies receipt
+  verification QR URLs to the unfiltered public statement path and consolidates
+  the shared Decree 13 PII detector (`detectTextPiiKinds`) across disbursement,
+  FAQ, and organizer bio surfaces.
+
 ### Give v87 (2026-12-24)
 
 Changes on `dev` since Give v86.1 (`1892aafc`), promoted to Production via

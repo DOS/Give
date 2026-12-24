@@ -7,6 +7,7 @@ import { ActionForm, SubmitButton } from "@/components/forms"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
+import { InfoTip } from "@/components/ui/InfoTip"
 import type { CampaignStatus, CampaignType } from "@/lib/campaigns"
 import type { ClosingImpactLedgerSnapshot, ClosingImpactMilestoneRef } from "@/lib/closing-impact-assistant"
 import type { ActionResult } from "@/lib/errors"
@@ -19,7 +20,13 @@ import {
   type CampaignImpactReport,
   type ImpactHighlight,
 } from "@/lib/transparency"
+import { cn } from "@/lib/utils"
 
+import {
+  detectTextPiiKinds,
+  formatPiiKindLabels,
+  type DisbursementPiiKind,
+} from "./giai-ngan/DisbursementExplainAssist"
 import { LazyClosingImpactAssistant } from "./LazyOrganizerCoaches"
 
 const LazyMarkdown = dynamic(() => import("@/components/Markdown").then((mod) => mod.Markdown), {
@@ -74,6 +81,76 @@ type SaveImpactReportAction = (state: ActionResult, formData: FormData) => Promi
 
 interface HighlightRow extends ImpactHighlight {
   key: number
+}
+
+export interface ImpactReportFieldPiiMatch {
+  readonly fieldKey: string
+  readonly fieldLabel: string
+  readonly kinds: readonly DisbursementPiiKind[]
+}
+
+export interface StarterHighlightChip {
+  readonly id: string
+  readonly label: string
+  readonly valuePlaceholder: string
+}
+
+/**
+ * 4 plain-Vietnamese 1-tap starter highlight chips per campaign type
+ * (Give v89B, DOS/Give#1237). 100% browser-local, 0 DB queries, $0 AI spend.
+ */
+export const STARTER_HIGHLIGHT_CHIPS: Record<CampaignType, readonly StarterHighlightChip[]> = {
+  give: [
+    { id: "give-beneficiaries", label: "Số người thụ hưởng", valuePlaceholder: "Ví dụ: 120 em học sinh" },
+    { id: "give-items", label: "Phần quà / vật tư đã trao", valuePlaceholder: "Ví dụ: 250 phần quà" },
+    { id: "give-disbursed", label: "Tổng số tiền đã giải ngân", valuePlaceholder: "Ví dụ: 50.000.000 ₫" },
+    { id: "give-locations", label: "Điểm tiếp nhận hoàn thành", valuePlaceholder: "Ví dụ: 3 điểm trường" },
+  ],
+  back: [
+    { id: "back-backers", label: "Số người đồng hành", valuePlaceholder: "Ví dụ: 85 người" },
+    { id: "back-deliverables", label: "Sản phẩm đã bàn giao", valuePlaceholder: "Ví dụ: 120 bản in" },
+    { id: "back-milestones", label: "Mốc tiến độ hoàn thành", valuePlaceholder: "Ví dụ: 4/4 mốc" },
+    { id: "back-timeline", label: "Thời gian hoàn thiện", valuePlaceholder: "Ví dụ: 60 ngày" },
+  ],
+} as const
+
+/**
+ * Scans `summary` and every highlight `label`/`value` using Give's shared
+ * browser-local Decree 13/2023 PII detector (`detectTextPiiKinds`).
+ */
+export function detectImpactReportPii(
+  summary: string,
+  highlights: readonly Pick<ImpactHighlight, "label" | "value">[]
+): ImpactReportFieldPiiMatch[] {
+  const matches: ImpactReportFieldPiiMatch[] = []
+  const summaryKinds = detectTextPiiKinds(summary)
+  if (summaryKinds.length > 0) {
+    matches.push({
+      fieldKey: "summary",
+      fieldLabel: "Nội dung báo cáo tổng kết",
+      kinds: summaryKinds,
+    })
+  }
+  highlights.forEach((item, idx) => {
+    const rowNum = idx + 1
+    const labelKinds = detectTextPiiKinds(item.label)
+    if (labelKinds.length > 0) {
+      matches.push({
+        fieldKey: `highlight-label-${rowNum}`,
+        fieldLabel: `Chỉ số nổi bật #${rowNum} (Tiêu đề)`,
+        kinds: labelKinds,
+      })
+    }
+    const valueKinds = detectTextPiiKinds(item.value)
+    if (valueKinds.length > 0) {
+      matches.push({
+        fieldKey: `highlight-value-${rowNum}`,
+        fieldLabel: `Chỉ số nổi bật #${rowNum} (Giá trị)`,
+        kinds: valueKinds,
+      })
+    }
+  })
+  return matches
 }
 
 function initialRows(highlights: readonly ImpactHighlight[]): HighlightRow[] {
@@ -163,6 +240,27 @@ export function ImpactReportSection({
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, [field]: text } : r)))
   }
 
+  const starterChips = STARTER_HIGHLIGHT_CHIPS[campaignType] ?? STARTER_HIGHLIGHT_CHIPS.give
+
+  const hasRoomForStarterChip = useMemo(
+    () => rows.some((r) => r.label.trim() === "" && r.value.trim() === "") || rows.length < IMPACT_HIGHLIGHTS_MAX,
+    [rows]
+  )
+
+  const applyStarterChip = useCallback((chip: StarterHighlightChip) => {
+    setRows((prev) => {
+      if (prev.some((r) => r.label.trim() === chip.label)) return prev
+      const emptyIdx = prev.findIndex((r) => r.label.trim() === "" && r.value.trim() === "")
+      if (emptyIdx !== -1) {
+        return prev.map((r, idx) => (idx === emptyIdx ? { ...r, label: chip.label } : r))
+      }
+      if (prev.length >= IMPACT_HIGHLIGHTS_MAX) return prev
+      const key = nextKeyRef.current
+      nextKeyRef.current += 1
+      return [...prev, { key, label: chip.label, value: "" }]
+    })
+  }, [])
+
   const handleReplaceHighlights = useCallback((nextHighlights: ImpactHighlight[]) => {
     setRows((prev) => {
       if (nextHighlights.length === 0) {
@@ -184,6 +282,8 @@ export function ImpactReportSection({
     () => rows.map(({ label, value }) => ({ label, value })),
     [rows]
   )
+
+  const piiMatches = useMemo(() => detectImpactReportPii(summary, rows), [summary, rows])
 
   return (
     <div className="space-y-6">
@@ -262,7 +362,7 @@ export function ImpactReportSection({
                   onMouseEnter={() => void preloadImpactMarkdown()}
                   onFocus={() => void preloadImpactMarkdown()}
                   onClick={() => setPreviewMode((v) => !v)}
-                  className="text-sm font-medium text-primary hover:underline"
+                  className="inline-flex min-h-11 cursor-pointer items-center rounded px-2 text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   {previewMode ? "Quay lại chỉnh sửa" : "Xem trước Markdown"}
                 </button>
@@ -311,53 +411,82 @@ export function ImpactReportSection({
               <p className="hint mt-0">
                 Ví dụ: tiêu đề “Học sinh nhận học bổng”, giá trị “120 em”. Các chỉ số này hiển thị nổi bật đầu báo cáo.
               </p>
+              <div role="group" aria-label="Gợi ý nhanh chỉ số tác động nổi bật" className="space-y-2">
+                <p className="text-sm font-medium text-muted">Chọn nhanh gợi ý tiêu đề:</p>
+                <div className="flex flex-wrap gap-2">
+                  {starterChips.map((chip) => {
+                    const isAdded = rows.some((r) => r.label.trim() === chip.label)
+                    return (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        data-impact-starter-chip={chip.id}
+                        disabled={isAdded || !hasRoomForStarterChip}
+                        onClick={() => applyStarterChip(chip)}
+                        className={cn(
+                          "inline-flex min-h-11 cursor-pointer items-center rounded border px-3 py-2 text-left text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none",
+                          isAdded
+                            ? "border-primary bg-primary-soft text-primary"
+                            : "border-border bg-surface text-fg hover:border-primary hover:text-primary"
+                        )}
+                      >
+                        {isAdded ? "✓" : "+"} {chip.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
               <div className="space-y-3">
-                {rows.map((row, idx) => (
-                  <div key={row.key} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-                    <div>
-                      <label htmlFor={`highlight-label-${row.key}`} className="text-sm font-medium text-muted">
-                        Tiêu đề #{idx + 1}
-                      </label>
-                      <input
-                        id={`highlight-label-${row.key}`}
-                        name="highlight_label"
-                        className="mt-1 field"
-                        maxLength={IMPACT_HIGHLIGHT_FIELD_MAX}
-                        value={row.label}
-                        onChange={(e) => updateRow(row.key, "label", e.target.value)}
-                        onCompositionStart={() => setIsComposing(true)}
-                        onCompositionEnd={() => setIsComposing(false)}
-                        onBlur={() => setIsComposing(false)}
-                        placeholder="Ví dụ: Phòng học hoàn thành"
-                      />
+                {rows.map((row, idx) => {
+                  const valuePlaceholder =
+                    starterChips.find((chip) => chip.label === row.label.trim())?.valuePlaceholder ?? "Ví dụ: 3 phòng"
+                  return (
+                    <div key={row.key} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                      <div>
+                        <label htmlFor={`highlight-label-${row.key}`} className="text-sm font-medium text-muted">
+                          Tiêu đề #{idx + 1}
+                        </label>
+                        <input
+                          id={`highlight-label-${row.key}`}
+                          name="highlight_label"
+                          className="mt-1 field"
+                          maxLength={IMPACT_HIGHLIGHT_FIELD_MAX}
+                          value={row.label}
+                          onChange={(e) => updateRow(row.key, "label", e.target.value)}
+                          onCompositionStart={() => setIsComposing(true)}
+                          onCompositionEnd={() => setIsComposing(false)}
+                          onBlur={() => setIsComposing(false)}
+                          placeholder="Ví dụ: Phòng học hoàn thành"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor={`highlight-value-${row.key}`} className="text-sm font-medium text-muted">
+                          Giá trị #{idx + 1}
+                        </label>
+                        <input
+                          id={`highlight-value-${row.key}`}
+                          name="highlight_value"
+                          className="mt-1 field"
+                          maxLength={IMPACT_HIGHLIGHT_FIELD_MAX}
+                          value={row.value}
+                          onChange={(e) => updateRow(row.key, "value", e.target.value)}
+                          onCompositionStart={() => setIsComposing(true)}
+                          onCompositionEnd={() => setIsComposing(false)}
+                          onBlur={() => setIsComposing(false)}
+                          placeholder={valuePlaceholder}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeRow(row.key)}
+                        className={buttonClass({ variant: "secondary", size: "sm" })}
+                        aria-label={`Xóa chỉ số ${idx + 1}`}
+                      >
+                        Xóa
+                      </button>
                     </div>
-                    <div>
-                      <label htmlFor={`highlight-value-${row.key}`} className="text-sm font-medium text-muted">
-                        Giá trị #{idx + 1}
-                      </label>
-                      <input
-                        id={`highlight-value-${row.key}`}
-                        name="highlight_value"
-                        className="mt-1 field"
-                        maxLength={IMPACT_HIGHLIGHT_FIELD_MAX}
-                        value={row.value}
-                        onChange={(e) => updateRow(row.key, "value", e.target.value)}
-                        onCompositionStart={() => setIsComposing(true)}
-                        onCompositionEnd={() => setIsComposing(false)}
-                        onBlur={() => setIsComposing(false)}
-                        placeholder="Ví dụ: 3 phòng"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => removeRow(row.key)}
-                      className={buttonClass({ variant: "secondary", size: "sm" })}
-                      aria-label={`Xóa chỉ số ${idx + 1}`}
-                    >
-                      Xóa
-                    </button>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
               {rows.length < IMPACT_HIGHLIGHTS_MAX && (
                 <button type="button" onClick={addRow} className={buttonClass({ variant: "secondary", size: "sm" })}>
@@ -365,6 +494,32 @@ export function ImpactReportSection({
                 </button>
               )}
             </fieldset>
+
+            {piiMatches.length > 0 && (
+              <Callout
+                tone="warning"
+                role="alert"
+                title="Cảnh báo lộ thông tin cá nhân (Nghị định 13/2023)"
+                data-impact-report-pii-warning="true"
+              >
+                <div className="flex flex-wrap items-center gap-1.5 text-sm">
+                  <span>Phát hiện dấu hiệu dữ liệu cá nhân trong bản nháp:</span>
+                  <InfoTip variant="info" label="Vì sao báo cáo tổng kết công khai không được chứa thông tin cá nhân?">
+                    Báo cáo tổng kết sau khi công bố sẽ hiển thị công khai vĩnh viễn và không thể chuyển lại thành bản
+                    nháp. Theo Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân, vui lòng xóa SĐT, số CCCD/CMND, số tài
+                    khoản ngân hàng hoặc email và chỉ ghi vai trò chung (ví dụ: &ldquo;gia đình em A&rdquo;, &ldquo;đơn
+                    vị cung cấp&rdquo;).
+                  </InfoTip>
+                </div>
+                <ul className="list-disc space-y-1 pl-5 text-sm">
+                  {piiMatches.map((match) => (
+                    <li key={match.fieldKey} data-impact-pii-field={match.fieldKey}>
+                      <strong>{match.fieldLabel}:</strong> {formatPiiKindLabels(match.kinds)}
+                    </li>
+                  ))}
+                </ul>
+              </Callout>
+            )}
 
             {published ? (
               <div className="space-y-2">

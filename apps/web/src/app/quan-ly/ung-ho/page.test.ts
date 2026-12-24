@@ -330,6 +330,54 @@ describe("MyBackerPledgesPage (/quan-ly/ung-ho, DOS/Give#453)", () => {
     expect(doc.querySelector('a[href="/chien-dich/boardgame-viet"]')).not.toBeNull()
     expect(doc.querySelector('a[href="/chien-dich/bi-tam-dung"]')).toBeNull()
 
+    // Give v89E (DOS/Give#1240): confirmed paid row deep-links to ?q= with "Đối chiếu sao kê",
+    // unpaid public rows keep bare "Sao kê công khai", and suspended campaign omits statement links.
+    const verifyLink = doc.querySelector('a[href="/chien-dich/boardgame-viet/sao-ke?q=GVPAID001"]')
+    expect(verifyLink?.textContent?.trim()).toBe("Đối chiếu sao kê")
+    expect(verifyLink?.getAttribute("class")).toContain("min-h-11")
+
+    const dueStatementLink = doc.querySelector('a[href="/chien-dich/phim-ngan/sao-ke"]')
+    expect(dueStatementLink?.textContent?.trim()).toBe("Sao kê công khai")
+    expect(doc.querySelector('a[href="/chien-dich/phim-ngan/sao-ke?q=GVDUE0002"]')).toBeNull()
+
+    const stoppedStatementLink = doc.querySelector('a[href="/chien-dich/du-an-tam-dung-thu/sao-ke"]')
+    expect(stoppedStatementLink?.textContent?.trim()).toBe("Sao kê công khai")
+    expect(doc.querySelector('a[href="/chien-dich/du-an-tam-dung-thu/sao-ke?q=GVSTOP003"]')).toBeNull()
+    expect(doc.querySelector('a[href*="/chien-dich/bi-tam-dung/sao-ke"]')).toBeNull()
+
+    // Give v89E: every pledge row renders a min-h-11 1-tap CopyButton beside <RefCode>.
+    const pledgeRows = [...doc.querySelectorAll('ul[aria-label="Danh sách cam kết của tôi"] > li')]
+    expect(pledgeRows).toHaveLength(4)
+    for (const [index, code] of ["GVPAID001", "GVDUE0002", "GVSTOP003", "GVSUSP004"].entries()) {
+      const row = pledgeRows[index]
+      const copyBtn = [...row.querySelectorAll("button")].find((btn) => btn.textContent?.includes(`mã cam kết ${code}`))
+      expect(copyBtn).toBeDefined()
+      expect(copyBtn?.getAttribute("class")).toContain("min-h-11")
+    }
+
+    // Give v89E: InfoTip beside summary heading explains the all-or-nothing flow without nesting in <p> or <h2>.
+    const infoTipTrigger = doc.querySelector(
+      '[data-slot="infotip-trigger"][aria-label="Cách hoạt động của cam kết dự án sáng tạo"]'
+    )
+    expect(infoTipTrigger).not.toBeNull()
+    expect(infoTipTrigger?.closest("p")).toBeNull()
+    expect(infoTipTrigger?.closest("h2")).toBeNull()
+    const infoTipPopoverId = infoTipTrigger?.getAttribute("popovertarget")
+    expect(infoTipPopoverId).toBeTruthy()
+    const infoTipPopover = infoTipPopoverId ? doc.getElementById(infoTipPopoverId) : null
+    expect(infoTipPopover?.textContent).toContain("đủ 100% mục tiêu")
+    expect(infoTipPopover?.textContent).toContain("VietQR")
+    expect(infoTipPopover?.textContent).toContain("khảo sát")
+    expect(infoTipPopover?.textContent).toContain("giao quà")
+
+    // Zero extra DB queries beyond the 4 existing tables (contributions, reward_tiers, campaign_surveys, pledge_survey_responses).
+    expect(state.calls.map((c) => c.target)).toEqual([
+      "contributions",
+      "reward_tiers",
+      "campaign_surveys",
+      "pledge_survey_responses",
+    ])
+
     // Plain-Vietnamese CSV export button (zero "Tải CSV danh mục" jargon)
     const csvLink = doc.querySelector('a[href="/quan-ly/ung-ho/export"]')
     expect(csvLink?.textContent).toContain("Tải danh sách cam kết (CSV)")
