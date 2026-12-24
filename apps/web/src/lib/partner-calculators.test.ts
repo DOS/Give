@@ -1,19 +1,18 @@
 import { describe, expect, it } from "vitest"
 
 import {
-  CIT_TAX_DEDUCTION_ADVISORY_NOTE,
-  CIT_TAX_DEDUCTION_LEGAL_BASIS,
+  CIT_ELIGIBILITY_DETAIL,
+  CIT_ELIGIBILITY_SUMMARY,
+  CIT_ELIGIBILITY_TITLE,
   computeCorporateMatchSimulation,
   computeOrganizerFeeComparison,
   DEFAULT_AVG_DONOR_GIFT_VND,
   DEFAULT_ORGANIZER_GOAL_VND,
   DEFAULT_SPONSOR_CAP_VND,
   DONOR_AVG_GIFT_PRESETS,
-  estimateCitTaxBenefit,
   formatViCount,
   ORGANIZER_GOAL_PRESETS,
   SPONSOR_CAP_PRESETS,
-  VIETNAM_STANDARD_CIT_RATE_PERCENT,
 } from "@/lib/partner-calculators"
 
 describe("partner-calculators (DOS/Give#512)", () => {
@@ -130,72 +129,20 @@ describe("partner-calculators (DOS/Give#512)", () => {
     })
   })
 
-  describe("estimateCitTaxBenefit (TT 96/2015/TT-BTC, DOS/Give#1176)", () => {
-    it("computes exact 20% CIT tax savings and net after-tax CSR cost with BigInt conservation", () => {
-      expect(VIETNAM_STANDARD_CIT_RATE_PERCENT).toBe(20)
-      expect(CIT_TAX_DEDUCTION_LEGAL_BASIS).toContain("96/2015/TT-BTC")
-      expect(CIT_TAX_DEDUCTION_ADVISORY_NOTE).toContain("96/2015/TT-BTC")
-      expect(CIT_TAX_DEDUCTION_ADVISORY_NOTE).toContain("không phải tư vấn thuế")
+  describe("CIT eligibility copy (DOS/Give#1208)", () => {
+    const copy = [CIT_ELIGIBILITY_TITLE, CIT_ELIGIBILITY_SUMMARY, CIT_ELIGIBILITY_DETAIL].join(" ")
 
-      for (const cap of SPONSOR_CAP_PRESETS) {
-        const res = estimateCitTaxBenefit(cap)
-        expect(res.sponsorshipVnd).toBe(BigInt(cap))
-        expect(res.citRatePercent).toBe(20)
-        expect(res.estimatedTaxSavingsVnd).toBe((BigInt(cap) * 20n) / 100n)
-        expect(res.netAfterTaxCostVnd).toBe(BigInt(cap) - res.estimatedTaxSavingsVnd)
-        expect(res.estimatedTaxSavingsVnd + res.netAfterTaxCostVnd).toBe(res.sponsorshipVnd)
-      }
+    it("cites the current legal sources and defers to the sponsor's tax adviser", () => {
+      expect(copy).toContain("67/2025/QH15")
+      expect(copy).toContain("320/2025/NĐ-CP")
+      expect(copy).toContain("20/2026/TT-BTC")
+      expect(CIT_ELIGIBILITY_SUMMARY).toContain("đơn vị tư vấn thuế")
     })
 
-    it("handles multi-trillion BigInt values above Number.MAX_SAFE_INTEGER and odd VND floor conservation", () => {
-      const huge = 10_000_000_000_000_000_000n
-      const hugeResult = estimateCitTaxBenefit(huge)
-      expect(hugeResult.estimatedTaxSavingsVnd).toBe(2_000_000_000_000_000_000n)
-      expect(hugeResult.netAfterTaxCostVnd).toBe(8_000_000_000_000_000_000n)
-      expect(hugeResult.estimatedTaxSavingsVnd + hugeResult.netAfterTaxCostVnd).toBe(huge)
-
-      // Conservative floor on odd VND so savings are never overstated
-      const odd = estimateCitTaxBenefit(101n)
-      expect(odd.estimatedTaxSavingsVnd).toBe(20n)
-      expect(odd.netAfterTaxCostVnd).toBe(81n)
-      expect(odd.estimatedTaxSavingsVnd + odd.netAfterTaxCostVnd).toBe(101n)
-    })
-
-    it("supports numeric strings, custom clamped rates, and safely clamps invalid/negative inputs to 0n", () => {
-      expect(estimateCitTaxBenefit("250000000")).toEqual({
-        sponsorshipVnd: 250_000_000n,
-        citRatePercent: 20,
-        estimatedTaxSavingsVnd: 50_000_000n,
-        netAfterTaxCostVnd: 200_000_000n,
-      })
-
-      expect(estimateCitTaxBenefit(-100_000_000)).toEqual({
-        sponsorshipVnd: 0n,
-        citRatePercent: 20,
-        estimatedTaxSavingsVnd: 0n,
-        netAfterTaxCostVnd: 0n,
-      })
-
-      expect(estimateCitTaxBenefit("not-a-number")).toEqual({
-        sponsorshipVnd: 0n,
-        citRatePercent: 20,
-        estimatedTaxSavingsVnd: 0n,
-        netAfterTaxCostVnd: 0n,
-      })
-
-      expect(estimateCitTaxBenefit(Number.NaN, Number.NaN)).toEqual({
-        sponsorshipVnd: 0n,
-        citRatePercent: 0,
-        estimatedTaxSavingsVnd: 0n,
-        netAfterTaxCostVnd: 0n,
-      })
-
-      expect(estimateCitTaxBenefit(100_000_000n, 150)).toEqual({
-        sponsorshipVnd: 100_000_000n,
-        citRatePercent: 100,
-        estimatedTaxSavingsVnd: 100_000_000n,
-        netAfterTaxCostVnd: 0n,
-      })
+    it("never states a tax rate, an amount or the superseded circular", () => {
+      expect(copy).not.toMatch(/\d\s*%/)
+      expect(copy).not.toMatch(/₫|VNĐ/)
+      expect(copy).not.toContain("96/2015")
     })
   })
 })

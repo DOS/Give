@@ -20,57 +20,19 @@ export const DEFAULT_AVG_DONOR_GIFT_VND: DonorAvgGiftPreset = 200_000
 export const SPONSOR_SIMULATOR_ZERO_CUSTODY_DISCLAIMER =
   "Give.vn không thu hộ hay giữ tiền tài trợ. Khoản đối ứng chỉ được ghi nhận là tiền thực nhận sau khi doanh nghiệp chuyển trực tiếp vào tài khoản chiến dịch và đối soát khớp trên sao kê ngân hàng."
 
-export const VIETNAM_STANDARD_CIT_RATE_PERCENT = 20
-
-export const CIT_TAX_DEDUCTION_LEGAL_BASIS = "Thông tư 96/2015/TT-BTC & Luật Thuế TNDN"
-
-export const CIT_TAX_DEDUCTION_ADVISORY_NOTE =
-  "Ước tính minh họa theo thuế suất phổ thông 20% tại Thông tư 96/2015/TT-BTC và Luật Thuế TNDN đối với khoản tài trợ đủ điều kiện cho giáo dục, y tế, khắc phục hậu quả thiên tai hoặc làm nhà cho người nghèo kèm bộ hồ sơ đối chiếu Nghị định 93/2021 và chứng từ chuyển khoản ngân hàng (doanh nghiệp quy mô nhỏ áp dụng thuế suất ưu đãi 15%–17% sẽ có mức giảm thuế tương ứng thấp hơn). Đây chỉ là số liệu tham khảo, không phải tư vấn thuế có giá trị pháp lý ràng buộc — doanh nghiệp cần đối chiếu với bộ phận kế toán hoặc đơn vị tư vấn thuế độc lập."
-
-export interface CitTaxBenefitEstimate {
-  readonly sponsorshipVnd: bigint
-  readonly citRatePercent: number
-  readonly estimatedTaxSavingsVnd: bigint
-  readonly netAfterTaxCostVnd: bigint
-}
-
-function toNonNegativeBigInt(value: bigint | number | string): bigint {
-  if (typeof value === "bigint") return value > 0n ? value : 0n
-  if (typeof value === "number") {
-    if (!Number.isFinite(value) || value <= 0) return 0n
-    return BigInt(Math.trunc(value))
-  }
-  const trimmed = value.trim()
-  if (!/^\d+$/.test(trimmed)) return 0n
-  return BigInt(trimmed)
-}
-
 /**
- * Estimates the illustrative Vietnamese Corporate Income Tax (CIT / Thuế TNDN)
- * deduction benefit and net after-tax CSR cost using exact `BigInt` VND math
- * under Thông tư 96/2015/TT-BTC (default 20% standard CIT rate).
- *
- * Uses conservative integer floor division so estimated tax savings are never
- * overstated and `estimatedTaxSavingsVnd + netAfterTaxCostVnd === sponsorshipVnd`
- * always holds to the exact đồng.
+ * Neutral corporate income tax (CIT / thuế TNDN) copy for sponsor-facing pages
+ * (DOS/Give#1208). Give shows no tax-saving or after-tax amount: the benefit
+ * depends on eligibility, records, the sponsor's tax rate and taxable income,
+ * none of which Give knows.
  */
-export function estimateCitTaxBenefit(
-  sponsorshipVnd: bigint | number | string,
-  citRatePercent: number = VIETNAM_STANDARD_CIT_RATE_PERCENT
-): CitTaxBenefitEstimate {
-  const safeSponsorship = toNonNegativeBigInt(sponsorshipVnd)
-  const safeRate = Number.isFinite(citRatePercent) ? Math.min(100, Math.max(0, Math.trunc(citRatePercent))) : 0
+export const CIT_ELIGIBILITY_TITLE = "Khoản tài trợ và thuế thu nhập doanh nghiệp (TNDN)"
 
-  const estimatedTaxSavingsVnd = (safeSponsorship * BigInt(safeRate)) / 100n
-  const netAfterTaxCostVnd = safeSponsorship - estimatedTaxSavingsVnd
+export const CIT_ELIGIBILITY_SUMMARY =
+  "Khoản tài trợ có được tính vào chi phí được trừ hay không phụ thuộc mục đích, đơn vị nhận và hồ sơ theo quy định thuế TNDN hiện hành. Doanh nghiệp cần xác nhận với kế toán hoặc đơn vị tư vấn thuế trước khi lập ngân sách."
 
-  return {
-    sponsorshipVnd: safeSponsorship,
-    citRatePercent: safeRate,
-    estimatedTaxSavingsVnd,
-    netAfterTaxCostVnd,
-  }
-}
+export const CIT_ELIGIBILITY_DETAIL =
+  "Căn cứ tham khảo: Điều 9 Luật Thuế TNDN số 67/2025/QH15, Điều 9 Nghị định 320/2025/NĐ-CP và Điều 3 Thông tư 20/2026/TT-BTC. Chi phí được trừ không đồng nghĩa với số thuế được giảm: mức giảm thực tế còn tùy thuế suất và thu nhập tính thuế của doanh nghiệp. Riêng hồ sơ minh bạch theo Nghị định 93/2021 không đủ để xác định điều kiện này."
 
 export interface CorporateMatchSimulation {
   sponsorCapVnd: number
