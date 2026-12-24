@@ -6,6 +6,7 @@ import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { DownloadIcon, SparkIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { requireSession } from "@/lib/auth/session"
 import {
@@ -125,9 +126,15 @@ export default async function MyBackerPledgesPage({
 
           <section aria-labelledby="pledges-summary-heading" className="min-w-0 space-y-4 card p-4 sm:p-6">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 id="pledges-summary-heading" className="text-h3 text-fg">
-                Tổng quan cam kết của bạn
-              </h2>
+              <div className="flex items-center gap-1.5">
+                <h2 id="pledges-summary-heading" className="text-h3 text-fg">
+                  Tổng quan cam kết của bạn
+                </h2>
+                <InfoTip label="Cách hoạt động của cam kết dự án sáng tạo">
+                  Dự án sáng tạo áp dụng cơ chế đủ 100% mục tiêu mới thực hiện: khi dự án đạt mục tiêu, hệ thống mở hạn
+                  chuyển khoản VietQR → bạn trả lời khảo sát nhận quà (nếu có) → theo dõi tiến độ giao quà ngay tại đây.
+                </InfoTip>
+              </div>
               <p className="text-sm text-muted tabular-nums">
                 {COUNT.format(summary.totalPledgesCount)} cam kết hiện hành
               </p>

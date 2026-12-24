@@ -173,6 +173,12 @@ export interface BackerPledgeItem {
   campaignHref: string | null
   /** Public campaign statement path gated strictly on `isPublicStatus` + `SLUG_PATTERN`. */
   statementHref: string | null
+  /**
+   * Confirmed-pledge public statement deep-link (`/chien-dich/[slug]/sao-ke?q=<reference_code>`),
+   * populated strictly when `pledge.status === "paid"`, the campaign is public, and
+   * `reference_code` is non-empty. Always `null` for unpaid or non-public pledges.
+   */
+  statementVerifyHref: string | null
   /** Private pledge detail / VietQR payment page path (`/quan-ly/ung-ho/[code]`). */
   detailHref: string
   /** Direct anchor to the backer survey section when a survey applies (`/quan-ly/ung-ho/[code]#khao-sat`). */
@@ -331,14 +337,22 @@ export function publicPledgeCampaignHref(
   return `/chien-dich/${campaign.slug}`
 }
 
-/** Public campaign statement path (or absolute URL when valid origin is provided) gated strictly on `isPublicStatus` + `SLUG_PATTERN`. */
+/**
+ * Public campaign statement path (or absolute URL when valid origin is provided)
+ * gated strictly on `isPublicStatus` + `SLUG_PATTERN`.
+ * When a non-empty `referenceCode` is provided, appends `?q=<encoded>` so the
+ * visitor lands directly on their row in the public statement.
+ */
 export function publicPledgeStatementLink(
   campaign: { slug: string; status: CampaignStatus } | null | undefined,
-  origin?: string
+  origin?: string,
+  referenceCode?: string | null
 ): string | null {
   const base = publicPledgeCampaignHref(campaign)
   if (!base) return null
-  const path = `${base}/sao-ke`
+  const trimmedCode = typeof referenceCode === "string" ? referenceCode.trim() : ""
+  const query = trimmedCode ? `?q=${encodeURIComponent(trimmedCode)}` : ""
+  const path = `${base}/sao-ke${query}`
   const safeOrigin = origin ? siteOrigin(origin) : undefined
   return safeOrigin ? `${safeOrigin}${path}` : path
 }
@@ -596,6 +610,11 @@ export function buildBackerPledgeItems(params: {
     const isVnd = asset === "VND"
     const isConfirmedPaid = isConfirmedPaidPledge(pledge)
     const confirmedVnd = isConfirmedPaid && isVnd ? nonNegativeAmount(pledge.received_amount) : 0
+    const trimmedRefCode = pledge.reference_code.trim()
+    const statementVerifyHref =
+      isConfirmedPaid && trimmedRefCode.length > 0
+        ? publicPledgeStatementLink(campaign, undefined, trimmedRefCode)
+        : null
 
     let fulfillmentBucket: Exclude<BackerFulfillmentFilter, "all"> | null = null
     if (isConfirmedPaid) {
@@ -612,6 +631,7 @@ export function buildBackerPledgeItems(params: {
       campaignTitle,
       campaignHref,
       statementHref,
+      statementVerifyHref,
       detailHref,
       surveyHref,
       openSurveyTitle: openSurvey?.title ?? null,
