@@ -1,8 +1,10 @@
 "use client"
 
+import Link from "next/link"
 import { startTransition, useActionState, useCallback, useId, useMemo, useRef, useState } from "react"
 
 import { ContactText } from "@/components/ContactText"
+import { CopyButton } from "@/components/CopyButton"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
@@ -13,6 +15,7 @@ import { MachineId, RefCode } from "@/components/ui/RefCode"
 import { toast } from "@/components/ui/Toast"
 import type { ActionResult } from "@/lib/errors"
 import { formatDate, formatDateTime, formatVnd } from "@/lib/format"
+import { isUuid } from "@/lib/ids"
 import {
   candidateLabel,
   transactionSourceLabel,
@@ -22,6 +25,7 @@ import {
   type UnmatchedTransaction,
 } from "@/lib/reconciliation"
 import { inboundExplanationLabel } from "@/lib/statement"
+import { supportersRosterHref } from "@/lib/supporters-roster"
 import {
   formatBigIntVnd,
   SMART_CONFIDENCE_LABELS,
@@ -35,6 +39,7 @@ const QUICK_MATCH_AUDIT_NOTICE =
   "Thao tác này ghi nhận nhật ký kiểm toán và không thể hoàn tác. Tổng số tiền đã thanh toán của chiến dịch không thay đổi."
 
 export interface UnmatchedWorkbenchCardProps {
+  campaignId?: string
   tx: UnmatchedTransaction
   candidates: MatchCandidate[]
   smartItem: SerializedSmartUnmatchedItem
@@ -85,6 +90,7 @@ function confidenceBadgeTone(confidence: SerializedSmartMatchSuggestion["confide
  *   while preserving the manual fallback form for non-suggested matches.
  */
 export function UnmatchedWorkbenchCard({
+  campaignId,
   tx,
   candidates,
   smartItem,
@@ -94,6 +100,9 @@ export function UnmatchedWorkbenchCard({
 }: UnmatchedWorkbenchCardProps) {
   const modalTitleId = useId()
   const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const resolvedCampaignId = campaignId !== undefined ? campaignId : tx.campaign_id
+  const safeCampaignId = isUuid(resolvedCampaignId) ? resolvedCampaignId : null
+  const trimmedProviderTxId = tx.provider_tx_id.trim()
 
   const [selectedId, setSelectedId] = useState("")
   const [codeInput, setCodeInput] = useState("")
@@ -301,8 +310,16 @@ export function UnmatchedWorkbenchCard({
         </div>
         <div className="sm:col-span-2">
           <dt className="text-sm text-muted">Mã giao dịch ngân hàng</dt>
-          <dd className="text-fg">
+          <dd className="flex flex-wrap items-center gap-x-2 gap-y-1 text-fg">
             <MachineId className="text-muted">{tx.provider_tx_id}</MachineId>
+            {trimmedProviderTxId.length > 0 && (
+              <CopyButton
+                value={trimmedProviderTxId}
+                label="Sao chép"
+                name={`mã giao dịch ${trimmedProviderTxId}`}
+                className="min-h-11 px-3 text-sm print:hidden"
+              />
+            )}
           </dd>
         </div>
         <div className="sm:col-span-3">
@@ -388,6 +405,11 @@ export function UnmatchedWorkbenchCard({
                 const splitCluster = suggestion.splitCluster
                 const splitTotal = splitCluster ? (tryToBigIntVnd(splitCluster.clusterTotalVndStr) ?? 0n) : 0n
                 const isPrimaryQuickMatch = suggestionIndex === 0 && suggestion.confidence === "high"
+                const trimmedRefCode = suggestion.referenceCode.trim()
+                const supporterCrossCheckHref =
+                  safeCampaignId && trimmedRefCode.length > 0
+                    ? supportersRosterHref(safeCampaignId, { q: trimmedRefCode })
+                    : null
 
                 return (
                   <li
@@ -398,6 +420,14 @@ export function UnmatchedWorkbenchCard({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex min-w-0 flex-wrap items-center gap-2">
                         <RefCode>{suggestion.referenceCode}</RefCode>
+                        {trimmedRefCode.length > 0 && (
+                          <CopyButton
+                            value={trimmedRefCode}
+                            label="Sao chép"
+                            name={`mã ${trimmedRefCode}`}
+                            className="min-h-11 px-3 text-sm print:hidden"
+                          />
+                        )}
                         <Badge tone={confidenceBadgeTone(suggestion.confidence)}>
                           {SMART_CONFIDENCE_LABELS[suggestion.confidence]}
                         </Badge>
@@ -450,6 +480,18 @@ export function UnmatchedWorkbenchCard({
                         </Badge>
                       ))}
                     </div>
+
+                    {supporterCrossCheckHref && (
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                        <Link
+                          href={supporterCrossCheckHref}
+                          className="inline-flex min-h-11 items-center link print:hidden"
+                          aria-label={`Xem người ủng hộ mã ${trimmedRefCode}`}
+                        >
+                          Xem người ủng hộ
+                        </Link>
+                      </div>
+                    )}
 
                     {splitCluster && (
                       <Callout tone="info" data-split-cluster="true">

@@ -504,6 +504,7 @@ export default async function UnmatchedPage({
                   return (
                     <UnmatchedWorkbenchCard
                       key={item.tx.id}
+                      campaignId={campaign.id}
                       tx={sanitizedTx}
                       candidates={candidates}
                       smartItem={smartItem}

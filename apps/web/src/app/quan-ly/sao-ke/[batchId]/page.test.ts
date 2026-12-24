@@ -61,6 +61,36 @@ const loadBatchKpiSummaryMock = vi.hoisted(() =>
   }))
 )
 
+const listBatchRowsPageMock = vi.hoisted(() =>
+  vi.fn(async () => ({
+    rows: [
+      {
+        id: "dddddddd-0000-4000-8000-000000000001",
+        row_no: 1,
+        booked_at: "2026-11-15T09:30:00.000Z",
+        booked_date_only: false,
+        direction: "in",
+        amount: 500000,
+        asset: "VND",
+        description: "GV123456 ung ho" as string | null,
+        counterparty_name: "TRAN THI B" as string | null,
+        provider_tx_id: "FT2631900001" as string | null,
+        balance_after: 12500000,
+        status: "imported",
+        ambiguous_reason: null as string | null,
+        resolution: null as string | null,
+        resolution_note: null as string | null,
+        resolved_at: null as string | null,
+      },
+    ],
+    total: 1,
+    page: 1,
+    pageSize: 50,
+    totalPages: 1,
+    isOutOfRange: false,
+  }))
+)
+
 vi.mock("next/navigation", () => ({
   notFound: notFoundMock,
   redirect: vi.fn(),
@@ -85,33 +115,7 @@ vi.mock("@/lib/statement-import", async (original) => ({
 vi.mock("@/lib/statement-batches-workbench", async (original) => ({
   ...(await original<typeof import("@/lib/statement-batches-workbench")>()),
   loadBatchKpiSummary: loadBatchKpiSummaryMock,
-  listBatchRowsPage: vi.fn(async () => ({
-    rows: [
-      {
-        id: "dddddddd-0000-4000-8000-000000000001",
-        row_no: 1,
-        booked_at: "2026-11-15T09:30:00.000Z",
-        booked_date_only: false,
-        direction: "in",
-        amount: 500000,
-        asset: "VND",
-        description: "GV123456 ung ho",
-        counterparty_name: "TRAN THI B",
-        provider_tx_id: "FT2631900001",
-        balance_after: 12500000,
-        status: "imported",
-        ambiguous_reason: null,
-        resolution: null,
-        resolution_note: null,
-        resolved_at: null,
-      },
-    ],
-    total: 1,
-    page: 1,
-    pageSize: 50,
-    totalPages: 1,
-    isOutOfRange: false,
-  })),
+  listBatchRowsPage: listBatchRowsPageMock,
 }))
 
 const { default: BatchPage } = await import("./page")
@@ -155,6 +159,33 @@ beforeEach(() => {
     readyCount: 0,
     statusCounts: { imported: 1, ambiguous: 0, duplicate: 0, not_a_transaction: 0, ready: 0 },
     isTruncated: false,
+  })
+  listBatchRowsPageMock.mockReset().mockResolvedValue({
+    rows: [
+      {
+        id: "dddddddd-0000-4000-8000-000000000001",
+        row_no: 1,
+        booked_at: "2026-11-15T09:30:00.000Z",
+        booked_date_only: false,
+        direction: "in",
+        amount: 500000,
+        asset: "VND",
+        description: "GV123456 ung ho",
+        counterparty_name: "TRAN THI B",
+        provider_tx_id: "FT2631900001",
+        balance_after: 12500000,
+        status: "imported",
+        ambiguous_reason: null,
+        resolution: null,
+        resolution_note: null,
+        resolved_at: null,
+      },
+    ],
+    total: 1,
+    page: 1,
+    pageSize: 50,
+    totalPages: 1,
+    isOutOfRange: false,
   })
 })
 
@@ -350,5 +381,120 @@ describe("Statement BatchPage UX Wave 7D plain-Vietnamese outcome card & humaniz
 
     await expect(BatchPage({ params: Promise.resolve({ batchId: BATCH_ID }) })).rejects.toThrow("NEXT_NOT_FOUND")
     expect(notFoundMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("Statement BatchPage 1-tap CopyButton on provider_tx_id (DOS/Give#1264)", () => {
+  const RAW_PALETTE_CLASS =
+    /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+  it("renders 1-tap CopyButton beside MachineId for non-empty provider_tx_id (including ambiguous rows) and omits it when null or blank", async () => {
+    listBatchRowsPageMock.mockResolvedValue({
+      rows: [
+        {
+          id: "dddddddd-0000-4000-8000-000000000001",
+          row_no: 1,
+          booked_at: "2026-11-15T09:30:00.000Z",
+          booked_date_only: false,
+          direction: "in",
+          amount: 500000,
+          asset: "VND",
+          description: "GV123456 ung ho",
+          counterparty_name: "TRAN THI B",
+          provider_tx_id: "FT2631900001",
+          balance_after: 12500000,
+          status: "imported",
+          ambiguous_reason: null,
+          resolution: null,
+          resolution_note: null,
+          resolved_at: null,
+        },
+        {
+          id: "dddddddd-0000-4000-8000-000000000002",
+          row_no: 2,
+          booked_at: "2026-11-15T10:00:00.000Z",
+          booked_date_only: false,
+          direction: "in",
+          amount: 300000,
+          asset: "VND",
+          description: "CHUYEN KHOAN",
+          counterparty_name: "LE VAN C",
+          provider_tx_id: "  FT2631900002  ",
+          balance_after: 12800000,
+          status: "ambiguous",
+          ambiguous_reason: "multiple_candidates",
+          resolution: null,
+          resolution_note: null,
+          resolved_at: null,
+        },
+        {
+          id: "dddddddd-0000-4000-8000-000000000003",
+          row_no: 3,
+          booked_at: "2026-11-15T10:15:00.000Z",
+          booked_date_only: false,
+          direction: "in",
+          amount: 100000,
+          asset: "VND",
+          description: "NO REF ROW",
+          counterparty_name: null,
+          provider_tx_id: null,
+          balance_after: 12900000,
+          status: "imported",
+          ambiguous_reason: null,
+          resolution: null,
+          resolution_note: null,
+          resolved_at: null,
+        },
+        {
+          id: "dddddddd-0000-4000-8000-000000000004",
+          row_no: 4,
+          booked_at: "2026-11-15T10:30:00.000Z",
+          booked_date_only: false,
+          direction: "in",
+          amount: 50000,
+          asset: "VND",
+          description: "BLANK REF ROW",
+          counterparty_name: null,
+          provider_tx_id: "   ",
+          balance_after: 12950000,
+          status: "imported",
+          ambiguous_reason: null,
+          resolution: null,
+          resolution_note: null,
+          resolved_at: null,
+        },
+      ],
+      total: 4,
+      page: 1,
+      pageSize: 50,
+      totalPages: 1,
+      isOutOfRange: false,
+    })
+
+    const html = renderToStaticMarkup(await BatchPage({ params: Promise.resolve({ batchId: BATCH_ID }) }))
+    const doc = new DOMParser().parseFromString(html, "text/html")
+    const rows = [...doc.querySelectorAll("tbody tr")]
+    expect(rows).toHaveLength(4)
+
+    // Row 1 (imported with provider_tx_id)
+    const row1Btn = rows[0]!.querySelector<HTMLButtonElement>('button[type="button"]')
+    expect(row1Btn).not.toBeNull()
+    expect(row1Btn!.className).toContain("min-h-11")
+    expect(row1Btn!.className).toContain("print:hidden")
+    expect(row1Btn!.textContent).toContain("Sao chép")
+    expect(row1Btn!.textContent).toContain("mã giao dịch FT2631900001")
+
+    // Row 2 (ambiguous with padded provider_tx_id)
+    const row2Btn = rows[1]!.querySelector<HTMLButtonElement>('button[type="button"]')
+    expect(row2Btn).not.toBeNull()
+    expect(row2Btn!.className).toContain("min-h-11")
+    expect(row2Btn!.textContent).toContain("mã giao dịch FT2631900002")
+
+    // Row 3 (null provider_tx_id) and Row 4 (blank provider_tx_id): no CopyButton
+    expect(rows[2]!.querySelector('button[type="button"]')).toBeNull()
+    expect(rows[3]!.querySelector('button[type="button"]')).toBeNull()
+
+    // Zero raw Tailwind palette classes
+    expect(html).not.toMatch(RAW_PALETTE_CLASS)
   })
 })
