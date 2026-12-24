@@ -395,6 +395,7 @@ async function ContributionList({ session, filters }: { session: Session; filter
               Tất cả lượt ủng hộ
             </h2>
           )}
+          <MyContributionsQuickFilters filters={filters} now={now} />
           {collapseFilters ? (
             <details className="group/filters print:hidden" data-contributions-filter-disclosure>
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-muted transition-colors duration-150 hover:text-fg motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
@@ -448,6 +449,68 @@ async function ContributionList({ session, filters }: { session: Session; filter
         </section>
       )}
     </div>
+  )
+}
+
+function MyContributionsQuickFilters({ filters, now }: { filters: MyContributionFilters; now: Date }) {
+  const currentYear = vnCurrentYear(now)
+  const isAllActive = !hasActiveMyContributionFilters(filters)
+  const chips = [
+    {
+      key: "all",
+      label: "Tất cả",
+      href: myContributionsHref({}),
+      active: isAllActive,
+    },
+    {
+      key: "matched",
+      label: "Đã xác nhận",
+      href: myContributionsHref({
+        type: filters.type,
+        status: filters.status === "matched" ? "all" : "matched",
+        year: filters.year,
+      }),
+      active: filters.status === "matched",
+    },
+    {
+      key: "pending",
+      label: "Chờ chuyển khoản",
+      href: myContributionsHref({
+        type: filters.type,
+        status: filters.status === "pending" ? "all" : "pending",
+        year: filters.year,
+      }),
+      active: filters.status === "pending",
+    },
+    {
+      key: "current-year",
+      label: `Năm ${currentYear}`,
+      href: myContributionsHref({
+        type: filters.type,
+        status: filters.status,
+        year: filters.year === currentYear ? null : currentYear,
+      }),
+      active: filters.year === currentYear,
+    },
+  ] as const
+
+  return (
+    <nav aria-label="Lọc nhanh lịch sử ủng hộ" className="flex flex-wrap items-center gap-2 print:hidden">
+      {chips.map((chip) => (
+        <Link
+          key={chip.key}
+          href={chip.href}
+          aria-current={chip.active ? "page" : undefined}
+          className={`inline-flex min-h-11 items-center rounded border px-3 text-sm transition-colors duration-150 motion-reduce:transition-none ${
+            chip.active
+              ? "border-primary bg-primary-soft font-semibold text-primary"
+              : "border-border bg-surface text-fg hover:border-primary hover:text-primary"
+          }`}
+        >
+          {chip.label}
+        </Link>
+      ))}
+    </nav>
   )
 }
 
@@ -575,8 +638,8 @@ function MyContributionItems({
             ? Math.max(0, Number(balance.received_amount) - Number(balance.refunded_amount))
             : receivedAmount
         const hasPublicCampaign = c.campaign !== null && isPublicStatus(c.campaign.status)
-        const statementPath = publicCampaignStatementLink(c.campaign)
-        const statementUrl = publicCampaignStatementLink(c.campaign, origin)
+        const statementPath = publicCampaignStatementLink(c.campaign, undefined, c.reference_code)
+        const statementUrl = publicCampaignStatementLink(c.campaign, origin, c.reference_code)
         const canShareThankYou = isThankYouCardEligible({
           kind: c.kind,
           status: c.status,
@@ -681,18 +744,23 @@ function MyContributionItems({
                   {offersPayment(c, balance) ? "Thanh toán" : "Xem cam kết"}
                 </ButtonLink>
               </div>
-            ) : thankYouCard ? (
-              <div className="shrink-0 print:hidden">
-                <ThankYouCardButton card={thankYouCard} label="Thẻ “Tôi đã chung tay”" className="shrink-0" />
-              </div>
             ) : (
-              c.status !== "received" && (
-                <div className="shrink-0 print:hidden">
-                  <ButtonLink href={`/donations/${c.reference_code}`} variant="secondary" className="shrink-0">
-                    {c.status === "awaiting_transfer" ? "Xem cách chuyển khoản" : "Xem trạng thái"}
-                  </ButtonLink>
-                </div>
-              )
+              <div className="flex shrink-0 flex-wrap items-center gap-2 print:hidden">
+                {thankYouCard && (
+                  <ThankYouCardButton card={thankYouCard} label="Thẻ “Tôi đã chung tay”" className="shrink-0" />
+                )}
+                <ButtonLink
+                  href={`/donations/${encodeURIComponent(c.reference_code)}`}
+                  variant="secondary"
+                  className="shrink-0"
+                >
+                  {c.status === "received"
+                    ? "Xem biên nhận"
+                    : c.status === "awaiting_transfer"
+                      ? "Xem cách chuyển khoản"
+                      : "Xem trạng thái"}
+                </ButtonLink>
+              </div>
             )}
           </li>
         )

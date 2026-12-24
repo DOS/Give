@@ -3,9 +3,10 @@ import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import * as clientDownload from "@/lib/client-download"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
-import { CsrProposalClient } from "./CsrProposalClient"
+import { CsrProposalClient, type CsrProposalClientProps } from "./CsrProposalClient"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -35,9 +36,9 @@ afterEach(() => {
   restorePolyfills()
 })
 
-function renderTool() {
+function renderTool(props: CsrProposalClientProps = {}) {
   act(() => {
-    root.render(createElement(CsrProposalClient))
+    root.render(createElement(CsrProposalClient, props))
   })
 }
 
@@ -302,5 +303,170 @@ describe("CsrProposalClient interactive & privacy flow (/de-xuat-csr, DOS/Give#5
       expect(href).not.toContain(pii)
     }
     expect(storageSetSpy).not.toHaveBeenCalled()
+  })
+
+  it("copies a strictly zero-PII shareable scenario URL with origin and never leaks company or contact PII (DOS/Give#1216)", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+    const storageSetSpy = vi.spyOn(Storage.prototype, "setItem")
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    })
+
+    renderTool({ origin: "https://give.vn" })
+
+    // Strictly 1 .btn-primary in the tool (In / Lưu PDF A4)
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(1)
+    expect(container.querySelector(".btn-primary")?.textContent).toContain("In / Lưu PDF A4")
+
+    // Switch scenario params and enter all PII fields
+    const healthBtn = container.querySelector<HTMLButtonElement>('[data-sector-preset="y-te-cuu-tro"]')!
+    const titleInput = container.querySelector<HTMLInputElement>("#csr-campaign-title")!
+    const sponsorInput = container.querySelector<HTMLInputElement>("#csr-sponsor-company")!
+    const organizerInput = container.querySelector<HTMLInputElement>("#csr-organizer-name")!
+    const contactNameInput = container.querySelector<HTMLInputElement>("#csr-contact-name")!
+    const contactEmailInput = container.querySelector<HTMLInputElement>("#csr-contact-email")!
+    const contactPhoneInput = container.querySelector<HTMLInputElement>("#csr-contact-phone")!
+
+    act(() => {
+      healthBtn.click()
+      setInputValue(titleInput, "Hỗ trợ phòng khám vùng cao")
+      setInputValue(sponsorInput, "Công ty Cổ phần Xanh Việt")
+      setInputValue(organizerInput, "Quỹ Ước Mơ Xanh")
+      setInputValue(contactNameInput, "Nguyễn Minh Anh")
+      setInputValue(contactEmailInput, "anh@xanhviet.vn")
+      setInputValue(contactPhoneInput, "0912345678")
+    })
+
+    const shareWrap = container.querySelector("[data-csr-share-scenario]")!
+    expect(shareWrap.querySelector('[data-slot="infotip"]')).not.toBeNull()
+    const shareBtn = shareWrap.querySelector<HTMLButtonElement>("button")!
+    expect(shareBtn.textContent).toContain("Sao chép link kịch bản")
+    expect(shareBtn.className).toContain("btn-secondary")
+    expect(shareBtn.className).toContain("min-h-11")
+
+    await act(async () => {
+      shareBtn.click()
+      await Promise.resolve()
+    })
+
+    expect(writeText).toHaveBeenCalledTimes(1)
+    const copiedUrl = writeText.mock.calls[0]?.[0] as string
+    expect(copiedUrl).toMatch(/^https:\/\/give\.vn\/de-xuat-csr\?/)
+    const parsed = new URL(copiedUrl)
+    expect(parsed.origin).toBe("https://give.vn")
+    expect(parsed.pathname).toBe("/de-xuat-csr")
+    expect(parsed.searchParams.get("sector")).toBe("y-te-cuu-tro")
+    expect(parsed.searchParams.get("cap")).toBe("200000000")
+    expect(parsed.searchParams.get("goal")).toBe("200000000")
+    expect(parsed.searchParams.get("ratio")).toBe("1:1")
+    expect(parsed.searchParams.get("title")).toBe("Hỗ trợ phòng khám vùng cao")
+    expect(parsed.searchParams.get("days")).toBe("30")
+    for (const pii of ["Xanh", "Ước", "Minh", "anh@xanhviet.vn", "anh%40", "0912345678"]) {
+      expect(copiedUrl).not.toContain(pii)
+    }
+
+    // Defense-in-depth: if user types an email/phone into campaign title, title param is dropped from URL
+    act(() => {
+      setInputValue(titleInput, "Liên hệ anh@xanhviet.vn hoặc 0912345678")
+    })
+    await act(async () => {
+      shareBtn.click()
+      await Promise.resolve()
+    })
+    const sanitizedUrl = new URL(writeText.mock.calls[1]?.[0] as string)
+    expect(sanitizedUrl.searchParams.has("title")).toBe(false)
+
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(storageSetSpy).not.toHaveBeenCalled()
+  })
+
+  it("downloads UTF-8 BOM .txt and .md files locally via triggerBlobDownload with polite aria-live feedback and zero network/storage writes (DOS/Give#1216)", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+    const storageSetSpy = vi.spyOn(Storage.prototype, "setItem")
+    const downloads: { blob: Blob; filename: string }[] = []
+    vi.spyOn(clientDownload, "triggerBlobDownload").mockImplementation((blob, filename) => {
+      downloads.push({ blob, filename })
+    })
+
+    renderTool({ origin: "https://give.vn" })
+
+    const liveRegion = container.querySelector("[data-csr-live-region]")!
+    expect(liveRegion.getAttribute("aria-live")).toBe("polite")
+
+    // 1. Download .txt on the Zalo / Email pitch tab
+    const downloadTxtBtn = container.querySelector<HTMLButtonElement>("[data-download-pitch-txt]")!
+    expect(downloadTxtBtn.textContent).toContain("Tải file .txt")
+    expect(downloadTxtBtn.className).toContain("btn-secondary")
+    expect(downloadTxtBtn.className).toContain("min-h-11")
+
+    act(() => {
+      downloadTxtBtn.click()
+    })
+
+    expect(downloads).toHaveLength(1)
+    expect(downloads[0].filename).toBe("give-loi-ngo-csr.txt")
+    expect(downloads[0].blob.type).toContain("text/plain")
+    const txtContent = await downloads[0].blob.text()
+    expect(txtContent.startsWith("\uFEFF")).toBe(true)
+    expect(txtContent).toContain("Không giữ tiền")
+    expect(liveRegion.textContent).toContain("give-loi-ngo-csr.txt")
+
+    // Repeat click toggles trailing NBSP so VoiceOver re-announces identical feedback
+    const firstAnnouncement = liveRegion.textContent
+    act(() => {
+      downloadTxtBtn.click()
+    })
+    expect(downloads).toHaveLength(2)
+    expect(liveRegion.textContent).not.toBe(firstAnnouncement)
+    expect(liveRegion.textContent?.trim()).toBe(firstAnnouncement?.trim())
+
+    // 2. Switch to A4 Markdown tab and download .md
+    const dossierTab = container.querySelector<HTMLButtonElement>('[data-export-tab="dossier"]')!
+    act(() => {
+      dossierTab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
+      dossierTab.click()
+    })
+
+    const downloadMdBtn = container.querySelector<HTMLButtonElement>("[data-download-dossier-md]")!
+    expect(downloadMdBtn.textContent).toContain("Tải file .md")
+    expect(downloadMdBtn.className).toContain("btn-secondary")
+    expect(downloadMdBtn.className).toContain("min-h-11")
+
+    act(() => {
+      downloadMdBtn.click()
+    })
+
+    expect(downloads).toHaveLength(3)
+    expect(downloads[2].filename).toBe("give-de-xuat-csr-a4.md")
+    expect(downloads[2].blob.type).toContain("text/markdown")
+    const mdContent = await downloads[2].blob.text()
+    expect(mdContent.startsWith("\uFEFF")).toBe(true)
+    expect(mdContent).toContain("ĐỀ XUẤT HỢP TÁC TÀI TRỢ ĐỐI ỨNG CSR (1:1)")
+    expect(liveRegion.textContent).toContain("give-de-xuat-csr-a4.md")
+
+    // Strictly browser-local & zero storage writes
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(storageSetSpy).not.toHaveBeenCalled()
+    expect(window.localStorage.length).toBe(0)
+    expect(window.sessionStorage.length).toBe(0)
+
+    // Graceful fallback when URL.createObjectURL is unavailable
+    const originalCreateObjectUrl = URL.createObjectURL
+    Object.defineProperty(URL, "createObjectURL", { value: undefined, configurable: true, writable: true })
+    try {
+      act(() => {
+        downloadMdBtn.click()
+      })
+      expect(downloads).toHaveLength(3)
+      expect(liveRegion.textContent).toContain("không hỗ trợ tải tệp trực tiếp")
+    } finally {
+      Object.defineProperty(URL, "createObjectURL", {
+        value: originalCreateObjectUrl,
+        configurable: true,
+        writable: true,
+      })
+    }
   })
 })

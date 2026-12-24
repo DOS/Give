@@ -200,6 +200,25 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(qrCard.querySelector("[data-verification-qr-non-payment]")?.textContent).not.toContain("SHA-256")
     expect(qrCard.querySelector("[data-verification-qr-timestamp]")?.textContent).not.toContain("(+07:00)")
 
+    // Collapsible 9-bank export guide rendered as <aside> inside #kiem-tra-sao-ke with zero self-link (DOS/Give#1215)
+    const exportGuide = workspaceSection.querySelector("aside[data-bank-export-guide]")!
+    expect(exportGuide).not.toBeNull()
+    expect(exportGuide.className).toContain("print:hidden")
+    expect(checkerWorkspace.compareDocumentPosition(exportGuide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const exportGuideDetails = exportGuide.querySelector<HTMLDetailsElement>(
+      "details[data-bank-export-guide-disclosure]"
+    )
+    expect(exportGuideDetails).not.toBeNull()
+    expect(exportGuideDetails?.open).toBe(false)
+    expect(exportGuide.querySelectorAll(".btn-primary")).toHaveLength(0)
+    expect(exportGuide.querySelector('a[href="/kiem-tra-sao-ke"]')).toBeNull()
+    expect(exportGuide.textContent).not.toMatch(/\bNAPAS\b|DOSafe/i)
+    const exportGuideBankButtons = Array.from(exportGuide.querySelectorAll<HTMLButtonElement>("button[data-bank-bin]"))
+    expect(exportGuideBankButtons).toHaveLength(9)
+    for (const button of exportGuideBankButtons) {
+      expect(button.className).toContain("min-h-11")
+    }
+
     // Contextual cross-link banner to /kiem-tra-ai and secondary links placed below <StatementCheckerClient />
     const aiCrosslink = doc.querySelector("[data-ai-image-crosslink]")!
     expect(aiCrosslink).not.toBeNull()

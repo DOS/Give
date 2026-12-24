@@ -701,10 +701,14 @@ describe("MyContributionsPage filters, personal CSV export, and printable summar
       "Lưu ý: Bảng tổng hợp này là bản ghi minh bạch từ sổ cái Give, không phải hóa đơn thuế."
     )
 
-    // Public campaigns link to their public statement; suspended campaign does NOT
-    expect(doc.querySelector('a[href="/chien-dich/bua-trua/sao-ke"]')?.textContent).toContain("Sao kê công khai")
-    expect(doc.querySelector('a[href="/chien-dich/den-go/sao-ke"]')?.textContent).toContain("Sao kê công khai")
-    expect(doc.querySelector('a[href="/chien-dich/du-an-huy/sao-ke"]')).toBeNull()
+    // Public campaigns deep-link to their public statement with ?q=<reference_code>; suspended campaign does NOT
+    expect(doc.querySelector('a[href="/chien-dich/bua-trua/sao-ke?q=GVRECV01"]')?.textContent).toContain(
+      "Sao kê công khai"
+    )
+    expect(doc.querySelector('a[href="/chien-dich/den-go/sao-ke?q=GVPAID01"]')?.textContent).toContain(
+      "Sao kê công khai"
+    )
+    expect(doc.querySelector('a[href^="/chien-dich/du-an-huy/sao-ke"]')).toBeNull()
   })
 
   it("shows filtered empty state with clear-filter link (print:hidden) and .print-only header in both empty states", async () => {
@@ -793,5 +797,144 @@ describe("MyContributionsPage UX Wave 3D collapsible filter bar (DOS/Give#1052)"
     const { doc: pagedDoc } = await render()
     expect(pagedDoc.querySelector("details[data-contributions-filter-disclosure]")).toBeNull()
     expect(pagedDoc.querySelector('form[action="/quan-ly/dong-gop"][method="get"]')).not.toBeNull()
+  })
+})
+
+describe("MyContributionsPage v87B — verified receipt link, ?q= statement deep-link & quick-filter chips (DOS/Give#1214)", () => {
+  it("renders secondary 'Xem biên nhận' link for every received donation (both with and without thank-you card) and preserves non-received labels", async () => {
+    serve(
+      [],
+      [
+        donation({
+          id: "d-recv-public",
+          reference_code: "GVRECV01",
+          status: "received",
+          received_amount: 250_000,
+          plan_id: null,
+          plan_period: null,
+        }),
+        donation({
+          id: "d-recv-null-campaign",
+          reference_code: "GVNULL01",
+          status: "received",
+          received_amount: 100_000,
+          campaign: null,
+          plan_id: null,
+          plan_period: null,
+        }),
+        donation({
+          id: "d-recv-suspended",
+          reference_code: "GVSUSP01",
+          status: "received",
+          received_amount: 150_000,
+          campaign: { slug: campaign.slug, title: campaign.title, status: "suspended" },
+          plan_id: null,
+          plan_period: null,
+        }),
+        donation({
+          id: "d-awaiting",
+          reference_code: "GVAWAIT1",
+          status: "awaiting_transfer",
+          received_amount: 0,
+          plan_id: null,
+          plan_period: null,
+        }),
+        donation({
+          id: "d-expired",
+          reference_code: "GVEXPIR1",
+          status: "expired",
+          received_amount: 0,
+          plan_id: null,
+          plan_period: null,
+        }),
+      ]
+    )
+
+    const { doc } = await render()
+    const items = [...doc.querySelectorAll("ul.card > li")]
+    expect(items).toHaveLength(5)
+
+    // 1. Confirmed donation on public campaign: BOTH thank-you card AND secondary "Xem biên nhận"
+    expect(items[0].textContent).toContain("Thẻ “Tôi đã chung tay”")
+    const publicReceipt = items[0].querySelector('a[href="/donations/GVRECV01"]')
+    expect(publicReceipt?.textContent).toBe("Xem biên nhận")
+    expect(publicReceipt?.className).toContain("btn-secondary")
+
+    // 2. Confirmed donation with null campaign (thankYouCard is null): STILL renders "Xem biên nhận"
+    expect(items[1].textContent).not.toContain("Thẻ “Tôi đã chung tay”")
+    const nullReceipt = items[1].querySelector('a[href="/donations/GVNULL01"]')
+    expect(nullReceipt?.textContent).toBe("Xem biên nhận")
+    expect(nullReceipt?.className).toContain("btn-secondary")
+
+    // 3. Confirmed donation on suspended campaign (thankYouCard is null): STILL renders "Xem biên nhận"
+    expect(items[2].textContent).not.toContain("Thẻ “Tôi đã chung tay”")
+    const suspendedReceipt = items[2].querySelector('a[href="/donations/GVSUSP01"]')
+    expect(suspendedReceipt?.textContent).toBe("Xem biên nhận")
+    expect(suspendedReceipt?.className).toContain("btn-secondary")
+
+    // 4. Awaiting transfer: keeps "Xem cách chuyển khoản"
+    expect(items[3].querySelector('a[href="/donations/GVAWAIT1"]')?.textContent).toBe("Xem cách chuyển khoản")
+
+    // 5. Expired: keeps "Xem trạng thái"
+    expect(items[4].querySelector('a[href="/donations/GVEXPIR1"]')?.textContent).toBe("Xem trạng thái")
+  })
+
+  it("renders quick-filter chip bar with aria-current, min-h-11, semantic tokens only, and complementary filter preservation", async () => {
+    serve(
+      [],
+      [
+        donation({
+          id: "d-1",
+          reference_code: "GVCHIP01",
+          status: "received",
+          received_amount: 200_000,
+          plan_id: null,
+          plan_period: null,
+        }),
+      ]
+    )
+
+    // Default (no active filters): "Tất cả" is active
+    const { doc: defaultDoc } = await render()
+    const nav = defaultDoc.querySelector('nav[aria-label="Lọc nhanh lịch sử ủng hộ"]')
+    expect(nav).not.toBeNull()
+    expect(nav?.className).toContain("print:hidden")
+
+    const chips = [...nav!.querySelectorAll("a")]
+    expect(chips.map((a) => a.textContent)).toEqual(["Tất cả", "Đã xác nhận", "Chờ chuyển khoản", "Năm 2026"])
+    expect(chips.map((a) => a.getAttribute("href"))).toEqual([
+      "/quan-ly/dong-gop",
+      "/quan-ly/dong-gop?status=matched",
+      "/quan-ly/dong-gop?status=pending",
+      "/quan-ly/dong-gop?year=2026",
+    ])
+    expect(chips[0].getAttribute("aria-current")).toBe("page")
+    expect(chips[1].getAttribute("aria-current")).toBeNull()
+    expect(chips[2].getAttribute("aria-current")).toBeNull()
+    expect(chips[3].getAttribute("aria-current")).toBeNull()
+
+    for (const chip of chips) {
+      expect(chip.className).toContain("min-h-11")
+      expect(chip.className).not.toContain("rounded-full")
+      expect(chip.className).not.toMatch(/\b(bg|text|border)-(gray|slate|zinc|neutral|green|emerald|red|blue|amber)-/)
+    }
+
+    // Active complementary filters (type=give&status=matched&year=2026):
+    // - "Đã xác nhận" and "Năm 2026" both show aria-current="page" and toggle off cleanly while preserving other params
+    // - "Chờ chuyển khoản" switches status=pending while preserving type=give&year=2026
+    // - "Tất cả" resets to /quan-ly/dong-gop
+    const { doc: filteredDoc } = await render({ type: "give", status: "matched", year: "2026" })
+    const filteredNav = filteredDoc.querySelector('nav[aria-label="Lọc nhanh lịch sử ủng hộ"]')!
+    const filteredChips = [...filteredNav.querySelectorAll("a")]
+    expect(filteredChips.map((a) => a.getAttribute("href"))).toEqual([
+      "/quan-ly/dong-gop",
+      "/quan-ly/dong-gop?type=give&year=2026",
+      "/quan-ly/dong-gop?type=give&status=pending&year=2026",
+      "/quan-ly/dong-gop?type=give&status=matched",
+    ])
+    expect(filteredChips[0].getAttribute("aria-current")).toBeNull()
+    expect(filteredChips[1].getAttribute("aria-current")).toBe("page")
+    expect(filteredChips[2].getAttribute("aria-current")).toBeNull()
+    expect(filteredChips[3].getAttribute("aria-current")).toBe("page")
   })
 })
