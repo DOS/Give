@@ -354,7 +354,8 @@ export function FaqQuickAssist({ prefix, campaignType = "give", showTemplates = 
 
       {showTemplates && pendingOverwrite && (
         <div
-          role="status"
+          role="group"
+          aria-label="Xác nhận thay đổi mẫu câu hỏi"
           data-faq-overwrite-confirm={pendingOverwrite.id}
           className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface p-3 text-sm text-fg"
         >
