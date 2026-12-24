@@ -234,6 +234,30 @@ describe("buildMyContributionsCsv & statement link guards", () => {
     expect(publicCampaignStatementLink({ slug: "../evil", status: "live" })).toBe("")
     expect(publicCampaignStatementLink(null)).toBe("")
   })
+
+  it("appends encoded ?q=<referenceCode> in publicCampaignStatementLink when non-empty and ignores blank/non-public inputs (DOS/Give#1214)", () => {
+    expect(publicCampaignStatementLink({ slug: "bua-trua", status: "live" }, undefined, "GV2026AA")).toBe(
+      "/chien-dich/bua-trua/sao-ke?q=GV2026AA"
+    )
+    expect(publicCampaignStatementLink({ slug: "bua-trua", status: "closed" }, "https://give.vn", "  GV2026AA  ")).toBe(
+      "https://give.vn/chien-dich/bua-trua/sao-ke?q=GV2026AA"
+    )
+    expect(publicCampaignStatementLink({ slug: "bua-trua", status: "live" }, undefined, "GV+2026&x=1")).toBe(
+      "/chien-dich/bua-trua/sao-ke?q=GV%2B2026%26x%3D1"
+    )
+    expect(publicCampaignStatementLink({ slug: "bua-trua", status: "live" }, undefined, "")).toBe(
+      "/chien-dich/bua-trua/sao-ke"
+    )
+    expect(publicCampaignStatementLink({ slug: "bua-trua", status: "live" }, undefined, "   ")).toBe(
+      "/chien-dich/bua-trua/sao-ke"
+    )
+    expect(publicCampaignStatementLink({ slug: "bua-trua", status: "live" }, undefined, null)).toBe(
+      "/chien-dich/bua-trua/sao-ke"
+    )
+    expect(publicCampaignStatementLink({ slug: "bua-trua", status: "suspended" }, undefined, "GV2026AA")).toBe("")
+    expect(publicCampaignStatementLink({ slug: "../evil", status: "live" }, undefined, "GV2026AA")).toBe("")
+    expect(publicCampaignStatementLink(null, undefined, "GV2026AA")).toBe("")
+  })
 })
 
 describe("listMyContributionsKeyset", () => {

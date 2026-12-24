@@ -252,14 +252,19 @@ export function contributionStatusLabel(row: { kind: string; status: string }): 
 /**
  * Public statement path (or absolute URL when a valid `http(s)` origin is supplied)
  * for a contribution whose campaign is publicly viewable and has a valid slug.
+ * When a non-empty `referenceCode` is provided, appends `?q=<encoded>` so the
+ * visitor lands directly on their row in the public statement.
  * Returns `""` for missing, non-public (draft/approved/suspended/cancelled), or malformed slugs.
  */
 export function publicCampaignStatementLink(
   campaign: { slug: string; status: CampaignStatus } | null | undefined,
-  origin?: string
+  origin?: string,
+  referenceCode?: string | null
 ): string {
   if (!campaign || !isPublicStatus(campaign.status) || !SLUG_PATTERN.test(campaign.slug)) return ""
-  const path = `/chien-dich/${campaign.slug}/sao-ke`
+  const trimmedCode = typeof referenceCode === "string" ? referenceCode.trim() : ""
+  const query = trimmedCode ? `?q=${encodeURIComponent(trimmedCode)}` : ""
+  const path = `/chien-dich/${campaign.slug}/sao-ke${query}`
   const safeOrigin = origin ? siteOrigin(origin) : undefined
   return safeOrigin ? `${safeOrigin}${path}` : path
 }
