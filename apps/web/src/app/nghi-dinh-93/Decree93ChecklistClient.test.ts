@@ -462,6 +462,8 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     // Exactly 90 inclusive days -> positive confirmation within 90-day window
     act(() => {
       setInputValue(startInput, "01/01/2026")
+      startInput.focus()
+      startInput.blur()
       setInputValue(endInput, "31/03/2026")
     })
     const withinCallout = container.querySelector<HTMLElement>('[data-date-range-status="within_90_days"]')
@@ -470,6 +472,16 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     expect(normalizeText(withinCallout?.textContent)).toContain("Khoản 2 Điều 8")
     expect(startInput.getAttribute("aria-invalid")).toBeNull()
     expect(endInput.getAttribute("aria-invalid")).toBeNull()
+
+    // Editing a previously blurred valid date mid-keystroke (e.g. backspacing a digit) stays quiet until blur
+    act(() => {
+      setInputValue(startInput, "01/01/202")
+    })
+    expect(container.querySelector("[data-date-range-status]")).toBeNull()
+    expect(startInput.getAttribute("aria-invalid")).toBeNull()
+    act(() => {
+      setInputValue(startInput, "01/01/2026")
+    })
 
     // 91 inclusive days -> calm warning citing Khoản 2 Điều 8 and clarifying non-disaster causes are uncapped
     act(() => {
@@ -556,6 +568,15 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     expect(normalizeText(container.querySelector("[data-checklist-live]")?.textContent)).toContain(
       "mau-1-thong-bao-dieu-17-nd93.txt"
     )
+    const firstDownloadSeq = container.querySelector("[data-live-seq]")?.getAttribute("data-live-seq")
+
+    // Repeated download of the same template remounts the live announcement node for screen readers
+    act(() => {
+      openingDownloadBtn.click()
+    })
+    expect(createObjectUrlSpy).toHaveBeenCalledTimes(2)
+    const secondDownloadSeq = container.querySelector("[data-live-seq]")?.getAttribute("data-live-seq")
+    expect(Number(secondDownloadSeq)).toBeGreaterThan(Number(firstDownloadSeq))
 
     // Switch to Mẫu 2 and download (Điều 19)
     const closingTab = container.querySelector<HTMLButtonElement>('[data-template-tab="closing"]')!
@@ -566,11 +587,11 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     act(() => {
       closingDownloadBtn.click()
     })
-    expect(createObjectUrlSpy).toHaveBeenCalledTimes(2)
-    expect(anchorClickSpy).toHaveBeenCalledTimes(2)
-    expect(capturedDownloads[1]).toBe("mau-2-bao-cao-dieu-19-nd93.txt")
-    expect(capturedBlobs[1]?.type).toBe("text/plain;charset=utf-8")
-    const closingBytes = new Uint8Array(await capturedBlobs[1]!.arrayBuffer())
+    expect(createObjectUrlSpy).toHaveBeenCalledTimes(3)
+    expect(anchorClickSpy).toHaveBeenCalledTimes(3)
+    expect(capturedDownloads[2]).toBe("mau-2-bao-cao-dieu-19-nd93.txt")
+    expect(capturedBlobs[2]?.type).toBe("text/plain;charset=utf-8")
+    const closingBytes = new Uint8Array(await capturedBlobs[2]!.arrayBuffer())
     expect([...closingBytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf])
     const closingText = new TextDecoder("utf-8", { ignoreBOM: true }).decode(closingBytes)
     expect(closingText.startsWith("\uFEFF")).toBe(true)

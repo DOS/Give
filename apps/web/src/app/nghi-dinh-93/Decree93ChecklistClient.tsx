@@ -243,7 +243,7 @@ export function Decree93ChecklistClient() {
   )
   // In-memory fallback only when localStorage writes throw (e.g. private browsing).
   const [fallbackIds, setFallbackIds] = useState<string[] | null>(null)
-  const [liveMessage, setLiveMessage] = useState<string>("")
+  const [liveAnnouncement, setLiveAnnouncement] = useState<{ seq: number; message: string }>({ seq: 0, message: "" })
   const [templateInput, setTemplateInput] = useState<NoticeTemplateInput>({
     organizerName: "",
     campaignTitle: "",
@@ -304,12 +304,16 @@ export function Decree93ChecklistClient() {
     })
   }
 
+  function announceLiveMessage(message: string) {
+    setLiveAnnouncement((prev) => ({ seq: prev.seq + 1, message }))
+  }
+
   function applyCheckedIds(nextIds: string[], announcementPrefix?: string) {
     const persisted = nextIds.length === 0 ? removeLocalChecklist() : writeLocalChecklist(nextIds)
     setFallbackIds(persisted ? null : nextIds)
     const nextEval = evaluateDecree93Checklist(nextIds)
     const statusText = `Điểm tự rà soát: ${nextEval.score}/${nextEval.total} tiêu chí (${nextEval.percentage}%), mức ${nextEval.tierLabel}.`
-    setLiveMessage(announcementPrefix ? `${announcementPrefix} ${statusText}` : statusText)
+    announceLiveMessage(announcementPrefix ? `${announcementPrefix} ${statusText}` : statusText)
   }
 
   function handleToggleCriterion(criterionId: string, criterionTitle: string, nextChecked: boolean) {
@@ -332,16 +336,22 @@ export function Decree93ChecklistClient() {
     applyCheckedIds([], "Đã đặt lại bảng tự rà soát về 0 tiêu chí.")
   }
 
+  function isSingleDateInputInvalid(field: "startDate" | "endDate", rawValue: string): boolean {
+    const evaluation =
+      field === "startDate" ? evaluateDecree93DateRange(rawValue, "") : evaluateDecree93DateRange("", rawValue)
+    return evaluation.status === "invalid_format"
+  }
+
   function handleFieldChange(field: keyof NoticeTemplateInput, value: string) {
     setTemplateInput((prev) => ({ ...prev, [field]: value }))
-    if ((field === "startDate" || field === "endDate") && value.trim().length === 0) {
+    if ((field === "startDate" || field === "endDate") && !isSingleDateInputInvalid(field, value)) {
       setTouchedDateFields((prev) => (prev[field] ? { ...prev, [field]: false } : prev))
     }
   }
 
   function handleDateFieldBlur(field: "startDate" | "endDate") {
     const raw = templateInput[field] ?? ""
-    if (raw.trim().length > 0) {
+    if (isSingleDateInputInvalid(field, raw)) {
       setTouchedDateFields((prev) => (prev[field] ? prev : { ...prev, [field]: true }))
     }
   }
@@ -358,7 +368,7 @@ export function Decree93ChecklistClient() {
     const filename = isOpening ? OPENING_NOTICE_TXT_FILENAME : CLOSING_REPORT_TXT_FILENAME
     const blob = new Blob([`\uFEFF${content}`], { type: "text/plain;charset=utf-8" })
     triggerBlobDownload(blob, filename)
-    setLiveMessage(
+    announceLiveMessage(
       isOpening
         ? `Đã tải xuống tệp ${OPENING_NOTICE_TXT_FILENAME} (Mẫu 1 Thông báo mở vận động Điều 17).`
         : `Đã tải xuống tệp ${CLOSING_REPORT_TXT_FILENAME} (Mẫu 2 Báo cáo công khai kết quả Điều 19).`
@@ -367,9 +377,11 @@ export function Decree93ChecklistClient() {
 
   return (
     <div data-decree93-tool className="space-y-12">
-      {/* Centralized polite live region for screen-reader score announcements */}
+      {/* Centralized polite live region for screen-reader score & download announcements */}
       <p className="sr-only" aria-live="polite" aria-atomic="true" data-checklist-live>
-        {liveMessage}
+        <span key={liveAnnouncement.seq} data-live-seq={liveAnnouncement.seq}>
+          {liveAnnouncement.message}
+        </span>
       </p>
 
       {/* Live score summary card */}
