@@ -524,4 +524,72 @@ describe("OrganizerReportPage rendering, print safety & fail-closed behavior (DO
       ],
     })
   })
+
+  it("renders dual SSR vector verification QRs with non-payment caption and a print-hidden 1-tap CopyButton (DOS/Give#1238)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    const html = renderToStaticMarkup(await OrganizerReportPage({ params: Promise.resolve({ handle: "quy-ban-may" }) }))
+    const doc = parseDoc(html)
+
+    // Dual SSR vector SVG QRs in VerificationQrCard point to canonical /u/[handle]/report and /u/[handle]
+    const qrCard = doc.querySelector("[data-verification-qr-card]")
+    expect(qrCard).not.toBeNull()
+    expect(qrCard?.getAttribute("class")).toContain("print:break-inside-avoid")
+    expect(qrCard?.getAttribute("class")).not.toContain("print:hidden")
+
+    const reportFigure = qrCard?.querySelector('[data-verification-qr="statement"]')
+    expect(reportFigure?.textContent).toContain("Hồ sơ minh bạch trực tiếp")
+    expect(reportFigure?.querySelector('[data-verification-qr-url="statement"]')?.textContent).toBe(
+      "https://give.vn/u/quy-ban-may/report"
+    )
+
+    const profileFigure = qrCard?.querySelector('[data-verification-qr="report"]')
+    expect(profileFigure?.textContent).toContain("Trang người tổ chức")
+    expect(profileFigure?.querySelector('[data-verification-qr-url="report"]')?.textContent).toBe(
+      "https://give.vn/u/quy-ban-may"
+    )
+
+    // Crisp monochrome #ffffff / #111318 vector SVGs suitable for A4 printing
+    const qrSvgs = [...(qrCard?.querySelectorAll('svg[role="img"]') ?? [])]
+    expect(qrSvgs).toHaveLength(2)
+    for (const svg of qrSvgs) {
+      expect(svg.getAttribute("shape-rendering")).toBe("crispEdges")
+      expect(svg.querySelector('rect[fill="#ffffff"]')).not.toBeNull()
+      expect(svg.querySelector('path[fill="#111318"]')).not.toBeNull()
+    }
+
+    // Explicit non-payment verification note and semantic <time dateTime> timestamp
+    const nonPaymentNote = qrCard?.querySelector("[data-verification-qr-non-payment]")
+    expect(nonPaymentNote).not.toBeNull()
+    expect(nonPaymentNote?.textContent).toContain("không phải mã QR chuyển tiền")
+    const timestampEl = qrCard?.querySelector("[data-verification-qr-timestamp] time[datetime]")
+    expect(timestampEl).not.toBeNull()
+    expect(timestampEl?.textContent).toContain("(+07:00)")
+
+    // Screen-only 1-tap CopyButton in the top toolbar with min-h-11 touch target
+    const topNav = doc.querySelector('nav[aria-label="Điều hướng hồ sơ tổ chức"]')
+    expect(topNav?.getAttribute("class")).toContain("print:hidden")
+    const copyButton = [...(topNav?.querySelectorAll("button") ?? [])].find((btn) =>
+      btn.textContent?.includes("Sao chép liên kết")
+    )
+    expect(copyButton).not.toBeNull()
+    expect(copyButton?.textContent).toContain("liên kết hồ sơ minh bạch")
+    expect(copyButton?.getAttribute("class")).toContain("min-h-11")
+    expect(copyButton?.getAttribute("class")).toContain("print:hidden")
+
+    // Zero extra DB queries and strictly anonymous dbAs()
+    expect(state.dbServiceCalls).toBe(0)
+    expect(state.dbAsTokens.every((t) => t === undefined)).toBe(true)
+  })
+
+  it("falls back to canonical https://give.vn origin for SSR QRs when NEXT_PUBLIC_SITE_URL is unset (DOS/Give#1238)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "")
+    const html = renderToStaticMarkup(await OrganizerReportPage({ params: Promise.resolve({ handle: "quy-ban-may" }) }))
+    const doc = parseDoc(html)
+
+    expect(doc.querySelector('[data-verification-qr-url="statement"]')?.textContent).toBe(
+      "https://give.vn/u/quy-ban-may/report"
+    )
+    expect(doc.querySelector('[data-verification-qr-url="report"]')?.textContent).toBe("https://give.vn/u/quy-ban-may")
+    expect(doc.querySelectorAll('[data-verification-qr-card] svg[role="img"]')).toHaveLength(2)
+  })
 })
