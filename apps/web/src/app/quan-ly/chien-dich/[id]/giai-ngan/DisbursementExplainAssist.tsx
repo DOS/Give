@@ -97,7 +97,10 @@ const UNLABELED_CURRENCY_AMOUNT_RE =
 const PII_LABEL_PREFIX_RE =
   /(?:(?<!\p{L})(?:số\s{1,4}tài\s{1,4}khoản|so\s{1,4}tai\s{1,4}khoan|tài\s{1,4}khoản|tai\s{1,4}khoan|số\s{0,4}TK|so\s{0,4}TK|SOTK|STK|TK|ACC|CCCD|CMND|ĐTDĐ|DTDD|SĐT|SDT|ĐT|DT|TEL|PHONE)(?:\s{1,4}(?:số|so))?)(?:\s{0,4}[:#.\-=])?\s{0,4}(?:\d{1,6}[\s.-]{1,2}){0,4}$/iu
 const UNAMBIGUOUS_PII_LABEL_WITH_QUALIFIER_RE =
-  /(?<!\p{L})(?:số\s{1,4}tài\s{1,4}khoản|so\s{1,4}tai\s{1,4}khoan|số\s{0,4}TK|so\s{0,4}TK|SOTK|STK|CCCD|CMND)[^\d.;,\n]{0,24}$/iu
+  /(?<!\p{L})(?:số\s{1,4}tài\s{1,4}khoản|so\s{1,4}tai\s{1,4}khoan|số\s{0,4}TK|so\s{0,4}TK|SOTK|STK|CCCD|CMND)[^\d.;\n]{0,32}$/iu
+const BANK_QUALIFIED_ACCOUNT_PREFIX_RE =
+  /(?<!\p{L})(?:tài\s{1,4}khoản|tai\s{1,4}khoan|TK|ACC)\s{1,4}(?:ngân\s{1,4}hàng\s{1,4})?(?:VCB|Vietcombank|TCB|Techcombank|BIDV|MBBank|MB|ACB|VPBank|TPBank|VietinBank|CTG|Sacombank|STB|Agribank|OCB|VIB|MSB|HDBank|SHB|ShinhanBank|Shinhan|Eximbank|SeABank|LPBank|NamABank|ABBANK|BacABank|PVcomBank|VietBank|KienlongBank|BVBank|NCB|PGBank|Co-opBank|Woori|HSBC)[\s,:#.\-=]{1,4}$/iu
+const LEADING_ZERO_GROUP_PREFIX_RE = /(?:^|[^\p{L}0-9])0\d{0,5}[\s.-]{1,2}$/u
 const VN_INTL_PHONE_PREFIX_RE = /(?:^|[^\p{L}0-9])(?:\+?84)[\s.-]{1,4}$/u
 const VN_INTL_PHONE_DIGITS_RE = /^84(?:[35789]\d{8}|2\d{9})$/
 
@@ -116,9 +119,11 @@ export function stripUnlabeledCurrencyAmounts(text: string): string {
     }
     const prefix = text.slice(Math.max(0, offset - 64), offset)
     if (
+      LEADING_ZERO_GROUP_PREFIX_RE.test(prefix) ||
       VN_INTL_PHONE_PREFIX_RE.test(prefix) ||
       PII_LABEL_PREFIX_RE.test(prefix) ||
-      UNAMBIGUOUS_PII_LABEL_WITH_QUALIFIER_RE.test(prefix)
+      UNAMBIGUOUS_PII_LABEL_WITH_QUALIFIER_RE.test(prefix) ||
+      BANK_QUALIFIED_ACCOUNT_PREFIX_RE.test(prefix)
     ) {
       return full
     }
