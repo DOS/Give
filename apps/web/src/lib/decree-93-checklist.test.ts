@@ -7,9 +7,11 @@ import {
   DECREE_93_FAQS,
   DECREE_93_LEGAL_DISCLAIMER,
   DECREE_93_LEGAL_DISCLAIMER_TITLE,
+  DECREE_93_MAX_DISASTER_DAYS,
   DECREE_93_PHASES,
   DECREE_93_STORAGE_KEY,
   evaluateDecree93Checklist,
+  evaluateDecree93DateRange,
   parseStoredChecklistState,
   serializeChecklistState,
 } from "./decree-93-checklist"
@@ -337,5 +339,72 @@ describe("decree-93-checklist pure compliance engine (DOS/Give#543)", () => {
     for (const entry of userFacingTexts) {
       expect(entry).not.toMatch(FORBIDDEN_JARGON_REGEX)
     }
+  })
+
+  it("evaluates Decree 93 receiving date ranges with strict UTC calendar validation and 90-day boundary (DOS/Give#1217)", () => {
+    expect(DECREE_93_MAX_DISASTER_DAYS).toBe(90)
+
+    // Empty and valid partial inputs return "empty" without premature errors
+    expect(evaluateDecree93DateRange()).toEqual({ status: "empty", days: null })
+    expect(evaluateDecree93DateRange("", "")).toEqual({ status: "empty", days: null })
+    expect(evaluateDecree93DateRange("   ", "\t")).toEqual({ status: "empty", days: null })
+    expect(evaluateDecree93DateRange("15/12/2026", "")).toEqual({ status: "empty", days: null })
+    expect(evaluateDecree93DateRange("", "15/02/2027")).toEqual({ status: "empty", days: null })
+
+    // Supported formats: DD/MM/YYYY, DD-MM-YYYY, YYYY-MM-DD, single-digit D/M/YYYY, mixed formats, trimmed whitespace
+    expect(evaluateDecree93DateRange("15/12/2026", "15/12/2026")).toEqual({ status: "within_90_days", days: 1 })
+    expect(evaluateDecree93DateRange("  1/12/2026 ", " 10-12-2026  ")).toEqual({ status: "within_90_days", days: 10 })
+    expect(evaluateDecree93DateRange("2026-12-15", "15/02/2027")).toEqual({ status: "within_90_days", days: 63 })
+
+    // Exact 90 vs 91 inclusive calendar day boundary in non-leap year 2026 (Jan 31 + Feb 28 + Mar 31 = 90)
+    expect(evaluateDecree93DateRange("01/01/2026", "31/03/2026")).toEqual({ status: "within_90_days", days: 90 })
+    expect(evaluateDecree93DateRange("01/01/2026", "01/04/2026")).toEqual({ status: "over_90_days", days: 91 })
+
+    // Leap year 2028: accepts 29/02/2028 across formats and counts Feb 29 accurately (Jan 31 + Feb 29 + Mar 30 = 90)
+    expect(evaluateDecree93DateRange("29/02/2028", "29-02-2028")).toEqual({ status: "within_90_days", days: 1 })
+    expect(evaluateDecree93DateRange("2028-02-29", "2028-03-01")).toEqual({ status: "within_90_days", days: 2 })
+    expect(evaluateDecree93DateRange("01/01/2028", "30/03/2028")).toEqual({ status: "within_90_days", days: 90 })
+    expect(evaluateDecree93DateRange("01/01/2028", "31/03/2028")).toEqual({ status: "over_90_days", days: 91 })
+
+    // Reversed date ranges
+    expect(evaluateDecree93DateRange("16/12/2026", "15/12/2026")).toEqual({ status: "reversed", days: null })
+    expect(evaluateDecree93DateRange("2027-01-01", "2026-12-31")).toEqual({ status: "reversed", days: null })
+
+    // Impossible calendar dates & malformed strings are strictly rejected
+    expect(evaluateDecree93DateRange("31/02/2026", "15/03/2026")).toEqual({
+      status: "invalid_format",
+      days: null,
+      invalidFields: ["startDate"],
+    })
+    expect(evaluateDecree93DateRange("29/02/2025", "")).toEqual({
+      status: "invalid_format",
+      days: null,
+      invalidFields: ["startDate"],
+    })
+    expect(evaluateDecree93DateRange("01/01/2026", "31/04/2026")).toEqual({
+      status: "invalid_format",
+      days: null,
+      invalidFields: ["endDate"],
+    })
+    expect(evaluateDecree93DateRange("29/02/1900", "29/02/2100")).toEqual({
+      status: "invalid_format",
+      days: null,
+      invalidFields: ["startDate", "endDate"],
+    })
+    expect(evaluateDecree93DateRange("15.12.2026", "15/12/26")).toEqual({
+      status: "invalid_format",
+      days: null,
+      invalidFields: ["startDate", "endDate"],
+    })
+    expect(evaluateDecree93DateRange("00/01/2026", "15/13/2026")).toEqual({
+      status: "invalid_format",
+      days: null,
+      invalidFields: ["startDate", "endDate"],
+    })
+    expect(evaluateDecree93DateRange("ngày mai", "")).toEqual({
+      status: "invalid_format",
+      days: null,
+      invalidFields: ["startDate"],
+    })
   })
 })
