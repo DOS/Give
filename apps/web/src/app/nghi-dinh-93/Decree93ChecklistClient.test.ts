@@ -434,7 +434,21 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     })
     expect(container.querySelector("[data-date-range-status]")).toBeNull()
 
-    // Impossible calendar date shows gentle DD/MM/YYYY format hint and marks only the invalid input
+    // Partial typing mid-date (e.g. "15/1") shows no premature error before blur
+    act(() => {
+      setInputValue(startInput, "15/1")
+    })
+    expect(container.querySelector("[data-date-range-status]")).toBeNull()
+    expect(startInput.getAttribute("aria-invalid")).toBeNull()
+
+    // Blurring an incomplete or impossible calendar date shows gentle DD/MM/YYYY hint and marks only the invalid input
+    act(() => {
+      startInput.focus()
+      startInput.blur()
+    })
+    expect(container.querySelector('[data-date-range-status="invalid_format"]')).not.toBeNull()
+    expect(startInput.getAttribute("aria-invalid")).toBe("true")
+
     act(() => {
       setInputValue(startInput, "31/02/2026")
     })
@@ -530,7 +544,9 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     expect(anchorClickSpy).toHaveBeenCalledTimes(1)
     expect(capturedDownloads[0]).toBe("mau-1-thong-bao-dieu-17-nd93.txt")
     expect(capturedBlobs[0]?.type).toBe("text/plain;charset=utf-8")
-    const openingText = await capturedBlobs[0]!.text()
+    const openingBytes = new Uint8Array(await capturedBlobs[0]!.arrayBuffer())
+    expect([...openingBytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf])
+    const openingText = new TextDecoder("utf-8", { ignoreBOM: true }).decode(openingBytes)
     expect(openingText.startsWith("\uFEFF")).toBe(true)
     expect(openingText).toContain("Điều 17 Nghị định 93/2021/NĐ-CP")
     expect(openingText).toContain("Nguyễn Văn An")
@@ -554,7 +570,9 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     expect(anchorClickSpy).toHaveBeenCalledTimes(2)
     expect(capturedDownloads[1]).toBe("mau-2-bao-cao-dieu-19-nd93.txt")
     expect(capturedBlobs[1]?.type).toBe("text/plain;charset=utf-8")
-    const closingText = await capturedBlobs[1]!.text()
+    const closingBytes = new Uint8Array(await capturedBlobs[1]!.arrayBuffer())
+    expect([...closingBytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf])
+    const closingText = new TextDecoder("utf-8", { ignoreBOM: true }).decode(closingBytes)
     expect(closingText.startsWith("\uFEFF")).toBe(true)
     expect(closingText).toContain("Điều 19 Nghị định 93/2021/NĐ-CP")
     expect(closingText).toContain("Nguyễn Văn An")

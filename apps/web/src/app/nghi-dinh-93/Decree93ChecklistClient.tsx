@@ -233,7 +233,7 @@ export function buildDecree93LaunchHref(
  * - Zero `fetch()`, zero server actions, zero uploads; optional safe localStorage
  *   persistence under `give_nd93_checklist_v1`.
  * - Semantic Give design tokens only, zero nested bordered cards, `min-w-0` on every
- *   grid child, `min-h-11` interactive targets, single polite `aria-live` announcer.
+ *   grid child, `min-h-11` interactive targets, polite `aria-live` status regions.
  */
 export function Decree93ChecklistClient() {
   const rawStoredState = useSyncExternalStore(
@@ -252,6 +252,10 @@ export function Decree93ChecklistClient() {
     endDate: "",
     bankAccountInfo: "",
   })
+  const [touchedDateFields, setTouchedDateFields] = useState<{ startDate: boolean; endDate: boolean }>({
+    startDate: false,
+    endDate: false,
+  })
 
   const checkedIds = useMemo(
     () => (fallbackIds !== null ? fallbackIds : parseStoredChecklistState(rawStoredState)),
@@ -268,11 +272,21 @@ export function Decree93ChecklistClient() {
   )
   const isStartDateInvalid =
     dateRangeEvaluation.status === "reversed" ||
-    (dateRangeEvaluation.status === "invalid_format" && dateRangeEvaluation.invalidFields.includes("startDate"))
+    (dateRangeEvaluation.status === "invalid_format" &&
+      touchedDateFields.startDate &&
+      dateRangeEvaluation.invalidFields.includes("startDate"))
   const isEndDateInvalid =
     dateRangeEvaluation.status === "reversed" ||
-    (dateRangeEvaluation.status === "invalid_format" && dateRangeEvaluation.invalidFields.includes("endDate"))
-  const hasDateRangeStatus = dateRangeEvaluation.status !== "empty"
+    (dateRangeEvaluation.status === "invalid_format" &&
+      touchedDateFields.endDate &&
+      dateRangeEvaluation.invalidFields.includes("endDate"))
+  const visibleDateRangeStatus =
+    dateRangeEvaluation.status === "invalid_format"
+      ? isStartDateInvalid || isEndDateInvalid
+        ? "invalid_format"
+        : "empty"
+      : dateRangeEvaluation.status
+  const hasDateRangeStatus = visibleDateRangeStatus !== "empty"
   const scrubbedLaunchTitle = useMemo(
     () => sanitizeDecree93LaunchTitle(templateInput.campaignTitle),
     [templateInput.campaignTitle]
@@ -320,6 +334,16 @@ export function Decree93ChecklistClient() {
 
   function handleFieldChange(field: keyof NoticeTemplateInput, value: string) {
     setTemplateInput((prev) => ({ ...prev, [field]: value }))
+    if ((field === "startDate" || field === "endDate") && value.trim().length === 0) {
+      setTouchedDateFields((prev) => (prev[field] ? { ...prev, [field]: false } : prev))
+    }
+  }
+
+  function handleDateFieldBlur(field: "startDate" | "endDate") {
+    const raw = templateInput[field] ?? ""
+    if (raw.trim().length > 0) {
+      setTouchedDateFields((prev) => (prev[field] ? prev : { ...prev, [field]: true }))
+    }
   }
 
   function handlePrint() {
@@ -615,6 +639,7 @@ export function Decree93ChecklistClient() {
                 type="text"
                 value={templateInput.startDate ?? ""}
                 onChange={(event) => handleFieldChange("startDate", event.target.value)}
+                onBlur={() => handleDateFieldBlur("startDate")}
                 placeholder="VD: 15/12/2026"
                 aria-invalid={isStartDateInvalid ? true : undefined}
                 aria-describedby={hasDateRangeStatus ? DATE_RANGE_STATUS_ID : undefined}
@@ -628,6 +653,7 @@ export function Decree93ChecklistClient() {
                 type="text"
                 value={templateInput.endDate ?? ""}
                 onChange={(event) => handleFieldChange("endDate", event.target.value)}
+                onBlur={() => handleDateFieldBlur("endDate")}
                 placeholder="VD: 15/02/2027"
                 aria-invalid={isEndDateInvalid ? true : undefined}
                 aria-describedby={hasDateRangeStatus ? DATE_RANGE_STATUS_ID : undefined}
@@ -636,7 +662,7 @@ export function Decree93ChecklistClient() {
           </div>
 
           <div aria-live="polite" aria-atomic="true">
-            {dateRangeEvaluation.status === "within_90_days" && (
+            {visibleDateRangeStatus === "within_90_days" && dateRangeEvaluation.status === "within_90_days" && (
               <Callout
                 id={DATE_RANGE_STATUS_ID}
                 tone="success"
@@ -652,7 +678,7 @@ export function Decree93ChecklistClient() {
               </Callout>
             )}
 
-            {dateRangeEvaluation.status === "over_90_days" && (
+            {visibleDateRangeStatus === "over_90_days" && dateRangeEvaluation.status === "over_90_days" && (
               <Callout
                 id={DATE_RANGE_STATUS_ID}
                 tone="warning"
@@ -669,7 +695,7 @@ export function Decree93ChecklistClient() {
               </Callout>
             )}
 
-            {dateRangeEvaluation.status === "reversed" && (
+            {visibleDateRangeStatus === "reversed" && (
               <Callout
                 id={DATE_RANGE_STATUS_ID}
                 tone="danger"
@@ -683,7 +709,7 @@ export function Decree93ChecklistClient() {
               </Callout>
             )}
 
-            {dateRangeEvaluation.status === "invalid_format" && (
+            {visibleDateRangeStatus === "invalid_format" && (
               <Callout
                 id={DATE_RANGE_STATUS_ID}
                 tone="neutral"
