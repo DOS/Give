@@ -134,6 +134,9 @@ describe("detectTextPiiKinds & detectDisbursementPii (Decree 13 browser-local gu
     expect(detectTextPiiKinds("150000000 ₫")).toEqual([])
     expect(detectTextPiiKinds("120000000₫")).toEqual([])
     expect(detectTextPiiKinds("Tổng chi (150000000 đ/đợt) từ tài khoản quỹ 200000000 đồng")).toEqual([])
+    expect(detectTextPiiKinds("Đợt 01 150000000 đ")).toEqual([])
+    expect(detectTextPiiKinds("Ngày 20/05 150000000 đ")).toEqual([])
+    expect(detectTextPiiKinds("Lúc 14:00 150000000 đ")).toEqual([])
   })
 
   it("still flags PII-labeled numbers, leading-zero CCCD/phones, and non-currency suffixes next to >=100M digit runs (DOS/Give#1213)", () => {
@@ -159,7 +162,10 @@ describe("detectTextPiiKinds & detectDisbursementPii (Decree 13 browser-local gu
     expect(detectTextPiiKinds("STK Vietcombank, 1023456789 VND")).toEqual(["bank_account"])
     expect(detectTextPiiKinds("STK VCB: 1023456789 VND")).toEqual(["bank_account"])
     expect(detectTextPiiKinds("TK Vietcombank 1023456789 VND")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("TK: Vietcombank 1023456789 VND")).toEqual(["bank_account"])
     expect(detectTextPiiKinds("Tài khoản VCB: 1023456789 VND")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("Tài khoản: VCB 1023456789 VND")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("Tài khoản ngân hàng 1023456789 VND")).toEqual(["bank_account"])
     expect(detectTextPiiKinds("001 203045678 đ")).toEqual(["bank_account"])
     expect(detectTextPiiKinds("Techcombank 19034567890123 VND")).toEqual(["bank_account"])
     expect(detectTextPiiKinds("STK 1903-150000000 đ")).toEqual(["bank_account"])
