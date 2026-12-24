@@ -108,8 +108,23 @@ describe("monthly-plans-hub URL, filter, and link helpers (DOS/Give#444)", () =>
     expect(publicPlanStatementLink({ slug: "bua-trua", status: "live" }, "https://give.vn")).toBe(
       "https://give.vn/chien-dich/bua-trua/sao-ke"
     )
+    expect(publicPlanStatementLink({ slug: "bua-trua", status: "live" }, undefined, "GVPLAN001")).toBe(
+      "/chien-dich/bua-trua/sao-ke?q=GVPLAN001"
+    )
+    expect(publicPlanStatementLink({ slug: "bua-trua", status: "closed" }, "https://give.vn", "  GV 01&x=1  ")).toBe(
+      "https://give.vn/chien-dich/bua-trua/sao-ke?q=GV%2001%26x%3D1"
+    )
+    expect(publicPlanStatementLink({ slug: "bua-trua", status: "live" }, undefined, "   ")).toBe(
+      "/chien-dich/bua-trua/sao-ke"
+    )
+    expect(publicPlanStatementLink({ slug: "bua-trua", status: "live" }, undefined, null)).toBe(
+      "/chien-dich/bua-trua/sao-ke"
+    )
     expect(publicPlanStatementLink({ slug: "bua-trua", status: "draft" }, "https://give.vn")).toBe("")
+    expect(publicPlanStatementLink({ slug: "bua-trua", status: "draft" }, undefined, "GVPLAN001")).toBe("")
+    expect(publicPlanStatementLink({ slug: "bua-trua", status: "suspended" }, "https://give.vn", "GVPLAN001")).toBe("")
     expect(publicPlanStatementLink({ slug: "BAD_SLUG", status: "live" }, "https://give.vn")).toBe("")
+    expect(publicPlanStatementLink({ slug: "BAD_SLUG", status: "live" }, undefined, "GVPLAN001")).toBe("")
   })
 
   it("orders active plans before ended plans and filters by status", () => {
@@ -350,10 +365,11 @@ describe("bounded keyset scan and CSV builder", () => {
     const lines = csv.slice(1).split("\r\n")
     expect(lines[0]).toBe(MONTHLY_PLANS_CSV_HEADERS.join(","))
     expect(lines).toHaveLength(3)
-    // Formula trigger neutralized, statement URL present for live campaign
+    // Formula trigger neutralized, bare statement URL (no ?q=) present for live campaign (CSV backward compatibility)
     expect(lines[1]).toContain("'=SUM(A1:A2) Bữa trưa")
     expect(lines[1]).toContain(",200000,200000,Đã nhận,Không,")
     expect(lines[1]).toContain("https://give.vn/chien-dich/bua-trua-cho-em/sao-ke")
+    expect(lines[1]).not.toContain("?q=")
     // Non-received exports 0 confirmed VND and omits statement URL for suspended campaign
     expect(lines[2]).toContain(",200000,0,Mã QR đã hết hạn,Có,")
     expect(lines[2]).not.toContain("/chien-dich/hidden-camp/sao-ke")
