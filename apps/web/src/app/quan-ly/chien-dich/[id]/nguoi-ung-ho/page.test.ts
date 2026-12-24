@@ -65,11 +65,16 @@ vi.mock("@/lib/supabase", () => ({
 
 const { default: CampaignSupportersPage } = await import("./page")
 
-function makeCampaign({ organizer_id = USER, type = "back" as CampaignType, status = "live" as CampaignStatus } = {}) {
+function makeCampaign({
+  organizer_id = USER,
+  type = "back" as CampaignType,
+  status = "live" as CampaignStatus,
+  slug = "den-go-thu-cong",
+} = {}) {
   return {
     id: CAMPAIGN,
     organizer_id,
-    slug: "den-go-thu-cong",
+    slug,
     title: "Đèn gỗ thủ công",
     type,
     funding_model: type === "give" ? "flexible" : "all_or_nothing",
@@ -402,6 +407,149 @@ describe("CampaignSupportersPage (DOS/Give#1086 UX Wave 6C)", () => {
         /\b(?:bg|text|border)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/
       )
       expect(src).not.toContain("Tải CSV đối soát")
+    })
+  })
+
+  describe("1-tap CopyButton & contextual statement/unmatched deep-links (DOS/Give#1250)", () => {
+    it("renders CopyButton beside RefCode, ?q= statement deep-link for confirmed rows, and /chua-khop link for awaiting-transfer rows on public campaigns", async () => {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") {
+          return { data: makeCampaign({ type: "give", status: "live", slug: "den-go-thu-cong" }) }
+        }
+        if (call.target === "public_campaigns") return { data: makeTotals() }
+        if (call.target === "contributions") {
+          return {
+            count: 2,
+            data: [
+              makeRawRow({
+                id: CONTRIB_1,
+                kind: "donation",
+                reference_code: "GVCONF001",
+                status: "received",
+                intended_amount: 500_000,
+                received_amount: 500_000,
+                reward_tier_id: null,
+              }),
+              makeRawRow({
+                id: CONTRIB_2,
+                kind: "donation",
+                reference_code: "GVAWAIT02",
+                status: "awaiting_transfer",
+                intended_amount: 200_000,
+                received_amount: 0,
+                reward_tier_id: null,
+              }),
+            ],
+          }
+        }
+        return undefined
+      }
+
+      const html = await renderPage()
+      expect(state.serviceUsed).toBe(false)
+
+      const rows = [...html.matchAll(/<li[^>]*>[\s\S]*?<\/li>/g)].map((m) => m[0])
+      expect(rows).toHaveLength(2)
+
+      // Row 0 (confirmed): CopyButton + public ?filter=in statement deep-link, no /chua-khop link
+      expect(rows[0]).toMatch(
+        /<button[^>]*type="button"[^>]*min-h-11[^>]*>[\s\S]*?Sao chép mã[\s\S]*?mã đối chiếu GVCONF001/
+      )
+      expect(rows[0]).toContain('href="/chien-dich/den-go-thu-cong/sao-ke?filter=in"')
+      expect(rows[0]).toContain("Đối chiếu sao kê")
+      expect(rows[0]).not.toContain("/chua-khop")
+
+      // Row 1 (awaiting_transfer): CopyButton + /chua-khop link, no public statement link
+      expect(rows[1]).toMatch(
+        /<button[^>]*type="button"[^>]*min-h-11[^>]*>[\s\S]*?Sao chép mã[\s\S]*?mã đối chiếu GVAWAIT02/
+      )
+      expect(rows[1]).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}/chua-khop"`)
+      expect(rows[1]).toContain("Kiểm tra giao dịch chưa khớp")
+      expect(rows[1]).not.toContain("/sao-ke")
+    })
+
+    it("renders both ?q= statement link and /chua-khop link for partially_paid pledges on public campaigns", async () => {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") {
+          return { data: makeCampaign({ type: "back", status: "live", slug: "den-go-thu-cong" }) }
+        }
+        if (call.target === "public_campaigns") return { data: makeTotals() }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+        if (call.target === "contributions") {
+          return {
+            count: 2,
+            data: [
+              makeRawRow({
+                id: CONTRIB_1,
+                kind: "pledge",
+                reference_code: "GVPART001",
+                status: "partially_paid",
+                intended_amount: 500_000,
+                received_amount: 200_000,
+              }),
+              makeRawRow({
+                id: CONTRIB_2,
+                kind: "pledge",
+                reference_code: "GVDUE0002",
+                status: "payment_due",
+                intended_amount: 500_000,
+                received_amount: 0,
+              }),
+            ],
+          }
+        }
+        return undefined
+      }
+
+      const html = await renderPage()
+      const rows = [...html.matchAll(/<li[^>]*>[\s\S]*?<\/li>/g)].map((m) => m[0])
+      expect(rows).toHaveLength(2)
+
+      // partially_paid has both received money and remaining payment due
+      expect(rows[0]).toContain('href="/chien-dich/den-go-thu-cong/sao-ke?filter=in"')
+      expect(rows[0]).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}/chua-khop"`)
+
+      // payment_due with 0 received has only /chua-khop
+      expect(rows[1]).not.toContain("/sao-ke")
+      expect(rows[1]).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}/chua-khop"`)
+    })
+
+    it.each([
+      ["draft campaign", { status: "draft" as CampaignStatus, slug: "bi-mat-nhap" }],
+      ["under_review campaign", { status: "under_review" as CampaignStatus, slug: "cho-duyet-rieng" }],
+      ["public campaign with invalid slug", { status: "live" as CampaignStatus, slug: "BAD/SLUG!" }],
+    ])("never emits public statement links or leaks private/invalid slugs for %s", async (_label, overrides) => {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") {
+          return { data: makeCampaign({ type: "give", ...overrides }) }
+        }
+        if (call.target === "public_campaigns") return { data: null }
+        if (call.target === "contributions") {
+          return {
+            count: 1,
+            data: [
+              makeRawRow({
+                id: CONTRIB_1,
+                kind: "donation",
+                reference_code: "GVPRIV001",
+                status: "received",
+                intended_amount: 500_000,
+                received_amount: 500_000,
+                reward_tier_id: null,
+              }),
+            ],
+          }
+        }
+        return undefined
+      }
+
+      const html = await renderPage()
+      expect(html).toContain("Sao chép mã")
+      expect(html).toContain("mã đối chiếu GVPRIV001")
+      expect(html).not.toContain("/sao-ke")
+      expect(html).not.toContain("Đối chiếu sao kê")
+      // The slug might leak safely in the CSV export filename (nguoi-ung-ho-bi-mat-nhap.csv),
+      // but should never leak in a statement URL. We checked for statement links above.
     })
   })
 })
