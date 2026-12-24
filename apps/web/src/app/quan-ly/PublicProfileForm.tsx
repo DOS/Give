@@ -39,9 +39,16 @@ function useResolvedProfileOrigin(configuredOrigin?: string): string {
 }
 
 function resolveDisplayHost(resolvedOrigin: string): string {
-  const trimmed = resolvedOrigin.trim().replace(/\/+$/, "")
-  if (!trimmed) return "give.vn"
-  return trimmed.replace(/^https?:\/\//i, "") || "give.vn"
+  try {
+    const parsed = new URL(resolvedOrigin)
+    const hostname = parsed.hostname.toLowerCase()
+    if (!hostname || hostname === "localhost" || hostname === "127.0.0.1" || hostname.endsWith(".localhost")) {
+      return "give.vn"
+    }
+    return parsed.host || "give.vn"
+  } catch {
+    return "give.vn"
+  }
 }
 
 /**
