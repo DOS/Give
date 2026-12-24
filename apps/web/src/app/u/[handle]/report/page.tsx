@@ -5,6 +5,8 @@ import { notFound, permanentRedirect } from "next/navigation"
 import { cache } from "react"
 
 import { VerificationBadge } from "@/components/badges"
+import { CopyButton } from "@/components/CopyButton"
+import { VerificationQrCard } from "@/components/report/VerificationQrCard"
 import { ShareButtons } from "@/components/ShareButtons"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
@@ -12,6 +14,7 @@ import { EmptyState } from "@/components/ui/EmptyState"
 import { DownloadIcon, ShieldIcon } from "@/components/ui/icons"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import { siteOrigin } from "@/lib/auth/origin"
+import { buildVerificationQrSvgData, sanitizeDecree93Origin } from "@/lib/decree-93-report"
 import { formatVnd } from "@/lib/format"
 import { buildBreadcrumbListJsonLd, buildOrganizerReportJsonLd, safeJsonLd } from "@/lib/jsonld"
 import {
@@ -127,8 +130,9 @@ export default async function OrganizerReportPage({ params }: { params: Promise<
   if (!profile) notFound()
   if (rawHandle !== profile.handle) permanentRedirect(organizerReportHref(profile.handle))
 
+  const origin = siteOrigin()
   const dossier = await fetchOrganizerDossierForProfileStrict(dbAs(), profile, {
-    origin: siteOrigin(),
+    origin,
   })
 
   const { organizer, scorecard, totals, caveats, links } = dossier
@@ -155,8 +159,12 @@ export default async function OrganizerReportPage({ params }: { params: Promise<
     </>
   )
 
-  const origin = siteOrigin()
+  const canonicalOrigin = sanitizeDecree93Origin(origin)
   const reportPath = organizerReportHref(organizer.handle)
+  const canonicalReportUrl = `${canonicalOrigin}${reportPath}`
+  const reportQr = buildVerificationQrSvgData(canonicalReportUrl)
+  const profileQr =
+    buildVerificationQrSvgData(links.profileUrl) ?? buildVerificationQrSvgData(`${canonicalOrigin}${links.profilePath}`)
   const organizerReportJsonLd = buildOrganizerReportJsonLd({
     origin,
     handle: organizer.handle,
@@ -205,6 +213,12 @@ export default async function OrganizerReportPage({ params }: { params: Promise<
         </Link>
 
         <div className="flex flex-wrap items-center gap-2">
+          <CopyButton
+            value={canonicalReportUrl}
+            label="Sao chép liên kết"
+            name="liên kết hồ sơ minh bạch"
+            className="min-h-11 print:hidden"
+          />
           <a
             href={links.ledgerCsvPath}
             download={csvFilename}
@@ -733,6 +747,28 @@ export default async function OrganizerReportPage({ params }: { params: Promise<
             {disclaimerBody}
           </div>
         </section>
+
+        {/* Section 4: SSR-safe Dual Vector Verification QR Card (visible on screen & A4 print) */}
+        {reportQr && (
+          <VerificationQrCard
+            campaignTitle={organizer.displayName}
+            statementQr={reportQr}
+            reportQr={profileQr}
+            generatedAtText={dossier.generatedAtText}
+            generatedAtIso={dossier.generatedAtIso}
+            statementQrMeta={{
+              title: "Hồ sơ minh bạch trực tiếp",
+              subtitle: "Quét để đối chiếu bản in này với hồ sơ minh bạch trực tuyến",
+              ariaLabel: `Mã QR mở hồ sơ minh bạch trực tiếp trên Give.vn của ${organizer.displayName}`,
+            }}
+            reportQrMeta={{
+              title: "Trang người tổ chức",
+              subtitle: "Quét để xem trang công khai và toàn bộ chiến dịch",
+              ariaLabel: `Mã QR mở trang người tổ chức trên Give.vn của ${organizer.displayName}`,
+            }}
+            className="print:break-inside-avoid"
+          />
+        )}
       </div>
     </div>
   )
