@@ -223,6 +223,35 @@ describe("CsrProposalClient interactive & privacy flow (/de-xuat-csr, DOS/Give#5
     }
   })
 
+  it("shows no CIT amount or tax rate in the A4 preview or text exports at default and changed budgets (DOS/Give#1208)", () => {
+    renderTool()
+
+    const dossierTab = container.querySelector<HTMLButtonElement>('[data-export-tab="dossier"]')!
+    act(() => {
+      dossierTab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
+      dossierTab.click()
+    })
+
+    const expectNeutral = () => {
+      const note = container.querySelector("[data-cit-eligibility-note]")?.textContent ?? ""
+      expect(note).toContain("đơn vị tư vấn thuế")
+      expect(note).not.toMatch(/₫|\d\s*%/)
+      expect(container.querySelector("[data-dossier-preview]")?.textContent).not.toMatch(/thuế/i)
+      // Outside the neutral note, no other part of the tool may mention tax
+      const rest = container.cloneNode(true) as HTMLElement
+      rest.querySelector("[data-cit-eligibility-note]")?.remove()
+      expect(rest.textContent).not.toMatch(/thuế|TNDN/i)
+    }
+
+    const initialMatched = container.querySelector("[data-preview-matched]")?.textContent
+    expectNeutral()
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-sector-preset="y-te-cuu-tro"]')!.click()
+    })
+    expect(container.querySelector("[data-preview-matched]")?.textContent).not.toBe(initialMatched)
+    expectNeutral()
+  })
+
   it("ingests non-PII URL scenario params while ignoring PII params and emits zero-PII /doanh-nghiep#dang-ky CTA", () => {
     const storageSetSpy = vi.spyOn(Storage.prototype, "setItem")
     window.history.replaceState(
