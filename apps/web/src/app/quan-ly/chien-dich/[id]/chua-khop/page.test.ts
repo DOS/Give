@@ -567,4 +567,26 @@ describe("unmatched page: Wave 5A Next-Step Priority Card & progressive disclosu
     expect(filterGroupMatch).not.toBeNull()
     expect(filterGroupMatch![0]).toContain("gap-x-2 gap-y-4")
   })
+
+  it("renders 1-tap CopyButtons on bank refs & GV suggestions plus owner-scoped /nguoi-ung-ho?q= links (DOS/Give#1264)", async () => {
+    const html = await render()
+    expect(state.dbServiceCalls).toBe(0)
+
+    const suggestedCard = txCard(html, TX_SUGGESTED)
+    expect(suggestedCard).toMatch(
+      /<button[^>]*type="button"[^>]*min-h-11[^>]*>[\s\S]*?Sao chép[\s\S]*?mã giao dịch FT-4401/
+    )
+    expect(suggestedCard).toMatch(/<button[^>]*type="button"[^>]*min-h-11[^>]*>[\s\S]*?Sao chép[\s\S]*?mã GVA7K3M9P/)
+    expect(suggestedCard).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}/nguoi-ung-ho?q=GVA7K3M9P"`)
+    expect(suggestedCard).toContain("Xem người ủng hộ")
+
+    // Blocked card keeps bank ref CopyButton for support follow-up while hiding suggestions and cross-check links
+    const blockedCard = txCard(html, TX_BLOCKED)
+    expect(blockedCard).toMatch(
+      /<button[^>]*type="button"[^>]*min-h-11[^>]*>[\s\S]*?Sao chép[\s\S]*?mã giao dịch FT-4404/
+    )
+    expect(blockedCard).not.toContain("nguoi-ung-ho")
+    expect(blockedCard).not.toContain("Xem người ủng hộ")
+    expect(blockedCard).not.toContain("<form")
+  })
 })
