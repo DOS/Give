@@ -901,7 +901,7 @@ describe("MyContributionsPage v87B — verified receipt link, ?q= statement deep
     expect(nav?.className).toContain("print:hidden")
 
     const chips = [...nav!.querySelectorAll("a")]
-    expect(chips.map((a) => a.textContent)).toEqual(["Tất cả", "Đã xác nhận", "Chờ chuyển khoản", "Năm 2026"])
+    expect(chips.map((a) => a.textContent)).toEqual(["Tất cả", "Đã xác nhận", "Đang chờ xử lý", "Năm 2026"])
     expect(chips.map((a) => a.getAttribute("href"))).toEqual([
       "/quan-ly/dong-gop",
       "/quan-ly/dong-gop?status=matched",
@@ -921,7 +921,7 @@ describe("MyContributionsPage v87B — verified receipt link, ?q= statement deep
 
     // Active complementary filters (type=give&status=matched&year=2026):
     // - "Đã xác nhận" and "Năm 2026" both show aria-current="page" and toggle off cleanly while preserving other params
-    // - "Chờ chuyển khoản" switches status=pending while preserving type=give&year=2026
+    // - "Đang chờ xử lý" switches status=pending while preserving type=give&year=2026
     // - "Tất cả" resets to /quan-ly/dong-gop
     const { doc: filteredDoc } = await render({ type: "give", status: "matched", year: "2026" })
     const filteredNav = filteredDoc.querySelector('nav[aria-label="Lọc nhanh lịch sử ủng hộ"]')!
