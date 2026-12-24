@@ -5,13 +5,14 @@ import { redirect } from "next/navigation"
 import { VerificationBadge } from "@/components/badges"
 import { MyAmbassadorLinksSection } from "@/components/me/MyAmbassadorLinksSection"
 import { ButtonLink } from "@/components/ui/Button"
+import { Callout, type CalloutTone } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { BellIcon, FlagIcon, HeartIcon, LedgerIcon } from "@/components/ui/icons"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { listMyAmbassadorLinks, type MyAmbassadorLink } from "@/lib/ambassadors"
 import { siteOrigin } from "@/lib/auth/origin"
 import { requireSession } from "@/lib/auth/session"
-import { getOrganizer, VERIFICATION_LABELS } from "@/lib/campaigns"
+import { getOrganizer, VERIFICATION_LABELS, type VerificationStatus } from "@/lib/campaigns"
 import { isNavigableOrganizerHandle, organizerProfileHref } from "@/lib/organizer-handle"
 import { ORGANIZER_KIND_LABELS } from "@/lib/organizer-profile"
 import { dbAs } from "@/lib/supabase"
@@ -19,9 +20,30 @@ import { isSessionRejected } from "@/server/contributions"
 
 import { MePage } from "./_components/MePage"
 import { toggleMyAmbassadorLeaderboard, updateOrganizerPublicProfile } from "./actions"
-import { PublicProfileForm } from "./PublicProfileForm"
+import { CopyPublicProfileButton, PublicProfileForm } from "./PublicProfileForm"
 
 export const metadata: Metadata = { title: "Hồ sơ người tổ chức", robots: { index: false } }
+
+const VERIFICATION_CALLOUTS: Record<
+  Exclude<VerificationStatus, "verified">,
+  { tone: CalloutTone; title: string; body: string }
+> = {
+  unverified: {
+    tone: "info",
+    title: "Chưa xác minh danh tính",
+    body: "Bổ sung thông tin pháp lý và số điện thoại liên hệ khi tạo chiến dịch để đội ngũ Give xét duyệt và gắn huy hiệu Đã xác minh.",
+  },
+  pending: {
+    tone: "warning",
+    title: "Hồ sơ đang chờ xét duyệt",
+    body: "Đội ngũ Give đang đối chiếu thông tin xác minh của bạn. Trong lúc chờ, bạn vẫn có thể cập nhật đường dẫn và phần giới thiệu công khai.",
+  },
+  rejected: {
+    tone: "danger",
+    title: "Hồ sơ xác minh cần bổ sung",
+    body: "Thông tin xác minh trước đó chưa đạt yêu cầu. Hãy kiểm tra và cập nhật lại tên pháp lý, tư cách gây quỹ hoặc số điện thoại để gửi duyệt lại.",
+  },
+}
 
 const QUICK_ACTIONS = [
   { href: "/quan-ly/chien-dich", label: "Chiến dịch của tôi", icon: FlagIcon },
@@ -96,6 +118,8 @@ export default async function MyProfilePage() {
   }
 
   const publicHref = isNavigableOrganizerHandle(organizer.handle) ? organizerProfileHref(organizer.handle) : null
+  const verificationCallout =
+    organizer.verification_status === "verified" ? null : VERIFICATION_CALLOUTS[organizer.verification_status]
 
   return (
     <MePage section="profile">
@@ -104,9 +128,16 @@ export default async function MyProfilePage() {
         eyebrow={<VerificationBadge status={organizer.verification_status} />}
         actions={
           publicHref ? (
-            <ButtonLink href={publicHref} variant="secondary">
-              Xem trang công khai
-            </ButtonLink>
+            <>
+              <ButtonLink href={publicHref} variant="secondary" className="min-h-11">
+                Xem trang công khai
+              </ButtonLink>
+              <CopyPublicProfileButton publicHref={publicHref} origin={origin} />
+              <ButtonLink href={`${publicHref}/report`} variant="secondary" className="min-h-11">
+                <LedgerIcon width={20} height={20} className="shrink-0" />
+                <span>Báo cáo minh bạch (A4)</span>
+              </ButtonLink>
+            </>
           ) : undefined
         }
       >
@@ -123,6 +154,10 @@ export default async function MyProfilePage() {
           <PublicProfileForm
             initialHandle={organizer.handle ?? null}
             initialBio={organizer.bio ?? null}
+            displayName={organizer.display_name}
+            organizerKind={organizer.kind}
+            verificationStatus={organizer.verification_status}
+            origin={origin}
             action={updateOrganizerPublicProfile}
           />
         </div>
@@ -132,6 +167,16 @@ export default async function MyProfilePage() {
         <h2 id="identity-heading" className="text-h2">
           Thông tin xác minh
         </h2>
+        {verificationCallout && (
+          <Callout
+            tone={verificationCallout.tone}
+            title={verificationCallout.title}
+            data-verification-callout={organizer.verification_status}
+            className="mt-6 text-sm"
+          >
+            <p className="max-w-[68ch]">{verificationCallout.body}</p>
+          </Callout>
+        )}
         <dl className="mt-6 divide-y divide-border card">
           <div className="flex flex-col gap-1 p-4 sm:flex-row sm:justify-between sm:gap-6 sm:px-6">
             <dt className="shrink-0 text-sm text-muted">Tên hiển thị</dt>

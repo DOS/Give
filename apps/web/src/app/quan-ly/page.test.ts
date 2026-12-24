@@ -123,7 +123,89 @@ describe("MyProfilePage (/quan-ly, DOS/Give#251)", () => {
     const html = renderToStaticMarkup(await MyProfilePage())
     expect(html).not.toContain('href="/u/')
     expect(html).not.toContain("Xem trang công khai")
+    expect(html).not.toContain("Báo cáo minh bạch (A4)")
+    expect(html).not.toContain("đường dẫn hồ sơ công khai")
   })
+
+  it("renders 1-tap copy shortcut, A4 transparency report link, and live public card preview with 0 extra DB queries (DOS/Give#1228)", async () => {
+    const prevSiteUrl = process.env.NEXT_PUBLIC_SITE_URL
+    process.env.NEXT_PUBLIC_SITE_URL = "https://give.vn"
+    try {
+      const html = renderToStaticMarkup(await MyProfilePage())
+      const doc = new Window().document
+      doc.body.innerHTML = html
+
+      // 0 extra DB queries: only organizers + list_my_ambassador_links.
+      expect(state.calls.map((c) => c.target)).toEqual(["organizers", "rpc:list_my_ambassador_links"])
+
+      // 1-tap CopyButton + A4 report link with min-h-11 touch target.
+      const copyButton = Array.from(doc.querySelectorAll("button")).find((btn) =>
+        btn.textContent?.includes("đường dẫn hồ sơ công khai")
+      )
+      expect(copyButton).toBeDefined()
+      expect(copyButton?.className).toContain("min-h-11")
+      expect(copyButton?.textContent).toContain("Sao chép liên kết")
+
+      const reportLink = doc.querySelector('a[href="/u/quy-ban-may/report"]')
+      expect(reportLink).not.toBeNull()
+      expect(reportLink?.textContent).toContain("Báo cáo minh bạch (A4)")
+      expect(reportLink?.className).toContain("min-h-11")
+
+      // Live public profile card preview receives organizer props and is borderless bg-surface (no nested .card .card).
+      const preview = doc.querySelector("[data-public-profile-preview]")
+      expect(preview).not.toBeNull()
+      expect(preview?.className).toContain("bg-surface")
+      expect(preview?.className).not.toContain("card")
+      expect(preview?.textContent).toContain("Quỹ Bản Mây")
+      expect(preview?.textContent).toContain("Tổ chức")
+      expect(preview?.textContent).toContain("Đã xác minh")
+      expect(preview?.textContent).toContain("@quy-ban-may")
+      expect(preview?.textContent).toContain("Xây trường học cho trẻ em vùng cao.")
+      expect(doc.querySelector(".card .card")).toBeNull()
+      expect(doc.querySelector("[data-verification-callout]")).toBeNull()
+
+      // Zero raw Tailwind palette classes.
+      expect(html).not.toMatch(
+        /\b(?:bg|text|border)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|white|black)(?:-\d+)?\b/
+      )
+    } finally {
+      if (prevSiteUrl === undefined) delete process.env.NEXT_PUBLIC_SITE_URL
+      else process.env.NEXT_PUBLIC_SITE_URL = prevSiteUrl
+    }
+  })
+
+  it.each([
+    {
+      status: "unverified" as const,
+      title: "Chưa xác minh danh tính",
+      toneClass: "bg-surface",
+    },
+    {
+      status: "pending" as const,
+      title: "Hồ sơ đang chờ xét duyệt",
+      toneClass: "bg-warning-soft",
+    },
+    {
+      status: "rejected" as const,
+      title: "Hồ sơ xác minh cần bổ sung",
+      toneClass: "bg-danger-soft",
+    },
+  ])(
+    "renders status-aware verification callout for $status state (DOS/Give#1228)",
+    async ({ status, title, toneClass }) => {
+      state.handler = () => ({ data: organizerFixture({ verification_status: status }) })
+      const html = renderToStaticMarkup(await MyProfilePage())
+      const doc = new Window().document
+      doc.body.innerHTML = html
+
+      const callout = doc.querySelector(`[data-verification-callout="${status}"]`)
+      expect(callout).not.toBeNull()
+      expect(callout?.className).toContain(toneClass)
+      expect(callout?.textContent).toContain(title)
+      expect(callout?.closest(".card")).toBeNull()
+      expect(doc.querySelector('a[href="/tao-chien-dich"]')?.textContent).toBe("Cập nhật thông tin xác minh")
+    }
+  )
 
   it("renders 'Liên kết đồng hành của tôi' from list_my_ambassador_links under user JWT for non-organizers and organizers (DOS/Give#319)", async () => {
     state.handler = (call) => {
