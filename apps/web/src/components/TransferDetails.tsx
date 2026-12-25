@@ -80,7 +80,7 @@ function Row({
         ) : (
           <span className="min-w-0 font-semibold break-all text-fg tabular-nums">{value}</span>
         )}
-        {copy !== undefined && <CopyButton value={copy} name={copyName} />}
+        {copy !== undefined && <CopyButton value={copy} name={copyName} className="print:hidden" />}
       </dd>
     </div>
   )
@@ -134,7 +134,7 @@ export function TransferDetails({
           </h2>
           <p className="mt-1 text-fg">Quét mã bằng app ngân hàng, hoặc chép từng thông tin bên dưới.</p>
         </div>
-        <CopyButton value={fullTransferText} label="Sao chép đủ thông tin" className="max-sm:w-full" />
+        <CopyButton value={fullTransferText} label="Sao chép đủ thông tin" className="max-sm:w-full print:hidden" />
       </div>
       <div className="grid gap-6 p-4 sm:p-6 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-8">
         <div className="min-w-0 text-center">

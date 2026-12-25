@@ -145,6 +145,7 @@ describe("SaveQrButton rendering & mobile file share flow (DOS/Give#796)", () =>
   it("renders direct PNG download in SSR HTML and on desktop browsers without Web Share file support", async () => {
     setNavigatorShareMock({ share: undefined, canShare: undefined })
     const ssrHtml = renderToStaticMarkup(createElement(SaveQrButton, { svg: SAMPLE_SVG, filename: "give-QR.png" }))
+    expect(ssrHtml).toContain("print:hidden")
     expect(ssrHtml).toContain("Lưu ảnh QR")
     expect(ssrHtml).not.toContain("Chia sẻ / Lưu vào Ảnh")
 
@@ -162,6 +163,7 @@ describe("SaveQrButton rendering & mobile file share flow (DOS/Give#796)", () =>
         root.render(createElement(SaveQrButton, { svg: SAMPLE_SVG, filename: "give-QR.png" }))
       })
 
+      expect(container.firstElementChild?.className).toContain("print:hidden")
       expect(container.querySelector("[data-save-qr-share]")).toBeNull()
       const downloadBtn = container.querySelector<HTMLButtonElement>("[data-save-qr-download]")!
       expect(downloadBtn.textContent).toContain("Lưu ảnh QR")
@@ -196,6 +198,7 @@ describe("SaveQrButton rendering & mobile file share flow (DOS/Give#796)", () =>
         root.render(createElement(SaveQrButton, { svg: SAMPLE_SVG, filename: "give-GVABCDEFG.png" }))
       })
 
+      expect(container.firstElementChild?.className).toContain("print:hidden")
       const shareBtn = container.querySelector<HTMLButtonElement>("[data-save-qr-share]")!
       const downloadBtn = container.querySelector<HTMLButtonElement>("[data-save-qr-download]")!
       expect(shareBtn.textContent).toContain("Chia sẻ / Lưu vào Ảnh")

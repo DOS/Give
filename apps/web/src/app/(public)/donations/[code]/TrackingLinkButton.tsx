@@ -19,5 +19,12 @@ export function TrackingLinkButton({ path, origin: configuredOrigin }: { path: s
     () => ""
   )
   const origin = resolveDisplayOrigin(configuredOrigin, browserOrigin) ?? ""
-  return <CopyButton value={`${origin}${path}`} label="Sao chép đường dẫn" name="theo dõi khoản ủng hộ" />
+  return (
+    <CopyButton
+      value={`${origin}${path}`}
+      label="Sao chép đường dẫn"
+      name="theo dõi khoản ủng hộ"
+      className="print:hidden"
+    />
+  )
 }

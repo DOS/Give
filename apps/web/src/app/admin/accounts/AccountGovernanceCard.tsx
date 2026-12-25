@@ -1,4 +1,5 @@
 import { AccountStatusBadge, VerificationBadge } from "@/components/badges"
+import { CopyButton } from "@/components/CopyButton"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
@@ -33,6 +34,7 @@ export function AccountGovernanceCard({
   const organizer = account.organizer
   const status = account.verification_status
   const accountContextLabel = `${bank ? bank.shortName : (account.bank_bin ?? "")} ${account.account_number ?? account.id}`
+  const trimmedVerificationCode = account.verification_code.trim()
   const organizerNotVerified =
     status === "pending" && Boolean(options.verifyBlocked) && organizer?.verification_status !== "verified"
 
@@ -77,17 +79,29 @@ export function AccountGovernanceCard({
             </span>
             <span>{formatVnd(VERIFICATION_TRANSFER_AMOUNT)}</span>
           </span>
-          <span aria-hidden="true" className="text-muted">
-            ·
-          </span>
-          <span className="inline-flex items-center gap-1.5 font-medium">
-            <span aria-hidden="true" className="font-semibold text-primary">
-              ✓
-            </span>
-            <span>
-              Mã <RefCode>{account.verification_code}</RefCode>
-            </span>
-          </span>
+          {trimmedVerificationCode.length > 0 && (
+            <>
+              <span aria-hidden="true" className="text-muted">
+                ·
+              </span>
+              <span className="inline-flex min-w-0 flex-wrap items-center gap-2 font-medium">
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden="true" className="font-semibold text-primary">
+                    ✓
+                  </span>
+                  <span>
+                    Mã <RefCode>{trimmedVerificationCode}</RefCode>
+                  </span>
+                </span>
+                <CopyButton
+                  value={trimmedVerificationCode}
+                  name={`mã xác minh ${trimmedVerificationCode}`}
+                  toastLabel="mã xác minh"
+                  className="min-h-11 px-3 text-sm print:hidden"
+                />
+              </span>
+            </>
+          )}
           <span aria-hidden="true" className="text-muted">
             ·
           </span>
