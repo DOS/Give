@@ -91,7 +91,7 @@ const LOADING_BOUNDARIES: readonly {
     Component: ForOrganizersLoading,
     expectedLabel: "Đang tải trang dành cho đơn vị tổ chức...",
     minSkeletonBlocks: 24,
-    expectedClasses: ["md:grid-cols-3", "md:grid-cols-2", "lg:grid-cols-4"],
+    expectedClasses: ["md:grid-cols-3", "md:grid-cols-2"],
   },
   {
     route: "/gioi-thieu",
@@ -145,7 +145,7 @@ const ERROR_BOUNDARIES: readonly {
     relPath: "./tao-chien-dich/error.tsx",
     Component: StartCampaignErrorPage,
     expectedHeading: "Không tải được trang tạo chiến dịch",
-    expectedBodyFragment: "Không có dữ liệu nào bị gửi nhầm",
+    expectedBodyFragment: "kiểm tra lại trong mục Quản lý chiến dịch trước khi tạo mới",
   },
   {
     route: "/trai-nghiem",
@@ -248,6 +248,7 @@ describe("Public entry & legal routes loading.tsx shimmer skeletons (DOS/Give#13
       expect(html).not.toMatch(RAW_PALETTE_CLASS)
       expect(html).not.toContain("rounded-full")
       expect(wrapper.querySelectorAll(".card .card")).toHaveLength(0)
+      expect(wrapper.querySelectorAll(".card .border")).toHaveLength(0)
       expect(wrapper.textContent ?? "").not.toMatch(VENDOR_OR_TECH_JARGON)
 
       for (const expectedClass of expectedClasses) {
@@ -304,6 +305,7 @@ describe("Public entry & legal routes fail-closed error.tsx boundaries (DOS/Give
       expect(retryButton).not.toBeNull()
       expect(retryButton?.textContent).toBe("Thử tải lại")
       expect(retryButton?.className).toContain("btn-primary")
+      expect(container.querySelectorAll(".btn-primary")).toHaveLength(1)
       expect(retry).not.toHaveBeenCalled()
       expect(reset).not.toHaveBeenCalled()
 

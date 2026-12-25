@@ -43,8 +43,8 @@ export default function StartCampaignErrorPage({
           </div>
         }
       >
-        Hệ thống tạm thời chưa mở được biểu mẫu tạo chiến dịch lúc này. Không có dữ liệu nào bị gửi nhầm — bạn hãy thử
-        tải lại trang sau ít phút.
+        Hệ thống tạm thời chưa tải được biểu mẫu tạo chiến dịch lúc này. Nếu bạn vừa gửi biểu mẫu, hãy kiểm tra lại
+        trong mục Quản lý chiến dịch trước khi tạo mới hoặc thử tải lại trang sau ít phút.
       </EmptyState>
     </div>
   )

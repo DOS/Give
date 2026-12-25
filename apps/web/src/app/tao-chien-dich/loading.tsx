@@ -36,7 +36,7 @@ export default function StartCampaignLoading() {
           </div>
 
           <div className="grid gap-8 lg:grid-cols-12">
-            <div className="min-w-0 space-y-6 card p-4 sm:p-6 lg:col-span-8">
+            <div className="max-w-160 min-w-0 space-y-6 lg:col-span-8">
               <div className="space-y-2">
                 <Skeleton className="h-6 w-48 max-w-full" />
                 <Skeleton className="h-4 w-full max-w-lg" />

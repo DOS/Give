@@ -55,7 +55,7 @@ export default function ForOrganizersLoading() {
           <Skeleton className="h-4 w-full max-w-xl" />
         </div>
 
-        <div className="mt-6 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-6 grid gap-6 md:grid-cols-2">
           {[0, 1, 2, 3].map((step) => (
             <div key={step} className="min-w-0 space-y-3 rounded-md bg-surface p-6">
               <Skeleton className="size-9" />
