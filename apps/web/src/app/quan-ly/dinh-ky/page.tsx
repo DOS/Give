@@ -431,16 +431,18 @@ function UpcomingScheduleSection({ items }: { items: readonly UpcomingReminderIt
 
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-sm text-fg tabular-nums">
                     <span className="font-semibold">{formatVnd(item.amount)}</span>
-                    {item.kind === "payable_now" && item.referenceCode ? (
+                    {item.kind === "payable_now" ? (
                       <>
-                        <span className="text-muted">· Mã kỳ này:</span>
-                        <RefCode>{item.referenceCode}</RefCode>
                         {trimmedRefCode.length > 0 && (
-                          <CopyButton
-                            value={trimmedRefCode}
-                            name={`mã ủng hộ ${trimmedRefCode}`}
-                            className="min-h-11 print:hidden"
-                          />
+                          <>
+                            <span className="text-muted">· Mã kỳ này:</span>
+                            <RefCode>{trimmedRefCode}</RefCode>
+                            <CopyButton
+                              value={trimmedRefCode}
+                              name={`mã ủng hộ ${trimmedRefCode}`}
+                              className="min-h-11 print:hidden"
+                            />
+                          </>
                         )}
                         {item.qrUntilIso && (
                           <span className="text-muted">· Mã QR hiển thị đến {formatDate(item.qrUntilIso)}</span>
@@ -616,16 +618,25 @@ function PlanHubItem({
               ))}
             </ol>
             {olderHistory.length > 0 && (
-              <details>
-                <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-primary print:hidden">
-                  Xem thêm {COUNT.format(olderHistory.length)} kỳ trước đó
-                </summary>
-                <ol className="mt-2 divide-y divide-border border-t border-border">
-                  {olderHistory.map((row) => (
-                    <HistoryRow key={row.id} row={row} plan={plan} now={now} />
-                  ))}
-                </ol>
-              </details>
+              <div>
+                <details className="peer">
+                  <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-primary print:hidden">
+                    Xem thêm {COUNT.format(olderHistory.length)} kỳ trước đó
+                  </summary>
+                  <ol className="mt-2 divide-y divide-border border-t border-border">
+                    {olderHistory.map((row) => (
+                      <HistoryRow key={row.id} row={row} plan={plan} now={now} />
+                    ))}
+                  </ol>
+                </details>
+                <p
+                  data-older-history-print-note
+                  className="hidden text-sm text-muted tabular-nums print:block print:peer-open:hidden"
+                >
+                  Còn {COUNT.format(olderHistory.length)} kỳ trước đó (mở danh sách trên give.vn/quan-ly/dinh-ky để xem
+                  hoặc in đầy đủ).
+                </p>
+              </div>
             )}
           </>
         )}
@@ -664,7 +675,12 @@ function CurrentMonthStatus({
       ) : payable ? (
         <>
           <span className="text-fg tabular-nums">
-            Chờ chuyển khoản {formatVnd(current.intended_amount)}, mã <RefCode>{current.reference_code}</RefCode>
+            Chờ chuyển khoản {formatVnd(current.intended_amount)}
+            {trimmedCode.length > 0 && (
+              <>
+                , mã <RefCode>{trimmedCode}</RefCode>
+              </>
+            )}
           </span>
           {trimmedCode.length > 0 && (
             <CopyButton
@@ -713,9 +729,11 @@ function HistoryRow({ row, plan, now }: { row: PlanContributionRow; plan: Monthl
             {row.plan_period ? `Tháng ${periodLabel(row.plan_period)}` : formatDate(row.created_at)}
           </span>
           <Badge tone={toneOf(DONATION_TONES, row.status)}>{donationStatusLabel(row.status)}</Badge>
-          <RefCode>{row.reference_code}</RefCode>
-          {trimmedCode && (
-            <CopyButton value={trimmedCode} name={`mã ủng hộ ${trimmedCode}`} className="min-h-11 print:hidden" />
+          {trimmedCode.length > 0 && (
+            <>
+              <RefCode>{trimmedCode}</RefCode>
+              <CopyButton value={trimmedCode} name={`mã ủng hộ ${trimmedCode}`} className="min-h-11 print:hidden" />
+            </>
           )}
           {row.is_anonymous && <span className="text-muted">· Ẩn danh</span>}
         </div>

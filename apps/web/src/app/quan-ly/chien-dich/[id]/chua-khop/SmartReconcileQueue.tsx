@@ -281,16 +281,19 @@ export function SmartReconcileQueue({
           )}
           {nonMatchedOutcomes.length > 0 && (
             <ul className="space-y-1 border-t border-border pt-2 text-sm text-fg">
-              {nonMatchedOutcomes.map((outcome) => (
-                <li key={`${outcome.bankTransactionId}-${outcome.contributionId}`}>
-                  {outcome.referenceCode ? (
-                    <>
-                      <RefCode>{outcome.referenceCode}</RefCode>:{" "}
-                    </>
-                  ) : null}
-                  <ContactText text={outcome.message} />
-                </li>
-              ))}
+              {nonMatchedOutcomes.map((outcome) => {
+                const outcomeCode = outcome.referenceCode?.trim() ?? ""
+                return (
+                  <li key={`${outcome.bankTransactionId}-${outcome.contributionId}`}>
+                    {outcomeCode.length > 0 ? (
+                      <>
+                        <RefCode>{outcomeCode}</RefCode>:{" "}
+                      </>
+                    ) : null}
+                    <ContactText text={outcome.message} />
+                  </li>
+                )
+              })}
             </ul>
           )}
         </Callout>
@@ -418,6 +421,7 @@ export function SmartReconcileQueue({
                   const amountBigInt = safeBigIntFromStr(row.txAmountVndStr)
                   const name = donorDisplayName(suggestion.candidateName, suggestion.candidateIsAnonymous)
                   const trimmedCode = suggestion.referenceCode.trim()
+                  const displayCode = trimmedCode || suggestion.referenceCode
 
                   return (
                     <TableRow
@@ -430,7 +434,7 @@ export function SmartReconcileQueue({
                           checked={isSelected}
                           disabled={rowDisabled}
                           onCheckedChange={(checked) => handleToggleRow(row.transactionId, checked === true)}
-                          aria-label={`Chọn giao dịch ${formatBigIntVnd(amountBigInt)} khớp với ${suggestion.referenceCode}`}
+                          aria-label={`Chọn giao dịch ${formatBigIntVnd(amountBigInt)} khớp với ${displayCode}`}
                         />
                       </TableCell>
                       <TableCell className="min-w-48">
@@ -457,7 +461,7 @@ export function SmartReconcileQueue({
                       <TableCell className="min-w-56">
                         <div className="min-w-0 space-y-2">
                           <div className="flex min-w-0 flex-wrap items-center gap-2">
-                            <RefCode>{suggestion.referenceCode}</RefCode>
+                            <RefCode>{displayCode}</RefCode>
                             {trimmedCode.length > 0 && (
                               <CopyButton
                                 value={trimmedCode}
@@ -484,7 +488,7 @@ export function SmartReconcileQueue({
                           onClick={() => handleDismissRow(row.transactionId)}
                           disabled={pending}
                           className={buttonClass({ variant: "ghost", size: "sm", className: "min-h-11" })}
-                          aria-label={`Bỏ qua gợi ý ${suggestion.referenceCode}`}
+                          aria-label={`Bỏ qua gợi ý ${displayCode}`}
                         >
                           Bỏ qua gợi ý
                         </button>
@@ -520,6 +524,7 @@ export function SmartReconcileQueue({
               const suggestion = row.topSuggestion!
               const amountBigInt = safeBigIntFromStr(row.txAmountVndStr)
               const name = donorDisplayName(suggestion.candidateName, suggestion.candidateIsAnonymous)
+              const displayCode = suggestion.referenceCode.trim() || suggestion.referenceCode
 
               return (
                 <li
@@ -528,7 +533,7 @@ export function SmartReconcileQueue({
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <RefCode>{suggestion.referenceCode}</RefCode>
+                      <RefCode>{displayCode}</RefCode>
                       <span className="text-sm break-words text-fg">{name}</span>
                     </div>
                     {row.redactedMemo.maskedDescription && (
