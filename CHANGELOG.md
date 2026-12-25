@@ -12,6 +12,63 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v94 (2026-12-25)
+
+Changes on `dev` since Give v93 (`4bd863d5`), promoted to Production via
+`PR #1308` (`74e36f4eb39ccbf28cb1f73d11c670d36452fcf4`, `dev`
+`d5d056c5613468830347be3fe3428bdfcf8a170a`, Vercel
+`dpl_5izzyfHzG1SAYCNSVqmWJgzkFAWN`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v93 `dpl_Gf27t3JyutwXpFKDjU6X5kiSQ5GE`
+/ `f8736fd3`, `PR #1292`) — pure app-layer & docs release delivering **`Badge`
+`wrap` prop & `/nghi-dinh-93` phone/tablet badge overflow fix, single-line CSR
+KPI amounts & `/trai-nghiem/[slug]` sample deadline layout, `/quan-ly/dinh-ky`
+printed omitted-history notice + trimmed `<RefCode>` & `BackerPledgesList`
+`print:hidden` polish, reusable `PublicPiiGuardedInput` covering all 6
+remaining campaign edit public `<input>` fields, and route-scoped A4 `@page`
+print CSS + `print:hidden` controls on 4 organizer operational ledgers**, `0`
+new database migrations, `0` new required environment variables, `$0` Vercel AI
+Gateway spend:
+
+- Give v94A — `Badge` `wrap` prop & `/nghi-dinh-93` mobile/tablet badge
+  overflow fix (`#1293` / `#1295`, `77370772`): adds backward-compatible
+  `wrap?: boolean` (default `false`) to `Badge.tsx` plus a `DESIGN.md` Section
+  6 note and applies `wrap` across all 5 long Decree 93 citation and score
+  badges on `/nghi-dinh-93` (`Decree93ChecklistClient.tsx`,
+  `nghi-dinh-93/page.tsx`) so mobile `320–430px` and tablet cards never clip or
+  horizontally overflow.
+- Give v94B — Single-line CSR KPI amounts & `/trai-nghiem/[slug]` sample
+  deadline layout (`#1294` / `#1296`, `d409b682`): switches KPI grids on
+  `/de-xuat-csr` and `/doanh-nghiep` to responsive 2→3 columns with full-width
+  primary total tiles and responsive typography (`text-h2` → `sm/lg:text-figure`,
+  synced with `doanh-nghiep/loading.tsx` and `public-money-boundaries.test.ts`),
+  and gives `"Thời hạn"` its own full-width `whitespace-nowrap` row on
+  `/trai-nghiem/[slug]` so amounts up to `1.000.000.000 ₫` and sample end dates
+  never break mid-number.
+- Give v94C — `/quan-ly/dinh-ky` printed omitted-history note, trimmed
+  `<RefCode>` & `BackerPledgesList` `print:hidden` + Give v93 LIVE docs sync
+  (`#1297` / `#1301`, `b1cf5534`): adds sibling `<details className="peer">` +
+  `print:block print:peer-open:hidden` omitted-history print notice on
+  `/quan-ly/dinh-ky`, aligns trimmed `<RefCode>` display & blank guards across
+  `dinh-ky`, `SmartReconcileQueue`, and `BackerPledgesList` (plus explicit
+  `print:hidden` on `<CopyButton>`), and syncs `CHANGELOG.md` and
+  `docs/Platform-Roadmap.md` with Give v93 LIVE.
+- Give v94D — `PublicPiiGuardedInput` & 100% Decree 13 PII guard on remaining
+  campaign edit public inputs (`#1298` / `#1300`, `b34292d9`): adds reusable
+  browser-local non-blocking `PublicPiiGuardedInput` (`@/lib/pii-guard`,
+  `role="status" aria-live="polite"`, zero `aria-invalid`, zero raw PII echo,
+  locked/read-only suppression) and wires it onto all 6 remaining public
+  `<input>` fields in `/quan-ly/chien-dich/[id]` (`title`, `beneficiary_name`,
+  `beneficiary_relation`, milestone `title`/`description`, and reward tier
+  `title`).
+- Give v94E — Route-scoped A4 `@page` print CSS & `print:hidden` controls on 4
+  organizer operational ledgers (`#1299` / `#1302`, `d5d056c5`): adds static
+  route-scoped A4 portrait `@page` (`14mm 12mm 16mm 12mm`) print CSS (dark-on-
+  white ink, repeating `thead`/`tfoot`, safe multi-page breaks, zero edits to
+  `globals.css`) and `print:hidden` on interactive filters, forms, pagination,
+  and `<CopyButton>` controls across `/quan-ly/chien-dich/[id]/giai-ngan`,
+  `/quan-ly/chien-dich/[id]/nguoi-ung-ho`, `/quan-ly/chien-dich/[id]/giao-qua`,
+  and `/quan-ly/sao-ke/[batchId]`.
+
 ### Give v93 (2026-12-25)
 
 Changes on `dev` since Give v92 (`9de8e9ca`), promoted to Production via
