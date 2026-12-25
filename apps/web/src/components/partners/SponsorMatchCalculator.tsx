@@ -97,8 +97,8 @@ export function SponsorMatchCalculator({
   return (
     <Card id={id} data-sponsor-csr-simulator className={cn("scroll-mt-24", className)}>
       <CardHeader>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone="brand" icon={<SparkIcon width={14} height={14} />}>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Badge tone="brand" wrap icon={<SparkIcon width={14} height={14} />}>
             Mô phỏng tài trợ đối ứng 1:1
           </Badge>
         </div>

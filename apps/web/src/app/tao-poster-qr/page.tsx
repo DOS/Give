@@ -141,11 +141,7 @@ export default function VietQrPosterStudioPage() {
       <section className="border-b border-border print:hidden">
         <div className="container-page py-8 sm:py-12 lg:py-14">
           <div className="min-w-0">
-            <Badge
-              tone="brand"
-              icon={<QrCodeIcon width={14} height={14} />}
-              className="h-auto min-h-7 max-w-full py-1 whitespace-normal"
-            >
+            <Badge tone="brand" size="md" wrap icon={<QrCodeIcon width={14} height={14} />}>
               Mã VietQR chuẩn ngân hàng Việt Nam · 100% trên trình duyệt
             </Badge>
             <h1 className="mt-3 max-w-[26ch] text-h1-phone tracking-tight text-balance sm:text-h1">{PAGE_TITLE}</h1>

@@ -322,11 +322,13 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
         onSubmit={(event) => void handleSubmit(event)}
       >
         <div>
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-2">
             <label htmlFor="verify-receipt-file" className="label mb-0">
               Ảnh biên lai / ủy nhiệm chi / sao kê
             </label>
-            <Badge tone="neutral">JPEG · PNG · WebP · Tối đa 4 MB</Badge>
+            <Badge tone="neutral" wrap>
+              JPEG · PNG · WebP · Tối đa 4 MB
+            </Badge>
           </div>
 
           <div
@@ -466,13 +468,14 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
 
       {result && (
         <div className="space-y-4 border-t border-border pt-4" data-verify-receipt-result>
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
             <p className="flex items-center gap-2 text-sm font-semibold text-fg">
               <ShieldIcon width={16} height={16} className="shrink-0 text-primary" aria-hidden />
               <span>Kết quả kiểm tra ảnh chứng từ</span>
             </p>
             <Badge
               tone={result.validity.tone}
+              wrap
               data-verify-receipt-status={result.validity.overallStatus}
               data-verify-receipt-verdict={result.validity.dosafe?.verdict ?? "UNAVAILABLE"}
             >

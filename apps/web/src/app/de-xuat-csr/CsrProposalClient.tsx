@@ -59,6 +59,7 @@ import {
   parseLiveVndDigitsBigInt,
   SPONSOR_CAP_QUICK_PRESETS,
 } from "@/lib/csr-proposal"
+import { detectTextPiiKinds, formatPiiKindLabels, type PiiKind } from "@/lib/pii-guard"
 import { cn } from "@/lib/utils"
 
 interface CsrFormState {
@@ -180,6 +181,32 @@ export function CsrProposalClient({ initialSearch, origin: configuredOrigin }: C
   const normalized = useMemo(() => normalizeCsrProposalFields(proposalInput), [proposalInput])
   const outreachPitch = useMemo(() => buildCsrOutreachPitch(proposalInput), [proposalInput])
   const a4ProposalText = useMemo(() => buildCsrA4ProposalText(proposalInput), [proposalInput])
+  // Browser-local Decree 13 PII scan across free-text proposal inputs only.
+  // Explicitly excludes numeric VND/duration fields and the dedicated in-memory
+  // corporate contact email/phone inputs in Fieldset C.
+  const detectedPiiKinds = useMemo<PiiKind[]>(() => {
+    const kinds = new Set<PiiKind>()
+    for (const value of [
+      form.campaignTitle,
+      form.organizerName,
+      form.targetLocality,
+      form.impactSummary,
+      form.sponsorCompanyName,
+      form.contactName,
+    ]) {
+      for (const kind of detectTextPiiKinds(value)) {
+        kinds.add(kind)
+      }
+    }
+    return Array.from(kinds)
+  }, [
+    form.campaignTitle,
+    form.organizerName,
+    form.targetLocality,
+    form.impactSummary,
+    form.sponsorCompanyName,
+    form.contactName,
+  ])
   const scenarioHandoffInput = useMemo(
     () => ({
       sector: form.sectorId,
@@ -671,29 +698,51 @@ export function CsrProposalClient({ initialSearch, origin: configuredOrigin }: C
 
         {/* Right column: Action toolbar + Live 1-Page A4 Proposal Preview + Plain-text Copy Tabs */}
         <div className="min-w-0 space-y-6 lg:col-span-7 print:col-span-12 print:space-y-0">
-          {/* Action bar (hidden when printing; strictly 1 .btn-primary in this region) */}
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between print:hidden">
-            <h3 className="text-h3 text-fg">3. Xem trước đề xuất 1 trang A4</h3>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center gap-1" data-csr-share-scenario>
-                <CopyButton
-                  value={shareScenarioUrl}
-                  label="Sao chép link kịch bản"
-                  name="liên kết kịch bản đối ứng CSR"
-                  className="min-h-11"
-                />
-                <InfoTip label="Giải thích quyền riêng tư khi sao chép link kịch bản CSR">
-                  Liên kết chỉ lưu lĩnh vực, ngân sách dương, tỷ lệ, số ngày và tên chiến dịch đã lọc email/SĐT (tối đa
-                  120 ký tự) — không bao giờ đưa các ô tên doanh nghiệp, đơn vị hay thông tin liên hệ vào URL (tránh ghi
-                  tên cá nhân vào tên chiến dịch).
-                </InfoTip>
+          {/* Always-mounted polite Decree 13 PII warning + Action bar (hidden when printing; strictly 1 .btn-primary in this region) */}
+          <div className="print:hidden">
+            <div role="status" aria-live="polite" data-csr-pii-status>
+              {detectedPiiKinds.length > 0 && (
+                <Callout
+                  id="csr-pii-warning"
+                  tone="warning"
+                  title={`Lưu ý bảo vệ dữ liệu cá nhân: ${formatPiiKindLabels(detectedPiiKinds)}`}
+                  data-public-pii-warning="true"
+                  className="mb-4 text-sm"
+                >
+                  <p className="max-w-[68ch]">
+                    Nội dung tên chiến dịch, đơn vị tổ chức, địa bàn và mô tả tác động sẽ xuất hiện trên bản đề xuất A4,
+                    tin nhắn Zalo/Email và tệp tải xuống. Để bảo vệ quyền riêng tư theo Nghị định 13/2023/NĐ-CP, hãy xóa
+                    SĐT, số tài khoản, CCCD/CMND hoặc email cá nhân không cần thiết khỏi các ô nội dung trước khi sao
+                    chép, tải tệp hoặc in (dùng riêng các ô Email/SĐT đầu mối khi cần). Bạn vẫn có thể sao chép, tải tệp
+                    hoặc in nếu chắc chắn muốn giữ nguyên.
+                  </p>
+                </Callout>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+              <h3 className="text-h3 text-fg">3. Xem trước đề xuất 1 trang A4</h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1" data-csr-share-scenario>
+                  <CopyButton
+                    value={shareScenarioUrl}
+                    label="Sao chép link kịch bản"
+                    name="liên kết kịch bản đối ứng CSR"
+                    className="min-h-11"
+                  />
+                  <InfoTip label="Giải thích quyền riêng tư khi sao chép link kịch bản CSR">
+                    Liên kết chỉ lưu lĩnh vực, ngân sách dương, tỷ lệ, số ngày và tên chiến dịch đã lọc email/SĐT (tối
+                    đa 120 ký tự) — không bao giờ đưa các ô tên doanh nghiệp, đơn vị hay thông tin liên hệ vào URL
+                    (tránh ghi tên cá nhân vào tên chiến dịch).
+                  </InfoTip>
+                </div>
+                <CopyButton value={outreachPitch} label="Sao chép Zalo / Email" name="tin nhắn ngỏ lời Zalo và Email" />
+                <CopyButton value={a4ProposalText} label="Sao chép đề xuất A4" name="toàn bộ đề xuất CSR 1 trang A4" />
+                <Button variant="primary" onClick={handlePrint} data-print-proposal>
+                  <PrinterIcon width={20} height={20} />
+                  In / Lưu PDF A4
+                </Button>
               </div>
-              <CopyButton value={outreachPitch} label="Sao chép Zalo / Email" name="tin nhắn ngỏ lời Zalo và Email" />
-              <CopyButton value={a4ProposalText} label="Sao chép đề xuất A4" name="toàn bộ đề xuất CSR 1 trang A4" />
-              <Button variant="primary" onClick={handlePrint} data-print-proposal>
-                <PrinterIcon width={20} height={20} />
-                In / Lưu PDF A4
-              </Button>
             </div>
           </div>
 

@@ -278,7 +278,7 @@ export function CampaignReadinessCard({
                   ? "statement_upgradeable"
                   : "statement_only"
           }
-          className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border pt-3 text-sm text-muted"
+          className="mt-4 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-border pt-3 text-sm text-muted"
         >
           {isRealtimeReady ? (
             <>
@@ -295,7 +295,7 @@ export function CampaignReadinessCard({
             </>
           ) : isRealtimePending ? (
             <>
-              <Badge tone="info" data-readiness-reconciliation-pending-badge>
+              <Badge tone="info" wrap data-readiness-reconciliation-pending-badge>
                 Đang chờ xác nhận &lt;60 giây
               </Badge>
               <span>Kết nối đối soát tự động đang chờ ngân hàng xác nhận (vẫn hỗ trợ tải sao kê 47 ngân hàng).</span>

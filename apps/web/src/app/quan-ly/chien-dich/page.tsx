@@ -39,6 +39,71 @@ export const metadata: Metadata = {
 }
 
 /**
+ * Route-scoped A4 portrait print stylesheet for `/quan-ly/chien-dich`
+ * (DOS/Give#1327). Kept static and local inside `[data-organizer-campaigns-root]`
+ * so `globals.css` stays untouched, unmounts cleanly on navigation, enforces A4
+ * portrait margins and dark-on-white ink, hides the `MePage` sidebar, create/CSV
+ * CTAs, search/filter bar, duplicate forms, and row action columns in print,
+ * lets multi-campaign lists paginate across pages without trapping `<ul>`, and
+ * protects headings, KPI cards, and individual campaign items from splits.
+ */
+const ORGANIZER_CAMPAIGNS_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  [data-organizer-campaigns-root] {",
+  "    background: #ffffff !important;",
+  "    color: #111318 !important;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "  }",
+  "  .container-page:has([data-organizer-campaigns-root]) {",
+  "    display: block !important;",
+  "    max-width: none !important;",
+  "    padding-inline: 0 !important;",
+  "    padding-block: 0 !important;",
+  "  }",
+  "  .container-page:has([data-organizer-campaigns-root]) > div:not(:has([data-organizer-campaigns-root])) {",
+  "    display: none !important;",
+  "  }",
+  "  .container-page:has([data-organizer-campaigns-root]) > div:has([data-organizer-campaigns-root]) {",
+  "    margin-top: 0 !important;",
+  "    width: 100% !important;",
+  "  }",
+  '  [data-organizer-campaigns-root] > header > p:has(> a[href^="/quan-ly/"]),',
+  "  [data-organizer-campaigns-root] form,",
+  "  [data-organizer-campaigns-root] nav,",
+  "  [data-organizer-campaigns-root] [data-campaigns-filter-bar],",
+  "  [data-organizer-campaigns-root] details:not([open]),",
+  "  [data-organizer-campaigns-root] details > summary,",
+  '  [data-organizer-campaigns-root] section[aria-labelledby="campaigns-next-step-heading"] > [data-next-step-actions],',
+  '  [data-organizer-campaigns-root] a[href^="/quan-ly/chien-dich/export"],',
+  '  [data-organizer-campaigns-root] section[aria-labelledby="campaigns-portfolio-heading"] dd > a[href^="/quan-ly/chien-dich?"],',
+  '  [data-organizer-campaigns-root] ul[aria-label="Danh sách chiến dịch của tôi"] > li > div:last-child,',
+  "  [data-organizer-campaigns-root] a.btn-primary,",
+  "  [data-organizer-campaigns-root] a.btn-secondary,",
+  "  [data-organizer-campaigns-root] button {",
+  "    display: none !important;",
+  "  }",
+  "  [data-organizer-campaigns-root] ul {",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-organizer-campaigns-root] h1,",
+  "  [data-organizer-campaigns-root] h2,",
+  "  [data-organizer-campaigns-root] h3 {",
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  '  [data-organizer-campaigns-root] section[aria-labelledby="campaigns-next-step-heading"],',
+  '  [data-organizer-campaigns-root] section[aria-labelledby="campaigns-portfolio-heading"] dl > div,',
+  '  [data-organizer-campaigns-root] ul[aria-label="Danh sách chiến dịch của tôi"] > li {',
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "}",
+].join("\n")
+
+/**
  * Organizer Campaign Portfolio Command Center 2.0 (`/quan-ly/chien-dich`, DOS/Give#477).
  *
  * Security, privacy & money invariants:
@@ -59,12 +124,22 @@ export default async function MyCampaignsPage({
 
   return (
     <MePage section="campaigns">
-      <PageHeader title="Chiến dịch của tôi" actions={<ButtonLink href="/tao-chien-dich">Tạo chiến dịch</ButtonLink>}>
-        Sửa nội dung, gắn tài khoản nhận tiền, giải trình khoản chi, mời đồng tổ chức và giao quà cho từng chiến dịch.
-      </PageHeader>
-      <Suspense fallback={<SkeletonList label="Đang tải chiến dịch…" />}>
-        <CampaignPortfolio session={session} filters={filters} returnPath={returnPath} />
-      </Suspense>
+      <div data-organizer-campaigns-root="" className="min-w-0 space-y-12 print:space-y-6">
+        <style data-organizer-campaigns-print-css="">{ORGANIZER_CAMPAIGNS_A4_PRINT_CSS}</style>
+        <PageHeader
+          title="Chiến dịch của tôi"
+          actions={
+            <ButtonLink href="/tao-chien-dich" className="print:hidden">
+              Tạo chiến dịch
+            </ButtonLink>
+          }
+        >
+          Sửa nội dung, gắn tài khoản nhận tiền, giải trình khoản chi, mời đồng tổ chức và giao quà cho từng chiến dịch.
+        </PageHeader>
+        <Suspense fallback={<SkeletonList label="Đang tải chiến dịch…" />}>
+          <CampaignPortfolio session={session} filters={filters} returnPath={returnPath} />
+        </Suspense>
+      </div>
     </MePage>
   )
 }
@@ -119,7 +194,9 @@ async function CampaignPortfolio({
           </summary>
           <div className="mt-4 space-y-6">
             <PortfolioKpiStrip summary={summary} filters={filters} />
-            <CampaignFilterBar filters={filters} summary={summary} />
+            <div className="print:hidden" data-campaigns-filter-bar="">
+              <CampaignFilterBar filters={filters} summary={summary} />
+            </div>
           </div>
         </details>
       </div>
@@ -146,7 +223,9 @@ async function CampaignPortfolio({
 
       <PortfolioKpiStrip summary={summary} filters={filters} />
 
-      <CampaignFilterBar filters={filters} summary={summary} />
+      <div className="print:hidden" data-campaigns-filter-bar="">
+        <CampaignFilterBar filters={filters} summary={summary} />
+      </div>
 
       <CampaignPortfolioList items={visibleItems} totalCount={items.length} filters={filters} />
     </div>
@@ -441,7 +520,7 @@ function CampaignsNextStepCard({
         </Badge>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 pt-1">
+      <div data-next-step-actions="" className="flex flex-wrap items-center gap-3 pt-1 print:hidden">
         <ButtonLink href={nextStep.primary.href} variant="primary">
           {nextStep.primary.label}
         </ButtonLink>

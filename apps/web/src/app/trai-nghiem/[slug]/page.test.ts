@@ -239,6 +239,24 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
     // Safe Mode (default) — zero "<60 giây" promises and zero "47 ngân hàng NAPAS" jargon
     const safeMode = await renderDemoSlugPage("nuoc-sach-ban-may")
     const safeScope = safeMode.doc.querySelector("[data-demo-realtime-scope]")!
+    expect(safeScope.className.split(/\s+/)).toContain("min-w-0")
+    const safeScopeBadge = Array.from(safeScope.querySelectorAll("span")).find((el) =>
+      el.textContent?.includes("Sao kê công khai · Ngân hàng Việt Nam")
+    )
+    expect(safeScopeBadge).toBeDefined()
+    expect(safeScopeBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(safeScopeBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+    const organizerBadge = Array.from(safeMode.doc.querySelectorAll("header span")).find((el) =>
+      el.textContent?.includes(DEMO_CAMPAIGN.overview.organizerKindLabel)
+    )
+    expect(organizerBadge).toBeDefined()
+    expect(organizerBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(organizerBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(organizerBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
     expect(safeScope.textContent).toContain("Sao kê công khai · Ngân hàng Việt Nam")
     expect(safeScope.textContent).not.toContain("Đối soát tự động <60 giây")
     expect(safeScope.textContent).not.toContain("47 ngân hàng NAPAS")

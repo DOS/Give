@@ -613,9 +613,12 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
       expect(normalizeText(container.querySelector('[data-detected-bank="hdbank"]')?.textContent)).not.toMatch(
         /\bBIN\b|970437/
       )
-      expect(normalizeText(container.querySelector("[data-ai-override-badge]")?.textContent)).toBe(
-        "AI hỗ trợ nhận diện cột · Toán học đối soát chạy cục bộ"
+      const aiOverrideBadge = container.querySelector("[data-ai-override-badge]")!
+      expect(normalizeText(aiOverrideBadge.textContent)).toBe("AI hỗ trợ nhận diện cột · Toán học đối soát chạy cục bộ")
+      expect(aiOverrideBadge.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
       )
+      expect(aiOverrideBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
       expect(normalizeText(container.querySelector('[data-detection-method="ai-override"]')?.textContent)).toContain(
         "AI hỗ trợ nhận diện cột · Toán học đối soát chạy cục bộ"
       )
@@ -816,9 +819,12 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
 
     expect(fetchMock).not.toHaveBeenCalled()
     expect(container.querySelector('[data-source-badge="local_file"]')).not.toBeNull()
-    expect(normalizeText(container.querySelector("[data-pdf-meta-badge]")?.textContent)).toBe(
-      "PDF · 2 trang · xử lý cục bộ"
+    const pdfMetaBadge = container.querySelector("[data-pdf-meta-badge]")!
+    expect(normalizeText(pdfMetaBadge.textContent)).toBe("PDF · 2 trang · xử lý cục bộ")
+    expect(pdfMetaBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
     )
+    expect(pdfMetaBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
     expect(container.querySelector('[data-detected-bank="mb"]')).not.toBeNull()
     expect(container.querySelector('[data-balance-status="continuous"]')).not.toBeNull()
     expect(container.querySelectorAll("[data-statement-row]")).toHaveLength(3)
@@ -1154,9 +1160,12 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
     expect(firstRowDesc).not.toContain("0912345678")
     expect(firstRowDesc).not.toContain("079123456789")
     expect(firstRowDesc).not.toContain("19034567890123")
-    expect(normalizeText(container.querySelector("[data-pdf-meta-badge]")?.textContent)).toBe(
-      "PDF · 2 trang · xử lý cục bộ"
+    const pdfMetaBadge = container.querySelector("[data-pdf-meta-badge]")!
+    expect(normalizeText(pdfMetaBadge.textContent)).toBe("PDF · 2 trang · xử lý cục bộ")
+    expect(pdfMetaBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
     )
+    expect(pdfMetaBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
     expect(normalizeText(container.querySelector('[data-detected-bank="hdbank"]')?.textContent)).toContain("HDBank")
     expect(normalizeText(container.querySelector("[data-ai-override-badge]")?.textContent)).toBe(
       "AI hỗ trợ nhận diện cột · Toán học đối soát chạy cục bộ"
@@ -2292,5 +2301,38 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
     )
     expect(container.querySelector("[data-file-sha256-row]")).toBeNull()
     expect(collectUserFacingCopy()).not.toMatch(jargonPattern)
+  })
+
+  it("wraps reconciliation KPI status badges cleanly via Badge wrap prop inside a min-w-0 header row (DOS/Give#1324)", async () => {
+    renderChecker()
+
+    const assertSmWrappedBadge = (badge: Element | null, label: string) => {
+      expect(badge, label).not.toBeNull()
+      const classes = badge!.className.split(/\s+/)
+      expect(classes, label).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes, label).not.toContain("h-6")
+      expect(classes, label).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/), `${label} parent`).toContain("min-w-0")
+    }
+
+    assertSmWrappedBadge(container.querySelector('[data-source-badge="sample"]'), "sample source badge")
+    assertSmWrappedBadge(container.querySelector('[data-detected-bank="mb"]'), "detected bank badge")
+    assertSmWrappedBadge(container.querySelector('[data-balance-status="continuous"]'), "balance status badge")
+    expect(container.querySelector('[data-balance-status="continuous"]')?.className.split(/\s+/)).toContain(
+      "tabular-nums"
+    )
+
+    const localCsv = [
+      "NGÂN HÀNG TMCP NGOẠI THƯƠNG VIỆT NAM - VIETCOMBANK",
+      "Ngày giao dịch,Số tham chiếu,Số tiền ghi nợ,Số tiền ghi có,Số dư,Nội dung giao dịch",
+      '12/12/2026,VCB01,0,2.500.000,12.500.000,"UNG HO"',
+    ].join("\n")
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    await selectFile(fileInput, new File([localCsv], "vcb-wrap-1324.csv", { type: "text/csv" }))
+    await waitForCondition(() => container.querySelector('[data-source-badge="local_file"]') !== null)
+
+    assertSmWrappedBadge(container.querySelector('[data-source-badge="local_file"]'), "local file source badge")
   })
 })

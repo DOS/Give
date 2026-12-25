@@ -195,4 +195,21 @@ describe("SponsorMatchCalculator (DOS/Give#512)", () => {
     expect(container.querySelector("[data-sim-corporate]")?.textContent).toContain("250.000.000")
     expect(container.querySelector("[data-sim-total]")?.textContent).toContain("500.000.000")
   })
+
+  it("wraps the header eyebrow badge cleanly inside min-w-0 flex containers on narrow phones (DOS/Give#1324)", () => {
+    act(() => {
+      root.render(createElement(SponsorMatchCalculator))
+    })
+
+    const headerBadge = Array.from(container.querySelectorAll("span")).find((el) =>
+      el.textContent?.includes("Mô phỏng tài trợ đối ứng 1:1")
+    )
+    expect(headerBadge).toBeDefined()
+    expect(headerBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    const classes = headerBadge!.className.split(/\s+/)
+    expect(classes).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(classes).not.toContain("whitespace-nowrap")
+  })
 })

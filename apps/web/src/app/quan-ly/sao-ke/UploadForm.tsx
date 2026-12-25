@@ -411,10 +411,12 @@ export function UploadForm({
           {!(manualOverrideOpen && parsers.length > 1) ? (
             <div className="space-y-1.5" data-parser-mode="auto">
               <input type="hidden" name="parser" value={AUTO_PARSER_NAME} />
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <span className="text-sm font-medium text-fg">Định dạng sao kê</span>
-                  <Badge tone="brand">Tự động nhận diện · ngân hàng Việt Nam</Badge>
+                  <Badge tone="brand" wrap>
+                    Tự động nhận diện · ngân hàng Việt Nam
+                  </Badge>
                   <InfoTip label="Cơ chế tự động nhận diện định dạng sao kê ngân hàng Việt Nam" variant="info">
                     {dedicatedParser
                       ? `Tự động ưu tiên bộ đọc riêng (${dedicatedParser.label}) và chuyển sang chuẩn chung ngân hàng Việt Nam khi ngân hàng đổi mẫu xuất hoặc khi chuyển từ sao kê PDF trên trình duyệt, luôn kiểm tra số dư liên tục.`
@@ -475,7 +477,7 @@ export function UploadForm({
           )}
 
           <div>
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 <label htmlFor="file" className="label mb-0">
                   File sao kê
@@ -486,7 +488,9 @@ export function UploadForm({
                   gửi lên máy chủ). Tối đa 5.000 dòng; tải lại cùng một file không ghi trùng.
                 </InfoTip>
               </div>
-              <Badge tone="neutral">CSV · XLSX (5 MB) · PDF (15 MB)</Badge>
+              <Badge tone="neutral" wrap>
+                CSV · XLSX (5 MB) · PDF (15 MB)
+              </Badge>
             </div>
 
             <div
@@ -559,8 +563,8 @@ export function UploadForm({
                 role="status"
                 className="mt-3 space-y-2 rounded-md bg-surface p-4"
               >
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone="brand" data-preflight-bank>
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <Badge tone="brand" wrap data-preflight-bank>
                     {preflight.result.layout.bankId === "generic"
                       ? "Chuẩn chung ngân hàng Việt Nam"
                       : preflight.result.layout.bankName}
@@ -610,8 +614,8 @@ export function UploadForm({
                 role="status"
                 className="mt-3 space-y-3 rounded-md bg-surface p-4"
               >
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone="brand" data-preflight-bank>
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <Badge tone="brand" wrap data-preflight-bank>
                     {preflight.bridge.summary.detectedBankName}
                   </Badge>
                   <Badge tone="neutral" data-preflight-rows className="tabular-nums">
@@ -865,8 +869,8 @@ export function UploadForm({
         state?.message && (
           <div role={state.ok ? "status" : "alert"} className={state.ok ? "space-y-1.5 text-primary" : "text-danger"}>
             {state.ok && state.parser && (
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone="brand" data-resolved-parser={state.parser}>
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <Badge tone="brand" wrap data-resolved-parser={state.parser}>
                   {resolvedParserLabel(state.parser, parsers)}
                 </Badge>
               </div>

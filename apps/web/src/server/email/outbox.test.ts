@@ -201,7 +201,7 @@ describe("sendDueEmails", () => {
     expect(sent).toHaveLength(2)
     expect(sent[0].text).toContain("< 60 giây — Đối chiếu tự động (ngân hàng ACB)")
     expect(sent[1].text).toContain("< 60 giây tại ngân hàng ACB")
-    expect(sent[0].html).toContain("background:#047857")
+    expect(sent[0].html).toContain("background-color:#047857")
     expect(sent[0].html).not.toContain("#111827")
   })
 

@@ -171,7 +171,7 @@ export function TingeeLinkPanel({
 
   return (
     <div id={id} className="space-y-3 border-t border-border pt-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <p className="text-sm font-semibold text-fg">Báo tiền tự động</p>
           <InfoTip label="Giải thích cách hoạt động của báo tiền tự động">
@@ -184,9 +184,13 @@ export function TingeeLinkPanel({
         {link?.status === "active" && !isUnlinkSuccess ? (
           <Badge tone="brand">Đã bật báo tiền tự động</Badge>
         ) : link?.status === "pending" && !isUnlinkSuccess ? (
-          <Badge tone="warning">Đang chờ xác nhận ngân hàng</Badge>
+          <Badge tone="warning" wrap>
+            Đang chờ xác nhận ngân hàng
+          </Badge>
         ) : link?.status === "failed" ? (
-          <Badge tone="danger">Kết nối không khớp — cần thử lại</Badge>
+          <Badge tone="danger" wrap>
+            Kết nối không khớp — cần thử lại
+          </Badge>
         ) : !isVerifiedAndUsable || !tingeeUiConfig.configured ? (
           <Badge tone="neutral">Chưa bật</Badge>
         ) : !bankEnabled ? (
@@ -200,14 +204,16 @@ export function TingeeLinkPanel({
 
       {link?.status === "active" && !isUnlinkSuccess ? (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted">
             <span>
               {bankName}
               {link.linked_at ? ` · Kết nối ngày ${formatDate(link.linked_at)}` : ""}
             </span>
             {link.notifies_debit && (
-              <span className="inline-flex items-center gap-1">
-                <Badge tone="info">Tự động ghi nhận cả tiền ra (ACB)</Badge>
+              <span className="inline-flex max-w-full min-w-0 items-center gap-1">
+                <Badge tone="info" wrap className="min-w-0">
+                  Tự động ghi nhận cả tiền ra (ACB)
+                </Badge>
                 <InfoTip label="Giải thích tự động ghi nhận tiền ra với ACB">
                   Với ACB, cả giao dịch tiền vào và tiền ra đều được cập nhật tự động để bạn giải trình khoản chi nhanh
                   hơn và minh bạch hơn.

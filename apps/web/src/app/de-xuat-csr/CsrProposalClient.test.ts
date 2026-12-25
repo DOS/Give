@@ -481,4 +481,136 @@ describe("CsrProposalClient interactive & privacy flow (/de-xuat-csr, DOS/Give#5
       })
     }
   })
+
+  it("keeps always-mounted print:hidden Decree 13 PII guard clean on presets, numeric VND fields, and dedicated corporate contact fields, and warns non-blockingly on free-text proposal inputs without echoing raw PII (Give v97D, DOS/Give#1326)", () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+    const storageSetSpy = vi.spyOn(Storage.prototype, "setItem")
+
+    renderTool({ origin: "https://give.vn" })
+
+    const statusRegion = container.querySelector<HTMLElement>("[data-csr-pii-status]")!
+    expect(statusRegion).not.toBeNull()
+    expect(statusRegion.getAttribute("role")).toBe("status")
+    expect(statusRegion.getAttribute("aria-live")).toBe("polite")
+    expect(statusRegion.closest(".print\\:hidden")).not.toBeNull()
+    expect(container.querySelector("#csr-pii-warning")).toBeNull()
+
+    // All 3 CSR sector presets stay clean
+    for (const sectorId of ["giao-duc", "nuoc-sach-moi-truong", "y-te-cuu-tro"] as const) {
+      const btn = container.querySelector<HTMLButtonElement>(`[data-sector-preset="${sectorId}"]`)!
+      act(() => {
+        btn.click()
+      })
+      expect(container.querySelector("#csr-pii-warning")).toBeNull()
+    }
+
+    // Numeric VND inputs (even 10-12 digits) and dedicated corporate contact email/phone fields MUST NOT trigger false positives
+    const targetInput = container.querySelector<HTMLInputElement>("#csr-community-target")!
+    const capInput = container.querySelector<HTMLInputElement>("#csr-match-cap")!
+    const contactEmailInput = container.querySelector<HTMLInputElement>("#csr-contact-email")!
+    const contactPhoneInput = container.querySelector<HTMLInputElement>("#csr-contact-phone")!
+    act(() => {
+      setInputValue(targetInput, "190345678901")
+      setInputValue(capInput, "9876543210")
+      setInputValue(contactEmailInput, "csr@tochuc.vn")
+      setInputValue(contactPhoneInput, "0901234567")
+    })
+    expect(container.querySelector("#csr-pii-warning")).toBeNull()
+
+    // Guarded free-text proposal fields trigger non-blocking Decree 13 warnings without echoing raw PII or setting aria-invalid
+    const cases: Array<{
+      selector: string
+      sample: string
+      rawToken: string
+      expectedLabel: string
+      cleanValue: string
+    }> = [
+      {
+        selector: "#csr-campaign-title",
+        sample: "Học bổng vùng cao - liên hệ 0912345678",
+        rawToken: "0912345678",
+        expectedLabel: "Số điện thoại",
+        cleanValue: "Học bổng vùng cao 2026",
+      },
+      {
+        selector: "#csr-organizer-name",
+        sample: "Quỹ Ánh Dương anhduong@example.vn",
+        rawToken: "anhduong@example.vn",
+        expectedLabel: "Địa chỉ email",
+        cleanValue: "Quỹ Ánh Dương",
+      },
+      {
+        selector: "#csr-target-locality",
+        sample: "Thôn Bản Mây - trưởng thôn CCCD 001203045678",
+        rawToken: "001203045678",
+        expectedLabel: "Số CCCD / CMND",
+        cleanValue: "Các điểm trường xã vùng cao Lào Cai",
+      },
+      {
+        selector: "#csr-impact-summary",
+        sample: "Chuyển trực tiếp vào STK 19034567890123 để trao học bổng",
+        rawToken: "19034567890123",
+        expectedLabel: "Số tài khoản ngân hàng",
+        cleanValue: "Trao 200 suất học bổng cho học sinh vùng cao",
+      },
+      {
+        selector: "#csr-sponsor-company",
+        sample: "Công ty Xanh Việt - gọi 0987654321",
+        rawToken: "0987654321",
+        expectedLabel: "Số điện thoại",
+        cleanValue: "Công ty Cổ phần Xanh Việt",
+      },
+      {
+        selector: "#csr-contact-name",
+        sample: "Nguyễn Minh Anh (CCCD 079203001234)",
+        rawToken: "079203001234",
+        expectedLabel: "Số CCCD / CMND",
+        cleanValue: "Nguyễn Minh Anh",
+      },
+    ]
+
+    for (const testCase of cases) {
+      const control = container.querySelector<HTMLInputElement | HTMLTextAreaElement>(testCase.selector)!
+      expect(control).not.toBeNull()
+
+      act(() => {
+        setInputValue(control, testCase.sample)
+      })
+
+      const warning = container.querySelector<HTMLElement>("#csr-pii-warning")!
+      expect(warning).not.toBeNull()
+      expect(warning.getAttribute("data-public-pii-warning")).toBe("true")
+      expect(warning.textContent).toContain(testCase.expectedLabel)
+      expect(warning.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+      expect(warning.textContent).not.toContain(testCase.rawToken)
+      expect(control.hasAttribute("aria-invalid")).toBe(false)
+
+      // Copy, download, and print actions remain strictly non-blocking
+      expect(container.querySelector<HTMLButtonElement>("[data-print-proposal]")?.disabled).toBe(false)
+      expect(container.querySelector<HTMLButtonElement>("[data-download-pitch-txt]")?.disabled).toBe(false)
+      expect(container.querySelector<HTMLButtonElement>("[data-download-dossier-md]")?.disabled).toBe(false)
+
+      act(() => {
+        setInputValue(control, testCase.cleanValue)
+      })
+      expect(container.querySelector("#csr-pii-warning")).toBeNull()
+    }
+
+    // One-tap reset clears active PII warning cleanly
+    const titleInput = container.querySelector<HTMLInputElement>("#csr-campaign-title")!
+    act(() => {
+      setInputValue(titleInput, "Chiến dịch liên hệ 0912345678")
+    })
+    expect(container.querySelector("#csr-pii-warning")).not.toBeNull()
+    act(() => {
+      container.querySelector<HTMLButtonElement>("[data-reset-proposal]")!.click()
+    })
+    expect(container.querySelector("#csr-pii-warning")).toBeNull()
+
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(1)
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(storageSetSpy).not.toHaveBeenCalled()
+    expect(window.localStorage.length).toBe(0)
+    expect(window.sessionStorage.length).toBe(0)
+  })
 })

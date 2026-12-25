@@ -367,4 +367,88 @@ describe("AdminCompliancePage (/admin/compliance, DOS/Give#445)", () => {
     expect(page99.html).toContain("Danh sách hiện có 2 trang (55 chiến dịch).")
     expect(page99.doc.querySelector('a[href="/admin/compliance?risk=unexplained_out&page=2"]')).not.toBeNull()
   })
+
+  it("emits static route-scoped A4 @page print CSS, repeating thead, hidden action column, and print:hidden chrome across populated, paginated, and empty states (Give v97E, DOS/Give#1327)", async () => {
+    const RAW_PALETTE_CLASS =
+      /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+    // 1. Populated filtered view
+    const { html, doc } = await renderPage({ risk: "at_risk", type: "give" })
+    expect(state.dbServiceCalls).toBe(0)
+
+    const root = doc.querySelector("[data-admin-compliance-root]")
+    expect(root).not.toBeNull()
+    const styleEl = root?.querySelector("style[data-admin-compliance-print-css]")
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ""
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-admin-compliance-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111318 !important;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain(
+      ".container-page:has([data-admin-compliance-root]) > div:not(:has([data-admin-compliance-root]))"
+    )
+    expect(css).toContain("[data-admin-compliance-root] table th:last-child,")
+    expect(css).toContain("[data-admin-compliance-root] table td:last-child")
+    expect(css).toContain('[data-admin-compliance-root] [data-slot="table-container"]')
+    expect(css).toContain("overflow: visible !important;")
+    expect(css).toContain("display: table-header-group;")
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).toContain('[data-admin-compliance-root] section[aria-label="Tổng quan rủi ro tuân thủ"] dl > div')
+    expect(css).not.toMatch(/ul\s*\{[^}]*break-inside:\s*avoid/)
+    expect(css).not.toMatch(/table\s*\{[^}]*break-inside:\s*avoid/)
+
+    // Export, filter section, filter drawer, and active filter chips carry print:hidden
+    expect(doc.querySelector('a[href^="/admin/compliance/export"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector('section[aria-label="Bộ lọc giám sát tuân thủ"]')?.getAttribute("class")).toContain(
+      "print:hidden"
+    )
+    expect(doc.querySelector('details[data-compliance-disclosure="filters"]')?.getAttribute("class")).toContain(
+      "print:hidden"
+    )
+    expect(doc.querySelector('[aria-label="Bộ lọc đang áp dụng"]')?.getAttribute("class")).toContain("print:hidden")
+
+    // 2. Multi-page view marks pagination nav print:hidden and renders print-only range indicator
+    const rows = Array.from({ length: 55 }, (_, i) =>
+      makePublicRow({ id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}` })
+    )
+    const managed = rows.map((r, i) =>
+      makeManagedRow({ id: r.id, slug: `slug-${i + 1}`, title: `Chiến dịch ${i + 1}` })
+    )
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "public_campaigns") return { data: rows }
+      if (call.target === "rpc:managed_campaigns") return { data: managed }
+      return { data: [] }
+    }
+    const paginated = await renderPage({ page: "1" })
+    expect(
+      paginated.doc.querySelector('nav[aria-label="Phân trang giám sát tuân thủ"]')?.getAttribute("class")
+    ).toContain("print:hidden")
+    const printRange = paginated.doc.querySelector("[data-admin-compliance-print-range]")
+    expect(printRange?.getAttribute("class")).toContain("hidden")
+    expect(printRange?.getAttribute("class")).toContain("print:block")
+    expect(printRange?.textContent).toContain("Trang 1 / 2")
+
+    // 3. Empty state also wraps in [data-admin-compliance-root] and emits static A4 @page CSS
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      return { data: [] }
+    }
+    const empty = await renderPage()
+    expect(empty.doc.querySelector("[data-admin-compliance-root]")).not.toBeNull()
+    expect(empty.doc.querySelector("style[data-admin-compliance-print-css]")?.textContent ?? "").toContain(
+      "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }"
+    )
+
+    for (const rendered of [html, paginated.html, empty.html]) {
+      expect(rendered).not.toMatch(RAW_PALETTE_CLASS)
+    }
+    expect(state.dbServiceCalls).toBe(0)
+  })
 })

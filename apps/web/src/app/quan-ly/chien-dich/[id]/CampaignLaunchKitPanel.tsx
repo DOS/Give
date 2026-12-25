@@ -173,13 +173,13 @@ export function CampaignLaunchKitPanel({
         </span>
       }
       action={
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={stageBadge.tone} data-launch-kit-stage={model.stage}>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Badge tone={stageBadge.tone} wrap data-launch-kit-stage={model.stage}>
             {stageBadge.label}
           </Badge>
           {model.isRealtimeReconciled && <RealtimeReconcileBadge showInfoTip />}
           {model.scope === "content_only" && (
-            <Badge tone="info" data-launch-kit-editor-badge>
+            <Badge tone="info" wrap data-launch-kit-editor-badge>
               Đồng tổ chức · Dữ liệu công khai
             </Badge>
           )}
