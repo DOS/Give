@@ -603,8 +603,8 @@ export default async function AdminCompliancePage({
                     </td>
 
                     <td className="min-w-52 px-4 py-3">
-                      <div className="space-y-2">
-                        <Badge tone={RISK_LEVEL_TONES[item.riskLevel]}>
+                      <div className="min-w-0 space-y-2">
+                        <Badge tone={RISK_LEVEL_TONES[item.riskLevel]} wrap>
                           {COMPLIANCE_RISK_LEVEL_LABELS[item.riskLevel]}
                         </Badge>
                         {item.risks.length > 0 ? (

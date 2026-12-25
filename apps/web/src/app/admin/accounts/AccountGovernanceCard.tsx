@@ -47,9 +47,9 @@ export function AccountGovernanceCard({
             <span className="font-medium text-fg tabular-nums">{account.account_number}</span>
           </h3>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {isPending && item.pendingWaitDays !== null && item.pendingWaitDays >= 3 && (
-            <Badge tone="warning" className="tabular-nums">
+            <Badge tone="warning" wrap className="tabular-nums">
               Chờ {COUNT.format(item.pendingWaitDays)} ngày
             </Badge>
           )}
@@ -133,12 +133,14 @@ export function AccountGovernanceCard({
             </div>
           }
         >
-          <span className="flex flex-wrap items-center gap-2">
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
             {account.account_name}
             {nameMatches ? (
               <span className="text-sm text-muted">(khớp tên pháp lý)</span>
             ) : (
-              <Badge tone="danger">Không khớp tên pháp lý</Badge>
+              <Badge tone="danger" wrap>
+                Không khớp tên pháp lý
+              </Badge>
             )}
           </span>
         </Fact>
@@ -159,9 +161,11 @@ export function AccountGovernanceCard({
           <Fact
             wide
             label={
-              <div className="inline-flex flex-wrap items-center gap-1.5">
+              <div className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-1.5">
                 <span>Link sao kê</span>
-                <Badge tone="info">{hostnameOf(account.public_statement_url)}</Badge>
+                <Badge tone="info" wrap className="break-all">
+                  {hostnameOf(account.public_statement_url)}
+                </Badge>
                 <InfoTip label="Lưu ý về link sao kê do người tổ chức cung cấp">
                   Đường dẫn do người tổ chức tự cung cấp, chưa được kiểm chứng. Hãy kiểm tra tên miền chính thức của
                   ngân hàng trước khi mở.

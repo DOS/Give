@@ -153,4 +153,46 @@ describe("TermsPage (/dieu-khoan, DOS/Give#544, #1095)", () => {
     expect(String(metadata.description ?? "")).not.toMatch(FORBIDDEN_JARGON_REGEX)
     expect(text).not.toMatch(FORBIDDEN_JARGON_REGEX)
   })
+
+  it("emits static route-scoped A4 portrait print CSS, hides TOC/cross-links chrome, and keeps all 5 legal sections & version metadata intact (Give v98D, DOS/Give#1337)", () => {
+    const { html, doc } = renderTermsPage()
+
+    const root = doc.querySelector("[data-terms-page-root]")
+    expect(root).not.toBeNull()
+    const styleEl = root?.querySelector("style[data-terms-page-print-css]")
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ""
+
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-terms-page-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111827 !important;")
+    expect(css).toContain("color-scheme: light;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain("display: table-header-group;")
+    expect(css).toContain("display: table-footer-group;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).toContain("break-inside: auto !important;")
+
+    // Interactive TOC, clause navigation links, and related-links footer carry print:hidden
+    expect(doc.querySelector("[data-terms-toc-wrapper]")?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector('[data-terms-clause-link="decree-93"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector('[data-terms-clause-link="transparency"]')?.getAttribute("class")).toContain(
+      "print:hidden"
+    )
+    expect(doc.querySelector('[data-terms-clause-link="abuse-report"]')?.getAttribute("class")).toContain(
+      "print:hidden"
+    )
+    expect(doc.querySelector("[data-terms-related-links]")?.getAttribute("class")).toContain("print:hidden")
+
+    // Summary and all 5 legal clauses stay printable with version & date
+    expect(doc.querySelector('[data-terms-summary="true"]')?.getAttribute("class") ?? "").not.toContain("print:hidden")
+    expect(doc.querySelectorAll("article > section")).toHaveLength(5)
+    expect(root?.textContent).toContain("Phiên bản 1.1")
+    expect(root?.textContent).toContain("17/12/2026")
+    expect(html).not.toMatch(RAW_PALETTE_REGEX)
+  })
 })

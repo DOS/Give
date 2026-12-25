@@ -115,7 +115,7 @@ export function SampleCampaignCard({
       )}
       <div className="flex min-w-0 flex-col">
         <div className="@container/card">
-          <div className={cn("flex flex-wrap items-center gap-2 px-3 pt-3", "@xs/card:px-4 @xs/card:pt-4")}>
+          <div className={cn("flex min-w-0 flex-wrap items-center gap-2 px-3 pt-3", "@xs/card:px-4 @xs/card:pt-4")}>
             <TypeBadge type={overview.type} />
             {overview.hasSponsorMatch && <Badge tone="brand">CSR 1:1</Badge>}
           </div>

@@ -34,6 +34,7 @@ export function RealtimeReconcileBadge({ showInfoTip = false, size = "sm", class
     <Badge
       tone="brand"
       size={size}
+      wrap
       icon={<ClockIcon width={16} height={16} className="shrink-0" />}
       data-realtime-reconcile-badge
       className={showInfoTip ? undefined : className}
@@ -47,7 +48,7 @@ export function RealtimeReconcileBadge({ showInfoTip = false, size = "sm", class
   return (
     <span
       data-realtime-reconcile-group
-      className={cn("inline-flex max-w-full flex-wrap items-center gap-1", className)}
+      className={cn("inline-flex max-w-full min-w-0 flex-wrap items-center gap-1", className)}
     >
       {badge}
       <InfoTip label={REALTIME_RECONCILE_INFOTIP_LABEL}>{REALTIME_RECONCILE_EXPLANATION}</InfoTip>

@@ -1292,6 +1292,22 @@ describe("DisbursementEvidenceAiMasker (DOS/Give#640)", () => {
     const forgeryBlock = container.querySelector("[data-ai-forgery-check]")!
     expect(forgeryBlock).not.toBeNull()
     expect(forgeryBlock.textContent).toContain("Cảnh báo nghi vấn chỉnh sửa")
+    const forgeryBadge = forgeryBlock.querySelector("[data-forgery-status]")!
+    expect(forgeryBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(forgeryBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(forgeryBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+    const amountBadge = container.querySelector("[data-amount-status]")!
+    expect(amountBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(amountBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    const dateBadge = container.querySelector("[data-date-status]")!
+    expect(dateBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(dateBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
     expect(forgeryBlock.textContent).toContain("Vùng số tiền có dấu hiệu bị chỉnh sửa thủ công.")
     expect(forgeryBlock.querySelector("[data-forgery-tamper-count]")?.textContent).toContain("2 vùng")
     const details = forgeryBlock.querySelector("[data-forgery-details]")!

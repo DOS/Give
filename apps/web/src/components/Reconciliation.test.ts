@@ -1,7 +1,10 @@
-import { createElement } from "react"
+// @vitest-environment happy-dom
+import { act, createElement } from "react"
+import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import type { ActionResult } from "@/lib/errors"
 import type {
   InboundExplanation,
   MatchCandidate,
@@ -250,5 +253,175 @@ describe("InboundExplanationList: returning an explanation to unmatched (DOS/Giv
       new Map([["t1", { action }]])
     )
     expect(html).not.toContain("return-unmatched-reason")
+  })
+})
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
+
+describe("InboundExplanationList: Decree 13 PII guard (Give v98B, DOS/Give#1335)", () => {
+  const explanation: InboundExplanation = {
+    bank_transaction_id: "tx-pii-1",
+    kind: "organizer_top_up",
+    reason: "Organizer top-up",
+    evidence: "Statement row 1",
+    explained_at: "2026-11-02T03:00:00Z",
+    tx: { amount: 300_000, booked_at: "2026-10-30T03:00:00Z", campaign_id: "c" },
+    correction: null,
+    returned: null,
+    binding_released: false,
+  }
+
+  let container: HTMLDivElement
+  let root: Root
+
+  function setFieldValue(el: HTMLTextAreaElement | HTMLInputElement, value: string) {
+    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+    const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set
+    setter?.call(el, value)
+    el.dispatchEvent(new Event("input", { bubbles: true }))
+    el.dispatchEvent(new Event("change", { bubbles: true }))
+  }
+
+  beforeEach(() => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    container = document.createElement("div")
+    document.body.append(container)
+    root = createRoot(container)
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+  })
+
+  it("guards return-to-unmatched and correction reason textareas non-blockingly while excluding reference_code", async () => {
+    vi.useFakeTimers()
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+    const origConfirm = window.confirm
+    window.confirm = vi.fn(() => true)
+    const returnAction = vi.fn<(state: ActionResult, form: FormData) => Promise<ActionResult>>(async () => ({
+      ok: true,
+      message: "Đã đưa về chưa khớp.",
+    }))
+    const correctAction = vi.fn<(state: ActionResult, form: FormData) => Promise<ActionResult>>(async () => ({
+      ok: true,
+      message: "Đã sửa giải trình.",
+    }))
+
+    try {
+      act(() => {
+        root.render(
+          createElement(InboundExplanationList, {
+            explanations: [explanation],
+            returns: new Map([["tx-pii-1", { action: returnAction }]]),
+            corrections: new Map([["tx-pii-1", { action: correctAction, candidates: [] }]]),
+          })
+        )
+      })
+
+      const returnTextarea = container.querySelector<HTMLTextAreaElement>("textarea#return-unmatched-reason-tx-pii-1")!
+      const correctTextarea = container.querySelector<HTMLTextAreaElement>("textarea#correct-reason-tx-pii-1")!
+      const refCodeInput = container.querySelector<HTMLInputElement>("input#correct-code-tx-pii-1")!
+
+      // Both disclosures and always-mounted polite status regions carry print:hidden
+      expect(returnTextarea.closest("details")?.className).toContain("print:hidden")
+      expect(correctTextarea.closest("details")?.className).toContain("print:hidden")
+      const returnLiveRegion = returnTextarea.parentElement?.querySelector('[role="status"][aria-live="polite"]')
+      const correctLiveRegion = correctTextarea.parentElement?.querySelector('[role="status"][aria-live="polite"]')
+      expect(returnLiveRegion).not.toBeNull()
+      expect(correctLiveRegion).not.toBeNull()
+      expect(returnLiveRegion?.className).toContain("print:hidden")
+      expect(correctLiveRegion?.className).toContain("print:hidden")
+
+      // Reference-code input is explicitly excluded (no live region or PII warning)
+      expect(refCodeInput.parentElement?.querySelector('[role="status"]')).toBeNull()
+      act(() => {
+        setFieldValue(refCodeInput, "0912345678")
+      })
+      expect(container.querySelector('[data-public-pii-warning="true"]')).toBeNull()
+
+      // Clean VND / date / GV code text produces zero warnings
+      act(() => {
+        setFieldValue(returnTextarea, "Khoản 150.000.000 ₫ ngày 20/12/2026 mã GVA7K3M9P thực ra là tiền ủng hộ.")
+        setFieldValue(correctTextarea, "Đã đối chiếu sao kê ngày 20/12/2026, khớp mã GVA7K3M9P.")
+      })
+      expect(container.querySelector('[data-public-pii-warning="true"]')).toBeNull()
+
+      // Phone, CCCD, bank account, email patterns warn without setting aria-invalid or echoing raw PII
+      const cases: Array<{ sample: string; rawToken: string; expectedLabel: string }> = [
+        { sample: "Người ủng hộ gọi từ SĐT 0912345678", rawToken: "0912345678", expectedLabel: "Số điện thoại" },
+        { sample: "Đối chiếu CCCD 001203045678", rawToken: "001203045678", expectedLabel: "Số CCCD / CMND" },
+        {
+          sample: "Chuyển từ STK 19034567890123",
+          rawToken: "19034567890123",
+          expectedLabel: "Số tài khoản ngân hàng",
+        },
+        { sample: "Xác nhận qua admin@example.vn", rawToken: "admin@example.vn", expectedLabel: "Địa chỉ email" },
+      ]
+
+      for (const tc of cases) {
+        act(() => {
+          setFieldValue(returnTextarea, tc.sample)
+        })
+        const warn = container.querySelector<HTMLElement>("#return-unmatched-reason-tx-pii-1-pii-warning")!
+        expect(warn).not.toBeNull()
+        expect(warn.textContent).toContain(tc.expectedLabel)
+        expect(warn.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+        expect(warn.textContent).toContain("không hiển thị công khai")
+        expect(warn.textContent).not.toContain("muốn công khai")
+        expect(warn.textContent).not.toContain(tc.rawToken)
+        expect(returnTextarea.hasAttribute("aria-invalid")).toBe(false)
+        expect(returnTextarea.getAttribute("aria-describedby")).toBe("return-unmatched-reason-tx-pii-1-pii-warning")
+      }
+
+      act(() => {
+        setFieldValue(correctTextarea, "Xác minh qua email donor@example.vn và SĐT 0987654321")
+      })
+      const correctWarn = container.querySelector<HTMLElement>("#correct-reason-tx-pii-1-pii-warning")!
+      expect(correctWarn).not.toBeNull()
+      expect(correctWarn.textContent).toContain("Địa chỉ email")
+      expect(correctWarn.textContent).toContain("Số điện thoại")
+      expect(correctWarn.textContent).toContain("không hiển thị công khai")
+      expect(correctWarn.textContent).not.toContain("muốn công khai")
+      expect(correctWarn.textContent).not.toContain("donor@example.vn")
+      expect(correctWarn.textContent).not.toContain("0987654321")
+      expect(correctTextarea.hasAttribute("aria-invalid")).toBe(false)
+      expect(correctTextarea.getAttribute("aria-describedby")).toBe("correct-reason-tx-pii-1-pii-warning")
+
+      // Non-blocking submission works while warnings are active
+      const returnForm = returnTextarea.closest("form")!
+      const correctForm = correctTextarea.closest("form")!
+      expect(returnForm.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false)
+      expect(correctForm.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false)
+
+      await act(async () => {
+        returnForm.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }))
+        correctForm.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }))
+      })
+      expect(returnAction).toHaveBeenCalledTimes(1)
+      expect(returnAction.mock.calls[0]?.[1].get("reason")).toBe("Xác nhận qua admin@example.vn")
+      expect(correctAction).toHaveBeenCalledTimes(1)
+      expect(correctAction.mock.calls[0]?.[1].get("reason")).toBe(
+        "Xác minh qua email donor@example.vn và SĐT 0987654321"
+      )
+
+      // Native form.reset() clears warnings cleanly
+      act(() => {
+        returnForm.reset()
+        correctForm.reset()
+        vi.runAllTimers()
+      })
+      expect(container.querySelector("#return-unmatched-reason-tx-pii-1-pii-warning")).toBeNull()
+      expect(container.querySelector("#correct-reason-tx-pii-1-pii-warning")).toBeNull()
+      expect(returnTextarea.hasAttribute("aria-describedby")).toBe(false)
+      expect(correctTextarea.hasAttribute("aria-describedby")).toBe(false)
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      window.confirm = origConfirm
+      fetchSpy.mockRestore()
+      vi.useRealTimers()
+    }
   })
 })

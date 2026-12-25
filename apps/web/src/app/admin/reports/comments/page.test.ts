@@ -8,7 +8,12 @@ import { Window } from "happy-dom"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { COMMENT_REPORTS_PAGE_SIZE, type CommentReportRow } from "@/lib/campaign-comments"
+import {
+  COMMENT_REPORT_STATUS_LABELS,
+  COMMENT_REPORTS_PAGE_SIZE,
+  COMMENT_STATUS_LABELS,
+  type CommentReportRow,
+} from "@/lib/campaign-comments"
 import { MODERATION_ROLES } from "@/lib/evidence-moderation"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
@@ -328,5 +333,17 @@ describe("AdminCommentReportsPage (DOS/Give#250)", () => {
     expect(toggleDetails.className).toContain("group/toggle-comment")
     expect(toggleDetails.querySelector("summary svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
     expect(toggleDetails.querySelector('input[name="action"][value="unhide"]')).not.toBeNull()
+
+    // Give v98E (DOS/Give#1338): comment report & status badges wrap inside min-w-0 flex containers
+    const openSpans = Array.from(openCard.querySelectorAll("span"))
+    for (const label of [COMMENT_REPORT_STATUS_LABELS.open, COMMENT_STATUS_LABELS.visible]) {
+      const badge = openSpans.find((el) => el.textContent?.trim() === label)
+      expect(badge).toBeDefined()
+      expect(badge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    }
   })
 })

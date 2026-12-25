@@ -27,10 +27,11 @@ export function SampleFeaturedReceipt({ dataset = DEMO_CAMPAIGN }: { dataset?: D
     <article data-sample-featured-receipt className="min-w-0 overflow-hidden card shadow-float">
       <div data-sample-featured-media className="relative overflow-hidden border-b border-border bg-surface">
         <SampleProjectCover slug={overview.slug} priority sizes={SAMPLE_FEATURED_RECEIPT_COVER_SIZES} />
-        <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-center gap-2">
+        <div className="pointer-events-none absolute inset-x-3 bottom-3 flex min-w-0 flex-wrap items-center gap-2">
           <TypeBadge type={overview.type} className="shadow-float" />
           <Badge
             tone="info"
+            wrap
             className="shadow-float"
             icon={<CheckBadgeIcon width={14} height={14} className="shrink-0 text-primary" />}
           >

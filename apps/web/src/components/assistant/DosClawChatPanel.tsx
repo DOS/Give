@@ -571,7 +571,7 @@ export function DosClawChatPanel({
       {/* Header row: title, provider status badge, and New Conversation reset */}
       <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="inline-flex size-9 shrink-0 items-center justify-center rounded bg-primary-soft text-primary">
               <SparkIcon width={20} height={20} />
             </span>
@@ -579,15 +579,15 @@ export function DosClawChatPanel({
               {resolvedTitle}
             </HeadingTag>
             {provider === "dosclaw" ? (
-              <Badge tone="brand" data-assistant-provider="dosclaw">
+              <Badge tone="brand" wrap data-assistant-provider="dosclaw">
                 Trợ lý AI trực tiếp
               </Badge>
             ) : provider === "guided" ? (
-              <Badge tone="neutral" data-assistant-provider="guided">
+              <Badge tone="neutral" wrap data-assistant-provider="guided">
                 Hướng dẫn chuẩn Give
               </Badge>
             ) : (
-              <Badge tone="neutral" data-assistant-provider="ready">
+              <Badge tone="neutral" wrap data-assistant-provider="ready">
                 Sẵn sàng hỗ trợ
               </Badge>
             )}

@@ -218,18 +218,23 @@ export function MilestoneList({
                   : !isLast && clsx("mb-6 pb-6", nextStatus !== "active" && "border-b border-border")
               )}
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <h3 className="font-semibold break-words text-fg">{milestone.title}</h3>
                   {reached && (
-                    <Badge tone="brand" icon={<CheckIcon width={12} height={12} />}>
+                    <Badge tone="brand" wrap icon={<CheckIcon width={12} height={12} />}>
                       Đã đạt mốc
                     </Badge>
                   )}
-                  {active && <Badge tone="info">Mốc tiếp theo</Badge>}
+                  {active && (
+                    <Badge tone="info" wrap>
+                      Mốc tiếp theo
+                    </Badge>
+                  )}
                   {proofCount > 0 && (
                     <Badge
                       tone="info"
+                      wrap
                       icon={<LedgerIcon width={12} height={12} />}
                       data-milestone-proof-badge={milestone.id}
                     >

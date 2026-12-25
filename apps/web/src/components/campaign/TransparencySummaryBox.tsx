@@ -39,13 +39,13 @@ export function TransparencySummaryBox({
     <section
       aria-labelledby="transparency-summary-heading"
       data-transparency-summary
-      className="card border-border bg-surface/60 p-4 sm:p-6"
+      className="min-w-0 card border-border bg-surface/60 p-4 sm:p-6"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-3">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
           <ShieldIcon width={20} height={20} className="mt-1 shrink-0 text-primary" />
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h2 id="transparency-summary-heading" className="text-base font-semibold text-fg">
                 Tóm tắt minh bạch sao kê
               </h2>
@@ -101,8 +101,8 @@ export function TransparencySummaryBox({
 
         <div className="min-w-0">
           <dt className="text-sm font-medium text-muted">Giao dịch chưa giải trình</dt>
-          <dd className="mt-1 flex flex-wrap items-center gap-2">
-            <Badge tone={unexplained === 0 ? "brand" : "warning"}>
+          <dd className="mt-1 flex min-w-0 flex-wrap items-center gap-2">
+            <Badge tone={unexplained === 0 ? "brand" : "warning"} wrap>
               {unexplained === 0 ? "0 chưa giải trình" : `${unexplained} chưa giải trình`}
             </Badge>
             {unexplained > 0 && (

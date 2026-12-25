@@ -11,6 +11,12 @@ export interface PublicPiiGuardedInputProps extends InputHTMLAttributes<HTMLInpu
   warningId: string
   /** Plain-Vietnamese description of the public surface (e.g. `"tiêu đề công khai của chiến dịch"`). */
   surfaceLabel?: string
+  /**
+   * Optional custom plain-Vietnamese Decree 13 warning body for non-public /
+   * moderation / internal audit fields where the default public-display copy
+   * would contradict the field's visibility.
+   */
+  warningMessage?: string
   /** Optional ref forwarded to the underlying `<input>` element. */
   ref?: Ref<HTMLInputElement>
 }
@@ -37,6 +43,7 @@ function toTextValue(value: InputHTMLAttributes<HTMLInputElement>["value"]): str
 export function PublicPiiGuardedInput({
   warningId,
   surfaceLabel = "nội dung công khai",
+  warningMessage,
   value,
   defaultValue,
   onChange,
@@ -134,7 +141,7 @@ export function PublicPiiGuardedInput({
         onChange={handleChange}
         aria-describedby={describedBy}
       />
-      <div role="status" aria-live="polite">
+      <div role="status" aria-live="polite" className="print:hidden">
         {hasPii && (
           <Callout
             id={warningId}
@@ -144,9 +151,8 @@ export function PublicPiiGuardedInput({
             className="mt-2 text-sm"
           >
             <p className="max-w-[68ch]">
-              Nội dung này sẽ hiển thị ở {surfaceLabel}. Để bảo vệ quyền riêng tư theo Nghị định 13/2023/NĐ-CP, hãy xóa
-              SĐT, số tài khoản, CCCD/CMND hoặc email cá nhân trước khi gửi. Bạn vẫn có thể gửi nếu chắc chắn muốn công
-              khai.
+              {warningMessage ??
+                `Nội dung này sẽ hiển thị ở ${surfaceLabel}. Để bảo vệ quyền riêng tư theo Nghị định 13/2023/NĐ-CP, hãy xóa SĐT, số tài khoản, CCCD/CMND hoặc email cá nhân trước khi gửi. Bạn vẫn có thể gửi nếu chắc chắn muốn công khai.`}
             </p>
           </Callout>
         )}

@@ -1,6 +1,7 @@
 import Link from "next/link"
 
 import { ActionForm, SubmitButton } from "@/components/forms"
+import { PublicPiiGuardedTextarea } from "@/components/PublicPiiGuardedTextarea"
 import { buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
@@ -223,6 +224,9 @@ function ReturnedNote({ amount, returned }: { amount: number; returned: InboundR
   )
 }
 
+const INTERNAL_AUDIT_PII_WARNING =
+  "Lý do này được lưu kín trong nhật ký kiểm toán nội bộ, không hiển thị công khai. Để bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP, hãy hạn chế ghi SĐT, số tài khoản, CCCD/CMND hoặc email không cần thiết (vẫn giữ lại mã giao dịch cần cho đối soát). Bạn vẫn có thể gửi nếu thông tin đó thật sự cần thiết."
+
 /**
  * Admin only (DOS/Give#196): sends the explanation back to unmatched, with a
  * required reason, for money that is a donation whose contribution is not
@@ -238,7 +242,7 @@ function ReturnToUnmatchedForm({
   action: (state: ActionResult, form: FormData) => Promise<ActionResult>
 }) {
   return (
-    <details className="group pt-2">
+    <details className="group pt-2 print:hidden">
       <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 font-medium text-fg hover:text-primary [&::-webkit-details-marker]:hidden">
         Giải trình nhầm, chưa rõ của lượt nào? Đưa về chưa khớp
         <ChevronDownIcon width={20} height={20} className="group-open:rotate-180" />
@@ -257,8 +261,10 @@ function ReturnToUnmatchedForm({
           <label htmlFor={`return-unmatched-reason-${txId}`} className="label">
             Lý do đưa về (không công khai)
           </label>
-          <textarea
+          <PublicPiiGuardedTextarea
             id={`return-unmatched-reason-${txId}`}
+            warningId={`return-unmatched-reason-${txId}-pii-warning`}
+            warningMessage={INTERNAL_AUDIT_PII_WARNING}
             name="reason"
             className="field"
             rows={2}
@@ -295,7 +301,7 @@ function CorrectExplanationForm({
   const sameAmount = candidates.filter((c) => waitsFor(c, amount))
   const others = candidates.filter((c) => !waitsFor(c, amount))
   return (
-    <details className="group pt-2">
+    <details className="group pt-2 print:hidden">
       <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 font-medium text-fg hover:text-primary [&::-webkit-details-marker]:hidden">
         Giải trình nhầm? Sửa giải trình
         <ChevronDownIcon width={20} height={20} className="group-open:rotate-180" />
@@ -361,8 +367,10 @@ function CorrectExplanationForm({
           <label htmlFor={`correct-reason-${txId}`} className="label">
             Lý do sửa (không công khai)
           </label>
-          <textarea
+          <PublicPiiGuardedTextarea
             id={`correct-reason-${txId}`}
+            warningId={`correct-reason-${txId}-pii-warning`}
+            warningMessage={INTERNAL_AUDIT_PII_WARNING}
             name="reason"
             className="field"
             rows={2}

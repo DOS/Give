@@ -404,6 +404,22 @@ describe("AdminReportsPage (DOS/Give#98 + DOS/Give#480)", () => {
     expect(resolvedSection.textContent).toContain("Bác bỏ báo cáo")
     expect(resolvedSection.textContent).toContain("Chứng từ đầy đủ, không vi phạm.")
     expect(resolvedSection.querySelectorAll("form")).toHaveLength(0)
+
+    // Give v98E (DOS/Give#1338): multi-word governance/SLA/status/action badges wrap cleanly inside min-w-0 flex containers
+    const allCardSpans = Array.from(doc.querySelectorAll("li span"))
+    for (const matcher of [
+      (t: string) => t.startsWith("Quá hạn SLA · "),
+      (t: string) => t === "Đã tạm dừng thanh toán",
+      (t: string) => t === "Bác bỏ báo cáo",
+    ]) {
+      const badge = allCardSpans.find((el) => matcher(el.textContent?.trim() ?? ""))
+      expect(badge).toBeDefined()
+      expect(badge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    }
   })
 
   it("filters by triage/reason/q/sort, preserves active filters on CSV export link, and renders clear-filters empty state", async () => {

@@ -28,24 +28,42 @@ function rowText(row: StatementRow): string {
 
 function RowNote({ row }: { row: StatementRow }) {
   // A transfer between the campaign's own accounts after a swap (DOS/Give#84).
-  if (row.own_transfer_label) return <Badge tone="info">Chuyển tài khoản</Badge>
+  if (row.own_transfer_label)
+    return (
+      <Badge tone="info" wrap>
+        Chuyển tài khoản
+      </Badge>
+    )
   if (row.direction === "in") {
     if (!explainedNotDonation(row) && !row.return_of) return null
     // A fee the bank kept on a returned transfer (DOS/Give#195), named once
     // per pair: on the money that came back, not again on the transfer out.
     const fee = row.return_of ? returnBankFee(row, null) : 0
-    if (fee === 0) return <Badge>Không phải tiền ủng hộ</Badge>
+    if (fee === 0) return <Badge wrap>Không phải tiền ủng hộ</Badge>
     return (
-      <span className="inline-flex flex-wrap items-center gap-2">
-        <Badge>Không phải tiền ủng hộ</Badge>
+      <span className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-2">
+        <Badge wrap>Không phải tiền ủng hộ</Badge>
         <span className="text-sm text-muted tabular-nums">Ngân hàng giữ {formatVnd(fee)} phí</span>
       </span>
     )
   }
   // A transfer out that a bank returned (DOS/Give#72).
-  if (row.returned_by) return <Badge tone="info">Bị ngân hàng trả lại</Badge>
+  if (row.returned_by)
+    return (
+      <Badge tone="info" wrap>
+        Bị ngân hàng trả lại
+      </Badge>
+    )
   if (row.is_refund) return <Badge tone="info">Hoàn tiền</Badge>
-  return row.explained ? <Badge tone="brand">Đã giải trình</Badge> : <Badge tone="warning">Chưa giải trình</Badge>
+  return row.explained ? (
+    <Badge tone="brand" wrap>
+      Đã giải trình
+    </Badge>
+  ) : (
+    <Badge tone="warning" wrap>
+      Chưa giải trình
+    </Badge>
+  )
 }
 
 function Amount({ row }: { row: StatementRow }) {
@@ -159,10 +177,10 @@ export function StatementPreview({
             </Table>
             <ul className="mt-2 sm:hidden" aria-label="Giao dịch mới nhất">
               {shown.map((row) => (
-                <li key={row.id} className="flex gap-3 border-b border-border py-3 text-sm">
+                <li key={row.id} className="flex min-w-0 gap-3 border-b border-border py-3 text-sm">
                   <div className="min-w-0 flex-1">
                     <p className="break-words">{rowText(row)}</p>
-                    <p className="mt-1 flex flex-wrap items-center gap-2 text-muted tabular-nums">
+                    <p className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-muted tabular-nums">
                       {formatDate(row.booked_at)} <RowNote row={row} />
                     </p>
                   </div>

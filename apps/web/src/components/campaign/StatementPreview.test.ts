@@ -292,4 +292,38 @@ describe("StatementPreview: summary blocks, row states, and refund badge tone (D
     expect(html).toContain("Người 4")
     expect(html).not.toContain("Người 5")
   })
+
+  it("wraps multi-word statement note badges inside min-w-0 mobile list containers (DOS/Give#1336)", () => {
+    const html = renderToStaticMarkup(
+      createElement(StatementPreview, {
+        slug: "be-an",
+        totals,
+        rows: [
+          row({ id: "in-ret", direction: "in", amount: 289_000, return_of: "out-ret", return_bank_fee: 11_000 }),
+          row({
+            id: "out-ret",
+            direction: "out",
+            amount: 300_000,
+            explained: true,
+            purpose: "Mua sữa",
+            returned_by: "in-ret",
+          }),
+          row({ id: "out-unexp", direction: "out", amount: 150_000, explained: false }),
+        ],
+      })
+    )
+
+    expect(html).toContain('class="flex min-w-0 gap-3 border-b border-border py-3 text-sm"')
+    expect(html).toContain('class="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-muted tabular-nums"')
+    expect(html).toContain('class="inline-flex max-w-full min-w-0 flex-wrap items-center gap-2"')
+    for (const label of ["Không phải tiền ủng hộ", "Bị ngân hàng trả lại", "Chưa giải trình"]) {
+      const match = html.match(new RegExp(`<span class="([^"]*)">${label}</span>`))
+      expect(match, label).not.toBeNull()
+      const classes = match![1].split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+    }
+  })
 })

@@ -43,28 +43,68 @@ function formatSecondsVi(seconds: number | null): string {
 function statusBadge(metrics: TingeeSlaMetrics) {
   const availability: TingeeSlaAvailability = metrics.availability
   if (availability === "safe_mode") {
-    return <Badge tone="neutral">Chế độ an toàn</Badge>
+    return (
+      <Badge tone="neutral" wrap>
+        Chế độ an toàn
+      </Badge>
+    )
   }
   if (availability === "schema_unavailable") {
-    return <Badge tone="warning">Chưa sẵn sàng bảng M2</Badge>
+    return (
+      <Badge tone="warning" wrap>
+        Chưa sẵn sàng bảng M2
+      </Badge>
+    )
   }
   if (availability === "error") {
-    return <Badge tone="danger">Tạm gián đoạn</Badge>
+    return (
+      <Badge tone="danger" wrap>
+        Tạm gián đoạn
+      </Badge>
+    )
   }
   if (metrics.alerts.errorCount > 0 || metrics.links.failed > 0) {
-    return <Badge tone="danger">Cần kiểm tra</Badge>
+    return (
+      <Badge tone="danger" wrap>
+        Cần kiểm tra
+      </Badge>
+    )
   }
   if (metrics.alerts.openCount > 0 || metrics.links.pending > 0) {
-    return <Badge tone="warning">Có cảnh báo</Badge>
+    return (
+      <Badge tone="warning" wrap>
+        Có cảnh báo
+      </Badge>
+    )
   }
-  return <Badge tone="brand">Đang hoạt động</Badge>
+  return (
+    <Badge tone="brand" wrap>
+      Đang hoạt động
+    </Badge>
+  )
 }
 
 function latencySlaBadge(withinSlaRate: number | null) {
   if (withinSlaRate === null || !Number.isFinite(withinSlaRate)) return null
-  if (withinSlaRate >= 0.95) return <Badge tone="brand">Đạt SLA</Badge>
-  if (withinSlaRate >= 0.8) return <Badge tone="warning">Cần theo dõi</Badge>
-  return <Badge tone="danger">Chậm SLA</Badge>
+  if (withinSlaRate >= 0.95) {
+    return (
+      <Badge tone="brand" wrap>
+        Đạt SLA
+      </Badge>
+    )
+  }
+  if (withinSlaRate >= 0.8) {
+    return (
+      <Badge tone="warning" wrap>
+        Cần theo dõi
+      </Badge>
+    )
+  }
+  return (
+    <Badge tone="danger" wrap>
+      Chậm SLA
+    </Badge>
+  )
 }
 
 /**
@@ -278,7 +318,7 @@ export function TingeeSlaPanel({ metrics }: { metrics: TingeeSlaMetrics }) {
         </div>
 
         <div className="card p-4 sm:p-6">
-          <dt className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
+          <dt className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-sm text-muted">
             <span className="flex items-center gap-2">
               <span>Độ trễ xác nhận (≤ {win.latency.targetSeconds}s)</span>
               <InfoTip label="Giải thích độ trễ xác nhận Tingee">

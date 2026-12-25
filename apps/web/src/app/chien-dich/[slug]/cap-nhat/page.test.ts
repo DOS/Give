@@ -639,4 +639,51 @@ describe("/chien-dich/[slug]/cap-nhat — error.tsx, loading.tsx, OG metadata & 
     expect(shareWrapper?.querySelector('[data-share-action="facebook"]')).not.toBeNull()
     expect(shareWrapper?.querySelector('[data-share-action="copy"]')).not.toBeNull()
   })
+
+  it("emits static route-scoped A4 portrait print CSS, hides breadcrumbs/nav/filters/share/pagination chrome, prints full milestone roadmap, and preserves campaign updates intact (Give v98D, DOS/Give#1337)", async () => {
+    const html = renderToStaticMarkup(await CampaignUpdatesHubPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    const root = doc.querySelector("[data-campaign-updates-hub]")
+    expect(root).not.toBeNull()
+    const styleEl = root?.querySelector("style[data-campaign-updates-print-css]")
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ""
+
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-campaign-updates-hub]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111827 !important;")
+    expect(css).toContain("color-scheme: light;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain("display: table-header-group;")
+    expect(css).toContain("display: table-footer-group;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("[data-campaign-updates-hub] [data-hub-nav-actions]")
+    expect(css).toContain("[data-campaign-updates-hub] [data-updates-hub-share]")
+    expect(css).toContain("[data-campaign-updates-hub] [data-updates-pagination]")
+    expect(css).toContain("[data-campaign-updates-hub] [data-mobile-milestone-roadmap]")
+    expect(css).toContain("[data-campaign-updates-hub] [data-desktop-milestone-roadmap]")
+
+    // Breadcrumbs, nav action buttons, share bar, and collapsible mobile roadmap carry print:hidden
+    expect(doc.querySelector('nav[aria-label="Đường dẫn"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector("[data-hub-nav-actions]")?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector("[data-updates-hub-share]")?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector("details[data-mobile-milestone-roadmap]")?.getAttribute("class")).toContain("print:hidden")
+
+    // Desktop milestone tracker forces print:block so A4 portrait prints full roadmap without collapsing
+    expect(doc.querySelector("[data-desktop-milestone-roadmap]")?.getAttribute("class")).toContain("print:block")
+
+    // Campaign updates timeline, money summary strip, and milestone content remain intact
+    expect(doc.querySelector("[data-money-summary-strip]")?.getAttribute("class") ?? "").not.toContain("print:hidden")
+    expect(doc.querySelector('[data-update-body="upd-public-1"]')?.textContent).toContain("xi măng và thép")
+    expect(doc.querySelector('[data-milestone-item="m-1"]')?.textContent).toContain("San nền và đổ móng")
+    expect(html).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|amber|red)-/
+    )
+  })
 })

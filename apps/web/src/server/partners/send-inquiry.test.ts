@@ -77,6 +77,76 @@ describe("buildPartnerInquiryEmail", () => {
     expect(email.text).toContain("Nguyễn Minh Anh")
     expect(email.text).toContain("200 – 500 triệu ₫")
   })
+
+  it("renders the Give.vn 560px forest-emerald branded table shell with preheader, track eyebrow, dark-mode CSS, Outlook-safe mailto CTA, and zero remote assets or background shorthands (DOS/Give#1334)", () => {
+    const sponsorEmail = buildPartnerInquiryEmail(SPONSOR_INQUIRY, {
+      from: "Give <no-reply@give.vn>",
+      to: "hi@give.vn",
+      now: new Date("2026-12-10T10:00:00Z"),
+      idempotencyKey: "partner-inquiry:fixed-key",
+    })
+
+    expect(sponsorEmail.idempotencyKey).toBe("partner-inquiry:fixed-key")
+    expect(sponsorEmail.html).toContain('<meta name="color-scheme" content="light dark">')
+    expect(sponsorEmail.html).toContain('<meta name="supported-color-schemes" content="light dark">')
+    expect(sponsorEmail.html).toContain("@media (prefers-color-scheme: dark)")
+    expect(sponsorEmail.html).toContain("max-width:560px")
+    expect(sponsorEmail.html).toContain('role="presentation"')
+    expect(sponsorEmail.html).toContain("<!--[if mso]>")
+    expect(sponsorEmail.html).toContain(">Give.vn</span>")
+    expect(sponsorEmail.html).toContain('class="email-eyebrow"')
+    expect(sponsorEmail.html).toContain(">Tài trợ đối ứng CSR</span>")
+    expect(sponsorEmail.html).toContain("mso-hide:all")
+    expect(sponsorEmail.html).toContain("&zwnj;&nbsp;")
+    expect(sponsorEmail.html).toContain("background-color:#f7f8fa")
+    expect(sponsorEmail.html).toContain("background-color:#ffffff")
+    expect(sponsorEmail.html).toContain("background-color:#ecfdf5")
+    expect(sponsorEmail.html).toContain(
+      "background-color:#047857;border-top:13px solid #047857;border-bottom:13px solid #047857;border-left:22px solid #047857;border-right:22px solid #047857;border-radius:6px"
+    )
+    expect(sponsorEmail.html).toContain('href="mailto:anh@abc.vn?subject=Re%3A%20')
+    expect(sponsorEmail.html).toContain(">Phản hồi Nguyễn Minh Anh</a>")
+    expect(sponsorEmail.html).not.toMatch(/\bbackground\s*:/i)
+    expect(sponsorEmail.html).not.toMatch(/<img|<link|<script|url\(/i)
+
+    const organizerEmail = buildPartnerInquiryEmail(ORGANIZER_INQUIRY, {
+      from: "Give <no-reply@give.vn>",
+      to: "hi@give.vn",
+      now: new Date("2026-12-10T10:00:00Z"),
+    })
+    expect(organizerEmail.headers["X-Give-Inquiry-Track"]).toBe("organizer")
+    expect(organizerEmail.html).toContain(">Nhà tổ chức</span>")
+    expect(organizerEmail.html).toContain('href="mailto:bao@nhipcau.vn?subject=Re%3A%20')
+    expect(organizerEmail.html).toContain(">Phản hồi Trần Quốc Bảo</a>")
+    expect(organizerEmail.html).not.toMatch(/\bbackground\s*:/i)
+    expect(organizerEmail.html).not.toMatch(/<img|<link|<script|url\(/i)
+  })
+
+  it("omits replyTo and mailto CTA when email is invalid or carries mailto query-injection characters", () => {
+    const invalidEmail = buildPartnerInquiryEmail(
+      { ...SPONSOR_INQUIRY, email: "not-an-email" },
+      { from: "Give <no-reply@give.vn>", to: "hi@give.vn", now: new Date("2026-12-10T10:00:00Z") }
+    )
+    expect(invalidEmail.replyTo).toBeUndefined()
+    expect(invalidEmail.html).not.toContain("mailto:")
+    expect(invalidEmail.html).not.toContain('class="email-primary-btn"')
+
+    const apostropheEmail = buildPartnerInquiryEmail(
+      { ...SPONSOR_INQUIRY, email: "o'brien@example.com" },
+      { from: "Give <no-reply@give.vn>", to: "hi@give.vn", now: new Date("2026-12-10T10:00:00Z") }
+    )
+    expect(apostropheEmail.replyTo).toBe("o'brien@example.com")
+    expect(apostropheEmail.html).toContain('href="mailto:o%27brien@example.com?subject=Re%3A%20')
+
+    const queryInjectionEmail = buildPartnerInquiryEmail(
+      { ...SPONSOR_INQUIRY, email: "anh@abc.vn?bcc=evil.com" },
+      { from: "Give <no-reply@give.vn>", to: "hi@give.vn", now: new Date("2026-12-10T10:00:00Z") }
+    )
+    expect(queryInjectionEmail.replyTo).toBeUndefined()
+    expect(queryInjectionEmail.html).not.toContain("mailto:")
+    expect(queryInjectionEmail.html).not.toContain('class="email-primary-btn"')
+    expect(queryInjectionEmail.html).toContain('class="email-subheading"')
+  })
 })
 
 describe("sendPartnerInquiry", () => {

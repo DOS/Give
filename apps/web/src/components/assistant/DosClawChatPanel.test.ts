@@ -485,7 +485,13 @@ describe("DosClawChatPanel streaming widget (DOS/Give#574)", () => {
 
     expect(container.querySelectorAll('[data-message-role="user"]')).toHaveLength(0)
     expect(container.querySelectorAll('[data-message-role="assistant"]')).toHaveLength(0)
-    expect(container.querySelector('[data-assistant-provider="ready"]')).not.toBeNull()
+    const readyBadge = container.querySelector('[data-assistant-provider="ready"]')!
+    expect(readyBadge).not.toBeNull()
+    expect(readyBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(readyBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(readyBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
     expect(container.querySelector("[data-assistant-live-status]")?.textContent).toContain("cuộc trò chuyện mới")
 
     // Close dangling stream controller cleanly

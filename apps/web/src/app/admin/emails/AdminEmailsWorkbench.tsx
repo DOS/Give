@@ -49,11 +49,23 @@ function bucketCount(workbench: AdminEmailWorkbenchData, bucket: EmailQueueBucke
 function throttleBadge(status: AdminEmailWorkbenchData["summary"]["throttleStatus"]) {
   switch (status) {
     case "critical":
-      return <Badge tone="danger">SES giới hạn · sắp hết hạn</Badge>
+      return (
+        <Badge tone="danger" wrap>
+          SES giới hạn · sắp hết hạn
+        </Badge>
+      )
     case "throttled":
-      return <Badge tone="warning">SES đang giới hạn</Badge>
+      return (
+        <Badge tone="warning" wrap>
+          SES đang giới hạn
+        </Badge>
+      )
     case "normal":
-      return <Badge tone="brand">SES bình thường</Badge>
+      return (
+        <Badge tone="brand" wrap>
+          SES bình thường
+        </Badge>
+      )
   }
 }
 
@@ -70,15 +82,31 @@ function onboardingStatusBadge(
   }: { deadTruncated: boolean; pendingTruncated: boolean; isTruncated: boolean }
 ) {
   if (stat.dead > 0) {
-    return <Badge tone="danger">{formatCappedCount(stat.dead, deadTruncated)} lỗi (Dead)</Badge>
+    return (
+      <Badge tone="danger" wrap className="tabular-nums">
+        {formatCappedCount(stat.dead, deadTruncated)} lỗi (Dead)
+      </Badge>
+    )
   }
   if (stat.pendingRetrying > 0) {
-    return <Badge tone="warning">{formatCappedCount(stat.pendingRetrying, pendingTruncated)} chờ / thử lại</Badge>
+    return (
+      <Badge tone="warning" wrap className="tabular-nums">
+        {formatCappedCount(stat.pendingRetrying, pendingTruncated)} chờ / thử lại
+      </Badge>
+    )
   }
   if (isTruncated) {
-    return <Badge tone="neutral">Không có trong tập tải</Badge>
+    return (
+      <Badge tone="neutral" wrap>
+        Không có trong tập tải
+      </Badge>
+    )
   }
-  return <Badge tone="brand">Không có mục cần chú ý</Badge>
+  return (
+    <Badge tone="brand" wrap>
+      Không có mục cần chú ý
+    </Badge>
+  )
 }
 
 /**
@@ -161,7 +189,7 @@ export function AdminEmailsWorkbench({
       <section aria-label="Chỉ số sức khỏe gửi email" className="min-w-0">
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0">
           <div className="card p-4 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
               <dt className="text-sm text-muted">Đã gửi thành công</dt>
               {throttleBadge(summary.throttleStatus)}
             </div>
@@ -253,7 +281,7 @@ export function AdminEmailsWorkbench({
         <ul className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
           {onboardingSummary.items.map((stat) => (
             <li key={stat.kind} className="card p-4 sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                 <h3 className="text-base font-semibold text-fg">{stat.label}</h3>
                 {onboardingStatusBadge(stat, {
                   deadTruncated,
@@ -459,9 +487,13 @@ export function AdminEmailsWorkbench({
                   {heldItems.map((row) => (
                     <tr key={row.id}>
                       <td className="px-4 py-3">
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
                           <span>{row.kindLabel}</span>
-                          {row.isExpiringSoon && <Badge tone="danger">Hết hạn ≤ 24h</Badge>}
+                          {row.isExpiringSoon && (
+                            <Badge tone="danger" wrap>
+                              Hết hạn ≤ 24h
+                            </Badge>
+                          )}
                         </div>
                       </td>
                       <td className="px-4 py-3 break-all">{row.maskedRecipient}</td>
@@ -562,10 +594,12 @@ function DeadEmailCard({ row }: { row: AdminEmailMonitorItem }) {
   return (
     <ItemCard>
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <p className="font-medium text-fg">{row.kindLabel}</p>
-          <Badge tone="danger">Không gửi được</Badge>
-          <Badge tone="neutral" className="tabular-nums">
+          <Badge tone="danger" wrap>
+            Không gửi được
+          </Badge>
+          <Badge tone="neutral" wrap className="tabular-nums">
             {row.attempts}/{row.maxAttempts} lần thử
           </Badge>
         </div>
@@ -607,9 +641,11 @@ function OnboardingEmailPreviewCard({ preview }: { preview: OnboardingEmailPrevi
   return (
     <article className="min-w-0 space-y-4 card p-4 sm:p-6">
       <div className="space-y-1">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <h3 className="text-h3 text-fg">{preview.label}</h3>
-          <Badge tone="neutral">Chỉ đọc</Badge>
+          <Badge tone="neutral" wrap>
+            Chỉ đọc
+          </Badge>
         </div>
         <p className="text-sm text-muted">{preview.triggerSummary}</p>
       </div>

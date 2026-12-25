@@ -240,18 +240,22 @@ export function AdminAssistantTab({ linkedCampaign, onClearCampaignContext, fetc
             data-campaign-id={linkedCampaign.campaignId}
           >
             <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone="brand">Đang gắn ngữ cảnh chiến dịch</Badge>
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <Badge tone="brand" wrap>
+                  Đang gắn ngữ cảnh chiến dịch
+                </Badge>
                 {linkedCampaign.campaignType && (
-                  <Badge tone="neutral">{CAMPAIGN_TYPE_LABEL_VI[linkedCampaign.campaignType]}</Badge>
+                  <Badge tone="neutral" wrap>
+                    {CAMPAIGN_TYPE_LABEL_VI[linkedCampaign.campaignType]}
+                  </Badge>
                 )}
                 {linkedCampaign.riskScore !== undefined && linkedCampaign.riskLevel && (
-                  <Badge tone={RISK_TONE[linkedCampaign.riskLevel]} className="tabular-nums">
+                  <Badge tone={RISK_TONE[linkedCampaign.riskLevel]} wrap className="tabular-nums">
                     {linkedCampaign.riskScore}/100 · {RISK_LEVEL_LABELS_VI[linkedCampaign.riskLevel]}
                   </Badge>
                 )}
                 {linkedCampaign.openReportCount !== undefined && linkedCampaign.openReportCount > 0 && (
-                  <Badge tone="danger" className="tabular-nums">
+                  <Badge tone="danger" wrap className="tabular-nums">
                     {linkedCampaign.openReportCount} báo cáo mở
                   </Badge>
                 )}

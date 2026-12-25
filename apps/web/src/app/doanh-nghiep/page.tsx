@@ -131,6 +131,77 @@ const PAGE_TITLE = "Tài trợ đối ứng CSR 1:1 cho Doanh nghiệp"
 const PAGE_DESCRIPTION =
   "Nhân đôi tác động CSR (2×) với chương trình tài trợ đối ứng 1:1 trên Give.vn. Không giữ tiền trung gian, đối soát sao kê ngân hàng công khai và xuất Hồ sơ minh bạch theo Nghị định 93/2021."
 
+/**
+ * Route-scoped A4 portrait print stylesheet for `/doanh-nghiep` (DOS/Give#1337).
+ * Kept strictly static and route-local so `globals.css` stays untouched while
+ * enforcing dark-on-white ink, hiding interactive calculator/form/CTA chrome,
+ * and preserving CSR 1:1 showcase facts, 3-step flow, governance guarantees,
+ * and expanded FAQ answers cleanly across A4 pages.
+ */
+const SPONSORS_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  [data-sponsors-page-root] {",
+  "    background: #ffffff !important;",
+  "    color: #111827 !important;",
+  "    color-scheme: light;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "  }",
+  "  [data-sponsors-page-root] .container-page {",
+  "    padding-top: 14px !important;",
+  "    padding-bottom: 14px !important;",
+  "  }",
+  "  [data-sponsors-page-root] form,",
+  "  [data-sponsors-page-root] [data-sponsor-csr-simulator],",
+  '  [data-sponsors-page-root] [data-slot="accordion-trigger"] svg {',
+  "    display: none !important;",
+  "  }",
+  "  [data-sponsors-page-root] [data-csr-showcase-grid],",
+  "  [data-sponsors-page-root] [data-csr-open-campaigns-grid],",
+  '  [data-sponsors-page-root] [data-slot="accordion"],',
+  "  [data-sponsors-page-root] #quy-trinh ol,",
+  "  [data-sponsors-page-root] #quan-tri ul {",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  '  [data-sponsors-page-root] [data-slot="accordion-content"],',
+  '  [data-sponsors-page-root] [data-slot="accordion-content-grid"],',
+  '  [data-sponsors-page-root] [data-slot="accordion-content-grid"] > div {',
+  "    overflow: visible !important;",
+  "  }",
+  "  [data-sponsors-page-root] [data-csr-showcase-card],",
+  "  [data-sponsors-page-root] [data-csr-open-campaign-card] {",
+  "    display: block !important;",
+  "    grid-row: auto !important;",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "  [data-sponsors-page-root] thead {",
+  "    display: table-header-group;",
+  "  }",
+  "  [data-sponsors-page-root] tfoot {",
+  "    display: table-footer-group;",
+  "  }",
+  "  [data-sponsors-page-root] h1,",
+  "  [data-sponsors-page-root] h2,",
+  "  [data-sponsors-page-root] h3,",
+  '  [data-sponsors-page-root] [data-slot="accordion-trigger"] {',
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  "  [data-sponsors-page-root] [data-csr-showcase-totals],",
+  "  [data-sponsors-page-root] [data-csr-showcase-empty],",
+  "  [data-sponsors-page-root] #quy-trinh ol > li,",
+  "  [data-sponsors-page-root] #quan-tri ul > li,",
+  '  [data-sponsors-page-root] [data-slot="accordion-item"],',
+  "  [data-sponsors-page-root] tr {",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "}",
+].join("\n")
+
 export const metadata: Metadata = {
   title: PAGE_TITLE,
   description: PAGE_DESCRIPTION,
@@ -188,7 +259,8 @@ export default async function ForSponsorsPage() {
   const openGiveCampaigns = showcase !== null && showcase.campaigns.length === 0 ? await loadOpenGiveCampaigns(now) : []
 
   return (
-    <>
+    <div data-sponsors-page-root="" className="min-w-0">
+      <style data-sponsors-page-print-css="">{SPONSORS_A4_PRINT_CSS}</style>
       {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
 
       <section className="border-b border-border">
@@ -205,7 +277,10 @@ export default async function ForSponsorsPage() {
               thu hộ và không giữ tiền — mọi khoản đóng góp đi thẳng vào tài khoản chiến dịch qua VietQR, đối soát tự
               động theo sao kê ngân hàng và công khai minh bạch cho kiểm toán.
             </p>
-            <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2">
+            <div
+              data-sponsors-hero-actions=""
+              className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2 print:hidden"
+            >
               <ButtonLink href="#dang-ky" size="lg" className="max-sm:w-full">
                 Đăng ký thí điểm 1:1
               </ButtonLink>
@@ -254,7 +329,7 @@ export default async function ForSponsorsPage() {
         </ol>
       </section>
 
-      <section className="container-page pt-16 lg:pt-24">
+      <section data-sponsors-calculator-section="" className="container-page pt-16 lg:pt-24 print:hidden">
         <SponsorMatchCalculator />
       </section>
 
@@ -295,7 +370,10 @@ export default async function ForSponsorsPage() {
           </GovernancePoint>
         </ul>
 
-        <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2">
+        <div
+          data-sponsors-governance-links=""
+          className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 print:hidden"
+        >
           <Link href="/to-chuc" className="inline-flex min-h-11 items-center link">
             Xem danh bạ tổ chức đã xác minh →
           </Link>
@@ -319,7 +397,7 @@ export default async function ForSponsorsPage() {
       <section
         id="dang-ky"
         aria-labelledby="dang-ky-heading"
-        className="mt-16 scroll-mt-24 border-t border-border bg-surface lg:mt-24"
+        className="mt-16 scroll-mt-24 border-t border-border bg-surface lg:mt-24 print:hidden"
       >
         <div className="container-page py-16 lg:py-24">
           <h2 id="dang-ky-heading" className="text-h2 text-balance">
@@ -334,7 +412,7 @@ export default async function ForSponsorsPage() {
           </div>
         </div>
       </section>
-    </>
+    </div>
   )
 }
 
@@ -442,7 +520,10 @@ function LiveCsrShowcaseSection({
               <OpenGiveCsrCampaignCard key={campaign.id} campaign={campaign} now={now} />
             ))}
           </div>
-          <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
+          <div
+            data-csr-open-campaigns-links=""
+            className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 print:hidden"
+          >
             <Link href="/chien-dich?type=give" className="inline-flex min-h-11 items-center link">
               Khám phá thêm chiến dịch từ thiện →
             </Link>
@@ -464,7 +545,7 @@ function LiveCsrShowcaseSection({
               ? "Bạn vẫn có thể ước tính tác động CSR 1:1 bằng công cụ mô phỏng bên dưới hoặc đăng ký để đội ngũ Give.vn gửi danh sách chiến dịch phù hợp."
               : "Doanh nghiệp của bạn có thể trở thành đơn vị tiên phong mở đợt tài trợ đối ứng 1:1 minh bạch sao kê đầu tiên trên Give.vn."}
           </p>
-          <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
+          <div data-csr-empty-links="" className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 print:hidden">
             <Link href="#mo-phong-doi-ung" className="inline-flex min-h-11 items-center link">
               Thử công cụ mô phỏng ngân sách 1:1 →
             </Link>
@@ -519,7 +600,7 @@ function CsrShowcaseCampaignCard({ item }: { item: PublicCsrShowcaseCampaign }) 
             {`Đối ứng ${ratioLabel}`}
           </Badge>
         </div>
-        <h3 className="mt-3 line-clamp-2 text-h3 text-balance">{item.title}</h3>
+        <h3 className="mt-3 line-clamp-2 text-h3 text-balance print:line-clamp-none">{item.title}</h3>
         {item.organizerName && (
           <p className="mt-1 flex min-w-0 items-center gap-2 text-sm text-muted">
             <span className="truncate">{item.organizerName}</span>
@@ -568,7 +649,7 @@ function CsrShowcaseCampaignCard({ item }: { item: PublicCsrShowcaseCampaign }) 
         </p>
       </div>
 
-      <footer className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border pt-3 text-sm">
+      <footer className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border pt-3 text-sm print:hidden">
         <Link
           href={`/chien-dich/${item.slug}`}
           aria-label={`Xem chiến dịch ${item.title}`}
@@ -619,7 +700,7 @@ function OpenGiveCsrCampaignCard({ campaign, now }: { campaign: ListedCampaign; 
             Sẵn sàng đối ứng 1:1
           </Badge>
         </div>
-        <h3 className="mt-3 line-clamp-2 text-h3 text-balance">{campaign.title}</h3>
+        <h3 className="mt-3 line-clamp-2 text-h3 text-balance print:line-clamp-none">{campaign.title}</h3>
         {campaign.organizer && (
           <p className="mt-1 flex min-w-0 items-center gap-2 text-sm text-muted">
             <span className="truncate">{campaign.organizer.display_name}</span>
@@ -652,7 +733,7 @@ function OpenGiveCsrCampaignCard({ campaign, now }: { campaign: ListedCampaign; 
         )}
       </div>
 
-      <div className="mt-4 self-end">
+      <div className="mt-4 self-end print:hidden">
         <CsrPilotPrefillLink
           href={pilotHref}
           scenario={serializableScenario}
@@ -663,7 +744,7 @@ function OpenGiveCsrCampaignCard({ campaign, now }: { campaign: ListedCampaign; 
         </CsrPilotPrefillLink>
       </div>
 
-      <footer className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border pt-3 text-sm">
+      <footer className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border pt-3 text-sm print:hidden">
         <Link
           href={`/chien-dich/${campaign.slug}`}
           aria-label={`Xem chiến dịch ${campaign.title}`}

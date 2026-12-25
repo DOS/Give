@@ -182,4 +182,50 @@ describe("ContactPage (/lien-he, DOS/Give#544, UX Wave 6A DOS/Give#1084)", () =>
     expect(parsed.mainEntity).toHaveLength(CONTACT_FAQS.length)
     expect(parsed.mainEntity[0].name).toBe(CONTACT_FAQS[0].question)
   })
+
+  it("emits static route-scoped A4 portrait print CSS, hides quick-jump/CTA/routing chrome, and keeps official email, channels, abuse reporting steps & FAQs crisp (Give v98D, DOS/Give#1337)", () => {
+    const { html, doc } = renderContactPage()
+
+    const root = doc.querySelector("[data-contact-page-root]")
+    expect(root).not.toBeNull()
+    const styleEl = root?.querySelector("style[data-contact-page-print-css]")
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ""
+
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-contact-page-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111827 !important;")
+    expect(css).toContain("color-scheme: light;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain("display: table-header-group;")
+    expect(css).toContain("display: table-footer-group;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain('[data-contact-page-root] [data-slot="accordion"]')
+    expect(css).toContain("overflow: visible !important;")
+
+    // Interactive CTAs, 3-intent jump nav, channel action links, abuse email button, quick-registration cards, and related links carry print:hidden
+    expect(doc.querySelector("[data-contact-hero-actions]")?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector("section#chon-nhanh-nhu-cau")?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector("[data-contact-abuse-cta]")?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector("section#dang-ky-nhanh")?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector("[data-contact-related-links]")?.getAttribute("class")).toContain("print:hidden")
+    const channelActions = Array.from(doc.querySelectorAll("[data-contact-channel-action]"))
+    expect(channelActions).toHaveLength(4)
+    for (const action of channelActions) {
+      expect(action.getAttribute("class")).toContain("print:hidden")
+    }
+
+    // Channels, urgent abuse reporting steps, official email, and FAQs remain printable
+    expect(doc.querySelector("section#kenh-lien-he")?.getAttribute("class") ?? "").not.toContain("print:hidden")
+    expect(doc.querySelector("section#bao-cao-vi-pham")?.getAttribute("class") ?? "").not.toContain("print:hidden")
+    expect(doc.querySelector("section#hoi-dap-lien-he")?.getAttribute("class") ?? "").not.toContain("print:hidden")
+    expect(doc.querySelector("section#bao-cao-vi-pham")?.textContent).toContain("[BÁO CÁO VI PHẠM]")
+    expect(doc.querySelector("section#kenh-lien-he")?.textContent).toContain(GIVE_CONTACT_EMAIL)
+    expect(html).not.toMatch(RAW_PALETTE_REGEX)
+  })
 })

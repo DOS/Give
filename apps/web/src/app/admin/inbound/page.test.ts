@@ -682,4 +682,45 @@ describe("AdminInboundPage (/admin/inbound, DOS/Give#467)", () => {
       else process.env.TINGEE_SECRET_TOKEN = prevSecret
     }
   })
+
+  it("wraps inbound health, parked-event, and Tingee reconcile-alert badges inside min-w-0 containers (Give v98E, DOS/Give#1338)", async () => {
+    const baseHandler = state.handler
+    state.handler = (call) => {
+      if (call.target === "tingee_reconcile_alerts") {
+        return {
+          data: [
+            {
+              id: "77777777-7777-4777-8777-777777777711",
+              receiving_account_id: ACCOUNT_1,
+              tingee_link_id: null,
+              alert_code: "api_error",
+              severity: "warning",
+              dedupe_ref: "link:api:wrap-test",
+              transaction_id: null,
+              details: { bankBin: "970436" },
+              occurrence_count: 2,
+              first_seen_at: "2026-12-18T01:10:00.000Z",
+              last_seen_at: "2026-12-18T01:10:00.000Z",
+              dismissed_at: null,
+              dismissed_by: null,
+              dismiss_note: null,
+            },
+          ],
+        }
+      }
+      return baseHandler(call)
+    }
+
+    const { doc } = await renderPage()
+    const spans = Array.from(doc.querySelectorAll("span"))
+    for (const label of ["Cần xử lý khẩn", "Đối soát Tingee", "2 lần ghi nhận"]) {
+      const badge = spans.find((el) => el.textContent?.trim() === label)
+      expect(badge).toBeDefined()
+      expect(badge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    }
+  })
 })

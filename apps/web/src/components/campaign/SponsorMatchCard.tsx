@@ -603,7 +603,7 @@ export function SponsorMatchCard({
                   <div className="flex min-w-0 items-center gap-3">
                     <SponsorAvatar name={round.sponsor_name} logoUrl={round.sponsor_logo_url} size="sm" />
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
                         {safeWebsite ? (
                           <a
                             href={safeWebsite}
@@ -619,6 +619,7 @@ export function SponsorMatchCard({
                         <Badge
                           data-sponsor-other-badge
                           tone={roundBadgeTone}
+                          wrap
                           className={isRoundExhaustedActive ? "border border-border" : undefined}
                         >
                           {roundBadgeLabel}

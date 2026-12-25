@@ -14,6 +14,55 @@ const LAST_UPDATED_LABEL = "17/12/2026"
 const LAST_UPDATED_ISO = "2026-12-17"
 const TERMS_VERSION = "1.1"
 
+/**
+ * Route-scoped A4 portrait print stylesheet for `/dieu-khoan` (DOS/Give#1337).
+ * Kept strictly static and route-local so `globals.css` stays untouched while
+ * enforcing dark-on-white ink, clean clause pagination, and hidden TOC/nav chrome.
+ */
+const TERMS_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  [data-terms-page-root] {",
+  "    background: #ffffff !important;",
+  "    color: #111827 !important;",
+  "    color-scheme: light;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "  }",
+  "  [data-terms-page-root] .container-page {",
+  "    padding-top: 12px !important;",
+  "    padding-bottom: 12px !important;",
+  "  }",
+  "  [data-terms-page-root] nav {",
+  "    display: none !important;",
+  "  }",
+  "  [data-terms-page-root] article,",
+  "  [data-terms-page-root] article > section,",
+  "  [data-terms-page-root] article ul {",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-terms-page-root] thead {",
+  "    display: table-header-group;",
+  "  }",
+  "  [data-terms-page-root] tfoot {",
+  "    display: table-footer-group;",
+  "  }",
+  "  [data-terms-page-root] h1,",
+  "  [data-terms-page-root] h2,",
+  "  [data-terms-page-root] h3 {",
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  '  [data-terms-page-root] [data-terms-summary="true"],',
+  "  [data-terms-page-root] article li,",
+  "  [data-terms-page-root] tr {",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "}",
+].join("\n")
+
 export const metadata: Metadata = {
   title: PAGE_TITLE,
   description: PAGE_DESCRIPTION,
@@ -102,7 +151,8 @@ export default function TermsPage() {
   }
 
   return (
-    <>
+    <div data-terms-page-root="" className="min-w-0">
+      <style data-terms-page-print-css="">{TERMS_A4_PRINT_CSS}</style>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(webPageJsonLd) }} />
 
       <section className="border-b border-border">
@@ -149,7 +199,7 @@ export default function TermsPage() {
         </div>
       </section>
 
-      <div className="container-page pt-12 lg:pt-16">
+      <div className="container-page pt-12 lg:pt-16 print:hidden" data-terms-toc-wrapper="">
         <nav aria-label="Mục lục điều khoản" className="max-w-[68ch] rounded-md bg-surface p-6">
           <h2 className="text-h3">Mục lục</h2>
           <ol className="mt-3 space-y-1">
@@ -164,7 +214,7 @@ export default function TermsPage() {
         </nav>
       </div>
 
-      <article className="container-page space-y-16 pt-12 pb-16 lg:space-y-24 lg:pt-16 lg:pb-24">
+      <article className="container-page space-y-16 pt-12 pb-16 lg:space-y-24 lg:pt-16 lg:pb-24 print:space-y-6">
         <section id="vai-tro-phap-ly" aria-labelledby="vai-tro-phap-ly-heading" className="max-w-[68ch] scroll-mt-24">
           <h2 id="vai-tro-phap-ly-heading" className="text-h2 text-balance">
             1. Vai trò pháp lý của Give (nền tảng công nghệ không giữ tiền)
@@ -225,7 +275,7 @@ export default function TermsPage() {
                 trái phép.
               </li>
             </ul>
-            <div className="pt-2">
+            <div className="pt-2 print:hidden" data-terms-clause-link="decree-93">
               <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center link">
                 Tham khảo hướng dẫn &amp; công cụ lập Hồ sơ Nghị định 93/2021 →
               </Link>
@@ -270,7 +320,7 @@ export default function TermsPage() {
                 bất thường.
               </li>
             </ul>
-            <div className="pt-2">
+            <div className="pt-2 print:hidden" data-terms-clause-link="transparency">
               <Link href="/minh-bach" className="inline-flex min-h-11 items-center link">
                 Xem chi tiết cơ chế đối soát sao kê minh bạch →
               </Link>
@@ -310,7 +360,7 @@ export default function TermsPage() {
                 cung cấp cho cơ quan chức năng khi có yêu cầu hợp pháp.
               </li>
             </ul>
-            <div className="pt-2">
+            <div className="pt-2 print:hidden" data-terms-clause-link="abuse-report">
               <Link href="/lien-he#bao-cao-vi-pham" className="inline-flex min-h-11 items-center link">
                 Báo cáo dấu hiệu gian lận hoặc vi phạm khẩn cấp →
               </Link>
@@ -359,7 +409,11 @@ export default function TermsPage() {
         </section>
       </article>
 
-      <section aria-labelledby="dieu-khoan-lien-quan-heading" className="border-t border-border bg-surface">
+      <section
+        aria-labelledby="dieu-khoan-lien-quan-heading"
+        data-terms-related-links=""
+        className="border-t border-border bg-surface print:hidden"
+      >
         <div className="container-page py-12 lg:py-16">
           <h2 id="dieu-khoan-lien-quan-heading" className="text-h3 text-balance">
             Tài liệu và trang liên quan
@@ -380,6 +434,6 @@ export default function TermsPage() {
           </div>
         </div>
       </section>
-    </>
+    </div>
   )
 }

@@ -107,12 +107,12 @@ export function CampaignUpdatesModal({ slug, items }: CampaignUpdatesModalProps)
               const bodyId = `update-modal-body-${item.id}`
 
               return (
-                <li key={item.id} className="py-5 first:pt-2 last:pb-2">
-                  <div className="flex flex-wrap items-center gap-2">
+                <li key={item.id} className="min-w-0 py-5 first:pt-2 last:pb-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <span className="text-sm text-muted tabular-nums">{item.publishedAtLabel}</span>
                     {isLatest && <Badge tone="brand">Mới nhất</Badge>}
                     {isBackersOnly && (
-                      <Badge tone="brand" icon={<LockIcon width={16} height={16} />}>
+                      <Badge tone="brand" wrap icon={<LockIcon width={16} height={16} />}>
                         {item.locked ? "Chỉ dành cho người ủng hộ" : "Dành cho người ủng hộ"}
                       </Badge>
                     )}

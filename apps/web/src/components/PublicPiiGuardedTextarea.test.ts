@@ -267,6 +267,32 @@ describe("PublicPiiGuardedTextarea (Give v90C, DOS/Give#1249)", () => {
     }
   })
 
+  it("supports custom warningMessage for non-public surfaces and carries print:hidden on the live region (DOS/Give#1335)", () => {
+    act(() => {
+      root.render(
+        createElement(PublicPiiGuardedTextarea, {
+          id: "internal-reason",
+          warningId: "internal-reason-pii-warning",
+          warningMessage: "Lưu nội bộ, không hiển thị công khai.",
+          name: "reason",
+        })
+      )
+    })
+
+    const liveRegion = container.querySelector<HTMLElement>('[role="status"][aria-live="polite"]')!
+    expect(liveRegion.className).toContain("print:hidden")
+
+    const textarea = container.querySelector<HTMLTextAreaElement>("textarea#internal-reason")!
+    act(() => {
+      setTextareaValue(textarea, "Liên hệ 0912345678")
+    })
+
+    const warning = container.querySelector<HTMLElement>("#internal-reason-pii-warning")!
+    expect(warning).not.toBeNull()
+    expect(warning.textContent).toContain("Lưu nội bộ, không hiển thị công khai.")
+    expect(warning.textContent).not.toContain("muốn công khai")
+  })
+
   it("imports shared PII detection from @/lib/pii-guard without route-layer coupling (DOS/Give#1260)", () => {
     const src = readFileSync(resolve(__dirname, "./PublicPiiGuardedTextarea.tsx"), "utf8")
     expect(src).toContain('from "@/lib/pii-guard"')

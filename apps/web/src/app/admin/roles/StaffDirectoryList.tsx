@@ -35,12 +35,14 @@ export function StaffDirectoryList({ staff, selfUserId }: { staff: readonly Staf
         return (
           <li key={member.user_id} className="flex flex-wrap items-start gap-4 p-4 sm:p-6">
             <div className="min-w-0 flex-1 basis-60 text-sm">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <p className="text-base font-semibold break-words text-fg">
                   {name}
                   {self && <span className="ml-2 font-normal text-muted">(bạn)</span>}
                 </p>
-                <Badge tone={roleBadgeTone(member.role)}>{ROLE_LABELS[member.role] ?? member.role}</Badge>
+                <Badge tone={roleBadgeTone(member.role)} wrap>
+                  {ROLE_LABELS[member.role] ?? member.role}
+                </Badge>
               </div>
               {member.email && member.email !== name && <p className="text-muted">{member.email}</p>}
               <p className="text-muted">

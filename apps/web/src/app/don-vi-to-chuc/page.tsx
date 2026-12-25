@@ -25,6 +25,82 @@ import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-
 
 const PAGE_TITLE = "Gây quỹ 0% phí nền tảng cho Tổ chức & Nhà vận động"
 
+/**
+ * Route-scoped A4 portrait print stylesheet for `/don-vi-to-chuc` (DOS/Give#1337).
+ * Kept strictly static and route-local so `globals.css` stays untouched while
+ * enforcing dark-on-white ink, repeating table headers/footers on the 0% fee
+ * comparison table, hiding interactive goal-preset/form/CTA chrome, and
+ * keeping core commitments, 4-step launch roadmap, toolkit, and FAQs crisp.
+ */
+const ORGANIZERS_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  [data-organizers-page-root] {",
+  "    background: #ffffff !important;",
+  "    color: #111827 !important;",
+  "    color-scheme: light;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "  }",
+  "  [data-organizers-page-root] .container-page {",
+  "    padding-top: 14px !important;",
+  "    padding-bottom: 14px !important;",
+  "  }",
+  "  [data-organizers-page-root] form,",
+  '  [data-organizers-page-root] [data-organizer-fee-comparison] div:has(> [role="group"]),',
+  '  [data-organizers-page-root] [data-organizer-fee-comparison] [role="group"],',
+  "  [data-organizers-page-root] [data-organizer-fee-comparison] [data-fee-launch-bridge],",
+  '  [data-organizers-page-root] [data-slot="accordion-trigger"] svg {',
+  "    display: none !important;",
+  "  }",
+  "  [data-organizers-page-root] [data-organizer-fee-comparison],",
+  '  [data-organizers-page-root] [data-slot="accordion"],',
+  "  [data-organizers-page-root] #cam-ket ul,",
+  "  [data-organizers-page-root] #lo-trinh ol,",
+  "  [data-organizers-page-root] #bo-cong-cu ul {",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-organizers-page-root] #lo-trinh ol > li,",
+  "  [data-organizers-page-root] #bo-cong-cu ul > li {",
+  "    display: block !important;",
+  "    grid-row: auto !important;",
+  "  }",
+  "  [data-organizers-page-root] thead {",
+  "    display: table-header-group;",
+  "  }",
+  "  [data-organizers-page-root] tfoot {",
+  "    display: table-footer-group;",
+  "  }",
+  "  [data-organizers-page-root] table {",
+  "    width: 100% !important;",
+  "    min-width: 0 !important;",
+  "  }",
+  "  [data-organizers-page-root] .overflow-x-auto,",
+  '  [data-organizers-page-root] [data-slot="table-container"],',
+  '  [data-organizers-page-root] [data-slot="accordion-content"],',
+  '  [data-organizers-page-root] [data-slot="accordion-content-grid"],',
+  '  [data-organizers-page-root] [data-slot="accordion-content-grid"] > div {',
+  "    overflow: visible !important;",
+  "  }",
+  "  [data-organizers-page-root] h1,",
+  "  [data-organizers-page-root] h2,",
+  "  [data-organizers-page-root] h3,",
+  '  [data-organizers-page-root] [data-slot="accordion-trigger"] {',
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  "  [data-organizers-page-root] #cam-ket ul > li,",
+  "  [data-organizers-page-root] #lo-trinh ol > li,",
+  "  [data-organizers-page-root] #bo-cong-cu ul > li,",
+  '  [data-organizers-page-root] [data-slot="accordion-item"],',
+  "  [data-organizers-page-root] tr {",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "}",
+].join("\n")
+
 /** Replaces internal bank-network acronym with plain Vietnamese on public copy from shared helpers. */
 function plainBankNetworkCopy(text: string): string {
   return text.replace(/\s+NAPAS\b/gi, " Việt Nam")
@@ -226,7 +302,8 @@ export default function ForOrganizersPage() {
   const faqJsonLd = buildFaqPageJsonLd(organizerFaqs)
 
   return (
-    <>
+    <div data-organizers-page-root="" className="min-w-0">
+      <style data-organizers-page-print-css="">{ORGANIZERS_A4_PRINT_CSS}</style>
       {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
 
       <section className="border-b border-border">
@@ -243,7 +320,10 @@ export default function ForOrganizersPage() {
                 ? `Dành cho quỹ thiện nguyện, câu lạc bộ tình nguyện, tổ chức xã hội và cá nhân vận động cộng đồng. Nhận trọn vẹn 100% số tiền ủng hộ qua VietQR, đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} kèm sao kê 47 ngân hàng Việt Nam và công khai minh bạch chuẩn Nghị định 93/2021.`
                 : "Dành cho quỹ thiện nguyện, câu lạc bộ tình nguyện, tổ chức xã hội và cá nhân vận động cộng đồng. Nhận trọn vẹn 100% số tiền ủng hộ qua VietQR, đối soát sao kê công khai cho toàn bộ 47 ngân hàng Việt Nam và chuẩn Nghị định 93/2021."}
             </p>
-            <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2">
+            <div
+              data-organizers-hero-actions=""
+              className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2 print:hidden"
+            >
               <ButtonLink href="/tao-chien-dich" size="lg" className="max-sm:w-full">
                 Tạo chiến dịch miễn phí
               </ButtonLink>
@@ -287,7 +367,7 @@ export default function ForOrganizersPage() {
           ))}
         </ul>
 
-        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
+        <div data-organizers-pillar-links="" className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 print:hidden">
           <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center link">
             Thử đối soát sao kê PDF/CSV/Excel 47 ngân hàng Việt Nam (100% trên trình duyệt) →
           </Link>
@@ -349,7 +429,10 @@ export default function ForOrganizersPage() {
                 </InfoTip>
               </div>
               <p className="mt-2 max-w-[68ch] text-muted tabular-nums">{step.description}</p>
-              <Link href={step.href} className="mt-4 inline-flex min-h-11 items-center justify-self-start link">
+              <Link
+                href={step.href}
+                className="mt-4 inline-flex min-h-11 items-center justify-self-start link print:hidden"
+              >
                 {step.linkLabel}
               </Link>
             </li>
@@ -464,7 +547,7 @@ export default function ForOrganizersPage() {
       <section
         id="dang-ky"
         aria-labelledby="dang-ky-heading"
-        className="mt-16 scroll-mt-24 border-t border-border bg-surface lg:mt-24"
+        className="mt-16 scroll-mt-24 border-t border-border bg-surface lg:mt-24 print:hidden"
       >
         <div className="container-page py-16 lg:py-24">
           <h2 id="dang-ky-heading" className="text-h2 text-balance">
@@ -480,7 +563,7 @@ export default function ForOrganizersPage() {
           </div>
         </div>
       </section>
-    </>
+    </div>
   )
 }
 
@@ -515,7 +598,7 @@ function ToolkitItem({
         ) : null}
       </div>
       <p className="mt-2 max-w-[68ch] text-muted">{children}</p>
-      <Link href={href} className="mt-2 inline-flex min-h-11 items-center justify-self-start link">
+      <Link href={href} className="mt-2 inline-flex min-h-11 items-center justify-self-start link print:hidden">
         {linkLabel}
       </Link>
     </li>

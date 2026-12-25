@@ -435,6 +435,14 @@ describe("AdminCompliancePage (/admin/compliance, DOS/Give#445)", () => {
     expect(printRange?.getAttribute("class")).toContain("print:block")
     expect(printRange?.textContent).toContain("Trang 1 / 2")
 
+    // Risk-level badge in compliance table wraps inside a min-w-0 container (Give v98E, DOS/Give#1338)
+    const riskBadge = doc.querySelector("tbody tr td:nth-child(2) span")
+    expect(riskBadge?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(riskBadge?.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+    expect(riskBadge?.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+
     // 3. Empty state also wraps in [data-admin-compliance-root] and emits static A4 @page CSS
     state.handler = (call) => {
       if (call.target === "rpc:is_admin") return { data: true }

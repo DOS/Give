@@ -58,16 +58,20 @@ export function OwnTransferSwapCard({ item }: { item: AdminOwnTransferSwapItem }
             swap.campaign_id
           )}
         </h3>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone="neutral" className="tabular-nums">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Badge tone="neutral" wrap className="tabular-nums">
             {COUNT.format(openLegsCount)} khoản · {formatVnd(openExposureVnd)}
           </Badge>
           {sentElsewhereLegsCount > 0 && (
-            <Badge tone="warning" className="tabular-nums">
+            <Badge tone="warning" wrap className="tabular-nums">
               {COUNT.format(sentElsewhereLegsCount)} cảnh báo ngoài TK mới
             </Badge>
           )}
-          {own && <Badge tone="warning">Kiểm tra bốn mắt</Badge>}
+          {own && (
+            <Badge tone="warning" wrap>
+              Kiểm tra bốn mắt
+            </Badge>
+          )}
         </div>
       </div>
 
@@ -104,16 +108,22 @@ function OutLeg({ leg }: { leg: AdminOwnTransferOutLeg }) {
     <li className="space-y-4 pt-6 [&:not(:last-child)]:pb-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <p className="text-sm text-muted">{bookedText(out)} · Tiền ra khỏi tài khoản cũ</p>
             {candidates.length > 0 ? (
-              <Badge tone="brand" className="tabular-nums">
+              <Badge tone="brand" wrap className="tabular-nums">
                 {COUNT.format(candidates.length)} ứng viên
               </Badge>
             ) : (
-              <Badge tone="neutral">Chờ sao kê TK mới</Badge>
+              <Badge tone="neutral" wrap>
+                Chờ sao kê TK mới
+              </Badge>
             )}
-            {isSentElsewhere && <Badge tone="warning">Ngoài TK mới</Badge>}
+            {isSentElsewhere && (
+              <Badge tone="warning" wrap>
+                Ngoài TK mới
+              </Badge>
+            )}
           </div>
           <p className="break-words text-fg">
             {out.counterparty_name ?? "Không rõ người nhận"}

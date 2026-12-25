@@ -572,7 +572,22 @@ describe("ClosingImpactAssistant (DOS/Give#664)", () => {
     })
 
     expect(assistant.querySelector("[data-impact-ai-results]")).not.toBeNull()
-    expect(assistant.querySelector("[data-impact-ai-provider]")?.textContent).toBe("Trợ lý AI Give")
+    const providerBadge = assistant.querySelector("[data-impact-ai-provider]")!
+    expect(providerBadge.textContent).toBe("Trợ lý AI Give")
+    expect(providerBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(providerBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    const tierBadge = assistant.querySelector("[data-impact-tier]")!
+    expect(tierBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(tierBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    const recBadge = assistant.querySelector("[data-impact-reconciliation-status]")!
+    expect(recBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(recBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
     expect(assistant.textContent).not.toMatch(/DOSafe|DOS\s*Claw|\bNAPAS\b/i)
 
     // Never auto-overwrites user inputs before explicit Apply click
