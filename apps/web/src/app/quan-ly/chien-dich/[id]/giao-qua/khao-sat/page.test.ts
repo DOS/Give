@@ -532,4 +532,160 @@ describe("SurveyBuilderForm Decree 13 PII guard (Give v92D, DOS/Give#1274)", () 
     })
     expect(action).toHaveBeenCalledTimes(1)
   })
+
+  it("guards question help_text, placeholder, and choice options with Decree 13 warnings, aggregated option aria-describedby, zero false positives on VND, and unblocked submit (Give v93E, DOS/Give#1286)", async () => {
+    const action = vi.fn(async (_prev, formData: FormData) => {
+      const questions = JSON.parse(String(formData.get("questions"))) as SurveyQuestion[]
+      expect(questions[0]?.help_text).toBe("Gọi 0912345678 nếu cần đổi địa chỉ")
+      expect(questions[0]?.placeholder).toBe("Email: backer@example.vn")
+      expect(questions[1]?.options).toEqual([
+        "Nhận trực tiếp - 0987654321",
+        "Chuyển khoản STK 19034567890123",
+        "Giao tiêu chuẩn",
+      ])
+      return { ok: true as const, message: "Đã lưu bản nháp" }
+    })
+
+    act(() => {
+      root.render(
+        createElement(SurveyBuilderForm, {
+          formKey: "v93e-secondary",
+          action,
+          initialTitle: "Khảo sát giao quà",
+          initialIntro: "",
+          initialQuestions: [
+            {
+              id: "note",
+              label: "Ghi chú nhận quà",
+              type: "text",
+              required: false,
+              help_text: "Áp dụng cho gói ủng hộ 50.000.000 ₫ và 150000000 đ",
+              placeholder: "Ví dụ: Giao giờ hành chính (200.000 ₫)",
+            },
+            {
+              id: "tier_opt",
+              label: "Chọn phiên bản quà",
+              type: "choice",
+              required: true,
+              options: ["Gói 50.000.000 ₫", "Gói 150000000 đ", "Giao tiêu chuẩn"],
+              help_text: "Chọn 1 phương án phù hợp",
+            },
+          ],
+          isPublished: false,
+          canPublish: true,
+          answeredIds: [],
+          chosenOptions: {},
+        })
+      )
+    })
+
+    const helpEl = container.querySelector<HTMLInputElement>("#q-help-note-0")!
+    const placeholderEl = container.querySelector<HTMLInputElement>("#q-placeholder-note-0")!
+    const opt1El = container.querySelector<HTMLInputElement>('input[aria-label="Phương án 1 của câu hỏi 2"]')!
+    const opt2El = container.querySelector<HTMLInputElement>('input[aria-label="Phương án 2 của câu hỏi 2"]')!
+    const opt3El = container.querySelector<HTMLInputElement>('input[aria-label="Phương án 3 của câu hỏi 2"]')!
+
+    // Clean text + VND amounts produce 0 warnings and null aria-describedby, while live regions stay mounted.
+    expect(container.querySelectorAll('[data-public-pii-warning="true"]')).toHaveLength(0)
+    expect(helpEl.getAttribute("aria-describedby")).toBeNull()
+    expect(placeholderEl.getAttribute("aria-describedby")).toBeNull()
+    expect(opt1El.getAttribute("aria-describedby")).toBeNull()
+    expect(opt2El.getAttribute("aria-describedby")).toBeNull()
+    expect(opt3El.getAttribute("aria-describedby")).toBeNull()
+    expect(helpEl.nextElementSibling?.getAttribute("role")).toBe("status")
+    expect(helpEl.nextElementSibling?.getAttribute("aria-live")).toBe("polite")
+    expect(placeholderEl.nextElementSibling?.getAttribute("role")).toBe("status")
+    expect(placeholderEl.nextElementSibling?.getAttribute("aria-live")).toBe("polite")
+
+    const cases: Array<{ sample: string; expectedLabel: string }> = [
+      { sample: "Liên hệ SĐT 0912345678 khi cần hỗ trợ", expectedLabel: "Số điện thoại" },
+      { sample: "Đối chiếu CCCD 001203045678 của trưởng nhóm", expectedLabel: "Số CCCD / CMND" },
+      { sample: "Chuyển phí ship vào STK 19034567890123", expectedLabel: "Số tài khoản ngân hàng" },
+      { sample: "Gửi phản hồi qua email creator@example.vn", expectedLabel: "Địa chỉ email" },
+    ]
+
+    for (const { sample, expectedLabel } of cases) {
+      // 1. help_text
+      setInputValue(helpEl, sample)
+      const helpWarn = container.querySelector<HTMLElement>("#q-help-pii-warning-note-0")
+      expect(helpWarn).not.toBeNull()
+      expect(helpWarn?.getAttribute("data-public-pii-warning")).toBe("true")
+      expect(helpWarn?.parentElement?.getAttribute("role")).toBe("status")
+      expect(helpWarn?.parentElement?.getAttribute("aria-live")).toBe("polite")
+      expect(helpWarn?.textContent).toContain(expectedLabel)
+      expect(helpWarn?.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+      expect(helpEl.getAttribute("aria-describedby")).toBe("q-help-pii-warning-note-0")
+      expect(helpEl.getAttribute("aria-invalid")).toBeNull()
+
+      // 2. placeholder
+      setInputValue(placeholderEl, sample)
+      const placeholderWarn = container.querySelector<HTMLElement>("#q-placeholder-pii-warning-note-0")
+      expect(placeholderWarn).not.toBeNull()
+      expect(placeholderWarn?.getAttribute("data-public-pii-warning")).toBe("true")
+      expect(placeholderWarn?.parentElement?.getAttribute("role")).toBe("status")
+      expect(placeholderWarn?.parentElement?.getAttribute("aria-live")).toBe("polite")
+      expect(placeholderWarn?.textContent).toContain(expectedLabel)
+      expect(placeholderWarn?.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+      expect(placeholderEl.getAttribute("aria-describedby")).toBe("q-placeholder-pii-warning-note-0")
+      expect(placeholderEl.getAttribute("aria-invalid")).toBeNull()
+
+      // 3. choice option 1 (options 2 & 3 stay clean)
+      setInputValue(opt1El, sample)
+      const optionsWarn = container.querySelector<HTMLElement>("#q-options-pii-warning-tier_opt-1")
+      expect(optionsWarn).not.toBeNull()
+      expect(optionsWarn?.getAttribute("data-public-pii-warning")).toBe("true")
+      expect(optionsWarn?.parentElement?.getAttribute("role")).toBe("status")
+      expect(optionsWarn?.parentElement?.getAttribute("aria-live")).toBe("polite")
+      expect(optionsWarn?.textContent).toContain(expectedLabel)
+      expect(optionsWarn?.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+      expect(opt1El.getAttribute("aria-describedby")).toBe("q-options-pii-warning-tier_opt-1")
+      expect(opt1El.getAttribute("aria-invalid")).toBeNull()
+      expect(opt2El.getAttribute("aria-describedby")).toBeNull()
+      expect(opt3El.getAttribute("aria-describedby")).toBeNull()
+    }
+
+    // Aggregated multi-option PII: option 1 phone + option 2 bank account; option 3 stays clean.
+    setInputValue(helpEl, "Gọi 0912345678 nếu cần đổi địa chỉ")
+    setInputValue(placeholderEl, "Email: backer@example.vn")
+    setInputValue(opt1El, "Nhận trực tiếp - 0987654321")
+    setInputValue(opt2El, "Chuyển khoản STK 19034567890123")
+    const aggregatedWarn = container.querySelector<HTMLElement>("#q-options-pii-warning-tier_opt-1")
+    expect(aggregatedWarn?.textContent).toContain("Số điện thoại")
+    expect(aggregatedWarn?.textContent).toContain("Số tài khoản ngân hàng")
+    expect(opt1El.getAttribute("aria-describedby")).toBe("q-options-pii-warning-tier_opt-1")
+    expect(opt2El.getAttribute("aria-describedby")).toBe("q-options-pii-warning-tier_opt-1")
+    expect(opt3El.getAttribute("aria-describedby")).toBeNull()
+    expect(container.querySelectorAll('[data-public-pii-warning="true"]')).toHaveLength(3)
+
+    // Semantic tokens only (zero raw Tailwind palette classes).
+    expect(container.innerHTML).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|amber|yellow|orange|red|emerald|green)-/
+    )
+
+    // Never blocks save/publish when secondary fields carry PII warnings.
+    const form = container.querySelector<HTMLFormElement>("form")!
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    expect(action).toHaveBeenCalledTimes(1)
+
+    // Partial option clear detaches aria-describedby from option 1 while retaining option 2's warning.
+    setInputValue(opt1El, "Nhận tại quầy")
+    expect(opt1El.getAttribute("aria-describedby")).toBeNull()
+    expect(opt2El.getAttribute("aria-describedby")).toBe("q-options-pii-warning-tier_opt-1")
+    const remainingWarn = container.querySelector<HTMLElement>("#q-options-pii-warning-tier_opt-1")
+    expect(remainingWarn?.textContent).not.toContain("Số điện thoại")
+    expect(remainingWarn?.textContent).toContain("Số tài khoản ngân hàng")
+
+    // Clearing all secondary fields removes all warnings and restores aria-describedby cleanly.
+    setInputValue(helpEl, "Áo form rộng, nên chọn nhỏ hơn 1 cỡ")
+    setInputValue(placeholderEl, "Ví dụ: Nguyễn Minh")
+    setInputValue(opt2El, "Giao nhanh")
+    expect(container.querySelectorAll('[data-public-pii-warning="true"]')).toHaveLength(0)
+    expect(helpEl.getAttribute("aria-describedby")).toBeNull()
+    expect(placeholderEl.getAttribute("aria-describedby")).toBeNull()
+    expect(opt1El.getAttribute("aria-describedby")).toBeNull()
+    expect(opt2El.getAttribute("aria-describedby")).toBeNull()
+    expect(opt3El.getAttribute("aria-describedby")).toBeNull()
+  })
 })

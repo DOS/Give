@@ -354,7 +354,7 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
             <div className="min-w-0">
               <dt className="text-sm text-muted">Mã ủng hộ</dt>
               <dd className="mt-1 flex min-w-0 flex-wrap items-center gap-2">
-                <RefCode size="lg">{donation.reference_code}</RefCode>
+                <RefCode size="lg">{trimmedReferenceCode || donation.reference_code}</RefCode>
                 {trimmedReferenceCode && (
                   <CopyButton
                     value={trimmedReferenceCode}

@@ -9,7 +9,7 @@ import { buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { InfoTip } from "@/components/ui/InfoTip"
 import type { ActionResult } from "@/lib/errors"
-import { detectTextPiiKinds, formatPiiKindLabels } from "@/lib/pii-guard"
+import { detectTextPiiKinds, formatPiiKindLabels, type PiiKind } from "@/lib/pii-guard"
 import {
   generateQuestionId,
   SURVEY_HELP_TEXT_MAX,
@@ -198,6 +198,44 @@ function serializeQuestions(items: readonly EditableQuestion[]): SurveyQuestion[
   })
 }
 
+function SurveyPiiWarning({
+  id,
+  kinds,
+  subjectLabel,
+}: {
+  id: string
+  kinds: readonly PiiKind[]
+  subjectLabel: string
+}) {
+  return (
+    <div role="status" aria-live="polite" className="empty:mt-0">
+      {kinds.length > 0 && (
+        <Callout
+          id={id}
+          tone="warning"
+          title={`Lưu ý bảo vệ dữ liệu cá nhân: ${formatPiiKindLabels(kinds)}`}
+          data-public-pii-warning="true"
+          className="mt-2 text-sm"
+        >
+          <p className="max-w-[68ch]">
+            {subjectLabel} sẽ hiển thị tới toàn bộ người ủng hộ. Để bảo vệ quyền riêng tư theo Nghị định 13/2023/NĐ-CP,
+            hãy xóa SĐT, số tài khoản, CCCD/CMND hoặc email cá nhân trước khi gửi. Bạn vẫn có thể lưu hoặc phát hành nếu
+            chắc chắn muốn hiển thị.
+          </p>
+        </Callout>
+      )}
+    </div>
+  )
+}
+
+interface QuestionPiiState {
+  label: PiiKind[]
+  helpText: PiiKind[]
+  placeholder: PiiKind[]
+  options: PiiKind[]
+  flaggedOptionKeys: Set<string>
+}
+
 export function SurveyBuilderForm({
   formKey,
   action,
@@ -266,10 +304,32 @@ function SurveyBuilderFields({
   const serializedJson = useMemo(() => JSON.stringify(serializeQuestions(questions)), [questions])
   const titlePiiKinds = useMemo(() => detectTextPiiKinds(title), [title])
   const hasTitlePii = titlePiiKinds.length > 0
-  const questionLabelPiiByKey = useMemo(
-    () => new Map(questions.map((q) => [q.key, detectTextPiiKinds(q.label)] as const)),
-    [questions]
-  )
+  const questionPiiByKey = useMemo(() => {
+    const map = new Map<string, QuestionPiiState>()
+    for (const q of questions) {
+      const optionKindsSet = new Set<PiiKind>()
+      const flaggedOptionKeys = new Set<string>()
+      if (q.type === "choice") {
+        for (const opt of q.options) {
+          const detected = detectTextPiiKinds(opt.value)
+          if (detected.length > 0) {
+            flaggedOptionKeys.add(opt.key)
+            for (const kind of detected) {
+              optionKindsSet.add(kind)
+            }
+          }
+        }
+      }
+      map.set(q.key, {
+        label: detectTextPiiKinds(q.label),
+        helpText: detectTextPiiKinds(q.help_text),
+        placeholder: q.type !== "choice" ? detectTextPiiKinds(q.placeholder) : [],
+        options: Array.from(optionKindsSet),
+        flaggedOptionKeys,
+      })
+    }
+    return map
+  }, [questions])
   const canReplaceSingleBlank =
     questions.length === 1 && !answeredSet.has(questions[0].id) && isUntouchedBlankQuestion(questions[0])
   const atMaxQuestions = questions.length >= SURVEY_MAX_QUESTIONS
@@ -402,23 +462,7 @@ function SurveyBuilderFields({
             placeholder="Ví dụ: Khảo sát kích cỡ áo và thông tin khắc tên"
             className="field"
           />
-          <div role="status" aria-live="polite" className="empty:mt-0">
-            {hasTitlePii && (
-              <Callout
-                id={SURVEY_TITLE_PII_WARNING_ID}
-                tone="warning"
-                title={`Lưu ý bảo vệ dữ liệu cá nhân: ${formatPiiKindLabels(titlePiiKinds)}`}
-                data-public-pii-warning="true"
-                className="mt-2 text-sm"
-              >
-                <p className="max-w-[68ch]">
-                  Tiêu đề khảo sát sẽ hiển thị tới toàn bộ người ủng hộ. Để bảo vệ quyền riêng tư theo Nghị định
-                  13/2023/NĐ-CP, hãy xóa SĐT, số tài khoản, CCCD/CMND hoặc email cá nhân trước khi gửi. Bạn vẫn có thể
-                  lưu hoặc phát hành nếu chắc chắn muốn hiển thị.
-                </p>
-              </Callout>
-            )}
-          </div>
+          <SurveyPiiWarning id={SURVEY_TITLE_PII_WARNING_ID} kinds={titlePiiKinds} subjectLabel="Tiêu đề khảo sát" />
         </div>
         <div>
           <label htmlFor="survey_intro" className="label">
@@ -502,9 +546,19 @@ function SurveyBuilderFields({
         <ol className="space-y-4">
           {questions.map((q, index) => {
             const isLocked = answeredSet.has(q.id)
-            const labelPiiKinds = questionLabelPiiByKey.get(q.key) ?? []
+            const qPii = questionPiiByKey.get(q.key)
+            const labelPiiKinds = qPii?.label ?? []
+            const helpPiiKinds = qPii?.helpText ?? []
+            const placeholderPiiKinds = qPii?.placeholder ?? []
+            const optionsPiiKinds = qPii?.options ?? []
+            const flaggedOptionKeys = qPii?.flaggedOptionKeys
             const hasLabelPii = labelPiiKinds.length > 0
+            const hasHelpPii = helpPiiKinds.length > 0
+            const hasPlaceholderPii = placeholderPiiKinds.length > 0
             const labelWarningId = `q-label-pii-warning-${q.key}`
+            const optionsWarningId = `q-options-pii-warning-${q.key}`
+            const helpWarningId = `q-help-pii-warning-${q.key}`
+            const placeholderWarningId = `q-placeholder-pii-warning-${q.key}`
             return (
               <li key={q.key} className="space-y-4 card p-4 sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -567,23 +621,7 @@ function SurveyBuilderFields({
                       placeholder="Ví dụ: Bạn chọn kích cỡ áo nào?"
                       className="field"
                     />
-                    <div role="status" aria-live="polite" className="empty:mt-0">
-                      {hasLabelPii && (
-                        <Callout
-                          id={labelWarningId}
-                          tone="warning"
-                          title={`Lưu ý bảo vệ dữ liệu cá nhân: ${formatPiiKindLabels(labelPiiKinds)}`}
-                          data-public-pii-warning="true"
-                          className="mt-2 text-sm"
-                        >
-                          <p className="max-w-[68ch]">
-                            Nội dung câu hỏi sẽ hiển thị tới toàn bộ người ủng hộ. Để bảo vệ quyền riêng tư theo Nghị
-                            định 13/2023/NĐ-CP, hãy xóa SĐT, số tài khoản, CCCD/CMND hoặc email cá nhân trước khi gửi.
-                            Bạn vẫn có thể lưu hoặc phát hành nếu chắc chắn muốn hiển thị.
-                          </p>
-                        </Callout>
-                      )}
-                    </div>
+                    <SurveyPiiWarning id={labelWarningId} kinds={labelPiiKinds} subjectLabel="Nội dung câu hỏi" />
                   </div>
                   <div className="min-w-0">
                     <label htmlFor={`q-type-${q.key}`} className="label">
@@ -612,7 +650,7 @@ function SurveyBuilderFields({
                 </div>
 
                 {q.type === "choice" && (
-                  <div className="space-y-2 rounded-md bg-surface p-3 sm:p-4">
+                  <div className="min-w-0 space-y-2 rounded-md bg-surface p-3 sm:p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-sm font-medium text-fg">
                         Các phương án lựa chọn ({q.options.length}/{SURVEY_OPTION_MAX})
@@ -626,41 +664,52 @@ function SurveyBuilderFields({
                         Thêm phương án
                       </button>
                     </div>
-                    <div className="space-y-2">
-                      {q.options.map((opt, optIdx) => (
-                        <div key={opt.key} className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            required
-                            maxLength={SURVEY_OPTION_LEN_MAX}
-                            value={opt.value}
-                            readOnly={opt.locked}
-                            onChange={(e) => updateOption(index, optIdx, e.target.value)}
-                            aria-label={`Phương án ${optIdx + 1} của câu hỏi ${index + 1}`}
-                            placeholder={`Phương án ${optIdx + 1}`}
-                            className="field flex-1"
-                          />
-                          {opt.locked ? (
-                            <Badge tone="info">Đã có người chọn</Badge>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => removeOption(index, optIdx)}
-                              disabled={q.options.length <= SURVEY_OPTION_MIN}
-                              className={buttonClass({ variant: "secondary", size: "sm" })}
-                              aria-label={`Xóa phương án ${optIdx + 1}`}
-                            >
-                              Xóa
-                            </button>
-                          )}
-                        </div>
-                      ))}
+                    <div className="min-w-0">
+                      <div className="space-y-2">
+                        {q.options.map((opt, optIdx) => {
+                          const hasOptionPii = flaggedOptionKeys?.has(opt.key) ?? false
+                          return (
+                            <div key={opt.key} className="flex min-w-0 items-center gap-2">
+                              <input
+                                type="text"
+                                required
+                                maxLength={SURVEY_OPTION_LEN_MAX}
+                                value={opt.value}
+                                readOnly={opt.locked}
+                                onChange={(e) => updateOption(index, optIdx, e.target.value)}
+                                aria-label={`Phương án ${optIdx + 1} của câu hỏi ${index + 1}`}
+                                aria-describedby={hasOptionPii ? optionsWarningId : undefined}
+                                placeholder={`Phương án ${optIdx + 1}`}
+                                className="field min-w-0 flex-1"
+                              />
+                              {opt.locked ? (
+                                <Badge tone="info">Đã có người chọn</Badge>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => removeOption(index, optIdx)}
+                                  disabled={q.options.length <= SURVEY_OPTION_MIN}
+                                  className={buttonClass({ variant: "secondary", size: "sm" })}
+                                  aria-label={`Xóa phương án ${optIdx + 1}`}
+                                >
+                                  Xóa
+                                </button>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                      <SurveyPiiWarning
+                        id={optionsWarningId}
+                        kinds={optionsPiiKinds}
+                        subjectLabel="Các phương án lựa chọn"
+                      />
                     </div>
                   </div>
                 )}
 
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
+                  <div className="min-w-0">
                     <label htmlFor={`q-help-${q.key}`} className="label">
                       Ghi chú hướng dẫn (không bắt buộc)
                     </label>
@@ -670,12 +719,14 @@ function SurveyBuilderFields({
                       maxLength={SURVEY_HELP_TEXT_MAX}
                       value={q.help_text}
                       onChange={(e) => updateQuestion(index, { help_text: e.target.value })}
+                      aria-describedby={hasHelpPii ? helpWarningId : undefined}
                       placeholder="Ví dụ: Áo form rộng, nên chọn nhỏ hơn 1 cỡ nếu thích vừa vặn"
                       className="field"
                     />
+                    <SurveyPiiWarning id={helpWarningId} kinds={helpPiiKinds} subjectLabel="Ghi chú hướng dẫn" />
                   </div>
                   {q.type !== "choice" && (
-                    <div>
+                    <div className="min-w-0">
                       <label htmlFor={`q-placeholder-${q.key}`} className="label">
                         Gợi ý nhập (không bắt buộc)
                       </label>
@@ -685,8 +736,14 @@ function SurveyBuilderFields({
                         maxLength={SURVEY_PLACEHOLDER_MAX}
                         value={q.placeholder}
                         onChange={(e) => updateQuestion(index, { placeholder: e.target.value })}
+                        aria-describedby={hasPlaceholderPii ? placeholderWarningId : undefined}
                         placeholder="Ví dụ: Nguyễn Minh"
                         className="field"
+                      />
+                      <SurveyPiiWarning
+                        id={placeholderWarningId}
+                        kinds={placeholderPiiKinds}
+                        subjectLabel="Gợi ý nhập"
                       />
                     </div>
                   )}
