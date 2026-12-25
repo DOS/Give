@@ -35,8 +35,8 @@ export const badgeVariants = cva("inline-flex items-center gap-1 rounded font-se
     },
   },
   compoundVariants: [
-    { wrap: true, size: "sm", class: "min-h-6 py-0.5" },
-    { wrap: true, size: "md", class: "min-h-7 py-1" },
+    { wrap: true, size: "sm", class: "min-h-6" },
+    { wrap: true, size: "md", class: "min-h-7 py-0.75" },
   ],
   defaultVariants: {
     tone: "neutral",

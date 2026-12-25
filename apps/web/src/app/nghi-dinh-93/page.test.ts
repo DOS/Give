@@ -40,6 +40,8 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
       expect(badgesWith(articleRef).length).toBeGreaterThanOrEqual(2)
     }
 
+    expect(badgesWith("Nghị định 93/2021/NĐ-CP · 100% trên trình duyệt")).toHaveLength(1)
+
     const badges = [
       ...DECREE_93_CRITERIA.flatMap(({ articleRef }) => badgesWith(articleRef)),
       ...badgesWith("Nghị định 93/2021/NĐ-CP · 100% trên trình duyệt"),

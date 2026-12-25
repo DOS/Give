@@ -443,7 +443,7 @@ export function Decree93ChecklistClient() {
           <div className="min-w-0 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-h3 text-fg">Kết quả tự rà soát hiện tại</h3>
-              <Badge tone={evaluation.badgeTone} data-compliance-tier={evaluation.tier}>
+              <Badge tone={evaluation.badgeTone} wrap data-compliance-tier={evaluation.tier}>
                 {evaluation.tierLabel}
               </Badge>
             </div>
