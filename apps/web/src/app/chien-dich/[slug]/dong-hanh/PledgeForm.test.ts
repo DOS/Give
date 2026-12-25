@@ -458,6 +458,22 @@ describe("PledgeForm (DOS/Give#216)", () => {
       expect(expiredCard.querySelector("span.bg-primary-soft.text-primary")?.textContent).toBe("Mức hiện tại của bạn")
       expect(expiredCard.textContent).toContain("Đã hết hạn ưu đãi")
 
+      // DOS/Give#1348: multi-word tier status badges wrap inside min-w-0 flex containers
+      for (const label of ["Ưu đãi Early Bird", "Mức hiện tại của bạn", "Đã hết hạn ưu đãi"]) {
+        const badge = Array.from(expiredCard.querySelectorAll("span.rounded.font-semibold")).find(
+          (el) => el.textContent?.trim() === label
+        )
+        expect(badge).toBeDefined()
+        const classes = badge!.className.split(/\s+/)
+        expect(classes).toEqual(
+          expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+        )
+        expect(classes).not.toContain("whitespace-nowrap")
+        expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+          expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+        )
+      }
+
       choose(LOW)
       expect(radio(LOW).checked).toBe(true)
       choose(NO_REWARD)

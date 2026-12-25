@@ -70,9 +70,9 @@ export function MoneyFlowDiagram() {
           <li key={step.stepLabel} data-money-flow-step={index + 1} className="relative min-w-0">
             <div className="flex h-full flex-col justify-between card p-6">
               <div>
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
                   <span className={STEP_ICON_CLASS}>{step.icon}</span>
-                  <Badge tone="brand" className="tabular-nums">
+                  <Badge tone="brand" wrap className="tabular-nums">
                     {step.stepLabel}
                   </Badge>
                 </div>

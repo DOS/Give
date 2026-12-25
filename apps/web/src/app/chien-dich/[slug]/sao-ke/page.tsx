@@ -538,7 +538,7 @@ export default async function StatementPage({
       />
       <div
         data-statement-trust-strip
-        className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-2 text-sm text-muted print:hidden"
+        className="mt-4 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2 text-sm text-muted print:hidden"
       >
         {isRealtimeReconciled && <RealtimeReconcileBadge showInfoTip />}
         <span className="inline-flex items-center gap-1.5 text-fg">
@@ -816,12 +816,12 @@ export default async function StatementPage({
                 <Callout
                   tone={gvLookup.match.status === "received" || gvLookup.match.status === "paid" ? "success" : "info"}
                 >
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <span className="font-semibold text-fg">Đã tìm thấy khoản ủng hộ của bạn</span>
                     {gvLookup.match.kind === "pledge" ? (
                       <PledgeStatusBadge status={gvLookup.match.status} />
                     ) : (
-                      <Badge tone={gvLookup.match.status === "received" ? "brand" : "warning"}>
+                      <Badge tone={gvLookup.match.status === "received" ? "brand" : "warning"} wrap>
                         {donationStatusLabel(gvLookup.match.status)}
                       </Badge>
                     )}
@@ -1192,8 +1192,14 @@ function ReturnedNote({ row, pair }: { row: StatementRow; pair: StatementPair | 
   const recorded = row.returned_at ? ` Give ghi nhận ngày ${formatDate(row.returned_at)}.` : ""
   const text = returnedTransferText(row, pair)
   return (
-    <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted tabular-nums">
-      {incoming ? <Badge>Không phải tiền ủng hộ</Badge> : <Badge tone="info">Bị ngân hàng trả lại</Badge>}
+    <p className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted tabular-nums">
+      {incoming ? (
+        <Badge wrap>Không phải tiền ủng hộ</Badge>
+      ) : (
+        <Badge tone="info" wrap>
+          Bị ngân hàng trả lại
+        </Badge>
+      )}
       <span>
         {text}
         {recorded}

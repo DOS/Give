@@ -1025,6 +1025,33 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
     expect(openActiveBadge?.getAttribute("class")).toContain("text-primary")
     expect(openActiveRow?.textContent).toContain("8.000.000")
 
+    // DOS/Give#1348: header, organizer verification, and sponsor status badges wrap cleanly inside min-w-0 containers
+    for (const badge of [unreconciledBadge, exhaustedBadge, openActiveBadge]) {
+      const classes = badge?.getAttribute("class")?.split(/\s+/) ?? []
+      expect(classes).toEqual(
+        expect.arrayContaining([
+          "h-auto",
+          "min-h-6",
+          "py-0.5",
+          "leading-snug",
+          "max-w-full",
+          "whitespace-normal",
+          "[print-color-adjust:exact]",
+        ])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+    }
+    const headerBadges = Array.from(doc.querySelectorAll("header.print\\:hidden span.rounded.font-semibold"))
+    expect(headerBadges.length).toBeGreaterThanOrEqual(3)
+    for (const badge of headerBadges) {
+      const classes = badge.getAttribute("class")?.split(/\s+/) ?? []
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+      expect(badge.parentElement?.getAttribute("class")?.split(/\s+/)).toContain("min-w-0")
+    }
+
     // Unreconciled fulfilled row present -> footnote accurately notes awaiting bank-statement reconciliation (DOS/Give#955)
     const openNote = doc.querySelector("[data-dossier-sponsor-open-note]")?.textContent?.trim()
     expect(openNote).toBe(

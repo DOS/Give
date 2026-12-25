@@ -31,7 +31,7 @@ export function PublicEvidenceList({
         const kind = EVIDENCE_KINDS[e.kind] ?? e.kind
         return (
           <li key={e.id} className="w-28 text-sm text-muted">
-            <a href={publicEvidenceUrl(e.storage_path)} target="_blank" rel="noreferrer" className="block">
+            <a href={publicEvidenceUrl(e.storage_path)} target="_blank" rel="noopener noreferrer" className="block">
               <Image
                 src={publicEvidenceUrl(e.storage_path)}
                 alt={`${kind}, tải lên ngày ${formatDate(e.created_at)}`}

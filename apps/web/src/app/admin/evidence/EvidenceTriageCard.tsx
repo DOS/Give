@@ -50,7 +50,7 @@ export function EvidenceTriageCard({ item }: { item: AdminEvidenceItem }) {
         <a
           href={item.previewUrl}
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
           className="shrink-0 self-start rounded"
           aria-label={`${kindLabel}: mở ảnh cỡ đầy đủ trong thẻ mới`}
         >
@@ -92,7 +92,7 @@ export function EvidenceTriageCard({ item }: { item: AdminEvidenceItem }) {
             {item.statementPath && item.campaignTitle && (
               <>
                 {" · "}
-                <Link href={item.statementPath} className="link" target="_blank">
+                <Link href={item.statementPath} className="link" target="_blank" rel="noopener noreferrer">
                   {item.campaignTitle}
                   <span className="sr-only"> (mở thẻ mới)</span>
                 </Link>

@@ -411,4 +411,102 @@ describe("AdminUnmatchedPage: Workbench 2.0 KPIs, currency honesty, filters, pag
     const activeFilters = activeDoc.querySelector("details[data-unmatched-filters]")
     expect(activeFilters?.hasAttribute("open")).toBe(true)
   })
+
+  it("emits static route-scoped A4 @page print CSS, hides interactive chrome, and preserves RBAC, four-eyes & zero raw palette (Give v99E, DOS/Give#1349)", async () => {
+    const RAW_PALETTE_CLASS =
+      /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+    state.handler = handlerWith(
+      (call) => {
+        if (call.target === "bank_transactions") {
+          const isOrphan = call.ops.some(([n, col]) => n === "is" && col === "campaign_id")
+          if (isOrphan) return { data: [unattributedRow(TX_PLAIN, "FT-PLAIN")] }
+          const isNeverExplained = call.ops.some(([n, col]) => n === "is" && col === "inbound_explanations")
+          if (isNeverExplained) {
+            return {
+              data: [
+                attributedRow(TX_ATTR_1, "FT-OWN-MISMATCH", {
+                  account: { owner_user_id: FINANCE_USER },
+                }),
+              ],
+            }
+          }
+        }
+        if (call.target === "campaigns") {
+          return { data: [{ id: REFUSED_CAMPAIGN, slug: "quy-doi-soat", title: "Quỹ Đối Soát", status: "live" }] }
+        }
+        if (call.target === "rpc:managed_campaigns") {
+          return { data: [{ id: REFUSED_CAMPAIGN, organizer_id: "99999999-9999-4999-8999-999999999999" }] }
+        }
+        return undefined
+      },
+      { isAdmin: true }
+    )
+
+    const html = renderToStaticMarkup(await AdminUnmatchedPage())
+    const doc = parseDoc(html)
+
+    const root = doc.querySelector("[data-admin-unmatched-root]")
+    expect(root).not.toBeNull()
+    const styleEl = root?.querySelector("style[data-admin-unmatched-print-css]")
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ""
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-admin-unmatched-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111318 !important;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain(
+      ".container-page:has([data-admin-unmatched-root]) > div:not(:has([data-admin-unmatched-root]))"
+    )
+    expect(css).toContain('[data-admin-unmatched-root] section[aria-label="Bộ lọc đối soát giao dịch chưa khớp"]')
+    expect(css).toContain("[data-admin-unmatched-root] [data-unmatched-filters]")
+    expect(css).toContain('[data-admin-unmatched-root] a[href^="/admin/unmatched"]')
+    expect(css).toContain(
+      '[data-admin-unmatched-root] section[aria-label="Tổng quan đối soát tiền chưa khớp"] dl > div'
+    )
+    expect(css).toContain('[data-admin-unmatched-root] [data-slot="table-container"]')
+    expect(css).toContain("overflow: visible !important;")
+    expect(css).toContain("display: table-header-group;")
+    expect(css).toContain("display: table-footer-group;")
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).not.toMatch(/ul\s*\{[^}]*break-inside:\s*avoid/)
+    expect(css).not.toMatch(/table\s*\{[^}]*break-inside:\s*avoid/)
+
+    // Interactive header links, CSV export, and InfoTip carry print:hidden
+    expect(doc.querySelector('a[href^="/admin/unmatched/export"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector('a[href="/admin/audit"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(
+      doc.querySelector('span[data-slot="infotip"]:has(#admin-unmatched-rules-info)')?.getAttribute("class")
+    ).toContain("print:hidden")
+    expect(doc.querySelector('section[aria-label="Bộ lọc đối soát giao dịch chưa khớp"]')).not.toBeNull()
+    expect(doc.querySelector("details[data-unmatched-filters]")).not.toBeNull()
+    expect(doc.querySelector('section[aria-label="Tổng quan đối soát tiền chưa khớp"]')).not.toBeNull()
+
+    // Owner-mismatch / four-eyes guard stays intact: renders warning callout and omits manual-match select
+    expect(html).toContain("Tài khoản nhận khoản tiền này không thuộc về người tổ chức của chiến dịch")
+    expect(doc.querySelector(`select[id="contribution-${TX_ATTR_1}"]`)).toBeNull()
+
+    // Static CSS is completely invariant to untrusted searchParams input (zero interpolation)
+    const injectedHtml = renderToStaticMarkup(
+      await AdminUnmatchedPage({
+        searchParams: Promise.resolve({
+          status: "orphan",
+          bank: "x } @import url(https://evil.example); <style>",
+        }),
+      })
+    )
+    const injectedDoc = parseDoc(injectedHtml)
+    const injectedCss = injectedDoc.querySelector("style[data-admin-unmatched-print-css]")?.textContent ?? ""
+    expect(injectedCss).toBe(css)
+    expect(injectedCss).not.toContain("evil.example")
+
+    for (const rendered of [html, injectedHtml]) {
+      expect(rendered).not.toMatch(RAW_PALETTE_CLASS)
+    }
+  })
 })

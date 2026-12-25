@@ -134,6 +134,22 @@ describe("BankStatementExportGuide UI (DOS/Give#1192, DOS/Give#1215)", () => {
     for (const button of buttons) {
       expect(button.className).toContain("min-h-11")
     }
+
+    // DOS/Give#1348: summary, format, and linked-account badges wrap inside min-w-0 flex rows
+    for (const label of ["MB Bank +1", "PDF / Excel", "Tài khoản của bạn"]) {
+      const badge = Array.from(container.querySelectorAll("span.rounded.font-semibold:not([aria-hidden])")).find(
+        (el) => el.textContent?.trim() === label
+      )
+      expect(badge).toBeDefined()
+      const classes = badge!.className.split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
   })
 
   it("switches banks in 1 tap and updates the 3-step instructions", () => {

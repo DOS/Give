@@ -52,10 +52,11 @@ export function FeaturedReceipt({ campaign, totals }: { campaign: CardCampaign; 
         ) : (
           <CoverPlaceholder type={campaign.type} />
         )}
-        <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-center gap-2">
+        <div className="pointer-events-none absolute inset-x-3 bottom-3 flex min-w-0 flex-wrap items-center gap-2">
           <TypeBadge type={campaign.type} className="shadow-float" />
           <Badge
             tone="info"
+            wrap
             className="shadow-float"
             icon={<CheckBadgeIcon width={14} height={14} className="shrink-0 text-primary" />}
           >

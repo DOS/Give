@@ -569,4 +569,27 @@ describe("BudgetPlannerClient Decree 13 browser-local PII guard (Give v95D, DOS/
 
     expect(fetchSpy).not.toHaveBeenCalled()
   })
+
+  it("wraps status, share, milestone proof, and Decree 93 citation badges inside min-w-0 containers (DOS/Give#1348)", () => {
+    renderPlanner()
+
+    const statusBadge = container.querySelector("[data-budget-status]")!
+    expect(statusBadge).not.toBeNull()
+    const allBadges = [
+      statusBadge,
+      ...Array.from(container.querySelectorAll("[data-budget-items] span.rounded.font-semibold")),
+      ...Array.from(container.querySelectorAll("[data-budget-milestones] span.rounded.font-semibold")),
+      ...Array.from(container.querySelectorAll("[data-decree93-reminders] span.rounded.font-semibold")),
+    ]
+    expect(allBadges.length).toBeGreaterThanOrEqual(5)
+
+    for (const badge of allBadges) {
+      const classes = badge.className.split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+      expect(badge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    }
+  })
 })

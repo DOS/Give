@@ -204,13 +204,13 @@ export function StatementAiSummaryCard({ request, headingLevel = "h2", className
       data-statement-ai-summary
       className={cn("min-w-0 space-y-4 print:hidden", className)}
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <CardTitle as={headingLevel} id={headingId}>
               Tóm tắt sao kê thông minh
             </CardTitle>
-            <Badge tone="brand" data-ai-summary-privacy-badge>
+            <Badge tone="brand" wrap data-ai-summary-privacy-badge>
               0 byte thông tin cá nhân
             </Badge>
             <InfoTip label="Tìm hiểu cơ chế bảo mật tóm tắt sao kê">{PRIVACY_INFOTIP_VI}</InfoTip>
@@ -254,14 +254,14 @@ export function StatementAiSummaryCard({ request, headingLevel = "h2", className
       ) : null}
 
       {summary ? (
-        <div data-ai-summary-result className="space-y-4 border-t border-border pt-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div data-ai-summary-result className="min-w-0 space-y-4 border-t border-border pt-4">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
             {summary.provider === "dosclaw" ? (
-              <Badge tone="brand" data-ai-summary-provider="dosclaw">
+              <Badge tone="brand" wrap data-ai-summary-provider="dosclaw">
                 Trợ lý AI Give
               </Badge>
             ) : (
-              <Badge tone="info" data-ai-summary-provider="deterministic">
+              <Badge tone="info" wrap data-ai-summary-provider="deterministic">
                 Tóm tắt chuẩn tự động
               </Badge>
             )}

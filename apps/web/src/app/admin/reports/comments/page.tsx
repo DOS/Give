@@ -235,6 +235,7 @@ function CommentReportCard({
           href={`/chien-dich/${encodeURIComponent(report.campaign_slug)}#binh-luan`}
           variant="secondary"
           target="_blank"
+          rel="noopener noreferrer"
         >
           Xem chiến dịch<span className="sr-only">: {report.campaign_title} (mở thẻ mới)</span>
         </ButtonLink>

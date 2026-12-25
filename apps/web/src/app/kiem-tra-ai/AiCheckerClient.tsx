@@ -246,12 +246,14 @@ function ImageForgeryAnalysisPanel({ forgery }: { forgery: ImageForgeryAnalysis 
       data-image-forgery-panel
       data-forgery-verdict={forgery.verdict}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <ShieldIcon width={18} height={18} className="shrink-0 text-primary" />
-          <h3 className="text-base font-semibold text-fg">Phân tích dấu hiệu chỉnh sửa ảnh chứng từ</h3>
+          <h3 className="min-w-0 text-base font-semibold break-words text-fg">
+            Phân tích dấu hiệu chỉnh sửa ảnh chứng từ
+          </h3>
         </div>
-        <Badge tone={verdictMeta.tone} data-forgery-verdict-badge={forgery.verdict}>
+        <Badge tone={verdictMeta.tone} wrap data-forgery-verdict-badge={forgery.verdict}>
           {verdictMeta.labelVi}
         </Badge>
       </div>
@@ -657,12 +659,18 @@ function DosafeVerdictRow({ verdict }: { verdict: DosafeEntityVerdict }) {
   const badgeLabel = formatDosafeVerdictLabelVi(verdict)
   return (
     <li className="min-w-0 rounded bg-raised p-3" data-dosafe-verdict>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="text-sm font-medium text-muted">{formatDosafeEntityTypeVi(verdict.entityType)}</span>
           <span className="text-sm font-semibold text-fg tabular-nums">{verdict.entityIdMasked}</span>
-          <Badge tone={badgeTone}>{badgeLabel}</Badge>
-          {verdict.clusterLinked && <Badge tone="danger">Liên kết cụm cảnh báo</Badge>}
+          <Badge tone={badgeTone} wrap>
+            {badgeLabel}
+          </Badge>
+          {verdict.clusterLinked && (
+            <Badge tone="danger" wrap>
+              Liên kết cụm cảnh báo
+            </Badge>
+          )}
         </div>
         <span className="text-sm font-semibold text-muted tabular-nums">Mức rủi ro: {verdict.riskScore}/100</span>
       </div>
@@ -717,9 +725,11 @@ function ExtractedImageSummaryPanel({
             <ImageIcon width={18} height={18} className="shrink-0 text-primary" />
             <h3 className="text-base font-semibold text-fg">Thông tin đọc được từ ảnh (đã che theo Nghị định 13)</h3>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone="brand">{IMAGE_SCAN_SOURCE_KIND_LABELS_VI[extraction.sourceKind]}</Badge>
-            <Badge tone={extraction.confidence === "low" ? "warning" : "neutral"}>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Badge tone="brand" wrap>
+              {IMAGE_SCAN_SOURCE_KIND_LABELS_VI[extraction.sourceKind]}
+            </Badge>
+            <Badge tone={extraction.confidence === "low" ? "warning" : "neutral"} wrap>
               {IMAGE_SCAN_CONFIDENCE_LABELS_VI[extraction.confidence]}
             </Badge>
           </div>
@@ -1720,10 +1730,10 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
           className="space-y-3 rounded-md bg-surface p-4"
           data-session-comparison-strip
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h2 className="text-sm font-semibold text-fg">So sánh trong phiên này</h2>
-              <Badge tone="neutral" data-session-comparison-count>
+              <Badge tone="neutral" wrap data-session-comparison-count>
                 {sessionHistory.length}/{MAX_SESSION_COMPARISON_ITEMS} lượt gần nhất
               </Badge>
               <span className="text-sm text-muted">Chỉ giữ tạm trên trình duyệt, tự xóa khi tải lại trang.</span>
@@ -1746,12 +1756,14 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
                 className="flex min-w-0 flex-col justify-between gap-2 rounded bg-raised p-3"
                 data-comparison-item={item.verdictTone}
               >
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 items-start justify-between gap-2">
                   <span className="min-w-0 truncate text-sm font-semibold text-fg">{item.labelVi}</span>
                   <span className="shrink-0 text-xs text-muted tabular-nums">{item.checkedAtLabel}</span>
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Badge tone={item.badgeTone}>{item.badgeLabelVi}</Badge>
+                <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                  <Badge tone={item.badgeTone} wrap>
+                    {item.badgeLabelVi}
+                  </Badge>
                   <span className="text-sm font-semibold text-muted tabular-nums">{item.score}/100</span>
                 </div>
               </li>
@@ -1810,16 +1822,17 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
                 </span>
 
                 <div className="min-w-0 flex-1 space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <Badge
                       tone={verdict.badgeTone}
                       size="md"
+                      wrap
                       data-overall-risk-badge={verdict.tone === "neutral" ? "insufficient_data" : report.riskLevel}
                     >
                       {verdict.badgeLabelVi}
                     </Badge>
                     {activeCheckedEcho && (
-                      <span className="text-sm text-muted tabular-nums" data-verdict-echo>
+                      <span className="min-w-0 text-sm break-words text-muted tabular-nums" data-verdict-echo>
                         {activeCheckedEcho}
                       </span>
                     )}
@@ -1884,9 +1897,15 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
             {!isShowingScanResult && state?.campaign && (
               <div className="flex flex-col gap-3 rounded-md bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge tone="brand">Chiến dịch trên Give.vn</Badge>
-                    {state.campaign.organizerVerified && <Badge tone="brand">Tổ chức đã xác minh</Badge>}
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <Badge tone="brand" wrap>
+                      Chiến dịch trên Give.vn
+                    </Badge>
+                    {state.campaign.organizerVerified && (
+                      <Badge tone="brand" wrap>
+                        Tổ chức đã xác minh
+                      </Badge>
+                    )}
                   </div>
                   <p className="text-base font-semibold text-fg">{state.campaign.title}</p>
                   <p className="text-sm text-muted">
@@ -1957,9 +1976,11 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
                 {/* DOSafe Ecosystem Status Strip */}
                 {dosafeCopy && (
                   <div className="min-w-0 space-y-3 rounded-md bg-raised p-4" data-dosafe-status={report.dosafe.status}>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-base font-semibold text-fg">Trạng thái đối chiếu cảnh báo an toàn</h3>
-                      <Badge tone={dosafeCopy.tone}>{dosafeCopy.label}</Badge>
+                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                      <h3 className="min-w-0 text-base font-semibold text-fg">Trạng thái đối chiếu cảnh báo an toàn</h3>
+                      <Badge tone={dosafeCopy.tone} wrap>
+                        {dosafeCopy.label}
+                      </Badge>
                     </div>
                     <p className="max-w-[68ch] text-sm text-muted">{dosafeCopy.description}</p>
 
@@ -1979,9 +2000,13 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
                 {/* AI Synthesis Panel */}
                 {aiCopy && (
                   <div className="min-w-0 space-y-4 rounded-md bg-raised p-4" data-ai-synthesis={report.ai.status}>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-base font-semibold text-fg">Tổng hợp phân tích AI &amp; Nghị định 93/2021</h3>
-                      <Badge tone={aiCopy.tone}>{aiCopy.label}</Badge>
+                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                      <h3 className="min-w-0 text-base font-semibold text-fg">
+                        Tổng hợp phân tích AI &amp; Nghị định 93/2021
+                      </h3>
+                      <Badge tone={aiCopy.tone} wrap>
+                        {aiCopy.label}
+                      </Badge>
                     </div>
 
                     <p className="max-w-[68ch] text-sm text-fg">{report.ai.summaryVi ?? aiCopy.note}</p>
@@ -2029,24 +2054,28 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
                           data-pillar-row={pillarKey}
                           className="min-w-0 space-y-3 rounded-md bg-raised p-4"
                         >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex min-w-0 items-center gap-2">
+                          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                            <div className="flex min-w-0 flex-wrap items-center gap-2">
                               {pillarIcon(pillarKey)}
-                              <span className="text-base font-semibold text-fg">
+                              <span className="min-w-0 text-base font-semibold break-words text-fg">
                                 {CHECKER_PILLAR_TITLES_VI[pillarKey]}
                               </span>
                               {pillar.checked ? (
                                 activeForgery &&
                                 pillarKey === "campaign_content" &&
                                 activeForgery.verdict === "PASS" ? (
-                                  <Badge tone="neutral">Chưa thấy dấu hiệu chỉnh sửa</Badge>
+                                  <Badge tone="neutral" wrap>
+                                    Chưa thấy dấu hiệu chỉnh sửa
+                                  </Badge>
                                 ) : (
-                                  <Badge tone={riskBadgeTone(pillar.level)}>
+                                  <Badge tone={riskBadgeTone(pillar.level)} wrap>
                                     {CHECKER_RISK_BADGE_LABELS_VI[pillar.level]}
                                   </Badge>
                                 )
                               ) : (
-                                <Badge tone="neutral">Chưa có dữ liệu</Badge>
+                                <Badge tone="neutral" wrap>
+                                  Chưa có dữ liệu
+                                </Badge>
                               )}
                             </div>
                             <span className="text-sm font-semibold text-muted tabular-nums">
@@ -2066,9 +2095,13 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
                                 <li key={signal.id} className="flex min-w-0 items-start gap-2.5 text-sm">
                                   {signalSeverityIcon(signal.severity)}
                                   <div className="min-w-0 flex-1 space-y-1">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      <span className="font-semibold text-fg">{signal.titleVi}</span>
-                                      <Badge tone="neutral">{signalSourceLabelVi(signal.source)}</Badge>
+                                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                      <span className="min-w-0 font-semibold break-words text-fg">
+                                        {signal.titleVi}
+                                      </span>
+                                      <Badge tone="neutral" wrap>
+                                        {signalSourceLabelVi(signal.source)}
+                                      </Badge>
                                     </div>
                                     <p className="max-w-[68ch] text-muted">{signal.detailVi}</p>
                                     {signal.evidenceQuote && (

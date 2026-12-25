@@ -762,5 +762,20 @@ describe("CsrImpactCertificatePage money honesty, QR verification & A4 print hyg
     expect(doc.querySelector("[data-csr-interim-notice]")?.textContent).toContain(
       "Chứng nhận tạm tính — chưa có khoản đối ứng nào về tài khoản nhận"
     )
+
+    // DOS/Give#1348: screen header, organizer verification, and sponsor row status badges wrap cleanly inside min-w-0 containers
+    const badges = [
+      ...Array.from(doc.querySelectorAll("header.print\\:hidden span.rounded.font-semibold")),
+      ...Array.from(doc.querySelectorAll("[data-csr-row-badge]")),
+    ]
+    expect(badges.length).toBeGreaterThanOrEqual(3)
+    for (const badge of badges) {
+      const classes = badge.getAttribute("class")?.split(/\s+/) ?? []
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+      expect(badge.parentElement?.getAttribute("class")?.split(/\s+/)).toContain("min-w-0")
+    }
   })
 })

@@ -136,6 +136,26 @@ describe("DonorWishesWall (DOS/Give#320)", () => {
     expect(doc.body.textContent).toContain("do đội kiểm duyệt ẩn")
     // Pagination shows page 1 / 2
     expect(doc.body.textContent).toContain("Trang 1 / 2")
+
+    // DOS/Give#1348: multi-word hidden role badges wrap inside min-w-0 rows while numeric count badges stay crisp
+    const countBadge = doc.querySelector("#wishes-heading span")
+    expect(countBadge?.textContent?.trim()).toBe("25")
+    expect(countBadge?.className.split(/\s+/)).toContain("whitespace-nowrap")
+
+    const hiddenRoleBadges = Array.from(doc.querySelectorAll("span")).filter((el) =>
+      el.textContent?.trim().startsWith("Đã ẩn · ")
+    )
+    expect(hiddenRoleBadges).toHaveLength(2)
+    for (const badge of hiddenRoleBadges) {
+      const classes = badge.className.split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+      expect(badge.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
   })
 
   it("renders calm empty state when there are no wishes yet", () => {

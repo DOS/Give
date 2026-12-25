@@ -92,10 +92,11 @@ afterEach(() => {
 })
 
 describe("StartPage (DOS/Give#208 & #761)", () => {
-  it("exports rich Vietnamese share metadata referencing /tao-chien-dich/opengraph-image while preserving robots index: false (DOS/Give#778, #1144)", () => {
+  it("exports rich Vietnamese share metadata referencing /tao-chien-dich/opengraph-image with explicit canonical URL while preserving robots index: false (DOS/Give#778, #1144, #1347)", () => {
     expect(metadata.title).toBe("Tạo chiến dịch")
     expect(metadata.description).toContain("0% phí nền tảng")
     expect(metadata.description).toContain("Nghị định 93/2021")
+    expect(metadata.alternates).toStrictEqual({ canonical: "/tao-chien-dich" })
     expect(metadata.robots).toStrictEqual({ index: false })
     expect(metadata.openGraph).toStrictEqual({
       type: "website",

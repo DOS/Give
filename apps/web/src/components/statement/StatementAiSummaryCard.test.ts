@@ -108,6 +108,20 @@ describe("StatementAiSummaryCard", () => {
     const providerBadge = container.querySelector('[data-ai-summary-provider="dosclaw"]')
     expect(providerBadge?.textContent).toContain("Trợ lý AI Give")
     expect(providerBadge?.textContent).not.toMatch(/DOS\s*Claw/i)
+
+    // DOS/Give#1348: privacy and provider badges wrap inside min-w-0 flex containers
+    const privacyBadge = container.querySelector("[data-ai-summary-privacy-badge]")
+    for (const badge of [privacyBadge, providerBadge]) {
+      expect(badge).not.toBeNull()
+      const classes = badge!.className.split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
     expect(container.querySelector("[data-ai-summary-headline]")?.textContent).toContain("85.000.000 ₫")
     expect(container.querySelectorAll("[data-ai-summary-highlights] li")).toHaveLength(2)
     expect(container.querySelector("[data-ai-summary-watchouts]")?.textContent).toContain("2.000.000 ₫")

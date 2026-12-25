@@ -56,9 +56,9 @@ export function MilestoneExecutionTracker({
       className="card p-4 sm:p-6"
       data-milestone-roadmap
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <FlagIcon width={20} height={20} className="shrink-0 text-primary" />
             <h2 id="milestone-roadmap-heading" className="text-h2">
               Lộ trình các mốc mục tiêu
@@ -75,12 +75,12 @@ export function MilestoneExecutionTracker({
         </div>
 
         {money.showMoneyProgress && summary.reachedCount !== null && milestones.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2" data-milestone-summary-badges>
-            <Badge tone={summary.reachedCount === summary.totalCount ? "brand" : "info"} size="md">
+          <div className="flex min-w-0 flex-wrap items-center gap-2" data-milestone-summary-badges>
+            <Badge tone={summary.reachedCount === summary.totalCount ? "brand" : "info"} size="md" wrap>
               Đã đạt {COUNT.format(summary.reachedCount)} / {COUNT.format(summary.totalCount)} mốc
             </Badge>
             {summary.disbursedMilestonesCount !== null && summary.disbursedMilestonesCount > 0 && (
-              <Badge tone="brand" size="md">
+              <Badge tone="brand" size="md" wrap>
                 {COUNT.format(summary.disbursedMilestonesCount)} mốc đã giải ngân
               </Badge>
             )}
@@ -141,10 +141,14 @@ export function MilestoneExecutionTracker({
                   </span>
 
                   <div className="min-w-0 flex-1 space-y-2">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
                       <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <h3 className="text-base font-semibold break-words text-fg">{milestone.title}</h3>
-                        {badge && <Badge tone={badge.tone}>{badge.label}</Badge>}
+                        <h3 className="min-w-0 text-base font-semibold break-words text-fg">{milestone.title}</h3>
+                        {badge && (
+                          <Badge tone={badge.tone} wrap>
+                            {badge.label}
+                          </Badge>
+                        )}
                       </div>
                       <span className="text-sm font-semibold text-fg tabular-nums">
                         {formatMilestoneTarget(milestone.targetAmount, milestone.isVnd, milestone.asset)}

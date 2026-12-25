@@ -21,6 +21,7 @@ const START_OG_IMAGE = "/tao-chien-dich/opengraph-image"
 export const metadata: Metadata = {
   title: "Tạo chiến dịch",
   description: START_DESCRIPTION,
+  alternates: { canonical: "/tao-chien-dich" },
   robots: { index: false },
   openGraph: {
     type: "website",

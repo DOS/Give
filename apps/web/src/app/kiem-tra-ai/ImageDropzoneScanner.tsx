@@ -660,13 +660,15 @@ export function ImageDropzoneScanner({
               <ImageIcon width={24} height={24} />
             </span>
             <div className="min-w-0 space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-base font-semibold text-fg">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <p className="min-w-0 text-base font-semibold text-fg">
                   Dán ảnh (<kbd className="rounded border border-border bg-raised px-1.5 py-0.5 text-sm">Ctrl+V</kbd> /{" "}
                   <kbd className="rounded border border-border bg-raised px-1.5 py-0.5 text-sm">⌘V</kbd>) hoặc kéo thả
                   vào đây
                 </p>
-                <Badge tone="brand">Tự động quét ngay</Badge>
+                <Badge tone="brand" wrap>
+                  Tự động quét ngay
+                </Badge>
               </div>
               <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted" data-decree-13-banner>
                 <LockIcon width={16} height={16} className="shrink-0 text-primary" />
