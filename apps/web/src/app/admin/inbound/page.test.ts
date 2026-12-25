@@ -723,4 +723,59 @@ describe("AdminInboundPage (/admin/inbound, DOS/Give#467)", () => {
       expect(badge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
     }
   })
+
+  it("emits static route-scoped A4 @page print CSS, hides interactive chrome, and preserves admin/finance RBAC & zero raw palette (Give v99E, DOS/Give#1349)", async () => {
+    const RAW_PALETTE_CLASS =
+      /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+    const { html, doc } = await renderPage()
+    expect(state.dbServiceCalls).toBe(0)
+
+    const root = doc.querySelector("[data-admin-inbound-root]")
+    expect(root).not.toBeNull()
+    const styleEl = root?.querySelector("style[data-admin-inbound-print-css]")
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ""
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-admin-inbound-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111318 !important;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain(".container-page:has([data-admin-inbound-root]) > div:not(:has([data-admin-inbound-root]))")
+    expect(css).toContain('[data-admin-inbound-root] section[aria-label="Bộ lọc sự kiện tiền vào"]')
+    expect(css).toContain("[data-admin-inbound-root] [data-inbound-action]")
+    expect(css).toContain("[data-admin-inbound-root] [data-reconcile-alert-action]")
+    expect(css).toContain('[data-admin-inbound-root] [aria-label="Khung thời gian thống kê SLA Tingee"]')
+    expect(css).toContain('[data-admin-inbound-root] section[aria-labelledby="tingee-sla-heading"] button')
+    expect(css).toContain('[data-admin-inbound-root] [data-slot="table-container"]')
+    expect(css).toContain("overflow: visible !important;")
+    expect(css).toContain("display: table-header-group;")
+    expect(css).toContain("display: table-footer-group;")
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).not.toMatch(/ul\s*\{[^}]*break-inside:\s*avoid/)
+    expect(css).not.toMatch(/table\s*\{[^}]*break-inside:\s*avoid/)
+
+    // Interactive header links, CSV export, and InfoTip carry print:hidden
+    expect(doc.querySelector('a[href="/admin/emails"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector('a[href^="/admin/inbound/export"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(
+      doc.querySelector('span[data-slot="infotip"]:has(#admin-inbound-rules-info)')?.getAttribute("class")
+    ).toContain("print:hidden")
+    expect(doc.querySelector('section[aria-label="Bộ lọc sự kiện tiền vào"]')).not.toBeNull()
+    expect(doc.querySelector("[data-inbound-action]")).not.toBeNull()
+
+    // Static CSS is completely invariant to untrusted searchParams input (zero interpolation)
+    const injected = await renderPage({ q: "x } @import url(https://evil.example); <style>" })
+    const injectedCss = injected.doc.querySelector("style[data-admin-inbound-print-css]")?.textContent ?? ""
+    expect(injectedCss).toBe(css)
+    expect(injectedCss).not.toContain("evil.example")
+
+    for (const rendered of [html, injected.html]) {
+      expect(rendered).not.toMatch(RAW_PALETTE_CLASS)
+    }
+  })
 })
