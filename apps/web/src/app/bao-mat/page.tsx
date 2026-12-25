@@ -73,6 +73,8 @@ const PRIVACY_POLICY_A4_PRINT_CSS = [
   "      opacity: 1 !important;",
   "      block-size: auto !important;",
   "      content-visibility: visible !important;",
+  "      overflow: visible !important;",
+  "      contain: none !important;",
   "    }",
   "  }",
   "}",

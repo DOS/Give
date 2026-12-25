@@ -1082,6 +1082,9 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
     expect(css).toContain("break-after: avoid;")
     expect(css).toContain("break-inside: avoid;")
     expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain('[data-sponsors-page-root] [data-slot="accordion"]')
+    expect(css).toContain("grid-row: auto !important;")
+    expect(css).toContain("overflow: visible !important;")
     expect(css).toContain("[data-sponsors-page-root] [data-sponsor-csr-simulator]")
 
     // Interactive hero CTAs, calculator section, governance links, card footers, and inquiry form carry print:hidden
@@ -1099,5 +1102,58 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
     expect(doc.querySelector("section#hoi-dap-tai-tro")?.getAttribute("class") ?? "").not.toContain("print:hidden")
     expect(doc.querySelector("[data-csr-showcase-totals]")?.textContent).toContain("50.000.000 ₫")
     expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
+
+    // Empty showcase branch also emits static A4 CSS and hides empty-state jump links in print
+    state.handler = (call) => {
+      if (call.target === "rpc:discover_campaigns") return { data: [] }
+      return undefined
+    }
+    const emptyRender = await renderSponsorsPage()
+    expect(emptyRender.doc.querySelector("[data-csr-empty-links]")?.getAttribute("class")).toContain("print:hidden")
+    expect(emptyRender.doc.querySelector("style[data-sponsors-page-print-css]")?.textContent ?? "").toContain(
+      "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }"
+    )
+
+    // Open give campaigns fallback branch hides prefill button wrapper, card footers, and explore links in print
+    const openId = "40000000-0000-4000-8000-000000000002"
+    state.handler = (call) => {
+      if (call.target === "rpc:discover_campaigns") {
+        const args = op(call, "args")?.[0] as { p_status?: string } | undefined
+        if (args?.p_status === "all") return { data: [] }
+        if (args?.p_status === "live") return { data: [{ campaign_id: openId, total_count: 1 }] }
+      }
+      if (call.target === "campaigns") {
+        return {
+          data: [
+            {
+              id: openId,
+              slug: "hoc-bong-in-a4",
+              type: "give",
+              title: "Học bổng vùng cao A4",
+              goal_amount: 80_000_000,
+              starts_at: "2026-11-01T00:00:00.000Z",
+              ends_at: "2999-01-01T00:00:00.000Z",
+              status: "live",
+              prelaunch_public: false,
+              display_options: {},
+              cover: null,
+            },
+          ],
+        }
+      }
+      if (call.target === "public_campaigns") return { data: [] }
+      if (call.target === "rpc:public_campaign_organizers") return { data: [] }
+      return undefined
+    }
+    const openRender = await renderSponsorsPage()
+    expect(openRender.doc.querySelector("[data-csr-open-campaign-card] footer")?.getAttribute("class")).toContain(
+      "print:hidden"
+    )
+    expect(openRender.doc.querySelector("[data-csr-open-pilot-cta]")?.parentElement?.getAttribute("class")).toContain(
+      "print:hidden"
+    )
+    expect(openRender.doc.querySelector("[data-csr-open-campaigns-links]")?.getAttribute("class")).toContain(
+      "print:hidden"
+    )
   })
 })

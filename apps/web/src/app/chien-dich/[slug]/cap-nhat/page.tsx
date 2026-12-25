@@ -354,7 +354,7 @@ export default async function CampaignUpdatesHubPage({
         </div>
 
         <div>
-          <p className="hidden text-sm font-medium text-muted sm:block">
+          <p className="hidden text-sm font-medium text-muted sm:block print:block">
             Hành trình, lộ trình mốc &amp; nhật ký cập nhật
           </p>
           <h1 className="text-h1-phone tracking-tight break-words sm:mt-1 sm:text-h1">{model.title}</h1>

@@ -205,6 +205,8 @@ describe("ContactPage (/lien-he, DOS/Give#544, UX Wave 6A DOS/Give#1084)", () =>
     expect(css).toContain("break-after: avoid;")
     expect(css).toContain("break-inside: avoid;")
     expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain('[data-contact-page-root] [data-slot="accordion"]')
+    expect(css).toContain("overflow: visible !important;")
 
     // Interactive CTAs, 3-intent jump nav, channel action links, abuse email button, quick-registration cards, and related links carry print:hidden
     expect(doc.querySelector("[data-contact-hero-actions]")?.getAttribute("class")).toContain("print:hidden")

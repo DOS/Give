@@ -269,6 +269,8 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544, #1095)", () => {
     expect(css).toContain("break-inside: avoid;")
     expect(css).toContain("break-inside: auto !important;")
     expect(css).toContain("@supports selector(::details-content)")
+    expect(css).toContain("overflow: visible !important;")
+    expect(css).toContain("contain: none !important;")
 
     // Interactive TOC, local-tool links, email CTA wrapper, and related-links footer carry print:hidden
     expect(doc.querySelector("[data-privacy-toc-wrapper]")?.getAttribute("class")).toContain("print:hidden")

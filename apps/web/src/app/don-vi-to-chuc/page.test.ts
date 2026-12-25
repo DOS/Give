@@ -447,6 +447,9 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(css).toContain("break-after: avoid;")
     expect(css).toContain("break-inside: avoid;")
     expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("[data-organizers-page-root] [data-organizer-fee-comparison]")
+    expect(css).toContain('[data-organizers-page-root] [data-slot="accordion"]')
+    expect(css).toContain("grid-row: auto !important;")
     expect(css).toContain('[data-organizers-page-root] [data-organizer-fee-comparison] [role="group"]')
 
     // Interactive hero CTAs, pillar links, roadmap step links, toolkit links, and inquiry form carry print:hidden
