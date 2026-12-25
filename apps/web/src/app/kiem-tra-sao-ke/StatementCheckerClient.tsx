@@ -1309,42 +1309,28 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
       {/* Reconciliation KPI Summary Card */}
       <Card data-statement-kpi-card className="print:hidden">
         <CardHeader>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {result.sourceKind === "sample" ? (
-              <Badge
-                tone="warning"
-                data-source-badge="sample"
-                className="h-auto min-h-6 max-w-full py-0.5 whitespace-normal"
-              >
+              <Badge tone="warning" wrap data-source-badge="sample">
                 Dữ liệu mẫu minh họa
               </Badge>
             ) : (
-              <Badge
-                tone="brand"
-                data-source-badge="local_file"
-                icon={<LockIcon width={14} height={14} />}
-                className="h-auto min-h-6 max-w-full py-0.5 whitespace-normal"
-              >
+              <Badge tone="brand" wrap data-source-badge="local_file" icon={<LockIcon width={14} height={14} />}>
                 Tệp từ máy của bạn (chỉ xử lý cục bộ)
               </Badge>
             )}
 
             <Badge
               tone="info"
+              wrap
               data-detected-bank={result.layout.bankId}
               icon={<BankIcon width={14} height={14} />}
-              className="h-auto min-h-6 max-w-full py-0.5 whitespace-normal"
             >
               Nhận diện: {result.layout.bankName}
             </Badge>
 
             {result.pdfMeta && (
-              <Badge
-                tone="info"
-                data-pdf-meta-badge
-                icon={<LedgerIcon width={14} height={14} />}
-                className="h-auto min-h-6 max-w-full py-0.5 whitespace-normal"
-              >
+              <Badge tone="info" wrap data-pdf-meta-badge icon={<LedgerIcon width={14} height={14} />}>
                 <span className="tabular-nums">
                   {result.pdfMeta.processedPages < result.pdfMeta.totalPages
                     ? `PDF · ${result.pdfMeta.processedPages}/${result.pdfMeta.totalPages} trang · xử lý cục bộ`
@@ -1354,20 +1340,16 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
             )}
 
             {detectionMethod === "ai-override" && (
-              <Badge
-                tone="info"
-                data-ai-override-badge
-                icon={<SparkIcon width={14} height={14} />}
-                className="h-auto min-h-6 max-w-full py-0.5 whitespace-normal"
-              >
+              <Badge tone="info" wrap data-ai-override-badge icon={<SparkIcon width={14} height={14} />}>
                 AI hỗ trợ nhận diện cột · Toán học đối soát chạy cục bộ
               </Badge>
             )}
 
             <Badge
               tone={balanceMeta.tone}
+              wrap
               data-balance-status={result.summary.balanceStatus}
-              className="h-auto min-h-6 max-w-full py-0.5 whitespace-normal tabular-nums"
+              className="tabular-nums"
               icon={
                 result.summary.balanceStatus === "continuous" ? (
                   <CheckBadgeIcon width={14} height={14} />

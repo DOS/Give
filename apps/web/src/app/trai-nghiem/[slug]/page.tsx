@@ -184,9 +184,9 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
             <div className="grid-page items-start gap-y-6">
               {/* Row 1 (Main 8 cols): Title, Summary, Organizer */}
               <header className="col-span-full min-w-0 lg:col-span-8">
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <TypeBadge type={overview.type} />
-                  <Badge tone={isGive ? "brand" : "accent"} icon={<CheckBadgeIcon width={14} height={14} />}>
+                  <Badge tone={isGive ? "brand" : "accent"} wrap icon={<CheckBadgeIcon width={14} height={14} />}>
                     {overview.organizerKindLabel}
                   </Badge>
                   <Badge tone="neutral">{overview.periodLabel}</Badge>
@@ -311,7 +311,7 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
             <h2 id="demo-interactive-heading" className="text-h2">
               Minh bạch dự án
             </h2>
-            <div data-demo-realtime-scope className="flex flex-wrap items-center gap-1.5 text-sm text-muted">
+            <div data-demo-realtime-scope className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-muted">
               {realtime.isRealtimeEnabled ? (
                 <>
                   <Badge tone="brand" icon={<ClockIcon width={14} height={14} />}>
@@ -325,7 +325,9 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
                 </>
               ) : (
                 <>
-                  <Badge tone="neutral">Sao kê công khai · Ngân hàng Việt Nam</Badge>
+                  <Badge tone="neutral" wrap>
+                    Sao kê công khai · Ngân hàng Việt Nam
+                  </Badge>
                   <InfoTip label="Giải thích cơ chế công khai sao kê ngân hàng trên Give.vn">
                     Chiến dịch thật đối chiếu sao kê CSV/Excel trực tiếp từ tài khoản ngân hàng của chiến dịch theo mã
                     chuyển khoản GV…, không giữ tiền trung gian.

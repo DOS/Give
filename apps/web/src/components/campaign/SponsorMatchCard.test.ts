@@ -585,4 +585,57 @@ describe("SponsorMatchCard (DOS/Give#490)", () => {
     expect(html).toContain(SPONSOR_ZERO_CUSTODY_DISCLOSURE)
     expect(html).toContain("12.000.000 ₫")
   })
+
+  it("wraps long primary verified and status badges cleanly inside min-w-0 flex containers on narrow phones (DOS/Give#1324)", () => {
+    const verifiedHtml = renderToStaticMarkup(
+      createElement(SponsorMatchCard, {
+        matches: [
+          matchFixture({
+            id: "reconciled-wrap",
+            status: "fulfilled",
+            match_cap_vnd: 50_000_000,
+            verified_amount_vnd: 50_000_000,
+            remaining_cap_vnd: 0,
+            settlement_booked_at: "2026-12-01T08:00:00.000Z",
+          }),
+        ],
+        campaignSlug: SLUG,
+      })
+    )
+    const verifiedDoc = new DOMParser().parseFromString(verifiedHtml, "text/html")
+    const verifiedWrap = verifiedDoc.querySelector("[data-sponsor-verified-badge]")!
+    expect(verifiedWrap).not.toBeNull()
+    expect(verifiedWrap.className.split(/\s+/)).toEqual(expect.arrayContaining(["min-w-0", "max-w-full"]))
+    expect(verifiedWrap.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    const verifiedBadge = verifiedWrap.querySelector("span")!
+    expect(verifiedBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(verifiedBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+
+    const pendingHtml = renderToStaticMarkup(
+      createElement(SponsorMatchCard, {
+        matches: [
+          matchFixture({
+            id: "pending-transfer-wrap",
+            status: "closed_pending_transfer",
+            match_cap_vnd: 50_000_000,
+            matched_commitment_vnd: 50_000_000,
+            remaining_cap_vnd: 0,
+            verified_amount_vnd: null,
+          }),
+        ],
+        campaignSlug: SLUG,
+      })
+    )
+    const pendingDoc = new DOMParser().parseFromString(pendingHtml, "text/html")
+    const statusBadge = pendingDoc.querySelector("[data-sponsor-status-badge]")!
+    expect(statusBadge).not.toBeNull()
+    expect(statusBadge.textContent).toContain("Đã chốt đợt · chờ doanh nghiệp chuyển khoản")
+    expect(statusBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(statusBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(statusBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+  })
 })

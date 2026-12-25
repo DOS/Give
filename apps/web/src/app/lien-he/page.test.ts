@@ -61,9 +61,18 @@ describe("ContactPage (/lien-he, DOS/Give#544, UX Wave 6A DOS/Give#1084)", () =>
     const { doc } = renderContactPage()
     const text = doc.body.textContent ?? ""
 
-    // Hero has 1 primary mailto CTA using GIVE_CONTACT_HREF.
+    // Hero has 1 primary mailto CTA using GIVE_CONTACT_HREF and wraps its eyebrow badge on narrow phones (DOS/Give#1324).
     const hero = doc.querySelector("section")!
     expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
+    const heroBadge = Array.from(hero.querySelectorAll("span")).find((el) =>
+      el.textContent?.includes("Liên hệ chính thức · Give.vn")
+    )
+    expect(heroBadge).toBeDefined()
+    expect(heroBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(heroBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(heroBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
     const primaryEmailCta = hero.querySelector(`.btn-primary[href="${GIVE_CONTACT_HREF}"]`)
     expect(primaryEmailCta?.textContent).toContain(GIVE_CONTACT_EMAIL)
 

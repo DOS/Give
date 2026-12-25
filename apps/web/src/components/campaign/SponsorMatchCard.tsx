@@ -344,10 +344,10 @@ function PrimarySponsorMatchBody({
         <div className="flex min-w-0 items-start gap-3">
           <SponsorAvatar name={match.sponsor_name} logoUrl={match.sponsor_logo_url} size="md" />
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               {isReconciledFulfilled ? (
-                <span data-sponsor-verified-badge>
-                  <Badge tone="brand" icon={<CheckBadgeIcon width={14} height={14} />}>
+                <span data-sponsor-verified-badge className="max-w-full min-w-0">
+                  <Badge tone="brand" wrap icon={<CheckBadgeIcon width={14} height={14} />}>
                     Đã đối soát sao kê ngân hàng
                   </Badge>
                 </span>
@@ -355,6 +355,7 @@ function PrimarySponsorMatchBody({
                 <Badge
                   data-sponsor-status-badge
                   tone={primaryBadgeTone}
+                  wrap
                   icon={isOpenActive ? <SparkIcon width={14} height={14} /> : undefined}
                 >
                   {primaryBadgeLabel}

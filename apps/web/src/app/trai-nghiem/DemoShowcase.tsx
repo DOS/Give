@@ -577,14 +577,16 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
               /* Left column (7/12): Back Creative Project Reward Tiers */
               <Card className="min-w-0 lg:col-span-7" data-demo-tab-overview-rewards>
                 <CardHeader>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <Badge tone="accent" icon={<SparkIcon width={14} height={14} />}>
                       {rewardTiers.length} gói quà tri ân
                     </Badge>
                     <Badge tone="warning" data-demo-sample-badge>
                       {DEMO_SAMPLE_BADGE}
                     </Badge>
-                    <Badge tone="neutral">Chỉ chuyển tiền khi đạt mục tiêu</Badge>
+                    <Badge tone="neutral" wrap>
+                      Chỉ chuyển tiền khi đạt mục tiêu
+                    </Badge>
                   </div>
                   <CardTitle as="h3">Chọn gói đồng hành &amp; quyền lợi tri ân</CardTitle>
                   <CardDescription className="max-w-[68ch]">
@@ -730,13 +732,13 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                           data-demo-sim-result
                           className="space-y-2 rounded-md bg-primary-soft p-4 motion-safe:transition-colors motion-safe:duration-150 motion-reduce:transition-none"
                         >
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
                             {realtimeSummary.isRealtimeEnabled ? (
-                              <Badge tone="brand" icon={<ClockIcon width={14} height={14} />}>
+                              <Badge tone="brand" wrap icon={<ClockIcon width={14} height={14} />}>
                                 Khớp tự động sau {latestSimEntry.reconciledInSeconds} giây (mô phỏng)
                               </Badge>
                             ) : (
-                              <Badge tone="brand" icon={<CheckBadgeIcon width={14} height={14} />}>
+                              <Badge tone="brand" wrap icon={<CheckBadgeIcon width={14} height={14} />}>
                                 Đã đối soát sao kê (mô phỏng)
                               </Badge>
                             )}
@@ -794,8 +796,8 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
               /* Left column (7/12): CSR 1:1 Impact Simulator for Give Charity Campaigns */
               <Card className="min-w-0 lg:col-span-7" data-demo-tab-overview-simulator>
                 <CardHeader>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge tone="brand" icon={<SparkIcon width={14} height={14} />}>
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <Badge tone="brand" wrap icon={<SparkIcon width={14} height={14} />}>
                       Doanh nghiệp tặng thêm 1:1 · Mô phỏng
                     </Badge>
                     <Badge tone="warning" data-demo-sample-badge>
@@ -1075,13 +1077,13 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                             data-demo-sim-result
                             className="space-y-3 rounded-md bg-primary-soft p-4 motion-safe:transition-colors motion-safe:duration-150 motion-reduce:transition-none"
                           >
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex min-w-0 flex-wrap items-center gap-2">
                               {realtimeSummary.isRealtimeEnabled ? (
-                                <Badge tone="brand" icon={<ClockIcon width={14} height={14} />}>
+                                <Badge tone="brand" wrap icon={<ClockIcon width={14} height={14} />}>
                                   Khớp tự động sau {latestSimEntry.reconciledInSeconds} giây (mô phỏng)
                                 </Badge>
                               ) : (
-                                <Badge tone="brand" icon={<CheckBadgeIcon width={14} height={14} />}>
+                                <Badge tone="brand" wrap icon={<CheckBadgeIcon width={14} height={14} />}>
                                   Đã đối soát sao kê (mô phỏng)
                                 </Badge>
                               )}
@@ -1155,8 +1157,8 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
             {/* Right column (5/12): Illustrative Direct-to-Bank VietQR Card */}
             <Card className="min-w-0 lg:col-span-5" data-demo-tab-overview-qr>
               <CardHeader>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone="warning" icon={<QrCodeIcon width={14} height={14} />}>
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <Badge tone="warning" wrap icon={<QrCodeIcon width={14} height={14} />}>
                     Minh họa · Không chuyển tiền
                   </Badge>
                 </div>
@@ -1219,10 +1221,10 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
           <div ref={statementSectionRef} className="scroll-mt-24 space-y-8" data-demo-tab-statement>
             <div className="space-y-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <h3 className="text-h3 text-fg">Lịch sử thu chi ({statementRows.length})</h3>
                   {hasSimulated && (
-                    <Badge tone="warning">
+                    <Badge tone="warning" wrap>
                       {DEMO_SAMPLE_BADGE} · +{simEntries.length} mô phỏng
                     </Badge>
                   )}
@@ -1596,12 +1598,12 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
           <Card data-demo-tab-dossier className="space-y-6">
             <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone={isBack ? "accent" : "brand"} icon={<BankIcon width={14} height={14} />}>
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <Badge tone={isBack ? "accent" : "brand"} wrap icon={<BankIcon width={14} height={14} />}>
                     {dossier.decreeReference}
                   </Badge>
                   {hasSimulated && (
-                    <Badge tone="warning">
+                    <Badge tone="warning" wrap>
                       {DEMO_SAMPLE_BADGE} · +{simEntries.length} mô phỏng
                     </Badge>
                   )}
@@ -1806,8 +1808,10 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                       <path d={demoVerificationQr.path} fill="#111318" />
                     </svg>
                     <figcaption className="min-w-0 flex-1 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge tone="warning">MÃ MINH HỌA — KHÔNG CHUYỂN TIỀN</Badge>
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <Badge tone="warning" wrap>
+                          MÃ MINH HỌA — KHÔNG CHUYỂN TIỀN
+                        </Badge>
                       </div>
                       <p className="text-sm font-semibold text-fg">Mã QR đối chiếu đường dẫn công khai (bản mẫu)</p>
                       <p className="text-sm break-all text-muted" data-demo-dossier-verification-url>
@@ -1859,8 +1863,8 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                 <div data-demo-dossier-ecosystem className={cn("grid gap-4", !isBack && "sm:grid-cols-2")}>
                   {!isBack && (
                     <div data-demo-dossier-csr-cert className="min-w-0 space-y-3 rounded-md bg-surface p-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <Badge tone="brand" icon={<SparkIcon width={14} height={14} />}>
+                      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                        <Badge tone="brand" wrap icon={<SparkIcon width={14} height={14} />}>
                           Chứng nhận A4/PDF · /doi-ung
                         </Badge>
                         <InfoTip label="Giải thích Chứng nhận tác động đối ứng 1:1 độc lập trên Give.vn">
@@ -1893,8 +1897,8 @@ export function DemoShowcase({ dataset, realtimeSummary = SAFE_MODE_TINGEE_SUMMA
                   )}
 
                   <div data-demo-dossier-embed-v2 className="min-w-0 space-y-3 rounded-md bg-surface p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Badge tone="info" icon={<CodeIcon width={14} height={14} />}>
+                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                      <Badge tone="info" wrap icon={<CodeIcon width={14} height={14} />}>
                         Tiện ích nhúng trang web · /embed
                       </Badge>
                       <InfoTip label="Giải thích tiện ích nhúng trang web trên Give.vn">

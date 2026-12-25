@@ -103,13 +103,8 @@ export default function StatementCheckerPage() {
         <style data-decree93-print-css>{DECREE_93_A4_PRINT_CSS}</style>
 
         <div className="min-w-0 print:hidden">
-          <div data-privacy-guarantee className="flex flex-wrap items-center gap-2">
-            <Badge
-              tone="brand"
-              size="md"
-              icon={<LockIcon width={14} height={14} />}
-              className="h-auto min-h-7 max-w-full py-1 whitespace-normal"
-            >
+          <div data-privacy-guarantee className="flex min-w-0 flex-wrap items-center gap-2">
+            <Badge tone="brand" size="md" wrap icon={<LockIcon width={14} height={14} />}>
               47 ngân hàng Việt Nam · 100% trên trình duyệt · NĐ13
             </Badge>
             <InfoTip label="Cam kết bảo mật 0 tải lên máy chủ theo Nghị định 13/2023 và định dạng sao kê hỗ trợ">
