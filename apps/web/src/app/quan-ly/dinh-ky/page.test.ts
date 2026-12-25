@@ -519,6 +519,13 @@ describe("MyMonthlyPlansPage Give v93C — current-month GV CopyButton & A4 @pag
     const trimmedBtn = trimmed.doc.querySelector('[data-current-month-status] button[type="button"]')
     expect(trimmedBtn).not.toBeNull()
     expect(trimmedBtn?.querySelector(".sr-only")?.textContent).toBe(" mã ủng hộ tháng 11/2026 GVTRIM2026")
+    expect(trimmed.doc.querySelector('[data-current-month-status] span[translate="no"]')?.textContent).toBe(
+      "GVTRIM2026"
+    )
+    expect(trimmed.doc.querySelector('[data-upcoming-reminder-item] span[translate="no"]')?.textContent).toBe(
+      "GVTRIM2026"
+    )
+    expect(trimmed.doc.querySelector('[data-plan-history-row] span[translate="no"]')?.textContent).toBe("GVTRIM2026")
     expect(
       trimmed.doc.querySelector('[data-monthly-plan-item] a[href="/donations/GVTRIM2026"]')?.textContent
     ).toContain("Chuyển khoản tháng này")
@@ -526,7 +533,7 @@ describe("MyMonthlyPlansPage Give v93C — current-month GV CopyButton & A4 @pag
       trimmed.doc.querySelector('[data-upcoming-reminder-item] a[href="/donations/GVTRIM2026"]')?.textContent
     ).toContain("Mở mã VietQR")
 
-    // 2. Whitespace-only reference_code omits CopyButton and CTA links cleanly
+    // 2. Whitespace-only reference_code omits RefCode, CopyButton, and CTA links cleanly across all 3 surfaces
     state.handler = (call) => {
       if (call.target === "donation_plans") return { data: [makePlan()] }
       if (call.target === "contributions") {
@@ -548,6 +555,16 @@ describe("MyMonthlyPlansPage Give v93C — current-month GV CopyButton & A4 @pag
     const blankStatus = blank.doc.querySelector("[data-current-month-status]")
     expect(blankStatus).not.toBeNull()
     expect(blankStatus?.querySelector('button[type="button"]')).toBeNull()
+    expect(blankStatus?.querySelector('span[translate="no"]')).toBeNull()
+    expect(blankStatus?.textContent).not.toContain(", mã")
+    const blankScheduleItem = blank.doc.querySelector("[data-upcoming-reminder-item]")
+    expect(blankScheduleItem?.querySelector('span[translate="no"]')).toBeNull()
+    expect(blankScheduleItem?.querySelector('button[type="button"]')).toBeNull()
+    expect(blankScheduleItem?.textContent).not.toContain("Mã kỳ này:")
+    expect(blankScheduleItem?.textContent).not.toContain("Give sẽ tạo mã ủng hộ mới")
+    const blankHistoryRow = blank.doc.querySelector("[data-plan-history-row]")
+    expect(blankHistoryRow?.querySelector('span[translate="no"]')).toBeNull()
+    expect(blankHistoryRow?.querySelector('button[type="button"]')).toBeNull()
     expect(blank.doc.body.textContent).not.toContain("Chuyển khoản tháng này")
     expect(blank.doc.querySelector('[data-upcoming-reminder-item] a[href^="/donations/"]')).toBeNull()
 
@@ -668,5 +685,64 @@ describe("MyMonthlyPlansPage Give v93C — current-month GV CopyButton & A4 @pag
     assertPrintStylesheet(empty.doc)
     expect(empty.doc.body.textContent).toContain("Bạn chưa có kế hoạch ủng hộ hằng tháng nào.")
     expect(empty.doc.querySelector('a[href="/chien-dich"]')?.getAttribute("class")).toContain("print:hidden")
+  })
+
+  it("renders a screen-hidden, print-only omitted-history note as a peer sibling of closed <details> when a plan has >12 history rows (DOS/Give#1297)", async () => {
+    const buildHistory = (count: number) =>
+      Array.from({ length: count }, (_, idx) => {
+        const date = new Date(Date.UTC(2026, 10 - idx, 5, 1, 0, 0))
+        const year = date.getUTCFullYear()
+        const month = String(date.getUTCMonth() + 1).padStart(2, "0")
+        return makeContribution({
+          id: `c-hist-${idx}`,
+          reference_code: `GVHIST${String(idx).padStart(3, "0")}`,
+          status: "received",
+          intended_amount: 200_000,
+          received_amount: 200_000,
+          plan_period: `${year}-${month}-01`,
+          created_at: date.toISOString(),
+        })
+      })
+
+    // 1. 14 rows => 12 inline + 2 inside closed <details class="peer"> + immediate sibling print-only note
+    state.handler = (call) => {
+      if (call.target === "donation_plans") return { data: [makePlan()] }
+      if (call.target === "contributions") return { data: buildHistory(14) }
+      return { data: [] }
+    }
+
+    const withOlder = await render()
+    const planItem = withOlder.doc.querySelector("[data-monthly-plan-item]")!
+    const printNote = planItem.querySelector("p[data-older-history-print-note]")
+    expect(printNote).not.toBeNull()
+    // Must be an immediate sibling AFTER <details class="peer">, NOT inside closed <details>::details-content
+    expect(printNote?.closest("details")).toBeNull()
+    const peerDetails = printNote?.previousElementSibling
+    expect(peerDetails?.tagName).toBe("DETAILS")
+    expect(peerDetails?.hasAttribute("open")).toBe(false)
+    expect(peerDetails?.getAttribute("class")).toContain("peer")
+    expect(peerDetails?.querySelector("summary")?.getAttribute("class")).toContain("print:hidden")
+    expect(peerDetails?.querySelectorAll("[data-plan-history-row]")).toHaveLength(2)
+
+    const noteClasses = printNote?.getAttribute("class") ?? ""
+    expect(noteClasses).toContain("hidden")
+    expect(noteClasses).toContain("text-sm")
+    expect(noteClasses).toContain("text-muted")
+    expect(noteClasses).toContain("tabular-nums")
+    expect(noteClasses).toContain("print:block")
+    expect(noteClasses).toContain("print:peer-open:hidden")
+    expect(printNote?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "Còn 2 kỳ trước đó (mở danh sách trên give.vn/quan-ly/dinh-ky để xem hoặc in đầy đủ)."
+    )
+
+    // 2. <=12 rows => no omitted-history print note rendered
+    state.handler = (call) => {
+      if (call.target === "donation_plans") return { data: [makePlan()] }
+      if (call.target === "contributions") return { data: buildHistory(12) }
+      return { data: [] }
+    }
+
+    const withoutOlder = await render()
+    expect(withoutOlder.doc.querySelector("[data-older-history-print-note]")).toBeNull()
   })
 })

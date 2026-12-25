@@ -412,8 +412,12 @@ describe("SmartReconcileQueue (DOS/Give#688)", () => {
       const rows = section.querySelectorAll<HTMLTableRowElement>("tbody tr[data-queue-tx]")
       expect(rows).toHaveLength(3)
 
-      // Row 1 (padded code): renders min-h-11 print:hidden CopyButton with disambiguated Vietnamese accessible name
+      // Row 1 (padded code): renders trimmed <RefCode> + min-h-11 print:hidden CopyButton with disambiguated Vietnamese accessible name
       const paddedRow = rows[0]
+      const refCodeEl = paddedRow.querySelector<HTMLElement>('span[translate="no"].font-mono.font-semibold')!
+      expect(refCodeEl).not.toBeNull()
+      expect(refCodeEl.textContent).toBe("GV2222221")
+      expect(paddedRow.querySelector<HTMLButtonElement>('button[aria-label="Bỏ qua gợi ý GV2222221"]')).not.toBeNull()
       const copyBtn = Array.from(paddedRow.querySelectorAll("button")).find((b) =>
         normalizedText(b).includes("mã gợi ý GV2222221")
       )!
@@ -428,6 +432,9 @@ describe("SmartReconcileQueue (DOS/Give#688)", () => {
 
       const rowCheckbox = paddedRow.querySelector<HTMLButtonElement>('[data-slot="checkbox"]')!
       expect(rowCheckbox.getAttribute("aria-checked")).toBe("false")
+      expect(rowCheckbox.getAttribute("aria-label")?.replace(/\u00a0/g, " ")).toBe(
+        "Chọn giao dịch 200.000 ₫ khớp với GV2222221"
+      )
 
       await act(async () => {
         copyBtn.click()
@@ -441,6 +448,23 @@ describe("SmartReconcileQueue (DOS/Give#688)", () => {
       expect(normalizedText(container.querySelector('[data-selected-summary="true"]')!)).toContain("Đã chọn 0/20")
       expect(document.body.querySelector('[role="dialog"]')).toBeNull()
       expect(actionSpy).not.toHaveBeenCalled()
+
+      // Confirm modal also renders trimmed <RefCode> when padded row is selected
+      act(() => {
+        rowCheckbox.click()
+      })
+      const openModalBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+        b.textContent?.includes("Xác nhận khớp hàng loạt (1)…")
+      )!
+      act(() => {
+        openModalBtn.click()
+      })
+      const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!
+      expect(dialog.querySelector('span[translate="no"].font-mono.font-semibold')?.textContent).toBe("GV2222221")
+      const cancelBtn = Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Hủy")!
+      act(() => {
+        cancelBtn.click()
+      })
 
       // Rows 2 & 3 (whitespace-only & empty codes): omit CopyButton entirely while preserving row controls
       for (const blankRow of [rows[1], rows[2]]) {

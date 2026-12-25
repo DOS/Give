@@ -12,6 +12,59 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v93 (2026-12-25)
+
+Changes on `dev` since Give v92 (`9de8e9ca`), promoted to Production via
+`PR #1292` (`f8736fd3aa55dbcffc172cf0ecbf8cb2b54f637b`, `dev`
+`4bd863d569b34d287229e450f64bca2be38459bd`, Vercel
+`dpl_Gf27t3JyutwXpFKDjU6X5kiSQ5GE`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v92 `dpl_Bz3pzoe3HYom5w5RZvqTRDMBW6id`
+/ `1d1a8e0e`, `PR #1281`) — pure app-layer & docs release delivering **masked
+bank-account toast privacy (`CopyButton` `toastLabel`) & `/quan-ly/tai-khoan`
+`min-h-11` polish, 1-tap `GV…` `CopyButton` on `SmartReconcileQueue`,
+`/quan-ly/dinh-ky` current-month `GV…` `CopyButton` + route-scoped A4 `@page`
+print parity, refund `GV…` `CopyButton` on `/giai-ngan` + `/quan-ly/ung-ho` A4
+`@page` print CSS, 100% Decree 13 PII guard on Backer Survey secondary fields &
+receipt `<RefCode>` trim parity, plus explicit `15_000` ms CI timeouts across
+5,000-row cap tests**, `0` new database migrations, `0` new required
+environment variables, `$0` Vercel AI Gateway spend:
+
+- Give v93A — Masked bank-account toast privacy (`CopyButton` `toastLabel`),
+  `/quan-ly/tai-khoan` `min-h-11` polish & Give v92 LIVE docs sync (`#1282` /
+  `#1290`, `a1622e38`): adds optional `toastLabel` to `CopyButton` and
+  `buildMaskedBankAccountToastLabel` (`****last4` for `>= 8` chars, bank name
+  only for shorter vanity numbers) so full bank account numbers never enter the
+  global root `<Toaster />` across success or error paths; adds explicit
+  `min-h-11 print:hidden` on bank-account and verification-code copy buttons;
+  and syncs `CHANGELOG.md` and `docs/Platform-Roadmap.md` with Give v92 LIVE.
+- Give v93B — `SmartReconcileQueue` 1-tap `GV…` `CopyButton` & 5,000-row CI
+  timeout hardening (`#1283` / `#1287`, `0b23c41f`): adds screen-only
+  `min-h-11 px-3 text-sm print:hidden` `<CopyButton>` beside `<RefCode>` on
+  `/quan-ly/chien-dich/[id]/chua-khop` (trimmed, blank-guarded, `min-w-0`,
+  disambiguated accessible name) and adds an explicit `15_000` ms Vitest
+  timeout on the 5,000-row cap test.
+- Give v93C — `/quan-ly/dinh-ky` current-month `GV…` `CopyButton`, A4 `@page`
+  print parity & 5,000-row CI timeout fix (`#1284` / `#1291`, `4bd863d5`): adds
+  screen-only `<CopyButton>` in `CurrentMonthStatus`, `print:hidden` on
+  `HistoryRow` & `UpcomingScheduleSection`, route-scoped static A4 portrait
+  `@page` (`14mm 12mm 16mm 12mm`) print CSS inside `[data-monthly-plans-root]`
+  (zero edits to `globals.css`), and an explicit `15_000` ms Vitest timeout on
+  `dinh-ky/page.test.ts`.
+- Give v93D — Refund `GV…` `CopyButton`, `/quan-ly/ung-ho` A4 print CSS &
+  5,000-row test timeouts (`#1285` / `#1289`, `d57ecb24`): adds screen-only
+  `<CopyButton>` beside refund `<RefCode>` in `Explanation` on
+  `/quan-ly/chien-dich/[id]/giai-ngan`, route-scoped static A4 portrait `@page`
+  print CSS inside `[data-backer-pledges-root]` on `/quan-ly/ung-ho` (zero
+  edits to `globals.css`, multi-page split safe), and explicit `15_000` ms
+  timeouts on `giai-ngan/page.test.ts` and `quan-ly/ung-ho/page.test.ts`.
+- Give v93E — 100% Decree 13 PII guard on Backer Survey secondary fields &
+  receipt `<RefCode>` trim parity (`#1286` / `#1288`, `fd173ad0`): extends
+  browser-local non-blocking Decree 13 PII guard (`SurveyPiiWarning` +
+  `detectTextPiiKinds`) in `SurveyBuilderForm.tsx` to cover `help_text`,
+  non-choice `placeholder`, and choice `options`; harmonizes trimmed
+  `<RefCode size="lg">` display parity on `/donations/[code]` and
+  `/quan-ly/ung-ho/[code]`.
+
 ### Give v92 (2026-12-25)
 
 Changes on `dev` since Give v91 (`40facf5e`), promoted to Production via
