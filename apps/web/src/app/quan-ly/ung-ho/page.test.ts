@@ -2,13 +2,27 @@
 import { Writable } from "node:stream"
 
 import { Window } from "happy-dom"
-import { createElement, type ReactNode } from "react"
+import { act, createElement, type ReactNode } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToPipeableStream } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { BACKER_PLEDGES_MAX_ROWS, BACKER_PLEDGES_PAGE_SIZE } from "@/lib/backer-pledges-hub"
+import { clearToasts } from "@/components/ui/Toast"
+import {
+  BACKER_PLEDGES_MAX_ROWS,
+  BACKER_PLEDGES_PAGE_SIZE,
+  buildBackerPledgeItems,
+  paginateBackerPledges,
+  summarizeBackerPledges,
+} from "@/lib/backer-pledges-hub"
 import { formatVnd } from "@/lib/format"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
+
+import { BackerPledgesList } from "./BackerPledgesList"
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
 
 const USER = "11111111-1111-4111-8111-111111111111"
 const CAMP_SUCCEEDED = "22222222-2222-4222-8222-222222222221"
@@ -345,7 +359,7 @@ describe("MyBackerPledgesPage (/quan-ly/ung-ho, DOS/Give#453)", () => {
     expect(doc.querySelector('a[href="/chien-dich/du-an-tam-dung-thu/sao-ke?q=GVSTOP003"]')).toBeNull()
     expect(doc.querySelector('a[href*="/chien-dich/bi-tam-dung/sao-ke"]')).toBeNull()
 
-    // Give v89E: every pledge row renders a min-h-11 1-tap CopyButton beside <RefCode>.
+    // Give v89E + v94C: every pledge row renders a min-h-11 print:hidden 1-tap CopyButton beside <RefCode>.
     const pledgeRows = [...doc.querySelectorAll('ul[aria-label="Danh sách cam kết của tôi"] > li')]
     expect(pledgeRows).toHaveLength(4)
     for (const [index, code] of ["GVPAID001", "GVDUE0002", "GVSTOP003", "GVSUSP004"].entries()) {
@@ -353,6 +367,7 @@ describe("MyBackerPledgesPage (/quan-ly/ung-ho, DOS/Give#453)", () => {
       const copyBtn = [...row.querySelectorAll("button")].find((btn) => btn.textContent?.includes(`mã cam kết ${code}`))
       expect(copyBtn).toBeDefined()
       expect(copyBtn?.getAttribute("class")).toContain("min-h-11")
+      expect(copyBtn?.getAttribute("class")).toContain("print:hidden")
     }
 
     // Give v89E: InfoTip beside summary heading explains the all-or-nothing flow without nesting in <p> or <h2>.
@@ -651,5 +666,95 @@ describe("MyBackerPledgesPage (/quan-ly/ung-ho, DOS/Give#453)", () => {
     const contribCall = state.calls.find((c) => c.target === "contributions")!
     expect(contribCall.ops).toContainEqual(["eq", "contributor_user_id", USER])
     expect(String(op(contribCall, "select")?.[0] ?? "")).not.toContain("shipping_address")
+  })
+
+  it("trims pledge.reference_code in RefCode and CopyButton (value + accessible name), adds print:hidden, and omits blank codes cleanly (DOS/Give#1297)", async () => {
+    const paddedRow = makeDbPledge({
+      id: "p-padded",
+      reference_code: "  GVPAD0001  ",
+      status: "paid",
+      reward_tier_id: null,
+    })
+    const blankRow = makeDbPledge({
+      id: "p-blank",
+      campaign_id: CAMP_STOPPED,
+      reference_code: "   ",
+      status: "pledged",
+      received_amount: 0,
+      reward_tier_id: null,
+      fulfillment_status: null,
+      fulfillment_note: null,
+      fulfillment_updated_at: null,
+    })
+
+    // 1. SSR check via MyBackerPledgesPage
+    state.handler = (call) => {
+      if (call.target === "contributions") return { data: [paddedRow, blankRow] }
+      return { data: [] }
+    }
+    const { doc } = await render()
+    const listRows = [...doc.querySelectorAll('ul[aria-label="Danh sách cam kết của tôi"] > li')]
+    expect(listRows).toHaveLength(2)
+
+    const paddedLi = listRows[0]
+    expect(paddedLi.querySelector('span[translate="no"].font-mono.font-semibold')?.textContent).toBe("GVPAD0001")
+    const paddedCopyBtn = paddedLi.querySelector('button[type="button"]')
+    expect(paddedCopyBtn).not.toBeNull()
+    expect(paddedCopyBtn?.getAttribute("class")).toContain("min-h-11")
+    expect(paddedCopyBtn?.getAttribute("class")).toContain("print:hidden")
+    expect(paddedCopyBtn?.querySelector(".sr-only")?.textContent).toBe(" mã cam kết GVPAD0001")
+
+    const blankLi = listRows[1]
+    expect(blankLi.querySelector('span[translate="no"].font-mono.font-semibold')).toBeNull()
+    expect(blankLi.querySelector('button[type="button"]')).toBeNull()
+    expect(blankLi.textContent).not.toContain("· Tạo lúc")
+    expect(blankLi.textContent).toContain("Tạo lúc")
+
+    // 2. Interactive clipboard copy check via BackerPledgesList verifies CopyButton writes trimmed code
+    vi.useRealTimers()
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+    const writeText = vi.fn(async () => undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    })
+
+    const container = document.createElement("div")
+    document.body.append(container)
+    const root = createRoot(container)
+    const filters = { status: "all" as const, fulfillment: "all" as const, survey: "all" as const, page: 1 }
+    const items = buildBackerPledgeItems({
+      pledges: [paddedRow as never, blankRow as never],
+      tiersById: new Map(),
+      openSurveysByCampaignId: new Map(),
+      respondedContributionIds: new Set(),
+      now: NOW,
+    })
+    const summary = summarizeBackerPledges(items)
+    const pageSlice = paginateBackerPledges(items, 1)
+
+    try {
+      act(() => {
+        root.render(createElement(BackerPledgesList, { summary, filters, pageSlice }))
+      })
+      const btn = container.querySelector<HTMLButtonElement>('ul[aria-label="Danh sách cam kết của tôi"] button')!
+      expect(btn).not.toBeNull()
+      expect(btn.className).toContain("print:hidden")
+      await act(async () => {
+        btn.click()
+      })
+      expect(writeText).toHaveBeenCalledTimes(1)
+      expect(writeText).toHaveBeenCalledWith("GVPAD0001")
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+      clearToasts()
+      if (originalClipboard) {
+        Object.defineProperty(navigator, "clipboard", originalClipboard)
+      } else {
+        Reflect.deleteProperty(navigator, "clipboard")
+      }
+    }
   })
 })

@@ -323,6 +323,7 @@ function BackerPledgeRowCard({ item }: { item: BackerPledgeItem }) {
   const { pledge, tier } = item
   const eta = deliveryMonth(tier?.estimated_delivery)
   const tierDisplay = pledge.reward_tier_id ? tier?.title || "Phần quà của dự án" : "Ủng hộ không nhận quà"
+  const trimmedCode = pledge.reference_code.trim()
 
   return (
     <li className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6 sm:p-6">
@@ -393,15 +394,19 @@ function BackerPledgeRowCard({ item }: { item: BackerPledgeItem }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted tabular-nums">
-          <RefCode>{pledge.reference_code}</RefCode>
-          {pledge.reference_code.trim().length > 0 && (
-            <CopyButton
-              value={pledge.reference_code}
-              name={`mã cam kết ${pledge.reference_code}`}
-              className="min-h-11 px-3 text-sm"
-            />
+          {trimmedCode.length > 0 && (
+            <>
+              <RefCode>{trimmedCode}</RefCode>
+              <CopyButton
+                value={trimmedCode}
+                name={`mã cam kết ${trimmedCode}`}
+                className="min-h-11 px-3 text-sm print:hidden"
+              />
+            </>
           )}
-          <span>· Tạo lúc {formatDateTime(pledge.created_at)}</span>
+          <span>
+            {trimmedCode.length > 0 ? "· " : ""}Tạo lúc {formatDateTime(pledge.created_at)}
+          </span>
           {pledge.status === "paid" && pledge.fulfillment_updated_at && (
             <span>· Cập nhật giao quà {formatDateTime(pledge.fulfillment_updated_at)}</span>
           )}

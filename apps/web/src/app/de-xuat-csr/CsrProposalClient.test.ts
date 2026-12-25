@@ -57,6 +57,18 @@ function setInputValue(input: HTMLInputElement | HTMLTextAreaElement, value: str
 }
 
 describe("CsrProposalClient interactive & privacy flow (/de-xuat-csr, DOS/Give#552)", () => {
+  it("gives the projected total its own full-width row so amounts never break mid-number (DOS/Give#1294)", () => {
+    renderTool()
+
+    const total = container.querySelector("[data-preview-total]")!
+    const tile = total.parentElement!
+    expect(tile.classList.contains("sm:col-span-2")).toBe(true)
+    expect(tile.parentElement!.classList.contains("sm:grid-cols-2")).toBe(true)
+    expect(tile.parentElement!.classList.contains("sm:grid-cols-3")).toBe(false)
+    expect(total.classList.contains("text-h2")).toBe(true)
+    expect(total.classList.contains("sm:text-figure")).toBe(true)
+  })
+
   it("renders default 1:1 Giáo dục preset, switches all 3 CSR presets, and recalculates exact BigInt VND math live", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch")
     const storageSetSpy = vi.spyOn(Storage.prototype, "setItem")

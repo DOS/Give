@@ -101,7 +101,7 @@ export default function Decree93ChecklistPage() {
       <section className="decree93-report-root border-b border-border">
         <div className="container-page py-8 sm:py-12 lg:py-14">
           <div className="min-w-0">
-            <Badge tone="brand" icon={<ShieldIcon width={14} height={14} />}>
+            <Badge tone="brand" icon={<ShieldIcon width={14} height={14} />} wrap>
               Nghị định 93/2021/NĐ-CP · 100% trên trình duyệt
             </Badge>
             <h1 className="mt-3 max-w-[26ch] text-h1-phone tracking-tight text-balance sm:text-h1">{PAGE_TITLE}</h1>
@@ -176,10 +176,12 @@ export default function Decree93ChecklistPage() {
           {PRACTICAL_PILLARS.map((pillar) => (
             <li key={pillar.id} className="row-span-4 grid min-w-0 grid-rows-subgrid gap-y-0 rounded-md bg-surface p-6">
               <div className="flex items-center justify-between gap-3">
-                <span className="inline-flex size-11 items-center justify-center rounded bg-primary-soft text-primary">
+                <span className="inline-flex size-11 shrink-0 items-center justify-center rounded bg-primary-soft text-primary">
                   {pillar.icon}
                 </span>
-                <Badge tone="neutral">{pillar.article}</Badge>
+                <Badge tone="neutral" wrap>
+                  {pillar.article}
+                </Badge>
               </div>
               <h3 className="mt-4 text-h3 text-fg">{pillar.title}</h3>
               <div className="mt-2">

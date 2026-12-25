@@ -337,6 +337,11 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
 
     const totals = showcase.querySelector("[data-csr-showcase-totals]")!
     expect(totals).not.toBeNull()
+    // Amounts only share a 3-column row from xl, so they never break mid-number (DOS/Give#1294).
+    const totalsList = totals.querySelector("dl")!
+    expect(totalsList.classList.contains("sm:grid-cols-2")).toBe(true)
+    expect(totalsList.classList.contains("xl:grid-cols-3")).toBe(true)
+    expect(totalsList.querySelectorAll("dd.text-h2.lg\\:text-figure")).toHaveLength(3)
     expect(totals.textContent).toContain("90.000.000 ₫")
     expect(totals.textContent).toContain("35.000.000 ₫")
     expect(totals.textContent).toContain("20.000.000 ₫")

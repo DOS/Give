@@ -273,6 +273,7 @@ A tag is **not** a button-sized box.
 
 - 24px high, 8px padding, 12px weight 600 text.
 - Fill from the semantic soft color.
+- One line by default. Text that can be wider than a phone, such as a legal citation, uses `wrap`: 24px becomes the minimum height and the text continues on the next line inside the badge, never cut off.
 
 ## 7. Header, mobile bar and footer
 

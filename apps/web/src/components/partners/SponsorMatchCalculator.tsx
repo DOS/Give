@@ -177,7 +177,7 @@ export function SponsorMatchCalculator({
             hộ, tổng tác động dự kiến {formatVnd(simulation.totalImpactVnd)}.
           </div>
 
-          <dl className="grid gap-4 md:grid-cols-3">
+          <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <div className="min-w-0 rounded-md bg-surface p-4">
               <dt className="text-sm font-medium text-muted">Ngân sách doanh nghiệp cam kết (1:1)</dt>
               <dd data-sim-corporate className="mt-2 text-h3 font-bold text-fg tabular-nums">
@@ -203,9 +203,9 @@ export function SponsorMatchCalculator({
               </p>
             </div>
 
-            <div className="min-w-0 rounded-md bg-primary-soft p-4">
+            <div className="min-w-0 rounded-md bg-primary-soft p-4 sm:col-span-2 xl:col-span-1">
               <dt className="text-sm font-medium text-primary">Tổng tác động xã hội dự kiến (2×)</dt>
-              <dd data-sim-total className="mt-2 text-figure text-primary tabular-nums">
+              <dd data-sim-total className="mt-2 text-h2 font-bold text-primary tabular-nums sm:text-figure">
                 {formatVnd(simulation.totalImpactVnd)}
               </dd>
               <p className="mt-1 text-sm text-fg">

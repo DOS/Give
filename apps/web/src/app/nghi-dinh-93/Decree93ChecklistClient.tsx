@@ -443,7 +443,7 @@ export function Decree93ChecklistClient() {
           <div className="min-w-0 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-h3 text-fg">Kết quả tự rà soát hiện tại</h3>
-              <Badge tone={evaluation.badgeTone} data-compliance-tier={evaluation.tier}>
+              <Badge tone={evaluation.badgeTone} wrap data-compliance-tier={evaluation.tier}>
                 {evaluation.tierLabel}
               </Badge>
             </div>
@@ -574,7 +574,9 @@ export function Decree93ChecklistClient() {
                               {criterion.order}. {criterion.title}
                             </span>
                           </label>
-                          <Badge tone={isChecked ? "brand" : "neutral"}>{criterion.articleRef}</Badge>
+                          <Badge tone={isChecked ? "brand" : "neutral"} wrap>
+                            {criterion.articleRef}
+                          </Badge>
                           <InfoTip
                             id={descId}
                             variant="help"
@@ -624,7 +626,9 @@ export function Decree93ChecklistClient() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold text-fg tabular-nums">Ưu tiên {index + 1}:</span>
                     <span className="text-sm font-semibold text-fg">{criterion.title}</span>
-                    <Badge tone="warning">{criterion.articleRef}</Badge>
+                    <Badge tone="warning" wrap>
+                      {criterion.articleRef}
+                    </Badge>
                   </div>
                   <p className="mt-1.5 max-w-[68ch] text-sm text-muted">{criterion.actionHint}</p>
                 </li>
