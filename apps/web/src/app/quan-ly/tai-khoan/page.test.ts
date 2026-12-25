@@ -2,11 +2,20 @@
 import { Writable } from "node:stream"
 
 import { Window } from "happy-dom"
-import { createElement, type ReactNode } from "react"
+import { act, createElement, type ReactNode } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToPipeableStream } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { ACCOUNTS_MAX_ROWS, DECREE_93_ADVISORY_NOTE } from "@/lib/accounts-workbench"
+import { clearToasts, getToastsSnapshot } from "@/components/ui/Toast"
+import {
+  ACCOUNTS_MAX_ROWS,
+  buildAccountWorkbenchItems,
+  DECREE_93_ADVISORY_NOTE,
+  summarizeAccountsWorkbench,
+  type WorkbenchAccountRecord,
+  type WorkbenchOrganizer,
+} from "@/lib/accounts-workbench"
 import { BANKS } from "@/lib/banks"
 import { isTingeeLinkableBankBin, TINGEE_BANKS } from "@/lib/tingee-banks"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
@@ -77,6 +86,7 @@ vi.mock("./actions", () => ({
 }))
 
 const { default: MyAccountsPage, dynamic, metadata } = await import("./page")
+const { AccountLifecycleWorkbench } = await import("./AccountLifecycleWorkbench")
 
 function renderAsync(node: ReactNode): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -1309,7 +1319,7 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
     expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
   })
 
-  it("renders 1-tap min-h-11 bank account CopyButtons on owner account cards and pending readiness card while guarding blank values (DOS/Give#1272)", async () => {
+  it("renders 1-tap min-h-11 print:hidden bank account and verification_code CopyButtons with masked global toasts while guarding blank values (DOS/Give#1272, DOS/Give#1282)", async () => {
     const { doc, html } = await render()
     expect(state.dbServiceCalls).toBe(0)
 
@@ -1317,7 +1327,7 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
       btn.textContent?.includes("Sao chép")
     )
 
-    // Each declared account card exposes a disambiguated min-h-11 bank account CopyButton
+    // Each declared account card exposes a disambiguated min-h-11 print:hidden bank account CopyButton
     const expectedLabels = [
       "số tài khoản Vietcombank 0011012345678",
       "số tài khoản MBBank 998877665544",
@@ -1327,6 +1337,127 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
       const btn = copyButtons.find((el) => el.textContent?.includes(expected))
       expect(btn, `missing CopyButton for ${expected}`).toBeDefined()
       expect(btn?.className).toContain("min-h-11")
+      expect(btn?.className).toContain("print:hidden")
+    }
+
+    // AccountLifecycleWorkbench verification_code CopyButton also carries explicit min-h-11 print:hidden
+    const cardCodeCopyBtn = copyButtons.find((el) => el.textContent?.includes("nội dung chuyển khoản xác minh"))
+    expect(cardCodeCopyBtn).toBeDefined()
+    expect(cardCodeCopyBtn?.className).toContain("min-h-11")
+    expect(cardCodeCopyBtn?.className).toContain("print:hidden")
+
+    // Clicking AccountLifecycleWorkbench bank account CopyButton copies the exact trimmed full number to clipboard
+    // while global Toast receives ONLY the masked label on both success and failure paths (never full number),
+    // including 4-digit charity accounts.
+    const prevActEnv = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const writeText = vi.fn(async () => undefined)
+    const originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
+    const host = document.createElement("div")
+    document.body.append(host)
+    const root = createRoot(host)
+    try {
+      clearToasts()
+      const interactiveAccounts: WorkbenchAccountRecord[] = [
+        {
+          ...(accountsFixture[2] as WorkbenchAccountRecord),
+          id: "44444444-4444-4444-8444-444444444981",
+          bank_bin: "970436",
+          account_number: "  0011012345678  ",
+        },
+        {
+          ...(accountsFixture[2] as WorkbenchAccountRecord),
+          id: "44444444-4444-4444-8444-444444444982",
+          bank_bin: "970422",
+          account_number: "2022",
+        },
+      ]
+      const workbenchItems = buildAccountWorkbenchItems(
+        interactiveAccounts,
+        organizer as WorkbenchOrganizer,
+        new Map(),
+        []
+      )
+      const workbenchSummary = summarizeAccountsWorkbench(workbenchItems, [])
+      act(() => {
+        root.render(
+          createElement(AccountLifecycleWorkbench, {
+            items: workbenchItems,
+            filteredItems: workbenchItems,
+            swaps: [],
+            summary: workbenchSummary,
+            filters: { status: "all", binding: "all", bank: "all" },
+            bindChoices: [],
+            showFullWorkbench: false,
+          })
+        )
+      })
+
+      const vcbBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('button[type="button"]')).find((btn) =>
+        btn.textContent?.includes("số tài khoản Vietcombank 0011012345678")
+      )
+      expect(vcbBtn).toBeDefined()
+      await act(async () => {
+        vcbBtn!.click()
+      })
+      expect(writeText).toHaveBeenCalledWith("0011012345678")
+      const successToast = getToastsSnapshot().at(-1)
+      expect(successToast).toMatchObject({
+        title: "Đã sao chép số tài khoản Vietcombank (****5678)",
+        tone: "success",
+      })
+      expect(successToast?.title).not.toContain("0011012345678")
+
+      clearToasts()
+      writeText.mockRejectedValueOnce(new Error("Clipboard denied"))
+      await act(async () => {
+        vcbBtn!.click()
+      })
+      const dangerToast = getToastsSnapshot().at(-1)
+      expect(dangerToast).toMatchObject({
+        title: "Không sao chép được số tài khoản Vietcombank (****5678)",
+        tone: "danger",
+      })
+      expect(dangerToast?.title).not.toContain("0011012345678")
+
+      // 4-digit charity account must NEVER leak its full number into global Toast
+      clearToasts()
+      writeText.mockClear()
+      const mb4Btn = Array.from(host.querySelectorAll<HTMLButtonElement>('button[type="button"]')).find((btn) =>
+        btn.textContent?.includes("số tài khoản MBBank 2022")
+      )
+      expect(mb4Btn).toBeDefined()
+      await act(async () => {
+        mb4Btn!.click()
+      })
+      expect(writeText).toHaveBeenCalledWith("2022")
+      expect(getToastsSnapshot().at(-1)).toMatchObject({
+        title: "Đã sao chép số tài khoản MBBank",
+        tone: "success",
+      })
+      expect(getToastsSnapshot().at(-1)?.title).not.toContain("2022")
+
+      clearToasts()
+      writeText.mockRejectedValueOnce(new Error("Clipboard denied"))
+      await act(async () => {
+        mb4Btn!.click()
+      })
+      expect(getToastsSnapshot().at(-1)).toMatchObject({
+        title: "Không sao chép được số tài khoản MBBank",
+        tone: "danger",
+      })
+      expect(getToastsSnapshot().at(-1)?.title).not.toContain("2022")
+    } finally {
+      act(() => root.unmount())
+      host.remove()
+      clearToasts()
+      if (originalClipboardDescriptor) {
+        Object.defineProperty(navigator, "clipboard", originalClipboardDescriptor)
+      } else {
+        Reflect.deleteProperty(navigator, "clipboard")
+      }
+      ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = prevActEnv
     }
 
     // Blank / whitespace-only account_number omits bank account CopyButton cleanly
@@ -1347,8 +1478,13 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
     const blankButtons = Array.from(blankRender.doc.querySelectorAll('button[type="button"]'))
     expect(blankButtons.some((btn) => btn.textContent?.includes("số tài khoản"))).toBe(false)
     expect(blankRender.doc.body.textContent ?? "").not.toContain("ACB ·")
-    // Verification code CopyButton still renders on both readiness card and account card
-    expect(blankButtons.filter((btn) => btn.textContent?.includes("nội dung chuyển khoản xác minh"))).toHaveLength(2)
+    // Verification code CopyButton still renders on both readiness card and account card with min-h-11 print:hidden
+    const blankCodeButtons = blankButtons.filter((btn) => btn.textContent?.includes("nội dung chuyển khoản xác minh"))
+    expect(blankCodeButtons).toHaveLength(2)
+    for (const btn of blankCodeButtons) {
+      expect(btn.className).toContain("min-h-11")
+      expect(btn.className).toContain("print:hidden")
+    }
 
     // Pending single-account state renders BOTH bank account CopyButton and verification code CopyButton on top readiness card
     state.handler = (call) => {
@@ -1365,8 +1501,10 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
     const pendingCodeCopy = readinessButtons.find((btn) => btn.textContent?.includes("nội dung chuyển khoản xác minh"))
     expect(pendingBankCopy).toBeDefined()
     expect(pendingBankCopy?.className).toContain("min-h-11")
+    expect(pendingBankCopy?.className).toContain("print:hidden")
     expect(pendingCodeCopy).toBeDefined()
     expect(pendingCodeCopy?.className).toContain("min-h-11")
+    expect(pendingCodeCopy?.className).toContain("print:hidden")
     for (const renderedHtml of [html, blankRender.html, pendingRender.html]) {
       expect(renderedHtml).not.toMatch(
         /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/

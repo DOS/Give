@@ -12,6 +12,54 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v92 (2026-12-25)
+
+Changes on `dev` since Give v91 (`40facf5e`), promoted to Production via
+`PR #1281` (`1d1a8e0eccfa10a348954247470af2fe16a2644d`, `dev`
+`9de8e9cadb6646cb96518035a74c74762a9b042d`, Vercel
+`dpl_Bz3pzoe3HYom5w5RZvqTRDMBW6id`, `● Ready` `78.2s`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v91 `dpl_5XsRepN6z6bMbsSyhT44BbZcW65A`
+/ `234b5b24`) — pure app-layer & docs release delivering **direct
+`lib/pii-guard` imports + `/quan-ly/dong-gop` link encoding + tightened `84...`
+phone threshold, 1-tap `min-h-11` bank account `CopyButton` on
+`/quan-ly/tai-khoan` & multi-page A4 packing slips print CSS on
+`/giao-qua/phieu-dong-goi`, route-scoped A4 `@page` print CSS & sidebar 1-tap
+`GV…` `CopyButton` on receipt pages (`/donations/[code]` &
+`/quan-ly/ung-ho/[code]`), Decree 13 PII guard on campaign title & Backer
+Survey Builder, and route-scoped A4 `@page` print parity on public organizer
+tools (`/de-xuat-csr`, `/du-toan`, `/nghi-dinh-93`)**, `0` new database
+migrations, `0` new required environment variables, `$0` Vercel AI Gateway
+spend:
+
+- Give v92A — Direct `lib/pii-guard` imports, `/dong-gop` link encoding,
+  `84...` phone threshold & Give v91 LIVE docs sync (`#1271` / `#1277`,
+  `ad0eda6b`): switches `MarkdownEditorField`, `PublicProfileForm`,
+  `FaqQuickAssist`, and `ImpactReportSection` to direct `@/lib/pii-guard`
+  imports (preserving backward-compatible re-exports); harmonizes
+  `encodeURIComponent(trimmedCode)` + blank guard on `/quan-ly/dong-gop` links;
+  wraps `UpdateQuickAssist.test.ts` mount flush in `act(...)`; tightens
+  `ROUND_VND_TRAILING_ZEROS` to `"000000"` so 4–5 trailing-zero `84...` phone
+  numbers still warn while round multi-billion VND amounts stay exempt; and
+  syncs `CHANGELOG.md` and `docs/Platform-Roadmap.md` to Give v91 LIVE.
+- Give v92B — 1-tap bank `CopyButton` & packing slips A4 print CSS (`#1272` /
+  `#1280`, `9de8e9ca`): adds 1-tap `min-h-11` bank account `CopyButton` on
+  `/quan-ly/tai-khoan` (`AccountLifecycleWorkbench` &
+  `AccountReadinessChecklist`), plus route-scoped A4 `@page` print CSS,
+  multi-page manifest split fix (`print:break-inside-auto`), and screen-only
+  1-tap `GV…` `CopyButton` on `/quan-ly/chien-dich/[id]/giao-qua/phieu-dong-goi`.
+- Give v92C — A4 `@page` print CSS & sidebar 1-tap `GV…` `CopyButton` on
+  receipt pages (`#1273` / `#1276`, `65e7f3dc`): adds route-scoped A4 `@page`
+  print CSS and screen-only (`min-h-11 print:hidden`) 1-tap `GV…` `CopyButton`
+  in the sidebar on `/donations/[code]` and `/quan-ly/ung-ho/[code]`.
+- Give v92D — Decree 13 PII guard on campaign title & Backer Survey Builder
+  (`#1274` / `#1278`, `bf521849`): adds non-blocking browser-local Decree 13
+  PII advisory to `/tao-chien-dich` campaign title (`StartCampaignForm.tsx`)
+  and Backer Survey Builder (`SurveyBuilderForm.tsx`: title, intro via
+  `PublicPiiGuardedTextarea`, and question labels).
+- Give v92E — Route-scoped A4 `@page` print parity on public organizer tools
+  (`#1275` / `#1279`, `d688a000`): adds route-scoped `DECREE_93_A4_PRINT_CSS`
+  parity to `/de-xuat-csr`, `/du-toan`, and `/nghi-dinh-93`.
+
 ### Give v91 (2026-12-25)
 
 Changes on `dev` since Give v90 (`06abb0ac`), promoted to Production via

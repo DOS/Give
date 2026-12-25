@@ -33,6 +33,7 @@ import { formatDate, formatDateTime, formatVnd } from "@/lib/format"
 import { ACCOUNT_KIND_LABELS, VERIFICATION_TRANSFER_AMOUNT } from "@/lib/receiving-accounts"
 import type { OrganizerTingeeLink, TingeeUiConfig } from "@/lib/tingee-links"
 
+import { buildMaskedBankAccountToastLabel } from "./AccountReadinessChecklist"
 import { bindAccount, releaseAccount, startTingeeBankLink, unlinkTingeeBankLink } from "./actions"
 import { TingeeLinkPanel } from "./TingeeLinkPanel"
 
@@ -287,7 +288,8 @@ function AccountCard({
                 <CopyButton
                   value={trimmedAccountNumber}
                   name={`số tài khoản ${item.bankName} ${trimmedAccountNumber}`}
-                  className="min-h-11 px-3 text-sm"
+                  toastLabel={buildMaskedBankAccountToastLabel(item.bankName, trimmedAccountNumber)}
+                  className="min-h-11 px-3 text-sm print:hidden"
                 />
               )}
             </div>
@@ -337,7 +339,11 @@ function AccountCard({
           </p>
           <p className="flex flex-wrap items-center justify-between gap-3">
             <RefCode size="lg">{account.verification_code}</RefCode>
-            <CopyButton value={account.verification_code} name="nội dung chuyển khoản xác minh" />
+            <CopyButton
+              value={account.verification_code}
+              name="nội dung chuyển khoản xác minh"
+              className="min-h-11 print:hidden"
+            />
           </p>
           <p className="text-sm text-muted">
             Give kiểm tra giao dịch trên sao kê của tài khoản rồi xác minh; nếu cần sẽ liên hệ để xem biên lai.

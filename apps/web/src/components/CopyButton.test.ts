@@ -209,4 +209,73 @@ describe("CopyButton (DOS/Give#270)", () => {
       tone: "danger",
     })
   })
+
+  it("uses toastLabel for global success and danger toasts while keeping sr-only name and exact clipboard value (DOS/Give#1282)", async () => {
+    const writeTextMock = vi.fn().mockResolvedValue(undefined)
+    setClipboardWriteText(writeTextMock)
+
+    const button = renderCopyButton({
+      value: "0011012345678",
+      name: "số tài khoản Vietcombank 0011012345678",
+      toastLabel: "số tài khoản Vietcombank (****5678)",
+    })
+
+    const live = button.querySelector('[aria-live="polite"]')!
+    expect(live.querySelector(".sr-only")?.textContent).toBe(" số tài khoản Vietcombank 0011012345678")
+
+    await act(async () => {
+      button.click()
+    })
+
+    expect(writeTextMock).toHaveBeenCalledWith("0011012345678")
+    const successToast = getToastsSnapshot().at(-1)
+    expect(successToast).toMatchObject({
+      title: "Đã sao chép số tài khoản Vietcombank (****5678)",
+      tone: "success",
+    })
+    expect(successToast?.title).not.toContain("0011012345678")
+
+    clearToasts()
+    writeTextMock.mockRejectedValueOnce(new Error("Clipboard denied"))
+
+    await act(async () => {
+      button.click()
+    })
+
+    const dangerToast = getToastsSnapshot().at(-1)
+    expect(dangerToast).toMatchObject({
+      title: "Không sao chép được số tài khoản Vietcombank (****5678)",
+      tone: "danger",
+    })
+    expect(dangerToast?.title).not.toContain("0011012345678")
+  })
+
+  it("falls back to generic toast titles without leaking name when toastLabel is explicitly blank (DOS/Give#1282)", async () => {
+    const writeTextMock = vi.fn().mockResolvedValue(undefined)
+    setClipboardWriteText(writeTextMock)
+
+    const button = renderCopyButton({
+      value: "0011012345678",
+      name: "số tài khoản Vietcombank 0011012345678",
+      toastLabel: "   ",
+    })
+
+    await act(async () => {
+      button.click()
+    })
+    expect(getToastsSnapshot().at(-1)).toMatchObject({
+      title: "Đã sao chép",
+      tone: "success",
+    })
+
+    clearToasts()
+    writeTextMock.mockRejectedValueOnce(new Error("Denied"))
+    await act(async () => {
+      button.click()
+    })
+    expect(getToastsSnapshot().at(-1)).toMatchObject({
+      title: "Không sao chép được",
+      tone: "danger",
+    })
+  })
 })
