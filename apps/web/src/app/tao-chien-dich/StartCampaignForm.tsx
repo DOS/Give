@@ -4,6 +4,7 @@ import clsx from "clsx"
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react"
 
 import { ActionForm, SubmitButton } from "@/components/forms"
+import { Callout } from "@/components/ui/Callout"
 import { Field } from "@/components/ui/Field"
 import { HeartIcon, LedgerIcon, SparkIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
@@ -18,6 +19,7 @@ import {
 import type { CampaignType } from "@/lib/campaigns"
 import type { ActionResult } from "@/lib/errors"
 import { formatVnd } from "@/lib/format"
+import { detectTextPiiKinds, formatPiiKindLabels } from "@/lib/pii-guard"
 import { MIN_GOAL } from "@/lib/validation"
 import { MAX_VND_AMOUNT } from "@/lib/vnd-amount"
 
@@ -43,6 +45,8 @@ import {
 /** A campaign type choice: a bordered option; the checked one takes the selected fill (DESIGN.md 6). */
 const TYPE_CHOICE =
   "flex cursor-pointer gap-3 rounded-md border border-border bg-raised p-4 transition-colors duration-150 hover:bg-surface has-[:checked]:border-primary has-[:checked]:bg-primary-soft has-[:checked]:ring-1 has-[:checked]:ring-primary"
+
+const TITLE_PII_WARNING_ID = "title_pii_warning"
 
 export interface StartCampaignInitialDraft {
   campaignType?: CampaignType
@@ -177,6 +181,35 @@ export function StartCampaignForm({
     readLaunchDraftSession()
     persistAndScrubLegacyUrlTitle(baseInitialDraft)
   }, [baseInitialDraft, isHydrated])
+
+  useEffect(() => {
+    if (!isHydrated) return
+    const titleEl = titleInputRef.current
+    const formEl = titleEl?.form
+    if (!titleEl || !formEl) return
+
+    let cancelled = false
+    let resetTimer: ReturnType<typeof setTimeout> | undefined
+
+    const handleReset = () => {
+      if (resetTimer !== undefined) clearTimeout(resetTimer)
+      resetTimer = setTimeout(() => {
+        if (!cancelled) {
+          setPreviewTitle(titleEl.value)
+        }
+      }, 0)
+    }
+
+    formEl.addEventListener("reset", handleReset)
+    return () => {
+      cancelled = true
+      if (resetTimer !== undefined) clearTimeout(resetTimer)
+      formEl.removeEventListener("reset", handleReset)
+    }
+  }, [isHydrated])
+
+  const titlePiiKinds = useMemo(() => detectTextPiiKinds(previewTitle), [previewTitle])
+  const hasTitlePii = titlePiiKinds.length > 0
 
   const handleCreateAction = useCallback(
     async (prevState: ActionResult, formData: FormData): Promise<ActionResult> => {
@@ -396,30 +429,50 @@ export function StartCampaignForm({
           </div>
         </fieldset>
 
-        <Field
-          htmlFor="title"
-          label="Tiêu đề"
-          info={
-            activeTemplate
-              ? `Gợi ý theo mẫu ${activeTemplate.name}. Bạn có thể tự đặt tiêu đề riêng (5–120 ký tự).`
-              : undefined
-          }
-          infoId="title_hint"
-          infoLabel="Giải thích gợi ý tiêu đề theo mẫu"
-        >
-          <input
-            ref={titleInputRef}
-            id="title"
-            name="title"
-            className="field"
-            defaultValue={initialTitle}
-            onChange={(event) => setPreviewTitle(event.target.value)}
-            required
-            minLength={5}
-            maxLength={120}
-            placeholder={activeTemplate ? activeTemplate.titlePlaceholder : undefined}
-          />
-        </Field>
+        <div>
+          <Field
+            htmlFor="title"
+            label="Tiêu đề"
+            info={
+              activeTemplate
+                ? `Gợi ý theo mẫu ${activeTemplate.name}. Bạn có thể tự đặt tiêu đề riêng (5–120 ký tự).`
+                : undefined
+            }
+            infoId="title_hint"
+            infoLabel="Giải thích gợi ý tiêu đề theo mẫu"
+          >
+            <input
+              ref={titleInputRef}
+              id="title"
+              name="title"
+              className="field"
+              defaultValue={initialTitle}
+              onChange={(event) => setPreviewTitle(event.target.value)}
+              aria-describedby={hasTitlePii ? TITLE_PII_WARNING_ID : undefined}
+              required
+              minLength={5}
+              maxLength={120}
+              placeholder={activeTemplate ? activeTemplate.titlePlaceholder : undefined}
+            />
+          </Field>
+          <div role="status" aria-live="polite" className="empty:mt-0">
+            {hasTitlePii && (
+              <Callout
+                id={TITLE_PII_WARNING_ID}
+                tone="warning"
+                title={`Lưu ý bảo vệ dữ liệu cá nhân: ${formatPiiKindLabels(titlePiiKinds)}`}
+                data-public-pii-warning="true"
+                className="mt-2 text-sm"
+              >
+                <p className="max-w-[68ch]">
+                  Tiêu đề chiến dịch sẽ hiển thị công khai khi phát hành. Để bảo vệ quyền riêng tư theo Nghị định
+                  13/2023/NĐ-CP, hãy xóa SĐT, số tài khoản, CCCD/CMND hoặc email cá nhân. Bạn vẫn có thể tiếp tục tạo
+                  bản nháp nếu chắc chắn muốn giữ nguyên.
+                </p>
+              </Callout>
+            )}
+          </div>
+        </div>
 
         <VndAmountField
           id="goal_amount"

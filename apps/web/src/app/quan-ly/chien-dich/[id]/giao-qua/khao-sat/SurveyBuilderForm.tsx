@@ -3,10 +3,13 @@
 import { useMemo, useRef, useState } from "react"
 
 import { ActionForm, SubmitButton } from "@/components/forms"
+import { PublicPiiGuardedTextarea } from "@/components/PublicPiiGuardedTextarea"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
+import { Callout } from "@/components/ui/Callout"
 import { InfoTip } from "@/components/ui/InfoTip"
 import type { ActionResult } from "@/lib/errors"
+import { detectTextPiiKinds, formatPiiKindLabels } from "@/lib/pii-guard"
 import {
   generateQuestionId,
   SURVEY_HELP_TEXT_MAX,
@@ -27,6 +30,9 @@ import {
 import { checkInputClass } from "../../../../_components/Panel"
 
 type FormAction = (state: ActionResult, formData: FormData) => Promise<ActionResult>
+
+const SURVEY_TITLE_PII_WARNING_ID = "survey_title_pii_warning"
+const SURVEY_INTRO_PII_WARNING_ID = "survey_intro_pii_warning"
 
 interface EditableOption {
   key: string
@@ -258,6 +264,12 @@ function SurveyBuilderFields({
 
   const answeredSet = useMemo(() => new Set(answeredIds), [answeredIds])
   const serializedJson = useMemo(() => JSON.stringify(serializeQuestions(questions)), [questions])
+  const titlePiiKinds = useMemo(() => detectTextPiiKinds(title), [title])
+  const hasTitlePii = titlePiiKinds.length > 0
+  const questionLabelPiiByKey = useMemo(
+    () => new Map(questions.map((q) => [q.key, detectTextPiiKinds(q.label)] as const)),
+    [questions]
+  )
   const canReplaceSingleBlank =
     questions.length === 1 && !answeredSet.has(questions[0].id) && isUntouchedBlankQuestion(questions[0])
   const atMaxQuestions = questions.length >= SURVEY_MAX_QUESTIONS
@@ -386,17 +398,37 @@ function SurveyBuilderFields({
             maxLength={SURVEY_TITLE_MAX}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
+            aria-describedby={hasTitlePii ? SURVEY_TITLE_PII_WARNING_ID : undefined}
             placeholder="Ví dụ: Khảo sát kích cỡ áo và thông tin khắc tên"
             className="field"
           />
+          <div role="status" aria-live="polite" className="empty:mt-0">
+            {hasTitlePii && (
+              <Callout
+                id={SURVEY_TITLE_PII_WARNING_ID}
+                tone="warning"
+                title={`Lưu ý bảo vệ dữ liệu cá nhân: ${formatPiiKindLabels(titlePiiKinds)}`}
+                data-public-pii-warning="true"
+                className="mt-2 text-sm"
+              >
+                <p className="max-w-[68ch]">
+                  Tiêu đề khảo sát sẽ hiển thị tới toàn bộ người ủng hộ. Để bảo vệ quyền riêng tư theo Nghị định
+                  13/2023/NĐ-CP, hãy xóa SĐT, số tài khoản, CCCD/CMND hoặc email cá nhân trước khi gửi. Bạn vẫn có thể
+                  lưu hoặc phát hành nếu chắc chắn muốn hiển thị.
+                </p>
+              </Callout>
+            )}
+          </div>
         </div>
         <div>
           <label htmlFor="survey_intro" className="label">
             Lời giới thiệu (không bắt buộc)
           </label>
-          <textarea
+          <PublicPiiGuardedTextarea
             id="survey_intro"
             name="intro"
+            warningId={SURVEY_INTRO_PII_WARNING_ID}
+            surfaceLabel="lời giới thiệu khảo sát gửi người ủng hộ"
             rows={3}
             maxLength={SURVEY_INTRO_MAX}
             value={intro}
@@ -462,7 +494,7 @@ function SurveyBuilderFields({
               Đã đạt giới hạn tối đa {SURVEY_MAX_QUESTIONS} câu hỏi cho mỗi khảo sát.
             </p>
           )}
-          <span role="status" aria-live="polite" className="sr-only">
+          <span role="status" aria-live="polite" data-survey-template-status="true" className="sr-only">
             {announcement}
           </span>
         </div>
@@ -470,6 +502,9 @@ function SurveyBuilderFields({
         <ol className="space-y-4">
           {questions.map((q, index) => {
             const isLocked = answeredSet.has(q.id)
+            const labelPiiKinds = questionLabelPiiByKey.get(q.key) ?? []
+            const hasLabelPii = labelPiiKinds.length > 0
+            const labelWarningId = `q-label-pii-warning-${q.key}`
             return (
               <li key={q.key} className="space-y-4 card p-4 sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -517,7 +552,7 @@ function SurveyBuilderFields({
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_14rem]">
-                  <div>
+                  <div className="min-w-0">
                     <label htmlFor={`q-label-${q.key}`} className="label">
                       Nội dung câu hỏi
                     </label>
@@ -528,11 +563,29 @@ function SurveyBuilderFields({
                       maxLength={SURVEY_LABEL_MAX}
                       value={q.label}
                       onChange={(e) => updateQuestion(index, { label: e.target.value })}
+                      aria-describedby={hasLabelPii ? labelWarningId : undefined}
                       placeholder="Ví dụ: Bạn chọn kích cỡ áo nào?"
                       className="field"
                     />
+                    <div role="status" aria-live="polite" className="empty:mt-0">
+                      {hasLabelPii && (
+                        <Callout
+                          id={labelWarningId}
+                          tone="warning"
+                          title={`Lưu ý bảo vệ dữ liệu cá nhân: ${formatPiiKindLabels(labelPiiKinds)}`}
+                          data-public-pii-warning="true"
+                          className="mt-2 text-sm"
+                        >
+                          <p className="max-w-[68ch]">
+                            Nội dung câu hỏi sẽ hiển thị tới toàn bộ người ủng hộ. Để bảo vệ quyền riêng tư theo Nghị
+                            định 13/2023/NĐ-CP, hãy xóa SĐT, số tài khoản, CCCD/CMND hoặc email cá nhân trước khi gửi.
+                            Bạn vẫn có thể lưu hoặc phát hành nếu chắc chắn muốn hiển thị.
+                          </p>
+                        </Callout>
+                      )}
+                    </div>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <label htmlFor={`q-type-${q.key}`} className="label">
                       Loại câu trả lời
                     </label>
