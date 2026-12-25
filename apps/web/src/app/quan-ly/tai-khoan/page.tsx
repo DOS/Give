@@ -66,6 +66,73 @@ export const metadata: Metadata = {
 const COUNT = new Intl.NumberFormat("vi-VN")
 
 /**
+ * Route-scoped A4 portrait print stylesheet for `/quan-ly/tai-khoan`
+ * (DOS/Give#1313). Kept static and local inside `[data-receiving-accounts-root]`
+ * so `globals.css` stays untouched, unmounts cleanly on navigation, enforces A4
+ * portrait margins and dark-on-white ink, hides the `MePage` sidebar,
+ * `PageHeader` back link, filter controls, and interactive forms in print, lets
+ * multi-account lists paginate across pages, and protects headings and
+ * individual account/swap cards from mid-page splits without trapping `<ul>`.
+ */
+const RECEIVING_ACCOUNTS_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  [data-receiving-accounts-root] {",
+  "    background: #ffffff !important;",
+  "    color: #111318 !important;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "  }",
+  "  .container-page:has([data-receiving-accounts-root]) {",
+  "    display: block !important;",
+  "    max-width: none !important;",
+  "    padding-inline: 0 !important;",
+  "    padding-block: 0 !important;",
+  "  }",
+  "  .container-page:has([data-receiving-accounts-root]) > div:not(:has([data-receiving-accounts-root])) {",
+  "    display: none !important;",
+  "  }",
+  "  .container-page:has([data-receiving-accounts-root]) > div:has([data-receiving-accounts-root]) {",
+  "    margin-top: 0 !important;",
+  "    width: 100% !important;",
+  "  }",
+  '  [data-receiving-accounts-root] > header > p:has(> a[href^="/quan-ly/"]) {',
+  "    display: none !important;",
+  "  }",
+  "  [data-receiving-accounts-root] form,",
+  "  [data-receiving-accounts-root] nav,",
+  '  [data-receiving-accounts-root] div:has(> nav[aria-label^="Lọc theo"]),',
+  "  [data-receiving-accounts-root] div:has(> form),",
+  '  [data-receiving-accounts-root] section[aria-labelledby="accounts-heading"] > div:first-child > a[href="/quan-ly/tai-khoan"],',
+  '  [data-receiving-accounts-root] section[aria-labelledby="accounts-heading"] div:has(> select),',
+  '  [data-receiving-accounts-root] section[aria-labelledby="accounts-heading"] a.btn-primary,',
+  '  [data-receiving-accounts-root] section[aria-labelledby="accounts-heading"] a.btn-secondary,',
+  '  [data-receiving-accounts-root] section[aria-labelledby="readiness-checklist-heading"] a.btn-primary,',
+  '  [data-receiving-accounts-root] section[aria-labelledby="readiness-checklist-heading"] a.btn-secondary,',
+  '  [data-receiving-accounts-root] section[aria-labelledby="accounts-heading"] button {',
+  "    display: none !important;",
+  "  }",
+  "  [data-receiving-accounts-root] ul {",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-receiving-accounts-root] h1,",
+  "  [data-receiving-accounts-root] h2,",
+  "  [data-receiving-accounts-root] h3 {",
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  '  [data-receiving-accounts-root] section[aria-labelledby="readiness-checklist-heading"],',
+  '  [data-receiving-accounts-root] section[aria-label="Hồ sơ người tổ chức"] dl > div,',
+  '  [data-receiving-accounts-root] section[aria-labelledby="accounts-heading"] > ul > li,',
+  '  [data-receiving-accounts-root] section[aria-labelledby="swap-requests-heading"] > ul > li {',
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "}",
+].join("\n")
+
+/**
  * Organizer Receiving Accounts & Lifecycle Workbench (`/quan-ly/tai-khoan`,
  * DOS/Give#454, UX Wave 2B DOS/Give#1033).
  *
@@ -146,15 +213,22 @@ export default async function MyAccountsPage({
   if (!organizer) {
     return (
       <MePage section="accounts">
-        <PageHeader title="Tài khoản nhận tiền" />
-        <EmptyState
-          level={2}
-          title="Bạn chưa có hồ sơ người tổ chức."
-          action={<ButtonLink href="/tao-chien-dich">Tạo hồ sơ</ButtonLink>}
-        >
-          Bạn cần tạo hồ sơ người tổ chức (tên pháp lý trùng với tên chủ tài khoản ngân hàng) trước khi khai báo tài
-          khoản nhận.
-        </EmptyState>
+        <div data-receiving-accounts-root="" className="min-w-0 space-y-12 print:space-y-6">
+          <style data-receiving-accounts-print-css="">{RECEIVING_ACCOUNTS_A4_PRINT_CSS}</style>
+          <PageHeader title="Tài khoản nhận tiền" />
+          <EmptyState
+            level={2}
+            title="Bạn chưa có hồ sơ người tổ chức."
+            action={
+              <ButtonLink href="/tao-chien-dich" className="print:hidden">
+                Tạo hồ sơ
+              </ButtonLink>
+            }
+          >
+            Bạn cần tạo hồ sơ người tổ chức (tên pháp lý trùng với tên chủ tài khoản ngân hàng) trước khi khai báo tài
+            khoản nhận.
+          </EmptyState>
+        </div>
       </MePage>
     )
   }
@@ -267,7 +341,7 @@ export default async function MyAccountsPage({
       (summary.verifiedCount > 0 && usableVerifiedAccounts === 0))
 
   const headerActions = showFullWorkbench ? (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2 print:hidden">
       <a href={exportHref} download={exportFilename} className={buttonClass({ variant: "secondary", size: "sm" })}>
         <DownloadIcon aria-hidden />
         <span>{isFiltered ? "Tải CSV đang lọc" : "Tải CSV kiểm toán"}</span>
@@ -277,7 +351,7 @@ export default async function MyAccountsPage({
       </ButtonLink>
     </div>
   ) : summary.totalAccounts > 0 ? (
-    <ButtonLink href="/quan-ly/sao-ke" variant="secondary" size="sm">
+    <ButtonLink href="/quan-ly/sao-ke" variant="secondary" size="sm" className="print:hidden">
       Tải sao kê
     </ButtonLink>
   ) : undefined
@@ -285,7 +359,7 @@ export default async function MyAccountsPage({
   const newAccountSection = (
     <section
       aria-labelledby="new-account-heading"
-      className={isFirstTimeZeroAccounts ? "min-w-0" : "min-w-0 border-t border-border pt-8"}
+      className={isFirstTimeZeroAccounts ? "min-w-0 print:hidden" : "min-w-0 border-t border-border pt-8 print:hidden"}
     >
       <div className="flex flex-wrap items-center gap-2">
         <h2 id="new-account-heading" className="text-h2">
@@ -425,163 +499,168 @@ export default async function MyAccountsPage({
 
   return (
     <MePage section="accounts">
-      <PageHeader title="Tài khoản nhận tiền" actions={headerActions}>
-        Tiền ủng hộ đi thẳng vào tài khoản ngân hàng của bạn; Give không giữ tiền.
-      </PageHeader>
+      <div data-receiving-accounts-root="" className="min-w-0 space-y-12 print:space-y-6">
+        <style data-receiving-accounts-print-css="">{RECEIVING_ACCOUNTS_A4_PRINT_CSS}</style>
+        <PageHeader title="Tài khoản nhận tiền" actions={headerActions}>
+          Tiền ủng hộ đi thẳng vào tài khoản ngân hàng của bạn; Give không giữ tiền.
+        </PageHeader>
 
-      {returnedFromTingee && (
-        <Callout tone="info" title="Đã quay lại từ trang xác nhận ngân hàng">
-          <p>
-            Give đang chờ ngân hàng gửi xác nhận kết nối tự động. Trạng thái sẽ tự cập nhật sau ít phút — bạn có thể tải
-            lại trang để kiểm tra.
-          </p>
-        </Callout>
-      )}
+        {returnedFromTingee && (
+          <Callout tone="info" title="Đã quay lại từ trang xác nhận ngân hàng">
+            <p>
+              Give đang chờ ngân hàng gửi xác nhận kết nối tự động. Trạng thái sẽ tự cập nhật sau ít phút — bạn có thể
+              tải lại trang để kiểm tra.
+            </p>
+          </Callout>
+        )}
 
-      {isTruncated && (
-        <Callout tone="warning" title="Dữ liệu hiển thị đang được giới hạn">
-          <p className="tabular-nums">
-            {truncationFlags.accounts
-              ? `Đang hiển thị tối đa ${COUNT.format(ACCOUNTS_MAX_ROWS)} tài khoản mới nhất. `
-              : ""}
-            {truncationFlags.campaigns
-              ? `Danh sách chiến dịch đang giới hạn ở ${COUNT.format(CAMPAIGNS_MAX_ROWS)} chiến dịch mới nhất. `
-              : ""}
-            {truncationFlags.swaps
-              ? `Lịch sử đổi tài khoản đang giới hạn ở ${COUNT.format(SWAPS_MAX_ROWS)} yêu cầu mới nhất.`
-              : ""}
-          </p>
-        </Callout>
-      )}
+        {isTruncated && (
+          <Callout tone="warning" title="Dữ liệu hiển thị đang được giới hạn">
+            <p className="tabular-nums">
+              {truncationFlags.accounts
+                ? `Đang hiển thị tối đa ${COUNT.format(ACCOUNTS_MAX_ROWS)} tài khoản mới nhất. `
+                : ""}
+              {truncationFlags.campaigns
+                ? `Danh sách chiến dịch đang giới hạn ở ${COUNT.format(CAMPAIGNS_MAX_ROWS)} chiến dịch mới nhất. `
+                : ""}
+              {truncationFlags.swaps
+                ? `Lịch sử đổi tài khoản đang giới hạn ở ${COUNT.format(SWAPS_MAX_ROWS)} yêu cầu mới nhất.`
+                : ""}
+            </p>
+          </Callout>
+        )}
 
-      {organizer.verification_status !== "verified" && !nextStepCoversUnverifiedOrganizer && (
-        <Callout tone="warning">
-          Give chỉ xác minh tài khoản nhận sau khi hồ sơ người tổ chức đã được xác minh. Bạn vẫn có thể khai báo tài
-          khoản ngay bây giờ.
-        </Callout>
-      )}
+        {organizer.verification_status !== "verified" && !nextStepCoversUnverifiedOrganizer && (
+          <Callout tone="warning">
+            Give chỉ xác minh tài khoản nhận sau khi hồ sơ người tổ chức đã được xác minh. Bạn vẫn có thể khai báo tài
+            khoản ngay bây giờ.
+          </Callout>
+        )}
 
-      {isFirstTimeZeroAccounts ? (
-        newAccountSection
-      ) : (
-        <>
-          <AccountReadinessChecklist
-            organizer={organizer}
-            summary={summary}
-            readiness={readinessMetrics}
-            realtimeSummary={realtimeSummary}
-            pendingVerification={pendingVerification}
-            hasBindableCampaign={anyBindable}
-            bindTargetHref={bindTargetHref}
-            autoNotifyHref={autoNotifyHref}
-            showDecreeChecklist={showFullWorkbench || hasDecreeDanger}
-          />
+        {isFirstTimeZeroAccounts ? (
+          newAccountSection
+        ) : (
+          <>
+            <AccountReadinessChecklist
+              organizer={organizer}
+              summary={summary}
+              readiness={readinessMetrics}
+              realtimeSummary={realtimeSummary}
+              pendingVerification={pendingVerification}
+              hasBindableCampaign={anyBindable}
+              bindTargetHref={bindTargetHref}
+              autoNotifyHref={autoNotifyHref}
+              showDecreeChecklist={showFullWorkbench || hasDecreeDanger}
+            />
 
-          {showFullWorkbench && (
-            <section aria-label="Hồ sơ người tổ chức" className="space-y-4">
-              <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0">
-                <div className="card p-4">
-                  <dt className="text-sm text-muted">Tên pháp lý</dt>
-                  <dd className="mt-1 text-h3 break-words text-fg">{organizer.legal_name}</dd>
-                </div>
-                <div className="card p-4">
-                  <dt className="text-sm text-muted">Hồ sơ người tổ chức</dt>
-                  <dd className="mt-1">
-                    <VerificationBadge status={organizer.verification_status} />
-                  </dd>
-                </div>
-                <div className="card p-4">
-                  <dt className="text-sm text-muted">Tài khoản sẵn sàng / đang gắn</dt>
-                  <dd className="mt-1 text-h3 text-fg tabular-nums">
-                    {COUNT.format(summary.readyToBindCount)} sẵn sàng · {COUNT.format(summary.boundActiveCount)} đang
-                    gắn
-                  </dd>
-                  <dd className="mt-0.5 text-xs text-muted tabular-nums">
-                    {COUNT.format(summary.distinctBankCount)} ngân hàng · {COUNT.format(summary.verifiedCount)} đã xác
-                    minh
-                  </dd>
-                </div>
-                <div className="card p-4">
-                  <dt className="text-sm text-muted">Hạn mức chờ xác minh</dt>
-                  <dd className="mt-1 text-h3 text-fg tabular-nums">
-                    {COUNT.format(summary.pendingCount)}/{COUNT.format(MAX_PENDING_ACCOUNTS)} đang chờ
-                  </dd>
-                  <dd className="mt-0.5 text-xs text-muted tabular-nums">
-                    Còn {COUNT.format(summary.pendingSlotsRemaining)} lượt khai báo chờ duyệt ·{" "}
-                    {COUNT.format(summary.pendingSwapCount)} yêu cầu đổi chờ duyệt
-                  </dd>
-                </div>
-              </dl>
-            </section>
-          )}
-
-          <AccountLifecycleWorkbench
-            items={items}
-            filteredItems={filteredItems}
-            swaps={swaps}
-            summary={summary}
-            filters={filters}
-            bindChoices={bindChoices}
-            tingeeLinksByAccount={tingeeLinksByAccount}
-            tingeeUiConfig={tingeeUiConfig}
-            showFullWorkbench={showFullWorkbench}
-            firstBindableAccountId={firstBindableItem?.account.id ?? null}
-            firstAutoNotifyAccountId={firstAutoNotifyItem?.account.id ?? null}
-          />
-
-          {newAccountSection}
-
-          {!showFullWorkbench && summary.totalAccounts > 0 && (
-            <details className="group border-t border-border pt-6">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-muted transition-colors duration-150 hover:text-fg motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
-                <span>Quản lý nâng cao</span>
-                <ChevronDownIcon
-                  width={16}
-                  height={16}
-                  className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
-                />
-              </summary>
-
-              <div className="mt-4 space-y-6">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-fg">Xuất dữ liệu kiểm toán</p>
-                    <p className="text-sm text-muted">Tải danh sách tài khoản nhận tiền dạng CSV để lưu trữ.</p>
+            {showFullWorkbench && (
+              <section aria-label="Hồ sơ người tổ chức" className="space-y-4">
+                <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0">
+                  <div className="card p-4">
+                    <dt className="text-sm text-muted">Tên pháp lý</dt>
+                    <dd className="mt-1 text-h3 break-words text-fg">{organizer.legal_name}</dd>
                   </div>
-                  <a href={exportHref} download={exportFilename} className={buttonClass({ variant: "secondary" })}>
-                    <DownloadIcon aria-hidden />
-                    <span>Tải CSV kiểm toán</span>
-                  </a>
-                </div>
+                  <div className="card p-4">
+                    <dt className="text-sm text-muted">Hồ sơ người tổ chức</dt>
+                    <dd className="mt-1">
+                      <VerificationBadge status={organizer.verification_status} />
+                    </dd>
+                  </div>
+                  <div className="card p-4">
+                    <dt className="text-sm text-muted">Tài khoản sẵn sàng / đang gắn</dt>
+                    <dd className="mt-1 text-h3 text-fg tabular-nums">
+                      {COUNT.format(summary.readyToBindCount)} sẵn sàng · {COUNT.format(summary.boundActiveCount)} đang
+                      gắn
+                    </dd>
+                    <dd className="mt-0.5 text-xs text-muted tabular-nums">
+                      {COUNT.format(summary.distinctBankCount)} ngân hàng · {COUNT.format(summary.verifiedCount)} đã xác
+                      minh
+                    </dd>
+                  </div>
+                  <div className="card p-4">
+                    <dt className="text-sm text-muted">Hạn mức chờ xác minh</dt>
+                    <dd className="mt-1 text-h3 text-fg tabular-nums">
+                      {COUNT.format(summary.pendingCount)}/{COUNT.format(MAX_PENDING_ACCOUNTS)} đang chờ
+                    </dd>
+                    <dd className="mt-0.5 text-xs text-muted tabular-nums">
+                      Còn {COUNT.format(summary.pendingSlotsRemaining)} lượt khai báo chờ duyệt ·{" "}
+                      {COUNT.format(summary.pendingSwapCount)} yêu cầu đổi chờ duyệt
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+            )}
 
-                <div className="border-t border-border pt-4">
-                  <p className="text-sm font-semibold text-fg">Lịch sử đổi tài khoản ({COUNT.format(swaps.length)})</p>
-                  <p className="mt-1 max-w-[68ch] text-sm text-muted">
-                    Chưa có yêu cầu đổi tài khoản nào. Khi tài khoản đang gắn chiến dịch gặp sự cố và không thể nhả trực
-                    tiếp, bạn gửi yêu cầu đổi từ trang quản lý chiến dịch.
-                  </p>
-                </div>
+            <AccountLifecycleWorkbench
+              items={items}
+              filteredItems={filteredItems}
+              swaps={swaps}
+              summary={summary}
+              filters={filters}
+              bindChoices={bindChoices}
+              tingeeLinksByAccount={tingeeLinksByAccount}
+              tingeeUiConfig={tingeeUiConfig}
+              showFullWorkbench={showFullWorkbench}
+              firstBindableAccountId={firstBindableItem?.account.id ?? null}
+              firstAutoNotifyAccountId={firstAutoNotifyItem?.account.id ?? null}
+            />
 
-                {!hasDecreeDanger && decreeItems.length > 0 && (
-                  <div className="space-y-3 border-t border-border pt-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm font-semibold text-fg">
-                        Kiểm tra sẵn sàng tài khoản (tham khảo Nghị định 93/2021)
-                      </p>
-                      <Badge tone={decreePassCount === decreeItems.length ? "brand" : "info"}>
-                        <span className="tabular-nums">
-                          {decreePassCount}/{decreeItems.length} mục đạt
-                        </span>
-                      </Badge>
+            {newAccountSection}
+
+            {!showFullWorkbench && summary.totalAccounts > 0 && (
+              <details className="group border-t border-border pt-6">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-muted transition-colors duration-150 hover:text-fg motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+                  <span>Quản lý nâng cao</span>
+                  <ChevronDownIcon
+                    width={16}
+                    height={16}
+                    className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+                  />
+                </summary>
+
+                <div className="mt-4 space-y-6">
+                  <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-fg">Xuất dữ liệu kiểm toán</p>
+                      <p className="text-sm text-muted">Tải danh sách tài khoản nhận tiền dạng CSV để lưu trữ.</p>
                     </div>
-                    <Decree93ChecklistBody decreeItems={decreeItems} />
+                    <a href={exportHref} download={exportFilename} className={buttonClass({ variant: "secondary" })}>
+                      <DownloadIcon aria-hidden />
+                      <span>Tải CSV kiểm toán</span>
+                    </a>
                   </div>
-                )}
-              </div>
-            </details>
-          )}
-        </>
-      )}
+
+                  <div className="border-t border-border pt-4">
+                    <p className="text-sm font-semibold text-fg">
+                      Lịch sử đổi tài khoản ({COUNT.format(swaps.length)})
+                    </p>
+                    <p className="mt-1 max-w-[68ch] text-sm text-muted">
+                      Chưa có yêu cầu đổi tài khoản nào. Khi tài khoản đang gắn chiến dịch gặp sự cố và không thể nhả
+                      trực tiếp, bạn gửi yêu cầu đổi từ trang quản lý chiến dịch.
+                    </p>
+                  </div>
+
+                  {!hasDecreeDanger && decreeItems.length > 0 && (
+                    <div className="space-y-3 border-t border-border pt-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-semibold text-fg">
+                          Kiểm tra sẵn sàng tài khoản (tham khảo Nghị định 93/2021)
+                        </p>
+                        <Badge tone={decreePassCount === decreeItems.length ? "brand" : "info"}>
+                          <span className="tabular-nums">
+                            {decreePassCount}/{decreeItems.length} mục đạt
+                          </span>
+                        </Badge>
+                      </div>
+                      <Decree93ChecklistBody decreeItems={decreeItems} />
+                    </div>
+                  )}
+                </div>
+              </details>
+            )}
+          </>
+        )}
+      </div>
     </MePage>
   )
 }

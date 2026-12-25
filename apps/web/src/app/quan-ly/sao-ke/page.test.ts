@@ -272,3 +272,86 @@ describe("StatementsPage finance review notice (DOS/Give#57)", () => {
     expect(staffGuide?.textContent).not.toContain("Tài khoản của bạn")
   })
 })
+
+describe("StatementsPage Give v95E route-scoped A4 @page print CSS & print:hidden controls (DOS/Give#1313)", () => {
+  const RAW_PALETTE_CLASS =
+    /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+  it("emits static A4 @page print CSS with repeating thead, overflow-visible table container, and print:hidden upload/guide/verifier/filter chrome across populated and empty states", async () => {
+    state.accounts = [account(VIEWER, "970407")]
+    state.batches = [1, 2, 3, 4].map((n) => ({
+      id: `cccccccc-0000-4000-8000-00000000000${n}`,
+      receiving_account_id: "bbbbbbbb-0000-4000-8000-000000000001",
+      batch_no: n,
+      parser: "tcb-business",
+      period_from: "2026-11-01",
+      period_to: "2026-11-30",
+      row_count: 25 * n,
+      staged_at: `2026-12-0${n}T08:00:00.000Z`,
+      imported_at: `2026-12-0${n}T08:01:00.000Z`,
+    }))
+
+    const html = renderToStaticMarkup(await StatementsPage({ searchParams: Promise.resolve({ state: "imported" }) }))
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    const root = doc.querySelector("[data-statement-hub-root]")
+    expect(root).not.toBeNull()
+    const styleEl = root?.querySelector("style[data-statement-hub-print-css]")
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ""
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-statement-hub-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111318 !important;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain(".container-page:has([data-statement-hub-root])")
+    expect(css).not.toContain("> div:not(:has(")
+    expect(css).toContain('[data-statement-hub-root] > header > p:has(> a[href^="/quan-ly/"])')
+    expect(css).toContain('[data-statement-hub-root] [data-slot="table-container"]')
+    expect(css).toContain("[data-statement-hub-root] [data-freshness-strip],")
+    expect(css).toContain("overflow: visible !important;")
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("display: table-header-group;")
+    expect(css).toContain("display: table-footer-group;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).toContain("[data-freshness-account]")
+    expect(css).not.toMatch(/ul\s*\{[^}]*break-inside:\s*avoid/)
+    expect(css).not.toMatch(/table\s*\{[^}]*break-inside:\s*avoid/)
+
+    // Upload panel, bank export guide wrapper, forgery verifier, and filter chips/form carry print:hidden
+    expect(doc.querySelector("section#upload")?.className).toContain("print:hidden")
+    expect(doc.querySelector("[data-bank-export-guide]")?.parentElement?.className).toContain("print:hidden")
+    expect(doc.querySelector("section#verify-receipt")?.className).toContain("print:hidden")
+    expect(doc.querySelector('[aria-label="Lọc nhanh theo trạng thái"]')?.className).toContain("print:hidden")
+    expect(doc.querySelector('form[aria-label="Lọc danh sách các lần tải sao kê"]')?.className).toContain(
+      "print:hidden"
+    )
+    expect(doc.querySelector('[aria-label="Bộ lọc đang áp dụng"]')?.className).toContain("print:hidden")
+    expect(doc.querySelector("[data-freshness-account] a")?.className).toContain("print:hidden")
+
+    // Table container preserves print:overflow-visible
+    expect(doc.querySelector('[data-slot="table-container"]')?.className).toContain("print:overflow-visible")
+
+    // Collapsed filter <details> (<= 3 batches, no filters) also carries print:hidden
+    state.batches = state.batches.slice(0, 2)
+    const collapsedHtml = renderToStaticMarkup(await StatementsPage())
+    const collapsedDoc = new DOMParser().parseFromString(collapsedHtml, "text/html")
+    expect(collapsedDoc.querySelector("details[data-batches-filter-disclosure]")?.className).toContain("print:hidden")
+
+    // Empty state still emits static A4 @page print CSS cleanly
+    state.accounts = []
+    state.batches = []
+    const emptyHtml = renderToStaticMarkup(await StatementsPage())
+    const emptyDoc = new DOMParser().parseFromString(emptyHtml, "text/html")
+    expect(emptyDoc.querySelector("[data-statement-hub-root]")).not.toBeNull()
+    expect(emptyDoc.querySelector("style[data-statement-hub-print-css]")?.textContent ?? "").toContain(
+      "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }"
+    )
+
+    expect(html).not.toMatch(RAW_PALETTE_CLASS)
+    expect(emptyHtml).not.toMatch(RAW_PALETTE_CLASS)
+  })
+})

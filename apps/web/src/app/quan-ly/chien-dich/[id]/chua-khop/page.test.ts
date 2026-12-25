@@ -596,3 +596,63 @@ describe("unmatched page: Wave 5A Next-Step Priority Card & progressive disclosu
     expect(blockedCard).not.toContain("<form")
   })
 })
+
+describe("unmatched page: Give v95E route-scoped A4 @page print CSS & print:hidden controls (DOS/Give#1313)", () => {
+  const RAW_PALETTE_CLASS =
+    /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+  function extractPrintCss(html: string): string {
+    const match = html.match(/<style[^>]*data-unmatched-workbench-print-css[^>]*>([\s\S]*?)<\/style>/)
+    return match?.[1] ?? ""
+  }
+
+  it("emits static route-scoped A4 @page print CSS with dark-on-white ink, multi-page safe breaks, and print:hidden chrome across populated, filtered, and empty states", async () => {
+    const html = await render({ filter: "after_close", q: "lê thị bình" })
+    expect(state.dbServiceCalls).toBe(0)
+    expect(html).toContain("data-unmatched-workbench-root")
+
+    const css = extractPrintCss(html)
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-unmatched-workbench-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111318 !important;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain(".container-page:has([data-unmatched-workbench-root])")
+    expect(css).not.toContain("> div:not(:has(")
+    expect(css).toContain('[data-unmatched-workbench-root] > header > p:has(> a[href^="/quan-ly/"])')
+    expect(css).toContain("[data-unmatched-workbench-root] [data-unmatched-columns]")
+    expect(css).toContain("[data-unmatched-workbench-root] [data-smart-reconcile-queue] [data-selected-summary]")
+    expect(css).toContain("[data-unmatched-workbench-root] [data-smart-reconcile-queue],")
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).toContain("[data-unmatched-next-step]")
+    expect(css).toContain("[data-health-strip]")
+    expect(css).toContain("[data-unmatched-tx]")
+    expect(css).not.toMatch(/ul\s*\{[^}]*break-inside:\s*avoid/)
+    expect(css).not.toMatch(/table\s*\{[^}]*break-inside:\s*avoid/)
+
+    // CSV download link, filter disclosure, active filter chips, next-step CTAs, and KPI quick-filter links carry print:hidden
+    expect(html).toMatch(/href="\/quan-ly\/chien-dich\/[^"]+\/chua-khop\/export"[^>]*class="[^"]*print:hidden[^"]*"/)
+    expect(html).toMatch(/<details\b[^>]*class="[^"]*print:hidden[^"]*"[^>]*data-unmatched-filters-disclosure="true"/)
+    expect(html).toMatch(/<div\b[^>]*class="[^"]*print:hidden[^"]*"[^>]*aria-label="Bộ lọc đang áp dụng"/)
+    expect(html).toMatch(/data-unmatched-next-step-actions=""[^>]*class="[^"]*print:hidden[^"]*"/)
+    const strip = section(html, "reconciliation-health-heading")
+    expect(strip).toMatch(/<a[^>]*class="[^"]*print:hidden[^"]*"[^>]*href="[^"]*filter=suggested[^"]*"/)
+    expect(strip).toMatch(/<a[^>]*class="[^"]*print:hidden[^"]*"[^>]*href="[^"]*filter=returned[^"]*"/)
+    expect(strip).toContain("hidden print:inline")
+
+    // Empty state also wraps in [data-unmatched-workbench-root] and emits static A4 @page CSS
+    state.handler = handler({ open: [], returned: [], candidates: [] })
+    const emptyHtml = await render()
+    expect(emptyHtml).toContain("data-unmatched-workbench-root")
+    expect(extractPrintCss(emptyHtml)).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+
+    // Zero raw Tailwind palette classes and zero dbService calls
+    expect(html).not.toMatch(RAW_PALETTE_CLASS)
+    expect(emptyHtml).not.toMatch(RAW_PALETTE_CLASS)
+    expect(state.dbServiceCalls).toBe(0)
+  })
+})

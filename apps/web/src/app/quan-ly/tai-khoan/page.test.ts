@@ -1511,4 +1511,83 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
       )
     }
   })
+
+  it("emits static route-scoped A4 @page print CSS with MePage sidebar hiding, card break protection, and print:hidden header/form/filter controls across full, simple, empty, and no-organizer states (DOS/Give#1313)", async () => {
+    const RAW_PALETTE_CLASS =
+      /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+    // 1. Populated full workbench (3 accounts + swaps + active filter)
+    const { html, doc } = await render({ status: "verified" })
+    expect(state.dbServiceCalls).toBe(0)
+
+    const root = doc.querySelector("[data-receiving-accounts-root]")
+    expect(root).not.toBeNull()
+    const styleEl = root?.querySelector("style[data-receiving-accounts-print-css]")
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ""
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-receiving-accounts-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111318 !important;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain(
+      ".container-page:has([data-receiving-accounts-root]) > div:not(:has([data-receiving-accounts-root]))"
+    )
+    expect(css).toContain('[data-receiving-accounts-root] > header > p:has(> a[href^="/quan-ly/"])')
+    expect(css).toContain('[data-receiving-accounts-root] div:has(> nav[aria-label^="Lọc theo"])')
+    expect(css).toContain(
+      '[data-receiving-accounts-root] section[aria-labelledby="accounts-heading"] div:has(> select)'
+    )
+    expect(css).toContain('[data-receiving-accounts-root] section[aria-labelledby="accounts-heading"] a.btn-secondary')
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).toContain('[data-receiving-accounts-root] section[aria-labelledby="accounts-heading"] > ul > li')
+    expect(css).toContain('[data-receiving-accounts-root] section[aria-labelledby="swap-requests-heading"] > ul > li')
+    expect(css).not.toMatch(/ul\s*\{[^}]*break-inside:\s*avoid/)
+
+    // Header actions wrapper & register-account form section carry print:hidden
+    const exportAnchor = doc.querySelector('header a[href^="/quan-ly/tai-khoan/export"]')
+    expect(exportAnchor?.parentElement?.className).toContain("print:hidden")
+    expect(doc.querySelector('section[aria-labelledby="new-account-heading"]')?.className).toContain("print:hidden")
+
+    // Existing print:hidden CopyButtons remain intact
+    const copyButtons = Array.from(doc.querySelectorAll('button[type="button"]')).filter((btn) =>
+      btn.textContent?.includes("Sao chép")
+    )
+    expect(copyButtons.length).toBeGreaterThan(0)
+    for (const btn of copyButtons) {
+      expect(btn.className).toContain("print:hidden")
+    }
+
+    // 2. Simple mode (1 account, no swaps): header Tải sao kê link carries print:hidden
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") return { data: [accountsFixture[0]] }
+      if (call.target === "rpc:managed_campaigns") return { data: [campaignsFixture[0]] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      return { data: [] }
+    }
+    const simpleRender = await render()
+    expect(simpleRender.doc.querySelector('header a[href="/quan-ly/sao-ke"]')?.className).toContain("print:hidden")
+    expect(simpleRender.doc.querySelector('section[aria-labelledby="new-account-heading"]')?.className).toContain(
+      "print:hidden"
+    )
+
+    // 3. No-organizer empty state also wraps in [data-receiving-accounts-root] and emits static A4 @page print CSS
+    state.handler = (call) => (call.target === "organizers" ? { data: null } : { data: [] })
+    const noOrgRender = await render()
+    expect(noOrgRender.doc.querySelector("[data-receiving-accounts-root]")).not.toBeNull()
+    expect(noOrgRender.doc.querySelector("style[data-receiving-accounts-print-css]")?.textContent ?? "").toContain(
+      "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }"
+    )
+    expect(noOrgRender.doc.querySelector('a[href="/tao-chien-dich"]')?.className).toContain("print:hidden")
+
+    for (const renderedHtml of [html, simpleRender.html, noOrgRender.html]) {
+      expect(renderedHtml).not.toMatch(RAW_PALETTE_CLASS)
+    }
+    expect(state.dbServiceCalls).toBe(0)
+  })
 })
