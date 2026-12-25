@@ -13,6 +13,7 @@ import {
 import { ContactEmailLink, ContactText } from "@/components/ContactText"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { MarkdownEditorField } from "@/components/MarkdownEditorField"
+import { PublicPiiGuardedInput } from "@/components/PublicPiiGuardedInput"
 import { PublicPiiGuardedTextarea } from "@/components/PublicPiiGuardedTextarea"
 import { formatTransferBankLabel } from "@/components/TransferDetails"
 import { Badge } from "@/components/ui/Badge"
@@ -800,15 +801,29 @@ export default async function EditCampaignPage({
                     <label htmlFor="title" className="label">
                       Tiêu đề
                     </label>
-                    <input
-                      id="title"
-                      name="title"
-                      className="field scroll-mt-24"
-                      defaultValue={campaign.title}
-                      required
-                      minLength={5}
-                      maxLength={120}
-                    />
+                    {editable ? (
+                      <PublicPiiGuardedInput
+                        id="title"
+                        name="title"
+                        warningId="title_pii_warning"
+                        surfaceLabel="tiêu đề công khai của chiến dịch"
+                        className="field scroll-mt-24"
+                        defaultValue={campaign.title}
+                        required
+                        minLength={5}
+                        maxLength={120}
+                      />
+                    ) : (
+                      <input
+                        id="title"
+                        name="title"
+                        className="field scroll-mt-24"
+                        defaultValue={campaign.title}
+                        required
+                        minLength={5}
+                        maxLength={120}
+                      />
+                    )}
                   </div>
                   <div>
                     <label htmlFor="category_id" className="label">
@@ -885,26 +900,51 @@ export default async function EditCampaignPage({
                         <label htmlFor="beneficiary_name" className="label">
                           Người thụ hưởng
                         </label>
-                        <input
-                          id="beneficiary_name"
-                          name="beneficiary_name"
-                          className="field scroll-mt-24"
-                          maxLength={120}
-                          defaultValue={campaign.beneficiary_name ?? ""}
-                        />
+                        {editable ? (
+                          <PublicPiiGuardedInput
+                            id="beneficiary_name"
+                            name="beneficiary_name"
+                            warningId="beneficiary_name_pii_warning"
+                            surfaceLabel="tên người thụ hưởng công khai trên trang chiến dịch"
+                            className="field scroll-mt-24"
+                            maxLength={120}
+                            defaultValue={campaign.beneficiary_name ?? ""}
+                          />
+                        ) : (
+                          <input
+                            id="beneficiary_name"
+                            name="beneficiary_name"
+                            className="field scroll-mt-24"
+                            maxLength={120}
+                            defaultValue={campaign.beneficiary_name ?? ""}
+                          />
+                        )}
                       </div>
                       <div>
                         <label htmlFor="beneficiary_relation" className="label">
                           Quan hệ với bạn
                         </label>
-                        <input
-                          id="beneficiary_relation"
-                          name="beneficiary_relation"
-                          className="field"
-                          maxLength={120}
-                          placeholder="Ví dụ: bản thân, người thân, cộng đồng…"
-                          defaultValue={campaign.beneficiary_relation ?? ""}
-                        />
+                        {editable ? (
+                          <PublicPiiGuardedInput
+                            id="beneficiary_relation"
+                            name="beneficiary_relation"
+                            warningId="beneficiary_relation_pii_warning"
+                            surfaceLabel="thông tin quan hệ người thụ hưởng công khai trên trang chiến dịch"
+                            className="field"
+                            maxLength={120}
+                            placeholder="Ví dụ: bản thân, người thân, cộng đồng…"
+                            defaultValue={campaign.beneficiary_relation ?? ""}
+                          />
+                        ) : (
+                          <input
+                            id="beneficiary_relation"
+                            name="beneficiary_relation"
+                            className="field"
+                            maxLength={120}
+                            placeholder="Ví dụ: bản thân, người thân, cộng đồng…"
+                            defaultValue={campaign.beneficiary_relation ?? ""}
+                          />
+                        )}
                       </div>
                     </div>
                   </div>
@@ -2244,9 +2284,11 @@ function MilestoneFields({ prefix, milestone }: { prefix: string; milestone: Mil
     <div key={fieldKey} className="space-y-6">
       <div className="grid gap-6 sm:grid-cols-2 [&>*]:min-w-0">
         <Field htmlFor={`${prefix}_title`} label="Tên mốc">
-          <input
+          <PublicPiiGuardedInput
             id={`${prefix}_title`}
             name="title"
+            warningId={`${prefix}_title_pii_warning`}
+            surfaceLabel="tên mốc công khai trên trang chiến dịch"
             className="field"
             required
             minLength={2}
@@ -2266,9 +2308,11 @@ function MilestoneFields({ prefix, milestone }: { prefix: string; milestone: Mil
         </Field>
       </div>
       <Field htmlFor={`${prefix}_description`} label="Mô tả (không bắt buộc)">
-        <input
+        <PublicPiiGuardedInput
           id={`${prefix}_description`}
           name="description"
+          warningId={`${prefix}_description_pii_warning`}
+          surfaceLabel="mô tả mốc công khai trên trang chiến dịch"
           className="field"
           maxLength={2000}
           defaultValue={milestone?.description ?? ""}
