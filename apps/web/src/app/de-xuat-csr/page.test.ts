@@ -44,6 +44,15 @@ describe("CsrProposalPage (/de-xuat-csr, DOS/Give#552)", () => {
 
     // Hero region links (primary CTA + focused secondary links; remaining routes live in pillars & bottom strip)
     const hero = topSections[0]
+    const heroBadge = Array.from(hero.querySelectorAll("span")).find((el) =>
+      el.textContent?.includes("Đề xuất CSR 1:1 · 100% trên trình duyệt")
+    )
+    expect(heroBadge).toBeDefined()
+    expect(heroBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(heroBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(heroBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
     expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(hero.querySelector('.btn-primary[href="#soan-de-xuat"]')).not.toBeNull()
     expect(hero.querySelector('a[href="/doanh-nghiep"]')).not.toBeNull()

@@ -93,6 +93,15 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
 
     // Hero region has strictly 1 primary CTA (#dang-ky) and quiet links (/trai-nghiem, /minh-bach) with 44px touch targets.
     const hero = doc.querySelector("section")!
+    const heroBadge = Array.from(hero.querySelectorAll("span")).find((el) =>
+      el.textContent?.includes("Dành cho Doanh nghiệp · CSR 1:1")
+    )
+    expect(heroBadge).toBeDefined()
+    expect(heroBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(heroBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(heroBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
     expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(hero.querySelector('.btn-primary[href="#dang-ky"]')?.textContent?.trim()).toBe("Đăng ký thí điểm 1:1")
     const heroCsrLink = hero.querySelector('a[href="/de-xuat-csr"]')

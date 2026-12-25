@@ -232,7 +232,7 @@ export default function ForOrganizersPage() {
       <section className="border-b border-border">
         <div className="container-page pt-12 pb-16 sm:pt-16 lg:py-24">
           <div className="min-w-0">
-            <Badge tone="brand" icon={<HeartIcon width={14} height={14} />}>
+            <Badge tone="brand" wrap icon={<HeartIcon width={14} height={14} />}>
               Dành cho Tổ chức &amp; Nhà vận động
             </Badge>
             <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight text-balance sm:text-h1">
