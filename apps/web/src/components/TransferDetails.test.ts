@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { clearToasts, getToastsSnapshot } from "@/components/ui/Toast"
 import { BANKS } from "@/lib/banks"
 import { formatVnd } from "@/lib/format"
 
@@ -37,6 +38,7 @@ afterEach(() => {
     container.remove()
     container = null
   }
+  clearToasts()
 })
 
 describe("formatTransferBankLabel (DOS/Give#727, DOS/Give#17, DOS/Give#1049)", () => {
@@ -177,5 +179,62 @@ describe("TransferDetails (DOS/Give#727, DOS/Give#17, DOS/Give#796, DOS/Give#104
       expect(automatedHtml).not.toContain(banned)
     }
     expect(automatedHtml).not.toMatch(/\bVA\b/)
+  })
+
+  it("hides all CopyButtons in print and keeps bank-account copy toasts free of raw account digits (DOS/Give#1311)", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+    const writeText = vi.fn(async (_value: string) => {})
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    })
+
+    try {
+      container = document.createElement("div")
+      document.body.append(container)
+      root = createRoot(container)
+      act(() => {
+        root!.render(createElement(TransferDetails, BASE_PROPS))
+      })
+
+      const copyButtons = [...container.querySelectorAll<HTMLButtonElement>("button")].filter((btn) =>
+        btn.textContent?.includes("Sao chép")
+      )
+      expect(copyButtons).toHaveLength(4)
+      for (const btn of copyButtons) {
+        expect(btn.className).toContain("print:hidden")
+      }
+
+      const accountCopyBtn = copyButtons.find((btn) => btn.textContent?.includes("số tài khoản"))!
+      expect(accountCopyBtn).toBeDefined()
+      await act(async () => {
+        accountCopyBtn.click()
+        await Promise.resolve()
+      })
+
+      expect(writeText).toHaveBeenCalledWith("0123456789")
+      const accountToast = getToastsSnapshot().at(-1)
+      expect(accountToast?.title).toBe("Đã sao chép số tài khoản")
+      expect(accountToast?.title).not.toContain("0123456789")
+      expect(accountToast?.title).not.toContain("6789")
+
+      const copyAllBtn = copyButtons.find((btn) => btn.textContent?.includes("Sao chép đủ thông tin"))!
+      expect(copyAllBtn).toBeDefined()
+      await act(async () => {
+        copyAllBtn.click()
+        await Promise.resolve()
+      })
+
+      const copyAllToast = getToastsSnapshot().at(-1)
+      expect(copyAllToast?.title).toBe("Đã sao chép")
+      expect(copyAllToast?.title).not.toContain("0123456789")
+    } finally {
+      if (originalClipboard) {
+        Object.defineProperty(navigator, "clipboard", originalClipboard)
+      } else {
+        Reflect.deleteProperty(navigator, "clipboard")
+      }
+    }
   })
 })

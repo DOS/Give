@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 /** PledgePage RSC routing, public preview, OG metadata, defaults and visibility (DOS/Give#216 & #820). */
-import type { ComponentProps } from "react"
+import { act, type ComponentProps } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { clearToasts } from "@/components/ui/Toast"
 import type { PublicCampaign } from "@/lib/campaigns"
 import { formatVnd } from "@/lib/format"
 import { NO_REWARD, PLEDGE_STATUS_LABELS, type PublicRewardTier } from "@/lib/pledges"
@@ -66,6 +68,10 @@ vi.mock("./PledgeForm", async (importOriginal) => {
 
 const { default: PledgePage, generateMetadata } = await import("./page")
 const { PledgeForm } = await import("./PledgeForm")
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
 
 function campaignRow(overrides: Partial<PublicCampaign> = {}): PublicCampaign {
   return {
@@ -692,6 +698,14 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216 & #820)", () =>
           "text-[length:max(1.125em,1rem)]",
         ])
           expect(code.classList.contains(token)).toBe(true)
+        const copyBtn = Array.from(callout.querySelectorAll('button[type="button"]')).find((b) =>
+          b.textContent?.includes("mã cam kết GVABCDEFG")
+        )!
+        expect(copyBtn).toBeTruthy()
+        for (const token of ["min-h-11", "px-3", "text-sm", "print:hidden"]) {
+          expect(copyBtn.classList.contains(token)).toBe(true)
+        }
+        expect(copyBtn.parentElement?.classList.contains("min-w-0")).toBe(true)
         const link = callout.querySelector('a[href="/quan-ly/ung-ho/GVABCDEFG"]')!
         expect(link.textContent).toBe("Xem cam kết")
         expect(Array.from(callout.querySelectorAll("button")).some((b) => b.textContent === "Hủy cam kết")).toBe(
@@ -860,6 +874,74 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216 & #820)", () =>
       expect(doc.querySelector('input[name="ambassador_ref"]')).toBeNull()
       expect(doc.body.textContent).not.toContain("qua lời kêu gọi của")
       expect(state.calls.some((c) => c.target === "rpc:public_ambassador_ref")).toBe(false)
+    })
+
+    it("trims whitespace-padded open.reference_code in RefCode, CopyButton clipboard value, and detail link, and omits blank codes cleanly (DOS/Give#1311)", async () => {
+      setup({ pledges: [pledgeRow({ reference_code: "  GVPAD1311  " })] })
+      const element = await page()
+      const html = renderToStaticMarkup(element)
+      const doc = new DOMParser().parseFromString(html, "text/html")
+
+      const title = Array.from(doc.querySelectorAll("p")).find(
+        (p) => p.textContent === `Bạn đã cam kết ${formatVnd(350_000)}`
+      )!
+      const callout = title.closest("div.rounded-md")!
+      expect(callout.querySelector('span[translate="no"]')?.textContent).toBe("GVPAD1311")
+      expect(callout.querySelector('a[href="/quan-ly/ung-ho/GVPAD1311"]')?.textContent).toBe("Xem cam kết")
+
+      // Interactive clipboard verification on mounted CopyButton
+      globalThis.IS_REACT_ACT_ENVIRONMENT = true
+      const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+      const writeText = vi.fn(async (_value: string) => {})
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText },
+      })
+
+      const container = document.createElement("div")
+      document.body.append(container)
+      const root = createRoot(container)
+      try {
+        act(() => {
+          root.render(element)
+        })
+        const copyBtn = [...container.querySelectorAll<HTMLButtonElement>('button[type="button"]')].find((btn) =>
+          btn.textContent?.includes("mã cam kết GVPAD1311")
+        )!
+        expect(copyBtn).toBeDefined()
+        for (const token of ["min-h-11", "px-3", "text-sm", "print:hidden"]) {
+          expect(copyBtn.className).toContain(token)
+        }
+        await act(async () => {
+          copyBtn.click()
+          await Promise.resolve()
+        })
+        expect(writeText).toHaveBeenCalledTimes(1)
+        expect(writeText).toHaveBeenCalledWith("GVPAD1311")
+      } finally {
+        act(() => root.unmount())
+        container.remove()
+        clearToasts()
+        if (originalClipboard) {
+          Object.defineProperty(navigator, "clipboard", originalClipboard)
+        } else {
+          Reflect.deleteProperty(navigator, "clipboard")
+        }
+      }
+
+      // Blank reference_code omits RefCode, CopyButton, and detail link cleanly
+      setup({ pledges: [pledgeRow({ reference_code: "   " })] })
+      const blankRes = await renderPage()
+      const blankTitle = Array.from(blankRes.doc.querySelectorAll("p")).find(
+        (p) => p.textContent === `Bạn đã cam kết ${formatVnd(350_000)}`
+      )!
+      const blankCallout = blankTitle.closest("div.rounded-md")!
+      expect(blankCallout.querySelector('span[translate="no"]')).toBeNull()
+      expect(blankCallout.querySelector('a[href^="/quan-ly/ung-ho/"]')).toBeNull()
+      expect(
+        Array.from(blankCallout.querySelectorAll("button")).some((btn) => btn.textContent?.includes("Sao chép"))
+      ).toBe(false)
+      expect(blankCallout.textContent).toContain("Hủy cam kết")
     })
   })
 

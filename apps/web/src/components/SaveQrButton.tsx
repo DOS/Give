@@ -114,7 +114,13 @@ export function SaveQrButton({ svg, filename }: { svg: string; filename: string 
   }
 
   return (
-    <div className={supportsFileShare ? "mt-3 flex flex-col items-center gap-1" : "mt-2 flex flex-col items-center"}>
+    <div
+      className={
+        supportsFileShare
+          ? "mt-3 flex flex-col items-center gap-1 print:hidden"
+          : "mt-2 flex flex-col items-center print:hidden"
+      }
+    >
       {supportsFileShare && (
         <button
           type="button"

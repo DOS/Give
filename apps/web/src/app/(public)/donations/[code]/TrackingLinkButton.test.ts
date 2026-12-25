@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
+import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { donationTrackingPath } from "@/lib/contributions"
@@ -42,8 +43,14 @@ describe("TrackingLinkButton (DOS/Give#50)", () => {
       root.render(createElement(TrackingLinkButton, { path: PATH, origin: "https://give.dos.me" }))
     })
 
+    const ssrHtml = renderToStaticMarkup(
+      createElement(TrackingLinkButton, { path: PATH, origin: "https://give.dos.me" })
+    )
+    expect(ssrHtml).toContain("print:hidden")
+
     const button = container.querySelector("button")!
     expect(button.className).toContain("btn-secondary")
+    expect(button.className).toContain("print:hidden")
     expect(button.textContent).toContain("Sao chép đường dẫn")
     expect(button.textContent).toContain("theo dõi khoản ủng hộ")
 
