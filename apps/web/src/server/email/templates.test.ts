@@ -688,7 +688,7 @@ describe("renderEmail: v78A branded chrome, preheader & summary blocks (DOS/Give
 
   it("renders tinted summary callout blocks for donation_received, plan_reminder, pledge_account_swapped, and campaign_ended", () => {
     const donation = renderEmail(email(), ORIGIN)
-    expect(donation.html).toContain("background:#ecfdf5")
+    expect(donation.html).toContain("background-color:#ecfdf5")
     expect(donation.html).toContain(">Chiến dịch</td>")
     expect(donation.html).toContain(">Số tiền</td>")
     expect(donation.html).toContain(">Mã ủng hộ</td>")
@@ -711,7 +711,7 @@ describe("renderEmail: v78A branded chrome, preheader & summary blocks (DOS/Give
       ORIGIN,
       { signedStopToken: SIGNED }
     )
-    expect(plan.html).toContain("background:#ecfdf5")
+    expect(plan.html).toContain("background-color:#ecfdf5")
     expect(plan.html).toContain(">Kỳ ủng hộ</td>")
     expect(plan.html).toContain(">Mã ủng hộ</td>")
     expect(plan.html).not.toContain("Hạn thanh toán")
@@ -733,7 +733,7 @@ describe("renderEmail: v78A branded chrome, preheader & summary blocks (DOS/Give
       }),
       ORIGIN
     )
-    expect(pledgeSwap.html).toContain("background:#ecfdf5")
+    expect(pledgeSwap.html).toContain("background-color:#ecfdf5")
     expect(pledgeSwap.html).toContain(">Chiến dịch</td>")
     expect(pledgeSwap.html).toContain(">Mã ủng hộ</td>")
     expect(pledgeSwap.html).toContain(">Số tiền</td>")
@@ -756,7 +756,7 @@ describe("renderEmail: v78A branded chrome, preheader & summary blocks (DOS/Give
       }),
       ORIGIN
     )
-    expect(ended.html).toContain("background:#ecfdf5")
+    expect(ended.html).toContain("background-color:#ecfdf5")
     expect(ended.html).toContain(">Chiến dịch</td>")
     expect(ended.html).toContain(">Số tiền</td>")
     expect(ended.html).toContain(">Người ủng hộ</td>")
@@ -779,7 +779,7 @@ describe("renderEmail: v78A branded chrome, preheader & summary blocks (DOS/Give
       }),
       ORIGIN
     )
-    expect(backSucceeded.html).toContain("background:#ecfdf5")
+    expect(backSucceeded.html).toContain("background-color:#ecfdf5")
     expect(backSucceeded.html).toContain(">Tổng cam kết</td>")
     expect(backSucceeded.html).toContain(">Đã đạt mục tiêu</td>")
     expect(backSucceeded.html).not.toContain(">Số tiền</td>")
@@ -801,7 +801,7 @@ describe("renderEmail: v78A branded chrome, preheader & summary blocks (DOS/Give
       }),
       ORIGIN
     )
-    expect(backFailed.html).toContain("background:#ecfdf5")
+    expect(backFailed.html).toContain("background-color:#ecfdf5")
     expect(backFailed.html).toContain(">Tổng cam kết</td>")
     expect(backFailed.html).toContain(">Chưa đạt mục tiêu</td>")
     expect(backFailed.html).not.toContain(">Số tiền</td>")
@@ -834,6 +834,7 @@ describe("renderEmail: v78A branded chrome, preheader & summary blocks (DOS/Give
       expect(r.html, kind).toContain(">Give.vn</span>")
       expect(r.html, kind).toContain('class="email-eyebrow"')
       expect(r.html, kind).not.toMatch(/<img|<link|url\(/i)
+      expect(r.html, kind).not.toMatch(/\bbackground\s*:/i)
       expect(r.text, kind).not.toContain("gộp")
       expect(r.html, kind).not.toContain("gộp")
       if (r.html.includes('class="email-primary-btn"')) {
@@ -884,9 +885,11 @@ describe("renderEmail: v78A branded chrome, preheader & summary blocks (DOS/Give
       }),
       ORIGIN
     )
-    expect(endedPlan.html).toContain("background:#ecfdf5")
+    expect(endedPlan.html).toContain("background-color:#ecfdf5")
     expect(endedPlan.html).toContain(">Mức hằng tháng</td>")
     expect(endedPlan.html).toContain('class="email-surface"')
+    expect(endedPlan.html).toContain("background-color:#f7f8fa")
+    expect(endedPlan.html).not.toMatch(/\bbackground\s*:/i)
     expect(endedPlan.text).not.toMatch(/quá hạn|nợ|còn thiếu/i)
 
     const swappedPlan = renderEmail(
@@ -911,11 +914,42 @@ describe("renderEmail: v78A branded chrome, preheader & summary blocks (DOS/Give
       ORIGIN,
       { signedStopToken: SIGNED }
     )
-    expect(swappedPlan.html).toContain("background:#ecfdf5")
+    expect(swappedPlan.html).toContain("background-color:#ecfdf5")
     expect(swappedPlan.html).toContain(">Ngày áp dụng</td>")
     expect(swappedPlan.html).toContain('class="email-surface"')
+    expect(swappedPlan.html).toContain("background-color:#f7f8fa")
+    expect(swappedPlan.html).not.toMatch(/\bbackground\s*:/i)
     expect(swappedPlan.text).toContain("Đừng chuyển tiền vào tài khoản cũ Vietcombank •••• 0001")
     expect(swappedPlan.text).not.toMatch(/quá hạn|nợ|còn thiếu/i)
+
+    const giveWelcome = renderEmail(
+      email({
+        kind: "give_welcome",
+        category: "transactional",
+        payload: null,
+        reference_code: null,
+        tracking_token: null,
+      }),
+      ORIGIN
+    )
+    expect(giveWelcome.html).toContain("background-color:#f7f8fa")
+    expect(giveWelcome.html).toContain("background-color:#ffffff")
+    expect(giveWelcome.html).not.toMatch(/\bbackground\s*:/i)
+
+    const organizerWelcome = renderEmail(
+      email({
+        kind: "organizer_welcome",
+        category: "transactional",
+        payload: { display_name: "Quỹ Ánh Sáng" },
+        reference_code: null,
+        tracking_token: null,
+      }),
+      ORIGIN
+    )
+    expect(organizerWelcome.html).toContain("background-color:#ecfdf5")
+    expect(organizerWelcome.html).toContain("background-color:#f7f8fa")
+    expect(organizerWelcome.html).toContain("background-color:#ffffff")
+    expect(organizerWelcome.html).not.toMatch(/\bbackground\s*:/i)
   })
 })
 
