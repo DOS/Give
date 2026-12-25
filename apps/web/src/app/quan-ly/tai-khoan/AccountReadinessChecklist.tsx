@@ -21,6 +21,19 @@ import {
 
 const COUNT = new Intl.NumberFormat("vi-VN")
 
+/**
+ * Builds a masked global-toast target label for bank account copy buttons on
+ * `/quan-ly/tai-khoan` so full bank account numbers (and short 4–7 digit
+ * charity/vanity numbers where fewer than 4 leading characters would be hidden)
+ * never enter the global root `<Toaster />` across navigation (DOS/Give#1282).
+ */
+export function buildMaskedBankAccountToastLabel(bankName: string, accountNumber: string): string {
+  const trimmedBank = bankName.trim()
+  const trimmedNumber = accountNumber.trim()
+  const base = trimmedBank ? `số tài khoản ${trimmedBank}` : "số tài khoản"
+  return trimmedNumber.length >= 8 ? `${base} (****${trimmedNumber.slice(-4)})` : base
+}
+
 const CHECKLIST_TONE_MAP: Record<ChecklistTone, BadgeTone> = {
   pass: "brand",
   warning: "warning",
@@ -615,7 +628,8 @@ export function AccountReadinessChecklist({
               <CopyButton
                 value={trimmedPendingAccountNumber}
                 name={`số tài khoản ${pendingVerification.bankName} ${trimmedPendingAccountNumber}`}
-                className="min-h-11 px-3 text-sm"
+                toastLabel={buildMaskedBankAccountToastLabel(pendingVerification.bankName, trimmedPendingAccountNumber)}
+                className="min-h-11 px-3 text-sm print:hidden"
               />
             )}
           </div>
@@ -624,7 +638,7 @@ export function AccountReadinessChecklist({
             <CopyButton
               value={pendingVerification.verificationCode}
               name="nội dung chuyển khoản xác minh"
-              className="min-h-11"
+              className="min-h-11 print:hidden"
             />
           </div>
           {effectiveReadiness.pendingAccounts > 1 && (

@@ -9,22 +9,27 @@ import { cn } from "@/lib/utils"
 /**
  * Copies a value to the clipboard and says so for a moment. `name` says
  * what is copied ("số tài khoản") to screen readers, so several copy
- * buttons on one page are told apart.
+ * buttons on one page are told apart. Optional `toastLabel` overrides only
+ * the global toast notification label (e.g. a masked bank account label)
+ * while preserving `name` for screen readers and copying the exact `value`.
  */
 export function CopyButton({
   value,
   label = "Sao chép",
   name,
+  toastLabel,
   className,
 }: {
   value: string
   label?: string
   name?: string
+  toastLabel?: string
   className?: string
 }) {
   const [copied, setCopied] = useState<boolean | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const mountedRef = useRef(true)
+  const toastTarget = (toastLabel ?? name)?.trim()
 
   useEffect(() => {
     mountedRef.current = true
@@ -58,11 +63,11 @@ export function CopyButton({
           await navigator.clipboard.writeText(value)
           if (!mountedRef.current) return
           setCopied(true)
-          toast({ title: name ? `Đã sao chép ${name}` : "Đã sao chép", tone: "success" })
+          toast({ title: toastTarget ? `Đã sao chép ${toastTarget}` : "Đã sao chép", tone: "success" })
         } catch {
           if (!mountedRef.current) return
           setCopied(false)
-          toast({ title: name ? `Không sao chép được ${name}` : "Không sao chép được", tone: "danger" })
+          toast({ title: toastTarget ? `Không sao chép được ${toastTarget}` : "Không sao chép được", tone: "danger" })
         }
         if (timerRef.current !== null) {
           clearTimeout(timerRef.current)
