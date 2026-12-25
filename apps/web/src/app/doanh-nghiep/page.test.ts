@@ -1006,4 +1006,98 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
       replaceStateSpy.mockRestore()
     }
   })
+
+  it("emits static route-scoped A4 portrait print CSS, hides CTA bars/calculator/inquiry form chrome, and keeps CSR facts & FAQs intact (Give v98D, DOS/Give#1337)", async () => {
+    const activeId = "40000000-0000-4000-8000-000000000001"
+    state.handler = (call) => {
+      if (call.target === "rpc:discover_campaigns") return { data: [{ campaign_id: activeId, total_count: 1 }] }
+      if (call.target === "campaigns") {
+        return {
+          data: [
+            {
+              id: activeId,
+              slug: "nuoc-sach-in-a4",
+              type: "give",
+              title: "Nước sạch vùng cao A4",
+              goal_amount: 100_000_000,
+              starts_at: "2026-11-01T00:00:00.000Z",
+              ends_at: "2999-01-01T00:00:00.000Z",
+              status: "live",
+              prelaunch_public: false,
+              display_options: {},
+              cover: null,
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:public_campaign_organizers") return { data: [] }
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return {
+          data: [
+            {
+              id: "m-print-1",
+              campaign_id: activeId,
+              sponsor_name: "Công ty Cổ phần Minh Bạch",
+              sponsor_tagline: "Đồng hành nước sạch",
+              sponsor_website_url: null,
+              sponsor_logo_url: null,
+              ratio_num: 1,
+              ratio_den: 1,
+              match_cap_vnd: "50000000",
+              starts_at: "2026-11-05T00:00:00.000Z",
+              ends_at: "2026-12-31T23:59:59.000Z",
+              status: "active",
+              eligible_community_vnd: "20000000",
+              matched_commitment_vnd: "20000000",
+              remaining_cap_vnd: "30000000",
+              verified_amount_vnd: null,
+              eligible_at_fulfillment_vnd: null,
+              fulfilled_at: null,
+              settlement_booked_at: null,
+            },
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const { html, doc } = await renderSponsorsPage()
+
+    const root = doc.querySelector("[data-sponsors-page-root]")
+    expect(root).not.toBeNull()
+    const styleEl = root?.querySelector("style[data-sponsors-page-print-css]")
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ""
+
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-sponsors-page-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111827 !important;")
+    expect(css).toContain("color-scheme: light;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain("display: table-header-group;")
+    expect(css).toContain("display: table-footer-group;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("[data-sponsors-page-root] [data-sponsor-csr-simulator]")
+
+    // Interactive hero CTAs, calculator section, governance links, card footers, and inquiry form carry print:hidden
+    expect(doc.querySelector("[data-sponsors-hero-actions]")?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector("[data-sponsors-calculator-section]")?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector("[data-sponsors-governance-links]")?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector("section#dang-ky")?.getAttribute("class")).toContain("print:hidden")
+    const cardFooter = doc.querySelector("[data-csr-showcase-card] footer")
+    expect(cardFooter?.getAttribute("class")).toContain("print:hidden")
+
+    // Core CSR showcase facts, 3-step flow, governance guarantees, and FAQs remain intact in print
+    expect(doc.querySelector("section#chien-dich-doi-ung")?.getAttribute("class") ?? "").not.toContain("print:hidden")
+    expect(doc.querySelector("section#quy-trinh")?.getAttribute("class") ?? "").not.toContain("print:hidden")
+    expect(doc.querySelector("section#quan-tri")?.getAttribute("class") ?? "").not.toContain("print:hidden")
+    expect(doc.querySelector("section#hoi-dap-tai-tro")?.getAttribute("class") ?? "").not.toContain("print:hidden")
+    expect(doc.querySelector("[data-csr-showcase-totals]")?.textContent).toContain("50.000.000 ₫")
+    expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
+  })
 })

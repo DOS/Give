@@ -245,4 +245,44 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544, #1095)", () => {
     expect(String(metadata.description ?? "")).not.toMatch(FORBIDDEN_JARGON_REGEX)
     expect(text).not.toMatch(FORBIDDEN_JARGON_REGEX)
   })
+
+  it("emits static route-scoped A4 portrait print CSS, hides TOC/CTA/related chrome, and preserves all Decree 13 clauses & version metadata (Give v98D, DOS/Give#1337)", () => {
+    const { html, doc } = renderPrivacyPage()
+
+    const root = doc.querySelector("[data-privacy-policy-root]")
+    expect(root).not.toBeNull()
+    const styleEl = root?.querySelector("style[data-privacy-policy-print-css]")
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ""
+
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-privacy-policy-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111827 !important;")
+    expect(css).toContain("color-scheme: light;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain("display: table-header-group;")
+    expect(css).toContain("display: table-footer-group;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("@supports selector(::details-content)")
+
+    // Interactive TOC, local-tool links, email CTA wrapper, and related-links footer carry print:hidden
+    expect(doc.querySelector("[data-privacy-toc-wrapper]")?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector("[data-privacy-local-links]")?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector("[data-privacy-rights-cta]")?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector("[data-privacy-related-links]")?.getAttribute("class")).toContain("print:hidden")
+
+    // Legal clauses, policy version, and 30-second summary stay printable (no print:hidden)
+    expect(doc.querySelector('[data-privacy-summary="true"]')?.getAttribute("class") ?? "").not.toContain(
+      "print:hidden"
+    )
+    expect(doc.querySelector("article")?.getAttribute("class") ?? "").not.toContain("print:hidden")
+    expect(doc.querySelector("article")?.textContent).toContain("Điều 9 Nghị định 13/2023/NĐ-CP")
+    expect(root?.textContent).toContain("Phiên bản 1.2")
+    expect(html).not.toMatch(RAW_PALETTE_REGEX)
+  })
 })

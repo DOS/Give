@@ -13,6 +13,57 @@ const PAGE_TITLE = "Liên hệ & Hỗ trợ"
 const PAGE_DESCRIPTION =
   "Kênh liên hệ chính thức của Give.vn qua email hi@give.vn: hỗ trợ người ủng hộ, tư vấn tổ chức mở chiến dịch 0% phí, hợp tác tài trợ đối ứng CSR doanh nghiệp, báo chí truyền thông và tiếp nhận báo cáo vi phạm khẩn cấp."
 
+/**
+ * Route-scoped A4 portrait print stylesheet for `/lien-he` (DOS/Give#1337).
+ * Kept strictly static and route-local so `globals.css` stays untouched while
+ * enforcing dark-on-white ink, hiding jump nav/CTA chrome, and preserving
+ * official email channels, urgent abuse reporting steps, and FAQs cleanly.
+ */
+const CONTACT_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  [data-contact-page-root] {",
+  "    background: #ffffff !important;",
+  "    color: #111827 !important;",
+  "    color-scheme: light;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "  }",
+  "  [data-contact-page-root] .container-page {",
+  "    padding-top: 14px !important;",
+  "    padding-bottom: 14px !important;",
+  "  }",
+  "  [data-contact-page-root] nav,",
+  '  [data-contact-page-root] [data-slot="accordion-trigger"] svg {',
+  "    display: none !important;",
+  "  }",
+  "  [data-contact-page-root] #kenh-lien-he ul {",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-contact-page-root] thead {",
+  "    display: table-header-group;",
+  "  }",
+  "  [data-contact-page-root] tfoot {",
+  "    display: table-footer-group;",
+  "  }",
+  "  [data-contact-page-root] h1,",
+  "  [data-contact-page-root] h2,",
+  "  [data-contact-page-root] h3,",
+  '  [data-contact-page-root] [data-slot="accordion-trigger"] {',
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  "  [data-contact-page-root] #kenh-lien-he ul > li,",
+  "  [data-contact-page-root] #bao-cao-vi-pham > div,",
+  '  [data-contact-page-root] [data-slot="accordion-item"],',
+  "  [data-contact-page-root] tr {",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "}",
+].join("\n")
+
 export const metadata: Metadata = {
   title: PAGE_TITLE,
   description: PAGE_DESCRIPTION,
@@ -124,7 +175,8 @@ export default function ContactPage() {
   const faqJsonLd = buildFaqPageJsonLd(CONTACT_FAQS)
 
   return (
-    <>
+    <div data-contact-page-root="" className="min-w-0">
+      <style data-contact-page-print-css="">{CONTACT_A4_PRINT_CSS}</style>
       {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
 
       <section className="border-b border-border">
@@ -140,7 +192,10 @@ export default function ContactPage() {
               Chọn đúng nhu cầu bên dưới để đi thẳng tới kênh phù hợp, hoặc gửi email trực tiếp tới{" "}
               <strong className="font-semibold text-fg">{GIVE_CONTACT_EMAIL}</strong>.
             </p>
-            <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2">
+            <div
+              data-contact-hero-actions=""
+              className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2 print:hidden"
+            >
               <a href={GIVE_CONTACT_HREF} className="btn-primary min-h-13 px-6 max-sm:w-full">
                 Gửi email tới {GIVE_CONTACT_EMAIL}
               </a>
@@ -158,7 +213,7 @@ export default function ContactPage() {
       <section
         id="chon-nhanh-nhu-cau"
         aria-labelledby="chon-nhanh-nhu-cau-heading"
-        className="container-page scroll-mt-24 pt-12 lg:pt-16"
+        className="container-page scroll-mt-24 pt-12 lg:pt-16 print:hidden"
       >
         <h2 id="chon-nhanh-nhu-cau-heading" className="text-h2 text-balance">
           Bạn đang cần hỗ trợ điều gì?
@@ -292,7 +347,7 @@ export default function ContactPage() {
             </Link>
             .
           </p>
-          <div className="pt-1">
+          <div className="pt-1 print:hidden" data-contact-abuse-cta="">
             <a href={ABUSE_REPORT_HREF} className="inline-flex min-h-11 items-center link">
               Soạn email [BÁO CÁO VI PHẠM] tới {GIVE_CONTACT_EMAIL} →
             </a>
@@ -303,7 +358,7 @@ export default function ContactPage() {
       <section
         id="dang-ky-nhanh"
         aria-labelledby="dang-ky-nhanh-heading"
-        className="container-page scroll-mt-24 pt-16 lg:pt-24"
+        className="container-page scroll-mt-24 pt-16 lg:pt-24 print:hidden"
       >
         <h2 id="dang-ky-nhanh-heading" className="text-h2 text-balance">
           Gửi đăng ký đồng hành trực tuyến ngay
@@ -355,7 +410,11 @@ export default function ContactPage() {
         className="container-page pt-16 lg:pt-24"
       />
 
-      <section aria-labelledby="lien-he-lien-quan-heading" className="mt-16 border-t border-border bg-surface lg:mt-24">
+      <section
+        aria-labelledby="lien-he-lien-quan-heading"
+        data-contact-related-links=""
+        className="mt-16 border-t border-border bg-surface lg:mt-24 print:hidden"
+      >
         <div className="container-page py-12 lg:py-16">
           <h2 id="lien-he-lien-quan-heading" className="text-h3">
             Tìm hiểu thêm về Give.vn
@@ -376,7 +435,7 @@ export default function ContactPage() {
           </div>
         </div>
       </section>
-    </>
+    </div>
   )
 }
 
@@ -400,7 +459,9 @@ function ChannelPanel({
       </span>
       <h3 className="mt-4 text-h3">{title}</h3>
       <p className="mt-2 max-w-[68ch] text-muted">{description}</p>
-      <div className="mt-3">{action}</div>
+      <div className="mt-3 print:hidden" data-contact-channel-action="">
+        {action}
+      </div>
     </li>
   )
 }

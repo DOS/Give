@@ -15,6 +15,69 @@ const LAST_UPDATED_LABEL = "22/12/2026"
 const LAST_UPDATED_ISO = "2026-12-22"
 const POLICY_VERSION = "1.2"
 
+/**
+ * Route-scoped A4 portrait print stylesheet for `/bao-mat` (DOS/Give#1337).
+ * Kept strictly static and route-local so `globals.css` stays untouched while
+ * enforcing dark-on-white ink, clean legal clause pagination, expanded
+ * `<details>` disclosures where supported, and hidden navigation chrome.
+ */
+const PRIVACY_POLICY_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  [data-privacy-policy-root] {",
+  "    background: #ffffff !important;",
+  "    color: #111827 !important;",
+  "    color-scheme: light;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "  }",
+  "  [data-privacy-policy-root] .container-page {",
+  "    padding-top: 12px !important;",
+  "    padding-bottom: 12px !important;",
+  "  }",
+  "  [data-privacy-policy-root] nav {",
+  "    display: none !important;",
+  "  }",
+  "  [data-privacy-policy-root] article,",
+  "  [data-privacy-policy-root] article > section,",
+  "  [data-privacy-policy-root] article ul,",
+  "  [data-privacy-policy-root] details {",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-privacy-policy-root] thead {",
+  "    display: table-header-group;",
+  "  }",
+  "  [data-privacy-policy-root] tfoot {",
+  "    display: table-footer-group;",
+  "  }",
+  "  [data-privacy-policy-root] h1,",
+  "  [data-privacy-policy-root] h2,",
+  "  [data-privacy-policy-root] h3,",
+  "  [data-privacy-policy-root] details > summary {",
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  '  [data-privacy-policy-root] [data-privacy-summary="true"],',
+  "  [data-privacy-policy-root] article li,",
+  "  [data-privacy-policy-root] tr {",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "  [data-privacy-policy-root] details > summary svg {",
+  "    display: none !important;",
+  "  }",
+  "  @supports selector(::details-content) {",
+  "    [data-privacy-policy-root] details::details-content {",
+  "      display: block !important;",
+  "      opacity: 1 !important;",
+  "      block-size: auto !important;",
+  "      content-visibility: visible !important;",
+  "    }",
+  "  }",
+  "}",
+].join("\n")
+
 export const metadata: Metadata = {
   title: PAGE_TITLE,
   description: PAGE_DESCRIPTION,
@@ -106,7 +169,8 @@ export default function PrivacyPage() {
   const dataRightsHref = `${GIVE_CONTACT_HREF}?subject=${encodeURIComponent("[DỮ LIỆU CÁ NHÂN] Yêu cầu thực hiện quyền theo Nghị định 13/2023")}`
 
   return (
-    <>
+    <div data-privacy-policy-root="" className="min-w-0">
+      <style data-privacy-policy-print-css="">{PRIVACY_POLICY_A4_PRINT_CSS}</style>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(webPageJsonLd) }} />
 
       <section className="border-b border-border">
@@ -154,7 +218,7 @@ export default function PrivacyPage() {
         </div>
       </section>
 
-      <div className="container-page pt-12 lg:pt-16">
+      <div className="container-page pt-12 lg:pt-16 print:hidden" data-privacy-toc-wrapper="">
         <nav aria-label="Mục lục chính sách bảo mật" className="max-w-[68ch] rounded-md bg-surface p-6">
           <h2 className="text-h3">Mục lục</h2>
           <ol className="mt-3 space-y-1">
@@ -169,7 +233,7 @@ export default function PrivacyPage() {
         </nav>
       </div>
 
-      <article className="container-page space-y-16 pt-12 pb-16 lg:space-y-24 lg:pt-16 lg:pb-24">
+      <article className="container-page space-y-16 pt-12 pb-16 lg:space-y-24 lg:pt-16 lg:pb-24 print:space-y-6">
         <section
           id="toi-thieu-hoa-du-lieu"
           aria-labelledby="toi-thieu-hoa-du-lieu-heading"
@@ -449,7 +513,7 @@ export default function PrivacyPage() {
               </ul>
             </details>
 
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 print:hidden" data-privacy-local-links="">
               <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center link">
                 Mở công cụ kiểm tra sao kê cục bộ →
               </Link>
@@ -546,7 +610,7 @@ export default function PrivacyPage() {
               tiếp nhận và xử lý yêu cầu hợp lệ trong vòng <strong className="font-semibold">72 giờ</strong> làm việc
               theo quy định tại Nghị định 13/2023/NĐ-CP.
             </p>
-            <div className="pt-2">
+            <div className="pt-2 print:hidden" data-privacy-rights-cta="">
               <a href={dataRightsHref} className="inline-flex min-h-11 items-center link">
                 Gửi yêu cầu quyền dữ liệu cá nhân tới {GIVE_CONTACT_EMAIL} →
               </a>
@@ -555,7 +619,11 @@ export default function PrivacyPage() {
         </section>
       </article>
 
-      <section aria-labelledby="bao-mat-lien-quan-heading" className="border-t border-border bg-surface">
+      <section
+        aria-labelledby="bao-mat-lien-quan-heading"
+        data-privacy-related-links=""
+        className="border-t border-border bg-surface print:hidden"
+      >
         <div className="container-page py-12 lg:py-16">
           <h2 id="bao-mat-lien-quan-heading" className="text-h3 text-balance">
             Tài liệu và công cụ liên quan
@@ -576,6 +644,6 @@ export default function PrivacyPage() {
           </div>
         </div>
       </section>
-    </>
+    </div>
   )
 }
