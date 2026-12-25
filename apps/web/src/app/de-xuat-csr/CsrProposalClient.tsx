@@ -763,7 +763,7 @@ export function CsrProposalClient({ initialSearch, origin: configuredOrigin }: C
                 </span>
               </div>
 
-              <dl className="grid gap-4 sm:grid-cols-3">
+              <dl className="grid gap-4 sm:grid-cols-2">
                 <div className="min-w-0 rounded-md bg-surface p-4">
                   <dt className="text-sm font-medium text-muted">Cộng đồng mục tiêu</dt>
                   <dd data-preview-community className="mt-2 text-h3 font-bold text-fg tabular-nums">
@@ -786,9 +786,9 @@ export function CsrProposalClient({ initialSearch, origin: configuredOrigin }: C
                   </p>
                 </div>
 
-                <div className="min-w-0 rounded-md bg-primary-soft p-4">
+                <div className="min-w-0 rounded-md bg-primary-soft p-4 sm:col-span-2">
                   <dt className="text-sm font-medium text-primary">Tổng tác động dự kiến</dt>
-                  <dd data-preview-total className="mt-2 text-figure text-primary tabular-nums">
+                  <dd data-preview-total className="mt-2 text-h2 font-bold text-primary tabular-nums sm:text-figure">
                     {formatBigIntVnd(math.totalProjectedImpactVnd)}
                   </dd>
                   <p className="mt-1 text-sm text-fg tabular-nums">

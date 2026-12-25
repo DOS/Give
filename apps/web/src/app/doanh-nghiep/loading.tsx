@@ -38,9 +38,9 @@ export default function ForSponsorsLoading() {
         </div>
 
         <div className="mt-6 rounded-md bg-surface p-6">
-          <div className="grid gap-6 sm:grid-cols-3">
+          <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
             {[0, 1, 2].map((i) => (
-              <div key={i} className="min-w-0 space-y-2">
+              <div key={i} className="min-w-0 space-y-2 sm:first:col-span-2 xl:first:col-span-1">
                 <Skeleton className="h-4 w-36 max-w-full" />
                 <Skeleton className="h-8 w-32 max-w-full" />
                 <Skeleton className="h-4 w-44 max-w-full" />
