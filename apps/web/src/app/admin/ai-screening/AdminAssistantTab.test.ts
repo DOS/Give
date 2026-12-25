@@ -523,4 +523,35 @@ describe("AiScreeningWorkbench + AdminAssistantTab integration (DOS/Give#576)", 
     expect(sessionRequests[1]).toEqual({ mode: "admin" })
     expect(container.querySelectorAll(".card .card")).toHaveLength(0)
   })
+
+  it("wraps linked campaign context badges inside min-w-0 flex containers (Give v98E, DOS/Give#1338)", () => {
+    act(() => {
+      root.render(
+        createElement(AdminAssistantTab, {
+          linkedCampaign: {
+            campaignId: CAMP_ID,
+            campaignTitle: SAMPLE_PENDING_CAMPAIGN.title,
+            campaignType: "give",
+            riskScore: 68,
+            riskLevel: "high",
+            openReportCount: 2,
+            initialContextPrompt: "Prompt",
+          },
+          onClearCampaignContext: vi.fn(),
+        })
+      )
+    })
+
+    const pill = container.querySelector("[data-linked-campaign-pill]")!
+    const spans = Array.from(pill.querySelectorAll("span"))
+    for (const label of ["Đang gắn ngữ cảnh chiến dịch", "Từ thiện", "68/100 · Rủi ro cao", "2 báo cáo mở"]) {
+      const badge = spans.find((el) => el.textContent?.trim() === label)
+      expect(badge).toBeDefined()
+      expect(badge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    }
+  })
 })

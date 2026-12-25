@@ -473,4 +473,18 @@ describe("buildOnboardingEmailPreviews (server-side preview helper, DOS/Give#968
     expect(acbUpdatedCopyPreviews[0].text).toContain("< 60 giây — Đối chiếu tự động (ngân hàng ACB (thử nghiệm))")
     expect(acbUpdatedCopyPreviews[1].text).toContain("< 60 giây tại ngân hàng ACB (thử nghiệm)")
   })
+
+  it("wraps SES throttle, onboarding status, expiring held, dead-card, and preview badges inside min-w-0 containers (Give v98E, DOS/Give#1338)", async () => {
+    const { doc } = await renderPage()
+    const spans = Array.from(doc.querySelectorAll("span"))
+    for (const label of ["SES giới hạn · sắp hết hạn", "Không có mục cần chú ý", "Không gửi được", "Chỉ đọc"]) {
+      const badge = spans.find((el) => el.textContent?.trim() === label)
+      expect(badge).toBeDefined()
+      expect(badge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    }
+  })
 })

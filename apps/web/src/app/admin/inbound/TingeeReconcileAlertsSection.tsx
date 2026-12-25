@@ -59,12 +59,16 @@ function ReconcileAlertCard({
   return (
     <ItemCard>
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={isError ? "danger" : "warning"}>{isError ? "Lỗi" : "Cảnh báo"}</Badge>
-          <Badge tone="neutral" className="tabular-nums">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Badge tone={isError ? "danger" : "warning"} wrap>
+            {isError ? "Lỗi" : "Cảnh báo"}
+          </Badge>
+          <Badge tone="neutral" wrap className="tabular-nums">
             {COUNT.format(alert.occurrence_count)} lần ghi nhận
           </Badge>
-          <Badge tone="neutral">Đối soát Tingee</Badge>
+          <Badge tone="neutral" wrap>
+            Đối soát Tingee
+          </Badge>
         </div>
 
         <p className="text-sm text-muted">

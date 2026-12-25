@@ -321,4 +321,23 @@ describe("TingeeSlaPanel (/admin/inbound, DOS/Give#892)", () => {
     expect(text).toContain("Chỉ Tingee: 0 · Chỉ sao kê: 0 · Ghép chéo: 0 · Khác: 12")
     expect(text).not.toContain("Webhook:")
   })
+
+  it("wraps status and latency SLA badges inside min-w-0 containers (Give v98E, DOS/Give#1338)", () => {
+    renderPanel(
+      makeMetrics({
+        availability: "schema_unavailable",
+        missingTables: [],
+      })
+    )
+    const spans = Array.from(container.querySelectorAll("span"))
+    for (const label of ["Chưa sẵn sàng bảng M2", "Đạt SLA"]) {
+      const badge = spans.find((el) => el.textContent?.trim() === label)
+      expect(badge).toBeDefined()
+      expect(badge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    }
+  })
 })

@@ -149,11 +149,13 @@ function TaxLookupResultPanel({
 
     return (
       <div className="space-y-4 rounded-md bg-surface p-4" data-org-tax-result="found">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone="brand">Tìm thấy trên VietQR</Badge>
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Badge tone="brand" wrap>
+              Tìm thấy trên VietQR
+            </Badge>
             {matchBadge && (
-              <Badge tone={matchBadge.tone} data-org-name-match={comparison!.matchLevel}>
+              <Badge tone={matchBadge.tone} wrap data-org-name-match={comparison!.matchLevel}>
                 {matchBadge.label}
               </Badge>
             )}
@@ -257,9 +259,11 @@ function DomainVerificationResultPanel({ result }: { result: DomainVerificationR
   if (result.status === "verified") {
     return (
       <Callout tone="success" title="Đã xác minh quyền sở hữu tên miền qua DNS TXT" data-org-domain-result="verified">
-        <div className="space-y-2 text-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone="brand">Đã xác minh</Badge>
+        <div className="min-w-0 space-y-2 text-sm">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Badge tone="brand" wrap>
+              Đã xác minh
+            </Badge>
             <MachineId className="text-fg">{result.txtHost}</MachineId>
           </div>
           <p>
@@ -274,9 +278,11 @@ function DomainVerificationResultPanel({ result }: { result: DomainVerificationR
   if (result.status === "not_found") {
     return (
       <Callout tone="warning" title="Chưa tìm thấy bản ghi DNS TXT khớp mã" data-org-domain-result="not_found">
-        <div className="space-y-2 text-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone="warning">Chưa tìm thấy</Badge>
+        <div className="min-w-0 space-y-2 text-sm">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Badge tone="warning" wrap>
+              Chưa tìm thấy
+            </Badge>
             <MachineId className="text-fg">{result.txtHost}</MachineId>
           </div>
           <p>
@@ -292,8 +298,10 @@ function DomainVerificationResultPanel({ result }: { result: DomainVerificationR
   if (result.status === "timeout") {
     return (
       <Callout tone="warning" title="Truy vấn DNS TXT quá thời gian chờ" data-org-domain-result="timeout">
-        <div className="space-y-2 text-sm">
-          <Badge tone="warning">Quá thời gian chờ</Badge>
+        <div className="min-w-0 space-y-2 text-sm">
+          <Badge tone="warning" wrap>
+            Quá thời gian chờ
+          </Badge>
           <p>
             Máy chủ DNS của tên miền <strong className="font-semibold">{result.domain}</strong> không phản hồi kịp thời
             gian. Vui lòng thử lại sau ít phút.
@@ -315,8 +323,10 @@ function DomainVerificationResultPanel({ result }: { result: DomainVerificationR
 
   return (
     <Callout tone="neutral" title="Lỗi truy vấn DNS tạm thời" data-org-domain-result="unavailable">
-      <div className="space-y-2 text-sm">
-        <Badge tone="neutral">Lỗi DNS tạm thời</Badge>
+      <div className="min-w-0 space-y-2 text-sm">
+        <Badge tone="neutral" wrap>
+          Lỗi DNS tạm thời
+        </Badge>
         <p>
           Hệ thống DNS đang trả lỗi tạm thời khi tra cứu <MachineId className="text-fg">{result.txtHost}</MachineId>.
           Vui lòng thử lại sau ít phút.
@@ -335,8 +345,8 @@ function LicenseVerificationResultPanel({
 }) {
   return (
     <div className="space-y-4 rounded-md bg-surface p-4" data-org-license-result={report.overallStatus}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="flex items-center gap-2 text-sm font-semibold text-fg">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <p className="flex min-w-0 items-center gap-2 text-sm font-semibold text-fg">
           <ShieldIcon width={16} height={16} className="shrink-0 text-primary" aria-hidden />
           <span>
             Kết quả sàng lọc ảnh GPKD / QĐTL qua DOSafe
@@ -345,6 +355,7 @@ function LicenseVerificationResultPanel({
         </p>
         <Badge
           tone={report.tone}
+          wrap
           data-org-license-badge={report.overallStatus}
           data-org-license-verdict={report.dosafe?.verdict ?? "UNAVAILABLE"}
         >
@@ -377,9 +388,11 @@ function LicenseVerificationResultPanel({
           const badge = LICENSE_CHECK_BADGE[check.status]
           return (
             <li key={check.key} className="space-y-1 py-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-medium text-fg">{check.labelVi}</span>
-                <Badge tone={badge.tone}>{badge.label}</Badge>
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                <span className="min-w-0 text-sm font-medium text-fg">{check.labelVi}</span>
+                <Badge tone={badge.tone} wrap>
+                  {badge.label}
+                </Badge>
               </div>
               <p className="text-sm text-muted">{check.detailVi}</p>
             </li>
@@ -945,11 +958,13 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
 
       {/* Layer 1: VietQR MST Lookup + Legal Name Comparison */}
       <div className="space-y-4 border-t border-border pt-6">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h3 id={layer1HeadingId} className="text-h3">
             Lớp 1 — Tra cứu MST VietQR &amp; đối chiếu tên pháp lý
           </h3>
-          <Badge tone="neutral">VietQR Business API</Badge>
+          <Badge tone="neutral" wrap>
+            VietQR Business API
+          </Badge>
         </div>
 
         <form
@@ -1040,11 +1055,13 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
 
       {/* Layer 2A: Official Domain DNS TXT Verification */}
       <div className="space-y-4 border-t border-border pt-6">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h3 id={layer2aHeadingId} className="text-h3">
             Lớp 2A — Xác minh tên miền chính thức (DNS TXT)
           </h3>
-          <Badge tone="neutral">DNS TXT</Badge>
+          <Badge tone="neutral" wrap>
+            DNS TXT
+          </Badge>
         </div>
 
         <form
@@ -1191,11 +1208,13 @@ export function OrgVerificationCard({ fetchImpl }: OrgVerificationCardProps) {
 
       {/* Layer 2B: DOSafe GPKD / QĐTL Forgery Screening */}
       <div className="space-y-4 border-t border-border pt-6">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h3 id={layer2bHeadingId} className="text-h3">
             Lớp 2B — Kiểm tra giả mạo ảnh GPKD / Quyết định thành lập (DOSafe)
           </h3>
-          <Badge tone="neutral">JPEG · PNG · WebP · ≤ 4 MB</Badge>
+          <Badge tone="neutral" wrap>
+            JPEG · PNG · WebP · ≤ 4 MB
+          </Badge>
         </div>
 
         <form

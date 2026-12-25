@@ -252,5 +252,15 @@ describe("AdminWishReportsPage (DOS/Give#320)", () => {
     expect(toggleDetails.className).toContain("group/toggle-wish")
     expect(toggleDetails.querySelector("summary svg")?.getAttribute("class")).toContain("motion-reduce:transition-none")
     expect(toggleDetails.querySelector('input[name="action"][value="restore"]')).not.toBeNull()
+
+    // Give v98E (DOS/Give#1338): wish report & hidden-role badges wrap inside min-w-0 flex containers
+    const resolvedSpans = Array.from(resolvedCard.querySelectorAll("span"))
+    const hiddenRoleBadge = resolvedSpans.find((el) => el.textContent?.trim().startsWith("Đã ẩn · "))
+    expect(hiddenRoleBadge).toBeDefined()
+    expect(hiddenRoleBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(hiddenRoleBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+    expect(hiddenRoleBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
   })
 })

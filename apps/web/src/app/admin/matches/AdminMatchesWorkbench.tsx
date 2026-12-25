@@ -134,135 +134,141 @@ export function AdminMatchesWorkbench({
         </dl>
       </section>
 
-      <AdminSection id="create-match" title="Tạo đợt tài trợ đối ứng 1:1 mới">
-        <div className="flex max-w-[68ch] items-start gap-2 text-sm text-muted">
-          <p className="min-w-0 flex-1">
-            Mở biểu mẫu để cấu hình đợt tài trợ mới cho chiến dịch từ thiện chưa có đợt đang mở.
-          </p>
-          <InfoTip
-            id="admin-matches-create-info"
-            label="Quy tắc tạo đợt tài trợ đối ứng và kiểm tra bốn mắt"
-            className="mt-0.5 shrink-0"
+      <div className="print:hidden">
+        <AdminSection id="create-match" title="Tạo đợt tài trợ đối ứng 1:1 mới">
+          <div className="flex max-w-[68ch] items-start gap-2 text-sm text-muted">
+            <p className="min-w-0 flex-1">
+              Mở biểu mẫu để cấu hình đợt tài trợ mới cho chiến dịch từ thiện chưa có đợt đang mở.
+            </p>
+            <InfoTip
+              id="admin-matches-create-info"
+              label="Quy tắc tạo đợt tài trợ đối ứng và kiểm tra bốn mắt"
+              className="mt-0.5 shrink-0"
+            >
+              Mỗi chiến dịch từ thiện chỉ có tối đa một đợt tài trợ đối ứng đang mở tại một thời điểm. Không tự cấu hình
+              cho chiến dịch do chính bạn tổ chức.
+            </InfoTip>
+          </div>
+
+          <details
+            className="group/create-match rounded-md border border-border bg-surface/50 p-4 sm:p-6"
+            data-match-action="create"
           >
-            Mỗi chiến dịch từ thiện chỉ có tối đa một đợt tài trợ đối ứng đang mở tại một thời điểm. Không tự cấu hình
-            cho chiến dịch do chính bạn tổ chức.
-          </InfoTip>
-        </div>
+            <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-primary underline-offset-[0.2em] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+              <ChevronDownIcon
+                width={20}
+                height={20}
+                className="shrink-0 -rotate-90 transition-transform duration-150 group-open/create-match:rotate-0 motion-reduce:transition-none"
+              />
+              <span>Mở biểu mẫu tạo đợt tài trợ đối ứng 1:1</span>
+            </summary>
 
-        <details
-          className="group/create-match rounded-md border border-border bg-surface/50 p-4 sm:p-6"
-          data-match-action="create"
-        >
-          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-primary underline-offset-[0.2em] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
-            <ChevronDownIcon
-              width={20}
-              height={20}
-              className="shrink-0 -rotate-90 transition-transform duration-150 group-open/create-match:rotate-0 motion-reduce:transition-none"
-            />
-            <span>Mở biểu mẫu tạo đợt tài trợ đối ứng 1:1</span>
-          </summary>
+            <ActionForm
+              action={upsertSponsorMatch}
+              resetOnSuccess
+              className="mt-4 space-y-6 border-t border-border pt-4"
+            >
+              <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
+                <Field htmlFor="create-campaign-id" label="Chiến dịch từ thiện (Give)">
+                  <select id="create-campaign-id" name="campaign_id" className="field" required defaultValue="">
+                    <option value="">-- Chọn chiến dịch từ thiện --</option>
+                    {campaignOptions.map((c) => {
+                      const notes: string[] = [STATUS_LABELS[c.status]]
+                      if (c.hasOpenMatch) notes.push("đang có đợt mở")
+                      if (c.isSelfOwned) notes.push("chiến dịch của bạn — cần nhân sự khác tạo")
+                      return (
+                        <option key={c.id} value={c.id} disabled={c.hasOpenMatch || c.isSelfOwned}>
+                          {c.title} ({notes.join(" · ")})
+                        </option>
+                      )
+                    })}
+                  </select>
+                </Field>
 
-          <ActionForm action={upsertSponsorMatch} resetOnSuccess className="mt-4 space-y-6 border-t border-border pt-4">
-            <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
-              <Field htmlFor="create-campaign-id" label="Chiến dịch từ thiện (Give)">
-                <select id="create-campaign-id" name="campaign_id" className="field" required defaultValue="">
-                  <option value="">-- Chọn chiến dịch từ thiện --</option>
-                  {campaignOptions.map((c) => {
-                    const notes: string[] = [STATUS_LABELS[c.status]]
-                    if (c.hasOpenMatch) notes.push("đang có đợt mở")
-                    if (c.isSelfOwned) notes.push("chiến dịch của bạn — cần nhân sự khác tạo")
-                    return (
-                      <option key={c.id} value={c.id} disabled={c.hasOpenMatch || c.isSelfOwned}>
-                        {c.title} ({notes.join(" · ")})
-                      </option>
-                    )
-                  })}
-                </select>
-              </Field>
+                <Field htmlFor="create-sponsor-name" label="Tên nhà tài trợ">
+                  <input
+                    id="create-sponsor-name"
+                    name="sponsor_name"
+                    className="field"
+                    required
+                    minLength={SPONSOR_NAME_MIN}
+                    maxLength={SPONSOR_NAME_MAX}
+                    placeholder="Ví dụ: Công ty Cổ phần Ánh Dương"
+                  />
+                </Field>
 
-              <Field htmlFor="create-sponsor-name" label="Tên nhà tài trợ">
-                <input
-                  id="create-sponsor-name"
-                  name="sponsor_name"
-                  className="field"
-                  required
-                  minLength={SPONSOR_NAME_MIN}
-                  maxLength={SPONSOR_NAME_MAX}
-                  placeholder="Ví dụ: Công ty Cổ phần Ánh Dương"
-                />
-              </Field>
+                <Field htmlFor="create-sponsor-tagline" label="Khẩu hiệu / thông điệp (không bắt buộc)">
+                  <input
+                    id="create-sponsor-tagline"
+                    name="sponsor_tagline"
+                    className="field"
+                    maxLength={SPONSOR_TAGLINE_MAX}
+                    placeholder="Ví dụ: Nhân đôi mỗi đóng góp cho trẻ em vùng cao"
+                  />
+                </Field>
 
-              <Field htmlFor="create-sponsor-tagline" label="Khẩu hiệu / thông điệp (không bắt buộc)">
-                <input
-                  id="create-sponsor-tagline"
-                  name="sponsor_tagline"
-                  className="field"
-                  maxLength={SPONSOR_TAGLINE_MAX}
-                  placeholder="Ví dụ: Nhân đôi mỗi đóng góp cho trẻ em vùng cao"
-                />
-              </Field>
+                <Field htmlFor="create-match-cap" label="Hạn mức cam kết 1:1 (VND, tối thiểu 100.000 ₫)">
+                  <input
+                    id="create-match-cap"
+                    name="match_cap_vnd"
+                    className="field tabular-nums"
+                    required
+                    placeholder={formatVnd(MIN_SPONSOR_MATCH_CAP_VND).replace(/\s*₫$/, "")}
+                  />
+                </Field>
 
-              <Field htmlFor="create-match-cap" label="Hạn mức cam kết 1:1 (VND, tối thiểu 100.000 ₫)">
-                <input
-                  id="create-match-cap"
-                  name="match_cap_vnd"
-                  className="field tabular-nums"
-                  required
-                  placeholder={formatVnd(MIN_SPONSOR_MATCH_CAP_VND).replace(/\s*₫$/, "")}
-                />
-              </Field>
+                <Field htmlFor="create-sponsor-website" label="Website nhà tài trợ (https://, không bắt buộc)">
+                  <input
+                    id="create-sponsor-website"
+                    name="sponsor_website_url"
+                    type="url"
+                    className="field"
+                    maxLength={SPONSOR_WEBSITE_URL_MAX}
+                    placeholder="https://example.vn"
+                  />
+                </Field>
 
-              <Field htmlFor="create-sponsor-website" label="Website nhà tài trợ (https://, không bắt buộc)">
-                <input
-                  id="create-sponsor-website"
-                  name="sponsor_website_url"
-                  type="url"
-                  className="field"
-                  maxLength={SPONSOR_WEBSITE_URL_MAX}
-                  placeholder="https://example.vn"
-                />
-              </Field>
+                <Field htmlFor="create-sponsor-logo" label="URL logo nhà tài trợ (https://, không bắt buộc)">
+                  <input
+                    id="create-sponsor-logo"
+                    name="sponsor_logo_url"
+                    type="url"
+                    className="field"
+                    maxLength={SPONSOR_LOGO_URL_MAX}
+                    placeholder="https://example.vn/logo.png"
+                  />
+                </Field>
 
-              <Field htmlFor="create-sponsor-logo" label="URL logo nhà tài trợ (https://, không bắt buộc)">
-                <input
-                  id="create-sponsor-logo"
-                  name="sponsor_logo_url"
-                  type="url"
-                  className="field"
-                  maxLength={SPONSOR_LOGO_URL_MAX}
-                  placeholder="https://example.vn/logo.png"
-                />
-              </Field>
+                <Field htmlFor="create-starts-at" label="Ngày bắt đầu (giờ Việt Nam)">
+                  <input
+                    id="create-starts-at"
+                    name="starts_at"
+                    type="date"
+                    className="field"
+                    required
+                    defaultValue={defaultStartDate}
+                  />
+                </Field>
 
-              <Field htmlFor="create-starts-at" label="Ngày bắt đầu (giờ Việt Nam)">
-                <input
-                  id="create-starts-at"
-                  name="starts_at"
-                  type="date"
-                  className="field"
-                  required
-                  defaultValue={defaultStartDate}
-                />
-              </Field>
+                <Field htmlFor="create-ends-at" label="Ngày kết thúc (giờ Việt Nam, không bắt buộc)">
+                  <input id="create-ends-at" name="ends_at" type="date" className="field" />
+                </Field>
 
-              <Field htmlFor="create-ends-at" label="Ngày kết thúc (giờ Việt Nam, không bắt buộc)">
-                <input id="create-ends-at" name="ends_at" type="date" className="field" />
-              </Field>
+                <Field htmlFor="create-status" label="Trạng thái ban đầu">
+                  <select id="create-status" name="status" className="field" defaultValue="active">
+                    <option value="active">Đang đối ứng (kích hoạt ngay)</option>
+                    <option value="draft">Bản nháp (chưa hiển thị công khai)</option>
+                  </select>
+                </Field>
+              </div>
 
-              <Field htmlFor="create-status" label="Trạng thái ban đầu">
-                <select id="create-status" name="status" className="field" defaultValue="active">
-                  <option value="active">Đang đối ứng (kích hoạt ngay)</option>
-                  <option value="draft">Bản nháp (chưa hiển thị công khai)</option>
-                </select>
-              </Field>
-            </div>
+              <SubmitButton>Tạo đợt tài trợ đối ứng 1:1</SubmitButton>
+            </ActionForm>
+          </details>
+        </AdminSection>
+      </div>
 
-            <SubmitButton>Tạo đợt tài trợ đối ứng 1:1</SubmitButton>
-          </ActionForm>
-        </details>
-      </AdminSection>
-
-      <section aria-label="Bộ lọc và tìm kiếm đợt tài trợ đối ứng" className="min-w-0 space-y-6">
+      <section aria-label="Bộ lọc và tìm kiếm đợt tài trợ đối ứng" className="min-w-0 space-y-6 print:hidden">
         <div
           role="group"
           aria-label="Lọc nhanh theo trạng thái tài trợ đối ứng"
@@ -396,7 +402,7 @@ export function AdminMatchesWorkbench({
             <EmptyState
               title="Không có đợt tài trợ đối ứng nào khớp bộ lọc hiện tại."
               action={
-                <ButtonLink href={resetHref} variant="secondary" size="sm">
+                <ButtonLink href={resetHref} variant="secondary" size="sm" className="print:hidden">
                   Xóa bộ lọc
                 </ButtonLink>
               }

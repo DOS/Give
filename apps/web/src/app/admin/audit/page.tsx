@@ -356,8 +356,10 @@ export default async function AdminAuditPage({
                         <p className="text-muted tabular-nums">#{entry.id}</p>
                       </td>
                       <td className="min-w-48 px-4 py-3">
-                        <div className="space-y-1">
-                          <Badge tone={DOMAIN_BADGE_TONES[domain]}>{auditDomainLabel(domain)}</Badge>
+                        <div className="min-w-0 space-y-1">
+                          <Badge tone={DOMAIN_BADGE_TONES[domain]} wrap>
+                            {auditDomainLabel(domain)}
+                          </Badge>
                           <p className="font-semibold text-fg">{auditActionLabel(entry.action)}</p>
                           <p className="text-muted">
                             <MachineId className="text-muted">{entry.action}</MachineId>

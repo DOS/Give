@@ -75,11 +75,13 @@ export function EvidenceTriageCard({ item }: { item: AdminEvidenceItem }) {
 
       <div className="min-w-0 flex-1 space-y-4">
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={STATUS_BADGE_TONES[item.status]}>{statusLabel}</Badge>
-            <Badge>{kindLabel}</Badge>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Badge tone={STATUS_BADGE_TONES[item.status]} wrap>
+              {statusLabel}
+            </Badge>
+            <Badge wrap>{kindLabel}</Badge>
             {item.openReportCount > 0 && (
-              <Badge tone="danger" className="tabular-nums">
+              <Badge tone="danger" wrap className="tabular-nums">
                 {COUNT.format(item.openReportCount)} báo cáo mở
               </Badge>
             )}

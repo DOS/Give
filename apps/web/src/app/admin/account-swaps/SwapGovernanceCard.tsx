@@ -59,16 +59,30 @@ export function SwapGovernanceCard({ item }: { item: AdminAccountSwapWorkbenchIt
             swap.campaign_id
           )}
         </h3>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {isPending && pendingWaitDays !== null && (
-            <Badge tone={pendingWaitDays >= 3 ? "warning" : "neutral"} className="tabular-nums">
+            <Badge tone={pendingWaitDays >= 3 ? "warning" : "neutral"} wrap className="tabular-nums">
               {pendingWaitDays === 0 ? "Mới gửi hôm nay" : `Chờ ${COUNT.format(pendingWaitDays)} ngày`}
             </Badge>
           )}
-          {isPending && own && <Badge tone="warning">Kiểm tra bốn mắt</Badge>}
-          {isPending && !own && isBlockedPending && <Badge tone="danger">Bị chặn duyệt</Badge>}
-          {isReadyToApprove && <Badge tone="brand">Sẵn sàng duyệt</Badge>}
-          <Badge tone={SWAP_TONES[swap.status]}>{SWAP_STATUS_LABELS[swap.status]}</Badge>
+          {isPending && own && (
+            <Badge tone="warning" wrap>
+              Kiểm tra bốn mắt
+            </Badge>
+          )}
+          {isPending && !own && isBlockedPending && (
+            <Badge tone="danger" wrap>
+              Bị chặn duyệt
+            </Badge>
+          )}
+          {isReadyToApprove && (
+            <Badge tone="brand" wrap>
+              Sẵn sàng duyệt
+            </Badge>
+          )}
+          <Badge tone={SWAP_TONES[swap.status]} wrap>
+            {SWAP_STATUS_LABELS[swap.status]}
+          </Badge>
         </div>
       </div>
 

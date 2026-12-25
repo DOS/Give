@@ -58,7 +58,7 @@ export function AdminRefundsWorkbench({
 
   return (
     <div className="min-w-0 space-y-10">
-      <section aria-label="Bộ lọc chiến dịch chờ giải trình hoàn tiền" className="min-w-0 space-y-6">
+      <section aria-label="Bộ lọc chiến dịch chờ giải trình hoàn tiền" className="min-w-0 space-y-6 print:hidden">
         <div role="group" aria-label="Lọc nhanh theo mức chờ SLA" className="flex flex-wrap items-center gap-2">
           <TagLink href={resetHref} current={!hasFilters}>
             Tất cả ({COUNT.format(summary.affectedCampaignsCount)})
@@ -186,7 +186,7 @@ export function AdminRefundsWorkbench({
             <EmptyState
               title="Không có chiến dịch nào khớp bộ lọc."
               action={
-                <ButtonLink href={resetHref} variant="secondary" size="sm">
+                <ButtonLink href={resetHref} variant="secondary" size="sm" className="print:hidden">
                   Xóa bộ lọc
                 </ButtonLink>
               }
@@ -207,7 +207,9 @@ export function AdminRefundsWorkbench({
                   <h3 className="flex min-w-0 flex-wrap items-center gap-2 text-h3 break-words">
                     <span>{c.title ?? c.campaign_id}</span>
                     {c.status && c.status in STATUS_LABELS && <StatusBadge status={c.status} />}
-                    <Badge tone={AGING_BADGE_TONES[c.aging]}>{ADMIN_REFUNDS_AGING_BADGE_LABELS[c.aging]}</Badge>
+                    <Badge tone={AGING_BADGE_TONES[c.aging]} wrap>
+                      {ADMIN_REFUNDS_AGING_BADGE_LABELS[c.aging]}
+                    </Badge>
                   </h3>
                   <p className="font-mono text-xs break-all text-muted">Mã chiến dịch: {c.campaign_id}</p>
                 </div>
@@ -225,7 +227,7 @@ export function AdminRefundsWorkbench({
                   </Fact>
                 </Facts>
 
-                <div className="border-t border-border pt-6">
+                <div className="border-t border-border pt-6 print:hidden">
                   <ButtonLink href={`/admin/refunds/${c.campaign_id}`} variant="secondary">
                     Xem các khoản tiền ra
                   </ButtonLink>

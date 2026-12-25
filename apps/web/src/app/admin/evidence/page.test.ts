@@ -433,4 +433,18 @@ describe("AdminEvidencePage (/admin/evidence, DOS/Give#456)", () => {
     expect(hiddenInput.getAttribute("value")).toBeNull()
     expect(showDetails.querySelector('button[name="decision"][value="show"]')).not.toBeNull()
   })
+
+  it("wraps status, evidence kind, and open-report count badges inside min-w-0 flex containers (Give v98E, DOS/Give#1338)", async () => {
+    const { doc } = await renderPage({ status: "reported" })
+    const spans = Array.from(doc.querySelectorAll("li span"))
+    for (const label of ["Chờ xem xét", "1 báo cáo mở"]) {
+      const badge = spans.find((el) => el.textContent?.trim() === label)
+      expect(badge).toBeDefined()
+      expect(badge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    }
+  })
 })
