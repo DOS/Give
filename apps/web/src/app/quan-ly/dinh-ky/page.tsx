@@ -69,6 +69,54 @@ const PLAIN_NUMBER = new Intl.NumberFormat("vi-VN")
 const INLINE_HISTORY_LIMIT = 12
 
 /**
+ * Route-scoped A4 portrait print stylesheet for `/quan-ly/dinh-ky` (DOS/Give#1284).
+ * Kept local to this route so `globals.css` and sibling pages stay untouched while
+ * enforcing A4 portrait margins, crisp dark-on-white ink, full-width print flow
+ * inside `MePage`, and page-break protection on headings and individual plan/history
+ * rows without trapping multi-plan lists in `break-inside: avoid`.
+ */
+const MONTHLY_PLANS_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  [data-monthly-plans-root] {",
+  "    background: #ffffff !important;",
+  "    color: #111318 !important;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "  }",
+  "  .container-page:has([data-monthly-plans-root]) {",
+  "    display: block !important;",
+  "    max-width: none !important;",
+  "    padding-inline: 0 !important;",
+  "    padding-block: 0 !important;",
+  "  }",
+  "  .container-page:has([data-monthly-plans-root]) > div:not(:has([data-monthly-plans-root])) {",
+  "    display: none !important;",
+  "  }",
+  "  .container-page:has([data-monthly-plans-root]) > div:has([data-monthly-plans-root]) {",
+  "    margin-top: 0 !important;",
+  "    width: 100% !important;",
+  "  }",
+  "  [data-monthly-plans-root] header > p:has(> a[href='/quan-ly/dong-gop']) {",
+  "    display: none !important;",
+  "  }",
+  "  [data-monthly-plans-root] h1,",
+  "  [data-monthly-plans-root] h2,",
+  "  [data-monthly-plans-root] h3 {",
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  "  [data-monthly-plans-root] [data-monthly-plans-summary],",
+  "  [data-monthly-plans-root] [data-upcoming-reminder-item],",
+  "  [data-monthly-plans-root] [data-monthly-plan-header],",
+  "  [data-monthly-plans-root] [data-plan-history-row] {",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "}",
+].join("\n")
+
+/**
  * Donor Monthly Recurring Giving Hub (/quan-ly/dinh-ky, DOS/Give#444):
  * - Reads strictly via caller-authenticated `dbAs(session.accessToken)` under
  *   RLS with explicit `.eq("contributor_user_id", session.user.id)` and zero
@@ -135,155 +183,175 @@ export default async function MyMonthlyPlansPage({
 
   return (
     <MePage section="contributions">
-      <PageHeader
-        back={{ href: "/quan-ly/dong-gop", label: "Ủng hộ của tôi" }}
-        title="Ủng hộ hằng tháng"
-        actions={
-          <a href={exportHref} download={exportFilename} className={buttonClass({ variant: "secondary", size: "sm" })}>
-            <DownloadIcon aria-hidden />
-            <span>{isFiltered ? "Tải bảng đang lọc (CSV)" : "Tải bảng tổng hợp (CSV)"}</span>
-          </a>
-        }
-      >
-        <p>Theo dõi kế hoạch nhắc ủng hộ hằng tháng tự nguyện và lịch nhắc 30 ngày tới theo giờ Việt Nam.</p>
-      </PageHeader>
-
-      {(isHistoryTruncated || isPlansTruncated) && (
-        <Callout tone="warning" title="Dữ liệu hiển thị đang được giới hạn">
-          <p className="tabular-nums">
-            {isHistoryTruncated
-              ? `Tổng số tiền đã xác nhận và lịch sử từng kỳ đang tính trên ${COUNT.format(PLAN_CONTRIBUTIONS_MAX_ROWS)} lượt ủng hộ hằng tháng mới nhất. `
-              : ""}
-            {isPlansTruncated ? "Danh sách kế hoạch đang hiển thị tối đa 200 kế hoạch mới nhất." : ""}
-          </p>
-        </Callout>
-      )}
-
-      {plans.length === 0 ? (
-        <>
-          <EmptyState
-            level={2}
-            icon={<ClockIcon width={40} height={40} />}
-            title="Bạn chưa có kế hoạch ủng hộ hằng tháng nào."
-            action={<ButtonLink href="/chien-dich">Khám phá chiến dịch</ButtonLink>}
-          >
-            Khi chọn ủng hộ hằng tháng trên một chiến dịch từ thiện đang mở, Give sẽ gửi lời nhắc kèm mã VietQR mới vào
-            đúng ngày bạn chọn mỗi tháng.
-          </EmptyState>
-          <MonthlyPlanNotesDisclosure />
-        </>
-      ) : (
-        <>
-          <section aria-labelledby="plans-summary-heading" className="min-w-0 space-y-4 card p-4 sm:p-6">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <h2 id="plans-summary-heading" className="text-h3 text-fg">
-                  Tổng quan ủng hộ hằng tháng
-                </h2>
-                <InfoTip label="Giải thích nguyên tắc ủng hộ hằng tháng tự nguyện" variant="info">
-                  Mọi khoản chuyển khoản đều do bạn chủ động thực hiện mỗi tháng; nếu một tháng bạn không chuyển khoản
-                  thì hoàn toàn không phát sinh nghĩa vụ nào.
-                </InfoTip>
-              </div>
-              <p className="text-sm text-muted tabular-nums">
-                {COUNT.format(summary.lifetimeIssuedCount)} kỳ đã tạo mã
-              </p>
-            </div>
-
-            <dl className="grid gap-6 border-t border-border pt-4 sm:grid-cols-3 [&>*]:min-w-0">
-              <div>
-                <dt className="text-sm text-muted">Dự định hằng tháng đang bật</dt>
-                <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">
-                  {formatVnd(summary.activeMonthlyIntentionVnd)}
-                </dd>
-                <dd className="mt-1 text-sm text-muted tabular-nums">
-                  {COUNT.format(summary.activePlansCount)} kế hoạch đang nhắc · Hoàn toàn tự nguyện
-                </dd>
-              </div>
-
-              <div>
-                <dt className="text-sm text-muted">Tổng đã xác nhận qua kế hoạch</dt>
-                <dd className="mt-1 text-h2 font-bold text-primary tabular-nums">
-                  {formatVnd(summary.lifetimeConfirmedVnd)}
-                </dd>
-                <dd className="mt-1 text-sm text-muted tabular-nums">
-                  {COUNT.format(summary.lifetimeConfirmedCount)} kỳ đã khớp sao kê ngân hàng
-                </dd>
-              </div>
-
-              <div>
-                <dt className="text-sm text-muted">Kế hoạch đã dừng</dt>
-                <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">{COUNT.format(summary.endedPlansCount)}</dd>
-                <dd className="mt-1 text-sm text-muted tabular-nums">
-                  Tổng {COUNT.format(summary.totalPlansCount)} kế hoạch đã đăng ký
-                </dd>
-              </div>
-            </dl>
-          </section>
-
-          <UpcomingScheduleSection items={schedule} />
-
-          <MonthlyPlanNotesDisclosure />
-
-          <section aria-labelledby="plans-list-heading" className="min-w-0 space-y-6">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-              <h2 id="plans-list-heading" className="text-h2">
-                Danh sách kế hoạch &amp; lịch sử từng kỳ
-              </h2>
-              {isFiltered && (
-                <Link href={monthlyPlansHref("all")} className="inline-flex min-h-11 items-center text-sm link">
-                  Xem tất cả
-                </Link>
-              )}
-            </div>
-
-            <nav
-              aria-label="Lọc kế hoạch hằng tháng theo trạng thái"
-              className="flex flex-wrap items-center gap-x-2 gap-y-4"
+      <div data-monthly-plans-root className="space-y-12 print:space-y-6">
+        <style data-monthly-plans-print-css>{MONTHLY_PLANS_A4_PRINT_CSS}</style>
+        <PageHeader
+          back={{ href: "/quan-ly/dong-gop", label: "Ủng hộ của tôi" }}
+          title="Ủng hộ hằng tháng"
+          actions={
+            <a
+              href={exportHref}
+              download={exportFilename}
+              className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
             >
-              {MONTHLY_PLANS_STATUS_FILTERS.map((status) => (
-                <TagLink key={status} href={monthlyPlansHref(status)} current={statusFilter === status}>
-                  <span>{MONTHLY_PLANS_STATUS_LABELS[status]}</span>
-                  <span className="tabular-nums">({COUNT.format(filterCounts[status])})</span>
-                </TagLink>
-              ))}
-            </nav>
+              <DownloadIcon aria-hidden />
+              <span>{isFiltered ? "Tải bảng đang lọc (CSV)" : "Tải bảng tổng hợp (CSV)"}</span>
+            </a>
+          }
+        >
+          <p>Theo dõi kế hoạch nhắc ủng hộ hằng tháng tự nguyện và lịch nhắc 30 ngày tới theo giờ Việt Nam.</p>
+        </PageHeader>
 
-            {visiblePlans.length === 0 ? (
-              <EmptyState
-                level={3}
-                title={`Không có kế hoạch nào ở mục “${MONTHLY_PLANS_STATUS_LABELS[statusFilter]}”.`}
-                action={
-                  <ButtonLink href={monthlyPlansHref("all")} variant="secondary">
-                    Xem tất cả kế hoạch
-                  </ButtonLink>
-                }
-              />
-            ) : (
-              <ul className="divide-y divide-border card">
-                {visiblePlans.map((plan) => (
-                  <PlanHubItem
-                    key={plan.id}
-                    plan={plan}
-                    metrics={
-                      metricsByPlan.get(plan.id) ?? {
-                        planId: plan.id,
-                        confirmedVnd: 0,
-                        confirmedCount: 0,
-                        totalIssuedCount: 0,
-                        history: [],
-                        currentDonation: null,
-                      }
-                    }
-                    month={month}
-                    now={now}
-                  />
+        {(isHistoryTruncated || isPlansTruncated) && (
+          <Callout tone="warning" title="Dữ liệu hiển thị đang được giới hạn">
+            <p className="tabular-nums">
+              {isHistoryTruncated
+                ? `Tổng số tiền đã xác nhận và lịch sử từng kỳ đang tính trên ${COUNT.format(PLAN_CONTRIBUTIONS_MAX_ROWS)} lượt ủng hộ hằng tháng mới nhất. `
+                : ""}
+              {isPlansTruncated ? "Danh sách kế hoạch đang hiển thị tối đa 200 kế hoạch mới nhất." : ""}
+            </p>
+          </Callout>
+        )}
+
+        {plans.length === 0 ? (
+          <>
+            <EmptyState
+              level={2}
+              icon={<ClockIcon width={40} height={40} />}
+              title="Bạn chưa có kế hoạch ủng hộ hằng tháng nào."
+              action={
+                <ButtonLink href="/chien-dich" className="print:hidden">
+                  Khám phá chiến dịch
+                </ButtonLink>
+              }
+            >
+              Khi chọn ủng hộ hằng tháng trên một chiến dịch từ thiện đang mở, Give sẽ gửi lời nhắc kèm mã VietQR mới
+              vào đúng ngày bạn chọn mỗi tháng.
+            </EmptyState>
+            <MonthlyPlanNotesDisclosure />
+          </>
+        ) : (
+          <>
+            <section
+              data-monthly-plans-summary
+              aria-labelledby="plans-summary-heading"
+              className="min-w-0 space-y-4 card p-4 sm:p-6"
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <h2 id="plans-summary-heading" className="text-h3 text-fg">
+                    Tổng quan ủng hộ hằng tháng
+                  </h2>
+                  <InfoTip label="Giải thích nguyên tắc ủng hộ hằng tháng tự nguyện" variant="info">
+                    Mọi khoản chuyển khoản đều do bạn chủ động thực hiện mỗi tháng; nếu một tháng bạn không chuyển khoản
+                    thì hoàn toàn không phát sinh nghĩa vụ nào.
+                  </InfoTip>
+                </div>
+                <p className="text-sm text-muted tabular-nums">
+                  {COUNT.format(summary.lifetimeIssuedCount)} kỳ đã tạo mã
+                </p>
+              </div>
+
+              <dl className="grid gap-6 border-t border-border pt-4 sm:grid-cols-3 [&>*]:min-w-0">
+                <div>
+                  <dt className="text-sm text-muted">Dự định hằng tháng đang bật</dt>
+                  <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">
+                    {formatVnd(summary.activeMonthlyIntentionVnd)}
+                  </dd>
+                  <dd className="mt-1 text-sm text-muted tabular-nums">
+                    {COUNT.format(summary.activePlansCount)} kế hoạch đang nhắc · Hoàn toàn tự nguyện
+                  </dd>
+                </div>
+
+                <div>
+                  <dt className="text-sm text-muted">Tổng đã xác nhận qua kế hoạch</dt>
+                  <dd className="mt-1 text-h2 font-bold text-primary tabular-nums">
+                    {formatVnd(summary.lifetimeConfirmedVnd)}
+                  </dd>
+                  <dd className="mt-1 text-sm text-muted tabular-nums">
+                    {COUNT.format(summary.lifetimeConfirmedCount)} kỳ đã khớp sao kê ngân hàng
+                  </dd>
+                </div>
+
+                <div>
+                  <dt className="text-sm text-muted">Kế hoạch đã dừng</dt>
+                  <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">
+                    {COUNT.format(summary.endedPlansCount)}
+                  </dd>
+                  <dd className="mt-1 text-sm text-muted tabular-nums">
+                    Tổng {COUNT.format(summary.totalPlansCount)} kế hoạch đã đăng ký
+                  </dd>
+                </div>
+              </dl>
+            </section>
+
+            <UpcomingScheduleSection items={schedule} />
+
+            <MonthlyPlanNotesDisclosure />
+
+            <section aria-labelledby="plans-list-heading" className="min-w-0 space-y-6">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+                <h2 id="plans-list-heading" className="text-h2">
+                  Danh sách kế hoạch &amp; lịch sử từng kỳ
+                </h2>
+                {isFiltered && (
+                  <Link
+                    href={monthlyPlansHref("all")}
+                    className="inline-flex min-h-11 items-center text-sm link print:hidden"
+                  >
+                    Xem tất cả
+                  </Link>
+                )}
+              </div>
+
+              <nav
+                aria-label="Lọc kế hoạch hằng tháng theo trạng thái"
+                className="flex flex-wrap items-center gap-x-2 gap-y-4 print:hidden"
+              >
+                {MONTHLY_PLANS_STATUS_FILTERS.map((status) => (
+                  <TagLink key={status} href={monthlyPlansHref(status)} current={statusFilter === status}>
+                    <span>{MONTHLY_PLANS_STATUS_LABELS[status]}</span>
+                    <span className="tabular-nums">({COUNT.format(filterCounts[status])})</span>
+                  </TagLink>
                 ))}
-              </ul>
-            )}
-          </section>
-        </>
-      )}
+              </nav>
+
+              {visiblePlans.length === 0 ? (
+                <EmptyState
+                  level={3}
+                  title={`Không có kế hoạch nào ở mục “${MONTHLY_PLANS_STATUS_LABELS[statusFilter]}”.`}
+                  action={
+                    <ButtonLink href={monthlyPlansHref("all")} variant="secondary" className="print:hidden">
+                      Xem tất cả kế hoạch
+                    </ButtonLink>
+                  }
+                />
+              ) : (
+                <ul className="divide-y divide-border card">
+                  {visiblePlans.map((plan) => (
+                    <PlanHubItem
+                      key={plan.id}
+                      plan={plan}
+                      metrics={
+                        metricsByPlan.get(plan.id) ?? {
+                          planId: plan.id,
+                          confirmedVnd: 0,
+                          confirmedCount: 0,
+                          totalIssuedCount: 0,
+                          history: [],
+                          currentDonation: null,
+                        }
+                      }
+                      month={month}
+                      now={now}
+                    />
+                  ))}
+                </ul>
+              )}
+            </section>
+          </>
+        )}
+      </div>
     </MePage>
   )
 }
@@ -324,65 +392,75 @@ function UpcomingScheduleSection({ items }: { items: readonly UpcomingReminderIt
         <p className="text-sm text-muted">Không có lịch nhắc hay mã chờ chuyển khoản nào trong 30 ngày tới.</p>
       ) : (
         <ul className="divide-y divide-border card">
-          {items.map((item) => (
-            <li
-              key={`${item.kind}:${item.planId}:${item.period}`}
-              className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-6"
-            >
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  {item.kind === "payable_now" ? (
-                    <Badge tone="warning">Sẵn sàng chuyển khoản</Badge>
+          {items.map((item) => {
+            const trimmedRefCode = item.referenceCode?.trim() ?? ""
+            const scheduleVietQrHref =
+              item.kind === "payable_now" && item.vietQrHref && trimmedRefCode.length > 0
+                ? `/donations/${encodeURIComponent(trimmedRefCode)}`
+                : null
+            return (
+              <li
+                key={`${item.kind}:${item.planId}:${item.period}`}
+                data-upcoming-reminder-item
+                className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-6"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {item.kind === "payable_now" ? (
+                      <Badge tone="warning">Sẵn sàng chuyển khoản</Badge>
+                    ) : (
+                      <Badge tone="info">
+                        {item.daysUntil === 0 ? "Dự kiến hôm nay" : `Còn ${COUNT.format(item.daysUntil)} ngày`}
+                      </Badge>
+                    )}
+                    <span className="text-sm text-muted tabular-nums">
+                      Tháng {item.periodLabel} · Ngày {item.scheduledDateLabel}
+                    </span>
+                  </div>
+
+                  {item.campaignHref ? (
+                    <Link
+                      href={item.campaignHref}
+                      className="block text-h3 break-words text-fg hover:text-primary hover:underline"
+                    >
+                      {item.campaignTitle}
+                    </Link>
                   ) : (
-                    <Badge tone="info">
-                      {item.daysUntil === 0 ? "Dự kiến hôm nay" : `Còn ${COUNT.format(item.daysUntil)} ngày`}
-                    </Badge>
+                    <p className="text-h3 break-words text-fg">{item.campaignTitle}</p>
                   )}
-                  <span className="text-sm text-muted tabular-nums">
-                    Tháng {item.periodLabel} · Ngày {item.scheduledDateLabel}
-                  </span>
+
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-sm text-fg tabular-nums">
+                    <span className="font-semibold">{formatVnd(item.amount)}</span>
+                    {item.kind === "payable_now" && item.referenceCode ? (
+                      <>
+                        <span className="text-muted">· Mã kỳ này:</span>
+                        <RefCode>{item.referenceCode}</RefCode>
+                        {trimmedRefCode.length > 0 && (
+                          <CopyButton
+                            value={trimmedRefCode}
+                            name={`mã ủng hộ ${trimmedRefCode}`}
+                            className="min-h-11 print:hidden"
+                          />
+                        )}
+                        {item.qrUntilIso && (
+                          <span className="text-muted">· Mã QR hiển thị đến {formatDate(item.qrUntilIso)}</span>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-muted">· Give sẽ tạo mã ủng hộ mới và gửi lời nhắc vào ngày này.</span>
+                    )}
+                  </div>
                 </div>
 
-                {item.campaignHref ? (
-                  <Link
-                    href={item.campaignHref}
-                    className="block text-h3 break-words text-fg hover:text-primary hover:underline"
-                  >
-                    {item.campaignTitle}
-                  </Link>
-                ) : (
-                  <p className="text-h3 break-words text-fg">{item.campaignTitle}</p>
+                {scheduleVietQrHref && (
+                  <ButtonLink href={scheduleVietQrHref} className="shrink-0 print:hidden">
+                    <QrCodeIcon aria-hidden />
+                    <span>Mở mã VietQR</span>
+                  </ButtonLink>
                 )}
-
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-sm text-fg tabular-nums">
-                  <span className="font-semibold">{formatVnd(item.amount)}</span>
-                  {item.kind === "payable_now" && item.referenceCode ? (
-                    <>
-                      <span className="text-muted">· Mã kỳ này:</span>
-                      <RefCode>{item.referenceCode}</RefCode>
-                      <CopyButton
-                        value={item.referenceCode}
-                        name={`mã ủng hộ ${item.referenceCode}`}
-                        className="min-h-11"
-                      />
-                      {item.qrUntilIso && (
-                        <span className="text-muted">· Mã QR hiển thị đến {formatDate(item.qrUntilIso)}</span>
-                      )}
-                    </>
-                  ) : (
-                    <span className="text-muted">· Give sẽ tạo mã ủng hộ mới và gửi lời nhắc vào ngày này.</span>
-                  )}
-                </div>
-              </div>
-
-              {item.kind === "payable_now" && item.vietQrHref && (
-                <ButtonLink href={item.vietQrHref} className="shrink-0">
-                  <QrCodeIcon aria-hidden />
-                  <span>Mở mã VietQR</span>
-                </ButtonLink>
-              )}
-            </li>
-          ))}
+              </li>
+            )
+          })}
         </ul>
       )}
     </section>
@@ -414,10 +492,11 @@ function PlanHubItem({
 
   const recentHistory = metrics.history.slice(0, INLINE_HISTORY_LIMIT)
   const olderHistory = metrics.history.slice(INLINE_HISTORY_LIMIT)
+  const currentCode = current?.reference_code.trim() ?? ""
 
   return (
-    <li className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+    <li data-monthly-plan-item className="space-y-5 p-4 sm:p-6">
+      <div data-monthly-plan-header className="flex flex-col gap-4 sm:flex-row sm:items-start">
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Badge tone={active ? "brand" : "neutral"}>{active ? "Đang nhắc hằng tháng" : "Đã dừng"}</Badge>
@@ -457,7 +536,7 @@ function PlanHubItem({
               {COUNT.format(metrics.confirmedCount)}/{COUNT.format(metrics.totalIssuedCount)} kỳ đã tạo)
             </span>
             {statementHref && (
-              <Link href={statementHref} className="link">
+              <Link href={statementHref} className="link print:hidden">
                 Sao kê công khai
               </Link>
             )}
@@ -466,15 +545,15 @@ function PlanHubItem({
           {active && <CurrentMonthStatus plan={plan} month={month} current={current} payable={payable} />}
         </div>
 
-        {payable && current && (
-          <ButtonLink href={`/donations/${encodeURIComponent(current.reference_code)}`} className="shrink-0">
+        {payable && current && currentCode.length > 0 && (
+          <ButtonLink href={`/donations/${encodeURIComponent(currentCode)}`} className="shrink-0 print:hidden">
             Chuyển khoản tháng này
           </ButtonLink>
         )}
       </div>
 
       {active && (
-        <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-start">
+        <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-start print:hidden">
           <details className="min-w-0 flex-1">
             <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-primary">
               Sửa số tiền hoặc ngày
@@ -538,7 +617,7 @@ function PlanHubItem({
             </ol>
             {olderHistory.length > 0 && (
               <details>
-                <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-primary">
+                <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-primary print:hidden">
                   Xem thêm {COUNT.format(olderHistory.length)} kỳ trước đó
                 </summary>
                 <ol className="mt-2 divide-y divide-border border-t border-border">
@@ -574,15 +653,27 @@ function CurrentMonthStatus({
       </p>
     )
   }
+  const monthLabel = periodLabel(month)
+  const trimmedCode = current.reference_code.trim()
+  const donationHref = trimmedCode.length > 0 ? `/donations/${encodeURIComponent(trimmedCode)}` : null
   return (
-    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
-      <span>Tháng {periodLabel(month)}:</span>
+    <div data-current-month-status className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted">
+      <span>Tháng {monthLabel}:</span>
       {current.status === "received" ? (
         <span className="text-fg tabular-nums">Đã nhận {formatVnd(current.received_amount)}. Cảm ơn bạn!</span>
       ) : payable ? (
-        <span className="text-fg tabular-nums">
-          Chờ chuyển khoản {formatVnd(current.intended_amount)}, mã <RefCode>{current.reference_code}</RefCode>
-        </span>
+        <>
+          <span className="text-fg tabular-nums">
+            Chờ chuyển khoản {formatVnd(current.intended_amount)}, mã <RefCode>{current.reference_code}</RefCode>
+          </span>
+          {trimmedCode.length > 0 && (
+            <CopyButton
+              value={trimmedCode}
+              name={`mã ủng hộ tháng ${monthLabel} ${trimmedCode}`}
+              className="min-h-11 px-3 text-sm print:hidden"
+            />
+          )}
+        </>
       ) : (
         <>
           <Badge tone={toneOf(DONATION_TONES, current.status)}>
@@ -590,12 +681,14 @@ function CurrentMonthStatus({
               ? "Chiến dịch hiện không nhận chuyển khoản"
               : donationStatusLabel(current.status)}
           </Badge>
-          <Link href={`/donations/${encodeURIComponent(current.reference_code)}`} className="link">
-            Xem trạng thái
-          </Link>
+          {donationHref && (
+            <Link href={donationHref} className="link print:hidden">
+              Xem trạng thái
+            </Link>
+          )}
         </>
       )}
-    </p>
+    </div>
   )
 }
 
@@ -604,13 +697,16 @@ function HistoryRow({ row, plan, now }: { row: PlanContributionRow; plan: Monthl
     plan.campaign !== null &&
     planDonationPayable({ status: row.status, plan_period: row.plan_period, campaign: plan.campaign }, now)
   const isReceived = row.status === "received"
-  const donationHref = `/donations/${encodeURIComponent(row.reference_code)}`
   const trimmedCode = row.reference_code.trim()
+  const donationHref = trimmedCode.length > 0 ? `/donations/${encodeURIComponent(trimmedCode)}` : null
   const statementHref =
     isReceived && trimmedCode ? publicPlanStatementLink(row.campaign ?? plan.campaign, undefined, trimmedCode) : ""
 
   return (
-    <li className="flex flex-col gap-2 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+    <li
+      data-plan-history-row
+      className="flex flex-col gap-2 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
+    >
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-semibold text-fg tabular-nums">
@@ -618,7 +714,9 @@ function HistoryRow({ row, plan, now }: { row: PlanContributionRow; plan: Monthl
           </span>
           <Badge tone={toneOf(DONATION_TONES, row.status)}>{donationStatusLabel(row.status)}</Badge>
           <RefCode>{row.reference_code}</RefCode>
-          {trimmedCode && <CopyButton value={trimmedCode} name={`mã ủng hộ ${trimmedCode}`} className="min-h-11" />}
+          {trimmedCode && (
+            <CopyButton value={trimmedCode} name={`mã ủng hộ ${trimmedCode}`} className="min-h-11 print:hidden" />
+          )}
           {row.is_anonymous && <span className="text-muted">· Ẩn danh</span>}
         </div>
         <p className="text-muted tabular-nums">
@@ -633,15 +731,17 @@ function HistoryRow({ row, plan, now }: { row: PlanContributionRow; plan: Monthl
         </p>
       </div>
 
-      <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 print:hidden">
         {statementHref && (
           <Link href={statementHref} className="inline-flex min-h-11 shrink-0 items-center link font-medium">
             Đối chiếu sao kê
           </Link>
         )}
-        <Link href={donationHref} className="inline-flex min-h-11 shrink-0 items-center link font-medium">
-          {isReceived ? "Xem biên nhận" : rowPayable ? "Mở mã VietQR" : "Xem chi tiết"}
-        </Link>
+        {donationHref && (
+          <Link href={donationHref} className="inline-flex min-h-11 shrink-0 items-center link font-medium">
+            {isReceived ? "Xem biên nhận" : rowPayable ? "Mở mã VietQR" : "Xem chi tiết"}
+          </Link>
+        )}
       </div>
     </li>
   )

@@ -548,7 +548,7 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
         <div className="min-w-0">
           <dt className="text-sm text-muted">Mã cam kết</dt>
           <dd className="mt-1 flex min-w-0 flex-wrap items-center gap-2">
-            <RefCode size="lg">{pledge.reference_code}</RefCode>
+            <RefCode size="lg">{trimmedReferenceCode || pledge.reference_code}</RefCode>
             {trimmedReferenceCode && (
               <CopyButton
                 value={trimmedReferenceCode}

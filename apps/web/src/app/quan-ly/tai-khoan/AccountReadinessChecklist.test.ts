@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
+import { clearToasts, getToastsSnapshot } from "@/components/ui/Toast"
 import {
   DECREE_93_ADVISORY_NOTE,
   type AccountsWorkbenchSummary,
@@ -23,8 +24,13 @@ vi.mock("next/link", () => ({
     createElement("a", { href, ...rest }, children as never),
 }))
 
-const { AccountReadinessChecklist, buildFirstAccountInfoCopy, buildOrganizerNextStep, buildReconciliationInfoCopy } =
-  await import("./AccountReadinessChecklist")
+const {
+  AccountReadinessChecklist,
+  buildFirstAccountInfoCopy,
+  buildMaskedBankAccountToastLabel,
+  buildOrganizerNextStep,
+  buildReconciliationInfoCopy,
+} = await import("./AccountReadinessChecklist")
 
 type Metrics = import("./AccountReadinessChecklist").AccountReadinessMetrics
 type PendingPreview = import("./AccountReadinessChecklist").PendingVerificationPreview
@@ -450,7 +456,14 @@ describe("AccountReadinessChecklist — state-driven Next-Step card (DOS/Give#10
     expect(rejectedOrgPendingAcc.badgeTone).toBe("danger")
   })
 
-  it("renders 1-tap min-h-11 bank account CopyButton alongside verificationCode CopyButton and guards null/blank account numbers (DOS/Give#1272)", () => {
+  it("renders 1-tap min-h-11 print:hidden bank account CopyButton with masked global toastLabel alongside verificationCode CopyButton and guards null/blank/short account numbers (DOS/Give#1272, DOS/Give#1282)", async () => {
+    expect(buildMaskedBankAccountToastLabel("ACB", "  88881234  ")).toBe("số tài khoản ACB (****1234)")
+    expect(buildMaskedBankAccountToastLabel("MBBank", "2022")).toBe("số tài khoản MBBank")
+    expect(buildMaskedBankAccountToastLabel("ACB", "12345")).toBe("số tài khoản ACB")
+    expect(buildMaskedBankAccountToastLabel("ACB", "1234567")).toBe("số tài khoản ACB")
+    expect(buildMaskedBankAccountToastLabel("ACB", "123")).toBe("số tài khoản ACB")
+    expect(buildMaskedBankAccountToastLabel("", "0011012345678")).toBe("số tài khoản (****5678)")
+
     const withNumber = renderChecklist({
       organizer: VERIFIED_ORGANIZER,
       summary: makeSummary({ totalAccounts: 1, pendingCount: 1, pendingSlotsRemaining: 2 }),
@@ -472,8 +485,10 @@ describe("AccountReadinessChecklist — state-driven Next-Step card (DOS/Give#10
     expect(accountCopyBtn).toBeDefined()
     expect(accountCopyBtn?.textContent).toContain("Sao chép")
     expect(accountCopyBtn?.className).toContain("min-h-11")
+    expect(accountCopyBtn?.className).toContain("print:hidden")
     expect(codeCopyBtn).toBeDefined()
     expect(codeCopyBtn?.className).toContain("min-h-11")
+    expect(codeCopyBtn?.className).toContain("print:hidden")
     expect(withNumber.doc.querySelector(".card .card")).toBeNull()
     expect(withNumber.html).not.toMatch(
       /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/
@@ -481,15 +496,17 @@ describe("AccountReadinessChecklist — state-driven Next-Step card (DOS/Give#10
     assertNoBannedJargon(withNumber.text)
 
     // Verify clicking the bank account CopyButton writes the exact trimmed account number to clipboard
+    // while publishing ONLY the masked label to global Toast on both success and failure paths.
     const prevActEnv = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT
     ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
     const writeText = vi.fn(async () => undefined)
-    const originalClipboard = navigator.clipboard
+    const originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard")
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
     const host = document.createElement("div")
     document.body.append(host)
     const root = createRoot(host)
     try {
+      clearToasts()
       act(() => {
         root.render(
           createElement(AccountReadinessChecklist, {
@@ -511,14 +528,82 @@ describe("AccountReadinessChecklist — state-driven Next-Step card (DOS/Give#10
         btn.textContent?.includes("số tài khoản ACB 88881234")
       )
       expect(liveAccountBtn).toBeDefined()
-      act(() => {
+      await act(async () => {
         liveAccountBtn!.click()
       })
       expect(writeText).toHaveBeenCalledWith("88881234")
+      const successToast = getToastsSnapshot().at(-1)
+      expect(successToast).toMatchObject({
+        title: "Đã sao chép số tài khoản ACB (****1234)",
+        tone: "success",
+      })
+      expect(successToast?.title).not.toContain("88881234")
+
+      clearToasts()
+      writeText.mockRejectedValueOnce(new Error("Clipboard denied"))
+      await act(async () => {
+        liveAccountBtn!.click()
+      })
+      const dangerToast = getToastsSnapshot().at(-1)
+      expect(dangerToast).toMatchObject({
+        title: "Không sao chép được số tài khoản ACB (****1234)",
+        tone: "danger",
+      })
+      expect(dangerToast?.title).not.toContain("88881234")
+
+      // 4-digit charity account (e.g. MBBank 4-digit) must NEVER leak its full number into global Toast
+      clearToasts()
+      writeText.mockClear()
+      act(() => {
+        root.render(
+          createElement(AccountReadinessChecklist, {
+            organizer: VERIFIED_ORGANIZER,
+            summary: makeSummary({ totalAccounts: 1, pendingCount: 1, pendingSlotsRemaining: 2 }),
+            readiness: makeMetrics({ totalAccounts: 1, pendingAccounts: 1 }),
+            realtimeSummary: SAFE_MODE_TINGEE_SUMMARY,
+            pendingVerification: {
+              accountId: "44444444-4444-4444-8444-444444444449",
+              bankName: "MBBank",
+              accountNumber: "2022",
+              verificationCode: "GVVER004",
+            },
+            showDecreeChecklist: false,
+          })
+        )
+      })
+      const shortAccountBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('button[type="button"]')).find(
+        (btn) => btn.textContent?.includes("số tài khoản MBBank 2022")
+      )
+      expect(shortAccountBtn).toBeDefined()
+      await act(async () => {
+        shortAccountBtn!.click()
+      })
+      expect(writeText).toHaveBeenCalledWith("2022")
+      expect(getToastsSnapshot().at(-1)).toMatchObject({
+        title: "Đã sao chép số tài khoản MBBank",
+        tone: "success",
+      })
+      expect(getToastsSnapshot().at(-1)?.title).not.toContain("2022")
+
+      clearToasts()
+      writeText.mockRejectedValueOnce(new Error("Clipboard denied"))
+      await act(async () => {
+        shortAccountBtn!.click()
+      })
+      expect(getToastsSnapshot().at(-1)).toMatchObject({
+        title: "Không sao chép được số tài khoản MBBank",
+        tone: "danger",
+      })
+      expect(getToastsSnapshot().at(-1)?.title).not.toContain("2022")
     } finally {
       act(() => root.unmount())
       host.remove()
-      Object.defineProperty(navigator, "clipboard", { value: originalClipboard, configurable: true })
+      clearToasts()
+      if (originalClipboardDescriptor) {
+        Object.defineProperty(navigator, "clipboard", originalClipboardDescriptor)
+      } else {
+        Reflect.deleteProperty(navigator, "clipboard")
+      }
       ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = prevActEnv
     }
 

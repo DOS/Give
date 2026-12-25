@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation"
 import type { ReactNode } from "react"
 
 import { ContactEmailLink, ContactText } from "@/components/ContactText"
+import { CopyButton } from "@/components/CopyButton"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
@@ -1261,16 +1262,24 @@ function Explanation({
 }) {
   const category = categoryLabel(disbursement.category)
   const evidence = disbursement.evidence
+  const trimmedRefundCode = refundCode?.trim() ?? ""
   return (
     <div className="mt-6 space-y-3 border-t border-border pt-6">
       <p className="max-w-[68ch] break-words text-fg">{disbursement.purpose}</p>
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
         {disbursement.is_refund && (
-          <span className="inline-flex flex-wrap items-center gap-x-2">
+          <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <Badge tone="info">Hoàn tiền</Badge>
-            {refundCode && (
-              <span>
-                cho lượt <RefCode>{refundCode}</RefCode>
+            {trimmedRefundCode.length > 0 && (
+              <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="min-w-0">
+                  cho lượt <RefCode>{trimmedRefundCode}</RefCode>
+                </span>
+                <CopyButton
+                  value={trimmedRefundCode}
+                  name={`mã hoàn tiền ${trimmedRefundCode}`}
+                  className="min-h-11 px-3 text-sm print:hidden"
+                />
               </span>
             )}
           </span>
@@ -1279,7 +1288,7 @@ function Explanation({
         {category && <span>{category}</span>}
         {disbursement.recipient && <span className="break-words">Người nhận: {disbursement.recipient}</span>}
         <span>Giải trình lúc {formatDateTime(disbursement.explained_at)}</span>
-      </p>
+      </div>
       {evidence.length > 0 ? (
         <ul className="flex flex-col gap-1">
           {evidence.map((e) => (
