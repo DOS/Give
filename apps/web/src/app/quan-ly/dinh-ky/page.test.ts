@@ -430,5 +430,243 @@ describe("MyMonthlyPlansPage (/quan-ly/dinh-ky, DOS/Give#444)", () => {
     const { html } = await render()
     expect(html).toContain("Dữ liệu hiển thị đang được giới hạn")
     expect(html).toContain("5.000 lượt ủng hộ hằng tháng mới nhất")
+  }, 15_000)
+})
+
+describe("MyMonthlyPlansPage Give v93C — current-month GV CopyButton & A4 @page print CSS (DOS/Give#1284)", () => {
+  it("renders a screen-only 1-tap CopyButton beside current-month RefCode when payable, plus print:hidden on HistoryRow & schedule CopyButtons", async () => {
+    state.handler = (call) => {
+      if (call.target === "donation_plans") return { data: [makePlan()] }
+      if (call.target === "contributions") {
+        return {
+          data: [
+            makeContribution({
+              id: "c-nov",
+              reference_code: "GVNOV2026",
+              status: "awaiting_transfer",
+              intended_amount: 200_000,
+              received_amount: 0,
+              plan_period: "2026-11-01",
+            }),
+            makeContribution({
+              id: "c-oct",
+              reference_code: "GVOCT2026",
+              status: "received",
+              intended_amount: 200_000,
+              received_amount: 200_000,
+              plan_period: "2026-10-01",
+              created_at: "2026-10-05T01:00:00.000Z",
+            }),
+          ],
+        }
+      }
+      return { data: [] }
+    }
+
+    const { doc } = await render()
+
+    const currentStatus = doc.querySelector("[data-current-month-status]")
+    expect(currentStatus).not.toBeNull()
+    expect(currentStatus?.getAttribute("class")).toContain("min-w-0")
+    expect(currentStatus?.getAttribute("class")).toContain("flex-wrap")
+    expect(currentStatus?.getAttribute("class")).toContain("items-center")
+    expect(currentStatus?.getAttribute("class")).toContain("gap-2")
+
+    const currentCopyBtn = currentStatus?.querySelector('button[type="button"]')
+    expect(currentCopyBtn).not.toBeNull()
+    expect(currentCopyBtn?.getAttribute("class")).toContain("min-h-11")
+    expect(currentCopyBtn?.getAttribute("class")).toContain("px-3")
+    expect(currentCopyBtn?.getAttribute("class")).toContain("text-sm")
+    expect(currentCopyBtn?.getAttribute("class")).toContain("print:hidden")
+    expect(currentCopyBtn?.textContent).toContain("Sao chép")
+    expect(currentCopyBtn?.textContent).toContain("mã ủng hộ tháng 11/2026 GVNOV2026")
+
+    // HistoryRow CopyButtons carry print:hidden alongside min-h-11
+    const historyCopyBtns = [...doc.querySelectorAll('[data-plan-history-row] button[type="button"]')]
+    expect(historyCopyBtns).toHaveLength(2)
+    for (const btn of historyCopyBtns) {
+      expect(btn.getAttribute("class")).toContain("min-h-11")
+      expect(btn.getAttribute("class")).toContain("print:hidden")
+    }
+
+    // UpcomingScheduleSection CopyButton also carries print:hidden
+    const scheduleCopyBtn = doc.querySelector('[data-upcoming-reminder-item] button[type="button"]')
+    expect(scheduleCopyBtn?.getAttribute("class")).toContain("min-h-11")
+    expect(scheduleCopyBtn?.getAttribute("class")).toContain("print:hidden")
+    expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("trims whitespace for current-month CopyButton and omits it when reference_code is blank or not payable", async () => {
+    // 1. Surrounding whitespace is trimmed for the CopyButton accessible name and payment CTA
+    state.handler = (call) => {
+      if (call.target === "donation_plans") return { data: [makePlan()] }
+      if (call.target === "contributions") {
+        return {
+          data: [
+            makeContribution({
+              id: "c-trimmed",
+              reference_code: "  GVTRIM2026  ",
+              status: "awaiting_transfer",
+              plan_period: "2026-11-01",
+            }),
+          ],
+        }
+      }
+      return { data: [] }
+    }
+
+    const trimmed = await render()
+    const trimmedBtn = trimmed.doc.querySelector('[data-current-month-status] button[type="button"]')
+    expect(trimmedBtn).not.toBeNull()
+    expect(trimmedBtn?.querySelector(".sr-only")?.textContent).toBe(" mã ủng hộ tháng 11/2026 GVTRIM2026")
+    expect(
+      trimmed.doc.querySelector('[data-monthly-plan-item] a[href="/donations/GVTRIM2026"]')?.textContent
+    ).toContain("Chuyển khoản tháng này")
+    expect(
+      trimmed.doc.querySelector('[data-upcoming-reminder-item] a[href="/donations/GVTRIM2026"]')?.textContent
+    ).toContain("Mở mã VietQR")
+
+    // 2. Whitespace-only reference_code omits CopyButton and CTA links cleanly
+    state.handler = (call) => {
+      if (call.target === "donation_plans") return { data: [makePlan()] }
+      if (call.target === "contributions") {
+        return {
+          data: [
+            makeContribution({
+              id: "c-blank",
+              reference_code: "   ",
+              status: "awaiting_transfer",
+              plan_period: "2026-11-01",
+            }),
+          ],
+        }
+      }
+      return { data: [] }
+    }
+
+    const blank = await render()
+    const blankStatus = blank.doc.querySelector("[data-current-month-status]")
+    expect(blankStatus).not.toBeNull()
+    expect(blankStatus?.querySelector('button[type="button"]')).toBeNull()
+    expect(blank.doc.body.textContent).not.toContain("Chuyển khoản tháng này")
+    expect(blank.doc.querySelector('[data-upcoming-reminder-item] a[href^="/donations/"]')).toBeNull()
+
+    // 3. Non-payable states (received & suspended campaign) omit current-month CopyButton
+    state.handler = (call) => {
+      if (call.target === "donation_plans") {
+        return {
+          data: [
+            makePlan(),
+            makePlan({
+              id: "44444444-4444-4444-8444-444444444443",
+              campaign_id: CAMP_SUSP,
+              campaign: suspendedCampaign,
+            }),
+          ],
+        }
+      }
+      if (call.target === "contributions") {
+        return {
+          data: [
+            makeContribution({
+              id: "c-received",
+              reference_code: "GVRCV2026",
+              status: "received",
+              received_amount: 200_000,
+              plan_period: "2026-11-01",
+            }),
+            makeContribution({
+              id: "c-susp",
+              plan_id: "44444444-4444-4444-8444-444444444443",
+              campaign_id: CAMP_SUSP,
+              reference_code: "GVSUSP2026",
+              status: "awaiting_transfer",
+              plan_period: "2026-11-01",
+              campaign: { slug: suspendedCampaign.slug, title: suspendedCampaign.title, status: "suspended" },
+            }),
+          ],
+        }
+      }
+      return { data: [] }
+    }
+
+    const nonPayable = await render()
+    const statusStrips = [...nonPayable.doc.querySelectorAll("[data-current-month-status]")]
+    expect(statusStrips).toHaveLength(2)
+    for (const strip of statusStrips) {
+      expect(strip.querySelector('button[type="button"]')).toBeNull()
+    }
+  })
+
+  it("emits static route-scoped A4 @page print CSS and hides filter/action chrome in both populated and empty states", async () => {
+    function assertPrintStylesheet(doc: Awaited<ReturnType<typeof render>>["doc"]) {
+      const root = doc.querySelector("[data-monthly-plans-root]")
+      expect(root).not.toBeNull()
+      const styleEl = root?.querySelector("style[data-monthly-plans-print-css]")
+      expect(styleEl).not.toBeNull()
+      const css = styleEl?.textContent ?? ""
+      expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+      expect(css).toContain("@media print {")
+      expect(css).toContain("[data-monthly-plans-root]")
+      expect(css).toContain("background: #ffffff !important;")
+      expect(css).toContain("color: #111318 !important;")
+      expect(css).toContain("-webkit-print-color-adjust: exact;")
+      expect(css).toContain("print-color-adjust: exact;")
+      expect(css).toContain("break-after: avoid;")
+      expect(css).toContain("break-inside: avoid;")
+      expect(css).toContain("[data-monthly-plans-summary]")
+      expect(css).toContain("[data-upcoming-reminder-item]")
+      expect(css).toContain("[data-monthly-plan-header]")
+      expect(css).toContain("[data-plan-history-row]")
+      // Ensure multi-plan <ul> and tall multi-row plan containers are never trapped in break-inside: avoid
+      expect(css).not.toMatch(/ul\s*\{[^}]*break-inside:\s*avoid/)
+      expect(css).not.toContain("[data-monthly-plan-item]")
+    }
+
+    // 1. Populated state
+    state.handler = (call) => {
+      if (call.target === "donation_plans") return { data: [makePlan()] }
+      if (call.target === "contributions") {
+        return {
+          data: [
+            makeContribution({
+              id: "c-nov",
+              reference_code: "GVNOV2026",
+              status: "awaiting_transfer",
+              plan_period: "2026-11-01",
+            }),
+          ],
+        }
+      }
+      return { data: [] }
+    }
+
+    const populated = await render({ status: "active" })
+    assertPrintStylesheet(populated.doc)
+    expect(populated.doc.querySelector("[data-monthly-plans-summary]")).not.toBeNull()
+    expect(populated.doc.querySelector("[data-upcoming-reminder-item]")).not.toBeNull()
+    expect(populated.doc.querySelector("[data-monthly-plan-header]")).not.toBeNull()
+    expect(populated.doc.querySelector("[data-plan-history-row]")).not.toBeNull()
+
+    // Filter/action chrome is hidden when printing
+    expect(
+      populated.doc.querySelector('a[href="/quan-ly/dinh-ky/export?status=active"]')?.getAttribute("class")
+    ).toContain("print:hidden")
+    expect(
+      populated.doc.querySelector('nav[aria-label="Lọc kế hoạch hằng tháng theo trạng thái"]')?.getAttribute("class")
+    ).toContain("print:hidden")
+    expect(populated.doc.querySelector('a[href="/quan-ly/dinh-ky"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(
+      populated.doc.querySelector('[data-monthly-plan-item] a[href="/donations/GVNOV2026"]')?.getAttribute("class")
+    ).toContain("print:hidden")
+    const editStopControls = populated.doc.querySelector("[data-monthly-plan-item] form")?.closest("div.border-t")
+    expect(editStopControls?.getAttribute("class")).toContain("print:hidden")
+
+    // 2. Empty state also emits the route-scoped A4 print stylesheet cleanly and hides explore CTA in print
+    state.handler = () => ({ data: [] })
+    const empty = await render()
+    assertPrintStylesheet(empty.doc)
+    expect(empty.doc.body.textContent).toContain("Bạn chưa có kế hoạch ủng hộ hằng tháng nào.")
+    expect(empty.doc.querySelector('a[href="/chien-dich"]')?.getAttribute("class")).toContain("print:hidden")
   })
 })
