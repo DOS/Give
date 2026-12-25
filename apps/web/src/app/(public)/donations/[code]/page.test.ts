@@ -735,7 +735,7 @@ describe("DonationPage Give v92C — A4 @page print CSS & sidebar 1-tap GV CopyB
     expect(asideHtml).not.toContain("mã đối chiếu")
   })
 
-  it("trims surrounding whitespace for the sidebar CopyButton name and omits CopyButton when reference_code is blank", async () => {
+  it("trims surrounding whitespace on both visible RefCode and sidebar CopyButton, and omits CopyButton when reference_code is blank (Give v93E, DOS/Give#1286)", async () => {
     state.cookieMap.set("__Host-give_dn_GVABCDEFG", TOKEN)
     const base = state.serviceHandler
 
@@ -743,13 +743,21 @@ describe("DonationPage Give v92C — A4 @page print CSS & sidebar 1-tap GV CopyB
       call.target === "contributions" ? { data: guestRow({ reference_code: "  GVABCDEFG  " }) } : base(call)
     const paddedHtml = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
     const paddedAside = extractAsideHtml(paddedHtml)
+    expect(paddedAside).toContain(">GVABCDEFG</span>")
+    expect(paddedAside).not.toContain(">  GVABCDEFG  </span>")
     expect(paddedAside).toContain('<span class="sr-only"> mã ủng hộ GVABCDEFG</span>')
+    // Preserves guest zero-PII & A4 print invariants.
+    expect(paddedHtml).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    for (const pii of [TOKEN, "Secret Donor", "donor@example.com", "Minh", "Private donor message"]) {
+      expect(paddedHtml).not.toContain(pii)
+    }
 
     state.serviceHandler = (call) =>
       call.target === "contributions" ? { data: guestRow({ reference_code: "   " }) } : base(call)
     const blankHtml = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
     const blankAside = extractAsideHtml(blankHtml)
     expect(blankAside).not.toBe("")
+    expect(blankAside).toContain(">   </span>")
     expect(blankAside).not.toContain("mã ủng hộ")
     expect(blankAside).not.toMatch(/<button[^>]*min-h-11[^>]*print:hidden/)
   })

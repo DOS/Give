@@ -1005,7 +1005,7 @@ describe("PledgePaymentPage Give v92C — A4 @page print CSS & sidebar 1-tap GV 
     expect(copyBtn?.textContent).not.toContain("mã đối chiếu")
   })
 
-  it("trims surrounding whitespace for the sidebar CopyButton name and omits CopyButton when reference_code is blank", async () => {
+  it("trims surrounding whitespace on both visible RefCode and sidebar CopyButton, and omits CopyButton when reference_code is blank (Give v93E, DOS/Give#1286)", async () => {
     state.handler = (call) => {
       if (call.target === "contributions") return { data: makePledge({ reference_code: `  ${CODE}  ` }) }
       if (call.target === "reward_tiers") return { data: { title: "Bản sớm", estimated_delivery: null } }
@@ -1013,8 +1013,17 @@ describe("PledgePaymentPage Give v92C — A4 @page print CSS & sidebar 1-tap GV 
     }
     const paddedHtml = await renderPage()
     const paddedDoc = new DOMParser().parseFromString(paddedHtml, "text/html")
+    const paddedRefCode = paddedDoc.querySelector('aside[aria-label="Cam kết"] span[translate="no"]')
+    expect(paddedRefCode?.textContent).toBe(CODE)
     const paddedAsideBtn = paddedDoc.querySelector('aside[aria-label="Cam kết"] button[type="button"]')
     expect(paddedAsideBtn?.textContent).toContain(`mã cam kết ${CODE}`)
+    // Preserves verified receipt & A4 print invariants without shipping PII leakage.
+    expect(paddedDoc.querySelector("style[data-pledge-print-style]")?.textContent).toContain(
+      "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }"
+    )
+    const receiptArticle = paddedDoc.querySelector("article[data-verified-receipt]")
+    expect(receiptArticle).not.toBeNull()
+    expect(receiptArticle?.textContent).not.toContain("0901234567")
 
     state.handler = (call) => {
       if (call.target === "contributions") return { data: makePledge({ reference_code: "   " }) }
@@ -1025,6 +1034,7 @@ describe("PledgePaymentPage Give v92C — A4 @page print CSS & sidebar 1-tap GV 
     const blankDoc = new DOMParser().parseFromString(blankHtml, "text/html")
     const blankAside = blankDoc.querySelector('aside[aria-label="Cam kết"]')
     expect(blankAside).not.toBeNull()
+    expect(blankAside?.querySelector('span[translate="no"]')?.textContent).toBe("   ")
     expect(blankAside?.querySelector('button[type="button"]')).toBeNull()
   })
 })
