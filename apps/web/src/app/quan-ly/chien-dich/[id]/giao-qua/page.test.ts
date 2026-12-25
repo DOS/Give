@@ -951,6 +951,111 @@ describe("FulfillmentForm bulk save reset (DOS/Give#241)", () => {
       )
     ).toEqual([false, false])
   })
+
+  it("emits static route-scoped A4 @page print CSS and hides CopyButton, inline update controls, bulk fieldset, filters, and pagination in print (DOS/Give#1299)", async () => {
+    const RAW_PALETTE_CLASS =
+      /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }
+      if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+      if (call.target === "campaign_surveys") return { data: null }
+      if (call.target === "contributions") {
+        if (op(call, "select")?.[1] && (op(call, "select")?.[1] as { head?: boolean }).head) {
+          return { data: null, count: FULFILLMENT_BATCH_MAX + 5 }
+        }
+        return {
+          count: FULFILLMENT_BATCH_MAX + 5,
+          data: [
+            makePledge({
+              id: PLEDGE_1,
+              reference_code: "GVFUL0001",
+              reward_tier_id: TIER_EARLY,
+              fulfillment_status: "in_progress",
+              fulfillment_note: "Đang đóng gói",
+            }),
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(
+      await FulfillmentPage({
+        params: Promise.resolve({ id: CAMPAIGN }),
+        searchParams: Promise.resolve({ status: "in_progress" }),
+      })
+    )
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    const root = doc.querySelector("[data-organizer-fulfillment-root]")
+    expect(root).not.toBeNull()
+    const styleEl = root?.querySelector("style[data-organizer-fulfillment-print-css]")
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ""
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-organizer-fulfillment-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111318 !important;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain('[data-organizer-fulfillment-root] > header > p:has(> a[href^="/quan-ly/"])')
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("[data-fulfillment-row]")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).not.toMatch(/ul\s*\{[^}]*break-inside:\s*avoid/)
+    // Must never hide the outer <form> that wraps the printable pledge <ul>
+    expect(css).not.toContain("[data-organizer-fulfillment-root] form")
+
+    // CopyButton carries min-h-11 + print:hidden
+    const copyBtn = doc.querySelector('[data-fulfillment-row] button[type="button"]')
+    expect(copyBtn).not.toBeNull()
+    expect(copyBtn?.getAttribute("class")).toContain("min-h-11")
+    expect(copyBtn?.getAttribute("class")).toContain("print:hidden")
+    expect(copyBtn?.textContent).toContain("mã cam kết GVFUL0001")
+
+    // Inline row controls, checkbox hit area, bulk fieldset, filters, survey/export action bar, and pagination carry print:hidden
+    expect(doc.querySelector("[data-fulfillment-row-controls]")?.getAttribute("class")).toContain("print:hidden")
+    expect(
+      doc.querySelector('[data-fulfillment-row] input[type="checkbox"]')?.closest("label")?.getAttribute("class")
+    ).toContain("print:hidden")
+    expect(doc.querySelector("fieldset")?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector("[data-fulfillment-filters-disclosure]")?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector('[aria-label="Lọc nhanh theo tình trạng giao quà"]')?.getAttribute("class")).toContain(
+      "print:hidden"
+    )
+    expect(doc.querySelector('[aria-label="Bộ lọc đang áp dụng"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(
+      doc.querySelector('[data-fulfillment-survey-bar] a[download^="giao-qua-"]')?.closest("div")?.getAttribute("class")
+    ).toContain("print:hidden")
+    expect(doc.querySelector('nav[aria-label="Phân trang người ủng hộ"]')?.getAttribute("class")).toContain(
+      "print:hidden"
+    )
+
+    // Locked (live) state also emits static A4 print CSS and hides pre-draft survey CTA in print
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "live" }) }
+      return undefined
+    }
+    const lockedHtml = renderToStaticMarkup(
+      await FulfillmentPage({
+        params: Promise.resolve({ id: CAMPAIGN }),
+        searchParams: Promise.resolve({}),
+      })
+    )
+    const lockedDoc = new DOMParser().parseFromString(lockedHtml, "text/html")
+    expect(lockedDoc.querySelector("[data-organizer-fulfillment-root]")).not.toBeNull()
+    expect(lockedDoc.querySelector("style[data-organizer-fulfillment-print-css]")?.textContent ?? "").toContain(
+      "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }"
+    )
+    expect(
+      lockedDoc.querySelector(`a[href="/quan-ly/chien-dich/${CAMPAIGN}/giao-qua/khao-sat"]`)?.getAttribute("class")
+    ).toContain("print:hidden")
+    expect(html).not.toMatch(RAW_PALETTE_CLASS)
+    expect(state.serviceUsed).toBe(false)
+  })
 })
 
 describe("SelectAll (DOS/Give#217)", () => {

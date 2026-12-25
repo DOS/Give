@@ -1104,3 +1104,104 @@ describe("disbursements page: refund GV CopyButton parity (DOS/Give#1285)", () =
     expect(expenseCard).not.toContain("cho lượt")
   })
 })
+
+describe("disbursements page: Give v94E route-scoped A4 @page print CSS & print:hidden controls (DOS/Give#1299)", () => {
+  const RAW_PALETTE_CLASS =
+    /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+  function extractPrintCss(html: string): string {
+    const match = html.match(/<style[^>]*data-organizer-disbursements-print-css[^>]*>([\s\S]*?)<\/style>/)
+    return match?.[1] ?? ""
+  }
+
+  it("emits static route-scoped A4 @page print CSS with dark-on-white ink, safe multi-page breaks, and print:hidden forms/filters/actions in populated and empty states", async () => {
+    const EXP_REFUND = "55595555-5555-4555-8555-555555555509"
+    const base = handler({
+      unexplained: [
+        { ...tx(PENDING, 100_000, "2026-11-01T02:00:00Z"), disbursements: null, own_out: null, returned: null },
+        { ...tx(RETURNED, 300_000, "2026-11-02T02:00:00Z"), disbursements: null, own_out: null, returned: link },
+      ],
+      explained: [
+        {
+          ...tx(EXPLAINED, 500_000, "2026-11-03T02:00:00Z"),
+          disbursement: {
+            purpose: "Mua sách giáo khoa",
+            category: "goods",
+            recipient: "Trường A",
+            is_refund: false,
+            refund_contribution_id: null,
+            milestone_id: MILESTONE_1,
+            explained_at: "2026-11-04T02:00:00Z",
+            evidence: [],
+          },
+          returned: null,
+        },
+        {
+          ...tx(EXP_REFUND, 150_000, "2026-11-05T02:00:00Z"),
+          disbursement: {
+            purpose: "Hoàn tiền chuyển nhầm",
+            category: "refund",
+            recipient: null,
+            is_refund: true,
+            refund_contribution_id: "c-ref-a4",
+            milestone_id: null,
+            explained_at: "2026-11-06T02:00:00Z",
+            evidence: [],
+          },
+          returned: null,
+        },
+      ],
+      milestones: [{ id: MILESTONE_1, title: "Đợt 1", target_amount: 5_000_000 }],
+    })
+    state.handler = (call) => {
+      if (call.target === "contributions") {
+        return { data: [{ id: "c-ref-a4", reference_code: "GVA4REF01" }] }
+      }
+      return base(call)
+    }
+
+    const html = await render({ category: "goods" })
+    expect(html).toContain("data-organizer-disbursements-root")
+    const css = extractPrintCss(html)
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-organizer-disbursements-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111318 !important;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain('[data-organizer-disbursements-root] > header > p:has(> a[href^="/quan-ly/"])')
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).toContain("[data-health-strip]")
+    expect(css).toContain("[data-pending-item]")
+    expect(css).toContain("[data-returned-item]")
+    expect(css).toContain("[data-explained-item]")
+    expect(css).not.toMatch(/ol\s*\{[^}]*break-inside:\s*avoid/)
+    expect(css).not.toMatch(/ul\s*\{[^}]*break-inside:\s*avoid/)
+
+    // Header actions, filter disclosure, active chips, explain/milestone/evidence forms carry print:hidden
+    expect(html).toMatch(/<a[^>]*class="[^"]*print:hidden[^"]*"[^>]*href="\/chien-dich\/quy-a\/bao-cao"/)
+    expect(html).toMatch(/download="giai-trinh-quy-a\.csv"[^>]*class="[^"]*print:hidden/)
+    expect(html).toMatch(/class="[^"]*print:hidden[^"]*"[^>]*data-done-filters-disclosure/)
+    expect(html).toMatch(/role="group"[^>]*class="[^"]*print:hidden[^"]*"[^>]*aria-label="Bộ lọc đang áp dụng"/)
+    expect(html).toMatch(/<form[^>]*class="[^"]*print:hidden/)
+    expect(html).toContain(`data-returned-item="${RETURNED}"`)
+    expect(html).toContain(`data-explained-item="${EXPLAINED}"`)
+
+    // Unfiltered render verifies refund CopyButton retains print:hidden
+    const unfilteredHtml = await render()
+    const refundCard = card(unfilteredHtml, EXP_REFUND)
+    expect(refundCard).toContain("print:hidden")
+    expect(refundCard).toContain("mã hoàn tiền GVA4REF01")
+
+    // Empty state also emits static A4 print CSS and preserves owner-only isolation
+    state.handler = handler()
+    const emptyHtml = await render()
+    expect(emptyHtml).toContain("data-organizer-disbursements-root")
+    expect(extractPrintCss(emptyHtml)).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(emptyHtml).not.toMatch(RAW_PALETTE_CLASS)
+    expect(state.dbServiceCalls).toBe(0)
+  })
+})

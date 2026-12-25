@@ -498,3 +498,123 @@ describe("Statement BatchPage 1-tap CopyButton on provider_tx_id (DOS/Give#1264)
     expect(html).not.toMatch(RAW_PALETTE_CLASS)
   })
 })
+
+describe("Statement BatchPage Give v94E route-scoped A4 @page print CSS & print:hidden controls (DOS/Give#1299)", () => {
+  const RAW_PALETTE_CLASS =
+    /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+  it("emits static A4 @page print CSS, repeating thead, overflow-visible table container, and print:hidden filter/pagination/export controls while preserving CopyButton print:hidden", async () => {
+    listBatchRowsPageMock.mockResolvedValue({
+      rows: [
+        {
+          id: "dddddddd-0000-4000-8000-000000000001",
+          row_no: 1,
+          booked_at: "2026-11-15T09:30:00.000Z",
+          booked_date_only: false,
+          direction: "in",
+          amount: 500000,
+          asset: "VND",
+          description: "GV123456 ung ho",
+          counterparty_name: "TRAN THI B",
+          provider_tx_id: "FT2631900001",
+          balance_after: 12500000,
+          status: "imported",
+          ambiguous_reason: null,
+          resolution: null,
+          resolution_note: null,
+          resolved_at: null,
+        },
+      ],
+      total: 80,
+      page: 1,
+      pageSize: 50,
+      totalPages: 2,
+      isOutOfRange: false,
+    })
+
+    const html = renderToStaticMarkup(
+      await BatchPage({
+        params: Promise.resolve({ batchId: BATCH_ID }),
+        searchParams: Promise.resolve({ status: "imported", direction: "in" }),
+      })
+    )
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    const root = doc.querySelector("[data-statement-batch-root]")
+    expect(root).not.toBeNull()
+    const styleEl = root?.querySelector("style[data-statement-batch-print-css]")
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ""
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-statement-batch-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111318 !important;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain('[data-statement-batch-root] > header > p:has(> a[href^="/quan-ly/"])')
+    expect(css).toContain('[data-statement-batch-root] [data-slot="table-container"]')
+    expect(css).toContain("overflow: visible !important;")
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("display: table-header-group;")
+    expect(css).toContain("display: table-footer-group;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("[data-batch-metadata]")
+    expect(css).not.toMatch(/table\s*\{[^}]*break-inside:\s*avoid/)
+
+    // Preserves print:overflow-visible on table container & print:hidden on CopyButton
+    const tableContainer = doc.querySelector<HTMLElement>('[data-slot="table-container"]')
+    expect(tableContainer?.className).toContain("print:overflow-visible")
+    const copyBtn = doc.querySelector<HTMLButtonElement>('tbody tr button[type="button"]')
+    expect(copyBtn?.className).toContain("print:hidden")
+
+    // Export button, filter controls container, KPI quick-filter links, and pagination carry print:hidden
+    expect(doc.querySelector(`a[href="/quan-ly/sao-ke/${BATCH_ID}/export"]`)?.getAttribute("class")).toContain(
+      "print:hidden"
+    )
+    const statusFilterWrapper = doc.querySelector('[aria-label="Lọc nhanh theo trạng thái dòng"]')?.parentElement
+    expect(statusFilterWrapper?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector('nav[aria-label="Phân trang dòng sao kê"]')?.getAttribute("class")).toContain(
+      "print:hidden"
+    )
+    expect(doc.querySelector('[data-kpi="batch-in"] a')?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector('[data-kpi="batch-imported"] a')?.getAttribute("class")).toContain("print:hidden")
+
+    // Empty state also emits static A4 print CSS cleanly
+    loadBatchKpiSummaryMock.mockResolvedValue({
+      totalRows: 0,
+      inCount: 0,
+      inAmountVnd: 0,
+      outCount: 0,
+      outAmountVnd: 0,
+      netAmountVnd: 0,
+      importedCount: 0,
+      importedInVnd: 0,
+      importedOutVnd: 0,
+      ambiguousCount: 0,
+      ambiguousAmountVnd: 0,
+      duplicateCount: 0,
+      notATransactionCount: 0,
+      readyCount: 0,
+      statusCounts: { imported: 0, ambiguous: 0, duplicate: 0, not_a_transaction: 0, ready: 0 },
+      isTruncated: false,
+    })
+    listBatchRowsPageMock.mockResolvedValue({
+      rows: [],
+      total: 0,
+      page: 1,
+      pageSize: 50,
+      totalPages: 1,
+      isOutOfRange: false,
+    })
+    const emptyHtml = renderToStaticMarkup(await BatchPage({ params: Promise.resolve({ batchId: BATCH_ID }) }))
+    const emptyDoc = new DOMParser().parseFromString(emptyHtml, "text/html")
+    expect(emptyDoc.querySelector("[data-statement-batch-root]")).not.toBeNull()
+    expect(emptyDoc.querySelector("style[data-statement-batch-print-css]")?.textContent ?? "").toContain(
+      "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }"
+    )
+
+    expect(html).not.toMatch(RAW_PALETTE_CLASS)
+  })
+})
