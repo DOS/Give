@@ -30,6 +30,7 @@ import {
   subscribeCanShareNoop,
   triggerBlobDownload,
 } from "@/lib/client-download"
+import { detectTextPiiKinds, formatPiiKindLabels, type PiiKind } from "@/lib/pii-guard"
 import { cn } from "@/lib/utils"
 import {
   buildPosterCaptions,
@@ -186,6 +187,22 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
 
   const evaluation = useMemo(() => evaluatePosterInput(form, initialTodayIso), [form, initialTodayIso])
   const { model, diagnostics, isValid, isDemoPlaceholder } = evaluation
+
+  // Scan public text fields only; explicitly exclude accountNumber required for VietQR generation.
+  const detectedPiiKinds = useMemo<PiiKind[]>(() => {
+    const kinds = new Set<PiiKind>()
+    for (const value of [
+      form.campaignTitle,
+      form.organizerName ?? "",
+      form.transferNote ?? "",
+      form.beneficiaryNote ?? "",
+    ]) {
+      for (const kind of detectTextPiiKinds(value)) {
+        kinds.add(kind)
+      }
+    }
+    return Array.from(kinds)
+  }, [form.campaignTitle, form.organizerName, form.transferNote, form.beneficiaryNote])
 
   const formatSpec = POSTER_FORMATS[format]
 
@@ -866,50 +883,72 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
               </fieldset>
             </div>
 
-            {/* Export toolbar: STRICTLY ONE .btn-primary in the entire studio */}
-            <div className="flex flex-wrap items-center gap-2 print:hidden">
-              {supportsFileShare && (
+            {/* Always-mounted polite Decree 13 PII warning + Export toolbar (hidden in print) */}
+            <div className="print:hidden">
+              <div role="status" aria-live="polite" data-poster-pii-status>
+                {detectedPiiKinds.length > 0 && (
+                  <Callout
+                    id="poster-pii-warning"
+                    tone="warning"
+                    title={`Lưu ý bảo vệ dữ liệu cá nhân: ${formatPiiKindLabels(detectedPiiKinds)}`}
+                    data-public-pii-warning="true"
+                    className="mb-4 text-sm"
+                  >
+                    <p className="max-w-[68ch]">
+                      Nội dung tiêu đề, đơn vị phát động, nội dung chuyển khoản và ghi chú minh bạch sẽ hiển thị công
+                      khai trên poster và bộ bài đăng đi kèm. Để bảo vệ quyền riêng tư theo Nghị định 13/2023/NĐ-CP, hãy
+                      xóa SĐT, số tài khoản phụ, CCCD/CMND hoặc email cá nhân khỏi các ô văn bản này trước khi xuất ảnh
+                      hay sao chép. Bạn vẫn có thể xuất ảnh hoặc sao chép nếu chắc chắn muốn công khai.
+                    </p>
+                  </Callout>
+                )}
+              </div>
+
+              {/* Export toolbar: STRICTLY ONE .btn-primary in the entire studio */}
+              <div className="flex flex-wrap items-center gap-2">
+                {supportsFileShare && (
+                  <Button
+                    variant="primary"
+                    disabled={!canExport || isExportingPng}
+                    onClick={() => void handleExportPng(true)}
+                    data-share-png
+                    className="min-h-11 max-sm:w-full"
+                  >
+                    <ShareIcon width={20} height={20} />
+                    {isExportingPng ? "Đang tạo ảnh PNG..." : "Chia sẻ / Lưu ảnh"}
+                  </Button>
+                )}
                 <Button
-                  variant="primary"
+                  variant={supportsFileShare ? "secondary" : "primary"}
                   disabled={!canExport || isExportingPng}
-                  onClick={() => void handleExportPng(true)}
-                  data-share-png
+                  onClick={() => void handleExportPng(false)}
+                  data-download-png
                   className="min-h-11 max-sm:w-full"
                 >
-                  <ShareIcon width={20} height={20} />
-                  {isExportingPng ? "Đang tạo ảnh PNG..." : "Chia sẻ / Lưu ảnh"}
+                  <DownloadIcon width={20} height={20} />
+                  {!supportsFileShare && isExportingPng ? "Đang tạo ảnh PNG..." : "Tải ảnh Poster PNG"}
                 </Button>
-              )}
-              <Button
-                variant={supportsFileShare ? "secondary" : "primary"}
-                disabled={!canExport || isExportingPng}
-                onClick={() => void handleExportPng(false)}
-                data-download-png
-                className="min-h-11 max-sm:w-full"
-              >
-                <DownloadIcon width={20} height={20} />
-                {!supportsFileShare && isExportingPng ? "Đang tạo ảnh PNG..." : "Tải ảnh Poster PNG"}
-              </Button>
-              <Button
-                variant="secondary"
-                disabled={!canExport}
-                onClick={handleDownloadSvg}
-                data-download-svg
-                className="min-h-11"
-              >
-                <ImageIcon width={20} height={20} />
-                Tải file SVG sắc nét
-              </Button>
-              <Button
-                variant="secondary"
-                disabled={!canExport}
-                onClick={handlePrintPoster}
-                data-print-poster
-                className="min-h-11"
-              >
-                <PrinterIcon width={20} height={20} />
-                In Poster A4
-              </Button>
+                <Button
+                  variant="secondary"
+                  disabled={!canExport}
+                  onClick={handleDownloadSvg}
+                  data-download-svg
+                  className="min-h-11"
+                >
+                  <ImageIcon width={20} height={20} />
+                  Tải file SVG sắc nét
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={!canExport}
+                  onClick={handlePrintPoster}
+                  data-print-poster
+                  className="min-h-11"
+                >
+                  <PrinterIcon width={20} height={20} />
+                  In Poster A4
+                </Button>
+              </div>
             </div>
 
             {/* Live Poster Preview Stage (prints cleanly as single A4 sheet) */}

@@ -55,6 +55,7 @@ import {
   serializeBudgetDraft,
 } from "@/lib/budget-planner"
 import { triggerBlobDownload } from "@/lib/client-download"
+import { detectTextPiiKinds, formatPiiKindLabels, type PiiKind } from "@/lib/pii-guard"
 import { cn } from "@/lib/utils"
 
 const storageListeners = new Set<() => void>()
@@ -184,6 +185,24 @@ export function BudgetPlannerClient() {
   }, [fallbackDraft, rawStoredState])
 
   const evaluation = useMemo(() => evaluateBudgetPlan(draft), [draft])
+  const detectedPiiKinds = useMemo<PiiKind[]>(() => {
+    const kinds = new Set<PiiKind>()
+    const collect = (text: string) => {
+      for (const kind of detectTextPiiKinds(text)) {
+        kinds.add(kind)
+      }
+    }
+    collect(draft.campaignTitle)
+    for (const item of draft.items) {
+      collect(item.label)
+      collect(item.notes)
+    }
+    for (const milestone of draft.milestones) {
+      collect(milestone.title)
+      collect(milestone.plannedPhase)
+    }
+    return Array.from(kinds)
+  }, [draft.campaignTitle, draft.items, draft.milestones])
   const plainSummary = useMemo(() => buildPlainTextBudgetSummary(draft, evaluation), [draft, evaluation])
   const markdownSummary = useMemo(() => buildMarkdownBudgetSummary(draft, evaluation), [draft, evaluation])
   const scrubbedLaunchTitle = useMemo(() => sanitizeBudgetLaunchTitle(draft.campaignTitle), [draft.campaignTitle])
@@ -558,6 +577,25 @@ export function BudgetPlannerClient() {
             ))}
           </div>
         )}
+
+        {/* Always-mounted polite Decree 13 PII warning before export/copy actions */}
+        <div role="status" aria-live="polite" data-budget-pii-status className="print:hidden">
+          {detectedPiiKinds.length > 0 && (
+            <Callout
+              id="budget-pii-warning"
+              tone="warning"
+              title={`Lưu ý bảo vệ dữ liệu cá nhân: ${formatPiiKindLabels(detectedPiiKinds)}`}
+              data-public-pii-warning="true"
+              className="mt-6 text-sm"
+            >
+              <p className="max-w-[68ch]">
+                Bản dự toán này dùng để sao chép, xuất bảng tính CSV hoặc công khai trên chiến dịch. Để bảo vệ quyền
+                riêng tư theo Nghị định 13/2023/NĐ-CP, hãy xóa SĐT, số tài khoản, CCCD/CMND hoặc email cá nhân khỏi các
+                ô văn bản trước khi chia sẻ. Bạn vẫn có thể sao chép, tải CSV hoặc in nếu chắc chắn muốn giữ nguyên.
+              </p>
+            </Callout>
+          )}
+        </div>
 
         {/* Quick Export, Print & Reset Toolbar */}
         <div className="mt-6 flex flex-wrap items-center gap-3 print:hidden">

@@ -1154,7 +1154,14 @@ export default async function EditCampaignPage({
                     <label htmlFor="alt" className="label">
                       Mô tả ảnh (không bắt buộc)
                     </label>
-                    <input id="alt" name="alt" className="field" maxLength={200} />
+                    <PublicPiiGuardedInput
+                      id="alt"
+                      name="alt"
+                      warningId="cover_alt_pii_warning"
+                      surfaceLabel="mô tả ảnh bìa công khai trên trang chiến dịch"
+                      className="field"
+                      maxLength={200}
+                    />
                   </div>
                   <SubmitButton className={buttonClass({ variant: "secondary" })}>Tải ảnh lên</SubmitButton>
                 </ActionForm>
@@ -1415,9 +1422,11 @@ export default async function EditCampaignPage({
                               />
                             </Field>
                             <Field htmlFor="youtube_alt" label="Mô tả video (không bắt buộc)">
-                              <input
+                              <PublicPiiGuardedInput
                                 id="youtube_alt"
                                 name="alt"
+                                warningId="youtube_alt_pii_warning"
+                                surfaceLabel="mô tả video giới thiệu công khai trên trang chiến dịch"
                                 className="field"
                                 maxLength={200}
                                 defaultValue={youtubeVideo?.alt ?? ""}

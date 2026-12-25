@@ -442,3 +442,131 @@ describe("BudgetPlannerClient interactive flow (DOS/Give#551)", () => {
     }
   })
 })
+
+describe("BudgetPlannerClient Decree 13 browser-local PII guard (Give v95D, DOS/Give#1312)", () => {
+  it("keeps always-mounted print:hidden polite status region clean across all 4 built-in presets and large VND numbers", () => {
+    renderPlanner()
+
+    const statusRegion = container.querySelector<HTMLElement>("[data-budget-pii-status]")!
+    expect(statusRegion).not.toBeNull()
+    expect(statusRegion.getAttribute("role")).toBe("status")
+    expect(statusRegion.getAttribute("aria-live")).toBe("polite")
+    expect(statusRegion.className).toContain("print:hidden")
+    expect(container.querySelector("#budget-pii-warning")).toBeNull()
+
+    for (const presetId of ["scholarship", "clean_water", "emergency_relief", "creative_back"] as const) {
+      const btn = container.querySelector<HTMLButtonElement>(`[data-preset-button="${presetId}"]`)!
+      act(() => {
+        btn.click()
+      })
+      expect(container.querySelector("#budget-pii-warning")).toBeNull()
+    }
+
+    // Large numeric VND values (9-12 digits) in unit cost & fixed milestone amount must NEVER trigger PII warnings
+    const costInput = container.querySelector<HTMLInputElement>('[id^="budget-item-cost-"]')!
+    act(() => {
+      setInputValue(costInput, "987654321")
+    })
+    expect(container.querySelector("#budget-pii-warning")).toBeNull()
+
+    const modeSelect = container.querySelector<HTMLSelectElement>('[id^="budget-ms-mode-"]')!
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set
+      setter?.call(modeSelect, "amount")
+      modeSelect.dispatchEvent(new Event("change", { bubbles: true }))
+    })
+    const amountInput = container.querySelector<HTMLInputElement>('[id^="budget-ms-val-"]')!
+    act(() => {
+      setInputValue(amountInput, "190345678901")
+    })
+    expect(container.querySelector("#budget-pii-warning")).toBeNull()
+  })
+
+  it("warns non-blockingly on phone, email, CCCD, and bank account across campaign title, item label/notes, and milestone title/plannedPhase without echoing raw PII or setting aria-invalid", () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+    renderPlanner()
+
+    const cases: Array<{
+      selector: string
+      sample: string
+      rawToken: string
+      expectedLabel: string
+      cleanValue: string
+    }> = [
+      {
+        selector: "#budget-campaign-title",
+        sample: "Học bổng vùng cao - liên hệ 0912345678",
+        rawToken: "0912345678",
+        expectedLabel: "Số điện thoại",
+        cleanValue: "Học bổng vùng cao 2026",
+      },
+      {
+        selector: '[id^="budget-item-label-"]',
+        sample: "Gửi báo giá qua ketoan@example.vn",
+        rawToken: "ketoan@example.vn",
+        expectedLabel: "Địa chỉ email",
+        cleanValue: "Suất học bổng tiền mặt",
+      },
+      {
+        selector: '[id^="budget-item-notes-"]',
+        sample: "Người nhận CCCD 001203045678",
+        rawToken: "001203045678",
+        expectedLabel: "Số CCCD / CMND",
+        cleanValue: "Có hóa đơn đỏ và danh sách ký nhận",
+      },
+      {
+        selector: '[id^="budget-ms-title-"]',
+        sample: "Đợt 1 chuyển vào STK 19034567890123",
+        rawToken: "19034567890123",
+        expectedLabel: "Số tài khoản ngân hàng",
+        cleanValue: "Đợt 1: Khởi động trao học bổng",
+      },
+      {
+        selector: '[id^="budget-ms-phase-"]',
+        sample: "Tuần 2 - gọi 0987654321 xác nhận",
+        rawToken: "0987654321",
+        expectedLabel: "Số điện thoại",
+        cleanValue: "Tuần 2 sau khi mở vận động",
+      },
+    ]
+
+    for (const testCase of cases) {
+      const input = container.querySelector<HTMLInputElement>(testCase.selector)!
+      expect(input).not.toBeNull()
+
+      act(() => {
+        setInputValue(input, testCase.sample)
+      })
+
+      const warning = container.querySelector<HTMLElement>("#budget-pii-warning")!
+      expect(warning).not.toBeNull()
+      expect(warning.getAttribute("data-public-pii-warning")).toBe("true")
+      expect(warning.textContent).toContain(testCase.expectedLabel)
+      expect(warning.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+      expect(warning.textContent).not.toContain(testCase.rawToken)
+      expect(input.hasAttribute("aria-invalid")).toBe(false)
+
+      // Export & copy controls remain strictly non-blocking
+      expect(container.querySelector<HTMLButtonElement>("[data-download-csv]")?.disabled).toBe(false)
+      expect(container.querySelector<HTMLButtonElement>("[data-print-budget]")?.disabled).toBe(false)
+
+      act(() => {
+        setInputValue(input, testCase.cleanValue)
+      })
+      expect(container.querySelector("#budget-pii-warning")).toBeNull()
+    }
+
+    // One-tap reset clears active PII warning cleanly
+    const titleInput = container.querySelector<HTMLInputElement>("#budget-campaign-title")!
+    act(() => {
+      setInputValue(titleInput, "Học bổng vùng cao 0912345678")
+    })
+    expect(container.querySelector("#budget-pii-warning")).not.toBeNull()
+    act(() => {
+      container.querySelector<HTMLButtonElement>("[data-reset-budget]")!.click()
+    })
+    expect(container.querySelector("#budget-pii-warning")).toBeNull()
+
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+})

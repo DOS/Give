@@ -4085,4 +4085,140 @@ describe("EditCampaignPage Decree 13 PII guards on public <input> fields (Give v
       "Chiến dịch liên hệ 0912345678"
     )
   })
+
+  it("guards cover alt and youtube_alt inputs on editable campaigns without echoing raw PII, setting aria-invalid, or blocking submission, and stays silent when locked (Give v95D, DOS/Give#1312)", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return { data: { ...campaignRow("draft", "give"), cover_media_id: null } }
+      }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "organizers") {
+        return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+      }
+      if (call.target === "campaign_media") {
+        return { data: [{ id: "yt-1", youtube_id: "dQw4w9WgXcQ", alt: "Video khảo sát" }] }
+      }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const container = document.createElement("div")
+    document.body.append(container)
+    const root = createRoot(container)
+
+    try {
+      const pageElement = await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      await act(async () => {
+        root.render(pageElement)
+      })
+
+      const secondaryCases = [
+        {
+          selector: '#cover-image input#alt[name="alt"]',
+          warningId: "cover_alt_pii_warning",
+          surfaceLabel: "mô tả ảnh bìa công khai trên trang chiến dịch",
+          sample: "Ảnh khảo sát - gọi 0912345678",
+          rawToken: "0912345678",
+          expectedLabel: "Số điện thoại",
+          cleanValue: "Ảnh lớp học tại điểm trường",
+        },
+        {
+          selector: '#pitch-video input#youtube_alt[name="alt"]',
+          warningId: "youtube_alt_pii_warning",
+          surfaceLabel: "mô tả video giới thiệu công khai trên trang chiến dịch",
+          sample: "Liên hệ video@example.com hoặc CCCD 001203045678",
+          rawToken: "001203045678",
+          expectedLabel: "Số CCCD / CMND",
+          cleanValue: "Video giới thiệu dự án xây lớp học",
+        },
+      ] as const
+
+      for (const testCase of secondaryCases) {
+        const input = container.querySelector<HTMLInputElement>(testCase.selector)!
+        expect(input).not.toBeNull()
+        expect(container.querySelector(`#${testCase.warningId}`)).toBeNull()
+        expect(input.hasAttribute("aria-invalid")).toBe(false)
+
+        act(() => {
+          setInputValue(input, testCase.sample)
+        })
+
+        const warning = container.querySelector(`#${testCase.warningId}`)!
+        expect(warning).not.toBeNull()
+        expect(warning.parentElement?.getAttribute("role")).toBe("status")
+        expect(warning.parentElement?.getAttribute("aria-live")).toBe("polite")
+        expect(warning.textContent).toContain(testCase.expectedLabel)
+        expect(warning.textContent).toContain(testCase.surfaceLabel)
+        expect(warning.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+        expect(warning.textContent).not.toContain(testCase.rawToken)
+        expect(input.hasAttribute("aria-invalid")).toBe(false)
+        expect(input.getAttribute("aria-describedby")).toBe(testCase.warningId)
+        expect(new FormData(input.closest("form")!).get("alt")).toBe(testCase.sample)
+
+        act(() => {
+          setInputValue(input, testCase.cleanValue)
+        })
+        expect(container.querySelector(`#${testCase.warningId}`)).toBeNull()
+        expect(input.getAttribute("aria-describedby")).toBeNull()
+      }
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+
+    // Editable draft with prefilled PII in saved youtube_alt flags #youtube_alt_pii_warning in SSR without echoing raw PII
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: campaignRow("draft", "give") }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "campaign_media") {
+        return { data: [{ id: "yt-1", youtube_id: "dQw4w9WgXcQ", alt: "Video gọi 0912345678" }] }
+      }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const prefilledDraftDoc = new Window().document
+    prefilledDraftDoc.body.innerHTML = renderToStaticMarkup(
+      await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+    )
+    const prefilledYoutubeInput = prefilledDraftDoc.querySelector('#pitch-video input#youtube_alt[name="alt"]')!
+    expect(prefilledYoutubeInput.hasAttribute("aria-invalid")).toBe(false)
+    expect(prefilledYoutubeInput.getAttribute("aria-describedby")).toBe("youtube_alt_pii_warning")
+    const prefilledYoutubeWarning = prefilledDraftDoc.querySelector("#pitch-video #youtube_alt_pii_warning")!
+    expect(prefilledYoutubeWarning).not.toBeNull()
+    expect(prefilledYoutubeWarning.textContent).toContain("Số điện thoại")
+    expect(prefilledYoutubeWarning.textContent).not.toContain("0912345678")
+
+    // Locked campaign with PII in saved youtube_alt renders read-only summary with zero editable inputs or PII warnings
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: campaignRow("live", "give") }
+      if (call.target === "public_campaigns") return { data: publicTotals() }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "campaign_media") {
+        return { data: [{ id: "yt-1", youtube_id: "dQw4w9WgXcQ", alt: "Video gọi 0912345678" }] }
+      }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const lockedDoc = new Window().document
+    lockedDoc.body.innerHTML = renderToStaticMarkup(
+      await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+    )
+    expect(lockedDoc.querySelector("#cover-image #cover_alt_pii_warning")).toBeNull()
+    expect(lockedDoc.querySelector("#pitch-video #youtube_alt_pii_warning")).toBeNull()
+    expect(lockedDoc.querySelector('#cover-image input[name="alt"]')).toBeNull()
+    expect(lockedDoc.querySelector('#pitch-video input[name="alt"]')).toBeNull()
+  })
 })
