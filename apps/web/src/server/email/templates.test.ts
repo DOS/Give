@@ -45,6 +45,7 @@ describe("renderEmail: donation_received", () => {
     expect(r.text).toContain("GVABCDEFG")
     expect(r.text).toContain(`${ORIGIN}/donations/GVABCDEFG/track?t=${TOKEN}`)
     expect(r.text).toContain("hết hạn sau 7 ngày")
+    expect(r.text).toContain("không phải hóa đơn hay chứng từ thuế")
     expect(r.html).toContain(`href="${ORIGIN}/donations/GVABCDEFG/track?t=${TOKEN}"`)
     expect(r.unsubscribeUrl).toBeNull()
     expect(r.oneClickUnsubscribeUrl).toBeNull()
@@ -322,7 +323,7 @@ describe("renderEmail: plan_account_swapped (DOS/Give#291)", () => {
       "Tài khoản nhận mới: chủ tài khoản NGUYEN MINH TAM, ngân hàng MBBank, số tài khoản •••• 0002."
     )
     expect(r.text).toContain("không yêu cầu bạn chuyển tiền")
-    expect(r.text).toContain("tài khoản cũ Vietcombank •••• 0001")
+    expect(r.text).toContain("Đừng chuyển tiền vào tài khoản cũ Vietcombank •••• 0001")
     expect(r.text).toContain(`Xem trang chiến dịch: ${ORIGIN}/chien-dich/nuoc-sach`)
     const stop = `${ORIGIN}/plans/stop?t=${encodeURIComponent(SIGNED)}`
     const unsub = `${ORIGIN}/email/unsubscribe?t=${UNSUB}`
@@ -667,10 +668,16 @@ describe("renderEmail: onboarding emails (DOS/Give#962, DOS/Give#1117, DOS/Give#
 describe("renderEmail: v78A branded chrome, preheader & summary blocks (DOS/Give#1117)", () => {
   const SIGNED = `${"cd".repeat(32)}.${"A".repeat(21)}w`
 
-  it("uses Give forest green (#047857) for brand header, CTA & links with zero generic #111827 and hidden inbox preheader", () => {
+  it("uses Give forest green (#047857) for brand header, Outlook border-button CTA & links with zero generic #111827 and hidden inbox preheader", () => {
     const r = renderEmail(email(), ORIGIN)
     expect(r.html).toContain("color:#047857")
-    expect(r.html).toContain("background:#047857")
+    expect(r.html).toContain("background-color:#047857")
+    expect(r.html).toContain(
+      "border-top:13px solid #047857;border-bottom:13px solid #047857;border-left:22px solid #047857;border-right:22px solid #047857;border-radius:6px"
+    )
+    expect(r.html).toContain(
+      ".email-primary-btn{background-color:#047857!important;border-color:#047857!important;color:#ffffff!important}"
+    )
     expect(r.html).not.toContain("#111827")
     expect(r.html).toContain("display:none;max-height:0;max-width:0;overflow:hidden;opacity:0")
     expect(r.html).toContain("mso-hide:all")
@@ -827,6 +834,14 @@ describe("renderEmail: v78A branded chrome, preheader & summary blocks (DOS/Give
       expect(r.html, kind).toContain(">Give.vn</span>")
       expect(r.html, kind).toContain('class="email-eyebrow"')
       expect(r.html, kind).not.toMatch(/<img|<link|url\(/i)
+      expect(r.text, kind).not.toContain("gộp")
+      expect(r.html, kind).not.toContain("gộp")
+      if (r.html.includes('class="email-primary-btn"')) {
+        expect(r.html, kind).toContain(
+          "background-color:#047857;border-top:13px solid #047857;border-bottom:13px solid #047857;border-left:22px solid #047857;border-right:22px solid #047857;border-radius:6px"
+        )
+        expect(r.html, kind).not.toContain("padding:13px 22px")
+      }
     }
 
     const donation = renderEmail(email(), ORIGIN)
@@ -835,6 +850,72 @@ describe("renderEmail: v78A branded chrome, preheader & summary blocks (DOS/Give
     )
     expect(donation.html).toContain("letter-spacing:0.025em")
     expect(donation.html).toContain("font-variant-numeric:tabular-nums")
+  })
+
+  it("hardens Outlook CTA dark-mode CSS, keeps unapproved titles out of changes_requested subject/preheader, and preserves transactional legal/warning contracts (DOS/Give#1323)", () => {
+    const changes = renderEmail(
+      email({
+        kind: "campaign_changes_requested",
+        tracking_token: null,
+        reference_code: null,
+        payload: { campaign_id: CAMPAIGN, campaign_title: "Tiêu đề chưa duyệt XYZ" },
+      }),
+      ORIGIN
+    )
+    expect(changes.subject).not.toContain("Tiêu đề chưa duyệt XYZ")
+    const preheaderMatch = changes.html.match(/mso-hide:all">([^<]+)</)
+    expect(preheaderMatch?.[1]).toContain("Xem ghi chú kiểm duyệt")
+    expect(preheaderMatch?.[1]).not.toContain("Tiêu đề chưa duyệt XYZ")
+    expect(changes.text).toContain("Tiêu đề chưa duyệt XYZ")
+
+    const endedPlan = renderEmail(
+      email({
+        kind: "plan_ended",
+        tracking_token: null,
+        reference_code: null,
+        payload: {
+          campaign_title: "Nước sạch cho bản",
+          campaign_slug: "nuoc-sach",
+          amount: 200000,
+          ended_reason: "campaign_closed",
+          bank_bin: "970436",
+          account_last4: "6789",
+        },
+      }),
+      ORIGIN
+    )
+    expect(endedPlan.html).toContain("background:#ecfdf5")
+    expect(endedPlan.html).toContain(">Mức hằng tháng</td>")
+    expect(endedPlan.html).toContain('class="email-surface"')
+    expect(endedPlan.text).not.toMatch(/quá hạn|nợ|còn thiếu/i)
+
+    const swappedPlan = renderEmail(
+      email({
+        kind: "plan_account_swapped",
+        category: "notification",
+        unsubscribe_token: UNSUB,
+        stop_token: "cd".repeat(32),
+        tracking_token: null,
+        reference_code: null,
+        payload: {
+          campaign_title: "Nước sạch cho bản",
+          campaign_slug: "nuoc-sach",
+          changed_date: "2026-11-22",
+          old_bank_bin: "970436",
+          old_account_last4: "0001",
+          new_bank_bin: "970422",
+          new_account_name: "NGUYEN MINH TAM",
+          new_account_last4: "0002",
+        },
+      }),
+      ORIGIN,
+      { signedStopToken: SIGNED }
+    )
+    expect(swappedPlan.html).toContain("background:#ecfdf5")
+    expect(swappedPlan.html).toContain(">Ngày áp dụng</td>")
+    expect(swappedPlan.html).toContain('class="email-surface"')
+    expect(swappedPlan.text).toContain("Đừng chuyển tiền vào tài khoản cũ Vietcombank •••• 0001")
+    expect(swappedPlan.text).not.toMatch(/quá hạn|nợ|còn thiếu/i)
   })
 })
 

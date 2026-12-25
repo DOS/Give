@@ -452,7 +452,7 @@ describe("buildOnboardingEmailPreviews (server-side preview helper, DOS/Give#968
     expect(safePreviews[0].text).toContain("47 ngân hàng")
     expect(safePreviews[0].text).not.toContain("NAPAS")
     expect(safePreviews[0].text).not.toContain("15 ngân hàng")
-    expect(safePreviews[0].html).toContain("background:#047857")
+    expect(safePreviews[0].html).toContain("background-color:#047857")
     expect(safePreviews[0].html).not.toContain("#111827")
 
     const acbBase = buildPublicTingeeRealtimeSummary({ configured: true, enabledBankBins: ["970416"] })
