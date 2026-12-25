@@ -248,7 +248,8 @@ describe("SurveyBuilderForm 1-click templates & invariants (DOS/Give#1109)", () 
 
     const shirtBtn = container.querySelector<HTMLButtonElement>('[data-survey-template="shirt-size"]')!
     const noteBtn = container.querySelector<HTMLButtonElement>('[data-survey-template="shipping-note"]')!
-    const statusRegion = () => container.querySelector('[role="status"]')?.textContent ?? ""
+    const statusRegion = () =>
+      container.querySelector('[data-survey-template-status][role="status"]')?.textContent ?? ""
 
     act(() => {
       shirtBtn.click()
@@ -348,5 +349,187 @@ describe("SurveyBuilderForm 1-click templates & invariants (DOS/Give#1109)", () 
       templateButtons[0].click()
     })
     expect(readSerializedQuestions()).toHaveLength(SURVEY_MAX_QUESTIONS)
+  })
+})
+
+describe("SurveyBuilderForm Decree 13 PII guard (Give v92D, DOS/Give#1274)", () => {
+  let container: HTMLDivElement
+  let root: Root
+
+  beforeEach(() => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    container = document.createElement("div")
+    document.body.append(container)
+    root = createRoot(container)
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+  })
+
+  function setInputValue(input: HTMLInputElement, value: string) {
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value)
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+      input.dispatchEvent(new Event("change", { bubbles: true }))
+    })
+  }
+
+  function setTextareaValue(textarea: HTMLTextAreaElement, value: string) {
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, value)
+      textarea.dispatchEvent(new Event("input", { bubbles: true }))
+      textarea.dispatchEvent(new Event("change", { bubbles: true }))
+    })
+  }
+
+  it("shows zero PII warnings on clean survey metadata, VND amounts, and template questions", () => {
+    act(() => {
+      root.render(
+        createElement(SurveyBuilderForm, {
+          formKey: "clean",
+          action: async () => ({ ok: true as const, message: "Đã lưu" }),
+          initialTitle: "Khảo sát giao quà đợt 1 (50.000.000 ₫)",
+          initialIntro: "Vui lòng điền thông tin trước ngày 25/12/2026 để nhận gói quà 150000000 đ.",
+          initialQuestions: [
+            {
+              id: "size",
+              label: "Kích cỡ áo bạn chọn (S/M/L/XL)",
+              type: "choice",
+              required: true,
+              options: ["S", "M"],
+            },
+          ],
+          isPublished: false,
+          canPublish: true,
+          answeredIds: [],
+          chosenOptions: {},
+        })
+      )
+    })
+
+    expect(container.querySelectorAll('[data-public-pii-warning="true"]')).toHaveLength(0)
+    expect(container.querySelector<HTMLInputElement>("#survey_title")?.getAttribute("aria-describedby")).toBeNull()
+    expect(container.querySelector<HTMLTextAreaElement>("#survey_intro")?.getAttribute("aria-describedby")).toBeNull()
+    expect(container.querySelector<HTMLInputElement>("#q-label-size-0")?.getAttribute("aria-describedby")).toBeNull()
+  })
+
+  it("warns on phone, CCCD, bank account, and email in #survey_title, #survey_intro, and question labels with proper aria-describedby", () => {
+    act(() => {
+      root.render(
+        createElement(SurveyBuilderForm, {
+          formKey: "pii",
+          action: async () => ({ ok: true as const, message: "Đã lưu" }),
+          initialTitle: "Khảo sát giao quà",
+          initialIntro: "",
+          initialQuestions: [
+            { id: "q1", label: "Kích cỡ áo", type: "text", required: true },
+            { id: "q2", label: "Màu sắc yêu thích", type: "text", required: false },
+          ],
+          isPublished: false,
+          canPublish: true,
+          answeredIds: [],
+          chosenOptions: {},
+        })
+      )
+    })
+
+    const titleEl = container.querySelector<HTMLInputElement>("#survey_title")!
+    const introEl = container.querySelector<HTMLTextAreaElement>("#survey_intro")!
+    const q1LabelEl = container.querySelector<HTMLInputElement>("#q-label-q1-0")!
+    const q2LabelEl = container.querySelector<HTMLInputElement>("#q-label-q2-1")!
+
+    const cases: Array<{ sample: string; expectedLabel: string }> = [
+      { sample: "Liên hệ SĐT 0912345678 khi cần hỗ trợ", expectedLabel: "Số điện thoại" },
+      { sample: "Đối chiếu CCCD 001203045678 của trưởng nhóm", expectedLabel: "Số CCCD / CMND" },
+      { sample: "Chuyển phí ship vào STK 19034567890123", expectedLabel: "Số tài khoản ngân hàng" },
+      { sample: "Gửi phản hồi qua email creator@example.vn", expectedLabel: "Địa chỉ email" },
+    ]
+
+    for (const { sample, expectedLabel } of cases) {
+      // 1. Survey title
+      setInputValue(titleEl, sample)
+      const titleWarn = container.querySelector<HTMLElement>("#survey_title_pii_warning")
+      expect(titleWarn).not.toBeNull()
+      expect(titleWarn?.getAttribute("data-public-pii-warning")).toBe("true")
+      expect(titleWarn?.parentElement?.getAttribute("role")).toBe("status")
+      expect(titleWarn?.parentElement?.getAttribute("aria-live")).toBe("polite")
+      expect(titleWarn?.textContent).toContain(expectedLabel)
+      expect(titleWarn?.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+      expect(titleEl.getAttribute("aria-describedby")).toBe("survey_title_pii_warning")
+      expect(titleEl.getAttribute("aria-invalid")).toBeNull()
+
+      // 2. Survey intro via PublicPiiGuardedTextarea
+      setTextareaValue(introEl, sample)
+      const introWarn = container.querySelector<HTMLElement>("#survey_intro_pii_warning")
+      expect(introWarn).not.toBeNull()
+      expect(introWarn?.getAttribute("data-public-pii-warning")).toBe("true")
+      expect(introWarn?.parentElement?.getAttribute("role")).toBe("status")
+      expect(introWarn?.parentElement?.getAttribute("aria-live")).toBe("polite")
+      expect(introWarn?.textContent).toContain(expectedLabel)
+      expect(introWarn?.textContent).toContain("lời giới thiệu khảo sát gửi người ủng hộ")
+      expect(introWarn?.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+      expect(introEl.getAttribute("aria-describedby")).toBe("survey_intro_pii_warning")
+
+      // 3. Question 1 label (Question 2 stays clean)
+      setInputValue(q1LabelEl, sample)
+      const q1Warn = container.querySelector<HTMLElement>("#q-label-pii-warning-q1-0")
+      expect(q1Warn).not.toBeNull()
+      expect(q1Warn?.getAttribute("data-public-pii-warning")).toBe("true")
+      expect(q1Warn?.parentElement?.getAttribute("role")).toBe("status")
+      expect(q1Warn?.parentElement?.getAttribute("aria-live")).toBe("polite")
+      expect(q1Warn?.textContent).toContain(expectedLabel)
+      expect(q1LabelEl.getAttribute("aria-describedby")).toBe("q-label-pii-warning-q1-0")
+      expect(q2LabelEl.getAttribute("aria-describedby")).toBeNull()
+      expect(container.querySelector("#q-label-pii-warning-q2-1")).toBeNull()
+    }
+
+    expect(container.innerHTML).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|amber|yellow|orange|red|emerald|green)-/
+    )
+
+    // Clearing PII removes all warnings and restores aria-describedby cleanly
+    setInputValue(titleEl, "Khảo sát giao quà sạch")
+    setTextareaValue(introEl, "Cảm ơn bạn đã đồng hành cùng dự án.")
+    setInputValue(q1LabelEl, "Kích cỡ áo bạn chọn")
+    expect(container.querySelectorAll('[data-public-pii-warning="true"]')).toHaveLength(0)
+    expect(titleEl.getAttribute("aria-describedby")).toBeNull()
+    expect(introEl.getAttribute("aria-describedby")).toBeNull()
+    expect(q1LabelEl.getAttribute("aria-describedby")).toBeNull()
+  })
+
+  it("never blocks saving or publishing the survey when PII warnings are active", async () => {
+    const action = vi.fn(async (_prev, formData: FormData) => {
+      expect(formData.get("title")).toBe("Khảo sát liên hệ 0912345678")
+      expect(formData.get("intro")).toBe("Nhắn Zalo 0987654321 nếu cần đổi cỡ")
+      const questions = JSON.parse(String(formData.get("questions"))) as SurveyQuestion[]
+      expect(questions[0]?.label).toBe("Gửi câu hỏi về team@example.vn")
+      return { ok: true as const, message: "Đã lưu bản nháp" }
+    })
+
+    act(() => {
+      root.render(
+        createElement(SurveyBuilderForm, {
+          formKey: "submit-pii",
+          action,
+          initialTitle: "Khảo sát liên hệ 0912345678",
+          initialIntro: "Nhắn Zalo 0987654321 nếu cần đổi cỡ",
+          initialQuestions: [{ id: "q1", label: "Gửi câu hỏi về team@example.vn", type: "text", required: true }],
+          isPublished: false,
+          canPublish: true,
+          answeredIds: [],
+          chosenOptions: {},
+        })
+      )
+    })
+
+    expect(container.querySelectorAll('[data-public-pii-warning="true"]')).toHaveLength(3)
+
+    const form = container.querySelector<HTMLFormElement>("form")!
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    expect(action).toHaveBeenCalledTimes(1)
   })
 })

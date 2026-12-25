@@ -1049,3 +1049,136 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
     expect(desktopCard().querySelector("[data-draft-preview-category]")).toBeNull()
   })
 })
+
+describe("StartCampaignForm Decree 13 PII guard (Give v92D, DOS/Give#1274)", () => {
+  it("shows zero warnings on clean campaign titles including VND amounts and preserves aria-describedby", () => {
+    renderForm()
+
+    const liveRegion = container.querySelector<HTMLElement>('[role="status"][aria-live="polite"].empty\\:mt-0')
+    expect(liveRegion).not.toBeNull()
+    expect(liveRegion?.textContent).toBe("")
+    expect(container.querySelector('[data-public-pii-warning="true"]')).toBeNull()
+    expect(titleInput().getAttribute("aria-describedby")).toBeNull()
+
+    for (const cleanTitle of [
+      "Quỹ học bổng 50.000.000 ₫ cho 100 em nhỏ vùng cao",
+      "Hỗ trợ 150000000 đ xây cầu dân sinh bản Mây",
+      "Kỳ Sử Đại Việt — Boardgame lịch sử 2026",
+    ]) {
+      setInputValue(titleInput(), cleanTitle)
+      expect(container.querySelector('[data-public-pii-warning="true"]')).toBeNull()
+      expect(titleInput().getAttribute("aria-describedby")).toBeNull()
+      expect(titleInput().getAttribute("aria-invalid")).toBeNull()
+    }
+  })
+
+  it("warns on phone, CCCD, bank account, and email in #title, merges aria-describedby with #title_hint, and clears on edit or form.reset()", () => {
+    vi.useFakeTimers()
+    try {
+      renderForm()
+
+      const cases: Array<{ sample: string; expectedLabel: string }> = [
+        { sample: "Ủng hộ bé An liên hệ 0912345678", expectedLabel: "Số điện thoại" },
+        { sample: "Hỗ trợ CCCD 001203045678 vùng lũ", expectedLabel: "Số CCCD / CMND" },
+        { sample: "Quyên góp qua STK 19034567890123", expectedLabel: "Số tài khoản ngân hàng" },
+        { sample: "Chiến dịch liên hệ lan.nguyen@example.vn", expectedLabel: "Địa chỉ email" },
+      ]
+
+      for (const { sample, expectedLabel } of cases) {
+        setInputValue(titleInput(), sample)
+
+        const warning = container.querySelector<HTMLElement>("#title_pii_warning")
+        expect(warning).not.toBeNull()
+        expect(warning?.getAttribute("data-public-pii-warning")).toBe("true")
+        expect(warning?.parentElement?.getAttribute("role")).toBe("status")
+        expect(warning?.parentElement?.getAttribute("aria-live")).toBe("polite")
+        expect(warning?.parentElement?.classList.contains("empty:mt-0")).toBe(true)
+        expect(warning?.textContent).toContain(expectedLabel)
+        expect(warning?.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+        expect(titleInput().getAttribute("aria-describedby")).toBe("title_pii_warning")
+        expect(titleInput().getAttribute("aria-invalid")).toBeNull()
+      }
+
+      // Selecting a template merges #title_hint into aria-describedby alongside #title_pii_warning without clobbering
+      act(() => templateRadio("medical_emergency").click())
+      const describedByTokens = (titleInput().getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean)
+      expect(describedByTokens).toContain("title_pii_warning")
+      expect(describedByTokens).toContain("title_hint")
+
+      // Clearing PII removes the warning while keeping #title_hint intact
+      setInputValue(titleInput(), "Hỗ trợ viện phí cho bệnh nhi vùng cao")
+      expect(container.querySelector("#title_pii_warning")).toBeNull()
+      expect(titleInput().getAttribute("aria-describedby")).toBe("title_hint")
+
+      // Native form.reset() clears a typed PII warning cleanly
+      setInputValue(titleInput(), "Liên hệ nhanh 0987654321")
+      expect(container.querySelector("#title_pii_warning")).not.toBeNull()
+      const form = container.querySelector<HTMLFormElement>("form")!
+      act(() => {
+        form.reset()
+        vi.runAllTimers()
+      })
+      expect(titleInput().value).toBe("")
+      expect(container.querySelector("#title_pii_warning")).toBeNull()
+      expect(titleInput().getAttribute("aria-describedby")).toBe("title_hint")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("keeps campaign draft submission unblocked when a title PII warning is active and avoids hydration warnings on prefilled PII", async () => {
+    const action = vi.fn(async (_prev: ActionResult, formData: FormData): Promise<ActionResult> => {
+      expect(formData.get("title")).toBe("Hỗ trợ bé Bình liên hệ 0912345678")
+      return { ok: true, message: "Đã tạo bản nháp." }
+    })
+
+    act(() => {
+      root.render(createElement(StartCampaignForm, { action }))
+    })
+
+    setInputValue(titleInput(), "Hỗ trợ bé Bình liên hệ 0912345678")
+    setInputValue(goalInput(), "50.000.000")
+    expect(container.querySelector("#title_pii_warning")).not.toBeNull()
+
+    const form = container.querySelector<HTMLFormElement>("form")!
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    expect(action).toHaveBeenCalledTimes(1)
+
+    // Prefilled PII in initialDraft hydrates cleanly with zero console.error warnings
+    act(() => root.unmount())
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const ssrContainer = document.createElement("div")
+    const prefilled: StartCampaignInitialDraft = {
+      campaignType: "give",
+      title: "Hỗ trợ khẩn cấp 0912345678",
+      formattedGoal: "50.000.000",
+    }
+    ssrContainer.innerHTML = renderToString(
+      createElement(StartCampaignForm, { action: async () => null, initialDraft: prefilled })
+    )
+    document.body.append(ssrContainer)
+    let hydratedRoot!: Root
+    try {
+      act(() => {
+        hydratedRoot = hydrateRoot(
+          ssrContainer,
+          createElement(StartCampaignForm, { action: async () => null, initialDraft: prefilled })
+        )
+      })
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(ssrContainer.querySelector("#title_pii_warning")).not.toBeNull()
+      expect(ssrContainer.querySelector<HTMLInputElement>("#title")?.getAttribute("aria-describedby")).toBe(
+        "title_pii_warning"
+      )
+      expect(ssrContainer.innerHTML).not.toMatch(
+        /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|amber|yellow|orange|red|emerald|green)-/
+      )
+    } finally {
+      act(() => hydratedRoot.unmount())
+      ssrContainer.remove()
+      root = createRoot(container)
+    }
+  })
+})
