@@ -793,17 +793,17 @@ export function CampaignUpdateAssistant({
     >
       {/* Layer 1: Browser-Local Decree 13 PII Guard & Transparency Scorer */}
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <h3 id={headingId} className="flex items-center gap-2 text-h3 text-fg">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <h3 id={headingId} className="flex min-w-0 items-center gap-2 text-h3 text-fg">
             <ShieldIcon width={20} height={20} className="shrink-0 text-primary" />
-            <span>Trợ lý kiểm tra NĐ 13 &amp; minh bạch cập nhật</span>
+            <span className="min-w-0 break-words">Trợ lý kiểm tra NĐ 13 &amp; minh bạch cập nhật</span>
           </h3>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={tierBadgeTone(localEval.tier)} data-update-tier={localEval.tier}>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Badge tone={tierBadgeTone(localEval.tier)} wrap data-update-tier={localEval.tier}>
               {tierLabelVi(localEval.tier, canPublish)}
             </Badge>
             {!isOwner && (
-              <Badge tone="info" data-update-editor-badge>
+              <Badge tone="info" wrap data-update-editor-badge>
                 Đồng tổ chức
               </Badge>
             )}
@@ -1051,9 +1051,9 @@ export function CampaignUpdateAssistant({
         {response && (
           <div className="space-y-5 border-t border-border pt-4" data-update-ai-results>
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                 <h4 className="text-base font-semibold text-fg">Nhận xét &amp; gợi ý biên tập</h4>
-                <Badge tone="neutral" data-update-ai-provider>
+                <Badge tone="neutral" wrap data-update-ai-provider>
                   {PROVIDER_LABELS_VI[response.coach.provider]}
                 </Badge>
               </div>

@@ -46,13 +46,19 @@ export function RewardTiers({
           const choosable = open && !soldOut && !expired
           const body = (
             <>
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
+              <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <p className="font-bold text-fg tabular-nums">{minAmountLabel(tier.min_amount)}</p>
-                  {tier.is_early_bird && <Badge tone="warning">Ưu đãi Early Bird</Badge>}
+                  {tier.is_early_bird && (
+                    <Badge tone="warning" wrap>
+                      Ưu đãi Early Bird
+                    </Badge>
+                  )}
                 </div>
                 {expired ? (
-                  <Badge tone="danger">Đã hết hạn ưu đãi</Badge>
+                  <Badge tone="danger" wrap>
+                    Đã hết hạn ưu đãi
+                  </Badge>
                 ) : soldOut ? (
                   <Badge tone="danger">{quantityLabel(tier)}</Badge>
                 ) : (
@@ -101,7 +107,7 @@ export function RewardTiers({
               // The ring of a choosable tier is on the whole box (RingBoxScroll).
               data-ring-box={choosable || undefined}
               className={clsx(
-                "relative card p-4 transition-colors duration-150",
+                "relative min-w-0 card p-4 transition-colors duration-150",
                 choosable ? "hover:border-primary" : "bg-surface"
               )}
             >

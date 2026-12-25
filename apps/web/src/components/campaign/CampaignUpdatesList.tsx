@@ -152,9 +152,9 @@ export function CampaignUpdatesList({
               id={anchor}
               className="scroll-mt-24 card p-4 transition-colors target:border-primary target:ring-2 target:ring-primary/20 sm:p-6"
             >
-              <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+              <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-3">
                 <div className="min-w-0 flex-1 basis-56">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <a
                       href={`#${anchor}`}
                       className="inline-flex min-h-11 items-center text-sm text-muted tabular-nums hover:text-fg hover:underline"
@@ -164,7 +164,7 @@ export function CampaignUpdatesList({
                     </a>
                     {isLatest && <Badge tone="brand">Mới nhất</Badge>}
                     {isBackersOnly && (
-                      <Badge tone="brand" icon={<LockIcon width={16} height={16} />}>
+                      <Badge tone="brand" wrap icon={<LockIcon width={16} height={16} />}>
                         {update.locked ? "Chỉ dành cho người ủng hộ" : "Dành cho người ủng hộ"}
                       </Badge>
                     )}

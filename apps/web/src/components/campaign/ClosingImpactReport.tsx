@@ -19,10 +19,12 @@ export function ClosingImpactReport({ report }: { report: CampaignImpactReport }
 
   return (
     <section id="bao-cao-tong-ket" aria-labelledby="impact-report-heading" className="scroll-mt-24">
-      <div className="space-y-6 card p-4 sm:p-6">
-        <header className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone="brand">Báo cáo tổng kết tác động</Badge>
+      <div className="min-w-0 space-y-6 card p-4 sm:p-6">
+        <header className="min-w-0 space-y-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Badge tone="brand" wrap>
+              Báo cáo tổng kết tác động
+            </Badge>
             <span className="text-sm text-muted">
               Công bố ngày {formatDate(report.published_at)}
               {updatedAfterPublish ? ` · Cập nhật ${formatDate(report.updated_at)}` : ""}

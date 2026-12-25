@@ -342,6 +342,44 @@ describe("MilestoneList visual stepper & proof badges (DOS/Give#1175)", () => {
     expect(previewHtml).not.toContain("data-milestone-push-button")
     expect(previewHtml).not.toContain("Còn thiếu")
   })
+
+  it("wraps reached, active, and proof-count badges inside min-w-0 milestone headers (DOS/Give#1336)", () => {
+    const html = renderToStaticMarkup(
+      createElement(MilestoneList, {
+        milestones: ASCENDING_MILESTONES,
+        raisedAmount: 45_000_000,
+        preview: false,
+        rollups: [
+          {
+            milestone_id: "step-1",
+            title: ASCENDING_MILESTONES[0].title,
+            target_amount: ASCENDING_MILESTONES[0].target_amount,
+            sort_order: ASCENDING_MILESTONES[0].sort_order,
+            disbursed_total: 25_000_000,
+            disbursement_count: 2,
+            evidence_count: 5,
+          },
+        ],
+      })
+    )
+    const doc = parseDoc(html)
+    const proofBadge = doc.querySelector('[data-milestone-proof-badge="step-1"]')!
+    expect(proofBadge).not.toBeNull()
+    expect(proofBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(proofBadge.parentElement?.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(proofBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(proofBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+
+    const activeBadge = Array.from(doc.querySelectorAll("span")).find(
+      (el) => el.textContent?.trim() === "Mốc tiếp theo"
+    )!
+    expect(activeBadge).toBeDefined()
+    expect(activeBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+  })
 })
 
 describe("MilestonePushButton (DOS/Give#1175)", () => {

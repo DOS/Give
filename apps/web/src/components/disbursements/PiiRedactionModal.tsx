@@ -588,15 +588,15 @@ function PiiRedactionEditor({
       {boxes.length > 0 ? (
         <div className="space-y-2 border-t border-border pt-3">
           <p className="text-sm font-medium text-fg">Danh sách vùng che ({boxes.length})</p>
-          <ul role="list" className="flex flex-wrap gap-2" data-redaction-box-list>
+          <ul role="list" className="flex min-w-0 flex-wrap gap-2" data-redaction-box-list>
             {boxes.map((box, index) => (
-              <li key={box.id}>
+              <li key={box.id} className="max-w-full min-w-0">
                 <button
                   type="button"
                   data-remove-box={box.id}
                   onClick={() => handleRemoveBox(box.id, index)}
                   className={cn(
-                    "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded border px-3 text-sm font-medium transition-colors duration-150",
+                    "inline-flex min-h-11 max-w-full cursor-pointer flex-wrap items-center gap-2 rounded border px-3 py-1.5 text-sm font-medium transition-colors duration-150",
                     selectedBoxId === box.id
                       ? "border-primary bg-primary-soft text-primary"
                       : "border-border bg-surface text-fg hover:bg-danger-soft hover:text-danger"
@@ -606,7 +606,7 @@ function PiiRedactionEditor({
                   <Badge tone={box.source === "ai_hint" ? "warning" : "neutral"}>
                     {box.source === "ai_hint" ? "Gợi ý AI" : formatStyleLabelVi(box.style)}
                   </Badge>
-                  <CloseIcon width={16} height={16} aria-hidden />
+                  <CloseIcon width={16} height={16} className="shrink-0" aria-hidden />
                 </button>
               </li>
             ))}

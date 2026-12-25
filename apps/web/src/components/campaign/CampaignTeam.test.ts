@@ -66,4 +66,33 @@ describe("CampaignTeam (DOS/Give#253)", () => {
     expect(html.indexOf("Quỹ Bếp Ấm")).toBeLessThan(html.indexOf("Minh Anh"))
     expect(html.indexOf("Minh Anh")).toBeLessThan(html.lastIndexOf(CO_ORGANIZER_FALLBACK_NAME))
   })
+
+  it("wraps organizer role badges cleanly inside a min-w-0 flex header on narrow viewports (DOS/Give#1336)", () => {
+    const html = renderToStaticMarkup(
+      createElement(CampaignTeam, {
+        members: [
+          OWNER_MEMBER,
+          {
+            member_role: "editor",
+            display_name: "Minh Anh",
+            avatar_url: null,
+            kind: null,
+            verification_status: null,
+            joined_at: "2026-11-02T00:00:00Z",
+          },
+        ],
+      })
+    )
+
+    expect(html).toContain('class="flex min-w-0 flex-wrap items-center gap-2"')
+    for (const label of ["Người tổ chức chính", "Đồng tổ chức"]) {
+      const match = html.match(new RegExp(`<span class="([^"]*)">${label}</span>`))
+      expect(match, label).not.toBeNull()
+      const classes = match![1].split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+    }
+  })
 })

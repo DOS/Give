@@ -237,6 +237,22 @@ describe("CampaignUpdatesModal quick-view dialog (DOS/Give#986)", () => {
     expect(dialog.textContent).toContain("Cập nhật chiến dịch (2)")
     expect(dialog.textContent).toContain("Mới nhất")
     expect(dialog.textContent).toContain("Nội dung dành riêng cho người ủng hộ")
+    const modalLockedBadge = Array.from(dialog.querySelectorAll("span")).find(
+      (el) => el.textContent?.trim() === "Chỉ dành cho người ủng hộ"
+    )!
+    expect(modalLockedBadge).toBeDefined()
+    expect(modalLockedBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(modalLockedBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    const inlineLockedBadge = Array.from(container.querySelectorAll("span")).find(
+      (el) => el.textContent?.trim() === "Chỉ dành cho người ủng hộ"
+    )!
+    expect(inlineLockedBadge).toBeDefined()
+    expect(inlineLockedBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(inlineLockedBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
     expect(dialog.textContent).not.toContain("Biên lai và danh sách chi tiết")
     expect(dialog.querySelector('a[href="/chien-dich/xay-truong/cap-nhat"]')).not.toBeNull()
 
