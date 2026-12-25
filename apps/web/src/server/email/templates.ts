@@ -744,7 +744,7 @@ function renderSummaryHtml(facts: readonly SummaryFact[]): string {
     })
     .join("")
   return (
-    `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="email-summary" style="width:100%;margin:0 0 20px;background:#ecfdf5;border-left:3px solid #047857;border-radius:0 6px 6px 0;border-collapse:separate;border-spacing:0">` +
+    `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="email-summary" style="width:100%;margin:0 0 20px;background-color:#ecfdf5;border-left:3px solid #047857;border-radius:0 6px 6px 0;border-collapse:separate;border-spacing:0">` +
     `<tr><td style="padding:14px 16px">` +
     `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;border-collapse:collapse">${rows}</table>` +
     `</td></tr></table>`
@@ -768,7 +768,7 @@ function renderHighlightsHtml(items: readonly HighlightItem[]): string {
       const cls = isLast ? "email-highlight-col email-highlight-col-last" : "email-highlight-col"
       return (
         `<td width="${widthPct}" valign="top" class="${cls}" style="${colPad};vertical-align:top">` +
-        `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="email-surface" style="width:100%;height:100%;border-collapse:separate;border-spacing:0;background:#f7f8fa;border-radius:6px">` +
+        `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="email-surface" style="width:100%;height:100%;border-collapse:separate;border-spacing:0;background-color:#f7f8fa;border-radius:6px">` +
         `<tr><td valign="top" style="padding:14px 12px;font-family:${SANS_FONT}">` +
         `<p class="email-highlight-metric" style="margin:0 0 4px;font-size:16px;line-height:22px;font-weight:700;letter-spacing:-0.01em;color:#047857;font-variant-numeric:tabular-nums">${escapeHtml(item.metric)}</p>` +
         `<p class="email-muted" style="margin:0;font-size:13px;line-height:18px;color:#5b6270">${escapeHtml(item.label)}</p>` +
@@ -790,7 +790,7 @@ function renderStepsHtml(steps: readonly StepItem[]): string {
       return (
         `<tr>` +
         `<td width="40" valign="top" style="width:40px;padding:0 0 ${padBottom};vertical-align:top">` +
-        `<table role="presentation" width="28" cellspacing="0" cellpadding="0" border="0" class="email-step-num" style="width:28px;height:28px;background:#ecfdf5;border-radius:4px;border-collapse:separate;border-spacing:0">` +
+        `<table role="presentation" width="28" cellspacing="0" cellpadding="0" border="0" class="email-step-num" style="width:28px;height:28px;background-color:#ecfdf5;border-radius:4px;border-collapse:separate;border-spacing:0">` +
         `<tr><td align="center" valign="middle" class="email-step-num-text" style="height:28px;font-family:${MONO_FONT};font-size:13px;line-height:28px;font-weight:700;color:#047857;font-variant-numeric:tabular-nums">${escapeHtml(step.number)}</td></tr>` +
         `</table></td>` +
         `<td valign="top" style="padding:0 0 ${padBottom};vertical-align:top;font-family:${SANS_FONT}">` +
@@ -815,7 +815,7 @@ function renderSecondaryButtonsHtml(links: readonly { href: string; label: strin
       const pad = isLast ? "padding:0" : "padding:0 8px 0 0"
       return (
         `<td class="${cls}" style="${pad};vertical-align:middle">` +
-        `<a href="${escapeHtml(item.href)}" class="email-secondary-btn" style="display:inline-block;padding:9px 14px;border-radius:6px;border:1px solid #d0d5dd;background:#ffffff;color:#111318;font-family:${SANS_FONT};font-size:14px;line-height:20px;font-weight:600;text-decoration:none">${escapeHtml(item.label)}</a>` +
+        `<a href="${escapeHtml(item.href)}" class="email-secondary-btn" style="display:inline-block;padding:9px 14px;border-radius:6px;border:1px solid #d0d5dd;background-color:#ffffff;color:#111318;font-family:${SANS_FONT};font-size:14px;line-height:20px;font-weight:600;text-decoration:none">${escapeHtml(item.label)}</a>` +
         `</td>`
       )
     })
@@ -911,7 +911,7 @@ export function renderEmail(email: OutboxEmail, origin: string, options: RenderO
     .join("")
 
   const closingHtml = c.closingNote
-    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="email-surface" style="width:100%;margin:0 0 20px;background:#f7f8fa;border-radius:6px;overflow:hidden;border-collapse:separate;border-spacing:0">` +
+    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="email-surface" style="width:100%;margin:0 0 20px;background-color:#f7f8fa;border-radius:6px;overflow:hidden;border-collapse:separate;border-spacing:0">` +
       `<tr><td class="email-text" style="padding:12px 14px;font-family:${SANS_FONT};font-size:14px;line-height:21px;color:#111318">${escapeHtml(c.closingNote)}</td></tr></table>`
     : ""
 

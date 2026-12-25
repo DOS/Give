@@ -12,6 +12,51 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v97 (2026-12-25)
+
+Changes on `dev` since Give v96 (`08586241`), promoted to Production via
+`PR #1333` (`d2d42bd681fdb8e1edb47ea8cdc2ce072aa15960`, `dev`
+`2ae7c2e412ecfb5875eff981f57a787cc6c5f70a`, Vercel
+`dpl_Bf5uUYNn9iHhbSEKKzvP3YdnCELC`, `● Ready` `78.9s`, `sin1`, aliased to
+`https://give.vn`, 14/14 live HTTP 200; rollback target Give v96
+`dpl_5foYUtsPtDJLp3m9UicHEud9tQhC` / `eeb1417e`, `PR #1322`) — pure app-layer
+& docs release delivering **Outlook border-button CTA hardening & concise
+transactional email copy + Give v96 LIVE docs sync, public `Badge` `wrap` sweep
+& legacy wrap cleanup, mobile `Badge` `wrap` sweep across organizer workspace
+cards, browser-local Decree 13 PII guard on `/de-xuat-csr` & campaign report
+form, and route-scoped A4 `@page` print CSS on admin audit/compliance/refund
+dossiers & organizer campaign index**, `0` new database migrations, `0` new
+required environment variables, `$0` Vercel AI Gateway spend:
+
+- Give v97A — Outlook border-button CTA hardening, concise transactional email
+  copy & Give v96 LIVE docs sync (`#1323` / `#1330`, `610488d6`): switches
+  primary email CTAs in `apps/web/src/server/email/templates.ts` to
+  Outlook-safe border buttons with dark-mode CSS, tightens transactional email
+  copy while preserving unapproved-title safety and legal/warning contracts,
+  and syncs `CHANGELOG.md` and `docs/Platform-Roadmap.md` with Give v96 LIVE.
+- Give v97B — Public `Badge` `wrap` sweep & legacy wrap cleanup (`#1324` /
+  `#1329`, `7f6aea19`): migrates long public badges across `/kiem-tra-sao-ke`,
+  `/lien-he`, `/tao-poster-qr`, `/trai-nghiem`, `/trai-nghiem/[slug]`,
+  `SponsorMatchCard`, and `SponsorMatchCalculator` onto `Badge` `wrap` and
+  cleans up legacy manual wrap classes.
+- Give v97C — Mobile `Badge` `wrap` sweep across organizer workspace cards
+  (`#1325` / `#1332`, `2ae7c2e4`): applies `Badge` `wrap` across organizer
+  cards (`CampaignLaunchKitPanel`, `CampaignReadinessCard`,
+  `OrganizerAssistantCard`, `SmartReconcileQueue`, `UnmatchedWorkbenchCard`,
+  `/quan-ly/chien-dich/[id]`, `ReceiptForgeryVerifier`, `UploadForm`,
+  `TingeeLinkPanel`, and `CampaignPreflightAssistant`) so narrow mobile
+  viewports never clip status pills.
+- Give v97D — Browser-local Decree 13 PII guard on `/de-xuat-csr` & campaign
+  report form (`#1326` / `#1328`, `eb2eaf14`): adds browser-local non-blocking
+  Decree 13 PII warnings to `CsrProposalClient` (`/de-xuat-csr`) and
+  `ReportCampaignForm` (`/chien-dich/[slug]`).
+- Give v97E — Route-scoped A4 `@page` print CSS on admin
+  audit/compliance/refund dossiers & organizer campaign index (`#1327` /
+  `#1331`, `6f12046d`): adds static route-scoped A4 portrait `@page` print CSS
+  and `print:hidden` chrome (zero edits to `globals.css`) across
+  `/admin/audit`, `/admin/compliance`, `/admin/refunds/[id]`, and
+  `/quan-ly/chien-dich`.
+
 ### Give v96 (2026-12-25)
 
 Changes on `dev` since Give v95 (`7b23cdef`), promoted to Production via
