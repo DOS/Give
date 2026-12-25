@@ -29,6 +29,10 @@ describe("RealtimeReconcileBadge (DOS/Give#879)", () => {
     expect(badge?.className).toContain("text-primary")
     expect(badge?.className).toContain("rounded")
     expect(badge?.className).not.toContain("rounded-full")
+    expect(badge?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(badge?.className.split(/\s+/)).not.toContain("whitespace-nowrap")
 
     // Zero raw Tailwind palette classes and zero nested interactive controls
     expect(html).not.toMatch(/\b(?:bg|text|border)-(?:emerald|green|teal|slate|gray|zinc|neutral)-\d+/)
@@ -43,6 +47,7 @@ describe("RealtimeReconcileBadge (DOS/Give#879)", () => {
 
     const group = doc.querySelector("[data-realtime-reconcile-group]")
     expect(group).not.toBeNull()
+    expect(group?.className.split(/\s+/)).toEqual(expect.arrayContaining(["max-w-full", "min-w-0", "flex-wrap"]))
     expect(group?.querySelector("[data-realtime-reconcile-badge]")?.textContent).toBe(REALTIME_RECONCILE_LABEL)
 
     const trigger = doc.querySelector('button[data-slot="infotip-trigger"]')

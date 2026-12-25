@@ -647,5 +647,12 @@ describe("CampaignUpdateAssistant (DOS/Give#656)", () => {
     expect(titleEl.value).not.toContain("0987654321")
     expect(titleEl.value.endsWith(oversizedTail)).toBe(true)
     expect(fetchSpy).not.toHaveBeenCalled()
+
+    const tierBadge = assistant.querySelector("[data-update-tier]")!
+    expect(tierBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(tierBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(tierBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
   })
 })

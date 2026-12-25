@@ -53,5 +53,15 @@ describe("SampleFeaturedReceipt (DOS/Give#1027)", () => {
     expect(links[1].className).toContain("btn-secondary")
     expect(links[1].className).not.toContain("btn-primary")
     expect(html).not.toContain("#sao-ke")
+
+    const overlayBadge = Array.from(doc.querySelectorAll("[data-sample-featured-media] span")).find(
+      (el) => el.textContent?.trim() === "Tài khoản riêng xác minh"
+    )!
+    expect(overlayBadge).toBeDefined()
+    expect(overlayBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(overlayBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(overlayBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
   })
 })

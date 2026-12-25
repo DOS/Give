@@ -222,7 +222,7 @@ export function PrintVerificationHeader({
               <dt className="inline text-muted">Đơn vị / cá nhân tổ chức: </dt>
               <dd className="inline font-semibold break-words text-fg" data-print-header-organizer>
                 {safeOrganizerName ? (
-                  <span className="inline-flex flex-wrap items-center gap-2">
+                  <span className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-2">
                     <span>{safeOrganizerName}</span>
                     {organizerVerified && (
                       <>

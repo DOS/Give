@@ -71,11 +71,11 @@ export function DemoUpdatesPanel({ projectTitle, isBack, updates }: DemoUpdatesP
           return (
             <li key={update.id} data-demo-update-item={update.id} className="card p-4 sm:p-6">
               <article className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <Badge tone={isBack ? "accent" : "brand"}>Cập nhật #{update.number}</Badge>
                   {isSupportersOnly && (
-                    <span className="inline-flex items-center gap-1.5">
-                      <Badge tone="warning" icon={<LockIcon width={14} height={14} />}>
+                    <span className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-1.5">
+                      <Badge tone="warning" wrap icon={<LockIcon width={14} height={14} />}>
                         Dành riêng người đồng hành
                       </Badge>
                       <InfoTip label="Giải thích bản cập nhật dành riêng người đồng hành">
@@ -160,11 +160,11 @@ export function DemoUpdatesPanel({ projectTitle, isBack, updates }: DemoUpdatesP
             {updates.map((update) => {
               const isSupportersOnly = update.audience === "supporters_only"
               return (
-                <li key={`modal-${update.id}`} className="py-5 first:pt-2 last:pb-2">
-                  <div className="flex flex-wrap items-center gap-2">
+                <li key={`modal-${update.id}`} className="min-w-0 py-5 first:pt-2 last:pb-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <Badge tone={isBack ? "accent" : "brand"}>Cập nhật #{update.number}</Badge>
                     {isSupportersOnly && (
-                      <Badge tone="warning" icon={<LockIcon width={14} height={14} />}>
+                      <Badge tone="warning" wrap icon={<LockIcon width={14} height={14} />}>
                         Dành riêng người đồng hành
                       </Badge>
                     )}

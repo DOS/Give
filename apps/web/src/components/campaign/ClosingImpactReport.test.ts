@@ -51,4 +51,16 @@ describe("ClosingImpactReport (DOS/Give#314)", () => {
     )
     expect(html).toContain("Cập nhật")
   })
+
+  it("wraps the impact report heading badge inside a min-w-0 flex container (DOS/Give#1336)", () => {
+    const html = renderToStaticMarkup(createElement(ClosingImpactReport, { report: reportFixture() }))
+    expect(html).toContain('class="flex min-w-0 flex-wrap items-center gap-2"')
+    const match = html.match(/<span class="([^"]*)">Báo cáo tổng kết tác động<\/span>/)
+    expect(match).not.toBeNull()
+    const classes = match![1].split(/\s+/)
+    expect(classes).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(classes).not.toContain("whitespace-nowrap")
+  })
 })

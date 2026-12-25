@@ -972,7 +972,7 @@ export function CampaignPreflightAssistant({
             <span>Trợ lý AI &amp; Kiểm tra an toàn theo Nghị định 93</span>
           </HeadingTag>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <Badge tone={tierBadgeTone(localEval.tier)} data-preflight-tier={localEval.tier}>
+            <Badge tone={tierBadgeTone(localEval.tier)} wrap data-preflight-tier={localEval.tier}>
               {tierLabelVi(localEval.tier)}
             </Badge>
             {surface === "editor" && !effectiveIsOwner && (
@@ -1223,10 +1223,10 @@ export function CampaignPreflightAssistant({
           <div className="space-y-6 border-t border-border pt-4" data-preflight-results>
             {/* 1. DOSafe & Trust Screening Summary */}
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                 <h4 className="text-base font-semibold text-fg">Kết quả sàng lọc rủi ro &amp; kiểm tra an toàn</h4>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone={riskBadgeTone(response.screening.riskLevel)}>
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <Badge tone={riskBadgeTone(response.screening.riskLevel)} wrap>
                     {RISK_LEVEL_LABELS_VI[response.screening.riskLevel]}
                   </Badge>
                   <span className="text-sm text-muted tabular-nums">
@@ -1251,9 +1251,11 @@ export function CampaignPreflightAssistant({
 
             {/* 2. AI Coach Summary & Top Fixes */}
             <div className="space-y-3 border-t border-border pt-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                 <h4 className="text-base font-semibold text-fg">Nhận xét &amp; ưu tiên chỉnh sửa</h4>
-                <Badge tone="neutral">{PROVIDER_LABELS_VI[response.coach.provider]}</Badge>
+                <Badge tone="neutral" wrap>
+                  {PROVIDER_LABELS_VI[response.coach.provider]}
+                </Badge>
               </div>
 
               <p className="max-w-[68ch] text-base text-fg" data-preflight-coach-summary>
@@ -1453,8 +1455,8 @@ export function CampaignPreflightAssistant({
                 {/* 1-Tap Non-Destructive Decree 93 Transparency Disclosure Snippet */}
                 {decree93Snippet.length > 0 && (
                   <div className="space-y-2 border-t border-border pt-3" data-suggestion-block="decree93-disclosure">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
+                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-1.5">
                         <p className="text-sm font-semibold text-fg">
                           Cam kết minh bạch Nghị định 93/2021 (chèn 1 chạm)
                         </p>
@@ -1465,7 +1467,9 @@ export function CampaignPreflightAssistant({
                       {activeDecree93Undo ? (
                         <Badge tone="brand">Đã áp dụng</Badge>
                       ) : isDecree93InStory ? (
-                        <Badge tone="neutral">Đã có trong câu chuyện</Badge>
+                        <Badge tone="neutral" wrap>
+                          Đã có trong câu chuyện
+                        </Badge>
                       ) : null}
                     </div>
                     <pre className="max-h-56 overflow-auto rounded bg-surface p-3 font-mono text-sm break-words whitespace-pre-wrap text-fg">

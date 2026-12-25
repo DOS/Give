@@ -1067,15 +1067,15 @@ export function DisbursementEvidenceAiMasker({
                     />
                     <div className="min-w-0 space-y-1">
                       <p className="text-sm font-medium break-all text-fg">{item.file.name}</p>
-                      <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted">
                         <span className="tabular-nums">{formatBytesVi(item.file.size)}</span>
                         {item.fallbackDownloadUrl ? (
-                          <Badge tone="warning" data-redacted-sync-warning>
+                          <Badge tone="warning" wrap data-redacted-sync-warning>
                             Chưa thay tệp tải lên
                           </Badge>
                         ) : (
                           item.redacted && (
-                            <Badge tone="brand" data-redacted-badge>
+                            <Badge tone="brand" wrap data-redacted-badge>
                               Đã che cục bộ
                               {item.appliedBoxes > 0 ? ` (${item.appliedBoxes} vùng)` : ""}
                             </Badge>
@@ -1177,26 +1177,29 @@ export function DisbursementEvidenceAiMasker({
 
       {/* Flat AI Receipt Reconciliation & PII Result Panel (zero nested .card .card) */}
       {aiResult && amountBadge && dateBadge && (
-        <div className="space-y-4 border-t border-border pt-4" data-ai-result-panel>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-semibold text-fg">
+        <div className="min-w-0 space-y-4 border-t border-border pt-4" data-ai-result-panel>
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <p className="min-w-0 text-sm font-semibold text-fg">
               Kết quả đối chiếu AI · <span className="font-normal break-all text-muted">{aiResult.fileName}</span>
               {aiResult.redactedAfterCheck && (
                 <span className="ml-1 font-normal text-muted">(từ bản trước khi che)</span>
               )}
             </p>
-            <Badge tone="info">{confidenceLabelVi(aiResult.data.confidence)}</Badge>
+            <Badge tone="info" wrap>
+              {confidenceLabelVi(aiResult.data.confidence)}
+            </Badge>
           </div>
 
           {aiResult.data.summaryVi && <p className="text-sm text-fg">{aiResult.data.summaryVi}</p>}
 
           {/* DOSafe Document Forgery Authenticity Check (DOS/Give#985) */}
           {aiResult.data.forgeryCheck && (
-            <div className="space-y-3 border-t border-border pt-4" data-ai-forgery-check>
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="min-w-0 space-y-3 border-t border-border pt-4" data-ai-forgery-check>
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <span className="text-sm font-medium text-fg">Xác thực tính nguyên vẹn chứng từ</span>
                 <Badge
                   tone={aiResult.data.forgeryCheck.tone}
+                  wrap
                   data-forgery-status={aiResult.data.forgeryCheck.overallStatus}
                   data-forgery-verdict={aiResult.data.forgeryCheck.dosafe?.verdict ?? "UNAVAILABLE"}
                 >
@@ -1284,9 +1287,9 @@ export function DisbursementEvidenceAiMasker({
           {/* Amount & Date Reconciliation */}
           <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2 [&>*]:min-w-0">
             <div className="space-y-2" data-ai-amount-reconciliation>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <span className="text-sm font-medium text-fg">Đối chiếu số tiền</span>
-                <Badge tone={amountBadge.tone} data-amount-status={aiResult.data.reconciliation.status}>
+                <Badge tone={amountBadge.tone} wrap data-amount-status={aiResult.data.reconciliation.status}>
                   {amountBadge.label}
                 </Badge>
               </div>
@@ -1320,9 +1323,9 @@ export function DisbursementEvidenceAiMasker({
             </div>
 
             <div className="space-y-2" data-ai-date-reconciliation>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <span className="text-sm font-medium text-fg">Đối chiếu ngày (giờ Việt Nam)</span>
-                <Badge tone={dateBadge.tone} data-date-status={aiResult.data.dateReconciliation.status}>
+                <Badge tone={dateBadge.tone} wrap data-date-status={aiResult.data.dateReconciliation.status}>
                   {dateBadge.label}
                 </Badge>
               </div>
@@ -1386,8 +1389,8 @@ export function DisbursementEvidenceAiMasker({
                 <ul className="space-y-2 text-sm">
                   {aiResult.data.piiRisks.map((risk) => (
                     <li key={risk.id} className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-fg">{risk.labelVi}</span>
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="min-w-0 font-semibold break-words text-fg">{risk.labelVi}</span>
                         <Badge tone={risk.severity === "high" ? "danger" : "warning"}>
                           {risk.severity === "high" ? "Mức cao" : "Trung bình"}
                         </Badge>

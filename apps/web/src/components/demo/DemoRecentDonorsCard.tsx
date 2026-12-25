@@ -88,7 +88,7 @@ export function DemoRecentDonorsCard({
     <section
       aria-label={isBack ? "Đồng hành gần đây và Top ủng hộ" : "Ủng hộ gần đây và Top ủng hộ"}
       data-demo-donors-card
-      className="mt-4 card p-4 sm:p-6"
+      className="mt-4 min-w-0 card p-4 sm:p-6"
     >
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-base font-semibold text-fg">
@@ -104,9 +104,9 @@ export function DemoRecentDonorsCard({
       {topDonor && (
         <div
           data-demo-top-donor-highlight
-          className={cn("mt-3 rounded-md p-3", isBack ? "bg-accent-soft" : "bg-primary-soft")}
+          className={cn("mt-3 min-w-0 rounded-md p-3", isBack ? "bg-accent-soft" : "bg-primary-soft")}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
             <Badge tone={isBack ? "accent" : "brand"} icon={<SparkIcon width={14} height={14} />}>
               Top ủng hộ
             </Badge>
@@ -200,11 +200,15 @@ export function DemoRecentDonorsCard({
                   </span>
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-fg">{donor.name}</p>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
+                    <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted">
                       <RefCode size="inline">{donor.refCode}</RefCode>
                       <span className="tabular-nums">{formatDate(donor.bookedAt)}</span>
                       {donor.category === "sponsor_match" && <Badge tone="brand">Đối ứng 1:1</Badge>}
-                      {donor.reconciliationStatus === "needs_review" && <Badge tone="warning">Chờ xác nhận</Badge>}
+                      {donor.reconciliationStatus === "needs_review" && (
+                        <Badge tone="warning" wrap>
+                          Chờ xác nhận
+                        </Badge>
+                      )}
                       {donor.isSimulated && <Badge tone="info">Mô phỏng</Badge>}
                     </div>
                   </div>

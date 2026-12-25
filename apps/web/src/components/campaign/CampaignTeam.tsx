@@ -37,7 +37,7 @@ export function CampaignTeam({ members }: { members: readonly PublicTeamMember[]
             >
               <OrganizerAvatar displayName={name} avatarUrl={member.avatar_url} size="md" />
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <span className="min-w-0 font-semibold break-words text-fg">{name}</span>
                   {isOwner && member.verification_status === "verified" && (
                     <CheckIcon
@@ -49,7 +49,9 @@ export function CampaignTeam({ members }: { members: readonly PublicTeamMember[]
                       aria-label="Đã xác minh"
                     />
                   )}
-                  <Badge tone={isOwner ? "brand" : "info"}>{isOwner ? "Người tổ chức chính" : "Đồng tổ chức"}</Badge>
+                  <Badge tone={isOwner ? "brand" : "info"} wrap>
+                    {isOwner ? "Người tổ chức chính" : "Đồng tổ chức"}
+                  </Badge>
                 </div>
                 {isOwner && member.verification_status && (
                   <p className="mt-1 text-sm text-muted">

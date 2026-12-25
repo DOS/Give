@@ -181,4 +181,38 @@ describe("RewardTiers", () => {
     expect(items[1]).toContain("Đã hết hạn ưu đãi")
     expect(items[1]).toContain("bg-danger-soft text-danger")
   })
+
+  it("wraps Early Bird and expired offer badges inside min-w-0 flex headers on narrow mobile cards (DOS/Give#1336)", () => {
+    const expiredEb = tier({
+      id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+      title: "Gói ưu đãi giới hạn",
+      is_early_bird: true,
+      available_until: "2027-01-10T10:00:00.000Z",
+      quantity_limit: 20,
+      quantity_claimed: 5,
+      quantity_remaining: 15,
+    })
+
+    const html = renderToStaticMarkup(
+      createElement(RewardTiers, {
+        tiers: [expiredEb],
+        slug: "du-an-sach",
+        open: true,
+        closedNote: "Dự án không còn nhận cam kết.",
+        now: new Date("2027-01-10T10:00:00.000Z"),
+      })
+    )
+
+    expect(html).toContain('class="flex min-w-0 flex-wrap items-baseline justify-between gap-2"')
+    expect(html).toContain('class="flex min-w-0 flex-wrap items-center gap-2"')
+    for (const label of ["Ưu đãi Early Bird", "Đã hết hạn ưu đãi"]) {
+      const match = html.match(new RegExp(`<span class="([^"]*)">${label}</span>`))
+      expect(match, label).not.toBeNull()
+      const classes = match![1].split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+    }
+  })
 })

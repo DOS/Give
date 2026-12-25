@@ -154,10 +154,12 @@ export function FundingRailSupporters({ slug, rows, count, nowIso }: FundingRail
       {topHighlight && (
         <div
           data-slot="top-supporter-highlight"
-          className="mt-3 flex items-center justify-between gap-3 rounded-md bg-primary-soft p-3"
+          className="mt-3 flex min-w-0 items-center justify-between gap-3 rounded-md bg-primary-soft p-3"
         >
           <div className="min-w-0">
-            <Badge tone="brand">Lớn nhất gần đây</Badge>
+            <Badge tone="brand" wrap>
+              Lớn nhất gần đây
+            </Badge>
             <p className="mt-1.5 font-semibold break-words text-fg">{topHighlight.displayName}</p>
             <p className="text-sm text-muted">
               {formatSupporterTimestamp(topHighlight.bookedAt, topHighlight.bookedDateOnly, nowIso)}

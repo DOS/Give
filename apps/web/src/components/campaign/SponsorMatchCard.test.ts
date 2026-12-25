@@ -637,5 +637,31 @@ describe("SponsorMatchCard (DOS/Give#490)", () => {
       expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
     )
     expect(statusBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+
+    const multiRoundHtml = renderToStaticMarkup(
+      createElement(SponsorMatchCard, {
+        matches: [
+          matchFixture({ id: "round-active", status: "active" }),
+          matchFixture({
+            id: "round-other-pending",
+            sponsor_name: "Công ty Đồng Hành 2",
+            status: "closed_pending_transfer",
+            match_cap_vnd: 20_000_000,
+            matched_commitment_vnd: 20_000_000,
+            remaining_cap_vnd: 0,
+            verified_amount_vnd: null,
+          }),
+        ],
+        campaignSlug: SLUG,
+      })
+    )
+    const multiDoc = new DOMParser().parseFromString(multiRoundHtml, "text/html")
+    const otherBadge = multiDoc.querySelector("[data-sponsor-other-badge]")!
+    expect(otherBadge).not.toBeNull()
+    expect(otherBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(otherBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(otherBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
   })
 })

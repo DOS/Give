@@ -122,11 +122,13 @@ export function CampaignCard({
   const secondaryBadge = prelaunch ? (
     <Badge tone="info">Sắp ra mắt</Badge>
   ) : showSponsorMatchBadge ? (
-    <Badge tone="brand" icon={<SparkIcon width={14} height={14} className="shrink-0" />} data-sponsor-match-badge>
+    <Badge tone="brand" wrap icon={<SparkIcon width={14} height={14} className="shrink-0" />} data-sponsor-match-badge>
       {`Đối ứng ${sponsorMatch?.ratioLabel || "1:1"}`}
     </Badge>
   ) : hasImpactReport ? (
-    <Badge tone="brand">Có báo cáo tổng kết</Badge>
+    <Badge tone="brand" wrap>
+      Có báo cáo tổng kết
+    </Badge>
   ) : showRealtimeBadge ? (
     <RealtimeReconcileBadge />
   ) : null
@@ -204,7 +206,7 @@ export function CampaignCard({
         <div className="@container/card">
           <div
             data-card-badges
-            className={cn("flex flex-wrap items-center gap-2 px-3 pt-3", "@xs/card:px-4 @xs/card:pt-4")}
+            className={cn("flex min-w-0 flex-wrap items-center gap-2 px-3 pt-3", "@xs/card:px-4 @xs/card:pt-4")}
           >
             <TypeBadge type={campaign.type} />
             {secondaryBadge}

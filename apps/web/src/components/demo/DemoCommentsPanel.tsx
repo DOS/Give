@@ -56,9 +56,13 @@ export function DemoCommentsPanel({ isBack, comments }: DemoCommentsPanelProps) 
                   {initialsFromName(comment.authorName)}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="text-base font-semibold text-fg">{comment.authorName}</span>
-                    {comment.badgeLabel && <Badge tone={isBack ? "accent" : "brand"}>{comment.badgeLabel}</Badge>}
+                    {comment.badgeLabel && (
+                      <Badge tone={isBack ? "accent" : "brand"} wrap>
+                        {comment.badgeLabel}
+                      </Badge>
+                    )}
                     {typeof comment.amountVnd === "number" && comment.amountVnd > 0 && (
                       <span
                         className={cn("text-sm font-semibold tabular-nums", isBack ? "text-accent" : "text-primary")}
@@ -76,15 +80,17 @@ export function DemoCommentsPanel({ isBack, comments }: DemoCommentsPanelProps) 
               <p className="mt-3 max-w-[68ch] text-base leading-relaxed text-fg">{comment.body}</p>
 
               {comment.reply && (
-                <div data-demo-comment-reply={comment.id} className="mt-4 space-y-2 rounded-md bg-surface p-4">
-                  <div className="flex flex-wrap items-center gap-2">
+                <div data-demo-comment-reply={comment.id} className="mt-4 min-w-0 space-y-2 rounded-md bg-surface p-4">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <CheckBadgeIcon
                       width={16}
                       height={16}
                       className={cn("shrink-0", isBack ? "text-accent" : "text-primary")}
                     />
                     <span className="text-sm font-semibold text-fg">{comment.reply.authorName}</span>
-                    <Badge tone="neutral">{comment.reply.authorRole}</Badge>
+                    <Badge tone="neutral" wrap>
+                      {comment.reply.authorRole}
+                    </Badge>
                     <time dateTime={comment.reply.postedAt} className="text-sm text-muted tabular-nums">
                       {formatDate(comment.reply.postedAt)}
                     </time>

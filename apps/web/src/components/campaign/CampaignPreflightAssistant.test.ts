@@ -648,6 +648,10 @@ describe("CampaignPreflightAssistant (DOS/Give#632)", () => {
       expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
     )
     expect(scopeBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+    const tierBadge = section.querySelector("[data-preflight-tier]")!
+    expect(tierBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
     expect(section.querySelector("[data-preflight-editor-notice]")?.textContent).toContain("người tổ chức chính")
     expect(section.querySelector("[data-preflight-dosafe-toggle]")).toBeNull()
     expect(section.querySelector("[data-preflight-dosafe-drawer]")).toBeNull()

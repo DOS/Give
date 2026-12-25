@@ -141,7 +141,15 @@ describe("FundingRailSupporters rendering & Top ủng hộ dialog (DOS/Give#986)
 
     // Highlighted top supporter shows highest recent amount (5.000.000 ₫, anonymized) with recent-window badge.
     const topCard = doc.querySelector('[data-slot="top-supporter-highlight"]')!
+    expect(topCard.className.split(/\s+/)).toContain("min-w-0")
     expect(topCard.textContent).toContain("Lớn nhất gần đây")
+    const topBadge = Array.from(topCard.querySelectorAll("span")).find(
+      (el) => el.textContent?.trim() === "Lớn nhất gần đây"
+    )!
+    expect(topBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(topBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
     expect(topCard.textContent).not.toContain("Top ủng hộ")
     expect(topCard.textContent).toContain("Ẩn danh")
     expect(topCard.textContent).toContain(formatVnd(5_000_000))

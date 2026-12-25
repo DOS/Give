@@ -760,17 +760,17 @@ export function ClosingImpactAssistant({
     >
       {/* Layer 1: Browser-Local Decree 13 PII Guard, BigInt Reconciliation & Readiness Scorer */}
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <h3 id={headingId} className="flex items-center gap-2 text-h3 text-fg">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <h3 id={headingId} className="flex min-w-0 items-center gap-2 text-h3 text-fg">
             <ShieldIcon width={20} height={20} className="shrink-0 text-primary" />
-            <span>Trợ lý đối soát NĐ 93 &amp; bảo vệ NĐ 13</span>
+            <span className="min-w-0 break-words">Trợ lý đối soát NĐ 93 &amp; bảo vệ NĐ 13</span>
           </h3>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={tierBadgeTone(localEval.tier)} data-impact-tier={localEval.tier}>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Badge tone={tierBadgeTone(localEval.tier)} wrap data-impact-tier={localEval.tier}>
               {tierLabelVi(localEval.tier)}
             </Badge>
             {!isOwner && (
-              <Badge tone="info" data-impact-editor-badge>
+              <Badge tone="info" wrap data-impact-editor-badge>
                 Đồng tổ chức
               </Badge>
             )}
@@ -805,27 +805,30 @@ export function ClosingImpactAssistant({
 
         {/* Owner-only exact BigInt ledger reconciliation strip OR #264 content_only notice */}
         {scope === "owner" && reconciliation ? (
-          <div className="space-y-3 rounded-md border border-border bg-surface p-4" data-impact-reconciliation-strip>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="flex items-center gap-2 text-sm font-semibold text-fg">
+          <div
+            className="min-w-0 space-y-3 rounded-md border border-border bg-surface p-4"
+            data-impact-reconciliation-strip
+          >
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+              <h4 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-fg">
                 <LedgerIcon width={18} height={18} className="shrink-0 text-primary" />
-                <span>Đối soát sổ cái công khai (số liệu chính xác BigInt)</span>
+                <span className="min-w-0 break-words">Đối soát sổ cái công khai (số liệu chính xác BigInt)</span>
               </h4>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
                 {reconciliation.isNonVndCampaign ? (
-                  <Badge tone="warning" data-impact-reconciliation-status="non_vnd">
+                  <Badge tone="warning" wrap data-impact-reconciliation-status="non_vnd">
                     Đơn vị {reconciliation.asset}
                   </Badge>
                 ) : !reconciliation.isReconciled ? (
-                  <Badge tone="danger" data-impact-reconciliation-status="mismatch">
+                  <Badge tone="danger" wrap data-impact-reconciliation-status="mismatch">
                     Cần kiểm tra đối soát
                   </Badge>
                 ) : reconciliation.hasUnexplainedOut ? (
-                  <Badge tone="warning" data-impact-reconciliation-status="unexplained">
+                  <Badge tone="warning" wrap data-impact-reconciliation-status="unexplained">
                     Còn {reconciliation.unexplainedOutCount} khoản chưa giải trình
                   </Badge>
                 ) : (
-                  <Badge tone="brand" data-impact-reconciliation-status="reconciled">
+                  <Badge tone="brand" wrap data-impact-reconciliation-status="reconciled">
                     Sổ cái khớp từng đồng
                   </Badge>
                 )}
@@ -1129,9 +1132,9 @@ export function ClosingImpactAssistant({
         {response && (
           <div className="space-y-5 border-t border-border pt-4" data-impact-ai-results>
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                 <h4 className="text-base font-semibold text-fg">Nhận xét &amp; gợi ý biên tập báo cáo tổng kết</h4>
-                <Badge tone="neutral" data-impact-ai-provider>
+                <Badge tone="neutral" wrap data-impact-ai-provider>
                   {PROVIDER_LABELS_VI[response.coach.provider]}
                 </Badge>
               </div>

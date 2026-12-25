@@ -503,10 +503,15 @@ describe("CampaignCard", () => {
     const badge = article.querySelector("[data-realtime-reconcile-badge]")
     expect(badge).not.toBeNull()
     expect(badge?.textContent).toBe("Đối soát tự động <60 giây")
+    expect(badge?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
     // Strictly non-interactive on cards: zero <button> or <InfoTip> inside clickable card
     expect(article.querySelector("button")).toBeNull()
     expect(article.querySelector('[role="tooltip"]')).toBeNull()
-    expect(html).not.toMatch(/\b(?:p|px|py|pt|pr|pb|pl|gap)-\d+\.5\b/)
+    // Forbids half-step spacing on card layout (allowing Badge `wrap`'s official `py-0.5` only)
+    expect(html).not.toMatch(/\b(?:p|px|pt|pr|pb|pl|gap)-\d+\.5\b/)
+    expect(html).not.toMatch(/\bpy-[1-9]\d*\.5\b/)
 
     // Suppressed on pre-launch approved and non-public statuses
     for (const status of ["approved", "draft", "in_review", "changes_requested", "suspended", "cancelled"] as const) {
@@ -560,7 +565,8 @@ describe("CampaignCard", () => {
     expect(article.querySelector("button")).toBeNull()
     expect(article.querySelector('[role="tooltip"]')).toBeNull()
     expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
-    expect(html).not.toMatch(/\b(?:p|px|py|pt|pr|pb|pl|gap)-\d+\.5\b/)
+    expect(html).not.toMatch(/\b(?:p|px|pt|pr|pb|pl|gap)-\d+\.5\b/)
+    expect(html).not.toMatch(/\bpy-[1-9]\d*\.5\b/)
 
     // When Sponsor Match is absent, Impact Report takes the single secondary badge slot over Realtime (max 2)
     const impactAndRealtimeArticle = parseArticle(
@@ -640,5 +646,39 @@ describe("CampaignCard", () => {
     )
     expect(liveFutureHtml).toContain("data-sponsor-match-badge")
     expect(liveFutureHtml).toContain("Đối ứng 1:1")
+  })
+
+  it("wraps secondary multi-word badges inside a min-w-0 badge row on narrow mobile cards (DOS/Give#1336)", () => {
+    const impactArticle = parseArticle(
+      renderToStaticMarkup(
+        createElement(CampaignCard, {
+          campaign: campaign(null, { status: "live" }),
+          hasImpactReport: true,
+        })
+      )
+    )
+    const badgeRow = impactArticle.querySelector("[data-card-badges]")!
+    expect(badgeRow.className.split(/\s+/)).toEqual(expect.arrayContaining(["flex", "min-w-0", "flex-wrap"]))
+    const impactBadge = Array.from(badgeRow.querySelectorAll("span")).find(
+      (el) => el.textContent?.trim() === "Có báo cáo tổng kết"
+    )!
+    expect(impactBadge).toBeDefined()
+    expect(impactBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(impactBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+
+    const sponsorArticle = parseArticle(
+      renderToStaticMarkup(
+        createElement(CampaignCard, {
+          campaign: campaign(null, { status: "live", ends_at: "2999-01-01T00:00:00Z" }),
+          sponsorMatch: { ratioLabel: "1:1", maxCapVnd: 50_000_000, sponsorCount: 1, isActive: true },
+        })
+      )
+    )
+    const sponsorBadge = sponsorArticle.querySelector("[data-sponsor-match-badge]")!
+    expect(sponsorBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
   })
 })
