@@ -1,5 +1,7 @@
 import { ContactText } from "@/components/ContactText"
 import { ActionForm, SubmitButton } from "@/components/forms"
+import { PublicPiiGuardedInput } from "@/components/PublicPiiGuardedInput"
+import { PublicPiiGuardedTextarea } from "@/components/PublicPiiGuardedTextarea"
 import { buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { ChevronDownIcon } from "@/components/ui/icons"
@@ -175,6 +177,9 @@ export function UnmatchedTransactionCard({
   )
 }
 
+const INTERNAL_RECONCILIATION_PII_WARNING =
+  "Nội dung này chỉ lưu nội bộ cho quản trị viên và người tổ chức, không hiển thị công khai. Để bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP, hãy hạn chế ghi SĐT, số tài khoản, CCCD/CMND hoặc email không cần thiết (vẫn giữ nguyên mã giao dịch gốc hoặc số tham chiếu cần cho đối soát). Bạn vẫn có thể gửi nếu thông tin đó thật sự cần thiết."
+
 /**
  * Finance/admin only: explains the transaction as money that is not a
  * donation (DOS/Give#49). The public statement shows the kind; the reason
@@ -188,7 +193,7 @@ function ExplainInboundForm({
   action: (state: ActionResult, form: FormData) => Promise<ActionResult>
 }) {
   return (
-    <details className="group border-t border-border pt-3">
+    <details className="group border-t border-border pt-3 print:hidden">
       <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 font-medium text-fg hover:text-primary [&::-webkit-details-marker]:hidden">
         Không phải tiền ủng hộ? Giải trình khoản này
         <ChevronDownIcon width={20} height={20} className="group-open:rotate-180" />
@@ -221,8 +226,10 @@ function ExplainInboundForm({
           <label htmlFor={`reason-${tx.id}`} className="label">
             Lý do (không công khai)
           </label>
-          <textarea
+          <PublicPiiGuardedTextarea
             id={`reason-${tx.id}`}
+            warningId={`reason-${tx.id}-pii-warning`}
+            warningMessage={INTERNAL_RECONCILIATION_PII_WARNING}
             name="reason"
             className="field"
             rows={2}
@@ -235,8 +242,10 @@ function ExplainInboundForm({
           <label htmlFor={`evidence-${tx.id}`} className="label">
             Bằng chứng đã kiểm tra (không công khai)
           </label>
-          <input
+          <PublicPiiGuardedInput
             id={`evidence-${tx.id}`}
+            warningId={`evidence-${tx.id}-pii-warning`}
+            warningMessage={INTERNAL_RECONCILIATION_PII_WARNING}
             name="evidence"
             className="field"
             maxLength={MAX_EXPLANATION_LENGTH}
@@ -269,7 +278,7 @@ function ReturnedTransferForm({
   action: (state: ActionResult, form: FormData) => Promise<ActionResult>
 }) {
   return (
-    <details className="group border-t border-border pt-3">
+    <details className="group border-t border-border pt-3 print:hidden">
       <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 font-medium text-fg hover:text-primary [&::-webkit-details-marker]:hidden">
         Tiền chuyển đi bị ngân hàng trả lại? Ghi nhận khoản này
         <ChevronDownIcon width={20} height={20} className="group-open:rotate-180" />
@@ -314,8 +323,10 @@ function ReturnedTransferForm({
             <label htmlFor={`return-reason-${tx.id}`} className="label">
               Lý do (không công khai)
             </label>
-            <textarea
+            <PublicPiiGuardedTextarea
               id={`return-reason-${tx.id}`}
+              warningId={`return-reason-${tx.id}-pii-warning`}
+              warningMessage={INTERNAL_RECONCILIATION_PII_WARNING}
               name="reason"
               className="field"
               rows={2}
@@ -328,8 +339,10 @@ function ReturnedTransferForm({
             <label htmlFor={`return-evidence-${tx.id}`} className="label">
               Bằng chứng đã kiểm tra (không công khai)
             </label>
-            <input
+            <PublicPiiGuardedInput
               id={`return-evidence-${tx.id}`}
+              warningId={`return-evidence-${tx.id}-pii-warning`}
+              warningMessage={INTERNAL_RECONCILIATION_PII_WARNING}
               name="evidence"
               className="field"
               maxLength={MAX_EXPLANATION_LENGTH}

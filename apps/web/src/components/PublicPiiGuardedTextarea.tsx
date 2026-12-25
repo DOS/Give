@@ -18,6 +18,12 @@ export interface PublicPiiGuardedTextareaProps extends TextareaHTMLAttributes<HT
   warningId: string
   /** Plain-Vietnamese description of the public surface (e.g. `"lời chúc công khai"`, `"bình luận công khai"`). */
   surfaceLabel?: string
+  /**
+   * Optional custom plain-Vietnamese Decree 13 warning body for non-public /
+   * moderation / internal audit fields where the default public-display copy
+   * would contradict the field's visibility.
+   */
+  warningMessage?: string
   /** Optional ref forwarded to the underlying `<textarea>` element. */
   ref?: Ref<HTMLTextAreaElement>
 }
@@ -54,6 +60,7 @@ export function mergeAriaDescribedBy(existing: string | undefined, extraId: stri
 export function PublicPiiGuardedTextarea({
   warningId,
   surfaceLabel = "nội dung công khai",
+  warningMessage,
   value,
   defaultValue,
   onChange,
@@ -150,7 +157,7 @@ export function PublicPiiGuardedTextarea({
         onChange={handleChange}
         aria-describedby={describedBy}
       />
-      <div role="status" aria-live="polite">
+      <div role="status" aria-live="polite" className="print:hidden">
         {hasPii && (
           <Callout
             id={warningId}
@@ -160,9 +167,8 @@ export function PublicPiiGuardedTextarea({
             className="mt-2 text-sm"
           >
             <p className="max-w-[68ch]">
-              Nội dung này sẽ hiển thị ở {surfaceLabel}. Để bảo vệ quyền riêng tư theo Nghị định 13/2023/NĐ-CP, hãy xóa
-              SĐT, số tài khoản, CCCD/CMND hoặc email cá nhân trước khi gửi. Bạn vẫn có thể gửi nếu chắc chắn muốn công
-              khai.
+              {warningMessage ??
+                `Nội dung này sẽ hiển thị ở ${surfaceLabel}. Để bảo vệ quyền riêng tư theo Nghị định 13/2023/NĐ-CP, hãy xóa SĐT, số tài khoản, CCCD/CMND hoặc email cá nhân trước khi gửi. Bạn vẫn có thể gửi nếu chắc chắn muốn công khai.`}
             </p>
           </Callout>
         )}

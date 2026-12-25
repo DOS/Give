@@ -342,4 +342,163 @@ describe("PilotInquiryForm", () => {
     expect(notesTextarea.getAttribute("aria-invalid")).toBe("false")
     expect(form.querySelectorAll('[data-slot="field-error"]')).toHaveLength(0)
   })
+
+  it("emits non-blocking browser-local Decree 13 PII warnings on notes only while excluding corporate contact fields (Give v98B, DOS/Give#1335)", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+    const mockAction = vi.fn<PartnerInquiryAction>(async () => ({
+      ok: true,
+      message: PARTNER_INQUIRY_SUCCESS_MESSAGE,
+      submittedAt: 1_700_000_009_000,
+    }))
+
+    try {
+      act(() => {
+        root.render(createElement(PilotInquiryForm, { track: "sponsor", id: "pii-guard-test", action: mockAction }))
+      })
+
+      const form = container.querySelector<HTMLFormElement>("form")!
+      const contactInput = form.querySelector<HTMLInputElement>('input[name="contactName"]')!
+      const orgInput = form.querySelector<HTMLInputElement>('input[name="organization"]')!
+      const emailInput = form.querySelector<HTMLInputElement>('input[name="email"]')!
+      const phoneInput = form.querySelector<HTMLInputElement>('input[name="phone"]')!
+      const scaleSelect = form.querySelector<HTMLSelectElement>('select[name="scale"]')!
+      const notesTextarea = form.querySelector<HTMLTextAreaElement>('textarea[name="notes"]')!
+      const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]')!
+      const statusRegion = form.querySelector<HTMLElement>("[data-pilot-notes-pii-status]")!
+
+      // Live status region is always mounted, polite, and hidden in print
+      expect(statusRegion).not.toBeNull()
+      expect(statusRegion.getAttribute("role")).toBe("status")
+      expect(statusRegion.getAttribute("aria-live")).toBe("polite")
+      expect(statusRegion.className).toContain("print:hidden")
+      expect(form.querySelector("#pii-guard-test-notes-pii-warning")).toBeNull()
+      expect(notesTextarea.getAttribute("aria-describedby")).toBe("pii-guard-test-notes-hint")
+
+      // Filling structured corporate contact fields (name, org, email, phone) triggers ZERO PII warnings
+      act(() => {
+        setInputValue(contactInput, "Nguyễn Minh Anh")
+        setInputValue(orgInput, "Công ty Cổ phần Xanh Việt")
+        setInputValue(emailInput, "anh.nguyen@xanhviet.vn")
+        setInputValue(phoneInput, "0912 345 678")
+        setInputValue(scaleSelect, "200m_500m")
+      })
+      expect(form.querySelector('[data-public-pii-warning="true"]')).toBeNull()
+
+      // Clean inquiry notes (including VND figures and dates) trigger zero warnings
+      act(() => {
+        setInputValue(
+          notesTextarea,
+          "Doanh nghiệp dự kiến tài trợ đối ứng 250.000.000 ₫ cho học bổng vùng cao ngày 15/01/2027."
+        )
+      })
+      expect(form.querySelector("#pii-guard-test-notes-pii-warning")).toBeNull()
+      expect(notesTextarea.getAttribute("aria-describedby")).toBe("pii-guard-test-notes-hint")
+
+      // Phone, CCCD, bank account, email in notes trigger polite advisory without setting aria-invalid or echoing raw PII
+      const cases: Array<{ sample: string; rawToken: string; expectedLabel: string }> = [
+        {
+          sample: "Nhờ gọi thêm cho anh Hùng số 0912345678 để trao đổi học bổng.",
+          rawToken: "0912345678",
+          expectedLabel: "Số điện thoại",
+        },
+        {
+          sample: "Danh sách đại diện có CCCD 001203045678 phụ trách dự án.",
+          rawToken: "001203045678",
+          expectedLabel: "Số CCCD / CMND",
+        },
+        {
+          sample: "Dự kiến giải ngân từ STK 19034567890123 sang quỹ đối ứng.",
+          rawToken: "19034567890123",
+          expectedLabel: "Số tài khoản ngân hàng",
+        },
+        {
+          sample: "CC thêm email partner.csr@example.vn khi gửi tài liệu thí điểm.",
+          rawToken: "partner.csr@example.vn",
+          expectedLabel: "Địa chỉ email",
+        },
+      ]
+
+      for (const tc of cases) {
+        act(() => {
+          setInputValue(notesTextarea, tc.sample)
+        })
+
+        const warning = form.querySelector<HTMLElement>("#pii-guard-test-notes-pii-warning")!
+        expect(warning).not.toBeNull()
+        expect(warning.getAttribute("data-public-pii-warning")).toBe("true")
+        expect(warning.textContent).toContain(tc.expectedLabel)
+        expect(warning.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+        expect(warning.textContent).not.toContain(tc.rawToken)
+        expect(notesTextarea.getAttribute("aria-invalid")).toBe("false")
+        expect(notesTextarea.getAttribute("aria-describedby")).toBe(
+          "pii-guard-test-notes-hint pii-guard-test-notes-pii-warning"
+        )
+        expect(submitBtn.disabled).toBe(false)
+      }
+
+      // Merging aria-describedby with a validation error keeps hint, warning, and error IDs intact
+      act(() => {
+        setInputValue(notesTextarea, "a@b.co")
+      })
+      act(() => {
+        notesTextarea.dispatchEvent(new FocusEvent("focusout", { bubbles: true }))
+      })
+      expect(notesTextarea.getAttribute("aria-invalid")).toBe("true")
+      expect(notesTextarea.getAttribute("aria-describedby")).toBe(
+        "pii-guard-test-notes-hint pii-guard-test-notes-pii-warning pii-guard-test-notes-error"
+      )
+
+      // Fixing length clears aria-invalid while keeping the non-blocking PII warning
+      act(() => {
+        setInputValue(notesTextarea, "Trao đổi thêm qua email partner.csr@example.vn cho kế hoạch quý 2.")
+      })
+      expect(notesTextarea.getAttribute("aria-invalid")).toBe("false")
+      expect(notesTextarea.getAttribute("aria-describedby")).toBe(
+        "pii-guard-test-notes-hint pii-guard-test-notes-pii-warning"
+      )
+
+      // Submitting with an active PII advisory succeeds non-blockingly and resets the warning cleanly
+      await act(async () => {
+        form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn }))
+      })
+
+      expect(mockAction).toHaveBeenCalledTimes(1)
+      expect(mockAction.mock.calls[0]?.[1].get("notes")).toBe(
+        "Trao đổi thêm qua email partner.csr@example.vn cho kế hoạch quý 2."
+      )
+      expect(notesTextarea.value).toBe("")
+      expect(form.querySelector("#pii-guard-test-notes-pii-warning")).toBeNull()
+      expect(notesTextarea.getAttribute("aria-describedby")).toBe("pii-guard-test-notes-hint")
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
+  it("applies the same browser-local PII guard on organizer track notes while excluding organizer contact fields (Give v98B, DOS/Give#1335)", () => {
+    act(() => {
+      root.render(createElement(PilotInquiryForm, { track: "organizer", id: "organizer-pii-test" }))
+    })
+
+    const form = container.querySelector<HTMLFormElement>("form")!
+    const emailInput = form.querySelector<HTMLInputElement>('input[name="email"]')!
+    const phoneInput = form.querySelector<HTMLInputElement>('input[name="phone"]')!
+    const notesTextarea = form.querySelector<HTMLTextAreaElement>('textarea[name="notes"]')!
+
+    act(() => {
+      setInputValue(emailInput, "organizer@quynhipcau.vn")
+      setInputValue(phoneInput, "0988 123 456")
+    })
+    expect(form.querySelector('[data-public-pii-warning="true"]')).toBeNull()
+
+    act(() => {
+      setInputValue(notesTextarea, "Nhóm dự kiến xây điểm trường, liên hệ 0988123456.")
+    })
+    const warning = form.querySelector<HTMLElement>("#organizer-pii-test-notes-pii-warning")!
+    expect(warning).not.toBeNull()
+    expect(warning.textContent).toContain("Số điện thoại")
+    expect(warning.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+    expect(warning.textContent).not.toContain("0988123456")
+    expect(notesTextarea.getAttribute("aria-invalid")).toBe("false")
+  })
 })
