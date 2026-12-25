@@ -3,7 +3,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { DECREE_93_FAQS } from "@/lib/decree-93-checklist"
+import { DECREE_93_CRITERIA, DECREE_93_FAQS } from "@/lib/decree-93-checklist"
 import { DECREE_93_A4_PRINT_CSS } from "@/lib/decree-93-report"
 
 import Decree93ChecklistPage, { metadata } from "./page"
@@ -28,6 +28,29 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
       locale: "vi_VN",
       url: "/nghi-dinh-93",
     })
+  })
+
+  it("lets every legal citation badge wrap so none is cut off on phones (DOS/Give#1293)", () => {
+    const { doc } = renderDecree93Page()
+    const badgesWith = (text: string) =>
+      [...doc.querySelectorAll("span.font-semibold.rounded")].filter((el) => el.textContent === text)
+
+    // Each citation shows in its checklist row and again in the action plan while unchecked.
+    for (const { articleRef } of DECREE_93_CRITERIA) {
+      expect(badgesWith(articleRef).length).toBeGreaterThanOrEqual(2)
+    }
+
+    const badges = [
+      ...DECREE_93_CRITERIA.flatMap(({ articleRef }) => badgesWith(articleRef)),
+      ...badgesWith("Nghị định 93/2021/NĐ-CP · 100% trên trình duyệt"),
+      ...doc.querySelectorAll("#huong-dan-thuc-hanh li span.font-semibold.rounded"),
+    ]
+    expect(doc.querySelectorAll("#huong-dan-thuc-hanh li span.font-semibold.rounded")).toHaveLength(3)
+    for (const badge of badges) {
+      expect(badge.classList.contains("whitespace-normal")).toBe(true)
+      expect(badge.classList.contains("max-w-full")).toBe(true)
+      expect(badge.classList.contains("whitespace-nowrap")).toBe(false)
+    }
   })
 
   it("renders editorial hero, interactive checklist workspace, FAQ accordion + JSON-LD, and canonical Vietnamese links", () => {
