@@ -423,4 +423,52 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("Nghị định 93/2021/NĐ-CP")
     expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("tóm tắt tri ân")
   })
+
+  it("emits static route-scoped A4 portrait print CSS with repeating table thead/tfoot, hides CTAs/preset controls/inquiry form, and preserves 0% fee comparison & roadmap facts (Give v98D, DOS/Give#1337)", () => {
+    const { html, doc } = renderOrganizersPage()
+
+    const root = doc.querySelector("[data-organizers-page-root]")
+    expect(root).not.toBeNull()
+    const styleEl = root?.querySelector("style[data-organizers-page-print-css]")
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ""
+
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-organizers-page-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111827 !important;")
+    expect(css).toContain("color-scheme: light;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain("display: table-header-group;")
+    expect(css).toContain("display: table-footer-group;")
+    expect(css).toContain("overflow: visible !important;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("[data-organizers-page-root] [data-organizer-fee-comparison]")
+    expect(css).toContain('[data-organizers-page-root] [data-slot="accordion"]')
+    expect(css).toContain("grid-row: auto !important;")
+    expect(css).toContain('[data-organizers-page-root] [data-organizer-fee-comparison] [role="group"]')
+
+    // Interactive hero CTAs, pillar links, roadmap step links, toolkit links, and inquiry form carry print:hidden
+    expect(doc.querySelector("[data-organizers-hero-actions]")?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector("[data-organizers-pillar-links]")?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector("section#dang-ky")?.getAttribute("class")).toContain("print:hidden")
+    for (const stepLink of Array.from(doc.querySelectorAll("#lo-trinh ol > li a.link"))) {
+      expect(stepLink.getAttribute("class")).toContain("print:hidden")
+    }
+    for (const toolkitLink of Array.from(doc.querySelectorAll("#bo-cong-cu ul > li a.link"))) {
+      expect(toolkitLink.getAttribute("class")).toContain("print:hidden")
+    }
+
+    // Core commitments, 4-step roadmap, 0% fee comparison table, toolkit, and FAQs remain printable
+    expect(doc.querySelector("section#cam-ket")?.getAttribute("class") ?? "").not.toContain("print:hidden")
+    expect(doc.querySelector("section#lo-trinh")?.getAttribute("class") ?? "").not.toContain("print:hidden")
+    expect(doc.querySelector("[data-organizer-fee-comparison] table")).not.toBeNull()
+    expect(doc.querySelector("section#bo-cong-cu")?.getAttribute("class") ?? "").not.toContain("print:hidden")
+    expect(doc.querySelector("section#hoi-dap-to-chuc")?.getAttribute("class") ?? "").not.toContain("print:hidden")
+    expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
+  })
 })

@@ -47,6 +47,81 @@ import { MilestoneExecutionTracker } from "./MilestoneExecutionTracker"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
 
+/**
+ * Route-scoped A4 portrait print stylesheet for `/chien-dich/[slug]/cap-nhat`
+ * (DOS/Give#1337). Kept strictly static and route-local so `globals.css` stays
+ * untouched while forcing dark-on-white ink, repeating table headers/footers,
+ * clean update/milestone card pagination, unsticky full-width milestone roadmap,
+ * and hidden breadcrumbs/nav/filter/share/pagination/permalink chrome.
+ */
+const CAMPAIGN_UPDATES_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  [data-campaign-updates-hub] {",
+  "    background: #ffffff !important;",
+  "    color: #111827 !important;",
+  "    color-scheme: light;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "    padding-top: 8px !important;",
+  "    padding-bottom: 12px !important;",
+  "  }",
+  "  [data-campaign-updates-hub] nav,",
+  "  [data-campaign-updates-hub] [data-hub-nav-actions],",
+  "  [data-campaign-updates-hub] [data-updates-hub-share],",
+  "  [data-campaign-updates-hub] [data-updates-pagination],",
+  "  [data-campaign-updates-hub] [data-mobile-milestone-roadmap],",
+  "  [data-campaign-updates-hub] [data-update-item] button,",
+  "  [data-campaign-updates-hub] [data-update-locked-teaser] a,",
+  "  [data-campaign-updates-hub] [data-updates-empty] a,",
+  "  [data-campaign-updates-hub] [data-updates-out-of-range] a,",
+  "  [data-campaign-updates-hub] [data-updates-filtered-empty] a,",
+  "  [data-campaign-updates-hub] [data-milestone-disbursement] a {",
+  "    display: none !important;",
+  "  }",
+  "  [data-campaign-updates-hub] [data-updates-hub-layout] {",
+  "    display: block !important;",
+  "  }",
+  "  [data-campaign-updates-hub] aside {",
+  "    position: static !important;",
+  "    margin-top: 16px !important;",
+  "  }",
+  "  [data-campaign-updates-hub] [data-desktop-milestone-roadmap] {",
+  "    display: block !important;",
+  "  }",
+  "  [data-campaign-updates-hub] [data-updates-timeline] ol,",
+  "  [data-campaign-updates-hub] [data-milestone-roadmap],",
+  "  [data-campaign-updates-hub] [data-milestone-roadmap] ol {",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-campaign-updates-hub] thead {",
+  "    display: table-header-group;",
+  "  }",
+  "  [data-campaign-updates-hub] tfoot {",
+  "    display: table-footer-group;",
+  "  }",
+  "  [data-campaign-updates-hub] .overflow-x-auto,",
+  '  [data-campaign-updates-hub] [data-slot="table-container"] {',
+  "    overflow: visible !important;",
+  "  }",
+  "  [data-campaign-updates-hub] h1,",
+  "  [data-campaign-updates-hub] h2,",
+  "  [data-campaign-updates-hub] h3 {",
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  "  [data-campaign-updates-hub] [data-prelaunch-banner],",
+  "  [data-campaign-updates-hub] [data-money-summary-strip],",
+  "  [data-campaign-updates-hub] [data-update-item],",
+  "  [data-campaign-updates-hub] [data-milestone-item],",
+  "  [data-campaign-updates-hub] tr {",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "}",
+].join("\n")
+
 const MOBILE_MILESTONE_BADGE: Record<MilestoneExecutionState, { label: string; tone: BadgeTone } | null> = {
   disbursed: { label: "Đã giải ngân", tone: "brand" },
   reached: { label: "Đã đạt mốc", tone: "brand" },
@@ -200,11 +275,12 @@ export default async function CampaignUpdatesHubPage({
 
   return (
     <div className="container-page pt-4 pb-16 sm:pt-8 lg:pb-24" data-campaign-updates-hub>
+      <style data-campaign-updates-print-css="">{CAMPAIGN_UPDATES_A4_PRINT_CSS}</style>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(collectionJsonLd) }} />
 
       {/* Breadcrumbs */}
-      <nav aria-label="Đường dẫn" className="text-sm text-muted">
+      <nav aria-label="Đường dẫn" className="text-sm text-muted print:hidden">
         <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 sm:gap-2">
           <li>
             <Link href="/chien-dich" className="hover:text-fg hover:underline">
@@ -252,13 +328,13 @@ export default async function CampaignUpdatesHubPage({
             <TypeBadge type={model.type} size="md" />
             {model.isPrelaunch ? <Badge tone="info">Sắp ra mắt</Badge> : <StatusBadge status={model.status} />}
             {counts.latestPublishedAtText && (
-              <span className="hidden text-sm text-muted sm:inline">
+              <span className="hidden text-sm text-muted sm:inline print:inline">
                 Cập nhật gần nhất: {counts.latestPublishedAtText}
               </span>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2" data-hub-nav-actions>
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 print:hidden" data-hub-nav-actions>
             <Link href={links.campaignPath} className={buttonClass({ variant: "secondary", size: "sm" })}>
               ← Trang chiến dịch
             </Link>
@@ -278,12 +354,12 @@ export default async function CampaignUpdatesHubPage({
         </div>
 
         <div>
-          <p className="hidden text-sm font-medium text-muted sm:block">
+          <p className="hidden text-sm font-medium text-muted sm:block print:block">
             Hành trình, lộ trình mốc &amp; nhật ký cập nhật
           </p>
           <h1 className="text-h1-phone tracking-tight break-words sm:mt-1 sm:text-h1">{model.title}</h1>
           {model.summary && (
-            <p className="mt-1.5 line-clamp-2 max-w-[68ch] text-sm text-fg sm:mt-2 sm:line-clamp-none sm:text-base">
+            <p className="mt-1.5 line-clamp-2 max-w-[68ch] text-sm text-fg sm:mt-2 sm:line-clamp-none sm:text-base print:line-clamp-none">
               {model.summary}
             </p>
           )}
@@ -330,7 +406,7 @@ export default async function CampaignUpdatesHubPage({
           </div>
         )}
 
-        <div data-updates-hub-share className="pt-1">
+        <div data-updates-hub-share className="pt-1 print:hidden">
           <ShareButtons
             path={links.updatesPath}
             title={`Hành trình & Cập nhật: ${model.title}`}
@@ -427,7 +503,10 @@ export default async function CampaignUpdatesHubPage({
       ) : null}
 
       {/* Main Content: Updates Timeline + Milestone Roadmap */}
-      <div className="mt-5 grid gap-6 sm:mt-8 lg:grid-cols-12 lg:items-start lg:gap-8">
+      <div
+        data-updates-hub-layout=""
+        className="mt-5 grid gap-6 sm:mt-8 lg:grid-cols-12 lg:items-start lg:gap-8 print:block print:space-y-6"
+      >
         <div className="min-w-0 lg:col-span-7">
           <CampaignUpdatesTimeline
             slug={model.slug}
@@ -443,7 +522,7 @@ export default async function CampaignUpdatesHubPage({
           />
         </div>
 
-        <aside className="min-w-0 lg:sticky lg:top-24 lg:col-span-5">
+        <aside className="min-w-0 lg:sticky lg:top-24 lg:col-span-5 print:static">
           {model.milestones.length > 0 ? (
             <>
               <MobileMilestoneRoadmap
@@ -451,7 +530,9 @@ export default async function CampaignUpdatesHubPage({
                 summary={model.roadmapSummary}
                 money={model.money}
               />
-              <div className="hidden lg:block">{desktopTracker}</div>
+              <div data-desktop-milestone-roadmap="" className="hidden lg:block print:block">
+                {desktopTracker}
+              </div>
             </>
           ) : (
             desktopTracker
@@ -484,7 +565,7 @@ function MobileMilestoneRoadmap({
         : null
 
   return (
-    <details data-mobile-milestone-roadmap className="group/mobile-roadmap card lg:hidden">
+    <details data-mobile-milestone-roadmap className="group/mobile-roadmap card lg:hidden print:hidden">
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 p-4 [&::-webkit-details-marker]:hidden">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <FlagIcon width={18} height={18} className="shrink-0 text-primary" />
