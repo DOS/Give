@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -252,5 +255,11 @@ describe("PublicProfileForm v88E live card preview, InfoTip & Decree 13 bio PII 
     })
 
     expect(writeText).toHaveBeenLastCalledWith(`${window.location.origin}/u/quy-ban-may`)
+  })
+
+  it("imports Decree 13 PII detection directly from @/lib/pii-guard without route-layer indirection (DOS/Give#1271)", () => {
+    const src = readFileSync(resolve(__dirname, "./PublicProfileForm.tsx"), "utf8")
+    expect(src).toContain('from "@/lib/pii-guard"')
+    expect(src).not.toContain("DisbursementExplainAssist")
   })
 })

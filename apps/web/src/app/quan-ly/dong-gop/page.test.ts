@@ -1129,4 +1129,105 @@ describe("MyContributionsPage v91D — 1-tap CopyButton, CurrentMonth receipt li
       else process.env.NEXT_PUBLIC_SITE_URL = prevSiteUrl
     }
   })
+
+  it("trims and URL-encodes reference codes on receipt and /quan-ly/ung-ho links while skipping blank codes (DOS/Give#1271)", async () => {
+    const PLEDGE_SPECIAL = "11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    const PLEDGE_BLANK = "22222222-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    const CAMP_SURVEY = "33333333-cccc-4ccc-8ccc-cccccccccccc"
+
+    state.handler = (call) => {
+      if (call.target === "donation_plans") return { data: [] }
+      if (call.target === "contributions") {
+        return {
+          data: [
+            donation({
+              id: "d-special",
+              reference_code: "  GV/92 #1  ",
+              status: "received",
+              received_amount: 150_000,
+              plan_id: null,
+              plan_period: null,
+            }),
+            donation({
+              id: "d-blank-link",
+              reference_code: "   ",
+              status: "received",
+              received_amount: 100_000,
+              plan_id: null,
+              plan_period: null,
+            }),
+            donation({
+              id: PLEDGE_SPECIAL,
+              kind: "pledge",
+              campaign_id: CAMP_SURVEY,
+              reference_code: "  GV/PL #2  ",
+              status: "paid",
+              intended_amount: 400_000,
+              received_amount: 400_000,
+              fulfillment_status: "pending",
+              plan_id: null,
+              plan_period: null,
+              campaign: { slug: "den-go", title: "Đèn gỗ thủ công", status: "succeeded" },
+            }),
+            donation({
+              id: PLEDGE_BLANK,
+              kind: "pledge",
+              campaign_id: CAMP_SURVEY,
+              reference_code: "   ",
+              status: "paid",
+              intended_amount: 300_000,
+              received_amount: 300_000,
+              fulfillment_status: "pending",
+              plan_id: null,
+              plan_period: null,
+              campaign: { slug: "den-go", title: "Đèn gỗ thủ công", status: "succeeded" },
+            }),
+          ],
+        }
+      }
+      if (call.target === "campaign_surveys") {
+        return {
+          data: [
+            {
+              id: "survey-v92a",
+              campaign_id: CAMP_SURVEY,
+              title: "Khảo sát giao quà",
+              intro: null,
+              questions: [{ id: "color", label: "Màu", type: "text", required: true }],
+              published_at: "2026-11-12T00:00:00Z",
+              closed_at: null,
+              created_at: "2026-11-11T00:00:00Z",
+              updated_at: "2026-11-12T00:00:00Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "pledge_survey_responses") return { data: [] }
+      return undefined
+    }
+    state.service = (call) => {
+      if (call.target === "rpc:pledge_balances") return { data: [] }
+      return undefined
+    }
+
+    const { doc } = await render()
+    const items = [...doc.querySelectorAll("ul.card > li[data-contribution-item]")]
+    expect(items).toHaveLength(4)
+
+    // 1. Trimmed + encoded donation receipt link
+    expect(items[0].querySelector('a[href="/donations/GV%2F92%20%231"]')?.textContent).toBe("Xem biên nhận")
+
+    // 2. Blank donation code omits receipt link completely
+    expect(items[1].querySelector('a[href^="/donations/"]')).toBeNull()
+
+    // 3. Trimmed + encoded pledge survey & pledge detail links (both banner and row)
+    const surveyLinks = [...doc.querySelectorAll('a[href="/quan-ly/ung-ho/GV%2FPL%20%232#khao-sat"]')]
+    expect(surveyLinks).toHaveLength(2)
+    expect(items[2].querySelector('a[href="/quan-ly/ung-ho/GV%2FPL%20%232"]')?.textContent).toBe("Xem cam kết")
+
+    // 4. Blank pledge code omits both survey & pledge detail links in row and banner
+    expect(items[3].querySelector('a[href^="/quan-ly/ung-ho/"]')).toBeNull()
+    expect(doc.querySelector('a[href^="/quan-ly/ung-ho/%20"]')).toBeNull()
+    expect(doc.querySelector('a[href="/quan-ly/ung-ho/#khao-sat"]')).toBeNull()
+  })
 })

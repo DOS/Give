@@ -26,7 +26,7 @@ const RAW_PALETTE_CLASS =
 let container: HTMLDivElement
 let root: Root
 
-function mountUpdateFormFixture({
+async function mountUpdateFormFixture({
   prefix = "update",
   campaignType,
   showTemplates = true,
@@ -58,7 +58,7 @@ function mountUpdateFormFixture({
   container.append(form)
 
   root = createRoot(assistHost)
-  act(() => {
+  await act(async () => {
     root.render(
       createElement(UpdateQuickAssist, {
         prefix,
@@ -68,6 +68,7 @@ function mountUpdateFormFixture({
         initialBody,
       })
     )
+    await Promise.resolve()
   })
 
   return { form, title, body, assistHost }
@@ -131,8 +132,8 @@ describe("detectUpdatePii & UPDATE_STARTER_TEMPLATES (DOS/Give#1248)", () => {
 })
 
 describe("UpdateQuickAssist DOM interactions, ARIA & design invariants (DOS/Give#1248)", () => {
-  it("renders 4 give starter chips by default with role='group', type='button', min-h-11, and InfoTip", () => {
-    const { assistHost } = mountUpdateFormFixture()
+  it("renders 4 give starter chips by default with role='group', type='button', min-h-11, and InfoTip", async () => {
+    const { assistHost } = await mountUpdateFormFixture()
     const group = assistHost.querySelector('[role="group"][aria-label="Mẫu cập nhật gợi ý"]')
     expect(group).not.toBeNull()
 
@@ -152,8 +153,8 @@ describe("UpdateQuickAssist DOM interactions, ARIA & design invariants (DOS/Give
     expect(assistHost.querySelector('[data-update-pii-warning="true"]')).toBeNull()
   })
 
-  it("renders 4 back starter chips when campaignType='back'", () => {
-    const { assistHost } = mountUpdateFormFixture({ campaignType: "back" })
+  it("renders 4 back starter chips when campaignType='back'", async () => {
+    const { assistHost } = await mountUpdateFormFixture({ campaignType: "back" })
     const chips = Array.from(assistHost.querySelectorAll<HTMLButtonElement>("[data-update-starter-chip]"))
     expect(chips).toHaveLength(4)
     expect(chips.map((c) => c.textContent?.trim())).toEqual([
@@ -164,8 +165,8 @@ describe("UpdateQuickAssist DOM interactions, ARIA & design invariants (DOS/Give
     ])
   })
 
-  it("fills title and body in 1 tap when empty and switches cleanly between starter templates", () => {
-    const { title, body, assistHost } = mountUpdateFormFixture({ campaignType: "give" })
+  it("fills title and body in 1 tap when empty and switches cleanly between starter templates", async () => {
+    const { title, body, assistHost } = await mountUpdateFormFixture({ campaignType: "give" })
 
     const firstChip = assistHost.querySelector<HTMLButtonElement>('[data-update-starter-chip="give_received_start"]')
     act(() => {
@@ -187,8 +188,8 @@ describe("UpdateQuickAssist DOM interactions, ARIA & design invariants (DOS/Give
     expect(assistHost.querySelector("[data-update-overwrite-confirm]")).toBeNull()
   })
 
-  it("prompts inline before overwriting custom text in title or body and respects both cancel & confirm", () => {
-    const { title, body, assistHost } = mountUpdateFormFixture({ campaignType: "back" })
+  it("prompts inline before overwriting custom text in title or body and respects both cancel & confirm", async () => {
+    const { title, body, assistHost } = await mountUpdateFormFixture({ campaignType: "back" })
     const customTitle = "Thông báo lịch gặp gỡ người ủng hộ"
     const customBody = "Đội ngũ sẽ tổ chức buổi chia sẻ trực tuyến vào cuối tuần này."
     typeInto(title, customTitle)
@@ -238,7 +239,7 @@ describe("UpdateQuickAssist DOM interactions, ARIA & design invariants (DOS/Give
 
   it("shows live non-blocking Decree 13 Callout inside an always-mounted polite status region reminding updates are permanent on new & draft edit forms", async () => {
     // 1. New update form: live region is mounted even before any PII is entered
-    const { title, body, assistHost, form } = mountUpdateFormFixture({ prefix: "update" })
+    const { title, body, assistHost, form } = await mountUpdateFormFixture({ prefix: "update" })
 
     const liveRegion = assistHost.querySelector('[data-update-pii-live-region="true"]')
     expect(liveRegion).not.toBeNull()
@@ -278,14 +279,11 @@ describe("UpdateQuickAssist DOM interactions, ARIA & design invariants (DOS/Give
     })
     container.innerHTML = ""
 
-    const draftFixture = mountUpdateFormFixture({
+    const draftFixture = await mountUpdateFormFixture({
       prefix: "update_77777777-7777-4777-8777-777777777700",
       showTemplates: false,
       initialTitle: "Cập nhật đợt 2",
       initialBody: "Liên hệ btc@example.vn để nhận hóa đơn",
-    })
-    await act(async () => {
-      await Promise.resolve()
     })
 
     expect(draftFixture.assistHost.querySelectorAll("[data-update-starter-chip]")).toHaveLength(0)
@@ -301,8 +299,8 @@ describe("UpdateQuickAssist DOM interactions, ARIA & design invariants (DOS/Give
     expect(draftFixture.assistHost.querySelector('[data-update-pii-warning="true"]')).toBeNull()
   })
 
-  it("trim-normalizes matchedTemplate so leading/trailing whitespace edits keep active chip pressed (DOS/Give#1260)", () => {
-    const { title, body, assistHost } = mountUpdateFormFixture({ campaignType: "give" })
+  it("trim-normalizes matchedTemplate so leading/trailing whitespace edits keep active chip pressed (DOS/Give#1260)", async () => {
+    const { title, body, assistHost } = await mountUpdateFormFixture({ campaignType: "give" })
 
     const firstChip = assistHost.querySelector<HTMLButtonElement>('[data-update-starter-chip="give_received_start"]')
     act(() => {
@@ -329,14 +327,14 @@ describe("UpdateQuickAssist DOM interactions, ARIA & design invariants (DOS/Give
     expect(title.value).toBe(UPDATE_STARTER_TEMPLATES.give[1].title)
   })
 
-  it("debounces PII detection on long updates while keeping initial/immediate sync deterministic (DOS/Give#1260)", () => {
-    vi.useFakeTimers()
+  it("debounces PII detection on long updates while keeping initial/immediate sync deterministic (DOS/Give#1260)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
     try {
       const longCleanPrefix = "Cập nhật tiến độ triển khai dự án thiện nguyện minh bạch. ".repeat(12)
       expect(longCleanPrefix.length).toBeGreaterThanOrEqual(UPDATE_PII_DEBOUNCE_THRESHOLD)
 
       // 1. Initial long draft with PII must be flagged immediately (deterministic SSR/hydration)
-      const draft = mountUpdateFormFixture({
+      const draft = await mountUpdateFormFixture({
         prefix: "update_long_draft",
         showTemplates: false,
         initialTitle: "Tổng kết đợt 3",
@@ -350,7 +348,7 @@ describe("UpdateQuickAssist DOM interactions, ARIA & design invariants (DOS/Give
       })
       container.innerHTML = ""
 
-      const { body, assistHost } = mountUpdateFormFixture({ prefix: "update_long_new" })
+      const { body, assistHost } = await mountUpdateFormFixture({ prefix: "update_long_new" })
       typeInto(body, `${longCleanPrefix} Gọi 0912345678`)
       // Not shown synchronously before debounce window elapses
       expect(assistHost.querySelector('[data-update-pii-warning="true"]')).toBeNull()
@@ -386,9 +384,9 @@ describe("UpdateQuickAssist DOM interactions, ARIA & design invariants (DOS/Give
     }
   })
 
-  it("uses CSS.escape safely when restoring chip focus for prefixes with special selector characters (DOS/Give#1260)", () => {
+  it("uses CSS.escape safely when restoring chip focus for prefixes with special selector characters (DOS/Give#1260)", async () => {
     const specialPrefix = 'update:"[special]\\1'
-    const { title, assistHost } = mountUpdateFormFixture({ prefix: specialPrefix, campaignType: "give" })
+    const { title, assistHost } = await mountUpdateFormFixture({ prefix: specialPrefix, campaignType: "give" })
     typeInto(title, "Tiêu đề tự viết của người tổ chức")
 
     const chip = assistHost.querySelector<HTMLButtonElement>('[data-update-starter-chip="give_delivered_gifts"]')

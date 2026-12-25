@@ -12,6 +12,57 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v91 (2026-12-25)
+
+Changes on `dev` since Give v90 (`06abb0ac`), promoted to Production via
+`PR #1270` (`234b5b24d3fa055902ed8e89107a311ed58b79b8`, `dev`
+`40facf5e56f220e8cbabe7edd6509b388ff2ad6c`, Vercel
+`dpl_5XsRepN6z6bMbsSyhT44BbZcW65A`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v90 `dpl_HZvpmHdKgn6S2wwgU72A6zHuGSx1`
+/ `df18e3c7`) — pure app-layer & docs release delivering **qualified Decree 93
+Article 8(2) 90-day receiving-window guidance & statutory exceptions, shared
+`lib/pii-guard.ts` extraction & `UpdateQuickAssist` hardening, 100% public
+campaign authoring & Back pledge wish Decree 13 PII guard parity, `/quan-ly/dong-gop`
+1-tap `CopyButton` + monthly receipt link + route-scoped A4 print styling, and
+`/chua-khop` & `/quan-ly/sao-ke/[batchId]` 1-tap `CopyButton` + owner-scoped
+supporter cross-check links**, `0` new database migrations, `0` new required
+environment variables, `$0` Vercel AI Gateway spend:
+
+- Decree 93 Article 8 receiving-window qualification (`#1252` / `#1259`,
+  `8577aeeb`): qualifies Decree 93/2021/NĐ-CP Article 8(2) 90-day
+  receiving-window guidance with both statutory exceptions (prior donor
+  commitments + provincial-or-higher fundraising committee decision), separates
+  campaign launch vs receiving-start timing and individual routes (Art. 17 &
+  Ch. III Art. 22–24), keeps unspecified status neutral, and aligns Mẫu 1/2 and
+  `#795` VietQR Poster Studio wording.
+- Give v91A — `UpdateQuickAssist` polish, shared `apps/web/src/lib/pii-guard.ts`
+  extraction & Give v90 LIVE docs sync (`#1260` / `#1269`, `40facf5e`): adds
+  trim-normalized template comparison, always-mounted `aria-live="polite"`
+  wrapper, debounced PII scan & `CSS.escape` selector hardening in
+  `UpdateQuickAssist`; extracts shared pure `apps/web/src/lib/pii-guard.ts`
+  with programmatic `MB` range guards & `EMAIL_REGEX` backtracking fix; aligns
+  `nguoi-ung-ho` slug length parity; and syncs `CHANGELOG.md` and
+  `docs/Platform-Roadmap.md` to Give v90 LIVE.
+- Give v91B — Browser-local Decree 13 PII guard on all remaining public
+  campaign authoring textareas (`#1261` / `#1266`, `bc85e61b`): covers
+  `summary`, `story` (via opt-in debounced `MarkdownEditorField` `piiGuard`
+  prop), milestone `unlock_note`, and reward tier `description` with zero
+  duplication on `UpdateFields`.
+- Give v91C — Browser-local Decree 13 PII guard on Back pledge public wishes
+  (`#1262` / `#1265`, `25853452`): adds live non-blocking PII advisory to
+  `PledgeForm.tsx` public wish notes, reaching 100% wish-wall parity while
+  keeping private shipping fields unguarded.
+- Give v91D — 1-tap `CopyButton`, monthly receipt link & route-scoped A4 print
+  styling on `/quan-ly/dong-gop` (`#1263` / `#1267`, `dd266967`): adds
+  screen-only 1-tap `CopyButton` next to `GV…` codes, `"Xem biên nhận"` link
+  for received monthly donations, and route-scoped A4 print CSS + annual QR
+  dossier footer on `/quan-ly/dong-gop`.
+- Give v91E — 1-tap `CopyButton` & fail-closed owner-scoped `"Xem người ủng hộ"`
+  cross-check links on `/chua-khop` & `/quan-ly/sao-ke/[batchId]` (`#1264` /
+  `#1268`, `8d733649`): adds 1-tap copy on bank `provider_tx_id` & suggested
+  `GV…` codes plus owner-only supporter lookup links while preserving zero
+  auto-matching, Decree 13 memo masking, and `#264` isolation.
+
 ### Give v90 (2026-12-24)
 
 Changes on `dev` since Give v89 (`e931bfdd`), promoted to Production via

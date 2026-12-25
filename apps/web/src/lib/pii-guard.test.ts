@@ -54,29 +54,39 @@ describe("shared browser-local Decree 13 PII guard (apps/web/src/lib/pii-guard.t
     expect(detectTextPiiKinds("Gói 100-200 MB Bank 1023456789 đ")).toEqual(["bank_account"])
   })
 
-  it("exempts trailing-zero 84... VND currency amounts while still flagging real 84... phones and labeled/standalone numbers", () => {
+  it("exempts round multi-billion 84... VND amounts (>=6 trailing zeros) while still flagging realistic 84... phones including 4–5 trailing zeros", () => {
     // Helper checks
     expect(isLikelyVnIntlPhoneDigits("84912345678")).toBe(true)
     expect(isLikelyVnIntlPhoneDigits("842438123456")).toBe(true)
+    expect(isLikelyVnIntlPhoneDigits("84912340000")).toBe(true)
+    expect(isLikelyVnIntlPhoneDigits("84912300000")).toBe(true)
+    expect(isLikelyVnIntlPhoneDigits("842438120000")).toBe(true)
+    expect(isLikelyVnIntlPhoneDigits("84912000000")).toBe(false)
     expect(isLikelyVnIntlPhoneDigits("84900000000")).toBe(false)
     expect(isLikelyVnIntlPhoneDigits("84500000000")).toBe(false)
     expect(isLikelyVnIntlPhoneDigits("842000000000")).toBe(false)
 
-    // Round multi-billion 84... VND amounts with currency suffix are NOT phone PII
+    // Round multi-billion 84... VND amounts (multiples of 1,000,000 VND) with currency suffix are NOT phone PII
     expect(detectTextPiiKinds("Giải ngân 84900000000 đ cho chương trình")).toEqual([])
     expect(detectTextPiiKinds("Tổng chi 84500000000 VND")).toEqual([])
     expect(detectTextPiiKinds("Quỹ 84300000000 đồng")).toEqual([])
     expect(detectTextPiiKinds("Ngân sách 842000000000₫")).toEqual([])
-    expect(detectTextPiiKinds("Tổng 84912350000 đ")).toEqual([])
+    expect(detectTextPiiKinds("Ngân sách 842000000000 VND")).toEqual([])
+    expect(detectTextPiiKinds("Tổng 84912000000 đ")).toEqual([])
 
-    // Real 84... phone numbers, +84 prefix, labeled SĐT, or bare 84... without currency remain flagged
+    // Realistic 84... phone numbers (including 4–5 trailing zeros), +84 prefix, labeled SĐT, or bare 84... remain flagged
     expect(detectTextPiiKinds("84912345678 đ")).toEqual(["phone"])
     expect(detectTextPiiKinds("842438123456 đ")).toEqual(["phone"])
+    expect(detectTextPiiKinds("84912340000 đ")).toEqual(["phone"])
+    expect(detectTextPiiKinds("84912300000 đ")).toEqual(["phone"])
+    expect(detectTextPiiKinds("842438120000 VND")).toEqual(["phone"])
     expect(detectTextPiiKinds("+84900000000 đ")).toEqual(["phone"])
     expect(detectTextPiiKinds("SĐT 84900000000 đ")).toEqual(["phone"])
     expect(detectTextPiiKinds("Liên hệ 84900000000")).toEqual(["phone"])
     expect(stripUnlabeledCurrencyAmounts("84912345678 đ")).toContain("84912345678")
+    expect(stripUnlabeledCurrencyAmounts("84912340000 đ")).toContain("84912340000")
     expect(stripUnlabeledCurrencyAmounts("84900000000 đ").trim()).toBe("")
+    expect(stripUnlabeledCurrencyAmounts("842000000000 VND").trim()).toBe("")
   })
 
   it("stays pure, isomorphic, zero-network, zero-DB, zero-AI, and free of nested lookbehinds", () => {
