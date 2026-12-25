@@ -548,6 +548,7 @@ export function AccountReadinessChecklist({
   const decreeItems = showDecreeChecklist ? buildDecree93ReadinessChecklist(organizer, summary) : []
   const passCount = decreeItems.filter((item) => item.tone === "pass").length
   const hasDecreeDanger = decreeItems.some((item) => item.tone === "danger")
+  const trimmedPendingAccountNumber = pendingVerification?.accountNumber?.trim() ?? ""
 
   return (
     <section aria-labelledby="readiness-checklist-heading" className="min-w-0 space-y-4 card p-4 sm:p-6">
@@ -599,19 +600,32 @@ export function AccountReadinessChecklist({
       </div>
 
       {hasPendingPreview && pendingVerification && (
-        <div className="space-y-2 rounded-md bg-surface p-4">
-          <p className="text-sm font-medium text-fg">
-            {pendingVerification.bankName}
-            {pendingVerification.accountNumber ? (
-              <>
-                {" "}
-                · <span className="tabular-nums">{pendingVerification.accountNumber}</span>
-              </>
-            ) : null}
-          </p>
+        <div className="space-y-3 rounded-md bg-surface p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="min-w-0 text-sm font-medium break-words text-fg">
+              {pendingVerification.bankName}
+              {trimmedPendingAccountNumber.length > 0 ? (
+                <>
+                  {" "}
+                  · <span className="tabular-nums">{trimmedPendingAccountNumber}</span>
+                </>
+              ) : null}
+            </p>
+            {trimmedPendingAccountNumber.length > 0 && (
+              <CopyButton
+                value={trimmedPendingAccountNumber}
+                name={`số tài khoản ${pendingVerification.bankName} ${trimmedPendingAccountNumber}`}
+                className="min-h-11 px-3 text-sm"
+              />
+            )}
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <RefCode size="lg">{pendingVerification.verificationCode}</RefCode>
-            <CopyButton value={pendingVerification.verificationCode} name="nội dung chuyển khoản xác minh" />
+            <CopyButton
+              value={pendingVerification.verificationCode}
+              name="nội dung chuyển khoản xác minh"
+              className="min-h-11"
+            />
           </div>
           {effectiveReadiness.pendingAccounts > 1 && (
             <p className="text-sm text-muted">

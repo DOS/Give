@@ -1308,4 +1308,69 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
     expect(new Set(ids).size).toBe(ids.length)
     expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
   })
+
+  it("renders 1-tap min-h-11 bank account CopyButtons on owner account cards and pending readiness card while guarding blank values (DOS/Give#1272)", async () => {
+    const { doc, html } = await render()
+    expect(state.dbServiceCalls).toBe(0)
+
+    const copyButtons = Array.from(doc.querySelectorAll('button[type="button"]')).filter((btn) =>
+      btn.textContent?.includes("Sao chép")
+    )
+
+    // Each declared account card exposes a disambiguated min-h-11 bank account CopyButton
+    const expectedLabels = [
+      "số tài khoản Vietcombank 0011012345678",
+      "số tài khoản MBBank 998877665544",
+      "số tài khoản ACB 88881234",
+    ]
+    for (const expected of expectedLabels) {
+      const btn = copyButtons.find((el) => el.textContent?.includes(expected))
+      expect(btn, `missing CopyButton for ${expected}`).toBeDefined()
+      expect(btn?.className).toContain("min-h-11")
+    }
+
+    // Blank / whitespace-only account_number omits bank account CopyButton cleanly
+    const blankAccount = {
+      ...accountsFixture[2],
+      id: "44444444-4444-4444-8444-444444444999",
+      account_number: "   ",
+      verification_code: "GVBLANK1",
+    }
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") return { data: [blankAccount] }
+      if (call.target === "rpc:managed_campaigns") return { data: [] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      return { data: [] }
+    }
+    const blankRender = await render()
+    const blankButtons = Array.from(blankRender.doc.querySelectorAll('button[type="button"]'))
+    expect(blankButtons.some((btn) => btn.textContent?.includes("số tài khoản"))).toBe(false)
+    expect(blankRender.doc.body.textContent ?? "").not.toContain("ACB ·")
+    // Verification code CopyButton still renders on both readiness card and account card
+    expect(blankButtons.filter((btn) => btn.textContent?.includes("nội dung chuyển khoản xác minh"))).toHaveLength(2)
+
+    // Pending single-account state renders BOTH bank account CopyButton and verification code CopyButton on top readiness card
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") return { data: [accountsFixture[2]] }
+      if (call.target === "rpc:managed_campaigns") return { data: [] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      return { data: [] }
+    }
+    const pendingRender = await render()
+    const readinessCard = pendingRender.doc.querySelector('[aria-labelledby="readiness-checklist-heading"]')
+    const readinessButtons = Array.from(readinessCard?.querySelectorAll('button[type="button"]') ?? [])
+    const pendingBankCopy = readinessButtons.find((btn) => btn.textContent?.includes("số tài khoản ACB 88881234"))
+    const pendingCodeCopy = readinessButtons.find((btn) => btn.textContent?.includes("nội dung chuyển khoản xác minh"))
+    expect(pendingBankCopy).toBeDefined()
+    expect(pendingBankCopy?.className).toContain("min-h-11")
+    expect(pendingCodeCopy).toBeDefined()
+    expect(pendingCodeCopy?.className).toContain("min-h-11")
+    for (const renderedHtml of [html, blankRender.html, pendingRender.html]) {
+      expect(renderedHtml).not.toMatch(
+        /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/
+      )
+    }
+  })
 })

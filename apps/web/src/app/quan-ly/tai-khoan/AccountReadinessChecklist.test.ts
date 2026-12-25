@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { Window } from "happy-dom"
-import { createElement } from "react"
+import { act, createElement } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
@@ -447,5 +448,100 @@ describe("AccountReadinessChecklist — state-driven Next-Step card (DOS/Give#10
     expect(rejectedOrgPendingAcc.state).toBe("verify_pending")
     expect(rejectedOrgPendingAcc.badgeLabel).toBe("Cần cập nhật hồ sơ")
     expect(rejectedOrgPendingAcc.badgeTone).toBe("danger")
+  })
+
+  it("renders 1-tap min-h-11 bank account CopyButton alongside verificationCode CopyButton and guards null/blank account numbers (DOS/Give#1272)", () => {
+    const withNumber = renderChecklist({
+      organizer: VERIFIED_ORGANIZER,
+      summary: makeSummary({ totalAccounts: 1, pendingCount: 1, pendingSlotsRemaining: 2 }),
+      readiness: makeMetrics({ totalAccounts: 1, pendingAccounts: 1 }),
+      realtimeSummary: SAFE_MODE_TINGEE_SUMMARY,
+      pendingVerification: {
+        accountId: "44444444-4444-4444-8444-444444444443",
+        bankName: "ACB",
+        accountNumber: "  88881234  ",
+        verificationCode: "GVVER003",
+      },
+      showDecreeChecklist: false,
+    })
+
+    const buttons = Array.from(withNumber.doc.querySelectorAll('button[type="button"]'))
+    const accountCopyBtn = buttons.find((btn) => btn.textContent?.includes("số tài khoản ACB 88881234"))
+    const codeCopyBtn = buttons.find((btn) => btn.textContent?.includes("nội dung chuyển khoản xác minh"))
+
+    expect(accountCopyBtn).toBeDefined()
+    expect(accountCopyBtn?.textContent).toContain("Sao chép")
+    expect(accountCopyBtn?.className).toContain("min-h-11")
+    expect(codeCopyBtn).toBeDefined()
+    expect(codeCopyBtn?.className).toContain("min-h-11")
+    expect(withNumber.doc.querySelector(".card .card")).toBeNull()
+    expect(withNumber.html).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/
+    )
+    assertNoBannedJargon(withNumber.text)
+
+    // Verify clicking the bank account CopyButton writes the exact trimmed account number to clipboard
+    const prevActEnv = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const writeText = vi.fn(async () => undefined)
+    const originalClipboard = navigator.clipboard
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
+    const host = document.createElement("div")
+    document.body.append(host)
+    const root = createRoot(host)
+    try {
+      act(() => {
+        root.render(
+          createElement(AccountReadinessChecklist, {
+            organizer: VERIFIED_ORGANIZER,
+            summary: makeSummary({ totalAccounts: 1, pendingCount: 1, pendingSlotsRemaining: 2 }),
+            readiness: makeMetrics({ totalAccounts: 1, pendingAccounts: 1 }),
+            realtimeSummary: SAFE_MODE_TINGEE_SUMMARY,
+            pendingVerification: {
+              accountId: "44444444-4444-4444-8444-444444444443",
+              bankName: "ACB",
+              accountNumber: "  88881234  ",
+              verificationCode: "GVVER003",
+            },
+            showDecreeChecklist: false,
+          })
+        )
+      })
+      const liveAccountBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('button[type="button"]')).find((btn) =>
+        btn.textContent?.includes("số tài khoản ACB 88881234")
+      )
+      expect(liveAccountBtn).toBeDefined()
+      act(() => {
+        liveAccountBtn!.click()
+      })
+      expect(writeText).toHaveBeenCalledWith("88881234")
+    } finally {
+      act(() => root.unmount())
+      host.remove()
+      Object.defineProperty(navigator, "clipboard", { value: originalClipboard, configurable: true })
+      ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = prevActEnv
+    }
+
+    for (const blankNumber of [null, "", "   "]) {
+      const blankRender = renderChecklist({
+        organizer: VERIFIED_ORGANIZER,
+        summary: makeSummary({ totalAccounts: 1, pendingCount: 1, pendingSlotsRemaining: 2 }),
+        readiness: makeMetrics({ totalAccounts: 1, pendingAccounts: 1 }),
+        realtimeSummary: SAFE_MODE_TINGEE_SUMMARY,
+        pendingVerification: {
+          accountId: "44444444-4444-4444-8444-444444444443",
+          bankName: "ACB",
+          accountNumber: blankNumber,
+          verificationCode: "GVVER003",
+        },
+        showDecreeChecklist: false,
+      })
+      const blankButtons = Array.from(blankRender.doc.querySelectorAll('button[type="button"]'))
+      expect(blankButtons.some((btn) => btn.textContent?.includes("số tài khoản"))).toBe(false)
+      expect(blankButtons.some((btn) => btn.textContent?.includes("nội dung chuyển khoản xác minh"))).toBe(true)
+      expect(blankRender.text).toContain("ACB")
+      expect(blankRender.text).not.toContain("ACB ·")
+      assertNoBannedJargon(blankRender.text)
+    }
   })
 })

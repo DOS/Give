@@ -259,6 +259,7 @@ function AccountCard({
   const { account, activeBinding: holder, historicalBindings, legalNameParity, unusableReason, canBind } = item
   const anyBindable = bindChoices.some((c) => !c.disabledReason)
   const showParityBadge = showFullWorkbench || !legalNameParity.isParityOk
+  const trimmedAccountNumber = (account.account_number ?? "").trim()
 
   return (
     <li className="min-w-0 space-y-4 card p-4 sm:p-6">
@@ -272,9 +273,24 @@ function AccountCard({
           </span>
           <div className="min-w-0 space-y-1">
             {/* The owner's own page: the full number (RLS keeps other users out). */}
-            <p className="text-h3 break-words text-fg">
-              {item.bankName} · <span className="tabular-nums">{account.account_number}</span>
-            </p>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <p className="min-w-0 text-h3 break-words text-fg">
+                {item.bankName}
+                {trimmedAccountNumber.length > 0 && (
+                  <>
+                    {" "}
+                    · <span className="tabular-nums">{trimmedAccountNumber}</span>
+                  </>
+                )}
+              </p>
+              {trimmedAccountNumber.length > 0 && (
+                <CopyButton
+                  value={trimmedAccountNumber}
+                  name={`số tài khoản ${item.bankName} ${trimmedAccountNumber}`}
+                  className="min-h-11 px-3 text-sm"
+                />
+              )}
+            </div>
             <p className="break-words text-fg">{account.account_name}</p>
             {(showParityBadge || item.pendingSwapCount > 0) && (
               <div className="flex flex-wrap items-center gap-2 pt-0.5">
