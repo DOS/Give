@@ -664,3 +664,93 @@ describe("DonationPage UX Wave 3A mobile-first layout & friendly bank copy (DOS/
     expect(html).toContain("Tôi đã chuyển khoản — kiểm tra ngay")
   })
 })
+
+describe("DonationPage Give v92C — A4 @page print CSS & sidebar 1-tap GV CopyButton (DOS/Give#1273)", () => {
+  function extractAsideHtml(html: string): string {
+    const match = /<aside aria-label="Khoản ủng hộ"[^>]*>[\s\S]*?<\/aside>/.exec(html)
+    return match ? match[0] : ""
+  }
+
+  function extractPrintStyleCss(html: string): string {
+    const match = /<style data-donation-print-style(?:="[^"]*")?>([\s\S]*?)<\/style>/.exec(html)
+    return match ? match[1] : ""
+  }
+
+  it("emits route-scoped A4 @page portrait CSS and print break protection in received and awaiting states without leaking guest PII", async () => {
+    const prevSiteUrl = process.env.NEXT_PUBLIC_SITE_URL
+    process.env.NEXT_PUBLIC_SITE_URL = "https://give.vn"
+    try {
+      state.cookieMap.set("__Host-give_dn_GVABCDEFG", TOKEN)
+      const receivedHtml = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+
+      expect(receivedHtml).toContain('data-donation-page-root="true"')
+      const receivedCss = extractPrintStyleCss(receivedHtml)
+      expect(receivedCss).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+      expect(receivedCss).toContain("@media print {")
+      expect(receivedCss).toContain("[data-donation-page-root]")
+      expect(receivedCss).toContain("-webkit-print-color-adjust: exact;")
+      expect(receivedCss).toContain("print-color-adjust: exact;")
+      expect(receivedCss).toContain("break-after: avoid;")
+      expect(receivedCss).toContain("break-inside: avoid;")
+      expect(receivedCss).toContain("[data-verified-receipt]")
+      expect(receivedCss).toContain("[data-receipt-verification-qr]")
+      // Preserves guest zero-PII & QR verification card invariants.
+      expect(receivedHtml).toContain('data-verified-receipt=""')
+      expect(receivedHtml).toContain('data-receipt-verification-qr=""')
+      for (const pii of [TOKEN, "Secret Donor", "donor@example.com", "Minh", "Private donor message"]) {
+        expect(receivedHtml).not.toContain(pii)
+      }
+
+      // Awaiting-transfer state also emits the route-scoped A4 print stylesheet cleanly.
+      const base = state.serviceHandler
+      state.serviceHandler = (call) =>
+        call.target === "contributions"
+          ? {
+              data: guestRow({
+                status: "awaiting_transfer",
+                received_amount: 0,
+                created_at: new Date().toISOString(),
+              }),
+            }
+          : base(call)
+      const awaitingHtml = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+      expect(extractPrintStyleCss(awaitingHtml)).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    } finally {
+      if (prevSiteUrl === undefined) delete process.env.NEXT_PUBLIC_SITE_URL
+      else process.env.NEXT_PUBLIC_SITE_URL = prevSiteUrl
+    }
+  })
+
+  it("renders a screen-only min-h-11 1-tap CopyButton next to the GV RefCode in the summary <aside> with disambiguated Vietnamese accessible name", async () => {
+    state.cookieMap.set("__Host-give_dn_GVABCDEFG", TOKEN)
+    const html = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+    const asideHtml = extractAsideHtml(html)
+
+    expect(asideHtml).not.toBe("")
+    expect(asideHtml).toContain("GVABCDEFG")
+    expect(asideHtml).toMatch(
+      /<button[^>]*type="button"[^>]*min-h-11[^>]*print:hidden[^>]*>[\s\S]*?Sao chép<span class="sr-only"> mã ủng hộ GVABCDEFG<\/span>/
+    )
+    // Distinct from VerifiedReceiptCard's "mã đối chiếu" CopyButton.
+    expect(asideHtml).not.toContain("mã đối chiếu")
+  })
+
+  it("trims surrounding whitespace for the sidebar CopyButton name and omits CopyButton when reference_code is blank", async () => {
+    state.cookieMap.set("__Host-give_dn_GVABCDEFG", TOKEN)
+    const base = state.serviceHandler
+
+    state.serviceHandler = (call) =>
+      call.target === "contributions" ? { data: guestRow({ reference_code: "  GVABCDEFG  " }) } : base(call)
+    const paddedHtml = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+    const paddedAside = extractAsideHtml(paddedHtml)
+    expect(paddedAside).toContain('<span class="sr-only"> mã ủng hộ GVABCDEFG</span>')
+
+    state.serviceHandler = (call) =>
+      call.target === "contributions" ? { data: guestRow({ reference_code: "   " }) } : base(call)
+    const blankHtml = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+    const blankAside = extractAsideHtml(blankHtml)
+    expect(blankAside).not.toBe("")
+    expect(blankAside).not.toContain("mã ủng hộ")
+    expect(blankAside).not.toMatch(/<button[^>]*min-h-11[^>]*print:hidden/)
+  })
+})
