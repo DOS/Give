@@ -144,9 +144,11 @@ function WishReportCard({ report }: { report: ReportedWishRow }) {
     <ItemCard>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1 basis-64">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={REPORT_STATUS_TONES[report.status]}>{WISH_REPORT_STATUS_LABELS[report.status]}</Badge>
-            <Badge tone={isHidden ? "warning" : "neutral"}>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Badge tone={REPORT_STATUS_TONES[report.status]} wrap>
+              {WISH_REPORT_STATUS_LABELS[report.status]}
+            </Badge>
+            <Badge tone={isHidden ? "warning" : "neutral"} wrap>
               {isHidden ? (hiddenRoleLabel ? `Đã ẩn · ${hiddenRoleLabel}` : "Đã ẩn") : "Đang hiển thị"}
             </Badge>
           </div>

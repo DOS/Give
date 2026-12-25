@@ -210,4 +210,35 @@ describe("admin SponsorMatchCard (DOS/Give#956)", () => {
     expect(html).toContain("Chưa ghi nhận")
     expect(doc.querySelectorAll("form")).toHaveLength(0)
   })
+
+  it("wraps ratio, four-eyes, and status badges inside min-w-0 flex containers and hides mutation actions in print (Give v98E, DOS/Give#1338)", () => {
+    const assertWraps = (
+      badge: { className: string; parentElement: { className: string } | null } | null | undefined
+    ) => {
+      expect(badge).not.toBeNull()
+      expect(badge).toBeDefined()
+      const classes = badge!.className.split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    }
+
+    const ownView = renderCard({
+      status: "active",
+      campaign_organizer_id: FINANCE_ID,
+      matched_commitment_vnd: 50_000_000,
+      remaining_cap_vnd: 0,
+    })
+    const spans = Array.from(ownView.doc.querySelectorAll("span"))
+    assertWraps(spans.find((el) => el.textContent?.trim() === "Tỷ lệ 1:1"))
+    assertWraps(spans.find((el) => el.textContent?.trim() === "Kiểm tra bốn mắt"))
+    assertWraps(ownView.doc.querySelector("[data-admin-match-status-badge]"))
+
+    const openView = renderCard({ status: "active" })
+    expect(openView.doc.querySelector('details[data-match-action="status"]')?.parentElement?.className).toContain(
+      "print:hidden"
+    )
+  })
 })

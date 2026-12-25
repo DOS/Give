@@ -67,12 +67,16 @@ export function CampaignHeading({
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0 flex-1 basis-64">
         {hasBadges && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {campaign && (
               <>
                 <TypeBadge type={campaign.type} />
                 <StatusBadge status={campaign.status} />
-                {campaign.payments_stopped_at && <Badge tone="danger">Đã tạm dừng thanh toán</Badge>}
+                {campaign.payments_stopped_at && (
+                  <Badge tone="danger" wrap>
+                    Đã tạm dừng thanh toán
+                  </Badge>
+                )}
               </>
             )}
             {extraBadges}
@@ -165,7 +169,13 @@ export function UnresolvedCampaignCard({
       <CampaignHeading
         campaign={campaign}
         fallbackId={item.campaign_id}
-        extraBadges={slaLabel ? <Badge tone={SLA_TONES[item.slaBucket]}>{slaLabel}</Badge> : undefined}
+        extraBadges={
+          slaLabel ? (
+            <Badge tone={SLA_TONES[item.slaBucket]} wrap>
+              {slaLabel}
+            </Badge>
+          ) : undefined
+        }
       />
 
       <Facts columns={3}>
@@ -209,11 +219,11 @@ export function UnresolvedCampaignCard({
         <ul className="mt-3 divide-y divide-border border-t border-border">
           {reports.map((report) => (
             <li key={report.id} className="space-y-1 py-3">
-              <div className="flex flex-wrap items-center gap-2 text-sm">
+              <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
                 <span className="font-semibold text-fg">
                   {REPORT_REASON_LABELS[report.reason_code] ?? report.reason_code}
                 </span>
-                <Badge tone={report.status === "awaiting_organizer" ? "warning" : "info"}>
+                <Badge tone={report.status === "awaiting_organizer" ? "warning" : "info"} wrap>
                   {REPORT_STATUS_LABELS[report.status]}
                 </Badge>
                 <span className="text-muted">{formatDateTime(report.created_at)}</span>
@@ -374,7 +384,13 @@ export function ResolvedCampaignCard({ item }: { item: AdminReportResolvedItem }
       <CampaignHeading
         campaign={campaign}
         fallbackId={item.campaign_id}
-        extraBadges={action ? <Badge tone={ACTION_TONES[action]}>{REPORT_ACTION_LABELS[action]}</Badge> : undefined}
+        extraBadges={
+          action ? (
+            <Badge tone={ACTION_TONES[action]} wrap>
+              {REPORT_ACTION_LABELS[action]}
+            </Badge>
+          ) : undefined
+        }
       />
       <Facts columns={2}>
         <Fact label="Xử lý gần nhất">{formatDateTime(latest.handled_at)}</Fact>

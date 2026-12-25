@@ -47,11 +47,23 @@ const COUNT = new Intl.NumberFormat("vi-VN")
 function healthBadge(status: OpsHealthStatus) {
   switch (status) {
     case "critical":
-      return <Badge tone="danger">Cần xử lý khẩn</Badge>
+      return (
+        <Badge tone="danger" wrap>
+          Cần xử lý khẩn
+        </Badge>
+      )
     case "degraded":
-      return <Badge tone="warning">Có sự kiện dừng</Badge>
+      return (
+        <Badge tone="warning" wrap>
+          Có sự kiện dừng
+        </Badge>
+      )
     case "healthy":
-      return <Badge tone="brand">Ổn định</Badge>
+      return (
+        <Badge tone="brand" wrap>
+          Ổn định
+        </Badge>
+      )
   }
 }
 
@@ -156,7 +168,7 @@ export function AdminInboundWorkbench({
       <section aria-label="Chỉ số sức khỏe sự kiện tiền vào" className="min-w-0">
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0">
           <div className="card p-4 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
               <dt className="text-sm text-muted">Sự kiện đang dừng</dt>
               {healthBadge(summary.healthStatus)}
             </div>
@@ -392,12 +404,16 @@ function ParkedEventCard({ item }: { item: AdminInboundMonitorItem }) {
   return (
     <ItemCard>
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={ageTone(item.ageSeverity)} className="tabular-nums">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Badge tone={ageTone(item.ageSeverity)} wrap className="tabular-nums">
             Dừng {formatDurationHoursVi(item.parkedAgeHours)}
           </Badge>
-          <Badge tone="info">{item.errorCategoryLabel}</Badge>
-          <Badge tone="neutral">{item.channelLabel}</Badge>
+          <Badge tone="info" wrap>
+            {item.errorCategoryLabel}
+          </Badge>
+          <Badge tone="neutral" wrap>
+            {item.channelLabel}
+          </Badge>
         </div>
 
         <p className="text-sm text-muted">

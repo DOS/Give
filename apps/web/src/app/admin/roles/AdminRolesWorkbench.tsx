@@ -128,12 +128,16 @@ export function AdminRolesWorkbench({
           </div>
 
           <div className="card p-4 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
               <dt className="text-sm text-muted">{ROLE_LABELS.admin}</dt>
               {summary.isLastAdminRisk ? (
-                <Badge tone="warning">Cần dự phòng</Badge>
+                <Badge tone="warning" wrap>
+                  Cần dự phòng
+                </Badge>
               ) : (
-                <Badge tone="brand">Đã có dự phòng</Badge>
+                <Badge tone="brand" wrap>
+                  Đã có dự phòng
+                </Badge>
               )}
             </div>
             <dd className="mt-2 text-figure text-fg tabular-nums">{COUNT.format(summary.adminCount)}</dd>
@@ -180,9 +184,9 @@ export function AdminRolesWorkbench({
             return (
               <article key={spec.role} className="flex flex-col justify-between gap-4 card p-4 sm:p-6">
                 <div className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                     <h3 className="text-base font-semibold text-fg">{spec.label}</h3>
-                    <Badge tone={roleBadgeTone(spec.role)} className="tabular-nums">
+                    <Badge tone={roleBadgeTone(spec.role)} wrap className="tabular-nums">
                       {COUNT.format(count)} người
                     </Badge>
                   </div>
@@ -469,8 +473,10 @@ export function AdminRolesWorkbench({
               return (
                 <tr key={change.id}>
                   <td className="px-4 py-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge tone={actionBadge.tone}>{actionBadge.label}</Badge>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <Badge tone={actionBadge.tone} wrap>
+                        {actionBadge.label}
+                      </Badge>
                       <span>
                         <span className="font-semibold text-fg">{describeChange(change)}</span>{" "}
                         {change.action === "admin.revoke" ? "của" : "cho"} {change.user_email ?? change.user_id}

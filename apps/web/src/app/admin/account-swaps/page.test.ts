@@ -300,4 +300,36 @@ describe("AdminAccountSwapsPage (/admin/account-swaps, DOS/Give#92 & #479)", () 
     expect(empty.html).toContain("Không có yêu cầu đổi tài khoản nào khớp bộ lọc hiện tại.")
     expect(empty.doc.querySelector('a[href="/admin/account-swaps"]')).not.toBeNull()
   })
+
+  it("wraps multi-word governance status badges inside min-w-0 flex containers (Give v98E, DOS/Give#1338)", async () => {
+    const dueSwap = pendingSwapRow("swap-due", DUE_CAMPAIGN, "Đèn ngủ gỗ còn chờ thanh toán")
+    const paidSwap = pendingSwapRow("swap-paid", PAID_CAMPAIGN, "Đèn ngủ gỗ đã thanh toán đủ")
+    const ownSwap = pendingSwapRow("swap-own", OWN_CAMPAIGN, "Chiến dịch của tôi", {
+      new_account: { ...dueSwap.new_account!, owner_user_id: REVIEWER },
+    })
+
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "account_swap_requests") {
+        return op(call, "eq")?.[1] === "pending" ? { data: [dueSwap, paidSwap, ownSwap] } : { data: [] }
+      }
+      if (call.target === "bank_transactions") return { count: 1 }
+      if (call.target === "contributions") {
+        return op(call, "eq")?.[1] === DUE_CAMPAIGN ? { data: [{ id: "pledge-1" }] } : { data: [] }
+      }
+      return undefined
+    }
+
+    const { doc } = await renderPage()
+    const spans = Array.from(doc.querySelectorAll("span"))
+    for (const label of ["Sẵn sàng duyệt", "Bị chặn duyệt", "Kiểm tra bốn mắt", "Chờ tài chính duyệt"]) {
+      const badge = spans.find((el) => el.textContent?.trim() === label)
+      expect(badge).toBeDefined()
+      expect(badge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    }
+  })
 })

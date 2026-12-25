@@ -793,6 +793,19 @@ describe("AdminAiScreeningPage (/admin/ai-screening, DOS/Give#556)", () => {
       const dosafeSummary = container.querySelector('details[data-screening-section="dosafe"] > summary')
       expect(dosafeSummary?.textContent).toContain("1 cờ cảnh báo")
 
+      // Give v98E (DOS/Give#1338): screening spotlight, verdict, and disclosure badges wrap inside min-w-0 containers
+      const wrappedBadges = Array.from(container.querySelectorAll("span")).filter((el) =>
+        ["Mục đang chọn thẩm định", "1 cờ cảnh báo"].includes(el.textContent?.trim() ?? "")
+      )
+      expect(wrappedBadges).toHaveLength(2)
+      for (const badge of wrappedBadges) {
+        expect(badge.className.split(/\s+/)).toEqual(
+          expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+        )
+        expect(badge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+        expect(badge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+      }
+
       for (const [section, groupClass] of [
         ["pillars", "group/pillars"],
         ["dosafe", "group/dosafe"],

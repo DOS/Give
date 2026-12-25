@@ -50,6 +50,83 @@ import { MachineId } from "@/components/ui/RefCode"
 
 export const metadata: Metadata = { title: "Đối soát sao kê", robots: { index: false } }
 
+/**
+ * Route-scoped A4 portrait print stylesheet for `/admin/statements`
+ * (DOS/Give#1338). Kept static and local inside `[data-admin-statements-root]`
+ * so `globals.css` stays untouched, unmounts cleanly on navigation, enforces A4
+ * portrait margins and dark-on-white ink, hides the `AdminLayout` sidebar,
+ * upload CTA, reconciliation/trust-restore/threshold-edit forms and disclosures
+ * in print, repeats `thead`/`tfoot` across multi-page tables without trapping
+ * `[data-slot="table-container"]`, `<table>`, or `<ul>` in `break-inside:
+ * avoid`, and keeps headings, individual queue cards, and table rows intact.
+ */
+const ADMIN_STATEMENTS_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  [data-admin-statements-root] {",
+  "    background: #ffffff !important;",
+  "    color: #111318 !important;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "  }",
+  "  .container-page:has([data-admin-statements-root]) {",
+  "    display: block !important;",
+  "    max-width: none !important;",
+  "    padding-inline: 0 !important;",
+  "    padding-block: 0 !important;",
+  "  }",
+  "  .container-page:has([data-admin-statements-root]) > div:not(:has([data-admin-statements-root])) {",
+  "    display: none !important;",
+  "  }",
+  "  .container-page:has([data-admin-statements-root]) > div:has([data-admin-statements-root]) {",
+  "    margin-top: 0 !important;",
+  "    width: 100% !important;",
+  "  }",
+  "  [data-admin-statements-root] form,",
+  "  [data-admin-statements-root] [data-statement-action],",
+  "  [data-admin-statements-root] [data-review-threshold-editor] {",
+  "    display: none !important;",
+  "  }",
+  "  [data-admin-statements-root] .overflow-x-auto,",
+  '  [data-admin-statements-root] [data-slot="table-container"] {',
+  "    overflow: visible !important;",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-admin-statements-root] ul,",
+  "  [data-admin-statements-root] table {",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-admin-statements-root] table {",
+  "    min-width: 0 !important;",
+  "    width: 100% !important;",
+  "  }",
+  "  [data-admin-statements-root] th,",
+  "  [data-admin-statements-root] td {",
+  "    min-width: 0 !important;",
+  "    max-width: none !important;",
+  "  }",
+  "  [data-admin-statements-root] thead {",
+  "    display: table-header-group;",
+  "  }",
+  "  [data-admin-statements-root] tfoot {",
+  "    display: table-footer-group;",
+  "  }",
+  "  [data-admin-statements-root] h1,",
+  "  [data-admin-statements-root] h2,",
+  "  [data-admin-statements-root] h3 {",
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  "  [data-admin-statements-root] ul > li,",
+  "  [data-admin-statements-root] tr {",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "}",
+].join("\n")
+
 function bookedLabel(row: { booked_at: string; booked_date_only: boolean }): string {
   return row.booked_date_only ? formatDate(row.booked_at) : formatDateTime(row.booked_at)
 }
@@ -105,93 +182,99 @@ export default async function AdminStatementsPage() {
   const staffEmails = new Map(staff.map((s) => [s.user_id, s.email ?? s.display_name ?? s.user_id]))
 
   return (
-    <AdminPage
-      title="Đối soát sao kê"
-      action={
-        <ButtonLink href="/quan-ly/sao-ke" variant="secondary">
-          Tải sao kê
-        </ButtonLink>
-      }
-      intro={
-        <div className="flex items-start gap-2">
-          <p className="min-w-0 flex-1">
-            Đối chiếu từng dòng sao kê chờ xử lý với sao kê chính thức của ngân hàng rồi chọn một cách xử lý.
-          </p>
-          <InfoTip
-            id="admin-statements-rules-info"
-            label="Quy định đối soát sao kê và nhật ký kiểm toán"
-            className="mt-0.5 shrink-0"
-          >
-            Các dòng ở đây chưa được ghi thành giao dịch vì Give cần xác nhận là giao dịch mới, lặp lại giao dịch đã
-            ghi, hoặc chờ đội tài chính duyệt (khi chiến dịch chưa có lần tải nào được duyệt trọn vẹn, số tiền từ ngưỡng
-            duyệt trở lên, hoặc tổng trong ngày chạm giới hạn mỗi ngày). Ghi chú là bắt buộc; mỗi lần xử lý được ghi vào
-            nhật ký kiểm toán và không đổi được.
-          </InfoTip>
-        </div>
-      }
-    >
-      <AdminSection
-        id="queue"
-        title="Chờ xử lý"
-        count={total > queue.length ? `${queue.length} đầu tiên / ${total}` : total}
+    <div data-admin-statements-root="" className="min-w-0">
+      <style data-admin-statements-print-css="">{ADMIN_STATEMENTS_A4_PRINT_CSS}</style>
+      <AdminPage
+        title="Đối soát sao kê"
+        action={
+          <ButtonLink href="/quan-ly/sao-ke" variant="secondary" className="print:hidden">
+            Tải sao kê
+          </ButtonLink>
+        }
+        intro={
+          <div className="flex items-start gap-2">
+            <p className="min-w-0 flex-1">
+              Đối chiếu từng dòng sao kê chờ xử lý với sao kê chính thức của ngân hàng rồi chọn một cách xử lý.
+            </p>
+            <InfoTip
+              id="admin-statements-rules-info"
+              label="Quy định đối soát sao kê và nhật ký kiểm toán"
+              className="mt-0.5 shrink-0 print:hidden"
+            >
+              Các dòng ở đây chưa được ghi thành giao dịch vì Give cần xác nhận là giao dịch mới, lặp lại giao dịch đã
+              ghi, hoặc chờ đội tài chính duyệt (khi chiến dịch chưa có lần tải nào được duyệt trọn vẹn, số tiền từ
+              ngưỡng duyệt trở lên, hoặc tổng trong ngày chạm giới hạn mỗi ngày). Ghi chú là bắt buộc; mỗi lần xử lý
+              được ghi vào nhật ký kiểm toán và không đổi được.
+            </InfoTip>
+          </div>
+        }
       >
-        {queue.length === 0 ? (
-          <EmptyState title="Không có dòng sao kê nào chờ xử lý.">
-            Dòng sao kê Give không chắc là mới hay lặp lại sẽ hiện ở đây.
-          </EmptyState>
-        ) : (
-          <ItemList>
-            {queue.map((row, i) => (
-              <QueueCard
-                key={row.id}
-                row={row}
-                account={labels.get(row.batch.receiving_account_id)}
-                candidate={row.candidate_row_id ? candidates.get(row.candidate_row_id) : undefined}
-                voidCandidate={row.candidate_row_id !== null && voidIds.has(row.candidate_row_id)}
-                own={isOwnStatementRow(row, row.batch.receiving_account_id, session.user.id, owners, bindings)}
-                targets={targets[i]}
-                hasTingeeHistory={tingeeAccountIds.has(row.batch.receiving_account_id)}
-                tingeeSourceTxIds={tingeeSourceTxIds}
-              />
-            ))}
-          </ItemList>
-        )}
-      </AdminSection>
+        <AdminSection
+          id="queue"
+          title="Chờ xử lý"
+          count={total > queue.length ? `${queue.length} đầu tiên / ${total}` : total}
+        >
+          {queue.length === 0 ? (
+            <EmptyState title="Không có dòng sao kê nào chờ xử lý.">
+              Dòng sao kê Give không chắc là mới hay lặp lại sẽ hiện ở đây.
+            </EmptyState>
+          ) : (
+            <ItemList>
+              {queue.map((row, i) => (
+                <QueueCard
+                  key={row.id}
+                  row={row}
+                  account={labels.get(row.batch.receiving_account_id)}
+                  candidate={row.candidate_row_id ? candidates.get(row.candidate_row_id) : undefined}
+                  voidCandidate={row.candidate_row_id !== null && voidIds.has(row.candidate_row_id)}
+                  own={isOwnStatementRow(row, row.batch.receiving_account_id, session.user.id, owners, bindings)}
+                  targets={targets[i]}
+                  hasTingeeHistory={tingeeAccountIds.has(row.batch.receiving_account_id)}
+                  tingeeSourceTxIds={tingeeSourceTxIds}
+                />
+              ))}
+            </ItemList>
+          )}
+        </AdminSection>
 
-      <ReviewThreshold settings={reviewSettings} />
+        <ReviewThreshold settings={reviewSettings} />
 
-      <TrustBlocks blocks={trustBlocks} />
+        <TrustBlocks blocks={trustBlocks} />
 
-      <AdminSection id="resolved" title="Đã xử lý gần đây" count={resolved.length}>
-        {resolved.length === 0 ? (
-          <EmptyState title="Chưa có dòng nào được xử lý." />
-        ) : (
-          <DataTable label="Dòng sao kê đã xử lý gần đây" head={["Dòng sao kê", "Cách xử lý", "Ghi chú", "Xử lý lúc"]}>
-            {resolved.map((row) => (
-              <tr key={row.id}>
-                <td className="px-4 py-3">
-                  <p className="font-semibold text-fg tabular-nums">{signedAmount(row.direction, row.amount)}</p>
-                  <p className="text-muted">
-                    {bookedLabel(row)} · {labels.get(row.batch.receiving_account_id) ?? "—"} · lần #{row.batch.batch_no}{" "}
-                    dòng {row.row_no}
-                  </p>
-                </td>
-                <td className="px-4 py-3">
-                  <p className="font-semibold text-fg">{resolutionLabel(row.resolution)}</p>
-                  <p className="text-muted">
-                    {rowStatusLabel(row.status)}. Lý do vào hàng chờ: {ambiguousReasonLabel(row.ambiguous_reason)}
-                  </p>
-                </td>
-                <td className="max-w-xs px-4 py-3 break-words">{row.resolution_note}</td>
-                <td className="px-4 py-3 whitespace-nowrap text-muted">{formatDateTime(row.resolved_at)}</td>
-              </tr>
-            ))}
-          </DataTable>
-        )}
-      </AdminSection>
+        <AdminSection id="resolved" title="Đã xử lý gần đây" count={resolved.length}>
+          {resolved.length === 0 ? (
+            <EmptyState title="Chưa có dòng nào được xử lý." />
+          ) : (
+            <DataTable
+              label="Dòng sao kê đã xử lý gần đây"
+              head={["Dòng sao kê", "Cách xử lý", "Ghi chú", "Xử lý lúc"]}
+            >
+              {resolved.map((row) => (
+                <tr key={row.id}>
+                  <td className="px-4 py-3">
+                    <p className="font-semibold text-fg tabular-nums">{signedAmount(row.direction, row.amount)}</p>
+                    <p className="text-muted">
+                      {bookedLabel(row)} · {labels.get(row.batch.receiving_account_id) ?? "—"} · lần #
+                      {row.batch.batch_no} dòng {row.row_no}
+                    </p>
+                  </td>
+                  <td className="px-4 py-3">
+                    <p className="font-semibold text-fg">{resolutionLabel(row.resolution)}</p>
+                    <p className="text-muted">
+                      {rowStatusLabel(row.status)}. Lý do vào hàng chờ: {ambiguousReasonLabel(row.ambiguous_reason)}
+                    </p>
+                  </td>
+                  <td className="max-w-xs px-4 py-3 break-words">{row.resolution_note}</td>
+                  <td className="px-4 py-3 whitespace-nowrap text-muted">{formatDateTime(row.resolved_at)}</td>
+                </tr>
+              ))}
+            </DataTable>
+          )}
+        </AdminSection>
 
-      {isAdmin && <AuditTrail entries={audit} names={staffEmails} />}
-    </AdminPage>
+        {isAdmin && <AuditTrail entries={audit} names={staffEmails} />}
+      </AdminPage>
+    </div>
   )
 }
 
@@ -276,7 +359,7 @@ function QueueCard({
           viên tài chính khác cần xử lý dòng này.
         </Callout>
       ) : (
-        <ItemActions>
+        <ItemActions className="print:hidden">
           <ActionForm
             action={resolveStatementRow.bind(null, row.id)}
             confirm="Nhập dòng này thành một giao dịch mới? Số tiền sẽ được tính vào sao kê của chiến dịch và không xóa được."
@@ -468,7 +551,7 @@ function TrustBlocks({ blocks }: { blocks: TrustBlock[] | null }) {
                   {block.last_restored_at ? ` · khôi phục lần trước ${formatDateTime(block.last_restored_at)}` : ""}
                 </p>
               </div>
-              <ItemActions>
+              <ItemActions className="print:hidden">
                 <ActionForm
                   action={restoreCampaignTrust.bind(null, block.campaign_id, block.last_rejected_row_id)}
                   confirm="Khôi phục tin cậy sao kê của chiến dịch này?"
@@ -511,7 +594,7 @@ function ReviewThreshold({ settings }: { settings: ReviewSettings | null }) {
               <span className="font-semibold text-fg tabular-nums">{formatVnd(settings.dailyLimitVnd)}</span>
             </p>
           </div>
-          <details className="group/review-threshold" data-review-threshold-editor>
+          <details className="group/review-threshold print:hidden" data-review-threshold-editor>
             <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-sm font-semibold text-fg hover:text-primary [&::-webkit-details-marker]:hidden">
               <ChevronDownIcon
                 width={20}

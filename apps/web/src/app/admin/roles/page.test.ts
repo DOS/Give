@@ -308,4 +308,18 @@ describe("StaffRolesPage (/admin/roles, DOS/Give#481)", () => {
     expect(empty.html).toContain("Không có thay đổi phân quyền nào khớp bộ lọc hiện tại.")
     expect(empty.doc.querySelector('a[href="/admin/roles"]')).not.toBeNull()
   })
+
+  it("wraps redundancy, capability count, directory role, and audit action badges inside min-w-0 containers (Give v98E, DOS/Give#1338)", async () => {
+    const { doc } = await renderPage()
+    const spans = Array.from(doc.querySelectorAll("span"))
+    for (const label of ["Cần dự phòng", "1 người", "Quản trị viên", "Cấp mới"]) {
+      const badge = spans.find((el) => el.textContent?.trim() === label)
+      expect(badge).toBeDefined()
+      expect(badge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    }
+  })
 })

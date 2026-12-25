@@ -319,4 +319,24 @@ describe("AdminOwnTransfersPage (/admin/own-transfers, DOS/Give#479)", () => {
     const empty = await renderPage({ q: "khong-ton-tai-xyz" })
     expect(empty.html).toContain("Không có khoản tiền ra nào khớp bộ lọc hiện tại.")
   })
+
+  it("wraps swap summary, four-eyes, and out-leg status badges inside min-w-0 containers (Give v98E, DOS/Give#1338)", async () => {
+    const { doc } = await renderPage()
+    const spans = Array.from(doc.querySelectorAll("span"))
+    for (const label of [
+      "1 cảnh báo ngoài TK mới",
+      "Kiểm tra bốn mắt",
+      "1 ứng viên",
+      "Chờ sao kê TK mới",
+      "Ngoài TK mới",
+    ]) {
+      const badge = spans.find((el) => el.textContent?.trim() === label)
+      expect(badge).toBeDefined()
+      expect(badge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    }
+  })
 })

@@ -216,12 +216,18 @@ function CommentReportCard({
     <ItemCard>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1 basis-64">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={REPORT_STATUS_TONES[report.status]}>{COMMENT_REPORT_STATUS_LABELS[report.status]}</Badge>
-            <Badge tone={COMMENT_STATUS_TONES[report.comment_status]}>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Badge tone={REPORT_STATUS_TONES[report.status]} wrap>
+              {COMMENT_REPORT_STATUS_LABELS[report.status]}
+            </Badge>
+            <Badge tone={COMMENT_STATUS_TONES[report.comment_status]} wrap>
               {COMMENT_STATUS_LABELS[report.comment_status]}
             </Badge>
-            {report.comment_parent_id !== null && <Badge tone="neutral">Phản hồi</Badge>}
+            {report.comment_parent_id !== null && (
+              <Badge tone="neutral" wrap>
+                Phản hồi
+              </Badge>
+            )}
           </div>
           <h3 className="mt-2 text-h3 break-words">{report.campaign_title}</h3>
         </div>

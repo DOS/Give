@@ -261,4 +261,72 @@ describe("AdminRefundsPage: Command Center 2.0 UI, filters, badges & export link
     const html = renderToStaticMarkup(await AdminRefundsPage())
     expect(html).toContain("Danh sách đã chạm giới hạn quét 1.000 khoản tiền ra chờ lâu nhất")
   })
+
+  it("emits static route-scoped A4 @page print CSS, hides filters/export/drill-down chrome, and wraps SLA aging badges (Give v98E, DOS/Give#1338)", async () => {
+    const RAW_PALETTE_CLASS =
+      /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+    const html = renderToStaticMarkup(await AdminRefundsPage())
+    const doc = parseDoc(html)
+    expect(state.dbServiceCalls).toBe(0)
+
+    const root = doc.querySelector("[data-admin-refunds-root]")
+    expect(root).not.toBeNull()
+    const styleEl = root?.querySelector("style[data-admin-refunds-print-css]")
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ""
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-admin-refunds-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111318 !important;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain(".container-page:has([data-admin-refunds-root]) > div:not(:has([data-admin-refunds-root]))")
+    expect(css).toContain('[data-admin-refunds-root] [data-slot="table-container"]')
+    expect(css).toContain("overflow: visible !important;")
+    expect(css).toContain("display: table-header-group;")
+    expect(css).toContain("display: table-footer-group;")
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).not.toMatch(/ul\s*\{[^}]*break-inside:\s*avoid/)
+    expect(css).not.toMatch(/table\s*\{[^}]*break-inside:\s*avoid/)
+
+    // Interactive export link, filter section, and drill-down action container carry print:hidden
+    expect(doc.querySelector('a[href="/admin/refunds/export"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(
+      doc.querySelector('section[aria-label="Bộ lọc chiến dịch chờ giải trình hoàn tiền"]')?.getAttribute("class")
+    ).toContain("print:hidden")
+    expect(
+      doc.querySelector(`a[href="/admin/refunds/${CAMP_OVERDUE}"]`)?.parentElement?.getAttribute("class")
+    ).toContain("print:hidden")
+
+    // SLA aging badges wrap inside min-w-0 headings
+    const overdueBadge = Array.from(doc.querySelectorAll("h3 span")).find(
+      (el) => el.textContent?.trim() === "Quá hạn >= 7 ngày"
+    )
+    expect(overdueBadge).toBeDefined()
+    expect(overdueBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(overdueBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+    expect(overdueBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+
+    // Filtered empty state still emits static A4 print CSS and print:hidden clear-filters link
+    const emptyHtml = renderToStaticMarkup(
+      await AdminRefundsPage({ searchParams: Promise.resolve({ status: "failed" }) })
+    )
+    const emptyDoc = parseDoc(emptyHtml)
+    expect(emptyDoc.querySelector("style[data-admin-refunds-print-css]")?.textContent ?? "").toContain(
+      "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }"
+    )
+    expect(
+      emptyDoc.querySelector('section[aria-labelledby="campaigns"] a[href="/admin/refunds"]')?.getAttribute("class")
+    ).toContain("print:hidden")
+
+    for (const rendered of [html, emptyHtml]) {
+      expect(rendered).not.toMatch(RAW_PALETTE_CLASS)
+    }
+  })
 })

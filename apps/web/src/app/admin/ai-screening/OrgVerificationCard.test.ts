@@ -672,4 +672,20 @@ describe("OrgVerificationCard (DOS/Give#1021)", () => {
     )
     expect(src).not.toContain('variant="primary"')
   })
+
+  it("wraps layer header badges inside min-w-0 flex containers (Give v98E, DOS/Give#1338)", async () => {
+    await act(async () => {
+      root.render(createElement(OrgVerificationCard, { fetchImpl: vi.fn() as unknown as typeof fetch }))
+    })
+    const spans = Array.from(container.querySelectorAll("span"))
+    for (const label of ["VietQR Business API", "DNS TXT", "JPEG · PNG · WebP · ≤ 4 MB"]) {
+      const badge = spans.find((el) => el.textContent?.trim() === label)
+      expect(badge).toBeDefined()
+      expect(badge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    }
+  })
 })

@@ -39,11 +39,27 @@ export function PaymentRequestCampaignCard({ item }: { item: AdminPaymentRequest
     <ItemCard>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
-          <h3 className="flex flex-wrap items-center gap-2 text-h3 break-words">
+          <h3 className="flex min-w-0 flex-wrap items-center gap-2 text-h3 break-words">
             <span>{item.title}</span>
-            {stopped ? <Badge tone="danger">Đã tạm dừng</Badge> : <Badge tone="brand">Đang thu thanh toán</Badge>}
-            {stoppedDurationLabel && <Badge tone="neutral">{stoppedDurationLabel}</Badge>}
-            {item.hasRefundOwed && <Badge tone="warning">Còn nợ hoàn tiền</Badge>}
+            {stopped ? (
+              <Badge tone="danger" wrap>
+                Đã tạm dừng
+              </Badge>
+            ) : (
+              <Badge tone="brand" wrap>
+                Đang thu thanh toán
+              </Badge>
+            )}
+            {stoppedDurationLabel && (
+              <Badge tone="neutral" wrap>
+                {stoppedDurationLabel}
+              </Badge>
+            )}
+            {item.hasRefundOwed && (
+              <Badge tone="warning" wrap>
+                Còn nợ hoàn tiền
+              </Badge>
+            )}
           </h3>
           <p className="mt-1 text-sm text-muted">
             Đạt mục tiêu {formatDate(item.outcome_at)} · <span className="font-mono text-xs">{item.slug}</span>

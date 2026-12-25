@@ -148,7 +148,7 @@ export function SponsorMatchCard({ item }: { item: AdminSponsorMatchWorkbenchIte
     <ItemCard>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 space-y-1">
-          <h3 className="flex flex-wrap items-center gap-2 text-h3 break-words">
+          <h3 className="flex min-w-0 flex-wrap items-center gap-2 text-h3 break-words">
             <Link href={`/chien-dich/${match.campaign_slug}`} className="link">
               {match.campaign_title}
             </Link>
@@ -160,14 +160,19 @@ export function SponsorMatchCard({ item }: { item: AdminSponsorMatchWorkbenchIte
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone="neutral" className="tabular-nums">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Badge tone="neutral" wrap className="tabular-nums">
             Tỷ lệ {match.ratio_num}:{match.ratio_den}
           </Badge>
-          {isOpen && own && <Badge tone="warning">Kiểm tra bốn mắt</Badge>}
+          {isOpen && own && (
+            <Badge tone="warning" wrap>
+              Kiểm tra bốn mắt
+            </Badge>
+          )}
           <Badge
             data-admin-match-status-badge
             tone={statusTone}
+            wrap
             className={isExhaustedActive ? "border border-border" : undefined}
           >
             {statusLabel}
@@ -221,7 +226,7 @@ export function SponsorMatchCard({ item }: { item: AdminSponsorMatchWorkbenchIte
         <div className="space-y-4 rounded-md border border-border bg-surface p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="font-medium text-fg">Hồ sơ đối soát sao kê ngân hàng (chỉ đọc)</h4>
-            <Link href={`/chien-dich/${match.campaign_slug}/sao-ke`} className="text-sm link">
+            <Link href={`/chien-dich/${match.campaign_slug}/sao-ke`} className="text-sm link print:hidden">
               Xem sao kê công khai →
             </Link>
           </div>
@@ -272,7 +277,7 @@ export function SponsorMatchCard({ item }: { item: AdminSponsorMatchWorkbenchIte
             Bạn là người tổ chức chiến dịch này — cần nhân sự tài chính khác thao tác/đối soát.
           </Callout>
         ) : (
-          <div className="space-y-4 border-t border-border pt-6">
+          <div className="space-y-4 border-t border-border pt-6 print:hidden">
             {transitions.length > 0 && (
               <details
                 className="group/status-match rounded-md border border-border bg-surface/50 p-4"

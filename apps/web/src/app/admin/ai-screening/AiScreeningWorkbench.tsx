@@ -124,12 +124,16 @@ function ScreeningReportPanel({
       <div className="space-y-3 rounded-md bg-surface p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone={RISK_TONE[report.riskLevel]} size="md">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <Badge tone={RISK_TONE[report.riskLevel]} size="md" wrap>
                 {RISK_LEVEL_LABELS_VI[report.riskLevel]}
               </Badge>
-              <Badge tone="neutral">{DOSAFE_STATUS_LABEL_VI[report.dosafe.status]}</Badge>
-              <Badge tone="neutral">{AI_STATUS_LABEL_VI[report.ai.status]}</Badge>
+              <Badge tone="neutral" wrap>
+                {DOSAFE_STATUS_LABEL_VI[report.dosafe.status]}
+              </Badge>
+              <Badge tone="neutral" wrap>
+                {AI_STATUS_LABEL_VI[report.ai.status]}
+              </Badge>
             </div>
             <h4 className="text-h3 break-words">
               {report.trustLabelVi} · <span className="text-muted">{targetLabel}</span>
@@ -171,7 +175,7 @@ function ScreeningReportPanel({
 
       {/* 4-pillar diagnostic breakdown inside named <details> disclosure */}
       <details className="group/pillars rounded-md bg-surface px-4 py-2" data-screening-section="pillars">
-        <summary className="flex min-h-11 w-full cursor-pointer list-none flex-wrap items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-11 w-full min-w-0 cursor-pointer list-none flex-wrap items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
           <ChevronDownIcon
             width={20}
             height={20}
@@ -179,7 +183,7 @@ function ScreeningReportPanel({
           />
           <span>Phân tích 4 lớp thẩm định</span>
           {attentionSignalCount > 0 ? (
-            <Badge tone="warning" className="tabular-nums">
+            <Badge tone="warning" wrap className="tabular-nums">
               {attentionSignalCount} điểm lưu ý
             </Badge>
           ) : (
@@ -191,14 +195,18 @@ function ScreeningReportPanel({
             const pillar = report.pillars[pillarKey]
             return (
               <div key={pillarKey} className="space-y-3 rounded-md bg-raised p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                   <p className="font-semibold text-fg">{PILLAR_LABELS_VI[pillarKey]}</p>
-                  <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold text-fg tabular-nums">{pillar.score}/100</span>
                     {pillar.checked ? (
-                      <Badge tone={RISK_TONE[pillar.level]}>{RISK_LEVEL_LABELS_VI[pillar.level]}</Badge>
+                      <Badge tone={RISK_TONE[pillar.level]} wrap>
+                        {RISK_LEVEL_LABELS_VI[pillar.level]}
+                      </Badge>
                     ) : (
-                      <Badge tone="neutral">Chưa kiểm tra</Badge>
+                      <Badge tone="neutral" wrap>
+                        Chưa kiểm tra
+                      </Badge>
                     )}
                   </div>
                 </div>
@@ -213,8 +221,10 @@ function ScreeningReportPanel({
                   <ul className="space-y-2">
                     {pillar.signals.map((signal) => (
                       <li key={signal.id} className="space-y-1 text-sm">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge tone={SEVERITY_TONE[signal.severity]}>{SEVERITY_LABEL_VI[signal.severity]}</Badge>
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          <Badge tone={SEVERITY_TONE[signal.severity]} wrap>
+                            {SEVERITY_LABEL_VI[signal.severity]}
+                          </Badge>
                           <span className="text-xs text-muted">{SIGNAL_SOURCE_LABEL_VI[signal.source]}</span>
                         </div>
                         <p className="font-medium text-fg">{signal.titleVi}</p>
@@ -232,7 +242,7 @@ function ScreeningReportPanel({
       {/* DOSafe entity verdicts inside named <details> disclosure */}
       {report.dosafe.verdicts.length > 0 && (
         <details className="group/dosafe rounded-md bg-surface px-4 py-2" data-screening-section="dosafe">
-          <summary className="flex min-h-11 w-full cursor-pointer list-none flex-wrap items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-11 w-full min-w-0 cursor-pointer list-none flex-wrap items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
             <ChevronDownIcon
               width={20}
               height={20}
@@ -240,7 +250,7 @@ function ScreeningReportPanel({
             />
             <span>Đối chiếu thực thể DOSafe ({report.dosafe.verdicts.length})</span>
             {flaggedVerdictCount > 0 && (
-              <Badge tone="danger" className="tabular-nums">
+              <Badge tone="danger" wrap className="tabular-nums">
                 {flaggedVerdictCount} cờ cảnh báo
               </Badge>
             )}
@@ -255,13 +265,17 @@ function ScreeningReportPanel({
                   data-dosafe-verdict={verdict.entityType}
                 >
                   <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <span className="font-semibold text-fg">{formatDosafeEntityTypeVi(verdict.entityType)}</span>
                       <span className="text-fg tabular-nums">{verdict.entityIdMasked}</span>
-                      <Badge tone={dosafeVerdictBadgeTone(verdict)} data-dosafe-verdict-badge>
+                      <Badge tone={dosafeVerdictBadgeTone(verdict)} wrap data-dosafe-verdict-badge>
                         {formatDosafeVerdictLabelVi(verdict)}
                       </Badge>
-                      {verdict.clusterLinked && <Badge tone="danger">Liên kết cụm lừa đảo</Badge>}
+                      {verdict.clusterLinked && (
+                        <Badge tone="danger" wrap>
+                          Liên kết cụm lừa đảo
+                        </Badge>
+                      )}
                     </div>
                     {isOrganization && <p className="text-muted">{DOSAFE_ORGANIZATION_VERDICT_NOTE_VI}</p>}
                     {verdict.summary && <p className="text-fg">{verdict.summary}</p>}
@@ -283,7 +297,7 @@ function ScreeningReportPanel({
       {/* AI structured audit, Decree 93 gaps, and human review checklist inside named <details> disclosure */}
       {hasAiAudit && (
         <details className="group/ai-audit rounded-md bg-surface px-4 py-2" data-screening-section="ai-audit">
-          <summary className="flex min-h-11 w-full cursor-pointer list-none flex-wrap items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-11 w-full min-w-0 cursor-pointer list-none flex-wrap items-center gap-2 rounded text-base font-semibold text-fg underline-offset-[0.2em] hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
             <ChevronDownIcon
               width={20}
               height={20}
@@ -291,7 +305,7 @@ function ScreeningReportPanel({
             />
             <span>Nhận định AI &amp; khuyến nghị đối chiếu thủ công</span>
             {report.ai.decree93Gaps.length > 0 && (
-              <Badge tone="warning" className="tabular-nums">
+              <Badge tone="warning" wrap className="tabular-nums">
                 {report.ai.decree93Gaps.length} điểm NĐ 93
               </Badge>
             )}
@@ -596,9 +610,11 @@ export function AiScreeningWorkbench({
             <section aria-labelledby="selected-target" className="space-y-4 card p-4 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge tone="brand">Mục đang chọn thẩm định</Badge>
-                    <Badge tone="neutral">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <Badge tone="brand" wrap>
+                      Mục đang chọn thẩm định
+                    </Badge>
+                    <Badge tone="neutral" wrap>
                       {initialTarget.kind === "campaign" ? "Chiến dịch" : "Tài khoản nhận tiền"}
                     </Badge>
                   </div>
@@ -805,9 +821,13 @@ export function AiScreeningWorkbench({
                       <ItemCard key={account.id}>
                         <div className="flex flex-wrap items-start justify-between gap-4">
                           <div className="min-w-0 flex-1 basis-64 space-y-2">
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex min-w-0 flex-wrap items-center gap-2">
                               <AccountStatusBadge status={account.verificationStatus} />
-                              {!account.nameMatches && <Badge tone="danger">Tên khai không trùng pháp lý</Badge>}
+                              {!account.nameMatches && (
+                                <Badge tone="danger" wrap>
+                                  Tên khai không trùng pháp lý
+                                </Badge>
+                              )}
                             </div>
                             <h3 className="text-h3 break-words">
                               {account.bankLabel}{" "}
@@ -884,8 +904,8 @@ export function AiScreeningWorkbench({
                       <ItemCard key={reportItem.campaignId}>
                         <div className="flex flex-wrap items-start justify-between gap-4">
                           <div className="min-w-0 flex-1 basis-64 space-y-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Badge tone="danger" className="tabular-nums">
+                            <div className="flex min-w-0 flex-wrap items-center gap-2">
+                              <Badge tone="danger" wrap className="tabular-nums">
                                 {reportItem.openCount} báo cáo mở
                               </Badge>
                               {reportItem.campaignStatus && <StatusBadge status={reportItem.campaignStatus} />}

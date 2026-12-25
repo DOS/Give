@@ -55,10 +55,10 @@ export function AdminSection({
   return (
     <section aria-labelledby={id} className="min-w-0 space-y-6">
       <div className="space-y-2">
-        <h2 id={id} className="flex scroll-mt-24 flex-wrap items-center gap-3 text-h2">
+        <h2 id={id} className="flex min-w-0 scroll-mt-24 flex-wrap items-center gap-3 text-h2">
           {title}
           {count !== undefined && (
-            <Badge size="md" className="tabular-nums">
+            <Badge size="md" wrap className="tabular-nums">
               {count}
             </Badge>
           )}
@@ -81,8 +81,12 @@ export function ItemCard({ className, children }: { className?: string; children
 }
 
 /** The actions of an item card, side by side from sm up. */
-export function ItemActions({ children }: { children: ReactNode }) {
-  return <div className="grid gap-6 border-t border-border pt-6 sm:grid-cols-2 [&>*]:min-w-0">{children}</div>
+export function ItemActions({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <div className={clsx("grid gap-6 border-t border-border pt-6 sm:grid-cols-2 [&>*]:min-w-0", className)}>
+      {children}
+    </div>
+  )
 }
 
 /** A label/value grid; wrap each pair in <Fact>. */

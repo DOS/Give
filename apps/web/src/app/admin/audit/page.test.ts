@@ -295,6 +295,14 @@ describe("AdminAuditPage (/admin/audit, DOS/Give#421)", () => {
     expect(printRange?.getAttribute("class")).toContain("print:block")
     expect(printRange?.textContent).toContain("Trang 1 / 3")
 
+    // Domain badge in audit table wraps inside a min-w-0 container (Give v98E, DOS/Give#1338)
+    const domainBadge = doc.querySelector("tbody tr td:nth-child(2) span")
+    expect(domainBadge?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(domainBadge?.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+    expect(domainBadge?.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+
     // 2. Empty filtered state emits root marker, static CSS, and print:hidden clear-filters link
     state.handler = (call) => {
       if (call.target === "rpc:is_admin") return { data: true }

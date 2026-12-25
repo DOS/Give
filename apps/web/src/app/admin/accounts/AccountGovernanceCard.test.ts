@@ -169,4 +169,30 @@ describe("AccountGovernanceCard (DOS/Give#466, #1311)", () => {
     expect(ownHtml).toContain("XM-OWN-9999")
     expect(ownHtml).toContain("print:hidden")
   })
+
+  it("wraps pending wait, legal-name mismatch, and statement hostname badges inside min-w-0 containers (Give v98E, DOS/Give#1338)", () => {
+    const item = buildAdminAccountWorkbenchItem(
+      makeAccount({
+        account_name: "TRAN VAN KHAC",
+        public_statement_url: "https://saoke.nganhang-mau.example.vn/tai-khoan",
+        created_at: "2026-12-01T10:00:00.000Z",
+      }),
+      new Map(),
+      FINANCE_ID,
+      Date.parse("2026-12-06T10:00:00.000Z")
+    )
+    const html = renderToStaticMarkup(createElement(AccountGovernanceCard, { item }))
+    const doc = new DOMParser().parseFromString(html, "text/html")
+    const spans = Array.from(doc.querySelectorAll("span"))
+
+    for (const label of ["Chờ 5 ngày", "Không khớp tên pháp lý", "saoke.nganhang-mau.example.vn"]) {
+      const badge = spans.find((el) => el.textContent?.trim() === label)
+      expect(badge).toBeDefined()
+      expect(badge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    }
+  })
 })

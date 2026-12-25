@@ -11,7 +11,7 @@ export function RefundsIntro() {
       <InfoTip
         id="admin-refunds-rules-info"
         label="Quy định ghi khoản hoàn tiền và nguyên tắc bốn mắt"
-        className="mt-0.5 shrink-0"
+        className="mt-0.5 shrink-0 print:hidden"
       >
         <div className="space-y-2">
           <p>

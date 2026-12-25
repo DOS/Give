@@ -421,4 +421,98 @@ describe("AdminMatchesPage (/admin/matches, DOS/Give#491)", () => {
     expect(src).not.toContain("transition-[width]")
     expect(src).toContain('from "@/components/ui/Progress"')
   })
+
+  it("emits static route-scoped A4 @page print CSS, hides create/filter/mutation chrome, and preserves four-eyes & zero raw palette (Give v98E, DOS/Give#1338)", async () => {
+    const RAW_PALETTE_CLASS =
+      /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+    const pendingMatch = matchRow({ id: "m-pending", campaign_id: CAMP_1, status: "closed_pending_transfer" })
+    const ownMatch = matchRow({
+      id: "m-own",
+      campaign_id: CAMP_2,
+      campaign_organizer_id: FINANCE_ID,
+      status: "active",
+    })
+    const fulfilledMatch = matchRow({
+      id: "m-fulfilled",
+      campaign_id: CAMP_3,
+      campaign_slug: "ao-am-ban-cao",
+      status: "fulfilled",
+      settlement_bank_transaction_id: TX_1,
+      verified_amount_vnd: 30_000_000,
+    })
+
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "rpc:list_admin_sponsor_matches") {
+        return { data: [pendingMatch, ownMatch, fulfilledMatch] }
+      }
+      if (call.target === "campaigns") return { data: [] }
+      if (call.target === "bank_transactions") return { data: [] }
+      return undefined
+    }
+
+    const { html, doc } = await renderPage()
+    expect(state.dbServiceCalls).toBe(0)
+
+    const root = doc.querySelector("[data-admin-matches-root]")
+    expect(root).not.toBeNull()
+    const styleEl = root?.querySelector("style[data-admin-matches-print-css]")
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ""
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-admin-matches-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111318 !important;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain(".container-page:has([data-admin-matches-root]) > div:not(:has([data-admin-matches-root]))")
+    expect(css).toContain('[data-admin-matches-root] [data-slot="table-container"]')
+    expect(css).toContain("overflow: visible !important;")
+    expect(css).toContain("display: table-header-group;")
+    expect(css).toContain("display: table-footer-group;")
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).not.toMatch(/ul\s*\{[^}]*break-inside:\s*avoid/)
+    expect(css).not.toMatch(/table\s*\{[^}]*break-inside:\s*avoid/)
+
+    // Interactive header links, create section, filter section, fulfilled statement link, and card mutations carry print:hidden
+    expect(doc.querySelector('a[href="/admin/unmatched"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector('a[href^="/admin/matches/export"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(
+      doc.querySelector('section[aria-labelledby="create-match"]')?.parentElement?.getAttribute("class")
+    ).toContain("print:hidden")
+    expect(
+      doc.querySelector('section[aria-label="Bộ lọc và tìm kiếm đợt tài trợ đối ứng"]')?.getAttribute("class")
+    ).toContain("print:hidden")
+    expect(doc.querySelector('a[href="/chien-dich/ao-am-ban-cao/sao-ke"]')?.getAttribute("class")).toContain(
+      "print:hidden"
+    )
+    expect(doc.querySelector('details[data-match-action="status"]')?.parentElement?.getAttribute("class")).toContain(
+      "print:hidden"
+    )
+
+    // Four-eyes own card still renders its warning callout without forms
+    const cards = Array.from(doc.querySelectorAll('section[aria-labelledby="matches-list"] ul > li'))
+    expect(cards[1]?.textContent).toContain("Bạn là người tổ chức chiến dịch này")
+    expect(cards[1]?.querySelectorAll("form")).toHaveLength(0)
+
+    // Empty filtered state still emits root marker, static CSS, and print:hidden clear-filters link
+    const emptyFiltered = await renderPage({ q: "khong-ton-tai-xyz" })
+    expect(emptyFiltered.doc.querySelector("[data-admin-matches-root]")).not.toBeNull()
+    expect(emptyFiltered.doc.querySelector("style[data-admin-matches-print-css]")?.textContent ?? "").toContain(
+      "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }"
+    )
+    expect(
+      emptyFiltered.doc
+        .querySelector('section[aria-labelledby="matches-list"] a[href="/admin/matches"]')
+        ?.getAttribute("class")
+    ).toContain("print:hidden")
+
+    for (const rendered of [html, emptyFiltered.html]) {
+      expect(rendered).not.toMatch(RAW_PALETTE_CLASS)
+    }
+  })
 })
