@@ -8,6 +8,7 @@ import { ButtonLink } from "@/components/ui/Button"
 import { BankIcon, LedgerIcon, ShieldIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { BUDGET_PLANNER_FAQS } from "@/lib/budget-planner"
+import { DECREE_93_A4_PRINT_CSS } from "@/lib/decree-93-report"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 import { BudgetPlannerClient } from "./BudgetPlannerClient"
@@ -88,7 +89,7 @@ export default function BudgetPlannerPage() {
       {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
 
       {/* Editorial Hero */}
-      <section className="border-b border-border">
+      <section className="decree93-report-root border-b border-border">
         <div className="container-page py-8 sm:py-12 lg:py-14">
           <div className="min-w-0">
             <Badge tone="brand" icon={<LedgerIcon width={14} height={14} />}>
@@ -125,8 +126,10 @@ export default function BudgetPlannerPage() {
       <section
         id="cong-cu-lap-du-toan"
         aria-labelledby="du-toan-workspace-heading"
-        className="container-page scroll-mt-24 pt-8 sm:pt-12 lg:pt-16"
+        className="decree93-report-root container-page scroll-mt-24 pt-8 sm:pt-12 lg:pt-16"
       >
+        <style data-decree93-print-css>{DECREE_93_A4_PRINT_CSS}</style>
+
         <div className="flex items-center gap-2">
           <h2 id="du-toan-workspace-heading" className="text-h2 text-balance">
             Bảng tính dự toán &amp; lộ trình giải ngân trực tiếp
@@ -151,7 +154,7 @@ export default function BudgetPlannerPage() {
       <section
         id="nguyen-tac-du-toan-minh-bach"
         aria-labelledby="du-toan-principles-heading"
-        className="container-page scroll-mt-24 pt-16 lg:pt-24"
+        className="decree93-report-root container-page scroll-mt-24 pt-16 lg:pt-24"
       >
         <h2 id="du-toan-principles-heading" className="text-h2">
           3 nguyên tắc giúp bảng dự toán thuyết phục người ủng hộ
@@ -183,7 +186,7 @@ export default function BudgetPlannerPage() {
       <section
         id="hoi-dap-du-toan"
         aria-labelledby="du-toan-faq-heading"
-        className="container-page scroll-mt-24 pt-16 lg:pt-24"
+        className="decree93-report-root container-page scroll-mt-24 pt-16 lg:pt-24"
       >
         <h2 id="du-toan-faq-heading" className="text-h2 text-fg">
           Câu hỏi thường gặp về lập dự toán &amp; giải ngân minh bạch

@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
 import { CSR_PROPOSAL_FAQS } from "@/lib/csr-proposal"
+import { DECREE_93_A4_PRINT_CSS } from "@/lib/decree-93-report"
 
 import CsrProposalPage, { metadata } from "./page"
 
@@ -178,5 +179,31 @@ describe("CsrProposalPage (/de-xuat-csr, DOS/Give#552)", () => {
     for (let i = 1; i < headingLevels.length; i += 1) {
       expect(headingLevels[i] - headingLevels[i - 1]).toBeLessThanOrEqual(1)
     }
+  })
+
+  it("emits route-scoped A4 @page print CSS on the printable CSR proposal workspace without breaking existing print sections (DOS/Give#1275)", () => {
+    const { doc } = renderCsrProposalPage()
+
+    const printStyles = doc.querySelectorAll("style[data-decree93-print-css]")
+    expect(printStyles).toHaveLength(1)
+    const css = printStyles[0].textContent ?? ""
+    expect(css).toContain(DECREE_93_A4_PRINT_CSS)
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("display: table-header-group;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain(".decree93-report-root h4")
+
+    const workspace = doc.querySelector("#soan-de-xuat")
+    expect(workspace?.className.split(/\s+/)).toContain("decree93-report-root")
+    expect(workspace?.querySelector("[data-a4-proposal-preview]")).not.toBeNull()
+    expect(workspace?.querySelector("[data-non-binding-disclaimer] p.print\\:block")).not.toBeNull()
+    expect(workspace?.querySelectorAll("[data-a4-proposal-preview] h4").length).toBeGreaterThanOrEqual(4)
+
+    // Non-printable sections remain hidden in print so PDF stays a clean 1-page A4 sheet
+    const topSections = [...doc.body.children].filter((el) => el.tagName === "SECTION")
+    expect(topSections[0].className.split(/\s+/)).toContain("print:hidden")
+    expect(doc.querySelector("#nguyen-tac-de-xuat-csr")?.className.split(/\s+/)).toContain("print:hidden")
+    expect(doc.querySelector("#hoi-dap-de-xuat-csr")?.className.split(/\s+/)).toContain("print:hidden")
+    expect(topSections[topSections.length - 1].className.split(/\s+/)).toContain("print:hidden")
   })
 })

@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
 import { DECREE_93_FAQS } from "@/lib/decree-93-checklist"
+import { DECREE_93_A4_PRINT_CSS } from "@/lib/decree-93-report"
 
 import Decree93ChecklistPage, { metadata } from "./page"
 
@@ -236,5 +237,30 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     expect(String(metadata.description ?? "")).not.toMatch(FORBIDDEN_JARGON_REGEX)
     expect(text).not.toMatch(FORBIDDEN_JARGON_REGEX)
     expect(jsonLdText).not.toMatch(FORBIDDEN_JARGON_REGEX)
+  })
+
+  it("emits route-scoped A4 @page print CSS across printable Decree 93 sections while preserving Mẫu 1/2 print:block and FAQ disclosures (DOS/Give#1275)", () => {
+    const { doc } = renderDecree93Page()
+
+    const printStyles = doc.querySelectorAll("style[data-decree93-print-css]")
+    expect(printStyles).toHaveLength(1)
+    const css = printStyles[0].textContent ?? ""
+    expect(css).toBe(DECREE_93_A4_PRINT_CSS)
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("display: table-header-group;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain(".decree93-report-root .overflow-x-auto")
+
+    const sections = [...doc.querySelectorAll("section")]
+    expect(sections[0].className.split(/\s+/)).toContain("decree93-report-root")
+    expect(doc.querySelector("#bang-tu-ra-soat")?.className.split(/\s+/)).toContain("decree93-report-root")
+    expect(doc.querySelector("#huong-dan-thuc-hanh")?.className.split(/\s+/)).toContain("decree93-report-root")
+    expect(doc.querySelector("#hoi-dap-nghi-dinh-93")?.className.split(/\s+/)).toContain("decree93-report-root")
+    expect(sections[sections.length - 1].className.split(/\s+/)).toContain("print:hidden")
+
+    // Existing print behaviors stay intact: both Mẫu 1 (Điều 17) & Mẫu 2 (Điều 19) keep print:block, FAQ keeps forceMount
+    expect(doc.querySelector('[data-template-panel="opening"]')?.className.split(/\s+/)).toContain("print:block")
+    expect(doc.querySelector('[data-template-panel="closing"]')?.className.split(/\s+/)).toContain("print:block")
+    expect(doc.querySelectorAll("#hoi-dap-nghi-dinh-93 [data-force-mount]").length).toBe(DECREE_93_FAQS.length)
   })
 })

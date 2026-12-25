@@ -8,6 +8,7 @@ import { ButtonLink } from "@/components/ui/Button"
 import { BankIcon, LedgerIcon, ShieldIcon, UsersIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { DECREE_93_FAQS } from "@/lib/decree-93-checklist"
+import { DECREE_93_A4_PRINT_CSS } from "@/lib/decree-93-report"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 import { Decree93ChecklistClient } from "./Decree93ChecklistClient"
@@ -97,7 +98,7 @@ export default function Decree93ChecklistPage() {
       {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
 
       {/* Editorial Hero */}
-      <section className="border-b border-border">
+      <section className="decree93-report-root border-b border-border">
         <div className="container-page py-8 sm:py-12 lg:py-14">
           <div className="min-w-0">
             <Badge tone="brand" icon={<ShieldIcon width={14} height={14} />}>
@@ -134,8 +135,10 @@ export default function Decree93ChecklistPage() {
       <section
         id="bang-tu-ra-soat"
         aria-labelledby="nd93-workspace-heading"
-        className="container-page scroll-mt-24 pt-8 sm:pt-12 lg:pt-16"
+        className="decree93-report-root container-page scroll-mt-24 pt-8 sm:pt-12 lg:pt-16"
       >
+        <style data-decree93-print-css>{DECREE_93_A4_PRINT_CSS}</style>
+
         <div className="flex items-center gap-2">
           <h2 id="nd93-workspace-heading" className="text-h2 text-balance">
             Bảng tự rà soát 10 tiêu chí Nghị định 93/2021/NĐ-CP
@@ -160,7 +163,7 @@ export default function Decree93ChecklistPage() {
       <section
         id="huong-dan-thuc-hanh"
         aria-labelledby="nd93-guide-heading"
-        className="container-page scroll-mt-24 pt-16 lg:pt-24"
+        className="decree93-report-root container-page scroll-mt-24 pt-16 lg:pt-24"
       >
         <h2 id="nd93-guide-heading" className="text-h2">
           Tóm tắt thực hành 3 trục cốt lõi của Nghị định 93/2021
@@ -205,7 +208,7 @@ export default function Decree93ChecklistPage() {
       <section
         id="hoi-dap-nghi-dinh-93"
         aria-labelledby="nd93-faq-heading"
-        className="container-page scroll-mt-24 pt-16 lg:pt-24"
+        className="decree93-report-root container-page scroll-mt-24 pt-16 lg:pt-24"
       >
         <h2 id="nd93-faq-heading" className="text-h2 text-fg">
           Câu hỏi thường gặp về Nghị định 93/2021/NĐ-CP
