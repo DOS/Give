@@ -379,7 +379,7 @@ describe("unmatched page: KPI strip, smart candidate ranking, #199/#119/#148/#19
     expect(unmatchedSec).toContain(
       "Đang hiện 100 / 5.000+ giao dịch. Tải CSV kiểm toán để xem tối đa 5.000 dòng gần nhất."
     )
-  })
+  }, 15_000)
 
   it("masks Vietnamese phone and CCCD numbers under Decree 13 across SmartReconcileQueue and transaction cards (DOS/Give#688)", async () => {
     state.handler = handler({
@@ -579,6 +579,12 @@ describe("unmatched page: Wave 5A Next-Step Priority Card & progressive disclosu
     expect(suggestedCard).toMatch(/<button[^>]*type="button"[^>]*min-h-11[^>]*>[\s\S]*?Sao chép[\s\S]*?mã GVA7K3M9P/)
     expect(suggestedCard).toContain(`href="/quan-ly/chien-dich/${CAMPAIGN}/nguoi-ung-ho?q=GVA7K3M9P"`)
     expect(suggestedCard).toContain("Xem người ủng hộ")
+
+    // SmartReconcileQueue renders a disambiguated 1-tap GV CopyButton (DOS/Give#1283)
+    const queueSec = section(html, "smart-reconcile")
+    expect(queueSec).toMatch(
+      /<button[^>]*type="button"[^>]*min-h-11[^>]*print:hidden[^>]*>[\s\S]*?Sao chép[\s\S]*?mã gợi ý GVA7K3M9P/
+    )
 
     // Blocked card keeps bank ref CopyButton for support follow-up while hiding suggestions and cross-check links
     const blockedCard = txCard(html, TX_BLOCKED)

@@ -377,4 +377,91 @@ describe("SmartReconcileQueue (DOS/Give#688)", () => {
       window.confirm = originalConfirm
     }
   })
+
+  it("renders a 1-tap GV CopyButton per suggestion row, copies trimmed code without toggling selection or submitting, and omits blank codes (DOS/Give#1283)", async () => {
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+    const writeText = vi.fn(async () => undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    })
+    const actionSpy = vi.fn(async (): Promise<BatchMatchState> => null)
+
+    const paddedItem = makeItem(1, {
+      topSuggestion: makeSuggestion(1, { referenceCode: "  GV2222221  " }),
+    })
+    const blankItem = makeItem(2, {
+      topSuggestion: makeSuggestion(2, { referenceCode: "   " }),
+    })
+    const emptyItem = makeItem(3, {
+      topSuggestion: makeSuggestion(3, { referenceCode: "" }),
+    })
+
+    try {
+      act(() => {
+        root.render(
+          createElement(SmartReconcileQueue, {
+            campaignId: CAMPAIGN_ID,
+            items: [paddedItem, blankItem, emptyItem],
+            action: actionSpy,
+          })
+        )
+      })
+
+      const section = container.querySelector<HTMLElement>('[data-smart-reconcile-queue="true"]')!
+      const rows = section.querySelectorAll<HTMLTableRowElement>("tbody tr[data-queue-tx]")
+      expect(rows).toHaveLength(3)
+
+      // Row 1 (padded code): renders min-h-11 print:hidden CopyButton with disambiguated Vietnamese accessible name
+      const paddedRow = rows[0]
+      const copyBtn = Array.from(paddedRow.querySelectorAll("button")).find((b) =>
+        normalizedText(b).includes("mã gợi ý GV2222221")
+      )!
+      expect(copyBtn).toBeDefined()
+      expect(copyBtn.getAttribute("type")).toBe("button")
+      expect(copyBtn.className).toContain("min-h-11")
+      expect(copyBtn.className).toContain("px-3")
+      expect(copyBtn.className).toContain("text-sm")
+      expect(copyBtn.className).toContain("print:hidden")
+      expect(normalizedText(copyBtn)).toContain("Sao chép")
+      expect(copyBtn.parentElement?.className).toContain("min-w-0")
+
+      const rowCheckbox = paddedRow.querySelector<HTMLButtonElement>('[data-slot="checkbox"]')!
+      expect(rowCheckbox.getAttribute("aria-checked")).toBe("false")
+
+      await act(async () => {
+        copyBtn.click()
+      })
+      await flushAsync()
+
+      // Copies trimmed GV code, never toggles selection, never opens confirm dialog, never calls action
+      expect(writeText).toHaveBeenCalledTimes(1)
+      expect(writeText).toHaveBeenCalledWith("GV2222221")
+      expect(rowCheckbox.getAttribute("aria-checked")).toBe("false")
+      expect(normalizedText(container.querySelector('[data-selected-summary="true"]')!)).toContain("Đã chọn 0/20")
+      expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+      expect(actionSpy).not.toHaveBeenCalled()
+
+      // Rows 2 & 3 (whitespace-only & empty codes): omit CopyButton entirely while preserving row controls
+      for (const blankRow of [rows[1], rows[2]]) {
+        const blankCopyBtn = Array.from(blankRow.querySelectorAll("button")).find((b) =>
+          normalizedText(b).includes("mã gợi ý")
+        )
+        expect(blankCopyBtn).toBeUndefined()
+        expect(blankRow.querySelector('[data-slot="checkbox"]')).not.toBeNull()
+        expect(blankRow.querySelector('[data-pii-masked="true"]')).not.toBeNull()
+      }
+
+      // Zero raw palette classes anywhere inside the queue
+      for (const el of section.querySelectorAll("*")) {
+        expect(el.getAttribute("class") ?? "").not.toMatch(RAW_PALETTE_CLASS)
+      }
+    } finally {
+      if (originalClipboard) {
+        Object.defineProperty(navigator, "clipboard", originalClipboard)
+      } else {
+        Reflect.deleteProperty(navigator, "clipboard")
+      }
+    }
+  })
 })

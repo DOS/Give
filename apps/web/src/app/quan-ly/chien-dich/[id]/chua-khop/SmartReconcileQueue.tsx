@@ -3,6 +3,7 @@
 import { startTransition, useActionState, useCallback, useId, useMemo, useRef, useState } from "react"
 
 import { ContactText } from "@/components/ContactText"
+import { CopyButton } from "@/components/CopyButton"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
@@ -416,6 +417,7 @@ export function SmartReconcileQueue({
                   const rowDisabled = pending || (!isSelected && capReached)
                   const amountBigInt = safeBigIntFromStr(row.txAmountVndStr)
                   const name = donorDisplayName(suggestion.candidateName, suggestion.candidateIsAnonymous)
+                  const trimmedCode = suggestion.referenceCode.trim()
 
                   return (
                     <TableRow
@@ -453,9 +455,17 @@ export function SmartReconcileQueue({
                         </span>
                       </TableCell>
                       <TableCell className="min-w-56">
-                        <div className="space-y-2">
-                          <div className="flex flex-wrap items-center gap-2">
+                        <div className="min-w-0 space-y-2">
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
                             <RefCode>{suggestion.referenceCode}</RefCode>
+                            {trimmedCode.length > 0 && (
+                              <CopyButton
+                                value={trimmedCode}
+                                label="Sao chép"
+                                name={`mã gợi ý ${trimmedCode}`}
+                                className="min-h-11 px-3 text-sm print:hidden"
+                              />
+                            )}
                             <Badge tone="brand">{SMART_CONFIDENCE_LABELS[suggestion.confidence]}</Badge>
                           </div>
                           <p className="text-sm break-words text-fg">{name}</p>
