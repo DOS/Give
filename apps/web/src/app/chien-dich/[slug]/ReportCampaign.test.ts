@@ -173,9 +173,101 @@ describe("ReportCampaign (DOS/Give#234 & #786)", () => {
     expect(prevState).toBeNull()
     expect(submittedForm.get("reason_code")).toBe("other")
     expect(submittedForm.get("details")).toBe("Thông tin người thụ hưởng không khớp chứng từ.")
-    expect(form.querySelector('[role="status"]')?.textContent).toContain("Đội kiểm duyệt Give đã nhận báo cáo")
+    expect(form.querySelector('p[role="status"]')?.textContent).toContain("Đội kiểm duyệt Give đã nhận báo cáo")
     expect(select.value).toBe("")
     expect(textarea.value).toBe("")
+  })
+
+  it("warns non-blockingly on phone, CCCD, bank account, and email in report details without setting aria-invalid, echoing raw PII, or blocking submission (Give v97D, DOS/Give#1326)", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+    renderReport({ signedIn: true })
+    await openReportDisclosure()
+
+    const form = container.querySelector("form")!
+    const select = form.querySelector<HTMLSelectElement>('select[name="reason_code"]')!
+    const textarea = form.querySelector<HTMLTextAreaElement>('textarea#report-details[name="details"]')!
+    const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]')!
+    const statusRegion = form.querySelector<HTMLElement>("[data-report-pii-status]")!
+
+    expect(statusRegion).not.toBeNull()
+    expect(statusRegion.getAttribute("role")).toBe("status")
+    expect(statusRegion.getAttribute("aria-live")).toBe("polite")
+    expect(statusRegion.className).toContain("print:hidden")
+    expect(form.querySelector("#report-details-pii-warning")).toBeNull()
+    expect(textarea.getAttribute("aria-describedby")).toBe("report-details-hint")
+
+    const setTextareaValue = (value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set
+      setter?.call(textarea, value)
+      textarea.dispatchEvent(new Event("input", { bubbles: true }))
+      textarea.dispatchEvent(new Event("change", { bubbles: true }))
+    }
+
+    // Clean report text including VND figures triggers zero warnings
+    act(() => {
+      setTextareaValue("Khoản chi 150.000.000 ₫ ngày 20/12/2026 chưa có hóa đơn đối chiếu.")
+    })
+    expect(form.querySelector("#report-details-pii-warning")).toBeNull()
+    expect(textarea.getAttribute("aria-describedby")).toBe("report-details-hint")
+
+    const cases: Array<{ sample: string; rawToken: string; expectedLabel: string }> = [
+      {
+        sample: "Bên thứ ba bị lộ SĐT 0912345678 trong phần mô tả.",
+        rawToken: "0912345678",
+        expectedLabel: "Số điện thoại",
+      },
+      {
+        sample: "Ảnh chứng từ hiển thị rõ CCCD 001203045678 của người dân.",
+        rawToken: "001203045678",
+        expectedLabel: "Số CCCD / CMND",
+      },
+      {
+        sample: "Trang kêu gọi chuyển vào STK 19034567890123 không khớp sao kê.",
+        rawToken: "19034567890123",
+        expectedLabel: "Số tài khoản ngân hàng",
+      },
+      {
+        sample: "Liên hệ xác minh qua reporter@example.vn nếu cần thêm ảnh.",
+        rawToken: "reporter@example.vn",
+        expectedLabel: "Địa chỉ email",
+      },
+    ]
+
+    for (const testCase of cases) {
+      act(() => {
+        setTextareaValue(testCase.sample)
+      })
+
+      const warning = form.querySelector<HTMLElement>("#report-details-pii-warning")!
+      expect(warning).not.toBeNull()
+      expect(warning.getAttribute("data-public-pii-warning")).toBe("true")
+      expect(warning.textContent).toContain(testCase.expectedLabel)
+      expect(warning.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+      expect(warning.textContent).not.toContain(testCase.rawToken)
+      expect(textarea.hasAttribute("aria-invalid")).toBe(false)
+      expect(textarea.getAttribute("aria-describedby")).toBe("report-details-hint report-details-pii-warning")
+      expect(submitBtn.disabled).toBe(false)
+    }
+
+    // Submitting with active PII warning stays non-blocking and clears the warning after resetOnSuccess
+    select.value = "other"
+    await act(async () => {
+      form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }))
+    })
+    await act(async () => {
+      await new Promise((resolveFn) => setTimeout(resolveFn, 10))
+    })
+
+    expect(reportCampaignMock).toHaveBeenCalledTimes(1)
+    expect(reportCampaignMock.mock.calls[0]?.[2].get("details")).toBe(
+      "Liên hệ xác minh qua reporter@example.vn nếu cần thêm ảnh."
+    )
+    expect(form.querySelector('p[role="status"]')?.textContent).toContain("Đội kiểm duyệt Give đã nhận báo cáo")
+    expect(textarea.value).toBe("")
+    expect(form.querySelector("#report-details-pii-warning")).toBeNull()
+    expect(textarea.getAttribute("aria-describedby")).toBe("report-details-hint")
+    expect(fetchSpy).not.toHaveBeenCalled()
+    fetchSpy.mockRestore()
   })
 
   it("renders the encoded /auth/login?return_path=... prompt when signed out while keeping the disbursement statement link", () => {
