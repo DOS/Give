@@ -1,7 +1,8 @@
 "use client"
 
-import { useActionState, useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
+import { useActionState, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
+import { mergeAriaDescribedBy } from "@/components/PublicPiiGuardedTextarea"
 import { Button } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card"
@@ -27,6 +28,7 @@ import {
   type PartnerInquiryResult,
   type PartnerTrack,
 } from "@/lib/partner-inquiry"
+import { detectTextPiiKinds, formatPiiKindLabels } from "@/lib/pii-guard"
 import { cn } from "@/lib/utils"
 
 export type PartnerInquiryAction = (
@@ -143,6 +145,7 @@ export function PilotInquiryFormClient({ track, id, action, initialSearch }: Pil
   const scaleId = `${prefix}-scale`
   const notesId = `${prefix}-notes`
   const notesHintId = `${prefix}-notes-hint`
+  const notesPiiWarningId = `${prefix}-notes-pii-warning`
   const websiteId = `${prefix}-website`
 
   const copy = TRACK_COPY[track]
@@ -343,6 +346,13 @@ export function PilotInquiryFormClient({ track, id, action, initialSearch }: Pil
   const scaleError = getFieldError("scale")
   const notesError = getFieldError("notes")
 
+  // Browser-local Decree 13 PII advisory on the free-text `notes` field only.
+  // Explicitly excludes structured corporate contact inputs (`contactName`,
+  // `organization`, `email`, `phone`) so there are zero false warnings.
+  const notesPiiKinds = useMemo(() => detectTextPiiKinds(values.notes), [values.notes])
+  const hasNotesPii = notesPiiKinds.length > 0
+  const notesDescribedBy = mergeAriaDescribedBy(notesHintId, hasNotesPii ? notesPiiWarningId : undefined)
+
   return (
     <Card id={id} className="w-full max-w-[640px] min-w-0">
       <CardHeader>
@@ -519,35 +529,55 @@ export function PilotInquiryFormClient({ track, id, action, initialSearch }: Pil
             </select>
           </Field>
 
-          <Field
-            htmlFor={notesId}
-            label={
-              <>
-                {copy.notesLabel}{" "}
-                <span aria-hidden="true" className="text-danger">
-                  *
-                </span>
-              </>
-            }
-            hint={copy.notesHint}
-            hintId={notesHintId}
-            error={notesError}
-          >
-            <Textarea
-              id={notesId}
-              name="notes"
-              required
-              minLength={10}
-              maxLength={1500}
-              rows={4}
-              placeholder={copy.notesPlaceholder}
-              value={values.notes}
-              onChange={(event) => handleChange("notes", event.target.value)}
-              onBlur={() => handleBlur("notes")}
-              aria-describedby={notesHintId}
-              aria-invalid={Boolean(notesError)}
-            />
-          </Field>
+          <div>
+            <Field
+              htmlFor={notesId}
+              label={
+                <>
+                  {copy.notesLabel}{" "}
+                  <span aria-hidden="true" className="text-danger">
+                    *
+                  </span>
+                </>
+              }
+              hint={copy.notesHint}
+              hintId={notesHintId}
+              error={notesError}
+            >
+              <Textarea
+                id={notesId}
+                name="notes"
+                required
+                minLength={10}
+                maxLength={1500}
+                rows={4}
+                placeholder={copy.notesPlaceholder}
+                value={values.notes}
+                onChange={(event) => handleChange("notes", event.target.value)}
+                onBlur={() => handleBlur("notes")}
+                aria-describedby={notesDescribedBy}
+                aria-invalid={Boolean(notesError)}
+              />
+            </Field>
+            <div role="status" aria-live="polite" data-pilot-notes-pii-status className="print:hidden">
+              {hasNotesPii && (
+                <Callout
+                  id={notesPiiWarningId}
+                  tone="warning"
+                  title={`Lưu ý bảo vệ dữ liệu cá nhân: ${formatPiiKindLabels(notesPiiKinds)}`}
+                  data-public-pii-warning="true"
+                  className="mt-2 text-sm"
+                >
+                  <p className="max-w-[68ch]">
+                    Ô ghi chú dùng để mô tả mục tiêu hợp tác; hãy dùng riêng các ô thông tin liên hệ phía trên khi cần.
+                    Để bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP, vui lòng hạn chế dán SĐT, số tài khoản,
+                    CCCD/CMND hoặc email cá nhân của bên thứ ba vào ô này. Bạn vẫn có thể gửi đăng ký nếu thông tin đó
+                    thật sự cần thiết.
+                  </p>
+                </Callout>
+              )}
+            </div>
+          </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <Button type="submit" variant="primary" disabled={pending} aria-busy={pending}>

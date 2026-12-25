@@ -1,5 +1,7 @@
 import { ContactText } from "@/components/ContactText"
 import { ActionForm, SubmitButton } from "@/components/forms"
+import { PublicPiiGuardedInput } from "@/components/PublicPiiGuardedInput"
+import { PublicPiiGuardedTextarea } from "@/components/PublicPiiGuardedTextarea"
 import { buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { ChevronDownIcon } from "@/components/ui/icons"
@@ -188,7 +190,7 @@ function ExplainInboundForm({
   action: (state: ActionResult, form: FormData) => Promise<ActionResult>
 }) {
   return (
-    <details className="group border-t border-border pt-3">
+    <details className="group border-t border-border pt-3 print:hidden">
       <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 font-medium text-fg hover:text-primary [&::-webkit-details-marker]:hidden">
         Không phải tiền ủng hộ? Giải trình khoản này
         <ChevronDownIcon width={20} height={20} className="group-open:rotate-180" />
@@ -217,12 +219,14 @@ function ExplainInboundForm({
             ))}
           </select>
         </div>
-        <div>
+        <div className="print:[&>[role=status]]:hidden">
           <label htmlFor={`reason-${tx.id}`} className="label">
             Lý do (không công khai)
           </label>
-          <textarea
+          <PublicPiiGuardedTextarea
             id={`reason-${tx.id}`}
+            warningId={`reason-${tx.id}-pii-warning`}
+            surfaceLabel="nhật ký giải trình giao dịch (lưu cho quản trị viên và người tổ chức)"
             name="reason"
             className="field"
             rows={2}
@@ -231,12 +235,14 @@ function ExplainInboundForm({
             placeholder="Vì sao đây không phải tiền ủng hộ"
           />
         </div>
-        <div>
+        <div className="print:[&>[role=status]]:hidden">
           <label htmlFor={`evidence-${tx.id}`} className="label">
             Bằng chứng đã kiểm tra (không công khai)
           </label>
-          <input
+          <PublicPiiGuardedInput
             id={`evidence-${tx.id}`}
+            warningId={`evidence-${tx.id}-pii-warning`}
+            surfaceLabel="nhật ký bằng chứng giải trình (lưu cho quản trị viên và người tổ chức)"
             name="evidence"
             className="field"
             maxLength={MAX_EXPLANATION_LENGTH}
@@ -269,7 +275,7 @@ function ReturnedTransferForm({
   action: (state: ActionResult, form: FormData) => Promise<ActionResult>
 }) {
   return (
-    <details className="group border-t border-border pt-3">
+    <details className="group border-t border-border pt-3 print:hidden">
       <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 font-medium text-fg hover:text-primary [&::-webkit-details-marker]:hidden">
         Tiền chuyển đi bị ngân hàng trả lại? Ghi nhận khoản này
         <ChevronDownIcon width={20} height={20} className="group-open:rotate-180" />
@@ -310,12 +316,14 @@ function ReturnedTransferForm({
               ))}
             </select>
           </div>
-          <div>
+          <div className="print:[&>[role=status]]:hidden">
             <label htmlFor={`return-reason-${tx.id}`} className="label">
               Lý do (không công khai)
             </label>
-            <textarea
+            <PublicPiiGuardedTextarea
               id={`return-reason-${tx.id}`}
+              warningId={`return-reason-${tx.id}-pii-warning`}
+              surfaceLabel="nhật ký ghi nhận tiền bị trả lại (lưu cho quản trị viên và người tổ chức)"
               name="reason"
               className="field"
               rows={2}
@@ -324,12 +332,14 @@ function ReturnedTransferForm({
               placeholder="Vì sao đây là tiền của khoản đã chọn bị trả lại"
             />
           </div>
-          <div>
+          <div className="print:[&>[role=status]]:hidden">
             <label htmlFor={`return-evidence-${tx.id}`} className="label">
               Bằng chứng đã kiểm tra (không công khai)
             </label>
-            <input
+            <PublicPiiGuardedInput
               id={`return-evidence-${tx.id}`}
+              warningId={`return-evidence-${tx.id}-pii-warning`}
+              surfaceLabel="nhật ký bằng chứng tiền bị trả lại (lưu cho quản trị viên và người tổ chức)"
               name="evidence"
               className="field"
               maxLength={MAX_EXPLANATION_LENGTH}

@@ -1,6 +1,7 @@
 import Link from "next/link"
 
 import { ActionForm, SubmitButton } from "@/components/forms"
+import { PublicPiiGuardedTextarea } from "@/components/PublicPiiGuardedTextarea"
 import { buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
@@ -238,7 +239,7 @@ function ReturnToUnmatchedForm({
   action: (state: ActionResult, form: FormData) => Promise<ActionResult>
 }) {
   return (
-    <details className="group pt-2">
+    <details className="group pt-2 print:hidden">
       <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 font-medium text-fg hover:text-primary [&::-webkit-details-marker]:hidden">
         Giải trình nhầm, chưa rõ của lượt nào? Đưa về chưa khớp
         <ChevronDownIcon width={20} height={20} className="group-open:rotate-180" />
@@ -253,12 +254,14 @@ function ReturnToUnmatchedForm({
           trình&quot;). {RETURN_TO_UNMATCHED_EFFECT} Giải trình cũ vẫn được giữ trong nhật ký; lần đưa về được ghi vào
           nhật ký kiểm toán.
         </p>
-        <div>
+        <div className="print:[&>[role=status]]:hidden">
           <label htmlFor={`return-unmatched-reason-${txId}`} className="label">
             Lý do đưa về (không công khai)
           </label>
-          <textarea
+          <PublicPiiGuardedTextarea
             id={`return-unmatched-reason-${txId}`}
+            warningId={`return-unmatched-reason-${txId}-pii-warning`}
+            surfaceLabel="nhật ký kiểm toán đưa giải trình về chưa khớp"
             name="reason"
             className="field"
             rows={2}
@@ -295,7 +298,7 @@ function CorrectExplanationForm({
   const sameAmount = candidates.filter((c) => waitsFor(c, amount))
   const others = candidates.filter((c) => !waitsFor(c, amount))
   return (
-    <details className="group pt-2">
+    <details className="group pt-2 print:hidden">
       <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 font-medium text-fg hover:text-primary [&::-webkit-details-marker]:hidden">
         Giải trình nhầm? Sửa giải trình
         <ChevronDownIcon width={20} height={20} className="group-open:rotate-180" />
@@ -357,12 +360,14 @@ function CorrectExplanationForm({
             ủng hộ.
           </p>
         </div>
-        <div>
+        <div className="print:[&>[role=status]]:hidden">
           <label htmlFor={`correct-reason-${txId}`} className="label">
             Lý do sửa (không công khai)
           </label>
-          <textarea
+          <PublicPiiGuardedTextarea
             id={`correct-reason-${txId}`}
+            warningId={`correct-reason-${txId}-pii-warning`}
+            surfaceLabel="nhật ký kiểm toán sửa giải trình"
             name="reason"
             className="field"
             rows={2}

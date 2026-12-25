@@ -1,6 +1,7 @@
 import Image from "next/image"
 
 import { ActionForm, SubmitButton } from "@/components/forms"
+import { PublicPiiGuardedTextarea } from "@/components/PublicPiiGuardedTextarea"
 import { buttonClass } from "@/components/ui/Button"
 import type { ActionResult } from "@/lib/errors"
 import { formatDate } from "@/lib/format"
@@ -52,10 +53,20 @@ export function PublicEvidenceList({
                   className="mt-2 w-64 max-w-[calc(100vw-4rem)] space-y-2"
                   resetOnSuccess
                 >
-                  <label htmlFor={`report-${e.id}`} className="block text-fg">
-                    Ảnh lộ thông tin cá nhân (số CCCD, số điện thoại, địa chỉ…)? Ghi ngắn lý do (không bắt buộc).
-                  </label>
-                  <textarea id={`report-${e.id}`} name="reason" maxLength={500} rows={2} className="field" />
+                  <div className="space-y-2 print:[&>[role=status]]:hidden">
+                    <label htmlFor={`report-${e.id}`} className="block text-fg">
+                      Ảnh lộ thông tin cá nhân (số CCCD, số điện thoại, địa chỉ…)? Ghi ngắn lý do (không bắt buộc).
+                    </label>
+                    <PublicPiiGuardedTextarea
+                      id={`report-${e.id}`}
+                      warningId={`report-${e.id}-pii-warning`}
+                      surfaceLabel="hồ sơ báo cáo ảnh chứng từ gửi đội kiểm duyệt"
+                      name="reason"
+                      maxLength={500}
+                      rows={2}
+                      className="field"
+                    />
+                  </div>
                   <SubmitButton className={buttonClass({ variant: "secondary", size: "sm" })}>Gửi báo cáo</SubmitButton>
                 </ActionForm>
               ) : (
