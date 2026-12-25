@@ -92,7 +92,7 @@ export default function BudgetPlannerPage() {
       <section className="decree93-report-root border-b border-border">
         <div className="container-page py-8 sm:py-12 lg:py-14">
           <div className="min-w-0">
-            <Badge tone="brand" icon={<LedgerIcon width={14} height={14} />}>
+            <Badge tone="brand" wrap icon={<LedgerIcon width={14} height={14} />}>
               Dự toán minh bạch · 100% trên trình duyệt
             </Badge>
             <h1 className="mt-3 max-w-[26ch] text-h1-phone tracking-tight text-balance sm:text-h1">{PAGE_TITLE}</h1>

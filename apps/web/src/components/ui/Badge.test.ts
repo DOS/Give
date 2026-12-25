@@ -85,7 +85,7 @@ describe("Badge (DESIGN.md 4 & 6)", () => {
     expect(updated.querySelector("[data-test-icon]")).not.toBeNull()
   })
 
-  it("stays on one fixed-height line by default and grows inside its container with wrap (DOS/Give#1293)", () => {
+  it("stays on one fixed-height line by default and grows inside its container with wrap (DOS/Give#1293, #1310)", () => {
     const classesOf = (props: Partial<ComponentProps<typeof Badge>>) => {
       act(() => {
         root.render(createElement(Badge, props as ComponentProps<typeof Badge>, "Khoản 2 Điều 17 NĐ 93/2021"))
@@ -96,15 +96,29 @@ describe("Badge (DESIGN.md 4 & 6)", () => {
     const single = classesOf({})
     expect(single).toEqual(expect.arrayContaining(["h-6", "whitespace-nowrap"]))
     expect(single).not.toContain("whitespace-normal")
+    expect(single).not.toContain("py-0.5")
+    expect(single).not.toContain("leading-snug")
 
     const small = classesOf({ wrap: true })
-    expect(small).toEqual(expect.arrayContaining(["h-auto", "min-h-6", "max-w-full", "whitespace-normal"]))
+    expect(small).toEqual(
+      expect.arrayContaining([
+        "h-auto",
+        "min-h-6",
+        "py-0.5",
+        "text-xs",
+        "leading-snug",
+        "max-w-full",
+        "whitespace-normal",
+      ])
+    )
     expect(small).not.toContain("h-6")
     expect(small).not.toContain("whitespace-nowrap")
 
     const medium = classesOf({ wrap: true, size: "md" })
-    expect(medium).toEqual(expect.arrayContaining(["h-auto", "min-h-7", "max-w-full", "whitespace-normal"]))
+    expect(medium).toEqual(expect.arrayContaining(["h-auto", "min-h-7", "py-0.75", "max-w-full", "whitespace-normal"]))
     expect(medium).not.toContain("h-7")
     expect(medium).not.toContain("whitespace-nowrap")
+    expect(medium).not.toContain("py-0.5")
+    expect(medium).not.toContain("leading-snug")
   })
 })

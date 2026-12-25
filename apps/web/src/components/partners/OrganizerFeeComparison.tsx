@@ -61,8 +61,8 @@ export function OrganizerFeeComparison({
   return (
     <Card id={id} data-organizer-fee-comparison className={cn("scroll-mt-24", className)}>
       <CardHeader>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone="brand" icon={<BankIcon width={14} height={14} />}>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Badge tone="brand" wrap icon={<BankIcon width={14} height={14} />}>
             0% phí nền tảng · Tiền về thẳng ngân hàng
           </Badge>
         </div>
@@ -108,19 +108,20 @@ export function OrganizerFeeComparison({
           khoản tổ chức.
         </div>
 
-        <div className="grid gap-4 rounded-md bg-primary-soft p-4 sm:grid-cols-2">
+        <div className="grid gap-4 rounded-md bg-primary-soft p-4 md:grid-cols-2">
           <div className="min-w-0">
             <p className="text-sm font-medium text-primary">Giữ lại thêm cho người thụ hưởng</p>
-            <p data-fee-saved-range className="mt-1 text-figure text-primary tabular-nums">
-              {formatVnd(comparison.minSavedVnd)} – {formatVnd(comparison.maxSavedVnd)}
+            <p data-fee-saved-range className="mt-1 text-h2 font-bold text-primary tabular-nums sm:text-figure">
+              <span className="whitespace-nowrap">{formatVnd(comparison.minSavedVnd)}</span> –{" "}
+              <span className="whitespace-nowrap">{formatVnd(comparison.maxSavedVnd)}</span>
             </p>
             <p className="mt-1 text-sm text-fg">So với mức phí tham chiếu 5%–8% trên các nền tảng thu hộ trung gian.</p>
           </div>
 
           <div className="min-w-0">
             <p className="text-sm font-medium text-fg">Thực nhận về tài khoản tổ chức trên Give.vn</p>
-            <p data-fee-give-net className="mt-1 text-figure text-fg tabular-nums">
-              {formatVnd(comparison.goalVnd)}
+            <p data-fee-give-net className="mt-1 text-h2 font-bold text-fg tabular-nums sm:text-figure">
+              <span className="whitespace-nowrap">{formatVnd(comparison.goalVnd)}</span>
             </p>
             <p className="mt-1 text-sm text-muted">
               100% mục tiêu về thẳng tài khoản ngân hàng của bạn, tự động đối soát sao kê và xuất Hồ sơ Nghị định 93.
