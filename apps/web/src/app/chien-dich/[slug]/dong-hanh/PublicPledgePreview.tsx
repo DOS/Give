@@ -122,14 +122,26 @@ export function PublicPledgePreview({
           return (
             <li key={tier.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <span className="min-w-0 font-semibold break-words text-fg">{tier.title}</span>
-                  {tier.is_early_bird && <Badge tone="warning">Ưu đãi Early Bird</Badge>}
-                  {isSelected && <Badge tone="brand">Đang chọn</Badge>}
+                  {tier.is_early_bird && (
+                    <Badge tone="warning" wrap>
+                      Ưu đãi Early Bird
+                    </Badge>
+                  )}
+                  {isSelected && (
+                    <Badge tone="brand" wrap>
+                      Đang chọn
+                    </Badge>
+                  )}
                   {expired ? (
-                    <Badge tone="danger">Đã hết hạn ưu đãi</Badge>
+                    <Badge tone="danger" wrap>
+                      Đã hết hạn ưu đãi
+                    </Badge>
                   ) : soldOut ? (
-                    <Badge tone="danger">Đã hết suất</Badge>
+                    <Badge tone="danger" wrap>
+                      Đã hết suất
+                    </Badge>
                   ) : null}
                 </div>
                 <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted tabular-nums">
@@ -189,9 +201,9 @@ export function PublicPledgePreview({
           </InfoTip>
         </div>
         {isRealtimeReconciled && (
-          <div data-pledge-realtime-reconcile className="flex flex-wrap items-center gap-2 text-sm">
+          <div data-pledge-realtime-reconcile className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
             <RealtimeReconcileBadge />
-            <span className="text-muted">Xác nhận VietQR tự động dưới 60 giây sau khi đạt 100% mục tiêu.</span>
+            <span className="min-w-0 text-muted">Xác nhận VietQR tự động dưới 60 giây sau khi đạt 100% mục tiêu.</span>
             <InfoTip id="pledge-preview-realtime-reconcile-info" label={PLEDGE_REALTIME_INFOTIP_LABEL} variant="info">
               {PLEDGE_REALTIME_EXPLANATION}
             </InfoTip>
@@ -202,10 +214,12 @@ export function PublicPledgePreview({
       {activeAmbassadorRef && (
         <div
           data-ambassador-badge
-          className="flex flex-wrap items-center gap-2 rounded-md bg-surface px-4 py-3 text-sm text-fg"
+          className="flex min-w-0 flex-wrap items-center gap-2 rounded-md bg-surface px-4 py-3 text-sm text-fg"
         >
-          <Badge tone="brand">Người đồng hành lan tỏa</Badge>
-          <span>
+          <Badge tone="brand" wrap>
+            Người đồng hành lan tỏa
+          </Badge>
+          <span className="min-w-0">
             Bạn đang ủng hộ qua lời kêu gọi của{" "}
             <strong className="font-semibold">{activeAmbassadorRef.display_name}</strong>.
           </span>
@@ -242,12 +256,18 @@ export function PublicPledgePreview({
             <>
               <div
                 data-preselected-tier={selectedTier.id}
-                className="rounded-md border border-primary bg-primary-soft p-4 sm:p-6"
+                className="min-w-0 rounded-md border border-primary bg-primary-soft p-4 sm:p-6"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge tone="brand">Phần quà đã chọn</Badge>
-                    {selectedTier.is_early_bird && <Badge tone="warning">Ưu đãi Early Bird</Badge>}
+                <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <Badge tone="brand" wrap>
+                      Phần quà đã chọn
+                    </Badge>
+                    {selectedTier.is_early_bird && (
+                      <Badge tone="warning" wrap>
+                        Ưu đãi Early Bird
+                      </Badge>
+                    )}
                   </div>
                   <span className="font-bold text-fg tabular-nums">Từ {formatVnd(selectedTier.min_amount)}</span>
                 </div>

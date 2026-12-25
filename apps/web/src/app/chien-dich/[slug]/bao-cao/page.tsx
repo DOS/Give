@@ -257,10 +257,16 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
       <header className="mt-6 space-y-3 border-b border-border pb-6 print:hidden">
         <p className="text-sm font-semibold text-muted">Give · Hồ sơ công khai theo {DOSSIER_DECREE_REFERENCE}</p>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={caveats.isInterim ? "info" : "brand"}>{dossier.documentBadgeLabel}</Badge>
-          <Badge tone={dossier.type === "back" ? "accent" : "brand"}>{dossier.typeLabel}</Badge>
-          <Badge tone="neutral">{dossier.statusLabel}</Badge>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Badge tone={caveats.isInterim ? "info" : "brand"} wrap>
+            {dossier.documentBadgeLabel}
+          </Badge>
+          <Badge tone={dossier.type === "back" ? "accent" : "brand"} wrap>
+            {dossier.typeLabel}
+          </Badge>
+          <Badge tone="neutral" wrap>
+            {dossier.statusLabel}
+          </Badge>
         </div>
 
         <h1 className="text-h1-phone tracking-tight sm:text-h1">{dossier.documentTitle}</h1>
@@ -386,7 +392,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
           <dl className="mt-6 grid gap-4 sm:grid-cols-2">
             <div className="min-w-0">
               <dt className="text-sm font-medium text-muted">Đơn vị / cá nhân tổ chức</dt>
-              <dd className="mt-1 flex flex-wrap items-center gap-2 text-base font-semibold text-fg">
+              <dd className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-base font-semibold text-fg">
                 {dossier.organizer ? (
                   <>
                     {dossier.organizer.profilePath ? (
@@ -399,7 +405,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
                     {dossier.organizer.isVerified && (
                       <CheckBadgeIcon width={16} height={16} className="shrink-0 text-primary" />
                     )}
-                    <Badge tone={dossier.organizer.isVerified ? "brand" : "neutral"}>
+                    <Badge tone={dossier.organizer.isVerified ? "brand" : "neutral"} wrap>
                       {dossier.organizer.verificationLabel}
                     </Badge>
                     <span className="text-sm font-normal text-muted">({dossier.organizer.kindLabel})</span>
@@ -868,9 +874,10 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
                           <TableCell className="px-0 py-3 pr-4">
                             <Badge
                               tone={match.statusTone}
+                              wrap
                               data-dossier-sponsor-status-badge
                               className={clsx(
-                                "[print-color-adjust:exact] print:h-auto print:py-0.5 print:whitespace-normal",
+                                "[print-color-adjust:exact]",
                                 match.isExhaustedActive && "border border-border"
                               )}
                             >

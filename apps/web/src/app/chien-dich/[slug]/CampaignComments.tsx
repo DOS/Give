@@ -72,8 +72,11 @@ export function CampaignComments({
 
   return (
     <section id="binh-luan" aria-labelledby="comments-heading" className="scroll-mt-24">
-      <div className="flex flex-wrap items-baseline justify-between gap-4">
-        <h2 id="comments-heading" className={srOnlyHeading ? "sr-only" : "flex flex-wrap items-center gap-3 text-h2"}>
+      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-4">
+        <h2
+          id="comments-heading"
+          className={srOnlyHeading ? "sr-only" : "flex min-w-0 flex-wrap items-center gap-3 text-h2"}
+        >
           Bình luận
           {!srOnlyHeading && totalTopLevel > 0 && (
             <Badge size="md" className="tabular-nums">
@@ -240,14 +243,22 @@ function CommentItem({
         {commentAuthorInitial(comment.author_display_name)}
       </span>
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           {hasAuthorName ? (
             <span className="font-semibold break-words text-fg">{comment.author_display_name}</span>
           ) : (
             <span className="font-medium text-muted">{DELETED_AUTHOR_FALLBACK}</span>
           )}
-          {comment.is_organizer && <Badge tone="brand">Người tổ chức</Badge>}
-          {isHidden && <Badge tone="warning">Đã ẩn</Badge>}
+          {comment.is_organizer && (
+            <Badge tone="brand" wrap>
+              Người tổ chức
+            </Badge>
+          )}
+          {isHidden && (
+            <Badge tone="warning" wrap>
+              Đã ẩn
+            </Badge>
+          )}
           <time dateTime={comment.created_at} className="text-sm text-muted tabular-nums">
             {formatDateTime(comment.created_at)}
           </time>

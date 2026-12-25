@@ -88,8 +88,8 @@ export function CampaignUpdatesTimeline({
       className="space-y-3 sm:space-y-4"
       data-updates-timeline
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h2 id="updates-timeline-heading" className="text-h3 sm:text-h2">
             Nhật ký cập nhật tiến độ
           </h2>
@@ -183,9 +183,9 @@ export function CampaignUpdatesTimeline({
                     className="hidden sm:absolute sm:top-7 sm:-left-[31px] sm:inline-flex sm:size-3 sm:rounded sm:border-2 sm:border-bg sm:bg-primary"
                   />
 
-                  <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 sm:gap-x-4 sm:gap-y-3">
+                  <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-2 sm:gap-x-4 sm:gap-y-3">
                     <div className="min-w-0 flex-1 basis-56">
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
                         <a
                           href={`#${anchor}`}
                           className="inline-flex min-h-11 items-center text-sm text-muted tabular-nums hover:text-fg hover:underline"
@@ -194,11 +194,13 @@ export function CampaignUpdatesTimeline({
                           {formatDate(update.published_at)}
                         </a>
                         {isSupportersOnly ? (
-                          <Badge tone="brand" icon={<LockIcon width={14} height={14} />}>
+                          <Badge tone="brand" wrap icon={<LockIcon width={14} height={14} />}>
                             {update.locked ? "Chỉ dành cho người ủng hộ" : "Dành cho người ủng hộ"}
                           </Badge>
                         ) : (
-                          <Badge tone="neutral">Công khai</Badge>
+                          <Badge tone="neutral" wrap>
+                            Công khai
+                          </Badge>
                         )}
                       </div>
                       <h3 className="mt-1 text-h3 break-words text-fg">{update.title}</h3>

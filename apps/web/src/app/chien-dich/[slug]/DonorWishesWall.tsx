@@ -60,9 +60,12 @@ export function DonorWishesWall({
 
   return (
     <section id="tuong-loi-chuc" aria-labelledby="wishes-heading" className="scroll-mt-24">
-      <div className="flex flex-wrap items-baseline justify-between gap-4">
-        <div>
-          <h2 id="wishes-heading" className={srOnlyHeading ? "sr-only" : "flex flex-wrap items-center gap-3 text-h2"}>
+      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-4">
+        <div className="min-w-0">
+          <h2
+            id="wishes-heading"
+            className={srOnlyHeading ? "sr-only" : "flex min-w-0 flex-wrap items-center gap-3 text-h2"}
+          >
             Tường lời chúc
             {!srOnlyHeading && totalCount > 0 && (
               <Badge size="md" className="tabular-nums">
@@ -137,8 +140,8 @@ export function DonorWishesWall({
       )}
 
       {canViewHiddenWishes && showHidden && (
-        <div className="mt-8 rounded-md bg-surface p-4 sm:p-6">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="mt-8 min-w-0 rounded-md bg-surface p-4 sm:p-6">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h3 className="text-h3">Lời chúc đã ẩn</h3>
             <Badge tone="warning" className="tabular-nums">
               {hiddenWishes.length}
@@ -288,9 +291,11 @@ function HiddenWishItem({ item, slug }: { item: HiddenCampaignWishRow; slug: str
   const staffLocked = item.message_hidden_role === "moderator" || item.message_hidden_role === "admin"
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Badge tone="warning">Đã ẩn · {roleLabel}</Badge>
+    <div className="min-w-0 space-y-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        <Badge tone="warning" wrap>
+          Đã ẩn · {roleLabel}
+        </Badge>
         <span className={item.is_anonymous ? "text-sm text-muted" : "text-sm font-semibold text-fg"}>{donorLabel}</span>
         <span className="text-sm font-semibold text-primary tabular-nums">{formatVnd(item.amount)}</span>
         <time dateTime={item.message_hidden_at} className="text-sm text-muted tabular-nums">

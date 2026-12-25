@@ -206,7 +206,7 @@ export function BankStatementExportGuide({
             <BankIcon width={18} height={18} className="shrink-0 text-primary" />
             <span>Cách xuất file sao kê từ app ngân hàng (3 bước)</span>
             {matchedLinkedBins.length > 0 && (
-              <Badge tone="brand">
+              <Badge tone="brand" wrap>
                 {GUIDE_BY_BIN.get(matchedLinkedBins[0]!)?.shortName}
                 {matchedLinkedBins.length > 1 ? ` +${matchedLinkedBins.length - 1}` : ""}
               </Badge>
@@ -250,15 +250,21 @@ export function BankStatementExportGuide({
             })}
           </div>
 
-          <div className="space-y-3" data-active-bank-bin={activeGuide.bin}>
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-semibold text-fg">
+          <div className="min-w-0 space-y-3" data-active-bank-bin={activeGuide.bin}>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <p className="min-w-0 text-sm font-semibold text-fg">
                 {activeGuide.shortName === activeGuide.appName
                   ? activeGuide.shortName
                   : `${activeGuide.shortName} (${activeGuide.appName})`}
               </p>
-              <Badge tone="neutral">{activeGuide.formats}</Badge>
-              {isActiveLinked && <Badge tone="brand">Tài khoản của bạn</Badge>}
+              <Badge tone="neutral" wrap>
+                {activeGuide.formats}
+              </Badge>
+              {isActiveLinked && (
+                <Badge tone="brand" wrap>
+                  Tài khoản của bạn
+                </Badge>
+              )}
             </div>
 
             <ol className="space-y-2 text-sm text-fg">

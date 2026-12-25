@@ -442,9 +442,9 @@ export function BudgetPlannerClient() {
       <div className="card p-4 sm:p-6" data-budget-summary>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h3 className="text-h3 text-fg">Tổng hợp dự toán &amp; độ cân đối giải ngân</h3>
-              <Badge tone={evaluation.badgeTone} data-budget-status={evaluation.status}>
+              <Badge tone={evaluation.badgeTone} wrap data-budget-status={evaluation.status}>
                 {evaluation.statusLabel}
               </Badge>
             </div>
@@ -675,10 +675,14 @@ export function BudgetPlannerClient() {
 
               return (
                 <div key={item.id} data-budget-item-row={item.id} className="min-w-0 space-y-4 p-4 sm:p-6">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <span className="text-sm font-semibold text-muted tabular-nums">Hạng mục #{index + 1}</span>
-                      <Badge tone={item.category === "contingency" ? "warning" : "neutral"}>
+                      <Badge
+                        tone={item.category === "contingency" ? "warning" : "neutral"}
+                        wrap
+                        className="tabular-nums"
+                      >
                         {formatBpsPercent(shareBps)} tổng dự toán
                       </Badge>
                     </div>
@@ -832,10 +836,12 @@ export function BudgetPlannerClient() {
 
               return (
                 <div key={milestone.id} data-milestone-row={milestone.id} className="min-w-0 space-y-4 p-4 sm:p-6">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <span className="text-sm font-semibold text-muted tabular-nums">Đợt giải ngân #{index + 1}</span>
-                      <Badge tone="brand">{getProofTypeMeta(milestone.proofType).shortLabel}</Badge>
+                      <Badge tone="brand" wrap>
+                        {getProofTypeMeta(milestone.proofType).shortLabel}
+                      </Badge>
                     </div>
                     <div className="flex items-center gap-3">
                       <span className="text-base font-bold text-fg tabular-nums" data-milestone-amount={milestone.id}>
@@ -1098,7 +1104,9 @@ export function BudgetPlannerClient() {
         <div className="grid gap-3 sm:grid-cols-2">
           {BUDGET_DECREE93_REMINDERS.map((reminder) => (
             <div key={reminder.id} className="min-w-0 rounded-md bg-surface p-4">
-              <Badge tone="neutral">{reminder.articleRef}</Badge>
+              <Badge tone="neutral" wrap>
+                {reminder.articleRef}
+              </Badge>
               <p className="mt-2 text-base font-semibold text-fg">{reminder.title}</p>
               <p className="mt-1 max-w-[68ch] text-sm text-muted">{reminder.description}</p>
             </div>
