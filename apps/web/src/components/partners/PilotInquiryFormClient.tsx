@@ -569,10 +569,10 @@ export function PilotInquiryFormClient({ track, id, action, initialSearch }: Pil
                   className="mt-2 text-sm"
                 >
                   <p className="max-w-[68ch]">
-                    Ô ghi chú dùng để mô tả mục tiêu hợp tác; hãy dùng riêng các ô thông tin liên hệ phía trên khi cần.
-                    Để bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP, vui lòng hạn chế dán SĐT, số tài khoản,
-                    CCCD/CMND hoặc email cá nhân của bên thứ ba vào ô này. Bạn vẫn có thể gửi đăng ký nếu thông tin đó
-                    thật sự cần thiết.
+                    Ô ghi chú dùng để mô tả chiến dịch hoặc mục tiêu hợp tác; hãy dùng riêng các ô thông tin liên hệ
+                    phía trên khi cần. Để bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP, vui lòng hạn chế dán SĐT,
+                    số tài khoản, CCCD/CMND hoặc email cá nhân của bên thứ ba vào ô này. Bạn vẫn có thể gửi đăng ký nếu
+                    thông tin đó thật sự cần thiết.
                   </p>
                 </Callout>
               )}

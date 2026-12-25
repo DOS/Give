@@ -273,8 +273,9 @@ describe("UnmatchedTransactionCard: Decree 13 PII guard (Give v98B, DOS/Give#133
 
       for (const { el, warningId } of guardedFields) {
         expect(el.closest("details")?.className).toContain("print:hidden")
-        expect(el.parentElement?.className).toContain("print:[&>[role=status]]:hidden")
-        expect(el.parentElement?.querySelector('[role="status"][aria-live="polite"]')).not.toBeNull()
+        const liveRegion = el.parentElement?.querySelector('[role="status"][aria-live="polite"]')
+        expect(liveRegion).not.toBeNull()
+        expect(liveRegion?.className).toContain("print:hidden")
         expect(container.querySelector(`#${warningId}`)).toBeNull()
         expect(el.hasAttribute("aria-invalid")).toBe(false)
       }
@@ -335,6 +336,9 @@ describe("UnmatchedTransactionCard: Decree 13 PII guard (Give v98B, DOS/Give#133
         expect(warning.getAttribute("data-public-pii-warning")).toBe("true")
         expect(warning.textContent).toContain(item.expectedLabel)
         expect(warning.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+        expect(warning.textContent).toContain("không hiển thị công khai")
+        expect(warning.textContent).toContain("mã giao dịch gốc")
+        expect(warning.textContent).not.toContain("muốn công khai")
         expect(warning.textContent).not.toContain(item.rawToken)
         expect(item.el.hasAttribute("aria-invalid")).toBe(false)
         expect(item.el.getAttribute("aria-describedby")).toBe(item.warningId)

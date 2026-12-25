@@ -224,6 +224,9 @@ function ReturnedNote({ amount, returned }: { amount: number; returned: InboundR
   )
 }
 
+const INTERNAL_AUDIT_PII_WARNING =
+  "Lý do này được lưu kín trong nhật ký kiểm toán nội bộ, không hiển thị công khai. Để bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP, hãy hạn chế ghi SĐT, số tài khoản, CCCD/CMND hoặc email không cần thiết (vẫn giữ lại mã giao dịch cần cho đối soát). Bạn vẫn có thể gửi nếu thông tin đó thật sự cần thiết."
+
 /**
  * Admin only (DOS/Give#196): sends the explanation back to unmatched, with a
  * required reason, for money that is a donation whose contribution is not
@@ -254,14 +257,14 @@ function ReturnToUnmatchedForm({
           trình&quot;). {RETURN_TO_UNMATCHED_EFFECT} Giải trình cũ vẫn được giữ trong nhật ký; lần đưa về được ghi vào
           nhật ký kiểm toán.
         </p>
-        <div className="print:[&>[role=status]]:hidden">
+        <div>
           <label htmlFor={`return-unmatched-reason-${txId}`} className="label">
             Lý do đưa về (không công khai)
           </label>
           <PublicPiiGuardedTextarea
             id={`return-unmatched-reason-${txId}`}
             warningId={`return-unmatched-reason-${txId}-pii-warning`}
-            surfaceLabel="nhật ký kiểm toán đưa giải trình về chưa khớp"
+            warningMessage={INTERNAL_AUDIT_PII_WARNING}
             name="reason"
             className="field"
             rows={2}
@@ -360,14 +363,14 @@ function CorrectExplanationForm({
             ủng hộ.
           </p>
         </div>
-        <div className="print:[&>[role=status]]:hidden">
+        <div>
           <label htmlFor={`correct-reason-${txId}`} className="label">
             Lý do sửa (không công khai)
           </label>
           <PublicPiiGuardedTextarea
             id={`correct-reason-${txId}`}
             warningId={`correct-reason-${txId}-pii-warning`}
-            surfaceLabel="nhật ký kiểm toán sửa giải trình"
+            warningMessage={INTERNAL_AUDIT_PII_WARNING}
             name="reason"
             className="field"
             rows={2}

@@ -177,6 +177,9 @@ export function UnmatchedTransactionCard({
   )
 }
 
+const INTERNAL_RECONCILIATION_PII_WARNING =
+  "Nội dung này chỉ lưu nội bộ cho quản trị viên và người tổ chức, không hiển thị công khai. Để bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP, hãy hạn chế ghi SĐT, số tài khoản, CCCD/CMND hoặc email không cần thiết (vẫn giữ nguyên mã giao dịch gốc hoặc số tham chiếu cần cho đối soát). Bạn vẫn có thể gửi nếu thông tin đó thật sự cần thiết."
+
 /**
  * Finance/admin only: explains the transaction as money that is not a
  * donation (DOS/Give#49). The public statement shows the kind; the reason
@@ -219,14 +222,14 @@ function ExplainInboundForm({
             ))}
           </select>
         </div>
-        <div className="print:[&>[role=status]]:hidden">
+        <div>
           <label htmlFor={`reason-${tx.id}`} className="label">
             Lý do (không công khai)
           </label>
           <PublicPiiGuardedTextarea
             id={`reason-${tx.id}`}
             warningId={`reason-${tx.id}-pii-warning`}
-            surfaceLabel="nhật ký giải trình giao dịch (lưu cho quản trị viên và người tổ chức)"
+            warningMessage={INTERNAL_RECONCILIATION_PII_WARNING}
             name="reason"
             className="field"
             rows={2}
@@ -235,14 +238,14 @@ function ExplainInboundForm({
             placeholder="Vì sao đây không phải tiền ủng hộ"
           />
         </div>
-        <div className="print:[&>[role=status]]:hidden">
+        <div>
           <label htmlFor={`evidence-${tx.id}`} className="label">
             Bằng chứng đã kiểm tra (không công khai)
           </label>
           <PublicPiiGuardedInput
             id={`evidence-${tx.id}`}
             warningId={`evidence-${tx.id}-pii-warning`}
-            surfaceLabel="nhật ký bằng chứng giải trình (lưu cho quản trị viên và người tổ chức)"
+            warningMessage={INTERNAL_RECONCILIATION_PII_WARNING}
             name="evidence"
             className="field"
             maxLength={MAX_EXPLANATION_LENGTH}
@@ -316,14 +319,14 @@ function ReturnedTransferForm({
               ))}
             </select>
           </div>
-          <div className="print:[&>[role=status]]:hidden">
+          <div>
             <label htmlFor={`return-reason-${tx.id}`} className="label">
               Lý do (không công khai)
             </label>
             <PublicPiiGuardedTextarea
               id={`return-reason-${tx.id}`}
               warningId={`return-reason-${tx.id}-pii-warning`}
-              surfaceLabel="nhật ký ghi nhận tiền bị trả lại (lưu cho quản trị viên và người tổ chức)"
+              warningMessage={INTERNAL_RECONCILIATION_PII_WARNING}
               name="reason"
               className="field"
               rows={2}
@@ -332,14 +335,14 @@ function ReturnedTransferForm({
               placeholder="Vì sao đây là tiền của khoản đã chọn bị trả lại"
             />
           </div>
-          <div className="print:[&>[role=status]]:hidden">
+          <div>
             <label htmlFor={`return-evidence-${tx.id}`} className="label">
               Bằng chứng đã kiểm tra (không công khai)
             </label>
             <PublicPiiGuardedInput
               id={`return-evidence-${tx.id}`}
               warningId={`return-evidence-${tx.id}-pii-warning`}
-              surfaceLabel="nhật ký bằng chứng tiền bị trả lại (lưu cho quản trị viên và người tổ chức)"
+              warningMessage={INTERNAL_RECONCILIATION_PII_WARNING}
               name="evidence"
               className="field"
               maxLength={MAX_EXPLANATION_LENGTH}

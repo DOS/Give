@@ -120,7 +120,7 @@ describe("PublicEvidenceList (Give v98B, DOS/Give#1335)", () => {
 
     expect(textarea).not.toBeNull()
     expect(liveRegion).not.toBeNull()
-    expect(textarea.parentElement?.className).toContain("print:[&>[role=status]]:hidden")
+    expect(liveRegion.className).toContain("print:hidden")
     expect(form.querySelector(`#report-${EVIDENCE_ID}-pii-warning`)).toBeNull()
     expect(textarea.hasAttribute("aria-invalid")).toBe(false)
 
@@ -164,6 +164,8 @@ describe("PublicEvidenceList (Give v98B, DOS/Give#1335)", () => {
       expect(warning.getAttribute("data-public-pii-warning")).toBe("true")
       expect(warning.textContent).toContain(testCase.expectedLabel)
       expect(warning.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+      expect(warning.textContent).toContain("không hiển thị công khai")
+      expect(warning.textContent).not.toContain("muốn công khai")
       expect(warning.textContent).not.toContain(testCase.rawToken)
       expect(textarea.hasAttribute("aria-invalid")).toBe(false)
       expect(textarea.getAttribute("aria-describedby")).toBe(`report-${EVIDENCE_ID}-pii-warning`)

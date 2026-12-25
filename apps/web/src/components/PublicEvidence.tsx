@@ -53,14 +53,14 @@ export function PublicEvidenceList({
                   className="mt-2 w-64 max-w-[calc(100vw-4rem)] space-y-2"
                   resetOnSuccess
                 >
-                  <div className="space-y-2 print:[&>[role=status]]:hidden">
-                    <label htmlFor={`report-${e.id}`} className="block text-fg">
+                  <div>
+                    <label htmlFor={`report-${e.id}`} className="mb-2 block text-fg">
                       Ảnh lộ thông tin cá nhân (số CCCD, số điện thoại, địa chỉ…)? Ghi ngắn lý do (không bắt buộc).
                     </label>
                     <PublicPiiGuardedTextarea
                       id={`report-${e.id}`}
                       warningId={`report-${e.id}-pii-warning`}
-                      surfaceLabel="hồ sơ báo cáo ảnh chứng từ gửi đội kiểm duyệt"
+                      warningMessage="Báo cáo ảnh chứng từ được gửi kín tới đội kiểm duyệt Give, không hiển thị công khai. Để bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP, vui lòng hạn chế dán thêm SĐT, số tài khoản, CCCD/CMND hoặc email không cần thiết. Bạn vẫn có thể gửi báo cáo nếu thông tin đó cần cho việc xác minh."
                       name="reason"
                       maxLength={500}
                       rows={2}

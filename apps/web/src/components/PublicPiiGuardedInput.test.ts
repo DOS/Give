@@ -365,6 +365,32 @@ describe("PublicPiiGuardedInput (Give v94D, DOS/Give#1298)", () => {
     }
   })
 
+  it("supports custom warningMessage for non-public surfaces and carries print:hidden on the live region (DOS/Give#1335)", () => {
+    act(() => {
+      root.render(
+        createElement(PublicPiiGuardedInput, {
+          id: "internal-evidence",
+          warningId: "internal-evidence-pii-warning",
+          warningMessage: "Bằng chứng lưu nội bộ, không hiển thị công khai.",
+          name: "evidence",
+        })
+      )
+    })
+
+    const liveRegion = container.querySelector<HTMLElement>('[role="status"][aria-live="polite"]')!
+    expect(liveRegion.className).toContain("print:hidden")
+
+    const input = container.querySelector<HTMLInputElement>("input#internal-evidence")!
+    act(() => {
+      setInputValue(input, "Email staff@example.vn")
+    })
+
+    const warning = container.querySelector<HTMLElement>("#internal-evidence-pii-warning")!
+    expect(warning).not.toBeNull()
+    expect(warning.textContent).toContain("Bằng chứng lưu nội bộ, không hiển thị công khai.")
+    expect(warning.textContent).not.toContain("muốn công khai")
+  })
+
   it("uses shared @/lib/pii-guard and Give semantic tokens only (zero network calls or raw Tailwind palette classes)", () => {
     const src = readFileSync(resolve(__dirname, "./PublicPiiGuardedInput.tsx"), "utf8")
     expect(src).toContain('from "@/lib/pii-guard"')

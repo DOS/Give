@@ -474,4 +474,31 @@ describe("PilotInquiryForm", () => {
       fetchSpy.mockRestore()
     }
   })
+
+  it("applies the same browser-local PII guard on organizer track notes while excluding organizer contact fields (Give v98B, DOS/Give#1335)", () => {
+    act(() => {
+      root.render(createElement(PilotInquiryForm, { track: "organizer", id: "organizer-pii-test" }))
+    })
+
+    const form = container.querySelector<HTMLFormElement>("form")!
+    const emailInput = form.querySelector<HTMLInputElement>('input[name="email"]')!
+    const phoneInput = form.querySelector<HTMLInputElement>('input[name="phone"]')!
+    const notesTextarea = form.querySelector<HTMLTextAreaElement>('textarea[name="notes"]')!
+
+    act(() => {
+      setInputValue(emailInput, "organizer@quynhipcau.vn")
+      setInputValue(phoneInput, "0988 123 456")
+    })
+    expect(form.querySelector('[data-public-pii-warning="true"]')).toBeNull()
+
+    act(() => {
+      setInputValue(notesTextarea, "Nhóm dự kiến xây điểm trường, liên hệ 0988123456.")
+    })
+    const warning = form.querySelector<HTMLElement>("#organizer-pii-test-notes-pii-warning")!
+    expect(warning).not.toBeNull()
+    expect(warning.textContent).toContain("Số điện thoại")
+    expect(warning.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+    expect(warning.textContent).not.toContain("0988123456")
+    expect(notesTextarea.getAttribute("aria-invalid")).toBe("false")
+  })
 })

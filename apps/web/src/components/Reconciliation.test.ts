@@ -325,15 +325,15 @@ describe("InboundExplanationList: Decree 13 PII guard (Give v98B, DOS/Give#1335)
       const correctTextarea = container.querySelector<HTMLTextAreaElement>("textarea#correct-reason-tx-pii-1")!
       const refCodeInput = container.querySelector<HTMLInputElement>("input#correct-code-tx-pii-1")!
 
-      // Both disclosures and field wrappers hide advisories in print
+      // Both disclosures and always-mounted polite status regions carry print:hidden
       expect(returnTextarea.closest("details")?.className).toContain("print:hidden")
       expect(correctTextarea.closest("details")?.className).toContain("print:hidden")
-      expect(returnTextarea.parentElement?.className).toContain("print:[&>[role=status]]:hidden")
-      expect(correctTextarea.parentElement?.className).toContain("print:[&>[role=status]]:hidden")
-
-      // Always-mounted polite status regions exist for both reason textareas
-      expect(returnTextarea.parentElement?.querySelector('[role="status"][aria-live="polite"]')).not.toBeNull()
-      expect(correctTextarea.parentElement?.querySelector('[role="status"][aria-live="polite"]')).not.toBeNull()
+      const returnLiveRegion = returnTextarea.parentElement?.querySelector('[role="status"][aria-live="polite"]')
+      const correctLiveRegion = correctTextarea.parentElement?.querySelector('[role="status"][aria-live="polite"]')
+      expect(returnLiveRegion).not.toBeNull()
+      expect(correctLiveRegion).not.toBeNull()
+      expect(returnLiveRegion?.className).toContain("print:hidden")
+      expect(correctLiveRegion?.className).toContain("print:hidden")
 
       // Reference-code input is explicitly excluded (no live region or PII warning)
       expect(refCodeInput.parentElement?.querySelector('[role="status"]')).toBeNull()
@@ -369,6 +369,8 @@ describe("InboundExplanationList: Decree 13 PII guard (Give v98B, DOS/Give#1335)
         expect(warn).not.toBeNull()
         expect(warn.textContent).toContain(tc.expectedLabel)
         expect(warn.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+        expect(warn.textContent).toContain("không hiển thị công khai")
+        expect(warn.textContent).not.toContain("muốn công khai")
         expect(warn.textContent).not.toContain(tc.rawToken)
         expect(returnTextarea.hasAttribute("aria-invalid")).toBe(false)
         expect(returnTextarea.getAttribute("aria-describedby")).toBe("return-unmatched-reason-tx-pii-1-pii-warning")
@@ -381,6 +383,8 @@ describe("InboundExplanationList: Decree 13 PII guard (Give v98B, DOS/Give#1335)
       expect(correctWarn).not.toBeNull()
       expect(correctWarn.textContent).toContain("Địa chỉ email")
       expect(correctWarn.textContent).toContain("Số điện thoại")
+      expect(correctWarn.textContent).toContain("không hiển thị công khai")
+      expect(correctWarn.textContent).not.toContain("muốn công khai")
       expect(correctWarn.textContent).not.toContain("donor@example.vn")
       expect(correctWarn.textContent).not.toContain("0987654321")
       expect(correctTextarea.hasAttribute("aria-invalid")).toBe(false)
