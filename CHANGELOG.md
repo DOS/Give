@@ -12,6 +12,54 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v95 (2026-12-25)
+
+Changes on `dev` since Give v94 (`d5d056c5`), promoted to Production via
+`PR #1319` (`69c30b957cdfcaa9d5e81040d9b8a400c273f9e7`, `dev`
+`7b23cdef7545fd1e0767ac015a7e1fffc3ca5231`, Vercel
+`dpl_53BANeAfJUH1ED5yuLHEe15cwpfb`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v94 `dpl_5izzyfHzG1SAYCNSVqmWJgzkFAWN`
+/ `74e36f4e`, `PR #1308`) — pure app-layer, security dependency & docs release
+delivering **lockstep Next.js `16.5.3` security upgrade & Dependabot
+`#1303`–`#1307`, `Badge` `sm` wrap polish + public hero badge wrap +
+`OrganizerFeeComparison` VND `nowrap`, donor VietQR A4 `print:hidden` hygiene &
+remaining 1-tap `GV…`/`XM…` `CopyButton` parity, Decree 13 PII guard on
+`/du-toan`, `/tao-poster-qr` & campaign-editor secondary inputs, and
+route-scoped A4 `@page` print CSS + `print:hidden` chrome on the final 3
+organizer workbenches (`/quan-ly/tai-khoan`, `/quan-ly/sao-ke`,
+`/quan-ly/chien-dich/[id]/chua-khop`)**, `0` new database migrations, `0` new
+required environment variables, `$0` Vercel AI Gateway spend:
+
+- Give v95A — Lockstep Next.js `16.5.3` security upgrade, Dependabot
+  `#1303`–`#1307` & Give v94 LIVE docs sync (`#1309` / `#1314`, `fe175c6a`):
+  upgrades `next` and `eslint-config-next` in lockstep to `16.5.3` plus
+  Dependabot updates `#1303`–`#1307` and syncs `CHANGELOG.md` and
+  `docs/Platform-Roadmap.md` with Give v94 LIVE.
+- Give v95B — `Badge` `sm` wrap polish, public hero badge wrap &
+  `OrganizerFeeComparison` VND `nowrap` (`#1310` / `#1316`, `943eb60b`):
+  refines wrapped `Badge` `sm` line-height/padding, applies `wrap` on public
+  hero badges across `/de-xuat-csr`, `/doanh-nghiep`, `/don-vi-to-chuc`,
+  `/du-toan`, `/gioi-thieu` and `VerificationCardModal`, and adds
+  `whitespace-nowrap` on `OrganizerFeeComparison` VND amounts so numbers never
+  break mid-figure.
+- Give v95C — Donor VietQR A4 `print:hidden` hygiene & remaining 1-tap
+  `GV…`/`XM…` `CopyButton` parity (`#1311` / `#1315`, `e71f8d9c`): adds
+  `print:hidden` to interactive VietQR/tracking controls (`SaveQrButton`,
+  `TrackingLinkButton`, `TransferDetails`) and adds 1-tap `<CopyButton>` parity
+  on `AccountGovernanceCard`, `BackerSurveyBanner`, and
+  `/chien-dich/[slug]/dong-hanh`.
+- Give v95D — Decree 13 PII guard on `/du-toan`, `/tao-poster-qr` &
+  campaign-editor secondary inputs (`#1312` / `#1318`, `7b23cdef`): extends
+  browser-local non-blocking Decree 13 PII warnings to `/du-toan`
+  (`BudgetPlannerClient`), `/tao-poster-qr` (`PosterStudioClient`), and
+  campaign-editor secondary inputs (`GallerySection`, `RewardTiersSection`, and
+  `/quan-ly/chien-dich/[id]/page.tsx`).
+- Give v95E — Route-scoped A4 `@page` print CSS & `print:hidden` chrome on the
+  final 3 organizer workbenches (`#1313` / `#1317`, `dc22c982`): adds static
+  route-scoped A4 portrait `@page` print CSS (zero edits to `globals.css`) and
+  `print:hidden` interactive chrome across `/quan-ly/tai-khoan`,
+  `/quan-ly/sao-ke`, and `/quan-ly/chien-dich/[id]/chua-khop`.
+
 ### Give v94 (2026-12-25)
 
 Changes on `dev` since Give v93 (`4bd863d5`), promoted to Production via
