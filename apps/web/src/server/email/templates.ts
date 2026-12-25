@@ -110,23 +110,60 @@ export class EmailRenderError extends Error {
 interface SummaryFact {
   label: string
   value: string
-  /** Render reference codes (`GV...`) in monospace for easy visual scanning. */
+  /** Render reference codes (`GV...`) in monospace (>= 16px per DESIGN.md) for easy visual scanning. */
   mono?: boolean
+}
+
+interface HighlightItem {
+  metric: string
+  label: string
+}
+
+interface StepItem {
+  number: string
+  title: string
+  detail: string
 }
 
 interface Content {
   subject: string
   /** Hidden inbox preview text shown in Gmail / Apple Mail before the email body. */
   preheader?: string
+  /** Subtle green-soft contextual category tag in the branded header bar. */
+  eyebrow?: string
   heading: string
   /** Compact tinted summary callout block for key facts. */
   summary?: SummaryFact[]
   paragraphs: string[]
+  /** 3-column scannable metric strip (stacks cleanly on narrow phones). */
+  highlights?: HighlightItem[]
+  /** Clean numbered step rows (`01`, `02`, `03`) with subtle green badges. */
+  steps?: StepItem[]
+  /** Concise closing trust note shown after structured blocks and before the primary CTA. */
+  closingNote?: string
   link: { href: string; label: string } | null
   secondaryLinks?: Array<{ href: string; label: string }>
   note?: string
   /** Replaces the default footer line (why the recipient gets this email). */
   footer?: string
+}
+
+const EMAIL_EYEBROWS: Readonly<Record<EmailKind, string>> = {
+  donation_received: "Xác nhận ủng hộ",
+  pledge_payment_due: "Thanh toán cam kết",
+  pledge_payment_reminder: "Nhắc thanh toán",
+  pledge_lapsed: "Trạng thái cam kết",
+  campaign_approved: "Cập nhật chiến dịch",
+  campaign_changes_requested: "Cần chỉnh sửa",
+  campaign_suspended: "Thông báo chiến dịch",
+  campaign_ended: "Tổng kết chiến dịch",
+  plan_reminder: "Ủng hộ định kỳ",
+  plan_followup: "Nhắc ủng hộ định kỳ",
+  plan_ended: "Ủng hộ định kỳ",
+  plan_account_swapped: "Đổi tài khoản nhận",
+  pledge_account_swapped: "Đổi tài khoản nhận",
+  give_welcome: "Chào mừng · 0% phí",
+  organizer_welcome: "Hướng dẫn tổ chức",
 }
 
 function text(payload: OutboxEmail["payload"], key: string): string | null {
@@ -486,54 +523,64 @@ function pledgeAccountSwapped(email: OutboxEmail): Content {
   }
 }
 
-/** One-time onboarding email on a user's first Give.vn sign-in (DOS/Give#962, DOS/Give#1117). */
+/** One-time onboarding email on a user's first Give.vn sign-in (DOS/Give#962, DOS/Give#1117, DOS/Give#1320). */
 function giveWelcome(realtime: PublicTingeeRealtimeSummary): Content {
-  const reconciliationLine = realtime.isRealtimeEnabled
-    ? `Các chiến dịch bật xác nhận chuyển khoản tự động có thể đối chiếu giao dịch trong dưới 60 giây tại ${realtime.scopePhrase}, bên cạnh sổ sao kê công khai cho từng chiến dịch.`
-    : "Mọi chiến dịch đều hỗ trợ đối chiếu sao kê từ 47 ngân hàng Việt Nam và công khai sổ sao kê thu chi để mọi người tự kiểm chứng."
+  const reconciliationHighlight: HighlightItem = realtime.isRealtimeEnabled
+    ? { metric: "< 60 giây", label: `Đối chiếu tự động (${realtime.scopePhrase})` }
+    : { metric: "47 ngân hàng", label: "Đối chiếu sao kê tự kiểm chứng" }
 
   return {
     subject: "Chào mừng bạn đến với Give.vn",
     preheader: "0% phí nền tảng, tiền ủng hộ đi thẳng vào tài khoản người tổ chức và sao kê thu chi công khai.",
     heading: "Chào mừng bạn đến với Give.vn",
     paragraphs: [
-      "Chào mừng bạn gia nhập Give.vn — nền tảng gây quỹ từ thiện và gọi vốn cộng đồng minh bạch tại Việt Nam.",
-      "Trên Give.vn, tiền ủng hộ đi thẳng vào tài khoản ngân hàng của người tổ chức: Give không giữ tiền, áp dụng 0% phí nền tảng và công khai toàn bộ sao kê thu chi để mọi người đều có thể tự kiểm chứng.",
-      reconciliationLine,
-      "Bạn có thể khám phá các chiến dịch đang mở, kiểm tra sổ sao kê toàn nền tảng trên Bảng minh bạch, hoặc khởi tạo chiến dịch của riêng mình bất cứ lúc nào qua các liên kết bên dưới.",
+      "Tài khoản của bạn đã sẵn sàng. Mọi khoản ủng hộ trên Give đều đi thẳng vào tài khoản người tổ chức và công khai sao kê.",
     ],
-    link: { href: "/chien-dich", label: "Khám phá chiến dịch minh bạch" },
+    highlights: [
+      { metric: "0% phí", label: "Tiền đi thẳng, Give không giữ tiền" },
+      reconciliationHighlight,
+      { metric: "100% công khai", label: "Sao kê thu chi rõ từng giao dịch" },
+    ],
+    link: { href: "/chien-dich", label: "Khám phá chiến dịch" },
     secondaryLinks: [
-      { href: "/tao-chien-dich", label: "Bắt đầu tạo chiến dịch" },
-      { href: "/minh-bach", label: "Xem bảng minh bạch" },
+      { href: "/tao-chien-dich", label: "Tạo chiến dịch" },
+      { href: "/minh-bach", label: "Bảng minh bạch" },
     ],
     footer: "Bạn nhận email này một lần duy nhất vì bạn vừa đăng nhập lần đầu vào Give.vn.",
   }
 }
 
-/** One-time 3-step onboarding guide when a user starts organizing on Give.vn (DOS/Give#962, DOS/Give#1117). */
+/** One-time 3-step onboarding guide when a user starts organizing on Give.vn (DOS/Give#962, DOS/Give#1117, DOS/Give#1320). */
 function organizerWelcome(email: OutboxEmail, realtime: PublicTingeeRealtimeSummary): Content {
   const rawDisplayName = text(email.payload, "display_name")
   const displayName = rawDisplayName ? headerSafe(rawDisplayName) : null
   const greeting = displayName
-    ? `Xin chào ${displayName}, cảm ơn bạn đã bắt đầu hành trình tổ chức chiến dịch minh bạch trên Give.vn. Dưới đây là 3 bước để chiến dịch của bạn sớm ra mắt:`
-    : "Cảm ơn bạn đã bắt đầu hành trình tổ chức chiến dịch minh bạch trên Give.vn. Dưới đây là 3 bước để chiến dịch của bạn sớm ra mắt:"
+    ? `Xin chào ${displayName}, dưới đây là 3 bước để chiến dịch của bạn sớm ra mắt trên Give.vn:`
+    : "Cảm ơn bạn đã bắt đầu tổ chức chiến dịch trên Give.vn. Dưới đây là 3 bước để chiến dịch sớm ra mắt:"
 
-  const stepOne = realtime.isRealtimeEnabled
-    ? `Bước 1 — Gắn tài khoản nhận tiền trong mục Quản lý tài khoản nhận tiền: khai báo và xác minh tài khoản ngân hàng đứng tên bạn, sau đó chọn bật xác nhận chuyển khoản tự động (dưới 60 giây tại ${realtime.scopePhrase}) hoặc tải sao kê từ 47 ngân hàng Việt Nam.`
-    : "Bước 1 — Gắn tài khoản nhận tiền trong mục Quản lý tài khoản nhận tiền: khai báo và xác minh tài khoản ngân hàng đứng tên bạn và tải sao kê từ 47 ngân hàng Việt Nam để công khai minh bạch từng khoản thu chi."
+  const stepOneDetail = realtime.isRealtimeEnabled
+    ? `Khai báo và xác minh tài khoản ngân hàng đứng tên bạn, bật đối chiếu tự động < 60 giây tại ${realtime.scopePhrase} hoặc tải sao kê từ 47 ngân hàng Việt Nam.`
+    : "Khai báo và xác minh tài khoản ngân hàng đứng tên bạn để tải sao kê từ 47 ngân hàng Việt Nam."
 
   return {
     subject: "Hướng dẫn bắt đầu tổ chức chiến dịch trên Give.vn",
     preheader: "3 bước ra mắt chiến dịch minh bạch trên Give.vn với bộ VietQR, hồ sơ Nghị định 93 và 0% phí nền tảng.",
     heading: "Bắt đầu tổ chức chiến dịch trên Give.vn",
-    paragraphs: [
-      greeting,
-      stepOne,
-      "Bước 2 — Hoàn thiện nội dung chiến dịch và gửi duyệt: bổ sung câu chuyện, mục tiêu, mốc chi tiêu và tài liệu liên quan rồi gửi đội ngũ Give kiểm duyệt.",
-      "Bước 3 — Ra mắt với bộ VietQR và hồ sơ Nghị định 93: ngay khi chiến dịch mở công khai, bạn có thể chia sẻ bộ mã VietQR cho người ủng hộ và xuất hồ sơ minh bạch theo Nghị định 93 bất cứ lúc nào.",
-      "Mọi khoản ủng hộ đi thẳng vào tài khoản ngân hàng của bạn với 0% phí nền tảng — Give không giữ tiền.",
+    paragraphs: [greeting],
+    steps: [
+      { number: "01", title: "Gắn tài khoản nhận tiền", detail: stepOneDetail },
+      {
+        number: "02",
+        title: "Hoàn thiện & gửi duyệt",
+        detail: "Điền câu chuyện, mục tiêu, mốc chi tiêu rồi gửi đội ngũ Give kiểm duyệt.",
+      },
+      {
+        number: "03",
+        title: "Ra mắt với bộ VietQR & NĐ 93",
+        detail: "Chia sẻ mã VietQR cho người ủng hộ và xuất hồ sơ minh bạch theo Nghị định 93 bất cứ lúc nào.",
+      },
     ],
+    closingNote: "Mọi khoản ủng hộ đi thẳng vào tài khoản của bạn với 0% phí nền tảng — Give không giữ tiền.",
     link: { href: "/quan-ly/chien-dich", label: "Mở bàn làm việc chiến dịch" },
     secondaryLinks: [{ href: "/quan-ly/tai-khoan", label: "Quản lý tài khoản nhận tiền" }],
     footer: "Bạn nhận email này một lần duy nhất vì bạn vừa bắt đầu tổ chức chiến dịch trên Give.vn.",
@@ -636,26 +683,151 @@ const SIGNED_STOP_TOKEN = /^[0-9a-f]{64}\.[A-Za-z0-9_-]{22}$/
 /** Zero-width padding after hidden preheader text so inbox previews do not pull body text in. */
 const PREHEADER_FILLER = "&zwnj;&nbsp;".repeat(24)
 
+const SANS_FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif"
+const MONO_FONT = "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"
+
+/**
+ * Responsive + restrained dark-mode styles for modern email clients
+ * (Apple Mail macOS/iOS, Gmail mobile/web). Inline styles carry full light-mode
+ * fallback for clients that strip `<style>`. Zero remote assets or `url()`.
+ */
+const EMAIL_HEAD_STYLE =
+  "<style>" +
+  "@media only screen and (max-width:600px){" +
+  ".email-outer{padding:20px 12px!important}" +
+  ".email-header-cell{padding:16px 20px!important}" +
+  ".email-card-cell{padding:24px 20px!important}" +
+  ".email-heading{font-size:20px!important;line-height:28px!important}" +
+  "}" +
+  "@media only screen and (max-width:520px){" +
+  ".email-highlights-table{table-layout:auto!important}" +
+  ".email-highlight-col{display:block!important;width:100%!important;padding:0 0 8px!important;box-sizing:border-box!important}" +
+  ".email-highlight-col-last{padding-bottom:0!important}" +
+  ".email-cta-table{width:100%!important}" +
+  ".email-primary-btn{display:block!important;text-align:center!important}" +
+  ".email-secondary-table{width:100%!important}" +
+  ".email-secondary-cell{display:block!important;width:100%!important;padding:0 0 8px!important;box-sizing:border-box!important}" +
+  ".email-secondary-cell-last{padding-bottom:0!important}" +
+  ".email-secondary-btn{display:block!important;text-align:center!important}" +
+  "}" +
+  "</style>" +
+  "<style>" +
+  ":root{color-scheme:light dark;supported-color-schemes:light dark}" +
+  "@media (prefers-color-scheme:dark){" +
+  ".email-body{background-color:#0f1115!important;color:#f2f4f7!important}" +
+  ".email-card{background-color:#1e222a!important;border-color:#2a2f38!important;border-top-color:#34d399!important}" +
+  ".email-card-header{border-bottom-color:#2a2f38!important}" +
+  ".email-brand{color:#34d399!important}" +
+  ".email-eyebrow{background-color:#0b2a21!important;color:#34d399!important}" +
+  ".email-heading,.email-text,.email-step-title,.email-summary-val{color:#f2f4f7!important}" +
+  ".email-muted,.email-footer-text,.email-footer-link{color:#a3aab8!important}" +
+  ".email-surface{background-color:#171a20!important}" +
+  ".email-highlight-metric{color:#34d399!important}" +
+  ".email-step-num{background-color:#0b2a21!important}" +
+  ".email-step-num-text{color:#34d399!important}" +
+  ".email-summary{background-color:#0b2a21!important;border-left-color:#34d399!important}" +
+  ".email-summary-label{color:#6ee7b7!important}" +
+  ".email-secondary-btn{background-color:#171a20!important;border-color:#2a2f38!important;color:#f2f4f7!important}" +
+  ".email-divider{border-top-color:#2a2f38!important}" +
+  "}" +
+  "</style>"
+
 function renderSummaryHtml(facts: readonly SummaryFact[]): string {
   if (facts.length === 0) return ""
   const rows = facts
     .map((fact, idx) => {
-      const pad = idx === facts.length - 1 ? "padding:4px 0 0" : "padding:4px 0 6px"
+      const pad = idx === facts.length - 1 ? "padding:4px 0 0" : "padding:4px 0 8px"
       const valueStyle = fact.mono
-        ? `${pad};font-size:15px;line-height:20px;font-weight:700;color:#111318;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:0.025em;text-align:right`
-        : `${pad};font-size:14px;line-height:20px;font-weight:600;color:#111318;text-align:right`
+        ? `${pad};font-size:16px;line-height:22px;font-weight:700;color:#111318;font-family:${MONO_FONT};letter-spacing:0.025em;font-variant-numeric:tabular-nums;text-align:right;vertical-align:top`
+        : `${pad};font-size:14px;line-height:22px;font-weight:600;color:#111318;font-variant-numeric:tabular-nums;text-align:right;vertical-align:top`
       return (
         `<tr>` +
-        `<td style="${pad};padding-right:12px;font-size:13px;line-height:20px;color:#065f46;vertical-align:top;white-space:nowrap">${escapeHtml(fact.label)}</td>` +
-        `<td style="${valueStyle};vertical-align:top">${escapeHtml(fact.value)}</td>` +
+        `<td class="email-summary-label" style="${pad};padding-right:12px;font-size:13px;line-height:22px;font-weight:500;color:#065f46;vertical-align:top;white-space:nowrap">${escapeHtml(fact.label)}</td>` +
+        `<td class="email-summary-val" style="${valueStyle}">${escapeHtml(fact.value)}</td>` +
         `</tr>`
       )
     })
     .join("")
   return (
-    `<div style="margin:0 0 20px;padding:12px 16px;background:#ecfdf5;border:1px solid #d1fae5;border-left:3px solid #047857;border-radius:6px">` +
-    `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">${rows}</table>` +
-    `</div>`
+    `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="email-summary" style="width:100%;margin:0 0 20px;background:#ecfdf5;border-left:3px solid #047857;border-radius:0 6px 6px 0;border-collapse:separate;border-spacing:0">` +
+    `<tr><td style="padding:14px 16px">` +
+    `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;border-collapse:collapse">${rows}</table>` +
+    `</td></tr></table>`
+  )
+}
+
+function renderHighlightsHtml(items: readonly HighlightItem[]): string {
+  if (items.length === 0) return ""
+  const widthPct = `${(100 / items.length).toFixed(2)}%`
+  const cols = items
+    .map((item, idx) => {
+      const isLast = idx === items.length - 1
+      const colPad =
+        items.length === 1
+          ? "padding:0"
+          : idx === 0
+            ? "padding:0 6px 0 0"
+            : isLast
+              ? "padding:0 0 0 6px"
+              : "padding:0 3px"
+      const cls = isLast ? "email-highlight-col email-highlight-col-last" : "email-highlight-col"
+      return (
+        `<td width="${widthPct}" valign="top" class="${cls}" style="${colPad};vertical-align:top">` +
+        `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="email-surface" style="width:100%;height:100%;border-collapse:separate;border-spacing:0;background:#f7f8fa;border-radius:6px">` +
+        `<tr><td valign="top" style="padding:14px 12px;font-family:${SANS_FONT}">` +
+        `<p class="email-highlight-metric" style="margin:0 0 4px;font-size:16px;line-height:22px;font-weight:700;letter-spacing:-0.01em;color:#047857;font-variant-numeric:tabular-nums">${escapeHtml(item.metric)}</p>` +
+        `<p class="email-muted" style="margin:0;font-size:13px;line-height:18px;color:#5b6270">${escapeHtml(item.label)}</p>` +
+        `</td></tr></table></td>`
+      )
+    })
+    .join("")
+  return (
+    `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="email-highlights-table" style="width:100%;table-layout:fixed;border-collapse:collapse;margin:4px 0 24px">` +
+    `<tr>${cols}</tr></table>`
+  )
+}
+
+function renderStepsHtml(steps: readonly StepItem[]): string {
+  if (steps.length === 0) return ""
+  const rows = steps
+    .map((step, idx) => {
+      const padBottom = idx === steps.length - 1 ? "0" : "14px"
+      return (
+        `<tr>` +
+        `<td width="40" valign="top" style="width:40px;padding:0 0 ${padBottom};vertical-align:top">` +
+        `<table role="presentation" width="28" cellspacing="0" cellpadding="0" border="0" class="email-step-num" style="width:28px;height:28px;background:#ecfdf5;border-radius:4px;border-collapse:separate;border-spacing:0">` +
+        `<tr><td align="center" valign="middle" class="email-step-num-text" style="height:28px;font-family:${MONO_FONT};font-size:13px;line-height:28px;font-weight:700;color:#047857;font-variant-numeric:tabular-nums">${escapeHtml(step.number)}</td></tr>` +
+        `</table></td>` +
+        `<td valign="top" style="padding:0 0 ${padBottom};vertical-align:top;font-family:${SANS_FONT}">` +
+        `<p class="email-step-title" style="margin:0 0 2px;font-size:15px;line-height:22px;font-weight:700;color:#111318">${escapeHtml(step.title)}</p>` +
+        `<p class="email-muted" style="margin:0;font-size:14px;line-height:21px;color:#5b6270">${escapeHtml(step.detail)}</p>` +
+        `</td></tr>`
+      )
+    })
+    .join("")
+  return (
+    `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;border-collapse:collapse;margin:4px 0 20px">` +
+    `${rows}</table>`
+  )
+}
+
+function renderSecondaryButtonsHtml(links: readonly { href: string; label: string }[]): string {
+  if (links.length === 0) return ""
+  const cells = links
+    .map((item, idx) => {
+      const isLast = idx === links.length - 1
+      const cls = isLast ? "email-secondary-cell email-secondary-cell-last" : "email-secondary-cell"
+      const pad = isLast ? "padding:0" : "padding:0 8px 0 0"
+      return (
+        `<td class="${cls}" style="${pad};vertical-align:middle">` +
+        `<a href="${escapeHtml(item.href)}" class="email-secondary-btn" style="display:inline-block;padding:9px 14px;border-radius:6px;border:1px solid #d0d5dd;background:#ffffff;color:#111318;font-family:${SANS_FONT};font-size:14px;line-height:20px;font-weight:600;text-decoration:none">${escapeHtml(item.label)}</a>` +
+        `</td>`
+      )
+    })
+    .join("")
+  return (
+    `<table role="presentation" cellspacing="0" cellpadding="0" border="0" class="email-secondary-table" style="border-collapse:collapse;margin:12px 0 0">` +
+    `<tr>${cells}</tr></table>`
   )
 }
 
@@ -677,7 +849,11 @@ export function renderEmail(email: OutboxEmail, origin: string, options: RenderO
   }
   const realtimeSummary = options.realtimeSummary ?? SAFE_MODE_TINGEE_SUMMARY
   const c = content(email, realtimeSummary)
+  const subject = headerSafe(c.subject).slice(0, 200)
+  const eyebrow = c.eyebrow ?? EMAIL_EYEBROWS[email.kind]
   const summaryFacts = c.summary ?? []
+  const highlights = c.highlights ?? []
+  const steps = c.steps ?? []
   const preheader = headerSafe(c.preheader ?? c.paragraphs[0] ?? c.heading).slice(0, 160)
   const link = c.link ? { href: absolute(origin, c.link.href), label: c.link.label } : null
   const secondaryLinks = (c.secondaryLinks ?? []).map((item) => ({
@@ -707,6 +883,13 @@ export function renderEmail(email: OutboxEmail, origin: string, options: RenderO
     textParts.push(...summaryFacts.map((fact) => `${fact.label}: ${fact.value}`), "")
   }
   textParts.push(...c.paragraphs.flatMap((p) => [p, ""]))
+  if (highlights.length > 0) {
+    textParts.push(...highlights.map((item) => `- ${item.metric} — ${item.label}`), "")
+  }
+  if (steps.length > 0) {
+    textParts.push(...steps.map((step) => `${step.number}. ${step.title}: ${step.detail}`), "")
+  }
+  if (c.closingNote) textParts.push(c.closingNote, "")
   if (link) textParts.push(`${link.label}: ${link.href}`, "")
   if (secondaryLinks.length > 0) {
     textParts.push(...secondaryLinks.map((item) => `${item.label}: ${item.href}`), "")
@@ -716,53 +899,94 @@ export function renderEmail(email: OutboxEmail, origin: string, options: RenderO
   if (unsubscribeUrl) textParts.push(`${unsubscribePrompt} Hủy đăng ký: ${unsubscribeUrl}`)
   if (stopUrl) textParts.push(`Không muốn nhận lời nhắc nữa? Dừng ủng hộ hằng tháng: ${stopUrl}`)
 
-  const p = (body: string, style = "margin:0 0 16px;font-size:16px;line-height:24px;color:#111318") =>
-    `<p style="${style}">${body}</p>`
+  const hasAfterParagraphs =
+    highlights.length > 0 ||
+    steps.length > 0 ||
+    Boolean(c.closingNote) ||
+    Boolean(link) ||
+    secondaryLinks.length > 0 ||
+    Boolean(c.note)
+
+  const paragraphHtml = c.paragraphs
+    .map((body, idx) => {
+      const isLast = idx === c.paragraphs.length - 1
+      const marginBottom = isLast && !hasAfterParagraphs ? "0" : "16px"
+      return `<p class="email-text" style="margin:0 0 ${marginBottom};font-family:${SANS_FONT};font-size:15px;line-height:24px;color:#111318">${escapeHtml(body)}</p>`
+    })
+    .join("")
+
+  const closingHtml = c.closingNote
+    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="email-surface" style="width:100%;margin:0 0 20px;background:#f7f8fa;border-radius:6px;overflow:hidden;border-collapse:separate;border-spacing:0">` +
+      `<tr><td class="email-text" style="padding:12px 14px;font-family:${SANS_FONT};font-size:14px;line-height:21px;color:#111318">${escapeHtml(c.closingNote)}</td></tr></table>`
+    : ""
+
+  const ctaMarginTop = highlights.length > 0 || steps.length > 0 || c.closingNote ? "4px" : "8px"
+  const primaryCtaHtml = link
+    ? `<table role="presentation" cellspacing="0" cellpadding="0" border="0" class="email-cta-table" style="border-collapse:collapse;margin:${ctaMarginTop} 0 0">` +
+      `<tr><td>` +
+      `<a href="${escapeHtml(link.href)}" class="email-primary-btn" style="display:inline-block;padding:13px 22px;border-radius:6px;background:#047857;color:#ffffff;font-family:${SANS_FONT};font-size:15px;line-height:20px;font-weight:700;text-decoration:none">${escapeHtml(link.label)}</a>` +
+      `</td></tr></table>`
+    : ""
+
+  const noteHtml = c.note
+    ? `<p class="email-muted" style="margin:16px 0 0;font-family:${SANS_FONT};font-size:13px;line-height:20px;color:#5b6270">${escapeHtml(c.note)}</p>`
+    : ""
+
+  const footerLinkStyle = "color:#5b6270;text-decoration:underline;text-underline-offset:0.2em"
+  const unsubscribeHtml = unsubscribeUrl
+    ? `<p class="email-footer-text" style="margin:8px 0 0;font-family:${SANS_FONT};font-size:13px;line-height:20px;color:#5b6270">${escapeHtml(unsubscribePrompt)} <a href="${escapeHtml(unsubscribeUrl)}" class="email-footer-link" style="${footerLinkStyle}">Hủy đăng ký</a>.</p>`
+    : ""
+  const stopHtml = stopUrl
+    ? `<p class="email-footer-text" style="margin:8px 0 0;font-family:${SANS_FONT};font-size:13px;line-height:20px;color:#5b6270">Không muốn nhận lời nhắc nữa? <a href="${escapeHtml(stopUrl)}" class="email-footer-link" style="${footerLinkStyle}">Dừng ủng hộ hằng tháng</a>.</p>`
+    : ""
+
   const html = [
     "<!DOCTYPE html>",
-    '<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<title>${escapeHtml(c.subject)}</title></head>`,
-    '<body style="margin:0;padding:0;background:#f7f8fa">',
+    '<html lang="vi"><head>',
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    '<meta name="x-apple-disable-message-reformatting">',
+    '<meta name="color-scheme" content="light dark">',
+    '<meta name="supported-color-schemes" content="light dark">',
+    `<title>${escapeHtml(subject)}</title>`,
+    EMAIL_HEAD_STYLE,
+    "</head>",
+    `<body class="email-body" style="margin:0;padding:0;background-color:#f7f8fa;color:#111318;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%">`,
     `<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#f7f8fa;mso-hide:all">${escapeHtml(preheader)}${PREHEADER_FILLER}</div>`,
-    '<div style="max-width:560px;margin:0 auto;padding:32px 20px;font-family:Arial,Helvetica,sans-serif">',
-    '<p style="margin:0 0 20px;font-size:20px;font-weight:700;letter-spacing:-0.01em;color:#047857">Give</p>',
-    '<div style="background:#ffffff;border:1px solid #e6e8ec;border-top:3px solid #047857;border-radius:6px;padding:24px">',
-    `<h1 style="margin:0 0 16px;font-size:22px;line-height:28px;color:#111318">${escapeHtml(c.heading)}</h1>`,
+    `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="email-body" style="width:100%;border-collapse:collapse;background-color:#f7f8fa;margin:0;padding:0">`,
+    `<tr><td align="center" class="email-outer" style="padding:32px 16px;font-family:${SANS_FONT}">`,
+    `<!--[if mso]><table role="presentation" width="560" cellspacing="0" cellpadding="0" border="0" align="center"><tr><td><![endif]-->`,
+    `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="email-shell" style="max-width:560px;width:100%;margin:0 auto;border-collapse:collapse;text-align:left">`,
+    `<tr><td>`,
+    `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="email-card" style="width:100%;border-collapse:separate;border-spacing:0;background-color:#ffffff;border:1px solid #e6e8ec;border-top:3px solid #047857;border-radius:6px;overflow:hidden">`,
+    `<tr><td class="email-header-cell email-card-header" style="padding:18px 28px;border-bottom:1px solid #e6e8ec">`,
+    `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;border-collapse:collapse"><tr>`,
+    `<td style="vertical-align:middle;font-family:${SANS_FONT}"><span class="email-brand" style="font-size:20px;line-height:24px;font-weight:700;letter-spacing:-0.02em;color:#047857">Give.vn</span></td>`,
+    `<td align="right" style="vertical-align:middle;font-family:${SANS_FONT}"><span class="email-eyebrow" style="display:inline-block;padding:4px 10px;border-radius:4px;background-color:#ecfdf5;color:#047857;font-size:12px;line-height:16px;font-weight:600;white-space:nowrap">${escapeHtml(eyebrow)}</span></td>`,
+    `</tr></table>`,
+    `</td></tr>`,
+    `<tr><td class="email-card-cell" style="padding:32px 28px;font-family:${SANS_FONT}">`,
+    `<h1 class="email-heading" style="margin:0 0 16px;font-family:${SANS_FONT};font-size:22px;line-height:30px;font-weight:700;letter-spacing:-0.015em;color:#111318">${escapeHtml(c.heading)}</h1>`,
     renderSummaryHtml(summaryFacts),
-    ...c.paragraphs.map((body) => p(escapeHtml(body))),
-    link
-      ? p(
-          `<a href="${escapeHtml(link.href)}" style="display:inline-block;padding:12px 20px;border-radius:6px;background:#047857;color:#ffffff;text-decoration:none;font-weight:700">${escapeHtml(link.label)}</a>`,
-          "margin:24px 0 16px"
-        )
-      : "",
-    secondaryLinks.length > 0
-      ? p(
-          secondaryLinks
-            .map(
-              (item) =>
-                `<a href="${escapeHtml(item.href)}" style="color:#047857;text-decoration:underline">${escapeHtml(item.label)}</a>`
-            )
-            .join(" &middot; "),
-          "margin:0 0 16px;font-size:14px;line-height:20px;color:#5b6270"
-        )
-      : "",
-    c.note ? p(escapeHtml(c.note), "margin:0 0 16px;font-size:14px;line-height:20px;color:#5b6270") : "",
-    "</div>",
-    p(`${escapeHtml(footer)} ${escapeHtml(help)}`, "margin:16px 0 0;font-size:13px;line-height:20px;color:#5b6270"),
-    unsubscribeUrl
-      ? p(
-          `${escapeHtml(unsubscribePrompt)} <a href="${escapeHtml(unsubscribeUrl)}" style="color:#5b6270">Hủy đăng ký</a>.`,
-          "margin:8px 0 0;font-size:13px;line-height:20px;color:#5b6270"
-        )
-      : "",
-    stopUrl
-      ? p(
-          `Không muốn nhận lời nhắc nữa? <a href="${escapeHtml(stopUrl)}" style="color:#5b6270">Dừng ủng hộ hằng tháng</a>.`,
-          "margin:8px 0 0;font-size:13px;line-height:20px;color:#5b6270"
-        )
-      : "",
-    "</div></body></html>",
+    paragraphHtml,
+    renderHighlightsHtml(highlights),
+    renderStepsHtml(steps),
+    closingHtml,
+    primaryCtaHtml,
+    renderSecondaryButtonsHtml(secondaryLinks),
+    noteHtml,
+    `</td></tr></table>`,
+    `</td></tr>`,
+    `<tr><td style="padding:20px 4px 0;font-family:${SANS_FONT}">`,
+    `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;border-collapse:collapse">`,
+    `<tr><td class="email-divider" style="border-top:1px solid #e6e8ec;padding-top:16px">`,
+    `<p class="email-footer-text" style="margin:0;font-family:${SANS_FONT};font-size:13px;line-height:20px;color:#5b6270">${escapeHtml(footer)} Cần hỗ trợ: <a href="mailto:${escapeHtml(GIVE_CONTACT_EMAIL)}" class="email-footer-link" style="${footerLinkStyle}">${escapeHtml(GIVE_CONTACT_EMAIL)}</a>.</p>`,
+    unsubscribeHtml,
+    stopHtml,
+    `</td></tr></table>`,
+    `</td></tr></table>`,
+    `<!--[if mso]></td></tr></table><![endif]-->`,
+    `</td></tr></table></body></html>`,
   ].join("")
 
   // A plan reminder's one-click target stops the plan (RFC 8058, the same
@@ -773,7 +997,7 @@ export function renderEmail(email: OutboxEmail, origin: string, options: RenderO
       ? absolute(origin, oneClickUnsubscribePath(email.unsubscribe_token))
       : null)
   return {
-    subject: headerSafe(c.subject).slice(0, 200),
+    subject,
     text: textParts.join("\n"),
     html,
     unsubscribeUrl,

@@ -4,7 +4,7 @@ import { formatVnd } from "@/lib/format"
 import { NEW_CODE_EVERY_MONTH } from "@/lib/plans"
 import { ALL_LINKABLE_TINGEE_BANK_BINS, buildPublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
 
-import { EmailRenderError, escapeHtml, renderEmail, type OutboxEmail } from "./templates"
+import { EMAIL_KINDS, EmailRenderError, escapeHtml, renderEmail, type OutboxEmail } from "./templates"
 
 const ORIGIN = "https://give.vn"
 const TOKEN = "ab".repeat(32)
@@ -494,10 +494,10 @@ describe("pledge_account_swapped email (DOS/Give#92)", () => {
   })
 })
 
-describe("renderEmail: onboarding emails (DOS/Give#962, DOS/Give#1117)", () => {
+describe("renderEmail: onboarding emails (DOS/Give#962, DOS/Give#1117, DOS/Give#1320)", () => {
   const stripOriginUrls = (body: string) => body.replaceAll(/https:\/\/give\.vn\/[^\s"<)]+/g, "")
 
-  it("defaults to Safe Mode (47 NAPAS statement-only, zero 15-bank/<60s claims) and leaks zero raw slash paths in prose", () => {
+  it("defaults to Safe Mode (47 banks, zero 15-bank/<60s claims), keeps concise highlights copy, and leaks zero raw slash paths in prose", () => {
     const r = renderEmail(
       email({
         kind: "give_welcome",
@@ -511,22 +511,27 @@ describe("renderEmail: onboarding emails (DOS/Give#962, DOS/Give#1117)", () => {
       ORIGIN
     )
     expect(r.subject).toBe("Chào mừng bạn đến với Give.vn")
-    expect(r.text).toContain("Give không giữ tiền")
-    expect(r.text).toContain("0% phí nền tảng")
-    expect(r.text).toContain("sao kê")
-    expect(r.text).toContain("47 ngân hàng Việt Nam")
+    expect(r.text).toContain("Tài khoản của bạn đã sẵn sàng.")
+    expect(r.text).toContain("- 0% phí — Tiền đi thẳng, Give không giữ tiền")
+    expect(r.text).toContain("- 47 ngân hàng — Đối chiếu sao kê tự kiểm chứng")
+    expect(r.text).toContain("- 100% công khai — Sao kê thu chi rõ từng giao dịch")
     expect(r.text).not.toContain("NAPAS")
     expect(r.text).not.toContain("dưới 60 giây")
+    expect(r.text).not.toContain("< 60 giây")
     expect(r.text).not.toContain("<60 giây")
     expect(r.text).not.toContain("15 ngân hàng")
     expect(stripOriginUrls(r.text)).not.toMatch(/\/(?:minh-bach|tao-chien-dich|quan-ly\/tai-khoan)\b/)
-    expect(r.text).toContain(`Khám phá chiến dịch minh bạch: ${ORIGIN}/chien-dich`)
-    expect(r.text).toContain(`${ORIGIN}/tao-chien-dich`)
-    expect(r.text).toContain(`${ORIGIN}/minh-bach`)
+    expect(r.text).toContain(`Khám phá chiến dịch: ${ORIGIN}/chien-dich`)
+    expect(r.text).toContain(`Tạo chiến dịch: ${ORIGIN}/tao-chien-dich`)
+    expect(r.text).toContain(`Bảng minh bạch: ${ORIGIN}/minh-bach`)
     expect(r.text).toContain("Bạn nhận email này một lần duy nhất vì bạn vừa đăng nhập lần đầu vào Give.vn.")
     expect(r.html).toContain(`href="${ORIGIN}/chien-dich"`)
     expect(r.html).toContain(`href="${ORIGIN}/tao-chien-dich"`)
     expect(r.html).toContain(`href="${ORIGIN}/minh-bach"`)
+    expect(r.html).toContain('class="email-highlights-table"')
+    expect(r.html).toContain('class="email-secondary-btn"')
+    expect(r.html).toContain("Chào mừng · 0% phí")
+    expect(r.html).not.toContain("&middot;")
     expect(r.html).not.toMatch(/<img|<link|url\(/i)
     expect(r.text).not.toContain("gộp")
     expect(r.html).not.toContain("gộp")
@@ -556,8 +561,9 @@ describe("renderEmail: onboarding emails (DOS/Give#962, DOS/Give#1117)", () => {
       ORIGIN,
       { realtimeSummary: fullRealtime }
     )
-    expect(welcomeFull.text).toContain("dưới 60 giây")
-    expect(welcomeFull.text).toContain("15 ngân hàng")
+    expect(welcomeFull.text).toContain("- < 60 giây — Đối chiếu tự động (15 ngân hàng)")
+    expect(welcomeFull.html).toContain("&lt; 60 giây")
+    expect(welcomeFull.html).toContain("Đối chiếu tự động (15 ngân hàng)")
 
     const welcomeAcb = renderEmail(
       email({
@@ -570,8 +576,7 @@ describe("renderEmail: onboarding emails (DOS/Give#962, DOS/Give#1117)", () => {
       ORIGIN,
       { realtimeSummary: acbPilot }
     )
-    expect(welcomeAcb.text).toContain("dưới 60 giây")
-    expect(welcomeAcb.text).toContain("ngân hàng ACB")
+    expect(welcomeAcb.text).toContain("- < 60 giây — Đối chiếu tự động (ngân hàng ACB)")
     expect(welcomeAcb.text).not.toContain("15 ngân hàng")
 
     const orgAcb = renderEmail(
@@ -585,14 +590,15 @@ describe("renderEmail: onboarding emails (DOS/Give#962, DOS/Give#1117)", () => {
       ORIGIN,
       { realtimeSummary: acbPilot }
     )
-    expect(orgAcb.text).toContain("dưới 60 giây tại ngân hàng ACB")
+    expect(orgAcb.text).toContain("01. Gắn tài khoản nhận tiền:")
+    expect(orgAcb.text).toContain("< 60 giây tại ngân hàng ACB")
     expect(orgAcb.text).toContain("47 ngân hàng Việt Nam")
     expect(orgAcb.text).not.toContain("NAPAS")
     expect(orgAcb.text).not.toContain("15 ngân hàng")
     expect(stripOriginUrls(orgAcb.text)).not.toContain("/quan-ly/tai-khoan")
   })
 
-  it("renders organizer_welcome with 3-step guide, Safe Mode default, optional escaped display_name, and zero raw paths in prose", () => {
+  it("renders organizer_welcome with structured 3-step guide, Safe Mode default, optional escaped display_name, and zero raw paths in prose", () => {
     const withName = renderEmail(
       email({
         kind: "organizer_welcome",
@@ -607,9 +613,20 @@ describe("renderEmail: onboarding emails (DOS/Give#962, DOS/Give#1117)", () => {
     )
     expect(withName.subject).toBe("Hướng dẫn bắt đầu tổ chức chiến dịch trên Give.vn")
     expect(withName.text).toContain('Xin chào Quỹ <script>alert("x")</script> Ánh Sáng,')
+    expect(withName.text).toContain("01. Gắn tài khoản nhận tiền:")
+    expect(withName.text).toContain("02. Hoàn thiện & gửi duyệt:")
+    expect(withName.text).toContain("03. Ra mắt với bộ VietQR & NĐ 93:")
+    expect(withName.text).toContain(
+      "Mọi khoản ủng hộ đi thẳng vào tài khoản của bạn với 0% phí nền tảng — Give không giữ tiền."
+    )
     expect(withName.html).not.toContain("<script>")
     expect(withName.html).toContain("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;")
+    expect(withName.html).toContain('class="email-step-num"')
+    expect(withName.html).toContain('class="email-step-num-text"')
+    expect(withName.html).toContain(".email-step-num-text{color:#34d399!important}")
+    expect(withName.html).toContain("Hướng dẫn tổ chức")
     expect(stripOriginUrls(withName.text)).not.toContain("/quan-ly/tai-khoan")
+    expect(withName.text).not.toContain("< 60 giây")
     expect(withName.text).not.toContain("<60 giây")
     expect(withName.text).not.toContain("dưới 60 giây")
     expect(withName.text).not.toContain("15 ngân hàng")
@@ -618,7 +635,7 @@ describe("renderEmail: onboarding emails (DOS/Give#962, DOS/Give#1117)", () => {
     expect(withName.text).toContain("VietQR")
     expect(withName.text).toContain("Nghị định 93")
     expect(withName.text).toContain(`Mở bàn làm việc chiến dịch: ${ORIGIN}/quan-ly/chien-dich`)
-    expect(withName.text).toContain(`${ORIGIN}/quan-ly/tai-khoan`)
+    expect(withName.text).toContain(`Quản lý tài khoản nhận tiền: ${ORIGIN}/quan-ly/tai-khoan`)
     expect(withName.text).toContain(
       "Bạn nhận email này một lần duy nhất vì bạn vừa bắt đầu tổ chức chiến dịch trên Give.vn."
     )
@@ -643,7 +660,7 @@ describe("renderEmail: onboarding emails (DOS/Give#962, DOS/Give#1117)", () => {
       ORIGIN
     )
     expect(withoutName.text).not.toContain("Xin chào")
-    expect(withoutName.text).toContain("Cảm ơn bạn đã bắt đầu hành trình tổ chức chiến dịch minh bạch trên Give.vn.")
+    expect(withoutName.text).toContain("Cảm ơn bạn đã bắt đầu tổ chức chiến dịch trên Give.vn.")
   })
 })
 
@@ -781,6 +798,43 @@ describe("renderEmail: v78A branded chrome, preheader & summary blocks (DOS/Give
     expect(backFailed.html).toContain(">Tổng cam kết</td>")
     expect(backFailed.html).toContain(">Chưa đạt mục tiêu</td>")
     expect(backFailed.html).not.toContain(">Số tiền</td>")
+  })
+
+  it("renders all 15 EMAIL_KINDS in the v96A table-based Give.vn shell with dark-mode meta, system sans/mono >= 16px, and zero remote assets (DOS/Give#1320)", () => {
+    expect(EMAIL_KINDS).toHaveLength(15)
+    const stopKinds = new Set(["plan_reminder", "plan_followup", "plan_account_swapped"])
+    const notifKinds = new Set(["campaign_ended", "plan_account_swapped"])
+
+    for (const kind of EMAIL_KINDS) {
+      const isNotif = notifKinds.has(kind)
+      const needsStop = stopKinds.has(kind)
+      const r = renderEmail(
+        email({
+          kind,
+          category: isNotif ? "notification" : "transactional",
+          unsubscribe_token: isNotif ? UNSUB : null,
+          stop_token: needsStop ? "cd".repeat(32) : null,
+        }),
+        ORIGIN,
+        needsStop ? { signedStopToken: SIGNED } : {}
+      )
+      expect(r.html, kind).toContain('<meta name="color-scheme" content="light dark">')
+      expect(r.html, kind).toContain('<meta name="supported-color-schemes" content="light dark">')
+      expect(r.html, kind).toContain("@media (prefers-color-scheme:dark)")
+      expect(r.html, kind).toContain('role="presentation"')
+      expect(r.html, kind).toContain("max-width:560px")
+      expect(r.html, kind).toContain("-apple-system,BlinkMacSystemFont")
+      expect(r.html, kind).toContain(">Give.vn</span>")
+      expect(r.html, kind).toContain('class="email-eyebrow"')
+      expect(r.html, kind).not.toMatch(/<img|<link|url\(/i)
+    }
+
+    const donation = renderEmail(email(), ORIGIN)
+    expect(donation.html).toContain(
+      "font-size:16px;line-height:22px;font-weight:700;color:#111318;font-family:ui-monospace"
+    )
+    expect(donation.html).toContain("letter-spacing:0.025em")
+    expect(donation.html).toContain("font-variant-numeric:tabular-nums")
   })
 })
 
