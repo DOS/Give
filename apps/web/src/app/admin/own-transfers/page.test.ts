@@ -339,4 +339,71 @@ describe("AdminOwnTransfersPage (/admin/own-transfers, DOS/Give#479)", () => {
       expect(badge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
     }
   })
+
+  it("emits static route-scoped A4 @page print CSS, hides interactive chrome, and preserves four-eyes & zero raw palette (Give v99E, DOS/Give#1349)", async () => {
+    const RAW_PALETTE_CLASS =
+      /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+    const { html, doc } = await renderPage()
+    expect(state.dbServiceCalls).toBe(0)
+
+    const root = doc.querySelector("[data-admin-own-transfers-root]")
+    expect(root).not.toBeNull()
+    const styleEl = root?.querySelector("style[data-admin-own-transfers-print-css]")
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ""
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-admin-own-transfers-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111318 !important;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain(
+      ".container-page:has([data-admin-own-transfers-root]) > div:not(:has([data-admin-own-transfers-root]))"
+    )
+    expect(css).toContain(
+      '[data-admin-own-transfers-root] section[aria-label="Bộ lọc và tìm kiếm giao dịch chuyển sang tài khoản mới"]'
+    )
+    expect(css).toContain("[data-admin-own-transfers-root] [data-own-transfer-action]")
+    expect(css).toContain(
+      '[data-admin-own-transfers-root] section[aria-label="Tổng quan chuyển sang tài khoản mới"] dl > div'
+    )
+    expect(css).toContain('[data-admin-own-transfers-root] [data-slot="table-container"]')
+    expect(css).toContain("[data-admin-own-transfers-root] li:has(> ul)")
+    expect(css).toContain("overflow: visible !important;")
+    expect(css).toContain("display: table-header-group;")
+    expect(css).toContain("display: table-footer-group;")
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).not.toMatch(/ul\s*\{[^}]*break-inside:\s*avoid/)
+    expect(css).not.toMatch(/table\s*\{[^}]*break-inside:\s*avoid/)
+
+    // Interactive header links, CSV export, and InfoTip carry print:hidden
+    expect(doc.querySelector('a[href="/admin/accounts"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector('a[href="/admin/account-swaps"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector('a[href^="/admin/own-transfers/export"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(
+      doc.querySelector('span[data-slot="infotip"]:has(#admin-own-transfers-rules-info)')?.getAttribute("class")
+    ).toContain("print:hidden")
+    expect(
+      doc.querySelector('section[aria-label="Bộ lọc và tìm kiếm giao dịch chuyển sang tài khoản mới"]')
+    ).not.toBeNull()
+    expect(doc.querySelector("[data-own-transfer-action]")).not.toBeNull()
+
+    // Four-eyes own card keeps its warning callout without pairing form
+    expect(html).toContain("Đây là chiến dịch của bạn; một nhân viên khác cần đối chiếu.")
+    expect(doc.querySelector('select[id="in-out-own"]')).toBeNull()
+
+    // Static CSS is completely invariant to untrusted searchParams input (zero interpolation)
+    const injected = await renderPage({ q: "x } @import url(https://evil.example); <style>" })
+    const injectedCss = injected.doc.querySelector("style[data-admin-own-transfers-print-css]")?.textContent ?? ""
+    expect(injectedCss).toBe(css)
+    expect(injectedCss).not.toContain("evil.example")
+
+    for (const rendered of [html, injected.html]) {
+      expect(rendered).not.toMatch(RAW_PALETTE_CLASS)
+    }
+  })
 })

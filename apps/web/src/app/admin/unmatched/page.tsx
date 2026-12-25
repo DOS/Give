@@ -65,6 +65,86 @@ export const metadata: Metadata = {
 }
 
 /**
+ * Route-scoped A4 portrait print stylesheet for `/admin/unmatched`
+ * (DOS/Give#1349). Kept static and local inside `[data-admin-unmatched-root]`
+ * so `globals.css` stays untouched, unmounts cleanly on navigation, enforces A4
+ * portrait margins and dark-on-white ink, hides the `AdminLayout` sidebar,
+ * filter drawer, pagination, and manual-match/explanation/return mutation forms
+ * in print, keeps repeating `thead`/`tfoot` and multi-page pagination rules
+ * intact, and avoids splitting headings, KPI cards, or individual transaction
+ * cards across pages.
+ */
+const ADMIN_UNMATCHED_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  [data-admin-unmatched-root] {",
+  "    background: #ffffff !important;",
+  "    color: #111318 !important;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "  }",
+  "  .container-page:has([data-admin-unmatched-root]) {",
+  "    display: block !important;",
+  "    max-width: none !important;",
+  "    padding-inline: 0 !important;",
+  "    padding-block: 0 !important;",
+  "  }",
+  "  .container-page:has([data-admin-unmatched-root]) > div:not(:has([data-admin-unmatched-root])) {",
+  "    display: none !important;",
+  "  }",
+  "  .container-page:has([data-admin-unmatched-root]) > div:has([data-admin-unmatched-root]) {",
+  "    margin-top: 0 !important;",
+  "    width: 100% !important;",
+  "  }",
+  "  [data-admin-unmatched-root] form,",
+  "  [data-admin-unmatched-root] nav,",
+  '  [data-admin-unmatched-root] section[aria-label="Bộ lọc đối soát giao dịch chưa khớp"],',
+  "  [data-admin-unmatched-root] [data-unmatched-filters],",
+  '  [data-admin-unmatched-root] a[href^="/admin/unmatched"] {',
+  "    display: none !important;",
+  "  }",
+  "  [data-admin-unmatched-root] .overflow-x-auto,",
+  '  [data-admin-unmatched-root] [data-slot="table-container"] {',
+  "    overflow: visible !important;",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-admin-unmatched-root] ul,",
+  "  [data-admin-unmatched-root] table {",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-admin-unmatched-root] table {",
+  "    min-width: 0 !important;",
+  "    width: 100% !important;",
+  "  }",
+  "  [data-admin-unmatched-root] th,",
+  "  [data-admin-unmatched-root] td {",
+  "    min-width: 0 !important;",
+  "    max-width: none !important;",
+  "  }",
+  "  [data-admin-unmatched-root] thead {",
+  "    display: table-header-group;",
+  "  }",
+  "  [data-admin-unmatched-root] tfoot {",
+  "    display: table-footer-group;",
+  "  }",
+  "  [data-admin-unmatched-root] h1,",
+  "  [data-admin-unmatched-root] h2,",
+  "  [data-admin-unmatched-root] h3 {",
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  '  [data-admin-unmatched-root] section[aria-label="Tổng quan đối soát tiền chưa khớp"] dl > div,',
+  "  [data-admin-unmatched-root] ul > li,",
+  "  [data-admin-unmatched-root] tr {",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "}",
+].join("\n")
+
+/**
  * Admin Central Financial Reconciliation & Unmatched Clearing Workbench 2.0
  * (`/admin/unmatched`, DOS/Give#455).
  *
@@ -178,95 +258,102 @@ export default async function AdminUnmatchedPage({
   const exportFilename = adminUnmatchedExportFilename(filters)
 
   return (
-    <AdminPage
-      title="Giao dịch chưa khớp"
-      action={
-        <>
-          <a href={exportHref} download={exportFilename} className={buttonClass({ variant: "secondary", size: "sm" })}>
-            <DownloadIcon aria-hidden />
-            <span>{hasFilters ? "Tải CSV theo bộ lọc" : "Tải CSV đối soát"}</span>
-          </a>
-          {isAdmin && (
-            <ButtonLink href="/admin/audit" variant="secondary" size="sm">
-              Nhật ký kiểm toán
-            </ButtonLink>
-          )}
-        </>
-      }
-      intro={
-        <div className="flex items-start gap-2">
-          <p className="min-w-0 flex-1">
-            Khớp tay, giải trình hoặc ghi nhận tiền bị trả lại cho các giao dịch tiền vào không có mã ủng hộ hợp lệ.
-          </p>
-          <InfoTip
-            id="admin-unmatched-rules-info"
-            label="Quy định đối soát giao dịch chưa khớp, kiểm tra bốn mắt và giải trình"
-            className="mt-0.5 shrink-0"
-          >
-            <span className="block space-y-2">
-              <span className="block">
-                Tiền đã vào tài khoản nhận của chiến dịch nhưng không có mã ủng hộ hợp lệ, nên đang được tính là
-                &quot;chưa khớp&quot;. Khớp tay khi đã rõ khoản này của lượt ủng hộ nào; người tổ chức cũng khớp được ở
-                trang chiến dịch của họ. Khớp tay chỉ chuyển tiền từ &quot;chưa khớp&quot; sang &quot;đã khớp&quot;,
-                tổng đã thanh toán của chiến dịch không đổi. Mỗi giao dịch chỉ khớp được một lần, và mỗi lần được ghi
-                vào nhật ký kiểm toán.
+    <div data-admin-unmatched-root="" className="min-w-0">
+      <style data-admin-unmatched-print-css="">{ADMIN_UNMATCHED_A4_PRINT_CSS}</style>
+      <AdminPage
+        title="Giao dịch chưa khớp"
+        action={
+          <>
+            <a
+              href={exportHref}
+              download={exportFilename}
+              className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
+            >
+              <DownloadIcon aria-hidden />
+              <span>{hasFilters ? "Tải CSV theo bộ lọc" : "Tải CSV đối soát"}</span>
+            </a>
+            {isAdmin && (
+              <ButtonLink href="/admin/audit" variant="secondary" size="sm" className="print:hidden">
+                Nhật ký kiểm toán
+              </ButtonLink>
+            )}
+          </>
+        }
+        intro={
+          <div className="flex items-start gap-2">
+            <p className="min-w-0 flex-1">
+              Khớp tay, giải trình hoặc ghi nhận tiền bị trả lại cho các giao dịch tiền vào không có mã ủng hộ hợp lệ.
+            </p>
+            <InfoTip
+              id="admin-unmatched-rules-info"
+              label="Quy định đối soát giao dịch chưa khớp, kiểm tra bốn mắt và giải trình"
+              className="mt-0.5 shrink-0 print:hidden"
+            >
+              <span className="block space-y-2">
+                <span className="block">
+                  Tiền đã vào tài khoản nhận của chiến dịch nhưng không có mã ủng hộ hợp lệ, nên đang được tính là
+                  &quot;chưa khớp&quot;. Khớp tay khi đã rõ khoản này của lượt ủng hộ nào; người tổ chức cũng khớp được
+                  ở trang chiến dịch của họ. Khớp tay chỉ chuyển tiền từ &quot;chưa khớp&quot; sang &quot;đã khớp&quot;,
+                  tổng đã thanh toán của chiến dịch không đổi. Mỗi giao dịch chỉ khớp được một lần, và mỗi lần được ghi
+                  vào nhật ký kiểm toán.
+                </span>
+                <span className="block">
+                  Không ai khớp tay, sửa giải trình hay ghi nhận tiền bị trả lại cho lượt ủng hộ của chính mình (
+                  {OWN_CONTRIBUTION_SCOPE}): các lượt đó và các khoản hoàn tiền cho chúng không có trong danh sách của
+                  bạn. Nhờ một nhân viên tài chính hoặc quản trị viên khác xử lý.
+                </span>
+                <span className="block">
+                  Khoản không phải tiền ủng hộ (người tổ chức nạp thêm, ngân hàng hoàn phí, lãi) thì giải trình thay vì
+                  khớp, kể cả khi chiến dịch đã hủy hoặc đã đóng: ghi lý do và bằng chứng đã kiểm tra. Sao kê công khai
+                  chỉ hiện loại khoản tiền; tổng đã thanh toán không đổi, và giao dịch không còn chặn việc nhả tài khoản
+                  nhận.
+                </span>
+                <span className="block">
+                  Tiền của khoản chi hay khoản hoàn tiền bị ngân hàng trả lại thì ghi nhận ở từng giao dịch, mục
+                  &quot;Tiền chuyển đi bị ngân hàng trả lại?&quot;. Giải trình nhầm một khoản thực ra là tiền ủng hộ:
+                  quản trị viên dùng &quot;Sửa giải trình&quot; hoặc &quot;Đưa về chưa khớp&quot; ở mục &quot;Đã giải
+                  trình gần đây&quot;.
+                </span>
               </span>
-              <span className="block">
-                Không ai khớp tay, sửa giải trình hay ghi nhận tiền bị trả lại cho lượt ủng hộ của chính mình (
-                {OWN_CONTRIBUTION_SCOPE}): các lượt đó và các khoản hoàn tiền cho chúng không có trong danh sách của
-                bạn. Nhờ một nhân viên tài chính hoặc quản trị viên khác xử lý.
-              </span>
-              <span className="block">
-                Khoản không phải tiền ủng hộ (người tổ chức nạp thêm, ngân hàng hoàn phí, lãi) thì giải trình thay vì
-                khớp, kể cả khi chiến dịch đã hủy hoặc đã đóng: ghi lý do và bằng chứng đã kiểm tra. Sao kê công khai
-                chỉ hiện loại khoản tiền; tổng đã thanh toán không đổi, và giao dịch không còn chặn việc nhả tài khoản
-                nhận.
-              </span>
-              <span className="block">
-                Tiền của khoản chi hay khoản hoàn tiền bị ngân hàng trả lại thì ghi nhận ở từng giao dịch, mục
-                &quot;Tiền chuyển đi bị ngân hàng trả lại?&quot;. Giải trình nhầm một khoản thực ra là tiền ủng hộ: quản
-                trị viên dùng &quot;Sửa giải trình&quot; hoặc &quot;Đưa về chưa khớp&quot; ở mục &quot;Đã giải trình gần
-                đây&quot;.
-              </span>
-            </span>
-          </InfoTip>
-        </div>
-      }
-    >
-      <UnmatchedMetricsSummary summary={summary} />
+            </InfoTip>
+          </div>
+        }
+      >
+        <UnmatchedMetricsSummary summary={summary} />
 
-      <AdminUnmatchedWorkbench
-        summary={summary}
-        filters={filters}
-        pageSlice={pageSlice}
-        filteredUnmatchedCount={filteredUnmatchedCount}
-        filteredOrphanCount={filteredOrphanCount}
-        accountsById={workbench.accountsById}
-        campaignsById={allCampaignsById}
-        organizersByCampaignId={workbench.organizersByCampaignId}
-        candidatesByCampaignId={candidatesByCampaignId}
-        returnCandidates={returnCandidates}
-        refusalReasonsByTxId={workbench.refusalReasonsByTxId}
-        refusalCampaignsById={workbench.refusalCampaignsById}
-        viewerId={session.user.id}
-        actions={{
-          matchTransaction,
-          explainTransaction,
-          linkReturnedTransfer,
-        }}
-      />
+        <AdminUnmatchedWorkbench
+          summary={summary}
+          filters={filters}
+          pageSlice={pageSlice}
+          filteredUnmatchedCount={filteredUnmatchedCount}
+          filteredOrphanCount={filteredOrphanCount}
+          accountsById={workbench.accountsById}
+          campaignsById={allCampaignsById}
+          organizersByCampaignId={workbench.organizersByCampaignId}
+          candidatesByCampaignId={candidatesByCampaignId}
+          returnCandidates={returnCandidates}
+          refusalReasonsByTxId={workbench.refusalReasonsByTxId}
+          refusalCampaignsById={workbench.refusalCampaignsById}
+          viewerId={session.user.id}
+          actions={{
+            matchTransaction,
+            explainTransaction,
+            linkReturnedTransfer,
+          }}
+        />
 
-      <ManualMatchList matches={activity.matches} titles={titles} />
+        <ManualMatchList matches={activity.matches} titles={titles} />
 
-      <InboundExplanationList
-        explanations={activity.explanations}
-        titles={titles}
-        corrections={corrections}
-        returns={returnOffers}
-      />
+        <InboundExplanationList
+          explanations={activity.explanations}
+          titles={titles}
+          corrections={corrections}
+          returns={returnOffers}
+        />
 
-      <ReturnedTransferList returns={activity.returns} titles={titles} />
-    </AdminPage>
+        <ReturnedTransferList returns={activity.returns} titles={titles} />
+      </AdminPage>
+    </div>
   )
 }
 
