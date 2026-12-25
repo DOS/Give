@@ -440,14 +440,22 @@ async function ContributionList({
               <div className="mt-2 flex flex-col gap-1.5">
                 {pendingSurveyPledges.map((p) => {
                   const survey = openSurveys.get(p.campaign_id)
+                  const trimmedCode = p.reference_code.trim()
                   return (
                     <div key={p.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="font-medium text-fg">{p.campaign?.title ?? "Dự án"}</span>
                       {survey && <span className="text-muted">({survey.title})</span>}
-                      <span>·</span>
-                      <Link href={`/quan-ly/ung-ho/${p.reference_code}#khao-sat`} className="link font-semibold">
-                        Trả lời khảo sát
-                      </Link>
+                      {trimmedCode.length > 0 && (
+                        <>
+                          <span>·</span>
+                          <Link
+                            href={`/quan-ly/ung-ho/${encodeURIComponent(trimmedCode)}#khao-sat`}
+                            className="link font-semibold"
+                          >
+                            Trả lời khảo sát
+                          </Link>
+                        </>
+                      )}
                     </div>
                   )
                 })}
@@ -707,6 +715,7 @@ function MyContributionItems({
         const pledge = c.kind === "pledge"
         const Icon = pledge ? SparkIcon : HeartIcon
         const trimmedCode = c.reference_code.trim()
+        const encodedCode = trimmedCode.length > 0 ? encodeURIComponent(trimmedCode) : null
         const balance = balances.get(c.id) ?? null
         const hasOpenSurvey =
           pledge &&
@@ -823,39 +832,35 @@ function MyContributionItems({
                 {thankYouCard && (
                   <ThankYouCardButton card={thankYouCard} label="Thẻ “Tôi đã chung tay”" className="shrink-0" />
                 )}
-                {needsSurvey && (
-                  <ButtonLink
-                    href={`/quan-ly/ung-ho/${c.reference_code}#khao-sat`}
-                    variant="primary"
-                    className="shrink-0"
-                  >
+                {needsSurvey && encodedCode && (
+                  <ButtonLink href={`/quan-ly/ung-ho/${encodedCode}#khao-sat`} variant="primary" className="shrink-0">
                     Trả lời khảo sát
                   </ButtonLink>
                 )}
-                <ButtonLink
-                  href={`/quan-ly/ung-ho/${c.reference_code}`}
-                  variant={offersPayment(c, balance) ? "primary" : "secondary"}
-                  className="shrink-0"
-                >
-                  {offersPayment(c, balance) ? "Thanh toán" : "Xem cam kết"}
-                </ButtonLink>
+                {encodedCode && (
+                  <ButtonLink
+                    href={`/quan-ly/ung-ho/${encodedCode}`}
+                    variant={offersPayment(c, balance) ? "primary" : "secondary"}
+                    className="shrink-0"
+                  >
+                    {offersPayment(c, balance) ? "Thanh toán" : "Xem cam kết"}
+                  </ButtonLink>
+                )}
               </div>
             ) : (
               <div className="flex shrink-0 flex-wrap items-center gap-2 print:hidden">
                 {thankYouCard && (
                   <ThankYouCardButton card={thankYouCard} label="Thẻ “Tôi đã chung tay”" className="shrink-0" />
                 )}
-                <ButtonLink
-                  href={`/donations/${encodeURIComponent(c.reference_code)}`}
-                  variant="secondary"
-                  className="shrink-0"
-                >
-                  {c.status === "received"
-                    ? "Xem biên nhận"
-                    : c.status === "awaiting_transfer"
-                      ? "Xem cách chuyển khoản"
-                      : "Xem trạng thái"}
-                </ButtonLink>
+                {encodedCode && (
+                  <ButtonLink href={`/donations/${encodedCode}`} variant="secondary" className="shrink-0">
+                    {c.status === "received"
+                      ? "Xem biên nhận"
+                      : c.status === "awaiting_transfer"
+                        ? "Xem cách chuyển khoản"
+                        : "Xem trạng thái"}
+                  </ButtonLink>
+                )}
               </div>
             )}
           </li>

@@ -313,7 +313,8 @@ describe("FaqQuickAssist DOM interactions & design invariants (DOS/Give#1227)", 
   it("uses only Give semantic tokens, zero raw Tailwind palette classes, and zero network/DB/AI imports", () => {
     const src = readFileSync(resolve(__dirname, "./FaqQuickAssist.tsx"), "utf8")
     expect(src.startsWith('"use client"')).toBe(true)
-    expect(src).toContain('from "./giai-ngan/DisbursementExplainAssist"')
+    expect(src).toContain('from "@/lib/pii-guard"')
+    expect(src).not.toContain("DisbursementExplainAssist")
     expect(src).not.toMatch(RAW_PALETTE_CLASS)
     expect(src).not.toContain("fetch(")
     expect(src).not.toContain("@/lib/supabase")

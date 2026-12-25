@@ -59,12 +59,17 @@ const MB_ORDINAL_WORD_BEFORE_RE =
 const LEADING_ZERO_GROUP_PREFIX_RE = /(?:^|[^\p{L}0-9/:])0\d{2,5}[\s.-]{1,2}$/u
 const VN_INTL_PHONE_PREFIX_RE = /(?:^|[^\p{L}0-9])(?:\+?84)[\s.-]{1,4}$/u
 const VN_INTL_PHONE_DIGITS_RE = /^84(?:[35789]\d{8}|2\d{9})$/
-const ROUND_VND_TRAILING_ZEROS = "0000"
+// Multiples of 1,000,000 VND (6 trailing zeros) keep realistic 11-digit mobile
+// numbers ending in 4–5 zeros (e.g. `84912340000`, `84912300000`) and landlines
+// like `842438120000` flagged while exempting round multi-billion VND amounts
+// (`84900000000 đ`, `84912000000 đ`, `842000000000 VND`).
+const ROUND_VND_TRAILING_ZEROS = "000000"
 
 /**
  * Returns `true` when an unformatted 11–12 digit `84...` run looks like an
  * internationalized Vietnamese phone number rather than a round multi-billion
- * VND amount (e.g. `84900000000` = 84.9B VND, `842000000000` = 842B VND).
+ * VND amount (multiple of 1,000,000 VND, e.g. `84900000000` = 84.9B VND,
+ * `842000000000` = 842B VND).
  *
  * Only used in currency-amount exemption contexts; standalone or `+84`/labeled
  * numbers are still flagged as phone PII regardless of trailing zeros.

@@ -64,6 +64,8 @@ describe("MarkdownEditorField (DOS/Give#360)", () => {
   it("switches between Write and Preview tabs, lazy-loads safe Markdown via next/dynamic, and keeps the textarea value for FormData", async () => {
     const editorSrc = readFileSync(resolve(__dirname, "MarkdownEditorField.tsx"), "utf8")
     expect(editorSrc).toContain('from "next/dynamic"')
+    expect(editorSrc).toContain('from "@/lib/pii-guard"')
+    expect(editorSrc).not.toContain("DisbursementExplainAssist")
     expect(editorSrc).not.toMatch(/^import\s+\{[^}]*Markdown[^}]*\}\s+from\s+["']@\/components\/Markdown["']/m)
 
     globalThis.IS_REACT_ACT_ENVIRONMENT = true

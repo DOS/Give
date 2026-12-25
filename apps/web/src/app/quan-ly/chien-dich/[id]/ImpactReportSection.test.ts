@@ -795,7 +795,8 @@ describe("ImpactReportSection Give v89B — Decree 13 PII guard & starter highli
     }
 
     const src = readFileSync(resolve(__dirname, "ImpactReportSection.tsx"), "utf8")
-    expect(src).toContain('from "./giai-ngan/DisbursementExplainAssist"')
+    expect(src).toContain('from "@/lib/pii-guard"')
+    expect(src).not.toContain("DisbursementExplainAssist")
     expect(src).toContain("detectTextPiiKinds")
     // Zero raw Tailwind palette classes (DESIGN.md Section 4 — semantic tokens only).
     expect(src).not.toMatch(
