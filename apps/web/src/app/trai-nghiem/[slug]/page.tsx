@@ -231,7 +231,7 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
                     className="mt-4"
                   />
 
-                  <dl className="mt-4 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-3 border-t border-border pt-4">
+                  <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-4">
                     <div className="min-w-0">
                       <dt className="text-sm text-muted">Đạt mục tiêu</dt>
                       <dd className="mt-1 text-lg font-bold text-fg tabular-nums">{goalPct}%</dd>
@@ -240,11 +240,11 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
                       <dt className="text-sm text-muted">{isGive ? "Lượt ủng hộ" : "Đồng hành"}</dt>
                       <dd className="mt-1 text-lg font-bold text-fg tabular-nums">{overview.supportersCount}</dd>
                     </div>
-                    <div className="min-w-0">
+                    <div className="col-span-2 min-w-0">
                       <dt className="text-sm text-muted">Thời hạn</dt>
                       <dd
                         data-demo-deadline
-                        className="mt-1 text-sm font-bold whitespace-nowrap text-fg tabular-nums xl:text-base"
+                        className="mt-1 text-base font-bold whitespace-nowrap text-fg tabular-nums"
                       >
                         {overview.daysRemainingLabel}
                       </dd>

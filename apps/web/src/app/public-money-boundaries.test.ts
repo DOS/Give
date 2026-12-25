@@ -84,7 +84,7 @@ const LOADING_BOUNDARIES: readonly {
     Component: ForSponsorsLoading,
     expectedLabel: "Đang tải trang tài trợ đối ứng doanh nghiệp...",
     minSkeletonBlocks: 24,
-    expectedClasses: ["sm:grid-cols-3", "lg:grid-cols-3", "md:grid-cols-3"],
+    expectedClasses: ["sm:grid-cols-2", "xl:grid-cols-3", "lg:grid-cols-3", "md:grid-cols-3"],
   },
   {
     route: "/chien-dich/[slug]/dong-hanh",
