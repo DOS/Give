@@ -1,4 +1,5 @@
 import { ActionForm, SubmitButton } from "@/components/forms"
+import { PublicPiiGuardedInput } from "@/components/PublicPiiGuardedInput"
 import { PublicPiiGuardedTextarea } from "@/components/PublicPiiGuardedTextarea"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
@@ -217,9 +218,11 @@ function TierFields({
           <label htmlFor={`${prefix}_title`} className="label">
             Tên phần thưởng
           </label>
-          <input
+          <PublicPiiGuardedInput
             id={`${prefix}_title`}
             name="title"
+            warningId={`${prefix}_title_pii_warning`}
+            surfaceLabel="tên phần thưởng công khai trên trang dự án"
             className="field"
             required
             minLength={2}

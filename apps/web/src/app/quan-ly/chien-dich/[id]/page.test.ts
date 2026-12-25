@@ -3881,3 +3881,208 @@ describe("EditCampaignPage Decree 13 PII guards on summary, story, milestone unl
     }
   })
 })
+
+describe("EditCampaignPage Decree 13 PII guards on public <input> fields (Give v94D, DOS/Give#1298)", () => {
+  function setInputValue(input: HTMLInputElement, value: string) {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    if (setter) {
+      setter.call(input, value)
+    } else {
+      input.value = value
+    }
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+    input.dispatchEvent(new Event("change", { bubbles: true }))
+  }
+
+  it("guards campaign title, beneficiary_name, beneficiary_relation, and add/edit milestone title & description without blocking submission", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return { data: { ...campaignRow("draft", "give"), cover_media_id: null } }
+      }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") {
+        return {
+          data: [
+            {
+              id: MILESTONE_1,
+              campaign_id: CAMPAIGN,
+              title: "Mua vật liệu",
+              description: "Đợt 1",
+              target_amount: 3_000_000,
+              unlock_note: "Đăng ảnh hóa đơn công khai",
+              sort_order: 0,
+            },
+          ],
+        }
+      }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "organizers") {
+        return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+      }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const container = document.createElement("div")
+    document.body.append(container)
+    const root = createRoot(container)
+
+    try {
+      const pageElement = await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      await act(async () => {
+        root.render(pageElement)
+      })
+
+      const cases: Array<{
+        selector: string
+        fieldName: string
+        warningId: string
+        surfaceLabel: string
+        sample: string
+        rawToken: string
+        expectedLabel: string
+        cleanValue: string
+      }> = [
+        {
+          selector: 'input#title[name="title"]',
+          fieldName: "title",
+          warningId: "title_pii_warning",
+          surfaceLabel: "tiêu đề công khai của chiến dịch",
+          sample: "Hỗ trợ vùng cao - gọi 0912345678",
+          rawToken: "0912345678",
+          expectedLabel: "Số điện thoại",
+          cleanValue: "Hỗ trợ điểm trường vùng cao",
+        },
+        {
+          selector: 'input#beneficiary_name[name="beneficiary_name"]',
+          fieldName: "beneficiary_name",
+          warningId: "beneficiary_name_pii_warning",
+          surfaceLabel: "tên người thụ hưởng công khai trên trang chiến dịch",
+          sample: "Nguyễn Văn A CCCD 001203045678",
+          rawToken: "001203045678",
+          expectedLabel: "Số CCCD / CMND",
+          cleanValue: "Học sinh xã Mường Lát",
+        },
+        {
+          selector: 'input#beneficiary_relation[name="beneficiary_relation"]',
+          fieldName: "beneficiary_relation",
+          warningId: "beneficiary_relation_pii_warning",
+          surfaceLabel: "thông tin quan hệ người thụ hưởng công khai trên trang chiến dịch",
+          sample: "Liên hệ an.tran@example.com",
+          rawToken: "an.tran@example.com",
+          expectedLabel: "Địa chỉ email",
+          cleanValue: "Cộng đồng địa phương",
+        },
+        {
+          selector: '#milestones input#milestone_title[name="title"]',
+          fieldName: "title",
+          warningId: "milestone_title_pii_warning",
+          surfaceLabel: "tên mốc công khai trên trang chiến dịch",
+          sample: "Đợt 1 STK 19034567890123",
+          rawToken: "19034567890123",
+          expectedLabel: "Số tài khoản ngân hàng",
+          cleanValue: "Mua xi măng đợt 1",
+        },
+        {
+          selector: '#milestones input#milestone_description[name="description"]',
+          fieldName: "description",
+          warningId: "milestone_description_pii_warning",
+          surfaceLabel: "mô tả mốc công khai trên trang chiến dịch",
+          sample: "Gọi 0987654321 để xác nhận giao hàng",
+          rawToken: "0987654321",
+          expectedLabel: "Số điện thoại",
+          cleanValue: "Bàn giao tại UBND xã",
+        },
+        {
+          selector: `#milestones input#milestone_${MILESTONE_1}_title[name="title"]`,
+          fieldName: "title",
+          warningId: `milestone_${MILESTONE_1}_title_pii_warning`,
+          surfaceLabel: "tên mốc công khai trên trang chiến dịch",
+          sample: "Mua vật liệu liên hệ 0912345678",
+          rawToken: "0912345678",
+          expectedLabel: "Số điện thoại",
+          cleanValue: "Mua vật liệu xây dựng",
+        },
+        {
+          selector: `#milestones input#milestone_${MILESTONE_1}_description[name="description"]`,
+          fieldName: "description",
+          warningId: `milestone_${MILESTONE_1}_description_pii_warning`,
+          surfaceLabel: "mô tả mốc công khai trên trang chiến dịch",
+          sample: "Hóa đơn gửi về bill@example.vn",
+          rawToken: "bill@example.vn",
+          expectedLabel: "Địa chỉ email",
+          cleanValue: "Đợt 1 - bàn giao trường học",
+        },
+      ]
+
+      for (const testCase of cases) {
+        const input = container.querySelector<HTMLInputElement>(testCase.selector)!
+        expect(input).not.toBeNull()
+        expect(container.querySelector(`#${testCase.warningId}`)).toBeNull()
+        expect(input.hasAttribute("aria-invalid")).toBe(false)
+
+        act(() => {
+          setInputValue(input, testCase.sample)
+        })
+
+        const warning = container.querySelector(`#${testCase.warningId}`)!
+        expect(warning).not.toBeNull()
+        expect(warning.parentElement?.getAttribute("role")).toBe("status")
+        expect(warning.parentElement?.getAttribute("aria-live")).toBe("polite")
+        expect(warning.textContent).toContain(testCase.expectedLabel)
+        expect(warning.textContent).toContain(testCase.surfaceLabel)
+        expect(warning.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+        expect(warning.textContent).not.toContain(testCase.rawToken)
+        expect(input.hasAttribute("aria-invalid")).toBe(false)
+        expect(input.getAttribute("aria-describedby")).toBe(testCase.warningId)
+        expect(new FormData(input.closest("form")!).get(testCase.fieldName)).toBe(testCase.sample)
+
+        act(() => {
+          setInputValue(input, testCase.cleanValue)
+        })
+        expect(container.querySelector(`#${testCase.warningId}`)).toBeNull()
+        expect(input.getAttribute("aria-describedby")).toBeNull()
+      }
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  })
+
+  it("does not emit PII warnings on locked read-only campaign inputs when status is non-editable", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: {
+            ...campaignRow("live", "give"),
+            title: "Chiến dịch liên hệ 0912345678",
+            beneficiary_name: "CCCD 001203045678",
+            beneficiary_relation: "email@example.com",
+          },
+        }
+      }
+      if (call.target === "public_campaigns") return { data: publicTotals() }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const doc = new Window().document
+    doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+
+    const fieldset = doc.querySelector("#content fieldset")!
+    expect(fieldset.hasAttribute("disabled")).toBe(true)
+    expect(doc.querySelector("#content #title_pii_warning")).toBeNull()
+    expect(doc.querySelector("#content #beneficiary_name_pii_warning")).toBeNull()
+    expect(doc.querySelector("#content #beneficiary_relation_pii_warning")).toBeNull()
+    expect(doc.querySelector('#content input#title[name="title"]')?.getAttribute("value")).toBe(
+      "Chiến dịch liên hệ 0912345678"
+    )
+  })
+})

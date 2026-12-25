@@ -356,4 +356,123 @@ describe("RewardTiersSection (DOS/Give#217)", () => {
       }
     })
   })
+
+  describe("Decree 13 PII guard on reward tier title input (Give v94D, DOS/Give#1298)", () => {
+    function setInputValue(input: HTMLInputElement, value: string) {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+      if (setter) {
+        setter.call(input, value)
+      } else {
+        input.value = value
+      }
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+      input.dispatchEvent(new Event("change", { bubbles: true }))
+    }
+
+    it("flags prefilled PII in SSR with unique warning IDs across edit-tier title inputs without echoing raw PII", () => {
+      const html = renderSection("draft", [
+        makeTier({
+          id: TIER_A,
+          title: "Gói đặc biệt - gọi 0912345678",
+          sort_order: 0,
+        }),
+        makeTier({
+          id: TIER_B,
+          title: "Gói liên hệ tier@example.com",
+          sort_order: 1,
+        }),
+      ])
+      const doc = document.createElement("div")
+      doc.innerHTML = html
+
+      const editTitleA = doc.querySelector<HTMLInputElement>(`#tier_${TIER_A}_title[name="title"]`)!
+      expect(editTitleA).not.toBeNull()
+      expect(editTitleA.hasAttribute("required")).toBe(true)
+      expect(editTitleA.getAttribute("minlength")).toBe("2")
+      expect(editTitleA.getAttribute("maxlength")).toBe("120")
+      expect(editTitleA.hasAttribute("aria-invalid")).toBe(false)
+      expect(editTitleA.getAttribute("aria-describedby")).toBe(`tier_${TIER_A}_title_pii_warning`)
+
+      const warningA = doc.querySelector(`#tier_${TIER_A}_title_pii_warning`)!
+      expect(warningA).not.toBeNull()
+      expect(warningA.parentElement?.getAttribute("role")).toBe("status")
+      expect(warningA.parentElement?.getAttribute("aria-live")).toBe("polite")
+      expect(warningA.textContent).toContain("Số điện thoại")
+      expect(warningA.textContent).toContain("tên phần thưởng công khai trên trang dự án")
+      expect(warningA.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+      expect(warningA.textContent).not.toContain("0912345678")
+
+      const editTitleB = doc.querySelector<HTMLInputElement>(`#tier_${TIER_B}_title[name="title"]`)!
+      expect(editTitleB.getAttribute("aria-describedby")).toBe(`tier_${TIER_B}_title_pii_warning`)
+      const warningB = doc.querySelector(`#tier_${TIER_B}_title_pii_warning`)!
+      expect(warningB).not.toBeNull()
+      expect(warningB.textContent).toContain("Địa chỉ email")
+      expect(warningB.textContent).not.toContain("tier@example.com")
+
+      const newTitle = doc.querySelector<HTMLInputElement>('#new_tier_title[name="title"]')!
+      expect(newTitle).not.toBeNull()
+      expect(newTitle.getAttribute("aria-describedby")).toBeNull()
+      expect(doc.querySelector("#new_tier_title_pii_warning")).toBeNull()
+    })
+
+    it("warns live on phone, bank account, CCCD, and email in new-tier title without setting aria-invalid or blocking submission", () => {
+      globalThis.IS_REACT_ACT_ENVIRONMENT = true
+      const container = document.createElement("div")
+      document.body.append(container)
+      const root = createRoot(container)
+
+      try {
+        act(() => {
+          root.render(
+            createElement(RewardTiersSection, {
+              campaignId: CAMPAIGN,
+              status: "draft",
+              minContribution: 50_000,
+              tiers: [],
+            })
+          )
+        })
+
+        const input = container.querySelector<HTMLInputElement>('#new_tier_title[name="title"]')!
+        const form = input.closest("form")!
+        expect(input).not.toBeNull()
+        expect(container.querySelector("#new_tier_title_pii_warning")).toBeNull()
+
+        // Clean VND copy produces zero false positives.
+        act(() => {
+          setInputValue(input, "Gói sách in màu trị giá 250.000 ₫")
+        })
+        expect(container.querySelector("#new_tier_title_pii_warning")).toBeNull()
+        expect(input.hasAttribute("aria-invalid")).toBe(false)
+
+        for (const [sample, rawToken, expectedLabel] of [
+          ["Gói quà 0987654321", "0987654321", "Số điện thoại"],
+          ["Chuyển STK 19034567890123", "19034567890123", "Số tài khoản ngân hàng"],
+          ["CCCD 001203045678 nhận quà", "001203045678", "Số CCCD / CMND"],
+          ["Nhắn reward@example.com", "reward@example.com", "Địa chỉ email"],
+        ] as const) {
+          act(() => {
+            setInputValue(input, sample)
+          })
+          const warning = container.querySelector("#new_tier_title_pii_warning")!
+          expect(warning).not.toBeNull()
+          expect(warning.textContent).toContain(expectedLabel)
+          expect(warning.textContent).not.toContain(rawToken)
+          expect(input.hasAttribute("aria-invalid")).toBe(false)
+          expect(input.getAttribute("aria-describedby")).toBe("new_tier_title_pii_warning")
+          expect(new FormData(form).get("title")).toBe(sample)
+        }
+
+        // Clearing PII removes the warning cleanly.
+        act(() => {
+          setInputValue(input, "Gói sách có chữ ký tác giả")
+        })
+        expect(container.querySelector("#new_tier_title_pii_warning")).toBeNull()
+        expect(input.getAttribute("aria-describedby")).toBeNull()
+      } finally {
+        act(() => root.unmount())
+        container.remove()
+      }
+    })
+  })
 })
