@@ -475,4 +475,136 @@ describe("RewardTiersSection (DOS/Give#217)", () => {
       }
     })
   })
+
+  describe("Decree 13 PII guard on reward tier shipping_note input (Give v95D, DOS/Give#1312)", () => {
+    function setInputValue(input: HTMLInputElement, value: string) {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+      if (setter) {
+        setter.call(input, value)
+      } else {
+        input.value = value
+      }
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+      input.dispatchEvent(new Event("change", { bubbles: true }))
+    }
+
+    it("flags prefilled PII in SSR with unique warning IDs across edit-tier shipping_note inputs without echoing raw PII", () => {
+      const html = renderSection("draft", [
+        makeTier({
+          id: TIER_A,
+          title: "Gói quà 1",
+          sort_order: 0,
+          requires_shipping: true,
+          shipping_note: "Gọi 0912345678 trước khi giao hàng.",
+        }),
+        makeTier({
+          id: TIER_B,
+          title: "Gói quà 2",
+          sort_order: 1,
+          requires_shipping: true,
+          shipping_note: "Nhắn shipping@example.com để đổi địa chỉ.",
+        }),
+      ])
+      const doc = document.createElement("div")
+      doc.innerHTML = html
+
+      const editShipA = doc.querySelector<HTMLInputElement>(`#tier_${TIER_A}_shipping_note[name="shipping_note"]`)!
+      expect(editShipA).not.toBeNull()
+      expect(editShipA.getAttribute("maxlength")).toBe("500")
+      expect(editShipA.hasAttribute("aria-invalid")).toBe(false)
+      expect(editShipA.getAttribute("aria-describedby")).toBe(`tier_${TIER_A}_shipping_note_pii_warning`)
+
+      const warningA = doc.querySelector(`#tier_${TIER_A}_shipping_note_pii_warning`)!
+      expect(warningA).not.toBeNull()
+      expect(warningA.parentElement?.getAttribute("role")).toBe("status")
+      expect(warningA.parentElement?.getAttribute("aria-live")).toBe("polite")
+      expect(warningA.textContent).toContain("Số điện thoại")
+      expect(warningA.textContent).toContain("ghi chú giao hàng công khai trên trang dự án")
+      expect(warningA.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+      expect(warningA.textContent).not.toContain("0912345678")
+
+      const editShipB = doc.querySelector<HTMLInputElement>(`#tier_${TIER_B}_shipping_note[name="shipping_note"]`)!
+      expect(editShipB.getAttribute("aria-describedby")).toBe(`tier_${TIER_B}_shipping_note_pii_warning`)
+      const warningB = doc.querySelector(`#tier_${TIER_B}_shipping_note_pii_warning`)!
+      expect(warningB).not.toBeNull()
+      expect(warningB.textContent).toContain("Địa chỉ email")
+      expect(warningB.textContent).not.toContain("shipping@example.com")
+
+      const newShip = doc.querySelector<HTMLInputElement>('#new_tier_shipping_note[name="shipping_note"]')!
+      expect(newShip).not.toBeNull()
+      expect(newShip.getAttribute("aria-describedby")).toBeNull()
+      expect(doc.querySelector("#new_tier_shipping_note_pii_warning")).toBeNull()
+
+      // Non-editable live status hides edit forms and emits zero PII warning callouts
+      const liveHtml = renderSection("live", [
+        makeTier({
+          id: TIER_A,
+          title: "Gói quà 1",
+          sort_order: 0,
+          requires_shipping: true,
+          shipping_note: "Gọi 0912345678 trước khi giao hàng.",
+        }),
+      ])
+      expect(liveHtml).not.toContain("data-public-pii-warning")
+      expect(liveHtml).not.toContain(`tier_${TIER_A}_shipping_note_pii_warning`)
+    })
+
+    it("warns live on phone, bank account, CCCD, and email in new-tier shipping_note without setting aria-invalid or blocking submission", () => {
+      globalThis.IS_REACT_ACT_ENVIRONMENT = true
+      const container = document.createElement("div")
+      document.body.append(container)
+      const root = createRoot(container)
+
+      try {
+        act(() => {
+          root.render(
+            createElement(RewardTiersSection, {
+              campaignId: CAMPAIGN,
+              status: "draft",
+              minContribution: 50_000,
+              tiers: [],
+            })
+          )
+        })
+
+        const input = container.querySelector<HTMLInputElement>('#new_tier_shipping_note[name="shipping_note"]')!
+        const form = input.closest("form")!
+        expect(input).not.toBeNull()
+        expect(container.querySelector("#new_tier_shipping_note_pii_warning")).toBeNull()
+
+        act(() => {
+          setInputValue(input, "Chỉ giao nội thành, phí giao hàng 30.000 ₫ đã gồm trong mức ủng hộ.")
+        })
+        expect(container.querySelector("#new_tier_shipping_note_pii_warning")).toBeNull()
+        expect(input.hasAttribute("aria-invalid")).toBe(false)
+
+        for (const [sample, rawToken, expectedLabel] of [
+          ["Gọi 0987654321 khi nhận hàng", "0987654321", "Số điện thoại"],
+          ["Chuyển phí ship vào STK 19034567890123", "19034567890123", "Số tài khoản ngân hàng"],
+          ["Mang CCCD 001203045678 khi nhận bưu kiện", "001203045678", "Số CCCD / CMND"],
+          ["Liên hệ ship@example.com để đổi giờ giao", "ship@example.com", "Địa chỉ email"],
+        ] as const) {
+          act(() => {
+            setInputValue(input, sample)
+          })
+          const warning = container.querySelector("#new_tier_shipping_note_pii_warning")!
+          expect(warning).not.toBeNull()
+          expect(warning.textContent).toContain(expectedLabel)
+          expect(warning.textContent).not.toContain(rawToken)
+          expect(input.hasAttribute("aria-invalid")).toBe(false)
+          expect(input.getAttribute("aria-describedby")).toBe("new_tier_shipping_note_pii_warning")
+          expect(new FormData(form).get("shipping_note")).toBe(sample)
+        }
+
+        act(() => {
+          setInputValue(input, "Chỉ giao trong Việt Nam, miễn phí vận chuyển.")
+        })
+        expect(container.querySelector("#new_tier_shipping_note_pii_warning")).toBeNull()
+        expect(input.getAttribute("aria-describedby")).toBeNull()
+      } finally {
+        act(() => root.unmount())
+        container.remove()
+      }
+    })
+  })
 })

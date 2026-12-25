@@ -75,6 +75,15 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
 
     // Hero region has strictly 1 primary CTA (/tao-chien-dich) and quiet links (/trai-nghiem, #dang-ky) with 44px touch targets.
     const hero = doc.querySelector("section")!
+    const heroBadge = Array.from(hero.querySelectorAll("span")).find((el) =>
+      el.textContent?.includes("Dành cho Tổ chức & Nhà vận động")
+    )
+    expect(heroBadge).toBeDefined()
+    expect(heroBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(heroBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(heroBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
     expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(hero.querySelector('.btn-primary[href="/tao-chien-dich"]')?.textContent?.trim()).toBe(
       "Tạo chiến dịch miễn phí"

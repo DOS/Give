@@ -559,4 +559,122 @@ describe("PosterStudioClient (/tao-poster-qr, DOS/Give#586)", () => {
     })
     expect(container.textContent ?? "").not.toMatch(FORBIDDEN_JARGON_REGEX)
   })
+
+  it("keeps always-mounted print:hidden Decree 13 PII guard clean on presets and explicitly excludes VietQR accountNumber from false positives (Give v95D, DOS/Give#1312)", () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+    renderStudio()
+
+    const statusRegion = container.querySelector<HTMLElement>("[data-poster-pii-status]")!
+    expect(statusRegion).not.toBeNull()
+    expect(statusRegion.getAttribute("role")).toBe("status")
+    expect(statusRegion.getAttribute("aria-live")).toBe("polite")
+    expect(statusRegion.closest(".print\\:hidden")).not.toBeNull()
+    expect(container.querySelector("#poster-pii-warning")).toBeNull()
+
+    // All 4 presets stay clean
+    for (const preset of VIETQR_POSTER_PRESETS) {
+      const btn = container.querySelector<HTMLButtonElement>(`[data-poster-preset="${preset.id}"]`)!
+      act(() => {
+        btn.click()
+      })
+      expect(container.querySelector("#poster-pii-warning")).toBeNull()
+    }
+
+    // Explicit non-false-positive check: VietQR accountNumber (10-16 digits or leading-0 account) and numeric VND fields MUST NOT trigger PII warning
+    const accountInput = container.querySelector<HTMLInputElement>("#poster-account-number")!
+    for (const accountSample of ["19034567890123", "0011001234567", "0912345678", "1029 3847 5612"]) {
+      act(() => {
+        setControlValue(accountInput, accountSample)
+      })
+      expect(container.querySelector("#poster-pii-warning")).toBeNull()
+    }
+    const targetVndInput = container.querySelector<HTMLInputElement>("#poster-target-vnd")!
+    act(() => {
+      setControlValue(targetVndInput, "150000000")
+    })
+    expect(container.querySelector("#poster-pii-warning")).toBeNull()
+
+    // Guarded public text fields trigger non-blocking warning without echoing raw PII, setting aria-invalid, or blocking export
+    const cases: Array<{
+      selector: string
+      sample: string
+      rawToken: string
+      expectedLabel: string
+      cleanValue: string
+    }> = [
+      {
+        selector: "#poster-campaign-title",
+        sample: "Hỗ trợ phẫu thuật - gọi 0912345678",
+        rawToken: "0912345678",
+        expectedLabel: "Số điện thoại",
+        cleanValue: "Hỗ trợ phẫu thuật tim cho bé Minh An",
+      },
+      {
+        selector: "#poster-organizer-name",
+        sample: "Nhóm Bếp Ấm bepam@example.vn",
+        rawToken: "bepam@example.vn",
+        expectedLabel: "Địa chỉ email",
+        cleanValue: "Nhóm Thiện Nguyện Bếp Ấm",
+      },
+      {
+        selector: "#poster-transfer-note",
+        sample: "CCCD 001203045678",
+        rawToken: "001203045678",
+        expectedLabel: "Số CCCD / CMND",
+        cleanValue: "Ung ho be Minh An",
+      },
+      {
+        selector: "#poster-beneficiary-note",
+        sample: "STK phụ 19034567890123",
+        rawToken: "19034567890123",
+        expectedLabel: "Số tài khoản ngân hàng",
+        cleanValue: "Công khai sao kê hằng tuần và biên lai giải ngân",
+      },
+    ]
+
+    for (const testCase of cases) {
+      const input = container.querySelector<HTMLInputElement>(testCase.selector)!
+      expect(input).not.toBeNull()
+
+      act(() => {
+        setControlValue(input, testCase.sample)
+      })
+
+      const warning = container.querySelector<HTMLElement>("#poster-pii-warning")!
+      expect(warning).not.toBeNull()
+      expect(warning.getAttribute("data-public-pii-warning")).toBe("true")
+      expect(warning.textContent).toContain(testCase.expectedLabel)
+      expect(warning.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+      expect(warning.textContent).not.toContain(testCase.rawToken)
+      expect(warning.textContent).not.toMatch(FORBIDDEN_JARGON_REGEX)
+      expect(input.hasAttribute("aria-invalid")).toBe(false)
+
+      // PNG/SVG/Print exports & caption copy stay strictly unblocked
+      expect(container.querySelector<HTMLButtonElement>("[data-download-png]")?.disabled).toBe(false)
+      expect(container.querySelector<HTMLButtonElement>("[data-download-svg]")?.disabled).toBe(false)
+      expect(container.querySelector<HTMLButtonElement>("[data-print-poster]")?.disabled).toBe(false)
+
+      act(() => {
+        setControlValue(input, testCase.cleanValue)
+      })
+      expect(container.querySelector("#poster-pii-warning")).toBeNull()
+    }
+
+    // One-tap "Xóa trắng" clears an active PII warning cleanly
+    const titleInput = container.querySelector<HTMLInputElement>("#poster-campaign-title")!
+    act(() => {
+      setControlValue(titleInput, "Chiến dịch liên hệ 0912345678")
+    })
+    expect(container.querySelector("#poster-pii-warning")).not.toBeNull()
+    act(() => {
+      container.querySelector<HTMLButtonElement>("[data-clear-all]")!.click()
+    })
+    expect(container.querySelector("#poster-pii-warning")).toBeNull()
+
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(1)
+    expect(container.querySelectorAll(".card .card")).toHaveLength(0)
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(window.localStorage.length).toBe(0)
+    expect(window.sessionStorage.length).toBe(0)
+  })
 })

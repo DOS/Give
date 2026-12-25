@@ -201,6 +201,16 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544, UX Wave 6A DOS/Give#1084)", () =
 
     // Single H1 and sequential heading levels.
     expect(doc.querySelectorAll("h1")).toHaveLength(1)
+    const hero = doc.querySelector("section")!
+    const heroBadge = Array.from(hero.querySelectorAll("span")).find((el) =>
+      el.textContent?.includes("Giới thiệu Give · DOS Labs Vietnam")
+    )
+    expect(heroBadge).toBeDefined()
+    expect(heroBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(heroBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(heroBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
     const headingLevels = Array.from(doc.querySelectorAll("h1, h2, h3, h4, h5, h6")).map((el) =>
       Number(el.tagName.slice(1))
     )

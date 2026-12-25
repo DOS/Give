@@ -261,6 +261,19 @@ describe("VerificationCardModal Firefox-safe download & mobile Web Share (DOS/Gi
     const modal = document.body.querySelector("[data-verification-card-modal]")!
     expect(modal.getAttribute("data-card-verdict-tone")).toBe("neutral")
 
+    // Modal header badge wraps cleanly inside min-w-0 containers on narrow phones (DOS/Give#1310)
+    const header = modal.querySelector('[data-slot="dialog-header"]')!
+    expect(header.className.split(/\s+/)).toContain("min-w-0")
+    const modalBadge = Array.from(header.querySelectorAll("span")).find((el) =>
+      el.textContent?.includes("Nghị định 13 · Xử lý 100% trên trình duyệt")
+    )
+    expect(modalBadge).toBeDefined()
+    expect(modalBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(modalBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(modalBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+
     const previewImg = modal.querySelector<HTMLImageElement>("img[data-verification-card-preview]")!
     expect(previewImg.getAttribute("data-card-verdict-tone")).toBe("neutral")
     expect(previewImg.alt).toContain("Chưa đủ dữ liệu để kết luận")

@@ -47,6 +47,15 @@ describe("BudgetPlannerPage (/du-toan, DOS/Give#551)", () => {
     const hero = sections[0]
     const heroContainer = hero.querySelector(".container-page")
     expect(heroContainer?.className.split(/\s+/)).toEqual(expect.arrayContaining(["py-8", "sm:py-12", "lg:py-14"]))
+    const heroBadge = Array.from(hero.querySelectorAll("span")).find((el) =>
+      el.textContent?.includes("Dự toán minh bạch · 100% trên trình duyệt")
+    )
+    expect(heroBadge).toBeDefined()
+    expect(heroBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(heroBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(heroBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
     expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(hero.querySelector('.btn-primary[href="/tao-chien-dich"]')).not.toBeNull()
     expect(hero.querySelector('a[href="/nghi-dinh-93"]')).not.toBeNull()

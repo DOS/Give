@@ -159,4 +159,45 @@ describe("OrganizerFeeComparison (DOS/Give#512)", () => {
     })
     expect(launchCta.getAttribute("href")).toBe("/tao-chien-dich?kind=charity&goal=50000000")
   })
+
+  it("wraps the header badge cleanly and keeps each VND figure endpoint unbroken across narrow mobile widths (DOS/Give#1310)", () => {
+    act(() => {
+      root.render(createElement(OrganizerFeeComparison))
+    })
+    act(() => {
+      container.querySelector<HTMLButtonElement>('button[data-goal-preset="1000000000"]')!.click()
+    })
+
+    const header = container.querySelector('[data-slot="card-header"]')!
+    const badge = Array.from(header.querySelectorAll("span")).find((el) =>
+      el.textContent?.includes("0% phí nền tảng · Tiền về thẳng ngân hàng")
+    )
+    expect(badge).toBeDefined()
+    expect(badge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(badge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(badge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+
+    const savedRange = container.querySelector<HTMLParagraphElement>("[data-fee-saved-range]")!
+    expect(savedRange.parentElement?.parentElement?.className.split(/\s+/)).toContain("md:grid-cols-2")
+    expect(savedRange.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["text-h2", "font-bold", "sm:text-figure", "tabular-nums"])
+    )
+    const rangeSpans = Array.from(savedRange.querySelectorAll("span"))
+    expect(rangeSpans).toHaveLength(2)
+    expect(rangeSpans[0].className.split(/\s+/)).toContain("whitespace-nowrap")
+    expect(rangeSpans[1].className.split(/\s+/)).toContain("whitespace-nowrap")
+    expect(rangeSpans[0].textContent).toContain("50.000.000")
+    expect(rangeSpans[1].textContent).toContain("80.000.000")
+
+    const giveNet = container.querySelector<HTMLParagraphElement>("[data-fee-give-net]")!
+    expect(giveNet.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["text-h2", "font-bold", "sm:text-figure", "tabular-nums"])
+    )
+    const netSpan = giveNet.querySelector("span")!
+    expect(netSpan).not.toBeNull()
+    expect(netSpan.className.split(/\s+/)).toContain("whitespace-nowrap")
+    expect(netSpan.textContent).toContain("1.000.000.000")
+  })
 })

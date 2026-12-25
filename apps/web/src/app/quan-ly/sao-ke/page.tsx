@@ -60,6 +60,76 @@ export const maxDuration = 60
 const COUNT = new Intl.NumberFormat("vi-VN")
 const MAX_FRESHNESS_CARDS = 12
 
+/**
+ * Route-scoped A4 portrait print stylesheet for `/quan-ly/sao-ke`
+ * (DOS/Give#1313). Kept static and local inside `[data-statement-hub-root]` so
+ * `globals.css` stays untouched, unmounts cleanly on navigation, enforces A4
+ * portrait margins and dark-on-white ink, hides the `PageHeader` back link,
+ * upload form, bank export guide, forgery verifier, and filter chrome in print,
+ * lets the recent-batches table overflow visibly with repeating `thead`/`tfoot`,
+ * and protects headings, freshness cards, and individual rows from mid-page splits.
+ */
+const STATEMENT_HUB_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  [data-statement-hub-root] {",
+  "    background: #ffffff !important;",
+  "    color: #111318 !important;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "  }",
+  "  .container-page:has([data-statement-hub-root]) {",
+  "    display: block !important;",
+  "    max-width: none !important;",
+  "    padding-inline: 0 !important;",
+  "    padding-block: 0 !important;",
+  "  }",
+  '  [data-statement-hub-root] > header > p:has(> a[href^="/quan-ly/"]) {',
+  "    display: none !important;",
+  "  }",
+  "  [data-statement-hub-root] form,",
+  "  [data-statement-hub-root] #upload,",
+  "  [data-statement-hub-root] #verify-receipt,",
+  "  [data-statement-hub-root] [data-bank-export-guide],",
+  "  [data-statement-hub-root] [data-batches-filter-disclosure] {",
+  "    display: none !important;",
+  "  }",
+  "  [data-statement-hub-root] .overflow-x-auto,",
+  '  [data-statement-hub-root] [data-slot="table-container"] {',
+  "    overflow: visible !important;",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-statement-hub-root] [data-freshness-strip],",
+  "  [data-statement-hub-root] ul,",
+  "  [data-statement-hub-root] table {",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-statement-hub-root] table {",
+  "    min-width: 0 !important;",
+  "    width: 100% !important;",
+  "  }",
+  "  [data-statement-hub-root] thead {",
+  "    display: table-header-group;",
+  "  }",
+  "  [data-statement-hub-root] tfoot {",
+  "    display: table-footer-group;",
+  "  }",
+  "  [data-statement-hub-root] h1,",
+  "  [data-statement-hub-root] h2,",
+  "  [data-statement-hub-root] h3 {",
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  "  [data-statement-hub-root] [data-freshness-account],",
+  "  [data-statement-hub-root] tr {",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "}",
+].join("\n")
+
 const FRESHNESS_TONES: Record<AccountFreshnessStatus, BadgeTone> = {
   fresh: "brand",
   aging: "warning",
@@ -179,7 +249,11 @@ export default async function StatementsPage({
 
   const batchFilterControls = (
     <>
-      <div role="group" aria-label="Lọc nhanh theo trạng thái" className="flex flex-wrap items-center gap-2">
+      <div
+        role="group"
+        aria-label="Lọc nhanh theo trạng thái"
+        className="flex flex-wrap items-center gap-2 print:hidden"
+      >
         <TagLink href={resetHref} current={!hasFilters}>
           Tất cả ({COUNT.format(recentBatches.length)})
         </TagLink>
@@ -201,7 +275,7 @@ export default async function StatementsPage({
         action={resetHref}
         method="get"
         aria-label="Lọc danh sách các lần tải sao kê"
-        className="grid gap-4 card p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-3 [&>*]:min-w-0"
+        className="grid gap-4 card p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-3 print:hidden [&>*]:min-w-0"
       >
         <div>
           <label htmlFor="hub-filter-account" className="label">
@@ -241,7 +315,11 @@ export default async function StatementsPage({
       </form>
 
       {activeFilterCount > 0 && (
-        <div role="group" aria-label="Bộ lọc đang áp dụng" className="flex flex-wrap items-center gap-2 text-sm">
+        <div
+          role="group"
+          aria-label="Bộ lọc đang áp dụng"
+          className="flex flex-wrap items-center gap-2 text-sm print:hidden"
+        >
           <span className="text-muted">Đang lọc ({activeFilterCount}):</span>
           {filters.account !== null && (
             <TagLink
@@ -273,182 +351,195 @@ export default async function StatementsPage({
 
   return (
     <MeDetail>
-      <PageHeader back={{ href: "/quan-ly/tai-khoan", label: "Tài khoản nhận tiền" }} title="Tải sao kê ngân hàng">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span>Tự động nhận diện sao kê ngân hàng Việt Nam, ghi giao dịch và khớp mã ủng hộ.</span>
-          <InfoTip label="Cách Give đối soát dòng sao kê và xử lý dòng chưa khớp" variant="info">
-            Dòng nào Give chưa chắc (có thể trùng với lần tải trước, số dư không liền mạch) sẽ chờ nhân viên tài chính
-            xem, không bao giờ bị bỏ qua. Tiền vào không có mã ủng hộ được ghi là &quot;chưa khớp&quot;; bạn khớp tay ở
-            trang quản lý chiến dịch.
-          </InfoTip>
-        </div>
-      </PageHeader>
-
-      {freshness.verifiedAccountCount > 0 && (
-        <AccountFreshnessStrip summary={freshness} filters={filters} resetHref={resetHref} />
-      )}
-
-      <Panel
-        id="upload"
-        title="Tải sao kê mới"
-        action={
-          <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center text-sm link">
-            Kiểm thử file sao kê cục bộ trước khi tải →
-          </Link>
-        }
-      >
-        {choices.length === 0 ? (
-          <EmptyState
-            title="Bạn chưa có tài khoản nhận nào hỗ trợ tải sao kê."
-            action={<ButtonLink href="/quan-ly/tai-khoan">Khai báo tài khoản</ButtonLink>}
-          />
-        ) : (
-          <>
-            {/* Only the account's owner uploads as the organizer; staff uploads to others' accounts are not reviewed. */}
-            {reviewSettings !== null && accounts.some((account) => account.owner_user_id === session.user.id) && (
-              <div className="mb-4 flex flex-wrap items-center gap-1.5 text-sm text-muted">
-                <span>
-                  Ngưỡng duyệt tài chính: từ{" "}
-                  <span className="font-semibold text-fg tabular-nums">{formatVnd(reviewSettings.thresholdVnd)}</span>
-                  /giao dịch hoặc{" "}
-                  <span className="font-semibold text-fg tabular-nums">{formatVnd(reviewSettings.dailyLimitVnd)}</span>
-                  /ngày chờ đối chiếu.
-                </span>
-                <InfoTip label="Quy tắc đội tài chính đối chiếu sao kê của người tổ chức" variant="info">
-                  Với tài khoản của bạn, các giao dịch sau chỉ được ghi khi đội tài chính của Give đã đối chiếu với ngân
-                  hàng: mọi dòng khi chiến dịch chưa có lần tải nào được duyệt, và mọi giao dịch từ{" "}
-                  <span className="font-semibold text-fg tabular-nums">{formatVnd(reviewSettings.thresholdVnd)}</span>{" "}
-                  trở lên, và mọi giao dịch trong ngày khi tổng các giao dịch tự ghi của chiến dịch trong ngày đó chạm{" "}
-                  <span className="font-semibold text-fg tabular-nums">{formatVnd(reviewSettings.dailyLimitVnd)}</span>.
-                </InfoTip>
-              </div>
-            )}
-            <UploadForm action={uploadStatement} accounts={choices} maxBytes={MAX_UPLOAD_BYTES} />
-          </>
-        )}
-      </Panel>
-
-      <BankStatementExportGuide linkedBankBins={ownBankBins} defaultOpen={batches.length === 0} />
-
-      <section
-        id="verify-receipt"
-        aria-label="Kiểm tra thêm ảnh chứng từ / biên lai"
-        className="min-w-0 scroll-mt-24 border-t border-border pt-6"
-      >
-        <details className="group/verify" data-verify-receipt-disclosure>
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
-            <span className="flex min-w-0 flex-wrap items-center gap-2">
-              <span>Kiểm tra thêm ảnh chứng từ / biên lai</span>
-              <Badge tone="neutral">Tùy chọn</Badge>
-            </span>
-            <ChevronDownIcon
-              width={16}
-              height={16}
-              className="shrink-0 text-muted transition-transform duration-150 group-open/verify:rotate-180 motion-reduce:transition-none"
-            />
-          </summary>
-          <div className="mt-4">
-            <ReceiptForgeryVerifier accounts={choices.map(({ id, label, channel }) => ({ id, label, channel }))} />
+      <div data-statement-hub-root="" className="min-w-0 space-y-12 print:space-y-6">
+        <style data-statement-hub-print-css="">{STATEMENT_HUB_A4_PRINT_CSS}</style>
+        <PageHeader back={{ href: "/quan-ly/tai-khoan", label: "Tài khoản nhận tiền" }} title="Tải sao kê ngân hàng">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span>Tự động nhận diện sao kê ngân hàng Việt Nam, ghi giao dịch và khớp mã ủng hộ.</span>
+            <InfoTip label="Cách Give đối soát dòng sao kê và xử lý dòng chưa khớp" variant="info">
+              Dòng nào Give chưa chắc (có thể trùng với lần tải trước, số dư không liền mạch) sẽ chờ nhân viên tài chính
+              xem, không bao giờ bị bỏ qua. Tiền vào không có mã ủng hộ được ghi là &quot;chưa khớp&quot;; bạn khớp tay
+              ở trang quản lý chiến dịch.
+            </InfoTip>
           </div>
-        </details>
-      </section>
+        </PageHeader>
 
-      <section aria-labelledby="batches-heading" className="min-w-0 border-t border-border pt-8">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <h2 id="batches-heading" className="flex flex-wrap items-center gap-3 text-h2">
-            Các lần tải gần đây
-            <Badge tone={hasFilters ? "brand" : "neutral"}>
-              {hasFilters
-                ? filters.account !== null && isWindowCapped
-                  ? `${COUNT.format(filteredBatches.length)} lần tải`
-                  : `${COUNT.format(filteredBatches.length)} / ${COUNT.format(recentBatches.length)}`
-                : COUNT.format(recentBatches.length)}
-            </Badge>
-          </h2>
+        {freshness.verifiedAccountCount > 0 && (
+          <AccountFreshnessStrip summary={freshness} filters={filters} resetHref={resetHref} />
+        )}
+
+        <Panel
+          id="upload"
+          title="Tải sao kê mới"
+          className="print:hidden"
+          action={
+            <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center text-sm link">
+              Kiểm thử file sao kê cục bộ trước khi tải →
+            </Link>
+          }
+        >
+          {choices.length === 0 ? (
+            <EmptyState
+              title="Bạn chưa có tài khoản nhận nào hỗ trợ tải sao kê."
+              action={<ButtonLink href="/quan-ly/tai-khoan">Khai báo tài khoản</ButtonLink>}
+            />
+          ) : (
+            <>
+              {/* Only the account's owner uploads as the organizer; staff uploads to others' accounts are not reviewed. */}
+              {reviewSettings !== null && accounts.some((account) => account.owner_user_id === session.user.id) && (
+                <div className="mb-4 flex flex-wrap items-center gap-1.5 text-sm text-muted">
+                  <span>
+                    Ngưỡng duyệt tài chính: từ{" "}
+                    <span className="font-semibold text-fg tabular-nums">{formatVnd(reviewSettings.thresholdVnd)}</span>
+                    /giao dịch hoặc{" "}
+                    <span className="font-semibold text-fg tabular-nums">
+                      {formatVnd(reviewSettings.dailyLimitVnd)}
+                    </span>
+                    /ngày chờ đối chiếu.
+                  </span>
+                  <InfoTip label="Quy tắc đội tài chính đối chiếu sao kê của người tổ chức" variant="info">
+                    Với tài khoản của bạn, các giao dịch sau chỉ được ghi khi đội tài chính của Give đã đối chiếu với
+                    ngân hàng: mọi dòng khi chiến dịch chưa có lần tải nào được duyệt, và mọi giao dịch từ{" "}
+                    <span className="font-semibold text-fg tabular-nums">{formatVnd(reviewSettings.thresholdVnd)}</span>{" "}
+                    trở lên, và mọi giao dịch trong ngày khi tổng các giao dịch tự ghi của chiến dịch trong ngày đó chạm{" "}
+                    <span className="font-semibold text-fg tabular-nums">
+                      {formatVnd(reviewSettings.dailyLimitVnd)}
+                    </span>
+                    .
+                  </InfoTip>
+                </div>
+              )}
+              <UploadForm action={uploadStatement} accounts={choices} maxBytes={MAX_UPLOAD_BYTES} />
+            </>
+          )}
+        </Panel>
+
+        <div className="print:hidden">
+          <BankStatementExportGuide linkedBankBins={ownBankBins} defaultOpen={batches.length === 0} />
         </div>
 
-        {(batches.length > 0 || hasFilters) &&
-          (collapseBatchFilters ? (
-            <details className="group/filters mb-4" data-batches-filter-disclosure>
-              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-muted transition-colors duration-150 hover:text-fg motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
-                <span>Lọc lịch sử tải sao kê</span>
-                <ChevronDownIcon
-                  width={16}
-                  height={16}
-                  className="shrink-0 text-muted transition-transform duration-150 group-open/filters:rotate-180 motion-reduce:transition-none"
-                />
-              </summary>
-              <div className="mt-4 space-y-4">{batchFilterControls}</div>
-            </details>
-          ) : (
-            <div className="mb-6 space-y-4">{batchFilterControls}</div>
-          ))}
+        <section
+          id="verify-receipt"
+          aria-label="Kiểm tra thêm ảnh chứng từ / biên lai"
+          className="min-w-0 scroll-mt-24 border-t border-border pt-6 print:hidden"
+        >
+          <details className="group/verify" data-verify-receipt-disclosure>
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+              <span className="flex min-w-0 flex-wrap items-center gap-2">
+                <span>Kiểm tra thêm ảnh chứng từ / biên lai</span>
+                <Badge tone="neutral">Tùy chọn</Badge>
+              </span>
+              <ChevronDownIcon
+                width={16}
+                height={16}
+                className="shrink-0 text-muted transition-transform duration-150 group-open/verify:rotate-180 motion-reduce:transition-none"
+              />
+            </summary>
+            <div className="mt-4">
+              <ReceiptForgeryVerifier accounts={choices.map(({ id, label, channel }) => ({ id, label, channel }))} />
+            </div>
+          </details>
+        </section>
 
-        {batches.length === 0 ? (
-          <EmptyState title="Chưa có sao kê nào được tải lên." />
-        ) : filteredBatches.length === 0 ? (
-          <EmptyState
-            title="Không có lần tải sao kê nào khớp bộ lọc hiện tại."
-            action={
-              <ButtonLink href={resetHref} variant="secondary">
-                Xóa bộ lọc
-              </ButtonLink>
-            }
-          />
-        ) : (
-          <Table
-            regionLabel="Bảng các lần tải sao kê ngân hàng"
-            wrapperClassName="card"
-            scrollHint
-            className="min-w-[44rem]"
-          >
-            <TableHeader>
-              <TableRow className="hover:bg-surface">
-                <TableHead>Lần</TableHead>
-                <TableHead>Tài khoản</TableHead>
-                <TableHead>Khoảng thời gian</TableHead>
-                <TableHead numeric>Số dòng</TableHead>
-                <TableHead>Tải lúc</TableHead>
-                <TableHead>Trạng thái</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredBatches.map((batch) => {
-                const left = waiting.get(batch.id) ?? 0
-                return (
-                  <TableRow key={batch.id}>
-                    <TableCell>
-                      <Link
-                        href={`/quan-ly/sao-ke/${batch.id}`}
-                        className="inline-flex min-h-11 items-center link tabular-nums"
-                      >
-                        #{batch.batch_no}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{allAccountLabels.get(batch.receiving_account_id) ?? "Tài khoản khác"}</TableCell>
-                    <TableCell className="whitespace-nowrap tabular-nums">
-                      {batch.period_from || batch.period_to
-                        ? `${formatDate(batch.period_from)} – ${formatDate(batch.period_to)}`
-                        : "—"}
-                    </TableCell>
-                    <TableCell numeric>{COUNT.format(batch.row_count)}</TableCell>
-                    <TableCell className="whitespace-nowrap tabular-nums">{formatDateTime(batch.staged_at)}</TableCell>
-                    <TableCell>
-                      {left > 0 ? (
-                        <Badge tone="warning">{COUNT.format(left)} dòng chờ nhân viên tài chính</Badge>
-                      ) : batch.imported_at ? (
-                        <Badge tone="brand">Đã nhập</Badge>
-                      ) : (
-                        <Badge>Đang xử lý</Badge>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
-        )}
-      </section>
+        <section aria-labelledby="batches-heading" className="min-w-0 border-t border-border pt-8">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <h2 id="batches-heading" className="flex flex-wrap items-center gap-3 text-h2">
+              Các lần tải gần đây
+              <Badge tone={hasFilters ? "brand" : "neutral"}>
+                {hasFilters
+                  ? filters.account !== null && isWindowCapped
+                    ? `${COUNT.format(filteredBatches.length)} lần tải`
+                    : `${COUNT.format(filteredBatches.length)} / ${COUNT.format(recentBatches.length)}`
+                  : COUNT.format(recentBatches.length)}
+              </Badge>
+            </h2>
+          </div>
+
+          {(batches.length > 0 || hasFilters) &&
+            (collapseBatchFilters ? (
+              <details className="group/filters mb-4 print:hidden" data-batches-filter-disclosure>
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-muted transition-colors duration-150 hover:text-fg motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+                  <span>Lọc lịch sử tải sao kê</span>
+                  <ChevronDownIcon
+                    width={16}
+                    height={16}
+                    className="shrink-0 text-muted transition-transform duration-150 group-open/filters:rotate-180 motion-reduce:transition-none"
+                  />
+                </summary>
+                <div className="mt-4 space-y-4">{batchFilterControls}</div>
+              </details>
+            ) : (
+              <div className="mb-6 space-y-4 print:hidden">{batchFilterControls}</div>
+            ))}
+
+          {batches.length === 0 ? (
+            <EmptyState title="Chưa có sao kê nào được tải lên." />
+          ) : filteredBatches.length === 0 ? (
+            <EmptyState
+              title="Không có lần tải sao kê nào khớp bộ lọc hiện tại."
+              action={
+                <ButtonLink href={resetHref} variant="secondary" className="print:hidden">
+                  Xóa bộ lọc
+                </ButtonLink>
+              }
+            />
+          ) : (
+            <Table
+              regionLabel="Bảng các lần tải sao kê ngân hàng"
+              wrapperClassName="card"
+              scrollHint
+              className="min-w-[44rem]"
+            >
+              <TableHeader>
+                <TableRow className="hover:bg-surface">
+                  <TableHead>Lần</TableHead>
+                  <TableHead>Tài khoản</TableHead>
+                  <TableHead>Khoảng thời gian</TableHead>
+                  <TableHead numeric>Số dòng</TableHead>
+                  <TableHead>Tải lúc</TableHead>
+                  <TableHead>Trạng thái</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredBatches.map((batch) => {
+                  const left = waiting.get(batch.id) ?? 0
+                  return (
+                    <TableRow key={batch.id}>
+                      <TableCell>
+                        <Link
+                          href={`/quan-ly/sao-ke/${batch.id}`}
+                          className="inline-flex min-h-11 items-center link tabular-nums"
+                        >
+                          #{batch.batch_no}
+                        </Link>
+                      </TableCell>
+                      <TableCell>{allAccountLabels.get(batch.receiving_account_id) ?? "Tài khoản khác"}</TableCell>
+                      <TableCell className="whitespace-nowrap tabular-nums">
+                        {batch.period_from || batch.period_to
+                          ? `${formatDate(batch.period_from)} – ${formatDate(batch.period_to)}`
+                          : "—"}
+                      </TableCell>
+                      <TableCell numeric>{COUNT.format(batch.row_count)}</TableCell>
+                      <TableCell className="whitespace-nowrap tabular-nums">
+                        {formatDateTime(batch.staged_at)}
+                      </TableCell>
+                      <TableCell>
+                        {left > 0 ? (
+                          <Badge tone="warning">{COUNT.format(left)} dòng chờ nhân viên tài chính</Badge>
+                        ) : batch.imported_at ? (
+                          <Badge tone="brand">Đã nhập</Badge>
+                        ) : (
+                          <Badge>Đang xử lý</Badge>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </section>
+      </div>
     </MeDetail>
   )
 }
@@ -558,13 +649,18 @@ function AccountFreshnessStrip({
               </dl>
 
               <div>
-                <Link href={filterHref} className="inline-flex min-h-11 items-center text-sm link">
+                <Link href={filterHref} className="inline-flex min-h-11 items-center text-sm link print:hidden">
                   {isSelected
                     ? "Đang lọc tài khoản này (bỏ lọc)"
                     : isOutsideWindow
                       ? "Xem lần tải của tài khoản →"
                       : `Xem ${COUNT.format(item.batchCount)} lần tải →`}
                 </Link>
+                <span className="hidden text-sm text-muted tabular-nums print:inline">
+                  {isOutsideWindow
+                    ? `Ngoài ${COUNT.format(summary.windowLimit)} lần gần nhất`
+                    : `${COUNT.format(item.batchCount)} lần tải`}
+                </span>
               </div>
             </li>
           )
@@ -572,7 +668,13 @@ function AccountFreshnessStrip({
       </ul>
 
       {(summary.items.length > MAX_FRESHNESS_CARDS || filters.account !== null) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-sm text-muted">
+        <div
+          className={
+            summary.items.length > MAX_FRESHNESS_CARDS
+              ? "flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-sm text-muted"
+              : "flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-sm text-muted print:hidden"
+          }
+        >
           {summary.items.length > MAX_FRESHNESS_CARDS ? (
             <p className="tabular-nums">
               Đang hiển thị {COUNT.format(visible.length)} / {COUNT.format(summary.items.length)} tài khoản đã xác minh;
@@ -582,7 +684,7 @@ function AccountFreshnessStrip({
             <span />
           )}
           {filters.account !== null && (
-            <Link href={resetHref} className="inline-flex min-h-11 items-center link">
+            <Link href={resetHref} className="inline-flex min-h-11 items-center link print:hidden">
               Hiện tất cả tài khoản
             </Link>
           )}

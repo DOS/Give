@@ -3,6 +3,7 @@ import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 import { cache, type ReactNode } from "react"
 
+import { CopyButton } from "@/components/CopyButton"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { RealtimeReconcileBadge } from "@/components/RealtimeReconcileBadge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
@@ -253,6 +254,7 @@ export default async function PledgePage({
 
   const now = new Date()
   const open = pledges.find((p) => p.status === "pledged") ?? null
+  const openReferenceCode = open?.reference_code.trim() ?? ""
   // A pledge that has moved on (payment due, paid, ...) since the campaign ended.
   const later = open ? null : (pledges.find((p) => p.status !== "cancelled" && p.status !== "pledged") ?? null)
   const accepting = acceptsPledges(campaign, now)
@@ -302,12 +304,23 @@ export default async function PledgePage({
 
       {open && (
         <Callout tone="info" title={`Bạn đã cam kết ${formatVnd(open.intended_amount)}`}>
-          <p>
-            Mã cam kết <RefCode>{open.reference_code}</RefCode>.
-            {accepting
-              ? " Bạn có thể đổi phần quà, số tiền hoặc hủy cam kết cho tới khi dự án kết thúc. Đổi cam kết sẽ tạo mã mới."
-              : ""}
-          </p>
+          {openReferenceCode.length > 0 && (
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span>
+                Mã cam kết <RefCode>{openReferenceCode}</RefCode>.
+              </span>
+              <CopyButton
+                value={openReferenceCode}
+                name={`mã cam kết ${openReferenceCode}`}
+                className="min-h-11 px-3 text-sm print:hidden"
+              />
+            </div>
+          )}
+          {accepting && (
+            <p>
+              Bạn có thể đổi phần quà, số tiền hoặc hủy cam kết cho tới khi dự án kết thúc. Đổi cam kết sẽ tạo mã mới.
+            </p>
+          )}
           {openTierExpired && (
             <p>
               Phần quà Early Bird bạn đã chọn đã hết hạn nhận cam kết mới, nhưng cam kết hiện tại của bạn vẫn giữ nguyên
@@ -315,19 +328,23 @@ export default async function PledgePage({
               {accepting ? " Bạn có thể giữ nguyên, hủy cam kết, hoặc chuyển sang một phần quà khác bên dưới." : ""}
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            <ButtonLink href={`/quan-ly/ung-ho/${open.reference_code}`} variant="secondary">
-              Xem cam kết
-            </ButtonLink>
-            {accepting && (
-              <ActionForm
-                action={cancelPledge.bind(null, open.id)}
-                confirm="Hủy cam kết này? Suất quà của bạn sẽ được nhả cho người khác."
-              >
-                <SubmitButton className={buttonClass({ variant: "danger" })}>Hủy cam kết</SubmitButton>
-              </ActionForm>
-            )}
-          </div>
+          {(openReferenceCode.length > 0 || accepting) && (
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              {openReferenceCode.length > 0 && (
+                <ButtonLink href={`/quan-ly/ung-ho/${encodeURIComponent(openReferenceCode)}`} variant="secondary">
+                  Xem cam kết
+                </ButtonLink>
+              )}
+              {accepting && (
+                <ActionForm
+                  action={cancelPledge.bind(null, open.id)}
+                  confirm="Hủy cam kết này? Suất quà của bạn sẽ được nhả cho người khác."
+                >
+                  <SubmitButton className={buttonClass({ variant: "danger" })}>Hủy cam kết</SubmitButton>
+                </ActionForm>
+              )}
+            </div>
+          )}
         </Callout>
       )}
 

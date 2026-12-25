@@ -165,9 +165,9 @@ export function VerificationCardModal({ open, onOpenChange, cardInput }: Verific
           data-verification-card-modal
           data-card-verdict-tone={model.verdictTone}
         >
-          <DialogHeader className="pr-10">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="brand" icon={<LockIcon width={14} height={14} />}>
+          <DialogHeader className="min-w-0 pr-10">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <Badge tone="brand" wrap icon={<LockIcon width={14} height={14} />}>
                 Nghị định 13 · Xử lý 100% trên trình duyệt
               </Badge>
             </div>
