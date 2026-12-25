@@ -1359,7 +1359,7 @@ function Explanation({
               <a
                 href={evidenceUrl(e.storage_path)}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="inline-flex min-h-11 items-center link"
               >
                 {EVIDENCE_KINDS[e.kind] ?? e.kind} ({formatDate(e.created_at)})

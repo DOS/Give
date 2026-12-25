@@ -12,6 +12,50 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v98 (2026-12-25)
+
+Changes on `dev` since Give v97 (`2ae7c2e4`), promoted to Production via
+`PR #1344` (`e2d3dd109c04c183a7fb2d297f1c6203c52167bf`, `dev`
+`7197cbbe717745ce7bb0c86f1bce7fedc69dc9dc`, Vercel
+`dpl_ENPKyiRTB9cXjLWZFt8ws2BqLxCU`, `● Ready` `82.7s`, `sin1`, aliased to
+`https://give.vn`, 14/14 live HTTP 200; rollback target Give v97
+`dpl_Bf5uUYNn9iHhbSEKKzvP3YdnCELC` / `d2d42bd6`, `PR #1333`) — pure app-layer
+& docs release delivering **branded partner inquiry email shell, dark-mode
+`background-color` harmonization & Give v97 LIVE docs sync, browser-local
+Decree 13 PII guard on public evidence, reconciliation, unmatched & partner
+inquiry forms, shared public & campaign `Badge` `wrap` + `min-w-0` sweep,
+route-scoped A4 portrait `@page` print CSS & `print:hidden` chrome on 6 public
+pages, and admin governance `Badge` `wrap` sweep & A4 print CSS**, `0` new
+database migrations, `0` new required environment variables, `$0` Vercel AI
+Gateway spend:
+
+- Give v98A — Branded partner inquiry email shell, dark-mode `background-color`
+  harmonization & Give v97 LIVE docs sync (`#1334` / `#1339`, `8e621325`):
+  upgrades `apps/web/src/server/partners/send-inquiry.ts` onto the Give.vn
+  branded table email shell, harmonizes dark-mode `background-color` tokens in
+  `apps/web/src/server/email/templates.ts`, and syncs `CHANGELOG.md` and
+  `docs/Platform-Roadmap.md` with Give v97 LIVE.
+- Give v98B — Browser-local Decree 13 PII guard on public evidence,
+  reconciliation, unmatched & partner inquiry forms (`#1335` / `#1342`,
+  `b2cdf970`): adds non-blocking browser-local Decree 13 PII warnings (with
+  `print:hidden` live regions) across `PublicEvidence`, `Reconciliation`,
+  `UnmatchedTransaction`, and `PilotInquiryFormClient` via shared
+  `PublicPiiGuardedInput` and `PublicPiiGuardedTextarea`.
+- Give v98C — Shared public & campaign `Badge` `wrap` + `min-w-0` sweep
+  (`#1336` / `#1340`, `73095195`): applies `Badge` `wrap` and `min-w-0` flex
+  parents across 22 shared public, campaign, demo, assistant, and disbursement
+  components so long Vietnamese status/legal pills wrap cleanly on narrow
+  mobile screens.
+- Give v98D — Route-scoped A4 portrait `@page` print CSS & `print:hidden`
+  chrome on 6 public pages (`#1337` / `#1341`, `0ee62b06`): adds static
+  route-scoped A4 portrait print CSS (zero edits to `globals.css`) across
+  `/bao-mat`, `/dieu-khoan`, `/lien-he`, `/doanh-nghiep`, `/don-vi-to-chuc`,
+  and `/chien-dich/[slug]/cap-nhat`.
+- Give v98E — Admin governance `Badge` `wrap` sweep & A4 print CSS (`#1338` /
+  `#1343`, `7197cbbe`): adds route-scoped A4 portrait print CSS across
+  `/admin/matches`, `/admin/refunds`, and `/admin/statements` and sweeps
+  `Badge` `wrap` + `min-w-0` across admin governance workbenches.
+
 ### Give v97 (2026-12-25)
 
 Changes on `dev` since Give v96 (`08586241`), promoted to Production via

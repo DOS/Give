@@ -573,7 +573,7 @@ function CampaignHead({
         >
           Thẩm định AI<span className="sr-only">: {campaign.title}</span>
         </ButtonLink>
-        <ButtonLink href={`/chien-dich/${campaign.slug}`} variant="secondary" target="_blank">
+        <ButtonLink href={`/chien-dich/${campaign.slug}`} variant="secondary" target="_blank" rel="noopener noreferrer">
           Xem trước<span className="sr-only">: {campaign.title} (mở thẻ mới)</span>
         </ButtonLink>
       </div>

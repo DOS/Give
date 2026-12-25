@@ -106,6 +106,16 @@ describe("FeaturedReceipt (DOS/Give#233)", () => {
     expect(doc.querySelector("[data-featured-media]")).toBeTruthy()
     expect(html).toContain("Tài khoản riêng xác minh")
     expect(doc.querySelector("svg")).toBeTruthy()
+
+    const overlayBadge = Array.from(doc.querySelectorAll("[data-featured-media] span")).find(
+      (el) => el.textContent?.trim() === "Tài khoản riêng xác minh"
+    )!
+    expect(overlayBadge).toBeDefined()
+    expect(overlayBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(overlayBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(overlayBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
   })
 
   it("renders high-priority 16:9 cover photography or CoverPlaceholder fallback (DOS/Give#760)", () => {

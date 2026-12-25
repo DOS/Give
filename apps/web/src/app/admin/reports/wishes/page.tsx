@@ -158,6 +158,7 @@ function WishReportCard({ report }: { report: ReportedWishRow }) {
           href={`/chien-dich/${encodeURIComponent(report.campaign_slug)}#tuong-loi-chuc`}
           variant="secondary"
           target="_blank"
+          rel="noopener noreferrer"
         >
           Xem chiến dịch<span className="sr-only">: {report.campaign_title} (mở thẻ mới)</span>
         </ButtonLink>

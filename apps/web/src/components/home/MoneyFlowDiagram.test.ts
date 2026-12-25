@@ -48,6 +48,15 @@ describe("MoneyFlowDiagram (DOS/Give#760)", () => {
     // DESIGN.md 5: one `.card` per step, zero nested `.card` or `rounded-full` pills, zero raw Tailwind palette classes.
     for (const step of steps) {
       expect(step.querySelectorAll(".card")).toHaveLength(1)
+      const stepBadge = Array.from(step.querySelectorAll("span")).find((el) =>
+        /^Bước \d+$/.test(el.textContent?.trim() ?? "")
+      )!
+      expect(stepBadge).toBeDefined()
+      expect(stepBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+      expect(stepBadge.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(stepBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
     }
     expect(html).not.toContain("rounded-full")
     expect(html).not.toMatch(RAW_PALETTE_CLASS)
