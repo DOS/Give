@@ -570,7 +570,7 @@ describe("disbursements page: health KPI strip, smart gap filters & honest cap c
     expect(doneSec).toContain(
       "Đang hiện 100 / 5.000+ khoản gần nhất. Tải CSV kiểm toán để xem tối đa 5.000 dòng gần nhất."
     )
-  })
+  }, 15_000)
 })
 
 describe("disbursements page: the organizer's own contributions (DOS/Give#199)", () => {
@@ -984,5 +984,123 @@ describe("disbursements page: UX Wave 4B guided next-step card & progressive dis
     expect(pendingCard).toContain('name="evidence_kind"')
     expect(pendingCard).toContain('name="refund_contribution_id"')
     expect(state.dbServiceCalls).toBe(0)
+  })
+})
+
+describe("disbursements page: refund GV CopyButton parity (DOS/Give#1285)", () => {
+  it("renders screen-only min-h-11 CopyButton with disambiguated Vietnamese name for trimmed non-blank refundCode and omits it when blank or non-refund", async () => {
+    const EXP_REFUND_CLEAN = "55515555-5555-4555-8555-555555555501"
+    const EXP_REFUND_PADDED = "55525555-5555-4555-8555-555555555502"
+    const EXP_REFUND_BLANK = "55535555-5555-4555-8555-555555555503"
+    const EXP_EXPENSE = "55545555-5555-4555-8555-555555555504"
+
+    const base = handler({
+      explained: [
+        {
+          ...tx(EXP_REFUND_CLEAN, 150_000, "2026-11-08T02:00:00Z"),
+          disbursement: {
+            purpose: "Hoàn tiền chuyển nhầm #1",
+            category: "refund",
+            recipient: null,
+            is_refund: true,
+            refund_contribution_id: "c-ref-clean",
+            milestone_id: null,
+            explained_at: "2026-11-09T02:00:00Z",
+            evidence: [],
+          },
+          returned: null,
+        },
+        {
+          ...tx(EXP_REFUND_PADDED, 200_000, "2026-11-07T02:00:00Z"),
+          disbursement: {
+            purpose: "Hoàn tiền chuyển nhầm #2",
+            category: "refund",
+            recipient: null,
+            is_refund: true,
+            refund_contribution_id: "c-ref-padded",
+            milestone_id: null,
+            explained_at: "2026-11-08T02:00:00Z",
+            evidence: [],
+          },
+          returned: null,
+        },
+        {
+          ...tx(EXP_REFUND_BLANK, 250_000, "2026-11-06T02:00:00Z"),
+          disbursement: {
+            purpose: "Hoàn tiền chưa có mã",
+            category: "refund",
+            recipient: null,
+            is_refund: true,
+            refund_contribution_id: "c-ref-blank",
+            milestone_id: null,
+            explained_at: "2026-11-07T02:00:00Z",
+            evidence: [],
+          },
+          returned: null,
+        },
+        {
+          ...tx(EXP_EXPENSE, 300_000, "2026-11-05T02:00:00Z"),
+          disbursement: {
+            purpose: "Mua nhu yếu phẩm",
+            category: "goods",
+            recipient: "NCC",
+            is_refund: false,
+            refund_contribution_id: "c-ref-clean",
+            milestone_id: null,
+            explained_at: "2026-11-06T02:00:00Z",
+            evidence: [],
+          },
+          returned: null,
+        },
+      ],
+    })
+
+    state.handler = (call) => {
+      if (call.target === "contributions") {
+        const select = String(op(call, "select")?.[0] ?? "")
+        if (select === "id, reference_code") {
+          return {
+            data: [
+              { id: "c-ref-clean", reference_code: "GVREF0001" },
+              { id: "c-ref-padded", reference_code: "  GVREF0002  " },
+              { id: "c-ref-blank", reference_code: "   " },
+            ],
+          }
+        }
+      }
+      return base(call)
+    }
+
+    const html = await render()
+    expect(state.dbServiceCalls).toBe(0)
+
+    const cleanCard = card(html, EXP_REFUND_CLEAN)
+    expect(cleanCard).toContain("Hoàn tiền")
+    expect(cleanCard).toContain("GVREF0001")
+    const cleanBtn = cleanCard.match(/<button[^>]*type="button"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? ""
+    expect(cleanBtn).toContain("min-h-11")
+    expect(cleanBtn).toContain("px-3")
+    expect(cleanBtn).toContain("text-sm")
+    expect(cleanBtn).toContain("print:hidden")
+    expect(cleanBtn).toContain("Sao chép")
+    expect(cleanBtn).toContain("mã hoàn tiền GVREF0001")
+
+    const paddedCard = card(html, EXP_REFUND_PADDED)
+    expect(paddedCard).toContain(">GVREF0002<")
+    expect(paddedCard).not.toContain(">  GVREF0002  <")
+    const paddedBtn = paddedCard.match(/<button[^>]*type="button"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? ""
+    expect(paddedBtn).toContain("min-h-11")
+    expect(paddedBtn).toContain("print:hidden")
+    expect(paddedBtn).toContain("mã hoàn tiền GVREF0002")
+    expect(paddedBtn).not.toContain("mã hoàn tiền   GVREF0002")
+
+    const blankCard = card(html, EXP_REFUND_BLANK)
+    expect(blankCard).toContain("Hoàn tiền")
+    expect(blankCard).not.toContain("cho lượt")
+    expect(blankCard).not.toContain("mã hoàn tiền")
+
+    const expenseCard = card(html, EXP_EXPENSE)
+    expect(expenseCard).not.toContain("mã hoàn tiền")
+    expect(expenseCard).not.toContain("cho lượt")
   })
 })

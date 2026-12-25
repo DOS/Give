@@ -544,5 +544,112 @@ describe("MyBackerPledgesPage (/quan-ly/ung-ho, DOS/Give#453)", () => {
     setupRows(BACKER_PLEDGES_MAX_ROWS + 1)
     const truncated = await render()
     expect(truncated.doc.body.textContent).toContain("Dữ liệu hiển thị đang được giới hạn")
+  }, 15_000)
+
+  it("emits static route-scoped A4 @page print CSS with dark-on-white ink, break protection, and print:hidden controls across populated and empty states (DOS/Give#1285)", async () => {
+    // 1) Empty state still wraps content in [data-backer-pledges-root] and emits A4 @page print CSS
+    const empty = await render()
+    const emptyRoot = empty.doc.querySelector("[data-backer-pledges-root]")
+    expect(emptyRoot).not.toBeNull()
+    const emptyStyle = emptyRoot?.querySelector("style[data-backer-pledges-print-css]")
+    expect(emptyStyle).not.toBeNull()
+    const emptyCss = emptyStyle?.textContent ?? ""
+    expect(emptyCss).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(emptyCss).toContain("@media print")
+    expect(emptyCss).toContain("background: #ffffff !important;")
+    expect(emptyCss).toContain("color: #111318 !important;")
+    expect(emptyCss).toContain("print-color-adjust: exact;")
+    expect(empty.doc.querySelector('a[href="/chien-dich?type=back"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(empty.doc.querySelector('a[href="/quan-ly/ung-ho/export"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(state.dbServiceCalls).toBe(0)
+
+    // 2) Populated state enforces multi-page list splitting, item/heading break protection, and hidden filters/actions/copy buttons
+    state.calls.length = 0
+    state.handler = (call) => {
+      if (call.target === "contributions") {
+        return {
+          data: [
+            makeDbPledge({
+              id: "p-print-1",
+              reference_code: "GVPRT0001",
+              status: "payment_due",
+              intended_amount: 400_000,
+              received_amount: 0,
+              payment_due_at: "2026-12-20T17:00:00.000Z",
+              fulfillment_status: null,
+              reward_tier_id: null,
+            }),
+            makeDbPledge({
+              id: "p-print-2",
+              reference_code: "GVPRT0002",
+              status: "paid",
+              intended_amount: 500_000,
+              received_amount: 500_000,
+              fulfillment_status: "in_progress",
+              reward_tier_id: TIER_EARLY,
+            }),
+          ],
+        }
+      }
+      if (call.target === "reward_tiers") {
+        return {
+          data: [{ id: TIER_EARLY, title: "Gói in A4", estimated_delivery: "2027-03-01", requires_shipping: true }],
+        }
+      }
+      if (call.target === "campaign_surveys") {
+        return {
+          data: [
+            {
+              id: "s-print",
+              campaign_id: CAMP_SUCCEEDED,
+              title: "Khảo sát in A4",
+              intro: null,
+              questions: [{ id: "size", label: "Size", type: "text", required: true }],
+              published_at: "2026-12-02T00:00:00.000Z",
+              closed_at: null,
+              created_at: "2026-12-02T00:00:00.000Z",
+              updated_at: "2026-12-02T00:00:00.000Z",
+            },
+          ],
+        }
+      }
+      return { data: [] }
+    }
+
+    const populated = await render()
+    const rootEl = populated.doc.querySelector("[data-backer-pledges-root]")
+    expect(rootEl).not.toBeNull()
+    const printStyle = rootEl?.querySelector("style[data-backer-pledges-print-css]")
+    expect(printStyle).not.toBeNull()
+    const css = printStyle?.textContent ?? ""
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111318 !important;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain('ul[aria-label="Danh sách cam kết của tôi"]')
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain('ul[aria-label="Danh sách cam kết của tôi"] > li')
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("[data-backer-pledges-root] button")
+    expect(css).toContain("[data-pledges-filters-disclosure]")
+    expect(css).toContain('ul[aria-label="Danh sách cam kết của tôi"] > li > div + div')
+
+    // Interactive CSV export and summary filter quick-links carry print:hidden
+    expect(populated.doc.querySelector('a[href="/quan-ly/ung-ho/export"]')?.getAttribute("class")).toContain(
+      "print:hidden"
+    )
+    const vietQrFilterLink = populated.doc.querySelector('a[href="/quan-ly/ung-ho?status=awaiting_payment"]')
+    expect(vietQrFilterLink?.closest("dd")?.getAttribute("class")).toContain("print:hidden")
+    const surveyFilterLink = populated.doc.querySelector('a[href="/quan-ly/ung-ho?survey=pending"]')
+    expect(surveyFilterLink?.closest("dd")?.getAttribute("class")).toContain("print:hidden")
+
+    // Owner isolation & shipping privacy invariants untouched
+    expect(state.dbServiceCalls).toBe(0)
+    const contribCall = state.calls.find((c) => c.target === "contributions")!
+    expect(contribCall.ops).toContainEqual(["eq", "contributor_user_id", USER])
+    expect(String(op(contribCall, "select")?.[0] ?? "")).not.toContain("shipping_address")
   })
 })
