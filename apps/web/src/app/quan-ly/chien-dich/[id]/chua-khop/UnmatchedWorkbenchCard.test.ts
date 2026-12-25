@@ -197,6 +197,25 @@ describe("UnmatchedWorkbenchCard (DOS/Give#688)", () => {
     expect(text).not.toContain("0912345678")
     expect(text).not.toContain("079095001234")
 
+    // Long NĐ13 & match-reason badges wrap cleanly on narrow mobile cards (DOS/Give#1325)
+    const piiBadge = card.querySelector<HTMLElement>('[data-pii-masked="true"]')!
+    expect(piiBadge).not.toBeNull()
+    expect(piiBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(piiBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(piiBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+
+    const exactAmountReasonBadge = Array.from(card.querySelectorAll("span")).find(
+      (el) => el.textContent?.trim() === "Khớp chính xác số tiền chờ nhận"
+    )
+    expect(exactAmountReasonBadge).toBeDefined()
+    expect(exactAmountReasonBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(exactAmountReasonBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(exactAmountReasonBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+
     // Delta badges, split-cluster callout, and 1-to-1 collision warning
     expect(text).toContain("Khớp chính xác (0 ₫)")
     expect(text).toContain("Chuyển một phần (-300.000 ₫)")
@@ -262,6 +281,15 @@ describe("UnmatchedWorkbenchCard (DOS/Give#688)", () => {
       expect(dialogText).toContain("+200.000 ₫")
       expect(dialogText).toContain("0 ₫")
       expect(dialogText).toContain("Trùng mã ủng hộ GV")
+      const modalReasonBadge = Array.from(dialog.querySelectorAll("span")).find(
+        (el) => el.textContent?.trim() === "Khớp chính xác số tiền chờ nhận"
+      )
+      expect(modalReasonBadge).toBeDefined()
+      expect(modalReasonBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+      expect(modalReasonBadge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(modalReasonBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
       expect(dialogText).toContain("Thao tác này ghi nhận nhật ký kiểm toán và không thể hoàn tác.")
       // Decree 13: raw PII must NEVER appear inside the modal either
       expect(dialogText).toContain("[SĐT đã ẩn]")

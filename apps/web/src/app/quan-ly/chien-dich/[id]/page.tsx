@@ -1693,7 +1693,7 @@ export default async function EditCampaignPage({
                         <li key={update.id} className="min-w-0 space-y-3 p-4">
                           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                             <div className="min-w-0 flex-1 basis-56">
-                              <div className="flex flex-wrap items-center gap-2">
+                              <div className="flex min-w-0 flex-wrap items-center gap-2">
                                 {isDraft ? (
                                   <Badge>Bản nháp</Badge>
                                 ) : (
@@ -1702,7 +1702,7 @@ export default async function EditCampaignPage({
                                   </span>
                                 )}
                                 {isBackersOnly ? (
-                                  <Badge tone="brand" icon={<LockIcon width={16} height={16} />}>
+                                  <Badge tone="brand" wrap icon={<LockIcon width={16} height={16} />}>
                                     Chỉ dành cho người ủng hộ
                                   </Badge>
                                 ) : (
@@ -1945,7 +1945,7 @@ function BoundAccountVietQrPreviewCard({
       aria-label="Xem trước thẻ chuyển khoản của nhà hảo tâm"
       className="rounded-md border border-border bg-surface p-4"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <h3 className="text-h3">Xem trước thẻ chuyển khoản của nhà hảo tâm</h3>
           <InfoTip id="vietqr_preview_tip" variant="info" label="Giải thích thẻ xem trước mã VietQR của nhà hảo tâm">
@@ -1954,7 +1954,9 @@ function BoundAccountVietQrPreviewCard({
             khi gửi duyệt.
           </InfoTip>
         </div>
-        <Badge tone="info">Xem trước nhà hảo tâm · Mã minh hoạ</Badge>
+        <Badge tone="info" wrap>
+          Xem trước nhà hảo tâm · Mã minh hoạ
+        </Badge>
       </div>
 
       <div className="mt-4 grid gap-4 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-start">

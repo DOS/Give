@@ -174,9 +174,13 @@ describe("CampaignReadinessCard 4-stage stepper & checklist (DOS/Give#732)", () 
     )
     const pendingHint = pendingDoc.querySelector('[data-readiness-reconciliation-hint="realtime_pending"]')
     expect(pendingHint).not.toBeNull()
-    expect(pendingHint?.querySelector("[data-readiness-reconciliation-pending-badge]")?.textContent).toContain(
-      "Đang chờ xác nhận <60 giây"
+    const pendingBadge = pendingHint?.querySelector("[data-readiness-reconciliation-pending-badge]")
+    expect(pendingBadge?.textContent).toContain("Đang chờ xác nhận <60 giây")
+    expect(pendingHint?.className.split(/\s+/)).toContain("min-w-0")
+    expect(pendingBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
     )
+    expect(pendingBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
     expect(pendingHint?.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
     expect(pendingHint?.querySelector("#readiness_reconciliation_tip")?.getAttribute("data-slot")).toBe(
       "infotip-popover"

@@ -189,6 +189,25 @@ describe("SmartReconcileQueue (DOS/Give#688)", () => {
     expect(text).toContain("Phát hiện xung đột gợi ý 1-1")
     expect(text).toContain("Phát hiện cụm giao dịch tách khoản")
 
+    // Long NĐ13 & match-reason badges wrap cleanly inside table cells on narrow viewports (DOS/Give#1325)
+    const piiBadge = section.querySelector<HTMLElement>('[data-pii-masked="true"]')!
+    expect(piiBadge).not.toBeNull()
+    expect(piiBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(piiBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(piiBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+
+    const exactAmountReasonBadge = Array.from(section.querySelectorAll("span")).find(
+      (el) => el.textContent?.trim() === "Khớp chính xác số tiền chờ nhận"
+    )
+    expect(exactAmountReasonBadge).toBeDefined()
+    expect(exactAmountReasonBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(exactAmountReasonBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(exactAmountReasonBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+
     // Zero raw palette classes anywhere inside the rendered queue
     for (const el of section.querySelectorAll("*")) {
       expect(el.getAttribute("class") ?? "").not.toMatch(RAW_PALETTE_CLASS)

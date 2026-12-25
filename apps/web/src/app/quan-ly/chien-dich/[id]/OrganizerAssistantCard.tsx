@@ -123,13 +123,13 @@ export function OrganizerAssistantCard({
       className={isOpen ? "min-w-0 scroll-mt-24 space-y-4" : "min-w-0 scroll-mt-24 card p-4 sm:p-6"}
     >
       <div className="min-w-0">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <h2 id={headingId} className="flex items-center gap-2 text-h3 text-fg">
             <SparkIcon width={20} height={20} className="shrink-0 text-primary" />
             <span>Trợ lý AI chuẩn bị chiến dịch</span>
           </h2>
           {!isOwner && (
-            <Badge tone="info" data-editor-scope-badge>
+            <Badge tone="info" wrap data-editor-scope-badge>
               Đồng tổ chức · Chỉ xem nội dung
             </Badge>
           )}

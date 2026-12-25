@@ -228,7 +228,20 @@ describe("CampaignLaunchKitPanel (#lan-toa, DOS/Give#798)", () => {
     expect(container.querySelector("[data-campaign-launch-kit]")?.getAttribute("data-launch-kit-scope")).toBe(
       "content_only"
     )
-    expect(container.querySelector("[data-launch-kit-editor-badge]")?.textContent).toContain("Đồng tổ chức")
+    const stageBadge = container.querySelector("[data-launch-kit-stage]")!
+    expect(stageBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(stageBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(stageBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+
+    const editorBadge = container.querySelector("[data-launch-kit-editor-badge]")!
+    expect(editorBadge.textContent).toContain("Đồng tổ chức")
+    expect(editorBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(editorBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(editorBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
     expect(container.querySelector("[data-launch-kit-poster-a4]")).toBeNull()
     expect(container.querySelector("[data-launch-kit-poster-a5]")).toBeNull()
     expect(container.querySelector("[data-launch-kit-statement-link]")).toBeNull()

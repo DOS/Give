@@ -239,6 +239,11 @@ describe("OrganizerAssistantCard (DOS/Give#575)", () => {
     const editorBadge = section.querySelector("[data-editor-scope-badge]")
     expect(editorBadge).not.toBeNull()
     expect(editorBadge?.textContent).toContain("Chỉ xem nội dung")
+    expect(editorBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(editorBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(editorBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
 
     // Explicit scopeNoticeVi forwarded into DosClawChatPanel Callout
     const scopeNotice = section.querySelector("[data-assistant-scope-notice]")

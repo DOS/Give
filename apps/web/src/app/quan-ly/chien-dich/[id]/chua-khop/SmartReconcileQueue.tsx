@@ -438,7 +438,7 @@ export function SmartReconcileQueue({
                         />
                       </TableCell>
                       <TableCell className="min-w-48">
-                        <div className="space-y-2">
+                        <div className="min-w-0 space-y-2">
                           <p className="text-fg">
                             {row.redactedMemo.maskedDescription ? (
                               <MachineId>{row.redactedMemo.maskedDescription}</MachineId>
@@ -447,7 +447,7 @@ export function SmartReconcileQueue({
                             )}
                           </p>
                           {row.redactedMemo.hasRedactions && (
-                            <Badge tone="neutral" data-pii-masked="true">
+                            <Badge tone="neutral" wrap data-pii-masked="true">
                               Đã ẩn thông tin nhạy cảm theo NĐ13
                             </Badge>
                           )}
@@ -473,9 +473,9 @@ export function SmartReconcileQueue({
                             <Badge tone="brand">{SMART_CONFIDENCE_LABELS[suggestion.confidence]}</Badge>
                           </div>
                           <p className="text-sm break-words text-fg">{name}</p>
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
                             {suggestion.reasons.map((reason) => (
-                              <Badge key={reason} tone="info">
+                              <Badge key={reason} tone="info" wrap>
                                 {SMART_MATCH_REASON_LABELS[reason]}
                               </Badge>
                             ))}
