@@ -381,10 +381,10 @@ function LiveCsrShowcaseSection({
       {hasMatches ? (
         <>
           <div data-csr-showcase-totals className="mt-6 rounded-md bg-surface p-6">
-            <dl className="grid gap-6 sm:grid-cols-3">
-              <div className="min-w-0">
+            <dl className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="min-w-0 sm:col-span-2 xl:col-span-1">
                 <dt className="text-sm text-muted">Chiến dịch có đối ứng 1:1</dt>
-                <dd className="mt-1 text-figure text-fg tabular-nums">
+                <dd className="mt-1 text-h2 font-bold text-fg tabular-nums lg:text-figure">
                   {COUNT.format(showcase.totals.matchedCampaignCount)}
                 </dd>
                 <dd className="mt-1 text-sm text-muted tabular-nums">
@@ -394,7 +394,7 @@ function LiveCsrShowcaseSection({
               </div>
               <div className="min-w-0">
                 <dt className="text-sm text-muted">Tổng hạn mức cam kết 1:1</dt>
-                <dd className="mt-1 text-figure text-primary tabular-nums">
+                <dd className="mt-1 text-h2 font-bold text-primary tabular-nums lg:text-figure">
                   {formatVnd(showcase.totals.totalMatchCapVnd)}
                 </dd>
                 <dd className="mt-1 text-sm text-muted tabular-nums">
@@ -414,7 +414,7 @@ function LiveCsrShowcaseSection({
                     khớp bút toán công khai trên sao kê ngân hàng.
                   </InfoTip>
                 </dt>
-                <dd className="mt-1 text-figure text-fg tabular-nums">
+                <dd className="mt-1 text-h2 font-bold text-fg tabular-nums lg:text-figure">
                   {formatVnd(showcase.totals.totalVerifiedMatchedVnd)}
                 </dd>
                 <dd className="mt-1 text-sm text-muted tabular-nums">

@@ -55,6 +55,10 @@ describe("SponsorMatchCalculator (DOS/Give#512)", () => {
     expect(container.querySelector("[data-sim-corporate]")?.textContent).toContain("100.000.000")
     expect(container.querySelector("[data-sim-community]")?.textContent).toContain("100.000.000")
     expect(container.querySelector("[data-sim-total]")?.textContent).toContain("200.000.000")
+    // The total only shares a 3-column row from xl, so it never breaks mid-number (DOS/Give#1294).
+    const totalTile = container.querySelector("[data-sim-total]")!.parentElement!
+    expect(totalTile.classList.contains("sm:col-span-2")).toBe(true)
+    expect(totalTile.parentElement!.classList.contains("xl:grid-cols-3")).toBe(true)
     expect(container.querySelector("[data-sim-donors]")?.textContent).toContain("500")
 
     // Progress bar reflects dynamic 50% / 50% split with accessible value and label

@@ -45,6 +45,16 @@ async function renderDemoSlugPage(slug: string) {
 }
 
 describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
+  it("keeps the deadline date on one line in a content-sized column on every sample (DOS/Give#1294)", async () => {
+    for (const slug of SAMPLE_CAMPAIGN_SLUGS) {
+      const { doc } = await renderDemoSlugPage(slug)
+      const deadline = doc.querySelector("[data-demo-deadline]")!
+      expect(deadline.textContent, slug).toMatch(/^(Đến \d{2}\/\d{2}\/\d{4}|Đã kết thúc)$/)
+      expect(deadline.classList.contains("whitespace-nowrap"), slug).toBe(true)
+      expect(deadline.closest("dl")!.className, slug).toContain("grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]")
+    }
+  })
+
   it("exports generateStaticParams for all 6 canonical sample campaign slugs", () => {
     expect(generateStaticParams()).toEqual(SAMPLE_CAMPAIGN_SLUGS.map((slug) => ({ slug })))
   })
