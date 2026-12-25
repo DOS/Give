@@ -930,3 +930,101 @@ describe("PledgePaymentPage UX Wave 7D action-first mobile order & InfoTip polic
     expect(html).not.toContain('data-urgent-action-first="true"')
   })
 })
+
+describe("PledgePaymentPage Give v92C — A4 @page print CSS & sidebar 1-tap GV CopyButton (DOS/Give#1273)", () => {
+  it("emits route-scoped A4 @page portrait CSS and print break protection in paid and non-paid states while preserving owner & QR receipt invariants", async () => {
+    const prevSiteUrl = process.env.NEXT_PUBLIC_SITE_URL
+    process.env.NEXT_PUBLIC_SITE_URL = "https://give.vn"
+    try {
+      state.handler = (call) => {
+        if (call.target === "contributions") return { data: makePledge() }
+        if (call.target === "reward_tiers") return { data: { title: "Bản sớm", estimated_delivery: "2027-03-01" } }
+        return undefined
+      }
+
+      const paidHtml = await renderPage()
+      const paidDoc = new DOMParser().parseFromString(paidHtml, "text/html")
+
+      expect(paidDoc.querySelector("[data-pledge-page-root]")).not.toBeNull()
+      const styleEl = paidDoc.querySelector("style[data-pledge-print-style]")
+      expect(styleEl).not.toBeNull()
+      const css = styleEl?.textContent ?? ""
+      expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+      expect(css).toContain("@media print {")
+      expect(css).toContain("[data-pledge-page-root]")
+      expect(css).toContain("-webkit-print-color-adjust: exact;")
+      expect(css).toContain("print-color-adjust: exact;")
+      expect(css).toContain("break-after: avoid;")
+      expect(css).toContain("break-inside: avoid;")
+      expect(css).toContain("[data-verified-receipt]")
+      expect(css).toContain("[data-receipt-verification-qr]")
+
+      // Preserves verified receipt QR and zero shipping PII inside the receipt article.
+      const receiptArticle = paidDoc.querySelector("article[data-verified-receipt]")
+      expect(receiptArticle).not.toBeNull()
+      expect(receiptArticle?.querySelector("[data-receipt-verification-qr]")).not.toBeNull()
+      expect(receiptArticle?.textContent).not.toContain("0901234567")
+      expect(receiptArticle?.textContent).not.toContain("12 Lê Lợi")
+
+      // Non-paid state also emits the route-scoped A4 print CSS cleanly.
+      state.handler = (call) => {
+        if (call.target === "contributions") return { data: makePledge({ status: "pledged", received_amount: 0 }) }
+        if (call.target === "reward_tiers") return { data: { title: "Bản sớm", estimated_delivery: null } }
+        return undefined
+      }
+      const pledgedHtml = await renderPage()
+      const pledgedDoc = new DOMParser().parseFromString(pledgedHtml, "text/html")
+      expect(pledgedDoc.querySelector("style[data-pledge-print-style]")?.textContent).toContain(
+        "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }"
+      )
+    } finally {
+      if (prevSiteUrl === undefined) delete process.env.NEXT_PUBLIC_SITE_URL
+      else process.env.NEXT_PUBLIC_SITE_URL = prevSiteUrl
+    }
+  })
+
+  it("renders a screen-only min-h-11 1-tap CopyButton next to the GV RefCode in the summary <aside> with disambiguated Vietnamese accessible name", async () => {
+    state.handler = (call) => {
+      if (call.target === "contributions") return { data: makePledge() }
+      if (call.target === "reward_tiers") return { data: { title: "Bản sớm", estimated_delivery: null } }
+      return undefined
+    }
+
+    const html = await renderPage()
+    const doc = new DOMParser().parseFromString(html, "text/html")
+    const aside = doc.querySelector('aside[aria-label="Cam kết"]')
+    expect(aside).not.toBeNull()
+
+    const copyBtn = aside?.querySelector('button[type="button"]')
+    expect(copyBtn).not.toBeNull()
+    expect(copyBtn?.className).toContain("min-h-11")
+    expect(copyBtn?.className).toContain("print:hidden")
+    expect(copyBtn?.textContent).toContain("Sao chép")
+    expect(copyBtn?.textContent).toContain(`mã cam kết ${CODE}`)
+    // Disambiguated from VerifiedPledgeReceiptCard's "mã đối chiếu" button.
+    expect(copyBtn?.textContent).not.toContain("mã đối chiếu")
+  })
+
+  it("trims surrounding whitespace for the sidebar CopyButton name and omits CopyButton when reference_code is blank", async () => {
+    state.handler = (call) => {
+      if (call.target === "contributions") return { data: makePledge({ reference_code: `  ${CODE}  ` }) }
+      if (call.target === "reward_tiers") return { data: { title: "Bản sớm", estimated_delivery: null } }
+      return undefined
+    }
+    const paddedHtml = await renderPage()
+    const paddedDoc = new DOMParser().parseFromString(paddedHtml, "text/html")
+    const paddedAsideBtn = paddedDoc.querySelector('aside[aria-label="Cam kết"] button[type="button"]')
+    expect(paddedAsideBtn?.textContent).toContain(`mã cam kết ${CODE}`)
+
+    state.handler = (call) => {
+      if (call.target === "contributions") return { data: makePledge({ reference_code: "   " }) }
+      if (call.target === "reward_tiers") return { data: { title: "Bản sớm", estimated_delivery: null } }
+      return undefined
+    }
+    const blankHtml = await renderPage()
+    const blankDoc = new DOMParser().parseFromString(blankHtml, "text/html")
+    const blankAside = blankDoc.querySelector('aside[aria-label="Cam kết"]')
+    expect(blankAside).not.toBeNull()
+    expect(blankAside?.querySelector('button[type="button"]')).toBeNull()
+  })
+})

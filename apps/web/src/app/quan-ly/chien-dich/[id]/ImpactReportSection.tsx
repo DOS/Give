@@ -12,6 +12,7 @@ import type { CampaignStatus, CampaignType } from "@/lib/campaigns"
 import type { ClosingImpactLedgerSnapshot, ClosingImpactMilestoneRef } from "@/lib/closing-impact-assistant"
 import type { ActionResult } from "@/lib/errors"
 import { formatDateTime } from "@/lib/format"
+import { detectTextPiiKinds, formatPiiKindLabels, isLikelyVnIntlPhoneDigits, type PiiKind } from "@/lib/pii-guard"
 import {
   canEditImpactReport,
   IMPACT_HIGHLIGHT_FIELD_MAX,
@@ -22,12 +23,6 @@ import {
 } from "@/lib/transparency"
 import { cn } from "@/lib/utils"
 
-import {
-  detectTextPiiKinds,
-  formatPiiKindLabels,
-  isLikelyVnIntlPhoneDigits,
-  type DisbursementPiiKind,
-} from "./giai-ngan/DisbursementExplainAssist"
 import { LazyClosingImpactAssistant } from "./LazyOrganizerCoaches"
 
 const LazyMarkdown = dynamic(() => import("@/components/Markdown").then((mod) => mod.Markdown), {
@@ -87,7 +82,7 @@ interface HighlightRow extends ImpactHighlight {
 export interface ImpactReportFieldPiiMatch {
   readonly fieldKey: string
   readonly fieldLabel: string
-  readonly kinds: readonly DisbursementPiiKind[]
+  readonly kinds: readonly PiiKind[]
 }
 
 export interface StarterHighlightChip {

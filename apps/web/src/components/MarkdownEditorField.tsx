@@ -4,11 +4,8 @@ import clsx from "clsx"
 import dynamic from "next/dynamic"
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 
-import {
-  detectTextPiiKinds,
-  formatPiiKindLabels,
-} from "@/app/quan-ly/chien-dich/[id]/giai-ngan/DisbursementExplainAssist"
 import { Callout } from "@/components/ui/Callout"
+import { detectTextPiiKinds, formatPiiKindLabels } from "@/lib/pii-guard"
 
 const LazyMarkdown = dynamic(() => import("@/components/Markdown").then((mod) => mod.Markdown), {
   ssr: false,

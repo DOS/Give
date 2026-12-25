@@ -7,8 +7,7 @@ import { buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { InfoTip } from "@/components/ui/InfoTip"
 import type { CampaignType } from "@/lib/campaigns"
-
-import { detectTextPiiKinds, type DisbursementPiiKind } from "./giai-ngan/DisbursementExplainAssist"
+import { detectTextPiiKinds, type PiiKind } from "@/lib/pii-guard"
 
 export interface FaqStarterTemplate {
   readonly id: string
@@ -89,7 +88,7 @@ const ALL_TEMPLATES: readonly FaqStarterTemplate[] = [...FAQ_STARTER_TEMPLATES.g
 const ALL_TEMPLATE_QUESTIONS = new Set<string>(ALL_TEMPLATES.map((t) => t.question))
 const ALL_TEMPLATE_ANSWERS = new Set<string>(ALL_TEMPLATES.map((t) => t.answer))
 
-export type FaqPiiKind = DisbursementPiiKind
+export type FaqPiiKind = PiiKind
 
 export interface FaqFieldPiiMatch {
   readonly field: "question" | "answer"

@@ -22,8 +22,7 @@ import {
   validateOrganizerHandle,
 } from "@/lib/organizer-handle"
 import { ORGANIZER_KIND_LABELS } from "@/lib/organizer-profile"
-
-import { detectTextPiiKinds } from "./chien-dich/[id]/giai-ngan/DisbursementExplainAssist"
+import { detectTextPiiKinds } from "@/lib/pii-guard"
 
 type FormAction = (state: ActionResult, formData: FormData) => Promise<ActionResult>
 

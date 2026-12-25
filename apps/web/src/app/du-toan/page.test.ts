@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
 import { BUDGET_PLANNER_FAQS, BUDGET_PLANNER_PRESETS } from "@/lib/budget-planner"
+import { DECREE_93_A4_PRINT_CSS } from "@/lib/decree-93-report"
 
 import BudgetPlannerPage, { metadata } from "./page"
 
@@ -165,5 +166,30 @@ describe("BudgetPlannerPage (/du-toan, DOS/Give#551)", () => {
     expect(doc.querySelector('#nguyen-tac-du-toan-minh-bach a[href="/kiem-tra-ai"]')?.textContent).toContain(
       "Kiểm tra độ tin cậy chiến dịch"
     )
+  })
+
+  it("emits route-scoped A4 @page print CSS across printable budget sections while preserving print:block summary and FAQ disclosures (DOS/Give#1275)", () => {
+    const { doc } = renderBudgetPlannerPage()
+
+    const printStyles = doc.querySelectorAll("style[data-decree93-print-css]")
+    expect(printStyles).toHaveLength(1)
+    const css = printStyles[0].textContent ?? ""
+    expect(css).toBe(DECREE_93_A4_PRINT_CSS)
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("display: table-header-group;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain(".decree93-report-root .overflow-x-auto")
+
+    const sections = [...doc.querySelectorAll("section")]
+    expect(sections[0].className.split(/\s+/)).toContain("decree93-report-root")
+    expect(doc.querySelector("#cong-cu-lap-du-toan")?.className.split(/\s+/)).toContain("decree93-report-root")
+    expect(doc.querySelector("#nguyen-tac-du-toan-minh-bach")?.className.split(/\s+/)).toContain("decree93-report-root")
+    expect(doc.querySelector("#hoi-dap-du-toan")?.className.split(/\s+/)).toContain("decree93-report-root")
+    expect(sections[sections.length - 1].className.split(/\s+/)).toContain("print:hidden")
+
+    // Existing print behaviors stay intact: plain-text budget prints, markdown stays print:hidden, FAQ keeps forceMount
+    expect(doc.querySelector('[data-export-panel="plain"]')?.className.split(/\s+/)).toContain("print:block")
+    expect(doc.querySelector('[data-export-panel="markdown"]')?.className.split(/\s+/)).toContain("print:hidden")
+    expect(doc.querySelectorAll("#hoi-dap-du-toan [data-force-mount]").length).toBe(BUDGET_PLANNER_FAQS.length)
   })
 })

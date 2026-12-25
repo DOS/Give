@@ -9,6 +9,7 @@ import { BankIcon, LedgerIcon, ShieldIcon, SparkIcon } from "@/components/ui/ico
 import { InfoTip } from "@/components/ui/InfoTip"
 import { siteOrigin } from "@/lib/auth/origin"
 import { CSR_PROPOSAL_FAQS } from "@/lib/csr-proposal"
+import { DECREE_93_A4_PRINT_CSS } from "@/lib/decree-93-report"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 import { CsrProposalClient } from "./CsrProposalClient"
@@ -19,6 +20,21 @@ const PAGE_DESCRIPTION =
 
 const CSR_HERO_SCOPE_DISCLOSURE =
   "Công cụ chạy 100% trên trình duyệt với số nguyên VNĐ chính xác, tích hợp sẵn cam kết không giữ tiền và chuẩn sao kê Nghị định 93/2021 để sao chép gửi Zalo/Email hoặc in PDF 1 trang A4."
+
+/**
+ * Route-scoped A4 portrait print stylesheet for `/de-xuat-csr` (DOS/Give#1275).
+ * Reuses `DECREE_93_A4_PRINT_CSS` verbatim and extends heading break protection
+ * to the printed `<h4>` headings inside `<article data-a4-proposal-preview>`.
+ */
+const CSR_A4_PRINT_CSS = [
+  DECREE_93_A4_PRINT_CSS,
+  "@media print {",
+  "  .decree93-report-root h4 {",
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  "}",
+].join("\n")
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -130,8 +146,10 @@ export default function CsrProposalPage() {
       <section
         id="soan-de-xuat"
         aria-labelledby="csr-workspace-heading"
-        className="container-page scroll-mt-24 pt-16 lg:pt-24 print:pt-0"
+        className="decree93-report-root container-page scroll-mt-24 pt-16 lg:pt-24 print:pt-0"
       >
+        <style data-decree93-print-css>{CSR_A4_PRINT_CSS}</style>
+
         <div className="print:hidden">
           <h2 id="csr-workspace-heading" className="text-h2 text-balance">
             Trình tạo đề xuất tài trợ đối ứng CSR 1:1

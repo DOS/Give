@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers"
 import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 
+import { CopyButton } from "@/components/CopyButton"
 import { DonationStatus } from "@/components/DonationStatus"
 import { RealtimeReconcileBadge } from "@/components/RealtimeReconcileBadge"
 import { TransferDetails } from "@/components/TransferDetails"
@@ -36,6 +37,40 @@ import { buildDonationPayload, isDonationCode, renderVietQrSvg } from "@/server/
 import { TrackingLinkButton } from "./TrackingLinkButton"
 
 export const metadata: Metadata = { title: "Chuyển khoản ủng hộ", robots: { index: false, follow: false } }
+
+/**
+ * Route-scoped A4 portrait print stylesheet for `/donations/[code]` (DOS/Give#1273).
+ * Kept local to this route so `globals.css` and sibling pages stay untouched while
+ * enforcing A4 portrait margins, crisp dark-on-white ink, full-width print flow,
+ * and page-break protection on headings, the verified receipt card, and its QR block.
+ */
+const DONATION_RECEIPT_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  [data-donation-page-root] {",
+  "    background: #ffffff !important;",
+  "    color: #111318 !important;",
+  "    max-width: none !important;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "  }",
+  "  [data-donation-page-root]:has([data-verified-receipt]) {",
+  "    padding-inline: 0 !important;",
+  "    padding-block: 0 !important;",
+  "  }",
+  "  [data-donation-page-root] h1,",
+  "  [data-donation-page-root] h2,",
+  "  [data-donation-page-root] h3 {",
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  "  [data-donation-page-root] [data-verified-receipt],",
+  "  [data-donation-page-root] [data-receipt-verification-qr] {",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "}",
+].join("\n")
 
 const timeFormat = new Intl.DateTimeFormat("vi-VN", {
   hour: "2-digit",
@@ -252,6 +287,7 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
         : null,
     origin,
   }
+  const trimmedReferenceCode = donation.reference_code.trim()
   const receiptContainerPrintClass = hasInitialReceipt ? "print:p-0" : "has-[[data-verified-receipt]]:print:p-0"
   const receiptChromePrintClass = hasInitialReceipt
     ? "print:hidden"
@@ -261,7 +297,11 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
     : "print:block print:space-y-6 group-has-[[data-verified-receipt]]/donation:print:mt-0 group-has-[[data-verified-receipt]]/donation:print:space-y-0"
 
   return (
-    <div className={`group/donation container-page pt-6 pb-16 sm:pt-8 lg:pb-24 ${receiptContainerPrintClass}`}>
+    <div
+      data-donation-page-root
+      className={`group/donation container-page pt-6 pb-16 sm:pt-8 lg:pb-24 ${receiptContainerPrintClass}`}
+    >
+      <style data-donation-print-style>{DONATION_RECEIPT_A4_PRINT_CSS}</style>
       <header className={`min-w-0 ${receiptChromePrintClass}`}>
         <p className="text-sm text-muted">
           {planPeriod ? `Ủng hộ hằng tháng · tháng ${periodLabel(planPeriod)}` : "Ủng hộ chiến dịch"}
@@ -313,8 +353,15 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
             </div>
             <div className="min-w-0">
               <dt className="text-sm text-muted">Mã ủng hộ</dt>
-              <dd className="mt-1">
+              <dd className="mt-1 flex min-w-0 flex-wrap items-center gap-2">
                 <RefCode size="lg">{donation.reference_code}</RefCode>
+                {trimmedReferenceCode && (
+                  <CopyButton
+                    value={trimmedReferenceCode}
+                    name={`mã ủng hộ ${trimmedReferenceCode}`}
+                    className="min-h-11 print:hidden"
+                  />
+                )}
               </dd>
             </div>
           </dl>
