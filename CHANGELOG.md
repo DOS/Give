@@ -12,6 +12,33 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v96 (2026-12-25)
+
+Changes on `dev` since Give v95 (`7b23cdef`), promoted to Production via
+`PR #1322` (`eeb1417ef24b1403294adf317b444716266399d0`, `dev`
+`0858624160af6e9f0a4bd062ff55123915a6f1df`, Vercel
+`dpl_5foYUtsPtDJLp3m9UicHEud9tQhC`, `● Ready`, `sin1`, aliased to
+`https://give.vn`; rollback target Give v95 `dpl_53BANeAfJUH1ED5yuLHEe15cwpfb`
+/ `69c30b95`, `PR #1319`) — pure app-layer & docs release delivering
+**modernized Give.vn branded table-based email shell across all 15
+`EMAIL_KINDS` (`max-width: 560px`, forest-green `#047857` brand header &
+contextual eyebrow tags, monospace `>= 16px` reference codes, mobile stacking &
+dark-mode support with zero remote images/tracking pixels), concise scannable
+`give_welcome` & `organizer_welcome` onboarding emails preserving Safe Mode vs
+live Tingee `< 60 giây` bank copy, and Give v95 LIVE docs sync**, `0` new
+database migrations, `0` new required environment variables, `$0` Vercel AI
+Gateway spend:
+
+- Give v96A — Modernize Give.vn branded email shell, concise onboarding & Give
+  v95 LIVE docs sync (`#1320` / `#1321`, `08586241`): upgrades all 15 outbox
+  email templates in `apps/web/src/server/email/templates.ts` to the
+  table-based Give.vn shell (`560px`, system sans/mono `>= 16px`, dark-mode
+  `<meta>`/`@media (prefers-color-scheme:dark)`, zero remote assets), tightens
+  `give_welcome` (3-column highlight strip) and `organizer_welcome` (numbered
+  3-step guide + trust callout) while preserving Safe Mode (47 banks) vs live
+  Tingee `< 60 giây` reconciliation copy, and syncs `CHANGELOG.md` and
+  `docs/Platform-Roadmap.md` with Give v95 LIVE.
+
 ### Give v95 (2026-12-25)
 
 Changes on `dev` since Give v94 (`d5d056c5`), promoted to Production via
