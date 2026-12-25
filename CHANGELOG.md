@@ -43,7 +43,7 @@ Gateway spend:
   `PublicPiiGuardedInput` and `PublicPiiGuardedTextarea`.
 - Give v98C — Shared public & campaign `Badge` `wrap` + `min-w-0` sweep
   (`#1336` / `#1340`, `73095195`): applies `Badge` `wrap` and `min-w-0` flex
-  parents across 22 shared public, campaign, demo, assistant, and disbursement
+  parents across 24 shared public, campaign, demo, assistant, and disbursement
   components so long Vietnamese status/legal pills wrap cleanly on narrow
   mobile screens.
 - Give v98D — Route-scoped A4 portrait `@page` print CSS & `print:hidden`

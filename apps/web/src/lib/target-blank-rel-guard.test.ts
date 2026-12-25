@@ -95,8 +95,10 @@ function relExpressionGuaranteesSafeTokens(expr: ts.Expression): boolean {
     return hasBothRelTokens(unwrapped.text)
   }
   if (ts.isTemplateExpression(unwrapped)) {
+    // Join static segments with a non-whitespace sentinel so dynamic interpolations
+    // cannot synthesize whitespace boundaries (e.g. `noopener${x}noreferrer` fails).
     const staticParts = [unwrapped.head.text, ...unwrapped.templateSpans.map((span) => span.literal.text)]
-    return hasBothRelTokens(staticParts.join(" "))
+    return hasBothRelTokens(staticParts.join("__DYNAMIC__"))
   }
   if (ts.isConditionalExpression(unwrapped)) {
     return (
@@ -183,7 +185,7 @@ describe('target="_blank" rel="noopener noreferrer" repo-wide guard (DOS/Give#13
 
   it('detects missing or incomplete rel values on static, expression, and conditional target="_blank" elements', () => {
     const sample = `
-      export function Sample({ external }: { external: boolean }) {
+      export function Sample({ external, extra, prefix }: { external: boolean; extra: string; prefix: string }) {
         return (
           <div>
             <a href="https://give.vn" target="_blank">Missing rel</a>
@@ -192,9 +194,12 @@ describe('target="_blank" rel="noopener noreferrer" repo-wide guard (DOS/Give#13
             <ButtonLink href="/chien-dich/b" target={"_blank"}>Expression target</ButtonLink>
             <a href="https://give.vn" target={external ? "_blank" : undefined}>Conditional target</a>
             <a href="https://give.vn" target="_BLANK">Uppercase target</a>
+            <a href="https://give.vn" target="_blank" rel={\`noopener\${extra}noreferrer\`}>Missing space around interpolation</a>
+            <a href="https://give.vn" target="_blank" rel={\`\${prefix}noopener noreferrer\`}>Missing space after prefix</a>
             <a href="https://give.vn" target="_blank" rel="noopener noreferrer">Safe static</a>
             <a href="https://give.vn" target="_blank" rel="nofollow ugc noopener noreferrer">Safe with extra tokens</a>
             <a href="https://give.vn" target="_blank" rel={"noopener noreferrer"}>Safe expression</a>
+            <a href="https://give.vn" target="_blank" rel={\`\${extra} noopener noreferrer\`}>Safe template</a>
             <a href="https://give.vn" target="_self">Non-blank target</a>
           </div>
         )
@@ -202,8 +207,8 @@ describe('target="_blank" rel="noopener noreferrer" repo-wide guard (DOS/Give#13
     `
 
     const result = scanTsxSource(sample, "Sample.tsx")
-    expect(result.checkedElements).toBe(9)
-    expect(result.violations).toHaveLength(6)
-    expect(result.violations.map((v) => v.tagName)).toEqual(["a", "a", "Link", "ButtonLink", "a", "a"])
+    expect(result.checkedElements).toBe(12)
+    expect(result.violations).toHaveLength(8)
+    expect(result.violations.map((v) => v.tagName)).toEqual(["a", "a", "Link", "ButtonLink", "a", "a", "a", "a"])
   })
 })
