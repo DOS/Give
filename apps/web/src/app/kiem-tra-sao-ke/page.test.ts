@@ -75,6 +75,16 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     // Compact Decree 13 eyebrow badge + 1 consolidated InfoTip covering 0-upload privacy, formats, and 9 dedicated templates
     const privacyGuarantee = workspaceSection.querySelector("[data-privacy-guarantee]")!
     expect(privacyGuarantee).not.toBeNull()
+    expect(privacyGuarantee.className.split(/\s+/)).toContain("min-w-0")
+    const privacyBadge = [...privacyGuarantee.querySelectorAll("span")].find((el) =>
+      el.textContent?.includes("47 ngân hàng Việt Nam · 100% trên trình duyệt · NĐ13")
+    )
+    expect(privacyBadge).toBeDefined()
+    expect(privacyBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-7", "py-0.75", "max-w-full", "whitespace-normal"])
+    )
+    expect(privacyBadge!.className.split(/\s+/)).not.toContain("h-7")
+    expect(privacyBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
     expect(privacyGuarantee.textContent).toContain("47 ngân hàng Việt Nam · 100% trên trình duyệt · NĐ13")
     expect(privacyGuarantee.textContent).not.toMatch(/\bNAPAS\b/i)
     expect(privacyGuarantee.textContent).toContain("100% xử lý ngay trên trình duyệt của bạn (kể cả bộ đọc PDF)")

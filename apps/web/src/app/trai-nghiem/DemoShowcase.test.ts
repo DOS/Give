@@ -699,4 +699,70 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536, #761, #
       /Khớp tự động sau \d+ giây \(mô phỏng\)/
     )
   })
+
+  it("wraps long badges across simulator, statement, and dossier tabs cleanly inside min-w-0 flex wrappers (DOS/Give#1324)", () => {
+    const expectWrappedBadgeByText = (rootEl: ParentNode, needle: string) => {
+      const badge = Array.from(rootEl.querySelectorAll("span")).find(
+        (el) => normalizeText(el.textContent).includes(needle) && el.className.includes("whitespace-normal")
+      )
+      expect(badge, `Expected wrapped badge containing "${needle}"`).toBeDefined()
+      const classes = badge!.className.split(/\s+/)
+      expect(classes, needle).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes, needle).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/), `${needle} parent`).toContain("min-w-0")
+    }
+
+    // Give campaign: Simulator (Safe Mode + Realtime), Statement, and Dossier
+    renderShowcase(DEMO_CAMPAIGN, SAFE_MODE_TINGEE_SUMMARY)
+    activateTab(TAB_INDEX.simulator)
+    expectWrappedBadgeByText(container, "Doanh nghiệp tặng thêm 1:1 · Mô phỏng")
+    expectWrappedBadgeByText(container, "Minh họa · Không chuyển tiền")
+    act(() => {
+      container.querySelector<HTMLButtonElement>("[data-demo-sim-run]")!.click()
+    })
+    expectWrappedBadgeByText(container, "Đã đối soát sao kê (mô phỏng)")
+
+    activateTab(TAB_INDEX.statement)
+    expectWrappedBadgeByText(container, "+1 mô phỏng")
+
+    activateTab(TAB_INDEX.dossier)
+    expectWrappedBadgeByText(container, DEMO_CAMPAIGN.dossier.decreeReference)
+    expectWrappedBadgeByText(container, "+1 mô phỏng")
+    expectWrappedBadgeByText(container, "MÃ MINH HỌA — KHÔNG CHUYỂN TIỀN")
+    expectWrappedBadgeByText(container, "Chứng nhận A4/PDF · /doi-ung")
+    expectWrappedBadgeByText(container, "Tiện ích nhúng trang web · /embed")
+
+    // Give campaign realtime simulation badge
+    const enabledSummary = buildPublicTingeeRealtimeSummary({
+      configured: true,
+      enabledBankBins: ["970416"],
+    })
+    renderShowcase(DEMO_CAMPAIGN, enabledSummary)
+    activateTab(TAB_INDEX.simulator)
+    act(() => {
+      container.querySelector<HTMLButtonElement>("[data-demo-sim-run]")!.click()
+    })
+    expectWrappedBadgeByText(container, "Khớp tự động sau")
+
+    // Back campaign: reward tiers header badge + simulation badges (Safe Mode & Realtime) + Back dossier reference badge
+    const backDataset = getDemoCampaignBySlug("ky-su-dai-viet")
+    renderShowcase(backDataset, SAFE_MODE_TINGEE_SUMMARY)
+    activateTab(TAB_INDEX.simulator)
+    expectWrappedBadgeByText(container, "Chỉ chuyển tiền khi đạt mục tiêu")
+    act(() => {
+      container.querySelector<HTMLButtonElement>("[data-demo-sim-run]")!.click()
+    })
+    expectWrappedBadgeByText(container, "Đã đối soát sao kê (mô phỏng)")
+    activateTab(TAB_INDEX.dossier)
+    expectWrappedBadgeByText(container, backDataset.dossier.decreeReference)
+
+    renderShowcase(backDataset, enabledSummary)
+    activateTab(TAB_INDEX.simulator)
+    act(() => {
+      container.querySelector<HTMLButtonElement>("[data-demo-sim-run]")!.click()
+    })
+    expectWrappedBadgeByText(container, "Khớp tự động sau")
+  })
 })

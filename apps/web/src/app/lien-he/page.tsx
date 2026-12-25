@@ -130,7 +130,7 @@ export default function ContactPage() {
       <section className="border-b border-border">
         <div className="container-page pt-12 pb-16 sm:pt-16 lg:py-24">
           <div className="min-w-0">
-            <Badge tone="brand" icon={<MessageIcon width={14} height={14} />}>
+            <Badge tone="brand" wrap icon={<MessageIcon width={14} height={14} />}>
               Liên hệ chính thức · Give.vn
             </Badge>
             <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight text-balance sm:text-h1">

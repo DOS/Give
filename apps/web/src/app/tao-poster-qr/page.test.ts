@@ -179,17 +179,19 @@ describe("VietQrPosterStudioPage (/tao-poster-qr, DOS/Give#586)", () => {
     expect(text).toContain("hỗ trợ 47 ngân hàng tại Việt Nam")
   })
 
-  it("wraps the hero badge cleanly on narrow mobile viewports without horizontal clipping (DOS/Give#1138)", () => {
+  it("wraps the hero badge cleanly on narrow mobile viewports without horizontal clipping (DOS/Give#1138, #1324)", () => {
     const { doc } = renderPosterStudioPage()
     const heroSection = [...doc.body.children].find((el) => el.tagName === "SECTION")
     const heroBadge = [...(heroSection?.querySelectorAll("span") ?? [])].find((el) =>
       el.textContent?.includes("Mã VietQR chuẩn ngân hàng Việt Nam · 100% trên trình duyệt")
     )
     expect(heroBadge).toBeDefined()
+    expect(heroBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
     const badgeClasses = heroBadge!.className.split(/\s+/)
     expect(badgeClasses).toEqual(
-      expect.arrayContaining(["h-auto", "min-h-7", "max-w-full", "py-1", "whitespace-normal"])
+      expect.arrayContaining(["h-auto", "min-h-7", "py-0.75", "max-w-full", "whitespace-normal"])
     )
+    expect(badgeClasses).not.toContain("h-7")
     expect(badgeClasses).not.toContain("whitespace-nowrap")
   })
 })
