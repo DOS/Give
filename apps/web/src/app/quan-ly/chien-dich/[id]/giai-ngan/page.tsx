@@ -92,6 +92,61 @@ const COUNT = new Intl.NumberFormat("vi-VN")
 const CATEGORY_ENTRIES = Object.entries(DISBURSEMENT_CATEGORIES) as [DisbursementCategory, string][]
 
 /**
+ * Route-scoped A4 portrait print stylesheet for `/quan-ly/chien-dich/[id]/giai-ngan`
+ * (DOS/Give#1299). Kept static and local inside `[data-organizer-disbursements-root]`
+ * so `globals.css` stays untouched, unmounts cleanly on navigation, enforces A4
+ * portrait margins and dark-on-white ink, hides the `PageHeader` back link and
+ * interactive forms in print, lets multi-row disbursement lists paginate across
+ * pages, and protects headings, summary strips, and individual items from mid-page splits.
+ */
+const ORGANIZER_DISBURSEMENTS_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  [data-organizer-disbursements-root] {",
+  "    background: #ffffff !important;",
+  "    color: #111318 !important;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "  }",
+  "  .container-page:has([data-organizer-disbursements-root]) {",
+  "    display: block !important;",
+  "    max-width: none !important;",
+  "    padding-inline: 0 !important;",
+  "    padding-block: 0 !important;",
+  "  }",
+  '  [data-organizer-disbursements-root] > header > p:has(> a[href^="/quan-ly/"]) {',
+  "    display: none !important;",
+  "  }",
+  "  [data-organizer-disbursements-root] [data-disbursements-columns] {",
+  "    display: block !important;",
+  "  }",
+  "  [data-organizer-disbursements-root] form,",
+  "  [data-organizer-disbursements-root] [data-done-filters-disclosure] {",
+  "    display: none !important;",
+  "  }",
+  "  [data-organizer-disbursements-root] ol,",
+  "  [data-organizer-disbursements-root] ul {",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-organizer-disbursements-root] h1,",
+  "  [data-organizer-disbursements-root] h2,",
+  "  [data-organizer-disbursements-root] h3 {",
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  "  [data-organizer-disbursements-root] [data-disbursement-next-step],",
+  "  [data-organizer-disbursements-root] [data-health-strip],",
+  "  [data-organizer-disbursements-root] [data-pending-item],",
+  "  [data-organizer-disbursements-root] [data-returned-item],",
+  "  [data-organizer-disbursements-root] [data-explained-item] {",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "}",
+].join("\n")
+
+/**
  * The organizer's Disbursement Workbench (DOS/Give#407): Decree 93/2021 health
  * strip, unexplained outgoing queue, bank-returned separation (#194/#195),
  * URL-driven Smart Gap Filters, and owner-only audit CSV export.
@@ -218,481 +273,489 @@ export default async function DisbursementsPage({
 
   return (
     <MeDetail>
-      <PageHeader
-        back={{ href: `/quan-ly/chien-dich/${campaign.id}`, label: campaign.title }}
-        title="Giải trình khoản chi"
-        actions={
-          <>
-            {campaignIsPublic && (
-              <Link
-                href={campaignReportHref(campaign.slug)}
-                className={buttonClass({ variant: "secondary", size: "sm" })}
+      <div data-organizer-disbursements-root="" className="min-w-0 space-y-12 print:space-y-6">
+        <style data-organizer-disbursements-print-css="">{ORGANIZER_DISBURSEMENTS_A4_PRINT_CSS}</style>
+        <PageHeader
+          back={{ href: `/quan-ly/chien-dich/${campaign.id}`, label: campaign.title }}
+          title="Giải trình khoản chi"
+          actions={
+            <>
+              {campaignIsPublic && (
+                <Link
+                  href={campaignReportHref(campaign.slug)}
+                  className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
+                >
+                  <PrinterIcon aria-hidden />
+                  <span>Xem / In báo cáo Nghị định 93 (PDF)</span>
+                </Link>
+              )}
+              <a
+                href={fullExportHref}
+                download={fullExportFilename}
+                className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
               >
-                <PrinterIcon aria-hidden />
-                <span>Xem / In báo cáo Nghị định 93 (PDF)</span>
-              </Link>
-            )}
-            <a
-              href={fullExportHref}
-              download={fullExportFilename}
-              className={buttonClass({ variant: "secondary", size: "sm" })}
+                <DownloadIcon aria-hidden />
+                <span>Tải CSV kiểm toán</span>
+              </a>
+            </>
+          }
+        >
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span>
+              Giải trình từng khoản tiền ra trong {EXPLAIN_WITHIN_DAYS} ngày để giữ sao kê công khai minh bạch.
+            </span>
+            <InfoTip label="Quy định giải trình khoản chi trong 7 ngày và hiển thị công khai" variant="info">
+              Mỗi khoản tiền ra khỏi tài khoản nhận (trừ khoản bị ngân hàng trả lại) cần được giải trình trong{" "}
+              {EXPLAIN_WITHIN_DAYS} ngày theo Nghị định 93/2021. Mục đích, loại khoản chi, người nhận và ảnh chứng từ sẽ
+              hiện công khai trên sao kê; số khoản chưa giải trình cũng được công khai. Giải trình đã gửi thì không sửa
+              được, nhưng có thể thêm chứng từ sau.
+            </InfoTip>
+          </div>
+          {campaignIsPublic && (
+            <Link
+              href={statementHref(campaign.slug, "all")}
+              className="inline-flex min-h-11 items-center link print:hidden"
             >
-              <DownloadIcon aria-hidden />
-              <span>Tải CSV kiểm toán</span>
-            </a>
-          </>
-        }
-      >
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span>Giải trình từng khoản tiền ra trong {EXPLAIN_WITHIN_DAYS} ngày để giữ sao kê công khai minh bạch.</span>
-          <InfoTip label="Quy định giải trình khoản chi trong 7 ngày và hiển thị công khai" variant="info">
-            Mỗi khoản tiền ra khỏi tài khoản nhận (trừ khoản bị ngân hàng trả lại) cần được giải trình trong{" "}
-            {EXPLAIN_WITHIN_DAYS} ngày theo Nghị định 93/2021. Mục đích, loại khoản chi, người nhận và ảnh chứng từ sẽ
-            hiện công khai trên sao kê; số khoản chưa giải trình cũng được công khai. Giải trình đã gửi thì không sửa
-            được, nhưng có thể thêm chứng từ sau.
-          </InfoTip>
-        </div>
-        {campaignIsPublic && (
-          <Link href={statementHref(campaign.slug, "all")} className="inline-flex min-h-11 items-center link">
-            Xem sao kê công khai →
-          </Link>
-        )}
-      </PageHeader>
+              Xem sao kê công khai →
+            </Link>
+          )}
+        </PageHeader>
 
-      <DisbursementNextStepCard nextStep={nextStep} />
+        <DisbursementNextStepCard nextStep={nextStep} />
 
-      <DisbursementHealthStrip
-        campaignId={campaign.id}
-        health={health}
-        filters={filters}
-        hasMilestones={milestones.length > 0}
-      />
+        <DisbursementHealthStrip
+          campaignId={campaign.id}
+          health={health}
+          filters={filters}
+          hasMilestones={milestones.length > 0}
+        />
 
-      {/* One 8-column reading column (DESIGN.md 2.2): the explain forms stay within 640px. */}
-      <div className="lg:grid lg:grid-cols-12 lg:gap-x-6">
-        <div className="min-w-0 space-y-12 lg:col-span-8">
-          <section aria-labelledby="pending-heading">
-            <h2 id="pending-heading" className="mb-6 flex scroll-mt-24 flex-wrap items-center gap-3 text-h2">
-              Chưa giải trình
-              <Badge tone={orderedPending.length > 0 ? "warning" : "neutral"}>
-                {COUNT.format(orderedPending.length)}
-                {pendingTruncated ? "+" : ""}
-              </Badge>
-            </h2>
-            {orderedPending.length === 0 ? (
-              <EmptyState title="Không có khoản chi nào đang chờ giải trình." />
-            ) : (
-              <ol className="space-y-6">
-                {orderedPending.map((tx, index) => {
-                  const overdue = explanationOverdue(tx.booked_at, now)
-                  const isCollapsed = orderedPending.length > 1 && index > 0
-                  const bookedLabel = tx.booked_date_only ? formatDate(tx.booked_at) : formatDateTime(tx.booked_at)
-
-                  if (isCollapsed) {
-                    return (
-                      <li key={tx.id} className="min-w-0 card p-4 sm:p-6" data-pending-item={tx.id}>
-                        <details className="group/pending-item" data-pending-collapsed="true">
-                          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
-                            <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                              <span className="text-muted tabular-nums">{bookedLabel}</span>
-                              <span aria-hidden className="text-muted">
-                                ·
-                              </span>
-                              <span className="font-semibold text-fg tabular-nums">−{formatVnd(tx.amount)}</span>
-                              <span aria-hidden className="text-muted">
-                                ·
-                              </span>
-                              <span className="min-w-0 font-medium break-words text-fg">
-                                {tx.counterparty_name ?? "Không rõ người nhận"}
-                              </span>
-                              {overdue && <Badge tone="danger">Quá hạn &gt; {EXPLAIN_WITHIN_DAYS} ngày</Badge>}
-                            </span>
-                            <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-muted">
-                              <span className="hidden group-open/pending-item:hidden sm:inline">Mở giải trình</span>
-                              <span className="hidden sm:group-open/pending-item:inline">Thu gọn</span>
-                              <ChevronDownIcon
-                                width={16}
-                                height={16}
-                                className="shrink-0 text-muted transition-transform duration-150 group-open/pending-item:rotate-180 motion-reduce:transition-none"
-                              />
-                            </span>
-                          </summary>
-                          <div className="mt-4 border-t border-border pt-4">
-                            <TransactionHeader tx={tx} />
-                            {overdue && (
-                              <Callout tone="warning" className="mt-4">
-                                Đã quá {EXPLAIN_WITHIN_DAYS} ngày, hãy giải trình ngay.
-                              </Callout>
-                            )}
-                            <ExplainForm
-                              campaignId={campaign.id}
-                              tx={tx}
-                              refundable={refundable}
-                              milestones={milestones}
-                            />
-                          </div>
-                        </details>
-                      </li>
-                    )
-                  }
-
-                  return (
-                    <li
-                      key={tx.id}
-                      className="min-w-0 card p-4 sm:p-6"
-                      data-pending-item={tx.id}
-                      data-pending-urgent={orderedPending.length > 1 ? "true" : undefined}
-                    >
-                      {orderedPending.length > 1 && (
-                        <div className="mb-3 flex flex-wrap items-center gap-2">
-                          <Badge tone={overdue ? "danger" : "warning"}>
-                            {overdue ? `Ưu tiên · Quá hạn > ${EXPLAIN_WITHIN_DAYS} ngày` : "Ưu tiên xử lý trước"}
-                          </Badge>
-                        </div>
-                      )}
-                      <TransactionHeader tx={tx} />
-                      {overdue && (
-                        <Callout tone="warning" className="mt-4">
-                          Đã quá {EXPLAIN_WITHIN_DAYS} ngày, hãy giải trình ngay.
-                        </Callout>
-                      )}
-                      <ExplainForm campaignId={campaign.id} tx={tx} refundable={refundable} milestones={milestones} />
-                    </li>
-                  )
-                })}
-              </ol>
-            )}
-          </section>
-
-          {returned.length > 0 && (
-            <section aria-labelledby="returned-heading">
-              <h2 id="returned-heading" className="mb-6 flex flex-wrap items-center gap-3 text-h2">
-                Bị ngân hàng trả lại
-                <Badge>
-                  {COUNT.format(returned.length)}
+        {/* One 8-column reading column (DESIGN.md 2.2): the explain forms stay within 640px. */}
+        <div data-disbursements-columns="" className="lg:grid lg:grid-cols-12 lg:gap-x-6 print:block">
+          <div className="min-w-0 space-y-12 lg:col-span-8 print:space-y-6">
+            <section aria-labelledby="pending-heading">
+              <h2 id="pending-heading" className="mb-6 flex scroll-mt-24 flex-wrap items-center gap-3 text-h2">
+                Chưa giải trình
+                <Badge tone={orderedPending.length > 0 ? "warning" : "neutral"}>
+                  {COUNT.format(orderedPending.length)}
                   {pendingTruncated ? "+" : ""}
                 </Badge>
               </h2>
-              <ol className="space-y-6">
-                {returned.map((tx) => (
-                  <li key={tx.id} className="min-w-0 card p-4 sm:p-6">
-                    <TransactionHeader tx={tx} />
-                    <ReturnedNotice title="Give sẽ xử lý khoản này">
-                      <ContactText text={returnedUnexplainedText(tx, tx.returned, tx.linked_at)} />
-                    </ReturnedNotice>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          )}
-
-          <section aria-labelledby="done-heading">
-            <h2 id="done-heading" className="mb-6 flex scroll-mt-24 flex-wrap items-center gap-3 text-h2">
-              Đã giải trình
-              {hasFilters ? (
-                <Badge tone="brand">
-                  {COUNT.format(filteredDone.length)} / {COUNT.format(done.length)}
-                  {explainedTruncated ? "+" : ""}
-                </Badge>
+              {orderedPending.length === 0 ? (
+                <EmptyState title="Không có khoản chi nào đang chờ giải trình." />
               ) : (
-                <Badge>
-                  {COUNT.format(done.length)}
-                  {explainedTruncated ? "+" : ""}
-                </Badge>
-              )}
-            </h2>
+                <ol className="space-y-6">
+                  {orderedPending.map((tx, index) => {
+                    const overdue = explanationOverdue(tx.booked_at, now)
+                    const isCollapsed = orderedPending.length > 1 && index > 0
+                    const bookedLabel = tx.booked_date_only ? formatDate(tx.booked_at) : formatDateTime(tx.booked_at)
 
-            {(done.length > 0 || hasFilters) && (
-              <details
-                key={hasFilters ? `done-filters-open-${formKey}` : "done-filters-closed"}
-                open={hasFilters}
-                className="group/done-filters mb-6 min-w-0 card p-4 sm:p-6"
-                data-done-filters-disclosure
-              >
-                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
-                  <span className="flex min-w-0 flex-wrap items-center gap-2">
-                    <span>Lọc khoản đã giải trình</span>
-                    {activeFilterCount > 0 ? (
-                      <Badge tone="brand">Đang lọc ({COUNT.format(activeFilterCount)})</Badge>
-                    ) : (
-                      <span className="font-normal text-muted tabular-nums">
-                        {COUNT.format(done.length)}
-                        {explainedTruncated ? "+" : ""} khoản
-                      </span>
-                    )}
-                  </span>
-                  <ChevronDownIcon
-                    width={16}
-                    height={16}
-                    className="shrink-0 text-muted transition-transform duration-150 group-open/done-filters:rotate-180 motion-reduce:transition-none"
-                  />
-                </summary>
-                <form
-                  key={formKey}
-                  action={resetHref}
-                  method="get"
-                  aria-label="Lọc khoản đã giải trình"
-                  className="mt-4 space-y-4 border-t border-border pt-4"
-                >
-                  <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
-                    <div>
-                      <label htmlFor="workbench-kind" className="label">
-                        Loại giao dịch
-                      </label>
-                      <select id="workbench-kind" name="kind" className="field" defaultValue={filters.kind ?? ""}>
-                        <option value="">Tất cả loại</option>
-                        {DISBURSEMENT_KIND_FILTERS.map((value) => (
-                          <option key={value} value={value}>
-                            {DISBURSEMENT_KIND_LABELS[value]}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label htmlFor="workbench-category" className="label">
-                        Danh mục chi
-                      </label>
-                      <select
-                        id="workbench-category"
-                        name="category"
-                        className="field"
-                        defaultValue={filters.category ?? ""}
+                    if (isCollapsed) {
+                      return (
+                        <li key={tx.id} className="min-w-0 card p-4 sm:p-6" data-pending-item={tx.id}>
+                          <details className="group/pending-item" data-pending-collapsed="true">
+                            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+                              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                                <span className="text-muted tabular-nums">{bookedLabel}</span>
+                                <span aria-hidden className="text-muted">
+                                  ·
+                                </span>
+                                <span className="font-semibold text-fg tabular-nums">−{formatVnd(tx.amount)}</span>
+                                <span aria-hidden className="text-muted">
+                                  ·
+                                </span>
+                                <span className="min-w-0 font-medium break-words text-fg">
+                                  {tx.counterparty_name ?? "Không rõ người nhận"}
+                                </span>
+                                {overdue && <Badge tone="danger">Quá hạn &gt; {EXPLAIN_WITHIN_DAYS} ngày</Badge>}
+                              </span>
+                              <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-muted print:hidden">
+                                <span className="hidden group-open/pending-item:hidden sm:inline">Mở giải trình</span>
+                                <span className="hidden sm:group-open/pending-item:inline">Thu gọn</span>
+                                <ChevronDownIcon
+                                  width={16}
+                                  height={16}
+                                  className="shrink-0 text-muted transition-transform duration-150 group-open/pending-item:rotate-180 motion-reduce:transition-none"
+                                />
+                              </span>
+                            </summary>
+                            <div className="mt-4 border-t border-border pt-4">
+                              <TransactionHeader tx={tx} />
+                              {overdue && (
+                                <Callout tone="warning" className="mt-4">
+                                  Đã quá {EXPLAIN_WITHIN_DAYS} ngày, hãy giải trình ngay.
+                                </Callout>
+                              )}
+                              <ExplainForm
+                                campaignId={campaign.id}
+                                tx={tx}
+                                refundable={refundable}
+                                milestones={milestones}
+                              />
+                            </div>
+                          </details>
+                        </li>
+                      )
+                    }
+
+                    return (
+                      <li
+                        key={tx.id}
+                        className="min-w-0 card p-4 sm:p-6"
+                        data-pending-item={tx.id}
+                        data-pending-urgent={orderedPending.length > 1 ? "true" : undefined}
                       >
-                        <option value="">Tất cả danh mục</option>
-                        {CATEGORY_ENTRIES.map(([value, label]) => (
-                          <option key={value} value={value}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    {(milestones.length > 0 || filters.milestone !== null) && (
+                        {orderedPending.length > 1 && (
+                          <div className="mb-3 flex flex-wrap items-center gap-2">
+                            <Badge tone={overdue ? "danger" : "warning"}>
+                              {overdue ? `Ưu tiên · Quá hạn > ${EXPLAIN_WITHIN_DAYS} ngày` : "Ưu tiên xử lý trước"}
+                            </Badge>
+                          </div>
+                        )}
+                        <TransactionHeader tx={tx} />
+                        {overdue && (
+                          <Callout tone="warning" className="mt-4">
+                            Đã quá {EXPLAIN_WITHIN_DAYS} ngày, hãy giải trình ngay.
+                          </Callout>
+                        )}
+                        <ExplainForm campaignId={campaign.id} tx={tx} refundable={refundable} milestones={milestones} />
+                      </li>
+                    )
+                  })}
+                </ol>
+              )}
+            </section>
+
+            {returned.length > 0 && (
+              <section aria-labelledby="returned-heading">
+                <h2 id="returned-heading" className="mb-6 flex flex-wrap items-center gap-3 text-h2">
+                  Bị ngân hàng trả lại
+                  <Badge>
+                    {COUNT.format(returned.length)}
+                    {pendingTruncated ? "+" : ""}
+                  </Badge>
+                </h2>
+                <ol className="space-y-6">
+                  {returned.map((tx) => (
+                    <li key={tx.id} data-returned-item={tx.id} className="min-w-0 card p-4 sm:p-6">
+                      <TransactionHeader tx={tx} />
+                      <ReturnedNotice title="Give sẽ xử lý khoản này">
+                        <ContactText text={returnedUnexplainedText(tx, tx.returned, tx.linked_at)} />
+                      </ReturnedNotice>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
+
+            <section aria-labelledby="done-heading">
+              <h2 id="done-heading" className="mb-6 flex scroll-mt-24 flex-wrap items-center gap-3 text-h2">
+                Đã giải trình
+                {hasFilters ? (
+                  <Badge tone="brand">
+                    {COUNT.format(filteredDone.length)} / {COUNT.format(done.length)}
+                    {explainedTruncated ? "+" : ""}
+                  </Badge>
+                ) : (
+                  <Badge>
+                    {COUNT.format(done.length)}
+                    {explainedTruncated ? "+" : ""}
+                  </Badge>
+                )}
+              </h2>
+
+              {(done.length > 0 || hasFilters) && (
+                <details
+                  key={hasFilters ? `done-filters-open-${formKey}` : "done-filters-closed"}
+                  open={hasFilters}
+                  className="group/done-filters mb-6 min-w-0 card p-4 sm:p-6 print:hidden"
+                  data-done-filters-disclosure
+                >
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+                    <span className="flex min-w-0 flex-wrap items-center gap-2">
+                      <span>Lọc khoản đã giải trình</span>
+                      {activeFilterCount > 0 ? (
+                        <Badge tone="brand">Đang lọc ({COUNT.format(activeFilterCount)})</Badge>
+                      ) : (
+                        <span className="font-normal text-muted tabular-nums">
+                          {COUNT.format(done.length)}
+                          {explainedTruncated ? "+" : ""} khoản
+                        </span>
+                      )}
+                    </span>
+                    <ChevronDownIcon
+                      width={16}
+                      height={16}
+                      className="shrink-0 text-muted transition-transform duration-150 group-open/done-filters:rotate-180 motion-reduce:transition-none"
+                    />
+                  </summary>
+                  <form
+                    key={formKey}
+                    action={resetHref}
+                    method="get"
+                    aria-label="Lọc khoản đã giải trình"
+                    className="mt-4 space-y-4 border-t border-border pt-4"
+                  >
+                    <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
                       <div>
-                        <label htmlFor="workbench-milestone" className="label">
-                          Mốc mục tiêu
+                        <label htmlFor="workbench-kind" className="label">
+                          Loại giao dịch
                         </label>
-                        <select
-                          id="workbench-milestone"
-                          name="milestone"
-                          className="field"
-                          defaultValue={filters.milestone ?? ""}
-                        >
-                          <option value="">Tất cả mốc mục tiêu</option>
-                          {milestones.map((item) => (
-                            <option key={item.id} value={item.id.toLowerCase()}>
-                              {item.title}
+                        <select id="workbench-kind" name="kind" className="field" defaultValue={filters.kind ?? ""}>
+                          <option value="">Tất cả loại</option>
+                          {DISBURSEMENT_KIND_FILTERS.map((value) => (
+                            <option key={value} value={value}>
+                              {DISBURSEMENT_KIND_LABELS[value]}
                             </option>
                           ))}
-                          {filters.milestone && !milestoneById.has(filters.milestone) && (
-                            <option value={filters.milestone}>Mốc đã chọn</option>
-                          )}
                         </select>
                       </div>
-                    )}
-                    <div>
-                      <label htmlFor="workbench-missing" className="label">
-                        Khoảng trống hồ sơ
-                      </label>
-                      <select
-                        id="workbench-missing"
-                        name="missing"
-                        className="field"
-                        defaultValue={filters.missing ?? ""}
-                      >
-                        <option value="">Tất cả trạng thái hồ sơ</option>
-                        {DISBURSEMENT_MISSING_FILTERS.map((value) => (
-                          <option key={value} value={value}>
-                            {DISBURSEMENT_MISSING_LABELS[value]}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-4">
-                      <button type="submit" className={buttonClass({ variant: "secondary", size: "sm" })}>
-                        Áp dụng bộ lọc
-                      </button>
-                      {hasFilters && (
-                        <Link href={resetHref} className="inline-flex min-h-11 items-center text-sm link">
-                          Xóa bộ lọc
-                        </Link>
-                      )}
-                    </div>
-                    <p className="text-sm text-muted tabular-nums">
-                      {hasFilters
-                        ? `Khớp ${COUNT.format(filteredDone.length)} / ${COUNT.format(done.length)}${explainedTruncated ? "+" : ""} khoản đã giải trình`
-                        : `${COUNT.format(done.length)}${explainedTruncated ? "+" : ""} khoản đã giải trình`}
-                    </p>
-                  </div>
-                </form>
-              </details>
-            )}
-
-            {activeFilterCount > 0 && (
-              <div
-                role="group"
-                className="mb-6 flex flex-wrap items-center gap-2 text-sm"
-                aria-label="Bộ lọc đang áp dụng"
-              >
-                <span className="text-muted">Đang lọc ({activeFilterCount}):</span>
-                {filters.kind && (
-                  <TagLink
-                    href={disbursementWorkbenchHref(campaign.id, { ...filters, kind: null })}
-                    aria-label={`Bỏ lọc loại ${DISBURSEMENT_KIND_LABELS[filters.kind]}`}
-                    className="max-w-full"
-                  >
-                    <span className="min-w-0 truncate">Loại: {DISBURSEMENT_KIND_LABELS[filters.kind]}</span>
-                    <CloseIcon width={16} height={16} className="shrink-0" />
-                  </TagLink>
-                )}
-                {filters.category && (
-                  <TagLink
-                    href={disbursementWorkbenchHref(campaign.id, { ...filters, category: null })}
-                    aria-label={`Bỏ lọc danh mục ${DISBURSEMENT_CATEGORIES[filters.category]}`}
-                    className="max-w-full"
-                  >
-                    <span className="min-w-0 truncate">Danh mục: {DISBURSEMENT_CATEGORIES[filters.category]}</span>
-                    <CloseIcon width={16} height={16} className="shrink-0" />
-                  </TagLink>
-                )}
-                {filters.milestone && selectedMilestoneTitle && (
-                  <TagLink
-                    href={disbursementWorkbenchHref(campaign.id, { ...filters, milestone: null })}
-                    aria-label={`Bỏ lọc mốc ${selectedMilestoneTitle}`}
-                    className="max-w-full"
-                  >
-                    <span className="min-w-0 truncate">Mốc: {selectedMilestoneTitle}</span>
-                    <CloseIcon width={16} height={16} className="shrink-0" />
-                  </TagLink>
-                )}
-                {filters.missing && (
-                  <TagLink
-                    href={disbursementWorkbenchHref(campaign.id, { ...filters, missing: null })}
-                    aria-label={`Bỏ lọc ${DISBURSEMENT_MISSING_LABELS[filters.missing]}`}
-                    className="max-w-full"
-                  >
-                    <span className="min-w-0 truncate">{DISBURSEMENT_MISSING_LABELS[filters.missing]}</span>
-                    <CloseIcon width={16} height={16} className="shrink-0" />
-                  </TagLink>
-                )}
-                <a
-                  href={filteredExportHref}
-                  download={filteredExportFilename}
-                  className="inline-flex min-h-11 items-center gap-2 link"
-                >
-                  <DownloadIcon width={16} height={16} aria-hidden />
-                  <span>Tải CSV đã lọc</span>
-                </a>
-              </div>
-            )}
-
-            {filteredDone.length > EXPLAINED_PAGE_LIMIT && (
-              <p className="mb-6 text-sm text-muted tabular-nums">
-                Đang hiện {COUNT.format(EXPLAINED_PAGE_LIMIT)} / {COUNT.format(filteredDone.length)}
-                {explainedTruncated ? "+" : ""} khoản gần nhất
-                {hasFilters ? " khớp bộ lọc" : ""}.{" "}
-                {explainedTruncated
-                  ? `Tải CSV kiểm toán để xem tối đa ${COUNT.format(health.maxRows)} dòng gần nhất.`
-                  : "Tải CSV kiểm toán để xem đầy đủ."}
-              </p>
-            )}
-
-            {done.length === 0 && !hasFilters ? (
-              <EmptyState title="Chưa có khoản chi nào được giải trình." />
-            ) : visibleDone.length === 0 ? (
-              <EmptyState
-                title="Không có khoản đã giải trình nào khớp bộ lọc hiện tại."
-                action={
-                  <ButtonLink href={resetHref} variant="secondary">
-                    Xóa bộ lọc
-                  </ButtonLink>
-                }
-              >
-                Hãy bỏ bớt tiêu chí lọc hoặc tải CSV kiểm toán để rà soát toàn bộ giao dịch.
-              </EmptyState>
-            ) : (
-              <ol className="space-y-6">
-                {visibleDone.map((tx) => (
-                  <li key={tx.id} className="min-w-0 card p-4 sm:p-6">
-                    <TransactionHeader tx={tx} />
-                    {tx.returned && (
-                      // A transfer a bank sent back (DOS/Give#72), with the fee it kept (DOS/Give#195).
-                      <ReturnedNotice
-                        tone={tx.disbursement.is_refund ? "danger" : "info"}
-                        title={
-                          tx.disbursement.is_refund ? "Khoản hoàn tiền bị ngân hàng trả lại" : "Bị ngân hàng trả lại"
-                        }
-                      >
-                        {returnedOutgoingText(tx, tx.disbursement, tx.returned)}
-                      </ReturnedNotice>
-                    )}
-                    <Explanation
-                      disbursement={tx.disbursement}
-                      refundCode={refundCodes.get(tx.disbursement.refund_contribution_id ?? "")}
-                      milestone={
-                        tx.disbursement.milestone_id
-                          ? milestoneById.get(tx.disbursement.milestone_id.toLowerCase())
-                          : undefined
-                      }
-                      hidden={hiddenEvidence}
-                    />
-                    {!tx.disbursement.is_refund && milestones.length > 0 && (
-                      <ActionForm
-                        action={linkDisbursementMilestone.bind(null, campaign.id, tx.id)}
-                        className="mt-6 max-w-160 border-t border-border pt-6"
-                      >
-                        <label htmlFor={`milestone-${tx.id}`} className="label">
-                          Mốc mục tiêu gắn với khoản chi
+                      <div>
+                        <label htmlFor="workbench-category" className="label">
+                          Danh mục chi
                         </label>
-                        <div className="flex flex-col gap-3 sm:flex-row">
+                        <select
+                          id="workbench-category"
+                          name="category"
+                          className="field"
+                          defaultValue={filters.category ?? ""}
+                        >
+                          <option value="">Tất cả danh mục</option>
+                          {CATEGORY_ENTRIES.map(([value, label]) => (
+                            <option key={value} value={value}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      {(milestones.length > 0 || filters.milestone !== null) && (
+                        <div>
+                          <label htmlFor="workbench-milestone" className="label">
+                            Mốc mục tiêu
+                          </label>
                           <select
-                            id={`milestone-${tx.id}`}
-                            name="milestone_id"
-                            className="field sm:flex-1"
-                            defaultValue={tx.disbursement.milestone_id ?? ""}
+                            id="workbench-milestone"
+                            name="milestone"
+                            className="field"
+                            defaultValue={filters.milestone ?? ""}
                           >
-                            <option value="">Không gắn mốc</option>
-                            {milestones.map((m) => (
-                              <option key={m.id} value={m.id}>
-                                {m.title} ({formatVnd(m.target_amount)})
+                            <option value="">Tất cả mốc mục tiêu</option>
+                            {milestones.map((item) => (
+                              <option key={item.id} value={item.id.toLowerCase()}>
+                                {item.title}
                               </option>
                             ))}
+                            {filters.milestone && !milestoneById.has(filters.milestone) && (
+                              <option value={filters.milestone}>Mốc đã chọn</option>
+                            )}
                           </select>
-                          <SubmitButton className={buttonClass({ variant: "secondary", className: "shrink-0" })}>
-                            Lưu mốc
-                          </SubmitButton>
                         </div>
-                      </ActionForm>
-                    )}
-                    {/* Hidden images do not count, so a redacted copy can always be uploaded. */}
-                    {tx.disbursement.evidence.filter((e) => !hiddenEvidence.has(e.id)).length <
-                      MAX_EVIDENCE_PER_TRANSACTION && (
-                      <ActionForm
-                        action={addEvidence.bind(null, campaign.id, tx.id)}
-                        className="mt-6 border-t border-border pt-6"
-                        resetOnSuccess
-                      >
-                        <EvidenceFields
-                          idPrefix={`add-${tx.id}`}
-                          label="Thêm chứng từ"
-                          refund={tx.disbursement.is_refund}
-                          campaignId={campaign.id}
-                          transactionId={tx.id}
-                          txAsset={tx.asset}
-                          mode="evidence_only"
-                        />
-                        <SubmitButton className={buttonClass({ variant: "secondary", className: "mt-4" })}>
-                          Tải chứng từ lên
-                        </SubmitButton>
-                      </ActionForm>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
+                      )}
+                      <div>
+                        <label htmlFor="workbench-missing" className="label">
+                          Khoảng trống hồ sơ
+                        </label>
+                        <select
+                          id="workbench-missing"
+                          name="missing"
+                          className="field"
+                          defaultValue={filters.missing ?? ""}
+                        >
+                          <option value="">Tất cả trạng thái hồ sơ</option>
+                          {DISBURSEMENT_MISSING_FILTERS.map((value) => (
+                            <option key={value} value={value}>
+                              {DISBURSEMENT_MISSING_LABELS[value]}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-4">
+                        <button type="submit" className={buttonClass({ variant: "secondary", size: "sm" })}>
+                          Áp dụng bộ lọc
+                        </button>
+                        {hasFilters && (
+                          <Link href={resetHref} className="inline-flex min-h-11 items-center text-sm link">
+                            Xóa bộ lọc
+                          </Link>
+                        )}
+                      </div>
+                      <p className="text-sm text-muted tabular-nums">
+                        {hasFilters
+                          ? `Khớp ${COUNT.format(filteredDone.length)} / ${COUNT.format(done.length)}${explainedTruncated ? "+" : ""} khoản đã giải trình`
+                          : `${COUNT.format(done.length)}${explainedTruncated ? "+" : ""} khoản đã giải trình`}
+                      </p>
+                    </div>
+                  </form>
+                </details>
+              )}
+
+              {activeFilterCount > 0 && (
+                <div
+                  role="group"
+                  className="mb-6 flex flex-wrap items-center gap-2 text-sm print:hidden"
+                  aria-label="Bộ lọc đang áp dụng"
+                >
+                  <span className="text-muted">Đang lọc ({activeFilterCount}):</span>
+                  {filters.kind && (
+                    <TagLink
+                      href={disbursementWorkbenchHref(campaign.id, { ...filters, kind: null })}
+                      aria-label={`Bỏ lọc loại ${DISBURSEMENT_KIND_LABELS[filters.kind]}`}
+                      className="max-w-full"
+                    >
+                      <span className="min-w-0 truncate">Loại: {DISBURSEMENT_KIND_LABELS[filters.kind]}</span>
+                      <CloseIcon width={16} height={16} className="shrink-0" />
+                    </TagLink>
+                  )}
+                  {filters.category && (
+                    <TagLink
+                      href={disbursementWorkbenchHref(campaign.id, { ...filters, category: null })}
+                      aria-label={`Bỏ lọc danh mục ${DISBURSEMENT_CATEGORIES[filters.category]}`}
+                      className="max-w-full"
+                    >
+                      <span className="min-w-0 truncate">Danh mục: {DISBURSEMENT_CATEGORIES[filters.category]}</span>
+                      <CloseIcon width={16} height={16} className="shrink-0" />
+                    </TagLink>
+                  )}
+                  {filters.milestone && selectedMilestoneTitle && (
+                    <TagLink
+                      href={disbursementWorkbenchHref(campaign.id, { ...filters, milestone: null })}
+                      aria-label={`Bỏ lọc mốc ${selectedMilestoneTitle}`}
+                      className="max-w-full"
+                    >
+                      <span className="min-w-0 truncate">Mốc: {selectedMilestoneTitle}</span>
+                      <CloseIcon width={16} height={16} className="shrink-0" />
+                    </TagLink>
+                  )}
+                  {filters.missing && (
+                    <TagLink
+                      href={disbursementWorkbenchHref(campaign.id, { ...filters, missing: null })}
+                      aria-label={`Bỏ lọc ${DISBURSEMENT_MISSING_LABELS[filters.missing]}`}
+                      className="max-w-full"
+                    >
+                      <span className="min-w-0 truncate">{DISBURSEMENT_MISSING_LABELS[filters.missing]}</span>
+                      <CloseIcon width={16} height={16} className="shrink-0" />
+                    </TagLink>
+                  )}
+                  <a
+                    href={filteredExportHref}
+                    download={filteredExportFilename}
+                    className="inline-flex min-h-11 items-center gap-2 link"
+                  >
+                    <DownloadIcon width={16} height={16} aria-hidden />
+                    <span>Tải CSV đã lọc</span>
+                  </a>
+                </div>
+              )}
+
+              {filteredDone.length > EXPLAINED_PAGE_LIMIT && (
+                <p className="mb-6 text-sm text-muted tabular-nums">
+                  Đang hiện {COUNT.format(EXPLAINED_PAGE_LIMIT)} / {COUNT.format(filteredDone.length)}
+                  {explainedTruncated ? "+" : ""} khoản gần nhất
+                  {hasFilters ? " khớp bộ lọc" : ""}.{" "}
+                  {explainedTruncated
+                    ? `Tải CSV kiểm toán để xem tối đa ${COUNT.format(health.maxRows)} dòng gần nhất.`
+                    : "Tải CSV kiểm toán để xem đầy đủ."}
+                </p>
+              )}
+
+              {done.length === 0 && !hasFilters ? (
+                <EmptyState title="Chưa có khoản chi nào được giải trình." />
+              ) : visibleDone.length === 0 ? (
+                <EmptyState
+                  title="Không có khoản đã giải trình nào khớp bộ lọc hiện tại."
+                  action={
+                    <ButtonLink href={resetHref} variant="secondary" className="print:hidden">
+                      Xóa bộ lọc
+                    </ButtonLink>
+                  }
+                >
+                  Hãy bỏ bớt tiêu chí lọc hoặc tải CSV kiểm toán để rà soát toàn bộ giao dịch.
+                </EmptyState>
+              ) : (
+                <ol className="space-y-6">
+                  {visibleDone.map((tx) => (
+                    <li key={tx.id} data-explained-item={tx.id} className="min-w-0 card p-4 sm:p-6">
+                      <TransactionHeader tx={tx} />
+                      {tx.returned && (
+                        // A transfer a bank sent back (DOS/Give#72), with the fee it kept (DOS/Give#195).
+                        <ReturnedNotice
+                          tone={tx.disbursement.is_refund ? "danger" : "info"}
+                          title={
+                            tx.disbursement.is_refund ? "Khoản hoàn tiền bị ngân hàng trả lại" : "Bị ngân hàng trả lại"
+                          }
+                        >
+                          {returnedOutgoingText(tx, tx.disbursement, tx.returned)}
+                        </ReturnedNotice>
+                      )}
+                      <Explanation
+                        disbursement={tx.disbursement}
+                        refundCode={refundCodes.get(tx.disbursement.refund_contribution_id ?? "")}
+                        milestone={
+                          tx.disbursement.milestone_id
+                            ? milestoneById.get(tx.disbursement.milestone_id.toLowerCase())
+                            : undefined
+                        }
+                        hidden={hiddenEvidence}
+                      />
+                      {!tx.disbursement.is_refund && milestones.length > 0 && (
+                        <ActionForm
+                          action={linkDisbursementMilestone.bind(null, campaign.id, tx.id)}
+                          className="mt-6 max-w-160 border-t border-border pt-6 print:hidden"
+                        >
+                          <label htmlFor={`milestone-${tx.id}`} className="label">
+                            Mốc mục tiêu gắn với khoản chi
+                          </label>
+                          <div className="flex flex-col gap-3 sm:flex-row">
+                            <select
+                              id={`milestone-${tx.id}`}
+                              name="milestone_id"
+                              className="field sm:flex-1"
+                              defaultValue={tx.disbursement.milestone_id ?? ""}
+                            >
+                              <option value="">Không gắn mốc</option>
+                              {milestones.map((m) => (
+                                <option key={m.id} value={m.id}>
+                                  {m.title} ({formatVnd(m.target_amount)})
+                                </option>
+                              ))}
+                            </select>
+                            <SubmitButton className={buttonClass({ variant: "secondary", className: "shrink-0" })}>
+                              Lưu mốc
+                            </SubmitButton>
+                          </div>
+                        </ActionForm>
+                      )}
+                      {/* Hidden images do not count, so a redacted copy can always be uploaded. */}
+                      {tx.disbursement.evidence.filter((e) => !hiddenEvidence.has(e.id)).length <
+                        MAX_EVIDENCE_PER_TRANSACTION && (
+                        <ActionForm
+                          action={addEvidence.bind(null, campaign.id, tx.id)}
+                          className="mt-6 border-t border-border pt-6 print:hidden"
+                          resetOnSuccess
+                        >
+                          <EvidenceFields
+                            idPrefix={`add-${tx.id}`}
+                            label="Thêm chứng từ"
+                            refund={tx.disbursement.is_refund}
+                            campaignId={campaign.id}
+                            transactionId={tx.id}
+                            txAsset={tx.asset}
+                            mode="evidence_only"
+                          />
+                          <SubmitButton className={buttonClass({ variant: "secondary", className: "mt-4" })}>
+                            Tải chứng từ lên
+                          </SubmitButton>
+                        </ActionForm>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          </div>
         </div>
       </div>
     </MeDetail>
@@ -754,7 +817,7 @@ function DisbursementNextStepCard({ nextStep }: { nextStep: DisbursementNextStep
         </Badge>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 pt-1">
+      <div className="flex flex-wrap items-center gap-3 pt-1 print:hidden">
         {isInPageAnchor ? (
           <a href={nextStep.primary.href} className={buttonClass({ variant: "primary" })}>
             {nextStep.primary.label}
@@ -915,7 +978,7 @@ function DisbursementHealthStrip({
           </dd>
           <dd className="mt-1 text-sm text-muted">
             {health.explainedMissingEvidenceCount > 0 || missingEvidenceActive ? (
-              <Link href={missingEvidenceHref} className="inline-flex min-h-11 items-center link">
+              <Link href={missingEvidenceHref} className="inline-flex min-h-11 items-center link print:hidden">
                 {missingEvidenceActive ? "Đang lọc thiếu chứng từ (bỏ lọc)" : "Lọc khoản thiếu chứng từ →"}
               </Link>
             ) : (
@@ -933,7 +996,7 @@ function DisbursementHealthStrip({
           </dd>
           <dd className="mt-1 text-sm text-muted">
             {hasMilestones && (health.explainedMissingMilestoneCount > 0 || missingMilestoneActive) ? (
-              <Link href={missingMilestoneHref} className="inline-flex min-h-11 items-center link">
+              <Link href={missingMilestoneHref} className="inline-flex min-h-11 items-center link print:hidden">
                 {missingMilestoneActive ? "Đang lọc chưa gắn mốc (bỏ lọc)" : "Lọc khoản chưa gắn mốc →"}
               </Link>
             ) : !hasMilestones ? (
@@ -1011,7 +1074,7 @@ function ExplainForm({
   return (
     <ActionForm
       action={explainDisbursement.bind(null, campaignId, tx.id)}
-      className="mt-6 space-y-6 border-t border-border pt-6 [&>*]:max-w-160"
+      className="mt-6 space-y-6 border-t border-border pt-6 print:hidden [&>*]:max-w-160"
       confirm="Giải trình sẽ được công khai và không sửa được. Gửi giải trình?"
     >
       <div>

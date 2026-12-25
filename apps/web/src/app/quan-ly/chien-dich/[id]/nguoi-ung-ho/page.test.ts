@@ -583,4 +583,104 @@ describe("CampaignSupportersPage (DOS/Give#1086 UX Wave 6C)", () => {
       expect(html).toContain(`href="/chien-dich/${slug80}/sao-ke?filter=in"`)
     })
   })
+
+  describe("Give v94E route-scoped A4 @page print CSS & print:hidden controls (DOS/Give#1299)", () => {
+    const RAW_PALETTE_CLASS =
+      /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+    it("emits static A4 @page print CSS, repeating thead, and print:hidden on CopyButton, filters, export, and pagination across populated and empty states", async () => {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") {
+          return { data: makeCampaign({ type: "back", status: "live", slug: "den-go-thu-cong" }) }
+        }
+        if (call.target === "public_campaigns") return { data: makeTotals() }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+        if (call.target === "contributions") {
+          return {
+            count: 60,
+            data: [
+              makeRawRow({
+                id: CONTRIB_1,
+                kind: "pledge",
+                reference_code: "GVPRT0001",
+                status: "paid",
+                intended_amount: 500_000,
+                received_amount: 500_000,
+              }),
+            ],
+          }
+        }
+        return undefined
+      }
+
+      const html = await renderPage(CAMPAIGN, { status: "paid" })
+      const doc = new DOMParser().parseFromString(html, "text/html")
+
+      const root = doc.querySelector("[data-organizer-supporters-root]")
+      expect(root).not.toBeNull()
+      const styleEl = root?.querySelector("style[data-organizer-supporters-print-css]")
+      expect(styleEl).not.toBeNull()
+      const css = styleEl?.textContent ?? ""
+      expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+      expect(css).toContain("@media print {")
+      expect(css).toContain("[data-organizer-supporters-root]")
+      expect(css).toContain("background: #ffffff !important;")
+      expect(css).toContain("color: #111318 !important;")
+      expect(css).toContain("-webkit-print-color-adjust: exact;")
+      expect(css).toContain("print-color-adjust: exact;")
+      expect(css).toContain('[data-organizer-supporters-root] > header > p:has(> a[href^="/quan-ly/"])')
+      expect(css).toContain("display: table-header-group;")
+      expect(css).toContain("break-inside: auto !important;")
+      expect(css).toContain("[data-supporter-row]")
+      expect(css).toContain("break-inside: avoid;")
+      expect(css).toContain("break-after: avoid;")
+      expect(css).not.toMatch(/ul\s*\{[^}]*break-inside:\s*avoid/)
+      expect(css).not.toMatch(/table\s*\{[^}]*break-inside:\s*avoid/)
+
+      // CopyButton carries min-h-11 + print:hidden
+      const copyBtn = doc.querySelector('[data-supporter-row] button[type="button"]')
+      expect(copyBtn).not.toBeNull()
+      expect(copyBtn?.getAttribute("class")).toContain("min-h-11")
+      expect(copyBtn?.getAttribute("class")).toContain("print:hidden")
+      expect(copyBtn?.textContent).toContain("mã đối chiếu GVPRT0001")
+
+      // Export, filter disclosure, quick-filter pills, active filter chips, row links, and pagination carry print:hidden
+      expect(doc.querySelector('a[download^="nguoi-ung-ho-"]')?.getAttribute("class")).toContain("print:hidden")
+      expect(doc.querySelector("[data-supporters-filters-disclosure]")?.getAttribute("class")).toContain("print:hidden")
+      expect(doc.querySelector('[aria-label="Lọc nhanh theo trạng thái"]')?.getAttribute("class")).toContain(
+        "print:hidden"
+      )
+      expect(doc.querySelector('[aria-label="Bộ lọc đang áp dụng"]')?.getAttribute("class")).toContain("print:hidden")
+      expect(doc.querySelector('nav[aria-label="Phân trang danh sách người ủng hộ"]')?.getAttribute("class")).toContain(
+        "print:hidden"
+      )
+      const statementLink = doc.querySelector(
+        '[data-supporter-row] a[href="/chien-dich/den-go-thu-cong/sao-ke?filter=in"]'
+      )
+      expect(statementLink?.closest("div")?.getAttribute("class")).toContain("print:hidden")
+
+      // Print-only partial-range disclosure keeps filtered/paginated printouts honest
+      const printRange = doc.querySelector("[data-supporters-print-range]")
+      expect(printRange).not.toBeNull()
+      expect(printRange?.getAttribute("class")).toContain("hidden")
+      expect(printRange?.getAttribute("class")).toContain("print:block")
+      expect(printRange?.textContent).toContain("Hiện 1–1 trong 60 lượt khớp bộ lọc (trang 1 / 2)")
+
+      // Empty state also emits static A4 print CSS and preserves owner-only isolation
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ type: "give", status: "live" }) }
+        if (call.target === "public_campaigns") return { data: makeTotals({ supporters_count: 0 }) }
+        if (call.target === "contributions") return { count: 0, data: [] }
+        return undefined
+      }
+      const emptyHtml = await renderPage()
+      const emptyDoc = new DOMParser().parseFromString(emptyHtml, "text/html")
+      expect(emptyDoc.querySelector("[data-organizer-supporters-root]")).not.toBeNull()
+      expect(emptyDoc.querySelector("style[data-organizer-supporters-print-css]")?.textContent ?? "").toContain(
+        "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }"
+      )
+      expect(html).not.toMatch(RAW_PALETTE_CLASS)
+      expect(state.serviceUsed).toBe(false)
+    })
+  })
 })

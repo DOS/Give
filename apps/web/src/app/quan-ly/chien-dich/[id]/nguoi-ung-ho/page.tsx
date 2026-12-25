@@ -51,6 +51,64 @@ export const metadata: Metadata = {
 
 const COUNT = new Intl.NumberFormat("vi-VN")
 
+/**
+ * Route-scoped A4 portrait print stylesheet for `/quan-ly/chien-dich/[id]/nguoi-ung-ho`
+ * (DOS/Give#1299). Kept static and local inside `[data-organizer-supporters-root]` so
+ * `globals.css` stays untouched, unmounts cleanly on navigation, enforces A4 portrait
+ * margins and dark-on-white ink, hides the `PageHeader` back link and interactive
+ * filter/search/pagination chrome in print, repeats `thead` across multi-page tables,
+ * and keeps individual supporter rows and summary cards unbroken across A4 pages.
+ */
+const ORGANIZER_SUPPORTERS_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  [data-organizer-supporters-root] {",
+  "    background: #ffffff !important;",
+  "    color: #111318 !important;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "  }",
+  "  .container-page:has([data-organizer-supporters-root]) {",
+  "    display: block !important;",
+  "    max-width: none !important;",
+  "    padding-inline: 0 !important;",
+  "    padding-block: 0 !important;",
+  "  }",
+  '  [data-organizer-supporters-root] > header > p:has(> a[href^="/quan-ly/"]) {',
+  "    display: none !important;",
+  "  }",
+  "  [data-organizer-supporters-root] form,",
+  "  [data-organizer-supporters-root] nav,",
+  "  [data-organizer-supporters-root] [data-supporters-filters-disclosure] {",
+  "    display: none !important;",
+  "  }",
+  "  [data-organizer-supporters-root] ul,",
+  "  [data-organizer-supporters-root] table {",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-organizer-supporters-root] thead {",
+  "    display: table-header-group;",
+  "  }",
+  "  [data-organizer-supporters-root] tfoot {",
+  "    display: table-footer-group;",
+  "  }",
+  "  [data-organizer-supporters-root] h1,",
+  "  [data-organizer-supporters-root] h2,",
+  "  [data-organizer-supporters-root] h3 {",
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  "  [data-organizer-supporters-root] [data-supporters-next-step],",
+  "  [data-organizer-supporters-root] [data-supporters-reconciliation-summary],",
+  "  [data-organizer-supporters-root] [data-supporter-row],",
+  "  [data-organizer-supporters-root] tr {",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "}",
+].join("\n")
+
 const PLEDGE_STATUS_TONES: Record<string, BadgeTone> = {
   pledged: "info",
   payment_due: "warning",
@@ -180,274 +238,289 @@ export default async function CampaignSupportersPage({
 
   return (
     <MeDetail>
-      <PageHeader
-        back={{ href: `/quan-ly/chien-dich/${campaign.id}`, label: campaign.title }}
-        eyebrow={
-          <>
-            <TypeBadge type={campaign.type} />
-            <StatusBadge status={campaign.status} />
-          </>
-        }
-        title={isBack ? "Danh sách cam kết & người ủng hộ" : "Danh sách người ủng hộ"}
-        actions={
-          <a href={exportHref} download={exportFilename} className={buttonClass({ variant: "secondary", size: "sm" })}>
-            <DownloadIcon aria-hidden />
-            <span>{hasFilters ? "Tải danh sách đang lọc (CSV)" : "Tải danh sách (CSV)"}</span>
-          </a>
-        }
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <span>Theo dõi từng lượt {isBack ? "cam kết" : "ủng hộ"} và số tiền thực nhận sau hoàn.</span>
-          <InfoTip variant="info" label="Quy định bảo mật danh sách người ủng hộ và file CSV tải về">
-            Tra cứu theo mã <RefCode>GV…</RefCode>, trạng thái{isBack ? ", phần thưởng" : ""} và số tiền thực nhận sau
-            hoàn. Danh sách và file CSV tải về không chứa thông tin liên hệ cá nhân; lượt chọn ẩn danh luôn hiển thị là
-            &ldquo;Người ủng hộ ẩn danh&rdquo;.
-          </InfoTip>
-        </div>
-      </PageHeader>
-
-      <SupportersNextStepCard nextStep={nextStep} />
-
-      <MoneyReconciliationHeader
-        campaignId={campaign.id}
-        campaignType={campaign.type}
-        totals={totals}
-        statusOptions={statusOptions}
-        filters={filters}
-        hasFilters={hasFilters}
-        resetHref={resetHref}
-      />
-
-      <details
-        key={hasFilters ? `supporters-filters-open-${formKey}` : "supporters-filters-closed"}
-        open={hasFilters}
-        data-supporters-filters-disclosure="true"
-        className="group/supporters-filters min-w-0 card p-4 sm:p-6"
-      >
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
-          <span className="flex min-w-0 flex-wrap items-center gap-2">
-            <span>Tìm kiếm &amp; lọc chi tiết</span>
-            {activeFilterCount > 0 ? (
-              <Badge tone="brand">Đang lọc ({COUNT.format(activeFilterCount)})</Badge>
-            ) : (
-              <span className="hidden font-normal text-muted sm:inline">
-                Mã GV…, tên người ủng hộ, trạng thái{isBack ? ", phần thưởng" : ""}
-              </span>
-            )}
-          </span>
-          <span className="inline-flex shrink-0 items-center gap-2 text-sm font-normal text-muted tabular-nums">
-            <span>{COUNT.format(total)} lượt</span>
-            <ChevronDownIcon
-              width={16}
-              height={16}
-              aria-hidden
-              className="shrink-0 text-muted transition-transform duration-150 group-open/supporters-filters:rotate-180 motion-reduce:transition-none"
-            />
-          </span>
-        </summary>
-
-        <form
-          key={formKey}
-          action={resetHref}
-          method="get"
-          aria-label="Lọc và tìm kiếm người ủng hộ"
-          className="mt-4 space-y-4 border-t border-border pt-4"
+      <div data-organizer-supporters-root="" className="min-w-0 space-y-12 print:space-y-6">
+        <style data-organizer-supporters-print-css="">{ORGANIZER_SUPPORTERS_A4_PRINT_CSS}</style>
+        <PageHeader
+          back={{ href: `/quan-ly/chien-dich/${campaign.id}`, label: campaign.title }}
+          eyebrow={
+            <>
+              <TypeBadge type={campaign.type} />
+              <StatusBadge status={campaign.status} />
+            </>
+          }
+          title={isBack ? "Danh sách cam kết & người ủng hộ" : "Danh sách người ủng hộ"}
+          actions={
+            <a
+              href={exportHref}
+              download={exportFilename}
+              className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
+            >
+              <DownloadIcon aria-hidden />
+              <span>{hasFilters ? "Tải danh sách đang lọc (CSV)" : "Tải danh sách (CSV)"}</span>
+            </a>
+          }
         >
-          <div className={clsx("grid gap-4 [&>*]:min-w-0", isBack ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
-            <div>
-              <label htmlFor="roster_q" className="label">
-                Tìm mã {isBack ? "cam kết" : "ủng hộ"} (GV…) hoặc tên
-              </label>
-              <input
-                id="roster_q"
-                name="q"
-                type="search"
-                className="field"
-                maxLength={SUPPORTERS_QUERY_MAX_LENGTH}
-                defaultValue={filters.q ?? ""}
-                placeholder="Ví dụ: GVA7K3M9P hoặc Nguyễn Minh"
+          <div className="flex flex-wrap items-center gap-2">
+            <span>Theo dõi từng lượt {isBack ? "cam kết" : "ủng hộ"} và số tiền thực nhận sau hoàn.</span>
+            <InfoTip variant="info" label="Quy định bảo mật danh sách người ủng hộ và file CSV tải về">
+              Tra cứu theo mã <RefCode>GV…</RefCode>, trạng thái{isBack ? ", phần thưởng" : ""} và số tiền thực nhận sau
+              hoàn. Danh sách và file CSV tải về không chứa thông tin liên hệ cá nhân; lượt chọn ẩn danh luôn hiển thị
+              là &ldquo;Người ủng hộ ẩn danh&rdquo;.
+            </InfoTip>
+          </div>
+        </PageHeader>
+
+        <SupportersNextStepCard nextStep={nextStep} />
+
+        <MoneyReconciliationHeader
+          campaignId={campaign.id}
+          campaignType={campaign.type}
+          totals={totals}
+          statusOptions={statusOptions}
+          filters={filters}
+          hasFilters={hasFilters}
+          resetHref={resetHref}
+        />
+
+        <details
+          key={hasFilters ? `supporters-filters-open-${formKey}` : "supporters-filters-closed"}
+          open={hasFilters}
+          data-supporters-filters-disclosure="true"
+          className="group/supporters-filters min-w-0 card p-4 sm:p-6 print:hidden"
+        >
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+            <span className="flex min-w-0 flex-wrap items-center gap-2">
+              <span>Tìm kiếm &amp; lọc chi tiết</span>
+              {activeFilterCount > 0 ? (
+                <Badge tone="brand">Đang lọc ({COUNT.format(activeFilterCount)})</Badge>
+              ) : (
+                <span className="hidden font-normal text-muted sm:inline">
+                  Mã GV…, tên người ủng hộ, trạng thái{isBack ? ", phần thưởng" : ""}
+                </span>
+              )}
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-2 text-sm font-normal text-muted tabular-nums">
+              <span>{COUNT.format(total)} lượt</span>
+              <ChevronDownIcon
+                width={16}
+                height={16}
+                aria-hidden
+                className="shrink-0 text-muted transition-transform duration-150 group-open/supporters-filters:rotate-180 motion-reduce:transition-none"
               />
-            </div>
+            </span>
+          </summary>
 
-            <div>
-              <label htmlFor="roster_status" className="label">
-                Trạng thái
-              </label>
-              <select id="roster_status" name="status" className="field" defaultValue={filters.status ?? ""}>
-                <option value="">Tất cả trạng thái</option>
-                {statusOptions.map((status) => (
-                  <option key={status} value={status}>
-                    {rosterStatusLabel(isBack ? "pledge" : "donation", status)}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {isBack && (
+          <form
+            key={formKey}
+            action={resetHref}
+            method="get"
+            aria-label="Lọc và tìm kiếm người ủng hộ"
+            className="mt-4 space-y-4 border-t border-border pt-4"
+          >
+            <div className={clsx("grid gap-4 [&>*]:min-w-0", isBack ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
               <div>
-                <label htmlFor="roster_tier" className="label">
-                  Phần thưởng
+                <label htmlFor="roster_q" className="label">
+                  Tìm mã {isBack ? "cam kết" : "ủng hộ"} (GV…) hoặc tên
                 </label>
-                <select id="roster_tier" name="tier" className="field" defaultValue={filters.tier ?? ""}>
-                  <option value="">Tất cả phần thưởng</option>
-                  {sortTiers(tiers).map((tier) => (
-                    <option key={tier.id} value={tier.id}>
-                      {tier.title}
+                <input
+                  id="roster_q"
+                  name="q"
+                  type="search"
+                  className="field"
+                  maxLength={SUPPORTERS_QUERY_MAX_LENGTH}
+                  defaultValue={filters.q ?? ""}
+                  placeholder="Ví dụ: GVA7K3M9P hoặc Nguyễn Minh"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="roster_status" className="label">
+                  Trạng thái
+                </label>
+                <select id="roster_status" name="status" className="field" defaultValue={filters.status ?? ""}>
+                  <option value="">Tất cả trạng thái</option>
+                  {statusOptions.map((status) => (
+                    <option key={status} value={status}>
+                      {rosterStatusLabel(isBack ? "pledge" : "donation", status)}
                     </option>
                   ))}
-                  <option value="none">Không nhận quà</option>
                 </select>
               </div>
+
+              {isBack && (
+                <div>
+                  <label htmlFor="roster_tier" className="label">
+                    Phần thưởng
+                  </label>
+                  <select id="roster_tier" name="tier" className="field" defaultValue={filters.tier ?? ""}>
+                    <option value="">Tất cả phần thưởng</option>
+                    {sortTiers(tiers).map((tier) => (
+                      <option key={tier.id} value={tier.id}>
+                        {tier.title}
+                      </option>
+                    ))}
+                    <option value="none">Không nhận quà</option>
+                  </select>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-4">
+                <button type="submit" className={buttonClass({ variant: "secondary", size: "sm" })}>
+                  Áp dụng bộ lọc
+                </button>
+                {hasFilters && (
+                  <Link href={resetHref} className="inline-flex min-h-11 items-center text-sm link">
+                    Xóa bộ lọc
+                  </Link>
+                )}
+              </div>
+              <p className="text-sm text-muted tabular-nums">
+                {total > 0 && rows.length > 0
+                  ? `Hiện ${COUNT.format(rangeStart)}–${COUNT.format(rangeEnd)} trong ${COUNT.format(total)} lượt${hasFilters ? " khớp bộ lọc" : ""}`
+                  : `${COUNT.format(total)} lượt${hasFilters ? " khớp bộ lọc" : ""}`}
+              </p>
+            </div>
+          </form>
+        </details>
+
+        {activeFilterCount > 0 && (
+          <div
+            role="group"
+            aria-label="Bộ lọc đang áp dụng"
+            className="flex flex-wrap items-center gap-x-2 gap-y-4 text-sm print:hidden"
+          >
+            <span className="text-muted">Đang lọc ({activeFilterCount}):</span>
+            {filters.q && (
+              <TagLink
+                href={supportersRosterHref(campaign.id, { ...filters, q: null, page: 1 })}
+                aria-label={`Bỏ tìm kiếm ${filters.q}`}
+                className="max-w-full"
+              >
+                <span className="min-w-0 truncate">Tìm: “{filters.q}”</span>
+                <CloseIcon width={16} height={16} className="shrink-0" />
+              </TagLink>
+            )}
+            {filters.status && (
+              <TagLink
+                href={supportersRosterHref(campaign.id, { ...filters, status: null, page: 1 })}
+                aria-label="Bỏ lọc trạng thái"
+                className="max-w-full"
+              >
+                <span className="min-w-0 truncate">
+                  Trạng thái: {rosterStatusLabel(isBack ? "pledge" : "donation", filters.status)}
+                </span>
+                <CloseIcon width={16} height={16} className="shrink-0" />
+              </TagLink>
+            )}
+            {isBack && filters.tier && (
+              <TagLink
+                href={supportersRosterHref(campaign.id, { ...filters, tier: null, page: 1 })}
+                aria-label="Bỏ lọc phần thưởng"
+                className="max-w-full"
+              >
+                <span className="min-w-0 truncate">
+                  Phần thưởng:{" "}
+                  {filters.tier === "none" ? "Không nhận quà" : (tierTitle.get(filters.tier) ?? "Phần thưởng đã chọn")}
+                </span>
+                <CloseIcon width={16} height={16} className="shrink-0" />
+              </TagLink>
             )}
           </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-4">
-              <button type="submit" className={buttonClass({ variant: "secondary", size: "sm" })}>
-                Áp dụng bộ lọc
-              </button>
-              {hasFilters && (
-                <Link href={resetHref} className="inline-flex min-h-11 items-center text-sm link">
-                  Xóa bộ lọc
-                </Link>
-              )}
-            </div>
-            <p className="text-sm text-muted tabular-nums">
-              {total > 0 && rows.length > 0
-                ? `Hiện ${COUNT.format(rangeStart)}–${COUNT.format(rangeEnd)} trong ${COUNT.format(total)} lượt${hasFilters ? " khớp bộ lọc" : ""}`
-                : `${COUNT.format(total)} lượt${hasFilters ? " khớp bộ lọc" : ""}`}
-            </p>
-          </div>
-        </form>
-      </details>
-
-      {activeFilterCount > 0 && (
-        <div
-          role="group"
-          aria-label="Bộ lọc đang áp dụng"
-          className="flex flex-wrap items-center gap-x-2 gap-y-4 text-sm"
-        >
-          <span className="text-muted">Đang lọc ({activeFilterCount}):</span>
-          {filters.q && (
-            <TagLink
-              href={supportersRosterHref(campaign.id, { ...filters, q: null, page: 1 })}
-              aria-label={`Bỏ tìm kiếm ${filters.q}`}
-              className="max-w-full"
-            >
-              <span className="min-w-0 truncate">Tìm: “{filters.q}”</span>
-              <CloseIcon width={16} height={16} className="shrink-0" />
-            </TagLink>
-          )}
-          {filters.status && (
-            <TagLink
-              href={supportersRosterHref(campaign.id, { ...filters, status: null, page: 1 })}
-              aria-label="Bỏ lọc trạng thái"
-              className="max-w-full"
-            >
-              <span className="min-w-0 truncate">
-                Trạng thái: {rosterStatusLabel(isBack ? "pledge" : "donation", filters.status)}
-              </span>
-              <CloseIcon width={16} height={16} className="shrink-0" />
-            </TagLink>
-          )}
-          {isBack && filters.tier && (
-            <TagLink
-              href={supportersRosterHref(campaign.id, { ...filters, tier: null, page: 1 })}
-              aria-label="Bỏ lọc phần thưởng"
-              className="max-w-full"
-            >
-              <span className="min-w-0 truncate">
-                Phần thưởng:{" "}
-                {filters.tier === "none" ? "Không nhận quà" : (tierTitle.get(filters.tier) ?? "Phần thưởng đã chọn")}
-              </span>
-              <CloseIcon width={16} height={16} className="shrink-0" />
-            </TagLink>
-          )}
-        </div>
-      )}
-
-      <section aria-labelledby="supporters-list-heading" className="space-y-6">
-        <h2 id="supporters-list-heading" className="sr-only">
-          Chi tiết từng lượt {isBack ? "cam kết" : "ủng hộ"}
-        </h2>
-
-        {rows.length === 0 ? (
-          <EmptyState
-            level={2}
-            title={
-              hasPrev && total > 0
-                ? "Trang này không còn lượt nào."
-                : hasFilters
-                  ? "Không có lượt nào khớp bộ lọc."
-                  : isBack
-                    ? "Chưa có lượt cam kết nào."
-                    : "Chưa có lượt ủng hộ nào."
-            }
-            action={
-              hasPrev && total > 0 ? (
-                <ButtonLink
-                  href={supportersRosterHref(campaign.id, { ...filters, page: totalPages })}
-                  variant="secondary"
-                >
-                  Về trang {COUNT.format(totalPages)}
-                </ButtonLink>
-              ) : hasFilters ? (
-                <ButtonLink href={resetHref} variant="secondary">
-                  Xóa bộ lọc
-                </ButtonLink>
-              ) : undefined
-            }
-          />
-        ) : (
-          <ul className="divide-y divide-border card">
-            {rows.map((row) => (
-              <SupporterRowItem
-                key={row.id}
-                row={row}
-                tierTitle={tierTitle}
-                campaignId={campaign.id}
-                publicStatementSlug={publicStatementSlug}
-              />
-            ))}
-          </ul>
         )}
 
-        {(hasPrev || hasNext) && (
-          <nav
-            aria-label="Phân trang danh sách người ủng hộ"
-            className="flex flex-wrap items-center justify-between gap-4"
-          >
-            <p className="text-sm text-muted tabular-nums">
-              Trang {COUNT.format(filters.page)} / {COUNT.format(Math.max(filters.page, totalPages))} (
-              {COUNT.format(total)} lượt)
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {hasPrev && (
-                <ButtonLink
-                  href={supportersRosterHref(campaign.id, {
-                    ...filters,
-                    page: Math.min(filters.page - 1, totalPages),
-                  })}
-                  variant="secondary"
-                >
-                  Trang trước
-                </ButtonLink>
-              )}
-              {hasNext && (
-                <ButtonLink
-                  href={supportersRosterHref(campaign.id, {
-                    ...filters,
-                    page: filters.page + 1,
-                  })}
-                  variant="secondary"
-                >
-                  Trang sau
-                </ButtonLink>
-              )}
-            </div>
-          </nav>
-        )}
-      </section>
+        <section aria-labelledby="supporters-list-heading" className="space-y-6">
+          <h2 id="supporters-list-heading" className="sr-only">
+            Chi tiết từng lượt {isBack ? "cam kết" : "ủng hộ"}
+          </h2>
+
+          {rows.length === 0 ? (
+            <EmptyState
+              level={2}
+              title={
+                hasPrev && total > 0
+                  ? "Trang này không còn lượt nào."
+                  : hasFilters
+                    ? "Không có lượt nào khớp bộ lọc."
+                    : isBack
+                      ? "Chưa có lượt cam kết nào."
+                      : "Chưa có lượt ủng hộ nào."
+              }
+              action={
+                hasPrev && total > 0 ? (
+                  <ButtonLink
+                    href={supportersRosterHref(campaign.id, { ...filters, page: totalPages })}
+                    variant="secondary"
+                    className="print:hidden"
+                  >
+                    Về trang {COUNT.format(totalPages)}
+                  </ButtonLink>
+                ) : hasFilters ? (
+                  <ButtonLink href={resetHref} variant="secondary" className="print:hidden">
+                    Xóa bộ lọc
+                  </ButtonLink>
+                ) : undefined
+              }
+            />
+          ) : (
+            <>
+              <p data-supporters-print-range="" className="hidden text-sm text-muted tabular-nums print:block">
+                Hiện {COUNT.format(rangeStart)}–{COUNT.format(rangeEnd)} trong {COUNT.format(total)} lượt
+                {hasFilters ? " khớp bộ lọc" : ""}
+                {totalPages > 1 ? ` (trang ${COUNT.format(filters.page)} / ${COUNT.format(totalPages)})` : ""}
+              </p>
+              <ul className="divide-y divide-border card">
+                {rows.map((row) => (
+                  <SupporterRowItem
+                    key={row.id}
+                    row={row}
+                    tierTitle={tierTitle}
+                    campaignId={campaign.id}
+                    publicStatementSlug={publicStatementSlug}
+                  />
+                ))}
+              </ul>
+            </>
+          )}
+
+          {(hasPrev || hasNext) && (
+            <nav
+              aria-label="Phân trang danh sách người ủng hộ"
+              className="flex flex-wrap items-center justify-between gap-4 print:hidden"
+            >
+              <p className="text-sm text-muted tabular-nums">
+                Trang {COUNT.format(filters.page)} / {COUNT.format(Math.max(filters.page, totalPages))} (
+                {COUNT.format(total)} lượt)
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {hasPrev && (
+                  <ButtonLink
+                    href={supportersRosterHref(campaign.id, {
+                      ...filters,
+                      page: Math.min(filters.page - 1, totalPages),
+                    })}
+                    variant="secondary"
+                  >
+                    Trang trước
+                  </ButtonLink>
+                )}
+                {hasNext && (
+                  <ButtonLink
+                    href={supportersRosterHref(campaign.id, {
+                      ...filters,
+                      page: filters.page + 1,
+                    })}
+                    variant="secondary"
+                  >
+                    Trang sau
+                  </ButtonLink>
+                )}
+              </div>
+            </nav>
+          )}
+        </section>
+      </div>
     </MeDetail>
   )
 }
@@ -696,7 +769,7 @@ function SupportersNextStepCard({ nextStep }: { nextStep: SupportersNextStep }) 
         </Badge>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 print:hidden">
         <ButtonLink href={nextStep.primary.href} variant={nextStep.primary.variant}>
           {nextStep.primary.label}
         </ButtonLink>
@@ -736,7 +809,11 @@ function MoneyReconciliationHeader({
     })
 
   return (
-    <section aria-labelledby="reconciliation-summary-heading" className="min-w-0 space-y-4 card p-4 sm:p-6">
+    <section
+      aria-labelledby="reconciliation-summary-heading"
+      data-supporters-reconciliation-summary=""
+      className="min-w-0 space-y-4 card p-4 sm:p-6"
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="reconciliation-summary-heading" className="text-h3 text-fg">
           Tổng quan tiền ủng hộ
@@ -819,7 +896,7 @@ function MoneyReconciliationHeader({
       <div
         role="group"
         aria-label="Lọc nhanh theo trạng thái"
-        className="flex flex-wrap items-center gap-x-2 gap-y-4 border-t border-border pt-4"
+        className="flex flex-wrap items-center gap-x-2 gap-y-4 border-t border-border pt-4 print:hidden"
       >
         <TagLink href={resetHref} current={!hasFilters}>
           Tất cả
@@ -863,7 +940,7 @@ function SupporterRowItem({
       : undefined
 
   return (
-    <li className={clsx("space-y-3 p-4 sm:p-6", highlightClass)}>
+    <li data-supporter-row="" className={clsx("space-y-3 p-4 sm:p-6", highlightClass)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <RefCode>{referenceCode}</RefCode>
@@ -872,7 +949,7 @@ function SupporterRowItem({
               value={referenceCode}
               label="Sao chép mã"
               name={`mã đối chiếu ${referenceCode}`}
-              className="min-h-11 px-3 text-sm"
+              className="min-h-11 px-3 text-sm print:hidden"
             />
           )}
           <Badge tone={statusBadgeTone(row.kind, row.status)}>{rosterStatusLabel(row.kind, row.status)}</Badge>
@@ -939,7 +1016,7 @@ function SupporterRowItem({
       )}
 
       {(statementVerifyHref || unmatchedHref) && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border pt-2 text-sm">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border pt-2 text-sm print:hidden">
           {statementVerifyHref && (
             <Link href={statementVerifyHref} className="inline-flex min-h-11 items-center link font-medium">
               Đối chiếu sao kê
