@@ -325,9 +325,11 @@ function TierFields({
         <label htmlFor={`${prefix}_shipping_note`} className="label">
           Ghi chú giao hàng (không bắt buộc, chỉ dùng khi cần giao hàng)
         </label>
-        <input
+        <PublicPiiGuardedInput
           id={`${prefix}_shipping_note`}
           name="shipping_note"
+          warningId={`${prefix}_shipping_note_pii_warning`}
+          surfaceLabel="ghi chú giao hàng công khai trên trang dự án"
           className="field"
           maxLength={500}
           placeholder="Ví dụ: chỉ giao trong Việt Nam, phí ship đã gồm trong số tiền."

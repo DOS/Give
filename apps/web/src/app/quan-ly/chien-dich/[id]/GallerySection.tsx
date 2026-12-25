@@ -1,6 +1,7 @@
 import Image from "next/image"
 
 import { ActionForm, SubmitButton } from "@/components/forms"
+import { PublicPiiGuardedInput } from "@/components/PublicPiiGuardedInput"
 import { buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import {
@@ -86,9 +87,11 @@ export function GallerySection({
                             <label htmlFor={`gallery_caption_${photo.id}`} className="label">
                               Chú thích ảnh (không bắt buộc)
                             </label>
-                            <input
+                            <PublicPiiGuardedInput
                               id={`gallery_caption_${photo.id}`}
                               name="caption"
+                              warningId={`gallery_caption_${photo.id}_pii_warning`}
+                              surfaceLabel="chú thích ảnh công khai trong thư viện chiến dịch"
                               className="field"
                               maxLength={MAX_GALLERY_CAPTION_LENGTH}
                               defaultValue={photo.alt ?? ""}
@@ -170,9 +173,11 @@ export function GallerySection({
             <label htmlFor="gallery_caption" className="label">
               Chú thích ảnh (không bắt buộc)
             </label>
-            <input
+            <PublicPiiGuardedInput
               id="gallery_caption"
               name="caption"
+              warningId="gallery_caption_pii_warning"
+              surfaceLabel="chú thích ảnh công khai trong thư viện chiến dịch"
               className="field"
               maxLength={MAX_GALLERY_CAPTION_LENGTH}
               aria-describedby="gallery_caption_hint"
