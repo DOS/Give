@@ -124,11 +124,19 @@ export function PledgeForm({
                 className="mt-1 size-5 shrink-0 accent-primary"
               />
               <span className="min-w-0 flex-1">
-                <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                   <span className="flex min-w-0 flex-wrap items-center gap-2">
                     <span className="min-w-0 font-semibold break-words text-fg">{t.title}</span>
-                    {t.is_early_bird && <Badge tone="warning">Ưu đãi Early Bird</Badge>}
-                    {isCurrentExpired && <Badge tone="brand">Mức hiện tại của bạn</Badge>}
+                    {t.is_early_bird && (
+                      <Badge tone="warning" wrap>
+                        Ưu đãi Early Bird
+                      </Badge>
+                    )}
+                    {isCurrentExpired && (
+                      <Badge tone="brand" wrap>
+                        Mức hiện tại của bạn
+                      </Badge>
+                    )}
                   </span>
                   <span className="font-bold text-fg tabular-nums">Từ {formatVnd(t.min_amount)}</span>
                 </span>
@@ -147,13 +155,17 @@ export function PledgeForm({
                 {t.description && (
                   <span className="mt-1 block break-words whitespace-pre-line text-fg">{t.description}</span>
                 )}
-                <span className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted tabular-nums">
+                <span className="mt-3 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted tabular-nums">
                   {month && <span>Dự kiến giao: {month}</span>}
                   {t.requires_shipping && <span>Cần địa chỉ nhận quà</span>}
                   {expired ? (
-                    <Badge tone="danger">Đã hết hạn ưu đãi</Badge>
+                    <Badge tone="danger" wrap>
+                      Đã hết hạn ưu đãi
+                    </Badge>
                   ) : soldOut ? (
-                    <Badge tone="danger">Đã hết suất</Badge>
+                    <Badge tone="danger" wrap>
+                      Đã hết suất
+                    </Badge>
                   ) : (
                     t.quantity_remaining !== null && <span>Còn {t.quantity_remaining} suất</span>
                   )}

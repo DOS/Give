@@ -433,7 +433,9 @@ export function CsrProposalClient({ initialSearch, origin: configuredOrigin }: C
                           />
                           <span className="flex min-w-0 flex-wrap items-center gap-2">
                             <span className="text-sm font-semibold text-fg">{option.label}</span>
-                            <Badge tone={option.recommended ? "brand" : "neutral"}>{option.badge}</Badge>
+                            <Badge tone={option.recommended ? "brand" : "neutral"} wrap>
+                              {option.badge}
+                            </Badge>
                           </span>
                         </label>
                         <InfoTip label={`Giải thích tỷ lệ đối ứng ${option.id}`}>{option.rationale}</InfoTip>
@@ -754,12 +756,14 @@ export function CsrProposalClient({ initialSearch, origin: configuredOrigin }: C
           >
             {/* A4 Sheet Header */}
             <header className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone="brand" icon={<SparkIcon width={14} height={14} />}>
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <Badge tone="brand" wrap icon={<SparkIcon width={14} height={14} />}>
                     Đề xuất tài trợ đối ứng CSR {math.ratioLabel}
                   </Badge>
-                  <Badge tone="neutral">{preset.shortLabel}</Badge>
+                  <Badge tone="neutral" wrap>
+                    {preset.shortLabel}
+                  </Badge>
                 </div>
                 <span className="text-sm text-muted tabular-nums">Dự kiến {normalized.durationDays} ngày</span>
               </div>

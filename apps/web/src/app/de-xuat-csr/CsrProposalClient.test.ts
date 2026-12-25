@@ -613,4 +613,26 @@ describe("CsrProposalClient interactive & privacy flow (/de-xuat-csr, DOS/Give#5
     expect(window.localStorage.length).toBe(0)
     expect(window.sessionStorage.length).toBe(0)
   })
+
+  it("wraps ratio option and A4 preview header badges inside min-w-0 flex containers (DOS/Give#1348)", () => {
+    renderTool()
+
+    const ratioBadges = Array.from(container.querySelectorAll("[data-ratio-option] span.rounded.font-semibold"))
+    const previewBadges = Array.from(
+      container.querySelectorAll("[data-a4-proposal-preview] header span.rounded.font-semibold")
+    )
+    expect(ratioBadges.length).toBeGreaterThanOrEqual(3)
+    expect(previewBadges).toHaveLength(2)
+
+    for (const badge of [...ratioBadges, ...previewBadges]) {
+      const classes = badge.className.split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+      expect(badge.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
+  })
 })

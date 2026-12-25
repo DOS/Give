@@ -534,9 +534,13 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
       <header className="mt-6 space-y-3 border-b border-border pb-6 print:hidden">
         <p className="text-sm font-semibold text-muted">Give · Chứng nhận tài trợ đối ứng</p>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={certificateBadge.tone}>{certificateBadge.label}</Badge>
-          <Badge tone="neutral">{STATUS_LABELS[campaign.status]}</Badge>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Badge tone={certificateBadge.tone} wrap>
+            {certificateBadge.label}
+          </Badge>
+          <Badge tone="neutral" wrap>
+            {STATUS_LABELS[campaign.status]}
+          </Badge>
           <span className="text-sm text-muted tabular-nums">{COUNT.format(rows.length)} đợt tài trợ đối ứng</span>
         </div>
 
@@ -657,7 +661,7 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
 
             <div className="min-w-0">
               <dt className="text-sm font-medium text-muted">Đơn vị / cá nhân tổ chức</dt>
-              <dd className="mt-1 flex flex-wrap items-center gap-2 text-base font-semibold text-fg">
+              <dd className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-base font-semibold text-fg">
                 {organizer && safeOrganizerName ? (
                   <>
                     {organizerProfilePath ? (
@@ -668,7 +672,7 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
                       <span>{safeOrganizerName}</span>
                     )}
                     {organizerVerified && <CheckBadgeIcon width={16} height={16} className="shrink-0 text-primary" />}
-                    <Badge tone={organizerVerified ? "brand" : "neutral"}>
+                    <Badge tone={organizerVerified ? "brand" : "neutral"} wrap>
                       {VERIFICATION_LABELS[organizer.verification_status]}
                     </Badge>
                     <span className="text-sm font-normal text-muted">({ORGANIZER_KIND_LABELS[organizer.kind]})</span>
@@ -898,11 +902,11 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
                   </TableHead>
 
                   <TableCell className="px-0 py-3 pr-3 align-top print:pr-2">
-                    <div className="flex flex-col items-start gap-1.5">
+                    <div className="flex min-w-0 flex-col items-start gap-1.5">
                       <span className="font-semibold whitespace-nowrap text-fg tabular-nums">
                         Tỷ lệ {row.ratioLabel}
                       </span>
-                      <Badge tone={row.statusTone} data-csr-row-badge>
+                      <Badge tone={row.statusTone} wrap data-csr-row-badge className="[print-color-adjust:exact]">
                         {row.statusLabel}
                       </Badge>
                     </div>

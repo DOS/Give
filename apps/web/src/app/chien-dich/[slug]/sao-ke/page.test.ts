@@ -1741,4 +1741,105 @@ describe("StatementPage banking-app plain-Vietnamese simplification (DOS/Give#11
     expect(printCss).toContain("details[data-statement-row-details]::details-content")
     expect(printCss).toContain("@supports not selector(::details-content)")
   })
+
+  it("wraps returned-transfer badges inside min-w-0 containers and adds min-w-0 to trust strip (DOS/Give#1348)", async () => {
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("live") }
+      if (call.target === "public_campaigns") return { data: TOTALS_ROW }
+      if (call.target === "public_account_changes") return { data: [] }
+      if (call.target === "public_disbursement_evidence") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "public_statement") {
+        return {
+          data: [
+            {
+              id: "row-returned-in",
+              campaign_id: CAMPAIGN_ID,
+              direction: "in",
+              amount: 1_000_000,
+              booked_at: "2026-11-12T02:00:00.000Z",
+              booked_date_only: false,
+              after_close: false,
+              matched: false,
+              counterparty_account_masked: null,
+              explained: false,
+              purpose: null,
+              category: null,
+              recipient: null,
+              is_refund: false,
+              explained_at: null,
+              donor_name: null,
+              donor_anonymous: null,
+              in_explanation: null,
+              in_explained_at: null,
+              own_transfer_id: null,
+              own_transfer_at: null,
+              own_transfer_label: null,
+              return_of: "row-returned-out",
+              returned_by: null,
+              returned_at: "2026-11-12T03:00:00.000Z",
+              return_bank_fee: null,
+              milestone_id: null,
+            },
+            {
+              id: "row-returned-out",
+              campaign_id: CAMPAIGN_ID,
+              direction: "out",
+              amount: 1_000_000,
+              booked_at: "2026-11-11T02:00:00.000Z",
+              booked_date_only: false,
+              after_close: false,
+              matched: false,
+              counterparty_account_masked: null,
+              explained: true,
+              purpose: "Mua bàn ghế",
+              category: "supplies",
+              recipient: "Xưởng Mộc",
+              is_refund: false,
+              explained_at: "2026-11-11T04:00:00.000Z",
+              donor_name: null,
+              donor_anonymous: null,
+              in_explanation: null,
+              in_explained_at: null,
+              own_transfer_id: null,
+              own_transfer_at: null,
+              own_transfer_label: null,
+              return_of: null,
+              returned_by: "row-returned-in",
+              returned_at: "2026-11-12T03:00:00.000Z",
+              return_bank_fee: null,
+              milestone_id: null,
+            },
+          ],
+          count: 2,
+        }
+      }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({}),
+      })
+    )
+    const doc = parseDoc(html)
+
+    expect(doc.querySelector("[data-statement-trust-strip]")?.className.split(/\s+/)).toContain("min-w-0")
+
+    for (const label of ["Không phải tiền ủng hộ", "Bị ngân hàng trả lại"]) {
+      const badge = Array.from(doc.querySelectorAll("span.rounded.font-semibold")).find(
+        (el) => el.textContent?.trim() === label
+      )
+      expect(badge).toBeDefined()
+      const classes = badge!.className.split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
+  })
 })

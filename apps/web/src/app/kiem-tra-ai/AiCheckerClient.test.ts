@@ -1506,6 +1506,44 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
 
     const forgeryPanel = container.querySelector('[data-image-forgery-panel][data-forgery-verdict="REJECT"]')!
     expect(forgeryPanel).not.toBeNull()
+    const forgeryBadge = forgeryPanel.querySelector('[data-forgery-verdict-badge="REJECT"]')!
+    expect(forgeryBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(forgeryBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+    expect(forgeryBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+
+    // Verify overall verdict, extracted image, DOSafe status, AI synthesis, pillar, signal, and comparison strip badges all wrap inside min-w-0 rows (DOS/Give#1348)
+    const overallBadge = container.querySelector("[data-overall-risk-badge]")!
+    expect(overallBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-7", "py-0.75", "max-w-full", "whitespace-normal"])
+    )
+    expect(overallBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+    expect(overallBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+
+    const sessionCountBadge = container.querySelector("[data-session-comparison-count]")!
+    expect(sessionCountBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(sessionCountBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+
+    for (const selector of [
+      "[data-image-extraction-card] span.rounded.font-semibold",
+      "[data-dosafe-status] span.rounded.font-semibold",
+      "[data-ai-synthesis] span.rounded.font-semibold",
+      "[data-pillars-breakdown] span.rounded.font-semibold",
+      "[data-comparison-item] span.rounded.font-semibold",
+    ]) {
+      const badges = Array.from(container.querySelectorAll(selector))
+      expect(badges.length).toBeGreaterThan(0)
+      for (const badge of badges) {
+        const classes = badge.className.split(/\s+/)
+        expect(classes).toEqual(expect.arrayContaining(["h-auto", "max-w-full", "whitespace-normal"]))
+        expect(classes).not.toContain("whitespace-nowrap")
+        expect(badge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+      }
+    }
+
     expect(forgeryPanel.querySelector("[data-forgery-reasoning]")?.textContent).toContain("dấu hiệu chỉnh sửa")
     expect(forgeryPanel.querySelector("[data-forgery-tamper-regions]")?.textContent).toContain("1 vùng nghi vấn")
     expect(forgeryPanel.querySelector("[data-forgery-extracted-hints]")?.textContent).toContain("50.000.000 ₫")
