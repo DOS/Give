@@ -1102,4 +1102,127 @@ describe("MyCampaignsPage (DOS/Give#217, DOS/Give#260, DOS/Give#253)", () => {
     expect(filteredHtml).toContain("Tổng quan danh mục chiến dịch")
     expect(filteredHtml).toContain('role="search"')
   })
+
+  it("emits static route-scoped A4 @page print CSS, hides MePage sidebar/filters/CTAs/action columns, and preserves #264 isolation across full, simple, and empty states (Give v97E, DOS/Give#1327)", async () => {
+    const RAW_PALETTE_CLASS =
+      /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+    function extractPrintCss(html: string): string {
+      const match = html.match(/<style[^>]*data-organizer-campaigns-print-css[^>]*>([\s\S]*?)<\/style>/)
+      return match?.[1] ?? ""
+    }
+
+    // 1. Full workbench (3 campaigns)
+    state.handler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") {
+        return {
+          data: [
+            { campaign_id: CAMPAIGN_A, role: "owner" },
+            { campaign_id: CAMPAIGN_B, role: "owner" },
+            { campaign_id: CAMPAIGN_C, role: "editor" },
+          ],
+        }
+      }
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: [
+            makeCampaign({
+              id: CAMPAIGN_A,
+              slug: "bep-am-a4",
+              title: "Bếp ấm A4",
+              type: "give",
+              status: "live",
+              created_at: "2026-11-16T00:00:00Z",
+            }),
+            makeCampaign({
+              id: CAMPAIGN_B,
+              slug: "sach-anh-a4",
+              title: "Sách ảnh A4",
+              type: "back",
+              status: "draft",
+              created_at: "2026-11-15T00:00:00Z",
+            }),
+            makeCampaign({
+              id: CAMPAIGN_C,
+              slug: "thu-vien-a4",
+              title: "Thư viện A4",
+              type: "give",
+              status: "closed",
+              organizer_id: "99999999-9999-4999-8999-999999999999",
+              created_at: "2026-11-14T00:00:00Z",
+            }),
+          ],
+        }
+      }
+      if (call.target === "public_campaigns") return { data: [] }
+      if (call.target === "campaign_impact_reports") return { data: [] }
+      if (call.target === "bank_transactions") return { data: [], count: 0 }
+      return undefined
+    }
+
+    const fullHtml = await renderAsync(await MyCampaignsPage())
+    expect(state.serviceUsed).toBe(false)
+    expect(fullHtml).toContain("data-organizer-campaigns-root")
+
+    const css = extractPrintCss(fullHtml)
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-organizer-campaigns-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111318 !important;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain(
+      ".container-page:has([data-organizer-campaigns-root]) > div:not(:has([data-organizer-campaigns-root]))"
+    )
+    expect(css).toContain('[data-organizer-campaigns-root] a[href^="/quan-ly/chien-dich/export"]')
+    expect(css).toContain(
+      '[data-organizer-campaigns-root] ul[aria-label="Danh sách chiến dịch của tôi"] > li > div:last-child'
+    )
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).toContain('[data-organizer-campaigns-root] ul[aria-label="Danh sách chiến dịch của tôi"] > li')
+    expect(css).not.toMatch(/ul\s*\{[^}]*break-inside:\s*avoid/)
+
+    // Create CTA & filter bar wrapper carry print:hidden
+    expect(fullHtml).toMatch(/<a[^>]*class="[^"]*print:hidden[^"]*"[^>]*href="\/tao-chien-dich"/)
+    expect(fullHtml).toMatch(/class="[^"]*print:hidden[^"]*"[^>]*data-campaigns-filter-bar=""/)
+
+    // 2. Simple workbench (1 campaign): next-step actions & nested filter bar carry print:hidden
+    state.handler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") {
+        return { data: [{ campaign_id: CAMPAIGN_A, role: "owner" }] }
+      }
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: [
+            makeCampaign({ id: CAMPAIGN_A, slug: "bep-am-simple", title: "Bếp ấm", type: "give", status: "live" }),
+          ],
+        }
+      }
+      if (call.target === "public_campaigns") return { data: [] }
+      if (call.target === "bank_transactions") return { data: [], count: 0 }
+      return undefined
+    }
+    const simpleHtml = await renderAsync(await MyCampaignsPage())
+    expect(simpleHtml).toContain("data-organizer-campaigns-root")
+    expect(simpleHtml).toMatch(/data-next-step-actions=""[^>]*class="[^"]*print:hidden[^"]*"/)
+    expect(simpleHtml).toMatch(/class="[^"]*print:hidden[^"]*"[^>]*data-campaigns-filter-bar=""/)
+
+    // 3. Empty state also wraps in [data-organizer-campaigns-root] and emits static A4 @page print CSS
+    state.handler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") return { data: [] }
+      if (call.target === "rpc:managed_campaigns") return { data: [] }
+      return undefined
+    }
+    const emptyHtml = await renderAsync(await MyCampaignsPage())
+    expect(emptyHtml).toContain("data-organizer-campaigns-root")
+    expect(extractPrintCss(emptyHtml)).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+
+    for (const rendered of [fullHtml, simpleHtml, emptyHtml]) {
+      expect(rendered).not.toMatch(RAW_PALETTE_CLASS)
+    }
+    expect(state.serviceUsed).toBe(false)
+  })
 })

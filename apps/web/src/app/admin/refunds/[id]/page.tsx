@@ -35,6 +35,59 @@ import { recordStaffRefund } from "./actions"
 export const metadata: Metadata = { title: "Ghi khoản hoàn tiền", robots: { index: false } }
 
 /**
+ * Route-scoped A4 portrait print stylesheet for `/admin/refunds/[id]`
+ * (DOS/Give#1327). Kept static and local inside
+ * `[data-admin-refund-dossier-root]` so `globals.css` stays untouched, unmounts
+ * cleanly on navigation, enforces A4 portrait margins and dark-on-white ink,
+ * hides the `AdminLayout` sidebar, back link, and irreversible staff refund
+ * forms in print, allows multi-item transaction lists to paginate across pages,
+ * and keeps headings and individual transaction dossier cards intact.
+ */
+const ADMIN_REFUND_DOSSIER_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  [data-admin-refund-dossier-root] {",
+  "    background: #ffffff !important;",
+  "    color: #111318 !important;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "  }",
+  "  .container-page:has([data-admin-refund-dossier-root]) {",
+  "    display: block !important;",
+  "    max-width: none !important;",
+  "    padding-inline: 0 !important;",
+  "    padding-block: 0 !important;",
+  "  }",
+  "  .container-page:has([data-admin-refund-dossier-root]) > div:not(:has([data-admin-refund-dossier-root])) {",
+  "    display: none !important;",
+  "  }",
+  "  .container-page:has([data-admin-refund-dossier-root]) > div:has([data-admin-refund-dossier-root]) {",
+  "    margin-top: 0 !important;",
+  "    width: 100% !important;",
+  "  }",
+  '  [data-admin-refund-dossier-root] > a[href="/admin/refunds"],',
+  "  [data-admin-refund-dossier-root] form,",
+  '  [data-admin-refund-dossier-root] [data-refund-action="record"] {',
+  "    display: none !important;",
+  "  }",
+  "  [data-admin-refund-dossier-root] ul {",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-admin-refund-dossier-root] h1,",
+  "  [data-admin-refund-dossier-root] h2,",
+  "  [data-admin-refund-dossier-root] h3 {",
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  "  [data-admin-refund-dossier-root] ul > li {",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "}",
+].join("\n")
+
+/**
  * One campaign's transfers out still to explain, for finance (DOS/Give#203):
  * each can be recorded as a refund to a contribution of the campaign. The
  * same list as the organizer's (listUnexplainedOutgoing): transfers paired as
@@ -58,8 +111,9 @@ export default async function AdminCampaignRefundsPage({ params }: { params: Pro
   ])
 
   return (
-    <div className="space-y-6">
-      <Link href="/admin/refunds" className="inline-flex min-h-11 items-center link">
+    <div data-admin-refund-dossier-root="" className="min-w-0 space-y-6 print:space-y-4">
+      <style data-admin-refund-dossier-print-css="">{ADMIN_REFUND_DOSSIER_A4_PRINT_CSS}</style>
+      <Link href="/admin/refunds" className="inline-flex min-h-11 items-center link print:hidden">
         ← Các chiến dịch có khoản tiền ra chưa giải trình
       </Link>
       <AdminPage
@@ -68,7 +122,10 @@ export default async function AdminCampaignRefundsPage({ params }: { params: Pro
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <StatusBadge status={campaign.status} />
             {isPublicStatus(campaign.status) && (
-              <Link href={statementHref(campaign.slug, "all")} className="inline-flex min-h-11 items-center link">
+              <Link
+                href={statementHref(campaign.slug, "all")}
+                className="inline-flex min-h-11 items-center link print:hidden"
+              >
                 Xem sao kê công khai →
               </Link>
             )}
@@ -159,7 +216,7 @@ function RefundForm({
     )
   }
   return (
-    <div className="border-t border-border pt-6">
+    <div className="border-t border-border pt-6 print:hidden">
       <details className="group/refund rounded-md border border-border bg-surface/50 p-4" data-refund-action="record">
         <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold text-primary underline-offset-[0.2em] hover:underline [&::-webkit-details-marker]:hidden">
           <ChevronDownIcon

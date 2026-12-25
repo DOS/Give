@@ -166,4 +166,67 @@ describe("AdminCampaignRefundsPage (/admin/refunds/[id], DOS/Give#203 & #1130)",
     // Returned transfer section rendered separately without form
     expect(doc.querySelector('section[aria-labelledby="returned"]')?.textContent).toContain("NGAN HANG TRA LAI")
   })
+
+  it("emits static route-scoped A4 @page print CSS, hides back link/statement link/refund forms, keeps status & 4-eyes intact across populated and empty states (Give v97E, DOS/Give#1327)", async () => {
+    const RAW_PALETTE_CLASS =
+      /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+    state.pending = [
+      outgoingTx({ id: "tx-matchable", amount: 500_000 }),
+      outgoingTx({ id: "tx-unmatchable", amount: 5_000_000 }),
+    ]
+    state.returned = [outgoingTx({ id: "tx-returned", amount: 200_000 })]
+    state.refundable = [refundableContribution()]
+
+    const { html, doc } = await renderPage()
+
+    // 4-eyes guard preserved
+    expect(isStaffMock).toHaveBeenCalledWith(expect.anything(), FINANCE_ROLES)
+    expect(listRefundableMock).toHaveBeenCalledWith(expect.anything(), CAMPAIGN_ID, FINANCE_USER)
+
+    const root = doc.querySelector("[data-admin-refund-dossier-root]")
+    expect(root).not.toBeNull()
+    const styleEl = root?.querySelector("style[data-admin-refund-dossier-print-css]")
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ""
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-admin-refund-dossier-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111318 !important;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain(
+      ".container-page:has([data-admin-refund-dossier-root]) > div:not(:has([data-admin-refund-dossier-root]))"
+    )
+    expect(css).toContain('[data-admin-refund-dossier-root] > a[href="/admin/refunds"]')
+    expect(css).toContain('[data-admin-refund-dossier-root] [data-refund-action="record"]')
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).toContain("[data-admin-refund-dossier-root] ul > li")
+    expect(css).not.toMatch(/ul\s*\{[^}]*break-inside:\s*avoid/)
+
+    // Back link, public statement link, and record-refund disclosure wrapper carry print:hidden
+    expect(doc.querySelector('a[href="/admin/refunds"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector('a[href="/chien-dich/quy-hoan-tien/sao-ke"]')?.getAttribute("class")).toContain(
+      "print:hidden"
+    )
+    const refundDetails = doc.querySelector('details[data-refund-action="record"]')
+    expect(refundDetails?.parentElement?.getAttribute("class")).toContain("print:hidden")
+
+    // Empty pending state still wraps in [data-admin-refund-dossier-root] and emits static A4 @page CSS
+    state.pending = []
+    state.returned = []
+    state.refundable = []
+    const empty = await renderPage()
+    expect(empty.doc.querySelector("[data-admin-refund-dossier-root]")).not.toBeNull()
+    expect(empty.doc.querySelector("style[data-admin-refund-dossier-print-css]")?.textContent ?? "").toContain(
+      "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }"
+    )
+
+    for (const rendered of [html, empty.html]) {
+      expect(rendered).not.toMatch(RAW_PALETTE_CLASS)
+    }
+  })
 })

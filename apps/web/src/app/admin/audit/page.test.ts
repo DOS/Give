@@ -239,4 +239,87 @@ describe("AdminAuditPage (/admin/audit, DOS/Give#421)", () => {
     const prevLink = pagination.querySelector('a[href*="page=2"]')!
     expect(prevLink.getAttribute("href")).toBe("/admin/audit?domain=system&actor=system&page=2")
   })
+
+  it("emits static route-scoped A4 @page print CSS, repeating thead, and print:hidden chrome across populated, paginated, invalid, and empty states (Give v97E, DOS/Give#1327)", async () => {
+    const RAW_PALETTE_CLASS =
+      /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+    // 1. Populated + paginated + filtered view
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "rpc:list_admins") return { data: [] }
+      if (call.target === "audit_log") return { data: [makeEntry({ id: 42 })], count: 120 }
+      return undefined
+    }
+
+    const { html, doc } = await renderPage({ domain: "reconciliation", from: "2026-11-01" })
+    expect(state.dbServiceCalls).toBe(0)
+
+    const root = doc.querySelector("[data-admin-audit-root]")
+    expect(root).not.toBeNull()
+    const styleEl = root?.querySelector("style[data-admin-audit-print-css]")
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ""
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-admin-audit-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111318 !important;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain(".container-page:has([data-admin-audit-root]) > div:not(:has([data-admin-audit-root]))")
+    expect(css).toContain('[data-admin-audit-root] [data-slot="table-container"]')
+    expect(css).toContain("overflow: visible !important;")
+    expect(css).toContain("display: table-header-group;")
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).not.toMatch(/ul\s*\{[^}]*break-inside:\s*avoid/)
+    expect(css).not.toMatch(/table\s*\{[^}]*break-inside:\s*avoid/)
+
+    // Interactive CSV export, filter section/drawer, and pagination carry print:hidden
+    expect(doc.querySelector('a[href^="/admin/audit/export"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector('section[aria-label="Bộ lọc nhật ký kiểm toán"]')?.getAttribute("class")).toContain(
+      "print:hidden"
+    )
+    expect(doc.querySelector('details[data-audit-disclosure="filters"]')?.getAttribute("class")).toContain(
+      "print:hidden"
+    )
+    expect(doc.querySelector('nav[aria-label="Phân trang nhật ký kiểm toán"]')?.getAttribute("class")).toContain(
+      "print:hidden"
+    )
+
+    // Print-only pagination summary remains visible in print
+    const printRange = doc.querySelector("[data-admin-audit-print-range]")
+    expect(printRange?.getAttribute("class")).toContain("hidden")
+    expect(printRange?.getAttribute("class")).toContain("print:block")
+    expect(printRange?.textContent).toContain("Trang 1 / 3")
+
+    // 2. Empty filtered state emits root marker, static CSS, and print:hidden clear-filters link
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "rpc:list_admins") return { data: [] }
+      if (call.target === "audit_log") return { data: [], count: 0 }
+      return undefined
+    }
+    const empty = await renderPage({ domain: "roles" })
+    expect(empty.doc.querySelector("[data-admin-audit-root]")).not.toBeNull()
+    expect(empty.doc.querySelector("style[data-admin-audit-print-css]")?.textContent ?? "").toContain(
+      "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }"
+    )
+    expect(
+      empty.doc.querySelector('section[aria-labelledby="entries"] a[href="/admin/audit"]')?.getAttribute("class")
+    ).toContain("print:hidden")
+
+    // 3. Invalid entity_id state still emits static print CSS without leaking raw palette classes
+    const invalid = await renderPage({ entity_id: "not-a-uuid" })
+    expect(invalid.doc.querySelector("style[data-admin-audit-print-css]")?.textContent ?? "").toContain(
+      "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }"
+    )
+
+    for (const rendered of [html, empty.html, invalid.html]) {
+      expect(rendered).not.toMatch(RAW_PALETTE_CLASS)
+    }
+    expect(state.dbServiceCalls).toBe(0)
+  })
 })
