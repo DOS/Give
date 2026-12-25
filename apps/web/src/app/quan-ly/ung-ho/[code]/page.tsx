@@ -3,6 +3,7 @@ import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 import type { ReactNode } from "react"
 
+import { CopyButton } from "@/components/CopyButton"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { PledgeLiveStatus } from "@/components/PledgeLiveStatus"
 import { ThankYouCardButton } from "@/components/ThankYouCardButton"
@@ -53,6 +54,40 @@ import { submitPledgeSurveyResponse } from "./actions"
 import { VerifiedPledgeReceiptCard } from "./VerifiedPledgeReceiptCard"
 
 export const metadata: Metadata = { title: "Cam kết ủng hộ", robots: { index: false, follow: false } }
+
+/**
+ * Route-scoped A4 portrait print stylesheet for `/quan-ly/ung-ho/[code]` (DOS/Give#1273).
+ * Kept local to this route so `globals.css` and sibling pages stay untouched while
+ * enforcing A4 portrait margins, crisp dark-on-white ink, full-width print flow,
+ * and page-break protection on headings, the verified receipt card, and its QR block.
+ */
+const PLEDGE_RECEIPT_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  [data-pledge-page-root] {",
+  "    background: #ffffff !important;",
+  "    color: #111318 !important;",
+  "    max-width: none !important;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "  }",
+  "  [data-pledge-page-root]:has([data-verified-receipt]) {",
+  "    padding-inline: 0 !important;",
+  "    padding-block: 0 !important;",
+  "  }",
+  "  [data-pledge-page-root] h1,",
+  "  [data-pledge-page-root] h2,",
+  "  [data-pledge-page-root] h3 {",
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  "  [data-pledge-page-root] [data-verified-receipt],",
+  "  [data-pledge-page-root] [data-receipt-verification-qr] {",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "}",
+].join("\n")
 
 /** The signed-in backer's own pledge; anyone else gets the not-found page. */
 async function loadPledge(
@@ -478,6 +513,7 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
       break
   }
 
+  const trimmedReferenceCode = pledge.reference_code.trim()
   const receiptContainerPrintClass = hasReceipt ? " print:p-0" : ""
   const receiptChromePrintClass = hasReceipt ? " print:hidden" : ""
   const receiptGridPrintClass = hasReceipt
@@ -511,8 +547,15 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
         </div>
         <div className="min-w-0">
           <dt className="text-sm text-muted">Mã cam kết</dt>
-          <dd className="mt-1">
+          <dd className="mt-1 flex min-w-0 flex-wrap items-center gap-2">
             <RefCode size="lg">{pledge.reference_code}</RefCode>
+            {trimmedReferenceCode && (
+              <CopyButton
+                value={trimmedReferenceCode}
+                name={`mã cam kết ${trimmedReferenceCode}`}
+                className="min-h-11 print:hidden"
+              />
+            )}
           </dd>
         </div>
         <div className="min-w-0 sm:col-span-2 lg:col-span-1">
@@ -592,7 +635,8 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
   )
 
   return (
-    <div className={`container-page pt-6 pb-16 sm:pt-8 lg:pb-24${receiptContainerPrintClass}`}>
+    <div data-pledge-page-root className={`container-page pt-6 pb-16 sm:pt-8 lg:pb-24${receiptContainerPrintClass}`}>
+      <style data-pledge-print-style>{PLEDGE_RECEIPT_A4_PRINT_CSS}</style>
       <header className={`min-w-0${receiptChromePrintClass}`}>
         <p className="text-sm text-muted">Cam kết ủng hộ dự án</p>
         <h1 className="mt-2 text-h1-phone tracking-tight break-words sm:text-h1">
