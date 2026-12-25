@@ -213,6 +213,7 @@ describe("PackingSlipsPage (DOS/Give#420)", () => {
       expect(html).toContain("Chỉ in phiếu đóng gói được khi dự án đã gây quỹ thành công.")
       expect(html).toContain(`>${label}<`)
       expect(html).not.toContain("data-shipping-manifest")
+      expect(html).not.toContain("data-packing-slips-print-css")
     })
   })
 
@@ -386,6 +387,7 @@ describe("PackingSlipsPage (DOS/Give#420)", () => {
       const html = await renderPage(CAMPAIGN, { q: "KHONGCO" })
       expect(html).toContain("Không có lượt ủng hộ đã thanh toán nào khớp bộ lọc.")
       expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[\s\S]*In \/ Lưu phiếu đóng gói \(A4 PDF\)/)
+      expect(html).toContain("data-packing-slips-print-css")
     })
 
     it("renders scan-truncated notice, printed A4 manifest caveat, '+' total labels, and consistent batch-cap pages", async () => {
@@ -512,6 +514,93 @@ describe("PackingSlipsPage (DOS/Give#420)", () => {
       expect(html).toContain('data-readiness-metric="missing-survey"')
       expect(html).toMatch(/data-readiness-metric="missing-survey"[\s\S]*?<dd[^>]*text-fg[^>]*>1<\/dd>/)
       expect(html).toContain("Chưa trả lời khảo sát")
+    })
+
+    it("renders route-scoped A4 @page print CSS, multi-page splittable shipping manifest, and screen-only min-h-11 GV CopyButtons (DOS/Give#1272)", async () => {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }
+        if (call.target === "reward_tiers") {
+          return {
+            data: [makeTier(TIER_EARLY, "Bản sớm", 1), makeTier(TIER_DELUXE, "Bản đặc biệt", 2)],
+          }
+        }
+        if (call.target === "campaign_surveys") return { data: null }
+        if (call.target === "contributions") {
+          return {
+            count: 3,
+            data: [
+              makePledge({ id: PLEDGE_1, reference_code: "GVBK5001", reward_tier_id: TIER_EARLY }),
+              makePledge({ id: PLEDGE_2, reference_code: "  GVBK5002  ", reward_tier_id: TIER_DELUXE }),
+              makePledge({
+                id: "77777777-7777-4777-8777-777777777777",
+                reference_code: "   ",
+                reward_tier_id: TIER_EARLY,
+              }),
+            ],
+          }
+        }
+        return undefined
+      }
+
+      const html = await renderPage(CAMPAIGN)
+      const doc = document.implementation.createHTMLDocument()
+      doc.body.innerHTML = html
+
+      // Route-scoped static A4 @page + @media print CSS inside [data-packing-slips-root]
+      const rootEl = doc.querySelector("[data-packing-slips-root]")
+      expect(rootEl).not.toBeNull()
+      const printStyle = rootEl?.querySelector("style[data-packing-slips-print-css]")
+      expect(printStyle).not.toBeNull()
+      const css = printStyle?.textContent ?? ""
+      expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+      expect(css).toContain("@media print")
+      expect(css).toContain("display: table-header-group;")
+      expect(css).toContain("background: #ffffff !important;")
+      expect(css).toContain("color: #111318 !important;")
+      expect(css).toContain("[data-shipping-manifest]")
+      expect(css).toContain("break-inside: auto !important;")
+      expect(css).toContain("[data-packing-slip]")
+      expect(css).toContain("break-inside: avoid;")
+
+      // Multi-tier manifest section MUST NOT wrap whole container in print:break-inside-avoid or .card
+      const manifest = doc.querySelector("section[data-shipping-manifest]")
+      expect(manifest).not.toBeNull()
+      expect(manifest?.className).not.toContain("print:break-inside-avoid")
+      expect(manifest?.classList.contains("card")).toBe(false)
+      expect(manifest?.className).toContain("print:break-inside-auto")
+
+      // Individual manifest body rows and packing slips keep break-inside-avoid protection
+      const manifestRows = Array.from(manifest?.querySelectorAll("tbody tr") ?? [])
+      expect(manifestRows).toHaveLength(2)
+      for (const row of manifestRows) {
+        expect(row.className).toContain("print:break-inside-avoid")
+      }
+
+      // Slip 1 & Slip 2 render screen-only (min-h-11 print:hidden) disambiguated CopyButtons; blank Slip 3 omits CopyButton
+      const slip1 = doc.querySelector('li[data-packing-slip="GVBK5001"]')
+      const slip1Copy = slip1?.querySelector('button[type="button"]')
+      expect(slip1Copy).not.toBeNull()
+      expect(slip1Copy?.className).toContain("min-h-11")
+      expect(slip1Copy?.className).toContain("print:hidden")
+      expect(slip1Copy?.textContent).toContain("Sao chép")
+      expect(slip1Copy?.textContent).toContain("mã phiếu GVBK5001")
+      expect(slip1?.className).toContain("print:break-inside-avoid")
+
+      const slip2 = doc.querySelector('li[data-packing-slip="  GVBK5002  "]')
+      const slip2Copy = slip2?.querySelector('button[type="button"]')
+      expect(slip2Copy).not.toBeNull()
+      expect(slip2Copy?.className).toContain("min-h-11")
+      expect(slip2Copy?.className).toContain("print:hidden")
+      expect(slip2Copy?.textContent).toContain("mã phiếu GVBK5002")
+
+      const blankSlip = doc.querySelector('li[data-packing-slip="   "]')
+      expect(blankSlip).not.toBeNull()
+      expect(blankSlip?.querySelector('button[type="button"]')).toBeNull()
+
+      // Semantic DESIGN.md tokens only (zero raw Tailwind palette classes)
+      expect(html).not.toMatch(
+        /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/
+      )
     })
   })
 })
