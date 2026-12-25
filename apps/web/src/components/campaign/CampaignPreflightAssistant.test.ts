@@ -641,7 +641,13 @@ describe("CampaignPreflightAssistant (DOS/Give#632)", () => {
 
     const section = container.querySelector<HTMLElement>(`#${CAMPAIGN_PREFLIGHT_SECTION_ID}`)!
     expect(section.getAttribute("data-preflight-scope")).toBe("content_only")
-    expect(section.querySelector("[data-preflight-scope-badge]")?.textContent).toContain("Chỉ kiểm tra nội dung")
+    const scopeBadge = section.querySelector("[data-preflight-scope-badge]")!
+    expect(scopeBadge.textContent).toContain("Chỉ kiểm tra nội dung")
+    expect(scopeBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(scopeBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(scopeBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
     expect(section.querySelector("[data-preflight-editor-notice]")?.textContent).toContain("người tổ chức chính")
     expect(section.querySelector("[data-preflight-dosafe-toggle]")).toBeNull()
     expect(section.querySelector("[data-preflight-dosafe-drawer]")).toBeNull()

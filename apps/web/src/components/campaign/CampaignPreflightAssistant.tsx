@@ -966,17 +966,17 @@ export function CampaignPreflightAssistant({
     >
       {/* Header & Layer A: Instant Zero-Network Readiness Meter */}
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <HeadingTag id={headingId} className="flex items-center gap-2 text-h3 text-fg">
             <ShieldIcon width={20} height={20} className="shrink-0 text-primary" />
             <span>Trợ lý AI &amp; Kiểm tra an toàn theo Nghị định 93</span>
           </HeadingTag>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Badge tone={tierBadgeTone(localEval.tier)} data-preflight-tier={localEval.tier}>
               {tierLabelVi(localEval.tier)}
             </Badge>
             {surface === "editor" && !effectiveIsOwner && (
-              <Badge tone="info" data-preflight-scope-badge>
+              <Badge tone="info" wrap data-preflight-scope-badge>
                 Đồng tổ chức · Chỉ kiểm tra nội dung
               </Badge>
             )}

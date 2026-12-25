@@ -2033,6 +2033,15 @@ describe("EditCampaignPage supporters-only updates composer & badges (DOS/Give#3
       expect(rows).toHaveLength(2)
       expect(rows[0].textContent).toContain("Chỉ dành cho người ủng hộ")
       expect(rows[1].textContent).toContain("Chỉ dành cho người ủng hộ")
+      const backersOnlyBadge = Array.from(rows[0].querySelectorAll("span")).find(
+        (el) => el.textContent?.trim() === "Chỉ dành cho người ủng hộ"
+      )
+      expect(backersOnlyBadge).toBeDefined()
+      expect(backersOnlyBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+      expect(backersOnlyBadge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(backersOnlyBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
       expect(rows[1].querySelector(`a[href="/chien-dich/chien-dich-a#cap-nhat-${BACKERS_PUBLISHED}"]`)).not.toBeNull()
 
       const publishBackersDraftBtn = [...rows[0].querySelectorAll<HTMLButtonElement>('button[type="submit"]')].find(
@@ -2472,6 +2481,15 @@ describe("EditCampaignPage 4-stage readiness, live VietQR donor preview & InfoTi
     const preview = doc.querySelector("#receiving-account [data-vietqr-donor-preview]")
     expect(preview).not.toBeNull()
     expect(preview?.textContent).toContain("Xem trước nhà hảo tâm · Mã minh hoạ")
+    const previewBadge = Array.from(preview?.querySelectorAll("span") ?? []).find(
+      (el) => el.textContent?.trim() === "Xem trước nhà hảo tâm · Mã minh hoạ"
+    )
+    expect(previewBadge).toBeDefined()
+    expect(previewBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(previewBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(previewBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
     expect(preview?.querySelector("[data-vietqr-preview-qr] svg")).not.toBeNull()
     expect(preview?.querySelector("[data-vietqr-preview-bank]")?.textContent).toBe("Vietcombank")
     expect(preview?.querySelector("[data-vietqr-preview-account-number]")?.textContent).toBe("0011012345678")

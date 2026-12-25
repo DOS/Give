@@ -254,4 +254,54 @@ describe("TingeeLinkPanel Safe Mode behavior (DOS/Give#25)", () => {
       expect(html).not.toMatch(/\bVA\b/)
     }
   })
+
+  it("wraps long pending, failed, and ACB debit badges cleanly on narrow cards (DOS/Give#1325)", () => {
+    const parseHtml = (html: string) => {
+      const host = document.createElement("div")
+      host.innerHTML = html
+      return host
+    }
+
+    const assertWraps = (badge: Element | undefined) => {
+      expect(badge).toBeDefined()
+      const classes = badge!.className.split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+    }
+
+    const pendingRoot = parseHtml(
+      renderToStaticMarkup(createElement(TingeeLinkPanel, makeProps({ link: makeLink("pending") })))
+    )
+    const pendingBadge = Array.from(pendingRoot.querySelectorAll("span")).find(
+      (el) => el.textContent?.trim() === "Đang chờ xác nhận ngân hàng"
+    )
+    assertWraps(pendingBadge)
+    expect(pendingBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+
+    const failedRoot = parseHtml(
+      renderToStaticMarkup(
+        createElement(TingeeLinkPanel, makeProps({ tingeeUiConfig: ENABLED_CONFIG, link: makeLink("failed") }))
+      )
+    )
+    const failedBadge = Array.from(failedRoot.querySelectorAll("span")).find(
+      (el) => el.textContent?.trim() === "Kết nối không khớp — cần thử lại"
+    )
+    assertWraps(failedBadge)
+    expect(failedBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+
+    const activeRoot = parseHtml(
+      renderToStaticMarkup(createElement(TingeeLinkPanel, makeProps({ link: makeLink("active") })))
+    )
+    const acbDebitBadge = Array.from(activeRoot.querySelectorAll("span")).find(
+      (el) => el.textContent?.trim() === "Tự động ghi nhận cả tiền ra (ACB)"
+    )
+    assertWraps(acbDebitBadge)
+    expect(acbDebitBadge!.className.split(/\s+/)).toContain("min-w-0")
+    expect(acbDebitBadge!.parentElement?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["min-w-0", "max-w-full"])
+    )
+    expect(acbDebitBadge!.parentElement?.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+  })
 })

@@ -104,6 +104,15 @@ describe("UploadForm auto-detect dropzone & inline preflight preview (DOS/Give#7
     expect(container.querySelector("select#parser")).toBeNull()
     expect(container.textContent).toContain("Tự động nhận diện · ngân hàng Việt Nam")
     expect(container.textContent).not.toMatch(/\b(NAPAS|Tingee|DOSafe)\b/i)
+    const autoParserBadge = Array.from(container.querySelectorAll("span")).find(
+      (el) => el.textContent?.trim() === "Tự động nhận diện · ngân hàng Việt Nam"
+    )
+    expect(autoParserBadge).toBeDefined()
+    expect(autoParserBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(autoParserBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(autoParserBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
 
     // Switching to Vietcombank (9-bank dedicated account) also keeps hidden parser="auto" by default.
     const accountSelect = container.querySelector<HTMLSelectElement>("select#account_id")!
@@ -174,6 +183,15 @@ describe("UploadForm auto-detect dropzone & inline preflight preview (DOS/Give#7
     expect(dropzone.getAttribute("data-dragging")).toBe("false")
     expect(dropzone.className).toContain("bg-surface")
     expect(container.textContent).toContain("CSV · XLSX (5 MB) · PDF (15 MB)")
+    const formatBadge = Array.from(container.querySelectorAll("span")).find(
+      (el) => el.textContent?.trim() === "CSV · XLSX (5 MB) · PDF (15 MB)"
+    )
+    expect(formatBadge).toBeDefined()
+    expect(formatBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(formatBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(formatBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
 
     const fileInput = container.querySelector<HTMLInputElement>("input#file")!
     expect(fileInput.getAttribute("accept")).toBe(".csv,.xlsx,.pdf")
@@ -239,7 +257,13 @@ describe("UploadForm auto-detect dropzone & inline preflight preview (DOS/Give#7
     const preview = container.querySelector<HTMLElement>("[data-preflight-preview]")!
     expect(preview).not.toBeNull()
     expect(preview.getAttribute("data-preflight-status")).toBe("ready")
-    expect(preview.querySelector("[data-preflight-bank]")?.textContent).toContain("MB")
+    const bankBadge = preview.querySelector("[data-preflight-bank]")!
+    expect(bankBadge.textContent).toContain("MB")
+    expect(bankBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(bankBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(bankBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
     expect(preview.querySelector("[data-preflight-rows]")?.textContent).toContain("giao dịch")
     expect(preview.querySelector("[data-preflight-balance]")?.textContent).toBe("Số dư liên tục")
     expect(preview.querySelector("[data-preflight-gv]")?.textContent).toContain("mã GV…")
@@ -254,7 +278,13 @@ describe("UploadForm auto-detect dropzone & inline preflight preview (DOS/Give#7
     expect(action).toHaveBeenCalledTimes(1)
     expect(submittedForm[0]?.get("parser")).toBe("auto")
     expect((submittedForm[0]?.get("file") as File | null)?.name).toBe("mb-saoke.csv")
-    expect(container.querySelector("[data-resolved-parser='mb-bank']")).not.toBeNull()
+    const resolvedParserBadge = container.querySelector("[data-resolved-parser='mb-bank']")!
+    expect(resolvedParserBadge).not.toBeNull()
+    expect(resolvedParserBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(resolvedParserBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(resolvedParserBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
   })
 
   it("shows a warning with a link to /kiem-tra-sao-ke for unreadable PDF or unrecognized CSV files", async () => {
@@ -366,7 +396,13 @@ describe("UploadForm auto-detect dropzone & inline preflight preview (DOS/Give#7
     const preview = container.querySelector<HTMLElement>("[data-preflight-preview]")!
     expect(preview).not.toBeNull()
     expect(preview.getAttribute("data-preflight-status")).toBe("pdf_ready")
-    expect(preview.querySelector("[data-preflight-bank]")?.textContent).toContain("Techcombank")
+    const pdfBankBadge = preview.querySelector("[data-preflight-bank]")!
+    expect(pdfBankBadge.textContent).toContain("Techcombank")
+    expect(pdfBankBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(pdfBankBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(pdfBankBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
     expect(preview.querySelector("[data-preflight-rows]")?.textContent).toContain("2 giao dịch")
     expect(preview.querySelector("[data-preflight-balance]")?.textContent).toBe("Số dư liên tục")
     expect(preview.querySelector("[data-preflight-pdf-badge]")?.textContent).toContain("Chuyển sang CSV cục bộ")

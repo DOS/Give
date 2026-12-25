@@ -322,11 +322,11 @@ export function UnmatchedWorkbenchCard({
             )}
           </dd>
         </div>
-        <div className="sm:col-span-3">
-          <dt className="flex flex-wrap items-center gap-2 text-sm text-muted">
+        <div className="min-w-0 sm:col-span-3">
+          <dt className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted">
             <span>Nội dung chuyển khoản</span>
             {redactedMemo.hasRedactions && (
-              <Badge tone="neutral" data-pii-masked="true">
+              <Badge tone="neutral" wrap data-pii-masked="true">
                 Đã ẩn thông tin nhạy cảm theo NĐ13
               </Badge>
             )}
@@ -473,9 +473,9 @@ export function UnmatchedWorkbenchCard({
                       </p>
                     )}
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
                       {suggestion.reasons.map((reason) => (
-                        <Badge key={reason} tone="info">
+                        <Badge key={reason} tone="info" wrap>
                           {SMART_MATCH_REASON_LABELS[reason]}
                         </Badge>
                       ))}
@@ -623,9 +623,9 @@ export function UnmatchedWorkbenchCard({
                     <dd className="font-semibold text-fg tabular-nums">{confirmingSuggestion.formattedDeltaVnd}</dd>
                   </div>
                 </dl>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   {confirmingSuggestion.reasons.map((reason) => (
-                    <Badge key={reason} tone="info">
+                    <Badge key={reason} tone="info" wrap>
                       {SMART_MATCH_REASON_LABELS[reason]}
                     </Badge>
                   ))}

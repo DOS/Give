@@ -171,6 +171,24 @@ describe("ReceiptForgeryVerifier (DOS/Give#985)", () => {
     expect(resultEl.textContent).toContain("6%")
     expect(resultEl.querySelector("[data-verify-disclaimer]")?.textContent).toContain("Nghị định 93/2021")
     expect(container.textContent).not.toMatch(/\b(DOSafe|Tingee|NAPAS)\b/i)
+
+    // Long file-format & verification-status badges wrap cleanly on narrow mobile cards (DOS/Give#1325)
+    const formatBadge = Array.from(container.querySelectorAll("span")).find(
+      (el) => el.textContent?.trim() === "JPEG · PNG · WebP · Tối đa 4 MB"
+    )
+    expect(formatBadge).toBeDefined()
+    expect(formatBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(formatBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(formatBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+
+    const statusBadge = resultEl.querySelector("[data-verify-receipt-status]")!
+    expect(statusBadge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(statusBadge.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(statusBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
   })
 
   it("validates missing file and displays calm Vietnamese alert on HTTP 429/500 errors", async () => {
