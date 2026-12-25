@@ -13,7 +13,7 @@ import { PosterStudioClient } from "./PosterStudioClient"
 
 const PAGE_TITLE = "Tạo Poster VietQR gây quỹ minh bạch chuẩn Nghị định 93/2021"
 const PAGE_DESCRIPTION =
-  "Studio tạo Poster VietQR chuẩn ngân hàng Việt Nam hoàn toàn trên trình duyệt (xử lý cục bộ theo Nghị định 13/2023): hỗ trợ 47 ngân hàng tại Việt Nam, không giữ tiền, nhắc mốc 90 ngày Khoản 2 Điều 8 Nghị định 93/2021 cho đợt cứu trợ thiên tai, dịch bệnh, sự cố, xuất ảnh PNG 1080px, SVG sắc nét, in A4 và bộ bài đăng Facebook/Zalo miễn phí."
+  "Studio tạo Poster VietQR chuẩn ngân hàng Việt Nam hoàn toàn trên trình duyệt (xử lý cục bộ theo Nghị định 13/2023): hỗ trợ 47 ngân hàng tại Việt Nam, không giữ tiền, nhắc tham khảo mốc 90 ngày Khoản 2 Điều 8 Nghị định 93/2021 cho tổ chức thuộc Điều 6 cứu trợ thiên tai, dịch bệnh, sự cố, xuất ảnh PNG 1080px, SVG sắc nét, in A4 và bộ bài đăng Facebook/Zalo miễn phí."
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -65,7 +65,7 @@ const POSTER_TRUST_PILLARS: readonly {
     summary: "Tự rà soát hạn tiếp nhận theo loại vận động và chuẩn hóa nội dung chuyển khoản.",
     detailLabel: "Chi tiết kiểm tra theo Nghị định 93/2021",
     detail:
-      "Tự động nhắc mốc tiếp nhận tối đa 90 ngày đối với đợt vận động khắc phục thiên tai, dịch bệnh, sự cố (Khoản 2 Điều 8 với tổ chức, trừ khi theo cam kết với bên đóng góp; Mẫu thông báo phụ lục với cá nhân — không áp dụng cho hỗ trợ bệnh hiểm nghèo hay mục đích thiện nguyện khác), nhắc tách tài khoản riêng (Điều 17) và chuẩn hóa nội dung chuyển khoản không dấu ≤ 25 ký tự.",
+      "Tự động nhắc tham khảo mốc 90 ngày kể từ ngày phát động (Khoản 2 Điều 8 NĐ 93/2021 đối với cơ quan, tổ chức thuộc Điều 6 cứu trợ thiên tai, dịch bệnh, sự cố — trừ cam kết với bên đóng góp hoặc quyết định kéo dài của Ban Vận động cấp tỉnh trở lên; cá nhân thực hiện riêng theo Điều 17 & Mẫu số 01; hỗ trợ bệnh hiểm nghèo hay mục đích khác vẫn theo quy định và thời hạn cam kết), nhắc tách tài khoản riêng (Điều 17) và chuẩn hóa nội dung chuyển khoản không dấu ≤ 25 ký tự.",
     href: "/nghi-dinh-93",
     linkLabel: "Rà soát Nghị định 93/2021 →",
   },
@@ -100,7 +100,7 @@ const POSTER_STUDIO_FAQS: readonly { readonly id: string; readonly question: str
     id: "decree-93-and-demo-watermark",
     question: "Vì sao poster hiển thị dấu 'MẪU MINH HỌA — KHÔNG CHUYỂN TIỀN' hoặc cảnh báo quá 90 ngày?",
     answer:
-      "4 mẫu khởi động nhanh sử dụng số tài khoản giả định để bạn xem thử bố cục an toàn nên poster tự đóng dấu cảnh báo không chuyển tiền cho tới khi bạn nhập số tài khoản thật. Riêng cảnh báo 90 ngày là lời nhắc theo Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP: tổ chức vận động khắc phục thiên tai, dịch bệnh, sự cố tiếp nhận tối đa 90 ngày kể từ ngày phát động (trừ trường hợp theo cam kết với tổ chức, cá nhân đóng góp; cá nhân áp dụng theo Mẫu thông báo phụ lục). Các đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo (Điều 22–24) hoặc thiện nguyện giáo dục, cộng đồng không bị áp trần 90 ngày này.",
+      "4 mẫu khởi động nhanh sử dụng số tài khoản giả định để bạn xem thử bố cục an toàn nên poster tự đóng dấu cảnh báo không chuyển tiền cho tới khi bạn nhập số tài khoản thật. Riêng lưu ý quá 90 ngày chỉ mang tính tham khảo (không kết luận vi phạm hay chặn tải poster) theo Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP: cơ quan, tổ chức thuộc Điều 6 vận động khắc phục thiên tai, dịch bệnh, sự cố tiếp nhận tối đa 90 ngày kể từ ngày phát động cuộc vận động, trừ trường hợp thực hiện theo cam kết với tổ chức, cá nhân đóng góp hoặc có quyết định kéo dài của Ban Vận động cấp tỉnh trở lên khi cần thiết (đơn vị không tự gia hạn; dừng nhận và đóng tài khoản theo Điểm a Khoản 1 Điều 9). Cá nhân vận động thực hiện nghĩa vụ thông báo và dừng tiếp nhận riêng theo Điều 17 & Mẫu số 01 Phụ lục; các đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo (Điều 22–24) hay thiện nguyện giáo dục, cộng đồng ngoài phạm vi Khoản 2 Điều 8 vẫn cần tuân thủ quy định liên quan và thời hạn đã cam kết.",
   },
   {
     id: "static-vs-dynamic-vietqr",
@@ -159,8 +159,8 @@ export default function VietQrPosterStudioPage() {
                 label="Chi tiết xử lý cục bộ và chuẩn Nghị định 93/2021 của công cụ tạo Poster VietQR"
                 className="mt-0.5 shrink-0"
               >
-                Chạy 100% trên trình duyệt theo Nghị định 13/2023, không thu hộ hay giữ tiền và tự nhắc mốc 90 ngày với
-                đợt cứu trợ thiên tai, dịch bệnh, sự cố theo Nghị định 93/2021.
+                Chạy 100% trên trình duyệt theo Nghị định 13/2023, không thu hộ hay giữ tiền và tự nhắc tham khảo mốc 90
+                ngày cho tổ chức thuộc Điều 6 cứu trợ thiên tai, dịch bệnh, sự cố theo Nghị định 93/2021.
               </InfoTip>
             </div>
 

@@ -1,0 +1,102 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+
+import { describe, expect, it } from "vitest"
+
+import {
+  detectTextPiiKinds,
+  formatPiiKindLabels,
+  isLikelyVnIntlPhoneDigits,
+  PII_KIND_LABELS,
+  stripUnlabeledCurrencyAmounts,
+} from "./pii-guard"
+
+describe("shared browser-local Decree 13 PII guard (apps/web/src/lib/pii-guard.ts, DOS/Give#1260)", () => {
+  it("flags phones, CCCD/CMND, bank accounts, and emails across formats", () => {
+    expect(detectTextPiiKinds("Gọi 0912345678 hoặc (024) 3812 3456")).toEqual(["phone"])
+    expect(detectTextPiiKinds("CCCD 001203045678 và 0012 0304 5678")).toEqual(["cccd"])
+    expect(detectTextPiiKinds("STK 1903 4567 8901 23.")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("Email: hotro@give.vn")).toEqual(["email"])
+    expect(formatPiiKindLabels(["phone", "cccd", "email"])).toBe(
+      `${PII_KIND_LABELS.phone}, ${PII_KIND_LABELS.cccd}, ${PII_KIND_LABELS.email}`
+    )
+  })
+
+  it("programmatically handles MB megabyte units including 100-200 MB ranges while still flagging MB Bank accounts", () => {
+    // Megabyte units & ranges must NOT trigger bank_account false positives
+    expect(detectTextPiiKinds("Gói 100MB 150000000 đ")).toEqual([])
+    expect(detectTextPiiKinds("Gói 100 MB 150000000 đ")).toEqual([])
+    expect(detectTextPiiKinds("100\u00a0MB 150000000 đ")).toEqual([])
+    expect(detectTextPiiKinds("File 0.5 MB 150000000 đ")).toEqual([])
+    expect(detectTextPiiKinds("File 2.5 MB 150000000 đ")).toEqual([])
+    expect(detectTextPiiKinds("File 2,5 MB 150000000 đ")).toEqual([])
+    expect(detectTextPiiKinds("Gói 100-200 MB 150000000 đ")).toEqual([])
+    expect(detectTextPiiKinds("Gói 100–200 MB 150000000 đ")).toEqual([])
+    expect(detectTextPiiKinds("Gói 100 - 200 MB 150000000 đ")).toEqual([])
+    expect(detectTextPiiKinds("Dung lượng 1.5-2.5 MB 150000000 VND")).toEqual([])
+    expect(detectTextPiiKinds("Gói 100-200 MB: 150000000 đ")).toEqual([])
+
+    // Explicit MB Bank, bare MB, ordinal/date + MB, and newline + MB MUST still be flagged
+    expect(detectTextPiiKinds("MB 1023456789 đ")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("MB Bank 1023456789 VND")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("TK MB 150000000 đ")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("STK MB 150000000 đ")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("Ngân hàng MB 150000000 đ")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("Đợt 2 MB 1023456789 đ")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("Đợt 1-2 MB 1023456789 đ")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("Ngày 20/05 MB 1023456789 đ")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("Ngày 20-05 MB 1023456789 đ")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("20-05 MB 1023456789 đ")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("2026-05-20 MB 1023456789 đ")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("2026–05–20 MB 1023456789 đ")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("20.05.2026 MB 1023456789 đ")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("Đợt 1\nMB 1023456789 đ")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("Gói 100-200 MB Bank 1023456789 đ")).toEqual(["bank_account"])
+  })
+
+  it("exempts trailing-zero 84... VND currency amounts while still flagging real 84... phones and labeled/standalone numbers", () => {
+    // Helper checks
+    expect(isLikelyVnIntlPhoneDigits("84912345678")).toBe(true)
+    expect(isLikelyVnIntlPhoneDigits("842438123456")).toBe(true)
+    expect(isLikelyVnIntlPhoneDigits("84900000000")).toBe(false)
+    expect(isLikelyVnIntlPhoneDigits("84500000000")).toBe(false)
+    expect(isLikelyVnIntlPhoneDigits("842000000000")).toBe(false)
+
+    // Round multi-billion 84... VND amounts with currency suffix are NOT phone PII
+    expect(detectTextPiiKinds("Giải ngân 84900000000 đ cho chương trình")).toEqual([])
+    expect(detectTextPiiKinds("Tổng chi 84500000000 VND")).toEqual([])
+    expect(detectTextPiiKinds("Quỹ 84300000000 đồng")).toEqual([])
+    expect(detectTextPiiKinds("Ngân sách 842000000000₫")).toEqual([])
+    expect(detectTextPiiKinds("Tổng 84912350000 đ")).toEqual([])
+
+    // Real 84... phone numbers, +84 prefix, labeled SĐT, or bare 84... without currency remain flagged
+    expect(detectTextPiiKinds("84912345678 đ")).toEqual(["phone"])
+    expect(detectTextPiiKinds("842438123456 đ")).toEqual(["phone"])
+    expect(detectTextPiiKinds("+84900000000 đ")).toEqual(["phone"])
+    expect(detectTextPiiKinds("SĐT 84900000000 đ")).toEqual(["phone"])
+    expect(detectTextPiiKinds("Liên hệ 84900000000")).toEqual(["phone"])
+    expect(stripUnlabeledCurrencyAmounts("84912345678 đ")).toContain("84912345678")
+    expect(stripUnlabeledCurrencyAmounts("84900000000 đ").trim()).toBe("")
+  })
+
+  it("stays pure, isomorphic, zero-network, zero-DB, zero-AI, and free of nested lookbehinds", () => {
+    const src = readFileSync(resolve(__dirname, "./pii-guard.ts"), "utf8")
+    expect(src).toContain('from "@/lib/statement-checker/privacy-masker"')
+    expect(src).not.toContain('from "react"')
+    expect(src).not.toContain("fetch(")
+    expect(src).not.toContain("@/lib/supabase")
+    expect(src).not.toContain('from "ai"')
+    expect(src).not.toContain("@ai-sdk/")
+    // No nested lookbehind `(?<!(?<!...`
+    expect(src).not.toMatch(/\(\?<[=!][^)]*\(\?<[=!]/)
+  })
+
+  it("stays linear-time (no quadratic backtracking) on 50,000-char stress inputs (DOS/Give#1260)", () => {
+    const start = performance.now()
+    expect(detectTextPiiKinds("a".repeat(50_000))).toEqual([])
+    expect(detectTextPiiKinds(`GV-DEMO-${"A1".repeat(25_000)}`)).toEqual([])
+    expect(detectTextPiiKinds(`a@${"a.".repeat(10_000)}!`)).toEqual([])
+    expect(detectTextPiiKinds(`${"a".repeat(25_000)} hotro@give.vn`)).toEqual(["email"])
+    expect(performance.now() - start).toBeLessThan(1_000)
+  })
+})

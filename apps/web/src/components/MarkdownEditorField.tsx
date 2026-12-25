@@ -2,7 +2,13 @@
 
 import clsx from "clsx"
 import dynamic from "next/dynamic"
-import { useEffect, useRef, useState, type KeyboardEvent } from "react"
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
+
+import {
+  detectTextPiiKinds,
+  formatPiiKindLabels,
+} from "@/app/quan-ly/chien-dich/[id]/giai-ngan/DisbursementExplainAssist"
+import { Callout } from "@/components/ui/Callout"
 
 const LazyMarkdown = dynamic(() => import("@/components/Markdown").then((mod) => mod.Markdown), {
   ssr: false,
@@ -14,6 +20,24 @@ const LazyMarkdown = dynamic(() => import("@/components/Markdown").then((mod) =>
 })
 
 type EditorTab = "write" | "preview"
+
+/** Debounce interval (ms) for browser-local PII scanning on long Markdown inputs (up to 50,000 chars). */
+export const MARKDOWN_PII_DEBOUNCE_MS = 200
+
+export interface MarkdownPiiGuardOptions {
+  /** Unique DOM id for the inline Decree 13 warning box, merged into `aria-describedby` when active. */
+  warningId: string
+  /** Plain-Vietnamese description of the public surface (e.g. `"câu chuyện công khai của chiến dịch"`). */
+  surfaceLabel?: string
+}
+
+function mergeDescribedByTokens(existing: string | undefined, extraId: string | undefined): string | undefined {
+  const tokens = (existing ?? "").split(/\s+/).filter(Boolean)
+  if (extraId && !tokens.includes(extraId)) {
+    tokens.push(extraId)
+  }
+  return tokens.length > 0 ? tokens.join(" ") : undefined
+}
 
 export interface MarkdownEditorFieldProps {
   id: string
@@ -30,6 +54,12 @@ export interface MarkdownEditorFieldProps {
   textareaClassName?: string
   /** When true (locked campaign status), omits interactive preview tabs and keeps the textarea read-only/disabled. */
   disabled?: boolean
+  /**
+   * Opt-in browser-local Decree 13/2023 PII guard (strictly advisory, debounced for long text).
+   * Enable ONLY on surfaces without an existing dedicated PII guard (e.g. campaign `story`,
+   * NOT `UpdateFields` which already renders `UpdateQuickAssist`).
+   */
+  piiGuard?: MarkdownPiiGuardOptions
 }
 
 /**
@@ -57,13 +87,20 @@ export function MarkdownEditorField({
   hint,
   textareaClassName,
   disabled = false,
+  piiGuard,
 }: MarkdownEditorFieldProps) {
+  const piiGuardEnabled = Boolean(piiGuard) && !disabled
+  const piiWarningId = piiGuard?.warningId
+  const piiSurfaceLabel = piiGuard?.surfaceLabel ?? "nội dung công khai"
+
   const [mode, setMode] = useState<EditorTab>("write")
   const [previewText, setPreviewText] = useState("")
+  const [scannedText, setScannedText] = useState<string>(() => (piiGuardEnabled ? defaultValue : ""))
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const writePanelRef = useRef<HTMLDivElement>(null)
   const writeTabRef = useRef<HTMLButtonElement>(null)
   const previewTabRef = useRef<HTMLButtonElement>(null)
+  const piiDebounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const writeTabId = `${id}_tab_write`
   const previewTabId = `${id}_tab_preview`
@@ -142,13 +179,98 @@ export function MarkdownEditorField({
     }
   }, [id, showTabs])
 
+  useEffect(() => {
+    if (!piiGuardEnabled) return
+    const textarea = textareaRef.current
+    if (!textarea) return
+
+    let cancelled = false
+    let resetTimer: ReturnType<typeof setTimeout> | undefined
+
+    const clearPendingDebounce = () => {
+      if (piiDebounceTimerRef.current !== null) {
+        clearTimeout(piiDebounceTimerRef.current)
+        piiDebounceTimerRef.current = null
+      }
+    }
+
+    const syncNow = () => {
+      clearPendingDebounce()
+      if (cancelled || !textareaRef.current) return
+      const next = textareaRef.current.value
+      setScannedText((prev) => (prev === next ? prev : next))
+    }
+
+    const scheduleScan = () => {
+      clearPendingDebounce()
+      piiDebounceTimerRef.current = setTimeout(() => {
+        piiDebounceTimerRef.current = null
+        if (!cancelled && textareaRef.current) {
+          const next = textareaRef.current.value
+          setScannedText((prev) => (prev === next ? prev : next))
+        }
+      }, MARKDOWN_PII_DEBOUNCE_MS)
+    }
+
+    // Catch pre-hydration typing or autofill values that differ from defaultValue.
+    queueMicrotask(() => {
+      if (!cancelled && textareaRef.current) {
+        const domVal = textareaRef.current.value
+        setScannedText((prev) => (prev === domVal ? prev : domVal))
+      }
+    })
+
+    const form = textarea.form
+    const handleReset = () => {
+      clearPendingDebounce()
+      if (resetTimer !== undefined) clearTimeout(resetTimer)
+      // Wait for native form.reset() to restore the textarea's DOM value.
+      resetTimer = setTimeout(() => {
+        if (!cancelled && textareaRef.current) {
+          const next = textareaRef.current.value
+          setScannedText((prev) => (prev === next ? prev : next))
+        }
+      }, 0)
+    }
+
+    textarea.addEventListener("input", scheduleScan)
+    textarea.addEventListener("change", scheduleScan)
+    textarea.addEventListener("blur", syncNow)
+    form?.addEventListener("reset", handleReset)
+
+    return () => {
+      cancelled = true
+      clearPendingDebounce()
+      if (resetTimer !== undefined) clearTimeout(resetTimer)
+      textarea.removeEventListener("input", scheduleScan)
+      textarea.removeEventListener("change", scheduleScan)
+      textarea.removeEventListener("blur", syncNow)
+      form?.removeEventListener("reset", handleReset)
+    }
+  }, [piiGuardEnabled])
+
+  const piiKinds = useMemo(
+    () => (piiGuardEnabled ? detectTextPiiKinds(scannedText) : []),
+    [piiGuardEnabled, scannedText]
+  )
+  const hasPii = piiGuardEnabled && piiKinds.length > 0
+  const describedBy = mergeDescribedByTokens(hintId, hasPii ? piiWarningId : undefined)
+
   const selectWrite = () => {
     setMode("write")
   }
 
   const selectPreview = () => {
     if (textareaRef.current) {
-      setPreviewText(textareaRef.current.value)
+      const currentVal = textareaRef.current.value
+      setPreviewText(currentVal)
+      if (piiGuardEnabled) {
+        if (piiDebounceTimerRef.current !== null) {
+          clearTimeout(piiDebounceTimerRef.current)
+          piiDebounceTimerRef.current = null
+        }
+        setScannedText((prev) => (prev === currentVal ? prev : currentVal))
+      }
     }
     setMode("preview")
   }
@@ -260,7 +382,7 @@ export function MarkdownEditorField({
           required={required}
           maxLength={maxLength}
           placeholder={placeholder}
-          aria-describedby={hintId}
+          aria-describedby={describedBy}
           defaultValue={defaultValue}
           disabled={disabled}
           onInvalid={() => {
@@ -313,6 +435,26 @@ export function MarkdownEditorField({
         <p id={hintId} className="hint">
           {hint}
         </p>
+      )}
+
+      {piiGuardEnabled && (
+        <div role="status" aria-live="polite">
+          {hasPii && (
+            <Callout
+              id={piiWarningId}
+              tone="warning"
+              title={`Lưu ý bảo vệ dữ liệu cá nhân: ${formatPiiKindLabels(piiKinds)}`}
+              data-public-pii-warning="true"
+              className="mt-2 text-sm"
+            >
+              <p className="max-w-[68ch]">
+                Nội dung này sẽ hiển thị ở {piiSurfaceLabel}. Để bảo vệ quyền riêng tư theo Nghị định 13/2023/NĐ-CP, hãy
+                xóa SĐT, số tài khoản, CCCD/CMND hoặc email cá nhân trước khi lưu. Bạn vẫn có thể lưu nếu chắc chắn muốn
+                công khai.
+              </p>
+            </Callout>
+          )}
+        </div>
       )}
     </div>
   )

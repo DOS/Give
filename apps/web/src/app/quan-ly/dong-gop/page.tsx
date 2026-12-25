@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { Suspense } from "react"
 
+import { CopyButton } from "@/components/CopyButton"
 import { ThankYouCardButton } from "@/components/ThankYouCardButton"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
@@ -65,6 +66,49 @@ import { PrintContributionsButton } from "./PrintContributionsButton"
 
 export const metadata: Metadata = { title: "Ủng hộ của tôi", robots: { index: false } }
 
+/**
+ * Route-scoped A4 portrait print stylesheet for `/quan-ly/dong-gop` (DOS/Give#1263).
+ * Kept local to this route so `globals.css` and other pages stay untouched while
+ * enforcing A4 margins, crisp dark-on-white ink, full-width print flow inside
+ * `MePage`, and page-break protection on headers, contribution rows, and footer.
+ */
+const MY_CONTRIBUTIONS_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  [data-my-contributions-root] {",
+  "    background: #ffffff !important;",
+  "    color: #111318 !important;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "  }",
+  "  .container-page:has([data-my-contributions-root]) {",
+  "    display: block !important;",
+  "    max-width: none !important;",
+  "    padding-inline: 0 !important;",
+  "    padding-block: 0 !important;",
+  "  }",
+  "  .container-page:has([data-my-contributions-root]) > div:not(:has([data-my-contributions-root])) {",
+  "    display: none !important;",
+  "  }",
+  "  .container-page:has([data-my-contributions-root]) > div:has([data-my-contributions-root]) {",
+  "    margin-top: 0 !important;",
+  "    width: 100% !important;",
+  "  }",
+  "  [data-my-contributions-root] h1,",
+  "  [data-my-contributions-root] h2,",
+  "  [data-my-contributions-root] h3 {",
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  "  [data-my-contributions-root] [data-contributions-print-header],",
+  "  [data-my-contributions-root] [data-contributions-print-footer],",
+  "  [data-my-contributions-root] [data-contribution-item] {",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "}",
+].join("\n")
+
 interface MyContribution {
   id: string
   kind: "donation" | "pledge"
@@ -99,33 +143,36 @@ export default async function MyContributionsPage({
 
   return (
     <MePage section="contributions">
-      <div className="print:hidden">
-        <PageHeader
-          title="Ủng hộ của tôi"
-          actions={
-            <div className="flex flex-wrap items-center gap-2">
-              <Link href={reportHref} className={buttonClass({ variant: "secondary", size: "sm" })}>
-                <LedgerIcon aria-hidden />
-                <span>Hồ sơ năm {reportYear}</span>
-              </Link>
-              <a
-                href={exportHref}
-                download={exportFilename}
-                className={buttonClass({ variant: "secondary", size: "sm" })}
-              >
-                <DownloadIcon aria-hidden />
-                <span>Tải CSV</span>
-              </a>
-              <PrintContributionsButton />
-            </div>
-          }
-        >
-          Các lượt ủng hộ chiến dịch từ thiện và cam kết dự án sáng tạo của bạn, mới nhất ở trên.
-        </PageHeader>
+      <div data-my-contributions-root className="space-y-12 print:space-y-6 print:bg-bg print:text-fg">
+        <style data-my-contributions-print-style>{MY_CONTRIBUTIONS_A4_PRINT_CSS}</style>
+        <div className="print:hidden">
+          <PageHeader
+            title="Ủng hộ của tôi"
+            actions={
+              <div className="flex flex-wrap items-center gap-2">
+                <Link href={reportHref} className={buttonClass({ variant: "secondary", size: "sm" })}>
+                  <LedgerIcon aria-hidden />
+                  <span>Hồ sơ năm {reportYear}</span>
+                </Link>
+                <a
+                  href={exportHref}
+                  download={exportFilename}
+                  className={buttonClass({ variant: "secondary", size: "sm" })}
+                >
+                  <DownloadIcon aria-hidden />
+                  <span>Tải CSV</span>
+                </a>
+                <PrintContributionsButton />
+              </div>
+            }
+          >
+            Các lượt ủng hộ chiến dịch từ thiện và cam kết dự án sáng tạo của bạn, mới nhất ở trên.
+          </PageHeader>
+        </div>
+        <Suspense fallback={<SkeletonList label="Đang tải lượt ủng hộ…" />}>
+          <ContributionList session={session} filters={filters} reportYear={reportYear} reportHref={reportHref} />
+        </Suspense>
       </div>
-      <Suspense fallback={<SkeletonList label="Đang tải lượt ủng hộ…" />}>
-        <ContributionList session={session} filters={filters} />
-      </Suspense>
     </MePage>
   )
 }
@@ -181,7 +228,17 @@ async function withUsableAccounts(plans: MyPlan[], donations: readonly MyContrib
  * Monthly plans (DOS/Give#276) come first, also read under RLS; this month's
  * donation of each is among the newest contributions.
  */
-async function ContributionList({ session, filters }: { session: Session; filters: MyContributionFilters }) {
+async function ContributionList({
+  session,
+  filters,
+  reportYear,
+  reportHref,
+}: {
+  session: Session
+  filters: MyContributionFilters
+  reportYear: number
+  reportHref: string
+}) {
   const db = dbAs(session.accessToken)
   const hasActiveFilters = hasActiveMyContributionFilters(filters)
   const contributionsQuery = applyMyContributionFilters(
@@ -283,15 +340,20 @@ async function ContributionList({ session, filters }: { session: Session; filter
       impactSummary.followed_campaigns_count > 0 ||
       impactSummary.followed_organizers_count > 0)
 
+  const origin = siteOrigin()
   const summary = summarizeMyContributions(contributions, balances)
   const scopeLabel = filterScopeDescription(filters)
   const printedAt = formatDateTime(now.toISOString())
+  const dossierUrl = origin ? `${origin}${reportHref}` : reportHref
 
   const printSummaryHeader = (
-    <div className="print-only hidden border-b border-border pb-4 print:block">
-      <p className="text-sm font-semibold text-muted">Give · Tổng hợp ủng hộ cá nhân</p>
-      <p className="mt-1 text-h3 text-fg">Lịch sử ủng hộ của tôi</p>
-      <p className="mt-1 text-sm text-muted">
+    <div
+      data-contributions-print-header
+      className="print-only hidden border-b border-border bg-bg pb-4 text-fg print:block print:break-inside-avoid print:bg-bg print:text-fg"
+    >
+      <p className="text-sm font-semibold text-muted print:text-muted">Give · Tổng hợp ủng hộ cá nhân</p>
+      <p className="mt-1 text-h3 text-fg print:text-fg">Lịch sử ủng hộ của tôi</p>
+      <p className="mt-1 text-sm text-muted print:text-muted">
         Phạm vi lọc: {scopeLabel}
         {" · "}
         In lúc: {printedAt}
@@ -299,155 +361,176 @@ async function ContributionList({ session, filters }: { session: Session; filter
       </p>
       <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm tabular-nums">
         <div>
-          <dt className="inline text-muted">Tổng đã xác nhận: </dt>
-          <dd className="inline font-semibold text-fg">{formatVnd(summary.verifiedTotalVnd)}</dd>
+          <dt className="inline text-muted print:text-muted">Tổng đã xác nhận: </dt>
+          <dd className="inline font-semibold text-fg print:text-fg">{formatVnd(summary.verifiedTotalVnd)}</dd>
         </div>
         <div>
-          <dt className="inline text-muted">Số lượt đã ghi nhận / đã thanh toán: </dt>
-          <dd className="inline font-semibold text-fg">
+          <dt className="inline text-muted print:text-muted">Số lượt đã ghi nhận / đã thanh toán: </dt>
+          <dd className="inline font-semibold text-fg print:text-fg">
             {summary.verifiedCount}/{summary.totalCount} lượt
           </dd>
         </div>
       </dl>
-      <p className="mt-3 text-sm text-muted">
+      <p className="mt-3 text-sm text-muted print:text-muted">
         Lưu ý: Bảng tổng hợp này là bản ghi minh bạch từ sổ cái Give, không phải hóa đơn thuế.
+      </p>
+    </div>
+  )
+
+  const printSummaryFooter = (
+    <div
+      data-contributions-print-footer
+      className="print-only hidden border-t border-border bg-bg pt-4 text-sm text-muted print:mt-6 print:block print:break-inside-avoid print:bg-bg print:text-muted"
+    >
+      <p className="font-semibold text-fg print:text-fg">Cần hồ sơ tổng hợp năm khổ A4 kèm mã QR đối chiếu độc lập?</p>
+      <p className="mt-1">
+        Mở trang Hồ sơ năm {reportYear} có sẵn mã QR đối chiếu sao kê công khai tại{" "}
+        <span className="font-medium break-all text-fg print:text-fg">{dossierUrl}</span>.
+      </p>
+      <p className="mt-1 tabular-nums">
+        Bản in lịch sử ủng hộ từ Give · In lúc {printedAt} · Bản ghi minh bạch từ sổ cái Give, không phải hóa đơn thuế.
       </p>
     </div>
   )
 
   if (!hasActiveFilters && contributions.length === 0 && plans.length === 0) {
     return (
-      <div className="space-y-8 print:space-y-6">
+      <div>
+        <div className="space-y-8 print:space-y-6">
+          {printSummaryHeader}
+          {showImpactCard && (
+            <div className="print:hidden">
+              <DonorImpactCard summary={impactSummary} followedOrganizers={followedOrganizers} />
+            </div>
+          )}
+          <EmptyState
+            level={2}
+            title="Bạn chưa ủng hộ chiến dịch hay dự án nào."
+            action={
+              <ButtonLink href="/chien-dich" className="print:hidden">
+                Khám phá chiến dịch
+              </ButtonLink>
+            }
+          >
+            Mỗi lượt ủng hộ có một mã riêng; bạn theo dõi tiền đã đến đâu ngay tại đây.
+          </EmptyState>
+        </div>
+        {printSummaryFooter}
+      </div>
+    )
+  }
+
+  const showFilterSection = contributions.length > 0 || hasActiveFilters
+  const collapseFilters = contributions.length <= 3 && !hasMoreRows && !hasActiveFilters
+
+  return (
+    <div>
+      <div className="space-y-10 print:space-y-6">
         {printSummaryHeader}
+
+        {pendingSurveyPledges.length > 0 && (
+          <div className="print:hidden">
+            <Callout tone="warning">
+              <p className="font-semibold">
+                {pendingSurveyPledges.length === 1
+                  ? "Bạn có 1 khảo sát nhận quà đang chờ trả lời."
+                  : `Bạn có ${pendingSurveyPledges.length} khảo sát nhận quà đang chờ trả lời.`}
+              </p>
+              <p>Điền thông tin để người tạo dự án chuẩn bị và giao đúng phần quà cho bạn:</p>
+              <div className="mt-2 flex flex-col gap-1.5">
+                {pendingSurveyPledges.map((p) => {
+                  const survey = openSurveys.get(p.campaign_id)
+                  return (
+                    <div key={p.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="font-medium text-fg">{p.campaign?.title ?? "Dự án"}</span>
+                      {survey && <span className="text-muted">({survey.title})</span>}
+                      <span>·</span>
+                      <Link href={`/quan-ly/ung-ho/${p.reference_code}#khao-sat`} className="link font-semibold">
+                        Trả lời khảo sát
+                      </Link>
+                    </div>
+                  )
+                })}
+              </div>
+            </Callout>
+          </div>
+        )}
         {showImpactCard && (
           <div className="print:hidden">
             <DonorImpactCard summary={impactSummary} followedOrganizers={followedOrganizers} />
           </div>
         )}
-        <EmptyState
-          level={2}
-          title="Bạn chưa ủng hộ chiến dịch hay dự án nào."
-          action={
-            <ButtonLink href="/chien-dich" className="print:hidden">
-              Khám phá chiến dịch
-            </ButtonLink>
-          }
-        >
-          Mỗi lượt ủng hộ có một mã riêng; bạn theo dõi tiền đã đến đâu ngay tại đây.
-        </EmptyState>
+        {plans.length > 0 && (
+          <div className="print:hidden">
+            <PlanList plans={plans} donations={planDonations} now={now} />
+          </div>
+        )}
+        {showFilterSection && (
+          <section
+            aria-labelledby={plans.length > 0 ? "all-contributions-title" : undefined}
+            aria-label={plans.length > 0 ? undefined : "Lịch sử ủng hộ"}
+            className="space-y-4"
+          >
+            {plans.length > 0 && (
+              <h2 id="all-contributions-title" className="text-h2 print:hidden">
+                Tất cả lượt ủng hộ
+              </h2>
+            )}
+            <MyContributionsQuickFilters filters={filters} now={now} />
+            {collapseFilters ? (
+              <details className="group/filters print:hidden" data-contributions-filter-disclosure>
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-muted transition-colors duration-150 hover:text-fg motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+                  <span>Lọc lịch sử ủng hộ ({contributions.length} lượt)</span>
+                  <ChevronDownIcon
+                    width={16}
+                    height={16}
+                    aria-hidden
+                    className="shrink-0 text-muted transition-transform duration-150 group-open/filters:rotate-180 motion-reduce:transition-none"
+                  />
+                </summary>
+                <div className="mt-3">
+                  <MyContributionsFilterForm
+                    filters={filters}
+                    now={now}
+                    resultCount={contributions.length}
+                    hasMoreRows={hasMoreRows}
+                  />
+                </div>
+              </details>
+            ) : (
+              <MyContributionsFilterForm
+                filters={filters}
+                now={now}
+                resultCount={contributions.length}
+                hasMoreRows={hasMoreRows}
+              />
+            )}
+            {contributions.length > 0 ? (
+              <MyContributionItems
+                contributions={contributions}
+                balances={balances}
+                openSurveys={openSurveys}
+                respondedSurveyIds={respondedSurveyIds}
+                donorFallbackName={session.user.name}
+                origin={origin}
+              />
+            ) : (
+              <EmptyState
+                level={2}
+                title="Không có lượt ủng hộ nào khớp bộ lọc hiện tại."
+                action={
+                  <ButtonLink href="/quan-ly/dong-gop" variant="secondary" className="print:hidden">
+                    Xóa bộ lọc
+                  </ButtonLink>
+                }
+              >
+                Hãy thử mở rộng năm, loại chiến dịch hoặc trạng thái để xem đầy đủ lịch sử ủng hộ của bạn.
+              </EmptyState>
+            )}
+          </section>
+        )}
       </div>
-    )
-  }
-
-  const origin = siteOrigin()
-  const showFilterSection = contributions.length > 0 || hasActiveFilters
-  const collapseFilters = contributions.length <= 3 && !hasMoreRows && !hasActiveFilters
-
-  return (
-    <div className="space-y-10 print:space-y-6">
-      {printSummaryHeader}
-
-      {pendingSurveyPledges.length > 0 && (
-        <div className="print:hidden">
-          <Callout tone="warning">
-            <p className="font-semibold">
-              {pendingSurveyPledges.length === 1
-                ? "Bạn có 1 khảo sát nhận quà đang chờ trả lời."
-                : `Bạn có ${pendingSurveyPledges.length} khảo sát nhận quà đang chờ trả lời.`}
-            </p>
-            <p>Điền thông tin để người tạo dự án chuẩn bị và giao đúng phần quà cho bạn:</p>
-            <div className="mt-2 flex flex-col gap-1.5">
-              {pendingSurveyPledges.map((p) => {
-                const survey = openSurveys.get(p.campaign_id)
-                return (
-                  <div key={p.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="font-medium text-fg">{p.campaign?.title ?? "Dự án"}</span>
-                    {survey && <span className="text-muted">({survey.title})</span>}
-                    <span>·</span>
-                    <Link href={`/quan-ly/ung-ho/${p.reference_code}#khao-sat`} className="link font-semibold">
-                      Trả lời khảo sát
-                    </Link>
-                  </div>
-                )
-              })}
-            </div>
-          </Callout>
-        </div>
-      )}
-      {showImpactCard && (
-        <div className="print:hidden">
-          <DonorImpactCard summary={impactSummary} followedOrganizers={followedOrganizers} />
-        </div>
-      )}
-      {plans.length > 0 && (
-        <div className="print:hidden">
-          <PlanList plans={plans} donations={planDonations} now={now} />
-        </div>
-      )}
-      {showFilterSection && (
-        <section
-          aria-labelledby={plans.length > 0 ? "all-contributions-title" : undefined}
-          aria-label={plans.length > 0 ? undefined : "Lịch sử ủng hộ"}
-          className="space-y-4"
-        >
-          {plans.length > 0 && (
-            <h2 id="all-contributions-title" className="text-h2 print:hidden">
-              Tất cả lượt ủng hộ
-            </h2>
-          )}
-          <MyContributionsQuickFilters filters={filters} now={now} />
-          {collapseFilters ? (
-            <details className="group/filters print:hidden" data-contributions-filter-disclosure>
-              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-muted transition-colors duration-150 hover:text-fg motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
-                <span>Lọc lịch sử ủng hộ ({contributions.length} lượt)</span>
-                <ChevronDownIcon
-                  width={16}
-                  height={16}
-                  aria-hidden
-                  className="shrink-0 text-muted transition-transform duration-150 group-open/filters:rotate-180 motion-reduce:transition-none"
-                />
-              </summary>
-              <div className="mt-3">
-                <MyContributionsFilterForm
-                  filters={filters}
-                  now={now}
-                  resultCount={contributions.length}
-                  hasMoreRows={hasMoreRows}
-                />
-              </div>
-            </details>
-          ) : (
-            <MyContributionsFilterForm
-              filters={filters}
-              now={now}
-              resultCount={contributions.length}
-              hasMoreRows={hasMoreRows}
-            />
-          )}
-          {contributions.length > 0 ? (
-            <MyContributionItems
-              contributions={contributions}
-              balances={balances}
-              openSurveys={openSurveys}
-              respondedSurveyIds={respondedSurveyIds}
-              donorFallbackName={session.user.name}
-              origin={origin}
-            />
-          ) : (
-            <EmptyState
-              level={2}
-              title="Không có lượt ủng hộ nào khớp bộ lọc hiện tại."
-              action={
-                <ButtonLink href="/quan-ly/dong-gop" variant="secondary" className="print:hidden">
-                  Xóa bộ lọc
-                </ButtonLink>
-              }
-            >
-              Hãy thử mở rộng năm, loại chiến dịch hoặc trạng thái để xem đầy đủ lịch sử ủng hộ của bạn.
-            </EmptyState>
-          )}
-        </section>
-      )}
+      {printSummaryFooter}
     </div>
   )
 }
@@ -619,10 +702,11 @@ function MyContributionItems({
   origin?: string
 }) {
   return (
-    <ul className="divide-y divide-border card">
+    <ul className="divide-y divide-border card print:border-border print:bg-bg print:text-fg">
       {contributions.map((c) => {
         const pledge = c.kind === "pledge"
         const Icon = pledge ? SparkIcon : HeartIcon
+        const trimmedCode = c.reference_code.trim()
         const balance = balances.get(c.id) ?? null
         const hasOpenSurvey =
           pledge &&
@@ -664,7 +748,8 @@ function MyContributionItems({
         return (
           <li
             key={c.id}
-            className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-6 print:break-inside-avoid"
+            data-contribution-item
+            className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-6 print:break-inside-avoid print:bg-bg print:px-3 print:py-3 print:text-fg"
           >
             <div className="flex min-w-0 flex-1 gap-4">
               <span
@@ -694,32 +779,43 @@ function MyContributionItems({
                 {c.campaign ? (
                   <Link
                     href={`/chien-dich/${c.campaign.slug}`}
-                    className="mt-2 block text-h3 break-words text-fg hover:text-primary hover:underline"
+                    className="mt-2 block text-h3 break-words text-fg hover:text-primary hover:underline print:text-fg print:no-underline"
                   >
                     {c.campaign.title}
                   </Link>
                 ) : (
                   <p className="mt-2 text-h3 text-muted">Chiến dịch không còn công khai</p>
                 )}
-                <p className="mt-1 break-words text-fg">
+                <p className="mt-1 break-words text-fg tabular-nums print:text-fg">
                   {pledge
                     ? pledgeListSummary(c, balance)
                     : c.status === "received"
                       ? `Đã nhận ${formatVnd(c.received_amount)}`
                       : `Dự định ${formatVnd(c.intended_amount)}`}
                 </p>
-                <p className="mt-1 text-sm text-muted">
-                  Mã <RefCode>{c.reference_code}</RefCode> · {formatDate(c.created_at)}
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted print:text-muted">
+                  <span>
+                    Mã <RefCode>{c.reference_code}</RefCode>
+                  </span>
+                  {trimmedCode.length > 0 && (
+                    <CopyButton
+                      value={trimmedCode}
+                      name={`mã ${pledge ? "cam kết" : "ủng hộ"} ${trimmedCode}`}
+                      className="min-h-11 px-2.5 py-1 text-sm print:hidden"
+                    />
+                  )}
+                  <span aria-hidden>·</span>
+                  <span>{formatDate(c.created_at)}</span>
                   {statementPath && (
                     <>
-                      {" · "}
-                      <Link href={statementPath} className="link">
+                      <span aria-hidden>·</span>
+                      <Link href={statementPath} className="link print:text-fg print:no-underline">
                         Sao kê công khai
                       </Link>
-                      {statementUrl && <span className="hidden print:inline"> ({statementUrl})</span>}
+                      {statementUrl && <span className="hidden break-all print:inline">({statementUrl})</span>}
                     </>
                   )}
-                </p>
+                </div>
               </div>
             </div>
             {pledge ? (

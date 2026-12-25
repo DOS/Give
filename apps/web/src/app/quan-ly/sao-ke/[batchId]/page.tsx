@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 
+import { CopyButton } from "@/components/CopyButton"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
@@ -347,46 +348,55 @@ export default async function BatchPage({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {pageResult.rows.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell className="text-muted tabular-nums">{row.row_no}</TableCell>
-                  <TableCell className="whitespace-nowrap tabular-nums">
-                    {row.booked_date_only ? formatDate(row.booked_at) : formatDateTime(row.booked_at)}
-                  </TableCell>
-                  <TableCell
-                    numeric
-                    className={clsx(
-                      "font-semibold whitespace-nowrap",
-                      row.direction === "in" ? "text-primary" : "text-fg"
-                    )}
-                  >
-                    {signedAmount(row.direction, row.amount)}
-                  </TableCell>
-                  <TableCell className="max-w-xs break-words">
-                    {row.description ?? "—"}
-                    {row.counterparty_name && <div className="text-sm text-muted">{row.counterparty_name}</div>}
-                    {row.provider_tx_id && (
-                      <div className="text-muted">
-                        <MachineId>{row.provider_tx_id}</MachineId>
-                      </div>
-                    )}
-                  </TableCell>
-                  <TableCell numeric className="whitespace-nowrap">
-                    {row.balance_after === null ? "—" : formatVnd(row.balance_after)}
-                  </TableCell>
-                  <TableCell>
-                    <Badge tone={ROW_TONES[row.status]}>{rowStatusLabel(row.status)}</Badge>
-                    {row.ambiguous_reason && (
-                      <div className="mt-1 text-sm text-fg">{ambiguousReasonLabel(row.ambiguous_reason)}</div>
-                    )}
-                    {row.resolution && (
-                      <div className="mt-1 text-sm text-fg">
-                        {resolutionLabel(row.resolution)}, {formatDateTime(row.resolved_at)}: {row.resolution_note}
-                      </div>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
+              {pageResult.rows.map((row) => {
+                const trimmedProviderTxId = row.provider_tx_id?.trim() ?? ""
+                return (
+                  <TableRow key={row.id}>
+                    <TableCell className="text-muted tabular-nums">{row.row_no}</TableCell>
+                    <TableCell className="whitespace-nowrap tabular-nums">
+                      {row.booked_date_only ? formatDate(row.booked_at) : formatDateTime(row.booked_at)}
+                    </TableCell>
+                    <TableCell
+                      numeric
+                      className={clsx(
+                        "font-semibold whitespace-nowrap",
+                        row.direction === "in" ? "text-primary" : "text-fg"
+                      )}
+                    >
+                      {signedAmount(row.direction, row.amount)}
+                    </TableCell>
+                    <TableCell className="max-w-xs break-words">
+                      {row.description ?? "—"}
+                      {row.counterparty_name && <div className="text-sm text-muted">{row.counterparty_name}</div>}
+                      {trimmedProviderTxId.length > 0 && (
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-muted">
+                          <MachineId>{trimmedProviderTxId}</MachineId>
+                          <CopyButton
+                            value={trimmedProviderTxId}
+                            label="Sao chép"
+                            name={`mã giao dịch ${trimmedProviderTxId}`}
+                            className="min-h-11 px-3 text-sm print:hidden"
+                          />
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell numeric className="whitespace-nowrap">
+                      {row.balance_after === null ? "—" : formatVnd(row.balance_after)}
+                    </TableCell>
+                    <TableCell>
+                      <Badge tone={ROW_TONES[row.status]}>{rowStatusLabel(row.status)}</Badge>
+                      {row.ambiguous_reason && (
+                        <div className="mt-1 text-sm text-fg">{ambiguousReasonLabel(row.ambiguous_reason)}</div>
+                      )}
+                      {row.resolution && (
+                        <div className="mt-1 text-sm text-fg">
+                          {resolutionLabel(row.resolution)}, {formatDateTime(row.resolved_at)}: {row.resolution_note}
+                        </div>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
             </TableBody>
           </Table>
         )}

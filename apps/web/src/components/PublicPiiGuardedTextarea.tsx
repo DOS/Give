@@ -4,18 +4,14 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ChangeEvent,
   type Ref,
   type TextareaHTMLAttributes,
 } from "react"
 
-import {
-  detectTextPiiKinds,
-  formatPiiKindLabels,
-} from "@/app/quan-ly/chien-dich/[id]/giai-ngan/DisbursementExplainAssist"
 import { Callout } from "@/components/ui/Callout"
+import { detectTextPiiKinds, formatPiiKindLabels } from "@/lib/pii-guard"
 
 export interface PublicPiiGuardedTextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
   /** Unique DOM id for the inline Decree 13 warning box, merged into `aria-describedby` when active. */
@@ -67,42 +63,59 @@ export function PublicPiiGuardedTextarea({
 }: PublicPiiGuardedTextareaProps) {
   const isControlled = value !== undefined
   const [uncontrolledValue, setUncontrolledValue] = useState<string>(() => toTextValue(defaultValue))
-  const internalRef = useRef<HTMLTextAreaElement | null>(null)
+  const [textareaEl, setTextareaEl] = useState<HTMLTextAreaElement | null>(null)
 
   const setTextareaRef = useCallback(
     (node: HTMLTextAreaElement | null) => {
-      internalRef.current = node
-      if (typeof ref === "function") {
-        ref(node)
-      } else if (ref && typeof ref === "object") {
-        ref.current = node
+      setTextareaEl(node)
+      if (node && !isControlled) {
+        const domVal = node.value
+        setUncontrolledValue((prev) => (prev === domVal ? prev : domVal))
       }
+      if (!node) {
+        if (typeof ref === "function") {
+          ref(null)
+        } else if (ref && typeof ref === "object") {
+          ref.current = null
+        }
+        return undefined
+      }
+      if (typeof ref === "function") {
+        const cleanup = ref(node)
+        return () => {
+          setTextareaEl(null)
+          if (typeof cleanup === "function") {
+            cleanup()
+          } else {
+            ref(null)
+          }
+        }
+      }
+      if (ref && typeof ref === "object") {
+        ref.current = node
+        return () => {
+          setTextareaEl(null)
+          ref.current = null
+        }
+      }
+      return undefined
     },
-    [ref]
+    [isControlled, ref]
   )
 
   useEffect(() => {
-    if (isControlled) return
-    const el = internalRef.current
-    if (!el) return
+    if (isControlled || !textareaEl) return
 
     let cancelled = false
     let resetTimer: ReturnType<typeof setTimeout> | undefined
 
-    queueMicrotask(() => {
-      if (!cancelled && internalRef.current) {
-        const domVal = internalRef.current.value
-        setUncontrolledValue((prev) => (prev === domVal ? prev : domVal))
-      }
-    })
-
-    const form = el.form
+    const form = textareaEl.form
     const handleReset = () => {
       if (resetTimer !== undefined) clearTimeout(resetTimer)
       // Wait for native form.reset() to restore the textarea's DOM value.
       resetTimer = setTimeout(() => {
-        if (!cancelled && internalRef.current) {
-          setUncontrolledValue(internalRef.current.value)
+        if (!cancelled) {
+          setUncontrolledValue(textareaEl.value)
         }
       }, 0)
     }
@@ -113,7 +126,7 @@ export function PublicPiiGuardedTextarea({
       if (resetTimer !== undefined) clearTimeout(resetTimer)
       form?.removeEventListener("reset", handleReset)
     }
-  }, [isControlled])
+  }, [isControlled, rest.form, textareaEl])
 
   const currentText = isControlled ? toTextValue(value) : uncontrolledValue
   const piiKinds = useMemo(() => detectTextPiiKinds(currentText), [currentText])

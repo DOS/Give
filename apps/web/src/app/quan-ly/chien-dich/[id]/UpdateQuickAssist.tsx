@@ -1,18 +1,13 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { InfoTip } from "@/components/ui/InfoTip"
 import type { CampaignType } from "@/lib/campaigns"
+import { detectTextPiiKinds, formatPiiKindLabels, type PiiKind } from "@/lib/pii-guard"
 import { cn } from "@/lib/utils"
-
-import {
-  detectTextPiiKinds,
-  formatPiiKindLabels,
-  type DisbursementPiiKind,
-} from "./giai-ngan/DisbursementExplainAssist"
 
 export interface UpdateStarterTemplate {
   readonly id: string
@@ -152,7 +147,10 @@ const ALL_TEMPLATES: readonly UpdateStarterTemplate[] = [
 const ALL_TEMPLATE_TITLES = new Set<string>(ALL_TEMPLATES.map((t) => t.title))
 const ALL_TEMPLATE_BODIES = new Set<string>(ALL_TEMPLATES.map((t) => t.body))
 
-export type UpdatePiiKind = DisbursementPiiKind
+export type UpdatePiiKind = PiiKind
+
+export const UPDATE_PII_DEBOUNCE_MS = 200
+export const UPDATE_PII_DEBOUNCE_THRESHOLD = 400
 
 export interface UpdateFieldPiiMatch {
   readonly field: "title" | "body"
@@ -184,6 +182,13 @@ function hasCustomUpdateText(title: string, body: string): boolean {
   const tCustom = t.length > 0 && !ALL_TEMPLATE_TITLES.has(t)
   const bCustom = b.length > 0 && !ALL_TEMPLATE_BODIES.has(b)
   return tCustom || bCustom
+}
+
+function escapeCssAttrValue(value: string): string {
+  if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
+    return CSS.escape(value)
+  }
+  return value.replace(/["\\]/g, "\\$&")
 }
 
 function setDomFieldValue(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
@@ -231,24 +236,61 @@ export function UpdateQuickAssist({
 
   const [titleValue, setTitleValue] = useState(initialTitle)
   const [bodyValue, setBodyValue] = useState(initialBody)
+  const [scannedFields, setScannedFields] = useState(() => ({ title: initialTitle, body: initialBody }))
   const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null)
   const [pendingOverwrite, setPendingOverwrite] = useState<UpdateStarterTemplate | null>(null)
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const piiDebounceTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
-  const syncFromDom = useCallback(() => {
-    if (typeof document === "undefined") return
-    const titleEl = document.getElementById(`${prefix}_title`) as HTMLInputElement | null
-    const bodyEl = document.getElementById(`${prefix}_body`) as HTMLTextAreaElement | null
-    const nextTitle = titleEl?.value ?? ""
-    const nextBody = bodyEl?.value ?? ""
-    setTitleValue(nextTitle)
-    setBodyValue(nextBody)
-
-    const matchedTemplate = templates.find((t) => t.title === nextTitle && t.body === nextBody)
-    setActiveTemplateId(matchedTemplate?.id ?? null)
-    if (!hasCustomUpdateText(nextTitle, nextBody)) {
-      setPendingOverwrite(null)
+  const clearPiiDebounceTimer = useCallback(() => {
+    if (piiDebounceTimerRef.current !== undefined) {
+      clearTimeout(piiDebounceTimerRef.current)
+      piiDebounceTimerRef.current = undefined
     }
-  }, [prefix, templates])
+  }, [])
+
+  const schedulePiiScan = useCallback(
+    (nextTitle: string, nextBody: string, immediate: boolean) => {
+      clearPiiDebounceTimer()
+      if (immediate || nextTitle.length + nextBody.length < UPDATE_PII_DEBOUNCE_THRESHOLD) {
+        setScannedFields((prev) =>
+          prev.title === nextTitle && prev.body === nextBody ? prev : { title: nextTitle, body: nextBody }
+        )
+        return
+      }
+      piiDebounceTimerRef.current = setTimeout(() => {
+        piiDebounceTimerRef.current = undefined
+        setScannedFields((prev) =>
+          prev.title === nextTitle && prev.body === nextBody ? prev : { title: nextTitle, body: nextBody }
+        )
+      }, UPDATE_PII_DEBOUNCE_MS)
+    },
+    [clearPiiDebounceTimer]
+  )
+
+  const syncFromDom = useCallback(
+    (immediate = false) => {
+      if (typeof document === "undefined") return
+      const titleEl = document.getElementById(`${prefix}_title`) as HTMLInputElement | null
+      const bodyEl = document.getElementById(`${prefix}_body`) as HTMLTextAreaElement | null
+      const nextTitle = titleEl?.value ?? ""
+      const nextBody = bodyEl?.value ?? ""
+      setTitleValue(nextTitle)
+      setBodyValue(nextBody)
+      schedulePiiScan(nextTitle, nextBody, immediate)
+
+      const normalizedTitle = nextTitle.trim()
+      const normalizedBody = nextBody.trim()
+      const matchedTemplate = templates.find(
+        (t) => t.title.trim() === normalizedTitle && t.body.trim() === normalizedBody
+      )
+      setActiveTemplateId(matchedTemplate?.id ?? null)
+      if (!hasCustomUpdateText(nextTitle, nextBody)) {
+        setPendingOverwrite(null)
+      }
+    },
+    [prefix, schedulePiiScan, templates]
+  )
 
   useEffect(() => {
     if (typeof document === "undefined") return
@@ -261,19 +303,20 @@ export function UpdateQuickAssist({
 
     queueMicrotask(() => {
       if (!cancelled && (titleEl || bodyEl)) {
-        syncFromDom()
+        syncFromDom(true)
       }
     })
 
     const handleFieldEvent = () => {
-      syncFromDom()
+      syncFromDom(false)
     }
     const handleReset = () => {
       setPendingOverwrite(null)
       setActiveTemplateId(null)
+      clearPiiDebounceTimer()
       if (resetTimer !== undefined) clearTimeout(resetTimer)
       resetTimer = setTimeout(() => {
-        if (!cancelled) syncFromDom()
+        if (!cancelled) syncFromDom(true)
       }, 0)
     }
 
@@ -285,6 +328,7 @@ export function UpdateQuickAssist({
 
     return () => {
       cancelled = true
+      clearPiiDebounceTimer()
       if (resetTimer !== undefined) clearTimeout(resetTimer)
       titleEl?.removeEventListener("input", handleFieldEvent)
       titleEl?.removeEventListener("change", handleFieldEvent)
@@ -292,7 +336,7 @@ export function UpdateQuickAssist({
       bodyEl?.removeEventListener("change", handleFieldEvent)
       formEl?.removeEventListener("reset", handleReset)
     }
-  }, [prefix, syncFromDom])
+  }, [clearPiiDebounceTimer, prefix, syncFromDom])
 
   const applyTemplate = useCallback(
     (template: UpdateStarterTemplate) => {
@@ -314,10 +358,11 @@ export function UpdateQuickAssist({
 
       setTitleValue(template.title)
       setBodyValue(template.body)
+      schedulePiiScan(template.title, template.body, true)
       setActiveTemplateId(template.id)
       setPendingOverwrite(null)
     },
-    [prefix]
+    [prefix, schedulePiiScan]
   )
 
   const handleChipClick = useCallback(
@@ -344,11 +389,28 @@ export function UpdateQuickAssist({
     const cancelledId = pendingOverwrite?.id
     setPendingOverwrite(null)
     if (typeof document === "undefined") return
-    const chipEl = cancelledId
-      ? (document.querySelector(
-          `[data-update-prefix="${prefix}"] [data-update-starter-chip="${cancelledId}"]`
-        ) as HTMLButtonElement | null)
-      : null
+    let chipEl: HTMLButtonElement | null = null
+    if (cancelledId) {
+      const escapedChipId = escapeCssAttrValue(cancelledId)
+      if (rootRef.current) {
+        try {
+          chipEl = rootRef.current.querySelector(
+            `[data-update-starter-chip="${escapedChipId}"]`
+          ) as HTMLButtonElement | null
+        } catch {
+          chipEl = null
+        }
+      }
+      if (!chipEl) {
+        try {
+          chipEl = document.querySelector(
+            `[data-update-prefix="${escapeCssAttrValue(prefix)}"] [data-update-starter-chip="${escapedChipId}"]`
+          ) as HTMLButtonElement | null
+        } catch {
+          chipEl = null
+        }
+      }
+    }
     if (chipEl) {
       chipEl.focus()
       return
@@ -359,7 +421,7 @@ export function UpdateQuickAssist({
     }
   }, [pendingOverwrite, prefix])
 
-  const piiMatches = useMemo(() => detectUpdatePii({ title: titleValue, body: bodyValue }), [titleValue, bodyValue])
+  const piiMatches = useMemo(() => detectUpdatePii(scannedFields), [scannedFields])
 
   const privacyInfoTip = (
     <InfoTip label="Vì sao bản cập nhật chiến dịch không nên chứa dữ liệu cá nhân?">
@@ -371,6 +433,7 @@ export function UpdateQuickAssist({
 
   return (
     <div
+      ref={rootRef}
       data-update-quick-assist="true"
       data-update-prefix={prefix}
       data-update-campaign-type={campaignType}
@@ -443,31 +506,31 @@ export function UpdateQuickAssist({
         </div>
       )}
 
-      {piiMatches.length > 0 && (
-        <Callout
-          tone="warning"
-          role="status"
-          aria-live="polite"
-          title="Cảnh báo lộ thông tin cá nhân (Nghị định 13/2023)"
-          data-update-pii-warning="true"
-        >
-          <p className="text-sm">
-            Cập nhật sau khi đăng sẽ là <strong>hồ sơ vĩnh viễn, không thể sửa hay xóa</strong>. Trình duyệt phát hiện
-            dấu hiệu dữ liệu cá nhân:
-          </p>
-          <ul className="list-disc space-y-1 pl-5 text-sm">
-            {piiMatches.map((match) => (
-              <li key={match.field} data-update-pii-field={match.field}>
-                <strong>{match.fieldLabel}:</strong> {formatPiiKindLabels(match.kinds)}
-              </li>
-            ))}
-          </ul>
-          <p className="text-sm">
-            Hãy xóa SĐT, số CCCD/CMND, số tài khoản hoặc email cá nhân và chỉ ghi vai trò chung (ví dụ: &ldquo;gia đình
-            em A&rdquo;, &ldquo;đơn vị cung cấp&rdquo;) trước khi đăng.
-          </p>
-        </Callout>
-      )}
+      <div role="status" aria-live="polite" data-update-pii-live-region="true" className="empty:mt-0">
+        {piiMatches.length > 0 && (
+          <Callout
+            tone="warning"
+            title="Cảnh báo lộ thông tin cá nhân (Nghị định 13/2023)"
+            data-update-pii-warning="true"
+          >
+            <p className="text-sm">
+              Cập nhật sau khi đăng sẽ là <strong>hồ sơ vĩnh viễn, không thể sửa hay xóa</strong>. Trình duyệt phát hiện
+              dấu hiệu dữ liệu cá nhân:
+            </p>
+            <ul className="list-disc space-y-1 pl-5 text-sm">
+              {piiMatches.map((match) => (
+                <li key={match.field} data-update-pii-field={match.field}>
+                  <strong>{match.fieldLabel}:</strong> {formatPiiKindLabels(match.kinds)}
+                </li>
+              ))}
+            </ul>
+            <p className="text-sm">
+              Hãy xóa SĐT, số CCCD/CMND, số tài khoản hoặc email cá nhân và chỉ ghi vai trò chung (ví dụ: &ldquo;gia
+              đình em A&rdquo;, &ldquo;đơn vị cung cấp&rdquo;) trước khi đăng.
+            </p>
+          </Callout>
+        )}
+      </div>
     </div>
   )
 }

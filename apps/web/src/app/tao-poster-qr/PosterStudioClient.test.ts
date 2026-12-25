@@ -224,13 +224,14 @@ describe("PosterStudioClient (/tao-poster-qr, DOS/Give#586)", () => {
   it("shows Decree 93 Article 8.2 (>90 days scoped warning and past deadline) warnings and switches formats, themes, and preset amounts", () => {
     renderStudio()
 
-    // Deadline field InfoTip cites Khoản 2 Điều 8 with disaster/epidemic/incident scope (never Điều 7)
+    // Deadline field InfoTip cites Khoản 2 Điều 8 with qualified scope & both exceptions (never Điều 7)
     const deadlinePopover = container.querySelector("#poster-deadline-date-info")
     expect(deadlinePopover?.textContent).toContain("Khoản 2 Điều 8")
     expect(deadlinePopover?.textContent).toContain("thiên tai, dịch bệnh, sự cố")
+    expect(deadlinePopover?.textContent).toContain("Ban Vận động cấp tỉnh trở lên")
     expect(deadlinePopover?.textContent).not.toContain("Điều 7")
 
-    // Trigger Decree 93 >90-day warning
+    // Trigger Decree 93 >90-day advisory warning
     const deadlineInput = container.querySelector<HTMLInputElement>("#poster-deadline-date")!
     act(() => {
       setControlValue(deadlineInput, "2027-04-30") // > 90 days after 2026-12-12
@@ -240,6 +241,8 @@ describe("PosterStudioClient (/tao-poster-qr, DOS/Give#586)", () => {
     expect(over90Warning?.textContent).toContain("90 ngày")
     expect(over90Warning?.textContent).toContain("Khoản 2 Điều 8")
     expect(over90Warning?.textContent).toContain("thiên tai, dịch bệnh, sự cố")
+    expect(over90Warning?.textContent).toContain("Ban Vận động cấp tỉnh trở lên")
+    expect(over90Warning?.textContent).toContain("Điểm a Khoản 1 Điều 9")
     expect(over90Warning?.textContent).not.toContain("Điều 7")
 
     // Trigger past deadline warning

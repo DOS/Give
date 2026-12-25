@@ -9,7 +9,12 @@ import type { MatchCandidate, UnmatchedTransaction } from "@/lib/reconciliation"
 import type { SerializedSmartMatchSuggestion, SerializedSmartUnmatchedItem } from "@/lib/unmatched-assistant"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
-import { UnmatchedWorkbenchCard } from "./UnmatchedWorkbenchCard"
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...rest }: { href: string; children: unknown }) =>
+    createElement("a", { href, ...rest }, children as never),
+}))
+
+const { UnmatchedWorkbenchCard } = await import("./UnmatchedWorkbenchCard")
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -389,7 +394,9 @@ describe("UnmatchedWorkbenchCard (DOS/Give#688)", () => {
 
     // 1. Open modal for non-colliding runner-up #2 -> no collision warning inside modal
     const runnerUpRow = container.querySelector<HTMLElement>('[data-suggestion="GV3K4M5N6"]')!
-    const runnerUpQuickBtn = runnerUpRow.querySelector<HTMLButtonElement>("button:last-of-type")!
+    const runnerUpQuickBtn = Array.from(runnerUpRow.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Khớp nhanh…")
+    )!
     act(() => {
       runnerUpQuickBtn.click()
     })
@@ -423,7 +430,9 @@ describe("UnmatchedWorkbenchCard (DOS/Give#688)", () => {
       closeBtn.click()
     })
     const topRow = container.querySelector<HTMLElement>('[data-suggestion="GVA7K3M9P"]')!
-    const topQuickBtn = topRow.querySelector<HTMLButtonElement>("button:last-of-type")!
+    const topQuickBtn = Array.from(topRow.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Khớp nhanh…")
+    )!
     act(() => {
       topQuickBtn.click()
     })
@@ -581,5 +590,146 @@ describe("UnmatchedWorkbenchCard (DOS/Give#688)", () => {
     } finally {
       window.confirm = originalConfirm
     }
+  })
+
+  it("copies provider_tx_id and suggested GV reference codes in 1 tap and links to owner-scoped /nguoi-ung-ho?q= (DOS/Give#1264)", async () => {
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+    const writeText = vi.fn(async () => undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    })
+    const actionSpy = vi.fn(async () => null)
+
+    try {
+      act(() => {
+        root.render(
+          createElement(
+            "ul",
+            null,
+            createElement(UnmatchedWorkbenchCard, {
+              campaignId: CAMPAIGN_ID,
+              tx: makeTx({ provider_tx_id: "  FT-9901  " }),
+              candidates: [makeCandidate()],
+              smartItem: makeSmartItem(),
+              action: actionSpy,
+            })
+          )
+        )
+      })
+
+      const card = container.querySelector<HTMLLIElement>(`li[data-unmatched-tx="${TX_ID}"]`)!
+
+      // 1. Bank transaction reference CopyButton
+      const bankCopyBtn = Array.from(card.querySelectorAll("button")).find((b) =>
+        normalizedText(b).includes("mã giao dịch FT-9901")
+      )!
+      expect(bankCopyBtn).toBeDefined()
+      expect(bankCopyBtn.getAttribute("type")).toBe("button")
+      expect(bankCopyBtn.className).toContain("min-h-11")
+      expect(normalizedText(bankCopyBtn)).toContain("Sao chép")
+
+      await act(async () => {
+        bankCopyBtn.click()
+      })
+      await flushAsync()
+      expect(writeText).toHaveBeenCalledWith("FT-9901")
+
+      // 2. Suggested GV code CopyButton
+      const suggestionRow = card.querySelector<HTMLElement>('[data-suggestion="GVA7K3M9P"]')!
+      const refCopyBtn = Array.from(suggestionRow.querySelectorAll("button")).find((b) =>
+        normalizedText(b).includes("mã GVA7K3M9P")
+      )!
+      expect(refCopyBtn).toBeDefined()
+      expect(refCopyBtn.getAttribute("type")).toBe("button")
+      expect(refCopyBtn.className).toContain("min-h-11")
+
+      await act(async () => {
+        refCopyBtn.click()
+      })
+      await flushAsync()
+      expect(writeText).toHaveBeenCalledWith("GVA7K3M9P")
+
+      // 3. Contextual owner-scoped supporter cross-check link
+      const supporterLink = suggestionRow.querySelector<HTMLAnchorElement>(
+        `a[href="/quan-ly/chien-dich/${CAMPAIGN_ID}/nguoi-ung-ho?q=GVA7K3M9P"]`
+      )!
+      expect(supporterLink).not.toBeNull()
+      expect(supporterLink.textContent?.trim()).toBe("Xem người ủng hộ")
+      expect(supporterLink.getAttribute("aria-label")).toBe("Xem người ủng hộ mã GVA7K3M9P")
+      expect(supporterLink.className).toContain("min-h-11")
+      expect(supporterLink.className).toContain("print:hidden")
+
+      // Copying never triggers automatic matching and Decree 13 masking stays intact
+      expect(actionSpy).not.toHaveBeenCalled()
+      expect(normalizedText(card)).not.toContain("0912345678")
+      expect(normalizedText(card)).not.toContain("079095001234")
+
+      for (const el of card.querySelectorAll("*")) {
+        expect(el.getAttribute("class") ?? "").not.toMatch(RAW_PALETTE_CLASS)
+      }
+    } finally {
+      if (originalClipboard) {
+        Object.defineProperty(navigator, "clipboard", originalClipboard)
+      } else {
+        Reflect.deleteProperty(navigator, "clipboard")
+      }
+    }
+  })
+
+  it("URL-encodes special characters in supporter cross-check links and fails closed on invalid campaignId or blank provider_tx_id (DOS/Give#1264)", () => {
+    const specialCode = "GV+A&B=1#x"
+    const specialSuggestion = makeSuggestion({ referenceCode: specialCode })
+
+    act(() => {
+      root.render(
+        createElement(
+          "ul",
+          null,
+          createElement(UnmatchedWorkbenchCard, {
+            campaignId: CAMPAIGN_ID,
+            tx: makeTx({ provider_tx_id: "   " }),
+            candidates: [makeCandidate({ reference_code: specialCode })],
+            smartItem: makeSmartItem({
+              suggestions: [specialSuggestion],
+              topSuggestion: specialSuggestion,
+            }),
+            action: vi.fn(async () => null),
+          })
+        )
+      )
+    })
+
+    const card = container.querySelector<HTMLLIElement>(`li[data-unmatched-tx="${TX_ID}"]`)!
+    // Blank/whitespace provider_tx_id does not render a broken copy button
+    const bankCopyBtn = Array.from(card.querySelectorAll("button")).find((b) =>
+      normalizedText(b).includes("mã giao dịch")
+    )
+    expect(bankCopyBtn).toBeUndefined()
+
+    // Special characters in referenceCode are properly URL-encoded
+    const encodedLink = card.querySelector<HTMLAnchorElement>(
+      `a[href="/quan-ly/chien-dich/${CAMPAIGN_ID}/nguoi-ung-ho?q=${encodeURIComponent(specialCode)}"]`
+    )
+    expect(encodedLink).not.toBeNull()
+
+    // Invalid / traversal campaignId fails closed and emits NO cross-check link
+    act(() => {
+      root.render(
+        createElement(
+          "ul",
+          null,
+          createElement(UnmatchedWorkbenchCard, {
+            campaignId: "../other-campaign",
+            tx: makeTx(),
+            candidates: [makeCandidate()],
+            smartItem: makeSmartItem(),
+            action: vi.fn(async () => null),
+          })
+        )
+      )
+    })
+
+    expect(card.querySelector('a[href*="nguoi-ung-ho"]')).toBeNull()
   })
 })

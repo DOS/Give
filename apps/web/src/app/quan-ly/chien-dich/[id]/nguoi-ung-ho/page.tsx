@@ -160,7 +160,10 @@ export default async function CampaignSupportersPage({
 
   const pageOverpaidCount = rows.filter((row) => row.is_overpaid).length
   const pageRefundDueCount = rows.filter((row) => row.is_refund_due).length
-  const publicStatementSlug = isPublicStatus(campaign.status) && SLUG_PATTERN.test(campaign.slug) ? campaign.slug : null
+  const publicStatementSlug =
+    isPublicStatus(campaign.status) && campaign.slug.length <= 80 && SLUG_PATTERN.test(campaign.slug)
+      ? campaign.slug
+      : null
   const nextStep = computeSupportersNextStep({
     campaignId: campaign.id,
     campaignType: campaign.type,
@@ -843,10 +846,10 @@ function SupporterRowItem({
   publicStatementSlug: string | null
 }) {
   const isPledge = row.kind === "pledge"
-  const trimmedCode = row.reference_code.trim()
+  const referenceCode = row.reference_code
   const hasReceivedTransfer = row.net_received > 0 || row.received_amount > 0
   const statementVerifyHref =
-    publicStatementSlug && hasReceivedTransfer && trimmedCode.length > 0
+    publicStatementSlug && hasReceivedTransfer && referenceCode.length > 0
       ? `/chien-dich/${encodeURIComponent(publicStatementSlug)}/sao-ke?filter=in`
       : null
   const unmatchedHref =
@@ -863,12 +866,12 @@ function SupporterRowItem({
     <li className={clsx("space-y-3 p-4 sm:p-6", highlightClass)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <RefCode>{row.reference_code}</RefCode>
-          {trimmedCode.length > 0 && (
+          <RefCode>{referenceCode}</RefCode>
+          {referenceCode.length > 0 && (
             <CopyButton
-              value={trimmedCode}
+              value={referenceCode}
               label="Sao chép mã"
-              name={`mã đối chiếu ${trimmedCode}`}
+              name={`mã đối chiếu ${referenceCode}`}
               className="min-h-11 px-3 text-sm"
             />
           )}

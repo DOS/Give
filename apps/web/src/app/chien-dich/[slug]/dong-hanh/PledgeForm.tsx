@@ -4,6 +4,7 @@ import clsx from "clsx"
 import { useState } from "react"
 
 import { ActionForm, SubmitButton } from "@/components/forms"
+import { PublicPiiGuardedTextarea } from "@/components/PublicPiiGuardedTextarea"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
 import { Field } from "@/components/ui/Field"
@@ -82,6 +83,9 @@ export function PledgeForm({
   }))
   const tier = tiers.find((t) => t.id === tierId) ?? null
   const minimum = minimumFor(tierId)
+  const publicWishSurfaceLabel = tier?.requires_shipping
+    ? "Tường lời chúc công khai (hãy ghi SĐT và lưu ý giao quà ở mục Địa chỉ nhận quà riêng tư phía trên thay vì ở đây)"
+    : "Tường lời chúc công khai (SĐT và lưu ý giao quà chỉ nên điền ở mục Địa chỉ nhận quà riêng tư khi chọn quà có giao hàng)"
 
   function choose(id: string) {
     const prevMinimum = minimumFor(tierId)
@@ -270,12 +274,14 @@ export function PledgeForm({
         <Field
           htmlFor="pledge-message"
           label="Lời chúc gửi dự án (không bắt buộc)"
-          info="Hiển thị công khai trên Tường lời chúc sau khi cam kết được thanh toán và khớp sao kê (tối đa 500 ký tự)."
+          info="Hiển thị công khai trên Tường lời chúc sau khi cam kết được thanh toán và khớp sao kê (tối đa 500 ký tự). Không ghi SĐT hoặc lưu ý giao quà tại đây — thông tin giao nhận thuộc mục Địa chỉ nhận quà riêng tư."
           infoId="pledge-message-info"
           infoLabel="Giải thích hiển thị lời chúc gửi dự án"
         >
-          <textarea
+          <PublicPiiGuardedTextarea
             id="pledge-message"
+            warningId="pledge-message-pii-warning"
+            surfaceLabel={publicWishSurfaceLabel}
             name="message"
             rows={3}
             maxLength={500}

@@ -2,7 +2,7 @@
 /** PledgeForm tier selection, money input and shipping fields (DOS/Give#216). */
 import { act, createElement, type ComponentProps } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { formatVnd } from "@/lib/format"
 import { NO_REWARD, pledgeSchema, type PublicRewardTier } from "@/lib/pledges"
@@ -115,6 +115,32 @@ function expectHint(minimum: number) {
   expect(container.querySelector("#pledge-amount-hint")?.textContent).toBe(
     `Tối thiểu ${formatVnd(minimum)} cho lựa chọn này.`
   )
+}
+
+function setTextareaValue(textarea: HTMLTextAreaElement, value: string) {
+  act(() => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set
+    if (setter) {
+      setter.call(textarea, value)
+    } else {
+      textarea.value = value
+    }
+    textarea.dispatchEvent(new Event("input", { bubbles: true }))
+    textarea.dispatchEvent(new Event("change", { bubbles: true }))
+  })
+}
+
+function setInputValue(input: HTMLInputElement, value: string) {
+  act(() => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    if (setter) {
+      setter.call(input, value)
+    } else {
+      input.value = value
+    }
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+    input.dispatchEvent(new Event("change", { bubbles: true }))
+  })
 }
 
 function shippingFieldset() {
@@ -436,6 +462,133 @@ describe("PledgeForm (DOS/Give#216)", () => {
       expect(radio(LOW).checked).toBe(true)
       choose(NO_REWARD)
       expect(radio(NO_REWARD).checked).toBe(true)
+    })
+  })
+
+  describe("Decree 13 public wish PII guard (Give v91C, DOS/Give#1262)", () => {
+    it("preserves pledge-message attributes and shows zero warnings on normal wishes including VND amounts", () => {
+      renderForm({ defaults: { tier: HIGH, shipping: SHIPPING } })
+      const message = container.querySelector<HTMLTextAreaElement>("#pledge-message")!
+      expect(message).not.toBeNull()
+      expect(message.name).toBe("message")
+      expect(message.getAttribute("rows")).toBe("3")
+      expect(message.getAttribute("maxlength")).toBe("500")
+      expect(message.placeholder).toBe("Ví dụ: Mong dự án sớm thành hiện thực!")
+      expect(message.getAttribute("aria-describedby")).toBe("pledge-message-info")
+      expect(container.querySelector('[data-public-pii-warning="true"]')).toBeNull()
+
+      for (const cleanWish of [
+        "Mong dự án sớm đạt 150.000.000 ₫!",
+        "Ủng hộ 500000 đ đồng hành cùng nhóm.",
+        "Chúc dự án ra mắt thành công ngày 24/12/2026.",
+      ]) {
+        setTextareaValue(message, cleanWish)
+        expect(container.querySelector('[data-public-pii-warning="true"]')).toBeNull()
+        expect(message.getAttribute("aria-describedby")).toBe("pledge-message-info")
+      }
+    })
+
+    it("shows plain-VN Decree 13 advisory warnings for phone, CCCD, email, and bank account and adapts shipping copy", () => {
+      renderForm({ defaults: { tier: HIGH, shipping: SHIPPING } })
+      const message = container.querySelector<HTMLTextAreaElement>("#pledge-message")!
+
+      const cases: Array<{ sample: string; expectedLabel: string }> = [
+        { sample: "Giao giờ hành chính gọi 0912345678 giúp mình", expectedLabel: "Số điện thoại" },
+        { sample: "CCCD 001203045678 để xác nhận nhận quà", expectedLabel: "Số CCCD / CMND" },
+        { sample: "Gửi tiến độ về lan.nguyen@example.com nhé", expectedLabel: "Địa chỉ email" },
+        { sample: "Nếu hoàn tiền chuyển STK 19034567890123 nha", expectedLabel: "Số tài khoản ngân hàng" },
+      ]
+
+      for (const { sample, expectedLabel } of cases) {
+        setTextareaValue(message, sample)
+        const warning = container.querySelector<HTMLElement>("#pledge-message-pii-warning")!
+        expect(warning).not.toBeNull()
+        expect(warning.getAttribute("data-public-pii-warning")).toBe("true")
+        expect(warning.parentElement?.getAttribute("role")).toBe("status")
+        expect(warning.parentElement?.getAttribute("aria-live")).toBe("polite")
+        expect(warning.textContent).toContain(expectedLabel)
+        expect(warning.textContent).toContain("Tường lời chúc công khai")
+        expect(warning.textContent).toContain("Địa chỉ nhận quà riêng tư phía trên")
+        expect(warning.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+        expect(message.getAttribute("aria-describedby")).toBe("pledge-message-info pledge-message-pii-warning")
+      }
+
+      // Switching to a non-shipping tier adapts the advisory label so it does not point to an absent box above
+      choose(LOW)
+      const nonShippingWarning = container.querySelector<HTMLElement>("#pledge-message-pii-warning")!
+      expect(nonShippingWarning).not.toBeNull()
+      expect(nonShippingWarning.textContent).toContain("Địa chỉ nhận quà riêng tư khi chọn quà có giao hàng")
+      expect(nonShippingWarning.textContent).not.toContain("phía trên")
+
+      // Clearing PII removes the warning and restores aria-describedby cleanly
+      setTextareaValue(message, "Chúc dự án sớm hoàn thành!")
+      expect(container.querySelector("#pledge-message-pii-warning")).toBeNull()
+      expect(container.querySelector('[data-public-pii-warning="true"]')).toBeNull()
+      expect(message.getAttribute("aria-describedby")).toBe("pledge-message-info")
+    })
+
+    it("keeps private shipping fields completely unguarded and unchanged when editing phone or address", () => {
+      renderForm({ defaults: { tier: HIGH, shipping: SHIPPING } })
+      const fieldset = shippingFieldset()!
+      const recipient = fieldset.querySelector<HTMLInputElement>("#ship-recipient")!
+      const phone = fieldset.querySelector<HTMLInputElement>("#ship-phone")!
+      const address = fieldset.querySelector<HTMLTextAreaElement>("#ship-address")!
+
+      // Initial prefilled shipping phone/address trigger zero PII warnings
+      expect(container.querySelector('[data-public-pii-warning="true"]')).toBeNull()
+      expect(address.getAttribute("aria-describedby")).toBe("ship-address-info")
+
+      // Editing phone, recipient, and shipping address with PII triggers zero PII warnings
+      setInputValue(recipient, "Trần Minh")
+      setInputValue(phone, "0987654321")
+      setTextareaValue(address, "12 Lý Thường Kiệt, gọi 0987654321 hoặc email minh@example.com, CCCD 001203045678")
+
+      expect(container.querySelector('[data-public-pii-warning="true"]')).toBeNull()
+      expect(fieldset.querySelector('[data-public-pii-warning="true"]')).toBeNull()
+      expect(address.getAttribute("aria-describedby")).toBe("ship-address-info")
+      expect(phone.getAttribute("aria-describedby")).toBeNull()
+      expect(recipient.getAttribute("aria-describedby")).toBeNull()
+    })
+
+    it("flags prefilled PII in defaults.message without blocking form submission or payload parsing", async () => {
+      const action = vi.fn(async () => null)
+      const prefilledMessage = "Gọi 0912345678 khi gửi quà giúp mình nhé"
+      renderForm({
+        action,
+        changing: true,
+        defaults: { tier: HIGH, amount: 350_000, shipping: SHIPPING, message: prefilledMessage },
+      })
+
+      const form = container.querySelector("form")!
+      const message = form.querySelector<HTMLTextAreaElement>("#pledge-message")!
+      const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]')!
+
+      expect(container.querySelector("#pledge-message-pii-warning")).not.toBeNull()
+      expect(message.getAttribute("aria-describedby")).toBe("pledge-message-info pledge-message-pii-warning")
+      expect(submitBtn.disabled).toBe(false)
+
+      // FormData preserves the exact message and validates cleanly through pledgeSchema
+      const data = new FormData(form)
+      expect(data.get("message")).toBe(prefilledMessage)
+      expect(data.get("ship_phone")).toBe(SHIPPING.phone)
+      expect(data.get("ship_address")).toBe(SHIPPING.address)
+      const parsed = pledgeSchema.safeParse({
+        tier: String(data.get("tier") ?? ""),
+        amount: String(data.get("amount") ?? ""),
+        anonymous: String(data.get("anonymous") ?? ""),
+        public_name: String(data.get("public_name") ?? ""),
+        message: String(data.get("message") ?? ""),
+      })
+      expect(parsed.success).toBe(true)
+      if (parsed.success) {
+        expect(parsed.data.message).toBe(prefilledMessage)
+      }
+
+      // Clicking submit still invokes the form action (strictly non-blocking)
+      await act(async () => {
+        submitBtn.click()
+      })
+      expect(action).toHaveBeenCalledTimes(1)
     })
   })
 })

@@ -1087,7 +1087,7 @@ function FulfillmentForm({
           const status = isFulfillmentStatus(pledge.fulfillment_status) ? pledge.fulfillment_status : null
           const rowStateKey = `${pledge.fulfillment_status ?? "none"}:${pledge.fulfillment_updated_at ?? ""}:${pledge.fulfillment_note ?? ""}`
           const surveyResponse = survey ? (surveyResponses.get(pledge.id) ?? null) : null
-          const trimmedCode = pledge.reference_code.trim()
+          const referenceCode = pledge.reference_code
           return (
             <li key={pledge.id} className="grid gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
               <div className="flex min-w-0 gap-1">
@@ -1122,12 +1122,12 @@ function FulfillmentForm({
                         : "Không nhận quà"}{" "}
                       · <span className="tabular-nums">{formatVnd(pledge.intended_amount)}</span> · Mã
                     </span>
-                    <RefCode>{pledge.reference_code}</RefCode>
-                    {trimmedCode.length > 0 && (
+                    <RefCode>{referenceCode}</RefCode>
+                    {referenceCode.length > 0 && (
                       <CopyButton
-                        value={trimmedCode}
+                        value={referenceCode}
                         label="Sao chép mã"
-                        name={`mã cam kết ${trimmedCode}`}
+                        name={`mã cam kết ${referenceCode}`}
                         className="min-h-11 px-3 text-sm"
                       />
                     )}
