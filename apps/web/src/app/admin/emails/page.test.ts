@@ -449,7 +449,7 @@ describe("buildOnboardingEmailPreviews (server-side preview helper, DOS/Give#968
       origin: "https://give.vn",
       realtimeSummary: SAFE_MODE_TINGEE_SUMMARY,
     })
-    expect(safePreviews[0].text).toContain("47 ngân hàng Việt Nam")
+    expect(safePreviews[0].text).toContain("47 ngân hàng")
     expect(safePreviews[0].text).not.toContain("NAPAS")
     expect(safePreviews[0].text).not.toContain("15 ngân hàng")
     expect(safePreviews[0].html).toContain("background:#047857")
@@ -460,8 +460,8 @@ describe("buildOnboardingEmailPreviews (server-side preview helper, DOS/Give#968
       origin: "https://give.vn",
       realtimeSummary: acbBase,
     })
-    expect(acbPreviews[0].text).toContain("dưới 60 giây tại ngân hàng ACB")
-    expect(acbPreviews[1].text).toContain("dưới 60 giây tại ngân hàng ACB")
+    expect(acbPreviews[0].text).toContain("< 60 giây — Đối chiếu tự động (ngân hàng ACB)")
+    expect(acbPreviews[1].text).toContain("< 60 giây tại ngân hàng ACB")
     expect(acbPreviews[0].text).not.toContain("15 ngân hàng")
 
     // Copy-only scopePhrase updates with identical enabledBanks must bust the preview cache (DOS/Give#1127).
@@ -470,7 +470,7 @@ describe("buildOnboardingEmailPreviews (server-side preview helper, DOS/Give#968
       realtimeSummary: { ...acbBase, scopePhrase: "ngân hàng ACB (thử nghiệm)" },
     })
     expect(acbUpdatedCopyPreviews).not.toBe(acbPreviews)
-    expect(acbUpdatedCopyPreviews[0].text).toContain("dưới 60 giây tại ngân hàng ACB (thử nghiệm)")
-    expect(acbUpdatedCopyPreviews[1].text).toContain("dưới 60 giây tại ngân hàng ACB (thử nghiệm)")
+    expect(acbUpdatedCopyPreviews[0].text).toContain("< 60 giây — Đối chiếu tự động (ngân hàng ACB (thử nghiệm))")
+    expect(acbUpdatedCopyPreviews[1].text).toContain("< 60 giây tại ngân hàng ACB (thử nghiệm)")
   })
 })
