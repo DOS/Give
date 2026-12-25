@@ -663,6 +663,12 @@ describe("/chien-dich/[slug]/cap-nhat — error.tsx, loading.tsx, OG metadata & 
     expect(css).toContain("break-after: avoid;")
     expect(css).toContain("break-inside: avoid;")
     expect(css).toContain("break-inside: auto !important;")
+    // Multi-page campaign updates paginate smoothly across A4 pages without forcing large blank gaps (DOS/Give#1345)
+    expect(css).toMatch(
+      /\[data-campaign-updates-hub\] \[data-update-item\],[\s\S]*?\[data-campaign-updates-hub\] \[data-update-body\],[\s\S]*?break-inside: auto !important;/
+    )
+    expect(css).not.toMatch(/\[data-campaign-updates-hub\] \[data-update-item\][^{}]*\{\s*break-inside: avoid;/)
+    expect(css).toContain("[data-campaign-updates-hub] [data-update-locked-teaser]")
     expect(css).toContain("[data-campaign-updates-hub] [data-hub-nav-actions]")
     expect(css).toContain("[data-campaign-updates-hub] [data-updates-hub-share]")
     expect(css).toContain("[data-campaign-updates-hub] [data-updates-pagination]")

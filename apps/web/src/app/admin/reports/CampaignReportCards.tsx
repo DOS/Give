@@ -93,7 +93,12 @@ export function CampaignHeading({
           Thẩm định AI<span className="sr-only">: {campaign ? campaign.title : fallbackId}</span>
         </ButtonLink>
         {campaign && (
-          <ButtonLink href={`/chien-dich/${campaign.slug}`} variant="secondary" target="_blank">
+          <ButtonLink
+            href={`/chien-dich/${campaign.slug}`}
+            variant="secondary"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             Xem chiến dịch<span className="sr-only">: {campaign.title} (mở thẻ mới)</span>
           </ButtonLink>
         )}

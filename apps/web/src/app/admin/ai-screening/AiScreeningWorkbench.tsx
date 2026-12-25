@@ -660,7 +660,12 @@ export function AiScreeningWorkbench({
                     </Button>
                   )}
                   {initialTarget.kind === "campaign" && initialTarget.slug && (
-                    <ButtonLink href={`/chien-dich/${initialTarget.slug}`} variant="secondary" target="_blank">
+                    <ButtonLink
+                      href={`/chien-dich/${initialTarget.slug}`}
+                      variant="secondary"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
                       Xem chiến dịch<span className="sr-only"> (mở thẻ mới)</span>
                     </ButtonLink>
                   )}
