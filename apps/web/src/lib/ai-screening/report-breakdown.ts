@@ -348,17 +348,22 @@ function scrubInlinePiiPatterns(input: string): string {
   return text
 }
 
-function escapeRegExp(literal: string): string {
-  return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-}
-
 interface SensitiveNameMaskPair {
-  regex: RegExp
+  asciiTokens: string[]
   masked: string
 }
 
-function buildPersonalNameRegex(trimmedMultiWordName: string): RegExp {
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(trimmedMultiWordName)}(?![\\p{L}\\p{N}])`, "giu")
+function foldWordToAsciiLower(word: string): string {
+  return word
+    .replace(/[đĐ]/g, "d")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+}
+
+function tokenizeFoldedWords(raw: string): string[] {
+  const words = raw.normalize("NFC").match(/[\p{L}\p{N}]+/gu)
+  return words ? words.map(foldWordToAsciiLower) : []
 }
 
 function buildSensitivePersonalNameMasks(
@@ -367,7 +372,7 @@ function buildSensitivePersonalNameMasks(
   isVerifiedOnGive = false
 ): SensitiveNameMaskPair[] {
   const verifiedOrganizerNorm =
-    isVerifiedOnGive && context?.organizerName?.trim() ? context.organizerName.trim().toLocaleLowerCase("vi") : null
+    isVerifiedOnGive && context?.organizerName?.trim() ? tokenizeFoldedWords(context.organizerName).join(" ") : null
 
   const entries: Array<{ value: string | null | undefined; isVerifiedOrganizerSlot: boolean }> = [
     { value: context?.organizerName, isVerifiedOrganizerSlot: isVerifiedOnGive },
@@ -385,9 +390,10 @@ function buildSensitivePersonalNameMasks(
   for (const entry of entries) {
     const trimmed = entry.value?.trim()
     if (!trimmed) continue
+    const asciiTokens = tokenizeFoldedWords(trimmed)
     // Skip single-token names so common Vietnamese words like "Minh" never corrupt "xác minh" / "minh bạch".
-    if (trimmed.split(/\s+/).filter(Boolean).length < 2) continue
-    const key = trimmed.toLocaleLowerCase("vi")
+    if (asciiTokens.length < 2) continue
+    const key = asciiTokens.join(" ")
     // Only exempt institutional display names or the verified organizer's own name —
     // never leave a third-party personal `accountName` or verdict name unmasked.
     if (isInstitutionalDisplayName(trimmed)) continue
@@ -396,21 +402,70 @@ function buildSensitivePersonalNameMasks(
     seen.add(key)
     const masked = maskOrganizerNameForDisplay(trimmed, false)
     if (masked && masked !== trimmed) {
-      pairs.push({
-        regex: buildPersonalNameRegex(trimmed),
-        masked,
-      })
+      pairs.push({ asciiTokens, masked })
     }
   }
   return pairs
 }
 
+/**
+ * Replaces multi-word personal names in `text` using diacritic- and
+ * whitespace-insensitive token-span matching in linear `O(n)` time, so
+ * `accountName: "NGUYEN VAN AN"` masks `"Nguyễn Văn An"` and `"Nguyễn  Văn\nAn"`
+ * while preserving exact word boundaries.
+ */
 function applySensitiveNameMasks(text: string, masks: readonly SensitiveNameMaskPair[]): string {
-  let out = text
-  for (const pair of masks) {
-    out = out.replace(pair.regex, pair.masked)
+  if (!text || masks.length === 0) return text
+  const normalized = text.normalize("NFC")
+  const spans: Array<{ start: number; end: number; ascii: string }> = []
+  for (const match of normalized.matchAll(/[\p{L}\p{N}]+/gu)) {
+    const start = match.index ?? 0
+    spans.push({ start, end: start + match[0].length, ascii: foldWordToAsciiLower(match[0]) })
   }
-  return out
+  if (spans.length === 0) return normalized
+
+  const orderedMasks = [...masks].sort((a, b) => b.asciiTokens.length - a.asciiTokens.length)
+  let out = ""
+  let cursor = 0
+  let i = 0
+
+  while (i < spans.length) {
+    let matchedPair: SensitiveNameMaskPair | null = null
+    for (const pair of orderedMasks) {
+      const len = pair.asciiTokens.length
+      if (i + len > spans.length) continue
+      let ok = true
+      for (let j = 0; j < len; j += 1) {
+        if (spans[i + j]!.ascii !== pair.asciiTokens[j]) {
+          ok = false
+          break
+        }
+        if (j > 0) {
+          const gap = normalized.slice(spans[i + j - 1]!.end, spans[i + j]!.start)
+          if (!/^\s+$/.test(gap)) {
+            ok = false
+            break
+          }
+        }
+      }
+      if (ok) {
+        matchedPair = pair
+        break
+      }
+    }
+
+    if (matchedPair) {
+      const spanStart = spans[i]!.start
+      const spanEnd = spans[i + matchedPair.asciiTokens.length - 1]!.end
+      out += normalized.slice(cursor, spanStart) + matchedPair.masked
+      cursor = spanEnd
+      i += matchedPair.asciiTokens.length
+    } else {
+      i += 1
+    }
+  }
+
+  return cursor === 0 ? normalized : out + normalized.slice(cursor)
 }
 
 /**
@@ -599,9 +654,15 @@ function toSingleLine(text: string, maxChars = 180): string {
 // Signal Collection & Origin Tagging
 // ---------------------------------------------------------------------------
 
+const SIGNAL_SEVERITY_RANK: Readonly<Record<RiskSignal["severity"], number>> = {
+  flag: 3,
+  warn: 2,
+  info: 1,
+  pass: 0,
+}
+
 function collectAllSignals(report: BreakdownReportInput, extraSignals?: readonly RiskSignal[]): RiskSignal[] {
-  const seen = new Set<string>()
-  const out: RiskSignal[] = []
+  const byId = new Map<string, RiskSignal>()
   const candidates = [
     ...SCREENING_PILLARS.flatMap((pillar) => report.pillars[pillar].signals),
     ...report.signals,
@@ -609,11 +670,13 @@ function collectAllSignals(report: BreakdownReportInput, extraSignals?: readonly
   ]
 
   for (const signal of candidates) {
-    if (!signal?.id || seen.has(signal.id)) continue
-    seen.add(signal.id)
-    out.push(signal)
+    if (!signal?.id) continue
+    const existing = byId.get(signal.id)
+    if (!existing || SIGNAL_SEVERITY_RANK[signal.severity] > SIGNAL_SEVERITY_RANK[existing.severity]) {
+      byId.set(signal.id, signal)
+    }
   }
-  return out
+  return [...byId.values()]
 }
 
 function mapSignalOriginLabel(source: RiskSignal["source"]): ScamRedFlagOriginLabelVi {

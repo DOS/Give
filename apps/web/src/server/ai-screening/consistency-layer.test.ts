@@ -207,6 +207,56 @@ describe("consistency-layer", () => {
         fourWordPersonalMismatch.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")
       ).toBe(true)
 
+      // Cross-sentence mention ("Theo bác sĩ Bệnh viện Nhi Đồng. Gia đình kêu gọi giúp đỡ") MUST NOT falsely flag
+      const crossSentence = evaluateConsistencySignals({
+        surface: "public",
+        organizerKind: "individual",
+        organizerName: "Lê Thị Mai",
+        accountName: "LE THI MAI",
+        campaignStory: "Theo bác sĩ Bệnh viện Nhi Đồng. Gia đình kêu gọi giúp đỡ chi phí phẫu thuật.",
+      })
+      expect(crossSentence.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")).toBe(
+        false
+      )
+
+      // Beneficiary/location-only titles starting with an institution (no fundraising verb) MUST NOT falsely flag
+      const beneficiarySchoolTitle = evaluateConsistencySignals({
+        surface: "public",
+        organizerKind: "individual",
+        organizerName: "Lê Thị Mai",
+        accountName: "LE THI MAI",
+        campaignTitle: "Trường Tiểu học Bản Cao cần xây lại mái trường sau bão",
+      })
+      expect(
+        beneficiarySchoolTitle.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")
+      ).toBe(false)
+
+      const hospitalLocationTitle = evaluateConsistencySignals({
+        surface: "public",
+        organizerKind: "individual",
+        organizerName: "Lê Thị Mai",
+        accountName: "LE THI MAI",
+        campaignTitle: "Bệnh viện Nhi Đồng: cứu bé An vượt qua cơn nguy kịch",
+      })
+      expect(
+        hospitalLocationTitle.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")
+      ).toBe(false)
+
+      // Abbreviated school bank account ("TRUONG TH MINH HOA") emits at most warn (never personal-account fraud flag)
+      const abbreviatedSchoolAcct = evaluateConsistencySignals({
+        surface: "public",
+        organizerName: "Trường Tiểu học Minh Họa",
+        accountName: "TRUONG TH MINH HOA",
+      })
+      expect(
+        abbreviatedSchoolAcct.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")
+      ).toBe(false)
+      expect(
+        abbreviatedSchoolAcct.consistencySignals.some(
+          (s) => s.id === "consistency-org-account-partial-match" && s.severity === "warn"
+        )
+      ).toBe(true)
+
       // Reporting quote ("Đại diện Bệnh viện Nhi Đồng cho biết...") on an individual campaign MUST NOT falsely flag
       const hospitalQuote = evaluateConsistencySignals({
         surface: "public",
@@ -357,6 +407,22 @@ describe("consistency-layer", () => {
       })
       expect(withChuaBenh.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(true)
 
+      // Positive additive "không chỉ" MUST NOT bypass impersonation check, and organizerName must not be truncated by long story
+      const khongChi = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Không chỉ được Give.vn bảo trợ mà còn được nhiều nhà hảo tâm đồng hành.",
+      })
+      expect(khongChi.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(true)
+
+      const longStoryImpersonatingOrg = evaluateConsistencySignals({
+        surface: "public",
+        organizerName: "Đại diện Give.vn",
+        campaignStory: "Nội dung rất dài. ".repeat(600),
+      })
+      expect(
+        longStoryImpersonatingOrg.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")
+      ).toBe(true)
+
       const unaccented = evaluateConsistencySignals({
         surface: "public",
         campaignSummary: "Chuong trinh duoc give.vn bao tro va xac minh uy tin 100%",
@@ -378,10 +444,11 @@ describe("consistency-layer", () => {
       })
       expect(neutralMention.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(false)
 
-      // Negated / pending disclaimers MUST NOT trigger impersonation flag
+      // Negated / pending / request disclaimers MUST NOT trigger impersonation flag
       const negatedDisclaimer = evaluateConsistencySignals({
         surface: "public",
-        campaignStory: "Lưu ý: Chiến dịch chưa được Give.vn xác minh và hồ sơ đang chờ Give.vn xác minh.",
+        campaignStory:
+          "Lưu ý: Chiến dịch chưa được đội ngũ Give.vn xác minh, hồ sơ đang chờ Give.vn xác minh và mong Give.vn xác minh giúp.",
       })
       expect(negatedDisclaimer.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(
         false
@@ -431,6 +498,17 @@ describe("consistency-layer", () => {
           `Text-embedded URL should NOT suppress urgency flag: ${bypassUrl}`
         ).toBe(true)
       }
+    })
+
+    it("does NOT trigger urgency personal-transfer combo when personal transfer is explicitly negated", () => {
+      const negatedPersonal = evaluateConsistencySignals({
+        surface: "public",
+        campaignTitle: "Cứu trợ khẩn cấp đồng bào vùng lũ",
+        campaignStory: "Chúng tôi tuyệt đối không nhận tiền qua tài khoản cá nhân hay ví MoMo.",
+      })
+      expect(negatedPersonal.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")).toBe(
+        false
+      )
     })
 
     it("does NOT trigger combo flag when server-resolved publicStatementUrl, statementFreshness, or campaignSlug exists", () => {

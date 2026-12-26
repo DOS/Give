@@ -312,6 +312,10 @@ const BANK_ACCOUNT_ORG_PHRASES: readonly (readonly string[])[] = [
   ["truong", "mam", "non"],
   ["truong", "thcs"],
   ["truong", "thpt"],
+  ["truong", "th"],
+  ["truong", "mn"],
+  ["truong", "cd"],
+  ["truong", "dh"],
 ]
 
 const COMMON_VN_SURNAMES = new Set([
@@ -663,27 +667,11 @@ interface ClaimedOrgContext {
   fromTextOnly: boolean
 }
 
-function detectTextOfficialClaim(tokens: AlignedTokens, allowTitleLead: boolean): string | null {
+function detectTextOfficialClaimInClause(tokens: AlignedTokens): string | null {
   const { asciiTokens } = tokens
   if (asciiTokens.length === 0) return null
 
-  // 1. Title starting directly with an official institution (e.g. "Hội Chữ thập đỏ tỉnh X kêu gọi...")
-  //    Never triggers on post-separator beneficiary/location mentions like "Cứu bé Minh - Bệnh viện Nhi Đồng 1".
-  if (allowTitleLead) {
-    const leadLen = institutionHeadLengthAt(tokens, 0)
-    if (leadLen > 0) {
-      let endIdx = Math.min(asciiTokens.length, leadLen + 4)
-      for (let j = leadLen; j < endIdx; j += 1) {
-        if (FUNDRAISING_VERB_PHRASES.some((verb) => matchesPhraseAt(asciiTokens, j, verb))) {
-          endIdx = j
-          break
-        }
-      }
-      return asciiTokens.slice(0, endIdx).join(" ")
-    }
-  }
-
-  // 2. Explicit first-person / official self-claim phrase ("chúng tôi là ...", "phát động bởi ...", "tài khoản chính thức của ...")
+  // 1. Explicit first-person / official self-claim phrase ("chúng tôi là ...", "phát động bởi ...", "tài khoản chính thức của ...")
   //    immediately followed by a genuine official institution head.
   //    For bare "đại diện ..." / "thay mặt ...", require a following fundraising verb and reject reporting quotes
   //    ("Đại diện Bệnh viện Nhi Đồng cho biết chi phí phẫu thuật...").
@@ -730,9 +718,12 @@ function detectTextOfficialClaim(tokens: AlignedTokens, allowTitleLead: boolean)
     }
   }
 
-  // 3. Official institution subject followed within 0..5 tokens by an explicit fundraising verb
-  //    ("Quỹ X kêu gọi", "Bệnh viện Y phát động", "Hội Chữ thập đỏ tiếp nhận quyên góp"),
+  // 2. Official institution subject followed within the SAME clause (0..5 tokens) by an explicit fundraising verb
+  //    ("Quỹ X kêu gọi", "Hội Chữ thập đỏ tỉnh X kêu gọi", "Bệnh viện Y phát động"),
   //    excluding partner/beneficiary prefixes ("phối hợp UBND", "tại Bệnh viện").
+  //    Running per clause prevents cross-sentence false positives like
+  //    "Theo bác sĩ Bệnh viện Nhi Đồng. Gia đình kêu gọi giúp đỡ" and beneficiary-only titles like
+  //    "Trường Tiểu học Bản Cao cần xây lại mái trường".
   for (let i = 0; i < asciiTokens.length; i += 1) {
     const instLen = institutionHeadLengthAt(tokens, i)
     if (instLen === 0) continue
@@ -747,6 +738,17 @@ function detectTextOfficialClaim(tokens: AlignedTokens, allowTitleLead: boolean)
     }
   }
 
+  return null
+}
+
+function detectTextOfficialClaim(rawText: string | null | undefined, maxChars: number): string | null {
+  if (!rawText?.trim()) return null
+  const bounded = rawText.slice(0, maxChars)
+  for (const clause of splitClauses(bounded)) {
+    const tokens = tokenizeAligned(clause, 1_000)
+    const claim = detectTextOfficialClaimInClause(tokens)
+    if (claim) return claim
+  }
   return null
 }
 
@@ -770,15 +772,13 @@ function detectClaimedOrganization(input: ConsistencyEvaluationInput): ClaimedOr
     return { claimed: true, claimedName: organizerDisplay, fromTextOnly: false }
   }
 
-  const titleTokens = tokenizeAligned(input.campaignTitle, 500)
-  const titleClaim = detectTextOfficialClaim(titleTokens, true)
+  const titleClaim = detectTextOfficialClaim(input.campaignTitle, 500)
   if (titleClaim) {
     return { claimed: true, claimedName: titleClaim, fromTextOnly: true }
   }
 
   const bodyText = [input.campaignSummary, input.campaignStory].filter(Boolean).join("\n")
-  const bodyTokens = tokenizeAligned(bodyText, MAX_TEXT_CHARS)
-  const bodyClaim = detectTextOfficialClaim(bodyTokens, false)
+  const bodyClaim = detectTextOfficialClaim(bodyText, MAX_TEXT_CHARS)
   if (bodyClaim) {
     return { claimed: true, claimedName: bodyClaim, fromTextOnly: true }
   }
@@ -805,10 +805,14 @@ function evaluateOrgVsAccountConsistency(input: ConsistencyEvaluationInput): {
     return { signal: null, delta: 0 }
   }
 
-  // Abbreviated org bank account (e.g. "HOI CTD TINH MINH HOA" for "Hội Chữ thập đỏ Tỉnh Minh Họa"):
-  // on `partial_match` without a leading personal surname, emit a softer "needs verification" warn rather than fraud flag.
+  // Abbreviated org bank account (e.g. "HOI CTD TINH MINH HOA", "TRUONG TH MINH HOA"):
+  // on `partial_match` with an institutional marker OR without a leading personal surname,
+  // emit a softer "needs verification" warn rather than a personal-account fraud flag.
   const firstAccountToken = tokenizeAligned(accountName, MAX_NAME_CHARS).asciiTokens[0] ?? ""
-  if (comparison?.matchLevel === "partial_match" && !COMMON_VN_SURNAMES.has(firstAccountToken)) {
+  if (
+    comparison?.matchLevel === "partial_match" &&
+    (accountHasOrgMarker || !COMMON_VN_SURNAMES.has(firstAccountToken))
+  ) {
     return {
       delta: 12,
       signal: {
@@ -933,9 +937,23 @@ function splitClauses(rawText: string): string[] {
 }
 
 function hasTransparencyNegationBefore(tokens: AlignedTokens, matchIdx: number): boolean {
-  const windowStart = Math.max(0, matchIdx - 7)
+  let windowStart = Math.max(0, matchIdx - 12)
+  for (let pos = matchIdx - 1; pos >= windowStart; pos -= 1) {
+    const asc = tokens.asciiTokens[pos]
+    if (asc === "nhung" || asc === "ma") {
+      if (asc === "nhung" && pos > 0 && tokens.asciiTokens[pos - 1] === "khong") continue
+      windowStart = pos + 1
+      break
+    }
+  }
   if (tokens.hasDiacritics) {
     for (let pos = windowStart; pos < matchIdx; pos += 1) {
+      if (
+        matchesPhraseAt(tokens.unicodeTokens, pos, ["không", "chỉ"]) ||
+        matchesPhraseAt(tokens.unicodeTokens, pos, ["không", "những"])
+      ) {
+        continue
+      }
       if (TRANSPARENCY_NEGATION_ACCENTED.some((neg) => matchesPhraseAt(tokens.unicodeTokens, pos, neg))) {
         return true
       }
@@ -944,7 +962,13 @@ function hasTransparencyNegationBefore(tokens: AlignedTokens, matchIdx: number):
   }
   for (let pos = windowStart; pos < matchIdx; pos += 1) {
     // In unaccented text, never treat "chua benh" (treat illness) as "chưa" (not yet)
-    if (matchesPhraseAt(tokens.asciiTokens, pos, ["chua", "benh"])) continue
+    if (
+      matchesPhraseAt(tokens.asciiTokens, pos, ["chua", "benh"]) ||
+      matchesPhraseAt(tokens.asciiTokens, pos, ["khong", "chi"]) ||
+      matchesPhraseAt(tokens.asciiTokens, pos, ["khong", "nhung"])
+    ) {
+      continue
+    }
     if (TRANSPARENCY_NEGATION_UNACCENTED.some((neg) => matchesPhraseAt(tokens.asciiTokens, pos, neg))) {
       return true
     }
@@ -1055,7 +1079,9 @@ const GIVE_IMPERSONATION_PHRASES: readonly string[] = [
   "duoc give.vn xac minh",
   "duoc give vn xac minh",
   "give.vn da xac minh",
-  "give.vn xac minh",
+  "give vn da xac minh",
+  "da duoc give.vn xac minh",
+  "da duoc give vn xac minh",
   "duoc give.vn chung nhan",
   "give.vn chung nhan",
   "duoc give.vn bao lanh",
@@ -1101,19 +1127,43 @@ const IMPERSONATION_NEGATION_UNACCENTED: readonly (readonly string[])[] = [
 ]
 
 function hasImpersonationNegationBefore(tokens: AlignedTokens, matchIdx: number): boolean {
-  const windowStart = Math.max(0, matchIdx - 3)
+  // Scan back within the same clause (up to 8 tokens), stopping at contrastive conjunctions ("nhưng", "mà")
+  // and excluding additive positive openers ("không chỉ", "không những").
+  let windowStart = Math.max(0, matchIdx - 8)
+  for (let pos = matchIdx - 1; pos >= windowStart; pos -= 1) {
+    const asc = tokens.asciiTokens[pos]
+    if (asc === "nhung" || asc === "ma") {
+      // Do not treat "không những" as a contrastive boundary
+      if (asc === "nhung" && pos > 0 && tokens.asciiTokens[pos - 1] === "khong") {
+        continue
+      }
+      windowStart = pos + 1
+      break
+    }
+  }
+
   if (tokens.hasDiacritics) {
-    // Strictly diacritic-aware: "cho" (for) and "chữa" (treat) NEVER match "chờ" (pending) or "chưa" (not yet).
     for (let pos = windowStart; pos < matchIdx; pos += 1) {
+      if (
+        matchesPhraseAt(tokens.unicodeTokens, pos, ["không", "chỉ"]) ||
+        matchesPhraseAt(tokens.unicodeTokens, pos, ["không", "những"])
+      ) {
+        continue
+      }
       if (IMPERSONATION_NEGATION_ACCENTED.some((neg) => matchesPhraseAt(tokens.unicodeTokens, pos, neg))) {
         return true
       }
     }
     return false
   }
-  // Unaccented fallback: omit bare "cho" (too ambiguous with "for") and ignore "chua benh".
   for (let pos = windowStart; pos < matchIdx; pos += 1) {
-    if (matchesPhraseAt(tokens.asciiTokens, pos, ["chua", "benh"])) continue
+    if (
+      matchesPhraseAt(tokens.asciiTokens, pos, ["khong", "chi"]) ||
+      matchesPhraseAt(tokens.asciiTokens, pos, ["khong", "nhung"]) ||
+      matchesPhraseAt(tokens.asciiTokens, pos, ["chua", "benh"])
+    ) {
+      continue
+    }
     if (IMPERSONATION_NEGATION_UNACCENTED.some((neg) => matchesPhraseAt(tokens.asciiTokens, pos, neg))) {
       return true
     }
@@ -1126,7 +1176,8 @@ function evaluateGiveImpersonation(input: ConsistencyEvaluationInput): { signal:
     return { signal: null, delta: 0 }
   }
 
-  const rawCombined = [input.campaignTitle, input.campaignSummary, input.campaignStory, input.organizerName]
+  // Place `organizerName` first so long campaign stories never push an impersonating organizer name past MAX_TEXT_CHARS.
+  const rawCombined = [input.organizerName, input.campaignTitle, input.campaignSummary, input.campaignStory]
     .filter(Boolean)
     .join("\n")
     .slice(0, MAX_TEXT_CHARS)
@@ -1218,8 +1269,27 @@ function hasVerifiedPublicStatement(input: ConsistencyEvaluationInput): boolean 
   return Boolean(input.publicStatementUrl?.trim() || input.statementFreshness?.trim() || input.campaignSlug?.trim())
 }
 
+const PERSONAL_TRANSFER_TEXT_TOKEN_PHRASES: readonly (readonly string[])[] = PERSONAL_TRANSFER_TEXT_PHRASES.map(
+  (phrase) => tokenizeAligned(phrase, 80).asciiTokens
+)
+
+function hasUnnegatedPersonalTransferInText(rawCombinedText: string): boolean {
+  for (const clause of splitClauses(rawCombinedText)) {
+    const tokens = tokenizeAligned(clause, 1_000)
+    for (let i = 0; i < tokens.asciiTokens.length; i += 1) {
+      for (const phrase of PERSONAL_TRANSFER_TEXT_TOKEN_PHRASES) {
+        if (matchesPhraseAt(tokens.asciiTokens, i, phrase) && !hasTransparencyNegationBefore(tokens, i)) {
+          return true
+        }
+      }
+    }
+  }
+  return false
+}
+
 function evaluateUrgencyPersonalTransferCombo(
   input: ConsistencyEvaluationInput,
+  rawCombinedText: string,
   textAsciiSpaces: string
 ): { signal: RiskSignal | null; delta: number } {
   if (!textAsciiSpaces) return { signal: null, delta: 0 }
@@ -1227,7 +1297,7 @@ function evaluateUrgencyPersonalTransferCombo(
   const hasUrgency = URGENCY_PRESSURE_PHRASES.some((phrase) => textAsciiSpaces.includes(phrase))
   if (!hasUrgency) return { signal: null, delta: 0 }
 
-  const hasTextPersonalTransfer = PERSONAL_TRANSFER_TEXT_PHRASES.some((phrase) => textAsciiSpaces.includes(phrase))
+  const hasTextPersonalTransfer = hasUnnegatedPersonalTransferInText(rawCombinedText)
   const hasInputPersonalAccount =
     Boolean(input.accountNumber?.trim() || input.accountName?.trim()) &&
     input.organizerKind?.trim().toLowerCase() !== "organization" &&
@@ -1402,7 +1472,7 @@ export function evaluateConsistencySignals(input: ConsistencyEvaluationInput): C
     rawScoreDelta += impersonationCheck.delta
   }
 
-  const urgencyComboCheck = evaluateUrgencyPersonalTransferCombo(input, textAsciiSpaces)
+  const urgencyComboCheck = evaluateUrgencyPersonalTransferCombo(input, rawCombinedText, textAsciiSpaces)
   if (urgencyComboCheck.signal) {
     consistencySignals.push(urgencyComboCheck.signal)
     rawScoreDelta += urgencyComboCheck.delta

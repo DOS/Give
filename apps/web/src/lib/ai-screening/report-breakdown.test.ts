@@ -1021,6 +1021,55 @@ describe("ai-screening/report-breakdown", () => {
       "Quỹ Minh Họa Cộng Đồng"
     )
 
+    // Diacritic- and whitespace-insensitive personal name masking (unaccented bank accountName masks accented & multi-space AI text)
+    const unaccentedAccountMasksAccentedText = buildDonorRiskBreakdown(
+      makeBaseReport({
+        ai: {
+          status: "ok",
+          decree93Gaps: ["Cần xác minh danh tính Nguyễn  Văn\nAn trước khi chuyển tiền."],
+          recommendedChecksVi: ["Đối chiếu tài khoản của Nguyễn Văn An với hồ sơ."],
+          accuracyAssessmentVi: "Hồ sơ đứng tên Nguyễn Văn An chưa có sao kê.",
+        },
+      }),
+      {
+        accountName: "NGUYEN VAN AN",
+      }
+    )
+    const serializedUnaccented = JSON.stringify(unaccentedAccountMasksAccentedText)
+    expect(serializedUnaccented).not.toContain("Nguyễn Văn An")
+    expect(serializedUnaccented).not.toContain("Nguyễn  Văn")
+    expect(unaccentedAccountMasksAccentedText.accuracyOverview.aiAccuracyAssessmentVi).toContain("N*** V*** A***")
+
+    // Same signal ID collision: higher-severity `flag` in extraSignals upgrades earlier `warn`
+    const sameIdUpgrade = buildDonorRiskBreakdown(
+      makeBaseReport({
+        signals: [
+          {
+            id: "consistency-high-goal-missing-transparency",
+            pillar: "campaign_content",
+            severity: "warn",
+            titleVi: "Mục tiêu kêu gọi lớn nhưng thiếu minh bạch",
+            detailVi: "Cảnh báo mức nhẹ.",
+            source: "rules",
+          },
+        ],
+      }),
+      {
+        extraSignals: [
+          {
+            id: "consistency-high-goal-missing-transparency",
+            pillar: "campaign_content",
+            severity: "flag",
+            titleVi: "Mục tiêu kêu gọi lớn nhưng thiếu nhiều thông tin minh bạch thiết yếu",
+            detailVi: "Cờ đỏ mức cao.",
+            source: "rules",
+          },
+        ],
+      }
+    )
+    expect(sameIdUpgrade.scamRedFlags).toHaveLength(1)
+    expect(sameIdUpgrade.scamRedFlags[0]?.severity).toBe("flag")
+
     // Personal name in organization DOSafe verdict is masked in scamRedFlags too
     const personalOrgVerdict = buildDonorRiskBreakdown(
       makeBaseReport({
