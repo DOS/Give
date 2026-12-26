@@ -646,10 +646,11 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       expect.objectContaining({ accountNumber: "1122334455", bankBin: "970418", bankCode: "BIDV" }),
     ])
 
-    // Bank name following each account on the same line (both parenthesized and dash-separated) must pair 1-to-1.
+    // Bank name following each account (parenthesized, dash-separated, or line-separated) must pair 1-to-1.
     for (const trailingList of [
       "0123456789 (Vietcombank), 19031234567890 (Techcombank)",
       "0123456789 - Vietcombank, 19031234567890 - Techcombank",
+      "0123456789\nVietcombank\n19031234567890\nTechcombank",
     ]) {
       const trailingBanks = extractEntitiesFromInspectedText(trailingList)
       expect(trailingBanks.bankAccounts, trailingList).toEqual([
@@ -657,6 +658,12 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
         expect.objectContaining({ accountNumber: "19031234567890", bankBin: "970407", bankCode: "TCB" }),
       ])
     }
+
+    // Account followed by grouped VND amount must split and preserve the account.
+    const acctPlusAmount = extractEntitiesFromInspectedText("STK Vietcombank 0123456789 50.000đ")
+    expect(acctPlusAmount.bankAccounts).toEqual([
+      expect.objectContaining({ accountNumber: "0123456789", bankBin: "970436", bankCode: "VCB" }),
+    ])
 
     // "Đ/c:" (address abbreviation) after account must not be mistaken for VND "đ".
     const addrRes = extractEntitiesFromInspectedText("STK Vietcombank 0123456789 Đ/c: Hà Nội")
@@ -1075,6 +1082,8 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       "<br ".repeat(60_000),
       `<meta ${"a".repeat(240_000)}>`,
       "<!---->".repeat(35_000),
+      `<p>https://a${"!".repeat(245_000)}x</p>`,
+      `<p>${"123456\n".repeat(35_000)}</p>`,
     ]
 
     for (const payload of payloads) {
@@ -1128,6 +1137,31 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
     expect(paddingRes.entities.bankAccounts).toEqual([
       expect.objectContaining({ accountNumber: "0123456789012", bankBin: "970436", bankCode: "VCB" }),
     ])
+
+    // Padded text/plain and JSON (> 4,000 chars) also extract entities from full body while capping extractedText.
+    const paddedPlain = `${"Gioi thieu chuong trinh. ".repeat(220)}\nSTK Vietcombank 0123456789012`
+    const paddedJson = JSON.stringify({
+      intro: "Gioi thieu chuong trinh. ".repeat(220),
+      details: "STK Techcombank 19031234567890",
+    })
+    const paddedMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(paddedPlain, { status: 200, headers: { "content-type": "text/plain" } }))
+      .mockResolvedValueOnce(new Response(paddedJson, { status: 200, headers: { "content-type": "application/json" } }))
+
+    const plainRes = await inspectCampaignLink("https://plain.example.com/p.txt", {
+      dnsLookup: PUBLIC_DNS,
+      fetchImpl: paddedMock,
+    })
+    expect(plainRes.extractedText.length).toBeLessThanOrEqual(LINK_INSPECTOR_MAX_EXTRACTED_CHARS)
+    expect(plainRes.entities.bankAccounts[0]?.accountNumber).toBe("0123456789012")
+
+    const jsonPadRes = await inspectCampaignLink("https://json.example.com/p.json", {
+      dnsLookup: PUBLIC_DNS,
+      fetchImpl: paddedMock,
+    })
+    expect(jsonPadRes.extractedText.length).toBeLessThanOrEqual(LINK_INSPECTOR_MAX_EXTRACTED_CHARS)
+    expect(jsonPadRes.entities.bankAccounts[0]?.accountNumber).toBe("19031234567890")
   })
 
   it("sanitizes unsafe author_url schemes (e.g. javascript:) in oEmbed responses to null and preserves full JSON text for non-oEmbed JSON endpoints", async () => {
