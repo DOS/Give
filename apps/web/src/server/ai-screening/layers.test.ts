@@ -494,18 +494,33 @@ describe("organizer-layer", () => {
     expect(cleanDomainSignal?.detailVi).toContain("threads.net")
     expect(cleanDomainSignal?.detailVi).toContain("@quy.minh.hoa")
 
-    // Website domain with embedded phone number never leaks raw phone digits or hostname into titleVi
+    // Website domain with embedded phone number never leaks raw phone digits or hostname into titleVi (including DOSafe verdicts)
     const websitePhoneSummary = evaluateOrganizerLayer(
       {
         surface: "public",
         socialUrl: "https://donate-0912345678.example.org/info",
       },
-      emptyOrgDb
+      emptyOrgDb,
+      [
+        {
+          entityType: "domain",
+          entityIdMasked: "donate-0912345678.example.org",
+          riskScore: 10,
+          riskLevel: "safe",
+          flagged: false,
+          categories: [],
+          sources: ["dosafe"],
+          signals: [],
+          clusterLinked: false,
+        },
+      ]
     )
     const websiteSignal = websitePhoneSummary.signals.find((s) => s.id === "organizer-social-platform-context")
     expect(websiteSignal?.titleVi).toBe("Đã nhận diện liên kết trang web người tổ chức")
     expect(JSON.stringify(websitePhoneSummary.signals)).not.toContain("0912345678")
     expect(websiteSignal?.detailVi).toContain("****5678")
+    const websiteDosafeSignal = websitePhoneSummary.signals.find((s) => s.id === "organizer-dosafe-clean-domain")
+    expect(websiteDosafeSignal?.detailVi).toContain("****5678")
 
     // Zalo phone URL must NEVER leak raw phone digits into signals
     const zaloPhoneSummary = evaluateOrganizerLayer(

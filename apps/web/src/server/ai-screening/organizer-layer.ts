@@ -724,6 +724,7 @@ export function evaluateOrganizerLayer(
     const entityLabelVi = formatDosafeEntityTypeVi(verdict.entityType)
     const isFreeTextOrg = normalizedEntityType === "organization"
     const maskedHostLower = verdict.entityIdMasked.trim().toLowerCase()
+    const safeVerdictEntityId = maskEmbeddedVnPhonesInDisplay(verdict.entityIdMasked)
     const matchesSocialTargetHost =
       socialTarget?.entityType === "domain" &&
       socialTarget.platform !== undefined &&
@@ -742,7 +743,7 @@ export function evaluateOrganizerLayer(
         titleVi: `DOSafe cảnh báo rủi ro cao (${entityLabelVi})`,
         detailVi:
           verdict.summary ||
-          `Thực thể ${verdict.entityIdMasked} bị đánh dấu trên DOSafe với điểm rủi ro ${verdict.riskScore}/100.`,
+          `Thực thể ${safeVerdictEntityId} bị đánh dấu trên DOSafe với điểm rủi ro ${verdict.riskScore}/100.`,
         source: "dosafe",
       })
     } else if (verdict.riskScore >= 40 || verdict.clusterLinked) {
@@ -753,7 +754,7 @@ export function evaluateOrganizerLayer(
         severity: "warn",
         titleVi: `DOSafe ghi nhận điểm rủi ro trung bình (${entityLabelVi})`,
         detailVi:
-          verdict.summary || `Thực thể ${verdict.entityIdMasked} có điểm rủi ro ${verdict.riskScore}/100 trên DOSafe.`,
+          verdict.summary || `Thực thể ${safeVerdictEntityId} có điểm rủi ro ${verdict.riskScore}/100 trên DOSafe.`,
         source: "dosafe",
       })
     } else if (isFreeTextOrg) {
@@ -762,7 +763,7 @@ export function evaluateOrganizerLayer(
         pillar: "organizer",
         severity: "info",
         titleVi: `Chưa thấy cảnh báo DOSafe cho ${entityLabelVi}`,
-        detailVi: `Đối chiếu ${verdict.entityIdMasked} chưa thấy trùng khớp trong kho cảnh báo lừa đảo DOSafe. ${DOSAFE_ORGANIZATION_VERDICT_NOTE_VI}`,
+        detailVi: `Đối chiếu ${safeVerdictEntityId} chưa thấy trùng khớp trong kho cảnh báo lừa đảo DOSafe. ${DOSAFE_ORGANIZATION_VERDICT_NOTE_VI}`,
         source: "dosafe",
       })
     } else if (isSharedSocialDomain) {
@@ -776,7 +777,7 @@ export function evaluateOrganizerLayer(
         pillar: "organizer",
         severity: "info",
         titleVi: `Chưa thấy cảnh báo DOSafe cho tên miền nền tảng (${platformName})`,
-        detailVi: `Tên miền dùng chung ${verdict.entityIdMasked} chưa ghi nhận cảnh báo trên DOSafe; kết quả này chỉ áp dụng cho tên miền nền tảng, không xác minh riêng${accountSuffix}.`,
+        detailVi: `Tên miền dùng chung ${safeVerdictEntityId} chưa ghi nhận cảnh báo trên DOSafe; kết quả này chỉ áp dụng cho tên miền nền tảng, không xác minh riêng${accountSuffix}.`,
         source: "dosafe",
       })
     } else {
@@ -785,7 +786,7 @@ export function evaluateOrganizerLayer(
         pillar: "organizer",
         severity: "pass",
         titleVi: `Chưa thấy cảnh báo DOSafe cho ${entityLabelVi}`,
-        detailVi: `Đối chiếu ${verdict.entityIdMasked} trên DOSafe chưa ghi nhận dấu hiệu giả mạo hoặc lừa đảo.`,
+        detailVi: `Đối chiếu ${safeVerdictEntityId} trên DOSafe chưa ghi nhận dấu hiệu giả mạo hoặc lừa đảo.`,
         source: "dosafe",
       })
     }
