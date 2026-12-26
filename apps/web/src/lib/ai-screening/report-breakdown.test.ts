@@ -1513,6 +1513,18 @@ describe("ai-screening/report-breakdown", () => {
     expect(elevatedOrg?.riskLevel).toBe("medium")
     expect(elevatedOrg?.reasonVi).toContain("cảnh báo rủi ro")
     expect(elevatedOrg?.reasonVi).not.toContain("đã hoàn tất xác minh")
+    // Contradicted DOSafe clean pass signals MUST NOT appear in Block 1 verifiedPointsVi
+    expect(
+      verdictOnlyElevated.accuracyOverview.verifiedPointsVi.some((point) => point.includes("Chưa ghi nhận cảnh báo"))
+    ).toBe(false)
+
+    // Thousand-grouped VND amounts after non-direct "Tài khoản..." prose MUST NOT be masked as bank accounts
+    expect(scrubPiiForDisplay("Tài khoản đã nhận 50.000.000 đồng ủng hộ từ cộng đồng.")).toBe(
+      "Tài khoản đã nhận 50.000.000 đồng ủng hộ từ cộng đồng."
+    )
+    expect(scrubPiiForDisplay("Tài khoản đã nhận 84.500.000.000 VND tính đến hôm nay.")).toBe(
+      "Tài khoản đã nhận 84.500.000.000 VND tính đến hôm nay."
+    )
 
     // Complete date-times and date ranges MUST NOT be corrupted into bank account masks
     // (unless directly preceded by an account/phone label)

@@ -398,6 +398,52 @@ describe("consistency-layer", () => {
             s.id === "consistency-org-personal-account-mismatch" || s.id === "consistency-org-account-name-mismatch"
         )
       ).toBe(false)
+
+      // Long Vietnamese legal forms in self-claim text MUST skip legal-form tokens before slicing the org name
+      const longLegalFormFull = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Chúng tôi là Công ty Trách nhiệm hữu hạn Ánh Dương kêu gọi hỗ trợ học bổng.",
+        accountName: "CONG TY TNHH ANH DUONG",
+      })
+      expect(
+        longLegalFormFull.consistencySignals.some(
+          (s) =>
+            s.id === "consistency-org-account-name-mismatch" || s.id === "consistency-org-personal-account-mismatch"
+        )
+      ).toBe(false)
+
+      const longLegalFormMtv = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Chúng tôi là Công ty TNHH Một thành viên Ánh Dương tổ chức quyên góp.",
+        accountName: "CONG TY TNHH ANH DUONG",
+      })
+      expect(
+        longLegalFormMtv.consistencySignals.some(
+          (s) =>
+            s.id === "consistency-org-account-name-mismatch" || s.id === "consistency-org-personal-account-mismatch"
+        )
+      ).toBe(false)
+
+      // Generic legal-form-only self-claim does not false-flag a valid org account, but STILL flags a personal account
+      const genericLegalWithOrgAcct = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Chúng tôi là Công ty TNHH đang kêu gọi ủng hộ vùng lũ.",
+        accountName: "CONG TY TNHH ANH DUONG",
+      })
+      expect(
+        genericLegalWithOrgAcct.consistencySignals.some((s) => s.id === "consistency-org-account-name-mismatch")
+      ).toBe(false)
+
+      const genericLegalWithPersonalAcct = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Chúng tôi là Công ty TNHH đang kêu gọi ủng hộ vùng lũ.",
+        accountName: "NGUYEN VAN AN",
+      })
+      expect(
+        genericLegalWithPersonalAcct.consistencySignals.some(
+          (s) => s.id === "consistency-org-personal-account-mismatch"
+        )
+      ).toBe(true)
     })
   })
 
@@ -656,6 +702,20 @@ describe("consistency-layer", () => {
         campaignStory: "Bạn có thể đối chiếu thêm thông tin các chiến dịch thiện nguyện tại trang give.vn.",
       })
       expect(neutralMention.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(false)
+
+      // Neutral safety advice referencing Give.vn official website/channel MUST NOT flag as impersonation
+      const officialChannelAdvice = [
+        "Hãy truy cập website chính thức của Give.vn để kiểm tra trước khi ủng hộ.",
+        "Kiểm tra thông tin trên trang web chính thức của Give.vn hoặc kênh chính thức của Give.vn.",
+        "Bạn có thể xem trên trang chính thức của Give.vn, fanpage chính thức của Give.vn hoặc ứng dụng chính thức của Give.vn.",
+      ]
+      for (const advice of officialChannelAdvice) {
+        const res = evaluateConsistencySignals({ surface: "public", campaignStory: advice })
+        expect(
+          res.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim"),
+          `Official channel advice should NOT flag: ${advice}`
+        ).toBe(false)
+      }
 
       // Negated / pending / request disclaimers (including passive-agent "không phải do/bởi Give.vn bảo trợ/xác minh") MUST NOT flag
       const negatedDisclaimers = [

@@ -706,9 +706,39 @@ interface ClaimedOrgContext {
 
 const CLAIMED_NAME_STOP_WORDS = new Set(["dang", "xin", "can", "se", "da", "vua", "hien", "duoc", "la", "de"])
 
-function sliceClaimedOrgName(asciiTokens: readonly string[], instStart: number, instLen: number): string {
-  let endIdx = Math.min(asciiTokens.length, instStart + instLen + 4)
-  for (let j = instStart + instLen; j < endIdx; j += 1) {
+const LEGAL_FORM_PHRASES: readonly (readonly string[])[] = [
+  ["trach", "nhiem", "huu", "han"],
+  ["mot", "thanh", "vien"],
+  ["co", "phan"],
+  ["hop", "danh"],
+  ["tu", "nhan"],
+  ["lien", "doanh"],
+  ["tnhh"],
+  ["mtv"],
+  ["1tv"],
+  ["cp"],
+]
+
+function skipLegalFormTokens(asciiTokens: readonly string[], startIdx: number): number {
+  let cursor = startIdx
+  let advanced = true
+  while (advanced && cursor < asciiTokens.length) {
+    advanced = false
+    for (const phrase of LEGAL_FORM_PHRASES) {
+      if (matchesPhraseAt(asciiTokens, cursor, phrase)) {
+        cursor += phrase.length
+        advanced = true
+        break
+      }
+    }
+  }
+  return cursor
+}
+
+function sliceClaimedOrgName(asciiTokens: readonly string[], instStart: number, instLen: number): string | undefined {
+  const afterLegal = skipLegalFormTokens(asciiTokens, instStart + instLen)
+  let endIdx = Math.min(asciiTokens.length, afterLegal + 4)
+  for (let j = afterLegal; j < endIdx; j += 1) {
     if (
       CLAIMED_NAME_STOP_WORDS.has(asciiTokens[j]!) ||
       FUNDRAISING_VERB_PHRASES.some((v) => matchesPhraseAt(asciiTokens, j, v)) ||
@@ -718,10 +748,19 @@ function sliceClaimedOrgName(asciiTokens: readonly string[], instStart: number, 
       break
     }
   }
+  // If only head + legal-form tokens remain with zero distinctive name tokens, treat the name as unknown
+  // so generic "Công ty TNHH" does not trigger a false org-vs-org mismatch.
+  if (endIdx <= afterLegal) {
+    return undefined
+  }
   return asciiTokens.slice(instStart, endIdx).join(" ")
 }
 
-function detectTextOfficialClaimInClause(tokens: AlignedTokens): string | null {
+interface TextOfficialClaimMatch {
+  claimedName?: string
+}
+
+function detectTextOfficialClaimInClause(tokens: AlignedTokens): TextOfficialClaimMatch | null {
   const { asciiTokens } = tokens
   if (asciiTokens.length === 0) return null
 
@@ -736,7 +775,7 @@ function detectTextOfficialClaimInClause(tokens: AlignedTokens): string | null {
         const instStart = i + lead.length
         const instLen = institutionHeadLengthAt(tokens, instStart)
         if (instLen > 0) {
-          return sliceClaimedOrgName(asciiTokens, instStart, instLen)
+          return { claimedName: sliceClaimedOrgName(asciiTokens, instStart, instLen) }
         }
         matchedUnconditional = true
         break
@@ -749,7 +788,7 @@ function detectTextOfficialClaimInClause(tokens: AlignedTokens): string | null {
         const instStart = i + lead.length
         const instLen = institutionHeadLengthAt(tokens, instStart)
         if (instLen > 0) {
-          const verbStart = instStart + instLen
+          const verbStart = skipLegalFormTokens(asciiTokens, instStart + instLen)
           const verbEnd = Math.min(asciiTokens.length, verbStart + 6)
           let hasReportingVerb = false
           let hasFundraisingVerb = false
@@ -764,7 +803,7 @@ function detectTextOfficialClaimInClause(tokens: AlignedTokens): string | null {
             }
           }
           if (hasFundraisingVerb && !hasReportingVerb) {
-            return sliceClaimedOrgName(asciiTokens, instStart, instLen)
+            return { claimedName: sliceClaimedOrgName(asciiTokens, instStart, instLen) }
           }
         }
         break
@@ -772,7 +811,7 @@ function detectTextOfficialClaimInClause(tokens: AlignedTokens): string | null {
     }
   }
 
-  // 2. Official institution subject followed within the SAME clause (0..5 tokens) by an explicit fundraising verb
+  // 2. Official institution subject followed within the SAME clause (0..5 tokens after legal form) by an explicit fundraising verb
   //    ("Quỹ X kêu gọi", "Hội Chữ thập đỏ tỉnh X kêu gọi", "Bệnh viện Y phát động"),
   //    excluding partner/beneficiary prefixes ("phối hợp UBND", "tại Bệnh viện").
   //    Running per clause prevents cross-sentence false positives like
@@ -783,9 +822,9 @@ function detectTextOfficialClaimInClause(tokens: AlignedTokens): string | null {
     if (instLen === 0) continue
     if (hasPartnerOrBeneficiaryPrefixBefore(asciiTokens, i)) continue
 
-    const verbWindowStart = i + instLen
-    const verbWindowEnd = Math.min(asciiTokens.length, verbWindowStart + 6)
-    for (let j = verbWindowStart; j < verbWindowEnd; j += 1) {
+    const afterLegal = skipLegalFormTokens(asciiTokens, i + instLen)
+    const verbWindowEnd = Math.min(asciiTokens.length, afterLegal + 6)
+    for (let j = afterLegal; j < verbWindowEnd; j += 1) {
       // Stop scanning when a conjunction or new subject starts (e.g. "... Bệnh viện Chợ Rẫy và gia đình kêu gọi ...")
       if (
         SUBJECT_BOUNDARY_WORDS.has(asciiTokens[j]!) ||
@@ -794,7 +833,7 @@ function detectTextOfficialClaimInClause(tokens: AlignedTokens): string | null {
         break
       }
       if (FUNDRAISING_VERB_PHRASES.some((verb) => matchesPhraseAt(asciiTokens, j, verb))) {
-        return asciiTokens.slice(i, j).join(" ")
+        return { claimedName: j > afterLegal ? asciiTokens.slice(i, j).join(" ") : undefined }
       }
     }
   }
@@ -802,7 +841,7 @@ function detectTextOfficialClaimInClause(tokens: AlignedTokens): string | null {
   return null
 }
 
-function detectTextOfficialClaim(rawText: string | null | undefined, maxChars: number): string | null {
+function detectTextOfficialClaim(rawText: string | null | undefined, maxChars: number): TextOfficialClaimMatch | null {
   if (!rawText?.trim()) return null
   const bounded = rawText.slice(0, maxChars)
   for (const clause of splitClauses(bounded)) {
@@ -835,13 +874,13 @@ function detectClaimedOrganization(input: ConsistencyEvaluationInput): ClaimedOr
 
   const titleClaim = detectTextOfficialClaim(input.campaignTitle, 500)
   if (titleClaim) {
-    return { claimed: true, claimedName: titleClaim, fromTextOnly: true }
+    return { claimed: true, claimedName: titleClaim.claimedName, fromTextOnly: true }
   }
 
   const bodyText = [input.campaignSummary, input.campaignStory].filter(Boolean).join("\n")
   const bodyClaim = detectTextOfficialClaim(bodyText, MAX_TEXT_CHARS)
   if (bodyClaim) {
-    return { claimed: true, claimedName: bodyClaim, fromTextOnly: true }
+    return { claimed: true, claimedName: bodyClaim.claimedName, fromTextOnly: true }
   }
 
   return { claimed: false, fromTextOnly: false }
@@ -1547,6 +1586,30 @@ function isVerifiedGiveCampaign(input: ConsistencyEvaluationInput): boolean {
   )
 }
 
+const GIVE_CHANNEL_ADVICE_PREFIXES: readonly (readonly string[])[] = [
+  ["trang", "web"],
+  ["ung", "dung"],
+  ["website"],
+  ["trang"],
+  ["kenh"],
+  ["fanpage"],
+]
+
+function isOfficialChannelReferencePrefix(
+  asciiTokens: readonly string[],
+  matchIdx: number,
+  phrase: readonly string[]
+): boolean {
+  if (phrase.length < 2 || phrase[0] !== "chinh" || phrase[1] !== "thuc") return false
+  for (const prefix of GIVE_CHANNEL_ADVICE_PREFIXES) {
+    const start = matchIdx - prefix.length
+    if (start >= 0 && matchesPhraseAt(asciiTokens, start, prefix)) {
+      return true
+    }
+  }
+  return false
+}
+
 function evaluateGiveImpersonation(input: ConsistencyEvaluationInput): { signal: RiskSignal | null; delta: number } {
   // Only exempt verified/approved Give.vn campaigns — an `in_review` or unverified draft row
   // carrying a `campaignSlug` must still be screened for unauthorized Give.vn sponsorship claims.
@@ -1569,7 +1632,11 @@ function evaluateGiveImpersonation(input: ConsistencyEvaluationInput): { signal:
     if (tokens.asciiTokens.length === 0) continue
     for (let i = 0; i < tokens.asciiTokens.length; i += 1) {
       for (const phrase of GIVE_IMPERSONATION_TOKEN_PHRASES) {
-        if (matchesPhraseAt(tokens.asciiTokens, i, phrase) && !hasImpersonationNegationBefore(tokens, i)) {
+        if (
+          matchesPhraseAt(tokens.asciiTokens, i, phrase) &&
+          !isOfficialChannelReferencePrefix(tokens.asciiTokens, i, phrase) &&
+          !hasImpersonationNegationBefore(tokens, i)
+        ) {
           matched = true
           break
         }

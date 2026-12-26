@@ -248,8 +248,50 @@ const SELF_REPORTED_PASS_SIGNAL_IDS = new Set([
   "content-goal-milestone-aligned",
 ])
 
-function isAllowedVerifiedPassSignal(signal: RiskSignal, isVerifiedOnGive: boolean): boolean {
+function isElevatedDosafeVerdict(v: DosafeEntityVerdict): boolean {
+  return (
+    v.flagged ||
+    v.riskScore >= 40 ||
+    v.clusterLinked ||
+    v.riskLevel === "medium" ||
+    v.riskLevel === "high" ||
+    v.riskLevel === "critical"
+  )
+}
+
+function isContradictedDosafeCleanSignal(signal: RiskSignal, verdicts: readonly DosafeEntityVerdict[]): boolean {
+  if (signal.source !== "dosafe" || signal.severity !== "pass") return false
+  if (signal.id === "bank-dosafe-clean") {
+    return verdicts.some((v) => v.entityType.trim().toLowerCase() === "bank_account" && isElevatedDosafeVerdict(v))
+  }
+  if (signal.id === "phone-dosafe-clean") {
+    return verdicts.some((v) => v.entityType.trim().toLowerCase() === "phone" && isElevatedDosafeVerdict(v))
+  }
+  if (signal.id.startsWith("content-dosafe-url-clean-")) {
+    return verdicts.some((v) => {
+      const t = v.entityType.trim().toLowerCase()
+      return (t === "url" || t === "domain" || t === "facebook" || t === "telegram") && isElevatedDosafeVerdict(v)
+    })
+  }
+  if (signal.id.startsWith("organizer-dosafe-clean-")) {
+    const suffix = signal.id.slice("organizer-dosafe-clean-".length).trim().toLowerCase()
+    return verdicts.some((v) => {
+      const t = v.entityType.trim().toLowerCase()
+      if (!isElevatedDosafeVerdict(v)) return false
+      if (!suffix) return t === "organization"
+      return t === suffix || (suffix === "org" && t === "organization")
+    })
+  }
+  return false
+}
+
+function isAllowedVerifiedPassSignal(
+  signal: RiskSignal,
+  isVerifiedOnGive: boolean,
+  verdicts: readonly DosafeEntityVerdict[]
+): boolean {
   if (signal.severity !== "pass" || signal.source === "ai") return false
+  if (isContradictedDosafeCleanSignal(signal, verdicts)) return false
   if (VERIFIED_PASS_SIGNAL_IDS.has(signal.id)) return true
   if (
     signal.source === "dosafe" &&
@@ -284,6 +326,7 @@ const PROTECTED_DATE_OR_RANGE_RE = new RegExp(
 )
 const DIRECT_ACCOUNT_OR_PHONE_LABEL_BEFORE_RE =
   /(?:^|[^\p{L}\p{N}])(?:stk|số\s*tài\s*khoản|so\s*tai\s*khoan|tài\s*khoản|tai\s*khoan|account|acct|sdt|sđt|đt|tel|phone|hotline|zalo)\s*[:#-]?\s*$/iu
+const GROUPED_VND_AMOUNT_RE = /^[1-9]\d{0,2}(?:(?:\.\d{3}){2,5}|(?:,\d{3}){2,5})$/
 const PLAUSIBLE_VND_AMOUNT_RE = /^(?:[1-9]\d{7,17}|[1-9]\d{0,2}(?:\.\d{3}){2,5}|[1-9]\d{0,2}(?:,\d{3}){2,5})$/
 const ACCOUNT_LABEL_BEFORE_RE =
   /(?:^|[^\p{L}\p{N}])(?:stk|tk|số\s*tài\s*khoản|so\s*tai\s*khoan|tài\s*khoản|tai\s*khoan|account|acct|vietcombank|vietinbank|techcombank|mbbank|agribank|sacombank|vpbank|tpbank|hdbank|seabank|eximbank|lpbank|vcb|icb|bidv|vba|tcb|mb|acb|vpb|tpb|stb|hdb|vib|shb|eib|msb|ocb)(?:[^0-9]{0,24})$/iu
@@ -423,8 +466,7 @@ function scrubInlinePiiPatterns(input: string): string {
       const after = full.slice(offset + match.length)
       const isPartOfGroupedVnd =
         (/\d[.,]$/.test(before) || /(?:[.,]\d{3}){2,}/.test(match)) &&
-        !PHONE_LABEL_BEFORE_RE.test(before) &&
-        !ACCOUNT_LABEL_BEFORE_RE.test(before) &&
+        !DIRECT_ACCOUNT_OR_PHONE_LABEL_BEFORE_RE.test(before) &&
         VND_RANGE_TAIL_AFTER_RE.test(after) &&
         !DONG_NON_CURRENCY_COMPOUND_RE.test(after)
       if (isPartOfGroupedVnd) {
@@ -447,13 +489,20 @@ function scrubInlinePiiPatterns(input: string): string {
       return match
     }
     const after = full.slice(offset + match.length)
+    const rangeParts = trimmedMatch.split(/\s*[-–—]\s*/)
+    const isGroupedVndOrRange =
+      GROUPED_VND_AMOUNT_RE.test(trimmedMatch) ||
+      (rangeParts.length >= 2 && rangeParts.every((part) => GROUPED_VND_AMOUNT_RE.test(part.trim())))
     const isPlausibleVndOrRange =
+      isGroupedVndOrRange ||
       PLAUSIBLE_VND_AMOUNT_RE.test(trimmedMatch) ||
-      (() => {
-        const rangeParts = trimmedMatch.split(/\s*[-–—]\s*/)
-        return rangeParts.length >= 2 && rangeParts.every((part) => PLAUSIBLE_VND_AMOUNT_RE.test(part.trim()))
-      })()
-    if (!ACCOUNT_LABEL_BEFORE_RE.test(before) && isPlausibleVndOrRange && isCurrencyUnitAfter(after)) {
+      (rangeParts.length >= 2 && rangeParts.every((part) => PLAUSIBLE_VND_AMOUNT_RE.test(part.trim())))
+    // For thousand-grouped amounts followed by a currency unit (e.g. "Tài khoản đã nhận 50.000.000 đồng"),
+    // only mask when directly preceded by an account/phone label; keep the wider label check for ungrouped runs.
+    const blockedByAccountLabel = isGroupedVndOrRange
+      ? DIRECT_ACCOUNT_OR_PHONE_LABEL_BEFORE_RE.test(before)
+      : ACCOUNT_LABEL_BEFORE_RE.test(before)
+    if (!blockedByAccountLabel && isPlausibleVndOrRange && isCurrencyUnitAfter(after)) {
       return match
     }
     const digitsOnly = trimmedMatch.replace(/\D/g, "")
@@ -954,10 +1003,11 @@ function buildAccuracyOverview(
     "content-goal-milestone-aligned",
   ])
   // Strictly restrict `verifiedPointsVi` to platform/DB/DOSafe/objective-format pass signals
-  // (excluding LLM `source === "ai"` and unverified self-reported matches like user-typed `bank-holder-name-match`).
+  // (excluding LLM `source === "ai"`, unverified self-reported matches, and DOSafe clean signals
+  // contradicted by an elevated verdict for the same entity type).
   const isVerifiedOnGive = allSignals.some((s) => s.id === "organizer-verified" && s.severity === "pass")
   const passSignals = allSignals
-    .filter((s) => isAllowedVerifiedPassSignal(s, isVerifiedOnGive))
+    .filter((s) => isAllowedVerifiedPassSignal(s, isVerifiedOnGive, report.dosafe.verdicts))
     .sort((a, b) => Number(verifiedPriorityIds.has(b.id)) - Number(verifiedPriorityIds.has(a.id)))
 
   for (const signal of passSignals) {
