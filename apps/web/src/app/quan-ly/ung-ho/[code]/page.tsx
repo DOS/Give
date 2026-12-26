@@ -697,11 +697,13 @@ function PledgeSurveySection({
 
   return (
     <section id="khao-sat" aria-labelledby="pledge-survey-heading" className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-3">
         <h2 id="pledge-survey-heading" className="text-h2">
           Khảo sát nhận quà
         </h2>
-        <Badge tone={badge.tone}>{badge.label}</Badge>
+        <Badge tone={badge.tone} wrap>
+          {badge.label}
+        </Badge>
       </div>
 
       <div className="space-y-1">

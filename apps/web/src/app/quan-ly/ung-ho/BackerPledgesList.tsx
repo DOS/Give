@@ -157,7 +157,7 @@ export function BackerPledgesList({
             <span className="flex min-w-0 flex-wrap items-center gap-2">
               <span>Bộ lọc chi tiết</span>
               {hasSecondaryFilters ? (
-                <Badge tone="brand" data-active-filter-count={activeFilterCount}>
+                <Badge tone="brand" wrap data-active-filter-count={activeFilterCount}>
                   {`Đang lọc (${COUNT.format(activeFilterCount)})`}
                 </Badge>
               ) : (
@@ -328,17 +328,27 @@ function BackerPledgeRowCard({ item }: { item: BackerPledgeItem }) {
   return (
     <li className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6 sm:p-6">
       <div className="min-w-0 flex-1 space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <PledgeStatusBadge status={pledge.status} />
           {pledge.status === "paid" && (pledge.reward_tier_id || pledge.fulfillment_status) && (
-            <Badge tone={toneOf(FULFILLMENT_TONES, pledge.fulfillment_status)}>
+            <Badge tone={toneOf(FULFILLMENT_TONES, pledge.fulfillment_status)} wrap>
               {fulfillmentLabel(pledge.fulfillment_status)}
             </Badge>
           )}
-          {item.surveyStatus === "pending" && <Badge tone="warning">Cần trả lời khảo sát</Badge>}
-          {item.surveyStatus === "submitted" && <Badge tone="brand">Đã trả lời khảo sát</Badge>}
+          {item.surveyStatus === "pending" && (
+            <Badge tone="warning" wrap>
+              Cần trả lời khảo sát
+            </Badge>
+          )}
+          {item.surveyStatus === "submitted" && (
+            <Badge tone="brand" wrap>
+              Đã trả lời khảo sát
+            </Badge>
+          )}
           {item.isPaymentsStopped && (pledge.status === "payment_due" || pledge.status === "partially_paid") && (
-            <Badge tone="danger">Tạm dừng yêu cầu thanh toán</Badge>
+            <Badge tone="danger" wrap>
+              Tạm dừng yêu cầu thanh toán
+            </Badge>
           )}
         </div>
 

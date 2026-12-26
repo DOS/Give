@@ -1230,4 +1230,73 @@ describe("MyContributionsPage v91D — 1-tap CopyButton, CurrentMonth receipt li
     expect(doc.querySelector('a[href^="/quan-ly/ung-ho/%20"]')).toBeNull()
     expect(doc.querySelector('a[href="/quan-ly/ung-ho/#khao-sat"]')).toBeNull()
   })
+
+  it("wraps donation status and survey badges inside min-w-0 flex rows (DOS/Give#1359)", async () => {
+    const CAMP_SURVEY = "33333333-cccc-4ccc-8ccc-cccccccccccc"
+    state.handler = (call) => {
+      if (call.target === "donation_plans") return { data: [] }
+      if (call.target === "contributions") {
+        return {
+          data: [
+            donation({
+              id: "d-wrap-1",
+              reference_code: "GVWRAP01",
+              status: "received",
+              received_amount: 150_000,
+              plan_id: null,
+              plan_period: null,
+            }),
+            donation({
+              id: "11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              kind: "pledge",
+              campaign_id: CAMP_SURVEY,
+              reference_code: "GVWRAP02",
+              status: "paid",
+              intended_amount: 400_000,
+              received_amount: 400_000,
+              fulfillment_status: "pending",
+              plan_id: null,
+              plan_period: null,
+              campaign: { slug: "den-go", title: "Đèn gỗ thủ công", status: "succeeded" },
+            }),
+          ],
+        }
+      }
+      if (call.target === "campaign_surveys") {
+        return {
+          data: [
+            {
+              id: "survey-wrap",
+              campaign_id: CAMP_SURVEY,
+              title: "Khảo sát giao quà",
+              intro: null,
+              questions: [{ id: "color", label: "Màu", type: "text", required: true }],
+              published_at: "2026-11-12T00:00:00Z",
+              closed_at: null,
+              created_at: "2026-11-11T00:00:00Z",
+              updated_at: "2026-11-12T00:00:00Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "pledge_survey_responses") return { data: [] }
+      return undefined
+    }
+    state.service = (call) => (call.target === "rpc:pledge_balances" ? { data: [] } : undefined)
+
+    const { doc } = await render()
+    for (const label of ["Đã nhận", "Cần trả lời khảo sát"]) {
+      const badge = [...doc.querySelectorAll("span.rounded.font-semibold")].find(
+        (el) => el.textContent?.trim() === label
+      )
+      expect(badge, `expected wrapped badge "${label}"`).toBeDefined()
+      expect(badge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
+  })
 })

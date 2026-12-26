@@ -406,6 +406,20 @@ describe("UploadForm auto-detect dropzone & inline preflight preview (DOS/Give#7
     expect(preview.querySelector("[data-preflight-rows]")?.textContent).toContain("2 giao dịch")
     expect(preview.querySelector("[data-preflight-balance]")?.textContent).toBe("Số dư liên tục")
     expect(preview.querySelector("[data-preflight-pdf-badge]")?.textContent).toContain("Chuyển sang CSV cục bộ")
+    for (const selector of [
+      "[data-preflight-rows]",
+      "[data-preflight-balance]",
+      "[data-preflight-gv]",
+      "[data-preflight-pdf-badge]",
+    ]) {
+      const badge = preview.querySelector(selector)!
+      expect(badge, `missing ${selector}`).not.toBeNull()
+      expect(badge.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+      expect(badge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    }
     expect(preview.querySelector("[data-download-bridge-csv]")).not.toBeNull()
 
     // Bank mismatch warning appears AND blocks submit while Vietcombank is selected.

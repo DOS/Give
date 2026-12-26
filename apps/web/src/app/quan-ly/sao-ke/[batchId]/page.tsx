@@ -257,8 +257,8 @@ export default async function BatchPage({
         </dl>
 
         <section aria-labelledby="rows-heading" className="min-w-0 space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="rows-heading" className="flex flex-wrap items-center gap-3 text-h2">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+            <h2 id="rows-heading" className="flex min-w-0 flex-wrap items-center gap-3 text-h2">
               Các dòng của sao kê
               <Badge tone={hasFilters ? "brand" : "neutral"}>
                 {hasFilters ? `${COUNT.format(pageResult.total)} / ${totalRowsLabel}` : totalRowsLabel}
@@ -451,7 +451,9 @@ export default async function BatchPage({
                         {row.balance_after === null ? "—" : formatVnd(row.balance_after)}
                       </TableCell>
                       <TableCell>
-                        <Badge tone={ROW_TONES[row.status]}>{rowStatusLabel(row.status)}</Badge>
+                        <Badge tone={ROW_TONES[row.status]} wrap>
+                          {rowStatusLabel(row.status)}
+                        </Badge>
                         {row.ambiguous_reason && (
                           <div className="mt-1 text-sm text-fg">{ambiguousReasonLabel(row.ambiguous_reason)}</div>
                         )}

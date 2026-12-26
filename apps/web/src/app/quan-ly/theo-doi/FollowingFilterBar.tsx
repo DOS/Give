@@ -111,7 +111,7 @@ export function FollowingFilterBar({
           <span className="flex min-w-0 flex-wrap items-center gap-2">
             <span>{hasCampaigns ? "Bộ lọc, sắp xếp & tìm kiếm" : "Tìm kiếm người tổ chức"}</span>
             {secondaryFilterCount > 0 ? (
-              <Badge tone="brand" data-active-filter-count={secondaryFilterCount}>
+              <Badge tone="brand" wrap data-active-filter-count={secondaryFilterCount}>
                 {`Đang lọc (${COUNT.format(secondaryFilterCount)})`}
               </Badge>
             ) : (

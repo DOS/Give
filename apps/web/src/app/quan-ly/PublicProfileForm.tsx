@@ -94,10 +94,10 @@ function PublicProfileCardPreview({
         <OrganizerAvatar displayName={previewName} avatarUrl={null} size="md" />
         <div className="min-w-0 flex-1">
           {(verificationStatus || organizerKind) && (
-            <div className="mb-2 flex flex-wrap items-center gap-2">
+            <div className="mb-2 flex min-w-0 flex-wrap items-center gap-2">
               {verificationStatus && <VerificationBadge status={verificationStatus} />}
               {organizerKind && (
-                <Badge tone="neutral" className="bg-bg">
+                <Badge tone="neutral" wrap className="bg-bg">
                   {ORGANIZER_KIND_LABELS[organizerKind]}
                 </Badge>
               )}

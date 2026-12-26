@@ -768,18 +768,28 @@ function MyContributionItems({
                 <Icon width={20} height={20} />
               </span>
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                   {pledge ? (
                     <PledgeStatusBadge status={c.status} />
                   ) : (
-                    <Badge tone={toneOf(DONATION_TONES, c.status)}>{donationStatusLabel(c.status)}</Badge>
+                    <Badge tone={toneOf(DONATION_TONES, c.status)} wrap>
+                      {donationStatusLabel(c.status)}
+                    </Badge>
                   )}
                   {pledge && <span className="text-sm text-muted">Cam kết dự án</span>}
                   {pledge && c.status === "paid" && c.reward_tier_id && (
                     <span className="text-sm text-fg">Giao quà: {fulfillmentLabel(c.fulfillment_status)}</span>
                   )}
-                  {needsSurvey && <Badge tone="warning">Cần trả lời khảo sát</Badge>}
-                  {surveyAnswered && <Badge tone="info">Đã trả lời khảo sát</Badge>}
+                  {needsSurvey && (
+                    <Badge tone="warning" wrap>
+                      Cần trả lời khảo sát
+                    </Badge>
+                  )}
+                  {surveyAnswered && (
+                    <Badge tone="info" wrap>
+                      Đã trả lời khảo sát
+                    </Badge>
+                  )}
                   {c.plan_period && (
                     <span className="text-sm text-muted">Hằng tháng · tháng {periodLabel(c.plan_period)}</span>
                   )}

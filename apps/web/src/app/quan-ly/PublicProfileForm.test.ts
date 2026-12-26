@@ -262,4 +262,31 @@ describe("PublicProfileForm v88E live card preview, InfoTip & Decree 13 bio PII 
     expect(src).toContain('from "@/lib/pii-guard"')
     expect(src).not.toContain("DisbursementExplainAssist")
   })
+
+  it("wraps organizer kind badge inside a min-w-0 flex row on narrow mobile viewports (DOS/Give#1359)", () => {
+    const html = renderToStaticMarkup(
+      createElement(PublicProfileForm, {
+        initialHandle: "quy-ban-may",
+        initialBio: "Hỗ trợ học sinh vùng cao.",
+        displayName: "Quỹ Bản Mây",
+        organizerKind: "organization",
+        verificationStatus: "verified",
+        action: async () => null,
+      })
+    )
+    const doc = document.createElement("div")
+    doc.innerHTML = html
+
+    const kindBadge = Array.from(doc.querySelectorAll("span.rounded.font-semibold")).find(
+      (el) => el.textContent?.trim() === "Tổ chức"
+    )
+    expect(kindBadge).toBeDefined()
+    expect(kindBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(kindBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+    expect(kindBadge!.parentElement?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+    )
+  })
 })

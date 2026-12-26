@@ -153,4 +153,25 @@ describe("PlanList CurrentMonth parity (DOS/Give#1263)", () => {
     ).toBe(false)
     expect(noAccountDoc.querySelector('a[href="/donations/GVNOACCT"]')?.textContent).toBe("Xem trạng thái")
   })
+
+  it("wraps plan status and non-payable current-month badges inside min-w-0 flex rows (DOS/Give#1359)", () => {
+    const { doc } = renderPlanList(
+      [makePlan({ campaign: { slug: "bua-trua", title: "Bữa trưa cho em", status: "suspended", ends_at: null } })],
+      [makeDonation({ reference_code: "GVWRAP99", status: "awaiting_transfer" })]
+    )
+
+    for (const label of ["Đang nhắc hằng tháng", "Chiến dịch hiện không nhận chuyển khoản"]) {
+      const badge = [...doc.querySelectorAll("span.rounded.font-semibold")].find(
+        (el) => el.textContent?.trim() === label
+      )
+      expect(badge, `expected wrapped badge "${label}"`).toBeDefined()
+      expect(badge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
+  })
 })

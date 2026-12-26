@@ -617,4 +617,50 @@ describe("Statement BatchPage Give v94E route-scoped A4 @page print CSS & print:
 
     expect(html).not.toMatch(RAW_PALETTE_CLASS)
   })
+
+  it("wraps row status badges while keeping numeric rows count badge crisp inside a min-w-0 heading (DOS/Give#1359)", async () => {
+    listBatchRowsPageMock.mockResolvedValue({
+      rows: [
+        {
+          id: "dddddddd-0000-4000-8000-000000000002",
+          row_no: 2,
+          booked_at: "2026-11-15T10:00:00.000Z",
+          booked_date_only: false,
+          direction: "in",
+          amount: 300000,
+          asset: "VND",
+          description: "CHUYEN KHOAN",
+          counterparty_name: "LE VAN C",
+          provider_tx_id: "FT2631900002",
+          balance_after: 12800000,
+          status: "ambiguous",
+          ambiguous_reason: "multiple_candidates",
+          resolution: null,
+          resolution_note: null,
+          resolved_at: null,
+        },
+      ],
+      total: 1,
+      page: 1,
+      pageSize: 50,
+      totalPages: 1,
+      isOutOfRange: false,
+    })
+
+    const html = renderToStaticMarkup(await BatchPage({ params: Promise.resolve({ batchId: BATCH_ID }) }))
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    const heading = doc.querySelector("#rows-heading")
+    expect(heading?.className.split(/\s+/)).toContain("min-w-0")
+    expect(heading?.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    const countBadge = heading?.querySelector("span.rounded.font-semibold")
+    expect(countBadge?.className.split(/\s+/)).toContain("whitespace-nowrap")
+
+    const rowBadge = doc.querySelector("tbody tr span.rounded.font-semibold")
+    expect(rowBadge).not.toBeNull()
+    expect(rowBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(rowBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+  })
 })

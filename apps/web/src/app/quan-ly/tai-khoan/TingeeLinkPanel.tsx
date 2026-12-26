@@ -182,7 +182,9 @@ export function TingeeLinkPanel({
         </div>
 
         {link?.status === "active" && !isUnlinkSuccess ? (
-          <Badge tone="brand">Đã bật báo tiền tự động</Badge>
+          <Badge tone="brand" wrap>
+            Đã bật báo tiền tự động
+          </Badge>
         ) : link?.status === "pending" && !isUnlinkSuccess ? (
           <Badge tone="warning" wrap>
             Đang chờ xác nhận ngân hàng
@@ -192,13 +194,21 @@ export function TingeeLinkPanel({
             Kết nối không khớp — cần thử lại
           </Badge>
         ) : !isVerifiedAndUsable || !tingeeUiConfig.configured ? (
-          <Badge tone="neutral">Chưa bật</Badge>
+          <Badge tone="neutral" wrap>
+            Chưa bật
+          </Badge>
         ) : !bankEnabled ? (
-          <Badge tone="neutral">Dùng tải sao kê</Badge>
+          <Badge tone="neutral" wrap>
+            Dùng tải sao kê
+          </Badge>
         ) : needsValidPhone ? (
-          <Badge tone="warning">Cần thêm số điện thoại</Badge>
+          <Badge tone="warning" wrap>
+            Cần thêm số điện thoại
+          </Badge>
         ) : (
-          <Badge tone="neutral">Chưa bật</Badge>
+          <Badge tone="neutral" wrap>
+            Chưa bật
+          </Badge>
         )}
       </div>
 

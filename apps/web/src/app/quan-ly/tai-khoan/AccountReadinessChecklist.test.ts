@@ -629,4 +629,24 @@ describe("AccountReadinessChecklist — state-driven Next-Step card (DOS/Give#10
       assertNoBannedJargon(blankRender.text)
     }
   })
+
+  it("wraps next-step status, Decree 93 summary, and checklist item badges inside min-w-0 containers (DOS/Give#1359)", () => {
+    const { doc } = renderChecklist({
+      organizer: VERIFIED_ORGANIZER,
+      summary: makeSummary({ totalAccounts: 1, pendingCount: 1, parityMismatchCount: 1 }),
+      readiness: makeMetrics({ totalAccounts: 1, pendingAccounts: 1 }),
+      realtimeSummary: SAFE_MODE_TINGEE_SUMMARY,
+      showDecreeChecklist: true,
+    })
+
+    const badges = Array.from(doc.querySelectorAll("span.rounded.font-semibold"))
+    expect(badges.length).toBeGreaterThanOrEqual(3)
+    for (const badge of badges) {
+      expect(badge.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+      expect(badge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    }
+  })
 })

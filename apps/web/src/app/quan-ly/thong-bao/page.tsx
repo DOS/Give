@@ -212,9 +212,13 @@ async function NoticeCommandCenter({
                   }`}
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
                       {!notice.read_at && <Badge tone="brand">Mới</Badge>}
-                      {isUrgent && urgentLabel && <Badge tone="warning">{urgentLabel}</Badge>}
+                      {isUrgent && urgentLabel && (
+                        <Badge tone="warning" wrap>
+                          {urgentLabel}
+                        </Badge>
+                      )}
                       <h2 className="min-w-0 text-h3 break-words">{view.title}</h2>
                     </div>
                     <p className="mt-1 max-w-[68ch] break-words whitespace-pre-line text-fg">
