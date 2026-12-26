@@ -119,7 +119,7 @@ const DOSCLAW_JSON_SCHEMA_INSTRUCTIONS = [
 
 const UNTRUSTED_CONTENT_TAG_RE = /<\s*\/?\s*untrusted_campaign_content\b(?:\s*>)?/gi
 const VND_SUFFIX_AFTER_RE =
-  /^[ \t\u00a0]*(?:vn[dđ]|₫|đ(?![\p{L}\p{N}]|\/c(?![\p{L}\p{N}]))|đồng(?![ \t\u00a0]+(?:thời|ý|hành|bào|đội|nghiệp|hương|cảm|tình|loạt|nhất|bộ|nai|tháp|lòng|thuận|phục|tâm|chí)))(?![\p{L}\p{N}])/iu
+  /^[ \t\u00a0]*(?:vn[dđ]|₫|đ(?![\p{L}\p{N}]|\/c(?![\p{L}\p{N}]))|đồng(?![ \t\u00a0]+(?:(?:thời|ý|hành|bào|đội|nghiệp|hương|tình|loạt|nhất|nai|tháp|lòng|thuận|tâm|chí)(?![\p{L}\p{N}])|phục(?![\p{L}\p{N}])(?![ \t\u00a0]+vụ(?![\p{L}\p{N}]))|cảm(?![\p{L}\p{N}])(?![ \t\u00a0]+ơn(?![\p{L}\p{N}]))|bộ(?![\p{L}\p{N}])(?![ \t\u00a0]+(?:y[ \t\u00a0]+tế|giáo[ \t\u00a0]+dục|công[ \t\u00a0]+an)(?![\p{L}\p{N}])))))(?![\p{L}\p{N}])/iu
 const TITLE_CASE_DONG_PLACE_RE = /^[ \t\u00a0]*Đồng[ \t\u00a0]+(?!Việt[ \t\u00a0]+Nam(?![\p{L}\p{N}]))\p{Lu}/u
 const ISO_OR_LOCAL_DATE_BODY =
   "(?:19|20)\\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])|(?:19|20)\\d{2}/(?:0[1-9]|1[0-2])/(?:0[1-9]|[12]\\d|3[01])|(?:0[1-9]|[12]\\d|3[01])\\.(?:0[1-9]|1[0-2])\\.(?:19|20)\\d{2}|(?:0[1-9]|[12]\\d|3[01])-(?:0[1-9]|1[0-2])-(?:19|20)\\d{2}|(?:0[1-9]|[12]\\d|3[01])/(?:0[1-9]|1[0-2])/(?:19|20)\\d{2}"
@@ -148,15 +148,16 @@ const DOT_OR_COMMA_LARGE_VND_RE =
 const ZERO_PADDED_PREFIX_WITH_GROUPED_VND_RE =
   /^0\d(?:[ \t\u00a0]*-[ \t\u00a0]*|[ \t\u00a0]+)[1-9]\d{0,2}(?:(?:\.\d{3}){2,3}|(?:,\d{3}){2,3})$/
 const ORDINAL_OR_DATETIME_BEFORE_ZERO_PADDED_RE =
-  /(?:(?:^|[^\p{L}])(?:đợt|dot|lần|lan|mốc|moc|kỳ|ky|tháng|thang|quý|quy|ngày|ngay|phần|phan|mục|muc|bước|buoc)[\s:.-]{1,3}|(?:^|[^\p{L}0-9])\d{1,2}[/:])$/iu
+  /(?:(?:^|[^\p{L}])(?:giai\s+đoạn|giai\s+doan|đợt|dot|lần|lan|mốc|moc|kỳ|ky|tháng|thang|quý|quy|ngày|ngay|phần|phan|mục|muc|bước|buoc)[\s:.-]{1,3}|(?:^|[^\p{L}0-9])\d{1,2}[/:])$/iu
 const GROUPED_84_BILLION_VND_RE = /^84(?:(?:\.\d{3}){2}\.000|(?:,\d{3}){2},000)$/
 const DATE_OR_TIME_ZERO_PADDED_PREFIX_RE =
   /(?:^|[^\p{L}0-9])\d{1,2}[/:]0\d(?:[ \t\u00a0]*[-–][ \t\u00a0]*|[ \t\u00a0]+)$/u
+const UNPADDED_DATE_PREFIX_RE = /(?<!\d)\d{1,2}[/.-]\d{1,2}[/.-](?:19|20)\d{2}[\s:–-]{1,4}$/
 const LEADING_ZERO_GROUP_PREFIX_RE = /(?:^|[^\p{L}0-9/:])0\d{1,5}[\s.-]{1,2}$/u
 const VN_INTL_PHONE_PREFIX_RE = /(?:^|[^\p{L}0-9])(?:\(\s*\+?84\s*\)|\+?84)[\s.-]{1,4}$/u
 const ANY_PRECEDING_DIGITS_RE = /(?:^|[^\p{L}0-9])\d+[\s.-]{1,2}$/u
 const ORDINAL_OR_YEAR_BEFORE_DIGITS_RE =
-  /(?:^|[^\p{L}])(?:năm|nam|mốc|moc|đợt|dot|lần|lan|kỳ|ky|tháng|thang|quý|quy|ngày|ngay|phần|phan|mục|muc|bước|buoc|mã|ma|gói|goi)[\s:.-]{1,3}\d{1,6}(?:[ \t\u00a0]*[-–][ \t\u00a0]*|[\s.-]{1,2})$/iu
+  /(?:^|[^\p{L}])(?:giai\s+đoạn|giai\s+doan|năm|nam|mốc|moc|đợt|dot|lần|lan|kỳ|ky|tháng|thang|quý|quy|ngày|ngay|phần|phan|mục|muc|bước|buoc|mã|ma|gói|goi)[\s:.-]{1,3}\d{1,6}(?:[ \t\u00a0]*[-–][ \t\u00a0]*|[\s.-]{1,2})$/iu
 const PROSE_AMOUNT_CUE_RE =
   /(?<![\p{L}0-9])(?:mục\s+tiêu|dự\s+toán|tổng(?:\s+(?:số|tiền|chi|thu|kinh\s+phí))?|đã\s+(?:nhận|chi|thu|giải\s+ngân|quyên\s+góp|ủng\s+hộ)|nhận\s+được|thu\s+được|cần\s+thêm|còn\s+thiếu|hiện\s+có|kinh\s+phí|ngân\s+sách|đạt\s+được|trị\s+giá|giá\s+trị|chi\s+phí|số\s+tiền)(?![\p{L}0-9])/iu
 const TRAILING_LABEL_PUNCT_RE = /[:#=\-]\s*$/
@@ -323,9 +324,9 @@ function maskLongNumericRunsPreservingSafeSpans(text: string): string {
     // any bare digit group (e.g. split accounts `123 456 7890 đ`, `1903 456 789 đ`,
     // `1903 456 789 012 đ`) unless preceded by an ordinal/year cue (`mốc 1 50 000 000 đ`,
     // `năm 2026 500000 đ`) or immediately following a valid calendar date (`15/08/2026 500.000 đ`).
-    const followsSafeDate = dateSpans.some(
-      (s) => s.end <= start && start - s.end <= 4 && /^[\s:–-]+$/.test(text.slice(s.end, start))
-    )
+    const followsSafeDate =
+      dateSpans.some((s) => s.end <= start && start - s.end <= 4 && /^[\s:–-]+$/.test(text.slice(s.end, start))) ||
+      UNPADDED_DATE_PREFIX_RE.test(prefix)
     if (
       !isDotOrCommaLargeVnd &&
       !followsSafeDate &&

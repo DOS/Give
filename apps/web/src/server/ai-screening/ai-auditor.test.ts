@@ -131,7 +131,8 @@ describe("ai-auditor", () => {
       "50.000.000-100.000.000 đ; 1.050.000 - 2.000.000 đ; 1.025.000 - 12.000.000 đ; 2026-12-31T00:00:00.000Z.",
       "Đợt 01 50.000.000 đ; Đợt 02 - 100.000.000 đ; Đợt 05 - 50.000.000 đ; 15/08 50.000.000 đ; 10:05 50.000.000 đ.",
       "Số dư tài khoản: 50.000.000 đ; Số dư Vietcombank: 1.250.000.000 đ.",
-      "50.000.000 Đồng Việt Nam; 15/08/2026 500.000 đ; 84.500.000.000 đ.",
+      "50.000.000 Đồng Việt Nam; 15/08/2026 500.000 đ; 1/12/2026 500.000 đ; 84.500.000.000 đ.",
+      "50.000.000 đồng phục vụ phẫu thuật; 200.000.000 đồng chính là mục tiêu; 50.000.000 đồng cảm ơn; Giai đoạn 05 - 50.000.000 đ; Giai đoạn 02 - 100.000.000 đ.",
     ]
     for (const safeProse of safeProseCases) {
       expect(redactPiiForLlm(safeProse), `redactPiiForLlm must preserve: ${safeProse}`).toBe(safeProse)
