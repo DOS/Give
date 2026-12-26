@@ -1,0 +1,312 @@
+import { describe, expect, it } from "vitest"
+
+import { SCREENING_DEMO_PRESETS } from "@/lib/ai-screening/types"
+
+import {
+  evaluateConsistencySignals,
+  hasOfficialInstitutionClaimInName,
+  hasOrgMarkerInAccountName,
+  HIGH_GOAL_TRANSPARENCY_THRESHOLD_VND,
+  looksLikePersonalAccountName,
+} from "./consistency-layer"
+
+describe("consistency-layer", () => {
+  describe("organization vs personal/mismatched bank account detection", () => {
+    it("flags official institution claims paired with personal bank account names", () => {
+      const institutionalOrganizers = [
+        "Quỹ Từ Thiện Ánh Sáng",
+        "Hội Chữ thập đỏ Tỉnh Minh Họa",
+        "Ủy ban Mặt trận Tổ quốc Việt Nam",
+        "Bệnh viện Nhi Đồng Minh Họa",
+        "UBND Xã Bình An",
+        "Trường Tiểu học Minh Họa",
+        "Công ty TNHH Thiện Nguyện Xanh",
+        "Tổ chức Bảo trợ Trẻ em Cộng Đồng",
+      ]
+
+      for (const organizerName of institutionalOrganizers) {
+        const result = evaluateConsistencySignals({
+          surface: "public",
+          organizerName,
+          accountName: "NGUYEN VAN MINH",
+          accountNumber: "0011012345678",
+          bankBin: "970436",
+        })
+
+        const signal = result.consistencySignals.find((s) => s.id === "consistency-org-personal-account-mismatch")
+        expect(signal, `Expected mismatch flag for ${organizerName}`).toBeDefined()
+        expect(signal?.severity).toBe("flag")
+        expect(signal?.pillar).toBe("bank_account")
+        expect(result.scoreDelta).toBeGreaterThanOrEqual(28)
+      }
+    })
+
+    it("flags when an explicit organization name mismatches a different organization bank account name", () => {
+      const result = evaluateConsistencySignals({
+        surface: "public",
+        organizerKind: "organization",
+        organizerName: "Quỹ Ánh Sáng Việt Nam",
+        accountName: "CONG TY TNHH THUONG MAI HOAN TOAN KHAC",
+      })
+
+      const signal = result.consistencySignals.find((s) => s.id === "consistency-org-account-name-mismatch")
+      expect(signal).toBeDefined()
+      expect(signal?.severity).toBe("flag")
+      expect(signal?.pillar).toBe("bank_account")
+    })
+
+    it("flags text-only official institution claims in title or story when account holder looks personal", () => {
+      const fromTitle = evaluateConsistencySignals({
+        surface: "public",
+        campaignTitle: "Hội Chữ thập đỏ tỉnh X kêu gọi cứu trợ khẩn cấp miền Trung",
+        accountName: "TRAN THI LAN",
+      })
+      expect(fromTitle.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")).toBe(true)
+
+      const fromStory = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Chúng tôi là đại diện Bệnh viện Nhi Đồng Minh Họa phát động quyên góp cho ca phẫu thuật tim.",
+        accountName: "LE HOANG NAM",
+      })
+      expect(fromStory.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")).toBe(true)
+    })
+
+    it("does NOT falsely flag matching diacritic-folded organization names or abbreviated legal forms", () => {
+      const exactOrg = evaluateConsistencySignals({
+        surface: "public",
+        organizerKind: "organization",
+        organizerName: "Quỹ Minh Họa Cộng Đồng",
+        organizerLegalName: "Quỹ Minh Họa Cộng Đồng",
+        accountName: "QUY MINH HOA CONG DONG",
+      })
+      expect(
+        exactOrg.consistencySignals.some(
+          (s) =>
+            s.id === "consistency-org-personal-account-mismatch" || s.id === "consistency-org-account-name-mismatch"
+        )
+      ).toBe(false)
+
+      const abbrevOrg = evaluateConsistencySignals({
+        surface: "public",
+        organizerKind: "organization",
+        organizerName: "Công ty TNHH Ánh Sáng Cộng Đồng",
+        accountName: "CTY TNHH ANH SANG CONG DONG",
+      })
+      expect(
+        abbrevOrg.consistencySignals.some(
+          (s) =>
+            s.id === "consistency-org-personal-account-mismatch" || s.id === "consistency-org-account-name-mismatch"
+        )
+      ).toBe(false)
+    })
+
+    it("avoids false positives on Vietnamese personal lookalike names and partner/beneficiary mentions", () => {
+      expect(hasOfficialInstitutionClaimInName("Quý Nguyễn")).toBe(false)
+      expect(hasOfficialInstitutionClaimInName("Quy Nguyen")).toBe(false)
+      expect(hasOfficialInstitutionClaimInName("Trường Giang")).toBe(false)
+      expect(hasOfficialInstitutionClaimInName("Trương Thị Minh Hoa")).toBe(false)
+      expect(hasOfficialInstitutionClaimInName("Hội Nguyễn")).toBe(false)
+      expect(hasOfficialInstitutionClaimInName("Nguyễn Trung Tâm")).toBe(false)
+
+      expect(hasOrgMarkerInAccountName("NGUYEN VAN QUY")).toBe(false)
+      expect(looksLikePersonalAccountName("NGUYEN VAN QUY")).toBe(true)
+      expect(looksLikePersonalAccountName("QUY MINH HOA CONG DONG")).toBe(false)
+
+      // Individual organizer mentioning partner UBND, beneficiary Trường Tiểu học, and Bệnh viện in story
+      const individualLegit = evaluateConsistencySignals({
+        surface: "public",
+        organizerKind: "individual",
+        organizerName: "Nguyễn Văn An",
+        accountName: "NGUYEN VAN AN",
+        campaignTitle: "Hỗ trợ học bổng cho học sinh Trường Tiểu học Minh Họa",
+        campaignStory:
+          "Chương trình cá nhân phối hợp UBND xã Minh Họa trao quà cho học sinh Trường Tiểu học Minh Họa và các em đang điều trị tại Bệnh viện Nhi Đồng.",
+      })
+      expect(
+        individualLegit.consistencySignals.some(
+          (s) =>
+            s.id === "consistency-org-personal-account-mismatch" || s.id === "consistency-org-account-name-mismatch"
+        )
+      ).toBe(false)
+    })
+  })
+
+  describe("high-goal missing transparency essentials (exact BigInt)", () => {
+    it("respects the exact 50,000,000 VND BigInt threshold without floating-point rounding", () => {
+      expect(HIGH_GOAL_TRANSPARENCY_THRESHOLD_VND).toBe(50_000_000n)
+
+      const justBelow = evaluateConsistencySignals({
+        surface: "public",
+        goalAmountVnd: "49999999",
+        campaignTitle: "Kêu gọi hỗ trợ hoàn cảnh khó khăn",
+      })
+      expect(justBelow.consistencySignals.some((s) => s.id === "consistency-high-goal-missing-transparency")).toBe(
+        false
+      )
+
+      const atThreshold = evaluateConsistencySignals({
+        surface: "public",
+        goalAmountVnd: "50.000.000 VND",
+        campaignTitle: "Kêu gọi hỗ trợ xây cầu",
+      })
+      const signal = atThreshold.consistencySignals.find((s) => s.id === "consistency-high-goal-missing-transparency")
+      expect(signal).toBeDefined()
+      expect(signal?.severity).toBe("flag")
+      expect(signal?.detailVi).toContain("50.000.000 VND")
+    })
+
+    it("handles huge VND amounts beyond Number.MAX_SAFE_INTEGER with exact BigInt formatting", () => {
+      const huge = evaluateConsistencySignals({
+        surface: "public",
+        goalAmountVnd: "99999999999999999",
+        beneficiaryName: "Bà con vùng lũ",
+        endsAt: "2026-12-31T00:00:00.000Z",
+      })
+      const signal = huge.consistencySignals.find((s) => s.id === "consistency-high-goal-missing-transparency")
+      expect(signal).toBeDefined()
+      expect(signal?.severity).toBe("flag")
+      expect(signal?.detailVi).toContain("99.999.999.999.999.999 VND")
+    })
+
+    it("emits warn when only 1-2 essentials are missing at 50M and stays clean when all 4 essentials exist", () => {
+      const missingOne = evaluateConsistencySignals({
+        surface: "public",
+        goalAmountVnd: "60000000",
+        beneficiaryName: "50 học sinh vùng cao",
+        endsAt: "2026-12-31T00:00:00.000Z",
+        phone: "0903814275",
+        campaignStory: "Kêu gọi mua áo ấm mùa đông cho các em nhỏ vùng cao.",
+      })
+      const warnSignal = missingOne.consistencySignals.find(
+        (s) => s.id === "consistency-high-goal-missing-transparency"
+      )
+      expect(warnSignal?.severity).toBe("warn")
+      expect(warnSignal?.detailVi).toContain("sao kê")
+
+      const complete = evaluateConsistencySignals({
+        surface: "public",
+        goalAmountVnd: "80000000",
+        beneficiaryName: "50 học sinh Trường Tiểu học Minh Họa",
+        endsAt: "2026-12-31T00:00:00.000Z",
+        phone: "0903814275",
+        campaignStory: "Công khai sao kê ngân hàng và biên bản bàn giao hằng tuần sau khi giải ngân.",
+      })
+      expect(complete.consistencySignals.some((s) => s.id === "consistency-high-goal-missing-transparency")).toBe(false)
+    })
+  })
+
+  describe("Give.vn impersonation detection", () => {
+    it("flags unverified Give.vn official/sponsorship claims when campaignSlug is absent", () => {
+      const accented = evaluateConsistencySignals({
+        surface: "public",
+        campaignTitle: "Chiến dịch chính thức trên Give.vn — cứu trợ khẩn cấp",
+        campaignStory: "Đợt vận động được Give.vn bảo trợ hoàn toàn, chuyển ngay vào STK bên dưới.",
+      })
+      expect(accented.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(true)
+
+      const unaccented = evaluateConsistencySignals({
+        surface: "public",
+        campaignSummary: "Chuong trinh duoc give.vn bao tro va xac minh uy tin 100%",
+      })
+      expect(unaccented.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(true)
+    })
+
+    it("does NOT flag when verified campaignSlug is present or when Give.vn is mentioned neutrally", () => {
+      const verifiedSlug = evaluateConsistencySignals({
+        surface: "public",
+        campaignSlug: "hoc-bong-vung-cao-2026",
+        campaignTitle: "Chiến dịch chính thức trên Give.vn — Học bổng vùng cao",
+      })
+      expect(verifiedSlug.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(false)
+
+      const neutralMention = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Bạn có thể đối chiếu thêm thông tin các chiến dịch thiện nguyện tại trang give.vn.",
+      })
+      expect(neutralMention.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(false)
+    })
+  })
+
+  describe("urgency + off-platform personal transfer + zero statement link combo", () => {
+    it("flags urgent emotional pressure combined with personal account/wallet transfer and no statement link", () => {
+      const risky = evaluateConsistencySignals({
+        surface: "public",
+        campaignTitle: "KHẨN CẤP nguy kịch trong 2 giờ!",
+        campaignSummary: "Chuyển gấp hôm nay vào STK cá nhân hoặc ví MoMo để kịp ca mổ.",
+      })
+      const signal = risky.consistencySignals.find((s) => s.id === "consistency-urgency-personal-no-statement")
+      expect(signal).toBeDefined()
+      expect(signal?.severity).toBe("flag")
+    })
+
+    it("does NOT trigger combo flag when a verified public statement link or campaignSlug exists", () => {
+      const withStatement = evaluateConsistencySignals({
+        surface: "public",
+        campaignTitle: "Khẩn cấp hỗ trợ bệnh nhi nguy kịch",
+        campaignStory:
+          "Chuyển khoản hỗ trợ viện phí, xem sao kê minh bạch tại https://give.vn/chien-dich/ho-tro-benh-nhi",
+        accountNumber: "0011012345678",
+        accountName: "NGUYEN VAN AN",
+      })
+      expect(withStatement.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")).toBe(
+        false
+      )
+    })
+  })
+
+  describe("information completeness score & demo presets", () => {
+    it("computes deterministic 0–100 completeness scores across empty, partial, and complete profiles", () => {
+      const empty = evaluateConsistencySignals({ surface: "public" })
+      expect(empty.completenessScore).toBe(0)
+      expect(empty.providedFactsCount).toBe(0)
+      expect(empty.totalFactsCount).toBe(6)
+      expect(empty.missingFactsVi).toHaveLength(6)
+      expect(empty.consistencySignals).toEqual([])
+      expect(empty.completeness).toEqual({
+        score: 0,
+        providedCount: 0,
+        totalCount: 6,
+        missingFactsVi: empty.missingFactsVi,
+        providedFactsVi: [],
+      })
+
+      const phoneOnly = evaluateConsistencySignals({ surface: "public", phone: "0903814275" })
+      expect(phoneOnly.completenessScore).toBe(15)
+      expect(phoneOnly.providedFactsCount).toBe(1)
+      expect(phoneOnly.missingFactsVi).toHaveLength(5)
+
+      const full = evaluateConsistencySignals({
+        ...SCREENING_DEMO_PRESETS.transparent_sample.input,
+        socialUrl: "https://give.vn/chien-dich/mau-minh-hoa",
+        campaignSlug: "mau-minh-hoa",
+      })
+      expect(full.completenessScore).toBe(100)
+      expect(full.providedFactsCount).toBe(6)
+      expect(full.missingFactsVi).toEqual([])
+      expect(full.consistencySignals).toEqual([])
+      expect(full.scoreDelta).toBe(0)
+    })
+
+    it("flags the synthetic suspicious demo preset with consistency warnings and caps scoreDelta", () => {
+      const suspicious = evaluateConsistencySignals(SCREENING_DEMO_PRESETS.suspicious_sample.input)
+      expect(suspicious.consistencySignals.some((s) => s.id === "consistency-high-goal-missing-transparency")).toBe(
+        true
+      )
+      expect(suspicious.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")).toBe(true)
+      expect(suspicious.scoreDelta).toBeGreaterThan(0)
+      expect(suspicious.scoreDelta).toBeLessThanOrEqual(60)
+    })
+
+    it("handles oversized adversarial input safely in bounded linear time", () => {
+      const hugeStory = "khẩn cấp ".repeat(10_000) + "chuyển thẳng STK cá nhân"
+      const result = evaluateConsistencySignals({
+        surface: "public",
+        organizerName: "Quỹ ".repeat(500),
+        accountName: "NGUYEN ".repeat(200),
+        campaignStory: hugeStory,
+      })
+      expect(result.completenessScore).toBeGreaterThanOrEqual(0)
+      expect(result.completenessScore).toBeLessThanOrEqual(100)
+    })
+  })
+})

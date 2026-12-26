@@ -1,0 +1,1189 @@
+/**
+ * Pure client-safe 4-Block Donor Risk Breakdown Mapper (Give v101B, DOS/Give#1368).
+ *
+ * Transforms any `ScreeningReport` (plus optional link inspection, consistency,
+ * AI accuracy/scam metadata, or user-provided input context) into 4 structured,
+ * Decree-13 PII-safe Vietnamese blocks designed for `/kiem-tra-ai`:
+ * 1. `accuracyOverview` — Thông tin có chính xác & nhất quán không?
+ * 2. `scamRedFlags`     — Dấu hiệu nghi vấn / lừa đảo (tagged by origin)
+ * 3. `itemRisks`        — Mức độ rủi ro theo từng thông tin cung cấp (5 rows)
+ * 4. `suggestions`      — Gợi ý hành động cụ thể trước khi chuyển tiền (3–6 items)
+ *
+ * STRICT INVARIANT: Pure TypeScript with ZERO imports from `server-only`,
+ * `src/server/*`, `@/lib/supabase`, `node:*`, or `ai`.
+ */
+
+import {
+  formatDosafeEntityTypeVi,
+  maskBankAccountForDisplay,
+  maskPhoneForDisplay,
+  SCREENING_PILLARS,
+  type DosafeEntityVerdict,
+  type RiskLevel,
+  type RiskSignal,
+  type ScreeningPillar,
+  type ScreeningReport,
+} from "./types"
+
+// ---------------------------------------------------------------------------
+// Public Types
+// ---------------------------------------------------------------------------
+
+export type LinkFetchStatus = "fetched" | "oembed" | "login_wall" | "blocked" | "timeout" | "error" | "skipped"
+
+export interface LinkInspectionSnapshot {
+  urlMasked?: string
+  platform?: string
+  platformLabelVi?: string
+  domain?: string
+  finalDomain?: string
+  isHttps?: boolean
+  isShortener?: boolean
+  fetchStatus?: LinkFetchStatus
+  fetchNoteVi?: string
+  pageTitle?: string
+  extractedPhoneCount?: number
+  extractedBankAccountCount?: number
+}
+
+export interface CompletenessSnapshot {
+  score: number
+  providedCount: number
+  missingFactsVi: string[]
+}
+
+export interface DonorRiskBreakdownContext {
+  linkInspection?: LinkInspectionSnapshot | null
+  completeness?: CompletenessSnapshot | null
+  aiAccuracyAssessmentVi?: string | null
+  aiScamIndicatorsVi?: readonly string[] | null
+  /** Optional raw or masked user-supplied fields; ALWAYS masked before output. */
+  sourceUrl?: string | null
+  phone?: string | null
+  accountNumber?: string | null
+  bankLabelVi?: string | null
+  accountName?: string | null
+  organizerName?: string | null
+  hasContent?: boolean
+  /** Optional extra consistency/link signals not yet merged into `report.signals`. */
+  extraSignals?: readonly RiskSignal[]
+}
+
+/**
+ * Backward- and forward-compatible input shape: accepts today's
+ * `ScreeningReport` directly as well as Stage-2 extended reports carrying
+ * optional `linkInspection`, `completeness`, `ai.accuracyAssessmentVi`, and
+ * `ai.scamIndicatorsVi`.
+ */
+export type BreakdownReportInput = ScreeningReport & {
+  linkInspection?: LinkInspectionSnapshot | null
+  completeness?: CompletenessSnapshot | null
+  ai: ScreeningReport["ai"] & {
+    accuracyAssessmentVi?: string
+    scamIndicatorsVi?: string[]
+  }
+}
+
+export type ReliabilityTier = "sufficient" | "partial" | "insufficient"
+
+export type ReliabilityLabelVi =
+  | "Đủ dữ liệu đối chiếu"
+  | "Còn thiếu một số thông tin quan trọng"
+  | "Thiếu nhiều thông tin — chưa thể khẳng định an toàn"
+
+export interface AccuracyOverviewBlock {
+  completenessScore: number
+  reliabilityTier: ReliabilityTier
+  reliabilityLabelVi: ReliabilityLabelVi
+  verifiedPointsVi: string[]
+  missingOrInconsistentVi: string[]
+  aiAccuracyAssessmentVi?: string
+}
+
+export type ScamRedFlagOriginLabelVi = "Code kiểm tra tự động" | "Cảnh báo lừa đảo cộng đồng" | "Nhận định AI"
+
+export interface ScamRedFlagItem {
+  id: string
+  severity: "flag" | "warn"
+  titleVi: string
+  detailVi: string
+  originLabelVi: ScamRedFlagOriginLabelVi
+  pillar?: ScreeningPillar
+}
+
+export type ItemRiskKey = "link" | "bank_account" | "phone" | "organizer" | "content"
+export type ItemRiskLevel = RiskLevel | "unverified"
+
+export interface ItemRiskRow {
+  key: ItemRiskKey
+  labelVi: string
+  provided: boolean
+  maskedValueVi: string
+  riskLevel: ItemRiskLevel
+  badgeLabelVi: string
+  reasonVi: string
+}
+
+export interface DonorRiskBreakdown {
+  accuracyOverview: AccuracyOverviewBlock
+  scamRedFlags: ScamRedFlagItem[]
+  itemRisks: ItemRiskRow[]
+  suggestions: string[]
+}
+
+// ---------------------------------------------------------------------------
+// Constants & PII Masking Helpers (Decree 13/2023)
+// ---------------------------------------------------------------------------
+
+const MAX_SCRUB_INPUT_CHARS = 1_500
+const MAX_VERIFIED_POINTS = 6
+const MAX_MISSING_OR_INCONSISTENT = 8
+const MIN_SUGGESTIONS = 3
+const MAX_SUGGESTIONS = 6
+
+const ITEM_RISK_BADGE_LABELS_VI: Readonly<Record<RiskLevel, string>> = {
+  low: "Tín hiệu ổn định",
+  medium: "Cần kiểm chứng thêm",
+  high: "Rủi ro cao",
+  critical: "Cảnh báo nghiêm trọng",
+}
+
+const ORG_DISPLAY_ASCII_PHRASES: readonly string[] = [
+  "cong ty",
+  "to chuc",
+  "benh vien",
+  "uy ban",
+  "mat tran",
+  "doanh nghiep",
+  "hop tac xa",
+  "hoi chu thap do",
+  "hoi bao tro",
+  "hoi tu thien",
+  "hoi thien nguyen",
+  "truong tieu hoc",
+  "truong dai hoc",
+  "truong mam non",
+  "truong thcs",
+  "truong thpt",
+]
+
+const ORG_DISPLAY_ASCII_TOKENS = new Set([
+  "ubnd",
+  "mttq",
+  "cty",
+  "tnhh",
+  "htx",
+  "foundation",
+  "charity",
+  "association",
+  "organization",
+  "organisation",
+  "hospital",
+])
+
+function isInstitutionalDisplayName(raw: string): boolean {
+  const unicodeTokens = raw
+    .normalize("NFC")
+    .toLocaleLowerCase("vi")
+    .match(/[\p{L}\p{N}]+/gu)
+  if (!unicodeTokens || unicodeTokens.length === 0) return false
+  if (unicodeTokens.includes("quỹ")) return true
+
+  const ascii = normalizeDedupKey(raw)
+  if (!ascii) return false
+  const asciiTokens = ascii.split(" ")
+  if (asciiTokens.some((token) => ORG_DISPLAY_ASCII_TOKENS.has(token))) return true
+  const padded = ` ${ascii} `
+  if (ORG_DISPLAY_ASCII_PHRASES.some((phrase) => padded.includes(` ${phrase} `))) return true
+  if (asciiTokens.length >= 3 && asciiTokens[0] === "trung" && asciiTokens[1] === "tam") return true
+  return false
+}
+
+const CONSISTENCY_MISMATCH_SIGNAL_IDS = new Set([
+  "consistency-org-personal-account-mismatch",
+  "consistency-org-account-name-mismatch",
+  "consistency-give-impersonation-claim",
+  "consistency-urgency-personal-no-statement",
+  "consistency-high-goal-missing-transparency",
+  "bank-holder-name-mismatch",
+  "bank-name-mismatch",
+  "content-goal-milestone-mismatch",
+])
+
+const LINK_SIGNAL_ID_PREFIXES = ["link-", "content-dosafe-url-"]
+
+const BASELINE_DONOR_SUGGESTIONS_VI: readonly string[] = [
+  "Đối chiếu chính xác tên chủ tài khoản ngân hàng hiển thị trên ứng dụng ngân hàng trước khi xác nhận chuyển khoản.",
+  "Ưu tiên chiến dịch công khai sao kê tài khoản chuyên biệt định kỳ và có xác nhận của bệnh viện, nhà trường hoặc chính quyền địa phương.",
+  "Tìm kiếm chéo số tài khoản, số điện thoại và tên người kêu gọi trên nhiều nguồn tin chính thống trước khi ủng hộ.",
+  "Lưu lại biên lai chuyển khoản và theo dõi báo cáo giải ngân sau khi chiến dịch kết thúc.",
+]
+
+function normalizeDedupKey(text: string): string {
+  return text
+    .slice(0, 300)
+    .replace(/[đĐ]/g, "d")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+}
+
+/**
+ * Pure client-safe Decree 13/2023 PII scrubber for display copy.
+ * Redacts raw emails, CCCD/CMND IDs, Vietnamese phone numbers, and long bank
+ * account/card digit runs while preserving already-masked `****XXXX` tokens.
+ */
+export function scrubPiiForDisplay(raw: string | null | undefined, maxChars = MAX_SCRUB_INPUT_CHARS): string {
+  if (!raw) return ""
+  let text = raw.slice(0, maxChars).replace(/\s+/g, " ").trim()
+  if (!text) return ""
+
+  // 1. Emails -> a***@domain
+  text = text.replace(
+    /\b([A-Z0-9._%+-])([A-Z0-9._%+-]*)@([A-Z0-9.-]+\.[A-Z]{2,})\b/gi,
+    (_m, first: string, _rest: string, domain: string) => {
+      return `${first}***@${domain.toLowerCase()}`
+    }
+  )
+
+  // 2. Strip URL query/hash/credentials in embedded URLs
+  text = text.replace(/https?:\/\/[^\s<>"')\]}]+/gi, (rawUrl) => maskUrlForDisplay(rawUrl))
+
+  // 3. Explicit CCCD / CMND references
+  text = text.replace(
+    /\b(cccd|cmnd|căn\s*cước(?:\s*công\s*dân)?|chứng\s*minh(?:\s*nhân\s*dân)?)\s*[:#-]?\s*\d[\d\s.-]{7,14}\d\b/gi,
+    "$1 [đã ẩn]"
+  )
+
+  // 4. Vietnamese mobile numbers -> ****XXXX
+  text = text.replace(/(?<![A-Z0-9*])(?:\+?84|0)[\s.-]*(?:3|5|7|8|9)(?:[\s.-]*\d){8}(?![A-Z0-9])/gi, (match) =>
+    maskPhoneForDisplay(match)
+  )
+
+  // 5. Standalone 12-digit CCCD numbers starting with 0
+  text = text.replace(/(?<![0-9*])0\d{11}(?![0-9])/g, "[đã ẩn]")
+
+  // 6. Long bank account / card numeric runs (8-19 digits, excluding already-masked ****XXXX)
+  text = text.replace(/(?<![A-Z0-9*])(?:\d[\s.-]?){8,19}(?![A-Z0-9])/g, (match) => {
+    const digitsOnly = match.replace(/\D/g, "")
+    if (digitsOnly.length < 8) return match
+    return maskBankAccountForDisplay(digitsOnly)
+  })
+
+  return text
+}
+
+/**
+ * Strips credentials, query strings, fragments, and long paths from a URL so
+ * tracking tokens, phone numbers, or session parameters never leak into UI output.
+ */
+export function maskUrlForDisplay(rawUrl: string | null | undefined): string {
+  if (!rawUrl?.trim()) return "—"
+  const trimmed = rawUrl.trim().slice(0, 500)
+  try {
+    const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+    const parsed = new URL(withScheme)
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "")
+    if (!host) return "—"
+    const cleanPath = parsed.pathname === "/" ? "" : parsed.pathname.slice(0, 24)
+    const suffix = parsed.pathname.length > 24 ? "…" : ""
+    return `${host}${cleanPath}${suffix}`
+  } catch {
+    return "Liên kết đã cung cấp"
+  }
+}
+
+/**
+ * Masks an unverified personal name (`"Nguyễn Văn An"` -> `"N*** V*** A***"`)
+ * to prevent raw natural-person PII exposure in risk cards, while keeping
+ * verified/institutional organization names readable (with embedded numbers scrubbed).
+ */
+export function maskOrganizerNameForDisplay(rawName: string | null | undefined, isVerifiedOrg = false): string {
+  if (!rawName?.trim()) return "Đã cung cấp"
+  const scrubbed = scrubPiiForDisplay(rawName, 120)
+  if (!scrubbed) return "Đã cung cấp"
+
+  if (isVerifiedOrg || isInstitutionalDisplayName(scrubbed)) {
+    return scrubbed.length > 60 ? `${scrubbed.slice(0, 59)}…` : scrubbed
+  }
+
+  const words = scrubbed.split(/\s+/).filter(Boolean)
+  if (words.length === 0) return "Đã cung cấp"
+
+  return words
+    .slice(0, 6)
+    .map((word) => {
+      if (word.includes("***") || word.startsWith("****") || word === "[đã ẩn]") return word
+      const chars = Array.from(word)
+      if (chars.length <= 1) return "*"
+      return `${chars[0]}***`
+    })
+    .join(" ")
+}
+
+function clampScore(score: number): number {
+  if (!Number.isFinite(score)) return 0
+  return Math.max(0, Math.min(100, Math.round(score)))
+}
+
+function toSingleLine(text: string, maxChars = 180): string {
+  const clean = scrubPiiForDisplay(text, maxChars + 40)
+  if (clean.length <= maxChars) return clean
+  return `${clean.slice(0, maxChars - 1).trimEnd()}…`
+}
+
+// ---------------------------------------------------------------------------
+// Signal Collection & Origin Tagging
+// ---------------------------------------------------------------------------
+
+function collectAllSignals(report: BreakdownReportInput, extraSignals?: readonly RiskSignal[]): RiskSignal[] {
+  const seen = new Set<string>()
+  const out: RiskSignal[] = []
+  const candidates = [
+    ...SCREENING_PILLARS.flatMap((pillar) => report.pillars[pillar].signals),
+    ...report.signals,
+    ...(extraSignals ?? []),
+  ]
+
+  for (const signal of candidates) {
+    if (!signal?.id || seen.has(signal.id)) continue
+    seen.add(signal.id)
+    out.push(signal)
+  }
+  return out
+}
+
+function mapSignalOriginLabel(source: RiskSignal["source"]): ScamRedFlagOriginLabelVi {
+  if (source === "dosafe") return "Cảnh báo lừa đảo cộng đồng"
+  if (source === "ai") return "Nhận định AI"
+  return "Code kiểm tra tự động"
+}
+
+function originSortRank(origin: ScamRedFlagOriginLabelVi): number {
+  if (origin === "Cảnh báo lừa đảo cộng đồng") return 0
+  if (origin === "Code kiểm tra tự động") return 1
+  return 2
+}
+
+// ---------------------------------------------------------------------------
+// Block 1: Accuracy & Consistency Overview
+// ---------------------------------------------------------------------------
+
+function inferFallbackCompleteness(
+  report: BreakdownReportInput,
+  linkInspection: LinkInspectionSnapshot | null,
+  context?: DonorRiskBreakdownContext
+): CompletenessSnapshot {
+  let score = 0
+  let providedCount = 0
+  const missingFactsVi: string[] = []
+
+  const phoneProvided = report.pillars.phone.checked || Boolean(context?.phone?.trim())
+  if (phoneProvided) {
+    score += 20
+    providedCount += 1
+  } else {
+    missingFactsVi.push("Chưa có số điện thoại liên hệ để đối chiếu")
+  }
+
+  const bankProvided =
+    report.pillars.bank_account.checked || Boolean(context?.accountNumber?.trim() || context?.accountName?.trim())
+  if (bankProvided) {
+    score += 25
+    providedCount += 1
+  } else {
+    missingFactsVi.push("Chưa có thông tin tài khoản ngân hàng nhận tiền")
+  }
+
+  const organizerProvided = report.pillars.organizer.checked || Boolean(context?.organizerName?.trim())
+  if (organizerProvided) {
+    score += 20
+    providedCount += 1
+  } else {
+    missingFactsVi.push("Chưa rõ danh tính người hoặc tổ chức kêu gọi")
+  }
+
+  const linkProvided = Boolean(linkInspection || context?.sourceUrl?.trim())
+  if (linkProvided) {
+    score += 15
+    providedCount += 1
+  } else {
+    missingFactsVi.push("Chưa có đường dẫn bài đăng gốc hoặc trang chiến dịch")
+  }
+
+  const contentProvided = report.pillars.campaign_content.checked || Boolean(context?.hasContent)
+  if (contentProvided) {
+    score += 20
+    providedCount += 1
+  } else {
+    missingFactsVi.push("Chưa có nội dung bài kêu gọi chi tiết để phân tích")
+  }
+
+  return {
+    score: clampScore(score),
+    providedCount,
+    missingFactsVi,
+  }
+}
+
+function buildAccuracyOverview(
+  report: BreakdownReportInput,
+  allSignals: readonly RiskSignal[],
+  linkInspection: LinkInspectionSnapshot | null,
+  context?: DonorRiskBreakdownContext
+): AccuracyOverviewBlock {
+  const completeness =
+    context?.completeness ?? report.completeness ?? inferFallbackCompleteness(report, linkInspection, context)
+  const completenessScore = clampScore(completeness.score)
+
+  const dosafeDegraded =
+    report.dosafe.status === "unavailable" ||
+    report.dosafe.status === "rate_limited" ||
+    report.dosafe.status === "partial"
+  const linkRestricted =
+    linkInspection?.fetchStatus === "login_wall" ||
+    linkInspection?.fetchStatus === "blocked" ||
+    linkInspection?.fetchStatus === "timeout" ||
+    linkInspection?.fetchStatus === "error"
+
+  let reliabilityTier: ReliabilityTier
+  let reliabilityLabelVi: ReliabilityLabelVi
+
+  if (completenessScore < 40) {
+    reliabilityTier = "insufficient"
+    reliabilityLabelVi = "Thiếu nhiều thông tin — chưa thể khẳng định an toàn"
+  } else if (
+    completenessScore >= 75 &&
+    !dosafeDegraded &&
+    !(linkRestricted && !report.pillars.campaign_content.checked)
+  ) {
+    reliabilityTier = "sufficient"
+    reliabilityLabelVi = "Đủ dữ liệu đối chiếu"
+  } else {
+    reliabilityTier = "partial"
+    reliabilityLabelVi = "Còn thiếu một số thông tin quan trọng"
+  }
+
+  const verifiedPointsVi: string[] = []
+  const seenVerified = new Set<string>()
+  const pushVerified = (text: string) => {
+    const clean = toSingleLine(text, 180)
+    const key = normalizeDedupKey(clean)
+    if (!clean || !key || seenVerified.has(key) || verifiedPointsVi.length >= MAX_VERIFIED_POINTS) return
+    seenVerified.add(key)
+    verifiedPointsVi.push(clean)
+  }
+
+  // Prioritize platform/DB verified pass signals first, then remaining pass signals
+  const verifiedPriorityIds = new Set([
+    "organizer-verified",
+    "bank-db-verified-dedicated",
+    "organizer-statement-fresh",
+    "content-decree93-cues-present",
+    "content-goal-milestone-aligned",
+  ])
+  const passSignals = allSignals
+    .filter((s) => s.severity === "pass")
+    .sort((a, b) => Number(verifiedPriorityIds.has(b.id)) - Number(verifiedPriorityIds.has(a.id)))
+
+  for (const signal of passSignals) {
+    pushVerified(signal.titleVi)
+  }
+
+  if (
+    linkInspection &&
+    linkInspection.isHttps &&
+    (linkInspection.fetchStatus === "fetched" || linkInspection.fetchStatus === "oembed")
+  ) {
+    const platformLabel = linkInspection.platformLabelVi || "Liên kết"
+    const domain = linkInspection.finalDomain || linkInspection.domain || ""
+    pushVerified(
+      domain
+        ? `Đã đọc được nội dung công khai từ ${platformLabel} (${domain}) qua HTTPS.`
+        : `Đã đọc được nội dung công khai từ ${platformLabel} qua HTTPS.`
+    )
+  }
+
+  const missingOrInconsistentVi: string[] = []
+  const seenMissing = new Set<string>()
+  const pushMissing = (text: string) => {
+    const clean = toSingleLine(text, 200)
+    const key = normalizeDedupKey(clean)
+    if (!clean || !key || seenMissing.has(key) || missingOrInconsistentVi.length >= MAX_MISSING_OR_INCONSISTENT) return
+    seenMissing.add(key)
+    missingOrInconsistentVi.push(clean)
+  }
+
+  // 1. Cross-field inconsistency / mismatch signals first
+  for (const signal of allSignals) {
+    if (
+      (signal.severity === "flag" || signal.severity === "warn") &&
+      (CONSISTENCY_MISMATCH_SIGNAL_IDS.has(signal.id) || signal.id.startsWith("consistency-"))
+    ) {
+      pushMissing(signal.titleVi)
+    }
+  }
+
+  // 2. Link fetch restriction / login wall notice
+  if (linkRestricted && linkInspection?.fetchNoteVi) {
+    pushMissing(linkInspection.fetchNoteVi)
+  }
+
+  // 3. Completeness missing facts
+  for (const fact of completeness.missingFactsVi) {
+    pushMissing(fact)
+  }
+
+  // 4. Decree 93 gaps from AI auditor
+  for (const gap of report.ai.decree93Gaps) {
+    pushMissing(gap)
+  }
+
+  // 5. DOSafe degraded notice
+  if (dosafeDegraded) {
+    pushMissing("Nguồn đối chiếu cảnh báo lừa đảo cộng đồng tạm thời chưa phản hồi đầy đủ.")
+  }
+
+  const rawAiAssessment = context?.aiAccuracyAssessmentVi?.trim() || report.ai.accuracyAssessmentVi?.trim()
+  const aiAccuracyAssessmentVi = rawAiAssessment ? scrubPiiForDisplay(rawAiAssessment, 360) || undefined : undefined
+
+  return {
+    completenessScore,
+    reliabilityTier,
+    reliabilityLabelVi,
+    verifiedPointsVi,
+    missingOrInconsistentVi,
+    ...(aiAccuracyAssessmentVi ? { aiAccuracyAssessmentVi } : {}),
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Block 2: Scam Red Flags (Deduplicated & Severity-Sorted)
+// ---------------------------------------------------------------------------
+
+function buildScamRedFlags(
+  report: BreakdownReportInput,
+  allSignals: readonly RiskSignal[],
+  context?: DonorRiskBreakdownContext
+): ScamRedFlagItem[] {
+  const items: ScamRedFlagItem[] = []
+  const seenIds = new Set<string>()
+  const seenTitles = new Set<string>()
+
+  const pushItem = (item: ScamRedFlagItem) => {
+    const cleanTitle = toSingleLine(item.titleVi, 160)
+    const cleanDetail = toSingleLine(item.detailVi, 320)
+    const titleKey = normalizeDedupKey(cleanTitle)
+    if (!cleanTitle || !titleKey) return
+    if (seenIds.has(item.id) || seenTitles.has(titleKey)) return
+    seenIds.add(item.id)
+    seenTitles.add(titleKey)
+    items.push({
+      ...item,
+      titleVi: cleanTitle,
+      detailVi: cleanDetail || cleanTitle,
+    })
+  }
+
+  // 1. All warn/flag signals from rules, give_db, dosafe, ai
+  for (const signal of allSignals) {
+    if (signal.severity !== "flag" && signal.severity !== "warn") continue
+    pushItem({
+      id: signal.id,
+      severity: signal.severity,
+      titleVi: signal.titleVi,
+      detailVi: signal.detailVi,
+      originLabelVi: mapSignalOriginLabel(signal.source),
+      pillar: signal.pillar,
+    })
+  }
+
+  // 2. Any flagged/elevated DOSafe verdicts not already represented by a DOSafe signal
+  const hasDosafeSignalForType = (entityType: string): boolean => {
+    const normalizedType = entityType.trim().toLowerCase()
+    return allSignals.some(
+      (s) =>
+        s.source === "dosafe" &&
+        (s.severity === "flag" || s.severity === "warn") &&
+        (s.id.includes(normalizedType) ||
+          (normalizedType === "bank_account" && s.pillar === "bank_account") ||
+          (normalizedType === "phone" && s.pillar === "phone") ||
+          (normalizedType === "url" && s.pillar === "campaign_content"))
+    )
+  }
+
+  for (let i = 0; i < report.dosafe.verdicts.length; i += 1) {
+    const verdict = report.dosafe.verdicts[i]!
+    const isCritical =
+      verdict.flagged || verdict.riskScore >= 75 || verdict.riskLevel === "high" || verdict.riskLevel === "critical"
+    const isElevated = verdict.riskScore >= 40 || verdict.clusterLinked || verdict.riskLevel === "medium"
+    if (!isCritical && !isElevated) continue
+    if (hasDosafeSignalForType(verdict.entityType)) continue
+
+    const typeLabel = formatDosafeEntityTypeVi(verdict.entityType)
+    pushItem({
+      id: `dosafe-verdict-${verdict.entityType}-${i + 1}`,
+      severity: isCritical ? "flag" : "warn",
+      titleVi: isCritical
+        ? `Cảnh báo lừa đảo cộng đồng với ${typeLabel}`
+        : `Tín hiệu cần lưu ý từ cộng đồng với ${typeLabel}`,
+      detailVi:
+        verdict.summary ||
+        `Thực thể ${verdict.entityIdMasked} có điểm rủi ro ${verdict.riskScore}/100 trong dữ liệu cảnh báo cộng đồng.`,
+      originLabelVi: "Cảnh báo lừa đảo cộng đồng",
+    })
+  }
+
+  // 3. AI scamIndicatorsVi (from context or Stage-2 report.ai)
+  const aiScamIndicators = context?.aiScamIndicatorsVi ?? report.ai.scamIndicatorsVi ?? []
+  for (let i = 0; i < aiScamIndicators.length; i += 1) {
+    const rawIndicator = aiScamIndicators[i]?.trim()
+    if (!rawIndicator) continue
+    pushItem({
+      id: `ai-scam-indicator-${i + 1}`,
+      severity: "warn",
+      titleVi: rawIndicator,
+      detailVi: rawIndicator,
+      originLabelVi: "Nhận định AI",
+      pillar: "campaign_content",
+    })
+  }
+
+  // Deterministic sort: flag -> warn, then Community Scam Alert -> Auto Code -> AI
+  return items.sort((a, b) => {
+    const severityDiff = (a.severity === "flag" ? 0 : 1) - (b.severity === "flag" ? 0 : 1)
+    if (severityDiff !== 0) return severityDiff
+    return originSortRank(a.originLabelVi) - originSortRank(b.originLabelVi)
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Block 3: Per-Item Risk Table (5 Fixed Rows, Zero Raw PII)
+// ---------------------------------------------------------------------------
+
+function isLinkSignal(signal: RiskSignal): boolean {
+  return LINK_SIGNAL_ID_PREFIXES.some((prefix) => signal.id.startsWith(prefix))
+}
+
+function highestSeveritySignal(signals: readonly RiskSignal[]): RiskSignal | undefined {
+  const flag = signals.find((s) => s.severity === "flag")
+  if (flag) return flag
+  const warn = signals.find((s) => s.severity === "warn")
+  if (warn) return warn
+  const info = signals.find((s) => s.severity === "info")
+  if (info) return info
+  return signals.find((s) => s.severity === "pass")
+}
+
+function badgeLabelForItemRisk(level: ItemRiskLevel, provided: boolean): string {
+  if (!provided) return "Chưa cung cấp"
+  if (level === "unverified") return "Chưa đủ dữ liệu"
+  return ITEM_RISK_BADGE_LABELS_VI[level]
+}
+
+function derivePillarItemRiskLevel(
+  provided: boolean,
+  pillarScore: number,
+  pillarSignals: readonly RiskSignal[],
+  verdicts: readonly DosafeEntityVerdict[],
+  hasTrustedPositiveCheck: boolean
+): ItemRiskLevel {
+  if (!provided) return "unverified"
+
+  const hasFlagSignal = pillarSignals.some((s) => s.severity === "flag")
+  const hasCriticalVerdict = verdicts.some((v) => v.flagged || v.riskScore >= 75 || v.riskLevel === "critical")
+  const hasHighVerdict = verdicts.some((v) => v.riskLevel === "high")
+
+  if (pillarScore >= 75 || hasCriticalVerdict) return "critical"
+  if (pillarScore >= 50 || hasFlagSignal || hasHighVerdict) return "high"
+
+  const hasWarnSignal = pillarSignals.some((s) => s.severity === "warn")
+  const hasMediumVerdict = verdicts.some((v) => v.riskScore >= 40 || v.clusterLinked || v.riskLevel === "medium")
+  if (pillarScore >= 25 || hasWarnSignal || hasMediumVerdict) return "medium"
+
+  if (hasTrustedPositiveCheck) return "low"
+  return "unverified"
+}
+
+function buildLinkItemRow(
+  report: BreakdownReportInput,
+  allSignals: readonly RiskSignal[],
+  linkInspection: LinkInspectionSnapshot | null,
+  context?: DonorRiskBreakdownContext
+): ItemRiskRow {
+  const linkSignals = allSignals.filter(isLinkSignal)
+  const urlVerdicts = report.dosafe.verdicts.filter((v) => {
+    const t = v.entityType.trim().toLowerCase()
+    return t === "url" || t === "domain" || t === "facebook" || t === "telegram"
+  })
+  const provided = Boolean(
+    linkInspection || context?.sourceUrl?.trim() || linkSignals.length > 0 || urlVerdicts.length > 0
+  )
+
+  let maskedValueVi = "Chưa cung cấp"
+  if (provided) {
+    if (linkInspection) {
+      const platform = linkInspection.platformLabelVi?.trim()
+      const domain = (linkInspection.finalDomain || linkInspection.domain || "").trim()
+      if (platform && domain) {
+        maskedValueVi = `${platform} · ${scrubPiiForDisplay(domain, 80)}`
+      } else if (linkInspection.urlMasked?.trim()) {
+        maskedValueVi = scrubPiiForDisplay(linkInspection.urlMasked, 80)
+      } else if (platform) {
+        maskedValueVi = platform
+      } else {
+        maskedValueVi = "Liên kết đã cung cấp"
+      }
+    } else if (context?.sourceUrl?.trim()) {
+      maskedValueVi = maskUrlForDisplay(context.sourceUrl)
+    } else if (urlVerdicts[0]?.entityIdMasked) {
+      maskedValueVi = scrubPiiForDisplay(urlVerdicts[0].entityIdMasked, 80)
+    } else {
+      maskedValueVi = "Liên kết đã cung cấp"
+    }
+  }
+
+  let riskLevel: ItemRiskLevel = "unverified"
+  if (provided) {
+    const hasCriticalVerdict = urlVerdicts.some((v) => v.flagged || v.riskScore >= 75 || v.riskLevel === "critical")
+    const hasFlagSignal = linkSignals.some((s) => s.severity === "flag")
+    const hasHighVerdict = urlVerdicts.some((v) => v.riskLevel === "high")
+    const hasWarnSignal = linkSignals.some((s) => s.severity === "warn")
+    const hasMediumVerdict = urlVerdicts.some((v) => v.riskScore >= 40 || v.clusterLinked || v.riskLevel === "medium")
+
+    if (hasCriticalVerdict) {
+      riskLevel = "critical"
+    } else if (hasFlagSignal || hasHighVerdict) {
+      riskLevel = "high"
+    } else if (
+      hasWarnSignal ||
+      hasMediumVerdict ||
+      linkInspection?.isHttps === false ||
+      linkInspection?.isShortener === true
+    ) {
+      riskLevel = "medium"
+    } else if (
+      linkInspection &&
+      (linkInspection.fetchStatus === "login_wall" ||
+        linkInspection.fetchStatus === "blocked" ||
+        linkInspection.fetchStatus === "timeout" ||
+        linkInspection.fetchStatus === "error" ||
+        linkInspection.fetchStatus === "skipped")
+    ) {
+      riskLevel = "unverified"
+    } else if (
+      (linkInspection?.isHttps &&
+        (linkInspection.fetchStatus === "fetched" || linkInspection.fetchStatus === "oembed")) ||
+      urlVerdicts.some((v) => !v.flagged && v.riskScore < 40)
+    ) {
+      riskLevel = "low"
+    } else {
+      riskLevel = "unverified"
+    }
+  }
+
+  const topSignal = highestSeveritySignal(linkSignals)
+  let reasonVi = "Chưa nhập đường dẫn bài đăng hoặc trang chiến dịch."
+  if (provided) {
+    if (topSignal && (topSignal.severity === "flag" || topSignal.severity === "warn")) {
+      reasonVi = toSingleLine(topSignal.titleVi)
+    } else if (linkInspection?.isHttps === false) {
+      reasonVi = "Liên kết không dùng giao thức bảo mật HTTPS — cần thận trọng khi truy cập."
+    } else if (linkInspection?.isShortener) {
+      reasonVi = "Đường dẫn dùng dịch vụ rút gọn nên khó nhìn rõ tên miền đích trước khi mở."
+    } else if (linkInspection?.fetchNoteVi && riskLevel === "unverified") {
+      reasonVi = toSingleLine(linkInspection.fetchNoteVi)
+    } else if (riskLevel === "low") {
+      reasonVi = "Liên kết HTTPS hợp lệ và chưa ghi nhận cảnh báo độc hại."
+    } else {
+      reasonVi = "Đã kiểm tra tên miền liên kết nhưng chưa đủ dữ liệu nội dung để kết luận an toàn."
+    }
+  }
+
+  return {
+    key: "link",
+    labelVi: "Link / Nền tảng",
+    provided,
+    maskedValueVi,
+    riskLevel,
+    badgeLabelVi: badgeLabelForItemRisk(riskLevel, provided),
+    reasonVi,
+  }
+}
+
+function buildBankItemRow(
+  report: BreakdownReportInput,
+  allSignals: readonly RiskSignal[],
+  context?: DonorRiskBreakdownContext
+): ItemRiskRow {
+  const bankSignals = allSignals.filter((s) => s.pillar === "bank_account")
+  const bankVerdicts = report.dosafe.verdicts.filter((v) => v.entityType.trim().toLowerCase() === "bank_account")
+  const provided =
+    report.pillars.bank_account.checked ||
+    Boolean(context?.accountNumber?.trim() || context?.accountName?.trim() || context?.bankLabelVi?.trim())
+
+  let maskedValueVi = "Chưa cung cấp"
+  if (provided) {
+    const bankLabel = context?.bankLabelVi?.trim() ? scrubPiiForDisplay(context.bankLabelVi, 40) : ""
+    if (context?.accountNumber?.trim()) {
+      const maskedAcct = maskBankAccountForDisplay(context.accountNumber)
+      maskedValueVi = bankLabel ? `${bankLabel} · ${maskedAcct}` : maskedAcct
+    } else if (bankVerdicts[0]?.entityIdMasked) {
+      maskedValueVi = scrubPiiForDisplay(bankVerdicts[0].entityIdMasked, 60)
+    } else if (bankLabel) {
+      maskedValueVi = `${bankLabel} · đã ẩn STK`
+    } else {
+      maskedValueVi = "Đã cung cấp (đã ẩn STK)"
+    }
+  }
+
+  const hasTrustedPositive =
+    bankSignals.some((s) => s.id === "bank-db-verified-dedicated" && s.severity === "pass") ||
+    (bankSignals.some((s) => s.id === "bank-valid-account-format" && s.severity === "pass") &&
+      bankSignals.some((s) => s.id === "bank-dosafe-clean" && s.severity === "pass"))
+
+  const riskLevel = derivePillarItemRiskLevel(
+    provided,
+    report.pillars.bank_account.score,
+    bankSignals,
+    bankVerdicts,
+    hasTrustedPositive
+  )
+
+  const topSignal = highestSeveritySignal(bankSignals)
+  let reasonVi = "Chưa cung cấp số tài khoản nhận tiền để đối chiếu."
+  if (provided) {
+    if (topSignal && (topSignal.severity === "flag" || topSignal.severity === "warn")) {
+      reasonVi = toSingleLine(topSignal.titleVi)
+    } else if (riskLevel === "low" && topSignal) {
+      reasonVi = toSingleLine(topSignal.titleVi)
+    } else {
+      reasonVi = "Chưa ghi nhận cảnh báo với tài khoản này, nhưng chưa có xác minh sở hữu trên Give."
+    }
+  }
+
+  return {
+    key: "bank_account",
+    labelVi: "Tài khoản nhận tiền",
+    provided,
+    maskedValueVi,
+    riskLevel,
+    badgeLabelVi: badgeLabelForItemRisk(riskLevel, provided),
+    reasonVi,
+  }
+}
+
+function buildPhoneItemRow(
+  report: BreakdownReportInput,
+  allSignals: readonly RiskSignal[],
+  context?: DonorRiskBreakdownContext
+): ItemRiskRow {
+  const phoneSignals = allSignals.filter((s) => s.pillar === "phone")
+  const phoneVerdicts = report.dosafe.verdicts.filter((v) => v.entityType.trim().toLowerCase() === "phone")
+  const provided = report.pillars.phone.checked || Boolean(context?.phone?.trim())
+
+  let maskedValueVi = "Chưa cung cấp"
+  if (provided) {
+    if (context?.phone?.trim()) {
+      maskedValueVi = maskPhoneForDisplay(context.phone)
+    } else if (phoneVerdicts[0]?.entityIdMasked) {
+      maskedValueVi = maskPhoneForDisplay(phoneVerdicts[0].entityIdMasked)
+    } else {
+      maskedValueVi = "Đã cung cấp (đã ẩn số)"
+    }
+  }
+
+  const hasTrustedPositive =
+    phoneSignals.some((s) => s.id === "phone-valid-vn-carrier" && s.severity === "pass") &&
+    phoneSignals.some((s) => s.id === "phone-dosafe-clean" && s.severity === "pass")
+
+  const riskLevel = derivePillarItemRiskLevel(
+    provided,
+    report.pillars.phone.score,
+    phoneSignals,
+    phoneVerdicts,
+    hasTrustedPositive
+  )
+
+  const topSignal = highestSeveritySignal(phoneSignals)
+  let reasonVi = "Chưa cung cấp số điện thoại liên hệ."
+  if (provided) {
+    if (topSignal && (topSignal.severity === "flag" || topSignal.severity === "warn")) {
+      reasonVi = toSingleLine(topSignal.titleVi)
+    } else if (riskLevel === "low") {
+      reasonVi = "Định dạng thuê bao di động Việt Nam hợp lệ và chưa ghi nhận cảnh báo cộng đồng."
+    } else {
+      reasonVi = "Chưa ghi nhận cảnh báo lừa đảo, nhưng cần xác nhận trực tiếp chủ thuê bao."
+    }
+  }
+
+  return {
+    key: "phone",
+    labelVi: "Số điện thoại",
+    provided,
+    maskedValueVi,
+    riskLevel,
+    badgeLabelVi: badgeLabelForItemRisk(riskLevel, provided),
+    reasonVi,
+  }
+}
+
+function buildOrganizerItemRow(
+  report: BreakdownReportInput,
+  allSignals: readonly RiskSignal[],
+  context?: DonorRiskBreakdownContext
+): ItemRiskRow {
+  const organizerSignals = allSignals.filter((s) => s.pillar === "organizer")
+  const organizerVerdicts = report.dosafe.verdicts.filter((v) => v.entityType.trim().toLowerCase() === "organization")
+  const provided = report.pillars.organizer.checked || Boolean(context?.organizerName?.trim())
+  const isVerifiedOnGive = organizerSignals.some((s) => s.id === "organizer-verified" && s.severity === "pass")
+
+  let maskedValueVi = "Chưa cung cấp"
+  if (provided) {
+    if (context?.organizerName?.trim()) {
+      maskedValueVi = maskOrganizerNameForDisplay(context.organizerName, isVerifiedOnGive)
+    } else if (organizerVerdicts[0]?.entityIdMasked) {
+      maskedValueVi = maskOrganizerNameForDisplay(organizerVerdicts[0].entityIdMasked, isVerifiedOnGive)
+    } else {
+      maskedValueVi = isVerifiedOnGive ? "Tổ chức/cá nhân đã xác minh trên Give" : "Đã cung cấp (chưa xác minh)"
+    }
+  }
+
+  const riskLevel = derivePillarItemRiskLevel(
+    provided,
+    report.pillars.organizer.score,
+    organizerSignals,
+    organizerVerdicts,
+    isVerifiedOnGive
+  )
+
+  const topSignal = highestSeveritySignal(organizerSignals)
+  let reasonVi = "Chưa cung cấp tên hoặc hồ sơ người/tổ chức kêu gọi."
+  if (provided) {
+    if (topSignal && (topSignal.severity === "flag" || topSignal.severity === "warn")) {
+      reasonVi = toSingleLine(topSignal.titleVi)
+    } else if (isVerifiedOnGive) {
+      reasonVi = "Người hoặc tổ chức kêu gọi đã hoàn tất xác minh danh tính trên Give."
+    } else if (topSignal && topSignal.severity === "info") {
+      reasonVi = toSingleLine(topSignal.titleVi)
+    } else {
+      reasonVi = "Chưa có xác minh danh tính pháp lý trên Give — cần đối chiếu MST hoặc giấy phép."
+    }
+  }
+
+  return {
+    key: "organizer",
+    labelVi: "Người / Tổ chức kêu gọi",
+    provided,
+    maskedValueVi,
+    riskLevel,
+    badgeLabelVi: badgeLabelForItemRisk(riskLevel, provided),
+    reasonVi,
+  }
+}
+
+function buildContentItemRow(
+  report: BreakdownReportInput,
+  allSignals: readonly RiskSignal[],
+  linkInspection: LinkInspectionSnapshot | null,
+  context?: DonorRiskBreakdownContext
+): ItemRiskRow {
+  const contentSignals = allSignals.filter((s) => s.pillar === "campaign_content" && !isLinkSignal(s))
+  const provided =
+    report.pillars.campaign_content.checked ||
+    Boolean(context?.hasContent) ||
+    linkInspection?.fetchStatus === "fetched" ||
+    linkInspection?.fetchStatus === "oembed"
+
+  let maskedValueVi = "Chưa cung cấp"
+  if (provided) {
+    if (linkInspection?.pageTitle?.trim()) {
+      maskedValueVi = toSingleLine(linkInspection.pageTitle, 64)
+    } else {
+      maskedValueVi = "Đã phân tích nội dung chiến dịch"
+    }
+  }
+
+  const hasTrustedPositive = contentSignals.some(
+    (s) =>
+      s.severity === "pass" && (s.id === "content-decree93-cues-present" || s.id === "content-goal-milestone-aligned")
+  )
+
+  const riskLevel = derivePillarItemRiskLevel(
+    provided,
+    report.pillars.campaign_content.score,
+    contentSignals,
+    [],
+    hasTrustedPositive
+  )
+
+  const topSignal = highestSeveritySignal(contentSignals)
+  let reasonVi = "Chưa có nội dung bài kêu gọi để rà soát dấu hiệu thúc giục hoặc minh bạch."
+  if (provided) {
+    if (topSignal && (topSignal.severity === "flag" || topSignal.severity === "warn")) {
+      reasonVi = toSingleLine(topSignal.titleVi)
+    } else if (riskLevel === "low" && topSignal) {
+      reasonVi = toSingleLine(topSignal.titleVi)
+    } else {
+      reasonVi = "Chưa thấy mẫu ngôn từ lừa đảo rõ rệt, nhưng vẫn nên đối chiếu kế hoạch sao kê."
+    }
+  }
+
+  return {
+    key: "content",
+    labelVi: "Nội dung & Minh bạch",
+    provided,
+    maskedValueVi,
+    riskLevel,
+    badgeLabelVi: badgeLabelForItemRisk(riskLevel, provided),
+    reasonVi,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Block 4: Prioritized Actionable Suggestions (3–6 Deduplicated Items)
+// ---------------------------------------------------------------------------
+
+function buildSuggestions(
+  report: BreakdownReportInput,
+  allSignals: readonly RiskSignal[],
+  linkInspection: LinkInspectionSnapshot | null
+): string[] {
+  const suggestions: string[] = []
+  const seen = new Set<string>()
+  const signalIds = new Set(allSignals.map((s) => s.id))
+
+  const pushSuggestion = (raw: string) => {
+    const clean = toSingleLine(raw, 220)
+    const key = normalizeDedupKey(clean)
+    if (!clean || !key || seen.has(key) || suggestions.length >= MAX_SUGGESTIONS) return
+    seen.add(key)
+    suggestions.push(clean)
+  }
+
+  // Priority 1: Critical deterministic & community red-flag actions
+  const hasDosafeFlag = report.dosafe.verdicts.some(
+    (v) => v.flagged || v.riskScore >= 75 || v.riskLevel === "high" || v.riskLevel === "critical"
+  )
+  if (hasDosafeFlag) {
+    pushSuggestion(
+      "Tạm dừng chuyển tiền ngay — thông tin này đang có cảnh báo rủi ro lừa đảo từ hệ thống cảnh báo cộng đồng."
+    )
+  }
+
+  if (
+    signalIds.has("consistency-org-personal-account-mismatch") ||
+    signalIds.has("consistency-org-account-name-mismatch") ||
+    signalIds.has("bank-holder-name-mismatch") ||
+    signalIds.has("bank-name-mismatch")
+  ) {
+    pushSuggestion(
+      "Liên hệ trực tiếp kênh chính thức của tổ chức để xác nhận số tài khoản trước khi chuyển vì tên chủ tài khoản không khớp."
+    )
+  }
+
+  if (signalIds.has("consistency-give-impersonation-claim")) {
+    pushSuggestion(
+      "Truy cập trực tiếp give.vn để tìm chiến dịch thay vì tin bài đăng bên ngoài tự nhận được Give.vn bảo trợ."
+    )
+  }
+
+  if (
+    signalIds.has("content-offplatform-transfer-trap") ||
+    signalIds.has("consistency-urgency-personal-no-statement")
+  ) {
+    pushSuggestion(
+      "Không chuyển tiền gấp vào tài khoản hoặc ví cá nhân không có sao kê công khai; chỉ ủng hộ qua tài khoản chuyên biệt đã xác minh."
+    )
+  }
+
+  // Priority 2: Link restriction & deterministic transparency gaps
+  if (
+    linkInspection?.fetchStatus === "login_wall" ||
+    linkInspection?.fetchStatus === "blocked" ||
+    linkInspection?.fetchStatus === "timeout"
+  ) {
+    pushSuggestion(
+      "Dán thêm nội dung bài đăng hoặc tải ảnh chụp màn hình để hệ thống phân tích trọn vẹn văn bản kêu gọi."
+    )
+  }
+
+  if (
+    signalIds.has("consistency-high-goal-missing-transparency") ||
+    signalIds.has("content-high-goal-no-milestones") ||
+    signalIds.has("content-decree93-cues-sparse")
+  ) {
+    pushSuggestion(
+      "Yêu cầu công khai rõ đối tượng thụ hưởng, thời hạn tiếp nhận, các mốc giải ngân và kế hoạch sao kê trước khi đóng góp."
+    )
+  }
+
+  if (signalIds.has("organizer-statement-stale")) {
+    pushSuggestion("Kiểm tra bản sao kê ngân hàng mới nhất trước khi tiếp tục chuyển tiền ủng hộ.")
+  }
+
+  if (signalIds.has("organizer-unverified") || signalIds.has("organizer-pending-verification")) {
+    pushSuggestion(
+      "Kiểm tra danh tính pháp lý (MST, giấy phép hoạt động hoặc xác nhận chính quyền địa phương) của người kêu gọi."
+    )
+  }
+
+  // Priority 3: AI recommended checks
+  for (const check of report.ai.recommendedChecksVi) {
+    pushSuggestion(check)
+  }
+
+  // Priority 4: Decree 93 gaps converted into actionable checks
+  for (const gap of report.ai.decree93Gaps) {
+    const trimmed = gap.trim()
+    if (!trimmed) continue
+    const formatted = /^(?:kiểm\s*tra|yêu\s*cầu|đối\s*chiếu|xác\s*nhận|hỏi\s*thêm|làm\s*rõ)/i.test(trimmed)
+      ? trimmed
+      : `Làm rõ thêm trước khi ủng hộ: ${trimmed}`
+    pushSuggestion(formatted)
+  }
+
+  // Priority 5: Baseline donor safety checks so we always return at least 3–6 crisp recommendations
+  for (const baseline of BASELINE_DONOR_SUGGESTIONS_VI) {
+    if (suggestions.length >= MIN_SUGGESTIONS) break
+    pushSuggestion(baseline)
+  }
+
+  return suggestions.slice(0, MAX_SUGGESTIONS)
+}
+
+// ---------------------------------------------------------------------------
+// Public Entry Point
+// ---------------------------------------------------------------------------
+
+/**
+ * Builds the 4-block client-safe Vietnamese Donor Risk Breakdown from any
+ * `ScreeningReport` and optional link/consistency/input context.
+ */
+export function buildDonorRiskBreakdown(
+  report: BreakdownReportInput,
+  context?: DonorRiskBreakdownContext
+): DonorRiskBreakdown {
+  const linkInspection = context?.linkInspection ?? report.linkInspection ?? null
+  const allSignals = collectAllSignals(report, context?.extraSignals)
+
+  const accuracyOverview = buildAccuracyOverview(report, allSignals, linkInspection, context)
+  const scamRedFlags = buildScamRedFlags(report, allSignals, context)
+  const itemRisks: ItemRiskRow[] = [
+    buildLinkItemRow(report, allSignals, linkInspection, context),
+    buildBankItemRow(report, allSignals, context),
+    buildPhoneItemRow(report, allSignals, context),
+    buildOrganizerItemRow(report, allSignals, context),
+    buildContentItemRow(report, allSignals, linkInspection, context),
+  ]
+  const suggestions = buildSuggestions(report, allSignals, linkInspection)
+
+  return {
+    accuracyOverview,
+    scamRedFlags,
+    itemRisks,
+    suggestions,
+  }
+}
