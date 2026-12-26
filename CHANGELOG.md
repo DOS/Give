@@ -12,6 +12,46 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v100 (2026-12-26)
+
+Changes on `dev` since Give v99 (`741779e3`), promoted to Production via
+`PR #1366` (`2bb0f5868bb67599c8568e36a44a5757cd7f7d08`, `dev`
+`1f80be147f617d6ee9efb705520007455c55c54a`, Vercel
+`dpl_DagQeL33AwzJMQjXdMHrQoBQfh7B` / `give-mor0jy6kc-metados.vercel.app`,
+`● Ready` `77.7s`, `sin1`, aliased to `https://give.vn`, 14/14 live HTTP 200;
+rollback target Give v99 `dpl_53sRktBGFEW5H3ugpFGMuS6WTxFt` / `90e1d7be`,
+`PR #1355`) — pure app-layer & docs milestone release achieving **100% (`67/67`)
+route `error.tsx`/`loading.tsx` coverage + permanent AST CI guard
+`v100-invariants-guard.test.ts` + Give v99 LIVE docs sync, 100% (`20/20`)
+`/admin/**` A4 portrait print CSS coverage across 8 final admin governance &
+moderation pages, and complete `Badge` `wrap` + `min-w-0` mobile sweeps across
+all `/quan-ly/chien-dich/**` and `/quan-ly/*` organizer/donor workspaces**, `0`
+new database migrations, `0` new required environment variables, `$0` Vercel AI
+Gateway spend:
+
+- Give v100A — Complete `67/67` (100%) route `error.tsx`/`loading.tsx` coverage,
+  permanent AST CI guard & Give v99 LIVE docs sync (`#1356` / `#1364`,
+  `139398ad`): closes the final route error/loading boundary gap (reaching 100%
+  `67/67` coverage), adds the permanent AST regression guard
+  `v100-invariants-guard.test.ts`, and syncs `CHANGELOG.md` and
+  `docs/Platform-Roadmap.md` with Give v99 LIVE.
+- Give v100B — Route-scoped A4 portrait `@page` print CSS & `print:hidden`
+  chrome for 4 admin governance pages (`#1357` / `#1362`, `23603dfa`): adds
+  static route-scoped A4 portrait print CSS across `/admin`,
+  `/admin/ai-screening`, `/admin/emails`, and `/admin/roles`.
+- Give v100C — Complete `Badge` `wrap` + `min-w-0` sweep across
+  `/quan-ly/chien-dich/**` (`#1358` / `#1365`, `1f80be14`): wraps all `86/86`
+  multi-word Vietnamese `<Badge>` pills inside `min-w-0` containers across the
+  campaign management workspace.
+- Give v100D — Complete `Badge` `wrap` + `min-w-0` sweep across 26 `/quan-ly/*`
+  money/donor screens (`#1359` / `#1363`, `0df50ac3`): applies `Badge` `wrap`
+  and `min-w-0` containment across 26 organizer money, statement, and donor
+  workspace screens.
+- Give v100E — Route-scoped A4 portrait `@page` print CSS for 4 final admin
+  moderation routes (`#1360` / `#1361`, `fab6d571`): finishes the final 4 admin
+  moderation A4 print routes, achieving `100%` (`20/20`) `/admin/**` A4 print
+  coverage.
+
 ### Give v99 (2026-12-26)
 
 Changes on `dev` since Give v98 (`7197cbbe`), promoted to Production via

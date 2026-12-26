@@ -9,6 +9,7 @@
  */
 
 import type { ImageScanConfidence, ImageScanSourceKind } from "@/lib/ai-screening/image-scanner-types"
+import { MAX_LINK_URL_CHARS } from "@/lib/ai-screening/link-target"
 import {
   SCREENING_DISCLAIMER_VI,
   VN_BANK_BIN_TO_DOSAFE_CODE,
@@ -416,7 +417,7 @@ export function detectSmartCheckerInput(rawInput: string, selectedBankBin?: stri
     }
   }
 
-  // 2. External URL (single token without whitespace, within socialUrl 400-char cap)
+  // 2. External URL (single token without whitespace, within MAX_LINK_URL_CHARS cap)
   if (!/\s/.test(trimmed) && (/^https?:\/\//i.test(trimmed) || BARE_URL_HOST_RE.test(trimmed))) {
     try {
       const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
@@ -426,7 +427,7 @@ export function detectSmartCheckerInput(rawInput: string, selectedBankBin?: stri
       if (
         (parsed.protocol === "https:" || parsed.protocol === "http:") &&
         /\.[a-z]{2,12}$/i.test(host) &&
-        normalizedUrl.length <= 400
+        normalizedUrl.length <= MAX_LINK_URL_CHARS
       ) {
         const { labelVi, showHost } = parseUrlPlatformLabelVi(host)
         const suffix = showHost ? ` (${host})` : ""

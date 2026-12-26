@@ -3,6 +3,7 @@ import "server-only"
 import { createHash } from "node:crypto"
 import { z } from "zod"
 
+import { maskUrlForDisplay } from "@/lib/ai-screening/report-breakdown"
 import {
   dosafeBankCodeFromBin,
   maskBankAccountForDisplay,
@@ -153,13 +154,7 @@ export function maskDosafeEntityId(entityType: DosafeEntityType, entityId: strin
   }
 
   if (entityType === "url") {
-    try {
-      const parsed = new URL(trimmed)
-      const path = parsed.pathname.length > 32 ? `${parsed.pathname.slice(0, 32)}…` : parsed.pathname
-      return `${parsed.hostname}${path === "/" ? "" : path}`
-    } catch {
-      return trimmed.slice(0, 48)
-    }
+    return maskUrlForDisplay(trimmed)
   }
 
   return trimmed.length > 64 ? `${trimmed.slice(0, 61)}...` : trimmed

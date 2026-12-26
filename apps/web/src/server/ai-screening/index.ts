@@ -6,12 +6,24 @@ export {
   parseDosClawAuditOutput,
   redactPiiForLlm,
   runAiCampaignAudit,
+  scrubAiAuditOutputText,
+  type AiAuditLinkContext,
   type AiAuditOutput,
   type AiAuditResult,
   type AiAuditorContext,
   type AiAuditorDeps,
 } from "./ai-auditor"
 export { evaluateBankLayer } from "./bank-layer"
+export {
+  evaluateConsistencySignals,
+  hasOfficialInstitutionClaimInName,
+  hasOrgMarkerInAccountName,
+  HIGH_GOAL_TRANSPARENCY_THRESHOLD_VND,
+  looksLikePersonalAccountName,
+  type ConsistencyCompletenessSummary,
+  type ConsistencyEvaluationInput,
+  type ConsistencyEvaluationResult,
+} from "./consistency-layer"
 export { evaluateContentLayer, extractExternalUrls, parseExactVndBigInt } from "./content-layer"
 export { runGiveDbCrossCheck, emptyDbCrossCheckResult, type GiveDbCrossCheckResult } from "./db-crosscheck"
 export {
@@ -72,6 +84,29 @@ export {
   type DosClawTurnOptions,
   type DosClawTurnResult,
 } from "./dosclaw-client"
+export {
+  inspectCampaignLink,
+  isPublicIpAddress,
+  isPublicIpv4,
+  isPublicIpv6,
+  LINK_INSPECTOR_MAX_BYTES,
+  LINK_INSPECTOR_MAX_EXTRACTED_CHARS,
+  LINK_INSPECTOR_MAX_REDIRECTS,
+  LINK_INSPECTOR_TIMEOUT_MS,
+  validateUrlSyntaxForSsrf,
+  type DnsLookupEntry,
+  type DnsLookupFn,
+  type ExtractedBankAccountCandidate,
+  type ExtractedBankHint,
+  type ExtractedPhoneCandidate,
+  type LinkExtractionMethod,
+  type LinkFetchStatus,
+  type LinkInspectionResult,
+  type LinkInspectorDeps,
+  type LinkInspectorEntities,
+  type SsrfValidationResult,
+  type ValidatedIpRecord,
+} from "./link-inspector"
 export { evaluateOrganizerLayer, parseOrganizerSocialTarget } from "./organizer-layer"
 export { evaluatePhoneLayer, extractVnPhonesFromText, isFakeOrRepeatingPhone, normalizeVnPhone } from "./phone-layer"
 export {

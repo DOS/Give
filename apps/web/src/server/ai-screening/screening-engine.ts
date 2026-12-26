@@ -1,5 +1,7 @@
 import "server-only"
 
+import { classifyLinkTarget } from "@/lib/ai-screening/link-target"
+import { maskUrlForDisplay, scrubPiiForDisplay } from "@/lib/ai-screening/report-breakdown"
 import {
   riskLevelFromScore,
   SCREENING_DISCLAIMER_VI,
@@ -8,14 +10,18 @@ import {
   type DosafeEntityVerdict,
   type PillarSummary,
   type RiskSignal,
+  type ScreeningCompletenessSummary,
   type ScreeningInput,
+  type ScreeningLinkFetchStatus,
+  type ScreeningLinkInspectionSummary,
   type ScreeningPillar,
   type ScreeningReport,
 } from "@/lib/ai-screening/types"
 import type { Db } from "@/lib/campaigns"
 
-import { runAiCampaignAudit, type AiAuditorDeps } from "./ai-auditor"
+import { redactPiiForLlm, runAiCampaignAudit, type AiAuditLinkContext, type AiAuditorDeps } from "./ai-auditor"
 import { evaluateBankLayer } from "./bank-layer"
+import { evaluateConsistencySignals } from "./consistency-layer"
 import { evaluateContentLayer, extractExternalUrls } from "./content-layer"
 import { runGiveDbCrossCheck } from "./db-crosscheck"
 import {
@@ -25,7 +31,13 @@ import {
   type DosafeCallResult,
   type DosafeCheckOptions,
 } from "./dosafe-client"
-import { evaluateOrganizerLayer, parseOrganizerSocialTarget } from "./organizer-layer"
+import {
+  inspectCampaignLink,
+  validateUrlSyntaxForSsrf,
+  type LinkInspectionResult,
+  type LinkInspectorDeps,
+} from "./link-inspector"
+import { evaluateOrganizerLayer, parseOrganizerSocialTarget, type ParsedSocialTarget } from "./organizer-layer"
 import { evaluatePhoneLayer, normalizeVnPhone } from "./phone-layer"
 
 export const DOSAFE_MAX_CALLS_PER_SCREENING = 5
@@ -355,6 +367,8 @@ export interface ScreeningEngineOptions {
   db?: Db
   dosafeOptions?: DosafeCheckOptions
   aiAuditorDeps?: AiAuditorDeps
+  linkInspectorDeps?: LinkInspectorDeps
+  inspectCampaignLinkImpl?: typeof inspectCampaignLink
   nowMs?: number
   /** Skip Layer 4 LLM audit (e.g., when daily AI audit budget is exhausted) while keeping rules/DB/DOSafe intact. */
   skipAiAudit?: boolean
@@ -362,6 +376,7 @@ export interface ScreeningEngineOptions {
 
 interface DosafeTask {
   pillar: ScreeningPillar
+  isExactInspectedUrl?: boolean
   run: () => Promise<DosafeCallResult>
 }
 
@@ -372,13 +387,286 @@ const PILLAR_WEIGHTS: Record<ScreeningPillar, number> = {
   campaign_content: 0.25,
 }
 
+const LINK_SIGNAL_SCORE_DELTAS: Readonly<Record<string, number>> = {
+  "link-ssrf-blocked": 55,
+  "link-lookalike-domain": 55,
+  "link-suspicious-tld": 20,
+  "link-non-https": 18,
+  "link-shortener-redirect": 18,
+  "link-login-wall": 0,
+}
+
+const CONSISTENCY_SIGNAL_SCORE_DELTAS: Readonly<Record<string, number>> = {
+  "consistency-org-personal-account-mismatch": 32,
+  "consistency-org-account-name-mismatch": 22,
+  "consistency-give-impersonation-claim": 35,
+  "consistency-urgency-personal-no-statement": 30,
+  "consistency-high-goal-missing-transparency": 18,
+}
+
 function clampScore(score: number): number {
   return Math.max(0, Math.min(100, Math.round(score)))
 }
 
+function mapLinkFetchStatusForReport(result: LinkInspectionResult): ScreeningLinkFetchStatus {
+  switch (result.fetchStatus) {
+    case "ok":
+      return result.extractionMethod === "oembed" ? "oembed" : "fetched"
+    case "login_wall":
+      return "login_wall"
+    case "ssrf_blocked":
+      return "blocked"
+    case "timeout":
+      return "timeout"
+    case "invalid_url":
+    case "body_too_large":
+    case "unsupported_content_type":
+    case "too_many_redirects":
+    case "http_error":
+    case "fetch_error":
+    default:
+      return "error"
+  }
+}
+
+function hasDistinctRedirectDestination(linkResult: LinkInspectionResult | null): boolean {
+  if (!linkResult?.finalUrl) return false
+  const initialHost = linkResult.target?.displayHostname
+  const finalHost = linkResult.finalTarget?.displayHostname
+  if (initialHost && finalHost && initialHost !== finalHost) {
+    return true
+  }
+  if (linkResult.target?.isShortener && linkResult.finalUrl !== linkResult.target.url) {
+    return true
+  }
+  return false
+}
+
+function isInitialHopBlockedOrInvalid(linkResult: LinkInspectionResult | null): boolean {
+  if (!linkResult) return false
+  if (linkResult.fetchStatus !== "ssrf_blocked" && linkResult.fetchStatus !== "invalid_url") {
+    return false
+  }
+  // `finalUrl === null` means initial URL syntax failed; `httpStatus === null` means
+  // initial DNS failed/blocked before any HTTP response. When `httpStatus !== null`,
+  // the initial public host already responded (e.g. malicious 3xx to oversized Location
+  // or private IP), so we MUST still screen the initial host / last validated hop on DOSafe.
+  return linkResult.finalUrl === null || linkResult.httpStatus === null
+}
+
+function resolveEffectiveInspectedUrl(linkResult: LinkInspectionResult | null): string | null {
+  if (!linkResult) return null
+  if (isInitialHopBlockedOrInvalid(linkResult)) {
+    return null
+  }
+  const candidate = linkResult.finalUrl ?? linkResult.target?.url ?? null
+  if (!candidate) return null
+  const effectiveTarget = linkResult.finalTarget ?? linkResult.target
+  if (!effectiveTarget || effectiveTarget.platform === "give") return null
+  return candidate
+}
+
+function buildClientSafeLinkInspectionSummary(
+  result: LinkInspectionResult,
+  dosafeVerifiedExact?: boolean
+): ScreeningLinkInspectionSummary {
+  const effectiveTarget = result.finalTarget ?? result.target
+  const domain = scrubPiiForDisplay(result.target?.displayHostname ?? effectiveTarget?.displayHostname ?? "", 120)
+  const finalDomainRaw =
+    result.finalTarget && result.target && result.finalTarget.displayHostname !== result.target.displayHostname
+      ? scrubPiiForDisplay(result.finalTarget.displayHostname, 120)
+      : undefined
+  const isHttps = Boolean(
+    effectiveTarget?.isHttps && (result.target ? result.target.isHttps : true) && result.fetchStatus !== "ssrf_blocked"
+  )
+  const isShortener = Boolean(result.target?.isShortener || result.finalTarget?.isShortener)
+  const safeUrlSource =
+    result.fetchStatus === "ssrf_blocked" || result.fetchStatus === "invalid_url"
+      ? domain || "Liên kết không hợp lệ"
+      : maskUrlForDisplay(result.finalUrl ?? result.inputUrl)
+  const safePageTitle = result.title ? scrubPiiForDisplay(result.title, 160) || undefined : undefined
+
+  return {
+    urlMasked: safeUrlSource,
+    platform: result.platform,
+    platformLabelVi: result.platformLabelVi,
+    domain,
+    ...(finalDomainRaw ? { finalDomain: finalDomainRaw } : {}),
+    isHttps,
+    isShortener,
+    fetchStatus: mapLinkFetchStatusForReport(result),
+    fetchNoteVi: scrubPiiForDisplay(result.fetchNoteVi, 320),
+    ...(safePageTitle ? { pageTitle: safePageTitle } : {}),
+    extractedPhoneCount: result.entities.phones.length,
+    extractedBankAccountCount: result.entities.bankAccounts.length,
+    ...(dosafeVerifiedExact ? { dosafeVerifiedExact: true } : {}),
+  }
+}
+
+function buildSkippedLinkInspectionSummary(rawSocialUrl: string): ScreeningLinkInspectionSummary | undefined {
+  const target = classifyLinkTarget(rawSocialUrl)
+  if (!target) return undefined
+  return {
+    urlMasked: maskUrlForDisplay(target.url),
+    platform: target.platform,
+    platformLabelVi: target.platformLabelVi,
+    domain: scrubPiiForDisplay(target.displayHostname, 120),
+    isHttps: target.isHttps,
+    isShortener: target.isShortener,
+    fetchStatus: "skipped",
+    fetchNoteVi: "Đã bỏ qua truy xuất liên kết ngoài theo chế độ kiểm tra ngoại tuyến.",
+    extractedPhoneCount: 0,
+    extractedBankAccountCount: 0,
+  }
+}
+
+const ZALO_PHONE_PATH_RE = /^\/(?:(?:g|s)\/)?(?:\+?84|0)[35789]\d{8}(?:\/|$)/i
+
+function normalizeSocialUrlForInspection(raw: string | null | undefined): string {
+  const trimmed = raw?.trim() ?? ""
+  if (!trimmed) return ""
+  if (/[\s\u0000-\u001f\u007f]/.test(trimmed)) return trimmed
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return trimmed
+  const withHttps = `https://${trimmed}`
+  return classifyLinkTarget(withHttps) && validateUrlSyntaxForSsrf(withHttps).ok ? withHttps : trimmed
+}
+
+function isZaloPhonePathUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl)
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "")
+    return (host === "zalo.me" || host === "oa.zalo.me") && ZALO_PHONE_PATH_RE.test(parsed.pathname)
+  } catch {
+    return false
+  }
+}
+
+function sanitizeDosafeVerdictForReport(verdict: DosafeEntityVerdict): DosafeEntityVerdict {
+  const entityTypeLower = verdict.entityType.trim().toLowerCase()
+  const safeEntityId =
+    entityTypeLower === "url"
+      ? maskUrlForDisplay(verdict.entityIdMasked)
+      : scrubPiiForDisplay(verdict.entityIdMasked, 120)
+  const safeSummary = verdict.summary ? scrubPiiForDisplay(verdict.summary, 400) || undefined : undefined
+  return {
+    ...verdict,
+    entityIdMasked: safeEntityId,
+    ...(safeSummary !== undefined ? { summary: safeSummary } : { summary: undefined }),
+  }
+}
+
+function resolveDosafeSocialTarget(
+  normalizedSocialUrl: string,
+  linkResult: LinkInspectionResult | null
+): ParsedSocialTarget | null {
+  if (!normalizedSocialUrl) return null
+  if (isInitialHopBlockedOrInvalid(linkResult)) {
+    return null
+  }
+  if (linkResult?.target?.isShortener) {
+    if (linkResult.fetchStatus === "ok" && linkResult.finalUrl && !linkResult.finalTarget?.isShortener) {
+      return parseOrganizerSocialTarget(linkResult.finalUrl)
+    }
+    return null
+  }
+  return parseOrganizerSocialTarget(normalizedSocialUrl)
+}
+
+function enrichInputFromLinkInspection(input: ScreeningInput, linkResult: LinkInspectionResult | null): ScreeningInput {
+  // Never enrich campaign/account text from DB-backed statement links (`public_statement_url`)
+  // or Give.vn's own pages: neither should be scored as third-party off-platform fundraising copy.
+  if (input.organizerNameSource === "database") {
+    return input
+  }
+  if (!linkResult || linkResult.fetchStatus !== "ok") {
+    return input
+  }
+  if ((linkResult.finalTarget ?? linkResult.target)?.platform === "give") {
+    return input
+  }
+
+  const enriched: ScreeningInput = { ...input }
+
+  if (!input.campaignTitle?.trim() && linkResult.title?.trim()) {
+    enriched.campaignTitle = linkResult.title.trim()
+  }
+  if (!input.campaignSummary?.trim() && !input.campaignStory?.trim() && linkResult.description?.trim()) {
+    enriched.campaignSummary = linkResult.description.trim()
+  }
+  if (!input.campaignStory?.trim() && linkResult.extractedText.trim()) {
+    enriched.campaignStory = linkResult.extractedText.trim()
+  }
+  if (!input.phone?.trim() && linkResult.entities.phones[0]?.local) {
+    enriched.phone = linkResult.entities.phones[0].local
+  }
+  if (!input.accountNumber?.trim() && linkResult.entities.bankAccounts.length > 0) {
+    const userBin = input.bankBin?.trim() ?? ""
+    const userCode = input.bankCode?.trim().toUpperCase() ?? ""
+    const hasUserBank = Boolean(userBin || userCode)
+
+    const chosenAccount = hasUserBank
+      ? linkResult.entities.bankAccounts.find((candidate) => {
+          const candBin = candidate.bankBin?.trim() ?? ""
+          const candCode = candidate.bankCode?.trim().toUpperCase() ?? ""
+          if (!candBin && !candCode) return false
+          if (userBin && candBin && userBin !== candBin) return false
+          if (userCode && candCode && userCode !== candCode) return false
+          return Boolean((userBin && candBin === userBin) || (userCode && candCode === userCode))
+        })
+      : linkResult.entities.bankAccounts[0]
+
+    if (chosenAccount?.accountNumber) {
+      enriched.accountNumber = chosenAccount.accountNumber
+      if (!hasUserBank) {
+        if (chosenAccount.bankBin) enriched.bankBin = chosenAccount.bankBin
+        if (chosenAccount.bankCode) enriched.bankCode = chosenAccount.bankCode
+      }
+    }
+  }
+
+  return enriched
+}
+
+function sanitizeLinkSignalForReport(signal: RiskSignal): RiskSignal {
+  // Omit raw `evidenceUrl` on external link signals so query strings/secrets/PII
+  // never leak into `ScreeningReport` and untrusted phishing links are not made clickable.
+  const { evidenceUrl: _omittedEvidenceUrl, ...rest } = signal
+  return {
+    ...rest,
+    titleVi: scrubPiiForDisplay(signal.titleVi, 200),
+    detailVi: scrubPiiForDisplay(signal.detailVi, 400),
+  }
+}
+
+function buildAiLinkContext(linkResult: LinkInspectionResult | null): AiAuditLinkContext | undefined {
+  if (!linkResult) return undefined
+  const domain = linkResult.target?.displayHostname ?? linkResult.finalTarget?.displayHostname ?? ""
+  const finalDomain =
+    linkResult.finalTarget &&
+    linkResult.target &&
+    linkResult.finalTarget.displayHostname !== linkResult.target.displayHostname
+      ? linkResult.finalTarget.displayHostname
+      : undefined
+  const safeTitle = linkResult.title ? redactPiiForLlm(linkResult.title).slice(0, 300).trim() || undefined : undefined
+  const safeDescription = linkResult.description
+    ? redactPiiForLlm(linkResult.description).slice(0, 1000).trim() || undefined
+    : undefined
+
+  return {
+    platformLabelVi: linkResult.platformLabelVi,
+    domain,
+    ...(finalDomain ? { finalDomain } : {}),
+    fetchStatus: mapLinkFetchStatusForReport(linkResult),
+    ...(safeTitle ? { title: safeTitle } : {}),
+    ...(safeDescription ? { description: safeDescription } : {}),
+    hasShortenerRedirect: Boolean(linkResult.target?.isShortener || hasDistinctRedirectDestination(linkResult)),
+  }
+}
+
 function buildDosafeTasks(
   input: ScreeningInput,
-  externalUrls: readonly string[],
+  userStoryExternalUrls: readonly string[],
+  linkResult: LinkInspectionResult | null,
   opts?: DosafeCheckOptions
 ): DosafeTask[] {
   if (input.skipExternalCalls) return []
@@ -406,7 +694,8 @@ function buildDosafeTasks(
   }
 
   // 3. Organizer social URL or organization name
-  const socialTarget = parseOrganizerSocialTarget(input.socialUrl)
+  const normalizedSocialUrl = normalizeSocialUrlForInspection(input.socialUrl)
+  const socialTarget = resolveDosafeSocialTarget(normalizedSocialUrl, linkResult)
   if (socialTarget && tasks.length < DOSAFE_MAX_CALLS_PER_SCREENING) {
     tasks.push({
       pillar: "organizer",
@@ -451,13 +740,44 @@ function buildDosafeTasks(
     }
   }
 
-  // 4. External HTTPS URLs from campaign content (capped to total max 5 calls)
-  for (const url of externalUrls) {
-    if (tasks.length >= DOSAFE_MAX_CALLS_PER_SCREENING) break
+  // 4. External URL checks (strictly capped to DOSAFE_MAX_CALLS_PER_SCREENING):
+  //    - If a shortener/redirect resolved to a distinct `finalUrl` / `finalDomain`,
+  //      prioritize checking `finalUrl` first so redirect destinations are always screened.
+  //    - Keep explicit user-provided story URLs next (never page-scraped URLs so a
+  //      malicious page cannot crowd out its own URL check), followed by the exact
+  //      inspected URL, and finally page-extracted external URLs.
+  const scheduledUrls = new Set<string>()
+  const effectiveInspectedUrl = resolveEffectiveInspectedUrl(linkResult)
+  const distinctRedirect = hasDistinctRedirectDestination(linkResult)
+
+  const pushUrlTask = (rawUrl: string, isExactInspectedUrl = false) => {
+    if (tasks.length >= DOSAFE_MAX_CALLS_PER_SCREENING) return
+    const trimmed = rawUrl.trim()
+    if (!trimmed || scheduledUrls.has(trimmed)) return
+    if (!validateUrlSyntaxForSsrf(trimmed).ok) return
+    if (isZaloPhonePathUrl(trimmed)) return
+    scheduledUrls.add(trimmed)
     tasks.push({
       pillar: "campaign_content",
-      run: () => checkDosafeUrl(url, opts),
+      isExactInspectedUrl,
+      run: () => checkDosafeUrl(trimmed, opts),
     })
+  }
+
+  if (distinctRedirect && effectiveInspectedUrl) {
+    pushUrlTask(effectiveInspectedUrl, true)
+  } else if (effectiveInspectedUrl && (!socialTarget || socialTarget.entityType === "domain")) {
+    pushUrlTask(effectiveInspectedUrl, true)
+  }
+
+  for (const url of userStoryExternalUrls) {
+    pushUrlTask(url, Boolean(effectiveInspectedUrl && url === effectiveInspectedUrl))
+  }
+
+  if (linkResult?.fetchStatus === "ok") {
+    for (const pageUrl of linkResult.entities.externalUrls) {
+      pushUrlTask(pageUrl, false)
+    }
   }
 
   return tasks.slice(0, DOSAFE_MAX_CALLS_PER_SCREENING)
@@ -519,17 +839,42 @@ export async function runTrustScreening(
   options: ScreeningEngineOptions = {}
 ): Promise<ScreeningReport> {
   const nowMs = options.nowMs ?? Date.now()
-  const combinedText = [input.campaignTitle, input.campaignSummary, input.campaignStory].filter(Boolean).join("\n")
-  const externalUrls = extractExternalUrls(combinedText)
+  const normalizedSocialUrl = normalizeSocialUrlForInspection(input.socialUrl)
+  const baseInput: ScreeningInput =
+    normalizedSocialUrl && normalizedSocialUrl !== input.socialUrl
+      ? { ...input, socialUrl: normalizedSocialUrl }
+      : input
 
-  const dosafeTasks = buildDosafeTasks(input, externalUrls, options.dosafeOptions)
+  // Step 0: Optional SSRF-safe public link inspection when a link is supplied
+  // and external calls are allowed (demo presets with skipExternalCalls stay 100% offline).
+  let linkResult: LinkInspectionResult | null = null
+  if (normalizedSocialUrl && !baseInput.skipExternalCalls) {
+    const inspectLink = options.inspectCampaignLinkImpl ?? inspectCampaignLink
+    try {
+      linkResult = await inspectLink(normalizedSocialUrl, options.linkInspectorDeps)
+    } catch {
+      linkResult = null
+    }
+  }
+
+  // Supplement missing fields from inspected public content without EVER overwriting explicit user inputs
+  const enrichedInput = enrichInputFromLinkInspection(baseInput, linkResult)
+
+  // Extract story URLs strictly from original user input so scraped page links cannot crowd out the submitted URL
+  const userCombinedText = [baseInput.campaignTitle, baseInput.campaignSummary, baseInput.campaignStory]
+    .filter(Boolean)
+    .join("\n")
+  const userStoryExternalUrls = extractExternalUrls(userCombinedText)
+
+  const dosafeTasks = buildDosafeTasks(enrichedInput, userStoryExternalUrls, linkResult, options.dosafeOptions)
 
   // Execute Give DB cross-check and bounded DOSafe lookups in parallel
   const [dbCheck, dosafeOutcomes] = await Promise.all([
-    runGiveDbCrossCheck(input, options.db),
+    runGiveDbCrossCheck(enrichedInput, options.db),
     Promise.all(
       dosafeTasks.map(async (task) => ({
         pillar: task.pillar,
+        isExactInspectedUrl: task.isExactInspectedUrl === true,
         result: await task.run(),
       }))
     ),
@@ -542,25 +887,66 @@ export async function runTrustScreening(
     campaign_content: [],
   }
   const allVerdicts: DosafeEntityVerdict[] = []
+  let dosafeVerifiedExact = false
 
   for (const outcome of dosafeOutcomes) {
     if (outcome.result.status === "ok") {
-      verdictsByPillar[outcome.pillar].push(outcome.result.verdict)
-      allVerdicts.push(outcome.result.verdict)
+      const verdict = sanitizeDosafeVerdictForReport(outcome.result.verdict)
+      verdictsByPillar[outcome.pillar].push(verdict)
+      allVerdicts.push(verdict)
+      if (
+        outcome.isExactInspectedUrl &&
+        linkResult?.fetchStatus === "ok" &&
+        !verdict.flagged &&
+        verdict.riskScore < 40 &&
+        !verdict.clusterLinked &&
+        (verdict.riskLevel === "safe" || verdict.riskLevel === "low")
+      ) {
+        dosafeVerifiedExact = true
+      }
     }
   }
 
   const dosafeStatus = summarizeDosafeStatus(
-    input.skipExternalCalls,
+    enrichedInput.skipExternalCalls,
     dosafeOutcomes.map((o) => o.result)
   )
 
   // Evaluate 4 deterministic layers (incorporating Give DB & DOSafe signals)
-  const phonePillar = evaluatePhoneLayer(input, dbCheck.phone, verdictsByPillar.phone[0])
-  const bankPillar = evaluateBankLayer(input, dbCheck.bankAccount, verdictsByPillar.bank_account[0])
-  const organizerPillar = evaluateOrganizerLayer(input, dbCheck.organizer, verdictsByPillar.organizer, nowMs)
-  const contentEval = evaluateContentLayer(input, verdictsByPillar.campaign_content)
+  const phonePillar = evaluatePhoneLayer(enrichedInput, dbCheck.phone, verdictsByPillar.phone[0])
+  const bankPillar = evaluateBankLayer(enrichedInput, dbCheck.bankAccount, verdictsByPillar.bank_account[0])
+  const organizerPillar = evaluateOrganizerLayer(enrichedInput, dbCheck.organizer, verdictsByPillar.organizer, nowMs)
+  const contentEval = evaluateContentLayer(enrichedInput, verdictsByPillar.campaign_content)
   const contentPillar = contentEval.summary
+
+  // Honest unreadable-link invariant: a clean URL check on any unreadable link
+  // (`login_wall`, `timeout`, `http_error`, `body_too_large`, `fetch_error`, etc.)
+  // must NOT mark `campaign_content` as checked when the user supplied no content/goal/milestones
+  // and DOSafe found no elevated/flagged URL verdict.
+  const hasUserSuppliedContentOrGoal = Boolean(
+    baseInput.campaignTitle?.trim() ||
+    baseInput.campaignSummary?.trim() ||
+    baseInput.campaignStory?.trim() ||
+    (baseInput.goalAmountVnd !== undefined && String(baseInput.goalAmountVnd).trim() !== "") ||
+    (baseInput.milestones?.length ?? 0) > 0
+  )
+  const hasElevatedContentDosafeVerdict = verdictsByPillar.campaign_content.some(
+    (v) =>
+      v.flagged ||
+      v.riskScore >= 40 ||
+      v.clusterLinked ||
+      v.riskLevel === "medium" ||
+      v.riskLevel === "high" ||
+      v.riskLevel === "critical"
+  )
+  if (
+    linkResult &&
+    linkResult.fetchStatus !== "ok" &&
+    !hasUserSuppliedContentOrGoal &&
+    !hasElevatedContentDosafeVerdict
+  ) {
+    contentPillar.checked = false
+  }
 
   const pillars: Record<ScreeningPillar, PillarSummary> = {
     phone: phonePillar,
@@ -569,13 +955,108 @@ export async function runTrustScreening(
     campaign_content: contentPillar,
   }
 
+  const seenSignalIds = new Set<string>([
+    ...phonePillar.signals.map((s) => s.id),
+    ...bankPillar.signals.map((s) => s.id),
+    ...organizerPillar.signals.map((s) => s.id),
+    ...contentPillar.signals.map((s) => s.id),
+  ])
+
+  // Fold deterministic link risk signals (sanitized to zero raw PII/query strings)
+  if (linkResult && linkResult.signals.length > 0) {
+    for (const rawSignal of linkResult.signals) {
+      if (seenSignalIds.has(rawSignal.id)) continue
+      seenSignalIds.add(rawSignal.id)
+      const safeSignal = sanitizeLinkSignalForReport(rawSignal)
+      const targetPillar = pillars[safeSignal.pillar]
+      targetPillar.signals = [...targetPillar.signals, safeSignal]
+      const delta =
+        LINK_SIGNAL_SCORE_DELTAS[safeSignal.id] ??
+        (safeSignal.severity === "flag" ? 50 : safeSignal.severity === "warn" ? 18 : 0)
+      if (delta > 0) {
+        targetPillar.checked = true
+        targetPillar.score = clampScore(targetPillar.score + delta)
+        targetPillar.level = riskLevelFromScore(targetPillar.score)
+      }
+    }
+  }
+
+  // Note when multiple phones or bank accounts were extracted on a public page so
+  // donors/moderators know additional candidates beyond the primary one exist.
+  if (
+    baseInput.organizerNameSource !== "database" &&
+    linkResult?.fetchStatus === "ok" &&
+    (linkResult.entities.phones.length > 1 || linkResult.entities.bankAccounts.length > 1) &&
+    !seenSignalIds.has("link-multiple-extracted-entities")
+  ) {
+    seenSignalIds.add("link-multiple-extracted-entities")
+    const parts: string[] = []
+    if (linkResult.entities.phones.length > 1) {
+      parts.push(`${linkResult.entities.phones.length} số điện thoại`)
+    }
+    if (linkResult.entities.bankAccounts.length > 1) {
+      parts.push(`${linkResult.entities.bankAccounts.length} số tài khoản ngân hàng`)
+    }
+    pillars.campaign_content.signals = [
+      ...pillars.campaign_content.signals,
+      {
+        id: "link-multiple-extracted-entities",
+        pillar: "campaign_content",
+        severity: "info",
+        titleVi: `Trang đích liệt kê nhiều thông tin nhận tiền/liên hệ (${parts.join(" và ")})`,
+        detailVi:
+          "Hệ thống đã đối chiếu tự động mục đầu tiên phát hiện được; người ủng hộ nên kiểm tra thủ công thêm các số tài khoản hoặc số điện thoại còn lại trước khi chuyển tiền.",
+        source: "rules",
+      },
+    ]
+  }
+
+  // Evaluate cross-field consistency signals & information completeness score
+  const effectiveVerificationStatus = (
+    enrichedInput.organizerVerificationStatus ??
+    dbCheck.organizer.verificationStatus ??
+    ""
+  )
+    .trim()
+    .toLowerCase()
+  const consistencyResult = evaluateConsistencySignals({
+    ...enrichedInput,
+    organizerKind: enrichedInput.organizerKind ?? dbCheck.organizer.kind ?? undefined,
+    organizerVerificationStatus:
+      enrichedInput.organizerVerificationStatus ?? dbCheck.organizer.verificationStatus ?? undefined,
+    statementFreshness: enrichedInput.statementFreshness ?? dbCheck.organizer.lastStatementAt ?? undefined,
+    publicStatementUrl: baseInput.organizerNameSource === "database" ? baseInput.socialUrl : undefined,
+    verifiedGiveCampaign: Boolean(
+      enrichedInput.campaignSlug?.trim() &&
+      enrichedInput.surface === "public" &&
+      effectiveVerificationStatus === "verified"
+    ),
+    extractedPhoneCount: linkResult?.entities.phones.length ?? 0,
+    extractedBankAccountCount: linkResult?.entities.bankAccounts.length ?? 0,
+  })
+
+  for (const consistencySignal of consistencyResult.consistencySignals) {
+    if (seenSignalIds.has(consistencySignal.id)) continue
+    seenSignalIds.add(consistencySignal.id)
+    const targetPillar = pillars[consistencySignal.pillar]
+    targetPillar.signals = [...targetPillar.signals, consistencySignal]
+    if (consistencySignal.severity === "flag" || consistencySignal.severity === "warn") {
+      const delta =
+        CONSISTENCY_SIGNAL_SCORE_DELTAS[consistencySignal.id] ?? (consistencySignal.severity === "flag" ? 30 : 18)
+      targetPillar.checked = true
+      targetPillar.score = clampScore(targetPillar.score + delta)
+      targetPillar.level = riskLevelFromScore(targetPillar.score)
+    }
+  }
+
   const preAiSignals: RiskSignal[] = [
-    ...phonePillar.signals,
-    ...bankPillar.signals,
-    ...organizerPillar.signals,
-    ...contentPillar.signals,
+    ...pillars.phone.signals,
+    ...pillars.bank_account.signals,
+    ...pillars.organizer.signals,
+    ...pillars.campaign_content.signals,
   ]
   const dosafeFlaggedCount = allVerdicts.filter((v) => v.flagged || v.riskScore >= 75).length
+  const aiLinkContext = buildAiLinkContext(linkResult)
 
   // Layer 4: Structured AI auditor (skips cleanly when skipAiAudit, skipExternalCalls, or DOS Claw is unconfigured)
   const aiResult = options.skipAiAudit
@@ -584,19 +1065,23 @@ export async function runTrustScreening(
         riskAdjustment: 0,
         findings: [],
         decree93Gaps: [],
+        scamIndicatorsVi: [],
         recommendedChecksVi: [],
       }
     : await runAiCampaignAudit(
-        input,
+        enrichedInput,
         {
           deterministicSignals: preAiSignals,
           dosafeFlaggedCount,
+          ...(aiLinkContext ? { linkContext: aiLinkContext } : {}),
         },
         options.aiAuditorDeps
       )
 
   // Merge AI findings into corresponding pillars (only additive; never erases deterministic flags)
   for (const finding of aiResult.findings) {
+    if (seenSignalIds.has(finding.id)) continue
+    seenSignalIds.add(finding.id)
     const targetPillar = pillars[finding.pillar]
     targetPillar.signals = [...targetPillar.signals, finding]
     targetPillar.checked = true
@@ -632,9 +1117,8 @@ export async function runTrustScreening(
     baseScore = Math.max(Math.round(weightedAvg), floor)
   }
 
-  // Apply clamped AI adjustment, but never allow AI to discount critical DOSafe or deterministic flags
-  const hasCriticalDeterministicOrDosafe =
-    dosafeFlaggedCount > 0 || preAiSignals.some((s) => s.severity === "flag" && highestPillarScore >= 50)
+  // Apply clamped AI adjustment, but never allow AI to discount any DOSafe or deterministic red flag
+  const hasCriticalDeterministicOrDosafe = dosafeFlaggedCount > 0 || preAiSignals.some((s) => s.severity === "flag")
   const effectiveAiAdjustment =
     hasCriticalDeterministicOrDosafe && aiResult.riskAdjustment < 0 ? 0 : aiResult.riskAdjustment
 
@@ -647,6 +1131,18 @@ export async function runTrustScreening(
     ...pillars.organizer.signals,
     ...pillars.campaign_content.signals,
   ]
+
+  const linkInspectionSummary: ScreeningLinkInspectionSummary | undefined = linkResult
+    ? buildClientSafeLinkInspectionSummary(linkResult, dosafeVerifiedExact)
+    : normalizedSocialUrl && baseInput.skipExternalCalls
+      ? buildSkippedLinkInspectionSummary(normalizedSocialUrl)
+      : undefined
+
+  const completenessSummary: ScreeningCompletenessSummary = {
+    score: consistencyResult.completeness.score,
+    providedCount: consistencyResult.completeness.providedCount,
+    missingFactsVi: consistencyResult.completeness.missingFactsVi,
+  }
 
   return {
     overallScore,
@@ -663,9 +1159,15 @@ export async function runTrustScreening(
       status: aiResult.status,
       model: aiResult.model,
       summaryVi: aiResult.summaryVi,
+      ...(aiResult.accuracyAssessmentVi ? { accuracyAssessmentVi: aiResult.accuracyAssessmentVi } : {}),
       decree93Gaps: aiResult.decree93Gaps,
+      ...(aiResult.scamIndicatorsVi && aiResult.scamIndicatorsVi.length > 0
+        ? { scamIndicatorsVi: aiResult.scamIndicatorsVi }
+        : {}),
       recommendedChecksVi: aiResult.recommendedChecksVi,
     },
+    ...(linkInspectionSummary ? { linkInspection: linkInspectionSummary } : {}),
+    completeness: completenessSummary,
     disclaimerVi: SCREENING_DISCLAIMER_VI,
     checkedAt: new Date(nowMs).toISOString(),
   }

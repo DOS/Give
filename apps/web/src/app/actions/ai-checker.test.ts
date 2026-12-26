@@ -434,4 +434,66 @@ describe("runPublicAiCheckAction server action (DOS/Give#555)", () => {
     expect(mocks.runTrustScreening).not.toHaveBeenCalled()
     expect(errorSpy).toHaveBeenCalled()
   })
+
+  it("supports URL-only external campaign links (Facebook, Threads, X, TikTok, long URLs, scheme-less hosts) without requiring title/story (Give v101D)", async () => {
+    const longFacebookUrl = `https://www.facebook.com/groups/tuthienminhbach/permalink/1234567890123456/?${"fbclid=abc1234567890&".repeat(25)}ref=share`
+    expect(longFacebookUrl.length).toBeGreaterThan(400)
+
+    const cases: Array<{ raw: string; expected: string }> = [
+      { raw: longFacebookUrl, expected: longFacebookUrl },
+      {
+        raw: "https://www.threads.net/@quyanhduong/post/C9xyz123",
+        expected: "https://www.threads.net/@quyanhduong/post/C9xyz123",
+      },
+      {
+        raw: "https://x.com/charity_vn/status/1899999999999999999",
+        expected: "https://x.com/charity_vn/status/1899999999999999999",
+      },
+      { raw: "https://vt.tiktok.com/ZSabc123/", expected: "https://vt.tiktok.com/ZSabc123/" },
+      { raw: "facebook.com/quyanhduong", expected: "https://facebook.com/quyanhduong" },
+    ]
+
+    for (let i = 0; i < cases.length; i += 1) {
+      const item = cases[i]!
+      mocks.headers.mockResolvedValueOnce(new Headers({ "x-vercel-forwarded-for": `203.0.113.${20 + i}` }))
+      const result = await runPublicAiCheckAction(null, makeFormData({ mode: "manual", socialUrl: item.raw }))
+      expect(result.ok).toBe(true)
+      expect(result.status).toBe("completed")
+      expect(mocks.runTrustScreening).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          surface: "public",
+          socialUrl: item.expected,
+          organizerNameSource: "user_input",
+        }),
+        { db: fakeDb }
+      )
+    }
+
+    expect(mocks.dbAs).toHaveBeenCalledWith()
+    expect(mocks.dbService).not.toHaveBeenCalled()
+  })
+
+  it("rejects private IP literals, internal TLDs, non-default ports, embedded credentials, non-http schemes, and oversized socialUrl before rate limiting (Give v101D)", async () => {
+    const badUrls = [
+      "http://127.0.0.1/admin",
+      "http://localhost/internal",
+      "http://metadata.google.internal/computeMetadata/v1/",
+      "https://printer.local/status",
+      "http://db.corp/secret",
+      "https://example.org:8443/donate",
+      "https://user:pass@facebook.com/quy",
+      "javascript:alert(1)",
+      `https://example.org/${"a".repeat(2050)}`,
+    ]
+
+    for (const badUrl of badUrls) {
+      const result = await runPublicAiCheckAction(null, makeFormData({ mode: "manual", socialUrl: badUrl }))
+      expect(result.ok).toBe(false)
+      expect(result.status).toBe("validation_error")
+      expect(result.fieldErrors?.socialUrl).toBeTruthy()
+    }
+
+    expect(mocks.headers).not.toHaveBeenCalled()
+    expect(mocks.runTrustScreening).not.toHaveBeenCalled()
+  })
 })

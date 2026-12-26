@@ -457,11 +457,17 @@ describe("checker-shared helpers (DOS/Give#1034)", () => {
     expect(stkBankPrefix.bankBin).toBe("970416")
     expect(stkBankPrefix.needsBankSelector).toBe(false)
 
-    // Oversized >400-char URL falls back to free text so socialUrl 400-char Zod cap never rejects it
-    const longUrl = `https://facebook.com/posts/${"a".repeat(410)}`
-    const detectedLongUrl = detectSmartCheckerInput(longUrl)
-    expect(detectedLongUrl.kind).toBe("text")
-    expect(detectedLongUrl.needsBankSelector).toBe(false)
+    // Realistic long Facebook URL (450+ chars, within 2048-char cap) is detected as a link
+    const mediumLongUrl = `https://facebook.com/posts/${"a".repeat(410)}`
+    const detectedMediumLongUrl = detectSmartCheckerInput(mediumLongUrl)
+    expect(detectedMediumLongUrl.kind).toBe("url")
+    expect(detectedMediumLongUrl.needsBankSelector).toBe(false)
+
+    // Oversized >2048-char URL falls back to free text so socialUrl MAX_LINK_URL_CHARS Zod cap never rejects it
+    const oversizedUrl = `https://facebook.com/posts/${"a".repeat(2050)}`
+    const detectedOversizedUrl = detectSmartCheckerInput(oversizedUrl)
+    expect(detectedOversizedUrl.kind).toBe("text")
+    expect(detectedOversizedUrl.needsBankSelector).toBe(false)
 
     // Free-text campaign callout — never reveals bank selector
     const freeText = detectSmartCheckerInput("Mọi người ơi chuyển khoản gấp giúp bé mổ tim hôm nay nhé")
