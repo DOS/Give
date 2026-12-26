@@ -26,7 +26,12 @@ import {
   type Db,
 } from "@/lib/campaigns"
 import { dbAs } from "@/lib/supabase"
-import { checkScreeningRateLimit, deriveScreeningRateLimitKey, runTrustScreening } from "@/server/ai-screening"
+import {
+  checkScreeningRateLimit,
+  deriveScreeningRateLimitKey,
+  runTrustScreening,
+  validateUrlSyntaxForSsrf,
+} from "@/server/ai-screening"
 
 function normalizeExternalSocialUrlInput(raw: string): string {
   const trimmed = raw.trim()
@@ -34,7 +39,7 @@ function normalizeExternalSocialUrlInput(raw: string): string {
   if (/[\s\u0000-\u001f\u007f]/.test(trimmed)) return trimmed
   if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return trimmed
   const withHttps = `https://${trimmed}`
-  return classifyLinkTarget(withHttps) ? withHttps : trimmed
+  return classifyLinkTarget(withHttps) && validateUrlSyntaxForSsrf(withHttps).ok ? withHttps : trimmed
 }
 
 const manualInputSchema = z.object({
@@ -58,7 +63,7 @@ const manualInputSchema = z.object({
     .refine((val) => val.length <= MAX_LINK_URL_CHARS, {
       message: `Đường dẫn tối đa ${MAX_LINK_URL_CHARS} ký tự.`,
     })
-    .refine((val) => val === "" || classifyLinkTarget(val) !== null, {
+    .refine((val) => val === "" || (classifyLinkTarget(val) !== null && validateUrlSyntaxForSsrf(val).ok), {
       message:
         "Đường dẫn phải là liên kết công khai hợp lệ bắt đầu bằng https:// hoặc http:// (Facebook, Threads, X, TikTok, YouTube hoặc trang web).",
     })

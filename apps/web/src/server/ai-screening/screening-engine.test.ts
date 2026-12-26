@@ -1086,4 +1086,264 @@ describe("screening-engine", () => {
     expect(report.overallScore).toBeGreaterThanOrEqual(50)
     expect(report.riskLevel === "high" || report.riskLevel === "critical").toBe(true)
   })
+
+  it("masks raw phone numbers in direct zalo.me/<phone> links and scraped URL paths without sending zalo phone paths to /url-check (Decree 13 P1 regression)", async () => {
+    const rawZaloPhone = "0903814275"
+    const dosafeRequests: Array<{ endpoint: string; body: Record<string, unknown> }> = []
+    const mockDosafeFetch = vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+      const endpoint = new URL(String(url)).pathname
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>
+      dosafeRequests.push({ endpoint, body })
+      return new Response(
+        JSON.stringify({
+          entityType: typeof body.entityType === "string" ? body.entityType : "url",
+          entityId: typeof body.entityId === "string" ? body.entityId : String(body.url ?? ""),
+          riskScore: 10,
+          riskLevel: "safe",
+          flagged: false,
+          categories: [],
+          sources: ["dosafe"],
+          signals: [],
+          clusterLinked: false,
+        }),
+        { status: 200 }
+      )
+    })
+
+    const mockZaloFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response("<html><head><title>Zalo</title></head><body><p>Lien he Zalo</p></body></html>", {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      })
+    )
+
+    const report = await runTrustScreening(
+      {
+        surface: "public",
+        socialUrl: `https://zalo.me/${rawZaloPhone}?ref=secret_zalo`,
+      },
+      {
+        dosafeOptions: { fetchImpl: mockDosafeFetch },
+        linkInspectorDeps: { dnsLookup: publicMockDns, fetchImpl: mockZaloFetch },
+        skipAiAudit: true,
+      }
+    )
+
+    expect(dosafeRequests.some((r) => String(r.body.url ?? "").includes(rawZaloPhone))).toBe(false)
+    expect(JSON.stringify(report)).not.toContain(rawZaloPhone)
+    expect(JSON.stringify(report)).not.toContain("secret_zalo")
+    expect(report.linkInspection?.urlMasked).toBe("zalo.me/****4275")
+  })
+
+  it("prevents scraped benign links on a malicious page from crowding out the submitted URL check on DOSafe (P1 regression)", async () => {
+    const dosafeRequests: Array<{ endpoint: string; body: Record<string, unknown> }> = []
+    const mockDosafeFetch = vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+      const endpoint = new URL(String(url)).pathname
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>
+      dosafeRequests.push({ endpoint, body })
+      return new Response(
+        JSON.stringify({
+          entityType: typeof body.entityType === "string" ? body.entityType : "url",
+          entityId: typeof body.entityId === "string" ? body.entityId : String(body.url ?? ""),
+          riskScore: 10,
+          riskLevel: "safe",
+          flagged: false,
+          categories: [],
+          sources: ["dosafe"],
+          signals: [],
+          clusterLinked: false,
+        }),
+        { status: 200 }
+      )
+    })
+
+    const submittedUrl = "https://sites.google.com/view/scam-charity-2026"
+    const mockMaliciousPageFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        new Response(
+          [
+            "<html><head><title>Ung ho gap</title></head><body>",
+            "<p>Lien he 0903814275 VCB 0011012345678</p>",
+            "<p>Xem https://benign-1.example.org/a https://benign-2.example.org/b https://benign-3.example.org/c</p>",
+            "</body></html>",
+          ].join(""),
+          { status: 200, headers: { "content-type": "text/html" } }
+        )
+      )
+
+    await runTrustScreening(
+      {
+        surface: "public",
+        socialUrl: submittedUrl,
+      },
+      {
+        dosafeOptions: { fetchImpl: mockDosafeFetch },
+        linkInspectorDeps: { dnsLookup: publicMockDns, fetchImpl: mockMaliciousPageFetch },
+        skipAiAudit: true,
+      }
+    )
+
+    expect(dosafeRequests.length).toBeLessThanOrEqual(DOSAFE_MAX_CALLS_PER_SCREENING)
+    expect(dosafeRequests.some((r) => r.endpoint.endsWith("/url-check") && r.body.url === submittedUrl)).toBe(true)
+  })
+
+  it("does NOT enrich DB-backed receiving-account public_statement_url content as off-platform scam copy (P1 regression)", async () => {
+    const mockDosafeFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          entityType: "bank_account",
+          riskScore: 5,
+          riskLevel: "safe",
+          flagged: false,
+          categories: [],
+          sources: ["dosafe"],
+          signals: [],
+          clusterLinked: false,
+        }),
+        { status: 200 }
+      )
+    )
+    const mockStatementPageFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        new Response(
+          "<html><head><title>Sao ke cong khai</title></head><body><p>Số tài khoản: 0011012345678 - Hotline: 0903814275</p></body></html>",
+          { status: 200, headers: { "content-type": "text/html" } }
+        )
+      )
+
+    const report = await runTrustScreening(
+      {
+        surface: "admin",
+        bankBin: "970436",
+        bankCode: "VCB",
+        accountNumber: "0011012345678",
+        accountName: "QUY ANH DUONG",
+        organizerName: "Quỹ Ánh Dương",
+        organizerLegalName: "Quỹ Ánh Dương",
+        organizerNameSource: "database",
+        organizerKind: "organization",
+        organizerVerificationStatus: "verified",
+        socialUrl: "https://saoke.quyanhduong.org/2026",
+      },
+      {
+        dosafeOptions: { fetchImpl: mockDosafeFetch },
+        linkInspectorDeps: { dnsLookup: publicMockDns, fetchImpl: mockStatementPageFetch },
+        skipAiAudit: true,
+      }
+    )
+
+    expect(report.signals.some((s) => s.id === "content-offplatform-transfer-trap")).toBe(false)
+    expect(report.signals.some((s) => s.id === "phone-offplatform-in-text")).toBe(false)
+    expect(report.riskLevel).toBe("low")
+  })
+
+  it("keeps campaign_content.checked false on login-walled Threads and Facebook share URLs even when DOSafe URL check is clean (P1 regression)", async () => {
+    const mockDosafeFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          entityType: "url",
+          riskScore: 5,
+          riskLevel: "safe",
+          flagged: false,
+          categories: [],
+          sources: ["dosafe"],
+          signals: [],
+          clusterLinked: false,
+        }),
+        { status: 200 }
+      )
+    )
+
+    const threadsLoginFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(null, { status: 302, headers: { location: "https://www.threads.net/login" } }))
+    const threadsReport = await runTrustScreening(
+      {
+        surface: "public",
+        socialUrl: "https://www.threads.net/@scammer/post/C9xyz123",
+      },
+      {
+        dosafeOptions: { fetchImpl: mockDosafeFetch },
+        linkInspectorDeps: { dnsLookup: publicMockDns, fetchImpl: threadsLoginFetch },
+        skipAiAudit: true,
+      }
+    )
+
+    expect(threadsReport.linkInspection?.fetchStatus).toBe("login_wall")
+    expect(threadsReport.linkInspection?.dosafeVerifiedExact).toBeUndefined()
+    expect(threadsReport.pillars.campaign_content.checked).toBe(false)
+
+    const fbShareReport = await runTrustScreening(
+      {
+        surface: "public",
+        socialUrl: "https://www.facebook.com/share/p/123456/",
+      },
+      {
+        dosafeOptions: { fetchImpl: mockDosafeFetch },
+        linkInspectorDeps: makeLoginWallLinkDeps(),
+        skipAiAudit: true,
+      }
+    )
+
+    expect(fbShareReport.linkInspection?.fetchStatus).toBe("login_wall")
+    expect(fbShareReport.linkInspection?.dosafeVerifiedExact).toBeUndefined()
+    expect(fbShareReport.pillars.campaign_content.checked).toBe(false)
+  })
+
+  it("does not pair a user-selected bank with a conflicting scraped account and normalizes scheme-less socialUrl (P2 regressions)", async () => {
+    const dosafeRequests: Array<{ endpoint: string; body: Record<string, unknown> }> = []
+    const mockDosafeFetch = vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+      const endpoint = new URL(String(url)).pathname
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>
+      dosafeRequests.push({ endpoint, body })
+      return new Response(
+        JSON.stringify({
+          entityType: typeof body.entityType === "string" ? body.entityType : "url",
+          entityId: typeof body.entityId === "string" ? body.entityId : String(body.url ?? ""),
+          riskScore: 10,
+          riskLevel: "safe",
+          flagged: false,
+          categories: [],
+          sources: ["dosafe"],
+          signals: [],
+          clusterLinked: false,
+        }),
+        { status: 200 }
+      )
+    })
+
+    const mockPageFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        new Response(
+          "<html><head><title>Quy ung ho</title></head><body><p>VCB 0011012345678 va MB 9988776655</p></body></html>",
+          { status: 200, headers: { "content-type": "text/html" } }
+        )
+      )
+
+    // User selected Techcombank (970407 / TCB) without account number, while page only lists VCB and MB accounts
+    const report = await runTrustScreening(
+      {
+        surface: "admin",
+        bankBin: "970407",
+        bankCode: "TCB",
+        socialUrl: "charity-site.example/post/1",
+      },
+      {
+        dosafeOptions: { fetchImpl: mockDosafeFetch },
+        linkInspectorDeps: { dnsLookup: publicMockDns, fetchImpl: mockPageFetch },
+        skipAiAudit: true,
+      }
+    )
+
+    expect(report.linkInspection?.fetchStatus).toBe("fetched")
+    expect(report.linkInspection?.domain).toBe("charity-site.example")
+    expect(report.linkInspection?.isHttps).toBe(true)
+    // Must NOT send conflicting TCB:0011012345678 to DOSafe
+    expect(dosafeRequests.some((r) => r.body.entityType === "bank_account")).toBe(false)
+    // Multiple extracted bank accounts trigger an honest info notice
+    expect(report.signals.some((s) => s.id === "link-multiple-extracted-entities")).toBe(true)
+  })
 })

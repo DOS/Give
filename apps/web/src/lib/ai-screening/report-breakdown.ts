@@ -696,8 +696,9 @@ export function maskUrlForDisplay(rawUrl: string | null | undefined): string {
   try {
     const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
     const parsed = new URL(withScheme)
-    const host = parsed.hostname.toLowerCase().replace(/^www\./, "")
-    if (!host) return "—"
+    const rawHost = parsed.hostname.toLowerCase().replace(/^www\./, "")
+    if (!rawHost) return "—"
+    const host = scrubInlinePiiPatterns(rawHost)
 
     let decodedPath = parsed.pathname
     try {

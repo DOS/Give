@@ -473,10 +473,14 @@ describe("runPublicAiCheckAction server action (DOS/Give#555)", () => {
     expect(mocks.dbService).not.toHaveBeenCalled()
   })
 
-  it("rejects private IP literals, embedded credentials, non-http schemes, and oversized socialUrl before rate limiting (Give v101D)", async () => {
+  it("rejects private IP literals, internal TLDs, non-default ports, embedded credentials, non-http schemes, and oversized socialUrl before rate limiting (Give v101D)", async () => {
     const badUrls = [
       "http://127.0.0.1/admin",
       "http://localhost/internal",
+      "http://metadata.google.internal/computeMetadata/v1/",
+      "https://printer.local/status",
+      "http://db.corp/secret",
+      "https://example.org:8443/donate",
       "https://user:pass@facebook.com/quy",
       "javascript:alert(1)",
       `https://example.org/${"a".repeat(2050)}`,
