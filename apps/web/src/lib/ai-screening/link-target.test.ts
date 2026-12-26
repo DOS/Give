@@ -134,6 +134,8 @@ describe("lookalike domains and suspicious TLDs", () => {
       ["givevn.org", "Give.vn"],
       ["give.vn.attacker.com", "Give.vn"],
       ["give.xyz", "Give.vn"],
+      ["www.give.xyz", "Give.vn"],
+      ["donate.give.com.vn", "Give.vn"],
       ["mttq-cuutro.com", "Mặt trận Tổ quốc Việt Nam (MTTQ)"],
       ["mattran-vn.org", "Mặt trận Tổ quốc Việt Nam (MTTQ)"],
       ["chuthapdo-tuthien.net", "Hội Chữ thập đỏ Việt Nam"],

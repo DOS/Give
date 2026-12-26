@@ -1,7 +1,10 @@
 import "server-only"
 
+import { type LookupAddress } from "node:dns"
 import { lookup as nodeDnsLookup } from "node:dns/promises"
-import { isIP } from "node:net"
+import { request as httpRequest } from "node:http"
+import { request as httpsRequest } from "node:https"
+import { isIP, type LookupFunction } from "node:net"
 
 import {
   classifyLinkTarget,
@@ -37,6 +40,7 @@ const MAX_FQDN_CHARS = 253
 const MAX_LABEL_CHARS = 63
 const DNS_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 const PUBLIC_TLD_RE = /^(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/
+const MAX_TAG_ATTR_CHARS = 4096
 const MAX_JSON_LD_BLOCKS = 5
 const MAX_JSON_LD_BLOCK_BYTES = 64 * 1024
 const MAX_EXTRACTED_PHONES = 10
@@ -60,6 +64,7 @@ const RESERVED_INTERNAL_TLDS = new Set([
 const ALLOWED_CONTENT_TYPES = new Set(["text/html", "application/xhtml+xml", "application/json", "text/plain"])
 
 const REDIRECT_STATUS_CODES = new Set([301, 302, 303, 307, 308])
+const NULL_BODY_STATUS_CODES = new Set([204, 205, 304])
 
 const DEFAULT_USER_AGENT = "GiveTrustInspector/1.0 (+https://give.vn/kiem-tra-ai)"
 
@@ -136,6 +141,11 @@ export interface DnsLookupEntry {
   family?: number
 }
 
+export interface ValidatedIpRecord {
+  address: string
+  family: 4 | 6
+}
+
 export type DnsLookupFn = (hostname: string, options: { all: true }) => Promise<readonly DnsLookupEntry[]>
 
 export interface LinkInspectorDeps {
@@ -150,8 +160,17 @@ export type SsrfValidationResult =
   { ok: true; url: URL; hostname: string } | { ok: false; kind: "invalid_url" | "ssrf_blocked"; reason: string }
 
 // ---------------------------------------------------------------------------
-// SSRF Hardening: IP Classification & URL + DNS Validation
+// SSRF Hardening: IP Classification, URL + DNS Validation & Pinned Transport
 // ---------------------------------------------------------------------------
+
+/**
+ * Length-preserving ASCII-only lowercasing so UTF-16 indices in the lowercased
+ * string ALWAYS match the original string (unlike Unicode `.toLowerCase()`
+ * where characters like `"İ"` expand from 1 to 2 code units).
+ */
+function asciiLowerCase(input: string): string {
+  return input.replace(/[A-Z]+/g, (chunk) => chunk.toLowerCase())
+}
 
 function hasControlChars(raw: string): boolean {
   for (let i = 0; i < raw.length; i += 1) {
@@ -217,7 +236,6 @@ export function isPublicIpv4(ip: string): boolean {
 }
 
 function expandIpv6ToHextets(rawIp: string): number[] | null {
-  // Reject zone identifiers (e.g. fe80::1%en0) or brackets.
   if (rawIp.includes("%") || rawIp.includes("[") || rawIp.includes("]")) return null
   const ip = rawIp.toLowerCase()
   const doubleColonParts = ip.split("::")
@@ -301,6 +319,7 @@ export function isPublicIpAddress(rawIp: string): boolean {
  * - Default port only (omitted, `80` for `http:`, `443` for `https:`)
  * - Rejects IP literals (IPv4, IPv6, hex/octal/decimal integer hosts)
  * - Rejects single-label hosts and internal/reserved TLDs (`.localhost`, `.local`, `.internal`, `.arpa`, etc.)
+ * - Normalizes any trailing DNS root dot out of `url.hostname` so DNS, Host, and TLS SNI match identically.
  */
 export function validateUrlSyntaxForSsrf(rawUrl: string): SsrfValidationResult {
   if (typeof rawUrl !== "string") {
@@ -379,6 +398,12 @@ export function validateUrlSyntaxForSsrf(rawUrl: string): SsrfValidationResult {
     return { ok: false, kind: "ssrf_blocked", reason: "internal_hostname" }
   }
 
+  // Normalize trailing dot out of the URL itself so DNS lookup, Host header,
+  // and TLS SNI always operate on the exact same hostname.
+  if (parsed.hostname !== hostname) {
+    parsed.hostname = hostname
+  }
+
   return { ok: true, url: parsed, hostname }
 }
 
@@ -386,7 +411,10 @@ async function resolveAndValidatePublicHost(
   hostname: string,
   dnsLookup: DnsLookupFn,
   timeoutMs: number
-): Promise<{ ok: true } | { ok: false; kind: "ssrf_blocked" | "timeout" | "fetch_error"; reason: string }> {
+): Promise<
+  | { ok: true; addresses: ValidatedIpRecord[] }
+  | { ok: false; kind: "ssrf_blocked" | "timeout" | "fetch_error"; reason: string }
+> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const lookupPromise = dnsLookup(hostname, { all: true })
@@ -400,12 +428,19 @@ async function resolveAndValidatePublicHost(
     if (!Array.isArray(records) || records.length === 0) {
       return { ok: false, kind: "fetch_error", reason: "dns_empty" }
     }
+    const validated: ValidatedIpRecord[] = []
     for (const record of records) {
-      if (!record || typeof record.address !== "string" || !isPublicIpAddress(record.address)) {
+      if (!record || typeof record.address !== "string") {
         return { ok: false, kind: "ssrf_blocked", reason: "non_public_ip_resolved" }
       }
+      const trimmedIp = record.address.trim()
+      if (!isPublicIpAddress(trimmedIp)) {
+        return { ok: false, kind: "ssrf_blocked", reason: "non_public_ip_resolved" }
+      }
+      const family: 4 | 6 = trimmedIp.includes(":") ? 6 : 4
+      validated.push({ address: trimmedIp, family })
     }
-    return { ok: true }
+    return { ok: true, addresses: validated }
   } catch (error) {
     if (isTimeoutOrAbortError(error)) {
       return { ok: false, kind: "timeout", reason: "dns_timeout" }
@@ -416,10 +451,206 @@ async function resolveAndValidatePublicHost(
   }
 }
 
+/**
+ * Builds a Node `net.LookupFunction` pinned strictly to the pre-validated
+ * public IP addresses returned by `resolveAndValidatePublicHost()`.
+ *
+ * Prevents DNS-rebinding / TOCTOU SSRF bypasses: the TCP socket connects ONLY
+ * to already-validated public IPs (re-checked at connect time) and NEVER issues
+ * a second unvalidated DNS lookup while preserving the original `Host` header
+ * and TLS `servername` (SNI).
+ */
+export function createPinnedDnsLookup(
+  expectedHostname: string,
+  validatedAddresses: readonly ValidatedIpRecord[]
+): LookupFunction {
+  const normalizedExpected = expectedHostname.trim().toLowerCase().replace(/\.$/, "")
+
+  const safeEntries: LookupAddress[] = []
+  for (const entry of validatedAddresses) {
+    const ip = entry.address.trim()
+    if (isPublicIpAddress(ip)) {
+      safeEntries.push({ address: ip, family: ip.includes(":") ? 6 : 4 })
+    }
+  }
+
+  return ((hostname: string, options: unknown, callback: unknown) => {
+    const cb = (typeof options === "function" ? options : callback) as (
+      err: NodeJS.ErrnoException | null,
+      address: string | LookupAddress[],
+      family?: number
+    ) => void
+    const opts = typeof options === "object" && options !== null ? (options as { all?: boolean; family?: number }) : {}
+
+    const requested = hostname.trim().toLowerCase().replace(/\.$/, "")
+    if (requested !== normalizedExpected) {
+      const err = new Error(`SSRF_BLOCKED: unexpected lookup host`) as NodeJS.ErrnoException
+      err.code = "ERR_SSRF_BLOCKED"
+      cb(err, "")
+      return
+    }
+
+    if (safeEntries.length === 0) {
+      const err = new Error("SSRF_BLOCKED: no validated public IP available") as NodeJS.ErrnoException
+      err.code = "ERR_SSRF_BLOCKED"
+      cb(err, "")
+      return
+    }
+
+    const filtered =
+      opts.family === 4 || opts.family === 6 ? safeEntries.filter((entry) => entry.family === opts.family) : safeEntries
+
+    if (filtered.length === 0) {
+      const err = new Error("SSRF_BLOCKED: no matching validated address family") as NodeJS.ErrnoException
+      err.code = "ERR_SSRF_BLOCKED"
+      cb(err, "")
+      return
+    }
+
+    if (opts.all) {
+      cb(
+        null,
+        filtered.map((entry) => ({ address: entry.address, family: entry.family }))
+      )
+      return
+    }
+
+    const chosen = filtered[0]
+    cb(null, chosen.address, chosen.family)
+  }) as LookupFunction
+}
+
+/**
+ * Default runtime HTTP/HTTPS fetcher that pins the TCP connection to the
+ * pre-validated public IP addresses (zero second DNS resolution, zero socket
+ * reuse across requests, `Host` and TLS SNI `servername` preserved,
+ * `Accept-Encoding: identity` to block gzip-bomb amplification, zero cookies).
+ */
+function pinnedNodeFetch(
+  url: URL,
+  validatedHostname: string,
+  validatedAddresses: readonly ValidatedIpRecord[],
+  acceptHeader: string,
+  signal: AbortSignal
+): Promise<Response> {
+  return new Promise<Response>((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason ?? new DOMException("The operation timed out.", "TimeoutError"))
+      return
+    }
+
+    const isHttps = url.protocol === "https:"
+    const lookup = createPinnedDnsLookup(validatedHostname, validatedAddresses)
+    const requestFn = isHttps ? httpsRequest : httpRequest
+    const path = `${url.pathname || "/"}${url.search}`
+
+    const req = requestFn({
+      protocol: url.protocol,
+      hostname: validatedHostname,
+      port: isHttps ? 443 : 80,
+      path,
+      method: "GET",
+      agent: false,
+      lookup,
+      ...(isHttps ? { servername: validatedHostname } : {}),
+      signal,
+      headers: {
+        Host: validatedHostname,
+        Accept: acceptHeader,
+        "Accept-Encoding": "identity",
+        "User-Agent": DEFAULT_USER_AGENT,
+      },
+    })
+
+    let settled = false
+
+    req.once("error", (error) => {
+      if (!settled) {
+        settled = true
+        reject(error)
+      }
+    })
+
+    req.once("response", (res) => {
+      if (settled) {
+        res.destroy()
+        return
+      }
+      settled = true
+
+      const status = res.statusCode ?? 502
+      const headers = new Headers()
+      for (const [key, value] of Object.entries(res.headers)) {
+        if (value === undefined) continue
+        if (Array.isArray(value)) {
+          for (const item of value) headers.append(key, item)
+        } else {
+          headers.set(key, value)
+        }
+      }
+
+      if (NULL_BODY_STATUS_CODES.has(status) || REDIRECT_STATUS_CODES.has(status)) {
+        res.destroy()
+        resolve(new Response(null, { status, headers }))
+        return
+      }
+
+      res.pause()
+      const stream = new ReadableStream<Uint8Array>(
+        {
+          start(controller) {
+            res.on("data", (chunk: Buffer | Uint8Array) => {
+              const bytes = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk)
+              try {
+                controller.enqueue(bytes)
+                res.pause()
+              } catch {
+                res.destroy()
+              }
+            })
+            res.once("end", () => {
+              try {
+                controller.close()
+              } catch {
+                // Already closed or cancelled.
+              }
+            })
+            res.once("error", (err) => {
+              try {
+                controller.error(err)
+              } catch {
+                // Already errored or cancelled.
+              }
+            })
+          },
+          pull() {
+            res.resume()
+          },
+          cancel() {
+            res.destroy()
+            req.destroy()
+          },
+        },
+        { highWaterMark: 0 }
+      )
+
+      resolve(new Response(stream, { status, headers }))
+    })
+
+    req.end()
+  })
+}
+
 function isTimeoutOrAbortError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false
   const name = (error as { name?: unknown }).name
-  return name === "TimeoutError" || name === "AbortError"
+  const code = (error as { code?: unknown }).code
+  return name === "TimeoutError" || name === "AbortError" || code === "ABORT_ERR"
+}
+
+function isSsrfBlockedError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false
+  return (error as { code?: unknown }).code === "ERR_SSRF_BLOCKED"
 }
 
 // ---------------------------------------------------------------------------
@@ -445,8 +676,14 @@ async function cancelResponseBodySafely(response: Response): Promise<void> {
 async function readBoundedResponseText(
   response: Response,
   maxBytes: number,
-  signal: AbortSignal
+  deadlineMs: number
 ): Promise<{ ok: true; text: string } | { ok: false; kind: "body_too_large" | "timeout" | "fetch_error" }> {
+  const remainingMs = deadlineMs - Date.now()
+  if (remainingMs <= 0) {
+    await cancelResponseBodySafely(response)
+    return { ok: false, kind: "timeout" }
+  }
+
   const contentLengthRaw = response.headers.get("content-length")
   if (contentLengthRaw !== null) {
     const declared = Number(contentLengthRaw.trim())
@@ -460,6 +697,7 @@ async function readBoundedResponseText(
     return { ok: true, text: "" }
   }
 
+  const signal = AbortSignal.timeout(remainingMs)
   const reader = response.body.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
@@ -525,7 +763,7 @@ async function readBoundedResponseText(
 }
 
 // ---------------------------------------------------------------------------
-// Linear-Time HTML / OpenGraph / JSON-LD / Visible Text Extraction
+// Strictly Linear-Time O(n) HTML / OpenGraph / JSON-LD / Visible Text Parser
 // ---------------------------------------------------------------------------
 
 const NAMED_HTML_ENTITIES: Readonly<Record<string, string>> = {
@@ -544,6 +782,27 @@ const NAMED_HTML_ENTITIES: Readonly<Record<string, string>> = {
   rdquo: "”",
   copy: "©",
 }
+
+const LINE_BREAK_TAG_NAMES = new Set([
+  "br",
+  "hr",
+  "/p",
+  "/div",
+  "/li",
+  "/h1",
+  "/h2",
+  "/h3",
+  "/h4",
+  "/h5",
+  "/h6",
+  "/tr",
+  "/section",
+  "/article",
+  "/blockquote",
+  "/header",
+  "/footer",
+  "/aside",
+])
 
 function decodeHtmlEntities(input: string): string {
   return input.replace(/&(?:#x([0-9a-fA-F]{1,6})|#([0-9]{1,7})|([a-zA-Z]{2,12}));/g, (full, hex, dec, named) => {
@@ -586,51 +845,50 @@ function capText(text: string, maxChars: number): string {
   return clean.slice(0, maxChars).trimEnd()
 }
 
-/** Removes HTML comments `<!-- ... -->` in linear O(n) time. */
+/** Removes HTML comments `<!-- ... -->` in strictly linear O(n) time. */
 function stripHtmlComments(html: string): string {
-  let result = ""
+  const parts: string[] = []
   let cursor = 0
   while (cursor < html.length) {
     const start = html.indexOf("<!--", cursor)
     if (start === -1) {
-      result += html.slice(cursor)
+      parts.push(html.slice(cursor))
       break
     }
-    result += html.slice(cursor, start)
+    if (start > cursor) parts.push(html.slice(cursor, start))
     const end = html.indexOf("-->", start + 4)
     if (end === -1) break
     cursor = end + 3
   }
-  return result
+  return parts.join("")
 }
 
 /**
  * Strips full `<tag ...>...</tag>` blocks for non-visible elements
  * (`script`, `style`, `svg`, `noscript`, `template`, `iframe`) in strictly
- * linear O(n) time without backtracking regexes.
+ * linear O(n) time using length-preserving ASCII lowercasing.
  */
 function stripHtmlElementBlocks(html: string, tagNames: readonly string[]): string {
   let current = html
   for (const tag of tagNames) {
-    const lower = current.toLowerCase()
+    const lower = asciiLowerCase(current)
     const openNeedle = `<${tag}`
     const closeNeedle = `</${tag}`
-    let out = ""
+    const out: string[] = []
     let cursor = 0
     while (cursor < current.length) {
       const openIdx = lower.indexOf(openNeedle, cursor)
       if (openIdx === -1) {
-        out += current.slice(cursor)
+        out.push(current.slice(cursor))
         break
       }
       const nextChar = lower[openIdx + openNeedle.length]
-      // Ensure tag boundary (space, >, /, tab, newline).
       if (nextChar && !/[\s/>]/.test(nextChar)) {
-        out += current.slice(cursor, openIdx + openNeedle.length)
+        out.push(current.slice(cursor, openIdx + openNeedle.length))
         cursor = openIdx + openNeedle.length
         continue
       }
-      out += current.slice(cursor, openIdx)
+      if (openIdx > cursor) out.push(current.slice(cursor, openIdx))
       const openCloseGt = lower.indexOf(">", openIdx + openNeedle.length)
       if (openCloseGt === -1) break
       if (lower[openCloseGt - 1] === "/") {
@@ -643,26 +901,86 @@ function stripHtmlElementBlocks(html: string, tagNames: readonly string[]): stri
       if (closeEndGt === -1) break
       cursor = closeEndGt + 1
     }
-    current = out
+    current = out.join("")
   }
   return current
 }
 
+function isAttrNameChar(code: number): boolean {
+  return (
+    (code >= 0x41 && code <= 0x5a) || // A-Z
+    (code >= 0x61 && code <= 0x7a) || // a-z
+    (code >= 0x30 && code <= 0x39) || // 0-9
+    code === 0x5f || // _
+    code === 0x2d || // -
+    code === 0x2e || // .
+    code === 0x3a // :
+  )
+}
+
+/**
+ * Strictly linear-time O(n) HTML tag attribute parser capped at `MAX_TAG_ATTR_CHARS`
+ * so crafted `<meta aaaa...>` payloads cannot cause quadratic regex backtracking.
+ */
 function parseTagAttributes(tagInner: string): Map<string, string> {
   const attrs = new Map<string, string>()
-  const attrRe = /([a-zA-Z_:][a-zA-Z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g
-  for (const match of tagInner.matchAll(attrRe)) {
-    const key = match[1].toLowerCase()
-    const value = match[2] ?? match[3] ?? match[4] ?? ""
+  const bounded = tagInner.length > MAX_TAG_ATTR_CHARS ? tagInner.slice(0, MAX_TAG_ATTR_CHARS) : tagInner
+  const len = bounded.length
+  let i = 0
+
+  while (i < len) {
+    // Skip whitespace and stray slashes.
+    while (i < len && (bounded.charCodeAt(i) <= 0x20 || bounded.charCodeAt(i) === 0x2f)) {
+      i += 1
+    }
+    if (i >= len) break
+
+    const nameStart = i
+    while (i < len && isAttrNameChar(bounded.charCodeAt(i))) {
+      i += 1
+    }
+    if (i === nameStart) {
+      i += 1
+      continue
+    }
+    const key = asciiLowerCase(bounded.slice(nameStart, i))
+
+    while (i < len && bounded.charCodeAt(i) <= 0x20) i += 1
+    if (i >= len || bounded.charCodeAt(i) !== 0x3d /* '=' */) {
+      continue
+    }
+    i += 1 // consume '='
+    while (i < len && bounded.charCodeAt(i) <= 0x20) i += 1
+    if (i >= len) break
+
+    let rawValue = ""
+    const quote = bounded.charCodeAt(i)
+    if (quote === 0x22 /* '"' */ || quote === 0x27 /* "'" */) {
+      const valStart = i + 1
+      const closeQuote = bounded.indexOf(bounded[i], valStart)
+      if (closeQuote === -1) {
+        rawValue = bounded.slice(valStart)
+        i = len
+      } else {
+        rawValue = bounded.slice(valStart, closeQuote)
+        i = closeQuote + 1
+      }
+    } else {
+      const valStart = i
+      while (i < len && bounded.charCodeAt(i) > 0x20) i += 1
+      rawValue = bounded.slice(valStart, i)
+    }
+
     if (!attrs.has(key)) {
-      attrs.set(key, decodeHtmlEntities(value).trim())
+      attrs.set(key, decodeHtmlEntities(rawValue).trim())
     }
   }
+
   return attrs
 }
 
 function extractTitleTag(html: string): string | null {
-  const lower = html.toLowerCase()
+  const lower = asciiLowerCase(html)
   let cursor = 0
   while (cursor < html.length) {
     const openIdx = lower.indexOf("<title", cursor)
@@ -699,7 +1017,7 @@ function extractMetaTags(html: string): ExtractedMetaTags {
     metaDescription: null,
     metaAuthor: null,
   }
-  const lower = html.toLowerCase()
+  const lower = asciiLowerCase(html)
   let cursor = 0
   let seen = 0
   while (cursor < html.length && seen < 200) {
@@ -791,7 +1109,7 @@ function extractJsonLdSummary(html: string): ExtractedJsonLdSummary {
     authorName: null,
     publisherName: null,
   }
-  const lower = html.toLowerCase()
+  const lower = asciiLowerCase(html)
   let cursor = 0
   let blocks = 0
 
@@ -821,6 +1139,30 @@ function extractJsonLdSummary(html: string): ExtractedJsonLdSummary {
   return out
 }
 
+function extractTagNameToken(lowerHtml: string, start: number, end: number): string {
+  let i = start
+  while (i < end && lowerHtml.charCodeAt(i) <= 0x20) i += 1
+  const tokenStart = i
+  while (i < end && i - tokenStart < 16) {
+    const code = lowerHtml.charCodeAt(i)
+    if (code <= 0x20 || code === 0x2f /* '/' */) {
+      // Allow leading '/' for closing tags like `</p>`, stop on trailing `/`.
+      if (code === 0x2f && i === tokenStart) {
+        i += 1
+        continue
+      }
+      break
+    }
+    i += 1
+  }
+  return lowerHtml.slice(tokenStart, i)
+}
+
+/**
+ * Single-pass linear O(n) HTML tag stripper that removes comments, non-visible
+ * blocks, and tags while preserving paragraph/line breaks — completely immune
+ * to quadratic ReDoS on pathological unclosed `<` or `<br ` payloads.
+ */
 function stripTagsToVisibleText(htmlFragment: string): string {
   const withoutComments = stripHtmlComments(htmlFragment)
   const withoutNonVisible = stripHtmlElementBlocks(withoutComments, [
@@ -831,12 +1173,30 @@ function stripTagsToVisibleText(htmlFragment: string): string {
     "template",
     "iframe",
   ])
-  // Preserve line breaks across common block separators before removing tags.
-  const withBreaks = withoutNonVisible
-    .replace(/<(?:br|hr)\b[^>]*\/?>/gi, "\n")
-    .replace(/<\/(?:p|div|li|h[1-6]|tr|section|article|blockquote|header|footer|aside)>/gi, "\n")
-    .replace(/<[^>]+>/g, " ")
-  return normalizeExtractedWhitespace(decodeHtmlEntities(withBreaks))
+  const lower = asciiLowerCase(withoutNonVisible)
+  const out: string[] = []
+  let cursor = 0
+
+  while (cursor < withoutNonVisible.length) {
+    const lt = withoutNonVisible.indexOf("<", cursor)
+    if (lt === -1) {
+      out.push(withoutNonVisible.slice(cursor))
+      break
+    }
+    if (lt > cursor) {
+      out.push(withoutNonVisible.slice(cursor, lt))
+    }
+    const gt = withoutNonVisible.indexOf(">", lt + 1)
+    if (gt === -1) {
+      // No closing `>` remains anywhere in the input; stop immediately in O(n).
+      break
+    }
+    const tagToken = extractTagNameToken(lower, lt + 1, gt)
+    out.push(LINE_BREAK_TAG_NAMES.has(tagToken) ? "\n" : " ")
+    cursor = gt + 1
+  }
+
+  return normalizeExtractedWhitespace(decodeHtmlEntities(out.join("")))
 }
 
 function extractAnchorHttpsUrls(html: string, excludeHost: string): string[] {
@@ -880,8 +1240,7 @@ function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtml
   const siteName = meta.ogSiteName || jsonLd.publisherName || null
   const authorName = meta.metaAuthor || jsonLd.authorName || null
 
-  // Extract visible text from <body> if present, else whole document.
-  const lower = html.toLowerCase()
+  const lower = asciiLowerCase(html)
   const bodyStart = lower.indexOf("<body")
   let bodyFragment = html
   if (bodyStart !== -1) {
@@ -984,6 +1343,12 @@ function buildOfficialOembedUrl(platform: LinkPlatform, targetUrl: URL): string 
   return null
 }
 
+function sanitizeSafeHttpUrl(raw: unknown): string | null {
+  if (typeof raw !== "string") return null
+  const check = validateUrlSyntaxForSsrf(raw)
+  return check.ok ? check.url.toString() : null
+}
+
 interface ParsedOembedPayload {
   title: string | null
   siteName: string | null
@@ -1008,7 +1373,7 @@ function parseOembedJson(rawJson: string, platform: LinkPlatform): ParsedOembedP
       ? obj.provider_name.trim()
       : formatLinkPlatformLabelVi(platform)
   const authorName = typeof obj.author_name === "string" && obj.author_name.trim() ? obj.author_name.trim() : null
-  const authorUrl = typeof obj.author_url === "string" && obj.author_url.trim() ? obj.author_url.trim() : null
+  const authorUrl = sanitizeSafeHttpUrl(obj.author_url)
   const htmlBody = typeof obj.html === "string" && obj.html.trim() ? stripTagsToVisibleText(obj.html) : null
 
   const textParts: string[] = []
@@ -1032,43 +1397,49 @@ function parseOembedJson(rawJson: string, platform: LinkPlatform): ParsedOembedP
 // Deterministic Entity Extraction (47 VN Banks + Phones + External URLs)
 // ---------------------------------------------------------------------------
 
+/**
+ * Unambiguous aliases for all 47 Vietnamese NAPAS banks. Generic Vietnamese
+ * nouns/place names (e.g. "tiền phong", "an bình", "phương đông", "bản việt",
+ * "ngoại thương", "công thương", "hàng hải", "MB", "DOB") require an explicit
+ * "ngan hang" prefix so normal Vietnamese prose never triggers false positives.
+ */
 const EXTRA_BANK_ALIASES_BY_BIN: Readonly<Record<string, readonly string[]>> = {
-  "970436": ["vcb", "vietcombank", "ngoai thuong"],
-  "970415": ["icb", "ctg", "vietinbank", "vietin", "cong thuong"],
-  "970418": ["bidv", "dau tu va phat trien"],
-  "970405": ["vba", "agribank", "agri"],
-  "970407": ["tcb", "techcombank", "techcom"],
-  "970422": ["mbbank", "mb bank", "mb", "ngan hang quan doi"],
-  "970416": ["acb", "a chau"],
+  "970436": ["vcb", "vietcombank", "ngan hang ngoai thuong"],
+  "970415": ["icb", "ctg", "vietinbank", "ngan hang cong thuong"],
+  "970418": ["bidv"],
+  "970405": ["vba", "agribank"],
+  "970407": ["tcb", "techcombank"],
+  "970422": ["mbbank", "mb bank", "ngan hang quan doi"],
+  "970416": ["acb", "ngan hang a chau"],
   "970432": ["vpb", "vpbank", "vp bank"],
-  "970423": ["tpb", "tpbank", "tp bank", "tien phong"],
-  "970403": ["stb", "sacombank", "sacom"],
+  "970423": ["tpb", "tpbank", "tp bank", "ngan hang tien phong"],
+  "970403": ["stb", "sacombank"],
   "970437": ["hdb", "hdbank", "hd bank"],
   "970441": ["vib"],
   "970443": ["shb"],
   "970431": ["eib", "eximbank"],
-  "970426": ["msb", "maritime bank", "hang hai"],
-  "970448": ["ocb", "phuong dong"],
+  "970426": ["msb", "maritime bank", "ngan hang hang hai"],
+  "970448": ["ocb", "ngan hang phuong dong"],
   "970440": ["seab", "seabank", "sea bank"],
-  "970449": ["lpb", "lpbank", "lienvietpostbank", "lien viet"],
-  "970454": ["vccb", "bvbank", "ban viet", "timo"],
+  "970449": ["lpb", "lpbank", "lienvietpostbank"],
+  "970454": ["vccb", "bvbank", "ngan hang ban viet", "timo"],
   "970429": ["scb"],
   "970400": ["sgicb", "saigonbank"],
   "970409": ["bab", "bacabank", "bac a bank"],
   "970412": ["pvcb", "pvcombank"],
   "970414": ["mbv"],
   "970419": ["ncb"],
-  "970425": ["abb", "abbank", "an binh"],
+  "970425": ["abb", "abbank", "ngan hang an binh"],
   "970427": ["vab", "vietabank", "viet a bank"],
   "970428": ["nab", "namabank", "nam a bank"],
   "970430": ["pgb", "pgbank", "pg bank"],
   "970433": ["vietbank", "viet bank"],
   "970438": ["bvb", "baovietbank", "bao viet bank"],
   "970446": ["coopbank", "co-opbank"],
-  "970452": ["klb", "kienlongbank", "kien long"],
+  "970452": ["klb", "kienlongbank", "ngan hang kien long"],
   "970444": ["cbb", "cbbank", "cb bank"],
   "970408": ["gpb", "gpbank"],
-  "970406": ["dob", "vikki", "dongabank", "dong a bank"],
+  "970406": ["vikki", "dongabank", "dong a bank"],
   "970421": ["vrb"],
   "970434": ["ivb", "indovinabank"],
   "970424": ["shbvn", "shinhanbank", "shinhan"],
@@ -1081,6 +1452,9 @@ const EXTRA_BANK_ALIASES_BY_BIN: Readonly<Record<string, readonly string[]>> = {
   "970458": ["uob"],
   "668888": ["kbank"],
 }
+
+/** Codes that are too ambiguous as standalone words in Vietnamese prose (`MB` = megabytes, `DOB` = date of birth). */
+const AMBIGUOUS_STANDALONE_BANK_CODES = new Set(["mb", "dob"])
 
 function foldVietnameseAscii(input: string): string {
   return input
@@ -1104,29 +1478,42 @@ interface CompiledBankMatcher {
 const COMPILED_BANK_MATCHERS: readonly CompiledBankMatcher[] = BANKS.map((bank) => {
   const code = VN_BANK_BIN_TO_DOSAFE_CODE[bank.bin] ?? bank.shortName.toUpperCase()
   const extra = EXTRA_BANK_ALIASES_BY_BIN[bank.bin] ?? []
+  const foldedCode = foldVietnameseAscii(code)
   const aliasSet = new Set<string>([
     foldVietnameseAscii(bank.shortName),
-    foldVietnameseAscii(code),
+    ...(AMBIGUOUS_STANDALONE_BANK_CODES.has(foldedCode) ? [] : [foldedCode]),
     ...extra.map((item) => foldVietnameseAscii(item)),
   ])
-  // Sort longest-first for deterministic matching; require >= 2 chars.
   const sortedAliases = [...aliasSet].filter((a) => a.length >= 2).sort((a, b) => b.length - a.length)
   const pattern = sortedAliases.map((alias) => escapeRegexLiteral(alias).replace(/\s+/g, "\\s+")).join("|")
   return {
     bankBin: bank.bin,
     bankCode: code,
     bankShortName: bank.shortName,
-    regex: new RegExp(`(?<![a-z0-9])(?:${pattern})(?![a-z0-9])`, "i"),
+    regex: new RegExp(`(?<![a-z0-9])(?:${pattern})(?![a-z0-9])`, "gi"),
   }
 })
 
 const STK_KEYWORD_RE =
   /(?<![a-z0-9])(?:stk|so\s*tai\s*khoan|tai\s*khoan|account\s*(?:no|number)?|chuyen\s*khoan|ck|tk)(?![a-z0-9])/i
-const CANDIDATE_ACCOUNT_RUN_RE = /(?<![0-9A-Za-z])([0-9](?:[0-9 .-]{4,22}[0-9]))(?![0-9A-Za-z])/g
+
+/**
+ * Matches bank account digit runs: either contiguous digits (`0123456789012`),
+ * space-grouped digits (`0123 4567 8901`), or tight hyphen/dot-grouped digits
+ * without surrounding spaces (`0123-4567-8901`). Explicitly does NOT cross
+ * spaced hyphens (`0123456789 - 0912345678`) or newlines so adjacent account
+ * and phone numbers never merge.
+ */
+const CANDIDATE_ACCOUNT_RUN_RE = /(?<![0-9A-Za-z])([0-9]+(?:(?: |\.|-)[0-9]+){0,4})(?![0-9A-Za-z])/g
+
+const THOUSAND_GROUPED_AMOUNT_RE = /^\d{1,3}(?:[.,]\d{3})+$/
+const CURRENCY_OR_UNIT_SUFFIX_RE =
+  /^\s*(?:vnd|d(?![a-z])|dong|trieu|ty|nghin|ngan|k(?![a-z])|mb|gb|kb|suat|nguoi|em)\b/i
 
 function findBankHintsInText(foldedText: string): ExtractedBankHint[] {
   const hints: ExtractedBankHint[] = []
   for (const matcher of COMPILED_BANK_MATCHERS) {
+    matcher.regex.lastIndex = 0
     if (matcher.regex.test(foldedText)) {
       hints.push({
         bankBin: matcher.bankBin,
@@ -1138,35 +1525,70 @@ function findBankHintsInText(foldedText: string): ExtractedBankHint[] {
   return hints
 }
 
-function findNearestBankHint(foldedWindow: string): ExtractedBankHint | null {
-  let best: { hint: ExtractedBankHint; distance: number } | null = null
-  const center = Math.floor(foldedWindow.length / 2)
+/**
+ * Finds the bank name most accurately associated with an account span
+ * `[accountStart, accountEnd)` inside `foldedWindow`.
+ *
+ * Checks EVERY occurrence of EVERY bank matcher in the window and ranks:
+ * 1. Preceding bank name on the SAME line (smallest gap to `accountStart`)
+ * 2. Following bank name on the SAME line (smallest gap from `accountEnd`)
+ * 3. Preceding bank name on an earlier line
+ * 4. Following bank name on a later line
+ */
+function findNearestBankHintForSpan(
+  foldedWindow: string,
+  accountStart: number,
+  accountEnd: number
+): ExtractedBankHint | null {
+  let best: { hint: ExtractedBankHint; tier: number; gap: number } | null = null
+
   for (const matcher of COMPILED_BANK_MATCHERS) {
-    const match = matcher.regex.exec(foldedWindow)
-    if (!match) continue
-    const dist = Math.abs(match.index - center)
-    if (!best || dist < best.distance) {
-      best = {
-        hint: {
-          bankBin: matcher.bankBin,
-          bankCode: matcher.bankCode,
-          bankShortName: matcher.bankShortName,
-        },
-        distance: dist,
+    matcher.regex.lastIndex = 0
+    for (const match of foldedWindow.matchAll(matcher.regex)) {
+      const mStart = match.index ?? 0
+      const mEnd = mStart + match[0].length
+      const precedes = mEnd <= accountStart
+      const gap = precedes ? accountStart - mEnd : Math.max(0, mStart - accountEnd)
+      const between = precedes ? foldedWindow.slice(mEnd, accountStart) : foldedWindow.slice(accountEnd, mStart)
+      const sameLine = !between.includes("\n")
+
+      let tier: number
+      if (precedes && sameLine) tier = 0
+      else if (!precedes && sameLine) tier = 1
+      else if (precedes) tier = 2
+      else tier = 3
+
+      if (!best || tier < best.tier || (tier === best.tier && gap < best.gap)) {
+        best = {
+          hint: {
+            bankBin: matcher.bankBin,
+            bankCode: matcher.bankCode,
+            bankShortName: matcher.bankShortName,
+          },
+          tier,
+          gap,
+        }
       }
     }
   }
+
   return best ? best.hint : null
 }
 
 function looksLikeDateOrYearRun(rawMatch: string): boolean {
-  // Reject dotted/hyphenated dates like `01.03.2026` or `2026-12-26` or `12/05/2026`.
   return /^\d{1,4}[.-]\d{1,2}[.-]\d{2,4}$/.test(rawMatch.trim())
+}
+
+function looksLikeVndOrQuantity(rawMatch: string, trailingText: string): boolean {
+  if (THOUSAND_GROUPED_AMOUNT_RE.test(rawMatch.trim())) return true
+  if (CURRENCY_OR_UNIT_SUFFIX_RE.test(trailingText)) return true
+  return false
 }
 
 /**
  * Extracts deterministic phone numbers, bank account candidates (+ 47 VN bank
- * BIN/code hints), and external URLs from inspected text and anchor links.
+ * BIN/code hints), and SSRF-validated external HTTPS URLs from inspected text
+ * and anchor links.
  */
 export function extractEntitiesFromInspectedText(
   text: string,
@@ -1190,26 +1612,33 @@ export function extractEntitiesFromInspectedText(
   for (const match of foldedText.matchAll(CANDIDATE_ACCOUNT_RUN_RE)) {
     const rawRun = match[1]
     if (!rawRun || looksLikeDateOrYearRun(rawRun)) continue
-    const digits = rawRun.replace(/\D/g, "")
-    if (digits.length < 6 || digits.length > 20) continue
 
     const idx = match.index ?? 0
+    const afterText = foldedText.slice(idx + rawRun.length, Math.min(foldedText.length, idx + rawRun.length + 16))
+    if (looksLikeVndOrQuantity(rawRun, afterText)) continue
+
+    const digits = rawRun.replace(/\D/g, "")
+    if (digits.length < 6 || digits.length > 19) continue
+
     const windowStart = Math.max(0, idx - 64)
     const windowEnd = Math.min(foldedText.length, idx + rawRun.length + 64)
     const contextWindow = foldedText.slice(windowStart, windowEnd)
+    const accountStartInWindow = idx - windowStart
+    const accountEndInWindow = accountStartInWindow + rawRun.length
 
     const hasStkCue = STK_KEYWORD_RE.test(contextWindow)
-    const nearbyBank = findNearestBankHint(contextWindow)
+    const nearbyBank = findNearestBankHintForSpan(contextWindow, accountStartInWindow, accountEndInWindow)
 
-    // Require either an explicit STK/account cue or a nearby bank name to prevent
-    // noise on unrelated numeric IDs, timestamps, or standalone phone numbers.
     if (!hasStkCue && !nearbyBank) continue
 
-    // Skip standalone phone numbers unless explicitly paired with a bank name or STK cue
-    // immediately preceding the digits.
+    // Skip standalone phone numbers unless explicitly preceded immediately by a
+    // bank name or STK cue (some VN banks allow phone-number accounts).
     if (phoneLocalSet.has(digits)) {
       const immediatePrefix = foldedText.slice(Math.max(0, idx - 32), idx)
-      if (!STK_KEYWORD_RE.test(immediatePrefix) && !findNearestBankHint(immediatePrefix)) {
+      const immediateBank = findNearestBankHintForSpan(immediatePrefix, immediatePrefix.length, immediatePrefix.length)
+      // Do not treat `STK 0123456789 - 0912345678` as a second STK when a dash/phone cue separates them.
+      const precededByPhoneOrDash = /(?:hotline|sdt|dt|lien\s*he|zalo|call|tel|[-–—])\s*$/i.test(immediatePrefix)
+      if (precededByPhoneOrDash || (!STK_KEYWORD_RE.test(immediatePrefix) && !immediateBank)) {
         continue
       }
     }
@@ -1228,23 +1657,22 @@ export function extractEntitiesFromInspectedText(
     if (bankAccounts.length >= MAX_EXTRACTED_BANK_ACCOUNTS) break
   }
 
-  // Merge external URLs from visible text and extracted HTML anchors (excluding same host).
+  // Merge external URLs from visible text and extracted HTML anchors, applying
+  // consistent SSRF/hygiene validation to every candidate URL.
   const textUrls = extractExternalUrls(text, MAX_EXTRACTED_EXTERNAL_URLS)
   const externalUrls: string[] = []
   const seenUrls = new Set<string>()
   for (const candidateUrl of [...textUrls, ...extraAnchorUrls]) {
-    try {
-      const parsed = new URL(candidateUrl)
-      const host = normalizeDisplayHostname(parsed.hostname)
-      if (pageDisplayHost && host === pageDisplayHost) continue
-      const normalized = parsed.toString()
-      if (!seenUrls.has(normalized)) {
-        seenUrls.add(normalized)
-        externalUrls.push(normalized)
-        if (externalUrls.length >= MAX_EXTRACTED_EXTERNAL_URLS) break
-      }
-    } catch {
-      // Ignore malformed candidate URLs.
+    const ssrfCheck = validateUrlSyntaxForSsrf(candidateUrl)
+    if (!ssrfCheck.ok || ssrfCheck.url.protocol !== "https:") continue
+    const host = normalizeDisplayHostname(ssrfCheck.hostname)
+    if (pageDisplayHost && host === pageDisplayHost) continue
+    if (host === "give.vn" || host.endsWith(".give.vn")) continue
+    const normalized = ssrfCheck.url.toString()
+    if (!seenUrls.has(normalized)) {
+      seenUrls.add(normalized)
+      externalUrls.push(normalized)
+      if (externalUrls.length >= MAX_EXTRACTED_EXTERNAL_URLS) break
     }
   }
 
@@ -1285,7 +1713,6 @@ function buildDeterministicLinkSignals(ctx: BuildLinkSignalsContext): RiskSignal
     })
   }
 
-  // 1. Non-HTTPS signal (initial or final URL)
   if (target?.isNonHttps || finalTarget?.isNonHttps) {
     signals.push({
       id: "link-non-https",
@@ -1299,7 +1726,6 @@ function buildDeterministicLinkSignals(ctx: BuildLinkSignalsContext): RiskSignal
     })
   }
 
-  // 2. URL shortener / cross-host redirect chain signal
   const uniqueChainHosts = [...new Set(redirectChain)]
   if (target?.isShortener || uniqueChainHosts.length > 1) {
     const chainDisplay = uniqueChainHosts.join(" → ")
@@ -1319,7 +1745,6 @@ function buildDeterministicLinkSignals(ctx: BuildLinkSignalsContext): RiskSignal
     })
   }
 
-  // 3. Lookalike / typosquatting domain across initial, final, and every redirect hop
   let detectedLookalikeHost: string | null = null
   let detectedLookalikeBrand: string | null = null
   const hostsToCheck = [
@@ -1347,7 +1772,6 @@ function buildDeterministicLinkSignals(ctx: BuildLinkSignalsContext): RiskSignal
     })
   }
 
-  // 4. Suspicious TLD across initial, final, and every redirect hop
   let detectedSuspiciousHost: string | null = null
   let detectedSuspiciousTld: string | null = null
   for (const host of hostsToCheck) {
@@ -1370,7 +1794,6 @@ function buildDeterministicLinkSignals(ctx: BuildLinkSignalsContext): RiskSignal
     })
   }
 
-  // 5. Honest login-wall transparency notice
   if (fetchStatus === "login_wall") {
     signals.push({
       id: "link-login-wall",
@@ -1489,47 +1912,44 @@ interface SafeSingleFetchError {
   status: "ssrf_blocked" | "invalid_url" | "timeout" | "fetch_error"
 }
 
-async function performSsrfValidatedSingleFetch(
-  rawUrl: string,
-  acceptHeader: string,
-  dnsLookup: DnsLookupFn,
-  fetchImpl: typeof fetch,
+async function performValidatedHttpGet(params: {
+  url: URL
+  validatedHostname: string
+  validatedAddresses: readonly ValidatedIpRecord[]
+  acceptHeader: string
+  fetchImpl?: typeof fetch
   deadlineMs: number
-): Promise<SafeSingleFetchResult | SafeSingleFetchError> {
-  const syntaxCheck = validateUrlSyntaxForSsrf(rawUrl)
-  if (!syntaxCheck.ok) {
-    return { ok: false, status: syntaxCheck.kind }
-  }
-
-  const remainingForDns = deadlineMs - Date.now()
-  if (remainingForDns <= 0) {
-    return { ok: false, status: "timeout" }
-  }
-
-  const dnsCheck = await resolveAndValidatePublicHost(syntaxCheck.hostname, dnsLookup, remainingForDns)
-  if (!dnsCheck.ok) {
-    return { ok: false, status: dnsCheck.kind }
-  }
-
-  const remainingForFetch = deadlineMs - Date.now()
+}): Promise<SafeSingleFetchResult | SafeSingleFetchError> {
+  const remainingForFetch = params.deadlineMs - Date.now()
   if (remainingForFetch <= 0) {
     return { ok: false, status: "timeout" }
   }
 
   const signal = AbortSignal.timeout(remainingForFetch)
   try {
-    const response = await fetchImpl(syntaxCheck.url.toString(), {
-      method: "GET",
-      redirect: "manual",
-      credentials: "omit",
-      signal,
-      headers: {
-        Accept: acceptHeader,
-        "User-Agent": DEFAULT_USER_AGENT,
-      },
-    })
+    const response = params.fetchImpl
+      ? await params.fetchImpl(params.url.toString(), {
+          method: "GET",
+          redirect: "manual",
+          credentials: "omit",
+          signal,
+          headers: {
+            Accept: params.acceptHeader,
+            "User-Agent": DEFAULT_USER_AGENT,
+          },
+        })
+      : await pinnedNodeFetch(
+          params.url,
+          params.validatedHostname,
+          params.validatedAddresses,
+          params.acceptHeader,
+          signal
+        )
     return { ok: true, response }
   } catch (error) {
+    if (isSsrfBlockedError(error)) {
+      return { ok: false, status: "ssrf_blocked" }
+    }
     if (isTimeoutOrAbortError(error)) {
       return { ok: false, status: "timeout" }
     }
@@ -1541,7 +1961,7 @@ async function tryOfficialOembedExtraction(params: {
   platform: LinkPlatform
   targetUrl: URL
   dnsLookup: DnsLookupFn
-  fetchImpl: typeof fetch
+  fetchImpl?: typeof fetch
   deadlineMs: number
   maxBytes: number
 }): Promise<
@@ -1550,13 +1970,23 @@ async function tryOfficialOembedExtraction(params: {
   const oembedUrl = buildOfficialOembedUrl(params.platform, params.targetUrl)
   if (!oembedUrl) return { ok: false }
 
-  const fetched = await performSsrfValidatedSingleFetch(
-    oembedUrl,
-    "application/json",
-    params.dnsLookup,
-    params.fetchImpl,
-    params.deadlineMs
-  )
+  const syntaxCheck = validateUrlSyntaxForSsrf(oembedUrl)
+  if (!syntaxCheck.ok) return { ok: false }
+
+  const remainingForDns = params.deadlineMs - Date.now()
+  if (remainingForDns <= 0) return { ok: false }
+
+  const dnsCheck = await resolveAndValidatePublicHost(syntaxCheck.hostname, params.dnsLookup, remainingForDns)
+  if (!dnsCheck.ok) return { ok: false }
+
+  const fetched = await performValidatedHttpGet({
+    url: syntaxCheck.url,
+    validatedHostname: syntaxCheck.hostname,
+    validatedAddresses: dnsCheck.addresses,
+    acceptHeader: "application/json",
+    fetchImpl: params.fetchImpl,
+    deadlineMs: params.deadlineMs,
+  })
   if (!fetched.ok) return { ok: false }
 
   const { response } = fetched
@@ -1566,8 +1996,7 @@ async function tryOfficialOembedExtraction(params: {
     return { ok: false }
   }
 
-  const remaining = Math.max(1, params.deadlineMs - Date.now())
-  const body = await readBoundedResponseText(response, params.maxBytes, AbortSignal.timeout(remaining))
+  const body = await readBoundedResponseText(response, params.maxBytes, params.deadlineMs)
   if (!body.ok) return { ok: false }
 
   const payload = parseOembedJson(body.text, params.platform)
@@ -1583,17 +2012,19 @@ async function tryOfficialOembedExtraction(params: {
 
 /**
  * Inspects a campaign/social URL safely on the server with strict SSRF
- * protection, manual redirect validation (max 3 hops), 4.5s timeout, 256 KB
- * streaming byte cap, official keyless oEmbed for X/TikTok/YouTube, HTML
- * OpenGraph/JSON-LD/visible text extraction, honest Facebook/Threads login-wall
- * detection, and deterministic entity + risk-signal extraction.
+ * protection (including connect-time DNS-pinned Node HTTP/HTTPS transport to
+ * prevent DNS-rebinding TOCTOU), manual redirect validation (max 3 hops), 4.5s
+ * timeout, 256 KB streaming byte cap, official keyless oEmbed for
+ * X/TikTok/YouTube, strictly linear O(n) HTML OpenGraph/JSON-LD/visible text
+ * extraction, honest Facebook/Threads login-wall detection, and deterministic
+ * entity + risk-signal extraction.
  */
 export async function inspectCampaignLink(
   rawInputUrl: string,
   deps: LinkInspectorDeps = {}
 ): Promise<LinkInspectionResult> {
   const inputUrl = typeof rawInputUrl === "string" ? rawInputUrl.trim() : ""
-  const fetchImpl = deps.fetchImpl ?? fetch
+  const fetchImpl = deps.fetchImpl
   const dnsLookup: DnsLookupFn = deps.dnsLookup ?? ((hostname, options) => nodeDnsLookup(hostname, options))
   const timeoutMs = deps.timeoutMs ?? LINK_INSPECTOR_TIMEOUT_MS
   const maxBytes = deps.maxBytes ?? LINK_INSPECTOR_MAX_BYTES
@@ -1619,11 +2050,12 @@ export async function inspectCampaignLink(
 
   const redirectChain: string[] = [normalizeDisplayHostname(initialSyntax.hostname)]
   let currentUrl = initialSyntax.url
+  let currentHostname = initialSyntax.hostname
   let currentTarget = initialTarget ?? classifyLinkTarget(currentUrl.toString())
 
   // Validate initial host DNS before any network call (even before oEmbed).
   const initialDns = await resolveAndValidatePublicHost(
-    initialSyntax.hostname,
+    currentHostname,
     dnsLookup,
     Math.max(1, deadlineMs - Date.now())
   )
@@ -1640,6 +2072,7 @@ export async function inspectCampaignLink(
       redirectChain,
     })
   }
+  let currentValidatedAddresses: readonly ValidatedIpRecord[] = initialDns.addresses
 
   // If the initial URL is directly on an oEmbed-supported platform (non-shortener),
   // try its official keyless public oEmbed endpoint first.
@@ -1680,20 +2113,26 @@ export async function inspectCampaignLink(
   }
 
   // Follow up to `maxRedirects` manual redirect hops, re-running full SSRF + DNS
-  // checks on every hop before fetching.
+  // checks on every hop and pinning each connection to its validated IP(s).
   let finalResponse: Response | null = null
   let hops = 0
 
   while (true) {
-    // Initial hop already passed syntax + DNS check above; subsequent hops validate inside loop.
-    const remainingForFetch = deadlineMs - Date.now()
-    if (remainingForFetch <= 0) {
+    const fetched = await performValidatedHttpGet({
+      url: currentUrl,
+      validatedHostname: currentHostname,
+      validatedAddresses: currentValidatedAddresses,
+      acceptHeader: "text/html,application/xhtml+xml,application/json;q=0.9,text/plain;q=0.8",
+      fetchImpl,
+      deadlineMs,
+    })
+    if (!fetched.ok) {
       return buildResult({
         inputUrl,
         finalUrl: currentUrl.toString(),
         target: initialTarget,
         finalTarget: currentTarget,
-        fetchStatus: "timeout",
+        fetchStatus: fetched.status,
         extractionMethod: "none",
         httpStatus: null,
         contentType: null,
@@ -1701,31 +2140,7 @@ export async function inspectCampaignLink(
       })
     }
 
-    let response: Response
-    try {
-      response = await fetchImpl(currentUrl.toString(), {
-        method: "GET",
-        redirect: "manual",
-        credentials: "omit",
-        signal: AbortSignal.timeout(remainingForFetch),
-        headers: {
-          Accept: "text/html,application/xhtml+xml,application/json;q=0.9,text/plain;q=0.8",
-          "User-Agent": DEFAULT_USER_AGENT,
-        },
-      })
-    } catch (error) {
-      return buildResult({
-        inputUrl,
-        finalUrl: currentUrl.toString(),
-        target: initialTarget,
-        finalTarget: currentTarget,
-        fetchStatus: isTimeoutOrAbortError(error) ? "timeout" : "fetch_error",
-        extractionMethod: "none",
-        httpStatus: null,
-        contentType: null,
-        redirectChain,
-      })
-    }
+    const { response } = fetched
 
     if (REDIRECT_STATUS_CODES.has(response.status)) {
       const rawLocation = response.headers.get("location")
@@ -1791,11 +2206,22 @@ export async function inspectCampaignLink(
         })
       }
 
-      const nextDns = await resolveAndValidatePublicHost(
-        nextSyntax.hostname,
-        dnsLookup,
-        Math.max(1, deadlineMs - Date.now())
-      )
+      const remainingForDns = deadlineMs - Date.now()
+      if (remainingForDns <= 0) {
+        return buildResult({
+          inputUrl,
+          finalUrl: currentUrl.toString(),
+          target: initialTarget,
+          finalTarget: currentTarget,
+          fetchStatus: "timeout",
+          extractionMethod: "none",
+          httpStatus: response.status,
+          contentType: null,
+          redirectChain,
+        })
+      }
+
+      const nextDns = await resolveAndValidatePublicHost(nextSyntax.hostname, dnsLookup, remainingForDns)
       if (!nextDns.ok) {
         return buildResult({
           inputUrl,
@@ -1825,7 +2251,6 @@ export async function inspectCampaignLink(
         })
       }
 
-      // Honest login-wall short-circuit when Facebook/Threads redirects to a Meta login page.
       if (currentTarget && isMetaPlatform(currentTarget.platform) && isMetaLoginRedirectUrl(nextSyntax.url)) {
         return buildResult({
           inputUrl,
@@ -1841,14 +2266,14 @@ export async function inspectCampaignLink(
       }
 
       currentUrl = nextSyntax.url
+      currentHostname = nextSyntax.hostname
+      currentValidatedAddresses = nextDns.addresses
       currentTarget = classifyLinkTarget(currentUrl.toString())
       const nextDisplayHost = normalizeDisplayHostname(nextSyntax.hostname)
       if (redirectChain[redirectChain.length - 1] !== nextDisplayHost) {
         redirectChain.push(nextDisplayHost)
       }
 
-      // If a shortener resolved onto an oEmbed-supported platform (e.g. vt.tiktok.com -> www.tiktok.com),
-      // use the official keyless oEmbed endpoint right away.
       if (
         currentTarget &&
         !currentTarget.isShortener &&
@@ -1900,7 +2325,6 @@ export async function inspectCampaignLink(
   const httpStatus = finalResponse.status
   const contentType = normalizeContentType(finalResponse.headers.get("content-type"))
 
-  // Facebook / Threads HTTP 400/401/403/429 indicates an honest Meta login wall.
   if (
     isMetaPlatform(effectivePlatform) &&
     (httpStatus === 400 || httpStatus === 401 || httpStatus === 403 || httpStatus === 429)
@@ -1949,8 +2373,7 @@ export async function inspectCampaignLink(
     })
   }
 
-  const remainingForBody = Math.max(1, deadlineMs - Date.now())
-  const bodyResult = await readBoundedResponseText(finalResponse, maxBytes, AbortSignal.timeout(remainingForBody))
+  const bodyResult = await readBoundedResponseText(finalResponse, maxBytes, deadlineMs)
   if (!bodyResult.ok) {
     return buildResult({
       inputUrl,
@@ -2006,28 +2429,6 @@ export async function inspectCampaignLink(
   }
 
   if (contentType === "application/json") {
-    const oembedPayload = parseOembedJson(rawBody, effectivePlatform)
-    if (oembedPayload) {
-      const entities = extractEntitiesFromInspectedText(oembedPayload.extractedText, [], pageDisplayHost)
-      return buildResult({
-        inputUrl,
-        finalUrl: currentUrl.toString(),
-        target: initialTarget,
-        finalTarget: currentTarget,
-        fetchStatus: "ok",
-        extractionMethod: "json",
-        httpStatus,
-        contentType,
-        redirectChain,
-        title: oembedPayload.title,
-        siteName: oembedPayload.siteName,
-        authorName: oembedPayload.authorName,
-        authorUrl: oembedPayload.authorUrl,
-        extractedText: oembedPayload.extractedText,
-        entities,
-      })
-    }
-
     const cappedJsonText = capText(rawBody, LINK_INSPECTOR_MAX_EXTRACTED_CHARS)
     const entities = extractEntitiesFromInspectedText(cappedJsonText, [], pageDisplayHost)
     return buildResult({

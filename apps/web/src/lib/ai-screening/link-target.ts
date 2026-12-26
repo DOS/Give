@@ -183,7 +183,7 @@ const BRAND_LOOKALIKE_RULES: readonly BrandLookalikeRule[] = [
     brand: "Give.vn",
     officialRoots: ["give.vn"],
     hostPattern:
-      /(?:^|\.)(?:give-?vn|g1ve(?:-?vn)?|give-?vietnam|give-?charity|give-?tuthien|give-?tu-?thien|quy-?give|give-?donate)(?:[.-]|$)|(?:^|\.)give\.vn\.|^give\.(?:com\.vn|org\.vn|net\.vn|xyz|top|click|tk|ml|cf|gq|site|online|vip|icu|pw)$/,
+      /(?:^|\.)(?:give-?vn|g1ve(?:-?vn)?|give-?vietnam|give-?charity|give-?tuthien|give-?tu-?thien|quy-?give|give-?donate)(?:[.-]|$)|(?:^|\.)give\.vn\.|(?:^|\.)give\.(?:com\.vn|org\.vn|net\.vn|xyz|top|click|tk|ml|cf|gq|site|online|vip|icu|pw)$/,
   },
   {
     brand: "Mặt trận Tổ quốc Việt Nam (MTTQ)",

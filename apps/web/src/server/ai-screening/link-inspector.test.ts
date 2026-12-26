@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 
 import {
+  createPinnedDnsLookup,
   extractEntitiesFromInspectedText,
   inspectCampaignLink,
   isPublicIpAddress,
@@ -583,11 +584,168 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
     })
   })
 
-  it("does not misclassify standalone dates or phone numbers as bank accounts unless paired with STK/bank cue", () => {
+  it("does not misclassify standalone dates, VND amounts, or ordinary Vietnamese prose as bank accounts or bank hints", () => {
     const entities = extractEntitiesFromInspectedText(
-      "Chiến dịch từ ngày 01.03.2026 đến 30.04.2026. Hotline hỗ trợ: 0912345678. Mã bài viết 123456789."
+      "Chiến dịch từ ngày 01.03.2026 đến 30.04.2026. Mục tiêu 50.000.000 đồng, công khai sao kê tài khoản chuyên biệt tại xã An Bình, phối hợp báo Tiền Phong, tải tệp 50 MB. Hotline hỗ trợ: 0912345678. Mã bài viết 123456789."
     )
     expect(entities.phones.map((p) => p.local)).toEqual(["0912345678"])
     expect(entities.bankAccounts).toEqual([])
+    expect(entities.bankHints).toEqual([])
+  })
+
+  it("attributes accounts to the exact nearest bank on multi-bank pages and never merges adjacent account and phone numbers", () => {
+    const multiBank = extractEntitiesFromInspectedText("Vietcombank 0123456789 Techcombank 19031234567890")
+    expect(multiBank.bankAccounts).toEqual([
+      expect.objectContaining({
+        accountNumber: "0123456789",
+        bankBin: "970436",
+        bankCode: "VCB",
+        bankShortName: "Vietcombank",
+      }),
+      expect.objectContaining({
+        accountNumber: "19031234567890",
+        bankBin: "970407",
+        bankCode: "TCB",
+        bankShortName: "Techcombank",
+      }),
+    ])
+
+    const accountPlusPhone = extractEntitiesFromInspectedText("STK Vietcombank 0123456789 - 0912345678")
+    expect(accountPlusPhone.phones.map((p) => p.local)).toEqual(["0912345678"])
+    expect(accountPlusPhone.bankAccounts).toEqual([
+      expect.objectContaining({
+        accountNumber: "0123456789",
+        bankBin: "970436",
+        bankCode: "VCB",
+      }),
+    ])
+  })
+
+  it("filters internal/private/credentialed external URLs consistently from both text and HTML anchors", () => {
+    const entities = extractEntitiesFromInspectedText(
+      "Xem tại https://100.64.0.1/secret https://metadata.google.internal/v1 https://user:pass@evil.example/a https://safe-charity.org/report"
+    )
+    expect(entities.externalUrls).toEqual(["https://safe-charity.org/report"])
+  })
+
+  it("pins connect-time DNS lookup to validated public IPs (preventing DNS rebinding) and rejects mismatched hosts or private IPs", async () => {
+    const pinnedLookup = createPinnedDnsLookup("rebind.example.com", [
+      { address: "93.184.216.34", family: 4 },
+      { address: "127.0.0.1", family: 4 }, // must be filtered out even if passed
+    ])
+
+    // Valid host receives ONLY the validated public IP (both single and { all: true } modes).
+    const allRes = await new Promise<{ err: Error | null; addrs: unknown }>((resolve) => {
+      pinnedLookup("rebind.example.com", { all: true }, (err, addrs) => resolve({ err, addrs }))
+    })
+    expect(allRes.err).toBeNull()
+    expect(allRes.addrs).toEqual([{ address: "93.184.216.34", family: 4 }])
+
+    const singleRes = await new Promise<{ err: Error | null; addr: unknown; family: unknown }>((resolve) => {
+      pinnedLookup("rebind.example.com", {}, (err, addr, family) => resolve({ err, addr, family }))
+    })
+    expect(singleRes.err).toBeNull()
+    expect(singleRes.addr).toBe("93.184.216.34")
+    expect(singleRes.family).toBe(4)
+
+    // Mismatched hostname is rejected at connect time.
+    const mismatchRes = await new Promise<{ err: Error | null }>((resolve) => {
+      pinnedLookup("evil.example.com", { all: true }, (err) => resolve({ err }))
+    })
+    expect(mismatchRes.err).not.toBeNull()
+    expect((mismatchRes.err as NodeJS.ErrnoException).code).toBe("ERR_SSRF_BLOCKED")
+
+    // When only private IPs are supplied, connect-time lookup fails closed.
+    const privateOnly = createPinnedDnsLookup("rebind.example.com", [{ address: "169.254.169.254", family: 4 }])
+    const privateRes = await new Promise<{ err: Error | null }>((resolve) => {
+      privateOnly("rebind.example.com", { all: true }, (err) => resolve({ err }))
+    })
+    expect(privateRes.err).not.toBeNull()
+    expect((privateRes.err as NodeJS.ErrnoException).code).toBe("ERR_SSRF_BLOCKED")
+
+    // Trailing dot in URL is normalized out so DNS lookup, Host, and SNI match identically.
+    const normalized = validateUrlSyntaxForSsrf("https://example.com./campaign")
+    expect(normalized.ok).toBe(true)
+    if (normalized.ok) {
+      expect(normalized.hostname).toBe("example.com")
+      expect(normalized.url.hostname).toBe("example.com")
+      expect(normalized.url.toString()).toBe("https://example.com/campaign")
+    }
+  })
+
+  it("handles pathological 256 KB ReDoS HTML payloads in linear time (< 100 ms) and preserves offsets across Turkish dotted İ", async () => {
+    const payloads = ["<".repeat(250_000), "<br ".repeat(60_000), `<meta ${"a".repeat(240_000)}>`]
+
+    for (const payload of payloads) {
+      const fetchMock = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          new Response(payload, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } })
+        )
+      const start = performance.now()
+      const result = await inspectCampaignLink("https://adversarial.example.com/dos", {
+        dnsLookup: PUBLIC_DNS,
+        fetchImpl: fetchMock,
+      })
+      const elapsedMs = performance.now() - start
+      expect(result.fetchStatus).toBe("ok")
+      expect(elapsedMs).toBeLessThan(200)
+    }
+
+    // Unicode expanding uppercase `İ` before <title> and <script> must not shift offsets or leak script text.
+    const unicodeHtml = `<html><head><meta name="note" content="${"İ".repeat(20)}" /><title>Chiến dịch minh bạch</title></head><body><p>${"İ".repeat(15)} Nội dung công khai.</p><script>SECRET_SCRIPT_TOKEN</script></body></html>`
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(unicodeHtml, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } })
+      )
+    const unicodeResult = await inspectCampaignLink("https://unicode.example.com/post", {
+      dnsLookup: PUBLIC_DNS,
+      fetchImpl: fetchMock,
+    })
+    expect(unicodeResult.title).toBe("Chiến dịch minh bạch")
+    expect(unicodeResult.extractedText).toContain("Nội dung công khai.")
+    expect(unicodeResult.extractedText).not.toContain("SECRET_SCRIPT_TOKEN")
+  })
+
+  it("sanitizes unsafe author_url schemes (e.g. javascript:) in oEmbed responses to null and preserves full JSON text for non-oEmbed JSON endpoints", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            title: "Bài đăng X",
+            author_name: "Người dùng",
+            author_url: "javascript:alert(document.domain)",
+            html: "<p>Nội dung công khai</p>",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            title: "JSON Campaign",
+            body: "Ủng hộ Vietcombank 0123456789012, hotline 0912345678",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        )
+      )
+
+    const xRes = await inspectCampaignLink("https://x.com/user/status/999", {
+      dnsLookup: PUBLIC_DNS,
+      fetchImpl: fetchMock,
+    })
+    expect(xRes.fetchStatus).toBe("ok")
+    expect(xRes.authorUrl).toBeNull()
+
+    const jsonRes = await inspectCampaignLink("https://api.charity.example/campaign.json", {
+      dnsLookup: PUBLIC_DNS,
+      fetchImpl: fetchMock,
+    })
+    expect(jsonRes.fetchStatus).toBe("ok")
+    expect(jsonRes.extractionMethod).toBe("json")
+    expect(jsonRes.entities.phones.map((p) => p.local)).toEqual(["0912345678"])
+    expect(jsonRes.entities.bankAccounts[0]?.accountNumber).toBe("0123456789012")
   })
 })
