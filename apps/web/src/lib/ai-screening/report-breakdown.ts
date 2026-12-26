@@ -273,6 +273,17 @@ const BASELINE_DONOR_SUGGESTIONS_VI: readonly string[] = [
 
 const ISO_OR_VN_DATE_RE = /^(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})$/
 const YEAR_RANGE_RE = /^(?:19|20)\d{2}\s*[-–—]\s*(?:19|20)\d{2}$/
+const ISO_DATE_SRC =
+  "(?:(?:19|20)\\d{2}-(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\\d|3[01])|(?:19|20)\\d{2}\\/(?:0?[1-9]|1[0-2])\\/(?:0?[1-9]|[12]\\d|3[01])|(?:19|20)\\d{2}\\.(?:0?[1-9]|1[0-2])\\.(?:0?[1-9]|[12]\\d|3[01]))"
+const VN_DATE_SRC =
+  "(?:(?:0?[1-9]|[12]\\d|3[01])-(?:0?[1-9]|1[0-2])-(?:19|20)\\d{2}|(?:0?[1-9]|[12]\\d|3[01])\\/(?:0?[1-9]|1[0-2])\\/(?:19|20)\\d{2}|(?:0?[1-9]|[12]\\d|3[01])\\.(?:0?[1-9]|1[0-2])\\.(?:19|20)\\d{2})"
+const DATE_TIME_UNIT_SRC = `(?:${ISO_DATE_SRC}|${VN_DATE_SRC})(?:[T\\s]+(?:[01]?\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?)?`
+const PROTECTED_DATE_OR_RANGE_RE = new RegExp(
+  `(?<![0-9*])${DATE_TIME_UNIT_SRC}(?:\\s*[-–—]\\s*${DATE_TIME_UNIT_SRC})?(?![0-9])`,
+  "g"
+)
+const DIRECT_ACCOUNT_OR_PHONE_LABEL_BEFORE_RE =
+  /(?:^|[^\p{L}\p{N}])(?:stk|số\s*tài\s*khoản|so\s*tai\s*khoan|tài\s*khoản|tai\s*khoan|account|acct|sdt|sđt|đt|tel|phone|hotline|zalo)\s*[:#-]?\s*$/iu
 const PLAUSIBLE_VND_AMOUNT_RE = /^(?:[1-9]\d{7,17}|[1-9]\d{0,2}(?:\.\d{3}){2,5}|[1-9]\d{0,2}(?:,\d{3}){2,5})$/
 const ACCOUNT_LABEL_BEFORE_RE =
   /(?:^|[^\p{L}\p{N}])(?:stk|tk|số\s*tài\s*khoản|so\s*tai\s*khoan|tài\s*khoản|tai\s*khoan|account|acct|vietcombank|vietinbank|techcombank|mbbank|agribank|sacombank|vpbank|tpbank|hdbank|seabank|eximbank|lpbank|vcb|icb|bidv|vba|tcb|mb|acb|vpb|tpb|stb|hdb|vib|shb|eib|msb|ocb)(?:[^0-9]{0,24})$/iu
@@ -379,6 +390,30 @@ function scrubInlinePiiPatterns(input: string): string {
   // 3. Standalone 12-digit CCCD numbers starting with 0 (runs before VN mobile so 079... isn't half-masked)
   text = text.replace(/(?<![0-9*])0\d{11}(?![0-9])/g, "[đã ẩn]")
 
+  // 3b. Protect valid calendar dates, date-times (`2026-12-26 10:30`, `03-04-2027 10:30`), and date ranges
+  //     (`01-03-2027 - 30-04-2027`) before phone/account passes unless directly preceded by an account/phone label.
+  const protectedDateTokens: Array<{ placeholder: string; original: string }> = []
+  let placeholderOpen = "\uE000"
+  let placeholderClose = "\uE001"
+  while (text.includes(placeholderOpen) || text.includes(placeholderClose)) {
+    placeholderOpen += "\uE000"
+    placeholderClose += "\uE001"
+  }
+  text = text.replace(PROTECTED_DATE_OR_RANGE_RE, (match, offset: number, full: string) => {
+    const before = full.slice(Math.max(0, offset - 32), offset)
+    if (DIRECT_ACCOUNT_OR_PHONE_LABEL_BEFORE_RE.test(before)) {
+      return match
+    }
+    const idxEncoded = protectedDateTokens.length
+      .toString(16)
+      .split("")
+      .map((ch) => String.fromCharCode(97 + Number.parseInt(ch, 16)))
+      .join("")
+    const placeholder = `${placeholderOpen}${idxEncoded}${placeholderClose}`
+    protectedDateTokens.push({ placeholder, original: match })
+    return placeholder
+  })
+
   // 4. Vietnamese mobile numbers -> ****XXXX (supports `(090) 381 4275`, `sdt0903814275`, `+84 912-345-678`,
   //    while preserving thousand-grouped VND amounts/ranges like `84.500.000.000 VND` and `1.050.000.000 - 2.000.000.000 VND`).
   text = text.replace(
@@ -404,10 +439,13 @@ function scrubInlinePiiPatterns(input: string): string {
   //    while preserving plausible VND currency amounts, ISO/VN dates, and year ranges.
   text = text.replace(/(?<![0-9*])\d(?:[\s.–—-]{0,3}\d){7,}(?![0-9])/g, (match, offset: number, full: string) => {
     const trimmedMatch = match.trim()
-    if (ISO_OR_VN_DATE_RE.test(trimmedMatch) || YEAR_RANGE_RE.test(trimmedMatch)) {
+    const before = full.slice(Math.max(0, offset - 32), offset)
+    if (
+      !DIRECT_ACCOUNT_OR_PHONE_LABEL_BEFORE_RE.test(before) &&
+      (ISO_OR_VN_DATE_RE.test(trimmedMatch) || YEAR_RANGE_RE.test(trimmedMatch))
+    ) {
       return match
     }
-    const before = full.slice(Math.max(0, offset - 32), offset)
     const after = full.slice(offset + match.length)
     const isPlausibleVndOrRange =
       PLAUSIBLE_VND_AMOUNT_RE.test(trimmedMatch) ||
@@ -432,6 +470,10 @@ function scrubInlinePiiPatterns(input: string): string {
     }
     return maskBankAccountForDisplay(digitsOnly)
   })
+
+  for (const item of protectedDateTokens) {
+    text = text.split(item.placeholder).join(item.original)
+  }
 
   return text
 }
@@ -1163,6 +1205,36 @@ function derivePillarItemRiskLevel(
   return "unverified"
 }
 
+function isElevatedItemRisk(level: ItemRiskLevel): boolean {
+  return level === "medium" || level === "high" || level === "critical"
+}
+
+function verdictOrScoreFallbackReasonVi(
+  verdicts: readonly DosafeEntityVerdict[],
+  riskLevel: ItemRiskLevel,
+  subjectVi: string
+): string {
+  const hasRiskyVerdict = verdicts.some(
+    (v) =>
+      v.flagged ||
+      v.riskScore >= 40 ||
+      v.clusterLinked ||
+      v.riskLevel === "medium" ||
+      v.riskLevel === "high" ||
+      v.riskLevel === "critical"
+  )
+  if (hasRiskyVerdict) {
+    if (riskLevel === "critical") {
+      return `Có cảnh báo rủi ro nghiêm trọng từ cộng đồng đối với ${subjectVi} này.`
+    }
+    if (riskLevel === "high") {
+      return `Có cảnh báo rủi ro cao từ cộng đồng đối với ${subjectVi} này.`
+    }
+    return `Có cảnh báo rủi ro từ cộng đồng với ${subjectVi} này — cần kiểm chứng kỹ trước khi ủng hộ.`
+  }
+  return `Hệ thống ghi nhận điểm rủi ro đáng chú ý đối với ${subjectVi} này — cần kiểm chứng kỹ.`
+}
+
 function buildLinkItemRow(
   report: BreakdownReportInput,
   allSignals: readonly RiskSignal[],
@@ -1202,12 +1274,14 @@ function buildLinkItemRow(
   }
 
   let riskLevel: ItemRiskLevel = "unverified"
+  let hasRiskyUrlVerdict = false
   if (provided) {
     const hasCriticalVerdict = urlVerdicts.some((v) => v.flagged || v.riskScore >= 75 || v.riskLevel === "critical")
     const hasFlagSignal = linkSignals.some((s) => s.severity === "flag")
     const hasHighVerdict = urlVerdicts.some((v) => v.riskLevel === "high")
     const hasWarnSignal = linkSignals.some((s) => s.severity === "warn")
     const hasMediumVerdict = urlVerdicts.some((v) => v.riskScore >= 40 || v.clusterLinked || v.riskLevel === "medium")
+    hasRiskyUrlVerdict = hasCriticalVerdict || hasHighVerdict || hasMediumVerdict
     const inspectedHost = (linkInspection?.finalDomain || linkInspection?.domain || "").trim()
     const isTrustedGiveLink =
       Boolean(linkInspection?.isHttps) &&
@@ -1247,10 +1321,14 @@ function buildLinkItemRow(
   if (provided) {
     if (topSignal && (topSignal.severity === "flag" || topSignal.severity === "warn")) {
       reasonVi = toSingleLine(topSignal.titleVi)
+    } else if (hasRiskyUrlVerdict && isElevatedItemRisk(riskLevel)) {
+      reasonVi = verdictOrScoreFallbackReasonVi(urlVerdicts, riskLevel, "liên kết")
     } else if (linkInspection?.isHttps === false) {
       reasonVi = "Liên kết không dùng giao thức bảo mật HTTPS — cần thận trọng khi truy cập."
     } else if (linkInspection?.isShortener) {
       reasonVi = "Đường dẫn dùng dịch vụ rút gọn nên khó nhìn rõ tên miền đích trước khi mở."
+    } else if (isElevatedItemRisk(riskLevel)) {
+      reasonVi = verdictOrScoreFallbackReasonVi(urlVerdicts, riskLevel, "liên kết")
     } else if (linkInspection?.fetchNoteVi && riskLevel === "unverified") {
       reasonVi = toSingleLine(linkInspection.fetchNoteVi)
     } else if (riskLevel === "low") {
@@ -1322,6 +1400,8 @@ function buildBankItemRow(
   if (provided) {
     if (topSignal && (topSignal.severity === "flag" || topSignal.severity === "warn")) {
       reasonVi = toSingleLine(topSignal.titleVi)
+    } else if (isElevatedItemRisk(riskLevel)) {
+      reasonVi = verdictOrScoreFallbackReasonVi(bankVerdicts, riskLevel, "tài khoản nhận tiền")
     } else if (riskLevel === "low" && topSignal) {
       reasonVi = toSingleLine(topSignal.titleVi)
     } else {
@@ -1382,6 +1462,8 @@ function buildPhoneItemRow(
   if (provided) {
     if (topSignal && (topSignal.severity === "flag" || topSignal.severity === "warn")) {
       reasonVi = toSingleLine(topSignal.titleVi)
+    } else if (isElevatedItemRisk(riskLevel)) {
+      reasonVi = verdictOrScoreFallbackReasonVi(phoneVerdicts, riskLevel, "số điện thoại")
     } else if (riskLevel === "low") {
       reasonVi = "Định dạng thuê bao di động Việt Nam hợp lệ và chưa ghi nhận cảnh báo cộng đồng."
     } else {
@@ -1438,6 +1520,8 @@ function buildOrganizerItemRow(
   if (provided) {
     if (topSignal && (topSignal.severity === "flag" || topSignal.severity === "warn")) {
       reasonVi = toSingleLine(topSignal.titleVi)
+    } else if (isElevatedItemRisk(riskLevel)) {
+      reasonVi = verdictOrScoreFallbackReasonVi(organizerVerdicts, riskLevel, "người hoặc tổ chức kêu gọi")
     } else if (isVerifiedOnGive) {
       reasonVi = "Người hoặc tổ chức kêu gọi đã hoàn tất xác minh danh tính trên Give."
     } else if (topSignal && topSignal.severity === "info") {
@@ -1514,6 +1598,8 @@ function buildContentItemRow(
   if (provided) {
     if (topSignal && (topSignal.severity === "flag" || topSignal.severity === "warn")) {
       reasonVi = toSingleLine(topSignal.titleVi)
+    } else if (isElevatedItemRisk(riskLevel)) {
+      reasonVi = verdictOrScoreFallbackReasonVi([], riskLevel, "nội dung chiến dịch")
     } else if (riskLevel === "low" && topSignal) {
       reasonVi = toSingleLine(topSignal.titleVi)
     } else {

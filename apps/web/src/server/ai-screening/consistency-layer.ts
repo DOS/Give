@@ -1359,6 +1359,8 @@ function isPendingDirectlyGoverningClaim(tokens: AlignedTokens, pendingEndIdx: n
 
 const IMPERSONATION_NEGATION_GAP_WORDS = new Set([
   "duoc",
+  "do",
+  "boi",
   "la",
   "co",
   "thuoc",
@@ -1409,12 +1411,31 @@ function isNegationDirectlyGoverningImpersonation(
 
 const IMPERSONATION_SUBCLAUSE_BOUNDARY_ACCENTED = new Set(["nhưng", "mà", "vì", "do", "bởi", "nên"])
 const IMPERSONATION_SUBCLAUSE_BOUNDARY_UNACCENTED = new Set(["nhung", "ma", "vi", "do", "boi", "nen"])
+const PASSIVE_AGENT_PREFIX_TOKENS = new Set(["nen", "tang", "doi", "ngu", "he", "thong", "ben", "phia"])
+
+function isPassiveGiveAgentMarker(tokens: AlignedTokens, pos: number, matchIdx: number): boolean {
+  const asc = tokens.asciiTokens[pos]
+  if (asc !== "do" && asc !== "boi") return false
+  if (tokens.asciiTokens[matchIdx] !== "give") return false
+  if (matchIdx - (pos + 1) > 2) return false
+  for (let i = pos + 1; i < matchIdx; i += 1) {
+    if (!PASSIVE_AGENT_PREFIX_TOKENS.has(tokens.asciiTokens[i]!)) {
+      return false
+    }
+  }
+  return true
+}
 
 function hasImpersonationNegationBefore(tokens: AlignedTokens, matchIdx: number): boolean {
   // Scan back within the same sub-clause (up to 6 tokens), comparing boundaries diacritic-strictly when
   // diacritics exist so "nền" (in "nền tảng") never matches "nên".
+  // Do not treat passive-agent "do"/"bởi" directly preceding Give.vn (optionally via "nền tảng"/"đội ngũ")
+  // as a causal sub-clause boundary so "không phải do Give.vn bảo trợ" is recognized as a disclaimer.
   let windowStart = Math.max(0, matchIdx - 6)
   for (let pos = matchIdx - 1; pos >= windowStart; pos -= 1) {
+    if (isPassiveGiveAgentMarker(tokens, pos, matchIdx)) {
+      continue
+    }
     if (tokens.hasDiacritics) {
       const uni = tokens.unicodeTokens[pos]!
       if (IMPERSONATION_SUBCLAUSE_BOUNDARY_ACCENTED.has(uni)) {

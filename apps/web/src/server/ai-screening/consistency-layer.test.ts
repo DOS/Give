@@ -657,7 +657,7 @@ describe("consistency-layer", () => {
       })
       expect(neutralMention.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(false)
 
-      // Negated / pending / request disclaimers (including overlapping "không được Give.vn bảo trợ/xác minh/chứng nhận") MUST NOT flag
+      // Negated / pending / request disclaimers (including passive-agent "không phải do/bởi Give.vn bảo trợ/xác minh") MUST NOT flag
       const negatedDisclaimers = [
         "Lưu ý: Chiến dịch chưa được đội ngũ Give.vn xác minh, hồ sơ đang chờ Give.vn xác minh và mong Give.vn xác minh giúp.",
         "Chiến dịch này không được Give.vn bảo trợ.",
@@ -666,6 +666,9 @@ describe("consistency-layer", () => {
         "Chiến dịch không được xác minh bởi Give.vn.",
         "Chiến dịch chưa được nền tảng Give.vn bảo trợ.",
         "Khong duoc Give.vn bảo trợ.",
+        "Chiến dịch này không phải do Give.vn bảo trợ.",
+        "Chien dich nay khong phai do Give.vn bao tro.",
+        "Chiến dịch này không phải do nền tảng Give.vn bảo trợ và không phải bởi đội ngũ Give.vn xác minh.",
       ]
       for (const disclaimer of negatedDisclaimers) {
         const res = evaluateConsistencySignals({ surface: "public", campaignStory: disclaimer })
@@ -674,6 +677,15 @@ describe("consistency-layer", () => {
           `Disclaimer should NOT flag: ${disclaimer}`
         ).toBe(false)
       }
+
+      // Positive control: causal "vì do Give.vn bảo trợ" after reassurance MUST still flag
+      const causalReassuranceImpersonation = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Mọi người không lo vì do Give.vn bảo trợ toàn bộ chiến dịch này.",
+      })
+      expect(
+        causalReassuranceImpersonation.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")
+      ).toBe(true)
 
       // Mixed negated + genuine impersonation claim MUST still flag
       const mixedImpersonation = evaluateConsistencySignals({

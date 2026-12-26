@@ -1311,5 +1311,220 @@ describe("ai-screening/report-breakdown", () => {
       })
     )
     expect(fetchErrorBreakdown.suggestions.some((s) => s.includes("ảnh chụp màn hình"))).toBe(true)
+
+    // Flagged facebook/domain DOSafe verdict with fetched HTTPS link MUST show a critical risk reason (never "chưa có kết quả đối chiếu")
+    const flaggedFacebookLink = buildDonorRiskBreakdown(
+      makeBaseReport({
+        dosafe: {
+          status: "ok",
+          verdicts: [
+            {
+              entityType: "facebook",
+              entityIdMasked: "facebook.com/scam-charity-page",
+              riskScore: 90,
+              riskLevel: "critical",
+              flagged: true,
+              categories: ["impersonation"],
+              sources: ["dosafe"],
+              signals: [],
+              clusterLinked: true,
+            },
+          ],
+        },
+        linkInspection: {
+          platform: "facebook",
+          platformLabelVi: "Facebook",
+          domain: "facebook.com",
+          isHttps: true,
+          fetchStatus: "fetched",
+        },
+        pillars: {
+          phone: {
+            pillar: "phone",
+            labelVi: PILLAR_LABELS_VI.phone,
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+          bank_account: {
+            pillar: "bank_account",
+            labelVi: PILLAR_LABELS_VI.bank_account,
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+          organizer: {
+            pillar: "organizer",
+            labelVi: PILLAR_LABELS_VI.organizer,
+            score: 85,
+            level: "critical",
+            checked: true,
+            signals: [
+              {
+                id: "organizer-dosafe-flagged-facebook",
+                pillar: "organizer",
+                severity: "flag",
+                titleVi: "Trang Facebook xuất hiện trong danh sách cảnh báo cộng đồng",
+                detailVi: "Trùng khớp cảnh báo DOSafe.",
+                source: "dosafe",
+              },
+            ],
+          },
+          campaign_content: {
+            pillar: "campaign_content",
+            labelVi: PILLAR_LABELS_VI.campaign_content,
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+        },
+      })
+    )
+    const fbLinkRow = flaggedFacebookLink.itemRisks.find((r) => r.key === "link")
+    expect(fbLinkRow?.riskLevel).toBe("critical")
+    expect(fbLinkRow?.reasonVi).toContain("cảnh báo rủi ro")
+    expect(fbLinkRow?.reasonVi).not.toContain("chưa có kết quả đối chiếu")
+
+    // Verdict-only high/medium risk on bank_account, phone, and organizer rows (even with a clean pass signal or verified organizer)
+    // MUST show a warning reason matching the elevated badge instead of a clean/verified fallback
+    const verdictOnlyElevated = buildDonorRiskBreakdown(
+      makeBaseReport({
+        dosafe: {
+          status: "ok",
+          verdicts: [
+            {
+              entityType: "bank_account",
+              entityIdMasked: "****8899",
+              riskScore: 30,
+              riskLevel: "high",
+              flagged: false,
+              categories: ["suspicious"],
+              sources: ["dosafe"],
+              signals: [],
+              clusterLinked: false,
+            },
+            {
+              entityType: "phone",
+              entityIdMasked: "****7766",
+              riskScore: 25,
+              riskLevel: "high",
+              flagged: false,
+              categories: ["suspicious"],
+              sources: ["dosafe"],
+              signals: [],
+              clusterLinked: false,
+            },
+            {
+              entityType: "organization",
+              entityIdMasked: "Quỹ Minh Họa",
+              riskScore: 55,
+              riskLevel: "medium",
+              flagged: false,
+              categories: ["review"],
+              sources: ["dosafe"],
+              signals: [],
+              clusterLinked: false,
+            },
+          ],
+        },
+        pillars: {
+          bank_account: {
+            pillar: "bank_account",
+            labelVi: PILLAR_LABELS_VI.bank_account,
+            score: 0,
+            level: "low",
+            checked: true,
+            signals: [
+              {
+                id: "bank-dosafe-clean",
+                pillar: "bank_account",
+                severity: "pass",
+                titleVi: "Chưa ghi nhận cảnh báo",
+                detailVi: "Score < 40.",
+                source: "dosafe",
+              },
+            ],
+          },
+          phone: {
+            pillar: "phone",
+            labelVi: PILLAR_LABELS_VI.phone,
+            score: 0,
+            level: "low",
+            checked: true,
+            signals: [
+              {
+                id: "phone-valid-vn-carrier",
+                pillar: "phone",
+                severity: "pass",
+                titleVi: "Đầu số hợp lệ",
+                detailVi: "Hợp lệ.",
+                source: "rules",
+              },
+              {
+                id: "phone-dosafe-clean",
+                pillar: "phone",
+                severity: "pass",
+                titleVi: "Chưa ghi nhận cảnh báo",
+                detailVi: "Score < 40.",
+                source: "dosafe",
+              },
+            ],
+          },
+          organizer: {
+            pillar: "organizer",
+            labelVi: PILLAR_LABELS_VI.organizer,
+            score: 0,
+            level: "low",
+            checked: true,
+            signals: [
+              {
+                id: "organizer-verified",
+                pillar: "organizer",
+                severity: "pass",
+                titleVi: "Tổ chức đã xác minh trên Give",
+                detailVi: "Đã xác minh.",
+                source: "give_db",
+              },
+            ],
+          },
+          campaign_content: {
+            pillar: "campaign_content",
+            labelVi: PILLAR_LABELS_VI.campaign_content,
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+        },
+      })
+    )
+    const elevatedBank = verdictOnlyElevated.itemRisks.find((r) => r.key === "bank_account")
+    const elevatedPhone = verdictOnlyElevated.itemRisks.find((r) => r.key === "phone")
+    const elevatedOrg = verdictOnlyElevated.itemRisks.find((r) => r.key === "organizer")
+    expect(elevatedBank?.riskLevel).toBe("high")
+    expect(elevatedBank?.reasonVi).toContain("cảnh báo rủi ro")
+    expect(elevatedBank?.reasonVi).not.toContain("Chưa ghi nhận cảnh báo")
+    expect(elevatedPhone?.riskLevel).toBe("high")
+    expect(elevatedPhone?.reasonVi).toContain("cảnh báo rủi ro")
+    expect(elevatedPhone?.reasonVi).not.toContain("Chưa ghi nhận cảnh báo")
+    expect(elevatedOrg?.riskLevel).toBe("medium")
+    expect(elevatedOrg?.reasonVi).toContain("cảnh báo rủi ro")
+    expect(elevatedOrg?.reasonVi).not.toContain("đã hoàn tất xác minh")
+
+    // Complete date-times and date ranges MUST NOT be corrupted into bank account masks
+    // (unless directly preceded by an account/phone label)
+    expect(scrubPiiForDisplay("Hạn tiếp nhận: 2026-12-26 10:30 tại bệnh viện.")).toBe(
+      "Hạn tiếp nhận: 2026-12-26 10:30 tại bệnh viện."
+    )
+    expect(scrubPiiForDisplay("Thời gian giải ngân 01-03-2027 - 30-04-2027 công khai sao kê.")).toBe(
+      "Thời gian giải ngân 01-03-2027 - 30-04-2027 công khai sao kê."
+    )
+    expect(scrubPiiForDisplay("Sao kê tài khoản ngày 03-04-2027 10:30 và STK 19012345678901.")).toBe(
+      "Sao kê tài khoản ngày 03-04-2027 10:30 và STK ****8901."
+    )
+    expect(scrubPiiForDisplay("Chuyển vào STK: 01-03-2027")).toBe("Chuyển vào STK: ****2027")
   })
 })
