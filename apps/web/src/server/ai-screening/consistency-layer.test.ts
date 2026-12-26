@@ -114,16 +114,40 @@ describe("consistency-layer", () => {
       expect(hasOfficialInstitutionClaimInName("Quy Từ Thiện Ánh Sáng")).toBe(true)
       expect(hasOfficialInstitutionClaimInName("Truong Tiểu Học Minh Họa")).toBe(true)
 
-      // 3- and 4-word personal bank account names ending in QUY / HOI / TRUNG TAM remain personal
+      // 3- and 4-word personal bank account names ending in QUY / HOI / TRUNG TAM and surname NGO remain personal
       expect(hasOrgMarkerInAccountName("NGUYEN VAN QUY")).toBe(false)
       expect(hasOrgMarkerInAccountName("NGUYEN THI NGOC QUY")).toBe(false)
       expect(hasOrgMarkerInAccountName("NGUYEN THI KIM HOI")).toBe(false)
       expect(hasOrgMarkerInAccountName("NGUYEN TRUNG TAM")).toBe(false)
+      expect(hasOrgMarkerInAccountName("NGO VAN MINH")).toBe(false)
+      expect(hasOrgMarkerInAccountName("TRAN THI NGO")).toBe(false)
       expect(looksLikePersonalAccountName("NGUYEN VAN QUY")).toBe(true)
       expect(looksLikePersonalAccountName("NGUYEN THI NGOC QUY")).toBe(true)
       expect(looksLikePersonalAccountName("NGUYEN TRUNG TAM")).toBe(true)
+      expect(looksLikePersonalAccountName("NGO VAN MINH")).toBe(true)
+      expect(looksLikePersonalAccountName("TRAN THI NGO")).toBe(true)
       expect(looksLikePersonalAccountName("QUY MINH HOA CONG DONG")).toBe(false)
       expect(hasOrgMarkerInAccountName("TRUNG TAM BAO TRO XA HOI")).toBe(true)
+
+      // Matching text-only title org claim ("Quỹ Thanh Niên Việt kêu gọi ủng hộ") + matching bank account must NOT falsely flag
+      const matchingTextOrg = evaluateConsistencySignals({
+        surface: "public",
+        campaignTitle: "Quỹ Thanh Niên Việt kêu gọi ủng hộ vùng cao",
+        accountName: "QUY THANH NIEN VIET",
+      })
+      expect(matchingTextOrg.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")).toBe(
+        false
+      )
+
+      // Surname NGO personal account paired with institutional title MUST flag mismatch
+      const ngoSurnameMismatch = evaluateConsistencySignals({
+        surface: "public",
+        campaignTitle: "Hội Chữ thập đỏ tỉnh X kêu gọi cứu trợ miền Trung",
+        accountName: "NGO VAN MINH",
+      })
+      expect(
+        ngoSurnameMismatch.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")
+      ).toBe(true)
 
       // Honorific "quý mạnh thường quân" in body text must NOT trigger org mismatch
       const honorificBody = evaluateConsistencySignals({
@@ -309,15 +333,24 @@ describe("consistency-layer", () => {
       expect(signal?.severity).toBe("flag")
     })
 
-    it("does NOT allow arbitrary untrusted URLs with /sao-ke to suppress the urgency combo flag", () => {
-      const fakeStatementUrl = evaluateConsistencySignals({
-        surface: "public",
-        campaignTitle: "KHẨN CẤP nguy kịch trong 2 giờ!",
-        campaignSummary: "Chuyển gấp hôm nay vào STK cá nhân, xem tại https://evil.example/sao-ke",
-      })
-      expect(
-        fakeStatementUrl.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")
-      ).toBe(true)
+    it("does NOT allow arbitrary untrusted URLs, query-embedded give.vn links, bare /chien-dich/, or Google Sheets to suppress the urgency combo flag", () => {
+      const bypassUrls = [
+        "https://evil.example/sao-ke",
+        "https://evil.example/?u=https://give.vn/chien-dich/fake",
+        "https://docs.google.com/spreadsheets/d/fake-sheet",
+        "https://give.vn/chien-dich/",
+      ]
+      for (const bypassUrl of bypassUrls) {
+        const result = evaluateConsistencySignals({
+          surface: "public",
+          campaignTitle: "KHẨN CẤP nguy kịch trong 2 giờ!",
+          campaignSummary: `Chuyển gấp hôm nay vào STK cá nhân, xem tại ${bypassUrl}`,
+        })
+        expect(
+          result.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement"),
+          `Bypass URL should NOT suppress urgency flag: ${bypassUrl}`
+        ).toBe(true)
+      }
     })
 
     it("does NOT trigger combo flag when a verified public statement link or campaignSlug exists", () => {

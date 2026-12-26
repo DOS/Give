@@ -203,7 +203,10 @@ const BASELINE_DONOR_SUGGESTIONS_VI: readonly string[] = [
 
 const ISO_OR_VN_DATE_RE = /^(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})$/
 const YEAR_RANGE_RE = /^(?:19|20)\d{2}\s*[-–—]\s*(?:19|20)\d{2}$/
-const CURRENCY_UNIT_AFTER_RE = /^\s*(?:vn[dđ]|đồng|dong|₫|đ)(?![\p{L}\p{N}])/iu
+const PLAUSIBLE_VND_AMOUNT_RE = /^(?:[1-9]\d{7,17}|[1-9]\d{0,2}(?:\.\d{3}){2,5}|[1-9]\d{0,2}(?:,\d{3}){2,5})$/
+const ACCOUNT_LABEL_BEFORE_RE =
+  /(?:stk|số\s*tài\s*khoản|so\s*tai\s*khoan|tài\s*khoản|tai\s*khoan|account|acct|vcb|icb|bidv|vba|tcb|mb|acb|vpb|tpb|stb|hdb|vib|shb|eib|msb|ocb)\s*[:#-]?\s*$/iu
+const CURRENCY_UNIT_AFTER_RE = /^\s*(?:vn[dđ](?![\p{L}\p{N}])|₫|đ(?![\p{L}\p{N}])|đồng(?=\s*(?:$|[,.;:!?)\]/]|$)))/iu
 
 function normalizeDedupKey(text: string): string {
   return text
@@ -258,14 +261,19 @@ function scrubInlinePiiPatterns(input: string): string {
   )
 
   // 5. Remaining bank account / card numeric runs (8-19 digits, including glued prefixes like `STK0011012345678`,
-  //    while preserving VND currency amounts like `50.000.000 VND`, ISO/VN dates, and year ranges).
+  //    while preserving plausible VND currency amounts like `50.000.000 VND`, ISO/VN dates, and year ranges).
   text = text.replace(/(?<![0-9*])\d(?:[\s.-]?\d){7,21}(?![0-9])/g, (match, offset: number, full: string) => {
     const trimmedMatch = match.trim()
     if (ISO_OR_VN_DATE_RE.test(trimmedMatch) || YEAR_RANGE_RE.test(trimmedMatch)) {
       return match
     }
+    const before = full.slice(Math.max(0, offset - 32), offset)
     const after = full.slice(offset + match.length)
-    if (CURRENCY_UNIT_AFTER_RE.test(after)) {
+    if (
+      !ACCOUNT_LABEL_BEFORE_RE.test(before) &&
+      PLAUSIBLE_VND_AMOUNT_RE.test(trimmedMatch) &&
+      CURRENCY_UNIT_AFTER_RE.test(after)
+    ) {
       return match
     }
     const digitsOnly = trimmedMatch.replace(/\D/g, "")
@@ -278,20 +286,66 @@ function scrubInlinePiiPatterns(input: string): string {
   return text
 }
 
+function escapeRegExp(literal: string): string {
+  return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
+
+interface SensitiveNameMaskPair {
+  regex: RegExp
+  masked: string
+}
+
+function buildSensitivePersonalNameMasks(
+  context?: DonorRiskBreakdownContext,
+  isVerifiedOrg = false
+): SensitiveNameMaskPair[] {
+  if (!context) return []
+  const candidates = [context.organizerName, context.accountName]
+  const pairs: SensitiveNameMaskPair[] = []
+  const seen = new Set<string>()
+
+  for (const rawCandidate of candidates) {
+    const trimmed = rawCandidate?.trim()
+    if (!trimmed || trimmed.length < 4) continue
+    if (isVerifiedOrg || isInstitutionalDisplayName(trimmed)) continue
+    const key = trimmed.toLocaleLowerCase("vi")
+    if (seen.has(key)) continue
+    seen.add(key)
+    const masked = maskOrganizerNameForDisplay(trimmed, false)
+    if (masked && masked !== trimmed) {
+      pairs.push({
+        regex: new RegExp(escapeRegExp(trimmed), "giu"),
+        masked,
+      })
+    }
+  }
+  return pairs
+}
+
+function applySensitiveNameMasks(text: string, masks: readonly SensitiveNameMaskPair[]): string {
+  let out = text
+  for (const pair of masks) {
+    out = out.replace(pair.regex, pair.masked)
+  }
+  return out
+}
+
 /**
  * Pure client-safe Decree 13/2023 PII scrubber for display copy.
- * Redacts raw emails, URL queries/credentials/PII paths, CCCD/CMND IDs,
- * Vietnamese phone numbers, and bank account runs while preserving VND amounts,
- * dates, and already-masked `****XXXX` tokens.
+ * Scrubs a bounded full buffer BEFORE truncating to `maxChars` so phones,
+ * emails, or account numbers straddling the truncation boundary never leak
+ * partial prefixes.
  */
 export function scrubPiiForDisplay(raw: string | null | undefined, maxChars = MAX_SCRUB_INPUT_CHARS): string {
   if (!raw) return ""
-  let text = raw.slice(0, maxChars).replace(/\s+/g, " ").trim()
-  if (!text) return ""
+  const bounded = raw.slice(0, Math.max(maxChars, MAX_SCRUB_INPUT_CHARS)).replace(/\s+/g, " ").trim()
+  if (!bounded) return ""
 
   // Strip URL query/hash/credentials and scrub PII inside URL paths first
-  text = text.replace(/https?:\/\/[^\s<>"')\]}]+/gi, (rawUrl) => maskUrlForDisplay(rawUrl))
-  return scrubInlinePiiPatterns(text)
+  const urlScrubbed = bounded.replace(/https?:\/\/[^\s<>"')\]}]+/gi, (rawUrl) => maskUrlForDisplay(rawUrl))
+  const fullyScrubbed = scrubInlinePiiPatterns(urlScrubbed)
+  if (fullyScrubbed.length <= maxChars) return fullyScrubbed
+  return `${fullyScrubbed.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`
 }
 
 /**
@@ -361,10 +415,41 @@ function clampScore(score: number): number {
   return Math.max(0, Math.min(100, Math.round(score)))
 }
 
+function extractHostFromMaskedEntity(raw: string): string | null {
+  const trimmed = raw.trim().toLowerCase()
+  if (!trimmed) return null
+  try {
+    const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+    const parsed = new URL(withScheme)
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "")
+    return host || null
+  } catch {
+    return null
+  }
+}
+
+function verdictMatchesInspectedLink(
+  verdict: DosafeEntityVerdict,
+  linkInspection: LinkInspectionSnapshot | null
+): boolean {
+  const entityType = verdict.entityType.trim().toLowerCase()
+  if (entityType !== "url" && entityType !== "domain") return false
+  const targetHost = (linkInspection?.finalDomain || linkInspection?.domain || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, "")
+  if (!targetHost) return false
+  const verdictHost = extractHostFromMaskedEntity(verdict.entityIdMasked)
+  return verdictHost === targetHost
+}
+
+function sanitizeBreakdownText(raw: string, maxChars: number, nameMasks: readonly SensitiveNameMaskPair[]): string {
+  const withNamesMasked = applySensitiveNameMasks(raw, nameMasks)
+  return scrubPiiForDisplay(withNamesMasked, maxChars)
+}
+
 function toSingleLine(text: string, maxChars = 180): string {
-  const clean = scrubPiiForDisplay(text, maxChars + 40)
-  if (clean.length <= maxChars) return clean
-  return `${clean.slice(0, maxChars - 1).trimEnd()}…`
+  return scrubPiiForDisplay(text, maxChars)
 }
 
 // ---------------------------------------------------------------------------
@@ -679,6 +764,10 @@ function buildScamRedFlags(
     if (hasDosafeSignalForType(verdict.entityType)) continue
 
     const typeLabel = formatDosafeEntityTypeVi(verdict.entityType)
+    const maskedEntity =
+      verdict.entityType.trim().toLowerCase() === "organization"
+        ? maskOrganizerNameForDisplay(verdict.entityIdMasked, false)
+        : scrubPiiForDisplay(verdict.entityIdMasked, 80)
     upsertItem({
       id: `dosafe-verdict-${verdict.entityType}-${i + 1}`,
       severity: isCritical ? "flag" : "warn",
@@ -687,7 +776,7 @@ function buildScamRedFlags(
         : `Tín hiệu cần lưu ý từ cộng đồng với ${typeLabel}`,
       detailVi:
         verdict.summary ||
-        `Thực thể ${verdict.entityIdMasked} có điểm rủi ro ${verdict.riskScore}/100 trong dữ liệu cảnh báo cộng đồng.`,
+        `Thực thể ${maskedEntity} có điểm rủi ro ${verdict.riskScore}/100 trong dữ liệu cảnh báo cộng đồng.`,
       originLabelVi: "Cảnh báo lừa đảo cộng đồng",
     })
   }
@@ -812,7 +901,8 @@ function buildLinkItemRow(
       Boolean(linkInspection?.isHttps) &&
       (linkInspection?.platform === "give" || isGiveHost(linkInspection?.finalDomain || linkInspection?.domain))
     const hasCleanDosafeUrlVerdict =
-      report.dosafe.status === "ok" && urlVerdicts.some((v) => !v.flagged && v.riskScore < 40)
+      report.dosafe.status === "ok" &&
+      urlVerdicts.some((v) => !v.flagged && v.riskScore < 40 && verdictMatchesInspectedLink(v, linkInspection))
     const isReadableHttps =
       Boolean(linkInspection?.isHttps) &&
       (linkInspection?.fetchStatus === "fetched" || linkInspection?.fetchStatus === "oembed")
@@ -1063,6 +1153,9 @@ function buildContentItemRow(
 ): ItemRiskRow {
   const allContentPillarSignals = allSignals.filter((s) => s.pillar === "campaign_content")
   const hasLinkSignalsInContentPillar = allContentPillarSignals.some(isLinkSignal)
+  const hasRiskyLinkSignalsInContentPillar = allContentPillarSignals.some(
+    (s) => isLinkSignal(s) && (s.severity === "warn" || s.severity === "flag")
+  )
   const contentSignals = allContentPillarSignals.filter((s) => !isLinkSignal(s))
 
   const provided =
@@ -1086,8 +1179,9 @@ function buildContentItemRow(
       s.severity === "pass" && (s.id === "content-decree93-cues-present" || s.id === "content-goal-milestone-aligned")
   )
 
-  // Avoid bleeding link-only URL scores into the content row when link signals belong to the `link` row.
-  const effectiveContentScore = hasLinkSignalsInContentPillar ? 0 : report.pillars.campaign_content.score
+  // Only suppress the pillar score when a risky link signal (warn/flag) contributed to it,
+  // so a benign `content-dosafe-url-clean-*` never downgrades a critical text-trap score.
+  const effectiveContentScore = hasRiskyLinkSignalsInContentPillar ? 0 : report.pillars.campaign_content.score
 
   const riskLevel = derivePillarItemRiskLevel(provided, effectiveContentScore, contentSignals, [], hasTrustedPositive)
 
@@ -1241,22 +1335,69 @@ export function buildDonorRiskBreakdown(
 ): DonorRiskBreakdown {
   const linkInspection = context?.linkInspection ?? report.linkInspection ?? null
   const allSignals = collectAllSignals(report, context?.extraSignals)
+  const isVerifiedOrg = allSignals.some((s) => s.id === "organizer-verified" && s.severity === "pass")
 
-  const accuracyOverview = buildAccuracyOverview(report, allSignals, linkInspection, context)
-  const scamRedFlags = buildScamRedFlags(report, allSignals, context)
-  const itemRisks: ItemRiskRow[] = [
+  const personalNameMasks = buildSensitivePersonalNameMasks(context, isVerifiedOrg)
+  // Also scrub any non-institutional personal name carried inside DOSafe `organization` verdicts
+  for (const verdict of report.dosafe.verdicts) {
+    if (verdict.entityType.trim().toLowerCase() !== "organization") continue
+    const candidate = verdict.entityIdMasked?.trim()
+    if (!candidate || candidate.length < 4 || isVerifiedOrg || isInstitutionalDisplayName(candidate)) continue
+    const masked = maskOrganizerNameForDisplay(candidate, false)
+    if (masked && masked !== candidate) {
+      personalNameMasks.push({ regex: new RegExp(escapeRegExp(candidate), "giu"), masked })
+    }
+  }
+
+  const accuracyOverviewRaw = buildAccuracyOverview(report, allSignals, linkInspection, context)
+  const scamRedFlagsRaw = buildScamRedFlags(report, allSignals, context)
+  const itemRisksRaw: ItemRiskRow[] = [
     buildLinkItemRow(report, allSignals, linkInspection, context),
     buildBankItemRow(report, allSignals, context),
     buildPhoneItemRow(report, allSignals, context),
     buildOrganizerItemRow(report, allSignals, context),
     buildContentItemRow(report, allSignals, linkInspection, context),
   ]
-  const suggestions = buildSuggestions(report, allSignals, linkInspection)
+  const suggestionsRaw = buildSuggestions(report, allSignals, linkInspection)
+
+  if (personalNameMasks.length === 0) {
+    return {
+      accuracyOverview: accuracyOverviewRaw,
+      scamRedFlags: scamRedFlagsRaw,
+      itemRisks: itemRisksRaw,
+      suggestions: suggestionsRaw,
+    }
+  }
 
   return {
-    accuracyOverview,
-    scamRedFlags,
-    itemRisks,
-    suggestions,
+    accuracyOverview: {
+      ...accuracyOverviewRaw,
+      verifiedPointsVi: accuracyOverviewRaw.verifiedPointsVi.map((t) =>
+        sanitizeBreakdownText(t, 180, personalNameMasks)
+      ),
+      missingOrInconsistentVi: accuracyOverviewRaw.missingOrInconsistentVi.map((t) =>
+        sanitizeBreakdownText(t, 200, personalNameMasks)
+      ),
+      ...(accuracyOverviewRaw.aiAccuracyAssessmentVi
+        ? {
+            aiAccuracyAssessmentVi: sanitizeBreakdownText(
+              accuracyOverviewRaw.aiAccuracyAssessmentVi,
+              360,
+              personalNameMasks
+            ),
+          }
+        : {}),
+    },
+    scamRedFlags: scamRedFlagsRaw.map((item) => ({
+      ...item,
+      titleVi: sanitizeBreakdownText(item.titleVi, 160, personalNameMasks),
+      detailVi: sanitizeBreakdownText(item.detailVi, 320, personalNameMasks),
+    })),
+    itemRisks: itemRisksRaw.map((row) => ({
+      ...row,
+      maskedValueVi: sanitizeBreakdownText(row.maskedValueVi, 120, personalNameMasks),
+      reasonVi: sanitizeBreakdownText(row.reasonVi, 180, personalNameMasks),
+    })),
+    suggestions: suggestionsRaw.map((s) => sanitizeBreakdownText(s, 220, personalNameMasks)),
   }
 }

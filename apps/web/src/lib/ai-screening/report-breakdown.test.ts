@@ -524,17 +524,24 @@ describe("ai-screening/report-breakdown", () => {
 
   it("provides standalone PII helper behavior for emails, URLs, glued labels, VND amounts, dates, and names", () => {
     expect(scrubPiiForDisplay("Gửi mail test.user@give.vn hoặc 0912345678")).toBe("Gửi mail t***@give.vn hoặc ****5678")
-    // Glued-label PII is scrubbed
+    // Glued-label PII and false-currency bank accounts ("đồng thời", "DONG A BANK") are scrubbed
     expect(scrubPiiForDisplay("STK0011012345678 sdt0903814275 MB0011012345678")).toBe(
       "STK****5678 sdt****4275 MB****5678"
     )
+    expect(scrubPiiForDisplay("STK 0011012345678 đồng thời gọi hỗ trợ")).toBe("STK ****5678 đồng thời gọi hỗ trợ")
+    expect(scrubPiiForDisplay("0011012345678 DONG A BANK")).toBe("****5678 DONG A BANK")
+    // Truncation happens AFTER scrubbing so PII straddling maxChars never leaks partial digits/emails
+    const boundaryEmail = `${"a".repeat(350)} donor.secret@example.com`
+    const scrubbedBoundary = scrubPiiForDisplay(boundaryEmail, 360)
+    expect(scrubbedBoundary).not.toContain("donor.secret")
+    expect(scrubbedBoundary).not.toContain("@example")
     // VND amounts (>= 10M), ISO/VN dates, and year ranges survive intact
     expect(
       scrubPiiForDisplay(
-        "Chiến dịch đặt mục tiêu 50.000.000 VND (hoặc 99.999.999.999.999.999 VND / 500000000 đồng) từ 2026-12-26 đến 01-03-2027 giai đoạn 2025-2026."
+        "Chiến dịch đặt mục tiêu 50.000.000 VND (hoặc 99.999.999.999.999.999 VND / 500000000 đồng.) từ 2026-12-26 đến 01-03-2027 giai đoạn 2025-2026."
       )
     ).toBe(
-      "Chiến dịch đặt mục tiêu 50.000.000 VND (hoặc 99.999.999.999.999.999 VND / 500000000 đồng) từ 2026-12-26 đến 01-03-2027 giai đoạn 2025-2026."
+      "Chiến dịch đặt mục tiêu 50.000.000 VND (hoặc 99.999.999.999.999.999 VND / 500000000 đồng.) từ 2026-12-26 đến 01-03-2027 giai đoạn 2025-2026."
     )
     // URL paths containing raw phone numbers, CCCD, or email are scrubbed before truncation
     expect(maskUrlForDisplay("https://zalo.me/0903814275")).toBe("zalo.me/****4275")
@@ -706,6 +713,129 @@ describe("ai-screening/report-breakdown", () => {
     expect(collisionBreakdown.scamRedFlags).toHaveLength(1)
     expect(collisionBreakdown.scamRedFlags[0]?.severity).toBe("flag")
     expect(collisionBreakdown.scamRedFlags[0]?.originLabelVi).toBe("Code kiểm tra tự động")
+
+    // Fetched HTTPS link with DOSafe ok ONLY for an unrelated domain/handle -> MUST stay unverified
+    const unrelatedVerdictLink = buildDonorRiskBreakdown(
+      makeBaseReport({
+        dosafe: {
+          status: "ok",
+          verdicts: [
+            {
+              entityType: "url",
+              entityIdMasked: "benign.example/info",
+              riskScore: 0,
+              riskLevel: "safe",
+              flagged: false,
+              categories: [],
+              sources: ["dosafe"],
+              signals: [],
+              clusterLinked: false,
+            },
+            {
+              entityType: "facebook",
+              entityIdMasked: "groups",
+              riskScore: 0,
+              riskLevel: "safe",
+              flagged: false,
+              categories: [],
+              sources: ["dosafe"],
+              signals: [],
+              clusterLinked: false,
+            },
+          ],
+        },
+        linkInspection: {
+          platform: "website",
+          platformLabelVi: "Trang web",
+          domain: "different-site.example",
+          isHttps: true,
+          isShortener: false,
+          fetchStatus: "fetched",
+        },
+      })
+    )
+    expect(unrelatedVerdictLink.itemRisks.find((r) => r.key === "link")?.riskLevel).toBe("unverified")
+
+    // Benign content-dosafe-url-clean-* does NOT downgrade a critical (83) content pillar to high
+    const cleanUrlCriticalContent = buildDonorRiskBreakdown(
+      makeBaseReport({
+        pillars: {
+          phone: {
+            pillar: "phone",
+            labelVi: PILLAR_LABELS_VI.phone,
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+          bank_account: {
+            pillar: "bank_account",
+            labelVi: PILLAR_LABELS_VI.bank_account,
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+          organizer: {
+            pillar: "organizer",
+            labelVi: PILLAR_LABELS_VI.organizer,
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+          campaign_content: {
+            pillar: "campaign_content",
+            labelVi: PILLAR_LABELS_VI.campaign_content,
+            score: 83,
+            level: "critical",
+            checked: true,
+            signals: [
+              {
+                id: "content-offplatform-transfer-trap",
+                pillar: "campaign_content",
+                severity: "flag",
+                titleVi: "Phát hiện dấu hiệu kêu gọi chuyển tiền ngoài nền tảng Give",
+                detailVi: "Chuyển thẳng STK",
+                source: "rules",
+              },
+              {
+                id: "content-dosafe-url-clean-1",
+                pillar: "campaign_content",
+                severity: "pass",
+                titleVi: "Liên kết ngoài chưa ghi nhận cảnh báo trên DOSafe",
+                detailVi: "Sạch",
+                source: "dosafe",
+              },
+            ],
+          },
+        },
+      })
+    )
+    expect(cleanUrlCriticalContent.itemRisks.find((r) => r.key === "content")?.riskLevel).toBe("critical")
+
+    // Personal name in organization DOSafe verdict is masked in scamRedFlags too
+    const personalOrgVerdict = buildDonorRiskBreakdown(
+      makeBaseReport({
+        dosafe: {
+          status: "ok",
+          verdicts: [
+            {
+              entityType: "organization",
+              entityIdMasked: "Nguyễn Văn An",
+              riskScore: 80,
+              riskLevel: "high",
+              flagged: true,
+              categories: ["scam"],
+              sources: ["dosafe"],
+              signals: [],
+              clusterLinked: false,
+            },
+          ],
+        },
+      })
+    )
+    expect(JSON.stringify(personalOrgVerdict)).not.toContain("Nguyễn Văn An")
 
     // fetchStatus === "error" surfaces paste/screenshot suggestion
     const fetchErrorBreakdown = buildDonorRiskBreakdown(

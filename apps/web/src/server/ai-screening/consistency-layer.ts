@@ -287,7 +287,6 @@ const BANK_ACCOUNT_ORG_TOKENS = new Set([
   "jsc",
   "corp",
   "org",
-  "ngo",
   "fund",
   "committee",
 ])
@@ -655,7 +654,14 @@ function detectTextOfficialClaim(tokens: AlignedTokens, allowTitleLead: boolean)
   if (allowTitleLead) {
     const leadLen = institutionHeadLengthAt(tokens, 0)
     if (leadLen > 0) {
-      return asciiTokens.slice(0, Math.min(asciiTokens.length, leadLen + 4)).join(" ")
+      let endIdx = Math.min(asciiTokens.length, leadLen + 4)
+      for (let j = leadLen; j < endIdx; j += 1) {
+        if (FUNDRAISING_VERB_PHRASES.some((verb) => matchesPhraseAt(asciiTokens, j, verb))) {
+          endIdx = j
+          break
+        }
+      }
+      return asciiTokens.slice(0, endIdx).join(" ")
     }
   }
 
@@ -743,8 +749,7 @@ function evaluateOrgVsAccountConsistency(input: ConsistencyEvaluationInput): {
   const accountHasOrgMarker = hasOrgMarkerInAccountName(accountName)
   const accountIsPersonal = looksLikePersonalAccountName(accountName)
 
-  const comparison =
-    orgClaim.claimedName && !orgClaim.fromTextOnly ? compareOrgLegalName(accountName, orgClaim.claimedName) : null
+  const comparison = orgClaim.claimedName ? compareOrgLegalName(accountName, orgClaim.claimedName) : null
 
   if (comparison && (comparison.matchLevel === "exact" || comparison.matchLevel === "strong_match")) {
     return { signal: null, delta: 0 }
@@ -767,7 +772,7 @@ function evaluateOrgVsAccountConsistency(input: ConsistencyEvaluationInput): {
   }
 
   // Case B: Explicit organization name clearly mismatches a different non-personal account name
-  if (comparison && comparison.matchLevel === "mismatch") {
+  if (!orgClaim.fromTextOnly && comparison && comparison.matchLevel === "mismatch") {
     return {
       delta: 28,
       signal: {
@@ -783,21 +788,18 @@ function evaluateOrgVsAccountConsistency(input: ConsistencyEvaluationInput): {
   }
 
   // Case C: Text-only claim of official institution with mismatched non-personal account name
-  if (orgClaim.fromTextOnly && !accountHasOrgMarker && orgClaim.claimedName) {
-    const textComparison = compareOrgLegalName(accountName, orgClaim.claimedName)
-    if (textComparison.matchLevel === "mismatch") {
-      return {
-        delta: 28,
-        signal: {
-          id: "consistency-org-personal-account-mismatch",
-          pillar: "bank_account",
-          severity: "flag",
-          titleVi: "Nội dung mang danh nghĩa tổ chức nhưng tên chủ tài khoản không tương ứng",
-          detailVi:
-            "Bài kêu gọi nêu danh nghĩa tổ chức/đơn vị chính thức nhưng tên chủ tài khoản nhận tiền không thể hiện tên tổ chức tương ứng. Cần xác minh trực tiếp qua kênh chính thức của tổ chức.",
-          source: "rules",
-        },
-      }
+  if (orgClaim.fromTextOnly && !accountHasOrgMarker && comparison && comparison.matchLevel === "mismatch") {
+    return {
+      delta: 28,
+      signal: {
+        id: "consistency-org-personal-account-mismatch",
+        pillar: "bank_account",
+        severity: "flag",
+        titleVi: "Nội dung mang danh nghĩa tổ chức nhưng tên chủ tài khoản không tương ứng",
+        detailVi:
+          "Bài kêu gọi nêu danh nghĩa tổ chức/đơn vị chính thức nhưng tên chủ tài khoản nhận tiền không thể hiện tên tổ chức tương ứng. Cần xác minh trực tiếp qua kênh chính thức của tổ chức.",
+        source: "rules",
+      },
     }
   }
 
@@ -988,16 +990,46 @@ const PERSONAL_TRANSFER_TEXT_PHRASES: readonly string[] = [
 
 const GENERIC_TRANSFER_CUES: readonly string[] = ["chuyen khoan", "chuyen tien", "stk", "so tai khoan", "ung ho qua"]
 
-// Strictly allowlisted public statement hosts so an arbitrary URL like
-// `https://evil.example/sao-ke` can never suppress the urgency combo flag.
-const ALLOWLISTED_PUBLIC_STATEMENT_LINK_RE =
-  /https:\/\/(?:(?:www\.)?give\.vn\/chien-dich\/|(?:www\.)?thiennguyen\.app\/|docs\.google\.com\/spreadsheets\/)/i
+const HTTPS_URL_EXTRACT_RE = /https:\/\/[^\s<>"')\]}]+/gi
+const VERIFIED_GIVE_CAMPAIGN_PATH_RE = /^\/chien-dich\/[a-z0-9][a-z0-9-]{2,}\/?$/i
+const VERIFIED_THIENNGUYEN_PATH_RE = /^\/[a-z0-9][a-z0-9/_-]{2,}$/i
+
+/**
+ * Strictly parses URLs in text with `new URL()` and accepts ONLY exact
+ * verified public statement hosts (`give.vn/chien-dich/<slug>` or
+ * `thiennguyen.app/<account-path>`). Never trusts query-embedded URLs
+ * (`https://evil.example/?u=https://give.vn/chien-dich/x`), bare paths, or
+ * self-editable spreadsheets.
+ */
+function hasTrustedPublicStatementUrlInText(rawCombinedText: string): boolean {
+  for (const match of rawCombinedText.matchAll(HTTPS_URL_EXTRACT_RE)) {
+    const cleaned = match[0].replace(/[.,;:!?]+$/, "")
+    try {
+      const parsed = new URL(cleaned)
+      if (parsed.protocol !== "https:") continue
+      if (parsed.username || parsed.password) continue
+      const host = parsed.hostname.toLowerCase()
+      if ((host === "give.vn" || host === "www.give.vn") && VERIFIED_GIVE_CAMPAIGN_PATH_RE.test(parsed.pathname)) {
+        return true
+      }
+      if (
+        (host === "thiennguyen.app" || host === "www.thiennguyen.app") &&
+        VERIFIED_THIENNGUYEN_PATH_RE.test(parsed.pathname)
+      ) {
+        return true
+      }
+    } catch {
+      // Ignore malformed URLs in free text
+    }
+  }
+  return false
+}
 
 function hasPublicStatementLink(input: ConsistencyEvaluationInput, rawCombinedText: string): boolean {
   if (input.publicStatementUrl?.trim()) return true
   if (input.statementFreshness?.trim()) return true
   if (input.campaignSlug?.trim()) return true
-  return ALLOWLISTED_PUBLIC_STATEMENT_LINK_RE.test(rawCombinedText)
+  return hasTrustedPublicStatementUrlInText(rawCombinedText)
 }
 
 function evaluateUrgencyPersonalTransferCombo(
