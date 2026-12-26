@@ -71,6 +71,7 @@ export interface AiAuditLinkContext {
   domain: string
   finalDomain?: string
   fetchStatus: string
+  truncated?: boolean
   title?: string
   description?: string
   hasShortenerRedirect?: boolean
@@ -695,6 +696,11 @@ function buildSanitizedLinkContextLines(linkContext: AiAuditLinkContext | undefi
     lines.push(`- Tên miền đích sau chuyển hướng: ${safeFinalDomain}`)
   }
   lines.push(`- Trạng thái truy xuất: ${safeFetchStatus}`)
+  if (linkContext.truncated) {
+    lines.push(
+      "- Phạm vi đọc trang: chỉ đọc phần đầu trang do vượt giới hạn dung lượng (thông tin nằm sâu hơn có thể chưa được quét hết)"
+    )
+  }
   if (linkContext.hasShortenerRedirect !== undefined) {
     lines.push(`- Qua liên kết rút gọn/chuyển hướng: ${linkContext.hasShortenerRedirect ? "có" : "không"}`)
   }

@@ -326,6 +326,7 @@ function sanitizeLinkInspectionForOrganizer(
     isShortener: Boolean(linkInspection.isShortener),
     fetchStatus: linkInspection.fetchStatus,
     fetchNoteVi: scrubPiiForDisplay(linkInspection.fetchNoteVi, 320),
+    ...(linkInspection.truncated === true ? { truncated: true } : {}),
     ...(pageTitle ? { pageTitle } : {}),
     extractedPhoneCount: scope === "content_only" ? 0 : clampNonNegativeInt(linkInspection.extractedPhoneCount),
     extractedBankAccountCount:

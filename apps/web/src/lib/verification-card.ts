@@ -530,6 +530,7 @@ export interface VerificationCardLinkContext {
   readonly platformLabelVi: string
   readonly maskedDomain: string | null
   readonly fetchStatus: ScreeningLinkFetchStatus
+  readonly truncated?: boolean
   readonly isShortener: boolean
   readonly isHttps: boolean
 }
@@ -649,6 +650,12 @@ function buildLinkUnreadableFinding(linkContext: VerificationCardLinkContext | n
         text: `Chưa tải tự động được nội dung bài viết từ ${linkContext.platformLabelVi} — hãy tự kiểm tra thêm văn bản.`,
       }
     default:
+      if (linkContext.truncated) {
+        return {
+          severity: "info",
+          text: "Trang đích dài hơn giới hạn đọc nhanh — Give mới đọc phần đầu trang, nội dung phía dưới có thể chưa được quét hết.",
+        }
+      }
       return null
   }
 }
@@ -785,6 +792,7 @@ function buildLinkContextFromReport(report: ScreeningReport): VerificationCardLi
     platformLabelVi,
     maskedDomain,
     fetchStatus: link.fetchStatus,
+    ...(link.truncated ? { truncated: true } : {}),
     isShortener: Boolean(link.isShortener),
     isHttps: Boolean(link.isHttps),
   }
@@ -810,16 +818,18 @@ export function buildVerificationCardModel(input: VerificationCardInput): Verifi
     linkFetchStatus === "blocked" ||
     linkFetchStatus === "timeout" ||
     linkFetchStatus === "error"
+  const isLinkTruncated =
+    Boolean(linkContext?.truncated) && (linkFetchStatus === "fetched" || linkFetchStatus === "oembed")
   const isSeverelyIncomplete = completenessScore !== null && completenessScore < 40
   const hasScamIndicators = (report.ai.scamIndicatorsVi ?? []).some((item) => item.trim().length > 0)
 
-  // Zero-false-green invariant: never classify blocked, scam-flagged, unreadable, or severely incomplete reports as green "safe"
+  // Zero-false-green invariant: never classify blocked, scam-flagged, unreadable, truncated, or severely incomplete reports as green "safe"
   let verdictTone: TrafficLightTone = verdict.tone
   if (isLinkBlocked && (verdictTone === "safe" || verdictTone === "neutral")) {
     verdictTone = "warning"
   } else if (verdictTone === "safe" && hasScamIndicators) {
     verdictTone = "warning"
-  } else if (verdictTone === "safe" && (isLinkUnreadable || isSeverelyIncomplete)) {
+  } else if (verdictTone === "safe" && (isLinkUnreadable || isLinkTruncated || isSeverelyIncomplete)) {
     verdictTone = "neutral"
   }
 
@@ -870,7 +880,9 @@ export function buildVerificationCardModel(input: VerificationCardInput): Verifi
         ? "Nguồn đối chiếu tạm gián đoạn — chưa thể kết luận"
         : isLinkUnreadable
           ? "Chưa đọc được nội dung bài đăng — cần kiểm chứng thêm"
-          : "Chưa đủ căn cứ xác minh — cần kiểm tra thêm"
+          : isLinkTruncated
+            ? "Mới đọc phần đầu trang — cần kiểm chứng thêm"
+            : "Chưa đủ căn cứ xác minh — cần kiểm tra thêm"
       : downgradedToWarning
         ? isLinkBlocked
           ? "Đường dẫn bị chặn truy cập — cần kiểm chứng trước khi ủng hộ"
@@ -880,7 +892,9 @@ export function buildVerificationCardModel(input: VerificationCardInput): Verifi
   const neutralGuidance = downgradedToNeutral
     ? isLinkUnreadable
       ? "Chưa đọc được đầy đủ nội dung bài đăng từ đường dẫn — cần đối chiếu thêm sao kê và danh tính trước khi ủng hộ."
-      : "Thông tin cung cấp còn thiếu nhiều mục quan trọng — chưa đủ căn cứ để khẳng định an toàn."
+      : isLinkTruncated
+        ? "Trang nguồn dài hơn giới hạn đọc nhanh nên Give mới đọc phần đầu trang — hãy đối chiếu thêm thông tin nằm sâu hơn trước khi ủng hộ."
+        : "Thông tin cung cấp còn thiếu nhiều mục quan trọng — chưa đủ căn cứ để khẳng định an toàn."
     : verdict.guidanceVi
 
   const summary =

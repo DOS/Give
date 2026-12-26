@@ -277,7 +277,12 @@ function ScreeningReportPanel({
                 {linkInspection.platformLabelVi}
               </Badge>
               <Badge
-                tone={LINK_FETCH_STATUS_TONE[linkInspection.fetchStatus]}
+                tone={
+                  linkInspection.truncated &&
+                  (linkInspection.fetchStatus === "fetched" || linkInspection.fetchStatus === "oembed")
+                    ? "warning"
+                    : LINK_FETCH_STATUS_TONE[linkInspection.fetchStatus]
+                }
                 wrap
                 data-link-fetch-status={linkInspection.fetchStatus}
               >
@@ -295,6 +300,12 @@ function ScreeningReportPanel({
                   Liên kết rút gọn
                 </Badge>
               )}
+              {linkInspection.truncated &&
+                (linkInspection.fetchStatus === "fetched" || linkInspection.fetchStatus === "oembed") && (
+                  <Badge tone="warning" wrap data-link-truncated>
+                    Chỉ đọc phần đầu
+                  </Badge>
+                )}
               {hasDistinctRedirectDomain && (
                 <Badge tone="warning" wrap data-link-redirect>
                   Chuyển hướng tên miền
