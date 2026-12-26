@@ -196,13 +196,13 @@ export function formatPlainDisplayCopyVi(raw: string | undefined): string {
   if (!trimmed) return ""
   return trimmed
     .replace(/dữ liệu đối chiếu DOSafe/gi, "dữ liệu cảnh báo an toàn")
-    .replace(/\bDOSafe\b/gi, "hệ thống cảnh báo an toàn")
+    .replace(/(?<![\p{L}\p{N}_.-])DOSafe(?![\p{L}\p{N}_-]|\.[a-z0-9])/giu, "hệ thống cảnh báo an toàn")
     .replace(/Ngân hàng NAPAS hợp lệ/gi, "Ngân hàng Việt Nam hợp lệ")
     .replace(/danh sách NAPAS chuẩn/gi, "danh sách ngân hàng Việt Nam chuẩn")
-    .replace(/\bNAPAS\b/gi, "ngân hàng Việt Nam")
+    .replace(/(?<![\p{L}\p{N}_.-])NAPAS(?![\p{L}\p{N}_-]|\.[a-z0-9])/giu, "ngân hàng Việt Nam")
     .replace(/\s*\((?:mã\s+)?BIN\s+\d+\)/gi, "")
     .replace(/Mã BIN ngân hàng/gi, "Mã ngân hàng")
-    .replace(/\bBIN\b/g, "mã ngân hàng")
+    .replace(/(?<![\p{L}\p{N}_.-])BIN(?![\p{L}\p{N}_-]|\.[a-z0-9])/gu, "mã ngân hàng")
     .replace(
       /((?:sàng lọc|đối chiếu|kiểm tra|thẩm định|phân tích|quy trình|bộ lọc)\s+)4\s*lớp(?!\s*học)/giu,
       "$1nhiều bước"
@@ -288,6 +288,7 @@ const EXPLICIT_BANK_PREFIX_RE = /^(?:stk|số\s*tk|so\s*tk|số\s*tài\s*khoản
 const VN_MOBILE_LOCAL_RE = /^0[35789]\d{8}$/
 const EXPLICIT_URI_SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i
 const BARE_HOST_WITH_PORT_RE = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+:\d{1,5}(?:[/?#]|$)/i
+const CURRENCY_OR_NUMERIC_TOKEN_RE = /^\d[\d.,]*(?:đ|₫|vn[dđ])?$/iu
 
 const EXTRA_BANK_ALIASES: Readonly<Record<string, string>> = {
   vietcom: "970436",
@@ -501,13 +502,19 @@ export function buildSmartLinkPillMeta(linkTarget: LinkTargetInfo): SmartLinkPil
 }
 
 /**
- * Returns an honest plain-Vietnamese fallback notice when a link's domain was
- * checked for safety but the destination platform hid or blocked the post text
- * (`login_wall`, `blocked`, `timeout`, or `error`).
+ * Returns an honest plain-Vietnamese fallback notice when a link's text could
+ * not be read (`login_wall`, `blocked`, `timeout`, or `error`).
+ *
+ * - `blocked` indicates Give refused to open the URL (or redirect target) due
+ *   to an invalid/non-public address — NEVER claims the link passed a safety
+ *   lookup and advises not opening it.
+ * - `login_wall` / `timeout` / `error` claim a completed alert lookup ONLY when
+ *   `linkAlertLookupCompleted` is explicitly true (verified for the link entity
+ *   itself, not merely a phone/bank check in the same request).
  */
 export function getLinkFallbackNotice(
   linkInspection: ScreeningLinkInspectionSummary | null | undefined,
-  dosafeStatus?: ScreeningReport["dosafe"]["status"]
+  options?: { linkAlertLookupCompleted?: boolean }
 ): LinkFallbackNotice | null {
   if (!linkInspection) return null
   const { fetchStatus } = linkInspection
@@ -523,10 +530,20 @@ export function getLinkFallbackNotice(
   const platformLabelVi = linkInspection.platformLabelVi?.trim() || "Trang nguồn"
   const domainDisplay = (linkInspection.finalDomain || linkInspection.domain || linkInspection.urlMasked || "").trim()
   const domainSuffix = domainDisplay ? ` (${domainDisplay})` : ""
-  const linkCheckLeadVi =
-    dosafeStatus === "ok"
-      ? `Hệ thống đã kiểm tra độ an toàn và đối chiếu cảnh báo cho đường dẫn${domainSuffix}`
-      : `Hệ thống đã kiểm tra cấu trúc tên miền của đường dẫn${domainSuffix} (kênh đối chiếu cảnh báo cộng đồng hiện chưa hoàn tất đầy đủ)`
+
+  if (fetchStatus === "blocked") {
+    return {
+      fetchStatus,
+      platformLabelVi,
+      domainDisplay,
+      titleVi: "Hệ thống đã chặn mở đường dẫn do địa chỉ đích không hợp lệ hoặc nội bộ",
+      summaryVi: `Hệ thống từ chối truy cập đường dẫn${domainSuffix} vì địa chỉ gốc hoặc trang chuyển hướng trỏ tới địa chỉ không công khai hoặc không hợp lệ. Bạn không nên bấm mở liên kết này; nếu vẫn cần kiểm chứng bài kêu gọi, hãy dán trực tiếp văn bản bài đăng bên dưới.`,
+    }
+  }
+
+  const linkCheckLeadVi = options?.linkAlertLookupCompleted
+    ? `Hệ thống đã kiểm tra độ an toàn tên miền và đối chiếu cảnh báo cho đường dẫn${domainSuffix}`
+    : `Hệ thống đã kiểm tra cấu trúc tên miền của đường dẫn${domainSuffix} (chưa hoàn tất đối chiếu cảnh báo riêng cho liên kết này)`
 
   switch (fetchStatus) {
     case "login_wall":
@@ -536,14 +553,6 @@ export function getLinkFallbackNotice(
         domainDisplay,
         titleVi: `${platformLabelVi} ẩn nội dung bài đăng với máy chủ tự động`,
         summaryVi: `${linkCheckLeadVi}, nhưng ${platformLabelVi} yêu cầu đăng nhập nên chưa đọc được văn bản bài viết. Hãy dán nội dung bài đăng để AI và quy tắc tự động phân tích trọn vẹn 100% (hoặc tải ảnh biên nhận chuyển khoản nếu bạn muốn kiểm tra dấu hiệu chỉnh sửa ảnh).`,
-      }
-    case "blocked":
-      return {
-        fetchStatus,
-        platformLabelVi,
-        domainDisplay,
-        titleVi: `${platformLabelVi} chặn máy chủ tự động đọc nội dung bài viết`,
-        summaryVi: `${linkCheckLeadVi}, nhưng trang đích đang chặn truy cập tự động. Hãy dán nội dung bài đăng để hoàn tất phân tích đầy đủ 100% (hoặc tải ảnh biên nhận/chứng từ nếu muốn kiểm tra dấu hiệu chỉnh sửa ảnh).`,
       }
     case "timeout":
       return {
@@ -618,7 +627,8 @@ export function detectSmartCheckerInput(rawInput: string, selectedBankBin?: stri
       (isBareHostWithPort || !EXPLICIT_URI_SCHEME_RE.test(trimmed)) &&
       !trimmed.startsWith("/") &&
       trimmed.includes(".") &&
-      !/^[\d\s.+()-]+$/.test(trimmed)
+      !/^[\d\s.+()-]+$/.test(trimmed) &&
+      !CURRENCY_OR_NUMERIC_TOKEN_RE.test(trimmed)
 
     if (hasHttpScheme || isSchemeLessHostCandidate) {
       const candidateUrl = hasHttpScheme ? trimmed : `https://${trimmed}`

@@ -1646,9 +1646,20 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
     }
     return submittedBreakdownContext ?? undefined
   }, [isShowingScanResult, activeExtraction, submittedBreakdownContext])
+  const linkAlertLookupCompleted = Boolean(
+    report &&
+    report.linkInspection &&
+    report.linkInspection.fetchStatus !== "blocked" &&
+    report.dosafe.status === "ok" &&
+    (report.linkInspection.dosafeVerifiedExact ||
+      report.dosafe.verdicts.some((v) => {
+        const entityType = v.entityType.trim().toLowerCase()
+        return entityType === "url" || entityType === "domain" || entityType === "facebook" || entityType === "telegram"
+      }))
+  )
   const linkFallbackNotice =
     report && !activeBreakdownContext?.hasContent
-      ? getLinkFallbackNotice(report.linkInspection, report.dosafe.status)
+      ? getLinkFallbackNotice(report.linkInspection, { linkAlertLookupCompleted })
       : null
   const donorBreakdown = useMemo(
     () => (report ? buildDonorRiskBreakdown(report, activeBreakdownContext) : null),
@@ -2324,10 +2335,10 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
               )}
             </div>
 
-            {/* Honest Unreadable / Login-Wall Fallback Card with 1-Tap Assist */}
+            {/* Honest Unreadable / Login-Wall / SSRF-Blocked Fallback Card with 1-Tap Assist */}
             {linkFallbackNotice && (
               <Callout
-                tone="warning"
+                tone={linkFallbackNotice.fetchStatus === "blocked" ? "danger" : "warning"}
                 title={linkFallbackNotice.titleVi}
                 data-link-fallback-card
                 data-link-fetch-status={linkFallbackNotice.fetchStatus}

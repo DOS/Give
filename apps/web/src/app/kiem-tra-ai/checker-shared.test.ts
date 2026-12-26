@@ -63,9 +63,12 @@ describe("Smart Input 2.0 platform classification & fallback helpers (Give v101E
     }
   })
 
-  it("does not misclassify dotted phones, non-http schemes, or embedded-credential URLs as external links, and still recognizes scheme-less host:port URLs", () => {
+  it("does not misclassify dotted phones, VND currency amounts, non-http schemes, or embedded-credential URLs as external links, and still recognizes scheme-less host:port URLs", () => {
     expect(detectSmartCheckerInput("0912.345.678").kind).toBe("phone")
     expect(detectSmartCheckerInput("1234.5678.9012").kind).toBe("bank_account")
+    expect(detectSmartCheckerInput("50.000.000đ").kind).toBe("text")
+    expect(detectSmartCheckerInput("50.000.000₫").kind).toBe("text")
+    expect(detectSmartCheckerInput("100.000vnd").kind).toBe("text")
     expect(detectSmartCheckerInput("javascript:alert(1)").kind).toBe("text")
     expect(detectSmartCheckerInput("mailto:demo@example.com").kind).toBe("text")
     expect(detectSmartCheckerInput("https://user:pass@facebook.com/post").kind).toBe("text")
@@ -76,7 +79,7 @@ describe("Smart Input 2.0 platform classification & fallback helpers (Give v101E
     expect(hostPort.linkTarget?.hasSuspiciousTld).toBe(true)
   })
 
-  it("strips internal banking/vendor jargon from display copy (DOSafe, NAPAS, BIN, 4 lớp) without corrupting real campaign facts like 'Xây 4 lớp học'", () => {
+  it("strips internal banking/vendor jargon from display copy without corrupting real campaign facts or domain names", () => {
     expect(formatPlainDisplayCopyVi("Ngân hàng Minh họa (BIN 970436)")).toBe("Ngân hàng Minh họa")
     expect(formatPlainDisplayCopyVi("Ngân hàng NAPAS hợp lệ (VCB)")).toBe("Ngân hàng Việt Nam hợp lệ (VCB)")
     expect(formatPlainDisplayCopyVi("Mã BIN ngân hàng không nằm trong danh sách NAPAS chuẩn của Give")).toBe(
@@ -87,6 +90,12 @@ describe("Smart Input 2.0 platform classification & fallback helpers (Give v101E
     )
     expect(formatPlainDisplayCopyVi("Xây 4 lớp học cho học sinh vùng cao")).toBe("Xây 4 lớp học cho học sinh vùng cao")
     expect(formatPlainDisplayCopyVi("Xây 24 lớp học ở miền núi")).toBe("Xây 24 lớp học ở miền núi")
+    expect(formatPlainDisplayCopyVi("Tên miền napas-verify.xyz có dấu hiệu giả mạo")).toBe(
+      "Tên miền napas-verify.xyz có dấu hiệu giả mạo"
+    )
+    expect(formatPlainDisplayCopyVi("Tra cứu tại dosafe.vn và napas.com.vn")).toBe(
+      "Tra cứu tại dosafe.vn và napas.com.vn"
+    )
   })
 
   it("maps LinkTargetInfo to semantic platform pills and calm Vietnamese hints", () => {
@@ -140,20 +149,35 @@ describe("Smart Input 2.0 platform classification & fallback helpers (Give v101E
       extractedBankAccountCount: 0,
     }
 
-    for (const status of ["login_wall", "blocked", "timeout", "error"] as const) {
-      const okNotice = getLinkFallbackNotice({ ...base, fetchStatus: status }, "ok")
+    for (const status of ["login_wall", "timeout", "error"] as const) {
+      const okNotice = getLinkFallbackNotice({ ...base, fetchStatus: status }, { linkAlertLookupCompleted: true })
       expect(okNotice).not.toBeNull()
       expect(okNotice?.fetchStatus).toBe(status)
       expect(okNotice?.summaryVi).toContain("facebook.com")
-      expect(okNotice?.summaryVi).toContain("đã kiểm tra độ an toàn và đối chiếu cảnh báo")
+      expect(okNotice?.summaryVi).toContain("đã kiểm tra độ an toàn tên miền và đối chiếu cảnh báo")
       expect(okNotice?.summaryVi).toContain("dán")
       expect(okNotice?.summaryVi).toContain("chỉnh sửa ảnh")
 
-      const degradedNotice = getLinkFallbackNotice({ ...base, fetchStatus: status }, "unavailable")
-      expect(degradedNotice?.summaryVi).toContain("cấu trúc tên miền")
-      expect(degradedNotice?.summaryVi).toContain("chưa hoàn tất đầy đủ")
-      expect(degradedNotice?.summaryVi).not.toContain("đã kiểm tra độ an toàn và đối chiếu cảnh báo")
+      const incompleteNotice = getLinkFallbackNotice(
+        { ...base, fetchStatus: status },
+        { linkAlertLookupCompleted: false }
+      )
+      expect(incompleteNotice?.summaryVi).toContain("cấu trúc tên miền")
+      expect(incompleteNotice?.summaryVi).toContain("chưa hoàn tất đối chiếu cảnh báo riêng")
+      expect(incompleteNotice?.summaryVi).not.toContain("đã kiểm tra độ an toàn tên miền và đối chiếu cảnh báo")
     }
+
+    // SSRF-blocked status MUST report Give's refusal due to non-public/invalid address and NEVER claim a safety check even if linkAlertLookupCompleted were passed
+    const blockedNotice = getLinkFallbackNotice(
+      { ...base, domain: "internal.test", fetchStatus: "blocked" },
+      { linkAlertLookupCompleted: true }
+    )
+    expect(blockedNotice).not.toBeNull()
+    expect(blockedNotice?.fetchStatus).toBe("blocked")
+    expect(blockedNotice?.titleVi).toContain("địa chỉ đích không hợp lệ hoặc nội bộ")
+    expect(blockedNotice?.summaryVi).toContain("không nên bấm mở liên kết này")
+    expect(blockedNotice?.summaryVi).not.toContain("đã kiểm tra độ an toàn")
+    expect(blockedNotice?.summaryVi).not.toContain("chặn truy cập tự động")
 
     for (const status of ["fetched", "oembed", "skipped"] as const) {
       expect(getLinkFallbackNotice({ ...base, fetchStatus: status })).toBeNull()

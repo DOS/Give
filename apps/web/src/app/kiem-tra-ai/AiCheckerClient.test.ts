@@ -1831,7 +1831,7 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     const fallbackCard = container.querySelector("[data-link-fallback-card]")!
     expect(fallbackCard).not.toBeNull()
     expect(fallbackCard.textContent).toContain("cấu trúc tên miền")
-    expect(fallbackCard.textContent).toContain("chưa hoàn tất đầy đủ")
+    expect(fallbackCard.textContent).toContain("chưa hoàn tất đối chiếu cảnh báo riêng")
 
     const block2 = container.querySelector('[data-breakdown-block="red-flags"]')!
     expect(block2.querySelector("[data-red-flags-clear]")).toBeNull()
@@ -1856,5 +1856,63 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     expect(container.querySelector("[data-action-suggestions]")?.textContent).not.toContain(
       "Dán thêm nội dung bài đăng"
     )
+
+    // SSRF-blocked link + successful phone lookup (dosafe.status="ok") MUST still show danger refusal copy, never claiming link safety check
+    const ssrfBlockedAction = vi.fn<PublicAiCheckAction>(async () => ({
+      ok: true,
+      status: "completed",
+      report: makeSampleReport({
+        dosafe: {
+          status: "ok",
+          verdicts: [
+            {
+              entityType: "phone",
+              entityIdMasked: "****5678",
+              riskScore: 0,
+              riskLevel: "safe",
+              flagged: false,
+              categories: [],
+              sources: ["Cộng đồng"],
+              signals: [],
+              clusterLinked: false,
+            },
+          ],
+        },
+        linkInspection: {
+          urlMasked: "redirect.example/hop",
+          platform: "website",
+          platformLabelVi: "Trang web",
+          domain: "redirect.example",
+          isHttps: true,
+          isShortener: false,
+          fetchStatus: "blocked",
+          fetchNoteVi: "Liên kết bị chặn do trỏ tới địa chỉ nội bộ hoặc không hợp lệ.",
+          extractedPhoneCount: 0,
+          extractedBankAccountCount: 0,
+        },
+      }),
+      submittedAt: 9102,
+    }))
+
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: ssrfBlockedAction }))
+    })
+    const blockedInput = container.querySelector<HTMLTextAreaElement>("[data-smart-input]")!
+    setControlValue(blockedInput, "https://redirect.example/hop")
+    const blockedStory = container.querySelector<HTMLTextAreaElement>('textarea[name="campaignStory"]')!
+    setControlValue(blockedStory, "")
+    const blockedSubmit = container.querySelector<HTMLButtonElement>("[data-submit-check]")!
+    await act(async () => {
+      blockedSubmit.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: blockedSubmit })
+      )
+    })
+
+    const blockedCard = container.querySelector('[data-link-fallback-card][data-link-fetch-status="blocked"]')!
+    expect(blockedCard).not.toBeNull()
+    expect(blockedCard.className).toContain("bg-danger-soft")
+    expect(blockedCard.textContent).toContain("địa chỉ đích không hợp lệ hoặc nội bộ")
+    expect(blockedCard.textContent).toContain("không nên bấm mở liên kết này")
+    expect(blockedCard.textContent).not.toContain("đã kiểm tra độ an toàn")
   })
 })
