@@ -569,7 +569,7 @@ export function UploadForm({
                       ? "Chuẩn chung ngân hàng Việt Nam"
                       : preflight.result.layout.bankName}
                   </Badge>
-                  <Badge tone="neutral" data-preflight-rows className="tabular-nums">
+                  <Badge tone="neutral" wrap data-preflight-rows className="tabular-nums">
                     {COUNT.format(preflight.result.summary.totalRows)} giao dịch
                   </Badge>
                   <Badge
@@ -580,6 +580,7 @@ export function UploadForm({
                           ? "warning"
                           : "neutral"
                     }
+                    wrap
                     data-preflight-balance
                   >
                     {preflight.result.summary.balanceStatus === "continuous"
@@ -590,6 +591,7 @@ export function UploadForm({
                   </Badge>
                   <Badge
                     tone={preflight.result.summary.matchedGvCount > 0 ? "brand" : "neutral"}
+                    wrap
                     data-preflight-gv
                     className="tabular-nums"
                   >
@@ -618,7 +620,7 @@ export function UploadForm({
                   <Badge tone="brand" wrap data-preflight-bank>
                     {preflight.bridge.summary.detectedBankName}
                   </Badge>
-                  <Badge tone="neutral" data-preflight-rows className="tabular-nums">
+                  <Badge tone="neutral" wrap data-preflight-rows className="tabular-nums">
                     {COUNT.format(preflight.bridge.summary.rowCount)} giao dịch
                   </Badge>
                   <Badge
@@ -631,6 +633,7 @@ export function UploadForm({
                           ? "warning"
                           : "neutral"
                     }
+                    wrap
                     data-preflight-balance
                   >
                     {preflight.bridge.summary.balanceCheck.status === "continuous" &&
@@ -645,12 +648,13 @@ export function UploadForm({
                   </Badge>
                   <Badge
                     tone={preflight.bridge.summary.matchedGvCount > 0 ? "brand" : "neutral"}
+                    wrap
                     data-preflight-gv
                     className="tabular-nums"
                   >
                     {COUNT.format(preflight.bridge.summary.matchedGvCount)} mã GV…
                   </Badge>
-                  <Badge tone="neutral" data-preflight-pdf-badge>
+                  <Badge tone="neutral" wrap data-preflight-pdf-badge>
                     Chuyển sang CSV cục bộ
                   </Badge>
                 </div>

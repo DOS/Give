@@ -303,5 +303,51 @@ describe("TingeeLinkPanel Safe Mode behavior (DOS/Give#25)", () => {
       expect.arrayContaining(["min-w-0", "max-w-full"])
     )
     expect(acbDebitBadge!.parentElement?.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+
+    // Remaining active, fallback, phone-required, and inactive multi-word badges also wrap cleanly (DOS/Give#1359)
+    const activeStatusBadge = Array.from(activeRoot.querySelectorAll("span")).find(
+      (el) => el.textContent?.trim() === "Đã bật báo tiền tự động"
+    )
+    assertWraps(activeStatusBadge)
+    expect(activeStatusBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+
+    const phoneRoot = parseHtml(
+      renderToStaticMarkup(
+        createElement(
+          TingeeLinkPanel,
+          makeProps({
+            tingeeUiConfig: { ...ENABLED_CONFIG, needsValidPhone: true },
+          })
+        )
+      )
+    )
+    const phoneBadge = Array.from(phoneRoot.querySelectorAll("span")).find(
+      (el) => el.textContent?.trim() === "Cần thêm số điện thoại"
+    )
+    assertWraps(phoneBadge)
+    expect(phoneBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+
+    const statementOnlyRoot = parseHtml(
+      renderToStaticMarkup(
+        createElement(
+          TingeeLinkPanel,
+          makeProps({ bankBin: "970407", bankName: "Techcombank", tingeeUiConfig: ENABLED_CONFIG })
+        )
+      )
+    )
+    const statementBadge = Array.from(statementOnlyRoot.querySelectorAll("span")).find(
+      (el) => el.textContent?.trim() === "Dùng tải sao kê"
+    )
+    assertWraps(statementBadge)
+    expect(statementBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+
+    const inactiveRoot = parseHtml(
+      renderToStaticMarkup(createElement(TingeeLinkPanel, makeProps({ tingeeUiConfig: ENABLED_CONFIG })))
+    )
+    const inactiveBadge = Array.from(inactiveRoot.querySelectorAll("span")).find(
+      (el) => el.textContent?.trim() === "Chưa bật"
+    )
+    assertWraps(inactiveBadge)
+    expect(inactiveBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
   })
 })

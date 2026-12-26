@@ -1006,4 +1006,97 @@ describe("MyFollowingPage — UX Wave 5D mobile-first watchlist declutter (DOS/G
     expect(openDetails.hasAttribute("open")).toBe(true)
     expect(openDetails.querySelector("[data-active-filter-count]")?.getAttribute("data-active-filter-count")).toBe("1")
   })
+
+  it("wraps watchlist campaign, organizer, summary strip, and active filter badges inside min-w-0 flex containers (DOS/Give#1359)", async () => {
+    const soonEndsAt = new Date(Date.now() + 2 * 86_400_000).toISOString()
+    state.handler = (call) => {
+      if (call.target === "rpc:list_my_followed_campaigns") {
+        return {
+          data: [
+            {
+              campaign_id: CAMPAIGN_LIVE,
+              slug: "bep-am-vung-cao",
+              type: "give",
+              title: "Bếp ấm vùng cao",
+              summary: null,
+              status: "live",
+              goal_amount: 100_000_000,
+              starts_at: "2026-11-01T00:00:00Z",
+              ends_at: soonEndsAt,
+              prelaunch_public: false,
+              cover_storage_path: null,
+              cover_alt: null,
+              organizer_display_name: "Quỹ Bản Mây",
+              organizer_handle: "quy-ban-may",
+              organizer_verification_status: "verified",
+              received_amount: 45_000_000,
+              followed_at: "2026-11-20T00:00:00Z",
+              has_supported: true,
+            },
+            {
+              campaign_id: CAMPAIGN_PRELAUNCH,
+              slug: "den-hoc-thong-minh",
+              type: "back",
+              title: "Đèn học thông minh",
+              summary: null,
+              status: "approved",
+              goal_amount: 80_000_000,
+              starts_at: "2099-12-15T00:00:00Z",
+              ends_at: "2100-01-15T00:00:00Z",
+              prelaunch_public: true,
+              cover_storage_path: null,
+              cover_alt: null,
+              organizer_display_name: "Xưởng Ánh Sáng",
+              organizer_handle: null,
+              organizer_verification_status: "pending",
+              received_amount: 0,
+              followed_at: "2026-11-21T00:00:00Z",
+              has_supported: false,
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:list_my_followed_organizers") {
+        return {
+          data: [
+            {
+              handle: "quy-ban-may",
+              display_name: "Quỹ Bản Mây",
+              avatar_url: null,
+              kind: "organization",
+              verification_status: "verified",
+              followed_at: "2026-11-18T00:00:00Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "campaign_impact_reports") {
+        return { data: [{ campaign_id: CAMPAIGN_LIVE }] }
+      }
+      return { data: [] }
+    }
+
+    const { doc } = await render({ sort: "progress_desc" })
+    for (const label of [
+      "Có báo cáo tổng kết (1)",
+      "Đang lọc (1)",
+      "Đã ủng hộ",
+      "Sắp hết hạn",
+      "Có báo cáo tổng kết",
+      "Sắp ra mắt",
+      "Tổ chức",
+    ]) {
+      const badge = [...doc.querySelectorAll("span.rounded.font-semibold")].find(
+        (el) => el.textContent?.trim() === label
+      )
+      expect(badge, `expected wrapped badge "${label}"`).toBeDefined()
+      expect(badge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
+  })
 })

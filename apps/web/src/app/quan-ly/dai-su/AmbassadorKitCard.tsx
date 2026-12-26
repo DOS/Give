@@ -152,12 +152,12 @@ export function AmbassadorKitCard({
   return (
     <article aria-label={link.campaign_title} data-ambassador-kit-card className="min-w-0 space-y-5 card p-4 sm:p-6">
       {/* Header: title, badges, ambassador meta */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <TypeBadge type={link.campaign_type} />
             <StatusBadge status={link.campaign_status} />
-            <Badge tone={currentShowOnLeaderboard ? "brand" : "neutral"}>
+            <Badge tone={currentShowOnLeaderboard ? "brand" : "neutral"} wrap>
               {currentShowOnLeaderboard ? "Hiện trên bảng lan tỏa" : "Ẩn khỏi bảng lan tỏa"}
             </Badge>
           </div>

@@ -505,10 +505,14 @@ export function ReceiptForgeryVerifier({ accounts, fetchImpl }: ReceiptForgeryVe
             {result.validity.checks.map((check) => {
               const badge = checkStatusBadge(check.status)
               return (
-                <li key={check.key} className="space-y-1 py-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-medium text-fg">{stripInternalVendorCopy(check.labelVi)}</span>
-                    <Badge tone={badge.tone}>{badge.label}</Badge>
+                <li key={check.key} className="min-w-0 space-y-1 py-3">
+                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                    <span className="min-w-0 text-sm font-medium break-words text-fg">
+                      {stripInternalVendorCopy(check.labelVi)}
+                    </span>
+                    <Badge tone={badge.tone} wrap>
+                      {badge.label}
+                    </Badge>
                   </div>
                   <p className="text-sm text-muted">{stripInternalVendorCopy(check.detailVi)}</p>
                 </li>

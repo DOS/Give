@@ -211,9 +211,13 @@ export default async function AnnualGivingReportPage({
 
       {/* Document Title Header */}
       <header className="mt-4 space-y-2 border-b border-border pb-4 sm:mt-6 sm:space-y-3 sm:pb-6 print:mt-0 print:pb-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone="brand">Hồ sơ năm {report.year}</Badge>
-          <Badge tone="info">Chỉ gồm khoản đã xác nhận</Badge>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Badge tone="brand" wrap>
+            Hồ sơ năm {report.year}
+          </Badge>
+          <Badge tone="info" wrap>
+            Chỉ gồm khoản đã xác nhận
+          </Badge>
           <span className="text-sm text-muted">Bản lưu cá nhân · Khổ A4</span>
         </div>
 
@@ -437,8 +441,10 @@ export default async function AnnualGivingReportPage({
                           )}
                         </div>
                       </TableCell>
-                      <TableCell className="px-0 py-3 pr-4 whitespace-nowrap">
-                        <Badge tone={group.type === "back" ? "accent" : "brand"}>{group.typeLabel}</Badge>
+                      <TableCell className="px-0 py-3 pr-4">
+                        <Badge tone={group.type === "back" ? "accent" : "brand"} wrap>
+                          {group.typeLabel}
+                        </Badge>
                       </TableCell>
                       <TableCell numeric className="px-0 py-3 pr-4 text-muted">
                         {COUNT.format(group.confirmedCount)}

@@ -229,4 +229,30 @@ describe("AmbassadorsHubPage (/quan-ly/dai-su, DOS/Give#443)", () => {
     expect(html).toContain("Chưa mở khóa Chứng nhận A4")
     expect(doc.querySelector('a[href="/chien-dich"]')).not.toBeNull()
   })
+
+  it("wraps certificate eligibility and leaderboard visibility badges inside min-w-0 rows while keeping count badge crisp (DOS/Give#1359)", async () => {
+    const html = renderToStaticMarkup(await AmbassadorsHubPage())
+    const doc = new Window().document
+    doc.body.innerHTML = html
+
+    for (const label of ["Đủ điều kiện mở Chứng nhận A4", "Hiện trên bảng lan tỏa", "Ẩn khỏi bảng lan tỏa"]) {
+      const badge = [...doc.querySelectorAll("span.rounded.font-semibold")].find(
+        (el) => el.textContent?.trim() === label
+      )
+      expect(badge, `expected wrapped badge "${label}"`).toBeDefined()
+      expect(badge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
+
+    const kitHeading = doc.querySelector("#ambassador-kit-heading")
+    expect(kitHeading?.className.split(/\s+/)).toContain("min-w-0")
+    const countBadge = kitHeading?.querySelector("span.rounded.font-semibold")
+    expect(countBadge?.textContent?.trim()).toBe("3")
+    expect(countBadge?.className.split(/\s+/)).toContain("whitespace-nowrap")
+  })
 })

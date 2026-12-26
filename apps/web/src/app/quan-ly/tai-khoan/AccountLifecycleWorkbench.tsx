@@ -264,7 +264,7 @@ function AccountCard({
 
   return (
     <li className="min-w-0 space-y-4 card p-4 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-1 gap-4">
           <span
             aria-hidden
@@ -295,10 +295,14 @@ function AccountCard({
             </div>
             <p className="break-words text-fg">{account.account_name}</p>
             {(showParityBadge || item.pendingSwapCount > 0) && (
-              <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                {showParityBadge && <Badge tone={PARITY_TONES[legalNameParity.status]}>{legalNameParity.label}</Badge>}
+              <div className="flex min-w-0 flex-wrap items-center gap-2 pt-0.5">
+                {showParityBadge && (
+                  <Badge tone={PARITY_TONES[legalNameParity.status]} wrap>
+                    {legalNameParity.label}
+                  </Badge>
+                )}
                 {item.pendingSwapCount > 0 && (
-                  <Badge tone="warning">
+                  <Badge tone="warning" wrap>
                     <span className="tabular-nums">{item.pendingSwapCount} yêu cầu đổi chờ duyệt</span>
                   </Badge>
                 )}
@@ -360,8 +364,8 @@ function AccountCard({
 
       {holder && (
         <div className="space-y-2 border-t border-border pt-4 text-fg">
-          <div className="flex flex-wrap items-center gap-2">
-            <p>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <p className="min-w-0">
               Đang gắn với chiến dịch{" "}
               <Link href={`/quan-ly/chien-dich/${holder.campaign_id}`} className="link">
                 {holder.campaignTitle}
@@ -370,8 +374,10 @@ function AccountCard({
             </p>
             {holder.campaignStatus && <StatusBadge status={holder.campaignStatus} />}
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Badge tone={RELEASE_TONES[item.releaseReadiness.state]}>{item.releaseReadiness.label}</Badge>
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <Badge tone={RELEASE_TONES[item.releaseReadiness.state]} wrap>
+              {item.releaseReadiness.label}
+            </Badge>
             <InfoTip
               id={`release-rule-info-${account.id}`}
               variant="help"
@@ -472,7 +478,7 @@ function AccountCard({
           </p>
           <ul className="mt-2 space-y-1.5 text-sm text-muted">
             {historicalBindings.map((binding) => (
-              <li key={binding.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <li key={binding.id} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                 <Link href={`/quan-ly/chien-dich/${binding.campaign_id}`} className="link">
                   {binding.campaignTitle}
                 </Link>
@@ -511,9 +517,9 @@ function SwapRequestsTracker({ swaps }: { swaps: readonly EnrichedSwapRequest[] 
         <ul className="space-y-3">
           {swaps.map((swap) => (
             <li key={swap.id} className="min-w-0 space-y-2 card p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <Link href={`/quan-ly/chien-dich/${swap.campaign_id}`} className="link font-semibold">
                       {swap.campaignTitle}
                     </Link>
@@ -527,7 +533,9 @@ function SwapRequestsTracker({ swaps }: { swaps: readonly EnrichedSwapRequest[] 
                     {swap.decided_at ? ` · Xử lý lúc ${formatDateTime(swap.decided_at)}` : ""}
                   </p>
                 </div>
-                <Badge tone={SWAP_TONES[swap.status]}>{swap.statusLabel}</Badge>
+                <Badge tone={SWAP_TONES[swap.status]} wrap>
+                  {swap.statusLabel}
+                </Badge>
               </div>
               {swap.reason && <p className="text-sm break-words text-fg">Lý do gửi: {swap.reason}</p>}
               {swap.status === "rejected" && swap.decision_note && (

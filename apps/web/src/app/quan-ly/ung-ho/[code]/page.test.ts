@@ -1037,4 +1037,29 @@ describe("PledgePaymentPage Give v92C — A4 @page print CSS & sidebar 1-tap GV 
     expect(blankAside?.querySelector('span[translate="no"]')?.textContent).toBe("   ")
     expect(blankAside?.querySelector('button[type="button"]')).toBeNull()
   })
+
+  it("wraps pledge survey status badge inside a min-w-0 heading row (DOS/Give#1359)", async () => {
+    state.handler = (call) => {
+      if (call.target === "contributions") return { data: makePledge() }
+      if (call.target === "reward_tiers") return { data: { title: "Bản sớm", estimated_delivery: null } }
+      if (call.target === "campaign_surveys") return { data: makeSurvey() }
+      if (call.target === "pledge_survey_responses") return { data: null }
+      return undefined
+    }
+
+    const html = await renderPage()
+    const doc = new DOMParser().parseFromString(html, "text/html")
+    const surveySection = doc.querySelector("section#khao-sat")!
+    const surveyBadge = Array.from(surveySection.querySelectorAll("span.rounded.font-semibold")).find(
+      (el) => el.textContent?.trim() === "Cần trả lời"
+    )
+    expect(surveyBadge).toBeDefined()
+    expect(surveyBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(surveyBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+    expect(surveyBadge!.parentElement?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+    )
+  })
 })

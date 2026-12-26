@@ -101,7 +101,7 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
       data-verified-receipt=""
       className="min-w-0 card bg-raised text-fg print:mx-auto print:max-w-[180mm] print:break-inside-avoid print:border print:border-border print:bg-bg print:shadow-none"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-dashed border-border p-4 sm:p-6 print:p-4">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3 border-b border-dashed border-border p-4 sm:p-6 print:p-4">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-muted">Give · {receipt.subtitle}</p>
           <h2 id="verified-pledge-receipt-heading" className="mt-1 text-h3 text-fg">
@@ -110,8 +110,9 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
         </div>
         <Badge
           tone="brand"
+          wrap
           icon={<ShieldIcon width={16} height={16} />}
-          className="shrink-0 print:border print:border-border print:bg-bg print:text-fg"
+          className="sm:shrink-0 print:border print:border-border print:bg-bg print:text-fg"
         >
           {receipt.statusLabel}
         </Badge>

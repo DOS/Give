@@ -405,11 +405,13 @@ function UpcomingScheduleSection({ items }: { items: readonly UpcomingReminderIt
                 className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-6"
               >
                 <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     {item.kind === "payable_now" ? (
-                      <Badge tone="warning">Sẵn sàng chuyển khoản</Badge>
+                      <Badge tone="warning" wrap>
+                        Sẵn sàng chuyển khoản
+                      </Badge>
                     ) : (
-                      <Badge tone="info">
+                      <Badge tone="info" wrap>
                         {item.daysUntil === 0 ? "Dự kiến hôm nay" : `Còn ${COUNT.format(item.daysUntil)} ngày`}
                       </Badge>
                     )}
@@ -500,8 +502,10 @@ function PlanHubItem({
     <li data-monthly-plan-item className="space-y-5 p-4 sm:p-6">
       <div data-monthly-plan-header className="flex flex-col gap-4 sm:flex-row sm:items-start">
         <div className="min-w-0 flex-1 space-y-2">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <Badge tone={active ? "brand" : "neutral"}>{active ? "Đang nhắc hằng tháng" : "Đã dừng"}</Badge>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <Badge tone={active ? "brand" : "neutral"} wrap>
+              {active ? "Đang nhắc hằng tháng" : "Đã dừng"}
+            </Badge>
             {!active && (
               <span className="text-sm text-muted">
                 {planEndedReasonLabel(plan.ended_reason)}
@@ -692,7 +696,7 @@ function CurrentMonthStatus({
         </>
       ) : (
         <>
-          <Badge tone={toneOf(DONATION_TONES, current.status)}>
+          <Badge tone={toneOf(DONATION_TONES, current.status)} wrap>
             {current.status === "awaiting_transfer"
               ? "Chiến dịch hiện không nhận chuyển khoản"
               : donationStatusLabel(current.status)}
@@ -724,11 +728,13 @@ function HistoryRow({ row, plan, now }: { row: PlanContributionRow; plan: Monthl
       className="flex flex-col gap-2 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
     >
       <div className="min-w-0 space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="font-semibold text-fg tabular-nums">
             {row.plan_period ? `Tháng ${periodLabel(row.plan_period)}` : formatDate(row.created_at)}
           </span>
-          <Badge tone={toneOf(DONATION_TONES, row.status)}>{donationStatusLabel(row.status)}</Badge>
+          <Badge tone={toneOf(DONATION_TONES, row.status)} wrap>
+            {donationStatusLabel(row.status)}
+          </Badge>
           {trimmedCode.length > 0 && (
             <>
               <RefCode>{trimmedCode}</RefCode>

@@ -437,7 +437,27 @@ describe("MyBackerPledgesPage (/quan-ly/ung-ho, DOS/Give#453)", () => {
     const secondary = await render({ status: "paid" })
     const secondaryDetails = secondary.doc.querySelector("details[data-pledges-filters-disclosure]")
     expect(secondaryDetails?.hasAttribute("open")).toBe(true)
-    expect(secondaryDetails?.querySelector("[data-active-filter-count]")?.textContent).toContain("Đang lọc (1)")
+    const activeFilterBadge = secondaryDetails?.querySelector("[data-active-filter-count]")
+    expect(activeFilterBadge?.textContent).toContain("Đang lọc (1)")
+    expect(activeFilterBadge?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(activeFilterBadge?.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+    expect(activeFilterBadge?.parentElement?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+    )
+
+    // Pledge row fulfillment/survey/stopped badges wrap inside min-w-0 rows (DOS/Give#1359)
+    const rowBadge = secondary.doc.querySelector(
+      'ul[aria-label="Danh sách cam kết của tôi"] li > div > div > span:nth-of-type(2)'
+    )
+    expect(rowBadge).not.toBeNull()
+    expect(rowBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(rowBadge!.parentElement?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+    )
 
     // Combined filters also auto-open with count 2
     const combined = await render({ status: "awaiting_payment", survey: "pending" })

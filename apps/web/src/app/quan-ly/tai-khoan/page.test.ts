@@ -1590,4 +1590,59 @@ describe("/quan-ly/tai-khoan page (DOS/Give#454)", () => {
     }
     expect(state.dbServiceCalls).toBe(0)
   })
+
+  it("wraps multi-word account lifecycle, swap, readiness, and first-time badges inside min-w-0 containers (DOS/Give#1359)", async () => {
+    const assertWrappedSmBadge = (
+      badge: { className: string; parentElement?: { className: string } | null } | undefined | null,
+      label: string
+    ) => {
+      expect(badge, `missing badge "${label}"`).toBeDefined()
+      expect(badge, `null badge "${label}"`).not.toBeNull()
+      const classes = badge!.className.split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    }
+
+    const { doc } = await render()
+    const badges = Array.from(doc.querySelectorAll("span.rounded.font-semibold"))
+    const swapCountBadge = badges.find((el) => el.textContent?.includes("yêu cầu đổi chờ duyệt"))
+    assertWrappedSmBadge(swapCountBadge, "yêu cầu đổi chờ duyệt")
+
+    const swapSection = doc.querySelector('section[aria-labelledby="swap-requests-heading"]')!
+    const swapStatusBadge = Array.from(swapSection.querySelectorAll("span.rounded.font-semibold")).find(
+      (el) => el.textContent?.trim() === "Chờ tài chính duyệt"
+    )
+    assertWrappedSmBadge(swapStatusBadge, "Chờ tài chính duyệt")
+
+    // Zero-account first-time state wraps "Bước tiếp theo" inside a min-w-0 row
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "rpc:managed_campaigns") return { data: [] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      return { data: [] }
+    }
+    const zeroRender = await render()
+    const nextStepBadge = Array.from(zeroRender.doc.querySelectorAll("span.rounded.font-semibold")).find(
+      (el) => el.textContent?.trim() === "Bước tiếp theo"
+    )
+    assertWrappedSmBadge(nextStepBadge, "Bước tiếp theo")
+
+    // Simple mode (1 account, no swaps): advanced Decree 93 badge wraps cleanly
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") return { data: [accountsFixture[0]] }
+      if (call.target === "rpc:managed_campaigns") return { data: [campaignsFixture[0]] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      return { data: [] }
+    }
+    const simpleRender = await render()
+    const decreeBadge = Array.from(simpleRender.doc.querySelectorAll("span.rounded.font-semibold")).find((el) =>
+      el.textContent?.includes("mục đạt")
+    )
+    assertWrappedSmBadge(decreeBadge, "mục đạt")
+  })
 })

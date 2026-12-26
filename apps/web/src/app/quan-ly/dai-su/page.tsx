@@ -124,11 +124,11 @@ export default async function AmbassadorsHubPage({
 
       {/* Verified KPI Summary */}
       <section aria-labelledby="ambassador-kpi-heading" className="min-w-0 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <h2 id="ambassador-kpi-heading" className="text-h2">
             Tổng quan tác động đã đối soát
           </h2>
-          <Badge tone={summary.certificateEligible ? "brand" : "neutral"}>
+          <Badge tone={summary.certificateEligible ? "brand" : "neutral"} wrap>
             {summary.certificateEligible ? "Đủ điều kiện mở Chứng nhận A4" : "Chưa mở khóa Chứng nhận A4"}
           </Badge>
         </div>
@@ -188,8 +188,8 @@ export default async function AmbassadorsHubPage({
 
       {/* Growth Kit List + Filters */}
       <section aria-labelledby="ambassador-kit-heading" className="min-w-0 space-y-5 border-t border-border pt-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="ambassador-kit-heading" className="flex flex-wrap items-center gap-3 text-h2">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+          <h2 id="ambassador-kit-heading" className="flex min-w-0 flex-wrap items-center gap-3 text-h2">
             <span>Bộ công cụ lan tỏa theo chiến dịch</span>
             <Badge tone={hasFilters ? "brand" : "neutral"}>
               {hasFilters
