@@ -1523,6 +1523,7 @@ describe("screening-engine", () => {
       "https://facebook.com/groups/0903814275",
       "https://facebook.com/pg/0903814275",
       "https://facebook.com/people/Nguyen-Van-A/0903814275",
+      "https://facebook.com/pages/Charity-Name/0903814275",
       "https://facebook.com/0903-814-275",
       "https://www.facebook.com/profile.php?id=0903814275",
       "https://threads.net/@0903814275",

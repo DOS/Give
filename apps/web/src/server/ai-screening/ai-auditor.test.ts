@@ -933,6 +933,12 @@ describe("ai-auditor", () => {
           forbiddenSubstrings: ["0011", "4567", "890123", "8901234"],
         },
         {
+          input:
+            "Số tài khoản của tôi là 0903 456789 123456; Chuyển vào 0903 456 789 1234 giúp em; 0903 4567 89 1234; 024 1234 5678 9012; Chuyển khoản vào 0381 000123 456789 nhé",
+          expectedSubstring: "****6789",
+          forbiddenSubstrings: ["0903", "456789", "024", "0381", "000123"],
+        },
+        {
           input: "CCCD: 079 - 123 - 456 - 789",
           expectedSubstring: "[id-redacted]",
           forbiddenSubstrings: ["079", "123", "456", "789"],
@@ -1023,6 +1029,14 @@ describe("ai-auditor", () => {
               title: "Mốc 3 lẻ không kết thúc bằng 000",
               targetAmountVnd: "50500500",
             },
+            {
+              title: "Mốc 4 chứa 14 chữ số kiểu STK hoặc 84 phone",
+              targetAmountVnd: 19034567890123,
+            },
+            {
+              title: "Mốc 5 chứa số quốc tế 84",
+              targetAmountVnd: "84903814275",
+            },
           ],
         },
         { deterministicSignals: [], dosafeFlaggedCount: 0 },
@@ -1050,6 +1064,8 @@ describe("ai-auditor", () => {
       expect(insideUntrusted).not.toContain("(090) 381 4275")
       expect(insideUntrusted).not.toContain("079 - 123 - 456 - 789")
       expect(insideUntrusted).not.toContain("1903 - 4567 - 8901")
+      expect(insideUntrusted).not.toContain("19034567890123")
+      expect(insideUntrusted).not.toContain("84903814275")
       // Legitimate numeric VND target (including non-000 integer), calendar dates, and year ranges remain intact
       expect(insideUntrusted).toContain("12500000 VNĐ")
       expect(insideUntrusted).toContain("50500500 VNĐ")

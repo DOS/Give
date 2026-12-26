@@ -159,6 +159,8 @@ const TRAILING_SPACE_DIGITS_RE = /^([ \t\u00a0]+)(\d+)/
 const NON_ACCOUNT_TRAILING_UNIT_RE =
   /^[ \t\u00a0]+(?:người|em|học\s+sinh|hộ|gia\s+đình|suất|phần|giờ|phút|ngày|tháng|năm|lớp|trường|điểm|ca|bệnh\s+nhân|trẻ|cụ|bạn|vn[dđ]|₫|đồng|đ(?![\p{L}\p{N}]))(?![\p{L}\p{N}])/iu
 const SAFE_DIRECT_VND_INTEGER_RE = /^(?:0|[1-9]\d{0,11})$/
+const INTL_VN_PHONE_DIGITS_RE = /^84(?:2\d|[35789])\d{8}$/
+const STANDALONE_CALENDAR_YEAR_RE = /^(?:19|20)\d{2}$/
 const GROUPED_SHORT_VND_RE = /^[1-9]\d{0,2}(?:(?:\.\d{3}){1,2}|(?:,\d{3}){1,2})$/
 const DOT_OR_COMMA_LARGE_VND_RE =
   /^[1-9]\d{0,2}(?:(?:\.\d{3}){2,3}|(?:,\d{3}){2,3})(?:(?:[ \t\u00a0]*[-–—][ \t\u00a0]*|[ \t\u00a0]+đến[ \t\u00a0]+)[1-9]\d{0,2}(?:(?:\.\d{3}){1,3}|(?:,\d{3}){1,3}))?$/iu
@@ -297,7 +299,8 @@ function hasTrailingNumericRunContinuation(
   full: string,
   matchEnd: number,
   dateSpans: readonly TextSpan[],
-  allowSpaceDigits: boolean
+  allowSpaceDigits: boolean,
+  hasAccountLabel = false
 ): boolean {
   const after = full.slice(matchEnd, matchEnd + 32)
   const dashOrDot = TRAILING_DASH_OR_DOT_DIGITS_RE.exec(after)
@@ -316,14 +319,25 @@ function hasTrailingNumericRunContinuation(
   if (isProtectedDateOrVndAt(full, nextTokenStart, dateSpans)) {
     return false
   }
-  const afterNextDigits = full.slice(
-    nextTokenStart + spaceDigits[2].length,
-    nextTokenStart + spaceDigits[2].length + 24
-  )
+  const nextDigits = spaceDigits[2]
+  const afterNextDigits = full.slice(nextTokenStart + nextDigits.length, nextTokenStart + nextDigits.length + 24)
   if (NON_ACCOUNT_TRAILING_UNIT_RE.test(afterNextDigits)) {
     return false
   }
+  if (
+    !hasAccountLabel &&
+    STANDALONE_CALENDAR_YEAR_RE.test(nextDigits) &&
+    !/^[ \t\u00a0]*[.–—-]?[ \t\u00a0]*\d/.test(afterNextDigits)
+  ) {
+    return false
+  }
   return true
+}
+
+function isPrecededByNonOrdinalAccountDigits(prefix: string, offset: number, dateSpans: readonly TextSpan[]): boolean {
+  const followsSafeDate = dateSpans.some((s) => s.end <= offset && offset - s.end <= 4)
+  if (followsSafeDate) return false
+  return ANY_PRECEDING_DIGITS_RE.test(prefix) && !ORDINAL_OR_YEAR_BEFORE_DIGITS_RE.test(prefix)
 }
 
 function findSafeDateSpans(text: string): TextSpan[] {
@@ -543,14 +557,15 @@ function scrubDecree13PiiText(rawText: string): string {
 
   // 3. Standalone 12-digit ID numbers (CCCD format starting with 0; runs BEFORE phones so
   //    spaced/hyphenated 079/024 CCCDs are never half-masked as 10-digit phones, while
-  //    skipping bank-labeled runs and longer >12-digit account continuations so Phase 5 masks
-  //    the full bank account cleanly).
+  //    skipping bank-labeled runs, preceding digit chains, and longer >12-digit account
+  //    continuations so Phase 5 masks the full bank account cleanly).
   text = replaceOutsideDateSpans(text, STANDALONE_CCCD_12_RE, (match, offset, full, dateSpans) => {
     if (isProtectedVndPhoneFalsePositive(match, offset, full)) return match
     if (CONTIGUOUS_MOBILE_PLUS_2_DIGITS_RE.test(match)) return match
     const prefix = full.slice(Math.max(0, offset - 64), offset)
-    if (hasDirectShortAccountLabelPrefix(prefix)) return match
-    if (hasTrailingNumericRunContinuation(full, offset + match.length, dateSpans, true)) return match
+    const hasAccountLabel = hasAccountOrBankLabelPrefix(prefix, false)
+    if (hasAccountLabel || isPrecededByNonOrdinalAccountDigits(prefix, offset, dateSpans)) return match
+    if (hasTrailingNumericRunContinuation(full, offset + match.length, dateSpans, true, hasAccountLabel)) return match
     return "[id-redacted]"
   })
 
@@ -560,12 +575,15 @@ function scrubDecree13PiiText(rawText: string): string {
   text = replaceOutsideDateSpans(text, VN_MOBILE_PHONE_RE, (match, offset, full, dateSpans) => {
     if (isProtectedVndPhoneFalsePositive(match, offset, full)) return match
     const prefix = full.slice(Math.max(0, offset - 64), offset)
+    const hasAccountLabel = hasAccountOrBankLabelPrefix(prefix, false)
+    if (isPrecededByNonOrdinalAccountDigits(prefix, offset, dateSpans)) return match
     if (
       hasTrailingNumericRunContinuation(
         full,
         offset + match.length,
         dateSpans,
-        hasDirectShortAccountLabelPrefix(prefix)
+        hasAccountLabel || /[ \t\u00a0]/.test(match),
+        hasAccountLabel
       )
     ) {
       return match
@@ -576,12 +594,15 @@ function scrubDecree13PiiText(rawText: string): string {
   text = replaceOutsideDateSpans(text, VN_LANDLINE_PHONE_RE, (match, offset, full, dateSpans) => {
     if (isProtectedVndPhoneFalsePositive(match, offset, full)) return match
     const prefix = full.slice(Math.max(0, offset - 64), offset)
+    const hasAccountLabel = hasAccountOrBankLabelPrefix(prefix, false)
+    if (isPrecededByNonOrdinalAccountDigits(prefix, offset, dateSpans)) return match
     if (
       hasTrailingNumericRunContinuation(
         full,
         offset + match.length,
         dateSpans,
-        hasDirectShortAccountLabelPrefix(prefix)
+        hasAccountLabel || /[ \t\u00a0]/.test(match),
+        hasAccountLabel
       )
     ) {
       return match
@@ -677,11 +698,16 @@ function formatSanitizedVndForPrompt(amount: string | number | undefined): strin
   if (amount === undefined) return "chưa nêu"
   if (typeof amount === "number") {
     if (!Number.isFinite(amount) || amount < 0) return "chưa nêu"
-    return `${Math.round(amount)} VNĐ`
+    const rounded = Math.round(amount)
+    const roundedStr = String(rounded)
+    if (rounded <= 999_999_999_999 && !INTL_VN_PHONE_DIGITS_RE.test(roundedStr)) {
+      return `${roundedStr} VNĐ`
+    }
+    return redactPiiForLlm(`${roundedStr} VNĐ`)
   }
   const raw = amount.trim()
   if (!raw) return "chưa nêu"
-  if (SAFE_DIRECT_VND_INTEGER_RE.test(raw)) {
+  if (SAFE_DIRECT_VND_INTEGER_RE.test(raw) && !INTL_VN_PHONE_DIGITS_RE.test(raw)) {
     return `${raw} VNĐ`
   }
   if (/(?:vn[dđ]|₫|đồng|đ)$/iu.test(raw)) {

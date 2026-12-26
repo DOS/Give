@@ -553,7 +553,6 @@ const SOCIAL_PHONE_PATH_HOSTS = new Set([
   "wa.me",
   "api.whatsapp.com",
 ])
-const SOCIAL_SECOND_SEGMENT_PHONE_PREFIXES = new Set(["g", "s", "groups", "pg", "u", "user"])
 
 function decodeUrlSegmentSafely(raw: string): string {
   let current = raw
@@ -610,20 +609,7 @@ function isZaloPhonePathUrl(rawUrl: string): boolean {
     }
 
     const segments = parsed.pathname.split("/").filter(Boolean)
-    if (segments.length === 0) return false
-
-    if (isVnPhoneUrlSegment(segments[0])) return true
-
-    const firstLower = decodeUrlSegmentSafely(segments[0]!).trim().toLowerCase()
-    if (SOCIAL_SECOND_SEGMENT_PHONE_PREFIXES.has(firstLower) && segments.length >= 2) {
-      if (isVnPhoneUrlSegment(segments[1])) return true
-    }
-
-    if (firstLower === "people" && segments.length >= 3) {
-      if (isVnPhoneUrlSegment(segments[2])) return true
-    }
-
-    return false
+    return segments.some((segment) => isVnPhoneUrlSegment(segment))
   } catch {
     return false
   }
