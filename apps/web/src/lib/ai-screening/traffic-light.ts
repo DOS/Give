@@ -166,6 +166,9 @@ export function classifyTrafficLightVerdict(report: ScreeningReport): TrafficLig
     report.dosafe.status === "unavailable" ||
     report.dosafe.status === "rate_limited" ||
     report.dosafe.status === "partial"
+  const linkTruncated =
+    report.linkInspection?.truncated === true &&
+    (report.linkInspection.fetchStatus === "fetched" || report.linkInspection.fetchStatus === "oembed")
 
   const hasPositiveVerification = allSignals.some(
     (signal) => signal.severity === "pass" && POSITIVE_VERIFIED_SIGNAL_IDS.has(signal.id)
@@ -193,7 +196,7 @@ export function classifyTrafficLightVerdict(report: ScreeningReport): TrafficLig
     headlineVi = "Cần kiểm chứng thêm trước khi chuyển tiền"
     guidanceVi =
       "Có một số điểm chưa rõ ràng hoặc thiếu thông tin công khai. Hãy hỏi thêm sao kê và thông tin xác thực."
-  } else if (!dosafeDegraded && checkedPillarsCount >= 2 && hasPositiveVerification) {
+  } else if (!dosafeDegraded && !linkTruncated && checkedPillarsCount >= 2 && hasPositiveVerification) {
     tone = "safe"
     badgeTone = "brand"
     badgeLabelVi = "Tín hiệu minh bạch tốt"
@@ -207,7 +210,9 @@ export function classifyTrafficLightVerdict(report: ScreeningReport): TrafficLig
     headlineVi = "Chưa đủ dữ liệu để kết luận"
     guidanceVi = dosafeDegraded
       ? "Một phần nguồn đối chiếu cảnh báo tạm thời chưa phản hồi. Chưa thể kết luận an toàn — hãy tự xác minh kỹ trước khi chuyển tiền."
-      : "Chưa ghi nhận cảnh báo bất thường, nhưng chưa đủ dữ liệu xác minh để khẳng định an toàn. Hãy đối chiếu thêm sao kê và danh tính người kêu gọi."
+      : linkTruncated
+        ? "Trang đích dài hơn giới hạn đọc nhanh nên hệ thống mới đọc phần đầu trang. Các thông tin nằm sâu hơn có thể chưa được quét hết — hãy kiểm tra thêm trước khi chuyển tiền."
+        : "Chưa ghi nhận cảnh báo bất thường, nhưng chưa đủ dữ liệu xác minh để khẳng định an toàn. Hãy đối chiếu thêm sao kê và danh tính người kêu gọi."
   }
 
   const orderedSignals = [...allSignals].sort((a, b) => signalPriorityForTone(a, tone) - signalPriorityForTone(b, tone))
@@ -224,6 +229,11 @@ export function classifyTrafficLightVerdict(report: ScreeningReport): TrafficLig
   if (tone === "neutral") {
     if (dosafeDegraded) {
       pushReason("Nguồn đối chiếu cảnh báo cộng đồng tạm thời chưa phản hồi đầy đủ.")
+    }
+    if (linkTruncated) {
+      pushReason(
+        "Trang đích dài hơn giới hạn đọc nhanh — Give mới đọc phần đầu trang, các thông tin nằm sâu hơn có thể chưa được quét hết."
+      )
     }
     if (checkedPillarsCount < 2) {
       pushReason("Mới chỉ có ít thông tin đầu vào nên chưa thể xác minh toàn diện danh tính và tài khoản.")
