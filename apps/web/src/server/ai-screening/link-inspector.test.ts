@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events"
 import { describe, expect, it, vi } from "vitest"
 
 import {
@@ -10,6 +11,7 @@ import {
   isPublicIpv6,
   LINK_INSPECTOR_MAX_BYTES,
   LINK_INSPECTOR_MAX_EXTRACTED_CHARS,
+  pinnedNodeFetch,
   validateUrlSyntaxForSsrf,
   type DnsLookupFn,
 } from "./link-inspector"
@@ -648,6 +650,145 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       expect.objectContaining({ accountNumber: "0123456789", bankBin: "970436", bankCode: "VCB" }),
       expect.objectContaining({ accountNumber: "19031234567890", bankBin: "970407", bankCode: "TCB" }),
     ])
+
+    // Đông Á Bank, "em Lan", and dash-separated phone-shaped MB Bank accounts must all extract cleanly.
+    const edgeFormats = extractEntitiesFromInspectedText(
+      "STK 0123456789 Đông Á Bank\nSTK 5566778899 em Lan Vietcombank\nMB Bank - 0912345678 - NGUYEN VAN A"
+    )
+    expect(edgeFormats.bankAccounts).toEqual([
+      expect.objectContaining({ accountNumber: "0123456789", bankBin: "970406", bankCode: "DOB" }),
+      expect.objectContaining({ accountNumber: "5566778899", bankBin: "970436", bankCode: "VCB" }),
+      expect.objectContaining({ accountNumber: "0912345678", bankBin: "970422", bankCode: "MB" }),
+    ])
+  })
+
+  it("extracts body <a>/<area> links without letting <head> <link> CDN tags exhaust the URL cap, and handles abrupt <!--> comments", async () => {
+    const html = `<html>
+      <head>
+        <link rel="stylesheet" href="https://cdn1.example.org/a.css" />
+        <link rel="stylesheet" href="https://cdn2.example.org/b.css" />
+        <link rel="preconnect" href="https://cdn3.example.org" />
+        <link rel="icon" href="https://cdn4.example.org/icon.png" />
+        <link rel="preload" href="https://cdn5.example.org/font.woff2" />
+        <link rel="canonical" href="https://cdn6.example.org/page" />
+      </head>
+      <body>
+        <!--><!---><p>Ủng hộ ngay tại <a href="https://donate-target.org/pay">trang này</a></p>
+        <script>const decoy = '<a href="https://hidden-in-script.org/nope">x</a>';</script>
+      </body>
+    </html>`
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } })
+      )
+
+    const res = await inspectCampaignLink("https://portal.example.com/post", {
+      dnsLookup: PUBLIC_DNS,
+      fetchImpl: fetchMock,
+    })
+    expect(res.fetchStatus).toBe("ok")
+    expect(res.extractedText).toContain("Ủng hộ ngay tại")
+    expect(res.entities.externalUrls).toEqual(["https://donate-target.org/pay"])
+  })
+
+  it("preserves lookalike and suspicious-TLD signals when a redirect target fails DNS resolution", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(null, { status: 302, headers: { location: "https://vietcombank-verify.xyz/login" } })
+      )
+    const dnsLookup: DnsLookupFn = async (host) => {
+      if (host === "vietcombank-verify.xyz") {
+        throw Object.assign(new Error("ENOTFOUND"), { code: "ENOTFOUND" })
+      }
+      return [{ address: "93.184.216.34", family: 4 }]
+    }
+
+    const res = await inspectCampaignLink("https://bit.ly/phish-dead", { dnsLookup, fetchImpl: fetchMock })
+    expect(res.fetchStatus).toBe("fetch_error")
+    expect(res.redirectChain).toEqual(["bit.ly", "vietcombank-verify.xyz"])
+    const ids = res.signals.map((s) => s.id)
+    expect(ids).toContain("link-shortener-redirect")
+    expect(ids).toContain("link-lookalike-domain")
+    expect(ids).toContain("link-suspicious-tld")
+  })
+
+  it("exercises pinnedNodeFetch end-to-end (lookup pinning, servername SNI, agent: false, streaming, gzip rejection, and abort)", async () => {
+    const capturedList: Record<string, unknown>[] = []
+    let reqDestroyed = false
+
+    const fakeRequestFn = ((options: Record<string, unknown>) => {
+      capturedList.push(options)
+      const req = Object.assign(new EventEmitter(), {
+        destroy() {
+          reqDestroyed = true
+        },
+        end() {
+          const resEmitter = new EventEmitter()
+          const res = Object.assign(resEmitter, {
+            statusCode: 200,
+            headers: { "content-type": "text/plain; charset=utf-8" },
+            pause() {},
+            resume() {
+              resEmitter.emit("data", Buffer.from("Hello pinned body"))
+              resEmitter.emit("end")
+            },
+            destroy() {},
+          })
+          queueMicrotask(() => req.emit("response", res))
+        },
+      })
+      return req
+    }) as unknown as typeof import("node:http").request
+
+    const response = await pinnedNodeFetch(
+      new URL("https://charity.example.com/info?x=1"),
+      "charity.example.com",
+      [{ address: "93.184.216.34", family: 4 }],
+      "text/plain",
+      AbortSignal.timeout(1000),
+      fakeRequestFn
+    )
+
+    const capturedOptions = capturedList[0]
+    expect(capturedOptions).toBeDefined()
+    expect(capturedOptions?.agent).toBe(false)
+    expect(capturedOptions?.servername).toBe("charity.example.com")
+    expect(typeof capturedOptions?.lookup).toBe("function")
+    expect((capturedOptions?.headers as Record<string, string>)["Accept-Encoding"]).toBe("identity")
+    expect(await response.text()).toBe("Hello pinned body")
+    expect(reqDestroyed).toBe(false)
+
+    // Non-identity Content-Encoding (e.g. gzip) must be rejected instead of decoded as UTF-8 garbage.
+    expect(() =>
+      buildResponseFromNodeIncoming(
+        {
+          statusCode: 200,
+          headers: { "content-type": "text/html", "content-encoding": "gzip" },
+          pause() {},
+          resume() {},
+          destroy() {},
+          on() {},
+          once() {},
+        },
+        () => {}
+      )
+    ).toThrow(/Content-Encoding/i)
+
+    // Pre-aborted signal rejects immediately without issuing a socket request.
+    const ac = new AbortController()
+    ac.abort(new DOMException("Timed out", "TimeoutError"))
+    await expect(
+      pinnedNodeFetch(
+        new URL("https://charity.example.com/info"),
+        "charity.example.com",
+        [{ address: "93.184.216.34", family: 4 }],
+        "text/plain",
+        ac.signal,
+        fakeRequestFn
+      )
+    ).rejects.toThrow(/Timed out/)
   })
 
   it("handles out-of-range HTTP status codes (e.g. LinkedIn 999), HTML table cells, non-self-closing <script/>, and caps metadata fields", async () => {

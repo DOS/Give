@@ -532,10 +532,18 @@ class HttpStatusOutOfRangeError extends Error {
   }
 }
 
+class UnsupportedContentEncodingError extends Error {
+  constructor(encoding: string) {
+    super(`Unsupported Content-Encoding on identity transport: ${encoding}`)
+    this.name = "UnsupportedContentEncodingError"
+  }
+}
+
 /**
  * Safely converts a Node `IncomingMessage` response into a Fetch `Response`,
  * guarding against out-of-range HTTP status codes (e.g. LinkedIn `999`, which
- * causes `new Response(..., { status: 999 })` to throw `RangeError`).
+ * causes `new Response(..., { status: 999 })` to throw `RangeError`) and
+ * non-`identity` `Content-Encoding` on the un-decompressed Node transport.
  */
 export function buildResponseFromNodeIncoming(
   res: {
@@ -569,6 +577,13 @@ export function buildResponseFromNodeIncoming(
   if (NULL_BODY_STATUS_CODES.has(status) || REDIRECT_STATUS_CODES.has(status)) {
     res.destroy()
     return new Response(null, { status, headers })
+  }
+
+  const rawEncoding = headers.get("content-encoding")?.trim().toLowerCase()
+  if (rawEncoding && rawEncoding !== "identity") {
+    res.destroy()
+    destroyRequest()
+    throw new UnsupportedContentEncodingError(rawEncoding)
   }
 
   res.pause()
@@ -624,12 +639,13 @@ export function buildResponseFromNodeIncoming(
  * reuse across requests, `Host` and TLS SNI `servername` preserved,
  * `Accept-Encoding: identity` to block gzip-bomb amplification, zero cookies).
  */
-function pinnedNodeFetch(
+export function pinnedNodeFetch(
   url: URL,
   validatedHostname: string,
   validatedAddresses: readonly ValidatedIpRecord[],
   acceptHeader: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  requestFnOverride?: typeof httpRequest
 ): Promise<Response> {
   return new Promise<Response>((resolve, reject) => {
     if (signal.aborted) {
@@ -639,7 +655,7 @@ function pinnedNodeFetch(
 
     const isHttps = url.protocol === "https:"
     const lookup = createPinnedDnsLookup(validatedHostname, validatedAddresses)
-    const requestFn = isHttps ? httpsRequest : httpRequest
+    const requestFn = requestFnOverride ?? (isHttps ? httpsRequest : httpRequest)
     const path = `${url.pathname || "/"}${url.search}`
 
     const req = requestFn({
@@ -898,7 +914,7 @@ function capText(text: string, maxChars: number): string {
   return clean.slice(0, maxChars).trimEnd()
 }
 
-/** Removes HTML comments `<!-- ... -->` in strictly linear O(n) time. */
+/** Removes HTML comments (`<!-- ... -->`, including abrupt `<!-->` and `<!--->`) in linear O(n) time. */
 function stripHtmlComments(html: string): string {
   const parts: string[] = []
   let cursor = 0
@@ -909,6 +925,14 @@ function stripHtmlComments(html: string): string {
       break
     }
     if (start > cursor) parts.push(html.slice(cursor, start))
+    if (html.startsWith("<!-->", start)) {
+      cursor = start + 5
+      continue
+    }
+    if (html.startsWith("<!--->", start)) {
+      cursor = start + 6
+      continue
+    }
     const end = html.indexOf("-->", start + 4)
     if (end === -1) break
     cursor = end + 3
@@ -1254,13 +1278,42 @@ function stripTagsToVisibleText(htmlFragment: string): string {
   return normalizeExtractedWhitespace(decodeHtmlEntities(out.join("")))
 }
 
-function extractAnchorHttpsUrls(html: string, excludeHost: string): string[] {
+/**
+ * Extracts up to `MAX_EXTRACTED_EXTERNAL_URLS` external HTTPS URLs strictly
+ * from `<a href=...>` and `<area href=...>` elements inside the visible body
+ * (ignoring `<head>` `<link>` stylesheets/fonts and non-visible blocks so CDN
+ * assets cannot crowd out actual body donation/phishing links).
+ */
+function extractAnchorHttpsUrls(visibleBodyHtml: string, excludeHost: string): string[] {
   const found: string[] = []
   const seen = new Set<string>()
-  const hrefRe = /href\s*=\s*(?:"(https:\/\/[^"]+)"|'(https:\/\/[^']+)')/gi
-  for (const match of html.matchAll(hrefRe)) {
-    const raw = decodeHtmlEntities(match[1] ?? match[2] ?? "").trim()
-    if (!raw) continue
+  const lower = asciiLowerCase(visibleBodyHtml)
+  let cursor = 0
+
+  while (cursor < visibleBodyHtml.length && found.length < MAX_EXTRACTED_EXTERNAL_URLS) {
+    const lt = lower.indexOf("<a", cursor)
+    if (lt === -1) break
+
+    // Match strictly `<a` + whitespace or `<area` + whitespace.
+    let attrStart = -1
+    const afterA = lower[lt + 2]
+    if (afterA && /\s/.test(afterA)) {
+      attrStart = lt + 2
+    } else if (lower.startsWith("<area", lt) && lower[lt + 5] && /\s/.test(lower[lt + 5])) {
+      attrStart = lt + 5
+    } else {
+      cursor = lt + 2
+      continue
+    }
+
+    const gt = visibleBodyHtml.indexOf(">", attrStart)
+    if (gt === -1) break
+    cursor = gt + 1
+
+    const attrs = parseTagAttributes(visibleBodyHtml.slice(attrStart, gt))
+    const raw = attrs.get("href")?.trim()
+    if (!raw || !raw.toLowerCase().startsWith("https://")) continue
+
     const ssrfCheck = validateUrlSyntaxForSsrf(raw)
     if (!ssrfCheck.ok || ssrfCheck.url.protocol !== "https:") continue
     const host = normalizeDisplayHostname(ssrfCheck.hostname)
@@ -1269,7 +1322,6 @@ function extractAnchorHttpsUrls(html: string, excludeHost: string): string[] {
     if (!seen.has(normalized)) {
       seen.add(normalized)
       found.push(normalized)
-      if (found.length >= MAX_EXTRACTED_EXTERNAL_URLS) break
     }
   }
   return found
@@ -1315,7 +1367,15 @@ function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtml
     }
   }
 
-  const visibleBody = stripTagsToVisibleText(bodyFragment)
+  const visibleBodyHtml = stripHtmlElementBlocks(bodyFragment, [
+    "script",
+    "style",
+    "svg",
+    "noscript",
+    "template",
+    "iframe",
+  ])
+  const visibleBody = stripTagsToVisibleText(visibleBodyHtml)
   const parts: string[] = []
   const seenParts = new Set<string>()
   for (const candidate of [title, description, jsonLd.articleBody, visibleBody]) {
@@ -1327,7 +1387,7 @@ function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtml
   }
 
   const extractedText = capText(parts.join("\n\n"), LINK_INSPECTOR_MAX_EXTRACTED_CHARS)
-  const anchorUrls = extractAnchorHttpsUrls(html, pageDisplayHost)
+  const anchorUrls = extractAnchorHttpsUrls(visibleBodyHtml, pageDisplayHost)
 
   return {
     title,
@@ -1570,8 +1630,8 @@ const STK_KEYWORD_RE =
 const CANDIDATE_ACCOUNT_RUN_RE = /(?<![0-9A-Za-z])([0-9]{6,20}|[0-9]{2,5}(?:(?: |\.|-)[0-9]{2,5}){1,4})(?![0-9A-Za-z])/g
 
 const THOUSAND_GROUPED_AMOUNT_RE = /^\d{1,3}(?:[.,]\d{3})+$/
-const CURRENCY_OR_QUANTITY_SUFFIX_RE =
-  /^[ \t]*(?:vnd|d(?![a-z])|dong|trieu|ty|nghin|ngan(?![ \t]+hang)|k(?![a-z])|suat|nguoi|em)\b/i
+const STRICT_CURRENCY_OR_QUANTITY_SUFFIX_RE = /^[ \t]*(?:vnd|d(?![a-z])|trieu|nghin|ngan(?![ \t]+hang)|suat|nguoi)\b/i
+const AMBIGUOUS_QUANTITY_SUFFIX_RE = /^[ \t]*(?:dong(?![ \t]+a\b)|ty|k(?![a-z])|em)\b/i
 const DATA_SIZE_SUFFIX_RE = /^[ \t]*(?:mb(?![ \t]*bank)|gb|kb)\b/i
 
 function findBankHintsInText(foldedText: string): ExtractedBankHint[] {
@@ -1659,7 +1719,8 @@ function looksLikeDateOrYearRun(rawMatch: string): boolean {
 function looksLikeVndOrQuantity(rawMatch: string, trailingText: string): boolean {
   const trimmed = rawMatch.trim()
   if (THOUSAND_GROUPED_AMOUNT_RE.test(trimmed)) return true
-  if (CURRENCY_OR_QUANTITY_SUFFIX_RE.test(trailingText)) return true
+  if (STRICT_CURRENCY_OR_QUANTITY_SUFFIX_RE.test(trailingText)) return true
+  if (!/^\d{9,}$/.test(trimmed) && AMBIGUOUS_QUANTITY_SUFFIX_RE.test(trailingText)) return true
   if (!/^\d{6,}$/.test(trimmed) && DATA_SIZE_SUFFIX_RE.test(trailingText)) return true
   return false
 }
@@ -1715,9 +1776,11 @@ export function extractEntitiesFromInspectedText(
     if (phoneLocalSet.has(digits)) {
       const immediatePrefix = foldedText.slice(Math.max(0, idx - 32), idx)
       const immediateBank = findNearestBankHintForSpan(immediatePrefix, immediatePrefix.length, immediatePrefix.length)
-      // Do not treat `STK 0123456789 - 0912345678` as a second STK when a dash/phone cue separates them.
-      const precededByPhoneOrDash = /(?:hotline|sdt|dt|lien\s*he|zalo|call|tel|[-–—])\s*$/i.test(immediatePrefix)
-      if (precededByPhoneOrDash || (!STK_KEYWORD_RE.test(immediatePrefix) && !immediateBank)) {
+      // Reject `STK 0123456789 - 0912345678` (another 6+ digit number before the dash)
+      // or explicit phone labels (`Hotline: 0912345678`), while keeping `MB Bank - 0912345678`.
+      const precededByPhoneCue = /(?:hotline|sdt|dt|lien\s*he|zalo|call|tel)\s*[:.-]?\s*$/i.test(immediatePrefix)
+      const precededByAccountDash = /\d{6,}\s*[-–—]\s*$/.test(immediatePrefix)
+      if (precededByPhoneCue || precededByAccountDash || (!STK_KEYWORD_RE.test(immediatePrefix) && !immediateBank)) {
         continue
       }
     }
@@ -1988,7 +2051,7 @@ interface SafeSingleFetchResult {
 
 interface SafeSingleFetchError {
   ok: false
-  status: "ssrf_blocked" | "invalid_url" | "timeout" | "http_error" | "fetch_error"
+  status: "ssrf_blocked" | "invalid_url" | "timeout" | "http_error" | "unsupported_content_type" | "fetch_error"
   httpStatus?: number
 }
 
@@ -2029,6 +2092,9 @@ async function performValidatedHttpGet(params: {
   } catch (error) {
     if (error instanceof HttpStatusOutOfRangeError) {
       return { ok: false, status: "http_error", httpStatus: error.statusCode }
+    }
+    if (error instanceof UnsupportedContentEncodingError) {
+      return { ok: false, status: "unsupported_content_type" }
     }
     if (isSsrfBlockedError(error)) {
       return { ok: false, status: "ssrf_blocked" }
@@ -2289,6 +2355,14 @@ export async function inspectCampaignLink(
         })
       }
 
+      // Record syntactically valid redirect destination host in the chain BEFORE
+      // DNS/hop-limit exits so lookalike and suspicious-TLD signals are still
+      // preserved even if the redirect target is unresolvable or exceeds hop cap.
+      const nextDisplayHost = normalizeDisplayHostname(nextSyntax.hostname)
+      if (redirectChain[redirectChain.length - 1] !== nextDisplayHost) {
+        redirectChain.push(nextDisplayHost)
+      }
+
       const remainingForDns = deadlineMs - Date.now()
       if (remainingForDns <= 0) {
         return buildResult({
@@ -2352,10 +2426,6 @@ export async function inspectCampaignLink(
       currentHostname = nextSyntax.hostname
       currentValidatedAddresses = nextDns.addresses
       currentTarget = classifyLinkTarget(currentUrl.toString())
-      const nextDisplayHost = normalizeDisplayHostname(nextSyntax.hostname)
-      if (redirectChain[redirectChain.length - 1] !== nextDisplayHost) {
-        redirectChain.push(nextDisplayHost)
-      }
 
       if (
         currentTarget &&
