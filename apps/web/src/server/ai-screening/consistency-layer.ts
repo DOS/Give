@@ -15,6 +15,8 @@ const MAX_CONSISTENCY_SCORE_DELTA = 60
 export interface ConsistencyEvaluationInput extends ScreeningInput {
   /** Optional public statement URL if already resolved for the campaign/account. */
   publicStatementUrl?: string | null
+  /** Optional explicit server-resolved flag confirming this is an approved/live Give.vn campaign. */
+  verifiedGiveCampaign?: boolean
   /** Optional count of phone numbers extracted from an inspected external link. */
   extractedPhoneCount?: number
   /** Optional count of bank accounts extracted from an inspected external link. */
@@ -1363,8 +1365,19 @@ function hasImpersonationNegationBefore(tokens: AlignedTokens, matchIdx: number)
   return false
 }
 
+function isVerifiedGiveCampaign(input: ConsistencyEvaluationInput): boolean {
+  if (input.verifiedGiveCampaign === true) return true
+  return (
+    Boolean(input.campaignSlug?.trim()) &&
+    input.surface === "public" &&
+    input.organizerVerificationStatus?.trim().toLowerCase() === "verified"
+  )
+}
+
 function evaluateGiveImpersonation(input: ConsistencyEvaluationInput): { signal: RiskSignal | null; delta: number } {
-  if (input.campaignSlug?.trim()) {
+  // Only exempt verified/approved Give.vn campaigns — an `in_review` or unverified draft row
+  // carrying a `campaignSlug` must still be screened for unauthorized Give.vn sponsorship claims.
+  if (isVerifiedGiveCampaign(input)) {
     return { signal: null, delta: 0 }
   }
 
@@ -1452,13 +1465,12 @@ const PERSONAL_TRANSFER_TEXT_PHRASES: readonly string[] = [
 const GENERIC_TRANSFER_CUES: readonly string[] = ["chuyen khoan", "chuyen tien", "stk", "so tai khoan", "ung ho qua"]
 
 /**
- * Only server-resolved statement metadata (`publicStatementUrl`,
- * `statementFreshness`, or verified `campaignSlug`) may clear the urgency +
- * personal-transfer flag; untrusted URLs pasted inside appeal text never
- * suppress this risk check.
+ * Only server-resolved statement evidence (`publicStatementUrl` or
+ * `statementFreshness`) may clear the urgency + personal-transfer flag; neither
+ * untrusted URLs in text nor a bare `campaignSlug` proves a public statement exists.
  */
 function hasVerifiedPublicStatement(input: ConsistencyEvaluationInput): boolean {
-  return Boolean(input.publicStatementUrl?.trim() || input.statementFreshness?.trim() || input.campaignSlug?.trim())
+  return Boolean(input.publicStatementUrl?.trim() || input.statementFreshness?.trim())
 }
 
 const PERSONAL_TRANSFER_TEXT_TOKEN_PHRASES: readonly (readonly string[])[] = PERSONAL_TRANSFER_TEXT_PHRASES.map(

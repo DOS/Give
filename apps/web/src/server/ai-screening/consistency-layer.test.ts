@@ -545,13 +545,39 @@ describe("consistency-layer", () => {
       expect(unaccented.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(true)
     })
 
-    it("does NOT flag when verified campaignSlug is present or when Give.vn is mentioned neutrally", () => {
+    it("does NOT flag when campaign is verified on Give.vn or when Give.vn is mentioned neutrally, but STILL flags admin in_review drafts with a slug", () => {
       const verifiedSlug = evaluateConsistencySignals({
         surface: "public",
         campaignSlug: "hoc-bong-vung-cao-2026",
+        organizerVerificationStatus: "verified",
         campaignTitle: "Chiến dịch chính thức trên Give.vn — Học bổng vùng cao",
       })
       expect(verifiedSlug.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(false)
+
+      const explicitVerifiedFlag = evaluateConsistencySignals({
+        surface: "admin",
+        campaignSlug: "hoc-bong-vung-cao-2026",
+        verifiedGiveCampaign: true,
+        campaignTitle: "Chiến dịch chính thức trên Give.vn — Học bổng vùng cao",
+      })
+      expect(explicitVerifiedFlag.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(
+        false
+      )
+
+      // Admin in_review campaign with slug + unverified organizer MUST STILL flag BOTH impersonation and urgency combo
+      const adminInReviewDraft = evaluateConsistencySignals({
+        surface: "admin",
+        campaignSlug: "draft-under-review-123",
+        organizerVerificationStatus: "unverified",
+        campaignTitle: "Khẩn cấp! Chiến dịch được Give.vn bảo trợ",
+        campaignStory: "Chuyển gấp hôm nay vào STK cá nhân để kịp ca mổ.",
+      })
+      expect(adminInReviewDraft.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(
+        true
+      )
+      expect(
+        adminInReviewDraft.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")
+      ).toBe(true)
 
       const neutralMention = evaluateConsistencySignals({
         surface: "public",
@@ -673,10 +699,23 @@ describe("consistency-layer", () => {
       )
     })
 
-    it("does NOT trigger combo flag when server-resolved publicStatementUrl, statementFreshness, or campaignSlug exists", () => {
+    it("does NOT clear urgency combo on bare campaignSlug alone, and clears ONLY on server-resolved publicStatementUrl or statementFreshness", () => {
+      const slugWithoutStatement = evaluateConsistencySignals({
+        surface: "public",
+        campaignSlug: "ho-tro-benh-nhi",
+        campaignTitle: "Khẩn cấp hỗ trợ bệnh nhi nguy kịch",
+        campaignStory: "Chuyển khoản hỗ trợ viện phí.",
+        accountNumber: "0011012345678",
+        accountName: "NGUYEN VAN AN",
+      })
+      expect(
+        slugWithoutStatement.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")
+      ).toBe(true)
+
       const withResolvedStatement = evaluateConsistencySignals({
         surface: "public",
         campaignSlug: "ho-tro-benh-nhi",
+        publicStatementUrl: "https://give.vn/chien-dich/ho-tro-benh-nhi/sao-ke",
         campaignTitle: "Khẩn cấp hỗ trợ bệnh nhi nguy kịch",
         campaignStory: "Chuyển khoản hỗ trợ viện phí.",
         accountNumber: "0011012345678",

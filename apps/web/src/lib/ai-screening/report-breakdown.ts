@@ -244,6 +244,10 @@ const YEAR_RANGE_RE = /^(?:19|20)\d{2}\s*[-–—]\s*(?:19|20)\d{2}$/
 const PLAUSIBLE_VND_AMOUNT_RE = /^(?:[1-9]\d{7,17}|[1-9]\d{0,2}(?:\.\d{3}){2,5}|[1-9]\d{0,2}(?:,\d{3}){2,5})$/
 const ACCOUNT_LABEL_BEFORE_RE =
   /(?:^|[^\p{L}\p{N}])(?:stk|tk|số\s*tài\s*khoản|so\s*tai\s*khoan|tài\s*khoản|tai\s*khoan|account|acct|vietcombank|vietinbank|techcombank|mbbank|agribank|sacombank|vpbank|tpbank|hdbank|seabank|eximbank|lpbank|vcb|icb|bidv|vba|tcb|mb|acb|vpb|tpb|stb|hdb|vib|shb|eib|msb|ocb)(?:[^0-9]{0,24})$/iu
+const PHONE_LABEL_BEFORE_RE = /(?:^|[^\p{L}\p{N}])(?:sdt|sđt|đt|tel|phone|hotline|zalo)\s*[:#-]?\s*$/iu
+const VND_RANGE_TAIL_AFTER_RE =
+  /^(?:[.,]\d{3})*(?:\s*[-–—]\s*[1-9]\d{0,2}(?:[.,]\d{3})+)?\s*(?:vn[dđ](?![\p{L}\p{N}])|₫|đ(?![\p{L}\p{N}])|đồng(?=\s*(?:$|[,.;:!?)\]/]|$)))/iu
+
 const CURRENCY_UNIT_AFTER_RE = /^\s*(?:vn[dđ](?![\p{L}\p{N}])|₫|đ(?![\p{L}\p{N}])|đồng(?=\s*(?:$|[,.;:!?)\]/]|$)))/iu
 
 function normalizeDedupKey(text: string): string {
@@ -338,10 +342,23 @@ function scrubInlinePiiPatterns(input: string): string {
   // 3. Standalone 12-digit CCCD numbers starting with 0 (runs before VN mobile so 079... isn't half-masked)
   text = text.replace(/(?<![0-9*])0\d{11}(?![0-9])/g, "[đã ẩn]")
 
-  // 4. Vietnamese mobile numbers -> ****XXXX (supports `(090) 381 4275`, `sdt0903814275`, `+84 912-345-678`)
+  // 4. Vietnamese mobile numbers -> ****XXXX (supports `(090) 381 4275`, `sdt0903814275`, `+84 912-345-678`,
+  //    while preserving thousand-grouped VND amounts/ranges like `84.500.000.000 VND` and `1.050.000.000 - 2.000.000.000 VND`).
   text = text.replace(
     /(?<![0-9*])\(?(?:\+?84|0)[\s.)–—-]{0,3}(?:3|5|7|8|9)(?:[\s.()–—-]{0,3}\d){8}(?![0-9])/g,
-    (match) => maskPhoneForDisplay(match)
+    (match, offset: number, full: string) => {
+      const before = full.slice(Math.max(0, offset - 32), offset)
+      const after = full.slice(offset + match.length)
+      const isPartOfGroupedVnd =
+        (/\d[.,]$/.test(before) || /(?:[.,]\d{3}){2,}/.test(match)) &&
+        !PHONE_LABEL_BEFORE_RE.test(before) &&
+        !ACCOUNT_LABEL_BEFORE_RE.test(before) &&
+        VND_RANGE_TAIL_AFTER_RE.test(after)
+      if (isPartOfGroupedVnd) {
+        return match
+      }
+      return maskPhoneForDisplay(match)
+    }
   )
 
   // 5. Remaining bank account / card numeric runs (>= 8 digits, including glued labels like `STK0011012345678`,
@@ -854,8 +871,10 @@ function buildAccuracyOverview(
     "content-decree93-cues-present",
     "content-goal-milestone-aligned",
   ])
+  // Strictly exclude LLM (`source === "ai"`) findings from `verifiedPointsVi` so prompt-injected
+  // or speculative AI output can never masquerade as a platform-verified fact.
   const passSignals = allSignals
-    .filter((s) => s.severity === "pass")
+    .filter((s) => s.severity === "pass" && s.source !== "ai")
     .sort((a, b) => Number(verifiedPriorityIds.has(b.id)) - Number(verifiedPriorityIds.has(a.id)))
 
   for (const signal of passSignals) {
