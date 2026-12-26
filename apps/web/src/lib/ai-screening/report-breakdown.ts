@@ -230,6 +230,38 @@ const CONSISTENCY_MISMATCH_SIGNAL_IDS = new Set([
   "content-goal-milestone-mismatch",
 ])
 
+const VERIFIED_PASS_SIGNAL_IDS = new Set([
+  "organizer-verified",
+  "organizer-kind-organization",
+  "bank-db-verified-dedicated",
+  "organizer-statement-fresh",
+  "phone-valid-vn-carrier",
+  "phone-dosafe-clean",
+  "bank-valid-napas-bin",
+  "bank-valid-account-format",
+  "bank-dosafe-clean",
+])
+
+const SELF_REPORTED_PASS_SIGNAL_IDS = new Set([
+  "bank-holder-name-match",
+  "content-decree93-cues-present",
+  "content-goal-milestone-aligned",
+])
+
+function isAllowedVerifiedPassSignal(signal: RiskSignal, isVerifiedOnGive: boolean): boolean {
+  if (signal.severity !== "pass" || signal.source === "ai") return false
+  if (VERIFIED_PASS_SIGNAL_IDS.has(signal.id)) return true
+  if (
+    signal.source === "dosafe" &&
+    (signal.id.startsWith("content-dosafe-url-clean-") || signal.id.startsWith("organizer-dosafe-clean-"))
+  ) {
+    return true
+  }
+  // Self-reported matches (`bank-holder-name-match`, `content-decree93-cues-present`, `content-goal-milestone-aligned`)
+  // only count as verified points when the organizer identity itself is platform-verified on Give.
+  return isVerifiedOnGive && SELF_REPORTED_PASS_SIGNAL_IDS.has(signal.id)
+}
+
 const LINK_SIGNAL_ID_PREFIXES = ["link-", "content-dosafe-url-"]
 
 const BASELINE_DONOR_SUGGESTIONS_VI: readonly string[] = [
@@ -871,10 +903,11 @@ function buildAccuracyOverview(
     "content-decree93-cues-present",
     "content-goal-milestone-aligned",
   ])
-  // Strictly exclude LLM (`source === "ai"`) findings from `verifiedPointsVi` so prompt-injected
-  // or speculative AI output can never masquerade as a platform-verified fact.
+  // Strictly restrict `verifiedPointsVi` to platform/DB/DOSafe/objective-format pass signals
+  // (excluding LLM `source === "ai"` and unverified self-reported matches like user-typed `bank-holder-name-match`).
+  const isVerifiedOnGive = allSignals.some((s) => s.id === "organizer-verified" && s.severity === "pass")
   const passSignals = allSignals
-    .filter((s) => s.severity === "pass" && s.source !== "ai")
+    .filter((s) => isAllowedVerifiedPassSignal(s, isVerifiedOnGive))
     .sort((a, b) => Number(verifiedPriorityIds.has(b.id)) - Number(verifiedPriorityIds.has(a.id)))
 
   for (const signal of passSignals) {
@@ -1315,7 +1348,7 @@ function buildPhoneItemRow(
     if (context?.phone?.trim()) {
       maskedValueVi = maskPhoneForDisplay(context.phone)
     } else if (phoneVerdicts[0]?.entityIdMasked) {
-      maskedValueVi = maskPhoneForDisplay(phoneVerdicts[0].entityIdMasked)
+      maskedValueVi = scrubPiiForDisplay(phoneVerdicts[0].entityIdMasked, 60)
     } else {
       maskedValueVi = "Đã cung cấp (đã ẩn số)"
     }
@@ -1444,10 +1477,15 @@ function buildContentItemRow(
     }
   }
 
-  const hasTrustedPositive = contentSignals.some(
-    (s) =>
-      s.severity === "pass" && (s.id === "content-decree93-cues-present" || s.id === "content-goal-milestone-aligned")
-  )
+  // Require platform organizer verification alongside Decree 93 / milestone cues so an unverified
+  // organizer's self-reported text alone can never earn a green "low" ("Tín hiệu ổn định") badge.
+  const isVerifiedOnGive = allSignals.some((s) => s.id === "organizer-verified" && s.severity === "pass")
+  const hasTrustedPositive =
+    isVerifiedOnGive &&
+    contentSignals.some(
+      (s) =>
+        s.severity === "pass" && (s.id === "content-decree93-cues-present" || s.id === "content-goal-milestone-aligned")
+    )
 
   // Suppress pillar score ONLY when risky link signals exist WITHOUT non-link flag signals,
   // so a flagged URL neither leaks into clean text nor downgrades a critical text-trap score.

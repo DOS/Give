@@ -147,6 +147,21 @@ describe("consistency-layer", () => {
         ).toBe(false)
       }
 
+      // Self-claim sentence with verb ("Chúng tôi là Quỹ Minh Tâm đang kêu gọi...") trims verb before comparing against exact account
+      const selfClaimExactAccount = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Chúng tôi là Quỹ Minh Tâm đang kêu gọi ủng hộ trẻ em vùng cao.",
+        accountName: "QUY MINH TAM",
+      })
+      expect(
+        selfClaimExactAccount.consistencySignals.some(
+          (s) =>
+            s.id === "consistency-org-personal-account-mismatch" ||
+            s.id === "consistency-org-account-partial-match" ||
+            s.id === "consistency-org-account-name-mismatch"
+        )
+      ).toBe(false)
+
       // Text-only institution claim paired with an unrelated organization's account emits a warn
       const textOnlyDifferentOrg = evaluateConsistencySignals({
         surface: "public",
@@ -414,6 +429,20 @@ describe("consistency-layer", () => {
       )
       expect(warnSignal?.severity).toBe("warn")
       expect(warnSignal?.detailVi).toContain("sao kê")
+
+      // Everyday phrases "Từ ngày chồng mất..." and "hãy đến ngay" MUST NOT falsely count as a campaign deadline
+      const nonDeadlinePhrases = evaluateConsistencySignals({
+        surface: "public",
+        goalAmountVnd: "60000000",
+        beneficiaryName: "Gia đình chị Lan",
+        phone: "0903814275",
+        campaignStory: "Từ ngày chồng mất, gia đình kiệt quệ, xin mọi người hãy đến ngay hỗ trợ và xem sao kê.",
+      })
+      const nonDeadlineSignal = nonDeadlinePhrases.consistencySignals.find(
+        (s) => s.id === "consistency-high-goal-missing-transparency"
+      )
+      expect(nonDeadlineSignal?.severity).toBe("warn")
+      expect(nonDeadlineSignal?.detailVi).toContain("thời hạn")
 
       // Unrelated negation ("Gia đình không có khả năng chi trả và sẽ sao kê hằng tuần") MUST still count as having a statement plan
       const unrelatedNegationWithStatement = evaluateConsistencySignals({

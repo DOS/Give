@@ -687,6 +687,23 @@ interface ClaimedOrgContext {
   fromTextOnly: boolean
 }
 
+const CLAIMED_NAME_STOP_WORDS = new Set(["dang", "xin", "can", "se", "da", "vua", "hien", "duoc", "la", "de"])
+
+function sliceClaimedOrgName(asciiTokens: readonly string[], instStart: number, instLen: number): string {
+  let endIdx = Math.min(asciiTokens.length, instStart + instLen + 4)
+  for (let j = instStart + instLen; j < endIdx; j += 1) {
+    if (
+      CLAIMED_NAME_STOP_WORDS.has(asciiTokens[j]!) ||
+      FUNDRAISING_VERB_PHRASES.some((v) => matchesPhraseAt(asciiTokens, j, v)) ||
+      REPORTING_VERB_PHRASES.some((v) => matchesPhraseAt(asciiTokens, j, v))
+    ) {
+      endIdx = j
+      break
+    }
+  }
+  return asciiTokens.slice(instStart, endIdx).join(" ")
+}
+
 function detectTextOfficialClaimInClause(tokens: AlignedTokens): string | null {
   const { asciiTokens } = tokens
   if (asciiTokens.length === 0) return null
@@ -702,7 +719,7 @@ function detectTextOfficialClaimInClause(tokens: AlignedTokens): string | null {
         const instStart = i + lead.length
         const instLen = institutionHeadLengthAt(tokens, instStart)
         if (instLen > 0) {
-          return asciiTokens.slice(instStart, Math.min(asciiTokens.length, instStart + instLen + 4)).join(" ")
+          return sliceClaimedOrgName(asciiTokens, instStart, instLen)
         }
         matchedUnconditional = true
         break
@@ -730,7 +747,7 @@ function detectTextOfficialClaimInClause(tokens: AlignedTokens): string | null {
             }
           }
           if (hasFundraisingVerb && !hasReportingVerb) {
-            return asciiTokens.slice(instStart, Math.min(asciiTokens.length, instStart + instLen + 4)).join(" ")
+            return sliceClaimedOrgName(asciiTokens, instStart, instLen)
           }
         }
         break
@@ -932,8 +949,6 @@ const BENEFICIARY_CUE_PHRASES: readonly (readonly string[])[] = [
   ["nguoi", "thu", "huong"],
 ]
 const TIMELINE_CUE_PHRASES: readonly (readonly string[])[] = [
-  ["tu", "ngay"],
-  ["den", "ngay"],
   ["thoi", "gian", "tiep", "nhan"],
   ["thoi", "han", "giai", "ngan"],
   ["han", "cuoi"],
@@ -949,6 +964,8 @@ const STATEMENT_PLAN_CUE_PHRASES: readonly (readonly string[])[] = [
   ["minh", "bach", "tai", "chinh"],
 ]
 const DATE_LITERAL_RE = /\b\d{1,2}[/-]\d{1,2}[/-]20\d{2}\b/
+const DATED_RANGE_ACCENTED_RE = /(?:^|[^\p{L}\p{N}])(?:từ|đến)\s+ngày\s+\d{1,2}\b/iu
+const DATED_RANGE_UNACCENTED_RE = /\b(?:tu|den)\s+ngay\s+\d{1,2}\b/i
 
 const TRANSPARENCY_NEGATION_ACCENTED: readonly (readonly string[])[] = [
   ["không", "có"],
@@ -1104,10 +1121,22 @@ function hasBeneficiaryInfo(input: ConsistencyEvaluationInput, rawCombinedText: 
   return Boolean(input.beneficiaryName?.trim()) || hasPositivePhraseInRawText(rawCombinedText, BENEFICIARY_CUE_PHRASES)
 }
 
+function hasDatedRangeCue(rawText: string): boolean {
+  for (const clause of splitClauses(rawText)) {
+    const tokens = tokenizeAligned(clause, MAX_TEXT_CHARS)
+    const matched = tokens.hasDiacritics
+      ? DATED_RANGE_ACCENTED_RE.test(clause.normalize("NFC"))
+      : DATED_RANGE_UNACCENTED_RE.test(clause)
+    if (matched) return true
+  }
+  return false
+}
+
 function hasTimelineInfo(input: ConsistencyEvaluationInput, rawCombinedText: string): boolean {
   return (
     Boolean(input.endsAt?.trim()) ||
     DATE_LITERAL_RE.test(rawCombinedText) ||
+    hasDatedRangeCue(rawCombinedText) ||
     hasPositivePhraseInRawText(rawCombinedText, TIMELINE_CUE_PHRASES)
   )
 }

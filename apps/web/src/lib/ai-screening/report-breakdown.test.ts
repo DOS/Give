@@ -1149,6 +1149,85 @@ describe("ai-screening/report-breakdown", () => {
     )
     expect(JSON.stringify(contextAccountWithVnd)).not.toContain("19012345678901")
 
+    // Unverified organizer self-reported pass signals (`bank-holder-name-match`, `content-decree93-cues-present`)
+    // MUST NOT appear in `verifiedPointsVi` or turn the `content` row green ("low")
+    const selfReportedUnverified = buildDonorRiskBreakdown(
+      makeBaseReport({
+        dosafe: {
+          status: "ok",
+          verdicts: [
+            {
+              entityType: "phone",
+              entityIdMasked: "****4275",
+              riskScore: 0,
+              riskLevel: "safe",
+              flagged: false,
+              categories: [],
+              sources: ["dosafe"],
+              signals: [],
+              clusterLinked: false,
+            },
+          ],
+        },
+        pillars: {
+          phone: {
+            pillar: "phone",
+            labelVi: PILLAR_LABELS_VI.phone,
+            score: 0,
+            level: "low",
+            checked: true,
+            signals: [],
+          },
+          bank_account: {
+            pillar: "bank_account",
+            labelVi: PILLAR_LABELS_VI.bank_account,
+            score: 0,
+            level: "low",
+            checked: true,
+            signals: [
+              {
+                id: "bank-holder-name-match",
+                pillar: "bank_account",
+                severity: "pass",
+                titleVi: "Tên chủ tài khoản trùng khớp tên pháp lý người tổ chức",
+                detailVi: "Trùng tên nhập tay.",
+                source: "rules",
+              },
+            ],
+          },
+          organizer: {
+            pillar: "organizer",
+            labelVi: PILLAR_LABELS_VI.organizer,
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+          campaign_content: {
+            pillar: "campaign_content",
+            labelVi: PILLAR_LABELS_VI.campaign_content,
+            score: 0,
+            level: "low",
+            checked: true,
+            signals: [
+              {
+                id: "content-decree93-cues-present",
+                pillar: "campaign_content",
+                severity: "pass",
+                titleVi: "Nội dung có đầy đủ thông tin công khai cốt lõi theo Nghị định 93",
+                detailVi: "Tự khai báo.",
+                source: "rules",
+              },
+            ],
+          },
+        },
+      })
+    )
+    expect(selfReportedUnverified.accuracyOverview.verifiedPointsVi).toEqual([])
+    expect(selfReportedUnverified.itemRisks.find((r) => r.key === "content")?.riskLevel).toBe("unverified")
+    // Already-masked DOSafe phone (`****4275`) preserves last 4 digits when `context.phone` is omitted
+    expect(selfReportedUnverified.itemRisks.find((r) => r.key === "phone")?.maskedValueVi).toBe("****4275")
+
     // AI `pass` findings MUST NEVER appear in `accuracyOverview.verifiedPointsVi` (prompt-injection safety)
     const aiPassReport = buildDonorRiskBreakdown(
       makeBaseReport({
