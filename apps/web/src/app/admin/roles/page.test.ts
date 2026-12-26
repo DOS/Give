@@ -322,4 +322,68 @@ describe("StaffRolesPage (/admin/roles, DOS/Give#481)", () => {
       expect(badge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
     }
   })
+
+  it("emits static route-scoped A4 @page print CSS, hides interactive chrome, and preserves admin-only RBAC, confirm_self, zero dbService & zero raw palette (Give v100B, DOS/Give#1357)", async () => {
+    const RAW_PALETTE_CLASS =
+      /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+    const { html, doc } = await renderPage()
+    expect(state.dbServiceCalls).toBe(0)
+    expect(state.calls.map((c) => c.target)).toEqual(["rpc:is_admin", "rpc:list_admins", "rpc:admin_role_history"])
+    expect(op(state.calls[0], "args")).toEqual([{ p_roles: ["admin"] }])
+
+    const root = doc.querySelector("[data-admin-roles-root]")
+    expect(root).not.toBeNull()
+    const styleEl = root?.querySelector("style[data-admin-roles-print-css]")
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ""
+
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-admin-roles-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111827 !important;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain(".container-page:has([data-admin-roles-root]) > div:not(:has([data-admin-roles-root]))")
+    expect(css).toContain('[data-admin-roles-root] section[aria-labelledby="grant"]')
+    expect(css).toContain('[data-admin-roles-root] [data-roles-action="grant"]')
+    expect(css).toContain('[data-admin-roles-root] section[aria-label="Bộ lọc và tìm kiếm phân quyền"]')
+    expect(css).toContain('[data-admin-roles-root] [data-roles-disclosure="filters"]')
+    expect(css).toContain("[data-admin-roles-root] [data-staff-action]")
+    expect(css).toContain('[data-admin-roles-root] [data-slot="table-container"]')
+    expect(css).toContain("overflow: visible !important;")
+    expect(css).toContain("display: table-header-group;")
+    expect(css).toContain("display: table-footer-group;")
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).not.toMatch(/ul\s*\{[^}]*break-inside:\s*avoid/)
+    expect(css).not.toMatch(/table\s*\{[^}]*break-inside:\s*avoid/)
+    expect(css).not.toContain("url(")
+    expect(css).not.toContain("@import")
+
+    // Header cross-link, CSV export link, and InfoTip carry print:hidden
+    expect(doc.querySelector('a[href="/admin/audit"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector('a[href^="/admin/roles/export"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(
+      doc.querySelector('span[data-slot="infotip"]:has(#admin-roles-governance-info)')?.getAttribute("class")
+    ).toContain("print:hidden")
+
+    // Preserved self-demotion confirm_self guard and interactive controls on screen
+    expect(doc.querySelectorAll('input[type="hidden"][name="confirm_self"][value="yes"]')).toHaveLength(1)
+    expect(doc.querySelector('details[data-roles-action="grant"]')).not.toBeNull()
+    expect(doc.querySelector('[data-staff-action="change-role"]')).not.toBeNull()
+
+    // Static CSS is completely invariant to untrusted searchParams input (zero interpolation)
+    const injected = await renderPage({ q: "x } @import url(https://evil.example); <style>" })
+    const injectedCss = injected.doc.querySelector("style[data-admin-roles-print-css]")?.textContent ?? ""
+    expect(injectedCss).toBe(css)
+    expect(injectedCss).not.toContain("evil.example")
+    expect(state.dbServiceCalls).toBe(0)
+
+    for (const rendered of [html, injected.html]) {
+      expect(rendered).not.toMatch(RAW_PALETTE_CLASS)
+    }
+  })
 })

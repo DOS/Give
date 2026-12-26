@@ -1000,4 +1000,88 @@ describe("AdminReviewPage (/admin, DOS/Give#218)", () => {
       expect(triageSection.textContent).not.toContain("Không có hàng chờ tồn đọng.")
     })
   })
+
+  describe("A4 portrait print CSS & print:hidden chrome (Give v100B, DOS/Give#1357)", () => {
+    it("emits static route-scoped A4 @page print CSS, hides interactive chrome, and preserves four-eyes, rel=noopener noreferrer, and zero raw palette", async () => {
+      const RAW_PALETTE_CLASS =
+        /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+      const otherCampaign = reviewRow("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", {
+        title: "x } @import url(https://evil.example); <style> Hỗ trợ sách giáo khoa",
+      })
+      const ownCampaign = reviewRow("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", {
+        organizer_id: STAFF_USER,
+        title: "Chiến dịch của kiểm duyệt viên",
+      })
+      const waitingCampaign = waitingRow("cccccccc-cccc-4ccc-8ccc-cccccccccccc", "account_disabled")
+      const recoveryCampaign = recoveryRow("dddddddd-dddd-4ddd-8ddd-dddddddddddd", "approved_past_end", null)
+      const otherOrganizer = organizerRow(OTHER_USER)
+      const ownOrganizer = organizerRow(STAFF_USER, { display_name: "Hồ sơ của tôi" })
+
+      setupAdmin({
+        moderates: true,
+        reviewsAccounts: false,
+        isAdmin: false,
+        queue: [otherCampaign, ownCampaign],
+        waiting: [waitingCampaign],
+        recovery: [recoveryCampaign],
+        organizers: [otherOrganizer, ownOrganizer],
+      })
+
+      const { html, doc, queueSection, waitingSection, recoverySection, organizersSection } = await renderAdmin()
+
+      // Moderator-only still never touches dbService
+      expect(dbServiceMock).not.toHaveBeenCalled()
+
+      const root = doc.querySelector("[data-admin-review-root]")
+      expect(root).not.toBeNull()
+      const styleEl = root?.querySelector("style[data-admin-review-print-css]")
+      expect(styleEl).not.toBeNull()
+      const css = styleEl?.textContent ?? ""
+
+      expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+      expect(css).toContain("@media print {")
+      expect(css).toContain("[data-admin-review-root]")
+      expect(css).toContain("background: #ffffff !important;")
+      expect(css).toContain("color: #111827 !important;")
+      expect(css).toContain("-webkit-print-color-adjust: exact;")
+      expect(css).toContain("print-color-adjust: exact;")
+      expect(css).toContain(".container-page:has([data-admin-review-root]) > div:not(:has([data-admin-review-root]))")
+      expect(css).toContain("[data-admin-review-root] form,")
+      expect(css).toContain("[data-admin-review-root] [data-campaign-action]")
+      expect(css).toContain('[data-admin-review-root] [data-slot="table-container"]')
+      expect(css).toContain("overflow: visible !important;")
+      expect(css).toContain("display: table-header-group;")
+      expect(css).toContain("display: table-footer-group;")
+      expect(css).toContain("break-inside: auto !important;")
+      expect(css).toContain("break-after: avoid;")
+      expect(css).toContain("break-inside: avoid;")
+      expect(css).not.toMatch(/ul\s*\{[^}]*break-inside:\s*avoid/)
+      expect(css).not.toMatch(/table\s*\{[^}]*break-inside:\s*avoid/)
+
+      // Static CSS safety: zero url(), zero @import, zero interpolation of untrusted campaign titles
+      expect(css).not.toContain("url(")
+      expect(css).not.toContain("@import")
+      expect(css).not.toContain("evil.example")
+
+      // Interactive action links & mutation forms carry print:hidden
+      const aiLink = queueSection.querySelector(`a[href="/admin/ai-screening?campaignId=${otherCampaign.id}"]`)
+      expect(aiLink?.parentElement?.getAttribute("class")).toContain("print:hidden")
+      const previewLink = queueSection.querySelector(`a[href="/chien-dich/${otherCampaign.slug}"]`)
+      expect(previewLink?.getAttribute("rel")).toBe("noopener noreferrer")
+      expect(previewLink?.parentElement?.getAttribute("class")).toContain("print:hidden")
+
+      expect(queueSection.querySelector("form")?.parentElement?.getAttribute("class")).toContain("print:hidden")
+      expect(waitingSection.querySelector("form")?.getAttribute("class")).toContain("print:hidden")
+      expect(recoverySection.querySelector("form")?.getAttribute("class")).toContain("print:hidden")
+      expect(organizersSection.querySelector("form")?.parentElement?.getAttribute("class")).toContain("print:hidden")
+
+      // Four-eyes own campaign & own organizer warnings remain intact without mutation forms
+      expect(queueSection.textContent).toContain("Đây là chiến dịch của bạn; một kiểm duyệt viên khác cần duyệt.")
+      expect(organizersSection.textContent).toContain("Đây là hồ sơ của bạn; một kiểm duyệt viên khác cần xác minh.")
+
+      // Zero raw Tailwind palette classes
+      expect(html).not.toMatch(RAW_PALETTE_CLASS)
+    })
+  })
 })
