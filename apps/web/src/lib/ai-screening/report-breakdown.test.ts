@@ -1768,5 +1768,133 @@ describe("ai-screening/report-breakdown", () => {
     expect(scrubPiiForDisplay("Số chứng minh nhân dân 079123456789 và chứng minh thư 012345678.")).toBe(
       "Số chứng minh nhân dân [đã ẩn] và chứng minh thư [đã ẩn]."
     )
+
+    // Single DOSafe hit whose signal detailVi equals verdict.summary (without naming the host) MUST NOT duplicate in scamRedFlags
+    const uniqueSummaryDedup = buildDonorRiskBreakdown(
+      makeBaseReport({
+        dosafe: {
+          status: "ok",
+          verdicts: [
+            {
+              entityType: "facebook",
+              entityIdMasked: "facebook.com/fake-charity",
+              riskScore: 90,
+              riskLevel: "critical",
+              flagged: true,
+              categories: ["impersonation"],
+              sources: ["dosafe"],
+              signals: [],
+              clusterLinked: false,
+              summary: "Trang này có nhiều báo cáo mạo danh quỹ thiện nguyện.",
+            },
+          ],
+        },
+        pillars: {
+          phone: {
+            pillar: "phone",
+            labelVi: PILLAR_LABELS_VI.phone,
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+          bank_account: {
+            pillar: "bank_account",
+            labelVi: PILLAR_LABELS_VI.bank_account,
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+          organizer: {
+            pillar: "organizer",
+            labelVi: PILLAR_LABELS_VI.organizer,
+            score: 90,
+            level: "critical",
+            checked: true,
+            signals: [
+              {
+                id: "organizer-dosafe-flagged-facebook",
+                pillar: "organizer",
+                severity: "flag",
+                titleVi: "Trang Facebook bị cảnh báo lừa đảo",
+                detailVi: "Trang này có nhiều báo cáo mạo danh quỹ thiện nguyện.",
+                source: "dosafe",
+              },
+            ],
+          },
+          campaign_content: {
+            pillar: "campaign_content",
+            labelVi: PILLAR_LABELS_VI.campaign_content,
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+        },
+      })
+    )
+    expect(uniqueSummaryDedup.scamRedFlags).toHaveLength(1)
+    expect(uniqueSummaryDedup.scamRedFlags[0]?.id).toBe("organizer-dosafe-flagged-facebook")
+
+    // Green ("low") bank row MUST cite `bank-db-verified-dedicated` even when `bank-valid-napas-bin` appears earlier
+    const verifiedBankWithNapasFirst = buildDonorRiskBreakdown(
+      makeBaseReport({
+        pillars: {
+          phone: {
+            pillar: "phone",
+            labelVi: PILLAR_LABELS_VI.phone,
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+          bank_account: {
+            pillar: "bank_account",
+            labelVi: PILLAR_LABELS_VI.bank_account,
+            score: 0,
+            level: "low",
+            checked: true,
+            signals: [
+              {
+                id: "bank-valid-napas-bin",
+                pillar: "bank_account",
+                severity: "pass",
+                titleVi: "Ngân hàng NAPAS hợp lệ",
+                detailVi: "Mã BIN hợp lệ.",
+                source: "rules",
+              },
+              {
+                id: "bank-db-verified-dedicated",
+                pillar: "bank_account",
+                severity: "pass",
+                titleVi: "Tài khoản chuyên biệt đã xác minh trên Give",
+                detailVi: "Khớp tài khoản chuyên biệt đã duyệt.",
+                source: "give_db",
+              },
+            ],
+          },
+          organizer: {
+            pillar: "organizer",
+            labelVi: PILLAR_LABELS_VI.organizer,
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+          campaign_content: {
+            pillar: "campaign_content",
+            labelVi: PILLAR_LABELS_VI.campaign_content,
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+        },
+      })
+    )
+    const greenBankRow = verifiedBankWithNapasFirst.itemRisks.find((r) => r.key === "bank_account")
+    expect(greenBankRow?.riskLevel).toBe("low")
+    expect(greenBankRow?.reasonVi).toBe("Tài khoản chuyên biệt đã xác minh trên Give")
   })
 })

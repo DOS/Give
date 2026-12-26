@@ -444,6 +444,44 @@ describe("consistency-layer", () => {
           (s) => s.id === "consistency-org-personal-account-mismatch"
         )
       ).toBe(true)
+
+      // Legitimate `QUY MINH TAM` fund accounts matching `Quỹ Minh Tâm Việt` (strong_match) and
+      // `Quỹ Từ thiện Minh Tâm` (partial_match) MUST NOT trigger personal-account fraud flags,
+      // while personal accounts `NGUYEN VAN AN` and `KIM THI MINH TAM` STILL flag.
+      const fundStrongMatch = evaluateConsistencySignals({
+        surface: "public",
+        organizerName: "Quỹ Minh Tâm Việt",
+        accountName: "QUY MINH TAM",
+      })
+      expect(fundStrongMatch.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")).toBe(
+        false
+      )
+      expect(fundStrongMatch.consistencySignals.some((s) => s.id === "consistency-org-account-name-mismatch")).toBe(
+        false
+      )
+
+      const fundPartialMatch = evaluateConsistencySignals({
+        surface: "public",
+        organizerName: "Quỹ Từ thiện Minh Tâm",
+        accountName: "QUY MINH TAM",
+      })
+      expect(
+        fundPartialMatch.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")
+      ).toBe(false)
+      expect(
+        fundPartialMatch.consistencySignals.some(
+          (s) => s.id === "consistency-org-account-partial-match" && s.severity === "warn"
+        )
+      ).toBe(true)
+
+      const fundPersonalStillFlags = evaluateConsistencySignals({
+        surface: "public",
+        organizerName: "Quỹ Minh Tâm Việt",
+        accountName: "KIM THI MINH TAM",
+      })
+      expect(
+        fundPersonalStillFlags.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")
+      ).toBe(true)
     })
   })
 
@@ -527,6 +565,18 @@ describe("consistency-layer", () => {
         unrelatedNegationWithStatement.consistencySignals.some(
           (s) => s.id === "consistency-high-goal-missing-transparency"
         )
+      ).toBe(false)
+
+      // Dot-separated Vietnamese deadline dates ("Tiếp nhận đến 31.12.2026") MUST be recognized as a timeline
+      const dotSeparatedDateTimeline = evaluateConsistencySignals({
+        surface: "public",
+        goalAmountVnd: "60000000",
+        beneficiaryName: "50 học sinh vùng cao",
+        phone: "0903814275",
+        campaignStory: "Tiếp nhận đến 31.12.2026 và công khai sao kê đầy đủ.",
+      })
+      expect(
+        dotSeparatedDateTimeline.consistencySignals.some((s) => s.id === "consistency-high-goal-missing-transparency")
       ).toBe(false)
 
       // Medical wording "chữa bệnh có sao kê" MUST NOT be mistaken for negated "chưa"
@@ -728,6 +778,9 @@ describe("consistency-layer", () => {
         "Khong duoc Give.vn bảo trợ.",
         "Chiến dịch này không phải do Give.vn bảo trợ.",
         "Chien dich nay khong phai do Give.vn bao tro.",
+        "Chiến dịch này không do Give.vn bảo trợ.",
+        "Chien dich nay khong do Give.vn bao tro.",
+        "Không có nhân viên Give.vn gọi điện yêu cầu chuyển khoản.",
         "Chiến dịch này không phải do nền tảng Give.vn bảo trợ và không phải bởi đội ngũ Give.vn xác minh.",
       ]
       for (const disclaimer of negatedDisclaimers) {
@@ -738,13 +791,21 @@ describe("consistency-layer", () => {
         ).toBe(false)
       }
 
-      // Positive control: causal "vì do Give.vn bảo trợ" after reassurance MUST still flag
+      // Positive controls: causal "vì do Give.vn bảo trợ" and unrelated "không có phí, được Give.vn bảo trợ" MUST still flag
       const causalReassuranceImpersonation = evaluateConsistencySignals({
         surface: "public",
         campaignStory: "Mọi người không lo vì do Give.vn bảo trợ toàn bộ chiến dịch này.",
       })
       expect(
         causalReassuranceImpersonation.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")
+      ).toBe(true)
+
+      const noFeeStillImpersonating = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Chiến dịch không có phí, được Give.vn bảo trợ chính thức.",
+      })
+      expect(
+        noFeeStillImpersonating.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")
       ).toBe(true)
 
       // Full/www Give.vn URLs in impersonation claims MUST still flag

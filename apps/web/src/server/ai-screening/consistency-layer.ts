@@ -886,6 +886,15 @@ function detectClaimedOrganization(input: ConsistencyEvaluationInput): ClaimedOr
   return { claimed: false, fromTextOnly: false }
 }
 
+function claimedNameIndicatesFund(claimedName: string | undefined): boolean {
+  if (!claimedName?.trim()) return false
+  const tokens = tokenizeAligned(claimedName, MAX_NAME_CHARS)
+  if (tokens.hasDiacritics) {
+    return tokens.unicodeTokens.includes("quỹ")
+  }
+  return tokens.asciiTokens.includes("quy") && hasOfficialInstitutionClaimInName(claimedName)
+}
+
 function evaluateOrgVsAccountConsistency(input: ConsistencyEvaluationInput): {
   signal: RiskSignal | null
   delta: number
@@ -901,6 +910,12 @@ function evaluateOrgVsAccountConsistency(input: ConsistencyEvaluationInput): {
 
   const comparison = orgClaim.claimedName ? compareOrgLegalName(accountName, orgClaim.claimedName) : null
   const positivePersonalAccount = hasPositivePersonalNameEvidence(accountName)
+  const firstAccountToken = tokenizeAligned(accountName, MAX_NAME_CHARS).asciiTokens[0] ?? ""
+  const isMatchedFundAccount =
+    firstAccountToken === "quy" &&
+    claimedNameIndicatesFund(orgClaim.claimedName) &&
+    (comparison?.matchLevel === "strong_match" || comparison?.matchLevel === "partial_match")
+  const effectiveAccountHasOrgMarker = accountHasOrgMarker || isMatchedFundAccount
 
   // Exact diacritic-folded match (e.g. "Quỹ Minh Tâm" === "QUY MINH TAM", "Quỹ Phạm Văn An" === "QUY PHAM VAN AN",
   // "Mái Ấm Ánh Dương" === "MAI AM ANH DUONG") always matches without penalty.
@@ -911,17 +926,16 @@ function evaluateOrgVsAccountConsistency(input: ConsistencyEvaluationInput): {
   // For `strong_match`, override the early return ONLY when there is positive Vietnamese personal-name
   // evidence lacking institutional markers (e.g. "Công ty TNHH Nguyễn Văn An" / "Quỹ Nguyễn Văn An" paired
   // with personal bank account "NGUYEN VAN AN").
-  if (comparison?.matchLevel === "strong_match" && !(positivePersonalAccount && !accountHasOrgMarker)) {
+  if (comparison?.matchLevel === "strong_match" && !(positivePersonalAccount && !effectiveAccountHasOrgMarker)) {
     return { signal: null, delta: 0 }
   }
 
-  // Abbreviated org bank account (e.g. "HOI CTD TINH MINH HOA", "TRUONG TH MINH HOA"):
+  // Abbreviated org bank account (e.g. "HOI CTD TINH MINH HOA", "TRUONG TH MINH HOA") or matched `QUY ...` fund account:
   // on `partial_match` with an institutional marker OR without a leading personal surname,
   // emit a softer "needs verification" warn rather than a personal-account fraud flag.
-  const firstAccountToken = tokenizeAligned(accountName, MAX_NAME_CHARS).asciiTokens[0] ?? ""
   if (
     comparison?.matchLevel === "partial_match" &&
-    (accountHasOrgMarker || (!positivePersonalAccount && !COMMON_VN_SURNAMES.has(firstAccountToken)))
+    (effectiveAccountHasOrgMarker || (!positivePersonalAccount && !COMMON_VN_SURNAMES.has(firstAccountToken)))
   ) {
     return {
       delta: 12,
@@ -938,7 +952,7 @@ function evaluateOrgVsAccountConsistency(input: ConsistencyEvaluationInput): {
   }
 
   // Case A: Claimed official org/institution, but bank account looks like a personal name
-  if (accountIsPersonal && !accountHasOrgMarker) {
+  if (accountIsPersonal && !effectiveAccountHasOrgMarker) {
     return {
       delta: 32,
       signal: {
@@ -1026,7 +1040,7 @@ const STATEMENT_PLAN_CUE_PHRASES: readonly (readonly string[])[] = [
   ["cong", "khai", "thu", "chi"],
   ["minh", "bach", "tai", "chinh"],
 ]
-const DATE_LITERAL_RE = /\b\d{1,2}[/-]\d{1,2}[/-]20\d{2}\b/
+const DATE_LITERAL_RE = /\b\d{1,2}[/.-]\d{1,2}[/.-]20\d{2}\b/
 const DATED_RANGE_ACCENTED_RE = /(?:^|[^\p{L}\p{N}])(?:từ|đến)\s+ngày\s+\d{1,2}\b/iu
 const DATED_RANGE_UNACCENTED_RE = /\b(?:tu|den)\s+ngay\s+\d{1,2}\b/i
 const TIMELINE_DATE_CONTEXT_PHRASES: readonly (readonly string[])[] = [
@@ -1368,6 +1382,9 @@ const IMPERSONATION_NEGATION_ACCENTED: readonly (readonly string[])[] = [
   ["không", "hề"],
   ["không", "được"],
   ["không", "thuộc"],
+  ["không", "do"],
+  ["không", "bởi"],
+  ["không", "có"],
   ["not"],
   ["unverified"],
 ]
@@ -1379,6 +1396,9 @@ const IMPERSONATION_NEGATION_UNACCENTED: readonly (readonly string[])[] = [
   ["khong", "he"],
   ["khong", "duoc"],
   ["khong", "thuoc"],
+  ["khong", "do"],
+  ["khong", "boi"],
+  ["khong", "co"],
   ["not"],
   ["unverified"],
 ]

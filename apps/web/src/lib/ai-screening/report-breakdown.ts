@@ -1245,12 +1245,19 @@ function buildScamRedFlags(
 
   // 2. Any flagged/elevated DOSafe verdicts not already represented by a DOSafe signal
   const urlHostCounts = new Map<string, number>()
+  const elevatedSummaryCounts = new Map<string, number>()
   for (const v of report.dosafe.verdicts) {
     const t = v.entityType.trim().toLowerCase()
     if (t === "url" || t === "facebook" || t === "telegram") {
       const host = extractVerdictHost(v)
       if (host) {
         urlHostCounts.set(host, (urlHostCounts.get(host) ?? 0) + 1)
+      }
+    }
+    if (isElevatedDosafeVerdict(v) && v.summary?.trim()) {
+      const normSummary = normalizeDedupKey(v.summary)
+      if (normSummary) {
+        elevatedSummaryCounts.set(normSummary, (elevatedSummaryCounts.get(normSummary) ?? 0) + 1)
       }
     }
   }
@@ -1263,7 +1270,7 @@ function buildScamRedFlags(
     if (dosafeRiskSignals.length === 0) return false
 
     // For URL/domain/social verdicts, suppress only when an existing DOSafe warn/flag signal
-    // specifically refers to the same entity (so a second flagged/high-risk URL or domain is never hidden).
+    // specifically refers to the same entity (or matches a unique verdict.summary used as detailVi).
     if (
       normalizedType === "url" ||
       normalizedType === "domain" ||
@@ -1280,7 +1287,12 @@ function buildScamRedFlags(
       )
       if (typeScopedSignals.length === 0) return false
       if (hints.length === 0) return true
+      const normSummary = verdict.summary?.trim() ? normalizeDedupKey(verdict.summary) : ""
+      const canMatchUniqueSummary = Boolean(normSummary && (elevatedSummaryCounts.get(normSummary) ?? 0) === 1)
       return typeScopedSignals.some((s) => {
+        if (canMatchUniqueSummary && normalizeDedupKey(s.detailVi) === normSummary) {
+          return true
+        }
         const haystack = `${s.id} ${s.titleVi} ${s.detailVi}`.toLowerCase()
         return hints.some((hint) => haystackContainsEntityHint(haystack, hint.value, hint.bareHostFallback))
       })
@@ -1574,7 +1586,10 @@ function buildBankItemRow(
 
   // Strictly aligned with traffic-light.ts POSITIVE_VERIFIED_SIGNAL_IDS:
   // only Give DB-verified dedicated accounts earn green "low"; DOSafe-clean alone stays honest "unverified".
-  const hasTrustedPositive = bankSignals.some((s) => s.id === "bank-db-verified-dedicated" && s.severity === "pass")
+  const verifiedDedicatedSignal = bankSignals.find(
+    (s) => s.id === "bank-db-verified-dedicated" && s.severity === "pass"
+  )
+  const hasTrustedPositive = Boolean(verifiedDedicatedSignal)
 
   const riskLevel = derivePillarItemRiskLevel(
     provided,
@@ -1591,6 +1606,8 @@ function buildBankItemRow(
       reasonVi = toSingleLine(topSignal.titleVi)
     } else if (isElevatedItemRisk(riskLevel)) {
       reasonVi = verdictOrScoreFallbackReasonVi(bankVerdicts, riskLevel, "tài khoản nhận tiền")
+    } else if (riskLevel === "low" && verifiedDedicatedSignal) {
+      reasonVi = toSingleLine(verifiedDedicatedSignal.titleVi)
     } else if (riskLevel === "low" && topSignal) {
       reasonVi = toSingleLine(topSignal.titleVi)
     } else {
