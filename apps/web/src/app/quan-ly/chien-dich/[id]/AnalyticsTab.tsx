@@ -111,11 +111,13 @@ function GoalPacingCard({
       data-pacing-status={pacing.kind === "reached" ? "reached" : pacing.pacingStatus}
       className="min-w-0 space-y-4 rounded-md border border-border bg-raised p-4 sm:p-6"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 id="analytics-pacing-heading" className="text-h3">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <h3 id="analytics-pacing-heading" className="min-w-0 text-h3 break-words">
           Tiến độ &amp; dự báo mục tiêu
         </h3>
-        <Badge tone={badge.tone}>{badge.label}</Badge>
+        <Badge tone={badge.tone} wrap>
+          {badge.label}
+        </Badge>
       </div>
 
       <div className="space-y-2">

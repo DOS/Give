@@ -51,9 +51,11 @@ export function NoticeDigestStrip({
 
       {hasUrgentSection && (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="warning">Cần xử lý ngay</Badge>
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <Badge tone="warning" wrap>
+                Cần xử lý ngay
+              </Badge>
               <p className="text-sm font-semibold text-fg tabular-nums">{`Ưu tiên cần bạn xử lý (${urgentDisplay})`}</p>
             </div>
             {(digest.urgentUnreadCount > digest.urgentHighlights.length || digest.urgentCountOverflow) && (
@@ -71,9 +73,13 @@ export function NoticeDigestStrip({
                   className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {item.urgentLabel && <Badge tone="warning">{item.urgentLabel}</Badge>}
-                      <span className="text-sm font-semibold break-words text-fg">{item.view.title}</span>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      {item.urgentLabel && (
+                        <Badge tone="warning" wrap>
+                          {item.urgentLabel}
+                        </Badge>
+                      )}
+                      <span className="min-w-0 text-sm font-semibold break-words text-fg">{item.view.title}</span>
                     </div>
                     <p className="mt-1 line-clamp-1 text-sm break-words text-muted">{item.view.body}</p>
                   </div>

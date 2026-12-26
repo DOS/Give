@@ -194,12 +194,14 @@ export default async function AmbassadorCertificatePage() {
 
           {/* Certificate Header & Seal */}
           <header className="space-y-4 rounded-md border border-border bg-raised p-6 sm:p-8 print:break-inside-avoid print:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone="brand" icon={<CheckBadgeIcon width={16} height={16} />}>
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <Badge tone="brand" wrap icon={<CheckBadgeIcon width={16} height={16} />}>
                   Đã đối soát sổ cái Give
                 </Badge>
-                <Badge tone="info">Chỉ tính số liệu ròng sau hoàn tiền</Badge>
+                <Badge tone="info" wrap>
+                  Chỉ tính số liệu ròng sau hoàn tiền
+                </Badge>
               </div>
               <span className="text-sm text-muted">Không hiển thị thông tin cá nhân người ủng hộ</span>
             </div>
@@ -344,8 +346,10 @@ export default async function AmbassadorCertificatePage() {
                         <p className="text-sm text-muted">{row.campaignStatusLabel}</p>
                       </div>
                     </TableCell>
-                    <TableCell className="px-0 py-3 pr-4 whitespace-nowrap">
-                      <Badge tone={row.campaignType === "back" ? "accent" : "brand"}>{row.campaignTypeLabel}</Badge>
+                    <TableCell className="px-0 py-3 pr-4">
+                      <Badge tone={row.campaignType === "back" ? "accent" : "brand"} wrap>
+                        {row.campaignTypeLabel}
+                      </Badge>
                     </TableCell>
                     <TableCell className="px-0 py-3 pr-4 break-words">{row.displayName}</TableCell>
                     <TableCell numeric className="px-0 py-3 pr-4 text-muted">

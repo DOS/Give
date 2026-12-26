@@ -139,8 +139,10 @@ function PlanItem({
     <li className="space-y-4 p-4 sm:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <Badge tone={active ? "brand" : "neutral"}>{active ? "Đang nhắc hằng tháng" : "Đã dừng"}</Badge>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <Badge tone={active ? "brand" : "neutral"} wrap>
+              {active ? "Đang nhắc hằng tháng" : "Đã dừng"}
+            </Badge>
             {!active && (
               <span className="text-sm text-muted">
                 {planEndedReasonLabel(plan.ended_reason)}
@@ -247,7 +249,7 @@ function CurrentMonth({
   const trimmedCode = current.reference_code.trim()
   const donationHref = trimmedCode.length > 0 ? `/donations/${encodeURIComponent(trimmedCode)}` : null
   return (
-    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+    <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
       <span>Tháng {periodLabel(month)}:</span>
       {current.status === "received" ? (
         <>
@@ -277,7 +279,7 @@ function CurrentMonth({
         </>
       ) : (
         <>
-          <Badge tone={toneOf(DONATION_TONES, current.status)}>
+          <Badge tone={toneOf(DONATION_TONES, current.status)} wrap>
             {current.status === "awaiting_transfer"
               ? "Chiến dịch hiện không nhận chuyển khoản"
               : donationStatusLabel(current.status)}

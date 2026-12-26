@@ -361,11 +361,15 @@ export default async function MyAccountsPage({
       aria-labelledby="new-account-heading"
       className={isFirstTimeZeroAccounts ? "min-w-0 print:hidden" : "min-w-0 border-t border-border pt-8 print:hidden"}
     >
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         <h2 id="new-account-heading" className="text-h2">
           Khai báo tài khoản mới
         </h2>
-        {isFirstTimeZeroAccounts && <Badge tone="info">Bước tiếp theo</Badge>}
+        {isFirstTimeZeroAccounts && (
+          <Badge tone="info" wrap>
+            Bước tiếp theo
+          </Badge>
+        )}
       </div>
       <div className="mt-2 flex items-start gap-1.5">
         <p className="max-w-[68ch] text-fg">
@@ -642,11 +646,11 @@ export default async function MyAccountsPage({
 
                   {!hasDecreeDanger && decreeItems.length > 0 && (
                     <div className="space-y-3 border-t border-border pt-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm font-semibold text-fg">
+                      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                        <p className="min-w-0 text-sm font-semibold text-fg">
                           Kiểm tra sẵn sàng tài khoản (tham khảo Nghị định 93/2021)
                         </p>
-                        <Badge tone={decreePassCount === decreeItems.length ? "brand" : "info"}>
+                        <Badge tone={decreePassCount === decreeItems.length ? "brand" : "info"} wrap>
                           <span className="tabular-nums">
                             {decreePassCount}/{decreeItems.length} mục đạt
                           </span>

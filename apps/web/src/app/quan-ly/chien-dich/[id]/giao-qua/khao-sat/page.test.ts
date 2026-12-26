@@ -688,4 +688,59 @@ describe("SurveyBuilderForm Decree 13 PII guard (Give v92D, DOS/Give#1274)", () 
     expect(opt2El.getAttribute("aria-describedby")).toBeNull()
     expect(opt3El.getAttribute("aria-describedby")).toBeNull()
   })
+
+  it("wraps survey state eyebrow badge and locked question/option badges inside min-w-0 flex-wrap rows (DOS/Give#1358)", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }
+      if (call.target === "campaign_surveys") {
+        return {
+          data: {
+            id: "survey-1",
+            campaign_id: CAMPAIGN,
+            title: "Khảo sát cỡ áo",
+            intro: null,
+            questions: [{ id: "size", label: "Cỡ áo", type: "choice", required: true, options: ["S", "M"] }],
+            published_at: "2026-11-12T00:00:00Z",
+            closed_at: null,
+            updated_at: "2026-11-12T00:00:00Z",
+          },
+        }
+      }
+      if (call.target === "pledge_survey_responses") {
+        return {
+          count: 1,
+          data: [{ answers: { size: "M" } }],
+        }
+      }
+      return undefined
+    }
+
+    const html = await renderPage()
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    const assertWrapped = (el: Element | undefined | null) => {
+      expect(el).toBeDefined()
+      expect(el).not.toBeNull()
+      const classes = el!.className.split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+    }
+
+    const eyebrowBadge = Array.from(doc.querySelectorAll("header span.rounded.font-semibold")).find(
+      (el) => el.textContent?.trim() === "Đang mở nhận phản hồi"
+    )
+    assertWrapped(eyebrowBadge)
+
+    for (const label of ["Đã có người trả lời", "Đã có người chọn"]) {
+      const badge = Array.from(doc.querySelectorAll("span.rounded.font-semibold")).find(
+        (el) => el.textContent?.trim() === label
+      )
+      assertWrapped(badge)
+      expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
+  })
 })

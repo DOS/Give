@@ -84,10 +84,12 @@ export function PortfolioKpiStrip({
 
         <div>
           <dt className="text-sm text-muted">Mục chờ xử lý</dt>
-          <dd className="mt-1 flex items-center gap-2 text-h2 font-bold text-fg tabular-nums">
+          <dd className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-h2 font-bold text-fg tabular-nums">
             <span>{COUNT.format(summary.totalActionCount)}</span>
             {summary.totalActionCount > 0 && (
-              <Badge tone={summary.hasWarningActions ? "warning" : "brand"}>Ưu tiên</Badge>
+              <Badge tone={summary.hasWarningActions ? "warning" : "brand"} wrap>
+                Ưu tiên
+              </Badge>
             )}
           </dd>
           <dd className="mt-1 text-sm text-muted tabular-nums">

@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
   } | null,
   accounts: [] as unknown[],
   batches: [] as unknown[],
+  waiting: new Map<string, number>(),
 }))
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
@@ -37,7 +38,7 @@ vi.mock("@/lib/statement-import", async (original) => ({
   ...(await original<typeof import("@/lib/statement-import")>()),
   listUploadAccounts: vi.fn(async () => state.accounts),
   listBatches: vi.fn(async () => state.batches),
-  countWaitingRows: vi.fn(async () => new Map()),
+  countWaitingRows: vi.fn(async () => state.waiting),
   accountLabels: vi.fn(async () => new Map()),
   getReviewSettings: vi.fn(async () => state.settings),
 }))
@@ -70,6 +71,7 @@ beforeEach(() => {
   state.settings = { thresholdVnd: 20000000, dailyLimitVnd: 100000000 }
   state.accounts = [account(VIEWER)]
   state.batches = []
+  state.waiting = new Map()
 })
 
 describe("StatementsPage finance review notice (DOS/Give#57)", () => {
@@ -353,5 +355,62 @@ describe("StatementsPage Give v95E route-scoped A4 @page print CSS & print:hidde
 
     expect(html).not.toMatch(RAW_PALETTE_CLASS)
     expect(emptyHtml).not.toMatch(RAW_PALETTE_CLASS)
+  })
+
+  it("wraps multi-word statement status, freshness, and optional badges inside min-w-0 rows while keeping numeric count badge crisp (DOS/Give#1359)", async () => {
+    state.accounts = [account(VIEWER, "970407")]
+    state.batches = [
+      {
+        id: "cccccccc-0000-4000-8000-000000000001",
+        receiving_account_id: "bbbbbbbb-0000-4000-8000-000000000001",
+        batch_no: 1,
+        parser: "tcb-business",
+        period_from: "2026-11-01",
+        period_to: "2026-11-30",
+        row_count: 15,
+        staged_at: "2026-12-01T08:00:00.000Z",
+        imported_at: "2026-12-01T08:01:00.000Z",
+      },
+      {
+        id: "cccccccc-0000-4000-8000-000000000002",
+        receiving_account_id: "bbbbbbbb-0000-4000-8000-000000000001",
+        batch_no: 2,
+        parser: "tcb-business",
+        period_from: "2026-12-01",
+        period_to: "2026-12-05",
+        row_count: 10,
+        staged_at: "2026-12-05T08:00:00.000Z",
+        imported_at: null,
+      },
+    ]
+    state.waiting = new Map([["cccccccc-0000-4000-8000-000000000001", 3]])
+
+    const html = renderToStaticMarkup(await StatementsPage())
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    const countBadge = doc.querySelector("#batches-heading span.rounded.font-semibold")
+    expect(countBadge?.textContent?.trim()).toBe("2")
+    expect(countBadge?.className.split(/\s+/)).toContain("whitespace-nowrap")
+    expect(doc.querySelector("#batches-heading")?.className.split(/\s+/)).toContain("min-w-0")
+
+    for (const label of ["Tùy chọn", "3 dòng chờ nhân viên tài chính", "Đang xử lý"]) {
+      const badge = [...doc.querySelectorAll("span.rounded.font-semibold")].find(
+        (el) => el.textContent?.trim() === label
+      )
+      expect(badge, `expected wrapped badge "${label}"`).toBeDefined()
+      expect(badge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+    }
+
+    const freshnessBadge = doc.querySelector("[data-freshness-account] span.rounded.font-semibold")
+    expect(freshnessBadge).not.toBeNull()
+    expect(freshnessBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(freshnessBadge!.parentElement?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+    )
   })
 })

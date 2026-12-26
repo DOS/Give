@@ -233,20 +233,30 @@ async function FollowingCommandCenter({
                           )}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
                             <TypeBadge type={campaign.type} />
                             {publicPrelaunch ? (
-                              <Badge tone="info">Sắp ra mắt</Badge>
+                              <Badge tone="info" wrap>
+                                Sắp ra mắt
+                              </Badge>
                             ) : (
                               <StatusBadge status={campaign.status} />
                             )}
-                            {campaign.has_supported && <Badge tone="brand">Đã ủng hộ</Badge>}
+                            {campaign.has_supported && (
+                              <Badge tone="brand" wrap>
+                                Đã ủng hộ
+                              </Badge>
+                            )}
                             {closingSoon && (
-                              <Badge tone="warning" icon={<ClockIcon width={16} height={16} />}>
+                              <Badge tone="warning" wrap icon={<ClockIcon width={16} height={16} />}>
                                 Sắp hết hạn
                               </Badge>
                             )}
-                            {hasImpactReport && <Badge tone="brand">Có báo cáo tổng kết</Badge>}
+                            {hasImpactReport && (
+                              <Badge tone="brand" wrap>
+                                Có báo cáo tổng kết
+                              </Badge>
+                            )}
                           </div>
                           <h3 className="mt-2 text-h3 break-words">
                             <Link
@@ -388,9 +398,11 @@ async function FollowingCommandCenter({
                         size="md"
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
                           <VerificationBadge status={organizer.verification_status} />
-                          <Badge tone="neutral">{ORGANIZER_KIND_LABELS[organizer.kind]}</Badge>
+                          <Badge tone="neutral" wrap>
+                            {ORGANIZER_KIND_LABELS[organizer.kind]}
+                          </Badge>
                         </div>
                         <h3 className="mt-2 text-h3 break-words">
                           <Link

@@ -96,9 +96,16 @@ export function MonthlySection({
         </div>
       }
     >
-      <div className="max-w-160 space-y-6">
-        <p className="flex flex-wrap items-center gap-2 text-fg">
-          Trạng thái: {allowMonthly ? <Badge tone="brand">Đang bật</Badge> : <Badge>Đang tắt</Badge>}
+      <div className="max-w-160 min-w-0 space-y-6">
+        <p className="flex min-w-0 flex-wrap items-center gap-2 text-fg">
+          Trạng thái:{" "}
+          {allowMonthly ? (
+            <Badge tone="brand" wrap>
+              Đang bật
+            </Badge>
+          ) : (
+            <Badge wrap>Đang tắt</Badge>
+          )}
         </p>
 
         {allowMonthly && <Supporters supporters={supporters} />}

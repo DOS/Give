@@ -1,3 +1,4 @@
+import { Window } from "happy-dom"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -204,5 +205,29 @@ describe("loadPlanSupporters", () => {
     expect(await loadPlanSupporters(CAMPAIGN, USER)).toEqual([])
     state.serviceHandler = () => ({ error: { code: "P0002", message: "GIVE_CAMPAIGN_NOT_FOUND" } })
     await expect(loadPlanSupporters(CAMPAIGN, USER)).rejects.toMatchObject({ message: "GIVE_CAMPAIGN_NOT_FOUND" })
+  })
+})
+
+describe("MonthlySection mobile Badge wrap + min-w-0 (DOS/Give#1358)", () => {
+  it("wraps enabled and disabled status badges inside a min-w-0 flex-wrap row", () => {
+    for (const [allowMonthly, expectedLabel] of [
+      [true, "Đang bật"],
+      [false, "Đang tắt"],
+    ] as const) {
+      const doc = new Window().document
+      doc.body.innerHTML = render({ allowMonthly })
+      const badge = Array.from(doc.querySelectorAll("span.rounded.font-semibold")).find(
+        (el) => el.textContent?.trim() === expectedLabel
+      )
+      expect(badge).toBeDefined()
+      const classes = badge!.className.split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
   })
 })

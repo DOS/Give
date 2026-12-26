@@ -80,10 +80,10 @@ export function FollowingUpdatesStream({ stream }: FollowingUpdatesStreamProps) 
 
               return (
                 <li key={update.id} className="min-w-0 p-4 sm:p-6">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <TypeBadge type={update.campaign_type} />
                     {isBackersOnly && (
-                      <Badge tone="brand" icon={<LockIcon width={16} height={16} />}>
+                      <Badge tone="brand" wrap icon={<LockIcon width={16} height={16} />}>
                         {isLocked ? "Chỉ dành cho người ủng hộ" : "Dành cho người ủng hộ"}
                       </Badge>
                     )}

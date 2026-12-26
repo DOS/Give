@@ -77,7 +77,7 @@ export function NoticeFilterBar({
           <span className="flex min-w-0 flex-wrap items-center gap-2">
             <span>Bộ lọc &amp; tìm kiếm</span>
             {secondaryFilterCount > 0 ? (
-              <Badge tone="brand" data-active-filter-count={secondaryFilterCount}>
+              <Badge tone="brand" wrap data-active-filter-count={secondaryFilterCount}>
                 {`Đang lọc (${COUNT.format(secondaryFilterCount)})`}
               </Badge>
             ) : (

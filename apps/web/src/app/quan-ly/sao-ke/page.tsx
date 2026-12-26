@@ -427,7 +427,9 @@ export default async function StatementsPage({
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
               <span className="flex min-w-0 flex-wrap items-center gap-2">
                 <span>Kiểm tra thêm ảnh chứng từ / biên lai</span>
-                <Badge tone="neutral">Tùy chọn</Badge>
+                <Badge tone="neutral" wrap>
+                  Tùy chọn
+                </Badge>
               </span>
               <ChevronDownIcon
                 width={16}
@@ -442,10 +444,13 @@ export default async function StatementsPage({
         </section>
 
         <section aria-labelledby="batches-heading" className="min-w-0 border-t border-border pt-8">
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-            <h2 id="batches-heading" className="flex flex-wrap items-center gap-3 text-h2">
+          <div className="mb-6 flex min-w-0 flex-wrap items-center justify-between gap-3">
+            <h2 id="batches-heading" className="flex min-w-0 flex-wrap items-center gap-3 text-h2">
               Các lần tải gần đây
-              <Badge tone={hasFilters ? "brand" : "neutral"}>
+              <Badge
+                tone={hasFilters ? "brand" : "neutral"}
+                wrap={hasFilters && filters.account !== null && isWindowCapped}
+              >
                 {hasFilters
                   ? filters.account !== null && isWindowCapped
                     ? `${COUNT.format(filteredBatches.length)} lần tải`
@@ -525,11 +530,15 @@ export default async function StatementsPage({
                       </TableCell>
                       <TableCell>
                         {left > 0 ? (
-                          <Badge tone="warning">{COUNT.format(left)} dòng chờ nhân viên tài chính</Badge>
+                          <Badge tone="warning" wrap>
+                            {COUNT.format(left)} dòng chờ nhân viên tài chính
+                          </Badge>
                         ) : batch.imported_at ? (
-                          <Badge tone="brand">Đã nhập</Badge>
+                          <Badge tone="brand" wrap>
+                            Đã nhập
+                          </Badge>
                         ) : (
-                          <Badge>Đang xử lý</Badge>
+                          <Badge wrap>Đang xử lý</Badge>
                         )}
                       </TableCell>
                     </TableRow>
@@ -609,12 +618,14 @@ function AccountFreshnessStrip({
 
           return (
             <li key={item.accountId} data-freshness-account={item.accountId} className="min-w-0 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                 <p className="min-w-0 font-semibold break-words text-fg">
                   {item.label}
                   {!item.isOwn && <span className="ml-1 font-normal text-muted">(khác)</span>}
                 </p>
-                <Badge tone={FRESHNESS_TONES[item.freshness]}>{ACCOUNT_FRESHNESS_LABELS[item.freshness]}</Badge>
+                <Badge tone={FRESHNESS_TONES[item.freshness]} wrap>
+                  {ACCOUNT_FRESHNESS_LABELS[item.freshness]}
+                </Badge>
               </div>
 
               <dl className="space-y-1 text-sm text-muted">

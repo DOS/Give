@@ -607,4 +607,33 @@ describe("RewardTiersSection (DOS/Give#217)", () => {
       }
     })
   })
+
+  it("wraps Early Bird and expired reward tier badges inside min-w-0 flex-wrap rows (DOS/Give#1358)", () => {
+    const html = renderSection("draft", [
+      makeTier({
+        id: TIER_A,
+        title: "Ưu đãi sớm",
+        sort_order: 0,
+        is_early_bird: true,
+        available_until: "2020-01-01T00:00:00.000Z",
+      }),
+    ])
+    const host = document.createElement("div")
+    host.innerHTML = html
+
+    for (const label of ["Ưu đãi Early Bird", "Đã hết hạn ưu đãi"]) {
+      const badge = Array.from(host.querySelectorAll("span.rounded.font-semibold")).find(
+        (el) => el.textContent?.trim() === label
+      )
+      expect(badge).toBeDefined()
+      const classes = badge!.className.split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
+  })
 })

@@ -274,4 +274,32 @@ describe("AnnualGivingReportPage responsive printable tables (DOS/Give#675)", ()
     expect(doc.querySelector("[data-verification-qr-card]")).toBeNull()
     expect(doc.querySelector("[data-verification-qr]")).toBeNull()
   })
+
+  it("wraps header summary and campaign type badges inside min-w-0 containers (DOS/Give#1359)", async () => {
+    const html = renderToStaticMarkup(await AnnualGivingReportPage({ searchParams: Promise.resolve({ year: "2026" }) }))
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    for (const label of ["Hồ sơ năm 2026", "Chỉ gồm khoản đã xác nhận"]) {
+      const badge = [...doc.querySelectorAll("header span.rounded.font-semibold")].find(
+        (el) => el.textContent?.trim() === label
+      )
+      expect(badge, `expected wrapped header badge "${label}"`).toBeDefined()
+      expect(badge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
+
+    const typeBadges = [...doc.querySelectorAll("[data-annual-report-campaigns] tbody span.rounded.font-semibold")]
+    expect(typeBadges.length).toBeGreaterThan(0)
+    for (const badge of typeBadges) {
+      expect(badge.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+    }
+  })
 })

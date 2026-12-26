@@ -803,4 +803,68 @@ describe("ImpactReportSection Give v89B — Decree 13 PII guard & starter highli
       /\b(?:bg|text|border|ring|outline|from|to|via)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/
     )
   })
+
+  it("wraps published, draft, and empty impact report status badges inside a min-w-0 flex-wrap row (DOS/Give#1358)", () => {
+    const cases: Array<{
+      report: Parameters<typeof ImpactReportSection>[0]["report"]
+      matchText: string
+    }> = [
+      { report: null, matchText: "Chưa có báo cáo" },
+      {
+        report: {
+          campaign_id: "22222222-2222-4222-8222-222222222222",
+          summary: "Bản nháp tổng kết",
+          highlights: [],
+          published_at: null,
+          created_at: "2026-12-20T08:00:00.000Z",
+          updated_at: "2026-12-20T09:00:00.000Z",
+        },
+        matchText: "Bản nháp — chưa công khai",
+      },
+      {
+        report: {
+          campaign_id: "22222222-2222-4222-8222-222222222222",
+          summary: "Báo cáo đã công bố",
+          highlights: [],
+          published_at: "2026-12-21T09:00:00.000Z",
+          created_at: "2026-12-20T08:00:00.000Z",
+          updated_at: "2026-12-21T09:00:00.000Z",
+        },
+        matchText: "Đã công bố",
+      },
+    ]
+
+    for (const c of cases) {
+      const container = document.createElement("div")
+      document.body.appendChild(container)
+      const root = createRoot(container)
+      try {
+        act(() => {
+          root.render(
+            createElement(ImpactReportSection, {
+              campaignStatus: "closed",
+              campaignType: "give",
+              action: noopAction,
+              report: c.report,
+            })
+          )
+        })
+        const badge = Array.from(container.querySelectorAll("span.rounded.font-semibold")).find((el) =>
+          el.textContent?.includes(c.matchText)
+        )
+        expect(badge).toBeDefined()
+        const classes = badge!.className.split(/\s+/)
+        expect(classes).toEqual(
+          expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+        )
+        expect(classes).not.toContain("whitespace-nowrap")
+        expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+          expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+        )
+      } finally {
+        act(() => root.unmount())
+        container.remove()
+      }
+    }
+  })
 })

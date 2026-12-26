@@ -405,5 +405,18 @@ describe("AnalyticsTab (DOS/Give#252)", () => {
     // Back campaign uses pledge terminology ("lượt cam kết mới"), never "nguồn thu mới"
     expect(zeroDoc.querySelector('[data-section="goal-pacing"]')?.textContent).toContain("lượt cam kết mới")
     expect(zeroDoc.querySelector('[data-section="goal-pacing"]')?.textContent).not.toContain("nguồn thu mới")
+
+    // Goal-pacing status badge wraps cleanly inside a min-w-0 flex-wrap header (DOS/Give#1358)
+    const pacingBadge = Array.from(
+      zeroDoc.querySelectorAll('[data-section="goal-pacing"] span.rounded.font-semibold')
+    ).find((el) => el.textContent?.trim() === "Cần đẩy mạnh")
+    expect(pacingBadge).toBeDefined()
+    expect(pacingBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(pacingBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+    expect(pacingBadge!.parentElement?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+    )
   })
 })

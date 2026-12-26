@@ -234,12 +234,12 @@ export function SmartReconcileQueue({
       className="min-w-0 scroll-mt-24 space-y-6 card p-4 sm:p-6"
     >
       <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
           <h2 id={headingId} className="text-h2 text-balance text-fg">
             Hàng đợi khớp nhanh thông minh
           </h2>
           {visibleRows.length > 0 && (
-            <Badge tone="brand" className="tabular-nums">
+            <Badge tone="brand" wrap className="tabular-nums">
               {COUNT.format(visibleRows.length)} gợi ý rõ ràng
             </Badge>
           )}
@@ -470,7 +470,9 @@ export function SmartReconcileQueue({
                                 className="min-h-11 px-3 text-sm print:hidden"
                               />
                             )}
-                            <Badge tone="brand">{SMART_CONFIDENCE_LABELS[suggestion.confidence]}</Badge>
+                            <Badge tone="brand" wrap>
+                              {SMART_CONFIDENCE_LABELS[suggestion.confidence]}
+                            </Badge>
                           </div>
                           <p className="text-sm break-words text-fg">{name}</p>
                           <div className="flex min-w-0 flex-wrap items-center gap-2">

@@ -276,4 +276,33 @@ describe("AmbassadorCertificatePage (/quan-ly/dai-su/chung-nhan, DOS/Give#443)",
       "không phải mã QR chuyển tiền"
     )
   })
+
+  it("wraps certificate header seal and campaign type badges inside min-w-0 containers (DOS/Give#1359)", async () => {
+    const html = renderToStaticMarkup(await AmbassadorCertificatePage())
+    const doc = new Window().document
+    doc.body.innerHTML = html
+
+    for (const label of ["Đã đối soát sổ cái Give", "Chỉ tính số liệu ròng sau hoàn tiền"]) {
+      const badge = [...doc.querySelectorAll("header span.rounded.font-semibold")].find(
+        (el) => el.textContent?.trim() === label
+      )
+      expect(badge, `expected wrapped badge "${label}"`).toBeDefined()
+      expect(badge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
+
+    const typeBadges = [...doc.querySelectorAll("[data-ambassador-certificate-table] tbody span.rounded.font-semibold")]
+    expect(typeBadges.length).toBeGreaterThan(0)
+    for (const badge of typeBadges) {
+      expect(badge.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+    }
+  })
 })

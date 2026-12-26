@@ -1,3 +1,4 @@
+import { Window } from "happy-dom"
 import { Writable } from "node:stream"
 import type { ReactNode } from "react"
 import { createElement } from "react"
@@ -896,5 +897,71 @@ describe("MyNoticesPage — UX Wave 5D mobile-first inbox declutter (DOS/Give#10
     expect(digestHtml).toContain("Ưu tiên cần bạn xử lý (1+)")
     expect(digestHtml).toContain('href="/quan-ly/thong-bao?status=unread"')
     expect(digestHtml).toContain(">Xem thêm<")
+  })
+
+  it("wraps urgent digest, active filter, and notice urgent badges inside min-w-0 rows while keeping single-word 'Mới' crisp (DOS/Give#1359)", async () => {
+    const surveyNotice = {
+      id: "17171717-1717-4171-8171-171717171717",
+      kind: "survey_ready",
+      campaign_id: ACTIVE_CAMPAIGN,
+      payload: {
+        campaign_title: "Bàn phím cơ",
+        reference_code: "GVWRP001",
+        survey_title: "Chọn layout",
+      },
+      created_at: "2026-12-09T09:00:00Z",
+      read_at: null,
+    }
+    state.handler = (call) => {
+      if (call.target === "notices") {
+        if (isHeadCount(call)) return { count: 1 }
+        if (isUrgentCandidatesCall(call)) return { data: [surveyNotice] }
+        return { data: [surveyNotice], count: 1 }
+      }
+      return undefined
+    }
+
+    const html = await renderAsync(
+      await MyNoticesPage({
+        searchParams: Promise.resolve({ topic: "donations", window: "7d" }),
+      })
+    )
+    const doc = new Window().document
+    doc.body.innerHTML = html
+
+    const newBadge = [...doc.querySelectorAll("span.rounded.font-semibold")].find(
+      (el) => el.textContent?.trim() === "Mới"
+    )
+    expect(newBadge).toBeDefined()
+    expect(newBadge!.className.split(/\s+/)).toContain("whitespace-nowrap")
+    expect(newBadge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+
+    for (const label of ["Cần xử lý ngay", "Đang lọc (2)"]) {
+      const badge = [...doc.querySelectorAll("span.rounded.font-semibold")].find(
+        (el) => el.textContent?.trim() === label
+      )
+      expect(badge, `expected wrapped badge "${label}"`).toBeDefined()
+      expect(badge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
+
+    const urgentBadges = [...doc.querySelectorAll("span.rounded.font-semibold")].filter(
+      (el) => el.textContent?.trim() === "Cần điền khảo sát"
+    )
+    expect(urgentBadges.length).toBe(2)
+    for (const badge of urgentBadges) {
+      expect(badge.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+      expect(badge.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
   })
 })

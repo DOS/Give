@@ -447,4 +447,67 @@ describe("AdminEvidencePage (/admin/evidence, DOS/Give#456)", () => {
       expect(badge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
     }
   })
+
+  it("emits static route-scoped A4 @page print CSS, hides interactive moderation chrome, and preserves RBAC/link security & zero raw palette (Give v100E, DOS/Give#1360)", async () => {
+    const RAW_PALETTE_CLASS =
+      /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+    const { html, doc } = await renderPage({ status: "reported" })
+    expect(state.dbServiceCalls).toBe(0)
+
+    const root = doc.querySelector("[data-admin-evidence-root]")
+    expect(root).not.toBeNull()
+    const styleEl = root?.querySelector("style[data-admin-evidence-print-css]")
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ""
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-admin-evidence-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111318 !important;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain(".container-page:has([data-admin-evidence-root]) > div:not(:has([data-admin-evidence-root]))")
+    expect(css).toContain('[data-admin-evidence-root] section[aria-label="Bộ lọc kiểm duyệt ảnh chứng từ"]')
+    expect(css).toContain("[data-admin-evidence-root] [data-evidence-checklist]")
+    expect(css).toContain("[data-admin-evidence-root] [data-evidence-action]")
+    expect(css).toContain("[data-admin-evidence-root] div:has(> [data-evidence-action])")
+    expect(css).toContain('[data-admin-evidence-root] [data-slot="table-container"]')
+    expect(css).toContain("overflow: visible !important;")
+    expect(css).toContain("display: table-header-group;")
+    expect(css).toContain("display: table-footer-group;")
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).not.toContain("url(")
+    expect(css).not.toContain("@import")
+    expect(css).not.toMatch(/ul\s*\{[^}]*break-inside:\s*avoid/)
+    expect(css).not.toMatch(/table\s*\{[^}]*break-inside:\s*avoid/)
+
+    // Interactive CSV export link and InfoTip carry print:hidden
+    expect(doc.querySelector('a[href^="/admin/evidence/export"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(
+      doc.querySelector('span[data-slot="infotip"]:has(#admin-evidence-rules-info)')?.getAttribute("class")
+    ).toContain("print:hidden")
+
+    // External new-tab evidence/campaign links preserve rel="noopener noreferrer"
+    const blankLinks = Array.from(doc.querySelectorAll('a[target="_blank"]'))
+    expect(blankLinks.length).toBeGreaterThan(0)
+    for (const link of blankLinks) {
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer")
+    }
+
+    // Static CSS is completely invariant to untrusted searchParams input (zero interpolation)
+    const injected = await renderPage({
+      status: "x } @import url(https://evil.example); <style>",
+      campaign: "https://evil.example/inject",
+    })
+    const injectedCss = injected.doc.querySelector("style[data-admin-evidence-print-css]")?.textContent ?? ""
+    expect(injectedCss).toBe(css)
+    expect(injectedCss).not.toContain("evil.example")
+
+    for (const rendered of [html, injected.html]) {
+      expect(rendered).not.toMatch(RAW_PALETTE_CLASS)
+    }
+  })
 })

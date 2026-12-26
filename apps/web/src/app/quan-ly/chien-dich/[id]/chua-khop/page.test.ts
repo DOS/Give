@@ -1,3 +1,4 @@
+import { Window } from "happy-dom"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -654,5 +655,35 @@ describe("unmatched page: Give v95E route-scoped A4 @page print CSS & print:hidd
     expect(html).not.toMatch(RAW_PALETTE_CLASS)
     expect(emptyHtml).not.toMatch(RAW_PALETTE_CLASS)
     expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("wraps next-step and active-filter badges inside min-w-0 containers while preserving crisp numeric count pills (DOS/Give#1358)", async () => {
+    const html = await render({ filter: "after_close" })
+    const doc = new Window().document
+    doc.body.innerHTML = html
+
+    const heading = doc.querySelector("#unmatched-heading")
+    expect(heading?.className.split(/\s+/)).toEqual(expect.arrayContaining(["flex", "min-w-0", "flex-wrap"]))
+    const countPill = heading?.querySelector("span.rounded.font-semibold")
+    expect(countPill).not.toBeNull()
+    expect(countPill!.className.split(/\s+/)).toContain("whitespace-nowrap")
+
+    const nextStepBadge = doc.querySelector("[data-unmatched-next-step] span.rounded.font-semibold")
+    const filterBadge = Array.from(
+      doc.querySelectorAll("[data-unmatched-filters-disclosure] summary span.rounded.font-semibold")
+    ).find((el) => el.textContent?.includes("Đang lọc"))
+
+    for (const badge of [nextStepBadge, filterBadge]) {
+      expect(badge).toBeDefined()
+      expect(badge).not.toBeNull()
+      const classes = badge!.className.split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
   })
 })

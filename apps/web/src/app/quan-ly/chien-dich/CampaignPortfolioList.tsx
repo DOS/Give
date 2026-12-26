@@ -93,10 +93,14 @@ export function CampaignPortfolioList({
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <TypeBadge type={campaign.type} />
                     <StatusBadge status={campaign.status} />
-                    {campaign.role === "editor" && <Badge tone="info">Đồng tổ chức</Badge>}
+                    {campaign.role === "editor" && (
+                      <Badge tone="info" wrap>
+                        Đồng tổ chức
+                      </Badge>
+                    )}
                   </div>
                   <h2 className="mt-2 text-h3 break-words">
                     <Link

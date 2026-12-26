@@ -745,4 +745,63 @@ describe("MyMonthlyPlansPage Give v93C — current-month GV CopyButton & A4 @pag
     const withoutOlder = await render()
     expect(withoutOlder.doc.querySelector("[data-older-history-print-note]")).toBeNull()
   })
+
+  it("wraps reminder, plan status, current-month, and history row badges inside min-w-0 rows (DOS/Give#1359)", async () => {
+    state.handler = (call) => {
+      if (call.target === "donation_plans") {
+        return {
+          data: [
+            makePlan(),
+            makePlan({
+              id: "44444444-4444-4444-8444-444444444443",
+              campaign_id: CAMP_SUSP,
+              campaign: suspendedCampaign,
+            }),
+          ],
+        }
+      }
+      if (call.target === "contributions") {
+        return {
+          data: [
+            makeContribution({
+              id: "c-nov",
+              reference_code: "GVNOVWRAP",
+              status: "awaiting_transfer",
+              plan_period: "2026-11-01",
+            }),
+            makeContribution({
+              id: "c-susp",
+              plan_id: "44444444-4444-4444-8444-444444444443",
+              campaign_id: CAMP_SUSP,
+              reference_code: "GVSUSPWRAP",
+              status: "awaiting_transfer",
+              plan_period: "2026-11-01",
+              campaign: { slug: suspendedCampaign.slug, title: suspendedCampaign.title, status: "suspended" },
+            }),
+          ],
+        }
+      }
+      return { data: [] }
+    }
+
+    const { doc } = await render()
+    for (const label of [
+      "Sẵn sàng chuyển khoản",
+      "Đang nhắc hằng tháng",
+      "Chiến dịch hiện không nhận chuyển khoản",
+      "Chờ chuyển khoản",
+    ]) {
+      const badge = [...doc.querySelectorAll("span.rounded.font-semibold")].find(
+        (el) => el.textContent?.trim() === label
+      )
+      expect(badge, `expected wrapped badge "${label}"`).toBeDefined()
+      expect(badge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
+  })
 })

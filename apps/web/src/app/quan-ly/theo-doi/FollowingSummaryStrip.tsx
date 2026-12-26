@@ -33,16 +33,16 @@ export function FollowingSummaryStrip({
       data-following-summary-strip
       className="min-w-0 space-y-3 card p-4"
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h2 id="following-summary-heading" className="text-sm font-semibold text-fg">
           Tổng quan theo dõi
         </h2>
-        <div className="flex flex-wrap items-center gap-2 text-sm text-muted tabular-nums">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted tabular-nums">
           <span>
             {COUNT.format(summary.totalCampaigns)} chiến dịch · {COUNT.format(summary.totalOrganizers)} người tổ chức
           </span>
           {summary.impactReportReadyCount > 0 && (
-            <Badge tone="brand">{`Có báo cáo tổng kết (${COUNT.format(summary.impactReportReadyCount)})`}</Badge>
+            <Badge tone="brand" wrap>{`Có báo cáo tổng kết (${COUNT.format(summary.impactReportReadyCount)})`}</Badge>
           )}
         </div>
       </div>

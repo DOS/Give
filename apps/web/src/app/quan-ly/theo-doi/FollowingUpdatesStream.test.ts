@@ -174,4 +174,44 @@ describe("FollowingUpdatesStream", () => {
     expect(html).not.toContain("javascript:")
     expect(html).not.toContain("not-a-uuid")
   })
+
+  it("wraps backers-only and locked update badges inside min-w-0 rows (DOS/Give#1359)", () => {
+    const html = renderToStaticMarkup(
+      createElement(FollowingUpdatesStream, {
+        stream: {
+          updates: [
+            {
+              id: "11111111-1111-4111-8111-111111111111",
+              campaign_id: "22222222-2222-4222-8222-222222222222",
+              campaign_slug: "xay-truong-ban-may",
+              campaign_title: "Xây trường Bản Mây",
+              campaign_type: "give",
+              title: "Cập nhật riêng tư",
+              excerpt: null,
+              visibility: "backers",
+              locked: true,
+              published_at: "2026-12-08T02:00:00Z",
+              created_at: "2026-12-08T02:00:00Z",
+              href: "/chien-dich/xay-truong-ban-may#cap-nhat-11111111-1111-4111-8111-111111111111",
+            },
+          ],
+          scannedCampaignCount: 1,
+          totalPublicCampaignCount: 1,
+          failedCampaignCount: 0,
+        },
+      })
+    )
+    const doc = new DOMParser().parseFromString(html, "text/html")
+    const lockedBadge = [...doc.querySelectorAll("span.rounded.font-semibold")].find(
+      (el) => el.textContent?.trim() === "Chỉ dành cho người ủng hộ"
+    )
+    expect(lockedBadge).toBeDefined()
+    expect(lockedBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(lockedBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+    expect(lockedBadge!.parentElement?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+    )
+  })
 })

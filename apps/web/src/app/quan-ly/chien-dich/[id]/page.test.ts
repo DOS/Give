@@ -4240,3 +4240,103 @@ describe("EditCampaignPage Decree 13 PII guards on public <input> fields (Give v
     expect(lockedDoc.querySelector('#pitch-video input[name="alt"]')).toBeNull()
   })
 })
+
+describe("EditCampaignPage mobile Badge wrap + min-w-0 (DOS/Give#1358)", () => {
+  function assertWrappedSmBadge(
+    el: { className: string; parentElement?: { className: string } | null } | undefined | null
+  ) {
+    expect(el).toBeDefined()
+    expect(el).not.toBeNull()
+    const classes = el!.className.split(/\s+/)
+    expect(classes).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(classes).not.toContain("whitespace-nowrap")
+  }
+
+  it("wraps editor role, advanced settings, optional disclosure summary, and update badges inside min-w-0 flex-wrap containers", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: {
+            ...campaignRow("draft", "give"),
+            organizer_id: "99999999-9999-4999-8999-999999999999",
+            prelaunch_public: true,
+            allow_monthly: true,
+          },
+        }
+      }
+      if (call.target === "rpc:my_campaign_roles") {
+        return { data: [{ campaign_id: CAMPAIGN, role: "editor" }] }
+      }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") {
+        return {
+          data: [
+            {
+              id: MILESTONE_1,
+              campaign_id: CAMPAIGN,
+              title: "Mốc 1",
+              description: null,
+              target_amount: 3_000_000,
+              unlock_note: null,
+              sort_order: 0,
+            },
+          ],
+        }
+      }
+      if (call.target === "campaign_updates") {
+        return {
+          data: [
+            {
+              id: UPDATE_DRAFT,
+              campaign_id: CAMPAIGN,
+              title: "Bản nháp cập nhật",
+              body: "Nội dung sạch",
+              visibility: "public" as const,
+              published_at: null,
+              created_at: "2026-11-18T08:00:00.000Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "campaign_media") {
+        return { data: [{ id: "yt-1", youtube_id: "dQw4w9WgXcQ", alt: null }] }
+      }
+      if (call.target === "campaign_faqs") {
+        return { data: [{ id: "faq-1", question: "Hỏi?", answer: "Đáp.", sort_order: 0 }] }
+      }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const doc = new Window().document
+    doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+
+    for (const label of ["Đồng tổ chức", "Đã tùy chỉnh", "Đã gắn video", "1 mốc", "1 câu hỏi", "Đang bật"]) {
+      const badge = Array.from(doc.querySelectorAll("span.rounded.font-semibold")).find(
+        (el) => el.textContent?.trim() === label
+      )
+      assertWrappedSmBadge(badge)
+    }
+
+    for (const label of ["Bản nháp", "Công khai"]) {
+      const badge = Array.from(doc.querySelectorAll("#updates span.rounded.font-semibold")).find(
+        (el) => el.textContent?.trim() === label
+      )
+      assertWrappedSmBadge(badge)
+    }
+
+    const optionalCountBadge = doc.querySelector("[data-optional-enhancements-count]")
+    assertWrappedSmBadge(optionalCountBadge)
+    expect(optionalCountBadge!.parentElement?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+    )
+
+    const advancedSummary = doc.querySelector("[data-content-advanced-settings] > summary")
+    expect(advancedSummary?.className.split(/\s+/)).toEqual(expect.arrayContaining(["flex", "min-w-0", "flex-wrap"]))
+
+    const optionalSummary = doc.querySelector('[data-optional-section="milestones"] > summary')
+    expect(optionalSummary?.className.split(/\s+/)).toEqual(expect.arrayContaining(["flex", "min-w-0", "flex-wrap"]))
+  })
+})

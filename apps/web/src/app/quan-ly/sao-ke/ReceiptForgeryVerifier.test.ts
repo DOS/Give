@@ -189,6 +189,19 @@ describe("ReceiptForgeryVerifier (DOS/Give#985)", () => {
       expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
     )
     expect(statusBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+
+    // Individual verification check badges wrap cleanly inside min-w-0 rows (DOS/Give#1359)
+    const checkBadges = Array.from(resultEl.querySelectorAll("[data-verify-checks] span.rounded.font-semibold"))
+    expect(checkBadges.length).toBeGreaterThan(0)
+    for (const checkBadge of checkBadges) {
+      expect(checkBadge.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+      expect(checkBadge.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(checkBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+    }
   })
 
   it("validates missing file and displays calm Vietnamese alert on HTTP 429/500 errors", async () => {

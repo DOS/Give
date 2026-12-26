@@ -279,10 +279,12 @@ export function CampaignLaunchKitPanel({
         <div className="grid gap-4" data-launch-kit-templates>
           {model.templates.map((tpl) => (
             <div key={tpl.id} data-launch-kit-template={tpl.id} className="min-w-0 rounded-md bg-surface p-4 sm:p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <h3 className="text-h3 text-fg">{tpl.title}</h3>
-                  <Badge tone="neutral">{tpl.channelBadge}</Badge>
+                  <Badge tone="neutral" wrap>
+                    {tpl.channelBadge}
+                  </Badge>
                   <InfoTip label={tpl.tipLabel} variant="help">
                     {tpl.tipBody}
                   </InfoTip>
@@ -309,10 +311,12 @@ export function CampaignLaunchKitPanel({
 
         {/* Campaign embed widget generator & live preview (DOS/Give#903) */}
         <div data-launch-kit-embed className="min-w-0 rounded-md bg-surface p-4 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h3 className="text-h3 text-fg">Nhúng thẻ chiến dịch lên website / báo chí</h3>
-              <Badge tone="neutral">Iframe công khai</Badge>
+              <Badge tone="neutral" wrap>
+                Iframe công khai
+              </Badge>
               <InfoTip
                 id="launch_kit_embed_tip"
                 variant="help"

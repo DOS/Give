@@ -461,4 +461,31 @@ describe("VerifiedPledgeReceiptCard (DOS/Give#406)", () => {
     expect(container.querySelector("[data-receipt-share]")).toBeNull()
     expect(container.querySelector("[data-share-buttons]")).toBeNull()
   })
+
+  it("wraps verified status badge inside a min-w-0 header row while preserving print classes (DOS/Give#1359)", async () => {
+    await act(async () => {
+      root.render(createElement(VerifiedPledgeReceiptCard, { receipt: makeReceipt() }))
+    })
+
+    const article = container.querySelector("article[data-verified-receipt]")!
+    const statusBadge = Array.from(article.querySelectorAll("span.rounded.font-semibold")).find(
+      (el) => el.textContent?.trim() === "Đã đối soát"
+    )
+    expect(statusBadge).toBeDefined()
+    expect(statusBadge!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining([
+        "h-auto",
+        "min-h-6",
+        "py-0.5",
+        "leading-snug",
+        "max-w-full",
+        "whitespace-normal",
+        "print:border",
+      ])
+    )
+    expect(statusBadge!.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+    expect(statusBadge!.parentElement?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+    )
+  })
 })

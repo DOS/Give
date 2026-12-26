@@ -487,14 +487,18 @@ export function Decree93ChecklistBody({
     <div className="space-y-3">
       <ul className="divide-y divide-border border-t border-border">
         {decreeItems.map((item) => (
-          <li key={item.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+          <li
+            key={item.id}
+            className="flex min-w-0 flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+          >
             <div className="min-w-0 flex-1">
               <p className="font-semibold text-fg">{item.title}</p>
               <p className="mt-0.5 text-sm text-muted">{item.detail}</p>
             </div>
-            <div className="shrink-0">
+            <div className="min-w-0 sm:shrink-0">
               <Badge
                 tone={CHECKLIST_TONE_MAP[item.tone]}
+                wrap
                 icon={
                   item.tone === "pass" ? (
                     <CheckIcon width={14} height={14} />
@@ -565,7 +569,7 @@ export function AccountReadinessChecklist({
 
   return (
     <section aria-labelledby="readiness-checklist-heading" className="min-w-0 space-y-4 card p-4 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-start gap-3">
           <span
             aria-hidden
@@ -585,7 +589,7 @@ export function AccountReadinessChecklist({
           </span>
           <div className="min-w-0 space-y-1">
             <p className="text-sm font-medium text-muted">{nextStep.eyebrow}</p>
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               <h2 id="readiness-checklist-heading" className="text-h3 text-balance text-fg">
                 {nextStep.title}
               </h2>
@@ -600,6 +604,7 @@ export function AccountReadinessChecklist({
         </div>
         <Badge
           tone={nextStep.badgeTone}
+          wrap
           icon={
             nextStep.badgeTone === "brand" ? (
               <CheckIcon width={14} height={14} />
@@ -658,7 +663,7 @@ export function AccountReadinessChecklist({
 
       {showDecreeChecklist && (
         <details open={hasDecreeDanger || undefined} className="group border-t border-border pt-3">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-11 min-w-0 cursor-pointer list-none flex-wrap items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
             <span className="flex min-w-0 items-center gap-2">
               <span>Kiểm tra sẵn sàng tài khoản (tham khảo Nghị định 93/2021)</span>
               <ChevronDownIcon
@@ -667,7 +672,7 @@ export function AccountReadinessChecklist({
                 className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
               />
             </span>
-            <Badge tone={passCount === decreeItems.length ? "brand" : "info"}>
+            <Badge tone={passCount === decreeItems.length ? "brand" : "info"} wrap>
               <span className="tabular-nums">
                 {passCount}/{decreeItems.length} mục đạt
               </span>
