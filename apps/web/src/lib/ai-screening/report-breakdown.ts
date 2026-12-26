@@ -77,10 +77,10 @@ export interface DonorRiskBreakdownContext {
  * optional `linkInspection`, `completeness`, `ai.accuracyAssessmentVi`, and
  * `ai.scamIndicatorsVi`.
  */
-export type BreakdownReportInput = ScreeningReport & {
+export type BreakdownReportInput = Omit<ScreeningReport, "linkInspection" | "completeness" | "ai"> & {
   linkInspection?: LinkInspectionSnapshot | null
   completeness?: CompletenessSnapshot | null
-  ai: ScreeningReport["ai"] & {
+  ai: Omit<ScreeningReport["ai"], "accuracyAssessmentVi" | "scamIndicatorsVi"> & {
     accuracyAssessmentVi?: string
     scamIndicatorsVi?: string[]
   }

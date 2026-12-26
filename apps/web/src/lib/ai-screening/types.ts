@@ -8,10 +8,36 @@
  * components can import types and helpers safely.
  */
 
+import type { LinkPlatform } from "./link-target"
+
 export type ScreeningSurface = "public" | "organizer" | "admin"
 export type RiskLevel = "low" | "medium" | "high" | "critical"
 export type SignalSeverity = "pass" | "info" | "warn" | "flag"
 export type ScreeningPillar = "phone" | "bank_account" | "organizer" | "campaign_content"
+export type ScreeningLinkFetchStatus = "fetched" | "oembed" | "login_wall" | "blocked" | "timeout" | "error" | "skipped"
+
+export interface ScreeningLinkInspectionSummary {
+  urlMasked: string
+  platform: LinkPlatform
+  platformLabelVi: string
+  domain: string
+  finalDomain?: string
+  isHttps: boolean
+  isShortener: boolean
+  fetchStatus: ScreeningLinkFetchStatus
+  fetchNoteVi: string
+  pageTitle?: string
+  extractedPhoneCount: number
+  extractedBankAccountCount: number
+  /** Explicit server flag when DOSafe checked this exact normalized URL cleanly. */
+  dosafeVerifiedExact?: boolean
+}
+
+export interface ScreeningCompletenessSummary {
+  score: number
+  providedCount: number
+  missingFactsVi: string[]
+}
 
 export interface RiskSignal {
   id: string
@@ -94,9 +120,13 @@ export interface ScreeningReport {
     status: "ok" | "skipped_no_key" | "skipped" | "timeout" | "error"
     model?: string
     summaryVi?: string
+    accuracyAssessmentVi?: string
     decree93Gaps: string[]
+    scamIndicatorsVi?: string[]
     recommendedChecksVi: string[]
   }
+  linkInspection?: ScreeningLinkInspectionSummary
+  completeness?: ScreeningCompletenessSummary
   disclaimerVi: string
   checkedAt: string
 }

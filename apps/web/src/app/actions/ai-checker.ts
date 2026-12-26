@@ -10,6 +10,7 @@ import {
   type PublicAiCheckMode,
   type PublicAiCheckResult,
 } from "@/app/kiem-tra-ai/checker-shared"
+import { classifyLinkTarget, MAX_LINK_URL_CHARS } from "@/lib/ai-screening/link-target"
 import {
   dosafeBankCodeFromBin,
   SCREENING_DEMO_PRESETS,
@@ -26,6 +27,15 @@ import {
 } from "@/lib/campaigns"
 import { dbAs } from "@/lib/supabase"
 import { checkScreeningRateLimit, deriveScreeningRateLimitKey, runTrustScreening } from "@/server/ai-screening"
+
+function normalizeExternalSocialUrlInput(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return ""
+  if (/[\s\u0000-\u001f\u007f]/.test(trimmed)) return trimmed
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return trimmed
+  const withHttps = `https://${trimmed}`
+  return classifyLinkTarget(withHttps) ? withHttps : trimmed
+}
 
 const manualInputSchema = z.object({
   phone: z.string().trim().max(32, "Số điện thoại tối đa 32 ký tự.").optional().default(""),
@@ -44,19 +54,14 @@ const manualInputSchema = z.object({
   socialUrl: z
     .string()
     .trim()
-    .max(400, "Đường dẫn mạng xã hội tối đa 400 ký tự.")
-    .refine(
-      (val) => {
-        if (!val) return true
-        try {
-          const parsed = new URL(val)
-          return parsed.protocol === "https:" || parsed.protocol === "http:"
-        } catch {
-          return false
-        }
-      },
-      { message: "Đường dẫn mạng xã hội phải bắt đầu bằng https:// hoặc http://." }
-    )
+    .transform(normalizeExternalSocialUrlInput)
+    .refine((val) => val.length <= MAX_LINK_URL_CHARS, {
+      message: `Đường dẫn tối đa ${MAX_LINK_URL_CHARS} ký tự.`,
+    })
+    .refine((val) => val === "" || classifyLinkTarget(val) !== null, {
+      message:
+        "Đường dẫn phải là liên kết công khai hợp lệ bắt đầu bằng https:// hoặc http:// (Facebook, Threads, X, TikTok, YouTube hoặc trang web).",
+    })
     .optional()
     .default(""),
   campaignTitle: z.string().trim().max(200, "Tiêu đề tối đa 200 ký tự.").optional().default(""),
