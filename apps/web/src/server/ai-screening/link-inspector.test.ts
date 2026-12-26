@@ -1,4 +1,6 @@
 import { EventEmitter } from "node:events"
+import { request as realHttpRequest } from "node:http"
+import { createServer as createTcpServer, type AddressInfo } from "node:net"
 import { describe, expect, it, vi } from "vitest"
 
 import {
@@ -651,7 +653,7 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       expect.objectContaining({ accountNumber: "19031234567890", bankBin: "970407", bankCode: "TCB" }),
     ])
 
-    // Đông Á Bank, "em Lan", and dash-separated phone-shaped MB Bank accounts must all extract cleanly.
+    // Đông Á Bank, "em Lan", dash-separated phone-shaped MB Bank accounts, and +84 phone exclusion.
     const edgeFormats = extractEntitiesFromInspectedText(
       "STK 0123456789 Đông Á Bank\nSTK 5566778899 em Lan Vietcombank\nMB Bank - 0912345678 - NGUYEN VAN A"
     )
@@ -659,6 +661,12 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       expect.objectContaining({ accountNumber: "0123456789", bankBin: "970406", bankCode: "DOB" }),
       expect.objectContaining({ accountNumber: "5566778899", bankBin: "970436", bankCode: "VCB" }),
       expect.objectContaining({ accountNumber: "0912345678", bankBin: "970422", bankCode: "MB" }),
+    ])
+
+    const plus84Phone = extractEntitiesFromInspectedText("STK Vietcombank 0123456789, LH +84912345678")
+    expect(plus84Phone.phones.map((p) => p.local)).toEqual(["0912345678"])
+    expect(plus84Phone.bankAccounts).toEqual([
+      expect.objectContaining({ accountNumber: "0123456789", bankBin: "970436", bankCode: "VCB" }),
     ])
   })
 
@@ -789,6 +797,54 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
         fakeRequestFn
       )
     ).rejects.toThrow(/Timed out/)
+
+    // Raw UTF-8 bytes in Node latin1 Location headers must re-decode cleanly to percent-encoded UTF-8.
+    const rawUtf8LocationAsLatin1 = Buffer.from("/chiến-dịch/bản-mây", "utf8").toString("latin1")
+    const utf8RedirectRes = buildResponseFromNodeIncoming(
+      {
+        statusCode: 302,
+        headers: { location: rawUtf8LocationAsLatin1 },
+        pause() {},
+        resume() {},
+        destroy() {},
+        on() {},
+        once() {},
+      },
+      () => {}
+    )
+    expect(utf8RedirectRes.headers.get("location")).toBe(encodeURI("/chiến-dịch/bản-mây"))
+
+    // Real TCP server returning `HTTP/1.1 101 Switching Protocols` must reject promptly (never hang).
+    const tcpServer = createTcpServer((socket) => {
+      socket.once("data", () => {
+        socket.write("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: x\r\n\r\n")
+      })
+    })
+    await new Promise<void>((resolve) => tcpServer.listen(0, "127.0.0.1", resolve))
+    try {
+      const { port } = tcpServer.address() as AddressInfo
+      const localTestRequestFn = ((opts: Record<string, unknown>) =>
+        realHttpRequest({
+          ...opts,
+          protocol: "http:",
+          hostname: "127.0.0.1",
+          port,
+          lookup: undefined,
+        })) as unknown as typeof realHttpRequest
+
+      await expect(
+        pinnedNodeFetch(
+          new URL("http://upgrade-trap.example.com/"),
+          "upgrade-trap.example.com",
+          [{ address: "93.184.216.34", family: 4 }],
+          "text/html",
+          AbortSignal.timeout(2000),
+          localTestRequestFn
+        )
+      ).rejects.toThrow(/101/)
+    } finally {
+      await new Promise<void>((resolve) => tcpServer.close(() => resolve()))
+    }
   })
 
   it("handles out-of-range HTTP status codes (e.g. LinkedIn 999), HTML table cells, non-self-closing <script/>, and caps metadata fields", async () => {

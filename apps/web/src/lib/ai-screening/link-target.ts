@@ -140,6 +140,7 @@ const OFFICIAL_PROTECTED_ROOT_DOMAINS: ReadonlySet<string> = new Set([
   "ocb.com.vn",
   "seabank.com.vn",
   "lpbank.com.vn",
+  "lienvietpostbank.com.vn",
   "bvbank.net.vn",
   "scb.com.vn",
   "saigonbank.com.vn",
@@ -259,7 +260,7 @@ const BRAND_LOOKALIKE_RULES: readonly BrandLookalikeRule[] = [
   },
   {
     brand: "LPBank",
-    officialRoots: ["lpbank.com.vn"],
+    officialRoots: ["lpbank.com.vn", "lienvietpostbank.com.vn"],
     hostPattern: /(?:^|[.-])(?:lpbank|lienvietpostbank)(?:[.-]|$)/,
   },
   {

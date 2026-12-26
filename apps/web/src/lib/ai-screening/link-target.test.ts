@@ -170,6 +170,8 @@ describe("lookalike domains and suspicious TLDs", () => {
       "bidv.com.vn",
       "vietinbank.vn",
       "agribank.com.vn",
+      "lpbank.com.vn",
+      "lienvietpostbank.com.vn",
       "momo.vn",
       "zalopay.vn",
       "forgive.org",

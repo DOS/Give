@@ -539,6 +539,14 @@ class UnsupportedContentEncodingError extends Error {
   }
 }
 
+function normalizeRawNodeLocationHeader(latin1Value: string): string {
+  if (!/[^\x00-\x7f]/.test(latin1Value)) return latin1Value
+  const utf8 = Buffer.from(latin1Value, "latin1").toString("utf8")
+  // Percent-encode only non-ASCII UTF-8 characters so Web Fetch `Headers.set`
+  // (ByteString-only) succeeds and `new URL()` preserves the intended path.
+  return utf8.replace(/[^\x20-\x7e]/g, (ch) => encodeURIComponent(ch))
+}
+
 /**
  * Safely converts a Node `IncomingMessage` response into a Fetch `Response`,
  * guarding against out-of-range HTTP status codes (e.g. LinkedIn `999`, which
@@ -567,10 +575,11 @@ export function buildResponseFromNodeIncoming(
   const headers = new Headers()
   for (const [key, value] of Object.entries(res.headers)) {
     if (value === undefined) continue
+    const isLocation = key.toLowerCase() === "location"
     if (Array.isArray(value)) {
-      for (const item of value) headers.append(key, item)
+      for (const item of value) headers.append(key, isLocation ? normalizeRawNodeLocationHeader(item) : item)
     } else {
-      headers.set(key, value)
+      headers.set(key, isLocation ? normalizeRawNodeLocationHeader(value) : value)
     }
   }
 
@@ -677,12 +686,34 @@ export function pinnedNodeFetch(
     })
 
     let settled = false
+    const settle = (fn: () => void) => {
+      if (settled) return
+      settled = true
+      signal.removeEventListener("abort", onAbort)
+      fn()
+    }
+
+    const onAbort = () => {
+      req.destroy()
+      settle(() => reject(signal.reason ?? new DOMException("The operation timed out.", "TimeoutError")))
+    }
+    signal.addEventListener("abort", onAbort, { once: true })
 
     req.once("error", (error) => {
-      if (!settled) {
-        settled = true
-        reject(error)
-      }
+      settle(() => reject(error))
+    })
+
+    // Guard against `HTTP/1.1 101 Switching Protocols`: without an `upgrade`
+    // listener, Node destroys the request without emitting `response` or `error`,
+    // which would otherwise leave the Promise unsettled until process kill.
+    req.once("upgrade", (_res, socket) => {
+      socket.destroy()
+      req.destroy()
+      settle(() => reject(new HttpStatusOutOfRangeError(101)))
+    })
+
+    req.once("close", () => {
+      settle(() => reject(new Error("HTTP request closed before receiving a response")))
     })
 
     req.once("response", (res) => {
@@ -692,15 +723,11 @@ export function pinnedNodeFetch(
       }
       try {
         const response = buildResponseFromNodeIncoming(res, () => req.destroy())
-        settled = true
-        resolve(response)
+        settle(() => resolve(response))
       } catch (error) {
         res.destroy()
         req.destroy()
-        if (!settled) {
-          settled = true
-          reject(error)
-        }
+        settle(() => reject(error))
       }
     })
 
@@ -1771,14 +1798,17 @@ export function extractEntitiesFromInspectedText(
 
     if (!hasStkCue && !nearbyBank) continue
 
-    // Skip standalone phone numbers unless explicitly preceded immediately by a
-    // bank name or STK cue (some VN banks allow phone-number accounts).
-    if (phoneLocalSet.has(digits)) {
+    // Skip standalone phone numbers (both local `0XXXXXXXXX` and `+84`/`84`
+    // E.164 digit forms) unless explicitly preceded immediately by a bank name
+    // or STK cue (some VN banks allow phone-number accounts).
+    const normalizedPhoneCandidate = digits.length === 11 && digits.startsWith("84") ? `0${digits.slice(2)}` : digits
+    if (phoneLocalSet.has(normalizedPhoneCandidate)) {
       const immediatePrefix = foldedText.slice(Math.max(0, idx - 32), idx)
       const immediateBank = findNearestBankHintForSpan(immediatePrefix, immediatePrefix.length, immediatePrefix.length)
       // Reject `STK 0123456789 - 0912345678` (another 6+ digit number before the dash)
-      // or explicit phone labels (`Hotline: 0912345678`), while keeping `MB Bank - 0912345678`.
-      const precededByPhoneCue = /(?:hotline|sdt|dt|lien\s*he|zalo|call|tel)\s*[:.-]?\s*$/i.test(immediatePrefix)
+      // or explicit phone labels (`Hotline: 0912345678`, `LH +84912345678`), while
+      // keeping `MB Bank - 0912345678`.
+      const precededByPhoneCue = /(?:hotline|sdt|dt|lh|lien\s*he|zalo|call|tel)\s*[:.+-]?\s*$/i.test(immediatePrefix)
       const precededByAccountDash = /\d{6,}\s*[-–—]\s*$/.test(immediatePrefix)
       if (precededByPhoneCue || precededByAccountDash || (!STK_KEYWORD_RE.test(immediatePrefix) && !immediateBank)) {
         continue
