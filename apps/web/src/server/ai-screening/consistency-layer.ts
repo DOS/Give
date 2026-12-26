@@ -1787,6 +1787,13 @@ const TRANSFER_REFUSAL_GAP_WORDS = new Set([
 
 const TRANSFER_SUBCLAUSE_BOUNDARY_WORDS = new Set(["nhung", "ma", "nen", "xin", "chi", "hay"])
 
+const NON_REFUSAL_DUNG_PREDECESSORS = new Set(["noi", "su", "tin", "ung", "tuyen", "cong", "tac", "ap", "van", "lam"])
+
+function isFalsePositiveDungChuyenRefusal(tokens: AlignedTokens, pos: number, refusal: readonly string[]): boolean {
+  if (refusal.length !== 2 || refusal[0] !== "dung" || refusal[1] !== "chuyen") return false
+  return pos > 0 && NON_REFUSAL_DUNG_PREDECESSORS.has(tokens.asciiTokens[pos - 1]!)
+}
+
 function isRefusalDirectlyGoverningTransfer(
   tokens: AlignedTokens,
   refusalStartIdx: number,
@@ -1842,6 +1849,7 @@ function hasPersonalTransferNegationBefore(tokens: AlignedTokens, matchIdx: numb
       if (tokens.unicodeTokens[pos] === tokens.asciiTokens[pos]) {
         if (matchesPhraseAt(tokens.asciiTokens, pos, ["khong", "qua", "khoi"])) continue
         for (const refusal of TRANSFER_REFUSAL_UNACCENTED) {
+          if (isFalsePositiveDungChuyenRefusal(tokens, pos, refusal)) continue
           if (
             matchesPhraseAt(tokens.asciiTokens, pos, refusal) &&
             isRefusalDirectlyGoverningTransfer(tokens, pos, pos + refusal.length, matchIdx)
@@ -1856,6 +1864,7 @@ function hasPersonalTransferNegationBefore(tokens: AlignedTokens, matchIdx: numb
   for (let pos = windowStart; pos < matchIdx; pos += 1) {
     if (matchesPhraseAt(tokens.asciiTokens, pos, ["khong", "qua", "khoi"])) continue
     for (const refusal of TRANSFER_REFUSAL_UNACCENTED) {
+      if (isFalsePositiveDungChuyenRefusal(tokens, pos, refusal)) continue
       if (
         matchesPhraseAt(tokens.asciiTokens, pos, refusal) &&
         isRefusalDirectlyGoverningTransfer(tokens, pos, pos + refusal.length, matchIdx)

@@ -785,6 +785,48 @@ describe("consistency-layer", () => {
         true
       )
 
+      // "Nội dung chuyển tiền / chuyển khoản" (accented & unaccented) MUST NOT be misread as the refusal "đừng chuyển"
+      const memoAccentedMomo = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Khẩn cấp! Nội dung chuyển tiền qua MoMo: ung ho be An.",
+      })
+      expect(
+        memoAccentedMomo.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")
+      ).toBe(true)
+
+      const memoAccentedPersonal = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Nguy kịch trong 2 giờ! Nội dung chuyển khoản vào tài khoản cá nhân: giup be.",
+      })
+      expect(
+        memoAccentedPersonal.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")
+      ).toBe(true)
+
+      const memoUnaccentedMomo = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Khan cap! Noi dung chuyen khoan qua momo: ung ho be An.",
+      })
+      expect(
+        memoUnaccentedMomo.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")
+      ).toBe(true)
+
+      // Genuine refusals "Đừng chuyển..." / "Dung chuyen..." MUST still be recognized as refusals
+      const refusalAccented = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Khẩn cấp cảnh báo lừa đảo: Đừng chuyển tiền qua MoMo hay tài khoản cá nhân!",
+      })
+      expect(refusalAccented.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")).toBe(
+        false
+      )
+
+      const refusalUnaccented = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Khan cap canh bao lua dao: Dung chuyen tien qua momo hay tai khoan ca nhan!",
+      })
+      expect(
+        refusalUnaccented.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")
+      ).toBe(false)
+
       // "không qua khỏi" / "khong qua khoi" MUST NOT be mistaken for transfer refusal "không qua"
       const withKhongQuaKhoiAccented = evaluateConsistencySignals({
         surface: "public",

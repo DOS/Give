@@ -1538,5 +1538,122 @@ describe("ai-screening/report-breakdown", () => {
       "Sao kê tài khoản ngày 03-04-2027 10:30 và STK ****8901."
     )
     expect(scrubPiiForDisplay("Chuyển vào STK: 01-03-2027")).toBe("Chuyển vào STK: ****2027")
+
+    // Distinct flagged DOSafe domains with no matching signals MUST both appear in scamRedFlags (no generic-title collision)
+    const multiDomainVerdicts = buildDonorRiskBreakdown(
+      makeBaseReport({
+        dosafe: {
+          status: "ok",
+          verdicts: [
+            {
+              entityType: "domain",
+              entityIdMasked: "scam-alpha.example",
+              riskScore: 92,
+              riskLevel: "critical",
+              flagged: true,
+              categories: ["phishing"],
+              sources: ["dosafe"],
+              signals: [],
+              clusterLinked: false,
+            },
+            {
+              entityType: "domain",
+              entityIdMasked: "scam-beta.example",
+              riskScore: 88,
+              riskLevel: "critical",
+              flagged: true,
+              categories: ["impersonation"],
+              sources: ["dosafe"],
+              signals: [],
+              clusterLinked: false,
+            },
+          ],
+        },
+      })
+    )
+    const domainFlags = multiDomainVerdicts.scamRedFlags.filter((f) => f.id.startsWith("dosafe-verdict-domain-"))
+    expect(domainFlags).toHaveLength(2)
+    expect(domainFlags.some((f) => f.detailVi.includes("scam-alpha.example"))).toBe(true)
+    expect(domainFlags.some((f) => f.detailVi.includes("scam-beta.example"))).toBe(true)
+
+    // Entity-level URL suppression: one signaled URL MUST NOT suppress a second high-risk URL verdict
+    const multiUrlVerdicts = buildDonorRiskBreakdown(
+      makeBaseReport({
+        dosafe: {
+          status: "ok",
+          verdicts: [
+            {
+              entityType: "url",
+              entityIdMasked: "https://evil-one.example/donate",
+              riskScore: 95,
+              riskLevel: "critical",
+              flagged: true,
+              categories: ["phishing"],
+              sources: ["dosafe"],
+              signals: [],
+              clusterLinked: false,
+            },
+            {
+              entityType: "url",
+              entityIdMasked: "https://evil-two.example/pay",
+              riskScore: 25,
+              riskLevel: "high",
+              flagged: false,
+              categories: ["suspicious"],
+              sources: ["dosafe"],
+              signals: [],
+              clusterLinked: false,
+            },
+          ],
+        },
+        pillars: {
+          phone: {
+            pillar: "phone",
+            labelVi: PILLAR_LABELS_VI.phone,
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+          bank_account: {
+            pillar: "bank_account",
+            labelVi: PILLAR_LABELS_VI.bank_account,
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+          organizer: {
+            pillar: "organizer",
+            labelVi: PILLAR_LABELS_VI.organizer,
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+          campaign_content: {
+            pillar: "campaign_content",
+            labelVi: PILLAR_LABELS_VI.campaign_content,
+            score: 80,
+            level: "critical",
+            checked: true,
+            signals: [
+              {
+                id: "content-dosafe-url-flagged-1",
+                pillar: "campaign_content",
+                severity: "flag",
+                titleVi: "Đường dẫn trong bài viết bị cảnh báo lừa đảo",
+                detailVi: "Liên kết evil-one.example xuất hiện trong danh sách cảnh báo.",
+                source: "dosafe",
+              },
+            ],
+          },
+        },
+      })
+    )
+    expect(multiUrlVerdicts.scamRedFlags.some((f) => f.detailVi.includes("evil-one.example"))).toBe(true)
+    expect(multiUrlVerdicts.scamRedFlags.some((f) => f.detailVi.includes("evil-two.example"))).toBe(true)
+    // And evil-one.example is NOT duplicated as both a signal and a fallback verdict
+    expect(multiUrlVerdicts.scamRedFlags.filter((f) => f.detailVi.includes("evil-one.example"))).toHaveLength(1)
   })
 })

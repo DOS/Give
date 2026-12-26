@@ -1087,6 +1087,30 @@ function buildAccuracyOverview(
 // Block 2: Scam Red Flags (Deduplicated & Severity-Sorted)
 // ---------------------------------------------------------------------------
 
+function extractVerdictEntityHints(verdict: DosafeEntityVerdict): string[] {
+  const raw = verdict.entityIdMasked?.trim()
+  if (!raw) return []
+  const hints = new Set<string>()
+  const lowered = raw
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/^www\./, "")
+    .replace(/\/+$/, "")
+  if (lowered && !/^\*+$/.test(lowered)) {
+    hints.add(lowered)
+  }
+  try {
+    const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
+    const host = new URL(withScheme).hostname.toLowerCase().replace(/^www\./, "")
+    if (host && host.includes(".")) {
+      hints.add(host)
+    }
+  } catch {
+    // Non-URL entityIdMasked — keep the cleaned raw hint only.
+  }
+  return [...hints]
+}
+
 function buildScamRedFlags(
   report: BreakdownReportInput,
   allSignals: readonly RiskSignal[],
@@ -1095,7 +1119,7 @@ function buildScamRedFlags(
   const byTitleKey = new Map<string, ScamRedFlagItem>()
   const seenIds = new Set<string>()
 
-  const upsertItem = (item: ScamRedFlagItem) => {
+  const upsertItem = (item: ScamRedFlagItem, entityDedupHint?: string) => {
     const cleanTitle = toSingleLine(item.titleVi, 160)
     const cleanDetail = toSingleLine(item.detailVi, 320)
     const baseTitleKey = normalizeDedupKey(cleanTitle)
@@ -1103,10 +1127,13 @@ function buildScamRedFlags(
     if (seenIds.has(item.id)) return
     seenIds.add(item.id)
 
-    // Preserve distinct flagged/warned external URL signals (`content-dosafe-url-*`) even though they share a common title.
+    // Preserve distinct flagged/warned external URL signals (`content-dosafe-url-*`) and distinct
+    // fallback DOSafe verdicts (`dosafe-verdict-*`) even when they share a generic per-type title.
     const dedupKey = item.id.startsWith("content-dosafe-url-")
       ? `${baseTitleKey}::${normalizeDedupKey(cleanDetail) || item.id}`
-      : baseTitleKey
+      : item.id.startsWith("dosafe-verdict-")
+        ? `${baseTitleKey}::${normalizeDedupKey(entityDedupHint || cleanDetail) || item.id}`
+        : baseTitleKey
 
     const sanitized: ScamRedFlagItem = {
       ...item,
@@ -1145,16 +1172,40 @@ function buildScamRedFlags(
   }
 
   // 2. Any flagged/elevated DOSafe verdicts not already represented by a DOSafe signal
-  const hasDosafeSignalForType = (entityType: string): boolean => {
-    const normalizedType = entityType.trim().toLowerCase()
-    return allSignals.some(
+  const hasDosafeSignalForVerdict = (verdict: DosafeEntityVerdict): boolean => {
+    const normalizedType = verdict.entityType.trim().toLowerCase()
+    const dosafeRiskSignals = allSignals.filter(
+      (s) => s.source === "dosafe" && (s.severity === "flag" || s.severity === "warn")
+    )
+    if (dosafeRiskSignals.length === 0) return false
+
+    // For URL/domain/social verdicts, suppress only when an existing DOSafe warn/flag signal
+    // specifically refers to the same entity (so a second flagged/high-risk URL or domain is never hidden).
+    if (
+      normalizedType === "url" ||
+      normalizedType === "domain" ||
+      normalizedType === "facebook" ||
+      normalizedType === "telegram"
+    ) {
+      const hints = extractVerdictEntityHints(verdict)
+      const typeScopedSignals = dosafeRiskSignals.filter(
+        (s) =>
+          s.id.includes(normalizedType) ||
+          (normalizedType === "url" && s.pillar === "campaign_content" && s.id.startsWith("content-dosafe-url-"))
+      )
+      if (typeScopedSignals.length === 0) return false
+      if (hints.length === 0) return true
+      return typeScopedSignals.some((s) => {
+        const haystack = `${s.id} ${s.titleVi} ${s.detailVi}`.toLowerCase()
+        return hints.some((hint) => haystack.includes(hint))
+      })
+    }
+
+    return dosafeRiskSignals.some(
       (s) =>
-        s.source === "dosafe" &&
-        (s.severity === "flag" || s.severity === "warn") &&
-        (s.id.includes(normalizedType) ||
-          (normalizedType === "bank_account" && s.pillar === "bank_account") ||
-          (normalizedType === "phone" && s.pillar === "phone") ||
-          (normalizedType === "url" && s.pillar === "campaign_content"))
+        s.id.includes(normalizedType) ||
+        (normalizedType === "bank_account" && s.pillar === "bank_account") ||
+        (normalizedType === "phone" && s.pillar === "phone")
     )
   }
 
@@ -1164,24 +1215,27 @@ function buildScamRedFlags(
       verdict.flagged || verdict.riskScore >= 75 || verdict.riskLevel === "high" || verdict.riskLevel === "critical"
     const isElevated = verdict.riskScore >= 40 || verdict.clusterLinked || verdict.riskLevel === "medium"
     if (!isCritical && !isElevated) continue
-    if (hasDosafeSignalForType(verdict.entityType)) continue
+    if (hasDosafeSignalForVerdict(verdict)) continue
 
     const typeLabel = formatDosafeEntityTypeVi(verdict.entityType)
     const maskedEntity =
       verdict.entityType.trim().toLowerCase() === "organization"
         ? maskOrganizerNameForDisplay(verdict.entityIdMasked, false)
         : scrubPiiForDisplay(verdict.entityIdMasked, 80)
-    upsertItem({
-      id: `dosafe-verdict-${verdict.entityType}-${i + 1}`,
-      severity: isCritical ? "flag" : "warn",
-      titleVi: isCritical
-        ? `Cảnh báo lừa đảo cộng đồng với ${typeLabel}`
-        : `Tín hiệu cần lưu ý từ cộng đồng với ${typeLabel}`,
-      detailVi:
-        verdict.summary ||
-        `Thực thể ${maskedEntity} có điểm rủi ro ${verdict.riskScore}/100 trong dữ liệu cảnh báo cộng đồng.`,
-      originLabelVi: "Cảnh báo lừa đảo cộng đồng",
-    })
+    upsertItem(
+      {
+        id: `dosafe-verdict-${verdict.entityType}-${i + 1}`,
+        severity: isCritical ? "flag" : "warn",
+        titleVi: isCritical
+          ? `Cảnh báo lừa đảo cộng đồng với ${typeLabel}`
+          : `Tín hiệu cần lưu ý từ cộng đồng với ${typeLabel}`,
+        detailVi:
+          verdict.summary ||
+          `Thực thể ${maskedEntity} có điểm rủi ro ${verdict.riskScore}/100 trong dữ liệu cảnh báo cộng đồng.`,
+        originLabelVi: "Cảnh báo lừa đảo cộng đồng",
+      },
+      maskedEntity
+    )
   }
 
   // 3. AI scamIndicatorsVi (from context or Stage-2 report.ai)
