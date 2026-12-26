@@ -837,7 +837,7 @@ async function readBoundedResponseText(
       total += value.byteLength
     }
   } catch (error) {
-    if (aborted || isTimeoutOrAbortError(error)) {
+    if (aborted || isTimeoutOrAbortError(error) || Date.now() >= deadlineMs) {
       return { ok: false, kind: "timeout" }
     }
     return { ok: false, kind: "fetch_error" }
@@ -885,8 +885,7 @@ const NAMED_HTML_ENTITIES: Readonly<Record<string, string>> = {
   rlm: "\u200f",
 }
 
-const INLINE_NO_SPACE_TAG_NAMES = new Set([
-  "wbr",
+const INLINE_BOUNDARY_TAG_NAMES = new Set([
   "span",
   "/span",
   "b",
@@ -914,6 +913,41 @@ const INLINE_NO_SPACE_TAG_NAMES = new Set([
   "sup",
   "/sup",
 ])
+
+function countLeadingAsciiDigits(str: string): number {
+  let count = 0
+  const limit = Math.min(str.length, 20)
+  while (count < limit && isAsciiDigit(str.charCodeAt(count))) {
+    count += 1
+  }
+  return count
+}
+
+function updateTrailingAsciiDigits(prevTrailing: number, slice: string): number {
+  let count = 0
+  let i = slice.length - 1
+  while (i >= 0 && count < 20 && isAsciiDigit(slice.charCodeAt(i))) {
+    count += 1
+    i -= 1
+  }
+  if (i < 0) {
+    return Math.min(20, prevTrailing + count)
+  }
+  return count
+}
+
+/**
+ * Joins text across an inline formatting tag boundary (`<span>`, `<b>`, etc.)
+ * ONLY when both sides are digit fragments shorter than a full 9-digit number
+ * (e.g. `<span>012345</span><b>6789</b>` -> `0123456789`), while preserving a
+ * space between labels and numbers (`<strong>STK</strong><span>0123456789</span>`)
+ * or between two separate full numbers (`<span>0123456789</span><span>0912345678</span>`).
+ */
+function shouldJoinAcrossInlineTag(prevTrailingDigits: number, nextLeadingDigits: number): boolean {
+  if (prevTrailingDigits <= 0 || nextLeadingDigits <= 0) return false
+  if (prevTrailingDigits + nextLeadingDigits > 16) return false
+  return prevTrailingDigits < 9 && nextLeadingDigits < 9
+}
 
 const LINE_BREAK_TAG_NAMES = new Set([
   "br",
@@ -1261,23 +1295,44 @@ function stripTagsToVisibleText(htmlFragment: string): string {
   const lower = asciiLowerCase(htmlFragment)
   const out: string[] = []
   let inSvg = false
+  let pendingInlineBoundary = false
+  let lastCharWasWhitespace = true
+  let trailingDigits = 0
   let cursor = 0
+
+  const emitChunk = (slice: string) => {
+    if (!slice || inSvg) return
+    if (pendingInlineBoundary) {
+      pendingInlineBoundary = false
+      const startsWithWs = slice.charCodeAt(0) <= 0x20
+      if (!lastCharWasWhitespace && !startsWithWs) {
+        const nextDigits = countLeadingAsciiDigits(slice)
+        if (!shouldJoinAcrossInlineTag(trailingDigits, nextDigits)) {
+          out.push(" ")
+          trailingDigits = 0
+        }
+      }
+    }
+    out.push(slice)
+    lastCharWasWhitespace = slice.charCodeAt(slice.length - 1) <= 0x20
+    trailingDigits = updateTrailingAsciiDigits(trailingDigits, slice)
+  }
 
   while (cursor < htmlFragment.length) {
     const lt = htmlFragment.indexOf("<", cursor)
     if (lt === -1) {
-      if (!inSvg) out.push(htmlFragment.slice(cursor))
+      emitChunk(htmlFragment.slice(cursor))
       break
     }
-    if (lt > cursor && !inSvg) {
-      out.push(htmlFragment.slice(cursor, lt))
+    if (lt > cursor) {
+      emitChunk(htmlFragment.slice(cursor, lt))
     }
     if (htmlFragment.startsWith("<!--", lt)) {
       cursor = findCommentEnd(htmlFragment, lt)
       continue
     }
     if (lt + 1 >= htmlFragment.length || !isHtmlTagStartChar(htmlFragment.charCodeAt(lt + 1))) {
-      if (!inSvg) out.push("<")
+      emitChunk("<")
       cursor = lt + 1
       continue
     }
@@ -1314,10 +1369,20 @@ function stripTagsToVisibleText(htmlFragment: string): string {
       continue
     }
 
-    if (LINE_BREAK_TAG_NAMES.has(tagToken)) {
+    if (tagToken === "wbr") {
+      // Pure word-break opportunity: join without inserting whitespace.
+    } else if (LINE_BREAK_TAG_NAMES.has(tagToken)) {
       out.push("\n")
-    } else if (!INLINE_NO_SPACE_TAG_NAMES.has(tagToken)) {
+      pendingInlineBoundary = false
+      lastCharWasWhitespace = true
+      trailingDigits = 0
+    } else if (INLINE_BOUNDARY_TAG_NAMES.has(tagToken)) {
+      pendingInlineBoundary = true
+    } else {
       out.push(" ")
+      pendingInlineBoundary = false
+      lastCharWasWhitespace = true
+      trailingDigits = 0
     }
     cursor = gt + 1
   }
@@ -1393,6 +1458,9 @@ function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtml
   let inHead = false
   let inBody = false
   let inSvg = false
+  let pendingInlineBoundary = false
+  let lastVisibleWasWhitespace = true
+  let trailingVisibleDigits = 0
   let metaSeen = 0
   let jsonLdBlocks = 0
   let cursor = 0
@@ -1405,7 +1473,20 @@ function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtml
       inHead = false
       inBody = true
     }
+    if (pendingInlineBoundary) {
+      pendingInlineBoundary = false
+      const startsWithWs = slice.charCodeAt(0) <= 0x20
+      if (!lastVisibleWasWhitespace && !startsWithWs) {
+        const nextDigits = countLeadingAsciiDigits(slice)
+        if (!shouldJoinAcrossInlineTag(trailingVisibleDigits, nextDigits)) {
+          visibleParts.push(" ")
+          trailingVisibleDigits = 0
+        }
+      }
+    }
     visibleParts.push(slice)
+    lastVisibleWasWhitespace = slice.charCodeAt(slice.length - 1) <= 0x20
+    trailingVisibleDigits = updateTrailingAsciiDigits(trailingVisibleDigits, slice)
   }
 
   while (cursor < rawHtml.length) {
@@ -1555,10 +1636,20 @@ function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtml
     }
 
     if (inBody) {
-      if (LINE_BREAK_TAG_NAMES.has(tagToken)) {
+      if (tagToken === "wbr") {
+        // Pure word-break opportunity: join without inserting whitespace.
+      } else if (LINE_BREAK_TAG_NAMES.has(tagToken)) {
         visibleParts.push("\n")
-      } else if (!INLINE_NO_SPACE_TAG_NAMES.has(tagToken)) {
+        pendingInlineBoundary = false
+        lastVisibleWasWhitespace = true
+        trailingVisibleDigits = 0
+      } else if (INLINE_BOUNDARY_TAG_NAMES.has(tagToken)) {
+        pendingInlineBoundary = true
+      } else {
         visibleParts.push(" ")
+        pendingInlineBoundary = false
+        lastVisibleWasWhitespace = true
+        trailingVisibleDigits = 0
       }
     }
     cursor = gt + 1
@@ -2147,6 +2238,9 @@ const STK_IMMEDIATE_TRAILING_RE =
 const PHONE_CONTACT_CUE_TRAILING_RE =
   /(?<![a-z0-9])(?:hotline|sdt|dt|dien\s*thoai|phone|mobile|lh|lien\s*he|zalo|call|tel|fax|tong\s*dai)[\s:.+/\-–—()]*$/i
 
+const NON_ACCOUNT_ID_CUE_TRAILING_RE =
+  /(?<![a-z0-9])(?:mst|ma\s*so\s*thue|cccd|cmnd|so\s*cccd|so\s*cmnd|giay\s*phep|so\s*gp|gpdkkd|so\s*dkkd|dkkd|ma\s*chien\s*dich|ma\s*bai\s*viet|ma\s*so\s*dn|msdn|tax\s*(?:id|code|no))[\s:.+/\-–—()]*$/i
+
 const VN_HOTLINE_OR_LANDLINE_DIGITS_RE = /^(?:1[89]00\d{4,6}|02\d{9}|842\d{9})$/
 
 /** Strict account-only immediate cues (excludes transfer verbs like `chuyen khoan` / `ck` so `Chuyển khoản 50.000.000` is not misread as an account). */
@@ -2645,6 +2739,16 @@ export function extractEntitiesFromInspectedText(
       const afterText = foldedText.slice(span.end, Math.min(foldedText.length, span.end + 16))
       if (looksLikeVndOrQuantity(rawRun, digits, afterText, hasStrictAccountCue)) continue
 
+      // Always exclude numbers immediately preceded by a non-account ID cue
+      // (tax code MST, CCCD/CMND, license/ĐKKD, campaign/post ID) or a phone/
+      // hotline cue BEFORE bank matching so they never consume a nearby bank.
+      if (
+        NON_ACCOUNT_ID_CUE_TRAILING_RE.test(immediatePrefixForCue) ||
+        PHONE_CONTACT_CUE_TRAILING_RE.test(immediatePrefixForCue)
+      ) {
+        continue
+      }
+
       const windowStart = Math.max(0, idx - 64)
       const windowEnd = Math.min(foldedText.length, span.end + 64)
       const contextWindow = foldedText.slice(windowStart, windowEnd)
@@ -2675,13 +2779,6 @@ export function extractEntitiesFromInspectedText(
       }
 
       if (!hasStkCue && !nearbyBank) continue
-
-      // Always exclude numbers immediately preceded by a phone/hotline/contact
-      // cue (e.g. `Hotline: 1900 5454`, `Tel: 028 3829 7890`, `Điện thoại: ...`),
-      // regardless of whether the number is a mobile or hotline/landline.
-      if (PHONE_CONTACT_CUE_TRAILING_RE.test(immediatePrefixForCue)) {
-        continue
-      }
 
       // Skip standalone mobile numbers (`0XXXXXXXXX` / `84XXXXXXXXX`), 1800/1900
       // hotlines, and `02x` Vietnamese landlines unless an STK keyword or bank
@@ -2765,6 +2862,50 @@ interface BuildLinkSignalsContext {
   platformLabelVi: string
 }
 
+const TWO_LEVEL_PUBLIC_SUFFIXES = new Set([
+  "com.vn",
+  "org.vn",
+  "net.vn",
+  "edu.vn",
+  "gov.vn",
+  "info.vn",
+  "biz.vn",
+  "ac.vn",
+  "pro.vn",
+  "health.vn",
+  "co.uk",
+  "org.uk",
+  "ac.uk",
+  "gov.uk",
+  "com.au",
+  "org.au",
+  "net.au",
+  "co.jp",
+  "or.jp",
+  "ne.jp",
+  "co.kr",
+  "com.sg",
+  "org.sg",
+  "com.hk",
+  "com.tw",
+  "com.my",
+  "co.th",
+  "co.id",
+  "co.nz",
+  "com.br",
+])
+
+function extractRegistrableDomain(hostname: string): string {
+  const clean = normalizeDisplayHostname(hostname)
+  const parts = clean.split(".")
+  if (parts.length <= 2) return clean
+  const lastTwo = `${parts[parts.length - 2]}.${parts[parts.length - 1]}`
+  if (TWO_LEVEL_PUBLIC_SUFFIXES.has(lastTwo) && parts.length >= 3) {
+    return `${parts[parts.length - 3]}.${lastTwo}`
+  }
+  return lastTwo
+}
+
 function buildDeterministicLinkSignals(ctx: BuildLinkSignalsContext): RiskSignal[] {
   const signals: RiskSignal[] = []
   const { target, finalTarget, redirectChain, fetchStatus, platformLabelVi } = ctx
@@ -2803,8 +2944,14 @@ function buildDeterministicLinkSignals(ctx: BuildLinkSignalsContext): RiskSignal
       if (firstPlatform === "website" || firstPlatform === "shortener") return false
       return uniqueChainHosts.every((host) => classifyPlatformFromHostname(host) === firstPlatform)
     })()
+  const allSameRegistrableSite =
+    uniqueChainHosts.length > 1 &&
+    (() => {
+      const firstSite = extractRegistrableDomain(uniqueChainHosts[0])
+      return uniqueChainHosts.every((host) => extractRegistrableDomain(host) === firstSite)
+    })()
 
-  if (target?.isShortener || (uniqueChainHosts.length > 1 && !allSameKnownPlatform)) {
+  if (target?.isShortener || (uniqueChainHosts.length > 1 && !allSameKnownPlatform && !allSameRegistrableSite)) {
     const chainDisplay = uniqueChainHosts.join(" → ")
     signals.push({
       id: "link-shortener-redirect",
@@ -3286,7 +3433,7 @@ export async function inspectCampaignLink(
           finalUrl: currentUrl.toString(),
           target: initialTarget,
           finalTarget: currentTarget,
-          fetchStatus: "ssrf_blocked",
+          fetchStatus: nextSyntax.kind,
           extractionMethod: "none",
           httpStatus: response.status,
           contentType: null,

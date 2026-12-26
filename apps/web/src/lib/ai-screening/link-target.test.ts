@@ -139,6 +139,7 @@ describe("lookalike domains and suspicious TLDs", () => {
       ["donate.give.com.vn", "Give.vn"],
       ["mttq-cuutro.com", "Mặt trận Tổ quốc Việt Nam (MTTQ)"],
       ["mattran-vn.org", "Mặt trận Tổ quốc Việt Nam (MTTQ)"],
+      ["mattran-cuutro.org", "Mặt trận Tổ quốc Việt Nam (MTTQ)"],
       ["chuthapdo-tuthien.net", "Hội Chữ thập đỏ Việt Nam"],
       ["vietcombank-support.xyz", "Vietcombank"],
       ["vietcombank247.com", "Vietcombank"],
@@ -147,10 +148,13 @@ describe("lookalike domains and suspicious TLDs", () => {
       ["techcombank-verify.com", "Techcombank"],
       ["techcombankonline.com", "Techcombank"],
       ["bidv-smartbanking.top", "BIDV"],
+      ["secure-bidv.com", "BIDV"],
       ["napas.com.vn.attacker.com", "NAPAS"],
+      ["napas247.com", "NAPAS"],
       ["momo-tuthien.xyz", "MoMo"],
       ["momo.vn.attacker.com", "MoMo"],
       ["momo.vn-verify.com", "MoMo"],
+      ["zalopayvn.com", "ZaloPay"],
     ] as const) {
       const detected = detectLookalikeDomainBrand(host)
       expect(detected, host).toBe(expectedBrand)

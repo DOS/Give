@@ -190,7 +190,7 @@ const BRAND_LOOKALIKE_RULES: readonly BrandLookalikeRule[] = [
     brand: "Mặt trận Tổ quốc Việt Nam (MTTQ)",
     officialRoots: ["mattran.org.vn"],
     hostPattern:
-      /(?:^|[.-])(?:mttq|mat-?tran-?to-?quoc|mattrantoquoc|mattran-?vn)(?:[.-]|$)|(?:^|\.)mattran\.org\.vn[.-]/,
+      /(?:^|[.-])(?:mttq|mat-?tran-?(?:to-?quoc|vn|cuu-?tro|tu-?thien|charity|donate|ung-?ho)|mattrantoquoc)(?:[.-]|$)|(?:^|\.)mattran\.org\.vn[.-]/,
   },
   {
     brand: "Hội Chữ thập đỏ Việt Nam",
@@ -211,7 +211,7 @@ const BRAND_LOOKALIKE_RULES: readonly BrandLookalikeRule[] = [
   {
     brand: "BIDV",
     officialRoots: ["bidv.com.vn"],
-    hostPattern: /(?:^|\.)bidv(?:-[a-z0-9-]+)?\.[a-z]{2,}|(?:^|[.-])bidv-?(?:smartbanking|bank|vn|tuthien|charity)/,
+    hostPattern: /(?:^|[.-])bidv(?:-[a-z0-9-]+)?\.[a-z]{2,}|(?:^|[.-])bidv-?(?:smartbanking|bank|vn|tuthien|charity)/,
   },
   {
     brand: "Agribank",
@@ -267,7 +267,7 @@ const BRAND_LOOKALIKE_RULES: readonly BrandLookalikeRule[] = [
     brand: "NAPAS",
     officialRoots: ["napas.com.vn"],
     hostPattern:
-      /(?:^|[.-])napas-?(?:vn|bank|qr|pay|vietqr|verify)|(?:^|\.)napas\.com\.vn[.-]|(?:^|\.)napas\.(?:xyz|top|click|tk|ml|cf|gq|com|net)$/,
+      /(?:^|[.-])napas-?(?:247|vn|bank|qr|pay|vietqr|verify|tuthien|charity)|(?:^|\.)napas\.com\.vn[.-]|(?:^|\.)napas\.(?:xyz|top|click|tk|ml|cf|gq|com|net)$/,
   },
   {
     brand: "MoMo",
@@ -278,7 +278,7 @@ const BRAND_LOOKALIKE_RULES: readonly BrandLookalikeRule[] = [
   {
     brand: "ZaloPay",
     officialRoots: ["zalopay.vn"],
-    hostPattern: /(?:^|[.-])(?:zalopay|zalo-?pay)(?:[.-]|$)/,
+    hostPattern: /(?:^|[.-])(?:zalopay|zalo-?pay)[a-z0-9-]*(?:[.-]|$)/,
   },
 ]
 

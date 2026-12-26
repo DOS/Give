@@ -781,6 +781,18 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       expect.objectContaining({ accountNumber: "0123456789", bankBin: "970436", bankCode: "VCB" }),
     ])
 
+    // Non-account IDs (MST, CCCD, license numbers) must never be misread as accounts or consume a real bank.
+    for (const nonAccountCase of [
+      "MST: 0109876543\nVietcombank\n0123456789",
+      "MST 0109876543 - STK Vietcombank 0123456789",
+      "STK Vietcombank 0123456789. MST: 0109876543",
+      "STK Vietcombank 0123456789. CCCD: 079123456789",
+    ]) {
+      expect(extractEntitiesFromInspectedText(nonAccountCase).bankAccounts, nonAccountCase).toEqual([
+        expect.objectContaining({ accountNumber: "0123456789", bankBin: "970436", bankCode: "VCB" }),
+      ])
+    }
+
     // Hotlines (1800/1900) and VN landlines (02x) near an STK must never become false bank accounts.
     for (const hotlineCase of [
       "STK Vietcombank 0123456789. Hotline: 1900 5454",
@@ -914,6 +926,46 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
     expect(fbRes.fetchStatus).toBe("login_wall")
     expect(fbRes.signals.some((s) => s.id === "link-shortener-redirect")).toBe(false)
 
+    // Same-site website subdomain redirects (e.g. charity.org.vn -> m.charity.org.vn) must not raise a cross-domain warning.
+    const sameSiteMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(null, { status: 302, headers: { location: "https://m.charity.org.vn/donate" } })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          "<p><span>Hotline</span><span>0912345678</span> STK Vietcombank <span>0123456789</span><span>0912345678</span></p>",
+          {
+            status: 200,
+            headers: { "content-type": "text/html; charset=utf-8" },
+          }
+        )
+      )
+    const sameSiteRes = await inspectCampaignLink("https://charity.org.vn/donate", {
+      dnsLookup: PUBLIC_DNS,
+      fetchImpl: sameSiteMock,
+    })
+    expect(sameSiteRes.fetchStatus).toBe("ok")
+    expect(sameSiteRes.signals.some((s) => s.id === "link-shortener-redirect")).toBe(false)
+    expect(sameSiteRes.entities.phones.map((p) => p.local)).toEqual(["0912345678"])
+    expect(sameSiteRes.entities.bankAccounts).toEqual([
+      expect.objectContaining({ accountNumber: "0123456789", bankBin: "970436", bankCode: "VCB" }),
+    ])
+
+    // Over-long redirect Location (> MAX_LINK_URL_CHARS) must report `invalid_url`, not `ssrf_blocked`.
+    const overlongRedirectMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      new Response(null, {
+        status: 302,
+        headers: { location: `https://charity.org.vn/path?q=${"a".repeat(2100)}` },
+      })
+    )
+    const overlongRes = await inspectCampaignLink("https://charity.org.vn/short", {
+      dnsLookup: PUBLIC_DNS,
+      fetchImpl: overlongRedirectMock,
+    })
+    expect(overlongRes.fetchStatus).toBe("invalid_url")
+    expect(overlongRes.signals.some((s) => s.id === "link-ssrf-blocked")).toBe(false)
+
     // Content after `</body>`, commented `<!-- <body> -->`, `--!>`, unclosed `<svg>`, and text inside `<head>` stay visible.
     for (const evasionHtml of [
       "<body></body><p>STK Vietcombank 0123456789</p>",
@@ -930,6 +982,8 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       "<p>STK Vietcombank 0123&shy;456789</p>",
       "<p>STK Vietcombank 0123&zwnj;456&zwj;789</p>",
       "<p>STK Vietcombank <span>012345</span><b>6789</b></p>",
+      "<p><strong>Số tài khoản</strong><span>0123456789</span> Vietcombank</p>",
+      "<p>STK Vietcombank <span>0123456789</span><span>Nguyen Van A</span></p>",
     ]) {
       const evasionMock = vi
         .fn<typeof fetch>()
