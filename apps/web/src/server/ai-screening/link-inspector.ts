@@ -1729,17 +1729,25 @@ const COMPILED_BANK_MATCHERS: readonly CompiledBankMatcher[] = BANKS.map((bank) 
     ...extra.map((item) => foldVietnameseAscii(item)),
   ])
   const sortedAliases = [...aliasSet].filter((a) => a.length >= 2).sort((a, b) => b.length - a.length)
-  const pattern = sortedAliases.map((alias) => escapeRegexLiteral(alias).replace(/\s+/g, "\\s+")).join("|")
+  const pattern = sortedAliases
+    .map((alias) => {
+      const escaped = escapeRegexLiteral(alias)
+      return alias.endsWith(" mb") ? escaped.replace(/\s+/g, "[\\s:.\\-–—]+") : escaped.replace(/\s+/g, "\\s+")
+    })
+    .join("|")
   return {
     bankBin: bank.bin,
     bankCode: code,
     bankShortName: bank.shortName,
-    regex: new RegExp(`(?<![a-z0-9])(?:${pattern})(?![a-z0-9])`, "gi"),
+    regex: new RegExp(`(?:(?<![a-z0-9])|(?<=\\d{6}))(?:${pattern})(?:(?![a-z0-9])|(?=\\d{6}))`, "gi"),
   }
 })
 
 const STK_KEYWORD_RE =
-  /(?<![a-z0-9])(?:stk|so\s*tai\s*khoan|tai\s*khoan|account\s*(?:no|number)?|chuyen\s*khoan|ck|tk)(?![a-z0-9])/i
+  /(?<![a-z0-9])(?:stk|so\s*tai\s*khoan|tai\s*khoan|account\s*(?:no|number)?|chuyen\s*khoan|ck|tk)(?:(?![a-z0-9])|(?=\d{6}))/i
+
+const ATTACHED_CUE_OR_BANK_TOKEN_RE =
+  /^(?:stk|tk|vcb|icb|ctg|bidv|vba|tcb|mbbank|acb|vpb|tpb|stb|hdb|vib|shb|eib|msb|ocb|seab|lpb|vccb|scb|bab|pvcb|mbv|ncb|abb|vab|nab|pgb|bvb|klb|cbb|gpb|vrb|ivb|hsbc|cimb|uob|kbank|vietcombank|vietinbank|agribank|techcombank|vpbank|tpbank|sacombank|hdbank|eximbank|seabank|lpbank|bvbank)$/i
 
 interface CandidateSpan {
   raw: string
@@ -1779,14 +1787,26 @@ function scanDigitRunsLinear(foldedText: string): CandidateSpan[] {
       continue
     }
 
-    // Must not start inside an alphanumeric identifier (preceded by a-z or 0-9).
+    // Must not start inside an arbitrary alphanumeric identifier (e.g. `abc123456`),
+    // EXCEPT when preceded directly by a known STK cue or bank code (`STK0123456789`, `VCB0123456789`).
     if (i > 0) {
       const prev = foldedText.charCodeAt(i - 1)
-      if (isAsciiDigit(prev) || isAsciiLowerLetter(prev)) {
-        while (i < len && (isAsciiDigit(foldedText.charCodeAt(i)) || isAsciiLowerLetter(foldedText.charCodeAt(i)))) {
-          i += 1
-        }
+      if (isAsciiDigit(prev)) {
+        i += 1
         continue
+      }
+      if (isAsciiLowerLetter(prev)) {
+        let wordStart = i - 1
+        while (wordStart > 0 && isAsciiLowerLetter(foldedText.charCodeAt(wordStart - 1))) {
+          wordStart -= 1
+        }
+        const attachedPrefix = foldedText.slice(wordStart, i)
+        if (!ATTACHED_CUE_OR_BANK_TOKEN_RE.test(attachedPrefix)) {
+          while (i < len && (isAsciiDigit(foldedText.charCodeAt(i)) || isAsciiLowerLetter(foldedText.charCodeAt(i)))) {
+            i += 1
+          }
+          continue
+        }
       }
     }
 
@@ -1812,14 +1832,22 @@ function scanDigitRunsLinear(foldedText: string): CandidateSpan[] {
     i = end
 
     // Reject runs attached directly to trailing letters (e.g. `123456abc`),
-    // while allowing standalone Vietnamese currency suffix `d` (`đ`) or `k`.
+    // while allowing standalone Vietnamese currency suffix `d` (`đ`), `k`, or
+    // directly attached bank codes (`0123456789VCB`).
     if (end < len && isAsciiLowerLetter(foldedText.charCodeAt(end))) {
       const nextChar = foldedText.charCodeAt(end)
       const isCurrencySingleChar =
         (nextChar === 0x64 /* 'd' */ || nextChar === 0x6b) /* 'k' */ &&
         (end + 1 >= len || !isAsciiLowerLetter(foldedText.charCodeAt(end + 1)))
       if (!isCurrencySingleChar) {
-        continue
+        let wordEnd = end
+        while (wordEnd < len && isAsciiLowerLetter(foldedText.charCodeAt(wordEnd))) {
+          wordEnd += 1
+        }
+        const attachedSuffix = foldedText.slice(end, wordEnd)
+        if (!ATTACHED_CUE_OR_BANK_TOKEN_RE.test(attachedSuffix)) {
+          continue
+        }
       }
     }
 
@@ -2162,14 +2190,27 @@ function findNearestBankMatchForSpan(
 
     const directPreceding = precedes && DIRECT_PRECEDING_STK_BRIDGE_RE.test(between)
 
+    // Detect when a trailing same-clause bank is actually the header for a
+    // subsequent account on the same line (e.g. `Vietcombank - Nguyen Van A -
+    // 0123456789 - Techcombank - Tran Thi B - 19031234567890`).
+    let trailingBelongsToNextAccount = false
+    if (!precedes && sameClause) {
+      const nextBreak = foldedText.slice(occ.end, Math.min(foldedText.length, occ.end + 64))
+      const clauseCut = nextBreak.search(/[\n,;]/)
+      const sameClauseAfter = clauseCut === -1 ? nextBreak : nextBreak.slice(0, clauseCut)
+      if (/\d{6,}/.test(sameClauseAfter)) {
+        trailingBelongsToNextAccount = true
+      }
+    }
+
     // Tier priority:
     // 0: Direct preceding bank (only separators/STK cue between bank and account)
-    // 1: Same-clause bank on the same line (no `,`/`;` separator)
+    // 1: Same-clause bank on the same line (excluding trailing banks followed by another account)
     // 2: Unconsumed preceding bank (e.g. `Vietcombank\nCTK: Nguyen Van A\nSTK: 0123456789`)
-    // 3: Trailing bank on a different line (only when no preceding or same-clause bank exists)
+    // 3: Trailing bank on a different line or trailing bank followed by another account
     let tier: number
     if (directPreceding) tier = 0
-    else if (sameClause) tier = 1
+    else if (sameClause && !trailingBelongsToNextAccount) tier = 1
     else if (precedes) tier = 2
     else tier = 3
 
@@ -2213,7 +2254,13 @@ function looksLikeVndOrQuantity(
   hasImmediateAccountCue: boolean
 ): boolean {
   const trimmed = rawMatch.trim()
-  if (STRICT_CURRENCY_SUFFIX_RE.test(trailingText)) return true
+  if (STRICT_CURRENCY_SUFFIX_RE.test(trailingText)) {
+    // Allow explicit account declarations like `STK Vietcombank 0123456789 VND`
+    // (leading zero or ungrouped 9+ digits immediately preceded by an account cue).
+    if (!trimmed.startsWith("0") && !(hasImmediateAccountCue && /^\d{9,}$/.test(trimmed))) {
+      return true
+    }
+  }
   if (THOUSAND_GROUPED_AMOUNT_RE.test(trimmed)) {
     if (!hasImmediateAccountCue || AMBIGUOUS_QUANTITY_SUFFIX_RE.test(trailingText)) {
       return true

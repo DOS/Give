@@ -653,6 +653,8 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       "Vietcombank\nNguyen Van A\n0123456789\nTechcombank\nTran Thi B\n19031234567890",
       "Vietcombank\nCTK: Nguyen Van A\nSTK: 0123456789\n\nTechcombank\nCTK: Tran Thi B\nSTK: 19031234567890",
       "Vietcombank - Nguyen Van A - 0123456789, Techcombank - Tran Thi B - 19031234567890",
+      "Vietcombank - Nguyen Van A - 0123456789 - Techcombank - Tran Thi B - 19031234567890",
+      "Vietcombank Nguyen Van A 0123456789 Techcombank Tran Thi B 19031234567890",
     ]) {
       const leadingBanks = extractEntitiesFromInspectedText(leadingList)
       expect(leadingBanks.bankAccounts, leadingList).toEqual([
@@ -698,12 +700,23 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       "STK Vietcombank 0123456789 50 triệu",
       "STK Vietcombank 0123456789 100k",
       "STK Vietcombank 0123456789, hỗ trợ 24/7 0912345678",
+      "STK Vietcombank 0123456789 VND",
+      "VCB0123456789",
+      "0123456789VCB",
     ]) {
       const parsed = extractEntitiesFromInspectedText(sample)
       expect(parsed.bankAccounts, sample).toEqual([
         expect.objectContaining({ accountNumber: "0123456789", bankBin: "970436", bankCode: "VCB" }),
       ])
     }
+
+    // Directly attached STK cue (`STK0123456789`) and colon-separated `Ngân hàng: MB` must extract cleanly.
+    expect(extractEntitiesFromInspectedText("STK0123456789").bankAccounts).toEqual([
+      expect.objectContaining({ accountNumber: "0123456789" }),
+    ])
+    expect(extractEntitiesFromInspectedText("Ngân hàng: MB\nSTK: 9876543210").bankAccounts).toEqual([
+      expect.objectContaining({ accountNumber: "9876543210", bankBin: "970422", bankCode: "MB" }),
+    ])
 
     // Grouped 9+ digit account followed by bare "MB" must not be dropped as megabytes.
     expect(extractEntitiesFromInspectedText("STK 0123 456 789 MB").bankAccounts).toEqual([
