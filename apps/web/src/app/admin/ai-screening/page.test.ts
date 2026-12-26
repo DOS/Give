@@ -900,4 +900,145 @@ describe("AdminAiScreeningPage (/admin/ai-screening, DOS/Give#556)", () => {
       expect(rendered).not.toMatch(RAW_PALETTE_CLASS)
     }
   })
+
+  it("renders Give v101 Link Inspector, completeness progress bar + missing facts, and AI Auditor 2.0 insights cleanly with wrap badges, non-clickable masked URL, and zero nested cards (Give v102C)", async () => {
+    const v101Report: ScreeningReport = {
+      ...SAMPLE_REPORT,
+      linkInspection: {
+        urlMasked: "bit.ly/ung-ho-be-an",
+        platform: "facebook",
+        platformLabelVi: "Facebook",
+        domain: "bit.ly",
+        finalDomain: "give-tuthien.xyz",
+        isHttps: false,
+        isShortener: true,
+        fetchStatus: "login_wall",
+        fetchNoteVi: "Facebook yêu cầu đăng nhập nên hệ thống chưa thể đọc nội dung chi tiết bài đăng.",
+        pageTitle: "Kêu gọi hỗ trợ bé An",
+        extractedPhoneCount: 1,
+        extractedBankAccountCount: 2,
+        dosafeVerifiedExact: true,
+      },
+      completeness: {
+        score: 48,
+        providedCount: 3,
+        missingFactsVi: ["Chưa có sao kê tài khoản công khai", "Chưa có thời hạn kết thúc tiếp nhận"],
+      },
+      ai: {
+        ...SAMPLE_REPORT.ai,
+        accuracyAssessmentVi: "Thông tin còn thiếu xác nhận từ bệnh viện và cơ sở pháp lý.",
+        scamIndicatorsVi: [
+          "Thúc giục chuyển tiền gấp trong 2 giờ",
+          "Sử dụng liên kết rút gọn chuyển hướng sang tên miền lạ",
+        ],
+      },
+    }
+
+    const screenV101 = vi.fn(async (): Promise<AdminScreeningActionResult> => ({
+      ok: true,
+      report: v101Report,
+      targetLabel: "Học bổng vùng cao",
+      remaining: 59,
+      limit: 60,
+    }))
+
+    const container = document.createElement("div")
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    try {
+      await act(async () => {
+        root.render(
+          createElement(AiScreeningWorkbench, {
+            canModerate: true,
+            canFinance: false,
+            initialTab: "queue",
+            initialTarget: {
+              kind: "campaign",
+              id: CAMP_PENDING_ID,
+              label: "Học bổng vùng cao",
+              slug: "hoc-bong-vung-cao",
+            },
+            pendingCampaigns: [],
+            pendingAccounts: [],
+            openReports: [],
+            queueLoadWarnings: [],
+            screenCampaignAction: screenV101,
+            screenAccountAction: screenAccountMock,
+            runAdHocAction: runAdHocMock,
+          })
+        )
+      })
+
+      const trigger = container.querySelector("button.btn-primary") as HTMLButtonElement | null
+      await act(async () => {
+        trigger!.click()
+      })
+
+      // 1. Completeness section: accessible progressbar + % + missing facts
+      const completenessSection = container.querySelector('[data-screening-section="completeness"]')!
+      expect(completenessSection).not.toBeNull()
+      expect(completenessSection.querySelector("[data-completeness-score]")?.textContent).toBe("48%")
+      const progressBar = completenessSection.querySelector('[role="progressbar"]')!
+      expect(progressBar).not.toBeNull()
+      expect(progressBar.getAttribute("aria-valuenow")).toBe("48")
+      expect(progressBar.getAttribute("aria-label")).toContain("48%")
+      const missingFacts = completenessSection.querySelector("[data-completeness-missing-facts]")!
+      expect(missingFacts.textContent).toContain("Chưa có sao kê tài khoản công khai")
+      expect(missingFacts.textContent).toContain("Chưa có thời hạn kết thúc tiếp nhận")
+
+      // 2. Link Inspector section: platform, fetchStatus, HTTPS, shortener, redirect chain, login-wall note, non-clickable URL
+      const linkSection = container.querySelector('[data-screening-section="link-inspection"]')!
+      expect(linkSection).not.toBeNull()
+      expect(linkSection.querySelector('[data-link-platform="facebook"]')?.textContent).toBe("Facebook")
+      expect(linkSection.querySelector('[data-link-fetch-status="login_wall"]')?.textContent).toContain("login wall")
+      expect(linkSection.querySelector('[data-link-https="false"]')?.textContent).toBe("Không dùng HTTPS")
+      expect(linkSection.querySelector("[data-link-shortener]")?.textContent).toBe("Liên kết rút gọn")
+      expect(linkSection.querySelector("[data-link-redirect]")?.textContent).toBe("Chuyển hướng tên miền")
+      expect(linkSection.querySelector("[data-link-dosafe-exact]")?.textContent).toBe("DOSafe đã đối chiếu URL")
+      expect(linkSection.querySelector("[data-link-url-masked]")?.textContent).toBe("bit.ly/ung-ho-be-an")
+      expect(linkSection.querySelector("[data-link-redirect-chain]")?.textContent).toContain(
+        "bit.ly → give-tuthien.xyz"
+      )
+      expect(linkSection.querySelector("[data-link-extracted-counts]")?.textContent).toContain("1 SĐT · 2 STK")
+      expect(linkSection.querySelector("[data-link-fetch-note]")?.textContent).toContain("Facebook yêu cầu đăng nhập")
+      // Untrusted external links MUST NEVER be rendered as clickable anchors
+      expect(linkSection.querySelectorAll("a")).toHaveLength(0)
+
+      // 3. AI Auditor 2.0 section: accuracyAssessmentVi + scamIndicatorsVi + summary count badge
+      const aiSection = container.querySelector('details[data-screening-section="ai-audit"]')!
+      expect(aiSection).not.toBeNull()
+      expect(aiSection.querySelector("[data-ai-scam-indicators-count]")?.textContent).toBe("2 dấu hiệu nghi vấn")
+      expect(aiSection.querySelector("[data-ai-accuracy-assessment]")?.textContent).toContain(
+        "Thông tin còn thiếu xác nhận từ bệnh viện và cơ sở pháp lý."
+      )
+      const scamList = aiSection.querySelector("[data-ai-scam-indicators]")!
+      expect(scamList.textContent).toContain("Thúc giục chuyển tiền gấp trong 2 giờ")
+      expect(scamList.textContent).toContain("Sử dụng liên kết rút gọn chuyển hướng sang tên miền lạ")
+
+      // 4. All new badges wrap inside min-w-0 containers and zero nested .card .card
+      for (const selector of [
+        "[data-completeness-tier]",
+        '[data-link-platform="facebook"]',
+        '[data-link-fetch-status="login_wall"]',
+        '[data-link-https="false"]',
+        "[data-link-shortener]",
+        "[data-link-redirect]",
+        "[data-link-dosafe-exact]",
+        "[data-ai-scam-indicators-count]",
+      ]) {
+        const badge = container.querySelector(selector)!
+        expect(badge, selector).not.toBeNull()
+        expect(badge.className.split(/\s+/)).toEqual(
+          expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+        )
+        expect(badge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+      }
+      expect(container.querySelectorAll(".card .card")).toHaveLength(0)
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
 })

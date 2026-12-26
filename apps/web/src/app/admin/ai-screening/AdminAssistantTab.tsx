@@ -11,6 +11,7 @@ import {
   SCREENING_PILLARS,
   type RiskLevel,
   type RiskSignal,
+  type ScreeningLinkFetchStatus,
   type ScreeningReport,
   type SignalSeverity,
 } from "@/lib/ai-screening/types"
@@ -52,17 +53,33 @@ const SEVERITY_PRIORITY: Readonly<Record<SignalSeverity, number>> = {
   pass: 3,
 }
 
+const LINK_FETCH_STATUS_CONTEXT_VI: Readonly<Record<ScreeningLinkFetchStatus, string>> = {
+  fetched: "đã đọc nội dung công khai",
+  oembed: "đã đọc siêu dữ liệu công khai (oEmbed)",
+  login_wall: "bị chặn đăng nhập (login wall)",
+  blocked: "bị chặn an toàn (SSRF)",
+  timeout: "quá thời gian truy xuất",
+  error: "không truy xuất được",
+  skipped: "bỏ qua truy xuất ngoài",
+}
+
 const MAX_TITLE_CHARS = 160
 const MAX_SIGNAL_TITLE_CHARS = 120
 const MAX_TOP_SIGNALS = 5
+const MAX_MISSING_FACTS = 4
+const MAX_SCAM_INDICATORS = 4
+const MAX_ACCURACY_ASSESSMENT_CHARS = 220
 
 /**
- * Removes raw PII (emails, UUIDs, CCCD/CMND, bank account numbers, and phone
- * numbers) from free text before inserting it into an AI assistant context
- * prompt, in compliance with Decree 13/2023 and Give reporter anonymity rules.
+ * Removes raw PII (emails, UUIDs, CCCD/CMND, bank account numbers, phone
+ * numbers, and URL query/hash tokens) from free text before inserting it into
+ * an AI assistant context prompt, in compliance with Decree 13/2023 and Give
+ * reporter anonymity rules.
  */
 export function scrubPiiFromContextText(raw: string, maxChars?: number): string {
   let cleaned = raw
+    // Strip URL query strings and fragments to prevent leaking tokens/secrets
+    .replace(/(https?:\/\/[^\s?#]+)[?#][^\s]*/gi, "$1")
     // Emails
     .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "[đã ẩn email]")
     // UUIDs (e.g., user/reporter/organizer IDs)
@@ -163,6 +180,58 @@ export function buildAdminCampaignContextPrompt(input: AdminCampaignContextPromp
     if (topSignals.length > 0) {
       lines.push(`Các tín hiệu nổi bật cần kiểm chứng: ${topSignals.join("; ")}.`)
     }
+
+    if (report.completeness) {
+      const clampedCompleteness = Number.isFinite(report.completeness.score)
+        ? Math.max(0, Math.min(100, Math.round(report.completeness.score)))
+        : 0
+      const safeMissing = report.completeness.missingFactsVi
+        .slice(0, MAX_MISSING_FACTS)
+        .map((fact) => scrubPiiFromContextText(fact, 80))
+        .filter((fact) => fact.length > 0)
+      const missingClause = safeMissing.length > 0 ? `; còn thiếu: ${safeMissing.join("; ")}` : ""
+      lines.push(
+        `Độ đầy đủ dữ liệu đối chiếu: ${clampedCompleteness}% (${report.completeness.providedCount} nhóm thông tin${missingClause}).`
+      )
+    }
+
+    if (report.linkInspection) {
+      const link = report.linkInspection
+      const safePlatform = scrubPiiFromContextText(link.platformLabelVi, 40) || "Liên kết"
+      const safeDomain = scrubPiiFromContextText(link.domain, 80)
+      const safeFinalDomain =
+        link.finalDomain && link.finalDomain !== link.domain ? scrubPiiFromContextText(link.finalDomain, 80) : ""
+      const statusLabel = LINK_FETCH_STATUS_CONTEXT_VI[link.fetchStatus]
+      const flags: string[] = [link.isHttps ? "HTTPS" : "không dùng HTTPS"]
+      if (link.isShortener) flags.push("liên kết rút gọn")
+      if (safeFinalDomain) flags.push(`chuyển hướng sang ${safeFinalDomain}`)
+      if (link.dosafeVerifiedExact) flags.push("DOSafe đã đối chiếu URL")
+      if (link.extractedPhoneCount > 0 || link.extractedBankAccountCount > 0) {
+        flags.push(`trích xuất ${link.extractedPhoneCount} SĐT và ${link.extractedBankAccountCount} STK`)
+      }
+      const domainClause = safeDomain ? `, tên miền ${safeDomain}` : ""
+      lines.push(`Kiểm tra liên kết (${safePlatform}${domainClause}): ${statusLabel} (${flags.join("; ")}).`)
+    }
+
+    if (report.ai.accuracyAssessmentVi) {
+      const safeAccuracy = scrubPiiFromContextText(
+        report.ai.accuracyAssessmentVi,
+        MAX_ACCURACY_ASSESSMENT_CHARS
+      ).replace(/\.+$/, "")
+      if (safeAccuracy) {
+        lines.push(`Đánh giá độ chính xác AI: ${safeAccuracy}.`)
+      }
+    }
+
+    if (report.ai.scamIndicatorsVi && report.ai.scamIndicatorsVi.length > 0) {
+      const safeIndicators = report.ai.scamIndicatorsVi
+        .slice(0, MAX_SCAM_INDICATORS)
+        .map((indicator) => scrubPiiFromContextText(indicator, MAX_SIGNAL_TITLE_CHARS).replace(/\.+$/, ""))
+        .filter((indicator) => indicator.length > 0)
+      if (safeIndicators.length > 0) {
+        lines.push(`Dấu hiệu nghi vấn AI phát hiện: ${safeIndicators.join("; ")}.`)
+      }
+    }
   }
 
   if (input.openReportCount && input.openReportCount > 0) {
@@ -187,6 +256,8 @@ export interface AdminAssistantCampaignContext {
   riskScore?: number
   riskLevel?: RiskLevel
   dosafeStatus?: ScreeningReport["dosafe"]["status"]
+  completenessScore?: number
+  scamIndicatorCount?: number
   openReportCount?: number
   initialContextPrompt: string
 }
@@ -252,6 +323,17 @@ export function AdminAssistantTab({ linkedCampaign, onClearCampaignContext, fetc
                 {linkedCampaign.riskScore !== undefined && linkedCampaign.riskLevel && (
                   <Badge tone={RISK_TONE[linkedCampaign.riskLevel]} wrap className="tabular-nums">
                     {linkedCampaign.riskScore}/100 · {RISK_LEVEL_LABELS_VI[linkedCampaign.riskLevel]}
+                  </Badge>
+                )}
+                {linkedCampaign.completenessScore !== undefined &&
+                  Number.isFinite(linkedCampaign.completenessScore) && (
+                    <Badge tone="neutral" wrap className="tabular-nums" data-linked-completeness>
+                      Độ đầy đủ {Math.max(0, Math.min(100, Math.round(linkedCampaign.completenessScore)))}%
+                    </Badge>
+                  )}
+                {linkedCampaign.scamIndicatorCount !== undefined && linkedCampaign.scamIndicatorCount > 0 && (
+                  <Badge tone="danger" wrap className="tabular-nums" data-linked-scam-indicators>
+                    {linkedCampaign.scamIndicatorCount} dấu hiệu AI
                   </Badge>
                 )}
                 {linkedCampaign.openReportCount !== undefined && linkedCampaign.openReportCount > 0 && (
