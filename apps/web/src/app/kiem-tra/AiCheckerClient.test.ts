@@ -869,7 +869,8 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     const copiedZalo = writeTextMock.mock.calls[0]?.[0] ?? ""
     expect(copiedZalo).toContain("09****678")
     expect(copiedZalo).toContain("****0123")
-    expect(copiedZalo).toContain("https://give.vn/kiem-tra-ai")
+    expect(copiedZalo).toContain("https://give.vn/kiem-tra")
+    expect(copiedZalo).not.toContain("https://give.vn/kiem-tra-ai")
     expect(copiedZalo).not.toContain("0912345678")
     expect(copiedZalo).not.toContain("19034567890123")
     expect(modal.querySelector("[data-card-copy-status]")?.textContent).toContain("Đã sao chép bài đăng Zalo")
@@ -1371,15 +1372,15 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     expect(textarea.value).toBe("https://give.vn/chien-dich/hoc-bong-2026")
     expect(actionMock).not.toHaveBeenCalled()
 
-    // 1-tap copy prefill link copies /kiem-tra-ai?q=... and announces via polite status
+    // 1-tap copy share link copies clean https://give.vn/kiem-tra?url=... and announces via polite status
     const copyBtn = container.querySelector<HTMLButtonElement>("[data-copy-prefill-link]")!
     expect(copyBtn).not.toBeNull()
     await act(async () => {
       copyBtn.click()
     })
     expect(writeTextMock).toHaveBeenCalledTimes(1)
-    expect(writeTextMock.mock.calls[0]?.[0]).toContain(
-      "/kiem-tra-ai?q=https%3A%2F%2Fgive.vn%2Fchien-dich%2Fhoc-bong-2026"
+    expect(writeTextMock.mock.calls[0]?.[0]).toBe(
+      "https://give.vn/kiem-tra?url=https%3A%2F%2Fgive.vn%2Fchien-dich%2Fhoc-bong-2026"
     )
     expect(container.querySelector("[data-copy-prefill-status]")?.textContent).toContain("Đã sao chép đường dẫn")
 
@@ -1994,6 +1995,183 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
       expect(document.activeElement).toBe(storyTextarea)
     } finally {
       globalThis.requestAnimationFrame = originalRaf
+    }
+  })
+
+  it("shows live Facebook pill immediately from ?url= deep-link initialQuery without auto-submitting, copies clean /kiem-tra?url=... link, and classifies verified vs unverified Give.vn campaigns accurately in Block 3 (Give v102A, DOS/Give#1382)", async () => {
+    const writeTextMock = vi.fn<(text: string) => Promise<void>>(async () => {})
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    })
+
+    const actionMock = vi
+      .fn<PublicAiCheckAction>()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: "completed",
+        campaign: {
+          slug: "hoc-bong-2026",
+          title: "Học bổng vùng cao 2026",
+          type: "give",
+          status: "live",
+          organizerName: "Quỹ Học Bổng Vùng Cao",
+          organizerVerified: true,
+        },
+        report: makeVerifiedTransparentReport(),
+        submittedAt: 9301,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: "completed",
+        campaign: {
+          slug: "chien-dich-chua-xac-minh",
+          title: "Chiến dịch chưa xác minh",
+          type: "give",
+          status: "live",
+          organizerName: "Nguyễn Văn An",
+          organizerVerified: false,
+        },
+        report: makeInsufficientDataReport(),
+        submittedAt: 9302,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: "completed",
+        campaign: {
+          slug: "chien-dich-nhap",
+          title: "Chiến dịch bản nháp",
+          type: "give",
+          status: "draft",
+          organizerName: "Quỹ Học Bổng Vùng Cao",
+          organizerVerified: true,
+        },
+        report: makeVerifiedTransparentReport(),
+        submittedAt: 9303,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: "completed",
+        campaign: {
+          slug: "du-an-back-dung-thanh-toan",
+          title: "Dự án Back đã đạt mục tiêu (chưa xác nhận trạng thái thanh toán)",
+          type: "back",
+          status: "succeeded",
+          organizerName: "Quỹ Học Bổng Vùng Cao",
+          organizerVerified: true,
+        },
+        report: makeVerifiedTransparentReport(),
+        submittedAt: 9304,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: "completed",
+        campaign: {
+          slug: "du-an-back-hop-le",
+          title: "Dự án Back đã đạt mục tiêu (đã xác nhận không bị dừng thanh toán)",
+          type: "back",
+          status: "succeeded",
+          organizerName: "Quỹ Học Bổng Vùng Cao",
+          organizerVerified: true,
+          paymentsStopped: false,
+        },
+        report: makeVerifiedTransparentReport(),
+        submittedAt: 9305,
+      })
+
+    // 1. Deep-link prefill with Facebook URL shows live Facebook pill immediately and NEVER auto-submits
+    act(() => {
+      root.render(
+        createElement(AiCheckerClient, {
+          action: actionMock,
+          initialQuery: "https://www.facebook.com/share/p/test",
+        })
+      )
+    })
+
+    const smartTextarea = container.querySelector<HTMLTextAreaElement>("[data-smart-input]")!
+    expect(smartTextarea.value).toBe("https://www.facebook.com/share/p/test")
+    expect(container.querySelector('[data-smart-platform-pill="facebook"]')?.textContent).toBe("Facebook")
+    expect(actionMock).not.toHaveBeenCalled()
+
+    const copyBtn = container.querySelector<HTMLButtonElement>("[data-copy-prefill-link]")!
+    expect(copyBtn).not.toBeNull()
+    await act(async () => {
+      copyBtn.click()
+    })
+    expect(writeTextMock).toHaveBeenCalledWith(
+      "https://give.vn/kiem-tra?url=https%3A%2F%2Fwww.facebook.com%2Fshare%2Fp%2Ftest"
+    )
+
+    // 2. Submit a real verified Give.vn campaign (mode="campaign", no external linkInspection) -> Block 3 Link row is verified ("low")
+    setControlValue(smartTextarea, "https://give.vn/chien-dich/hoc-bong-2026")
+    const submitBtn = container.querySelector<HTMLButtonElement>("[data-submit-check]")!
+    await act(async () => {
+      submitBtn.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
+      )
+    })
+    const verifiedLinkRow = container.querySelector('[data-item-risk-row="link"]')!
+    expect(verifiedLinkRow).not.toBeNull()
+    expect(verifiedLinkRow.getAttribute("data-item-risk-level")).toBe("low")
+    expect(verifiedLinkRow.querySelector('[data-item-risk-badge="low"]')?.textContent).toBe("Đã xác minh trên Give.vn")
+
+    // 3. Submit an unverified Give.vn campaign -> Block 3 Link row stays honest "unverified" (never false green)
+    setControlValue(smartTextarea, "https://give.vn/chien-dich/chien-dich-chua-xac-minh")
+    await act(async () => {
+      submitBtn.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
+      )
+    })
+    const unverifiedLinkRow = container.querySelector('[data-item-risk-row="link"]')!
+    expect(unverifiedLinkRow.getAttribute("data-item-risk-level")).toBe("unverified")
+
+    // 4. Draft/non-public Give.vn campaign status MUST NOT earn verified green badge even when organizerVerified is true
+    setControlValue(smartTextarea, "https://give.vn/chien-dich/chien-dich-nhap")
+    await act(async () => {
+      submitBtn.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
+      )
+    })
+    const draftLinkRow = container.querySelector('[data-item-risk-row="link"]')!
+    expect(draftLinkRow.getAttribute("data-item-risk-level")).toBe("unverified")
+
+    // 4b. Succeeded back campaign fails closed unless paymentsStopped === false is explicitly confirmed
+    setControlValue(smartTextarea, "https://give.vn/chien-dich/du-an-back-dung-thanh-toan")
+    await act(async () => {
+      submitBtn.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
+      )
+    })
+    expect(container.querySelector('[data-item-risk-row="link"]')?.getAttribute("data-item-risk-level")).toBe(
+      "unverified"
+    )
+
+    setControlValue(smartTextarea, "https://give.vn/chien-dich/du-an-back-hop-le")
+    await act(async () => {
+      submitBtn.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
+      )
+    })
+    expect(container.querySelector('[data-item-risk-row="link"]')?.getAttribute("data-item-risk-level")).toBe("low")
+
+    // 5. Unsafe initialQuery (javascript:, private IP, phone-in-URL, or scheme-less internal/phone URL) is ignored on mount
+    for (const badInit of [
+      "javascript:alert(1)",
+      "http://127.0.0.1/admin",
+      "https://zalo.me/0903814275",
+      "zalo.me/0903814275",
+      "metadata.google.internal/computeMetadata/v1/",
+    ]) {
+      act(() => {
+        root.unmount()
+      })
+      root = createRoot(container)
+      act(() => {
+        root.render(createElement(AiCheckerClient, { action: actionMock, initialQuery: badInit }))
+      })
+      expect(container.querySelector<HTMLTextAreaElement>("[data-smart-input]")?.value, badInit).toBe("")
+      expect(container.querySelector("[data-smart-platform-pill]"), badInit).toBeNull()
     }
   })
 })

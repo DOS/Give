@@ -40,10 +40,29 @@ describe("TransparencySummaryBox (DOS/Give#314)", () => {
     expect(html).toContain("14")
     expect(html).toContain("ảnh hóa đơn / biên nhận")
     expect(html).toContain("0 chưa giải trình")
+    expect(html).toContain('href="/kiem-tra?url=https%3A%2F%2Fgive.vn%2Fchien-dich%2Fxay-truong-ban-may"')
+    expect(html).toContain("Kiểm tra độ tin cậy (AI) →")
     expect(html).toContain('href="/chien-dich/xay-truong-ban-may/bao-cao"')
     expect(html).toContain("Xem / In báo cáo Nghị định 93 (PDF) →")
     expect(html).toContain('href="/chien-dich/xay-truong-ban-may/sao-ke"')
     expect(html).not.toContain("#bao-cao-tong-ket")
+  })
+
+  it("falls back to /kiem-tra when slug is empty or dot-segment and safely encodes special slug characters (DOS/Give#1383)", () => {
+    for (const invalidSlug of ["   ", ".", ".."]) {
+      const fallbackHtml = renderToStaticMarkup(
+        createElement(TransparencySummaryBox, { slug: invalidSlug, summary: summaryFixture() })
+      )
+      expect(fallbackHtml).toContain('href="/kiem-tra"')
+      expect(fallbackHtml).toContain("Kiểm tra độ tin cậy (AI) →")
+    }
+
+    const specialSlugHtml = renderToStaticMarkup(
+      createElement(TransparencySummaryBox, { slug: "chien-dich/a?b=1", summary: summaryFixture() })
+    )
+    expect(specialSlugHtml).toContain(
+      'href="/kiem-tra?url=https%3A%2F%2Fgive.vn%2Fchien-dich%2Fchien-dich%252Fa%253Fb%253D1"'
+    )
   })
 
   it("renders empty freshness copy, dash for zero disbursable %, unexplained breakdown, and impact report jump link when present", () => {
@@ -82,7 +101,7 @@ describe("TransparencySummaryBox (DOS/Give#314)", () => {
     expect(html).not.toContain("#bao-cao-tong-ket")
   })
 
-  it("gives report, statement, and impact report links >= 44px mobile touch targets (DOS/Give#676)", () => {
+  it("gives trust-check, report, statement, and impact report links >= 44px mobile touch targets (DOS/Give#676, #1383)", () => {
     const html = renderToStaticMarkup(
       createElement(TransparencySummaryBox, {
         slug: "xay-truong-ban-may",
@@ -90,7 +109,7 @@ describe("TransparencySummaryBox (DOS/Give#314)", () => {
       })
     )
     const linkMatches = [...html.matchAll(/<a [^>]*class="([^"]*)"[^>]*>/g)]
-    expect(linkMatches).toHaveLength(3)
+    expect(linkMatches).toHaveLength(4)
     for (const match of linkMatches) {
       expect(match[1].split(/\s+/)).toContain("min-h-11")
     }

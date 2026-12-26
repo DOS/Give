@@ -22,7 +22,7 @@ export const ORGANIZER_CANONICAL_LINKS = [
   { href: "/tro-ly", label: "Mở toàn trang Trợ lý AI" },
   { href: "/nghi-dinh-93", label: "Nghị định 93" },
   { href: "/du-toan", label: "Lập dự toán" },
-  { href: "/kiem-tra-ai", label: "Kiểm tra AI" },
+  { href: "/kiem-tra", label: "Kiểm tra AI" },
 ] as const
 
 export const OWNER_QUICK_PROMPTS: readonly QuickPrompt[] = [

@@ -459,7 +459,7 @@ export default function PrivacyPage() {
               </li>
               <li>
                 <strong className="font-semibold">
-                  Các tính năng hỗ trợ AI tùy chọn (/kiem-tra-ai, /tro-ly, đọc hóa đơn &amp; gợi ý biên tập):
+                  Các tính năng hỗ trợ AI tùy chọn (/kiem-tra, /tro-ly, đọc hóa đơn &amp; gợi ý biên tập):
                 </strong>{" "}
                 Hoàn toàn tắt mặc định và chỉ chạy khi bạn chủ động bấm. Dữ liệu chỉ được xử lý tức thời trong bộ nhớ
                 tạm thời của máy chủ, không lưu ảnh gốc hay bản nháp vào cơ sở dữ liệu/bộ nhớ tệp, không ghi nhật ký dữ
@@ -487,7 +487,7 @@ export default function PrivacyPage() {
                 </li>
                 <li>
                   <strong className="font-semibold">
-                    Kiểm tra nội dung AI (/kiem-tra-ai) &amp; Trợ lý Give (/tro-ly) — xử lý tức thời không lưu trữ:
+                    Kiểm tra nội dung AI (/kiem-tra) &amp; Trợ lý Give (/tro-ly) — xử lý tức thời không lưu trữ:
                   </strong>{" "}
                   Chỉ xử lý trong bộ nhớ tạm thời của máy chủ khi bạn chủ động gửi văn bản/hình ảnh đối chiếu dấu hiệu
                   rủi ro hoặc đặt câu hỏi cho trợ lý (có kèm hướng dẫn quy chuẩn sẵn khi ngoại tuyến). Hệ thống không

@@ -88,9 +88,9 @@ const PRIMARY_PUBLIC_SURFACES = [
   "components/campaign/CampaignUpdateAssistant.tsx",
   "components/campaign/ClosingImpactAssistant.tsx",
   "components/disbursements/DisbursementEvidenceAiMasker.tsx",
-  "app/kiem-tra-ai/AiCheckerClient.tsx",
-  "app/kiem-tra-ai/page.tsx",
-  "app/kiem-tra-ai/checker-shared.ts",
+  "app/kiem-tra/AiCheckerClient.tsx",
+  "app/kiem-tra/page.tsx",
+  "app/kiem-tra/checker-shared.ts",
   "app/quan-ly/chien-dich/[id]/AiPrecheckCard.tsx",
   "app/quan-ly/chien-dich/[id]/OrganizerAssistantCard.tsx",
 ] as const

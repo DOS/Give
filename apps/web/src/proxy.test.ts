@@ -303,8 +303,8 @@ describe("proxy session refresh", () => {
       "/nghi-dinh-93/opengraph-image/",
       "/gioi-thieu/opengraph-image",
       "/gioi-thieu/opengraph-image/",
-      "/kiem-tra-ai/opengraph-image",
-      "/kiem-tra-ai/opengraph-image/",
+      "/kiem-tra/opengraph-image",
+      "/kiem-tra/opengraph-image/",
       "/du-toan/opengraph-image",
       "/du-toan/opengraph-image/",
       "/de-xuat-csr/opengraph-image",
@@ -360,7 +360,7 @@ describe("proxy session refresh", () => {
       "/kiem-tra-sao-ke",
       "/nghi-dinh-93",
       "/gioi-thieu",
-      "/kiem-tra-ai",
+      "/kiem-tra",
       "/du-toan",
       "/de-xuat-csr",
       "/tro-ly",
@@ -384,9 +384,9 @@ describe("proxy session refresh", () => {
       "/gioi-thieu/opengraph-image/extra",
       "/gioi-thieu/opengraph-image-other",
       "/Gioi-Thieu/opengraph-image",
-      "/kiem-tra-ai/opengraph-image/extra",
-      "/kiem-tra-ai/opengraph-image-other",
-      "/Kiem-Tra-Ai/opengraph-image",
+      "/kiem-tra/opengraph-image/extra",
+      "/kiem-tra/opengraph-image-other",
+      "/Kiem-Tra/opengraph-image",
       "/du-toan/opengraph-image/extra",
       "/du-toan/opengraph-image-other",
       "/Du-Toan/opengraph-image",
@@ -627,17 +627,21 @@ describe("proxy session refresh", () => {
     }
   })
 
-  it("returns Edge HTTP 308 permanent redirect to /kiem-tra-ai with query preservation and zero Set-Cookie for /kiem-tra and /kiem-tra-chien-dich GET/HEAD aliases (DOS/Give#1367)", async () => {
+  it("returns Edge HTTP 308 permanent redirect to /kiem-tra with query preservation and zero Set-Cookie for /kiem-tra-ai and /kiem-tra-chien-dich GET/HEAD aliases (DOS/Give#1367, DOS/Give#1394)", async () => {
     const aliasCases: ReadonlyArray<readonly [string, string]> = [
-      ["https://give.vn/kiem-tra", "https://give.vn/kiem-tra-ai"],
-      ["https://give.vn/kiem-tra/", "https://give.vn/kiem-tra-ai"],
-      ["https://give.vn/kiem-tra-chien-dich", "https://give.vn/kiem-tra-ai"],
-      ["https://give.vn/kiem-tra-chien-dich/", "https://give.vn/kiem-tra-ai"],
+      ["https://give.vn/kiem-tra-ai", "https://give.vn/kiem-tra"],
+      ["https://give.vn/kiem-tra-ai/", "https://give.vn/kiem-tra"],
+      ["https://give.vn/kiem-tra-chien-dich", "https://give.vn/kiem-tra"],
+      ["https://give.vn/kiem-tra-chien-dich/", "https://give.vn/kiem-tra"],
       [
-        "https://give.vn/kiem-tra?q=https%3A%2F%2Fexample.com%2Fpost&utm_source=fb",
-        "https://give.vn/kiem-tra-ai?q=https%3A%2F%2Fexample.com%2Fpost&utm_source=fb",
+        "https://give.vn/kiem-tra-ai?url=https%3A%2F%2Ffacebook.com%2Ftest&ref=zalo",
+        "https://give.vn/kiem-tra?url=https%3A%2F%2Ffacebook.com%2Ftest&ref=zalo",
       ],
-      ["https://give.vn/kiem-tra-chien-dich/?q=0900000000", "https://give.vn/kiem-tra-ai?q=0900000000"],
+      [
+        "https://give.vn/kiem-tra-ai?q=https%3A%2F%2Fexample.com%2Fpost&utm_source=fb",
+        "https://give.vn/kiem-tra?q=https%3A%2F%2Fexample.com%2Fpost&utm_source=fb",
+      ],
+      ["https://give.vn/kiem-tra-chien-dich/?q=0900000000", "https://give.vn/kiem-tra?q=0900000000"],
     ]
 
     for (const method of ["GET", "HEAD"] as const) {
@@ -656,17 +660,18 @@ describe("proxy session refresh", () => {
       }
     }
 
-    // Non-GET/HEAD methods, canonical /kiem-tra-ai, sibling /kiem-tra-sao-ke,
+    // Non-GET/HEAD methods, canonical /kiem-tra, sibling /kiem-tra-sao-ke,
     // subpaths, and mixed-case variants pass through without redirect.
     for (const [method, passThroughUrl] of [
-      ["POST", "https://give.vn/kiem-tra"],
+      ["POST", "https://give.vn/kiem-tra-ai"],
       ["POST", "https://give.vn/kiem-tra-chien-dich"],
-      ["PUT", "https://give.vn/kiem-tra"],
-      ["GET", "https://give.vn/kiem-tra-ai"],
+      ["PUT", "https://give.vn/kiem-tra-ai"],
+      ["GET", "https://give.vn/kiem-tra"],
+      ["GET", "https://give.vn/kiem-tra/"],
       ["GET", "https://give.vn/kiem-tra-sao-ke"],
-      ["GET", "https://give.vn/kiem-tra/extra"],
+      ["GET", "https://give.vn/kiem-tra-ai/extra"],
       ["GET", "https://give.vn/kiem-tra-chien-dich/extra"],
-      ["GET", "https://give.vn/Kiem-Tra"],
+      ["GET", "https://give.vn/Kiem-Tra-Ai"],
     ] as const) {
       fetchMock.mockResolvedValueOnce(
         Response.json({ access_token: "at-2", refresh_token: "rt-2", expires_in: 3600, token_type: "bearer" })
@@ -874,9 +879,9 @@ describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
       "https://give.example/gioi-thieu/opengraph-image",
       "https://give.example/gioi-thieu/opengraph-image/",
       "https://give.example/gioi-thieu/opengraph-image?a1b2c3d4",
-      "https://give.example/kiem-tra-ai/opengraph-image",
-      "https://give.example/kiem-tra-ai/opengraph-image/",
-      "https://give.example/kiem-tra-ai/opengraph-image?a1b2c3d4",
+      "https://give.example/kiem-tra/opengraph-image",
+      "https://give.example/kiem-tra/opengraph-image/",
+      "https://give.example/kiem-tra/opengraph-image?a1b2c3d4",
       "https://give.example/du-toan/opengraph-image",
       "https://give.example/du-toan/opengraph-image/",
       "https://give.example/du-toan/opengraph-image?a1b2c3d4",
@@ -947,6 +952,7 @@ describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
       "https://give.example/nghi-dinh-93",
       "https://give.example/gioi-thieu",
       "https://give.example/kiem-tra-ai",
+      "https://give.example/kiem-tra-ai/",
       "https://give.example/du-toan",
       "https://give.example/de-xuat-csr",
       "https://give.example/tro-ly",
@@ -1013,9 +1019,9 @@ describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
       "https://give.example/gioi-thieu/opengraph-image/extra",
       "https://give.example/gioi-thieu/opengraph-image-other",
       "https://give.example/Gioi-Thieu/opengraph-image",
-      "https://give.example/kiem-tra-ai/opengraph-image/extra",
-      "https://give.example/kiem-tra-ai/opengraph-image-other",
-      "https://give.example/Kiem-Tra-Ai/opengraph-image",
+      "https://give.example/kiem-tra/opengraph-image/extra",
+      "https://give.example/kiem-tra/opengraph-image-other",
+      "https://give.example/Kiem-Tra/opengraph-image",
       "https://give.example/du-toan/opengraph-image/extra",
       "https://give.example/du-toan/opengraph-image-other",
       "https://give.example/Du-Toan/opengraph-image",

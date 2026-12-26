@@ -38,14 +38,14 @@ const [
   { default: VietQrPosterStudioErrorPage },
   { default: PublicAssistantErrorPage },
 ] = await Promise.all([
-  import("./kiem-tra-ai/loading"),
+  import("./kiem-tra/loading"),
   import("./kiem-tra-sao-ke/loading"),
   import("./de-xuat-csr/loading"),
   import("./du-toan/loading"),
   import("./nghi-dinh-93/loading"),
   import("./tao-poster-qr/loading"),
   import("./tro-ly/loading"),
-  import("./kiem-tra-ai/error"),
+  import("./kiem-tra/error"),
   import("./kiem-tra-sao-ke/error"),
   import("./de-xuat-csr/error"),
   import("./du-toan/error"),
@@ -71,8 +71,8 @@ const LOADING_BOUNDARIES: readonly {
   expectedClasses: readonly string[]
 }[] = [
   {
-    route: "/kiem-tra-ai",
-    relPath: "./kiem-tra-ai/loading.tsx",
+    route: "/kiem-tra",
+    relPath: "./kiem-tra/loading.tsx",
     Component: AiCheckerLoading,
     expectedLabel: "Đang tải công cụ kiểm tra độ tin cậy...",
     minSkeletonBlocks: 24,
@@ -142,8 +142,8 @@ const ERROR_BOUNDARIES: readonly {
   expectedBodyFragment: string
 }[] = [
   {
-    route: "/kiem-tra-ai",
-    relPath: "./kiem-tra-ai/error.tsx",
+    route: "/kiem-tra",
+    relPath: "./kiem-tra/error.tsx",
     Component: AiCheckerErrorPage,
     expectedHeading: "Không tải được công cụ kiểm tra độ tin cậy",
     expectedBodyFragment: "Thông tin bạn nhập không bị lưu lại",

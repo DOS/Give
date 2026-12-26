@@ -3,11 +3,14 @@ import { describe, expect, it } from "vitest"
 import { SCREENING_DISCLAIMER_VI, type ScreeningLinkInspectionSummary } from "@/lib/ai-screening/types"
 
 import {
+  buildCheckerShareLink,
   buildSmartLinkPillMeta,
   detectSmartCheckerInput,
   formatPlainDisclaimerVi,
   formatPlainDisplayCopyVi,
   getLinkFallbackNotice,
+  hasShareableCheckerTarget,
+  sanitizeDeepLinkUrl,
 } from "./checker-shared"
 
 describe("formatPlainDisclaimerVi (DOS/Give#1140)", () => {
@@ -184,5 +187,154 @@ describe("Smart Input 2.0 platform classification & fallback helpers (Give v101E
     }
     expect(getLinkFallbackNotice(null)).toBeNull()
     expect(getLinkFallbackNotice(undefined)).toBeNull()
+  })
+})
+
+describe("SSRF-safe ?url= deep links & clean /kiem-tra?url=... share links (Give v102A, DOS/Give#1382)", () => {
+  it("accepts safe public http(s) and scheme-less URLs, preserves long valid URLs up to 2048 chars, and strips PII query params & hashes", () => {
+    expect(sanitizeDeepLinkUrl("https://www.facebook.com/share/p/test")).toBe("https://www.facebook.com/share/p/test")
+    expect(sanitizeDeepLinkUrl("facebook.com/share/p/test")).toBe("https://facebook.com/share/p/test")
+    expect(sanitizeDeepLinkUrl(["https://give.vn/chien-dich/hoc-bong-2026", "https://ignored.example"])).toBe(
+      "https://give.vn/chien-dich/hoc-bong-2026"
+    )
+    expect(sanitizeDeepLinkUrl("https://facebook.com/groups/thiennguyen/posts/1234567890123456")).toBe(
+      "https://facebook.com/groups/thiennguyen/posts/1234567890123456"
+    )
+
+    // Long valid URL within MAX_LINK_URL_CHARS (2048) survives without 500-char truncation
+    const longValidUrl = `https://www.facebook.com/share/p/${"a".repeat(700)}`
+    expect(sanitizeDeepLinkUrl(longValidUrl)).toBe(longValidUrl)
+
+    // Strips sensitive PII/credential query params and PII hash fragments while preserving benign post params
+    expect(
+      sanitizeDeepLinkUrl(
+        "https://facebook.com/permalink.php?story_fbid=123456789012345&id=100012345678901&phone=0903814275&stk=19034567891234&email=donor@example.com&cccd=079123456789#0903814275"
+      )
+    ).toBe("https://facebook.com/permalink.php?story_fbid=123456789012345&id=100012345678901")
+
+    expect(sanitizeDeepLinkUrl("https://example.org/bai-viet?ref=0912345678&utm_source=zalo")).toBe(
+      "https://example.org/bai-viet?utm_source=zalo"
+    )
+
+    // Trailing DNS root dot is normalized cleanly (parity with validateUrlSyntaxForSsrf)
+    expect(sanitizeDeepLinkUrl("https://give.vn./chien-dich/hoc-bong-2026")).toBe(
+      "https://give.vn/chien-dich/hoc-bong-2026"
+    )
+
+    // Valid date slugs and generic 11-digit social post IDs MUST NOT false-positive as phones
+    expect(sanitizeDeepLinkUrl("https://give.vn/chien-dich/hoc-bong-09-2026-1234")).toBe(
+      "https://give.vn/chien-dich/hoc-bong-09-2026-1234"
+    )
+    expect(sanitizeDeepLinkUrl("https://news.example.com/2026-09-12-345678")).toBe(
+      "https://news.example.com/2026-09-12-345678"
+    )
+    expect(sanitizeDeepLinkUrl("https://example.com/photo_03_2026_0123.jpg")).toBe(
+      "https://example.com/photo_03_2026_0123.jpg"
+    )
+    expect(sanitizeDeepLinkUrl("https://facebook.com/posts/84912345678")).toBe("https://facebook.com/posts/84912345678")
+
+    // Strips separated +84 / (090) phones, spaced/accented bank accounts, separated CCCDs, and SPA hashbang tokens
+    expect(
+      sanitizeDeepLinkUrl(
+        "https://facebook.com/post/123?note=call%20%2B84%20912%20345%20678&b=contact%20(090)%20381%204275&c=stk%2019034567891234&d=cccd%20079%20123%20456%20789&ok=1#!token=eyJabc"
+      )
+    ).toBe("https://facebook.com/post/123?ok=1")
+    expect(sanitizeDeepLinkUrl("https://example.org/app#/callback?access_token=secret123")).toBe(
+      "https://example.org/app"
+    )
+    expect(
+      sanitizeDeepLinkUrl(
+        "https://example.org/pay?accountNumber=19034567891234&account-no=99887766&accountName=NGUYEN%20VAN%20A&phone_number=84912345678&so_tai_khoan=12345678&campaign=ok#!accessToken=xyz"
+      )
+    ).toBe("https://example.org/pay?campaign=ok")
+    expect(
+      sanitizeDeepLinkUrl("https://qr.sepay.vn/img?acc=0010000000355&acc_no=12345678&bank_number=99887766&bank=VCB")
+    ).toBe("https://qr.sepay.vn/img?bank=VCB")
+  })
+
+  it("rejects oversized URLs, unsafe schemes, private/IP literals, internal TLDs, credentials, non-default ports, and path PII", () => {
+    const rejectedInputs = [
+      undefined,
+      "",
+      "   ",
+      `https://facebook.com/share/p/${"a".repeat(2050)}`,
+      "javascript:alert(1)",
+      "JAVASCRIPT:alert(document.cookie)",
+      "data:text/html,<script>alert(1)</script>",
+      "vbscript:msgbox(1)",
+      "file:///etc/passwd",
+      "ftp://example.com/file.txt",
+      "mailto:donor@example.com",
+      "tel:0912345678",
+      "http://127.0.0.1/admin",
+      "http://169.254.169.254/latest/meta-data/",
+      "http://10.0.0.1/internal",
+      "http://192.168.1.1/",
+      "http://[::1]/",
+      "http://2130706433/",
+      "http://0x7f000001/",
+      "http://localhost/admin",
+      "http://api.localhost/test",
+      "http://metadata.google.internal/computeMetadata/v1/",
+      "http://printer.local/status",
+      "https://user:pass@facebook.com/post/1",
+      "https://facebook.com:8443/post/1",
+      "https://facebook.com/post\n/injected",
+      "https://zalo.me/0903814275",
+      "https://zalo.me/84903814275",
+      "https://zalo.me/091-234-5678",
+      "https://zalo.me/091.234.5678",
+      "https://zalo.me/%30%39%30%33%38%31%34%32%37%35",
+      "https://t.me/+84912345678",
+      "https://example.org/lien-he-+84-912-345-678",
+      "https://example.org/lien-he-84-912-345-678",
+      "https://example.org/079123456789",
+      "https://example.org/ho-so-079-123-456-789",
+      "https://example.org/donor@example.com",
+      "https://example.org/stk/19034567891234",
+      "https://example.org/tài-khoản/19034567891234",
+      "https://img.vietqr.io/image/970436-19034567891234-compact.png?accountName=NGUYEN%20VAN%20A",
+      "https://api.vietqr.io/image/VCB-0011012345678-print.jpg",
+    ]
+    for (const bad of rejectedInputs) {
+      expect(sanitizeDeepLinkUrl(bad), String(bad)).toBe("")
+    }
+  })
+
+  it("builds clean https://give.vn/kiem-tra?url=... share links for external/campaign checks and falls back cleanly to https://give.vn/kiem-tra for phone/bank/PII inputs", () => {
+    expect(buildCheckerShareLink("https://give.vn/chien-dich/hoc-bong-2026")).toBe(
+      "https://give.vn/kiem-tra?url=https%3A%2F%2Fgive.vn%2Fchien-dich%2Fhoc-bong-2026"
+    )
+    expect(buildCheckerShareLink("/chien-dich/hoc-bong-2026")).toBe(
+      "https://give.vn/kiem-tra?url=https%3A%2F%2Fgive.vn%2Fchien-dich%2Fhoc-bong-2026"
+    )
+    expect(buildCheckerShareLink("facebook.com/share/p/test?phone=0903814275")).toBe(
+      "https://give.vn/kiem-tra?url=https%3A%2F%2Ffacebook.com%2Fshare%2Fp%2Ftest"
+    )
+    expect(hasShareableCheckerTarget("https://www.facebook.com/share/p/test")).toBe(true)
+    expect(hasShareableCheckerTarget("https://give.vn/chien-dich/hoc-bong-2026")).toBe(true)
+
+    // Phone-only, bank-account-only, free-text, PII-in-path URLs (including Give slugs embedding PII), and unsafe URLs MUST fall back cleanly with zero PII
+    for (const nonShareable of [
+      "",
+      "0912345678",
+      "+84 912 345 678",
+      "19034567891234",
+      "STK 0123456789 Vietcombank NGUYEN VAN A",
+      "https://give.vn/chien-dich/lien-he-0903814275",
+      "/chien-dich/0903814275",
+      "https://give.vn/chien-dich/stk-19034567891234",
+      "https://zalo.me/0912345678",
+      "https://zalo.me/091-234-5678",
+      "https://zalo.me/091.234.5678",
+      "https://example.org/079123456789",
+      "https://example.org/donor@example.com",
+      "http://127.0.0.1/admin",
+      "javascript:alert(1)",
+      "Xin ủng hộ cháu bé mổ tim gấp",
+    ]) {
+      expect(buildCheckerShareLink(nonShareable), nonShareable).toBe("https://give.vn/kiem-tra")
+      expect(hasShareableCheckerTarget(nonShareable), nonShareable).toBe(false)
+    }
   })
 })

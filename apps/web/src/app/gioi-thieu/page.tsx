@@ -421,7 +421,7 @@ export default function AboutPage() {
           <ExploreItem
             icon={<ShieldIcon width={24} height={24} />}
             title="Kiểm tra rủi ro bằng AI cho người ủng hộ"
-            href="/kiem-tra-ai"
+            href="/kiem-tra"
             linkLabel="Mở công cụ kiểm tra rủi ro AI →"
             infoId="about-tool-ai-checker-info"
             infoLabel="Cơ chế bảo vệ dữ liệu cá nhân theo Nghị định 13 khi quét ảnh"

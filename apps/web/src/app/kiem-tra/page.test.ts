@@ -16,8 +16,8 @@ async function renderPublicAiCheckerPage(params?: Record<string, string | string
   return { html, doc }
 }
 
-describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#1034 UX Wave 2C)", () => {
-  it("exports canonical Vietnamese SEO metadata for /kiem-tra-ai", () => {
+describe("PublicAiCheckerPage (/kiem-tra, DOS/Give#1034 UX Wave 2C, DOS/Give#1394)", () => {
+  it("exports canonical Vietnamese SEO metadata for /kiem-tra", () => {
     expect(metadata.title).toContain("Kiểm tra độ tin cậy")
     expect(metadata.description).toContain("Facebook")
     expect(metadata.description).toContain("Threads")
@@ -26,12 +26,12 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#1034 UX Wave 2C)", () => {
     expect(metadata.description).toContain("tài khoản ngân hàng")
     expect(metadata.description).toContain("ảnh chụp màn hình")
     expect(metadata.description).toContain("thẻ kết quả ẩn danh")
-    expect(metadata.alternates?.canonical).toBe("/kiem-tra-ai")
+    expect(metadata.alternates?.canonical).toBe("/kiem-tra")
     expect(metadata.openGraph).toMatchObject({
       type: "website",
       siteName: "Give",
       locale: "vi_VN",
-      url: "/kiem-tra-ai",
+      url: "/kiem-tra",
     })
   })
 
@@ -111,7 +111,7 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#1034 UX Wave 2C)", () => {
       expect(html).toContain(faq.question)
       expect(html).toContain(faq.answer)
     }
-    const imageFaqQuestion = "Ảnh chụp bài kêu gọi hoặc biên nhận tải lên /kiem-tra-ai có bị lưu lại không?"
+    const imageFaqQuestion = "Ảnh chụp bài kêu gọi hoặc biên nhận tải lên /kiem-tra có bị lưu lại không?"
     expect(html).toContain(imageFaqQuestion)
     expect(html).toContain("máy chủ xử lý tạm thời trong phiên yêu cầu")
     expect(html).toContain("tuyệt đối không lưu vào cơ sở dữ liệu, tệp tin hay kho lưu trữ")
@@ -201,5 +201,55 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#1034 UX Wave 2C)", () => {
     const { doc: cappedDoc } = await renderPublicAiCheckerPage({ q: [longQuery, "ignored"] })
     const cappedTextarea = cappedDoc.querySelector<HTMLTextAreaElement>("[data-smart-input]")
     expect(cappedTextarea?.textContent?.length).toBe(500)
+  })
+
+  it("prefills SSR smart input with live platform badge from SSRF-safe ?url= deep links, rejects unsafe schemes/private IPs/path PII, and never auto-submits on GET (Give v102A, DOS/Give#1382)", async () => {
+    const { runPublicAiCheckAction } = await import("@/app/actions/ai-checker")
+    vi.mocked(runPublicAiCheckAction).mockClear()
+
+    // 1. Valid Facebook URL prefills textarea + immediately renders live Facebook platform pill
+    const fbUrl = "https://www.facebook.com/share/p/test"
+    const { doc: fbDoc } = await renderPublicAiCheckerPage({ url: fbUrl })
+    expect(fbDoc.querySelector<HTMLTextAreaElement>("[data-smart-input]")?.textContent).toBe(fbUrl)
+    expect(fbDoc.querySelector('[data-smart-platform-pill="facebook"]')?.textContent).toBe("Facebook")
+    expect(fbDoc.querySelector('[data-smart-detection-echo="url"]')?.textContent).toContain("đường dẫn Facebook")
+
+    // 2. Valid Give.vn campaign URL prefills textarea + renders Give.vn badge
+    const giveUrl = "https://give.vn/chien-dich/hoc-bong-2026"
+    const { doc: giveDoc } = await renderPublicAiCheckerPage({ url: giveUrl })
+    expect(giveDoc.querySelector<HTMLTextAreaElement>("[data-smart-input]")?.textContent).toBe(giveUrl)
+    expect(giveDoc.querySelector('[data-smart-platform-pill="give"]')?.textContent).toBe("Give.vn")
+
+    // 3. Long valid URL (> 500 chars, <= 2048 chars) is preserved intact without 500-char truncation
+    const longFbUrl = `https://www.facebook.com/share/p/${"x".repeat(650)}`
+    const { doc: longDoc } = await renderPublicAiCheckerPage({ url: longFbUrl })
+    expect(longDoc.querySelector<HTMLTextAreaElement>("[data-smart-input]")?.textContent).toBe(longFbUrl)
+
+    // 4. Strips PII query parameters from ?url=
+    const { doc: strippedDoc } = await renderPublicAiCheckerPage({
+      url: "https://www.facebook.com/share/p/test?phone=0903814275&stk=19034567891234",
+    })
+    expect(strippedDoc.querySelector<HTMLTextAreaElement>("[data-smart-input]")?.textContent).toBe(
+      "https://www.facebook.com/share/p/test"
+    )
+
+    // 5. Rejects/ignores unsafe schemes, private IP literals, oversized URLs, and path-embedded PII
+    for (const unsafeUrl of [
+      "javascript:alert(1)",
+      "data:text/html,<script>alert(1)</script>",
+      "http://127.0.0.1/admin",
+      "http://169.254.169.254/latest/meta-data/",
+      "http://[::1]/secret",
+      "http://service.internal/metrics",
+      "https://zalo.me/0903814275",
+      `https://facebook.com/share/p/${"a".repeat(2050)}`,
+    ]) {
+      const { doc } = await renderPublicAiCheckerPage({ url: unsafeUrl })
+      expect(doc.querySelector<HTMLTextAreaElement>("[data-smart-input]")?.textContent, unsafeUrl).toBe("")
+      expect(doc.querySelector("[data-smart-platform-pill]"), unsafeUrl).toBeNull()
+    }
+
+    // NEVER auto-submits on GET
+    expect(runPublicAiCheckAction).not.toHaveBeenCalled()
   })
 })

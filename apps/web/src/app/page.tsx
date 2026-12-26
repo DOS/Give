@@ -66,7 +66,7 @@ const ROLE_QUICK_PATHS: readonly {
     summary: "Xem chiến dịch đang mở và tự kiểm tra minh bạch miễn phí trước khi chuyển tiền.",
     links: [
       { href: "/chien-dich", label: "Xem chiến dịch →" },
-      { href: "/kiem-tra-ai", label: "Kiểm tra độ tin cậy bằng AI →" },
+      { href: "/kiem-tra", label: "Kiểm tra độ tin cậy bằng AI →" },
       { href: "/kiem-tra-sao-ke", label: "Kiểm tra sao kê ngân hàng →" },
     ],
   },
@@ -299,9 +299,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </h2>
         <TrustLine showLegalLink className="mt-2" />
         <MoneyFlowDiagram />
-        <div className="mt-6">
+        <div className="mt-6 flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2">
           <Link href="/minh-bach" className="inline-flex min-h-11 items-center link">
             Tìm hiểu cách Give đối soát →
+          </Link>
+          <Link href="/kiem-tra" className="inline-flex min-h-11 items-center link">
+            Kiểm tra link Facebook, Threads, X hoặc số tài khoản trước khi chuyển tiền →
           </Link>
         </div>
       </section>

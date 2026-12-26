@@ -328,6 +328,16 @@ describe("HomePage (/, DOS/Give#233)", () => {
       )
       expect(minhBachLinks).toEqual(["Theo Nghị định 93 ↗", "Tìm hiểu cách Give đối soát →"])
 
+      // Quiet, scannable /kiem-tra entry link inside #minh-bach trust band (DOS/Give#1383).
+      const kiemTraLink = trustStrip!.querySelector('a[href="/kiem-tra"]')
+      expect(kiemTraLink).toBeTruthy()
+      expect(kiemTraLink!.textContent.trim()).toBe(
+        "Kiểm tra link Facebook, Threads, X hoặc số tài khoản trước khi chuyển tiền →"
+      )
+      expect(kiemTraLink!.className.split(/\s+/)).toEqual(expect.arrayContaining(["min-h-11", "link"]))
+      expect(kiemTraLink!.className).not.toContain("btn-primary")
+      expect(trustStrip!.querySelectorAll(".btn-primary")).toHaveLength(0)
+
       // Organizer band keeps /don-vi-to-chuc + /tao-chien-dich CTA, and moves B2B CSR link out to SiteFooter.
       const organizerBand = doc.querySelector('section[aria-labelledby="to-chuc-heading"]')!
       expect(organizerBand.querySelector("#to-chuc-heading")?.textContent.trim()).toBe("Bạn có một việc cần gây quỹ?")
@@ -793,7 +803,7 @@ describe("HomePage (/, DOS/Give#233)", () => {
 
       expect(linksByRole.donor.map(({ href, label }) => ({ href, label }))).toEqual([
         { href: "/chien-dich", label: "Xem chiến dịch →" },
-        { href: "/kiem-tra-ai", label: "Kiểm tra độ tin cậy bằng AI →" },
+        { href: "/kiem-tra", label: "Kiểm tra độ tin cậy bằng AI →" },
         { href: "/kiem-tra-sao-ke", label: "Kiểm tra sao kê ngân hàng →" },
       ])
       expect(linksByRole.organizer.map(({ href, label }) => ({ href, label }))).toEqual([

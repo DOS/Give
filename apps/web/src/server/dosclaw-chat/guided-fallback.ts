@@ -153,10 +153,10 @@ function buildStatementCheckerGuidance(realtime: PublicTingeeRealtimeSummary): s
     "",
     "1. **Xử lý 100% cục bộ — 0 tải lên máy chủ (Nghị định 13/2023):** Truy cập `/kiem-tra-sao-ke` để kéo thả tệp sao kê **PDF gốc kỹ thuật số** (tải từ ứng dụng/Internet Banking), **CSV, TSV hoặc Excel (.xlsx)**. Toàn bộ việc đọc PDF, che ẩn số điện thoại/CCCD/số tài khoản đối ứng, khớp mã ủng hộ GV và kiểm tra chuỗi số dư liên tục chính xác đến từng đồng VNĐ diễn ra ngay trên trình duyệt, tuyệt đối không tải lên máy chủ.",
     `2. **Tự động nhận diện 47 ngân hàng NAPAS${realtime.isRealtimeEnabled ? " & bổ trợ lớp đối soát tự động" : ""}:** Hỗ trợ sẵn 9 mẫu chuẩn chuyên biệt (MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) cùng suy luận cấu trúc cột bằng toán học cho các ngân hàng NAPAS khác; ${layer2Detail}`,
-    "3. **PDF bản scan hoặc ảnh chụp màn hình:** Nếu bạn chỉ có tệp PDF bản scan (quét từ giấy, không có lớp văn bản) hoặc ảnh chụp bài kêu gọi/biên nhận chuyển khoản, hãy chụp ảnh trang sao kê (JPEG/PNG/WebP) rồi dùng công cụ `/kiem-tra-ai` để nhận diện ảnh bằng AI và đối chiếu cảnh báo DOSafe (ảnh chỉ được xử lý tạm thời trong bộ nhớ xử lý của máy chủ rồi xóa ngay sau khi trả kết quả, không lưu trữ).",
+    "3. **PDF bản scan hoặc ảnh chụp màn hình:** Nếu bạn chỉ có tệp PDF bản scan (quét từ giấy, không có lớp văn bản) hoặc ảnh chụp bài kêu gọi/biên nhận chuyển khoản, hãy chụp ảnh trang sao kê (JPEG/PNG/WebP) rồi dùng công cụ `/kiem-tra` để nhận diện ảnh bằng AI và đối chiếu cảnh báo DOSafe (ảnh chỉ được xử lý tạm thời trong bộ nhớ xử lý của máy chủ rồi xóa ngay sau khi trả kết quả, không lưu trữ).",
     "4. **Lưu ý tệp PDF đặt mật khẩu:** Nếu ngân hàng đặt mật khẩu cho tệp PDF, hãy mở khóa/lưu bản PDF không mật khẩu trên thiết bị cá nhân hoặc xuất định dạng Excel (`.xlsx`) / CSV từ ngân hàng trước khi đối soát.",
     "",
-    "Mở công cụ đối soát cục bộ tại `/kiem-tra-sao-ke` hoặc quét ảnh tại `/kiem-tra-ai`.",
+    "Mở công cụ đối soát cục bộ tại `/kiem-tra-sao-ke` hoặc quét ảnh tại `/kiem-tra`.",
   ].join("\n")
 }
 
@@ -225,10 +225,10 @@ function buildFraudDosafeGuidance(): string {
     "   - Thiếu thông tin cụ thể về đối tượng thụ hưởng, địa điểm, dự toán hoặc thời hạn giải ngân.",
     "   - Nội dung thúc giục chuyển tiền khẩn cấp nhưng không có giấy tờ y tế/xác nhận địa phương hoặc lịch sử sao kê.",
     "2. **Kiểm tra chéo tự động (DOSafe & DOS Claw):** Dùng công cụ rà soát số điện thoại, số tài khoản (47 ngân hàng NAPAS) và nội dung chiến dịch trước khi đóng góp hoặc trước khi gửi duyệt.",
-    "3. **Quét ảnh chụp bài kêu gọi & biên nhận chuyển khoản:** Bạn cũng có thể dán hoặc thả trực tiếp ảnh chụp màn hình bài kêu gọi Facebook/Zalo hoặc biên nhận chuyển khoản tại `/kiem-tra-ai` — ảnh chỉ được xử lý tạm thời trong bộ nhớ xử lý của máy chủ rồi xóa ngay (không lưu trữ theo Nghị định 13/2023, không qua cổng chuyển tiếp AI bên thứ ba) và tự động trích xuất số điện thoại, số tài khoản để đối chiếu cảnh báo DOSafe.",
+    "3. **Quét ảnh chụp bài kêu gọi & biên nhận chuyển khoản:** Bạn cũng có thể dán hoặc thả trực tiếp ảnh chụp màn hình bài kêu gọi Facebook/Zalo hoặc biên nhận chuyển khoản tại `/kiem-tra` — ảnh chỉ được xử lý tạm thời trong bộ nhớ xử lý của máy chủ rồi xóa ngay (không lưu trữ theo Nghị định 13/2023, không qua cổng chuyển tiếp AI bên thứ ba) và tự động trích xuất số điện thoại, số tài khoản để đối chiếu cảnh báo DOSafe.",
     "4. **Theo dõi minh bạch trực tiếp:** Luôn đối chiếu sao kê và chứng từ giải ngân công khai trên Give thay vì tin ảnh chụp màn hình rời rạc.",
     "",
-    "Kiểm tra nhanh tại `/kiem-tra-ai` và xem chuẩn minh bạch tại `/minh-bach`.",
+    "Kiểm tra nhanh tại `/kiem-tra` và xem chuẩn minh bạch tại `/minh-bach`.",
   ].join("\n")
 }
 
@@ -324,7 +324,7 @@ function buildAdminChecklistGuidance(): string {
     "",
     "1. **Định danh & tài khoản chuyên biệt:** Xác minh hồ sơ người tổ chức, đối chiếu chủ tài khoản nhận tiền trùng khớp pháp lý và tuân thủ Điều 17 Nghị định 93 (`/nghi-dinh-93`).",
     "2. **Tính hợp lý của dự toán & mốc giải ngân:** Kiểm tra đơn giá, mốc giải ngân và kế hoạch chứng từ (tham chiếu `/du-toan`).",
-    "3. **Rà soát cờ đỏ, phạm vi thời hạn 90 ngày & DOSafe:** Kiểm tra tín hiệu rủi ro nội dung, kênh nhận tiền ngoài nền tảng, cảnh báo từ `/kiem-tra-ai` và thời hạn tiếp nhận đúng quy định (trần tối đa 90 ngày đối với tổ chức vận động thiên tai, dịch bệnh, sự cố theo Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP trừ khi thực hiện theo cam kết với bên đóng góp; cá nhân dừng nhận đúng hạn theo Khoản 2 Điều 17; các đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo theo Điều 22–24 và mục đích thiện nguyện ngoài Nghị định 93 không chịu trần 90 ngày này).",
+    "3. **Rà soát cờ đỏ, phạm vi thời hạn 90 ngày & DOSafe:** Kiểm tra tín hiệu rủi ro nội dung, kênh nhận tiền ngoài nền tảng, cảnh báo từ `/kiem-tra` và thời hạn tiếp nhận đúng quy định (trần tối đa 90 ngày đối với tổ chức vận động thiên tai, dịch bệnh, sự cố theo Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP trừ khi thực hiện theo cam kết với bên đóng góp; cá nhân dừng nhận đúng hạn theo Khoản 2 Điều 17; các đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo theo Điều 22–24 và mục đích thiện nguyện ngoài Nghị định 93 không chịu trần 90 ngày này).",
     "4. **Xử lý báo cáo bảo mật danh tính:** Khi xem báo cáo người dùng, chỉ dựa trên nhóm lý do và bằng chứng khách quan; tuyệt đối bảo vệ ẩn danh người báo cáo và không suy đoán định danh.",
     "5. **Quy tắc minh bạch:** Mọi quyết định yêu cầu bổ sung hoặc tạm dừng cần nêu rõ hạng mục thiếu và đường dẫn tham chiếu (`/minh-bach`).",
   ].join("\n")
@@ -358,7 +358,7 @@ function buildDefaultModeGuidance(
     "- **In / xuất Báo cáo minh bạch Nghị định 93 khổ A4/PDF & mã QR đối chiếu** (100% cục bộ ngay trên trình duyệt, không lưu PDF trên máy chủ, đối soát chính xác đến từng đồng VNĐ, loại bỏ dữ liệu cá nhân theo Nghị định 13): xem chiến dịch tại `/chien-dich` hoặc bản mẫu tại `/trai-nghiem`",
     "- **Lập dự toán & mốc giải ngân**: `/du-toan`",
     "- **Tài trợ đối ứng CSR 1:1 cho doanh nghiệp**: `/de-xuat-csr` và `/doanh-nghiep`",
-    "- **Kiểm tra cờ đỏ, quét ảnh bài kêu gọi/biên nhận & đối chiếu DOSafe** (ảnh chỉ xử lý tạm thời không lưu trữ trên máy chủ), hoặc **kiểm chứng toàn vẹn hồ sơ Nghị định 93 (.zip + SHA-256) cục bộ**: `/kiem-tra-ai` và `/minh-bach#kiem-chung-ho-so`",
+    "- **Kiểm tra cờ đỏ, quét ảnh bài kêu gọi/biên nhận & đối chiếu DOSafe** (ảnh chỉ xử lý tạm thời không lưu trữ trên máy chủ), hoặc **kiểm chứng toàn vẹn hồ sơ Nghị định 93 (.zip + SHA-256) cục bộ**: `/kiem-tra` và `/minh-bach#kiem-chung-ho-so`",
   ].join("\n")
 }
 

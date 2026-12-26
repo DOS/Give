@@ -219,7 +219,10 @@ async function fetchStatementFreshnessForCampaign(db: Db, campaignId: string): P
   }
 }
 
-function buildAdHocTargetLabel(data: z.infer<typeof adHocAdminScreeningSchema>): string {
+function buildAdHocTargetLabel(
+  data: z.infer<typeof adHocAdminScreeningSchema>,
+  inspectedDomain?: string | null
+): string {
   const parts: string[] = []
   if (data.phone) parts.push(`SĐT ${maskPhoneForDisplay(data.phone)}`)
   if (data.accountNumber) {
@@ -229,8 +232,10 @@ function buildAdHocTargetLabel(data: z.infer<typeof adHocAdminScreeningSchema>):
   if (data.organizerName) parts.push(data.organizerName.slice(0, 60))
   else if (data.organizerHandle) parts.push(`@${data.organizerHandle.replace(/^@/, "").slice(0, 40)}`)
   if (data.campaignTitle) parts.push(data.campaignTitle.slice(0, 60))
-  else if (parts.length === 0 && data.socialUrl) parts.push("Liên kết kiểm tra")
-  else if (parts.length === 0) parts.push("Nội dung chiến dịch")
+  else if (parts.length === 0 && data.socialUrl) {
+    const safeDomain = inspectedDomain?.trim().slice(0, 80)
+    parts.push(safeDomain ? `Liên kết (${safeDomain})` : "Liên kết kiểm tra")
+  } else if (parts.length === 0) parts.push("Nội dung chiến dịch")
   return parts.join(" · ")
 }
 
@@ -461,7 +466,7 @@ export async function runAdHocAdminScreeningAction(
     return {
       ok: true,
       report,
-      targetLabel: buildAdHocTargetLabel(data),
+      targetLabel: buildAdHocTargetLabel(data, report.linkInspection?.domain),
       remaining: rate.remaining,
       limit: rate.limit,
     }

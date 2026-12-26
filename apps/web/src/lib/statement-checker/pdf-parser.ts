@@ -331,7 +331,7 @@ export async function extractPdfStatementGrid(
     if (extracted.isLikelyScanned) {
       throw new StatementCheckerError(
         "PDF_SCANNED_NO_TEXT",
-        "Tệp PDF này là bản scan hoặc ảnh chụp nên không có lớp chữ kỹ thuật số để đối soát số dư chính xác. Bạn có thể tải tệp PDF gốc hoặc Excel từ ứng dụng ngân hàng, hoặc dùng công cụ /kiem-tra-ai để quét ảnh chụp."
+        "Tệp PDF này là bản scan hoặc ảnh chụp nên không có lớp chữ kỹ thuật số để đối soát số dư chính xác. Bạn có thể tải tệp PDF gốc hoặc Excel từ ứng dụng ngân hàng, hoặc dùng công cụ /kiem-tra để quét ảnh chụp."
       )
     }
 

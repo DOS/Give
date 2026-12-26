@@ -72,7 +72,7 @@ const ALLOWED_CONTENT_TYPES = new Set(["text/html", "application/xhtml+xml", "ap
 const REDIRECT_STATUS_CODES = new Set([301, 302, 303, 307, 308])
 const NULL_BODY_STATUS_CODES = new Set([204, 205, 304])
 
-const DEFAULT_USER_AGENT = "GiveTrustInspector/1.0 (+https://give.vn/kiem-tra-ai)"
+const DEFAULT_USER_AGENT = "GiveTrustInspector/1.0 (+https://give.vn/kiem-tra)"
 
 // ---------------------------------------------------------------------------
 // Public Types

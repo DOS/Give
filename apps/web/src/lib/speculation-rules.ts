@@ -36,7 +36,7 @@ export const PUBLIC_SPECULATION_ALLOWLIST = [
   "/u/*",
   "/minh-bach",
   "/kiem-tra-sao-ke",
-  "/kiem-tra-ai",
+  "/kiem-tra",
   "/trai-nghiem",
   "/trai-nghiem/*",
   "/doanh-nghiep",

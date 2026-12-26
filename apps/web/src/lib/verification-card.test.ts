@@ -7,12 +7,15 @@ import {
   buildVerificationShareCaptions,
   escapeSvgXml,
   GIVE_AI_CHECKER_URL,
+  GIVE_CHECKER_SHORT_URL,
   maskBankAccountForCard,
+  maskDomainForCard,
   maskPhoneForCard,
   renderVerificationCardPngBlob,
   renderVerificationCardSvg,
   renderVerificationCardToCanvas,
   scrubPiiInText,
+  stripCardVendorJargonVi,
   VERIFICATION_NEUTRAL_LABEL_VI,
   VERIFICATION_NON_CUSTODY_FOOTER,
   VERIFICATION_RISK_LABELS_VI,
@@ -179,17 +182,19 @@ describe("verification-card SVG, Canvas & Caption rendering", () => {
     for (const output of [squareSvg, storySvg, captions.zalo, captions.facebook]) {
       expect(output).not.toContain("0912345678")
       expect(output).not.toContain("19034567890123")
+      expect(output).not.toMatch(/DOSafe|DOS\s*Claw|AI\s*Vision|\bNAPAS\b|\bBIN\b|4\s*lớp/i)
       expect(output).toContain("09****678")
       expect(output).toContain("****0123")
       expect(output).toContain("Techcombank")
-      expect(output).toContain("Give.vn không thu hộ / không giữ tiền")
-      expect(output).toContain("give.vn/kiem-tra-ai")
+      expect(output).toContain("Give không giữ tiền")
+      expect(output).toContain("give.vn/kiem-tra")
       expect(output).toContain("78/100")
       expect(output).toContain("Cảnh báo nghiêm trọng")
     }
 
+    expect(captions.zalo).toContain(GIVE_CHECKER_SHORT_URL)
     expect(captions.zalo).toContain(GIVE_AI_CHECKER_URL)
-    expect(captions.facebook).toContain(GIVE_AI_CHECKER_URL)
+    expect(captions.facebook).toContain(GIVE_CHECKER_SHORT_URL)
     expect(captions.zalo).toContain(VERIFICATION_NON_CUSTODY_FOOTER)
     expect(captions.facebook).toContain(VERIFICATION_NON_CUSTODY_FOOTER)
   })
@@ -307,7 +312,8 @@ describe("verification-card SVG, Canvas & Caption rendering", () => {
       const svg = renderVerificationCardSvg(model, "story_9x16")
       expect(svg).toContain(c.expectedLabel)
       expect(svg).toContain(`${c.score}/100`)
-      expect(svg).toContain("ĐIỂM RỦI RO THEO 4 LỚP SÀNG LỌC")
+      expect(svg).toContain("MỨC RỦI RO THEO TỪNG TIÊU CHÍ")
+      expect(svg).not.toMatch(/DOSafe|4\s*lớp/i)
     }
   })
 
@@ -571,5 +577,467 @@ describe("verification-card SVG, Canvas & Caption rendering", () => {
     expect(blob.size).toBeGreaterThan(0)
 
     vi.restoreAllMocks()
+  })
+})
+
+describe("Give v102E verification-card enrichment: platform pill, completeness %, plain Vietnamese & zero-false-green (DOS/Give#1386)", () => {
+  it("masks URL domains cleanly without leaking query params, credentials, phones, bank accounts, or javascript: schemes", () => {
+    expect(maskDomainForCard("https://www.facebook.com/groups/123?fbclid=secret&phone=0912345678")).toBe("facebook.com")
+    expect(maskDomainForCard("https://user:pass@threads.net/@charity?stk=19034567890123")).toBe("threads.net")
+    expect(maskDomainForCard("bit.ly", "phishing-give.xyz", "https://bit.ly/abc?token=1", true)).toBe(
+      "bit.ly → phishing-give.xyz"
+    )
+    expect(maskDomainForCard("0912345678.evil.xyz")).toBe("09****678.evil.xyz")
+    expect(maskDomainForCard("javascript:alert(1)")).toBeNull()
+    expect(maskDomainForCard("<script>alert(1)</script>")).toBeNull()
+
+    const urlText = scrubPiiInText(
+      "Xem bài https://user:secret@zalo.me/0912345678?stk=19034567890123&email=scam@evil.com#frag ngay"
+    )
+    expect(urlText).not.toContain("secret")
+    expect(urlText).not.toContain("0912345678")
+    expect(urlText).not.toContain("19034567890123")
+    expect(urlText).not.toContain("scam@evil.com")
+    expect(urlText).not.toContain("?stk=")
+    expect(urlText).toContain("zalo.me/09****678")
+
+    // Clean, PII-free URLs stay intact in scrubPiiInText so prefill-link guards (`scrubPiiInText(s) === s`) pass
+    const cleanUrlMessage = "Xem bài https://example.org/post"
+    expect(scrubPiiInText(cleanUrlMessage)).toBe(cleanUrlMessage)
+
+    // Unparseable credentialed URLs must NEVER leak userinfo in catch fallback
+    const malformedCredUrl = "Kiểm tra https://admin:MySecretPass@127.0.0.1:99999/post?q=1"
+    const scrubbedMalformed = scrubPiiInText(malformedCredUrl)
+    expect(scrubbedMalformed).not.toContain("MySecretPass")
+    expect(scrubbedMalformed).not.toContain("admin:")
+    expect(scrubbedMalformed).toContain("[liên kết]")
+
+    // Emoji across 28-char URL path boundary & %00/%01 encoded control chars must stay valid SVG/URI
+    const emojiControlReport = makeReport({
+      summaryVi: "Xem https://example.org/chien-dich-tu-thien-1234567🔥🎉%00%01end",
+      ai: {
+        status: "ok",
+        decree93Gaps: [],
+        scamIndicatorsVi: ["Liên kết https://example.org/chien-dich-tu-thien-1234567🔥🎉%00%01end đáng ngờ"],
+        recommendedChecksVi: [],
+      },
+    })
+    const emojiSvg = renderVerificationCardSvg(buildVerificationCardModel({ report: emojiControlReport }), "square_1x1")
+    expect(() => encodeURIComponent(emojiSvg)).not.toThrow()
+    expect(emojiSvg).not.toContain("\u0000")
+    expect(emojiSvg).not.toContain("\u0001")
+  })
+
+  it("strips all internal/vendor jargon (DOSafe, DOS Claw, AI Vision, BIN, NAPAS, Tingee, 4 lớp, gemini-*) cleanly", () => {
+    const raw =
+      "DOS Claw dùng AI Vision (gemini-2.5-flash) kiểm tra 4 lớp qua DOSafe, Ngân hàng Minh họa (BIN 970436), chuẩn NAPAS và Tingee."
+    const plain = stripCardVendorJargonVi(raw)
+    expect(plain).not.toMatch(/DOSafe|DOS\s*Claw|AI\s*Vision|\bNAPAS\b|\bBIN\b|Tingee|4\s*lớp|gemini-/i)
+    expect(plain).toContain("Ngân hàng Minh họa")
+  })
+
+  it("renders v101 platform pill, masked domain, completeness % badge, and scamIndicatorsVi across 1:1 SVG, 9:16 SVG, Canvas, and Zalo/Facebook captions with zero raw PII or vendor jargon", () => {
+    const report = makeReport({
+      overallScore: 82,
+      riskLevel: "critical",
+      linkInspection: {
+        urlMasked: "https://facebook.com/groups/cuutro?phone=0912345678&stk=19034567890123",
+        platform: "facebook",
+        platformLabelVi: "Facebook",
+        domain: "www.facebook.com",
+        isHttps: true,
+        isShortener: false,
+        fetchStatus: "fetched",
+        fetchNoteVi: "Đã đọc bài viết công khai",
+        pageTitle: "Kêu gọi chuyển gấp cho 0912345678 (email bad@scam.vn)",
+        extractedPhoneCount: 1,
+        extractedBankAccountCount: 1,
+      },
+      completeness: {
+        score: 72,
+        providedCount: 5,
+        missingFactsVi: ["Thiếu sao kê tài khoản chuyên biệt theo tuần."],
+      },
+      ai: {
+        status: "ok",
+        model: "gemini-2.5-flash",
+        summaryVi: "DOS Claw phát hiện dấu hiệu lừa đảo qua AI Vision và DOSafe.",
+        accuracyAssessmentVi: "Thông tin người kêu gọi mâu thuẫn với tên chủ tài khoản BIN 970407 NAPAS.",
+        decree93Gaps: ["Thiếu xác nhận của UBND địa phương."],
+        scamIndicatorsVi: [
+          "DOS Claw / AI Vision cảnh báo ép chuyển khoản gấp vào STK 19034567890123 (CCCD 079095001234, email lua@example.com).",
+        ],
+        recommendedChecksVi: ["Gọi xác minh trực tiếp bệnh viện."],
+      },
+    })
+
+    const model = buildVerificationCardModel({
+      report,
+      phoneRawOrMasked: "0912345678",
+      accountRawOrMasked: "19034567890123",
+      bankName: "Techcombank (BIN 970407)",
+    })
+
+    expect(model.linkContext).toEqual({
+      platform: "facebook",
+      platformLabelVi: "Facebook",
+      maskedDomain: "facebook.com",
+      fetchStatus: "fetched",
+      isShortener: false,
+      isHttps: true,
+    })
+    expect(model.completenessScore).toBe(72)
+    expect(model.bankName).toBe("Techcombank")
+
+    const squareSvg = renderVerificationCardSvg(model, "square_1x1")
+    const storySvg = renderVerificationCardSvg(model, "story_9x16")
+    const captions = buildVerificationShareCaptions(model)
+
+    const fillTexts: string[] = []
+    const fakeCtx = {
+      fillStyle: "",
+      strokeStyle: "",
+      lineWidth: 1,
+      font: "",
+      textAlign: "left",
+      textBaseline: "top",
+      fillRect: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      quadraticCurveTo: vi.fn(),
+      closePath: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      arc: vi.fn(),
+      measureText: vi.fn((text: string) => ({ width: text.length * 10 })),
+      fillText: vi.fn((text: string) => {
+        fillTexts.push(text)
+      }),
+    }
+    const fakeCanvas = {
+      width: 0,
+      height: 0,
+      getContext: vi.fn(() => fakeCtx),
+    } as unknown as HTMLCanvasElement
+    renderVerificationCardToCanvas(fakeCanvas, model, "square_1x1")
+    const canvasText = fillTexts.join(" | ")
+
+    for (const output of [squareSvg, storySvg, canvasText, captions.zalo, captions.facebook]) {
+      // Must include v101 context + memorable short URL + non-custody disclaimer
+      expect(output).toContain("Facebook")
+      expect(output).toContain("facebook.com")
+      expect(output).toContain("72%")
+      expect(output).toContain("give.vn/kiem-tra")
+      expect(output).toContain("Give không giữ tiền")
+
+      // Must include scrubbed v101 scam indicator (note SVG wraps long bullets across <text> lines)
+      expect(output).toContain("chuyển khoản gấp")
+
+      // Zero raw PII (phone, bank account, CCCD, email, raw query string)
+      expect(output).not.toContain("0912345678")
+      expect(output).not.toContain("19034567890123")
+      expect(output).not.toContain("079095001234")
+      expect(output).not.toContain("lua@example.com")
+      expect(output).not.toContain("bad@scam.vn")
+      expect(output).not.toContain("?phone=")
+
+      // Zero internal/vendor jargon
+      expect(output).not.toMatch(/DOSafe|DOS\s*Claw|AI\s*Vision|\bNAPAS\b|\bBIN\b|Tingee|4\s*lớp|gemini-/i)
+    }
+
+    expect(squareSvg).toContain("Facebook · facebook.com")
+    expect(squareSvg).toContain("Đủ thông tin: 72%")
+    expect(storySvg).toContain("Facebook · facebook.com")
+    expect(storySvg).toContain("Đủ thông tin: 72%")
+    expect(captions.zalo).toContain(GIVE_CHECKER_SHORT_URL)
+    expect(captions.facebook).toContain(GIVE_CHECKER_SHORT_URL)
+  })
+
+  it("supports all 10 v101 link platforms and XML-escapes adversarial payloads in linkInspection and scamIndicatorsVi", () => {
+    const platforms: Array<{
+      platform: NonNullable<ScreeningReport["linkInspection"]>["platform"]
+      label: string
+      domain: string
+    }> = [
+      { platform: "facebook", label: "Facebook", domain: "facebook.com" },
+      { platform: "threads", label: "Threads", domain: "threads.net" },
+      { platform: "x", label: "X (Twitter)", domain: "x.com" },
+      { platform: "tiktok", label: "TikTok", domain: "tiktok.com" },
+      { platform: "youtube", label: "YouTube", domain: "youtube.com" },
+      { platform: "telegram", label: "Telegram", domain: "t.me" },
+      { platform: "zalo", label: "Zalo", domain: "zalo.me" },
+      { platform: "shortener", label: "Link rút gọn", domain: "bit.ly" },
+      { platform: "website", label: "Trang web", domain: "example.org" },
+      { platform: "give", label: "Give.vn", domain: "give.vn" },
+    ]
+
+    for (const entry of platforms) {
+      const model = buildVerificationCardModel({
+        report: makeReport({
+          linkInspection: {
+            urlMasked: `https://${entry.domain}/post?secret=123`,
+            platform: entry.platform,
+            platformLabelVi: entry.label,
+            domain: entry.domain,
+            isHttps: true,
+            isShortener: entry.platform === "shortener",
+            fetchStatus: "fetched",
+            fetchNoteVi: "OK",
+            extractedPhoneCount: 0,
+            extractedBankAccountCount: 0,
+          },
+        }),
+      })
+      const svg = renderVerificationCardSvg(model, "square_1x1")
+      expect(svg).toContain(`${entry.label} · ${entry.domain}`)
+      expect(svg).not.toContain("?secret=123")
+    }
+
+    // Adversarial XML injection inside linkInspection & scamIndicatorsVi
+    const xssModel = buildVerificationCardModel({
+      report: makeReport({
+        linkInspection: {
+          urlMasked: "https://example.org/?q=<script>alert(1)</script>",
+          platform: "website",
+          platformLabelVi: `Web <img src=x onerror="1">`,
+          domain: "example.org",
+          isHttps: true,
+          isShortener: false,
+          fetchStatus: "fetched",
+          fetchNoteVi: "OK",
+          pageTitle: `Bài kêu gọi & "<svg onload=alert(1)>"`,
+          extractedPhoneCount: 0,
+          extractedBankAccountCount: 0,
+        },
+        ai: {
+          status: "ok",
+          decree93Gaps: [],
+          scamIndicatorsVi: [`<script>evil()</script> & 'quoted'`],
+          recommendedChecksVi: [],
+        },
+      }),
+    })
+    const xssSvg = renderVerificationCardSvg(xssModel, "story_9x16")
+    expect(xssSvg).not.toContain("<script>")
+    expect(xssSvg).not.toContain("<img ")
+    expect(xssSvg).not.toContain("<svg onload")
+    expect(xssSvg).toContain("&lt;script&gt;")
+    expect(xssSvg).toContain("&amp;")
+  })
+
+  it("enforces zero-false-green invariant on login_wall, SSRF-blocked, timeout, error, and severely incomplete (<40%) reports", () => {
+    const verifiedLowBase = makeReport({
+      overallScore: 8,
+      riskLevel: "low",
+      trustLabelVi: "Tín hiệu minh bạch ổn định",
+      summaryVi: "Thông tin cơ bản ổn định.",
+      dosafe: { status: "ok", verdicts: [] },
+      pillars: {
+        phone: { pillar: "phone", labelVi: "Số điện thoại", score: 0, level: "low", checked: true, signals: [] },
+        bank_account: {
+          pillar: "bank_account",
+          labelVi: "Tài khoản nhận tiền",
+          score: 0,
+          level: "low",
+          checked: true,
+          signals: [],
+        },
+        organizer: {
+          pillar: "organizer",
+          labelVi: "Người tổ chức",
+          score: 0,
+          level: "low",
+          checked: true,
+          signals: [
+            {
+              id: "organizer-verified",
+              pillar: "organizer",
+              severity: "pass",
+              titleVi: "Người tổ chức đã xác minh danh tính",
+              detailVi: "Đã xác minh.",
+              source: "give_db",
+            },
+          ],
+        },
+        campaign_content: {
+          pillar: "campaign_content",
+          labelVi: "Nội dung & Nghị định 93",
+          score: 0,
+          level: "low",
+          checked: true,
+          signals: [],
+        },
+      },
+      ai: { status: "ok", decree93Gaps: [], recommendedChecksVi: [] },
+    })
+
+    const unsafeScenarios: Array<{
+      label: string
+      report: ScreeningReport
+      expectedTone: "neutral" | "warning"
+    }> = [
+      {
+        label: "login_wall",
+        expectedTone: "neutral",
+        report: {
+          ...verifiedLowBase,
+          linkInspection: {
+            urlMasked: "https://facebook.com/posts/123",
+            platform: "facebook",
+            platformLabelVi: "Facebook",
+            domain: "facebook.com",
+            isHttps: true,
+            isShortener: false,
+            fetchStatus: "login_wall",
+            fetchNoteVi: "Cần đăng nhập",
+            extractedPhoneCount: 0,
+            extractedBankAccountCount: 0,
+          },
+          completeness: { score: 80, providedCount: 4, missingFactsVi: [] },
+        },
+      },
+      {
+        label: "blocked (SSRF)",
+        expectedTone: "warning",
+        report: {
+          ...verifiedLowBase,
+          linkInspection: {
+            urlMasked: "https://internal.example.org/secret",
+            platform: "website",
+            platformLabelVi: "Trang web",
+            domain: "internal.example.org",
+            isHttps: true,
+            isShortener: false,
+            fetchStatus: "blocked",
+            fetchNoteVi: "Bị chặn SSRF",
+            extractedPhoneCount: 0,
+            extractedBankAccountCount: 0,
+          },
+          completeness: { score: 80, providedCount: 4, missingFactsVi: [] },
+        },
+      },
+      {
+        label: "timeout",
+        expectedTone: "neutral",
+        report: {
+          ...verifiedLowBase,
+          linkInspection: {
+            urlMasked: "https://threads.net/@demo",
+            platform: "threads",
+            platformLabelVi: "Threads",
+            domain: "threads.net",
+            isHttps: true,
+            isShortener: false,
+            fetchStatus: "timeout",
+            fetchNoteVi: "Hết thời gian chờ",
+            extractedPhoneCount: 0,
+            extractedBankAccountCount: 0,
+          },
+        },
+      },
+      {
+        label: "error",
+        expectedTone: "neutral",
+        report: {
+          ...verifiedLowBase,
+          linkInspection: {
+            urlMasked: "https://x.com/demo/status/1",
+            platform: "x",
+            platformLabelVi: "X (Twitter)",
+            domain: "x.com",
+            isHttps: true,
+            isShortener: false,
+            fetchStatus: "error",
+            fetchNoteVi: "Lỗi kết nối",
+            extractedPhoneCount: 0,
+            extractedBankAccountCount: 0,
+          },
+        },
+      },
+      {
+        label: "severely incomplete (<40%) with empty missingFactsVi",
+        expectedTone: "neutral",
+        report: {
+          ...verifiedLowBase,
+          completeness: { score: 25, providedCount: 1, missingFactsVi: [] },
+        },
+      },
+      {
+        label: "safe base with AI scamIndicatorsVi",
+        expectedTone: "warning",
+        report: {
+          ...verifiedLowBase,
+          ai: {
+            status: "ok",
+            decree93Gaps: [],
+            scamIndicatorsVi: ["Nội dung yêu cầu chuyển khoản gấp sang ví cá nhân không rõ nguồn gốc."],
+            recommendedChecksVi: [],
+          },
+        },
+      },
+      {
+        label: "neutral base with SSRF-blocked link elevates to warning",
+        expectedTone: "warning",
+        report: {
+          ...verifiedLowBase,
+          pillars: {
+            ...verifiedLowBase.pillars,
+            organizer: {
+              pillar: "organizer",
+              labelVi: "Người tổ chức",
+              score: 0,
+              level: "low",
+              checked: true,
+              signals: [],
+            },
+          },
+          linkInspection: {
+            urlMasked: "https://internal.example.org/secret",
+            platform: "website",
+            platformLabelVi: "Trang web",
+            domain: "internal.example.org",
+            isHttps: true,
+            isShortener: false,
+            fetchStatus: "blocked",
+            fetchNoteVi: "Bị chặn",
+            extractedPhoneCount: 0,
+            extractedBankAccountCount: 0,
+          },
+        },
+      },
+    ]
+
+    for (const scenario of unsafeScenarios) {
+      const model = buildVerificationCardModel({ report: scenario.report })
+      expect(model.verdictTone, scenario.label).toBe(scenario.expectedTone)
+      expect(model.riskBadgeLabel, scenario.label).not.toBe("Rủi ro thấp")
+      expect(model.trustLabel, scenario.label).not.toContain("Tín hiệu minh bạch ổn định")
+      expect(model.summary, scenario.label).not.toContain("Tín hiệu minh bạch ổn định")
+      expect(model.summary, scenario.label).not.toContain("danh tính và minh bạch ổn định")
+
+      const squareSvg = renderVerificationCardSvg(model, "square_1x1")
+      const storySvg = renderVerificationCardSvg(model, "story_9x16")
+      expect(squareSvg, scenario.label).not.toContain('<rect x="0" y="0" width="1080" height="14" fill="#34D399" />')
+      expect(squareSvg, scenario.label).not.toContain("Rủi ro thấp")
+      // Story 9:16 low-risk pillar tiles must never render emerald green on warning/neutral cards
+      expect(storySvg, scenario.label).not.toContain('fill="#34D399">0/100</text>')
+
+      const captions = buildVerificationShareCaptions(model)
+      expect(captions.zalo, scenario.label).not.toContain("Rủi ro thấp")
+      expect(captions.facebook, scenario.label).not.toContain("Rủi ro thấp")
+    }
+
+    // Explicitly verify scamIndicatorsVi surfaces on downgraded safe-with-scam-indicator card
+    const scamIndicatorModel = buildVerificationCardModel({
+      report: unsafeScenarios.find((s) => s.label === "safe base with AI scamIndicatorsVi")!.report,
+    })
+    expect(scamIndicatorModel.findings.some((f) => f.text.includes("chuyển khoản gấp"))).toBe(true)
+
+    // Explicitly verify downgraded severely incomplete card never leaks suppressed safe positive reason
+    const incompleteModel = buildVerificationCardModel({
+      report: unsafeScenarios.find((s) => s.label === "severely incomplete (<40%) with empty missingFactsVi")!.report,
+    })
+    expect(incompleteModel.findings.some((f) => f.text.includes("đã xác minh danh tính"))).toBe(false)
   })
 })

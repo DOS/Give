@@ -1,6 +1,6 @@
 /**
  * Pure client-safe Accessible Traffic-Light Verdict Classifier
- * (DOS/Give#1034 — UX Wave 2C; shared by `/kiem-tra-ai` and
+ * (DOS/Give#1034 — UX Wave 2C; shared by `/kiem-tra` and
  * `lib/verification-card.ts` so on-screen verdicts and exported PNG/SVG cards
  * follow the exact same neutral-grey safety rule).
  *

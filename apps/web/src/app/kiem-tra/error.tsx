@@ -5,7 +5,7 @@ import { EmptyState } from "@/components/ui/EmptyState"
 import { ClockIcon } from "@/components/ui/icons"
 
 /**
- * Fail-closed Vietnamese error boundary for `/kiem-tra-ai` (DOS/Give#1346).
+ * Fail-closed Vietnamese error boundary for `/kiem-tra` (DOS/Give#1346).
  * Prefers Next.js 16 `retry()` (refreshes server segment + resets boundary) and
  * falls back to `reset()` when invoked with standard App Router props.
  */
