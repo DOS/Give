@@ -701,6 +701,9 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       "STK Vietcombank 0123456789 100k",
       "STK Vietcombank 0123456789, hỗ trợ 24/7 0912345678",
       "STK Vietcombank 0123456789 VND",
+      "STK Vietcombank 0123 456 789 50.000đ",
+      "Hotline 0912 345 678 0123456789 Vietcombank",
+      "0912.345.678 0123456789 Vietcombank",
       "VCB0123456789",
       "0123456789VCB",
     ]) {
@@ -710,13 +713,28 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       ])
     }
 
-    // Directly attached STK cue (`STK0123456789`) and colon-separated `Ngân hàng: MB` must extract cleanly.
+    // Leading phone followed by 9-digit account must split cleanly (never merge into 19-digit account).
+    const phoneThen9Digit = extractEntitiesFromInspectedText("LH 0912 345 678 123456789 ACB")
+    expect(phoneThen9Digit.phones.map((p) => p.local)).toEqual(["0912345678"])
+    expect(phoneThen9Digit.bankAccounts).toEqual([
+      expect.objectContaining({ accountNumber: "123456789", bankBin: "970416", bankCode: "ACB" }),
+    ])
+
+    // Single bank heading multiple comma-separated accounts carries over cleanly.
+    expect(extractEntitiesFromInspectedText("Vietcombank: 0123456789, 9876543210").bankAccounts).toEqual([
+      expect.objectContaining({ accountNumber: "0123456789", bankBin: "970436", bankCode: "VCB" }),
+      expect.objectContaining({ accountNumber: "9876543210", bankBin: "970436", bankCode: "VCB" }),
+    ])
+
+    // Directly attached STK cue (`STK0123456789`), `Ngân hàng: MB`, and `MB: 9876543210` must extract cleanly.
     expect(extractEntitiesFromInspectedText("STK0123456789").bankAccounts).toEqual([
       expect.objectContaining({ accountNumber: "0123456789" }),
     ])
-    expect(extractEntitiesFromInspectedText("Ngân hàng: MB\nSTK: 9876543210").bankAccounts).toEqual([
-      expect.objectContaining({ accountNumber: "9876543210", bankBin: "970422", bankCode: "MB" }),
-    ])
+    for (const mbCase of ["Ngân hàng: MB\nSTK: 9876543210", "MB: 9876543210", "MB 9876543210 Nguyen Van A"]) {
+      expect(extractEntitiesFromInspectedText(mbCase).bankAccounts, mbCase).toEqual([
+        expect.objectContaining({ accountNumber: "9876543210", bankBin: "970422", bankCode: "MB" }),
+      ])
+    }
 
     // Grouped 9+ digit account followed by bare "MB" must not be dropped as megabytes.
     expect(extractEntitiesFromInspectedText("STK 0123 456 789 MB").bankAccounts).toEqual([
@@ -878,6 +896,7 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       "<!-- hidden --!><p>STK Vietcombank 0123456789</p>",
       "<body><svg><p>STK Vietcombank 0123456789</p>",
       "<body><svg><p>STK Vietcombank 0123456789</p></svg>",
+      "<body><svg><strong>STK Vietcombank 0123456789</strong></svg>",
       "<head>STK Vietcombank 0123456789<p>Chi tiet</p>",
     ]) {
       const evasionMock = vi
@@ -1211,7 +1230,8 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
     const paddedPlain = `${"Gioi thieu chuong trinh. ".repeat(220)}\nSTK Vietcombank 0123456789012`
     const paddedJson = JSON.stringify({
       intro: "Gioi thieu chuong trinh. ".repeat(220),
-      details: "STK Techcombank 19031234567890",
+      accountNumber: "19031234567890",
+      bank: "Techcombank",
     })
     const paddedMock = vi
       .fn<typeof fetch>()

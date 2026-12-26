@@ -1123,32 +1123,60 @@ function collectJsonLdNode(node: unknown, out: ExtractedJsonLdSummary, depth = 0
 
 const NON_VISIBLE_RAW_TAGS = new Set(["script", "style", "noscript", "template", "iframe"])
 const SVG_HTML_BREAKOUT_TAGS = new Set([
-  "p",
+  "b",
+  "big",
+  "blockquote",
+  "body",
+  "/body",
+  "br",
+  "center",
+  "code",
+  "dd",
   "div",
-  "span",
-  "table",
-  "tr",
-  "td",
-  "th",
-  "ul",
-  "ol",
-  "li",
+  "dl",
+  "dt",
+  "em",
+  "embed",
+  "form",
   "h1",
   "h2",
   "h3",
   "h4",
   "h5",
   "h6",
-  "section",
-  "article",
-  "main",
-  "form",
-  "br",
+  "head",
   "hr",
+  "i",
+  "img",
+  "li",
+  "listing",
+  "main",
+  "menu",
+  "meta",
+  "nobr",
+  "ol",
+  "p",
   "pre",
-  "blockquote",
-  "body",
-  "/body",
+  "ruby",
+  "s",
+  "section",
+  "small",
+  "span",
+  "strike",
+  "strong",
+  "sub",
+  "sup",
+  "table",
+  "tbody",
+  "td",
+  "th",
+  "thead",
+  "tr",
+  "tt",
+  "u",
+  "ul",
+  "var",
+  "article",
 ])
 
 function extractTagNameToken(lowerHtml: string, start: number, end: number): string {
@@ -1729,12 +1757,16 @@ const COMPILED_BANK_MATCHERS: readonly CompiledBankMatcher[] = BANKS.map((bank) 
     ...extra.map((item) => foldVietnameseAscii(item)),
   ])
   const sortedAliases = [...aliasSet].filter((a) => a.length >= 2).sort((a, b) => b.length - a.length)
-  const pattern = sortedAliases
-    .map((alias) => {
-      const escaped = escapeRegexLiteral(alias)
-      return alias.endsWith(" mb") ? escaped.replace(/\s+/g, "[\\s:.\\-–—]+") : escaped.replace(/\s+/g, "\\s+")
-    })
-    .join("|")
+  const aliasPatterns = sortedAliases.map((alias) => {
+    const escaped = escapeRegexLiteral(alias)
+    return alias.endsWith(" mb") ? escaped.replace(/\s+/g, "[\\s:.\\-–—]+") : escaped.replace(/\s+/g, "\\s+")
+  })
+  // Allow standalone `MB` (e.g. `MB: 9876543210` or `MB 9876543210`) ONLY when
+  // directly followed by a 9+ digit account run so `50 MB` stays excluded.
+  if (bank.bin === "970422") {
+    aliasPatterns.push("mb(?=[\\s:.\\-–—/]*\\d{9,})")
+  }
+  const pattern = aliasPatterns.join("|")
   return {
     bankBin: bank.bin,
     bankCode: code,
@@ -1905,6 +1937,26 @@ function splitDigitRunIntoCandidateSpans(rawRun: string, baseIndex: number): Can
   let i = 0
 
   while (i < parts.length) {
+    // Case 0: At segment start, if the leading groups form a VN phone number
+    // followed by another 6+ digit group (e.g. `0912 345 678 0123456789` or
+    // `0912.345.678 0123456789`), emit the phone as its own span first.
+    if (segDigits === 0) {
+      const leadingPhoneEnd = matchPhoneGroupSequence(parts, i)
+      if (leadingPhoneEnd !== -1 && leadingPhoneEnd + 2 < parts.length && parts[leadingPhoneEnd + 2].length >= 6) {
+        const phoneStart = groupOffsets[i].start
+        const phoneEnd = groupOffsets[leadingPhoneEnd].end
+        spans.push({
+          raw: rawRun.slice(phoneStart, phoneEnd),
+          start: baseIndex + phoneStart,
+          end: baseIndex + phoneEnd,
+        })
+        segStart = groupOffsets[leadingPhoneEnd + 2].start
+        segDigits = 0
+        i = leadingPhoneEnd + 2
+        continue
+      }
+    }
+
     const group = parts[i]
     const sep = parts[i + 1]
     const nextGroup = parts[i + 2]
@@ -1953,7 +2005,7 @@ function splitDigitRunIntoCandidateSpans(rawRun: string, baseIndex: number): Can
         }
       }
 
-      // Case 2: a contiguous full account (>= 9 digits) followed by a space and
+      // Case 2a: a contiguous full account (>= 9 digits) followed by a space and
       // any separate token (e.g. `0123456789 10/12/2026`, `0123456789 50 triệu`,
       // `0123456789 100k`, `0123456789 50.000đ`) ends its span right here.
       if (group.length >= 9 && sep === " ") {
@@ -1966,6 +2018,24 @@ function splitDigitRunIntoCandidateSpans(rawRun: string, baseIndex: number): Can
         segDigits = 0
         i += 2
         continue
+      }
+
+      // Case 2b: a grouped account (>= 9 cumulative digits, e.g. `0123 456 789`)
+      // followed by a space and a tail that is a thousand-grouped amount or date
+      // (`50.000`, `10.12.2026`) ends its span right here.
+      if (segDigits >= 9 && sep === " ") {
+        const tail = rawRun.slice(groupOffsets[i + 2].start)
+        if (THOUSAND_GROUPED_AMOUNT_RE.test(tail) || looksLikeDateOrYearRun(tail)) {
+          spans.push({
+            raw: rawRun.slice(segStart, groupEnd),
+            start: baseIndex + segStart,
+            end: baseIndex + groupEnd,
+          })
+          segStart = groupOffsets[i + 2].start
+          segDigits = 0
+          i += 2
+          continue
+        }
       }
 
       if (group.length >= 6 && nextGroup.length >= 6) {
@@ -2291,7 +2361,7 @@ function extractTextFromJsonPayload(rawJson: string): string {
   const maxDepth = 8
   const charBudget = LINK_INSPECTOR_MAX_BYTES
 
-  const walk = (node: unknown, depth: number) => {
+  const walk = (node: unknown, depth: number, keyLabel?: string) => {
     if (visited >= maxNodes || totalChars >= charBudget || depth > maxDepth || node === null || node === undefined) {
       return
     }
@@ -2299,15 +2369,19 @@ function extractTextFromJsonPayload(rawJson: string): string {
     if (typeof node === "string") {
       const clean = node.trim()
       if (clean) {
-        parts.push(clean)
-        totalChars += clean.length + 1
+        const line = keyLabel ? `${keyLabel}: ${clean}` : clean
+        parts.push(line)
+        totalChars += line.length + 1
       }
       return
     }
     if (typeof node === "number" && Number.isFinite(node)) {
+      // Skip integers beyond IEEE-754 MAX_SAFE_INTEGER so float rounding never fabricates a wrong account number.
+      if (Number.isInteger(node) && !Number.isSafeInteger(node)) return
       const str = String(node)
-      parts.push(str)
-      totalChars += str.length + 1
+      const line = keyLabel ? `${keyLabel}: ${str}` : str
+      parts.push(line)
+      totalChars += line.length + 1
       return
     }
     if (Array.isArray(node)) {
@@ -2318,9 +2392,13 @@ function extractTextFromJsonPayload(rawJson: string): string {
       return
     }
     if (typeof node === "object") {
-      for (const value of Object.values(node as Record<string, unknown>)) {
+      for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
         if (visited >= maxNodes || totalChars >= charBudget) break
-        walk(value, depth + 1)
+        const readableKey = key
+          .replace(/([a-z])([A-Z])/g, "$1 $2")
+          .replace(/[_-]+/g, " ")
+          .trim()
+        walk(value, depth + 1, readableKey || undefined)
       }
     }
   }
@@ -2434,6 +2512,7 @@ export function extractEntitiesFromInspectedText(
   const bankAccounts: ExtractedBankAccountCandidate[] = []
   const seenAccounts = new Set<string>()
   const consumedTrailingBankRanges = new Set<string>()
+  let lastSameLinePrecedingBank: { hint: ExtractedBankHint; lineStart: number; prevAccountEnd: number } | null = null
   let examinedSpans = 0
 
   for (const run of scanDigitRunsLinear(foldedText)) {
@@ -2494,7 +2573,17 @@ export function extractEntitiesFromInspectedText(
         span.end,
         consumedTrailingBankRanges
       )
-      const nearbyBank = nearbyBankMatch?.hint ?? null
+      const currentLineStart = foldedText.lastIndexOf("\n", idx - 1) + 1
+      let nearbyBank = nearbyBankMatch?.hint ?? null
+      if (
+        !nearbyBank &&
+        lastSameLinePrecedingBank &&
+        lastSameLinePrecedingBank.lineStart === currentLineStart &&
+        idx - lastSameLinePrecedingBank.prevAccountEnd <= 16 &&
+        /^[\s,;/&]+(?:va[\s]+)?$/i.test(foldedText.slice(lastSameLinePrecedingBank.prevAccountEnd, idx))
+      ) {
+        nearbyBank = lastSameLinePrecedingBank.hint
+      }
 
       if (!hasStkCue && !nearbyBank) continue
 
@@ -2513,6 +2602,19 @@ export function extractEntitiesFromInspectedText(
 
       if (nearbyBankMatch && !nearbyBankMatch.precedes) {
         consumedTrailingBankRanges.add(`${nearbyBankMatch.absStart}:${nearbyBankMatch.absEnd}`)
+      }
+      if (nearbyBankMatch && nearbyBankMatch.precedes && nearbyBankMatch.sameLine) {
+        lastSameLinePrecedingBank = {
+          hint: nearbyBankMatch.hint,
+          lineStart: currentLineStart,
+          prevAccountEnd: span.end,
+        }
+      } else if (nearbyBank && lastSameLinePrecedingBank && lastSameLinePrecedingBank.lineStart === currentLineStart) {
+        lastSameLinePrecedingBank = {
+          hint: nearbyBank,
+          lineStart: currentLineStart,
+          prevAccountEnd: span.end,
+        }
       }
 
       const dedupeKey = `${nearbyBank?.bankBin ?? "unknown"}:${digits}`
