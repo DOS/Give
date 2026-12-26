@@ -538,13 +538,13 @@ describe("ai-screening/report-breakdown", () => {
     const scrubbedBoundary = scrubPiiForDisplay(boundaryEmail, 360)
     expect(scrubbedBoundary).not.toContain("donor.secret")
     expect(scrubbedBoundary).not.toContain("@example")
-    // VND amounts (>= 10M), ISO/VN dates, and year ranges survive intact
+    // VND amounts (>= 10M), VND ranges, ISO/VN dates, and year ranges survive intact
     expect(
       scrubPiiForDisplay(
-        "Chiến dịch đặt mục tiêu 50.000.000 VND (hoặc 99.999.999.999.999.999 VND / 500000000 đồng.) từ 2026-12-26 đến 01-03-2027 giai đoạn 2025-2026."
+        "Chiến dịch đặt mục tiêu 50.000.000 VND (dự kiến 50.000.000 - 100.000.000 VND hoặc 99.999.999.999.999.999 VND / 500000000 đồng.) từ 2026-12-26 đến 01-03-2027 giai đoạn 2025-2026."
       )
     ).toBe(
-      "Chiến dịch đặt mục tiêu 50.000.000 VND (hoặc 99.999.999.999.999.999 VND / 500000000 đồng.) từ 2026-12-26 đến 01-03-2027 giai đoạn 2025-2026."
+      "Chiến dịch đặt mục tiêu 50.000.000 VND (dự kiến 50.000.000 - 100.000.000 VND hoặc 99.999.999.999.999.999 VND / 500000000 đồng.) từ 2026-12-26 đến 01-03-2027 giai đoạn 2025-2026."
     )
     // URL paths containing raw phone numbers, CCCD, or email are scrubbed before truncation
     expect(maskUrlForDisplay("https://zalo.me/0903814275")).toBe("zalo.me/****4275")

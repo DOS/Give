@@ -123,6 +123,20 @@ describe("consistency-layer", () => {
             s.id === "consistency-org-personal-account-mismatch" || s.id === "consistency-org-account-name-mismatch"
         )
       ).toBe(false)
+
+      // Organization without a Vietnamese legal keyword ("Room to Read") matching its own account name MUST NOT falsely flag
+      const internationalOrg = evaluateConsistencySignals({
+        surface: "public",
+        organizerKind: "organization",
+        organizerLegalName: "Room to Read",
+        accountName: "ROOM TO READ",
+      })
+      expect(
+        internationalOrg.consistencySignals.some(
+          (s) =>
+            s.id === "consistency-org-personal-account-mismatch" || s.id === "consistency-org-account-name-mismatch"
+        )
+      ).toBe(false)
     })
 
     it("avoids false positives on Vietnamese personal lookalike names, honorific quý, city Quy Nhơn, and partner/beneficiary mentions", () => {
@@ -464,6 +478,21 @@ describe("consistency-layer", () => {
         true
       )
 
+      // Unrelated negation ("không phải lừa đảo") MUST NOT suppress Give.vn impersonation flag (accented & unaccented)
+      const notScamAccented = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Chiến dịch không phải lừa đảo đã được Give.vn xác minh uy tín.",
+      })
+      expect(notScamAccented.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(true)
+
+      const notScamUnaccented = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Chien dich khong phai lua dao da duoc Give.vn xac minh uy tin.",
+      })
+      expect(notScamUnaccented.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(
+        true
+      )
+
       const longStoryImpersonatingOrg = evaluateConsistencySignals({
         surface: "public",
         organizerName: "Đại diện Give.vn",
@@ -558,6 +587,21 @@ describe("consistency-layer", () => {
       expect(
         withKhongQuaKhoiUnaccented.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")
       ).toBe(true)
+
+      // Unrelated refusals ("không qua trung gian", "không nhận hiện vật") MUST NOT suppress urgency personal-transfer flag
+      const noMiddleman = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Bé nguy kịch, không qua trung gian xin chuyển thẳng STK cá nhân giúp bé.",
+      })
+      expect(noMiddleman.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")).toBe(
+        true
+      )
+
+      const noGoods = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Khẩn cấp không nhận hiện vật chỉ chuyển thẳng STK cá nhân trong hôm nay.",
+      })
+      expect(noGoods.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")).toBe(true)
     })
 
     it("does NOT allow arbitrary or unverified text-embedded URLs to suppress the urgency combo flag", () => {

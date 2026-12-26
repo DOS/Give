@@ -354,11 +354,13 @@ function scrubInlinePiiPatterns(input: string): string {
     }
     const before = full.slice(Math.max(0, offset - 32), offset)
     const after = full.slice(offset + match.length)
-    if (
-      !ACCOUNT_LABEL_BEFORE_RE.test(before) &&
-      PLAUSIBLE_VND_AMOUNT_RE.test(trimmedMatch) &&
-      CURRENCY_UNIT_AFTER_RE.test(after)
-    ) {
+    const isPlausibleVndOrRange =
+      PLAUSIBLE_VND_AMOUNT_RE.test(trimmedMatch) ||
+      (() => {
+        const rangeParts = trimmedMatch.split(/\s+[-–—]\s+/)
+        return rangeParts.length >= 2 && rangeParts.every((part) => PLAUSIBLE_VND_AMOUNT_RE.test(part.trim()))
+      })()
+    if (!ACCOUNT_LABEL_BEFORE_RE.test(before) && isPlausibleVndOrRange && CURRENCY_UNIT_AFTER_RE.test(after)) {
       return match
     }
     const digitsOnly = trimmedMatch.replace(/\D/g, "")

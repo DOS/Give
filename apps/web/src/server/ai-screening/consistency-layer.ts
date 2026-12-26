@@ -639,6 +639,28 @@ export function hasOrgMarkerInAccountName(accountName: string | null | undefined
 }
 
 /**
+ * Returns true ONLY when the bank account name has positive Vietnamese personal
+ * name evidence (a common Vietnamese surname or middle name) and zero
+ * institutional markers — without the 2–4-word generic fallback.
+ */
+function hasPositivePersonalNameEvidence(accountName: string | null | undefined): boolean {
+  if (!accountName?.trim()) return false
+  if (hasOrgMarkerInAccountName(accountName)) return false
+
+  const { asciiTokens } = tokenizeAligned(accountName, MAX_NAME_CHARS)
+  if (asciiTokens.length < 2 || asciiTokens.length > 5) return false
+  for (const token of asciiTokens) {
+    if (/[0-9]/.test(token)) return false
+  }
+
+  const first = asciiTokens[0] ?? ""
+  const last = asciiTokens[asciiTokens.length - 1] ?? ""
+  const hasVnSurname = COMMON_VN_SURNAMES.has(first) || COMMON_VN_SURNAMES.has(last)
+  const hasVnMiddle = asciiTokens.slice(1, -1).some((tok) => COMMON_VN_MIDDLE_NAMES.has(tok))
+  return hasVnSurname || hasVnMiddle
+}
+
+/**
  * Heuristic check for whether a bank account holder name looks like a natural
  * person's full name (e.g. `"NGUYEN VAN MINH"`, `"TRAN THI LAN"`), strictly
  * returning `false` when institutional markers are present.
@@ -654,12 +676,7 @@ export function looksLikePersonalAccountName(accountName: string | null | undefi
     if (/[0-9]/.test(token)) return false
   }
 
-  const first = asciiTokens[0] ?? ""
-  const last = asciiTokens[asciiTokens.length - 1] ?? ""
-  const hasVnSurname = COMMON_VN_SURNAMES.has(first) || COMMON_VN_SURNAMES.has(last)
-  const hasVnMiddle = asciiTokens.slice(1, -1).some((tok) => COMMON_VN_MIDDLE_NAMES.has(tok))
-
-  return hasVnSurname || hasVnMiddle || asciiTokens.length <= 4
+  return hasPositivePersonalNameEvidence(accountName) || asciiTokens.length <= 4
 }
 
 interface ClaimedOrgContext {
@@ -801,14 +818,15 @@ function evaluateOrgVsAccountConsistency(input: ConsistencyEvaluationInput): {
   const accountIsPersonal = looksLikePersonalAccountName(accountName)
 
   const comparison = orgClaim.claimedName ? compareOrgLegalName(accountName, orgClaim.claimedName) : null
+  const positivePersonalAccount = hasPositivePersonalNameEvidence(accountName)
 
-  // Only accept an `exact`/`strong_match` early return when the bank account does NOT look like a personal account
-  // lacking institutional markers — otherwise "Công ty TNHH Nguyễn Văn An" / "Quỹ Nguyễn Văn An" paired with personal
-  // bank account "NGUYEN VAN AN" would silently bypass the personal-account mismatch flag.
+  // Override an `exact`/`strong_match` early return ONLY when there is positive Vietnamese personal-name
+  // evidence (e.g. "Công ty TNHH Nguyễn Văn An" / "Quỹ Nguyễn Văn An" paired with "NGUYEN VAN AN") —
+  // never falsely penalize organizations without a Vietnamese legal keyword like "Room to Read" === "ROOM TO READ".
   if (
     comparison &&
     (comparison.matchLevel === "exact" || comparison.matchLevel === "strong_match") &&
-    !(accountIsPersonal && !accountHasOrgMarker)
+    !(positivePersonalAccount && !accountHasOrgMarker)
   ) {
     return { signal: null, delta: 0 }
   }
@@ -1147,12 +1165,53 @@ function isPendingDirectlyGoverningClaim(tokens: AlignedTokens, pendingEndIdx: n
   return true
 }
 
+const IMPERSONATION_NEGATION_GAP_WORDS = new Set([
+  "duoc",
+  "la",
+  "co",
+  "thuoc",
+  "chien",
+  "dich",
+  "dot",
+  "van",
+  "dong",
+  "chuong",
+  "trinh",
+  "ho",
+  "so",
+  "doi",
+  "ngu",
+  "he",
+  "thong",
+  "ben",
+  "phia",
+  "tu",
+  "chinh",
+  "thuc",
+  "tren",
+  "tai",
+  "cua",
+  "give",
+  "vn",
+])
+
+function isNegationDirectlyGoverningImpersonation(tokens: AlignedTokens, negEndIdx: number, matchIdx: number): boolean {
+  if (negEndIdx > matchIdx) return false
+  if (matchIdx - negEndIdx > 5) return false
+  for (let i = negEndIdx; i < matchIdx; i += 1) {
+    if (!IMPERSONATION_NEGATION_GAP_WORDS.has(tokens.asciiTokens[i]!)) {
+      return false
+    }
+  }
+  return true
+}
+
 const IMPERSONATION_SUBCLAUSE_BOUNDARY_WORDS = new Set(["nhung", "ma", "vi", "do", "boi", "nen"])
 
 function hasImpersonationNegationBefore(tokens: AlignedTokens, matchIdx: number): boolean {
-  // Scan back within the same sub-clause (up to 6 tokens), stopping at clause/causal conjunctions
-  // (`nhưng`, `mà`, `vì`, `do`, `bởi`, `nên`) so reassurance text like
-  // "Không cần lo lắng vì chiến dịch được Give.vn bảo trợ" never suppresses the impersonation flag.
+  // Scan back within the same sub-clause (up to 6 tokens), requiring negations to directly govern
+  // the Give.vn claim so scam reassurances like "Chiến dịch không phải lừa đảo đã được Give.vn xác minh"
+  // or "Không cần lo lắng vì chiến dịch được Give.vn bảo trợ" never suppress the impersonation flag.
   let windowStart = Math.max(0, matchIdx - 6)
   for (let pos = matchIdx - 1; pos >= windowStart; pos -= 1) {
     const asc = tokens.asciiTokens[pos]!
@@ -1184,8 +1243,13 @@ function hasImpersonationNegationBefore(tokens: AlignedTokens, matchIdx: number)
       if (tokens.unicodeTokens[pos] === "chờ" && isPendingDirectlyGoverningClaim(tokens, pos + 1, matchIdx)) {
         return true
       }
-      if (IMPERSONATION_NEGATION_ACCENTED.some((neg) => matchesPhraseAt(tokens.unicodeTokens, pos, neg))) {
-        return true
+      for (const neg of IMPERSONATION_NEGATION_ACCENTED) {
+        if (
+          matchesPhraseAt(tokens.unicodeTokens, pos, neg) &&
+          isNegationDirectlyGoverningImpersonation(tokens, pos + neg.length, matchIdx)
+        ) {
+          return true
+        }
       }
     }
     return false
@@ -1206,8 +1270,13 @@ function hasImpersonationNegationBefore(tokens: AlignedTokens, matchIdx: number)
     ) {
       return true
     }
-    if (IMPERSONATION_NEGATION_UNACCENTED.some((neg) => matchesPhraseAt(tokens.asciiTokens, pos, neg))) {
-      return true
+    for (const neg of IMPERSONATION_NEGATION_UNACCENTED) {
+      if (
+        matchesPhraseAt(tokens.asciiTokens, pos, neg) &&
+        isNegationDirectlyGoverningImpersonation(tokens, pos + neg.length, matchIdx)
+      ) {
+        return true
+      }
     }
   }
   return false
@@ -1339,17 +1408,70 @@ const TRANSFER_REFUSAL_UNACCENTED: readonly (readonly string[])[] = [
   ["tranh", "chuyen"],
 ]
 
+const TRANSFER_REFUSAL_GAP_WORDS = new Set([
+  "tien",
+  "ung",
+  "ho",
+  "quyen",
+  "gop",
+  "dong",
+  "qua",
+  "vao",
+  "bang",
+  "tu",
+  "cac",
+  "bat",
+  "ky",
+  "tai",
+  "khoan",
+  "stk",
+  "ca",
+  "nhan",
+  "vi",
+  "dien",
+  "tu",
+  "hay",
+  "hoac",
+  "va",
+  "momo",
+  "zalopay",
+  "zalo",
+  "pay",
+  "truc",
+  "tiep",
+  "thang",
+])
+
+const TRANSFER_SUBCLAUSE_BOUNDARY_WORDS = new Set(["nhung", "ma", "nen", "xin", "chi", "hay"])
+
+function isRefusalDirectlyGoverningTransfer(tokens: AlignedTokens, refusalEndIdx: number, matchIdx: number): boolean {
+  if (refusalEndIdx > matchIdx) return false
+  if (matchIdx - refusalEndIdx > 10) return false
+  for (let i = refusalEndIdx; i < matchIdx; i += 1) {
+    if (!TRANSFER_REFUSAL_GAP_WORDS.has(tokens.asciiTokens[i]!)) {
+      return false
+    }
+  }
+  return true
+}
+
 /**
- * Checks strictly for explicit transfer-refusal wording governing the transfer
- * phrase (`không nhận`, `không chuyển`, `không dùng`, `không qua`, `đừng chuyển`),
- * NEVER bare `thiếu`, `chưa`, or `không kịp` (which frequently appear inside real
- * scam urgency appeals like "đang thiếu tiền mổ xin chuyển thẳng STK cá nhân").
+ * Checks strictly for explicit transfer-refusal wording directly governing the
+ * transfer phrase (`không nhận tiền qua tài khoản cá nhân`), NEVER unrelated
+ * refusals like `"không qua trung gian xin chuyển thẳng STK cá nhân"`,
+ * `"không nhận hiện vật chỉ chuyển thẳng STK cá nhân"`, or `"không qua khỏi"`.
  */
 function hasPersonalTransferNegationBefore(tokens: AlignedTokens, matchIdx: number): boolean {
   let windowStart = Math.max(0, matchIdx - 12)
   for (let pos = matchIdx - 1; pos >= windowStart; pos -= 1) {
     const asc = tokens.asciiTokens[pos]!
-    if (asc === "nhung" || asc === "ma" || asc === "nen") {
+    if (asc === "vui" && tokens.asciiTokens[pos + 1] === "long") {
+      windowStart = pos + 2
+      break
+    }
+    if (TRANSFER_SUBCLAUSE_BOUNDARY_WORDS.has(asc)) {
+      // Preserve "hay" ("or") as a connector between personal account and MoMo wallet
+      if (asc === "hay" && tokens.unicodeTokens[pos] === "hay") continue
       if (asc === "nhung" && pos > 0 && tokens.asciiTokens[pos - 1] === "khong") continue
       windowStart = pos + 1
       break
@@ -1357,18 +1479,27 @@ function hasPersonalTransferNegationBefore(tokens: AlignedTokens, matchIdx: numb
   }
   if (tokens.hasDiacritics) {
     for (let pos = windowStart; pos < matchIdx; pos += 1) {
-      // Never treat "không qua khỏi" ("won't survive") as a transfer refusal ("không qua" = "not via")
       if (matchesPhraseAt(tokens.unicodeTokens, pos, ["không", "qua", "khỏi"])) continue
-      if (TRANSFER_REFUSAL_ACCENTED.some((refusal) => matchesPhraseAt(tokens.unicodeTokens, pos, refusal))) {
-        return true
+      for (const refusal of TRANSFER_REFUSAL_ACCENTED) {
+        if (
+          matchesPhraseAt(tokens.unicodeTokens, pos, refusal) &&
+          isRefusalDirectlyGoverningTransfer(tokens, pos + refusal.length, matchIdx)
+        ) {
+          return true
+        }
       }
     }
     return false
   }
   for (let pos = windowStart; pos < matchIdx; pos += 1) {
     if (matchesPhraseAt(tokens.asciiTokens, pos, ["khong", "qua", "khoi"])) continue
-    if (TRANSFER_REFUSAL_UNACCENTED.some((refusal) => matchesPhraseAt(tokens.asciiTokens, pos, refusal))) {
-      return true
+    for (const refusal of TRANSFER_REFUSAL_UNACCENTED) {
+      if (
+        matchesPhraseAt(tokens.asciiTokens, pos, refusal) &&
+        isRefusalDirectlyGoverningTransfer(tokens, pos + refusal.length, matchIdx)
+      ) {
+        return true
+      }
     }
   }
   return false
