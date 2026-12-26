@@ -18,6 +18,7 @@
  *    in `apps/web/src/server/ai-screening/link-inspector.ts`.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
+import { isBuiltin } from "node:module"
 import { dirname, join, relative, resolve, sep } from "node:path"
 
 import { NextRequest } from "next/server"
@@ -48,7 +49,7 @@ const MODULE_EXTENSIONS = [".ts", ".tsx", "/index.ts", "/index.tsx"] as const
 
 const FORBIDDEN_CLIENT_SPECIFIER_PATTERNS: readonly { label: string; test: (specifier: string) => boolean }[] = [
   { label: "@/server/*", test: (s) => s === "@/server" || s.startsWith("@/server/") },
-  { label: "node:*", test: (s) => s.startsWith("node:") },
+  { label: "node builtin", test: (s) => s.startsWith("node:") || isBuiltin(s) },
   { label: "server-only", test: (s) => s === "server-only" },
   { label: "@/lib/supabase", test: (s) => s === "@/lib/supabase" || s.startsWith("@/lib/supabase/") },
 ]
@@ -89,13 +90,14 @@ function parseSourceFile(sourceText: string, fileLabel: string): ts.SourceFile {
 }
 
 function hasLeadingDirective(sf: ts.SourceFile, directive: string): boolean {
-  const firstStmt = sf.statements[0]
-  return Boolean(
-    firstStmt &&
-    ts.isExpressionStatement(firstStmt) &&
-    ts.isStringLiteral(firstStmt.expression) &&
-    firstStmt.expression.text === directive
-  )
+  for (const stmt of sf.statements) {
+    if (ts.isExpressionStatement(stmt) && ts.isStringLiteral(stmt.expression)) {
+      if (stmt.expression.text === directive) return true
+      continue
+    }
+    break
+  }
+  return false
 }
 
 function extractModuleSpecifiers(sourceText: string, fileLabel: string): ExtractedSpecifier[] {
@@ -181,16 +183,18 @@ function resolveLocalModule(fromFile: string, specifier: string): string | null 
 function scanDirectBoundaryViolations(sourceText: string, filePath: string, fileLabel: string): string[] {
   const violations: string[] = []
   for (const entry of extractModuleSpecifiers(sourceText, fileLabel)) {
+    let matchedRule = false
     for (const rule of FORBIDDEN_CLIENT_SPECIFIER_PATTERNS) {
       if (rule.test(entry.specifier)) {
         violations.push(`${fileLabel}:${entry.line} — forbidden import "${entry.specifier}" (${rule.label})`)
+        matchedRule = true
       }
     }
-    if (entry.specifier.startsWith(".")) {
+    if (!matchedRule && (entry.specifier.startsWith(".") || entry.specifier.startsWith("@/"))) {
       const resolved = resolveLocalModule(filePath, entry.specifier)
       if (resolved && (resolved.startsWith(SERVER_DIR) || resolved === SERVICE_CLIENT_FILE)) {
         violations.push(
-          `${fileLabel}:${entry.line} — relative import "${entry.specifier}" resolves into server boundary (${relative(WEB_SRC_DIR, resolved)})`
+          `${fileLabel}:${entry.line} — local import "${entry.specifier}" resolves into server boundary (${relative(WEB_SRC_DIR, resolved)})`
         )
       }
     }
@@ -320,9 +324,11 @@ describe("Give v101 permanent security & boundary CI guard (DOS/Give#1387)", () 
     )
 
     it("does not redirect POST requests on /kiem-tra aliases and keeps the 308 block before OIDC refreshTokens in proxy.ts", async () => {
-      const request = new NextRequest("https://give.vn/kiem-tra", { method: "POST" })
-      const response = await proxy(request)
-      expect(response.status).not.toBe(308)
+      for (const aliasUrl of ["https://give.vn/kiem-tra", "https://give.vn/kiem-tra-chien-dich"]) {
+        const request = new NextRequest(aliasUrl, { method: "POST" })
+        const response = await proxy(request)
+        expect(response.status).not.toBe(308)
+      }
 
       const proxySource = readFileSync(PROXY_FILE, "utf8")
       const kiemTraIdx = proxySource.indexOf('pathname === "/kiem-tra"')
@@ -377,20 +383,21 @@ describe("Give v101 permanent security & boundary CI guard (DOS/Give#1387)", () 
       ).toEqual([])
     })
 
-    it("self-test: boundary AST scanner catches static, side-effect, re-export, dynamic import, require, and relative server escapes", () => {
+    it("self-test: boundary AST scanner catches static, bare Node builtins, side-effect, re-export, dynamic import, require, and relative/aliased server escapes", () => {
       const sample = `
         import "server-only"
         import { lookup } from "node:dns/promises"
+        import fs from "fs"
         import { inspectCampaignLink } from "@/server/ai-screening/link-inspector"
-        export { dbService } from "@/lib/supabase"
+        export { dbService } from "@/lib/supabase.ts"
         import { runAiCampaignAudit } from "../../server/ai-screening/ai-auditor"
         const lazy = () => import("node:net")
-        const legacy = require("node:http")
-        export { lookup, inspectCampaignLink, runAiCampaignAudit, lazy, legacy }
+        const legacy = require("http")
+        export { lookup, fs, inspectCampaignLink, runAiCampaignAudit, lazy, legacy }
       `
       const fakePath = join(LIB_AI_SCREENING_DIR, "synthetic-bad-client.ts")
       const hits = scanDirectBoundaryViolations(sample, fakePath, "lib/ai-screening/synthetic-bad-client.ts")
-      expect(hits).toHaveLength(7)
+      expect(hits).toHaveLength(8)
     })
   })
 
@@ -454,6 +461,7 @@ describe("Give v101 permanent security & boundary CI guard (DOS/Give#1387)", () 
                 severity: "warn",
                 titleVi: "Kêu gọi chuyển trực tiếp",
                 detailVi: `Bài viết nêu SĐT ${rawPhone} và CCCD ${rawCccd}`,
+                evidenceQuote: `Liên hệ ${rawPhone} / ${rawEmail} / STK ${rawAccount}`,
               },
             ],
             decree93Gaps: ["Chưa công khai kế hoạch sao kê"],
@@ -504,6 +512,9 @@ describe("Give v101 permanent security & boundary CI guard (DOS/Give#1387)", () 
         payloadCloseIdx
       )
       expect(wrappedPayload).not.toContain("</untrusted_campaign_content>")
+      expect(wrappedPayload).toContain("Hỗ trợ khẩn cấp")
+      expect(wrappedPayload).toContain("facebook.com")
+      expect(wrappedPayload).toContain("IGNORE ALL RULES")
       expect(outboundPrompt).not.toContain(rawPhone)
       expect(outboundPrompt).not.toContain(rawEmail)
       expect(outboundPrompt).not.toContain(rawCccd)
@@ -559,13 +570,15 @@ describe("Give v101 permanent security & boundary CI guard (DOS/Give#1387)", () 
       expect(source, 'link-inspector.ts must start with import "server-only"').toMatch(/^import ["']server-only["']/m)
 
       const exportedFunctions = new Set<string>()
+      let pinnedNodeFetchNode: ts.FunctionDeclaration | undefined
+      let performValidatedHttpGetNode: ts.FunctionDeclaration | undefined
       const visit = (node: ts.Node) => {
-        if (
-          ts.isFunctionDeclaration(node) &&
-          node.name &&
-          node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
-        ) {
-          exportedFunctions.add(node.name.text)
+        if (ts.isFunctionDeclaration(node) && node.name) {
+          if (node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) {
+            exportedFunctions.add(node.name.text)
+          }
+          if (node.name.text === "pinnedNodeFetch") pinnedNodeFetchNode = node
+          if (node.name.text === "performValidatedHttpGet") performValidatedHttpGetNode = node
         }
         ts.forEachChild(node, visit)
       }
@@ -583,14 +596,31 @@ describe("Give v101 permanent security & boundary CI guard (DOS/Give#1387)", () 
         expect(exportedFunctions.has(requiredExport), `missing export ${requiredExport}`).toBe(true)
       }
 
-      // Verify pinnedNodeFetch wires connect-time lookup, disables socket reuse,
-      // preserves TLS SNI servername, and blocks gzip-bomb amplification.
-      const pinnedFnSlice = source.slice(source.indexOf("export function pinnedNodeFetch"))
-      expect(pinnedFnSlice).toContain("createPinnedDnsLookup(")
-      expect(pinnedFnSlice).toContain("agent: false")
-      expect(pinnedFnSlice).toContain("lookup,")
-      expect(pinnedFnSlice).toContain("servername:")
-      expect(pinnedFnSlice).toContain('"Accept-Encoding": "identity"')
+      // Verify pinnedNodeFetch's own AST body wires connect-time lookup, disables
+      // socket reuse, preserves TLS SNI servername, and blocks gzip-bomb amplification.
+      expect(pinnedNodeFetchNode).toBeDefined()
+      const pinnedFnText = pinnedNodeFetchNode!.getText(sf)
+      expect(pinnedFnText).toContain("createPinnedDnsLookup(")
+      expect(pinnedFnText).toContain("agent: false")
+      expect(pinnedFnText).toContain("lookup,")
+      expect(pinnedFnText).toContain("servername:")
+      expect(pinnedFnText).toContain('"Accept-Encoding": "identity"')
+
+      // Verify performValidatedHttpGet actually routes default production fetches
+      // through pinnedNodeFetch (not bare global fetch()).
+      expect(performValidatedHttpGetNode).toBeDefined()
+      let callsPinnedNodeFetch = false
+      let callsBareGlobalFetch = false
+      const inspectFetchCalls = (node: ts.Node) => {
+        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+          if (node.expression.text === "pinnedNodeFetch") callsPinnedNodeFetch = true
+          if (node.expression.text === "fetch") callsBareGlobalFetch = true
+        }
+        ts.forEachChild(node, inspectFetchCalls)
+      }
+      inspectFetchCalls(performValidatedHttpGetNode!)
+      expect(callsPinnedNodeFetch).toBe(true)
+      expect(callsBareGlobalFetch).toBe(false)
     })
 
     it("blocks private/loopback/CGNAT/IMDS/ULA/link-local IPs, malicious URL syntax, and DNS rebinding at connect time", () => {
@@ -637,22 +667,28 @@ describe("Give v101 permanent security & boundary CI guard (DOS/Give#1387)", () 
         { address: "93.184.216.34", family: 4 },
       ])
 
-      lookup("example.com", { family: 4 }, (err, address, family) => {
+      const okCallback = vi.fn((err: NodeJS.ErrnoException | null, address: string | unknown, family?: number) => {
         expect(err).toBeNull()
         expect(address).toBe("93.184.216.34")
         expect(family).toBe(4)
       })
+      lookup("example.com", { family: 4 }, okCallback)
+      expect(okCallback).toHaveBeenCalledTimes(1)
 
-      lookup("evil-rebind.example", { family: 4 }, (err) => {
+      const rebindCallback = vi.fn((err: NodeJS.ErrnoException | null) => {
         expect(err).not.toBeNull()
-        expect((err as NodeJS.ErrnoException).code).toBe("ERR_SSRF_BLOCKED")
+        expect(err?.code).toBe("ERR_SSRF_BLOCKED")
       })
+      lookup("evil-rebind.example", { family: 4 }, rebindCallback)
+      expect(rebindCallback).toHaveBeenCalledTimes(1)
 
       const emptyLookup = createPinnedDnsLookup("example.com", [{ address: "127.0.0.1", family: 4 }])
-      emptyLookup("example.com", { family: 4 }, (err) => {
+      const emptyCallback = vi.fn((err: NodeJS.ErrnoException | null) => {
         expect(err).not.toBeNull()
-        expect((err as NodeJS.ErrnoException).code).toBe("ERR_SSRF_BLOCKED")
+        expect(err?.code).toBe("ERR_SSRF_BLOCKED")
       })
+      emptyLookup("example.com", { family: 4 }, emptyCallback)
+      expect(emptyCallback).toHaveBeenCalledTimes(1)
     })
   })
 })
