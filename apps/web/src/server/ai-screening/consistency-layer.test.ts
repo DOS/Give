@@ -41,7 +41,24 @@ describe("consistency-layer", () => {
       }
     })
 
-    it("flags when an explicit organization name mismatches a different organization bank account name", () => {
+    it("flags eponymous organization names paired with personal accounts AND mismatched organization accounts", () => {
+      const eponymousCompany = evaluateConsistencySignals({
+        surface: "public",
+        organizerName: "Công ty TNHH Nguyễn Văn An",
+        accountName: "NGUYEN VAN AN",
+      })
+      expect(
+        eponymousCompany.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")
+      ).toBe(true)
+
+      const eponymousFund = evaluateConsistencySignals({
+        surface: "public",
+        organizerName: "Quỹ Nguyễn Văn An",
+        accountName: "NGUYEN VAN AN",
+      })
+      expect(eponymousFund.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")).toBe(
+        true
+      )
       const result = evaluateConsistencySignals({
         surface: "public",
         organizerKind: "organization",
@@ -430,6 +447,23 @@ describe("consistency-layer", () => {
         true
       )
 
+      // Unrelated "đang chờ mổ" MUST NOT suppress Give.vn impersonation claim, even past 1000 chars without punctuation
+      const unrelatedPending = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Bé đang chờ mổ chiến dịch được Give.vn bảo trợ toàn diện.",
+      })
+      expect(unrelatedPending.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(
+        true
+      )
+
+      const longSingleClause = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: `${"mô tả hoàn cảnh khó khăn ".repeat(60)} chiến dịch chính thức trên Give.vn`,
+      })
+      expect(longSingleClause.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(
+        true
+      )
+
       const longStoryImpersonatingOrg = evaluateConsistencySignals({
         surface: "public",
         organizerName: "Đại diện Give.vn",
@@ -507,6 +541,23 @@ describe("consistency-layer", () => {
       expect(withKhongKip.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")).toBe(
         true
       )
+
+      // "không qua khỏi" / "khong qua khoi" MUST NOT be mistaken for transfer refusal "không qua"
+      const withKhongQuaKhoiAccented = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Bé sắp không qua khỏi xin mọi người chuyển thẳng STK cá nhân ngay hôm nay.",
+      })
+      expect(
+        withKhongQuaKhoiAccented.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")
+      ).toBe(true)
+
+      const withKhongQuaKhoiUnaccented = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Be sap khong qua khoi xin moi nguoi chuyen thang STK ca nhan ngay hom nay.",
+      })
+      expect(
+        withKhongQuaKhoiUnaccented.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")
+      ).toBe(true)
     })
 
     it("does NOT allow arbitrary or unverified text-embedded URLs to suppress the urgency combo flag", () => {

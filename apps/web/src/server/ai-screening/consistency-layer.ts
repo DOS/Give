@@ -236,6 +236,7 @@ const QUY_QUALIFIER_PHRASES: readonly (readonly string[])[] = [
   ["trai", "tim"],
   ["nhi", "dong"],
   ["cuu", "tro"],
+  ["thanh", "nien"],
 ]
 
 const HOI_QUALIFIER_PHRASES: readonly (readonly string[])[] = [
@@ -745,7 +746,7 @@ function detectTextOfficialClaim(rawText: string | null | undefined, maxChars: n
   if (!rawText?.trim()) return null
   const bounded = rawText.slice(0, maxChars)
   for (const clause of splitClauses(bounded)) {
-    const tokens = tokenizeAligned(clause, 1_000)
+    const tokens = tokenizeAligned(clause, MAX_TEXT_CHARS)
     const claim = detectTextOfficialClaimInClause(tokens)
     if (claim) return claim
   }
@@ -801,7 +802,14 @@ function evaluateOrgVsAccountConsistency(input: ConsistencyEvaluationInput): {
 
   const comparison = orgClaim.claimedName ? compareOrgLegalName(accountName, orgClaim.claimedName) : null
 
-  if (comparison && (comparison.matchLevel === "exact" || comparison.matchLevel === "strong_match")) {
+  // Only accept an `exact`/`strong_match` early return when the bank account does NOT look like a personal account
+  // lacking institutional markers — otherwise "Công ty TNHH Nguyễn Văn An" / "Quỹ Nguyễn Văn An" paired with personal
+  // bank account "NGUYEN VAN AN" would silently bypass the personal-account mismatch flag.
+  if (
+    comparison &&
+    (comparison.matchLevel === "exact" || comparison.matchLevel === "strong_match") &&
+    !(accountIsPersonal && !accountHasOrgMarker)
+  ) {
     return { signal: null, delta: 0 }
   }
 
@@ -979,7 +987,7 @@ function hasTransparencyNegationBefore(tokens: AlignedTokens, matchIdx: number):
 
 function hasPositivePhraseInRawText(rawText: string, phrases: readonly (readonly string[])[]): boolean {
   for (const clause of splitClauses(rawText)) {
-    const tokens = tokenizeAligned(clause, 1_000)
+    const tokens = tokenizeAligned(clause, MAX_TEXT_CHARS)
     for (let i = 0; i < tokens.asciiTokens.length; i += 1) {
       for (const phrase of phrases) {
         if (matchesPhraseAt(tokens.asciiTokens, i, phrase) && !hasTransparencyNegationBefore(tokens, i)) {
@@ -1111,8 +1119,6 @@ const IMPERSONATION_NEGATION_ACCENTED: readonly (readonly string[])[] = [
   ["không", "hề"],
   ["không", "được"],
   ["không", "thuộc"],
-  ["đang", "chờ"],
-  ["chờ"],
   ["not"],
   ["unverified"],
 ]
@@ -1124,10 +1130,22 @@ const IMPERSONATION_NEGATION_UNACCENTED: readonly (readonly string[])[] = [
   ["khong", "he"],
   ["khong", "duoc"],
   ["khong", "thuoc"],
-  ["dang", "cho"],
   ["not"],
   ["unverified"],
 ]
+
+const PENDING_GOVERNING_GAP_WORDS = new Set(["duoc", "ben", "doi", "ngu", "he", "thong", "tu", "phia"])
+
+function isPendingDirectlyGoverningClaim(tokens: AlignedTokens, pendingEndIdx: number, matchIdx: number): boolean {
+  if (pendingEndIdx > matchIdx) return false
+  if (matchIdx - pendingEndIdx > 3) return false
+  for (let i = pendingEndIdx; i < matchIdx; i += 1) {
+    if (!PENDING_GOVERNING_GAP_WORDS.has(tokens.asciiTokens[i]!)) {
+      return false
+    }
+  }
+  return true
+}
 
 const IMPERSONATION_SUBCLAUSE_BOUNDARY_WORDS = new Set(["nhung", "ma", "vi", "do", "boi", "nen"])
 
@@ -1157,6 +1175,15 @@ function hasImpersonationNegationBefore(tokens: AlignedTokens, matchIdx: number)
       ) {
         continue
       }
+      if (
+        matchesPhraseAt(tokens.unicodeTokens, pos, ["đang", "chờ"]) &&
+        isPendingDirectlyGoverningClaim(tokens, pos + 2, matchIdx)
+      ) {
+        return true
+      }
+      if (tokens.unicodeTokens[pos] === "chờ" && isPendingDirectlyGoverningClaim(tokens, pos + 1, matchIdx)) {
+        return true
+      }
       if (IMPERSONATION_NEGATION_ACCENTED.some((neg) => matchesPhraseAt(tokens.unicodeTokens, pos, neg))) {
         return true
       }
@@ -1172,6 +1199,12 @@ function hasImpersonationNegationBefore(tokens: AlignedTokens, matchIdx: number)
       matchesPhraseAt(tokens.asciiTokens, pos, ["chua", "benh"])
     ) {
       continue
+    }
+    if (
+      matchesPhraseAt(tokens.asciiTokens, pos, ["dang", "cho"]) &&
+      isPendingDirectlyGoverningClaim(tokens, pos + 2, matchIdx)
+    ) {
+      return true
     }
     if (IMPERSONATION_NEGATION_UNACCENTED.some((neg) => matchesPhraseAt(tokens.asciiTokens, pos, neg))) {
       return true
@@ -1194,9 +1227,9 @@ function evaluateGiveImpersonation(input: ConsistencyEvaluationInput): { signal:
 
   let matched = false
   // Split on sentence/clause punctuation while preserving dots inside "give.vn"
-  const clauses = rawCombined.replace(/give\.vn/gi, "give vn").split(/[.,;!?\n]+/)
+  const clauses = rawCombined.replace(/give\.vn/gi, "give vn").split(/[,;!?\n]+|\.(?=\s|$)/)
   for (const clause of clauses) {
-    const tokens = tokenizeAligned(clause, 1_000)
+    const tokens = tokenizeAligned(clause, MAX_TEXT_CHARS)
     if (tokens.asciiTokens.length === 0) continue
     for (let i = 0; i < tokens.asciiTokens.length; i += 1) {
       for (const phrase of GIVE_IMPERSONATION_TOKEN_PHRASES) {
@@ -1324,6 +1357,8 @@ function hasPersonalTransferNegationBefore(tokens: AlignedTokens, matchIdx: numb
   }
   if (tokens.hasDiacritics) {
     for (let pos = windowStart; pos < matchIdx; pos += 1) {
+      // Never treat "không qua khỏi" ("won't survive") as a transfer refusal ("không qua" = "not via")
+      if (matchesPhraseAt(tokens.unicodeTokens, pos, ["không", "qua", "khỏi"])) continue
       if (TRANSFER_REFUSAL_ACCENTED.some((refusal) => matchesPhraseAt(tokens.unicodeTokens, pos, refusal))) {
         return true
       }
@@ -1331,6 +1366,7 @@ function hasPersonalTransferNegationBefore(tokens: AlignedTokens, matchIdx: numb
     return false
   }
   for (let pos = windowStart; pos < matchIdx; pos += 1) {
+    if (matchesPhraseAt(tokens.asciiTokens, pos, ["khong", "qua", "khoi"])) continue
     if (TRANSFER_REFUSAL_UNACCENTED.some((refusal) => matchesPhraseAt(tokens.asciiTokens, pos, refusal))) {
       return true
     }
@@ -1340,7 +1376,7 @@ function hasPersonalTransferNegationBefore(tokens: AlignedTokens, matchIdx: numb
 
 function hasUnnegatedPersonalTransferInText(rawCombinedText: string): boolean {
   for (const clause of splitClauses(rawCombinedText)) {
-    const tokens = tokenizeAligned(clause, 1_000)
+    const tokens = tokenizeAligned(clause, MAX_TEXT_CHARS)
     for (let i = 0; i < tokens.asciiTokens.length; i += 1) {
       for (const phrase of PERSONAL_TRANSFER_TEXT_TOKEN_PHRASES) {
         if (matchesPhraseAt(tokens.asciiTokens, i, phrase) && !hasPersonalTransferNegationBefore(tokens, i)) {
