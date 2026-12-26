@@ -457,11 +457,17 @@ describe("checker-shared helpers (DOS/Give#1034)", () => {
     expect(stkBankPrefix.bankBin).toBe("970416")
     expect(stkBankPrefix.needsBankSelector).toBe(false)
 
-    // Oversized >400-char URL falls back to free text so socialUrl 400-char Zod cap never rejects it
-    const longUrl = `https://facebook.com/posts/${"a".repeat(410)}`
-    const detectedLongUrl = detectSmartCheckerInput(longUrl)
-    expect(detectedLongUrl.kind).toBe("text")
-    expect(detectedLongUrl.needsBankSelector).toBe(false)
+    // Realistic long Facebook URL (450+ chars, within 2048-char cap) is detected as a link
+    const mediumLongUrl = `https://facebook.com/posts/${"a".repeat(410)}`
+    const detectedMediumLongUrl = detectSmartCheckerInput(mediumLongUrl)
+    expect(detectedMediumLongUrl.kind).toBe("url")
+    expect(detectedMediumLongUrl.needsBankSelector).toBe(false)
+
+    // Oversized >2048-char URL falls back to free text so socialUrl MAX_LINK_URL_CHARS Zod cap never rejects it
+    const oversizedUrl = `https://facebook.com/posts/${"a".repeat(2050)}`
+    const detectedOversizedUrl = detectSmartCheckerInput(oversizedUrl)
+    expect(detectedOversizedUrl.kind).toBe("text")
+    expect(detectedOversizedUrl.needsBankSelector).toBe(false)
 
     // Free-text campaign callout — never reveals bank selector
     const freeText = detectSmartCheckerInput("Mọi người ơi chuyển khoản gấp giúp bé mổ tim hôm nay nhé")
@@ -1558,5 +1564,436 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
       fileInput.dispatchEvent(new Event("change", { bubbles: true }))
     })
     expect(container.querySelector("[data-image-scan-error]")?.textContent).toContain("quá thời gian chờ")
+  })
+
+  it("renders live platform pills, honest login-wall fallback with 1-tap paste/screenshot actions, and 4-block Decree-13 masked donor report (Give v101E, DOS/Give#1371)", async () => {
+    const receivedFormDatas: FormData[] = []
+    const loginWallReport = makeSampleReport({
+      linkInspection: {
+        urlMasked: "facebook.com/groups/tu-thien/posts/998877",
+        platform: "facebook",
+        platformLabelVi: "Facebook",
+        domain: "facebook.com",
+        isHttps: true,
+        isShortener: false,
+        fetchStatus: "login_wall",
+        fetchNoteVi: "Facebook yêu cầu đăng nhập nên máy chủ không thể đọc nội dung bài đăng.",
+        extractedPhoneCount: 0,
+        extractedBankAccountCount: 0,
+      },
+      completeness: {
+        score: 48,
+        providedCount: 2,
+        missingFactsVi: ["Chưa có nội dung bài đăng để phân tích văn bản kêu gọi."],
+      },
+      ai: {
+        status: "ok",
+        model: "google/gemini-2.5-flash",
+        summaryVi: "Bài đăng có dấu hiệu tạo áp lực thời gian và thiếu công khai đơn vị phối hợp.",
+        accuracyAssessmentVi:
+          "Thiếu xác minh tổ chức và tên chủ tài khoản Nguyễn Văn An chưa khớp tổ chức kêu gọi 0912345678.",
+        decree93Gaps: ["Chưa nêu rõ thời gian kết thúc tiếp nhận."],
+        scamIndicatorsVi: ["Thúc giục chuyển khoản gấp vào tài khoản cá nhân 19034567891234."],
+        recommendedChecksVi: ["Đối chiếu sao kê tài khoản riêng trước khi chuyển tiền."],
+      },
+    })
+
+    const actionMock = vi.fn<PublicAiCheckAction>(async (_prev, formData) => {
+      receivedFormDatas.push(formData)
+      if (formData.get("presetId") === "transparent_sample") {
+        return {
+          ok: true,
+          status: "demo",
+          presetId: "transparent_sample",
+          report: makeVerifiedTransparentReport(),
+          submittedAt: 9002,
+        }
+      }
+      return {
+        ok: true,
+        status: "completed",
+        report: loginWallReport,
+        submittedAt: 9001,
+      }
+    })
+
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: actionMock }))
+    })
+
+    const smartTextarea = container.querySelector<HTMLTextAreaElement>("[data-smart-input]")!
+
+    // 1. Live platform pill detection for scheme-less Facebook, Threads, X, TikTok, shortener, and lookalike links
+    setControlValue(smartTextarea, "threads.net/@quy_abc/post/abc123")
+    const threadsPill = container.querySelector('[data-smart-platform-pill="threads"]')!
+    expect(threadsPill).not.toBeNull()
+    expect(threadsPill.textContent).toBe("Threads")
+    expect(threadsPill.className.split(/\s+/)).toEqual(expect.arrayContaining(["whitespace-normal", "max-w-full"]))
+    expect(threadsPill.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    expect(container.querySelector("[data-smart-link-hint]")?.textContent).toContain("Threads")
+
+    setControlValue(smartTextarea, "x.com/charity_vn/status/123456")
+    expect(container.querySelector('[data-smart-platform-pill="x"]')?.textContent).toBe("X (Twitter)")
+
+    setControlValue(smartTextarea, "bit.ly/ung-ho-khan")
+    expect(container.querySelector('[data-smart-platform-pill="shortener"]')?.textContent).toBe("Link rút gọn")
+    expect(container.querySelector("[data-smart-link-hint]")?.textContent).toContain("ẩn địa chỉ đích")
+
+    setControlValue(smartTextarea, "facebook.com/groups/tu-thien/posts/998877")
+    expect(container.querySelector('[data-smart-platform-pill="facebook"]')?.textContent).toBe("Facebook")
+
+    // Add personal PII in advanced details to verify zero raw PII leaks into the 4-block breakdown
+    const advDetails = container.querySelector<HTMLDetailsElement>("[data-advanced-details]")!
+    const phoneInput = container.querySelector<HTMLInputElement>('input[name="phone"]')!
+    const acctInput = container.querySelector<HTMLInputElement>('input[name="accountNumber"]')!
+    const holderInput = container.querySelector<HTMLInputElement>('input[name="accountName"]')!
+    const orgInput = container.querySelector<HTMLInputElement>('input[name="organizerName"]')!
+    setControlValue(phoneInput, "0912345678")
+    setControlValue(acctInput, "19034567891234")
+    setControlValue(holderInput, "Nguyễn Văn An")
+    setControlValue(orgInput, "Nguyễn Văn An")
+
+    // Submit scheme-less Facebook link -> normalizes to https:// in socialUrl
+    const submitBtn = container.querySelector<HTMLButtonElement>("[data-submit-check]")!
+    await act(async () => {
+      submitBtn.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
+      )
+    })
+
+    expect(receivedFormDatas).toHaveLength(1)
+    expect(receivedFormDatas[0].get("socialUrl")).toBe("https://facebook.com/groups/tu-thien/posts/998877")
+
+    // 2. Honest Unreadable / Login-Wall Fallback Card + 1-tap actions
+    const fallbackCard = container.querySelector('[data-link-fallback-card][data-link-fetch-status="login_wall"]')!
+    expect(fallbackCard).not.toBeNull()
+    expect(fallbackCard.textContent).toContain("Facebook")
+    expect(fallbackCard.textContent).toContain("facebook.com")
+
+    // 1-tap "Dán nội dung bài đăng" expands advanced details and focuses campaignStory textarea via requestAnimationFrame
+    const pasteContentBtn = fallbackCard.querySelector<HTMLButtonElement>("[data-fallback-paste-content]")!
+    expect(advDetails.open).toBe(false)
+    await act(async () => {
+      pasteContentBtn.click()
+      await new Promise<void>((resolveFrame) => {
+        requestAnimationFrame(() => resolveFrame())
+      })
+    })
+    expect(advDetails.open).toBe(true)
+    const storyTextarea = container.querySelector<HTMLTextAreaElement>('textarea[name="campaignStory"]')!
+    expect(document.activeElement).toBe(storyTextarea)
+
+    // 1-tap "Dán / tải ảnh chụp màn hình" triggers hidden file input click
+    const fileInput = container.querySelector<HTMLInputElement>("[data-image-scan-input]")!
+    const fileClickSpy = vi.spyOn(fileInput, "click").mockImplementation(() => {})
+    const uploadShotBtn = fallbackCard.querySelector<HTMLButtonElement>("[data-fallback-upload-screenshot]")!
+    act(() => {
+      uploadShotBtn.click()
+    })
+    expect(fileClickSpy).toHaveBeenCalledTimes(1)
+
+    // 3. 4-Block Executive Donor Risk Report
+    const breakdownRoot = container.querySelector("[data-donor-risk-breakdown]")!
+    expect(breakdownRoot).not.toBeNull()
+
+    // Block 1: Accuracy & Completeness
+    const block1 = breakdownRoot.querySelector('[data-breakdown-block="accuracy"]')!
+    expect(block1.querySelector("[data-completeness-score]")?.textContent).toBe("48%")
+    expect(block1.querySelector('[role="progressbar"]')).not.toBeNull()
+    expect(block1.querySelector("[data-ai-accuracy-assessment]")?.textContent).toContain("N*** V*** A***")
+    expect(block1.querySelector("[data-accuracy-missing-points]")?.textContent).toContain("nội dung bài đăng")
+
+    // Block 2: Scam Red Flags with 3 distinct source tags (Code tự động, Cảnh báo cộng đồng, Nhận định AI)
+    const block2 = breakdownRoot.querySelector('[data-breakdown-block="red-flags"]')!
+    const originBadges = Array.from(block2.querySelectorAll("[data-red-flag-origin]")).map((el) => el.textContent)
+    expect(originBadges).toContain("Code tự động")
+    expect(originBadges).toContain("Cảnh báo cộng đồng")
+    expect(originBadges).toContain("Nhận định AI")
+
+    // Block 3: Per-item risk cards (all 5 items)
+    const block3 = breakdownRoot.querySelector('[data-breakdown-block="item-risks"]')!
+    for (const key of ["link", "bank_account", "phone", "organizer", "content"] as const) {
+      const row = block3.querySelector(`[data-item-risk-row="${key}"]`)
+      expect(row, `missing item risk row ${key}`).not.toBeNull()
+      expect(row?.querySelector("[data-item-risk-badge]")).not.toBeNull()
+      expect(row?.querySelector("[data-item-risk-value]")).not.toBeNull()
+    }
+
+    // Block 4: Prioritized action suggestions + Verification Card button
+    const block4 = breakdownRoot.querySelector('[data-breakdown-block="suggestions"]')!
+    const suggestionItems = block4.querySelectorAll("[data-action-suggestions] li")
+    expect(suggestionItems.length).toBeGreaterThanOrEqual(3)
+    expect(block4.querySelector("[data-open-verification-card]")).not.toBeNull()
+
+    // STRICT Decree 13 zero raw PII inside 4-block breakdown
+    const breakdownText = breakdownRoot.textContent ?? ""
+    expect(breakdownText).not.toContain("0912345678")
+    expect(breakdownText).not.toContain("19034567891234")
+    expect(breakdownText).not.toContain("Nguyễn Văn An")
+    expect(breakdownText).not.toMatch(/DOSafe/i)
+
+    // Every Badge inside the 4-block breakdown wraps cleanly inside a min-w-0 parent
+    const breakdownBadges = Array.from(
+      breakdownRoot.querySelectorAll(
+        "[data-completeness-tier], [data-red-flags-count], [data-red-flag-origin], [data-item-risks-provided-count], [data-item-risk-badge]"
+      )
+    )
+    expect(breakdownBadges.length).toBeGreaterThanOrEqual(8)
+    for (const badge of breakdownBadges) {
+      const classes = badge.className.split(/\s+/)
+      expect(classes).toEqual(expect.arrayContaining(["h-auto", "max-w-full", "whitespace-normal"]))
+      expect(classes).not.toContain("whitespace-nowrap")
+      expect(badge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    }
+
+    // 4. Transparent demo preset renders crisp green reassurance state when verdict is safe and 0 red flags exist, with zero BIN/NAPAS jargon
+    const transparentBtn = container.querySelector<HTMLButtonElement>('[data-demo-preset="transparent_sample"]')!
+    await act(async () => {
+      transparentBtn.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: transparentBtn })
+      )
+    })
+    expect(container.querySelector("[data-link-fallback-card]")).toBeNull()
+    expect(container.querySelector("[data-red-flags-clear]")?.textContent).toContain("Chưa phát hiện dấu hiệu lừa đảo")
+    expect(container.querySelector("[data-donor-risk-breakdown]")?.textContent).not.toMatch(
+      /DOSafe|\bNAPAS\b|\bBIN\b|4\s*lớp/i
+    )
+    expect(container.querySelectorAll(".card .card")).toHaveLength(0)
+    expect(container.innerHTML).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue)-/
+    )
+  })
+
+  it("never shows false green in Block 2 when verdict is neutral (insufficient data or degraded safety check), suppresses fallback after content is pasted, and scrubs NAPAS/BIN jargon (Give v101E)", async () => {
+    const degradedReport = makeInsufficientDataReport({
+      dosafe: { status: "unavailable", verdicts: [] },
+      linkInspection: {
+        urlMasked: "facebook.com/groups/demo/posts/42",
+        platform: "facebook",
+        platformLabelVi: "Facebook",
+        domain: "facebook.com",
+        isHttps: true,
+        isShortener: false,
+        fetchStatus: "login_wall",
+        fetchNoteVi: "Facebook yêu cầu đăng nhập.",
+        extractedPhoneCount: 0,
+        extractedBankAccountCount: 0,
+      },
+      pillars: {
+        ...makeInsufficientDataReport().pillars,
+        bank_account: {
+          pillar: "bank_account",
+          labelVi: "Tài khoản nhận tiền",
+          score: 0,
+          level: "low",
+          checked: true,
+          signals: [
+            {
+              id: "bank-valid-napas-bin",
+              pillar: "bank_account",
+              severity: "pass",
+              titleVi: "Ngân hàng NAPAS hợp lệ (VCB)",
+              detailVi: "Mã BIN 970436 khớp danh sách NAPAS chuẩn.",
+              source: "rules",
+            },
+          ],
+        },
+      },
+    })
+
+    const actionMock = vi.fn<PublicAiCheckAction>(async () => ({
+      ok: true,
+      status: "completed",
+      report: degradedReport,
+      submittedAt: 9101,
+    }))
+
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: actionMock }))
+    })
+
+    // Advanced socialUrl input uses type="text" + inputMode="url" so scheme-less URLs never block submission
+    const advSocialUrl = container.querySelector<HTMLInputElement>('input[name="socialUrl"]')!
+    expect(advSocialUrl.type).toBe("text")
+    expect(advSocialUrl.inputMode).toBe("url")
+
+    // Submit with link + campaignTitle ONLY (no post story yet) -> fallback card STILL shows and honestly discloses incomplete lookup, Block 2 stays NEUTRAL (never green!)
+    const smartTextarea = container.querySelector<HTMLTextAreaElement>("[data-smart-input]")!
+    const titleInput = container.querySelector<HTMLInputElement>('input[name="campaignTitle"]')!
+    setControlValue(smartTextarea, "facebook.com/groups/demo/posts/42")
+    setControlValue(titleInput, "Xây 4 lớp học vùng cao")
+    const submitBtn = container.querySelector<HTMLButtonElement>("[data-submit-check]")!
+    await act(async () => {
+      submitBtn.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
+      )
+    })
+
+    expect(container.querySelector('[data-traffic-light-verdict="neutral"]')).not.toBeNull()
+    const fallbackCard = container.querySelector("[data-link-fallback-card]")!
+    expect(fallbackCard).not.toBeNull()
+    expect(fallbackCard.textContent).toContain("cấu trúc tên miền")
+    expect(fallbackCard.textContent).toContain("chưa hoàn tất đối chiếu cảnh báo riêng")
+
+    const block2 = container.querySelector('[data-breakdown-block="red-flags"]')!
+    expect(block2.querySelector("[data-red-flags-clear]")).toBeNull()
+    expect(block2.querySelector("[data-red-flags-neutral]")).not.toBeNull()
+    expect(block2.innerHTML).not.toContain("bg-primary-soft")
+    expect(block2.textContent).toContain("chưa đủ dữ liệu")
+
+    // Zero NAPAS / BIN / DOSafe jargon in rendered 4-block breakdown
+    const breakdownText = container.querySelector("[data-donor-risk-breakdown]")?.textContent ?? ""
+    expect(breakdownText).toContain("Ngân hàng Việt Nam hợp lệ")
+    expect(breakdownText).not.toMatch(/DOSafe|\bNAPAS\b|\bBIN\b|4\s*lớp/i)
+
+    // Follow-up submit AFTER pasting post content suppresses BOTH the login-wall prompt AND the redundant "Dán thêm nội dung bài đăng" suggestion
+    const storyTextarea = container.querySelector<HTMLTextAreaElement>('textarea[name="campaignStory"]')!
+    setControlValue(storyTextarea, "Nội dung kêu gọi ủng hộ xây 4 lớp học đã dán đầy đủ.")
+    await act(async () => {
+      submitBtn.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
+      )
+    })
+    expect(container.querySelector("[data-link-fallback-card]")).toBeNull()
+    expect(container.querySelector("[data-action-suggestions]")?.textContent).not.toContain(
+      "Dán thêm nội dung bài đăng"
+    )
+
+    // SSRF-blocked link + successful phone lookup (dosafe.status="ok") MUST still show danger refusal copy, never claiming link safety check
+    const ssrfBlockedAction = vi.fn<PublicAiCheckAction>(async () => ({
+      ok: true,
+      status: "completed",
+      report: makeSampleReport({
+        dosafe: {
+          status: "ok",
+          verdicts: [
+            {
+              entityType: "phone",
+              entityIdMasked: "****5678",
+              riskScore: 0,
+              riskLevel: "safe",
+              flagged: false,
+              categories: [],
+              sources: ["Cộng đồng"],
+              signals: [],
+              clusterLinked: false,
+            },
+          ],
+        },
+        linkInspection: {
+          urlMasked: "redirect.example/hop",
+          platform: "website",
+          platformLabelVi: "Trang web",
+          domain: "redirect.example",
+          isHttps: true,
+          isShortener: false,
+          fetchStatus: "blocked",
+          fetchNoteVi: "Liên kết bị chặn do trỏ tới địa chỉ nội bộ hoặc không hợp lệ.",
+          extractedPhoneCount: 0,
+          extractedBankAccountCount: 0,
+        },
+      }),
+      submittedAt: 9102,
+    }))
+
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: ssrfBlockedAction }))
+    })
+    const blockedInput = container.querySelector<HTMLTextAreaElement>("[data-smart-input]")!
+    setControlValue(blockedInput, "https://redirect.example/hop")
+    const blockedStory = container.querySelector<HTMLTextAreaElement>('textarea[name="campaignStory"]')!
+    setControlValue(blockedStory, "")
+    const blockedSubmit = container.querySelector<HTMLButtonElement>("[data-submit-check]")!
+    await act(async () => {
+      blockedSubmit.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: blockedSubmit })
+      )
+    })
+
+    const blockedCard = container.querySelector('[data-link-fallback-card][data-link-fetch-status="blocked"]')!
+    expect(blockedCard).not.toBeNull()
+    expect(blockedCard.className).toContain("bg-danger-soft")
+    expect(blockedCard.textContent).toContain("địa chỉ đích không hợp lệ hoặc nội bộ")
+    expect(blockedCard.textContent).toContain("không nên bấm mở liên kết này")
+    expect(blockedCard.textContent).not.toContain("đã kiểm tra độ an toàn")
+  })
+
+  it("schedules focus & scroll via requestAnimationFrame after expanding advanced details (with queueMicrotask fallback when RAF is unavailable) (DOS/Give#1379)", async () => {
+    const loginWallReport = makeSampleReport({
+      linkInspection: {
+        urlMasked: "facebook.com/groups/tu-thien/posts/555",
+        platform: "facebook",
+        platformLabelVi: "Facebook",
+        domain: "facebook.com",
+        isHttps: true,
+        isShortener: false,
+        fetchStatus: "login_wall",
+        fetchNoteVi: "Facebook yêu cầu đăng nhập.",
+        extractedPhoneCount: 0,
+        extractedBankAccountCount: 0,
+      },
+    })
+    const actionMock = vi.fn<PublicAiCheckAction>(async () => ({
+      ok: true,
+      status: "completed",
+      report: loginWallReport,
+      submittedAt: 9201,
+    }))
+
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: actionMock }))
+    })
+
+    const smartTextarea = container.querySelector<HTMLTextAreaElement>("[data-smart-input]")!
+    setControlValue(smartTextarea, "https://facebook.com/groups/tu-thien/posts/555")
+    const submitBtn = container.querySelector<HTMLButtonElement>("[data-submit-check]")!
+    await act(async () => {
+      submitBtn.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
+      )
+    })
+
+    const scheduledFrames: FrameRequestCallback[] = []
+    const rafSpy = vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((cb) => {
+      scheduledFrames.push(cb)
+      return scheduledFrames.length
+    })
+    const storyTextarea = container.querySelector<HTMLTextAreaElement>('textarea[name="campaignStory"]')!
+    const scrollSpy = vi.fn()
+    storyTextarea.scrollIntoView = scrollSpy
+
+    const pasteContentBtn = container.querySelector<HTMLButtonElement>("[data-fallback-paste-content]")!
+    await act(async () => {
+      pasteContentBtn.click()
+      await Promise.resolve()
+    })
+
+    // Focus/scroll must NOT run prematurely in microtask before the RAF callback fires
+    expect(rafSpy).toHaveBeenCalledTimes(1)
+    expect(scrollSpy).not.toHaveBeenCalled()
+    expect(document.activeElement).not.toBe(storyTextarea)
+
+    act(() => {
+      scheduledFrames.shift()?.(16)
+    })
+    expect(scrollSpy).toHaveBeenCalledTimes(1)
+    expect(document.activeElement).toBe(storyTextarea)
+    rafSpy.mockRestore()
+
+    // Fallback path when requestAnimationFrame is unavailable (e.g. non-browser test harness)
+    const originalRaf = globalThis.requestAnimationFrame
+    try {
+      ;(globalThis as unknown as { requestAnimationFrame?: typeof requestAnimationFrame }).requestAnimationFrame =
+        undefined
+      smartTextarea.focus()
+      expect(document.activeElement).toBe(smartTextarea)
+      await act(async () => {
+        pasteContentBtn.click()
+        await Promise.resolve()
+      })
+      expect(document.activeElement).toBe(storyTextarea)
+    } finally {
+      globalThis.requestAnimationFrame = originalRaf
+    }
   })
 })

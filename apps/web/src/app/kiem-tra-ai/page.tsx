@@ -13,11 +13,12 @@ import { AiCheckerClient } from "./AiCheckerClient"
 import { AI_CHECKER_FAQS, type AiCheckerFaqItem } from "./checker-shared"
 
 const HERO_HEADING = "Kiểm tra độ tin cậy trước khi chuyển tiền"
-const HERO_SUBTITLE = "Kiểm tra nhanh bài kêu gọi, số tài khoản hoặc số điện thoại trước khi chuyển tiền."
+const HERO_SUBTITLE =
+  "Dán link bài kêu gọi từ Facebook, Threads, X, TikTok, trang web — hoặc SĐT, số tài khoản, ảnh chụp màn hình — để kiểm tra trước khi chuyển tiền."
 
-const PAGE_TITLE = "Kiểm tra độ tin cậy bài kêu gọi thiện nguyện, SĐT & tài khoản"
+const PAGE_TITLE = "Kiểm tra độ tin cậy bài kêu gọi thiện nguyện, link MXH, SĐT & tài khoản"
 const PAGE_DESCRIPTION =
-  "Công cụ cộng đồng miễn phí kiểm tra nhanh đường dẫn bài kêu gọi, số điện thoại, tài khoản ngân hàng và quét ảnh chụp màn hình trước khi chuyển tiền ủng hộ. Ảnh chỉ xử lý tạm thời, không lưu trữ, kèm thẻ kết quả ẩn danh chia sẻ nhanh lên Zalo và Facebook."
+  "Công cụ cộng đồng miễn phí kiểm tra nhanh đường dẫn bài kêu gọi từ Facebook, Threads, X, TikTok, trang web, cùng số điện thoại, tài khoản ngân hàng và ảnh chụp màn hình trước khi chuyển tiền ủng hộ. Ảnh chỉ xử lý tạm thời, không lưu trữ, kèm thẻ kết quả ẩn danh chia sẻ nhanh lên Zalo và Facebook."
 
 export const maxDuration = 90
 

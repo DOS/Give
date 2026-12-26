@@ -79,6 +79,7 @@ describe("dosafe-client", () => {
     expect(maskDosafeEntityId("bank_account", "0011012345678")).toBe("****5678")
     expect(maskDosafeEntityId("email", "alice@example.com")).toBe("a***@example.com")
     expect(maskDosafeEntityId("url", "https://example.com/scam?token=secret")).toBe("example.com/scam")
+    expect(maskDosafeEntityId("url", "https://zalo.me/0903814275?ref=abc")).toBe("zalo.me/****4275")
   })
 
   it("sends POST /check with Bearer auth and returns a masked verdict", async () => {

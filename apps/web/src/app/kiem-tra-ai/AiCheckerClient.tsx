@@ -47,6 +47,16 @@ import {
   type ImageScanExtraction,
   type ImageScanResponse,
 } from "@/lib/ai-screening/image-scanner-types"
+import { MAX_LINK_URL_CHARS } from "@/lib/ai-screening/link-target"
+import {
+  buildDonorRiskBreakdown,
+  type DonorRiskBreakdown,
+  type DonorRiskBreakdownContext,
+  type ItemRiskKey,
+  type ItemRiskLevel,
+  type ReliabilityTier,
+  type ScamRedFlagOriginLabelVi,
+} from "@/lib/ai-screening/report-breakdown"
 import {
   DOSAFE_ORGANIZATION_VERDICT_NOTE_VI,
   dosafeVerdictBadgeTone,
@@ -70,11 +80,14 @@ import {
 } from "@/lib/verification-card"
 
 import {
+  buildSmartLinkPillMeta,
   CHECKER_PILLAR_TITLES_VI,
   CHECKER_RISK_BADGE_LABELS_VI,
   classifyTrafficLightVerdict,
   detectSmartCheckerInput,
   formatPlainDisclaimerVi,
+  formatPlainDisplayCopyVi,
+  getLinkFallbackNotice,
   IMAGE_SCAN_CONFIDENCE_LABELS_VI,
   IMAGE_SCAN_SOURCE_KIND_LABELS_VI,
   SUPPORTED_CHECKER_BANKS,
@@ -536,6 +549,354 @@ function signalSeverityIcon(severity: SignalSeverity) {
   }
 }
 
+function reliabilityBadgeTone(tier: ReliabilityTier): BadgeTone {
+  switch (tier) {
+    case "sufficient":
+      return "brand"
+    case "partial":
+      return "warning"
+    case "insufficient":
+      return "neutral"
+  }
+}
+
+function reliabilityProgressTone(tier: ReliabilityTier): ProgressTone {
+  switch (tier) {
+    case "sufficient":
+      return "primary"
+    case "partial":
+      return "warning"
+    case "insufficient":
+      return "neutral"
+  }
+}
+
+function formatRedFlagOriginBadge(origin: ScamRedFlagOriginLabelVi): { labelVi: string; tone: BadgeTone } {
+  switch (origin) {
+    case "Code kiểm tra tự động":
+      return { labelVi: "Code tự động", tone: "info" }
+    case "Cảnh báo lừa đảo cộng đồng":
+      return { labelVi: "Cảnh báo cộng đồng", tone: "danger" }
+    case "Nhận định AI":
+      return { labelVi: "Nhận định AI", tone: "warning" }
+  }
+}
+
+function itemRiskBadgeTone(level: ItemRiskLevel, provided: boolean): BadgeTone {
+  if (!provided || level === "unverified") return "neutral"
+  switch (level) {
+    case "low":
+      return "brand"
+    case "medium":
+      return "warning"
+    case "high":
+    case "critical":
+      return "danger"
+  }
+}
+
+function itemRiskIcon(key: ItemRiskKey) {
+  switch (key) {
+    case "link":
+      return <LinkIcon width={16} height={16} className="shrink-0 text-primary" />
+    case "bank_account":
+      return <BankIcon width={16} height={16} className="shrink-0 text-primary" />
+    case "phone":
+      return <ShieldIcon width={16} height={16} className="shrink-0 text-primary" />
+    case "organizer":
+      return <UsersIcon width={16} height={16} className="shrink-0 text-primary" />
+    case "content":
+      return <LedgerIcon width={16} height={16} className="shrink-0 text-primary" />
+  }
+}
+
+function DonorRiskBreakdownSection({
+  breakdown,
+  verdictTone,
+  hasSubmittedStory,
+  onPreloadVerificationCard,
+  onOpenVerificationCard,
+}: {
+  breakdown: DonorRiskBreakdown
+  verdictTone: TrafficLightTone
+  hasSubmittedStory: boolean
+  onPreloadVerificationCard: () => void
+  onOpenVerificationCard: () => void
+}) {
+  const { accuracyOverview, scamRedFlags, itemRisks, suggestions } = breakdown
+  const hasCriticalFlag = scamRedFlags.some((item) => item.severity === "flag")
+  const providedItemCount = itemRisks.filter((row) => row.provided).length
+  const isVerifiedClear = scamRedFlags.length === 0 && verdictTone === "safe"
+  const displayedSuggestions = hasSubmittedStory
+    ? suggestions.filter((step) => !/^Dán thêm nội dung bài đăng/i.test(step.trim()))
+    : suggestions
+
+  return (
+    <div className="space-y-4" data-donor-risk-breakdown>
+      {/* Block 1: Completeness & Consistency Overview */}
+      <section
+        aria-label="Độ đầy đủ và tính nhất quán thông tin"
+        className="min-w-0 space-y-4 rounded-md bg-surface p-4"
+        data-breakdown-block="accuracy"
+      >
+        <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+          <div className="flex min-w-0 items-start gap-2">
+            <h3 className="min-w-0 text-base font-semibold break-words text-fg">
+              1. Độ đầy đủ &amp; tính nhất quán thông tin
+            </h3>
+            <span className="mt-0.5 shrink-0">
+              <InfoTip label="Giải thích độ đầy đủ dữ liệu đối chiếu">
+                Tỷ lệ phần trăm phản ánh lượng thông tin có thể kiểm chứng (đường dẫn, tài khoản, số điện thoại, hồ sơ
+                người kêu gọi và nội dung bài đăng). Thiếu thông tin không đồng nghĩa an toàn.
+              </InfoTip>
+            </span>
+          </div>
+          <Badge
+            tone={reliabilityBadgeTone(accuracyOverview.reliabilityTier)}
+            wrap
+            data-completeness-tier={accuracyOverview.reliabilityTier}
+          >
+            {accuracyOverview.reliabilityLabelVi}
+          </Badge>
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <span className="text-muted">Mức độ đầy đủ dữ liệu đối chiếu</span>
+            <span className="font-semibold text-fg tabular-nums" data-completeness-score>
+              {accuracyOverview.completenessScore}%
+            </span>
+          </div>
+          <Progress
+            value={accuracyOverview.completenessScore}
+            max={100}
+            size="md"
+            tone={reliabilityProgressTone(accuracyOverview.reliabilityTier)}
+            aria-label={`Độ đầy đủ dữ liệu đối chiếu ${accuracyOverview.completenessScore}%`}
+          />
+        </div>
+
+        {accuracyOverview.aiAccuracyAssessmentVi && (
+          <div className="min-w-0 space-y-1 rounded bg-raised p-3" data-ai-accuracy-assessment>
+            <p className="text-sm font-semibold text-fg">Nhận định tính nhất quán từ AI</p>
+            <p className="max-w-[68ch] text-sm break-words text-fg">
+              {formatPlainDisplayCopyVi(accuracyOverview.aiAccuracyAssessmentVi)}
+            </p>
+          </div>
+        )}
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="min-w-0 space-y-2 rounded bg-raised p-3" data-accuracy-verified-points>
+            <p className="text-sm font-semibold text-fg">Điểm đã đối chiếu được</p>
+            {accuracyOverview.verifiedPointsVi.length > 0 ? (
+              <ul className="space-y-1.5 text-sm text-fg">
+                {accuracyOverview.verifiedPointsVi.map((point, idx) => (
+                  <li key={idx} className="flex min-w-0 items-start gap-2">
+                    <CheckIcon width={16} height={16} className="mt-0.5 shrink-0 text-primary" />
+                    <span className="max-w-[68ch] min-w-0 break-words">{formatPlainDisplayCopyVi(point)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted">Chưa có điểm xác minh định danh chính thức nào từ dữ liệu hiện có.</p>
+            )}
+          </div>
+
+          <div className="min-w-0 space-y-2 rounded bg-raised p-3" data-accuracy-missing-points>
+            <p className="text-sm font-semibold text-fg">Thông tin còn thiếu hoặc chưa khớp</p>
+            {accuracyOverview.missingOrInconsistentVi.length > 0 ? (
+              <ul className="space-y-1.5 text-sm text-fg">
+                {accuracyOverview.missingOrInconsistentVi.map((item, idx) => (
+                  <li key={idx} className="flex min-w-0 items-start gap-2">
+                    <AlertCircleIcon width={16} height={16} className="mt-0.5 shrink-0 text-warning" />
+                    <span className="max-w-[68ch] min-w-0 break-words">{formatPlainDisplayCopyVi(item)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted">Chưa ghi nhận điểm thiếu hụt hoặc mâu thuẫn nổi bật.</p>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Block 2: Scam Red Flags with Source Attribution */}
+      <section
+        aria-label="Dấu hiệu nghi vấn hoặc lừa đảo"
+        className="min-w-0 space-y-3 rounded-md bg-surface p-4"
+        data-breakdown-block="red-flags"
+      >
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <h3 className="min-w-0 text-base font-semibold break-words text-fg">2. Dấu hiệu nghi vấn / lừa đảo</h3>
+          <Badge
+            tone={
+              scamRedFlags.length === 0
+                ? isVerifiedClear
+                  ? "brand"
+                  : "neutral"
+                : hasCriticalFlag
+                  ? "danger"
+                  : "warning"
+            }
+            wrap
+            className={scamRedFlags.length === 0 && !isVerifiedClear ? "bg-raised" : undefined}
+            data-red-flags-count
+          >
+            {scamRedFlags.length === 0
+              ? isVerifiedClear
+                ? "Chưa thấy dấu hiệu lừa đảo"
+                : "Chưa ghi nhận cảnh báo — chưa đủ dữ liệu"
+              : `${scamRedFlags.length} dấu hiệu cần chú ý`}
+          </Badge>
+        </div>
+
+        {scamRedFlags.length === 0 ? (
+          isVerifiedClear ? (
+            <div
+              className="flex min-w-0 items-start gap-2.5 rounded bg-primary-soft p-3 text-sm text-fg"
+              data-red-flags-clear
+            >
+              <CheckBadgeIcon width={18} height={18} className="mt-0.5 shrink-0 text-primary" />
+              <p className="max-w-[68ch] min-w-0 break-words">
+                Chưa phát hiện dấu hiệu lừa đảo rõ rệt từ các dữ liệu đã đối chiếu và xác minh.
+              </p>
+            </div>
+          ) : (
+            <div
+              className="flex min-w-0 items-start gap-2.5 rounded bg-raised p-3 text-sm text-fg"
+              data-red-flags-neutral
+            >
+              <InfoIcon width={18} height={18} className="mt-0.5 shrink-0 text-muted" />
+              <p className="max-w-[68ch] min-w-0 break-words">
+                Chưa ghi nhận cảnh báo lừa đảo từ dữ liệu hiện có, nhưng hệ thống chưa đủ thông tin xác minh để khẳng
+                định an toàn. Hãy bổ sung thêm nội dung hoặc đối chiếu trực tiếp trước khi chuyển tiền.
+              </p>
+            </div>
+          )
+        ) : (
+          <ul className="space-y-2.5" data-red-flags-list>
+            {scamRedFlags.map((flag) => {
+              const originBadge = formatRedFlagOriginBadge(flag.originLabelVi)
+              const cleanTitle = formatPlainDisplayCopyVi(flag.titleVi)
+              const cleanDetail = formatPlainDisplayCopyVi(flag.detailVi)
+              return (
+                <li
+                  key={flag.id}
+                  data-scam-red-flag={flag.severity}
+                  className="flex min-w-0 items-start gap-2.5 rounded bg-raised p-3 text-sm"
+                >
+                  {flag.severity === "flag" ? (
+                    <FlagIcon width={16} height={16} className="mt-0.5 shrink-0 text-danger" />
+                  ) : (
+                    <AlertCircleIcon width={16} height={16} className="mt-0.5 shrink-0 text-warning" />
+                  )}
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <span className="min-w-0 font-semibold break-words text-fg">{cleanTitle}</span>
+                      <Badge tone={originBadge.tone} wrap data-red-flag-origin={originBadge.labelVi}>
+                        {originBadge.labelVi}
+                      </Badge>
+                    </div>
+                    {cleanDetail && cleanDetail !== cleanTitle && (
+                      <p className="max-w-[68ch] break-words text-muted">{cleanDetail}</p>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+
+      {/* Block 3: Per-Item Risk Cards (Zero Raw PII) */}
+      <section
+        aria-label="Mức độ rủi ro theo từng thông tin cung cấp"
+        className="min-w-0 space-y-3 rounded-md bg-surface p-4"
+        data-breakdown-block="item-risks"
+      >
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <h3 className="min-w-0 text-base font-semibold break-words text-fg">
+            3. Mức độ rủi ro theo từng thông tin cung cấp
+          </h3>
+          <Badge tone="neutral" wrap className="bg-raised" data-item-risks-provided-count>
+            {providedItemCount}/{itemRisks.length} mục có dữ liệu
+          </Badge>
+        </div>
+
+        <ul className="grid gap-3 sm:grid-cols-2" data-item-risks-grid>
+          {itemRisks.map((row) => (
+            <li
+              key={row.key}
+              data-item-risk-row={row.key}
+              data-item-risk-level={row.riskLevel}
+              className={cn("min-w-0 space-y-1.5 rounded bg-raised p-3", row.key === "content" && "sm:col-span-2")}
+            >
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex min-w-0 items-center gap-1.5 text-sm font-semibold text-fg">
+                  {itemRiskIcon(row.key)}
+                  <span className="min-w-0 break-words">{row.labelVi}</span>
+                </span>
+                <Badge tone={itemRiskBadgeTone(row.riskLevel, row.provided)} wrap data-item-risk-badge={row.riskLevel}>
+                  {row.badgeLabelVi}
+                </Badge>
+              </div>
+              <p className="text-sm font-medium break-words text-fg tabular-nums" data-item-risk-value>
+                {formatPlainDisplayCopyVi(row.maskedValueVi)}
+              </p>
+              <p className="max-w-[68ch] text-sm break-words text-muted">{formatPlainDisplayCopyVi(row.reasonVi)}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {/* Block 4: Prioritized Action Checklist + Anonymized Shareable Verification Card */}
+      <section
+        aria-label="Gợi ý hành động trước khi chuyển tiền"
+        className="min-w-0 space-y-3 rounded-md bg-surface p-4"
+        data-breakdown-block="suggestions"
+      >
+        <div className="flex min-w-0 items-start justify-between gap-2">
+          <h3 className="min-w-0 text-base font-semibold break-words text-fg">
+            4. Gợi ý hành động trước khi chuyển tiền
+          </h3>
+          <span className="mt-0.5 shrink-0">
+            <InfoTip label="Giải thích danh sách gợi ý hành động">
+              Các bước ưu tiên giúp bạn tự đối chiếu nhanh trước khi chuyển khoản, đặc biệt khi phát hiện cảnh báo hoặc
+              còn thiếu thông tin minh bạch.
+            </InfoTip>
+          </span>
+        </div>
+
+        <ol className="space-y-2" data-action-suggestions>
+          {displayedSuggestions.map((step, idx) => (
+            <li key={idx} className="flex min-w-0 items-start gap-2.5 rounded bg-raised p-3 text-sm text-fg">
+              <span className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded bg-primary-soft text-xs font-semibold text-primary tabular-nums">
+                {idx + 1}
+              </span>
+              <span className="max-w-[68ch] min-w-0 break-words">{formatPlainDisplayCopyVi(step)}</span>
+            </li>
+          ))}
+        </ol>
+
+        <div className="pt-1">
+          <Button
+            type="button"
+            variant="secondary"
+            onMouseEnter={onPreloadVerificationCard}
+            onFocus={onPreloadVerificationCard}
+            onClick={onOpenVerificationCard}
+            className="min-h-11 max-sm:w-full"
+            data-open-verification-card
+          >
+            <ShareIcon width={18} height={18} />
+            Tạo thẻ kết quả chia sẻ Zalo / Facebook
+          </Button>
+        </div>
+      </section>
+    </div>
+  )
+}
+
 function dosafeStatusCopy(report: ScreeningReport): { tone: BadgeTone; label: string; description: string } {
   const flaggedCount = report.dosafe.verdicts.filter((v) => v.flagged || v.riskScore >= 75).length
   switch (report.dosafe.status) {
@@ -849,6 +1210,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
     accountRawOrMasked?: string
     bankName?: string
   } | null>(null)
+  const [submittedBreakdownContext, setSubmittedBreakdownContext] = useState<DonorRiskBreakdownContext | null>(null)
   const [hasOpenedCardModal, setHasOpenedCardModal] = useState(false)
   const [cardModalOpen, setCardModalOpen] = useState(false)
   const [sessionHistory, setSessionHistory] = useState<SessionComparisonItem[]>([])
@@ -858,6 +1220,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
   const formRef = useRef<HTMLFormElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const phoneInputRef = useRef<HTMLInputElement | null>(null)
+  const campaignStoryRef = useRef<HTMLTextAreaElement | null>(null)
   const resultsRef = useRef<HTMLDivElement | null>(null)
   const lastAnnouncedAtRef = useRef<number | undefined>(undefined)
   const copyLinkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -886,6 +1249,24 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
         const result = await action(prevState, rawFormData)
         setScanResult(null)
         setSubmittedCardMeta(null)
+        const preset =
+          presetId === "transparent_sample"
+            ? SCREENING_DEMO_PRESETS.transparent_sample
+            : presetId === "suspicious_sample"
+              ? SCREENING_DEMO_PRESETS.suspicious_sample
+              : null
+        setSubmittedBreakdownContext(
+          preset
+            ? {
+                phone: preset.input.phone,
+                accountNumber: preset.input.accountNumber,
+                bankLabelVi: formatPlainDisplayCopyVi(preset.bankLabelVi),
+                accountName: preset.input.accountName,
+                organizerName: preset.input.organizerName,
+                hasContent: true,
+              }
+            : null
+        )
         const demoLabel =
           presetId === "transparent_sample" ? "Mẫu minh bạch (giả lập)" : "Mẫu có dấu hiệu rủi ro (giả lập)"
         setSubmittedEcho(
@@ -937,6 +1318,13 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
         const result = await action(prevState, normalized)
         setScanResult(null)
         setSubmittedCardMeta(null)
+        setSubmittedBreakdownContext({
+          sourceUrl: result.campaign
+            ? `https://give.vn/chien-dich/${result.campaign.slug}`
+            : detectedSubmission.linkTarget?.url,
+          organizerName: result.campaign?.organizerName,
+          hasContent: Boolean(result.campaign),
+        })
         setSubmittedEcho(detectedSubmission.checkedEchoVi)
         if (result.ok && result.report) {
           const campVerdict = classifyTrafficLightVerdict(result.report)
@@ -999,6 +1387,15 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
           phoneRawOrMasked: mergedPhone || undefined,
           accountRawOrMasked: mergedAccountNumber || undefined,
           bankName: submittedBank?.shortName,
+        })
+        setSubmittedBreakdownContext({
+          sourceUrl: mergedSocialUrl || undefined,
+          phone: mergedPhone || undefined,
+          accountNumber: mergedAccountNumber || undefined,
+          bankLabelVi: submittedBank?.shortName,
+          accountName: advAccountName || undefined,
+          organizerName: advOrganizerName || undefined,
+          hasContent: Boolean(mergedStory),
         })
         setSubmittedEcho(resolvedCheckedEcho)
         if (result.report) {
@@ -1129,11 +1526,57 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
     }, 2500)
   }
 
+  const focusRafRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (focusRafRef.current !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(focusRafRef.current)
+        focusRafRef.current = null
+      }
+    }
+  }, [])
+
+  function schedulePostCommitFocus(callback: () => void) {
+    if (focusRafRef.current !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(focusRafRef.current)
+      focusRafRef.current = null
+    }
+    if (typeof requestAnimationFrame === "function") {
+      focusRafRef.current = requestAnimationFrame(() => {
+        focusRafRef.current = null
+        callback()
+      })
+      return
+    }
+    queueMicrotask(callback)
+  }
+
   function handleOpenAdvancedFallback() {
     setAdvancedOpen(true)
-    queueMicrotask(() => {
+    schedulePostCommitFocus(() => {
       phoneInputRef.current?.focus()
     })
+  }
+
+  function handleFocusPasteContentFallback() {
+    setAdvancedOpen(true)
+    schedulePostCommitFocus(() => {
+      const target = campaignStoryRef.current
+      if (!target) return
+      if (typeof target.scrollIntoView === "function") {
+        const reducedMotion =
+          typeof window !== "undefined" &&
+          typeof window.matchMedia === "function" &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        target.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "center" })
+      }
+      target.focus({ preventScroll: true })
+    })
+  }
+
+  function handleUploadScreenshotFallback() {
+    fileInputRef.current?.click()
   }
 
   function handlePrefillManualFromExtraction(extraction: ImageScanExtraction) {
@@ -1154,7 +1597,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
       campaignStory: extraction.storyExcerpt ?? "",
     })
     setAdvancedOpen(true)
-    queueMicrotask(() => {
+    schedulePostCommitFocus(() => {
       phoneInputRef.current?.focus()
     })
   }
@@ -1212,7 +1655,42 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
   const report = isShowingScanResult ? (scanResult?.response.report ?? undefined) : state?.report
   // Never place raw personal phone or bank account numbers in `?q=` shareable URLs (Decree 13 privacy).
   const canCopyPrefillLink = isSafeToSharePrefillQuery(smartInput, detected.kind)
+  const smartLinkPill = detected.linkTarget ? buildSmartLinkPillMeta(detected.linkTarget) : null
   const verdict = report ? classifyTrafficLightVerdict(report) : null
+  const activeBreakdownContext: DonorRiskBreakdownContext | undefined = useMemo(() => {
+    if (isShowingScanResult && activeExtraction) {
+      const primaryPhone = activeExtraction.phones[0]
+      const primaryBank = activeExtraction.bankAccounts[0]
+      return {
+        phone: primaryPhone?.phone || primaryPhone?.phoneMasked || undefined,
+        accountNumber: primaryBank?.accountNumber || primaryBank?.accountMasked || undefined,
+        bankLabelVi: primaryBank?.bankName || undefined,
+        accountName: primaryBank?.accountHolderName || undefined,
+        organizerName: activeExtraction.organizerName || undefined,
+        hasContent: Boolean(activeExtraction.storyExcerpt),
+      }
+    }
+    return submittedBreakdownContext ?? undefined
+  }, [isShowingScanResult, activeExtraction, submittedBreakdownContext])
+  const linkAlertLookupCompleted = Boolean(
+    report &&
+    report.linkInspection &&
+    report.linkInspection.fetchStatus !== "blocked" &&
+    report.dosafe.status === "ok" &&
+    (report.linkInspection.dosafeVerifiedExact ||
+      report.dosafe.verdicts.some((v) => {
+        const entityType = v.entityType.trim().toLowerCase()
+        return entityType === "url" || entityType === "domain" || entityType === "facebook" || entityType === "telegram"
+      }))
+  )
+  const linkFallbackNotice =
+    report && !activeBreakdownContext?.hasContent
+      ? getLinkFallbackNotice(report.linkInspection, { linkAlertLookupCompleted })
+      : null
+  const donorBreakdown = useMemo(
+    () => (report ? buildDonorRiskBreakdown(report, activeBreakdownContext) : null),
+    [report, activeBreakdownContext]
+  )
   const dosafeCopy = report ? dosafeStatusCopy(report) : null
   const aiCopy = report
     ? activeForgery
@@ -1323,7 +1801,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
 
           <div className="space-y-2">
             <label htmlFor={smartInputId} className="block text-sm font-medium text-fg">
-              Dán link, SĐT, số tài khoản hoặc nội dung cần kiểm tra
+              Dán link bài kêu gọi, SĐT, số tài khoản hoặc nội dung cần kiểm tra
             </label>
 
             <Textarea
@@ -1332,7 +1810,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
               rows={2}
               maxLength={8000}
               enterKeyHint="search"
-              placeholder="Dán link bài đăng, SĐT, số tài khoản hoặc nội dung kêu gọi..."
+              placeholder="Dán link Facebook, Threads, X, TikTok, trang web — hoặc SĐT, số tài khoản, nội dung kêu gọi..."
               value={smartInput}
               onChange={(event) => handleSmartInputChange(event.target.value)}
               onPaste={handleSmartTextareaPaste}
@@ -1343,17 +1821,34 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
             />
           </div>
 
-          {/* Live Smart Auto-Detection Echo */}
+          {/* Live Smart Auto-Detection Echo + Platform Pill */}
           {detected.kind !== "empty" && (
             <div
               id={smartEchoId}
               role="status"
               aria-live="polite"
               data-smart-detection-echo={detected.kind}
-              className="flex items-center gap-2 rounded bg-surface px-3 py-2 text-sm font-medium text-fg"
+              className="min-w-0 space-y-1.5 rounded bg-surface px-3 py-2 text-sm text-fg"
             >
-              {smartKindIcon(detected.kind)}
-              <span className="min-w-0 break-words tabular-nums">{detected.echoVi}</span>
+              <div className="flex min-w-0 flex-wrap items-center gap-2 font-medium">
+                {smartKindIcon(detected.kind)}
+                {smartLinkPill && (
+                  <Badge
+                    tone={smartLinkPill.tone}
+                    wrap
+                    className={smartLinkPill.tone === "info" ? "bg-raised" : undefined}
+                    data-smart-platform-pill={smartLinkPill.platform}
+                  >
+                    {smartLinkPill.labelVi}
+                  </Badge>
+                )}
+                <span className="min-w-0 break-words tabular-nums">{detected.echoVi}</span>
+              </div>
+              {smartLinkPill?.hintVi && (
+                <p className="max-w-[68ch] text-sm break-words text-muted" data-smart-link-hint>
+                  {smartLinkPill.hintVi}
+                </p>
+              )}
             </div>
           )}
 
@@ -1604,21 +2099,22 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
 
                   <Field
                     htmlFor={socialUrlId}
-                    label="Liên kết Facebook / Telegram / TikTok"
+                    label="Liên kết Facebook / Threads / X / TikTok / Website"
                     error={fieldErrors?.socialUrl}
                     className="min-w-0"
                   >
                     <Input
                       id={socialUrlId}
                       name="socialUrl"
-                      type="url"
+                      type="text"
+                      inputMode="url"
                       autoCapitalize="none"
                       autoCorrect="off"
                       spellCheck={false}
                       autoComplete="off"
                       enterKeyHint="next"
-                      maxLength={400}
-                      placeholder="https://facebook.com/..."
+                      maxLength={MAX_LINK_URL_CHARS}
+                      placeholder="https://facebook.com/... hoặc threads.net/..."
                       value={manualValues.socialUrl}
                       onChange={(event) => updateManualField("socialUrl", event.target.value)}
                       aria-invalid={Boolean(fieldErrors?.socialUrl)}
@@ -1674,6 +2170,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
                   error={fieldErrors?.campaignStory}
                 >
                   <Textarea
+                    ref={campaignStoryRef}
                     id={campaignStoryId}
                     name="campaignStory"
                     rows={4}
@@ -1857,30 +2354,47 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
                 </ul>
               )}
 
-              <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onMouseEnter={preloadVerificationCardModal}
-                  onFocus={preloadVerificationCardModal}
-                  onClick={() => {
-                    setHasOpenedCardModal(true)
-                    setCardModalOpen(true)
-                  }}
-                  className="min-h-11 max-sm:w-full"
-                  data-open-verification-card
-                >
-                  <ShareIcon width={18} height={18} />
-                  Tạo thẻ kết quả chia sẻ Zalo / Facebook
-                </Button>
-
-                {!isShowingScanResult && typeof state?.remaining === "number" && typeof state?.limit === "number" && (
-                  <p className="text-sm text-muted tabular-nums">
-                    Còn {state.remaining}/{state.limit} lượt trực tiếp
-                  </p>
-                )}
-              </div>
+              {!isShowingScanResult && typeof state?.remaining === "number" && typeof state?.limit === "number" && (
+                <p className="pt-1 text-sm text-muted tabular-nums">
+                  Còn {state.remaining}/{state.limit} lượt trực tiếp
+                </p>
+              )}
             </div>
+
+            {/* Honest Unreadable / Login-Wall / SSRF-Blocked Fallback Card with 1-Tap Assist */}
+            {linkFallbackNotice && (
+              <Callout
+                tone={linkFallbackNotice.fetchStatus === "blocked" ? "danger" : "warning"}
+                title={linkFallbackNotice.titleVi}
+                data-link-fallback-card
+                data-link-fetch-status={linkFallbackNotice.fetchStatus}
+              >
+                <p className="max-w-[68ch] text-sm text-fg">{linkFallbackNotice.summaryVi}</p>
+                <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:flex-wrap sm:items-center">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={handleFocusPasteContentFallback}
+                    className="min-h-11 max-sm:w-full"
+                    data-fallback-paste-content
+                  >
+                    <LedgerIcon width={18} height={18} />
+                    Dán nội dung bài đăng
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={scanner.scanning}
+                    onClick={handleUploadScreenshotFallback}
+                    className="min-h-11 max-sm:w-full"
+                    data-fallback-upload-screenshot
+                  >
+                    <ImageIcon width={18} height={18} />
+                    Kiểm tra ảnh biên nhận / chứng từ
+                  </Button>
+                </div>
+              </Callout>
+            )}
 
             {/* Synthetic demo notice */}
             {!isShowingScanResult && state?.status === "demo" && (
@@ -1943,6 +2457,20 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
                   onEditManual={() => handlePrefillManualFromExtraction(activeExtraction)}
                 />
               )}
+
+            {/* 4-Block Executive Donor Risk Breakdown */}
+            {donorBreakdown && (
+              <DonorRiskBreakdownSection
+                breakdown={donorBreakdown}
+                verdictTone={verdict.tone}
+                hasSubmittedStory={Boolean(activeBreakdownContext?.hasContent)}
+                onPreloadVerificationCard={preloadVerificationCardModal}
+                onOpenVerificationCard={() => {
+                  setHasOpenedCardModal(true)
+                  setCardModalOpen(true)
+                }}
+              />
+            )}
 
             {/* Collapsed 4-Pillar Technical Breakdown & Raw Entity Verification Rows */}
             <details className="group/technical-breakdown rounded-md bg-surface p-4" data-technical-breakdown>
