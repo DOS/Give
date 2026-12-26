@@ -19,6 +19,9 @@ async function renderPublicAiCheckerPage(params?: Record<string, string | string
 describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#1034 UX Wave 2C)", () => {
   it("exports canonical Vietnamese SEO metadata for /kiem-tra-ai", () => {
     expect(metadata.title).toContain("Kiểm tra độ tin cậy")
+    expect(metadata.description).toContain("Facebook")
+    expect(metadata.description).toContain("Threads")
+    expect(metadata.description).toContain("TikTok")
     expect(metadata.description).toContain("số điện thoại")
     expect(metadata.description).toContain("tài khoản ngân hàng")
     expect(metadata.description).toContain("ảnh chụp màn hình")
@@ -41,9 +44,8 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#1034 UX Wave 2C)", () => {
     const h1s = doc.querySelectorAll("h1")
     expect(h1s).toHaveLength(1)
     expect(h1s[0].textContent?.trim()).toBe("Kiểm tra độ tin cậy trước khi chuyển tiền")
-    expect(hero.textContent).toContain(
-      "Kiểm tra nhanh bài kêu gọi, số tài khoản hoặc số điện thoại trước khi chuyển tiền."
-    )
+    expect(hero.textContent).toContain("Facebook, Threads, X, TikTok, trang web")
+    expect(hero.textContent).toContain("SĐT, số tài khoản, ảnh chụp màn hình")
 
     // Hero must NOT contain Decree 93/13 legal citations, old feature badges, or competing secondary links
     expect(hero.textContent).not.toMatch(/Nghị định 93|Nghị định 13|DOSafe|AI Vision|4 lớp/i)
@@ -51,7 +53,9 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#1034 UX Wave 2C)", () => {
     expect(hero.querySelectorAll("a")).toHaveLength(0)
 
     // Opens directly into 1 unified smart input + mobile-friendly Chọn ảnh button, with zero 3-tab strip
-    expect(doc.querySelector("[data-smart-input]")).not.toBeNull()
+    const smartInput = doc.querySelector("[data-smart-input]")
+    expect(smartInput).not.toBeNull()
+    expect(smartInput?.getAttribute("placeholder")).toContain("Facebook, Threads, X, TikTok")
     expect(doc.querySelector("[data-image-scan-pick]")?.textContent).toContain("Chọn ảnh")
     expect(doc.querySelector("[data-checker-tab]")).toBeNull()
 
