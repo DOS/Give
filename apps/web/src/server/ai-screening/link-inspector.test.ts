@@ -668,6 +668,32 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
     expect(plus84Phone.bankAccounts).toEqual([
       expect.objectContaining({ accountNumber: "0123456789", bankBin: "970436", bankCode: "VCB" }),
     ])
+
+    // Contact phone numbers following an account + holder name or parentheses must never become false accounts.
+    for (const contactCase of [
+      "STK 0123456789 Nguyen Van A 0912345678",
+      "STK 0123456789 VCB Nguyen Van A 0912345678",
+      "STK Vietcombank 0123456789 (0912345678)",
+    ]) {
+      const parsed = extractEntitiesFromInspectedText(contactCase)
+      expect(
+        parsed.phones.map((p) => p.local),
+        contactCase
+      ).toEqual(["0912345678"])
+      expect(
+        parsed.bankAccounts.map((a) => a.accountNumber),
+        contactCase
+      ).toEqual(["0123456789"])
+    }
+
+    // Grouped account numbers with dots or trailing single-digit groups stay intact (never split or truncated).
+    const groupedAccounts = extractEntitiesFromInspectedText(
+      "STK Vietcombank 0071.00.1234567\nSTK Techcombank 0011 0012 3456 7"
+    )
+    expect(groupedAccounts.bankAccounts).toEqual([
+      expect.objectContaining({ accountNumber: "0071001234567", bankBin: "970436", bankCode: "VCB" }),
+      expect.objectContaining({ accountNumber: "0011001234567", bankBin: "970407", bankCode: "TCB" }),
+    ])
   })
 
   it("extracts body <a>/<area> links without letting <head> <link> CDN tags exhaust the URL cap, and handles abrupt <!--> comments", async () => {
@@ -681,7 +707,8 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
         <link rel="canonical" href="https://cdn6.example.org/page" />
       </head>
       <body>
-        <!--><!---><p>Ủng hộ ngay tại <a href="https://donate-target.org/pay">trang này</a></p>
+        <!--><!---><script>var marker = "<!--";</script>
+        <p>Ủng hộ ngay tại <a title="a>b" href="https://donate-target.org/pay">trang này</a> STK Vietcombank 0123456789</p>
         <script>const decoy = '<a href="https://hidden-in-script.org/nope">x</a>';</script>
       </body>
     </html>`
@@ -698,6 +725,23 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
     expect(res.fetchStatus).toBe("ok")
     expect(res.extractedText).toContain("Ủng hộ ngay tại")
     expect(res.entities.externalUrls).toEqual(["https://donate-target.org/pay"])
+    expect(res.entities.bankAccounts).toEqual([
+      expect.objectContaining({ accountNumber: "0123456789", bankBin: "970436", bankCode: "VCB" }),
+    ])
+
+    // Same-platform non-shortener redirects (e.g. m.facebook.com -> facebook.com) must not raise a cross-domain warning.
+    const fbRedirectMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(null, { status: 302, headers: { location: "https://www.facebook.com/groups/charity/posts/99" } })
+      )
+      .mockResolvedValueOnce(new Response("Forbidden", { status: 403, headers: { "content-type": "text/html" } }))
+    const fbRes = await inspectCampaignLink("https://m.facebook.com/groups/charity/posts/99", {
+      dnsLookup: PUBLIC_DNS,
+      fetchImpl: fbRedirectMock,
+    })
+    expect(fbRes.fetchStatus).toBe("login_wall")
+    expect(fbRes.signals.some((s) => s.id === "link-shortener-redirect")).toBe(false)
   })
 
   it("preserves lookalike and suspicious-TLD signals when a redirect target fails DNS resolution", async () => {
@@ -798,8 +842,8 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       )
     ).rejects.toThrow(/Timed out/)
 
-    // Raw UTF-8 bytes in Node latin1 Location headers must re-decode cleanly to percent-encoded UTF-8.
-    const rawUtf8LocationAsLatin1 = Buffer.from("/chiến-dịch/bản-mây", "utf8").toString("latin1")
+    // Raw UTF-8 bytes (including Vietnamese diacritics and astral emoji) in Node latin1 Location headers must re-decode cleanly.
+    const rawUtf8LocationAsLatin1 = Buffer.from("/chiến-dịch/bản-mây/❤️", "utf8").toString("latin1")
     const utf8RedirectRes = buildResponseFromNodeIncoming(
       {
         statusCode: 302,
@@ -812,7 +856,7 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       },
       () => {}
     )
-    expect(utf8RedirectRes.headers.get("location")).toBe(encodeURI("/chiến-dịch/bản-mây"))
+    expect(utf8RedirectRes.headers.get("location")).toBe(encodeURI("/chiến-dịch/bản-mây/❤️"))
 
     // Real TCP server returning `HTTP/1.1 101 Switching Protocols` must reject promptly (never hang).
     const tcpServer = createTcpServer((socket) => {

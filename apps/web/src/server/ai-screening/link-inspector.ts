@@ -8,6 +8,7 @@ import { isIP, type LookupFunction } from "node:net"
 
 import {
   classifyLinkTarget,
+  classifyPlatformFromHostname,
   detectLookalikeDomainBrand,
   detectSuspiciousTld,
   formatLinkPlatformLabelVi,
@@ -542,9 +543,9 @@ class UnsupportedContentEncodingError extends Error {
 function normalizeRawNodeLocationHeader(latin1Value: string): string {
   if (!/[^\x00-\x7f]/.test(latin1Value)) return latin1Value
   const utf8 = Buffer.from(latin1Value, "latin1").toString("utf8")
-  // Percent-encode only non-ASCII UTF-8 characters so Web Fetch `Headers.set`
-  // (ByteString-only) succeeds and `new URL()` preserves the intended path.
-  return utf8.replace(/[^\x20-\x7e]/g, (ch) => encodeURIComponent(ch))
+  // Percent-encode only non-ASCII UTF-8 code points (`u` flag preserves astral
+  // surrogate pairs such as emoji so `encodeURIComponent` never throws URIError).
+  return utf8.replace(/[^\x20-\x7e]/gu, (ch) => encodeURIComponent(ch))
 }
 
 /**
@@ -941,75 +942,29 @@ function capText(text: string, maxChars: number): string {
   return clean.slice(0, maxChars).trimEnd()
 }
 
-/** Removes HTML comments (`<!-- ... -->`, including abrupt `<!-->` and `<!--->`) in linear O(n) time. */
-function stripHtmlComments(html: string): string {
-  const parts: string[] = []
-  let cursor = 0
-  while (cursor < html.length) {
-    const start = html.indexOf("<!--", cursor)
-    if (start === -1) {
-      parts.push(html.slice(cursor))
-      break
-    }
-    if (start > cursor) parts.push(html.slice(cursor, start))
-    if (html.startsWith("<!-->", start)) {
-      cursor = start + 5
-      continue
-    }
-    if (html.startsWith("<!--->", start)) {
-      cursor = start + 6
-      continue
-    }
-    const end = html.indexOf("-->", start + 4)
-    if (end === -1) break
-    cursor = end + 3
-  }
-  return parts.join("")
-}
-
 /**
- * Strips full `<tag ...>...</tag>` blocks for non-visible elements
- * (`script`, `style`, `svg`, `noscript`, `template`, `iframe`) in strictly
- * linear O(n) time using length-preserving ASCII lowercasing.
+ * Finds the closing `>` of an HTML tag starting at `start` (just after `<tag`),
+ * respecting single- and double-quoted attribute values in strictly linear O(n)
+ * time (bounded so an unclosed quote never skips past `MAX_TAG_ATTR_CHARS`).
  */
-function stripHtmlElementBlocks(html: string, tagNames: readonly string[]): string {
-  let current = html
-  for (const tag of tagNames) {
-    const lower = asciiLowerCase(current)
-    const openNeedle = `<${tag}`
-    const closeNeedle = `</${tag}`
-    const out: string[] = []
-    let cursor = 0
-    while (cursor < current.length) {
-      const openIdx = lower.indexOf(openNeedle, cursor)
-      if (openIdx === -1) {
-        out.push(current.slice(cursor))
-        break
-      }
-      const nextChar = lower[openIdx + openNeedle.length]
-      if (nextChar && !/[\s/>]/.test(nextChar)) {
-        out.push(current.slice(cursor, openIdx + openNeedle.length))
-        cursor = openIdx + openNeedle.length
-        continue
-      }
-      if (openIdx > cursor) out.push(current.slice(cursor, openIdx))
-      const openCloseGt = lower.indexOf(">", openIdx + openNeedle.length)
-      if (openCloseGt === -1) break
-      // In HTML parsing, only foreign elements like `<svg/>` honor self-closing syntax;
-      // `<script/>`, `<style/>`, `<noscript/>`, `<template/>`, and `<iframe/>` do NOT.
-      if (tag === "svg" && lower[openCloseGt - 1] === "/") {
-        cursor = openCloseGt + 1
-        continue
-      }
-      const closeIdx = lower.indexOf(closeNeedle, openCloseGt + 1)
-      if (closeIdx === -1) break
-      const closeEndGt = lower.indexOf(">", closeIdx + closeNeedle.length)
-      if (closeEndGt === -1) break
-      cursor = closeEndGt + 1
+function findTagEnd(html: string, start: number): number {
+  const limit = Math.min(html.length, start + MAX_TAG_ATTR_CHARS + 64)
+  let quote = 0
+  for (let i = start; i < limit; i += 1) {
+    const code = html.charCodeAt(i)
+    if (quote !== 0) {
+      if (code === quote) quote = 0
+      continue
     }
-    current = out.join("")
+    if (code === 0x22 /* '"' */ || code === 0x27 /* "'" */) {
+      quote = code
+    } else if (code === 0x3e /* '>' */) {
+      return i
+    }
   }
-  return current
+  // If tag exceeded attribute scan bound (e.g. adversarial 250 KB `<meta aaaa...>`),
+  // fall back to a plain linear `indexOf(">")` so scanning still completes in O(n).
+  return html.indexOf(">", limit)
 }
 
 function isAttrNameChar(code: number): boolean {
@@ -1085,75 +1040,12 @@ function parseTagAttributes(tagInner: string): Map<string, string> {
   return attrs
 }
 
-function extractTitleTag(html: string): string | null {
-  const lower = asciiLowerCase(html)
-  let cursor = 0
-  while (cursor < html.length) {
-    const openIdx = lower.indexOf("<title", cursor)
-    if (openIdx === -1) return null
-    const nextChar = lower[openIdx + 6]
-    if (nextChar && !/[\s>]/.test(nextChar)) {
-      cursor = openIdx + 6
-      continue
-    }
-    const openGt = lower.indexOf(">", openIdx + 6)
-    if (openGt === -1) return null
-    const closeIdx = lower.indexOf("</title", openGt + 1)
-    if (closeIdx === -1) return null
-    const raw = decodeHtmlEntities(html.slice(openGt + 1, closeIdx))
-    const clean = normalizeExtractedWhitespace(raw)
-    return clean || null
-  }
-  return null
-}
-
 interface ExtractedMetaTags {
   ogTitle: string | null
   ogDescription: string | null
   ogSiteName: string | null
   metaDescription: string | null
   metaAuthor: string | null
-}
-
-function extractMetaTags(html: string): ExtractedMetaTags {
-  const result: ExtractedMetaTags = {
-    ogTitle: null,
-    ogDescription: null,
-    ogSiteName: null,
-    metaDescription: null,
-    metaAuthor: null,
-  }
-  const lower = asciiLowerCase(html)
-  let cursor = 0
-  let seen = 0
-  while (cursor < html.length && seen < 200) {
-    const idx = lower.indexOf("<meta", cursor)
-    if (idx === -1) break
-    const nextChar = lower[idx + 5]
-    if (nextChar && !/[\s/>]/.test(nextChar)) {
-      cursor = idx + 5
-      continue
-    }
-    const endIdx = html.indexOf(">", idx + 5)
-    if (endIdx === -1) break
-    cursor = endIdx + 1
-    seen += 1
-
-    const attrs = parseTagAttributes(html.slice(idx + 5, endIdx))
-    const content = attrs.get("content")
-    if (!content) continue
-    const prop = attrs.get("property")?.toLowerCase()
-    const name = attrs.get("name")?.toLowerCase()
-    const key = prop || name
-    if (!key) continue
-
-    if (key === "og:title" && !result.ogTitle) result.ogTitle = content
-    else if (key === "og:description" && !result.ogDescription) result.ogDescription = content
-    else if (key === "og:site_name" && !result.ogSiteName) result.ogSiteName = content
-    else if (key === "description" && !result.metaDescription) result.metaDescription = content
-    else if (key === "author" && !result.metaAuthor) result.metaAuthor = content
-  }
-  return result
 }
 
 interface ExtractedJsonLdSummary {
@@ -1207,43 +1099,7 @@ function collectJsonLdNode(node: unknown, out: ExtractedJsonLdSummary, depth = 0
   }
 }
 
-function extractJsonLdSummary(html: string): ExtractedJsonLdSummary {
-  const out: ExtractedJsonLdSummary = {
-    headline: null,
-    description: null,
-    articleBody: null,
-    authorName: null,
-    publisherName: null,
-  }
-  const lower = asciiLowerCase(html)
-  let cursor = 0
-  let blocks = 0
-
-  while (cursor < html.length && blocks < MAX_JSON_LD_BLOCKS) {
-    const openIdx = lower.indexOf("<script", cursor)
-    if (openIdx === -1) break
-    const openGt = html.indexOf(">", openIdx + 7)
-    if (openGt === -1) break
-    const closeIdx = lower.indexOf("</script", openGt + 1)
-    if (closeIdx === -1) break
-    cursor = closeIdx + 9
-
-    const attrs = parseTagAttributes(html.slice(openIdx + 7, openGt))
-    const typeAttr = attrs.get("type")?.toLowerCase() ?? ""
-    if (!typeAttr.includes("ld+json")) continue
-
-    blocks += 1
-    const rawJson = html.slice(openGt + 1, closeIdx).trim()
-    if (!rawJson || rawJson.length > MAX_JSON_LD_BLOCK_BYTES) continue
-    try {
-      const parsed: unknown = JSON.parse(rawJson)
-      collectJsonLdNode(parsed, out)
-    } catch {
-      // Ignore malformed JSON-LD blocks.
-    }
-  }
-  return out
-}
+const NON_VISIBLE_CONTAINER_TAGS = new Set(["script", "style", "svg", "noscript", "template", "iframe"])
 
 function extractTagNameToken(lowerHtml: string, start: number, end: number): string {
   let i = start
@@ -1252,7 +1108,6 @@ function extractTagNameToken(lowerHtml: string, start: number, end: number): str
   while (i < end && i - tokenStart < 16) {
     const code = lowerHtml.charCodeAt(i)
     if (code <= 0x20 || code === 0x2f /* '/' */) {
-      // Allow leading '/' for closing tags like `</p>`, stop on trailing `/`.
       if (code === 0x2f && i === tokenStart) {
         i += 1
         continue
@@ -1264,94 +1119,59 @@ function extractTagNameToken(lowerHtml: string, start: number, end: number): str
   return lowerHtml.slice(tokenStart, i)
 }
 
+function findCommentEnd(html: string, start: number): number {
+  if (html.startsWith("<!-->", start)) return start + 5
+  if (html.startsWith("<!--->", start)) return start + 6
+  const end = html.indexOf("-->", start + 4)
+  return end === -1 ? html.length : end + 3
+}
+
 /**
- * Single-pass linear O(n) HTML tag stripper that removes comments, non-visible
- * blocks, and tags while preserving paragraph/line breaks — completely immune
- * to quadratic ReDoS on pathological unclosed `<` or `<br ` payloads.
+ * Single-pass linear O(n) HTML fragment stripper (used for oEmbed `html`
+ * snippets) that skips comments and non-visible blocks properly in forward
+ * order so `<!--` inside `<script>`/`<style>` never truncates visible content.
  */
 function stripTagsToVisibleText(htmlFragment: string): string {
-  const withoutComments = stripHtmlComments(htmlFragment)
-  const withoutNonVisible = stripHtmlElementBlocks(withoutComments, [
-    "script",
-    "style",
-    "svg",
-    "noscript",
-    "template",
-    "iframe",
-  ])
-  const lower = asciiLowerCase(withoutNonVisible)
+  const lower = asciiLowerCase(htmlFragment)
   const out: string[] = []
   let cursor = 0
 
-  while (cursor < withoutNonVisible.length) {
-    const lt = withoutNonVisible.indexOf("<", cursor)
+  while (cursor < htmlFragment.length) {
+    const lt = htmlFragment.indexOf("<", cursor)
     if (lt === -1) {
-      out.push(withoutNonVisible.slice(cursor))
+      out.push(htmlFragment.slice(cursor))
       break
     }
     if (lt > cursor) {
-      out.push(withoutNonVisible.slice(cursor, lt))
+      out.push(htmlFragment.slice(cursor, lt))
     }
-    const gt = withoutNonVisible.indexOf(">", lt + 1)
-    if (gt === -1) {
-      // No closing `>` remains anywhere in the input; stop immediately in O(n).
-      break
+    if (htmlFragment.startsWith("<!--", lt)) {
+      cursor = findCommentEnd(htmlFragment, lt)
+      continue
     }
+    const gt = findTagEnd(htmlFragment, lt + 1)
+    if (gt === -1) break
+
     const tagToken = extractTagNameToken(lower, lt + 1, gt)
+    if (NON_VISIBLE_CONTAINER_TAGS.has(tagToken)) {
+      if (tagToken === "svg" && lower[gt - 1] === "/") {
+        cursor = gt + 1
+        continue
+      }
+      const closeNeedle = `</${tagToken}`
+      const closeIdx = lower.indexOf(closeNeedle, gt + 1)
+      if (closeIdx === -1) break
+      const closeGt = htmlFragment.indexOf(">", closeIdx + closeNeedle.length)
+      if (closeGt === -1) break
+      cursor = closeGt + 1
+      continue
+    }
+
     out.push(LINE_BREAK_TAG_NAMES.has(tagToken) ? "\n" : " ")
     cursor = gt + 1
   }
 
   return normalizeExtractedWhitespace(decodeHtmlEntities(out.join("")))
-}
-
-/**
- * Extracts up to `MAX_EXTRACTED_EXTERNAL_URLS` external HTTPS URLs strictly
- * from `<a href=...>` and `<area href=...>` elements inside the visible body
- * (ignoring `<head>` `<link>` stylesheets/fonts and non-visible blocks so CDN
- * assets cannot crowd out actual body donation/phishing links).
- */
-function extractAnchorHttpsUrls(visibleBodyHtml: string, excludeHost: string): string[] {
-  const found: string[] = []
-  const seen = new Set<string>()
-  const lower = asciiLowerCase(visibleBodyHtml)
-  let cursor = 0
-
-  while (cursor < visibleBodyHtml.length && found.length < MAX_EXTRACTED_EXTERNAL_URLS) {
-    const lt = lower.indexOf("<a", cursor)
-    if (lt === -1) break
-
-    // Match strictly `<a` + whitespace or `<area` + whitespace.
-    let attrStart = -1
-    const afterA = lower[lt + 2]
-    if (afterA && /\s/.test(afterA)) {
-      attrStart = lt + 2
-    } else if (lower.startsWith("<area", lt) && lower[lt + 5] && /\s/.test(lower[lt + 5])) {
-      attrStart = lt + 5
-    } else {
-      cursor = lt + 2
-      continue
-    }
-
-    const gt = visibleBodyHtml.indexOf(">", attrStart)
-    if (gt === -1) break
-    cursor = gt + 1
-
-    const attrs = parseTagAttributes(visibleBodyHtml.slice(attrStart, gt))
-    const raw = attrs.get("href")?.trim()
-    if (!raw || !raw.toLowerCase().startsWith("https://")) continue
-
-    const ssrfCheck = validateUrlSyntaxForSsrf(raw)
-    if (!ssrfCheck.ok || ssrfCheck.url.protocol !== "https:") continue
-    const host = normalizeDisplayHostname(ssrfCheck.hostname)
-    if (host === excludeHost || host === "give.vn" || host.endsWith(".give.vn")) continue
-    const normalized = ssrfCheck.url.toString()
-    if (!seen.has(normalized)) {
-      seen.add(normalized)
-      found.push(normalized)
-    }
-  }
-  return found
 }
 
 interface ParsedHtmlDocument {
@@ -1369,11 +1189,162 @@ function capOptionalText(value: string | null | undefined, maxChars: number): st
   return capped || null
 }
 
+/**
+ * Single-pass strictly linear O(n) forward HTML scanner that extracts `<title>`,
+ * OpenGraph/standard `<meta>`, JSON-LD `<script type="application/ld+json">`,
+ * visible body text, and visible body `<a href>`/`<area href>` external URLs.
+ *
+ * Recognizes HTML comments (`<!-- ... -->`, `<!-->`, `<!--->`) ONLY outside
+ * raw-text elements (`<script>`, `<style>`, etc.) and quoted attributes, so a
+ * literal `<!--` inside a `<script>` never swallows visible page content.
+ */
 function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtmlDocument {
-  const html = stripHtmlComments(rawHtml)
-  const titleTag = extractTitleTag(html)
-  const meta = extractMetaTags(html)
-  const jsonLd = extractJsonLdSummary(html)
+  const lower = asciiLowerCase(rawHtml)
+  const hasBodyTag = lower.includes("<body")
+
+  let titleTag: string | null = null
+  const meta: ExtractedMetaTags = {
+    ogTitle: null,
+    ogDescription: null,
+    ogSiteName: null,
+    metaDescription: null,
+    metaAuthor: null,
+  }
+  const jsonLd: ExtractedJsonLdSummary = {
+    headline: null,
+    description: null,
+    articleBody: null,
+    authorName: null,
+    publisherName: null,
+  }
+
+  const visibleParts: string[] = []
+  const anchorUrls: string[] = []
+  const seenAnchorUrls = new Set<string>()
+
+  let inBody = !hasBodyTag
+  let metaSeen = 0
+  let jsonLdBlocks = 0
+  let cursor = 0
+
+  while (cursor < rawHtml.length) {
+    const lt = rawHtml.indexOf("<", cursor)
+    if (lt === -1) {
+      if (inBody) visibleParts.push(rawHtml.slice(cursor))
+      break
+    }
+    if (lt > cursor && inBody) {
+      visibleParts.push(rawHtml.slice(cursor, lt))
+    }
+
+    // HTML comments are recognized ONLY in normal HTML state (never inside raw-text tags).
+    if (rawHtml.startsWith("<!--", lt)) {
+      cursor = findCommentEnd(rawHtml, lt)
+      continue
+    }
+
+    const gt = findTagEnd(rawHtml, lt + 1)
+    if (gt === -1) break
+
+    const tagToken = extractTagNameToken(lower, lt + 1, gt)
+
+    if (tagToken === "body") {
+      inBody = true
+      cursor = gt + 1
+      continue
+    }
+    if (tagToken === "/body") {
+      inBody = false
+      cursor = gt + 1
+      continue
+    }
+
+    if (tagToken === "title") {
+      const closeIdx = lower.indexOf("</title", gt + 1)
+      if (closeIdx === -1) break
+      if (!titleTag) {
+        const rawTitle = decodeHtmlEntities(rawHtml.slice(gt + 1, closeIdx))
+        const cleanTitle = normalizeExtractedWhitespace(rawTitle)
+        if (cleanTitle) titleTag = cleanTitle
+      }
+      const closeGt = rawHtml.indexOf(">", closeIdx + 7)
+      if (closeGt === -1) break
+      cursor = closeGt + 1
+      continue
+    }
+
+    if (tagToken === "meta" && metaSeen < 200) {
+      metaSeen += 1
+      const attrs = parseTagAttributes(rawHtml.slice(lt + 5, gt))
+      const content = attrs.get("content")
+      if (content) {
+        const key = attrs.get("property")?.toLowerCase() || attrs.get("name")?.toLowerCase()
+        if (key === "og:title" && !meta.ogTitle) meta.ogTitle = content
+        else if (key === "og:description" && !meta.ogDescription) meta.ogDescription = content
+        else if (key === "og:site_name" && !meta.ogSiteName) meta.ogSiteName = content
+        else if (key === "description" && !meta.metaDescription) meta.metaDescription = content
+        else if (key === "author" && !meta.metaAuthor) meta.metaAuthor = content
+      }
+      cursor = gt + 1
+      continue
+    }
+
+    if (NON_VISIBLE_CONTAINER_TAGS.has(tagToken)) {
+      // Only foreign `<svg/>` honors self-closing syntax in HTML.
+      if (tagToken === "svg" && lower[gt - 1] === "/") {
+        cursor = gt + 1
+        continue
+      }
+      const closeNeedle = `</${tagToken}`
+      const closeIdx = lower.indexOf(closeNeedle, gt + 1)
+      if (closeIdx === -1) break
+
+      if (tagToken === "script" && jsonLdBlocks < MAX_JSON_LD_BLOCKS) {
+        const attrs = parseTagAttributes(rawHtml.slice(lt + 7, gt))
+        const typeAttr = attrs.get("type")?.toLowerCase() ?? ""
+        if (typeAttr.includes("ld+json")) {
+          jsonLdBlocks += 1
+          const rawJson = rawHtml.slice(gt + 1, closeIdx).trim()
+          if (rawJson && rawJson.length <= MAX_JSON_LD_BLOCK_BYTES) {
+            try {
+              const parsed: unknown = JSON.parse(rawJson)
+              collectJsonLdNode(parsed, jsonLd)
+            } catch {
+              // Ignore malformed JSON-LD blocks.
+            }
+          }
+        }
+      }
+
+      const closeGt = rawHtml.indexOf(">", closeIdx + closeNeedle.length)
+      if (closeGt === -1) break
+      cursor = closeGt + 1
+      continue
+    }
+
+    if (inBody && (tagToken === "a" || tagToken === "area") && anchorUrls.length < MAX_EXTRACTED_EXTERNAL_URLS) {
+      const attrs = parseTagAttributes(rawHtml.slice(lt + 1 + tagToken.length, gt))
+      const rawHref = attrs.get("href")?.trim()
+      if (rawHref && rawHref.toLowerCase().startsWith("https://")) {
+        const ssrfCheck = validateUrlSyntaxForSsrf(rawHref)
+        if (ssrfCheck.ok && ssrfCheck.url.protocol === "https:") {
+          const host = normalizeDisplayHostname(ssrfCheck.hostname)
+          if (host !== pageDisplayHost && host !== "give.vn" && !host.endsWith(".give.vn")) {
+            const normalized = ssrfCheck.url.toString()
+            if (!seenAnchorUrls.has(normalized)) {
+              seenAnchorUrls.add(normalized)
+              anchorUrls.push(normalized)
+            }
+          }
+        }
+      }
+    }
+
+    if (inBody) {
+      visibleParts.push(LINE_BREAK_TAG_NAMES.has(tagToken) ? "\n" : " ")
+    }
+    cursor = gt + 1
+  }
 
   const title = capOptionalText(meta.ogTitle || jsonLd.headline || titleTag, MAX_TITLE_CHARS)
   const description = capOptionalText(
@@ -1383,26 +1354,7 @@ function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtml
   const siteName = capOptionalText(meta.ogSiteName || jsonLd.publisherName, MAX_META_NAME_CHARS)
   const authorName = capOptionalText(meta.metaAuthor || jsonLd.authorName, MAX_META_NAME_CHARS)
 
-  const lower = asciiLowerCase(html)
-  const bodyStart = lower.indexOf("<body")
-  let bodyFragment = html
-  if (bodyStart !== -1) {
-    const bodyGt = html.indexOf(">", bodyStart + 5)
-    if (bodyGt !== -1) {
-      const bodyEnd = lower.indexOf("</body>", bodyGt + 1)
-      bodyFragment = bodyEnd !== -1 ? html.slice(bodyGt + 1, bodyEnd) : html.slice(bodyGt + 1)
-    }
-  }
-
-  const visibleBodyHtml = stripHtmlElementBlocks(bodyFragment, [
-    "script",
-    "style",
-    "svg",
-    "noscript",
-    "template",
-    "iframe",
-  ])
-  const visibleBody = stripTagsToVisibleText(visibleBodyHtml)
+  const visibleBody = normalizeExtractedWhitespace(decodeHtmlEntities(visibleParts.join("")))
   const parts: string[] = []
   const seenParts = new Set<string>()
   for (const candidate of [title, description, jsonLd.articleBody, visibleBody]) {
@@ -1414,7 +1366,6 @@ function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtml
   }
 
   const extractedText = capText(parts.join("\n\n"), LINK_INSPECTOR_MAX_EXTRACTED_CHARS)
-  const anchorUrls = extractAnchorHttpsUrls(visibleBodyHtml, pageDisplayHost)
 
   return {
     title,
@@ -1648,13 +1599,82 @@ const STK_KEYWORD_RE =
   /(?<![a-z0-9])(?:stk|so\s*tai\s*khoan|tai\s*khoan|account\s*(?:no|number)?|chuyen\s*khoan|ck|tk)(?![a-z0-9])/i
 
 /**
- * Matches bank account digit runs: either a contiguous 6–20 digit account
- * (`0123456789012`) OR short 2–5 digit groups separated by single space, dot,
- * or hyphen (`0123 4567 8901`, `1903-1234-5678-90`). Contiguous 6+ digit
- * numbers NEVER merge across spaces (preventing `0123456789 0912345678` from
- * concatenating into a false 20-digit account).
+ * Captures an entire separator-joined digit run (`0071.00.1234567`,
+ * `0011 0012 3456 7`, `0123456789 0912345678`) before splitting/deciding so
+ * grouped bank accounts are never truncated or emitted as broken fragments.
  */
-const CANDIDATE_ACCOUNT_RUN_RE = /(?<![0-9A-Za-z])([0-9]{6,20}|[0-9]{2,5}(?:(?: |\.|-)[0-9]{2,5}){1,4})(?![0-9A-Za-z])/g
+const FULL_DIGIT_RUN_RE = /(?<![0-9A-Za-z])([0-9]+(?:(?: |\.|-)[0-9]+)*)(?![0-9A-Za-z])/g
+
+interface CandidateSpan {
+  raw: string
+  start: number
+  end: number
+}
+
+/**
+ * Splits a separator-joined digit run ONLY at boundaries between two full-length
+ * (>= 6 digits) numbers (e.g. `0123456789 0912345678` -> two separate spans),
+ * while keeping grouped bank accounts (`0071.00.1234567`, `0011 0012 3456 7`,
+ * `1903-1234-5678-90`) intact as a single candidate span.
+ */
+function splitDigitRunIntoCandidateSpans(rawRun: string, baseIndex: number): CandidateSpan[] {
+  const parts = rawRun.split(/([ .-])/)
+  // `parts` alternates: [group0, sep0, group1, sep1, group2, ...]
+  if (parts.length === 1) {
+    return [{ raw: rawRun, start: baseIndex, end: baseIndex + rawRun.length }]
+  }
+
+  const spans: CandidateSpan[] = []
+  let segStart = 0
+  let offset = 0
+
+  for (let i = 0; i < parts.length; i += 2) {
+    const group = parts[i]
+    const sep = parts[i + 1]
+    const nextGroup = parts[i + 2]
+    const groupEnd = offset + group.length
+
+    if (sep !== undefined && nextGroup !== undefined && group.length >= 6 && nextGroup.length >= 6) {
+      spans.push({
+        raw: rawRun.slice(segStart, groupEnd),
+        start: baseIndex + segStart,
+        end: baseIndex + groupEnd,
+      })
+      segStart = groupEnd + sep.length
+    }
+
+    offset = groupEnd + (sep ? sep.length : 0)
+  }
+
+  if (segStart < rawRun.length) {
+    spans.push({
+      raw: rawRun.slice(segStart),
+      start: baseIndex + segStart,
+      end: baseIndex + rawRun.length,
+    })
+  }
+
+  return spans
+}
+
+const STK_IMMEDIATE_TRAILING_RE =
+  /(?<![a-z0-9])(?:stk|so\s*tai\s*khoan|tai\s*khoan|account\s*(?:no|number)?|chuyen\s*khoan|ck|tk)[\s:.\-–—/]*$/i
+
+function hasImmediateBankCueBeforePhone(prefixAfterLastNumber: string): boolean {
+  if (STK_IMMEDIATE_TRAILING_RE.test(prefixAfterLastNumber)) return true
+  for (const matcher of COMPILED_BANK_MATCHERS) {
+    matcher.regex.lastIndex = 0
+    for (const m of prefixAfterLastNumber.matchAll(matcher.regex)) {
+      const mEnd = (m.index ?? 0) + m[0].length
+      const trailing = prefixAfterLastNumber.slice(mEnd)
+      // Accept only when strictly punctuation/whitespace separates the bank name from the phone digits.
+      if (/^[\s:.\-–—/]*$/.test(trailing)) {
+        return true
+      }
+    }
+  }
+  return false
+}
 
 const THOUSAND_GROUPED_AMOUNT_RE = /^\d{1,3}(?:[.,]\d{3})+$/
 const STRICT_CURRENCY_OR_QUANTITY_SUFFIX_RE = /^[ \t]*(?:vnd|d(?![a-z])|trieu|nghin|ngan(?![ \t]+hang)|suat|nguoi)\b/i
@@ -1776,56 +1796,63 @@ export function extractEntitiesFromInspectedText(
   const bankAccounts: ExtractedBankAccountCandidate[] = []
   const seenAccounts = new Set<string>()
 
-  for (const match of foldedText.matchAll(CANDIDATE_ACCOUNT_RUN_RE)) {
-    const rawRun = match[1]
-    if (!rawRun || looksLikeDateOrYearRun(rawRun)) continue
+  for (const match of foldedText.matchAll(FULL_DIGIT_RUN_RE)) {
+    const fullRun = match[1]
+    if (!fullRun) continue
+    const candidateSpans = splitDigitRunIntoCandidateSpans(fullRun, match.index ?? 0)
 
-    const idx = match.index ?? 0
-    const afterText = foldedText.slice(idx + rawRun.length, Math.min(foldedText.length, idx + rawRun.length + 16))
-    if (looksLikeVndOrQuantity(rawRun, afterText)) continue
+    for (const span of candidateSpans) {
+      const rawRun = span.raw
+      if (!rawRun || looksLikeDateOrYearRun(rawRun)) continue
 
-    const digits = rawRun.replace(/\D/g, "")
-    if (digits.length < 6 || digits.length > 19) continue
+      const idx = span.start
+      const afterText = foldedText.slice(span.end, Math.min(foldedText.length, span.end + 16))
+      if (looksLikeVndOrQuantity(rawRun, afterText)) continue
 
-    const windowStart = Math.max(0, idx - 64)
-    const windowEnd = Math.min(foldedText.length, idx + rawRun.length + 64)
-    const contextWindow = foldedText.slice(windowStart, windowEnd)
-    const accountStartInWindow = idx - windowStart
-    const accountEndInWindow = accountStartInWindow + rawRun.length
+      const digits = rawRun.replace(/\D/g, "")
+      if (digits.length < 6 || digits.length > 19) continue
 
-    const hasStkCue = STK_KEYWORD_RE.test(contextWindow)
-    const nearbyBank = findNearestBankHintForSpan(contextWindow, accountStartInWindow, accountEndInWindow)
+      const windowStart = Math.max(0, idx - 64)
+      const windowEnd = Math.min(foldedText.length, span.end + 64)
+      const contextWindow = foldedText.slice(windowStart, windowEnd)
+      const accountStartInWindow = idx - windowStart
+      const accountEndInWindow = span.end - windowStart
 
-    if (!hasStkCue && !nearbyBank) continue
+      const hasStkCue = STK_KEYWORD_RE.test(contextWindow)
+      const nearbyBank = findNearestBankHintForSpan(contextWindow, accountStartInWindow, accountEndInWindow)
 
-    // Skip standalone phone numbers (both local `0XXXXXXXXX` and `+84`/`84`
-    // E.164 digit forms) unless explicitly preceded immediately by a bank name
-    // or STK cue (some VN banks allow phone-number accounts).
-    const normalizedPhoneCandidate = digits.length === 11 && digits.startsWith("84") ? `0${digits.slice(2)}` : digits
-    if (phoneLocalSet.has(normalizedPhoneCandidate)) {
-      const immediatePrefix = foldedText.slice(Math.max(0, idx - 32), idx)
-      const immediateBank = findNearestBankHintForSpan(immediatePrefix, immediatePrefix.length, immediatePrefix.length)
-      // Reject `STK 0123456789 - 0912345678` (another 6+ digit number before the dash)
-      // or explicit phone labels (`Hotline: 0912345678`, `LH +84912345678`), while
-      // keeping `MB Bank - 0912345678`.
-      const precededByPhoneCue = /(?:hotline|sdt|dt|lh|lien\s*he|zalo|call|tel)\s*[:.+-]?\s*$/i.test(immediatePrefix)
-      const precededByAccountDash = /\d{6,}\s*[-–—]\s*$/.test(immediatePrefix)
-      if (precededByPhoneCue || precededByAccountDash || (!STK_KEYWORD_RE.test(immediatePrefix) && !immediateBank)) {
-        continue
+      if (!hasStkCue && !nearbyBank) continue
+
+      // Skip standalone phone numbers (both local `0XXXXXXXXX` and `+84`/`84`
+      // E.164 digit forms) unless an STK keyword or bank name immediately
+      // precedes the digits (with no prior 6+ digit account or prose in between).
+      const normalizedPhoneCandidate = digits.length === 11 && digits.startsWith("84") ? `0${digits.slice(2)}` : digits
+      if (phoneLocalSet.has(normalizedPhoneCandidate)) {
+        const rawPrefix = foldedText.slice(Math.max(0, idx - 64), idx)
+        let cutAt = 0
+        for (const priorNum of rawPrefix.matchAll(/\d{6,}/g)) {
+          cutAt = (priorNum.index ?? 0) + priorNum[0].length
+        }
+        const immediatePrefix = rawPrefix.slice(cutAt)
+        const precededByPhoneCue = /(?:hotline|sdt|dt|lh|lien\s*he|zalo|call|tel)\s*[:.+-]?\s*$/i.test(immediatePrefix)
+        if (precededByPhoneCue || !hasImmediateBankCueBeforePhone(immediatePrefix)) {
+          continue
+        }
       }
+
+      const dedupeKey = `${nearbyBank?.bankBin ?? "unknown"}:${digits}`
+      if (seenAccounts.has(dedupeKey)) continue
+      seenAccounts.add(dedupeKey)
+
+      bankAccounts.push({
+        accountNumber: digits,
+        accountNumberMasked: maskBankAccountForDisplay(digits),
+        bankBin: nearbyBank?.bankBin ?? null,
+        bankCode: nearbyBank?.bankCode ?? null,
+        bankShortName: nearbyBank?.bankShortName ?? null,
+      })
+      if (bankAccounts.length >= MAX_EXTRACTED_BANK_ACCOUNTS) break
     }
-
-    const dedupeKey = `${nearbyBank?.bankBin ?? "unknown"}:${digits}`
-    if (seenAccounts.has(dedupeKey)) continue
-    seenAccounts.add(dedupeKey)
-
-    bankAccounts.push({
-      accountNumber: digits,
-      accountNumberMasked: maskBankAccountForDisplay(digits),
-      bankBin: nearbyBank?.bankBin ?? null,
-      bankCode: nearbyBank?.bankCode ?? null,
-      bankShortName: nearbyBank?.bankShortName ?? null,
-    })
     if (bankAccounts.length >= MAX_EXTRACTED_BANK_ACCOUNTS) break
   }
 
@@ -1899,7 +1926,15 @@ function buildDeterministicLinkSignals(ctx: BuildLinkSignalsContext): RiskSignal
   }
 
   const uniqueChainHosts = [...new Set(redirectChain)]
-  if (target?.isShortener || uniqueChainHosts.length > 1) {
+  const allSameKnownPlatform =
+    uniqueChainHosts.length > 1 &&
+    (() => {
+      const firstPlatform = classifyPlatformFromHostname(uniqueChainHosts[0])
+      if (firstPlatform === "website" || firstPlatform === "shortener") return false
+      return uniqueChainHosts.every((host) => classifyPlatformFromHostname(host) === firstPlatform)
+    })()
+
+  if (target?.isShortener || (uniqueChainHosts.length > 1 && !allSameKnownPlatform)) {
     const chainDisplay = uniqueChainHosts.join(" → ")
     signals.push({
       id: "link-shortener-redirect",
