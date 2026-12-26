@@ -9,12 +9,19 @@
  */
 
 import type { ImageScanConfidence, ImageScanSourceKind } from "@/lib/ai-screening/image-scanner-types"
-import { MAX_LINK_URL_CHARS } from "@/lib/ai-screening/link-target"
+import {
+  classifyLinkTarget,
+  MAX_LINK_URL_CHARS,
+  type LinkPlatform,
+  type LinkTargetInfo,
+} from "@/lib/ai-screening/link-target"
 import {
   SCREENING_DISCLAIMER_VI,
   VN_BANK_BIN_TO_DOSAFE_CODE,
   type RiskLevel,
   type ScreeningDemoPreset,
+  type ScreeningLinkFetchStatus,
+  type ScreeningLinkInspectionSummary,
   type ScreeningPillar,
   type ScreeningReport,
 } from "@/lib/ai-screening/types"
@@ -206,6 +213,8 @@ export interface SmartInputDetection {
   normalizedUrl?: string
   /** Plain-Vietnamese label for the detected URL platform/site. */
   urlPlatformLabelVi?: string
+  /** Classified platform & domain metadata when `kind === "url"` or `"give_campaign"`. */
+  linkTarget?: LinkTargetInfo
   /** Normalized 10-digit VN mobile phone (`0XXXXXXXXX`) when `kind === "phone"`. */
   normalizedPhone?: string
   /** Masked phone preview for live echo (e.g. `090***45`). */
@@ -230,12 +239,32 @@ export interface SmartInputDetection {
   checkedEchoVi: string
 }
 
+export interface SmartLinkPillMeta {
+  platform: LinkPlatform
+  labelVi: string
+  tone: "brand" | "info" | "warning" | "danger"
+  hintVi?: string
+}
+
+export type UnreadableLinkFetchStatus = Extract<
+  ScreeningLinkFetchStatus,
+  "login_wall" | "blocked" | "timeout" | "error"
+>
+
+export interface LinkFallbackNotice {
+  fetchStatus: UnreadableLinkFetchStatus
+  platformLabelVi: string
+  domainDisplay: string
+  titleVi: string
+  summaryVi: string
+}
+
 const GIVE_PATH_PREFIX_RE = /^(?:https?:\/\/)?(?:[\w-]+\.)?give\.vn\/(?:chien-dich|campaigns)\//i
 const GIVE_RELATIVE_PATH_RE = /^\/?(?:chien-dich|campaigns)\//i
 const EXPLICIT_PHONE_PREFIX_RE = /^(?:sđt|sdt|đt|dt|tel|phone)\s*[:.-]?\s*/i
 const EXPLICIT_BANK_PREFIX_RE = /^(?:stk|số\s*tk|so\s*tk|số\s*tài\s*khoản|so\s*tai\s*khoan|tk)\s*[:.-]?\s*/i
 const VN_MOBILE_LOCAL_RE = /^0[35789]\d{8}$/
-const BARE_URL_HOST_RE = /^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,12}(?:[/:?#][^\s]*)?$/i
+const EXPLICIT_URI_SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i
 
 const EXTRA_BANK_ALIASES: Readonly<Record<string, string>> = {
   vietcom: "970436",
@@ -362,27 +391,155 @@ function parseVnPhoneCandidate(candidate: string): string | null {
   return local && VN_MOBILE_LOCAL_RE.test(local) ? local : null
 }
 
-function parseUrlPlatformLabelVi(hostname: string): { labelVi: string; showHost: boolean } {
-  const host = hostname.toLowerCase().replace(/^www\./, "")
-  if (host === "facebook.com" || host === "fb.com" || host === "m.facebook.com" || host === "fb.watch") {
-    return { labelVi: "đường dẫn Facebook", showHost: false }
+function parseUrlEchoFromLinkTarget(linkTarget: LinkTargetInfo): { labelVi: string; showHost: boolean } {
+  switch (linkTarget.platform) {
+    case "give":
+      return { labelVi: "đường dẫn Give.vn", showHost: false }
+    case "facebook":
+      return { labelVi: "đường dẫn Facebook", showHost: false }
+    case "threads":
+      return { labelVi: "đường dẫn Threads", showHost: false }
+    case "x":
+      return { labelVi: "đường dẫn X (Twitter)", showHost: false }
+    case "tiktok":
+      return { labelVi: "đường dẫn TikTok", showHost: false }
+    case "youtube":
+      return { labelVi: "đường dẫn YouTube", showHost: false }
+    case "telegram":
+      return { labelVi: "đường dẫn Telegram", showHost: false }
+    case "zalo":
+      return { labelVi: "đường dẫn Zalo", showHost: false }
+    case "shortener":
+      return { labelVi: "link rút gọn", showHost: true }
+    case "website":
+    default:
+      return { labelVi: "đường dẫn bài đăng", showHost: true }
   }
-  if (host === "t.me" || host === "telegram.me" || host === "telegram.dog") {
-    return { labelVi: "đường dẫn Telegram", showHost: false }
+}
+
+/**
+ * Maps a classified `LinkTargetInfo` to a semantic platform pill and an
+ * optional, calm 1-line Vietnamese hint for the Smart Input Bar 2.0.
+ */
+export function buildSmartLinkPillMeta(linkTarget: LinkTargetInfo): SmartLinkPillMeta {
+  if (linkTarget.isLookalikeDomain && linkTarget.lookalikeBrand) {
+    return {
+      platform: linkTarget.platform,
+      labelVi: linkTarget.platformLabelVi,
+      tone: "danger",
+      hintVi: `Tên miền có dấu hiệu gần giống ${linkTarget.lookalikeBrand} — hãy kiểm tra kỹ trước khi truy cập hoặc chuyển tiền.`,
+    }
   }
-  if (host === "tiktok.com" || host === "vm.tiktok.com" || host === "vt.tiktok.com") {
-    return { labelVi: "đường dẫn TikTok", showHost: false }
+  if (linkTarget.isShortener) {
+    return {
+      platform: linkTarget.platform,
+      labelVi: linkTarget.platformLabelVi,
+      tone: "warning",
+      hintVi:
+        "Link rút gọn có thể ẩn địa chỉ đích — hệ thống sẽ kiểm tra độ an toàn liên kết và tên miền chuyển hướng.",
+    }
   }
-  if (host === "zalo.me") {
-    return { labelVi: "đường dẫn Zalo", showHost: false }
+  if (linkTarget.isNonHttps) {
+    return {
+      platform: linkTarget.platform,
+      labelVi: linkTarget.platformLabelVi,
+      tone: "warning",
+      hintVi: "Liên kết chưa dùng HTTPS bảo mật — nên thận trọng khi mở trang hoặc cung cấp thông tin.",
+    }
   }
-  return { labelVi: "đường dẫn bài đăng", showHost: true }
+  if (linkTarget.hasSuspiciousTld && linkTarget.suspiciousTld) {
+    return {
+      platform: linkTarget.platform,
+      labelVi: linkTarget.platformLabelVi,
+      tone: "warning",
+      hintVi: `Đuôi tên miền .${linkTarget.suspiciousTld} thường bị lợi dụng tạo trang giả mạo — nên đối chiếu thêm trước khi ủng hộ.`,
+    }
+  }
+  if (linkTarget.platform === "give") {
+    return {
+      platform: "give",
+      labelVi: linkTarget.platformLabelVi,
+      tone: "brand",
+    }
+  }
+  if (linkTarget.mayRequireLoginWall) {
+    return {
+      platform: linkTarget.platform,
+      labelVi: linkTarget.platformLabelVi,
+      tone: "info",
+      hintVi: `${linkTarget.platformLabelVi} thường giới hạn đọc bài tự động — nếu nền tảng chặn đọc, bạn có thể dán thêm nội dung hoặc ảnh chụp ngay bên dưới.`,
+    }
+  }
+  return {
+    platform: linkTarget.platform,
+    labelVi: linkTarget.platformLabelVi,
+    tone: "info",
+  }
+}
+
+/**
+ * Returns an honest plain-Vietnamese fallback notice when a link's domain was
+ * checked for safety but the destination platform hid or blocked the post text
+ * (`login_wall`, `blocked`, `timeout`, or `error`).
+ */
+export function getLinkFallbackNotice(
+  linkInspection: ScreeningLinkInspectionSummary | null | undefined
+): LinkFallbackNotice | null {
+  if (!linkInspection) return null
+  const { fetchStatus } = linkInspection
+  if (
+    fetchStatus !== "login_wall" &&
+    fetchStatus !== "blocked" &&
+    fetchStatus !== "timeout" &&
+    fetchStatus !== "error"
+  ) {
+    return null
+  }
+
+  const platformLabelVi = linkInspection.platformLabelVi?.trim() || "Trang nguồn"
+  const domainDisplay = (linkInspection.finalDomain || linkInspection.domain || linkInspection.urlMasked || "").trim()
+  const domainSuffix = domainDisplay ? ` (${domainDisplay})` : ""
+
+  switch (fetchStatus) {
+    case "login_wall":
+      return {
+        fetchStatus,
+        platformLabelVi,
+        domainDisplay,
+        titleVi: `${platformLabelVi} ẩn nội dung bài đăng với máy chủ tự động`,
+        summaryVi: `Hệ thống đã kiểm tra độ an toàn của đường dẫn${domainSuffix}, nhưng ${platformLabelVi} yêu cầu đăng nhập nên chưa đọc được chữ trong bài viết. Hãy dán nội dung bài đăng hoặc ảnh chụp màn hình để AI và quy tắc tự động phân tích đầy đủ 100%.`,
+      }
+    case "blocked":
+      return {
+        fetchStatus,
+        platformLabelVi,
+        domainDisplay,
+        titleVi: `${platformLabelVi} chặn máy chủ tự động đọc nội dung bài viết`,
+        summaryVi: `Hệ thống đã kiểm tra độ an toàn của đường dẫn${domainSuffix}, nhưng trang đích đang chặn truy cập tự động. Hãy dán nội dung bài đăng hoặc tải ảnh chụp màn hình để hoàn tất phân tích đầy đủ.`,
+      }
+    case "timeout":
+      return {
+        fetchStatus,
+        platformLabelVi,
+        domainDisplay,
+        titleVi: `Trang nguồn (${platformLabelVi}) phản hồi quá chậm`,
+        summaryVi: `Hệ thống đã kiểm tra độ an toàn của đường dẫn${domainSuffix}, nhưng chưa kịp tải văn bản bài viết trong thời gian chờ. Bạn có thể dán trực tiếp nội dung hoặc ảnh chụp màn hình để phân tích trọn vẹn ngay.`,
+      }
+    case "error":
+      return {
+        fetchStatus,
+        platformLabelVi,
+        domainDisplay,
+        titleVi: `Chưa thể tải tự động nội dung từ ${platformLabelVi}`,
+        summaryVi: `Hệ thống đã kiểm tra độ an toàn của đường dẫn${domainSuffix}, nhưng không đọc được nội dung bài viết từ đường dẫn này. Hãy dán nội dung bài đăng hoặc tải ảnh chụp màn hình để hoàn tất phân tích đầy đủ.`,
+      }
+  }
 }
 
 /**
  * Auto-detects the intent of a single-box input on `/kiem-tra-ai`:
  * - Give.vn campaign link (`/chien-dich/...`)
- * - External social/web URL (Facebook, Telegram, TikTok, Zalo, web)
+ * - External social/web URL (Facebook, Threads, X, TikTok, YouTube, Telegram, Zalo, shorteners, web)
  * - Vietnamese mobile phone number (`03/05/07/08/09` or `+84`)
  * - Bank account number (bare 6–20 digits OR `<bank> <digits>` / `<digits> <bank>`)
  * - Free-text fundraising post / callout
@@ -406,10 +563,17 @@ export function detectSmartCheckerInput(rawInput: string, selectedBankBin?: stri
   if (!/\s/.test(trimmed) && (GIVE_PATH_PREFIX_RE.test(trimmed) || GIVE_RELATIVE_PATH_RE.test(trimmed))) {
     const slug = extractGiveCampaignSlug(trimmed)
     if (slug) {
+      const candidateGiveUrl = /^https?:\/\//i.test(trimmed)
+        ? trimmed
+        : GIVE_RELATIVE_PATH_RE.test(trimmed)
+          ? `https://give.vn${trimmed.startsWith("/") ? trimmed : `/${trimmed}`}`
+          : `https://${trimmed}`
+      const giveLinkTarget = classifyLinkTarget(candidateGiveUrl) ?? undefined
       return {
         kind: "give_campaign",
         raw: trimmed,
         campaignSlug: slug,
+        linkTarget: giveLinkTarget,
         needsBankSelector: false,
         echoVi: `Đang kiểm tra: chiến dịch Give.vn (${slug})`,
         checkedEchoVi: `Đã kiểm tra: chiến dịch Give.vn (${slug})`,
@@ -418,31 +582,32 @@ export function detectSmartCheckerInput(rawInput: string, selectedBankBin?: stri
   }
 
   // 2. External URL (single token without whitespace, within MAX_LINK_URL_CHARS cap)
-  if (!/\s/.test(trimmed) && (/^https?:\/\//i.test(trimmed) || BARE_URL_HOST_RE.test(trimmed))) {
-    try {
-      const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
-      const parsed = new URL(withProtocol)
-      const normalizedUrl = parsed.toString()
-      const host = parsed.hostname.toLowerCase().replace(/^www\./, "")
-      if (
-        (parsed.protocol === "https:" || parsed.protocol === "http:") &&
-        /\.[a-z]{2,12}$/i.test(host) &&
-        normalizedUrl.length <= MAX_LINK_URL_CHARS
-      ) {
-        const { labelVi, showHost } = parseUrlPlatformLabelVi(host)
-        const suffix = showHost ? ` (${host})` : ""
+  if (!/\s/.test(trimmed) && trimmed.length <= MAX_LINK_URL_CHARS) {
+    const hasHttpScheme = /^https?:\/\//i.test(trimmed)
+    const isSchemeLessHostCandidate =
+      !hasHttpScheme &&
+      !EXPLICIT_URI_SCHEME_RE.test(trimmed) &&
+      !trimmed.startsWith("/") &&
+      trimmed.includes(".") &&
+      !/^[\d\s.+()-]+$/.test(trimmed)
+
+    if (hasHttpScheme || isSchemeLessHostCandidate) {
+      const candidateUrl = hasHttpScheme ? trimmed : `https://${trimmed}`
+      const linkTarget = classifyLinkTarget(candidateUrl)
+      if (linkTarget && linkTarget.url.length <= MAX_LINK_URL_CHARS) {
+        const { labelVi, showHost } = parseUrlEchoFromLinkTarget(linkTarget)
+        const suffix = showHost ? ` (${linkTarget.displayHostname})` : ""
         return {
           kind: "url",
           raw: trimmed,
-          normalizedUrl,
+          normalizedUrl: linkTarget.url,
           urlPlatformLabelVi: labelVi,
+          linkTarget,
           needsBankSelector: false,
           echoVi: `Đang kiểm tra: ${labelVi}${suffix}`,
           checkedEchoVi: `Đã kiểm tra: ${labelVi}${suffix}`,
         }
       }
-    } catch {
-      // Fall through to other detectors
     }
   }
 
