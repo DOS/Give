@@ -34,6 +34,84 @@ import { moderateReportedWish } from "./actions"
 
 export const metadata: Metadata = { title: "Báo cáo lời chúc", robots: { index: false } }
 
+/**
+ * Route-scoped A4 portrait print stylesheet for `/admin/reports/wishes`
+ * (DOS/Give#1360). Kept static and local inside
+ * `[data-admin-wish-reports-root]` so `globals.css` stays untouched, unmounts
+ * cleanly on navigation, enforces A4 portrait margins and dark-on-white ink,
+ * hides the `AdminLayout` sidebar, report tabs, status filters, and donor-wish
+ * moderation mutation forms in print, keeps repeating `thead`/`tfoot` and
+ * multi-page pagination rules intact, and avoids splitting headings or
+ * individual wish report cards across pages.
+ */
+const ADMIN_WISH_REPORTS_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  [data-admin-wish-reports-root] {",
+  "    background: #ffffff !important;",
+  "    color: #111318 !important;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "  }",
+  "  .container-page:has([data-admin-wish-reports-root]) {",
+  "    display: block !important;",
+  "    max-width: none !important;",
+  "    padding-inline: 0 !important;",
+  "    padding-block: 0 !important;",
+  "  }",
+  "  .container-page:has([data-admin-wish-reports-root]) > div:not(:has([data-admin-wish-reports-root])) {",
+  "    display: none !important;",
+  "  }",
+  "  .container-page:has([data-admin-wish-reports-root]) > div:has([data-admin-wish-reports-root]) {",
+  "    margin-top: 0 !important;",
+  "    width: 100% !important;",
+  "  }",
+  "  [data-admin-wish-reports-root] form,",
+  "  [data-admin-wish-reports-root] nav,",
+  "  [data-admin-wish-reports-root] [data-wish-report-action] {",
+  "    display: none !important;",
+  "  }",
+  "  [data-admin-wish-reports-root] .overflow-x-auto,",
+  '  [data-admin-wish-reports-root] [data-slot="table-container"] {',
+  "    overflow: visible !important;",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-admin-wish-reports-root] ul,",
+  "  [data-admin-wish-reports-root] ol,",
+  "  [data-admin-wish-reports-root] table {",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-admin-wish-reports-root] table {",
+  "    min-width: 0 !important;",
+  "    width: 100% !important;",
+  "  }",
+  "  [data-admin-wish-reports-root] th,",
+  "  [data-admin-wish-reports-root] td {",
+  "    min-width: 0 !important;",
+  "    max-width: none !important;",
+  "  }",
+  "  [data-admin-wish-reports-root] thead {",
+  "    display: table-header-group;",
+  "  }",
+  "  [data-admin-wish-reports-root] tfoot {",
+  "    display: table-footer-group;",
+  "  }",
+  "  [data-admin-wish-reports-root] h1,",
+  "  [data-admin-wish-reports-root] h2,",
+  "  [data-admin-wish-reports-root] h3 {",
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  "  [data-admin-wish-reports-root] ul > li,",
+  "  [data-admin-wish-reports-root] tr {",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "}",
+].join("\n")
+
 const COUNT = new Intl.NumberFormat("vi-VN")
 
 const REPORT_STATUS_TONES: Record<WishReportStatus, BadgeTone> = {
@@ -63,74 +141,79 @@ export default async function AdminWishReportsPage({
   })
 
   return (
-    <AdminPage
-      title="Báo cáo lời chúc"
-      intro={
-        <div className="flex items-start gap-2">
-          <p className="min-w-0 flex-1">
-            Xem xét lời chúc bị báo cáo trên Tường lời chúc để bác bỏ báo cáo, ẩn lời chúc hoặc khôi phục hiển thị.
-          </p>
-          <InfoTip
-            id="admin-wish-reports-rules-info"
-            label="Quy định kiểm duyệt lời chúc và sao kê"
-            className="mt-0.5 shrink-0"
-          >
-            Ẩn lời chúc chỉ che nội dung lời chúc khỏi trang công khai và chốt toàn bộ báo cáo đang mở của lời chúc đó;
-            số tiền ủng hộ trên sao kê không thay đổi. Nếu khôi phục một lời chúc vẫn còn báo cáo đang mở, hãy bấm Bác
-            bỏ báo cáo để đóng hàng chờ.
-          </InfoTip>
-        </div>
-      }
-    >
-      <TabNav
-        label="Loại báo cáo"
-        items={[
-          { href: "/admin/reports", label: "Báo cáo chiến dịch", current: false },
-          { href: "/admin/reports/comments", label: "Báo cáo bình luận", current: false },
-          { href: "/admin/reports/wishes", label: "Báo cáo lời chúc", current: true },
-        ]}
-      />
+    <div data-admin-wish-reports-root="" className="min-w-0">
+      <style data-admin-wish-reports-print-css="">{ADMIN_WISH_REPORTS_A4_PRINT_CSS}</style>
+      <AdminPage
+        title="Báo cáo lời chúc"
+        intro={
+          <div className="flex items-start gap-2">
+            <p className="min-w-0 flex-1">
+              Xem xét lời chúc bị báo cáo trên Tường lời chúc để bác bỏ báo cáo, ẩn lời chúc hoặc khôi phục hiển thị.
+            </p>
+            <InfoTip
+              id="admin-wish-reports-rules-info"
+              label="Quy định kiểm duyệt lời chúc và sao kê"
+              className="mt-0.5 shrink-0 print:hidden"
+            >
+              Ẩn lời chúc chỉ che nội dung lời chúc khỏi trang công khai và chốt toàn bộ báo cáo đang mở của lời chúc
+              đó; số tiền ủng hộ trên sao kê không thay đổi. Nếu khôi phục một lời chúc vẫn còn báo cáo đang mở, hãy bấm
+              Bác bỏ báo cáo để đóng hàng chờ.
+            </InfoTip>
+          </div>
+        }
+      >
+        <TabNav
+          label="Loại báo cáo"
+          className="print:hidden"
+          items={[
+            { href: "/admin/reports", label: "Báo cáo chiến dịch", current: false },
+            { href: "/admin/reports/comments", label: "Báo cáo bình luận", current: false },
+            { href: "/admin/reports/wishes", label: "Báo cáo lời chúc", current: true },
+          ]}
+        />
 
-      <FilterNav
-        label="Lọc trạng thái báo cáo lời chúc"
-        items={WISH_REPORT_STATUSES.map((value) => ({
-          href: wishReportsHref(value),
-          label: WISH_REPORT_STATUS_LABELS[value],
-          current: status === value,
-        }))}
-      />
+        <FilterNav
+          label="Lọc trạng thái báo cáo lời chúc"
+          className="print:hidden"
+          items={WISH_REPORT_STATUSES.map((value) => ({
+            href: wishReportsHref(value),
+            label: WISH_REPORT_STATUS_LABELS[value],
+            current: status === value,
+          }))}
+        />
 
-      <AdminSection id="wish-reports" title={WISH_REPORT_STATUS_LABELS[status]} count={totalCount}>
-        {reports.length === 0 ? (
-          <EmptyState
-            title={
-              status === "open"
-                ? "Không có báo cáo lời chúc nào chờ xử lý."
-                : "Không có báo cáo lời chúc nào khớp bộ lọc."
-            }
-            icon={<HeartIcon width={40} height={40} />}
-          >
-            {status === "open"
-              ? "Lời chúc bị người xem báo cáo sẽ hiện ở đây để đội kiểm duyệt xem xét."
-              : "Chọn trạng thái khác để xem các báo cáo lời chúc tương ứng."}
-          </EmptyState>
-        ) : (
-          <>
-            {totalCount > reports.length && (
-              <p className="mb-4 text-sm text-muted tabular-nums">
-                Đang hiển thị {COUNT.format(reports.length)} báo cáo {status === "open" ? "sớm nhất" : "mới nhất"} trên
-                tổng số {COUNT.format(totalCount)} báo cáo.
-              </p>
-            )}
-            <ItemList>
-              {reports.map((report) => (
-                <WishReportCard key={report.report_id} report={report} />
-              ))}
-            </ItemList>
-          </>
-        )}
-      </AdminSection>
-    </AdminPage>
+        <AdminSection id="wish-reports" title={WISH_REPORT_STATUS_LABELS[status]} count={totalCount}>
+          {reports.length === 0 ? (
+            <EmptyState
+              title={
+                status === "open"
+                  ? "Không có báo cáo lời chúc nào chờ xử lý."
+                  : "Không có báo cáo lời chúc nào khớp bộ lọc."
+              }
+              icon={<HeartIcon width={40} height={40} />}
+            >
+              {status === "open"
+                ? "Lời chúc bị người xem báo cáo sẽ hiện ở đây để đội kiểm duyệt xem xét."
+                : "Chọn trạng thái khác để xem các báo cáo lời chúc tương ứng."}
+            </EmptyState>
+          ) : (
+            <>
+              {totalCount > reports.length && (
+                <p className="mb-4 text-sm text-muted tabular-nums">
+                  Đang hiển thị {COUNT.format(reports.length)} báo cáo {status === "open" ? "sớm nhất" : "mới nhất"}{" "}
+                  trên tổng số {COUNT.format(totalCount)} báo cáo.
+                </p>
+              )}
+              <ItemList>
+                {reports.map((report) => (
+                  <WishReportCard key={report.report_id} report={report} />
+                ))}
+              </ItemList>
+            </>
+          )}
+        </AdminSection>
+      </AdminPage>
+    </div>
   )
 }
 
@@ -159,6 +242,7 @@ function WishReportCard({ report }: { report: ReportedWishRow }) {
           variant="secondary"
           target="_blank"
           rel="noopener noreferrer"
+          className="print:hidden"
         >
           Xem chiến dịch<span className="sr-only">: {report.campaign_title} (mở thẻ mới)</span>
         </ButtonLink>
@@ -208,7 +292,7 @@ function WishReportCard({ report }: { report: ReportedWishRow }) {
               </p>
             </Callout>
           )}
-          <ItemActions>
+          <ItemActions className="print:hidden">
             <ActionForm
               action={moderateReportedWish.bind(null, report.contribution_id)}
               className="space-y-4"
@@ -290,7 +374,7 @@ function WishReportCard({ report }: { report: ReportedWishRow }) {
           </ItemActions>
         </div>
       ) : (
-        <div className="border-t border-border pt-6">
+        <div className="border-t border-border pt-6 print:hidden">
           <details className="group/toggle-wish" data-wish-report-action={isHidden ? "restore" : "hide"}>
             <summary
               className={`inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold underline-offset-[0.2em] hover:underline [&::-webkit-details-marker]:hidden ${

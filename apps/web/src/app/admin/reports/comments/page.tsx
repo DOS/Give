@@ -41,6 +41,85 @@ import { moderateComment, resolveCommentReport } from "./actions"
 
 export const metadata: Metadata = { title: "Báo cáo bình luận", robots: { index: false } }
 
+/**
+ * Route-scoped A4 portrait print stylesheet for `/admin/reports/comments`
+ * (DOS/Give#1360). Kept static and local inside
+ * `[data-admin-comment-reports-root]` so `globals.css` stays untouched,
+ * unmounts cleanly on navigation, enforces A4 portrait margins and
+ * dark-on-white ink, hides the `AdminLayout` sidebar, report tabs, status
+ * filters, pagination, and comment moderation mutation forms in print, keeps
+ * repeating `thead`/`tfoot` and multi-page pagination rules intact, and avoids
+ * splitting headings or individual comment report cards across pages.
+ */
+const ADMIN_COMMENT_REPORTS_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  [data-admin-comment-reports-root] {",
+  "    background: #ffffff !important;",
+  "    color: #111318 !important;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "  }",
+  "  .container-page:has([data-admin-comment-reports-root]) {",
+  "    display: block !important;",
+  "    max-width: none !important;",
+  "    padding-inline: 0 !important;",
+  "    padding-block: 0 !important;",
+  "  }",
+  "  .container-page:has([data-admin-comment-reports-root]) > div:not(:has([data-admin-comment-reports-root])) {",
+  "    display: none !important;",
+  "  }",
+  "  .container-page:has([data-admin-comment-reports-root]) > div:has([data-admin-comment-reports-root]) {",
+  "    margin-top: 0 !important;",
+  "    width: 100% !important;",
+  "  }",
+  "  [data-admin-comment-reports-root] form,",
+  "  [data-admin-comment-reports-root] nav,",
+  "  [data-admin-comment-reports-root] [data-comment-report-action] {",
+  "    display: none !important;",
+  "  }",
+  "  [data-admin-comment-reports-root] .overflow-x-auto,",
+  '  [data-admin-comment-reports-root] [data-slot="table-container"] {',
+  "    overflow: visible !important;",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-admin-comment-reports-root] ul,",
+  "  [data-admin-comment-reports-root] ol,",
+  "  [data-admin-comment-reports-root] table {",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-admin-comment-reports-root] table {",
+  "    min-width: 0 !important;",
+  "    width: 100% !important;",
+  "  }",
+  "  [data-admin-comment-reports-root] th,",
+  "  [data-admin-comment-reports-root] td {",
+  "    min-width: 0 !important;",
+  "    max-width: none !important;",
+  "  }",
+  "  [data-admin-comment-reports-root] thead {",
+  "    display: table-header-group;",
+  "  }",
+  "  [data-admin-comment-reports-root] tfoot {",
+  "    display: table-footer-group;",
+  "  }",
+  "  [data-admin-comment-reports-root] h1,",
+  "  [data-admin-comment-reports-root] h2,",
+  "  [data-admin-comment-reports-root] h3 {",
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  "  [data-admin-comment-reports-root] ul > li,",
+  "  [data-admin-comment-reports-root] ol > li,",
+  "  [data-admin-comment-reports-root] tr {",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "}",
+].join("\n")
+
 const REPORT_STATUS_TONES: Record<CommentReportStatus, BadgeTone> = {
   open: "info",
   actioned: "brand",
@@ -93,111 +172,121 @@ export default async function AdminCommentReportsPage({
   )
 
   return (
-    <AdminPage
-      title="Báo cáo bình luận"
-      intro={
-        <div className="flex items-start gap-2">
-          <p className="min-w-0 flex-1">
-            Xem xét bình luận bị báo cáo để bác bỏ báo cáo, ẩn bình luận vi phạm hoặc hiện lại bình luận đã ẩn.
-          </p>
-          <InfoTip
-            id="admin-comment-reports-rules-info"
-            label="Quy định kiểm duyệt bình luận và nhật ký kiểm toán"
-            className="mt-0.5 shrink-0"
-          >
-            Ẩn bình luận sẽ gỡ khỏi trang công khai và chốt toàn bộ báo cáo đang mở của bình luận đó. Nếu tác giả đã xóa
-            bình luận, chỉ có thể bác bỏ để đóng báo cáo. Mọi quyết định đều ghi vào nhật ký kiểm toán.
-          </InfoTip>
-        </div>
-      }
-    >
-      <TabNav
-        label="Loại báo cáo"
-        items={[
-          { href: "/admin/reports", label: "Báo cáo chiến dịch", current: false },
-          { href: "/admin/reports/comments", label: "Báo cáo bình luận", current: true },
-          { href: "/admin/reports/wishes", label: "Báo cáo lời chúc", current: false },
-        ]}
-      />
-
-      <FilterNav
-        label="Lọc trạng thái báo cáo bình luận"
-        items={COMMENT_REPORT_STATUSES.map((value) => ({
-          href: commentReportsHref({ status: value, page: 1, campaignId }),
-          label: COMMENT_REPORT_STATUS_LABELS[value],
-          current: status === value,
-        }))}
-      />
-
-      {campaignId && (
-        <Callout tone="info">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm">Đang lọc báo cáo bình luận của một chiến dịch cụ thể.</p>
-            <ButtonLink href={commentReportsHref({ status, page: 1 })} variant="secondary" size="sm">
-              Xem tất cả chiến dịch
-            </ButtonLink>
+    <div data-admin-comment-reports-root="" className="min-w-0">
+      <style data-admin-comment-reports-print-css="">{ADMIN_COMMENT_REPORTS_A4_PRINT_CSS}</style>
+      <AdminPage
+        title="Báo cáo bình luận"
+        intro={
+          <div className="flex items-start gap-2">
+            <p className="min-w-0 flex-1">
+              Xem xét bình luận bị báo cáo để bác bỏ báo cáo, ẩn bình luận vi phạm hoặc hiện lại bình luận đã ẩn.
+            </p>
+            <InfoTip
+              id="admin-comment-reports-rules-info"
+              label="Quy định kiểm duyệt bình luận và nhật ký kiểm toán"
+              className="mt-0.5 shrink-0 print:hidden"
+            >
+              Ẩn bình luận sẽ gỡ khỏi trang công khai và chốt toàn bộ báo cáo đang mở của bình luận đó. Nếu tác giả đã
+              xóa bình luận, chỉ có thể bác bỏ để đóng báo cáo. Mọi quyết định đều ghi vào nhật ký kiểm toán.
+            </InfoTip>
           </div>
-        </Callout>
-      )}
+        }
+      >
+        <TabNav
+          label="Loại báo cáo"
+          className="print:hidden"
+          items={[
+            { href: "/admin/reports", label: "Báo cáo chiến dịch", current: false },
+            { href: "/admin/reports/comments", label: "Báo cáo bình luận", current: true },
+            { href: "/admin/reports/wishes", label: "Báo cáo lời chúc", current: false },
+          ]}
+        />
 
-      <AdminSection id="comment-reports" title={COMMENT_REPORT_STATUS_LABELS[status]} count={totalCount}>
-        {reports.length === 0 ? (
-          <EmptyState
-            title={
-              status === "open"
-                ? "Không có báo cáo bình luận nào chờ xử lý."
-                : "Không có báo cáo bình luận nào khớp bộ lọc."
-            }
-            icon={<MessageIcon width={40} height={40} />}
-          >
-            {status === "open"
-              ? "Bình luận bị người xem báo cáo sẽ hiện ở đây để đội kiểm duyệt xem xét."
-              : "Chọn trạng thái khác để xem các báo cáo bình luận tương ứng."}
-          </EmptyState>
-        ) : (
-          <>
-            <ItemList>
-              {reports.map((report) => (
-                <CommentReportCard
-                  key={report.report_id}
-                  report={report}
-                  history={report.comment_id ? (historyByComment.get(report.comment_id) ?? []) : []}
-                />
-              ))}
-            </ItemList>
+        <FilterNav
+          label="Lọc trạng thái báo cáo bình luận"
+          className="print:hidden"
+          items={COMMENT_REPORT_STATUSES.map((value) => ({
+            href: commentReportsHref({ status: value, page: 1, campaignId }),
+            label: COMMENT_REPORT_STATUS_LABELS[value],
+            current: status === value,
+          }))}
+        />
 
-            {totalPages > 1 && (
-              <nav
-                aria-label="Phân trang báo cáo bình luận"
-                className="flex flex-wrap items-center justify-between gap-4"
+        {campaignId && (
+          <Callout tone="info">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm">Đang lọc báo cáo bình luận của một chiến dịch cụ thể.</p>
+              <ButtonLink
+                href={commentReportsHref({ status, page: 1 })}
+                variant="secondary"
+                size="sm"
+                className="print:hidden"
               >
-                <p className="text-sm text-muted tabular-nums">
-                  Trang {requestedPage} / {totalPages} ({totalCount} báo cáo)
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {requestedPage > 1 && (
-                    <ButtonLink
-                      href={commentReportsHref({ status, page: requestedPage - 1, campaignId })}
-                      variant="secondary"
-                    >
-                      Trang trước
-                    </ButtonLink>
-                  )}
-                  {requestedPage < totalPages && (
-                    <ButtonLink
-                      href={commentReportsHref({ status, page: requestedPage + 1, campaignId })}
-                      variant="secondary"
-                    >
-                      Trang sau
-                    </ButtonLink>
-                  )}
-                </div>
-              </nav>
-            )}
-          </>
+                Xem tất cả chiến dịch
+              </ButtonLink>
+            </div>
+          </Callout>
         )}
-      </AdminSection>
-    </AdminPage>
+
+        <AdminSection id="comment-reports" title={COMMENT_REPORT_STATUS_LABELS[status]} count={totalCount}>
+          {reports.length === 0 ? (
+            <EmptyState
+              title={
+                status === "open"
+                  ? "Không có báo cáo bình luận nào chờ xử lý."
+                  : "Không có báo cáo bình luận nào khớp bộ lọc."
+              }
+              icon={<MessageIcon width={40} height={40} />}
+            >
+              {status === "open"
+                ? "Bình luận bị người xem báo cáo sẽ hiện ở đây để đội kiểm duyệt xem xét."
+                : "Chọn trạng thái khác để xem các báo cáo bình luận tương ứng."}
+            </EmptyState>
+          ) : (
+            <>
+              <ItemList>
+                {reports.map((report) => (
+                  <CommentReportCard
+                    key={report.report_id}
+                    report={report}
+                    history={report.comment_id ? (historyByComment.get(report.comment_id) ?? []) : []}
+                  />
+                ))}
+              </ItemList>
+
+              {totalPages > 1 && (
+                <nav
+                  aria-label="Phân trang báo cáo bình luận"
+                  className="flex flex-wrap items-center justify-between gap-4 print:hidden"
+                >
+                  <p className="text-sm text-muted tabular-nums">
+                    Trang {requestedPage} / {totalPages} ({totalCount} báo cáo)
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {requestedPage > 1 && (
+                      <ButtonLink
+                        href={commentReportsHref({ status, page: requestedPage - 1, campaignId })}
+                        variant="secondary"
+                      >
+                        Trang trước
+                      </ButtonLink>
+                    )}
+                    {requestedPage < totalPages && (
+                      <ButtonLink
+                        href={commentReportsHref({ status, page: requestedPage + 1, campaignId })}
+                        variant="secondary"
+                      >
+                        Trang sau
+                      </ButtonLink>
+                    )}
+                  </div>
+                </nav>
+              )}
+            </>
+          )}
+        </AdminSection>
+      </AdminPage>
+    </div>
   )
 }
 
@@ -236,6 +325,7 @@ function CommentReportCard({
           variant="secondary"
           target="_blank"
           rel="noopener noreferrer"
+          className="print:hidden"
         >
           Xem chiến dịch<span className="sr-only">: {report.campaign_title} (mở thẻ mới)</span>
         </ButtonLink>
@@ -299,7 +389,7 @@ function CommentReportCard({
             </Callout>
           )}
           {isDeleted ? (
-            <div className="max-w-160 border-t border-border pt-6">
+            <div className="max-w-160 border-t border-border pt-6 print:hidden">
               <ActionForm
                 action={resolveCommentReport.bind(null, report.report_id)}
                 className="space-y-4"
@@ -328,7 +418,7 @@ function CommentReportCard({
               </ActionForm>
             </div>
           ) : (
-            <ItemActions>
+            <ItemActions className="print:hidden">
               <ActionForm
                 action={resolveCommentReport.bind(null, report.report_id)}
                 className="space-y-4"
@@ -409,7 +499,7 @@ function CommentReportCard({
         </div>
       ) : (
         report.comment_id && (
-          <div className="border-t border-border pt-6">
+          <div className="border-t border-border pt-6 print:hidden">
             <details className="group/toggle-comment" data-comment-report-action={isHidden ? "unhide" : "hide"}>
               <summary
                 className={`inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-base font-semibold underline-offset-[0.2em] hover:underline [&::-webkit-details-marker]:hidden ${

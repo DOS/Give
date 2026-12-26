@@ -735,6 +735,98 @@ describe("AdminReportsPage (DOS/Give#98 + DOS/Give#480)", () => {
     expect(stopDetails.querySelector(`textarea#stop-reason-${BACK_ID}`)?.hasAttribute("required")).toBe(true)
     expect(stopDetails.querySelector(`textarea#stop-note-${BACK_ID}`)?.hasAttribute("required")).toBe(true)
   })
+
+  it("emits static route-scoped A4 @page print CSS, hides interactive moderation chrome, and preserves four-eyes & link security with zero raw palette (Give v100E, DOS/Give#1360)", async () => {
+    const RAW_PALETTE_CLASS =
+      /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+    const unresolvedRows: CampaignReport[] = [
+      reportRow("r-live", LIVE_ID, { status: "open", created_at: "2026-11-16T01:00:00.000Z" }),
+      reportRow("r-own", OWN_ID, { status: "open", created_at: "2026-11-16T02:00:00.000Z" }),
+    ]
+    const campaigns: ReportedCampaign[] = [
+      campaignRow(LIVE_ID, { title: "Trường học Vùng Cao", status: "live" }),
+      campaignRow(OWN_ID, { title: "Chiến dịch Của Tôi", organizer_id: STAFF_USER, status: "live" }),
+    ]
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "campaign_reports") {
+        const eqStatus = call.ops.find(([n, col]) => n === "eq" && col === "status")?.[2] as string | undefined
+        if (eqStatus) return { data: unresolvedRows.filter((r) => r.status === eqStatus) }
+        const statusFilter = call.ops.find(([n, col]) => n === "in" && col === "status")?.[2] as string[] | undefined
+        if (!statusFilter?.includes("open")) return { data: [] }
+        return { data: unresolvedRows }
+      }
+      if (call.target === "rpc:managed_campaigns") return { data: campaigns }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(await AdminReportsPage())
+    const doc = parseDoc(html)
+    expect(state.dbServiceCalls).toBe(0)
+
+    const root = doc.querySelector("[data-admin-reports-root]")
+    expect(root).not.toBeNull()
+    const styleEl = root?.querySelector("style[data-admin-reports-print-css]")
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ""
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-admin-reports-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111318 !important;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain(".container-page:has([data-admin-reports-root]) > div:not(:has([data-admin-reports-root]))")
+    expect(css).toContain('[data-admin-reports-root] section[aria-label="Bộ lọc và sắp xếp báo cáo chiến dịch"]')
+    expect(css).toContain("[data-admin-reports-root] [data-report-action]")
+    expect(css).toContain("[data-admin-reports-root] div:has(> [data-report-action])")
+    expect(css).toContain('[data-admin-reports-root] a[href^="/admin/ai-screening"]')
+    expect(css).toContain('[data-admin-reports-root] [data-slot="table-container"]')
+    expect(css).toContain("overflow: visible !important;")
+    expect(css).toContain("display: table-header-group;")
+    expect(css).toContain("display: table-footer-group;")
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).not.toContain("url(")
+    expect(css).not.toContain("@import")
+    expect(css).not.toMatch(/ul\s*\{[^}]*break-inside:\s*avoid/)
+    expect(css).not.toMatch(/table\s*\{[^}]*break-inside:\s*avoid/)
+
+    // Interactive CSV export link, InfoTip, and report type tabs carry print:hidden
+    expect(doc.querySelector('a[href^="/admin/reports/export"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(
+      doc.querySelector('span[data-slot="infotip"]:has(#admin-reports-rules-info)')?.getAttribute("class")
+    ).toContain("print:hidden")
+    expect(doc.querySelector('nav[aria-label="Loại báo cáo"]')?.getAttribute("class")).toContain("print:hidden")
+
+    // Four-eyes own card keeps warning callout and zero moderation forms
+    const ownCard = [...doc.querySelectorAll('section[aria-labelledby="unresolved"] > ul > li')][1]!
+    expect(ownCard.textContent).toContain("Đây là chiến dịch của bạn; một kiểm duyệt viên khác cần xử lý")
+    expect(ownCard.querySelectorAll("form")).toHaveLength(0)
+
+    // New-tab campaign links preserve rel="noopener noreferrer"
+    const blankLinks = Array.from(doc.querySelectorAll('a[target="_blank"]'))
+    expect(blankLinks.length).toBeGreaterThan(0)
+    for (const link of blankLinks) {
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer")
+    }
+
+    // Static CSS is completely invariant to untrusted searchParams input (zero interpolation)
+    const injectedHtml = renderToStaticMarkup(
+      await AdminReportsPage({ searchParams: Promise.resolve({ q: "x } @import url(https://evil.example); <style>" }) })
+    )
+    const injectedDoc = parseDoc(injectedHtml)
+    const injectedCss = injectedDoc.querySelector("style[data-admin-reports-print-css]")?.textContent ?? ""
+    expect(injectedCss).toBe(css)
+    expect(injectedCss).not.toContain("evil.example")
+
+    for (const rendered of [html, injectedHtml]) {
+      expect(rendered).not.toMatch(RAW_PALETTE_CLASS)
+    }
+  })
 })
 
 describe("AdminLayout navigation link for /admin/reports (DOS/Give#98)", () => {
