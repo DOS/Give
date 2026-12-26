@@ -1138,15 +1138,14 @@ function extractTagNameToken(lowerHtml: string, start: number, end: number): str
   return lowerHtml.slice(tokenStart, i)
 }
 
+const COMMENT_END_RE = /--!?>/g
+
 function findCommentEnd(html: string, start: number): number {
   if (html.startsWith("<!-->", start)) return start + 5
   if (html.startsWith("<!--->", start)) return start + 6
-  const endNormal = html.indexOf("-->", start + 4)
-  const endBang = html.indexOf("--!>", start + 4)
-  if (endNormal === -1 && endBang === -1) return html.length
-  if (endNormal === -1) return endBang + 4
-  if (endBang === -1) return endNormal + 3
-  return endNormal <= endBang ? endNormal + 3 : endBang + 4
+  COMMENT_END_RE.lastIndex = start + 4
+  const match = COMMENT_END_RE.exec(html)
+  return match ? COMMENT_END_RE.lastIndex : html.length
 }
 
 /**
@@ -1208,6 +1207,8 @@ interface ParsedHtmlDocument {
   siteName: string | null
   authorName: string | null
   extractedText: string
+  /** Full uncapped text (bounded by the 256 KB response cap) used for deterministic entity extraction. */
+  fullEntityText: string
   anchorUrls: string[]
 }
 
@@ -1428,7 +1429,7 @@ function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtml
   const visibleBody = normalizeExtractedWhitespace(decodeHtmlEntities(visibleParts.join("")))
   const parts: string[] = []
   const seenParts = new Set<string>()
-  for (const candidate of [title, description, jsonLd.articleBody, visibleBody]) {
+  for (const candidate of [title, description, visibleBody, jsonLd.articleBody]) {
     const clean = candidate?.trim()
     if (!clean) continue
     if (seenParts.has(clean)) continue
@@ -1436,7 +1437,8 @@ function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtml
     parts.push(clean)
   }
 
-  const extractedText = capText(parts.join("\n\n"), LINK_INSPECTOR_MAX_EXTRACTED_CHARS)
+  const fullEntityText = normalizeExtractedWhitespace(parts.join("\n\n"))
+  const extractedText = capText(fullEntityText, LINK_INSPECTOR_MAX_EXTRACTED_CHARS)
 
   return {
     title,
@@ -1444,6 +1446,7 @@ function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtml
     siteName,
     authorName,
     extractedText,
+    fullEntityText,
     anchorUrls,
   }
 }
@@ -1791,14 +1794,16 @@ function splitDigitRunIntoCandidateSpans(rawRun: string, baseIndex: number): Can
 const STK_IMMEDIATE_TRAILING_RE =
   /(?<![a-z0-9])(?:stk|so\s*tai\s*khoan|tai\s*khoan|account\s*(?:no|number)?|chuyen\s*khoan|ck|tk)[\s:.\-–—/]*$/i
 
-function hasImmediateBankCueBeforePhone(prefixAfterLastNumber: string): boolean {
-  if (STK_IMMEDIATE_TRAILING_RE.test(prefixAfterLastNumber)) return true
+/** Strict account-only immediate cues (excludes transfer verbs like `chuyen khoan` / `ck` so `Chuyển khoản 50.000.000` is not misread as an account). */
+const STRICT_STK_IMMEDIATE_TRAILING_RE =
+  /(?<![a-z0-9])(?:stk|so\s*tai\s*khoan|tai\s*khoan|account\s*(?:no|number)?|tk)[\s:.\-–—/]*$/i
+
+function hasImmediateBankNameBefore(prefixAfterLastNumber: string): boolean {
   for (const matcher of COMPILED_BANK_MATCHERS) {
     matcher.regex.lastIndex = 0
     for (const m of prefixAfterLastNumber.matchAll(matcher.regex)) {
       const mEnd = (m.index ?? 0) + m[0].length
       const trailing = prefixAfterLastNumber.slice(mEnd)
-      // Accept only when strictly punctuation/whitespace separates the bank name from the phone digits.
       if (/^[\s:.\-–—/]*$/.test(trailing)) {
         return true
       }
@@ -1807,8 +1812,18 @@ function hasImmediateBankCueBeforePhone(prefixAfterLastNumber: string): boolean 
   return false
 }
 
+function hasImmediateBankCueBeforePhone(prefixAfterLastNumber: string): boolean {
+  return STK_IMMEDIATE_TRAILING_RE.test(prefixAfterLastNumber) || hasImmediateBankNameBefore(prefixAfterLastNumber)
+}
+
+function hasStrictAccountCueBefore(prefixAfterLastNumber: string): boolean {
+  return (
+    STRICT_STK_IMMEDIATE_TRAILING_RE.test(prefixAfterLastNumber) || hasImmediateBankNameBefore(prefixAfterLastNumber)
+  )
+}
+
 const THOUSAND_GROUPED_AMOUNT_RE = /^[1-9]\d{0,2}(?:[.,]\d{3})+$/
-const STRICT_CURRENCY_SUFFIX_RE = /^[ \t]*(?:vnd|d(?![a-z]))\b/i
+const STRICT_CURRENCY_SUFFIX_RE = /^[ \t]*(?:vnd|d(?![a-z]|\/c))\b/i
 const AMBIGUOUS_QUANTITY_SUFFIX_RE =
   /^[ \t]*(?:dong(?![ \t]+a\b)|trieu|ty|nghin|ngan(?![ \t]+hang)|k(?![a-z])|suat|nguoi(?![ \t]+(?:nhan|thu[ \t]+huong|dai[ \t]+dien|chuyen|gui))|em)\b/i
 const DATA_SIZE_SUFFIX_RE = /^[ \t]*(?:mb(?![ \t]*bank)|gb|kb)\b/i
@@ -1828,37 +1843,57 @@ function findBankHintsInText(foldedText: string): ExtractedBankHint[] {
   return hints
 }
 
+interface MatchedBankSpan {
+  hint: ExtractedBankHint
+  absStart: number
+  absEnd: number
+  precedes: boolean
+  sameLine: boolean
+}
+
 /**
  * Finds the bank name most accurately associated with an account span
  * `[accountStart, accountEnd)` inside `foldedWindow`.
  *
- * Ignores any bank occurrence separated from the candidate by another 6+ digit
- * number (so `0123456789 (Vietcombank), 19031234567890 (Techcombank)` never
- * leaks Vietcombank onto the second account), prefers same-line matches, and
- * ranks by smallest gap (breaking ties in favor of preceding bank names).
+ * Skips any trailing bank occurrence already paired one-to-one with an earlier
+ * account (`consumedTrailingBankRanges`), ignores bank occurrences separated
+ * from the candidate by another 6+ digit number, prefers same-line and
+ * same-clause (no `,`/`;` separator) matches, and ranks by smallest gap.
  */
-function findNearestBankHintForSpan(
+function findNearestBankMatchForSpan(
   foldedWindow: string,
+  windowStart: number,
   accountStart: number,
-  accountEnd: number
-): ExtractedBankHint | null {
-  let best: { hint: ExtractedBankHint; sameLine: boolean; gap: number; precedes: boolean } | null = null
+  accountEnd: number,
+  consumedTrailingBankRanges: ReadonlySet<string>
+): MatchedBankSpan | null {
+  let best: {
+    hint: ExtractedBankHint
+    absStart: number
+    absEnd: number
+    sameLine: boolean
+    sameClause: boolean
+    gap: number
+    precedes: boolean
+  } | null = null
 
   for (const matcher of COMPILED_BANK_MATCHERS) {
     matcher.regex.lastIndex = 0
     for (const match of foldedWindow.matchAll(matcher.regex)) {
       const mStart = match.index ?? 0
       const mEnd = mStart + match[0].length
+      const absStart = windowStart + mStart
+      const absEnd = windowStart + mEnd
+      if (consumedTrailingBankRanges.has(`${absStart}:${absEnd}`)) continue
+
       const precedes = mEnd <= accountStart
       const gap = precedes ? accountStart - mEnd : Math.max(0, mStart - accountEnd)
       const between = precedes ? foldedWindow.slice(mEnd, accountStart) : foldedWindow.slice(accountEnd, mStart)
       if (/\d{6,}/.test(between)) continue
 
       const sameLine = !between.includes("\n")
+      const sameClause = sameLine && !/[,;]/.test(between)
 
-      // When a bank name sits on a different line that already contains another
-      // account/number (e.g. `STK 9876543210 MB Bank\n1122334455\nNgân hàng BIDV`),
-      // it belongs to that line's account rather than the candidate.
       if (!sameLine) {
         const lineStart = foldedWindow.lastIndexOf("\n", mStart - 1) + 1
         const nextNewline = foldedWindow.indexOf("\n", mEnd)
@@ -1870,8 +1905,10 @@ function findNearestBankHintForSpan(
 
       const isBetter =
         !best ||
-        (sameLine && !best.sameLine) ||
-        (sameLine === best.sameLine && (gap < best.gap || (gap === best.gap && precedes && !best.precedes)))
+        (sameClause && !best.sameClause) ||
+        (sameClause === best.sameClause &&
+          ((sameLine && !best.sameLine) ||
+            (sameLine === best.sameLine && (gap < best.gap || (gap === best.gap && precedes && !best.precedes)))))
 
       if (isBetter) {
         best = {
@@ -1880,7 +1917,10 @@ function findNearestBankHintForSpan(
             bankCode: matcher.bankCode,
             bankShortName: matcher.bankShortName,
           },
+          absStart,
+          absEnd,
           sameLine,
+          sameClause,
           gap,
           precedes,
         }
@@ -1888,7 +1928,15 @@ function findNearestBankHintForSpan(
     }
   }
 
-  return best ? best.hint : null
+  return best
+    ? {
+        hint: best.hint,
+        absStart: best.absStart,
+        absEnd: best.absEnd,
+        precedes: best.precedes,
+        sameLine: best.sameLine,
+      }
+    : null
 }
 
 function looksLikeDateOrYearRun(rawMatch: string): boolean {
@@ -1990,6 +2038,7 @@ export function extractEntitiesFromInspectedText(
 
   const bankAccounts: ExtractedBankAccountCandidate[] = []
   const seenAccounts = new Set<string>()
+  const consumedTrailingBankRanges = new Set<string>()
 
   for (const match of foldedText.matchAll(FULL_DIGIT_RUN_RE)) {
     const fullRun = match[1]
@@ -2008,9 +2057,10 @@ export function extractEntitiesFromInspectedText(
       }
       const immediatePrefixForCue = rawPrefixForCue.slice(cueCutAt)
       const hasImmediateCue = hasImmediateBankCueBeforePhone(immediatePrefixForCue)
+      const hasStrictAccountCue = hasStrictAccountCueBefore(immediatePrefixForCue)
 
       const afterText = foldedText.slice(span.end, Math.min(foldedText.length, span.end + 16))
-      if (looksLikeVndOrQuantity(rawRun, afterText, hasImmediateCue)) continue
+      if (looksLikeVndOrQuantity(rawRun, afterText, hasStrictAccountCue)) continue
 
       const digits = rawRun.replace(/\D/g, "")
       if (digits.length < 6 || digits.length > 19) continue
@@ -2022,7 +2072,14 @@ export function extractEntitiesFromInspectedText(
       const accountEndInWindow = span.end - windowStart
 
       const hasStkCue = STK_KEYWORD_RE.test(contextWindow)
-      const nearbyBank = findNearestBankHintForSpan(contextWindow, accountStartInWindow, accountEndInWindow)
+      const nearbyBankMatch = findNearestBankMatchForSpan(
+        contextWindow,
+        windowStart,
+        accountStartInWindow,
+        accountEndInWindow,
+        consumedTrailingBankRanges
+      )
+      const nearbyBank = nearbyBankMatch?.hint ?? null
 
       if (!hasStkCue && !nearbyBank) continue
 
@@ -2037,6 +2094,10 @@ export function extractEntitiesFromInspectedText(
         if (precededByPhoneCue || !hasImmediateCue) {
           continue
         }
+      }
+
+      if (nearbyBankMatch && !nearbyBankMatch.precedes && nearbyBankMatch.sameLine) {
+        consumedTrailingBankRanges.add(`${nearbyBankMatch.absStart}:${nearbyBankMatch.absEnd}`)
       }
 
       const dedupeKey = `${nearbyBank?.bankBin ?? "unknown"}:${digits}`
@@ -2825,7 +2886,7 @@ export async function inspectCampaignLink(
       })
     }
 
-    const entities = extractEntitiesFromInspectedText(parsedDoc.extractedText, parsedDoc.anchorUrls, pageDisplayHost)
+    const entities = extractEntitiesFromInspectedText(parsedDoc.fullEntityText, parsedDoc.anchorUrls, pageDisplayHost)
     return buildResult({
       inputUrl,
       finalUrl: currentUrl.toString(),
