@@ -1070,6 +1070,53 @@ describe("ai-screening/report-breakdown", () => {
     expect(sameIdUpgrade.scamRedFlags).toHaveLength(1)
     expect(sameIdUpgrade.scamRedFlags[0]?.severity).toBe("flag")
 
+    // Unaccented fund bank account name (`QUY MINH HOA CONG DONG`) must NOT star out "Quỹ Minh Họa Cộng Đồng"
+    const unverifiedFundBreakdown = buildDonorRiskBreakdown(
+      makeBaseReport({
+        ai: {
+          status: "ok",
+          decree93Gaps: [],
+          recommendedChecksVi: ["Kiểm tra thêm giấy phép của Quỹ Minh Họa Cộng Đồng."],
+          accuracyAssessmentVi: "Quỹ Minh Họa Cộng Đồng chưa hoàn tất xác minh trên Give.",
+        },
+      }),
+      {
+        organizerName: "Quỹ Minh Họa Cộng Đồng",
+        accountName: "QUY MINH HOA CONG DONG",
+      }
+    )
+    expect(unverifiedFundBreakdown.accuracyOverview.aiAccuracyAssessmentVi).toContain("Quỹ Minh Họa Cộng Đồng")
+    expect(unverifiedFundBreakdown.suggestions.some((s) => s.includes("Quỹ Minh Họa Cộng Đồng"))).toBe(true)
+
+    // Multiple flagged external URLs sharing the same title are ALL preserved in scamRedFlags
+    const multiFlaggedUrls = buildDonorRiskBreakdown(
+      makeBaseReport({
+        signals: [
+          {
+            id: "content-dosafe-url-flagged-1",
+            pillar: "campaign_content",
+            severity: "flag",
+            titleVi: "Liên kết ngoài trong chiến dịch bị DOSafe cảnh báo lừa đảo/phishing",
+            detailVi: "Liên kết evil-one.example/donate bị đánh dấu rủi ro cao (92/100).",
+            source: "dosafe",
+          },
+          {
+            id: "content-dosafe-url-flagged-2",
+            pillar: "campaign_content",
+            severity: "flag",
+            titleVi: "Liên kết ngoài trong chiến dịch bị DOSafe cảnh báo lừa đảo/phishing",
+            detailVi: "Liên kết evil-two.example/pay bị đánh dấu rủi ro cao (88/100).",
+            source: "dosafe",
+          },
+        ],
+      })
+    )
+    expect(multiFlaggedUrls.scamRedFlags).toHaveLength(2)
+    expect(multiFlaggedUrls.scamRedFlags.map((f) => f.detailVi)).toEqual([
+      "Liên kết evil-one.example/donate bị đánh dấu rủi ro cao (92/100).",
+      "Liên kết evil-two.example/pay bị đánh dấu rủi ro cao (88/100).",
+    ])
+
     // Personal name in organization DOSafe verdict is masked in scamRedFlags too
     const personalOrgVerdict = buildDonorRiskBreakdown(
       makeBaseReport({

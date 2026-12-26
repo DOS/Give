@@ -933,7 +933,8 @@ const TRANSPARENCY_NEGATION_UNACCENTED: readonly (readonly string[])[] = [
 ]
 
 function splitClauses(rawText: string): string[] {
-  return rawText.split(/[.,;!?\n]+/).filter((part) => part.trim().length > 0)
+  // Split on `.` only when followed by whitespace or end-of-text so abbreviations like `TP.HCM` stay intact.
+  return rawText.split(/[,;!?\n]+|\.(?=\s|$)/).filter((part) => part.trim().length > 0)
 }
 
 function hasTransparencyNegationBefore(tokens: AlignedTokens, matchIdx: number): boolean {
@@ -1108,7 +1109,8 @@ const IMPERSONATION_NEGATION_ACCENTED: readonly (readonly string[])[] = [
   ["chưa"],
   ["không", "phải"],
   ["không", "hề"],
-  ["không"],
+  ["không", "được"],
+  ["không", "thuộc"],
   ["đang", "chờ"],
   ["chờ"],
   ["not"],
@@ -1120,20 +1122,23 @@ const IMPERSONATION_NEGATION_UNACCENTED: readonly (readonly string[])[] = [
   ["chua"],
   ["khong", "phai"],
   ["khong", "he"],
-  ["khong"],
+  ["khong", "duoc"],
+  ["khong", "thuoc"],
   ["dang", "cho"],
   ["not"],
   ["unverified"],
 ]
 
+const IMPERSONATION_SUBCLAUSE_BOUNDARY_WORDS = new Set(["nhung", "ma", "vi", "do", "boi", "nen"])
+
 function hasImpersonationNegationBefore(tokens: AlignedTokens, matchIdx: number): boolean {
-  // Scan back within the same clause (up to 8 tokens), stopping at contrastive conjunctions ("nhưng", "mà")
-  // and excluding additive positive openers ("không chỉ", "không những").
-  let windowStart = Math.max(0, matchIdx - 8)
+  // Scan back within the same sub-clause (up to 6 tokens), stopping at clause/causal conjunctions
+  // (`nhưng`, `mà`, `vì`, `do`, `bởi`, `nên`) so reassurance text like
+  // "Không cần lo lắng vì chiến dịch được Give.vn bảo trợ" never suppresses the impersonation flag.
+  let windowStart = Math.max(0, matchIdx - 6)
   for (let pos = matchIdx - 1; pos >= windowStart; pos -= 1) {
-    const asc = tokens.asciiTokens[pos]
-    if (asc === "nhung" || asc === "ma") {
-      // Do not treat "không những" as a contrastive boundary
+    const asc = tokens.asciiTokens[pos]!
+    if (IMPERSONATION_SUBCLAUSE_BOUNDARY_WORDS.has(asc)) {
       if (asc === "nhung" && pos > 0 && tokens.asciiTokens[pos - 1] === "khong") {
         continue
       }
@@ -1146,7 +1151,9 @@ function hasImpersonationNegationBefore(tokens: AlignedTokens, matchIdx: number)
     for (let pos = windowStart; pos < matchIdx; pos += 1) {
       if (
         matchesPhraseAt(tokens.unicodeTokens, pos, ["không", "chỉ"]) ||
-        matchesPhraseAt(tokens.unicodeTokens, pos, ["không", "những"])
+        matchesPhraseAt(tokens.unicodeTokens, pos, ["không", "những"]) ||
+        matchesPhraseAt(tokens.unicodeTokens, pos, ["không", "cần", "lo"]) ||
+        matchesPhraseAt(tokens.unicodeTokens, pos, ["không", "lo"])
       ) {
         continue
       }
@@ -1160,6 +1167,8 @@ function hasImpersonationNegationBefore(tokens: AlignedTokens, matchIdx: number)
     if (
       matchesPhraseAt(tokens.asciiTokens, pos, ["khong", "chi"]) ||
       matchesPhraseAt(tokens.asciiTokens, pos, ["khong", "nhung"]) ||
+      matchesPhraseAt(tokens.asciiTokens, pos, ["khong", "can", "lo"]) ||
+      matchesPhraseAt(tokens.asciiTokens, pos, ["khong", "lo"]) ||
       matchesPhraseAt(tokens.asciiTokens, pos, ["chua", "benh"])
     ) {
       continue
@@ -1273,12 +1282,68 @@ const PERSONAL_TRANSFER_TEXT_TOKEN_PHRASES: readonly (readonly string[])[] = PER
   (phrase) => tokenizeAligned(phrase, 80).asciiTokens
 )
 
+const TRANSFER_REFUSAL_ACCENTED: readonly (readonly string[])[] = [
+  ["không", "nhận"],
+  ["không", "chuyển"],
+  ["không", "dùng"],
+  ["không", "sử", "dụng"],
+  ["không", "qua"],
+  ["không", "yêu", "cầu"],
+  ["không", "kêu", "gọi"],
+  ["đừng", "chuyển"],
+  ["tránh", "chuyển"],
+]
+
+const TRANSFER_REFUSAL_UNACCENTED: readonly (readonly string[])[] = [
+  ["khong", "nhan"],
+  ["khong", "chuyen"],
+  ["khong", "dung"],
+  ["khong", "su", "dung"],
+  ["khong", "qua"],
+  ["khong", "yeu", "cau"],
+  ["khong", "keu", "goi"],
+  ["dung", "chuyen"],
+  ["tranh", "chuyen"],
+]
+
+/**
+ * Checks strictly for explicit transfer-refusal wording governing the transfer
+ * phrase (`không nhận`, `không chuyển`, `không dùng`, `không qua`, `đừng chuyển`),
+ * NEVER bare `thiếu`, `chưa`, or `không kịp` (which frequently appear inside real
+ * scam urgency appeals like "đang thiếu tiền mổ xin chuyển thẳng STK cá nhân").
+ */
+function hasPersonalTransferNegationBefore(tokens: AlignedTokens, matchIdx: number): boolean {
+  let windowStart = Math.max(0, matchIdx - 12)
+  for (let pos = matchIdx - 1; pos >= windowStart; pos -= 1) {
+    const asc = tokens.asciiTokens[pos]!
+    if (asc === "nhung" || asc === "ma" || asc === "nen") {
+      if (asc === "nhung" && pos > 0 && tokens.asciiTokens[pos - 1] === "khong") continue
+      windowStart = pos + 1
+      break
+    }
+  }
+  if (tokens.hasDiacritics) {
+    for (let pos = windowStart; pos < matchIdx; pos += 1) {
+      if (TRANSFER_REFUSAL_ACCENTED.some((refusal) => matchesPhraseAt(tokens.unicodeTokens, pos, refusal))) {
+        return true
+      }
+    }
+    return false
+  }
+  for (let pos = windowStart; pos < matchIdx; pos += 1) {
+    if (TRANSFER_REFUSAL_UNACCENTED.some((refusal) => matchesPhraseAt(tokens.asciiTokens, pos, refusal))) {
+      return true
+    }
+  }
+  return false
+}
+
 function hasUnnegatedPersonalTransferInText(rawCombinedText: string): boolean {
   for (const clause of splitClauses(rawCombinedText)) {
     const tokens = tokenizeAligned(clause, 1_000)
     for (let i = 0; i < tokens.asciiTokens.length; i += 1) {
       for (const phrase of PERSONAL_TRANSFER_TEXT_TOKEN_PHRASES) {
-        if (matchesPhraseAt(tokens.asciiTokens, i, phrase) && !hasTransparencyNegationBefore(tokens, i)) {
+        if (matchesPhraseAt(tokens.asciiTokens, i, phrase) && !hasPersonalTransferNegationBefore(tokens, i)) {
           return true
         }
       }

@@ -63,6 +63,14 @@ describe("consistency-layer", () => {
       })
       expect(fromTitle.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")).toBe(true)
 
+      // Abbreviations containing dots (`TP.HCM`) stay in the same clause as the fundraising verb
+      const withTpHcm = evaluateConsistencySignals({
+        surface: "public",
+        campaignTitle: "Hội Chữ thập đỏ TP.HCM kêu gọi cứu trợ khẩn cấp",
+        accountName: "NGUYEN VAN MINH",
+      })
+      expect(withTpHcm.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")).toBe(true)
+
       const fromStory = evaluateConsistencySignals({
         surface: "public",
         campaignStory: "Chúng tôi là đại diện Bệnh viện Nhi Đồng Minh Họa phát động quyên góp cho ca phẫu thuật tim.",
@@ -407,12 +415,20 @@ describe("consistency-layer", () => {
       })
       expect(withChuaBenh.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(true)
 
-      // Positive additive "không chỉ" MUST NOT bypass impersonation check, and organizerName must not be truncated by long story
+      // Positive additive "không chỉ" and causal reassurance "Không cần lo lắng vì..." MUST NOT bypass impersonation check
       const khongChi = evaluateConsistencySignals({
         surface: "public",
         campaignStory: "Không chỉ được Give.vn bảo trợ mà còn được nhiều nhà hảo tâm đồng hành.",
       })
       expect(khongChi.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(true)
+
+      const causalReassurance = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Không cần lo lắng vì chiến dịch được Give.vn bảo trợ hoàn toàn.",
+      })
+      expect(causalReassurance.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(
+        true
+      )
 
       const longStoryImpersonatingOrg = evaluateConsistencySignals({
         surface: "public",
@@ -476,6 +492,21 @@ describe("consistency-layer", () => {
       const signal = risky.consistencySignals.find((s) => s.id === "consistency-urgency-personal-no-statement")
       expect(signal).toBeDefined()
       expect(signal?.severity).toBe("flag")
+
+      // Real scam sentences containing "thiếu" or "không kịp chờ xác minh" MUST still trigger the urgency combo flag
+      const withThieu = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Bé nguy kịch đang thiếu tiền mổ xin chuyển thẳng vào STK cá nhân ngay hôm nay.",
+      })
+      expect(withThieu.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")).toBe(true)
+
+      const withKhongKip = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Khẩn cấp không kịp chờ xác minh xin chuyển thẳng STK cá nhân giúp bé.",
+      })
+      expect(withKhongKip.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")).toBe(
+        true
+      )
     })
 
     it("does NOT allow arbitrary or unverified text-embedded URLs to suppress the urgency combo flag", () => {

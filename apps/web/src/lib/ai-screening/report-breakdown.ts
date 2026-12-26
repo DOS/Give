@@ -187,6 +187,24 @@ const ORG_DISPLAY_UNACCENTED_PHRASES: readonly (readonly string[])[] = [
   ["truong", "thpt"],
 ]
 
+const ORG_DISPLAY_UNACCENTED_QUY_QUALIFIERS: readonly (readonly string[])[] = [
+  ["tu", "thien"],
+  ["thien", "nguyen"],
+  ["bao", "tro"],
+  ["khuyen", "hoc"],
+  ["hoc", "bong"],
+  ["cong", "dong"],
+  ["xa", "hoi"],
+  ["minh", "hoa"],
+  ["anh", "sang"],
+  ["trai", "tim"],
+  ["viet", "nam"],
+  ["ho", "tro"],
+  ["cuu", "tro"],
+  ["vi", "nguoi"],
+  ["vi", "tre"],
+]
+
 const ORG_DISPLAY_ASCII_TOKENS = new Set([
   "ubnd",
   "mttq",
@@ -283,6 +301,19 @@ function isInstitutionalDisplayName(raw: string): boolean {
   }
 
   if (ORG_DISPLAY_UNACCENTED_PHRASES.some((phrase) => hasTokenSubphrase(asciiTokens, phrase))) return true
+  // Recognize unaccented bank-format fund names like "QUY MINH HOA CONG DONG" / "QUY TU THIEN ANH SANG"
+  if (
+    asciiTokens.length >= 3 &&
+    asciiTokens[0] === "quy" &&
+    ORG_DISPLAY_UNACCENTED_QUY_QUALIFIERS.some((q) => {
+      for (let i = 0; i < q.length; i += 1) {
+        if (asciiTokens[1 + i] !== q[i]) return false
+      }
+      return true
+    })
+  ) {
+    return true
+  }
   // Guard unaccented "to chuc" to >= 4 tokens leading (blocks personal name "To Chuc Linh")
   if (asciiTokens.length >= 4 && asciiTokens[0] === "to" && asciiTokens[1] === "chuc") return true
   if (asciiTokens.length >= 3 && asciiTokens[0] === "trung" && asciiTokens[1] === "tam") return true
@@ -373,6 +404,10 @@ function buildSensitivePersonalNameMasks(
 ): SensitiveNameMaskPair[] {
   const verifiedOrganizerNorm =
     isVerifiedOnGive && context?.organizerName?.trim() ? tokenizeFoldedWords(context.organizerName).join(" ") : null
+  const institutionalOrganizerNorm =
+    context?.organizerName?.trim() && isInstitutionalDisplayName(context.organizerName)
+      ? tokenizeFoldedWords(context.organizerName).join(" ")
+      : null
 
   const entries: Array<{ value: string | null | undefined; isVerifiedOrganizerSlot: boolean }> = [
     { value: context?.organizerName, isVerifiedOrganizerSlot: isVerifiedOnGive },
@@ -394,9 +429,10 @@ function buildSensitivePersonalNameMasks(
     // Skip single-token names so common Vietnamese words like "Minh" never corrupt "xác minh" / "minh bạch".
     if (asciiTokens.length < 2) continue
     const key = asciiTokens.join(" ")
-    // Only exempt institutional display names or the verified organizer's own name —
+    // Only exempt institutional display names (or matching bank-format folded org names) and the verified organizer's own name —
     // never leave a third-party personal `accountName` or verdict name unmasked.
     if (isInstitutionalDisplayName(trimmed)) continue
+    if (institutionalOrganizerNorm !== null && key === institutionalOrganizerNorm) continue
     if (entry.isVerifiedOrganizerSlot || (verifiedOrganizerNorm !== null && key === verifiedOrganizerNorm)) continue
     if (seen.has(key)) continue
     seen.add(key)
@@ -906,10 +942,15 @@ function buildScamRedFlags(
   const upsertItem = (item: ScamRedFlagItem) => {
     const cleanTitle = toSingleLine(item.titleVi, 160)
     const cleanDetail = toSingleLine(item.detailVi, 320)
-    const titleKey = normalizeDedupKey(cleanTitle)
-    if (!cleanTitle || !titleKey) return
+    const baseTitleKey = normalizeDedupKey(cleanTitle)
+    if (!cleanTitle || !baseTitleKey) return
     if (seenIds.has(item.id)) return
     seenIds.add(item.id)
+
+    // Preserve distinct flagged/warned external URL signals (`content-dosafe-url-*`) even though they share a common title.
+    const dedupKey = item.id.startsWith("content-dosafe-url-")
+      ? `${baseTitleKey}::${normalizeDedupKey(cleanDetail) || item.id}`
+      : baseTitleKey
 
     const sanitized: ScamRedFlagItem = {
       ...item,
@@ -917,9 +958,9 @@ function buildScamRedFlags(
       detailVi: cleanDetail || cleanTitle,
     }
 
-    const existing = byTitleKey.get(titleKey)
+    const existing = byTitleKey.get(dedupKey)
     if (!existing) {
-      byTitleKey.set(titleKey, sanitized)
+      byTitleKey.set(dedupKey, sanitized)
       return
     }
 
@@ -930,7 +971,7 @@ function buildScamRedFlags(
       sanitized.severity === existing.severity &&
       originSortRank(sanitized.originLabelVi) < originSortRank(existing.originLabelVi)
     if (incomingHigherSeverity || sameSeverityHigherOrigin) {
-      byTitleKey.set(titleKey, sanitized)
+      byTitleKey.set(dedupKey, sanitized)
     }
   }
 
