@@ -456,32 +456,38 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     expect(model.footer).toBe("give.vn/gioi-thieu")
   })
 
-  it("builds the Vietnamese AI Vision screenshot & DOSafe trust checker card model (DOS/Give#558, DOS/Give#617, DOS/Give#839)", () => {
+  it("builds the plain-Vietnamese Smart Campaign Link & Scam Checker 2.0 card model with give.vn/kiem-tra branding and zero vendor jargon (DOS/Give#1387)", () => {
     const model = buildAiCheckerOgCardModel()
     expect(model).toEqual({
-      eyebrow: "Give + DOSafe · Quét ảnh AI Vision & Sàng lọc 4 lớp",
-      headline: "Quét ảnh kêu gọi, biên nhận & kiểm tra độ tin cậy bằng AI & DOSafe",
+      eyebrow: "Kiểm tra độ tin cậy · Miễn phí trên Give.vn",
+      headline: "Kiểm tra link kêu gọi, SĐT, số tài khoản & ảnh trước khi chuyển tiền",
       subtitle:
-        "Quét ảnh bài kêu gọi & biên nhận (AI Vision) · Đối chiếu DOSafe 47 ngân hàng NAPAS & SĐT · DOS Claw · Xử lý tạm, không lưu (Nghị định 13)",
-      stats: ["Quét ảnh AI Vision", "DOSafe 47 ngân hàng & SĐT", "Xử lý tạm · Nghị định 13"],
-      footer: "give.vn/kiem-tra-ai",
+        "Dán link Facebook, Threads, X, TikTok, trang web, SĐT, số tài khoản & ảnh chụp màn hình để kiểm tra rủi ro. Xử lý tạm, không lưu.",
+      stats: ["Link MXH, trang web & ảnh chụp", "Kiểm tra SĐT & số tài khoản", "Miễn phí · Không lưu ảnh"],
+      footer: "give.vn/kiem-tra",
       footerNote: "Give.vn · Không lưu ảnh · Minh bạch từng đồng",
     })
-    expect(model.eyebrow).toContain("AI Vision")
-    expect(model.subtitle).toContain("AI Vision")
-    expect(model.subtitle).toContain("DOSafe 47 ngân hàng NAPAS & SĐT")
-    expect(model.subtitle).toContain("DOS Claw")
-    expect(model.subtitle).toContain("Xử lý tạm, không lưu (Nghị định 13)")
-    expect(model.subtitle).toContain("Nghị định 13")
+    expect(model.subtitle).toContain("Facebook")
+    expect(model.subtitle).toContain("Threads")
+    expect(model.subtitle).toContain("X")
+    expect(model.subtitle).toContain("TikTok")
+    expect(model.subtitle).toContain("trang web")
+    expect(model.subtitle).toContain("SĐT")
+    expect(model.subtitle).toContain("số tài khoản")
+    expect(model.subtitle).toContain("ảnh chụp màn hình")
+    expect(model.subtitle).toContain("Xử lý tạm, không lưu")
     expect(JSON.stringify(model)).not.toMatch(
-      /(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])|zero-PII|Web\s*Crypto|UTF-8\s*BOM/iu
+      /AI\s*Vision|DOSafe|DOS\s*Claw|Sàng\s*lọc\s*4\s*lớp|4\s*lớp|\bNAPAS\b|(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])|zero-PII|Web\s*Crypto|UTF-8\s*BOM/iu
     )
-    expect(model.subtitle).not.toContain("…")
+    expect(model.eyebrow).not.toContain("…")
     expect(model.headline).not.toContain("…")
+    expect(model.subtitle).not.toContain("…")
+    expect(model.footer).not.toContain("…")
+    expect(model.footerNote).not.toContain("…")
     for (const stat of model.stats) {
       expect(stat).not.toContain("…")
     }
-    expect(model.footer).toBe("give.vn/kiem-tra-ai")
+    expect(model.footer).toBe("give.vn/kiem-tra")
   })
 
   it("builds the Vietnamese browser-local exact VND budget & milestone planner card model (DOS/Give#553)", () => {
