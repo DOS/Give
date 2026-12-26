@@ -49,7 +49,7 @@ const MAX_JSON_LD_BLOCK_BYTES = 64 * 1024
 const MAX_EXTRACTED_PHONES = 10
 const MAX_EXTRACTED_BANK_ACCOUNTS = 10
 const MAX_EXTRACTED_EXTERNAL_URLS = 5
-const MAX_BANK_OCCURRENCES = 1000
+const MAX_OCCURRENCES_PER_BANK = 50
 const MAX_EXAMINED_DIGIT_SPANS = 2000
 const MAX_SCANNED_URL_TOKENS = 500
 
@@ -1120,7 +1120,35 @@ function collectJsonLdNode(node: unknown, out: ExtractedJsonLdSummary, depth = 0
   }
 }
 
-const NON_VISIBLE_CONTAINER_TAGS = new Set(["script", "style", "svg", "noscript", "template", "iframe"])
+const NON_VISIBLE_RAW_TAGS = new Set(["script", "style", "noscript", "template", "iframe"])
+const SVG_HTML_BREAKOUT_TAGS = new Set([
+  "p",
+  "div",
+  "span",
+  "table",
+  "tr",
+  "td",
+  "th",
+  "ul",
+  "ol",
+  "li",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "section",
+  "article",
+  "main",
+  "form",
+  "br",
+  "hr",
+  "pre",
+  "blockquote",
+  "body",
+  "/body",
+])
 
 function extractTagNameToken(lowerHtml: string, start: number, end: number): string {
   let i = start
@@ -1158,15 +1186,16 @@ function findCommentEnd(html: string, start: number): number {
 function stripTagsToVisibleText(htmlFragment: string): string {
   const lower = asciiLowerCase(htmlFragment)
   const out: string[] = []
+  let inSvg = false
   let cursor = 0
 
   while (cursor < htmlFragment.length) {
     const lt = htmlFragment.indexOf("<", cursor)
     if (lt === -1) {
-      out.push(htmlFragment.slice(cursor))
+      if (!inSvg) out.push(htmlFragment.slice(cursor))
       break
     }
-    if (lt > cursor) {
+    if (lt > cursor && !inSvg) {
       out.push(htmlFragment.slice(cursor, lt))
     }
     if (htmlFragment.startsWith("<!--", lt)) {
@@ -1174,7 +1203,7 @@ function stripTagsToVisibleText(htmlFragment: string): string {
       continue
     }
     if (lt + 1 >= htmlFragment.length || !isHtmlTagStartChar(htmlFragment.charCodeAt(lt + 1))) {
-      out.push("<")
+      if (!inSvg) out.push("<")
       cursor = lt + 1
       continue
     }
@@ -1182,20 +1211,29 @@ function stripTagsToVisibleText(htmlFragment: string): string {
     if (gt === -1) break
 
     const tagToken = extractTagNameToken(lower, lt + 1, gt)
-    if (NON_VISIBLE_CONTAINER_TAGS.has(tagToken)) {
-      if (tagToken === "svg" && lower[gt - 1] === "/") {
+    if (tagToken === "svg") {
+      if (lower[gt - 1] !== "/") inSvg = true
+      cursor = gt + 1
+      continue
+    }
+    if (tagToken === "/svg") {
+      inSvg = false
+      cursor = gt + 1
+      continue
+    }
+    if (inSvg) {
+      if (SVG_HTML_BREAKOUT_TAGS.has(tagToken)) {
+        inSvg = false
+      } else {
         cursor = gt + 1
         continue
       }
+    }
+
+    if (NON_VISIBLE_RAW_TAGS.has(tagToken)) {
       const closeNeedle = `</${tagToken}`
       const closeIdx = lower.indexOf(closeNeedle, gt + 1)
-      if (closeIdx === -1) {
-        if (tagToken === "svg") {
-          cursor = gt + 1
-          continue
-        }
-        break
-      }
+      if (closeIdx === -1) break
       const closeGt = htmlFragment.indexOf(">", closeIdx + closeNeedle.length)
       if (closeGt === -1) break
       cursor = closeGt + 1
@@ -1276,12 +1314,13 @@ function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtml
 
   let inHead = false
   let inBody = false
+  let inSvg = false
   let metaSeen = 0
   let jsonLdBlocks = 0
   let cursor = 0
 
   const emitVisibleSlice = (slice: string) => {
-    if (!slice) return
+    if (!slice || inSvg) return
     if (!inBody) {
       if (!/\S/.test(slice)) return
       // HTML parsers implicitly close `<head>` upon encountering non-whitespace text.
@@ -1318,6 +1357,26 @@ function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtml
     if (gt === -1) break
 
     const tagToken = extractTagNameToken(lower, lt + 1, gt)
+
+    if (tagToken === "svg") {
+      if (lower[gt - 1] !== "/") inSvg = true
+      cursor = gt + 1
+      continue
+    }
+    if (tagToken === "/svg") {
+      inSvg = false
+      cursor = gt + 1
+      continue
+    }
+    if (inSvg) {
+      // Strictly linear O(n) SVG breakout: resume normal HTML parsing on breakout tags (`<p>`, `<div>`, etc.).
+      if (SVG_HTML_BREAKOUT_TAGS.has(tagToken)) {
+        inSvg = false
+      } else {
+        cursor = gt + 1
+        continue
+      }
+    }
 
     if (tagToken === "head") {
       inHead = true
@@ -1366,22 +1425,10 @@ function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtml
       continue
     }
 
-    if (NON_VISIBLE_CONTAINER_TAGS.has(tagToken)) {
-      // Only foreign `<svg/>` honors self-closing syntax in HTML.
-      if (tagToken === "svg" && lower[gt - 1] === "/") {
-        cursor = gt + 1
-        continue
-      }
+    if (NON_VISIBLE_RAW_TAGS.has(tagToken)) {
       const closeNeedle = `</${tagToken}`
       const closeIdx = lower.indexOf(closeNeedle, gt + 1)
-      if (closeIdx === -1) {
-        // An unclosed `<svg>` must not hide subsequent HTML elements (browsers break out of SVG on `<p>`/`<div>`).
-        if (tagToken === "svg") {
-          cursor = gt + 1
-          continue
-        }
-        break
-      }
+      if (closeIdx === -1) break
 
       if (tagToken === "script" && jsonLdBlocks < MAX_JSON_LD_BLOCKS) {
         const attrs = parseTagAttributes(rawHtml.slice(lt + 7, gt))
@@ -1927,18 +1974,18 @@ function collectAllBankOccurrences(foldedText: string): {
 
   for (const matcher of COMPILED_BANK_MATCHERS) {
     matcher.regex.lastIndex = 0
-    let matchedThisBank = false
+    let matchedThisBank = 0
     const hint: ExtractedBankHint = {
       bankBin: matcher.bankBin,
       bankCode: matcher.bankCode,
       bankShortName: matcher.bankShortName,
     }
     for (const match of foldedText.matchAll(matcher.regex)) {
-      if (!matchedThisBank) {
-        matchedThisBank = true
+      if (matchedThisBank === 0) {
         hints.push(hint)
       }
-      if (occurrences.length < MAX_BANK_OCCURRENCES) {
+      if (matchedThisBank < MAX_OCCURRENCES_PER_BANK) {
+        matchedThisBank += 1
         const start = match.index ?? 0
         occurrences.push({ hint, start, end: start + match[0].length })
       } else {
@@ -2031,6 +2078,9 @@ interface MatchedBankSpan {
  * from the candidate by another 6+ digit number, prefers same-line and
  * same-clause (no `,`/`;` separator) matches, and ranks by smallest gap.
  */
+const DIRECT_PRECEDING_STK_BRIDGE_RE =
+  /^[\s:.\-–—/]*(?:(?:stk|so\s*tai\s*khoan|tai\s*khoan|account\s*(?:no|number)?|tk)[\s:.\-–—/]*)?$/i
+
 function findNearestBankMatchForSpan(
   foldedText: string,
   occurrences: readonly BankOccurrence[],
@@ -2044,6 +2094,7 @@ function findNearestBankMatchForSpan(
     hint: ExtractedBankHint
     absStart: number
     absEnd: number
+    directPreceding: boolean
     sameLine: boolean
     sameClause: boolean
     gap: number
@@ -2074,18 +2125,23 @@ function findNearestBankMatchForSpan(
       }
     }
 
+    const directPreceding = precedes && DIRECT_PRECEDING_STK_BRIDGE_RE.test(between)
+
     const isBetter =
       !best ||
-      (sameClause && !best.sameClause) ||
-      (sameClause === best.sameClause &&
-        ((sameLine && !best.sameLine) ||
-          (sameLine === best.sameLine && (gap < best.gap || (gap === best.gap && precedes && !best.precedes)))))
+      (directPreceding && !best.directPreceding) ||
+      (directPreceding === best.directPreceding &&
+        ((sameClause && !best.sameClause) ||
+          (sameClause === best.sameClause &&
+            ((sameLine && !best.sameLine) ||
+              (sameLine === best.sameLine && (gap < best.gap || (gap === best.gap && precedes && !best.precedes)))))))
 
     if (isBetter) {
       best = {
         hint: occ.hint,
         absStart: occ.start,
         absEnd: occ.end,
+        directPreceding,
         sameLine,
         sameClause,
         gap,

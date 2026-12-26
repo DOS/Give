@@ -646,6 +646,24 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       expect.objectContaining({ accountNumber: "1122334455", bankBin: "970418", bankCode: "BIDV" }),
     ])
 
+    // Bank-then-STK lists (both multiline and colon-separated same-line) must attribute each account to its preceding bank.
+    for (const leadingList of [
+      "Vietcombank\nSTK: 0123456789\nTechcombank\nSTK: 19031234567890",
+      "Vietcombank: 0123456789 Techcombank: 19031234567890",
+    ]) {
+      const leadingBanks = extractEntitiesFromInspectedText(leadingList)
+      expect(leadingBanks.bankAccounts, leadingList).toEqual([
+        expect.objectContaining({ accountNumber: "0123456789", bankBin: "970436", bankCode: "VCB" }),
+        expect.objectContaining({ accountNumber: "19031234567890", bankBin: "970407", bankCode: "TCB" }),
+      ])
+    }
+
+    // Flooding one bank alias (e.g. 1,200 VCB tokens) must not starve other banks' occurrences.
+    const bankFlood = `${"VCB ".repeat(1200)}\nTechcombank 19031234567890`
+    expect(extractEntitiesFromInspectedText(bankFlood).bankAccounts).toEqual([
+      expect.objectContaining({ accountNumber: "19031234567890", bankBin: "970407", bankCode: "TCB" }),
+    ])
+
     // Bank name following each account (parenthesized, dash-separated, or line-separated) must pair 1-to-1.
     for (const trailingList of [
       "0123456789 (Vietcombank), 19031234567890 (Techcombank)",
@@ -813,6 +831,7 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       "<!-- <body> --><p>STK Vietcombank 0123456789</p>",
       "<!-- hidden --!><p>STK Vietcombank 0123456789</p>",
       "<body><svg><p>STK Vietcombank 0123456789</p>",
+      "<body><svg><p>STK Vietcombank 0123456789</p></svg>",
       "<head>STK Vietcombank 0123456789<p>Chi tiet</p>",
     ]) {
       const evasionMock = vi
@@ -1087,6 +1106,7 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       `<p>https://a${"!".repeat(245_000)}x</p>`,
       `<p>${"123456\n".repeat(35_000)}</p>`,
       `<p>${"1.".repeat(120_000)}1ab</p>`,
+      "<svg>".repeat(50_000),
     ]
 
     for (const payload of payloads) {
