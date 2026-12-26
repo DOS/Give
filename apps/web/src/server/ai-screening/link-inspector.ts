@@ -49,9 +49,9 @@ const MAX_JSON_LD_BLOCK_BYTES = 64 * 1024
 const MAX_EXTRACTED_PHONES = 10
 const MAX_EXTRACTED_BANK_ACCOUNTS = 10
 const MAX_EXTRACTED_EXTERNAL_URLS = 5
-const MAX_OCCURRENCES_PER_BANK = 50
 const MAX_EXAMINED_DIGIT_SPANS = 2000
 const MAX_SCANNED_URL_TOKENS = 500
+const ZERO_WIDTH_OR_SOFT_HYPHEN_RE = /[\u00ad\u200b-\u200f\u2060\ufeff]/g
 
 const RESERVED_INTERNAL_TLDS = new Set([
   "localhost",
@@ -931,6 +931,7 @@ function decodeHtmlEntities(input: string): string {
 
 function normalizeExtractedWhitespace(text: string): string {
   return text
+    .replace(ZERO_WIDTH_OR_SOFT_HYPHEN_RE, "")
     .replace(/\r\n?/g, "\n")
     .replace(/[\u00a0\u202f\u2007]/g, " ")
     .replace(/[ \t\f\v]+/g, " ")
@@ -1482,18 +1483,17 @@ function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtml
     cursor = gt + 1
   }
 
-  const title = capOptionalText(meta.ogTitle || jsonLd.headline || titleTag, MAX_TITLE_CHARS)
-  const description = capOptionalText(
-    meta.ogDescription || meta.metaDescription || jsonLd.description,
-    MAX_DESCRIPTION_CHARS
-  )
+  const rawTitle = meta.ogTitle || jsonLd.headline || titleTag
+  const rawDescription = meta.ogDescription || meta.metaDescription || jsonLd.description
+  const title = capOptionalText(rawTitle, MAX_TITLE_CHARS)
+  const description = capOptionalText(rawDescription, MAX_DESCRIPTION_CHARS)
   const siteName = capOptionalText(meta.ogSiteName || jsonLd.publisherName, MAX_META_NAME_CHARS)
   const authorName = capOptionalText(meta.metaAuthor || jsonLd.authorName, MAX_META_NAME_CHARS)
 
   const visibleBody = normalizeExtractedWhitespace(decodeHtmlEntities(visibleParts.join("")))
   const parts: string[] = []
   const seenParts = new Set<string>()
-  for (const candidate of [title, description, visibleBody, jsonLd.articleBody]) {
+  for (const candidate of [rawTitle, rawDescription, visibleBody, jsonLd.articleBody]) {
     const clean = candidate?.trim()
     if (!clean) continue
     if (seenParts.has(clean)) continue
@@ -1595,6 +1595,7 @@ interface ParsedOembedPayload {
   authorName: string | null
   authorUrl: string | null
   extractedText: string
+  fullEntityText: string
 }
 
 function parseOembedJson(rawJson: string, platform: LinkPlatform): ParsedOembedPayload | null {
@@ -1607,20 +1608,23 @@ function parseOembedJson(rawJson: string, platform: LinkPlatform): ParsedOembedP
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null
   const obj = parsed as Record<string, unknown>
 
-  const title = capOptionalText(typeof obj.title === "string" ? obj.title : null, MAX_TITLE_CHARS)
+  const rawTitle = typeof obj.title === "string" && obj.title.trim() ? obj.title.trim() : null
+  const rawAuthorName = typeof obj.author_name === "string" && obj.author_name.trim() ? obj.author_name.trim() : null
+  const title = capOptionalText(rawTitle, MAX_TITLE_CHARS)
   const providerName =
     capOptionalText(typeof obj.provider_name === "string" ? obj.provider_name : null, MAX_META_NAME_CHARS) ??
     formatLinkPlatformLabelVi(platform)
-  const authorName = capOptionalText(typeof obj.author_name === "string" ? obj.author_name : null, MAX_META_NAME_CHARS)
+  const authorName = capOptionalText(rawAuthorName, MAX_META_NAME_CHARS)
   const authorUrl = sanitizeSafeHttpUrl(obj.author_url)
   const htmlBody = typeof obj.html === "string" && obj.html.trim() ? stripTagsToVisibleText(obj.html) : null
 
   const textParts: string[] = []
-  if (title) textParts.push(title)
-  if (htmlBody && htmlBody !== title) textParts.push(htmlBody)
-  if (authorName && textParts.length === 0) textParts.push(authorName)
+  if (rawTitle) textParts.push(rawTitle)
+  if (htmlBody && htmlBody !== rawTitle) textParts.push(htmlBody)
+  if (rawAuthorName && textParts.length === 0) textParts.push(rawAuthorName)
 
-  const extractedText = capText(textParts.join("\n\n"), LINK_INSPECTOR_MAX_EXTRACTED_CHARS)
+  const fullEntityText = normalizeExtractedWhitespace(textParts.join("\n\n"))
+  const extractedText = capText(fullEntityText, LINK_INSPECTOR_MAX_EXTRACTED_CHARS)
   if (!extractedText && !title && !authorName) return null
 
   return {
@@ -1629,6 +1633,7 @@ function parseOembedJson(rawJson: string, platform: LinkPlatform): ParsedOembedP
     authorName,
     authorUrl,
     extractedText,
+    fullEntityText,
   }
 }
 
@@ -1974,23 +1979,41 @@ function collectAllBankOccurrences(foldedText: string): {
 
   for (const matcher of COMPILED_BANK_MATCHERS) {
     matcher.regex.lastIndex = 0
-    let matchedThisBank = 0
+    let matchedThisBank = false
+    let prevStartForBank = -1
+    let prevEndForBank = -1
     const hint: ExtractedBankHint = {
       bankBin: matcher.bankBin,
       bankCode: matcher.bankCode,
       bankShortName: matcher.bankShortName,
     }
     for (const match of foldedText.matchAll(matcher.regex)) {
-      if (matchedThisBank === 0) {
+      if (!matchedThisBank) {
+        matchedThisBank = true
         hints.push(hint)
       }
-      if (matchedThisBank < MAX_OCCURRENCES_PER_BANK) {
-        matchedThisBank += 1
-        const start = match.index ?? 0
-        occurrences.push({ hint, start, end: start + match[0].length })
-      } else {
-        break
+      const start = match.index ?? 0
+      const end = start + match[0].length
+      // Collapse immediately adjacent repeats of the same bank separated only by
+      // spaces (e.g. `"vcb vcb vcb ..."`) so floods stay tiny without dropping
+      // real later mentions of that bank.
+      if (
+        prevEndForBank !== -1 &&
+        start - prevEndForBank <= 4 &&
+        /^[ \t]*$/.test(foldedText.slice(prevEndForBank, start))
+      ) {
+        const last = occurrences[occurrences.length - 1]
+        if (last && last.start === prevStartForBank && last.hint.bankBin === hint.bankBin) {
+          last.start = start
+          last.end = end
+          prevStartForBank = start
+          prevEndForBank = end
+          continue
+        }
       }
+      occurrences.push({ hint, start, end })
+      prevStartForBank = start
+      prevEndForBank = end
     }
   }
 
@@ -2094,11 +2117,10 @@ function findNearestBankMatchForSpan(
     hint: ExtractedBankHint
     absStart: number
     absEnd: number
-    directPreceding: boolean
-    sameLine: boolean
-    sameClause: boolean
+    tier: number
     gap: number
     precedes: boolean
+    sameLine: boolean
   } | null = null
 
   const startIdx = lowerBoundBankOccurrences(occurrences, windowStart)
@@ -2127,25 +2149,31 @@ function findNearestBankMatchForSpan(
 
     const directPreceding = precedes && DIRECT_PRECEDING_STK_BRIDGE_RE.test(between)
 
+    // Tier priority:
+    // 0: Direct preceding bank (only separators/STK cue between bank and account)
+    // 1: Same-clause bank on the same line (no `,`/`;` separator)
+    // 2: Unconsumed preceding bank (e.g. `Vietcombank\nCTK: Nguyen Van A\nSTK: 0123456789`)
+    // 3: Trailing bank on a different line (only when no preceding or same-clause bank exists)
+    let tier: number
+    if (directPreceding) tier = 0
+    else if (sameClause) tier = 1
+    else if (precedes) tier = 2
+    else tier = 3
+
     const isBetter =
       !best ||
-      (directPreceding && !best.directPreceding) ||
-      (directPreceding === best.directPreceding &&
-        ((sameClause && !best.sameClause) ||
-          (sameClause === best.sameClause &&
-            ((sameLine && !best.sameLine) ||
-              (sameLine === best.sameLine && (gap < best.gap || (gap === best.gap && precedes && !best.precedes)))))))
+      tier < best.tier ||
+      (tier === best.tier && (gap < best.gap || (gap === best.gap && precedes && !best.precedes)))
 
     if (isBetter) {
       best = {
         hint: occ.hint,
         absStart: occ.start,
         absEnd: occ.end,
-        directPreceding,
-        sameLine,
-        sameClause,
+        tier,
         gap,
         precedes,
+        sameLine,
       }
     }
   }
@@ -2326,7 +2354,7 @@ export function extractEntitiesFromInspectedText(
   extraAnchorUrls: readonly string[] = [],
   pageDisplayHost?: string
 ): LinkInspectorEntities {
-  const normalizedInputText = text.replace(/[\u00a0\u202f\u2007]/g, " ")
+  const normalizedInputText = text.replace(ZERO_WIDTH_OR_SOFT_HYPHEN_RE, "").replace(/[\u00a0\u202f\u2007]/g, " ")
   const allPhonesRaw = extractVnPhonesFromText(normalizedInputText)
   const phoneLocalSet = new Set(allPhonesRaw.map((p) => p.local))
   const phones: ExtractedPhoneCandidate[] = allPhonesRaw.slice(0, MAX_EXTRACTED_PHONES).map((phone) => ({
@@ -2882,7 +2910,11 @@ export async function inspectCampaignLink(
       maxBytes,
     })
     if (oembed.ok) {
-      const entities = extractEntitiesFromInspectedText(oembed.payload.extractedText, [], currentTarget.displayHostname)
+      const entities = extractEntitiesFromInspectedText(
+        oembed.payload.fullEntityText,
+        [],
+        currentTarget.displayHostname
+      )
       return buildResult({
         inputUrl,
         finalUrl: currentUrl.toString(),
@@ -3085,7 +3117,7 @@ export async function inspectCampaignLink(
         })
         if (oembed.ok) {
           const entities = extractEntitiesFromInspectedText(
-            oembed.payload.extractedText,
+            oembed.payload.fullEntityText,
             [],
             currentTarget.displayHostname
           )

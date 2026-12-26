@@ -646,10 +646,13 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       expect.objectContaining({ accountNumber: "1122334455", bankBin: "970418", bankCode: "BIDV" }),
     ])
 
-    // Bank-then-STK lists (both multiline and colon-separated same-line) must attribute each account to its preceding bank.
+    // Bank-then-STK and Bank-Holder-Account lists (multiline, CTK:, and single-line) must attribute each account to its preceding bank.
     for (const leadingList of [
       "Vietcombank\nSTK: 0123456789\nTechcombank\nSTK: 19031234567890",
       "Vietcombank: 0123456789 Techcombank: 19031234567890",
+      "Vietcombank\nNguyen Van A\n0123456789\nTechcombank\nTran Thi B\n19031234567890",
+      "Vietcombank\nCTK: Nguyen Van A\nSTK: 0123456789\n\nTechcombank\nCTK: Tran Thi B\nSTK: 19031234567890",
+      "Vietcombank - Nguyen Van A - 0123456789, Techcombank - Tran Thi B - 19031234567890",
     ]) {
       const leadingBanks = extractEntitiesFromInspectedText(leadingList)
       expect(leadingBanks.bankAccounts, leadingList).toEqual([
@@ -658,11 +661,22 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       ])
     }
 
-    // Flooding one bank alias (e.g. 1,200 VCB tokens) must not starve other banks' occurrences.
-    const bankFlood = `${"VCB ".repeat(1200)}\nTechcombank 19031234567890`
-    expect(extractEntitiesFromInspectedText(bankFlood).bankAccounts).toEqual([
+    // Flooding one bank alias (e.g. 1,200 VCB tokens) must not starve either another bank OR later mentions of the SAME bank.
+    const crossBankFlood = `${"VCB ".repeat(1200)}\nTechcombank 19031234567890`
+    expect(extractEntitiesFromInspectedText(crossBankFlood).bankAccounts).toEqual([
       expect.objectContaining({ accountNumber: "19031234567890", bankBin: "970407", bankCode: "TCB" }),
     ])
+    const sameBankFlood = `${"VCB ".repeat(60)}\n${"x ".repeat(60)}\nVietcombank 0123456789`
+    expect(extractEntitiesFromInspectedText(sameBankFlood).bankAccounts).toEqual([
+      expect.objectContaining({ accountNumber: "0123456789", bankBin: "970436", bankCode: "VCB" }),
+    ])
+
+    // Zero-width characters / soft hyphens injected into accounts or phones must be stripped before extraction.
+    const zeroWidth = extractEntitiesFromInspectedText("Vietcombank 0123\u200b456789 hotline 0912\u200b345678")
+    expect(zeroWidth.bankAccounts).toEqual([
+      expect.objectContaining({ accountNumber: "0123456789", bankBin: "970436", bankCode: "VCB" }),
+    ])
+    expect(zeroWidth.phones.map((p) => p.local)).toEqual(["0912345678"])
 
     // Bank name following each account (parenthesized, dash-separated, or line-separated) must pair 1-to-1.
     for (const trailingList of [
