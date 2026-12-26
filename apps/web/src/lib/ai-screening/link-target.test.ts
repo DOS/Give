@@ -133,6 +133,7 @@ describe("lookalike domains and suspicious TLDs", () => {
       ["give-vn.com", "Give.vn"],
       ["givevn.org", "Give.vn"],
       ["give.vn.attacker.com", "Give.vn"],
+      ["give.vn-donate.com", "Give.vn"],
       ["give.xyz", "Give.vn"],
       ["www.give.xyz", "Give.vn"],
       ["donate.give.com.vn", "Give.vn"],
@@ -149,6 +150,7 @@ describe("lookalike domains and suspicious TLDs", () => {
       ["napas.com.vn.attacker.com", "NAPAS"],
       ["momo-tuthien.xyz", "MoMo"],
       ["momo.vn.attacker.com", "MoMo"],
+      ["momo.vn-verify.com", "MoMo"],
     ] as const) {
       const detected = detectLookalikeDomainBrand(host)
       expect(detected, host).toBe(expectedBrand)

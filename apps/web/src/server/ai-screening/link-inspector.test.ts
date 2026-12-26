@@ -781,6 +781,19 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       expect.objectContaining({ accountNumber: "0123456789", bankBin: "970436", bankCode: "VCB" }),
     ])
 
+    // Hotlines (1800/1900) and VN landlines (02x) near an STK must never become false bank accounts.
+    for (const hotlineCase of [
+      "STK Vietcombank 0123456789. Hotline: 1900 5454",
+      "STK Vietcombank 0123456789. Tel: 028 3829 7890",
+      "STK Vietcombank 0123456789. Điện thoại: 024 3934 1234",
+      "STK Vietcombank 0123456789 (1900 5454)",
+      "STK Vietcombank 0123456789, 028 3829 7890",
+    ]) {
+      expect(extractEntitiesFromInspectedText(hotlineCase).bankAccounts, hotlineCase).toEqual([
+        expect.objectContaining({ accountNumber: "0123456789", bankBin: "970436", bankCode: "VCB" }),
+      ])
+    }
+
     // Contact phone numbers following an account + holder name or parentheses must never become false accounts.
     for (const contactCase of [
       "STK 0123456789 Nguyen Van A 0912345678",
@@ -910,6 +923,13 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       "<body><svg><p>STK Vietcombank 0123456789</p></svg>",
       "<body><svg><strong>STK Vietcombank 0123456789</strong></svg>",
       "<head>STK Vietcombank 0123456789<p>Chi tiet</p>",
+      "<textarea><!--</textarea><p>STK Vietcombank 0123456789</p>",
+      "<xmp><!--</xmp><p>STK Vietcombank 0123456789</p>",
+      "<noframes><!--</noframes><p>STK Vietcombank 0123456789</p>",
+      "<p>STK Vietcombank 012345<wbr>6789</p>",
+      "<p>STK Vietcombank 0123&shy;456789</p>",
+      "<p>STK Vietcombank 0123&zwnj;456&zwj;789</p>",
+      "<p>STK Vietcombank <span>012345</span><b>6789</b></p>",
     ]) {
       const evasionMock = vi
         .fn<typeof fetch>()

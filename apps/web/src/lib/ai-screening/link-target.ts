@@ -184,19 +184,19 @@ const BRAND_LOOKALIKE_RULES: readonly BrandLookalikeRule[] = [
     brand: "Give.vn",
     officialRoots: ["give.vn"],
     hostPattern:
-      /(?:^|\.)(?:give-?vn|g1ve(?:-?vn)?|give-?vietnam|give-?charity|give-?tuthien|give-?tu-?thien|quy-?give|give-?donate)(?:[.-]|$)|(?:^|\.)give\.vn\.|(?:^|\.)give\.(?:com\.vn|org\.vn|net\.vn|xyz|top|click|tk|ml|cf|gq|site|online|vip|icu|pw)$/,
+      /(?:^|\.)(?:give-?vn|g1ve(?:-?vn)?|give-?vietnam|give-?charity|give-?tuthien|give-?tu-?thien|quy-?give|give-?donate)(?:[.-]|$)|(?:^|\.)give\.vn[.-]|(?:^|\.)give\.(?:com\.vn|org\.vn|net\.vn|xyz|top|click|tk|ml|cf|gq|site|online|vip|icu|pw)$/,
   },
   {
     brand: "Mặt trận Tổ quốc Việt Nam (MTTQ)",
     officialRoots: ["mattran.org.vn"],
     hostPattern:
-      /(?:^|[.-])(?:mttq|mat-?tran-?to-?quoc|mattrantoquoc|mattran-?vn)(?:[.-]|$)|(?:^|\.)mattran\.org\.vn\./,
+      /(?:^|[.-])(?:mttq|mat-?tran-?to-?quoc|mattrantoquoc|mattran-?vn)(?:[.-]|$)|(?:^|\.)mattran\.org\.vn[.-]/,
   },
   {
     brand: "Hội Chữ thập đỏ Việt Nam",
     officialRoots: ["redcross.org.vn"],
     hostPattern:
-      /(?:^|[.-])(?:chu-?thap-?do|chuthapdo|hoi-?chu-?thap-?do|redcross-?vn|red-?cross-?vn)(?:[.-]|$)|(?:^|\.)redcross\.org\.vn\./,
+      /(?:^|[.-])(?:chu-?thap-?do|chuthapdo|hoi-?chu-?thap-?do|redcross-?vn|red-?cross-?vn)(?:[.-]|$)|(?:^|\.)redcross\.org\.vn[.-]/,
   },
   {
     brand: "Vietcombank",
@@ -267,13 +267,13 @@ const BRAND_LOOKALIKE_RULES: readonly BrandLookalikeRule[] = [
     brand: "NAPAS",
     officialRoots: ["napas.com.vn"],
     hostPattern:
-      /(?:^|[.-])napas-?(?:vn|bank|qr|pay|vietqr|verify)|(?:^|\.)napas\.com\.vn\.|(?:^|\.)napas\.(?:xyz|top|click|tk|ml|cf|gq|com|net)$/,
+      /(?:^|[.-])napas-?(?:vn|bank|qr|pay|vietqr|verify)|(?:^|\.)napas\.com\.vn[.-]|(?:^|\.)napas\.(?:xyz|top|click|tk|ml|cf|gq|com|net)$/,
   },
   {
     brand: "MoMo",
     officialRoots: ["momo.vn"],
     hostPattern:
-      /(?:^|[.-])(?:momo-?vn|momovn|vi-?momo|momo-?(?:charity|donate|tuthien|verify|support))(?:[.-]|$)|(?:^|\.)momo\.vn\./,
+      /(?:^|[.-])(?:momo-?vn|momovn|vi-?momo|momo-?(?:charity|donate|tuthien|verify|support))(?:[.-]|$)|(?:^|\.)momo\.vn[.-]/,
   },
   {
     brand: "ZaloPay",

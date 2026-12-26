@@ -878,7 +878,42 @@ const NAMED_HTML_ENTITIES: Readonly<Record<string, string>> = {
   ldquo: "“",
   rdquo: "”",
   copy: "©",
+  shy: "\u00ad",
+  zwj: "\u200d",
+  zwnj: "\u200c",
+  lrm: "\u200e",
+  rlm: "\u200f",
 }
+
+const INLINE_NO_SPACE_TAG_NAMES = new Set([
+  "wbr",
+  "span",
+  "/span",
+  "b",
+  "/b",
+  "strong",
+  "/strong",
+  "i",
+  "/i",
+  "em",
+  "/em",
+  "u",
+  "/u",
+  "font",
+  "/font",
+  "a",
+  "/a",
+  "small",
+  "/small",
+  "mark",
+  "/mark",
+  "s",
+  "/s",
+  "sub",
+  "/sub",
+  "sup",
+  "/sup",
+])
 
 const LINE_BREAK_TAG_NAMES = new Set([
   "br",
@@ -1121,7 +1156,17 @@ function collectJsonLdNode(node: unknown, out: ExtractedJsonLdSummary, depth = 0
   }
 }
 
-const NON_VISIBLE_RAW_TAGS = new Set(["script", "style", "noscript", "template", "iframe"])
+const NON_VISIBLE_RAW_TAGS = new Set([
+  "script",
+  "style",
+  "noscript",
+  "template",
+  "iframe",
+  "textarea",
+  "xmp",
+  "noembed",
+  "noframes",
+])
 const SVG_HTML_BREAKOUT_TAGS = new Set([
   "b",
   "big",
@@ -1269,7 +1314,11 @@ function stripTagsToVisibleText(htmlFragment: string): string {
       continue
     }
 
-    out.push(LINE_BREAK_TAG_NAMES.has(tagToken) ? "\n" : " ")
+    if (LINE_BREAK_TAG_NAMES.has(tagToken)) {
+      out.push("\n")
+    } else if (!INLINE_NO_SPACE_TAG_NAMES.has(tagToken)) {
+      out.push(" ")
+    }
     cursor = gt + 1
   }
 
@@ -1506,7 +1555,11 @@ function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtml
     }
 
     if (inBody) {
-      visibleParts.push(LINE_BREAK_TAG_NAMES.has(tagToken) ? "\n" : " ")
+      if (LINE_BREAK_TAG_NAMES.has(tagToken)) {
+        visibleParts.push("\n")
+      } else if (!INLINE_NO_SPACE_TAG_NAMES.has(tagToken)) {
+        visibleParts.push(" ")
+      }
     }
     cursor = gt + 1
   }
@@ -2091,6 +2144,11 @@ function splitDigitRunIntoCandidateSpans(rawRun: string, baseIndex: number, afte
 const STK_IMMEDIATE_TRAILING_RE =
   /(?<![a-z0-9])(?:stk|so\s*tai\s*khoan|tai\s*khoan|account\s*(?:no|number)?|chuyen\s*khoan|ck|tk)[\s:.\-–—/]*$/i
 
+const PHONE_CONTACT_CUE_TRAILING_RE =
+  /(?<![a-z0-9])(?:hotline|sdt|dt|dien\s*thoai|phone|mobile|lh|lien\s*he|zalo|call|tel|fax|tong\s*dai)[\s:.+/\-–—()]*$/i
+
+const VN_HOTLINE_OR_LANDLINE_DIGITS_RE = /^(?:1[89]00\d{4,6}|02\d{9}|842\d{9})$/
+
 /** Strict account-only immediate cues (excludes transfer verbs like `chuyen khoan` / `ck` so `Chuyển khoản 50.000.000` is not misread as an account). */
 const STRICT_STK_IMMEDIATE_TRAILING_RE =
   /(?<![a-z0-9])(?:stk|so\s*tai\s*khoan|tai\s*khoan|account\s*(?:no|number)?|tk)[\s:.\-–—/]*$/i
@@ -2618,17 +2676,22 @@ export function extractEntitiesFromInspectedText(
 
       if (!hasStkCue && !nearbyBank) continue
 
-      // Skip standalone phone numbers (both local `0XXXXXXXXX` and `+84`/`84`
-      // E.164 digit forms) unless an STK keyword or bank name immediately
-      // precedes the digits (with no prior 6+ digit account or prose in between).
+      // Always exclude numbers immediately preceded by a phone/hotline/contact
+      // cue (e.g. `Hotline: 1900 5454`, `Tel: 028 3829 7890`, `Điện thoại: ...`),
+      // regardless of whether the number is a mobile or hotline/landline.
+      if (PHONE_CONTACT_CUE_TRAILING_RE.test(immediatePrefixForCue)) {
+        continue
+      }
+
+      // Skip standalone mobile numbers (`0XXXXXXXXX` / `84XXXXXXXXX`), 1800/1900
+      // hotlines, and `02x` Vietnamese landlines unless an STK keyword or bank
+      // name immediately precedes the digits.
       const normalizedPhoneCandidate = digits.length === 11 && digits.startsWith("84") ? `0${digits.slice(2)}` : digits
-      if (phoneLocalSet.has(normalizedPhoneCandidate)) {
-        const precededByPhoneCue = /(?:hotline|sdt|dt|lh|lien\s*he|zalo|call|tel)\s*[:.+-]?\s*$/i.test(
-          immediatePrefixForCue
-        )
-        if (precededByPhoneCue || !hasImmediateCue) {
-          continue
-        }
+      if (
+        (phoneLocalSet.has(normalizedPhoneCandidate) || VN_HOTLINE_OR_LANDLINE_DIGITS_RE.test(digits)) &&
+        !hasImmediateCue
+      ) {
+        continue
       }
 
       if (nearbyBankMatch && !nearbyBankMatch.precedes) {
