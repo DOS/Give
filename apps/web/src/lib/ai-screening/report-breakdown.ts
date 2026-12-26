@@ -255,14 +255,16 @@ function scrubInlinePiiPatterns(input: string): string {
   // 3. Standalone 12-digit CCCD numbers starting with 0 (runs before VN mobile so 079... isn't half-masked)
   text = text.replace(/(?<![0-9*])0\d{11}(?![0-9])/g, "[đã ẩn]")
 
-  // 4. Vietnamese mobile numbers -> ****XXXX (including glued prefixes like `sdt0903814275` or `/0903814275`)
-  text = text.replace(/(?<![0-9*])(?:\+?84|0)[\s.-]*(?:3|5|7|8|9)(?:[\s.-]*\d){8}(?![0-9])/g, (match) =>
-    maskPhoneForDisplay(match)
+  // 4. Vietnamese mobile numbers -> ****XXXX (supports `(090) 381 4275`, `sdt0903814275`, `+84 912-345-678`)
+  text = text.replace(
+    /(?<![0-9*])\(?(?:\+?84|0)[\s.)–—-]{0,3}(?:3|5|7|8|9)(?:[\s.()–—-]{0,3}\d){8}(?![0-9])/g,
+    (match) => maskPhoneForDisplay(match)
   )
 
-  // 5. Remaining bank account / card numeric runs (8-19 digits, including glued prefixes like `STK0011012345678`,
-  //    while preserving plausible VND currency amounts like `50.000.000 VND`, ISO/VN dates, and year ranges).
-  text = text.replace(/(?<![0-9*])\d(?:[\s.-]?\d){7,21}(?![0-9])/g, (match, offset: number, full: string) => {
+  // 5. Remaining bank account / card numeric runs (>= 8 digits, including glued labels like `STK0011012345678`,
+  //    spaced dashes like `0011 - 0123 - 45678`, and adjacent accounts like `1234567890 1234567891`),
+  //    while preserving plausible VND currency amounts, ISO/VN dates, and year ranges.
+  text = text.replace(/(?<![0-9*])\d(?:[\s.–—-]{0,3}\d){7,}(?![0-9])/g, (match, offset: number, full: string) => {
     const trimmedMatch = match.trim()
     if (ISO_OR_VN_DATE_RE.test(trimmedMatch) || YEAR_RANGE_RE.test(trimmedMatch)) {
       return match
@@ -277,8 +279,16 @@ function scrubInlinePiiPatterns(input: string): string {
       return match
     }
     const digitsOnly = trimmedMatch.replace(/\D/g, "")
-    if (digitsOnly.length < 8 || digitsOnly.length > 19) {
+    if (digitsOnly.length < 8) {
       return match
+    }
+    if (digitsOnly.length > 19) {
+      // Mask adjacent multi-account runs chunk by chunk (e.g. `1234567890 1234567891`) or as a whole if contiguous.
+      const parts = trimmedMatch.split(/\s+/)
+      if (parts.length > 1 && parts.every((part) => part.replace(/\D/g, "").length >= 8)) {
+        return parts.map((part) => maskBankAccountForDisplay(part.replace(/\D/g, ""))).join(" ")
+      }
+      return maskBankAccountForDisplay(digitsOnly)
     }
     return maskBankAccountForDisplay(digitsOnly)
   })
@@ -295,18 +305,30 @@ interface SensitiveNameMaskPair {
   masked: string
 }
 
+function buildPersonalNameRegex(trimmedMultiWordName: string): RegExp {
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(trimmedMultiWordName)}(?![\\p{L}\\p{N}])`, "giu")
+}
+
 function buildSensitivePersonalNameMasks(
+  report: BreakdownReportInput,
   context?: DonorRiskBreakdownContext,
   isVerifiedOrg = false
 ): SensitiveNameMaskPair[] {
-  if (!context) return []
-  const candidates = [context.organizerName, context.accountName]
+  const candidates: Array<string | null | undefined> = [context?.organizerName, context?.accountName]
+  for (const verdict of report.dosafe.verdicts) {
+    if (verdict.entityType.trim().toLowerCase() === "organization") {
+      candidates.push(verdict.entityIdMasked)
+    }
+  }
+
   const pairs: SensitiveNameMaskPair[] = []
   const seen = new Set<string>()
 
   for (const rawCandidate of candidates) {
     const trimmed = rawCandidate?.trim()
-    if (!trimmed || trimmed.length < 4) continue
+    if (!trimmed) continue
+    // Skip single-token names so common Vietnamese words like "Minh" never corrupt "xác minh" / "minh bạch".
+    if (trimmed.split(/\s+/).filter(Boolean).length < 2) continue
     if (isVerifiedOrg || isInstitutionalDisplayName(trimmed)) continue
     const key = trimmed.toLocaleLowerCase("vi")
     if (seen.has(key)) continue
@@ -314,7 +336,7 @@ function buildSensitivePersonalNameMasks(
     const masked = maskOrganizerNameForDisplay(trimmed, false)
     if (masked && masked !== trimmed) {
       pairs.push({
-        regex: new RegExp(escapeRegExp(trimmed), "giu"),
+        regex: buildPersonalNameRegex(trimmed),
         masked,
       })
     }
@@ -415,17 +437,57 @@ function clampScore(score: number): number {
   return Math.max(0, Math.min(100, Math.round(score)))
 }
 
-function extractHostFromMaskedEntity(raw: string): string | null {
-  const trimmed = raw.trim().toLowerCase()
+const SHARED_MULTI_TENANT_HOSTS = new Set([
+  "facebook.com",
+  "fb.com",
+  "m.facebook.com",
+  "threads.net",
+  "threads.com",
+  "x.com",
+  "twitter.com",
+  "tiktok.com",
+  "youtube.com",
+  "youtu.be",
+  "t.me",
+  "telegram.me",
+  "zalo.me",
+  "sites.google.com",
+  "docs.google.com",
+  "drive.google.com",
+  "forms.gle",
+  "blogspot.com",
+  "wordpress.com",
+  "medium.com",
+  "notion.site",
+  "linktr.ee",
+  "carrd.co",
+  "github.io",
+  "vercel.app",
+  "pages.dev",
+  "netlify.app",
+])
+
+function parseNormalizedHostAndPath(raw: string): { host: string; path: string } | null {
+  const trimmed = raw.trim()
   if (!trimmed) return null
   try {
     const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
     const parsed = new URL(withScheme)
     const host = parsed.hostname.toLowerCase().replace(/^www\./, "")
-    return host || null
+    if (!host) return null
+    const path = parsed.pathname.replace(/\/+$/, "").toLowerCase()
+    return { host, path }
   } catch {
     return null
   }
+}
+
+function isSharedMultiTenantHost(host: string): boolean {
+  if (SHARED_MULTI_TENANT_HOSTS.has(host)) return true
+  for (const suffix of SHARED_MULTI_TENANT_HOSTS) {
+    if (host.endsWith(`.${suffix}`)) return true
+  }
+  return false
 }
 
 function verdictMatchesInspectedLink(
@@ -439,13 +501,21 @@ function verdictMatchesInspectedLink(
     .toLowerCase()
     .replace(/^www\./, "")
   if (!targetHost) return false
-  const verdictHost = extractHostFromMaskedEntity(verdict.entityIdMasked)
-  return verdictHost === targetHost
-}
 
-function sanitizeBreakdownText(raw: string, maxChars: number, nameMasks: readonly SensitiveNameMaskPair[]): string {
-  const withNamesMasked = applySensitiveNameMasks(raw, nameMasks)
-  return scrubPiiForDisplay(withNamesMasked, maxChars)
+  const parsedVerdict = parseNormalizedHostAndPath(verdict.entityIdMasked)
+  if (!parsedVerdict || parsedVerdict.host !== targetHost) return false
+
+  if (entityType === "domain") {
+    // Domain-level verdicts only clear dedicated domains, never shared multi-tenant hosts like sites.google.com.
+    return !isSharedMultiTenantHost(targetHost)
+  }
+
+  // URL-level verdicts MUST match the inspected URL's host AND normalized path (preventing a clean
+  // story URL on the same host such as sites.google.com/view/other from clearing sites.google.com/view/scam).
+  if (!linkInspection?.urlMasked?.trim()) return false
+  const parsedInspected = parseNormalizedHostAndPath(linkInspection.urlMasked)
+  if (!parsedInspected || parsedInspected.host !== targetHost) return false
+  return parsedVerdict.path === parsedInspected.path
 }
 
 function toSingleLine(text: string, maxChars = 180): string {
@@ -1179,9 +1249,11 @@ function buildContentItemRow(
       s.severity === "pass" && (s.id === "content-decree93-cues-present" || s.id === "content-goal-milestone-aligned")
   )
 
-  // Only suppress the pillar score when a risky link signal (warn/flag) contributed to it,
-  // so a benign `content-dosafe-url-clean-*` never downgrades a critical text-trap score.
-  const effectiveContentScore = hasRiskyLinkSignalsInContentPillar ? 0 : report.pillars.campaign_content.score
+  // Suppress pillar score ONLY when risky link signals exist WITHOUT non-link flag signals,
+  // so a flagged URL neither leaks into clean text nor downgrades a critical text-trap score.
+  const hasNonLinkFlag = contentSignals.some((s) => s.severity === "flag")
+  const effectiveContentScore =
+    hasRiskyLinkSignalsInContentPillar && !hasNonLinkFlag ? 0 : report.pillars.campaign_content.score
 
   const riskLevel = derivePillarItemRiskLevel(provided, effectiveContentScore, contentSignals, [], hasTrustedPositive)
 
@@ -1333,71 +1405,99 @@ export function buildDonorRiskBreakdown(
   report: BreakdownReportInput,
   context?: DonorRiskBreakdownContext
 ): DonorRiskBreakdown {
-  const linkInspection = context?.linkInspection ?? report.linkInspection ?? null
-  const allSignals = collectAllSignals(report, context?.extraSignals)
-  const isVerifiedOrg = allSignals.some((s) => s.id === "organizer-verified" && s.severity === "pass")
+  const rawLinkInspection = context?.linkInspection ?? report.linkInspection ?? null
+  const rawAllSignals = collectAllSignals(report, context?.extraSignals)
+  const isVerifiedOrg = rawAllSignals.some((s) => s.id === "organizer-verified" && s.severity === "pass")
+  const personalNameMasks = buildSensitivePersonalNameMasks(report, context, isVerifiedOrg)
 
-  const personalNameMasks = buildSensitivePersonalNameMasks(context, isVerifiedOrg)
-  // Also scrub any non-institutional personal name carried inside DOSafe `organization` verdicts
-  for (const verdict of report.dosafe.verdicts) {
-    if (verdict.entityType.trim().toLowerCase() !== "organization") continue
-    const candidate = verdict.entityIdMasked?.trim()
-    if (!candidate || candidate.length < 4 || isVerifiedOrg || isInstitutionalDisplayName(candidate)) continue
-    const masked = maskOrganizerNameForDisplay(candidate, false)
-    if (masked && masked !== candidate) {
-      personalNameMasks.push({ regex: new RegExp(escapeRegExp(candidate), "giu"), masked })
-    }
-  }
+  const maskNames = (text: string): string =>
+    personalNameMasks.length > 0 ? applySensitiveNameMasks(text, personalNameMasks) : text
 
-  const accuracyOverviewRaw = buildAccuracyOverview(report, allSignals, linkInspection, context)
-  const scamRedFlagsRaw = buildScamRedFlags(report, allSignals, context)
-  const itemRisksRaw: ItemRiskRow[] = [
-    buildLinkItemRow(report, allSignals, linkInspection, context),
-    buildBankItemRow(report, allSignals, context),
-    buildPhoneItemRow(report, allSignals, context),
-    buildOrganizerItemRow(report, allSignals, context),
-    buildContentItemRow(report, allSignals, linkInspection, context),
+  // Apply personal name masks BEFORE builders run so names straddling any truncation
+  // boundary are completely masked before slicing.
+  const allSignals: RiskSignal[] =
+    personalNameMasks.length === 0
+      ? rawAllSignals
+      : rawAllSignals.map((signal) => ({
+          ...signal,
+          titleVi: maskNames(signal.titleVi),
+          detailVi: maskNames(signal.detailVi),
+        }))
+
+  const linkInspection: LinkInspectionSnapshot | null =
+    rawLinkInspection && personalNameMasks.length > 0
+      ? {
+          ...rawLinkInspection,
+          ...(rawLinkInspection.pageTitle ? { pageTitle: maskNames(rawLinkInspection.pageTitle) } : {}),
+          ...(rawLinkInspection.fetchNoteVi ? { fetchNoteVi: maskNames(rawLinkInspection.fetchNoteVi) } : {}),
+        }
+      : rawLinkInspection
+
+  const maskedReport: BreakdownReportInput =
+    personalNameMasks.length === 0
+      ? report
+      : {
+          ...report,
+          ...(report.completeness
+            ? {
+                completeness: {
+                  ...report.completeness,
+                  missingFactsVi: report.completeness.missingFactsVi.map(maskNames),
+                },
+              }
+            : {}),
+          dosafe: {
+            ...report.dosafe,
+            verdicts: report.dosafe.verdicts.map((v) => ({
+              ...v,
+              ...(v.summary ? { summary: maskNames(v.summary) } : {}),
+            })),
+          },
+          ai: {
+            ...report.ai,
+            decree93Gaps: report.ai.decree93Gaps.map(maskNames),
+            recommendedChecksVi: report.ai.recommendedChecksVi.map(maskNames),
+            ...(report.ai.accuracyAssessmentVi
+              ? { accuracyAssessmentVi: maskNames(report.ai.accuracyAssessmentVi) }
+              : {}),
+            ...(report.ai.scamIndicatorsVi ? { scamIndicatorsVi: report.ai.scamIndicatorsVi.map(maskNames) } : {}),
+          },
+        }
+
+  const maskedContext: DonorRiskBreakdownContext | undefined =
+    context && personalNameMasks.length > 0
+      ? {
+          ...context,
+          ...(context.completeness
+            ? {
+                completeness: {
+                  ...context.completeness,
+                  missingFactsVi: context.completeness.missingFactsVi.map(maskNames),
+                },
+              }
+            : {}),
+          ...(context.aiAccuracyAssessmentVi
+            ? { aiAccuracyAssessmentVi: maskNames(context.aiAccuracyAssessmentVi) }
+            : {}),
+          ...(context.aiScamIndicatorsVi ? { aiScamIndicatorsVi: context.aiScamIndicatorsVi.map(maskNames) } : {}),
+        }
+      : context
+
+  const accuracyOverview = buildAccuracyOverview(maskedReport, allSignals, linkInspection, maskedContext)
+  const scamRedFlags = buildScamRedFlags(maskedReport, allSignals, maskedContext)
+  const itemRisks: ItemRiskRow[] = [
+    buildLinkItemRow(maskedReport, allSignals, linkInspection, maskedContext),
+    buildBankItemRow(maskedReport, allSignals, maskedContext),
+    buildPhoneItemRow(maskedReport, allSignals, maskedContext),
+    buildOrganizerItemRow(maskedReport, allSignals, maskedContext),
+    buildContentItemRow(maskedReport, allSignals, linkInspection, maskedContext),
   ]
-  const suggestionsRaw = buildSuggestions(report, allSignals, linkInspection)
-
-  if (personalNameMasks.length === 0) {
-    return {
-      accuracyOverview: accuracyOverviewRaw,
-      scamRedFlags: scamRedFlagsRaw,
-      itemRisks: itemRisksRaw,
-      suggestions: suggestionsRaw,
-    }
-  }
+  const suggestions = buildSuggestions(maskedReport, allSignals, linkInspection)
 
   return {
-    accuracyOverview: {
-      ...accuracyOverviewRaw,
-      verifiedPointsVi: accuracyOverviewRaw.verifiedPointsVi.map((t) =>
-        sanitizeBreakdownText(t, 180, personalNameMasks)
-      ),
-      missingOrInconsistentVi: accuracyOverviewRaw.missingOrInconsistentVi.map((t) =>
-        sanitizeBreakdownText(t, 200, personalNameMasks)
-      ),
-      ...(accuracyOverviewRaw.aiAccuracyAssessmentVi
-        ? {
-            aiAccuracyAssessmentVi: sanitizeBreakdownText(
-              accuracyOverviewRaw.aiAccuracyAssessmentVi,
-              360,
-              personalNameMasks
-            ),
-          }
-        : {}),
-    },
-    scamRedFlags: scamRedFlagsRaw.map((item) => ({
-      ...item,
-      titleVi: sanitizeBreakdownText(item.titleVi, 160, personalNameMasks),
-      detailVi: sanitizeBreakdownText(item.detailVi, 320, personalNameMasks),
-    })),
-    itemRisks: itemRisksRaw.map((row) => ({
-      ...row,
-      maskedValueVi: sanitizeBreakdownText(row.maskedValueVi, 120, personalNameMasks),
-      reasonVi: sanitizeBreakdownText(row.reasonVi, 180, personalNameMasks),
-    })),
-    suggestions: suggestionsRaw.map((s) => sanitizeBreakdownText(s, 220, personalNameMasks)),
+    accuracyOverview,
+    scamRedFlags,
+    itemRisks,
+    suggestions,
   }
 }

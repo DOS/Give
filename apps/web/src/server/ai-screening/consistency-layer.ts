@@ -810,25 +810,53 @@ function evaluateOrgVsAccountConsistency(input: ConsistencyEvaluationInput): {
 // 2. High-Goal Missing Transparency Essentials (>= 50_000_000n via BigInt)
 // ---------------------------------------------------------------------------
 
-const BENEFICIARY_CUE_RE = /\b(?:doi\s+tuong\s+thu\s+huong|don\s+vi\s+tiep\s+nhan|nguoi\s+thu\s+huong)\b/
+const BENEFICIARY_CUE_RE = /\b(?:doi\s+tuong\s+thu\s+huong|don\s+vi\s+tiep\s+nhan|nguoi\s+thu\s+huong)\b/g
 const TIMELINE_CUE_RE =
-  /\b(?:\d{1,2}[/-]\d{1,2}[/-]20\d{2}|tu\s+ngay|den\s+ngay|thoi\s+gian\s+tiep\s+nhan|thoi\s+han\s+giai\s+ngan|han\s+cuoi|ket\s+thuc\s+vao)\b/
+  /\b(?:\d{1,2}[/-]\d{1,2}[/-]20\d{2}|tu\s+ngay|den\s+ngay|thoi\s+gian\s+tiep\s+nhan|thoi\s+han\s+giai\s+ngan|han\s+cuoi|ket\s+thuc\s+vao)\b/g
 const STATEMENT_PLAN_CUE_RE =
-  /\b(?:sao\s+ke|giai\s+ngan|hoa\s+don|bien\s+ban|chung\s+tu|cong\s+khai\s+thu\s+chi|minh\s+bach\s+tai\s+chinh)\b/
+  /\b(?:sao\s+ke|giai\s+ngan|hoa\s+don|bien\s+ban|chung\s+tu|cong\s+khai\s+thu\s+chi|minh\s+bach\s+tai\s+chinh)\b/g
+
+const CLAUSE_NEGATION_BEFORE_RE =
+  /\b(?:khong\s+co|khong\s+can|khong\s+cong\s+khai|khong\s+phai|khong\s+he|chua\s+co|chua\s+he|dang\s+cho|khong|chua|thieu)\s+(?:[a-z0-9]+\s+){0,3}$/
+
+function isNegatedInSameClause(textAscii: string, matchIndex: number): boolean {
+  const windowStart = Math.max(0, matchIndex - 40)
+  const before = textAscii.slice(windowStart, matchIndex)
+  const lastClauseBreak = Math.max(
+    before.lastIndexOf("."),
+    before.lastIndexOf(","),
+    before.lastIndexOf(";"),
+    before.lastIndexOf("!"),
+    before.lastIndexOf("?"),
+    before.lastIndexOf("\n")
+  )
+  const clauseBefore = lastClauseBreak >= 0 ? before.slice(lastClauseBreak + 1) : before
+  return CLAUSE_NEGATION_BEFORE_RE.test(clauseBefore)
+}
+
+function hasPositiveCueMatch(textAscii: string, globalCueRe: RegExp): boolean {
+  for (const match of textAscii.matchAll(globalCueRe)) {
+    const idx = match.index ?? 0
+    if (!isNegatedInSameClause(textAscii, idx)) {
+      return true
+    }
+  }
+  return false
+}
 
 function hasBeneficiaryInfo(input: ConsistencyEvaluationInput, textAscii: string): boolean {
-  return Boolean(input.beneficiaryName?.trim()) || BENEFICIARY_CUE_RE.test(textAscii)
+  return Boolean(input.beneficiaryName?.trim()) || hasPositiveCueMatch(textAscii, BENEFICIARY_CUE_RE)
 }
 
 function hasTimelineInfo(input: ConsistencyEvaluationInput, textAscii: string): boolean {
-  return Boolean(input.endsAt?.trim()) || TIMELINE_CUE_RE.test(textAscii)
+  return Boolean(input.endsAt?.trim()) || hasPositiveCueMatch(textAscii, TIMELINE_CUE_RE)
 }
 
 function hasStatementPlanInfo(input: ConsistencyEvaluationInput, textAscii: string): boolean {
   return (
     Boolean(input.statementFreshness?.trim()) ||
     Boolean(input.publicStatementUrl?.trim()) ||
-    STATEMENT_PLAN_CUE_RE.test(textAscii)
+    hasPositiveCueMatch(textAscii, STATEMENT_PLAN_CUE_RE)
   )
 }
 
@@ -919,6 +947,31 @@ const GIVE_IMPERSONATION_PHRASES: readonly string[] = [
   "sponsored by give.vn",
 ]
 
+const IMPERSONATION_NEGATION_OR_PENDING_BEFORE_RE =
+  /\b(?:chua\s+he|chua|khong\s+phai|khong\s+he|khong|dang\s+cho|cho|not|unverified)\s+(?:[a-z0-9]+\s+){0,2}$/
+
+function hasUnnegatedPhraseOccurrence(normalizedSpaces: string, phrase: string): boolean {
+  let pos = normalizedSpaces.indexOf(phrase)
+  while (pos !== -1) {
+    const windowStart = Math.max(0, pos - 40)
+    const before = normalizedSpaces.slice(windowStart, pos)
+    const lastBreak = Math.max(
+      before.lastIndexOf("."),
+      before.lastIndexOf(","),
+      before.lastIndexOf(";"),
+      before.lastIndexOf("!"),
+      before.lastIndexOf("?"),
+      before.lastIndexOf("\n")
+    )
+    const clauseBefore = lastBreak >= 0 ? before.slice(lastBreak + 1) : before
+    if (!IMPERSONATION_NEGATION_OR_PENDING_BEFORE_RE.test(clauseBefore)) {
+      return true
+    }
+    pos = normalizedSpaces.indexOf(phrase, pos + phrase.length)
+  }
+  return false
+}
+
 function evaluateGiveImpersonation(input: ConsistencyEvaluationInput): { signal: RiskSignal | null; delta: number } {
   if (input.campaignSlug?.trim()) {
     return { signal: null, delta: 0 }
@@ -930,8 +983,8 @@ function evaluateGiveImpersonation(input: ConsistencyEvaluationInput): { signal:
   )
   if (!combinedAscii) return { signal: null, delta: 0 }
 
-  const normalizedSpaces = combinedAscii.replace(/\s+/g, " ")
-  const matched = GIVE_IMPERSONATION_PHRASES.some((phrase) => normalizedSpaces.includes(phrase))
+  const normalizedSpaces = combinedAscii.replace(/[ \t]+/g, " ")
+  const matched = GIVE_IMPERSONATION_PHRASES.some((phrase) => hasUnnegatedPhraseOccurrence(normalizedSpaces, phrase))
   if (!matched) {
     return { signal: null, delta: 0 }
   }
@@ -990,51 +1043,18 @@ const PERSONAL_TRANSFER_TEXT_PHRASES: readonly string[] = [
 
 const GENERIC_TRANSFER_CUES: readonly string[] = ["chuyen khoan", "chuyen tien", "stk", "so tai khoan", "ung ho qua"]
 
-const HTTPS_URL_EXTRACT_RE = /https:\/\/[^\s<>"')\]}]+/gi
-const VERIFIED_GIVE_CAMPAIGN_PATH_RE = /^\/chien-dich\/[a-z0-9][a-z0-9-]{2,}\/?$/i
-const VERIFIED_THIENNGUYEN_PATH_RE = /^\/[a-z0-9][a-z0-9/_-]{2,}$/i
-
 /**
- * Strictly parses URLs in text with `new URL()` and accepts ONLY exact
- * verified public statement hosts (`give.vn/chien-dich/<slug>` or
- * `thiennguyen.app/<account-path>`). Never trusts query-embedded URLs
- * (`https://evil.example/?u=https://give.vn/chien-dich/x`), bare paths, or
- * self-editable spreadsheets.
+ * Only server-resolved statement metadata (`publicStatementUrl`,
+ * `statementFreshness`, or verified `campaignSlug`) may clear the urgency +
+ * personal-transfer flag; untrusted URLs pasted inside appeal text never
+ * suppress this risk check.
  */
-function hasTrustedPublicStatementUrlInText(rawCombinedText: string): boolean {
-  for (const match of rawCombinedText.matchAll(HTTPS_URL_EXTRACT_RE)) {
-    const cleaned = match[0].replace(/[.,;:!?]+$/, "")
-    try {
-      const parsed = new URL(cleaned)
-      if (parsed.protocol !== "https:") continue
-      if (parsed.username || parsed.password) continue
-      const host = parsed.hostname.toLowerCase()
-      if ((host === "give.vn" || host === "www.give.vn") && VERIFIED_GIVE_CAMPAIGN_PATH_RE.test(parsed.pathname)) {
-        return true
-      }
-      if (
-        (host === "thiennguyen.app" || host === "www.thiennguyen.app") &&
-        VERIFIED_THIENNGUYEN_PATH_RE.test(parsed.pathname)
-      ) {
-        return true
-      }
-    } catch {
-      // Ignore malformed URLs in free text
-    }
-  }
-  return false
-}
-
-function hasPublicStatementLink(input: ConsistencyEvaluationInput, rawCombinedText: string): boolean {
-  if (input.publicStatementUrl?.trim()) return true
-  if (input.statementFreshness?.trim()) return true
-  if (input.campaignSlug?.trim()) return true
-  return hasTrustedPublicStatementUrlInText(rawCombinedText)
+function hasVerifiedPublicStatement(input: ConsistencyEvaluationInput): boolean {
+  return Boolean(input.publicStatementUrl?.trim() || input.statementFreshness?.trim() || input.campaignSlug?.trim())
 }
 
 function evaluateUrgencyPersonalTransferCombo(
   input: ConsistencyEvaluationInput,
-  rawCombinedText: string,
   textAsciiSpaces: string
 ): { signal: RiskSignal | null; delta: number } {
   if (!textAsciiSpaces) return { signal: null, delta: 0 }
@@ -1054,7 +1074,7 @@ function evaluateUrgencyPersonalTransferCombo(
     return { signal: null, delta: 0 }
   }
 
-  if (hasPublicStatementLink(input, rawCombinedText)) {
+  if (hasVerifiedPublicStatement(input)) {
     return { signal: null, delta: 0 }
   }
 
@@ -1218,7 +1238,7 @@ export function evaluateConsistencySignals(input: ConsistencyEvaluationInput): C
     rawScoreDelta += impersonationCheck.delta
   }
 
-  const urgencyComboCheck = evaluateUrgencyPersonalTransferCombo(input, rawCombinedText, textAsciiSpaces)
+  const urgencyComboCheck = evaluateUrgencyPersonalTransferCombo(input, textAsciiSpaces)
   if (urgencyComboCheck.signal) {
     consistencySignals.push(urgencyComboCheck.signal)
     rawScoreDelta += urgencyComboCheck.delta

@@ -286,6 +286,21 @@ describe("consistency-layer", () => {
         campaignStory: "Công khai sao kê ngân hàng và biên bản bàn giao hằng tuần sau khi giải ngân.",
       })
       expect(complete.consistencySignals.some((s) => s.id === "consistency-high-goal-missing-transparency")).toBe(false)
+
+      // Negated statement wording ("không có sao kê") must NOT count as having a transparency plan
+      const negatedStatement = evaluateConsistencySignals({
+        surface: "public",
+        goalAmountVnd: "60000000",
+        beneficiaryName: "50 học sinh vùng cao",
+        endsAt: "2026-12-31T00:00:00.000Z",
+        phone: "0903814275",
+        campaignStory: "Đợt kêu gọi cá nhân nên không có sao kê hay hóa đơn công khai.",
+      })
+      const negatedSignal = negatedStatement.consistencySignals.find(
+        (s) => s.id === "consistency-high-goal-missing-transparency"
+      )
+      expect(negatedSignal?.severity).toBe("warn")
+      expect(negatedSignal?.detailVi).toContain("sao kê")
     })
   })
 
@@ -318,6 +333,25 @@ describe("consistency-layer", () => {
         campaignStory: "Bạn có thể đối chiếu thêm thông tin các chiến dịch thiện nguyện tại trang give.vn.",
       })
       expect(neutralMention.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(false)
+
+      // Negated / pending disclaimers MUST NOT trigger impersonation flag
+      const negatedDisclaimer = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Lưu ý: Chiến dịch chưa được Give.vn xác minh và hồ sơ đang chờ Give.vn xác minh.",
+      })
+      expect(negatedDisclaimer.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(
+        false
+      )
+
+      // Mixed negated + genuine impersonation claim MUST still flag
+      const mixedImpersonation = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory:
+          "Chiến dịch chưa được Give.vn xác minh ở bước đầu, nhưng hiện đã là chiến dịch chính thức trên Give.vn.",
+      })
+      expect(mixedImpersonation.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(
+        true
+      )
     })
   })
 
@@ -333,12 +367,14 @@ describe("consistency-layer", () => {
       expect(signal?.severity).toBe("flag")
     })
 
-    it("does NOT allow arbitrary untrusted URLs, query-embedded give.vn links, bare /chien-dich/, or Google Sheets to suppress the urgency combo flag", () => {
+    it("does NOT allow arbitrary or unverified text-embedded URLs to suppress the urgency combo flag", () => {
       const bypassUrls = [
         "https://evil.example/sao-ke",
         "https://evil.example/?u=https://give.vn/chien-dich/fake",
         "https://docs.google.com/spreadsheets/d/fake-sheet",
         "https://give.vn/chien-dich/",
+        "https://give.vn/chien-dich/bat-ky",
+        "https://thiennguyen.app/login",
       ]
       for (const bypassUrl of bypassUrls) {
         const result = evaluateConsistencySignals({
@@ -348,23 +384,23 @@ describe("consistency-layer", () => {
         })
         expect(
           result.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement"),
-          `Bypass URL should NOT suppress urgency flag: ${bypassUrl}`
+          `Text-embedded URL should NOT suppress urgency flag: ${bypassUrl}`
         ).toBe(true)
       }
     })
 
-    it("does NOT trigger combo flag when a verified public statement link or campaignSlug exists", () => {
-      const withStatement = evaluateConsistencySignals({
+    it("does NOT trigger combo flag when server-resolved publicStatementUrl, statementFreshness, or campaignSlug exists", () => {
+      const withResolvedStatement = evaluateConsistencySignals({
         surface: "public",
+        campaignSlug: "ho-tro-benh-nhi",
         campaignTitle: "Khẩn cấp hỗ trợ bệnh nhi nguy kịch",
-        campaignStory:
-          "Chuyển khoản hỗ trợ viện phí, xem sao kê minh bạch tại https://give.vn/chien-dich/ho-tro-benh-nhi",
+        campaignStory: "Chuyển khoản hỗ trợ viện phí.",
         accountNumber: "0011012345678",
         accountName: "NGUYEN VAN AN",
       })
-      expect(withStatement.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")).toBe(
-        false
-      )
+      expect(
+        withResolvedStatement.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")
+      ).toBe(false)
     })
   })
 

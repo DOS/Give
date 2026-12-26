@@ -524,10 +524,13 @@ describe("ai-screening/report-breakdown", () => {
 
   it("provides standalone PII helper behavior for emails, URLs, glued labels, VND amounts, dates, and names", () => {
     expect(scrubPiiForDisplay("Gửi mail test.user@give.vn hoặc 0912345678")).toBe("Gửi mail t***@give.vn hoặc ****5678")
-    // Glued-label PII and false-currency bank accounts ("đồng thời", "DONG A BANK") are scrubbed
+    // Glued-label PII, parenthesized phones, spaced-dash accounts, adjacent accounts, and false-currency bank accounts are scrubbed
     expect(scrubPiiForDisplay("STK0011012345678 sdt0903814275 MB0011012345678")).toBe(
       "STK****5678 sdt****4275 MB****5678"
     )
+    expect(scrubPiiForDisplay("Liên hệ (090) 381 4275 để nhận quà")).toBe("Liên hệ ****4275 để nhận quà")
+    expect(scrubPiiForDisplay("Chuyển 0011 - 0123 - 45678 ngay")).toBe("Chuyển ****5678 ngay")
+    expect(scrubPiiForDisplay("Hai STK 1234567890 1234567891")).toBe("Hai STK ****7890 ****7891")
     expect(scrubPiiForDisplay("STK 0011012345678 đồng thời gọi hỗ trợ")).toBe("STK ****5678 đồng thời gọi hỗ trợ")
     expect(scrubPiiForDisplay("0011012345678 DONG A BANK")).toBe("****5678 DONG A BANK")
     // Truncation happens AFTER scrubbing so PII straddling maxChars never leaks partial digits/emails
@@ -813,6 +816,82 @@ describe("ai-screening/report-breakdown", () => {
       })
     )
     expect(cleanUrlCriticalContent.itemRisks.find((r) => r.key === "content")?.riskLevel).toBe("critical")
+
+    // Same shared host (`sites.google.com`), different path (`view/other` vs `view/scam`) -> MUST stay unverified
+    const sharedHostPathMismatch = buildDonorRiskBreakdown(
+      makeBaseReport({
+        dosafe: {
+          status: "ok",
+          verdicts: [
+            {
+              entityType: "url",
+              entityIdMasked: "sites.google.com/view/other",
+              riskScore: 0,
+              riskLevel: "safe",
+              flagged: false,
+              categories: [],
+              sources: ["dosafe"],
+              signals: [],
+              clusterLinked: false,
+            },
+            {
+              entityType: "domain",
+              entityIdMasked: "sites.google.com",
+              riskScore: 0,
+              riskLevel: "safe",
+              flagged: false,
+              categories: [],
+              sources: ["dosafe"],
+              signals: [],
+              clusterLinked: false,
+            },
+          ],
+        },
+        linkInspection: {
+          platform: "website",
+          platformLabelVi: "Trang web",
+          domain: "sites.google.com",
+          urlMasked: "sites.google.com/view/scam",
+          isHttps: true,
+          isShortener: false,
+          fetchStatus: "fetched",
+        },
+      })
+    )
+    expect(sharedHostPathMismatch.itemRisks.find((r) => r.key === "link")?.riskLevel).toBe("unverified")
+
+    // Single-token organizer name ("Minh") must NOT corrupt Vietnamese words ("xác minh", "minh bạch")
+    const singleWordNameBreakdown = buildDonorRiskBreakdown(
+      makeBaseReport({
+        ai: {
+          status: "ok",
+          decree93Gaps: [],
+          recommendedChecksVi: ["Cần xác minh và kiểm tra minh bạch sao kê."],
+          accuracyAssessmentVi: "Cần xác minh thêm để đảm bảo minh bạch.",
+        },
+      }),
+      { organizerName: "Minh" }
+    )
+    expect(singleWordNameBreakdown.accuracyOverview.aiAccuracyAssessmentVi).toBe(
+      "Cần xác minh thêm để đảm bảo minh bạch."
+    )
+    expect(singleWordNameBreakdown.suggestions.some((s) => s.includes("xác minh") && s.includes("minh bạch"))).toBe(
+      true
+    )
+
+    // Personal name straddling truncation cutoff is masked BEFORE slicing
+    const cutoffNameBreakdown = buildDonorRiskBreakdown(
+      makeBaseReport({
+        ai: {
+          status: "ok",
+          decree93Gaps: [],
+          recommendedChecksVi: [],
+          accuracyAssessmentVi: `${"a".repeat(352)} Nguyễn Văn An`,
+        },
+      }),
+      { organizerName: "Nguyễn Văn An" }
+    )
+    expect(cutoffNameBreakdown.accuracyOverview.aiAccuracyAssessmentVi).not.toContain("Nguyễn Văn")
 
     // Personal name in organization DOSafe verdict is masked in scamRedFlags too
     const personalOrgVerdict = buildDonorRiskBreakdown(
