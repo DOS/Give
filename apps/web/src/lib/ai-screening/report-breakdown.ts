@@ -1075,7 +1075,9 @@ function buildAccuracyOverview(
     linkInspection?.fetchStatus === "blocked" ||
     linkInspection?.fetchStatus === "timeout" ||
     linkInspection?.fetchStatus === "error"
-  const linkTruncated = linkInspection?.truncated === true
+  const linkTruncated =
+    linkInspection?.truncated === true &&
+    (linkInspection.fetchStatus === "fetched" || linkInspection.fetchStatus === "oembed")
 
   let reliabilityTier: ReliabilityTier
   let reliabilityLabelVi: ReliabilityLabelVi
@@ -1599,7 +1601,9 @@ function buildLinkItemRow(
       report.dosafe.status === "ok" &&
       (Boolean(linkInspection?.dosafeVerifiedExact) ||
         urlVerdicts.some((v) => !v.flagged && v.riskScore < 40 && verdictMatchesInspectedLink(v, linkInspection)))
-    const isTruncatedLink = linkInspection?.truncated === true
+    const isTruncatedLink =
+      linkInspection?.truncated === true &&
+      (linkInspection.fetchStatus === "fetched" || linkInspection.fetchStatus === "oembed")
     const isReadableHttps =
       Boolean(linkInspection?.isHttps) &&
       !isTruncatedLink &&
@@ -2031,7 +2035,10 @@ function buildSuggestions(
     pushSuggestion(
       "Dán thêm nội dung bài đăng hoặc tải ảnh chụp màn hình để hệ thống phân tích trọn vẹn văn bản kêu gọi."
     )
-  } else if (linkInspection?.truncated === true) {
+  } else if (
+    linkInspection?.truncated === true &&
+    (linkInspection.fetchStatus === "fetched" || linkInspection.fetchStatus === "oembed")
+  ) {
     pushSuggestion(
       "Trang nguồn dài hơn giới hạn đọc nhanh — hãy kiểm tra trực tiếp phần thông tin tài khoản và sao kê nằm phía dưới trang hoặc dán thêm văn bản nếu cần."
     )

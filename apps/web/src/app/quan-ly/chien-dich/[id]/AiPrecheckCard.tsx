@@ -231,6 +231,12 @@ function linkInspectionBadgeMeta(linkInspection: ScreeningLinkInspectionSummary)
   if (linkInspection.isShortener || !linkInspection.isHttps) {
     return { tone: "warning", labelVi: linkInspection.isShortener ? "Liên kết rút gọn" : "Chưa dùng HTTPS" }
   }
+  if (
+    linkInspection.truncated &&
+    (linkInspection.fetchStatus === "fetched" || linkInspection.fetchStatus === "oembed")
+  ) {
+    return { tone: "warning", labelVi: "Chỉ đọc phần đầu" }
+  }
   if (linkInspection.fetchStatus === "fetched" || linkInspection.fetchStatus === "oembed") {
     return { tone: "brand", labelVi: "Đã đọc được nguồn" }
   }

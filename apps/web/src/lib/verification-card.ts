@@ -653,7 +653,7 @@ function buildLinkUnreadableFinding(linkContext: VerificationCardLinkContext | n
       if (linkContext.truncated) {
         return {
           severity: "info",
-          text: `Trang ${linkContext.platformLabelVi} dài hơn giới hạn đọc nhanh — Give mới đọc phần đầu trang, nội dung nằm sâu hơn có thể chưa được quét hết.`,
+          text: "Trang đích dài hơn giới hạn đọc nhanh — Give mới đọc phần đầu trang, nội dung phía dưới có thể chưa được quét hết.",
         }
       }
       return null
@@ -818,7 +818,8 @@ export function buildVerificationCardModel(input: VerificationCardInput): Verifi
     linkFetchStatus === "blocked" ||
     linkFetchStatus === "timeout" ||
     linkFetchStatus === "error"
-  const isLinkTruncated = Boolean(linkContext?.truncated)
+  const isLinkTruncated =
+    Boolean(linkContext?.truncated) && (linkFetchStatus === "fetched" || linkFetchStatus === "oembed")
   const isSeverelyIncomplete = completenessScore !== null && completenessScore < 40
   const hasScamIndicators = (report.ai.scamIndicatorsVi ?? []).some((item) => item.trim().length > 0)
 

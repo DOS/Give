@@ -677,4 +677,57 @@ describe("AiPrecheckCard (DOS/Give#557)", () => {
     })
     container.remove()
   })
+
+  it("shows a warning 'Chỉ đọc phần đầu' badge (never green 'Đã đọc được nguồn') for truncated links (DOS/Give#1398)", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const action = vi.fn<() => Promise<OrganizerAiPrecheckResult>>(async () => ({
+      ok: true,
+      report: makeReport({
+        overallScore: 10,
+        riskLevel: "low",
+        signals: [],
+        linkInspection: {
+          urlMasked: "large-charity.example/campaign",
+          platform: "website",
+          platformLabelVi: "Trang web",
+          domain: "large-charity.example",
+          isHttps: true,
+          isShortener: false,
+          fetchStatus: "fetched",
+          fetchNoteVi:
+            "Trang dài hơn giới hạn đọc nhanh — Give mới đọc phần đầu trang để trích xuất thông tin; các thông tin nằm sâu hơn có thể chưa được quét hết.",
+          truncated: true,
+          extractedPhoneCount: 1,
+          extractedBankAccountCount: 1,
+        },
+        ai: {
+          status: "ok",
+          decree93Gaps: [],
+          recommendedChecksVi: [],
+        },
+      }),
+      scope: "full_owner",
+    }))
+
+    const container = document.createElement("div")
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    await act(async () => {
+      root.render(createElement(AiPrecheckCard, { isOwner: true, action }))
+    })
+    await act(async () => {
+      container.querySelector("button")!.click()
+    })
+
+    const linkDetails = container.querySelector("[data-ai-precheck-link-inspection]")
+    expect(linkDetails?.textContent).toContain("Chỉ đọc phần đầu")
+    expect(linkDetails?.textContent).not.toContain("Đã đọc được nguồn")
+    expect(linkDetails?.textContent).toContain("mới đọc phần đầu trang")
+
+    await act(async () => {
+      root.unmount()
+    })
+    container.remove()
+  })
 })

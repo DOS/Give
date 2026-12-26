@@ -203,6 +203,9 @@ export function buildAdminCampaignContextPrompt(input: AdminCampaignContextPromp
         link.finalDomain && link.finalDomain !== link.domain ? scrubPiiFromContextText(link.finalDomain, 80) : ""
       const statusLabel = LINK_FETCH_STATUS_CONTEXT_VI[link.fetchStatus]
       const flags: string[] = [link.isHttps ? "HTTPS" : "không dùng HTTPS"]
+      if (link.truncated && (link.fetchStatus === "fetched" || link.fetchStatus === "oembed")) {
+        flags.push("chỉ đọc phần đầu trang do vượt giới hạn dung lượng")
+      }
       if (link.isShortener) flags.push("liên kết rút gọn")
       if (safeFinalDomain) flags.push(`chuyển hướng sang ${safeFinalDomain}`)
       if (link.dosafeVerifiedExact) flags.push("DOSafe đã đối chiếu URL")

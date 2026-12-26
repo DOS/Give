@@ -166,7 +166,9 @@ export function classifyTrafficLightVerdict(report: ScreeningReport): TrafficLig
     report.dosafe.status === "unavailable" ||
     report.dosafe.status === "rate_limited" ||
     report.dosafe.status === "partial"
-  const linkTruncated = report.linkInspection?.truncated === true
+  const linkTruncated =
+    report.linkInspection?.truncated === true &&
+    (report.linkInspection.fetchStatus === "fetched" || report.linkInspection.fetchStatus === "oembed")
 
   const hasPositiveVerification = allSignals.some(
     (signal) => signal.severity === "pass" && POSITIVE_VERIFIED_SIGNAL_IDS.has(signal.id)

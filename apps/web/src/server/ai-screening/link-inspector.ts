@@ -810,24 +810,130 @@ function isDigitGroupSeparatorCode(code: number): boolean {
   return code === 0x2e /* '.' */ || code === 0x2d /* '-' */ || code === 0x2013 /* '–' */ || code === 0x2014 /* '—' */
 }
 
+function isZeroWidthOrSoftHyphenCode(code: number): boolean {
+  return code === 0x00ad || (code >= 0x200b && code <= 0x200f) || code === 0x2060 || code === 0xfeff
+}
+
+const TRUNCATION_TRANSPARENT_NAMED_ENTITIES = new Set(["nbsp", "ndash", "mdash", "shy", "zwj", "zwnj", "lrm", "rlm"])
+
+const TRUNCATION_TRANSPARENT_INLINE_TAGS = new Set([
+  "span",
+  "/span",
+  "b",
+  "/b",
+  "strong",
+  "/strong",
+  "i",
+  "/i",
+  "em",
+  "/em",
+  "u",
+  "/u",
+  "font",
+  "/font",
+  "a",
+  "/a",
+  "small",
+  "/small",
+  "mark",
+  "/mark",
+  "s",
+  "/s",
+  "sub",
+  "/sub",
+  "sup",
+  "/sup",
+  "wbr",
+  "/wbr",
+  "code",
+  "/code",
+  "label",
+  "/label",
+  "bdi",
+  "/bdi",
+  "bdo",
+  "/bdo",
+  "abbr",
+  "/abbr",
+  "cite",
+  "/cite",
+  "data",
+  "/data",
+  "del",
+  "/del",
+  "ins",
+  "/ins",
+  "kbd",
+  "/kbd",
+  "q",
+  "/q",
+  "samp",
+  "/samp",
+  "time",
+  "/time",
+  "var",
+  "/var",
+  "tt",
+  "/tt",
+  "strike",
+  "/strike",
+  "big",
+  "/big",
+])
+
+function matchTrailingTransparentHtmlEntityStart(text: string, cursor: number): number {
+  if (cursor < 4 || text.charCodeAt(cursor - 1) !== 0x3b /* ';' */) return -1
+  const searchStart = Math.max(0, cursor - 12)
+  const ampIdx = text.lastIndexOf("&", cursor - 2)
+  if (ampIdx < searchStart) return -1
+  const body = text.slice(ampIdx + 1, cursor - 1)
+  if (!body) return -1
+  if (body.charCodeAt(0) === 0x23 /* '#' */) {
+    const isHex = body.charCodeAt(1) === 0x78 || body.charCodeAt(1) === 0x58
+    const numStr = isHex ? body.slice(2) : body.slice(1)
+    if (!numStr || !(isHex ? /^[0-9a-fA-F]{1,6}$/ : /^[0-9]{1,7}$/).test(numStr)) return -1
+    const code = Number.parseInt(numStr, isHex ? 16 : 10)
+    if (isHorizontalWhitespaceCode(code) || isDigitGroupSeparatorCode(code) || isZeroWidthOrSoftHyphenCode(code)) {
+      return ampIdx
+    }
+    return -1
+  }
+  return TRUNCATION_TRANSPARENT_NAMED_ENTITIES.has(asciiLowerCase(body)) ? ampIdx : -1
+}
+
 /**
  * Cleans the cut boundary of a truncated HTML or plain-text prefix in linear O(n) time:
- * 1. For HTML, strips any incomplete trailing tag/comment (`<...` without a closing `>`).
+ * 1. For HTML, strips any incomplete trailing tag or comment (`<...` without a closing `>`,
+ *    including tags whose quoted attributes contain `>`).
  * 2. Trims any partial trailing token/word/entity back to the last whitespace (or `>` for HTML).
- * 3. Strips any boundary-adjacent trailing digit run (including space/dot/dash-grouped digits
- *    and inline-tag-split digits such as `<span>1903456789</span>`) so a number split across
- *    the byte cap can NEVER fabricate a false phone number or bank account.
+ * 3. Strips any boundary-adjacent trailing digit run (crossing same-line whitespace, digit-group
+ *    separators, zero-width/soft-hyphen chars, transparent separator HTML entities, HTML comments,
+ *    and inline non-line-break tags — never newlines or block tags) so a number split across the
+ *    byte cap cannot fabricate a false phone number or bank account.
  */
 export function sanitizeTruncatedBoundary(text: string, isHtml: boolean): string {
   let end = text.length
   if (end === 0) return ""
 
-  // 1. Strip any incomplete trailing HTML tag or comment (`<...` after the last `>`).
+  // 1. Strip any incomplete trailing HTML tag or comment (respecting quoted `>` in attributes).
   if (isHtml) {
-    const lastGt = text.lastIndexOf(">")
-    const lastLt = text.lastIndexOf("<")
-    if (lastLt > lastGt && (lastLt === end - 1 || isHtmlTagStartChar(text.charCodeAt(lastLt + 1)))) {
-      end = lastLt
+    const lastLt = text.lastIndexOf("<", end - 1)
+    if (lastLt !== -1 && (lastLt === end - 1 || isHtmlTagStartChar(text.charCodeAt(lastLt + 1)))) {
+      if (text.startsWith("<!--", lastLt)) {
+        const isClosedShortComment =
+          (text.startsWith("<!-->", lastLt) && lastLt + 5 <= end) ||
+          (text.startsWith("<!--->", lastLt) && lastLt + 6 <= end)
+        if (
+          !isClosedShortComment &&
+          !text.endsWith("-->", end) &&
+          !text.endsWith("--!>", end) &&
+          findCommentEnd(text, lastLt) >= end
+        ) {
+          end = lastLt
+        }
+      } else if (lastLt === end - 1 || findTagEnd(text, lastLt + 1) === -1) {
+        end = lastLt
+      }
     }
   }
 
@@ -840,22 +946,44 @@ export function sanitizeTruncatedBoundary(text: string, isHtml: boolean): string
   }
 
   // 3. Strip any trailing digit run directly touching the cut boundary (crossing only
-  //    same-line whitespace, digit-group separators, and inline HTML tags — never newlines
-  //    or block tags like `</p>` or `</td>`).
+  //    same-line whitespace, digit-group separators, zero-width/soft-hyphen chars,
+  //    transparent HTML entities, HTML comments, and inline tags — never newlines or block tags).
   while (end > 0) {
     let cursor = end
     while (cursor > 0) {
       const code = text.charCodeAt(cursor - 1)
-      if (isHorizontalWhitespaceCode(code) || isDigitGroupSeparatorCode(code)) {
+      if (isHorizontalWhitespaceCode(code) || isDigitGroupSeparatorCode(code) || isZeroWidthOrSoftHyphenCode(code)) {
         cursor -= 1
         continue
       }
+      if (isHtml && code === 0x3b /* ';' */) {
+        const entityStart = matchTrailingTransparentHtmlEntityStart(text, cursor)
+        if (entityStart !== -1) {
+          cursor = entityStart
+          continue
+        }
+      }
       if (isHtml && code === 0x3e /* '>' */) {
+        if (
+          (cursor >= 7 && (text.endsWith("-->", cursor) || text.endsWith("--!>", cursor))) ||
+          (cursor >= 5 && (text.endsWith("<!-->", cursor) || text.endsWith("<!--->", cursor)))
+        ) {
+          const commentSearchFrom = text.endsWith("<!-->", cursor)
+            ? cursor - 5
+            : text.endsWith("<!--->", cursor)
+              ? cursor - 6
+              : cursor - 4
+          const commentOpen = text.lastIndexOf("<!--", commentSearchFrom)
+          if (commentOpen !== -1) {
+            cursor = commentOpen
+            continue
+          }
+        }
         const lt = text.lastIndexOf("<", cursor - 1)
         if (lt === -1) break
         const tagPrefix = asciiLowerCase(text.slice(lt + 1, Math.min(cursor - 1, lt + 33)))
         const tagName = extractTagNameToken(tagPrefix, 0, tagPrefix.length)
-        if (INLINE_BOUNDARY_TAG_NAMES.has(tagName) || tagName === "wbr" || tagName === "/wbr") {
+        if (TRUNCATION_TRANSPARENT_INLINE_TAGS.has(tagName)) {
           cursor = lt
           continue
         }
@@ -891,7 +1019,7 @@ async function readBoundedResponseText(
     return { ok: false, kind: "timeout" }
   }
 
-  if (maxBytes <= 0) {
+  if (!Number.isFinite(maxBytes) || maxBytes <= 0) {
     await cancelResponseBodySafely(response)
     return { ok: false, kind: "body_too_large" }
   }
@@ -3825,7 +3953,7 @@ export async function inspectCampaignLink(
         target: initialTarget,
         finalTarget: currentTarget,
         fetchStatus: "login_wall",
-        truncated: bodyResult.truncated,
+        truncated: false,
         extractionMethod: "none",
         httpStatus,
         contentType,

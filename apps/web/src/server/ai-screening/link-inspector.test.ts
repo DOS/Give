@@ -570,6 +570,36 @@ describe("inspectCampaignLink — SSRF protection during DNS & redirects", () =>
     expect(inlineRes.fetchStatus).toBe("ok")
     expect(inlineRes.truncated).toBe(true)
     expect(inlineRes.entities.bankAccounts).toEqual([])
+
+    // 2g. SSR comments (`<!-- -->`), separator entities (`&nbsp;` / `&#160;`), zero-width chars,
+    //     unlisted inline tags (`<code>`), and unclosed tag with quoted `>` (`<a title="a > b" ...`)
+    expect(sanitizeTruncatedBoundary("<p>STK Techcombank 1903456789<!-- -->01", true)).toBe("<p>STK Techcombank ")
+    expect(sanitizeTruncatedBoundary("<p>STK Techcombank 1903 4567 8901&nbsp;<span>23", true)).toBe(
+      "<p>STK Techcombank "
+    )
+    expect(sanitizeTruncatedBoundary("<p>STK Techcombank 1903456789&#160;<b>01", true)).toBe("<p>STK Techcombank ")
+    expect(sanitizeTruncatedBoundary("<p>STK Techcombank 1903456789\u200b 01", true)).toBe("<p>STK Techcombank ")
+    expect(sanitizeTruncatedBoundary("<p>STK Techcombank <code>1903456789</code><co", true)).toBe(
+      "<p>STK Techcombank <code>"
+    )
+    expect(sanitizeTruncatedBoundary('<p>STK Techcombank 1903456789<a title="a > b" href="x', true)).toBe(
+      "<p>STK Techcombank "
+    )
+
+    // 2h. Oversized Meta login wall (> 256 KB) MUST return fetchStatus="login_wall" with truncated=false
+    const oversizedFbLoginHtml = `<html><head><title>Đăng nhập Facebook</title></head><body><h1>Đăng nhập Facebook</h1><p>Bạn phải đăng nhập để tiếp tục xem bài viết này.</p><!-- ${"x".repeat(300_000)} --></body></html>`
+    const fbLoginFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(oversizedFbLoginHtml, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } })
+      )
+    const fbLoginRes = await inspectCampaignLink("https://www.facebook.com/groups/charity/posts/999", {
+      dnsLookup: PUBLIC_DNS,
+      fetchImpl: fbLoginFetch,
+    })
+    expect(fbLoginRes.fetchStatus).toBe("login_wall")
+    expect(fbLoginRes.truncated).toBe(false)
+    expect(fbLoginRes.extractedText).toBe("")
   })
 
   it("enforces timeout cleanly and always passes redirect: 'manual' and credentials: 'omit'", async () => {
