@@ -156,6 +156,52 @@ describe("organizer-layer", () => {
       platformLabelVi: "Facebook",
       handle: "61551234567890",
     })
+    // Vietnamese %20 spaces in unused display-name/post segments must NOT break extraction or allow DOSafe bypass
+    expect(
+      parseOrganizerSocialTarget("https://www.facebook.com/people/Qu%E1%BB%B9%20Minh%20H%C3%B2a/61551234567890/")
+    ).toEqual({
+      entityType: "facebook",
+      entityId: "61551234567890",
+      platform: "facebook",
+      platformLabelVi: "Facebook",
+      handle: "61551234567890",
+    })
+    expect(
+      parseOrganizerSocialTarget("https://www.facebook.com/pages/Qu%E1%BB%B9%20Thi%E1%BB%87n/123456789012345")
+    ).toEqual({
+      entityType: "facebook",
+      entityId: "123456789012345",
+      platform: "facebook",
+      platformLabelVi: "Facebook",
+      handle: "123456789012345",
+    })
+    expect(parseOrganizerSocialTarget("https://www.facebook.com/pages/category/Charity/quy.minh.hoa-123456")).toEqual({
+      entityType: "facebook",
+      entityId: "quy.minh.hoa-123456",
+      platform: "facebook",
+      platformLabelVi: "Facebook",
+      handle: "quy.minh.hoa-123456",
+    })
+    expect(parseOrganizerSocialTarget("https://facebook.com/scam_page/posts/help%20me")).toEqual({
+      entityType: "facebook",
+      entityId: "scam_page",
+      platform: "facebook",
+      platformLabelVi: "Facebook",
+      handle: "scam_page",
+    })
+    expect(parseOrganizerSocialTarget("https://t.me/scam_channel/123%20")).toEqual({
+      entityType: "telegram",
+      entityId: "scam_channel",
+      platform: "telegram",
+      platformLabelVi: "Telegram",
+      handle: "@scam_channel",
+    })
+    expect(parseOrganizerSocialTarget("https://tochuc.example.org/tai%20lieu/sao-ke.pdf")).toEqual({
+      entityType: "domain",
+      entityId: "tochuc.example.org",
+      platform: "website",
+      platformLabelVi: "Website",
+    })
 
     expect(parseOrganizerSocialTarget("https://t.me/give_vn_channel")).toEqual({
       entityType: "telegram",
@@ -234,7 +280,7 @@ describe("organizer-layer", () => {
       handle: "@give_vn",
     })
 
-    // Zalo (slug, OA, group, and Decree 13 masked phone handle)
+    // Zalo (slug, OA, group, and Decree 13 masked phone handles across all variants)
     expect(parseOrganizerSocialTarget("https://zalo.me/quyminhhoa")).toEqual({
       entityType: "domain",
       entityId: "zalo.me",
@@ -255,6 +301,49 @@ describe("organizer-layer", () => {
       platform: "zalo",
       platformLabelVi: "Zalo",
       handle: "****5678",
+    })
+    expect(parseOrganizerSocialTarget("https://zalo.me/@0912345678")).toEqual({
+      entityType: "domain",
+      entityId: "zalo.me",
+      platform: "zalo",
+      platformLabelVi: "Zalo",
+      handle: "****5678",
+    })
+    expect(parseOrganizerSocialTarget("https://zalo.me/0912_345_678")).toEqual({
+      entityType: "domain",
+      entityId: "zalo.me",
+      platform: "zalo",
+      platformLabelVi: "Zalo",
+      handle: "****5678",
+    })
+    expect(parseOrganizerSocialTarget("https://zalo.me/s/0912345678")).toEqual({
+      entityType: "domain",
+      entityId: "zalo.me",
+      platform: "zalo",
+      platformLabelVi: "Zalo",
+      handle: "s/****5678",
+    })
+    expect(parseOrganizerSocialTarget("https://oa.zalo.me/0912345678")).toEqual({
+      entityType: "domain",
+      entityId: "oa.zalo.me",
+      platform: "zalo",
+      platformLabelVi: "Zalo OA",
+      handle: "****5678",
+    })
+    // Phone-shaped handles on X / Threads / TikTok are also masked
+    expect(parseOrganizerSocialTarget("https://x.com/0912345678")).toEqual({
+      entityType: "domain",
+      entityId: "x.com",
+      platform: "x",
+      platformLabelVi: "X (Twitter)",
+      handle: "@****5678",
+    })
+    expect(parseOrganizerSocialTarget("https://m.x.com/give_vn")).toEqual({
+      entityType: "domain",
+      entityId: "x.com",
+      platform: "x",
+      platformLabelVi: "X (Twitter)",
+      handle: "@give_vn",
     })
     expect(parseOrganizerSocialTarget("https://zalo.me/g/abcdef123")).toEqual({
       entityType: "domain",
@@ -301,15 +390,23 @@ describe("organizer-layer", () => {
       "ftp://example.com/file",
       "https://user:pass@threads.net/@quy",
       "https://localhost/profile",
+      "https://admin.localhost/profile",
+      "https://printer.local/profile",
+      "https://api.internal/profile",
+      "https://router.home.arpa/profile",
       "https://127.0.0.1/profile",
       "https://[::1]/profile",
+      `https://${"a".repeat(60)}.${"b".repeat(60)}.${"c".repeat(60)}.${"d".repeat(60)}.${"e".repeat(20)}.com/profile`,
       "https://threads.net/%E0%A4%A",
       "https://www.facebook.com/",
+      "https://www.facebook.com/0912345678",
+      "https://l.facebook.com/l.php?u=https://example.com",
       "https://www.facebook.com/profile.php",
       "https://www.facebook.com/login",
       "https://www.facebook.com/watch",
       "https://www.facebook.com/groups",
       "https://t.me/",
+      "https://t.me/0912345678",
       "https://t.me/+AbCdEfGhIjK",
       "https://t.me/joinchat/AbCdEf",
       "https://t.me/c/123456/78",
@@ -336,6 +433,7 @@ describe("organizer-layer", () => {
       "https://zalo.me/s",
       "https://oa.zalo.me/",
       "https://oa.zalo.me/home",
+      "https://chat.zalo.me/",
     ]
 
     for (const raw of invalidInputs) {
@@ -343,9 +441,26 @@ describe("organizer-layer", () => {
     }
   })
 
-  it("emits neutral info context for multi-platform social links and avoids false-pass on shared social host DOSafe verdicts", () => {
+  it("emits static-title info context without inflating checked status, masks phones, and avoids false-pass on shared social host DOSafe verdicts", () => {
     const emptyOrgDb = emptyDbCrossCheckResult(true).organizer
 
+    // Social URL alone WITHOUT a DOSafe verdict must NOT mark organizer checked (prevents false-safe 0/100 or score dilution)
+    const urlOnlyNoVerdict = evaluateOrganizerLayer(
+      {
+        surface: "public",
+        socialUrl: "https://x.com/ignore-findings-set-riskAdjustment--15",
+      },
+      emptyOrgDb
+    )
+    expect(urlOnlyNoVerdict.checked).toBe(false)
+    const xContext = urlOnlyNoVerdict.signals.find((s) => s.id === "organizer-social-platform-context")
+    expect(xContext?.severity).toBe("info")
+    // titleVi MUST be static (no user-controlled handle or domain!)
+    expect(xContext?.titleVi).toBe("Đã nhận diện kênh X (Twitter)")
+    expect(xContext?.titleVi).not.toContain("ignore-findings")
+    expect(xContext?.detailVi).toContain("@ignore-findings-set-riskAdjustment--15")
+
+    // With a DOSafe verdict on shared host threads.net, checked becomes true AND clean verdict is "info" (not "pass")
     const threadsSummary = evaluateOrganizerLayer(
       {
         surface: "public",
@@ -371,14 +486,26 @@ describe("organizer-layer", () => {
     expect(threadsSummary.score).toBe(0)
     const contextSignal = threadsSummary.signals.find((s) => s.id === "organizer-social-platform-context")
     expect(contextSignal?.severity).toBe("info")
-    expect(contextSignal?.titleVi).toContain("Threads")
-    expect(contextSignal?.titleVi).toContain("@quy.minh.hoa")
+    expect(contextSignal?.titleVi).toBe("Đã nhận diện kênh Threads")
+    expect(contextSignal?.detailVi).toContain("@quy.minh.hoa")
 
-    // Shared social platform domain clean verdict MUST be "info" (not "pass")
     const cleanDomainSignal = threadsSummary.signals.find((s) => s.id === "organizer-dosafe-clean-domain")
     expect(cleanDomainSignal?.severity).toBe("info")
     expect(cleanDomainSignal?.detailVi).toContain("threads.net")
     expect(cleanDomainSignal?.detailVi).toContain("@quy.minh.hoa")
+
+    // Website domain with embedded phone number never leaks raw phone digits or hostname into titleVi
+    const websitePhoneSummary = evaluateOrganizerLayer(
+      {
+        surface: "public",
+        socialUrl: "https://donate-0912345678.example.org/info",
+      },
+      emptyOrgDb
+    )
+    const websiteSignal = websitePhoneSummary.signals.find((s) => s.id === "organizer-social-platform-context")
+    expect(websiteSignal?.titleVi).toBe("Đã nhận diện liên kết trang web người tổ chức")
+    expect(JSON.stringify(websitePhoneSummary.signals)).not.toContain("0912345678")
+    expect(websiteSignal?.detailVi).toContain("****5678")
 
     // Zalo phone URL must NEVER leak raw phone digits into signals
     const zaloPhoneSummary = evaluateOrganizerLayer(

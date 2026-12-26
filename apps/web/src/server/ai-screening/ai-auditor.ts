@@ -117,6 +117,10 @@ const DOSCLAW_JSON_SCHEMA_INSTRUCTIONS = [
   `Giới hạn: findings tối đa 8 mục; decree93Gaps tối đa 6 mục; scamIndicatorsVi tối đa ${AI_AUDITOR_MAX_SCAM_INDICATORS} mục; recommendedChecksVi tối đa 6 mục.`,
 ].join("\n")
 
+const UNTRUSTED_CONTENT_TAG_RE = /<\s*\/?\s*untrusted_campaign_content\b[^>]*>?/gi
+const VND_SUFFIX_AFTER_RE = /^[\s\u00a0]*(?:vn[dđ]|đồng|đ|₫)(?![\p{L}\p{N}])/iu
+const ISO_OR_LOCAL_DATE_RE = /^(?:\d{4}-\d{2}-\d{2}|\d{2}[.-]\d{2}[.-]\d{4})$/
+
 /**
  * Checks whether DOS Claw App Chat credentials are configured and valid in the runtime.
  */
@@ -161,8 +165,56 @@ export function redactPiiForLlm(rawText: string): string {
     return maskBankAccountForDisplay(digitsOnly)
   })
 
-  // 6. Prevent untrusted XML delimiter breakout (including whitespace/attribute variants)
-  text = text.replace(/<\/?\s*untrusted_campaign_content\b[^>]*>/gi, "[redacted-tag]")
+  // 6. Prevent untrusted XML delimiter breakout (including whitespace, attribute, or unterminated variants)
+  text = text.replace(UNTRUSTED_CONTENT_TAG_RE, "[redacted-tag]")
+
+  return text
+}
+
+/**
+ * Prose-safe Decree 13 PII scrubber for AI-returned Vietnamese audit copy:
+ * redacts emails, labeled/standalone CCCD, VN phones, and 8-19 digit account
+ * numbers while preserving explicit VND amounts (`50.000.000 VNĐ`, `200 đồng`)
+ * and calendar dates (`2026-12-31`, `31.12.2026`).
+ */
+export function scrubAiAuditOutputText(rawText: string): string {
+  if (!rawText) return ""
+  let text = rawText.replace(UNTRUSTED_CONTENT_TAG_RE, "[redacted-tag]")
+
+  // 1. Emails
+  text = text.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email-redacted]")
+
+  // 2. Labeled CMND / CCCD (9 or 12 digits, including space/dash/dot separated)
+  text = text.replace(
+    /\b(cccd|cmnd|căn\s*cước(?:\s*công\s*dân)?|chứng\s*minh(?:\s*nhân\s*dân)?)\s*[:#-]?\s*\d(?:[\s.-]*\d){8,11}(?![A-Za-z0-9])/gi,
+    "$1 [id-redacted]"
+  )
+
+  // 3. Vietnamese phone numbers (preserving explicit VND amounts if ever adjacent)
+  text = text.replace(
+    /(?<![A-Z0-9])(?:\+?84|0)[\s.-]*(?:3|5|7|8|9)(?:[\s.-]*\d){8}(?![A-Z0-9])/gi,
+    (match, offset: number, full: string) => {
+      const after = full.slice(offset + match.length)
+      if (VND_SUFFIX_AFTER_RE.test(after)) return match
+      return maskPhoneForDisplay(match)
+    }
+  )
+
+  // 4. Standalone 12-digit CCCD starting with 0
+  text = text.replace(/(?<![A-Za-z0-9])0(?:[\s-]?\d){11}(?![A-Za-z0-9])/g, "[id-redacted]")
+
+  // 5. Plain or formatted 8-19 digit account numbers (preserving VND amounts, dates, and trailing punctuation)
+  text = text.replace(
+    /(?<![A-Za-z0-9])\d(?:[\s.,-]?\d){7,18}(?![A-Za-z0-9])(?![.,]\d)/gu,
+    (match, offset: number, full: string) => {
+      if (ISO_OR_LOCAL_DATE_RE.test(match)) return match
+      const digitsOnly = match.replace(/\D/g, "")
+      if (digitsOnly.length < 8 || digitsOnly.length > 19) return match
+      const after = full.slice(offset + match.length)
+      if (VND_SUFFIX_AFTER_RE.test(after)) return match
+      return maskBankAccountForDisplay(digitsOnly)
+    }
+  )
 
   return text
 }
@@ -217,8 +269,9 @@ function buildSanitizedAuditPrompt(input: ScreeningInput, context: AiAuditorCont
     .join("\n")
 
   const deterministicSummary = context.deterministicSignals
+    .filter((s) => s.id !== "organizer-social-platform-context")
     .slice(0, 12)
-    .map((s) => `- [${s.severity.toUpperCase()}][${s.pillar}] ${s.titleVi}`)
+    .map((s) => `- [${s.severity.toUpperCase()}][${s.pillar}] ${redactPiiForLlm(s.titleVi.slice(0, 160))}`)
     .join("\n")
 
   const linkContextLines = buildSanitizedLinkContextLines(context.linkContext)
@@ -235,8 +288,8 @@ function buildSanitizedAuditPrompt(input: ScreeningInput, context: AiAuditorCont
     `SĐT (đã che): ${input.phone ? maskPhoneForDisplay(input.phone) : "không cung cấp"}`,
     `STK (đã che): ${input.accountNumber ? maskBankAccountForDisplay(input.accountNumber) : "không cung cấp"}`,
     milestonesText ? `Các mốc giải ngân:\n${milestonesText}` : "Các mốc giải ngân: không có",
-    `Nội dung chi tiết:\n${redactPiiForLlm(truncatedStory)}`,
     ...(linkContextLines.length > 0 ? [linkContextLines.join("\n")] : []),
+    `Nội dung chi tiết:\n${redactPiiForLlm(truncatedStory)}`,
   ].join("\n")
 
   const prefix = [
@@ -303,10 +356,35 @@ export function parseDosClawAuditOutput(rawText: string): AiAuditOutput | null {
   }
 
   const record = parsed as Record<string, unknown>
-  const normalized: Record<string, unknown> =
-    typeof record.riskAdjustment === "number" && Number.isFinite(record.riskAdjustment)
-      ? { ...record, riskAdjustment: clampAiRiskAdjustment(record.riskAdjustment) }
-      : record
+  const normalized: Record<string, unknown> = { ...record }
+
+  if (typeof record.riskAdjustment === "number" && Number.isFinite(record.riskAdjustment)) {
+    normalized.riskAdjustment = clampAiRiskAdjustment(record.riskAdjustment)
+  }
+
+  // Tolerate null, empty, or slightly over-long optional v2 fields so valid fraud findings are never discarded.
+  if (record.accuracyAssessmentVi === null) {
+    delete normalized.accuracyAssessmentVi
+  } else if (typeof record.accuracyAssessmentVi === "string") {
+    const cleanAccuracy = record.accuracyAssessmentVi.trim()
+    if (!cleanAccuracy) {
+      delete normalized.accuracyAssessmentVi
+    } else {
+      normalized.accuracyAssessmentVi = cleanAccuracy.slice(0, AI_AUDITOR_MAX_ACCURACY_CHARS)
+    }
+  }
+
+  if (record.scamIndicatorsVi === null) {
+    normalized.scamIndicatorsVi = []
+  } else if (
+    Array.isArray(record.scamIndicatorsVi) &&
+    record.scamIndicatorsVi.every((item): item is string => typeof item === "string")
+  ) {
+    normalized.scamIndicatorsVi = record.scamIndicatorsVi
+      .map((item) => item.trim().slice(0, AI_AUDITOR_MAX_SCAM_INDICATOR_CHARS))
+      .filter((item) => item.length > 0)
+      .slice(0, AI_AUDITOR_MAX_SCAM_INDICATORS)
+  }
 
   const validated = AiAuditOutputSchema.safeParse(normalized)
   return validated.success ? validated.data : null
@@ -317,8 +395,8 @@ function formatAuditResult(model: string, output: AiAuditOutput): AiAuditResult 
     id: `ai-finding-${index + 1}`,
     pillar: item.pillar as ScreeningPillar,
     severity: item.severity,
-    titleVi: item.titleVi,
-    detailVi: item.detailVi,
+    titleVi: scrubAiAuditOutputText(item.titleVi),
+    detailVi: scrubAiAuditOutputText(item.detailVi),
     source: "ai",
     evidenceQuote: item.evidenceQuote ? redactPiiForLlm(item.evidenceQuote) : undefined,
   }))
@@ -326,13 +404,13 @@ function formatAuditResult(model: string, output: AiAuditOutput): AiAuditResult 
   return {
     status: "ok",
     model,
-    summaryVi: output.summaryVi,
-    accuracyAssessmentVi: output.accuracyAssessmentVi,
+    summaryVi: scrubAiAuditOutputText(output.summaryVi),
+    accuracyAssessmentVi: output.accuracyAssessmentVi ? scrubAiAuditOutputText(output.accuracyAssessmentVi) : undefined,
     riskAdjustment: clampAiRiskAdjustment(output.riskAdjustment),
     findings,
-    decree93Gaps: output.decree93Gaps,
-    scamIndicatorsVi: output.scamIndicatorsVi,
-    recommendedChecksVi: output.recommendedChecksVi,
+    decree93Gaps: output.decree93Gaps.map((item) => scrubAiAuditOutputText(item)),
+    scamIndicatorsVi: output.scamIndicatorsVi.map((item) => scrubAiAuditOutputText(item)),
+    recommendedChecksVi: output.recommendedChecksVi.map((item) => scrubAiAuditOutputText(item)),
   }
 }
 
