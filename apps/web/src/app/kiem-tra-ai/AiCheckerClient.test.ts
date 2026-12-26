@@ -1744,7 +1744,7 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
       expect(badge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
     }
 
-    // 4. Transparent demo preset renders crisp green reassurance state when 0 red flags exist
+    // 4. Transparent demo preset renders crisp green reassurance state when verdict is safe and 0 red flags exist, with zero BIN/NAPAS jargon
     const transparentBtn = container.querySelector<HTMLButtonElement>('[data-demo-preset="transparent_sample"]')!
     await act(async () => {
       transparentBtn.form?.dispatchEvent(
@@ -1753,9 +1753,100 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     })
     expect(container.querySelector("[data-link-fallback-card]")).toBeNull()
     expect(container.querySelector("[data-red-flags-clear]")?.textContent).toContain("Chưa phát hiện dấu hiệu lừa đảo")
+    expect(container.querySelector("[data-donor-risk-breakdown]")?.textContent).not.toMatch(
+      /DOSafe|\bNAPAS\b|\bBIN\b|4\s*lớp/i
+    )
     expect(container.querySelectorAll(".card .card")).toHaveLength(0)
     expect(container.innerHTML).not.toMatch(
       /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue)-/
     )
+  })
+
+  it("never shows false green in Block 2 when verdict is neutral (insufficient data or degraded safety check), suppresses fallback after content is pasted, and scrubs NAPAS/BIN jargon (Give v101E)", async () => {
+    const degradedReport = makeInsufficientDataReport({
+      dosafe: { status: "unavailable", verdicts: [] },
+      linkInspection: {
+        urlMasked: "facebook.com/groups/demo/posts/42",
+        platform: "facebook",
+        platformLabelVi: "Facebook",
+        domain: "facebook.com",
+        isHttps: true,
+        isShortener: false,
+        fetchStatus: "login_wall",
+        fetchNoteVi: "Facebook yêu cầu đăng nhập.",
+        extractedPhoneCount: 0,
+        extractedBankAccountCount: 0,
+      },
+      pillars: {
+        ...makeInsufficientDataReport().pillars,
+        bank_account: {
+          pillar: "bank_account",
+          labelVi: "Tài khoản nhận tiền",
+          score: 0,
+          level: "low",
+          checked: true,
+          signals: [
+            {
+              id: "bank-valid-napas-bin",
+              pillar: "bank_account",
+              severity: "pass",
+              titleVi: "Ngân hàng NAPAS hợp lệ (VCB)",
+              detailVi: "Mã BIN 970436 khớp danh sách NAPAS chuẩn.",
+              source: "rules",
+            },
+          ],
+        },
+      },
+    })
+
+    const actionMock = vi.fn<PublicAiCheckAction>(async () => ({
+      ok: true,
+      status: "completed",
+      report: degradedReport,
+      submittedAt: 9101,
+    }))
+
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: actionMock }))
+    })
+
+    // Advanced socialUrl input uses type="text" + inputMode="url" so scheme-less URLs never block submission
+    const advSocialUrl = container.querySelector<HTMLInputElement>('input[name="socialUrl"]')!
+    expect(advSocialUrl.type).toBe("text")
+    expect(advSocialUrl.inputMode).toBe("url")
+
+    // Submit with only link (no post content yet) -> fallback card shows, Block 2 stays NEUTRAL (never green!)
+    const smartTextarea = container.querySelector<HTMLTextAreaElement>("[data-smart-input]")!
+    setControlValue(smartTextarea, "facebook.com/groups/demo/posts/42")
+    const submitBtn = container.querySelector<HTMLButtonElement>("[data-submit-check]")!
+    await act(async () => {
+      submitBtn.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
+      )
+    })
+
+    expect(container.querySelector('[data-traffic-light-verdict="neutral"]')).not.toBeNull()
+    expect(container.querySelector("[data-link-fallback-card]")).not.toBeNull()
+
+    const block2 = container.querySelector('[data-breakdown-block="red-flags"]')!
+    expect(block2.querySelector("[data-red-flags-clear]")).toBeNull()
+    expect(block2.querySelector("[data-red-flags-neutral]")).not.toBeNull()
+    expect(block2.innerHTML).not.toContain("bg-primary-soft")
+    expect(block2.textContent).toContain("chưa đủ dữ liệu")
+
+    // Zero NAPAS / BIN / DOSafe jargon in rendered 4-block breakdown
+    const breakdownText = container.querySelector("[data-donor-risk-breakdown]")?.textContent ?? ""
+    expect(breakdownText).toContain("Ngân hàng Việt Nam hợp lệ")
+    expect(breakdownText).not.toMatch(/DOSafe|\bNAPAS\b|\bBIN\b|4\s*lớp/i)
+
+    // Follow-up submit AFTER pasting post content suppresses the login-wall prompt cleanly
+    const storyTextarea = container.querySelector<HTMLTextAreaElement>('textarea[name="campaignStory"]')!
+    setControlValue(storyTextarea, "Nội dung kêu gọi ủng hộ 50 suất học bổng đã dán đầy đủ.")
+    await act(async () => {
+      submitBtn.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
+      )
+    })
+    expect(container.querySelector("[data-link-fallback-card]")).toBeNull()
   })
 })

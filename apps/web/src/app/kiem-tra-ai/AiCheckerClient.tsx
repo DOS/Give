@@ -86,6 +86,7 @@ import {
   classifyTrafficLightVerdict,
   detectSmartCheckerInput,
   formatPlainDisclaimerVi,
+  formatPlainDisplayCopyVi,
   getLinkFallbackNotice,
   IMAGE_SCAN_CONFIDENCE_LABELS_VI,
   IMAGE_SCAN_SOURCE_KIND_LABELS_VI,
@@ -611,16 +612,19 @@ function itemRiskIcon(key: ItemRiskKey) {
 
 function DonorRiskBreakdownSection({
   breakdown,
+  verdictTone,
   onPreloadVerificationCard,
   onOpenVerificationCard,
 }: {
   breakdown: DonorRiskBreakdown
+  verdictTone: TrafficLightTone
   onPreloadVerificationCard: () => void
   onOpenVerificationCard: () => void
 }) {
   const { accuracyOverview, scamRedFlags, itemRisks, suggestions } = breakdown
   const hasCriticalFlag = scamRedFlags.some((item) => item.severity === "flag")
   const providedItemCount = itemRisks.filter((row) => row.provided).length
+  const isVerifiedClear = scamRedFlags.length === 0 && verdictTone === "safe"
 
   return (
     <div className="space-y-4" data-donor-risk-breakdown>
@@ -630,15 +634,17 @@ function DonorRiskBreakdownSection({
         className="min-w-0 space-y-4 rounded-md bg-surface p-4"
         data-breakdown-block="accuracy"
       >
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+          <div className="flex min-w-0 items-start gap-2">
             <h3 className="min-w-0 text-base font-semibold break-words text-fg">
               1. Độ đầy đủ &amp; tính nhất quán thông tin
             </h3>
-            <InfoTip label="Giải thích độ đầy đủ dữ liệu đối chiếu">
-              Tỷ lệ phần trăm phản ánh lượng thông tin có thể kiểm chứng (đường dẫn, tài khoản, số điện thoại, hồ sơ
-              người kêu gọi và nội dung bài đăng). Thiếu thông tin không đồng nghĩa an toàn.
-            </InfoTip>
+            <span className="mt-0.5 shrink-0">
+              <InfoTip label="Giải thích độ đầy đủ dữ liệu đối chiếu">
+                Tỷ lệ phần trăm phản ánh lượng thông tin có thể kiểm chứng (đường dẫn, tài khoản, số điện thoại, hồ sơ
+                người kêu gọi và nội dung bài đăng). Thiếu thông tin không đồng nghĩa an toàn.
+              </InfoTip>
+            </span>
           </div>
           <Badge
             tone={reliabilityBadgeTone(accuracyOverview.reliabilityTier)}
@@ -669,7 +675,7 @@ function DonorRiskBreakdownSection({
           <div className="min-w-0 space-y-1 rounded bg-raised p-3" data-ai-accuracy-assessment>
             <p className="text-sm font-semibold text-fg">Nhận định tính nhất quán từ AI</p>
             <p className="max-w-[68ch] text-sm break-words text-fg">
-              {formatPlainDisclaimerVi(accuracyOverview.aiAccuracyAssessmentVi)}
+              {formatPlainDisplayCopyVi(accuracyOverview.aiAccuracyAssessmentVi)}
             </p>
           </div>
         )}
@@ -682,7 +688,7 @@ function DonorRiskBreakdownSection({
                 {accuracyOverview.verifiedPointsVi.map((point, idx) => (
                   <li key={idx} className="flex min-w-0 items-start gap-2">
                     <CheckIcon width={16} height={16} className="mt-0.5 shrink-0 text-primary" />
-                    <span className="max-w-[68ch] min-w-0 break-words">{formatPlainDisclaimerVi(point)}</span>
+                    <span className="max-w-[68ch] min-w-0 break-words">{formatPlainDisplayCopyVi(point)}</span>
                   </li>
                 ))}
               </ul>
@@ -698,7 +704,7 @@ function DonorRiskBreakdownSection({
                 {accuracyOverview.missingOrInconsistentVi.map((item, idx) => (
                   <li key={idx} className="flex min-w-0 items-start gap-2">
                     <AlertCircleIcon width={16} height={16} className="mt-0.5 shrink-0 text-warning" />
-                    <span className="max-w-[68ch] min-w-0 break-words">{formatPlainDisclaimerVi(item)}</span>
+                    <span className="max-w-[68ch] min-w-0 break-words">{formatPlainDisplayCopyVi(item)}</span>
                   </li>
                 ))}
               </ul>
@@ -718,33 +724,56 @@ function DonorRiskBreakdownSection({
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <h3 className="min-w-0 text-base font-semibold break-words text-fg">2. Dấu hiệu nghi vấn / lừa đảo</h3>
           <Badge
-            tone={scamRedFlags.length === 0 ? "brand" : hasCriticalFlag ? "danger" : "warning"}
+            tone={
+              scamRedFlags.length === 0
+                ? isVerifiedClear
+                  ? "brand"
+                  : "neutral"
+                : hasCriticalFlag
+                  ? "danger"
+                  : "warning"
+            }
             wrap
+            className={scamRedFlags.length === 0 && !isVerifiedClear ? "bg-raised" : undefined}
             data-red-flags-count
           >
-            {scamRedFlags.length === 0 ? "Chưa thấy dấu hiệu lừa đảo" : `${scamRedFlags.length} dấu hiệu cần chú ý`}
+            {scamRedFlags.length === 0
+              ? isVerifiedClear
+                ? "Chưa thấy dấu hiệu lừa đảo"
+                : "Chưa ghi nhận cảnh báo — chưa đủ dữ liệu"
+              : `${scamRedFlags.length} dấu hiệu cần chú ý`}
           </Badge>
         </div>
 
         {scamRedFlags.length === 0 ? (
-          <div
-            className="flex min-w-0 items-start gap-2.5 rounded bg-primary-soft p-3 text-sm text-fg"
-            data-red-flags-clear
-          >
-            <CheckBadgeIcon width={18} height={18} className="mt-0.5 shrink-0 text-primary" />
-            <p className="max-w-[68ch] min-w-0 break-words">
-              Chưa phát hiện dấu hiệu lừa đảo rõ rệt từ các dữ liệu đã đối chiếu.
-              {accuracyOverview.reliabilityTier !== "sufficient"
-                ? " Bạn vẫn nên kiểm tra thêm thông tin còn thiếu trước khi chuyển tiền."
-                : ""}
-            </p>
-          </div>
+          isVerifiedClear ? (
+            <div
+              className="flex min-w-0 items-start gap-2.5 rounded bg-primary-soft p-3 text-sm text-fg"
+              data-red-flags-clear
+            >
+              <CheckBadgeIcon width={18} height={18} className="mt-0.5 shrink-0 text-primary" />
+              <p className="max-w-[68ch] min-w-0 break-words">
+                Chưa phát hiện dấu hiệu lừa đảo rõ rệt từ các dữ liệu đã đối chiếu và xác minh.
+              </p>
+            </div>
+          ) : (
+            <div
+              className="flex min-w-0 items-start gap-2.5 rounded bg-raised p-3 text-sm text-fg"
+              data-red-flags-neutral
+            >
+              <InfoIcon width={18} height={18} className="mt-0.5 shrink-0 text-muted" />
+              <p className="max-w-[68ch] min-w-0 break-words">
+                Chưa ghi nhận cảnh báo lừa đảo từ dữ liệu hiện có, nhưng hệ thống chưa đủ thông tin xác minh để khẳng
+                định an toàn. Hãy bổ sung thêm nội dung hoặc đối chiếu trực tiếp trước khi chuyển tiền.
+              </p>
+            </div>
+          )
         ) : (
           <ul className="space-y-2.5" data-red-flags-list>
             {scamRedFlags.map((flag) => {
               const originBadge = formatRedFlagOriginBadge(flag.originLabelVi)
-              const cleanTitle = formatPlainDisclaimerVi(flag.titleVi)
-              const cleanDetail = formatPlainDisclaimerVi(flag.detailVi)
+              const cleanTitle = formatPlainDisplayCopyVi(flag.titleVi)
+              const cleanDetail = formatPlainDisplayCopyVi(flag.detailVi)
               return (
                 <li
                   key={flag.id}
@@ -807,9 +836,9 @@ function DonorRiskBreakdownSection({
                 </Badge>
               </div>
               <p className="text-sm font-medium break-words text-fg tabular-nums" data-item-risk-value>
-                {row.maskedValueVi}
+                {formatPlainDisplayCopyVi(row.maskedValueVi)}
               </p>
-              <p className="max-w-[68ch] text-sm break-words text-muted">{formatPlainDisclaimerVi(row.reasonVi)}</p>
+              <p className="max-w-[68ch] text-sm break-words text-muted">{formatPlainDisplayCopyVi(row.reasonVi)}</p>
             </li>
           ))}
         </ul>
@@ -821,14 +850,16 @@ function DonorRiskBreakdownSection({
         className="min-w-0 space-y-3 rounded-md bg-surface p-4"
         data-breakdown-block="suggestions"
       >
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-start justify-between gap-2">
           <h3 className="min-w-0 text-base font-semibold break-words text-fg">
             4. Gợi ý hành động trước khi chuyển tiền
           </h3>
-          <InfoTip label="Giải thích danh sách gợi ý hành động">
-            Các bước ưu tiên giúp bạn tự đối chiếu nhanh trước khi chuyển khoản, đặc biệt khi phát hiện cảnh báo hoặc
-            còn thiếu thông tin minh bạch.
-          </InfoTip>
+          <span className="mt-0.5 shrink-0">
+            <InfoTip label="Giải thích danh sách gợi ý hành động">
+              Các bước ưu tiên giúp bạn tự đối chiếu nhanh trước khi chuyển khoản, đặc biệt khi phát hiện cảnh báo hoặc
+              còn thiếu thông tin minh bạch.
+            </InfoTip>
+          </span>
         </div>
 
         <ol className="space-y-2" data-action-suggestions>
@@ -837,7 +868,7 @@ function DonorRiskBreakdownSection({
               <span className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded bg-primary-soft text-xs font-semibold text-primary tabular-nums">
                 {idx + 1}
               </span>
-              <span className="max-w-[68ch] min-w-0 break-words">{formatPlainDisclaimerVi(step)}</span>
+              <span className="max-w-[68ch] min-w-0 break-words">{formatPlainDisplayCopyVi(step)}</span>
             </li>
           ))}
         </ol>
@@ -1224,7 +1255,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
             ? {
                 phone: preset.input.phone,
                 accountNumber: preset.input.accountNumber,
-                bankLabelVi: preset.bankLabelVi,
+                bankLabelVi: formatPlainDisplayCopyVi(preset.bankLabelVi),
                 accountName: preset.input.accountName,
                 organizerName: preset.input.organizerName,
                 hasContent: true,
@@ -1509,7 +1540,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
           window.matchMedia("(prefers-reduced-motion: reduce)").matches
         target.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "center" })
       }
-      target.focus()
+      target.focus({ preventScroll: true })
     })
   }
 
@@ -1595,7 +1626,6 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
   const canCopyPrefillLink = isSafeToSharePrefillQuery(smartInput, detected.kind)
   const smartLinkPill = detected.linkTarget ? buildSmartLinkPillMeta(detected.linkTarget) : null
   const verdict = report ? classifyTrafficLightVerdict(report) : null
-  const linkFallbackNotice = report ? getLinkFallbackNotice(report.linkInspection) : null
   const activeBreakdownContext: DonorRiskBreakdownContext | undefined = useMemo(() => {
     if (isShowingScanResult && activeExtraction) {
       const primaryPhone = activeExtraction.phones[0]
@@ -1611,6 +1641,8 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
     }
     return submittedBreakdownContext ?? undefined
   }, [isShowingScanResult, activeExtraction, submittedBreakdownContext])
+  const linkFallbackNotice =
+    report && !activeBreakdownContext?.hasContent ? getLinkFallbackNotice(report.linkInspection) : null
   const donorBreakdown = useMemo(
     () => (report ? buildDonorRiskBreakdown(report, activeBreakdownContext) : null),
     [report, activeBreakdownContext]
@@ -2030,7 +2062,8 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
                     <Input
                       id={socialUrlId}
                       name="socialUrl"
-                      type="url"
+                      type="text"
+                      inputMode="url"
                       autoCapitalize="none"
                       autoCorrect="off"
                       spellCheck={false}
@@ -2313,7 +2346,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
                     data-fallback-upload-screenshot
                   >
                     <ImageIcon width={18} height={18} />
-                    Dán / tải ảnh chụp màn hình
+                    Kiểm tra ảnh biên nhận / chứng từ
                   </Button>
                 </div>
               </Callout>
@@ -2385,6 +2418,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
             {donorBreakdown && (
               <DonorRiskBreakdownSection
                 breakdown={donorBreakdown}
+                verdictTone={verdict.tone}
                 onPreloadVerificationCard={preloadVerificationCardModal}
                 onOpenVerificationCard={() => {
                   setHasOpenedCardModal(true)

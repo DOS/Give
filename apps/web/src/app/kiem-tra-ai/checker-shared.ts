@@ -188,14 +188,33 @@ export function formatRetryAfterVi(seconds: number): string {
 }
 
 /**
+ * Formats an AI screening disclaimer or breakdown display line in plain
+ * Vietnamese for public/organizer UI, stripping internal vendor/banking jargon.
+ */
+export function formatPlainDisplayCopyVi(raw: string | undefined): string {
+  const trimmed = raw?.trim() ?? ""
+  if (!trimmed) return ""
+  return trimmed
+    .replace(/dữ liệu đối chiếu DOSafe/gi, "dữ liệu cảnh báo an toàn")
+    .replace(/\bDOSafe\b/gi, "hệ thống cảnh báo an toàn")
+    .replace(/Ngân hàng NAPAS hợp lệ/gi, "Ngân hàng Việt Nam hợp lệ")
+    .replace(/danh sách NAPAS chuẩn/gi, "danh sách ngân hàng Việt Nam chuẩn")
+    .replace(/\bNAPAS\b/gi, "ngân hàng Việt Nam")
+    .replace(/\s*\((?:mã\s+)?BIN\s+\d+\)/gi, "")
+    .replace(/Mã BIN ngân hàng/gi, "Mã ngân hàng")
+    .replace(/\bBIN\b/g, "mã ngân hàng")
+    .replace(/4\s*lớp/gi, "nhiều bước")
+    .replace(/\s{2,}/g, " ")
+    .trim()
+}
+
+/**
  * Formats an AI screening disclaimer in plain Vietnamese for public/organizer UI,
  * falling back to `SCREENING_DISCLAIMER_VI` and replacing internal vendor jargon.
  */
 export function formatPlainDisclaimerVi(raw: string | undefined): string {
   const text = raw?.trim() || SCREENING_DISCLAIMER_VI
-  return text
-    .replace(/dữ liệu đối chiếu DOSafe/gi, "dữ liệu cảnh báo an toàn")
-    .replace(/\bDOSafe\b/gi, "hệ thống cảnh báo an toàn")
+  return formatPlainDisplayCopyVi(text)
 }
 
 /* -------------------------------------------------------------------------- */
@@ -265,6 +284,7 @@ const EXPLICIT_PHONE_PREFIX_RE = /^(?:sđt|sdt|đt|dt|tel|phone)\s*[:.-]?\s*/i
 const EXPLICIT_BANK_PREFIX_RE = /^(?:stk|số\s*tk|so\s*tk|số\s*tài\s*khoản|so\s*tai\s*khoan|tk)\s*[:.-]?\s*/i
 const VN_MOBILE_LOCAL_RE = /^0[35789]\d{8}$/
 const EXPLICIT_URI_SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i
+const BARE_HOST_WITH_PORT_RE = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+:\d{1,5}(?:[/?#]|$)/i
 
 const EXTRA_BANK_ALIASES: Readonly<Record<string, string>> = {
   vietcom: "970436",
@@ -467,7 +487,7 @@ export function buildSmartLinkPillMeta(linkTarget: LinkTargetInfo): SmartLinkPil
       platform: linkTarget.platform,
       labelVi: linkTarget.platformLabelVi,
       tone: "info",
-      hintVi: `${linkTarget.platformLabelVi} thường giới hạn đọc bài tự động — nếu nền tảng chặn đọc, bạn có thể dán thêm nội dung hoặc ảnh chụp ngay bên dưới.`,
+      hintVi: `${linkTarget.platformLabelVi} thường giới hạn đọc bài tự động — nếu nền tảng ẩn chữ, bạn có thể dán thêm nội dung bài đăng ngay bên dưới.`,
     }
   }
   return {
@@ -507,7 +527,7 @@ export function getLinkFallbackNotice(
         platformLabelVi,
         domainDisplay,
         titleVi: `${platformLabelVi} ẩn nội dung bài đăng với máy chủ tự động`,
-        summaryVi: `Hệ thống đã kiểm tra độ an toàn của đường dẫn${domainSuffix}, nhưng ${platformLabelVi} yêu cầu đăng nhập nên chưa đọc được chữ trong bài viết. Hãy dán nội dung bài đăng hoặc ảnh chụp màn hình để AI và quy tắc tự động phân tích đầy đủ 100%.`,
+        summaryVi: `Hệ thống đã kiểm tra độ an toàn của đường dẫn${domainSuffix}, nhưng ${platformLabelVi} yêu cầu đăng nhập nên chưa đọc được văn bản bài viết. Hãy dán nội dung bài đăng để AI và quy tắc tự động phân tích trọn vẹn 100% (hoặc tải ảnh biên nhận chuyển khoản nếu bạn muốn kiểm tra dấu hiệu chỉnh sửa ảnh).`,
       }
     case "blocked":
       return {
@@ -515,7 +535,7 @@ export function getLinkFallbackNotice(
         platformLabelVi,
         domainDisplay,
         titleVi: `${platformLabelVi} chặn máy chủ tự động đọc nội dung bài viết`,
-        summaryVi: `Hệ thống đã kiểm tra độ an toàn của đường dẫn${domainSuffix}, nhưng trang đích đang chặn truy cập tự động. Hãy dán nội dung bài đăng hoặc tải ảnh chụp màn hình để hoàn tất phân tích đầy đủ.`,
+        summaryVi: `Hệ thống đã kiểm tra độ an toàn của đường dẫn${domainSuffix}, nhưng trang đích đang chặn truy cập tự động. Hãy dán nội dung bài đăng để hoàn tất phân tích đầy đủ 100% (hoặc tải ảnh biên nhận/chứng từ nếu muốn kiểm tra dấu hiệu chỉnh sửa ảnh).`,
       }
     case "timeout":
       return {
@@ -523,7 +543,7 @@ export function getLinkFallbackNotice(
         platformLabelVi,
         domainDisplay,
         titleVi: `Trang nguồn (${platformLabelVi}) phản hồi quá chậm`,
-        summaryVi: `Hệ thống đã kiểm tra độ an toàn của đường dẫn${domainSuffix}, nhưng chưa kịp tải văn bản bài viết trong thời gian chờ. Bạn có thể dán trực tiếp nội dung hoặc ảnh chụp màn hình để phân tích trọn vẹn ngay.`,
+        summaryVi: `Hệ thống đã kiểm tra độ an toàn của đường dẫn${domainSuffix}, nhưng chưa kịp tải văn bản bài viết trong thời gian chờ. Bạn có thể dán trực tiếp nội dung bài đăng để phân tích trọn vẹn ngay (hoặc tải ảnh biên nhận để kiểm tra dấu hiệu chỉnh sửa ảnh).`,
       }
     case "error":
       return {
@@ -531,7 +551,7 @@ export function getLinkFallbackNotice(
         platformLabelVi,
         domainDisplay,
         titleVi: `Chưa thể tải tự động nội dung từ ${platformLabelVi}`,
-        summaryVi: `Hệ thống đã kiểm tra độ an toàn của đường dẫn${domainSuffix}, nhưng không đọc được nội dung bài viết từ đường dẫn này. Hãy dán nội dung bài đăng hoặc tải ảnh chụp màn hình để hoàn tất phân tích đầy đủ.`,
+        summaryVi: `Hệ thống đã kiểm tra độ an toàn của đường dẫn${domainSuffix}, nhưng không đọc được văn bản từ đường dẫn này. Hãy dán nội dung bài đăng để hoàn tất phân tích đầy đủ 100% (hoặc tải ảnh biên nhận để kiểm tra dấu hiệu chỉnh sửa ảnh).`,
       }
   }
 }
@@ -584,9 +604,10 @@ export function detectSmartCheckerInput(rawInput: string, selectedBankBin?: stri
   // 2. External URL (single token without whitespace, within MAX_LINK_URL_CHARS cap)
   if (!/\s/.test(trimmed) && trimmed.length <= MAX_LINK_URL_CHARS) {
     const hasHttpScheme = /^https?:\/\//i.test(trimmed)
+    const isBareHostWithPort = BARE_HOST_WITH_PORT_RE.test(trimmed)
     const isSchemeLessHostCandidate =
       !hasHttpScheme &&
-      !EXPLICIT_URI_SCHEME_RE.test(trimmed) &&
+      (isBareHostWithPort || !EXPLICIT_URI_SCHEME_RE.test(trimmed)) &&
       !trimmed.startsWith("/") &&
       trimmed.includes(".") &&
       !/^[\d\s.+()-]+$/.test(trimmed)

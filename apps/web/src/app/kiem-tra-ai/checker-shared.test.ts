@@ -6,6 +6,7 @@ import {
   buildSmartLinkPillMeta,
   detectSmartCheckerInput,
   formatPlainDisclaimerVi,
+  formatPlainDisplayCopyVi,
   getLinkFallbackNotice,
 } from "./checker-shared"
 
@@ -62,12 +63,28 @@ describe("Smart Input 2.0 platform classification & fallback helpers (Give v101E
     }
   })
 
-  it("does not misclassify dotted phones, non-http schemes, or embedded-credential URLs as external links", () => {
+  it("does not misclassify dotted phones, non-http schemes, or embedded-credential URLs as external links, and still recognizes scheme-less host:port URLs", () => {
     expect(detectSmartCheckerInput("0912.345.678").kind).toBe("phone")
     expect(detectSmartCheckerInput("1234.5678.9012").kind).toBe("bank_account")
     expect(detectSmartCheckerInput("javascript:alert(1)").kind).toBe("text")
     expect(detectSmartCheckerInput("mailto:demo@example.com").kind).toBe("text")
     expect(detectSmartCheckerInput("https://user:pass@facebook.com/post").kind).toBe("text")
+
+    const hostPort = detectSmartCheckerInput("evil.xyz:8443/ung-ho")
+    expect(hostPort.kind).toBe("url")
+    expect(hostPort.normalizedUrl).toBe("https://evil.xyz:8443/ung-ho")
+    expect(hostPort.linkTarget?.hasSuspiciousTld).toBe(true)
+  })
+
+  it("strips internal banking/vendor jargon from display copy (DOSafe, NAPAS, BIN, 4 lớp)", () => {
+    expect(formatPlainDisplayCopyVi("Ngân hàng Minh họa (BIN 970436)")).toBe("Ngân hàng Minh họa")
+    expect(formatPlainDisplayCopyVi("Ngân hàng NAPAS hợp lệ (VCB)")).toBe("Ngân hàng Việt Nam hợp lệ (VCB)")
+    expect(formatPlainDisplayCopyVi("Mã BIN ngân hàng không nằm trong danh sách NAPAS chuẩn của Give")).toBe(
+      "Mã ngân hàng không nằm trong danh sách ngân hàng Việt Nam chuẩn của Give"
+    )
+    expect(formatPlainDisplayCopyVi("Sàng lọc 4 lớp qua DOSafe")).toBe(
+      "Sàng lọc nhiều bước qua hệ thống cảnh báo an toàn"
+    )
   })
 
   it("maps LinkTargetInfo to semantic platform pills and calm Vietnamese hints", () => {
@@ -126,7 +143,8 @@ describe("Smart Input 2.0 platform classification & fallback helpers (Give v101E
       expect(notice).not.toBeNull()
       expect(notice?.fetchStatus).toBe(status)
       expect(notice?.summaryVi).toContain("facebook.com")
-      expect(notice?.summaryVi).toContain("ảnh chụp màn hình")
+      expect(notice?.summaryVi).toContain("dán")
+      expect(notice?.summaryVi).toContain("chỉnh sửa ảnh")
     }
 
     for (const status of ["fetched", "oembed", "skipped"] as const) {
