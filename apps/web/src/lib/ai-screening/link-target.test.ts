@@ -140,9 +140,11 @@ describe("lookalike domains and suspicious TLDs", () => {
       ["mattran-vn.org", "Mặt trận Tổ quốc Việt Nam (MTTQ)"],
       ["chuthapdo-tuthien.net", "Hội Chữ thập đỏ Việt Nam"],
       ["vietcombank-support.xyz", "Vietcombank"],
+      ["vietcombank247.com", "Vietcombank"],
       ["vietcombank.com.vn.verify.top", "Vietcombank"],
       ["mbbank-tuthien.click", "MBBank"],
       ["techcombank-verify.com", "Techcombank"],
+      ["techcombankonline.com", "Techcombank"],
       ["bidv-smartbanking.top", "BIDV"],
       ["momo-tuthien.xyz", "MoMo"],
     ] as const) {

@@ -1884,6 +1884,21 @@ function splitDigitRunIntoCandidateSpans(rawRun: string, baseIndex: number): Can
     segDigits += group.length
 
     if (sep !== undefined && nextGroup !== undefined) {
+      // Case 1a: short leading number (e.g. `7` from `24/7 0912345678`) followed
+      // by a space and a contiguous 10-11 digit VN phone number.
+      if (sep === " " && VN_PHONE_DIGITS_RE.test(nextGroup)) {
+        spans.push({
+          raw: rawRun.slice(segStart, groupEnd),
+          start: baseIndex + segStart,
+          end: baseIndex + groupEnd,
+        })
+        segStart = groupOffsets[i + 2].start
+        segDigits = 0
+        i += 2
+        continue
+      }
+
+      // Case 1b: full account (>= 6 digits) followed by a spaced/dotted VN phone number.
       if (segDigits >= 6) {
         const phoneEndIdx = matchPhoneGroupSequence(parts, i + 2)
         if (phoneEndIdx !== -1) {
@@ -1910,21 +1925,19 @@ function splitDigitRunIntoCandidateSpans(rawRun: string, baseIndex: number): Can
         }
       }
 
-      // Case 2: a full account (>= 9 digits) followed by a space and a
-      // thousand-grouped VND amount (e.g. `0123456789 50.000đ`).
+      // Case 2: a contiguous full account (>= 9 digits) followed by a space and
+      // any separate token (e.g. `0123456789 10/12/2026`, `0123456789 50 triệu`,
+      // `0123456789 100k`, `0123456789 50.000đ`) ends its span right here.
       if (group.length >= 9 && sep === " ") {
-        const remainder = rawRun.slice(groupOffsets[i + 2].start)
-        if (THOUSAND_GROUPED_AMOUNT_RE.test(remainder)) {
-          spans.push({
-            raw: rawRun.slice(segStart, groupEnd),
-            start: baseIndex + segStart,
-            end: baseIndex + groupEnd,
-          })
-          segStart = groupOffsets[i + 2].start
-          segDigits = 0
-          i += 2
-          continue
-        }
+        spans.push({
+          raw: rawRun.slice(segStart, groupEnd),
+          start: baseIndex + segStart,
+          end: baseIndex + groupEnd,
+        })
+        segStart = groupOffsets[i + 2].start
+        segDigits = 0
+        i += 2
+        continue
       }
 
       if (group.length >= 6 && nextGroup.length >= 6) {
@@ -2193,7 +2206,12 @@ function looksLikeDateOrYearRun(rawMatch: string): boolean {
   return /^\d{1,4}[.-]\d{1,2}[.-]\d{2,4}$/.test(rawMatch.trim())
 }
 
-function looksLikeVndOrQuantity(rawMatch: string, trailingText: string, hasImmediateAccountCue: boolean): boolean {
+function looksLikeVndOrQuantity(
+  rawMatch: string,
+  digits: string,
+  trailingText: string,
+  hasImmediateAccountCue: boolean
+): boolean {
   const trimmed = rawMatch.trim()
   if (STRICT_CURRENCY_SUFFIX_RE.test(trailingText)) return true
   if (THOUSAND_GROUPED_AMOUNT_RE.test(trimmed)) {
@@ -2201,8 +2219,8 @@ function looksLikeVndOrQuantity(rawMatch: string, trailingText: string, hasImmed
       return true
     }
   }
-  if (!/^\d{9,}$/.test(trimmed) && AMBIGUOUS_QUANTITY_SUFFIX_RE.test(trailingText)) return true
-  if (!/^\d{6,}$/.test(trimmed) && DATA_SIZE_SUFFIX_RE.test(trailingText)) return true
+  if (digits.length < 9 && AMBIGUOUS_QUANTITY_SUFFIX_RE.test(trailingText)) return true
+  if (digits.length < 9 && DATA_SIZE_SUFFIX_RE.test(trailingText)) return true
   return false
 }
 
@@ -2377,10 +2395,16 @@ export function extractEntitiesFromInspectedText(
 
     for (const span of candidateSpans) {
       if (examinedSpans >= MAX_EXAMINED_DIGIT_SPANS) break
-      examinedSpans += 1
 
       const rawRun = span.raw
       if (!rawRun || looksLikeDateOrYearRun(rawRun)) continue
+
+      const digits = rawRun.replace(/\D/g, "")
+      if (digits.length < 6 || digits.length > 19) continue
+
+      // Count only account-length candidates (6-19 digits) toward the span cap
+      // so short numbers (`1, 2, 3...`) cannot exhaust the budget before the real STK.
+      examinedSpans += 1
 
       const idx = span.start
       const prefixWindowStart = Math.max(0, idx - 64)
@@ -2407,10 +2431,7 @@ export function extractEntitiesFromInspectedText(
       )
 
       const afterText = foldedText.slice(span.end, Math.min(foldedText.length, span.end + 16))
-      if (looksLikeVndOrQuantity(rawRun, afterText, hasStrictAccountCue)) continue
-
-      const digits = rawRun.replace(/\D/g, "")
-      if (digits.length < 6 || digits.length > 19) continue
+      if (looksLikeVndOrQuantity(rawRun, digits, afterText, hasStrictAccountCue)) continue
 
       const windowStart = Math.max(0, idx - 64)
       const windowEnd = Math.min(foldedText.length, span.end + 64)

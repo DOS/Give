@@ -691,9 +691,28 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       ])
     }
 
-    // Account followed by grouped VND amount must split and preserve the account.
-    const acctPlusAmount = extractEntitiesFromInspectedText("STK Vietcombank 0123456789 50.000đ")
-    expect(acctPlusAmount.bankAccounts).toEqual([
+    // Account followed by grouped VND amount, date, short amount/unit, or 24/7 phone must stay clean.
+    for (const sample of [
+      "STK Vietcombank 0123456789 50.000đ",
+      "STK Vietcombank 0123456789 10/12/2026",
+      "STK Vietcombank 0123456789 50 triệu",
+      "STK Vietcombank 0123456789 100k",
+      "STK Vietcombank 0123456789, hỗ trợ 24/7 0912345678",
+    ]) {
+      const parsed = extractEntitiesFromInspectedText(sample)
+      expect(parsed.bankAccounts, sample).toEqual([
+        expect.objectContaining({ accountNumber: "0123456789", bankBin: "970436", bankCode: "VCB" }),
+      ])
+    }
+
+    // Grouped 9+ digit account followed by bare "MB" must not be dropped as megabytes.
+    expect(extractEntitiesFromInspectedText("STK 0123 456 789 MB").bankAccounts).toEqual([
+      expect.objectContaining({ accountNumber: "0123456789" }),
+    ])
+
+    // Short 1-digit floods (2,500 short numbers) must not exhaust the span cap before the real STK.
+    const shortFlood = `${"1, ".repeat(2500)} STK Vietcombank 0123456789`
+    expect(extractEntitiesFromInspectedText(shortFlood).bankAccounts).toEqual([
       expect.objectContaining({ accountNumber: "0123456789", bankBin: "970436", bankCode: "VCB" }),
     ])
 

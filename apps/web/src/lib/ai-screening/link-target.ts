@@ -201,12 +201,12 @@ const BRAND_LOOKALIKE_RULES: readonly BrandLookalikeRule[] = [
   {
     brand: "Vietcombank",
     officialRoots: ["vietcombank.com.vn"],
-    hostPattern: /(?:^|[.-])(?:vietcombank|vcb-?digibank|vcbdigibank|vietcom-?bank)(?:[.-]|$)/,
+    hostPattern: /(?:^|[.-])(?:vietcombank|vcb-?digibank|vcbdigibank|vietcom-?bank)[a-z0-9-]*(?:[.-]|$)/,
   },
   {
     brand: "VietinBank",
     officialRoots: ["vietinbank.vn"],
-    hostPattern: /(?:^|[.-])(?:vietinbank|vietin-?bank)(?:[.-]|$)/,
+    hostPattern: /(?:^|[.-])(?:vietinbank|vietin-?bank)[a-z0-9-]*(?:[.-]|$)/,
   },
   {
     brand: "BIDV",
@@ -216,52 +216,52 @@ const BRAND_LOOKALIKE_RULES: readonly BrandLookalikeRule[] = [
   {
     brand: "Agribank",
     officialRoots: ["agribank.com.vn"],
-    hostPattern: /(?:^|[.-])(?:agribank|agri-?bank)(?:[.-]|$)/,
+    hostPattern: /(?:^|[.-])(?:agribank|agri-?bank)[a-z0-9-]*(?:[.-]|$)/,
   },
   {
     brand: "Techcombank",
     officialRoots: ["techcombank.com", "techcombank.com.vn"],
-    hostPattern: /(?:^|[.-])(?:techcombank|techcom-?bank)(?:[.-]|$)/,
+    hostPattern: /(?:^|[.-])(?:techcombank|techcom-?bank)[a-z0-9-]*(?:[.-]|$)/,
   },
   {
     brand: "MBBank",
     officialRoots: ["mbbank.com.vn"],
-    hostPattern: /(?:^|[.-])(?:mbbank|mb-?bank)(?:[.-]|$)/,
+    hostPattern: /(?:^|[.-])(?:mbbank|mb-?bank)[a-z0-9-]*(?:[.-]|$)/,
   },
   {
     brand: "VPBank",
     officialRoots: ["vpbank.com.vn"],
-    hostPattern: /(?:^|[.-])(?:vpbank|vp-?bank)(?:[.-]|$)/,
+    hostPattern: /(?:^|[.-])(?:vpbank|vp-?bank)[a-z0-9-]*(?:[.-]|$)/,
   },
   {
     brand: "TPBank",
     officialRoots: ["tpb.vn", "tpbank.vn"],
-    hostPattern: /(?:^|[.-])(?:tpbank|tp-?bank)(?:[.-]|$)/,
+    hostPattern: /(?:^|[.-])(?:tpbank|tp-?bank)[a-z0-9-]*(?:[.-]|$)/,
   },
   {
     brand: "Sacombank",
     officialRoots: ["sacombank.com.vn"],
-    hostPattern: /(?:^|[.-])(?:sacombank|sacom-?bank)(?:[.-]|$)/,
+    hostPattern: /(?:^|[.-])(?:sacombank|sacom-?bank)[a-z0-9-]*(?:[.-]|$)/,
   },
   {
     brand: "HDBank",
     officialRoots: ["hdbank.com.vn"],
-    hostPattern: /(?:^|[.-])(?:hdbank|hd-?bank)(?:[.-]|$)/,
+    hostPattern: /(?:^|[.-])(?:hdbank|hd-?bank)[a-z0-9-]*(?:[.-]|$)/,
   },
   {
     brand: "Eximbank",
     officialRoots: ["eximbank.com.vn"],
-    hostPattern: /(?:^|[.-])(?:eximbank|exim-?bank)(?:[.-]|$)/,
+    hostPattern: /(?:^|[.-])(?:eximbank|exim-?bank)[a-z0-9-]*(?:[.-]|$)/,
   },
   {
     brand: "SeABank",
     officialRoots: ["seabank.com.vn"],
-    hostPattern: /(?:^|[.-])(?:seabank|sea-?bank)(?:[.-]|$)/,
+    hostPattern: /(?:^|[.-])(?:seabank|sea-?bank)[a-z0-9-]*(?:[.-]|$)/,
   },
   {
     brand: "LPBank",
     officialRoots: ["lpbank.com.vn", "lienvietpostbank.com.vn"],
-    hostPattern: /(?:^|[.-])(?:lpbank|lienvietpostbank)(?:[.-]|$)/,
+    hostPattern: /(?:^|[.-])(?:lpbank|lienvietpostbank)[a-z0-9-]*(?:[.-]|$)/,
   },
   {
     brand: "NAPAS",
