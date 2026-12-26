@@ -544,11 +544,12 @@ describe("ai-screening/report-breakdown", () => {
     // VND amounts (>= 10M), VND ranges, ISO/VN dates, and year ranges survive intact
     expect(
       scrubPiiForDisplay(
-        "Chiến dịch đặt mục tiêu 50.000.000 VND (dự kiến 10.000.000-50.000.000 VND, 50.000.000 - 100.000.000 VND, 84.500.000.000 VND, 1.050.000.000 - 2.000.000.000 VND hoặc 99.999.999.999.999.999 VND / 500000000 đồng.) từ 2026-12-26 đến 01-03-2027 giai đoạn 2025-2026."
+        "Cần 50.000.000 đồng để phẫu thuật (dự kiến 10.000.000 - 50.000.000 đồng cho bé, 10.000.000-50.000.000 VND, 84.500.000.000 VND, 1.050.000.000 - 2.000.000.000 VND hoặc 99.999.999.999.999.999 VND / 500000000 đồng.) từ 2026-12-26 đến 01-03-2027 giai đoạn 2025-2026."
       )
     ).toBe(
-      "Chiến dịch đặt mục tiêu 50.000.000 VND (dự kiến 10.000.000-50.000.000 VND, 50.000.000 - 100.000.000 VND, 84.500.000.000 VND, 1.050.000.000 - 2.000.000.000 VND hoặc 99.999.999.999.999.999 VND / 500000000 đồng.) từ 2026-12-26 đến 01-03-2027 giai đoạn 2025-2026."
+      "Cần 50.000.000 đồng để phẫu thuật (dự kiến 10.000.000 - 50.000.000 đồng cho bé, 10.000.000-50.000.000 VND, 84.500.000.000 VND, 1.050.000.000 - 2.000.000.000 VND hoặc 99.999.999.999.999.999 VND / 500000000 đồng.) từ 2026-12-26 đến 01-03-2027 giai đoạn 2025-2026."
     )
+    expect(scrubPiiForDisplay("123456789012 đồng hành cùng trẻ em")).toBe("****9012 đồng hành cùng trẻ em")
     // URL paths containing raw phone numbers, CCCD, or email are scrubbed before truncation
     expect(maskUrlForDisplay("https://zalo.me/0903814275")).toBe("zalo.me/****4275")
     expect(maskUrlForDisplay("https://t.me/+84912345678")).toBe("t.me/****5678")
@@ -1258,6 +1259,20 @@ describe("ai-screening/report-breakdown", () => {
       })
     )
     expect(aiPassReport.accuracyOverview.verifiedPointsVi).toEqual([])
+
+    // Exact context alphanumeric accountNumber (`DEMO-93-GIVE-2026`) is also masked in text
+    const contextAlphanumAccount = buildDonorRiskBreakdown(
+      makeBaseReport({
+        ai: {
+          status: "ok",
+          decree93Gaps: [],
+          recommendedChecksVi: ["Kiểm tra STK DEMO-93-GIVE-2026 trước khi chuyển."],
+        },
+      }),
+      { accountNumber: "DEMO-93-GIVE-2026" }
+    )
+    expect(JSON.stringify(contextAlphanumAccount)).not.toContain("DEMO-93-GIVE-2026")
+    expect(contextAlphanumAccount.suggestions.some((s) => s.includes("****2026"))).toBe(true)
 
     // Personal name in organization DOSafe verdict is masked in scamRedFlags too
     const personalOrgVerdict = buildDonorRiskBreakdown(

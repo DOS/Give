@@ -59,6 +59,16 @@ describe("consistency-layer", () => {
       expect(eponymousFund.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")).toBe(
         true
       )
+
+      // Partial match with positive Vietnamese personal-name evidence ("THI" middle name, unlisted surname "KIM") MUST flag
+      const partialPersonalMiddle = evaluateConsistencySignals({
+        surface: "public",
+        organizerName: "Quỹ Minh Tâm",
+        accountName: "KIM THI MINH TAM",
+      })
+      expect(
+        partialPersonalMiddle.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")
+      ).toBe(true)
       const result = evaluateConsistencySignals({
         surface: "public",
         organizerKind: "organization",
@@ -642,6 +652,7 @@ describe("consistency-layer", () => {
         "Chien dich nay khong duoc Give.vn bao tro.",
         "Chiến dịch không được xác minh bởi Give.vn.",
         "Chiến dịch chưa được nền tảng Give.vn bảo trợ.",
+        "Khong duoc Give.vn bảo trợ.",
       ]
       for (const disclaimer of negatedDisclaimers) {
         const res = evaluateConsistencySignals({ surface: "public", campaignStory: disclaimer })
@@ -750,6 +761,7 @@ describe("consistency-layer", () => {
         "Đừng chuyển thẳng vào STK cá nhân của bất kỳ ai.",
         "Không chuyển trực tiếp cho cá nhân ngoài danh sách công bố.",
         "Dung chuyen thang vao STK ca nhan.",
+        "Khong nhận tiền qua tài khoản cá nhân.",
         "Chuyển trực tiếp vào tài khoản của Quỹ Minh Tâm để kịp cứu trợ.",
       ]
       for (const story of safeUrgencyTexts) {
@@ -774,6 +786,17 @@ describe("consistency-layer", () => {
       expect(
         orgWithoutAccountName.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")
       ).toBe(false)
+
+      // Non-urgent accented "chuyện gặp" MUST NOT collide with "chuyển gấp"
+      const chuyenGapBenign = evaluateConsistencySignals({
+        surface: "public",
+        accountName: "NGUYEN VAN AN",
+        accountNumber: "0011012345678",
+        campaignStory: "Kể lại câu chuyện gặp bé An ở vùng cao, mọi người có thể chuyển khoản ủng hộ.",
+      })
+      expect(chuyenGapBenign.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")).toBe(
+        false
+      )
     })
 
     it("does NOT clear urgency combo on bare campaignSlug alone, and clears ONLY on server-resolved publicStatementUrl or statementFreshness", () => {

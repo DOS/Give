@@ -304,6 +304,7 @@ const BANK_ACCOUNT_ORG_PHRASES: readonly (readonly string[])[] = [
   ["uy", "ban"],
   ["mat", "tran"],
   ["chu", "thap", "do"],
+  ["hoi", "ctd"],
   ["ban", "van", "dong"],
   ["ban", "cuu", "tro"],
   ["doanh", "nghiep"],
@@ -858,7 +859,7 @@ function evaluateOrgVsAccountConsistency(input: ConsistencyEvaluationInput): {
   const firstAccountToken = tokenizeAligned(accountName, MAX_NAME_CHARS).asciiTokens[0] ?? ""
   if (
     comparison?.matchLevel === "partial_match" &&
-    (accountHasOrgMarker || !COMMON_VN_SURNAMES.has(firstAccountToken))
+    (accountHasOrgMarker || (!positivePersonalAccount && !COMMON_VN_SURNAMES.has(firstAccountToken)))
   ) {
     return {
       delta: 12,
@@ -1436,6 +1437,32 @@ function hasImpersonationNegationBefore(tokens: AlignedTokens, matchIdx: number)
           return true
         }
       }
+      // Support mixed-accent clauses (e.g. "Khong duoc Give.vn bảo trợ") when the negation token itself is plain ASCII
+      if (tokens.unicodeTokens[pos] === tokens.asciiTokens[pos]) {
+        if (
+          matchesPhraseAt(tokens.asciiTokens, pos, ["khong", "chi"]) ||
+          matchesPhraseAt(tokens.asciiTokens, pos, ["khong", "nhung"]) ||
+          matchesPhraseAt(tokens.asciiTokens, pos, ["khong", "can", "lo"]) ||
+          matchesPhraseAt(tokens.asciiTokens, pos, ["khong", "lo"]) ||
+          matchesPhraseAt(tokens.asciiTokens, pos, ["chua", "benh"])
+        ) {
+          continue
+        }
+        if (
+          matchesPhraseAt(tokens.asciiTokens, pos, ["dang", "cho"]) &&
+          isPendingDirectlyGoverningClaim(tokens, pos + 2, matchIdx)
+        ) {
+          return true
+        }
+        for (const neg of IMPERSONATION_NEGATION_UNACCENTED) {
+          if (
+            matchesPhraseAt(tokens.asciiTokens, pos, neg) &&
+            isNegationDirectlyGoverningImpersonation(tokens, pos, pos + neg.length, matchIdx)
+          ) {
+            return true
+          }
+        }
+      }
     }
     return false
   }
@@ -1700,6 +1727,18 @@ function hasPersonalTransferNegationBefore(tokens: AlignedTokens, matchIdx: numb
           return true
         }
       }
+      // Support mixed-accent clauses (e.g. "Khong nhận tiền qua tài khoản cá nhân") when the refusal head is plain ASCII
+      if (tokens.unicodeTokens[pos] === tokens.asciiTokens[pos]) {
+        if (matchesPhraseAt(tokens.asciiTokens, pos, ["khong", "qua", "khoi"])) continue
+        for (const refusal of TRANSFER_REFUSAL_UNACCENTED) {
+          if (
+            matchesPhraseAt(tokens.asciiTokens, pos, refusal) &&
+            isRefusalDirectlyGoverningTransfer(tokens, pos, pos + refusal.length, matchIdx)
+          ) {
+            return true
+          }
+        }
+      }
     }
     return false
   }
@@ -1731,6 +1770,37 @@ function hasUnnegatedPersonalTransferInText(rawCombinedText: string): boolean {
   return false
 }
 
+const URGENCY_PRESSURE_TOKEN_PHRASES: readonly (readonly string[])[] = URGENCY_PRESSURE_PHRASES.map(
+  (phrase) => tokenizeAligned(phrase, 80).asciiTokens
+)
+
+/**
+ * Matches urgency pressure phrases on aligned tokens per clause so accented
+ * non-urgent words like `"chuyện gặp"` (story met) never collide with
+ * `"chuyển gấp"` (transfer urgently).
+ */
+function hasUrgencyPressureInText(rawCombinedText: string): boolean {
+  for (const clause of splitClauses(rawCombinedText)) {
+    const tokens = tokenizeAligned(clause, MAX_TEXT_CHARS)
+    for (let i = 0; i < tokens.asciiTokens.length; i += 1) {
+      for (const phrase of URGENCY_PRESSURE_TOKEN_PHRASES) {
+        if (!matchesPhraseAt(tokens.asciiTokens, i, phrase)) continue
+        // Guard "chuyen gap": when either token carries diacritics, require exact "chuyển" + "gấp"
+        if (phrase.length === 2 && phrase[0] === "chuyen" && phrase[1] === "gap") {
+          const uni0 = tokens.unicodeTokens[i]!
+          const uni1 = tokens.unicodeTokens[i + 1]!
+          const hasAccent = uni0 !== "chuyen" || uni1 !== "gap"
+          if (hasAccent && (uni0 !== "chuyển" || uni1 !== "gấp")) {
+            continue
+          }
+        }
+        return true
+      }
+    }
+  }
+  return false
+}
+
 function evaluateUrgencyPersonalTransferCombo(
   input: ConsistencyEvaluationInput,
   rawCombinedText: string,
@@ -1738,7 +1808,7 @@ function evaluateUrgencyPersonalTransferCombo(
 ): { signal: RiskSignal | null; delta: number } {
   if (!textAsciiSpaces) return { signal: null, delta: 0 }
 
-  const hasUrgency = URGENCY_PRESSURE_PHRASES.some((phrase) => textAsciiSpaces.includes(phrase))
+  const hasUrgency = hasUrgencyPressureInText(rawCombinedText)
   if (!hasUrgency) return { signal: null, delta: 0 }
 
   const hasTextPersonalTransfer = hasUnnegatedPersonalTransferInText(rawCombinedText)

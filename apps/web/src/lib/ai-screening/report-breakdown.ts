@@ -277,10 +277,15 @@ const PLAUSIBLE_VND_AMOUNT_RE = /^(?:[1-9]\d{7,17}|[1-9]\d{0,2}(?:\.\d{3}){2,5}|
 const ACCOUNT_LABEL_BEFORE_RE =
   /(?:^|[^\p{L}\p{N}])(?:stk|tk|số\s*tài\s*khoản|so\s*tai\s*khoan|tài\s*khoản|tai\s*khoan|account|acct|vietcombank|vietinbank|techcombank|mbbank|agribank|sacombank|vpbank|tpbank|hdbank|seabank|eximbank|lpbank|vcb|icb|bidv|vba|tcb|mb|acb|vpb|tpb|stb|hdb|vib|shb|eib|msb|ocb)(?:[^0-9]{0,24})$/iu
 const PHONE_LABEL_BEFORE_RE = /(?:^|[^\p{L}\p{N}])(?:sdt|sđt|đt|tel|phone|hotline|zalo)\s*[:#-]?\s*$/iu
+const CURRENCY_UNIT_AFTER_RE = /^\s*(?:vn[dđ](?![\p{L}\p{N}])|₫|đ(?![\p{L}\p{N}])|đồng(?![\p{L}\p{N}]))/iu
+const DONG_NON_CURRENCY_COMPOUND_RE =
+  /^\s*đồng\s+(?:thời|hành|bào|ý|đội|cảm|tình|á|tâm|nhất|cấp|nghiệp|phục|tiền|hương|môn|loạt|thuận|loại|dạng|tính|bộ|đều|quê)(?![\p{L}\p{N}])/iu
 const VND_RANGE_TAIL_AFTER_RE =
-  /^(?:[.,]\d{3})*(?:\s*[-–—]\s*[1-9]\d{0,2}(?:[.,]\d{3})+)?\s*(?:vn[dđ](?![\p{L}\p{N}])|₫|đ(?![\p{L}\p{N}])|đồng(?=\s*(?:$|[,.;:!?)\]/]|$)))/iu
+  /^(?:[.,]\d{3})*(?:\s*[-–—]\s*[1-9]\d{0,2}(?:[.,]\d{3})+)?\s*(?:vn[dđ](?![\p{L}\p{N}])|₫|đ(?![\p{L}\p{N}])|đồng(?![\p{L}\p{N}]))/iu
 
-const CURRENCY_UNIT_AFTER_RE = /^\s*(?:vn[dđ](?![\p{L}\p{N}])|₫|đ(?![\p{L}\p{N}])|đồng(?=\s*(?:$|[,.;:!?)\]/]|$)))/iu
+function isCurrencyUnitAfter(after: string): boolean {
+  return CURRENCY_UNIT_AFTER_RE.test(after) && !DONG_NON_CURRENCY_COMPOUND_RE.test(after)
+}
 
 function normalizeDedupKey(text: string): string {
   return text
@@ -385,7 +390,8 @@ function scrubInlinePiiPatterns(input: string): string {
         (/\d[.,]$/.test(before) || /(?:[.,]\d{3}){2,}/.test(match)) &&
         !PHONE_LABEL_BEFORE_RE.test(before) &&
         !ACCOUNT_LABEL_BEFORE_RE.test(before) &&
-        VND_RANGE_TAIL_AFTER_RE.test(after)
+        VND_RANGE_TAIL_AFTER_RE.test(after) &&
+        !DONG_NON_CURRENCY_COMPOUND_RE.test(after)
       if (isPartOfGroupedVnd) {
         return match
       }
@@ -409,7 +415,7 @@ function scrubInlinePiiPatterns(input: string): string {
         const rangeParts = trimmedMatch.split(/\s*[-–—]\s*/)
         return rangeParts.length >= 2 && rangeParts.every((part) => PLAUSIBLE_VND_AMOUNT_RE.test(part.trim()))
       })()
-    if (!ACCOUNT_LABEL_BEFORE_RE.test(before) && isPlausibleVndOrRange && CURRENCY_UNIT_AFTER_RE.test(after)) {
+    if (!ACCOUNT_LABEL_BEFORE_RE.test(before) && isPlausibleVndOrRange && isCurrencyUnitAfter(after)) {
       return match
     }
     const digitsOnly = trimmedMatch.replace(/\D/g, "")
@@ -1491,11 +1497,15 @@ function buildContentItemRow(
         s.severity === "pass" && (s.id === "content-decree93-cues-present" || s.id === "content-goal-milestone-aligned")
     )
 
-  // Suppress pillar score ONLY when risky link signals exist WITHOUT non-link flag signals,
-  // so a flagged URL neither leaks into clean text nor downgrades a critical text-trap score.
+  // When risky link signals exist without non-link flags, estimate the non-link content score
+  // from non-link warn signals so stacked content warnings (e.g. 3 warns -> high) aren't downgraded
+  // to medium while clean text with only a flagged link stays unverified.
   const hasNonLinkFlag = contentSignals.some((s) => s.severity === "flag")
+  const nonLinkWarnCount = contentSignals.filter((s) => s.severity === "warn").length
   const effectiveContentScore =
-    hasRiskyLinkSignalsInContentPillar && !hasNonLinkFlag ? 0 : report.pillars.campaign_content.score
+    hasRiskyLinkSignalsInContentPillar && !hasNonLinkFlag
+      ? Math.min(report.pillars.campaign_content.score, nonLinkWarnCount * 18)
+      : report.pillars.campaign_content.score
 
   const riskLevel = derivePillarItemRiskLevel(provided, effectiveContentScore, contentSignals, [], hasTrustedPositive)
 
@@ -1652,14 +1662,15 @@ export function buildDonorRiskBreakdown(
   const isVerifiedOrg = rawAllSignals.some((s) => s.id === "organizer-verified" && s.severity === "pass")
   const personalNameMasks = buildSensitivePersonalNameMasks(report, context, isVerifiedOrg)
 
-  // Always mask exact raw account/phone digit runs from `context` regardless of any trailing currency suffix.
+  // Always mask exact raw account (digits or alphanumeric like `DEMO-93-GIVE-2026`) and phone runs from `context`
+  // regardless of any trailing currency suffix.
   const exactSecretMasks: Array<{ regex: RegExp; masked: string }> = []
-  const rawAcctDigits = context?.accountNumber?.replace(/\D/g, "") ?? ""
-  if (rawAcctDigits.length >= 6) {
-    const flexibleDigits = rawAcctDigits.split("").join("[\\s.–—-]{0,3}")
+  const rawAcctAlphaNum = context?.accountNumber?.replace(/[^A-Z0-9]/gi, "").toUpperCase() ?? ""
+  if (rawAcctAlphaNum.length >= 6) {
+    const flexibleAcct = rawAcctAlphaNum.split("").join("[\\s.–—-]{0,3}")
     exactSecretMasks.push({
-      regex: new RegExp(`(?<![0-9*])${flexibleDigits}(?![0-9])`, "g"),
-      masked: maskBankAccountForDisplay(rawAcctDigits),
+      regex: new RegExp(`(?<![A-Z0-9*])${flexibleAcct}(?![A-Z0-9])`, "gi"),
+      masked: maskBankAccountForDisplay(rawAcctAlphaNum),
     })
   }
   const rawPhoneDigits = context?.phone?.replace(/\D/g, "") ?? ""
