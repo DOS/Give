@@ -626,6 +626,62 @@ describe("proxy session refresh", () => {
       expect(response.cookies.get("__Host-give_at")?.value, `${method} ${passThroughUrl}`).toBe("at-2")
     }
   })
+
+  it("returns Edge HTTP 308 permanent redirect to /kiem-tra-ai with query preservation and zero Set-Cookie for /kiem-tra and /kiem-tra-chien-dich GET/HEAD aliases (DOS/Give#1367)", async () => {
+    const aliasCases: ReadonlyArray<readonly [string, string]> = [
+      ["https://give.vn/kiem-tra", "https://give.vn/kiem-tra-ai"],
+      ["https://give.vn/kiem-tra/", "https://give.vn/kiem-tra-ai"],
+      ["https://give.vn/kiem-tra-chien-dich", "https://give.vn/kiem-tra-ai"],
+      ["https://give.vn/kiem-tra-chien-dich/", "https://give.vn/kiem-tra-ai"],
+      [
+        "https://give.vn/kiem-tra?q=https%3A%2F%2Fexample.com%2Fpost&utm_source=fb",
+        "https://give.vn/kiem-tra-ai?q=https%3A%2F%2Fexample.com%2Fpost&utm_source=fb",
+      ],
+      ["https://give.vn/kiem-tra-chien-dich/?q=0900000000", "https://give.vn/kiem-tra-ai?q=0900000000"],
+    ]
+
+    for (const method of ["GET", "HEAD"] as const) {
+      for (const [inputUrl, expectedLocation] of aliasCases) {
+        const response = await proxy(
+          new NextRequest(inputUrl, {
+            method,
+            headers: { cookie: "__Host-give_rt=rt-1", [EMBED_HEADER]: "1" },
+          })
+        )
+        expect(response.status, `${method} ${inputUrl}`).toBe(308)
+        expect(response.headers.get("location"), `${method} ${inputUrl}`).toBe(expectedLocation)
+        expect(response.headers.get("set-cookie"), `${method} ${inputUrl}`).toBeNull()
+        expectCookiesKept(response)
+        expect(fetchMock, `${method} ${inputUrl}`).not.toHaveBeenCalled()
+      }
+    }
+
+    // Non-GET/HEAD methods, canonical /kiem-tra-ai, sibling /kiem-tra-sao-ke,
+    // subpaths, and mixed-case variants pass through without redirect.
+    for (const [method, passThroughUrl] of [
+      ["POST", "https://give.vn/kiem-tra"],
+      ["POST", "https://give.vn/kiem-tra-chien-dich"],
+      ["PUT", "https://give.vn/kiem-tra"],
+      ["GET", "https://give.vn/kiem-tra-ai"],
+      ["GET", "https://give.vn/kiem-tra-sao-ke"],
+      ["GET", "https://give.vn/kiem-tra/extra"],
+      ["GET", "https://give.vn/kiem-tra-chien-dich/extra"],
+      ["GET", "https://give.vn/Kiem-Tra"],
+    ] as const) {
+      fetchMock.mockResolvedValueOnce(
+        Response.json({ access_token: "at-2", refresh_token: "rt-2", expires_in: 3600, token_type: "bearer" })
+      )
+      const response = await proxy(
+        new NextRequest(passThroughUrl, {
+          method,
+          headers: { cookie: "__Host-give_rt=rt-1" },
+        })
+      )
+      expect(response.status, `${method} ${passThroughUrl}`).toBe(200)
+      expect(response.headers.get("location"), `${method} ${passThroughUrl}`).toBeNull()
+      expect(response.cookies.get("__Host-give_at")?.value, `${method} ${passThroughUrl}`).toBe("at-2")
+    }
+  })
 })
 
 describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
@@ -884,6 +940,10 @@ describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
       "https://give.example/trai-nghiem?du-an=bua-com-vung-cao",
       "https://give.example/trai-nghiem/?du-an=nuoc-sach-vung-cao-ban-may-demo",
       "https://give.example/kiem-tra-sao-ke",
+      "https://give.example/kiem-tra",
+      "https://give.example/kiem-tra/",
+      "https://give.example/kiem-tra-chien-dich",
+      "https://give.example/kiem-tra-chien-dich/",
       "https://give.example/nghi-dinh-93",
       "https://give.example/gioi-thieu",
       "https://give.example/kiem-tra-ai",

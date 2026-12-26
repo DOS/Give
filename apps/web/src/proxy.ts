@@ -80,6 +80,21 @@ export async function proxy(request: NextRequest) {
       target.search = request.nextUrl.search
       return NextResponse.redirect(target, 308)
     }
+
+    // Friendly Vietnamese campaign-checker aliases (`/kiem-tra`,
+    // `/kiem-tra-chien-dich`) redirect permanently to `/kiem-tra-ai` with
+    // query preservation and zero Set-Cookie before OIDC refresh
+    // (DOS/Give#1367).
+    if (
+      pathname === "/kiem-tra" ||
+      pathname === "/kiem-tra/" ||
+      pathname === "/kiem-tra-chien-dich" ||
+      pathname === "/kiem-tra-chien-dich/"
+    ) {
+      const target = new URL("/kiem-tra-ai", request.url)
+      target.search = request.nextUrl.search
+      return NextResponse.redirect(target, 308)
+    }
   }
 
   // Public Open Graph cards, open transparency data exports, organizer public

@@ -1,0 +1,2064 @@
+import "server-only"
+
+import { lookup as nodeDnsLookup } from "node:dns/promises"
+import { isIP } from "node:net"
+
+import {
+  classifyLinkTarget,
+  detectLookalikeDomainBrand,
+  detectSuspiciousTld,
+  formatLinkPlatformLabelVi,
+  MAX_LINK_URL_CHARS,
+  normalizeDisplayHostname,
+  type LinkPlatform,
+  type LinkTargetInfo,
+} from "@/lib/ai-screening/link-target"
+import {
+  maskBankAccountForDisplay,
+  maskPhoneForDisplay,
+  VN_BANK_BIN_TO_DOSAFE_CODE,
+  type RiskSignal,
+} from "@/lib/ai-screening/types"
+import { BANKS } from "@/lib/banks"
+
+import { extractExternalUrls } from "./content-layer"
+import { extractVnPhonesFromText } from "./phone-layer"
+
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
+export const LINK_INSPECTOR_TIMEOUT_MS = 4500
+export const LINK_INSPECTOR_MAX_BYTES = 256 * 1024
+export const LINK_INSPECTOR_MAX_REDIRECTS = 3
+export const LINK_INSPECTOR_MAX_EXTRACTED_CHARS = 4000
+
+const MAX_FQDN_CHARS = 253
+const MAX_LABEL_CHARS = 63
+const DNS_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
+const PUBLIC_TLD_RE = /^(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/
+const MAX_JSON_LD_BLOCKS = 5
+const MAX_JSON_LD_BLOCK_BYTES = 64 * 1024
+const MAX_EXTRACTED_PHONES = 10
+const MAX_EXTRACTED_BANK_ACCOUNTS = 10
+const MAX_EXTRACTED_EXTERNAL_URLS = 5
+
+const RESERVED_INTERNAL_TLDS = new Set([
+  "localhost",
+  "local",
+  "internal",
+  "arpa",
+  "localdomain",
+  "invalid",
+  "lan",
+  "home",
+  "corp",
+  "intranet",
+  "private",
+])
+
+const ALLOWED_CONTENT_TYPES = new Set(["text/html", "application/xhtml+xml", "application/json", "text/plain"])
+
+const REDIRECT_STATUS_CODES = new Set([301, 302, 303, 307, 308])
+
+const DEFAULT_USER_AGENT = "GiveTrustInspector/1.0 (+https://give.vn/kiem-tra-ai)"
+
+// ---------------------------------------------------------------------------
+// Public Types
+// ---------------------------------------------------------------------------
+
+export type LinkFetchStatus =
+  | "ok"
+  | "login_wall"
+  | "ssrf_blocked"
+  | "invalid_url"
+  | "timeout"
+  | "body_too_large"
+  | "unsupported_content_type"
+  | "too_many_redirects"
+  | "http_error"
+  | "fetch_error"
+
+export type LinkExtractionMethod = "oembed" | "html" | "json" | "text" | "none"
+
+export interface ExtractedPhoneCandidate {
+  local: string
+  e164: string
+  masked: string
+}
+
+export interface ExtractedBankHint {
+  bankBin: string
+  bankCode: string
+  bankShortName: string
+}
+
+export interface ExtractedBankAccountCandidate {
+  accountNumber: string
+  accountNumberMasked: string
+  bankBin: string | null
+  bankCode: string | null
+  bankShortName: string | null
+}
+
+export interface LinkInspectorEntities {
+  phones: ExtractedPhoneCandidate[]
+  bankAccounts: ExtractedBankAccountCandidate[]
+  bankHints: ExtractedBankHint[]
+  externalUrls: string[]
+}
+
+export interface LinkInspectionResult {
+  inputUrl: string
+  finalUrl: string | null
+  platform: LinkPlatform
+  platformLabelVi: string
+  target: LinkTargetInfo | null
+  finalTarget: LinkTargetInfo | null
+  fetchStatus: LinkFetchStatus
+  fetchNoteVi: string
+  extractionMethod: LinkExtractionMethod
+  httpStatus: number | null
+  contentType: string | null
+  redirectChain: string[]
+  title: string | null
+  description: string | null
+  siteName: string | null
+  authorName: string | null
+  authorUrl: string | null
+  extractedText: string
+  entities: LinkInspectorEntities
+  signals: RiskSignal[]
+}
+
+export interface DnsLookupEntry {
+  address: string
+  family?: number
+}
+
+export type DnsLookupFn = (hostname: string, options: { all: true }) => Promise<readonly DnsLookupEntry[]>
+
+export interface LinkInspectorDeps {
+  fetchImpl?: typeof fetch
+  dnsLookup?: DnsLookupFn
+  timeoutMs?: number
+  maxBytes?: number
+  maxRedirects?: number
+}
+
+export type SsrfValidationResult =
+  { ok: true; url: URL; hostname: string } | { ok: false; kind: "invalid_url" | "ssrf_blocked"; reason: string }
+
+// ---------------------------------------------------------------------------
+// SSRF Hardening: IP Classification & URL + DNS Validation
+// ---------------------------------------------------------------------------
+
+function hasControlChars(raw: string): boolean {
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) return true
+  }
+  return false
+}
+
+function hasRawAuthorityAtSign(rawUrl: string): boolean {
+  const schemeEnd = rawUrl.indexOf("://")
+  if (schemeEnd === -1) return false
+  const rest = rawUrl.slice(schemeEnd + 3)
+  let authorityEnd = rest.length
+  for (const sep of ["/", "?", "#", "\\"]) {
+    const idx = rest.indexOf(sep)
+    if (idx !== -1 && idx < authorityEnd) authorityEnd = idx
+  }
+  return rest.slice(0, authorityEnd).includes("@")
+}
+
+function parseIpv4Octets(ip: string): [number, number, number, number] | null {
+  const parts = ip.split(".")
+  if (parts.length !== 4) return null
+  const nums: number[] = []
+  for (const part of parts) {
+    if (!/^(?:0|[1-9]\d{0,2})$/.test(part)) return null
+    const val = Number(part)
+    if (val < 0 || val > 255) return null
+    nums.push(val)
+  }
+  return [nums[0], nums[1], nums[2], nums[3]]
+}
+
+/**
+ * Returns `true` ONLY for globally routable unicast IPv4 addresses.
+ * Rejects 0.0.0.0/8, 10/8, 100.64/10 (CGNAT), 127/8 (loopback), 169.254/16
+ * (link-local / cloud IMDS), 172.16/12, 192.0.0/24, 192.0.2/24, 192.88.99/24,
+ * 192.168/16, 198.18/15, 198.51.100/24, 203.0.113/24, 224/4 (multicast), and
+ * 240/4 (reserved + broadcast).
+ */
+export function isPublicIpv4(ip: string): boolean {
+  const octets = parseIpv4Octets(ip)
+  if (!octets) return false
+  const [a, b, c] = octets
+
+  if (a === 0) return false // 0.0.0.0/8
+  if (a === 10) return false // 10.0.0.0/8
+  if (a === 100 && b >= 64 && b <= 127) return false // 100.64.0.0/10 (CGNAT)
+  if (a === 127) return false // 127.0.0.0/8 (loopback)
+  if (a === 169 && b === 254) return false // 169.254.0.0/16 (link-local / IMDS)
+  if (a === 172 && b >= 16 && b <= 31) return false // 172.16.0.0/12
+  if (a === 192 && b === 0 && c === 0) return false // 192.0.0.0/24 (IETF protocol)
+  if (a === 192 && b === 0 && c === 2) return false // 192.0.2.0/24 (TEST-NET-1)
+  if (a === 192 && b === 88 && c === 99) return false // 192.88.99.0/24 (6to4 relay)
+  if (a === 192 && b === 168) return false // 192.168.0.0/16
+  if (a === 198 && (b === 18 || b === 19)) return false // 198.18.0.0/15 (benchmarking)
+  if (a === 198 && b === 51 && c === 100) return false // 198.51.100.0/24 (TEST-NET-2)
+  if (a === 203 && b === 0 && c === 113) return false // 203.0.113.0/24 (TEST-NET-3)
+  if (a >= 224) return false // 224.0.0.0/4 multicast + 240.0.0.0/4 reserved/broadcast
+
+  return true
+}
+
+function expandIpv6ToHextets(rawIp: string): number[] | null {
+  // Reject zone identifiers (e.g. fe80::1%en0) or brackets.
+  if (rawIp.includes("%") || rawIp.includes("[") || rawIp.includes("]")) return null
+  const ip = rawIp.toLowerCase()
+  const doubleColonParts = ip.split("::")
+  if (doubleColonParts.length > 2) return null
+
+  const parseSegmentList = (segment: string, allowEmbeddedIpv4: boolean): number[] | null => {
+    if (!segment) return []
+    const tokens = segment.split(":")
+    const result: number[] = []
+    for (let i = 0; i < tokens.length; i += 1) {
+      const token = tokens[i]
+      if (allowEmbeddedIpv4 && i === tokens.length - 1 && token.includes(".")) {
+        const ipv4 = parseIpv4Octets(token)
+        if (!ipv4) return null
+        result.push((ipv4[0] << 8) | ipv4[1], (ipv4[2] << 8) | ipv4[3])
+      } else {
+        if (!/^[0-9a-f]{1,4}$/.test(token)) return null
+        result.push(Number.parseInt(token, 16))
+      }
+    }
+    return result
+  }
+
+  if (doubleColonParts.length === 1) {
+    const groups = parseSegmentList(doubleColonParts[0], true)
+    return groups && groups.length === 8 ? groups : null
+  }
+
+  const left = parseSegmentList(doubleColonParts[0], false)
+  const right = parseSegmentList(doubleColonParts[1], true)
+  if (!left || !right) return null
+  const missing = 8 - (left.length + right.length)
+  if (missing < 1) return null
+  return [...left, ...new Array<number>(missing).fill(0), ...right]
+}
+
+/**
+ * Returns `true` ONLY for globally routable IPv6 addresses (fail-closed).
+ *
+ * Explicitly rejects `::`, `::1`, `fc00::/7` (ULA), `fe80::/10` (link-local),
+ * `fec0::/10`, `ff00::/8` (multicast), `::/96` (IPv4-compatible), `64:ff9b::/96`
+ * & `64:ff9b:1::/48` (NAT64), `100::/64`, `2001::/32` (Teredo), `2001:db8::/32`,
+ * `2002::/16` (6to4), and checks embedded IPv4 on `::ffff:0:0/96` (both dotted
+ * `::ffff:127.0.0.1` and hex `::ffff:7f00:1`).
+ */
+export function isPublicIpv6(ip: string): boolean {
+  const g = expandIpv6ToHextets(ip)
+  if (!g) return false
+
+  // IPv4-mapped IPv6 `::ffff:0:0/96`: inspect the embedded IPv4 address.
+  if (g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0xffff) {
+    const embeddedIpv4 = `${(g[6] >> 8) & 0xff}.${g[6] & 0xff}.${(g[7] >> 8) & 0xff}.${g[7] & 0xff}`
+    return isPublicIpv4(embeddedIpv4)
+  }
+
+  // Strictly allow only global unicast `2000::/3`, excluding special/tunnel/doc blocks.
+  if (g[0] < 0x2000 || g[0] > 0x3fff) return false
+  if (g[0] === 0x2002) return false // 6to4 (can embed private IPv4)
+  if (g[0] === 0x2001) {
+    if (g[1] === 0x0000) return false // Teredo (2001::/32)
+    if (g[1] === 0x0db8) return false // Documentation (2001:db8::/32)
+    if (g[1] >= 0x0010 && g[1] <= 0x002f) return false // ORCHID / ORCHIDv2
+    if (g[1] === 0x0002 && g[2] === 0x0000) return false // Benchmarking (2001:2::/48)
+  }
+
+  return true
+}
+
+/** Fail-closed public IP address validator for both IPv4 and IPv6 strings. */
+export function isPublicIpAddress(rawIp: string): boolean {
+  const trimmed = rawIp.trim()
+  if (!trimmed) return false
+  if (trimmed.includes(":")) return isPublicIpv6(trimmed)
+  return isPublicIpv4(trimmed)
+}
+
+/**
+ * Validates a URL syntactically against SSRF rules BEFORE any DNS or network call:
+ * - Only `http:` / `https:`
+ * - Zero credentials (`username`, `password`, or raw `@` in authority)
+ * - Default port only (omitted, `80` for `http:`, `443` for `https:`)
+ * - Rejects IP literals (IPv4, IPv6, hex/octal/decimal integer hosts)
+ * - Rejects single-label hosts and internal/reserved TLDs (`.localhost`, `.local`, `.internal`, `.arpa`, etc.)
+ */
+export function validateUrlSyntaxForSsrf(rawUrl: string): SsrfValidationResult {
+  if (typeof rawUrl !== "string") {
+    return { ok: false, kind: "invalid_url", reason: "empty_or_non_string" }
+  }
+  if (hasControlChars(rawUrl)) {
+    return { ok: false, kind: "ssrf_blocked", reason: "control_chars" }
+  }
+  const trimmed = rawUrl.trim()
+  if (!trimmed || trimmed.length > MAX_LINK_URL_CHARS) {
+    return { ok: false, kind: "invalid_url", reason: "empty_or_too_long" }
+  }
+  if (hasRawAuthorityAtSign(trimmed)) {
+    return { ok: false, kind: "ssrf_blocked", reason: "credentials_not_allowed" }
+  }
+
+  let parsed: URL
+  try {
+    parsed = new URL(trimmed)
+  } catch {
+    return { ok: false, kind: "invalid_url", reason: "malformed_url" }
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return { ok: false, kind: "ssrf_blocked", reason: "disallowed_scheme" }
+  }
+
+  if (parsed.username !== "" || parsed.password !== "") {
+    return { ok: false, kind: "ssrf_blocked", reason: "credentials_not_allowed" }
+  }
+
+  // WHATWG URL normalizes default ports (:80 for http:, :443 for https:) to "".
+  // Any non-empty `parsed.port` is a non-default port (including https://host:80 or http://host:443).
+  if (parsed.port !== "") {
+    return { ok: false, kind: "ssrf_blocked", reason: "non_default_port" }
+  }
+
+  const rawHost = parsed.hostname.toLowerCase()
+  if (!rawHost || rawHost.endsWith("..")) {
+    return { ok: false, kind: "ssrf_blocked", reason: "invalid_hostname" }
+  }
+
+  // Reject bracketed IPv6 or colon-containing hosts immediately.
+  if (rawHost.startsWith("[") || rawHost.includes(":")) {
+    return { ok: false, kind: "ssrf_blocked", reason: "ip_literal_not_allowed" }
+  }
+
+  const hostname = rawHost.endsWith(".") ? rawHost.slice(0, -1) : rawHost
+  if (!hostname || hostname.length > MAX_FQDN_CHARS) {
+    return { ok: false, kind: "ssrf_blocked", reason: "invalid_hostname" }
+  }
+
+  // Reject IPv4 / IPv6 literals (WHATWG URL already canonicalizes hex/octal/decimal integer IPs to dotted IPv4).
+  if (isIP(hostname) !== 0) {
+    return { ok: false, kind: "ssrf_blocked", reason: "ip_literal_not_allowed" }
+  }
+
+  const labels = hostname.split(".")
+  if (labels.length < 2) {
+    return { ok: false, kind: "ssrf_blocked", reason: "single_label_host_not_allowed" }
+  }
+
+  for (const label of labels) {
+    if (!label || label.length > MAX_LABEL_CHARS || !DNS_LABEL_RE.test(label)) {
+      return { ok: false, kind: "ssrf_blocked", reason: "invalid_hostname_label" }
+    }
+  }
+
+  const tld = labels[labels.length - 1]
+  // Reject non-alphabetic/non-punycode TLDs (blocks all numeric/hex/octal IP encodings too).
+  if (!PUBLIC_TLD_RE.test(tld)) {
+    return { ok: false, kind: "ssrf_blocked", reason: "ip_or_invalid_tld" }
+  }
+
+  if (RESERVED_INTERNAL_TLDS.has(tld) || hostname === "localhost") {
+    return { ok: false, kind: "ssrf_blocked", reason: "internal_hostname" }
+  }
+
+  return { ok: true, url: parsed, hostname }
+}
+
+async function resolveAndValidatePublicHost(
+  hostname: string,
+  dnsLookup: DnsLookupFn,
+  timeoutMs: number
+): Promise<{ ok: true } | { ok: false; kind: "ssrf_blocked" | "timeout" | "fetch_error"; reason: string }> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const lookupPromise = dnsLookup(hostname, { all: true })
+    const timeoutPromise = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(
+        () => reject(new DOMException("DNS lookup timed out", "TimeoutError")),
+        Math.max(100, timeoutMs)
+      )
+    })
+    const records = await Promise.race([lookupPromise, timeoutPromise])
+    if (!Array.isArray(records) || records.length === 0) {
+      return { ok: false, kind: "fetch_error", reason: "dns_empty" }
+    }
+    for (const record of records) {
+      if (!record || typeof record.address !== "string" || !isPublicIpAddress(record.address)) {
+        return { ok: false, kind: "ssrf_blocked", reason: "non_public_ip_resolved" }
+      }
+    }
+    return { ok: true }
+  } catch (error) {
+    if (isTimeoutOrAbortError(error)) {
+      return { ok: false, kind: "timeout", reason: "dns_timeout" }
+    }
+    return { ok: false, kind: "fetch_error", reason: "dns_lookup_failed" }
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
+function isTimeoutOrAbortError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false
+  const name = (error as { name?: unknown }).name
+  return name === "TimeoutError" || name === "AbortError"
+}
+
+// ---------------------------------------------------------------------------
+// Bounded Streaming Body Reader & Content-Type Helper
+// ---------------------------------------------------------------------------
+
+function normalizeContentType(headerValue: string | null): string | null {
+  if (!headerValue) return null
+  const semi = headerValue.indexOf(";")
+  const essence = (semi === -1 ? headerValue : headerValue.slice(0, semi)).trim().toLowerCase()
+  return essence || null
+}
+
+async function cancelResponseBodySafely(response: Response): Promise<void> {
+  if (!response.body) return
+  try {
+    await response.body.cancel()
+  } catch {
+    // Ignore cancellation errors on already-closed streams.
+  }
+}
+
+async function readBoundedResponseText(
+  response: Response,
+  maxBytes: number,
+  signal: AbortSignal
+): Promise<{ ok: true; text: string } | { ok: false; kind: "body_too_large" | "timeout" | "fetch_error" }> {
+  const contentLengthRaw = response.headers.get("content-length")
+  if (contentLengthRaw !== null) {
+    const declared = Number(contentLengthRaw.trim())
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      await cancelResponseBodySafely(response)
+      return { ok: false, kind: "body_too_large" }
+    }
+  }
+
+  if (!response.body) {
+    return { ok: true, text: "" }
+  }
+
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  let completed = false
+  let exceeded = false
+  let aborted = false
+  let cancelPromise: Promise<void> | null = null
+
+  const onAbort = () => {
+    aborted = true
+    cancelPromise ??= reader.cancel(signal.reason).catch(() => {})
+  }
+  if (signal.aborted) {
+    onAbort()
+  } else {
+    signal.addEventListener("abort", onAbort, { once: true })
+  }
+
+  try {
+    if (aborted) {
+      return { ok: false, kind: "timeout" }
+    }
+    while (true) {
+      const { value, done } = await reader.read()
+      if (aborted) {
+        return { ok: false, kind: "timeout" }
+      }
+      if (done) {
+        completed = true
+        break
+      }
+      if (!value) continue
+      if (total + value.byteLength > maxBytes) {
+        exceeded = true
+        cancelPromise ??= reader.cancel().catch(() => {})
+        await cancelPromise
+        break
+      }
+      chunks.push(value)
+      total += value.byteLength
+    }
+  } catch (error) {
+    if (aborted || isTimeoutOrAbortError(error)) {
+      return { ok: false, kind: "timeout" }
+    }
+    return { ok: false, kind: "fetch_error" }
+  } finally {
+    signal.removeEventListener("abort", onAbort)
+    if (!completed) {
+      cancelPromise ??= reader.cancel().catch(() => {})
+      await cancelPromise
+    }
+    reader.releaseLock()
+  }
+
+  if (exceeded) {
+    return { ok: false, kind: "body_too_large" }
+  }
+  if (total === 0) {
+    return { ok: true, text: "" }
+  }
+  return { ok: true, text: Buffer.concat(chunks, total).toString("utf8") }
+}
+
+// ---------------------------------------------------------------------------
+// Linear-Time HTML / OpenGraph / JSON-LD / Visible Text Extraction
+// ---------------------------------------------------------------------------
+
+const NAMED_HTML_ENTITIES: Readonly<Record<string, string>> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+  ndash: "–",
+  mdash: "—",
+  hellip: "…",
+  lsquo: "‘",
+  rsquo: "’",
+  ldquo: "“",
+  rdquo: "”",
+  copy: "©",
+}
+
+function decodeHtmlEntities(input: string): string {
+  return input.replace(/&(?:#x([0-9a-fA-F]{1,6})|#([0-9]{1,7})|([a-zA-Z]{2,12}));/g, (full, hex, dec, named) => {
+    if (hex) {
+      const code = Number.parseInt(hex, 16)
+      if (Number.isFinite(code) && code >= 0x20 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)) {
+        return String.fromCodePoint(code)
+      }
+      return full
+    }
+    if (dec) {
+      const code = Number.parseInt(dec, 10)
+      if (Number.isFinite(code) && code >= 0x20 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)) {
+        return String.fromCodePoint(code)
+      }
+      return full
+    }
+    if (named) {
+      const lower = named.toLowerCase()
+      if (Object.hasOwn(NAMED_HTML_ENTITIES, lower)) {
+        return NAMED_HTML_ENTITIES[lower]
+      }
+    }
+    return full
+  })
+}
+
+function normalizeExtractedWhitespace(text: string): string {
+  return text
+    .replace(/\r\n?/g, "\n")
+    .replace(/[ \t\f\v]+/g, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+}
+
+function capText(text: string, maxChars: number): string {
+  const clean = normalizeExtractedWhitespace(text)
+  if (clean.length <= maxChars) return clean
+  return clean.slice(0, maxChars).trimEnd()
+}
+
+/** Removes HTML comments `<!-- ... -->` in linear O(n) time. */
+function stripHtmlComments(html: string): string {
+  let result = ""
+  let cursor = 0
+  while (cursor < html.length) {
+    const start = html.indexOf("<!--", cursor)
+    if (start === -1) {
+      result += html.slice(cursor)
+      break
+    }
+    result += html.slice(cursor, start)
+    const end = html.indexOf("-->", start + 4)
+    if (end === -1) break
+    cursor = end + 3
+  }
+  return result
+}
+
+/**
+ * Strips full `<tag ...>...</tag>` blocks for non-visible elements
+ * (`script`, `style`, `svg`, `noscript`, `template`, `iframe`) in strictly
+ * linear O(n) time without backtracking regexes.
+ */
+function stripHtmlElementBlocks(html: string, tagNames: readonly string[]): string {
+  let current = html
+  for (const tag of tagNames) {
+    const lower = current.toLowerCase()
+    const openNeedle = `<${tag}`
+    const closeNeedle = `</${tag}`
+    let out = ""
+    let cursor = 0
+    while (cursor < current.length) {
+      const openIdx = lower.indexOf(openNeedle, cursor)
+      if (openIdx === -1) {
+        out += current.slice(cursor)
+        break
+      }
+      const nextChar = lower[openIdx + openNeedle.length]
+      // Ensure tag boundary (space, >, /, tab, newline).
+      if (nextChar && !/[\s/>]/.test(nextChar)) {
+        out += current.slice(cursor, openIdx + openNeedle.length)
+        cursor = openIdx + openNeedle.length
+        continue
+      }
+      out += current.slice(cursor, openIdx)
+      const openCloseGt = lower.indexOf(">", openIdx + openNeedle.length)
+      if (openCloseGt === -1) break
+      if (lower[openCloseGt - 1] === "/") {
+        cursor = openCloseGt + 1
+        continue
+      }
+      const closeIdx = lower.indexOf(closeNeedle, openCloseGt + 1)
+      if (closeIdx === -1) break
+      const closeEndGt = lower.indexOf(">", closeIdx + closeNeedle.length)
+      if (closeEndGt === -1) break
+      cursor = closeEndGt + 1
+    }
+    current = out
+  }
+  return current
+}
+
+function parseTagAttributes(tagInner: string): Map<string, string> {
+  const attrs = new Map<string, string>()
+  const attrRe = /([a-zA-Z_:][a-zA-Z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g
+  for (const match of tagInner.matchAll(attrRe)) {
+    const key = match[1].toLowerCase()
+    const value = match[2] ?? match[3] ?? match[4] ?? ""
+    if (!attrs.has(key)) {
+      attrs.set(key, decodeHtmlEntities(value).trim())
+    }
+  }
+  return attrs
+}
+
+function extractTitleTag(html: string): string | null {
+  const lower = html.toLowerCase()
+  let cursor = 0
+  while (cursor < html.length) {
+    const openIdx = lower.indexOf("<title", cursor)
+    if (openIdx === -1) return null
+    const nextChar = lower[openIdx + 6]
+    if (nextChar && !/[\s>]/.test(nextChar)) {
+      cursor = openIdx + 6
+      continue
+    }
+    const openGt = lower.indexOf(">", openIdx + 6)
+    if (openGt === -1) return null
+    const closeIdx = lower.indexOf("</title", openGt + 1)
+    if (closeIdx === -1) return null
+    const raw = decodeHtmlEntities(html.slice(openGt + 1, closeIdx))
+    const clean = normalizeExtractedWhitespace(raw)
+    return clean || null
+  }
+  return null
+}
+
+interface ExtractedMetaTags {
+  ogTitle: string | null
+  ogDescription: string | null
+  ogSiteName: string | null
+  metaDescription: string | null
+  metaAuthor: string | null
+}
+
+function extractMetaTags(html: string): ExtractedMetaTags {
+  const result: ExtractedMetaTags = {
+    ogTitle: null,
+    ogDescription: null,
+    ogSiteName: null,
+    metaDescription: null,
+    metaAuthor: null,
+  }
+  const lower = html.toLowerCase()
+  let cursor = 0
+  let seen = 0
+  while (cursor < html.length && seen < 200) {
+    const idx = lower.indexOf("<meta", cursor)
+    if (idx === -1) break
+    const nextChar = lower[idx + 5]
+    if (nextChar && !/[\s/>]/.test(nextChar)) {
+      cursor = idx + 5
+      continue
+    }
+    const endIdx = html.indexOf(">", idx + 5)
+    if (endIdx === -1) break
+    cursor = endIdx + 1
+    seen += 1
+
+    const attrs = parseTagAttributes(html.slice(idx + 5, endIdx))
+    const content = attrs.get("content")
+    if (!content) continue
+    const prop = attrs.get("property")?.toLowerCase()
+    const name = attrs.get("name")?.toLowerCase()
+    const key = prop || name
+    if (!key) continue
+
+    if (key === "og:title" && !result.ogTitle) result.ogTitle = content
+    else if (key === "og:description" && !result.ogDescription) result.ogDescription = content
+    else if (key === "og:site_name" && !result.ogSiteName) result.ogSiteName = content
+    else if (key === "description" && !result.metaDescription) result.metaDescription = content
+    else if (key === "author" && !result.metaAuthor) result.metaAuthor = content
+  }
+  return result
+}
+
+interface ExtractedJsonLdSummary {
+  headline: string | null
+  description: string | null
+  articleBody: string | null
+  authorName: string | null
+  publisherName: string | null
+}
+
+function readJsonLdName(value: unknown): string | null {
+  if (typeof value === "string" && value.trim()) return value.trim()
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = readJsonLdName(item)
+      if (found) return found
+    }
+  }
+  if (value && typeof value === "object") {
+    const name = (value as Record<string, unknown>).name
+    if (typeof name === "string" && name.trim()) return name.trim()
+  }
+  return null
+}
+
+function collectJsonLdNode(node: unknown, out: ExtractedJsonLdSummary, depth = 0): void {
+  if (!node || typeof node !== "object" || depth > 4) return
+  if (Array.isArray(node)) {
+    for (const item of node) collectJsonLdNode(item, out, depth + 1)
+    return
+  }
+  const obj = node as Record<string, unknown>
+  if (!out.headline) {
+    const h = typeof obj.headline === "string" ? obj.headline : typeof obj.name === "string" ? obj.name : null
+    if (h?.trim()) out.headline = h.trim()
+  }
+  if (!out.description && typeof obj.description === "string" && obj.description.trim()) {
+    out.description = obj.description.trim()
+  }
+  if (!out.articleBody && typeof obj.articleBody === "string" && obj.articleBody.trim()) {
+    out.articleBody = obj.articleBody.trim()
+  }
+  if (!out.authorName && obj.author !== undefined) {
+    out.authorName = readJsonLdName(obj.author)
+  }
+  if (!out.publisherName && obj.publisher !== undefined) {
+    out.publisherName = readJsonLdName(obj.publisher)
+  }
+  if (Array.isArray(obj["@graph"])) {
+    collectJsonLdNode(obj["@graph"], out, depth + 1)
+  }
+}
+
+function extractJsonLdSummary(html: string): ExtractedJsonLdSummary {
+  const out: ExtractedJsonLdSummary = {
+    headline: null,
+    description: null,
+    articleBody: null,
+    authorName: null,
+    publisherName: null,
+  }
+  const lower = html.toLowerCase()
+  let cursor = 0
+  let blocks = 0
+
+  while (cursor < html.length && blocks < MAX_JSON_LD_BLOCKS) {
+    const openIdx = lower.indexOf("<script", cursor)
+    if (openIdx === -1) break
+    const openGt = html.indexOf(">", openIdx + 7)
+    if (openGt === -1) break
+    const closeIdx = lower.indexOf("</script", openGt + 1)
+    if (closeIdx === -1) break
+    cursor = closeIdx + 9
+
+    const attrs = parseTagAttributes(html.slice(openIdx + 7, openGt))
+    const typeAttr = attrs.get("type")?.toLowerCase() ?? ""
+    if (!typeAttr.includes("ld+json")) continue
+
+    blocks += 1
+    const rawJson = html.slice(openGt + 1, closeIdx).trim()
+    if (!rawJson || rawJson.length > MAX_JSON_LD_BLOCK_BYTES) continue
+    try {
+      const parsed: unknown = JSON.parse(rawJson)
+      collectJsonLdNode(parsed, out)
+    } catch {
+      // Ignore malformed JSON-LD blocks.
+    }
+  }
+  return out
+}
+
+function stripTagsToVisibleText(htmlFragment: string): string {
+  const withoutComments = stripHtmlComments(htmlFragment)
+  const withoutNonVisible = stripHtmlElementBlocks(withoutComments, [
+    "script",
+    "style",
+    "svg",
+    "noscript",
+    "template",
+    "iframe",
+  ])
+  // Preserve line breaks across common block separators before removing tags.
+  const withBreaks = withoutNonVisible
+    .replace(/<(?:br|hr)\b[^>]*\/?>/gi, "\n")
+    .replace(/<\/(?:p|div|li|h[1-6]|tr|section|article|blockquote|header|footer|aside)>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+  return normalizeExtractedWhitespace(decodeHtmlEntities(withBreaks))
+}
+
+function extractAnchorHttpsUrls(html: string, excludeHost: string): string[] {
+  const found: string[] = []
+  const seen = new Set<string>()
+  const hrefRe = /href\s*=\s*(?:"(https:\/\/[^"]+)"|'(https:\/\/[^']+)')/gi
+  for (const match of html.matchAll(hrefRe)) {
+    const raw = decodeHtmlEntities(match[1] ?? match[2] ?? "").trim()
+    if (!raw) continue
+    const ssrfCheck = validateUrlSyntaxForSsrf(raw)
+    if (!ssrfCheck.ok || ssrfCheck.url.protocol !== "https:") continue
+    const host = normalizeDisplayHostname(ssrfCheck.hostname)
+    if (host === excludeHost || host === "give.vn" || host.endsWith(".give.vn")) continue
+    const normalized = ssrfCheck.url.toString()
+    if (!seen.has(normalized)) {
+      seen.add(normalized)
+      found.push(normalized)
+      if (found.length >= MAX_EXTRACTED_EXTERNAL_URLS) break
+    }
+  }
+  return found
+}
+
+interface ParsedHtmlDocument {
+  title: string | null
+  description: string | null
+  siteName: string | null
+  authorName: string | null
+  extractedText: string
+  anchorUrls: string[]
+}
+
+function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtmlDocument {
+  const html = stripHtmlComments(rawHtml)
+  const titleTag = extractTitleTag(html)
+  const meta = extractMetaTags(html)
+  const jsonLd = extractJsonLdSummary(html)
+
+  const title = meta.ogTitle || jsonLd.headline || titleTag || null
+  const description = meta.ogDescription || meta.metaDescription || jsonLd.description || null
+  const siteName = meta.ogSiteName || jsonLd.publisherName || null
+  const authorName = meta.metaAuthor || jsonLd.authorName || null
+
+  // Extract visible text from <body> if present, else whole document.
+  const lower = html.toLowerCase()
+  const bodyStart = lower.indexOf("<body")
+  let bodyFragment = html
+  if (bodyStart !== -1) {
+    const bodyGt = html.indexOf(">", bodyStart + 5)
+    if (bodyGt !== -1) {
+      const bodyEnd = lower.indexOf("</body>", bodyGt + 1)
+      bodyFragment = bodyEnd !== -1 ? html.slice(bodyGt + 1, bodyEnd) : html.slice(bodyGt + 1)
+    }
+  }
+
+  const visibleBody = stripTagsToVisibleText(bodyFragment)
+  const parts: string[] = []
+  const seenParts = new Set<string>()
+  for (const candidate of [title, description, jsonLd.articleBody, visibleBody]) {
+    const clean = candidate?.trim()
+    if (!clean) continue
+    if (seenParts.has(clean)) continue
+    seenParts.add(clean)
+    parts.push(clean)
+  }
+
+  const extractedText = capText(parts.join("\n\n"), LINK_INSPECTOR_MAX_EXTRACTED_CHARS)
+  const anchorUrls = extractAnchorHttpsUrls(html, pageDisplayHost)
+
+  return {
+    title,
+    description,
+    siteName,
+    authorName,
+    extractedText,
+    anchorUrls,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Honest Meta (Facebook / Threads) Login-Wall Detection
+// ---------------------------------------------------------------------------
+
+const META_LOGIN_PATH_RE = /^\/(?:login(?:\.php)?|checkpoint|accounts\/login|r\.php)(?:\/|$)/i
+const META_LOGIN_TITLE_RE =
+  /^(?:log\s*in(?:\s+(?:to|into)\s+(?:facebook|threads)|\s+or\s+sign\s*up(?:\s+to\s+view)?)?|facebook\s*[-–—]\s*log\s*in\s*or\s*sign\s*up|đăng\s*nhập(?:\s+(?:facebook|hoặc\s*đăng\s*ký(?:\s+để\s+xem)?|threads))?|threads(?:\s*[•·|-]\s*(?:log\s*in|đăng\s*nhập))?|facebook)$/i
+const META_LOGIN_BODY_CUE_RE =
+  /(?:you\s+must\s+log\s+in\s+to\s+continue|log\s+in\s+or\s+sign\s*up\s+to\s+view|log\s+in\s+to\s+facebook|log\s+into\s+facebook|bạn\s+phải\s+đăng\s+nhập\s+để\s+tiếp\s+tục|đăng\s+nhập\s+để\s+xem\s+thêm|đăng\s+nhập\s+hoặc\s+đăng\s+ký\s+để\s+xem|see\s+posts,\s*photos\s+and\s+more\s+on\s+facebook|continue\s+with\s+instagram|log\s+in\s+with\s+your\s+instagram\s+account|tiếp\s+tục\s+bằng\s+instagram|tạo\s+tài\s+khoản\s+mới|create\s+new\s+account)/i
+
+function isMetaPlatform(platform: LinkPlatform): boolean {
+  return platform === "facebook" || platform === "threads"
+}
+
+function isMetaLoginRedirectUrl(url: URL): boolean {
+  const host = normalizeDisplayHostname(url.hostname)
+  const isMetaHost =
+    host === "facebook.com" ||
+    host.endsWith(".facebook.com") ||
+    host === "threads.net" ||
+    host.endsWith(".threads.net") ||
+    host === "threads.com" ||
+    host.endsWith(".threads.com") ||
+    host === "instagram.com" ||
+    host.endsWith(".instagram.com")
+  return isMetaHost && META_LOGIN_PATH_RE.test(url.pathname)
+}
+
+function isMetaLoginWallDocument(doc: ParsedHtmlDocument): boolean {
+  const titleTrimmed = (doc.title ?? "").trim()
+  const descTrimmed = (doc.description ?? "").trim()
+  const bodyTrimmed = doc.extractedText.trim()
+
+  if (!bodyTrimmed || bodyTrimmed.length < 40) {
+    return true
+  }
+
+  const titleLooksLikeLogin = Boolean(titleTrimmed && META_LOGIN_TITLE_RE.test(titleTrimmed))
+  const descLooksLikeLogin = Boolean(descTrimmed && META_LOGIN_BODY_CUE_RE.test(descTrimmed))
+  const bodyHasLoginCue = META_LOGIN_BODY_CUE_RE.test(bodyTrimmed)
+
+  if (titleLooksLikeLogin && (!descTrimmed || descLooksLikeLogin || bodyTrimmed.length < 300 || bodyHasLoginCue)) {
+    return true
+  }
+  if (bodyHasLoginCue && (!descTrimmed || descLooksLikeLogin) && bodyTrimmed.length < 400) {
+    return true
+  }
+  return false
+}
+
+// ---------------------------------------------------------------------------
+// Official Keyless Public oEmbed Helpers (X / TikTok / YouTube)
+// ---------------------------------------------------------------------------
+
+function buildOfficialOembedUrl(platform: LinkPlatform, targetUrl: URL): string | null {
+  const encoded = encodeURIComponent(targetUrl.toString())
+  if (platform === "x") {
+    return `https://publish.twitter.com/oembed?url=${encoded}&omit_script=true`
+  }
+  if (platform === "tiktok") {
+    return `https://www.tiktok.com/oembed?url=${encoded}`
+  }
+  if (platform === "youtube") {
+    return `https://www.youtube.com/oembed?url=${encoded}&format=json`
+  }
+  return null
+}
+
+interface ParsedOembedPayload {
+  title: string | null
+  siteName: string | null
+  authorName: string | null
+  authorUrl: string | null
+  extractedText: string
+}
+
+function parseOembedJson(rawJson: string, platform: LinkPlatform): ParsedOembedPayload | null {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(rawJson)
+  } catch {
+    return null
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null
+  const obj = parsed as Record<string, unknown>
+
+  const title = typeof obj.title === "string" && obj.title.trim() ? obj.title.trim() : null
+  const providerName =
+    typeof obj.provider_name === "string" && obj.provider_name.trim()
+      ? obj.provider_name.trim()
+      : formatLinkPlatformLabelVi(platform)
+  const authorName = typeof obj.author_name === "string" && obj.author_name.trim() ? obj.author_name.trim() : null
+  const authorUrl = typeof obj.author_url === "string" && obj.author_url.trim() ? obj.author_url.trim() : null
+  const htmlBody = typeof obj.html === "string" && obj.html.trim() ? stripTagsToVisibleText(obj.html) : null
+
+  const textParts: string[] = []
+  if (title) textParts.push(title)
+  if (htmlBody && htmlBody !== title) textParts.push(htmlBody)
+  if (authorName && textParts.length === 0) textParts.push(authorName)
+
+  const extractedText = capText(textParts.join("\n\n"), LINK_INSPECTOR_MAX_EXTRACTED_CHARS)
+  if (!extractedText && !title && !authorName) return null
+
+  return {
+    title,
+    siteName: providerName,
+    authorName,
+    authorUrl,
+    extractedText,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Deterministic Entity Extraction (47 VN Banks + Phones + External URLs)
+// ---------------------------------------------------------------------------
+
+const EXTRA_BANK_ALIASES_BY_BIN: Readonly<Record<string, readonly string[]>> = {
+  "970436": ["vcb", "vietcombank", "ngoai thuong"],
+  "970415": ["icb", "ctg", "vietinbank", "vietin", "cong thuong"],
+  "970418": ["bidv", "dau tu va phat trien"],
+  "970405": ["vba", "agribank", "agri"],
+  "970407": ["tcb", "techcombank", "techcom"],
+  "970422": ["mbbank", "mb bank", "mb", "ngan hang quan doi"],
+  "970416": ["acb", "a chau"],
+  "970432": ["vpb", "vpbank", "vp bank"],
+  "970423": ["tpb", "tpbank", "tp bank", "tien phong"],
+  "970403": ["stb", "sacombank", "sacom"],
+  "970437": ["hdb", "hdbank", "hd bank"],
+  "970441": ["vib"],
+  "970443": ["shb"],
+  "970431": ["eib", "eximbank"],
+  "970426": ["msb", "maritime bank", "hang hai"],
+  "970448": ["ocb", "phuong dong"],
+  "970440": ["seab", "seabank", "sea bank"],
+  "970449": ["lpb", "lpbank", "lienvietpostbank", "lien viet"],
+  "970454": ["vccb", "bvbank", "ban viet", "timo"],
+  "970429": ["scb"],
+  "970400": ["sgicb", "saigonbank"],
+  "970409": ["bab", "bacabank", "bac a bank"],
+  "970412": ["pvcb", "pvcombank"],
+  "970414": ["mbv"],
+  "970419": ["ncb"],
+  "970425": ["abb", "abbank", "an binh"],
+  "970427": ["vab", "vietabank", "viet a bank"],
+  "970428": ["nab", "namabank", "nam a bank"],
+  "970430": ["pgb", "pgbank", "pg bank"],
+  "970433": ["vietbank", "viet bank"],
+  "970438": ["bvb", "baovietbank", "bao viet bank"],
+  "970446": ["coopbank", "co-opbank"],
+  "970452": ["klb", "kienlongbank", "kien long"],
+  "970444": ["cbb", "cbbank", "cb bank"],
+  "970408": ["gpb", "gpbank"],
+  "970406": ["dob", "vikki", "dongabank", "dong a bank"],
+  "970421": ["vrb"],
+  "970434": ["ivb", "indovinabank"],
+  "970424": ["shbvn", "shinhanbank", "shinhan"],
+  "970457": ["wvn", "woori", "wooribank"],
+  "970439": ["pbvn", "publicbank", "public bank"],
+  "970442": ["hlbvn", "hongleong", "hong leong"],
+  "970410": ["scvn", "standardchartered", "standard chartered"],
+  "458761": ["hsbc"],
+  "422589": ["cimb"],
+  "970458": ["uob"],
+  "668888": ["kbank"],
+}
+
+function foldVietnameseAscii(input: string): string {
+  return input
+    .replace(/[đĐ]/g, "d")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+}
+
+function escapeRegexLiteral(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
+
+interface CompiledBankMatcher {
+  bankBin: string
+  bankCode: string
+  bankShortName: string
+  regex: RegExp
+}
+
+const COMPILED_BANK_MATCHERS: readonly CompiledBankMatcher[] = BANKS.map((bank) => {
+  const code = VN_BANK_BIN_TO_DOSAFE_CODE[bank.bin] ?? bank.shortName.toUpperCase()
+  const extra = EXTRA_BANK_ALIASES_BY_BIN[bank.bin] ?? []
+  const aliasSet = new Set<string>([
+    foldVietnameseAscii(bank.shortName),
+    foldVietnameseAscii(code),
+    ...extra.map((item) => foldVietnameseAscii(item)),
+  ])
+  // Sort longest-first for deterministic matching; require >= 2 chars.
+  const sortedAliases = [...aliasSet].filter((a) => a.length >= 2).sort((a, b) => b.length - a.length)
+  const pattern = sortedAliases.map((alias) => escapeRegexLiteral(alias).replace(/\s+/g, "\\s+")).join("|")
+  return {
+    bankBin: bank.bin,
+    bankCode: code,
+    bankShortName: bank.shortName,
+    regex: new RegExp(`(?<![a-z0-9])(?:${pattern})(?![a-z0-9])`, "i"),
+  }
+})
+
+const STK_KEYWORD_RE =
+  /(?<![a-z0-9])(?:stk|so\s*tai\s*khoan|tai\s*khoan|account\s*(?:no|number)?|chuyen\s*khoan|ck|tk)(?![a-z0-9])/i
+const CANDIDATE_ACCOUNT_RUN_RE = /(?<![0-9A-Za-z])([0-9](?:[0-9 .-]{4,22}[0-9]))(?![0-9A-Za-z])/g
+
+function findBankHintsInText(foldedText: string): ExtractedBankHint[] {
+  const hints: ExtractedBankHint[] = []
+  for (const matcher of COMPILED_BANK_MATCHERS) {
+    if (matcher.regex.test(foldedText)) {
+      hints.push({
+        bankBin: matcher.bankBin,
+        bankCode: matcher.bankCode,
+        bankShortName: matcher.bankShortName,
+      })
+    }
+  }
+  return hints
+}
+
+function findNearestBankHint(foldedWindow: string): ExtractedBankHint | null {
+  let best: { hint: ExtractedBankHint; distance: number } | null = null
+  const center = Math.floor(foldedWindow.length / 2)
+  for (const matcher of COMPILED_BANK_MATCHERS) {
+    const match = matcher.regex.exec(foldedWindow)
+    if (!match) continue
+    const dist = Math.abs(match.index - center)
+    if (!best || dist < best.distance) {
+      best = {
+        hint: {
+          bankBin: matcher.bankBin,
+          bankCode: matcher.bankCode,
+          bankShortName: matcher.bankShortName,
+        },
+        distance: dist,
+      }
+    }
+  }
+  return best ? best.hint : null
+}
+
+function looksLikeDateOrYearRun(rawMatch: string): boolean {
+  // Reject dotted/hyphenated dates like `01.03.2026` or `2026-12-26` or `12/05/2026`.
+  return /^\d{1,4}[.-]\d{1,2}[.-]\d{2,4}$/.test(rawMatch.trim())
+}
+
+/**
+ * Extracts deterministic phone numbers, bank account candidates (+ 47 VN bank
+ * BIN/code hints), and external URLs from inspected text and anchor links.
+ */
+export function extractEntitiesFromInspectedText(
+  text: string,
+  extraAnchorUrls: readonly string[] = [],
+  pageDisplayHost?: string
+): LinkInspectorEntities {
+  const phonesRaw = extractVnPhonesFromText(text).slice(0, MAX_EXTRACTED_PHONES)
+  const phones: ExtractedPhoneCandidate[] = phonesRaw.map((phone) => ({
+    local: phone.local,
+    e164: phone.e164,
+    masked: maskPhoneForDisplay(phone.local),
+  }))
+  const phoneLocalSet = new Set(phones.map((p) => p.local))
+
+  const foldedText = foldVietnameseAscii(text)
+  const bankHints = findBankHintsInText(foldedText)
+
+  const bankAccounts: ExtractedBankAccountCandidate[] = []
+  const seenAccounts = new Set<string>()
+
+  for (const match of foldedText.matchAll(CANDIDATE_ACCOUNT_RUN_RE)) {
+    const rawRun = match[1]
+    if (!rawRun || looksLikeDateOrYearRun(rawRun)) continue
+    const digits = rawRun.replace(/\D/g, "")
+    if (digits.length < 6 || digits.length > 20) continue
+
+    const idx = match.index ?? 0
+    const windowStart = Math.max(0, idx - 64)
+    const windowEnd = Math.min(foldedText.length, idx + rawRun.length + 64)
+    const contextWindow = foldedText.slice(windowStart, windowEnd)
+
+    const hasStkCue = STK_KEYWORD_RE.test(contextWindow)
+    const nearbyBank = findNearestBankHint(contextWindow)
+
+    // Require either an explicit STK/account cue or a nearby bank name to prevent
+    // noise on unrelated numeric IDs, timestamps, or standalone phone numbers.
+    if (!hasStkCue && !nearbyBank) continue
+
+    // Skip standalone phone numbers unless explicitly paired with a bank name or STK cue
+    // immediately preceding the digits.
+    if (phoneLocalSet.has(digits)) {
+      const immediatePrefix = foldedText.slice(Math.max(0, idx - 32), idx)
+      if (!STK_KEYWORD_RE.test(immediatePrefix) && !findNearestBankHint(immediatePrefix)) {
+        continue
+      }
+    }
+
+    const dedupeKey = `${nearbyBank?.bankBin ?? "unknown"}:${digits}`
+    if (seenAccounts.has(dedupeKey)) continue
+    seenAccounts.add(dedupeKey)
+
+    bankAccounts.push({
+      accountNumber: digits,
+      accountNumberMasked: maskBankAccountForDisplay(digits),
+      bankBin: nearbyBank?.bankBin ?? null,
+      bankCode: nearbyBank?.bankCode ?? null,
+      bankShortName: nearbyBank?.bankShortName ?? null,
+    })
+    if (bankAccounts.length >= MAX_EXTRACTED_BANK_ACCOUNTS) break
+  }
+
+  // Merge external URLs from visible text and extracted HTML anchors (excluding same host).
+  const textUrls = extractExternalUrls(text, MAX_EXTRACTED_EXTERNAL_URLS)
+  const externalUrls: string[] = []
+  const seenUrls = new Set<string>()
+  for (const candidateUrl of [...textUrls, ...extraAnchorUrls]) {
+    try {
+      const parsed = new URL(candidateUrl)
+      const host = normalizeDisplayHostname(parsed.hostname)
+      if (pageDisplayHost && host === pageDisplayHost) continue
+      const normalized = parsed.toString()
+      if (!seenUrls.has(normalized)) {
+        seenUrls.add(normalized)
+        externalUrls.push(normalized)
+        if (externalUrls.length >= MAX_EXTRACTED_EXTERNAL_URLS) break
+      }
+    } catch {
+      // Ignore malformed candidate URLs.
+    }
+  }
+
+  return {
+    phones,
+    bankAccounts,
+    bankHints,
+    externalUrls,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Deterministic Risk Signal Builder
+// ---------------------------------------------------------------------------
+
+interface BuildLinkSignalsContext {
+  target: LinkTargetInfo | null
+  finalTarget: LinkTargetInfo | null
+  redirectChain: readonly string[]
+  fetchStatus: LinkFetchStatus
+  platformLabelVi: string
+}
+
+function buildDeterministicLinkSignals(ctx: BuildLinkSignalsContext): RiskSignal[] {
+  const signals: RiskSignal[] = []
+  const { target, finalTarget, redirectChain, fetchStatus, platformLabelVi } = ctx
+  const effectiveTarget = finalTarget ?? target
+
+  if (fetchStatus === "ssrf_blocked") {
+    signals.push({
+      id: "link-ssrf-blocked",
+      pillar: "campaign_content",
+      severity: "flag",
+      titleVi: "Liên kết bị chặn do trỏ tới địa chỉ nội bộ hoặc không hợp lệ",
+      detailVi:
+        "Hệ thống bảo vệ SSRF đã từ chối truy cập liên kết (hoặc đích chuyển hướng) vì sử dụng giao thức, cổng, thông tin xác thực hoặc địa chỉ mạng không công khai.",
+      source: "rules",
+    })
+  }
+
+  // 1. Non-HTTPS signal (initial or final URL)
+  if (target?.isNonHttps || finalTarget?.isNonHttps) {
+    signals.push({
+      id: "link-non-https",
+      pillar: "campaign_content",
+      severity: "warn",
+      titleVi: "Liên kết không sử dụng giao thức bảo mật HTTPS",
+      detailVi:
+        "Trang đích hoặc liên kết nguồn sử dụng HTTP không mã hóa. Các trang gây quỹ uy tín thường dùng HTTPS có chứng chỉ bảo mật hợp lệ.",
+      source: "rules",
+      evidenceUrl: effectiveTarget?.url,
+    })
+  }
+
+  // 2. URL shortener / cross-host redirect chain signal
+  const uniqueChainHosts = [...new Set(redirectChain)]
+  if (target?.isShortener || uniqueChainHosts.length > 1) {
+    const chainDisplay = uniqueChainHosts.join(" → ")
+    signals.push({
+      id: "link-shortener-redirect",
+      pillar: "campaign_content",
+      severity: "warn",
+      titleVi: target?.isShortener
+        ? "Liên kết dùng dịch vụ rút gọn che giấu tên miền đích"
+        : "Liên kết chuyển hướng qua tên miền khác",
+      detailVi:
+        uniqueChainHosts.length > 1
+          ? `Liên kết chuyển hướng theo chuỗi: ${chainDisplay}. Cần kiểm tra kỹ tên miền đích cuối cùng trước khi tin tưởng hoặc chuyển tiền.`
+          : `Liên kết sử dụng tên miền rút gọn (${target?.displayHostname ?? "không rõ"}) làm ẩn địa chỉ gốc; cần kiểm tra kỹ đích đến thực tế.`,
+      source: "rules",
+      evidenceUrl: effectiveTarget?.url,
+    })
+  }
+
+  // 3. Lookalike / typosquatting domain across initial, final, and every redirect hop
+  let detectedLookalikeHost: string | null = null
+  let detectedLookalikeBrand: string | null = null
+  const hostsToCheck = [
+    ...(target ? [target.hostname] : []),
+    ...(finalTarget ? [finalTarget.hostname] : []),
+    ...redirectChain,
+  ]
+  for (const host of hostsToCheck) {
+    const brand = detectLookalikeDomainBrand(host)
+    if (brand) {
+      detectedLookalikeHost = host
+      detectedLookalikeBrand = brand
+      break
+    }
+  }
+  if (detectedLookalikeBrand && detectedLookalikeHost) {
+    signals.push({
+      id: "link-lookalike-domain",
+      pillar: "campaign_content",
+      severity: "flag",
+      titleVi: `Tên miền có dấu hiệu giả mạo thương hiệu ${detectedLookalikeBrand}`,
+      detailVi: `Tên miền "${detectedLookalikeHost}" gần giống nhưng KHÔNG phải tên miền chính thức của ${detectedLookalikeBrand}. Đây là dấu hiệu phổ biến của trang giả mạo kêu gọi quyên góp.`,
+      source: "rules",
+      evidenceUrl: effectiveTarget?.url,
+    })
+  }
+
+  // 4. Suspicious TLD across initial, final, and every redirect hop
+  let detectedSuspiciousHost: string | null = null
+  let detectedSuspiciousTld: string | null = null
+  for (const host of hostsToCheck) {
+    const tld = detectSuspiciousTld(host)
+    if (tld) {
+      detectedSuspiciousHost = host
+      detectedSuspiciousTld = tld
+      break
+    }
+  }
+  if (detectedSuspiciousTld && detectedSuspiciousHost) {
+    signals.push({
+      id: "link-suspicious-tld",
+      pillar: "campaign_content",
+      severity: "warn",
+      titleVi: `Tên miền sử dụng đuôi .${detectedSuspiciousTld} thường gặp trong cảnh báo lừa đảo`,
+      detailVi: `Tên miền "${detectedSuspiciousHost}" dùng đuôi .${detectedSuspiciousTld} — nhóm đuôi miền chi phí thấp hay bị lợi dụng tạo trang gây quỹ giả. Cần đối chiếu thêm nguồn chính thống.`,
+      source: "rules",
+      evidenceUrl: effectiveTarget?.url,
+    })
+  }
+
+  // 5. Honest login-wall transparency notice
+  if (fetchStatus === "login_wall") {
+    signals.push({
+      id: "link-login-wall",
+      pillar: "campaign_content",
+      severity: "info",
+      titleVi: `${platformLabelVi} yêu cầu đăng nhập — chưa đọc được trọn vẹn nội dung bài viết`,
+      detailVi: `${platformLabelVi} giới hạn truy cập tự động từ máy chủ nên hệ thống không thể trích xuất đầy đủ nội dung công khai. Vui lòng sao chép nội dung bài kêu gọi và dán trực tiếp để kiểm tra sâu hơn.`,
+      source: "rules",
+      evidenceUrl: effectiveTarget?.url,
+    })
+  }
+
+  return signals
+}
+
+// ---------------------------------------------------------------------------
+// Main SSRF-Safe Campaign Link Inspector
+// ---------------------------------------------------------------------------
+
+function emptyEntities(): LinkInspectorEntities {
+  return {
+    phones: [],
+    bankAccounts: [],
+    bankHints: [],
+    externalUrls: [],
+  }
+}
+
+function defaultFetchNote(status: LinkFetchStatus, platformLabelVi: string, httpStatus: number | null): string {
+  switch (status) {
+    case "ok":
+      return `Đã đọc thành công dữ liệu công khai từ ${platformLabelVi}.`
+    case "login_wall":
+      return `${platformLabelVi} yêu cầu đăng nhập hoặc chặn truy cập tự động từ máy chủ nên hệ thống không thể đọc nội dung bài viết (không tự suy diễn nội dung). Vui lòng sao chép nội dung bài viết và dán trực tiếp để kiểm tra chi tiết hơn.`
+    case "ssrf_blocked":
+      return "Liên kết hoặc đích chuyển hướng bị chặn bởi cơ chế bảo vệ SSRF (chỉ cho phép địa chỉ HTTP/HTTPS công khai trên cổng mặc định)."
+    case "invalid_url":
+      return "Đường dẫn không đúng định dạng URL HTTP/HTTPS hợp lệ."
+    case "timeout":
+      return "Trang đích phản hồi quá thời gian chờ an toàn (4,5 giây). Bạn có thể dán trực tiếp nội dung bài viết để kiểm tra."
+    case "body_too_large":
+      return "Trang đích có dung lượng vượt quá giới hạn đọc an toàn 256 KB. Bạn có thể sao chép nội dung chính và dán trực tiếp để kiểm tra."
+    case "unsupported_content_type":
+      return "Định dạng dữ liệu của trang đích không phải trang web hoặc văn bản công khai được hỗ trợ."
+    case "too_many_redirects":
+      return "Liên kết chuyển hướng quá số lần cho phép (tối đa 3 chặng)."
+    case "http_error":
+      return `Trang đích trả về mã lỗi HTTP ${httpStatus ?? "không xác định"} nên không thể đọc nội dung công khai.`
+    case "fetch_error":
+    default:
+      return "Không thể kết nối tới trang đích lúc này. Bạn có thể sao chép nội dung bài viết và dán trực tiếp để kiểm tra."
+  }
+}
+
+function buildResult(params: {
+  inputUrl: string
+  finalUrl: string | null
+  target: LinkTargetInfo | null
+  finalTarget: LinkTargetInfo | null
+  fetchStatus: LinkFetchStatus
+  extractionMethod: LinkExtractionMethod
+  httpStatus: number | null
+  contentType: string | null
+  redirectChain: string[]
+  title?: string | null
+  description?: string | null
+  siteName?: string | null
+  authorName?: string | null
+  authorUrl?: string | null
+  extractedText?: string
+  entities?: LinkInspectorEntities
+}): LinkInspectionResult {
+  const effectiveTarget = params.finalTarget ?? params.target
+  const platform: LinkPlatform = effectiveTarget?.platform ?? "website"
+  const platformLabelVi = effectiveTarget?.platformLabelVi ?? formatLinkPlatformLabelVi(platform)
+  const fetchNoteVi = defaultFetchNote(params.fetchStatus, platformLabelVi, params.httpStatus)
+  const signals = buildDeterministicLinkSignals({
+    target: params.target,
+    finalTarget: params.finalTarget,
+    redirectChain: params.redirectChain,
+    fetchStatus: params.fetchStatus,
+    platformLabelVi,
+  })
+
+  return {
+    inputUrl: params.inputUrl,
+    finalUrl: params.finalUrl,
+    platform,
+    platformLabelVi,
+    target: params.target,
+    finalTarget: params.finalTarget,
+    fetchStatus: params.fetchStatus,
+    fetchNoteVi,
+    extractionMethod: params.extractionMethod,
+    httpStatus: params.httpStatus,
+    contentType: params.contentType,
+    redirectChain: params.redirectChain,
+    title: params.title ?? null,
+    description: params.description ?? null,
+    siteName: params.siteName ?? null,
+    authorName: params.authorName ?? null,
+    authorUrl: params.authorUrl ?? null,
+    extractedText: params.extractedText ?? "",
+    entities: params.entities ?? emptyEntities(),
+    signals,
+  }
+}
+
+interface SafeSingleFetchResult {
+  ok: true
+  response: Response
+}
+
+interface SafeSingleFetchError {
+  ok: false
+  status: "ssrf_blocked" | "invalid_url" | "timeout" | "fetch_error"
+}
+
+async function performSsrfValidatedSingleFetch(
+  rawUrl: string,
+  acceptHeader: string,
+  dnsLookup: DnsLookupFn,
+  fetchImpl: typeof fetch,
+  deadlineMs: number
+): Promise<SafeSingleFetchResult | SafeSingleFetchError> {
+  const syntaxCheck = validateUrlSyntaxForSsrf(rawUrl)
+  if (!syntaxCheck.ok) {
+    return { ok: false, status: syntaxCheck.kind }
+  }
+
+  const remainingForDns = deadlineMs - Date.now()
+  if (remainingForDns <= 0) {
+    return { ok: false, status: "timeout" }
+  }
+
+  const dnsCheck = await resolveAndValidatePublicHost(syntaxCheck.hostname, dnsLookup, remainingForDns)
+  if (!dnsCheck.ok) {
+    return { ok: false, status: dnsCheck.kind }
+  }
+
+  const remainingForFetch = deadlineMs - Date.now()
+  if (remainingForFetch <= 0) {
+    return { ok: false, status: "timeout" }
+  }
+
+  const signal = AbortSignal.timeout(remainingForFetch)
+  try {
+    const response = await fetchImpl(syntaxCheck.url.toString(), {
+      method: "GET",
+      redirect: "manual",
+      credentials: "omit",
+      signal,
+      headers: {
+        Accept: acceptHeader,
+        "User-Agent": DEFAULT_USER_AGENT,
+      },
+    })
+    return { ok: true, response }
+  } catch (error) {
+    if (isTimeoutOrAbortError(error)) {
+      return { ok: false, status: "timeout" }
+    }
+    return { ok: false, status: "fetch_error" }
+  }
+}
+
+async function tryOfficialOembedExtraction(params: {
+  platform: LinkPlatform
+  targetUrl: URL
+  dnsLookup: DnsLookupFn
+  fetchImpl: typeof fetch
+  deadlineMs: number
+  maxBytes: number
+}): Promise<
+  { ok: true; payload: ParsedOembedPayload; httpStatus: number; contentType: string | null } | { ok: false }
+> {
+  const oembedUrl = buildOfficialOembedUrl(params.platform, params.targetUrl)
+  if (!oembedUrl) return { ok: false }
+
+  const fetched = await performSsrfValidatedSingleFetch(
+    oembedUrl,
+    "application/json",
+    params.dnsLookup,
+    params.fetchImpl,
+    params.deadlineMs
+  )
+  if (!fetched.ok) return { ok: false }
+
+  const { response } = fetched
+  const contentType = normalizeContentType(response.headers.get("content-type"))
+  if (!response.ok || (contentType && contentType !== "application/json" && contentType !== "text/plain")) {
+    await cancelResponseBodySafely(response)
+    return { ok: false }
+  }
+
+  const remaining = Math.max(1, params.deadlineMs - Date.now())
+  const body = await readBoundedResponseText(response, params.maxBytes, AbortSignal.timeout(remaining))
+  if (!body.ok) return { ok: false }
+
+  const payload = parseOembedJson(body.text, params.platform)
+  if (!payload) return { ok: false }
+
+  return {
+    ok: true,
+    payload,
+    httpStatus: response.status,
+    contentType: contentType ?? "application/json",
+  }
+}
+
+/**
+ * Inspects a campaign/social URL safely on the server with strict SSRF
+ * protection, manual redirect validation (max 3 hops), 4.5s timeout, 256 KB
+ * streaming byte cap, official keyless oEmbed for X/TikTok/YouTube, HTML
+ * OpenGraph/JSON-LD/visible text extraction, honest Facebook/Threads login-wall
+ * detection, and deterministic entity + risk-signal extraction.
+ */
+export async function inspectCampaignLink(
+  rawInputUrl: string,
+  deps: LinkInspectorDeps = {}
+): Promise<LinkInspectionResult> {
+  const inputUrl = typeof rawInputUrl === "string" ? rawInputUrl.trim() : ""
+  const fetchImpl = deps.fetchImpl ?? fetch
+  const dnsLookup: DnsLookupFn = deps.dnsLookup ?? ((hostname, options) => nodeDnsLookup(hostname, options))
+  const timeoutMs = deps.timeoutMs ?? LINK_INSPECTOR_TIMEOUT_MS
+  const maxBytes = deps.maxBytes ?? LINK_INSPECTOR_MAX_BYTES
+  const maxRedirects = deps.maxRedirects ?? LINK_INSPECTOR_MAX_REDIRECTS
+  const deadlineMs = Date.now() + timeoutMs
+
+  const initialSyntax = validateUrlSyntaxForSsrf(rawInputUrl)
+  const initialTarget = classifyLinkTarget(rawInputUrl)
+
+  if (!initialSyntax.ok) {
+    return buildResult({
+      inputUrl,
+      finalUrl: null,
+      target: initialTarget,
+      finalTarget: null,
+      fetchStatus: initialSyntax.kind,
+      extractionMethod: "none",
+      httpStatus: null,
+      contentType: null,
+      redirectChain: [],
+    })
+  }
+
+  const redirectChain: string[] = [normalizeDisplayHostname(initialSyntax.hostname)]
+  let currentUrl = initialSyntax.url
+  let currentTarget = initialTarget ?? classifyLinkTarget(currentUrl.toString())
+
+  // Validate initial host DNS before any network call (even before oEmbed).
+  const initialDns = await resolveAndValidatePublicHost(
+    initialSyntax.hostname,
+    dnsLookup,
+    Math.max(1, deadlineMs - Date.now())
+  )
+  if (!initialDns.ok) {
+    return buildResult({
+      inputUrl,
+      finalUrl: currentUrl.toString(),
+      target: initialTarget,
+      finalTarget: currentTarget,
+      fetchStatus: initialDns.kind,
+      extractionMethod: "none",
+      httpStatus: null,
+      contentType: null,
+      redirectChain,
+    })
+  }
+
+  // If the initial URL is directly on an oEmbed-supported platform (non-shortener),
+  // try its official keyless public oEmbed endpoint first.
+  if (
+    currentTarget &&
+    !currentTarget.isShortener &&
+    (currentTarget.platform === "x" || currentTarget.platform === "tiktok" || currentTarget.platform === "youtube")
+  ) {
+    const oembed = await tryOfficialOembedExtraction({
+      platform: currentTarget.platform,
+      targetUrl: currentUrl,
+      dnsLookup,
+      fetchImpl,
+      deadlineMs,
+      maxBytes,
+    })
+    if (oembed.ok) {
+      const entities = extractEntitiesFromInspectedText(oembed.payload.extractedText, [], currentTarget.displayHostname)
+      return buildResult({
+        inputUrl,
+        finalUrl: currentUrl.toString(),
+        target: initialTarget,
+        finalTarget: currentTarget,
+        fetchStatus: "ok",
+        extractionMethod: "oembed",
+        httpStatus: oembed.httpStatus,
+        contentType: oembed.contentType,
+        redirectChain,
+        title: oembed.payload.title,
+        description: null,
+        siteName: oembed.payload.siteName,
+        authorName: oembed.payload.authorName,
+        authorUrl: oembed.payload.authorUrl,
+        extractedText: oembed.payload.extractedText,
+        entities,
+      })
+    }
+  }
+
+  // Follow up to `maxRedirects` manual redirect hops, re-running full SSRF + DNS
+  // checks on every hop before fetching.
+  let finalResponse: Response | null = null
+  let hops = 0
+
+  while (true) {
+    // Initial hop already passed syntax + DNS check above; subsequent hops validate inside loop.
+    const remainingForFetch = deadlineMs - Date.now()
+    if (remainingForFetch <= 0) {
+      return buildResult({
+        inputUrl,
+        finalUrl: currentUrl.toString(),
+        target: initialTarget,
+        finalTarget: currentTarget,
+        fetchStatus: "timeout",
+        extractionMethod: "none",
+        httpStatus: null,
+        contentType: null,
+        redirectChain,
+      })
+    }
+
+    let response: Response
+    try {
+      response = await fetchImpl(currentUrl.toString(), {
+        method: "GET",
+        redirect: "manual",
+        credentials: "omit",
+        signal: AbortSignal.timeout(remainingForFetch),
+        headers: {
+          Accept: "text/html,application/xhtml+xml,application/json;q=0.9,text/plain;q=0.8",
+          "User-Agent": DEFAULT_USER_AGENT,
+        },
+      })
+    } catch (error) {
+      return buildResult({
+        inputUrl,
+        finalUrl: currentUrl.toString(),
+        target: initialTarget,
+        finalTarget: currentTarget,
+        fetchStatus: isTimeoutOrAbortError(error) ? "timeout" : "fetch_error",
+        extractionMethod: "none",
+        httpStatus: null,
+        contentType: null,
+        redirectChain,
+      })
+    }
+
+    if (REDIRECT_STATUS_CODES.has(response.status)) {
+      const rawLocation = response.headers.get("location")
+      await cancelResponseBodySafely(response)
+
+      if (!rawLocation) {
+        return buildResult({
+          inputUrl,
+          finalUrl: currentUrl.toString(),
+          target: initialTarget,
+          finalTarget: currentTarget,
+          fetchStatus: "fetch_error",
+          extractionMethod: "none",
+          httpStatus: response.status,
+          contentType: null,
+          redirectChain,
+        })
+      }
+
+      if (hasControlChars(rawLocation) || hasRawAuthorityAtSign(rawLocation.trim())) {
+        return buildResult({
+          inputUrl,
+          finalUrl: currentUrl.toString(),
+          target: initialTarget,
+          finalTarget: currentTarget,
+          fetchStatus: "ssrf_blocked",
+          extractionMethod: "none",
+          httpStatus: response.status,
+          contentType: null,
+          redirectChain,
+        })
+      }
+
+      let resolvedNext: URL
+      try {
+        resolvedNext = new URL(rawLocation.trim(), currentUrl)
+      } catch {
+        return buildResult({
+          inputUrl,
+          finalUrl: currentUrl.toString(),
+          target: initialTarget,
+          finalTarget: currentTarget,
+          fetchStatus: "ssrf_blocked",
+          extractionMethod: "none",
+          httpStatus: response.status,
+          contentType: null,
+          redirectChain,
+        })
+      }
+
+      const nextSyntax = validateUrlSyntaxForSsrf(resolvedNext.toString())
+      if (!nextSyntax.ok) {
+        return buildResult({
+          inputUrl,
+          finalUrl: currentUrl.toString(),
+          target: initialTarget,
+          finalTarget: currentTarget,
+          fetchStatus: "ssrf_blocked",
+          extractionMethod: "none",
+          httpStatus: response.status,
+          contentType: null,
+          redirectChain,
+        })
+      }
+
+      const nextDns = await resolveAndValidatePublicHost(
+        nextSyntax.hostname,
+        dnsLookup,
+        Math.max(1, deadlineMs - Date.now())
+      )
+      if (!nextDns.ok) {
+        return buildResult({
+          inputUrl,
+          finalUrl: currentUrl.toString(),
+          target: initialTarget,
+          finalTarget: currentTarget,
+          fetchStatus: nextDns.kind,
+          extractionMethod: "none",
+          httpStatus: response.status,
+          contentType: null,
+          redirectChain,
+        })
+      }
+
+      hops += 1
+      if (hops > maxRedirects) {
+        return buildResult({
+          inputUrl,
+          finalUrl: currentUrl.toString(),
+          target: initialTarget,
+          finalTarget: currentTarget,
+          fetchStatus: "too_many_redirects",
+          extractionMethod: "none",
+          httpStatus: response.status,
+          contentType: null,
+          redirectChain,
+        })
+      }
+
+      // Honest login-wall short-circuit when Facebook/Threads redirects to a Meta login page.
+      if (currentTarget && isMetaPlatform(currentTarget.platform) && isMetaLoginRedirectUrl(nextSyntax.url)) {
+        return buildResult({
+          inputUrl,
+          finalUrl: currentUrl.toString(),
+          target: initialTarget,
+          finalTarget: currentTarget,
+          fetchStatus: "login_wall",
+          extractionMethod: "none",
+          httpStatus: response.status,
+          contentType: null,
+          redirectChain,
+        })
+      }
+
+      currentUrl = nextSyntax.url
+      currentTarget = classifyLinkTarget(currentUrl.toString())
+      const nextDisplayHost = normalizeDisplayHostname(nextSyntax.hostname)
+      if (redirectChain[redirectChain.length - 1] !== nextDisplayHost) {
+        redirectChain.push(nextDisplayHost)
+      }
+
+      // If a shortener resolved onto an oEmbed-supported platform (e.g. vt.tiktok.com -> www.tiktok.com),
+      // use the official keyless oEmbed endpoint right away.
+      if (
+        currentTarget &&
+        !currentTarget.isShortener &&
+        (currentTarget.platform === "x" || currentTarget.platform === "tiktok" || currentTarget.platform === "youtube")
+      ) {
+        const oembed = await tryOfficialOembedExtraction({
+          platform: currentTarget.platform,
+          targetUrl: currentUrl,
+          dnsLookup,
+          fetchImpl,
+          deadlineMs,
+          maxBytes,
+        })
+        if (oembed.ok) {
+          const entities = extractEntitiesFromInspectedText(
+            oembed.payload.extractedText,
+            [],
+            currentTarget.displayHostname
+          )
+          return buildResult({
+            inputUrl,
+            finalUrl: currentUrl.toString(),
+            target: initialTarget,
+            finalTarget: currentTarget,
+            fetchStatus: "ok",
+            extractionMethod: "oembed",
+            httpStatus: oembed.httpStatus,
+            contentType: oembed.contentType,
+            redirectChain,
+            title: oembed.payload.title,
+            description: null,
+            siteName: oembed.payload.siteName,
+            authorName: oembed.payload.authorName,
+            authorUrl: oembed.payload.authorUrl,
+            extractedText: oembed.payload.extractedText,
+            entities,
+          })
+        }
+      }
+
+      continue
+    }
+
+    finalResponse = response
+    break
+  }
+
+  const effectivePlatform: LinkPlatform = currentTarget?.platform ?? "website"
+  const httpStatus = finalResponse.status
+  const contentType = normalizeContentType(finalResponse.headers.get("content-type"))
+
+  // Facebook / Threads HTTP 400/401/403/429 indicates an honest Meta login wall.
+  if (
+    isMetaPlatform(effectivePlatform) &&
+    (httpStatus === 400 || httpStatus === 401 || httpStatus === 403 || httpStatus === 429)
+  ) {
+    await cancelResponseBodySafely(finalResponse)
+    return buildResult({
+      inputUrl,
+      finalUrl: currentUrl.toString(),
+      target: initialTarget,
+      finalTarget: currentTarget,
+      fetchStatus: "login_wall",
+      extractionMethod: "none",
+      httpStatus,
+      contentType,
+      redirectChain,
+    })
+  }
+
+  if (!finalResponse.ok) {
+    await cancelResponseBodySafely(finalResponse)
+    return buildResult({
+      inputUrl,
+      finalUrl: currentUrl.toString(),
+      target: initialTarget,
+      finalTarget: currentTarget,
+      fetchStatus: "http_error",
+      extractionMethod: "none",
+      httpStatus,
+      contentType,
+      redirectChain,
+    })
+  }
+
+  if (!contentType || !ALLOWED_CONTENT_TYPES.has(contentType)) {
+    await cancelResponseBodySafely(finalResponse)
+    return buildResult({
+      inputUrl,
+      finalUrl: currentUrl.toString(),
+      target: initialTarget,
+      finalTarget: currentTarget,
+      fetchStatus: "unsupported_content_type",
+      extractionMethod: "none",
+      httpStatus,
+      contentType,
+      redirectChain,
+    })
+  }
+
+  const remainingForBody = Math.max(1, deadlineMs - Date.now())
+  const bodyResult = await readBoundedResponseText(finalResponse, maxBytes, AbortSignal.timeout(remainingForBody))
+  if (!bodyResult.ok) {
+    return buildResult({
+      inputUrl,
+      finalUrl: currentUrl.toString(),
+      target: initialTarget,
+      finalTarget: currentTarget,
+      fetchStatus: bodyResult.kind,
+      extractionMethod: "none",
+      httpStatus,
+      contentType,
+      redirectChain,
+    })
+  }
+
+  const rawBody = bodyResult.text
+  const pageDisplayHost = currentTarget?.displayHostname ?? normalizeDisplayHostname(currentUrl.hostname)
+
+  if (contentType === "text/html" || contentType === "application/xhtml+xml") {
+    const parsedDoc = parseHtmlDocument(rawBody, pageDisplayHost)
+
+    if (isMetaPlatform(effectivePlatform) && isMetaLoginWallDocument(parsedDoc)) {
+      return buildResult({
+        inputUrl,
+        finalUrl: currentUrl.toString(),
+        target: initialTarget,
+        finalTarget: currentTarget,
+        fetchStatus: "login_wall",
+        extractionMethod: "none",
+        httpStatus,
+        contentType,
+        redirectChain,
+      })
+    }
+
+    const entities = extractEntitiesFromInspectedText(parsedDoc.extractedText, parsedDoc.anchorUrls, pageDisplayHost)
+    return buildResult({
+      inputUrl,
+      finalUrl: currentUrl.toString(),
+      target: initialTarget,
+      finalTarget: currentTarget,
+      fetchStatus: "ok",
+      extractionMethod: "html",
+      httpStatus,
+      contentType,
+      redirectChain,
+      title: parsedDoc.title,
+      description: parsedDoc.description,
+      siteName: parsedDoc.siteName,
+      authorName: parsedDoc.authorName,
+      extractedText: parsedDoc.extractedText,
+      entities,
+    })
+  }
+
+  if (contentType === "application/json") {
+    const oembedPayload = parseOembedJson(rawBody, effectivePlatform)
+    if (oembedPayload) {
+      const entities = extractEntitiesFromInspectedText(oembedPayload.extractedText, [], pageDisplayHost)
+      return buildResult({
+        inputUrl,
+        finalUrl: currentUrl.toString(),
+        target: initialTarget,
+        finalTarget: currentTarget,
+        fetchStatus: "ok",
+        extractionMethod: "json",
+        httpStatus,
+        contentType,
+        redirectChain,
+        title: oembedPayload.title,
+        siteName: oembedPayload.siteName,
+        authorName: oembedPayload.authorName,
+        authorUrl: oembedPayload.authorUrl,
+        extractedText: oembedPayload.extractedText,
+        entities,
+      })
+    }
+
+    const cappedJsonText = capText(rawBody, LINK_INSPECTOR_MAX_EXTRACTED_CHARS)
+    const entities = extractEntitiesFromInspectedText(cappedJsonText, [], pageDisplayHost)
+    return buildResult({
+      inputUrl,
+      finalUrl: currentUrl.toString(),
+      target: initialTarget,
+      finalTarget: currentTarget,
+      fetchStatus: "ok",
+      extractionMethod: "json",
+      httpStatus,
+      contentType,
+      redirectChain,
+      extractedText: cappedJsonText,
+      entities,
+    })
+  }
+
+  // `text/plain`
+  const cappedPlainText = capText(rawBody, LINK_INSPECTOR_MAX_EXTRACTED_CHARS)
+  const entities = extractEntitiesFromInspectedText(cappedPlainText, [], pageDisplayHost)
+  return buildResult({
+    inputUrl,
+    finalUrl: currentUrl.toString(),
+    target: initialTarget,
+    finalTarget: currentTarget,
+    fetchStatus: "ok",
+    extractionMethod: "text",
+    httpStatus,
+    contentType,
+    redirectChain,
+    extractedText: cappedPlainText,
+    entities,
+  })
+}
