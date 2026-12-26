@@ -1815,9 +1815,11 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     expect(advSocialUrl.type).toBe("text")
     expect(advSocialUrl.inputMode).toBe("url")
 
-    // Submit with only link (no post content yet) -> fallback card shows, Block 2 stays NEUTRAL (never green!)
+    // Submit with link + campaignTitle ONLY (no post story yet) -> fallback card STILL shows and honestly discloses incomplete lookup, Block 2 stays NEUTRAL (never green!)
     const smartTextarea = container.querySelector<HTMLTextAreaElement>("[data-smart-input]")!
+    const titleInput = container.querySelector<HTMLInputElement>('input[name="campaignTitle"]')!
     setControlValue(smartTextarea, "facebook.com/groups/demo/posts/42")
+    setControlValue(titleInput, "Xây 4 lớp học vùng cao")
     const submitBtn = container.querySelector<HTMLButtonElement>("[data-submit-check]")!
     await act(async () => {
       submitBtn.form?.dispatchEvent(
@@ -1826,7 +1828,10 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     })
 
     expect(container.querySelector('[data-traffic-light-verdict="neutral"]')).not.toBeNull()
-    expect(container.querySelector("[data-link-fallback-card]")).not.toBeNull()
+    const fallbackCard = container.querySelector("[data-link-fallback-card]")!
+    expect(fallbackCard).not.toBeNull()
+    expect(fallbackCard.textContent).toContain("cấu trúc tên miền")
+    expect(fallbackCard.textContent).toContain("chưa hoàn tất đầy đủ")
 
     const block2 = container.querySelector('[data-breakdown-block="red-flags"]')!
     expect(block2.querySelector("[data-red-flags-clear]")).toBeNull()
@@ -1839,14 +1844,17 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     expect(breakdownText).toContain("Ngân hàng Việt Nam hợp lệ")
     expect(breakdownText).not.toMatch(/DOSafe|\bNAPAS\b|\bBIN\b|4\s*lớp/i)
 
-    // Follow-up submit AFTER pasting post content suppresses the login-wall prompt cleanly
+    // Follow-up submit AFTER pasting post content suppresses BOTH the login-wall prompt AND the redundant "Dán thêm nội dung bài đăng" suggestion
     const storyTextarea = container.querySelector<HTMLTextAreaElement>('textarea[name="campaignStory"]')!
-    setControlValue(storyTextarea, "Nội dung kêu gọi ủng hộ 50 suất học bổng đã dán đầy đủ.")
+    setControlValue(storyTextarea, "Nội dung kêu gọi ủng hộ xây 4 lớp học đã dán đầy đủ.")
     await act(async () => {
       submitBtn.form?.dispatchEvent(
         new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
       )
     })
     expect(container.querySelector("[data-link-fallback-card]")).toBeNull()
+    expect(container.querySelector("[data-action-suggestions]")?.textContent).not.toContain(
+      "Dán thêm nội dung bài đăng"
+    )
   })
 })

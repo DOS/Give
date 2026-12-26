@@ -203,7 +203,10 @@ export function formatPlainDisplayCopyVi(raw: string | undefined): string {
     .replace(/\s*\((?:mã\s+)?BIN\s+\d+\)/gi, "")
     .replace(/Mã BIN ngân hàng/gi, "Mã ngân hàng")
     .replace(/\bBIN\b/g, "mã ngân hàng")
-    .replace(/4\s*lớp/gi, "nhiều bước")
+    .replace(
+      /((?:sàng lọc|đối chiếu|kiểm tra|thẩm định|phân tích|quy trình|bộ lọc)\s+)4\s*lớp(?!\s*học)/giu,
+      "$1nhiều bước"
+    )
     .replace(/\s{2,}/g, " ")
     .trim()
 }
@@ -503,7 +506,8 @@ export function buildSmartLinkPillMeta(linkTarget: LinkTargetInfo): SmartLinkPil
  * (`login_wall`, `blocked`, `timeout`, or `error`).
  */
 export function getLinkFallbackNotice(
-  linkInspection: ScreeningLinkInspectionSummary | null | undefined
+  linkInspection: ScreeningLinkInspectionSummary | null | undefined,
+  dosafeStatus?: ScreeningReport["dosafe"]["status"]
 ): LinkFallbackNotice | null {
   if (!linkInspection) return null
   const { fetchStatus } = linkInspection
@@ -519,6 +523,10 @@ export function getLinkFallbackNotice(
   const platformLabelVi = linkInspection.platformLabelVi?.trim() || "Trang nguồn"
   const domainDisplay = (linkInspection.finalDomain || linkInspection.domain || linkInspection.urlMasked || "").trim()
   const domainSuffix = domainDisplay ? ` (${domainDisplay})` : ""
+  const linkCheckLeadVi =
+    dosafeStatus === "ok"
+      ? `Hệ thống đã kiểm tra độ an toàn và đối chiếu cảnh báo cho đường dẫn${domainSuffix}`
+      : `Hệ thống đã kiểm tra cấu trúc tên miền của đường dẫn${domainSuffix} (kênh đối chiếu cảnh báo cộng đồng hiện chưa hoàn tất đầy đủ)`
 
   switch (fetchStatus) {
     case "login_wall":
@@ -527,7 +535,7 @@ export function getLinkFallbackNotice(
         platformLabelVi,
         domainDisplay,
         titleVi: `${platformLabelVi} ẩn nội dung bài đăng với máy chủ tự động`,
-        summaryVi: `Hệ thống đã kiểm tra độ an toàn của đường dẫn${domainSuffix}, nhưng ${platformLabelVi} yêu cầu đăng nhập nên chưa đọc được văn bản bài viết. Hãy dán nội dung bài đăng để AI và quy tắc tự động phân tích trọn vẹn 100% (hoặc tải ảnh biên nhận chuyển khoản nếu bạn muốn kiểm tra dấu hiệu chỉnh sửa ảnh).`,
+        summaryVi: `${linkCheckLeadVi}, nhưng ${platformLabelVi} yêu cầu đăng nhập nên chưa đọc được văn bản bài viết. Hãy dán nội dung bài đăng để AI và quy tắc tự động phân tích trọn vẹn 100% (hoặc tải ảnh biên nhận chuyển khoản nếu bạn muốn kiểm tra dấu hiệu chỉnh sửa ảnh).`,
       }
     case "blocked":
       return {
@@ -535,7 +543,7 @@ export function getLinkFallbackNotice(
         platformLabelVi,
         domainDisplay,
         titleVi: `${platformLabelVi} chặn máy chủ tự động đọc nội dung bài viết`,
-        summaryVi: `Hệ thống đã kiểm tra độ an toàn của đường dẫn${domainSuffix}, nhưng trang đích đang chặn truy cập tự động. Hãy dán nội dung bài đăng để hoàn tất phân tích đầy đủ 100% (hoặc tải ảnh biên nhận/chứng từ nếu muốn kiểm tra dấu hiệu chỉnh sửa ảnh).`,
+        summaryVi: `${linkCheckLeadVi}, nhưng trang đích đang chặn truy cập tự động. Hãy dán nội dung bài đăng để hoàn tất phân tích đầy đủ 100% (hoặc tải ảnh biên nhận/chứng từ nếu muốn kiểm tra dấu hiệu chỉnh sửa ảnh).`,
       }
     case "timeout":
       return {
@@ -543,7 +551,7 @@ export function getLinkFallbackNotice(
         platformLabelVi,
         domainDisplay,
         titleVi: `Trang nguồn (${platformLabelVi}) phản hồi quá chậm`,
-        summaryVi: `Hệ thống đã kiểm tra độ an toàn của đường dẫn${domainSuffix}, nhưng chưa kịp tải văn bản bài viết trong thời gian chờ. Bạn có thể dán trực tiếp nội dung bài đăng để phân tích trọn vẹn ngay (hoặc tải ảnh biên nhận để kiểm tra dấu hiệu chỉnh sửa ảnh).`,
+        summaryVi: `${linkCheckLeadVi}, nhưng chưa kịp tải văn bản bài viết trong thời gian chờ. Bạn có thể dán trực tiếp nội dung bài đăng để phân tích trọn vẹn ngay (hoặc tải ảnh biên nhận để kiểm tra dấu hiệu chỉnh sửa ảnh).`,
       }
     case "error":
       return {
@@ -551,7 +559,7 @@ export function getLinkFallbackNotice(
         platformLabelVi,
         domainDisplay,
         titleVi: `Chưa thể tải tự động nội dung từ ${platformLabelVi}`,
-        summaryVi: `Hệ thống đã kiểm tra độ an toàn của đường dẫn${domainSuffix}, nhưng không đọc được văn bản từ đường dẫn này. Hãy dán nội dung bài đăng để hoàn tất phân tích đầy đủ 100% (hoặc tải ảnh biên nhận để kiểm tra dấu hiệu chỉnh sửa ảnh).`,
+        summaryVi: `${linkCheckLeadVi}, nhưng không đọc được văn bản từ đường dẫn này. Hãy dán nội dung bài đăng để hoàn tất phân tích đầy đủ 100% (hoặc tải ảnh biên nhận để kiểm tra dấu hiệu chỉnh sửa ảnh).`,
       }
   }
 }

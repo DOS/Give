@@ -613,11 +613,13 @@ function itemRiskIcon(key: ItemRiskKey) {
 function DonorRiskBreakdownSection({
   breakdown,
   verdictTone,
+  hasSubmittedStory,
   onPreloadVerificationCard,
   onOpenVerificationCard,
 }: {
   breakdown: DonorRiskBreakdown
   verdictTone: TrafficLightTone
+  hasSubmittedStory: boolean
   onPreloadVerificationCard: () => void
   onOpenVerificationCard: () => void
 }) {
@@ -625,6 +627,9 @@ function DonorRiskBreakdownSection({
   const hasCriticalFlag = scamRedFlags.some((item) => item.severity === "flag")
   const providedItemCount = itemRisks.filter((row) => row.provided).length
   const isVerifiedClear = scamRedFlags.length === 0 && verdictTone === "safe"
+  const displayedSuggestions = hasSubmittedStory
+    ? suggestions.filter((step) => !/^Dán thêm nội dung bài đăng/i.test(step.trim()))
+    : suggestions
 
   return (
     <div className="space-y-4" data-donor-risk-breakdown>
@@ -863,7 +868,7 @@ function DonorRiskBreakdownSection({
         </div>
 
         <ol className="space-y-2" data-action-suggestions>
-          {suggestions.map((step, idx) => (
+          {displayedSuggestions.map((step, idx) => (
             <li key={idx} className="flex min-w-0 items-start gap-2.5 rounded bg-raised p-3 text-sm text-fg">
               <span className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded bg-primary-soft text-xs font-semibold text-primary tabular-nums">
                 {idx + 1}
@@ -1390,7 +1395,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
           bankLabelVi: submittedBank?.shortName,
           accountName: advAccountName || undefined,
           organizerName: advOrganizerName || undefined,
-          hasContent: Boolean(mergedStory || advCampaignTitle),
+          hasContent: Boolean(mergedStory),
         })
         setSubmittedEcho(resolvedCheckedEcho)
         if (result.report) {
@@ -1636,13 +1641,15 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
         bankLabelVi: primaryBank?.bankName || undefined,
         accountName: primaryBank?.accountHolderName || undefined,
         organizerName: activeExtraction.organizerName || undefined,
-        hasContent: Boolean(activeExtraction.storyExcerpt || activeExtraction.campaignTitle),
+        hasContent: Boolean(activeExtraction.storyExcerpt),
       }
     }
     return submittedBreakdownContext ?? undefined
   }, [isShowingScanResult, activeExtraction, submittedBreakdownContext])
   const linkFallbackNotice =
-    report && !activeBreakdownContext?.hasContent ? getLinkFallbackNotice(report.linkInspection) : null
+    report && !activeBreakdownContext?.hasContent
+      ? getLinkFallbackNotice(report.linkInspection, report.dosafe.status)
+      : null
   const donorBreakdown = useMemo(
     () => (report ? buildDonorRiskBreakdown(report, activeBreakdownContext) : null),
     [report, activeBreakdownContext]
@@ -2419,6 +2426,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
               <DonorRiskBreakdownSection
                 breakdown={donorBreakdown}
                 verdictTone={verdict.tone}
+                hasSubmittedStory={Boolean(activeBreakdownContext?.hasContent)}
                 onPreloadVerificationCard={preloadVerificationCardModal}
                 onOpenVerificationCard={() => {
                   setHasOpenedCardModal(true)

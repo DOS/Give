@@ -76,7 +76,7 @@ describe("Smart Input 2.0 platform classification & fallback helpers (Give v101E
     expect(hostPort.linkTarget?.hasSuspiciousTld).toBe(true)
   })
 
-  it("strips internal banking/vendor jargon from display copy (DOSafe, NAPAS, BIN, 4 lớp)", () => {
+  it("strips internal banking/vendor jargon from display copy (DOSafe, NAPAS, BIN, 4 lớp) without corrupting real campaign facts like 'Xây 4 lớp học'", () => {
     expect(formatPlainDisplayCopyVi("Ngân hàng Minh họa (BIN 970436)")).toBe("Ngân hàng Minh họa")
     expect(formatPlainDisplayCopyVi("Ngân hàng NAPAS hợp lệ (VCB)")).toBe("Ngân hàng Việt Nam hợp lệ (VCB)")
     expect(formatPlainDisplayCopyVi("Mã BIN ngân hàng không nằm trong danh sách NAPAS chuẩn của Give")).toBe(
@@ -85,6 +85,8 @@ describe("Smart Input 2.0 platform classification & fallback helpers (Give v101E
     expect(formatPlainDisplayCopyVi("Sàng lọc 4 lớp qua DOSafe")).toBe(
       "Sàng lọc nhiều bước qua hệ thống cảnh báo an toàn"
     )
+    expect(formatPlainDisplayCopyVi("Xây 4 lớp học cho học sinh vùng cao")).toBe("Xây 4 lớp học cho học sinh vùng cao")
+    expect(formatPlainDisplayCopyVi("Xây 24 lớp học ở miền núi")).toBe("Xây 24 lớp học ở miền núi")
   })
 
   it("maps LinkTargetInfo to semantic platform pills and calm Vietnamese hints", () => {
@@ -139,12 +141,18 @@ describe("Smart Input 2.0 platform classification & fallback helpers (Give v101E
     }
 
     for (const status of ["login_wall", "blocked", "timeout", "error"] as const) {
-      const notice = getLinkFallbackNotice({ ...base, fetchStatus: status })
-      expect(notice).not.toBeNull()
-      expect(notice?.fetchStatus).toBe(status)
-      expect(notice?.summaryVi).toContain("facebook.com")
-      expect(notice?.summaryVi).toContain("dán")
-      expect(notice?.summaryVi).toContain("chỉnh sửa ảnh")
+      const okNotice = getLinkFallbackNotice({ ...base, fetchStatus: status }, "ok")
+      expect(okNotice).not.toBeNull()
+      expect(okNotice?.fetchStatus).toBe(status)
+      expect(okNotice?.summaryVi).toContain("facebook.com")
+      expect(okNotice?.summaryVi).toContain("đã kiểm tra độ an toàn và đối chiếu cảnh báo")
+      expect(okNotice?.summaryVi).toContain("dán")
+      expect(okNotice?.summaryVi).toContain("chỉnh sửa ảnh")
+
+      const degradedNotice = getLinkFallbackNotice({ ...base, fetchStatus: status }, "unavailable")
+      expect(degradedNotice?.summaryVi).toContain("cấu trúc tên miền")
+      expect(degradedNotice?.summaryVi).toContain("chưa hoàn tất đầy đủ")
+      expect(degradedNotice?.summaryVi).not.toContain("đã kiểm tra độ an toàn và đối chiếu cảnh báo")
     }
 
     for (const status of ["fetched", "oembed", "skipped"] as const) {
