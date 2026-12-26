@@ -482,6 +482,22 @@ describe("consistency-layer", () => {
       expect(
         fundPersonalStillFlags.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")
       ).toBe(true)
+
+      // Two distinct organizations sharing only generic head/qualifiers ("Quỹ Từ Thiện Ánh Sáng" vs "QUY TU THIEN HY VONG")
+      // MUST emit mismatch flag (+28), NOT the softer abbreviation warning
+      const differentFundsGenericOverlap = evaluateConsistencySignals({
+        surface: "public",
+        organizerName: "Quỹ Từ Thiện Ánh Sáng",
+        accountName: "QUY TU THIEN HY VONG",
+      })
+      expect(
+        differentFundsGenericOverlap.consistencySignals.some(
+          (s) => s.id === "consistency-org-account-name-mismatch" && s.severity === "flag"
+        )
+      ).toBe(true)
+      expect(
+        differentFundsGenericOverlap.consistencySignals.some((s) => s.id === "consistency-org-account-partial-match")
+      ).toBe(false)
     })
   })
 
@@ -578,6 +594,32 @@ describe("consistency-layer", () => {
       expect(
         dotSeparatedDateTimeline.consistencySignals.some((s) => s.id === "consistency-high-goal-missing-transparency")
       ).toBe(false)
+
+      // Explicit statement refusals (pre-posed verbs & post-posed "sao kê: chưa có / không có / không được công khai")
+      // MUST NOT count as having a statement plan (both accented & unaccented)
+      const statementRefusalStories = [
+        "Chúng tôi không cung cấp sao kê vì lý do cá nhân.",
+        "Chung toi khong cung cap sao ke vi ly do ca nhan.",
+        "Không gửi sao kê và không đăng hóa đơn công khai.",
+        "Không cam kết sao kê định kỳ.",
+        "Sao kê: chưa có.",
+        "Sao kê không có, mong mọi người tin tưởng.",
+        "Sao kê không được công khai.",
+        "Sao ke chua co.",
+      ]
+      for (const story of statementRefusalStories) {
+        const res = evaluateConsistencySignals({
+          surface: "public",
+          goalAmountVnd: "60000000",
+          beneficiaryName: "50 học sinh vùng cao",
+          endsAt: "2026-12-31T00:00:00.000Z",
+          phone: "0903814275",
+          campaignStory: story,
+        })
+        const highGoalSig = res.consistencySignals.find((s) => s.id === "consistency-high-goal-missing-transparency")
+        expect(highGoalSig, `Refusal should trigger missing-statement warning: ${story}`).toBeDefined()
+        expect(highGoalSig?.detailVi).toContain("sao kê")
+      }
 
       // Medical wording "chữa bệnh có sao kê" MUST NOT be mistaken for negated "chưa"
       const medicalWithStatement = evaluateConsistencySignals({
@@ -824,6 +866,21 @@ describe("consistency-layer", () => {
       expect(wwwUrlImpersonation.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(
         true
       )
+
+      // Close impersonation phrase variants MUST also flag
+      const variantClaims = [
+        "Tôi là đại diện của Give.vn kêu gọi ủng hộ.",
+        "Đây là đại diện chính thức của Give.vn tại địa phương.",
+        "Chiến dịch đã xác minh trên Give.vn.",
+        "Hồ sơ được xác minh bởi nền tảng Give.vn.",
+      ]
+      for (const claim of variantClaims) {
+        const res = evaluateConsistencySignals({ surface: "public", campaignStory: claim })
+        expect(
+          res.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim"),
+          `Variant impersonation claim should flag: ${claim}`
+        ).toBe(true)
+      }
 
       // Mixed negated + genuine impersonation claim MUST still flag
       const mixedImpersonation = evaluateConsistencySignals({

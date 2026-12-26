@@ -886,6 +886,91 @@ function detectClaimedOrganization(input: ConsistencyEvaluationInput): ClaimedOr
   return { claimed: false, fromTextOnly: false }
 }
 
+const GENERIC_ORG_COMPARISON_TOKENS = new Set([
+  "quy",
+  "tu",
+  "thien",
+  "nguyen",
+  "xa",
+  "hoi",
+  "cong",
+  "dong",
+  "ho",
+  "tro",
+  "nhan",
+  "ai",
+  "dao",
+  "benh",
+  "vien",
+  "truong",
+  "hoc",
+  "tieu",
+  "trung",
+  "dai",
+  "cao",
+  "dang",
+  "mam",
+  "non",
+  "chu",
+  "thap",
+  "do",
+  "ctd",
+  "ubnd",
+  "uy",
+  "ban",
+  "mat",
+  "tran",
+  "to",
+  "quoc",
+  "doan",
+  "thanh",
+  "nien",
+  "ty",
+  "cty",
+  "tnhh",
+  "co",
+  "phan",
+  "cp",
+  "mtv",
+  "1tv",
+  "mot",
+  "trach",
+  "nhiem",
+  "huu",
+  "han",
+  "chuc",
+  "tam",
+  "mai",
+  "am",
+  "chua",
+  "nha",
+  "tho",
+  "tinh",
+  "huyen",
+  "phuong",
+  "quan",
+  "tp",
+  "pho",
+  "th",
+  "thcs",
+  "thpt",
+  "viet",
+  "nam",
+  "vn",
+])
+
+function hasSharedDistinctiveOrgToken(accountName: string, claimedName: string | undefined): boolean {
+  if (!claimedName?.trim()) return false
+  const accountTokens = tokenizeAligned(accountName, MAX_NAME_CHARS).asciiTokens.filter(
+    (t) => !GENERIC_ORG_COMPARISON_TOKENS.has(t)
+  )
+  const claimedSet = new Set(
+    tokenizeAligned(claimedName, MAX_NAME_CHARS).asciiTokens.filter((t) => !GENERIC_ORG_COMPARISON_TOKENS.has(t))
+  )
+  if (accountTokens.length === 0 || claimedSet.size === 0) return false
+  return accountTokens.some((t) => claimedSet.has(t))
+}
+
 function claimedNameIndicatesFund(claimedName: string | undefined): boolean {
   if (!claimedName?.trim()) return false
   const tokens = tokenizeAligned(claimedName, MAX_NAME_CHARS)
@@ -911,10 +996,12 @@ function evaluateOrgVsAccountConsistency(input: ConsistencyEvaluationInput): {
   const comparison = orgClaim.claimedName ? compareOrgLegalName(accountName, orgClaim.claimedName) : null
   const positivePersonalAccount = hasPositivePersonalNameEvidence(accountName)
   const firstAccountToken = tokenizeAligned(accountName, MAX_NAME_CHARS).asciiTokens[0] ?? ""
+  const hasDistinctiveOverlap =
+    comparison?.matchLevel === "partial_match" ? hasSharedDistinctiveOrgToken(accountName, orgClaim.claimedName) : true
   const isMatchedFundAccount =
     firstAccountToken === "quy" &&
     claimedNameIndicatesFund(orgClaim.claimedName) &&
-    (comparison?.matchLevel === "strong_match" || comparison?.matchLevel === "partial_match")
+    (comparison?.matchLevel === "strong_match" || (comparison?.matchLevel === "partial_match" && hasDistinctiveOverlap))
   const effectiveAccountHasOrgMarker = accountHasOrgMarker || isMatchedFundAccount
 
   // Exact diacritic-folded match (e.g. "Quỹ Minh Tâm" === "QUY MINH TAM", "Quỹ Phạm Văn An" === "QUY PHAM VAN AN",
@@ -931,10 +1018,13 @@ function evaluateOrgVsAccountConsistency(input: ConsistencyEvaluationInput): {
   }
 
   // Abbreviated org bank account (e.g. "HOI CTD TINH MINH HOA", "TRUONG TH MINH HOA") or matched `QUY ...` fund account:
-  // on `partial_match` with an institutional marker OR without a leading personal surname,
-  // emit a softer "needs verification" warn rather than a personal-account fraud flag.
+  // on `partial_match` WITH at least one shared distinctive (non-generic) token and either an institutional marker
+  // or no leading personal surname, emit a softer "needs verification" warn rather than a fraud/mismatch flag.
+  // Two different organizations sharing only generic qualifiers ("Quỹ Từ Thiện Ánh Sáng" vs "QUY TU THIEN HY VONG")
+  // fall through as a mismatch.
   if (
     comparison?.matchLevel === "partial_match" &&
+    hasDistinctiveOverlap &&
     (effectiveAccountHasOrgMarker || (!positivePersonalAccount && !COMMON_VN_SURNAMES.has(firstAccountToken)))
   ) {
     return {
@@ -967,8 +1057,12 @@ function evaluateOrgVsAccountConsistency(input: ConsistencyEvaluationInput): {
     }
   }
 
+  const isEffectiveMismatch =
+    Boolean(comparison) &&
+    (comparison!.matchLevel === "mismatch" || (comparison!.matchLevel === "partial_match" && !hasDistinctiveOverlap))
+
   // Case B: Explicit organization name clearly mismatches a different non-personal account name
-  if (!orgClaim.fromTextOnly && comparison && comparison.matchLevel === "mismatch") {
+  if (!orgClaim.fromTextOnly && isEffectiveMismatch) {
     return {
       delta: 28,
       signal: {
@@ -984,7 +1078,7 @@ function evaluateOrgVsAccountConsistency(input: ConsistencyEvaluationInput): {
   }
 
   // Case C: Text-only claim of official institution with mismatched account name
-  if (orgClaim.fromTextOnly && comparison && comparison.matchLevel === "mismatch") {
+  if (orgClaim.fromTextOnly && isEffectiveMismatch) {
     if (!accountHasOrgMarker) {
       return {
         delta: 28,
@@ -1061,9 +1155,21 @@ const BIRTH_OR_INCIDENT_DATE_PHRASES: readonly (readonly string[])[] = [
 ]
 
 const TRANSPARENCY_NEGATION_ACCENTED: readonly (readonly string[])[] = [
+  ["không", "thể", "cung", "cấp"],
+  ["không", "thể", "công", "khai"],
+  ["không", "cung", "cấp"],
+  ["chưa", "cung", "cấp"],
+  ["không", "công", "khai"],
+  ["chưa", "công", "khai"],
+  ["không", "cam", "kết"],
+  ["không", "gửi"],
+  ["chưa", "gửi"],
+  ["không", "đăng"],
+  ["chưa", "đăng"],
+  ["không", "xuất"],
+  ["chưa", "xuất"],
   ["không", "có"],
   ["không", "cần"],
-  ["không", "công", "khai"],
   ["không", "phải"],
   ["không", "hề"],
   ["chưa", "có"],
@@ -1074,9 +1180,21 @@ const TRANSPARENCY_NEGATION_ACCENTED: readonly (readonly string[])[] = [
 ]
 
 const TRANSPARENCY_NEGATION_UNACCENTED: readonly (readonly string[])[] = [
+  ["khong", "the", "cung", "cap"],
+  ["khong", "the", "cong", "khai"],
+  ["khong", "cung", "cap"],
+  ["chua", "cung", "cap"],
+  ["khong", "cong", "khai"],
+  ["chua", "cong", "khai"],
+  ["khong", "cam", "ket"],
+  ["khong", "gui"],
+  ["chua", "gui"],
+  ["khong", "dang"],
+  ["chua", "dang"],
+  ["khong", "xuat"],
+  ["chua", "xuat"],
   ["khong", "co"],
   ["khong", "can"],
-  ["khong", "cong", "khai"],
   ["khong", "phai"],
   ["khong", "he"],
   ["chua", "co"],
@@ -1085,6 +1203,53 @@ const TRANSPARENCY_NEGATION_UNACCENTED: readonly (readonly string[])[] = [
   ["chua"],
   ["thieu"],
 ]
+
+const TRANSPARENCY_POST_NEGATION_ACCENTED: readonly (readonly string[])[] = [
+  ["không", "được", "công", "khai"],
+  ["chưa", "được", "công", "khai"],
+  ["không", "công", "khai"],
+  ["chưa", "công", "khai"],
+  ["không", "có"],
+  ["chưa", "có"],
+  ["chưa", "cập", "nhật"],
+]
+
+const TRANSPARENCY_POST_NEGATION_UNACCENTED: readonly (readonly string[])[] = [
+  ["khong", "duoc", "cong", "khai"],
+  ["chua", "duoc", "cong", "khai"],
+  ["khong", "cong", "khai"],
+  ["chua", "cong", "khai"],
+  ["khong", "co"],
+  ["chua", "co"],
+  ["chua", "cap", "nhat"],
+]
+
+const TRANSPARENCY_POST_NEGATION_FILLERS = new Set(["hien", "la", "dang", "van"])
+
+function hasTransparencyNegationAfter(tokens: AlignedTokens, matchEndIdx: number): boolean {
+  let pos = matchEndIdx
+  if (pos < tokens.asciiTokens.length && TRANSPARENCY_POST_NEGATION_FILLERS.has(tokens.asciiTokens[pos]!)) {
+    pos += 1
+  }
+  if (pos >= tokens.asciiTokens.length) return false
+
+  if (tokens.hasDiacritics) {
+    for (const neg of TRANSPARENCY_POST_NEGATION_ACCENTED) {
+      if (matchesPhraseAt(tokens.unicodeTokens, pos, neg)) return true
+    }
+    if (tokens.unicodeTokens[pos] === tokens.asciiTokens[pos]) {
+      for (const neg of TRANSPARENCY_POST_NEGATION_UNACCENTED) {
+        if (matchesPhraseAt(tokens.asciiTokens, pos, neg)) return true
+      }
+    }
+    return false
+  }
+
+  for (const neg of TRANSPARENCY_POST_NEGATION_UNACCENTED) {
+    if (matchesPhraseAt(tokens.asciiTokens, pos, neg)) return true
+  }
+  return false
+}
 
 function splitClauses(rawText: string): string[] {
   // Split on `.` only when followed by whitespace or end-of-text so abbreviations like `TP.HCM` stay intact.
@@ -1220,7 +1385,11 @@ function hasPositivePhraseInRawText(rawText: string, phrases: readonly (readonly
     const tokens = tokenizeAligned(clause, MAX_TEXT_CHARS)
     for (let i = 0; i < tokens.asciiTokens.length; i += 1) {
       for (const phrase of phrases) {
-        if (matchesPhraseAt(tokens.asciiTokens, i, phrase) && !hasTransparencyNegationBefore(tokens, i)) {
+        if (
+          matchesPhraseAt(tokens.asciiTokens, i, phrase) &&
+          !hasTransparencyNegationBefore(tokens, i) &&
+          !hasTransparencyNegationAfter(tokens, i + phrase.length)
+        ) {
           return true
         }
       }
@@ -1340,7 +1509,10 @@ const GIVE_IMPERSONATION_PHRASES: readonly string[] = [
   "give.vn bao tro",
   "give vn bao tro",
   "duoc bao tro boi give.vn",
+  "da duoc bao tro boi give.vn",
+  "duoc bao tro boi nen tang give.vn",
   "bao tro boi give.vn",
+  "bao tro boi nen tang give.vn",
   "duoc give.vn xac minh",
   "duoc give vn xac minh",
   "duoc nen tang give.vn xac minh",
@@ -1350,9 +1522,18 @@ const GIVE_IMPERSONATION_PHRASES: readonly string[] = [
   "da duoc give.vn xac minh",
   "da duoc give vn xac minh",
   "da duoc xac minh tren give.vn",
+  "da xac minh tren give.vn",
+  "xac minh tren give.vn",
   "duoc xac minh tren give.vn",
+  "da xac minh tai give.vn",
+  "duoc xac minh tai give.vn",
+  "da duoc xac minh boi give.vn",
+  "da duoc xac minh boi nen tang give.vn",
+  "da xac minh boi give.vn",
   "duoc xac minh boi give.vn",
+  "duoc xac minh boi nen tang give.vn",
   "xac minh boi give.vn",
+  "xac minh boi nen tang give.vn",
   "duoc give.vn chung nhan",
   "duoc nen tang give.vn chung nhan",
   "give.vn chung nhan",
@@ -1364,8 +1545,11 @@ const GIVE_IMPERSONATION_PHRASES: readonly string[] = [
   "doi tac chinh thuc give.vn",
   "doi tac chinh thuc cua give.vn",
   "dai dien give.vn",
+  "dai dien cua give.vn",
   "dai dien chinh thuc give.vn",
+  "dai dien chinh thuc cua give.vn",
   "nhan vien give.vn",
+  "nhan vien cua give.vn",
   "verified by give.vn",
   "official give.vn",
   "sponsored by give.vn",
