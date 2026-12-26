@@ -22,9 +22,9 @@ export default function InviteAcceptLoading() {
             <Skeleton className="h-4 w-64 max-w-full" />
           </div>
 
-          <div className="space-y-3 rounded-md bg-surface p-4">
+          <div className="space-y-3 card p-4">
             <Skeleton className="h-5 w-52 max-w-full" />
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               <Skeleton className="h-4 w-full" />
               <Skeleton className="h-4 w-11/12" />
               <Skeleton className="h-4 w-5/6" />

@@ -37,14 +37,22 @@ export default function InviteAcceptErrorPage({
               </ButtonLink>
               <Button onClick={handleRetry}>Thử tải lại</Button>
             </div>
-            <Link href="/" className="inline-flex min-h-11 items-center justify-center text-sm link">
-              Về trang chủ
-            </Link>
+            <div className="flex flex-wrap items-center justify-center gap-4">
+              <Link
+                href="/quan-ly/chien-dich"
+                className="inline-flex min-h-11 items-center justify-center text-sm link"
+              >
+                Chiến dịch của tôi
+              </Link>
+              <Link href="/" className="inline-flex min-h-11 items-center justify-center text-sm link">
+                Về trang chủ
+              </Link>
+            </div>
           </div>
         }
       >
-        Hệ thống tạm thời chưa kiểm tra được liên kết lời mời lúc này. Liên kết lời mời của bạn chưa bị thay đổi — bạn
-        hãy thử tải lại trang sau ít phút.
+        Hệ thống tạm thời chưa tải hoặc kiểm tra được trạng thái lời mời lúc này. Nếu bạn vừa bấm chấp nhận lời mời, hãy
+        kiểm tra lại trong mục Chiến dịch của tôi trước khi mở lại liên kết.
       </EmptyState>
     </div>
   )

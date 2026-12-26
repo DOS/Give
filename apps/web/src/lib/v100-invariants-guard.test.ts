@@ -57,7 +57,7 @@ const WEB_SRC_DIR = resolve(__dirname, "..")
 const WEB_APP_DIR = resolve(WEB_SRC_DIR, "app")
 
 const RAW_TAILWIND_PALETTE_REGEX =
-  /\b(?:bg|text|border)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/g
+  /\b(?:bg|text|border(?:-[trblxyse])?|ring|outline|divide|fill|stroke|from|via|to|decoration|accent|caret|shadow|placeholder)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/g
 
 const VENDOR_OR_TECH_JARGON =
   /\b(?:supabase|vercel|postgres(?:ql)?|next\.js|payos|tingee|stack\s?trace|exception|http\s?500|digest|prisma|graphql|rls|napas)\b/i
@@ -128,6 +128,42 @@ function hasLeadingUseClientDirective(sourceText: string, sf: ts.SourceFile): bo
   )
 }
 
+function unwrapExpression(expr: ts.Expression): ts.Expression {
+  let current = expr
+  while (true) {
+    if (ts.isParenthesizedExpression(current)) {
+      current = current.expression
+      continue
+    }
+    if (ts.isAsExpression(current) || ts.isSatisfiesExpression(current) || ts.isNonNullExpression(current)) {
+      current = current.expression
+      continue
+    }
+    return current
+  }
+}
+
+function getBindingPropertyName(el: ts.BindingElement): string {
+  if (el.propertyName) {
+    if (ts.isIdentifier(el.propertyName) || ts.isStringLiteral(el.propertyName)) {
+      return el.propertyName.text
+    }
+    return ""
+  }
+  return ts.isIdentifier(el.name) ? el.name.text : ""
+}
+
+function isErrorExpression(expr: ts.Expression, errorAliases: ReadonlySet<string>): boolean {
+  const unwrapped = unwrapExpression(expr)
+  if (ts.isIdentifier(unwrapped)) {
+    return errorAliases.has(unwrapped.text)
+  }
+  if (ts.isPropertyAccessExpression(unwrapped) && unwrapped.name.text === "error") {
+    return true
+  }
+  return false
+}
+
 function scanErrorBoundaryHygiene(sourceText: string, fileLabel: string): ErrorBoundaryViolation[] {
   const sf = ts.createSourceFile(fileLabel, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
   const violations: ErrorBoundaryViolation[] = []
@@ -140,32 +176,47 @@ function scanErrorBoundaryHygiene(sourceText: string, fileLabel: string): ErrorB
     })
   }
 
+  // Pass 1: collect any local aliases bound to the `error` prop (e.g. `({ error: e })`, `const err = error`).
+  const errorAliases = new Set<string>(["error"])
+  const collectAliases = (node: ts.Node) => {
+    if (ts.isBindingElement(node) && getBindingPropertyName(node) === "error" && ts.isIdentifier(node.name)) {
+      errorAliases.add(node.name.text)
+    }
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      if (isErrorExpression(node.initializer, errorAliases)) {
+        errorAliases.add(node.name.text)
+      }
+    }
+    ts.forEachChild(node, collectAliases)
+  }
+  collectAliases(sf)
+
   const visit = (node: ts.Node) => {
-    // 1. Direct property access: error.message / error?.message / error.stack / error?.stack
+    // 1. Property access on error or alias: error.message, (error as Error).stack, props.error.message, e.toString()
     if (ts.isPropertyAccessExpression(node)) {
       const propName = node.name.text
-      if ((propName === "message" || propName === "stack") && ts.isIdentifier(node.expression)) {
-        if (node.expression.text === "error") {
-          const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf))
-          violations.push({
-            file: fileLabel,
-            line: line + 1,
-            reason: `must not access error.${propName}`,
-          })
-        }
+      if (
+        (propName === "message" || propName === "stack" || propName === "toString") &&
+        isErrorExpression(node.expression, errorAliases)
+      ) {
+        const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf))
+        violations.push({
+          file: fileLabel,
+          line: line + 1,
+          reason: `must not access error.${propName}`,
+        })
       }
     }
 
-    // 2. Bracket access: error["message"] / error["stack"]
+    // 2. Bracket access: error["message"] / error["stack"] / e["message"]
     if (ts.isElementAccessExpression(node)) {
       if (
-        ts.isIdentifier(node.expression) &&
-        node.expression.text === "error" &&
+        isErrorExpression(node.expression, errorAliases) &&
         node.argumentExpression &&
         (ts.isStringLiteral(node.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(node.argumentExpression))
       ) {
         const key = node.argumentExpression.text
-        if (key === "message" || key === "stack") {
+        if (key === "message" || key === "stack" || key === "toString") {
           const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf))
           violations.push({
             file: fileLabel,
@@ -176,17 +227,25 @@ function scanErrorBoundaryHygiene(sourceText: string, fileLabel: string): ErrorB
       }
     }
 
-    // 3. Destructuring: const { message, stack } = error or ({ error: { message } })
+    // 3. String(error) coercion
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "String") {
+      for (const arg of node.arguments) {
+        if (isErrorExpression(arg, errorAliases)) {
+          const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf))
+          violations.push({
+            file: fileLabel,
+            line: line + 1,
+            reason: "must not coerce error via String(error)",
+          })
+        }
+      }
+    }
+
+    // 4. Destructuring: const { message, stack } = error (or props.error / alias)
     if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name)) {
-      if (node.initializer && ts.isIdentifier(node.initializer) && node.initializer.text === "error") {
+      if (node.initializer && isErrorExpression(node.initializer, errorAliases)) {
         for (const el of node.name.elements) {
-          const propName = el.propertyName
-            ? ts.isIdentifier(el.propertyName) || ts.isStringLiteral(el.propertyName)
-              ? el.propertyName.text
-              : ""
-            : ts.isIdentifier(el.name)
-              ? el.name.text
-              : ""
+          const propName = getBindingPropertyName(el)
           if (propName === "message" || propName === "stack") {
             const { line } = sf.getLineAndCharacterOfPosition(el.getStart(sf))
             violations.push({
@@ -200,20 +259,10 @@ function scanErrorBoundaryHygiene(sourceText: string, fileLabel: string): ErrorB
     }
 
     if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.name)) {
-      const boundProp = node.propertyName
-        ? ts.isIdentifier(node.propertyName) || ts.isStringLiteral(node.propertyName)
-          ? node.propertyName.text
-          : ""
-        : ""
+      const boundProp = getBindingPropertyName(node)
       if (boundProp === "error") {
         for (const nested of node.name.elements) {
-          const propName = nested.propertyName
-            ? ts.isIdentifier(nested.propertyName) || ts.isStringLiteral(nested.propertyName)
-              ? nested.propertyName.text
-              : ""
-            : ts.isIdentifier(nested.name)
-              ? nested.name.text
-              : ""
+          const propName = getBindingPropertyName(nested)
           if (propName === "message" || propName === "stack") {
             const { line } = sf.getLineAndCharacterOfPosition(nested.getStart(sf))
             violations.push({
@@ -254,7 +303,7 @@ const NEW_ERROR_BOUNDARIES: readonly {
     kind: "public",
     Component: InviteAcceptErrorPage,
     expectedHeading: "Không tải được lời mời đồng tổ chức",
-    expectedBodyFragment: "Liên kết lời mời của bạn chưa bị thay đổi",
+    expectedBodyFragment: "kiểm tra lại trong mục Chiến dịch của tôi",
   },
   {
     route: "/trai-nghiem/[slug]",
@@ -396,12 +445,13 @@ describe("Give v100 repo-wide design-token & error-boundary CI guard (DOS/Give#1
     ).toEqual([])
   })
 
-  it("detects raw Tailwind palette classes in static strings, modifier prefixes, and template literals while allowing semantic tokens", () => {
+  it("detects raw Tailwind palette classes in static strings, modifier prefixes, extended utilities, and template literals while allowing semantic tokens", () => {
     const sample = `
       export function Sample({ active }: { active: boolean }) {
         return (
-          <div className="bg-surface text-fg border-border">
-            <span className="bg-red-500 hover:text-slate-600 dark:border-emerald-200">Bad</span>
+          <div className="bg-surface text-fg border-border ring-border">
+            <span className="bg-red-500 hover:text-slate-600 dark:border-emerald-200 ring-red-500 border-t-rose-400">Bad</span>
+            <span className="from-emerald-100 fill-slate-400 divide-gray-200">Extended</span>
             <span className={\`px-2 \${active ? "bg-amber-100" : "bg-primary-soft"} text-sky-700\`}>Template</span>
           </div>
         )
@@ -412,6 +462,11 @@ describe("Give v100 repo-wide design-token & error-boundary CI guard (DOS/Give#1
       "bg-red-500",
       "text-slate-600",
       "border-emerald-200",
+      "ring-red-500",
+      "border-t-rose-400",
+      "from-emerald-100",
+      "fill-slate-400",
+      "divide-gray-200",
       "bg-amber-100",
       "text-sky-700",
     ])
@@ -434,15 +489,17 @@ describe("Give v100 repo-wide design-token & error-boundary CI guard (DOS/Give#1
     ).toEqual([])
   })
 
-  it('detects missing "use client" directive and error.message/error.stack leaks via property, bracket, or destructuring access', () => {
+  it('detects missing "use client" directive and error leaks via direct, aliased, wrapped, props.error, String(), or toString() access', () => {
     const leakyBoundary = `
-      export default function LeakyError({ error, error: { stack } }: { error: Error }) {
-        const { message } = error
+      export default function LeakyError(props: { error: Error }, { error: err, error: { stack } }: { error: Error }) {
+        const { message } = err
         return (
           <div>
-            <p>{error.message}</p>
-            <pre>{error.stack}</pre>
-            <p>{error["message"]}</p>
+            <p>{props.error.message}</p>
+            <pre>{(err as Error).stack}</pre>
+            <p>{err["message"]}</p>
+            <p>{String(err)}</p>
+            <p>{err.toString()}</p>
             <span>{message}{stack}</span>
           </div>
         )
@@ -456,6 +513,8 @@ describe("Give v100 repo-wide design-token & error-boundary CI guard (DOS/Give#1
       "must not access error.message",
       "must not access error.stack",
       'must not access error["message"]',
+      "must not coerce error via String(error)",
+      "must not access error.toString",
     ])
   })
 })
