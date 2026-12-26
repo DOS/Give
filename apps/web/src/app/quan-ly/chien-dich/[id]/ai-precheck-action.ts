@@ -1,6 +1,18 @@
 "use server"
 
-import { dosafeBankCodeFromBin, type ScreeningInput, type ScreeningReport } from "@/lib/ai-screening/types"
+import { maskUrlForDisplay, scrubPiiForDisplay } from "@/lib/ai-screening/report-breakdown"
+import {
+  dosafeBankCodeFromBin,
+  PILLAR_LABELS_VI,
+  type DosafeEntityVerdict,
+  type PillarSummary,
+  type RiskSignal,
+  type ScreeningCompletenessSummary,
+  type ScreeningInput,
+  type ScreeningLinkInspectionSummary,
+  type ScreeningPillar,
+  type ScreeningReport,
+} from "@/lib/ai-screening/types"
 import { requireSession } from "@/lib/auth/session"
 import { boundAccountOf } from "@/lib/campaign-account"
 import { getMyCampaignRole } from "@/lib/campaign-members"
@@ -24,6 +36,235 @@ export type OrganizerAiPrecheckResult =
 
 const NOT_FOUND_ERROR = "Không tìm thấy chiến dịch hoặc bạn không có quyền kiểm tra."
 const FORBIDDEN_ERROR = "Bạn không có quyền chạy kiểm tra AI cho chiến dịch này."
+
+const CONTENT_ONLY_BLOCKED_SIGNAL_IDS = new Set([
+  "organizer-db-frequent-swaps",
+  "organizer-db-pending-swap",
+  "consistency-org-personal-account-mismatch",
+  "consistency-org-account-name-mismatch",
+  "consistency-org-account-partial-match",
+])
+
+const OWNER_PRIVATE_MISSING_FACT_RE =
+  /(?:số điện thoại|\bsđt\b|tài khoản ngân hàng|tài khoản nhận tiền|chủ tài khoản|\bstk\b)/iu
+
+function clampPercent(value: number): number {
+  if (!Number.isFinite(value)) return 0
+  return Math.max(0, Math.min(100, Math.round(value)))
+}
+
+function clampNonNegativeInt(value: number): number {
+  if (!Number.isFinite(value)) return 0
+  return Math.max(0, Math.round(value))
+}
+
+function sanitizeStringList(
+  items: readonly string[] | undefined,
+  maxChars: number,
+  predicate?: (item: string) => boolean
+): string[] {
+  if (!items || items.length === 0) return []
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const raw of items) {
+    const cleaned = scrubPiiForDisplay(raw, maxChars)
+    if (!cleaned) continue
+    if (predicate && !predicate(cleaned)) continue
+    if (!seen.has(cleaned)) {
+      seen.add(cleaned)
+      out.push(cleaned)
+    }
+  }
+  return out
+}
+
+function isSignalAllowedForScope(signal: RiskSignal, scope: OrganizerPrecheckScope): boolean {
+  if (scope === "full_owner") return true
+  if (signal.pillar === "bank_account") return false
+  if (signal.pillar === "phone") return signal.id === "phone-offplatform-in-text"
+  if (CONTENT_ONLY_BLOCKED_SIGNAL_IDS.has(signal.id)) return false
+  return true
+}
+
+function sanitizeSignalForOrganizer(signal: RiskSignal): RiskSignal {
+  const { evidenceUrl: _omittedEvidenceUrl, evidenceQuote, ...rest } = signal
+  const safeQuote = evidenceQuote ? scrubPiiForDisplay(evidenceQuote, 200) || undefined : undefined
+  return {
+    ...rest,
+    titleVi: scrubPiiForDisplay(signal.titleVi, 200),
+    detailVi: scrubPiiForDisplay(signal.detailVi, 400),
+    ...(safeQuote ? { evidenceQuote: safeQuote } : {}),
+  }
+}
+
+function sanitizePillarForOrganizer(
+  pillarKey: ScreeningPillar,
+  pillar: PillarSummary,
+  scope: OrganizerPrecheckScope
+): PillarSummary {
+  if (scope === "content_only" && pillarKey === "bank_account") {
+    return {
+      pillar: "bank_account",
+      labelVi: PILLAR_LABELS_VI.bank_account,
+      score: 0,
+      level: "low",
+      checked: false,
+      signals: [],
+    }
+  }
+
+  const safeSignals = pillar.signals
+    .filter((signal) => isSignalAllowedForScope(signal, scope))
+    .map(sanitizeSignalForOrganizer)
+
+  if (scope === "content_only" && pillarKey === "phone" && safeSignals.length === 0) {
+    return {
+      pillar: "phone",
+      labelVi: PILLAR_LABELS_VI.phone,
+      score: 0,
+      level: "low",
+      checked: false,
+      signals: [],
+    }
+  }
+
+  return {
+    ...pillar,
+    signals: safeSignals,
+  }
+}
+
+function sanitizeDosafeVerdictForOrganizer(verdict: DosafeEntityVerdict): DosafeEntityVerdict {
+  const entityTypeLower = verdict.entityType.trim().toLowerCase()
+  const safeEntityId =
+    entityTypeLower === "url"
+      ? maskUrlForDisplay(verdict.entityIdMasked)
+      : scrubPiiForDisplay(verdict.entityIdMasked, 120)
+  const safeSummary = verdict.summary ? scrubPiiForDisplay(verdict.summary, 400) || undefined : undefined
+  const safeSignals = verdict.signals.map((item) => scrubPiiForDisplay(item, 200)).filter(Boolean)
+
+  return {
+    ...verdict,
+    entityIdMasked: safeEntityId,
+    signals: safeSignals,
+    ...(safeSummary !== undefined ? { summary: safeSummary } : {}),
+  }
+}
+
+function sanitizeCompletenessForOrganizer(
+  completeness: ScreeningCompletenessSummary | undefined,
+  scope: OrganizerPrecheckScope
+): ScreeningCompletenessSummary | undefined {
+  if (!completeness) return undefined
+  const missingFactsVi = sanitizeStringList(
+    completeness.missingFactsVi,
+    240,
+    scope === "content_only" ? (fact) => !OWNER_PRIVATE_MISSING_FACT_RE.test(fact) : undefined
+  )
+  return {
+    score: clampPercent(completeness.score),
+    providedCount: clampNonNegativeInt(completeness.providedCount),
+    missingFactsVi,
+  }
+}
+
+function sanitizeLinkInspectionForOrganizer(
+  linkInspection: ScreeningLinkInspectionSummary | undefined,
+  scope: OrganizerPrecheckScope
+): ScreeningLinkInspectionSummary | undefined {
+  if (!linkInspection) return undefined
+  const rawUrlMasked = linkInspection.urlMasked?.trim() ?? ""
+  const urlMasked =
+    rawUrlMasked && /\s/.test(rawUrlMasked) ? scrubPiiForDisplay(rawUrlMasked, 160) : maskUrlForDisplay(rawUrlMasked)
+  const domain = scrubPiiForDisplay(linkInspection.domain, 120)
+  const finalDomain = linkInspection.finalDomain
+    ? scrubPiiForDisplay(linkInspection.finalDomain, 120) || undefined
+    : undefined
+  const pageTitle = linkInspection.pageTitle
+    ? scrubPiiForDisplay(linkInspection.pageTitle, 160) || undefined
+    : undefined
+
+  return {
+    urlMasked,
+    platform: linkInspection.platform,
+    platformLabelVi: scrubPiiForDisplay(linkInspection.platformLabelVi, 80),
+    domain,
+    ...(finalDomain ? { finalDomain } : {}),
+    isHttps: Boolean(linkInspection.isHttps),
+    isShortener: Boolean(linkInspection.isShortener),
+    fetchStatus: linkInspection.fetchStatus,
+    fetchNoteVi: scrubPiiForDisplay(linkInspection.fetchNoteVi, 320),
+    ...(pageTitle ? { pageTitle } : {}),
+    extractedPhoneCount: scope === "content_only" ? 0 : clampNonNegativeInt(linkInspection.extractedPhoneCount),
+    extractedBankAccountCount:
+      scope === "content_only" ? 0 : clampNonNegativeInt(linkInspection.extractedBankAccountCount),
+    ...(linkInspection.dosafeVerifiedExact === true ? { dosafeVerifiedExact: true } : {}),
+  }
+}
+
+/**
+ * Sanitizes a `ScreeningReport` before returning it to `/quan-ly/chien-dich/[id]`,
+ * preserving Give v101 fields (`completeness`, `ai.accuracyAssessmentVi`,
+ * `ai.scamIndicatorsVi`, and safe `linkInspection`) while scrubbing inline PII
+ * (Decree 13) and enforcing `#264` co-organizer isolation on `content_only`.
+ */
+function sanitizeOrganizerPrecheckReport(report: ScreeningReport, scope: OrganizerPrecheckScope): ScreeningReport {
+  const safePillars: Record<ScreeningPillar, PillarSummary> = {
+    phone: sanitizePillarForOrganizer("phone", report.pillars.phone, scope),
+    bank_account: sanitizePillarForOrganizer("bank_account", report.pillars.bank_account, scope),
+    organizer: sanitizePillarForOrganizer("organizer", report.pillars.organizer, scope),
+    campaign_content: sanitizePillarForOrganizer("campaign_content", report.pillars.campaign_content, scope),
+  }
+
+  const safeSignals = report.signals
+    .filter((signal) => isSignalAllowedForScope(signal, scope))
+    .map(sanitizeSignalForOrganizer)
+
+  const safeVerdicts = report.dosafe.verdicts
+    .filter((verdict) => {
+      if (scope === "full_owner") return true
+      const entityTypeLower = verdict.entityType.trim().toLowerCase()
+      return entityTypeLower !== "bank_account" && entityTypeLower !== "phone"
+    })
+    .map(sanitizeDosafeVerdictForOrganizer)
+
+  const safeAiSummaryVi = report.ai.summaryVi ? scrubPiiForDisplay(report.ai.summaryVi, 500) || undefined : undefined
+  const safeAccuracyAssessmentVi = report.ai.accuracyAssessmentVi
+    ? scrubPiiForDisplay(report.ai.accuracyAssessmentVi, 600) || undefined
+    : undefined
+  const safeDecree93Gaps = sanitizeStringList(report.ai.decree93Gaps, 240)
+  const safeScamIndicatorsVi = sanitizeStringList(report.ai.scamIndicatorsVi, 240)
+  const safeRecommendedChecksVi = sanitizeStringList(report.ai.recommendedChecksVi, 240)
+
+  const safeCompleteness = sanitizeCompletenessForOrganizer(report.completeness, scope)
+  const safeLinkInspection = sanitizeLinkInspectionForOrganizer(report.linkInspection, scope)
+
+  return {
+    overallScore: clampPercent(report.overallScore),
+    riskLevel: report.riskLevel,
+    trustLabelVi: report.trustLabelVi,
+    summaryVi: scrubPiiForDisplay(report.summaryVi, 800),
+    pillars: safePillars,
+    signals: safeSignals,
+    dosafe: {
+      status: report.dosafe.status,
+      verdicts: safeVerdicts,
+    },
+    ai: {
+      status: report.ai.status,
+      ...(report.ai.model ? { model: report.ai.model } : {}),
+      ...(safeAiSummaryVi ? { summaryVi: safeAiSummaryVi } : {}),
+      ...(safeAccuracyAssessmentVi ? { accuracyAssessmentVi: safeAccuracyAssessmentVi } : {}),
+      decree93Gaps: safeDecree93Gaps,
+      ...(safeScamIndicatorsVi.length > 0 ? { scamIndicatorsVi: safeScamIndicatorsVi } : {}),
+      recommendedChecksVi: safeRecommendedChecksVi,
+    },
+    ...(safeLinkInspection ? { linkInspection: safeLinkInspection } : {}),
+    ...(safeCompleteness ? { completeness: safeCompleteness } : {}),
+    disclaimerVi: report.disclaimerVi,
+    checkedAt: report.checkedAt,
+  }
+}
 
 /**
  * Organizer Pre-Submission AI Self-Check Server Action (DOS/Give#557).
@@ -144,11 +385,12 @@ export async function runOrganizerAiPrecheckAction(campaignId: string): Promise<
   }
 
   try {
+    const scope: OrganizerPrecheckScope = isOwner ? "full_owner" : "content_only"
     const report = await runTrustScreening(baseInput, { db })
     return {
       ok: true,
-      report,
-      scope: isOwner ? "full_owner" : "content_only",
+      report: sanitizeOrganizerPrecheckReport(report, scope),
+      scope,
     }
   } catch (error) {
     console.error("organizer ai precheck failed", error instanceof Error ? error.message : "unknown")

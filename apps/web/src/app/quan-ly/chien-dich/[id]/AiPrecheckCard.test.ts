@@ -330,4 +330,232 @@ describe("AiPrecheckCard (DOS/Give#557)", () => {
     })
     container.remove()
   })
+
+  it("renders Give v102D completeness progress bar, missing transparency checklist, cross-field consistency, scam-warning coaching, safe link inspection, and 1-tap anchor jump links for owners (DOS/Give#1385)", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const action = vi.fn<() => Promise<OrganizerAiPrecheckResult>>(async () => ({
+      ok: true,
+      report: makeReport({
+        signals: [
+          {
+            id: "consistency-high-goal-missing-transparency",
+            pillar: "campaign_content",
+            severity: "warn",
+            titleVi: "Mục tiêu lớn nhưng chưa chia mốc giải ngân rõ ràng",
+            detailVi: "Cần bổ sung mốc giải ngân tương ứng với tổng mục tiêu.",
+            source: "rules",
+          },
+        ],
+        completeness: {
+          score: 65,
+          providedCount: 4,
+          missingFactsVi: [
+            "Chưa có thông tin tài khoản ngân hàng nhận tiền",
+            "Kế hoạch minh bạch còn sơ sài (cần nêu rõ đối tượng thụ hưởng, thời hạn và sao kê)",
+            "Nội dung bài kêu gọi quá ngắn, chưa đủ bối cảnh để đối chiếu",
+          ],
+        },
+        ai: {
+          status: "ok",
+          model: "google/gemini-2.5-flash",
+          summaryVi: "Hồ sơ cần làm rõ mốc giải ngân.",
+          accuracyAssessmentVi:
+            "Mục tiêu gây quỹ khớp câu chuyện theo phân tích DOS Claw, nhưng cần bổ sung mốc giải ngân và đối chiếu NAPAS.",
+          decree93Gaps: ["Bổ sung lịch công khai sao kê theo Nghị định 93/2021/NĐ-CP."],
+          scamIndicatorsVi: [
+            "Cách diễn đạt thúc ép chuyển gấp trong 2 giờ dễ bị DOSafe gắn cờ rủi ro.",
+            "Chưa nêu rõ các mốc giải ngân tương ứng với số tiền kêu gọi.",
+          ],
+          recommendedChecksVi: [],
+        },
+        linkInspection: {
+          urlMasked: "facebook.com/posts/12345",
+          platform: "facebook",
+          platformLabelVi: "Facebook",
+          domain: "facebook.com",
+          isHttps: true,
+          isShortener: false,
+          fetchStatus: "login_wall",
+          fetchNoteVi: "Facebook yêu cầu đăng nhập nên chưa đọc được toàn bộ bài đăng.",
+          extractedPhoneCount: 0,
+          extractedBankAccountCount: 0,
+        },
+      }),
+      scope: "full_owner",
+    }))
+
+    const container = document.createElement("div")
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    await act(async () => {
+      root.render(createElement(AiPrecheckCard, { isOwner: true, action }))
+    })
+    await act(async () => {
+      container.querySelector("button")!.click()
+    })
+
+    // Completeness progress bar & percentage
+    const completenessBox = container.querySelector("[data-ai-precheck-completeness]")
+    expect(completenessBox).not.toBeNull()
+    expect(container.querySelector("[data-ai-precheck-completeness-score]")?.textContent).toBe("65%")
+    const progressEl = container.querySelector('[role="progressbar"]')
+    expect(progressEl).not.toBeNull()
+    expect(progressEl?.getAttribute("aria-valuenow")).toBe("65")
+    expect(progressEl?.getAttribute("aria-label")).toContain("65%")
+
+    // Missing transparency checklist with 1-tap anchors (#receiving-account, #milestones, #content)
+    const missingBox = container.querySelector("[data-ai-precheck-missing-facts]")
+    expect(missingBox).not.toBeNull()
+    expect(missingBox?.querySelector('a[href="#receiving-account"]')).not.toBeNull()
+    expect(missingBox?.querySelector('a[href="#milestones"]')).not.toBeNull()
+    expect(missingBox?.querySelector('a[href="#content"]')).not.toBeNull()
+
+    // Cross-field consistency assessment & constructive scam-warning coaching
+    const consistencyBox = container.querySelector("[data-ai-precheck-consistency]")
+    expect(consistencyBox).not.toBeNull()
+    expect(consistencyBox?.textContent).toContain("Đánh giá tính nhất quán giữa các mục")
+    expect(consistencyBox?.textContent).toContain("Mục tiêu gây quỹ khớp câu chuyện")
+
+    const scamBox = container.querySelector("[data-ai-precheck-scam-indicators]")
+    expect(scamBox).not.toBeNull()
+    expect(scamBox?.textContent).toContain("Câu chữ dễ khiến nhà hảo tâm nghi ngại")
+    expect(scamBox?.textContent).toContain("2 điểm nên điều chỉnh")
+    expect(scamBox?.querySelector('a[href="#content"]')).not.toBeNull()
+    expect(scamBox?.querySelector('a[href="#milestones"]')).not.toBeNull()
+
+    // Progressive-disclosure link inspection summary (no raw external anchor)
+    const linkDetails = container.querySelector("[data-ai-precheck-link-inspection]")
+    expect(linkDetails).not.toBeNull()
+    expect(linkDetails?.textContent).toContain("facebook.com/posts/12345")
+    expect(linkDetails?.querySelector('a[href^="http"]')).toBeNull()
+
+    // Consistency signal jumps to #milestones
+    const signalMilestoneLink = container.querySelector('ul.divide-y a[href="#milestones"]')
+    expect(signalMilestoneLink).not.toBeNull()
+
+    // Zero internal vendor jargon & zero nested .card
+    expect(container.textContent).not.toMatch(/DOSafe|DOS\s*Claw|\bNAPAS\b|\bBIN\b|4\s*lớp/i)
+    const section = container.querySelector("section#ai-precheck")
+    expect(section?.querySelectorAll(".card")).toHaveLength(0)
+
+    await act(async () => {
+      root.unmount()
+    })
+    container.remove()
+  })
+
+  it("enforces #264 content_only co-organizer isolation in v102D completeness checklist and coaching jump links (DOS/Give#1385)", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const action = vi.fn<() => Promise<OrganizerAiPrecheckResult>>(async () => ({
+      ok: true,
+      report: makeReport({
+        signals: [],
+        completeness: {
+          score: 50,
+          providedCount: 3,
+          missingFactsVi: [
+            "Chưa có số điện thoại liên hệ để đối chiếu",
+            "Chưa có thông tin tài khoản ngân hàng nhận tiền",
+            "Kế hoạch minh bạch còn sơ sài (cần nêu rõ đối tượng thụ hưởng, thời hạn và sao kê)",
+          ],
+        },
+        ai: {
+          status: "ok",
+          accuracyAssessmentVi: "Câu chuyện rõ ràng nhưng nên bổ sung mốc giải ngân.",
+          decree93Gaps: [],
+          scamIndicatorsVi: [
+            "Cần kiểm tra lại tên chủ tài khoản ngân hàng nhận tiền cho khớp hồ sơ.",
+            "Tránh dùng câu từ thúc ép chuyển khoản gấp.",
+          ],
+          recommendedChecksVi: [],
+        },
+      }),
+      scope: "content_only",
+    }))
+
+    const container = document.createElement("div")
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    await act(async () => {
+      root.render(createElement(AiPrecheckCard, { isOwner: false, action }))
+    })
+    await act(async () => {
+      container.querySelector("button")!.click()
+    })
+
+    // Completeness renders cleanly with honest content-only note, filtering out owner-private phone/bank items
+    const completenessBox = container.querySelector("[data-ai-precheck-completeness]")
+    expect(completenessBox).not.toBeNull()
+    expect(completenessBox?.textContent).toContain("50%")
+    expect(completenessBox?.textContent).toContain("phạm vi nội dung đồng tổ chức quản lý")
+
+    const missingBox = container.querySelector("[data-ai-precheck-missing-facts]")
+    expect(missingBox).not.toBeNull()
+    expect(missingBox?.textContent).toContain("Kế hoạch minh bạch còn sơ sài")
+    expect(missingBox?.textContent).not.toContain("Chưa có số điện thoại liên hệ")
+    expect(missingBox?.textContent).not.toContain("Chưa có thông tin tài khoản ngân hàng")
+
+    // Strictly ZERO financial/account or owner-profile jump links for content_only editors
+    expect(container.querySelector('a[href="#receiving-account"]')).toBeNull()
+    expect(container.querySelector('a[href="/quan-ly"]')).toBeNull()
+    // Content & milestone jump links still work
+    expect(container.querySelector('a[href="#milestones"]')).not.toBeNull()
+    expect(container.querySelector('a[href="#content"]')).not.toBeNull()
+
+    await act(async () => {
+      root.unmount()
+    })
+    container.remove()
+  })
+
+  it("shows positive confirmation when completeness is high with zero missing facts and zero actionable signals", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const action = vi.fn<() => Promise<OrganizerAiPrecheckResult>>(async () => ({
+      ok: true,
+      report: makeReport({
+        overallScore: 8,
+        riskLevel: "low",
+        trustLabelVi: "Tín hiệu minh bạch ổn định",
+        summaryVi: "Hồ sơ rõ ràng và đầy đủ thông tin minh bạch.",
+        signals: [],
+        completeness: {
+          score: 100,
+          providedCount: 6,
+          missingFactsVi: [],
+        },
+        ai: {
+          status: "ok",
+          accuracyAssessmentVi: "Mục tiêu, mốc giải ngân và kế hoạch sao kê đồng bộ.",
+          decree93Gaps: [],
+          scamIndicatorsVi: [],
+          recommendedChecksVi: [],
+        },
+      }),
+      scope: "full_owner",
+    }))
+
+    const container = document.createElement("div")
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    await act(async () => {
+      root.render(createElement(AiPrecheckCard, { isOwner: true, action }))
+    })
+    await act(async () => {
+      container.querySelector("button")!.click()
+    })
+
+    expect(container.querySelector("[data-ai-precheck-completeness-score]")?.textContent).toBe("100%")
+    expect(container.querySelector("[data-ai-precheck-completeness-badge]")?.textContent).toBe("Thông tin khá đầy đủ")
+    expect(container.querySelector("[data-ai-precheck-missing-facts-clear]")).not.toBeNull()
+    expect(container.querySelector("[data-ai-precheck-scam-indicators]")).toBeNull()
+    expect(container.textContent).toContain("Chưa phát hiện cảnh báo rủi ro nổi bật")
+
+    await act(async () => {
+      root.unmount()
+    })
+    container.remove()
+  })
 })

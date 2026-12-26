@@ -362,4 +362,303 @@ describe("runOrganizerAiPrecheckAction (DOS/Give#557)", () => {
     })
     errorSpy.mockRestore()
   })
+
+  it("passes sanitized Give v101 fields (completeness, accuracyAssessmentVi, scamIndicatorsVi, linkInspection) for owners and scrubs inline PII (DOS/Give#1385)", async () => {
+    state.runTrustScreeningMock.mockResolvedValue({
+      ...SAMPLE_REPORT,
+      overallScore: 108,
+      summaryVi: "Kiểm tra cho tài khoản 0011009988776 và SĐT 0912345678.",
+      completeness: {
+        score: 72.6,
+        providedCount: 4,
+        missingFactsVi: [
+          "Thiếu kế hoạch minh bạch (đối tượng thụ hưởng, thời hạn tiếp nhận và sao kê)",
+          "Thiếu kế hoạch minh bạch (đối tượng thụ hưởng, thời hạn tiếp nhận và sao kê)",
+          "Chưa có số điện thoại liên hệ để đối chiếu",
+        ],
+      },
+      ai: {
+        status: "ok",
+        model: "google/gemini-2.5-flash",
+        summaryVi: "Nội dung rõ ràng nhưng cần bổ sung lộ trình sao kê.",
+        accuracyAssessmentVi:
+          "Mục tiêu 80 triệu khớp với 2 mốc; cần xác nhận lại SĐT 0912345678 và email owner@example.com.",
+        decree93Gaps: ["Bổ sung kế hoạch công khai sao kê theo Nghị định 93."],
+        scamIndicatorsVi: [
+          "Có cụm từ thúc ép chuyển gấp vào STK 0011009988776.",
+          "Có cụm từ thúc ép chuyển gấp vào STK 0011009988776.",
+        ],
+        recommendedChecksVi: ["Bổ sung biên bản phối hợp địa phương."],
+      },
+      linkInspection: {
+        urlMasked: "https://facebook.com/posts/12345?token=secret&phone=0912345678",
+        platform: "facebook",
+        platformLabelVi: "Facebook",
+        domain: "facebook.com",
+        finalDomain: "m.facebook.com",
+        isHttps: true,
+        isShortener: false,
+        fetchStatus: "login_wall",
+        fetchNoteVi: "Facebook yêu cầu đăng nhập; liên hệ 0912345678 để xem chi tiết.",
+        pageTitle: "Bài đăng gây quỹ 0912345678",
+        extractedPhoneCount: 1,
+        extractedBankAccountCount: 1,
+        dosafeVerifiedExact: true,
+      },
+    } satisfies ScreeningReport)
+
+    const res = await runOrganizerAiPrecheckAction(CAMPAIGN)
+    expect(res.ok).toBe(true)
+    if (!res.ok) return
+
+    expect(res.scope).toBe("full_owner")
+    expect(res.report.overallScore).toBe(100)
+    expect(res.report.completeness).toEqual({
+      score: 73,
+      providedCount: 4,
+      missingFactsVi: [
+        "Thiếu kế hoạch minh bạch (đối tượng thụ hưởng, thời hạn tiếp nhận và sao kê)",
+        "Chưa có số điện thoại liên hệ để đối chiếu",
+      ],
+    })
+    expect(res.report.ai.accuracyAssessmentVi).toContain("Mục tiêu 80 triệu khớp với 2 mốc")
+    expect(res.report.ai.accuracyAssessmentVi).not.toContain("0912345678")
+    expect(res.report.ai.accuracyAssessmentVi).not.toContain("owner@example.com")
+    expect(res.report.ai.scamIndicatorsVi).toHaveLength(1)
+    expect(res.report.ai.scamIndicatorsVi?.[0]).not.toContain("0011009988776")
+    expect(res.report.summaryVi).not.toContain("0011009988776")
+    expect(res.report.summaryVi).not.toContain("0912345678")
+
+    expect(res.report.linkInspection).toEqual({
+      urlMasked: "facebook.com/posts/12345",
+      platform: "facebook",
+      platformLabelVi: "Facebook",
+      domain: "facebook.com",
+      finalDomain: "m.facebook.com",
+      isHttps: true,
+      isShortener: false,
+      fetchStatus: "login_wall",
+      fetchNoteVi: expect.not.stringContaining("0912345678"),
+      pageTitle: expect.not.stringContaining("0912345678"),
+      extractedPhoneCount: 1,
+      extractedBankAccountCount: 1,
+      dosafeVerifiedExact: true,
+    })
+  })
+
+  it("enforces #264 co-organizer isolation across v101 completeness, signals, verdicts, and linkInspection (DOS/Give#1385)", async () => {
+    state.session = { user: { id: EDITOR, email: null, name: null }, accessToken: "editor-jwt" }
+    const baseHandler = state.userHandler
+    state.userHandler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") {
+        return { data: [{ campaign_id: CAMPAIGN, role: "editor" }] }
+      }
+      return baseHandler(call)
+    }
+
+    state.runTrustScreeningMock.mockResolvedValue({
+      ...SAMPLE_REPORT,
+      pillars: {
+        ...SAMPLE_REPORT.pillars,
+        bank_account: {
+          pillar: "bank_account",
+          labelVi: "Tài khoản nhận tiền",
+          score: 50,
+          level: "high",
+          checked: true,
+          signals: [
+            {
+              id: "bank-holder-name-mismatch",
+              pillar: "bank_account",
+              severity: "flag",
+              titleVi: "Tên chủ tài khoản không khớp 0011009988776",
+              detailVi: "Chủ tài khoản tư nhân khác pháp lý.",
+              source: "rules",
+            },
+          ],
+        },
+        phone: {
+          pillar: "phone",
+          labelVi: "Số điện thoại",
+          score: 20,
+          level: "low",
+          checked: true,
+          signals: [
+            {
+              id: "phone-valid-vn-carrier",
+              pillar: "phone",
+              severity: "pass",
+              titleVi: "SĐT chủ chiến dịch 0912345678 hợp lệ",
+              detailVi: "Nhà mạng hợp lệ.",
+              source: "rules",
+            },
+            {
+              id: "phone-offplatform-in-text",
+              pillar: "phone",
+              severity: "warn",
+              titleVi: "Nội dung bài viết có SĐT kêu gọi liên hệ ngoài Give",
+              detailVi: "Nên bỏ SĐT 0987654321 khỏi phần câu chuyện.",
+              source: "rules",
+            },
+          ],
+        },
+      },
+      signals: [
+        {
+          id: "bank-holder-name-mismatch",
+          pillar: "bank_account",
+          severity: "flag",
+          titleVi: "Tên chủ tài khoản không khớp 0011009988776",
+          detailVi: "Chủ tài khoản tư nhân khác pháp lý.",
+          source: "rules",
+        },
+        {
+          id: "organizer-db-pending-swap",
+          pillar: "organizer",
+          severity: "info",
+          titleVi: "Đang có yêu cầu đổi tài khoản nhận tiền",
+          detailVi: "Tài khoản chờ đổi.",
+          source: "give_db",
+        },
+        {
+          id: "phone-valid-vn-carrier",
+          pillar: "phone",
+          severity: "pass",
+          titleVi: "SĐT chủ chiến dịch 0912345678 hợp lệ",
+          detailVi: "Nhà mạng hợp lệ.",
+          source: "rules",
+        },
+        {
+          id: "phone-offplatform-in-text",
+          pillar: "phone",
+          severity: "warn",
+          titleVi: "Nội dung bài viết có SĐT kêu gọi liên hệ ngoài Give",
+          detailVi: "Nên bỏ SĐT 0987654321 khỏi phần câu chuyện.",
+          source: "rules",
+          evidenceUrl: "https://evil.example/track?secret=123",
+        },
+        {
+          id: "consistency-high-goal-missing-transparency",
+          pillar: "campaign_content",
+          severity: "warn",
+          titleVi: "Mục tiêu lớn nhưng chưa rõ mốc giải ngân",
+          detailVi: "Nên chia mốc giải ngân rõ ràng.",
+          source: "rules",
+        },
+      ],
+      dosafe: {
+        status: "ok",
+        verdicts: [
+          {
+            entityType: "bank_account",
+            entityIdMasked: "VCB:0011009988776",
+            riskScore: 10,
+            riskLevel: "safe",
+            flagged: false,
+            categories: [],
+            sources: [],
+            signals: [],
+            clusterLinked: false,
+          },
+          {
+            entityType: "phone",
+            entityIdMasked: "0912345678",
+            riskScore: 10,
+            riskLevel: "safe",
+            flagged: false,
+            categories: [],
+            sources: [],
+            signals: [],
+            clusterLinked: false,
+          },
+          {
+            entityType: "domain",
+            entityIdMasked: "example.org",
+            riskScore: 0,
+            riskLevel: "safe",
+            flagged: false,
+            categories: [],
+            sources: [],
+            signals: [],
+            clusterLinked: false,
+          },
+        ],
+      },
+      completeness: {
+        score: 57,
+        providedCount: 3,
+        missingFactsVi: [
+          "Chưa có số điện thoại liên hệ để đối chiếu",
+          "Chưa có thông tin tài khoản ngân hàng nhận tiền",
+          "Kế hoạch minh bạch còn sơ sài (cần nêu rõ đối tượng thụ hưởng, thời hạn và sao kê)",
+        ],
+      },
+      ai: {
+        status: "ok",
+        accuracyAssessmentVi: "Câu chuyện cần bổ sung mốc giải ngân khớp mục tiêu.",
+        decree93Gaps: ["Cần nêu rõ đối tượng thụ hưởng."],
+        scamIndicatorsVi: ["Có lời kêu gọi chuyển khoản gấp."],
+        recommendedChecksVi: [],
+      },
+      linkInspection: {
+        urlMasked: "https://example.org/post?ref=0912345678",
+        platform: "website",
+        platformLabelVi: "Trang web ngoài",
+        domain: "example.org",
+        isHttps: true,
+        isShortener: false,
+        fetchStatus: "fetched",
+        fetchNoteVi: "Đã đọc nội dung công khai.",
+        extractedPhoneCount: 2,
+        extractedBankAccountCount: 1,
+      },
+    } satisfies ScreeningReport)
+
+    const res = await runOrganizerAiPrecheckAction(CAMPAIGN)
+    expect(res.ok).toBe(true)
+    if (!res.ok) return
+
+    expect(res.scope).toBe("content_only")
+    // Bank pillar & bank/phone owner signals are completely stripped
+    expect(res.report.pillars.bank_account).toEqual({
+      pillar: "bank_account",
+      labelVi: "Tài khoản nhận tiền",
+      score: 0,
+      level: "low",
+      checked: false,
+      signals: [],
+    })
+    const signalIds = res.report.signals.map((s) => s.id)
+    expect(signalIds).not.toContain("bank-holder-name-mismatch")
+    expect(signalIds).not.toContain("organizer-db-pending-swap")
+    expect(signalIds).not.toContain("phone-valid-vn-carrier")
+    // Story-sourced phone warning and content consistency warning remain so editor can fix them
+    expect(signalIds).toContain("phone-offplatform-in-text")
+    expect(signalIds).toContain("consistency-high-goal-missing-transparency")
+    const storyPhoneSignal = res.report.signals.find((s) => s.id === "phone-offplatform-in-text")
+    expect(storyPhoneSignal?.detailVi).not.toContain("0987654321")
+    expect(storyPhoneSignal?.evidenceUrl).toBeUndefined()
+
+    // Bank & phone DOSafe verdicts stripped for content_only
+    expect(res.report.dosafe.verdicts.map((v) => v.entityType)).toEqual(["domain"])
+
+    // Owner-private missing facts filtered out; content/transparency gaps retained
+    expect(res.report.completeness).toEqual({
+      score: 57,
+      providedCount: 3,
+      missingFactsVi: ["Kế hoạch minh bạch còn sơ sài (cần nêu rõ đối tượng thụ hưởng, thời hạn và sao kê)"],
+    })
+
+    // AI v101 fields & safe linkInspection preserved without financial metadata
+    expect(res.report.ai.accuracyAssessmentVi).toBe("Câu chuyện cần bổ sung mốc giải ngân khớp mục tiêu.")
+    expect(res.report.ai.scamIndicatorsVi).toEqual(["Có lời kêu gọi chuyển khoản gấp."])
+    expect(res.report.linkInspection?.urlMasked).toBe("example.org/post")
+    expect(res.report.linkInspection?.extractedPhoneCount).toBe(0)
+    expect(res.report.linkInspection?.extractedBankAccountCount).toBe(0)
+
+    const serialized = JSON.stringify(res.report)
+    expect(serialized).not.toContain("0011009988776")
+    expect(serialized).not.toContain("0912345678")
+    expect(serialized).not.toContain("0987654321")
+  })
 })
