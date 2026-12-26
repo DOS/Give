@@ -807,11 +807,13 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
     expect(fbRes.fetchStatus).toBe("login_wall")
     expect(fbRes.signals.some((s) => s.id === "link-shortener-redirect")).toBe(false)
 
-    // Content after `</body>`, commented `<!-- <body> -->`, and `--!>` comments must remain visible (no evasion).
+    // Content after `</body>`, commented `<!-- <body> -->`, `--!>`, unclosed `<svg>`, and text inside `<head>` stay visible.
     for (const evasionHtml of [
       "<body></body><p>STK Vietcombank 0123456789</p>",
       "<!-- <body> --><p>STK Vietcombank 0123456789</p>",
       "<!-- hidden --!><p>STK Vietcombank 0123456789</p>",
+      "<body><svg><p>STK Vietcombank 0123456789</p>",
+      "<head>STK Vietcombank 0123456789<p>Chi tiet</p>",
     ]) {
       const evasionMock = vi
         .fn<typeof fetch>()
@@ -1084,6 +1086,7 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       "<!---->".repeat(35_000),
       `<p>https://a${"!".repeat(245_000)}x</p>`,
       `<p>${"123456\n".repeat(35_000)}</p>`,
+      `<p>${"1.".repeat(120_000)}1ab</p>`,
     ]
 
     for (const payload of payloads) {

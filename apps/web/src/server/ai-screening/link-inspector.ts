@@ -1189,7 +1189,13 @@ function stripTagsToVisibleText(htmlFragment: string): string {
       }
       const closeNeedle = `</${tagToken}`
       const closeIdx = lower.indexOf(closeNeedle, gt + 1)
-      if (closeIdx === -1) break
+      if (closeIdx === -1) {
+        if (tagToken === "svg") {
+          cursor = gt + 1
+          continue
+        }
+        break
+      }
       const closeGt = htmlFragment.indexOf(">", closeIdx + closeNeedle.length)
       if (closeGt === -1) break
       cursor = closeGt + 1
@@ -1277,7 +1283,9 @@ function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtml
   const emitVisibleSlice = (slice: string) => {
     if (!slice) return
     if (!inBody) {
-      if (inHead || !/\S/.test(slice)) return
+      if (!/\S/.test(slice)) return
+      // HTML parsers implicitly close `<head>` upon encountering non-whitespace text.
+      inHead = false
       inBody = true
     }
     visibleParts.push(slice)
@@ -1366,7 +1374,14 @@ function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtml
       }
       const closeNeedle = `</${tagToken}`
       const closeIdx = lower.indexOf(closeNeedle, gt + 1)
-      if (closeIdx === -1) break
+      if (closeIdx === -1) {
+        // An unclosed `<svg>` must not hide subsequent HTML elements (browsers break out of SVG on `<p>`/`<div>`).
+        if (tagToken === "svg") {
+          cursor = gt + 1
+          continue
+        }
+        break
+      }
 
       if (tagToken === "script" && jsonLdBlocks < MAX_JSON_LD_BLOCKS) {
         const attrs = parseTagAttributes(rawHtml.slice(lt + 7, gt))
@@ -1674,17 +1689,92 @@ const COMPILED_BANK_MATCHERS: readonly CompiledBankMatcher[] = BANKS.map((bank) 
 const STK_KEYWORD_RE =
   /(?<![a-z0-9])(?:stk|so\s*tai\s*khoan|tai\s*khoan|account\s*(?:no|number)?|chuyen\s*khoan|ck|tk)(?![a-z0-9])/i
 
-/**
- * Captures an entire separator-joined digit run (`0071.00.1234567`,
- * `0011 0012 3456 7`, `0123456789 0912345678`) before splitting/deciding so
- * grouped bank accounts are never truncated or emitted as broken fragments.
- */
-const FULL_DIGIT_RUN_RE = /(?<![0-9A-Za-z])([0-9]+(?:(?: |\.|-)[0-9]+)*)(?![0-9]|\.\d)(?![a-z]{2}|[a-ce-jl-z])/gi
-
 interface CandidateSpan {
   raw: string
   start: number
   end: number
+}
+
+function isAsciiDigit(code: number): boolean {
+  return code >= 0x30 && code <= 0x39
+}
+
+function isAsciiLowerLetter(code: number): boolean {
+  return code >= 0x61 && code <= 0x7a
+}
+
+function isDigitRunSeparator(code: number): boolean {
+  return code === 0x20 /* ' ' */ || code === 0x2e /* '.' */ || code === 0x2d /* '-' */
+}
+
+/**
+ * Strictly linear O(n) forward scanner for separator-joined digit runs
+ * (`0071.00.1234567`, `0011 0012 3456 7`, `0123456789 0912 345 678`).
+ *
+ * Completely eliminates regex backtracking on pathological payloads such as
+ * `"1.".repeat(125_000) + "1ab"` because the cursor strictly advances past
+ * each scanned run once.
+ */
+function scanDigitRunsLinear(foldedText: string): CandidateSpan[] {
+  const runs: CandidateSpan[] = []
+  const len = foldedText.length
+  let i = 0
+
+  while (i < len) {
+    const code = foldedText.charCodeAt(i)
+    if (!isAsciiDigit(code)) {
+      i += 1
+      continue
+    }
+
+    // Must not start inside an alphanumeric identifier (preceded by a-z or 0-9).
+    if (i > 0) {
+      const prev = foldedText.charCodeAt(i - 1)
+      if (isAsciiDigit(prev) || isAsciiLowerLetter(prev)) {
+        while (i < len && (isAsciiDigit(foldedText.charCodeAt(i)) || isAsciiLowerLetter(foldedText.charCodeAt(i)))) {
+          i += 1
+        }
+        continue
+      }
+    }
+
+    const start = i
+    let end = i
+    while (end < len) {
+      if (isAsciiDigit(foldedText.charCodeAt(end))) {
+        end += 1
+        continue
+      }
+      if (
+        isDigitRunSeparator(foldedText.charCodeAt(end)) &&
+        end + 1 < len &&
+        isAsciiDigit(foldedText.charCodeAt(end + 1))
+      ) {
+        end += 2
+        continue
+      }
+      break
+    }
+
+    // Advance cursor past the entire scanned run unconditionally (strictly O(n)).
+    i = end
+
+    // Reject runs attached directly to trailing letters (e.g. `123456abc`),
+    // while allowing standalone Vietnamese currency suffix `d` (`đ`) or `k`.
+    if (end < len && isAsciiLowerLetter(foldedText.charCodeAt(end))) {
+      const nextChar = foldedText.charCodeAt(end)
+      const isCurrencySingleChar =
+        (nextChar === 0x64 /* 'd' */ || nextChar === 0x6b) /* 'k' */ &&
+        (end + 1 >= len || !isAsciiLowerLetter(foldedText.charCodeAt(end + 1)))
+      if (!isCurrencySingleChar) {
+        continue
+      }
+    }
+
+    runs.push({ raw: foldedText.slice(start, end), start, end })
+  }
+
+  return runs
 }
 
 const VN_PHONE_DIGITS_RE = /^(?:0[35789]\d{8}|84[35789]\d{8})$/
@@ -2197,11 +2287,9 @@ export function extractEntitiesFromInspectedText(
   const consumedTrailingBankRanges = new Set<string>()
   let examinedSpans = 0
 
-  for (const match of foldedText.matchAll(FULL_DIGIT_RUN_RE)) {
+  for (const run of scanDigitRunsLinear(foldedText)) {
     if (examinedSpans >= MAX_EXAMINED_DIGIT_SPANS) break
-    const fullRun = match[1]
-    if (!fullRun) continue
-    const candidateSpans = splitDigitRunIntoCandidateSpans(fullRun, match.index ?? 0)
+    const candidateSpans = splitDigitRunIntoCandidateSpans(run.raw, run.start)
 
     for (const span of candidateSpans) {
       if (examinedSpans >= MAX_EXAMINED_DIGIT_SPANS) break
