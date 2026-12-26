@@ -41,6 +41,9 @@ const MAX_LABEL_CHARS = 63
 const DNS_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 const PUBLIC_TLD_RE = /^(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/
 const MAX_TAG_ATTR_CHARS = 4096
+const MAX_TITLE_CHARS = 300
+const MAX_DESCRIPTION_CHARS = 1000
+const MAX_META_NAME_CHARS = 300
 const MAX_JSON_LD_BLOCKS = 5
 const MAX_JSON_LD_BLOCK_BYTES = 64 * 1024
 const MAX_EXTRACTED_PHONES = 10
@@ -520,6 +523,101 @@ export function createPinnedDnsLookup(
   }) as LookupFunction
 }
 
+class HttpStatusOutOfRangeError extends Error {
+  readonly statusCode: number
+  constructor(statusCode: number) {
+    super(`HTTP status out of Fetch Response range: ${statusCode}`)
+    this.name = "HttpStatusOutOfRangeError"
+    this.statusCode = statusCode
+  }
+}
+
+/**
+ * Safely converts a Node `IncomingMessage` response into a Fetch `Response`,
+ * guarding against out-of-range HTTP status codes (e.g. LinkedIn `999`, which
+ * causes `new Response(..., { status: 999 })` to throw `RangeError`).
+ */
+export function buildResponseFromNodeIncoming(
+  res: {
+    statusCode?: number
+    headers: Record<string, string | string[] | undefined>
+    pause: () => void
+    resume: () => void
+    destroy: () => void
+    on: (event: string, listener: (...args: unknown[]) => void) => void
+    once: (event: string, listener: (...args: unknown[]) => void) => void
+  },
+  destroyRequest: () => void
+): Response {
+  const status = res.statusCode ?? 502
+  if (status < 200 || status > 599) {
+    res.destroy()
+    destroyRequest()
+    throw new HttpStatusOutOfRangeError(status)
+  }
+
+  const headers = new Headers()
+  for (const [key, value] of Object.entries(res.headers)) {
+    if (value === undefined) continue
+    if (Array.isArray(value)) {
+      for (const item of value) headers.append(key, item)
+    } else {
+      headers.set(key, value)
+    }
+  }
+
+  if (NULL_BODY_STATUS_CODES.has(status) || REDIRECT_STATUS_CODES.has(status)) {
+    res.destroy()
+    return new Response(null, { status, headers })
+  }
+
+  res.pause()
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      start(controller) {
+        res.on("data", (chunk: unknown) => {
+          const bytes =
+            chunk instanceof Uint8Array
+              ? chunk
+              : Buffer.isBuffer(chunk)
+                ? new Uint8Array(chunk)
+                : new Uint8Array(Buffer.from(String(chunk)))
+          try {
+            controller.enqueue(bytes)
+            res.pause()
+          } catch {
+            res.destroy()
+          }
+        })
+        res.once("end", () => {
+          try {
+            controller.close()
+          } catch {
+            // Already closed or cancelled.
+          }
+        })
+        res.once("error", (err: unknown) => {
+          try {
+            controller.error(err)
+          } catch {
+            // Already errored or cancelled.
+          }
+        })
+      },
+      pull() {
+        res.resume()
+      },
+      cancel() {
+        res.destroy()
+        destroyRequest()
+      },
+    },
+    { highWaterMark: 0 }
+  )
+
+  return new Response(stream, { status, headers })
+}
+
 /**
  * Default runtime HTTP/HTTPS fetcher that pins the TCP connection to the
  * pre-validated public IP addresses (zero second DNS resolution, zero socket
@@ -576,65 +674,18 @@ function pinnedNodeFetch(
         res.destroy()
         return
       }
-      settled = true
-
-      const status = res.statusCode ?? 502
-      const headers = new Headers()
-      for (const [key, value] of Object.entries(res.headers)) {
-        if (value === undefined) continue
-        if (Array.isArray(value)) {
-          for (const item of value) headers.append(key, item)
-        } else {
-          headers.set(key, value)
+      try {
+        const response = buildResponseFromNodeIncoming(res, () => req.destroy())
+        settled = true
+        resolve(response)
+      } catch (error) {
+        res.destroy()
+        req.destroy()
+        if (!settled) {
+          settled = true
+          reject(error)
         }
       }
-
-      if (NULL_BODY_STATUS_CODES.has(status) || REDIRECT_STATUS_CODES.has(status)) {
-        res.destroy()
-        resolve(new Response(null, { status, headers }))
-        return
-      }
-
-      res.pause()
-      const stream = new ReadableStream<Uint8Array>(
-        {
-          start(controller) {
-            res.on("data", (chunk: Buffer | Uint8Array) => {
-              const bytes = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk)
-              try {
-                controller.enqueue(bytes)
-                res.pause()
-              } catch {
-                res.destroy()
-              }
-            })
-            res.once("end", () => {
-              try {
-                controller.close()
-              } catch {
-                // Already closed or cancelled.
-              }
-            })
-            res.once("error", (err) => {
-              try {
-                controller.error(err)
-              } catch {
-                // Already errored or cancelled.
-              }
-            })
-          },
-          pull() {
-            res.resume()
-          },
-          cancel() {
-            res.destroy()
-            req.destroy()
-          },
-        },
-        { highWaterMark: 0 }
-      )
-
-      resolve(new Response(stream, { status, headers }))
     })
 
     req.end()
@@ -796,6 +847,8 @@ const LINE_BREAK_TAG_NAMES = new Set([
   "/h5",
   "/h6",
   "/tr",
+  "/td",
+  "/th",
   "/section",
   "/article",
   "/blockquote",
@@ -891,7 +944,9 @@ function stripHtmlElementBlocks(html: string, tagNames: readonly string[]): stri
       if (openIdx > cursor) out.push(current.slice(cursor, openIdx))
       const openCloseGt = lower.indexOf(">", openIdx + openNeedle.length)
       if (openCloseGt === -1) break
-      if (lower[openCloseGt - 1] === "/") {
+      // In HTML parsing, only foreign elements like `<svg/>` honor self-closing syntax;
+      // `<script/>`, `<style/>`, `<noscript/>`, `<template/>`, and `<iframe/>` do NOT.
+      if (tag === "svg" && lower[openCloseGt - 1] === "/") {
         cursor = openCloseGt + 1
         continue
       }
@@ -1229,16 +1284,25 @@ interface ParsedHtmlDocument {
   anchorUrls: string[]
 }
 
+function capOptionalText(value: string | null | undefined, maxChars: number): string | null {
+  if (!value) return null
+  const capped = capText(value, maxChars)
+  return capped || null
+}
+
 function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtmlDocument {
   const html = stripHtmlComments(rawHtml)
   const titleTag = extractTitleTag(html)
   const meta = extractMetaTags(html)
   const jsonLd = extractJsonLdSummary(html)
 
-  const title = meta.ogTitle || jsonLd.headline || titleTag || null
-  const description = meta.ogDescription || meta.metaDescription || jsonLd.description || null
-  const siteName = meta.ogSiteName || jsonLd.publisherName || null
-  const authorName = meta.metaAuthor || jsonLd.authorName || null
+  const title = capOptionalText(meta.ogTitle || jsonLd.headline || titleTag, MAX_TITLE_CHARS)
+  const description = capOptionalText(
+    meta.ogDescription || meta.metaDescription || jsonLd.description,
+    MAX_DESCRIPTION_CHARS
+  )
+  const siteName = capOptionalText(meta.ogSiteName || jsonLd.publisherName, MAX_META_NAME_CHARS)
+  const authorName = capOptionalText(meta.metaAuthor || jsonLd.authorName, MAX_META_NAME_CHARS)
 
   const lower = asciiLowerCase(html)
   const bodyStart = lower.indexOf("<body")
@@ -1367,12 +1431,11 @@ function parseOembedJson(rawJson: string, platform: LinkPlatform): ParsedOembedP
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null
   const obj = parsed as Record<string, unknown>
 
-  const title = typeof obj.title === "string" && obj.title.trim() ? obj.title.trim() : null
+  const title = capOptionalText(typeof obj.title === "string" ? obj.title : null, MAX_TITLE_CHARS)
   const providerName =
-    typeof obj.provider_name === "string" && obj.provider_name.trim()
-      ? obj.provider_name.trim()
-      : formatLinkPlatformLabelVi(platform)
-  const authorName = typeof obj.author_name === "string" && obj.author_name.trim() ? obj.author_name.trim() : null
+    capOptionalText(typeof obj.provider_name === "string" ? obj.provider_name : null, MAX_META_NAME_CHARS) ??
+    formatLinkPlatformLabelVi(platform)
+  const authorName = capOptionalText(typeof obj.author_name === "string" ? obj.author_name : null, MAX_META_NAME_CHARS)
   const authorUrl = sanitizeSafeHttpUrl(obj.author_url)
   const htmlBody = typeof obj.html === "string" && obj.html.trim() ? stripTagsToVisibleText(obj.html) : null
 
@@ -1498,17 +1561,18 @@ const STK_KEYWORD_RE =
   /(?<![a-z0-9])(?:stk|so\s*tai\s*khoan|tai\s*khoan|account\s*(?:no|number)?|chuyen\s*khoan|ck|tk)(?![a-z0-9])/i
 
 /**
- * Matches bank account digit runs: either contiguous digits (`0123456789012`),
- * space-grouped digits (`0123 4567 8901`), or tight hyphen/dot-grouped digits
- * without surrounding spaces (`0123-4567-8901`). Explicitly does NOT cross
- * spaced hyphens (`0123456789 - 0912345678`) or newlines so adjacent account
- * and phone numbers never merge.
+ * Matches bank account digit runs: either a contiguous 6–20 digit account
+ * (`0123456789012`) OR short 2–5 digit groups separated by single space, dot,
+ * or hyphen (`0123 4567 8901`, `1903-1234-5678-90`). Contiguous 6+ digit
+ * numbers NEVER merge across spaces (preventing `0123456789 0912345678` from
+ * concatenating into a false 20-digit account).
  */
-const CANDIDATE_ACCOUNT_RUN_RE = /(?<![0-9A-Za-z])([0-9]+(?:(?: |\.|-)[0-9]+){0,4})(?![0-9A-Za-z])/g
+const CANDIDATE_ACCOUNT_RUN_RE = /(?<![0-9A-Za-z])([0-9]{6,20}|[0-9]{2,5}(?:(?: |\.|-)[0-9]{2,5}){1,4})(?![0-9A-Za-z])/g
 
 const THOUSAND_GROUPED_AMOUNT_RE = /^\d{1,3}(?:[.,]\d{3})+$/
-const CURRENCY_OR_UNIT_SUFFIX_RE =
-  /^\s*(?:vnd|d(?![a-z])|dong|trieu|ty|nghin|ngan|k(?![a-z])|mb|gb|kb|suat|nguoi|em)\b/i
+const CURRENCY_OR_QUANTITY_SUFFIX_RE =
+  /^[ \t]*(?:vnd|d(?![a-z])|dong|trieu|ty|nghin|ngan(?![ \t]+hang)|k(?![a-z])|suat|nguoi|em)\b/i
+const DATA_SIZE_SUFFIX_RE = /^[ \t]*(?:mb(?![ \t]*bank)|gb|kb)\b/i
 
 function findBankHintsInText(foldedText: string): ExtractedBankHint[] {
   const hints: ExtractedBankHint[] = []
@@ -1529,18 +1593,17 @@ function findBankHintsInText(foldedText: string): ExtractedBankHint[] {
  * Finds the bank name most accurately associated with an account span
  * `[accountStart, accountEnd)` inside `foldedWindow`.
  *
- * Checks EVERY occurrence of EVERY bank matcher in the window and ranks:
- * 1. Preceding bank name on the SAME line (smallest gap to `accountStart`)
- * 2. Following bank name on the SAME line (smallest gap from `accountEnd`)
- * 3. Preceding bank name on an earlier line
- * 4. Following bank name on a later line
+ * Ignores any bank occurrence separated from the candidate by another 6+ digit
+ * number (so `0123456789 (Vietcombank), 19031234567890 (Techcombank)` never
+ * leaks Vietcombank onto the second account), prefers same-line matches, and
+ * ranks by smallest gap (breaking ties in favor of preceding bank names).
  */
 function findNearestBankHintForSpan(
   foldedWindow: string,
   accountStart: number,
   accountEnd: number
 ): ExtractedBankHint | null {
-  let best: { hint: ExtractedBankHint; tier: number; gap: number } | null = null
+  let best: { hint: ExtractedBankHint; sameLine: boolean; gap: number; precedes: boolean } | null = null
 
   for (const matcher of COMPILED_BANK_MATCHERS) {
     matcher.regex.lastIndex = 0
@@ -1550,23 +1613,37 @@ function findNearestBankHintForSpan(
       const precedes = mEnd <= accountStart
       const gap = precedes ? accountStart - mEnd : Math.max(0, mStart - accountEnd)
       const between = precedes ? foldedWindow.slice(mEnd, accountStart) : foldedWindow.slice(accountEnd, mStart)
+      if (/\d{6,}/.test(between)) continue
+
       const sameLine = !between.includes("\n")
 
-      let tier: number
-      if (precedes && sameLine) tier = 0
-      else if (!precedes && sameLine) tier = 1
-      else if (precedes) tier = 2
-      else tier = 3
+      // When a bank name sits on a different line that already contains another
+      // account/number (e.g. `STK 9876543210 MB Bank\n1122334455\nNgân hàng BIDV`),
+      // it belongs to that line's account rather than the candidate.
+      if (!sameLine) {
+        const lineStart = foldedWindow.lastIndexOf("\n", mStart - 1) + 1
+        const nextNewline = foldedWindow.indexOf("\n", mEnd)
+        const lineEnd = nextNewline === -1 ? foldedWindow.length : nextNewline
+        if (/\d{6,}/.test(foldedWindow.slice(lineStart, lineEnd))) {
+          continue
+        }
+      }
 
-      if (!best || tier < best.tier || (tier === best.tier && gap < best.gap)) {
+      const isBetter =
+        !best ||
+        (sameLine && !best.sameLine) ||
+        (sameLine === best.sameLine && (gap < best.gap || (gap === best.gap && precedes && !best.precedes)))
+
+      if (isBetter) {
         best = {
           hint: {
             bankBin: matcher.bankBin,
             bankCode: matcher.bankCode,
             bankShortName: matcher.bankShortName,
           },
-          tier,
+          sameLine,
           gap,
+          precedes,
         }
       }
     }
@@ -1580,8 +1657,10 @@ function looksLikeDateOrYearRun(rawMatch: string): boolean {
 }
 
 function looksLikeVndOrQuantity(rawMatch: string, trailingText: string): boolean {
-  if (THOUSAND_GROUPED_AMOUNT_RE.test(rawMatch.trim())) return true
-  if (CURRENCY_OR_UNIT_SUFFIX_RE.test(trailingText)) return true
+  const trimmed = rawMatch.trim()
+  if (THOUSAND_GROUPED_AMOUNT_RE.test(trimmed)) return true
+  if (CURRENCY_OR_QUANTITY_SUFFIX_RE.test(trailingText)) return true
+  if (!/^\d{6,}$/.test(trimmed) && DATA_SIZE_SUFFIX_RE.test(trailingText)) return true
   return false
 }
 
@@ -1909,7 +1988,8 @@ interface SafeSingleFetchResult {
 
 interface SafeSingleFetchError {
   ok: false
-  status: "ssrf_blocked" | "invalid_url" | "timeout" | "fetch_error"
+  status: "ssrf_blocked" | "invalid_url" | "timeout" | "http_error" | "fetch_error"
+  httpStatus?: number
 }
 
 async function performValidatedHttpGet(params: {
@@ -1947,6 +2027,9 @@ async function performValidatedHttpGet(params: {
         )
     return { ok: true, response }
   } catch (error) {
+    if (error instanceof HttpStatusOutOfRangeError) {
+      return { ok: false, status: "http_error", httpStatus: error.statusCode }
+    }
     if (isSsrfBlockedError(error)) {
       return { ok: false, status: "ssrf_blocked" }
     }
@@ -2134,7 +2217,7 @@ export async function inspectCampaignLink(
         finalTarget: currentTarget,
         fetchStatus: fetched.status,
         extractionMethod: "none",
-        httpStatus: null,
+        httpStatus: fetched.httpStatus ?? null,
         contentType: null,
         redirectChain,
       })

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 
 import {
+  buildResponseFromNodeIncoming,
   createPinnedDnsLookup,
   extractEntitiesFromInspectedText,
   inspectCampaignLink,
@@ -618,6 +619,81 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
         bankBin: "970436",
         bankCode: "VCB",
       }),
+    ])
+
+    // Space-separated account + phone must NEVER merge into a 20-digit account.
+    const spaceSeparated = extractEntitiesFromInspectedText("Vietcombank 0123456789 0912345678")
+    expect(spaceSeparated.phones.map((p) => p.local)).toEqual(["0912345678"])
+    expect(spaceSeparated.bankAccounts).toEqual([
+      expect.objectContaining({
+        accountNumber: "0123456789",
+        bankBin: "970436",
+        bankCode: "VCB",
+      }),
+    ])
+
+    // Common Vietnamese donation formats: account followed by "ngân hàng ..." or "MB Bank" or newline.
+    const followedByBank = extractEntitiesFromInspectedText(
+      "STK 0123456789 ngân hàng Vietcombank\nSTK 9876543210 MB Bank\n1122334455\nNgân hàng BIDV"
+    )
+    expect(followedByBank.bankAccounts).toEqual([
+      expect.objectContaining({ accountNumber: "0123456789", bankBin: "970436", bankCode: "VCB" }),
+      expect.objectContaining({ accountNumber: "9876543210", bankBin: "970422", bankCode: "MB" }),
+      expect.objectContaining({ accountNumber: "1122334455", bankBin: "970418", bankCode: "BIDV" }),
+    ])
+
+    // Bank name following each account on the same line must attribute cleanly to the nearest account.
+    const trailingBanks = extractEntitiesFromInspectedText("0123456789 (Vietcombank), 19031234567890 (Techcombank)")
+    expect(trailingBanks.bankAccounts).toEqual([
+      expect.objectContaining({ accountNumber: "0123456789", bankBin: "970436", bankCode: "VCB" }),
+      expect.objectContaining({ accountNumber: "19031234567890", bankBin: "970407", bankCode: "TCB" }),
+    ])
+  })
+
+  it("handles out-of-range HTTP status codes (e.g. LinkedIn 999), HTML table cells, non-self-closing <script/>, and caps metadata fields", async () => {
+    let resDestroyed = false
+    let reqDestroyed = false
+    expect(() =>
+      buildResponseFromNodeIncoming(
+        {
+          statusCode: 999,
+          headers: {},
+          pause() {},
+          resume() {},
+          destroy() {
+            resDestroyed = true
+          },
+          on() {},
+          once() {},
+        },
+        () => {
+          reqDestroyed = true
+        }
+      )
+    ).toThrow(/999/)
+    expect(resDestroyed).toBe(true)
+    expect(reqDestroyed).toBe(true)
+
+    const longTitle = "T".repeat(1200)
+    const longDesc = "D".repeat(2500)
+    const html = `<html><head><title>${longTitle}</title><meta name="description" content="${longDesc}" /></head><body><script src="https://evil.example/x.js"/>HIDDEN_IN_SELF_CLOSING_SCRIPT_0909888777</script><table><tr><td>Vietcombank</td><td>0123456789</td><td>0912345678</td></tr></table></body></html>`
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } })
+      )
+
+    const res = await inspectCampaignLink("https://table.example.com/campaign", {
+      dnsLookup: PUBLIC_DNS,
+      fetchImpl: fetchMock,
+    })
+    expect(res.fetchStatus).toBe("ok")
+    expect(res.title?.length).toBeLessThanOrEqual(300)
+    expect(res.description?.length).toBeLessThanOrEqual(1000)
+    expect(res.extractedText).not.toContain("HIDDEN_IN_SELF_CLOSING_SCRIPT")
+    expect(res.entities.phones.map((p) => p.local)).toEqual(["0912345678"])
+    expect(res.entities.bankAccounts).toEqual([
+      expect.objectContaining({ accountNumber: "0123456789", bankBin: "970436", bankCode: "VCB" }),
     ])
   })
 
