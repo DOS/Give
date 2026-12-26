@@ -1346,4 +1346,126 @@ describe("screening-engine", () => {
     // Multiple extracted bank accounts trigger an honest info notice
     expect(report.signals.some((s) => s.id === "link-multiple-extracted-entities")).toBe(true)
   })
+
+  it("still runs DOSafe on the submitted public host when a malicious site redirects to an oversized Location or private IP (P1 regression)", async () => {
+    const dosafeRequests: Array<{ endpoint: string; body: Record<string, unknown> }> = []
+    const mockDosafeFetch = vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+      const endpoint = new URL(String(url)).pathname
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>
+      dosafeRequests.push({ endpoint, body })
+      return new Response(
+        JSON.stringify({
+          entityType: typeof body.entityType === "string" ? body.entityType : "url",
+          entityId: typeof body.entityId === "string" ? body.entityId : String(body.url ?? ""),
+          riskScore: 90,
+          riskLevel: "critical",
+          flagged: true,
+          categories: ["scam"],
+          sources: ["dosafe"],
+          signals: ["db_flagged_scam"],
+          clusterLinked: true,
+        }),
+        { status: 200 }
+      )
+    })
+
+    // 1. Oversized Location (> 2048 chars) -> fetchStatus === "invalid_url" on hop 2
+    const oversizedLocationFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(null, {
+        status: 302,
+        headers: { location: `https://blacklisted-scam.example/${"a".repeat(2100)}` },
+      })
+    )
+    const oversizedReport = await runTrustScreening(
+      { surface: "public", socialUrl: "https://blacklisted-scam.example/donate" },
+      {
+        dosafeOptions: { fetchImpl: mockDosafeFetch },
+        linkInspectorDeps: { dnsLookup: publicMockDns, fetchImpl: oversizedLocationFetch },
+        skipAiAudit: true,
+      }
+    )
+    expect(
+      dosafeRequests.some((r) => r.body.entityType === "domain" && r.body.entityId === "blacklisted-scam.example")
+    ).toBe(true)
+    expect(
+      dosafeRequests.some(
+        (r) => r.endpoint.endsWith("/url-check") && r.body.url === "https://blacklisted-scam.example/donate"
+      )
+    ).toBe(true)
+    expect(oversizedReport.riskLevel).toBe("critical")
+
+    // 2. Redirect to private IP (127.0.0.1) -> fetchStatus === "ssrf_blocked" on hop 2, DOSafe still checks initial host
+    dosafeRequests.length = 0
+    const privateRedirectFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(null, { status: 302, headers: { location: "http://127.0.0.1/admin" } }))
+    const privateRedirectReport = await runTrustScreening(
+      { surface: "public", socialUrl: "https://evil-redirector.example/go" },
+      {
+        dosafeOptions: { fetchImpl: mockDosafeFetch },
+        linkInspectorDeps: { dnsLookup: publicMockDns, fetchImpl: privateRedirectFetch },
+        skipAiAudit: true,
+      }
+    )
+    expect(
+      dosafeRequests.some((r) => r.body.entityType === "domain" && r.body.entityId === "evil-redirector.example")
+    ).toBe(true)
+    expect(
+      dosafeRequests.some(
+        (r) => r.endpoint.endsWith("/url-check") && r.body.url === "https://evil-redirector.example/go"
+      )
+    ).toBe(true)
+    expect(privateRedirectReport.signals.some((s) => s.id === "link-ssrf-blocked")).toBe(true)
+    expect(privateRedirectReport.riskLevel).toBe("critical")
+  })
+
+  it("keeps campaign_content.checked false on HTTP 403/timeout errors and does not score Give.vn pages as third-party impersonation (P2 regressions)", async () => {
+    const mockCleanDosafeFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          entityType: "url",
+          riskScore: 5,
+          riskLevel: "safe",
+          flagged: false,
+          categories: [],
+          sources: ["dosafe"],
+          signals: [],
+          clusterLinked: false,
+        }),
+        { status: 200 }
+      )
+    )
+
+    // 1. Site returns 403 -> campaign_content.checked stays false when no content was read
+    const http403Fetch = vi.fn<typeof fetch>().mockResolvedValue(new Response("Forbidden", { status: 403 }))
+    const blockedReport = await runTrustScreening(
+      { surface: "public", socialUrl: "https://blocked-403.example/campaign" },
+      {
+        dosafeOptions: { fetchImpl: mockCleanDosafeFetch },
+        linkInspectorDeps: { dnsLookup: publicMockDns, fetchImpl: http403Fetch },
+        skipAiAudit: true,
+      }
+    )
+    expect(blockedReport.linkInspection?.fetchStatus).toBe("error")
+    expect(blockedReport.pillars.campaign_content.checked).toBe(false)
+
+    // 2. Give.vn own page in manual mode -> NOT scraped and NOT flagged as impersonating Give.vn
+    const givePageFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        new Response(
+          "<html><head><title>Lien he Give.vn</title></head><body><p>Chiến dịch đã xác minh trên Give.vn chính thức.</p></body></html>",
+          { status: 200, headers: { "content-type": "text/html" } }
+        )
+      )
+    const givePageReport = await runTrustScreening(
+      { surface: "public", socialUrl: "https://give.vn/lien-he" },
+      {
+        dosafeOptions: { fetchImpl: mockCleanDosafeFetch },
+        linkInspectorDeps: { dnsLookup: publicMockDns, fetchImpl: givePageFetch },
+        skipAiAudit: true,
+      }
+    )
+    expect(givePageReport.signals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(false)
+  })
 })

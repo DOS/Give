@@ -442,9 +442,21 @@ function hasDistinctRedirectDestination(linkResult: LinkInspectionResult | null)
   return false
 }
 
+function isInitialHopBlockedOrInvalid(linkResult: LinkInspectionResult | null): boolean {
+  if (!linkResult) return false
+  if (linkResult.fetchStatus !== "ssrf_blocked" && linkResult.fetchStatus !== "invalid_url") {
+    return false
+  }
+  // `finalUrl === null` means initial URL syntax failed; `httpStatus === null` means
+  // initial DNS failed/blocked before any HTTP response. When `httpStatus !== null`,
+  // the initial public host already responded (e.g. malicious 3xx to oversized Location
+  // or private IP), so we MUST still screen the initial host / last validated hop on DOSafe.
+  return linkResult.finalUrl === null || linkResult.httpStatus === null
+}
+
 function resolveEffectiveInspectedUrl(linkResult: LinkInspectionResult | null): string | null {
   if (!linkResult) return null
-  if (linkResult.fetchStatus === "ssrf_blocked" || linkResult.fetchStatus === "invalid_url") {
+  if (isInitialHopBlockedOrInvalid(linkResult)) {
     return null
   }
   const candidate = linkResult.finalUrl ?? linkResult.target?.url ?? null
@@ -548,7 +560,7 @@ function resolveDosafeSocialTarget(
   linkResult: LinkInspectionResult | null
 ): ParsedSocialTarget | null {
   if (!normalizedSocialUrl) return null
-  if (linkResult?.fetchStatus === "ssrf_blocked" || linkResult?.fetchStatus === "invalid_url") {
+  if (isInitialHopBlockedOrInvalid(linkResult)) {
     return null
   }
   if (linkResult?.target?.isShortener) {
@@ -561,13 +573,15 @@ function resolveDosafeSocialTarget(
 }
 
 function enrichInputFromLinkInspection(input: ScreeningInput, linkResult: LinkInspectionResult | null): ScreeningInput {
-  // Never enrich campaign/account text from DB-backed statement links (`public_statement_url`):
-  // statement pages legitimately list bank accounts and phone numbers and must not be scored
-  // as off-platform fundraising scam text.
+  // Never enrich campaign/account text from DB-backed statement links (`public_statement_url`)
+  // or Give.vn's own pages: neither should be scored as third-party off-platform fundraising copy.
   if (input.organizerNameSource === "database") {
     return input
   }
   if (!linkResult || linkResult.fetchStatus !== "ok") {
+    return input
+  }
+  if ((linkResult.finalTarget ?? linkResult.target)?.platform === "give") {
     return input
   }
 
@@ -752,14 +766,12 @@ function buildDosafeTasks(
 
   if (distinctRedirect && effectiveInspectedUrl) {
     pushUrlTask(effectiveInspectedUrl, true)
+  } else if (effectiveInspectedUrl && (!socialTarget || socialTarget.entityType === "domain")) {
+    pushUrlTask(effectiveInspectedUrl, true)
   }
 
   for (const url of userStoryExternalUrls) {
     pushUrlTask(url, Boolean(effectiveInspectedUrl && url === effectiveInspectedUrl))
-  }
-
-  if (!distinctRedirect && effectiveInspectedUrl && (!socialTarget || socialTarget.entityType === "domain")) {
-    pushUrlTask(effectiveInspectedUrl, true)
   }
 
   if (linkResult?.fetchStatus === "ok") {
@@ -907,9 +919,10 @@ export async function runTrustScreening(
   const contentEval = evaluateContentLayer(enrichedInput, verdictsByPillar.campaign_content)
   const contentPillar = contentEval.summary
 
-  // Honest login-wall invariant: a clean URL check on a login-walled link (e.g. Threads or
-  // Facebook share/permalink) must NOT mark `campaign_content` as checked when the user
-  // supplied no content/goal/milestones and DOSafe found no elevated/flagged URL verdict.
+  // Honest unreadable-link invariant: a clean URL check on any unreadable link
+  // (`login_wall`, `timeout`, `http_error`, `body_too_large`, `fetch_error`, etc.)
+  // must NOT mark `campaign_content` as checked when the user supplied no content/goal/milestones
+  // and DOSafe found no elevated/flagged URL verdict.
   const hasUserSuppliedContentOrGoal = Boolean(
     baseInput.campaignTitle?.trim() ||
     baseInput.campaignSummary?.trim() ||
@@ -926,7 +939,12 @@ export async function runTrustScreening(
       v.riskLevel === "high" ||
       v.riskLevel === "critical"
   )
-  if (linkResult?.fetchStatus === "login_wall" && !hasUserSuppliedContentOrGoal && !hasElevatedContentDosafeVerdict) {
+  if (
+    linkResult &&
+    linkResult.fetchStatus !== "ok" &&
+    !hasUserSuppliedContentOrGoal &&
+    !hasElevatedContentDosafeVerdict
+  ) {
     contentPillar.checked = false
   }
 
@@ -1007,6 +1025,7 @@ export async function runTrustScreening(
     organizerVerificationStatus:
       enrichedInput.organizerVerificationStatus ?? dbCheck.organizer.verificationStatus ?? undefined,
     statementFreshness: enrichedInput.statementFreshness ?? dbCheck.organizer.lastStatementAt ?? undefined,
+    publicStatementUrl: baseInput.organizerNameSource === "database" ? baseInput.socialUrl : undefined,
     verifiedGiveCampaign: Boolean(
       enrichedInput.campaignSlug?.trim() &&
       enrichedInput.surface === "public" &&
