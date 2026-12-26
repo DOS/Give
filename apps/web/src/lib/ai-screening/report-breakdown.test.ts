@@ -544,10 +544,10 @@ describe("ai-screening/report-breakdown", () => {
     // VND amounts (>= 10M), VND ranges, ISO/VN dates, and year ranges survive intact
     expect(
       scrubPiiForDisplay(
-        "Chiến dịch đặt mục tiêu 50.000.000 VND (dự kiến 50.000.000 - 100.000.000 VND, 84.500.000.000 VND, 1.050.000.000 - 2.000.000.000 VND hoặc 99.999.999.999.999.999 VND / 500000000 đồng.) từ 2026-12-26 đến 01-03-2027 giai đoạn 2025-2026."
+        "Chiến dịch đặt mục tiêu 50.000.000 VND (dự kiến 10.000.000-50.000.000 VND, 50.000.000 - 100.000.000 VND, 84.500.000.000 VND, 1.050.000.000 - 2.000.000.000 VND hoặc 99.999.999.999.999.999 VND / 500000000 đồng.) từ 2026-12-26 đến 01-03-2027 giai đoạn 2025-2026."
       )
     ).toBe(
-      "Chiến dịch đặt mục tiêu 50.000.000 VND (dự kiến 50.000.000 - 100.000.000 VND, 84.500.000.000 VND, 1.050.000.000 - 2.000.000.000 VND hoặc 99.999.999.999.999.999 VND / 500000000 đồng.) từ 2026-12-26 đến 01-03-2027 giai đoạn 2025-2026."
+      "Chiến dịch đặt mục tiêu 50.000.000 VND (dự kiến 10.000.000-50.000.000 VND, 50.000.000 - 100.000.000 VND, 84.500.000.000 VND, 1.050.000.000 - 2.000.000.000 VND hoặc 99.999.999.999.999.999 VND / 500000000 đồng.) từ 2026-12-26 đến 01-03-2027 giai đoạn 2025-2026."
     )
     // URL paths containing raw phone numbers, CCCD, or email are scrubbed before truncation
     expect(maskUrlForDisplay("https://zalo.me/0903814275")).toBe("zalo.me/****4275")
@@ -1227,6 +1227,20 @@ describe("ai-screening/report-breakdown", () => {
     expect(selfReportedUnverified.itemRisks.find((r) => r.key === "content")?.riskLevel).toBe("unverified")
     // Already-masked DOSafe phone (`****4275`) preserves last 4 digits when `context.phone` is omitted
     expect(selfReportedUnverified.itemRisks.find((r) => r.key === "phone")?.maskedValueVi).toBe("****4275")
+
+    // When dosafe.status === "skipped", completeness >= 75 MUST cap at "partial" with a skipped notice
+    const skippedDosafeComplete = buildDonorRiskBreakdown(
+      makeBaseReport({
+        dosafe: { status: "skipped", verdicts: [] },
+        completeness: { score: 90, providedCount: 5, missingFactsVi: [] },
+      })
+    )
+    expect(skippedDosafeComplete.accuracyOverview.reliabilityTier).toBe("partial")
+    expect(
+      skippedDosafeComplete.accuracyOverview.missingOrInconsistentVi.some(
+        (line) => line.includes("chưa thực hiện đối chiếu") || line.includes("Chưa thực hiện đối chiếu")
+      )
+    ).toBe(true)
 
     // AI `pass` findings MUST NEVER appear in `accuracyOverview.verifiedPointsVi` (prompt-injection safety)
     const aiPassReport = buildDonorRiskBreakdown(

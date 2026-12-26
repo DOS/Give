@@ -1096,6 +1096,25 @@ function hasTransparencyNegationBefore(tokens: AlignedTokens, matchIdx: number):
           return true
         }
       }
+      // Also support mixed-diacritic clauses (e.g. "Khong có sao kê") when the negation token itself is plain ASCII
+      // while preserving the "chữa" != "chưa" distinction.
+      if (tokens.unicodeTokens[pos] === tokens.asciiTokens[pos]) {
+        if (matchesPhraseAt(tokens.asciiTokens, pos, ["chua", "benh"])) continue
+        if (
+          matchesPhraseAt(tokens.asciiTokens, pos, ["khong", "chi"]) ||
+          matchesPhraseAt(tokens.asciiTokens, pos, ["khong", "nhung"])
+        ) {
+          continue
+        }
+        for (const neg of TRANSPARENCY_NEGATION_UNACCENTED) {
+          if (
+            matchesPhraseAt(tokens.asciiTokens, pos, neg) &&
+            isTransparencyNegationGoverning(tokens, pos + neg.length, matchIdx)
+          ) {
+            return true
+          }
+        }
+      }
     }
     return false
   }
@@ -1240,12 +1259,15 @@ const GIVE_IMPERSONATION_PHRASES: readonly string[] = [
   "chinh thuc cua nen tang give.vn",
   "duoc give.vn bao tro",
   "duoc give vn bao tro",
+  "duoc nen tang give.vn bao tro",
   "give.vn bao tro",
   "give vn bao tro",
   "duoc bao tro boi give.vn",
   "bao tro boi give.vn",
   "duoc give.vn xac minh",
   "duoc give vn xac minh",
+  "duoc nen tang give.vn xac minh",
+  "da duoc nen tang give.vn xac minh",
   "give.vn da xac minh",
   "give vn da xac minh",
   "da duoc give.vn xac minh",
@@ -1255,6 +1277,7 @@ const GIVE_IMPERSONATION_PHRASES: readonly string[] = [
   "duoc xac minh boi give.vn",
   "xac minh boi give.vn",
   "duoc give.vn chung nhan",
+  "duoc nen tang give.vn chung nhan",
   "give.vn chung nhan",
   "duoc give.vn bao lanh",
   "give.vn bao lanh",
@@ -1336,6 +1359,8 @@ const IMPERSONATION_NEGATION_GAP_WORDS = new Set([
   "tren",
   "tai",
   "cua",
+  "nen",
+  "tang",
   "give",
   "vn",
 ])
@@ -1358,21 +1383,29 @@ function isNegationDirectlyGoverningImpersonation(
   return true
 }
 
-const IMPERSONATION_SUBCLAUSE_BOUNDARY_WORDS = new Set(["nhung", "ma", "vi", "do", "boi", "nen"])
+const IMPERSONATION_SUBCLAUSE_BOUNDARY_ACCENTED = new Set(["nhưng", "mà", "vì", "do", "bởi", "nên"])
+const IMPERSONATION_SUBCLAUSE_BOUNDARY_UNACCENTED = new Set(["nhung", "ma", "vi", "do", "boi", "nen"])
 
 function hasImpersonationNegationBefore(tokens: AlignedTokens, matchIdx: number): boolean {
-  // Scan back within the same sub-clause (up to 6 tokens), requiring negations to directly govern
-  // the Give.vn claim so scam reassurances like "Chiến dịch không phải lừa đảo đã được Give.vn xác minh"
-  // or "Không cần lo lắng vì chiến dịch được Give.vn bảo trợ" never suppress the impersonation flag.
+  // Scan back within the same sub-clause (up to 6 tokens), comparing boundaries diacritic-strictly when
+  // diacritics exist so "nền" (in "nền tảng") never matches "nên".
   let windowStart = Math.max(0, matchIdx - 6)
   for (let pos = matchIdx - 1; pos >= windowStart; pos -= 1) {
-    const asc = tokens.asciiTokens[pos]!
-    if (IMPERSONATION_SUBCLAUSE_BOUNDARY_WORDS.has(asc)) {
-      if (asc === "nhung" && pos > 0 && tokens.asciiTokens[pos - 1] === "khong") {
-        continue
+    if (tokens.hasDiacritics) {
+      const uni = tokens.unicodeTokens[pos]!
+      if (IMPERSONATION_SUBCLAUSE_BOUNDARY_ACCENTED.has(uni)) {
+        windowStart = pos + 1
+        break
       }
-      windowStart = pos + 1
-      break
+    } else {
+      const asc = tokens.asciiTokens[pos]!
+      if (IMPERSONATION_SUBCLAUSE_BOUNDARY_UNACCENTED.has(asc)) {
+        if (asc === "nhung" && pos > 0 && tokens.asciiTokens[pos - 1] === "khong") {
+          continue
+        }
+        windowStart = pos + 1
+        break
+      }
     }
   }
 
@@ -1709,11 +1742,13 @@ function evaluateUrgencyPersonalTransferCombo(
   if (!hasUrgency) return { signal: null, delta: 0 }
 
   const hasTextPersonalTransfer = hasUnnegatedPersonalTransferInText(rawCombinedText)
+  // Require positive evidence that the provided account holder name looks personal — never accuse
+  // an account with a missing holder name (optional in manual `/kiem-tra-ai` form) of being a personal account.
   const hasInputPersonalAccount =
-    Boolean(input.accountNumber?.trim() || input.accountName?.trim()) &&
+    Boolean(input.accountName?.trim()) &&
+    looksLikePersonalAccountName(input.accountName) &&
     input.organizerKind?.trim().toLowerCase() !== "organization" &&
     input.organizerVerificationStatus?.trim().toLowerCase() !== "verified" &&
-    (!input.accountName?.trim() || looksLikePersonalAccountName(input.accountName)) &&
     GENERIC_TRANSFER_CUES.some((cue) => textAsciiSpaces.includes(cue))
 
   if (!hasTextPersonalTransfer && !hasInputPersonalAccount) {

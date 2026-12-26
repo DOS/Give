@@ -406,7 +406,7 @@ function scrubInlinePiiPatterns(input: string): string {
     const isPlausibleVndOrRange =
       PLAUSIBLE_VND_AMOUNT_RE.test(trimmedMatch) ||
       (() => {
-        const rangeParts = trimmedMatch.split(/\s+[-–—]\s+/)
+        const rangeParts = trimmedMatch.split(/\s*[-–—]\s*/)
         return rangeParts.length >= 2 && rangeParts.every((part) => PLAUSIBLE_VND_AMOUNT_RE.test(part.trim()))
       })()
     if (!ACCOUNT_LABEL_BEFORE_RE.test(before) && isPlausibleVndOrRange && CURRENCY_UNIT_AFTER_RE.test(after)) {
@@ -862,6 +862,7 @@ function buildAccuracyOverview(
     report.dosafe.status === "unavailable" ||
     report.dosafe.status === "rate_limited" ||
     report.dosafe.status === "partial"
+  const dosafeSkipped = report.dosafe.status === "skipped"
   const linkRestricted =
     linkInspection?.fetchStatus === "login_wall" ||
     linkInspection?.fetchStatus === "blocked" ||
@@ -877,6 +878,7 @@ function buildAccuracyOverview(
   } else if (
     completenessScore >= 75 &&
     !dosafeDegraded &&
+    !dosafeSkipped &&
     !(linkRestricted && !report.pillars.campaign_content.checked)
   ) {
     reliabilityTier = "sufficient"
@@ -963,9 +965,11 @@ function buildAccuracyOverview(
     pushMissing(gap)
   }
 
-  // 5. DOSafe degraded notice
+  // 5. DOSafe degraded or skipped notice
   if (dosafeDegraded) {
     pushMissing("Nguồn đối chiếu cảnh báo lừa đảo cộng đồng tạm thời chưa phản hồi đầy đủ.")
+  } else if (dosafeSkipped) {
+    pushMissing("Chưa thực hiện đối chiếu cảnh báo lừa đảo cộng đồng cho lần kiểm tra này.")
   }
 
   const rawAiAssessment = context?.aiAccuracyAssessmentVi?.trim() || report.ai.accuracyAssessmentVi?.trim()

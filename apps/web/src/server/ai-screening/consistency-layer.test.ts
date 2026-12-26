@@ -473,20 +473,25 @@ describe("consistency-layer", () => {
         medicalWithStatement.consistencySignals.some((s) => s.id === "consistency-high-goal-missing-transparency")
       ).toBe(false)
 
-      // Negated statement wording ("không có sao kê") must NOT count as having a transparency plan
-      const negatedStatement = evaluateConsistencySignals({
-        surface: "public",
-        goalAmountVnd: "60000000",
-        beneficiaryName: "50 học sinh vùng cao",
-        endsAt: "2026-12-31T00:00:00.000Z",
-        phone: "0903814275",
-        campaignStory: "Đợt kêu gọi cá nhân nên không có sao kê hay hóa đơn công khai.",
-      })
-      const negatedSignal = negatedStatement.consistencySignals.find(
-        (s) => s.id === "consistency-high-goal-missing-transparency"
-      )
-      expect(negatedSignal?.severity).toBe("warn")
-      expect(negatedSignal?.detailVi).toContain("sao kê")
+      // Negated statement wording ("không có sao kê" and mixed-accent "Khong có sao kê") must NOT count as having a transparency plan
+      for (const negatedText of [
+        "Đợt kêu gọi cá nhân nên không có sao kê hay hóa đơn công khai.",
+        "Đợt kêu gọi cá nhân nên Khong có sao kê công khai.",
+      ]) {
+        const negatedStatement = evaluateConsistencySignals({
+          surface: "public",
+          goalAmountVnd: "60000000",
+          beneficiaryName: "50 học sinh vùng cao",
+          endsAt: "2026-12-31T00:00:00.000Z",
+          phone: "0903814275",
+          campaignStory: negatedText,
+        })
+        const negatedSignal = negatedStatement.consistencySignals.find(
+          (s) => s.id === "consistency-high-goal-missing-transparency"
+        )
+        expect(negatedSignal?.severity).toBe("warn")
+        expect(negatedSignal?.detailVi).toContain("sao kê")
+      }
     })
   })
 
@@ -579,6 +584,7 @@ describe("consistency-layer", () => {
         "Chiến dịch đã được xác minh trên Give.vn hoàn toàn.",
         "Hồ sơ được xác minh bởi Give.vn.",
         "Đây là chương trình chính thức trên nền tảng Give.vn.",
+        "Đã được nền tảng Give.vn xác minh.",
       ]) {
         const res = evaluateConsistencySignals({ surface: "public", campaignStory: claim })
         expect(
@@ -635,6 +641,7 @@ describe("consistency-layer", () => {
         "Hồ sơ không được Give.vn xác minh và không được Give.vn chứng nhận.",
         "Chien dich nay khong duoc Give.vn bao tro.",
         "Chiến dịch không được xác minh bởi Give.vn.",
+        "Chiến dịch chưa được nền tảng Give.vn bảo trợ.",
       ]
       for (const disclaimer of negatedDisclaimers) {
         const res = evaluateConsistencySignals({ surface: "public", campaignStory: disclaimer })
@@ -756,6 +763,17 @@ describe("consistency-layer", () => {
           `Should NOT flag urgency personal-transfer combo for: ${story}`
         ).toBe(false)
       }
+
+      // Organization with accountNumber ONLY (missing optional accountName) + urgent appeal MUST NOT be accused of personal account
+      const orgWithoutAccountName = evaluateConsistencySignals({
+        surface: "public",
+        organizerName: "Hội Chữ thập đỏ Việt Nam",
+        accountNumber: "0011012345678",
+        campaignStory: "Cứu trợ khẩn cấp đồng bào bão lũ, chuyển khoản ủng hộ qua số tài khoản trên.",
+      })
+      expect(
+        orgWithoutAccountName.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")
+      ).toBe(false)
     })
 
     it("does NOT clear urgency combo on bare campaignSlug alone, and clears ONLY on server-resolved publicStatementUrl or statementFreshness", () => {
