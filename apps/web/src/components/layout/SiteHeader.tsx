@@ -54,8 +54,8 @@ function SearchForm({ id, className }: { id: string; className?: string }) {
 /**
  * Site header (DESIGN.md 7): 64px, sticky, on the page container. The logo
  * on the left, search in the middle (a sheet on phones), then "Khám phá",
- * "Tạo chiến dịch" and the account menu or "Đăng nhập". Below 1024px the
- * links move into the menu panel.
+ * "Kiểm tra tin cậy", "Tạo chiến dịch" and the account menu or "Đăng nhập".
+ * Below 1024px the links move into the menu panel.
  */
 export function SiteHeader({ session, unread }: { session: Session | null; unread: string | null }) {
   const name = session ? (session.user.name ?? session.user.email ?? "Tài khoản") : null
@@ -110,7 +110,7 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
       >
         Chuyển tới nội dung chính
       </a>
-      <nav aria-label="Chính" className="container-page flex h-16 items-center gap-4 lg:gap-8">
+      <nav aria-label="Chính" className="container-page flex h-16 items-center gap-4 lg:gap-6 xl:gap-8">
         <Logo />
 
         <SearchForm id="site-search" className="hidden max-w-[480px] min-w-0 flex-1 md:block" />
@@ -118,6 +118,9 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
         <div className="ml-auto hidden shrink-0 items-center gap-2 lg:flex">
           <NavLink href="/chien-dich" className="whitespace-nowrap">
             Khám phá
+          </NavLink>
+          <NavLink href="/kiem-tra" className="whitespace-nowrap">
+            Kiểm tra tin cậy
           </NavLink>
           <Link
             href="/tao-chien-dich"
@@ -129,7 +132,7 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
           {session ? (
             <Disclosure
               label={`Tài khoản: ${name}`}
-              buttonClassName="inline-flex h-9 max-w-48 items-center gap-1 rounded px-3 text-sm font-semibold text-fg outline-none hover:bg-surface focus:outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+              buttonClassName="inline-flex h-9 max-w-40 items-center gap-1 rounded px-3 text-sm font-semibold text-fg outline-none hover:bg-surface focus:outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary xl:max-w-48"
               button={
                 <>
                   <span className="truncate">{name}</span>
@@ -200,6 +203,11 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
                 <li>
                   <Link href="/chien-dich" className={menuLink}>
                     Khám phá chiến dịch
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/kiem-tra" className={menuLink}>
+                    Kiểm tra tin cậy
                   </Link>
                 </li>
                 <li>

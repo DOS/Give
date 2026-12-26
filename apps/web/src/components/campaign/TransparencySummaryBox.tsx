@@ -9,13 +9,25 @@ import { statementHref } from "@/lib/statement"
 import { disbursedPercent, unexplainedTotal, type CampaignTransparencySummary } from "@/lib/transparency"
 
 /**
+ * Builds the 1-tap `/kiem-tra` deep-link URL for a campaign slug, falling back
+ * to `/kiem-tra` when no slug is available (DOS/Give#1383).
+ */
+function campaignTrustCheckHref(slug: string): string {
+  const trimmed = typeof slug === "string" ? slug.trim() : ""
+  if (!trimmed || trimmed === "." || trimmed === "..") return "/kiem-tra"
+  return `/kiem-tra?url=${encodeURIComponent(`https://give.vn/chien-dich/${encodeURIComponent(trimmed)}`)}`
+}
+
+/**
  * 3-Second Transparency Summary Box near the top of `/chien-dich/[slug]`
- * (DOS/Give#314, extended in DOS/Give#417 with a link to `/chien-dich/[slug]/bao-cao`).
+ * (DOS/Give#314, extended in DOS/Give#417 with a link to `/chien-dich/[slug]/bao-cao`
+ * and in DOS/Give#1383 with a 1-tap `/kiem-tra` trust-check deep link).
  *
  * Surfaces statement freshness, disbursed share + public invoice/receipt
  * evidence count, unexplained transaction count, and direct jumps to
- * `/chien-dich/[slug]/bao-cao` and `/chien-dich/[slug]/sao-ke`. Driven strictly
- * by `give.campaign_transparency_summary` — zero PII, zero raw account numbers.
+ * `/kiem-tra`, `/chien-dich/[slug]/bao-cao`, and `/chien-dich/[slug]/sao-ke`.
+ * Driven strictly by `give.campaign_transparency_summary` — zero PII, zero raw
+ * account numbers, zero extra DB queries.
  */
 export function TransparencySummaryBox({
   slug,
@@ -34,6 +46,7 @@ export function TransparencySummaryBox({
   const unexplained = unexplainedTotal(summary)
   const statementUrl = statementHref(slug, "all")
   const reportUrl = campaignReportHref(slug)
+  const trustCheckUrl = campaignTrustCheckHref(slug)
 
   return (
     <section
@@ -67,6 +80,12 @@ export function TransparencySummaryBox({
               Đã có báo cáo tổng kết →
             </Link>
           )}
+          <Link
+            href={trustCheckUrl}
+            className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
+          >
+            Kiểm tra độ tin cậy (AI) →
+          </Link>
           <Link
             href={reportUrl}
             className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"

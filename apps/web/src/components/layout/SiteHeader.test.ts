@@ -93,6 +93,7 @@ describe("SiteHeader account navigation (DOS/Give#337)", () => {
     )
     expect(mobileListItems).toEqual([
       "/chien-dich",
+      "/kiem-tra",
       "/tao-chien-dich",
       "/quan-ly/dong-gop",
       "/quan-ly/theo-doi",
@@ -118,7 +119,9 @@ describe("SiteHeader viewport width & sticky layout contract (DOS/Give#535)", ()
 
     const nav = header!.querySelector('nav[aria-label="Chính"]')
     expect(nav).not.toBeNull()
-    expect(nav!.className.split(/\s+/)).toEqual(expect.arrayContaining(["container-page", "flex"]))
+    expect(nav!.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["container-page", "flex", "gap-4", "lg:gap-6", "xl:gap-8"])
+    )
 
     const searchForm = nav!.querySelector('form[role="search"]')
     expect(searchForm).not.toBeNull()
@@ -136,11 +139,19 @@ describe("SiteHeader viewport width & sticky layout contract (DOS/Give#535)", ()
     expect(mobileActions!.className.split(/\s+/)).toContain("shrink-0")
 
     const exploreLink = desktopActions!.querySelector('a[href="/chien-dich"]')
+    const trustCheckLink = desktopActions!.querySelector('a[href="/kiem-tra"]')
     const startLink = desktopActions!.querySelector('a[href="/tao-chien-dich"]')
     const loginLink = desktopActions!.querySelector('a[href="/auth/login"]')
     expect(exploreLink?.className.split(/\s+/)).toContain("whitespace-nowrap")
+    expect(trustCheckLink?.textContent.trim()).toBe("Kiểm tra tin cậy")
+    expect(trustCheckLink?.className.split(/\s+/)).toContain("whitespace-nowrap")
     expect(startLink?.className.split(/\s+/)).toContain("whitespace-nowrap")
     expect(loginLink?.className.split(/\s+/)).toContain("whitespace-nowrap")
+
+    // Mobile drawer also exposes the 1-tap "Kiểm tra tin cậy" -> /kiem-tra link with >=44px touch target.
+    const mobileTrustCheckLink = mobileActions!.querySelector('a[href="/kiem-tra"]')
+    expect(mobileTrustCheckLink?.textContent.trim()).toBe("Kiểm tra tin cậy")
+    expect(mobileTrustCheckLink?.className.split(/\s+/)).toContain("min-h-11")
 
     // Preserve 44px touch targets on mobile header controls.
     const menuTrigger = mobileActions!.querySelector('button[aria-label="Mở menu"]')

@@ -33,12 +33,12 @@ const SECTIONS: { title: string; links: { href: string; label: string }[] }[] = 
     title: "Minh bạch",
     links: [
       { href: "/minh-bach", label: "Cam kết minh bạch & sổ cái" },
+      { href: "/kiem-tra", label: "Kiểm tra chiến dịch & cảnh báo lừa đảo" },
       { href: "/kiem-tra-sao-ke", label: "Kiểm tra sao kê" },
       { href: "/to-chuc", label: "Người tổ chức minh bạch" },
       { href: "/doanh-nghiep", label: "Tài trợ đối ứng CSR" },
       { href: "/trai-nghiem", label: "Trải nghiệm thử (Demo 60s)" },
       { href: "/nghi-dinh-93", label: "Kiểm tra Nghị định 93" },
-      { href: "/kiem-tra-ai", label: "Kiểm tra an toàn AI" },
       { href: "/tro-ly", label: "Trợ lý AI Give" },
       { href: "/#minh-bach", label: "Tiền đi thẳng vào tài khoản" },
       { href: "/#hai-hinh-thuc", label: "Hai cách gây quỹ" },
