@@ -34,6 +34,90 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
+/**
+ * Route-scoped A4 portrait print stylesheet for `/admin/ai-screening`
+ * (DOS/Give#1357). Kept static and local inside `[data-admin-ai-screening-root]`
+ * so `globals.css` stays untouched, unmounts cleanly on navigation, enforces A4
+ * portrait margins and dark-on-white ink, hides the `AdminLayout` sidebar, tab
+ * navigation chrome, InfoTip triggers, ad-hoc/org-verification/chat forms, and
+ * interactive action buttons/links in print, keeps repeating `thead`/`tfoot`
+ * and multi-page pagination rules intact, and avoids splitting headings or
+ * individual queue items across pages.
+ */
+const ADMIN_AI_SCREENING_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  [data-admin-ai-screening-root] {",
+  "    background: #ffffff !important;",
+  "    color: #111827 !important;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "  }",
+  "  .container-page:has([data-admin-ai-screening-root]) {",
+  "    display: block !important;",
+  "    max-width: none !important;",
+  "    padding-inline: 0 !important;",
+  "    padding-block: 0 !important;",
+  "  }",
+  "  .container-page:has([data-admin-ai-screening-root]) > div:not(:has([data-admin-ai-screening-root])) {",
+  "    display: none !important;",
+  "  }",
+  "  .container-page:has([data-admin-ai-screening-root]) > div:has([data-admin-ai-screening-root]) {",
+  "    margin-top: 0 !important;",
+  "    width: 100% !important;",
+  "  }",
+  '  [data-admin-ai-screening-root] div:has(> [role="tablist"]),',
+  '  [data-admin-ai-screening-root] [role="tablist"],',
+  '  [data-admin-ai-screening-root] [data-slot="infotip"],',
+  "  [data-admin-ai-screening-root] form,",
+  "  [data-admin-ai-screening-root] button,",
+  '  [data-admin-ai-screening-root] a[href="/admin"],',
+  '  [data-admin-ai-screening-root] a[href="/admin/accounts"],',
+  '  [data-admin-ai-screening-root] a[href="/admin/reports"],',
+  '  [data-admin-ai-screening-root] a[href^="/chien-dich/"] {',
+  "    display: none !important;",
+  "  }",
+  "  [data-admin-ai-screening-root] .overflow-x-auto,",
+  '  [data-admin-ai-screening-root] [data-slot="table-container"],',
+  '  [data-admin-ai-screening-root] [role="tabpanel"] {',
+  "    overflow: visible !important;",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-admin-ai-screening-root] ul,",
+  "  [data-admin-ai-screening-root] table {",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-admin-ai-screening-root] table {",
+  "    min-width: 0 !important;",
+  "    width: 100% !important;",
+  "  }",
+  "  [data-admin-ai-screening-root] th,",
+  "  [data-admin-ai-screening-root] td {",
+  "    min-width: 0 !important;",
+  "    max-width: none !important;",
+  "  }",
+  "  [data-admin-ai-screening-root] thead {",
+  "    display: table-header-group;",
+  "  }",
+  "  [data-admin-ai-screening-root] tfoot {",
+  "    display: table-footer-group;",
+  "  }",
+  "  [data-admin-ai-screening-root] h1,",
+  "  [data-admin-ai-screening-root] h2,",
+  "  [data-admin-ai-screening-root] h3 {",
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  "  [data-admin-ai-screening-root] ul > li,",
+  "  [data-admin-ai-screening-root] tr {",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "}",
+].join("\n")
+
 const PENDING_CAMPAIGN_LIMIT = 30
 const PENDING_ACCOUNT_LIMIT = 30
 const OPEN_REPORT_ROW_LIMIT = 100
@@ -344,39 +428,42 @@ export default async function AdminAiScreeningPage({
   const initialTab: AdminScreeningTab = explicitTab ?? (phone && !campaignId && !accountId ? "lookup" : "queue")
 
   return (
-    <AdminPage
-      title="Thẩm định AI & DOSafe"
-      intro={
-        <div className="flex items-start gap-2">
-          <p className="min-w-0 flex-1">
-            Đối chiếu 4 lớp (SĐT, tài khoản nhận tiền, người tổ chức và nội dung theo Nghị định 93/2021/NĐ-CP) từ hàng
-            chờ thẩm định hoặc tra cứu nhanh.
-          </p>
-          <InfoTip
-            id="admin-ai-screening-rules-info"
-            label="Quy định thẩm định AI & DOSafe và phạm vi quyền dữ liệu"
-            className="mt-0.5 shrink-0"
-          >
-            Bàn làm việc kết hợp dữ liệu Give DB theo đúng quyền của bạn, cơ sở dữ liệu cảnh báo lừa đảo DOSafe và phân
-            tích AI có cấu trúc. AI &amp; DOSafe chỉ hỗ trợ kiểm duyệt — không tự động từ chối chiến dịch hay khóa tài
-            khoản; quyết định cuối cùng thuộc về nhân sự quản trị.
-          </InfoTip>
-        </div>
-      }
-    >
-      <AiScreeningWorkbench
-        canModerate={roles.moderates}
-        canFinance={roles.finance}
-        initialTab={initialTab}
-        initialTarget={initialTarget}
-        pendingCampaigns={pendingCampaigns}
-        pendingAccounts={pendingAccounts}
-        openReports={openReports}
-        queueLoadWarnings={queueLoadWarnings}
-        screenCampaignAction={screenCampaignForAdminAction}
-        screenAccountAction={screenReceivingAccountForAdminAction}
-        runAdHocAction={runAdHocAdminScreeningAction}
-      />
-    </AdminPage>
+    <div data-admin-ai-screening-root="" className="min-w-0">
+      <style data-admin-ai-screening-print-css="">{ADMIN_AI_SCREENING_A4_PRINT_CSS}</style>
+      <AdminPage
+        title="Thẩm định AI & DOSafe"
+        intro={
+          <div className="flex items-start gap-2">
+            <p className="min-w-0 flex-1">
+              Đối chiếu 4 lớp (SĐT, tài khoản nhận tiền, người tổ chức và nội dung theo Nghị định 93/2021/NĐ-CP) từ hàng
+              chờ thẩm định hoặc tra cứu nhanh.
+            </p>
+            <InfoTip
+              id="admin-ai-screening-rules-info"
+              label="Quy định thẩm định AI & DOSafe và phạm vi quyền dữ liệu"
+              className="mt-0.5 shrink-0 print:hidden"
+            >
+              Bàn làm việc kết hợp dữ liệu Give DB theo đúng quyền của bạn, cơ sở dữ liệu cảnh báo lừa đảo DOSafe và
+              phân tích AI có cấu trúc. AI &amp; DOSafe chỉ hỗ trợ kiểm duyệt — không tự động từ chối chiến dịch hay
+              khóa tài khoản; quyết định cuối cùng thuộc về nhân sự quản trị.
+            </InfoTip>
+          </div>
+        }
+      >
+        <AiScreeningWorkbench
+          canModerate={roles.moderates}
+          canFinance={roles.finance}
+          initialTab={initialTab}
+          initialTarget={initialTarget}
+          pendingCampaigns={pendingCampaigns}
+          pendingAccounts={pendingAccounts}
+          openReports={openReports}
+          queueLoadWarnings={queueLoadWarnings}
+          screenCampaignAction={screenCampaignForAdminAction}
+          screenAccountAction={screenReceivingAccountForAdminAction}
+          runAdHocAction={runAdHocAdminScreeningAction}
+        />
+      </AdminPage>
+    </div>
   )
 }
