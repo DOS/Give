@@ -124,19 +124,40 @@ describe("consistency-layer", () => {
         )
       ).toBe(false)
 
-      // Organization without a Vietnamese legal keyword ("Room to Read") matching its own account name MUST NOT falsely flag
-      const internationalOrg = evaluateConsistencySignals({
+      // Organization without a Vietnamese legal keyword ("Room to Read") and exact-matching funds/shelters MUST NOT falsely flag
+      const exactOrgPairs: Array<{ organizerName: string; accountName: string; organizerKind?: string }> = [
+        { organizerName: "Room to Read", accountName: "ROOM TO READ", organizerKind: "organization" },
+        { organizerName: "Quỹ Minh Tâm", accountName: "QUY MINH TAM" },
+        { organizerName: "Quỹ Phạm Văn An", accountName: "QUY PHAM VAN AN" },
+        { organizerName: "Mái Ấm Ánh Dương", accountName: "MAI AM ANH DUONG", organizerKind: "organization" },
+      ]
+      for (const pair of exactOrgPairs) {
+        const res = evaluateConsistencySignals({
+          surface: "public",
+          organizerKind: pair.organizerKind,
+          organizerLegalName: pair.organizerName,
+          accountName: pair.accountName,
+        })
+        expect(
+          res.consistencySignals.some(
+            (s) =>
+              s.id === "consistency-org-personal-account-mismatch" || s.id === "consistency-org-account-name-mismatch"
+          ),
+          `Exact org match should not flag: ${pair.organizerName}`
+        ).toBe(false)
+      }
+
+      // Text-only institution claim paired with an unrelated organization's account emits a warn
+      const textOnlyDifferentOrg = evaluateConsistencySignals({
         surface: "public",
-        organizerKind: "organization",
-        organizerLegalName: "Room to Read",
-        accountName: "ROOM TO READ",
+        campaignTitle: "Hội Chữ thập đỏ tỉnh X kêu gọi cứu trợ miền Trung",
+        accountName: "CONG TY TNHH ABC",
       })
       expect(
-        internationalOrg.consistencySignals.some(
-          (s) =>
-            s.id === "consistency-org-personal-account-mismatch" || s.id === "consistency-org-account-name-mismatch"
+        textOnlyDifferentOrg.consistencySignals.some(
+          (s) => s.id === "consistency-org-account-name-mismatch" && s.severity === "warn"
         )
-      ).toBe(false)
+      ).toBe(true)
     })
 
     it("avoids false positives on Vietnamese personal lookalike names, honorific quý, city Quy Nhơn, and partner/beneficiary mentions", () => {
@@ -393,6 +414,21 @@ describe("consistency-layer", () => {
       )
       expect(warnSignal?.severity).toBe("warn")
       expect(warnSignal?.detailVi).toContain("sao kê")
+
+      // Unrelated negation ("Gia đình không có khả năng chi trả và sẽ sao kê hằng tuần") MUST still count as having a statement plan
+      const unrelatedNegationWithStatement = evaluateConsistencySignals({
+        surface: "public",
+        goalAmountVnd: "60000000",
+        beneficiaryName: "Bé An",
+        endsAt: "2026-12-31T00:00:00.000Z",
+        phone: "0903814275",
+        campaignStory: "Gia đình không có khả năng chi trả và sẽ sao kê hằng tuần.",
+      })
+      expect(
+        unrelatedNegationWithStatement.consistencySignals.some(
+          (s) => s.id === "consistency-high-goal-missing-transparency"
+        )
+      ).toBe(false)
 
       // Medical wording "chữa bệnh có sao kê" MUST NOT be mistaken for negated "chưa"
       const medicalWithStatement = evaluateConsistencySignals({

@@ -820,14 +820,16 @@ function evaluateOrgVsAccountConsistency(input: ConsistencyEvaluationInput): {
   const comparison = orgClaim.claimedName ? compareOrgLegalName(accountName, orgClaim.claimedName) : null
   const positivePersonalAccount = hasPositivePersonalNameEvidence(accountName)
 
-  // Override an `exact`/`strong_match` early return ONLY when there is positive Vietnamese personal-name
-  // evidence (e.g. "Công ty TNHH Nguyễn Văn An" / "Quỹ Nguyễn Văn An" paired with "NGUYEN VAN AN") —
-  // never falsely penalize organizations without a Vietnamese legal keyword like "Room to Read" === "ROOM TO READ".
-  if (
-    comparison &&
-    (comparison.matchLevel === "exact" || comparison.matchLevel === "strong_match") &&
-    !(positivePersonalAccount && !accountHasOrgMarker)
-  ) {
+  // Exact diacritic-folded match (e.g. "Quỹ Minh Tâm" === "QUY MINH TAM", "Quỹ Phạm Văn An" === "QUY PHAM VAN AN",
+  // "Mái Ấm Ánh Dương" === "MAI AM ANH DUONG") always matches without penalty.
+  if (comparison?.matchLevel === "exact") {
+    return { signal: null, delta: 0 }
+  }
+
+  // For `strong_match`, override the early return ONLY when there is positive Vietnamese personal-name
+  // evidence lacking institutional markers (e.g. "Công ty TNHH Nguyễn Văn An" / "Quỹ Nguyễn Văn An" paired
+  // with personal bank account "NGUYEN VAN AN").
+  if (comparison?.matchLevel === "strong_match" && !(positivePersonalAccount && !accountHasOrgMarker)) {
     return { signal: null, delta: 0 }
   }
 
@@ -885,17 +887,31 @@ function evaluateOrgVsAccountConsistency(input: ConsistencyEvaluationInput): {
     }
   }
 
-  // Case C: Text-only claim of official institution with mismatched non-personal account name
-  if (orgClaim.fromTextOnly && !accountHasOrgMarker && comparison && comparison.matchLevel === "mismatch") {
+  // Case C: Text-only claim of official institution with mismatched account name
+  if (orgClaim.fromTextOnly && comparison && comparison.matchLevel === "mismatch") {
+    if (!accountHasOrgMarker) {
+      return {
+        delta: 28,
+        signal: {
+          id: "consistency-org-personal-account-mismatch",
+          pillar: "bank_account",
+          severity: "flag",
+          titleVi: "Nội dung mang danh nghĩa tổ chức nhưng tên chủ tài khoản không tương ứng",
+          detailVi:
+            "Bài kêu gọi nêu danh nghĩa tổ chức/đơn vị chính thức nhưng tên chủ tài khoản nhận tiền không thể hiện tên tổ chức tương ứng. Cần xác minh trực tiếp qua kênh chính thức của tổ chức.",
+          source: "rules",
+        },
+      }
+    }
     return {
-      delta: 28,
+      delta: 16,
       signal: {
-        id: "consistency-org-personal-account-mismatch",
+        id: "consistency-org-account-name-mismatch",
         pillar: "bank_account",
-        severity: "flag",
-        titleVi: "Nội dung mang danh nghĩa tổ chức nhưng tên chủ tài khoản không tương ứng",
+        severity: "warn",
+        titleVi: "Tên tổ chức chủ tài khoản không trùng với đơn vị được nêu trong bài kêu gọi",
         detailVi:
-          "Bài kêu gọi nêu danh nghĩa tổ chức/đơn vị chính thức nhưng tên chủ tài khoản nhận tiền không thể hiện tên tổ chức tương ứng. Cần xác minh trực tiếp qua kênh chính thức của tổ chức.",
+          "Bài kêu gọi nhắc danh nghĩa một tổ chức/đơn vị chính thức nhưng tài khoản nhận tiền lại đứng tên một tổ chức khác. Nên xác nhận quan hệ ủy quyền chính thức trước khi chuyển tiền.",
         source: "rules",
       },
     }
@@ -963,8 +979,64 @@ function splitClauses(rawText: string): string[] {
   return rawText.split(/[,;!?\n]+|\.(?=\s|$)/).filter((part) => part.trim().length > 0)
 }
 
+const TRANSPARENCY_NEGATION_GAP_WORDS = new Set([
+  "co",
+  "can",
+  "cong",
+  "khai",
+  "ke",
+  "hoach",
+  "thong",
+  "tin",
+  "ro",
+  "rang",
+  "ve",
+  "ban",
+  "cu",
+  "the",
+  "link",
+  "duong",
+  "dan",
+  "cho",
+  "cua",
+  "cac",
+  "moi",
+  "bat",
+  "ky",
+  "sao",
+  "giai",
+  "ngan",
+  "hoa",
+  "don",
+  "bien",
+  "chung",
+  "tu",
+  "hay",
+  "hoac",
+  "va",
+  "thoi",
+  "han",
+  "gian",
+  "doi",
+  "tuong",
+  "thu",
+  "huong",
+  "ngay",
+])
+
+function isTransparencyNegationGoverning(tokens: AlignedTokens, negEndIdx: number, matchIdx: number): boolean {
+  if (negEndIdx > matchIdx) return false
+  if (matchIdx - negEndIdx > 8) return false
+  for (let i = negEndIdx; i < matchIdx; i += 1) {
+    if (!TRANSPARENCY_NEGATION_GAP_WORDS.has(tokens.asciiTokens[i]!)) {
+      return false
+    }
+  }
+  return true
+}
+
 function hasTransparencyNegationBefore(tokens: AlignedTokens, matchIdx: number): boolean {
-  let windowStart = Math.max(0, matchIdx - 12)
+  let windowStart = Math.max(0, matchIdx - 10)
   for (let pos = matchIdx - 1; pos >= windowStart; pos -= 1) {
     const asc = tokens.asciiTokens[pos]
     if (asc === "nhung" || asc === "ma") {
@@ -981,14 +1053,18 @@ function hasTransparencyNegationBefore(tokens: AlignedTokens, matchIdx: number):
       ) {
         continue
       }
-      if (TRANSPARENCY_NEGATION_ACCENTED.some((neg) => matchesPhraseAt(tokens.unicodeTokens, pos, neg))) {
-        return true
+      for (const neg of TRANSPARENCY_NEGATION_ACCENTED) {
+        if (
+          matchesPhraseAt(tokens.unicodeTokens, pos, neg) &&
+          isTransparencyNegationGoverning(tokens, pos + neg.length, matchIdx)
+        ) {
+          return true
+        }
       }
     }
     return false
   }
   for (let pos = windowStart; pos < matchIdx; pos += 1) {
-    // In unaccented text, never treat "chua benh" (treat illness) as "chưa" (not yet)
     if (
       matchesPhraseAt(tokens.asciiTokens, pos, ["chua", "benh"]) ||
       matchesPhraseAt(tokens.asciiTokens, pos, ["khong", "chi"]) ||
@@ -996,8 +1072,13 @@ function hasTransparencyNegationBefore(tokens: AlignedTokens, matchIdx: number):
     ) {
       continue
     }
-    if (TRANSPARENCY_NEGATION_UNACCENTED.some((neg) => matchesPhraseAt(tokens.asciiTokens, pos, neg))) {
-      return true
+    for (const neg of TRANSPARENCY_NEGATION_UNACCENTED) {
+      if (
+        matchesPhraseAt(tokens.asciiTokens, pos, neg) &&
+        isTransparencyNegationGoverning(tokens, pos + neg.length, matchIdx)
+      ) {
+        return true
+      }
     }
   }
   return false

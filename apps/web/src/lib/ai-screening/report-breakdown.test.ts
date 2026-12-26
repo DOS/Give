@@ -533,6 +533,9 @@ describe("ai-screening/report-breakdown", () => {
     expect(scrubPiiForDisplay("Hai STK 1234567890 1234567891")).toBe("Hai STK ****7890 ****7891")
     expect(scrubPiiForDisplay("STK 0011012345678 đồng thời gọi hỗ trợ")).toBe("STK ****5678 đồng thời gọi hỗ trợ")
     expect(scrubPiiForDisplay("0011012345678 DONG A BANK")).toBe("****5678 DONG A BANK")
+    expect(scrubPiiForDisplay("TK 19012345678901 VND và STK Vietcombank 1012345678 VND")).toBe(
+      "TK ****8901 VND và STK Vietcombank ****5678 VND"
+    )
     // Truncation happens AFTER scrubbing so PII straddling maxChars never leaks partial digits/emails
     const boundaryEmail = `${"a".repeat(350)} donor.secret@example.com`
     const scrubbedBoundary = scrubPiiForDisplay(boundaryEmail, 360)
@@ -1116,6 +1119,35 @@ describe("ai-screening/report-breakdown", () => {
       "Liên kết evil-one.example/donate bị đánh dấu rủi ro cao (92/100).",
       "Liên kết evil-two.example/pay bị đánh dấu rủi ro cao (88/100).",
     ])
+
+    // Give-classified link redirecting to an external finalDomain MUST NOT receive a false green "low" badge
+    const redirectedGiveLink = buildDonorRiskBreakdown(
+      makeBaseReport({
+        dosafe: { status: "skipped", verdicts: [] },
+        linkInspection: {
+          platform: "give",
+          platformLabelVi: "Give.vn",
+          domain: "give.vn",
+          finalDomain: "external-redirect.example",
+          isHttps: true,
+          fetchStatus: "fetched",
+        },
+      })
+    )
+    expect(redirectedGiveLink.itemRisks.find((r) => r.key === "link")?.riskLevel).toBe("unverified")
+
+    // Exact context accountNumber is always masked even when followed by VND
+    const contextAccountWithVnd = buildDonorRiskBreakdown(
+      makeBaseReport({
+        ai: {
+          status: "ok",
+          decree93Gaps: [],
+          recommendedChecksVi: ["Kiểm tra 19012345678901 VND trước khi chuyển."],
+        },
+      }),
+      { accountNumber: "19012345678901" }
+    )
+    expect(JSON.stringify(contextAccountWithVnd)).not.toContain("19012345678901")
 
     // Personal name in organization DOSafe verdict is masked in scamRedFlags too
     const personalOrgVerdict = buildDonorRiskBreakdown(

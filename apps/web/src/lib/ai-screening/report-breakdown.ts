@@ -243,7 +243,7 @@ const ISO_OR_VN_DATE_RE = /^(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}
 const YEAR_RANGE_RE = /^(?:19|20)\d{2}\s*[-–—]\s*(?:19|20)\d{2}$/
 const PLAUSIBLE_VND_AMOUNT_RE = /^(?:[1-9]\d{7,17}|[1-9]\d{0,2}(?:\.\d{3}){2,5}|[1-9]\d{0,2}(?:,\d{3}){2,5})$/
 const ACCOUNT_LABEL_BEFORE_RE =
-  /(?:stk|số\s*tài\s*khoản|so\s*tai\s*khoan|tài\s*khoản|tai\s*khoan|account|acct|vcb|icb|bidv|vba|tcb|mb|acb|vpb|tpb|stb|hdb|vib|shb|eib|msb|ocb)\s*[:#-]?\s*$/iu
+  /(?:^|[^\p{L}\p{N}])(?:stk|tk|số\s*tài\s*khoản|so\s*tai\s*khoan|tài\s*khoản|tai\s*khoan|account|acct|vietcombank|vietinbank|techcombank|mbbank|agribank|sacombank|vpbank|tpbank|hdbank|seabank|eximbank|lpbank|vcb|icb|bidv|vba|tcb|mb|acb|vpb|tpb|stb|hdb|vib|shb|eib|msb|ocb)(?:[^0-9]{0,24})$/iu
 const CURRENCY_UNIT_AFTER_RE = /^\s*(?:vn[dđ](?![\p{L}\p{N}])|₫|đ(?![\p{L}\p{N}])|đồng(?=\s*(?:$|[,.;:!?)\]/]|$)))/iu
 
 function normalizeDedupKey(text: string): string {
@@ -1146,9 +1146,10 @@ function buildLinkItemRow(
     const hasHighVerdict = urlVerdicts.some((v) => v.riskLevel === "high")
     const hasWarnSignal = linkSignals.some((s) => s.severity === "warn")
     const hasMediumVerdict = urlVerdicts.some((v) => v.riskScore >= 40 || v.clusterLinked || v.riskLevel === "medium")
+    const inspectedHost = (linkInspection?.finalDomain || linkInspection?.domain || "").trim()
     const isTrustedGiveLink =
       Boolean(linkInspection?.isHttps) &&
-      (linkInspection?.platform === "give" || isGiveHost(linkInspection?.finalDomain || linkInspection?.domain))
+      (inspectedHost ? isGiveHost(inspectedHost) : linkInspection?.platform === "give")
     const hasCleanDosafeUrlVerdict =
       report.dosafe.status === "ok" &&
       (Boolean(linkInspection?.dosafeVerifiedExact) ||
@@ -1590,22 +1591,46 @@ export function buildDonorRiskBreakdown(
   const isVerifiedOrg = rawAllSignals.some((s) => s.id === "organizer-verified" && s.severity === "pass")
   const personalNameMasks = buildSensitivePersonalNameMasks(report, context, isVerifiedOrg)
 
-  const maskNames = (text: string): string =>
-    personalNameMasks.length > 0 ? applySensitiveNameMasks(text, personalNameMasks) : text
+  // Always mask exact raw account/phone digit runs from `context` regardless of any trailing currency suffix.
+  const exactSecretMasks: Array<{ regex: RegExp; masked: string }> = []
+  const rawAcctDigits = context?.accountNumber?.replace(/\D/g, "") ?? ""
+  if (rawAcctDigits.length >= 6) {
+    const flexibleDigits = rawAcctDigits.split("").join("[\\s.–—-]{0,3}")
+    exactSecretMasks.push({
+      regex: new RegExp(`(?<![0-9*])${flexibleDigits}(?![0-9])`, "g"),
+      masked: maskBankAccountForDisplay(rawAcctDigits),
+    })
+  }
+  const rawPhoneDigits = context?.phone?.replace(/\D/g, "") ?? ""
+  if (rawPhoneDigits.length >= 9) {
+    const flexiblePhone = rawPhoneDigits.split("").join("[\\s.()–—-]{0,3}")
+    exactSecretMasks.push({
+      regex: new RegExp(`(?<![0-9*])${flexiblePhone}(?![0-9])`, "g"),
+      masked: maskPhoneForDisplay(rawPhoneDigits),
+    })
+  }
 
-  // Apply personal name masks BEFORE builders run so names straddling any truncation
-  // boundary are completely masked before slicing.
-  const allSignals: RiskSignal[] =
-    personalNameMasks.length === 0
-      ? rawAllSignals
-      : rawAllSignals.map((signal) => ({
-          ...signal,
-          titleVi: maskNames(signal.titleVi),
-          detailVi: maskNames(signal.detailVi),
-        }))
+  const hasDynamicMasks = personalNameMasks.length > 0 || exactSecretMasks.length > 0
+  const maskNames = (text: string): string => {
+    let out = personalNameMasks.length > 0 ? applySensitiveNameMasks(text, personalNameMasks) : text
+    for (const secret of exactSecretMasks) {
+      out = out.replace(secret.regex, secret.masked)
+    }
+    return out
+  }
+
+  // Apply personal name & exact-secret masks BEFORE builders run so values straddling any truncation
+  // boundary or followed by currency words are completely masked before slicing.
+  const allSignals: RiskSignal[] = !hasDynamicMasks
+    ? rawAllSignals
+    : rawAllSignals.map((signal) => ({
+        ...signal,
+        titleVi: maskNames(signal.titleVi),
+        detailVi: maskNames(signal.detailVi),
+      }))
 
   const linkInspection: LinkInspectionSnapshot | null =
-    rawLinkInspection && personalNameMasks.length > 0
+    rawLinkInspection && hasDynamicMasks
       ? {
           ...rawLinkInspection,
           ...(rawLinkInspection.pageTitle ? { pageTitle: maskNames(rawLinkInspection.pageTitle) } : {}),
@@ -1613,39 +1638,38 @@ export function buildDonorRiskBreakdown(
         }
       : rawLinkInspection
 
-  const maskedReport: BreakdownReportInput =
-    personalNameMasks.length === 0
-      ? report
-      : {
-          ...report,
-          ...(report.completeness
-            ? {
-                completeness: {
-                  ...report.completeness,
-                  missingFactsVi: report.completeness.missingFactsVi.map(maskNames),
-                },
-              }
+  const maskedReport: BreakdownReportInput = !hasDynamicMasks
+    ? report
+    : {
+        ...report,
+        ...(report.completeness
+          ? {
+              completeness: {
+                ...report.completeness,
+                missingFactsVi: report.completeness.missingFactsVi.map(maskNames),
+              },
+            }
+          : {}),
+        dosafe: {
+          ...report.dosafe,
+          verdicts: report.dosafe.verdicts.map((v) => ({
+            ...v,
+            ...(v.summary ? { summary: maskNames(v.summary) } : {}),
+          })),
+        },
+        ai: {
+          ...report.ai,
+          decree93Gaps: report.ai.decree93Gaps.map(maskNames),
+          recommendedChecksVi: report.ai.recommendedChecksVi.map(maskNames),
+          ...(report.ai.accuracyAssessmentVi
+            ? { accuracyAssessmentVi: maskNames(report.ai.accuracyAssessmentVi) }
             : {}),
-          dosafe: {
-            ...report.dosafe,
-            verdicts: report.dosafe.verdicts.map((v) => ({
-              ...v,
-              ...(v.summary ? { summary: maskNames(v.summary) } : {}),
-            })),
-          },
-          ai: {
-            ...report.ai,
-            decree93Gaps: report.ai.decree93Gaps.map(maskNames),
-            recommendedChecksVi: report.ai.recommendedChecksVi.map(maskNames),
-            ...(report.ai.accuracyAssessmentVi
-              ? { accuracyAssessmentVi: maskNames(report.ai.accuracyAssessmentVi) }
-              : {}),
-            ...(report.ai.scamIndicatorsVi ? { scamIndicatorsVi: report.ai.scamIndicatorsVi.map(maskNames) } : {}),
-          },
-        }
+          ...(report.ai.scamIndicatorsVi ? { scamIndicatorsVi: report.ai.scamIndicatorsVi.map(maskNames) } : {}),
+        },
+      }
 
   const maskedContext: DonorRiskBreakdownContext | undefined =
-    context && personalNameMasks.length > 0
+    context && hasDynamicMasks
       ? {
           ...context,
           ...(context.completeness
