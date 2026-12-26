@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/ui/EmptyState"
 import { Field } from "@/components/ui/Field"
 import { ChevronDownIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
+import { Progress, type ProgressTone } from "@/components/ui/Progress"
 import {
   DOSAFE_ORGANIZATION_VERDICT_NOTE_VI,
   dosafeBankCodeFromBin,
@@ -24,6 +25,7 @@ import {
   SCREENING_PILLARS,
   type RiskLevel,
   type RiskSignal,
+  type ScreeningLinkFetchStatus,
   type ScreeningReport,
   type SignalSeverity,
 } from "@/lib/ai-screening/types"
@@ -92,6 +94,42 @@ const AI_STATUS_LABEL_VI: Record<ScreeningReport["ai"]["status"], string> = {
   error: "AI: tạm thời không khả dụng",
 }
 
+const LINK_FETCH_STATUS_LABEL_VI: Readonly<Record<ScreeningLinkFetchStatus, string>> = {
+  fetched: "Đã đọc nội dung công khai",
+  oembed: "Đã đọc siêu dữ liệu công khai (oEmbed)",
+  login_wall: "Bị chặn đăng nhập (login wall)",
+  blocked: "Bị chặn an toàn (SSRF)",
+  timeout: "Quá thời gian truy xuất",
+  error: "Không truy xuất được",
+  skipped: "Bỏ qua truy xuất ngoài",
+}
+
+const LINK_FETCH_STATUS_TONE: Readonly<Record<ScreeningLinkFetchStatus, BadgeTone>> = {
+  fetched: "brand",
+  oembed: "brand",
+  login_wall: "warning",
+  blocked: "danger",
+  timeout: "warning",
+  error: "warning",
+  skipped: "neutral",
+}
+
+function completenessMeta(score: number): {
+  clamped: number
+  labelVi: string
+  badgeTone: BadgeTone
+  progressTone: ProgressTone
+} {
+  const clamped = Math.max(0, Math.min(100, Math.round(score)))
+  if (clamped >= 75) {
+    return { clamped, labelVi: "Dữ liệu đối chiếu khá đầy đủ", badgeTone: "brand", progressTone: "primary" }
+  }
+  if (clamped >= 40) {
+    return { clamped, labelVi: "Dữ liệu đối chiếu một phần", badgeTone: "warning", progressTone: "warning" }
+  }
+  return { clamped, labelVi: "Thiếu nhiều dữ liệu đối chiếu", badgeTone: "danger", progressTone: "danger" }
+}
+
 const TAB_ORDER: readonly AdminScreeningTab[] = ["queue", "lookup", "assistant"] as const
 
 function ScreeningReportPanel({
@@ -114,8 +152,18 @@ function ScreeningReportPanel({
   const flaggedVerdictCount = report.dosafe.verdicts.filter(
     (v) => dosafeVerdictBadgeTone(v) === "danger" || v.clusterLinked
   ).length
+  const scamIndicators = report.ai.scamIndicatorsVi ?? []
   const hasAiAudit = Boolean(
-    report.ai.summaryVi || report.ai.decree93Gaps.length > 0 || report.ai.recommendedChecksVi.length > 0
+    report.ai.summaryVi ||
+    report.ai.accuracyAssessmentVi ||
+    scamIndicators.length > 0 ||
+    report.ai.decree93Gaps.length > 0 ||
+    report.ai.recommendedChecksVi.length > 0
+  )
+  const completeness = report.completeness ? completenessMeta(report.completeness.score) : null
+  const linkInspection = report.linkInspection
+  const hasDistinctRedirectDomain = Boolean(
+    linkInspection?.finalDomain && linkInspection.finalDomain !== linkInspection.domain
   )
 
   return (
@@ -172,6 +220,130 @@ function ScreeningReportPanel({
           </div>
         )}
       </div>
+
+      {/* Give v101 Completeness progress bar & missing facts (borderless surface panel) */}
+      {report.completeness && completeness && (
+        <div className="min-w-0 space-y-3 rounded-md bg-surface p-4" data-screening-section="completeness">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <p className="min-w-0 text-sm font-semibold text-fg">
+              Độ đầy đủ dữ liệu đối chiếu{" "}
+              <span className="font-normal text-muted tabular-nums">
+                ({report.completeness.providedCount} nhóm thông tin)
+              </span>
+            </p>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <Badge tone={completeness.badgeTone} wrap data-completeness-tier>
+                {completeness.labelVi}
+              </Badge>
+              <span className="text-sm font-semibold text-fg tabular-nums" data-completeness-score>
+                {completeness.clamped}%
+              </span>
+            </div>
+          </div>
+
+          <Progress
+            value={completeness.clamped}
+            max={100}
+            size="md"
+            track="border"
+            tone={completeness.progressTone}
+            aria-label={`Độ đầy đủ dữ liệu đối chiếu ${completeness.clamped}%`}
+          />
+
+          {report.completeness.missingFactsVi.length > 0 ? (
+            <div className="min-w-0 space-y-1.5" data-completeness-missing-facts>
+              <p className="text-sm font-medium text-warning">Thông tin còn thiếu để đối chiếu đầy đủ</p>
+              <ul className="list-disc space-y-1 pl-5 text-sm text-fg">
+                {report.completeness.missingFactsVi.map((fact, idx) => (
+                  <li key={idx} className="break-words">
+                    {fact}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="text-sm text-muted">Đã có đủ các nhóm thông tin cơ bản để đối chiếu.</p>
+          )}
+        </div>
+      )}
+
+      {/* Give v101 Link Inspector summary (borderless surface panel, never renders untrusted links as clickable) */}
+      {linkInspection && (
+        <div className="min-w-0 space-y-3 rounded-md bg-surface p-4" data-screening-section="link-inspection">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <p className="min-w-0 text-sm font-semibold text-fg">Kiểm tra liên kết (Link Inspector)</p>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <Badge tone="neutral" wrap data-link-platform={linkInspection.platform}>
+                {linkInspection.platformLabelVi}
+              </Badge>
+              <Badge
+                tone={LINK_FETCH_STATUS_TONE[linkInspection.fetchStatus]}
+                wrap
+                data-link-fetch-status={linkInspection.fetchStatus}
+              >
+                {LINK_FETCH_STATUS_LABEL_VI[linkInspection.fetchStatus]}
+              </Badge>
+              <Badge
+                tone={linkInspection.isHttps ? "brand" : "warning"}
+                wrap
+                data-link-https={linkInspection.isHttps ? "true" : "false"}
+              >
+                {linkInspection.isHttps ? "HTTPS" : "Không dùng HTTPS"}
+              </Badge>
+              {linkInspection.isShortener && (
+                <Badge tone="warning" wrap data-link-shortener>
+                  Liên kết rút gọn
+                </Badge>
+              )}
+              {hasDistinctRedirectDomain && (
+                <Badge tone="warning" wrap data-link-redirect>
+                  Chuyển hướng tên miền
+                </Badge>
+              )}
+              {linkInspection.dosafeVerifiedExact && (
+                <Badge tone="neutral" wrap data-link-dosafe-exact>
+                  DOSafe đã đối chiếu URL
+                </Badge>
+              )}
+            </div>
+          </div>
+
+          <div className="min-w-0 space-y-1.5 rounded bg-raised p-3 text-sm">
+            <p className="min-w-0 break-all text-fg">
+              <span className="font-medium text-muted">Liên kết (đã ẩn tham số): </span>
+              <span data-link-url-masked>{linkInspection.urlMasked}</span>
+            </p>
+            {hasDistinctRedirectDomain ? (
+              <p className="min-w-0 break-words text-fg" data-link-redirect-chain>
+                <span className="font-medium text-muted">Chuỗi chuyển hướng: </span>
+                {linkInspection.domain} → {linkInspection.finalDomain}
+              </p>
+            ) : linkInspection.domain ? (
+              <p className="min-w-0 break-words text-fg" data-link-domain>
+                <span className="font-medium text-muted">Tên miền: </span>
+                {linkInspection.domain}
+              </p>
+            ) : null}
+            {linkInspection.pageTitle && (
+              <p className="min-w-0 break-words text-fg" data-link-page-title>
+                <span className="font-medium text-muted">Tiêu đề trang: </span>
+                {linkInspection.pageTitle}
+              </p>
+            )}
+            {(linkInspection.extractedPhoneCount > 0 || linkInspection.extractedBankAccountCount > 0) && (
+              <p className="text-muted tabular-nums" data-link-extracted-counts>
+                Trích xuất tự động: {linkInspection.extractedPhoneCount} SĐT ·{" "}
+                {linkInspection.extractedBankAccountCount} STK ngân hàng
+              </p>
+            )}
+            {linkInspection.fetchNoteVi && (
+              <p className="max-w-[68ch] break-words text-muted" data-link-fetch-note>
+                {linkInspection.fetchNoteVi}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* 4-pillar diagnostic breakdown inside named <details> disclosure */}
       <details className="group/pillars rounded-md bg-surface px-4 py-2" data-screening-section="pillars">
@@ -304,6 +476,11 @@ function ScreeningReportPanel({
               className="shrink-0 -rotate-90 transition-transform duration-150 group-open/ai-audit:rotate-0 motion-reduce:transition-none"
             />
             <span>Nhận định AI &amp; khuyến nghị đối chiếu thủ công</span>
+            {scamIndicators.length > 0 && (
+              <Badge tone="danger" wrap className="tabular-nums" data-ai-scam-indicators-count>
+                {scamIndicators.length} dấu hiệu nghi vấn
+              </Badge>
+            )}
             {report.ai.decree93Gaps.length > 0 && (
               <Badge tone="warning" wrap className="tabular-nums">
                 {report.ai.decree93Gaps.length} điểm NĐ 93
@@ -312,6 +489,26 @@ function ScreeningReportPanel({
           </summary>
           <div className="mt-3 space-y-4 pb-2">
             {report.ai.summaryVi && <p className="max-w-[68ch] text-sm text-fg">{report.ai.summaryVi}</p>}
+
+            {report.ai.accuracyAssessmentVi && (
+              <div className="min-w-0 space-y-1 rounded bg-raised p-3" data-ai-accuracy-assessment>
+                <p className="text-sm font-semibold text-fg">Đánh giá độ chính xác &amp; tính nhất quán (AI)</p>
+                <p className="max-w-[68ch] text-sm break-words text-fg">{report.ai.accuracyAssessmentVi}</p>
+              </div>
+            )}
+
+            {scamIndicators.length > 0 && (
+              <div className="min-w-0 space-y-2 rounded bg-danger-soft p-3" data-ai-scam-indicators>
+                <p className="text-sm font-semibold text-danger">Dấu hiệu nghi vấn / lừa đảo do AI phát hiện</p>
+                <ul className="list-disc space-y-1 pl-5 text-sm text-fg">
+                  {scamIndicators.map((indicator, i) => (
+                    <li key={i} className="break-words">
+                      {indicator}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {report.ai.decree93Gaps.length > 0 && (
               <div className="space-y-2">
@@ -432,6 +629,8 @@ export function AiScreeningWorkbench({
       riskScore: params.report?.overallScore,
       riskLevel: params.report?.riskLevel,
       dosafeStatus: params.report?.dosafe.status,
+      completenessScore: params.report?.completeness?.score,
+      scamIndicatorCount: params.report?.ai.scamIndicatorsVi?.length,
       openReportCount: params.openReportCount,
       initialContextPrompt,
     })

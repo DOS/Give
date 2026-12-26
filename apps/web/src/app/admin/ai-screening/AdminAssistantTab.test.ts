@@ -554,4 +554,91 @@ describe("AiScreeningWorkbench + AdminAssistantTab integration (DOS/Give#576)", 
       expect(badge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
     }
   })
+
+  it("enriches DOS Claw prompt and linked pill with sanitized v101 linkInspection, completeness, accuracyAssessmentVi, and scamIndicatorsVi with zero PII (Give v102C)", () => {
+    const v101Report: ScreeningReport = {
+      ...SAMPLE_SCREENING_REPORT,
+      linkInspection: {
+        urlMasked: "bit.ly/ung-ho-gap",
+        platform: "website",
+        platformLabelVi: "Trang web",
+        domain: "bit.ly",
+        finalDomain: "give-tuthien.xyz",
+        isHttps: false,
+        isShortener: true,
+        fetchStatus: "login_wall",
+        fetchNoteVi: `Cần đăng nhập; liên hệ ${RAW_PHONE} hoặc ${RAW_EMAIL}`,
+        extractedPhoneCount: 1,
+        extractedBankAccountCount: 2,
+      },
+      completeness: {
+        score: 52,
+        providedCount: 3,
+        missingFactsVi: [`Chưa có sao kê công khai cho STK ${RAW_BANK}`, "Chưa có thời hạn kết thúc"],
+      },
+      ai: {
+        ...SAMPLE_SCREENING_REPORT.ai,
+        accuracyAssessmentVi: `Thiếu căn cứ xác minh tại https://evil.example/a?token=secret_query_999 cho CCCD ${RAW_CCCD}.`,
+        scamIndicatorsVi: [`Thúc giục chuyển gấp vào ${RAW_BANK}`, `Liên hệ trực tiếp ${RAW_PHONE} hoặc ${RAW_EMAIL}`],
+      },
+    }
+
+    const prompt = buildAdminCampaignContextPrompt({
+      campaignTitle: SAMPLE_PENDING_CAMPAIGN.title,
+      campaignType: "give",
+      report: v101Report,
+    })
+
+    // Enriched v101 facts are surfaced cleanly
+    expect(prompt).toContain("Độ đầy đủ dữ liệu đối chiếu: 52%")
+    expect(prompt).toContain("3 nhóm thông tin")
+    expect(prompt).toContain("Chưa có thời hạn kết thúc")
+    expect(prompt).toContain("Kiểm tra liên kết (Trang web, tên miền bit.ly)")
+    expect(prompt).toContain("bị chặn đăng nhập (login wall)")
+    expect(prompt).toContain("không dùng HTTPS")
+    expect(prompt).toContain("liên kết rút gọn")
+    expect(prompt).toContain("chuyển hướng sang give-tuthien.xyz")
+    expect(prompt).toContain("trích xuất 1 SĐT và 2 STK")
+    expect(prompt).toContain("Đánh giá độ chính xác AI:")
+    expect(prompt).toContain("Dấu hiệu nghi vấn AI phát hiện:")
+
+    // Zero raw PII or query token leakage (Decree 13)
+    expect(prompt).not.toContain(RAW_PHONE)
+    expect(prompt).not.toContain(RAW_BANK)
+    expect(prompt).not.toContain(RAW_EMAIL)
+    expect(prompt).not.toContain(RAW_CCCD)
+    expect(prompt).not.toContain("secret_query_999")
+    expect(prompt).not.toContain(REPORTER_UUID)
+
+    // Linked campaign context pill renders wrapped completeness & AI indicator badges inside min-w-0
+    act(() => {
+      root.render(
+        createElement(AdminAssistantTab, {
+          linkedCampaign: {
+            campaignId: CAMP_ID,
+            campaignTitle: "Học bổng vùng cao",
+            campaignType: "give",
+            riskScore: 68,
+            riskLevel: "high",
+            completenessScore: 52,
+            scamIndicatorCount: 2,
+            initialContextPrompt: prompt,
+          },
+          onClearCampaignContext: vi.fn(),
+        })
+      )
+    })
+
+    const completenessBadge = container.querySelector("[data-linked-completeness]")!
+    const scamBadge = container.querySelector("[data-linked-scam-indicators]")!
+    expect(completenessBadge.textContent).toBe("Độ đầy đủ 52%")
+    expect(scamBadge.textContent).toBe("2 dấu hiệu AI")
+    for (const badge of [completenessBadge, scamBadge]) {
+      expect(badge.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(badge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+    }
+    expect(container.querySelectorAll(".card .card")).toHaveLength(0)
+  })
 })

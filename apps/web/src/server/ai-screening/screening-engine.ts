@@ -3,6 +3,8 @@ import "server-only"
 import { classifyLinkTarget } from "@/lib/ai-screening/link-target"
 import { maskUrlForDisplay, scrubPiiForDisplay } from "@/lib/ai-screening/report-breakdown"
 import {
+  dosafeBankCodeFromBin,
+  maskBankAccountForDisplay,
   riskLevelFromScore,
   SCREENING_DISCLAIMER_VI,
   SCREENING_PILLARS,
@@ -393,7 +395,88 @@ const LINK_SIGNAL_SCORE_DELTAS: Readonly<Record<string, number>> = {
   "link-suspicious-tld": 20,
   "link-non-https": 18,
   "link-shortener-redirect": 18,
+  "link-bank-account-mismatch-with-input": 22,
   "link-login-wall": 0,
+}
+
+const DOSAFE_RISK_LEVEL_RANK: Readonly<Record<DosafeEntityVerdict["riskLevel"], number>> = {
+  safe: 0,
+  low: 1,
+  medium: 2,
+  high: 3,
+  critical: 4,
+}
+
+function dosafeVerdictSeverityTier(verdict: DosafeEntityVerdict): number {
+  if (verdict.flagged || verdict.riskScore >= 75) return 2
+  if (
+    verdict.riskScore >= 40 ||
+    verdict.clusterLinked ||
+    verdict.riskLevel === "medium" ||
+    verdict.riskLevel === "high" ||
+    verdict.riskLevel === "critical"
+  ) {
+    return 1
+  }
+  return 0
+}
+
+function compareDosafeVerdictSeverity(a: DosafeEntityVerdict, b: DosafeEntityVerdict): number {
+  const tierDiff = dosafeVerdictSeverityTier(a) - dosafeVerdictSeverityTier(b)
+  if (tierDiff !== 0) return tierDiff
+  const flaggedDiff = Number(a.flagged) - Number(b.flagged)
+  if (flaggedDiff !== 0) return flaggedDiff
+  const scoreDiff = a.riskScore - b.riskScore
+  if (scoreDiff !== 0) return scoreDiff
+  const clusterDiff = Number(a.clusterLinked) - Number(b.clusterLinked)
+  if (clusterDiff !== 0) return clusterDiff
+  return DOSAFE_RISK_LEVEL_RANK[a.riskLevel] - DOSAFE_RISK_LEVEL_RANK[b.riskLevel]
+}
+
+/**
+ * Selects the worst (highest-severity) DOSafe verdict from a pillar's verdicts
+ * so a scam page listing a clean decoy account/phone first cannot mask a
+ * DOSafe-flagged second account/phone.
+ */
+function selectWorstDosafeVerdict(verdicts: readonly DosafeEntityVerdict[]): DosafeEntityVerdict | undefined {
+  if (verdicts.length === 0) return undefined
+  let worst = verdicts[0]!
+  for (let i = 1; i < verdicts.length; i += 1) {
+    const candidate = verdicts[i]!
+    if (compareDosafeVerdictSeverity(candidate, worst) > 0) {
+      worst = candidate
+    }
+  }
+  return worst
+}
+
+function normalizeBankAccountCompact(raw: string | null | undefined): string {
+  if (!raw) return ""
+  return raw.replace(/[\s.-]/g, "").toUpperCase()
+}
+
+function resolveCanonicalBankCode(bankCode?: string | null, bankBin?: string | null): string {
+  return (bankCode?.trim().toUpperCase() || dosafeBankCodeFromBin(bankBin) || "").replace(/[^A-Z0-9]/g, "")
+}
+
+function isLinkEligibleForEntityEnrichment(input: ScreeningInput, linkResult: LinkInspectionResult | null): boolean {
+  if (input.organizerNameSource === "database") return false
+  if (!linkResult || linkResult.fetchStatus !== "ok") return false
+  if ((linkResult.finalTarget ?? linkResult.target)?.platform === "give") return false
+  return true
+}
+
+function matchesUserSelectedBank(
+  userBin: string,
+  userCode: string,
+  candidate: { bankBin: string | null; bankCode: string | null }
+): boolean {
+  const candBin = candidate.bankBin?.trim() ?? ""
+  const candCode = candidate.bankCode?.trim().toUpperCase() ?? ""
+  if (!candBin && !candCode) return false
+  if (userBin && candBin && userBin !== candBin) return false
+  if (userCode && candCode && userCode !== candCode) return false
+  return Boolean((userBin && candBin === userBin) || (userCode && candCode === userCode))
 }
 
 const CONSISTENCY_SIGNAL_SCORE_DELTAS: Readonly<Record<string, number>> = {
@@ -651,13 +734,7 @@ function resolveDosafeSocialTarget(
 function enrichInputFromLinkInspection(input: ScreeningInput, linkResult: LinkInspectionResult | null): ScreeningInput {
   // Never enrich campaign/account text from DB-backed statement links (`public_statement_url`)
   // or Give.vn's own pages: neither should be scored as third-party off-platform fundraising copy.
-  if (input.organizerNameSource === "database") {
-    return input
-  }
-  if (!linkResult || linkResult.fetchStatus !== "ok") {
-    return input
-  }
-  if ((linkResult.finalTarget ?? linkResult.target)?.platform === "give") {
+  if (!isLinkEligibleForEntityEnrichment(input, linkResult) || !linkResult) {
     return input
   }
 
@@ -681,14 +758,7 @@ function enrichInputFromLinkInspection(input: ScreeningInput, linkResult: LinkIn
     const hasUserBank = Boolean(userBin || userCode)
 
     const chosenAccount = hasUserBank
-      ? linkResult.entities.bankAccounts.find((candidate) => {
-          const candBin = candidate.bankBin?.trim() ?? ""
-          const candCode = candidate.bankCode?.trim().toUpperCase() ?? ""
-          if (!candBin && !candCode) return false
-          if (userBin && candBin && userBin !== candBin) return false
-          if (userCode && candCode && userCode !== candCode) return false
-          return Boolean((userBin && candBin === userBin) || (userCode && candCode === userCode))
-        })
+      ? linkResult.entities.bankAccounts.find((candidate) => matchesUserSelectedBank(userBin, userCode, candidate))
       : linkResult.entities.bankAccounts[0]
 
     if (chosenAccount?.accountNumber) {
@@ -741,6 +811,7 @@ function buildAiLinkContext(linkResult: LinkInspectionResult | null): AiAuditLin
 
 function buildDosafeTasks(
   input: ScreeningInput,
+  baseInput: ScreeningInput,
   userStoryExternalUrls: readonly string[],
   linkResult: LinkInspectionResult | null,
   opts?: DosafeCheckOptions
@@ -748,20 +819,27 @@ function buildDosafeTasks(
   if (input.skipExternalCalls) return []
 
   const tasks: DosafeTask[] = []
+  const scheduledPhoneE164s = new Set<string>()
+  const scheduledBankEntityIds = new Set<string>()
+  const scheduledBankRawNumbers = new Set<string>()
 
-  // 1. Phone check
+  // 1. Primary phone check
   const normalizedPhone = normalizeVnPhone(input.phone)
   if (normalizedPhone) {
+    scheduledPhoneE164s.add(normalizedPhone.e164)
     tasks.push({
       pillar: "phone",
       run: () => checkDosafeEntity("phone", normalizedPhone.e164, opts),
     })
   }
 
-  // 2. Bank account check
+  // 2. Primary bank account check
   if (input.accountNumber?.trim()) {
     const formattedBankId = formatDosafeBankAccountEntityId(input.accountNumber, input.bankCode, input.bankBin)
     if (formattedBankId) {
+      scheduledBankEntityIds.add(formattedBankId)
+      const compactNum = normalizeBankAccountCompact(input.accountNumber)
+      if (compactNum) scheduledBankRawNumbers.add(compactNum)
       tasks.push({
         pillar: "bank_account",
         run: () => checkDosafeEntity("bank_account", formattedBankId, opts),
@@ -848,6 +926,55 @@ function buildDosafeTasks(
 
   for (const url of userStoryExternalUrls) {
     pushUrlTask(url, Boolean(effectiveInspectedUrl && url === effectiveInspectedUrl))
+  }
+
+  // 5. Multi-account & multi-phone decoy defense (Give v102C):
+  //    Use spare slots strictly within DOSAFE_MAX_CALLS_PER_SCREENING (5) to check
+  //    additional extracted bank accounts and phones beyond index 0 (prioritized
+  //    ahead of scraped page external URLs so benign links cannot starve decoy checks).
+  //    Strictly respects explicit user inputs and bank selection (never replaces or
+  //    conflicts with user-typed phone/account/bank).
+  if (isLinkEligibleForEntityEnrichment(baseInput, linkResult) && linkResult) {
+    if (!baseInput.accountNumber?.trim() && linkResult.entities.bankAccounts.length > 1) {
+      const userBin = baseInput.bankBin?.trim() ?? ""
+      const userCode = baseInput.bankCode?.trim().toUpperCase() ?? ""
+      const hasUserBank = Boolean(userBin || userCode)
+
+      for (const candidate of linkResult.entities.bankAccounts) {
+        if (tasks.length >= DOSAFE_MAX_CALLS_PER_SCREENING) break
+        if (!candidate.accountNumber?.trim()) continue
+        if (hasUserBank && !matchesUserSelectedBank(userBin, userCode, candidate)) continue
+
+        const compactNum = normalizeBankAccountCompact(candidate.accountNumber)
+        if (!compactNum) continue
+        const effectiveCode = hasUserBank ? userCode || candidate.bankCode : candidate.bankCode
+        const effectiveBin = hasUserBank ? userBin || candidate.bankBin : candidate.bankBin
+        const candidateBankId = formatDosafeBankAccountEntityId(candidate.accountNumber, effectiveCode, effectiveBin)
+        if (!candidateBankId || scheduledBankEntityIds.has(candidateBankId)) continue
+        // Avoid redundant bare-number lookup when the exact same account number was already checked with a bank prefix
+        if (!effectiveCode && !effectiveBin && scheduledBankRawNumbers.has(compactNum)) continue
+
+        scheduledBankEntityIds.add(candidateBankId)
+        scheduledBankRawNumbers.add(compactNum)
+        tasks.push({
+          pillar: "bank_account",
+          run: () => checkDosafeEntity("bank_account", candidateBankId, opts),
+        })
+      }
+    }
+
+    if (!baseInput.phone?.trim() && linkResult.entities.phones.length > 1) {
+      for (const candidate of linkResult.entities.phones) {
+        if (tasks.length >= DOSAFE_MAX_CALLS_PER_SCREENING) break
+        const norm = normalizeVnPhone(candidate.local || candidate.e164)
+        if (!norm || scheduledPhoneE164s.has(norm.e164)) continue
+        scheduledPhoneE164s.add(norm.e164)
+        tasks.push({
+          pillar: "phone",
+          run: () => checkDosafeEntity("phone", norm.e164, opts),
+        })
+      }
+    }
   }
 
   if (linkResult?.fetchStatus === "ok") {
@@ -942,7 +1069,13 @@ export async function runTrustScreening(
     .join("\n")
   const userStoryExternalUrls = extractExternalUrls(userCombinedText)
 
-  const dosafeTasks = buildDosafeTasks(enrichedInput, userStoryExternalUrls, linkResult, options.dosafeOptions)
+  const dosafeTasks = buildDosafeTasks(
+    enrichedInput,
+    baseInput,
+    userStoryExternalUrls,
+    linkResult,
+    options.dosafeOptions
+  )
 
   // Execute Give DB cross-check and bounded DOSafe lookups in parallel
   const [dbCheck, dosafeOutcomes] = await Promise.all([
@@ -988,9 +1121,11 @@ export async function runTrustScreening(
     dosafeOutcomes.map((o) => o.result)
   )
 
-  // Evaluate 4 deterministic layers (incorporating Give DB & DOSafe signals)
-  const phonePillar = evaluatePhoneLayer(enrichedInput, dbCheck.phone, verdictsByPillar.phone[0])
-  const bankPillar = evaluateBankLayer(enrichedInput, dbCheck.bankAccount, verdictsByPillar.bank_account[0])
+  // Evaluate 4 deterministic layers (incorporating Give DB & worst DOSafe verdict per pillar)
+  const worstPhoneVerdict = selectWorstDosafeVerdict(verdictsByPillar.phone)
+  const worstBankVerdict = selectWorstDosafeVerdict(verdictsByPillar.bank_account)
+  const phonePillar = evaluatePhoneLayer(enrichedInput, dbCheck.phone, worstPhoneVerdict)
+  const bankPillar = evaluateBankLayer(enrichedInput, dbCheck.bankAccount, worstBankVerdict)
   const organizerPillar = evaluateOrganizerLayer(enrichedInput, dbCheck.organizer, verdictsByPillar.organizer, nowMs)
   const contentEval = evaluateContentLayer(enrichedInput, verdictsByPillar.campaign_content)
   const contentPillar = contentEval.summary
@@ -1057,6 +1192,70 @@ export async function runTrustScreening(
     }
   }
 
+  // Deterministic Decree-13-masked warning when an inspected public page lists a bank account
+  // different from the one explicitly typed by the user (Give v102C decoy/bait-and-switch defense).
+  const explicitUserAccountNorm = normalizeBankAccountCompact(baseInput.accountNumber)
+  if (
+    explicitUserAccountNorm &&
+    isLinkEligibleForEntityEnrichment(baseInput, linkResult) &&
+    linkResult &&
+    linkResult.entities.bankAccounts.length > 0 &&
+    !seenSignalIds.has("link-bank-account-mismatch-with-input")
+  ) {
+    const userBankCode = resolveCanonicalBankCode(baseInput.bankCode, baseInput.bankBin)
+    const mismatchedLabels: string[] = []
+    const seenMismatchKeys = new Set<string>()
+    let hasMatchingPageAccount = false
+
+    for (const candidate of linkResult.entities.bankAccounts) {
+      const candNorm = normalizeBankAccountCompact(candidate.accountNumber)
+      if (!candNorm) continue
+      const candBankCode = resolveCanonicalBankCode(candidate.bankCode, candidate.bankBin)
+      const bankDiffers = Boolean(userBankCode && candBankCode && userBankCode !== candBankCode)
+      if (candNorm === explicitUserAccountNorm && !bankDiffers) {
+        hasMatchingPageAccount = true
+        continue
+      }
+      const dedupeKey = `${candBankCode}:${candNorm}`
+      if (seenMismatchKeys.has(dedupeKey)) continue
+      seenMismatchKeys.add(dedupeKey)
+      const maskedCand = maskBankAccountForDisplay(candNorm)
+      mismatchedLabels.push(candBankCode ? `${candBankCode} ${maskedCand}` : maskedCand)
+    }
+
+    if (mismatchedLabels.length > 0) {
+      seenSignalIds.add("link-bank-account-mismatch-with-input")
+      const maskedUser = maskBankAccountForDisplay(explicitUserAccountNorm)
+      const maskedUserLabel = userBankCode ? `${userBankCode} ${maskedUser}` : maskedUser
+      const maskedPageList = mismatchedLabels.slice(0, 3).join(", ")
+      const extraSuffix = mismatchedLabels.length > 3 ? ` và ${mismatchedLabels.length - 3} tài khoản khác` : ""
+
+      const mismatchSignal: RiskSignal = {
+        id: "link-bank-account-mismatch-with-input",
+        pillar: "bank_account",
+        severity: "warn",
+        titleVi: scrubPiiForDisplay(
+          hasMatchingPageAccount
+            ? "Trang đích liệt kê thêm tài khoản ngân hàng khác với tài khoản bạn đã nhập"
+            : "Tài khoản ngân hàng trên trang đích khác với tài khoản bạn đã nhập",
+          200
+        ),
+        detailVi: scrubPiiForDisplay(
+          hasMatchingPageAccount
+            ? `Ngoài tài khoản đã nhập (${maskedUserLabel}), trang đích còn liệt kê ${mismatchedLabels.length} tài khoản khác (${maskedPageList}${extraSuffix}). Cần kiểm tra lý do xuất hiện nhiều tài khoản nhận tiền trước khi chuyển khoản.`
+            : `Trang đích liệt kê tài khoản (${maskedPageList}${extraSuffix}) khác với tài khoản bạn đã nhập (${maskedUserLabel}). Cần đối chiếu kỹ để tránh rủi ro đánh tráo số tài khoản nhận tiền.`,
+          400
+        ),
+        source: "rules",
+      }
+      pillars.bank_account.signals = [...pillars.bank_account.signals, mismatchSignal]
+      const delta = LINK_SIGNAL_SCORE_DELTAS["link-bank-account-mismatch-with-input"] ?? 22
+      pillars.bank_account.checked = true
+      pillars.bank_account.score = clampScore(pillars.bank_account.score + delta)
+      pillars.bank_account.level = riskLevelFromScore(pillars.bank_account.score)
+    }
+  }
+
   // Note when multiple phones or bank accounts were extracted on a public page so
   // donors/moderators know additional candidates beyond the primary one exist.
   if (
@@ -1081,7 +1280,7 @@ export async function runTrustScreening(
         severity: "info",
         titleVi: `Trang đích liệt kê nhiều thông tin nhận tiền/liên hệ (${parts.join(" và ")})`,
         detailVi:
-          "Hệ thống đã đối chiếu tự động mục đầu tiên phát hiện được; người ủng hộ nên kiểm tra thủ công thêm các số tài khoản hoặc số điện thoại còn lại trước khi chuyển tiền.",
+          "Hệ thống đã ưu tiên đối chiếu tự động các tài khoản và số điện thoại phát hiện được trong hạn mức 5 lượt DOSafe; người ủng hộ vẫn nên kiểm tra thủ công toàn bộ thông tin nhận tiền trên trang đích trước khi chuyển khoản.",
         source: "rules",
       },
     ]

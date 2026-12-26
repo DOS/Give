@@ -438,4 +438,50 @@ describe("Admin AI Screening Server Actions (/admin/ai-screening/actions.ts)", (
     }
     expect(runTrustScreeningMock).not.toHaveBeenCalled()
   })
+
+  it("preserves v101 linkInspection, completeness, accuracyAssessmentVi, and scamIndicatorsVi and uses a Decree-13-safe domain label on URL-only ad-hoc screening (Give v102C)", async () => {
+    const v101Report: ScreeningReport = {
+      ...SAMPLE_REPORT,
+      linkInspection: {
+        urlMasked: "charity-check.example/post/42",
+        platform: "website",
+        platformLabelVi: "Trang web",
+        domain: "charity-check.example",
+        finalDomain: "redirect-target.example",
+        isHttps: true,
+        isShortener: false,
+        fetchStatus: "fetched",
+        fetchNoteVi: "Đã đọc nội dung công khai từ trang đích.",
+        extractedPhoneCount: 1,
+        extractedBankAccountCount: 2,
+        dosafeVerifiedExact: true,
+      },
+      completeness: {
+        score: 70,
+        providedCount: 4,
+        missingFactsVi: ["Thiếu tài liệu xác nhận từ chính quyền địa phương"],
+      },
+      ai: {
+        ...SAMPLE_REPORT.ai,
+        accuracyAssessmentVi: "Thông tin tương đối rõ ràng nhưng cần đối chiếu thêm sao kê.",
+        scamIndicatorsVi: ["Trang đích liệt kê hai số tài khoản nhận tiền khác nhau"],
+      },
+    }
+    runTrustScreeningMock.mockResolvedValueOnce(v101Report)
+
+    const urlOnlyForm = new FormData()
+    urlOnlyForm.set("socialUrl", "https://charity-check.example/post/42?token=secret_query_token")
+
+    const res = await runAdHocAdminScreeningAction(null, urlOnlyForm)
+    expect(res.ok).toBe(true)
+    if (res.ok) {
+      expect(res.targetLabel).toBe("Liên kết (charity-check.example)")
+      expect(res.targetLabel).not.toContain("secret_query_token")
+      expect(res.report.linkInspection).toEqual(v101Report.linkInspection)
+      expect(res.report.completeness).toEqual(v101Report.completeness)
+      expect(res.report.ai.accuracyAssessmentVi).toBe(v101Report.ai.accuracyAssessmentVi)
+      expect(res.report.ai.scamIndicatorsVi).toEqual(v101Report.ai.scamIndicatorsVi)
+    }
+    expect(state.dbServiceCalls).toBe(0)
+  })
 })

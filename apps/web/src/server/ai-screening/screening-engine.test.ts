@@ -1595,4 +1595,304 @@ describe("screening-engine", () => {
     expect(serializedVerdicts).toContain("****0123")
     expect(serializedVerdicts).toContain("s***@example.com")
   })
+
+  it("checks additional extracted bank accounts within the 5-call DOSafe budget and folds the worst verdict into bank scoring (Give v102C decoy defense)", async () => {
+    const cleanDecoyAccount = "0011012345678"
+    const flaggedScamAccount = "998877665544"
+    const dosafeRequests: Array<{ endpoint: string; body: Record<string, unknown> }> = []
+
+    const mockDosafeFetch = vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+      const endpoint = new URL(String(url)).pathname
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>
+      dosafeRequests.push({ endpoint, body })
+
+      const entityId = String(body.entityId ?? "")
+      const isScamBank = body.entityType === "bank_account" && entityId.includes(flaggedScamAccount)
+      return new Response(
+        JSON.stringify({
+          entityType: typeof body.entityType === "string" ? body.entityType : "url",
+          entityId: entityId || String(body.url ?? ""),
+          riskScore: isScamBank ? 94 : 5,
+          riskLevel: isScamBank ? "critical" : "safe",
+          flagged: isScamBank,
+          categories: isScamBank ? ["charity_scam"] : [],
+          sources: ["dosafe"],
+          signals: isScamBank ? ["db_flagged_scam"] : [],
+          clusterLinked: isScamBank,
+          summary: isScamBank ? "Tài khoản thứ hai bị báo cáo lừa đảo trên DOSafe." : undefined,
+        }),
+        { status: 200 }
+      )
+    })
+
+    // Scam page lists a clean decoy bank account first, a DOSafe-flagged second account,
+    // and 3 benign external URLs that must NOT crowd out the second bank account lookup.
+    const mockPageFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        new Response(
+          [
+            "<html><head><title>Keu goi ung ho</title></head><body>",
+            `<p>Hotline 0903814275. Tai khoan 1: VCB ${cleanDecoyAccount}. Tai khoan 2: MB ${flaggedScamAccount}.</p>`,
+            "<p>Xem them https://benign1.example.org/a https://benign2.example.org/b https://benign3.example.org/c</p>",
+            "</body></html>",
+          ].join(""),
+          { status: 200, headers: { "content-type": "text/html" } }
+        )
+      )
+
+    const report = await runTrustScreening(
+      {
+        surface: "public",
+        socialUrl: "https://decoy-charity.example/campaign/help",
+      },
+      {
+        dosafeOptions: { fetchImpl: mockDosafeFetch },
+        linkInspectorDeps: { dnsLookup: publicMockDns, fetchImpl: mockPageFetch },
+        skipAiAudit: true,
+      }
+    )
+
+    expect(dosafeRequests.length).toBeLessThanOrEqual(DOSAFE_MAX_CALLS_PER_SCREENING)
+    expect(
+      dosafeRequests.some((r) => r.body.entityType === "bank_account" && r.body.entityId === `VCB:${cleanDecoyAccount}`)
+    ).toBe(true)
+    expect(
+      dosafeRequests.some((r) => r.body.entityType === "bank_account" && r.body.entityId === `MB:${flaggedScamAccount}`)
+    ).toBe(true)
+
+    // Worst DOSafe verdict MUST fold into bank_account pillar & overall risk
+    expect(report.pillars.bank_account.score).toBeGreaterThanOrEqual(94)
+    expect(report.pillars.bank_account.signals.some((s) => s.id === "bank-dosafe-flagged")).toBe(true)
+    expect(report.overallScore).toBeGreaterThanOrEqual(94)
+    expect(report.riskLevel).toBe("critical")
+    expect(report.dosafe.verdicts.filter((v) => v.entityType === "bank_account")).toHaveLength(2)
+
+    // Zero raw account numbers anywhere in serialized report (Decree 13)
+    const serialized = JSON.stringify(report)
+    expect(serialized).not.toContain(cleanDecoyAccount)
+    expect(serialized).not.toContain(flaggedScamAccount)
+    expect(serialized).toContain("****5678")
+    expect(serialized).toContain("****5544")
+  })
+
+  it("checks additional extracted phones within the 5-call DOSafe budget and folds the worst verdict into phone scoring (Give v102C)", async () => {
+    const cleanPhone = "0903814275"
+    const flaggedPhone = "0988777666"
+    const dosafeRequests: Array<{ endpoint: string; body: Record<string, unknown> }> = []
+
+    const mockDosafeFetch = vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+      const endpoint = new URL(String(url)).pathname
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>
+      dosafeRequests.push({ endpoint, body })
+
+      const isScamPhone = body.entityType === "phone" && body.entityId === "+84988777666"
+      return new Response(
+        JSON.stringify({
+          entityType: typeof body.entityType === "string" ? body.entityType : "url",
+          entityId: typeof body.entityId === "string" ? body.entityId : String(body.url ?? ""),
+          riskScore: isScamPhone ? 88 : 5,
+          riskLevel: isScamPhone ? "critical" : "safe",
+          flagged: isScamPhone,
+          categories: isScamPhone ? ["scam_hotline"] : [],
+          sources: ["dosafe"],
+          signals: isScamPhone ? ["db_flagged_scam"] : [],
+          clusterLinked: isScamPhone,
+        }),
+        { status: 200 }
+      )
+    })
+
+    const mockPageFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        new Response(
+          `<html><head><title>Ho tro khan cap</title></head><body><p>Lien he ${cleanPhone} hoac ${flaggedPhone}</p></body></html>`,
+          { status: 200, headers: { "content-type": "text/html" } }
+        )
+      )
+
+    const report = await runTrustScreening(
+      {
+        surface: "public",
+        socialUrl: "https://decoy-phones.example/post/1",
+      },
+      {
+        dosafeOptions: { fetchImpl: mockDosafeFetch },
+        linkInspectorDeps: { dnsLookup: publicMockDns, fetchImpl: mockPageFetch },
+        skipAiAudit: true,
+      }
+    )
+
+    expect(dosafeRequests.length).toBeLessThanOrEqual(DOSAFE_MAX_CALLS_PER_SCREENING)
+    expect(dosafeRequests.some((r) => r.body.entityType === "phone" && r.body.entityId === "+84903814275")).toBe(true)
+    expect(dosafeRequests.some((r) => r.body.entityType === "phone" && r.body.entityId === "+84988777666")).toBe(true)
+
+    expect(report.pillars.phone.score).toBeGreaterThanOrEqual(88)
+    expect(report.pillars.phone.signals.some((s) => s.id === "phone-dosafe-flagged")).toBe(true)
+    expect(report.riskLevel).toBe("critical")
+
+    const serialized = JSON.stringify(report)
+    expect(serialized).not.toContain(cleanPhone)
+    expect(serialized).not.toContain(flaggedPhone)
+  })
+
+  it("enforces the 5-call DOSafe cap even when a page lists many bank accounts, phones, and external URLs (Give v102C)", async () => {
+    const dosafeFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          entityType: "bank_account",
+          riskScore: 5,
+          riskLevel: "safe",
+          flagged: false,
+          categories: [],
+          sources: ["dosafe"],
+          signals: [],
+          clusterLinked: false,
+        }),
+        { status: 200 }
+      )
+    )
+
+    const crowdedPageFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        new Response(
+          [
+            "<html><head><title>Many accounts</title></head><body>",
+            "<p>VCB 1000000001 MB 2000000002 TCB 3000000003 ACB 4000000004 BIDV 5000000005</p>",
+            "<p>0901111222 0902222333 0903333444</p>",
+            "<p>https://ext1.example.org/a https://ext2.example.org/b https://ext3.example.org/c</p>",
+            "</body></html>",
+          ].join(""),
+          { status: 200, headers: { "content-type": "text/html" } }
+        )
+      )
+
+    await runTrustScreening(
+      {
+        surface: "public",
+        socialUrl: "https://crowded-accounts.example/post",
+      },
+      {
+        dosafeOptions: { fetchImpl: dosafeFetch },
+        linkInspectorDeps: { dnsLookup: publicMockDns, fetchImpl: crowdedPageFetch },
+        skipAiAudit: true,
+      }
+    )
+
+    expect(dosafeFetch).toHaveBeenCalledTimes(DOSAFE_MAX_CALLS_PER_SCREENING)
+  })
+
+  it("emits a Decree-13-masked warn signal when an inspected page lists a bank account different from the user-typed account (Give v102C)", async () => {
+    const userAccount = "19034567890123"
+    const pageAccount = "999988887777"
+    const cleanDosafeFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          entityType: "bank_account",
+          riskScore: 5,
+          riskLevel: "safe",
+          flagged: false,
+          categories: [],
+          sources: ["dosafe"],
+          signals: [],
+          clusterLinked: false,
+        }),
+        { status: 200 }
+      )
+    )
+
+    // 1. Complete mismatch: user typed TCB 19034567890123, page lists VCB 999988887777
+    const mismatchPageFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        new Response(
+          `<html><head><title>Ung ho</title></head><body><p>Chuyen khoan vao VCB ${pageAccount}</p></body></html>`,
+          { status: 200, headers: { "content-type": "text/html" } }
+        )
+      )
+    const mismatchReport = await runTrustScreening(
+      {
+        surface: "admin",
+        bankBin: "970407",
+        bankCode: "TCB",
+        accountNumber: userAccount,
+        socialUrl: "https://charity-mismatch.example/post/1",
+      },
+      {
+        dosafeOptions: { fetchImpl: cleanDosafeFetch },
+        linkInspectorDeps: { dnsLookup: publicMockDns, fetchImpl: mismatchPageFetch },
+        skipAiAudit: true,
+      }
+    )
+
+    const mismatchSignal = mismatchReport.pillars.bank_account.signals.find(
+      (s) => s.id === "link-bank-account-mismatch-with-input"
+    )
+    expect(mismatchSignal).toBeDefined()
+    expect(mismatchSignal?.severity).toBe("warn")
+    expect(mismatchSignal?.detailVi).toContain("****0123")
+    expect(mismatchSignal?.detailVi).toContain("****7777")
+    expect(mismatchReport.pillars.bank_account.score).toBeGreaterThanOrEqual(22)
+    expect(JSON.stringify(mismatchReport)).not.toContain(userAccount)
+    expect(JSON.stringify(mismatchReport)).not.toContain(pageAccount)
+
+    // 2. Page lists BOTH user's account and an additional different account -> warns about extra account
+    const extraAccountPageFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        new Response(
+          `<html><head><title>Ung ho</title></head><body><p>TCB ${userAccount} hoac VCB ${pageAccount}</p></body></html>`,
+          { status: 200, headers: { "content-type": "text/html" } }
+        )
+      )
+    const extraReport = await runTrustScreening(
+      {
+        surface: "admin",
+        bankBin: "970407",
+        bankCode: "TCB",
+        accountNumber: userAccount,
+        socialUrl: "https://charity-extra.example/post/2",
+      },
+      {
+        dosafeOptions: { fetchImpl: cleanDosafeFetch },
+        linkInspectorDeps: { dnsLookup: publicMockDns, fetchImpl: extraAccountPageFetch },
+        skipAiAudit: true,
+      }
+    )
+    const extraSignal = extraReport.pillars.bank_account.signals.find(
+      (s) => s.id === "link-bank-account-mismatch-with-input"
+    )
+    expect(extraSignal).toBeDefined()
+    expect(extraSignal?.severity).toBe("warn")
+    expect(extraSignal?.titleVi).toContain("thêm tài khoản")
+    expect(JSON.stringify(extraReport)).not.toContain(userAccount)
+    expect(JSON.stringify(extraReport)).not.toContain(pageAccount)
+
+    // 3. Exact match (with formatting differences) -> NO mismatch warning
+    const matchingPageFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(`<html><head><title>Ung ho</title></head><body><p>TCB ${userAccount}</p></body></html>`, {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      })
+    )
+    const matchReport = await runTrustScreening(
+      {
+        surface: "admin",
+        bankBin: "970407",
+        bankCode: "TCB",
+        accountNumber: "1903-4567-890123",
+        socialUrl: "https://charity-match.example/post/3",
+      },
+      {
+        dosafeOptions: { fetchImpl: cleanDosafeFetch },
+        linkInspectorDeps: { dnsLookup: publicMockDns, fetchImpl: matchingPageFetch },
+        skipAiAudit: true,
+      }
+    )
+    expect(matchReport.pillars.bank_account.signals.some((s) => s.id === "link-bank-account-mismatch-with-input")).toBe(
+      false
+    )
+  })
 })
