@@ -522,8 +522,25 @@ describe("ai-screening/report-breakdown", () => {
     expect(breakdown.itemRisks.find((r) => r.key === "organizer")?.maskedValueVi).toBe("Quỹ Minh Họa Cộng Đồng")
   })
 
-  it("provides standalone PII helper behavior for emails, URLs, and names", () => {
+  it("provides standalone PII helper behavior for emails, URLs, glued labels, VND amounts, dates, and names", () => {
     expect(scrubPiiForDisplay("Gửi mail test.user@give.vn hoặc 0912345678")).toBe("Gửi mail t***@give.vn hoặc ****5678")
+    // Glued-label PII is scrubbed
+    expect(scrubPiiForDisplay("STK0011012345678 sdt0903814275 MB0011012345678")).toBe(
+      "STK****5678 sdt****4275 MB****5678"
+    )
+    // VND amounts (>= 10M), ISO/VN dates, and year ranges survive intact
+    expect(
+      scrubPiiForDisplay(
+        "Chiến dịch đặt mục tiêu 50.000.000 VND (hoặc 99.999.999.999.999.999 VND / 500000000 đồng) từ 2026-12-26 đến 01-03-2027 giai đoạn 2025-2026."
+      )
+    ).toBe(
+      "Chiến dịch đặt mục tiêu 50.000.000 VND (hoặc 99.999.999.999.999.999 VND / 500000000 đồng) từ 2026-12-26 đến 01-03-2027 giai đoạn 2025-2026."
+    )
+    // URL paths containing raw phone numbers, CCCD, or email are scrubbed before truncation
+    expect(maskUrlForDisplay("https://zalo.me/0903814275")).toBe("zalo.me/****4275")
+    expect(maskUrlForDisplay("https://t.me/+84912345678")).toBe("t.me/****5678")
+    expect(maskUrlForDisplay("https://example.com/079123456789")).toBe("example.com/[đã ẩn]")
+    expect(maskUrlForDisplay("https://example.com/donor@example.com")).toBe("example.com/d***@example.com")
     expect(maskUrlForDisplay("https://user:pass@www.example.org/campaign/abc?token=123#frag")).toBe(
       "example.org/campaign/abc"
     )
@@ -531,5 +548,178 @@ describe("ai-screening/report-breakdown", () => {
     expect(maskOrganizerNameForDisplay("Quý Nguyễn", false)).toBe("Q*** N***")
     expect(maskOrganizerNameForDisplay("Trường Giang", false)).toBe("T*** G***")
     expect(maskOrganizerNameForDisplay("Quỹ Ánh Sáng Việt Nam", false)).toBe("Quỹ Ánh Sáng Việt Nam")
+  })
+
+  it("preserves neutral-grey safety, scrubs zalo.me phone paths end-to-end, surfaces Stage-2 extraSignals, and upgrades warn->flag on title collision", () => {
+    const zaloBreakdown = buildDonorRiskBreakdown(makeBaseReport(), {
+      sourceUrl: "https://zalo.me/0903814275",
+    })
+    const zaloLinkRow = zaloBreakdown.itemRisks.find((r) => r.key === "link")
+    expect(zaloLinkRow?.maskedValueVi).toBe("zalo.me/****4275")
+    expect(JSON.stringify(zaloBreakdown)).not.toContain("0903814275")
+
+    const uncheckedLinkReport = makeBaseReport({
+      dosafe: { status: "unavailable", verdicts: [] },
+      linkInspection: {
+        platform: "website",
+        platformLabelVi: "Trang web",
+        domain: "unknown-charity.example",
+        isHttps: true,
+        isShortener: false,
+        fetchStatus: "fetched",
+      },
+      pillars: {
+        phone: {
+          pillar: "phone",
+          labelVi: PILLAR_LABELS_VI.phone,
+          score: 0,
+          level: "low",
+          checked: false,
+          signals: [],
+        },
+        bank_account: {
+          pillar: "bank_account",
+          labelVi: PILLAR_LABELS_VI.bank_account,
+          score: 0,
+          level: "low",
+          checked: true,
+          signals: [
+            {
+              id: "bank-valid-account-format",
+              pillar: "bank_account",
+              severity: "pass",
+              titleVi: "Định dạng hợp lệ",
+              detailVi: "Hợp lệ",
+              source: "rules",
+            },
+            {
+              id: "bank-dosafe-clean",
+              pillar: "bank_account",
+              severity: "pass",
+              titleVi: "Chưa thấy cảnh báo",
+              detailVi: "Sạch",
+              source: "dosafe",
+            },
+          ],
+        },
+        organizer: {
+          pillar: "organizer",
+          labelVi: PILLAR_LABELS_VI.organizer,
+          score: 0,
+          level: "low",
+          checked: false,
+          signals: [],
+        },
+        campaign_content: {
+          pillar: "campaign_content",
+          labelVi: PILLAR_LABELS_VI.campaign_content,
+          score: 95, // high score solely from link-only DOSafe URL flag
+          level: "critical",
+          checked: true,
+          signals: [
+            {
+              id: "content-dosafe-url-flagged-1",
+              pillar: "campaign_content",
+              severity: "flag",
+              titleVi: "Liên kết ngoài trong chiến dịch bị DOSafe cảnh báo lừa đảo/phishing",
+              detailVi: "Phishing",
+              source: "dosafe",
+            },
+          ],
+        },
+      },
+    })
+
+    const breakdown = buildDonorRiskBreakdown(uncheckedLinkReport, {
+      extraSignals: [
+        {
+          id: "consistency-give-impersonation-claim",
+          pillar: "organizer",
+          severity: "flag",
+          titleVi: "Tự nhận chính thức trên Give.vn nhưng chưa có chiến dịch xác thực",
+          detailVi: "Không có slug xác thực.",
+          source: "rules",
+        },
+        {
+          id: "consistency-high-goal-missing-transparency",
+          pillar: "campaign_content",
+          severity: "warn",
+          titleVi: "Mục tiêu kêu gọi lớn nhưng thiếu chi tiết xác minh",
+          detailVi: "Chiến dịch đặt mục tiêu 50.000.000 VND nhưng thiếu sao kê.",
+          source: "rules",
+        },
+      ],
+    })
+
+    // Bank without bank-db-verified-dedicated stays unverified (never false green low)
+    expect(breakdown.itemRisks.find((r) => r.key === "bank_account")?.riskLevel).toBe("unverified")
+    // Stage-2 extraSignal on organizer surfaces as provided + high (never hidden as Chưa cung cấp)
+    const organizerRow = breakdown.itemRisks.find((r) => r.key === "organizer")
+    expect(organizerRow?.provided).toBe(true)
+    expect(organizerRow?.riskLevel).toBe("high")
+    // Content row uses non-link signals (medium from warn), NOT link-only 95 critical score
+    const contentRow = breakdown.itemRisks.find((r) => r.key === "content")
+    expect(contentRow?.riskLevel).toBe("medium")
+    // High-goal VND amount survives scrubbing inside scamRedFlags
+    const highGoalFlag = breakdown.scamRedFlags.find((f) => f.id === "consistency-high-goal-missing-transparency")
+    expect(highGoalFlag?.detailVi).toContain("50.000.000 VND")
+
+    // Fetched HTTPS link with DOSafe unavailable & no link flags -> stays unverified
+    const cleanFetchNoDosafe = buildDonorRiskBreakdown(
+      makeBaseReport({
+        dosafe: { status: "unavailable", verdicts: [] },
+        linkInspection: {
+          platform: "website",
+          platformLabelVi: "Trang web",
+          domain: "unknown-site.example",
+          isHttps: true,
+          isShortener: false,
+          fetchStatus: "fetched",
+        },
+      })
+    )
+    expect(cleanFetchNoDosafe.itemRisks.find((r) => r.key === "link")?.riskLevel).toBe("unverified")
+
+    // Title collision: later flag upgrades earlier warn with identical title
+    const collisionBreakdown = buildDonorRiskBreakdown(
+      makeBaseReport({
+        signals: [
+          {
+            id: "ai-warn-dup",
+            pillar: "campaign_content",
+            severity: "warn",
+            titleVi: "Phát hiện dấu hiệu mạo danh tổ chức từ thiện",
+            detailVi: "Cảnh báo nhẹ từ AI",
+            source: "ai",
+          },
+          {
+            id: "rules-flag-dup",
+            pillar: "campaign_content",
+            severity: "flag",
+            titleVi: "Phát hiện dấu hiệu mạo danh tổ chức từ thiện",
+            detailVi: "Cờ đỏ từ bộ quy tắc tự động",
+            source: "rules",
+          },
+        ],
+      })
+    )
+    expect(collisionBreakdown.scamRedFlags).toHaveLength(1)
+    expect(collisionBreakdown.scamRedFlags[0]?.severity).toBe("flag")
+    expect(collisionBreakdown.scamRedFlags[0]?.originLabelVi).toBe("Code kiểm tra tự động")
+
+    // fetchStatus === "error" surfaces paste/screenshot suggestion
+    const fetchErrorBreakdown = buildDonorRiskBreakdown(
+      makeBaseReport({
+        linkInspection: {
+          platform: "website",
+          platformLabelVi: "Trang web",
+          domain: "broken.example",
+          isHttps: true,
+          fetchStatus: "error",
+          fetchNoteVi: "Không thể tải nội dung trang web lúc này.",
+        },
+      })
+    )
+    expect(fetchErrorBreakdown.suggestions.some((s) => s.includes("ảnh chụp màn hình"))).toBe(true)
   })
 })

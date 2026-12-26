@@ -41,40 +41,55 @@ export interface ConsistencyEvaluationResult {
 }
 
 // ---------------------------------------------------------------------------
-// Linear O(n) Vietnamese Normalization & Token Matching Helpers
+// Linear O(n) Vietnamese Tokenization & Alignment Helpers
 // ---------------------------------------------------------------------------
 
-function normalizeAsciiLower(raw: string | null | undefined, maxChars = MAX_TEXT_CHARS): string {
-  if (!raw) return ""
-  return raw
-    .slice(0, maxChars)
+interface AlignedTokens {
+  unicodeTokens: string[]
+  asciiTokens: string[]
+  hasDiacritics: boolean
+}
+
+function foldTokenToAsciiLower(token: string): string {
+  return token
     .replace(/[đĐ]/g, "d")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
 }
 
-function tokenizeAlphaNum(normalizedAsciiLower: string): string[] {
-  const tokens: string[] = []
-  let start = -1
-  for (let i = 0; i <= normalizedAsciiLower.length; i += 1) {
-    const code = i < normalizedAsciiLower.length ? normalizedAsciiLower.charCodeAt(i) : 0
-    const isAlphaNum = (code >= 0x30 && code <= 0x39) || (code >= 0x61 && code <= 0x7a)
-    if (isAlphaNum) {
-      if (start === -1) start = i
-    } else if (start !== -1) {
-      tokens.push(normalizedAsciiLower.slice(start, i))
-      start = -1
-    }
-  }
-  return tokens
+function normalizeAsciiLower(raw: string | null | undefined, maxChars = MAX_TEXT_CHARS): string {
+  if (!raw) return ""
+  return foldTokenToAsciiLower(raw.slice(0, maxChars))
 }
 
-function tokenizeUnicodeLower(raw: string, maxChars = MAX_NAME_CHARS): string[] {
+/**
+ * Produces 1-to-1 index-aligned `unicodeTokens` (NFC, Vietnamese lowercase) and
+ * `asciiTokens` (diacritic-folded ASCII lowercase) in strictly linear `O(n)` time.
+ */
+function tokenizeAligned(raw: string | null | undefined, maxChars = MAX_TEXT_CHARS): AlignedTokens {
+  if (!raw?.trim()) {
+    return { unicodeTokens: [], asciiTokens: [], hasDiacritics: false }
+  }
   const bounded = raw.trim().slice(0, maxChars).normalize("NFC")
-  if (!bounded) return []
-  const matches = bounded.match(/[\p{L}\p{N}]+/gu)
-  return matches ? matches.map((t) => t.toLocaleLowerCase("vi")) : []
+  const rawTokens = bounded.match(/[\p{L}\p{N}]+/gu)
+  if (!rawTokens || rawTokens.length === 0) {
+    return { unicodeTokens: [], asciiTokens: [], hasDiacritics: false }
+  }
+
+  const unicodeTokens: string[] = []
+  const asciiTokens: string[] = []
+  let hasDiacritics = false
+
+  for (const rawToken of rawTokens) {
+    const uni = rawToken.toLocaleLowerCase("vi")
+    const asc = foldTokenToAsciiLower(uni)
+    if (uni !== asc) hasDiacritics = true
+    unicodeTokens.push(uni)
+    asciiTokens.push(asc)
+  }
+
+  return { unicodeTokens, asciiTokens, hasDiacritics }
 }
 
 function matchesPhraseAt(tokens: readonly string[], offset: number, phrase: readonly string[]): boolean {
@@ -107,24 +122,48 @@ function formatBigIntVnd(amount: bigint): string {
 // 1. Official Organization vs Personal / Mismatched Account Detection
 // ---------------------------------------------------------------------------
 
-const INSTITUTION_MULTI_WORD_PHRASES: readonly (readonly string[])[] = [
+const INSTITUTION_ACCENTED_PHRASES: readonly (readonly string[])[] = [
+  ["hội", "chữ", "thập", "đỏ"],
+  ["mặt", "trận", "tổ", "quốc"],
+  ["ủy", "ban", "nhân", "dân"],
+  ["bệnh", "viện"],
+  ["công", "ty"],
+  ["trách", "nhiệm", "hữu", "hạn"],
+  ["cổ", "phần"],
+  ["tổ", "chức"],
+  ["doanh", "nghiệp"],
+  ["hợp", "tác", "xã"],
+  ["tập", "đoàn"],
+  ["hiệp", "hội"],
+  ["chi", "hội"],
+  ["tổng", "hội"],
+  ["ban", "vận", "động"],
+  ["ban", "cứu", "trợ"],
+]
+
+const INSTITUTION_UNACCENTED_ANYWHERE_PHRASES: readonly (readonly string[])[] = [
   ["hoi", "chu", "thap", "do"],
   ["mat", "tran", "to", "quoc"],
   ["uy", "ban", "nhan", "dan"],
   ["benh", "vien"],
-  ["cong", "ty"],
   ["trach", "nhiem", "huu", "han"],
-  ["co", "phan"],
-  ["to", "chuc"],
   ["doanh", "nghiep"],
   ["hop", "tac", "xa"],
   ["tap", "doan"],
-  ["hiep", "hoi"],
-  ["chi", "hoi"],
-  ["tong", "hoi"],
   ["ban", "van", "dong"],
   ["ban", "cuu", "tro"],
+]
+
+const INSTITUTION_UNACCENTED_LEADING_3_PHRASES: readonly (readonly string[])[] = [
+  ["cong", "ty"],
   ["trung", "tam"],
+  ["hiep", "hoi"],
+  ["chi", "hoi"],
+]
+
+const INSTITUTION_UNACCENTED_LEADING_4_PHRASES: readonly (readonly string[])[] = [
+  ["to", "chuc"],
+  ["tong", "hoi"],
 ]
 
 const INSTITUTION_UNAMBIGUOUS_TOKENS = new Set([
@@ -222,8 +261,6 @@ const HOI_QUALIFIER_PHRASES: readonly (readonly string[])[] = [
 ]
 
 const BANK_ACCOUNT_ORG_TOKENS = new Set([
-  "quy",
-  "hoi",
   "ubnd",
   "mttq",
   "cty",
@@ -264,7 +301,6 @@ const BANK_ACCOUNT_ORG_PHRASES: readonly (readonly string[])[] = [
   ["uy", "ban"],
   ["mat", "tran"],
   ["chu", "thap", "do"],
-  ["trung", "tam"],
   ["ban", "van", "dong"],
   ["ban", "cuu", "tro"],
   ["doanh", "nghiep"],
@@ -327,85 +363,199 @@ const COMMON_VN_SURNAMES = new Set([
 
 const COMMON_VN_MIDDLE_NAMES = new Set(["van", "thi", "duc", "minh", "quoc", "ngoc", "thanh", "xuan", "huu", "gia"])
 
-const PARTNER_OR_BENEFICIARY_PREFIX_RE =
-  /(?:phoi\s*hop(?:\s*cung|\s*voi)?|xac\s*nhan(?:\s*cua|\s*tu)?|tai|o|cho(?:\s*hoc\s*sinh|\s*benh\s*nhan|\s*cac\s*em)?|hoc\s*sinh|benh\s*nhan|dieu\s*tri\s*tai|nam\s*tai|cap\s*cuu\s*tai)\s+$/
+const SELF_CLAIM_LEAD_PHRASES: readonly (readonly string[])[] = [
+  ["chung", "toi", "la"],
+  ["dai", "dien", "chinh", "thuc", "cua"],
+  ["dai", "dien", "chinh", "thuc"],
+  ["dai", "dien", "cua"],
+  ["dai", "dien"],
+  ["thay", "mat"],
+  ["keu", "goi", "chinh", "thuc", "cua"],
+  ["keu", "goi", "chinh", "thuc", "tu"],
+  ["phat", "dong", "boi"],
+  ["truc", "thuoc"],
+  ["tai", "khoan", "chinh", "thuc", "cua"],
+]
 
-const EXPLICIT_SELF_CLAIM_RE =
-  /(?:chung\s*toi\s*la|dai\s*dien(?:\s*chinh\s*thuc)?(?:\s*cua)?|thay\s*mat|keu\s*goi\s*chinh\s*thuc\s*(?:cua|tu)|phat\s*dong\s*boi|truc\s*thuoc|tai\s*khoan\s*chinh\s*thuc\s*cua)\s+(?:quy\b|hoi\s+chu\s+thap\s+do\b|mat\s+tran\s+to\s+quoc\b|mttq\b|benh\s+vien\b|ubnd\b|uy\s+ban\s+nhan\s+dan\b|truong\s+(?:tieu\s+hoc|thcs|thpt|dai\s+hoc|mam\s+non|cao\s+dang|trung\s+hoc)\b|cong\s+ty\b|to\s+chuc\b)/
+const FUNDRAISING_VERB_PHRASES: readonly (readonly string[])[] = [
+  ["chinh", "thuc", "keu", "goi"],
+  ["keu", "goi"],
+  ["phat", "dong"],
+  ["tiep", "nhan", "quyen", "gop"],
+  ["van", "dong", "ung", "ho"],
+  ["mo", "dot", "quyen", "gop"],
+]
 
-const SUBJECT_FUNDRAISE_CLAIM_RE =
-  /\b(?:quy\s+[a-z0-9]{2,}(?:\s+[a-z0-9]+){0,5}|hoi\s+chu\s+thap\s+do|mat\s+tran\s+to\s+quoc|mttq|benh\s+vien(?:\s+[a-z0-9]+){0,4}|ubnd(?:\s+[a-z0-9]+){0,3}|uy\s+ban\s+nhan\s+dan(?:\s+[a-z0-9]+){0,3}|cong\s+ty(?:\s+[a-z0-9]+){1,5}|to\s+chuc(?:\s+[a-z0-9]+){1,4})\s+(?:keu\s+goi|phat\s+dong|tiep\s+nhan\s+quyen\s+gop|van\s+dong\s+ung\s+ho|mo\s+dot\s+quyen\s+gop|chinh\s+thuc\s+keu\s+goi)\b/
+const PARTNER_OR_BENEFICIARY_BEFORE_PHRASES: readonly (readonly string[])[] = [
+  ["phoi", "hop", "cung"],
+  ["phoi", "hop", "voi"],
+  ["phoi", "hop"],
+  ["xac", "nhan", "cua"],
+  ["xac", "nhan", "tu"],
+  ["xac", "nhan"],
+  ["dieu", "tri", "tai"],
+  ["cap", "cuu", "tai"],
+  ["nam", "tai"],
+  ["hoc", "sinh"],
+  ["benh", "nhan"],
+  ["tai"],
+  ["o"],
+  ["cho"],
+]
 
-const TITLE_INSTITUTION_LEAD_RE =
-  /(?:^|[:\-–—]\s*)(quy\s+[a-z0-9]+(?:\s+[a-z0-9]+){0,5}|hoi\s+chu\s+thap\s+do(?:\s+[a-z0-9]+){0,4}|mat\s+tran\s+to\s+quoc(?:\s+[a-z0-9]+){0,4}|mttq(?:\s+[a-z0-9]+){0,4}|benh\s+vien(?:\s+[a-z0-9]+){0,4}|ubnd(?:\s+[a-z0-9]+){0,3}|uy\s+ban\s+nhan\s+dan(?:\s+[a-z0-9]+){0,3}|truong\s+(?:tieu\s+hoc|thcs|thpt|dai\s+hoc|mam\s+non|cao\s+dang|trung\s+hoc)(?:\s+[a-z0-9]+){0,4}|cong\s+ty(?:\s+[a-z0-9]+){1,5}|to\s+chuc(?:\s+[a-z0-9]+){1,4})\b/
+/**
+ * Checks whether aligned token position `idx` starts a genuine official
+ * organization / institution reference (and returns the matched head token length,
+ * or `0` if not an institution). Strictly distinguishes:
+ * - `"quỹ"` (fund) vs `"quý"` (honorific / personal name) and `"quy nhơn"` (city)
+ * - `"cổ phần"` / `"tổ chức"` (accented) vs `"Cô Phan Thị Hoa"` / `"Tô Chúc Linh"`
+ * - `"trường tiểu học"` (school) vs `"Trường Giang"` / `"Trương Thị Hoa"`
+ * - `"hội chữ thập đỏ"` (association) vs `"Hội Nguyễn"`
+ */
+function institutionHeadLengthAt(tokens: AlignedTokens, idx: number): number {
+  const { unicodeTokens, asciiTokens } = tokens
+  if (idx < 0 || idx >= asciiTokens.length) return 0
+
+  const uni = unicodeTokens[idx]!
+  const asc = asciiTokens[idx]!
+
+  // 1. Exact accented "quỹ" (tilde, never "quý" acute)
+  if (uni === "quỹ") return 1
+
+  // 2. Unaccented "quy" requires an explicit fund qualifier (blocks "Quy Nhơn", "Quy Nguyen", "Quy manh thuong quan")
+  if (uni === "quy") {
+    for (const q of QUY_QUALIFIER_PHRASES) {
+      if (matchesPhraseAt(asciiTokens, idx + 1, q)) {
+        return 1 + q.length
+      }
+    }
+    return 0
+  }
+
+  // 3. Unambiguous ASCII institutional tokens (`ubnd`, `mttq`, `tnhh`, `foundation`, etc.)
+  if (uni === asc && INSTITUTION_UNAMBIGUOUS_TOKENS.has(asc)) {
+    return 1
+  }
+
+  // 4. Multi-word official institution phrases (diacritic-strict when token carries diacritics)
+  if (matchesPhraseAt(asciiTokens, idx, ["hoi", "chu", "thap", "do"])) return 4
+  if (matchesPhraseAt(asciiTokens, idx, ["mat", "tran", "to", "quoc"])) return 4
+  if (matchesPhraseAt(asciiTokens, idx, ["uy", "ban", "nhan", "dan"])) return 4
+  if (matchesPhraseAt(asciiTokens, idx, ["benh", "vien"])) return 2
+  if (matchesPhraseAt(asciiTokens, idx, ["ban", "van", "dong"])) return 3
+  if (matchesPhraseAt(asciiTokens, idx, ["ban", "cuu", "tro"])) return 3
+  if (matchesPhraseAt(asciiTokens, idx, ["doanh", "nghiep"])) return 2
+  if (matchesPhraseAt(asciiTokens, idx, ["hop", "tac", "xa"])) return 3
+  if (matchesPhraseAt(asciiTokens, idx, ["cong", "ty"])) {
+    // Reject accented personal lookalike like "Công Tý"
+    const nextUni = unicodeTokens[idx + 1]!
+    if ((uni === "công" || uni === "cong") && nextUni === "ty") {
+      return 2
+    }
+    return 0
+  }
+  if (matchesPhraseAt(unicodeTokens, idx, ["tổ", "chức"])) return 2
+  if (matchesPhraseAt(asciiTokens, idx, ["to", "chuc"]) && uni === "to" && unicodeTokens[idx + 1] === "chuc") {
+    // Unaccented "to chuc" requires >= 4 tokens starting here (blocks "To Chuc Linh")
+    if (asciiTokens.length - idx >= 4) return 2
+  }
+  if (matchesPhraseAt(unicodeTokens, idx, ["cổ", "phần"])) return 2
+
+  // 5. Qualified "hội ..." / "hoi ..." (blocks "Hội Nguyễn")
+  if (uni === "hội" || uni === "hoi") {
+    for (const q of HOI_QUALIFIER_PHRASES) {
+      if (matchesPhraseAt(asciiTokens, idx + 1, q)) {
+        return 1 + q.length
+      }
+    }
+  }
+
+  // 6. Qualified "trường ..." / "truong ..." (blocks "Trường Giang", "Trương Thị Hoa")
+  if (uni === "trường" || uni === "truong") {
+    const nextAsc = asciiTokens[idx + 1] ?? ""
+    if (SCHOOL_ACRONYM_QUALIFIERS.has(nextAsc)) return 2
+    for (const q of SCHOOL_MULTI_QUALIFIERS) {
+      if (matchesPhraseAt(asciiTokens, idx + 1, q)) {
+        return 1 + q.length
+      }
+    }
+  }
+
+  return 0
+}
+
+function hasPartnerOrBeneficiaryPrefixBefore(asciiTokens: readonly string[], idx: number): boolean {
+  for (const phrase of PARTNER_OR_BENEFICIARY_BEFORE_PHRASES) {
+    if (idx >= phrase.length && matchesPhraseAt(asciiTokens, idx - phrase.length, phrase)) {
+      return true
+    }
+  }
+  return false
+}
 
 /**
  * Checks whether an entity name (such as `organizerName` / `organizerLegalName`)
  * explicitly claims official organization or institutional status, while
  * avoiding Vietnamese personal-name lookalikes like `"Quý Nguyễn"`,
- * `"Trường Giang"`, or `"Hội Nguyễn"`.
+ * `"Cô Phan Thị Hoa"`, `"Tô Chúc Linh"`, `"Trường Giang"`, or `"Hội Nguyễn"`.
  */
 export function hasOfficialInstitutionClaimInName(rawName: string | null | undefined): boolean {
-  if (!rawName?.trim()) return false
-  const unicodeTokens = tokenizeUnicodeLower(rawName, MAX_NAME_CHARS)
-  if (unicodeTokens.length === 0) return false
-
-  const asciiLower = normalizeAsciiLower(rawName, MAX_NAME_CHARS)
-  const asciiTokens = tokenizeAlphaNum(asciiLower)
+  const tokens = tokenizeAligned(rawName, MAX_NAME_CHARS)
+  const { unicodeTokens, asciiTokens, hasDiacritics } = tokens
   if (asciiTokens.length === 0) return false
 
-  const hasDiacritics = unicodeTokens.some((tok, idx) => tok !== asciiTokens[idx])
-
-  for (const token of asciiTokens) {
-    if (INSTITUTION_UNAMBIGUOUS_TOKENS.has(token)) return true
-  }
-
-  for (const phrase of INSTITUTION_MULTI_WORD_PHRASES) {
-    if (hasTokenPhrase(asciiTokens, phrase)) {
-      // Guard unaccented "to chuc" against 3-word personal names like "To Chuc Linh"
-      if (phrase[0] === "to" && phrase[1] === "chuc" && !hasDiacritics && asciiTokens.length < 4) {
-        continue
-      }
-      // Guard unaccented "co phan" against "Co Phan Thi Hoa"
-      if (phrase[0] === "co" && phrase[1] === "phan" && !hasDiacritics) {
-        continue
-      }
-      // Guard "trung tam" unless leading with >= 3 tokens (blocks "Nguyễn Trung Tâm")
-      if (
-        phrase[0] === "trung" &&
-        phrase[1] === "tam" &&
-        !(asciiTokens.length >= 3 && matchesPhraseAt(asciiTokens, 0, phrase))
-      ) {
-        continue
-      }
+  // 1. Unambiguous ASCII institutional tokens
+  for (let i = 0; i < asciiTokens.length; i += 1) {
+    if (unicodeTokens[i] === asciiTokens[i] && INSTITUTION_UNAMBIGUOUS_TOKENS.has(asciiTokens[i]!)) {
       return true
     }
   }
 
-  // Exact accented "quỹ" (tilde, never "quý" acute)
+  // 2. Diacritic-strict multi-word phrases when diacritics exist; position-guarded when unaccented
+  if (hasDiacritics) {
+    for (const phrase of INSTITUTION_ACCENTED_PHRASES) {
+      if (hasTokenPhrase(unicodeTokens, phrase)) return true
+    }
+    if (unicodeTokens.length >= 3 && matchesPhraseAt(unicodeTokens, 0, ["trung", "tâm"])) {
+      return true
+    }
+  } else {
+    for (const phrase of INSTITUTION_UNACCENTED_ANYWHERE_PHRASES) {
+      if (hasTokenPhrase(asciiTokens, phrase)) return true
+    }
+    if (asciiTokens.length >= 3) {
+      for (const phrase of INSTITUTION_UNACCENTED_LEADING_3_PHRASES) {
+        if (matchesPhraseAt(asciiTokens, 0, phrase)) return true
+      }
+    }
+    if (asciiTokens.length >= 4) {
+      for (const phrase of INSTITUTION_UNACCENTED_LEADING_4_PHRASES) {
+        if (matchesPhraseAt(asciiTokens, 0, phrase)) return true
+      }
+    }
+  }
+
+  // 3. Per-token institutional heads (supports mixed diacritics like "Quy Từ Thiện Ánh Sáng"
+  //    or "Truong Tiểu Học Minh Họa" while strictly rejecting "Quý Nguyễn", "Trường Giang", "Hội Nguyễn").
   if (unicodeTokens.includes("quỹ")) return true
 
-  // Unaccented leading "quy ..." with org qualifier (>= 3 tokens, blocks "Quy Nguyen")
   if (
-    !hasDiacritics &&
     asciiTokens.length >= 3 &&
-    asciiTokens[0] === "quy" &&
+    unicodeTokens[0] === "quy" &&
     QUY_QUALIFIER_PHRASES.some((phrase) => matchesPhraseAt(asciiTokens, 1, phrase))
   ) {
     return true
   }
 
-  // Leading "hội ..." / "hoi ..." with explicit association qualifier (blocks "Hội Nguyễn")
   if (
     asciiTokens.length >= 3 &&
-    (unicodeTokens[0] === "hội" || (!hasDiacritics && asciiTokens[0] === "hoi")) &&
+    (unicodeTokens[0] === "hội" || unicodeTokens[0] === "hoi") &&
     HOI_QUALIFIER_PHRASES.some((phrase) => matchesPhraseAt(asciiTokens, 1, phrase))
   ) {
     return true
   }
 
-  // Leading "trường ..." / "truong ..." with explicit school qualifier (blocks "Trường Giang", "Trương Thị Hoa")
-  if (asciiTokens.length >= 3 && (unicodeTokens[0] === "trường" || (!hasDiacritics && asciiTokens[0] === "truong"))) {
+  if (asciiTokens.length >= 3 && (unicodeTokens[0] === "trường" || unicodeTokens[0] === "truong")) {
     const second = asciiTokens[1] ?? ""
     if (
       SCHOOL_ACRONYM_QUALIFIERS.has(second) ||
@@ -418,36 +568,49 @@ export function hasOfficialInstitutionClaimInName(rawName: string | null | undef
   return false
 }
 
-/** Returns true if a bank account holder name contains institutional/organization markers. */
+/**
+ * Returns true if a bank account holder name contains institutional/organization
+ * markers. Guards `"quy"`, `"hoi"`, and `"trung tam"` so personal bank account
+ * names like `"NGUYEN THI NGOC QUY"`, `"NGUYEN THI KIM HOI"`, and
+ * `"NGUYEN TRUNG TAM"` are never misclassified as organization accounts.
+ */
 export function hasOrgMarkerInAccountName(accountName: string | null | undefined): boolean {
-  if (!accountName?.trim()) return false
-  const asciiTokens = tokenizeAlphaNum(normalizeAsciiLower(accountName, MAX_NAME_CHARS))
+  const { asciiTokens } = tokenizeAligned(accountName, MAX_NAME_CHARS)
   if (asciiTokens.length === 0) return false
 
   for (const token of asciiTokens) {
-    if (BANK_ACCOUNT_ORG_TOKENS.has(token)) {
-      // Avoid treating personal surname/given-name "Quy" as org when only 2-3 tokens with a VN surname
-      if (token === "quy" && asciiTokens.length <= 3) {
-        const otherIsSurname = asciiTokens.some(
-          (t, i) => t !== "quy" && (i === 0 || i === asciiTokens.length - 1) && COMMON_VN_SURNAMES.has(t)
-        )
-        if (otherIsSurname && !QUY_QUALIFIER_PHRASES.some((p) => hasTokenPhrase(asciiTokens, p))) {
-          continue
-        }
-      }
-      if (
-        token === "hoi" &&
-        asciiTokens.length <= 3 &&
-        !HOI_QUALIFIER_PHRASES.some((p) => hasTokenPhrase(asciiTokens, p))
-      ) {
-        continue
-      }
-      return true
-    }
+    if (BANK_ACCOUNT_ORG_TOKENS.has(token)) return true
   }
 
   for (const phrase of BANK_ACCOUNT_ORG_PHRASES) {
     if (hasTokenPhrase(asciiTokens, phrase)) return true
+  }
+
+  // Leading "TRUNG TAM ..." (>= 3 tokens) is institutional; "NGUYEN TRUNG TAM" is personal.
+  if (asciiTokens.length >= 3 && matchesPhraseAt(asciiTokens, 0, ["trung", "tam"])) {
+    return true
+  }
+
+  // "QUY" is institutional when leading with a non-personal/org qualifier or anywhere followed by a fund qualifier.
+  for (let i = 0; i < asciiTokens.length; i += 1) {
+    if (asciiTokens[i] === "quy") {
+      if (QUY_QUALIFIER_PHRASES.some((p) => matchesPhraseAt(asciiTokens, i + 1, p))) {
+        return true
+      }
+      if (
+        i === 0 &&
+        asciiTokens.length >= 3 &&
+        !COMMON_VN_SURNAMES.has(asciiTokens[1]!) &&
+        !COMMON_VN_MIDDLE_NAMES.has(asciiTokens[1]!)
+      ) {
+        return true
+      }
+    }
+    if (asciiTokens[i] === "hoi") {
+      if (HOI_QUALIFIER_PHRASES.some((p) => matchesPhraseAt(asciiTokens, i + 1, p))) {
+        return true
+      }
+    }
   }
 
   return false
@@ -462,10 +625,9 @@ export function looksLikePersonalAccountName(accountName: string | null | undefi
   if (!accountName?.trim()) return false
   if (hasOrgMarkerInAccountName(accountName)) return false
 
-  const asciiTokens = tokenizeAlphaNum(normalizeAsciiLower(accountName, MAX_NAME_CHARS))
+  const { asciiTokens } = tokenizeAligned(accountName, MAX_NAME_CHARS)
   if (asciiTokens.length < 2 || asciiTokens.length > 5) return false
 
-  // Bank personal names are purely alphabetic tokens (no digits)
   for (const token of asciiTokens) {
     if (/[0-9]/.test(token)) return false
   }
@@ -475,7 +637,6 @@ export function looksLikePersonalAccountName(accountName: string | null | undefi
   const hasVnSurname = COMMON_VN_SURNAMES.has(first) || COMMON_VN_SURNAMES.has(last)
   const hasVnMiddle = asciiTokens.slice(1, -1).some((tok) => COMMON_VN_MIDDLE_NAMES.has(tok))
 
-  // Strong VN personal name shape (surname or middle name, or 2-4 plain alphabetic words with no org tokens)
   return hasVnSurname || hasVnMiddle || asciiTokens.length <= 4
 }
 
@@ -483,6 +644,54 @@ interface ClaimedOrgContext {
   claimed: boolean
   claimedName?: string
   fromTextOnly: boolean
+}
+
+function detectTextOfficialClaim(tokens: AlignedTokens, allowTitleLead: boolean): string | null {
+  const { asciiTokens } = tokens
+  if (asciiTokens.length === 0) return null
+
+  // 1. Title starting directly with an official institution (e.g. "Hội Chữ thập đỏ tỉnh X kêu gọi...")
+  //    Never triggers on post-separator beneficiary/location mentions like "Cứu bé Minh - Bệnh viện Nhi Đồng 1".
+  if (allowTitleLead) {
+    const leadLen = institutionHeadLengthAt(tokens, 0)
+    if (leadLen > 0) {
+      return asciiTokens.slice(0, Math.min(asciiTokens.length, leadLen + 4)).join(" ")
+    }
+  }
+
+  // 2. Explicit self-claim phrase ("chúng tôi là ...", "đại diện ...", "thay mặt ...", "phát động bởi ...")
+  //    immediately followed by a genuine official institution head (never "thay mặt quý mạnh thường quân").
+  for (let i = 0; i < asciiTokens.length; i += 1) {
+    for (const lead of SELF_CLAIM_LEAD_PHRASES) {
+      if (matchesPhraseAt(asciiTokens, i, lead)) {
+        const instStart = i + lead.length
+        const instLen = institutionHeadLengthAt(tokens, instStart)
+        if (instLen > 0) {
+          return asciiTokens.slice(instStart, Math.min(asciiTokens.length, instStart + instLen + 4)).join(" ")
+        }
+        break
+      }
+    }
+  }
+
+  // 3. Official institution subject followed within 0..5 tokens by an explicit fundraising verb
+  //    ("Quỹ X kêu gọi", "Bệnh viện Y phát động", "Hội Chữ thập đỏ tiếp nhận quyên góp"),
+  //    excluding partner/beneficiary prefixes ("phối hợp UBND", "tại Bệnh viện").
+  for (let i = 0; i < asciiTokens.length; i += 1) {
+    const instLen = institutionHeadLengthAt(tokens, i)
+    if (instLen === 0) continue
+    if (hasPartnerOrBeneficiaryPrefixBefore(asciiTokens, i)) continue
+
+    const verbWindowStart = i + instLen
+    const verbWindowEnd = Math.min(asciiTokens.length, verbWindowStart + 6)
+    for (let j = verbWindowStart; j < verbWindowEnd; j += 1) {
+      if (FUNDRAISING_VERB_PHRASES.some((verb) => matchesPhraseAt(asciiTokens, j, verb))) {
+        return asciiTokens.slice(i, j).join(" ")
+      }
+    }
+  }
+
+  return null
 }
 
 function detectClaimedOrganization(input: ConsistencyEvaluationInput): ClaimedOrgContext {
@@ -505,42 +714,17 @@ function detectClaimedOrganization(input: ConsistencyEvaluationInput): ClaimedOr
     return { claimed: true, claimedName: organizerDisplay, fromTextOnly: false }
   }
 
-  // Check explicit fundraising-caller claims in title / summary / story
-  // (carefully excluding beneficiary/partner mentions such as "tại Bệnh viện", "phối hợp UBND").
-  const titleAscii = normalizeAsciiLower(input.campaignTitle, 500)
-  if (titleAscii) {
-    const titleMatch = TITLE_INSTITUTION_LEAD_RE.exec(titleAscii)
-    if (titleMatch) {
-      const prefix = titleAscii.slice(0, titleMatch.index)
-      if (!PARTNER_OR_BENEFICIARY_PREFIX_RE.test(prefix)) {
-        const matchedPhrase = titleMatch[1]
-        // Ensure accented "Quý ..." in original title isn't misread as "Quỹ"
-        const rawTitleTokens = tokenizeUnicodeLower(input.campaignTitle ?? "", 500)
-        const isPersonalQuyInTitle =
-          matchedPhrase.startsWith("quy ") && rawTitleTokens.includes("quý") && !rawTitleTokens.includes("quỹ")
-        if (!isPersonalQuyInTitle) {
-          return { claimed: true, claimedName: matchedPhrase, fromTextOnly: true }
-        }
-      }
-    }
+  const titleTokens = tokenizeAligned(input.campaignTitle, 500)
+  const titleClaim = detectTextOfficialClaim(titleTokens, true)
+  if (titleClaim) {
+    return { claimed: true, claimedName: titleClaim, fromTextOnly: true }
   }
 
-  const bodyAscii = normalizeAsciiLower(
-    [input.campaignTitle, input.campaignSummary, input.campaignStory].filter(Boolean).join("\n"),
-    MAX_TEXT_CHARS
-  )
-  if (bodyAscii) {
-    const selfClaim = EXPLICIT_SELF_CLAIM_RE.exec(bodyAscii)
-    if (selfClaim) {
-      return { claimed: true, claimedName: selfClaim[0], fromTextOnly: true }
-    }
-    const subjectClaim = SUBJECT_FUNDRAISE_CLAIM_RE.exec(bodyAscii)
-    if (subjectClaim) {
-      const prefix = bodyAscii.slice(Math.max(0, subjectClaim.index - 40), subjectClaim.index)
-      if (!PARTNER_OR_BENEFICIARY_PREFIX_RE.test(prefix)) {
-        return { claimed: true, claimedName: subjectClaim[0], fromTextOnly: true }
-      }
-    }
+  const bodyText = [input.campaignSummary, input.campaignStory].filter(Boolean).join("\n")
+  const bodyTokens = tokenizeAligned(bodyText, MAX_TEXT_CHARS)
+  const bodyClaim = detectTextOfficialClaim(bodyTokens, false)
+  if (bodyClaim) {
+    return { claimed: true, claimedName: bodyClaim, fromTextOnly: true }
   }
 
   return { claimed: false, fromTextOnly: false }
@@ -559,7 +743,6 @@ function evaluateOrgVsAccountConsistency(input: ConsistencyEvaluationInput): {
   const accountHasOrgMarker = hasOrgMarkerInAccountName(accountName)
   const accountIsPersonal = looksLikePersonalAccountName(accountName)
 
-  // Compare against explicit claimed organization name when available
   const comparison =
     orgClaim.claimedName && !orgClaim.fromTextOnly ? compareOrgLegalName(accountName, orgClaim.claimedName) : null
 
@@ -583,8 +766,7 @@ function evaluateOrgVsAccountConsistency(input: ConsistencyEvaluationInput): {
     }
   }
 
-  // Case B: Claimed explicit organization name, bank account is also non-personal (or different org)
-  // but clearly mismatches the claimed organization name.
+  // Case B: Explicit organization name clearly mismatches a different non-personal account name
   if (comparison && comparison.matchLevel === "mismatch") {
     return {
       delta: 28,
@@ -736,7 +918,6 @@ const GIVE_IMPERSONATION_PHRASES: readonly string[] = [
 ]
 
 function evaluateGiveImpersonation(input: ConsistencyEvaluationInput): { signal: RiskSignal | null; delta: number } {
-  // Verified Give.vn campaign slug is present -> do not flag impersonation.
   if (input.campaignSlug?.trim()) {
     return { signal: null, delta: 0 }
   }
@@ -747,7 +928,6 @@ function evaluateGiveImpersonation(input: ConsistencyEvaluationInput): { signal:
   )
   if (!combinedAscii) return { signal: null, delta: 0 }
 
-  // Collapse repeated whitespace for deterministic O(n) substring check
   const normalizedSpaces = combinedAscii.replace(/\s+/g, " ")
   const matched = GIVE_IMPERSONATION_PHRASES.some((phrase) => normalizedSpaces.includes(phrase))
   if (!matched) {
@@ -808,14 +988,16 @@ const PERSONAL_TRANSFER_TEXT_PHRASES: readonly string[] = [
 
 const GENERIC_TRANSFER_CUES: readonly string[] = ["chuyen khoan", "chuyen tien", "stk", "so tai khoan", "ung ho qua"]
 
-const PUBLIC_STATEMENT_LINK_RE =
-  /https:\/\/(?:(?:www\.)?give\.vn\/chien-dich\/|(?:www\.)?thiennguyen\.app\/|docs\.google\.com\/spreadsheets\/|[^\s<>"')\]}]*(?:sao-?ke|statement))/i
+// Strictly allowlisted public statement hosts so an arbitrary URL like
+// `https://evil.example/sao-ke` can never suppress the urgency combo flag.
+const ALLOWLISTED_PUBLIC_STATEMENT_LINK_RE =
+  /https:\/\/(?:(?:www\.)?give\.vn\/chien-dich\/|(?:www\.)?thiennguyen\.app\/|docs\.google\.com\/spreadsheets\/)/i
 
 function hasPublicStatementLink(input: ConsistencyEvaluationInput, rawCombinedText: string): boolean {
   if (input.publicStatementUrl?.trim()) return true
   if (input.statementFreshness?.trim()) return true
   if (input.campaignSlug?.trim()) return true
-  return PUBLIC_STATEMENT_LINK_RE.test(rawCombinedText)
+  return ALLOWLISTED_PUBLIC_STATEMENT_LINK_RE.test(rawCombinedText)
 }
 
 function evaluateUrgencyPersonalTransferCombo(

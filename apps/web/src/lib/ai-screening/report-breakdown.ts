@@ -181,24 +181,6 @@ const ORG_DISPLAY_ASCII_TOKENS = new Set([
   "hospital",
 ])
 
-function isInstitutionalDisplayName(raw: string): boolean {
-  const unicodeTokens = raw
-    .normalize("NFC")
-    .toLocaleLowerCase("vi")
-    .match(/[\p{L}\p{N}]+/gu)
-  if (!unicodeTokens || unicodeTokens.length === 0) return false
-  if (unicodeTokens.includes("quỹ")) return true
-
-  const ascii = normalizeDedupKey(raw)
-  if (!ascii) return false
-  const asciiTokens = ascii.split(" ")
-  if (asciiTokens.some((token) => ORG_DISPLAY_ASCII_TOKENS.has(token))) return true
-  const padded = ` ${ascii} `
-  if (ORG_DISPLAY_ASCII_PHRASES.some((phrase) => padded.includes(` ${phrase} `))) return true
-  if (asciiTokens.length >= 3 && asciiTokens[0] === "trung" && asciiTokens[1] === "tam") return true
-  return false
-}
-
 const CONSISTENCY_MISMATCH_SIGNAL_IDS = new Set([
   "consistency-org-personal-account-mismatch",
   "consistency-org-account-name-mismatch",
@@ -219,6 +201,10 @@ const BASELINE_DONOR_SUGGESTIONS_VI: readonly string[] = [
   "Lưu lại biên lai chuyển khoản và theo dõi báo cáo giải ngân sau khi chiến dịch kết thúc.",
 ]
 
+const ISO_OR_VN_DATE_RE = /^(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})$/
+const YEAR_RANGE_RE = /^(?:19|20)\d{2}\s*[-–—]\s*(?:19|20)\d{2}$/
+const CURRENCY_UNIT_AFTER_RE = /^\s*(?:vn[dđ]|đồng|dong|₫|đ)(?![\p{L}\p{N}])/iu
+
 function normalizeDedupKey(text: string): string {
   return text
     .slice(0, 300)
@@ -230,45 +216,62 @@ function normalizeDedupKey(text: string): string {
     .trim()
 }
 
-/**
- * Pure client-safe Decree 13/2023 PII scrubber for display copy.
- * Redacts raw emails, CCCD/CMND IDs, Vietnamese phone numbers, and long bank
- * account/card digit runs while preserving already-masked `****XXXX` tokens.
- */
-export function scrubPiiForDisplay(raw: string | null | undefined, maxChars = MAX_SCRUB_INPUT_CHARS): string {
-  if (!raw) return ""
-  let text = raw.slice(0, maxChars).replace(/\s+/g, " ").trim()
-  if (!text) return ""
+function isInstitutionalDisplayName(raw: string): boolean {
+  const unicodeTokens = raw
+    .normalize("NFC")
+    .toLocaleLowerCase("vi")
+    .match(/[\p{L}\p{N}]+/gu)
+  if (!unicodeTokens || unicodeTokens.length === 0) return false
+  if (unicodeTokens.includes("quỹ")) return true
+
+  const ascii = normalizeDedupKey(raw)
+  if (!ascii) return false
+  const asciiTokens = ascii.split(" ")
+  if (asciiTokens.some((token) => ORG_DISPLAY_ASCII_TOKENS.has(token))) return true
+  const padded = ` ${ascii} `
+  if (ORG_DISPLAY_ASCII_PHRASES.some((phrase) => padded.includes(` ${phrase} `))) return true
+  if (asciiTokens.length >= 3 && asciiTokens[0] === "trung" && asciiTokens[1] === "tam") return true
+  return false
+}
+
+function scrubInlinePiiPatterns(input: string): string {
+  let text = input
 
   // 1. Emails -> a***@domain
   text = text.replace(
     /\b([A-Z0-9._%+-])([A-Z0-9._%+-]*)@([A-Z0-9.-]+\.[A-Z]{2,})\b/gi,
-    (_m, first: string, _rest: string, domain: string) => {
-      return `${first}***@${domain.toLowerCase()}`
-    }
+    (_m, first: string, _rest: string, domain: string) => `${first}***@${domain.toLowerCase()}`
   )
 
-  // 2. Strip URL query/hash/credentials in embedded URLs
-  text = text.replace(/https?:\/\/[^\s<>"')\]}]+/gi, (rawUrl) => maskUrlForDisplay(rawUrl))
-
-  // 3. Explicit CCCD / CMND references
+  // 2. Explicit CCCD / CMND references
   text = text.replace(
-    /\b(cccd|cmnd|căn\s*cước(?:\s*công\s*dân)?|chứng\s*minh(?:\s*nhân\s*dân)?)\s*[:#-]?\s*\d[\d\s.-]{7,14}\d\b/gi,
+    /(?<![\p{L}\p{N}])(cccd|cmnd|căn\s*cước(?:\s*công\s*dân)?|chứng\s*minh(?:\s*nhân\s*dân)?)\s*[:#-]?\s*\d[\d\s.-]{7,14}\d(?![0-9])/giu,
     "$1 [đã ẩn]"
   )
 
-  // 4. Vietnamese mobile numbers -> ****XXXX
-  text = text.replace(/(?<![A-Z0-9*])(?:\+?84|0)[\s.-]*(?:3|5|7|8|9)(?:[\s.-]*\d){8}(?![A-Z0-9])/gi, (match) =>
+  // 3. Standalone 12-digit CCCD numbers starting with 0 (runs before VN mobile so 079... isn't half-masked)
+  text = text.replace(/(?<![0-9*])0\d{11}(?![0-9])/g, "[đã ẩn]")
+
+  // 4. Vietnamese mobile numbers -> ****XXXX (including glued prefixes like `sdt0903814275` or `/0903814275`)
+  text = text.replace(/(?<![0-9*])(?:\+?84|0)[\s.-]*(?:3|5|7|8|9)(?:[\s.-]*\d){8}(?![0-9])/g, (match) =>
     maskPhoneForDisplay(match)
   )
 
-  // 5. Standalone 12-digit CCCD numbers starting with 0
-  text = text.replace(/(?<![0-9*])0\d{11}(?![0-9])/g, "[đã ẩn]")
-
-  // 6. Long bank account / card numeric runs (8-19 digits, excluding already-masked ****XXXX)
-  text = text.replace(/(?<![A-Z0-9*])(?:\d[\s.-]?){8,19}(?![A-Z0-9])/g, (match) => {
-    const digitsOnly = match.replace(/\D/g, "")
-    if (digitsOnly.length < 8) return match
+  // 5. Remaining bank account / card numeric runs (8-19 digits, including glued prefixes like `STK0011012345678`,
+  //    while preserving VND currency amounts like `50.000.000 VND`, ISO/VN dates, and year ranges).
+  text = text.replace(/(?<![0-9*])\d(?:[\s.-]?\d){7,21}(?![0-9])/g, (match, offset: number, full: string) => {
+    const trimmedMatch = match.trim()
+    if (ISO_OR_VN_DATE_RE.test(trimmedMatch) || YEAR_RANGE_RE.test(trimmedMatch)) {
+      return match
+    }
+    const after = full.slice(offset + match.length)
+    if (CURRENCY_UNIT_AFTER_RE.test(after)) {
+      return match
+    }
+    const digitsOnly = trimmedMatch.replace(/\D/g, "")
+    if (digitsOnly.length < 8 || digitsOnly.length > 19) {
+      return match
+    }
     return maskBankAccountForDisplay(digitsOnly)
   })
 
@@ -276,8 +279,26 @@ export function scrubPiiForDisplay(raw: string | null | undefined, maxChars = MA
 }
 
 /**
- * Strips credentials, query strings, fragments, and long paths from a URL so
- * tracking tokens, phone numbers, or session parameters never leak into UI output.
+ * Pure client-safe Decree 13/2023 PII scrubber for display copy.
+ * Redacts raw emails, URL queries/credentials/PII paths, CCCD/CMND IDs,
+ * Vietnamese phone numbers, and bank account runs while preserving VND amounts,
+ * dates, and already-masked `****XXXX` tokens.
+ */
+export function scrubPiiForDisplay(raw: string | null | undefined, maxChars = MAX_SCRUB_INPUT_CHARS): string {
+  if (!raw) return ""
+  let text = raw.slice(0, maxChars).replace(/\s+/g, " ").trim()
+  if (!text) return ""
+
+  // Strip URL query/hash/credentials and scrub PII inside URL paths first
+  text = text.replace(/https?:\/\/[^\s<>"')\]}]+/gi, (rawUrl) => maskUrlForDisplay(rawUrl))
+  return scrubInlinePiiPatterns(text)
+}
+
+/**
+ * Strips credentials, query strings, and fragments from a URL AND scrubs any
+ * raw phone numbers, CCCD IDs, emails, or bank account numbers embedded in the
+ * URL path (e.g. `https://zalo.me/0903814275` -> `zalo.me/****4275`) before
+ * truncating path length.
  */
 export function maskUrlForDisplay(rawUrl: string | null | undefined): string {
   if (!rawUrl?.trim()) return "—"
@@ -287,9 +308,21 @@ export function maskUrlForDisplay(rawUrl: string | null | undefined): string {
     const parsed = new URL(withScheme)
     const host = parsed.hostname.toLowerCase().replace(/^www\./, "")
     if (!host) return "—"
-    const cleanPath = parsed.pathname === "/" ? "" : parsed.pathname.slice(0, 24)
-    const suffix = parsed.pathname.length > 24 ? "…" : ""
-    return `${host}${cleanPath}${suffix}`
+
+    let decodedPath = parsed.pathname
+    try {
+      decodedPath = decodeURIComponent(parsed.pathname)
+    } catch {
+      decodedPath = parsed.pathname
+    }
+
+    if (!decodedPath || decodedPath === "/") {
+      return host
+    }
+
+    const scrubbedPath = scrubInlinePiiPatterns(decodedPath)
+    const truncatedPath = scrubbedPath.length > 24 ? `${scrubbedPath.slice(0, 24)}…` : scrubbedPath
+    return `${host}${truncatedPath}`
   } catch {
     return "Liên kết đã cung cấp"
   }
@@ -365,6 +398,15 @@ function originSortRank(origin: ScamRedFlagOriginLabelVi): number {
   if (origin === "Cảnh báo lừa đảo cộng đồng") return 0
   if (origin === "Code kiểm tra tự động") return 1
   return 2
+}
+
+function isGiveHost(host: string | null | undefined): boolean {
+  if (!host) return false
+  const lower = host
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, "")
+  return lower === "give.vn" || lower.endsWith(".give.vn")
 }
 
 // ---------------------------------------------------------------------------
@@ -476,7 +518,6 @@ function buildAccuracyOverview(
     verifiedPointsVi.push(clean)
   }
 
-  // Prioritize platform/DB verified pass signals first, then remaining pass signals
   const verifiedPriorityIds = new Set([
     "organizer-verified",
     "bank-db-verified-dedicated",
@@ -568,29 +609,44 @@ function buildScamRedFlags(
   allSignals: readonly RiskSignal[],
   context?: DonorRiskBreakdownContext
 ): ScamRedFlagItem[] {
-  const items: ScamRedFlagItem[] = []
+  const byTitleKey = new Map<string, ScamRedFlagItem>()
   const seenIds = new Set<string>()
-  const seenTitles = new Set<string>()
 
-  const pushItem = (item: ScamRedFlagItem) => {
+  const upsertItem = (item: ScamRedFlagItem) => {
     const cleanTitle = toSingleLine(item.titleVi, 160)
     const cleanDetail = toSingleLine(item.detailVi, 320)
     const titleKey = normalizeDedupKey(cleanTitle)
     if (!cleanTitle || !titleKey) return
-    if (seenIds.has(item.id) || seenTitles.has(titleKey)) return
+    if (seenIds.has(item.id)) return
     seenIds.add(item.id)
-    seenTitles.add(titleKey)
-    items.push({
+
+    const sanitized: ScamRedFlagItem = {
       ...item,
       titleVi: cleanTitle,
       detailVi: cleanDetail || cleanTitle,
-    })
+    }
+
+    const existing = byTitleKey.get(titleKey)
+    if (!existing) {
+      byTitleKey.set(titleKey, sanitized)
+      return
+    }
+
+    // Never let an earlier `warn` discard a later `flag` with the same normalized title;
+    // upgrade severity and prefer the higher-trust origin on collision.
+    const incomingHigherSeverity = sanitized.severity === "flag" && existing.severity === "warn"
+    const sameSeverityHigherOrigin =
+      sanitized.severity === existing.severity &&
+      originSortRank(sanitized.originLabelVi) < originSortRank(existing.originLabelVi)
+    if (incomingHigherSeverity || sameSeverityHigherOrigin) {
+      byTitleKey.set(titleKey, sanitized)
+    }
   }
 
   // 1. All warn/flag signals from rules, give_db, dosafe, ai
   for (const signal of allSignals) {
     if (signal.severity !== "flag" && signal.severity !== "warn") continue
-    pushItem({
+    upsertItem({
       id: signal.id,
       severity: signal.severity,
       titleVi: signal.titleVi,
@@ -623,7 +679,7 @@ function buildScamRedFlags(
     if (hasDosafeSignalForType(verdict.entityType)) continue
 
     const typeLabel = formatDosafeEntityTypeVi(verdict.entityType)
-    pushItem({
+    upsertItem({
       id: `dosafe-verdict-${verdict.entityType}-${i + 1}`,
       severity: isCritical ? "flag" : "warn",
       titleVi: isCritical
@@ -641,7 +697,7 @@ function buildScamRedFlags(
   for (let i = 0; i < aiScamIndicators.length; i += 1) {
     const rawIndicator = aiScamIndicators[i]?.trim()
     if (!rawIndicator) continue
-    pushItem({
+    upsertItem({
       id: `ai-scam-indicator-${i + 1}`,
       severity: "warn",
       titleVi: rawIndicator,
@@ -652,7 +708,7 @@ function buildScamRedFlags(
   }
 
   // Deterministic sort: flag -> warn, then Community Scam Alert -> Auto Code -> AI
-  return items.sort((a, b) => {
+  return [...byTitleKey.values()].sort((a, b) => {
     const severityDiff = (a.severity === "flag" ? 0 : 1) - (b.severity === "flag" ? 0 : 1)
     if (severityDiff !== 0) return severityDiff
     return originSortRank(a.originLabelVi) - originSortRank(b.originLabelVi)
@@ -730,7 +786,7 @@ function buildLinkItemRow(
       if (platform && domain) {
         maskedValueVi = `${platform} · ${scrubPiiForDisplay(domain, 80)}`
       } else if (linkInspection.urlMasked?.trim()) {
-        maskedValueVi = scrubPiiForDisplay(linkInspection.urlMasked, 80)
+        maskedValueVi = maskUrlForDisplay(linkInspection.urlMasked)
       } else if (platform) {
         maskedValueVi = platform
       } else {
@@ -752,6 +808,14 @@ function buildLinkItemRow(
     const hasHighVerdict = urlVerdicts.some((v) => v.riskLevel === "high")
     const hasWarnSignal = linkSignals.some((s) => s.severity === "warn")
     const hasMediumVerdict = urlVerdicts.some((v) => v.riskScore >= 40 || v.clusterLinked || v.riskLevel === "medium")
+    const isTrustedGiveLink =
+      Boolean(linkInspection?.isHttps) &&
+      (linkInspection?.platform === "give" || isGiveHost(linkInspection?.finalDomain || linkInspection?.domain))
+    const hasCleanDosafeUrlVerdict =
+      report.dosafe.status === "ok" && urlVerdicts.some((v) => !v.flagged && v.riskScore < 40)
+    const isReadableHttps =
+      Boolean(linkInspection?.isHttps) &&
+      (linkInspection?.fetchStatus === "fetched" || linkInspection?.fetchStatus === "oembed")
 
     if (hasCriticalVerdict) {
       riskLevel = "critical"
@@ -764,22 +828,13 @@ function buildLinkItemRow(
       linkInspection?.isShortener === true
     ) {
       riskLevel = "medium"
-    } else if (
-      linkInspection &&
-      (linkInspection.fetchStatus === "login_wall" ||
-        linkInspection.fetchStatus === "blocked" ||
-        linkInspection.fetchStatus === "timeout" ||
-        linkInspection.fetchStatus === "error" ||
-        linkInspection.fetchStatus === "skipped")
-    ) {
-      riskLevel = "unverified"
-    } else if (
-      (linkInspection?.isHttps &&
-        (linkInspection.fetchStatus === "fetched" || linkInspection.fetchStatus === "oembed")) ||
-      urlVerdicts.some((v) => !v.flagged && v.riskScore < 40)
-    ) {
+    } else if (isTrustedGiveLink && (isReadableHttps || !linkInspection?.fetchStatus)) {
+      riskLevel = "low"
+    } else if (isReadableHttps && hasCleanDosafeUrlVerdict) {
       riskLevel = "low"
     } else {
+      // Honest neutral-grey rule: unchecked external links (DOSafe skipped/unavailable),
+      // login-walled links, or bare URLs never earn a false green "low" badge.
       riskLevel = "unverified"
     }
   }
@@ -797,6 +852,12 @@ function buildLinkItemRow(
       reasonVi = toSingleLine(linkInspection.fetchNoteVi)
     } else if (riskLevel === "low") {
       reasonVi = "Liên kết HTTPS hợp lệ và chưa ghi nhận cảnh báo độc hại."
+    } else if (
+      linkInspection?.isHttps &&
+      (linkInspection.fetchStatus === "fetched" || linkInspection.fetchStatus === "oembed")
+    ) {
+      reasonVi =
+        "Đã đọc được liên kết HTTPS nhưng chưa có kết quả đối chiếu cảnh báo cộng đồng — chưa thể khẳng định an toàn."
     } else {
       reasonVi = "Đã kiểm tra tên miền liên kết nhưng chưa đủ dữ liệu nội dung để kết luận an toàn."
     }
@@ -822,6 +883,8 @@ function buildBankItemRow(
   const bankVerdicts = report.dosafe.verdicts.filter((v) => v.entityType.trim().toLowerCase() === "bank_account")
   const provided =
     report.pillars.bank_account.checked ||
+    bankSignals.length > 0 ||
+    bankVerdicts.length > 0 ||
     Boolean(context?.accountNumber?.trim() || context?.accountName?.trim() || context?.bankLabelVi?.trim())
 
   let maskedValueVi = "Chưa cung cấp"
@@ -839,10 +902,9 @@ function buildBankItemRow(
     }
   }
 
-  const hasTrustedPositive =
-    bankSignals.some((s) => s.id === "bank-db-verified-dedicated" && s.severity === "pass") ||
-    (bankSignals.some((s) => s.id === "bank-valid-account-format" && s.severity === "pass") &&
-      bankSignals.some((s) => s.id === "bank-dosafe-clean" && s.severity === "pass"))
+  // Strictly aligned with traffic-light.ts POSITIVE_VERIFIED_SIGNAL_IDS:
+  // only Give DB-verified dedicated accounts earn green "low"; DOSafe-clean alone stays honest "unverified".
+  const hasTrustedPositive = bankSignals.some((s) => s.id === "bank-db-verified-dedicated" && s.severity === "pass")
 
   const riskLevel = derivePillarItemRiskLevel(
     provided,
@@ -882,7 +944,11 @@ function buildPhoneItemRow(
 ): ItemRiskRow {
   const phoneSignals = allSignals.filter((s) => s.pillar === "phone")
   const phoneVerdicts = report.dosafe.verdicts.filter((v) => v.entityType.trim().toLowerCase() === "phone")
-  const provided = report.pillars.phone.checked || Boolean(context?.phone?.trim())
+  const provided =
+    report.pillars.phone.checked ||
+    phoneSignals.length > 0 ||
+    phoneVerdicts.length > 0 ||
+    Boolean(context?.phone?.trim())
 
   let maskedValueVi = "Chưa cung cấp"
   if (provided) {
@@ -896,6 +962,7 @@ function buildPhoneItemRow(
   }
 
   const hasTrustedPositive =
+    report.dosafe.status === "ok" &&
     phoneSignals.some((s) => s.id === "phone-valid-vn-carrier" && s.severity === "pass") &&
     phoneSignals.some((s) => s.id === "phone-dosafe-clean" && s.severity === "pass")
 
@@ -937,7 +1004,11 @@ function buildOrganizerItemRow(
 ): ItemRiskRow {
   const organizerSignals = allSignals.filter((s) => s.pillar === "organizer")
   const organizerVerdicts = report.dosafe.verdicts.filter((v) => v.entityType.trim().toLowerCase() === "organization")
-  const provided = report.pillars.organizer.checked || Boolean(context?.organizerName?.trim())
+  const provided =
+    report.pillars.organizer.checked ||
+    organizerSignals.length > 0 ||
+    organizerVerdicts.length > 0 ||
+    Boolean(context?.organizerName?.trim())
   const isVerifiedOnGive = organizerSignals.some((s) => s.id === "organizer-verified" && s.severity === "pass")
 
   let maskedValueVi = "Chưa cung cấp"
@@ -990,12 +1061,16 @@ function buildContentItemRow(
   linkInspection: LinkInspectionSnapshot | null,
   context?: DonorRiskBreakdownContext
 ): ItemRiskRow {
-  const contentSignals = allSignals.filter((s) => s.pillar === "campaign_content" && !isLinkSignal(s))
+  const allContentPillarSignals = allSignals.filter((s) => s.pillar === "campaign_content")
+  const hasLinkSignalsInContentPillar = allContentPillarSignals.some(isLinkSignal)
+  const contentSignals = allContentPillarSignals.filter((s) => !isLinkSignal(s))
+
   const provided =
-    report.pillars.campaign_content.checked ||
+    contentSignals.length > 0 ||
     Boolean(context?.hasContent) ||
     linkInspection?.fetchStatus === "fetched" ||
-    linkInspection?.fetchStatus === "oembed"
+    linkInspection?.fetchStatus === "oembed" ||
+    (report.pillars.campaign_content.checked && !hasLinkSignalsInContentPillar)
 
   let maskedValueVi = "Chưa cung cấp"
   if (provided) {
@@ -1011,13 +1086,10 @@ function buildContentItemRow(
       s.severity === "pass" && (s.id === "content-decree93-cues-present" || s.id === "content-goal-milestone-aligned")
   )
 
-  const riskLevel = derivePillarItemRiskLevel(
-    provided,
-    report.pillars.campaign_content.score,
-    contentSignals,
-    [],
-    hasTrustedPositive
-  )
+  // Avoid bleeding link-only URL scores into the content row when link signals belong to the `link` row.
+  const effectiveContentScore = hasLinkSignalsInContentPillar ? 0 : report.pillars.campaign_content.score
+
+  const riskLevel = derivePillarItemRiskLevel(provided, effectiveContentScore, contentSignals, [], hasTrustedPositive)
 
   const topSignal = highestSeveritySignal(contentSignals)
   let reasonVi = "Chưa có nội dung bài kêu gọi để rà soát dấu hiệu thúc giục hoặc minh bạch."
@@ -1103,7 +1175,8 @@ function buildSuggestions(
   if (
     linkInspection?.fetchStatus === "login_wall" ||
     linkInspection?.fetchStatus === "blocked" ||
-    linkInspection?.fetchStatus === "timeout"
+    linkInspection?.fetchStatus === "timeout" ||
+    linkInspection?.fetchStatus === "error"
   ) {
     pushSuggestion(
       "Dán thêm nội dung bài đăng hoặc tải ảnh chụp màn hình để hệ thống phân tích trọn vẹn văn bản kêu gọi."

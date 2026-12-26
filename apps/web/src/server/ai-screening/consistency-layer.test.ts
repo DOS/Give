@@ -100,17 +100,87 @@ describe("consistency-layer", () => {
       ).toBe(false)
     })
 
-    it("avoids false positives on Vietnamese personal lookalike names and partner/beneficiary mentions", () => {
+    it("avoids false positives on Vietnamese personal lookalike names, honorific quý, city Quy Nhơn, and partner/beneficiary mentions", () => {
       expect(hasOfficialInstitutionClaimInName("Quý Nguyễn")).toBe(false)
       expect(hasOfficialInstitutionClaimInName("Quy Nguyen")).toBe(false)
       expect(hasOfficialInstitutionClaimInName("Trường Giang")).toBe(false)
       expect(hasOfficialInstitutionClaimInName("Trương Thị Minh Hoa")).toBe(false)
       expect(hasOfficialInstitutionClaimInName("Hội Nguyễn")).toBe(false)
       expect(hasOfficialInstitutionClaimInName("Nguyễn Trung Tâm")).toBe(false)
+      expect(hasOfficialInstitutionClaimInName("Cô Phan Thị Hoa")).toBe(false)
+      expect(hasOfficialInstitutionClaimInName("Tô Chúc Linh")).toBe(false)
 
+      // Mixed-diacritic genuine org names still match
+      expect(hasOfficialInstitutionClaimInName("Quy Từ Thiện Ánh Sáng")).toBe(true)
+      expect(hasOfficialInstitutionClaimInName("Truong Tiểu Học Minh Họa")).toBe(true)
+
+      // 3- and 4-word personal bank account names ending in QUY / HOI / TRUNG TAM remain personal
       expect(hasOrgMarkerInAccountName("NGUYEN VAN QUY")).toBe(false)
+      expect(hasOrgMarkerInAccountName("NGUYEN THI NGOC QUY")).toBe(false)
+      expect(hasOrgMarkerInAccountName("NGUYEN THI KIM HOI")).toBe(false)
+      expect(hasOrgMarkerInAccountName("NGUYEN TRUNG TAM")).toBe(false)
       expect(looksLikePersonalAccountName("NGUYEN VAN QUY")).toBe(true)
+      expect(looksLikePersonalAccountName("NGUYEN THI NGOC QUY")).toBe(true)
+      expect(looksLikePersonalAccountName("NGUYEN TRUNG TAM")).toBe(true)
       expect(looksLikePersonalAccountName("QUY MINH HOA CONG DONG")).toBe(false)
+      expect(hasOrgMarkerInAccountName("TRUNG TAM BAO TRO XA HOI")).toBe(true)
+
+      // Honorific "quý mạnh thường quân" in body text must NOT trigger org mismatch
+      const honorificBody = evaluateConsistencySignals({
+        surface: "public",
+        organizerName: "Nguyễn Thị Lan",
+        accountName: "NGUYEN THI LAN",
+        campaignStory: "Em xin thay mặt quý mạnh thường quân trao quà cho bà con vùng lũ miền Trung.",
+      })
+      expect(honorificBody.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")).toBe(
+        false
+      )
+
+      // City title "Quy Nhơn ..." and unaccented honorific title must NOT trigger org mismatch
+      const cityTitle = evaluateConsistencySignals({
+        surface: "public",
+        campaignTitle: "Quy Nhơn chung tay giúp bé Na vượt qua ca mổ",
+        accountName: "TRAN VAN BINH",
+      })
+      expect(cityTitle.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")).toBe(false)
+
+      const unaccentedHonorific = evaluateConsistencySignals({
+        surface: "public",
+        campaignTitle: "Quy manh thuong quan chung tay giup be An",
+        accountName: "TRAN VAN BINH",
+      })
+      expect(
+        unaccentedHonorific.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")
+      ).toBe(false)
+
+      // Post-separator location/beneficiary in title must NOT trigger org mismatch
+      const postSeparatorHospital = evaluateConsistencySignals({
+        surface: "public",
+        campaignTitle: "Cứu bé Minh - Bệnh viện Nhi Đồng 1",
+        accountName: "LE THI MAI",
+      })
+      expect(
+        postSeparatorHospital.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")
+      ).toBe(false)
+
+      const postSeparatorSchool = evaluateConsistencySignals({
+        surface: "public",
+        campaignTitle: "Hỗ trợ học bổng: Trường Tiểu học Bản Cao",
+        accountName: "LE THI MAI",
+      })
+      expect(
+        postSeparatorSchool.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")
+      ).toBe(false)
+
+      // 4-word personal account ending in QUY still flags when paired with genuine text-only org claim
+      const fourWordPersonalMismatch = evaluateConsistencySignals({
+        surface: "public",
+        campaignTitle: "Quỹ Trái Tim Việt kêu gọi cứu trợ miền Trung",
+        accountName: "NGUYEN THI NGOC QUY",
+      })
+      expect(
+        fourWordPersonalMismatch.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")
+      ).toBe(true)
 
       // Individual organizer mentioning partner UBND, beneficiary Trường Tiểu học, and Bệnh viện in story
       const individualLegit = evaluateConsistencySignals({
@@ -237,6 +307,17 @@ describe("consistency-layer", () => {
       const signal = risky.consistencySignals.find((s) => s.id === "consistency-urgency-personal-no-statement")
       expect(signal).toBeDefined()
       expect(signal?.severity).toBe("flag")
+    })
+
+    it("does NOT allow arbitrary untrusted URLs with /sao-ke to suppress the urgency combo flag", () => {
+      const fakeStatementUrl = evaluateConsistencySignals({
+        surface: "public",
+        campaignTitle: "KHẨN CẤP nguy kịch trong 2 giờ!",
+        campaignSummary: "Chuyển gấp hôm nay vào STK cá nhân, xem tại https://evil.example/sao-ke",
+      })
+      expect(
+        fakeStatementUrl.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")
+      ).toBe(true)
     })
 
     it("does NOT trigger combo flag when a verified public statement link or campaignSlug exists", () => {
