@@ -763,6 +763,328 @@ export function detectSmartCheckerInput(rawInput: string, selectedBankBin?: stri
 }
 
 /* -------------------------------------------------------------------------- */
+/* SSRF-Safe Deep-Link Sanitizer & Clean `/kiem-tra?url=...` Share Links      */
+/* (Give v102A, DOS/Give#1382)                                                */
+/* -------------------------------------------------------------------------- */
+
+export const CANONICAL_GIVE_ORIGIN = "https://give.vn"
+
+const DEEP_LINK_RESERVED_INTERNAL_TLDS: ReadonlySet<string> = new Set([
+  "localhost",
+  "local",
+  "internal",
+  "arpa",
+  "localdomain",
+  "invalid",
+  "lan",
+  "home",
+  "corp",
+  "intranet",
+  "private",
+])
+
+const SENSITIVE_URL_QUERY_KEYS: ReadonlySet<string> = new Set([
+  "phone",
+  "phonenumber",
+  "sodienthoai",
+  "sdt",
+  "tel",
+  "mobile",
+  "stk",
+  "account",
+  "accountnumber",
+  "accountno",
+  "accountname",
+  "bankaccount",
+  "sotaikhoan",
+  "taikhoan",
+  "cccd",
+  "cmnd",
+  "idcard",
+  "identity",
+  "email",
+  "mail",
+  "token",
+  "accesstoken",
+  "auth",
+  "password",
+  "passwd",
+  "secret",
+  "apikey",
+])
+
+const VIETQR_HOSTS: ReadonlySet<string> = new Set(["img.vietqr.io", "vietqr.io", "api.vietqr.io"])
+const VIETQR_BANK_PATH_RE = /(?:^|\/)[a-z0-9]+-\d{6,20}(?:-|\.|\/|$)/i
+
+const DEEP_LINK_PHONE_PATH_HOSTS: ReadonlySet<string> = new Set([
+  "zalo.me",
+  "oa.zalo.me",
+  "chat.zalo.me",
+  "t.me",
+  "telegram.me",
+  "telegram.dog",
+  "wa.me",
+  "api.whatsapp.com",
+])
+
+const DEEP_LINK_ISO_OR_YM_DATE_RE =
+  /(?:^|[^\d])(?:(?:19|20)\d{2}[-_./](?:0?[1-9]|1[0-2])(?:[-_./](?:0?[1-9]|[12]\d|3[01]))?|(?:0?[1-9]|1[0-2])[-_./](?:19|20)\d{2})(?=$|[^\d])/g
+
+const DEEP_LINK_VN_PHONE_PATTERNS: readonly RegExp[] = [
+  // Contiguous 10-digit local mobile (`0903814275`)
+  /(?:^|[^\d])0[35789]\d{8}(?!\d)/,
+  // Explicit `+84` or `0084` contiguous mobile (`+84912345678`, `0084912345678`)
+  /(?:^|[^\d])(?:\+84|0084)[\s._()-]{0,2}[35789]\d{8}(?!\d)/,
+  // Realistic grouped local mobile: `(090) 381 4275`, `091-234-5678`, `091.234.5678`, `0912-345-678`, `090 3814 275`
+  /(?:^|[^\d])(?:\(0[35789]\d\)|0[35789]\d)[\s._-]\d{3}[\s._-]\d{4}(?!\d)/,
+  /(?:^|[^\d])(?:\(0[35789]\d{2}\)|0[35789]\d{2})[\s._-]\d{3}[\s._-]\d{3}(?!\d)/,
+  /(?:^|[^\d])(?:\(0[35789]\d\)|0[35789]\d)[\s._-]\d{4}[\s._-]\d{3}(?!\d)/,
+  // Realistic grouped international mobile: `+84 912 345 678`, `+84-912-345-678`, `84-912-345-678`, `0084 90 381 4275`
+  /(?:^|[^\d])(?:\(?[+]?84\)?|\(?0084\)?)[\s._-](?:[35789]\d{2}[\s._-]\d{3}[\s._-]\d{3}|[35789]\d[\s._-]\d{3}[\s._-]\d{4}|[35789]\d[\s._-]\d{4}[\s._-]\d{3}|[35789]\d{8})(?!\d)/,
+]
+
+const DEEP_LINK_CCCD_CONTIGUOUS_RE = /(?:^|[^\d])0\d{11}(?!\d)/
+const DEEP_LINK_CCCD_GROUPED_RE = /(?:^|[^\d])0\d{2}[\s._-]\d{3}[\s._-]\d{3}[\s._-]\d{3}(?!\d)/
+const DEEP_LINK_CCCD_LABELLED_RE =
+  /(?:^|[^a-z0-9])(?:cccd|cmnd|can[\s._-]?cuoc)[\s/:=._-]*\d(?:[\s._-]?\d){8,11}(?!\d)/i
+const DEEP_LINK_EMAIL_RE = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i
+const DEEP_LINK_BANK_SEGMENT_RE =
+  /(?:^|[^a-z0-9])(?:stk|tai[\s._-]?khoan|so[\s._-]?tai[\s._-]?khoan|account)[\s/:=._-]*\d(?:[\s._-]?\d){5,19}(?!\d)/i
+
+function hasSensitiveHashKeyValue(decodedHash: string): boolean {
+  for (const match of decodedHash.matchAll(/(?:^|[&#?!/])([a-zA-Z0-9._-]+)=/g)) {
+    const normKey = normalizeQueryKeyForPiiCheck(match[1] ?? "")
+    if (SENSITIVE_URL_QUERY_KEYS.has(normKey)) return true
+  }
+  return false
+}
+
+function hasUrlControlCharsOrWhitespace(raw: string): boolean {
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i)
+    if (code <= 0x20 || code === 0x7f) return true
+  }
+  return false
+}
+
+function decodeUrlPartSafely(raw: string): string {
+  let current = raw
+  for (let pass = 0; pass < 2; pass += 1) {
+    let next: string
+    try {
+      next = decodeURIComponent(current)
+    } catch {
+      next = current.replace(/%[0-9A-Fa-f]{2}/g, (hex) => {
+        try {
+          return decodeURIComponent(hex)
+        } catch {
+          return hex
+        }
+      })
+    }
+    if (next === current) break
+    current = next
+  }
+  return current
+}
+
+function foldAsciiLowerForPiiCheck(raw: string): string {
+  return raw
+    .replace(/[đĐ]/g, "d")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+}
+
+function normalizeQueryKeyForPiiCheck(key: string): string {
+  return foldAsciiLowerForPiiCheck(decodeUrlPartSafely(key)).replace(/[^a-z0-9]/g, "")
+}
+
+function containsEmbeddedUrlPii(raw: string, options?: { allowBare84Phone?: boolean }): boolean {
+  if (!raw) return false
+  const decoded = decodeUrlPartSafely(raw)
+  const folded = foldAsciiLowerForPiiCheck(decoded)
+
+  if (DEEP_LINK_EMAIL_RE.test(decoded)) return true
+  if (DEEP_LINK_BANK_SEGMENT_RE.test(folded)) return true
+  if (DEEP_LINK_CCCD_LABELLED_RE.test(folded)) return true
+  if (DEEP_LINK_CCCD_CONTIGUOUS_RE.test(decoded) || DEEP_LINK_CCCD_GROUPED_RE.test(decoded)) return true
+
+  // Strip calendar/year tokens (`2026-09-12`, `09-2026`, `03_2026`) before phone checks
+  // so valid campaign/news date slugs (`hoc-bong-09-2026-1234`, `2026-09-12-345678`) never false-positive.
+  const withoutDates = decoded.replace(DEEP_LINK_ISO_OR_YM_DATE_RE, " ")
+  for (const pattern of DEEP_LINK_VN_PHONE_PATTERNS) {
+    if (pattern.test(withoutDates)) return true
+  }
+
+  // Catch bare messaging phone path segments (e.g. `zalo.me/84903814275`, `zalo.me/091-234-5678`,
+  // `t.me/+84912345678`) while avoiding false positives on generic 11-digit numeric post IDs (`posts/84912345678`).
+  if (options?.allowBare84Phone) {
+    const segments = withoutDates.split("/")
+    for (const segment of segments) {
+      const compact = segment.replace(/^@+/, "").replace(/[\s._()–—+-]/g, "")
+      if (/^(?:0084|84|0)(?:3|5|7|8|9)\d{8}$/.test(compact)) return true
+      if (/^0\d{11}$/.test(compact)) return true
+    }
+  }
+  return false
+}
+
+/**
+ * Validates and sanitizes an incoming `?url=` deep-link parameter for
+ * `/kiem-tra-ai` (and outgoing `/kiem-tra?url=...` share links):
+ * - Enforces `MAX_LINK_URL_CHARS` (2048 chars).
+ * - Rejects non-`http(s)` schemes (`javascript:`, `data:`, `file:`, `ftp:`, etc.),
+ *   embedded credentials, non-default ports, IPv4/IPv6/integer IP literals,
+ *   single-label hosts, and reserved/internal TLDs (`.localhost`, `.local`,
+ *   `.internal`, `.arpa`, etc.).
+ * - Normalizes any trailing root dot out of the hostname for parity with server SSRF checks.
+ * - Rejects URLs whose hostname or pathname embeds raw Vietnamese phone numbers,
+ *   CCCD numbers, emails, or labelled bank accounts (Decree 13 privacy).
+ * - Strips PII-bearing query parameters and hash fragments while preserving
+ *   clean social post URLs (e.g. Facebook, Threads, X, TikTok, Give.vn).
+ */
+export function sanitizeDeepLinkUrl(raw: string | string[] | undefined): string {
+  const candidate = Array.isArray(raw) ? raw[0] : raw
+  if (typeof candidate !== "string") return ""
+  const trimmed = candidate.trim()
+  if (!trimmed || trimmed.length > MAX_LINK_URL_CHARS) return ""
+  if (hasUrlControlCharsOrWhitespace(trimmed)) return ""
+
+  const hasHttpScheme = /^https?:\/\//i.test(trimmed)
+  if (!hasHttpScheme) {
+    if (EXPLICIT_URI_SCHEME_RE.test(trimmed)) return ""
+    if (trimmed.startsWith("/") || !trimmed.includes(".")) return ""
+  }
+
+  const normalizedCandidate = hasHttpScheme ? trimmed : `https://${trimmed}`
+  if (normalizedCandidate.length > MAX_LINK_URL_CHARS) return ""
+
+  const target = classifyLinkTarget(normalizedCandidate)
+  if (!target) return ""
+
+  const labels = target.hostname.split(".")
+  const tld = labels[labels.length - 1] ?? ""
+  if (target.hostname === "localhost" || DEEP_LINK_RESERVED_INTERNAL_TLDS.has(tld)) {
+    return ""
+  }
+
+  let parsed: URL
+  try {
+    parsed = new URL(target.url)
+  } catch {
+    return ""
+  }
+
+  // Match server SSRF syntax validator: reject non-default ports (e.g. :8080, :6379)
+  if (parsed.port !== "") return ""
+
+  // Normalize trailing DNS root dot out of hostname so `https://give.vn./chien-dich/...`
+  // matches canonical Give/platform classification identically to `validateUrlSyntaxForSsrf`.
+  if (parsed.hostname !== target.hostname) {
+    parsed.hostname = target.hostname
+  }
+
+  const isPhonePathHost = DEEP_LINK_PHONE_PATH_HOSTS.has(target.displayHostname)
+  const isVietQrHost = VIETQR_HOSTS.has(target.displayHostname)
+
+  // Reject raw phone/email/CCCD/bank-account embedded in hostname or pathname
+  if (
+    containsEmbeddedUrlPii(parsed.hostname) ||
+    containsEmbeddedUrlPii(parsed.pathname, { allowBare84Phone: isPhonePathHost }) ||
+    (isVietQrHost && VIETQR_BANK_PATH_RE.test(decodeUrlPartSafely(parsed.pathname)))
+  ) {
+    return ""
+  }
+
+  // Strip sensitive PII / credential query parameters without disturbing clean post IDs
+  const keysToDelete: string[] = []
+  for (const [key, value] of parsed.searchParams.entries()) {
+    const normKey = normalizeQueryKeyForPiiCheck(key)
+    if (
+      SENSITIVE_URL_QUERY_KEYS.has(normKey) ||
+      containsEmbeddedUrlPii(key) ||
+      containsEmbeddedUrlPii(value, { allowBare84Phone: isPhonePathHost })
+    ) {
+      keysToDelete.push(key)
+    }
+  }
+  if (keysToDelete.length > 0) {
+    for (const key of new Set(keysToDelete)) {
+      parsed.searchParams.delete(key)
+    }
+  }
+
+  // Clear hash fragment if it carries PII or sensitive key=value pairs (including `#!`/`#/` SPA hashes)
+  if (parsed.hash) {
+    const decodedHash = decodeUrlPartSafely(parsed.hash)
+    if (
+      containsEmbeddedUrlPii(decodedHash, { allowBare84Phone: isPhonePathHost }) ||
+      hasSensitiveHashKeyValue(decodedHash)
+    ) {
+      parsed.hash = ""
+    }
+  }
+
+  const finalUrl = parsed.toString()
+  return finalUrl.length <= MAX_LINK_URL_CHARS ? finalUrl : ""
+}
+
+function normalizeShareBaseOrigin(baseOrigin: string | undefined): string {
+  const trimmed = baseOrigin?.trim()
+  if (!trimmed) return CANONICAL_GIVE_ORIGIN
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return CANONICAL_GIVE_ORIGIN
+    }
+    return parsed.origin
+  } catch {
+    return CANONICAL_GIVE_ORIGIN
+  }
+}
+
+/**
+ * Generates a clean, Decree-13-safe share link for `/kiem-tra-ai`:
+ * - Give.vn campaign checks -> `https://give.vn/kiem-tra?url=https%3A%2F%2Fgive.vn%2Fchien-dich%2F<slug>`
+ * - Safe external link checks -> `https://give.vn/kiem-tra?url=<encoded-safe-url>`
+ * - Phone-only, bank-account-only, free-text, or PII-in-URL checks -> clean
+ *   fallback `https://give.vn/kiem-tra` (NEVER embeds raw phones, bank
+ *   accounts, emails, or CCCDs in query strings).
+ */
+export function buildCheckerShareLink(rawInput: string, baseOrigin = CANONICAL_GIVE_ORIGIN): string {
+  const origin = normalizeShareBaseOrigin(baseOrigin)
+  const fallback = `${origin}/kiem-tra`
+  const detected = detectSmartCheckerInput(rawInput)
+
+  if (detected.kind === "give_campaign" && detected.campaignSlug) {
+    const canonicalCampaignUrl = `${CANONICAL_GIVE_ORIGIN}/chien-dich/${detected.campaignSlug}`
+    const safeCampaignUrl = sanitizeDeepLinkUrl(canonicalCampaignUrl)
+    if (safeCampaignUrl) {
+      return `${fallback}?url=${encodeURIComponent(safeCampaignUrl)}`
+    }
+    return fallback
+  }
+
+  if (detected.kind === "url" && detected.normalizedUrl) {
+    const safeUrl = sanitizeDeepLinkUrl(detected.normalizedUrl)
+    if (safeUrl) {
+      return `${fallback}?url=${encodeURIComponent(safeUrl)}`
+    }
+  }
+
+  return fallback
+}
+
+/**
+ * Returns `true` only when `rawInput` can produce a targeted `/kiem-tra?url=...`
+ * share link (i.e. a Give.vn campaign or safe external URL with zero path PII).
+ */
+export function hasShareableCheckerTarget(rawInput: string): boolean {
+  return buildCheckerShareLink(rawInput).includes("?url=")
+}
+
+/* -------------------------------------------------------------------------- */
 /* Accessible Traffic-Light Verdict Classifier (DOS/Give#1034 — UX Wave 2C)   */
 /* -------------------------------------------------------------------------- */
 

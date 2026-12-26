@@ -1897,4 +1897,262 @@ describe("ai-screening/report-breakdown", () => {
     expect(greenBankRow?.riskLevel).toBe("low")
     expect(greenBankRow?.reasonVi).toBe("Tài khoản chuyên biệt đã xác minh trên Give")
   })
+
+  it("classifies DB-verified Give.vn campaigns accurately in Block 3 Link / Nền tảng without external linkInspection and never false-greens unverified, degraded, or flagged campaigns (Give v102A, DOS/Give#1382)", () => {
+    const makeGiveCampaignReport = (overrides?: Partial<BreakdownReportInput>): BreakdownReportInput =>
+      makeBaseReport({
+        overallScore: 0,
+        riskLevel: "low",
+        dosafe: { status: "ok", verdicts: [] },
+        pillars: {
+          phone: {
+            pillar: "phone",
+            labelVi: PILLAR_LABELS_VI.phone,
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+          bank_account: {
+            pillar: "bank_account",
+            labelVi: PILLAR_LABELS_VI.bank_account,
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+          organizer: {
+            pillar: "organizer",
+            labelVi: PILLAR_LABELS_VI.organizer,
+            score: 0,
+            level: "low",
+            checked: true,
+            signals: [
+              {
+                id: "organizer-verified",
+                pillar: "organizer",
+                severity: "pass",
+                titleVi: "Người tổ chức đã xác minh danh tính trên Give",
+                detailVi: "Đã xác minh pháp lý.",
+                source: "rules",
+              },
+            ],
+          },
+          campaign_content: {
+            pillar: "campaign_content",
+            labelVi: PILLAR_LABELS_VI.campaign_content,
+            score: 0,
+            level: "low",
+            checked: true,
+            signals: [
+              {
+                id: "content-decree93-cues-present",
+                pillar: "campaign_content",
+                severity: "pass",
+                titleVi: "Nội dung có đầy đủ thông tin công khai cốt lõi theo Nghị định 93",
+                detailVi: "Đầy đủ",
+                source: "rules",
+              },
+            ],
+          },
+        },
+        ...overrides,
+      })
+
+    // 1. Genuinely verified Give.vn campaign (dosafe ok OR skipped for verified individual) -> low + verified Give.vn badge
+    for (const dosafeStatus of ["ok", "skipped"] as const) {
+      const verified = buildDonorRiskBreakdown(
+        makeGiveCampaignReport({ dosafe: { status: dosafeStatus, verdicts: [] } }),
+        {
+          sourceUrl: "https://give.vn/chien-dich/hoc-bong-2026",
+          dbVerified: true,
+          organizerName: "Quỹ Học Bổng Vùng Cao",
+          hasContent: true,
+        }
+      )
+      const linkRow = verified.itemRisks.find((r) => r.key === "link")!
+      expect(linkRow.provided).toBe(true)
+      expect(linkRow.riskLevel).toBe("low")
+      expect(linkRow.badgeLabelVi).toBe("Đã xác minh trên Give.vn")
+      expect(linkRow.maskedValueVi).toContain("Give.vn · give.vn/chien-dich/")
+      expect(linkRow.reasonVi).toContain("Give.vn")
+      expect(verified.accuracyOverview.verifiedPointsVi).toContain(
+        "Đường dẫn chiến dịch đã được xác thực trực tiếp trên hệ thống Give.vn."
+      )
+    }
+
+    // 2. Unverified organizer on Give.vn (no organizer-verified pass) -> MUST stay unverified
+    const unverifiedGive = buildDonorRiskBreakdown(
+      makeBaseReport({
+        dosafe: { status: "ok", verdicts: [] },
+        pillars: {
+          ...makeBaseReport().pillars,
+          organizer: {
+            pillar: "organizer",
+            labelVi: PILLAR_LABELS_VI.organizer,
+            score: 28,
+            level: "medium",
+            checked: true,
+            signals: [
+              {
+                id: "organizer-unverified",
+                pillar: "organizer",
+                severity: "warn",
+                titleVi: "Người tổ chức chưa xác minh danh tính",
+                detailVi: "Chưa xác minh",
+                source: "rules",
+              },
+            ],
+          },
+        },
+      }),
+      {
+        sourceUrl: "https://give.vn/chien-dich/chua-xac-minh",
+        dbVerified: true,
+        hasContent: true,
+      }
+    )
+    const unverifiedLink = unverifiedGive.itemRisks.find((r) => r.key === "link")!
+    expect(unverifiedLink.riskLevel).toBe("unverified")
+    expect(unverifiedLink.badgeLabelVi).toBe("Chưa đủ dữ liệu")
+    expect(unverifiedLink.reasonVi).toContain("chưa hoàn tất xác minh")
+
+    // 3. Degraded DOSafe status (unavailable / rate_limited / partial) -> MUST stay unverified (never false green)
+    for (const status of ["unavailable", "rate_limited", "partial"] as const) {
+      const degraded = buildDonorRiskBreakdown(makeGiveCampaignReport({ dosafe: { status, verdicts: [] } }), {
+        sourceUrl: "https://give.vn/chien-dich/hoc-bong-2026",
+        dbVerified: true,
+        hasContent: true,
+      })
+      const linkRow = degraded.itemRisks.find((r) => r.key === "link")!
+      expect(linkRow.riskLevel).toBe("unverified")
+      expect(linkRow.reasonVi).toContain("tạm thời chưa phản hồi")
+    }
+
+    // 4. Flagged campaigns (halted campaign, impersonation flag, link flag, or elevated DOSafe verdict) -> NEVER low
+    const haltedCampaign = buildDonorRiskBreakdown(
+      makeGiveCampaignReport({
+        overallScore: 60,
+        riskLevel: "high",
+        signals: [
+          {
+            id: "organizer-db-halted-campaigns",
+            pillar: "organizer",
+            severity: "flag",
+            titleVi: "Có lịch sử chiến dịch bị tạm dừng",
+            detailVi: "Đã tạm dừng",
+            source: "give_db",
+          },
+        ],
+      }),
+      {
+        sourceUrl: "https://give.vn/chien-dich/hoc-bong-2026",
+        dbVerified: true,
+      }
+    )
+    expect(haltedCampaign.itemRisks.find((r) => r.key === "link")?.riskLevel).toBe("unverified")
+
+    const impersonatedGive = buildDonorRiskBreakdown(
+      makeGiveCampaignReport({
+        signals: [
+          {
+            id: "consistency-give-impersonation-claim",
+            pillar: "organizer",
+            severity: "flag",
+            titleVi: "Tự nhận chính thức trên Give.vn nhưng chưa có chiến dịch xác thực",
+            detailVi: "Mạo danh Give.vn",
+            source: "rules",
+          },
+        ],
+      }),
+      {
+        sourceUrl: "https://give.vn/chien-dich/hoc-bong-2026",
+        dbVerified: true,
+      }
+    )
+    expect(impersonatedGive.itemRisks.find((r) => r.key === "link")?.riskLevel).toBe("high")
+
+    const flaggedUrlOnGive = buildDonorRiskBreakdown(
+      makeGiveCampaignReport({
+        signals: [
+          {
+            id: "content-dosafe-url-flagged-1",
+            pillar: "campaign_content",
+            severity: "flag",
+            titleVi: "Liên kết ngoài trong chiến dịch bị DOSafe cảnh báo lừa đảo",
+            detailVi: "Phishing",
+            source: "dosafe",
+          },
+        ],
+      }),
+      {
+        sourceUrl: "https://give.vn/chien-dich/hoc-bong-2026",
+        dbVerified: true,
+      }
+    )
+    expect(flaggedUrlOnGive.itemRisks.find((r) => r.key === "link")?.riskLevel).toBe("high")
+
+    const elevatedDosafeOnGive = buildDonorRiskBreakdown(
+      makeGiveCampaignReport({
+        dosafe: {
+          status: "ok",
+          verdicts: [
+            {
+              entityType: "organization",
+              entityIdMasked: "Quỹ Minh Họa",
+              riskScore: 55,
+              riskLevel: "medium",
+              flagged: false,
+              categories: ["review"],
+              sources: ["dosafe"],
+              signals: [],
+              clusterLinked: false,
+            },
+          ],
+        },
+      }),
+      {
+        sourceUrl: "https://give.vn/chien-dich/hoc-bong-2026",
+        dbVerified: true,
+      }
+    )
+    expect(elevatedDosafeOnGive.itemRisks.find((r) => r.key === "link")?.riskLevel).toBe("unverified")
+
+    // 5. Without dbVerified=true, or non-HTTPS / spoofed host / malformed authority / non-campaign path / swap warns -> NEVER low
+    for (const badCase of [
+      { sourceUrl: "https://give.vn/chien-dich/hoc-bong-2026", dbVerified: false },
+      { sourceUrl: "https://give.vn/chien-dich/hoc-bong-2026", dbVerified: undefined },
+      { sourceUrl: "http://give.vn/chien-dich/hoc-bong-2026", dbVerified: true },
+      { sourceUrl: "https://give-vn.xyz/chien-dich/hoc-bong-2026", dbVerified: true },
+      { sourceUrl: "https://.give.vn/chien-dich/hoc-bong-2026", dbVerified: true },
+      { sourceUrl: "https://www..give.vn/chien-dich/hoc-bong-2026", dbVerified: true },
+      { sourceUrl: "https://@give.vn/chien-dich/hoc-bong-2026", dbVerified: true },
+      { sourceUrl: "https://give.vn/chien-dich/opengraph-image", dbVerified: true },
+      { sourceUrl: "https://give.vn/gioi-thieu", dbVerified: true },
+    ]) {
+      const res = buildDonorRiskBreakdown(makeGiveCampaignReport(), badCase)
+      expect(res.itemRisks.find((r) => r.key === "link")?.riskLevel, JSON.stringify(badCase)).toBe("unverified")
+    }
+
+    // Account swap warning on a Give campaign also prevents green verified badge
+    const swapWarnCampaign = buildDonorRiskBreakdown(
+      makeGiveCampaignReport({
+        signals: [
+          {
+            id: "organizer-db-frequent-swaps",
+            pillar: "organizer",
+            severity: "warn",
+            titleVi: "Lịch sử yêu cầu đổi tài khoản nhận tiền bất thường",
+            detailVi: "Đổi tài khoản nhiều lần.",
+            source: "give_db",
+          },
+        ],
+      }),
+      {
+        sourceUrl: "https://give.vn/chien-dich/hoc-bong-2026",
+        dbVerified: true,
+      }
+    )
+    expect(swapWarnCampaign.itemRisks.find((r) => r.key === "link")?.riskLevel).toBe("unverified")
+  })
 })
