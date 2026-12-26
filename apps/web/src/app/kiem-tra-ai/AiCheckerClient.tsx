@@ -1526,16 +1526,41 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
     }, 2500)
   }
 
+  const focusRafRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (focusRafRef.current !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(focusRafRef.current)
+      }
+    }
+  }, [])
+
+  function schedulePostCommitFocus(callback: () => void) {
+    if (focusRafRef.current !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(focusRafRef.current)
+      focusRafRef.current = null
+    }
+    if (typeof requestAnimationFrame === "function") {
+      focusRafRef.current = requestAnimationFrame(() => {
+        focusRafRef.current = null
+        callback()
+      })
+      return
+    }
+    queueMicrotask(callback)
+  }
+
   function handleOpenAdvancedFallback() {
     setAdvancedOpen(true)
-    queueMicrotask(() => {
+    schedulePostCommitFocus(() => {
       phoneInputRef.current?.focus()
     })
   }
 
   function handleFocusPasteContentFallback() {
     setAdvancedOpen(true)
-    queueMicrotask(() => {
+    schedulePostCommitFocus(() => {
       const target = campaignStoryRef.current
       if (!target) return
       if (typeof target.scrollIntoView === "function") {
@@ -1571,7 +1596,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
       campaignStory: extraction.storyExcerpt ?? "",
     })
     setAdvancedOpen(true)
-    queueMicrotask(() => {
+    schedulePostCommitFocus(() => {
       phoneInputRef.current?.focus()
     })
   }

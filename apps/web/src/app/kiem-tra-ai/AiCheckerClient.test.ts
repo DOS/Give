@@ -1670,12 +1670,14 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     expect(fallbackCard.textContent).toContain("Facebook")
     expect(fallbackCard.textContent).toContain("facebook.com")
 
-    // 1-tap "Dán nội dung bài đăng" expands advanced details and focuses campaignStory textarea
+    // 1-tap "Dán nội dung bài đăng" expands advanced details and focuses campaignStory textarea via requestAnimationFrame
     const pasteContentBtn = fallbackCard.querySelector<HTMLButtonElement>("[data-fallback-paste-content]")!
     expect(advDetails.open).toBe(false)
     await act(async () => {
       pasteContentBtn.click()
-      await Promise.resolve()
+      await new Promise<void>((resolveFrame) => {
+        requestAnimationFrame(() => resolveFrame())
+      })
     })
     expect(advDetails.open).toBe(true)
     const storyTextarea = container.querySelector<HTMLTextAreaElement>('textarea[name="campaignStory"]')!
@@ -1914,5 +1916,84 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     expect(blockedCard.textContent).toContain("địa chỉ đích không hợp lệ hoặc nội bộ")
     expect(blockedCard.textContent).toContain("không nên bấm mở liên kết này")
     expect(blockedCard.textContent).not.toContain("đã kiểm tra độ an toàn")
+  })
+
+  it("schedules focus & scroll via requestAnimationFrame after expanding advanced details (with queueMicrotask fallback when RAF is unavailable) (DOS/Give#1379)", async () => {
+    const loginWallReport = makeSampleReport({
+      linkInspection: {
+        urlMasked: "facebook.com/groups/tu-thien/posts/555",
+        platform: "facebook",
+        platformLabelVi: "Facebook",
+        domain: "facebook.com",
+        isHttps: true,
+        isShortener: false,
+        fetchStatus: "login_wall",
+        fetchNoteVi: "Facebook yêu cầu đăng nhập.",
+        extractedPhoneCount: 0,
+        extractedBankAccountCount: 0,
+      },
+    })
+    const actionMock = vi.fn<PublicAiCheckAction>(async () => ({
+      ok: true,
+      status: "completed",
+      report: loginWallReport,
+      submittedAt: 9201,
+    }))
+
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: actionMock }))
+    })
+
+    const smartTextarea = container.querySelector<HTMLTextAreaElement>("[data-smart-input]")!
+    setControlValue(smartTextarea, "https://facebook.com/groups/tu-thien/posts/555")
+    const submitBtn = container.querySelector<HTMLButtonElement>("[data-submit-check]")!
+    await act(async () => {
+      submitBtn.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
+      )
+    })
+
+    const scheduledFrames: FrameRequestCallback[] = []
+    const rafSpy = vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((cb) => {
+      scheduledFrames.push(cb)
+      return scheduledFrames.length
+    })
+    const storyTextarea = container.querySelector<HTMLTextAreaElement>('textarea[name="campaignStory"]')!
+    const scrollSpy = vi.fn()
+    storyTextarea.scrollIntoView = scrollSpy
+
+    const pasteContentBtn = container.querySelector<HTMLButtonElement>("[data-fallback-paste-content]")!
+    await act(async () => {
+      pasteContentBtn.click()
+      await Promise.resolve()
+    })
+
+    // Focus/scroll must NOT run prematurely in microtask before the RAF callback fires
+    expect(rafSpy).toHaveBeenCalledTimes(1)
+    expect(scrollSpy).not.toHaveBeenCalled()
+    expect(document.activeElement).not.toBe(storyTextarea)
+
+    act(() => {
+      scheduledFrames.shift()?.(16)
+    })
+    expect(scrollSpy).toHaveBeenCalledTimes(1)
+    expect(document.activeElement).toBe(storyTextarea)
+    rafSpy.mockRestore()
+
+    // Fallback path when requestAnimationFrame is unavailable (e.g. non-browser test harness)
+    const originalRaf = globalThis.requestAnimationFrame
+    try {
+      ;(globalThis as unknown as { requestAnimationFrame?: typeof requestAnimationFrame }).requestAnimationFrame =
+        undefined
+      smartTextarea.focus()
+      expect(document.activeElement).toBe(smartTextarea)
+      await act(async () => {
+        pasteContentBtn.click()
+        await Promise.resolve()
+      })
+      expect(document.activeElement).toBe(storyTextarea)
+    } finally {
+      globalThis.requestAnimationFrame = originalRaf
+    }
   })
 })

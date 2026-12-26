@@ -520,7 +520,52 @@ function buildSkippedLinkInspectionSummary(rawSocialUrl: string): ScreeningLinkI
   }
 }
 
-const ZALO_PHONE_PATH_RE = /^\/(?:(?:g|s)\/)?(?:\+?84|0)[35789]\d{8}(?:\/|$)/i
+const VN_PHONE_PATH_SEGMENT_RE = /^(?:\+?84|0)[35789]\d{8}$/
+const SOCIAL_PHONE_PATH_HOSTS = new Set([
+  "zalo.me",
+  "oa.zalo.me",
+  "chat.zalo.me",
+  "facebook.com",
+  "fb.com",
+  "fb.me",
+  "m.facebook.com",
+  "mbasic.facebook.com",
+  "mobile.facebook.com",
+  "touch.facebook.com",
+  "web.facebook.com",
+  "t.me",
+  "telegram.me",
+  "telegram.dog",
+  "threads.net",
+  "threads.com",
+  "m.threads.net",
+  "m.threads.com",
+  "x.com",
+  "twitter.com",
+  "m.x.com",
+  "mobile.x.com",
+  "mobile.twitter.com",
+  "m.twitter.com",
+  "tiktok.com",
+  "m.tiktok.com",
+  "instagram.com",
+  "m.instagram.com",
+])
+
+function decodeUrlSegmentSafely(raw: string): string {
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
+
+function isVnPhoneUrlSegment(rawSegment: string | undefined): boolean {
+  if (!rawSegment) return false
+  const decoded = decodeUrlSegmentSafely(rawSegment).trim()
+  const compact = decoded.replace(/^@+/, "").replace(/[\s._–—-]/g, "")
+  return VN_PHONE_PATH_SEGMENT_RE.test(compact)
+}
 
 function normalizeSocialUrlForInspection(raw: string | null | undefined): string {
   const trimmed = raw?.trim() ?? ""
@@ -534,8 +579,43 @@ function normalizeSocialUrlForInspection(raw: string | null | undefined): string
 function isZaloPhonePathUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl)
-    const host = parsed.hostname.toLowerCase().replace(/^www\./, "")
-    return (host === "zalo.me" || host === "oa.zalo.me") && ZALO_PHONE_PATH_RE.test(parsed.pathname)
+    const host = parsed.hostname
+      .toLowerCase()
+      .replace(/^www\./, "")
+      .replace(/\.$/, "")
+    const segments = parsed.pathname.split("/").filter(Boolean)
+    if (segments.length === 0) return false
+
+    if (host === "zalo.me" || host === "oa.zalo.me" || host === "chat.zalo.me") {
+      const firstLower = decodeUrlSegmentSafely(segments[0]!).trim().toLowerCase()
+      if ((firstLower === "g" || firstLower === "s") && segments.length >= 2) {
+        return isVnPhoneUrlSegment(segments[1])
+      }
+      return isVnPhoneUrlSegment(segments[0])
+    }
+
+    if (!SOCIAL_PHONE_PATH_HOSTS.has(host)) return false
+
+    const firstLower = decodeUrlSegmentSafely(segments[0]!).trim().toLowerCase()
+    if (segments.length === 1) {
+      if (
+        (host === "facebook.com" || host === "fb.com" || host.endsWith(".facebook.com")) &&
+        firstLower === "profile.php"
+      ) {
+        return isVnPhoneUrlSegment(parsed.searchParams.get("id") ?? undefined)
+      }
+      return isVnPhoneUrlSegment(segments[0])
+    }
+
+    if (
+      (host === "t.me" || host === "telegram.me" || host === "telegram.dog") &&
+      firstLower === "s" &&
+      segments.length === 2
+    ) {
+      return isVnPhoneUrlSegment(segments[1])
+    }
+
+    return false
   } catch {
     return false
   }
@@ -548,9 +628,11 @@ function sanitizeDosafeVerdictForReport(verdict: DosafeEntityVerdict): DosafeEnt
       ? maskUrlForDisplay(verdict.entityIdMasked)
       : scrubPiiForDisplay(verdict.entityIdMasked, 120)
   const safeSummary = verdict.summary ? scrubPiiForDisplay(verdict.summary, 400) || undefined : undefined
+  const safeSignals = verdict.signals.map((s) => scrubPiiForDisplay(s, 200))
   return {
     ...verdict,
     entityIdMasked: safeEntityId,
+    signals: safeSignals,
     ...(safeSummary !== undefined ? { summary: safeSummary } : { summary: undefined }),
   }
 }
