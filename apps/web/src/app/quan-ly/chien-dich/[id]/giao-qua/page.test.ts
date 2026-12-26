@@ -1056,6 +1056,71 @@ describe("FulfillmentForm bulk save reset (DOS/Give#241)", () => {
     expect(html).not.toMatch(RAW_PALETTE_CLASS)
     expect(state.serviceUsed).toBe(false)
   })
+
+  it("wraps next-step, survey state, active-filter, fulfillment status, and survey response badges inside min-w-0 containers (DOS/Give#1358)", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }
+      if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+      if (call.target === "campaign_surveys") {
+        return {
+          data: {
+            id: "survey-1",
+            campaign_id: CAMPAIGN,
+            title: "Khảo sát cỡ áo",
+            intro: null,
+            questions: [{ id: "q1", label: "Cỡ áo", type: "text", required: true }],
+            published_at: "2026-11-12T00:00:00Z",
+            closed_at: null,
+            updated_at: "2026-11-12T00:00:00Z",
+          },
+        }
+      }
+      if (call.target === "pledge_survey_responses") return { data: [], count: 0 }
+      if (call.target === "contributions") {
+        return {
+          count: 1,
+          data: [
+            makePledge({
+              id: PLEDGE_1,
+              reference_code: "GVFULWRAP",
+              reward_tier_id: TIER_EARLY,
+              fulfillment_status: "in_progress",
+            }),
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(
+      await FulfillmentPage({
+        params: Promise.resolve({ id: CAMPAIGN }),
+        searchParams: Promise.resolve({ status: "in_progress" }),
+      })
+    )
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    const assertWrapped = (el: Element | undefined | null) => {
+      expect(el).toBeDefined()
+      expect(el).not.toBeNull()
+      const classes = el!.className.split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+      expect(el!.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
+
+    assertWrapped(doc.querySelector("[data-fulfillment-next-step] span.rounded.font-semibold"))
+    for (const label of ["Đang mở khảo sát", "Đang lọc (1)", "Đang chuẩn bị", "Chưa trả lời khảo sát"]) {
+      const badge = Array.from(doc.querySelectorAll("span.rounded.font-semibold")).find(
+        (el) => el.textContent?.trim() === label
+      )
+      assertWrapped(badge)
+    }
+  })
 })
 
 describe("SelectAll (DOS/Give#217)", () => {

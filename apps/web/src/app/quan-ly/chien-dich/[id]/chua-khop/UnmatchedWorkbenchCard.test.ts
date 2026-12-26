@@ -760,4 +760,55 @@ describe("UnmatchedWorkbenchCard (DOS/Give#688)", () => {
 
     expect(card.querySelector('a[href*="nguoi-ung-ho"]')).toBeNull()
   })
+
+  it("wraps transaction status, confidence, and delta badges inside min-w-0 flex-wrap rows (DOS/Give#1358)", () => {
+    const suggestion = makeSuggestion()
+    act(() => {
+      root.render(
+        createElement(
+          "ul",
+          null,
+          createElement(UnmatchedWorkbenchCard, {
+            campaignId: CAMPAIGN_ID,
+            tx: makeTx({ after_close: true }),
+            candidates: [makeCandidate()],
+            smartItem: makeSmartItem({
+              batchEligible: true,
+              suggestions: [suggestion],
+              topSuggestion: suggestion,
+              topConfidence: "high",
+            }),
+            returnedExplanation: {
+              kind: "own_transfer",
+              reason: "Chuyển nhầm",
+              returned_at: "2026-12-20T09:00:00.000Z",
+            },
+            action: vi.fn(async () => null),
+          })
+        )
+      )
+    })
+
+    const card = container.querySelector<HTMLLIElement>(`li[data-unmatched-tx="${TX_ID}"]`)!
+    for (const label of [
+      "Độ tin cậy cao",
+      "Đủ điều kiện khớp nhanh",
+      "Sau khi đóng",
+      "Đưa về từ giải trình",
+      "Khớp chính xác (0 ₫)",
+    ]) {
+      const badge = Array.from(card.querySelectorAll("span.rounded.font-semibold")).find(
+        (el) => el.textContent?.replace(/\u00a0/g, " ").trim() === label
+      )
+      expect(badge).toBeDefined()
+      const classes = badge!.className.split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
+  })
 })

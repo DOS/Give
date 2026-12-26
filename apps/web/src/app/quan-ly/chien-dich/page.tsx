@@ -481,7 +481,7 @@ function CampaignsNextStepCard({
       data-campaigns-next-step={nextStep.state}
       className="min-w-0 space-y-4 card p-4 sm:p-6"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-start gap-3">
           <span
             aria-hidden
@@ -508,6 +508,7 @@ function CampaignsNextStepCard({
         </div>
         <Badge
           tone={nextStep.badgeTone}
+          wrap
           icon={
             nextStep.badgeTone === "brand" ? (
               <CheckIcon width={14} height={14} />

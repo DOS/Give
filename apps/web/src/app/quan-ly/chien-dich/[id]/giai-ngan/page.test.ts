@@ -1,3 +1,4 @@
+import { Window } from "happy-dom"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -1203,5 +1204,126 @@ describe("disbursements page: Give v94E route-scoped A4 @page print CSS & print:
     expect(extractPrintCss(emptyHtml)).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
     expect(emptyHtml).not.toMatch(RAW_PALETTE_CLASS)
     expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("wraps workflow, overdue, filter, option, refund, and milestone badges inside min-w-0 containers while preserving crisp numeric count pills (DOS/Give#1358)", async () => {
+    const PENDING_2 = "33333333-3333-4333-8333-333333333334"
+    const EXP_REFUND = "55555555-5555-4555-8555-555555555557"
+    const link = {
+      id: "99999999-9999-4999-8999-999999999901",
+      amount: 300_000,
+      booked_at: "2026-11-05T02:00:00Z",
+      booked_date_only: false,
+      return_bank_fee: null,
+    }
+    const base = handler({
+      unexplained: [
+        { ...tx(PENDING, 100_000, "2020-01-01T02:00:00Z"), disbursements: null, own_out: null, returned: null },
+        { ...tx(PENDING_2, 200_000, "2020-01-02T02:00:00Z"), disbursements: null, own_out: null, returned: null },
+        { ...tx(RETURNED, 300_000, "2026-11-02T02:00:00Z"), disbursements: null, own_out: null, returned: link },
+      ],
+      explained: [
+        {
+          ...tx(EXPLAINED, 500_000, "2026-11-03T02:00:00Z"),
+          disbursement: {
+            purpose: "Mua sách giáo khoa",
+            category: "goods",
+            recipient: "Trường A",
+            is_refund: false,
+            refund_contribution_id: null,
+            milestone_id: MILESTONE_1,
+            explained_at: "2026-11-04T02:00:00Z",
+            evidence: [],
+          },
+          returned: null,
+        },
+        {
+          ...tx(EXP_REFUND, 150_000, "2026-11-05T02:00:00Z"),
+          disbursement: {
+            purpose: "Hoàn tiền chuyển nhầm",
+            category: "refund",
+            recipient: null,
+            is_refund: true,
+            refund_contribution_id: "c-ref-wrap",
+            milestone_id: null,
+            explained_at: "2026-11-06T02:00:00Z",
+            evidence: [],
+          },
+          returned: null,
+        },
+      ],
+      milestones: [{ id: MILESTONE_1, title: "Đợt 1 xây điểm trường vùng cao", target_amount: 5_000_000 }],
+    })
+    state.handler = (call) => {
+      if (call.target === "contributions") {
+        return {
+          data: [
+            {
+              id: "c-ref-wrap",
+              kind: "donation",
+              reference_code: "GVREFWRAP",
+              status: "received",
+              intended_amount: 150_000,
+              received_amount: 150_000,
+              public_name: "Anh Nam",
+              is_anonymous: false,
+              created_at: "2026-11-01T00:00:00Z",
+              user_id: OTHER_USER,
+              email: null,
+            },
+          ],
+        }
+      }
+      return base(call)
+    }
+
+    const html = await render({ category: "goods" })
+    const doc = new Window().document
+    doc.body.innerHTML = html
+
+    for (const headingId of ["pending-heading", "returned-heading", "done-heading"]) {
+      const h2 = doc.querySelector(`#${headingId}`)
+      expect(h2?.className.split(/\s+/)).toEqual(expect.arrayContaining(["flex", "min-w-0", "flex-wrap"]))
+      const pill = h2?.querySelector("span.rounded.font-semibold")
+      expect(pill).not.toBeNull()
+      expect(pill!.className.split(/\s+/)).toContain("whitespace-nowrap")
+    }
+
+    const assertWrapped = (
+      el: { className: string; parentElement?: { className: string } | null } | undefined | null
+    ) => {
+      expect(el).toBeDefined()
+      expect(el).not.toBeNull()
+      const classes = el!.className.split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+    }
+
+    assertWrapped(doc.querySelector("[data-disbursement-next-step] span.rounded.font-semibold"))
+    for (const substr of [
+      "Ưu tiên · Quá hạn",
+      "Quá hạn >",
+      "Đang lọc (1)",
+      "1 mốc",
+      "1 lượt hoàn tiền",
+      "Mốc: Đợt 1 xây điểm trường vùng cao",
+    ]) {
+      const badge = Array.from(doc.querySelectorAll("span.rounded.font-semibold")).find((el) =>
+        el.textContent?.includes(substr)
+      )
+      assertWrapped(badge)
+      expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
+
+    const unfilteredDoc = new Window().document
+    unfilteredDoc.body.innerHTML = await render()
+    const refundBadge = Array.from(unfilteredDoc.querySelectorAll("span.rounded.font-semibold")).find(
+      (el) => el.textContent?.trim() === "Hoàn tiền"
+    )
+    assertWrapped(refundBadge)
   })
 })

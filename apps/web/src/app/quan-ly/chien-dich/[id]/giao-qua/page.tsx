@@ -343,16 +343,28 @@ export default async function FulfillmentPage({
             <section
               aria-labelledby="fulfillment-survey-bar-heading"
               data-fulfillment-survey-bar=""
-              className="flex flex-wrap items-center justify-between gap-4 card p-4 sm:p-6"
+              className="flex min-w-0 flex-wrap items-center justify-between gap-4 card p-4 sm:p-6"
             >
               <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <h2 id="fulfillment-survey-bar-heading" className="text-h3 text-fg">
                     Khảo sát người ủng hộ &amp; xuất dữ liệu
                   </h2>
-                  {currentSurveyState === "draft" && <Badge tone="warning">Bản nháp</Badge>}
-                  {currentSurveyState === "open" && <Badge tone="brand">Đang mở khảo sát</Badge>}
-                  {currentSurveyState === "closed" && <Badge tone="neutral">Đã đóng khảo sát</Badge>}
+                  {currentSurveyState === "draft" && (
+                    <Badge tone="warning" wrap>
+                      Bản nháp
+                    </Badge>
+                  )}
+                  {currentSurveyState === "open" && (
+                    <Badge tone="brand" wrap>
+                      Đang mở khảo sát
+                    </Badge>
+                  )}
+                  {currentSurveyState === "closed" && (
+                    <Badge tone="neutral" wrap>
+                      Đã đóng khảo sát
+                    </Badge>
+                  )}
                 </div>
                 <p className="text-sm text-muted">
                   {surveyPublished && survey ? (
@@ -396,11 +408,13 @@ export default async function FulfillmentPage({
               data-fulfillment-filters-disclosure="true"
               className="group/fulfillment-filters min-w-0 card p-4 sm:p-6 print:hidden"
             >
-              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+              <summary className="flex min-h-11 min-w-0 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
                 <span className="flex min-w-0 flex-wrap items-center gap-2">
                   <span>Tìm kiếm &amp; lọc chi tiết</span>
                   {activeFilterCount > 0 ? (
-                    <Badge tone="brand">Đang lọc ({COUNT.format(activeFilterCount)})</Badge>
+                    <Badge tone="brand" wrap>
+                      Đang lọc ({COUNT.format(activeFilterCount)})
+                    </Badge>
                   ) : (
                     <span className="hidden font-normal text-muted sm:inline">
                       Mã cam kết, tên, phần thưởng, tình trạng giao quà{surveyPublished ? ", khảo sát" : ""}
@@ -855,7 +869,7 @@ function FulfillmentNextStepCard({ nextStep }: { nextStep: FulfillmentNextStep }
       data-fulfillment-next-step={nextStep.kind}
       className="min-w-0 space-y-4 card p-4 sm:p-6"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-start gap-3">
           <span
             aria-hidden
@@ -877,6 +891,7 @@ function FulfillmentNextStepCard({ nextStep }: { nextStep: FulfillmentNextStep }
         </div>
         <Badge
           tone={nextStep.tone}
+          wrap
           icon={
             nextStep.tone === "brand" ? (
               <CheckIcon width={14} height={14} />
@@ -1177,14 +1192,16 @@ function FulfillmentForm({
                   />
                 </label>
                 <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <span className="min-w-0 font-semibold break-words text-fg">
                       {pledge.public_name ?? "Người ủng hộ"}
                     </span>
                     {pledge.is_anonymous && <span className="text-sm text-muted">(ẩn danh trên trang công khai)</span>}
-                    <Badge tone={status ? FULFILLMENT_TONES[status] : "warning"}>{fulfillmentLabel(status)}</Badge>
+                    <Badge tone={status ? FULFILLMENT_TONES[status] : "warning"} wrap>
+                      {fulfillmentLabel(status)}
+                    </Badge>
                     {survey && (
-                      <Badge tone={surveyResponse ? "info" : "neutral"}>
+                      <Badge tone={surveyResponse ? "info" : "neutral"} wrap>
                         {surveyResponse ? "Đã trả lời khảo sát" : "Chưa trả lời khảo sát"}
                       </Badge>
                     )}

@@ -509,4 +509,81 @@ describe("CampaignReadinessCard 4-stage stepper & checklist (DOS/Give#732)", () 
       container.remove()
     }
   })
+
+  it("wraps readiness status badges inside a min-w-0 flex-wrap header row (DOS/Give#1358)", () => {
+    const assertWrapped = (
+      el: { className: string; parentElement?: { className: string } | null } | undefined | null
+    ) => {
+      expect(el).toBeDefined()
+      expect(el).not.toBeNull()
+      const classes = el!.className.split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+      expect(el!.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
+
+    const incompleteReadiness = evaluateCampaignReadiness({
+      campaign: {
+        type: "give",
+        title: "Xây thư viện vùng cao",
+        category_id: null,
+        summary: "Trang bị tủ sách cho học sinh.",
+        story: "A".repeat(MIN_STORY_LENGTH),
+        beneficiary_name: "Điểm trường Bản Lác",
+        goal_amount: 50_000_000,
+        min_contribution: 20_000,
+        stretch_goal_amount: null,
+        starts_at: null,
+        ends_at: "2026-12-30T00:00:00.000Z",
+        cover_media_id: null,
+        cover: null,
+      },
+      isOwner: true,
+      accounts: { bound: null, boundUnusable: null, submitBlocked: "Chưa gắn tài khoản." },
+      now: NOW,
+    })
+
+    const doc1 = new Window().document
+    doc1.body.innerHTML = renderToStaticMarkup(
+      createElement(CampaignReadinessCard, { readiness: incompleteReadiness, isOwner: true })
+    )
+    const missingBadge = Array.from(doc1.querySelectorAll("#readiness span.rounded.font-semibold")).find((el) =>
+      el.textContent?.includes("mục bắt buộc")
+    )
+    assertWrapped(missingBadge)
+
+    const readyReadiness = evaluateCampaignReadiness({
+      campaign: {
+        type: "give",
+        title: "Xây thư viện vùng cao",
+        category_id: "cat-1",
+        summary: "Trang bị tủ sách cho học sinh.",
+        story: "A".repeat(MIN_STORY_LENGTH),
+        beneficiary_name: "Điểm trường Bản Lác",
+        goal_amount: 50_000_000,
+        min_contribution: 20_000,
+        stretch_goal_amount: null,
+        starts_at: null,
+        ends_at: "2026-12-30T00:00:00.000Z",
+        cover_media_id: "media-1",
+        cover: { storage_path: "campaigns/c1/cover.webp" },
+      },
+      isOwner: false,
+      accounts: null,
+      now: NOW,
+    })
+
+    const doc2 = new Window().document
+    doc2.body.innerHTML = renderToStaticMarkup(
+      createElement(CampaignReadinessCard, { readiness: readyReadiness, isOwner: false })
+    )
+    const readyBadge = Array.from(doc2.querySelectorAll("#readiness span.rounded.font-semibold")).find(
+      (el) => el.textContent?.trim() === "Nội dung đã đầy đủ"
+    )
+    assertWrapped(readyBadge)
+  })
 })

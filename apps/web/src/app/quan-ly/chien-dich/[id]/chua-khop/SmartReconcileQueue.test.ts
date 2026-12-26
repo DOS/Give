@@ -507,4 +507,34 @@ describe("SmartReconcileQueue (DOS/Give#688)", () => {
       }
     }
   })
+
+  it("wraps queue count and confidence badges inside min-w-0 flex-wrap rows (DOS/Give#1358)", () => {
+    act(() => {
+      root.render(
+        createElement(SmartReconcileQueue, {
+          campaignId: CAMPAIGN_ID,
+          items: [makeItem(1)],
+          action: vi.fn(async () => null),
+        })
+      )
+    })
+
+    const countBadge = Array.from(container.querySelectorAll("span.rounded.font-semibold")).find((el) =>
+      el.textContent?.includes("gợi ý rõ ràng")
+    )
+    const confidenceBadge = Array.from(container.querySelectorAll("span.rounded.font-semibold")).find(
+      (el) => el.textContent?.trim() === "Độ tin cậy cao"
+    )
+    for (const badge of [countBadge, confidenceBadge]) {
+      expect(badge).toBeDefined()
+      const classes = badge!.className.split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
+  })
 })

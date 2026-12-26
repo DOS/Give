@@ -165,12 +165,20 @@ function TierSummary({ tier }: { tier: RewardTier }) {
   const delivery = deliveryMonth(tier.estimated_delivery)
   const expired = isTierExpired(tier)
   return (
-    <div className="space-y-1">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+    <div className="min-w-0 space-y-1">
+      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h3 className="min-w-0 text-h3 break-words text-fg">{tier.title}</h3>
-          {tier.is_early_bird && <Badge tone="warning">Ưu đãi Early Bird</Badge>}
-          {expired && <Badge tone="danger">Đã hết hạn ưu đãi</Badge>}
+          {tier.is_early_bird && (
+            <Badge tone="warning" wrap>
+              Ưu đãi Early Bird
+            </Badge>
+          )}
+          {expired && (
+            <Badge tone="danger" wrap>
+              Đã hết hạn ưu đãi
+            </Badge>
+          )}
         </div>
         <span className="font-semibold text-fg tabular-nums">{minAmountLabel(tier.min_amount)}</span>
       </div>

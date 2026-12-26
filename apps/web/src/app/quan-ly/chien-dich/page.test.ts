@@ -1,3 +1,4 @@
+import { Window } from "happy-dom"
 import { Writable } from "node:stream"
 import { createElement, type ReactNode } from "react"
 import { renderToPipeableStream } from "react-dom/server"
@@ -1224,5 +1225,79 @@ describe("MyCampaignsPage (DOS/Give#217, DOS/Give#260, DOS/Give#253)", () => {
       expect(rendered).not.toMatch(RAW_PALETTE_CLASS)
     }
     expect(state.serviceUsed).toBe(false)
+  })
+
+  it("wraps next-step, co-organizer, and KPI priority badges inside min-w-0 flex-wrap containers (DOS/Give#1358)", async () => {
+    const assertWrapped = (
+      el: { className: string; parentElement?: { className: string } | null } | undefined | null
+    ) => {
+      expect(el).toBeDefined()
+      expect(el).not.toBeNull()
+      const classes = el!.className.split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+    }
+
+    // 1. Simple workbench (2 campaigns: 1 live owner with unexplained disbursement + 1 editor)
+    state.handler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") {
+        return {
+          data: [
+            { campaign_id: CAMPAIGN_A, role: "owner" },
+            { campaign_id: CAMPAIGN_B, role: "editor" },
+          ],
+        }
+      }
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: [
+            makeCampaign({ id: CAMPAIGN_A, slug: "bep-am", title: "Bếp ấm", type: "give", status: "live" }),
+            makeCampaign({
+              id: CAMPAIGN_B,
+              slug: "thu-vien",
+              title: "Thư viện",
+              type: "give",
+              status: "live",
+              organizer_id: "99999999-9999-4999-8999-999999999999",
+            }),
+          ],
+        }
+      }
+      if (call.target === "public_campaigns") {
+        return {
+          data: [
+            {
+              id: CAMPAIGN_A,
+              type: "give",
+              asset: "VND",
+              goal_amount: 20_000_000,
+              pledged_amount: 0,
+              paid_amount: 10_000_000,
+              other_in_amount: 0,
+              unexplained_out_count: 2,
+              refund_owed_amount: 0,
+            },
+          ],
+        }
+      }
+      if (call.target === "bank_transactions") return { data: [], count: 0 }
+      return undefined
+    }
+
+    const html = await renderAsync(await MyCampaignsPage())
+    const doc = new Window().document
+    doc.body.innerHTML = html
+
+    for (const label of ["Cần giải trình", "Đồng tổ chức", "Ưu tiên"]) {
+      const badge = Array.from(doc.querySelectorAll("span.rounded.font-semibold")).find(
+        (el) => el.textContent?.trim() === label
+      )
+      assertWrapped(badge)
+      expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
   })
 })

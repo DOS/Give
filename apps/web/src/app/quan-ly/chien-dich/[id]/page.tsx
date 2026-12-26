@@ -266,7 +266,11 @@ export default async function EditCampaignPage({
           <>
             <TypeBadge type={campaign.type} />
             <StatusBadge status={campaign.status} />
-            {isEditor && <Badge tone="info">Đồng tổ chức</Badge>}
+            {isEditor && (
+              <Badge tone="info" wrap>
+                Đồng tổ chức
+              </Badge>
+            )}
           </>
         }
         title={campaign.title}
@@ -1005,7 +1009,7 @@ export default async function EditCampaignPage({
                       open={hasCustomizedAdvancedSettings}
                       className="group/advanced border-t border-border pt-4"
                     >
-                      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded px-1 text-base font-semibold text-fg transition-colors duration-150 hover:bg-surface focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
+                      <summary className="flex min-h-11 min-w-0 cursor-pointer list-none flex-wrap items-center justify-between gap-3 rounded px-1 text-base font-semibold text-fg transition-colors duration-150 hover:bg-surface focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
                         <span className="flex min-w-0 items-center gap-2">
                           <ChevronDownIcon
                             width={20}
@@ -1014,7 +1018,7 @@ export default async function EditCampaignPage({
                           />
                           <span className="break-words">Cài đặt nâng cao (không bắt buộc)</span>
                         </span>
-                        <Badge tone={hasCustomizedAdvancedSettings ? "info" : "neutral"}>
+                        <Badge tone={hasCustomizedAdvancedSettings ? "info" : "neutral"} wrap>
                           {hasCustomizedAdvancedSettings ? "Đã tùy chỉnh" : "Mặc định"}
                         </Badge>
                       </summary>
@@ -1317,7 +1321,7 @@ export default async function EditCampaignPage({
             aria-labelledby="optional-enhancements-title"
             className="min-w-0 scroll-mt-24 border-t border-border pt-8"
           >
-            <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+            <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-6 gap-y-3">
               <div className="min-w-0 flex-1 basis-64">
                 <h2 id="optional-enhancements-title" className="text-h2 break-words">
                   Mở rộng thêm cho chiến dịch (không bắt buộc)
@@ -1326,7 +1330,7 @@ export default async function EditCampaignPage({
                   Video, ảnh phụ, mốc mục tiêu, câu hỏi thường gặp — mục nào đã có dữ liệu sẽ tự động mở.
                 </p>
               </div>
-              <Badge tone={populatedOptionalCount > 0 ? "brand" : "neutral"} data-optional-enhancements-count>
+              <Badge tone={populatedOptionalCount > 0 ? "brand" : "neutral"} wrap data-optional-enhancements-count>
                 <span className="tabular-nums">
                   {populatedOptionalCount}/{visibleOptionalCount} mục đã bật
                 </span>
@@ -1340,9 +1344,11 @@ export default async function EditCampaignPage({
                 open={openGallery}
                 summaryMeta={
                   galleryPhotos === null ? (
-                    <Badge tone="danger">Lỗi tải</Badge>
+                    <Badge tone="danger" wrap>
+                      Lỗi tải
+                    </Badge>
                   ) : galleryPhotos.length > 0 ? (
-                    <Badge tone="brand">
+                    <Badge tone="brand" wrap>
                       <span className="tabular-nums">{galleryPhotos.length} ảnh</span>
                     </Badge>
                   ) : (
@@ -1359,9 +1365,13 @@ export default async function EditCampaignPage({
                 open={openVideo}
                 summaryMeta={
                   youtubeState === null ? (
-                    <Badge tone="danger">Lỗi tải</Badge>
+                    <Badge tone="danger" wrap>
+                      Lỗi tải
+                    </Badge>
                   ) : youtubeVideo ? (
-                    <Badge tone="brand">Đã gắn video</Badge>
+                    <Badge tone="brand" wrap>
+                      Đã gắn video
+                    </Badge>
                   ) : (
                     <span className="text-sm font-normal text-muted">Chưa có</span>
                   )
@@ -1456,7 +1466,7 @@ export default async function EditCampaignPage({
                 open={hasMilestonesData}
                 summaryMeta={
                   milestones.length > 0 ? (
-                    <Badge tone="brand">
+                    <Badge tone="brand" wrap>
                       <span className="tabular-nums">{milestones.length} mốc</span>
                     </Badge>
                   ) : (
@@ -1545,9 +1555,11 @@ export default async function EditCampaignPage({
                 open={openFaqs}
                 summaryMeta={
                   faqs === null ? (
-                    <Badge tone="danger">Lỗi tải</Badge>
+                    <Badge tone="danger" wrap>
+                      Lỗi tải
+                    </Badge>
                   ) : faqs.length > 0 ? (
-                    <Badge tone="brand">
+                    <Badge tone="brand" wrap>
                       <span className="tabular-nums">{faqs.length} câu hỏi</span>
                     </Badge>
                   ) : (
@@ -1570,7 +1582,7 @@ export default async function EditCampaignPage({
                   open={prelaunchPublic}
                   summaryMeta={
                     prelaunchPublic ? (
-                      <Badge tone="info">
+                      <Badge tone="info" wrap>
                         {prelaunchFollowers > 0 ? (
                           <>
                             Đang bật · <span className="tabular-nums">{COUNT_FORMAT.format(prelaunchFollowers)}</span>{" "}
@@ -1604,14 +1616,18 @@ export default async function EditCampaignPage({
                   summaryMeta={
                     allowMonthly ? (
                       planSupporters === null ? (
-                        <Badge tone="danger">Đang bật · Lỗi tải</Badge>
+                        <Badge tone="danger" wrap>
+                          Đang bật · Lỗi tải
+                        </Badge>
                       ) : planSupporters.length > 0 ? (
-                        <Badge tone="brand">
+                        <Badge tone="brand" wrap>
                           Đang bật · <span className="tabular-nums">{COUNT_FORMAT.format(planSupporters.length)}</span>{" "}
                           người
                         </Badge>
                       ) : (
-                        <Badge tone="brand">Đang bật</Badge>
+                        <Badge tone="brand" wrap>
+                          Đang bật
+                        </Badge>
                       )
                     ) : (
                       <span className="text-sm font-normal text-muted">Đang tắt</span>
@@ -1695,7 +1711,7 @@ export default async function EditCampaignPage({
                             <div className="min-w-0 flex-1 basis-56">
                               <div className="flex min-w-0 flex-wrap items-center gap-2">
                                 {isDraft ? (
-                                  <Badge>Bản nháp</Badge>
+                                  <Badge wrap>Bản nháp</Badge>
                                 ) : (
                                   <span className="text-sm text-muted tabular-nums">
                                     Đã đăng {formatDate(update.published_at)}
@@ -1706,7 +1722,9 @@ export default async function EditCampaignPage({
                                     Chỉ dành cho người ủng hộ
                                   </Badge>
                                 ) : (
-                                  <Badge tone="neutral">Công khai</Badge>
+                                  <Badge tone="neutral" wrap>
+                                    Công khai
+                                  </Badge>
                                 )}
                                 {!isDraft && isPublicCampaignVisible(campaign) && (
                                   <Link
@@ -1838,7 +1856,7 @@ function OptionalSectionDisclosure({
 }) {
   return (
     <details data-optional-section={sectionKey} open={open} className="group/optional min-w-0">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded px-1 py-3 text-base font-semibold text-fg transition-colors duration-150 hover:bg-surface focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-11 min-w-0 cursor-pointer list-none flex-wrap items-center justify-between gap-3 rounded px-1 py-3 text-base font-semibold text-fg transition-colors duration-150 hover:bg-surface focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
         <span className="flex min-w-0 items-center gap-2">
           <ChevronDownIcon
             width={20}
@@ -1847,7 +1865,7 @@ function OptionalSectionDisclosure({
           />
           <span className="break-words">{label}</span>
         </span>
-        <span className="shrink-0">{summaryMeta}</span>
+        <span className="max-w-full min-w-0">{summaryMeta}</span>
       </summary>
       <div className="min-w-0 pt-2 pb-6 [&>section]:border-t-0 [&>section]:pt-0 [&>section>div:first-child_h2]:sr-only">
         {children}
@@ -1859,7 +1877,7 @@ function OptionalSectionDisclosure({
 /** One receiving account as a row: bank and number, holder name, and what sits on the right. */
 function AccountRow({ account, aside }: { account: ReceivingAccount; aside?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
       <div className="flex min-w-0 flex-1 gap-3">
         <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded bg-surface text-muted">
           <BankIcon />

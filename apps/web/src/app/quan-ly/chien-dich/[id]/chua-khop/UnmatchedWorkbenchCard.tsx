@@ -279,18 +279,40 @@ export function UnmatchedWorkbenchCard({
 
   return (
     <li data-unmatched-tx={tx.id} className="min-w-0 space-y-6 card p-4 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="text-h3 font-bold text-primary tabular-nums">+{formattedTxAmount}</span>
             {topConfidence !== null && (
-              <Badge tone={confidenceBadgeTone(topConfidence)}>{SMART_CONFIDENCE_LABELS[topConfidence]}</Badge>
+              <Badge tone={confidenceBadgeTone(topConfidence)} wrap>
+                {SMART_CONFIDENCE_LABELS[topConfidence]}
+              </Badge>
             )}
-            {!effectiveBlocked && batchEligible && <Badge tone="brand">Đủ điều kiện khớp nhanh</Badge>}
-            {!effectiveBlocked && candidateCollision && <Badge tone="warning">Xung đột gợi ý 1-1</Badge>}
-            {tx.after_close && <Badge tone="warning">Sau khi đóng</Badge>}
-            {returnedExplanation && <Badge tone="warning">Đưa về từ giải trình</Badge>}
-            {effectiveBlocked && <Badge tone="danger">Không thể khớp</Badge>}
+            {!effectiveBlocked && batchEligible && (
+              <Badge tone="brand" wrap>
+                Đủ điều kiện khớp nhanh
+              </Badge>
+            )}
+            {!effectiveBlocked && candidateCollision && (
+              <Badge tone="warning" wrap>
+                Xung đột gợi ý 1-1
+              </Badge>
+            )}
+            {tx.after_close && (
+              <Badge tone="warning" wrap>
+                Sau khi đóng
+              </Badge>
+            )}
+            {returnedExplanation && (
+              <Badge tone="warning" wrap>
+                Đưa về từ giải trình
+              </Badge>
+            )}
+            {effectiveBlocked && (
+              <Badge tone="danger" wrap>
+                Không thể khớp
+              </Badge>
+            )}
           </div>
           <p className="text-sm text-muted tabular-nums">
             {bookedLabel} · {transactionSourceLabel(tx.source)}
@@ -417,7 +439,7 @@ export function UnmatchedWorkbenchCard({
                     data-suggestion={suggestion.referenceCode}
                     className="min-w-0 space-y-3 py-4 first:pt-0 last:pb-0"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                       <div className="flex min-w-0 flex-wrap items-center gap-2">
                         <RefCode>{suggestion.referenceCode}</RefCode>
                         {trimmedRefCode.length > 0 && (
@@ -428,10 +450,10 @@ export function UnmatchedWorkbenchCard({
                             className="min-h-11 px-3 text-sm print:hidden"
                           />
                         )}
-                        <Badge tone={confidenceBadgeTone(suggestion.confidence)}>
+                        <Badge tone={confidenceBadgeTone(suggestion.confidence)} wrap>
                           {SMART_CONFIDENCE_LABELS[suggestion.confidence]}
                         </Badge>
-                        <Badge tone={deltaSpec.tone} className="tabular-nums" data-delta-badge="true">
+                        <Badge tone={deltaSpec.tone} wrap className="tabular-nums" data-delta-badge="true">
                           {deltaSpec.label}
                         </Badge>
                       </div>

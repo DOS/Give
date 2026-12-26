@@ -560,13 +560,15 @@ function SurveyBuilderFields({
             const helpWarningId = `q-help-pii-warning-${q.key}`
             const placeholderWarningId = `q-placeholder-pii-warning-${q.key}`
             return (
-              <li key={q.key} className="space-y-4 card p-4 sm:p-6">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
+              <li key={q.key} className="min-w-0 space-y-4 card p-4 sm:p-6">
+                <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <span className="font-semibold text-fg">Câu hỏi {index + 1}</span>
                     {isLocked && (
                       <>
-                        <Badge tone="info">Đã có người trả lời</Badge>
+                        <Badge tone="info" wrap>
+                          Đã có người trả lời
+                        </Badge>
                         <InfoTip variant="help" label={`Quy tắc khóa câu hỏi ${index + 1}`}>
                           Câu hỏi này đã có phản hồi nên không thể xóa hoặc đổi loại câu trả lời. Bạn vẫn có thể cập
                           nhật nhãn hiển thị hoặc thêm phương án mới.
@@ -669,7 +671,7 @@ function SurveyBuilderFields({
                         {q.options.map((opt, optIdx) => {
                           const hasOptionPii = flaggedOptionKeys?.has(opt.key) ?? false
                           return (
-                            <div key={opt.key} className="flex min-w-0 items-center gap-2">
+                            <div key={opt.key} className="flex min-w-0 flex-wrap items-center gap-2">
                               <input
                                 type="text"
                                 required
@@ -683,7 +685,9 @@ function SurveyBuilderFields({
                                 className="field min-w-0 flex-1"
                               />
                               {opt.locked ? (
-                                <Badge tone="info">Đã có người chọn</Badge>
+                                <Badge tone="info" wrap>
+                                  Đã có người chọn
+                                </Badge>
                               ) : (
                                 <button
                                   type="button"

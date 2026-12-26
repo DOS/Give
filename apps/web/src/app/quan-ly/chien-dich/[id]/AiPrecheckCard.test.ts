@@ -292,4 +292,42 @@ describe("AiPrecheckCard (DOS/Give#557)", () => {
     })
     container.remove()
   })
+
+  it("wraps the risk level badge inside a min-w-0 flex-wrap header row (DOS/Give#1358)", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const action = vi.fn<() => Promise<OrganizerAiPrecheckResult>>(async () => ({
+      ok: true,
+      report: makeReport({ riskLevel: "medium" }),
+      scope: "full_owner",
+    }))
+
+    const container = document.createElement("div")
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    await act(async () => {
+      root.render(createElement(AiPrecheckCard, { isOwner: true, action }))
+    })
+    await act(async () => {
+      container.querySelector("button")!.click()
+    })
+
+    const badge = Array.from(container.querySelectorAll("span.rounded.font-semibold")).find(
+      (el) => el.textContent?.trim() === "Cần xem thêm"
+    )
+    expect(badge).toBeDefined()
+    const classes = badge!.className.split(/\s+/)
+    expect(classes).toEqual(
+      expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+    )
+    expect(classes).not.toContain("whitespace-nowrap")
+    expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+    )
+
+    await act(async () => {
+      root.unmount()
+    })
+    container.remove()
+  })
 })
