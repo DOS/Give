@@ -14,6 +14,8 @@ import {
   LINK_INSPECTOR_MAX_BYTES,
   LINK_INSPECTOR_MAX_EXTRACTED_CHARS,
   pinnedNodeFetch,
+  sanitizeTruncatedBoundary,
+  trimIncompleteTrailingUtf8,
   validateUrlSyntaxForSsrf,
   type DnsLookupFn,
 } from "./link-inspector"
@@ -279,10 +281,16 @@ describe("inspectCampaignLink — SSRF protection during DNS & redirects", () =>
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it("cancels the body reader immediately when streaming response exceeds 256 KB", async () => {
-    const chunk = new Uint8Array(64 * 1024).fill(65) // 64 KB
+  it("cancels the body reader immediately at 256 KB on oversized HTML and parses the bounded prefix with truncated=true", async () => {
+    const headerHtml =
+      "<!doctype html><html><head><title>Quỹ Cứu Trợ Miền Trung</title></head><body><p>Kêu gọi ủng hộ bà con. Liên hệ 0903814275, STK Vietcombank 0123456789012.</p><p>"
+    const encoder = new TextEncoder()
+    const firstChunk = new Uint8Array(64 * 1024).fill(65) // 64 KB 'A'
+    const headerBytes = encoder.encode(headerHtml)
+    firstChunk.set(headerBytes, 0)
+    const padChunk = new Uint8Array(64 * 1024).fill(65) // 64 KB
     const stream = createStreamResponse(
-      [chunk, chunk, chunk, chunk, chunk, chunk], // 384 KB total
+      [firstChunk, padChunk, padChunk, padChunk, padChunk, padChunk], // 384 KB total, chunked (no Content-Length)
       { "content-type": "text/html; charset=utf-8" }
     )
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(stream.response)
@@ -292,27 +300,139 @@ describe("inspectCampaignLink — SSRF protection during DNS & redirects", () =>
       fetchImpl: fetchMock,
     })
 
-    expect(result.fetchStatus).toBe("body_too_large")
+    expect(result.fetchStatus).toBe("ok")
+    expect(result.truncated).toBe(true)
+    expect(result.fetchNoteVi).toContain("mới đọc phần đầu trang")
+    expect(result.title).toBe("Quỹ Cứu Trợ Miền Trung")
+    expect(result.extractedText).toContain("Kêu gọi ủng hộ bà con")
+    expect(result.entities.phones.map((p) => p.local)).toEqual(["0903814275"])
+    expect(result.entities.bankAccounts).toEqual([
+      expect.objectContaining({
+        accountNumber: "0123456789012",
+        bankBin: "970436",
+        bankCode: "VCB",
+      }),
+    ])
     expect(stream.wasCancelled()).toBe(true)
     // Stopped at chunk 5 (exceeding 256 KB) instead of draining chunk 6.
     expect(stream.chunksRead()).toBeLessThanOrEqual(5)
     expect(LINK_INSPECTOR_MAX_BYTES).toBe(256 * 1024)
   })
 
-  it("rejects oversized Content-Length before reading and rejects disallowed Content-Type", async () => {
-    const oversizedStream = createStreamResponse([new Uint8Array(10)], {
-      "content-type": "text/html",
-      "content-length": String(LINK_INSPECTOR_MAX_BYTES + 1),
+  it("parses the bounded prefix of HTML & text/plain pages even when Content-Length exceeds maxBytes, while keeping strict body_too_large for JSON and oEmbed", async () => {
+    const encoder = new TextEncoder()
+    const htmlHead =
+      "<html><head><title>Trang gây quỹ lớn</title></head><body><p>Ủng hộ trường vùng cao. Hotline 0912 345 678, STK Techcombank 19031234567890.</p><p>"
+    const htmlBody = `${htmlHead}${"Nội dung cập nhật minh bạch. ".repeat(12_000)}</p></body></html>`
+    const htmlBytes = encoder.encode(htmlBody)
+    expect(htmlBytes.byteLength).toBeGreaterThan(LINK_INSPECTOR_MAX_BYTES)
+
+    // Split into 64 KB chunks WITH declared Content-Length > maxBytes
+    const htmlChunks: Uint8Array[] = []
+    for (let offset = 0; offset < htmlBytes.byteLength; offset += 64 * 1024) {
+      htmlChunks.push(htmlBytes.subarray(offset, Math.min(offset + 64 * 1024, htmlBytes.byteLength)))
+    }
+    const oversizedHtmlStream = createStreamResponse(htmlChunks, {
+      "content-type": "text/html; charset=utf-8",
+      "content-length": String(htmlBytes.byteLength),
     })
-    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(oversizedStream.response)
-    const tooLarge = await inspectCampaignLink("https://example.com/large", {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(oversizedHtmlStream.response)
+
+    const htmlResult = await inspectCampaignLink("https://example.com/large-with-cl", {
       dnsLookup: PUBLIC_DNS,
       fetchImpl: fetchMock,
     })
-    expect(tooLarge.fetchStatus).toBe("body_too_large")
-    expect(oversizedStream.wasCancelled()).toBe(true)
-    expect(oversizedStream.chunksRead()).toBe(0)
+    expect(htmlResult.fetchStatus).toBe("ok")
+    expect(htmlResult.truncated).toBe(true)
+    expect(htmlResult.fetchNoteVi).toContain("mới đọc phần đầu trang")
+    expect(htmlResult.title).toBe("Trang gây quỹ lớn")
+    expect(htmlResult.entities.phones.map((p) => p.local)).toEqual(["0912345678"])
+    expect(htmlResult.entities.bankAccounts).toEqual([
+      expect.objectContaining({
+        accountNumber: "19031234567890",
+        bankBin: "970407",
+        bankCode: "TCB",
+      }),
+    ])
+    expect(oversizedHtmlStream.wasCancelled()).toBe(true)
+    // Stopped immediately at 256 KB (4 x 64 KB chunks) instead of draining all chunks.
+    expect(oversizedHtmlStream.chunksRead()).toBeLessThanOrEqual(4)
 
+    // text/plain > maxBytes (with Content-Length) also parses bounded prefix cleanly
+    const plainBytes = encoder.encode(
+      `Thông báo công khai: SĐT 0987654321, STK BIDV 21510001234567.\n${"Dòng sao kê minh bạch.\n".repeat(15_000)}`
+    )
+    expect(plainBytes.byteLength).toBeGreaterThan(LINK_INSPECTOR_MAX_BYTES)
+    const plainChunks: Uint8Array[] = []
+    for (let offset = 0; offset < plainBytes.byteLength; offset += 64 * 1024) {
+      plainChunks.push(plainBytes.subarray(offset, Math.min(offset + 64 * 1024, plainBytes.byteLength)))
+    }
+    const oversizedPlainStream = createStreamResponse(plainChunks, {
+      "content-type": "text/plain; charset=utf-8",
+      "content-length": String(plainBytes.byteLength),
+    })
+    fetchMock.mockResolvedValueOnce(oversizedPlainStream.response)
+    const plainResult = await inspectCampaignLink("https://example.com/large.txt", {
+      dnsLookup: PUBLIC_DNS,
+      fetchImpl: fetchMock,
+    })
+    expect(plainResult.fetchStatus).toBe("ok")
+    expect(plainResult.truncated).toBe(true)
+    expect(plainResult.entities.phones.map((p) => p.local)).toEqual(["0987654321"])
+    expect(plainResult.entities.bankAccounts).toEqual([
+      expect.objectContaining({
+        accountNumber: "21510001234567",
+        bankBin: "970418",
+        bankCode: "BIDV",
+      }),
+    ])
+    expect(oversizedPlainStream.wasCancelled()).toBe(true)
+
+    // JSON > maxBytes (declared Content-Length) MUST still reject early as body_too_large
+    const oversizedJsonClStream = createStreamResponse([new Uint8Array(10)], {
+      "content-type": "application/json",
+      "content-length": String(LINK_INSPECTOR_MAX_BYTES + 1),
+    })
+    fetchMock.mockResolvedValueOnce(oversizedJsonClStream.response)
+    const jsonClTooLarge = await inspectCampaignLink("https://example.com/large.json", {
+      dnsLookup: PUBLIC_DNS,
+      fetchImpl: fetchMock,
+    })
+    expect(jsonClTooLarge.fetchStatus).toBe("body_too_large")
+    expect(jsonClTooLarge.truncated).toBe(false)
+    expect(oversizedJsonClStream.wasCancelled()).toBe(true)
+    expect(oversizedJsonClStream.chunksRead()).toBe(0)
+
+    // JSON > maxBytes (chunked streaming overflow without Content-Length) MUST still reject as body_too_large
+    const jsonChunk = new Uint8Array(64 * 1024).fill(32)
+    const oversizedJsonStream = createStreamResponse([jsonChunk, jsonChunk, jsonChunk, jsonChunk, jsonChunk], {
+      "content-type": "application/json",
+    })
+    fetchMock.mockResolvedValueOnce(oversizedJsonStream.response)
+    const jsonStreamTooLarge = await inspectCampaignLink("https://example.com/stream.json", {
+      dnsLookup: PUBLIC_DNS,
+      fetchImpl: fetchMock,
+    })
+    expect(jsonStreamTooLarge.fetchStatus).toBe("body_too_large")
+    expect(jsonStreamTooLarge.truncated).toBe(false)
+    expect(oversizedJsonStream.wasCancelled()).toBe(true)
+
+    // oEmbed JSON > maxBytes MUST NOT partial-parse JSON (falls back cleanly instead of returning corrupted oEmbed)
+    const oversizedOembedStream = createStreamResponse([new Uint8Array(10)], {
+      "content-type": "application/json",
+      "content-length": String(LINK_INSPECTOR_MAX_BYTES + 1),
+    })
+    fetchMock
+      .mockResolvedValueOnce(oversizedOembedStream.response)
+      .mockResolvedValueOnce(new Response("Forbidden", { status: 403, headers: { "content-type": "text/html" } }))
+    const oembedOversized = await inspectCampaignLink("https://x.com/demo/status/1234567890", {
+      dnsLookup: PUBLIC_DNS,
+      fetchImpl: fetchMock,
+    })
+    expect(oversizedOembedStream.wasCancelled()).toBe(true)
+    expect(oembedOversized.extractionMethod).not.toBe("oembed")
+
+    // Disallowed Content-Type is still rejected
     const pdfStream = createStreamResponse([new Uint8Array(10)], {
       "content-type": "application/pdf",
     })
@@ -323,6 +443,133 @@ describe("inspectCampaignLink — SSRF protection during DNS & redirects", () =>
     })
     expect(unsupported.fetchStatus).toBe("unsupported_content_type")
     expect(pdfStream.wasCancelled()).toBe(true)
+  })
+
+  it("handles UTF-8 multi-byte Vietnamese chars, incomplete HTML tags, and digit runs split right across maxBytes without U+FFFD or fabricated phones/accounts", async () => {
+    // 1. Direct unit checks on UTF-8 byte boundary trimming (`đ` = 2 bytes, `ệ`/`ủ` = 3 bytes, `🙏` = 4 bytes)
+    for (const ch of ["đ", "ệ", "ủ", "🙏"]) {
+      const full = Buffer.from(`Hỗ trợ ${ch}`, "utf8")
+      const charBytes = Buffer.from(ch, "utf8")
+      for (let cut = 1; cut < charBytes.length; cut += 1) {
+        const sliced = full.subarray(0, full.length - charBytes.length + cut)
+        const decoded = trimIncompleteTrailingUtf8(sliced).toString("utf8")
+        expect(decoded, `${ch} cut=${cut}`).not.toContain("\uFFFD")
+        expect(decoded, `${ch} cut=${cut}`).toBe("Hỗ trợ ")
+      }
+      // Complete sequence stays intact
+      expect(trimIncompleteTrailingUtf8(full).toString("utf8")).toBe(`Hỗ trợ ${ch}`)
+    }
+
+    // 2. End-to-end bounded truncation with multi-byte Vietnamese char, HTML tag, and digit runs straddling exact maxBytes
+    const cap = 512
+    const prefix = "<html><head><title>Chiến dịch minh bạch</title></head><body><p>Hỗ trợ đồng bào vùng lũ.</p><p>"
+
+    // 2a. Multi-byte `ệ` (3 bytes: E1 BB 87) split after 2 bytes right at `cap`
+    const utf8PadLen = cap - Buffer.byteLength(prefix, "utf8") - 2
+    const utf8Html = `${prefix}${"a".repeat(utf8PadLen)}ện nguyện tiếp theo</p></body></html>`
+    const utf8Fetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(utf8Html, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } })
+      )
+    const utf8Res = await inspectCampaignLink("https://example.com/utf8-cut", {
+      dnsLookup: PUBLIC_DNS,
+      fetchImpl: utf8Fetch,
+      maxBytes: cap,
+    })
+    expect(utf8Res.fetchStatus).toBe("ok")
+    expect(utf8Res.truncated).toBe(true)
+    expect(utf8Res.title).toBe("Chiến dịch minh bạch")
+    expect(utf8Res.extractedText).not.toContain("\uFFFD")
+
+    // 2b. Incomplete HTML tag `<a href="https://scam.example/0912345678">` cut before closing `>`
+    const tagTail = '<a href="https://scam.example/0912345678">Xem thêm</a></p></body></html>'
+    const tagPadLen = cap - Buffer.byteLength(prefix, "utf8") - 25
+    const tagHtml = `${prefix}${"x".repeat(tagPadLen)} ${tagTail}`
+    const tagFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(tagHtml, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } })
+      )
+    const tagRes = await inspectCampaignLink("https://example.com/tag-cut", {
+      dnsLookup: PUBLIC_DNS,
+      fetchImpl: tagFetch,
+      maxBytes: cap,
+    })
+    expect(tagRes.fetchStatus).toBe("ok")
+    expect(tagRes.truncated).toBe(true)
+    expect(tagRes.extractedText).not.toContain("<a")
+    expect(tagRes.extractedText).not.toContain("scam.example")
+    expect(tagRes.entities.phones).toEqual([])
+
+    // 2c. 14-digit bank account (`19034567890123`) cut right after 10 digits (`1903456789`) -> MUST NOT fabricate 10-digit account
+    const acctIntro = "STK Techcombank "
+    const acctNumber = "19034567890123"
+    const acctPadLen = cap - Buffer.byteLength(prefix, "utf8") - Buffer.byteLength(acctIntro, "utf8") - 10
+    const acctHtml = `${prefix}${"b".repeat(acctPadLen - 1)} ${acctIntro}${acctNumber}</p></body></html>`
+    const acctFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(acctHtml, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } })
+      )
+    const acctRes = await inspectCampaignLink("https://example.com/acct-cut", {
+      dnsLookup: PUBLIC_DNS,
+      fetchImpl: acctFetch,
+      maxBytes: cap,
+    })
+    expect(acctRes.fetchStatus).toBe("ok")
+    expect(acctRes.truncated).toBe(true)
+    expect(acctRes.entities.bankAccounts).toEqual([])
+    expect(acctRes.entities.phones).toEqual([])
+
+    // 2d. 14-digit number starting with VN phone prefix (`09038142751234`) cut right after 10 digits -> MUST NOT fabricate phone `0903814275`
+    const phoneIntro = "Mã giao dịch "
+    const longDigitNum = "09038142751234"
+    const phonePadLen = cap - Buffer.byteLength(prefix, "utf8") - Buffer.byteLength(phoneIntro, "utf8") - 10
+    const phoneHtml = `${prefix}${"c".repeat(phonePadLen - 1)} ${phoneIntro}${longDigitNum}</p></body></html>`
+    const phoneFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(phoneHtml, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } })
+      )
+    const phoneRes = await inspectCampaignLink("https://example.com/phone-cut", {
+      dnsLookup: PUBLIC_DNS,
+      fetchImpl: phoneFetch,
+      maxBytes: cap,
+    })
+    expect(phoneRes.fetchStatus).toBe("ok")
+    expect(phoneRes.truncated).toBe(true)
+    expect(phoneRes.entities.phones).toEqual([])
+    expect(phoneRes.entities.bankAccounts).toEqual([])
+
+    // 2e. Space-grouped bank account (`1903 4567 8901 23`) and inline-tag split (`<span>1903456789</span><span>0123</span>`)
+    expect(sanitizeTruncatedBoundary("<p>STK Techcombank 1903 4567 8901 2", true)).toBe("<p>STK Techcombank ")
+    expect(sanitizeTruncatedBoundary("<p>STK Techcombank <span>1903456789</span><sp", true)).toBe(
+      "<p>STK Techcombank <span>"
+    )
+    // Complete closed paragraph BEFORE cut keeps its account intact
+    expect(sanitizeTruncatedBoundary("<p>STK Techcombank 19034567890123</p><p>Ủng h", true)).toBe(
+      "<p>STK Techcombank 19034567890123</p><p>Ủng "
+    )
+
+    // 2f. End-to-end inline-tag-split bank account cut after first span -> zero fabricated account
+    const inlineTail = "STK Techcombank <span>1903456789</span><span>0123</span></p></body></html>"
+    const inlinePrefixLen = Buffer.byteLength("STK Techcombank <span>1903456789</span><sp", "utf8")
+    const inlinePadLen = cap - Buffer.byteLength(prefix, "utf8") - inlinePrefixLen
+    const inlineHtml = `${prefix}${"d".repeat(inlinePadLen - 1)} ${inlineTail}`
+    const inlineFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(inlineHtml, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } })
+      )
+    const inlineRes = await inspectCampaignLink("https://example.com/inline-split-cut", {
+      dnsLookup: PUBLIC_DNS,
+      fetchImpl: inlineFetch,
+      maxBytes: cap,
+    })
+    expect(inlineRes.fetchStatus).toBe("ok")
+    expect(inlineRes.truncated).toBe(true)
+    expect(inlineRes.entities.bankAccounts).toEqual([])
   })
 
   it("enforces timeout cleanly and always passes redirect: 'manual' and credentials: 'omit'", async () => {

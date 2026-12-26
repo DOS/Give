@@ -41,6 +41,7 @@ export interface LinkInspectionSnapshot {
   isShortener?: boolean
   fetchStatus?: LinkFetchStatus
   fetchNoteVi?: string
+  truncated?: boolean
   pageTitle?: string
   extractedPhoneCount?: number
   extractedBankAccountCount?: number
@@ -1074,6 +1075,7 @@ function buildAccuracyOverview(
     linkInspection?.fetchStatus === "blocked" ||
     linkInspection?.fetchStatus === "timeout" ||
     linkInspection?.fetchStatus === "error"
+  const linkTruncated = linkInspection?.truncated === true
 
   let reliabilityTier: ReliabilityTier
   let reliabilityLabelVi: ReliabilityLabelVi
@@ -1085,6 +1087,7 @@ function buildAccuracyOverview(
     completenessScore >= 75 &&
     !dosafeDegraded &&
     !dosafeSkipped &&
+    !linkTruncated &&
     !(linkRestricted && !report.pillars.campaign_content.checked)
   ) {
     reliabilityTier = "sufficient"
@@ -1126,6 +1129,7 @@ function buildAccuracyOverview(
   if (
     linkInspection &&
     linkInspection.isHttps &&
+    !linkTruncated &&
     (linkInspection.fetchStatus === "fetched" || linkInspection.fetchStatus === "oembed")
   ) {
     const platformLabel = linkInspection.platformLabelVi || "Liên kết"
@@ -1159,8 +1163,8 @@ function buildAccuracyOverview(
     }
   }
 
-  // 2. Link fetch restriction / login wall notice
-  if (linkRestricted && linkInspection?.fetchNoteVi) {
+  // 2. Link fetch restriction, login wall, or bounded-prefix truncation notice
+  if ((linkRestricted || linkTruncated) && linkInspection?.fetchNoteVi) {
     pushMissing(linkInspection.fetchNoteVi)
   }
 
@@ -1595,8 +1599,10 @@ function buildLinkItemRow(
       report.dosafe.status === "ok" &&
       (Boolean(linkInspection?.dosafeVerifiedExact) ||
         urlVerdicts.some((v) => !v.flagged && v.riskScore < 40 && verdictMatchesInspectedLink(v, linkInspection)))
+    const isTruncatedLink = linkInspection?.truncated === true
     const isReadableHttps =
       Boolean(linkInspection?.isHttps) &&
+      !isTruncatedLink &&
       (linkInspection?.fetchStatus === "fetched" || linkInspection?.fetchStatus === "oembed")
 
     if (hasCriticalVerdict) {
@@ -1610,7 +1616,7 @@ function buildLinkItemRow(
       linkInspection?.isShortener === true
     ) {
       riskLevel = "medium"
-    } else if (isTrustedGiveLink && (isReadableHttps || !linkInspection?.fetchStatus)) {
+    } else if (isTrustedGiveLink && !isTruncatedLink && (isReadableHttps || !linkInspection?.fetchStatus)) {
       riskLevel = "low"
     } else if (isVerifiedGiveDbCampaign) {
       riskLevel = "low"
@@ -1618,8 +1624,8 @@ function buildLinkItemRow(
       riskLevel = "low"
     } else {
       // Honest neutral-grey rule: unchecked external links (DOSafe skipped/unavailable),
-      // login-walled links, unverified/degraded Give campaigns, or bare URLs never earn
-      // a false green "low" badge.
+      // truncated pages (only bounded prefix read), login-walled links, unverified/degraded
+      // Give campaigns, or bare URLs never earn a false green "low" badge.
       riskLevel = "unverified"
     }
   }
@@ -2024,6 +2030,10 @@ function buildSuggestions(
   ) {
     pushSuggestion(
       "Dán thêm nội dung bài đăng hoặc tải ảnh chụp màn hình để hệ thống phân tích trọn vẹn văn bản kêu gọi."
+    )
+  } else if (linkInspection?.truncated === true) {
+    pushSuggestion(
+      "Trang nguồn dài hơn giới hạn đọc nhanh — hãy kiểm tra trực tiếp phần thông tin tài khoản và sao kê nằm phía dưới trang hoặc dán thêm văn bản nếu cần."
     )
   }
 

@@ -128,6 +128,8 @@ export interface LinkInspectionResult {
   finalTarget: LinkTargetInfo | null
   fetchStatus: LinkFetchStatus
   fetchNoteVi: string
+  /** True when an HTML/plain-text response exceeded `maxBytes` and only the bounded prefix was parsed. */
+  truncated: boolean
   extractionMethod: LinkExtractionMethod
   httpStatus: number | null
   contentType: string | null
@@ -770,28 +772,145 @@ async function cancelResponseBodySafely(response: Response): Promise<void> {
   }
 }
 
+/**
+ * Trims any incomplete trailing multi-byte UTF-8 sequence from a byte buffer
+ * sliced at an arbitrary byte boundary so UTF-8 decoding never produces `\uFFFD`.
+ */
+export function trimIncompleteTrailingUtf8(buf: Buffer): Buffer {
+  const len = buf.length
+  if (len === 0) return buf
+
+  // Fast path: trailing ASCII byte (`0xxxxxxx`) is always a complete code point.
+  if ((buf[len - 1]! & 0x80) === 0) return buf
+
+  // Walk backward across at most 3 UTF-8 continuation bytes (`10xxxxxx`) to locate the lead byte.
+  let leadIdx = len - 1
+  const minIdx = Math.max(0, len - 4)
+  while (leadIdx > minIdx && (buf[leadIdx]! & 0xc0) === 0x80) {
+    leadIdx -= 1
+  }
+
+  const lead = buf[leadIdx]!
+  let expectedLen = 0
+  if ((lead & 0xe0) === 0xc0) expectedLen = 2
+  else if ((lead & 0xf0) === 0xe0) expectedLen = 3
+  else if ((lead & 0xf8) === 0xf0) expectedLen = 4
+
+  if (expectedLen > 0 && len - leadIdx < expectedLen) {
+    return buf.subarray(0, leadIdx)
+  }
+  return buf
+}
+
+function isHorizontalWhitespaceCode(code: number): boolean {
+  return code === 0x20 || code === 0x09 || code === 0x00a0 || code === 0x202f || code === 0x2007
+}
+
+function isDigitGroupSeparatorCode(code: number): boolean {
+  return code === 0x2e /* '.' */ || code === 0x2d /* '-' */ || code === 0x2013 /* '–' */ || code === 0x2014 /* '—' */
+}
+
+/**
+ * Cleans the cut boundary of a truncated HTML or plain-text prefix in linear O(n) time:
+ * 1. For HTML, strips any incomplete trailing tag/comment (`<...` without a closing `>`).
+ * 2. Trims any partial trailing token/word/entity back to the last whitespace (or `>` for HTML).
+ * 3. Strips any boundary-adjacent trailing digit run (including space/dot/dash-grouped digits
+ *    and inline-tag-split digits such as `<span>1903456789</span>`) so a number split across
+ *    the byte cap can NEVER fabricate a false phone number or bank account.
+ */
+export function sanitizeTruncatedBoundary(text: string, isHtml: boolean): string {
+  let end = text.length
+  if (end === 0) return ""
+
+  // 1. Strip any incomplete trailing HTML tag or comment (`<...` after the last `>`).
+  if (isHtml) {
+    const lastGt = text.lastIndexOf(">")
+    const lastLt = text.lastIndexOf("<")
+    if (lastLt > lastGt && (lastLt === end - 1 || isHtmlTagStartChar(text.charCodeAt(lastLt + 1)))) {
+      end = lastLt
+    }
+  }
+
+  // 2. Trim any partial trailing token back to the last whitespace (or `>` for HTML).
+  while (end > 0) {
+    const code = text.charCodeAt(end - 1)
+    if (code <= 0x20 || isHorizontalWhitespaceCode(code)) break
+    if (isHtml && code === 0x3e /* '>' */) break
+    end -= 1
+  }
+
+  // 3. Strip any trailing digit run directly touching the cut boundary (crossing only
+  //    same-line whitespace, digit-group separators, and inline HTML tags — never newlines
+  //    or block tags like `</p>` or `</td>`).
+  while (end > 0) {
+    let cursor = end
+    while (cursor > 0) {
+      const code = text.charCodeAt(cursor - 1)
+      if (isHorizontalWhitespaceCode(code) || isDigitGroupSeparatorCode(code)) {
+        cursor -= 1
+        continue
+      }
+      if (isHtml && code === 0x3e /* '>' */) {
+        const lt = text.lastIndexOf("<", cursor - 1)
+        if (lt === -1) break
+        const tagPrefix = asciiLowerCase(text.slice(lt + 1, Math.min(cursor - 1, lt + 33)))
+        const tagName = extractTagNameToken(tagPrefix, 0, tagPrefix.length)
+        if (INLINE_BOUNDARY_TAG_NAMES.has(tagName) || tagName === "wbr" || tagName === "/wbr") {
+          cursor = lt
+          continue
+        }
+      }
+      break
+    }
+
+    if (cursor > 0 && isAsciiDigit(text.charCodeAt(cursor - 1))) {
+      while (cursor > 0 && isAsciiDigit(text.charCodeAt(cursor - 1))) {
+        cursor -= 1
+      }
+      end = cursor
+      continue
+    }
+    break
+  }
+
+  return text.slice(0, end)
+}
+
 async function readBoundedResponseText(
   response: Response,
   maxBytes: number,
-  deadlineMs: number
-): Promise<{ ok: true; text: string } | { ok: false; kind: "body_too_large" | "timeout" | "fetch_error" }> {
+  deadlineMs: number,
+  options: { allowTruncate?: boolean } = {}
+): Promise<
+  { ok: true; text: string; truncated: boolean } | { ok: false; kind: "body_too_large" | "timeout" | "fetch_error" }
+> {
+  const allowTruncate = options.allowTruncate === true
   const remainingMs = deadlineMs - Date.now()
   if (remainingMs <= 0) {
     await cancelResponseBodySafely(response)
     return { ok: false, kind: "timeout" }
   }
 
+  if (maxBytes <= 0) {
+    await cancelResponseBodySafely(response)
+    return { ok: false, kind: "body_too_large" }
+  }
+
+  let declaredContentLength: number | null = null
   const contentLengthRaw = response.headers.get("content-length")
   if (contentLengthRaw !== null) {
     const declared = Number(contentLengthRaw.trim())
-    if (Number.isFinite(declared) && declared > maxBytes) {
-      await cancelResponseBodySafely(response)
-      return { ok: false, kind: "body_too_large" }
+    if (Number.isFinite(declared) && declared >= 0) {
+      declaredContentLength = declared
     }
+  }
+  if (!allowTruncate && declaredContentLength !== null && declaredContentLength > maxBytes) {
+    await cancelResponseBodySafely(response)
+    return { ok: false, kind: "body_too_large" }
   }
 
   if (!response.body) {
-    return { ok: true, text: "" }
+    return { ok: true, text: "", truncated: false }
   }
 
   const signal = AbortSignal.timeout(remainingMs)
@@ -800,6 +919,7 @@ async function readBoundedResponseText(
   let total = 0
   let completed = false
   let exceeded = false
+  let truncated = false
   let aborted = false
   let cancelPromise: Promise<void> | null = null
 
@@ -826,15 +946,30 @@ async function readBoundedResponseText(
         completed = true
         break
       }
-      if (!value) continue
+      if (!value || value.byteLength === 0) continue
       if (total + value.byteLength > maxBytes) {
-        exceeded = true
+        if (allowTruncate) {
+          const remaining = maxBytes - total
+          if (remaining > 0) {
+            chunks.push(value.subarray(0, remaining))
+            total += remaining
+          }
+          truncated = true
+        } else {
+          exceeded = true
+        }
         cancelPromise ??= reader.cancel().catch(() => {})
         await cancelPromise
         break
       }
       chunks.push(value)
       total += value.byteLength
+      if (allowTruncate && declaredContentLength !== null && declaredContentLength > maxBytes && total === maxBytes) {
+        truncated = true
+        cancelPromise ??= reader.cancel().catch(() => {})
+        await cancelPromise
+        break
+      }
     }
   } catch (error) {
     if (aborted || isTimeoutOrAbortError(error) || Date.now() >= deadlineMs) {
@@ -854,9 +989,11 @@ async function readBoundedResponseText(
     return { ok: false, kind: "body_too_large" }
   }
   if (total === 0) {
-    return { ok: true, text: "" }
+    return { ok: true, text: "", truncated }
   }
-  return { ok: true, text: Buffer.concat(chunks, total).toString("utf8") }
+  const combined = Buffer.concat(chunks, total)
+  const safeBuffer = truncated ? trimIncompleteTrailingUtf8(combined) : combined
+  return { ok: true, text: safeBuffer.toString("utf8"), truncated }
 }
 
 // ---------------------------------------------------------------------------
@@ -3079,9 +3216,17 @@ function emptyEntities(): LinkInspectorEntities {
   }
 }
 
-function defaultFetchNote(status: LinkFetchStatus, platformLabelVi: string, httpStatus: number | null): string {
+function defaultFetchNote(
+  status: LinkFetchStatus,
+  platformLabelVi: string,
+  httpStatus: number | null,
+  truncated = false
+): string {
   switch (status) {
     case "ok":
+      if (truncated) {
+        return "Trang dài hơn giới hạn đọc nhanh — Give mới đọc phần đầu trang để trích xuất thông tin; các thông tin nằm sâu hơn có thể chưa được quét hết."
+      }
       return `Đã đọc thành công dữ liệu công khai từ ${platformLabelVi}.`
     case "login_wall":
       return `${platformLabelVi} yêu cầu đăng nhập hoặc chặn truy cập tự động từ máy chủ nên hệ thống không thể đọc nội dung bài viết (không tự suy diễn nội dung). Vui lòng sao chép nội dung bài viết và dán trực tiếp để kiểm tra chi tiết hơn.`
@@ -3111,6 +3256,7 @@ function buildResult(params: {
   target: LinkTargetInfo | null
   finalTarget: LinkTargetInfo | null
   fetchStatus: LinkFetchStatus
+  truncated?: boolean
   extractionMethod: LinkExtractionMethod
   httpStatus: number | null
   contentType: string | null
@@ -3126,7 +3272,8 @@ function buildResult(params: {
   const effectiveTarget = params.finalTarget ?? params.target
   const platform: LinkPlatform = effectiveTarget?.platform ?? "website"
   const platformLabelVi = effectiveTarget?.platformLabelVi ?? formatLinkPlatformLabelVi(platform)
-  const fetchNoteVi = defaultFetchNote(params.fetchStatus, platformLabelVi, params.httpStatus)
+  const truncated = Boolean(params.truncated)
+  const fetchNoteVi = defaultFetchNote(params.fetchStatus, platformLabelVi, params.httpStatus, truncated)
   const signals = buildDeterministicLinkSignals({
     target: params.target,
     finalTarget: params.finalTarget,
@@ -3144,6 +3291,7 @@ function buildResult(params: {
     finalTarget: params.finalTarget,
     fetchStatus: params.fetchStatus,
     fetchNoteVi,
+    truncated,
     extractionMethod: params.extractionMethod,
     httpStatus: params.httpStatus,
     contentType: params.contentType,
@@ -3260,7 +3408,9 @@ async function tryOfficialOembedExtraction(params: {
     return { ok: false }
   }
 
-  const body = await readBoundedResponseText(response, params.maxBytes, params.deadlineMs)
+  const body = await readBoundedResponseText(response, params.maxBytes, params.deadlineMs, {
+    allowTruncate: false,
+  })
   if (!body.ok) return { ok: false }
 
   const payload = parseOembedJson(body.text, params.platform)
@@ -3645,7 +3795,9 @@ export async function inspectCampaignLink(
     })
   }
 
-  const bodyResult = await readBoundedResponseText(finalResponse, maxBytes, deadlineMs)
+  const isHtmlContent = contentType === "text/html" || contentType === "application/xhtml+xml"
+  const allowTruncate = isHtmlContent || contentType === "text/plain"
+  const bodyResult = await readBoundedResponseText(finalResponse, maxBytes, deadlineMs, { allowTruncate })
   if (!bodyResult.ok) {
     return buildResult({
       inputUrl,
@@ -3660,10 +3812,10 @@ export async function inspectCampaignLink(
     })
   }
 
-  const rawBody = bodyResult.text
+  const rawBody = bodyResult.truncated ? sanitizeTruncatedBoundary(bodyResult.text, isHtmlContent) : bodyResult.text
   const pageDisplayHost = currentTarget?.displayHostname ?? normalizeDisplayHostname(currentUrl.hostname)
 
-  if (contentType === "text/html" || contentType === "application/xhtml+xml") {
+  if (isHtmlContent) {
     const parsedDoc = parseHtmlDocument(rawBody, pageDisplayHost)
 
     if (isMetaPlatform(effectivePlatform) && isMetaLoginWallDocument(parsedDoc)) {
@@ -3673,6 +3825,7 @@ export async function inspectCampaignLink(
         target: initialTarget,
         finalTarget: currentTarget,
         fetchStatus: "login_wall",
+        truncated: bodyResult.truncated,
         extractionMethod: "none",
         httpStatus,
         contentType,
@@ -3687,6 +3840,7 @@ export async function inspectCampaignLink(
       target: initialTarget,
       finalTarget: currentTarget,
       fetchStatus: "ok",
+      truncated: bodyResult.truncated,
       extractionMethod: "html",
       httpStatus,
       contentType,
@@ -3709,6 +3863,7 @@ export async function inspectCampaignLink(
       target: initialTarget,
       finalTarget: currentTarget,
       fetchStatus: "ok",
+      truncated: false,
       extractionMethod: "json",
       httpStatus,
       contentType,
@@ -3727,6 +3882,7 @@ export async function inspectCampaignLink(
     target: initialTarget,
     finalTarget: currentTarget,
     fetchStatus: "ok",
+    truncated: bodyResult.truncated,
     extractionMethod: "text",
     httpStatus,
     contentType,

@@ -2141,4 +2141,68 @@ describe("screening-engine", () => {
     expect(unavailableMultiSignal?.detailVi).toContain("Chưa đối chiếu được 2 mục trích xuất từ trang do DOSafe")
     expect(unavailableMultiSignal?.detailVi).not.toContain("2/2")
   })
+
+  it("extracts phone and bank account from a >256 KB truncated HTML page, sends them to DOSafe, and propagates truncated=true with honest Vietnamese note (DOS/Give#1398)", async () => {
+    const padding = "Nội dung chi tiết hoạt động thiện nguyện công khai. ".repeat(6500)
+    const hugeHtml = `<!doctype html><html><head><title>Trang gây quỹ hơn 256KB</title></head><body><p>Ủng hộ học bổng vùng cao. Liên hệ 0903814275, STK Vietcombank 0123456789012.</p><p>${padding}</p></body></html>`
+    const hugeHtmlBytes = Buffer.byteLength(hugeHtml, "utf8")
+    expect(hugeHtmlBytes).toBeGreaterThan(256 * 1024)
+
+    const dosafePayloads: Array<{ entityType?: string; entityId?: string; url?: string }> = []
+    const mockDosafe = vi.fn<typeof fetch>().mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { entityType?: string; entityId?: string; url?: string }
+      dosafePayloads.push(body)
+      const isFlaggedBank = body.entityType === "bank_account" && body.entityId === "VCB:0123456789012"
+      return new Response(
+        JSON.stringify({
+          entityType: body.entityType ?? "url",
+          entityId: body.entityId ?? body.url ?? "",
+          riskScore: isFlaggedBank ? 88 : 5,
+          riskLevel: isFlaggedBank ? "critical" : "safe",
+          flagged: isFlaggedBank,
+          categories: isFlaggedBank ? ["scam"] : [],
+          sources: ["dosafe"],
+          signals: isFlaggedBank ? ["db_flagged_scam"] : [],
+          clusterLinked: false,
+        }),
+        { status: 200 }
+      )
+    })
+
+    const mockPageFetch = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      new Response(hugeHtml, {
+        status: 200,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "content-length": String(hugeHtmlBytes),
+        },
+      })
+    )
+
+    const report = await runTrustScreening(
+      {
+        surface: "public",
+        socialUrl: "https://large-charity.example/chien-dich-lon",
+      },
+      {
+        dosafeOptions: { fetchImpl: mockDosafe },
+        linkInspectorDeps: { dnsLookup: publicMockDns, fetchImpl: mockPageFetch },
+        skipAiAudit: true,
+      }
+    )
+
+    expect(report.linkInspection).toBeDefined()
+    expect(report.linkInspection?.fetchStatus).toBe("fetched")
+    expect(report.linkInspection?.truncated).toBe(true)
+    expect(report.linkInspection?.fetchNoteVi).toContain("mới đọc phần đầu trang")
+    expect(report.linkInspection?.pageTitle).toBe("Trang gây quỹ hơn 256KB")
+    expect(report.linkInspection?.extractedPhoneCount).toBe(1)
+    expect(report.linkInspection?.extractedBankAccountCount).toBe(1)
+
+    // Both extracted phone and extracted bank account reached DOSafe!
+    expect(dosafePayloads.some((p) => p.entityType === "phone" && p.entityId === "+84903814275")).toBe(true)
+    expect(dosafePayloads.some((p) => p.entityType === "bank_account" && p.entityId === "VCB:0123456789012")).toBe(true)
+    expect(report.pillars.bank_account.signals.some((s) => s.id === "bank-dosafe-flagged")).toBe(true)
+    expect(report.riskLevel).toBe("critical")
+  })
 })

@@ -2155,4 +2155,75 @@ describe("ai-screening/report-breakdown", () => {
     )
     expect(swapWarnCampaign.itemRisks.find((r) => r.key === "link")?.riskLevel).toBe("unverified")
   })
+
+  it("never awards a green 'low' link badge or 'sufficient' tier on a truncated page and surfaces the honest Vietnamese truncation note (DOS/Give#1398)", () => {
+    const truncatedNote =
+      "Trang dài hơn giới hạn đọc nhanh — Give mới đọc phần đầu trang để trích xuất thông tin; các thông tin nằm sâu hơn có thể chưa được quét hết."
+    const report = makeBaseReport({
+      overallScore: 0,
+      riskLevel: "low",
+      completeness: { score: 90, providedCount: 5, missingFactsVi: [] },
+      dosafe: {
+        status: "ok",
+        verdicts: [
+          {
+            entityType: "url",
+            entityIdMasked: "https://large-charity.example/chien-dich",
+            riskScore: 0,
+            riskLevel: "safe",
+            flagged: false,
+            categories: [],
+            sources: ["dosafe"],
+            signals: [],
+            clusterLinked: false,
+          },
+        ],
+      },
+      linkInspection: {
+        urlMasked: "large-charity.example/chien-dich",
+        platform: "website",
+        platformLabelVi: "Trang web",
+        domain: "large-charity.example",
+        isHttps: true,
+        isShortener: false,
+        fetchStatus: "fetched",
+        fetchNoteVi: truncatedNote,
+        truncated: true,
+        pageTitle: "Trang gây quỹ dài",
+        extractedPhoneCount: 1,
+        extractedBankAccountCount: 1,
+        dosafeVerifiedExact: true,
+      },
+    })
+
+    const breakdown = buildDonorRiskBreakdown(report)
+
+    // Link row MUST stay honest "unverified" (never green "low") and show the truncation note
+    const linkRow = breakdown.itemRisks.find((r) => r.key === "link")!
+    expect(linkRow.riskLevel).toBe("unverified")
+    expect(linkRow.badgeLabelVi).toBe("Chưa đủ dữ liệu")
+    expect(linkRow.reasonVi).toContain("mới đọc phần đầu trang")
+
+    // Accuracy overview MUST NOT claim "sufficient" and MUST include truncation note in missingOrInconsistentVi
+    expect(breakdown.accuracyOverview.reliabilityTier).toBe("partial")
+    expect(
+      breakdown.accuracyOverview.missingOrInconsistentVi.some((line) => line.includes("mới đọc phần đầu trang"))
+    ).toBe(true)
+
+    // A truncated page WITH an actual risk flag STILL elevates to "high"/"critical" (never downgraded)
+    const flaggedTruncated = buildDonorRiskBreakdown({
+      ...report,
+      signals: [
+        {
+          id: "link-lookalike-domain",
+          pillar: "campaign_content",
+          severity: "flag",
+          titleVi: "Tên miền có dấu hiệu giả mạo thương hiệu Give.vn",
+          detailVi: "Giả mạo",
+          source: "rules",
+        },
+      ],
+    })
+    expect(flaggedTruncated.itemRisks.find((r) => r.key === "link")?.riskLevel).toBe("high")
+  })
 })

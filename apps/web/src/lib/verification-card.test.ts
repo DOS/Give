@@ -956,6 +956,28 @@ describe("Give v102E verification-card enrichment: platform pill, completeness %
         },
       },
       {
+        label: "fetched truncated link (> 256 KB bounded prefix)",
+        expectedTone: "neutral",
+        report: {
+          ...verifiedLowBase,
+          linkInspection: {
+            urlMasked: "https://large-charity.example/campaign",
+            platform: "website",
+            platformLabelVi: "Trang web",
+            domain: "large-charity.example",
+            isHttps: true,
+            isShortener: false,
+            fetchStatus: "fetched",
+            fetchNoteVi:
+              "Trang dài hơn giới hạn đọc nhanh — Give mới đọc phần đầu trang để trích xuất thông tin; các thông tin nằm sâu hơn có thể chưa được quét hết.",
+            truncated: true,
+            extractedPhoneCount: 1,
+            extractedBankAccountCount: 1,
+            dosafeVerifiedExact: true,
+          },
+        },
+      },
+      {
         label: "severely incomplete (<40%) with empty missingFactsVi",
         expectedTone: "neutral",
         report: {

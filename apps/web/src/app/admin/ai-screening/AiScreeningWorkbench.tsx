@@ -295,6 +295,11 @@ function ScreeningReportPanel({
                   Liên kết rút gọn
                 </Badge>
               )}
+              {linkInspection.truncated && (
+                <Badge tone="warning" wrap data-link-truncated>
+                  Chỉ đọc phần đầu
+                </Badge>
+              )}
               {hasDistinctRedirectDomain && (
                 <Badge tone="warning" wrap data-link-redirect>
                   Chuyển hướng tên miền

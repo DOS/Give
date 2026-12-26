@@ -26,6 +26,8 @@ export interface ScreeningLinkInspectionSummary {
   isShortener: boolean
   fetchStatus: ScreeningLinkFetchStatus
   fetchNoteVi: string
+  /** True when an HTML/plain-text page exceeded the byte cap and only its bounded prefix was parsed. */
+  truncated?: boolean
   pageTitle?: string
   extractedPhoneCount: number
   extractedBankAccountCount: number
