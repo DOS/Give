@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useState, useTransition } from "react"
 
-import { formatPlainDisclaimerVi, formatPlainDisplayCopyVi } from "@/app/kiem-tra-ai/checker-shared"
+import { formatPlainDisclaimerVi, formatPlainDisplayCopyVi } from "@/app/kiem-tra/checker-shared"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { Button, buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"

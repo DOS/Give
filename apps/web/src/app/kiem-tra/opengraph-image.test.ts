@@ -11,7 +11,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe("AiCheckerOpenGraphImage (/kiem-tra-ai/opengraph-image, DOS/Give#558, DOS/Give#1387)", () => {
+describe("AiCheckerOpenGraphImage (/kiem-tra/opengraph-image, DOS/Give#558, DOS/Give#1387, DOS/Give#1394)", () => {
   it("declares standard 1200x630 PNG route metadata in plain Vietnamese without vendor jargon", () => {
     expect(alt).toContain("link kêu gọi")
     expect(alt).toContain("SĐT")
@@ -32,7 +32,7 @@ describe("AiCheckerOpenGraphImage (/kiem-tra-ai/opengraph-image, DOS/Give#558, D
     const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url
       if (!/^data:/i.test(url)) externalFetchUrls.push(url)
-      throw new Error(`Blocked fetch in /kiem-tra-ai OG card test: ${url}`)
+      throw new Error(`Blocked fetch in /kiem-tra OG card test: ${url}`)
     })
     vi.stubGlobal("fetch", fetchSpy)
 

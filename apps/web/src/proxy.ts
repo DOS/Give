@@ -13,7 +13,7 @@ export { EMBED_HEADER }
 const EXACT_EMBED_RE = /^\/embed(?:\/|$)/
 const ANY_CASE_EMBED_RE = /^\/embed(?:\/|$)/i
 const EXACT_PUBLIC_OG_IMAGE_RE =
-  /^\/(?:opengraph-image|(?:minh-bach|doanh-nghiep|don-vi-to-chuc|trai-nghiem|kiem-tra-sao-ke|nghi-dinh-93|gioi-thieu|kiem-tra-ai|du-toan|de-xuat-csr|tro-ly|tao-poster-qr|tao-chien-dich|chien-dich|danh-muc|to-chuc)\/opengraph-image|(?:u|chien-dich|danh-muc|trai-nghiem)\/[a-z0-9-]+\/opengraph-image|u\/[a-z0-9-]+\/report\/opengraph-image|chien-dich\/[a-z0-9-]+\/(?:sao-ke|bao-cao|doi-ung|cap-nhat)\/opengraph-image)\/?$/
+  /^\/(?:opengraph-image|(?:minh-bach|doanh-nghiep|don-vi-to-chuc|trai-nghiem|kiem-tra-sao-ke|nghi-dinh-93|gioi-thieu|kiem-tra|du-toan|de-xuat-csr|tro-ly|tao-poster-qr|tao-chien-dich|chien-dich|danh-muc|to-chuc)\/opengraph-image|(?:u|chien-dich|danh-muc|trai-nghiem)\/[a-z0-9-]+\/opengraph-image|u\/[a-z0-9-]+\/report\/opengraph-image|chien-dich\/[a-z0-9-]+\/(?:sao-ke|bao-cao|doi-ung|cap-nhat)\/opengraph-image)\/?$/
 const EXACT_PUBLIC_TRANSPARENCY_DATA_RE = /^\/minh-bach\/(?:export|ledger\.json)\/?$/
 const EXACT_PUBLIC_STATEMENT_EXPORT_RE = /^\/chien-dich\/[a-z0-9-]+\/sao-ke\/export\/?$/
 const EXACT_PUBLIC_DOSSIER_EXPORT_RE = /^\/chien-dich\/[a-z0-9-]+\/bao-cao\/export\/?$/
@@ -81,17 +81,17 @@ export async function proxy(request: NextRequest) {
       return NextResponse.redirect(target, 308)
     }
 
-    // Friendly Vietnamese campaign-checker aliases (`/kiem-tra`,
-    // `/kiem-tra-chien-dich`) redirect permanently to `/kiem-tra-ai` with
-    // query preservation and zero Set-Cookie before OIDC refresh
-    // (DOS/Give#1367).
+    // Legacy & alias Vietnamese campaign-checker URLs (`/kiem-tra-ai`,
+    // `/kiem-tra-chien-dich`) redirect permanently to canonical `/kiem-tra`
+    // with query preservation and zero Set-Cookie before OIDC refresh
+    // (DOS/Give#1367, DOS/Give#1394).
     if (
-      pathname === "/kiem-tra" ||
-      pathname === "/kiem-tra/" ||
+      pathname === "/kiem-tra-ai" ||
+      pathname === "/kiem-tra-ai/" ||
       pathname === "/kiem-tra-chien-dich" ||
       pathname === "/kiem-tra-chien-dich/"
     ) {
-      const target = new URL("/kiem-tra-ai", request.url)
+      const target = new URL("/kiem-tra", request.url)
       target.search = request.nextUrl.search
       return NextResponse.redirect(target, 308)
     }
@@ -159,6 +159,6 @@ export const config = {
   // exports, crawlers, and anonymous analytics ignore the session, so they must never
   // trigger token refresh or carry rotated session cookies.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|robots\\.txt(?:\\?|$)|sitemap\\.xml(?:\\?|$)|api/speculation-rules/?(?:\\?|$)|api/cron|api/webhooks/|api/analytics/|auth/|media/public/|chien-dich/[^/]+/sao-ke/export/?(?:\\?|$)|chien-dich/[a-z0-9-]+/bao-cao/export/?(?:\\?|$)|minh-bach/(?:export|ledger\\.json)/?(?:\\?|$)|u/[a-z0-9-]+/ledger\\.csv/?(?:\\?|$)|(?:opengraph-image|(?:minh-bach|doanh-nghiep|don-vi-to-chuc|trai-nghiem|kiem-tra-sao-ke|nghi-dinh-93|gioi-thieu|kiem-tra-ai|du-toan|de-xuat-csr|tro-ly|tao-poster-qr|tao-chien-dich|chien-dich|danh-muc|to-chuc)/opengraph-image|(?:u|chien-dich|danh-muc|trai-nghiem)/[a-z0-9-]+/opengraph-image|u/[a-z0-9-]+/report/opengraph-image|chien-dich/[a-z0-9-]+/(?:sao-ke|bao-cao|doi-ung|cap-nhat)/opengraph-image)/?(?:\\?|$)).*)",
+    "/((?!_next/static|_next/image|favicon.ico|robots\\.txt(?:\\?|$)|sitemap\\.xml(?:\\?|$)|api/speculation-rules/?(?:\\?|$)|api/cron|api/webhooks/|api/analytics/|auth/|media/public/|chien-dich/[^/]+/sao-ke/export/?(?:\\?|$)|chien-dich/[a-z0-9-]+/bao-cao/export/?(?:\\?|$)|minh-bach/(?:export|ledger\\.json)/?(?:\\?|$)|u/[a-z0-9-]+/ledger\\.csv/?(?:\\?|$)|(?:opengraph-image|(?:minh-bach|doanh-nghiep|don-vi-to-chuc|trai-nghiem|kiem-tra-sao-ke|nghi-dinh-93|gioi-thieu|kiem-tra|du-toan|de-xuat-csr|tro-ly|tao-poster-qr|tao-chien-dich|chien-dich|danh-muc|to-chuc)/opengraph-image|(?:u|chien-dich|danh-muc|trai-nghiem)/[a-z0-9-]+/opengraph-image|u/[a-z0-9-]+/report/opengraph-image|chien-dich/[a-z0-9-]+/(?:sao-ke|bao-cao|doi-ung|cap-nhat)/opengraph-image)/?(?:\\?|$)).*)",
   ],
 }

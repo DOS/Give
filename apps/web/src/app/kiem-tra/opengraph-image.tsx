@@ -5,7 +5,7 @@ export const size = OG_IMAGE_SIZE
 export const contentType = OG_IMAGE_CONTENT_TYPE
 
 /**
- * Dynamic Open Graph card for `/kiem-tra-ai` (DOS/Give#558, refreshed to
+ * Dynamic Open Graph card for `/kiem-tra` (DOS/Give#558, refreshed to
  * plain-Vietnamese Smart Campaign Link & Scam Checker 2.0 copy in DOS/Give#1387).
  *
  * Security invariants:

@@ -67,7 +67,7 @@ const BUDGET_PILLARS: readonly {
     title: "Kết hợp hồ sơ dự toán với xác thực chống giả mạo",
     description:
       "Bảng dự toán rõ ràng đi cùng tài khoản riêng và kiểm chứng ảnh/nội dung giúp chiến dịch dễ thuyết phục nhà hảo tâm cá nhân lẫn nhà tài trợ doanh nghiệp.",
-    href: "/kiem-tra-ai",
+    href: "/kiem-tra",
     linkLabel: "Kiểm tra độ tin cậy chiến dịch →",
   },
 ]
@@ -79,7 +79,7 @@ const BUDGET_PILLARS: readonly {
  * - 100% browser-local execution with zero DB queries, zero uploads, zero PII persisted.
  * - Single `container-page`, semantic Give tokens only, zero nested bordered cards,
  *   strictly <= 1 `.btn-primary` per screen region, sequential headings (`h1` -> `h2` -> `h3`).
- * - Canonical Vietnamese links only (`/tao-chien-dich`, `/nghi-dinh-93`, `/minh-bach`, `/kiem-tra-ai`, `/de-xuat-csr`, `/tro-ly`, `/tao-poster-qr`).
+ * - Canonical Vietnamese links only (`/tao-chien-dich`, `/nghi-dinh-93`, `/minh-bach`, `/kiem-tra`, `/de-xuat-csr`, `/tro-ly`, `/tao-poster-qr`).
  */
 export default function BudgetPlannerPage() {
   const faqJsonLd = buildFaqPageJsonLd(BUDGET_PLANNER_FAQS)
@@ -239,7 +239,7 @@ export default function BudgetPlannerPage() {
             <Link href="/minh-bach" className="inline-flex min-h-11 items-center justify-center link">
               Xem sổ cái minh bạch
             </Link>
-            <Link href="/kiem-tra-ai" className="inline-flex min-h-11 items-center justify-center link">
+            <Link href="/kiem-tra" className="inline-flex min-h-11 items-center justify-center link">
               Kiểm tra độ tin cậy chiến dịch
             </Link>
             <Link href="/de-xuat-csr" className="inline-flex min-h-11 items-center justify-center link">

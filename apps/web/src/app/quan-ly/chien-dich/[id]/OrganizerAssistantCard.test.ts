@@ -115,7 +115,7 @@ describe("OrganizerAssistantCard (DOS/Give#575)", () => {
 
     const links = [...(section?.querySelectorAll("nav a[href]") ?? [])]
     expect(links.map((a) => a.getAttribute("href"))).toEqual(ORGANIZER_CANONICAL_LINKS.map((item) => item.href))
-    expect(links.map((a) => a.getAttribute("href"))).toEqual(["/tro-ly", "/nghi-dinh-93", "/du-toan", "/kiem-tra-ai"])
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(["/tro-ly", "/nghi-dinh-93", "/du-toan", "/kiem-tra"])
     for (const link of links) {
       expect(link.className).toContain("min-h-11")
     }

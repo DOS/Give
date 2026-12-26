@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * Interaction tests for `VerificationCardModal` (`/kiem-tra-ai`, DOS/Give#616, #808):
+ * Interaction tests for `VerificationCardModal` (`/kiem-tra`, DOS/Give#616, #808):
  * Firefox-safe DOM-attached PNG/SVG downloads and 1-tap mobile Web Share Level 2
  * image sharing with silent `AbortError` handling and automatic download fallback.
  */

@@ -341,7 +341,7 @@ export default async function TransparencyPage() {
           <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center link">
             Tự kiểm tra Nghị định 93 (10 tiêu chí &amp; biểu mẫu công khai) →
           </Link>
-          <Link href="/kiem-tra-ai" className="inline-flex min-h-11 items-center link">
+          <Link href="/kiem-tra" className="inline-flex min-h-11 items-center link">
             Kiểm tra rủi ro AI →
           </Link>
         </div>

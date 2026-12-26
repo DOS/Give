@@ -133,7 +133,7 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     expect(bottomPreviewLink?.className).toContain("link")
     expect(bottomPreviewLink?.className).not.toContain("btn-primary")
     expect(bottomSection.querySelector('a[href="/kiem-tra-sao-ke"]')).not.toBeNull()
-    const bottomAiLink = bottomSection.querySelector('a[href="/kiem-tra-ai"]')
+    const bottomAiLink = bottomSection.querySelector('a[href="/kiem-tra"]')
     expect(bottomAiLink).not.toBeNull()
     expect(bottomAiLink?.textContent).toContain("Kiểm tra độ tin cậy chiến dịch")
     expect(bottomAiLink?.className).toContain("min-h-11")

@@ -229,7 +229,7 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
       expect(button.className).toContain("min-h-11")
     }
 
-    // Contextual cross-link banner to /kiem-tra-ai and secondary links placed below <StatementCheckerClient />
+    // Contextual cross-link banner to /kiem-tra and secondary links placed below <StatementCheckerClient />
     const aiCrosslink = doc.querySelector("[data-ai-image-crosslink]")!
     expect(aiCrosslink).not.toBeNull()
     expect(checkerWorkspace.compareDocumentPosition(aiCrosslink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -238,9 +238,9 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(aiCrosslink.textContent).toContain("47 ngân hàng Việt Nam")
     expect(aiCrosslink.textContent).not.toMatch(/\bNAPAS\b|DOSafe/i)
     expect(aiCrosslink.textContent).toContain("chỉ phân tích tạm thời, không lưu ảnh trên máy chủ")
-    const aiCrosslinkAnchor = aiCrosslink.querySelector('a[href="/kiem-tra-ai"]')
+    const aiCrosslinkAnchor = aiCrosslink.querySelector('a[href="/kiem-tra"]')
     expect(aiCrosslinkAnchor).not.toBeNull()
-    expect(aiCrosslinkAnchor?.textContent?.trim()).toBe("Quét ảnh tại /kiem-tra-ai →")
+    expect(aiCrosslinkAnchor?.textContent?.trim()).toBe("Quét ảnh tại /kiem-tra →")
     expect(aiCrosslinkAnchor?.className).toContain("btn-secondary")
     expect(aiCrosslinkAnchor?.className).not.toContain("btn-primary")
 
@@ -267,7 +267,7 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(faqSection.textContent).toContain("Nghị định 13/2023/NĐ-CP")
     expect(faqSection.textContent).toContain("PDF sao kê gốc kỹ thuật số")
     expect(faqSection.textContent).toContain("JPEG/PNG/WebP")
-    expect(faqSection.textContent).toContain("/kiem-tra-ai")
+    expect(faqSection.textContent).toContain("công cụ /kiem-tra để quét")
     expect(faqSection.textContent).toContain("mật khẩu")
     expect(faqSection.textContent).toContain("47 ngân hàng tại Việt Nam")
     expect(faqSection.textContent).not.toMatch(/\bNAPAS\b|DOSafe/i)
@@ -292,7 +292,7 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
       .join(" ")
     expect(combinedFaqLdText).toContain("Nghị định 13/2023/NĐ-CP")
     expect(combinedFaqLdText).toContain("JPEG/PNG/WebP")
-    expect(combinedFaqLdText).toContain("/kiem-tra-ai")
+    expect(combinedFaqLdText).toContain("công cụ /kiem-tra để quét")
     expect(combinedFaqLdText).toContain("mật khẩu")
     expect(combinedFaqLdText).toContain("ngay trên trình duyệt của bạn")
     expect(combinedFaqLdText).toContain("chỉ phân tích tạm thời, không lưu ảnh trên máy chủ")

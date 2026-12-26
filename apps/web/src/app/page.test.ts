@@ -803,7 +803,7 @@ describe("HomePage (/, DOS/Give#233)", () => {
 
       expect(linksByRole.donor.map(({ href, label }) => ({ href, label }))).toEqual([
         { href: "/chien-dich", label: "Xem chiến dịch →" },
-        { href: "/kiem-tra-ai", label: "Kiểm tra độ tin cậy bằng AI →" },
+        { href: "/kiem-tra", label: "Kiểm tra độ tin cậy bằng AI →" },
         { href: "/kiem-tra-sao-ke", label: "Kiểm tra sao kê ngân hàng →" },
       ])
       expect(linksByRole.organizer.map(({ href, label }) => ({ href, label }))).toEqual([

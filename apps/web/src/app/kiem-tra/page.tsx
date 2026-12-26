@@ -25,14 +25,14 @@ export const maxDuration = 90
 export const metadata: Metadata = {
   title: PAGE_TITLE,
   description: PAGE_DESCRIPTION,
-  alternates: { canonical: "/kiem-tra-ai" },
+  alternates: { canonical: "/kiem-tra" },
   openGraph: {
     type: "website",
     siteName: "Give",
     locale: "vi_VN",
     title: `${PAGE_TITLE} · Give`,
     description: PAGE_DESCRIPTION,
-    url: "/kiem-tra-ai",
+    url: "/kiem-tra",
   },
 }
 
@@ -79,9 +79,9 @@ const FOUR_LAYER_PILLARS: readonly {
 
 const IMAGE_PRIVACY_FAQ: AiCheckerFaqItem = {
   id: "decree-13-ephemeral-image",
-  question: "Ảnh chụp bài kêu gọi hoặc biên nhận tải lên /kiem-tra-ai có bị lưu lại không?",
+  question: "Ảnh chụp bài kêu gọi hoặc biên nhận tải lên /kiem-tra có bị lưu lại không?",
   answer:
-    "Không. Ảnh chụp màn hình bài kêu gọi Facebook/Zalo hoặc biên nhận chuyển khoản bạn dán hoặc tải lên /kiem-tra-ai chỉ được máy chủ xử lý tạm thời trong phiên yêu cầu để AI trích xuất thông tin và đối chiếu cảnh báo an toàn rồi hủy ngay — tuyệt đối không lưu vào cơ sở dữ liệu, tệp tin hay kho lưu trữ. Khi tạo thẻ kết quả kiểm tra để chia sẻ lên Zalo hoặc Facebook, hệ thống tự động che ẩn số điện thoại (09****678) và số tài khoản ngân hàng (****1234) theo Nghị định 13/2023/NĐ-CP.",
+    "Không. Ảnh chụp màn hình bài kêu gọi Facebook/Zalo hoặc biên nhận chuyển khoản bạn dán hoặc tải lên /kiem-tra chỉ được máy chủ xử lý tạm thời trong phiên yêu cầu để AI trích xuất thông tin và đối chiếu cảnh báo an toàn rồi hủy ngay — tuyệt đối không lưu vào cơ sở dữ liệu, tệp tin hay kho lưu trữ. Khi tạo thẻ kết quả kiểm tra để chia sẻ lên Zalo hoặc Facebook, hệ thống tự động che ẩn số điện thoại (09****678) và số tài khoản ngân hàng (****1234) theo Nghị định 13/2023/NĐ-CP.",
 }
 
 const PAGE_FAQS: readonly AiCheckerFaqItem[] = [...AI_CHECKER_FAQS, IMAGE_PRIVACY_FAQ]
@@ -122,7 +122,7 @@ export interface PublicAiCheckerPageProps {
 }
 
 /**
- * Public Community Smart AI Checker (`/kiem-tra-ai`, DOS/Give#1034 — UX Wave 2C,
+ * Public Community Smart AI Checker (`/kiem-tra`, DOS/Give#1034 — UX Wave 2C,
  * DOS/Give#1172 — Give v84A `?q=` prefill & proof image forgery verification,
  * DOS/Give#1382 — Give v102A SSRF-safe `?url=` deep links).
  *
@@ -198,7 +198,7 @@ export default async function PublicAiCheckerPage({ searchParams }: PublicAiChec
 
       {/* Curated FAQ Accordion with forceMount + FAQPage JSON-LD */}
       <section
-        id="hoi-dap-kiem-tra-ai"
+        id="hoi-dap-kiem-tra"
         aria-labelledby="ai-checker-faq-heading"
         className="container-page scroll-mt-24 pt-16 lg:pt-24"
       >

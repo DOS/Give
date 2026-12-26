@@ -125,7 +125,7 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574, #1063)", () => {
 
     // Required canonical Vietnamese links present
     for (const expectedRoute of [
-      "/kiem-tra-ai",
+      "/kiem-tra",
       "/nghi-dinh-93",
       "/du-toan",
       "/de-xuat-csr",

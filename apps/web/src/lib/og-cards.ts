@@ -707,7 +707,7 @@ export function hasCompletePublicTotals(
 }
 
 // ---------------------------------------------------------------------------
-// 4. Static Brand / Landing Open Graph cards (`/doanh-nghiep`, `/don-vi-to-chuc`, `/trai-nghiem`, `/kiem-tra-sao-ke`, `/nghi-dinh-93`, `/gioi-thieu`, `/kiem-tra-ai`, `/du-toan`, `/de-xuat-csr`, `/tro-ly`, `/tao-poster-qr`)
+// 4. Static Brand / Landing Open Graph cards (`/doanh-nghiep`, `/don-vi-to-chuc`, `/trai-nghiem`, `/kiem-tra-sao-ke`, `/nghi-dinh-93`, `/gioi-thieu`, `/kiem-tra`, `/du-toan`, `/de-xuat-csr`, `/tro-ly`, `/tao-poster-qr`)
 // ---------------------------------------------------------------------------
 
 export interface BrandOgCardModel {

@@ -87,7 +87,7 @@ const PRACTICAL_PILLARS: readonly {
  * - 100% browser-local execution with zero DB queries and zero file/form uploads.
  * - Single `container-page`, semantic Give tokens only, zero nested bordered cards,
  *   strictly 1 `.btn-primary` per screen region, sequential headings (`h1` -> `h2` -> `h3`).
- * - Canonical Vietnamese links only (`/tao-chien-dich`, `/kiem-tra-sao-ke`, `/kiem-tra-ai`,
+ * - Canonical Vietnamese links only (`/tao-chien-dich`, `/kiem-tra-sao-ke`, `/kiem-tra`,
  *   `/du-toan`, `/de-xuat-csr`, `/tro-ly`, `/tao-poster-qr`, `/trai-nghiem`, `/minh-bach`, `/don-vi-to-chuc`).
  */
 export default function Decree93ChecklistPage() {
@@ -271,7 +271,7 @@ export default function Decree93ChecklistPage() {
             <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center justify-center link">
               Thử kiểm tra sao kê PDF/CSV/Excel cục bộ
             </Link>
-            <Link href="/kiem-tra-ai" className="inline-flex min-h-11 items-center justify-center link">
+            <Link href="/kiem-tra" className="inline-flex min-h-11 items-center justify-center link">
               Kiểm tra độ tin cậy chiến dịch
             </Link>
             <Link href="/du-toan" className="inline-flex min-h-11 items-center justify-center link">

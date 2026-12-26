@@ -566,7 +566,7 @@ function buildGiveKnowledgePrimerVi(realtime: PublicTingeeRealtimeSummary): stri
     "- Mô hình không giữ tiền & 0% phí nền tảng: Give.vn không bao giờ giữ tiền hay làm trung gian giữ hộ; nhà hảo tâm chuyển khoản trực tiếp vào tài khoản ngân hàng chuyên biệt đã xác minh của chiến dịch qua mã VietQR riêng kèm mã đối chiếu bắt đầu bằng `GV...`.",
     "- 2 chế độ gây quỹ: `Give` (thiện nguyện, gây quỹ linh hoạt, hỗ trợ tuân thủ Nghị định 93/2021/NĐ-CP) và `Back` (dự án sáng tạo/phần thưởng, cam kết đóng góp chỉ thu tiền khi đạt đủ 100% mục tiêu trước thời hạn).",
     ...reconciliationLines,
-    "- Công cụ AI & an toàn cộng đồng: `/kiem-tra-ai` (sàng lọc 4 lớp trực tiếp qua DOSafe + DOS Claw: SĐT, số tài khoản ngân hàng, hồ sơ người tổ chức và nội dung chiến dịch), `/nghi-dinh-93` (danh sách kiểm tra và biểu mẫu Điều 17 & Điều 19 Nghị định 93/2021), `/du-toan` (lập dự toán minh bạch và chia mốc giải ngân), `/de-xuat-csr` & `/doanh-nghiep` (đề xuất tài trợ doanh nghiệp và đối ứng CSR 1:1), `/tao-poster-qr` (tạo poster VietQR thiện nguyện cục bộ ngay trên trình duyệt).",
+    "- Công cụ AI & an toàn cộng đồng: `/kiem-tra` (sàng lọc 4 lớp trực tiếp qua DOSafe + DOS Claw: SĐT, số tài khoản ngân hàng, hồ sơ người tổ chức và nội dung chiến dịch), `/nghi-dinh-93` (danh sách kiểm tra và biểu mẫu Điều 17 & Điều 19 Nghị định 93/2021), `/du-toan` (lập dự toán minh bạch và chia mốc giải ngân), `/de-xuat-csr` & `/doanh-nghiep` (đề xuất tài trợ doanh nghiệp và đối ứng CSR 1:1), `/tao-poster-qr` (tạo poster VietQR thiện nguyện cục bộ ngay trên trình duyệt).",
   ].join("\n")
 }
 
@@ -679,7 +679,7 @@ export function buildDosClawFramedMessage(params: {
 
     if (params.mode === "public") {
       roleLines.push(
-        "Chế độ hiện tại: Công khai (nhà hảo tâm / khách truy cập). Hướng dẫn ngắn gọn, chính xác về Nghị định 93 (/nghi-dinh-93), lập dự toán (/du-toan), đối ứng CSR 1:1 (/de-xuat-csr, /doanh-nghiep), và kiểm tra chống gian lận (/kiem-tra-ai, /minh-bach)."
+        "Chế độ hiện tại: Công khai (nhà hảo tâm / khách truy cập). Hướng dẫn ngắn gọn, chính xác về Nghị định 93 (/nghi-dinh-93), lập dự toán (/du-toan), đối ứng CSR 1:1 (/de-xuat-csr, /doanh-nghiep), và kiểm tra chống gian lận (/kiem-tra, /minh-bach)."
       )
     } else if (params.mode === "organizer") {
       roleLines.push(

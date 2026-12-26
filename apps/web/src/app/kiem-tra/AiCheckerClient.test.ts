@@ -869,7 +869,8 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     const copiedZalo = writeTextMock.mock.calls[0]?.[0] ?? ""
     expect(copiedZalo).toContain("09****678")
     expect(copiedZalo).toContain("****0123")
-    expect(copiedZalo).toContain("https://give.vn/kiem-tra-ai")
+    expect(copiedZalo).toContain("https://give.vn/kiem-tra")
+    expect(copiedZalo).not.toContain("https://give.vn/kiem-tra-ai")
     expect(copiedZalo).not.toContain("0912345678")
     expect(copiedZalo).not.toContain("19034567890123")
     expect(modal.querySelector("[data-card-copy-status]")?.textContent).toContain("Đã sao chép bài đăng Zalo")

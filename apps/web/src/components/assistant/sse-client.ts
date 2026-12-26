@@ -16,7 +16,7 @@ export const SAFE_GIVE_CANONICAL_ROUTES: Readonly<Record<string, string>> = {
   "/du-toan": "Lập dự toán & mốc giải ngân",
   "/de-xuat-csr": "Đề xuất tài trợ CSR 1:1",
   "/doanh-nghiep": "Đối tác doanh nghiệp CSR",
-  "/kiem-tra-ai": "Kiểm tra an toàn AI",
+  "/kiem-tra": "Kiểm tra an toàn AI",
   "/minh-bach": "Sổ cái minh bạch",
   "/tao-chien-dich": "Tạo chiến dịch 0% phí",
   "/kiem-tra-sao-ke": "Kiểm tra sao kê cục bộ",

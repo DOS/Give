@@ -9,7 +9,7 @@ import {
   type PublicAiCheckField,
   type PublicAiCheckMode,
   type PublicAiCheckResult,
-} from "@/app/kiem-tra-ai/checker-shared"
+} from "@/app/kiem-tra/checker-shared"
 import { classifyLinkTarget, MAX_LINK_URL_CHARS } from "@/lib/ai-screening/link-target"
 import {
   dosafeBankCodeFromBin,
@@ -129,7 +129,7 @@ function isDemoPresetId(value: string): value is ScreeningDemoPreset["id"] {
 }
 
 /**
- * Public Community AI & DOSafe Trust Checker Server Action (`/kiem-tra-ai`, DOS/Give#555).
+ * Public Community AI & DOSafe Trust Checker Server Action (`/kiem-tra`, DOS/Give#555).
  *
  * Security & privacy invariants:
  * - Zero DB writes and zero raw PII logging (Decree 13/2023/NĐ-CP minimization).

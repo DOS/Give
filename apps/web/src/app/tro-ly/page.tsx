@@ -142,7 +142,7 @@ function buildAssistantTopics(realtime: PublicTingeeRealtimeSummary): readonly {
       title: "Nhận diện dấu hiệu rủi ro & kiểm tra an toàn",
       description:
         "Rà soát các dấu hiệu giả mạo kêu gọi từ thiện, hiểu mô hình nền tảng không giữ tiền quyên góp và mở công cụ kiểm tra độ tin cậy chiến dịch trên Give.",
-      href: "/kiem-tra-ai",
+      href: "/kiem-tra",
       linkLabel: "Kiểm tra độ tin cậy chiến dịch →",
     },
   ]
@@ -158,7 +158,7 @@ function buildAssistantTopics(realtime: PublicTingeeRealtimeSummary): readonly {
  *   strictly <= 1 `.btn-primary` per section region, sequential heading outline (`h1 -> h2 -> h3`).
  * - `FAQPage` JSON-LD serialized strictly via `safeJsonLd` (never raw `JSON.stringify`).
  * - Zero visible vendor/fintech jargon (`DOS Claw`, `NAPAS`, `DOSafe`, `4 lớp`).
- * - Canonical Vietnamese links only (`/kiem-tra-ai`, `/nghi-dinh-93`, `/du-toan`,
+ * - Canonical Vietnamese links only (`/kiem-tra`, `/nghi-dinh-93`, `/du-toan`,
  *   `/de-xuat-csr`, `/tao-poster-qr`, `/tao-chien-dich`, `/minh-bach`, `/bao-mat`).
  */
 export default async function PublicAssistantPage({ searchParams }: PublicAssistantPageProps = {}) {
@@ -308,7 +308,7 @@ export default async function PublicAssistantPage({ searchParams }: PublicAssist
             <ButtonLink href="/tao-chien-dich" size="lg" className="min-h-11 max-sm:w-full">
               Tạo chiến dịch 0% phí trên Give
             </ButtonLink>
-            <Link href="/kiem-tra-ai" className="inline-flex min-h-11 items-center justify-center link">
+            <Link href="/kiem-tra" className="inline-flex min-h-11 items-center justify-center link">
               Kiểm tra độ tin cậy chiến dịch
             </Link>
             <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center justify-center link">

@@ -55,7 +55,7 @@ const STATEMENT_CHECKER_FAQS: readonly {
     id: "digital-pdf-vs-scanned",
     question: "Tệp PDF bản scan hoặc ảnh chụp có đối soát trực tiếp được không?",
     answer:
-      "Công cụ /kiem-tra-sao-ke đọc trực tiếp tệp PDF sao kê gốc kỹ thuật số tải từ ứng dụng hoặc Internet Banking của ngân hàng vì dữ liệu văn bản và bảng biểu còn nguyên vẹn. Với tệp PDF bản scan (quét từ giấy in) hoặc ảnh chụp màn hình bài kêu gọi, biên nhận chuyển khoản không có lớp văn bản, bạn hãy chụp ảnh trang sao kê (JPEG/PNG/WebP) rồi dùng công cụ /kiem-tra-ai để quét ảnh bằng AI và đối chiếu cảnh báo rủi ro (chỉ phân tích tạm thời, không lưu ảnh trên máy chủ).",
+      "Công cụ /kiem-tra-sao-ke đọc trực tiếp tệp PDF sao kê gốc kỹ thuật số tải từ ứng dụng hoặc Internet Banking của ngân hàng vì dữ liệu văn bản và bảng biểu còn nguyên vẹn. Với tệp PDF bản scan (quét từ giấy in) hoặc ảnh chụp màn hình bài kêu gọi, biên nhận chuyển khoản không có lớp văn bản, bạn hãy chụp ảnh trang sao kê (JPEG/PNG/WebP) rồi dùng công cụ /kiem-tra để quét ảnh bằng AI và đối chiếu cảnh báo rủi ro (chỉ phân tích tạm thời, không lưu ảnh trên máy chủ).",
   },
   {
     id: "password-protected-pdf",
@@ -147,8 +147,8 @@ export default function StatementCheckerPage() {
               <p className="mt-1 max-w-[68ch] text-sm text-muted">{AI_IMAGE_CROSSLINK_DESCRIPTION}</p>
             </div>
           </div>
-          <Link href="/kiem-tra-ai" className="btn-secondary shrink-0 text-primary max-sm:w-full">
-            Quét ảnh tại /kiem-tra-ai →
+          <Link href="/kiem-tra" className="btn-secondary shrink-0 text-primary max-sm:w-full">
+            Quét ảnh tại /kiem-tra →
           </Link>
         </aside>
 

@@ -1168,8 +1168,8 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
               Banking của ngân hàng rồi thả lại vào đây.
             </p>
             <div className="pt-1">
-              <ButtonLink href="/kiem-tra-ai" variant="secondary" size="md" className="text-primary">
-                Chụp ảnh trang (JPEG/PNG/WebP) &amp; quét AI tại /kiem-tra-ai
+              <ButtonLink href="/kiem-tra" variant="secondary" size="md" className="text-primary">
+                Chụp ảnh trang (JPEG/PNG/WebP) &amp; quét AI tại /kiem-tra
               </ButtonLink>
             </div>
           </Callout>
