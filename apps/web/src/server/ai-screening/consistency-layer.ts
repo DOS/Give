@@ -420,12 +420,25 @@ const PARTNER_OR_BENEFICIARY_BEFORE_PHRASES: readonly (readonly string[])[] = [
   ["xac", "nhan"],
   ["dieu", "tri", "tai"],
   ["cap", "cuu", "tai"],
+  ["chuyen", "den"],
+  ["nhap", "vien"],
   ["nam", "tai"],
   ["hoc", "sinh"],
   ["benh", "nhan"],
   ["tai"],
   ["o"],
   ["cho"],
+  ["den"],
+  ["vao"],
+  ["tu"],
+  ["cua"],
+]
+
+const SUBJECT_BOUNDARY_WORDS = new Set(["va", "nen", "nhung", "ma", "toi", "em", "cha", "me", "bo"])
+const SUBJECT_BOUNDARY_PHRASES: readonly (readonly string[])[] = [
+  ["gia", "dinh"],
+  ["nguoi", "nha"],
+  ["chung", "toi"],
 ]
 
 /**
@@ -611,8 +624,11 @@ export function hasOrgMarkerInAccountName(accountName: string | null | undefined
     if (hasTokenPhrase(asciiTokens, phrase)) return true
   }
 
-  // Leading "TRUNG TAM ..." (>= 3 tokens) is institutional; "NGUYEN TRUNG TAM" is personal.
-  if (asciiTokens.length >= 3 && matchesPhraseAt(asciiTokens, 0, ["trung", "tam"])) {
+  // Leading "TRUNG TAM ..." / "MAI AM ..." (>= 3 tokens) are institutional; "NGUYEN TRUNG TAM" is personal.
+  if (
+    asciiTokens.length >= 3 &&
+    (matchesPhraseAt(asciiTokens, 0, ["trung", "tam"]) || matchesPhraseAt(asciiTokens, 0, ["mai", "am"]))
+  ) {
     return true
   }
 
@@ -770,6 +786,13 @@ function detectTextOfficialClaimInClause(tokens: AlignedTokens): string | null {
     const verbWindowStart = i + instLen
     const verbWindowEnd = Math.min(asciiTokens.length, verbWindowStart + 6)
     for (let j = verbWindowStart; j < verbWindowEnd; j += 1) {
+      // Stop scanning when a conjunction or new subject starts (e.g. "... Bệnh viện Chợ Rẫy và gia đình kêu gọi ...")
+      if (
+        SUBJECT_BOUNDARY_WORDS.has(asciiTokens[j]!) ||
+        SUBJECT_BOUNDARY_PHRASES.some((p) => matchesPhraseAt(asciiTokens, j, p))
+      ) {
+        break
+      }
       if (FUNDRAISING_VERB_PHRASES.some((verb) => matchesPhraseAt(asciiTokens, j, verb))) {
         return asciiTokens.slice(i, j).join(" ")
       }
@@ -1557,23 +1580,23 @@ function evaluateGiveImpersonation(input: ConsistencyEvaluationInput): { signal:
 // 4. Urgency + Off-Platform Personal Transfer + Zero Statement Link Combo
 // ---------------------------------------------------------------------------
 
-const URGENCY_PRESSURE_PHRASES: readonly string[] = [
-  "khan cap",
-  "nguy kich",
-  "chuyen gap",
-  "chuyen ngay hom nay",
-  "chuyen tien ngay",
-  "chuyen tien gap",
-  "gap trong hom nay",
-  "trong 1 gio",
-  "trong 2 gio",
-  "trong vai gio",
-  "keo khong kip",
-  "khong kip cho xac minh",
-  "bo qua xac minh",
-  "cuu mang gap",
-  "cap cuu khan",
-  "sap khong qua khoi",
+const URGENCY_PRESSURE_ACCENTED_PHRASES: readonly string[] = [
+  "khẩn cấp",
+  "nguy kịch",
+  "chuyển gấp",
+  "chuyển ngay hôm nay",
+  "chuyển tiền ngay",
+  "chuyển tiền gấp",
+  "gấp trong hôm nay",
+  "trong 1 giờ",
+  "trong 2 giờ",
+  "trong vài giờ",
+  "kẻo không kịp",
+  "không kịp chờ xác minh",
+  "bỏ qua xác minh",
+  "cứu mạng gấp",
+  "cấp cứu khẩn",
+  "sắp không qua khỏi",
 ]
 
 const PERSONAL_TRANSFER_TEXT_PHRASES: readonly string[] = [
@@ -1770,31 +1793,34 @@ function hasUnnegatedPersonalTransferInText(rawCombinedText: string): boolean {
   return false
 }
 
-const URGENCY_PRESSURE_TOKEN_PHRASES: readonly (readonly string[])[] = URGENCY_PRESSURE_PHRASES.map(
-  (phrase) => tokenizeAligned(phrase, 80).asciiTokens
+const URGENCY_PRESSURE_ALIGNED_PHRASES: readonly AlignedTokens[] = URGENCY_PRESSURE_ACCENTED_PHRASES.map((phrase) =>
+  tokenizeAligned(phrase, 80)
 )
 
 /**
- * Matches urgency pressure phrases on aligned tokens per clause so accented
- * non-urgent words like `"chuyện gặp"` (story met) never collide with
- * `"chuyển gấp"` (transfer urgently).
+ * Matches urgency pressure phrases on aligned tokens per clause, requiring an
+ * exact diacritic match for every input token that carries Vietnamese accents
+ * (so `"chuyển tiền ngày 05/03/2026"` never matches `"chuyển tiền ngay"` and
+ * `"chuyện gặp"` never matches `"chuyển gấp"`), while still supporting
+ * unaccented inputs.
  */
 function hasUrgencyPressureInText(rawCombinedText: string): boolean {
   for (const clause of splitClauses(rawCombinedText)) {
     const tokens = tokenizeAligned(clause, MAX_TEXT_CHARS)
     for (let i = 0; i < tokens.asciiTokens.length; i += 1) {
-      for (const phrase of URGENCY_PRESSURE_TOKEN_PHRASES) {
-        if (!matchesPhraseAt(tokens.asciiTokens, i, phrase)) continue
-        // Guard "chuyen gap": when either token carries diacritics, require exact "chuyển" + "gấp"
-        if (phrase.length === 2 && phrase[0] === "chuyen" && phrase[1] === "gap") {
-          const uni0 = tokens.unicodeTokens[i]!
-          const uni1 = tokens.unicodeTokens[i + 1]!
-          const hasAccent = uni0 !== "chuyen" || uni1 !== "gap"
-          if (hasAccent && (uni0 !== "chuyển" || uni1 !== "gấp")) {
-            continue
+      for (const phrase of URGENCY_PRESSURE_ALIGNED_PHRASES) {
+        if (!matchesPhraseAt(tokens.asciiTokens, i, phrase.asciiTokens)) continue
+        let diacriticsMatch = true
+        for (let k = 0; k < phrase.asciiTokens.length; k += 1) {
+          const inputUni = tokens.unicodeTokens[i + k]!
+          const inputAsc = tokens.asciiTokens[i + k]!
+          // Whenever the input token carries Vietnamese diacritics, require exact accented equality
+          if (inputUni !== inputAsc && inputUni !== phrase.unicodeTokens[k]) {
+            diacriticsMatch = false
+            break
           }
         }
-        return true
+        if (diacriticsMatch) return true
       }
     }
   }

@@ -140,6 +140,7 @@ describe("consistency-layer", () => {
         { organizerName: "Quỹ Minh Tâm", accountName: "QUY MINH TAM" },
         { organizerName: "Quỹ Phạm Văn An", accountName: "QUY PHAM VAN AN" },
         { organizerName: "Mái Ấm Ánh Dương", accountName: "MAI AM ANH DUONG", organizerKind: "organization" },
+        { organizerName: "Mái Ấm Ánh Dương Quận 8", accountName: "MAI AM ANH DUONG", organizerKind: "organization" },
       ]
       for (const pair of exactOrgPairs) {
         const res = evaluateConsistencySignals({
@@ -291,6 +292,18 @@ describe("consistency-layer", () => {
       expect(
         fourWordPersonalMismatch.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")
       ).toBe(true)
+
+      // Same-clause hospital transfer + new subject ("Bé được chuyển đến Bệnh viện Chợ Rẫy và gia đình kêu gọi...") MUST NOT falsely flag
+      const hospitalNewSubject = evaluateConsistencySignals({
+        surface: "public",
+        organizerKind: "individual",
+        organizerName: "Lê Thị Mai",
+        accountName: "LE THI MAI",
+        campaignStory: "Bé được chuyển đến Bệnh viện Chợ Rẫy và gia đình kêu gọi mọi người giúp đỡ.",
+      })
+      expect(
+        hospitalNewSubject.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")
+      ).toBe(false)
 
       // Cross-sentence mention ("Theo bác sĩ Bệnh viện Nhi Đồng. Gia đình kêu gọi giúp đỡ") MUST NOT falsely flag
       const crossSentence = evaluateConsistencySignals({
@@ -787,7 +800,7 @@ describe("consistency-layer", () => {
         orgWithoutAccountName.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")
       ).toBe(false)
 
-      // Non-urgent accented "chuyện gặp" MUST NOT collide with "chuyển gấp"
+      // Non-urgent accented "chuyện gặp" and dated "chuyển tiền ngày 05/03/2026" MUST NOT collide with "chuyển gấp" / "chuyển tiền ngay"
       const chuyenGapBenign = evaluateConsistencySignals({
         surface: "public",
         accountName: "NGUYEN VAN AN",
@@ -797,6 +810,26 @@ describe("consistency-layer", () => {
       expect(chuyenGapBenign.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")).toBe(
         false
       )
+
+      const datedTransferList = evaluateConsistencySignals({
+        surface: "public",
+        accountName: "LE THI MAI",
+        accountNumber: "0011012345678",
+        campaignStory: "Danh sách chuyển tiền ngày 05/03/2026 gửi đến gia đình các em.",
+      })
+      expect(
+        datedTransferList.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")
+      ).toBe(false)
+
+      const urgentNgayTransfer = evaluateConsistencySignals({
+        surface: "public",
+        accountName: "LE THI MAI",
+        accountNumber: "0011012345678",
+        campaignStory: "Xin mọi người chuyển tiền ngay vào STK cá nhân để kịp đóng viện phí.",
+      })
+      expect(
+        urgentNgayTransfer.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")
+      ).toBe(true)
     })
 
     it("does NOT clear urgency combo on bare campaignSlug alone, and clears ONLY on server-resolved publicStatementUrl or statementFreshness", () => {
