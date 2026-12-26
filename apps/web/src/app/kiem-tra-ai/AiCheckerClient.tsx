@@ -95,6 +95,7 @@ import {
   sanitizeDeepLinkUrl,
   SUPPORTED_CHECKER_BANKS,
   type PublicAiCheckAction,
+  type PublicAiCheckCampaignSummary,
   type PublicAiCheckResult,
   type SmartInputKind,
   type TrafficLightTone,
@@ -145,6 +146,26 @@ export interface AiCheckerClientProps {
 const MAX_PREFILL_LINK_CHARS = 500
 const MAX_SESSION_COMPARISON_ITEMS = 5
 const PUBLIC_VERIFIABLE_CAMPAIGN_STATUSES = new Set(["approved", "live", "settling", "succeeded", "failed", "closed"])
+
+/**
+ * Fail-closed gate for marking a Give.vn campaign record as `dbVerified` in
+ * Block 3's `Link / Nền tảng` row:
+ * - Requires a verified organizer and an approved public campaign status.
+ * - Rejects any campaign with `paymentsStopped === true`.
+ * - For `back` campaigns in `succeeded` status (the only status where Give's
+ *   `set_payment_requests_stopped` can halt payments without changing `status`,
+ *   exposed on `public_campaigns.payments_stopped_at`), requires explicit
+ *   `paymentsStopped === false` so stopped projects never earn a green badge.
+ */
+function isDbVerifiedCampaignSummary(campaign: PublicAiCheckCampaignSummary | undefined): boolean {
+  if (!campaign || !campaign.organizerVerified) return false
+  if (!PUBLIC_VERIFIABLE_CAMPAIGN_STATUSES.has(campaign.status)) return false
+  if (campaign.paymentsStopped === true) return false
+  if (campaign.type === "back" && campaign.status === "succeeded" && campaign.paymentsStopped !== false) {
+    return false
+  }
+  return true
+}
 
 interface SessionComparisonItem {
   id: string
@@ -1312,12 +1333,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
           sourceUrl: result.campaign
             ? `https://give.vn/chien-dich/${result.campaign.slug}`
             : detectedSubmission.linkTarget?.url,
-          dbVerified: Boolean(
-            result.ok &&
-            result.campaign &&
-            result.campaign.organizerVerified &&
-            PUBLIC_VERIFIABLE_CAMPAIGN_STATUSES.has(result.campaign.status)
-          ),
+          dbVerified: Boolean(result.ok && isDbVerifiedCampaignSummary(result.campaign)),
           organizerName: result.campaign?.organizerName,
           hasContent: Boolean(result.campaign),
         })

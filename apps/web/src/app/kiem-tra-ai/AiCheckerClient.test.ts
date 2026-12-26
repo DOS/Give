@@ -2048,6 +2048,35 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
         report: makeVerifiedTransparentReport(),
         submittedAt: 9303,
       })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: "completed",
+        campaign: {
+          slug: "du-an-back-dung-thanh-toan",
+          title: "Dự án Back đã đạt mục tiêu (chưa xác nhận trạng thái thanh toán)",
+          type: "back",
+          status: "succeeded",
+          organizerName: "Quỹ Học Bổng Vùng Cao",
+          organizerVerified: true,
+        },
+        report: makeVerifiedTransparentReport(),
+        submittedAt: 9304,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: "completed",
+        campaign: {
+          slug: "du-an-back-hop-le",
+          title: "Dự án Back đã đạt mục tiêu (đã xác nhận không bị dừng thanh toán)",
+          type: "back",
+          status: "succeeded",
+          organizerName: "Quỹ Học Bổng Vùng Cao",
+          organizerVerified: true,
+          paymentsStopped: false,
+        },
+        report: makeVerifiedTransparentReport(),
+        submittedAt: 9305,
+      })
 
     // 1. Deep-link prefill with Facebook URL shows live Facebook pill immediately and NEVER auto-submits
     act(() => {
@@ -2105,6 +2134,25 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     })
     const draftLinkRow = container.querySelector('[data-item-risk-row="link"]')!
     expect(draftLinkRow.getAttribute("data-item-risk-level")).toBe("unverified")
+
+    // 4b. Succeeded back campaign fails closed unless paymentsStopped === false is explicitly confirmed
+    setControlValue(smartTextarea, "https://give.vn/chien-dich/du-an-back-dung-thanh-toan")
+    await act(async () => {
+      submitBtn.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
+      )
+    })
+    expect(container.querySelector('[data-item-risk-row="link"]')?.getAttribute("data-item-risk-level")).toBe(
+      "unverified"
+    )
+
+    setControlValue(smartTextarea, "https://give.vn/chien-dich/du-an-back-hop-le")
+    await act(async () => {
+      submitBtn.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
+      )
+    })
+    expect(container.querySelector('[data-item-risk-row="link"]')?.getAttribute("data-item-risk-level")).toBe("low")
 
     // 5. Unsafe initialQuery (javascript:, private IP, phone-in-URL, or scheme-less internal/phone URL) is ignored on mount
     for (const badInit of [

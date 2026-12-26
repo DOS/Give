@@ -62,6 +62,8 @@ export interface PublicAiCheckCampaignSummary {
   organizerName?: string
   organizerVerified?: boolean
   statementFreshness?: string
+  /** Optional explicit payment-stop flag from `public_campaigns.payments_stopped_at`. */
+  paymentsStopped?: boolean
 }
 
 export interface PublicAiCheckResult {
@@ -791,11 +793,14 @@ const SENSITIVE_URL_QUERY_KEYS: ReadonlySet<string> = new Set([
   "tel",
   "mobile",
   "stk",
+  "acc",
+  "accno",
   "account",
   "accountnumber",
   "accountno",
   "accountname",
   "bankaccount",
+  "banknumber",
   "sotaikhoan",
   "taikhoan",
   "cccd",

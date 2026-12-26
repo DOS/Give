@@ -247,6 +247,9 @@ describe("SSRF-safe ?url= deep links & clean /kiem-tra?url=... share links (Give
         "https://example.org/pay?accountNumber=19034567891234&account-no=99887766&accountName=NGUYEN%20VAN%20A&phone_number=84912345678&so_tai_khoan=12345678&campaign=ok#!accessToken=xyz"
       )
     ).toBe("https://example.org/pay?campaign=ok")
+    expect(
+      sanitizeDeepLinkUrl("https://qr.sepay.vn/img?acc=0010000000355&acc_no=12345678&bank_number=99887766&bank=VCB")
+    ).toBe("https://qr.sepay.vn/img?bank=VCB")
   })
 
   it("rejects oversized URLs, unsafe schemes, private/IP literals, internal TLDs, credentials, non-default ports, and path PII", () => {
