@@ -263,7 +263,7 @@ export interface ImageScannerController {
 }
 
 /**
- * Reusable ephemeral image-scan controller for `/kiem-tra-ai`.
+ * Reusable ephemeral image-scan controller for `/kiem-tra`.
  *
  * Handles `Ctrl+V`/`⌘V` paste, drag-and-drop, best-effort client-side downscale,
  * revocable `URL.createObjectURL` preview, and `POST /api/ai-checker/scan-image`
@@ -619,7 +619,7 @@ export function ImageScanFeedbackStrip({
 
 /**
  * Standalone Screenshot Dropzone / Clipboard Paste Scanner (preserved for
- * direct reuse if needed; `/kiem-tra-ai` uses `useImageScanner` +
+ * direct reuse if needed; `/kiem-tra` uses `useImageScanner` +
  * `ImageScanFeedbackStrip` directly inside the Zalo-style 1-box bar).
  */
 export function ImageDropzoneScanner({

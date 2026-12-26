@@ -247,7 +247,7 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     expect(decree93Link?.textContent).toContain("Tự kiểm tra Nghị định 93")
     expect(decree93Link?.className).toContain("min-h-11")
     expect(decree93Link?.className).not.toContain("btn-primary")
-    const aiCheckerLink = mechanismSection?.querySelector('a[href="/kiem-tra-ai"]')
+    const aiCheckerLink = mechanismSection?.querySelector('a[href="/kiem-tra"]')
     expect(aiCheckerLink).not.toBeNull()
     expect(aiCheckerLink?.textContent?.trim()).toBe("Kiểm tra rủi ro AI →")
     expect(aiCheckerLink?.textContent).not.toContain("DOSafe")

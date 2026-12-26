@@ -36,7 +36,7 @@ import { resolveCanvasSansFont, wrapCanvasLines } from "./canvas-cards"
 // ---------------------------------------------------------------------------
 
 export const GIVE_CHECKER_SHORT_URL = "https://give.vn/kiem-tra"
-export const GIVE_AI_CHECKER_URL = "https://give.vn/kiem-tra-ai"
+export const GIVE_AI_CHECKER_URL = "https://give.vn/kiem-tra"
 
 export const VERIFICATION_NON_CUSTODY_FOOTER_LINE_1 =
   "Give không giữ tiền · Kết quả kiểm tra chỉ mang tính tham khảo đối chiếu"
@@ -1655,7 +1655,7 @@ export function buildVerificationShareCaptions(model: VerificationCardModel): Ve
     statusLine,
     ...topBullets.slice(0, 2),
     `Lưu ý: ${VERIFICATION_NON_CUSTODY_FOOTER}`,
-    `Tự kiểm tra miễn phí trước khi ủng hộ: ${GIVE_CHECKER_SHORT_URL} (hoặc ${GIVE_AI_CHECKER_URL})`,
+    `Tự kiểm tra miễn phí trước khi ủng hộ: ${GIVE_CHECKER_SHORT_URL}`,
   ]
 
   const facebookLines = [

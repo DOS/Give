@@ -137,7 +137,7 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544, UX Wave 6A DOS/Give#1084)", () =
       "/trai-nghiem",
       "/minh-bach",
       "/kiem-tra-sao-ke",
-      "/kiem-tra-ai",
+      "/kiem-tra",
       "/tao-chien-dich",
       "/nghi-dinh-93",
       "/don-vi-to-chuc",
@@ -258,7 +258,7 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544, UX Wave 6A DOS/Give#1084)", () =
     }
     const toolsSection = doc.querySelector("#cong-cu-minh-bach")!
     expect(toolsSection.querySelector('a[href="/kiem-tra-sao-ke"]')).not.toBeNull()
-    expect(toolsSection.querySelector('a[href="/kiem-tra-ai"]')).not.toBeNull()
+    expect(toolsSection.querySelector('a[href="/kiem-tra"]')).not.toBeNull()
     expect(toolsSection.querySelector('a[href="/tao-chien-dich"]')).not.toBeNull()
     expect(toolsSection.textContent).toContain("không tự ghi đè")
     expect(toolsSection.textContent).toContain("Nghị định 13")

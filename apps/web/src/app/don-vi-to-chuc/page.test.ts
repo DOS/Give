@@ -167,7 +167,7 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(decree93Link?.textContent).toContain("Tự kiểm tra Nghị định 93")
     expect(decree93Link?.className).toContain("min-h-11")
     expect(decree93Link?.className).not.toContain("btn-primary")
-    const aiCheckerLink = pillarsSection.querySelector('a[href="/kiem-tra-ai"]')
+    const aiCheckerLink = pillarsSection.querySelector('a[href="/kiem-tra"]')
     expect(aiCheckerLink).not.toBeNull()
     expect(aiCheckerLink?.textContent).toContain("Kiểm tra rủi ro bằng AI")
     expect(aiCheckerLink?.className).toContain("min-h-11")

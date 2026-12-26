@@ -139,7 +139,7 @@ export class VerificationCardErrorBoundary extends Component<{ children: ReactNo
 
 export interface AiCheckerClientProps {
   action: PublicAiCheckAction
-  /** Optional sanitized `?url=` or `?q=` prefill query from `/kiem-tra-ai` (never auto-submits). */
+  /** Optional sanitized `?url=` or `?q=` prefill query from `/kiem-tra` (never auto-submits). */
   initialQuery?: string
 }
 
@@ -1198,7 +1198,7 @@ function ExtractedImageSummaryPanel({
 
 /**
  * Interactive Zalo-Style 1-Box Smart Checker & Accessible Traffic-Light Verdict
- * (`/kiem-tra-ai`, DOS/Give#1034 — UX Wave 2C).
+ * (`/kiem-tra`, DOS/Give#1034 — UX Wave 2C).
  *
  * Strict invariants:
  * - Client-safe imports ONLY (`@/lib/ai-screening/*`, `@/lib/verification-card`, `@/components/ui/*`, `./checker-shared`).

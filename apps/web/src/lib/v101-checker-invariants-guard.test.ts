@@ -1,11 +1,12 @@
 /**
- * Permanent Give v101 security & boundary CI guard suite (DOS/Give#1387):
- * 1. `/kiem-tra` & `/kiem-tra-chien-dich` HTTP 308 same-origin redirects in
- *    `apps/web/src/proxy.ts` preserve query strings with zero `Set-Cookie` and
- *    run before OIDC session refresh.
+ * Permanent Give v101 security & boundary CI guard suite (DOS/Give#1387, updated for DOS/Give#1394):
+ * 1. `/kiem-tra-ai` & `/kiem-tra-chien-dich` HTTP 308 same-origin redirects in
+ *    `apps/web/src/proxy.ts` to canonical `/kiem-tra` preserve query strings with
+ *    zero `Set-Cookie` and run before OIDC session refresh, while `/kiem-tra`
+ *    passes through cleanly without a redirect loop.
  * 2. Strict client-boundary isolation for `apps/web/src/lib/ai-screening/link-target.ts`,
  *    `apps/web/src/lib/ai-screening/report-breakdown.ts`, and
- *    `apps/web/src/app/kiem-tra-ai/**` (zero `@/server/`, `node:`, `server-only`,
+ *    `apps/web/src/app/kiem-tra/**` (zero `@/server/`, `node:`, `server-only`,
  *    or `@/lib/supabase` imports — both directly and transitively across client modules).
  * 3. Mandatory `redactPiiForLlm` / `scrubDecree13PiiText` pre-LLM Decree 13 PII
  *    scrubbing and `<untrusted_campaign_content>` prompt boundary in
@@ -41,7 +42,7 @@ const SERVICE_CLIENT_FILE = join(WEB_SRC_DIR, "lib", "supabase.ts")
 const PROXY_FILE = join(WEB_SRC_DIR, "proxy.ts")
 const AI_AUDITOR_FILE = join(WEB_SRC_DIR, "server", "ai-screening", "ai-auditor.ts")
 const LINK_INSPECTOR_FILE = join(WEB_SRC_DIR, "server", "ai-screening", "link-inspector.ts")
-const KIEM_TRA_AI_DIR = join(WEB_SRC_DIR, "app", "kiem-tra-ai")
+const KIEM_TRA_DIR = join(WEB_SRC_DIR, "app", "kiem-tra")
 const LIB_AI_SCREENING_DIR = join(WEB_SRC_DIR, "lib", "ai-screening")
 const SERVER_AI_SCREENING_DIR = join(WEB_SRC_DIR, "server", "ai-screening")
 
@@ -282,28 +283,33 @@ afterEach(() => {
 })
 
 describe("Give v101 permanent security & boundary CI guard (DOS/Give#1387)", () => {
-  describe("1. /kiem-tra & /kiem-tra-chien-dich Edge HTTP 308 same-origin redirects", () => {
+  describe("1. /kiem-tra-ai & /kiem-tra-chien-dich Edge HTTP 308 same-origin redirects to canonical /kiem-tra", () => {
     it.each([
-      ["GET", "https://give.vn/kiem-tra", "https://give.vn/kiem-tra-ai"],
-      ["GET", "https://give.vn/kiem-tra/", "https://give.vn/kiem-tra-ai"],
-      ["HEAD", "https://give.vn/kiem-tra?q=0912345678", "https://give.vn/kiem-tra-ai?q=0912345678"],
-      ["GET", "https://give.vn/kiem-tra-chien-dich", "https://give.vn/kiem-tra-ai"],
-      ["GET", "https://give.vn/kiem-tra-chien-dich/", "https://give.vn/kiem-tra-ai"],
+      ["GET", "https://give.vn/kiem-tra-ai", "https://give.vn/kiem-tra"],
+      ["GET", "https://give.vn/kiem-tra-ai/", "https://give.vn/kiem-tra"],
+      [
+        "GET",
+        "https://give.vn/kiem-tra-ai?url=https%3A%2F%2Ffacebook.com%2Ftest&ref=zalo",
+        "https://give.vn/kiem-tra?url=https%3A%2F%2Ffacebook.com%2Ftest&ref=zalo",
+      ],
+      ["HEAD", "https://give.vn/kiem-tra-ai?q=0912345678", "https://give.vn/kiem-tra?q=0912345678"],
+      ["GET", "https://give.vn/kiem-tra-chien-dich", "https://give.vn/kiem-tra"],
+      ["GET", "https://give.vn/kiem-tra-chien-dich/", "https://give.vn/kiem-tra"],
       [
         "GET",
         "https://give.vn/kiem-tra-chien-dich?q=https%3A%2F%2Ffacebook.com%2Fpost%2F123&src=zalo",
-        "https://give.vn/kiem-tra-ai?q=https%3A%2F%2Ffacebook.com%2Fpost%2F123&src=zalo",
+        "https://give.vn/kiem-tra?q=https%3A%2F%2Ffacebook.com%2Fpost%2F123&src=zalo",
       ],
       [
         "HEAD",
         "https://give.vn/kiem-tra-chien-dich/?q=https%3A%2F%2Fthreads.net%2F%40demo",
-        "https://give.vn/kiem-tra-ai?q=https%3A%2F%2Fthreads.net%2F%40demo",
+        "https://give.vn/kiem-tra?q=https%3A%2F%2Fthreads.net%2F%40demo",
       ],
     ])(
       "redirects %s %s -> %s with HTTP 308, exact query preservation, zero Set-Cookie, and zero OIDC refresh",
       async (method, inputUrl, expectedLocation) => {
         const fetchSpy = vi.fn(() => {
-          throw new Error("OIDC refresh must never run before /kiem-tra 308 alias redirect")
+          throw new Error("OIDC refresh must never run before /kiem-tra-ai 308 alias redirect")
         })
         vi.stubGlobal("fetch", fetchSpy)
 
@@ -323,29 +329,36 @@ describe("Give v101 permanent security & boundary CI guard (DOS/Give#1387)", () 
       }
     )
 
-    it("does not redirect POST requests on /kiem-tra aliases and keeps the 308 block before OIDC refreshTokens in proxy.ts", async () => {
-      for (const aliasUrl of ["https://give.vn/kiem-tra", "https://give.vn/kiem-tra-chien-dich"]) {
+    it("does not redirect canonical /kiem-tra or POST requests on legacy aliases and keeps the 308 block before OIDC refreshTokens in proxy.ts", async () => {
+      for (const canonicalUrl of ["https://give.vn/kiem-tra", "https://give.vn/kiem-tra/"]) {
+        const request = new NextRequest(canonicalUrl, { method: "GET" })
+        const response = await proxy(request)
+        expect(response.status, canonicalUrl).toBe(200)
+        expect(response.headers.get("location"), canonicalUrl).toBeNull()
+      }
+
+      for (const aliasUrl of ["https://give.vn/kiem-tra-ai", "https://give.vn/kiem-tra-chien-dich"]) {
         const request = new NextRequest(aliasUrl, { method: "POST" })
         const response = await proxy(request)
         expect(response.status).not.toBe(308)
       }
 
       const proxySource = readFileSync(PROXY_FILE, "utf8")
-      const kiemTraIdx = proxySource.indexOf('pathname === "/kiem-tra"')
+      const kiemTraAiIdx = proxySource.indexOf('pathname === "/kiem-tra-ai"')
       const kiemTraChienDichIdx = proxySource.indexOf('pathname === "/kiem-tra-chien-dich"')
       const refreshIdx = proxySource.indexOf("refreshTokens(")
-      expect(kiemTraIdx).toBeGreaterThan(-1)
+      expect(kiemTraAiIdx).toBeGreaterThan(-1)
       expect(kiemTraChienDichIdx).toBeGreaterThan(-1)
       expect(refreshIdx).toBeGreaterThan(kiemTraChienDichIdx)
     })
   })
 
-  describe("2. Strict client-boundary isolation for link-target, report-breakdown, and /kiem-tra-ai/**", () => {
-    it("enforces zero direct @/server/, node:, server-only, or @/lib/supabase imports across link-target.ts, report-breakdown.ts, and apps/web/src/app/kiem-tra-ai/**", () => {
+  describe("2. Strict client-boundary isolation for link-target, report-breakdown, and /kiem-tra/**", () => {
+    it("enforces zero direct @/server/, node:, server-only, or @/lib/supabase imports across link-target.ts, report-breakdown.ts, and apps/web/src/app/kiem-tra/**", () => {
       const targetFiles = [
         join(LIB_AI_SCREENING_DIR, "link-target.ts"),
         join(LIB_AI_SCREENING_DIR, "report-breakdown.ts"),
-        ...collectNonTestTsFiles(KIEM_TRA_AI_DIR),
+        ...collectNonTestTsFiles(KIEM_TRA_DIR),
       ]
       expect(targetFiles.length).toBeGreaterThanOrEqual(8)
 
@@ -358,12 +371,12 @@ describe("Give v101 permanent security & boundary CI guard (DOS/Give#1387)", () 
 
       expect(
         violations,
-        "link-target.ts, report-breakdown.ts, and app/kiem-tra-ai/** must never directly import @/server/*, node:*, server-only, or @/lib/supabase"
+        "link-target.ts, report-breakdown.ts, and app/kiem-tra/** must never directly import @/server/*, node:*, server-only, or @/lib/supabase"
       ).toEqual([])
     })
 
-    it("enforces zero transitive server/node/server-only reachability for link-target.ts, report-breakdown.ts, checker-shared.ts, and all 'use client' modules under app/kiem-tra-ai/**", () => {
-      const kiemTraClientFiles = collectNonTestTsFiles(KIEM_TRA_AI_DIR).filter((filePath) => {
+    it("enforces zero transitive server/node/server-only reachability for link-target.ts, report-breakdown.ts, checker-shared.ts, and all 'use client' modules under app/kiem-tra/**", () => {
+      const kiemTraClientFiles = collectNonTestTsFiles(KIEM_TRA_DIR).filter((filePath) => {
         const source = readFileSync(filePath, "utf8")
         const sf = parseSourceFile(source, relative(WEB_SRC_DIR, filePath))
         return hasLeadingDirective(sf, "use client") || filePath.endsWith("checker-shared.ts")

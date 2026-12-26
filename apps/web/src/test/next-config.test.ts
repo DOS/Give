@@ -154,7 +154,7 @@ describe("response headers", () => {
       "/danh-muc/giao-duc",
       "/trai-nghiem",
       "/trai-nghiem/bua-com-vung-cao",
-      "/kiem-tra-ai",
+      "/kiem-tra",
       "/kiem-tra-sao-ke",
       "/minh-bach",
       "/to-chuc",
@@ -264,7 +264,7 @@ async function resolveRedirectForPath(
 describe("permanent HTTP 301 redirects from legacy English public routes (DOS/Give#537)", () => {
   it("uses explicit statusCode: 301 on every redirect entry", async () => {
     const rules = (await nextConfig.redirects?.()) ?? []
-    expect(rules.length).toBe(53)
+    expect(rules.length).toBe(54)
     for (const rule of rules) {
       expect("statusCode" in rule ? rule.statusCode : undefined, rule.source).toBe(301)
       expect("permanent" in rule ? rule.permanent : undefined, rule.source).toBeUndefined()
@@ -308,9 +308,10 @@ describe("permanent HTTP 301 redirects from legacy English public routes (DOS/Gi
     ["/contact", "/lien-he"],
     ["/decree-93", "/nghi-dinh-93"],
     ["/nd-93", "/nghi-dinh-93"],
-    ["/ai-check", "/kiem-tra-ai"],
-    ["/scam-check", "/kiem-tra-ai"],
-    ["/check", "/kiem-tra-ai"],
+    ["/kiem-tra-ai/opengraph-image", "/kiem-tra/opengraph-image"],
+    ["/ai-check", "/kiem-tra"],
+    ["/scam-check", "/kiem-tra"],
+    ["/check", "/kiem-tra"],
     ["/budget-planner", "/du-toan"],
     ["/budget", "/du-toan"],
     ["/csr-proposal", "/de-xuat-csr"],
@@ -358,8 +359,8 @@ describe("permanent HTTP 301 redirects from legacy English public routes (DOS/Gi
       "/kiem-tra-sao-ke",
       "/nghi-dinh-93",
       "/nghi-dinh-93/opengraph-image",
-      "/kiem-tra-ai",
-      "/kiem-tra-ai/opengraph-image",
+      "/kiem-tra",
+      "/kiem-tra/opengraph-image",
       "/du-toan",
       "/du-toan/opengraph-image",
       "/de-xuat-csr",

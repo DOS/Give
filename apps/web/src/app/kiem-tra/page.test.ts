@@ -16,8 +16,8 @@ async function renderPublicAiCheckerPage(params?: Record<string, string | string
   return { html, doc }
 }
 
-describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#1034 UX Wave 2C)", () => {
-  it("exports canonical Vietnamese SEO metadata for /kiem-tra-ai", () => {
+describe("PublicAiCheckerPage (/kiem-tra, DOS/Give#1034 UX Wave 2C, DOS/Give#1394)", () => {
+  it("exports canonical Vietnamese SEO metadata for /kiem-tra", () => {
     expect(metadata.title).toContain("Kiểm tra độ tin cậy")
     expect(metadata.description).toContain("Facebook")
     expect(metadata.description).toContain("Threads")
@@ -26,12 +26,12 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#1034 UX Wave 2C)", () => {
     expect(metadata.description).toContain("tài khoản ngân hàng")
     expect(metadata.description).toContain("ảnh chụp màn hình")
     expect(metadata.description).toContain("thẻ kết quả ẩn danh")
-    expect(metadata.alternates?.canonical).toBe("/kiem-tra-ai")
+    expect(metadata.alternates?.canonical).toBe("/kiem-tra")
     expect(metadata.openGraph).toMatchObject({
       type: "website",
       siteName: "Give",
       locale: "vi_VN",
-      url: "/kiem-tra-ai",
+      url: "/kiem-tra",
     })
   })
 
@@ -111,7 +111,7 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#1034 UX Wave 2C)", () => {
       expect(html).toContain(faq.question)
       expect(html).toContain(faq.answer)
     }
-    const imageFaqQuestion = "Ảnh chụp bài kêu gọi hoặc biên nhận tải lên /kiem-tra-ai có bị lưu lại không?"
+    const imageFaqQuestion = "Ảnh chụp bài kêu gọi hoặc biên nhận tải lên /kiem-tra có bị lưu lại không?"
     expect(html).toContain(imageFaqQuestion)
     expect(html).toContain("máy chủ xử lý tạm thời trong phiên yêu cầu")
     expect(html).toContain("tuyệt đối không lưu vào cơ sở dữ liệu, tệp tin hay kho lưu trữ")

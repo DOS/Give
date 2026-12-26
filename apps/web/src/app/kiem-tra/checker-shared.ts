@@ -1,7 +1,7 @@
 /**
  * Pure client-safe types, URL/slug extraction, bank options, and curated
  * Vietnamese FAQs for the Public Community AI & DOSafe Trust Checker
- * (`/kiem-tra-ai`, DOS/Give#555).
+ * (`/kiem-tra`, DOS/Give#555).
  *
  * INVARIANT: Zero imports from `server-only`, `@/server/*`, `@/lib/supabase`,
  * `@/app/actions/*`, or `ai` so Client Components stay completely isolated from
@@ -101,7 +101,7 @@ export const SUPPORTED_CHECKER_BANKS: readonly SupportedBankOption[] = BANKS.fil
   name: bank.name,
 }))
 
-/** User-facing risk badge labels tailored for donors & citizens on `/kiem-tra-ai`. */
+/** User-facing risk badge labels tailored for donors & citizens on `/kiem-tra`. */
 export const CHECKER_RISK_BADGE_LABELS_VI: Record<RiskLevel, string> = {
   low: "Rủi ro thấp",
   medium: "Cần kiểm chứng thêm",
@@ -109,7 +109,7 @@ export const CHECKER_RISK_BADGE_LABELS_VI: Record<RiskLevel, string> = {
   critical: "Cảnh báo nghiêm trọng",
 }
 
-/** Pillar display titles on `/kiem-tra-ai`. */
+/** Pillar display titles on `/kiem-tra`. */
 export const CHECKER_PILLAR_TITLES_VI: Record<ScreeningPillar, string> = {
   phone: "Số điện thoại",
   bank_account: "Tài khoản ngân hàng",
@@ -576,7 +576,7 @@ export function getLinkFallbackNotice(
 }
 
 /**
- * Auto-detects the intent of a single-box input on `/kiem-tra-ai`:
+ * Auto-detects the intent of a single-box input on `/kiem-tra`:
  * - Give.vn campaign link (`/chien-dich/...`)
  * - External social/web URL (Facebook, Threads, X, TikTok, YouTube, Telegram, Zalo, shorteners, web)
  * - Vietnamese mobile phone number (`03/05/07/08/09` or `+84`)
@@ -937,7 +937,7 @@ function containsEmbeddedUrlPii(raw: string, options?: { allowBare84Phone?: bool
 
 /**
  * Validates and sanitizes an incoming `?url=` deep-link parameter for
- * `/kiem-tra-ai` (and outgoing `/kiem-tra?url=...` share links):
+ * `/kiem-tra` (and outgoing `/kiem-tra?url=...` share links):
  * - Enforces `MAX_LINK_URL_CHARS` (2048 chars).
  * - Rejects non-`http(s)` schemes (`javascript:`, `data:`, `file:`, `ftp:`, etc.),
  *   embedded credentials, non-default ports, IPv4/IPv6/integer IP literals,
@@ -1050,7 +1050,7 @@ function normalizeShareBaseOrigin(baseOrigin: string | undefined): string {
 }
 
 /**
- * Generates a clean, Decree-13-safe share link for `/kiem-tra-ai`:
+ * Generates a clean, Decree-13-safe share link for `/kiem-tra`:
  * - Give.vn campaign checks -> `https://give.vn/kiem-tra?url=https%3A%2F%2Fgive.vn%2Fchien-dich%2F<slug>`
  * - Safe external link checks -> `https://give.vn/kiem-tra?url=<encoded-safe-url>`
  * - Phone-only, bank-account-only, free-text, or PII-in-URL checks -> clean

@@ -76,7 +76,7 @@ describe("guided-fallback", () => {
       mode: "public",
       text: "Cách kiểm tra cờ đỏ gian lận và DOSafe",
     })
-    expect(fraud).toContain("/kiem-tra-ai")
+    expect(fraud).toContain("`/kiem-tra`")
     expect(fraud).toContain("/minh-bach")
     expect(fraud).toContain("Facebook/Zalo")
     expect(fraud).toContain("biên nhận")
@@ -87,7 +87,7 @@ describe("guided-fallback", () => {
       mode: "public",
       text: "Mình chỉ có ảnh chụp bài kêu gọi Facebook và biên nhận chuyển khoản thì kiểm tra thế nào?",
     })
-    expect(screenshotPrompt).toContain("/kiem-tra-ai")
+    expect(screenshotPrompt).toContain("`/kiem-tra`")
     expect(screenshotPrompt).toContain("bộ nhớ xử lý của máy chủ")
     expect(screenshotPrompt).toContain("DOSafe")
     expect(screenshotPrompt).toContain("Nghị định 13/2023")
@@ -108,7 +108,7 @@ describe("guided-fallback", () => {
     expect(defaultPublicFull).toContain("Khoản 2 Điều 8")
     expect(defaultPublicFull).toContain("Điều 22–24")
     expect(defaultPublicFull).toContain("Nghị định 13")
-    expect(defaultPublicFull).toContain("/kiem-tra-ai")
+    expect(defaultPublicFull).toContain("`/kiem-tra`")
     expect(defaultPublicFull).toContain("quét ảnh")
     expect(defaultPublicFull).toContain("không lưu trữ trên máy chủ")
 
@@ -122,7 +122,7 @@ describe("guided-fallback", () => {
     expect(defaultPublicSafe).not.toContain("dưới 60 giây")
   })
 
-  it("answers PDF & bank statement verification queries with /kiem-tra-sao-ke, 47 NAPAS banks, Decree 13 zero-upload, and /kiem-tra-ai for scans", () => {
+  it("answers PDF & bank statement verification queries with /kiem-tra-sao-ke, 47 NAPAS banks, Decree 13 zero-upload, and /kiem-tra for scans", () => {
     const prompts = [
       "Cách đọc sao kê PDF từ app ngân hàng trên Give?",
       "sao ke pdf co bi tai len may chu khong?",
@@ -141,7 +141,7 @@ describe("guided-fallback", () => {
       expect(answer, `Prompt: ${text}`).toContain("Nghị định 13/2023")
       expect(answer, `Prompt: ${text}`).toContain("chính xác đến từng đồng VNĐ")
       expect(answer, `Prompt: ${text}`).toContain("JPEG/PNG/WebP")
-      expect(answer, `Prompt: ${text}`).toContain("/kiem-tra-ai")
+      expect(answer, `Prompt: ${text}`).toContain("`/kiem-tra`")
       expect(answer, `Prompt: ${text}`).toContain("mật khẩu")
     }
 
@@ -178,7 +178,7 @@ describe("guided-fallback", () => {
       mode: "public",
       text: "Ảnh chụp màn hình bài kêu gọi Facebook này có phải lừa đảo không?",
     })
-    expect(screenshotScam).toContain("/kiem-tra-ai")
+    expect(screenshotScam).toContain("`/kiem-tra`")
     expect(screenshotScam).not.toContain("/kiem-tra-sao-ke")
   })
 
@@ -221,7 +221,7 @@ describe("guided-fallback", () => {
       mode: "public",
       text: "Mình định ủng hộ bài kêu gọi này, kiểm tra lừa đảo và số tài khoản DOSafe ở đâu?",
     })
-    expect(donorScamQuery).toContain("/kiem-tra-ai")
+    expect(donorScamQuery).toContain("`/kiem-tra`")
     expect(donorScamQuery).not.toContain("/tao-chien-dich")
     expect(donorScamQuery).not.toContain("Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe")
 
@@ -229,7 +229,7 @@ describe("guided-fallback", () => {
       mode: "public",
       text: "Mình muốn kiểm tra trước khi gửi tiền ủng hộ ở đâu?",
     })
-    expect(donorBeforeSendingMoney).toContain("/kiem-tra-ai")
+    expect(donorBeforeSendingMoney).toContain("`/kiem-tra`")
     expect(donorBeforeSendingMoney).not.toContain("/tao-chien-dich")
     expect(donorBeforeSendingMoney).not.toContain("Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe")
 
@@ -237,7 +237,7 @@ describe("guided-fallback", () => {
       mode: "public",
       text: "Kiểm tra trước khi gửi tiền ủng hộ bài kêu gọi này có lừa đảo không?",
     })
-    expect(donorBeforeSendingScam).toContain("/kiem-tra-ai")
+    expect(donorBeforeSendingScam).toContain("`/kiem-tra`")
     expect(donorBeforeSendingScam).not.toContain("/tao-chien-dich")
     expect(donorBeforeSendingScam).not.toContain("Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe")
 
@@ -245,7 +245,7 @@ describe("guided-fallback", () => {
       mode: "public",
       text: "Người tạo chiến dịch này có lừa đảo không, kiểm tra DOSafe ở đâu?",
     })
-    expect(donorAboutCreatorScam).toContain("/kiem-tra-ai")
+    expect(donorAboutCreatorScam).toContain("`/kiem-tra`")
     expect(donorAboutCreatorScam).not.toContain("/tao-chien-dich")
     expect(donorAboutCreatorScam).not.toContain("Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe")
 
@@ -265,7 +265,7 @@ describe("guided-fallback", () => {
     expect(organizerPdfBeforeSubmit).not.toContain("Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe")
   })
 
-  it("routes disbursement evidence Decree 13 PII redaction & AI receipt reconciliation queries cleanly without hijacking /kiem-tra-ai, /kiem-tra-sao-ke, /tao-chien-dich, or report queries (DOS/Give#641, #838)", () => {
+  it("routes disbursement evidence Decree 13 PII redaction & AI receipt reconciliation queries cleanly without hijacking /kiem-tra, /kiem-tra-sao-ke, /tao-chien-dich, or report queries (DOS/Give#641, #838)", () => {
     const positivePrompts = [
       "Làm sao che CCCD, SĐT trên ảnh hóa đơn giải ngân theo Nghị định 13?",
       "Đối chiếu hóa đơn giải ngân bằng AI ở đâu?",
@@ -332,12 +332,12 @@ describe("guided-fallback", () => {
     expect(publicAskingDisbursement).not.toContain(OWNER_DISBURSEMENT_SCREEN_MARKER)
     expect(publicAskingDisbursement).not.toContain("content_only")
 
-    // Negative regression: donor receipt screenshot scam check -> /kiem-tra-ai (NO disbursement redaction builder)
+    // Negative regression: donor receipt screenshot scam check -> /kiem-tra (NO disbursement redaction builder)
     const donorReceiptScam = buildGuidedVietnameseResponse({
       mode: "public",
       text: "Quét ảnh biên nhận chuyển khoản bài kêu gọi này có lừa đảo không?",
     })
-    expect(donorReceiptScam).toContain("/kiem-tra-ai")
+    expect(donorReceiptScam).toContain("`/kiem-tra`")
     expect(donorReceiptScam).not.toContain("Che dữ liệu cá nhân (Nghị định 13) & Đối chiếu hóa đơn giải ngân")
 
     // Negative regression: bank statement PDF check -> /kiem-tra-sao-ke
@@ -356,12 +356,12 @@ describe("guided-fallback", () => {
     expect(bankStatementPdfPii).toContain("/kiem-tra-sao-ke")
     expect(bankStatementPdfPii).not.toContain("Che dữ liệu cá nhân (Nghị định 13) & Đối chiếu hóa đơn giải ngân")
 
-    // Negative regression: donor trust/authenticity queries about creator disbursement claims -> /kiem-tra-ai & /minh-bach
+    // Negative regression: donor trust/authenticity queries about creator disbursement claims -> /kiem-tra & /minh-bach
     const donorCreatorTrust = buildGuidedVietnameseResponse({
       mode: "public",
       text: "Người tạo chiến dịch giải trình khoản chi có uy tín không?",
     })
-    expect(donorCreatorTrust).toContain("/kiem-tra-ai")
+    expect(donorCreatorTrust).toContain("`/kiem-tra`")
     expect(donorCreatorTrust).toContain("/minh-bach")
     expect(donorCreatorTrust).not.toContain("Che dữ liệu cá nhân (Nghị định 13) & Đối chiếu hóa đơn giải ngân")
     expect(donorCreatorTrust).not.toContain("/tao-chien-dich")
@@ -370,7 +370,7 @@ describe("guided-fallback", () => {
       mode: "public",
       text: "Kiểm tra hóa đơn giải ngân của chiến dịch này có thật không?",
     })
-    expect(donorVerifyInvoiceReal).toContain("/kiem-tra-ai")
+    expect(donorVerifyInvoiceReal).toContain("`/kiem-tra`")
     expect(donorVerifyInvoiceReal).toContain("/minh-bach")
     expect(donorVerifyInvoiceReal).not.toContain("Che dữ liệu cá nhân (Nghị định 13) & Đối chiếu hóa đơn giải ngân")
     expect(donorVerifyInvoiceReal).not.toContain("/tao-chien-dich")
@@ -379,7 +379,7 @@ describe("guided-fallback", () => {
       mode: "public",
       text: "Đối chiếu hóa đơn giải ngân của chiến dịch này có thật không?",
     })
-    expect(donorCrossCheckInvoiceReal).toContain("/kiem-tra-ai")
+    expect(donorCrossCheckInvoiceReal).toContain("`/kiem-tra`")
     expect(donorCrossCheckInvoiceReal).toContain("/minh-bach")
     expect(donorCrossCheckInvoiceReal).not.toContain("Che dữ liệu cá nhân (Nghị định 13) & Đối chiếu hóa đơn giải ngân")
     expect(donorCrossCheckInvoiceReal).not.toContain("/tao-chien-dich")
@@ -432,7 +432,7 @@ describe("guided-fallback", () => {
       expect(answer, `Prompt: ${text}`).toContain("/bao-mat")
       expect(answer, `Prompt: ${text}`).not.toContain(OWNER_DISBURSEMENT_SCREEN_MARKER)
       expect(answer, `Prompt: ${text}`).not.toContain("/kiem-tra-sao-ke")
-      expect(answer, `Prompt: ${text}`).not.toContain("/kiem-tra-ai")
+      expect(answer, `Prompt: ${text}`).not.toContain("/kiem-tra")
       expect(answer, `Prompt: ${text}`).not.toContain("content_only")
     }
 
@@ -456,12 +456,12 @@ describe("guided-fallback", () => {
     expect(bankStatementPdf).toContain("/kiem-tra-sao-ke")
     expect(bankStatementPdf).not.toContain(REPORT_A4_MARKER)
 
-    // Negative regression 2: AI scam/screenshot check (/kiem-tra-ai, DOSafe donor trust) must NEVER be hijacked
+    // Negative regression 2: AI scam/screenshot check (/kiem-tra, DOSafe donor trust) must NEVER be hijacked
     const scamReportFake = buildGuidedVietnameseResponse({
       mode: "public",
       text: "Ảnh chụp báo cáo minh bạch này có phải lừa đảo giả mạo không? Kiểm tra DOSafe ở đâu?",
     })
-    expect(scamReportFake).toContain("/kiem-tra-ai")
+    expect(scamReportFake).toContain("`/kiem-tra`")
     expect(scamReportFake).not.toContain(REPORT_A4_MARKER)
 
     // Negative regression 3: Campaign creation / AI pre-flight (/tao-chien-dich) must NEVER be hijacked
@@ -531,7 +531,7 @@ describe("guided-fallback", () => {
       expect(answer, `Prompt: ${text}`).not.toContain(OWNER_DISBURSEMENT_SCREEN_MARKER)
       expect(answer, `Prompt: ${text}`).not.toContain("content_only")
       expect(answer, `Prompt: ${text}`).not.toContain("/kiem-tra-sao-ke")
-      expect(answer, `Prompt: ${text}`).not.toContain("/kiem-tra-ai")
+      expect(answer, `Prompt: ${text}`).not.toContain("/kiem-tra")
       expect(answer, `Prompt: ${text}`).not.toContain("/tao-chien-dich")
       expect(answer, `Prompt: ${text}`).not.toContain(REPORT_A4_MARKER)
     }
@@ -566,10 +566,10 @@ describe("guided-fallback", () => {
       expect(answer, `Prompt: ${text}`).not.toContain(UPDATE_AI_MARKER)
     }
 
-    // Negative regression 2: AI scam/screenshot check (/kiem-tra-ai) must NEVER be hijacked
+    // Negative regression 2: AI scam/screenshot check (/kiem-tra) must NEVER be hijacked
     for (const text of ["kiểm tra lừa đảo", "check ảnh chụp chuyển khoản", "kiểm tra STK DOSafe"]) {
       const answer = buildGuidedVietnameseResponse({ mode: "public", text })
-      expect(answer, `Prompt: ${text}`).toContain("/kiem-tra-ai")
+      expect(answer, `Prompt: ${text}`).toContain("`/kiem-tra`")
       expect(answer, `Prompt: ${text}`).not.toContain(UPDATE_SECTION_MARKER)
       expect(answer, `Prompt: ${text}`).not.toContain(UPDATE_AI_MARKER)
     }
@@ -684,7 +684,7 @@ describe("guided-fallback", () => {
       expect(answer, `Prompt: ${text}`).not.toContain(OWNER_DISBURSEMENT_SCREEN_MARKER)
       expect(answer, `Prompt: ${text}`).not.toContain("content_only")
       expect(answer, `Prompt: ${text}`).not.toContain("/kiem-tra-sao-ke")
-      expect(answer, `Prompt: ${text}`).not.toContain("/kiem-tra-ai")
+      expect(answer, `Prompt: ${text}`).not.toContain("/kiem-tra")
       expect(answer, `Prompt: ${text}`).not.toContain("/tao-chien-dich")
       expect(answer, `Prompt: ${text}`).not.toContain(UPDATE_SECTION_MARKER)
     }
@@ -758,7 +758,7 @@ describe("guided-fallback", () => {
       expect(answer, `Prompt: ${text}`).not.toContain(IMPACT_REPORT_AI_MARKER)
     }
 
-    // Non-collision 5: Statement checker (/kiem-tra-sao-ke), AI scam check (/kiem-tra-ai), and violation reports must NEVER be hijacked
+    // Non-collision 5: Statement checker (/kiem-tra-sao-ke), AI scam check (/kiem-tra), and violation reports must NEVER be hijacked
     for (const text of ["kiểm tra sao kê PDF ngân hàng trước khi làm báo cáo tổng kết", "đối soát sao kê ngân hàng"]) {
       const answer = buildGuidedVietnameseResponse({ mode: "public", text })
       expect(answer, `Prompt: ${text}`).toContain("/kiem-tra-sao-ke")
@@ -768,7 +768,7 @@ describe("guided-fallback", () => {
 
     for (const text of ["Báo cáo tổng kết này có phải lừa đảo giả mạo không?", "kiểm tra STK DOSafe"]) {
       const answer = buildGuidedVietnameseResponse({ mode: "public", text })
-      expect(answer, `Prompt: ${text}`).toContain("/kiem-tra-ai")
+      expect(answer, `Prompt: ${text}`).toContain("`/kiem-tra`")
       expect(answer, `Prompt: ${text}`).not.toContain(IMPACT_REPORT_SECTION_MARKER)
       expect(answer, `Prompt: ${text}`).not.toContain(IMPACT_REPORT_AI_MARKER)
     }
@@ -872,13 +872,13 @@ describe("guided-fallback", () => {
     expect(statementMb).toContain("/kiem-tra-sao-ke")
     expect(statementMb).not.toContain(realtimeMarker)
 
-    // Non-collision: donor scam check mentioning a bank stays on /kiem-tra-ai
+    // Non-collision: donor scam check mentioning a bank stays on /kiem-tra
     const donorScamBank = buildGuidedVietnameseResponse({
       mode: "public",
       text: "Kiểm tra số tài khoản Vietcombank này có lừa đảo trên DOSafe không?",
       env: FULL_15_BANKS_ENV,
     })
-    expect(donorScamBank).toContain("/kiem-tra-ai")
+    expect(donorScamBank).toContain("`/kiem-tra`")
     expect(donorScamBank).not.toContain(realtimeMarker)
 
     // Non-collision: substring containing a short bank code ("vib" in "vibe") must not trigger realtime bank guidance

@@ -66,7 +66,7 @@ const ROLE_QUICK_PATHS: readonly {
     summary: "Xem chiến dịch đang mở và tự kiểm tra minh bạch miễn phí trước khi chuyển tiền.",
     links: [
       { href: "/chien-dich", label: "Xem chiến dịch →" },
-      { href: "/kiem-tra-ai", label: "Kiểm tra độ tin cậy bằng AI →" },
+      { href: "/kiem-tra", label: "Kiểm tra độ tin cậy bằng AI →" },
       { href: "/kiem-tra-sao-ke", label: "Kiểm tra sao kê ngân hàng →" },
     ],
   },

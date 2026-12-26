@@ -970,7 +970,7 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
     expect(container.querySelector("[data-truncated-callout]")).toBeNull()
   })
 
-  it("renders dedicated warning callout with /kiem-tra-ai CTA for scanned PDFs and never shows opt-in AI column mapper", async () => {
+  it("renders dedicated warning callout with /kiem-tra CTA for scanned PDFs and never shows opt-in AI column mapper", async () => {
     const fetchMock = vi.fn(() => {
       throw new Error("Zero network requests allowed for scanned PDFs")
     })
@@ -990,10 +990,10 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
     expect(normalizeText(scannedCallout.textContent)).toContain("scan")
     expect(normalizeText(scannedCallout.textContent)).toContain("Excel (.xlsx)")
 
-    const aiImageLink = scannedCallout.querySelector<HTMLAnchorElement>('a[href="/kiem-tra-ai"]')!
+    const aiImageLink = scannedCallout.querySelector<HTMLAnchorElement>('a[href="/kiem-tra"]')!
     expect(aiImageLink).not.toBeNull()
     expect(normalizeText(aiImageLink.textContent)).toContain("Chụp ảnh trang (JPEG/PNG/WebP)")
-    expect(normalizeText(aiImageLink.textContent)).toContain("/kiem-tra-ai")
+    expect(normalizeText(aiImageLink.textContent)).toMatch(/\/kiem-tra(?![a-z0-9-])/)
     expect(aiImageLink.className).toContain("btn-secondary")
     expect(aiImageLink.className).not.toContain("btn-primary")
 

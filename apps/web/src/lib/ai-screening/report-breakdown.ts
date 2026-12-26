@@ -3,7 +3,7 @@
  *
  * Transforms any `ScreeningReport` (plus optional link inspection, consistency,
  * AI accuracy/scam metadata, or user-provided input context) into 4 structured,
- * Decree-13 PII-safe Vietnamese blocks designed for `/kiem-tra-ai`:
+ * Decree-13 PII-safe Vietnamese blocks designed for `/kiem-tra`:
  * 1. `accuracyOverview` — Thông tin có chính xác & nhất quán không?
  * 2. `scamRedFlags`     — Dấu hiệu nghi vấn / lừa đảo (tagged by origin)
  * 3. `itemRisks`        — Mức độ rủi ro theo từng thông tin cung cấp (5 rows)

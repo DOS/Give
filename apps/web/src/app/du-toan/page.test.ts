@@ -71,7 +71,7 @@ describe("BudgetPlannerPage (/du-toan, DOS/Give#551)", () => {
     expect(bottomSection.textContent).toContain("mốc giải ngân")
     expect(bottomSection.querySelector('a[href="/nghi-dinh-93"]')).not.toBeNull()
     expect(bottomSection.querySelector('a[href="/minh-bach"]')).not.toBeNull()
-    const bottomAiLink = bottomSection.querySelector('a[href="/kiem-tra-ai"]')
+    const bottomAiLink = bottomSection.querySelector('a[href="/kiem-tra"]')
     expect(bottomAiLink).not.toBeNull()
     expect(bottomAiLink?.textContent).toContain("Kiểm tra độ tin cậy chiến dịch")
     const bottomCsrLink = bottomSection.querySelector('a[href="/de-xuat-csr"]')
@@ -172,7 +172,7 @@ describe("BudgetPlannerPage (/du-toan, DOS/Give#551)", () => {
     expect(String(metadata.description ?? "")).not.toMatch(FORBIDDEN_JARGON_REGEX)
     expect(text).not.toMatch(FORBIDDEN_JARGON_REGEX)
     expect(jsonLdText).not.toMatch(FORBIDDEN_JARGON_REGEX)
-    expect(doc.querySelector('#nguyen-tac-du-toan-minh-bach a[href="/kiem-tra-ai"]')?.textContent).toContain(
+    expect(doc.querySelector('#nguyen-tac-du-toan-minh-bach a[href="/kiem-tra"]')?.textContent).toContain(
       "Kiểm tra độ tin cậy chiến dịch"
     )
   })

@@ -1,7 +1,7 @@
 import { Skeleton } from "@/components/ui/Skeleton"
 
 /**
- * Community smart AI checker shimmer skeleton (`/kiem-tra-ai`): matches the
+ * Community smart AI checker shimmer skeleton (`/kiem-tra`): matches the
  * clean hero header, 1-box smart checker card, and 2-column 4-step verification
  * pillars below the fold (DOS/Give#1346).
  */

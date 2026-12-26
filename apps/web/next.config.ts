@@ -195,20 +195,25 @@ const nextConfig: NextConfig = {
         destination: "/nghi-dinh-93",
         statusCode: 301,
       },
-      // Legacy English AI & scam checker aliases → canonical Vietnamese slug (DOS/Give#558).
+      // Legacy AI & scam checker aliases → canonical Vietnamese slug `/kiem-tra` (DOS/Give#558, DOS/Give#1394).
+      {
+        source: "/kiem-tra-ai/opengraph-image",
+        destination: "/kiem-tra/opengraph-image",
+        statusCode: 301,
+      },
       {
         source: "/ai-check",
-        destination: "/kiem-tra-ai",
+        destination: "/kiem-tra",
         statusCode: 301,
       },
       {
         source: "/scam-check",
-        destination: "/kiem-tra-ai",
+        destination: "/kiem-tra",
         statusCode: 301,
       },
       {
         source: "/check",
-        destination: "/kiem-tra-ai",
+        destination: "/kiem-tra",
         statusCode: 301,
       },
       // Legacy English budget planner & CSR proposal aliases → canonical Vietnamese slugs (DOS/Give#553).

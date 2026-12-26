@@ -132,13 +132,13 @@ describe("sse-client helpers", () => {
 
   it("extracts only strict allowlisted canonical Vietnamese Give routes and never external/unsafe URLs", () => {
     const sample =
-      "Xem `/nghi-dinh-93`, lập dự toán tại /du-toan, bỏ qua https://evil.example/minh-bach và javascript:alert(1) và /campaigns/legacy."
+      "Xem `/nghi-dinh-93`, lập dự toán tại /du-toan, kiểm tra tại `/kiem-tra` và sao kê `/kiem-tra-sao-ke`, bỏ qua /kiem-tra-ai và https://evil.example/minh-bach và javascript:alert(1) và /campaigns/legacy."
     const routes = extractReferencedGiveRoutes(sample)
-    expect(routes.map((r) => r.href)).toEqual(["/nghi-dinh-93", "/du-toan"])
+    expect(routes.map((r) => r.href)).toEqual(["/nghi-dinh-93", "/du-toan", "/kiem-tra", "/kiem-tra-sao-ke"])
 
     const segments = tokenizeAssistantText(sample)
     const linkedHrefs = segments.filter((s) => s.kind === "link").map((s) => s.href)
-    expect(linkedHrefs).toEqual(["/nghi-dinh-93", "/du-toan"])
+    expect(linkedHrefs).toEqual(["/nghi-dinh-93", "/du-toan", "/kiem-tra", "/kiem-tra-sao-ke"])
     expect(formatRetryAfterVi(15)).toBe("15 giây")
     expect(formatRetryAfterVi(125)).toBe("3 phút")
   })

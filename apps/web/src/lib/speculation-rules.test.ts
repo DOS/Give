@@ -102,7 +102,7 @@ describe("speculation-rules (DOS/Give#758 & DOS/Give#1045)", () => {
     "/u/quy-ban-may",
     "/minh-bach",
     "/kiem-tra-sao-ke",
-    "/kiem-tra-ai",
+    "/kiem-tra",
     "/trai-nghiem",
     "/trai-nghiem/bua-com-vung-cao",
     "/trai-nghiem/nuoc-sach-ban-may",
