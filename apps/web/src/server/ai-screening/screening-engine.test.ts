@@ -2075,4 +2075,70 @@ describe("screening-engine", () => {
     expect(multiSignal?.detailVi).toContain("4/5")
     expect(multiSignal?.detailVi).toContain("còn 1 mục chưa đối chiếu tự động")
   })
+
+  it("counts only succeeded (status === 'ok') DOSafe lookups in multi-entity coverage and discloses 429/unavailable failures honestly (P1 regression)", async () => {
+    const twoBankPageFetch = vi
+      .fn<typeof fetch>()
+      .mockImplementation(
+        async () =>
+          new Response(
+            "<html><head><title>Keu goi</title></head><body><p>VCB 1111111111 va MB 2222222222</p></body></html>",
+            { status: 200, headers: { "content-type": "text/html" } }
+          )
+      )
+
+    // 1. Second account lookup returns HTTP 429 (rate_limited) -> MUST report 1/2 (never 2/2) and explain DOSafe failure
+    const partial429Fetch = vi.fn<typeof fetch>().mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { entityType?: string; entityId?: string; url?: string }
+      if (body.entityType === "bank_account" && String(body.entityId).includes("2222222222")) {
+        return new Response("Too Many Requests", { status: 429 })
+      }
+      return new Response(
+        JSON.stringify({
+          entityType: body.entityType ?? "url",
+          entityId: body.entityId ?? body.url ?? "",
+          riskScore: 5,
+          riskLevel: "safe",
+          flagged: false,
+          categories: [],
+          sources: ["dosafe"],
+          signals: [],
+          clusterLinked: false,
+        }),
+        { status: 200 }
+      )
+    })
+
+    const partialReport = await runTrustScreening(
+      { surface: "public", socialUrl: "https://partial-429.example/post/1" },
+      {
+        dosafeOptions: { fetchImpl: partial429Fetch },
+        linkInspectorDeps: { dnsLookup: publicMockDns, fetchImpl: twoBankPageFetch },
+        skipAiAudit: true,
+      }
+    )
+    expect(partialReport.dosafe.status).toBe("partial")
+    const partialMultiSignal = partialReport.signals.find((s) => s.id === "link-multiple-extracted-entities")
+    expect(partialMultiSignal?.detailVi).toContain("1/2")
+    expect(partialMultiSignal?.detailVi).not.toContain("2/2")
+    expect(partialMultiSignal?.detailVi).toContain("DOSafe tạm thời không phản hồi hoặc giới hạn tốc độ")
+
+    // 2. All DOSafe lookups fail (HTTP 503) -> MUST report "Chưa đối chiếu được" (never 2/2)
+    const allUnavailableFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response("Service Unavailable", { status: 503 }))
+
+    const unavailableReport = await runTrustScreening(
+      { surface: "public", socialUrl: "https://down-dosafe.example/post/2" },
+      {
+        dosafeOptions: { fetchImpl: allUnavailableFetch },
+        linkInspectorDeps: { dnsLookup: publicMockDns, fetchImpl: twoBankPageFetch },
+        skipAiAudit: true,
+      }
+    )
+    expect(unavailableReport.dosafe.status).toBe("unavailable")
+    const unavailableMultiSignal = unavailableReport.signals.find((s) => s.id === "link-multiple-extracted-entities")
+    expect(unavailableMultiSignal?.detailVi).toContain("Chưa đối chiếu được 2 mục trích xuất từ trang do DOSafe")
+    expect(unavailableMultiSignal?.detailVi).not.toContain("2/2")
+  })
 })

@@ -379,6 +379,9 @@ export interface ScreeningEngineOptions {
 interface DosafeTask {
   pillar: ScreeningPillar
   isExactInspectedUrl?: boolean
+  phoneE164?: string
+  bankEntityId?: string
+  bankCompactNumber?: string
   run: () => Promise<DosafeCallResult>
 }
 
@@ -804,28 +807,19 @@ function buildAiLinkContext(linkResult: LinkInspectionResult | null): AiAuditLin
   }
 }
 
-interface DosafeTaskPlan {
-  tasks: DosafeTask[]
-  scheduledPhoneE164s: Set<string>
-  scheduledBankEntityIds: Set<string>
-  scheduledBankRawNumbers: Set<string>
-}
-
 function buildDosafeTasks(
   input: ScreeningInput,
   baseInput: ScreeningInput,
   userStoryExternalUrls: readonly string[],
   linkResult: LinkInspectionResult | null,
   opts?: DosafeCheckOptions
-): DosafeTaskPlan {
+): DosafeTask[] {
+  if (input.skipExternalCalls) return []
+
+  const tasks: DosafeTask[] = []
   const scheduledPhoneE164s = new Set<string>()
   const scheduledBankEntityIds = new Set<string>()
   const scheduledBankRawNumbers = new Set<string>()
-  if (input.skipExternalCalls) {
-    return { tasks: [], scheduledPhoneE164s, scheduledBankEntityIds, scheduledBankRawNumbers }
-  }
-
-  const tasks: DosafeTask[] = []
 
   // 1. Primary phone check
   const normalizedPhone = normalizeVnPhone(input.phone)
@@ -833,6 +827,7 @@ function buildDosafeTasks(
     scheduledPhoneE164s.add(normalizedPhone.e164)
     tasks.push({
       pillar: "phone",
+      phoneE164: normalizedPhone.e164,
       run: () => checkDosafeEntity("phone", normalizedPhone.e164, opts),
     })
   }
@@ -846,6 +841,8 @@ function buildDosafeTasks(
       if (compactNum) scheduledBankRawNumbers.add(compactNum)
       tasks.push({
         pillar: "bank_account",
+        bankEntityId: formattedBankId,
+        bankCompactNumber: compactNum || undefined,
         run: () => checkDosafeEntity("bank_account", formattedBankId, opts),
       })
     }
@@ -968,6 +965,8 @@ function buildDosafeTasks(
           compactNum,
           task: {
             pillar: "bank_account",
+            bankEntityId: candidateBankId,
+            bankCompactNumber: compactNum,
             run: () => checkDosafeEntity("bank_account", candidateBankId, opts),
           },
         })
@@ -985,6 +984,7 @@ function buildDosafeTasks(
           e164: norm.e164,
           task: {
             pillar: "phone",
+            phoneE164: norm.e164,
             run: () => checkDosafeEntity("phone", norm.e164, opts),
           },
         })
@@ -1017,12 +1017,7 @@ function buildDosafeTasks(
     }
   }
 
-  return {
-    tasks: tasks.slice(0, DOSAFE_MAX_CALLS_PER_SCREENING),
-    scheduledPhoneE164s,
-    scheduledBankEntityIds,
-    scheduledBankRawNumbers,
-  }
+  return tasks.slice(0, DOSAFE_MAX_CALLS_PER_SCREENING)
 }
 
 function summarizeDosafeStatus(
@@ -1108,14 +1103,13 @@ export async function runTrustScreening(
     .join("\n")
   const userStoryExternalUrls = extractExternalUrls(userCombinedText)
 
-  const dosafeTaskPlan = buildDosafeTasks(
+  const dosafeTasks = buildDosafeTasks(
     enrichedInput,
     baseInput,
     userStoryExternalUrls,
     linkResult,
     options.dosafeOptions
   )
-  const dosafeTasks = dosafeTaskPlan.tasks
 
   // Execute Give DB cross-check and bounded DOSafe lookups in parallel
   const [dbCheck, dosafeOutcomes] = await Promise.all([
@@ -1124,6 +1118,9 @@ export async function runTrustScreening(
       dosafeTasks.map(async (task) => ({
         pillar: task.pillar,
         isExactInspectedUrl: task.isExactInspectedUrl === true,
+        phoneE164: task.phoneE164,
+        bankEntityId: task.bankEntityId,
+        bankCompactNumber: task.bankCompactNumber,
         result: await task.run(),
       }))
     ),
@@ -1136,10 +1133,19 @@ export async function runTrustScreening(
     campaign_content: [],
   }
   const allVerdicts: DosafeEntityVerdict[] = []
+  const succeededPhoneE164s = new Set<string>()
+  const succeededBankEntityIds = new Set<string>()
+  const succeededBankRawNumbers = new Set<string>()
+  const failedPhoneE164s = new Set<string>()
+  const failedBankEntityIds = new Set<string>()
+  const failedBankRawNumbers = new Set<string>()
   let dosafeVerifiedExact = false
 
   for (const outcome of dosafeOutcomes) {
     if (outcome.result.status === "ok") {
+      if (outcome.phoneE164) succeededPhoneE164s.add(outcome.phoneE164)
+      if (outcome.bankEntityId) succeededBankEntityIds.add(outcome.bankEntityId)
+      if (outcome.bankCompactNumber) succeededBankRawNumbers.add(outcome.bankCompactNumber)
       const verdict = sanitizeDosafeVerdictForReport(outcome.result.verdict)
       verdictsByPillar[outcome.pillar].push(verdict)
       allVerdicts.push(verdict)
@@ -1153,6 +1159,10 @@ export async function runTrustScreening(
       ) {
         dosafeVerifiedExact = true
       }
+    } else if (outcome.result.status === "rate_limited" || outcome.result.status === "unavailable") {
+      if (outcome.phoneE164) failedPhoneE164s.add(outcome.phoneE164)
+      if (outcome.bankEntityId) failedBankEntityIds.add(outcome.bankEntityId)
+      if (outcome.bankCompactNumber) failedBankRawNumbers.add(outcome.bankCompactNumber)
     }
   }
 
@@ -1315,32 +1325,49 @@ export async function runTrustScreening(
 
     const totalExtracted = linkResult.entities.phones.length + linkResult.entities.bankAccounts.length
     let checkedExtracted = 0
+    let failedExtracted = 0
     for (const candidate of linkResult.entities.phones) {
       const norm = normalizeVnPhone(candidate.local || candidate.e164)
-      if (norm && dosafeTaskPlan.scheduledPhoneE164s.has(norm.e164)) {
+      if (!norm) continue
+      if (succeededPhoneE164s.has(norm.e164)) {
         checkedExtracted += 1
+      } else if (failedPhoneE164s.has(norm.e164)) {
+        failedExtracted += 1
       }
     }
     for (const candidate of linkResult.entities.bankAccounts) {
       const compactNum = normalizeBankAccountCompact(candidate.accountNumber)
       const bankId = formatDosafeBankAccountEntityId(candidate.accountNumber, candidate.bankCode, candidate.bankBin)
-      if (
-        (bankId && dosafeTaskPlan.scheduledBankEntityIds.has(bankId)) ||
-        (!candidate.bankCode &&
-          !candidate.bankBin &&
-          compactNum &&
-          dosafeTaskPlan.scheduledBankRawNumbers.has(compactNum))
-      ) {
+      const matchedSucceeded =
+        (bankId && succeededBankEntityIds.has(bankId)) ||
+        (!candidate.bankCode && !candidate.bankBin && compactNum && succeededBankRawNumbers.has(compactNum))
+      const matchedFailed =
+        (bankId && failedBankEntityIds.has(bankId)) ||
+        (!candidate.bankCode && !candidate.bankBin && compactNum && failedBankRawNumbers.has(compactNum))
+      if (matchedSucceeded) {
         checkedExtracted += 1
+      } else if (matchedFailed) {
+        failedExtracted += 1
       }
     }
     const uncheckedExtracted = Math.max(0, totalExtracted - checkedExtracted)
-    const coverageClause =
-      checkedExtracted === 0
-        ? `Chưa đối chiếu tự động ${totalExtracted} mục trích xuất từ trang trên DOSafe`
-        : uncheckedExtracted > 0
-          ? `Hệ thống đã đối chiếu tự động ${checkedExtracted}/${totalExtracted} mục trên DOSafe (còn ${uncheckedExtracted} mục chưa đối chiếu tự động do hạn mức ${DOSAFE_MAX_CALLS_PER_SCREENING} lượt hoặc bộ lọc đầu vào)`
-          : `Hệ thống đã đối chiếu tự động cả ${checkedExtracted}/${totalExtracted} mục trên DOSafe`
+    const skippedByBudgetOrFilter = Math.max(0, uncheckedExtracted - failedExtracted)
+    let coverageClause: string
+    if (checkedExtracted === 0 && failedExtracted > 0) {
+      coverageClause = `Chưa đối chiếu được ${totalExtracted} mục trích xuất từ trang do DOSafe tạm thời không phản hồi hoặc giới hạn tốc độ`
+    } else if (checkedExtracted === 0) {
+      coverageClause = `Chưa đối chiếu tự động ${totalExtracted} mục trích xuất từ trang trên DOSafe`
+    } else if (uncheckedExtracted > 0 && failedExtracted > 0) {
+      const extraLimitClause =
+        skippedByBudgetOrFilter > 0
+          ? `; ${skippedByBudgetOrFilter} mục chưa đối chiếu tự động do hạn mức ${DOSAFE_MAX_CALLS_PER_SCREENING} lượt hoặc bộ lọc đầu vào`
+          : ""
+      coverageClause = `Hệ thống chỉ đối chiếu thành công ${checkedExtracted}/${totalExtracted} mục trên DOSafe (${failedExtracted} mục chưa đối chiếu được do DOSafe tạm thời không phản hồi hoặc giới hạn tốc độ${extraLimitClause})`
+    } else if (uncheckedExtracted > 0) {
+      coverageClause = `Hệ thống đã đối chiếu tự động ${checkedExtracted}/${totalExtracted} mục trên DOSafe (còn ${uncheckedExtracted} mục chưa đối chiếu tự động do hạn mức ${DOSAFE_MAX_CALLS_PER_SCREENING} lượt hoặc bộ lọc đầu vào)`
+    } else {
+      coverageClause = `Hệ thống đã đối chiếu tự động cả ${checkedExtracted}/${totalExtracted} mục trên DOSafe`
+    }
 
     pillars.campaign_content.signals = [
       ...pillars.campaign_content.signals,
