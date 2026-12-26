@@ -558,4 +558,123 @@ describe("AiPrecheckCard (DOS/Give#557)", () => {
     })
     container.remove()
   })
+
+  it("maps owner phone signals to /quan-ly, impersonation consistency signals to #content, formats Mã BIN cleanly, and renders link redirect & blocked tones (DOS/Give#1385)", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const action = vi.fn<() => Promise<OrganizerAiPrecheckResult>>(async () => ({
+      ok: true,
+      report: makeReport({
+        signals: [
+          {
+            id: "phone-invalid-vn-format",
+            pillar: "phone",
+            severity: "warn",
+            titleVi: "Số điện thoại chưa đúng định dạng Việt Nam",
+            detailVi: "Mã BIN 970436 và số điện thoại cần kiểm tra lại.",
+            source: "rules",
+          },
+          {
+            id: "consistency-give-impersonation-claim",
+            pillar: "organizer",
+            severity: "flag",
+            titleVi: "Nội dung tự nhận là tài khoản chính thức của Give nhưng chưa xác minh",
+            detailVi: "Cần sửa lại cách diễn đạt trong phần giới thiệu chiến dịch.",
+            source: "rules",
+          },
+        ],
+        linkInspection: {
+          urlMasked: "bit.ly/abc123",
+          platform: "shortener",
+          platformLabelVi: "Liên kết rút gọn",
+          domain: "bit.ly",
+          finalDomain: "dest.example.org",
+          isHttps: true,
+          isShortener: true,
+          fetchStatus: "fetched",
+          fetchNoteVi: "Đã mở rộng liên kết rút gọn tới trang đích.",
+          extractedPhoneCount: 0,
+          extractedBankAccountCount: 0,
+        },
+        ai: {
+          status: "ok",
+          decree93Gaps: [],
+          recommendedChecksVi: [],
+        },
+      }),
+      scope: "full_owner",
+    }))
+
+    const container = document.createElement("div")
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    await act(async () => {
+      root.render(createElement(AiPrecheckCard, { isOwner: true, action }))
+    })
+    await act(async () => {
+      container.querySelector("button")!.click()
+    })
+
+    // Owner phone signal links to /quan-ly, and organizer impersonation signal links to #content
+    expect(container.querySelector('ul.divide-y a[href="/quan-ly"]')).not.toBeNull()
+    expect(container.querySelector('ul.divide-y a[href="#content"]')).not.toBeNull()
+
+    // "Mã BIN 970436" -> "Mã ngân hàng 970436" (no stutter "Mã mã ngân hàng")
+    expect(container.textContent).toContain("Mã ngân hàng 970436")
+    expect(container.textContent).not.toContain("Mã mã ngân hàng")
+    expect(container.textContent).not.toMatch(/\bBIN\b/)
+
+    // Link redirect destination & shortener badge rendered inside progressive disclosure
+    const linkDetails = container.querySelector("[data-ai-precheck-link-inspection]")
+    expect(linkDetails?.textContent).toContain("dest.example.org")
+    expect(linkDetails?.textContent).toContain("Liên kết rút gọn")
+
+    await act(async () => {
+      root.unmount()
+    })
+    container.remove()
+  })
+
+  it("omits owner financial copy in completeness InfoTip and suppresses green clear callout when riskLevel is elevated on content_only", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const action = vi.fn<() => Promise<OrganizerAiPrecheckResult>>(async () => ({
+      ok: true,
+      report: makeReport({
+        overallScore: 40,
+        riskLevel: "medium",
+        signals: [],
+        completeness: {
+          score: 100,
+          providedCount: 4,
+          missingFactsVi: [],
+        },
+        ai: {
+          status: "ok",
+          decree93Gaps: [],
+          recommendedChecksVi: [],
+        },
+      }),
+      scope: "content_only",
+    }))
+
+    const container = document.createElement("div")
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    await act(async () => {
+      root.render(createElement(AiPrecheckCard, { isOwner: false, action }))
+    })
+    await act(async () => {
+      container.querySelector("button")!.click()
+    })
+
+    const completenessTip = container.querySelector('[data-ai-precheck-completeness] [data-slot="infotip-popover"]')
+    expect(completenessTip?.textContent).not.toContain("tài khoản nhận tiền")
+    expect(container.textContent).not.toContain("Chưa phát hiện cảnh báo rủi ro nổi bật")
+
+    await act(async () => {
+      root.unmount()
+    })
+    container.remove()
+  })
 })

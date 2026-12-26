@@ -368,6 +368,47 @@ describe("runOrganizerAiPrecheckAction (DOS/Give#557)", () => {
       ...SAMPLE_REPORT,
       overallScore: 108,
       summaryVi: "Kiểm tra cho tài khoản 0011009988776 và SĐT 0912345678.",
+      signals: [
+        {
+          id: "content-offplatform-transfer-trap",
+          pillar: "campaign_content",
+          severity: "flag",
+          titleVi: "Kêu gọi chuyển ngoài Give",
+          detailVi: "Tránh dẫn SĐT 0912345678 trong bài.",
+          source: "ai",
+          evidenceQuote: "Liên hệ 0912345678 hoặc chuyển 0011009988776",
+          evidenceUrl: "https://evil.example/leak?phone=0912345678",
+        },
+      ],
+      dosafe: {
+        status: "ok",
+        verdicts: [
+          {
+            entityType: "url",
+            entityIdMasked: "https://zalo.me/0912345678?token=secret",
+            riskScore: 15,
+            riskLevel: "low",
+            flagged: false,
+            categories: [],
+            sources: [],
+            signals: ["Liên kết gắn SĐT 0912345678"],
+            clusterLinked: false,
+            summary: "   ",
+          },
+          {
+            entityType: "domain",
+            entityIdMasked: "example.org",
+            riskScore: 10,
+            riskLevel: "safe",
+            flagged: false,
+            categories: [],
+            sources: [],
+            signals: [],
+            clusterLinked: false,
+            summary: "Đối chiếu email owner@example.com không có cờ.",
+          },
+        ],
+      },
       completeness: {
         score: 72.6,
         providedCount: 4,
@@ -413,6 +454,8 @@ describe("runOrganizerAiPrecheckAction (DOS/Give#557)", () => {
 
     expect(res.scope).toBe("full_owner")
     expect(res.report.overallScore).toBe(100)
+    // Internal model identifier stays off client wire
+    expect(res.report.ai.model).toBeUndefined()
     expect(res.report.completeness).toEqual({
       score: 73,
       providedCount: 4,
@@ -428,6 +471,17 @@ describe("runOrganizerAiPrecheckAction (DOS/Give#557)", () => {
     expect(res.report.ai.scamIndicatorsVi?.[0]).not.toContain("0011009988776")
     expect(res.report.summaryVi).not.toContain("0011009988776")
     expect(res.report.summaryVi).not.toContain("0912345678")
+
+    // Signal evidenceQuote scrubbed and raw evidenceUrl omitted
+    expect(res.report.signals[0]?.evidenceUrl).toBeUndefined()
+    expect(res.report.signals[0]?.evidenceQuote).not.toContain("0912345678")
+    expect(res.report.signals[0]?.evidenceQuote).not.toContain("0011009988776")
+
+    // DOSafe URL verdict masked, whitespace summary omitted, summary/signals scrubbed
+    expect(res.report.dosafe.verdicts[0]?.entityIdMasked).toBe("zalo.me/****5678")
+    expect(res.report.dosafe.verdicts[0]?.summary).toBeUndefined()
+    expect(res.report.dosafe.verdicts[0]?.signals[0]).not.toContain("0912345678")
+    expect(res.report.dosafe.verdicts[1]?.summary).not.toContain("owner@example.com")
 
     expect(res.report.linkInspection).toEqual({
       urlMasked: "facebook.com/posts/12345",
@@ -446,7 +500,7 @@ describe("runOrganizerAiPrecheckAction (DOS/Give#557)", () => {
     })
   })
 
-  it("enforces #264 co-organizer isolation across v101 completeness, signals, verdicts, and linkInspection (DOS/Give#1385)", async () => {
+  it("enforces #264 co-organizer isolation across v101 completeness normalization, score/summary reconciliation, verdicts, and linkInspection (DOS/Give#1385)", async () => {
     state.session = { user: { id: EDITOR, email: null, name: null }, accessToken: "editor-jwt" }
     const baseHandler = state.userHandler
     state.userHandler = (call) => {
@@ -458,13 +512,17 @@ describe("runOrganizerAiPrecheckAction (DOS/Give#557)", () => {
 
     state.runTrustScreeningMock.mockResolvedValue({
       ...SAMPLE_REPORT,
+      overallScore: 82,
+      riskLevel: "critical",
+      trustLabelVi: "Phát hiện tín hiệu cảnh báo nghiêm trọng",
+      summaryVi: "Phát hiện 1 cờ cảnh báo nghiêm trọng từ tài khoản 0011009988776 (điểm rủi ro 82/100).",
       pillars: {
         ...SAMPLE_REPORT.pillars,
         bank_account: {
           pillar: "bank_account",
           labelVi: "Tài khoản nhận tiền",
-          score: 50,
-          level: "high",
+          score: 82,
+          level: "critical",
           checked: true,
           signals: [
             {
@@ -480,8 +538,8 @@ describe("runOrganizerAiPrecheckAction (DOS/Give#557)", () => {
         phone: {
           pillar: "phone",
           labelVi: "Số điện thoại",
-          score: 20,
-          level: "low",
+          score: 60,
+          level: "high",
           checked: true,
           signals: [
             {
@@ -498,6 +556,23 @@ describe("runOrganizerAiPrecheckAction (DOS/Give#557)", () => {
               severity: "warn",
               titleVi: "Nội dung bài viết có SĐT kêu gọi liên hệ ngoài Give",
               detailVi: "Nên bỏ SĐT 0987654321 khỏi phần câu chuyện.",
+              source: "rules",
+            },
+          ],
+        },
+        campaign_content: {
+          pillar: "campaign_content",
+          labelVi: "Nội dung & Nghị định 93",
+          score: 18,
+          level: "low",
+          checked: true,
+          signals: [
+            {
+              id: "consistency-high-goal-missing-transparency",
+              pillar: "campaign_content",
+              severity: "warn",
+              titleVi: "Mục tiêu lớn nhưng chưa rõ mốc giải ngân",
+              detailVi: "Nên chia mốc giải ngân rõ ràng.",
               source: "rules",
             },
           ],
@@ -552,6 +627,17 @@ describe("runOrganizerAiPrecheckAction (DOS/Give#557)", () => {
           {
             entityType: "bank_account",
             entityIdMasked: "VCB:0011009988776",
+            riskScore: 80,
+            riskLevel: "critical",
+            flagged: true,
+            categories: [],
+            sources: [],
+            signals: [],
+            clusterLinked: false,
+          },
+          {
+            entityType: "phone",
+            entityIdMasked: "0912345678",
             riskScore: 10,
             riskLevel: "safe",
             flagged: false,
@@ -561,8 +647,8 @@ describe("runOrganizerAiPrecheckAction (DOS/Give#557)", () => {
             clusterLinked: false,
           },
           {
-            entityType: "phone",
-            entityIdMasked: "0912345678",
+            entityType: "email",
+            entityIdMasked: "owner@example.com",
             riskScore: 10,
             riskLevel: "safe",
             flagged: false,
@@ -595,6 +681,7 @@ describe("runOrganizerAiPrecheckAction (DOS/Give#557)", () => {
       },
       ai: {
         status: "ok",
+        model: "google/gemini-2.5-flash",
         accuracyAssessmentVi: "Câu chuyện cần bổ sung mốc giải ngân khớp mục tiêu.",
         decree93Gaps: ["Cần nêu rõ đối tượng thụ hưởng."],
         scamIndicatorsVi: ["Có lời kêu gọi chuyển khoản gấp."],
@@ -628,6 +715,18 @@ describe("runOrganizerAiPrecheckAction (DOS/Give#557)", () => {
       checked: false,
       signals: [],
     })
+    // Phone pillar reconciled strictly from remaining allowed story-phone signal (25, not inflated 60)
+    expect(res.report.pillars.phone.score).toBe(25)
+    expect(res.report.pillars.phone.level).toBe("medium")
+
+    // Overall score, riskLevel, trustLabelVi, and summaryVi reconciled strictly to allowed content scope
+    // (never leaks the stripped 82/critical bank risk!)
+    expect(res.report.overallScore).toBe(21)
+    expect(res.report.riskLevel).toBe("low")
+    expect(res.report.trustLabelVi).toBe("Tín hiệu minh bạch ổn định")
+    expect(res.report.summaryVi).toContain("21/100")
+    expect(res.report.summaryVi).not.toContain("82/100")
+
     const signalIds = res.report.signals.map((s) => s.id)
     expect(signalIds).not.toContain("bank-holder-name-mismatch")
     expect(signalIds).not.toContain("organizer-db-pending-swap")
@@ -639,17 +738,18 @@ describe("runOrganizerAiPrecheckAction (DOS/Give#557)", () => {
     expect(storyPhoneSignal?.detailVi).not.toContain("0987654321")
     expect(storyPhoneSignal?.evidenceUrl).toBeUndefined()
 
-    // Bank & phone DOSafe verdicts stripped for content_only
+    // Bank, phone & email DOSafe verdicts stripped via explicit allowlist for content_only
     expect(res.report.dosafe.verdicts.map((v) => v.entityType)).toEqual(["domain"])
 
-    // Owner-private missing facts filtered out; content/transparency gaps retained
+    // Owner-private missing facts filtered out; completeness normalized to content-only 65-pt scale (57/65 -> 88%)
     expect(res.report.completeness).toEqual({
-      score: 57,
+      score: 88,
       providedCount: 3,
       missingFactsVi: ["Kế hoạch minh bạch còn sơ sài (cần nêu rõ đối tượng thụ hưởng, thời hạn và sao kê)"],
     })
 
-    // AI v101 fields & safe linkInspection preserved without financial metadata
+    // AI v101 fields & safe linkInspection preserved without financial metadata or model ID
+    expect(res.report.ai.model).toBeUndefined()
     expect(res.report.ai.accuracyAssessmentVi).toBe("Câu chuyện cần bổ sung mốc giải ngân khớp mục tiêu.")
     expect(res.report.ai.scamIndicatorsVi).toEqual(["Có lời kêu gọi chuyển khoản gấp."])
     expect(res.report.linkInspection?.urlMasked).toBe("example.org/post")
@@ -660,5 +760,40 @@ describe("runOrganizerAiPrecheckAction (DOS/Give#557)", () => {
     expect(serialized).not.toContain("0011009988776")
     expect(serialized).not.toContain("0912345678")
     expect(serialized).not.toContain("0987654321")
+    expect(serialized).not.toContain("owner@example.com")
+  })
+
+  it("normalizes a fully complete content_only campaign (65/65 raw points) to 100% completeness without owner phone/bank", async () => {
+    state.session = { user: { id: EDITOR, email: null, name: null }, accessToken: "editor-jwt" }
+    const baseHandler = state.userHandler
+    state.userHandler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") {
+        return { data: [{ campaign_id: CAMPAIGN, role: "editor" }] }
+      }
+      return baseHandler(call)
+    }
+
+    state.runTrustScreeningMock.mockResolvedValue({
+      ...SAMPLE_REPORT,
+      completeness: {
+        score: 65,
+        providedCount: 4,
+        missingFactsVi: [
+          "Chưa có số điện thoại liên hệ để đối chiếu",
+          "Chưa có thông tin tài khoản ngân hàng nhận tiền",
+        ],
+      },
+    } satisfies ScreeningReport)
+
+    const res = await runOrganizerAiPrecheckAction(CAMPAIGN)
+    expect(res.ok).toBe(true)
+    if (!res.ok) return
+
+    expect(res.scope).toBe("content_only")
+    expect(res.report.completeness).toEqual({
+      score: 100,
+      providedCount: 4,
+      missingFactsVi: [],
+    })
   })
 })

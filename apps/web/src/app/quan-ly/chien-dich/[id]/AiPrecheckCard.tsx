@@ -38,7 +38,8 @@ interface JumpTarget {
 }
 
 function formatOrganizerCopyVi(raw: string | undefined): string {
-  const plain = formatPlainDisplayCopyVi(raw)
+  const preNormalized = raw?.replace(/\bMã\s+BIN\b/gi, "Mã ngân hàng")
+  const plain = formatPlainDisplayCopyVi(preNormalized)
   if (!plain) return ""
   return plain
     .replace(/\bDOS\s*Claw\b/gi, "phân tích AI")
@@ -108,7 +109,11 @@ function jumpTargetForSignal(signal: RiskSignal, scope: OrganizerPrecheckScope):
   ) {
     return { href: "#milestones", label: "Xem các mốc" }
   }
-  if (signal.pillar === "campaign_content" || signal.id === "phone-offplatform-in-text") {
+  if (
+    signal.pillar === "campaign_content" ||
+    signal.id === "phone-offplatform-in-text" ||
+    signal.id === "consistency-give-impersonation-claim"
+  ) {
     return { href: "#content", label: "Sửa nội dung" }
   }
   if (signal.pillar === "bank_account") {
@@ -194,20 +199,15 @@ function dedupeSuggestions(report: ScreeningReport): string[] {
 }
 
 function hasCoachableContentGaps(
-  report: ScreeningReport,
   actionableSignals: readonly RiskSignal[],
   aiSuggestions: readonly string[],
   missingFacts: readonly string[],
   scamIndicators: readonly string[]
 ): boolean {
-  if (report.ai.decree93Gaps.length > 0 || aiSuggestions.length > 0 || scamIndicators.length > 0) {
+  if (aiSuggestions.length > 0 || scamIndicators.length > 0) {
     return true
   }
-  if (
-    missingFacts.some(
-      (fact) => !/(?:số điện thoại|\bsđt\b|tài khoản ngân hàng|tài khoản nhận tiền|chủ tài khoản)/iu.test(fact)
-    )
-  ) {
+  if (missingFacts.some((fact) => !OWNER_PRIVATE_MISSING_FACT_RE.test(fact))) {
     return true
   }
   return actionableSignals.some(
@@ -303,7 +303,7 @@ export function AiPrecheckCard({
   const linkInspection = report?.linkInspection ?? null
 
   const showCoachBridge = report
-    ? hasCoachableContentGaps(report, actionableSignals, aiSuggestions, missingFacts, scamIndicators)
+    ? hasCoachableContentGaps(actionableSignals, aiSuggestions, missingFacts, scamIndicators)
     : false
 
   return (
@@ -334,7 +334,7 @@ export function AiPrecheckCard({
           aria-busy={isPending}
           onClick={handleRun}
         >
-          <SparkIcon width={20} height={20} />
+          <SparkIcon width={20} height={20} className="shrink-0" />
           <span>
             {isPending ? "Đang phân tích chiến dịch…" : report ? "AI kiểm tra lại" : "AI kiểm tra trước khi gửi duyệt"}
           </span>
@@ -381,9 +381,9 @@ export function AiPrecheckCard({
                       Độ đầy đủ thông tin minh bạch
                     </h3>
                     <InfoTip variant="info" label="Giải thích độ đầy đủ thông tin minh bạch">
-                      Tỷ lệ phần trăm phản ánh mức độ đầy đủ của các nhóm thông tin mà nhà hảo tâm và kiểm duyệt viên
-                      thường đối chiếu (nội dung câu chuyện, kế hoạch minh bạch, mốc giải ngân, danh tính và tài khoản
-                      nhận tiền).
+                      {scope === "full_owner"
+                        ? "Tỷ lệ phần trăm phản ánh mức độ đầy đủ của các nhóm thông tin mà nhà hảo tâm và kiểm duyệt viên thường đối chiếu (nội dung câu chuyện, kế hoạch minh bạch, mốc giải ngân, danh tính và tài khoản nhận tiền)."
+                        : "Tỷ lệ phần trăm phản ánh mức độ đầy đủ của các nhóm thông tin nội dung chiến dịch mà nhà hảo tâm và kiểm duyệt viên thường đối chiếu (câu chuyện, kế hoạch minh bạch, mốc giải ngân và thông tin người tổ chức công khai)."}
                     </InfoTip>
                   </div>
                   <Badge tone={completenessMeta.badgeTone} wrap data-ai-precheck-completeness-badge>
@@ -514,7 +514,10 @@ export function AiPrecheckCard({
                   ))}
                 </ul>
               </div>
-            ) : aiSuggestions.length === 0 && scamIndicators.length === 0 && missingFacts.length === 0 ? (
+            ) : report.riskLevel === "low" &&
+              aiSuggestions.length === 0 &&
+              scamIndicators.length === 0 &&
+              missingFacts.length === 0 ? (
               <Callout tone="success" title="Chưa phát hiện cảnh báo rủi ro nổi bật">
                 Các mục đã kiểm tra cho thấy nội dung rõ ràng và chưa có dấu hiệu bất thường. Bạn có thể tiếp tục hoàn
                 thiện các mục bắt buộc rồi gửi duyệt.
@@ -553,7 +556,7 @@ export function AiPrecheckCard({
                   data-ai-precheck-coach-link
                   className={buttonClass({ variant: "secondary", className: "min-h-11 gap-2 text-sm" })}
                 >
-                  <SparkIcon width={18} height={18} />
+                  <SparkIcon width={18} height={18} className="shrink-0" />
                   <span>Mở Trợ lý AI gợi ý cột mốc, FAQ &amp; cam kết NĐ 93 (1 chạm)</span>
                 </a>
               </div>

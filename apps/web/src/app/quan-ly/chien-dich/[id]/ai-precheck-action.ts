@@ -4,6 +4,9 @@ import { maskUrlForDisplay, scrubPiiForDisplay } from "@/lib/ai-screening/report
 import {
   dosafeBankCodeFromBin,
   PILLAR_LABELS_VI,
+  riskLevelFromScore,
+  SCREENING_PILLARS,
+  trustLabelFromRiskLevel,
   type DosafeEntityVerdict,
   type PillarSummary,
   type RiskSignal,
@@ -44,6 +47,28 @@ const CONTENT_ONLY_BLOCKED_SIGNAL_IDS = new Set([
   "consistency-org-account-name-mismatch",
   "consistency-org-account-partial-match",
 ])
+
+/**
+ * Explicit allowlist of non-PII DOSafe verdict entity types permitted in
+ * `content_only` co-organizer responses (blocks `bank_account`, `phone`,
+ * `email`, and any unknown future private entity types).
+ */
+const CONTENT_ONLY_ALLOWED_VERDICT_TYPES = new Set(["domain", "url", "organization", "facebook", "telegram"])
+
+/**
+ * In `consistency-layer.ts`, `computeCompleteness` assigns 15 pts to owner
+ * contact phone and 20 pts to receiving bank account (35 pts total outside
+ * `content_only` scope). The remaining 4 content-scope facts sum to 65 pts.
+ */
+const CONTENT_ONLY_COMPLETENESS_MAX_SCORE = 65
+const CONTENT_ONLY_COMPLETENESS_MAX_FACTS = 4
+
+const PILLAR_WEIGHTS: Record<ScreeningPillar, number> = {
+  phone: 0.2,
+  bank_account: 0.3,
+  organizer: 0.25,
+  campaign_content: 0.25,
+}
 
 const OWNER_PRIVATE_MISSING_FACT_RE =
   /(?:số điện thoại|\bsđt\b|tài khoản ngân hàng|tài khoản nhận tiền|chủ tài khoản|\bstk\b)/iu
@@ -97,54 +122,151 @@ function sanitizeSignalForOrganizer(signal: RiskSignal): RiskSignal {
   }
 }
 
+function deriveScoreFromSignals(signals: readonly RiskSignal[]): number {
+  let score = 0
+  for (const signal of signals) {
+    if (signal.severity === "flag") {
+      score += 35
+    } else if (signal.severity === "warn") {
+      score += signal.id === "phone-offplatform-in-text" ? 25 : 18
+    }
+  }
+  return clampPercent(score)
+}
+
 function sanitizePillarForOrganizer(
   pillarKey: ScreeningPillar,
   pillar: PillarSummary,
   scope: OrganizerPrecheckScope
-): PillarSummary {
+): { summary: PillarSummary; stripped: boolean } {
   if (scope === "content_only" && pillarKey === "bank_account") {
+    const stripped = pillar.checked || pillar.score > 0 || pillar.signals.length > 0
     return {
-      pillar: "bank_account",
-      labelVi: PILLAR_LABELS_VI.bank_account,
-      score: 0,
-      level: "low",
-      checked: false,
-      signals: [],
+      summary: {
+        pillar: "bank_account",
+        labelVi: PILLAR_LABELS_VI.bank_account,
+        score: 0,
+        level: "low",
+        checked: false,
+        signals: [],
+      },
+      stripped,
     }
   }
 
-  const safeSignals = pillar.signals
-    .filter((signal) => isSignalAllowedForScope(signal, scope))
-    .map(sanitizeSignalForOrganizer)
+  const allowedSignals = pillar.signals.filter((signal) => isSignalAllowedForScope(signal, scope))
+  const stripped = allowedSignals.length !== pillar.signals.length
+  const safeSignals = allowedSignals.map(sanitizeSignalForOrganizer)
 
-  if (scope === "content_only" && pillarKey === "phone" && safeSignals.length === 0) {
+  if (scope === "content_only" && pillarKey === "phone") {
+    if (safeSignals.length === 0) {
+      return {
+        summary: {
+          pillar: "phone",
+          labelVi: PILLAR_LABELS_VI.phone,
+          score: 0,
+          level: "low",
+          checked: false,
+          signals: [],
+        },
+        stripped: stripped || pillar.checked || pillar.score > 0,
+      }
+    }
+    if (stripped) {
+      const recomputedScore = deriveScoreFromSignals(safeSignals)
+      return {
+        summary: {
+          ...pillar,
+          score: recomputedScore,
+          level: riskLevelFromScore(recomputedScore),
+          checked: true,
+          signals: safeSignals,
+        },
+        stripped: true,
+      }
+    }
+  }
+
+  if (scope === "content_only" && stripped) {
+    const recomputedScore = deriveScoreFromSignals(safeSignals)
     return {
-      pillar: "phone",
-      labelVi: PILLAR_LABELS_VI.phone,
-      score: 0,
-      level: "low",
-      checked: false,
-      signals: [],
+      summary: {
+        ...pillar,
+        score: recomputedScore,
+        level: riskLevelFromScore(recomputedScore),
+        checked: safeSignals.length > 0 || pillar.checked,
+        signals: safeSignals,
+      },
+      stripped: true,
     }
   }
 
   return {
-    ...pillar,
-    signals: safeSignals,
+    summary: {
+      ...pillar,
+      signals: safeSignals,
+    },
+    stripped,
   }
 }
 
+function recomputeContentOnlyOverallScore(pillars: Record<ScreeningPillar, PillarSummary>): number {
+  const checkedPillars = SCREENING_PILLARS.map((key) => pillars[key]).filter((pillar) => pillar.checked)
+  if (checkedPillars.length === 0) return 0
+
+  let weightedSum = 0
+  let totalWeight = 0
+  let highestPillarScore = 0
+  for (const pillar of checkedPillars) {
+    const weight = PILLAR_WEIGHTS[pillar.pillar]
+    weightedSum += pillar.score * weight
+    totalWeight += weight
+    if (pillar.score > highestPillarScore) highestPillarScore = pillar.score
+  }
+  const weightedAvg = totalWeight > 0 ? weightedSum / totalWeight : 0
+  const floor = highestPillarScore >= 75 ? highestPillarScore : Math.round(highestPillarScore * 0.85)
+  return clampPercent(Math.max(Math.round(weightedAvg), floor))
+}
+
+function buildReconciledSummaryVi(
+  overallScore: number,
+  pillars: Record<ScreeningPillar, PillarSummary>,
+  allSignals: readonly RiskSignal[],
+  aiSummaryVi?: string
+): string {
+  const flagCount = allSignals.filter((s) => s.severity === "flag").length
+  const warnCount = allSignals.filter((s) => s.severity === "warn").length
+  const checkedCount = SCREENING_PILLARS.filter((p) => pillars[p].checked).length
+
+  if (checkedCount === 0) {
+    return "Chưa có đủ dữ liệu nội dung để sàng lọc. Vui lòng hoàn thiện tiêu đề, câu chuyện và các mốc mục tiêu."
+  }
+
+  const level = riskLevelFromScore(overallScore)
+  const headline =
+    level === "critical"
+      ? `Phát hiện ${flagCount} cờ cảnh báo nghiêm trọng (điểm rủi ro ${overallScore}/100). Cần rà soát và chỉnh sửa kỹ nội dung trước khi gửi duyệt.`
+      : level === "high"
+        ? `Phát hiện ${flagCount} dấu hiệu rủi ro cao và ${warnCount} lưu ý (điểm rủi ro ${overallScore}/100). Nên bổ sung thông tin minh bạch trước khi gửi duyệt.`
+        : level === "medium"
+          ? `Ghi nhận ${warnCount} điểm cần làm rõ thêm (điểm rủi ro ${overallScore}/100). Chưa phát hiện dấu hiệu lừa đảo rõ rệt nhưng cần bổ sung minh bạch.`
+          : `Các kiểm tra nội dung chính cho thấy tín hiệu minh bạch ổn định (điểm rủi ro ${overallScore}/100).`
+
+  return aiSummaryVi ? `${headline} ${aiSummaryVi}` : headline
+}
+
 function sanitizeDosafeVerdictForOrganizer(verdict: DosafeEntityVerdict): DosafeEntityVerdict {
+  const { summary: rawSummary, ...rest } = verdict
   const entityTypeLower = verdict.entityType.trim().toLowerCase()
   const safeEntityId =
     entityTypeLower === "url"
       ? maskUrlForDisplay(verdict.entityIdMasked)
       : scrubPiiForDisplay(verdict.entityIdMasked, 120)
-  const safeSummary = verdict.summary ? scrubPiiForDisplay(verdict.summary, 400) || undefined : undefined
+  const safeSummary = rawSummary ? scrubPiiForDisplay(rawSummary, 400) || undefined : undefined
   const safeSignals = verdict.signals.map((item) => scrubPiiForDisplay(item, 200)).filter(Boolean)
 
   return {
-    ...verdict,
+    ...rest,
     entityIdMasked: safeEntityId,
     signals: safeSignals,
     ...(safeSummary !== undefined ? { summary: safeSummary } : {}),
@@ -161,9 +283,19 @@ function sanitizeCompletenessForOrganizer(
     240,
     scope === "content_only" ? (fact) => !OWNER_PRIVATE_MISSING_FACT_RE.test(fact) : undefined
   )
+  const rawScore = Number.isFinite(completeness.score) ? completeness.score : 0
+  const score =
+    scope === "content_only"
+      ? clampPercent((rawScore / CONTENT_ONLY_COMPLETENESS_MAX_SCORE) * 100)
+      : clampPercent(rawScore)
+  const providedCount =
+    scope === "content_only"
+      ? Math.min(CONTENT_ONLY_COMPLETENESS_MAX_FACTS, clampNonNegativeInt(completeness.providedCount))
+      : clampNonNegativeInt(completeness.providedCount)
+
   return {
-    score: clampPercent(completeness.score),
-    providedCount: clampNonNegativeInt(completeness.providedCount),
+    score,
+    providedCount,
     missingFactsVi,
   }
 }
@@ -206,27 +338,30 @@ function sanitizeLinkInspectionForOrganizer(
  * Sanitizes a `ScreeningReport` before returning it to `/quan-ly/chien-dich/[id]`,
  * preserving Give v101 fields (`completeness`, `ai.accuracyAssessmentVi`,
  * `ai.scamIndicatorsVi`, and safe `linkInspection`) while scrubbing inline PII
- * (Decree 13) and enforcing `#264` co-organizer isolation on `content_only`.
+ * (Decree 13), normalizing content-only completeness to its 65-pt denominator,
+ * and reconciling scores/verdicts/signals under `#264` co-organizer isolation.
  */
 function sanitizeOrganizerPrecheckReport(report: ScreeningReport, scope: OrganizerPrecheckScope): ScreeningReport {
+  const phonePillar = sanitizePillarForOrganizer("phone", report.pillars.phone, scope)
+  const bankPillar = sanitizePillarForOrganizer("bank_account", report.pillars.bank_account, scope)
+  const organizerPillar = sanitizePillarForOrganizer("organizer", report.pillars.organizer, scope)
+  const contentPillar = sanitizePillarForOrganizer("campaign_content", report.pillars.campaign_content, scope)
+
   const safePillars: Record<ScreeningPillar, PillarSummary> = {
-    phone: sanitizePillarForOrganizer("phone", report.pillars.phone, scope),
-    bank_account: sanitizePillarForOrganizer("bank_account", report.pillars.bank_account, scope),
-    organizer: sanitizePillarForOrganizer("organizer", report.pillars.organizer, scope),
-    campaign_content: sanitizePillarForOrganizer("campaign_content", report.pillars.campaign_content, scope),
+    phone: phonePillar.summary,
+    bank_account: bankPillar.summary,
+    organizer: organizerPillar.summary,
+    campaign_content: contentPillar.summary,
   }
 
-  const safeSignals = report.signals
-    .filter((signal) => isSignalAllowedForScope(signal, scope))
-    .map(sanitizeSignalForOrganizer)
+  const allowedTopSignals = report.signals.filter((signal) => isSignalAllowedForScope(signal, scope))
+  const safeSignals = allowedTopSignals.map(sanitizeSignalForOrganizer)
 
-  const safeVerdicts = report.dosafe.verdicts
-    .filter((verdict) => {
-      if (scope === "full_owner") return true
-      const entityTypeLower = verdict.entityType.trim().toLowerCase()
-      return entityTypeLower !== "bank_account" && entityTypeLower !== "phone"
-    })
-    .map(sanitizeDosafeVerdictForOrganizer)
+  const allowedVerdicts = report.dosafe.verdicts.filter((verdict) => {
+    if (scope === "full_owner") return true
+    return CONTENT_ONLY_ALLOWED_VERDICT_TYPES.has(verdict.entityType.trim().toLowerCase())
+  })
+  const safeVerdicts = allowedVerdicts.map(sanitizeDosafeVerdictForOrganizer)
 
   const safeAiSummaryVi = report.ai.summaryVi ? scrubPiiForDisplay(report.ai.summaryVi, 500) || undefined : undefined
   const safeAccuracyAssessmentVi = report.ai.accuracyAssessmentVi
@@ -239,11 +374,29 @@ function sanitizeOrganizerPrecheckReport(report: ScreeningReport, scope: Organiz
   const safeCompleteness = sanitizeCompletenessForOrganizer(report.completeness, scope)
   const safeLinkInspection = sanitizeLinkInspectionForOrganizer(report.linkInspection, scope)
 
+  const strippedDisallowedData =
+    scope === "content_only" &&
+    (phonePillar.stripped ||
+      bankPillar.stripped ||
+      organizerPillar.stripped ||
+      contentPillar.stripped ||
+      allowedTopSignals.length !== report.signals.length ||
+      allowedVerdicts.length !== report.dosafe.verdicts.length)
+
+  const overallScore = strippedDisallowedData
+    ? recomputeContentOnlyOverallScore(safePillars)
+    : clampPercent(report.overallScore)
+  const riskLevel = strippedDisallowedData ? riskLevelFromScore(overallScore) : report.riskLevel
+  const trustLabelVi = strippedDisallowedData ? trustLabelFromRiskLevel(riskLevel) : report.trustLabelVi
+  const summaryVi = strippedDisallowedData
+    ? buildReconciledSummaryVi(overallScore, safePillars, safeSignals, safeAiSummaryVi)
+    : scrubPiiForDisplay(report.summaryVi, 800)
+
   return {
-    overallScore: clampPercent(report.overallScore),
-    riskLevel: report.riskLevel,
-    trustLabelVi: report.trustLabelVi,
-    summaryVi: scrubPiiForDisplay(report.summaryVi, 800),
+    overallScore,
+    riskLevel,
+    trustLabelVi,
+    summaryVi,
     pillars: safePillars,
     signals: safeSignals,
     dosafe: {
@@ -252,7 +405,6 @@ function sanitizeOrganizerPrecheckReport(report: ScreeningReport, scope: Organiz
     },
     ai: {
       status: report.ai.status,
-      ...(report.ai.model ? { model: report.ai.model } : {}),
       ...(safeAiSummaryVi ? { summaryVi: safeAiSummaryVi } : {}),
       ...(safeAccuracyAssessmentVi ? { accuracyAssessmentVi: safeAccuracyAssessmentVi } : {}),
       decree93Gaps: safeDecree93Gaps,
