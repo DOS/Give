@@ -119,6 +119,142 @@ describe("ai-auditor", () => {
     expect(redacted).toContain("Nội dung cần thẩm định vẫn phải giữ nguyên.")
   })
 
+  it("preserves >=10M VND amounts, VND ranges, and ISO/local calendar dates in redactPiiForLlm while masking bank-labeled runs, split/mixed-separator accounts, >19-digit runs, landlines, CCCD, and false-currency phrases (DOS/Give#1373)", () => {
+    const safeProseCases = [
+      "Mục tiêu 50.000.000 đ, đã chi 12.500.000 VNĐ, cần thêm 150.000.000 đồng (tức 150000000 VNĐ) " +
+        "cho mốc 1 50.000.000 đ, giải ngân từ 01-01-2026 đến 2026-12-31 (31.12.2026 hoặc 31-12-2026).",
+      "Tài khoản đã nhận 50.000.000 đ; Ngân hàng Vietcombank tài trợ 50.000.000 đ; gói 100 MB 150.000.000 đ.",
+      "Dự toán 50.000.000 - 100.000.000 đ (hoặc 50.000.000 đến 100.000.000 đồng), định mức 50.000.000 đ/tháng.",
+      "Công khai STK chuyên biệt, mục tiêu 50.000.000 đ; không gửi STK, mục tiêu là 50.000.000 đ; STK chuyên biệt đã nhận 50.000.000 đ.",
+      "mốc 1 1.000.000.000 đ; năm 2026 2.000.000.000 đồng; mốc 1 50 000 000 đ; năm 2026 500000 đ; 2025 2026-12-31; mã 12345 150.000.000 đồng.",
+      "05-12-2026 10:00; 05-01-2026 - 31-12-2026; 2026-03-10 - 2026-12-31; 08-12-2026 50.000.000 đ; 07-08-2026 50.000.000 VNĐ; 09-10-2026 20 giờ; 05.11.2026 10:30; 03.05.2026 15 người.",
+      "50.000.000-100.000.000 đ; 1.050.000 - 2.000.000 đ; 1.025.000 - 12.000.000 đ; 2026-12-31T00:00:00.000Z.",
+      "Đợt 01 50.000.000 đ; Đợt 02 - 100.000.000 đ; Đợt 05 - 50.000.000 đ; 15/08 50.000.000 đ; 10:05 50.000.000 đ.",
+      "Số dư tài khoản: 50.000.000 đ; Số dư Vietcombank: 1.250.000.000 đ.",
+      "50.000.000 Đồng Việt Nam; 15/08/2026 500.000 đ; 84.500.000.000 đ.",
+    ]
+    for (const safeProse of safeProseCases) {
+      expect(redactPiiForLlm(safeProse), `redactPiiForLlm must preserve: ${safeProse}`).toBe(safeProse)
+      expect(scrubAiAuditOutputText(safeProse), `scrubAiAuditOutputText must preserve: ${safeProse}`).toBe(safeProse)
+    }
+
+    // Strict Decree 13 masking with zero currency exemption on phones/landlines, CCCD, emails,
+    // bank/account-labeled runs, split/mixed-separator accounts, >19-digit card/account runs, and false currency suffixes
+    const adversarialCases: Array<{ input: string; forbiddenSubstrings: string[] }> = [
+      { input: "STK 19034567890123 đ", forbiddenSubstrings: ["19034567890123"] },
+      { input: "STK 1023456789 đ", forbiddenSubstrings: ["1023456789"] },
+      { input: "STK 19034567890123 đồng ý", forbiddenSubstrings: ["19034567890123"] },
+      { input: "STK 1903456 7890123", forbiddenSubstrings: ["1903456", "7890123"] },
+      { input: "STK 1903456 7890123 đ", forbiddenSubstrings: ["1903456", "7890123"] },
+      { input: "STK 007100 1234567", forbiddenSubstrings: ["007100", "1234567"] },
+      { input: "STK 1903456-7890123", forbiddenSubstrings: ["1903456", "7890123"] },
+      { input: "STK 1023456 789", forbiddenSubstrings: ["1023456"] },
+      { input: "0011012 345678", forbiddenSubstrings: ["0011012", "345678"] },
+      { input: "STK 190-345 678 901", forbiddenSubstrings: ["190-345", "678 901"] },
+      { input: "190-345 678-901", forbiddenSubstrings: ["190-345", "678-901"] },
+      { input: "1903\t4567\t8901", forbiddenSubstrings: ["1903", "4567"] },
+      { input: "1903\n4567\n8901", forbiddenSubstrings: ["1903", "4567"] },
+      { input: "19034567 890123", forbiddenSubstrings: ["19034567", "890123"] },
+      { input: "STK 12345678 9012", forbiddenSubstrings: ["12345678"] },
+      { input: "STK 2026-12-31-456789", forbiddenSubstrings: ["2026-12-31", "456789"] },
+      { input: "4111 1111 1111 1111 12 28 123", forbiddenSubstrings: ["4111", "1111"] },
+      { input: "1234 5678 9012 1234 5678 9012", forbiddenSubstrings: ["1234", "5678"] },
+      { input: "số tài khoản 1023456789 VNĐ", forbiddenSubstrings: ["1023456789"] },
+      { input: "tài khoản: 1023456789 đ", forbiddenSubstrings: ["1023456789"] },
+      { input: "Tài khoản cá nhân: 1023456789 đ", forbiddenSubstrings: ["1023456789"] },
+      { input: "account 1023456789 VND", forbiddenSubstrings: ["1023456789"] },
+      { input: "Vietcombank 19034567890123 đồng", forbiddenSubstrings: ["19034567890123"] },
+      { input: "Vietcombank 1023456789 đồng", forbiddenSubstrings: ["1023456789"] },
+      { input: "Vietcombank chi nhánh Hà Nội: 1023456789 đ", forbiddenSubstrings: ["1023456789"] },
+      { input: "VCB 1023456789 đ", forbiddenSubstrings: ["1023456789"] },
+      { input: "BIDV: 1234567890 VNĐ", forbiddenSubstrings: ["1234567890"] },
+      { input: "ACB 87654321 đ", forbiddenSubstrings: ["87654321"] },
+      { input: "MB Bank 1023456789 đ", forbiddenSubstrings: ["1023456789"] },
+      { input: "MB 1023456789 đ", forbiddenSubstrings: ["1023456789"] },
+      { input: "Techcombank 19034567890123 đ", forbiddenSubstrings: ["19034567890123"] },
+      { input: "VPBank 123456789 đ", forbiddenSubstrings: ["123456789"] },
+      { input: "VPB 123456789 đ", forbiddenSubstrings: ["123456789"] },
+      { input: "VietinBank 109876543210 đ", forbiddenSubstrings: ["109876543210"] },
+      { input: "Sacombank 123456789012 đ", forbiddenSubstrings: ["123456789012"] },
+      { input: "TPBank 12345678901 đ", forbiddenSubstrings: ["12345678901"] },
+      { input: "TPB 12345678901 đ", forbiddenSubstrings: ["12345678901"] },
+      { input: "SCB 1023456789 đ", forbiddenSubstrings: ["1023456789"] },
+      { input: "MoMo 123456789 đ", forbiddenSubstrings: ["123456789"] },
+      { input: "Agribank 1500205123456 đ", forbiddenSubstrings: ["1500205123456"] },
+      { input: "chuyển vào 1023456789 đ/c Hà Nội", forbiddenSubstrings: ["1023456789"] },
+      { input: "Chuyển 1023456789 Đồng Nai", forbiddenSubstrings: ["1023456789"] },
+      { input: "0912345678 đồng thời", forbiddenSubstrings: ["0912345678"] },
+      { input: "0912345678 đ", forbiddenSubstrings: ["0912345678"] },
+      { input: "+84987654321 VNĐ", forbiddenSubstrings: ["0987654321", "987654321"] },
+      { input: "(+84) 912345678 đ", forbiddenSubstrings: ["912345678"] },
+      { input: "84912345678VND", forbiddenSubstrings: ["84912345678"] },
+      { input: "024 38123456 đ", forbiddenSubstrings: ["38123456"] },
+      { input: "028-38123456 VNĐ", forbiddenSubstrings: ["38123456"] },
+      { input: "(024) 38123456 đ", forbiddenSubstrings: ["38123456"] },
+      { input: "+84 2438123456 đ", forbiddenSubstrings: ["2438123456"] },
+      { input: "SĐT: +84 2438123456 đ", forbiddenSubstrings: ["2438123456"] },
+      { input: "842438123456 đ", forbiddenSubstrings: ["842438123456"] },
+      { input: "0011012345678 đ", forbiddenSubstrings: ["0011012345678"] },
+      { input: "0123 45678901 đ", forbiddenSubstrings: ["45678901"] },
+      { input: "CCCD 079123456789", forbiddenSubstrings: ["079123456789"] },
+      { input: "CCCD 079123456789 đ", forbiddenSubstrings: ["079123456789"] },
+      { input: "căn cước 123456789VND", forbiddenSubstrings: ["123456789"] },
+      { input: "chứng minh nhân dân 123456789VNĐ", forbiddenSubstrings: ["123456789"] },
+      { input: "căn cước số 123456789 đ", forbiddenSubstrings: ["123456789"] },
+      { input: "079123456789 đ", forbiddenSubstrings: ["079123456789"] },
+      { input: "079 123 456 789 đ", forbiddenSubstrings: ["079 123", "456 789"] },
+      { input: "079-123 456 789", forbiddenSubstrings: ["079-123", "456 789"] },
+      { input: "sdt0912345678", forbiddenSubstrings: ["0912345678"] },
+      { input: "zalo0912345678", forbiddenSubstrings: ["0912345678"] },
+      { input: "stk19034567890123", forbiddenSubstrings: ["19034567890123"] },
+      { input: "19034567890123tại", forbiddenSubstrings: ["19034567890123"] },
+      { input: "CC079123456789", forbiddenSubstrings: ["079123456789"] },
+      { input: "Số tài khoản là 1023456789 đ", forbiddenSubstrings: ["1023456789"] },
+      { input: "STK của tôi là 1023456789 VNĐ", forbiddenSubstrings: ["1023456789"] },
+      { input: "STK ủng hộ 1023456789 đ", forbiddenSubstrings: ["1023456789"] },
+      { input: "STK quyên góp: 1023456789 đ", forbiddenSubstrings: ["1023456789"] },
+      { input: "STK giải ngân 1023456789 đ", forbiddenSubstrings: ["1023456789"] },
+      { input: "CCCD của tôi là 123456789 đ", forbiddenSubstrings: ["123456789"] },
+      { input: "1903 456 789 đ", forbiddenSubstrings: ["1903", "456"] },
+      { input: "123 456 7890 đ", forbiddenSubstrings: ["123", "456"] },
+      { input: "123 456 789012 đ", forbiddenSubstrings: ["123", "456", "789012"] },
+      { input: "1903 456 789012 đ", forbiddenSubstrings: ["1903", "456", "789012"] },
+      { input: "1903 456 789 012 đ", forbiddenSubstrings: ["1903", "456", "789"] },
+      { input: "1903456 789 012 345 đ", forbiddenSubstrings: ["1903456", "789", "012"] },
+      { input: "190 345 678 9012 đ", forbiddenSubstrings: ["190", "345", "678"] },
+      { input: "Tài khoản của tôi là 1023456789 đ", forbiddenSubstrings: ["1023456789"] },
+      { input: "Vietcombank số 1023456789 đ", forbiddenSubstrings: ["1023456789"] },
+      { input: "STK: Nguyễn Văn A, 1023456789 VND", forbiddenSubstrings: ["1023456789"] },
+      { input: "Chuyển 1023456789 Đồng Hới", forbiddenSubstrings: ["1023456789"] },
+      { input: "Ngân hàng Nam Á: 1023456789 VND", forbiddenSubstrings: ["1023456789"] },
+      { input: "Ngân hàng Quân đội 1023456789 đ", forbiddenSubstrings: ["1023456789"] },
+      { input: "1023456789 VND - Vietcombank", forbiddenSubstrings: ["1023456789"] },
+      { input: "1023456000 VND - Vietcombank", forbiddenSubstrings: ["1023456000"] },
+      { input: "1023456000 VND / Vietcombank", forbiddenSubstrings: ["1023456000"] },
+      { input: "Chuyển khoản 1023456789 VND", forbiddenSubstrings: ["1023456789"] },
+      { input: "Liên hệ 09 12.345.678 đ", forbiddenSubstrings: ["12.345.678"] },
+      { input: "09 - 12.345.678 VNĐ", forbiddenSubstrings: ["12.345.678"] },
+      { input: "02 438.123.456 đ", forbiddenSubstrings: ["438.123.456"] },
+      { input: "00 110.123.456 đ", forbiddenSubstrings: ["110.123.456"] },
+      { input: "Liên hệ 84.912.345.678 đ", forbiddenSubstrings: ["84.912.345.678"] },
+      { input: "05-12-2026 84 912 345 678 đ", forbiddenSubstrings: ["84 912 345 678", "912 345"] },
+      { input: "05-12-2026 0791 2345 6789", forbiddenSubstrings: ["0791", "2345", "6789"] },
+      { input: "Còn lại STK 102.345.678 đ", forbiddenSubstrings: ["102.345.678"] },
+      { input: "Còn lại, STK: 102.345.678 đ", forbiddenSubstrings: ["102.345.678"] },
+      { input: "Tổng thu STK 102.345.678 đ", forbiddenSubstrings: ["102.345.678"] },
+      { input: "Số dư SĐT: 84.912.345.678 đ", forbiddenSubstrings: ["84.912.345.678"] },
+    ]
+
+    for (const { input, forbiddenSubstrings } of adversarialCases) {
+      const redacted = redactPiiForLlm(input)
+      const scrubbed = scrubAiAuditOutputText(input)
+      for (const forbidden of forbiddenSubstrings) {
+        expect(redacted, `redactPiiForLlm must mask ${forbidden} in "${input}"`).not.toContain(forbidden)
+        expect(scrubbed, `scrubAiAuditOutputText must mask ${forbidden} in "${input}"`).not.toContain(forbidden)
+      }
+    }
+  })
+
   it("scrubs Decree 13 PII in returned AI copy (including phones/STKs before 'đồng thời'/'đồng ý') while preserving VND amounts and dates", () => {
     const raw =
       "Mục tiêu 50.000.000 VNĐ (hoặc 50.000.000 đồng) đến ngày 2026-12-31 (31.12.2026) không khớp; " +
@@ -229,6 +365,71 @@ describe("ai-auditor", () => {
       expect(res.findings[0].evidenceQuote).not.toContain("0912345678")
       expect(res.findings[0].evidenceQuote).toContain("[email-redacted]")
       expect(res.findings[0].evidenceQuote).toContain("****5678")
+    })
+
+    it("preserves story VND amounts and calendar dates in the prompt passed to invokeDosClaw and in evidenceQuote while masking PII (DOS/Give#1373)", async () => {
+      setValidDosClawEnv()
+      const mockInvokeDosClaw = vi.fn().mockResolvedValue({
+        status: "ok",
+        sessionId: "ses_audit_vnd_dates",
+        text: JSON.stringify({
+          summaryVi: "Câu chuyện nêu 150.000.000 đồng nhưng mục tiêu là 50.000.000 đ.",
+          accuracyAssessmentVi: "Tổng dự toán 150.000.000 đồng trước ngày 2026-12-31 không khớp mục tiêu 50.000.000 đ.",
+          riskAdjustment: 15,
+          findings: [
+            {
+              pillar: "campaign_content",
+              severity: "warn",
+              titleVi: "Mâu thuẫn số tiền dự toán trong nội dung",
+              detailVi: "Cần làm rõ chênh lệch giữa 50.000.000 đ và 150.000.000 đồng.",
+              evidenceQuote: "Cần 150.000.000 đồng trước 31.12.2026; liên hệ 0912345678 hoặc STK 19034567890123 đ",
+            },
+          ],
+          decree93Gaps: [],
+          scamIndicatorsVi: [],
+          recommendedChecksVi: ["Đối chiếu dự toán chi tiết"],
+        }),
+      } satisfies DosClawTurnResult)
+
+      const res = await runAiCampaignAudit(
+        {
+          surface: "public",
+          campaignTitle: "Hỗ trợ phẫu thuật 50.000.000 đ trước 31-12-2026",
+          campaignSummary: "Đợt 1 cần 12.500.000 VNĐ, tổng dự toán 150000000 VNĐ.",
+          campaignStory:
+            "Mục tiêu 50.000.000 đ, đã chi 12.500.000 VNĐ, cần 150.000.000 đồng (150000000 VNĐ) " +
+            "trước ngày 2026-12-31 (31.12.2026 hoặc 31-12-2026). " +
+            "Không gửi 0912345678 đồng thời không chuyển Vietcombank 19034567890123 đồng hay CCCD 079123456789.",
+          goalAmountVnd: 50_000_000,
+          milestones: [{ title: "Đợt 1: 12.500.000 VNĐ trước 31.12.2026", targetAmountVnd: 12_500_000 }],
+        },
+        { deterministicSignals: [], dosafeFlaggedCount: 0 },
+        { invokeDosClaw: mockInvokeDosClaw }
+      )
+
+      expect(mockInvokeDosClaw).toHaveBeenCalledTimes(1)
+      const sentText = mockInvokeDosClaw.mock.calls[0][1] as string
+      expect(sentText).toContain("50.000.000 đ")
+      expect(sentText).toContain("12.500.000 VNĐ")
+      expect(sentText).toContain("150.000.000 đồng")
+      expect(sentText).toContain("150000000 VNĐ")
+      expect(sentText).toContain("2026-12-31")
+      expect(sentText).toContain("31.12.2026")
+      expect(sentText).toContain("31-12-2026")
+      expect(sentText).not.toContain("0912345678")
+      expect(sentText).not.toContain("19034567890123")
+      expect(sentText).not.toContain("079123456789")
+      expect(sentText).toContain("****5678")
+      expect(sentText).toContain("****0123")
+      expect(sentText).toContain("[id-redacted]")
+
+      expect(res.status).toBe("ok")
+      expect(res.findings[0].evidenceQuote).toContain("150.000.000 đồng")
+      expect(res.findings[0].evidenceQuote).toContain("31.12.2026")
+      expect(res.findings[0].evidenceQuote).not.toContain("0912345678")
+      expect(res.findings[0].evidenceQuote).not.toContain("19034567890123")
+      expect(res.findings[0].evidenceQuote).toContain("****5678")
+      expect(res.findings[0].evidenceQuote).toContain("****0123")
     })
 
     it("parses v2 JSON with accuracyAssessmentVi and scamIndicatorsVi while keeping legacy JSON backward-compatible", () => {
