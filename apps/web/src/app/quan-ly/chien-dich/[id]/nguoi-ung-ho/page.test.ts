@@ -682,5 +682,57 @@ describe("CampaignSupportersPage (DOS/Give#1086 UX Wave 6C)", () => {
       expect(html).not.toMatch(RAW_PALETTE_CLASS)
       expect(state.serviceUsed).toBe(false)
     })
+
+    it("wraps next-step, active-filter, status, overpaid, refund-due, and fulfillment badges inside min-w-0 containers (DOS/Give#1358)", async () => {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns")
+          return { data: makeCampaign({ type: "back", status: "succeeded" }) }
+        if (call.target === "public_campaigns")
+          return { data: makeTotals({ type: "back", refund_owed_amount: 50_000 }) }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+        if (call.target === "contributions") {
+          return {
+            count: 1,
+            data: [
+              makeRawRow({
+                id: "c-wrap-1",
+                kind: "pledge",
+                reference_code: "GVWRP0001",
+                status: "paid",
+                intended_amount: 200_000,
+                received_amount: 250_000,
+                reward_tier_id: TIER_EARLY,
+                fulfillment_status: "in_progress",
+              }),
+            ],
+          }
+        }
+        return undefined
+      }
+
+      const html = await renderPage(CAMPAIGN, { status: "paid" })
+      const doc = new DOMParser().parseFromString(html, "text/html")
+
+      const assertWrapped = (el: Element | undefined | null) => {
+        expect(el).toBeDefined()
+        expect(el).not.toBeNull()
+        const classes = el!.className.split(/\s+/)
+        expect(classes).toEqual(
+          expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+        )
+        expect(classes).not.toContain("whitespace-nowrap")
+        expect(el!.parentElement?.className.split(/\s+/)).toEqual(
+          expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+        )
+      }
+
+      assertWrapped(doc.querySelector("[data-supporters-next-step] span.rounded.font-semibold"))
+      for (const substr of ["Đang lọc (1)", "Đã thanh toán", "Chuyển thừa", "Đang chuẩn bị"]) {
+        const badge = Array.from(doc.querySelectorAll("span.rounded.font-semibold")).find((el) =>
+          el.textContent?.includes(substr)
+        )
+        assertWrapped(badge)
+      }
+    })
   })
 })

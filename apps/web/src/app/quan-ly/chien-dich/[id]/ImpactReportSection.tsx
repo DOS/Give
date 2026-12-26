@@ -293,14 +293,20 @@ export function ImpactReportSection({
   const piiMatches = useMemo(() => detectImpactReportPii(summary, rows), [summary, rows])
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="min-w-0 space-y-6">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         {published ? (
-          <Badge tone="brand">Đã công bố {formatDateTime(report.published_at)}</Badge>
+          <Badge tone="brand" wrap>
+            Đã công bố {formatDateTime(report.published_at)}
+          </Badge>
         ) : report ? (
-          <Badge tone="warning">Bản nháp — chưa công khai</Badge>
+          <Badge tone="warning" wrap>
+            Bản nháp — chưa công khai
+          </Badge>
         ) : (
-          <Badge tone="neutral">Chưa có báo cáo</Badge>
+          <Badge tone="neutral" wrap>
+            Chưa có báo cáo
+          </Badge>
         )}
         {report?.updated_at && (
           <span className="text-sm text-muted">Cập nhật lần cuối: {formatDateTime(report.updated_at)}</span>

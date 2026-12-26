@@ -288,11 +288,13 @@ export default async function CampaignSupportersPage({
           data-supporters-filters-disclosure="true"
           className="group/supporters-filters min-w-0 card p-4 sm:p-6 print:hidden"
         >
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-11 min-w-0 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
             <span className="flex min-w-0 flex-wrap items-center gap-2">
               <span>Tìm kiếm &amp; lọc chi tiết</span>
               {activeFilterCount > 0 ? (
-                <Badge tone="brand">Đang lọc ({COUNT.format(activeFilterCount)})</Badge>
+                <Badge tone="brand" wrap>
+                  Đang lọc ({COUNT.format(activeFilterCount)})
+                </Badge>
               ) : (
                 <span className="hidden font-normal text-muted sm:inline">
                   Mã GV…, tên người ủng hộ, trạng thái{isBack ? ", phần thưởng" : ""}
@@ -735,7 +737,7 @@ function SupportersNextStepCard({ nextStep }: { nextStep: SupportersNextStep }) 
       data-supporters-next-step={nextStep.kind}
       className="min-w-0 space-y-4 card p-4 sm:p-6"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-start gap-3">
           <span
             aria-hidden
@@ -757,6 +759,7 @@ function SupportersNextStepCard({ nextStep }: { nextStep: SupportersNextStep }) 
         </div>
         <Badge
           tone={nextStep.tone}
+          wrap
           icon={
             nextStep.tone === "brand" ? (
               <CheckIcon width={14} height={14} />
@@ -940,8 +943,8 @@ function SupporterRowItem({
       : undefined
 
   return (
-    <li data-supporter-row="" className={clsx("space-y-3 p-4 sm:p-6", highlightClass)}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <li data-supporter-row="" className={clsx("min-w-0 space-y-3 p-4 sm:p-6", highlightClass)}>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <RefCode>{referenceCode}</RefCode>
           {referenceCode.length > 0 && (
@@ -952,11 +955,21 @@ function SupporterRowItem({
               className="min-h-11 px-3 text-sm print:hidden"
             />
           )}
-          <Badge tone={statusBadgeTone(row.kind, row.status)}>{rosterStatusLabel(row.kind, row.status)}</Badge>
-          {row.is_overpaid && <Badge tone="warning">Chuyển thừa {formatVnd(row.overpaid_amount)}</Badge>}
-          {row.is_refund_due && <Badge tone="danger">Chờ hoàn {formatVnd(row.refund_owed_amount)}</Badge>}
+          <Badge tone={statusBadgeTone(row.kind, row.status)} wrap>
+            {rosterStatusLabel(row.kind, row.status)}
+          </Badge>
+          {row.is_overpaid && (
+            <Badge tone="warning" wrap>
+              Chuyển thừa {formatVnd(row.overpaid_amount)}
+            </Badge>
+          )}
+          {row.is_refund_due && (
+            <Badge tone="danger" wrap>
+              Chờ hoàn {formatVnd(row.refund_owed_amount)}
+            </Badge>
+          )}
           {isPledge && row.status === "paid" && (
-            <Badge tone={row.fulfillment_status ? FULFILLMENT_TONES[row.fulfillment_status] : "neutral"}>
+            <Badge tone={row.fulfillment_status ? FULFILLMENT_TONES[row.fulfillment_status] : "neutral"} wrap>
               {fulfillmentLabel(row.fulfillment_status)}
             </Badge>
           )}

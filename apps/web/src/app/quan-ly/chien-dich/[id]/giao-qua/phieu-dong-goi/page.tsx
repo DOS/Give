@@ -313,17 +313,21 @@ export default async function PackingSlipsPage({
             <section
               aria-labelledby="preprint-readiness-heading"
               data-preprint-readiness=""
-              className="space-y-3 card p-4 sm:p-6"
+              className="min-w-0 space-y-3 card p-4 sm:p-6"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <h2 id="preprint-readiness-heading" className="text-sm font-semibold text-fg">
                     Sẵn sàng trước khi in
                   </h2>
                   {allReady ? (
-                    <Badge tone="brand">Sẵn sàng in</Badge>
+                    <Badge tone="brand" wrap>
+                      Sẵn sàng in
+                    </Badge>
                   ) : (
-                    <Badge tone="warning">Cần bổ sung thông tin</Badge>
+                    <Badge tone="warning" wrap>
+                      Cần bổ sung thông tin
+                    </Badge>
                   )}
                   <InfoTip variant="help" label="Cách tính số phiếu sẵn sàng in">
                     Một phiếu được tính là sẵn sàng khi đã có địa chỉ giao hàng (với phần thưởng cần vận chuyển) và đã
@@ -529,19 +533,19 @@ export default async function PackingSlipsPage({
                     data-packing-slip={slip.referenceCode}
                     className="min-w-0 card p-4 sm:p-6 print:break-inside-avoid print:border print:border-border print:bg-bg print:p-4 print:shadow-none"
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-dashed border-border pb-3">
+                    <div className="flex min-w-0 flex-wrap items-start justify-between gap-3 border-b border-dashed border-border pb-3">
                       <div className="min-w-0 space-y-1">
                         <p className="text-sm text-muted tabular-nums">
                           Phiếu #{COUNT.format(slip.slipNumber)} · {campaign.title}
                         </p>
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
                           <h3 className="text-h3 break-words text-fg">{slip.backerName}</h3>
                           {slip.isAnonymous && (
                             <span className="text-sm text-muted">(ẩn danh trên trang công khai)</span>
                           )}
                         </div>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
                         {trimmedReferenceCode.length > 0 && (
                           <>
                             <RefCode>{trimmedReferenceCode}</RefCode>
@@ -554,6 +558,7 @@ export default async function PackingSlipsPage({
                         )}
                         <Badge
                           tone={slip.fulfillmentStatus ? FULFILLMENT_TONES[slip.fulfillmentStatus] : "warning"}
+                          wrap
                           className="print:border print:border-border print:bg-bg print:text-fg"
                         >
                           {slip.fulfillmentStatusLabel}

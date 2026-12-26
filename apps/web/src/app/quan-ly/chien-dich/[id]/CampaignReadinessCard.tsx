@@ -178,9 +178,9 @@ export function CampaignReadinessCard({
   const canUpgradeToRealtime = isBankEligible && !isRealtimeReady && !isRealtimePending
 
   return (
-    <section id="readiness" aria-labelledby="readiness-title" className="scroll-mt-24 card p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex items-center gap-1.5">
+    <section id="readiness" aria-labelledby="readiness-title" className="min-w-0 scroll-mt-24 card p-4 sm:p-6">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex min-w-0 items-center gap-1.5">
           <h2 id="readiness-title" className="text-h3">
             Kiểm tra trước khi gửi duyệt
           </h2>
@@ -195,9 +195,13 @@ export function CampaignReadinessCard({
           </InfoTip>
         </div>
         {readiness.isReadyToSubmit ? (
-          <Badge tone="brand">{isOwner ? "Sẵn sàng gửi duyệt" : "Nội dung đã đầy đủ"}</Badge>
+          <Badge tone="brand" wrap>
+            {isOwner ? "Sẵn sàng gửi duyệt" : "Nội dung đã đầy đủ"}
+          </Badge>
         ) : (
-          <Badge tone="warning">Còn {missingRequired} mục bắt buộc</Badge>
+          <Badge tone="warning" wrap>
+            Còn {missingRequired} mục bắt buộc
+          </Badge>
         )}
       </div>
 

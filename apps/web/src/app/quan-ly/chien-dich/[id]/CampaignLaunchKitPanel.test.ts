@@ -453,4 +453,39 @@ describe("CampaignLaunchKitPanel (#lan-toa, DOS/Give#798)", () => {
     expect(container.querySelectorAll(".btn-primary")).toHaveLength(0)
     consoleErrorSpy.mockRestore()
   })
+
+  it("wraps template channel badges and embed iframe badge inside min-w-0 flex-wrap headers (DOS/Give#1358)", () => {
+    act(() => {
+      root.render(
+        createElement(CampaignLaunchKitPanel, {
+          campaign: sampleCampaign(),
+          totals: { raisedVnd: 110_000_000, supportersCount: 64, payments_stopped_at: null },
+          isOwner: true,
+          origin: "https://give.vn",
+          nowIso: NOW_ISO,
+        })
+      )
+    })
+
+    const templateBadges = Array.from(
+      container.querySelectorAll("[data-launch-kit-templates] span.rounded.font-semibold")
+    )
+    expect(templateBadges.length).toBeGreaterThanOrEqual(3)
+
+    const iframeBadge = Array.from(
+      container.querySelectorAll("[data-launch-kit-embed] span.rounded.font-semibold")
+    ).find((el) => el.textContent?.trim() === "Iframe công khai")
+    expect(iframeBadge).toBeDefined()
+
+    for (const badge of [...templateBadges, iframeBadge!]) {
+      const classes = badge.className.split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+      expect(badge.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
+  })
 })

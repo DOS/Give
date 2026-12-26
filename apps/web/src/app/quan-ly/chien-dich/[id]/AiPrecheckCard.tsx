@@ -150,13 +150,17 @@ export function AiPrecheckCard({
   const showCoachBridge = report ? hasCoachableContentGaps(report, actionableSignals, aiSuggestions) : false
 
   return (
-    <section id="ai-precheck" aria-labelledby="ai-precheck-title" className="scroll-mt-24 card p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h2 id="ai-precheck-title" className="flex items-center gap-2 text-h3">
+    <section id="ai-precheck" aria-labelledby="ai-precheck-title" className="min-w-0 scroll-mt-24 card p-4 sm:p-6">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 id="ai-precheck-title" className="flex min-w-0 items-center gap-2 text-h3">
           <ShieldIcon width={20} height={20} className="shrink-0 text-primary" />
           <span>AI tự kiểm tra trước khi gửi duyệt</span>
         </h2>
-        {report && <Badge tone={riskBadgeTone(report.riskLevel)}>{RISK_LEVEL_LABELS_VI[report.riskLevel]}</Badge>}
+        {report && (
+          <Badge tone={riskBadgeTone(report.riskLevel)} wrap>
+            {RISK_LEVEL_LABELS_VI[report.riskLevel]}
+          </Badge>
+        )}
       </div>
 
       <p className="mt-2 max-w-[68ch] text-sm text-muted">

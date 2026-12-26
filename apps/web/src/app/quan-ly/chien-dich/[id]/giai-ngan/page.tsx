@@ -334,7 +334,7 @@ export default async function DisbursementsPage({
         <div data-disbursements-columns="" className="lg:grid lg:grid-cols-12 lg:gap-x-6 print:block">
           <div className="min-w-0 space-y-12 lg:col-span-8 print:space-y-6">
             <section aria-labelledby="pending-heading">
-              <h2 id="pending-heading" className="mb-6 flex scroll-mt-24 flex-wrap items-center gap-3 text-h2">
+              <h2 id="pending-heading" className="mb-6 flex min-w-0 scroll-mt-24 flex-wrap items-center gap-3 text-h2">
                 Chưa giải trình
                 <Badge tone={orderedPending.length > 0 ? "warning" : "neutral"}>
                   {COUNT.format(orderedPending.length)}
@@ -354,7 +354,7 @@ export default async function DisbursementsPage({
                       return (
                         <li key={tx.id} className="min-w-0 card p-4 sm:p-6" data-pending-item={tx.id}>
                           <details className="group/pending-item" data-pending-collapsed="true">
-                            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+                            <summary className="flex min-h-11 min-w-0 cursor-pointer list-none items-center justify-between gap-3 rounded transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
                               <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                                 <span className="text-muted tabular-nums">{bookedLabel}</span>
                                 <span aria-hidden className="text-muted">
@@ -367,7 +367,11 @@ export default async function DisbursementsPage({
                                 <span className="min-w-0 font-medium break-words text-fg">
                                   {tx.counterparty_name ?? "Không rõ người nhận"}
                                 </span>
-                                {overdue && <Badge tone="danger">Quá hạn &gt; {EXPLAIN_WITHIN_DAYS} ngày</Badge>}
+                                {overdue && (
+                                  <Badge tone="danger" wrap>
+                                    Quá hạn &gt; {EXPLAIN_WITHIN_DAYS} ngày
+                                  </Badge>
+                                )}
                               </span>
                               <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-muted print:hidden">
                                 <span className="hidden group-open/pending-item:hidden sm:inline">Mở giải trình</span>
@@ -406,8 +410,8 @@ export default async function DisbursementsPage({
                         data-pending-urgent={orderedPending.length > 1 ? "true" : undefined}
                       >
                         {orderedPending.length > 1 && (
-                          <div className="mb-3 flex flex-wrap items-center gap-2">
-                            <Badge tone={overdue ? "danger" : "warning"}>
+                          <div className="mb-3 flex min-w-0 flex-wrap items-center gap-2">
+                            <Badge tone={overdue ? "danger" : "warning"} wrap>
                               {overdue ? `Ưu tiên · Quá hạn > ${EXPLAIN_WITHIN_DAYS} ngày` : "Ưu tiên xử lý trước"}
                             </Badge>
                           </div>
@@ -428,7 +432,7 @@ export default async function DisbursementsPage({
 
             {returned.length > 0 && (
               <section aria-labelledby="returned-heading">
-                <h2 id="returned-heading" className="mb-6 flex flex-wrap items-center gap-3 text-h2">
+                <h2 id="returned-heading" className="mb-6 flex min-w-0 flex-wrap items-center gap-3 text-h2">
                   Bị ngân hàng trả lại
                   <Badge>
                     {COUNT.format(returned.length)}
@@ -449,7 +453,7 @@ export default async function DisbursementsPage({
             )}
 
             <section aria-labelledby="done-heading">
-              <h2 id="done-heading" className="mb-6 flex scroll-mt-24 flex-wrap items-center gap-3 text-h2">
+              <h2 id="done-heading" className="mb-6 flex min-w-0 scroll-mt-24 flex-wrap items-center gap-3 text-h2">
                 Đã giải trình
                 {hasFilters ? (
                   <Badge tone="brand">
@@ -471,11 +475,13 @@ export default async function DisbursementsPage({
                   className="group/done-filters mb-6 min-w-0 card p-4 sm:p-6 print:hidden"
                   data-done-filters-disclosure
                 >
-                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+                  <summary className="flex min-h-11 min-w-0 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
                     <span className="flex min-w-0 flex-wrap items-center gap-2">
                       <span>Lọc khoản đã giải trình</span>
                       {activeFilterCount > 0 ? (
-                        <Badge tone="brand">Đang lọc ({COUNT.format(activeFilterCount)})</Badge>
+                        <Badge tone="brand" wrap>
+                          Đang lọc ({COUNT.format(activeFilterCount)})
+                        </Badge>
                       ) : (
                         <span className="font-normal text-muted tabular-nums">
                           {COUNT.format(done.length)}
@@ -782,7 +788,7 @@ function DisbursementNextStepCard({ nextStep }: { nextStep: DisbursementNextStep
       data-disbursement-next-step={nextStep.kind}
       className="min-w-0 space-y-4 card p-4 sm:p-6"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-start gap-3">
           <span
             aria-hidden
@@ -805,6 +811,7 @@ function DisbursementNextStepCard({ nextStep }: { nextStep: DisbursementNextStep
         </div>
         <Badge
           tone={nextStep.tone}
+          wrap
           icon={
             nextStep.tone === "brand" ? (
               <CheckIcon width={14} height={14} />
@@ -1133,11 +1140,19 @@ function ExplainForm({
       />
 
       <details className="group/explain-options border-t border-border pt-4" data-explain-options="true">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-11 min-w-0 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
           <span className="flex min-w-0 flex-wrap items-center gap-2">
             <span>Tùy chọn bổ sung (hoàn tiền, gắn mốc mục tiêu)</span>
-            {milestones.length > 0 && <Badge tone="info">{COUNT.format(milestones.length)} mốc</Badge>}
-            {refundable.length > 0 && <Badge tone="neutral">{COUNT.format(refundable.length)} lượt hoàn tiền</Badge>}
+            {milestones.length > 0 && (
+              <Badge tone="info" wrap>
+                {COUNT.format(milestones.length)} mốc
+              </Badge>
+            )}
+            {refundable.length > 0 && (
+              <Badge tone="neutral" wrap>
+                {COUNT.format(refundable.length)} lượt hoàn tiền
+              </Badge>
+            )}
           </span>
           <ChevronDownIcon
             width={16}
@@ -1332,7 +1347,9 @@ function Explanation({
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
         {disbursement.is_refund && (
           <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <Badge tone="info">Hoàn tiền</Badge>
+            <Badge tone="info" wrap>
+              Hoàn tiền
+            </Badge>
             {trimmedRefundCode.length > 0 && (
               <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="min-w-0">
@@ -1347,7 +1364,11 @@ function Explanation({
             )}
           </span>
         )}
-        {milestone && <Badge tone="brand">Mốc: {milestone.title}</Badge>}
+        {milestone && (
+          <Badge tone="brand" wrap>
+            Mốc: {milestone.title}
+          </Badge>
+        )}
         {category && <span>{category}</span>}
         {disbursement.recipient && <span className="break-words">Người nhận: {disbursement.recipient}</span>}
         <span>Giải trình lúc {formatDateTime(disbursement.explained_at)}</span>

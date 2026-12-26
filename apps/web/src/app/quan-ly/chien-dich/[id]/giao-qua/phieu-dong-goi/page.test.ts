@@ -601,6 +601,24 @@ describe("PackingSlipsPage (DOS/Give#420)", () => {
       expect(html).not.toMatch(
         /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/
       )
+
+      // Preprint readiness & per-slip fulfillment badges wrap inside min-w-0 containers while preserving print border tokens (DOS/Give#1358)
+      const readinessBadge = doc.querySelector("[data-preprint-readiness] span.rounded.font-semibold")
+      const slipBadge = doc.querySelector('li[data-packing-slip="GVBK5001"] span.rounded.font-semibold')
+      for (const badge of [readinessBadge, slipBadge]) {
+        expect(badge).not.toBeNull()
+        const classes = badge!.className.split(/\s+/)
+        expect(classes).toEqual(
+          expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+        )
+        expect(classes).not.toContain("whitespace-nowrap")
+        expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+          expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+        )
+      }
+      expect(slipBadge!.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["print:border", "print:border-border", "print:bg-bg", "print:text-fg"])
+      )
     })
   })
 })

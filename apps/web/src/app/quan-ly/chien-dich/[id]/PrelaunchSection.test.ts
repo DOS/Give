@@ -87,4 +87,31 @@ describe("PrelaunchSection (/quan-ly/chien-dich/[id], DOS/Give#315)", () => {
     expect(approvedStale.doc.body.textContent).toContain("Chưa hiển thị công khai")
     expect(approvedStale.doc.querySelector('button[type="submit"]')?.hasAttribute("disabled")).toBe(false)
   })
+
+  it("wraps enabled and disabled status badges inside a min-w-0 flex-wrap row (DOS/Give#1358)", () => {
+    for (const [prelaunchPublic, expectedLabel] of [
+      [true, "Đang bật"],
+      [false, "Đang tắt"],
+    ] as const) {
+      const { doc } = render({
+        campaignId: "22222222-2222-4222-8222-222222222222",
+        slug: "sap-ra-mat",
+        status: "approved",
+        startsAt: "2026-12-01T00:00:00Z",
+        prelaunchPublic,
+      })
+      const badge = Array.from(doc.querySelectorAll("span.rounded.font-semibold")).find(
+        (el) => el.textContent?.trim() === expectedLabel
+      )
+      expect(badge).toBeDefined()
+      const classes = badge!.className.split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
+      )
+      expect(classes).not.toContain("whitespace-nowrap")
+      expect(badge!.parentElement?.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
+      )
+    }
+  })
 })

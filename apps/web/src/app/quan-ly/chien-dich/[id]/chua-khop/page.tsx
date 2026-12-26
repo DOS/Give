@@ -384,7 +384,10 @@ export default async function UnmatchedPage({
             />
 
             <section aria-labelledby="unmatched-heading">
-              <h2 id="unmatched-heading" className="mb-6 flex scroll-mt-24 flex-wrap items-center gap-3 text-h2">
+              <h2
+                id="unmatched-heading"
+                className="mb-6 flex min-w-0 scroll-mt-24 flex-wrap items-center gap-3 text-h2"
+              >
                 Chờ khớp
                 {hasFilters ? (
                   <Badge tone="brand">
@@ -406,7 +409,7 @@ export default async function UnmatchedPage({
                   className="group/unmatched-filters mb-6 min-w-0 card p-4 sm:p-6 print:hidden"
                   data-unmatched-filters-disclosure="true"
                 >
-                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+                  <summary className="flex min-h-11 min-w-0 cursor-pointer list-none items-center justify-between gap-3 rounded text-sm font-semibold text-fg transition-colors duration-150 hover:text-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
                     <span className="flex min-w-0 flex-wrap items-center gap-2">
                       <ChevronDownIcon
                         width={16}
@@ -415,7 +418,9 @@ export default async function UnmatchedPage({
                       />
                       <span>Lọc và tìm giao dịch chưa khớp</span>
                       {activeFilterCount > 0 ? (
-                        <Badge tone="brand">Đang lọc ({COUNT.format(activeFilterCount)})</Badge>
+                        <Badge tone="brand" wrap>
+                          Đang lọc ({COUNT.format(activeFilterCount)})
+                        </Badge>
                       ) : (
                         <span className="font-normal text-muted tabular-nums">
                           {COUNT.format(items.length)}
@@ -626,7 +631,7 @@ function UnmatchedNextStepCard({ nextStep }: { nextStep: UnmatchedNextStep }) {
       data-unmatched-next-step={nextStep.kind}
       className="min-w-0 space-y-4 card p-4 sm:p-6"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-start gap-3">
           <span
             aria-hidden
@@ -651,6 +656,7 @@ function UnmatchedNextStepCard({ nextStep }: { nextStep: UnmatchedNextStep }) {
         </div>
         <Badge
           tone={nextStep.tone}
+          wrap
           icon={
             nextStep.tone === "brand" ? (
               <CheckIcon width={14} height={14} />

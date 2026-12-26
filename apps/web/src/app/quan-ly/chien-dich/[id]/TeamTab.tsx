@@ -110,9 +110,11 @@ export function TeamTab({
                     <div className="flex min-w-0 flex-1 items-center gap-3">
                       <OrganizerAvatar displayName={name} avatarUrl={member.avatar_url} size="md" />
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
                           <span className="min-w-0 font-semibold break-words text-fg">{name}</span>
-                          <Badge tone="info">Biên tập viên</Badge>
+                          <Badge tone="info" wrap>
+                            Biên tập viên
+                          </Badge>
                         </div>
                         <p className="mt-1 text-sm text-muted tabular-nums">
                           Tham gia lúc {formatDateTime(member.accepted_at)}
@@ -182,8 +184,10 @@ export function TeamTab({
                     className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between"
                   >
                     <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge tone={INVITE_STATUS_TONES[invite.status]}>{INVITE_STATUS_LABELS[invite.status]}</Badge>
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <Badge tone={INVITE_STATUS_TONES[invite.status]} wrap>
+                          {INVITE_STATUS_LABELS[invite.status]}
+                        </Badge>
                         <span className="text-sm text-muted tabular-nums">
                           Tạo lúc {formatDateTime(invite.created_at)}
                         </span>

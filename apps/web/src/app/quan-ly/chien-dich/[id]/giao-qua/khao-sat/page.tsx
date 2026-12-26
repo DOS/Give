@@ -83,7 +83,11 @@ export default async function CampaignSurveyPage({ params }: { params: Promise<{
     <MeDetail>
       <PageHeader
         back={{ href: `/quan-ly/chien-dich/${campaign.id}/giao-qua`, label: "Giao quà cho người ủng hộ" }}
-        eyebrow={<Badge tone={stateBadge.tone}>{stateBadge.label}</Badge>}
+        eyebrow={
+          <Badge tone={stateBadge.tone} wrap>
+            {stateBadge.label}
+          </Badge>
+        }
         title="Khảo sát người ủng hộ"
         actions={
           publishable ? (
@@ -122,7 +126,7 @@ export default async function CampaignSurveyPage({ params }: { params: Promise<{
           )}
 
           {isPublished && survey && (
-            <section aria-labelledby="survey-status-heading" className="space-y-4 card p-4 sm:p-6">
+            <section aria-labelledby="survey-status-heading" className="min-w-0 space-y-4 card p-4 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
