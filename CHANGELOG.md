@@ -12,6 +12,54 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v99 (2026-12-26)
+
+Changes on `dev` since Give v98 (`7197cbbe`), promoted to Production via
+`PR #1355` (`90e1d7bedaaab08a18347cf2d1c379d60f889ef8`, `dev`
+`741779e3f4190bd2c667b54a1e57192fe16d894c`, Vercel
+`dpl_53sRktBGFEW5H3ugpFGMuS6WTxFt`, `● Ready` `79.3s`, `sin1`, aliased to
+`https://give.vn`, 14/14 live HTTP 200; rollback target Give v98
+`dpl_ENPKyiRTB9cXjLWZFt8ws2BqLxCU` / `e2d3dd10`, `PR #1344`) — pure app-layer
+& docs release delivering **repo-wide `target="_blank"` `rel="noopener noreferrer"`
+hardening & AST guard + Give v98 LIVE docs sync, fail-closed Vietnamese
+`error.tsx` & `<Skeleton>` `loading.tsx` boundaries for 7 interactive public
+tools and final 7 public entry/legal routes + `/tao-chien-dich` canonical SEO,
+public interactive pages & campaign sub-pages `Badge` `wrap` + `min-w-0` sweep,
+and route-scoped A4 portrait `@page` print CSS & `print:hidden` chrome for 6
+admin financial queues**, `0` new database migrations, `0` new required
+environment variables, `$0` Vercel AI Gateway spend:
+
+- Give v99A — Harden `target="_blank"` links with `rel="noopener noreferrer"` +
+  AST guard test, Give v98 polish & Give v98 LIVE docs sync (`#1345` / `#1350`,
+  `c843ab03`): hardens all remaining `target="_blank"` elements across 10 files
+  (32/32 repo-wide) with `rel="noopener noreferrer"`, adds the TypeScript AST
+  guard `apps/web/src/lib/target-blank-rel-guard.test.ts`, polishes
+  `/chien-dich/[slug]/cap-nhat` A4 pagination plus `FeaturedReceipt` /
+  `MoneyFlowDiagram` `Badge` `wrap`, and syncs `CHANGELOG.md` and
+  `docs/Platform-Roadmap.md` with Give v98 LIVE.
+- Give v99B — Fail-closed Vietnamese `error.tsx` & `<Skeleton>` `loading.tsx`
+  boundaries for 7 public tools (`#1346` / `#1352`, `b5b70485`): adds strictly
+  fail-closed PII-free `error.tsx` and Server Component `<Skeleton>`
+  `loading.tsx` boundaries across `/de-xuat-csr`, `/du-toan`, `/kiem-tra-ai`,
+  `/kiem-tra-sao-ke`, `/nghi-dinh-93`, `/tao-poster-qr`, and `/tro-ly`.
+- Give v99C — Fail-closed Vietnamese `error.tsx` & `<Skeleton>` `loading.tsx`
+  boundaries for final 7 public routes & `/tao-chien-dich` canonical SEO
+  (`#1347` / `#1351`, `61e02558`): completes public route error/loading coverage
+  across `/tao-chien-dich`, `/trai-nghiem`, `/don-vi-to-chuc`, `/gioi-thieu`,
+  `/lien-he`, `/bao-mat`, and `/dieu-khoan`, and adds canonical SEO metadata to
+  `/tao-chien-dich` while preserving `robots: { index: false }`.
+- Give v99D — Public interactive pages & campaign sub-pages `Badge` `wrap` +
+  `min-w-0` sweep (`#1348` / `#1353`, `741779e3`): audits all 66 `<Badge>`
+  instances across 15 public interactive & campaign sub-page files so multi-word
+  Vietnamese pills wrap cleanly inside `min-w-0` containers on narrow mobile
+  viewports.
+- Give v99E — Route-scoped A4 portrait `@page` print CSS & `print:hidden` chrome
+  for 6 admin financial queues (`#1349` / `#1354`, `c8db4f82`): adds static
+  route-scoped A4 portrait print CSS (zero edits to `globals.css`) across
+  `/admin/accounts`, `/admin/account-swaps`, `/admin/own-transfers`,
+  `/admin/payment-requests`, `/admin/inbound`, and `/admin/unmatched` while
+  keeping RBAC and four-eyes isolation untouched.
+
 ### Give v98 (2026-12-25)
 
 Changes on `dev` since Give v97 (`2ae7c2e4`), promoted to Production via
