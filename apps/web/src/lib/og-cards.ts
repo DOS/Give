@@ -813,12 +813,12 @@ export function buildAboutOgCardModel(): BrandOgCardModel {
 
 export function buildAiCheckerOgCardModel(): BrandOgCardModel {
   return buildBrandOgCardModel({
-    eyebrow: "Give + DOSafe · Quét ảnh AI Vision & Sàng lọc 4 lớp",
-    headline: "Quét ảnh kêu gọi, biên nhận & kiểm tra độ tin cậy bằng AI & DOSafe",
+    eyebrow: "Kiểm tra độ tin cậy · Miễn phí trên Give.vn",
+    headline: "Kiểm tra link kêu gọi, SĐT, số tài khoản & ảnh trước khi chuyển tiền",
     subtitle:
-      "Quét ảnh bài kêu gọi & biên nhận (AI Vision) · Đối chiếu DOSafe 47 ngân hàng NAPAS & SĐT · DOS Claw · Xử lý tạm, không lưu (Nghị định 13)",
-    stats: ["Quét ảnh AI Vision", "DOSafe 47 ngân hàng & SĐT", "Xử lý tạm · Nghị định 13"],
-    footer: "give.vn/kiem-tra-ai",
+      "Dán link Facebook, Threads, X, TikTok, trang web, SĐT, số tài khoản & ảnh chụp màn hình để kiểm tra rủi ro. Xử lý tạm, không lưu.",
+    stats: ["Link MXH, trang web & ảnh chụp", "Kiểm tra SĐT & số tài khoản", "Miễn phí · Không lưu ảnh"],
+    footer: "give.vn/kiem-tra",
     footerNote: "Give.vn · Không lưu ảnh · Minh bạch từng đồng",
   })
 }

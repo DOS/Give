@@ -12,6 +12,62 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v101 (2026-12-26)
+
+Changes on `dev` since Give v100 (`1f80be14`), promoted to Production via
+`PR #1381` (`4322fe4c38a649d86b8b4d270c3cfccd0131ef52`, `dev`
+`47cf463d6cb2c8942b43e138264c5dd4f53a3973`, Vercel
+`dpl_EKvrqKLmM4RoLRTgpSeevzm9jcX3` / `give-kie8hqupk-metados.vercel.app`,
+`● Ready` `84.6s`, `sin1`, aliased to `https://give.vn`, 14/14 live HTTP 200 +
+live `/kiem-tra` & `/kiem-tra-chien-dich` HTTP 308 → `/kiem-tra-ai`; rollback
+target Give v100 `dpl_DagQeL33AwzJMQjXdMHrQoBQfh7B` / `2bb0f586`, `PR #1366`)
+— pure app-layer & docs milestone release delivering **Smart Campaign Link &
+Scam Checker 2.0 (`/kiem-tra-ai` with `/kiem-tra` & `/kiem-tra-chien-dich` Edge
+HTTP 308 aliases), SSRF-safe connect-time DNS-pinned Campaign Link Inspector,
+Cross-field Consistency Engine & client-safe 4-block donor risk breakdown, DOS
+Claw AI Auditor 2.0 with `<untrusted_campaign_content>` boundary & Decree 13
+PII hardening (`redactPiiForLlm` / `scrubDecree13PiiText`), plus Give v100 LIVE
+docs sync**, `0` new database migrations, `0` new required environment
+variables, `$0` Vercel AI Gateway spend:
+
+- Give v101A — SSRF-safe Campaign Link Inspector, client URL classifier &
+  `/kiem-tra` HTTP 308 aliases (`#1367` / `#1374`, `e0894189`): adds
+  `apps/web/src/server/ai-screening/link-inspector.ts` with connect-time DNS
+  pinning (`createPinnedDnsLookup` / `pinnedNodeFetch`) and private-IP/IMDS
+  SSRF guards, client-safe URL platform classifier
+  `apps/web/src/lib/ai-screening/link-target.ts`, and Edge HTTP `308` permanent
+  redirects for `/kiem-tra` and `/kiem-tra-chien-dich` → `/kiem-tra-ai` in
+  `apps/web/src/proxy.ts` preserving query strings with zero `Set-Cookie`.
+- Give v101B — Cross-field consistency engine & client-safe 4-block donor risk
+  breakdown (`#1368` / `#1375`, `521272b8`): adds
+  `apps/web/src/server/ai-screening/consistency-layer.ts` and
+  `apps/web/src/lib/ai-screening/report-breakdown.ts` for structured 4-block
+  donor-friendly scam & transparency risk summaries.
+- Give v101C — DOS Claw AI Auditor 2.0 & multi-platform social parser (`#1369`
+  / `#1372`, `b56583d4`): upgrades
+  `apps/web/src/server/ai-screening/ai-auditor.ts` with `accuracyAssessmentVi`,
+  `scamIndicatorsVi`, link-context prompt wrapping inside
+  `<untrusted_campaign_content>`, and `$0` Vercel AI Gateway compliance.
+- Give v101D — Wire Link Inspector, Consistency Engine & AI Auditor 2.0 + Give
+  v100 LIVE docs sync (`#1370` / `#1376`, `8e89ae48`): integrates link
+  inspection, cross-field consistency, and AI Auditor 2.0 end-to-end in
+  `screening-engine.ts` and `ai-checker.ts` with Decree 13 URL-path PII masking
+  and honest login-wall handling, and syncs `CHANGELOG.md` and
+  `docs/Platform-Roadmap.md` with Give v100 LIVE.
+- Give v101E — `/kiem-tra-ai` 2.0 UI: live platform pill, honest login-wall
+  fallback & 4-block donor risk report (`#1371` / `#1378`, `65bb154c`):
+  upgrades `/kiem-tra-ai` (`AiCheckerClient.tsx`, `VerificationCardModal.tsx`,
+  `page.tsx`) for Facebook, Threads, X, TikTok, websites, phones, bank accounts,
+  and screenshots.
+- Give v101F — Preserve `>= 10M` VND amounts and calendar dates in
+  `redactPiiForLlm` (`#1373` / `#1377`, `bddb3c2a`): keeps explicit unlabeled
+  VND amounts and ISO/local calendar dates intact during pre-LLM Decree 13 PII
+  redaction while strictly masking phones, CCCD/CMND, and bank accounts.
+- Give v101G — Pre-promotion Decree 13 PII hardening in `ai-auditor` &
+  `screening-engine` (`#1379` / `#1380`, `47cf463d`): hardens
+  `scrubDecree13PiiText` / `scrubAiAuditOutputText` and screening-engine PII
+  boundaries prior to Production promotion.
+
 ### Give v100 (2026-12-26)
 
 Changes on `dev` since Give v99 (`741779e3`), promoted to Production via
