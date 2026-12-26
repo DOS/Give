@@ -61,6 +61,12 @@ export interface DonorRiskBreakdownContext {
   aiScamIndicatorsVi?: readonly string[] | null
   /** Optional raw or masked user-supplied fields; ALWAYS masked before output. */
   sourceUrl?: string | null
+  /**
+   * Explicit server-confirmed flag indicating `sourceUrl` belongs to a live,
+   * verified Give.vn campaign record fetched directly from Give's database
+   * (`mode === "campaign"` without running an external `linkInspection`).
+   */
+  dbVerified?: boolean
   phone?: string | null
   accountNumber?: string | null
   bankLabelVi?: string | null
@@ -899,6 +905,94 @@ function isGiveHost(host: string | null | undefined): boolean {
   return lower === "give.vn" || lower.endsWith(".give.vn")
 }
 
+const GIVE_CAMPAIGN_PATH_RE = /^\/chien-dich\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/i
+const GIVE_DNS_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
+
+function hasRawAuthorityAtSign(rawUrl: string): boolean {
+  const schemeEnd = rawUrl.indexOf("://")
+  if (schemeEnd === -1) return false
+  const rest = rawUrl.slice(schemeEnd + 3)
+  let authorityEnd = rest.length
+  for (const sep of ["/", "?", "#", "\\"]) {
+    const idx = rest.indexOf(sep)
+    if (idx !== -1 && idx < authorityEnd) authorityEnd = idx
+  }
+  return rest.slice(0, authorityEnd).includes("@")
+}
+
+function isValidGiveFqdn(hostname: string): boolean {
+  const lower = hostname.toLowerCase()
+  if (!lower || lower.length > 253 || lower.startsWith(".") || lower.endsWith(".") || lower.includes("..")) {
+    return false
+  }
+  const labels = lower.split(".")
+  if (labels.length < 2) return false
+  return labels.every((label) => GIVE_DNS_LABEL_RE.test(label))
+}
+
+function isCanonicalGiveCampaignUrl(rawUrl: string | null | undefined): boolean {
+  const trimmed = rawUrl?.trim()
+  if (!trimmed || trimmed.length > 500 || hasRawAuthorityAtSign(trimmed)) return false
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol !== "https:") return false
+    if (parsed.username !== "" || parsed.password !== "" || parsed.port !== "") return false
+    if (!isValidGiveFqdn(parsed.hostname) || !isGiveHost(parsed.hostname)) return false
+    const match = GIVE_CAMPAIGN_PATH_RE.exec(parsed.pathname)
+    if (!match) return false
+    return match[1]!.toLowerCase() !== "opengraph-image"
+  } catch {
+    return false
+  }
+}
+
+const GIVE_CAMPAIGN_DISQUALIFYING_SIGNAL_IDS = new Set([
+  "consistency-give-impersonation-claim",
+  "organizer-unverified",
+  "organizer-pending-verification",
+  "organizer-rejected",
+  "organizer-db-halted-campaigns",
+  "organizer-db-actioned-reports",
+  "organizer-db-open-reports",
+  "organizer-db-frequent-swaps",
+  "organizer-db-pending-swap",
+])
+
+function isVerifiedGiveDbCampaignContext(
+  report: BreakdownReportInput,
+  allSignals: readonly RiskSignal[],
+  linkInspection: LinkInspectionSnapshot | null,
+  context?: DonorRiskBreakdownContext
+): boolean {
+  if (linkInspection) return false
+  if (context?.dbVerified !== true) return false
+  if (!isCanonicalGiveCampaignUrl(context.sourceUrl)) return false
+
+  const dosafeDegraded =
+    report.dosafe.status === "unavailable" ||
+    report.dosafe.status === "rate_limited" ||
+    report.dosafe.status === "partial"
+  if (dosafeDegraded) return false
+  if (report.riskLevel === "high" || report.riskLevel === "critical") return false
+
+  const isOrganizerVerifiedOnGive = allSignals.some((s) => s.id === "organizer-verified" && s.severity === "pass")
+  if (!isOrganizerVerifiedOnGive) return false
+
+  if (report.dosafe.verdicts.some(isElevatedDosafeVerdict)) return false
+  if (allSignals.some((s) => s.severity === "flag")) return false
+  if (
+    allSignals.some(
+      (s) =>
+        (s.severity === "flag" || s.severity === "warn") &&
+        (isLinkSignal(s) || GIVE_CAMPAIGN_DISQUALIFYING_SIGNAL_IDS.has(s.id))
+    )
+  ) {
+    return false
+  }
+
+  return true
+}
+
 // ---------------------------------------------------------------------------
 // Block 1: Accuracy & Consistency Overview
 // ---------------------------------------------------------------------------
@@ -1041,6 +1135,8 @@ function buildAccuracyOverview(
         ? `Đã đọc được nội dung công khai từ ${platformLabel} (${domain}) qua HTTPS.`
         : `Đã đọc được nội dung công khai từ ${platformLabel} qua HTTPS.`
     )
+  } else if (isVerifiedGiveDbCampaignContext(report, allSignals, linkInspection, context)) {
+    pushVerified("Đường dẫn chiến dịch đã được xác thực trực tiếp trên hệ thống Give.vn.")
   }
 
   const missingOrInconsistentVi: string[] = []
@@ -1452,6 +1548,12 @@ function buildLinkItemRow(
     linkInspection || context?.sourceUrl?.trim() || linkSignals.length > 0 || urlVerdicts.length > 0
   )
 
+  const isGiveCampaignUrl = !linkInspection && isCanonicalGiveCampaignUrl(context?.sourceUrl)
+  const isVerifiedGiveDbCampaign = isVerifiedGiveDbCampaignContext(report, allSignals, linkInspection, context)
+  const hasImpersonationFlag = allSignals.some(
+    (s) => s.id === "consistency-give-impersonation-claim" && s.severity === "flag"
+  )
+
   let maskedValueVi = "Chưa cung cấp"
   if (provided) {
     if (linkInspection) {
@@ -1467,7 +1569,8 @@ function buildLinkItemRow(
         maskedValueVi = "Liên kết đã cung cấp"
       }
     } else if (context?.sourceUrl?.trim()) {
-      maskedValueVi = maskUrlForDisplay(context.sourceUrl)
+      const maskedSource = maskUrlForDisplay(context.sourceUrl)
+      maskedValueVi = isGiveCampaignUrl ? `Give.vn · ${maskedSource}` : maskedSource
     } else if (urlVerdicts[0]?.entityIdMasked) {
       maskedValueVi = scrubPiiForDisplay(urlVerdicts[0].entityIdMasked, 80)
     } else {
@@ -1498,7 +1601,7 @@ function buildLinkItemRow(
 
     if (hasCriticalVerdict) {
       riskLevel = "critical"
-    } else if (hasFlagSignal || hasHighVerdict) {
+    } else if (hasFlagSignal || hasHighVerdict || (hasImpersonationFlag && isGiveCampaignUrl)) {
       riskLevel = "high"
     } else if (
       hasWarnSignal ||
@@ -1509,20 +1612,29 @@ function buildLinkItemRow(
       riskLevel = "medium"
     } else if (isTrustedGiveLink && (isReadableHttps || !linkInspection?.fetchStatus)) {
       riskLevel = "low"
+    } else if (isVerifiedGiveDbCampaign) {
+      riskLevel = "low"
     } else if (isReadableHttps && hasCleanDosafeUrlVerdict) {
       riskLevel = "low"
     } else {
       // Honest neutral-grey rule: unchecked external links (DOSafe skipped/unavailable),
-      // login-walled links, or bare URLs never earn a false green "low" badge.
+      // login-walled links, unverified/degraded Give campaigns, or bare URLs never earn
+      // a false green "low" badge.
       riskLevel = "unverified"
     }
   }
 
   const topSignal = highestSeveritySignal(linkSignals)
+  const dosafeDegraded =
+    report.dosafe.status === "unavailable" ||
+    report.dosafe.status === "rate_limited" ||
+    report.dosafe.status === "partial"
   let reasonVi = "Chưa nhập đường dẫn bài đăng hoặc trang chiến dịch."
   if (provided) {
     if (topSignal && (topSignal.severity === "flag" || topSignal.severity === "warn")) {
       reasonVi = toSingleLine(topSignal.titleVi)
+    } else if (hasImpersonationFlag && isGiveCampaignUrl) {
+      reasonVi = "Phát hiện dấu hiệu mạo danh hoặc tự nhận liên kết với Give.vn chưa được xác thực."
     } else if (hasRiskyUrlVerdict && isElevatedItemRisk(riskLevel)) {
       reasonVi = verdictOrScoreFallbackReasonVi(urlVerdicts, riskLevel, "liên kết")
     } else if (linkInspection?.isHttps === false) {
@@ -1533,8 +1645,26 @@ function buildLinkItemRow(
       reasonVi = verdictOrScoreFallbackReasonVi(urlVerdicts, riskLevel, "liên kết")
     } else if (linkInspection?.fetchNoteVi && riskLevel === "unverified") {
       reasonVi = toSingleLine(linkInspection.fetchNoteVi)
+    } else if (isVerifiedGiveDbCampaign && riskLevel === "low") {
+      reasonVi = "Chiến dịch công khai thuộc hệ thống Give.vn và đã xác minh hồ sơ trên nền tảng."
     } else if (riskLevel === "low") {
       reasonVi = "Liên kết HTTPS hợp lệ và chưa ghi nhận cảnh báo độc hại."
+    } else if (isGiveCampaignUrl) {
+      const hasUnverifiedOrganizerSignal = allSignals.some(
+        (s) =>
+          (s.id === "organizer-unverified" || s.id === "organizer-pending-verification") &&
+          (s.severity === "warn" || s.severity === "flag")
+      )
+      if (dosafeDegraded) {
+        reasonVi = "Chiến dịch trên Give.vn nhưng nguồn đối chiếu cảnh báo cộng đồng tạm thời chưa phản hồi đầy đủ."
+      } else if (
+        hasUnverifiedOrganizerSignal ||
+        (context?.dbVerified && !allSignals.some((s) => s.id === "organizer-verified" && s.severity === "pass"))
+      ) {
+        reasonVi = "Chiến dịch thuộc Give.vn nhưng hồ sơ người tổ chức chưa hoàn tất xác minh."
+      } else {
+        reasonVi = "Đã nhận diện đường dẫn Give.vn nhưng chưa đủ dữ liệu xác minh để khẳng định an toàn."
+      }
     } else if (
       linkInspection?.isHttps &&
       (linkInspection.fetchStatus === "fetched" || linkInspection.fetchStatus === "oembed")
@@ -1552,7 +1682,10 @@ function buildLinkItemRow(
     provided,
     maskedValueVi,
     riskLevel,
-    badgeLabelVi: badgeLabelForItemRisk(riskLevel, provided),
+    badgeLabelVi:
+      isVerifiedGiveDbCampaign && riskLevel === "low"
+        ? "Đã xác minh trên Give.vn"
+        : badgeLabelForItemRisk(riskLevel, provided),
     reasonVi,
   }
 }

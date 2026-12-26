@@ -80,6 +80,7 @@ import {
 } from "@/lib/verification-card"
 
 import {
+  buildCheckerShareLink,
   buildSmartLinkPillMeta,
   CHECKER_PILLAR_TITLES_VI,
   CHECKER_RISK_BADGE_LABELS_VI,
@@ -88,10 +89,13 @@ import {
   formatPlainDisclaimerVi,
   formatPlainDisplayCopyVi,
   getLinkFallbackNotice,
+  hasShareableCheckerTarget,
   IMAGE_SCAN_CONFIDENCE_LABELS_VI,
   IMAGE_SCAN_SOURCE_KIND_LABELS_VI,
+  sanitizeDeepLinkUrl,
   SUPPORTED_CHECKER_BANKS,
   type PublicAiCheckAction,
+  type PublicAiCheckCampaignSummary,
   type PublicAiCheckResult,
   type SmartInputKind,
   type TrafficLightTone,
@@ -135,12 +139,33 @@ export class VerificationCardErrorBoundary extends Component<{ children: ReactNo
 
 export interface AiCheckerClientProps {
   action: PublicAiCheckAction
-  /** Optional sanitized `?q=` prefill query from `/kiem-tra-ai?q=...` (never auto-submits). */
+  /** Optional sanitized `?url=` or `?q=` prefill query from `/kiem-tra-ai` (never auto-submits). */
   initialQuery?: string
 }
 
 const MAX_PREFILL_LINK_CHARS = 500
 const MAX_SESSION_COMPARISON_ITEMS = 5
+const PUBLIC_VERIFIABLE_CAMPAIGN_STATUSES = new Set(["approved", "live", "settling", "succeeded", "failed", "closed"])
+
+/**
+ * Fail-closed gate for marking a Give.vn campaign record as `dbVerified` in
+ * Block 3's `Link / Nền tảng` row:
+ * - Requires a verified organizer and an approved public campaign status.
+ * - Rejects any campaign with `paymentsStopped === true`.
+ * - For `back` campaigns in `succeeded` status (the only status where Give's
+ *   `set_payment_requests_stopped` can halt payments without changing `status`,
+ *   exposed on `public_campaigns.payments_stopped_at`), requires explicit
+ *   `paymentsStopped === false` so stopped projects never earn a green badge.
+ */
+function isDbVerifiedCampaignSummary(campaign: PublicAiCheckCampaignSummary | undefined): boolean {
+  if (!campaign || !campaign.organizerVerified) return false
+  if (!PUBLIC_VERIFIABLE_CAMPAIGN_STATUSES.has(campaign.status)) return false
+  if (campaign.paymentsStopped === true) return false
+  if (campaign.type === "back" && campaign.status === "succeeded" && campaign.paymentsStopped !== false) {
+    return false
+  }
+  return true
+}
 
 interface SessionComparisonItem {
   id: string
@@ -154,10 +179,16 @@ interface SessionComparisonItem {
   checkedAtLabel: string
 }
 
-const URL_VN_PHONE_RE = /(?:^|[^\d])(?:\+84|0084|84|0)(?:3|5|7|8|9)\d{8}(?!\d)/
-
 function sanitizeClientInitialQuery(raw: string | undefined): string {
   if (!raw) return ""
+  const trimmedRaw = raw.trim()
+  if (/^(?:javascript|data|vbscript|file):/i.test(trimmedRaw)) return ""
+  if (/^https?:\/\//i.test(trimmedRaw)) {
+    return sanitizeDeepLinkUrl(trimmedRaw)
+  }
+  if (!/\s/.test(trimmedRaw) && detectSmartCheckerInput(trimmedRaw).kind === "url") {
+    return sanitizeDeepLinkUrl(trimmedRaw)
+  }
   let cleaned = ""
   for (let i = 0; i < raw.length; i += 1) {
     const code = raw.charCodeAt(i)
@@ -173,26 +204,6 @@ function sanitizeClientInitialQuery(raw: string | undefined): string {
   const lastCode = sliced.length > 0 ? sliced.charCodeAt(sliced.length - 1) : 0
   const safeSliced = lastCode >= 0xd800 && lastCode <= 0xdbff ? sliced.slice(0, -1) : sliced
   return safeSliced.trim()
-}
-
-/**
- * Decree 13 guard for `?q=` shareable prefill links: prevents raw personal
- * phone numbers, bank accounts, or other personal identifiers from being placed
- * into shareable URLs that leak into browser history, server logs, or previews.
- */
-function isSafeToSharePrefillQuery(raw: string, kind: SmartInputKind): boolean {
-  const trimmed = raw.trim()
-  if (!trimmed || trimmed.length > MAX_PREFILL_LINK_CHARS) return false
-  if (kind === "empty" || kind === "phone" || kind === "bank_account") return false
-  if (kind === "url") {
-    const compactUrl = trimmed.replace(/[.\s-]/g, "")
-    return !URL_VN_PHONE_RE.test(trimmed) && !URL_VN_PHONE_RE.test(compactUrl)
-  }
-  if (kind === "text") {
-    const normalized = trimmed.replace(/\s+/g, " ")
-    return scrubPiiInText(normalized, MAX_PREFILL_LINK_CHARS) === normalized
-  }
-  return true
 }
 
 function formatViTimeShort(timestampMs: number): string {
@@ -1322,6 +1333,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
           sourceUrl: result.campaign
             ? `https://give.vn/chien-dich/${result.campaign.slug}`
             : detectedSubmission.linkTarget?.url,
+          dbVerified: Boolean(result.ok && isDbVerifiedCampaignSummary(result.campaign)),
           organizerName: result.campaign?.organizerName,
           hasContent: Boolean(result.campaign),
         })
@@ -1494,8 +1506,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
   }
 
   async function handleCopyPrefillLink() {
-    const trimmed = smartInput.trim()
-    if (!isSafeToSharePrefillQuery(trimmed, detected.kind) || typeof window === "undefined") return
+    if (!hasShareableCheckerTarget(smartInput) || typeof window === "undefined") return
 
     if (copyLinkTimerRef.current) {
       clearTimeout(copyLinkTimerRef.current)
@@ -1503,7 +1514,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
 
     let ok = false
     try {
-      const shareUrl = `${window.location.origin}/kiem-tra-ai?q=${encodeURIComponent(trimmed)}`
+      const shareUrl = buildCheckerShareLink(smartInput)
       if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
         await navigator.clipboard.writeText(shareUrl)
         ok = true
@@ -1653,8 +1664,8 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
   const activeExtraction = isShowingScanResult ? (scanResult?.response.extraction ?? null) : null
   const activeForgery = isShowingScanResult ? (scanResult?.response.forgery ?? null) : null
   const report = isShowingScanResult ? (scanResult?.response.report ?? undefined) : state?.report
-  // Never place raw personal phone or bank account numbers in `?q=` shareable URLs (Decree 13 privacy).
-  const canCopyPrefillLink = isSafeToSharePrefillQuery(smartInput, detected.kind)
+  // Never place raw personal phone, bank account, email, or CCCD values in shareable URLs (Decree 13 privacy).
+  const canCopyPrefillLink = hasShareableCheckerTarget(smartInput)
   const smartLinkPill = detected.linkTarget ? buildSmartLinkPillMeta(detected.linkTarget) : null
   const verdict = report ? classifyTrafficLightVerdict(report) : null
   const activeBreakdownContext: DonorRiskBreakdownContext | undefined = useMemo(() => {

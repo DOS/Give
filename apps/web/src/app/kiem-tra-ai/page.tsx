@@ -10,7 +10,7 @@ import { BankIcon, LedgerIcon, ShieldIcon, UsersIcon } from "@/components/ui/ico
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 import { AiCheckerClient } from "./AiCheckerClient"
-import { AI_CHECKER_FAQS, type AiCheckerFaqItem } from "./checker-shared"
+import { AI_CHECKER_FAQS, sanitizeDeepLinkUrl, type AiCheckerFaqItem } from "./checker-shared"
 
 const HERO_HEADING = "Kiểm tra độ tin cậy trước khi chuyển tiền"
 const HERO_SUBTITLE =
@@ -108,13 +108,23 @@ function sanitizePrefillQuery(raw: string | string[] | undefined): string {
   return safeSliced.trim()
 }
 
+function resolveInitialCheckerQuery(searchParams: Record<string, string | string[] | undefined> | undefined): string {
+  if (!searchParams) return ""
+  const rawUrlCandidate = Array.isArray(searchParams.url) ? searchParams.url[0] : searchParams.url
+  if (typeof rawUrlCandidate === "string" && rawUrlCandidate.trim().length > 0) {
+    return sanitizeDeepLinkUrl(rawUrlCandidate)
+  }
+  return sanitizePrefillQuery(searchParams.q)
+}
+
 export interface PublicAiCheckerPageProps {
   searchParams?: Promise<Record<string, string | string[] | undefined>>
 }
 
 /**
  * Public Community Smart AI Checker (`/kiem-tra-ai`, DOS/Give#1034 — UX Wave 2C,
- * DOS/Give#1172 — Give v84A `?q=` prefill & proof image forgery verification).
+ * DOS/Give#1172 — Give v84A `?q=` prefill & proof image forgery verification,
+ * DOS/Give#1382 — Give v102A SSRF-safe `?url=` deep links).
  *
  * Strict invariants:
  * - Server Component wrapper injects `runPublicAiCheckAction` into `AiCheckerClient`
@@ -122,12 +132,13 @@ export interface PublicAiCheckerPageProps {
  *   (`client-boundary.test.ts`).
  * - Opens directly to a clean plain-Vietnamese hero + 1 unified Zalo-style smart input bar
  *   (zero Decree 93/13 citations, zero feature badges, zero competing links in hero).
+ * - `?url=` deep links are strictly validated against SSRF / PII rules and NEVER auto-submit on GET.
  * - Single `container-page`, Give semantic tokens only, zero nested `.card .card`,
  *   max 1 `.btn-primary` per visual section, sequential heading outline (`h1 -> h2 -> h3`).
  */
 export default async function PublicAiCheckerPage({ searchParams }: PublicAiCheckerPageProps = {}) {
   const resolvedSearchParams = searchParams ? await searchParams : undefined
-  const initialQuery = sanitizePrefillQuery(resolvedSearchParams?.q)
+  const initialQuery = resolveInitialCheckerQuery(resolvedSearchParams)
   const faqJsonLd = buildFaqPageJsonLd(PAGE_FAQS)
 
   return (
