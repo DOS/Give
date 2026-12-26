@@ -32,6 +32,94 @@ export const metadata: Metadata = {
 }
 
 /**
+ * Route-scoped A4 portrait print stylesheet for `/admin/reports`
+ * (DOS/Give#1360). Kept static and local inside `[data-admin-reports-root]` so
+ * `globals.css` stays untouched, unmounts cleanly on navigation, enforces A4
+ * portrait margins and dark-on-white ink, hides the `AdminLayout` sidebar,
+ * report type tabs, filter/sort controls, pagination, cross-link action
+ * buttons, and moderation mutation forms in print, preserves four-eyes warning
+ * callouts and status history, keeps repeating `thead`/`tfoot` and multi-page
+ * pagination rules intact, and avoids splitting headings, KPI cards, or
+ * individual report cards across pages.
+ */
+const ADMIN_REPORTS_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  [data-admin-reports-root] {",
+  "    background: #ffffff !important;",
+  "    color: #111318 !important;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "  }",
+  "  .container-page:has([data-admin-reports-root]) {",
+  "    display: block !important;",
+  "    max-width: none !important;",
+  "    padding-inline: 0 !important;",
+  "    padding-block: 0 !important;",
+  "  }",
+  "  .container-page:has([data-admin-reports-root]) > div:not(:has([data-admin-reports-root])) {",
+  "    display: none !important;",
+  "  }",
+  "  .container-page:has([data-admin-reports-root]) > div:has([data-admin-reports-root]) {",
+  "    margin-top: 0 !important;",
+  "    width: 100% !important;",
+  "  }",
+  "  [data-admin-reports-root] form,",
+  "  [data-admin-reports-root] nav,",
+  '  [data-admin-reports-root] section[aria-label="Bộ lọc và sắp xếp báo cáo chiến dịch"],',
+  "  [data-admin-reports-root] [data-report-action],",
+  "  [data-admin-reports-root] div:has(> [data-report-action]),",
+  '  [data-admin-reports-root] div:has(> a[href^="/admin/ai-screening"]),',
+  '  [data-admin-reports-root] a[href^="/admin/ai-screening"],',
+  '  [data-admin-reports-root] a[href^="/chien-dich/"],',
+  '  [data-admin-reports-root] section[aria-labelledby="unresolved"] a[href="/admin/reports"],',
+  '  [data-admin-reports-root] section[aria-labelledby="resolved"] a[href="/admin/reports"] {',
+  "    display: none !important;",
+  "  }",
+  "  [data-admin-reports-root] .overflow-x-auto,",
+  '  [data-admin-reports-root] [data-slot="table-container"] {',
+  "    overflow: visible !important;",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-admin-reports-root] ul,",
+  "  [data-admin-reports-root] ol,",
+  "  [data-admin-reports-root] table {",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-admin-reports-root] table {",
+  "    min-width: 0 !important;",
+  "    width: 100% !important;",
+  "  }",
+  "  [data-admin-reports-root] th,",
+  "  [data-admin-reports-root] td {",
+  "    min-width: 0 !important;",
+  "    max-width: none !important;",
+  "  }",
+  "  [data-admin-reports-root] thead {",
+  "    display: table-header-group;",
+  "  }",
+  "  [data-admin-reports-root] tfoot {",
+  "    display: table-footer-group;",
+  "  }",
+  "  [data-admin-reports-root] h1,",
+  "  [data-admin-reports-root] h2,",
+  "  [data-admin-reports-root] h3 {",
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  '  [data-admin-reports-root] section[aria-label="Tổng quan báo cáo chiến dịch"] dl > div,',
+  "  [data-admin-reports-root] ul > li,",
+  "  [data-admin-reports-root] ol > li,",
+  "  [data-admin-reports-root] tr {",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "}",
+].join("\n")
+
+/**
  * Admin Trust & Safety Campaign Reports Moderation Workbench 2.0
  * (`/admin/reports`, DOS/Give#98 + DOS/Give#480).
  *
@@ -95,49 +183,58 @@ export default async function AdminReportsPage({
   const exportFilename = adminReportsExportFilename(filters)
 
   return (
-    <AdminPage
-      title="Báo cáo chiến dịch"
-      action={
-        <a href={exportHref} download={exportFilename} className={buttonClass({ variant: "secondary", size: "sm" })}>
-          <DownloadIcon aria-hidden />
-          <span>{hasFilters ? "Tải CSV theo bộ lọc" : "Tải CSV báo cáo"}</span>
-        </a>
-      }
-      intro={
-        <div className="flex items-start gap-2">
-          <p className="min-w-0 flex-1">
-            Xem xét báo cáo chiến dịch công khai và chọn một quyết định áp dụng cho toàn bộ báo cáo chưa chốt của chiến
-            dịch đó.
-          </p>
-          <InfoTip
-            id="admin-reports-rules-info"
-            label="Quy định xử lý báo cáo chiến dịch và nhật ký kiểm toán"
-            className="mt-0.5 shrink-0"
+    <div data-admin-reports-root="" className="min-w-0">
+      <style data-admin-reports-print-css="">{ADMIN_REPORTS_A4_PRINT_CSS}</style>
+      <AdminPage
+        title="Báo cáo chiến dịch"
+        action={
+          <a
+            href={exportHref}
+            download={exportFilename}
+            className={buttonClass({ variant: "secondary", size: "sm", className: "print:hidden" })}
           >
-            Bạn có thể hỏi người tổ chức (người tổ chức chỉ nhận câu hỏi trong mục Thông báo, không biết ai báo cáo hay
-            nội dung gốc người báo cáo viết), bác bỏ nếu không có vi phạm, tạm dừng chiến dịch đang gây quỹ, hoặc tạm
-            dừng yêu cầu thanh toán của dự án có quà tặng đã đạt mục tiêu. Mọi quyết định đều ghi vào nhật ký kiểm toán.
-          </InfoTip>
-        </div>
-      }
-    >
-      <TabNav
-        label="Loại báo cáo"
-        items={[
-          { href: "/admin/reports", label: "Báo cáo chiến dịch", current: true },
-          { href: "/admin/reports/comments", label: "Báo cáo bình luận", current: false },
-          { href: "/admin/reports/wishes", label: "Báo cáo lời chúc", current: false },
-        ]}
-      />
+            <DownloadIcon aria-hidden />
+            <span>{hasFilters ? "Tải CSV theo bộ lọc" : "Tải CSV báo cáo"}</span>
+          </a>
+        }
+        intro={
+          <div className="flex items-start gap-2">
+            <p className="min-w-0 flex-1">
+              Xem xét báo cáo chiến dịch công khai và chọn một quyết định áp dụng cho toàn bộ báo cáo chưa chốt của
+              chiến dịch đó.
+            </p>
+            <InfoTip
+              id="admin-reports-rules-info"
+              label="Quy định xử lý báo cáo chiến dịch và nhật ký kiểm toán"
+              className="mt-0.5 shrink-0 print:hidden"
+            >
+              Bạn có thể hỏi người tổ chức (người tổ chức chỉ nhận câu hỏi trong mục Thông báo, không biết ai báo cáo
+              hay nội dung gốc người báo cáo viết), bác bỏ nếu không có vi phạm, tạm dừng chiến dịch đang gây quỹ, hoặc
+              tạm dừng yêu cầu thanh toán của dự án có quà tặng đã đạt mục tiêu. Mọi quyết định đều ghi vào nhật ký kiểm
+              toán.
+            </InfoTip>
+          </div>
+        }
+      >
+        <TabNav
+          label="Loại báo cáo"
+          className="print:hidden"
+          items={[
+            { href: "/admin/reports", label: "Báo cáo chiến dịch", current: true },
+            { href: "/admin/reports/comments", label: "Báo cáo bình luận", current: false },
+            { href: "/admin/reports/wishes", label: "Báo cáo lời chúc", current: false },
+          ]}
+        />
 
-      <AdminReportsWorkbench
-        workbench={workbench}
-        filters={filters}
-        pageSlice={pageSlice}
-        filteredResolved={filteredResolved}
-        selfId={session.user.id}
-        statusEventsByCampaign={statusEventsByCampaign}
-      />
-    </AdminPage>
+        <AdminReportsWorkbench
+          workbench={workbench}
+          filters={filters}
+          pageSlice={pageSlice}
+          filteredResolved={filteredResolved}
+          selfId={session.user.id}
+          statusEventsByCampaign={statusEventsByCampaign}
+        />
+      </AdminPage>
+    </div>
   )
 }

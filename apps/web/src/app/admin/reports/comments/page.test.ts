@@ -346,4 +346,117 @@ describe("AdminCommentReportsPage (DOS/Give#250)", () => {
       expect(badge!.parentElement?.className.split(/\s+/)).toContain("min-w-0")
     }
   })
+
+  it("emits static route-scoped A4 @page print CSS, suppresses moderation chrome with print:hidden, and preserves RBAC/link security & zero raw palette (Give v100E, DOS/Give#1360)", async () => {
+    const RAW_PALETTE_CLASS =
+      /\b(?:bg|text|border|outline|ring)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b/
+
+    const total = COMMENT_REPORTS_PAGE_SIZE + 1
+    const rows: CommentReportRow[] = [
+      reportFixture(REPORT_VISIBLE, { total_count: total }),
+      reportFixture(REPORT_DELETED, {
+        comment_id: null,
+        comment_status: "deleted",
+        comment_body: "Bản sao đã xóa",
+        comment_deleted_at: "2026-11-20T09:00:00.000Z",
+        total_count: total,
+      }),
+      reportFixture(REPORT_ACTIONED, {
+        comment_id: COMMENT_HIDDEN,
+        comment_status: "hidden",
+        status: "actioned",
+        action_taken: "hide",
+        handled_by_name: "Mod A",
+        handled_at: "2026-11-20T10:00:00.000Z",
+        total_count: total,
+      }),
+    ]
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "rpc:list_comment_reports") return { data: rows }
+      if (call.target === "rpc:list_comment_moderation_history") return { data: [] }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(
+      await AdminCommentReportsPage({
+        searchParams: Promise.resolve({ status: "all", campaign: CAMPAIGN_ID }),
+      })
+    )
+    const doc = parseDoc(html)
+
+    const root = doc.querySelector("[data-admin-comment-reports-root]")
+    expect(root).not.toBeNull()
+    const styleEl = root?.querySelector("style[data-admin-comment-reports-print-css]")
+    expect(styleEl).not.toBeNull()
+    const css = styleEl?.textContent ?? ""
+    expect(css).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(css).toContain("@media print {")
+    expect(css).toContain("[data-admin-comment-reports-root]")
+    expect(css).toContain("background: #ffffff !important;")
+    expect(css).toContain("color: #111318 !important;")
+    expect(css).toContain("-webkit-print-color-adjust: exact;")
+    expect(css).toContain("print-color-adjust: exact;")
+    expect(css).toContain(
+      ".container-page:has([data-admin-comment-reports-root]) > div:not(:has([data-admin-comment-reports-root]))"
+    )
+    expect(css).toContain("[data-admin-comment-reports-root] form,")
+    expect(css).toContain("[data-admin-comment-reports-root] nav,")
+    expect(css).toContain("[data-admin-comment-reports-root] [data-comment-report-action]")
+    expect(css).toContain('[data-admin-comment-reports-root] [data-slot="table-container"]')
+    expect(css).toContain("overflow: visible !important;")
+    expect(css).toContain("display: table-header-group;")
+    expect(css).toContain("display: table-footer-group;")
+    expect(css).toContain("break-inside: auto !important;")
+    expect(css).toContain("break-after: avoid;")
+    expect(css).toContain("break-inside: avoid;")
+    expect(css).not.toContain("url(")
+    expect(css).not.toContain("@import")
+    expect(css).not.toMatch(/ul\s*\{[^}]*break-inside:\s*avoid/)
+    expect(css).not.toMatch(/table\s*\{[^}]*break-inside:\s*avoid/)
+
+    // Interactive InfoTip, tabs, filters, clear-campaign button, pagination, campaign links, and moderation form wrappers carry print:hidden
+    expect(
+      doc.querySelector('span[data-slot="infotip"]:has(#admin-comment-reports-rules-info)')?.getAttribute("class")
+    ).toContain("print:hidden")
+    expect(doc.querySelector('nav[aria-label="Loại báo cáo"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector('nav[aria-label="Lọc trạng thái báo cáo bình luận"]')?.getAttribute("class")).toContain(
+      "print:hidden"
+    )
+    expect(doc.querySelector('nav[aria-label="Phân trang báo cáo bình luận"]')?.getAttribute("class")).toContain(
+      "print:hidden"
+    )
+    const clearCampaignLink = Array.from(doc.querySelectorAll("a")).find((a) =>
+      a.textContent?.includes("Xem tất cả chiến dịch")
+    )
+    expect(clearCampaignLink?.getAttribute("class")).toContain("print:hidden")
+
+    const blankLinks = Array.from(doc.querySelectorAll('a[target="_blank"]'))
+    expect(blankLinks.length).toBeGreaterThan(0)
+    for (const link of blankLinks) {
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer")
+      expect(link.getAttribute("class")).toContain("print:hidden")
+    }
+    for (const form of Array.from(doc.querySelectorAll("form"))) {
+      expect(form.closest(".print\\:hidden")).not.toBeNull()
+    }
+
+    // Static CSS is invariant to untrusted searchParams input (zero interpolation)
+    const injectedHtml = renderToStaticMarkup(
+      await AdminCommentReportsPage({
+        searchParams: Promise.resolve({
+          status: "x } @import url(https://evil.example); <style>",
+          campaign: "https://evil.example/inject",
+        }),
+      })
+    )
+    const injectedCss =
+      parseDoc(injectedHtml).querySelector("style[data-admin-comment-reports-print-css]")?.textContent ?? ""
+    expect(injectedCss).toBe(css)
+    expect(injectedCss).not.toContain("evil.example")
+
+    for (const rendered of [html, injectedHtml]) {
+      expect(rendered).not.toMatch(RAW_PALETTE_CLASS)
+    }
+  })
 })
