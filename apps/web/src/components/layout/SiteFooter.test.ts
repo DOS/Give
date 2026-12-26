@@ -110,17 +110,19 @@ describe("SiteFooter", () => {
     }
   })
 
-  it("links /kiem-tra-ai under Minh bạch while strictly preserving 3 <nav> elements (DOS/Give#558)", () => {
+  it("links /kiem-tra with plain Vietnamese anti-scam copy under Minh bạch while strictly preserving 3 <nav> elements (DOS/Give#558, #1383)", () => {
     // Strictly 3 <nav> columns plus the brand column = 4-column footer (DESIGN.md 7).
     expect(html.match(/<nav\b/g)).toHaveLength(3)
 
     const minhBachNav = html.match(/<nav aria-label="Minh bạch"[^>]*>([\s\S]*?)<\/nav>/)
     expect(minhBachNav).not.toBeNull()
     expect(minhBachNav?.[1]).toMatch(
-      new RegExp(`<li ${LINK_ROW_RE}><a ${LINK_CLASS_RE} href="\\/kiem-tra-ai">Kiểm tra an toàn AI<\\/a><\\/li>`)
+      new RegExp(
+        `<li ${LINK_ROW_RE}><a ${LINK_CLASS_RE} href="\\/kiem-tra">Kiểm tra chiến dịch &amp; cảnh báo lừa đảo<\\/a><\\/li>`
+      )
     )
 
-    for (const legacyHref of ["/ai-check", "/scam-check", "/check"]) {
+    for (const legacyHref of ["/ai-check", "/scam-check", "/check", "/kiem-tra-ai"]) {
       expect(html).not.toContain(`href="${legacyHref}"`)
     }
   })
