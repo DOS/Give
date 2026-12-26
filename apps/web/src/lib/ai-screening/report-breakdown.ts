@@ -326,11 +326,12 @@ const PROTECTED_DATE_OR_RANGE_RE = new RegExp(
 )
 const DIRECT_ACCOUNT_OR_PHONE_LABEL_BEFORE_RE =
   /(?:^|[^\p{L}\p{N}])(?:stk|số\s*tài\s*khoản|so\s*tai\s*khoan|tài\s*khoản|tai\s*khoan|account|acct|sdt|sđt|đt|tel|phone|hotline|zalo)\s*[:#-]?\s*$/iu
+const DIRECT_ACCOUNT_LABEL_BEFORE_RE =
+  /(?:^|[^\p{L}\p{N}])(?:stk|tk|số\s*tài\s*khoản|so\s*tai\s*khoan|tài\s*khoản|tai\s*khoan|account|acct|vietcombank|vietinbank|techcombank|mbbank|agribank|sacombank|vpbank|tpbank|hdbank|seabank|eximbank|lpbank|vcb|icb|bidv|vba|tcb|mb|acb|vpb|tpb|stb|hdb|vib|shb|eib|msb|ocb)\s*[:#-]?\s*$/iu
 const GROUPED_VND_AMOUNT_RE = /^[1-9]\d{0,2}(?:(?:\.\d{3}){2,5}|(?:,\d{3}){2,5})$/
 const PLAUSIBLE_VND_AMOUNT_RE = /^(?:[1-9]\d{7,17}|[1-9]\d{0,2}(?:\.\d{3}){2,5}|[1-9]\d{0,2}(?:,\d{3}){2,5})$/
 const ACCOUNT_LABEL_BEFORE_RE =
   /(?:^|[^\p{L}\p{N}])(?:stk|tk|số\s*tài\s*khoản|so\s*tai\s*khoan|tài\s*khoản|tai\s*khoan|account|acct|vietcombank|vietinbank|techcombank|mbbank|agribank|sacombank|vpbank|tpbank|hdbank|seabank|eximbank|lpbank|vcb|icb|bidv|vba|tcb|mb|acb|vpb|tpb|stb|hdb|vib|shb|eib|msb|ocb)(?:[^0-9]{0,24})$/iu
-const PHONE_LABEL_BEFORE_RE = /(?:^|[^\p{L}\p{N}])(?:sdt|sđt|đt|tel|phone|hotline|zalo)\s*[:#-]?\s*$/iu
 const CURRENCY_UNIT_AFTER_RE = /^\s*(?:vn[dđ](?![\p{L}\p{N}])|₫|đ(?![\p{L}\p{N}])|đồng(?![\p{L}\p{N}]))/iu
 const DONG_NON_CURRENCY_COMPOUND_RE =
   /^\s*đồng\s+(?:thời|hành|bào|ý|đội|cảm|tình|á|tâm|nhất|cấp|nghiệp|phục|tiền|hương|môn|loạt|thuận|loại|dạng|tính|bộ|đều|quê)(?![\p{L}\p{N}])/iu
@@ -424,9 +425,9 @@ function scrubInlinePiiPatterns(input: string): string {
     (_m, first: string, _rest: string, domain: string) => `${first}***@${domain.toLowerCase()}`
   )
 
-  // 2. Explicit CCCD / CMND references
+  // 2. Explicit CCCD / CMND references (require "nhân dân" or "thư" after "chứng minh" so the verb "chứng minh 50.000.000 đồng" is preserved)
   text = text.replace(
-    /(?<![\p{L}\p{N}])(cccd|cmnd|căn\s*cước(?:\s*công\s*dân)?|chứng\s*minh(?:\s*nhân\s*dân)?)\s*[:#-]?\s*\d[\d\s.-]{7,14}\d(?![0-9])/giu,
+    /(?<![\p{L}\p{N}])(cccd|cmnd|căn\s*cước(?:\s*công\s*dân)?|chứng\s*minh\s*(?:nhân\s*dân|thư(?:\s*nhân\s*dân)?))\s*[:#-]?\s*\d[\d\s.-]{7,14}\d(?![0-9])/giu,
     "$1 [đã ẩn]"
   )
 
@@ -516,6 +517,19 @@ function scrubInlinePiiPatterns(input: string): string {
         return parts.map((part) => maskBankAccountForDisplay(part.replace(/\D/g, ""))).join(" ")
       }
       return maskBankAccountForDisplay(digitsOnly)
+    }
+    return maskBankAccountForDisplay(digitsOnly)
+  })
+
+  // 5b. Explicitly labelled 6–7 digit bank account numbers (e.g. `STK 1234567`, `ACB: 123456`)
+  text = text.replace(/(?<![0-9*])\d(?:[\s.–—-]{0,2}\d){5,6}(?![0-9])/g, (match, offset: number, full: string) => {
+    const before = full.slice(Math.max(0, offset - 32), offset)
+    if (!DIRECT_ACCOUNT_LABEL_BEFORE_RE.test(before)) {
+      return match
+    }
+    const digitsOnly = match.replace(/\D/g, "")
+    if (digitsOnly.length < 6 || digitsOnly.length > 7) {
+      return match
     }
     return maskBankAccountForDisplay(digitsOnly)
   })
@@ -1087,28 +1101,86 @@ function buildAccuracyOverview(
 // Block 2: Scam Red Flags (Deduplicated & Severity-Sorted)
 // ---------------------------------------------------------------------------
 
-function extractVerdictEntityHints(verdict: DosafeEntityVerdict): string[] {
+function extractVerdictHost(verdict: DosafeEntityVerdict): string | null {
+  const raw = verdict.entityIdMasked?.trim()
+  if (!raw) return null
+  try {
+    const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
+    const host = new URL(withScheme).hostname.toLowerCase().replace(/^www\./, "")
+    return host && host.includes(".") ? host : null
+  } catch {
+    return null
+  }
+}
+
+function extractVerdictEntityHints(
+  verdict: DosafeEntityVerdict,
+  allowBareHostFallback: boolean
+): Array<{ value: string; bareHostFallback: boolean }> {
   const raw = verdict.entityIdMasked?.trim()
   if (!raw) return []
-  const hints = new Set<string>()
+  const normalizedType = verdict.entityType.trim().toLowerCase()
+  const hints: Array<{ value: string; bareHostFallback: boolean }> = []
+  const seen = new Set<string>()
   const lowered = raw
     .toLowerCase()
     .replace(/^https?:\/\//, "")
     .replace(/^www\./, "")
     .replace(/\/+$/, "")
   if (lowered && !/^\*+$/.test(lowered)) {
-    hints.add(lowered)
+    seen.add(lowered)
+    hints.push({ value: lowered, bareHostFallback: false })
   }
   try {
     const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
-    const host = new URL(withScheme).hostname.toLowerCase().replace(/^www\./, "")
-    if (host && host.includes(".")) {
-      hints.add(host)
+    const parsed = new URL(withScheme)
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "")
+    const hasNonRootPath = Boolean(parsed.pathname && parsed.pathname !== "/")
+    if (host && host.includes(".") && !seen.has(host)) {
+      if (normalizedType === "domain" || !hasNonRootPath) {
+        seen.add(host)
+        hints.push({ value: host, bareHostFallback: false })
+      } else if (allowBareHostFallback) {
+        seen.add(host)
+        hints.push({ value: host, bareHostFallback: true })
+      }
     }
   } catch {
     // Non-URL entityIdMasked — keep the cleaned raw hint only.
   }
-  return [...hints]
+  return hints
+}
+
+function haystackContainsEntityHint(haystack: string, hint: string, bareHostFallback = false): boolean {
+  if (!hint) return false
+  const isPathQualified = hint.includes("/")
+  let fromIndex = 0
+  while (fromIndex <= haystack.length - hint.length) {
+    const idx = haystack.indexOf(hint, fromIndex)
+    if (idx === -1) return false
+    const end = idx + hint.length
+    const prevChar = idx > 0 ? haystack[idx - 1]! : ""
+    const nextChar = end < haystack.length ? haystack[end]! : ""
+    const leftOk = idx === 0 || !/[a-z0-9.-]/.test(prevChar)
+    let rightOk: boolean
+    if (end === haystack.length) {
+      rightOk = true
+    } else if (isPathQualified) {
+      rightOk = !/[a-z0-9._~/-]/.test(nextChar)
+    } else if (bareHostFallback && nextChar === "/") {
+      // Bare-host fallback must NOT match a signal that already specifies a concrete URL path.
+      rightOk = false
+    } else if (nextChar === ".") {
+      // Allow a sentence-ending period (`evil.com.`), reject TLD/domain continuations (`evil.com.vn`).
+      const afterDot = end + 1 < haystack.length ? haystack[end + 1]! : ""
+      rightOk = afterDot === "" || /\s/.test(afterDot)
+    } else {
+      rightOk = !/[a-z0-9.-]/.test(nextChar)
+    }
+    if (leftOk && rightOk) return true
+    fromIndex = idx + 1
+  }
+  return false
 }
 
 function buildScamRedFlags(
@@ -1172,6 +1244,17 @@ function buildScamRedFlags(
   }
 
   // 2. Any flagged/elevated DOSafe verdicts not already represented by a DOSafe signal
+  const urlHostCounts = new Map<string, number>()
+  for (const v of report.dosafe.verdicts) {
+    const t = v.entityType.trim().toLowerCase()
+    if (t === "url" || t === "facebook" || t === "telegram") {
+      const host = extractVerdictHost(v)
+      if (host) {
+        urlHostCounts.set(host, (urlHostCounts.get(host) ?? 0) + 1)
+      }
+    }
+  }
+
   const hasDosafeSignalForVerdict = (verdict: DosafeEntityVerdict): boolean => {
     const normalizedType = verdict.entityType.trim().toLowerCase()
     const dosafeRiskSignals = allSignals.filter(
@@ -1187,7 +1270,9 @@ function buildScamRedFlags(
       normalizedType === "facebook" ||
       normalizedType === "telegram"
     ) {
-      const hints = extractVerdictEntityHints(verdict)
+      const host = extractVerdictHost(verdict)
+      const allowBareHostFallback = Boolean(host && (urlHostCounts.get(host) ?? 0) === 1)
+      const hints = extractVerdictEntityHints(verdict, allowBareHostFallback)
       const typeScopedSignals = dosafeRiskSignals.filter(
         (s) =>
           s.id.includes(normalizedType) ||
@@ -1197,7 +1282,7 @@ function buildScamRedFlags(
       if (hints.length === 0) return true
       return typeScopedSignals.some((s) => {
         const haystack = `${s.id} ${s.titleVi} ${s.detailVi}`.toLowerCase()
-        return hints.some((hint) => haystack.includes(hint))
+        return hints.some((hint) => haystackContainsEntityHint(haystack, hint.value, hint.bareHostFallback))
       })
     }
 

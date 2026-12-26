@@ -747,6 +747,23 @@ describe("consistency-layer", () => {
         causalReassuranceImpersonation.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")
       ).toBe(true)
 
+      // Full/www Give.vn URLs in impersonation claims MUST still flag
+      const fullUrlImpersonation = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Chiến dịch đã được xác minh trên https://give.vn/chien-dich/hoc-bong-2026.",
+      })
+      expect(fullUrlImpersonation.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(
+        true
+      )
+
+      const wwwUrlImpersonation = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Đây là chiến dịch chính thức trên www.give.vn.",
+      })
+      expect(wwwUrlImpersonation.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(
+        true
+      )
+
       // Mixed negated + genuine impersonation claim MUST still flag
       const mixedImpersonation = evaluateConsistencySignals({
         surface: "public",
@@ -825,6 +842,55 @@ describe("consistency-layer", () => {
       })
       expect(
         refusalUnaccented.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")
+      ).toBe(false)
+
+      // Explicit refusals with "chuyển" / "chuyển khoản" in the gap MUST NOT flag
+      const explicitRefusalsWithChuyen = [
+        "Khẩn cấp! Chúng tôi không yêu cầu chuyển tiền vào tài khoản cá nhân.",
+        "Khẩn cấp! Chúng tôi không kêu gọi chuyển khoản vào tài khoản cá nhân.",
+        "Khẩn cấp! Không nhận chuyển khoản vào tài khoản cá nhân hay ví MoMo.",
+      ]
+      for (const notice of explicitRefusalsWithChuyen) {
+        const res = evaluateConsistencySignals({ surface: "public", campaignStory: notice })
+        expect(
+          res.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement"),
+          `Refusal notice should NOT flag: ${notice}`
+        ).toBe(false)
+      }
+
+      // Comma-separated transfer-noun lists carry refusal across commas, while directives/new sentences reset it
+      const commaListRefusal = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Khẩn cấp! Chúng tôi không nhận tiền qua MoMo, ZaloPay, tài khoản cá nhân.",
+      })
+      expect(
+        commaListRefusal.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")
+      ).toBe(false)
+
+      const commaDirectiveReset = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Khẩn cấp! Chúng tôi không nhận qua MoMo, xin chuyển thẳng vào tài khoản cá nhân.",
+      })
+      expect(
+        commaDirectiveReset.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")
+      ).toBe(true)
+
+      const periodReset = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Khẩn cấp! Chúng tôi không nhận qua MoMo. Hãy chuyển vào tài khoản cá nhân ngay hôm nay.",
+      })
+      expect(periodReset.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")).toBe(
+        true
+      )
+
+      // Unmarked non-Vietnamese brand/charity name ("BLUE DRAGON") without positive personal-name evidence MUST NOT flag as personal account
+      const foreignBrandUrgency = evaluateConsistencySignals({
+        surface: "public",
+        accountName: "BLUE DRAGON",
+        campaignStory: "Khẩn cấp kêu gọi chuyển khoản hỗ trợ trẻ em đường phố trong 24 giờ.",
+      })
+      expect(
+        foreignBrandUrgency.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")
       ).toBe(false)
 
       // "không qua khỏi" / "khong qua khoi" MUST NOT be mistaken for transfer refusal "không qua"

@@ -1655,5 +1655,118 @@ describe("ai-screening/report-breakdown", () => {
     expect(multiUrlVerdicts.scamRedFlags.some((f) => f.detailVi.includes("evil-two.example"))).toBe(true)
     // And evil-one.example is NOT duplicated as both a signal and a fallback verdict
     expect(multiUrlVerdicts.scamRedFlags.filter((f) => f.detailVi.includes("evil-one.example"))).toHaveLength(1)
+
+    // Same-host shared-platform URLs (e.g. `sites.google.com/view/a` vs `/view/b`) and substring domains (`evil.com` vs `notevil.com`)
+    // MUST NOT suppress each other
+    const sameHostMultiPath = buildDonorRiskBreakdown(
+      makeBaseReport({
+        dosafe: {
+          status: "ok",
+          verdicts: [
+            {
+              entityType: "url",
+              entityIdMasked: "https://sites.google.com/view/a",
+              riskScore: 90,
+              riskLevel: "critical",
+              flagged: true,
+              categories: ["phishing"],
+              sources: ["dosafe"],
+              signals: [],
+              clusterLinked: false,
+            },
+            {
+              entityType: "url",
+              entityIdMasked: "https://sites.google.com/view/b",
+              riskScore: 25,
+              riskLevel: "high",
+              flagged: false,
+              categories: ["suspicious"],
+              sources: ["dosafe"],
+              signals: [],
+              clusterLinked: false,
+            },
+            {
+              entityType: "domain",
+              entityIdMasked: "evil.com",
+              riskScore: 85,
+              riskLevel: "critical",
+              flagged: true,
+              categories: ["phishing"],
+              sources: ["dosafe"],
+              signals: [],
+              clusterLinked: false,
+            },
+          ],
+        },
+        pillars: {
+          phone: {
+            pillar: "phone",
+            labelVi: PILLAR_LABELS_VI.phone,
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+          bank_account: {
+            pillar: "bank_account",
+            labelVi: PILLAR_LABELS_VI.bank_account,
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+          organizer: {
+            pillar: "organizer",
+            labelVi: PILLAR_LABELS_VI.organizer,
+            score: 80,
+            level: "critical",
+            checked: true,
+            signals: [
+              {
+                id: "organizer-dosafe-flagged-domain",
+                pillar: "organizer",
+                severity: "flag",
+                titleVi: "Tên miền cảnh báo",
+                detailVi: "Tên miền notevil.com bị cảnh báo.",
+                source: "dosafe",
+              },
+            ],
+          },
+          campaign_content: {
+            pillar: "campaign_content",
+            labelVi: PILLAR_LABELS_VI.campaign_content,
+            score: 80,
+            level: "critical",
+            checked: true,
+            signals: [
+              {
+                id: "content-dosafe-url-flagged-1",
+                pillar: "campaign_content",
+                severity: "flag",
+                titleVi: "Đường dẫn trong bài viết bị cảnh báo lừa đảo",
+                detailVi: "Liên kết sites.google.com/view/a xuất hiện trong danh sách cảnh báo.",
+                source: "dosafe",
+              },
+            ],
+          },
+        },
+      })
+    )
+    expect(sameHostMultiPath.scamRedFlags.some((f) => f.detailVi.includes("sites.google.com/view/a"))).toBe(true)
+    expect(sameHostMultiPath.scamRedFlags.some((f) => f.detailVi.includes("sites.google.com/view/b"))).toBe(true)
+    expect(
+      sameHostMultiPath.scamRedFlags.some((f) => f.detailVi.includes("evil.com") && !f.detailVi.includes("notevil.com"))
+    ).toBe(true)
+
+    // Labelled 6-7 digit bank accounts are masked while verb "chứng minh 50.000.000 đồng" is preserved
+    expect(scrubPiiForDisplay("Vui lòng kiểm tra STK 1234567 và ACB: 123456 trước khi chuyển.")).toBe(
+      "Vui lòng kiểm tra STK ****4567 và ACB: ****3456 trước khi chuyển."
+    )
+    expect(scrubPiiForDisplay("Đã chứng minh 50.000.000 đồng đã chi cho bệnh viện.")).toBe(
+      "Đã chứng minh 50.000.000 đồng đã chi cho bệnh viện."
+    )
+    expect(scrubPiiForDisplay("Số chứng minh nhân dân 079123456789 và chứng minh thư 012345678.")).toBe(
+      "Số chứng minh nhân dân [đã ẩn] và chứng minh thư [đã ẩn]."
+    )
   })
 })

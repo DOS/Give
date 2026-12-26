@@ -1625,8 +1625,10 @@ function evaluateGiveImpersonation(input: ConsistencyEvaluationInput): { signal:
   if (!rawCombined.trim()) return { signal: null, delta: 0 }
 
   let matched = false
-  // Split on sentence/clause punctuation while preserving dots inside "give.vn"
-  const clauses = rawCombined.replace(/give\.vn/gi, "give vn").split(/[,;!?\n]+|\.(?=\s|$)/)
+  // Normalize full/www Give.vn URLs (allowing trailing sentence punctuation while rejecting TLD extensions like give.vn.scam)
+  const clauses = rawCombined
+    .replace(/(?<![\w.-])(?:https?:\/\/)?(?:www\.)?give\.vn(?![\w-]|\.\w)/gi, "give vn")
+    .split(/[,;!?\n]+|\.(?=\s|$)/)
   for (const clause of clauses) {
     const tokens = tokenizeAligned(clause, MAX_TEXT_CHARS)
     if (tokens.asciiTokens.length === 0) continue
@@ -1752,6 +1754,9 @@ const TRANSFER_REFUSAL_UNACCENTED: readonly (readonly string[])[] = [
 ]
 
 const TRANSFER_REFUSAL_GAP_WORDS = new Set([
+  "chuyen",
+  "khoan",
+  "gui",
   "tien",
   "ung",
   "ho",
@@ -1876,15 +1881,80 @@ function hasPersonalTransferNegationBefore(tokens: AlignedTokens, matchIdx: numb
   return false
 }
 
+const TRANSFER_LIST_CONTINUATION_TOKENS = new Set([
+  "hay",
+  "hoac",
+  "va",
+  "qua",
+  "vao",
+  "bang",
+  "cac",
+  "loai",
+  "bat",
+  "ky",
+  "tai",
+  "khoan",
+  "stk",
+  "ca",
+  "nhan",
+  "vi",
+  "dien",
+  "tu",
+  "momo",
+  "zalopay",
+  "zalo",
+  "pay",
+  "vnpay",
+  "viettelpay",
+  "viettel",
+  "money",
+  "shopeepay",
+  "ngan",
+  "hang",
+  "rieng",
+  "cua",
+])
+
+function isTransferListContinuationClause(tokens: AlignedTokens): boolean {
+  if (tokens.asciiTokens.length === 0) return false
+  for (let i = 0; i < tokens.asciiTokens.length; i += 1) {
+    const asc = tokens.asciiTokens[i]!
+    // Reject imperative "hãy" ("please/let's") while allowing "hay" ("or") as a list connector
+    if (asc === "hay" && tokens.unicodeTokens[i] === "hãy") return false
+    if (!TRANSFER_LIST_CONTINUATION_TOKENS.has(asc)) return false
+  }
+  return true
+}
+
 function hasUnnegatedPersonalTransferInText(rawCombinedText: string): boolean {
-  for (const clause of splitClauses(rawCombinedText)) {
-    const tokens = tokenizeAligned(clause, MAX_TEXT_CHARS)
-    for (let i = 0; i < tokens.asciiTokens.length; i += 1) {
-      for (const phrase of PERSONAL_TRANSFER_TEXT_TOKEN_PHRASES) {
-        if (matchesPhraseAt(tokens.asciiTokens, i, phrase) && !hasPersonalTransferNegationBefore(tokens, i)) {
-          return true
+  // Split hard sentence boundaries first so comma-separated transfer-noun lists
+  // ("không nhận tiền qua MoMo, ZaloPay, tài khoản cá nhân") carry refusal across commas,
+  // while hard boundaries (`.`, `!`, `?`, `;`, newline) or non-noun clauses (`xin`, `chỉ`, `nhưng`, `chuyển`) reset it.
+  const sentences = rawCombinedText.split(/[;!?\n]+|\.(?=\s|$)/)
+  for (const sentence of sentences) {
+    let carryingRefusal = false
+    for (const clause of sentence.split(/,+/)) {
+      const tokens = tokenizeAligned(clause, MAX_TEXT_CHARS)
+      if (tokens.asciiTokens.length === 0) continue
+
+      const canInheritRefusal: boolean = carryingRefusal && isTransferListContinuationClause(tokens)
+      if (!canInheritRefusal) {
+        carryingRefusal = false
+      }
+
+      let clauseHadNegatedTransfer = false
+      for (let i = 0; i < tokens.asciiTokens.length; i += 1) {
+        for (const phrase of PERSONAL_TRANSFER_TEXT_TOKEN_PHRASES) {
+          if (!matchesPhraseAt(tokens.asciiTokens, i, phrase)) continue
+          if (canInheritRefusal || hasPersonalTransferNegationBefore(tokens, i)) {
+            clauseHadNegatedTransfer = true
+          } else {
+            return true
+          }
         }
       }
+
+      carryingRefusal = canInheritRefusal || clauseHadNegatedTransfer
     }
   }
   return false
@@ -1935,11 +2005,12 @@ function evaluateUrgencyPersonalTransferCombo(
   if (!hasUrgency) return { signal: null, delta: 0 }
 
   const hasTextPersonalTransfer = hasUnnegatedPersonalTransferInText(rawCombinedText)
-  // Require positive evidence that the provided account holder name looks personal — never accuse
-  // an account with a missing holder name (optional in manual `/kiem-tra-ai` form) of being a personal account.
+  // Require positive evidence that the provided account holder name looks personal (Vietnamese personal
+  // surname/middle-name structure, not an unmarked foreign/brand name like "BLUE DRAGON") and exclude orgs.
   const hasInputPersonalAccount =
     Boolean(input.accountName?.trim()) &&
     looksLikePersonalAccountName(input.accountName) &&
+    hasPositivePersonalNameEvidence(input.accountName) &&
     input.organizerKind?.trim().toLowerCase() !== "organization" &&
     input.organizerVerificationStatus?.trim().toLowerCase() !== "verified" &&
     GENERIC_TRANSFER_CUES.some((cue) => textAsciiSpaces.includes(cue))
