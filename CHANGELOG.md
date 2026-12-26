@@ -12,6 +12,68 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+> **Status (2026-12-26) — Maintenance Mode / Development Paused:** Active feature
+> development on `DOS/Give` is paused per owner directive after **Give v102 LIVE**
+> (`PR #1396`, `aa31b3e5`) while Production runs at `https://give.vn` (`0` DB
+> migrations pending for Production, `$0` Vercel AI Gateway spend) and GTM
+> planning proceeds.
+
+### Give v102 (2026-12-26)
+
+Changes on `dev` since Give v101 (`47cf463d`), promoted to Production via
+`PR #1396` (`aa31b3e5993a5440ba71d7542c5163e8391cbc24`, `dev`
+`b6d3d7ab286229b7767543798c1dd32972e1c20c`, Vercel
+`dpl_Bogqat4iWVxc6Vqu7NH2MqwCcoL8` / `give-3pk5xs5gm-metados.vercel.app`,
+`● Ready` `81.7s`, `sin1`, aliased to `https://give.vn`, 14/14 live HTTP 200
+including canonical `/kiem-tra` HTTP 200 + live `/kiem-tra-ai` &
+`/kiem-tra-chien-dich` HTTP 308 → `/kiem-tra`; rollback target Give v101
+`dpl_EKvrqKLmM4RoLRTgpSeevzm9jcX3` / `4322fe4c`, `PR #1381`) — pure app-layer &
+docs milestone release delivering **canonical `https://give.vn/kiem-tra`
+routing, site-wide `/kiem-tra` discoverability, SSRF-safe `?url=` deep links,
+upgraded Decree-13 Verification Card PNG/SVG (`1:1` & `9:16`), Admin AI
+Screening v2 workbench + multi-account decoy DOSafe defense, Organizer
+`AiPrecheckCard` v2 coaching (`#264` isolation preserved), plain-Vietnamese
+`/kiem-tra` OG preview card, permanent `v101-checker-invariants-guard.test.ts`
+CI guard, plus Give v101 LIVE docs sync**, `0` new database migrations, `0` new
+required environment variables, `$0` Vercel AI Gateway spend:
+
+- Give v102A — `/kiem-tra` v2.1: verified Give.vn `Link / Nền tảng` row,
+  SSRF/PII-safe `?url=` deep links & clean `https://give.vn/kiem-tra?url=...`
+  share links (`#1382` / `#1391`, `5528496f`): adds fail-closed
+  `isVerifiedGiveDbCampaignContext` in `report-breakdown.ts` and
+  `sanitizeDeepLinkUrl` / `buildCheckerShareLink` in `checker-shared.ts` (zero
+  auto-submit on GET).
+- Give v102B — Site-wide & campaign discoverability of `/kiem-tra` (`#1383` /
+  `#1393`, `8e69bf27`): adds `"Kiểm tra tin cậy"` to `SiteHeader` (desktop &
+  mobile drawer), plain-Vietnamese footer & homepage trust links, and 1-tap
+  `"Kiểm tra độ tin cậy (AI) →"` in `TransparencySummaryBox`.
+- Give v102C — `/admin/ai-screening` v2 workbench & multi-account decoy DOSafe
+  defense (`#1384` / `#1390`, `a09961d4`): checks additional extracted bank
+  accounts & phones within the 5-call DOSafe budget using
+  `selectWorstDosafeVerdict`, emits Decree-13-masked
+  `link-bank-account-mismatch-with-input`, and surfaces Link Inspector,
+  completeness, and AI Auditor 2.0 in `AiScreeningWorkbench` &
+  `AdminAssistantTab`.
+- Give v102D — Organizer pre-publish `AiPrecheckCard` v2 coaching (`#1385` /
+  `#1389`, `cd20ee01`): adds completeness progress bar, missing-transparency
+  checklist, consistency & scam-warning coaching, and 1-tap anchor jump links
+  while preserving strict `#264` `content_only` co-organizer isolation.
+- Give v102E — Browser-local Decree-13 Verification Card PNG/SVG v2 (`#1386` /
+  `#1392`, `2c511aa6`): upgrades `1:1` and `9:16` SVG/Canvas cards and
+  Zalo/Facebook captions with masked platform/domain pills, completeness %,
+  plain-Vietnamese copy, zero-false-green safety, and `give.vn/kiem-tra` footer.
+- Give v102F — Give v101 LIVE docs sync, plain-Vietnamese `/kiem-tra` OG card &
+  permanent v101 security CI guard (`#1387` / `#1388`, `4e641424`): refreshes
+  `/kiem-tra` OpenGraph card copy, adds
+  `apps/web/src/lib/v101-checker-invariants-guard.test.ts`, and syncs Give v101
+  LIVE docs.
+- Give v102G — Make `/kiem-tra` the canonical route (`#1394` / `#1395`,
+  `b6d3d7ab`): moves `apps/web/src/app/kiem-tra-ai` to
+  `apps/web/src/app/kiem-tra`, updates sitemap/SEO/OG/internal links across the
+  repo, and reverses Edge HTTP `308` redirects (`/kiem-tra-ai` &
+  `/kiem-tra-chien-dich` → `/kiem-tra` with query preservation and zero
+  `Set-Cookie`).
+
 ### Give v101 (2026-12-26)
 
 Changes on `dev` since Give v100 (`1f80be14`), promoted to Production via
