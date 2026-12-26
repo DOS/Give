@@ -430,13 +430,14 @@ describe("consistency-layer", () => {
       expect(warnSignal?.severity).toBe("warn")
       expect(warnSignal?.detailVi).toContain("sao kê")
 
-      // Everyday phrases "Từ ngày chồng mất..." and "hãy đến ngay" MUST NOT falsely count as a campaign deadline
+      // Everyday phrases "Từ ngày chồng mất...", "hãy đến ngay", and birth dates "Cháu sinh ngày 12/03/2018" MUST NOT count as a deadline
       const nonDeadlinePhrases = evaluateConsistencySignals({
         surface: "public",
         goalAmountVnd: "60000000",
         beneficiaryName: "Gia đình chị Lan",
         phone: "0903814275",
-        campaignStory: "Từ ngày chồng mất, gia đình kiệt quệ, xin mọi người hãy đến ngay hỗ trợ và xem sao kê.",
+        campaignStory:
+          "Cháu sinh ngày 12/03/2018. Từ ngày chồng mất, gia đình kiệt quệ, xin mọi người hãy đến ngay hỗ trợ và xem sao kê.",
       })
       const nonDeadlineSignal = nonDeadlinePhrases.consistencySignals.find(
         (s) => s.id === "consistency-high-goal-missing-transparency"
@@ -572,6 +573,19 @@ describe("consistency-layer", () => {
         campaignSummary: "Chuong trinh duoc give.vn bao tro va xac minh uy tin 100%",
       })
       expect(unaccented.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(true)
+
+      // Additional phrasings: "đã được xác minh trên Give.vn", "được xác minh bởi Give.vn", "chính thức trên nền tảng Give.vn"
+      for (const claim of [
+        "Chiến dịch đã được xác minh trên Give.vn hoàn toàn.",
+        "Hồ sơ được xác minh bởi Give.vn.",
+        "Đây là chương trình chính thức trên nền tảng Give.vn.",
+      ]) {
+        const res = evaluateConsistencySignals({ surface: "public", campaignStory: claim })
+        expect(
+          res.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim"),
+          `Expected impersonation flag for: ${claim}`
+        ).toBe(true)
+      }
     })
 
     it("does NOT flag when campaign is verified on Give.vn or when Give.vn is mentioned neutrally, but STILL flags admin in_review drafts with a slug", () => {
@@ -614,15 +628,21 @@ describe("consistency-layer", () => {
       })
       expect(neutralMention.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(false)
 
-      // Negated / pending / request disclaimers MUST NOT trigger impersonation flag
-      const negatedDisclaimer = evaluateConsistencySignals({
-        surface: "public",
-        campaignStory:
-          "Lưu ý: Chiến dịch chưa được đội ngũ Give.vn xác minh, hồ sơ đang chờ Give.vn xác minh và mong Give.vn xác minh giúp.",
-      })
-      expect(negatedDisclaimer.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(
-        false
-      )
+      // Negated / pending / request disclaimers (including overlapping "không được Give.vn bảo trợ/xác minh/chứng nhận") MUST NOT flag
+      const negatedDisclaimers = [
+        "Lưu ý: Chiến dịch chưa được đội ngũ Give.vn xác minh, hồ sơ đang chờ Give.vn xác minh và mong Give.vn xác minh giúp.",
+        "Chiến dịch này không được Give.vn bảo trợ.",
+        "Hồ sơ không được Give.vn xác minh và không được Give.vn chứng nhận.",
+        "Chien dich nay khong duoc Give.vn bao tro.",
+        "Chiến dịch không được xác minh bởi Give.vn.",
+      ]
+      for (const disclaimer of negatedDisclaimers) {
+        const res = evaluateConsistencySignals({ surface: "public", campaignStory: disclaimer })
+        expect(
+          res.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim"),
+          `Disclaimer should NOT flag: ${disclaimer}`
+        ).toBe(false)
+      }
 
       // Mixed negated + genuine impersonation claim MUST still flag
       const mixedImpersonation = evaluateConsistencySignals({
@@ -717,15 +737,25 @@ describe("consistency-layer", () => {
       }
     })
 
-    it("does NOT trigger urgency personal-transfer combo when personal transfer is explicitly negated", () => {
-      const negatedPersonal = evaluateConsistencySignals({
-        surface: "public",
-        campaignTitle: "Cứu trợ khẩn cấp đồng bào vùng lũ",
-        campaignStory: "Chúng tôi tuyệt đối không nhận tiền qua tài khoản cá nhân hay ví MoMo.",
-      })
-      expect(negatedPersonal.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement")).toBe(
-        false
-      )
+    it("does NOT trigger urgency personal-transfer combo when personal transfer is explicitly negated or directed to an organization account", () => {
+      const safeUrgencyTexts = [
+        "Chúng tôi tuyệt đối không nhận tiền qua tài khoản cá nhân hay ví MoMo.",
+        "Đừng chuyển thẳng vào STK cá nhân của bất kỳ ai.",
+        "Không chuyển trực tiếp cho cá nhân ngoài danh sách công bố.",
+        "Dung chuyen thang vao STK ca nhan.",
+        "Chuyển trực tiếp vào tài khoản của Quỹ Minh Tâm để kịp cứu trợ.",
+      ]
+      for (const story of safeUrgencyTexts) {
+        const res = evaluateConsistencySignals({
+          surface: "public",
+          campaignTitle: "Cứu trợ khẩn cấp đồng bào vùng lũ",
+          campaignStory: story,
+        })
+        expect(
+          res.consistencySignals.some((s) => s.id === "consistency-urgency-personal-no-statement"),
+          `Should NOT flag urgency personal-transfer combo for: ${story}`
+        ).toBe(false)
+      }
     })
 
     it("does NOT clear urgency combo on bare campaignSlug alone, and clears ONLY on server-resolved publicStatementUrl or statementFreshness", () => {

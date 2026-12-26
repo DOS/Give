@@ -966,6 +966,22 @@ const STATEMENT_PLAN_CUE_PHRASES: readonly (readonly string[])[] = [
 const DATE_LITERAL_RE = /\b\d{1,2}[/-]\d{1,2}[/-]20\d{2}\b/
 const DATED_RANGE_ACCENTED_RE = /(?:^|[^\p{L}\p{N}])(?:từ|đến)\s+ngày\s+\d{1,2}\b/iu
 const DATED_RANGE_UNACCENTED_RE = /\b(?:tu|den)\s+ngay\s+\d{1,2}\b/i
+const TIMELINE_DATE_CONTEXT_PHRASES: readonly (readonly string[])[] = [
+  ["den"],
+  ["han"],
+  ["ket", "thuc"],
+  ["tiep", "nhan"],
+  ["giai", "ngan"],
+  ["thoi", "gian"],
+  ["thoi", "han"],
+  ["dong", "dot"],
+]
+const BIRTH_OR_INCIDENT_DATE_PHRASES: readonly (readonly string[])[] = [
+  ["sinh", "ngay"],
+  ["chao", "doi"],
+  ["nhap", "vien"],
+  ["tai", "nan"],
+]
 
 const TRANSPARENCY_NEGATION_ACCENTED: readonly (readonly string[])[] = [
   ["không", "có"],
@@ -1124,10 +1140,20 @@ function hasBeneficiaryInfo(input: ConsistencyEvaluationInput, rawCombinedText: 
 function hasDatedRangeCue(rawText: string): boolean {
   for (const clause of splitClauses(rawText)) {
     const tokens = tokenizeAligned(clause, MAX_TEXT_CHARS)
-    const matched = tokens.hasDiacritics
+    const isBirthOrIncident = BIRTH_OR_INCIDENT_DATE_PHRASES.some((p) => hasTokenPhrase(tokens.asciiTokens, p))
+    if (isBirthOrIncident) continue
+
+    const hasRange = tokens.hasDiacritics
       ? DATED_RANGE_ACCENTED_RE.test(clause.normalize("NFC"))
       : DATED_RANGE_UNACCENTED_RE.test(clause)
-    if (matched) return true
+    if (hasRange) return true
+
+    if (
+      DATE_LITERAL_RE.test(clause) &&
+      TIMELINE_DATE_CONTEXT_PHRASES.some((p) => hasTokenPhrase(tokens.asciiTokens, p))
+    ) {
+      return true
+    }
   }
   return false
 }
@@ -1135,7 +1161,6 @@ function hasDatedRangeCue(rawText: string): boolean {
 function hasTimelineInfo(input: ConsistencyEvaluationInput, rawCombinedText: string): boolean {
   return (
     Boolean(input.endsAt?.trim()) ||
-    DATE_LITERAL_RE.test(rawCombinedText) ||
     hasDatedRangeCue(rawCombinedText) ||
     hasPositivePhraseInRawText(rawCombinedText, TIMELINE_CUE_PHRASES)
   )
@@ -1211,16 +1236,24 @@ const GIVE_IMPERSONATION_PHRASES: readonly string[] = [
   "chinh thuc cua give.vn",
   "chinh thuc tai give.vn",
   "chinh thuc tren give vn",
+  "chinh thuc tren nen tang give.vn",
+  "chinh thuc cua nen tang give.vn",
   "duoc give.vn bao tro",
   "duoc give vn bao tro",
   "give.vn bao tro",
   "give vn bao tro",
+  "duoc bao tro boi give.vn",
+  "bao tro boi give.vn",
   "duoc give.vn xac minh",
   "duoc give vn xac minh",
   "give.vn da xac minh",
   "give vn da xac minh",
   "da duoc give.vn xac minh",
   "da duoc give vn xac minh",
+  "da duoc xac minh tren give.vn",
+  "duoc xac minh tren give.vn",
+  "duoc xac minh boi give.vn",
+  "xac minh boi give.vn",
   "duoc give.vn chung nhan",
   "give.vn chung nhan",
   "duoc give.vn bao lanh",
@@ -1307,7 +1340,14 @@ const IMPERSONATION_NEGATION_GAP_WORDS = new Set([
   "vn",
 ])
 
-function isNegationDirectlyGoverningImpersonation(tokens: AlignedTokens, negEndIdx: number, matchIdx: number): boolean {
+function isNegationDirectlyGoverningImpersonation(
+  tokens: AlignedTokens,
+  negStartIdx: number,
+  negEndIdx: number,
+  matchIdx: number
+): boolean {
+  // Allow overlapping negation-claim boundaries such as `["không", "được"]` overlapping `["được", "give", "vn", "bảo", "trợ"]`.
+  if (negStartIdx < matchIdx && negEndIdx > matchIdx) return true
   if (negEndIdx > matchIdx) return false
   if (matchIdx - negEndIdx > 5) return false
   for (let i = negEndIdx; i < matchIdx; i += 1) {
@@ -1358,7 +1398,7 @@ function hasImpersonationNegationBefore(tokens: AlignedTokens, matchIdx: number)
       for (const neg of IMPERSONATION_NEGATION_ACCENTED) {
         if (
           matchesPhraseAt(tokens.unicodeTokens, pos, neg) &&
-          isNegationDirectlyGoverningImpersonation(tokens, pos + neg.length, matchIdx)
+          isNegationDirectlyGoverningImpersonation(tokens, pos, pos + neg.length, matchIdx)
         ) {
           return true
         }
@@ -1385,7 +1425,7 @@ function hasImpersonationNegationBefore(tokens: AlignedTokens, matchIdx: number)
     for (const neg of IMPERSONATION_NEGATION_UNACCENTED) {
       if (
         matchesPhraseAt(tokens.asciiTokens, pos, neg) &&
-        isNegationDirectlyGoverningImpersonation(tokens, pos + neg.length, matchIdx)
+        isNegationDirectlyGoverningImpersonation(tokens, pos, pos + neg.length, matchIdx)
       ) {
         return true
       }
@@ -1479,8 +1519,10 @@ const URGENCY_PRESSURE_PHRASES: readonly string[] = [
 const PERSONAL_TRANSFER_TEXT_PHRASES: readonly string[] = [
   "stk ca nhan",
   "tai khoan ca nhan",
-  "chuyen thang",
-  "chuyen truc tiep",
+  "chuyen thang vao stk ca nhan",
+  "chuyen thang stk ca nhan",
+  "chuyen truc tiep cho ca nhan",
+  "chuyen truc tiep vao stk ca nhan",
   "inbox nhan stk",
   "ib nhan stk",
   "nhan tin nhan stk",
@@ -1491,7 +1533,15 @@ const PERSONAL_TRANSFER_TEXT_PHRASES: readonly string[] = [
   "vi dien tu ca nhan",
 ]
 
-const GENERIC_TRANSFER_CUES: readonly string[] = ["chuyen khoan", "chuyen tien", "stk", "so tai khoan", "ung ho qua"]
+const GENERIC_TRANSFER_CUES: readonly string[] = [
+  "chuyen khoan",
+  "chuyen tien",
+  "chuyen thang",
+  "chuyen truc tiep",
+  "stk",
+  "so tai khoan",
+  "ung ho qua",
+]
 
 /**
  * Only server-resolved statement evidence (`publicStatementUrl` or
@@ -1566,7 +1616,14 @@ const TRANSFER_REFUSAL_GAP_WORDS = new Set([
 
 const TRANSFER_SUBCLAUSE_BOUNDARY_WORDS = new Set(["nhung", "ma", "nen", "xin", "chi", "hay"])
 
-function isRefusalDirectlyGoverningTransfer(tokens: AlignedTokens, refusalEndIdx: number, matchIdx: number): boolean {
+function isRefusalDirectlyGoverningTransfer(
+  tokens: AlignedTokens,
+  refusalStartIdx: number,
+  refusalEndIdx: number,
+  matchIdx: number
+): boolean {
+  // Allow overlapping refusal-transfer boundaries such as `["đừng", "chuyển"]` overlapping `["chuyển", "thẳng", ...]`.
+  if (refusalStartIdx < matchIdx && refusalEndIdx > matchIdx) return true
   if (refusalEndIdx > matchIdx) return false
   if (matchIdx - refusalEndIdx > 10) return false
   for (let i = refusalEndIdx; i < matchIdx; i += 1) {
@@ -1605,7 +1662,7 @@ function hasPersonalTransferNegationBefore(tokens: AlignedTokens, matchIdx: numb
       for (const refusal of TRANSFER_REFUSAL_ACCENTED) {
         if (
           matchesPhraseAt(tokens.unicodeTokens, pos, refusal) &&
-          isRefusalDirectlyGoverningTransfer(tokens, pos + refusal.length, matchIdx)
+          isRefusalDirectlyGoverningTransfer(tokens, pos, pos + refusal.length, matchIdx)
         ) {
           return true
         }
@@ -1618,7 +1675,7 @@ function hasPersonalTransferNegationBefore(tokens: AlignedTokens, matchIdx: numb
     for (const refusal of TRANSFER_REFUSAL_UNACCENTED) {
       if (
         matchesPhraseAt(tokens.asciiTokens, pos, refusal) &&
-        isRefusalDirectlyGoverningTransfer(tokens, pos + refusal.length, matchIdx)
+        isRefusalDirectlyGoverningTransfer(tokens, pos, pos + refusal.length, matchIdx)
       ) {
         return true
       }
