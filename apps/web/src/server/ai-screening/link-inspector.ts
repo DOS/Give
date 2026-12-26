@@ -1141,8 +1141,12 @@ function extractTagNameToken(lowerHtml: string, start: number, end: number): str
 function findCommentEnd(html: string, start: number): number {
   if (html.startsWith("<!-->", start)) return start + 5
   if (html.startsWith("<!--->", start)) return start + 6
-  const end = html.indexOf("-->", start + 4)
-  return end === -1 ? html.length : end + 3
+  const endNormal = html.indexOf("-->", start + 4)
+  const endBang = html.indexOf("--!>", start + 4)
+  if (endNormal === -1 && endBang === -1) return html.length
+  if (endNormal === -1) return endBang + 4
+  if (endBang === -1) return endNormal + 3
+  return endNormal <= endBang ? endNormal + 3 : endBang + 4
 }
 
 /**
@@ -1213,18 +1217,33 @@ function capOptionalText(value: string | null | undefined, maxChars: number): st
   return capped || null
 }
 
+const HEAD_ONLY_TAGS = new Set([
+  "html",
+  "/html",
+  "head",
+  "/head",
+  "!doctype",
+  "meta",
+  "title",
+  "link",
+  "base",
+  "style",
+  "script",
+  "noscript",
+])
+
 /**
  * Single-pass strictly linear O(n) forward HTML scanner that extracts `<title>`,
  * OpenGraph/standard `<meta>`, JSON-LD `<script type="application/ld+json">`,
  * visible body text, and visible body `<a href>`/`<area href>` external URLs.
  *
- * Recognizes HTML comments (`<!-- ... -->`, `<!-->`, `<!--->`) ONLY outside
- * raw-text elements (`<script>`, `<style>`, etc.) and quoted attributes, so a
- * literal `<!--` inside a `<script>` never swallows visible page content.
+ * Recognizes HTML comments (`<!-- ... -->`, `<!-->`, `<!--->`, `--!>`) ONLY
+ * outside raw-text elements (`<script>`, `<style>`, etc.) and quoted
+ * attributes, enters body mode on `<body>`, `</head>`, or the first non-head
+ * element/text, and never drops visible content appearing after `</body>`.
  */
 function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtmlDocument {
   const lower = asciiLowerCase(rawHtml)
-  const hasBodyTag = lower.includes("<body")
 
   let titleTag: string | null = null
   const meta: ExtractedMetaTags = {
@@ -1246,19 +1265,29 @@ function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtml
   const anchorUrls: string[] = []
   const seenAnchorUrls = new Set<string>()
 
-  let inBody = !hasBodyTag
+  let inHead = false
+  let inBody = false
   let metaSeen = 0
   let jsonLdBlocks = 0
   let cursor = 0
 
+  const emitVisibleSlice = (slice: string) => {
+    if (!slice) return
+    if (!inBody) {
+      if (inHead || !/\S/.test(slice)) return
+      inBody = true
+    }
+    visibleParts.push(slice)
+  }
+
   while (cursor < rawHtml.length) {
     const lt = rawHtml.indexOf("<", cursor)
     if (lt === -1) {
-      if (inBody) visibleParts.push(rawHtml.slice(cursor))
+      emitVisibleSlice(rawHtml.slice(cursor))
       break
     }
-    if (lt > cursor && inBody) {
-      visibleParts.push(rawHtml.slice(cursor, lt))
+    if (lt > cursor) {
+      emitVisibleSlice(rawHtml.slice(cursor, lt))
     }
 
     // HTML comments are recognized ONLY in normal HTML state (never inside raw-text tags).
@@ -1269,7 +1298,7 @@ function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtml
 
     // Literal `<` not starting a tag (e.g. `chi phí < 10 triệu`) stays visible text.
     if (lt + 1 >= rawHtml.length || !isHtmlTagStartChar(rawHtml.charCodeAt(lt + 1))) {
-      if (inBody) visibleParts.push("<")
+      emitVisibleSlice("<")
       cursor = lt + 1
       continue
     }
@@ -1279,13 +1308,19 @@ function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtml
 
     const tagToken = extractTagNameToken(lower, lt + 1, gt)
 
-    if (tagToken === "body") {
+    if (tagToken === "head") {
+      inHead = true
+      cursor = gt + 1
+      continue
+    }
+    if (tagToken === "/head" || tagToken === "body") {
+      inHead = false
       inBody = true
       cursor = gt + 1
       continue
     }
     if (tagToken === "/body") {
-      inBody = false
+      // Browsers still render elements/text after `</body>`; keep `inBody` true.
       cursor = gt + 1
       continue
     }
@@ -1351,6 +1386,11 @@ function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtml
       if (closeGt === -1) break
       cursor = closeGt + 1
       continue
+    }
+
+    if (!inBody && tagToken && !HEAD_ONLY_TAGS.has(tagToken)) {
+      inHead = false
+      inBody = true
     }
 
     if (inBody && (tagToken === "a" || tagToken === "area") && anchorUrls.length < MAX_EXTRACTED_EXTERNAL_URLS) {
@@ -1642,39 +1682,99 @@ interface CandidateSpan {
   end: number
 }
 
+const VN_PHONE_DIGITS_RE = /^(?:0[35789]\d{8}|84[35789]\d{8})$/
+
 /**
- * Splits a separator-joined digit run ONLY at boundaries between two full-length
- * (>= 6 digits) numbers (e.g. `0123456789 0912345678` -> two separate spans),
+ * Checks whether the group sequence starting at `parts[startIdx]` forms a
+ * Vietnamese mobile number (`0[35789]` + 8 digits or `84[35789]` + 8 digits)
+ * across one or more grouped tokens (e.g. `0912 345 678` or `0912.345.678`).
+ * Returns the ending group index in `parts` if matched, else `-1`.
+ */
+function matchPhoneGroupSequence(parts: readonly string[], startIdx: number): number {
+  let combined = ""
+  for (let i = startIdx; i < parts.length; i += 2) {
+    combined += parts[i]
+    if (combined.length > 11) return -1
+    if ((combined.length === 10 || combined.length === 11) && VN_PHONE_DIGITS_RE.test(combined)) {
+      return i
+    }
+  }
+  return -1
+}
+
+/**
+ * Splits a separator-joined digit run at boundaries between:
+ * 1. Two full-length (>= 6 digits) numbers (`0123456789 0912345678`), OR
+ * 2. A full account (>= 6 digits) followed by a spaced/dotted VN phone number
+ *    (`0123456789 0912 345 678`, `123456789 0912.345.678`),
  * while keeping grouped bank accounts (`0071.00.1234567`, `0011 0012 3456 7`,
  * `1903-1234-5678-90`) intact as a single candidate span.
  */
 function splitDigitRunIntoCandidateSpans(rawRun: string, baseIndex: number): CandidateSpan[] {
   const parts = rawRun.split(/([ .-])/)
-  // `parts` alternates: [group0, sep0, group1, sep1, group2, ...]
   if (parts.length === 1) {
     return [{ raw: rawRun, start: baseIndex, end: baseIndex + rawRun.length }]
   }
 
+  const groupOffsets: Array<{ start: number; end: number }> = []
+  let pos = 0
+  for (let i = 0; i < parts.length; i += 1) {
+    const len = parts[i].length
+    groupOffsets.push({ start: pos, end: pos + len })
+    pos += len
+  }
+
   const spans: CandidateSpan[] = []
   let segStart = 0
-  let offset = 0
+  let segDigits = 0
+  let i = 0
 
-  for (let i = 0; i < parts.length; i += 2) {
+  while (i < parts.length) {
     const group = parts[i]
     const sep = parts[i + 1]
     const nextGroup = parts[i + 2]
-    const groupEnd = offset + group.length
+    const groupEnd = groupOffsets[i].end
+    segDigits += group.length
 
-    if (sep !== undefined && nextGroup !== undefined && group.length >= 6 && nextGroup.length >= 6) {
-      spans.push({
-        raw: rawRun.slice(segStart, groupEnd),
-        start: baseIndex + segStart,
-        end: baseIndex + groupEnd,
-      })
-      segStart = groupEnd + sep.length
+    if (sep !== undefined && nextGroup !== undefined) {
+      if (segDigits >= 6) {
+        const phoneEndIdx = matchPhoneGroupSequence(parts, i + 2)
+        if (phoneEndIdx !== -1) {
+          spans.push({
+            raw: rawRun.slice(segStart, groupEnd),
+            start: baseIndex + segStart,
+            end: baseIndex + groupEnd,
+          })
+          const phoneStart = groupOffsets[i + 2].start
+          const phoneEnd = groupOffsets[phoneEndIdx].end
+          spans.push({
+            raw: rawRun.slice(phoneStart, phoneEnd),
+            start: baseIndex + phoneStart,
+            end: baseIndex + phoneEnd,
+          })
+          if (phoneEndIdx + 2 < parts.length) {
+            segStart = groupOffsets[phoneEndIdx + 2].start
+            segDigits = 0
+            i = phoneEndIdx + 2
+            continue
+          }
+          segStart = rawRun.length
+          break
+        }
+      }
+
+      if (group.length >= 6 && nextGroup.length >= 6) {
+        spans.push({
+          raw: rawRun.slice(segStart, groupEnd),
+          start: baseIndex + segStart,
+          end: baseIndex + groupEnd,
+        })
+        segStart = groupOffsets[i + 2].start
+        segDigits = 0
+      }
     }
 
-    offset = groupEnd + (sep ? sep.length : 0)
+    i += 2
   }
 
   if (segStart < rawRun.length) {
@@ -1795,10 +1895,14 @@ function looksLikeDateOrYearRun(rawMatch: string): boolean {
   return /^\d{1,4}[.-]\d{1,2}[.-]\d{2,4}$/.test(rawMatch.trim())
 }
 
-function looksLikeVndOrQuantity(rawMatch: string, trailingText: string): boolean {
+function looksLikeVndOrQuantity(rawMatch: string, trailingText: string, hasImmediateAccountCue: boolean): boolean {
   const trimmed = rawMatch.trim()
-  if (THOUSAND_GROUPED_AMOUNT_RE.test(trimmed)) return true
   if (STRICT_CURRENCY_SUFFIX_RE.test(trailingText)) return true
+  if (THOUSAND_GROUPED_AMOUNT_RE.test(trimmed)) {
+    if (!hasImmediateAccountCue || AMBIGUOUS_QUANTITY_SUFFIX_RE.test(trailingText)) {
+      return true
+    }
+  }
   if (!/^\d{9,}$/.test(trimmed) && AMBIGUOUS_QUANTITY_SUFFIX_RE.test(trailingText)) return true
   if (!/^\d{6,}$/.test(trimmed) && DATA_SIZE_SUFFIX_RE.test(trailingText)) return true
   return false
@@ -1897,8 +2001,16 @@ export function extractEntitiesFromInspectedText(
       if (!rawRun || looksLikeDateOrYearRun(rawRun)) continue
 
       const idx = span.start
+      const rawPrefixForCue = foldedText.slice(Math.max(0, idx - 64), idx)
+      let cueCutAt = 0
+      for (const priorNum of rawPrefixForCue.matchAll(/\d{6,}/g)) {
+        cueCutAt = (priorNum.index ?? 0) + priorNum[0].length
+      }
+      const immediatePrefixForCue = rawPrefixForCue.slice(cueCutAt)
+      const hasImmediateCue = hasImmediateBankCueBeforePhone(immediatePrefixForCue)
+
       const afterText = foldedText.slice(span.end, Math.min(foldedText.length, span.end + 16))
-      if (looksLikeVndOrQuantity(rawRun, afterText)) continue
+      if (looksLikeVndOrQuantity(rawRun, afterText, hasImmediateCue)) continue
 
       const digits = rawRun.replace(/\D/g, "")
       if (digits.length < 6 || digits.length > 19) continue
@@ -1919,14 +2031,10 @@ export function extractEntitiesFromInspectedText(
       // precedes the digits (with no prior 6+ digit account or prose in between).
       const normalizedPhoneCandidate = digits.length === 11 && digits.startsWith("84") ? `0${digits.slice(2)}` : digits
       if (phoneLocalSet.has(normalizedPhoneCandidate)) {
-        const rawPrefix = foldedText.slice(Math.max(0, idx - 64), idx)
-        let cutAt = 0
-        for (const priorNum of rawPrefix.matchAll(/\d{6,}/g)) {
-          cutAt = (priorNum.index ?? 0) + priorNum[0].length
-        }
-        const immediatePrefix = rawPrefix.slice(cutAt)
-        const precededByPhoneCue = /(?:hotline|sdt|dt|lh|lien\s*he|zalo|call|tel)\s*[:.+-]?\s*$/i.test(immediatePrefix)
-        if (precededByPhoneCue || !hasImmediateBankCueBeforePhone(immediatePrefix)) {
+        const precededByPhoneCue = /(?:hotline|sdt|dt|lh|lien\s*he|zalo|call|tel)\s*[:.+-]?\s*$/i.test(
+          immediatePrefixForCue
+        )
+        if (precededByPhoneCue || !hasImmediateCue) {
           continue
         }
       }

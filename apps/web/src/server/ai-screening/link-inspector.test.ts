@@ -686,16 +686,34 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       ).toEqual(["0123456789"])
     }
 
-    // Grouped account numbers with dots, leading zero, NBSP, or trailing single-digit groups stay intact.
+    // Grouped account numbers with dots (with or without leading zero), NBSP, or trailing single-digit groups stay intact.
     const groupedAccounts = extractEntitiesFromInspectedText(
-      "STK Vietcombank 0071.00.1234567\nSTK Techcombank 0011 0012 3456 7\nSTK BIDV 012.345.678.901\nSTK ACB 0011\u00a00012\u00a03456"
+      "STK Vietcombank 0071.00.1234567\nSTK Techcombank 0011 0012 3456 7\nSTK BIDV 012.345.678.901\nSTK Vietcombank 102.345.678.901\nSTK ACB 0011\u00a00012\u00a03456"
     )
     expect(groupedAccounts.bankAccounts).toEqual([
       expect.objectContaining({ accountNumber: "0071001234567", bankBin: "970436", bankCode: "VCB" }),
       expect.objectContaining({ accountNumber: "0011001234567", bankBin: "970407", bankCode: "TCB" }),
       expect.objectContaining({ accountNumber: "012345678901", bankBin: "970418", bankCode: "BIDV" }),
+      expect.objectContaining({ accountNumber: "102345678901", bankBin: "970436", bankCode: "VCB" }),
       expect.objectContaining({ accountNumber: "001100123456", bankBin: "970416", bankCode: "ACB" }),
     ])
+
+    // Account followed by spaced or dotted phone number must split cleanly (never merge or drop).
+    for (const [sample, expectedAcct] of [
+      ["STK Vietcombank 0123456789 0912 345 678", "0123456789"],
+      ["STK MB 123456789 0912 345 678", "123456789"],
+      ["STK Vietcombank 0123456789 0912.345.678", "0123456789"],
+    ] as const) {
+      const res = extractEntitiesFromInspectedText(sample)
+      expect(
+        res.phones.map((p) => p.local),
+        sample
+      ).toEqual(["0912345678"])
+      expect(
+        res.bankAccounts.map((a) => a.accountNumber),
+        sample
+      ).toEqual([expectedAcct])
+    }
 
     // Accounts followed by "Người nhận", "Người thụ hưởng", or surname "Triệu" must not be dropped.
     const holderWordFormats = extractEntitiesFromInspectedText(
@@ -770,6 +788,28 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
     })
     expect(fbRes.fetchStatus).toBe("login_wall")
     expect(fbRes.signals.some((s) => s.id === "link-shortener-redirect")).toBe(false)
+
+    // Content after `</body>`, commented `<!-- <body> -->`, and `--!>` comments must remain visible (no evasion).
+    for (const evasionHtml of [
+      "<body></body><p>STK Vietcombank 0123456789</p>",
+      "<!-- <body> --><p>STK Vietcombank 0123456789</p>",
+      "<!-- hidden --!><p>STK Vietcombank 0123456789</p>",
+    ]) {
+      const evasionMock = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          new Response(evasionHtml, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } })
+        )
+      const evasionRes = await inspectCampaignLink("https://evasion.example.com/p", {
+        dnsLookup: PUBLIC_DNS,
+        fetchImpl: evasionMock,
+      })
+      expect(evasionRes.fetchStatus, evasionHtml).toBe("ok")
+      expect(
+        evasionRes.entities.bankAccounts.map((a) => a.accountNumber),
+        evasionHtml
+      ).toEqual(["0123456789"])
+    }
   })
 
   it("preserves lookalike and suspicious-TLD signals when a redirect target fails DNS resolution", async () => {
