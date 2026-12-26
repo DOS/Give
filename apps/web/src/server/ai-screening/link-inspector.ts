@@ -938,15 +938,16 @@ function updateTrailingAsciiDigits(prevTrailing: number, slice: string): number 
 
 /**
  * Joins text across an inline formatting tag boundary (`<span>`, `<b>`, etc.)
- * ONLY when both sides are digit fragments shorter than a full 9-digit number
- * (e.g. `<span>012345</span><b>6789</b>` -> `0123456789`), while preserving a
- * space between labels and numbers (`<strong>STK</strong><span>0123456789</span>`)
- * or between two separate full numbers (`<span>0123456789</span><span>0912345678</span>`).
+ * when both sides are digits and NOT both full 9+ digit numbers, as long as
+ * the combined length stays within the 19-digit account maximum (e.g.
+ * `<b>190312345</b><b>67890</b>` -> `19031234567890`), while inserting a space
+ * between labels and numbers (`<strong>STK</strong><span>0123456789</span>`)
+ * or between two full numbers (`<span>0123456789</span><span>0912345678</span>`).
  */
 function shouldJoinAcrossInlineTag(prevTrailingDigits: number, nextLeadingDigits: number): boolean {
   if (prevTrailingDigits <= 0 || nextLeadingDigits <= 0) return false
-  if (prevTrailingDigits + nextLeadingDigits > 16) return false
-  return prevTrailingDigits < 9 && nextLeadingDigits < 9
+  if (prevTrailingDigits >= 9 && nextLeadingDigits >= 9) return false
+  return prevTrailingDigits + nextLeadingDigits <= 19
 }
 
 const LINE_BREAK_TAG_NAMES = new Set([
@@ -1905,11 +1906,13 @@ const COMPILED_BANK_MATCHERS: readonly CompiledBankMatcher[] = BANKS.map((bank) 
     const escaped = escapeRegexLiteral(alias)
     return alias.endsWith(" mb") ? escaped.replace(/\s+/g, "[\\s:.\\-–—]+") : escaped.replace(/\s+/g, "\\s+")
   })
-  // Allow standalone `MB` (e.g. `MB: 9876543210`, `MB 9876 543 210`, `MB9876543210`,
-  // or `9876543210MB`) ONLY when adjacent to a 9+ digit account run so `50 MB` / `50MB` stay excluded.
+  // Allow standalone `MB` (`MB: 9876543210`, `MB 9876 543 210`, `MB9876543210`,
+  // `9876543210MB`, `9876543210 - MB`, `9876543210 (MB)`, or `MB - NGUYEN VAN A - 9876543210`)
+  // ONLY when paired with a 9+ digit account run so `50 MB` / `50MB` stay excluded.
   if (bank.bin === "970422") {
     aliasPatterns.push("mb(?=[\\s:.\\-–—/]*\\d(?:[ .-]?\\d){8,})")
-    aliasPatterns.push("(?<=\\d{9})mb(?![a-z0-9])")
+    aliasPatterns.push("mb(?=[\\s:./]*[-–—][^\\n,;\\d]{1,48}[-–—:\\s]\\d(?:[ .-]?\\d){8,})")
+    aliasPatterns.push("(?<=\\d(?:[ .-]?\\d){8}[\\s:.\\-–—/(]{0,6})mb(?![a-z0-9])")
   }
   const pattern = aliasPatterns.join("|")
   return {
@@ -2862,7 +2865,7 @@ interface BuildLinkSignalsContext {
   platformLabelVi: string
 }
 
-const TWO_LEVEL_PUBLIC_SUFFIXES = new Set([
+const TWO_LEVEL_PUBLIC_OR_SHARED_SUFFIXES = new Set([
   "com.vn",
   "org.vn",
   "net.vn",
@@ -2893,14 +2896,44 @@ const TWO_LEVEL_PUBLIC_SUFFIXES = new Set([
   "co.id",
   "co.nz",
   "com.br",
+  // Shared multi-tenant hosting suffixes (unrelated tenants must NOT be treated as same-site)
+  "vercel.app",
+  "netlify.app",
+  "pages.dev",
+  "workers.dev",
+  "github.io",
+  "gitlab.io",
+  "web.app",
+  "firebaseapp.com",
+  "blogspot.com",
+  "wordpress.com",
+  "wixsite.com",
+  "webflow.io",
+  "notion.site",
+  "herokuapp.com",
+  "railway.app",
+  "fly.dev",
+  "onrender.com",
+  "azurewebsites.net",
+  "cloudfront.net",
+  "surge.sh",
+  "carrd.co",
 ])
+
+const THREE_LEVEL_SHARED_SUFFIXES = new Set(["sites.google.com", "s3.amazonaws.com"])
 
 function extractRegistrableDomain(hostname: string): string {
   const clean = normalizeDisplayHostname(hostname)
   const parts = clean.split(".")
   if (parts.length <= 2) return clean
+  if (parts.length >= 4) {
+    const lastThree = `${parts[parts.length - 3]}.${parts[parts.length - 2]}.${parts[parts.length - 1]}`
+    if (THREE_LEVEL_SHARED_SUFFIXES.has(lastThree)) {
+      return `${parts[parts.length - 4]}.${lastThree}`
+    }
+  }
   const lastTwo = `${parts[parts.length - 2]}.${parts[parts.length - 1]}`
-  if (TWO_LEVEL_PUBLIC_SUFFIXES.has(lastTwo) && parts.length >= 3) {
+  if (TWO_LEVEL_PUBLIC_OR_SHARED_SUFFIXES.has(lastTwo) && parts.length >= 3) {
     return `${parts[parts.length - 3]}.${lastTwo}`
   }
   return lastTwo
@@ -3262,8 +3295,8 @@ export async function inspectCampaignLink(
   const maxRedirects = deps.maxRedirects ?? LINK_INSPECTOR_MAX_REDIRECTS
   const deadlineMs = Date.now() + timeoutMs
 
-  const initialSyntax = validateUrlSyntaxForSsrf(rawInputUrl)
-  const initialTarget = classifyLinkTarget(rawInputUrl)
+  const initialSyntax = validateUrlSyntaxForSsrf(inputUrl)
+  const initialTarget = classifyLinkTarget(inputUrl)
 
   if (!initialSyntax.ok) {
     return buildResult({

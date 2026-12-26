@@ -740,6 +740,9 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       "MB 9876 543 210",
       "MB9876543210",
       "9876543210MB",
+      "9876543210 - MB - NGUYEN VAN A",
+      "MB - NGUYEN VAN A - 9876543210",
+      "STK 9876543210 (MB)",
     ]) {
       expect(extractEntitiesFromInspectedText(mbCase).bankAccounts, mbCase).toEqual([
         expect.objectContaining({ accountNumber: "9876543210", bankBin: "970422", bankCode: "MB" }),
@@ -965,6 +968,42 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
     })
     expect(overlongRes.fetchStatus).toBe("invalid_url")
     expect(overlongRes.signals.some((s) => s.id === "link-ssrf-blocked")).toBe(false)
+
+    // Inline bold splits (9+5, 10+4, 13+4) stay joined without truncation, and trailing newline on pasted URL is trimmed safely.
+    for (const [splitHtml, expectedDigits] of [
+      ["<p>STK Vietcombank <b>190312345</b><b>67890</b></p>", "19031234567890"],
+      ["<p>STK Vietcombank <b>0123456789</b><b>1234</b></p>", "01234567891234"],
+      ["<p>STK Vietcombank <b>0123456789012</b><b>3456</b></p>", "01234567890123456"],
+    ] as const) {
+      const splitMock = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          new Response(splitHtml, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } })
+        )
+      const splitRes = await inspectCampaignLink("  https://charity.org.vn/split\n", {
+        dnsLookup: PUBLIC_DNS,
+        fetchImpl: splitMock,
+      })
+      expect(splitRes.fetchStatus, splitHtml).toBe("ok")
+      expect(
+        splitRes.entities.bankAccounts.map((a) => a.accountNumber),
+        splitHtml
+      ).toEqual([expectedDigits])
+    }
+
+    // Redirects between unrelated tenants on shared hosting (e.g. a.vercel.app -> b.vercel.app) MUST raise cross-domain warning.
+    const sharedHostMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: "https://b.vercel.app/donate" } }))
+      .mockResolvedValueOnce(
+        new Response("<p>Donate page</p>", { status: 200, headers: { "content-type": "text/html" } })
+      )
+    const sharedHostRes = await inspectCampaignLink("https://a.vercel.app/go", {
+      dnsLookup: PUBLIC_DNS,
+      fetchImpl: sharedHostMock,
+    })
+    expect(sharedHostRes.fetchStatus).toBe("ok")
+    expect(sharedHostRes.signals.some((s) => s.id === "link-shortener-redirect")).toBe(true)
 
     // Content after `</body>`, commented `<!-- <body> -->`, `--!>`, unclosed `<svg>`, and text inside `<head>` stay visible.
     for (const evasionHtml of [

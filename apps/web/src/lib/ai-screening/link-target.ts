@@ -122,6 +122,7 @@ const OFFICIAL_PROTECTED_ROOT_DOMAINS: ReadonlySet<string> = new Set([
   "redcross.org.vn",
   "vietcombank.com.vn",
   "vietinbank.vn",
+  "vietinbank.com.vn",
   "bidv.com.vn",
   "agribank.com.vn",
   "techcombank.com",
@@ -129,6 +130,7 @@ const OFFICIAL_PROTECTED_ROOT_DOMAINS: ReadonlySet<string> = new Set([
   "mbbank.com.vn",
   "acb.com.vn",
   "vpbank.com.vn",
+  "vpbanks.com.vn",
   "tpb.vn",
   "tpbank.vn",
   "sacombank.com.vn",
@@ -205,7 +207,7 @@ const BRAND_LOOKALIKE_RULES: readonly BrandLookalikeRule[] = [
   },
   {
     brand: "VietinBank",
-    officialRoots: ["vietinbank.vn"],
+    officialRoots: ["vietinbank.vn", "vietinbank.com.vn"],
     hostPattern: /(?:^|[.-])(?:vietinbank|vietin-?bank)[a-z0-9-]*(?:[.-]|$)/,
   },
   {
@@ -230,7 +232,7 @@ const BRAND_LOOKALIKE_RULES: readonly BrandLookalikeRule[] = [
   },
   {
     brand: "VPBank",
-    officialRoots: ["vpbank.com.vn"],
+    officialRoots: ["vpbank.com.vn", "vpbanks.com.vn"],
     hostPattern: /(?:^|[.-])(?:vpbank|vp-?bank)[a-z0-9-]*(?:[.-]|$)/,
   },
   {
