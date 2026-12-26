@@ -64,17 +64,21 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
 }
 
 /**
- * 100% browser-local Shareable Verification Card Modal (Give v28 Phase 2 — DOS/Give#616).
+ * 100% browser-local Shareable Verification Card Modal
+ * (Give v28 Phase 2 — DOS/Give#616, upgraded for Give v102E — DOS/Give#1386).
  *
- * Renders an XSS-safe isolated `<img>` preview from a revocable SVG Blob URL
- * (never `dangerouslySetInnerHTML`), lets users toggle Square 1:1 vs Story 9:16,
- * download a crisp 1080px Canvas PNG, and copy Decree 13 masked Zalo / Facebook
- * share captions with accessible `aria-live="polite"` feedback.
+ * Renders an XSS-safe isolated `<img>` preview from an encoded SVG data URL
+ * (never `dangerouslySetInnerHTML`), displays v101 platform/masked-domain and
+ * completeness % badges, lets users toggle Square 1:1 vs Story 9:16, download
+ * a crisp 1080px Canvas PNG (with SVG fallback), and copy Decree 13 masked
+ * plain-Vietnamese Zalo / Facebook captions (`give.vn/kiem-tra`) with
+ * accessible `aria-live="polite"` feedback.
  */
 export function VerificationCardModal({ open, onOpenChange, cardInput }: VerificationCardModalProps) {
   const [format, setFormat] = useState<VerificationCardFormatId>("square_1x1")
   const [downloading, setDownloading] = useState(false)
   const [copiedChannel, setCopiedChannel] = useState<CopyChannel | null>(null)
+  const [previewChannel, setPreviewChannel] = useState<CopyChannel>("zalo")
   const [statusAnnouncement, setStatusAnnouncement] = useState("")
 
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -117,6 +121,7 @@ export function VerificationCardModal({ open, onOpenChange, cardInput }: Verific
 
   async function handleCopyCaption(channel: CopyChannel) {
     if (!captions) return
+    setPreviewChannel(channel)
     const text = channel === "zalo" ? captions.zalo : captions.facebook
     const ok = await copyTextToClipboard(text)
     if (ok) {
@@ -156,6 +161,26 @@ export function VerificationCardModal({ open, onOpenChange, cardInput }: Verific
     }
   }
 
+  const completenessBadgeTone =
+    model && model.completenessScore !== null
+      ? model.verdictTone === "neutral"
+        ? "neutral"
+        : model.completenessScore < 50
+          ? "warning"
+          : model.verdictTone === "safe" && model.completenessScore >= 70
+            ? "brand"
+            : "neutral"
+      : "neutral"
+
+  const platformBadgeTone =
+    model?.linkContext?.fetchStatus === "blocked"
+      ? "danger"
+      : model?.linkContext && (model.linkContext.isShortener || !model.linkContext.isHttps)
+        ? "warning"
+        : model?.linkContext?.platform === "give" && model.verdictTone === "safe"
+          ? "brand"
+          : "neutral"
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {open && model && captions && (
@@ -170,6 +195,18 @@ export function VerificationCardModal({ open, onOpenChange, cardInput }: Verific
               <Badge tone="brand" wrap icon={<LockIcon width={14} height={14} />}>
                 Nghị định 13 · Xử lý 100% trên trình duyệt
               </Badge>
+              {model.linkContext && (
+                <Badge tone={platformBadgeTone} wrap data-card-platform-badge>
+                  {model.linkContext.maskedDomain
+                    ? `${model.linkContext.platformLabelVi} · ${model.linkContext.maskedDomain}`
+                    : model.linkContext.platformLabelVi}
+                </Badge>
+              )}
+              {model.completenessScore !== null && (
+                <Badge tone={completenessBadgeTone} wrap data-card-completeness-badge>
+                  Đủ thông tin: {model.completenessScore}%
+                </Badge>
+              )}
             </div>
             <DialogTitle>Tạo thẻ kết quả chia sẻ Zalo / Facebook</DialogTitle>
             <DialogDescription>
@@ -269,6 +306,7 @@ export function VerificationCardModal({ open, onOpenChange, cardInput }: Verific
                     onClick={() => void handleCopyCaption("zalo")}
                     className="min-h-11 w-full"
                     data-copy-zalo-caption
+                    data-copied={copiedChannel === "zalo" ? "" : undefined}
                   >
                     {copiedChannel === "zalo" ? (
                       <CheckIcon width={20} height={20} className="text-primary" />
@@ -284,6 +322,7 @@ export function VerificationCardModal({ open, onOpenChange, cardInput }: Verific
                     onClick={() => void handleCopyCaption("facebook")}
                     className="min-h-11 w-full"
                     data-copy-facebook-caption
+                    data-copied={copiedChannel === "facebook" ? "" : undefined}
                   >
                     {copiedChannel === "facebook" ? (
                       <CheckIcon width={20} height={20} className="text-primary" />
@@ -308,13 +347,15 @@ export function VerificationCardModal({ open, onOpenChange, cardInput }: Verific
                 </p>
 
                 {/* Masked Caption Preview */}
-                <div className="space-y-1.5 rounded-md bg-surface p-3">
-                  <p className="text-sm font-semibold text-fg">Xem trước nội dung chia sẻ (đã ẩn danh):</p>
+                <div className="min-w-0 space-y-1.5 rounded-md bg-surface p-3">
+                  <p className="text-sm font-semibold text-fg">
+                    Xem trước nội dung {previewChannel === "facebook" ? "Facebook" : "Zalo"} (đã ẩn danh):
+                  </p>
                   <pre
-                    className="max-h-44 overflow-y-auto font-sans text-sm whitespace-pre-wrap text-muted"
+                    className="max-h-44 overflow-y-auto font-sans text-sm break-words whitespace-pre-wrap text-muted"
                     data-card-caption-preview
                   >
-                    {captions.zalo}
+                    {previewChannel === "facebook" ? captions.facebook : captions.zalo}
                   </pre>
                 </div>
               </div>

@@ -289,3 +289,192 @@ describe("VerificationCardModal Firefox-safe download & mobile Web Share (DOS/Gi
     expect(captionPreview).not.toContain("Rủi ro thấp")
   })
 })
+
+describe("VerificationCardModal Give v102E platform/completeness badges & plain-Vietnamese captions (DOS/Give#1386)", () => {
+  it("displays v101 platform/masked-domain and completeness % badges with Badge wrap, toggles 9:16, and copies plain-Vietnamese Zalo & Facebook captions with give.vn/kiem-tra and zero raw PII or jargon", async () => {
+    setNavigatorShareMock({ share: undefined, canShare: undefined })
+    const writeTextMock = vi.fn<(text: string) => Promise<void>>(async () => {})
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    })
+
+    const base = makeSampleCardInput()
+    const enrichedInput: VerificationCardInput = {
+      ...base,
+      bankName: "Techcombank (BIN 970407)",
+      report: {
+        ...base.report,
+        overallScore: 76,
+        riskLevel: "critical",
+        trustLabelVi: "Phát hiện tín hiệu rủi ro cao",
+        summaryVi: "DOS Claw phát hiện cảnh báo trên DOSafe cho STK 19034567890123 và SĐT 0912345678.",
+        linkInspection: {
+          urlMasked: "https://threads.net/@charity?phone=0912345678&token=secret",
+          platform: "threads",
+          platformLabelVi: "Threads",
+          domain: "www.threads.net",
+          isHttps: true,
+          isShortener: false,
+          fetchStatus: "fetched",
+          fetchNoteVi: "Đã đọc bài viết",
+          extractedPhoneCount: 1,
+          extractedBankAccountCount: 1,
+        },
+        completeness: {
+          score: 84,
+          providedCount: 5,
+          missingFactsVi: [],
+        },
+        ai: {
+          status: "ok",
+          decree93Gaps: ["Thiếu xác nhận địa phương"],
+          scamIndicatorsVi: ["AI Vision phát hiện dấu hiệu chỉnh sửa ảnh biên nhận (email fake@scam.vn)."],
+          recommendedChecksVi: ["Kiểm tra trực tiếp sao kê ngân hàng."],
+        },
+      },
+    }
+
+    act(() => {
+      root.render(
+        createElement(VerificationCardModal, {
+          open: true,
+          onOpenChange: () => {},
+          cardInput: enrichedInput,
+        })
+      )
+    })
+
+    const modal = document.body.querySelector("[data-verification-card-modal]")!
+    const platformBadge = modal.querySelector("[data-card-platform-badge]")!
+    const completenessBadge = modal.querySelector("[data-card-completeness-badge]")!
+
+    expect(platformBadge.textContent).toBe("Threads · threads.net")
+    expect(completenessBadge.textContent).toBe("Đủ thông tin: 84%")
+    // Verify Badge wrap classes + min-w-0 parent
+    for (const badge of [platformBadge, completenessBadge]) {
+      expect(badge.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+      expect(badge.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["h-auto", "min-h-6", "max-w-full", "whitespace-normal"])
+      )
+    }
+
+    // Switch format to Story 9:16 and confirm preview SVG updates with v101 context & give.vn/kiem-tra
+    const storyBtn = modal.querySelector<HTMLButtonElement>('[data-card-format="story_9x16"]')!
+    act(() => {
+      storyBtn.click()
+    })
+    const previewImg = modal.querySelector<HTMLImageElement>("img[data-verification-card-preview]")!
+    const decodedStorySvg = decodeURIComponent(previewImg.src.replace(/^data:image\/svg\+xml;charset=utf-8,/, ""))
+    expect(decodedStorySvg).toContain('viewBox="0 0 1080 1920"')
+    expect(decodedStorySvg).toContain("Threads · threads.net")
+    expect(decodedStorySvg).toContain("Đủ thông tin: 84%")
+    expect(decodedStorySvg).toContain("give.vn/kiem-tra")
+    expect(decodedStorySvg).not.toMatch(/DOSafe|DOS\s*Claw|AI\s*Vision|\bNAPAS\b|\bBIN\b|4\s*lớp/i)
+
+    // Copy Zalo caption
+    const copyZaloBtn = modal.querySelector<HTMLButtonElement>("[data-copy-zalo-caption]")!
+    await act(async () => {
+      copyZaloBtn.click()
+    })
+    expect(copyZaloBtn.hasAttribute("data-copied")).toBe(true)
+    const copiedZalo = writeTextMock.mock.calls[0]?.[0] ?? ""
+    expect(copiedZalo).toContain("Threads (threads.net)")
+    expect(copiedZalo).toContain("84%")
+    expect(copiedZalo).toContain("https://give.vn/kiem-tra")
+    expect(copiedZalo).toContain("Give không giữ tiền")
+    expect(copiedZalo).toContain("09****678")
+    expect(copiedZalo).toContain("****0123")
+    expect(copiedZalo).not.toContain("0912345678")
+    expect(copiedZalo).not.toContain("19034567890123")
+    expect(copiedZalo).not.toContain("fake@scam.vn")
+    expect(copiedZalo).not.toContain("?phone=")
+    expect(copiedZalo).not.toMatch(/DOSafe|DOS\s*Claw|AI\s*Vision|\bNAPAS\b|\bBIN\b|4\s*lớp/i)
+
+    // Copy Facebook caption and confirm preview switches to Facebook caption
+    const copyFbBtn = modal.querySelector<HTMLButtonElement>("[data-copy-facebook-caption]")!
+    await act(async () => {
+      copyFbBtn.click()
+    })
+    expect(copyFbBtn.hasAttribute("data-copied")).toBe(true)
+    const copiedFb = writeTextMock.mock.calls[1]?.[0] ?? ""
+    expect(copiedFb).toContain("Threads (threads.net)")
+    expect(copiedFb).toContain("Độ đầy đủ thông tin: 84%")
+    expect(copiedFb).toContain("https://give.vn/kiem-tra")
+    expect(copiedFb).toContain("Give không giữ tiền")
+    expect(copiedFb).not.toContain("0912345678")
+    expect(copiedFb).not.toContain("19034567890123")
+    expect(copiedFb).not.toContain("fake@scam.vn")
+    expect(copiedFb).not.toMatch(/DOSafe|DOS\s*Claw|AI\s*Vision|\bNAPAS\b|\bBIN\b|4\s*lớp/i)
+
+    expect(modal.querySelector("[data-card-caption-preview]")?.textContent).toBe(copiedFb)
+    expect(modal.querySelector("[data-card-copy-status]")?.textContent).toContain("Đã sao chép bài đăng Facebook")
+  })
+
+  it("enforces zero-false-green in modal preview and badges for login_wall and SSRF-blocked reports", () => {
+    setNavigatorShareMock({ share: undefined, canShare: undefined })
+    const base = makeSampleCardInput()
+    const blockedInput: VerificationCardInput = {
+      ...base,
+      report: {
+        ...base.report,
+        pillars: {
+          ...base.report.pillars,
+          organizer: {
+            pillar: "organizer",
+            labelVi: "Người tổ chức",
+            score: 0,
+            level: "low",
+            checked: true,
+            signals: [
+              {
+                id: "organizer-verified",
+                pillar: "organizer",
+                severity: "pass",
+                titleVi: "Đã xác minh",
+                detailVi: "OK",
+                source: "give_db",
+              },
+            ],
+          },
+        },
+        linkInspection: {
+          urlMasked: "https://internal.example.org/admin",
+          platform: "website",
+          platformLabelVi: "Trang web",
+          domain: "internal.example.org",
+          isHttps: true,
+          isShortener: false,
+          fetchStatus: "blocked",
+          fetchNoteVi: "Bị chặn truy cập",
+          extractedPhoneCount: 0,
+          extractedBankAccountCount: 0,
+        },
+        completeness: {
+          score: 80,
+          providedCount: 4,
+          missingFactsVi: [],
+        },
+      },
+    }
+
+    act(() => {
+      root.render(
+        createElement(VerificationCardModal, {
+          open: true,
+          onOpenChange: () => {},
+          cardInput: blockedInput,
+        })
+      )
+    })
+
+    const modal = document.body.querySelector("[data-verification-card-modal]")!
+    expect(modal.getAttribute("data-card-verdict-tone")).toBe("warning")
+    expect(modal.getAttribute("data-card-verdict-tone")).not.toBe("safe")
+
+    const previewImg = modal.querySelector<HTMLImageElement>("img[data-verification-card-preview]")!
+    const decodedSvg = decodeURIComponent(previewImg.src.replace(/^data:image\/svg\+xml;charset=utf-8,/, ""))
+    expect(decodedSvg).not.toContain("Rủi ro thấp")
+    expect(decodedSvg).not.toContain('<rect x="0" y="0" width="1080" height="14" fill="#34D399" />')
+  })
+})
