@@ -517,6 +517,8 @@ describe("buildOnboardingEmailPreviews (server-side preview helper, DOS/Give#968
     expect(css).toContain("[data-admin-emails-root] form,")
     expect(css).toContain("[data-admin-emails-root] li > div:has(> form),")
     expect(css).toContain('[data-admin-emails-root] [data-slot="table-container"]')
+    expect(css).toContain("[data-admin-emails-root] pre")
+    expect(css).toContain("max-height: none !important;")
     expect(css).toContain("overflow: visible !important;")
     expect(css).toContain("display: table-header-group;")
     expect(css).toContain("display: table-footer-group;")
