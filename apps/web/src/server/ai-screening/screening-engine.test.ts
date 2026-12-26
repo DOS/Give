@@ -10,6 +10,7 @@ import {
   isExplicitOrganizationEntityName,
   isScreenableFreeTextOrgName,
   runTrustScreening,
+  selectWorstDosafeVerdict,
 } from "./screening-engine"
 
 const publicMockDns: DnsLookupFn = async () => [{ address: "93.184.216.34", family: 4 }]
@@ -1894,5 +1895,184 @@ describe("screening-engine", () => {
     expect(matchReport.pillars.bank_account.signals.some((s) => s.id === "link-bank-account-mismatch-with-input")).toBe(
       false
     )
+  })
+
+  it("aligns selectWorstDosafeVerdict strictly with bank/phone layer scoring across contradictory riskLevel, clusterLinked, and score/flagged pairs in both orders (P1 regression)", async () => {
+    const clusterLinkedLowScore = {
+      entityType: "bank_account",
+      entityIdMasked: "VCB:****1111",
+      riskScore: 15,
+      riskLevel: "low" as const,
+      flagged: false,
+      categories: [],
+      sources: ["dosafe"],
+      signals: [],
+      clusterLinked: true,
+    }
+    const unlinkedMediumRiskLevel = {
+      entityType: "bank_account",
+      entityIdMasked: "MB:****2222",
+      riskScore: 35,
+      riskLevel: "medium" as const,
+      flagged: false,
+      categories: [],
+      sources: ["dosafe"],
+      signals: [],
+      clusterLinked: false,
+    }
+    // Cluster-linked verdict MUST beat unlinked score-35 medium verdict in BOTH orders
+    expect(selectWorstDosafeVerdict([clusterLinkedLowScore, unlinkedMediumRiskLevel])?.entityIdMasked).toBe(
+      "VCB:****1111"
+    )
+    expect(selectWorstDosafeVerdict([unlinkedMediumRiskLevel, clusterLinkedLowScore])?.entityIdMasked).toBe(
+      "VCB:****1111"
+    )
+
+    const flaggedLowScore = {
+      entityType: "phone",
+      entityIdMasked: "****1111",
+      riskScore: 20,
+      riskLevel: "low" as const,
+      flagged: true,
+      categories: [],
+      sources: ["dosafe"],
+      signals: [],
+      clusterLinked: false,
+    }
+    const unflaggedScore90 = {
+      entityType: "phone",
+      entityIdMasked: "****2222",
+      riskScore: 90,
+      riskLevel: "critical" as const,
+      flagged: false,
+      categories: [],
+      sources: ["dosafe"],
+      signals: [],
+      clusterLinked: false,
+    }
+    // Score-90 tier-2 verdict MUST beat score-20 flagged verdict in BOTH orders so critical score is never downgraded
+    expect(selectWorstDosafeVerdict([flaggedLowScore, unflaggedScore90])?.riskScore).toBe(90)
+    expect(selectWorstDosafeVerdict([unflaggedScore90, flaggedLowScore])?.riskScore).toBe(90)
+
+    // End-to-end verification on bank_account pillar (cluster-linked account vs score-35 medium decoy)
+    const mockDosafeBankPair = vi.fn<typeof fetch>().mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { entityType?: string; entityId?: string; url?: string }
+      if (body.entityType === "bank_account" && String(body.entityId).includes("1111111111")) {
+        return new Response(
+          JSON.stringify({
+            entityType: "bank_account",
+            entityId: body.entityId,
+            riskScore: 15,
+            riskLevel: "low",
+            flagged: false,
+            categories: [],
+            sources: ["dosafe"],
+            signals: [],
+            clusterLinked: true,
+          }),
+          { status: 200 }
+        )
+      }
+      if (body.entityType === "bank_account" && String(body.entityId).includes("2222222222")) {
+        return new Response(
+          JSON.stringify({
+            entityType: "bank_account",
+            entityId: body.entityId,
+            riskScore: 35,
+            riskLevel: "medium",
+            flagged: false,
+            categories: [],
+            sources: ["dosafe"],
+            signals: [],
+            clusterLinked: false,
+          }),
+          { status: 200 }
+        )
+      }
+      return new Response(
+        JSON.stringify({
+          entityType: body.entityType ?? "url",
+          entityId: body.entityId ?? body.url ?? "",
+          riskScore: 5,
+          riskLevel: "safe",
+          flagged: false,
+          categories: [],
+          sources: ["dosafe"],
+          signals: [],
+          clusterLinked: false,
+        }),
+        { status: 200 }
+      )
+    })
+
+    const mockTwoBankPage = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        new Response(
+          "<html><head><title>Ung ho</title></head><body><p>VCB 1111111111 va MB 2222222222</p></body></html>",
+          { status: 200, headers: { "content-type": "text/html" } }
+        )
+      )
+
+    const clusterReport = await runTrustScreening(
+      { surface: "public", socialUrl: "https://cluster-pair.example/post/1" },
+      {
+        dosafeOptions: { fetchImpl: mockDosafeBankPair },
+        linkInspectorDeps: { dnsLookup: publicMockDns, fetchImpl: mockTwoBankPage },
+        skipAiAudit: true,
+      }
+    )
+    expect(clusterReport.pillars.bank_account.signals.some((s) => s.id === "bank-dosafe-elevated")).toBe(true)
+    expect(clusterReport.pillars.bank_account.signals.some((s) => s.id === "bank-dosafe-clean")).toBe(false)
+    expect(clusterReport.pillars.bank_account.score).toBeGreaterThanOrEqual(28)
+
+    // Interleaved bank/phone spare-slot check: 3 banks + 2 phones on a Facebook profile (only 1 organizer slot used,
+    // leaving 2 spare slots after primary phone + primary bank + facebook -> checks 1 extra bank AND 1 extra phone!)
+    const interleavedRequests: Array<{ entityType?: string; entityId?: string }> = []
+    const mockInterleavedDosafe = vi.fn<typeof fetch>().mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { entityType?: string; entityId?: string; url?: string }
+      interleavedRequests.push({ entityType: body.entityType, entityId: body.entityId })
+      const isSecondPhoneFlagged = body.entityType === "phone" && body.entityId === "+84988777666"
+      return new Response(
+        JSON.stringify({
+          entityType: body.entityType ?? "url",
+          entityId: body.entityId ?? body.url ?? "",
+          riskScore: isSecondPhoneFlagged ? 90 : 5,
+          riskLevel: isSecondPhoneFlagged ? "critical" : "safe",
+          flagged: isSecondPhoneFlagged,
+          categories: isSecondPhoneFlagged ? ["scam"] : [],
+          sources: ["dosafe"],
+          signals: [],
+          clusterLinked: false,
+        }),
+        { status: 200 }
+      )
+    })
+    const mockMixedPage = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        new Response(
+          "<html><head><title>Ung ho</title></head><body><p>VCB 1000000001 MB 2000000002 TCB 3000000003 va 0903814275 0988777666</p></body></html>",
+          { status: 200, headers: { "content-type": "text/html" } }
+        )
+      )
+    const interleavedReport = await runTrustScreening(
+      { surface: "public", socialUrl: "https://facebook.com/mixed-charity-page" },
+      {
+        dosafeOptions: { fetchImpl: mockInterleavedDosafe },
+        linkInspectorDeps: { dnsLookup: publicMockDns, fetchImpl: mockMixedPage },
+        skipAiAudit: true,
+      }
+    )
+    expect(interleavedRequests.length).toBe(DOSAFE_MAX_CALLS_PER_SCREENING)
+    expect(interleavedRequests.some((r) => r.entityType === "bank_account" && r.entityId === "MB:2000000002")).toBe(
+      true
+    )
+    expect(interleavedRequests.some((r) => r.entityType === "phone" && r.entityId === "+84988777666")).toBe(true)
+    expect(interleavedReport.pillars.phone.signals.some((s) => s.id === "phone-dosafe-flagged")).toBe(true)
+    expect(interleavedReport.riskLevel).toBe("critical")
+    const multiSignal = interleavedReport.signals.find((s) => s.id === "link-multiple-extracted-entities")
+    expect(multiSignal?.detailVi).toContain("4/5")
+    expect(multiSignal?.detailVi).toContain("còn 1 mục chưa đối chiếu tự động")
   })
 })

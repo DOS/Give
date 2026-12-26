@@ -182,7 +182,9 @@ export function buildAdminCampaignContextPrompt(input: AdminCampaignContextPromp
     }
 
     if (report.completeness) {
-      const clampedCompleteness = Math.max(0, Math.min(100, Math.round(report.completeness.score)))
+      const clampedCompleteness = Number.isFinite(report.completeness.score)
+        ? Math.max(0, Math.min(100, Math.round(report.completeness.score)))
+        : 0
       const safeMissing = report.completeness.missingFactsVi
         .slice(0, MAX_MISSING_FACTS)
         .map((fact) => scrubPiiFromContextText(fact, 80))
@@ -323,11 +325,12 @@ export function AdminAssistantTab({ linkedCampaign, onClearCampaignContext, fetc
                     {linkedCampaign.riskScore}/100 · {RISK_LEVEL_LABELS_VI[linkedCampaign.riskLevel]}
                   </Badge>
                 )}
-                {linkedCampaign.completenessScore !== undefined && (
-                  <Badge tone="neutral" wrap className="tabular-nums" data-linked-completeness>
-                    Độ đầy đủ {Math.max(0, Math.min(100, Math.round(linkedCampaign.completenessScore)))}%
-                  </Badge>
-                )}
+                {linkedCampaign.completenessScore !== undefined &&
+                  Number.isFinite(linkedCampaign.completenessScore) && (
+                    <Badge tone="neutral" wrap className="tabular-nums" data-linked-completeness>
+                      Độ đầy đủ {Math.max(0, Math.min(100, Math.round(linkedCampaign.completenessScore)))}%
+                    </Badge>
+                  )}
                 {linkedCampaign.scamIndicatorCount !== undefined && linkedCampaign.scamIndicatorCount > 0 && (
                   <Badge tone="danger" wrap className="tabular-nums" data-linked-scam-indicators>
                     {linkedCampaign.scamIndicatorCount} dấu hiệu AI

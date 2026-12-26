@@ -120,7 +120,7 @@ function completenessMeta(score: number): {
   badgeTone: BadgeTone
   progressTone: ProgressTone
 } {
-  const clamped = Math.max(0, Math.min(100, Math.round(score)))
+  const clamped = Number.isFinite(score) ? Math.max(0, Math.min(100, Math.round(score))) : 0
   if (clamped >= 75) {
     return { clamped, labelVi: "Dữ liệu đối chiếu khá đầy đủ", badgeTone: "brand", progressTone: "primary" }
   }

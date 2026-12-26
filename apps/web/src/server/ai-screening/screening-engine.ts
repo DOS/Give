@@ -409,25 +409,17 @@ const DOSAFE_RISK_LEVEL_RANK: Readonly<Record<DosafeEntityVerdict["riskLevel"], 
 
 function dosafeVerdictSeverityTier(verdict: DosafeEntityVerdict): number {
   if (verdict.flagged || verdict.riskScore >= 75) return 2
-  if (
-    verdict.riskScore >= 40 ||
-    verdict.clusterLinked ||
-    verdict.riskLevel === "medium" ||
-    verdict.riskLevel === "high" ||
-    verdict.riskLevel === "critical"
-  ) {
-    return 1
-  }
+  if (verdict.riskScore >= 40 || verdict.clusterLinked) return 1
   return 0
 }
 
 function compareDosafeVerdictSeverity(a: DosafeEntityVerdict, b: DosafeEntityVerdict): number {
   const tierDiff = dosafeVerdictSeverityTier(a) - dosafeVerdictSeverityTier(b)
   if (tierDiff !== 0) return tierDiff
-  const flaggedDiff = Number(a.flagged) - Number(b.flagged)
-  if (flaggedDiff !== 0) return flaggedDiff
   const scoreDiff = a.riskScore - b.riskScore
   if (scoreDiff !== 0) return scoreDiff
+  const flaggedDiff = Number(a.flagged) - Number(b.flagged)
+  if (flaggedDiff !== 0) return flaggedDiff
   const clusterDiff = Number(a.clusterLinked) - Number(b.clusterLinked)
   if (clusterDiff !== 0) return clusterDiff
   return DOSAFE_RISK_LEVEL_RANK[a.riskLevel] - DOSAFE_RISK_LEVEL_RANK[b.riskLevel]
@@ -435,10 +427,12 @@ function compareDosafeVerdictSeverity(a: DosafeEntityVerdict, b: DosafeEntityVer
 
 /**
  * Selects the worst (highest-severity) DOSafe verdict from a pillar's verdicts
- * so a scam page listing a clean decoy account/phone first cannot mask a
- * DOSafe-flagged second account/phone.
+ * aligned strictly with `evaluateBankLayer` and `evaluatePhoneLayer` thresholds
+ * (`flagged || riskScore >= 75`, then `riskScore >= 40 || clusterLinked`, then
+ * highest `riskScore` within a tier) so a scam page listing a clean decoy
+ * account/phone first can never mask or downgrade a worse second verdict.
  */
-function selectWorstDosafeVerdict(verdicts: readonly DosafeEntityVerdict[]): DosafeEntityVerdict | undefined {
+export function selectWorstDosafeVerdict(verdicts: readonly DosafeEntityVerdict[]): DosafeEntityVerdict | undefined {
   if (verdicts.length === 0) return undefined
   let worst = verdicts[0]!
   for (let i = 1; i < verdicts.length; i += 1) {
@@ -456,7 +450,7 @@ function normalizeBankAccountCompact(raw: string | null | undefined): string {
 }
 
 function resolveCanonicalBankCode(bankCode?: string | null, bankBin?: string | null): string {
-  return (bankCode?.trim().toUpperCase() || dosafeBankCodeFromBin(bankBin) || "").replace(/[^A-Z0-9]/g, "")
+  return (dosafeBankCodeFromBin(bankBin) || bankCode?.trim().toUpperCase() || "").replace(/[^A-Z0-9]/g, "")
 }
 
 function isLinkEligibleForEntityEnrichment(input: ScreeningInput, linkResult: LinkInspectionResult | null): boolean {
@@ -472,11 +466,12 @@ function matchesUserSelectedBank(
   candidate: { bankBin: string | null; bankCode: string | null }
 ): boolean {
   const candBin = candidate.bankBin?.trim() ?? ""
-  const candCode = candidate.bankCode?.trim().toUpperCase() ?? ""
+  const candCode = resolveCanonicalBankCode(candidate.bankCode, candBin)
+  const canonicalUserCode = resolveCanonicalBankCode(userCode, userBin)
   if (!candBin && !candCode) return false
   if (userBin && candBin && userBin !== candBin) return false
-  if (userCode && candCode && userCode !== candCode) return false
-  return Boolean((userBin && candBin === userBin) || (userCode && candCode === userCode))
+  if (canonicalUserCode && candCode && canonicalUserCode !== candCode) return false
+  return Boolean((userBin && candBin === userBin) || (canonicalUserCode && candCode === canonicalUserCode))
 }
 
 const CONSISTENCY_SIGNAL_SCORE_DELTAS: Readonly<Record<string, number>> = {
@@ -809,19 +804,28 @@ function buildAiLinkContext(linkResult: LinkInspectionResult | null): AiAuditLin
   }
 }
 
+interface DosafeTaskPlan {
+  tasks: DosafeTask[]
+  scheduledPhoneE164s: Set<string>
+  scheduledBankEntityIds: Set<string>
+  scheduledBankRawNumbers: Set<string>
+}
+
 function buildDosafeTasks(
   input: ScreeningInput,
   baseInput: ScreeningInput,
   userStoryExternalUrls: readonly string[],
   linkResult: LinkInspectionResult | null,
   opts?: DosafeCheckOptions
-): DosafeTask[] {
-  if (input.skipExternalCalls) return []
-
-  const tasks: DosafeTask[] = []
+): DosafeTaskPlan {
   const scheduledPhoneE164s = new Set<string>()
   const scheduledBankEntityIds = new Set<string>()
   const scheduledBankRawNumbers = new Set<string>()
+  if (input.skipExternalCalls) {
+    return { tasks: [], scheduledPhoneE164s, scheduledBankEntityIds, scheduledBankRawNumbers }
+  }
+
+  const tasks: DosafeTask[] = []
 
   // 1. Primary phone check
   const normalizedPhone = normalizeVnPhone(input.phone)
@@ -930,18 +934,21 @@ function buildDosafeTasks(
 
   // 5. Multi-account & multi-phone decoy defense (Give v102C):
   //    Use spare slots strictly within DOSAFE_MAX_CALLS_PER_SCREENING (5) to check
-  //    additional extracted bank accounts and phones beyond index 0 (prioritized
-  //    ahead of scraped page external URLs so benign links cannot starve decoy checks).
-  //    Strictly respects explicit user inputs and bank selection (never replaces or
-  //    conflicts with user-typed phone/account/bank).
+  //    additional extracted bank accounts and phones beyond index 0, alternating
+  //    bank and phone candidates so extra accounts of one type cannot starve the
+  //    other, and prioritized ahead of scraped page external URLs so benign links
+  //    cannot starve decoy checks. Strictly respects explicit user inputs and bank
+  //    selection (never replaces or conflicts with user-typed phone/account/bank).
   if (isLinkEligibleForEntityEnrichment(baseInput, linkResult) && linkResult) {
+    const extraBankTasks: Array<{ bankId: string; compactNum: string; task: DosafeTask }> = []
     if (!baseInput.accountNumber?.trim() && linkResult.entities.bankAccounts.length > 1) {
       const userBin = baseInput.bankBin?.trim() ?? ""
       const userCode = baseInput.bankCode?.trim().toUpperCase() ?? ""
       const hasUserBank = Boolean(userBin || userCode)
+      const queuedBankIds = new Set<string>(scheduledBankEntityIds)
+      const queuedBankNums = new Set<string>(scheduledBankRawNumbers)
 
       for (const candidate of linkResult.entities.bankAccounts) {
-        if (tasks.length >= DOSAFE_MAX_CALLS_PER_SCREENING) break
         if (!candidate.accountNumber?.trim()) continue
         if (hasUserBank && !matchesUserSelectedBank(userBin, userCode, candidate)) continue
 
@@ -950,29 +957,56 @@ function buildDosafeTasks(
         const effectiveCode = hasUserBank ? userCode || candidate.bankCode : candidate.bankCode
         const effectiveBin = hasUserBank ? userBin || candidate.bankBin : candidate.bankBin
         const candidateBankId = formatDosafeBankAccountEntityId(candidate.accountNumber, effectiveCode, effectiveBin)
-        if (!candidateBankId || scheduledBankEntityIds.has(candidateBankId)) continue
-        // Avoid redundant bare-number lookup when the exact same account number was already checked with a bank prefix
-        if (!effectiveCode && !effectiveBin && scheduledBankRawNumbers.has(compactNum)) continue
+        if (!candidateBankId || queuedBankIds.has(candidateBankId)) continue
+        // Avoid redundant bare-number lookup when the exact same account number was already scheduled with a bank prefix
+        if (!effectiveCode && !effectiveBin && queuedBankNums.has(compactNum)) continue
 
-        scheduledBankEntityIds.add(candidateBankId)
-        scheduledBankRawNumbers.add(compactNum)
-        tasks.push({
-          pillar: "bank_account",
-          run: () => checkDosafeEntity("bank_account", candidateBankId, opts),
+        queuedBankIds.add(candidateBankId)
+        queuedBankNums.add(compactNum)
+        extraBankTasks.push({
+          bankId: candidateBankId,
+          compactNum,
+          task: {
+            pillar: "bank_account",
+            run: () => checkDosafeEntity("bank_account", candidateBankId, opts),
+          },
         })
       }
     }
 
+    const extraPhoneTasks: Array<{ e164: string; task: DosafeTask }> = []
     if (!baseInput.phone?.trim() && linkResult.entities.phones.length > 1) {
+      const queuedPhoneE164s = new Set<string>(scheduledPhoneE164s)
       for (const candidate of linkResult.entities.phones) {
-        if (tasks.length >= DOSAFE_MAX_CALLS_PER_SCREENING) break
         const norm = normalizeVnPhone(candidate.local || candidate.e164)
-        if (!norm || scheduledPhoneE164s.has(norm.e164)) continue
-        scheduledPhoneE164s.add(norm.e164)
-        tasks.push({
-          pillar: "phone",
-          run: () => checkDosafeEntity("phone", norm.e164, opts),
+        if (!norm || queuedPhoneE164s.has(norm.e164)) continue
+        queuedPhoneE164s.add(norm.e164)
+        extraPhoneTasks.push({
+          e164: norm.e164,
+          task: {
+            pillar: "phone",
+            run: () => checkDosafeEntity("phone", norm.e164, opts),
+          },
         })
+      }
+    }
+
+    let bankIdx = 0
+    let phoneIdx = 0
+    while (
+      tasks.length < DOSAFE_MAX_CALLS_PER_SCREENING &&
+      (bankIdx < extraBankTasks.length || phoneIdx < extraPhoneTasks.length)
+    ) {
+      if (bankIdx < extraBankTasks.length && tasks.length < DOSAFE_MAX_CALLS_PER_SCREENING) {
+        const entry = extraBankTasks[bankIdx++]!
+        scheduledBankEntityIds.add(entry.bankId)
+        scheduledBankRawNumbers.add(entry.compactNum)
+        tasks.push(entry.task)
+      }
+      if (phoneIdx < extraPhoneTasks.length && tasks.length < DOSAFE_MAX_CALLS_PER_SCREENING) {
+        const entry = extraPhoneTasks[phoneIdx++]!
+        scheduledPhoneE164s.add(entry.e164)
+        tasks.push(entry.task)
       }
     }
   }
@@ -983,7 +1017,12 @@ function buildDosafeTasks(
     }
   }
 
-  return tasks.slice(0, DOSAFE_MAX_CALLS_PER_SCREENING)
+  return {
+    tasks: tasks.slice(0, DOSAFE_MAX_CALLS_PER_SCREENING),
+    scheduledPhoneE164s,
+    scheduledBankEntityIds,
+    scheduledBankRawNumbers,
+  }
 }
 
 function summarizeDosafeStatus(
@@ -1069,13 +1108,14 @@ export async function runTrustScreening(
     .join("\n")
   const userStoryExternalUrls = extractExternalUrls(userCombinedText)
 
-  const dosafeTasks = buildDosafeTasks(
+  const dosafeTaskPlan = buildDosafeTasks(
     enrichedInput,
     baseInput,
     userStoryExternalUrls,
     linkResult,
     options.dosafeOptions
   )
+  const dosafeTasks = dosafeTaskPlan.tasks
 
   // Execute Give DB cross-check and bounded DOSafe lookups in parallel
   const [dbCheck, dosafeOutcomes] = await Promise.all([
@@ -1257,10 +1297,10 @@ export async function runTrustScreening(
   }
 
   // Note when multiple phones or bank accounts were extracted on a public page so
-  // donors/moderators know additional candidates beyond the primary one exist.
+  // donors/moderators know accurately how many were checked vs require manual review.
   if (
-    baseInput.organizerNameSource !== "database" &&
-    linkResult?.fetchStatus === "ok" &&
+    isLinkEligibleForEntityEnrichment(baseInput, linkResult) &&
+    linkResult &&
     (linkResult.entities.phones.length > 1 || linkResult.entities.bankAccounts.length > 1) &&
     !seenSignalIds.has("link-multiple-extracted-entities")
   ) {
@@ -1272,6 +1312,36 @@ export async function runTrustScreening(
     if (linkResult.entities.bankAccounts.length > 1) {
       parts.push(`${linkResult.entities.bankAccounts.length} số tài khoản ngân hàng`)
     }
+
+    const totalExtracted = linkResult.entities.phones.length + linkResult.entities.bankAccounts.length
+    let checkedExtracted = 0
+    for (const candidate of linkResult.entities.phones) {
+      const norm = normalizeVnPhone(candidate.local || candidate.e164)
+      if (norm && dosafeTaskPlan.scheduledPhoneE164s.has(norm.e164)) {
+        checkedExtracted += 1
+      }
+    }
+    for (const candidate of linkResult.entities.bankAccounts) {
+      const compactNum = normalizeBankAccountCompact(candidate.accountNumber)
+      const bankId = formatDosafeBankAccountEntityId(candidate.accountNumber, candidate.bankCode, candidate.bankBin)
+      if (
+        (bankId && dosafeTaskPlan.scheduledBankEntityIds.has(bankId)) ||
+        (!candidate.bankCode &&
+          !candidate.bankBin &&
+          compactNum &&
+          dosafeTaskPlan.scheduledBankRawNumbers.has(compactNum))
+      ) {
+        checkedExtracted += 1
+      }
+    }
+    const uncheckedExtracted = Math.max(0, totalExtracted - checkedExtracted)
+    const coverageClause =
+      checkedExtracted === 0
+        ? `Chưa đối chiếu tự động ${totalExtracted} mục trích xuất từ trang trên DOSafe`
+        : uncheckedExtracted > 0
+          ? `Hệ thống đã đối chiếu tự động ${checkedExtracted}/${totalExtracted} mục trên DOSafe (còn ${uncheckedExtracted} mục chưa đối chiếu tự động do hạn mức ${DOSAFE_MAX_CALLS_PER_SCREENING} lượt hoặc bộ lọc đầu vào)`
+          : `Hệ thống đã đối chiếu tự động cả ${checkedExtracted}/${totalExtracted} mục trên DOSafe`
+
     pillars.campaign_content.signals = [
       ...pillars.campaign_content.signals,
       {
@@ -1279,8 +1349,7 @@ export async function runTrustScreening(
         pillar: "campaign_content",
         severity: "info",
         titleVi: `Trang đích liệt kê nhiều thông tin nhận tiền/liên hệ (${parts.join(" và ")})`,
-        detailVi:
-          "Hệ thống đã ưu tiên đối chiếu tự động các tài khoản và số điện thoại phát hiện được trong hạn mức 5 lượt DOSafe; người ủng hộ vẫn nên kiểm tra thủ công toàn bộ thông tin nhận tiền trên trang đích trước khi chuyển khoản.",
+        detailVi: `${coverageClause}; người ủng hộ và quản trị viên vẫn nên kiểm tra thủ công toàn bộ thông tin nhận tiền trên trang đích trước khi chuyển khoản.`,
         source: "rules",
       },
     ]
