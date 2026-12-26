@@ -557,6 +557,7 @@ describe("ai-screening/report-breakdown", () => {
     expect(maskOrganizerNameForDisplay("Trần Thị Bình", false)).toBe("T*** T*** B***")
     expect(maskOrganizerNameForDisplay("Quý Nguyễn", false)).toBe("Q*** N***")
     expect(maskOrganizerNameForDisplay("Trường Giang", false)).toBe("T*** G***")
+    expect(maskOrganizerNameForDisplay("Tô Chúc Linh", false)).toBe("T*** C*** L***")
     expect(maskOrganizerNameForDisplay("Quỹ Ánh Sáng Việt Nam", false)).toBe("Quỹ Ánh Sáng Việt Nam")
   })
 
@@ -892,6 +893,133 @@ describe("ai-screening/report-breakdown", () => {
       { organizerName: "Nguyễn Văn An" }
     )
     expect(cutoffNameBreakdown.accuracyOverview.aiAccuracyAssessmentVi).not.toContain("Nguyễn Văn")
+
+    // Shared-host query collision (`youtube.com/watch?v=A` vs `v=B`) and truncated `…` paths MUST stay unverified
+    const youtubeCollision = buildDonorRiskBreakdown(
+      makeBaseReport({
+        dosafe: {
+          status: "ok",
+          verdicts: [
+            {
+              entityType: "url",
+              entityIdMasked: "youtube.com/watch",
+              riskScore: 0,
+              riskLevel: "safe",
+              flagged: false,
+              categories: [],
+              sources: ["dosafe"],
+              signals: [],
+              clusterLinked: false,
+            },
+          ],
+        },
+        linkInspection: {
+          platform: "youtube",
+          platformLabelVi: "YouTube",
+          domain: "youtube.com",
+          urlMasked: "youtube.com/watch",
+          isHttps: true,
+          fetchStatus: "oembed",
+        },
+      })
+    )
+    expect(youtubeCollision.itemRisks.find((r) => r.key === "link")?.riskLevel).toBe("unverified")
+
+    const truncatedPathCollision = buildDonorRiskBreakdown(
+      makeBaseReport({
+        dosafe: {
+          status: "ok",
+          verdicts: [
+            {
+              entityType: "url",
+              entityIdMasked: "charity.example/campaigns/very-long-shared-prefix…",
+              riskScore: 0,
+              riskLevel: "safe",
+              flagged: false,
+              categories: [],
+              sources: ["dosafe"],
+              signals: [],
+              clusterLinked: false,
+            },
+          ],
+        },
+        linkInspection: {
+          platform: "website",
+          platformLabelVi: "Trang web",
+          domain: "charity.example",
+          urlMasked: "charity.example/campaigns/very-long-shared-prefix…",
+          isHttps: true,
+          fetchStatus: "fetched",
+        },
+      })
+    )
+    expect(truncatedPathCollision.itemRisks.find((r) => r.key === "link")?.riskLevel).toBe("unverified")
+
+    // Verified organizer with a DIFFERENT third-party personal accountName -> third-party personal name MUST still be masked!
+    const verifiedOrgThirdPartyAccount = buildDonorRiskBreakdown(
+      makeBaseReport({
+        pillars: {
+          phone: {
+            pillar: "phone",
+            labelVi: PILLAR_LABELS_VI.phone,
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+          bank_account: {
+            pillar: "bank_account",
+            labelVi: PILLAR_LABELS_VI.bank_account,
+            score: 55,
+            level: "high",
+            checked: true,
+            signals: [
+              {
+                id: "bank-holder-name-mismatch",
+                pillar: "bank_account",
+                severity: "flag",
+                titleVi: "Chủ tài khoản Phạm Minh Tuấn không khớp tên tổ chức",
+                detailVi: "Phạm Minh Tuấn không trùng khớp hồ sơ tổ chức.",
+                source: "rules",
+              },
+            ],
+          },
+          organizer: {
+            pillar: "organizer",
+            labelVi: PILLAR_LABELS_VI.organizer,
+            score: 0,
+            level: "low",
+            checked: true,
+            signals: [
+              {
+                id: "organizer-verified",
+                pillar: "organizer",
+                severity: "pass",
+                titleVi: "Người tổ chức đã xác minh danh tính trên Give",
+                detailVi: "Đã xác minh",
+                source: "rules",
+              },
+            ],
+          },
+          campaign_content: {
+            pillar: "campaign_content",
+            labelVi: PILLAR_LABELS_VI.campaign_content,
+            score: 0,
+            level: "low",
+            checked: false,
+            signals: [],
+          },
+        },
+      }),
+      {
+        organizerName: "Quỹ Minh Họa Cộng Đồng",
+        accountName: "Phạm Minh Tuấn",
+      }
+    )
+    expect(JSON.stringify(verifiedOrgThirdPartyAccount)).not.toContain("Phạm Minh Tuấn")
+    expect(verifiedOrgThirdPartyAccount.itemRisks.find((r) => r.key === "organizer")?.maskedValueVi).toBe(
+      "Quỹ Minh Họa Cộng Đồng"
+    )
 
     // Personal name in organization DOSafe verdict is masked in scamRedFlags too
     const personalOrgVerdict = buildDonorRiskBreakdown(

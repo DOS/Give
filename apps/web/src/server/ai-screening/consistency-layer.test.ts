@@ -110,9 +110,10 @@ describe("consistency-layer", () => {
       expect(hasOfficialInstitutionClaimInName("Cô Phan Thị Hoa")).toBe(false)
       expect(hasOfficialInstitutionClaimInName("Tô Chúc Linh")).toBe(false)
 
-      // Mixed-diacritic genuine org names still match
+      // Mixed-diacritic genuine org names and standard "Uỷ ban" spelling still match
       expect(hasOfficialInstitutionClaimInName("Quy Từ Thiện Ánh Sáng")).toBe(true)
       expect(hasOfficialInstitutionClaimInName("Truong Tiểu Học Minh Họa")).toBe(true)
+      expect(hasOfficialInstitutionClaimInName("Uỷ ban nhân dân xã Bình An")).toBe(true)
 
       // 3- and 4-word personal bank account names ending in QUY / HOI / TRUNG TAM and surname NGO remain personal
       expect(hasOrgMarkerInAccountName("NGUYEN VAN QUY")).toBe(false)
@@ -206,6 +207,33 @@ describe("consistency-layer", () => {
         fourWordPersonalMismatch.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")
       ).toBe(true)
 
+      // Reporting quote ("Đại diện Bệnh viện Nhi Đồng cho biết...") on an individual campaign MUST NOT falsely flag
+      const hospitalQuote = evaluateConsistencySignals({
+        surface: "public",
+        organizerKind: "individual",
+        organizerName: "Lê Thị Mai",
+        accountName: "LE THI MAI",
+        campaignStory: "Đại diện Bệnh viện Nhi Đồng cho biết chi phí phẫu thuật tim của bé là 45 triệu đồng.",
+      })
+      expect(hospitalQuote.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")).toBe(
+        false
+      )
+
+      // Abbreviated org bank account ("HOI CTD TINH MINH HOA") emits at most warn (never personal-account fraud flag)
+      const abbreviatedOrgAcct = evaluateConsistencySignals({
+        surface: "public",
+        organizerName: "Hội Chữ thập đỏ Tỉnh Minh Họa",
+        accountName: "HOI CTD TINH MINH HOA",
+      })
+      expect(
+        abbreviatedOrgAcct.consistencySignals.some((s) => s.id === "consistency-org-personal-account-mismatch")
+      ).toBe(false)
+      expect(
+        abbreviatedOrgAcct.consistencySignals.some(
+          (s) => s.id === "consistency-org-account-partial-match" && s.severity === "warn"
+        )
+      ).toBe(true)
+
       // Individual organizer mentioning partner UBND, beneficiary Trường Tiểu học, and Bệnh viện in story
       const individualLegit = evaluateConsistencySignals({
         surface: "public",
@@ -277,15 +305,18 @@ describe("consistency-layer", () => {
       expect(warnSignal?.severity).toBe("warn")
       expect(warnSignal?.detailVi).toContain("sao kê")
 
-      const complete = evaluateConsistencySignals({
+      // Medical wording "chữa bệnh có sao kê" MUST NOT be mistaken for negated "chưa"
+      const medicalWithStatement = evaluateConsistencySignals({
         surface: "public",
-        goalAmountVnd: "80000000",
-        beneficiaryName: "50 học sinh Trường Tiểu học Minh Họa",
+        goalAmountVnd: "60000000",
+        beneficiaryName: "Bé An",
         endsAt: "2026-12-31T00:00:00.000Z",
         phone: "0903814275",
-        campaignStory: "Công khai sao kê ngân hàng và biên bản bàn giao hằng tuần sau khi giải ngân.",
+        campaignStory: "Chi phí chữa bệnh có sao kê ngân hàng công khai hằng tuần.",
       })
-      expect(complete.consistencySignals.some((s) => s.id === "consistency-high-goal-missing-transparency")).toBe(false)
+      expect(
+        medicalWithStatement.consistencySignals.some((s) => s.id === "consistency-high-goal-missing-transparency")
+      ).toBe(false)
 
       // Negated statement wording ("không có sao kê") must NOT count as having a transparency plan
       const negatedStatement = evaluateConsistencySignals({
@@ -312,6 +343,19 @@ describe("consistency-layer", () => {
         campaignStory: "Đợt vận động được Give.vn bảo trợ hoàn toàn, chuyển ngay vào STK bên dưới.",
       })
       expect(accented.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(true)
+
+      // Diacritic collisions ("cho" != "chờ", "chữa" != "chưa") MUST NOT bypass impersonation flagging
+      const withCho = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Ủng hộ cho chiến dịch chính thức của Give.vn ngay hôm nay.",
+      })
+      expect(withCho.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(true)
+
+      const withChuaBenh = evaluateConsistencySignals({
+        surface: "public",
+        campaignStory: "Quỹ chữa bệnh được Give.vn bảo trợ toàn diện.",
+      })
+      expect(withChuaBenh.consistencySignals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(true)
 
       const unaccented = evaluateConsistencySignals({
         surface: "public",

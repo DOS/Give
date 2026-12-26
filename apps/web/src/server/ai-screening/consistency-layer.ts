@@ -82,7 +82,8 @@ function tokenizeAligned(raw: string | null | undefined, maxChars = MAX_TEXT_CHA
   let hasDiacritics = false
 
   for (const rawToken of rawTokens) {
-    const uni = rawToken.toLocaleLowerCase("vi")
+    // Normalize standard Vietnamese orthographic tone placement variants (e.g. "uỷ" -> "ủy")
+    const uni = rawToken.toLocaleLowerCase("vi").replace(/uỷ/g, "ủy")
     const asc = foldTokenToAsciiLower(uni)
     if (uni !== asc) hasDiacritics = true
     unicodeTokens.push(uni)
@@ -362,18 +363,35 @@ const COMMON_VN_SURNAMES = new Set([
 
 const COMMON_VN_MIDDLE_NAMES = new Set(["van", "thi", "duc", "minh", "quoc", "ngoc", "thanh", "xuan", "huu", "gia"])
 
-const SELF_CLAIM_LEAD_PHRASES: readonly (readonly string[])[] = [
+const UNCONDITIONAL_SELF_CLAIM_LEAD_PHRASES: readonly (readonly string[])[] = [
   ["chung", "toi", "la"],
-  ["dai", "dien", "chinh", "thuc", "cua"],
-  ["dai", "dien", "chinh", "thuc"],
-  ["dai", "dien", "cua"],
-  ["dai", "dien"],
-  ["thay", "mat"],
+  ["toi", "la", "dai", "dien"],
+  ["em", "la", "dai", "dien"],
+  ["chung", "toi", "dai", "dien"],
+  ["chung", "toi", "thay", "mat"],
   ["keu", "goi", "chinh", "thuc", "cua"],
   ["keu", "goi", "chinh", "thuc", "tu"],
   ["phat", "dong", "boi"],
   ["truc", "thuoc"],
   ["tai", "khoan", "chinh", "thuc", "cua"],
+]
+
+const QUALIFIED_SELF_CLAIM_LEAD_PHRASES: readonly (readonly string[])[] = [
+  ["dai", "dien", "chinh", "thuc", "cua"],
+  ["dai", "dien", "chinh", "thuc"],
+  ["dai", "dien", "cua"],
+  ["dai", "dien"],
+  ["thay", "mat"],
+]
+
+const REPORTING_VERB_PHRASES: readonly (readonly string[])[] = [
+  ["cho", "biet"],
+  ["xac", "nhan"],
+  ["thong", "bao"],
+  ["chia", "se"],
+  ["phat", "bieu"],
+  ["cho", "hay"],
+  ["noi"],
 ]
 
 const FUNDRAISING_VERB_PHRASES: readonly (readonly string[])[] = [
@@ -665,15 +683,47 @@ function detectTextOfficialClaim(tokens: AlignedTokens, allowTitleLead: boolean)
     }
   }
 
-  // 2. Explicit self-claim phrase ("chúng tôi là ...", "đại diện ...", "thay mặt ...", "phát động bởi ...")
-  //    immediately followed by a genuine official institution head (never "thay mặt quý mạnh thường quân").
+  // 2. Explicit first-person / official self-claim phrase ("chúng tôi là ...", "phát động bởi ...", "tài khoản chính thức của ...")
+  //    immediately followed by a genuine official institution head.
+  //    For bare "đại diện ..." / "thay mặt ...", require a following fundraising verb and reject reporting quotes
+  //    ("Đại diện Bệnh viện Nhi Đồng cho biết chi phí phẫu thuật...").
   for (let i = 0; i < asciiTokens.length; i += 1) {
-    for (const lead of SELF_CLAIM_LEAD_PHRASES) {
+    let matchedUnconditional = false
+    for (const lead of UNCONDITIONAL_SELF_CLAIM_LEAD_PHRASES) {
       if (matchesPhraseAt(asciiTokens, i, lead)) {
         const instStart = i + lead.length
         const instLen = institutionHeadLengthAt(tokens, instStart)
         if (instLen > 0) {
           return asciiTokens.slice(instStart, Math.min(asciiTokens.length, instStart + instLen + 4)).join(" ")
+        }
+        matchedUnconditional = true
+        break
+      }
+    }
+    if (matchedUnconditional) continue
+
+    for (const lead of QUALIFIED_SELF_CLAIM_LEAD_PHRASES) {
+      if (matchesPhraseAt(asciiTokens, i, lead)) {
+        const instStart = i + lead.length
+        const instLen = institutionHeadLengthAt(tokens, instStart)
+        if (instLen > 0) {
+          const verbStart = instStart + instLen
+          const verbEnd = Math.min(asciiTokens.length, verbStart + 6)
+          let hasReportingVerb = false
+          let hasFundraisingVerb = false
+          for (let j = verbStart; j < verbEnd; j += 1) {
+            if (REPORTING_VERB_PHRASES.some((v) => matchesPhraseAt(asciiTokens, j, v))) {
+              hasReportingVerb = true
+              break
+            }
+            if (FUNDRAISING_VERB_PHRASES.some((v) => matchesPhraseAt(asciiTokens, j, v))) {
+              hasFundraisingVerb = true
+              break
+            }
+          }
+          if (hasFundraisingVerb && !hasReportingVerb) {
+            return asciiTokens.slice(instStart, Math.min(asciiTokens.length, instStart + instLen + 4)).join(" ")
+          }
         }
         break
       }
@@ -755,6 +805,24 @@ function evaluateOrgVsAccountConsistency(input: ConsistencyEvaluationInput): {
     return { signal: null, delta: 0 }
   }
 
+  // Abbreviated org bank account (e.g. "HOI CTD TINH MINH HOA" for "Hội Chữ thập đỏ Tỉnh Minh Họa"):
+  // on `partial_match` without a leading personal surname, emit a softer "needs verification" warn rather than fraud flag.
+  const firstAccountToken = tokenizeAligned(accountName, MAX_NAME_CHARS).asciiTokens[0] ?? ""
+  if (comparison?.matchLevel === "partial_match" && !COMMON_VN_SURNAMES.has(firstAccountToken)) {
+    return {
+      delta: 12,
+      signal: {
+        id: "consistency-org-account-partial-match",
+        pillar: "bank_account",
+        severity: "warn",
+        titleVi: "Tên chủ tài khoản chỉ khớp một phần với tên tổ chức (có thể viết tắt)",
+        detailVi:
+          "Tên chủ tài khoản ngân hàng chỉ trùng một phần từ khóa với tên tổ chức khai báo. Nên đối chiếu lại tên đầy đủ hoặc giấy xác nhận tài khoản của tổ chức trước khi chuyển tiền.",
+        source: "rules",
+      },
+    }
+  }
+
   // Case A: Claimed official org/institution, but bank account looks like a personal name
   if (accountIsPersonal && !accountHasOrgMarker) {
     return {
@@ -810,53 +878,111 @@ function evaluateOrgVsAccountConsistency(input: ConsistencyEvaluationInput): {
 // 2. High-Goal Missing Transparency Essentials (>= 50_000_000n via BigInt)
 // ---------------------------------------------------------------------------
 
-const BENEFICIARY_CUE_RE = /\b(?:doi\s+tuong\s+thu\s+huong|don\s+vi\s+tiep\s+nhan|nguoi\s+thu\s+huong)\b/g
-const TIMELINE_CUE_RE =
-  /\b(?:\d{1,2}[/-]\d{1,2}[/-]20\d{2}|tu\s+ngay|den\s+ngay|thoi\s+gian\s+tiep\s+nhan|thoi\s+han\s+giai\s+ngan|han\s+cuoi|ket\s+thuc\s+vao)\b/g
-const STATEMENT_PLAN_CUE_RE =
-  /\b(?:sao\s+ke|giai\s+ngan|hoa\s+don|bien\s+ban|chung\s+tu|cong\s+khai\s+thu\s+chi|minh\s+bach\s+tai\s+chinh)\b/g
+const BENEFICIARY_CUE_PHRASES: readonly (readonly string[])[] = [
+  ["doi", "tuong", "thu", "huong"],
+  ["don", "vi", "tiep", "nhan"],
+  ["nguoi", "thu", "huong"],
+]
+const TIMELINE_CUE_PHRASES: readonly (readonly string[])[] = [
+  ["tu", "ngay"],
+  ["den", "ngay"],
+  ["thoi", "gian", "tiep", "nhan"],
+  ["thoi", "han", "giai", "ngan"],
+  ["han", "cuoi"],
+  ["ket", "thuc", "vao"],
+]
+const STATEMENT_PLAN_CUE_PHRASES: readonly (readonly string[])[] = [
+  ["sao", "ke"],
+  ["giai", "ngan"],
+  ["hoa", "don"],
+  ["bien", "ban"],
+  ["chung", "tu"],
+  ["cong", "khai", "thu", "chi"],
+  ["minh", "bach", "tai", "chinh"],
+]
+const DATE_LITERAL_RE = /\b\d{1,2}[/-]\d{1,2}[/-]20\d{2}\b/
 
-const CLAUSE_NEGATION_BEFORE_RE =
-  /\b(?:khong\s+co|khong\s+can|khong\s+cong\s+khai|khong\s+phai|khong\s+he|chua\s+co|chua\s+he|dang\s+cho|khong|chua|thieu)\s+(?:[a-z0-9]+\s+){0,3}$/
+const TRANSPARENCY_NEGATION_ACCENTED: readonly (readonly string[])[] = [
+  ["không", "có"],
+  ["không", "cần"],
+  ["không", "công", "khai"],
+  ["không", "phải"],
+  ["không", "hề"],
+  ["chưa", "có"],
+  ["chưa", "hề"],
+  ["không"],
+  ["chưa"],
+  ["thiếu"],
+]
 
-function isNegatedInSameClause(textAscii: string, matchIndex: number): boolean {
-  const windowStart = Math.max(0, matchIndex - 40)
-  const before = textAscii.slice(windowStart, matchIndex)
-  const lastClauseBreak = Math.max(
-    before.lastIndexOf("."),
-    before.lastIndexOf(","),
-    before.lastIndexOf(";"),
-    before.lastIndexOf("!"),
-    before.lastIndexOf("?"),
-    before.lastIndexOf("\n")
-  )
-  const clauseBefore = lastClauseBreak >= 0 ? before.slice(lastClauseBreak + 1) : before
-  return CLAUSE_NEGATION_BEFORE_RE.test(clauseBefore)
+const TRANSPARENCY_NEGATION_UNACCENTED: readonly (readonly string[])[] = [
+  ["khong", "co"],
+  ["khong", "can"],
+  ["khong", "cong", "khai"],
+  ["khong", "phai"],
+  ["khong", "he"],
+  ["chua", "co"],
+  ["chua", "he"],
+  ["khong"],
+  ["chua"],
+  ["thieu"],
+]
+
+function splitClauses(rawText: string): string[] {
+  return rawText.split(/[.,;!?\n]+/).filter((part) => part.trim().length > 0)
 }
 
-function hasPositiveCueMatch(textAscii: string, globalCueRe: RegExp): boolean {
-  for (const match of textAscii.matchAll(globalCueRe)) {
-    const idx = match.index ?? 0
-    if (!isNegatedInSameClause(textAscii, idx)) {
+function hasTransparencyNegationBefore(tokens: AlignedTokens, matchIdx: number): boolean {
+  const windowStart = Math.max(0, matchIdx - 7)
+  if (tokens.hasDiacritics) {
+    for (let pos = windowStart; pos < matchIdx; pos += 1) {
+      if (TRANSPARENCY_NEGATION_ACCENTED.some((neg) => matchesPhraseAt(tokens.unicodeTokens, pos, neg))) {
+        return true
+      }
+    }
+    return false
+  }
+  for (let pos = windowStart; pos < matchIdx; pos += 1) {
+    // In unaccented text, never treat "chua benh" (treat illness) as "chưa" (not yet)
+    if (matchesPhraseAt(tokens.asciiTokens, pos, ["chua", "benh"])) continue
+    if (TRANSPARENCY_NEGATION_UNACCENTED.some((neg) => matchesPhraseAt(tokens.asciiTokens, pos, neg))) {
       return true
     }
   }
   return false
 }
 
-function hasBeneficiaryInfo(input: ConsistencyEvaluationInput, textAscii: string): boolean {
-  return Boolean(input.beneficiaryName?.trim()) || hasPositiveCueMatch(textAscii, BENEFICIARY_CUE_RE)
+function hasPositivePhraseInRawText(rawText: string, phrases: readonly (readonly string[])[]): boolean {
+  for (const clause of splitClauses(rawText)) {
+    const tokens = tokenizeAligned(clause, 1_000)
+    for (let i = 0; i < tokens.asciiTokens.length; i += 1) {
+      for (const phrase of phrases) {
+        if (matchesPhraseAt(tokens.asciiTokens, i, phrase) && !hasTransparencyNegationBefore(tokens, i)) {
+          return true
+        }
+      }
+    }
+  }
+  return false
 }
 
-function hasTimelineInfo(input: ConsistencyEvaluationInput, textAscii: string): boolean {
-  return Boolean(input.endsAt?.trim()) || hasPositiveCueMatch(textAscii, TIMELINE_CUE_RE)
+function hasBeneficiaryInfo(input: ConsistencyEvaluationInput, rawCombinedText: string): boolean {
+  return Boolean(input.beneficiaryName?.trim()) || hasPositivePhraseInRawText(rawCombinedText, BENEFICIARY_CUE_PHRASES)
 }
 
-function hasStatementPlanInfo(input: ConsistencyEvaluationInput, textAscii: string): boolean {
+function hasTimelineInfo(input: ConsistencyEvaluationInput, rawCombinedText: string): boolean {
+  return (
+    Boolean(input.endsAt?.trim()) ||
+    DATE_LITERAL_RE.test(rawCombinedText) ||
+    hasPositivePhraseInRawText(rawCombinedText, TIMELINE_CUE_PHRASES)
+  )
+}
+
+function hasStatementPlanInfo(input: ConsistencyEvaluationInput, rawCombinedText: string): boolean {
   return (
     Boolean(input.statementFreshness?.trim()) ||
     Boolean(input.publicStatementUrl?.trim()) ||
-    hasPositiveCueMatch(textAscii, STATEMENT_PLAN_CUE_RE)
+    hasPositivePhraseInRawText(rawCombinedText, STATEMENT_PLAN_CUE_PHRASES)
   )
 }
 
@@ -947,27 +1073,50 @@ const GIVE_IMPERSONATION_PHRASES: readonly string[] = [
   "sponsored by give.vn",
 ]
 
-const IMPERSONATION_NEGATION_OR_PENDING_BEFORE_RE =
-  /\b(?:chua\s+he|chua|khong\s+phai|khong\s+he|khong|dang\s+cho|cho|not|unverified)\s+(?:[a-z0-9]+\s+){0,2}$/
+const GIVE_IMPERSONATION_TOKEN_PHRASES: readonly (readonly string[])[] = GIVE_IMPERSONATION_PHRASES.map(
+  (phrase) => tokenizeAligned(phrase, 120).asciiTokens
+)
 
-function hasUnnegatedPhraseOccurrence(normalizedSpaces: string, phrase: string): boolean {
-  let pos = normalizedSpaces.indexOf(phrase)
-  while (pos !== -1) {
-    const windowStart = Math.max(0, pos - 40)
-    const before = normalizedSpaces.slice(windowStart, pos)
-    const lastBreak = Math.max(
-      before.lastIndexOf("."),
-      before.lastIndexOf(","),
-      before.lastIndexOf(";"),
-      before.lastIndexOf("!"),
-      before.lastIndexOf("?"),
-      before.lastIndexOf("\n")
-    )
-    const clauseBefore = lastBreak >= 0 ? before.slice(lastBreak + 1) : before
-    if (!IMPERSONATION_NEGATION_OR_PENDING_BEFORE_RE.test(clauseBefore)) {
+const IMPERSONATION_NEGATION_ACCENTED: readonly (readonly string[])[] = [
+  ["chưa", "hề"],
+  ["chưa"],
+  ["không", "phải"],
+  ["không", "hề"],
+  ["không"],
+  ["đang", "chờ"],
+  ["chờ"],
+  ["not"],
+  ["unverified"],
+]
+
+const IMPERSONATION_NEGATION_UNACCENTED: readonly (readonly string[])[] = [
+  ["chua", "he"],
+  ["chua"],
+  ["khong", "phai"],
+  ["khong", "he"],
+  ["khong"],
+  ["dang", "cho"],
+  ["not"],
+  ["unverified"],
+]
+
+function hasImpersonationNegationBefore(tokens: AlignedTokens, matchIdx: number): boolean {
+  const windowStart = Math.max(0, matchIdx - 3)
+  if (tokens.hasDiacritics) {
+    // Strictly diacritic-aware: "cho" (for) and "chữa" (treat) NEVER match "chờ" (pending) or "chưa" (not yet).
+    for (let pos = windowStart; pos < matchIdx; pos += 1) {
+      if (IMPERSONATION_NEGATION_ACCENTED.some((neg) => matchesPhraseAt(tokens.unicodeTokens, pos, neg))) {
+        return true
+      }
+    }
+    return false
+  }
+  // Unaccented fallback: omit bare "cho" (too ambiguous with "for") and ignore "chua benh".
+  for (let pos = windowStart; pos < matchIdx; pos += 1) {
+    if (matchesPhraseAt(tokens.asciiTokens, pos, ["chua", "benh"])) continue
+    if (IMPERSONATION_NEGATION_UNACCENTED.some((neg) => matchesPhraseAt(tokens.asciiTokens, pos, neg))) {
       return true
     }
-    pos = normalizedSpaces.indexOf(phrase, pos + phrase.length)
   }
   return false
 }
@@ -977,14 +1126,30 @@ function evaluateGiveImpersonation(input: ConsistencyEvaluationInput): { signal:
     return { signal: null, delta: 0 }
   }
 
-  const combinedAscii = normalizeAsciiLower(
-    [input.campaignTitle, input.campaignSummary, input.campaignStory, input.organizerName].filter(Boolean).join("\n"),
-    MAX_TEXT_CHARS
-  )
-  if (!combinedAscii) return { signal: null, delta: 0 }
+  const rawCombined = [input.campaignTitle, input.campaignSummary, input.campaignStory, input.organizerName]
+    .filter(Boolean)
+    .join("\n")
+    .slice(0, MAX_TEXT_CHARS)
+  if (!rawCombined.trim()) return { signal: null, delta: 0 }
 
-  const normalizedSpaces = combinedAscii.replace(/[ \t]+/g, " ")
-  const matched = GIVE_IMPERSONATION_PHRASES.some((phrase) => hasUnnegatedPhraseOccurrence(normalizedSpaces, phrase))
+  let matched = false
+  // Split on sentence/clause punctuation while preserving dots inside "give.vn"
+  const clauses = rawCombined.replace(/give\.vn/gi, "give vn").split(/[.,;!?\n]+/)
+  for (const clause of clauses) {
+    const tokens = tokenizeAligned(clause, 1_000)
+    if (tokens.asciiTokens.length === 0) continue
+    for (let i = 0; i < tokens.asciiTokens.length; i += 1) {
+      for (const phrase of GIVE_IMPERSONATION_TOKEN_PHRASES) {
+        if (matchesPhraseAt(tokens.asciiTokens, i, phrase) && !hasImpersonationNegationBefore(tokens, i)) {
+          matched = true
+          break
+        }
+      }
+      if (matched) break
+    }
+    if (matched) break
+  }
+
   if (!matched) {
     return { signal: null, delta: 0 }
   }
@@ -1100,8 +1265,7 @@ const TOTAL_COMPLETENESS_FACTS = 6
 
 function computeCompleteness(
   input: ConsistencyEvaluationInput,
-  rawCombinedText: string,
-  textAscii: string
+  rawCombinedText: string
 ): ConsistencyCompletenessSummary {
   let score = 0
   let providedCount = 0
@@ -1171,9 +1335,9 @@ function computeCompleteness(
 
   // Fact 6 (15 pts full / 7 pts partial): Transparency plan (beneficiary, timeline, statement, milestones)
   let transparencyCueCount = 0
-  if (hasBeneficiaryInfo(input, textAscii)) transparencyCueCount += 1
-  if (hasTimelineInfo(input, textAscii)) transparencyCueCount += 1
-  if (hasStatementPlanInfo(input, textAscii)) transparencyCueCount += 1
+  if (hasBeneficiaryInfo(input, rawCombinedText)) transparencyCueCount += 1
+  if (hasTimelineInfo(input, rawCombinedText)) transparencyCueCount += 1
+  if (hasStatementPlanInfo(input, rawCombinedText)) transparencyCueCount += 1
   if ((input.milestones?.length ?? 0) > 0) transparencyCueCount += 1
 
   if (transparencyCueCount >= 2) {
@@ -1226,7 +1390,7 @@ export function evaluateConsistencySignals(input: ConsistencyEvaluationInput): C
     rawScoreDelta += orgCheck.delta
   }
 
-  const highGoalCheck = evaluateHighGoalTransparency(input, textAscii)
+  const highGoalCheck = evaluateHighGoalTransparency(input, rawCombinedText)
   if (highGoalCheck.signal) {
     consistencySignals.push(highGoalCheck.signal)
     rawScoreDelta += highGoalCheck.delta
@@ -1244,7 +1408,7 @@ export function evaluateConsistencySignals(input: ConsistencyEvaluationInput): C
     rawScoreDelta += urgencyComboCheck.delta
   }
 
-  const completeness = computeCompleteness(input, rawCombinedText, textAscii)
+  const completeness = computeCompleteness(input, rawCombinedText)
   const scoreDelta = Math.max(0, Math.min(MAX_CONSISTENCY_SCORE_DELTA, rawScoreDelta))
 
   return {

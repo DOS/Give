@@ -44,6 +44,8 @@ export interface LinkInspectionSnapshot {
   pageTitle?: string
   extractedPhoneCount?: number
   extractedBankAccountCount?: number
+  /** Optional explicit server flag when DOSafe checked this exact normalized URL cleanly. */
+  dosafeVerifiedExact?: boolean
 }
 
 export interface CompletenessSnapshot {
@@ -148,23 +150,41 @@ const ITEM_RISK_BADGE_LABELS_VI: Readonly<Record<RiskLevel, string>> = {
   critical: "Cảnh báo nghiêm trọng",
 }
 
-const ORG_DISPLAY_ASCII_PHRASES: readonly string[] = [
-  "cong ty",
-  "to chuc",
-  "benh vien",
-  "uy ban",
-  "mat tran",
-  "doanh nghiep",
-  "hop tac xa",
-  "hoi chu thap do",
-  "hoi bao tro",
-  "hoi tu thien",
-  "hoi thien nguyen",
-  "truong tieu hoc",
-  "truong dai hoc",
-  "truong mam non",
-  "truong thcs",
-  "truong thpt",
+const ORG_DISPLAY_ACCENTED_PHRASES: readonly (readonly string[])[] = [
+  ["công", "ty"],
+  ["tổ", "chức"],
+  ["bệnh", "viện"],
+  ["ủy", "ban"],
+  ["mặt", "trận"],
+  ["doanh", "nghiệp"],
+  ["hợp", "tác", "xã"],
+  ["hội", "chữ", "thập", "đỏ"],
+  ["hội", "bảo", "trợ"],
+  ["hội", "từ", "thiện"],
+  ["hội", "thiện", "nguyện"],
+  ["trường", "tiểu", "học"],
+  ["trường", "đại", "học"],
+  ["trường", "mầm", "non"],
+  ["trường", "thcs"],
+  ["trường", "thpt"],
+]
+
+const ORG_DISPLAY_UNACCENTED_PHRASES: readonly (readonly string[])[] = [
+  ["cong", "ty"],
+  ["benh", "vien"],
+  ["uy", "ban"],
+  ["mat", "tran"],
+  ["doanh", "nghiep"],
+  ["hop", "tac", "xa"],
+  ["hoi", "chu", "thap", "do"],
+  ["hoi", "bao", "tro"],
+  ["hoi", "tu", "thien"],
+  ["hoi", "thien", "nguyen"],
+  ["truong", "tieu", "hoc"],
+  ["truong", "dai", "hoc"],
+  ["truong", "mam", "non"],
+  ["truong", "thcs"],
+  ["truong", "thpt"],
 ]
 
 const ORG_DISPLAY_ASCII_TOKENS = new Set([
@@ -219,20 +239,52 @@ function normalizeDedupKey(text: string): string {
     .trim()
 }
 
+function hasTokenSubphrase(tokens: readonly string[], phrase: readonly string[]): boolean {
+  if (tokens.length < phrase.length) return false
+  for (let i = 0; i <= tokens.length - phrase.length; i += 1) {
+    let ok = true
+    for (let j = 0; j < phrase.length; j += 1) {
+      if (tokens[i + j] !== phrase[j]) {
+        ok = false
+        break
+      }
+    }
+    if (ok) return true
+  }
+  return false
+}
+
 function isInstitutionalDisplayName(raw: string): boolean {
-  const unicodeTokens = raw
+  const rawTokens = raw
     .normalize("NFC")
     .toLocaleLowerCase("vi")
+    .replace(/uỷ/g, "ủy")
     .match(/[\p{L}\p{N}]+/gu)
-  if (!unicodeTokens || unicodeTokens.length === 0) return false
-  if (unicodeTokens.includes("quỹ")) return true
+  if (!rawTokens || rawTokens.length === 0) return false
+  if (rawTokens.includes("quỹ")) return true
 
-  const ascii = normalizeDedupKey(raw)
-  if (!ascii) return false
-  const asciiTokens = ascii.split(" ")
-  if (asciiTokens.some((token) => ORG_DISPLAY_ASCII_TOKENS.has(token))) return true
-  const padded = ` ${ascii} `
-  if (ORG_DISPLAY_ASCII_PHRASES.some((phrase) => padded.includes(` ${phrase} `))) return true
+  const asciiTokens = rawTokens.map((t) =>
+    t
+      .replace(/[đĐ]/g, "d")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+  )
+  const hasDiacritics = rawTokens.some((tok, idx) => tok !== asciiTokens[idx])
+
+  if (asciiTokens.some((token, idx) => rawTokens[idx] === token && ORG_DISPLAY_ASCII_TOKENS.has(token))) {
+    return true
+  }
+
+  if (hasDiacritics) {
+    if (ORG_DISPLAY_ACCENTED_PHRASES.some((phrase) => hasTokenSubphrase(rawTokens, phrase))) return true
+    if (rawTokens.length >= 3 && rawTokens[0] === "trung" && rawTokens[1] === "tâm") return true
+    return false
+  }
+
+  if (ORG_DISPLAY_UNACCENTED_PHRASES.some((phrase) => hasTokenSubphrase(asciiTokens, phrase))) return true
+  // Guard unaccented "to chuc" to >= 4 tokens leading (blocks personal name "To Chuc Linh")
+  if (asciiTokens.length >= 4 && asciiTokens[0] === "to" && asciiTokens[1] === "chuc") return true
   if (asciiTokens.length >= 3 && asciiTokens[0] === "trung" && asciiTokens[1] === "tam") return true
   return false
 }
@@ -312,25 +364,34 @@ function buildPersonalNameRegex(trimmedMultiWordName: string): RegExp {
 function buildSensitivePersonalNameMasks(
   report: BreakdownReportInput,
   context?: DonorRiskBreakdownContext,
-  isVerifiedOrg = false
+  isVerifiedOnGive = false
 ): SensitiveNameMaskPair[] {
-  const candidates: Array<string | null | undefined> = [context?.organizerName, context?.accountName]
+  const verifiedOrganizerNorm =
+    isVerifiedOnGive && context?.organizerName?.trim() ? context.organizerName.trim().toLocaleLowerCase("vi") : null
+
+  const entries: Array<{ value: string | null | undefined; isVerifiedOrganizerSlot: boolean }> = [
+    { value: context?.organizerName, isVerifiedOrganizerSlot: isVerifiedOnGive },
+    { value: context?.accountName, isVerifiedOrganizerSlot: false },
+  ]
   for (const verdict of report.dosafe.verdicts) {
     if (verdict.entityType.trim().toLowerCase() === "organization") {
-      candidates.push(verdict.entityIdMasked)
+      entries.push({ value: verdict.entityIdMasked, isVerifiedOrganizerSlot: false })
     }
   }
 
   const pairs: SensitiveNameMaskPair[] = []
   const seen = new Set<string>()
 
-  for (const rawCandidate of candidates) {
-    const trimmed = rawCandidate?.trim()
+  for (const entry of entries) {
+    const trimmed = entry.value?.trim()
     if (!trimmed) continue
     // Skip single-token names so common Vietnamese words like "Minh" never corrupt "xác minh" / "minh bạch".
     if (trimmed.split(/\s+/).filter(Boolean).length < 2) continue
-    if (isVerifiedOrg || isInstitutionalDisplayName(trimmed)) continue
     const key = trimmed.toLocaleLowerCase("vi")
+    // Only exempt institutional display names or the verified organizer's own name —
+    // never leave a third-party personal `accountName` or verdict name unmasked.
+    if (isInstitutionalDisplayName(trimmed)) continue
+    if (entry.isVerifiedOrganizerSlot || (verifiedOrganizerNorm !== null && key === verifiedOrganizerNorm)) continue
     if (seen.has(key)) continue
     seen.add(key)
     const masked = maskOrganizerNameForDisplay(trimmed, false)
@@ -502,17 +563,29 @@ function verdictMatchesInspectedLink(
     .replace(/^www\./, "")
   if (!targetHost) return false
 
+  // Never trust a truncated masked path (`…` / `...`) for positive URL identity equality.
+  if (verdict.entityIdMasked.includes("…") || verdict.entityIdMasked.includes("...")) {
+    return false
+  }
+
   const parsedVerdict = parseNormalizedHostAndPath(verdict.entityIdMasked)
   if (!parsedVerdict || parsedVerdict.host !== targetHost) return false
 
-  if (entityType === "domain") {
-    // Domain-level verdicts only clear dedicated domains, never shared multi-tenant hosts like sites.google.com.
-    return !isSharedMultiTenantHost(targetHost)
+  // Shared multi-tenant hosts (e.g. youtube.com/watch?v=..., facebook.com/permalink.php?...,
+  // sites.google.com/...) cannot be safely matched from query-stripped masked URLs;
+  // require an explicit server-verified `linkInspection.dosafeVerifiedExact` flag instead.
+  if (isSharedMultiTenantHost(targetHost)) {
+    return false
   }
 
-  // URL-level verdicts MUST match the inspected URL's host AND normalized path (preventing a clean
-  // story URL on the same host such as sites.google.com/view/other from clearing sites.google.com/view/scam).
+  if (entityType === "domain") {
+    return true
+  }
+
   if (!linkInspection?.urlMasked?.trim()) return false
+  if (linkInspection.urlMasked.includes("…") || linkInspection.urlMasked.includes("...")) {
+    return false
+  }
   const parsedInspected = parseNormalizedHostAndPath(linkInspection.urlMasked)
   if (!parsedInspected || parsedInspected.host !== targetHost) return false
   return parsedVerdict.path === parsedInspected.path
@@ -972,7 +1045,8 @@ function buildLinkItemRow(
       (linkInspection?.platform === "give" || isGiveHost(linkInspection?.finalDomain || linkInspection?.domain))
     const hasCleanDosafeUrlVerdict =
       report.dosafe.status === "ok" &&
-      urlVerdicts.some((v) => !v.flagged && v.riskScore < 40 && verdictMatchesInspectedLink(v, linkInspection))
+      (Boolean(linkInspection?.dosafeVerifiedExact) ||
+        urlVerdicts.some((v) => !v.flagged && v.riskScore < 40 && verdictMatchesInspectedLink(v, linkInspection)))
     const isReadableHttps =
       Boolean(linkInspection?.isHttps) &&
       (linkInspection?.fetchStatus === "fetched" || linkInspection?.fetchStatus === "oembed")
