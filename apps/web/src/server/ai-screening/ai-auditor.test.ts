@@ -839,6 +839,7 @@ describe("ai-auditor", () => {
         "năm 2025, 2026; lớp 6, 7, 8, 9, 10, 11, 12; Năm học 2025 - 2026, 500 em.",
         "Giai đoạn 2025 - 2026 - 50.000.000 đ.",
         "Kế hoạch năm 2026\n- 1000 phần quà cho học sinh.",
+        "Năm 2025. 2026 là năm học mới.",
       ]
 
       for (const safe of preservedCases) {
@@ -963,6 +964,23 @@ describe("ai-auditor", () => {
           input: "Tài khoản ACB chi nhánh HCM: 123456 và STK chi nhánh HN: 1234567",
           expectedSubstring: "****4567",
           forbiddenSubstrings: ["123456", "1234567"],
+        },
+        // Markdown bold/italic wrappers, Unicode narrow/figure spaces, space+newline splits, and spaced-dot deferred phones
+        {
+          input: "STK: **19034567890123** và *0903814275 - 0912345678* và STK *1234567* và STK: **123456**",
+          expectedSubstring: "****0123",
+          forbiddenSubstrings: ["19034567890123", "0903814275", "0912345678", "1234567", "123456"],
+        },
+        {
+          input:
+            "0903\u202f814\u202f275; STK 1903\u202f4567\u202f8901; CCCD: 079\u202f123\u202f456\u202f789; 0903\u2007814\u2009275",
+          expectedSubstring: "[id-redacted]",
+          forbiddenSubstrings: ["0903", "814", "1903", "4567", "079", "456"],
+        },
+        {
+          input: "0903 814 \n275 và 0903 . 814 . 275 - 0912 . 345 . 678 và 0903. 814. 275 - 0912. 345. 678",
+          expectedSubstring: "****5678",
+          forbiddenSubstrings: ["0903", "814", "0912", "345"],
         },
         // Labeled or digit-chained year-range lookalikes must STILL be masked
         {

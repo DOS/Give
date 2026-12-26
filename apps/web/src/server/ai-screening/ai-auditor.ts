@@ -150,9 +150,11 @@ const SAFE_VND_AMOUNT_SPAN_RE = new RegExp(
   "giu"
 )
 const CATCHALL_NUMERIC_RUN_RE =
-  /(?<![0-9*])\d(?:(?:[ \t\u00a0]+(?:[–—-]+[ \t\u00a0]*)?|[–—-]+[ \t\u00a0]*|[.,]|\r?\n)?\d){7,}(?!\d)/gu
+  /(?<!\d)(?!(?<=\*{4})\d{4}(?!\d))\d(?:(?:[ \t]+(?:[–—.-]+[ \t]*|\r?\n[ \t]*)?|[–—-]+[ \t]*|[.,]|\r?\n[ \t]*)?\d){7,}(?!\d)/gu
+const CATCHALL_COMPATIBLE_RUN_RE =
+  /^\+?\d(?:(?:[ \t]+(?:[–—.-]+[ \t]*|\r?\n[ \t]*)?|[–—-]+[ \t]*|[.,]|\r?\n[ \t]*)?\d)+$/u
 const LABELED_SHORT_ACCOUNT_RE =
-  /(?<![0-9*])\d(?:(?:[ \t\u00a0]+(?:[–—-]+[ \t\u00a0]*)?|[–—-]+[ \t\u00a0]*|\.)?\d){5,6}(?!\d)/gu
+  /(?<!\d)(?!(?<=\*{4})\d{4}(?!\d))\d(?:(?:[ \t]+(?:[–—-]+[ \t]*)?|[–—-]+[ \t]*|\.)?\d){5,6}(?!\d)/gu
 const CONTIGUOUS_MOBILE_PLUS_2_DIGITS_RE = /^0[35789]\d{8}[ \t\u00a0]+\d{2}$/
 const TRAILING_DASH_OR_DOT_DIGITS_RE = /^([ \t\u00a0]*[.–—-]+[ \t\u00a0]*)\d/
 const TRAILING_SPACE_DIGITS_RE = /^([ \t\u00a0]+)(\d+)/
@@ -195,11 +197,11 @@ const BANK_QUALIFIED_ACCOUNT_PREFIX_RE = new RegExp(
 const SHORT_ACCOUNT_BRANCH_QUALIFIER_SRC =
   "(?:\\s{1,4}(?:chi\\s{1,4}nhánh|cn)[^\\d.,;\\n]{0,28}|\\s{0,2}\\([^)\\n]{1,32}\\))?"
 const EXPLICIT_SHORT_ACCOUNT_LABEL_BEFORE_RE = new RegExp(
-  `(?<![\\p{L}0-9])(?:số\\s{1,4}tài\\s{1,4}khoản|so\\s{1,4}tai\\s{1,4}khoan|tài\\s{1,4}khoản(?:\\s{1,4}(?:cá\\s{1,4}nhân|chuyên\\s{1,4}biệt|ngân\\s{1,4}hàng|nhận\\s{1,4}tiền|từ\\s{1,4}thiện|chiến\\s{1,4}dịch))?|tai\\s{1,4}khoan|số\\s{0,4}TK|so\\s{0,4}TK|SOTK|STK|TK|bank\\s{1,4}account|account(?:\\s{1,4}(?:number|no\\.?))?|acct|ACC)(?:(?:\\s{0,4}[:#.=–—-]\\s{0,4}|\\s{1,4})(?:(?:ngân\\s{1,4}hàng|ngan\\s{1,4}hang)\\s{1,4})?(?:${VN_BANK_AND_WALLET_NAMES}|MB))?(?:\\s{1,4}(?:số|so))?${SHORT_ACCOUNT_BRANCH_QUALIFIER_SRC}[\\s,:#.=–—-]{0,4}$`,
+  `(?<![\\p{L}0-9])(?:số\\s{1,4}tài\\s{1,4}khoản|so\\s{1,4}tai\\s{1,4}khoan|tài\\s{1,4}khoản(?:\\s{1,4}(?:cá\\s{1,4}nhân|chuyên\\s{1,4}biệt|ngân\\s{1,4}hàng|nhận\\s{1,4}tiền|từ\\s{1,4}thiện|chiến\\s{1,4}dịch))?|tai\\s{1,4}khoan|số\\s{0,4}TK|so\\s{0,4}TK|SOTK|STK|TK|bank\\s{1,4}account|account(?:\\s{1,4}(?:number|no\\.?))?|acct|ACC)(?:(?:\\s{0,4}[:#.=–—-]\\s{0,4}|\\s{1,4})(?:(?:ngân\\s{1,4}hàng|ngan\\s{1,4}hang)\\s{1,4})?(?:${VN_BANK_AND_WALLET_NAMES}|MB))?(?:\\s{1,4}(?:số|so))?${SHORT_ACCOUNT_BRANCH_QUALIFIER_SRC}[\\s,:#.=–—*_-]{0,6}$`,
   "iu"
 )
 const BANK_ONLY_SHORT_ACCOUNT_LABEL_BEFORE_RE = new RegExp(
-  `(?<![\\p{L}0-9])(?:(?:(?:ngân\\s{1,4}hàng|ngan\\s{1,4}hang)\\s{1,4})?(?:${VN_BANK_AND_WALLET_NAMES})|(?:ngân\\s{1,4}hàng|ngan\\s{1,4}hang)\\s{1,4}MB)(?:\\s{1,4}(?:số|so))?${SHORT_ACCOUNT_BRANCH_QUALIFIER_SRC}[\\s,:#.=–—-]{0,4}$`,
+  `(?<![\\p{L}0-9])(?:(?:(?:ngân\\s{1,4}hàng|ngan\\s{1,4}hang)\\s{1,4})?(?:${VN_BANK_AND_WALLET_NAMES})|(?:ngân\\s{1,4}hàng|ngan\\s{1,4}hang)\\s{1,4}MB)(?:\\s{1,4}(?:số|so))?${SHORT_ACCOUNT_BRANCH_QUALIFIER_SRC}[\\s,:#.=–—*_-]{0,6}$`,
   "iu"
 )
 const UNGROUPED_CLAUSE_ACCOUNT_OR_BANK_RE = new RegExp(
@@ -547,7 +549,9 @@ function maskLongNumericRunsPreservingSafeSpans(text: string): string {
 function scrubDecree13PiiText(rawText: string): string {
   if (!rawText) return ""
 
-  let text = rawText.replace(UNTRUSTED_CONTENT_TAG_RE, "[redacted-tag]")
+  // Normalize non-ASCII horizontal spaces (NBSP U+00A0, NNBSP U+202F, figure space U+2007,
+  // thin space U+2009, etc.) to ASCII space while preserving line breaks and tabs.
+  let text = rawText.replace(/[^\S\r\n\t]/gu, " ").replace(UNTRUSTED_CONTENT_TAG_RE, "[redacted-tag]")
 
   // 1. Emails (zero currency exemption)
   text = text.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email-redacted]")
@@ -558,54 +562,63 @@ function scrubDecree13PiiText(rawText: string): string {
   // 3. Standalone 12-digit ID numbers (CCCD format starting with 0; runs BEFORE phones so
   //    spaced/hyphenated 079/024 CCCDs are never half-masked as 10-digit phones, while
   //    skipping bank-labeled runs, preceding digit chains, and longer >12-digit account
-  //    continuations so Phase 5 masks the full bank account cleanly).
+  //    continuations ONLY when Phase 5's catch-all can mask the full run cleanly).
   text = replaceOutsideDateSpans(text, STANDALONE_CCCD_12_RE, (match, offset, full, dateSpans) => {
     if (isProtectedVndPhoneFalsePositive(match, offset, full)) return match
     if (CONTIGUOUS_MOBILE_PLUS_2_DIGITS_RE.test(match)) return match
-    const prefix = full.slice(Math.max(0, offset - 64), offset)
-    const hasAccountLabel = hasAccountOrBankLabelPrefix(prefix, false)
-    if (hasAccountLabel || isPrecededByNonOrdinalAccountDigits(prefix, offset, dateSpans)) return match
-    if (hasTrailingNumericRunContinuation(full, offset + match.length, dateSpans, true, hasAccountLabel)) return match
+    if (CATCHALL_COMPATIBLE_RUN_RE.test(match)) {
+      const prefix = full.slice(Math.max(0, offset - 64), offset)
+      const hasAccountLabel = hasAccountOrBankLabelPrefix(prefix, false)
+      if (hasAccountLabel || isPrecededByNonOrdinalAccountDigits(prefix, offset, dateSpans)) return match
+      if (hasTrailingNumericRunContinuation(full, offset + match.length, dateSpans, true, hasAccountLabel)) {
+        return match
+      }
+    }
     return "[id-redacted]"
   })
 
   // 4. Vietnamese mobile & landline phone numbers (+84 / (+84) / 84 / 0 / (090) / (0903) / (+84 090) / (02x);
   //    zero currency exemption, skipping matches that overlap atomic valid calendar dates/ranges,
-  //    ordinal-prefixed VND amounts (`Đợt 02 - 100.000.000 đ`), or longer >10-digit bank account runs.
+  //    ordinal-prefixed VND amounts (`Đợt 02 - 100.000.000 đ`), or longer >10-digit bank account runs
+  //    ONLY when Phase 5's catch-all is guaranteed to mask the span.
   text = replaceOutsideDateSpans(text, VN_MOBILE_PHONE_RE, (match, offset, full, dateSpans) => {
     if (isProtectedVndPhoneFalsePositive(match, offset, full)) return match
-    const prefix = full.slice(Math.max(0, offset - 64), offset)
-    const hasAccountLabel = hasAccountOrBankLabelPrefix(prefix, false)
-    if (isPrecededByNonOrdinalAccountDigits(prefix, offset, dateSpans)) return match
-    if (
-      hasTrailingNumericRunContinuation(
-        full,
-        offset + match.length,
-        dateSpans,
-        hasAccountLabel || /[ \t\u00a0]/.test(match),
-        hasAccountLabel
-      )
-    ) {
-      return match
+    if (CATCHALL_COMPATIBLE_RUN_RE.test(match)) {
+      const prefix = full.slice(Math.max(0, offset - 64), offset)
+      const hasAccountLabel = hasAccountOrBankLabelPrefix(prefix, false)
+      if (isPrecededByNonOrdinalAccountDigits(prefix, offset, dateSpans)) return match
+      if (
+        hasTrailingNumericRunContinuation(
+          full,
+          offset + match.length,
+          dateSpans,
+          hasAccountLabel || /[ \t\u00a0]/.test(match),
+          hasAccountLabel
+        )
+      ) {
+        return match
+      }
     }
     return maskPhoneForDisplay(match)
   })
   text = replaceOutsideDateSpans(text, BRACKETED_VN_MOBILE_RE, (match) => maskPhoneForDisplay(match))
   text = replaceOutsideDateSpans(text, VN_LANDLINE_PHONE_RE, (match, offset, full, dateSpans) => {
     if (isProtectedVndPhoneFalsePositive(match, offset, full)) return match
-    const prefix = full.slice(Math.max(0, offset - 64), offset)
-    const hasAccountLabel = hasAccountOrBankLabelPrefix(prefix, false)
-    if (isPrecededByNonOrdinalAccountDigits(prefix, offset, dateSpans)) return match
-    if (
-      hasTrailingNumericRunContinuation(
-        full,
-        offset + match.length,
-        dateSpans,
-        hasAccountLabel || /[ \t\u00a0]/.test(match),
-        hasAccountLabel
-      )
-    ) {
-      return match
+    if (CATCHALL_COMPATIBLE_RUN_RE.test(match)) {
+      const prefix = full.slice(Math.max(0, offset - 64), offset)
+      const hasAccountLabel = hasAccountOrBankLabelPrefix(prefix, false)
+      if (isPrecededByNonOrdinalAccountDigits(prefix, offset, dateSpans)) return match
+      if (
+        hasTrailingNumericRunContinuation(
+          full,
+          offset + match.length,
+          dateSpans,
+          hasAccountLabel || /[ \t\u00a0]/.test(match),
+          hasAccountLabel
+        )
+      ) {
+        return match
+      }
     }
     return maskPhoneForDisplay(match)
   })
