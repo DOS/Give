@@ -267,12 +267,13 @@ const BRAND_LOOKALIKE_RULES: readonly BrandLookalikeRule[] = [
     brand: "NAPAS",
     officialRoots: ["napas.com.vn"],
     hostPattern:
-      /(?:^|[.-])napas-?(?:vn|bank|qr|pay|vietqr|verify)|(?:^|\.)napas\.(?:xyz|top|click|tk|ml|cf|gq|com|net)$/,
+      /(?:^|[.-])napas-?(?:vn|bank|qr|pay|vietqr|verify)|(?:^|\.)napas\.com\.vn\.|(?:^|\.)napas\.(?:xyz|top|click|tk|ml|cf|gq|com|net)$/,
   },
   {
     brand: "MoMo",
     officialRoots: ["momo.vn"],
-    hostPattern: /(?:^|[.-])(?:momo-?vn|momovn|vi-?momo|momo-?(?:charity|donate|tuthien|verify|support))(?:[.-]|$)/,
+    hostPattern:
+      /(?:^|[.-])(?:momo-?vn|momovn|vi-?momo|momo-?(?:charity|donate|tuthien|verify|support))(?:[.-]|$)|(?:^|\.)momo\.vn\./,
   },
   {
     brand: "ZaloPay",

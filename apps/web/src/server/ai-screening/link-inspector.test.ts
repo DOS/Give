@@ -702,6 +702,9 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       "STK Vietcombank 0123456789, hỗ trợ 24/7 0912345678",
       "STK Vietcombank 0123456789 VND",
       "STK Vietcombank 0123 456 789 50.000đ",
+      "STK Vietcombank 0123 456 789 100k",
+      "STK Vietcombank 0123 456 789 50 triệu",
+      "STK Vietcombank 0123 456 789 24/7",
       "Hotline 0912 345 678 0123456789 Vietcombank",
       "0912.345.678 0123456789 Vietcombank",
       "VCB0123456789",
@@ -730,11 +733,20 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
     expect(extractEntitiesFromInspectedText("STK0123456789").bankAccounts).toEqual([
       expect.objectContaining({ accountNumber: "0123456789" }),
     ])
-    for (const mbCase of ["Ngân hàng: MB\nSTK: 9876543210", "MB: 9876543210", "MB 9876543210 Nguyen Van A"]) {
+    for (const mbCase of [
+      "Ngân hàng: MB\nSTK: 9876543210",
+      "MB: 9876543210",
+      "MB 9876543210 Nguyen Van A",
+      "MB 9876 543 210",
+      "MB9876543210",
+      "9876543210MB",
+    ]) {
       expect(extractEntitiesFromInspectedText(mbCase).bankAccounts, mbCase).toEqual([
         expect.objectContaining({ accountNumber: "9876543210", bankBin: "970422", bankCode: "MB" }),
       ])
     }
+    expect(extractEntitiesFromInspectedText("Dung lượng tệp 50MB và 123456MB").bankAccounts).toEqual([])
+    expect(extractEntitiesFromInspectedText("Dung lượng tệp 50MB và 123456MB").bankHints).toEqual([])
 
     // Grouped 9+ digit account followed by bare "MB" must not be dropped as megabytes.
     expect(extractEntitiesFromInspectedText("STK 0123 456 789 MB").bankAccounts).toEqual([
@@ -1172,6 +1184,7 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       `<p>${"123456\n".repeat(35_000)}</p>`,
       `<p>${"1.".repeat(120_000)}1ab</p>`,
       "<svg>".repeat(50_000),
+      `<p>${"a".repeat(230_000)} ${"123456 ".repeat(2000)}</p>`,
     ]
 
     for (const payload of payloads) {

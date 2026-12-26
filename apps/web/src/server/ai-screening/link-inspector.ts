@@ -1761,10 +1761,11 @@ const COMPILED_BANK_MATCHERS: readonly CompiledBankMatcher[] = BANKS.map((bank) 
     const escaped = escapeRegexLiteral(alias)
     return alias.endsWith(" mb") ? escaped.replace(/\s+/g, "[\\s:.\\-–—]+") : escaped.replace(/\s+/g, "\\s+")
   })
-  // Allow standalone `MB` (e.g. `MB: 9876543210` or `MB 9876543210`) ONLY when
-  // directly followed by a 9+ digit account run so `50 MB` stays excluded.
+  // Allow standalone `MB` (e.g. `MB: 9876543210`, `MB 9876 543 210`, `MB9876543210`,
+  // or `9876543210MB`) ONLY when adjacent to a 9+ digit account run so `50 MB` / `50MB` stay excluded.
   if (bank.bin === "970422") {
-    aliasPatterns.push("mb(?=[\\s:.\\-–—/]*\\d{9,})")
+    aliasPatterns.push("mb(?=[\\s:.\\-–—/]*\\d(?:[ .-]?\\d){8,})")
+    aliasPatterns.push("(?<=\\d{9})mb(?![a-z0-9])")
   }
   const pattern = aliasPatterns.join("|")
   return {
@@ -1820,7 +1821,9 @@ function scanDigitRunsLinear(foldedText: string): CandidateSpan[] {
     }
 
     // Must not start inside an arbitrary alphanumeric identifier (e.g. `abc123456`),
-    // EXCEPT when preceded directly by a known STK cue or bank code (`STK0123456789`, `VCB0123456789`).
+    // EXCEPT when preceded directly by a known STK cue or bank code (`STK0123456789`, `VCB0123456789`),
+    // or `mb` when attached directly to a 9+ digit account (`MB9876543210`).
+    let hasAttachedMbPrefix = false
     if (i > 0) {
       const prev = foldedText.charCodeAt(i - 1)
       if (isAsciiDigit(prev)) {
@@ -1833,7 +1836,9 @@ function scanDigitRunsLinear(foldedText: string): CandidateSpan[] {
           wordStart -= 1
         }
         const attachedPrefix = foldedText.slice(wordStart, i)
-        if (!ATTACHED_CUE_OR_BANK_TOKEN_RE.test(attachedPrefix)) {
+        if (attachedPrefix === "mb") {
+          hasAttachedMbPrefix = true
+        } else if (!ATTACHED_CUE_OR_BANK_TOKEN_RE.test(attachedPrefix)) {
           while (i < len && (isAsciiDigit(foldedText.charCodeAt(i)) || isAsciiLowerLetter(foldedText.charCodeAt(i)))) {
             i += 1
           }
@@ -1844,9 +1849,13 @@ function scanDigitRunsLinear(foldedText: string): CandidateSpan[] {
 
     const start = i
     let end = i
+    let digitCount = 0
+    let trailingGroupDigits = 0
     while (end < len) {
       if (isAsciiDigit(foldedText.charCodeAt(end))) {
         end += 1
+        digitCount += 1
+        trailingGroupDigits += 1
         continue
       }
       if (
@@ -1855,6 +1864,8 @@ function scanDigitRunsLinear(foldedText: string): CandidateSpan[] {
         isAsciiDigit(foldedText.charCodeAt(end + 1))
       ) {
         end += 2
+        digitCount += 1
+        trailingGroupDigits = 1
         continue
       }
       break
@@ -1863,9 +1874,14 @@ function scanDigitRunsLinear(foldedText: string): CandidateSpan[] {
     // Advance cursor past the entire scanned run unconditionally (strictly O(n)).
     i = end
 
+    // Attached `mb` prefix (e.g. `MB9876543210`) is only valid for 9+ digit runs.
+    if (hasAttachedMbPrefix && digitCount < 9) {
+      continue
+    }
+
     // Reject runs attached directly to trailing letters (e.g. `123456abc`),
     // while allowing standalone Vietnamese currency suffix `d` (`đ`), `k`, or
-    // directly attached bank codes (`0123456789VCB`).
+    // directly attached bank codes (`0123456789VCB`, `9876543210MB` for 9+ trailing digits).
     if (end < len && isAsciiLowerLetter(foldedText.charCodeAt(end))) {
       const nextChar = foldedText.charCodeAt(end)
       const isCurrencySingleChar =
@@ -1877,7 +1893,8 @@ function scanDigitRunsLinear(foldedText: string): CandidateSpan[] {
           wordEnd += 1
         }
         const attachedSuffix = foldedText.slice(end, wordEnd)
-        if (!ATTACHED_CUE_OR_BANK_TOKEN_RE.test(attachedSuffix)) {
+        const isAllowedAttachedMb = attachedSuffix === "mb" && trailingGroupDigits >= 9
+        if (!isAllowedAttachedMb && !ATTACHED_CUE_OR_BANK_TOKEN_RE.test(attachedSuffix)) {
           continue
         }
       }
@@ -1917,7 +1934,7 @@ function matchPhoneGroupSequence(parts: readonly string[], startIdx: number): nu
  * while keeping grouped bank accounts (`0071.00.1234567`, `0011 0012 3456 7`,
  * `1903-1234-5678-90`) intact as a single candidate span.
  */
-function splitDigitRunIntoCandidateSpans(rawRun: string, baseIndex: number): CandidateSpan[] {
+function splitDigitRunIntoCandidateSpans(rawRun: string, baseIndex: number, afterFullRun = ""): CandidateSpan[] {
   const parts = rawRun.split(/([ .-])/)
   if (parts.length === 1) {
     return [{ raw: rawRun, start: baseIndex, end: baseIndex + rawRun.length }]
@@ -2021,11 +2038,19 @@ function splitDigitRunIntoCandidateSpans(rawRun: string, baseIndex: number): Can
       }
 
       // Case 2b: a grouped account (>= 9 cumulative digits, e.g. `0123 456 789`)
-      // followed by a space and a tail that is a thousand-grouped amount or date
-      // (`50.000`, `10.12.2026`) ends its span right here.
+      // followed by a space and either:
+      // - a tail that is a thousand-grouped amount or date (`50.000`, `10.12.2026`), OR
+      // - a final 1-3 digit group immediately followed by a currency/quantity/ratio
+      //   suffix (`100k`, `50 trieu`, `24/7`, `10/12/2026`) while keeping `0011 0012 3456 7` intact.
       if (segDigits >= 9 && sep === " ") {
         const tail = rawRun.slice(groupOffsets[i + 2].start)
-        if (THOUSAND_GROUPED_AMOUNT_RE.test(tail) || looksLikeDateOrYearRun(tail)) {
+        const isTrailingQuantityGroup =
+          i + 2 === parts.length - 1 &&
+          nextGroup.length <= 3 &&
+          (AMBIGUOUS_QUANTITY_SUFFIX_RE.test(afterFullRun) ||
+            STRICT_CURRENCY_SUFFIX_RE.test(afterFullRun) ||
+            /^\/\d/.test(afterFullRun))
+        if (THOUSAND_GROUPED_AMOUNT_RE.test(tail) || looksLikeDateOrYearRun(tail) || isTrailingQuantityGroup) {
           spans.push({
             raw: rawRun.slice(segStart, groupEnd),
             start: baseIndex + segStart,
@@ -2513,11 +2538,14 @@ export function extractEntitiesFromInspectedText(
   const seenAccounts = new Set<string>()
   const consumedTrailingBankRanges = new Set<string>()
   let lastSameLinePrecedingBank: { hint: ExtractedBankHint; lineStart: number; prevAccountEnd: number } | null = null
+  let currentLineStart = 0
+  let nextNewlinePos = foldedText.indexOf("\n")
   let examinedSpans = 0
 
   for (const run of scanDigitRunsLinear(foldedText)) {
     if (examinedSpans >= MAX_EXAMINED_DIGIT_SPANS) break
-    const candidateSpans = splitDigitRunIntoCandidateSpans(run.raw, run.start)
+    const afterFullRun = foldedText.slice(run.end, Math.min(foldedText.length, run.end + 16))
+    const candidateSpans = splitDigitRunIntoCandidateSpans(run.raw, run.start, afterFullRun)
 
     for (const span of candidateSpans) {
       if (examinedSpans >= MAX_EXAMINED_DIGIT_SPANS) break
@@ -2573,7 +2601,10 @@ export function extractEntitiesFromInspectedText(
         span.end,
         consumedTrailingBankRanges
       )
-      const currentLineStart = foldedText.lastIndexOf("\n", idx - 1) + 1
+      while (nextNewlinePos !== -1 && nextNewlinePos < idx) {
+        currentLineStart = nextNewlinePos + 1
+        nextNewlinePos = foldedText.indexOf("\n", currentLineStart)
+      }
       let nearbyBank = nearbyBankMatch?.hint ?? null
       if (
         !nearbyBank &&

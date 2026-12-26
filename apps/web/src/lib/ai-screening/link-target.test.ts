@@ -146,7 +146,9 @@ describe("lookalike domains and suspicious TLDs", () => {
       ["techcombank-verify.com", "Techcombank"],
       ["techcombankonline.com", "Techcombank"],
       ["bidv-smartbanking.top", "BIDV"],
+      ["napas.com.vn.attacker.com", "NAPAS"],
       ["momo-tuthien.xyz", "MoMo"],
+      ["momo.vn.attacker.com", "MoMo"],
     ] as const) {
       const detected = detectLookalikeDomainBrand(host)
       expect(detected, host).toBe(expectedBrand)
@@ -174,6 +176,7 @@ describe("lookalike domains and suspicious TLDs", () => {
       "agribank.com.vn",
       "lpbank.com.vn",
       "lienvietpostbank.com.vn",
+      "napas.com.vn",
       "momo.vn",
       "zalopay.vn",
       "forgive.org",
