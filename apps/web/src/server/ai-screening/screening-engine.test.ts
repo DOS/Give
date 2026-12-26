@@ -1468,4 +1468,131 @@ describe("screening-engine", () => {
     )
     expect(givePageReport.signals.some((s) => s.id === "consistency-give-impersonation-claim")).toBe(false)
   })
+
+  it("blocks percent-encoded/separator Zalo phone URLs and non-Zalo social single-segment phone URLs from DOSafe /url-check, and scrubs PII in verdict.signals (DOS/Give#1379)", async () => {
+    const dosafeRequests: Array<{ endpoint: string; body: Record<string, unknown> }> = []
+    const mockDosafeFetch = vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+      const endpoint = new URL(String(url)).pathname
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>
+      dosafeRequests.push({ endpoint, body })
+      return new Response(
+        JSON.stringify({
+          entityType: typeof body.entityType === "string" ? body.entityType : "url",
+          entityId: typeof body.entityId === "string" ? body.entityId : String(body.url ?? ""),
+          riskScore: 45,
+          riskLevel: "medium",
+          flagged: false,
+          categories: ["suspicious"],
+          sources: ["dosafe"],
+          signals: [
+            "db_flagged_scam",
+            "linked_phone: 0903814275",
+            "linked_account: STK 19034567890123",
+            "linked_email: scam@example.com",
+          ],
+          clusterLinked: false,
+        }),
+        { status: 200 }
+      )
+    })
+
+    const mockPageFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response("<html><head><title>Social profile</title></head><body><p>Lien he truc tiep</p></body></html>", {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      })
+    )
+
+    const phoneSocialUrls = [
+      "https://zalo.me/%30%39%30%33%38%31%34%32%37%35",
+      "https://zalo.me/%2530%2539%2530%2533%2538%2531%2534%2532%2537%2535",
+      "https://zalo.me/0903%252D814%252D275",
+      "https://zalo.me/0903+814+275",
+      "https://zalo.me/(090)3814275",
+      "https://zalo.me/0903814275%E0",
+      "https://zalo.me/0903-814-275",
+      "https://zalo.me/g/0903.814.275",
+      "https://zalo.me/0903_814_275",
+      "https://chat.zalo.me/?phone=0903814275",
+      "https://zalo.me/?phone=0903814275",
+      "https://zalo.me/pc?phone=0903814275",
+      "https://wa.me/84903814275",
+      "https://api.whatsapp.com/send?phone=84903814275",
+      "https://facebook.com/0903814275",
+      "https://facebook.com/0903814275/posts/123456789",
+      "https://facebook.com/groups/0903814275",
+      "https://facebook.com/pg/0903814275",
+      "https://facebook.com/people/Nguyen-Van-A/0903814275",
+      "https://facebook.com/pages/Charity-Name/0903814275",
+      "https://facebook.com/0903-814-275",
+      "https://www.facebook.com/profile.php?id=0903814275",
+      "https://threads.net/@0903814275",
+      "https://threads.net/@0903814275/post/C8abc123",
+      "https://x.com/0903814275",
+      "https://x.com/0903814275/status/1234567890",
+      "https://tiktok.com/@0903814275/video/7123456789012345678",
+      "https://instagram.com/0903814275/p/ABC123/",
+      "https://t.me/+84903814275",
+      "https://t.me/+84903814275/123",
+      "https://t.me/s/0903814275/456",
+    ]
+
+    for (const phoneUrl of phoneSocialUrls) {
+      dosafeRequests.length = 0
+      const report = await runTrustScreening(
+        {
+          surface: "public",
+          socialUrl: phoneUrl,
+        },
+        {
+          dosafeOptions: { fetchImpl: mockDosafeFetch },
+          linkInspectorDeps: { dnsLookup: publicMockDns, fetchImpl: mockPageFetch },
+          skipAiAudit: true,
+        }
+      )
+      expect(
+        dosafeRequests.some((r) => r.endpoint.endsWith("/url-check")),
+        `must NOT send phone social URL to /url-check: ${phoneUrl}`
+      ).toBe(false)
+      expect(JSON.stringify(report), `must NOT leak raw phone for ${phoneUrl}`).not.toContain("0903814275")
+      expect(JSON.stringify(report), `must NOT leak formatted phone for ${phoneUrl}`).not.toContain("0903-814-275")
+    }
+
+    // Malformed percent-encoding in zalo.me path must not throw
+    const malformedReport = await runTrustScreening(
+      {
+        surface: "public",
+        socialUrl: "https://zalo.me/%E0%A4%A",
+      },
+      {
+        dosafeOptions: { fetchImpl: mockDosafeFetch },
+        linkInspectorDeps: { dnsLookup: publicMockDns, fetchImpl: mockPageFetch },
+        skipAiAudit: true,
+      }
+    )
+    expect(malformedReport).toBeDefined()
+
+    // Defense-in-depth: DOSafe verdict.signals are scrubbed of raw PII while preserving standard signal codes
+    const verdictReport = await runTrustScreening(
+      {
+        surface: "public",
+        socialUrl: "https://example-charity.org/campaign/1",
+      },
+      {
+        dosafeOptions: { fetchImpl: mockDosafeFetch },
+        linkInspectorDeps: { dnsLookup: publicMockDns, fetchImpl: mockPageFetch },
+        skipAiAudit: true,
+      }
+    )
+    expect(verdictReport.dosafe.verdicts.length).toBeGreaterThan(0)
+    const signals = verdictReport.dosafe.verdicts[0]!.signals
+    expect(signals).toContain("db_flagged_scam")
+    const serializedVerdicts = JSON.stringify(verdictReport.dosafe.verdicts)
+    expect(serializedVerdicts).not.toContain("0903814275")
+    expect(serializedVerdicts).not.toContain("19034567890123")
+    expect(serializedVerdicts).not.toContain("scam@example.com")
+    expect(serializedVerdicts).toContain("****4275")
+    expect(serializedVerdicts).toContain("****0123")
+    expect(serializedVerdicts).toContain("s***@example.com")
+  })
 })
