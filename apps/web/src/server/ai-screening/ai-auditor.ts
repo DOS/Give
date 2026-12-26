@@ -125,22 +125,22 @@ const ISO_OR_LOCAL_DATE_BODY =
   "(?:19|20)\\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])|(?:19|20)\\d{2}/(?:0[1-9]|1[0-2])/(?:0[1-9]|[12]\\d|3[01])|(?:0[1-9]|[12]\\d|3[01])\\.(?:0[1-9]|1[0-2])\\.(?:19|20)\\d{2}|(?:0[1-9]|[12]\\d|3[01])-(?:0[1-9]|1[0-2])-(?:19|20)\\d{2}|(?:0[1-9]|[12]\\d|3[01])/(?:0[1-9]|1[0-2])/(?:19|20)\\d{2}"
 const NOT_ALNUM_UNLESS_VND_AFTER = "(?!(?!(?:[Vv][Nn][DdĐđ])(?![\\p{L}\\p{N}]))[A-Za-z0-9])"
 const LABELED_CCCD_RE =
-  /\b(cccd|cmnd|căn\s*cước(?:\s*công\s*dân)?|chứng\s*minh(?:\s*nhân\s*dân)?)(?:\s+(?:số|so))?\s*[:#–—-]?\s*\d(?:[\s.–—-]{0,3}\d){8,11}(?!\d)/giu
+  /\b(cccd|cmnd|căn\s*cước(?:\s*công\s*dân)?|chứng\s*minh(?:\s*nhân\s*dân)?)(?:\s+(?:số|so))?\s*[:#–—-]?\s*\d(?:[ \t\u00a0.–—-]*\d){8,11}(?!\d)/giu
 const VN_MOBILE_PHONE_RE =
-  /(?<!\d)(?<!\d[.,])(?:\(\s*\+?84\s*\)|\+?84|0)[\s.–—-]{0,3}(?:3|5|7|8|9)(?:[\s.–—-]{0,3}\d){8}(?!\d)/gu
+  /(?<!\d)(?<!\d[.,])(?:\(\s*\+?84\s*\)|\+?84|0)[ \t\u00a0.–—-]*(?:3|5|7|8|9)(?:[ \t\u00a0.–—-]*\d){8}(?!\d)/gu
 const BRACKETED_VN_MOBILE_RE =
-  /(?<!\d)(?<!\d[.,])\(\s*(?:\+?84[\s.–—-]{0,2}|0)(?:3|5|7|8|9)(?:[\s.–—-]{0,2}\d\s*\)[\s.–—-]{0,3}(?:\d[\s.–—-]{0,3}){6}\d|(?:[\s.–—-]{0,2}\d){2}\s*\)[\s.–—-]{0,3}(?:\d[\s.–—-]{0,3}){5}\d)(?!\d)/gu
+  /(?<!\d)(?<!\d[.,])\(\s*(?:\+?84[ \t\u00a0.–—-]*0?|0)(?:3|5|7|8|9)(?:[ \t\u00a0.–—-]*\d\s*\)[ \t\u00a0.–—-]*(?:\d[ \t\u00a0.–—-]*){6}\d|(?:[ \t\u00a0.–—-]*\d){2}\s*\)[ \t\u00a0.–—-]*(?:\d[ \t\u00a0.–—-]*){5}\d)(?!\d)/gu
 const VN_LANDLINE_PHONE_RE =
-  /(?<!\d)(?<!\d[.,])(?:\(\s*\+?84\s*\)|\+?84|0)[\s.–—-]{0,3}2\d(?:[\s.–—-]{0,3}\d){8}(?!\d)/gu
+  /(?<!\d)(?<!\d[.,])(?:\(\s*\+?84\s*\)|\+?84|0)[ \t\u00a0.–—-]*2\d(?:[ \t\u00a0.–—-]*\d){8}(?!\d)/gu
 const BRACKETED_VN_LANDLINE_RE =
-  /(?<!\d)\(\s*(?:\+?84[\s.–—-]?)?0?2\d{1,2}\s*\)[\s.–—-]{0,3}\d(?:[\s.–—-]{0,3}\d){6,7}(?!\d)/gu
-const STANDALONE_CCCD_12_RE = /(?<!\d)(?<!\d[.,])0(?:[\s.–—-]{0,3}\d){11}(?!\d)(?![.–—-]\d)/gu
+  /(?<!\d)\(\s*(?:\+?84[ \t\u00a0.–—-]?)?0?2\d{1,2}\s*\)[ \t\u00a0.–—-]*\d(?:[ \t\u00a0.–—-]*\d){6,7}(?!\d)/gu
+const STANDALONE_CCCD_12_RE = /(?<!\d)(?<!\d[.,])0(?:[ \t\u00a0.–—-]*\d){11}(?!\d)(?![.–—-]\d)/gu
 const SAFE_DATE_SPAN_RE = new RegExp(
   `(?<![A-Za-z0-9])(?<!\\d[.–—-])(?:${ISO_OR_LOCAL_DATE_BODY})(?:[ \\t\\u00a0]*[-–—][ \\t\\u00a0]*(?:${ISO_OR_LOCAL_DATE_BODY}))?(?:(?![A-Za-z0-9])|(?=T\\d{2}:\\d{2}))(?![.–—-]\\d)`,
   "gu"
 )
 const SAFE_YEAR_RANGE_SPAN_RE =
-  /(?<![A-Za-z0-9])(?<!\d[.,–—-])((?:19|20)\d{2})[ \t\u00a0]*[-–—][ \t\u00a0]*((?:19|20)\d{2})(?![A-Za-z0-9])(?![ \t\u00a0]*[.,–—-][ \t\u00a0]*\d)/gu
+  /(?<![A-Za-z0-9])(?<!\d[.,–—-])((?:19|20)\d{2})[ \t\u00a0]*[-–—][ \t\u00a0]*((?:19|20)\d{2})(?![A-Za-z0-9])(?![.,]\d)/gu
 // Genuine VND amounts (never leading 0, capped at 12 digits so 13+ digit bank
 // accounts such as 14-digit Techcombank accounts are never exempted), plus
 // thousand-grouped VND ranges (`50.000.000 - 100.000.000 đ`, `50.000.000 đến 100.000.000 đồng`).
@@ -149,8 +149,16 @@ const SAFE_VND_AMOUNT_SPAN_RE = new RegExp(
   `(?<![A-Za-z0-9.,])(?<!\\d[–—-])(?:${GROUPED_VND_AMOUNT_BODY}(?:(?:[ \\t\\u00a0]*[-–—][ \\t\\u00a0]*|[ \\t\\u00a0]+đến[ \\t\\u00a0]+)${GROUPED_VND_AMOUNT_BODY})?|[1-9]\\d{0,8}000)${NOT_ALNUM_UNLESS_VND_AFTER}(?![.,]\\d)`,
   "giu"
 )
-const CATCHALL_NUMERIC_RUN_RE = /(?<![0-9*])\d(?:[\s.,–—-]{0,3}\d){7,}(?!\d)/gu
-const LABELED_SHORT_ACCOUNT_RE = /(?<![0-9*])\d(?:[\s.–—-]{0,3}\d){5,6}(?!\d)/gu
+const CATCHALL_NUMERIC_RUN_RE =
+  /(?<![0-9*])\d(?:(?:[ \t\u00a0]+(?:[–—-]+[ \t\u00a0]*)?|[–—-]+[ \t\u00a0]*|[.,]|\r?\n)?\d){7,}(?!\d)/gu
+const LABELED_SHORT_ACCOUNT_RE =
+  /(?<![0-9*])\d(?:(?:[ \t\u00a0]+(?:[–—-]+[ \t\u00a0]*)?|[–—-]+[ \t\u00a0]*|\.)?\d){5,6}(?!\d)/gu
+const CONTIGUOUS_MOBILE_PLUS_2_DIGITS_RE = /^0[35789]\d{8}[ \t\u00a0]+\d{2}$/
+const TRAILING_DASH_OR_DOT_DIGITS_RE = /^([ \t\u00a0]*[.–—-]+[ \t\u00a0]*)\d/
+const TRAILING_SPACE_DIGITS_RE = /^([ \t\u00a0]+)(\d+)/
+const NON_ACCOUNT_TRAILING_UNIT_RE =
+  /^[ \t\u00a0]+(?:người|em|học\s+sinh|hộ|gia\s+đình|suất|phần|giờ|phút|ngày|tháng|năm|lớp|trường|điểm|ca|bệnh\s+nhân|trẻ|cụ|bạn|vn[dđ]|₫|đồng|đ(?![\p{L}\p{N}]))(?![\p{L}\p{N}])/iu
+const SAFE_DIRECT_VND_INTEGER_RE = /^(?:0|[1-9]\d{0,11})$/
 const GROUPED_SHORT_VND_RE = /^[1-9]\d{0,2}(?:(?:\.\d{3}){1,2}|(?:,\d{3}){1,2})$/
 const DOT_OR_COMMA_LARGE_VND_RE =
   /^[1-9]\d{0,2}(?:(?:\.\d{3}){2,3}|(?:,\d{3}){2,3})(?:(?:[ \t\u00a0]*[-–—][ \t\u00a0]*|[ \t\u00a0]+đến[ \t\u00a0]+)[1-9]\d{0,2}(?:(?:\.\d{3}){1,3}|(?:,\d{3}){1,3}))?$/iu
@@ -182,8 +190,14 @@ const BANK_QUALIFIED_ACCOUNT_PREFIX_RE = new RegExp(
   `(?<![\\p{L}0-9])(?:(?:tài\\s{1,4}khoản|tai\\s{1,4}khoan|TK|ACC|account)(?:\\s{0,4}[:#.=–—-]\\s{0,4}|\\s{1,4})(?:ngân\\s{1,4}hàng|ngan\\s{1,4}hang)|(?:(?:tài\\s{1,4}khoản|tai\\s{1,4}khoan|TK|ACC|account)(?:\\s{0,4}[:#.=–—-]\\s{0,4}|\\s{1,4}))?(?:(?:ngân\\s{1,4}hàng|ngan\\s{1,4}hang)\\s{1,4})?(?:${VN_BANK_AND_WALLET_NAMES})|(?:(?:tài\\s{1,4}khoản|tai\\s{1,4}khoan|TK|ACC|account)(?:\\s{0,4}[:#.=–—-]\\s{0,4}|\\s{1,4})|(?:ngân\\s{1,4}hàng|ngan\\s{1,4}hang)\\s{1,4})MB)((?:\\s{1,4}(?:chi\\s{1,4}nhánh|cn)[^\\d.,;\\n]{0,28}|\\s{0,2}\\([^)\\n]{1,32}\\))?)[\\s,:#.=–—-]{1,4}$`,
   "iu"
 )
-const DIRECT_SHORT_ACCOUNT_LABEL_BEFORE_RE = new RegExp(
-  `(?<![\\p{L}0-9])(?:số\\s{1,4}tài\\s{1,4}khoản|so\\s{1,4}tai\\s{1,4}khoan|tài\\s{1,4}khoản(?:\\s{1,4}(?:cá\\s{1,4}nhân|chuyên\\s{1,4}biệt|ngân\\s{1,4}hàng|nhận\\s{1,4}tiền|từ\\s{1,4}thiện|chiến\\s{1,4}dịch))?|tai\\s{1,4}khoan|số\\s{0,4}TK|so\\s{0,4}TK|SOTK|STK|TK|bank\\s{1,4}account|account(?:\\s{1,4}(?:number|no\\.?))?|acct|ACC|(?:(?:ngân\\s{1,4}hàng|ngan\\s{1,4}hang)\\s{1,4})?(?:${VN_BANK_AND_WALLET_NAMES})|(?:ngân\\s{1,4}hàng|ngan\\s{1,4}hang)\\s{1,4}MB)(?:\\s{1,4}(?:số|so))?(?:\\s{0,2}\\([^)\\n]{1,32}\\))?[\\s,:#.=–—-]{0,4}$`,
+const SHORT_ACCOUNT_BRANCH_QUALIFIER_SRC =
+  "(?:\\s{1,4}(?:chi\\s{1,4}nhánh|cn)[^\\d.,;\\n]{0,28}|\\s{0,2}\\([^)\\n]{1,32}\\))?"
+const EXPLICIT_SHORT_ACCOUNT_LABEL_BEFORE_RE = new RegExp(
+  `(?<![\\p{L}0-9])(?:số\\s{1,4}tài\\s{1,4}khoản|so\\s{1,4}tai\\s{1,4}khoan|tài\\s{1,4}khoản(?:\\s{1,4}(?:cá\\s{1,4}nhân|chuyên\\s{1,4}biệt|ngân\\s{1,4}hàng|nhận\\s{1,4}tiền|từ\\s{1,4}thiện|chiến\\s{1,4}dịch))?|tai\\s{1,4}khoan|số\\s{0,4}TK|so\\s{0,4}TK|SOTK|STK|TK|bank\\s{1,4}account|account(?:\\s{1,4}(?:number|no\\.?))?|acct|ACC)(?:(?:\\s{0,4}[:#.=–—-]\\s{0,4}|\\s{1,4})(?:(?:ngân\\s{1,4}hàng|ngan\\s{1,4}hang)\\s{1,4})?(?:${VN_BANK_AND_WALLET_NAMES}|MB))?(?:\\s{1,4}(?:số|so))?${SHORT_ACCOUNT_BRANCH_QUALIFIER_SRC}[\\s,:#.=–—-]{0,4}$`,
+  "iu"
+)
+const BANK_ONLY_SHORT_ACCOUNT_LABEL_BEFORE_RE = new RegExp(
+  `(?<![\\p{L}0-9])(?:(?:(?:ngân\\s{1,4}hàng|ngan\\s{1,4}hang)\\s{1,4})?(?:${VN_BANK_AND_WALLET_NAMES})|(?:ngân\\s{1,4}hàng|ngan\\s{1,4}hang)\\s{1,4}MB)(?:\\s{1,4}(?:số|so))?${SHORT_ACCOUNT_BRANCH_QUALIFIER_SRC}[\\s,:#.=–—-]{0,4}$`,
   "iu"
 )
 const UNGROUPED_CLAUSE_ACCOUNT_OR_BANK_RE = new RegExp(
@@ -250,13 +264,66 @@ function hasAccountOrBankLabelPrefix(prefix: string, isFormattedVndAmount: boole
   return !isMegabyteUnitBeforeBareMb(prefix.slice(0, bareMbMatch.index))
 }
 
-function hasDirectShortAccountLabelPrefix(prefix: string): boolean {
-  if (DIRECT_SHORT_ACCOUNT_LABEL_BEFORE_RE.test(prefix)) {
-    return true
+function classifyDirectShortAccountLabelPrefix(prefix: string): "explicit" | "bank_only" | null {
+  if (EXPLICIT_SHORT_ACCOUNT_LABEL_BEFORE_RE.test(prefix)) {
+    return "explicit"
+  }
+  if (BANK_ONLY_SHORT_ACCOUNT_LABEL_BEFORE_RE.test(prefix)) {
+    return "bank_only"
   }
   const bareMbMatch = BARE_MB_PREFIX_RE.exec(prefix)
-  if (!bareMbMatch) return false
-  return !isMegabyteUnitBeforeBareMb(prefix.slice(0, bareMbMatch.index))
+  if (!bareMbMatch) return null
+  return isMegabyteUnitBeforeBareMb(prefix.slice(0, bareMbMatch.index)) ? null : "bank_only"
+}
+
+function hasDirectShortAccountLabelPrefix(prefix: string): boolean {
+  return classifyDirectShortAccountLabelPrefix(prefix) !== null
+}
+
+function isProtectedDateOrVndAt(text: string, tokenStart: number, dateSpans: readonly TextSpan[]): boolean {
+  if (dateSpans.some((s) => s.start === tokenStart)) {
+    return true
+  }
+  const slice = text.slice(tokenStart, tokenStart + 64)
+  const vndRe = new RegExp(`^(?:${GROUPED_VND_AMOUNT_BODY})`, "iu")
+  const vndMatch = vndRe.exec(slice)
+  if (vndMatch && isVndCurrencySuffix(slice.slice(vndMatch[0].length))) {
+    return true
+  }
+  return false
+}
+
+function hasTrailingNumericRunContinuation(
+  full: string,
+  matchEnd: number,
+  dateSpans: readonly TextSpan[],
+  allowSpaceDigits: boolean
+): boolean {
+  const after = full.slice(matchEnd, matchEnd + 32)
+  const dashOrDot = TRAILING_DASH_OR_DOT_DIGITS_RE.exec(after)
+  if (dashOrDot) {
+    const nextTokenStart = matchEnd + dashOrDot[1].length
+    return !isProtectedDateOrVndAt(full, nextTokenStart, dateSpans)
+  }
+  if (!allowSpaceDigits) {
+    return false
+  }
+  const spaceDigits = TRAILING_SPACE_DIGITS_RE.exec(after)
+  if (!spaceDigits) {
+    return false
+  }
+  const nextTokenStart = matchEnd + spaceDigits[1].length
+  if (isProtectedDateOrVndAt(full, nextTokenStart, dateSpans)) {
+    return false
+  }
+  const afterNextDigits = full.slice(
+    nextTokenStart + spaceDigits[2].length,
+    nextTokenStart + spaceDigits[2].length + 24
+  )
+  if (NON_ACCOUNT_TRAILING_UNIT_RE.test(afterNextDigits)) {
+    return false
+  }
+  return true
 }
 
 function findSafeDateSpans(text: string): TextSpan[] {
@@ -275,11 +342,11 @@ function findSafeDateSpans(text: string): TextSpan[] {
 function replaceOutsideDateSpans(
   text: string,
   regex: RegExp,
-  replacer: (match: string, offset: number, full: string) => string
+  replacer: (match: string, offset: number, full: string, dateSpans: readonly TextSpan[]) => string
 ): string {
   const dateSpans = findSafeDateSpans(text)
   if (dateSpans.length === 0) {
-    return text.replace(regex, (match, offset: number, full: string) => replacer(match, offset, full))
+    return text.replace(regex, (match, offset: number, full: string) => replacer(match, offset, full, dateSpans))
   }
 
   let out = ""
@@ -289,7 +356,7 @@ function replaceOutsideDateSpans(
       const gapStart = cursor
       out += text
         .slice(gapStart, span.start)
-        .replace(regex, (match, localOffset: number) => replacer(match, gapStart + localOffset, text))
+        .replace(regex, (match, localOffset: number) => replacer(match, gapStart + localOffset, text, dateSpans))
     }
     out += text.slice(span.start, span.end)
     cursor = span.end
@@ -298,7 +365,7 @@ function replaceOutsideDateSpans(
     const gapStart = cursor
     out += text
       .slice(gapStart)
-      .replace(regex, (match, localOffset: number) => replacer(match, gapStart + localOffset, text))
+      .replace(regex, (match, localOffset: number) => replacer(match, gapStart + localOffset, text, dateSpans))
   }
   return out
 }
@@ -390,9 +457,9 @@ function maskLongNumericRunsPreservingSafeSpans(text: string): string {
     }
 
     const after = text.slice(end, end + 16)
-    const trailingSpaceDigits = /^([ \t\u00a0]+)\d/.exec(after)
-    if (trailingSpaceDigits) {
-      const nextTokenStart = end + trailingSpaceDigits[1].length
+    const trailingContinuation = /^([ \t\u00a0]*(?:[–—-]+[ \t\u00a0]*|[ \t\u00a0]+))\d/.exec(after)
+    if (trailingContinuation) {
+      const nextTokenStart = end + trailingContinuation[1].length
       const nextIsProtectedSpan =
         dateSpans.some((s) => s.start === nextTokenStart) || vndSpans.some((s) => s.start === nextTokenStart)
       if (!nextIsProtectedSpan) continue
@@ -427,11 +494,13 @@ function maskLongNumericRunsPreservingSafeSpans(text: string): string {
     const gapSuffix = text.slice(gapEnd, gapEnd + 32)
     return afterLongRuns.replace(LABELED_SHORT_ACCOUNT_RE, (match, localOffset: number, seg: string) => {
       const before = (gapPrefix + seg.slice(0, localOffset)).slice(-64)
-      if (!hasDirectShortAccountLabelPrefix(before)) {
+      const labelKind = classifyDirectShortAccountLabelPrefix(before)
+      if (!labelKind) {
         return match
       }
       const after = (seg.slice(localOffset + match.length) + gapSuffix).slice(0, 32)
-      if (GROUPED_SHORT_VND_RE.test(match) && isVndCurrencySuffix(after) && BALANCE_CUE_BEFORE_LABEL_RE.test(before)) {
+      const isGroupedShortVndWithUnit = GROUPED_SHORT_VND_RE.test(match) && isVndCurrencySuffix(after)
+      if (isGroupedShortVndWithUnit && (labelKind === "bank_only" || BALANCE_CUE_BEFORE_LABEL_RE.test(before))) {
         return match
       }
       const digitsOnly = match.replace(/\D/g, "")
@@ -472,23 +541,54 @@ function scrubDecree13PiiText(rawText: string): string {
   // 2. Explicit CMND / CCCD references (9 or 12 digits; zero currency exemption)
   text = text.replace(LABELED_CCCD_RE, "$1 [id-redacted]")
 
-  // 3. Vietnamese mobile & landline phone numbers (+84 / (+84) / 84 / 0 / (090) / (0903) / (02x);
-  //    zero currency exemption, skipping matches that overlap atomic valid calendar dates/ranges
-  //    or zero-padded ordinals/times followed by a dot/comma-grouped >=10M VND amount (`Đợt 02 - 100.000.000 đ`).
-  text = replaceOutsideDateSpans(text, VN_MOBILE_PHONE_RE, (match, offset, full) =>
-    isProtectedVndPhoneFalsePositive(match, offset, full) ? match : maskPhoneForDisplay(match)
-  )
-  text = replaceOutsideDateSpans(text, BRACKETED_VN_MOBILE_RE, (match) => maskPhoneForDisplay(match))
-  text = replaceOutsideDateSpans(text, VN_LANDLINE_PHONE_RE, (match, offset, full) =>
-    isProtectedVndPhoneFalsePositive(match, offset, full) ? match : maskPhoneForDisplay(match)
-  )
-  text = replaceOutsideDateSpans(text, BRACKETED_VN_LANDLINE_RE, (match) => maskPhoneForDisplay(match))
+  // 3. Standalone 12-digit ID numbers (CCCD format starting with 0; runs BEFORE phones so
+  //    spaced/hyphenated 079/024 CCCDs are never half-masked as 10-digit phones, while
+  //    skipping bank-labeled runs and longer >12-digit account continuations so Phase 5 masks
+  //    the full bank account cleanly).
+  text = replaceOutsideDateSpans(text, STANDALONE_CCCD_12_RE, (match, offset, full, dateSpans) => {
+    if (isProtectedVndPhoneFalsePositive(match, offset, full)) return match
+    if (CONTIGUOUS_MOBILE_PLUS_2_DIGITS_RE.test(match)) return match
+    const prefix = full.slice(Math.max(0, offset - 64), offset)
+    if (hasDirectShortAccountLabelPrefix(prefix)) return match
+    if (hasTrailingNumericRunContinuation(full, offset + match.length, dateSpans, true)) return match
+    return "[id-redacted]"
+  })
 
-  // 4. Standalone 12-digit ID numbers (CCCD format starting with 0; zero currency exemption,
-  //    skipping matches that overlap atomic valid calendar dates/ranges or ordinal-prefixed VND amounts).
-  text = replaceOutsideDateSpans(text, STANDALONE_CCCD_12_RE, (match, offset, full) =>
-    isProtectedVndPhoneFalsePositive(match, offset, full) ? match : "[id-redacted]"
-  )
+  // 4. Vietnamese mobile & landline phone numbers (+84 / (+84) / 84 / 0 / (090) / (0903) / (+84 090) / (02x);
+  //    zero currency exemption, skipping matches that overlap atomic valid calendar dates/ranges,
+  //    ordinal-prefixed VND amounts (`Đợt 02 - 100.000.000 đ`), or longer >10-digit bank account runs.
+  text = replaceOutsideDateSpans(text, VN_MOBILE_PHONE_RE, (match, offset, full, dateSpans) => {
+    if (isProtectedVndPhoneFalsePositive(match, offset, full)) return match
+    const prefix = full.slice(Math.max(0, offset - 64), offset)
+    if (
+      hasTrailingNumericRunContinuation(
+        full,
+        offset + match.length,
+        dateSpans,
+        hasDirectShortAccountLabelPrefix(prefix)
+      )
+    ) {
+      return match
+    }
+    return maskPhoneForDisplay(match)
+  })
+  text = replaceOutsideDateSpans(text, BRACKETED_VN_MOBILE_RE, (match) => maskPhoneForDisplay(match))
+  text = replaceOutsideDateSpans(text, VN_LANDLINE_PHONE_RE, (match, offset, full, dateSpans) => {
+    if (isProtectedVndPhoneFalsePositive(match, offset, full)) return match
+    const prefix = full.slice(Math.max(0, offset - 64), offset)
+    if (
+      hasTrailingNumericRunContinuation(
+        full,
+        offset + match.length,
+        dateSpans,
+        hasDirectShortAccountLabelPrefix(prefix)
+      )
+    ) {
+      return match
+    }
+    return maskPhoneForDisplay(match)
+  })
+  text = replaceOutsideDateSpans(text, BRACKETED_VN_LANDLINE_RE, (match) => maskPhoneForDisplay(match))
 
   // 5. Remaining long numeric account/card runs (>=8 digits) and explicitly labeled
   //    6–7 digit bank accounts (`STK 1234567`, `ACB: 123456`), preserving valid
@@ -575,8 +675,15 @@ function buildSanitizedLinkContextLines(linkContext: AiAuditLinkContext | undefi
 
 function formatSanitizedVndForPrompt(amount: string | number | undefined): string {
   if (amount === undefined) return "chưa nêu"
-  const raw = String(amount).trim()
+  if (typeof amount === "number") {
+    if (!Number.isFinite(amount) || amount < 0) return "chưa nêu"
+    return `${Math.round(amount)} VNĐ`
+  }
+  const raw = amount.trim()
   if (!raw) return "chưa nêu"
+  if (SAFE_DIRECT_VND_INTEGER_RE.test(raw)) {
+    return `${raw} VNĐ`
+  }
   if (/(?:vn[dđ]|₫|đồng|đ)$/iu.test(raw)) {
     return redactPiiForLlm(raw)
   }

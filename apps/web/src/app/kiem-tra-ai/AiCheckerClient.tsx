@@ -1532,6 +1532,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
     return () => {
       if (focusRafRef.current !== null && typeof cancelAnimationFrame === "function") {
         cancelAnimationFrame(focusRafRef.current)
+        focusRafRef.current = null
       }
     }
   }, [])

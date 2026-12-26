@@ -835,6 +835,10 @@ describe("ai-auditor", () => {
         "Dự toán 50.000.000 – 100.000.000 đ hoặc 50.000.000 — 100.000.000 đồng.",
         "Đợt 05 – 50.000.000 đ; Đợt 02 — 100.000.000 đ; Đợt 02 - 1.000.000.000 đ.",
         "Số dư tài khoản: 500.000 đ; Số dư Vietcombank: 1.500.000 đ; gói 100 MB 500.000 đ.",
+        "Chuyển khoản Vietcombank: 500.000 đ.",
+        "năm 2025, 2026; lớp 6, 7, 8, 9, 10, 11, 12; Năm học 2025 - 2026, 500 em.",
+        "Giai đoạn 2025 - 2026 - 50.000.000 đ.",
+        "Kế hoạch năm 2026\n- 1000 phần quà cho học sinh.",
       ]
 
       for (const safe of preservedCases) {
@@ -870,7 +874,7 @@ describe("ai-auditor", () => {
           expectedSubstring: "****8901",
           forbiddenSubstrings: ["1903", "4567"],
         },
-        // 3. Parenthesized Vietnamese mobile prefixes
+        // 3. Parenthesized Vietnamese mobile prefixes (including +84 0xx trunk-zero)
         {
           input: "Liên hệ (090) 381 4275",
           expectedSubstring: "****4275",
@@ -886,7 +890,23 @@ describe("ai-auditor", () => {
           expectedSubstring: "****4275",
           forbiddenSubstrings: ["+84 90", "381", "814"],
         },
-        // 4. Spaced-hyphen & en/em-dash standalone & labeled 12-digit CCCDs
+        {
+          input: "Quốc tế (+84 090) 381 4275 và (+84 0903) 814-275",
+          expectedSubstring: "****4275",
+          forbiddenSubstrings: ["+84 090", "381", "814"],
+        },
+        // Wide spaces and double-dash separators (zero regression on unbounded separators)
+        {
+          input: "Gọi 0903    814    275 hoặc 0903 -- 814 -- 275",
+          expectedSubstring: "****4275",
+          forbiddenSubstrings: ["0903", "814"],
+        },
+        {
+          input: "CCCD: 079    123    456    789",
+          expectedSubstring: "[id-redacted]",
+          forbiddenSubstrings: ["079", "123", "456", "789"],
+        },
+        // 4. Spaced-hyphen & en/em-dash standalone & labeled 12-digit CCCDs (zero partial-masking leaks)
         {
           input: "Số định danh 079 - 123 - 456 - 789",
           expectedSubstring: "[id-redacted]",
@@ -898,11 +918,26 @@ describe("ai-auditor", () => {
           forbiddenSubstrings: ["079", "123", "456", "789"],
         },
         {
+          input: "079 - 123 - 4567 - 89 và 0791 234 567 89 và 024 - 1234 - 5678 - 9",
+          expectedSubstring: "[id-redacted]",
+          forbiddenSubstrings: ["079", "4567", "89", "024", "5678"],
+        },
+        {
+          input: "STK: 0903 - 456789 - 1234 và STK: 0903 - 456789 - 123456",
+          expectedSubstring: "****3456",
+          forbiddenSubstrings: ["0903", "456789", "6789"],
+        },
+        {
+          input: "Chuyển 0011 - 0123 - 4567 - 890123 và 0011 0123 4567 8901234",
+          expectedSubstring: "****1234",
+          forbiddenSubstrings: ["0011", "4567", "890123", "8901234"],
+        },
+        {
           input: "CCCD: 079 - 123 - 456 - 789",
           expectedSubstring: "[id-redacted]",
           forbiddenSubstrings: ["079", "123", "456", "789"],
         },
-        // 5. Explicitly labeled 6–7 digit bank accounts
+        // 5. Explicitly labeled 6–7 digit bank accounts (including branch-qualified)
         {
           input: "STK 1234567",
           expectedSubstring: "****4567",
@@ -917,6 +952,11 @@ describe("ai-auditor", () => {
           input: "STK: 123 - 4567 và MB: 123456 và STK1234567",
           expectedSubstring: "****4567",
           forbiddenSubstrings: ["123 - 4567", "123456", "1234567"],
+        },
+        {
+          input: "Tài khoản ACB chi nhánh HCM: 123456 và STK chi nhánh HN: 1234567",
+          expectedSubstring: "****4567",
+          forbiddenSubstrings: ["123456", "1234567"],
         },
         // Labeled or digit-chained year-range lookalikes must STILL be masked
         {
@@ -979,6 +1019,10 @@ describe("ai-auditor", () => {
               title: "Mốc 2 hợp lệ",
               targetAmountVnd: 12_500_000,
             },
+            {
+              title: "Mốc 3 lẻ không kết thúc bằng 000",
+              targetAmountVnd: "50500500",
+            },
           ],
         },
         { deterministicSignals: [], dosafeFlaggedCount: 0 },
@@ -1006,8 +1050,9 @@ describe("ai-auditor", () => {
       expect(insideUntrusted).not.toContain("(090) 381 4275")
       expect(insideUntrusted).not.toContain("079 - 123 - 456 - 789")
       expect(insideUntrusted).not.toContain("1903 - 4567 - 8901")
-      // Legitimate numeric VND target, calendar dates, and year ranges remain intact
+      // Legitimate numeric VND target (including non-000 integer), calendar dates, and year ranges remain intact
       expect(insideUntrusted).toContain("12500000 VNĐ")
+      expect(insideUntrusted).toContain("50500500 VNĐ")
       expect(insideUntrusted).toContain("2026-12-31")
       expect(insideUntrusted).toContain("2025 - 2026")
       expect(insideUntrusted).toContain("2025–2026")

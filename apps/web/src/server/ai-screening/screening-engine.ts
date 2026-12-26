@@ -520,7 +520,7 @@ function buildSkippedLinkInspectionSummary(rawSocialUrl: string): ScreeningLinkI
   }
 }
 
-const VN_PHONE_PATH_SEGMENT_RE = /^(?:\+?84|0)[35789]\d{8}$/
+const VN_PHONE_PATH_SEGMENT_RE = /^(?:84|0)[35789]\d{8}$/
 const SOCIAL_PHONE_PATH_HOSTS = new Set([
   "zalo.me",
   "oa.zalo.me",
@@ -550,20 +550,37 @@ const SOCIAL_PHONE_PATH_HOSTS = new Set([
   "m.tiktok.com",
   "instagram.com",
   "m.instagram.com",
+  "wa.me",
+  "api.whatsapp.com",
 ])
+const SOCIAL_SECOND_SEGMENT_PHONE_PREFIXES = new Set(["g", "s", "groups", "pg", "u", "user"])
 
 function decodeUrlSegmentSafely(raw: string): string {
-  try {
-    return decodeURIComponent(raw)
-  } catch {
-    return raw
+  let current = raw
+  for (let pass = 0; pass < 3; pass += 1) {
+    let next: string
+    try {
+      next = decodeURIComponent(current)
+    } catch {
+      next = current.replace(/%[0-9A-Fa-f]{2}/g, (hex) => {
+        try {
+          return decodeURIComponent(hex)
+        } catch {
+          return hex
+        }
+      })
+    }
+    if (next === current) break
+    current = next
   }
+  return current
 }
 
 function isVnPhoneUrlSegment(rawSegment: string | undefined): boolean {
   if (!rawSegment) return false
   const decoded = decodeUrlSegmentSafely(rawSegment).trim()
-  const compact = decoded.replace(/^@+/, "").replace(/[\s._–—-]/g, "")
+  const withoutMalformedPct = decoded.replace(/%[0-9A-Fa-f]{0,2}/g, "")
+  const compact = withoutMalformedPct.replace(/^@+/, "").replace(/[\s._()–—+-]/g, "")
   return VN_PHONE_PATH_SEGMENT_RE.test(compact)
 }
 
@@ -583,36 +600,27 @@ function isZaloPhonePathUrl(rawUrl: string): boolean {
       .toLowerCase()
       .replace(/^www\./, "")
       .replace(/\.$/, "")
+    if (!SOCIAL_PHONE_PATH_HOSTS.has(host)) return false
+
+    // Guard query-param phone URLs (e.g. `chat.zalo.me/?phone=0903814275`,
+    // `zalo.me/pc?phone=0903814275`, `api.whatsapp.com/send?phone=84903814275`,
+    // `facebook.com/profile.php?id=0903814275`) regardless of path depth.
+    for (const value of parsed.searchParams.values()) {
+      if (isVnPhoneUrlSegment(value)) return true
+    }
+
     const segments = parsed.pathname.split("/").filter(Boolean)
     if (segments.length === 0) return false
 
-    if (host === "zalo.me" || host === "oa.zalo.me" || host === "chat.zalo.me") {
-      const firstLower = decodeUrlSegmentSafely(segments[0]!).trim().toLowerCase()
-      if ((firstLower === "g" || firstLower === "s") && segments.length >= 2) {
-        return isVnPhoneUrlSegment(segments[1])
-      }
-      return isVnPhoneUrlSegment(segments[0])
-    }
-
-    if (!SOCIAL_PHONE_PATH_HOSTS.has(host)) return false
+    if (isVnPhoneUrlSegment(segments[0])) return true
 
     const firstLower = decodeUrlSegmentSafely(segments[0]!).trim().toLowerCase()
-    if (segments.length === 1) {
-      if (
-        (host === "facebook.com" || host === "fb.com" || host.endsWith(".facebook.com")) &&
-        firstLower === "profile.php"
-      ) {
-        return isVnPhoneUrlSegment(parsed.searchParams.get("id") ?? undefined)
-      }
-      return isVnPhoneUrlSegment(segments[0])
+    if (SOCIAL_SECOND_SEGMENT_PHONE_PREFIXES.has(firstLower) && segments.length >= 2) {
+      if (isVnPhoneUrlSegment(segments[1])) return true
     }
 
-    if (
-      (host === "t.me" || host === "telegram.me" || host === "telegram.dog") &&
-      firstLower === "s" &&
-      segments.length === 2
-    ) {
-      return isVnPhoneUrlSegment(segments[1])
+    if (firstLower === "people" && segments.length >= 3) {
+      if (isVnPhoneUrlSegment(segments[2])) return true
     }
 
     return false
