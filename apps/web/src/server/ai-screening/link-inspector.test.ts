@@ -686,14 +686,41 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       ).toEqual(["0123456789"])
     }
 
-    // Grouped account numbers with dots or trailing single-digit groups stay intact (never split or truncated).
+    // Grouped account numbers with dots, leading zero, NBSP, or trailing single-digit groups stay intact.
     const groupedAccounts = extractEntitiesFromInspectedText(
-      "STK Vietcombank 0071.00.1234567\nSTK Techcombank 0011 0012 3456 7"
+      "STK Vietcombank 0071.00.1234567\nSTK Techcombank 0011 0012 3456 7\nSTK BIDV 012.345.678.901\nSTK ACB 0011\u00a00012\u00a03456"
     )
     expect(groupedAccounts.bankAccounts).toEqual([
       expect.objectContaining({ accountNumber: "0071001234567", bankBin: "970436", bankCode: "VCB" }),
       expect.objectContaining({ accountNumber: "0011001234567", bankBin: "970407", bankCode: "TCB" }),
+      expect.objectContaining({ accountNumber: "012345678901", bankBin: "970418", bankCode: "BIDV" }),
+      expect.objectContaining({ accountNumber: "001100123456", bankBin: "970416", bankCode: "ACB" }),
     ])
+
+    // Accounts followed by "Người nhận", "Người thụ hưởng", or surname "Triệu" must not be dropped.
+    const holderWordFormats = extractEntitiesFromInspectedText(
+      "STK Vietcombank 0123456789 Người nhận: Nguyễn Văn A\nSTK 19031234567890 Người thụ hưởng: Quỹ Cộng Đồng\nSTK 0123456789 Triệu Thị Lan"
+    )
+    expect(holderWordFormats.bankAccounts.map((a) => a.accountNumber)).toEqual([
+      "0123456789",
+      "19031234567890",
+      "0123456789",
+    ])
+
+    // MBBank written as "Ngân hàng MB" or "STK MB" (including phone-shaped account) must resolve to BIN 970422.
+    const mbFormats = extractEntitiesFromInspectedText("Ngân hàng MB 9876543210\nSTK MB 1122334455\nSTK MB 0912345678")
+    expect(mbFormats.bankAccounts).toEqual([
+      expect.objectContaining({ accountNumber: "9876543210", bankBin: "970422", bankCode: "MB" }),
+      expect.objectContaining({ accountNumber: "1122334455", bankBin: "970422", bankCode: "MB" }),
+      expect.objectContaining({ accountNumber: "0912345678", bankBin: "970422", bankCode: "MB" }),
+    ])
+
+    // Even with > 10 phone numbers on a page, phone #11 near STK must still be excluded from bankAccounts.
+    const manyPhones = Array.from({ length: 11 }, (_, i) => `09123456${String(i).padStart(2, "0")}`)
+    const manyPhonesText = `Danh sách liên hệ: ${manyPhones.slice(0, 10).join(", ")}. STK Vietcombank 0123456789 Nguyễn Văn A ${manyPhones[10]}`
+    const manyPhonesRes = extractEntitiesFromInspectedText(manyPhonesText)
+    expect(manyPhonesRes.phones.length).toBe(10)
+    expect(manyPhonesRes.bankAccounts.map((a) => a.accountNumber)).toEqual(["0123456789"])
   })
 
   it("extracts body <a>/<area> links without letting <head> <link> CDN tags exhaust the URL cap, and handles abrupt <!--> comments", async () => {
@@ -708,7 +735,7 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       </head>
       <body>
         <!--><!---><script>var marker = "<!--";</script>
-        <p>Ủng hộ ngay tại <a title="a>b" href="https://donate-target.org/pay">trang này</a> STK Vietcombank 0123456789</p>
+        <p>Chi phí < 10 triệu, ủng hộ ngay<br '> tại <a title="a>b" href="https://donate-target.org/pay">trang này</a> STK Vietcombank 0123456789</p>
         <script>const decoy = '<a href="https://hidden-in-script.org/nope">x</a>';</script>
       </body>
     </html>`
@@ -723,7 +750,8 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       fetchImpl: fetchMock,
     })
     expect(res.fetchStatus).toBe("ok")
-    expect(res.extractedText).toContain("Ủng hộ ngay tại")
+    expect(res.extractedText).toContain("Chi phí < 10 triệu, ủng hộ ngay")
+    expect(res.extractedText).toContain("tại trang này")
     expect(res.entities.externalUrls).toEqual(["https://donate-target.org/pay"])
     expect(res.entities.bankAccounts).toEqual([
       expect.objectContaining({ accountNumber: "0123456789", bankBin: "970436", bankCode: "VCB" }),
@@ -1041,10 +1069,7 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
       )
       .mockResolvedValueOnce(
         new Response(
-          JSON.stringify({
-            title: "JSON Campaign",
-            body: "Ủng hộ Vietcombank 0123456789012, hotline 0912345678",
-          }),
+          '{"title":"JSON Campaign","body":"STK:\\n0123456789012 Vietcombank, hotline 0912345678, xem https:\\/\\/partner-json.org\\/bao-cao"}',
           { status: 200, headers: { "content-type": "application/json" } }
         )
       )
@@ -1064,5 +1089,6 @@ describe("inspectCampaignLink — oEmbed, HTML extraction, login wall & signals"
     expect(jsonRes.extractionMethod).toBe("json")
     expect(jsonRes.entities.phones.map((p) => p.local)).toEqual(["0912345678"])
     expect(jsonRes.entities.bankAccounts[0]?.accountNumber).toBe("0123456789012")
+    expect(jsonRes.entities.externalUrls).toEqual(["https://partner-json.org/bao-cao"])
   })
 })

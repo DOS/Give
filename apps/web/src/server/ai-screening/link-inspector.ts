@@ -930,6 +930,7 @@ function decodeHtmlEntities(input: string): string {
 function normalizeExtractedWhitespace(text: string): string {
   return text
     .replace(/\r\n?/g, "\n")
+    .replace(/[\u00a0\u202f\u2007]/g, " ")
     .replace(/[ \t\f\v]+/g, " ")
     .replace(/ *\n */g, "\n")
     .replace(/\n{3,}/g, "\n\n")
@@ -942,28 +943,46 @@ function capText(text: string, maxChars: number): string {
   return clean.slice(0, maxChars).trimEnd()
 }
 
+function isHtmlTagStartChar(code: number): boolean {
+  return (
+    (code >= 0x41 && code <= 0x5a) || // A-Z
+    (code >= 0x61 && code <= 0x7a) || // a-z
+    code === 0x2f || // /
+    code === 0x21 || // !
+    code === 0x3f // ?
+  )
+}
+
 /**
- * Finds the closing `>` of an HTML tag starting at `start` (just after `<tag`),
- * respecting single- and double-quoted attribute values in strictly linear O(n)
- * time (bounded so an unclosed quote never skips past `MAX_TAG_ATTR_CHARS`).
+ * Finds the closing `>` of an HTML tag starting at `start` (just after `<`),
+ * respecting quoted attribute values ONLY when quotes open immediately after
+ * `=` (so stray quotes like `<br '>` never hide subsequent visible text).
  */
 function findTagEnd(html: string, start: number): number {
   const limit = Math.min(html.length, start + MAX_TAG_ATTR_CHARS + 64)
   let quote = 0
+  let afterEquals = false
   for (let i = start; i < limit; i += 1) {
     const code = html.charCodeAt(i)
     if (quote !== 0) {
       if (code === quote) quote = 0
       continue
     }
-    if (code === 0x22 /* '"' */ || code === 0x27 /* "'" */) {
-      quote = code
-    } else if (code === 0x3e /* '>' */) {
+    if (code === 0x3e /* '>' */) {
       return i
     }
+    if (code === 0x3d /* '=' */) {
+      afterEquals = true
+      continue
+    }
+    if (afterEquals) {
+      if (code <= 0x20) continue
+      if (code === 0x22 /* '"' */ || code === 0x27 /* "'" */) {
+        quote = code
+      }
+      afterEquals = false
+    }
   }
-  // If tag exceeded attribute scan bound (e.g. adversarial 250 KB `<meta aaaa...>`),
-  // fall back to a plain linear `indexOf(">")` so scanning still completes in O(n).
   return html.indexOf(">", limit)
 }
 
@@ -1149,6 +1168,11 @@ function stripTagsToVisibleText(htmlFragment: string): string {
       cursor = findCommentEnd(htmlFragment, lt)
       continue
     }
+    if (lt + 1 >= htmlFragment.length || !isHtmlTagStartChar(htmlFragment.charCodeAt(lt + 1))) {
+      out.push("<")
+      cursor = lt + 1
+      continue
+    }
     const gt = findTagEnd(htmlFragment, lt + 1)
     if (gt === -1) break
 
@@ -1240,6 +1264,13 @@ function parseHtmlDocument(rawHtml: string, pageDisplayHost: string): ParsedHtml
     // HTML comments are recognized ONLY in normal HTML state (never inside raw-text tags).
     if (rawHtml.startsWith("<!--", lt)) {
       cursor = findCommentEnd(rawHtml, lt)
+      continue
+    }
+
+    // Literal `<` not starting a tag (e.g. `chi phí < 10 triệu`) stays visible text.
+    if (lt + 1 >= rawHtml.length || !isHtmlTagStartChar(rawHtml.charCodeAt(lt + 1))) {
+      if (inBody) visibleParts.push("<")
+      cursor = lt + 1
       continue
     }
 
@@ -1510,7 +1541,7 @@ const EXTRA_BANK_ALIASES_BY_BIN: Readonly<Record<string, readonly string[]>> = {
   "970418": ["bidv"],
   "970405": ["vba", "agribank"],
   "970407": ["tcb", "techcombank"],
-  "970422": ["mbbank", "mb bank", "ngan hang quan doi"],
+  "970422": ["mbbank", "mb bank", "ngan hang quan doi", "ngan hang mb", "nh mb", "stk mb", "tk mb"],
   "970416": ["acb", "ngan hang a chau"],
   "970432": ["vpb", "vpbank", "vp bank"],
   "970423": ["tpb", "tpbank", "tp bank", "ngan hang tien phong"],
@@ -1676,9 +1707,10 @@ function hasImmediateBankCueBeforePhone(prefixAfterLastNumber: string): boolean 
   return false
 }
 
-const THOUSAND_GROUPED_AMOUNT_RE = /^\d{1,3}(?:[.,]\d{3})+$/
-const STRICT_CURRENCY_OR_QUANTITY_SUFFIX_RE = /^[ \t]*(?:vnd|d(?![a-z])|trieu|nghin|ngan(?![ \t]+hang)|suat|nguoi)\b/i
-const AMBIGUOUS_QUANTITY_SUFFIX_RE = /^[ \t]*(?:dong(?![ \t]+a\b)|ty|k(?![a-z])|em)\b/i
+const THOUSAND_GROUPED_AMOUNT_RE = /^[1-9]\d{0,2}(?:[.,]\d{3})+$/
+const STRICT_CURRENCY_SUFFIX_RE = /^[ \t]*(?:vnd|d(?![a-z]))\b/i
+const AMBIGUOUS_QUANTITY_SUFFIX_RE =
+  /^[ \t]*(?:dong(?![ \t]+a\b)|trieu|ty|nghin|ngan(?![ \t]+hang)|k(?![a-z])|suat|nguoi(?![ \t]+(?:nhan|thu[ \t]+huong|dai[ \t]+dien|chuyen|gui))|em)\b/i
 const DATA_SIZE_SUFFIX_RE = /^[ \t]*(?:mb(?![ \t]*bank)|gb|kb)\b/i
 
 function findBankHintsInText(foldedText: string): ExtractedBankHint[] {
@@ -1766,10 +1798,68 @@ function looksLikeDateOrYearRun(rawMatch: string): boolean {
 function looksLikeVndOrQuantity(rawMatch: string, trailingText: string): boolean {
   const trimmed = rawMatch.trim()
   if (THOUSAND_GROUPED_AMOUNT_RE.test(trimmed)) return true
-  if (STRICT_CURRENCY_OR_QUANTITY_SUFFIX_RE.test(trailingText)) return true
+  if (STRICT_CURRENCY_SUFFIX_RE.test(trailingText)) return true
   if (!/^\d{9,}$/.test(trimmed) && AMBIGUOUS_QUANTITY_SUFFIX_RE.test(trailingText)) return true
   if (!/^\d{6,}$/.test(trimmed) && DATA_SIZE_SUFFIX_RE.test(trailingText)) return true
   return false
+}
+
+/**
+ * Extracts decoded string/number text from a JSON payload with bounded depth
+ * and node count so JSON escapes (`\n`, `\/`, `\uXXXX`) are properly decoded
+ * before entity extraction. Falls back to raw text if parsing fails.
+ */
+function extractTextFromJsonPayload(rawJson: string): string {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(rawJson)
+  } catch {
+    return capText(rawJson, LINK_INSPECTOR_MAX_EXTRACTED_CHARS)
+  }
+
+  const parts: string[] = []
+  let totalChars = 0
+  let visited = 0
+  const maxNodes = 2000
+  const maxDepth = 8
+  const charBudget = LINK_INSPECTOR_MAX_EXTRACTED_CHARS * 2
+
+  const walk = (node: unknown, depth: number) => {
+    if (visited >= maxNodes || totalChars >= charBudget || depth > maxDepth || node === null || node === undefined) {
+      return
+    }
+    visited += 1
+    if (typeof node === "string") {
+      const clean = node.trim()
+      if (clean) {
+        parts.push(clean)
+        totalChars += clean.length + 1
+      }
+      return
+    }
+    if (typeof node === "number" && Number.isFinite(node)) {
+      const str = String(node)
+      parts.push(str)
+      totalChars += str.length + 1
+      return
+    }
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        if (visited >= maxNodes || totalChars >= charBudget) break
+        walk(item, depth + 1)
+      }
+      return
+    }
+    if (typeof node === "object") {
+      for (const value of Object.values(node as Record<string, unknown>)) {
+        if (visited >= maxNodes || totalChars >= charBudget) break
+        walk(value, depth + 1)
+      }
+    }
+  }
+
+  walk(parsed, 0)
+  return capText(parts.join("\n"), LINK_INSPECTOR_MAX_EXTRACTED_CHARS)
 }
 
 /**
@@ -1782,15 +1872,16 @@ export function extractEntitiesFromInspectedText(
   extraAnchorUrls: readonly string[] = [],
   pageDisplayHost?: string
 ): LinkInspectorEntities {
-  const phonesRaw = extractVnPhonesFromText(text).slice(0, MAX_EXTRACTED_PHONES)
-  const phones: ExtractedPhoneCandidate[] = phonesRaw.map((phone) => ({
+  const normalizedInputText = text.replace(/[\u00a0\u202f\u2007]/g, " ")
+  const allPhonesRaw = extractVnPhonesFromText(normalizedInputText)
+  const phoneLocalSet = new Set(allPhonesRaw.map((p) => p.local))
+  const phones: ExtractedPhoneCandidate[] = allPhonesRaw.slice(0, MAX_EXTRACTED_PHONES).map((phone) => ({
     local: phone.local,
     e164: phone.e164,
     masked: maskPhoneForDisplay(phone.local),
   }))
-  const phoneLocalSet = new Set(phones.map((p) => p.local))
 
-  const foldedText = foldVietnameseAscii(text)
+  const foldedText = foldVietnameseAscii(normalizedInputText)
   const bankHints = findBankHintsInText(foldedText)
 
   const bankAccounts: ExtractedBankAccountCandidate[] = []
@@ -2647,7 +2738,7 @@ export async function inspectCampaignLink(
   }
 
   if (contentType === "application/json") {
-    const cappedJsonText = capText(rawBody, LINK_INSPECTOR_MAX_EXTRACTED_CHARS)
+    const cappedJsonText = extractTextFromJsonPayload(rawBody)
     const entities = extractEntitiesFromInspectedText(cappedJsonText, [], pageDisplayHost)
     return buildResult({
       inputUrl,
