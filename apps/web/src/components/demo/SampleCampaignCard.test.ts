@@ -4,8 +4,9 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
 import { getDemoCampaignBySlug, SAMPLE_CAMPAIGNS, type DemoCampaignDataset } from "@/lib/demo-campaign"
+import { SAMPLE_CAMPAIGN_CARDS } from "@/lib/demo-campaign-cards"
 
-import { SampleCampaignCard, sampleCoverTransitionName } from "./SampleCampaignCard"
+import { SampleCampaignCard, sampleCoverTransitionName, splitSampleTitle } from "./SampleCampaignCard"
 
 function parseMetaLine(dataset: DemoCampaignDataset): string {
   const html = renderToStaticMarkup(createElement(SampleCampaignCard, { dataset }))
@@ -125,5 +126,66 @@ describe("SampleCampaignCard v40 Wave 1B polish & sample title guard (DOS/Give#7
     const win = new Window()
     win.document.body.innerHTML = optedOutHtml
     expect(win.document.querySelector("article")?.getAttribute("data-cover-transition")).toBeNull()
+  })
+})
+
+describe("SampleCampaignCard unclipped '(Dự án mẫu)' title marker (DOS/Give#1401)", () => {
+  it("splits trailing '(Dự án mẫu)' cleanly and preserves edge cases", () => {
+    expect(splitSampleTitle("Ánh sáng học đường: Phẫu thuật mắt cho trẻ em vùng sâu (Dự án mẫu)")).toEqual({
+      title: "Ánh sáng học đường: Phẫu thuật mắt cho trẻ em vùng sâu",
+      sampleMarker: "(Dự án mẫu)",
+    })
+    expect(splitSampleTitle("  Nước sạch Bản Mây   (Dự án mẫu)  ")).toEqual({
+      title: "Nước sạch Bản Mây",
+      sampleMarker: "(Dự án mẫu)",
+    })
+    expect(splitSampleTitle("Chiến dịch không có nhãn mẫu")).toEqual({
+      title: "Chiến dịch không có nhãn mẫu",
+      sampleMarker: null,
+    })
+    expect(splitSampleTitle("(Dự án mẫu)")).toEqual({
+      title: "(Dự án mẫu)",
+      sampleMarker: null,
+    })
+  })
+
+  it("renders '(Dự án mẫu)' outside the line-clamp-2 element inside the same heading link across all sample cards", () => {
+    for (const dataset of SAMPLE_CAMPAIGN_CARDS) {
+      const html = renderToStaticMarkup(createElement(SampleCampaignCard, { dataset }))
+      const win = new Window()
+      win.document.body.innerHTML = html
+      const article = win.document.querySelector("article")!
+      const titleLink = article.querySelector("h2 a, h3 a")!
+      const clampedTitle = titleLink.querySelector("[data-sample-title-text]")!
+      const marker = titleLink.querySelector("[data-sample-title-marker]")!
+
+      expect(article.children).toHaveLength(5)
+      expect(clampedTitle).not.toBeNull()
+      expect(marker).not.toBeNull()
+
+      // Clamped element holds only the project name, never the trailing marker
+      expect(clampedTitle.className.split(/\s+/)).toContain("line-clamp-2")
+      expect(clampedTitle.textContent).not.toContain("(Dự án mẫu)")
+
+      // Marker renders outside line-clamp-2 (neither it nor any ancestor has line-clamp-*)
+      expect(marker.textContent).toBe("(Dự án mẫu)")
+      expect(marker.closest('[class*="line-clamp-"]')).toBeNull()
+      expect(clampedTitle.contains(marker)).toBe(false)
+
+      // Full accessible link text remains exact with whitespace separation
+      expect(titleLink.textContent.replace(/\s+/g, " ").trim()).toBe(dataset.overview.shortTitle)
+    }
+
+    // Custom title without trailing marker omits the marker element
+    const base = getDemoCampaignBySlug("nuoc-sach-ban-may")
+    const noMarkerHtml = renderToStaticMarkup(
+      createElement(SampleCampaignCard, {
+        dataset: { ...base, overview: { ...base.overview, shortTitle: "Chiến dịch thử nghiệm" } },
+      })
+    )
+    const win = new Window()
+    win.document.body.innerHTML = noMarkerHtml
+    expect(win.document.querySelector("[data-sample-title-marker]")).toBeNull()
+    expect(win.document.querySelector("[data-sample-title-text]")?.textContent).toBe("Chiến dịch thử nghiệm")
   })
 })
