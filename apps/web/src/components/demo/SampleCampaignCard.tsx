@@ -11,6 +11,23 @@ import { demoCampaignHref, type DemoCampaignCardDataset } from "@/lib/demo-campa
 import { formatVnd, progressPercent } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
+const SAMPLE_TITLE_MARKER = "(Dự án mẫu)"
+const TRAILING_SAMPLE_MARKER_RE = /\s*\(Dự án mẫu\)\s*$/
+
+/**
+ * Splits a trailing `(Dự án mẫu)` marker out of a sample campaign title so
+ * `line-clamp-2` truncates only the project name while the sample marker stays
+ * 100% visible across narrow phone and tablet viewports (DOS/Give#1401).
+ */
+export function splitSampleTitle(shortTitle: string): { title: string; sampleMarker: string | null } {
+  const trimmed = shortTitle.trim()
+  if (!TRAILING_SAMPLE_MARKER_RE.test(trimmed)) {
+    return { title: trimmed, sampleMarker: null }
+  }
+  const baseTitle = trimmed.replace(TRAILING_SAMPLE_MARKER_RE, "").trim()
+  return baseTitle ? { title: baseTitle, sampleMarker: SAMPLE_TITLE_MARKER } : { title: trimmed, sampleMarker: null }
+}
+
 function sanitizeSampleCustomIdent(raw: string): string {
   const token = sanitizeViewTransitionToken(raw)
   return /^[0-9]/.test(token) || token.startsWith("--") ? `vt-${token}` : token
@@ -50,6 +67,7 @@ export function SampleCampaignCard({
   className?: string
 }) {
   const { overview } = dataset
+  const { title, sampleMarker } = splitSampleTitle(overview.shortTitle)
   const isGive = overview.type === "give"
   const percent = progressPercent(overview.totalResourcesVnd, overview.goalVnd)
   const href = demoCampaignHref(overview.slug)
@@ -133,14 +151,26 @@ export function SampleCampaignCard({
           >
             <span className={cn("@container/card", "block")}>
               <span
+                data-sample-title-text
                 className={cn(
                   "mt-1 line-clamp-2 px-3 text-base font-semibold break-words",
                   "@2xs/card:text-h3",
                   "@xs/card:mt-2 @xs/card:px-4"
                 )}
               >
-                {overview.shortTitle}
+                {title}
               </span>
+              {sampleMarker && (
+                <>
+                  {" "}
+                  <span
+                    data-sample-title-marker
+                    className={cn("mt-1 block px-3 text-sm font-semibold break-words", "@xs/card:px-4")}
+                  >
+                    {sampleMarker}
+                  </span>
+                </>
+              )}
             </span>
           </Link>
         </Heading>
