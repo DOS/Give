@@ -21,9 +21,18 @@ export const AI_AUDITOR_MAX_STORY_CHARS = 6_000
 export const AI_AUDITOR_MAX_PROMPT_CHARS = 10_000
 export const AI_AUDITOR_MAX_LINK_TITLE_CHARS = 300
 export const AI_AUDITOR_MAX_LINK_DESCRIPTION_CHARS = 1_000
+export const AI_AUDITOR_MAX_SUMMARY_CHARS = 500
 export const AI_AUDITOR_MAX_ACCURACY_CHARS = 360
+export const AI_AUDITOR_MAX_FINDINGS = 8
+export const AI_AUDITOR_MAX_FINDING_TITLE_CHARS = 120
+export const AI_AUDITOR_MAX_FINDING_DETAIL_CHARS = 400
+export const AI_AUDITOR_MAX_EVIDENCE_QUOTE_CHARS = 200
+export const AI_AUDITOR_MAX_DECREE93_GAPS = 6
+export const AI_AUDITOR_MAX_DECREE93_GAP_CHARS = 220
 export const AI_AUDITOR_MAX_SCAM_INDICATORS = 6
 export const AI_AUDITOR_MAX_SCAM_INDICATOR_CHARS = 220
+export const AI_AUDITOR_MAX_RECOMMENDED_CHECKS = 6
+export const AI_AUDITOR_MAX_RECOMMENDED_CHECK_CHARS = 220
 export const AI_RISK_ADJUSTMENT_MIN = -15
 export const AI_RISK_ADJUSTMENT_MAX = 30
 export const DOSCLAW_MAX_AUDIT_OUTPUT_CHARS = 64 * 1024
@@ -33,23 +42,25 @@ export const DOSCLAW_MAX_AUDIT_OUTPUT_CHARS = 64 * 1024
 const AiAuditFindingSchema = z.object({
   pillar: z.enum(["phone", "bank_account", "organizer", "campaign_content"]),
   severity: z.enum(["pass", "warn", "flag"]),
-  titleVi: z.string().min(1).max(120),
-  detailVi: z.string().min(1).max(400),
-  evidenceQuote: z.string().max(200).optional(),
+  titleVi: z.string().min(1).max(AI_AUDITOR_MAX_FINDING_TITLE_CHARS),
+  detailVi: z.string().min(1).max(AI_AUDITOR_MAX_FINDING_DETAIL_CHARS),
+  evidenceQuote: z.string().max(AI_AUDITOR_MAX_EVIDENCE_QUOTE_CHARS).optional(),
 })
 
 export const AiAuditOutputSchema = z.object({
-  summaryVi: z.string().min(1).max(500),
+  summaryVi: z.string().min(1).max(AI_AUDITOR_MAX_SUMMARY_CHARS),
   accuracyAssessmentVi: z.string().min(1).max(AI_AUDITOR_MAX_ACCURACY_CHARS).optional(),
   riskAdjustment: z.number().int().min(AI_RISK_ADJUSTMENT_MIN).max(AI_RISK_ADJUSTMENT_MAX),
-  findings: z.array(AiAuditFindingSchema).max(8),
-  decree93Gaps: z.array(z.string().min(1).max(220)).max(6),
+  findings: z.array(AiAuditFindingSchema).max(AI_AUDITOR_MAX_FINDINGS),
+  decree93Gaps: z.array(z.string().min(1).max(AI_AUDITOR_MAX_DECREE93_GAP_CHARS)).max(AI_AUDITOR_MAX_DECREE93_GAPS),
   scamIndicatorsVi: z
     .array(z.string().min(1).max(AI_AUDITOR_MAX_SCAM_INDICATOR_CHARS))
     .max(AI_AUDITOR_MAX_SCAM_INDICATORS)
     .optional()
     .default([]),
-  recommendedChecksVi: z.array(z.string().min(1).max(220)).max(6),
+  recommendedChecksVi: z
+    .array(z.string().min(1).max(AI_AUDITOR_MAX_RECOMMENDED_CHECK_CHARS))
+    .max(AI_AUDITOR_MAX_RECOMMENDED_CHECKS),
 })
 
 export type AiAuditOutput = z.infer<typeof AiAuditOutputSchema>
@@ -99,23 +110,23 @@ const AUDITOR_INSTRUCTIONS = [
 const DOSCLAW_JSON_SCHEMA_INSTRUCTIONS = [
   "CHỈ TRẢ LỜI BẰNG MỘT ĐỐI TƯỢNG JSON HỢP LỆ DUY NHẤT (không thêm văn bản giải thích ngoài JSON) theo đúng schema sau:",
   "{",
-  '  "summaryVi": "string (1-500 ký tự, tóm tắt khách quan bằng tiếng Việt)",',
+  `  "summaryVi": "string (1-${AI_AUDITOR_MAX_SUMMARY_CHARS} ký tự, tóm tắt khách quan bằng tiếng Việt)",`,
   `  "accuracyAssessmentVi": "string tùy chọn (1-${AI_AUDITOR_MAX_ACCURACY_CHARS} ký tự, nhận định khách quan về độ hợp lý và tính nhất quán của thông tin)",`,
   `  "riskAdjustment": integer (${AI_RISK_ADJUSTMENT_MIN} đến ${AI_RISK_ADJUSTMENT_MAX}),`,
   '  "findings": [',
   "    {",
   '      "pillar": "phone" | "bank_account" | "organizer" | "campaign_content",',
   '      "severity": "pass" | "warn" | "flag",',
-  '      "titleVi": "string (1-120 ký tự)",',
-  '      "detailVi": "string (1-400 ký tự)",',
-  '      "evidenceQuote": "string tùy chọn (tối đa 200 ký tự, không lặp lại PII nguyên bản)"',
+  `      "titleVi": "string (1-${AI_AUDITOR_MAX_FINDING_TITLE_CHARS} ký tự)",`,
+  `      "detailVi": "string (1-${AI_AUDITOR_MAX_FINDING_DETAIL_CHARS} ký tự)",`,
+  `      "evidenceQuote": "string tùy chọn (tối đa ${AI_AUDITOR_MAX_EVIDENCE_QUOTE_CHARS} ký tự, không lặp lại PII nguyên bản)"`,
   "    }",
   "  ],",
-  '  "decree93Gaps": ["string (1-220 ký tự, tối đa 6 mục — điểm thiếu minh bạch theo Nghị định 93)"],',
+  `  "decree93Gaps": ["string (1-${AI_AUDITOR_MAX_DECREE93_GAP_CHARS} ký tự, tối đa ${AI_AUDITOR_MAX_DECREE93_GAPS} mục — điểm thiếu minh bạch theo Nghị định 93)"],`,
   `  "scamIndicatorsVi": ["string (1-${AI_AUDITOR_MAX_SCAM_INDICATOR_CHARS} ký tự, tối đa ${AI_AUDITOR_MAX_SCAM_INDICATORS} mục — dấu hiệu nghi vấn lừa đảo hoặc bất thường cụ thể; đồng thời phản ánh từng dấu hiệu quan trọng trong findings; để mảng rỗng [] nếu chưa thấy dấu hiệu rõ rệt)"],`,
-  '  "recommendedChecksVi": ["string (1-220 ký tự, tối đa 6 mục — bước tự kiểm chứng thực tế)"]',
+  `  "recommendedChecksVi": ["string (1-${AI_AUDITOR_MAX_RECOMMENDED_CHECK_CHARS} ký tự, tối đa ${AI_AUDITOR_MAX_RECOMMENDED_CHECKS} mục — bước tự kiểm chứng thực tế)"]`,
   "}",
-  `Giới hạn: findings tối đa 8 mục; decree93Gaps tối đa 6 mục; scamIndicatorsVi tối đa ${AI_AUDITOR_MAX_SCAM_INDICATORS} mục; recommendedChecksVi tối đa 6 mục.`,
+  `Giới hạn: findings tối đa ${AI_AUDITOR_MAX_FINDINGS} mục; decree93Gaps tối đa ${AI_AUDITOR_MAX_DECREE93_GAPS} mục; scamIndicatorsVi tối đa ${AI_AUDITOR_MAX_SCAM_INDICATORS} mục; recommendedChecksVi tối đa ${AI_AUDITOR_MAX_RECOMMENDED_CHECKS} mục.`,
 ].join("\n")
 
 const UNTRUSTED_CONTENT_TAG_RE = /<\s*\/?\s*untrusted_campaign_content\b(?:\s*>)?/gi
@@ -802,70 +813,246 @@ function buildDosClawAuditMessage(sanitizedPrompt: string): string {
   return `${header}${trimmed}${closingTag}`
 }
 
-/**
- * Safely extracts and validates structured JSON audit output from a DOS Claw
- * agent turn. Accepts either a plain JSON object or a single fenced
- * ` ```json ... ``` ` block, clamps finite numeric `riskAdjustment`, and
- * validates strictly against `AiAuditOutputSchema`.
- */
-export function parseDosClawAuditOutput(rawText: string): AiAuditOutput | null {
+type AiAuditFinding = z.infer<typeof AiAuditFindingSchema>
+
+type AuditParseFailureReason =
+  | "empty_output"
+  | "output_too_large"
+  | "invalid_code_fence"
+  | "invalid_json"
+  | "non_object_json"
+  | "schema_validation_failed"
+
+interface AuditZodIssueSummary {
+  path: string
+  code: string
+}
+
+type ParsedDosClawAuditOutcome =
+  | { ok: true; data: AiAuditOutput; droppedFindingsCount: number }
+  | { ok: false; reason: AuditParseFailureReason; issues: AuditZodIssueSummary[] }
+
+const SAFE_ZOD_PATH_SEGMENT_RE = /^[a-zA-Z0-9_]+$/
+
+/** Truncates a string to at most `maxChars` UTF-16 code units without splitting a trailing surrogate pair. */
+function truncateUtf16Safe(value: string, maxChars: number): string {
+  if (maxChars <= 0) return ""
+  if (value.length <= maxChars) return value
+  let end = maxChars
+  const lastCodeUnit = value.charCodeAt(end - 1)
+  if (lastCodeUnit >= 0xd800 && lastCodeUnit <= 0xdbff) {
+    end -= 1
+  }
+  return value.slice(0, end)
+}
+
+function scrubTrimAndCapString(value: string, maxChars: number): string {
+  // Scrub Decree 13 PII before truncating so an email, phone, CCCD, or bank account
+  // straddling the length boundary can never be split into an unredacted partial fragment.
+  return truncateUtf16Safe(scrubAiAuditOutputText(value).trim(), maxChars).trimEnd()
+}
+
+function normalizeStringList(value: unknown, maxItems: number, maxItemChars: number): string[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined
+  }
+  return value
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => scrubTrimAndCapString(item, maxItemChars))
+    .filter((item) => item.length > 0)
+    .slice(0, maxItems)
+}
+
+function normalizeFindingsList(rawFindings: readonly unknown[]): {
+  findings: AiAuditFinding[]
+  droppedCount: number
+} {
+  const validFindings: AiAuditFinding[] = []
+  let droppedCount = 0
+
+  for (const rawItem of rawFindings) {
+    if (typeof rawItem !== "object" || rawItem === null || Array.isArray(rawItem)) {
+      droppedCount += 1
+      continue
+    }
+
+    const item = rawItem as Record<string, unknown>
+    const candidate: Record<string, unknown> = { ...item }
+
+    if (typeof item.titleVi === "string") {
+      candidate.titleVi = scrubTrimAndCapString(item.titleVi, AI_AUDITOR_MAX_FINDING_TITLE_CHARS)
+    }
+    if (typeof item.detailVi === "string") {
+      candidate.detailVi = scrubTrimAndCapString(item.detailVi, AI_AUDITOR_MAX_FINDING_DETAIL_CHARS)
+    }
+
+    if (typeof item.evidenceQuote === "string") {
+      const cleanQuote = scrubTrimAndCapString(item.evidenceQuote, AI_AUDITOR_MAX_EVIDENCE_QUOTE_CHARS)
+      if (cleanQuote.length > 0) {
+        candidate.evidenceQuote = cleanQuote
+      } else {
+        delete candidate.evidenceQuote
+      }
+    } else {
+      delete candidate.evidenceQuote
+    }
+
+    const parsedItem = AiAuditFindingSchema.safeParse(candidate)
+    if (parsedItem.success) {
+      validFindings.push(parsedItem.data)
+    } else {
+      droppedCount += 1
+    }
+  }
+
+  if (validFindings.length <= AI_AUDITOR_MAX_FINDINGS) {
+    return { findings: validFindings, droppedCount }
+  }
+
+  // Prioritize flag, then warn, then pass while preserving relative order within each severity tier.
+  return {
+    findings: [
+      ...validFindings.filter((item) => item.severity === "flag"),
+      ...validFindings.filter((item) => item.severity === "warn"),
+      ...validFindings.filter((item) => item.severity === "pass"),
+    ].slice(0, AI_AUDITOR_MAX_FINDINGS),
+    droppedCount,
+  }
+}
+
+function formatSafeZodIssuePath(path: readonly PropertyKey[]): string {
+  if (path.length === 0) return "<root>"
+  return path
+    .map((segment) => {
+      const text = String(segment)
+      return SAFE_ZOD_PATH_SEGMENT_RE.test(text) ? text : "?"
+    })
+    .join(".")
+}
+
+function parseDosClawAuditOutputDetailed(rawText: string): ParsedDosClawAuditOutcome {
   const trimmed = rawText.trim()
-  if (!trimmed || trimmed.length > DOSCLAW_MAX_AUDIT_OUTPUT_CHARS) {
-    return null
+  if (!trimmed) {
+    return { ok: false, reason: "empty_output", issues: [] }
+  }
+  if (trimmed.length > DOSCLAW_MAX_AUDIT_OUTPUT_CHARS) {
+    return { ok: false, reason: "output_too_large", issues: [] }
   }
 
   let jsonCandidate = trimmed
   if (trimmed.startsWith("```")) {
     const fencedMatch = /^```(?:json)?[ \t]*\r?\n?([\s\S]*?)\r?\n?```$/i.exec(trimmed)
-    if (!fencedMatch) return null
+    if (!fencedMatch) {
+      return { ok: false, reason: "invalid_code_fence", issues: [] }
+    }
     jsonCandidate = fencedMatch[1].trim()
-    if (!jsonCandidate) return null
+    if (!jsonCandidate) {
+      return { ok: false, reason: "invalid_code_fence", issues: [] }
+    }
   }
 
   let parsed: unknown
   try {
     parsed = JSON.parse(jsonCandidate)
   } catch {
-    return null
+    return { ok: false, reason: "invalid_json", issues: [] }
   }
 
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return null
+    return { ok: false, reason: "non_object_json", issues: [] }
   }
 
   const record = parsed as Record<string, unknown>
   const normalized: Record<string, unknown> = { ...record }
+  let droppedFindingsCount = 0
+
+  if (typeof record.summaryVi === "string") {
+    normalized.summaryVi = scrubTrimAndCapString(record.summaryVi, AI_AUDITOR_MAX_SUMMARY_CHARS)
+  }
 
   if (typeof record.riskAdjustment === "number" && Number.isFinite(record.riskAdjustment)) {
     normalized.riskAdjustment = clampAiRiskAdjustment(record.riskAdjustment)
   }
 
-  // Tolerate null, empty, or slightly over-long optional v2 fields so valid fraud findings are never discarded.
+  // Tolerate null, empty, or slightly over-long fields and individually invalid findings
+  // so valid fraud findings and riskAdjustment are never discarded due to minor LLM formatting slips.
   if (record.accuracyAssessmentVi === null) {
     delete normalized.accuracyAssessmentVi
   } else if (typeof record.accuracyAssessmentVi === "string") {
-    const cleanAccuracy = record.accuracyAssessmentVi.trim()
+    const cleanAccuracy = scrubTrimAndCapString(record.accuracyAssessmentVi, AI_AUDITOR_MAX_ACCURACY_CHARS)
     if (!cleanAccuracy) {
       delete normalized.accuracyAssessmentVi
     } else {
-      normalized.accuracyAssessmentVi = cleanAccuracy.slice(0, AI_AUDITOR_MAX_ACCURACY_CHARS)
+      normalized.accuracyAssessmentVi = cleanAccuracy
     }
+  }
+
+  if (Array.isArray(record.findings)) {
+    const normalizedFindings = normalizeFindingsList(record.findings)
+    normalized.findings = normalizedFindings.findings
+    droppedFindingsCount = normalizedFindings.droppedCount
+    // Never let an audit with dropped malformed findings artificially lower the campaign risk score.
+    if (droppedFindingsCount > 0 && typeof normalized.riskAdjustment === "number" && normalized.riskAdjustment < 0) {
+      normalized.riskAdjustment = 0
+    }
+  }
+
+  const normalizedDecree93Gaps = normalizeStringList(
+    record.decree93Gaps,
+    AI_AUDITOR_MAX_DECREE93_GAPS,
+    AI_AUDITOR_MAX_DECREE93_GAP_CHARS
+  )
+  if (normalizedDecree93Gaps !== undefined) {
+    normalized.decree93Gaps = normalizedDecree93Gaps
   }
 
   if (record.scamIndicatorsVi === null) {
     normalized.scamIndicatorsVi = []
-  } else if (
-    Array.isArray(record.scamIndicatorsVi) &&
-    record.scamIndicatorsVi.every((item): item is string => typeof item === "string")
-  ) {
-    normalized.scamIndicatorsVi = record.scamIndicatorsVi
-      .map((item) => item.trim().slice(0, AI_AUDITOR_MAX_SCAM_INDICATOR_CHARS))
-      .filter((item) => item.length > 0)
-      .slice(0, AI_AUDITOR_MAX_SCAM_INDICATORS)
+  } else {
+    const normalizedScamIndicators = normalizeStringList(
+      record.scamIndicatorsVi,
+      AI_AUDITOR_MAX_SCAM_INDICATORS,
+      AI_AUDITOR_MAX_SCAM_INDICATOR_CHARS
+    )
+    if (normalizedScamIndicators !== undefined) {
+      normalized.scamIndicatorsVi = normalizedScamIndicators
+    }
+  }
+
+  const normalizedRecommendedChecks = normalizeStringList(
+    record.recommendedChecksVi,
+    AI_AUDITOR_MAX_RECOMMENDED_CHECKS,
+    AI_AUDITOR_MAX_RECOMMENDED_CHECK_CHARS
+  )
+  if (normalizedRecommendedChecks !== undefined) {
+    normalized.recommendedChecksVi = normalizedRecommendedChecks
   }
 
   const validated = AiAuditOutputSchema.safeParse(normalized)
-  return validated.success ? validated.data : null
+  if (validated.success) {
+    return { ok: true, data: validated.data, droppedFindingsCount }
+  }
+
+  return {
+    ok: false,
+    reason: "schema_validation_failed",
+    issues: validated.error.issues.slice(0, 12).map((issue) => ({
+      path: formatSafeZodIssuePath(issue.path),
+      code: issue.code,
+    })),
+  }
+}
+
+/**
+ * Safely extracts and validates structured JSON audit output from a DOS Claw
+ * agent turn. Accepts either a plain JSON object or a single fenced
+ * ` ```json ... ``` ` block, clamps finite numeric `riskAdjustment`, normalizes
+ * slightly over-long strings / arrays and drops individually invalid findings,
+ * and validates strictly against `AiAuditOutputSchema`.
+ */
+export function parseDosClawAuditOutput(rawText: string): AiAuditOutput | null {
+  const outcome = parseDosClawAuditOutputDetailed(rawText)
+  return outcome.ok ? outcome.data : null
 }
 
 function formatAuditResult(model: string, output: AiAuditOutput): AiAuditResult {
@@ -971,10 +1158,18 @@ export async function runAiCampaignAudit(
     })
 
     if (turn.status === "ok") {
-      const parsedOutput = parseDosClawAuditOutput(turn.text)
-      if (parsedOutput) {
-        return formatAuditResult(dosClawModel, parsedOutput)
+      const parsedOutcome = parseDosClawAuditOutputDetailed(turn.text)
+      if (parsedOutcome.ok) {
+        if (parsedOutcome.droppedFindingsCount > 0) {
+          console.warn(`[give:ai-auditor] dropped_invalid_findings count=${parsedOutcome.droppedFindingsCount}`)
+        }
+        return formatAuditResult(dosClawModel, parsedOutcome.data)
       }
+      const issuesSummary =
+        parsedOutcome.issues.length > 0
+          ? ` issues=${parsedOutcome.issues.map((issue) => `${issue.path}:${issue.code}`).join(",")}`
+          : ""
+      console.warn(`[give:ai-auditor] schema_parse_failed reason=${parsedOutcome.reason}${issuesSummary}`)
       failureStatus = "error"
     } else if (turn.status === "timeout") {
       failureStatus = "timeout"
