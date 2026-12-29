@@ -7,9 +7,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
   AI_AUDITOR_MAX_ACCURACY_CHARS,
+  AI_AUDITOR_MAX_DECREE93_GAP_CHARS,
+  AI_AUDITOR_MAX_DECREE93_GAPS,
+  AI_AUDITOR_MAX_EVIDENCE_QUOTE_CHARS,
+  AI_AUDITOR_MAX_FINDING_DETAIL_CHARS,
+  AI_AUDITOR_MAX_FINDING_TITLE_CHARS,
+  AI_AUDITOR_MAX_FINDINGS,
+  AI_AUDITOR_MAX_RECOMMENDED_CHECK_CHARS,
+  AI_AUDITOR_MAX_RECOMMENDED_CHECKS,
   AI_AUDITOR_MAX_SCAM_INDICATOR_CHARS,
   AI_AUDITOR_MAX_SCAM_INDICATORS,
   AI_AUDITOR_MAX_STORY_CHARS,
+  AI_AUDITOR_MAX_SUMMARY_CHARS,
   clampAiRiskAdjustment,
   hasDosClawCredentials,
   parseDosClawAuditOutput,
@@ -777,6 +786,423 @@ describe("ai-auditor", () => {
           '```json\n{"summaryVi":"ok","riskAdjustment":0,"findings":[],"decree93Gaps":[],"recommendedChecksVi":[]}\n```\nextra\n```json\n{}\n```'
         )
       ).toBeNull()
+      // Wrong top-level types & whitespace-only summary still fail cleanly
+      expect(
+        parseDosClawAuditOutput(
+          JSON.stringify({
+            summaryVi: "   ",
+            riskAdjustment: 10,
+            findings: [],
+            decree93Gaps: [],
+            recommendedChecksVi: [],
+          })
+        )
+      ).toBeNull()
+      expect(
+        parseDosClawAuditOutput(
+          JSON.stringify({
+            summaryVi: 123,
+            riskAdjustment: 10,
+            findings: [],
+            decree93Gaps: [],
+            recommendedChecksVi: [],
+          })
+        )
+      ).toBeNull()
+      expect(
+        parseDosClawAuditOutput(
+          JSON.stringify({
+            summaryVi: "ok",
+            riskAdjustment: 10,
+            findings: "not-an-array",
+            decree93Gaps: [],
+            recommendedChecksVi: [],
+          })
+        )
+      ).toBeNull()
+      expect(
+        parseDosClawAuditOutput(
+          JSON.stringify({
+            summaryVi: "ok",
+            riskAdjustment: 10,
+            findings: [],
+            decree93Gaps: "not-an-array",
+            recommendedChecksVi: [],
+          })
+        )
+      ).toBeNull()
+      expect(
+        parseDosClawAuditOutput(
+          JSON.stringify({
+            summaryVi: "ok",
+            riskAdjustment: 10,
+            findings: [],
+            decree93Gaps: [],
+            recommendedChecksVi: null,
+          })
+        )
+      ).toBeNull()
+    })
+
+    it("tolerates slightly over-long fields, null/blank evidenceQuote, excess arrays, and individually invalid findings without discarding valid flag findings or riskAdjustment (DOS/Give#1404)", () => {
+      const baseFlagFinding = {
+        pillar: "bank_account" as const,
+        severity: "flag" as const,
+        titleVi: "Kêu gọi chuyển khoản ngoài nền tảng",
+        detailVi: "Bài đăng yêu cầu chuyển thẳng vào tài khoản cá nhân không công khai sao kê.",
+        evidenceQuote: "Chuyển nhanh vào tài khoản cá nhân",
+      }
+
+      const buildBaseAudit = (overrides: Record<string, unknown> = {}) => ({
+        summaryVi: "Phát hiện dấu hiệu yêu cầu chuyển khoản ngoài nền tảng.",
+        riskAdjustment: 25,
+        findings: [baseFlagFinding],
+        decree93Gaps: ["Thiếu kế hoạch công khai sao kê"],
+        scamIndicatorsVi: ["Chuyển khoản trực tiếp ngoài nền tảng"],
+        recommendedChecksVi: ["Đối chiếu tài khoản chuyên biệt trước khi ủng hộ"],
+        ...overrides,
+      })
+
+      // 1. evidenceQuote: null or whitespace-only -> treated as absent (undefined), flag + riskAdjustment survive
+      const nullQuote = parseDosClawAuditOutput(
+        JSON.stringify(
+          buildBaseAudit({
+            findings: [{ ...baseFlagFinding, evidenceQuote: null }],
+          })
+        )
+      )
+      expect(nullQuote).not.toBeNull()
+      expect(nullQuote?.riskAdjustment).toBe(25)
+      expect(nullQuote?.findings).toHaveLength(1)
+      expect(nullQuote?.findings[0].severity).toBe("flag")
+      expect(nullQuote?.findings[0].evidenceQuote).toBeUndefined()
+
+      const blankQuote = parseDosClawAuditOutput(
+        JSON.stringify(
+          buildBaseAudit({
+            findings: [{ ...baseFlagFinding, evidenceQuote: "   \t\n  " }],
+          })
+        )
+      )
+      expect(blankQuote).not.toBeNull()
+      expect(blankQuote?.findings[0].evidenceQuote).toBeUndefined()
+
+      // 2. evidenceQuote 201 chars (plus surrogate pair straddling the 200-char boundary)
+      const overlongQuote = parseDosClawAuditOutput(
+        JSON.stringify(
+          buildBaseAudit({
+            findings: [{ ...baseFlagFinding, evidenceQuote: "q".repeat(AI_AUDITOR_MAX_EVIDENCE_QUOTE_CHARS + 1) }],
+          })
+        )
+      )
+      expect(overlongQuote).not.toBeNull()
+      expect(overlongQuote?.riskAdjustment).toBe(25)
+      expect(overlongQuote?.findings[0].severity).toBe("flag")
+      expect(overlongQuote?.findings[0].evidenceQuote).toHaveLength(AI_AUDITOR_MAX_EVIDENCE_QUOTE_CHARS)
+
+      const surrogateQuote = parseDosClawAuditOutput(
+        JSON.stringify(
+          buildBaseAudit({
+            findings: [
+              { ...baseFlagFinding, evidenceQuote: `${"q".repeat(AI_AUDITOR_MAX_EVIDENCE_QUOTE_CHARS - 1)}🚨` },
+            ],
+          })
+        )
+      )
+      expect(surrogateQuote?.findings[0].evidenceQuote).toBe("q".repeat(AI_AUDITOR_MAX_EVIDENCE_QUOTE_CHARS - 1))
+
+      // 3. detailVi 401 chars and titleVi > 120 chars
+      const overlongFindingText = parseDosClawAuditOutput(
+        JSON.stringify(
+          buildBaseAudit({
+            findings: [
+              {
+                ...baseFlagFinding,
+                titleVi: `  ${"t".repeat(AI_AUDITOR_MAX_FINDING_TITLE_CHARS + 10)}  `,
+                detailVi: `  ${"d".repeat(AI_AUDITOR_MAX_FINDING_DETAIL_CHARS + 1)}  `,
+              },
+            ],
+          })
+        )
+      )
+      expect(overlongFindingText).not.toBeNull()
+      expect(overlongFindingText?.riskAdjustment).toBe(25)
+      expect(overlongFindingText?.findings[0].severity).toBe("flag")
+      expect(overlongFindingText?.findings[0].titleVi).toHaveLength(AI_AUDITOR_MAX_FINDING_TITLE_CHARS)
+      expect(overlongFindingText?.findings[0].detailVi).toHaveLength(AI_AUDITOR_MAX_FINDING_DETAIL_CHARS)
+
+      // 4. 9 findings (including a flag past index 7) -> capped to 8 keeping flag, then warn, then pass in relative order
+      const nineFindings = [
+        ...Array.from({ length: 6 }, (_, i) => ({
+          pillar: "campaign_content" as const,
+          severity: "pass" as const,
+          titleVi: `Pass ${i + 1}`,
+          detailVi: `Chi tiết pass ${i + 1}`,
+        })),
+        {
+          pillar: "organizer" as const,
+          severity: "warn" as const,
+          titleVi: "Warn 1",
+          detailVi: "Cảnh báo 1",
+        },
+        {
+          pillar: "phone" as const,
+          severity: "warn" as const,
+          titleVi: "Warn 2",
+          detailVi: "Cảnh báo 2",
+        },
+        {
+          ...baseFlagFinding,
+          titleVi: "Flag 9th item",
+        },
+      ]
+      const cappedFindings = parseDosClawAuditOutput(JSON.stringify(buildBaseAudit({ findings: nineFindings })))
+      expect(cappedFindings).not.toBeNull()
+      expect(cappedFindings?.riskAdjustment).toBe(25)
+      expect(cappedFindings?.findings).toHaveLength(AI_AUDITOR_MAX_FINDINGS)
+      expect(cappedFindings?.findings.map((f) => f.titleVi)).toEqual([
+        "Flag 9th item",
+        "Warn 1",
+        "Warn 2",
+        "Pass 1",
+        "Pass 2",
+        "Pass 3",
+        "Pass 4",
+        "Pass 5",
+      ])
+
+      // 5. Individually malformed findings alongside a valid flag finding -> bad items dropped, flag survives
+      const mixedFindings = parseDosClawAuditOutput(
+        JSON.stringify(
+          buildBaseAudit({
+            findings: [
+              null,
+              "not-an-object",
+              { pillar: "unknown_pillar", severity: "flag", titleVi: "Bad pillar", detailVi: "x" },
+              { pillar: "phone", severity: "critical", titleVi: "Bad severity", detailVi: "x" },
+              { pillar: "phone", severity: "warn", titleVi: "   ", detailVi: "Empty title" },
+              { pillar: "phone", severity: "warn", titleVi: "Missing detail", detailVi: "   " },
+              { pillar: "phone", severity: "warn", titleVi: 123, detailVi: "Non-string title" },
+              baseFlagFinding,
+            ],
+          })
+        )
+      )
+      expect(mixedFindings).not.toBeNull()
+      expect(mixedFindings?.riskAdjustment).toBe(25)
+      expect(mixedFindings?.findings).toHaveLength(1)
+      expect(mixedFindings?.findings[0].severity).toBe("flag")
+      expect(mixedFindings?.findings[0].titleVi).toBe(baseFlagFinding.titleVi)
+
+      // 6. summaryVi 501 chars
+      const overlongSummary = parseDosClawAuditOutput(
+        JSON.stringify(
+          buildBaseAudit({
+            summaryVi: "s".repeat(AI_AUDITOR_MAX_SUMMARY_CHARS + 1),
+          })
+        )
+      )
+      expect(overlongSummary).not.toBeNull()
+      expect(overlongSummary?.riskAdjustment).toBe(25)
+      expect(overlongSummary?.findings[0].severity).toBe("flag")
+      expect(overlongSummary?.summaryVi).toHaveLength(AI_AUDITOR_MAX_SUMMARY_CHARS)
+
+      // 7. 7 recommendedChecksVi (including blank & >220 char item)
+      const overlongChecks = parseDosClawAuditOutput(
+        JSON.stringify(
+          buildBaseAudit({
+            recommendedChecksVi: [
+              "   ",
+              `c-${"x".repeat(AI_AUDITOR_MAX_RECOMMENDED_CHECK_CHARS + 10)}`,
+              ...Array.from({ length: AI_AUDITOR_MAX_RECOMMENDED_CHECKS }, (_, i) => `Bước kiểm tra ${i + 2}`),
+            ],
+          })
+        )
+      )
+      expect(overlongChecks).not.toBeNull()
+      expect(overlongChecks?.riskAdjustment).toBe(25)
+      expect(overlongChecks?.findings[0].severity).toBe("flag")
+      expect(overlongChecks?.recommendedChecksVi).toHaveLength(AI_AUDITOR_MAX_RECOMMENDED_CHECKS)
+      expect(overlongChecks?.recommendedChecksVi[0]).toHaveLength(AI_AUDITOR_MAX_RECOMMENDED_CHECK_CHARS)
+
+      // 8. decree93Gaps item of 221 chars, >6 items, and stray non-string items inside string arrays
+      const overlongGaps = parseDosClawAuditOutput(
+        JSON.stringify(
+          buildBaseAudit({
+            decree93Gaps: [
+              null,
+              123,
+              "g".repeat(AI_AUDITOR_MAX_DECREE93_GAP_CHARS + 1),
+              ...Array.from({ length: AI_AUDITOR_MAX_DECREE93_GAPS }, (_, i) => `Thiếu mục ${i + 2}`),
+            ],
+            recommendedChecksVi: ["Kiểm tra sao kê", null, 42],
+          })
+        )
+      )
+      expect(overlongGaps).not.toBeNull()
+      expect(overlongGaps?.riskAdjustment).toBe(25)
+      expect(overlongGaps?.findings[0].severity).toBe("flag")
+      expect(overlongGaps?.decree93Gaps).toHaveLength(AI_AUDITOR_MAX_DECREE93_GAPS)
+      expect(overlongGaps?.decree93Gaps[0]).toHaveLength(AI_AUDITOR_MAX_DECREE93_GAP_CHARS)
+      expect(overlongGaps?.recommendedChecksVi).toEqual(["Kiểm tra sao kê"])
+
+      // 9. Malformed non-string optional evidenceQuote does not discard an otherwise valid flag finding
+      const nonStringQuote = parseDosClawAuditOutput(
+        JSON.stringify(
+          buildBaseAudit({
+            findings: [{ ...baseFlagFinding, evidenceQuote: ["bad", "type"] }],
+          })
+        )
+      )
+      expect(nonStringQuote).not.toBeNull()
+      expect(nonStringQuote?.riskAdjustment).toBe(25)
+      expect(nonStringQuote?.findings).toHaveLength(1)
+      expect(nonStringQuote?.findings[0].severity).toBe("flag")
+      expect(nonStringQuote?.findings[0].evidenceQuote).toBeUndefined()
+
+      // 10. Dropped malformed findings prevent negative riskAdjustment from lowering the risk score
+      const droppedWithNegativeAdj = parseDosClawAuditOutput(
+        JSON.stringify(
+          buildBaseAudit({
+            riskAdjustment: -12,
+            findings: [{ pillar: "campaign_content", severity: "FLAG", titleVi: "Invalid enum", detailVi: "x" }],
+          })
+        )
+      )
+      expect(droppedWithNegativeAdj).not.toBeNull()
+      expect(droppedWithNegativeAdj?.findings).toEqual([])
+      expect(droppedWithNegativeAdj?.riskAdjustment).toBe(0)
+
+      // 11. Decree 13 PII straddling the truncation boundary is scrubbed BEFORE truncation
+      const piiStraddlingQuote = parseDosClawAuditOutput(
+        JSON.stringify(
+          buildBaseAudit({
+            findings: [
+              {
+                ...baseFlagFinding,
+                evidenceQuote: `${"a".repeat(AI_AUDITOR_MAX_EVIDENCE_QUOTE_CHARS - 8)} scammer@example.com`,
+              },
+            ],
+            summaryVi: `${"s".repeat(AI_AUDITOR_MAX_SUMMARY_CHARS - 6)} 0912345678`,
+          })
+        )
+      )
+      expect(piiStraddlingQuote).not.toBeNull()
+      expect(piiStraddlingQuote?.findings[0].evidenceQuote).not.toContain("scammer")
+      expect(piiStraddlingQuote?.findings[0].evidenceQuote).not.toContain("@example")
+      expect(piiStraddlingQuote?.summaryVi).not.toContain("091234")
+    })
+
+    it("logs a single PII-free diagnostic line with Zod paths and codes on schema parse failure, distinguishable from DOS Claw outages/timeouts (DOS/Give#1404)", async () => {
+      setValidDosClawEnv()
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+      const sensitiveText =
+        "Liên hệ 0912345678 hoặc scammer@example.com chuyển STK 19034567890123 https://evil.example/pay"
+      const schemaFailInvoke = vi.fn().mockResolvedValue({
+        status: "ok",
+        sessionId: "ses_schema_fail",
+        text: JSON.stringify({
+          summaryVi: sensitiveText,
+          riskAdjustment: "not-a-number",
+          findings: "not-an-array",
+          decree93Gaps: [],
+          recommendedChecksVi: [],
+        }),
+      } satisfies DosClawTurnResult)
+
+      const schemaFailRes = await runAiCampaignAudit(
+        { surface: "public", campaignTitle: "Chiến dịch kiểm thử log lỗi schema" },
+        { deterministicSignals: [], dosafeFlaggedCount: 0 },
+        { invokeDosClaw: schemaFailInvoke }
+      )
+
+      expect(schemaFailRes.status).toBe("error")
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      const schemaWarnLine = String(warnSpy.mock.calls[0]?.[0] ?? "")
+      expect(schemaWarnLine).toContain("[give:ai-auditor] schema_parse_failed")
+      expect(schemaWarnLine).toContain("reason=schema_validation_failed")
+      expect(schemaWarnLine).toContain("riskAdjustment:invalid_type")
+      expect(schemaWarnLine).toContain("findings:invalid_type")
+      // Zero raw model text, quotes, URLs, or PII may leak into logs
+      expect(schemaWarnLine).not.toContain("0912345678")
+      expect(schemaWarnLine).not.toContain("scammer@example.com")
+      expect(schemaWarnLine).not.toContain("19034567890123")
+      expect(schemaWarnLine).not.toContain("evil.example")
+      expect(schemaWarnLine).not.toContain("not-a-number")
+
+      warnSpy.mockClear()
+
+      // Non-JSON reply logs invalid_json with zero raw reply body
+      const invalidJsonInvoke = vi.fn().mockResolvedValue({
+        status: "ok",
+        sessionId: "ses_invalid_json",
+        text: `Raw prose leak ${sensitiveText}`,
+      } satisfies DosClawTurnResult)
+
+      const invalidJsonRes = await runAiCampaignAudit(
+        { surface: "public", campaignTitle: "Chiến dịch kiểm thử log non-JSON" },
+        { deterministicSignals: [], dosafeFlaggedCount: 0 },
+        { invokeDosClaw: invalidJsonInvoke }
+      )
+      expect(invalidJsonRes.status).toBe("error")
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      const invalidJsonWarnLine = String(warnSpy.mock.calls[0]?.[0] ?? "")
+      expect(invalidJsonWarnLine).toContain("[give:ai-auditor] schema_parse_failed")
+      expect(invalidJsonWarnLine).toContain("reason=invalid_json")
+      expect(invalidJsonWarnLine).not.toContain("Raw prose leak")
+      expect(invalidJsonWarnLine).not.toContain("0912345678")
+      expect(invalidJsonWarnLine).not.toContain("scammer@example.com")
+
+      warnSpy.mockClear()
+
+      // DOS Claw outages and timeouts must NOT emit schema_parse_failed warnings
+      for (const outage of [
+        { status: "timeout", sessionId: "ses_to" } satisfies DosClawTurnResult,
+        { status: "agent_unavailable", retryAfterSeconds: 30, sessionId: "ses_unavail" } satisfies DosClawTurnResult,
+        { status: "error", errorCode: "agent_error", sessionId: "ses_err" } satisfies DosClawTurnResult,
+      ]) {
+        const outageInvoke = vi.fn().mockResolvedValue(outage)
+        await runAiCampaignAudit(
+          { surface: "public", campaignTitle: "Chiến dịch kiểm thử outage" },
+          { deterministicSignals: [], dosafeFlaggedCount: 0 },
+          { invokeDosClaw: outageInvoke }
+        )
+      }
+      expect(warnSpy).not.toHaveBeenCalled()
+
+      // Dropping individually invalid findings logs a PII-free count warning without leaking raw finding text
+      const droppedFindingInvoke = vi.fn().mockResolvedValue({
+        status: "ok",
+        sessionId: "ses_dropped_finding",
+        text: JSON.stringify({
+          summaryVi: "Phát hiện dấu hiệu bất thường.",
+          riskAdjustment: 20,
+          findings: [
+            { pillar: "unknown", severity: "flag", titleVi: sensitiveText, detailVi: sensitiveText },
+            {
+              pillar: "bank_account",
+              severity: "flag",
+              titleVi: "Chuyển khoản ngoài nền tảng",
+              detailVi: "Yêu cầu chuyển vào tài khoản cá nhân.",
+            },
+          ],
+          decree93Gaps: [],
+          recommendedChecksVi: [],
+        }),
+      } satisfies DosClawTurnResult)
+      const droppedRes = await runAiCampaignAudit(
+        { surface: "public", campaignTitle: "Chiến dịch kiểm thử log dropped finding" },
+        { deterministicSignals: [], dosafeFlaggedCount: 0 },
+        { invokeDosClaw: droppedFindingInvoke }
+      )
+      expect(droppedRes.status).toBe("ok")
+      expect(droppedRes.findings).toHaveLength(1)
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      const droppedWarnLine = String(warnSpy.mock.calls[0]?.[0] ?? "")
+      expect(droppedWarnLine).toBe("[give:ai-auditor] dropped_invalid_findings count=1")
+      expect(droppedWarnLine).not.toContain("0912345678")
+      expect(droppedWarnLine).not.toContain("scammer@example.com")
     })
 
     it("returns timeout or error cleanly with zero AI Gateway fallback when DOS Claw fails — even if VERCEL_OIDC_TOKEN and AI_GATEWAY_API_KEY are set", async () => {
