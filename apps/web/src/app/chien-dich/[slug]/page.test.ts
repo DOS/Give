@@ -2101,6 +2101,7 @@ describe("CampaignPage pre-launch 'Sắp ra mắt' teaser & FollowButton (DOS/Gi
     expect(html).toContain("Nhận thông báo khi mở")
     expect(html).toContain("18 người đang chờ")
     expect(doc.querySelector(`a[href="/auth/login?return_path=%2Fchien-dich%2F${SLUG}"]`)).not.toBeNull()
+    expect(doc.querySelector('[data-slot="campaign-email-alert-box"][data-variant="prelaunch"]')).not.toBeNull()
 
     // ZERO money/QR/donation/pledge/poster/statement/transparency/impact leakage on pre-launch!
     expect(state.serviceCalls.some((c) => c.target === "rpc:payment_account")).toBe(false)
@@ -3145,7 +3146,7 @@ describe("CampaignPage public corporate sponsor matching (DOS/Give#490)", () => 
     ratio_den: 1,
     match_cap_vnd: 50_000_000,
     starts_at: "2026-11-01T00:00:00.000Z",
-    ends_at: "2026-12-31T23:59:59.000Z",
+    ends_at: "2099-12-31T23:59:59.000Z",
     status: "active",
     eligible_community_vnd: 20_000_000,
     matched_commitment_vnd: 20_000_000,
@@ -3856,7 +3857,7 @@ describe("CampaignPage ?amount= prefill & sponsor match DonateForm bridge (DOS/G
     ratio_den: 1,
     match_cap_vnd: 50_000_000,
     starts_at: "2026-11-01T00:00:00.000Z",
-    ends_at: "2026-12-31T00:00:00.000Z",
+    ends_at: "2099-12-31T00:00:00.000Z",
     status: "active",
     eligible_community_vnd: 10_000_000,
     matched_commitment_vnd: 10_000_000,
@@ -3933,6 +3934,113 @@ describe("CampaignPage ?amount= prefill & sponsor match DonateForm bridge (DOS/G
 
     // Unreached milestone unlock_note is never leaked into DonateForm client props or SSR preview
     expect(donateSection.innerHTML).not.toContain("Bắt đầu nghiệm thu mái.")
+  })
+
+  it("omits 1:1 match chips, calculator, and DonateForm preview when round is expired or not yet started, while keeping exact ends_at and open secondary rounds active (DOS/Give#1410)", async () => {
+    const startsAt = "2026-01-01T00:00:00.000Z"
+    const endsAt = "2026-01-31T23:59:59.000Z"
+    const endsAtMs = Date.parse(endsAt)
+    const boundedMatch = {
+      ...ACTIVE_MATCH,
+      id: "14100000-0000-4000-8000-000000000001",
+      starts_at: startsAt,
+      ends_at: endsAt,
+      remaining_cap_vnd: 40_000_000,
+    }
+    const baseAnon = state.anonHandler
+
+    vi.useFakeTimers()
+    try {
+      // 1. After ends_at -> NO pills, NO calculator, NO DonateForm match preview, neutral expired badge
+      vi.setSystemTime(new Date(endsAtMs + 1))
+      state.anonHandler = (call) => {
+        if (call.target === "rpc:list_public_campaign_sponsor_matches") return { data: [boundedMatch] }
+        return baseAnon(call)
+      }
+      const expiredHtml = await renderPageHtml(
+        await CampaignPage({
+          params: Promise.resolve({ slug: SLUG }),
+          searchParams: Promise.resolve({ amount: "250000" }),
+        })
+      )
+      const expiredDoc = parseDoc(expiredHtml)
+      expect(expiredDoc.querySelector("[data-sponsor-match-pill]")).toBeNull()
+      expect(expiredDoc.querySelector("[data-mobile-sponsor-pill]")).toBeNull()
+      expect(expiredDoc.querySelector("[data-sponsor-match-calculator]")).toBeNull()
+      expect(expiredDoc.querySelector("[data-sponsor-status-badge]")?.textContent?.trim()).toBe(
+        "Đã hết thời gian đối ứng"
+      )
+      expect(expiredHtml).not.toContain("Ủng hộ ngay để kích hoạt đối ứng")
+      expect(expiredDoc.querySelector("section#ung-ho [data-donate-impact-preview]")?.textContent ?? "").not.toContain(
+        "đối ứng"
+      )
+
+      // 2. Before starts_at -> NO pills, NO calculator, NO DonateForm match preview, "Sắp mở đối ứng" badge
+      vi.setSystemTime(new Date(Date.parse(startsAt) - 1))
+      const notStartedHtml = await renderPageHtml(
+        await CampaignPage({
+          params: Promise.resolve({ slug: SLUG }),
+          searchParams: Promise.resolve({ amount: "250000" }),
+        })
+      )
+      const notStartedDoc = parseDoc(notStartedHtml)
+      expect(notStartedDoc.querySelector("[data-sponsor-match-pill]")).toBeNull()
+      expect(notStartedDoc.querySelector("[data-mobile-sponsor-pill]")).toBeNull()
+      expect(notStartedDoc.querySelector("[data-sponsor-match-calculator]")).toBeNull()
+      expect(notStartedDoc.querySelector("[data-sponsor-status-badge]")?.textContent?.trim()).toBe("Sắp mở đối ứng")
+      expect(
+        notStartedDoc.querySelector("section#ung-ho [data-donate-impact-preview]")?.textContent ?? ""
+      ).not.toContain("đối ứng")
+
+      // 3. Exactly at ends_at -> STILL open everywhere (matching SQL <= p_ends_at)
+      vi.setSystemTime(new Date(endsAtMs))
+      const exactEndHtml = await renderPageHtml(
+        await CampaignPage({
+          params: Promise.resolve({ slug: SLUG }),
+          searchParams: Promise.resolve({ amount: "250000" }),
+        })
+      )
+      const exactEndDoc = parseDoc(exactEndHtml)
+      expect(exactEndDoc.querySelector("[data-sponsor-match-pill]")).not.toBeNull()
+      expect(exactEndDoc.querySelector("[data-mobile-sponsor-pill]")).not.toBeNull()
+      expect(exactEndDoc.querySelector("[data-sponsor-match-calculator]")).not.toBeNull()
+      expect(exactEndDoc.querySelector("section#ung-ho [data-donate-impact-preview]")?.textContent).toContain(
+        "+250.000"
+      )
+
+      // 4. 1 expired + 1 open -> open round is chosen as primary for pills, card, and DonateForm
+      vi.setSystemTime(new Date("2026-02-05T00:00:00.000Z"))
+      const openSecondMatch = {
+        ...ACTIVE_MATCH,
+        id: "14100000-0000-4000-8000-000000000002",
+        sponsor_name: "Tập đoàn Đối Ứng Thứ Hai",
+        ratio_num: 2,
+        ratio_den: 1,
+        starts_at: "2026-02-01T00:00:00.000Z",
+        ends_at: "2026-02-28T23:59:59.000Z",
+        remaining_cap_vnd: 15_000_000,
+      }
+      state.anonHandler = (call) => {
+        if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+          return { data: [boundedMatch, openSecondMatch] }
+        }
+        return baseAnon(call)
+      }
+      const mixedHtml = await renderPageHtml(
+        await CampaignPage({
+          params: Promise.resolve({ slug: SLUG }),
+          searchParams: Promise.resolve({ amount: "250000" }),
+        })
+      )
+      const mixedDoc = parseDoc(mixedHtml)
+      expect(mixedDoc.querySelector("[data-sponsor-match-pill]")?.textContent).toContain("15.000.000")
+      expect(mixedDoc.querySelector("#sponsor-match-heading")?.textContent?.trim()).toBe("Tập đoàn Đối Ứng Thứ Hai")
+      const mixedPreview = mixedDoc.querySelector("section#ung-ho [data-donate-impact-preview]")?.textContent ?? ""
+      expect(mixedPreview).toContain("+500.000")
+      expect(mixedPreview).toContain("đối ứng 2:1")
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("ignores malformed or out-of-bounds ?amount= query parameters cleanly", async () => {
@@ -4924,5 +5032,33 @@ describe("CampaignPage MobileActionBar progress strip (DOS/Give#1190)", () => {
     expect(stripText).toContain("Đã nhận")
     expect(stripText).toContain("25.000.000")
     expect(stripText).not.toContain("%")
+  })
+})
+
+describe("CampaignPage zero-login email alert box visibility (DOS/Give#1178)", () => {
+  it("shows live email alert box on public live campaigns and hides it on ended or draft preview campaigns", async () => {
+    const liveHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const liveDoc = parseDoc(liveHtml)
+    expect(liveDoc.querySelector('[data-slot="campaign-email-alert-box"][data-variant="live"]')).not.toBeNull()
+
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("closed") }
+      return baseAnon(call)
+    }
+    const closedHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const closedDoc = parseDoc(closedHtml)
+    expect(closedDoc.querySelector('[data-slot="campaign-email-alert-box"]')).toBeNull()
+
+    state.anonHandler = () => ({ data: null })
+    state.session = { user: { id: VIEWER, email: "org@dos.me", name: "Người tổ chức" }, accessToken: "org-token" }
+    state.userHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("draft") }
+      if (call.target === "campaign_milestones" || call.target === "campaign_media") return { data: [] }
+      return undefined
+    }
+    const draftHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const draftDoc = parseDoc(draftHtml)
+    expect(draftDoc.querySelector('[data-slot="campaign-email-alert-box"]')).toBeNull()
   })
 })

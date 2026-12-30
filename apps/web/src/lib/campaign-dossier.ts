@@ -14,6 +14,7 @@ import {
 } from "./campaigns"
 import { formatDate, formatDateTime, progressPercent } from "./format"
 import {
+  getSponsorMatchWindowState,
   sponsorMatchStatusMeta,
   type PublicCampaignSponsorMatch,
   type PublicSponsorMatchStatus,
@@ -194,6 +195,8 @@ export interface DossierSponsorMatch {
   statusTone: SponsorMatchStatusMeta["tone"]
   isFulfilled: boolean
   isExhaustedActive: boolean
+  isEndedActive?: boolean
+  isNotStartedActive?: boolean
   isUnreconciledFulfilled: boolean
   ratioNum: number
   ratioDen: number
@@ -227,6 +230,27 @@ export function isUnreconciledFulfilledSponsorMatch(match: DossierSponsorMatch):
 /** Shared Decree 93 dossier predicate: true ONLY for `active` rounds explicitly marked cap-exhausted. */
 export function isExhaustedActiveSponsorMatch(match: DossierSponsorMatch): boolean {
   return match.status === "active" && match.isExhaustedActive === true
+}
+
+/** Shared Decree 93 dossier predicate: true for `active` rounds whose time window has ended (or is invalid). */
+export function isEndedActiveSponsorMatch(match: DossierSponsorMatch): boolean {
+  return match.status === "active" && !isExhaustedActiveSponsorMatch(match) && match.isEndedActive === true
+}
+
+/** Shared Decree 93 dossier predicate: true for `active` rounds scheduled to start in the future. */
+export function isNotStartedActiveSponsorMatch(match: DossierSponsorMatch): boolean {
+  return match.status === "active" && !isExhaustedActiveSponsorMatch(match) && match.isNotStartedActive === true
+}
+
+/** Shared Decree 93 dossier predicate: true ONLY for currently accruing open `active` rounds. */
+export function isAccruingOpenSponsorMatch(match: DossierSponsorMatch): boolean {
+  return (
+    match.status === "active" &&
+    !isExhaustedActiveSponsorMatch(match) &&
+    !isEndedActiveSponsorMatch(match) &&
+    !isNotStartedActiveSponsorMatch(match) &&
+    match.remainingCapVnd > 0
+  )
 }
 
 export interface DossierCaveats {
@@ -592,19 +616,31 @@ export function buildCampaignDossier(input: BuildCampaignDossierInput): Campaign
     const isFulfilled = match.status === "fulfilled" && rawVerifiedAmountVnd !== null
     const verifiedAmountVnd = isFulfilled ? rawVerifiedAmountVnd : null
     const isUnreconciledFulfilled = match.status === "fulfilled" && !isFulfilled
+    const windowState = getSponsorMatchWindowState(match, nowIso)
     const isExhaustedActive = match.status === "active" && rawRemainingCapVnd !== null && rawRemainingCapVnd <= 0
+    const isEndedActive =
+      match.status === "active" && !isExhaustedActive && (windowState === "ended" || windowState === "invalid")
+    const isNotStartedActive = match.status === "active" && !isExhaustedActive && windowState === "not_started"
     const baseStatusMeta = sponsorMatchStatusMeta(match.status)
     const statusLabel = isUnreconciledFulfilled
       ? "Chờ đối soát"
       : isExhaustedActive
         ? "Đã chạm trần đối ứng"
-        : baseStatusMeta.label
+        : isEndedActive
+          ? "Đã hết thời gian đối ứng"
+          : isNotStartedActive
+            ? "Sắp mở đối ứng"
+            : baseStatusMeta.label
     const statusTone: SponsorMatchStatusMeta["tone"] = isUnreconciledFulfilled
       ? "warning"
-      : isExhaustedActive
+      : isExhaustedActive || isEndedActive
         ? "neutral"
-        : baseStatusMeta.tone
+        : isNotStartedActive
+          ? "info"
+          : baseStatusMeta.tone
     const transferIso = match.settlement_booked_at ?? match.fulfilled_at
+    const safeDate = (iso: string | null | undefined) =>
+      typeof iso === "string" && Number.isFinite(Date.parse(iso)) ? formatDate(iso) : null
     return {
       id: match.id,
       sponsorName: safeTrim(match.sponsor_name) || "Doanh nghiệp tài trợ",
@@ -614,6 +650,8 @@ export function buildCampaignDossier(input: BuildCampaignDossierInput): Campaign
       statusTone,
       isFulfilled,
       isExhaustedActive,
+      isEndedActive,
+      isNotStartedActive,
       isUnreconciledFulfilled,
       ratioNum: match.ratio_num > 0 ? Math.trunc(match.ratio_num) : 1,
       ratioDen: match.ratio_den > 0 ? Math.trunc(match.ratio_den) : 1,
@@ -622,9 +660,9 @@ export function buildCampaignDossier(input: BuildCampaignDossierInput): Campaign
       matchedCommitmentVnd,
       remainingCapVnd,
       verifiedAmountVnd,
-      startsAtText: formatDate(match.starts_at),
-      endsAtText: match.ends_at ? formatDate(match.ends_at) : null,
-      transferDateText: isFulfilled && transferIso ? formatDate(transferIso) : null,
+      startsAtText: safeDate(match.starts_at) ?? "—",
+      endsAtText: safeDate(match.ends_at),
+      transferDateText: isFulfilled ? safeDate(transferIso) : null,
     }
   })
 

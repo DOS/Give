@@ -16,9 +16,13 @@ const state = vi.hoisted(() => ({
   serviceHandler: (() => undefined) as Handler,
   userCalls: [] as Call[],
   serviceCalls: [] as Call[],
+  scheduleUpdateAlertMock: vi.fn(),
 }))
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
+vi.mock("@/server/email/campaign-alerts", () => ({
+  scheduleCampaignUpdateEmailAlert: (...args: unknown[]) => state.scheduleUpdateAlertMock(...args),
+}))
 // Like Next's redirect(), stop the action where it is called.
 vi.mock("next/navigation", () => ({
   redirect: vi.fn((url: string) => {
@@ -91,6 +95,7 @@ beforeEach(() => {
   state.userCalls.length = 0
   state.serviceCalls.length = 0
   state.serviceHandler = () => undefined
+  state.scheduleUpdateAlertMock.mockClear()
   vi.mocked(revalidatePath).mockClear()
   vi.mocked(getSession).mockResolvedValue({ user: { id: USER, email: null, name: null }, accessToken: "token" })
 })
@@ -899,6 +904,7 @@ describe("saveYoutubeVideo and removeYoutubeVideo", () => {
         ["/quan-ly/chien-dich"],
         ["/chien-dich/quy-hoc-bong-abcde"],
       ])
+      expect(state.scheduleUpdateAlertMock).not.toHaveBeenCalled()
     }
   )
 
@@ -1175,6 +1181,7 @@ describe("postUpdate", () => {
         ["/quan-ly/chien-dich"],
         ["/chien-dich/quy-hoc-bong-abcde"],
       ])
+      expect(state.scheduleUpdateAlertMock).not.toHaveBeenCalled()
     }
   )
 
@@ -1242,6 +1249,19 @@ describe("postUpdate", () => {
         },
       ])
       expect(state.serviceCalls).toHaveLength(0)
+      expect(state.scheduleUpdateAlertMock).not.toHaveBeenCalled()
+
+      // Public published update DOES schedule zero-login subscriber email alert
+      const pubRes = await postUpdate(CAMPAIGN, null, updateForm({ visibility: "public", intent: "publish" }))
+      expect(pubRes).toEqual({ ok: true, message: "Đã đăng cập nhật." })
+      expect(state.scheduleUpdateAlertMock).toHaveBeenCalledTimes(1)
+      expect(state.scheduleUpdateAlertMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          campaignId: CAMPAIGN,
+          campaignSlug: "quy-hoc-bong-abcde",
+          updateTitle: "Đã trao đợt 1",
+        })
+      )
     } finally {
       vi.useRealTimers()
     }

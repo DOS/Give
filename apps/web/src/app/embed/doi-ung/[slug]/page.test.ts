@@ -514,6 +514,100 @@ describe("/embed/doi-ung/[slug] rendering, BigInt accounting & security (DOS/Giv
     expect(futureCampaignDoc.querySelector("[data-csr-embed-remaining]")?.textContent?.trim()).toBe("40.000.000 ₫")
   })
 
+  it("keeps exact now === ends_at open (matching SQL <= p_ends_at) and closes 1ms after ends_at or on malformed ends_at (DOS/Give#1410)", async () => {
+    const baseHandler = state.anonHandler
+    const startsAt = "2026-01-01T00:00:00.000Z"
+    const endsAt = "2026-01-31T23:59:59.000Z"
+    const endsAtMs = Date.parse(endsAt)
+    const boundedRound = {
+      ...defaultSponsorMatches()[1],
+      id: "boundary-round",
+      starts_at: startsAt,
+      ends_at: endsAt,
+      remaining_cap_vnd: 25_000_000,
+    }
+
+    vi.useFakeTimers()
+    try {
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return {
+            data: {
+              ...campaignFixture("live", "give"),
+              starts_at: "2025-12-01T00:00:00.000Z",
+              ends_at: "2099-12-31T00:00:00.000Z",
+            },
+          }
+        }
+        if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+          return { data: [boundedRound] }
+        }
+        return baseHandler(call)
+      }
+
+      // Exactly at ends_at -> STILL open
+      vi.setSystemTime(new Date(endsAtMs))
+      const atExactEndDoc = parseDoc(
+        renderToStaticMarkup(await EmbedCsrImpactPage({ params: Promise.resolve({ slug: SLUG }) }))
+      )
+      expect(atExactEndDoc.querySelector("[data-csr-embed-status]")?.textContent?.trim()).toBe("Đang mở đối ứng")
+
+      // 1ms after ends_at -> ended
+      vi.setSystemTime(new Date(endsAtMs + 1))
+      const afterEndDoc = parseDoc(
+        renderToStaticMarkup(await EmbedCsrImpactPage({ params: Promise.resolve({ slug: SLUG }) }))
+      )
+      expect(afterEndDoc.querySelector("[data-csr-embed-status]")?.textContent?.trim()).toBe("Đã kết thúc")
+      expect(afterEndDoc.querySelector("[data-csr-embed-remaining]")?.textContent?.trim()).toBe("0 ₫")
+
+      // Malformed ends_at fails closed to "Đã kết thúc"
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return {
+            data: {
+              ...campaignFixture("live", "give"),
+              starts_at: "2025-12-01T00:00:00.000Z",
+              ends_at: "2099-12-31T00:00:00.000Z",
+            },
+          }
+        }
+        if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+          return { data: [{ ...boundedRound, ends_at: "invalid-date" }] }
+        }
+        return baseHandler(call)
+      }
+      vi.setSystemTime(new Date("2026-01-15T00:00:00.000Z"))
+      const invalidEndDoc = parseDoc(
+        renderToStaticMarkup(await EmbedCsrImpactPage({ params: Promise.resolve({ slug: SLUG }) }))
+      )
+      expect(invalidEndDoc.querySelector("[data-csr-embed-status]")?.textContent?.trim()).toBe("Đã kết thúc")
+
+      // Expired paused round does NOT count remaining cap as open accruing
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return {
+            data: {
+              ...campaignFixture("live", "give"),
+              starts_at: "2025-12-01T00:00:00.000Z",
+              ends_at: "2099-12-31T00:00:00.000Z",
+            },
+          }
+        }
+        if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+          return { data: [{ ...boundedRound, status: "paused", ends_at: endsAt }] }
+        }
+        return baseHandler(call)
+      }
+      vi.setSystemTime(new Date(endsAtMs + 1))
+      const expiredPausedDoc = parseDoc(
+        renderToStaticMarkup(await EmbedCsrImpactPage({ params: Promise.resolve({ slug: SLUG }) }))
+      )
+      expect(expiredPausedDoc.querySelector("[data-csr-embed-remaining]")?.textContent?.trim()).toBe("0 ₫")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("shows 'Tạm dừng' for multi-round paused campaigns with 0 remaining cap and propagates transient RPC errors while keeping metadata fail-closed", async () => {
     const baseHandler = state.anonHandler
     const pausedZeroCap = {

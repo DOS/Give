@@ -82,6 +82,15 @@ export const newCampaignSchema = z.object({
   goal_amount: money.refine((v) => v >= MIN_GOAL, "Mục tiêu tối thiểu là 10.000 ₫"),
 })
 
+export const newCampaignDraftOutlineSchema = z.object({
+  summary: optionalText(200),
+  story: z
+    .string()
+    .transform((v) => v.replace(/\r\n?/g, "\n").trim())
+    .pipe(z.string().max(50000))
+    .transform((v) => (v === "" ? null : v)),
+})
+
 const paymentWindowDays = z.string().transform((value, ctx) => {
   if (value.trim() === "") return 7
   const days = Number(value)

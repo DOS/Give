@@ -40,7 +40,7 @@ function makeRow(overrides: Partial<AdminSponsorMatchRow> = {}): AdminSponsorMat
     ratio_den: 1,
     match_cap_vnd: 50_000_000,
     starts_at: "2026-12-01T00:00:00.000Z",
-    ends_at: "2026-12-31T16:59:59.000Z",
+    ends_at: "2099-12-31T16:59:59.000Z",
     status: "active",
     eligible_community_vnd: 20_000_000,
     matched_commitment_vnd: 20_000_000,
@@ -75,9 +75,14 @@ function renderCard(
   {
     selfId = FINANCE_ID,
     candidates = [SAMPLE_CANDIDATE],
-  }: { selfId?: string; candidates?: readonly ReconcilableBankTransaction[] } = {}
+    now,
+  }: {
+    selfId?: string
+    candidates?: readonly ReconcilableBankTransaction[]
+    now?: Date | number | string
+  } = {}
 ) {
-  const item = buildAdminSponsorMatchWorkbenchItem(makeRow(rowOverrides), selfId, candidates)
+  const item = buildAdminSponsorMatchWorkbenchItem(makeRow(rowOverrides), selfId, candidates, now)
   const html = renderToStaticMarkup(createElement(SponsorMatchCard, { item })).replace(/\u00a0/g, " ")
   return { html, doc: parser.parseFromString(html, "text/html") }
 }
@@ -240,5 +245,60 @@ describe("admin SponsorMatchCard (DOS/Give#956)", () => {
     expect(openView.doc.querySelector('details[data-match-action="status"]')?.parentElement?.className).toContain(
       "print:hidden"
     )
+  })
+
+  it("renders an actionable warning hint badge on expired active rounds in /admin/matches (DOS/Give#1410)", () => {
+    const endsAt = "2026-01-31T23:59:59.000Z"
+    const endsAtMs = Date.parse(endsAt)
+
+    // 1ms after ends_at -> expired active round shows staff action hint badge
+    const expiredView = renderCard(
+      {
+        status: "active",
+        starts_at: "2026-01-01T00:00:00.000Z",
+        ends_at: endsAt,
+      },
+      { now: endsAtMs + 1 }
+    )
+    const hintBadge = expiredView.doc.querySelector("[data-admin-match-expired-badge]")
+    expect(hintBadge).not.toBeNull()
+    expect(hintBadge?.textContent?.trim()).toBe("Đã quá hạn đối ứng — cần chốt chuyển khoản")
+    expect(hintBadge?.className).toContain("bg-warning-soft")
+    expect(hintBadge?.className).toContain("text-warning")
+    expect(hintBadge?.className.split(/\s+/)).toContain("whitespace-normal")
+    expect(hintBadge?.parentElement?.className.split(/\s+/)).toContain("min-w-0")
+
+    // Exactly at ends_at -> NOT expired yet
+    const exactEndView = renderCard(
+      {
+        status: "active",
+        starts_at: "2026-01-01T00:00:00.000Z",
+        ends_at: endsAt,
+      },
+      { now: endsAtMs }
+    )
+    expect(exactEndView.doc.querySelector("[data-admin-match-expired-badge]")).toBeNull()
+
+    // ends_at = null -> never expired
+    const unboundedView = renderCard(
+      {
+        status: "active",
+        starts_at: "2026-01-01T00:00:00.000Z",
+        ends_at: null,
+      },
+      { now: endsAtMs + 1 }
+    )
+    expect(unboundedView.doc.querySelector("[data-admin-match-expired-badge]")).toBeNull()
+
+    // Already moved to closed_pending_transfer -> no expired-active hint
+    const closedPendingView = renderCard(
+      {
+        status: "closed_pending_transfer",
+        starts_at: "2026-01-01T00:00:00.000Z",
+        ends_at: endsAt,
+      },
+      { now: endsAtMs + 1 }
+    )
+    expect(closedPendingView.doc.querySelector("[data-admin-match-expired-badge]")).toBeNull()
   })
 })

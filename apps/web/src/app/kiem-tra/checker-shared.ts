@@ -8,6 +8,7 @@
  * server modules (`client-boundary.test.ts`).
  */
 
+import { KIEM_TRA_FAQ_ITEMS, type KiemTraFaqItem } from "@/lib/ai-screening/checker-presets"
 import type { ImageScanConfidence, ImageScanSourceKind } from "@/lib/ai-screening/image-scanner-types"
 import {
   classifyLinkTarget,
@@ -1099,35 +1100,6 @@ export {
   type TrafficLightVerdict,
 } from "@/lib/ai-screening/traffic-light"
 
-export interface AiCheckerFaqItem {
-  id: string
-  question: string
-  answer: string
-}
+export type AiCheckerFaqItem = KiemTraFaqItem
 
-export const AI_CHECKER_FAQS: readonly AiCheckerFaqItem[] = [
-  {
-    id: "how-ai-checker-works",
-    question: "Công cụ kiểm tra độ tin cậy bằng AI trên Give hoạt động như thế nào?",
-    answer:
-      "Hệ thống kết hợp nhiều bước kiểm tra tự động song song: (1) bộ quy tắc minh bạch Give (định dạng SĐT, số tài khoản, dấu hiệu dụ chuyển khoản ngoài nền tảng, khớp mục tiêu – mốc giải ngân), (2) đối chiếu dữ liệu công khai trên Give.vn, (3) tra cứu tín hiệu cảnh báo từ dữ liệu chống lừa đảo cộng đồng, và (4) tổng hợp phân tích ngữ cảnh theo Nghị định 93/2021/NĐ-CP bằng AI.",
-  },
-  {
-    id: "decree-13-zero-storage",
-    question: "Thông tin số điện thoại, tài khoản ngân hàng hoặc bài đăng tôi nhập có bị lưu lại không?",
-    answer:
-      "Không. Tuân thủ nguyên tắc tối thiểu hóa dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP, Give KHÔNG lưu nội dung bạn tra cứu vào cơ sở dữ liệu hay nhật ký hệ thống. Số điện thoại và số tài khoản luôn được che ẩn (****XXXX) khi hiển thị, được ẩn danh trước khi gửi phân tích AI và chỉ xử lý tạm thời trong bộ nhớ để trả kết quả ngay cho bạn.",
-  },
-  {
-    id: "why-ai-no-auto-ban",
-    question: "Kết quả điểm rủi ro cao có đồng nghĩa tài khoản hay chiến dịch đó chắc chắn lừa đảo không?",
-    answer:
-      "Không. Kết quả sàng lọc tự động chỉ mang tính chất tham khảo hỗ trợ cộng đồng nhận diện sớm các dấu hiệu bất thường hoặc thiếu thông tin minh bạch. Hệ thống không tự động khóa tài khoản hay đưa ra kết luận pháp lý; mọi quyết định ủng hộ hoặc xử lý vi phạm cần có con người đối chiếu trực tiếp sao kê ngân hàng, biên bản phối hợp địa phương và giấy tờ pháp lý.",
-  },
-  {
-    id: "how-to-report-scam",
-    question: "Nếu phát hiện dấu hiệu giả mạo hoặc lừa đảo kêu gọi từ thiện, tôi nên báo cáo ở đâu?",
-    answer:
-      "Nếu chiến dịch nằm trên Give.vn hoặc có dấu hiệu giả mạo thương hiệu Give, bạn hãy gửi phản ánh kèm ảnh chụp màn hình và đường dẫn qua trang Liên hệ (/lien-he#bao-cao-vi-pham) để đội ngũ kiểm duyệt xác minh thủ công. Trường hợp đã chuyển nhầm tiền vào tài khoản nghi lừa đảo ngoài nền tảng, hãy liên hệ ngay ngân hàng phát hành thẻ và cơ quan công an gần nhất để được hỗ trợ kịp thời.",
-  },
-]
+export const AI_CHECKER_FAQS: readonly AiCheckerFaqItem[] = KIEM_TRA_FAQ_ITEMS

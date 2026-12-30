@@ -22,6 +22,7 @@ import { campaignMediaPrefix, detectImageType, MAX_COVER_BYTES, mediaPath, reenc
 import { SLUG_PATTERN } from "@/lib/slug"
 import { dbAs, dbService, MEDIA_BUCKET } from "@/lib/supabase"
 import { campaignContentSchema, firstError, formFields, milestoneSchema, updateSchema } from "@/lib/validation"
+import { scheduleCampaignUpdateEmailAlert } from "@/server/email/campaign-alerts"
 
 const SIGNED_OUT = "Phiên đăng nhập đã hết. Hãy đăng nhập lại."
 const NOT_EDITABLE = "Chỉ sửa được chiến dịch đang là bản nháp hoặc cần chỉnh sửa."
@@ -669,6 +670,15 @@ export async function postUpdate(campaignId: string, _state: ActionResult, form:
       published_at: publish ? new Date().toISOString() : null,
     })
   if (error) return fail(dbErrorMessage(error))
+  if (publish && visibility === "public") {
+    scheduleCampaignUpdateEmailAlert({
+      campaignId: campaign.id,
+      campaignSlug: campaign.slug,
+      eventKey: `post-${Date.now()}`,
+      updateTitle: parsed.data.title,
+      updateExcerpt: parsed.data.body,
+    })
+  }
   refresh(campaign)
   return done(
     publish
@@ -718,6 +728,15 @@ export async function updateDraftUpdate(
   if (!data?.length) return fail(DRAFT_UPDATE_NOT_FOUND)
 
   const updatedVisibility = (data[0] as { visibility?: string } | undefined)?.visibility ?? parsed.data.visibility
+  if (publish && updatedVisibility === "public") {
+    scheduleCampaignUpdateEmailAlert({
+      campaignId: campaign.id,
+      campaignSlug: campaign.slug,
+      eventKey: `update-${updateId}`,
+      updateTitle: parsed.data.title,
+      updateExcerpt: parsed.data.body,
+    })
+  }
   refresh(campaign)
   return done(
     publish
@@ -753,6 +772,14 @@ export async function publishDraftUpdate(
   if (!data?.length) return fail(DRAFT_UPDATE_NOT_FOUND)
 
   const publishedVisibility = (data[0] as { visibility?: string } | undefined)?.visibility
+  if (publishedVisibility === "public") {
+    scheduleCampaignUpdateEmailAlert({
+      campaignId: campaign.id,
+      campaignSlug: campaign.slug,
+      eventKey: `update-${updateId}`,
+      updateId,
+    })
+  }
   refresh(campaign)
   return done(publishedVisibility === "backers" ? "Đã đăng cập nhật cho người ủng hộ." : "Đã đăng cập nhật.")
 }

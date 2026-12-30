@@ -4,6 +4,7 @@ import { notFound, permanentRedirect } from "next/navigation"
 import { ViewTransition } from "react"
 
 import { TypeBadge } from "@/components/badges"
+import { LazyTransparencyProofCardButton } from "@/components/campaign/LazyTransparencyProofCardButton"
 import { StickyAside } from "@/components/campaign/StickyAside"
 import { DemoRecentDonorsCard } from "@/components/demo/DemoRecentDonorsCard"
 import { sampleCoverTransitionName } from "@/components/demo/SampleCampaignCard"
@@ -271,6 +272,24 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
                     <ButtonLink href="#trai-nghiem" size="lg" full data-demo-hero-cta>
                       Ủng hộ thử ngay
                     </ButtonLink>
+                    <LazyTransparencyProofCardButton
+                      data={{
+                        slug: overview.slug,
+                        title: overview.title,
+                        organizerName: overview.organizerName,
+                        organizerVerified: true,
+                        campaignType: overview.type,
+                        raisedVnd: overview.totalResourcesVnd,
+                        goalVnd: overview.goalVnd,
+                        supportersCount: overview.supportersCount,
+                        reconciledCount,
+                        isSample: true,
+                        origin,
+                      }}
+                      label="Thẻ minh bạch"
+                      variant="secondary"
+                      full
+                    />
                     <div className="flex flex-col pt-1 text-sm">
                       <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center justify-center link">
                         Thử đối soát file sao kê ngân hàng

@@ -23,7 +23,9 @@ import {
   DOSSIER_SPONSOR_OPEN_NOTE_PENDING,
   DOSSIER_SPONSOR_OPEN_NOTE_WITH_UNRECONCILED,
   isClosingDossierStatus,
-  isExhaustedActiveSponsorMatch,
+  isAccruingOpenSponsorMatch,
+  isEndedActiveSponsorMatch,
+  isNotStartedActiveSponsorMatch,
   isReconciledSettledSponsorMatch,
   isUnreconciledFulfilledSponsorMatch,
   type CampaignDossierModel,
@@ -149,9 +151,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
   const showUnexplainedWarning = hasUnexplainedOut || caveats.hasUnexplainedInbound
   const fulfilledSponsorMatches = dossier.sponsorMatches.filter(isReconciledSettledSponsorMatch)
   const openSponsorMatches = dossier.sponsorMatches.filter((m) => !isReconciledSettledSponsorMatch(m))
-  const hasAccruingOpenSponsorMatch = openSponsorMatches.some(
-    (m) => m.status === "active" && !isExhaustedActiveSponsorMatch(m) && m.remainingCapVnd > 0
-  )
+  const hasAccruingOpenSponsorMatch = openSponsorMatches.some(isAccruingOpenSponsorMatch)
   const hasUnreconciledOpenSponsorMatch = openSponsorMatches.some(isUnreconciledFulfilledSponsorMatch)
 
   const explainedPercentText =
@@ -878,7 +878,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
                               data-dossier-sponsor-status-badge
                               className={clsx(
                                 "[print-color-adjust:exact]",
-                                match.isExhaustedActive && "border border-border"
+                                (match.isExhaustedActive || isEndedActiveSponsorMatch(match)) && "border border-border"
                               )}
                             >
                               {match.statusLabel}
@@ -886,6 +886,16 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
                             {match.isExhaustedActive && (
                               <p className="mt-1 text-xs text-muted">
                                 Hạn mức đối ứng còn lại {formatVnd(0)} · đóng góp mới không phát sinh thêm đối ứng
+                              </p>
+                            )}
+                            {isEndedActiveSponsorMatch(match) && (
+                              <p className="mt-1 text-xs text-muted">
+                                Đã hết thời gian áp dụng · đóng góp mới không phát sinh thêm đối ứng
+                              </p>
+                            )}
+                            {isNotStartedActiveSponsorMatch(match) && (
+                              <p className="mt-1 text-xs text-muted">
+                                Đợt đối ứng chưa bắt đầu · đóng góp trước ngày mở đợt chưa phát sinh đối ứng
                               </p>
                             )}
                             {match.isUnreconciledFulfilled && (

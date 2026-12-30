@@ -1,9 +1,12 @@
+import { createHash } from "node:crypto"
 import { NextRequest } from "next/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { fakeDb, op, type Call, type Result } from "@/test/fake-db"
 
 const TOKEN = "77777777-7777-4777-8777-777777777777"
+const CAMPAIGN_ALERT_TOKEN = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef0123456789_"
+const CAMPAIGN_ALERT_TOKEN_HASH = createHash("sha256").update(CAMPAIGN_ALERT_TOKEN, "utf8").digest("hex")
 
 const state = vi.hoisted(() => ({ result: {} as Result, calls: [] as Call[] }))
 
@@ -76,5 +79,26 @@ describe("POST /api/email/unsubscribe", () => {
     expect(page.headers.get("location")).toBe(`https://give.vn/email/unsubscribe?t=${TOKEN}&result=error`)
     const oneClick = await POST(post(`?t=${TOKEN}`, { "List-Unsubscribe": "One-Click" }))
     expect(oneClick.status).toBe(503)
+  })
+
+  it("handles zero-login campaign alert tokens via give.unsubscribe_campaign_email (both one-click and form POST, DOS/Give#1178)", async () => {
+    const getRes = GET(new NextRequest(`https://give.vn/api/email/unsubscribe?t=${CAMPAIGN_ALERT_TOKEN}`))
+    expect(getRes.status).toBe(303)
+    expect(getRes.headers.get("location")).toBe(`https://give.vn/email/unsubscribe?t=${CAMPAIGN_ALERT_TOKEN}`)
+    expect(state.calls).toHaveLength(0)
+
+    state.result = { data: [{ unsubscribed: true, status: "unsubscribed" }] }
+    const oneClick = await POST(post(`?t=${CAMPAIGN_ALERT_TOKEN}`, { "List-Unsubscribe": "One-Click" }))
+    expect(oneClick.status).toBe(200)
+    expect(state.calls.map((c) => c.target)).toEqual(["rpc:unsubscribe_campaign_email"])
+    expect(op(state.calls[0], "args")).toEqual([{ p_unsubscribe_token_hash: CAMPAIGN_ALERT_TOKEN_HASH }])
+
+    const pageRes = await POST(post("", { t: CAMPAIGN_ALERT_TOKEN }))
+    expect(pageRes.status).toBe(303)
+    expect(pageRes.headers.get("location")).toBe("https://give.vn/email/unsubscribe?result=done&scope=campaign")
+
+    state.result = { data: [{ unsubscribed: false, status: "not_found" }] }
+    const unknown = await POST(post(`?t=${CAMPAIGN_ALERT_TOKEN}`, { "List-Unsubscribe": "One-Click" }))
+    expect(unknown.status).toBe(404)
   })
 })

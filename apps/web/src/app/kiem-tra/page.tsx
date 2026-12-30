@@ -3,14 +3,15 @@ import Link from "next/link"
 import type { ReactNode } from "react"
 
 import { runPublicAiCheckAction } from "@/app/actions/ai-checker"
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/Accordion"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
-import { BankIcon, LedgerIcon, ShieldIcon, UsersIcon } from "@/components/ui/icons"
-import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
+import { BankIcon, ChevronDownIcon, LedgerIcon, ShieldIcon, UsersIcon } from "@/components/ui/icons"
+import { buildKiemTraJsonLd, KIEM_TRA_FAQ_ITEMS } from "@/lib/ai-screening/checker-presets"
+import { safeJsonLd } from "@/lib/jsonld"
 
 import { AiCheckerClient } from "./AiCheckerClient"
-import { AI_CHECKER_FAQS, sanitizeDeepLinkUrl, type AiCheckerFaqItem } from "./checker-shared"
+import { sanitizeDeepLinkUrl } from "./checker-shared"
+import { KiemTraModToolkit } from "./KiemTraModToolkit"
 
 const HERO_HEADING = "Kiểm tra độ tin cậy trước khi chuyển tiền"
 const HERO_SUBTITLE =
@@ -77,15 +78,6 @@ const FOUR_LAYER_PILLARS: readonly {
   },
 ]
 
-const IMAGE_PRIVACY_FAQ: AiCheckerFaqItem = {
-  id: "decree-13-ephemeral-image",
-  question: "Ảnh chụp bài kêu gọi hoặc biên nhận tải lên /kiem-tra có bị lưu lại không?",
-  answer:
-    "Không. Ảnh chụp màn hình bài kêu gọi Facebook/Zalo hoặc biên nhận chuyển khoản bạn dán hoặc tải lên /kiem-tra chỉ được máy chủ xử lý tạm thời trong phiên yêu cầu để AI trích xuất thông tin và đối chiếu cảnh báo an toàn rồi hủy ngay — tuyệt đối không lưu vào cơ sở dữ liệu, tệp tin hay kho lưu trữ. Khi tạo thẻ kết quả kiểm tra để chia sẻ lên Zalo hoặc Facebook, hệ thống tự động che ẩn số điện thoại (09****678) và số tài khoản ngân hàng (****1234) theo Nghị định 13/2023/NĐ-CP.",
-}
-
-const PAGE_FAQS: readonly AiCheckerFaqItem[] = [...AI_CHECKER_FAQS, IMAGE_PRIVACY_FAQ]
-
 const MAX_PREFILL_QUERY_CHARS = 500
 
 function sanitizePrefillQuery(raw: string | string[] | undefined): string {
@@ -139,11 +131,11 @@ export interface PublicAiCheckerPageProps {
 export default async function PublicAiCheckerPage({ searchParams }: PublicAiCheckerPageProps = {}) {
   const resolvedSearchParams = searchParams ? await searchParams : undefined
   const initialQuery = resolveInitialCheckerQuery(resolvedSearchParams)
-  const faqJsonLd = buildFaqPageJsonLd(PAGE_FAQS)
+  const kiemTraJsonLd = buildKiemTraJsonLd()
 
   return (
     <>
-      {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(kiemTraJsonLd) }} />
 
       {/* Clean Hero + Direct 1-Box Smart Checker Workspace (strictly 1 .btn-primary) */}
       <section
@@ -196,7 +188,7 @@ export default async function PublicAiCheckerPage({ searchParams }: PublicAiChec
         </ul>
       </section>
 
-      {/* Curated FAQ Accordion with forceMount + FAQPage JSON-LD */}
+      {/* Curated 6-Question Progressive Disclosure FAQ (<details>) + FAQPage & WebApplication JSON-LD */}
       <section
         id="hoi-dap-kiem-tra"
         aria-labelledby="ai-checker-faq-heading"
@@ -206,21 +198,39 @@ export default async function PublicAiCheckerPage({ searchParams }: PublicAiChec
           Câu hỏi thường gặp về công cụ kiểm tra AI
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Giải đáp về cách hoạt động, quyền riêng tư Nghị định 13/2023 và quy trình báo cáo vi phạm.
+          Giải đáp nhanh về kiểm tra link mạng xã hội, tài khoản chuyên biệt, Nghị định 93/2021 và quyền riêng tư Nghị
+          định 13/2023.
         </p>
 
-        <Accordion type="multiple" className="mt-6 card">
-          {PAGE_FAQS.map((item) => (
-            <AccordionItem key={item.id} value={item.id} className="px-4 py-1 sm:px-6">
-              <AccordionTrigger>
+        <div className="mt-6 divide-y divide-border card" data-faq-accordion>
+          {KIEM_TRA_FAQ_ITEMS.map((item) => (
+            <details key={item.id} className="group/faq-item px-4 py-1 sm:px-6" data-faq-item={item.id}>
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 rounded py-3 text-left text-base font-semibold text-fg transition-colors duration-150 hover:text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
                 <span className="min-w-0 break-words">{item.question}</span>
-              </AccordionTrigger>
-              <AccordionContent forceMount>
+                <ChevronDownIcon
+                  width={20}
+                  height={20}
+                  className="shrink-0 text-muted transition-transform duration-150 group-open/faq-item:rotate-180 motion-reduce:transition-none"
+                />
+              </summary>
+              <div className="pt-1 pb-4">
                 <p className="max-w-[68ch] text-base break-words whitespace-pre-line text-fg">{item.answer}</p>
-              </AccordionContent>
-            </AccordionItem>
+              </div>
+            </details>
           ))}
-        </Accordion>
+        </div>
+      </section>
+
+      {/* Progressive-Disclosure Community Mod Toolkit (<details>: iframe embed + 1-click Bookmarklet, DOS/Give#1415) */}
+      <section
+        id="cong-cu-admin-nhom"
+        aria-labelledby="ai-checker-mod-toolkit-heading"
+        className="container-page scroll-mt-24 pt-12 lg:pt-16"
+      >
+        <h2 id="ai-checker-mod-toolkit-heading" className="sr-only">
+          Gắn lên website và dùng nhanh cho quản trị viên nhóm
+        </h2>
+        <KiemTraModToolkit />
       </section>
 
       {/* Bottom Calm Conversion Strip (strictly 1 .btn-primary) */}

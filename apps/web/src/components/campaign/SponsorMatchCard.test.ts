@@ -28,7 +28,7 @@ function matchFixture(overrides: Partial<PublicCampaignSponsorMatch> = {}): Publ
     ratio_den: 1,
     match_cap_vnd: 50_000_000,
     starts_at: "2026-11-01T00:00:00.000Z",
-    ends_at: "2026-12-31T00:00:00.000Z",
+    ends_at: "2099-12-31T00:00:00.000Z",
     status: "active",
     eligible_community_vnd: 20_000_000,
     matched_commitment_vnd: 20_000_000,
@@ -663,5 +663,137 @@ describe("SponsorMatchCard (DOS/Give#490)", () => {
       expect.arrayContaining(["h-auto", "min-h-6", "py-0.5", "leading-snug", "max-w-full", "whitespace-normal"])
     )
     expect(otherBadge.className.split(/\s+/)).not.toContain("whitespace-nowrap")
+  })
+
+  it("hides calculator and donate CTA for expired and not-yet-started active rounds while keeping exact ends_at open (DOS/Give#1410)", () => {
+    const startsAt = "2026-01-01T00:00:00.000Z"
+    const endsAt = "2026-01-31T23:59:59.000Z"
+    const endsAtMs = Date.parse(endsAt)
+    const boundedRound = matchFixture({
+      id: "round-window",
+      starts_at: startsAt,
+      ends_at: endsAt,
+      status: "active",
+      remaining_cap_vnd: 30_000_000,
+    })
+
+    // 1. After ends_at -> neutral "Đã hết thời gian đối ứng", no calculator, no donate CTA
+    const expiredHtml = renderToStaticMarkup(
+      createElement(SponsorMatchCard, {
+        matches: [boundedRound],
+        campaignSlug: SLUG,
+        canDonate: true,
+        nowMs: endsAtMs + 1,
+      })
+    )
+    const expiredDoc = new DOMParser().parseFromString(expiredHtml, "text/html")
+    const expiredBadge = expiredDoc.querySelector("[data-sponsor-status-badge]")
+    expect(expiredBadge?.textContent?.trim()).toBe("Đã hết thời gian đối ứng")
+    expect(expiredBadge?.className).toContain("bg-surface")
+    expect(expiredBadge?.className).not.toContain("bg-primary-soft")
+    expect(expiredDoc.querySelector("[data-sponsor-match-calculator]")).toBeNull()
+    expect(expiredHtml).not.toContain("Ủng hộ ngay để kích hoạt đối ứng")
+    expect(expiredDoc.querySelector("[data-sponsor-window-ended-note]")?.textContent).toContain(
+      "đã hết thời gian áp dụng"
+    )
+    expect(expiredDoc.querySelector("[data-sponsor-zero-custody-disclosure]")).not.toBeNull()
+
+    // 2. Before starts_at -> info "Sắp mở đối ứng" showing start date, no calculator, no donate CTA
+    const notStartedHtml = renderToStaticMarkup(
+      createElement(SponsorMatchCard, {
+        matches: [boundedRound],
+        campaignSlug: SLUG,
+        canDonate: true,
+        nowMs: Date.parse(startsAt) - 1,
+      })
+    )
+    const notStartedDoc = new DOMParser().parseFromString(notStartedHtml, "text/html")
+    const notStartedBadge = notStartedDoc.querySelector("[data-sponsor-status-badge]")
+    expect(notStartedBadge?.textContent?.trim()).toBe("Sắp mở đối ứng")
+    expect(notStartedBadge?.className).not.toContain("bg-primary-soft")
+    expect(notStartedDoc.querySelector("[data-sponsor-match-calculator]")).toBeNull()
+    expect(notStartedHtml).not.toContain("Ủng hộ ngay để kích hoạt đối ứng")
+    expect(notStartedDoc.querySelector("[data-sponsor-window-not-started-note]")?.textContent).toContain("01/01/2026")
+
+    // 3. Exactly at ends_at -> STILL open (matching SQL <= p_ends_at)
+    const exactEndHtml = renderToStaticMarkup(
+      createElement(SponsorMatchCard, {
+        matches: [boundedRound],
+        campaignSlug: SLUG,
+        canDonate: true,
+        nowMs: endsAtMs,
+      })
+    )
+    const exactEndDoc = new DOMParser().parseFromString(exactEndHtml, "text/html")
+    expect(exactEndDoc.querySelector("[data-sponsor-status-badge]")?.textContent?.trim()).toBe(
+      "Đang tài trợ đối ứng 1:1"
+    )
+    expect(exactEndDoc.querySelector("[data-sponsor-match-calculator]")).not.toBeNull()
+    expect(exactEndHtml).toContain("Ủng hộ ngay để kích hoạt đối ứng")
+
+    // 4. ends_at = null after starts_at -> STILL open
+    const unboundedHtml = renderToStaticMarkup(
+      createElement(SponsorMatchCard, {
+        matches: [{ ...boundedRound, ends_at: null }],
+        campaignSlug: SLUG,
+        canDonate: true,
+        nowMs: Date.parse("2027-06-01T00:00:00.000Z"),
+      })
+    )
+    expect(unboundedHtml).toContain("Đang tài trợ đối ứng 1:1")
+    expect(unboundedHtml).toContain("Ủng hộ ngay để kích hoạt đối ứng")
+
+    // 5. Mixed expired + scheduled + open -> open wins as primary; expired & scheduled others are honestly labeled
+    const openRound = matchFixture({
+      id: "round-open-2",
+      sponsor_name: "Tập đoàn Đang Mở",
+      starts_at: "2026-02-01T00:00:00.000Z",
+      ends_at: "2026-02-28T23:59:59.000Z",
+      remaining_cap_vnd: 12_000_000,
+    })
+    const futureRound = matchFixture({
+      id: "round-future-3",
+      sponsor_name: "Quỹ Sắp Mở",
+      starts_at: "2026-03-01T00:00:00.000Z",
+      ends_at: null,
+      remaining_cap_vnd: 18_000_000,
+    })
+    const mixedHtml = renderToStaticMarkup(
+      createElement(SponsorMatchCard, {
+        matches: [boundedRound, futureRound, openRound],
+        campaignSlug: SLUG,
+        canDonate: true,
+        nowMs: Date.parse("2026-02-10T00:00:00.000Z"),
+      })
+    )
+    const mixedDoc = new DOMParser().parseFromString(mixedHtml, "text/html")
+    expect(mixedDoc.querySelector("#sponsor-match-heading")?.textContent?.trim()).toBe("Tập đoàn Đang Mở")
+    expect(mixedDoc.querySelector("[data-sponsor-match-calculator]")).not.toBeNull()
+
+    const expiredOther = mixedDoc.querySelector('[data-sponsor-other-round="round-window"]')
+    expect(expiredOther?.querySelector("[data-sponsor-other-badge]")?.textContent?.trim()).toBe(
+      "Đã hết thời gian đối ứng"
+    )
+    expect(expiredOther?.textContent).not.toContain("Đang mở đối ứng")
+
+    const futureOther = mixedDoc.querySelector('[data-sponsor-other-round="round-future-3"]')
+    expect(futureOther?.querySelector("[data-sponsor-other-badge]")?.textContent?.trim()).toBe("Sắp mở đối ứng")
+    expect(futureOther?.textContent).not.toContain("Đang mở đối ứng")
+
+    // 6. Malformed starts_at / ends_at fails closed without throwing RangeError
+    const malformedHtml = renderToStaticMarkup(
+      createElement(SponsorMatchCard, {
+        matches: [matchFixture({ id: "round-bad-date", starts_at: "not-a-date", ends_at: "also-bad" })],
+        campaignSlug: SLUG,
+        canDonate: true,
+        nowMs: endsAtMs,
+      })
+    )
+    const malformedDoc = new DOMParser().parseFromString(malformedHtml, "text/html")
+    expect(malformedDoc.querySelector("[data-sponsor-status-badge]")?.textContent?.trim()).toBe(
+      "Đã hết thời gian đối ứng"
+    )
+    expect(malformedDoc.querySelector("[data-sponsor-match-calculator]")).toBeNull()
+    expect(malformedHtml).not.toContain("Ủng hộ ngay để kích hoạt đối ứng")
   })
 })

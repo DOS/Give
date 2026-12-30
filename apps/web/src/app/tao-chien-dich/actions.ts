@@ -9,7 +9,13 @@ import { categoriesFor, fundingModelFor, getOrganizer, listCategories } from "@/
 import { dbErrorMessage, done, fail, type ActionResult } from "@/lib/errors"
 import { uniqueSlug } from "@/lib/slug"
 import { dbAs } from "@/lib/supabase"
-import { firstError, formFields, newCampaignSchema, organizerSchema } from "@/lib/validation"
+import {
+  firstError,
+  formFields,
+  newCampaignDraftOutlineSchema,
+  newCampaignSchema,
+  organizerSchema,
+} from "@/lib/validation"
 import { scheduleOrganizerWelcomeEmail } from "@/server/email/onboarding"
 
 const SIGNED_OUT = "Phiên đăng nhập đã hết. Hãy đăng nhập lại."
@@ -66,6 +72,11 @@ export async function createCampaign(_state: ActionResult, form: FormData): Prom
   if (!parsed.success) return fail(firstError(parsed.error))
   const { type, title, goal_amount } = parsed.data
 
+  const outlineParsed = newCampaignDraftOutlineSchema.safeParse(formFields(form, ["summary", "story"]))
+  if (!outlineParsed.success) return fail(firstError(outlineParsed.error))
+  const submittedSummary = outlineParsed.data.summary
+  const submittedStory = outlineParsed.data.story
+
   const template = getCampaignTemplate(form.get("template_id"))
   const activeTemplate = template && template.id !== "blank" ? template : null
   if (activeTemplate && !isTemplateCompatibleWithType(activeTemplate, type)) {
@@ -88,29 +99,23 @@ export async function createCampaign(_state: ActionResult, form: FormData): Prom
     }
   }
 
+  const resolvedSummary = submittedSummary ?? (activeTemplate?.summary || null)
+  const resolvedStory = submittedStory ?? (activeTemplate?.story || null)
+
   let id: string | null = null
   // A random suffix makes a slug clash unlikely; retry once if it happens.
   for (let attempt = 0; attempt < 2 && !id; attempt++) {
-    const draft = activeTemplate
-      ? {
-          slug: uniqueSlug(title),
-          type,
-          funding_model: fundingModelFor(type),
-          organizer_id: session.user.id,
-          title,
-          goal_amount,
-          ...(categoryId ? { category_id: categoryId } : {}),
-          ...(activeTemplate.summary ? { summary: activeTemplate.summary } : {}),
-          ...(activeTemplate.story ? { story: activeTemplate.story } : {}),
-        }
-      : {
-          slug: uniqueSlug(title),
-          type,
-          funding_model: fundingModelFor(type),
-          organizer_id: session.user.id,
-          title,
-          goal_amount,
-        }
+    const draft = {
+      slug: uniqueSlug(title),
+      type,
+      funding_model: fundingModelFor(type),
+      organizer_id: session.user.id,
+      title,
+      goal_amount,
+      ...(categoryId ? { category_id: categoryId } : {}),
+      ...(resolvedSummary ? { summary: resolvedSummary } : {}),
+      ...(resolvedStory ? { story: resolvedStory } : {}),
+    }
     const { data, error } = await db.from("campaigns").insert(draft).select("id").single()
     if (!error) id = (data as { id: string }).id
     else if (error.code !== "23505") {

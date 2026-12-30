@@ -834,6 +834,14 @@ type ParsedDosClawAuditOutcome =
 
 const SAFE_ZOD_PATH_SEGMENT_RE = /^[a-zA-Z0-9_]+$/
 
+function findVndCurrencySuffixEnd(text: string, amountEnd: number): number | null {
+  const after = text.slice(amountEnd, amountEnd + 64)
+  if (TITLE_CASE_DONG_PLACE_RE.test(after)) return null
+  const suffixMatch = VND_SUFFIX_AFTER_RE.exec(after)
+  if (!suffixMatch) return null
+  return amountEnd + suffixMatch[0].length
+}
+
 /** Truncates a string to at most `maxChars` UTF-16 code units without splitting a trailing surrogate pair. */
 function truncateUtf16Safe(value: string, maxChars: number): string {
   if (maxChars <= 0) return ""
@@ -849,7 +857,39 @@ function truncateUtf16Safe(value: string, maxChars: number): string {
 function scrubTrimAndCapString(value: string, maxChars: number): string {
   // Scrub Decree 13 PII before truncating so an email, phone, CCCD, or bank account
   // straddling the length boundary can never be split into an unredacted partial fragment.
-  return truncateUtf16Safe(scrubAiAuditOutputText(value).trim(), maxChars).trimEnd()
+  const scrubbed = scrubAiAuditOutputText(value).trim()
+  if (maxChars <= 0) return ""
+  if (scrubbed.length <= maxChars) return scrubbed
+
+  let end = maxChars
+  // Never slice through a preserved VND amount/range or turn its following context into
+  // an excluded non-currency phrase (e.g. `50.000.000 đồng chính quyền` -> `... đồng chí`
+  // or `50.000.000 đ/căn` -> `... đ/c`) at the truncation boundary; otherwise a subsequent
+  // defense-in-depth scrub would misclassify the >=8-digit amount as a bank account (`****0000`).
+  const vndMatches: Array<{ start: number; amountEnd: number; suffixEnd: number }> = []
+  const vndRe = new RegExp(SAFE_VND_AMOUNT_SPAN_RE.source, SAFE_VND_AMOUNT_SPAN_RE.flags)
+  for (let m = vndRe.exec(scrubbed); m !== null; m = vndRe.exec(scrubbed)) {
+    const start = m.index
+    if (start >= end) break
+    if (start >= 4 && scrubbed.slice(start - 4, start) === "****") continue
+    const amountEnd = start + m[0].length
+    const suffixEnd = findVndCurrencySuffixEnd(scrubbed, amountEnd)
+    if (suffixEnd !== null) {
+      vndMatches.push({ start, amountEnd, suffixEnd })
+    }
+  }
+
+  for (let i = vndMatches.length - 1; i >= 0; i -= 1) {
+    const { start, amountEnd, suffixEnd } = vndMatches[i]
+    if (start >= end) continue
+    const truncatedSuffixWindow = scrubbed.slice(amountEnd, Math.min(end, amountEnd + 64))
+    const stillValidVnd = end >= suffixEnd && isVndCurrencySuffix(truncatedSuffixWindow)
+    if (!stillValidVnd && scrubbed.slice(0, start).trimEnd().length > 0) {
+      end = start
+    }
+  }
+
+  return truncateUtf16Safe(scrubbed, end).trimEnd()
 }
 
 function normalizeStringList(value: unknown, maxItems: number, maxItemChars: number): string[] | undefined {

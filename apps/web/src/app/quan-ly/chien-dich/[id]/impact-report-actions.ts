@@ -10,6 +10,7 @@ import { isUuid } from "@/lib/ids"
 import { dbAs } from "@/lib/supabase"
 import { canEditImpactReport, impactReportSchema, readImpactHighlightsFromForm } from "@/lib/transparency"
 import { firstError } from "@/lib/validation"
+import { scheduleCampaignImpactReportEmailAlert } from "@/server/email/campaign-alerts"
 
 const SIGNED_OUT = "Phiên đăng nhập đã hết. Hãy đăng nhập lại."
 const NOT_FOUND = "Không tìm thấy chiến dịch của bạn."
@@ -71,6 +72,23 @@ export async function saveImpactReport(
   }
 
   const publish = parsed.data.intent === "publish"
+  let alreadyPublished = false
+  if (publish) {
+    try {
+      const { data: existingReport, error: existingError } = await db
+        .from("campaign_impact_reports")
+        .select("published_at")
+        .eq("campaign_id", campaign.id)
+        .maybeSingle()
+      // Fail safe on read error: avoid emailing all subscribers again if we cannot confirm prior status.
+      alreadyPublished = existingError
+        ? true
+        : Boolean((existingReport as { published_at?: string | null } | null)?.published_at)
+    } catch {
+      alreadyPublished = true
+    }
+  }
+
   const { error } = await db
     .rpc("upsert_campaign_impact_report", {
       p_campaign_id: campaign.id,
@@ -80,6 +98,14 @@ export async function saveImpactReport(
     })
     .single()
   if (error) return fail(dbErrorMessage(error))
+
+  if (publish && !alreadyPublished) {
+    scheduleCampaignImpactReportEmailAlert({
+      campaignId: campaign.id,
+      campaignSlug: campaign.slug,
+      summary: parsed.data.summary,
+    })
+  }
 
   revalidatePath(`/quan-ly/chien-dich/${campaign.id}`)
   revalidatePath(`/chien-dich/${campaign.slug}`)

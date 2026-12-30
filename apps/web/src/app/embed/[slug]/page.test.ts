@@ -626,4 +626,103 @@ describe("/embed/[slug] page (DOS/Give#335)", () => {
     )
     expect(expiredDoc.querySelector("[data-sponsor-match-badge]")).toBeNull()
   })
+
+  it("enforces sponsor round starts_at / ends_at window with fixed clock on /embed/[slug] (DOS/Give#1410)", async () => {
+    const startsAt = "2026-01-01T00:00:00.000Z"
+    const endsAt = "2026-01-31T23:59:59.000Z"
+    const endsAtMs = Date.parse(endsAt)
+    const boundedMatch = {
+      id: "m-embed-window",
+      campaign_id: CAMPAIGN_ID,
+      sponsor_name: "Công ty Xanh",
+      sponsor_tagline: null,
+      sponsor_website_url: null,
+      sponsor_logo_url: null,
+      ratio_num: 1,
+      ratio_den: 1,
+      match_cap_vnd: 50_000_000,
+      starts_at: startsAt,
+      ends_at: endsAt,
+      status: "active",
+      eligible_community_vnd: 10_000_000,
+      matched_commitment_vnd: 10_000_000,
+      remaining_cap_vnd: 40_000_000,
+      verified_amount_vnd: null,
+      eligible_at_fulfillment_vnd: null,
+      fulfilled_at: null,
+      settlement_booked_at: null,
+    }
+
+    const setupMatches = (matches: unknown[]) => {
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return {
+            data: campaignFixture({ starts_at: "2025-12-01T00:00:00.000Z", ends_at: "2099-12-31T00:00:00.000Z" }),
+          }
+        }
+        if (call.target === "rpc:public_organizer") return { data: [] }
+        if (call.target === "public_campaigns") return { data: totalsFixture() }
+        if (call.target === "rpc:list_public_campaign_sponsor_matches") return { data: matches }
+        return undefined
+      }
+    }
+
+    vi.useFakeTimers()
+    try {
+      // 1. Before starts_at -> suppressed
+      vi.setSystemTime(new Date(Date.parse(startsAt) - 1))
+      setupMatches([boundedMatch])
+      expect(
+        parseDoc(
+          renderToStaticMarkup(await EmbedCampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+        ).querySelector("[data-sponsor-match-badge]")
+      ).toBeNull()
+
+      // 2. Exactly at ends_at -> STILL open
+      vi.setSystemTime(new Date(endsAtMs))
+      setupMatches([boundedMatch])
+      expect(
+        parseDoc(renderToStaticMarkup(await EmbedCampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+          .querySelector("[data-sponsor-match-badge]")
+          ?.textContent?.trim()
+      ).toBe("Đối ứng 1:1")
+
+      // 3. After ends_at -> suppressed
+      vi.setSystemTime(new Date(endsAtMs + 1))
+      setupMatches([boundedMatch])
+      expect(
+        parseDoc(
+          renderToStaticMarkup(await EmbedCampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+        ).querySelector("[data-sponsor-match-badge]")
+      ).toBeNull()
+
+      // 4. ends_at = null -> open
+      setupMatches([{ ...boundedMatch, ends_at: null }])
+      expect(
+        parseDoc(renderToStaticMarkup(await EmbedCampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+          .querySelector("[data-sponsor-match-badge]")
+          ?.textContent?.trim()
+      ).toBe("Đối ứng 1:1")
+
+      // 5. 1 expired + 1 open -> picks the open round
+      setupMatches([
+        boundedMatch,
+        {
+          ...boundedMatch,
+          id: "m-embed-open-2",
+          ratio_num: 2,
+          ratio_den: 1,
+          starts_at: "2026-01-15T00:00:00.000Z",
+          ends_at: "2026-02-28T23:59:59.000Z",
+        },
+      ])
+      expect(
+        parseDoc(renderToStaticMarkup(await EmbedCampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+          .querySelector("[data-sponsor-match-badge]")
+          ?.textContent?.trim()
+      ).toBe("Đối ứng 2:1")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

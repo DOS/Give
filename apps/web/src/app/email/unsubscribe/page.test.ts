@@ -95,4 +95,18 @@ describe("UnsubscribePage (/email/unsubscribe, DOS/Give#254, #1095)", () => {
     expect(doc.querySelector("form")).toBeNull()
     expect(html).not.toMatch(RAW_PALETTE_REGEX)
   })
+
+  it("renders tailored campaign-alert confirmation and done screens for zero-login campaign alert tokens (DOS/Give#1178)", async () => {
+    const campaignToken = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef0123456789_"
+    const { html, doc } = await renderUnsubscribe({ t: campaignToken })
+
+    expect(doc.querySelector("h1")?.textContent?.trim()).toBe("Hủy nhận email thông báo chiến dịch?")
+    const form = doc.querySelector('form[method="post"][action="/api/email/unsubscribe"]')
+    expect(form?.querySelector('input[type="hidden"][name="t"]')?.getAttribute("value")).toBe(campaignToken)
+    expect(html).not.toMatch(RAW_PALETTE_REGEX)
+
+    const doneRes = await renderUnsubscribe({ result: "done", scope: "campaign" })
+    expect(doneRes.doc.querySelector("h1")?.textContent?.trim()).toBe("Đã hủy nhận email thông báo chiến dịch")
+    expect(doneRes.doc.body.textContent).toContain("mở gây quỹ")
+  })
 })

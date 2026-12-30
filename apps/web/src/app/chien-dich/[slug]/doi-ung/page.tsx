@@ -37,10 +37,12 @@ import { formatDate, formatDateTime } from "@/lib/format"
 import { SLUG_PATTERN } from "@/lib/slug"
 import {
   formatSponsorMatchRatio,
+  getSponsorMatchWindowState,
   sanitizeSponsorExternalUrl,
   sponsorMatchStatusMeta,
   type PublicCampaignSponsorMatch,
   type PublicSponsorMatchStatus,
+  type SponsorMatchWindowState,
 } from "@/lib/sponsor-matching"
 import { fetchPublicCampaignSponsorMatchesStrict } from "@/lib/sponsor-matching.server"
 import { dbAs } from "@/lib/supabase"
@@ -48,6 +50,11 @@ import { dbAs } from "@/lib/supabase"
 import { PrintCertificateButton } from "./PrintCertificateButton"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
+
+function safeFormatDate(iso: string | null | undefined): string | null {
+  if (typeof iso !== "string" || !Number.isFinite(Date.parse(iso))) return null
+  return formatDate(iso)
+}
 
 interface CertificateSponsorRow {
   id: string
@@ -61,6 +68,10 @@ interface CertificateSponsorRow {
   statusTone: ReturnType<typeof sponsorMatchStatusMeta>["tone"]
   isReconciledSettled: boolean
   isAccruingOpen: boolean
+  isExhaustedActive: boolean
+  isEndedActive: boolean
+  isNotStartedActive: boolean
+  windowState: SponsorMatchWindowState
   periodText: string
   matchCapVnd: bigint
   eligibleCommunityVnd: bigint
@@ -81,6 +92,7 @@ interface CsrCertificateData {
   printLetterheadHeading: string
   settledCount: number
   openAccruingCount: number
+  scheduledCount: number
   awaitingTransferCount: number
   pendingCount: number
   totalCapVnd: bigint
@@ -161,11 +173,14 @@ const loadCertificateData = cache(async (slug: string): Promise<CsrCertificateDa
     return null
   }
 
+  const now = new Date()
+
   let totalCapVnd = 0n
   let verifiedSettledVnd = 0n
   let pendingCommitmentVnd = 0n
   let settledCount = 0
   let openAccruingCount = 0
+  let scheduledCount = 0
   let awaitingTransferCount = 0
 
   const rows: CertificateSponsorRow[] = sponsorMatches.map((match: PublicCampaignSponsorMatch) => {
@@ -173,8 +188,15 @@ const loadCertificateData = cache(async (slug: string): Promise<CsrCertificateDa
     const matchedCommitment = parseNonNegativeBigInt(match.matched_commitment_vnd)
     const remainingCap = parseNonNegativeBigInt(match.remaining_cap_vnd)
     const isReconciledSettled = match.status === "fulfilled" && match.verified_amount_vnd !== null
-    const isAccruingOpen = (match.status === "active" || match.status === "paused") && remainingCap > 0n
-    const isExhaustedActive = match.status === "active" && !isAccruingOpen
+    const windowState = getSponsorMatchWindowState(match, now)
+    const isExhaustedActive = match.status === "active" && remainingCap <= 0n && match.remaining_cap_known !== false
+    const isEndedActive =
+      match.status === "active" && !isExhaustedActive && (windowState === "ended" || windowState === "invalid")
+    const isNotStartedActive = match.status === "active" && !isExhaustedActive && windowState === "not_started"
+    const isNotStartedPaused = match.status === "paused" && remainingCap > 0n && windowState === "not_started"
+    const isAccruingOpen =
+      (match.status === "active" && remainingCap > 0n && windowState === "open") ||
+      (match.status === "paused" && remainingCap > 0n && windowState === "open")
     const isUnreconciledFulfilled = match.status === "fulfilled" && !isReconciledSettled
     const verifiedSettled = isReconciledSettled ? parseNonNegativeBigInt(match.verified_amount_vnd) : null
     const rawEligible = isReconciledSettled
@@ -190,6 +212,8 @@ const loadCertificateData = cache(async (slug: string): Promise<CsrCertificateDa
       pendingCommitmentVnd += matchedCommitment
       if (isAccruingOpen) {
         openAccruingCount += 1
+      } else if (isNotStartedActive || isNotStartedPaused) {
+        scheduledCount += 1
       } else {
         awaitingTransferCount += 1
       }
@@ -208,14 +232,25 @@ const loadCertificateData = cache(async (slug: string): Promise<CsrCertificateDa
     const baseStatusMeta = sponsorMatchStatusMeta(match.status)
     const statusLabel = isExhaustedActive
       ? "Đã chạm trần đối ứng"
-      : isUnreconciledFulfilled
-        ? "Chờ đối soát"
-        : baseStatusMeta.shortLabel
-    const statusTone = isExhaustedActive ? "neutral" : isUnreconciledFulfilled ? "warning" : baseStatusMeta.tone
-    const startText = formatDate(match.starts_at)
-    const endText = match.ends_at ? formatDate(match.ends_at) : "Đến khi hết hạn mức"
+      : isEndedActive
+        ? "Đã hết thời gian đối ứng"
+        : isNotStartedActive
+          ? "Sắp mở đối ứng"
+          : isUnreconciledFulfilled
+            ? "Chờ đối soát"
+            : baseStatusMeta.shortLabel
+    const statusTone =
+      isExhaustedActive || isEndedActive
+        ? "neutral"
+        : isNotStartedActive
+          ? "info"
+          : isUnreconciledFulfilled
+            ? "warning"
+            : baseStatusMeta.tone
+    const startText = safeFormatDate(match.starts_at) ?? "—"
+    const endText = match.ends_at ? (safeFormatDate(match.ends_at) ?? "—") : "Đến khi hết hạn mức"
     const reconciledIso = match.settlement_booked_at ?? match.fulfilled_at
-    const reconciledDateText = isReconciledSettled && reconciledIso ? formatDate(reconciledIso) : null
+    const reconciledDateText = isReconciledSettled ? safeFormatDate(reconciledIso) : null
 
     return {
       id: match.id,
@@ -229,6 +264,10 @@ const loadCertificateData = cache(async (slug: string): Promise<CsrCertificateDa
       statusTone,
       isReconciledSettled,
       isAccruingOpen,
+      isExhaustedActive,
+      isEndedActive,
+      isNotStartedActive,
+      windowState,
       periodText: `${startText} – ${endText}`,
       matchCapVnd: matchCap,
       eligibleCommunityVnd: eligibleCommunity,
@@ -248,7 +287,6 @@ const loadCertificateData = cache(async (slug: string): Promise<CsrCertificateDa
     ? `CHỨNG NHẬN TÁC ĐỘNG TÀI TRỢ ĐỐI ỨNG ${sharedRatioLabel} — GIVE.VN`
     : "CHỨNG NHẬN TÁC ĐỘNG TÀI TRỢ ĐỐI ỨNG — GIVE.VN"
 
-  const now = new Date()
   const generatedAtIso = now.toISOString()
   const generatedAtText = formatDateTime(generatedAtIso)
 
@@ -263,8 +301,9 @@ const loadCertificateData = cache(async (slug: string): Promise<CsrCertificateDa
     printLetterheadHeading,
     settledCount,
     openAccruingCount,
+    scheduledCount,
     awaitingTransferCount,
-    pendingCount: openAccruingCount + awaitingTransferCount,
+    pendingCount: openAccruingCount + scheduledCount + awaitingTransferCount,
     totalCapVnd,
     verifiedSettledVnd,
     pendingCommitmentVnd,
@@ -292,34 +331,51 @@ function formatCampaignPeriod(campaign: PublicCampaign): string {
   return "Chưa ghi nhận mốc thời gian"
 }
 
-function buildPendingSubtext(openAccruingCount: number, awaitingTransferCount: number): string {
-  if (openAccruingCount > 0 && awaitingTransferCount > 0) {
-    return `${COUNT.format(openAccruingCount)} đợt đang mở · ${COUNT.format(awaitingTransferCount)} đợt chờ chuyển khoản`
+function buildPendingSubtext(openAccruingCount: number, scheduledCount: number, awaitingTransferCount: number): string {
+  if (scheduledCount === 0) {
+    if (openAccruingCount > 0 && awaitingTransferCount > 0) {
+      return `${COUNT.format(openAccruingCount)} đợt đang mở · ${COUNT.format(awaitingTransferCount)} đợt chờ chuyển khoản`
+    }
+    if (openAccruingCount > 0) {
+      return `${COUNT.format(openAccruingCount)} đợt đang mở (chưa chốt chuyển khoản)`
+    }
+    if (awaitingTransferCount > 0) {
+      return `${COUNT.format(awaitingTransferCount)} đợt đã chốt · chờ doanh nghiệp chuyển khoản`
+    }
+    return "Toàn bộ các đợt đã hoàn tất đối soát"
   }
-  if (openAccruingCount > 0) {
-    return `${COUNT.format(openAccruingCount)} đợt đang mở (chưa chốt chuyển khoản)`
-  }
-  if (awaitingTransferCount > 0) {
-    return `${COUNT.format(awaitingTransferCount)} đợt đã chốt · chờ doanh nghiệp chuyển khoản`
-  }
-  return "Toàn bộ các đợt đã hoàn tất đối soát"
+
+  const parts: string[] = []
+  if (openAccruingCount > 0) parts.push(`${COUNT.format(openAccruingCount)} đợt đang mở`)
+  if (scheduledCount > 0) parts.push(`${COUNT.format(scheduledCount)} đợt sắp mở`)
+  if (awaitingTransferCount > 0) parts.push(`${COUNT.format(awaitingTransferCount)} đợt chờ chuyển khoản`)
+  return parts.length === 1 ? `${COUNT.format(scheduledCount)} đợt sắp mở đối ứng` : parts.join(" · ")
 }
 
 function buildInterimNoticeTitle(
   settledCount: number,
   openAccruingCount: number,
+  scheduledCount: number,
   awaitingTransferCount: number
 ): string {
   if (settledCount === 0) {
     return "Chứng nhận tạm tính — chưa có khoản đối ứng nào về tài khoản nhận"
   }
-  if (openAccruingCount > 0 && awaitingTransferCount > 0) {
-    return `Đang có ${COUNT.format(openAccruingCount)} đợt đang mở và ${COUNT.format(awaitingTransferCount)} đợt chờ doanh nghiệp chuyển khoản`
+  if (scheduledCount === 0) {
+    if (openAccruingCount > 0 && awaitingTransferCount > 0) {
+      return `Đang có ${COUNT.format(openAccruingCount)} đợt đang mở và ${COUNT.format(awaitingTransferCount)} đợt chờ doanh nghiệp chuyển khoản`
+    }
+    if (openAccruingCount > 0) {
+      return `Đang có ${COUNT.format(openAccruingCount)} đợt tài trợ đối ứng đang mở (chưa chốt chuyển khoản)`
+    }
+    return `Đang có ${COUNT.format(awaitingTransferCount)} đợt tài trợ đối ứng đã chốt, chờ doanh nghiệp chuyển khoản`
   }
-  if (openAccruingCount > 0) {
-    return `Đang có ${COUNT.format(openAccruingCount)} đợt tài trợ đối ứng đang mở (chưa chốt chuyển khoản)`
-  }
-  return `Đang có ${COUNT.format(awaitingTransferCount)} đợt tài trợ đối ứng đã chốt, chờ doanh nghiệp chuyển khoản`
+
+  const parts: string[] = []
+  if (openAccruingCount > 0) parts.push(`${COUNT.format(openAccruingCount)} đợt đang mở`)
+  if (scheduledCount > 0) parts.push(`${COUNT.format(scheduledCount)} đợt sắp mở đối ứng`)
+  if (awaitingTransferCount > 0) parts.push(`${COUNT.format(awaitingTransferCount)} đợt chờ doanh nghiệp chuyển khoản`)
+  return `Đang có ${parts.join(" và ")}`
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -390,6 +446,7 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
     printLetterheadHeading,
     settledCount,
     openAccruingCount,
+    scheduledCount,
     awaitingTransferCount,
     pendingCount,
     totalCapVnd,
@@ -587,7 +644,7 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
             </dt>
             <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">{formatVndBigInt(pendingCommitmentVnd)}</dd>
             <dd className="mt-1 text-sm text-muted tabular-nums">
-              {buildPendingSubtext(openAccruingCount, awaitingTransferCount)}
+              {buildPendingSubtext(openAccruingCount, scheduledCount, awaitingTransferCount)}
             </dd>
           </div>
 
@@ -618,7 +675,7 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
         >
           <div className="flex flex-wrap items-center gap-1.5">
             <p className={clsx("font-semibold", settledCount === 0 ? "text-warning" : "text-fg")}>
-              {buildInterimNoticeTitle(settledCount, openAccruingCount, awaitingTransferCount)}
+              {buildInterimNoticeTitle(settledCount, openAccruingCount, scheduledCount, awaitingTransferCount)}
             </p>
             <InfoTip label="Giải thích vì sao khoản đối ứng tạm tính được tách riêng">
               {settledCount === 0
@@ -791,7 +848,7 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
               </dt>
               <dd className="mt-1 text-h3 text-fg tabular-nums">{formatVndBigInt(pendingCommitmentVnd)}</dd>
               <dd className="mt-1 text-sm text-muted tabular-nums">
-                {buildPendingSubtext(openAccruingCount, awaitingTransferCount)}
+                {buildPendingSubtext(openAccruingCount, scheduledCount, awaitingTransferCount)}
               </dd>
             </div>
 
@@ -930,11 +987,22 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
                       </p>
                     ) : !row.isReconciledSettled ? (
                       <p className="mt-0.5 text-sm whitespace-normal text-muted print:text-xs">
-                        {row.status === "active" || row.status === "paused" ? (
+                        {row.isExhaustedActive ? (
                           <>
                             Đã chạm trần (còn lại{" "}
                             <span className="whitespace-nowrap">{formatVndBigInt(row.remainingCapVnd)}</span>)
                           </>
+                        ) : row.isNotStartedActive || (row.status === "paused" && row.windowState === "not_started") ? (
+                          <>
+                            Chưa bắt đầu · hạn mức{" "}
+                            <span className="whitespace-nowrap">{formatVndBigInt(row.matchCapVnd)}</span>
+                          </>
+                        ) : row.isEndedActive ||
+                          (row.status === "paused" &&
+                            (row.windowState === "ended" || row.windowState === "invalid")) ? (
+                          "Đã hết thời gian đối ứng"
+                        ) : row.status === "active" || row.status === "paused" ? (
+                          "Chưa rõ hạn mức còn lại"
                         ) : (
                           "Đã chốt đợt"
                         )}

@@ -162,9 +162,10 @@ export async function fetchPublicSponsorMatchBadgesStrict(
     fetchPublicCampaignSponsorMatchesStrict(db, id)
   )
 
+  const nowMs = Date.now()
   const record: Record<string, PublicSponsorMatchBadge> = {}
   for (let i = 0; i < uniqueIds.length; i += 1) {
-    const badge = summarizeCampaignSponsorMatchBadge(lists[i])
+    const badge = summarizeCampaignSponsorMatchBadge(lists[i], nowMs)
     if (badge) {
       record[uniqueIds[i]] = badge
     }
@@ -273,7 +274,7 @@ export async function fetchPublicCsrShowcaseStrict(
     matches: matchLists[idx],
   }))
 
-  return computePublicCsrShowcase(entries, { displayLimit, isTruncated })
+  return computePublicCsrShowcase(entries, { displayLimit, isTruncated, now: Date.now() })
 }
 
 /**

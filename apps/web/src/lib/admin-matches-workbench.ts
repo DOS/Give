@@ -191,6 +191,7 @@ export interface AdminSponsorMatchWorkbenchItem {
   isReconcilable: boolean
   isTerminal: boolean
   isExhaustedActive: boolean
+  isExpiredActive: boolean
   isReconciledFulfilled: boolean
   isUnreconciledFulfilled: boolean
   accrualPercent: number
@@ -305,6 +306,22 @@ export function isExhaustedActiveAdminMatch(
   if (match.status !== "active") return false
   const remaining = toNullableNonNegativeInt(match.remaining_cap_vnd)
   return remaining !== null && remaining <= 0
+}
+
+/**
+ * Returns `true` iff an `active` match has passed its `ends_at` window
+ * (`now > ends_at`, matching DB `bt.booked_at <= p_ends_at`), signaling finance
+ * staff to move it to `closed_pending_transfer`.
+ */
+export function isExpiredActiveAdminMatch(
+  match: Pick<AdminSponsorMatchRow, "status" | "ends_at">,
+  now: Date | number | string = Date.now()
+): boolean {
+  if (match.status !== "active" || !match.ends_at) return false
+  const nowMs = typeof now === "number" ? now : now instanceof Date ? now.getTime() : Date.parse(now)
+  const endsAtMs = Date.parse(match.ends_at)
+  if (!Number.isFinite(nowMs) || !Number.isFinite(endsAtMs)) return false
+  return nowMs > endsAtMs
 }
 
 /** Canonical Vietnamese status label shared by `/admin/matches` cards and CSV exports. */
@@ -753,13 +770,15 @@ export async function listReconcilableBankTransactions(
 export function buildAdminSponsorMatchWorkbenchItem(
   match: AdminSponsorMatchRow,
   selfId: string,
-  candidateTransactions: readonly ReconcilableBankTransaction[] = []
+  candidateTransactions: readonly ReconcilableBankTransaction[] = [],
+  now: Date | number | string = Date.now()
 ): AdminSponsorMatchWorkbenchItem {
   const own = match.campaign_organizer_id === selfId
   const isOpen = OPEN_SPONSOR_MATCH_STATUSES.has(match.status)
   const isReconcilable = RECONCILABLE_SPONSOR_MATCH_STATUSES.has(match.status)
   const isTerminal = TERMINAL_SPONSOR_MATCH_STATUSES.has(match.status)
   const isExhaustedActive = isExhaustedActiveAdminMatch(match)
+  const isExpiredActive = isExpiredActiveAdminMatch(match, now)
   const isReconciledFulfilled = isReconciledFulfilledAdminMatch(match)
   const isUnreconciledFulfilled = isUnreconciledFulfilledAdminMatch(match)
   const accrualPercent =
@@ -774,6 +793,7 @@ export function buildAdminSponsorMatchWorkbenchItem(
     isReconcilable,
     isTerminal,
     isExhaustedActive,
+    isExpiredActive,
     isReconciledFulfilled,
     isUnreconciledFulfilled,
     accrualPercent,
@@ -855,7 +875,9 @@ export function buildAdminMatchesWorkbench(params: {
   campaigns?: readonly RawGiveCampaignRow[]
   candidatesByCampaign?: ReadonlyMap<string, readonly ReconcilableBankTransaction[]>
   selfId: string
+  now?: Date | number | string
 }): AdminMatchesWorkbenchData {
+  const now = params.now ?? Date.now()
   const openCampaignIds = new Set<string>()
   const items: AdminSponsorMatchWorkbenchItem[] = []
   const seen = new Set<string>()
@@ -867,7 +889,7 @@ export function buildAdminMatchesWorkbench(params: {
       openCampaignIds.add(row.campaign_id)
     }
     const candidates = params.candidatesByCampaign?.get(row.campaign_id) ?? []
-    items.push(buildAdminSponsorMatchWorkbenchItem(row, params.selfId, candidates))
+    items.push(buildAdminSponsorMatchWorkbenchItem(row, params.selfId, candidates, now))
   }
 
   const campaignOptions: AdminMatchCampaignOption[] = (params.campaigns ?? []).map((campaign) => ({
@@ -969,7 +991,7 @@ function matchesSearchQuery(item: AdminSponsorMatchWorkbenchItem, query: string)
 
 function priorityRank(item: AdminSponsorMatchWorkbenchItem): number {
   if (item.isUnreconciledFulfilled) return 1
-  if (item.isExhaustedActive) return 2
+  if (item.isExhaustedActive || item.isExpiredActive) return 2
   switch (item.match.status) {
     case "closed_pending_transfer":
       return 0

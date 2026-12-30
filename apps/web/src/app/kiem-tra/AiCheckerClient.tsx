@@ -42,6 +42,12 @@ import { FIELD_CONTROL_CLASS, Input } from "@/components/ui/Input"
 import { Progress, type ProgressTone } from "@/components/ui/Progress"
 import { Textarea } from "@/components/ui/Textarea"
 import {
+  CANONICAL_KIEM_TRA_URL,
+  KIEM_TRA_QUICK_TEST_PRESETS,
+  KIEM_TRA_SHARE_PAYLOAD,
+  type KiemTraQuickTestPreset,
+} from "@/lib/ai-screening/checker-presets"
+import {
   IMAGE_SCAN_ALLOWED_MIME_TYPES,
   type ImageForgeryAnalysis,
   type ImageScanExtraction,
@@ -1227,8 +1233,13 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
   const [sessionHistory, setSessionHistory] = useState<SessionComparisonItem[]>([])
   const [copyLinkStatus, setCopyLinkStatus] = useState<"idle" | "copied" | "failed">("idle")
   const [copyLinkAnnouncement, setCopyLinkAnnouncement] = useState("")
+  const [quickTestHint, setQuickTestHint] = useState<string | null>(null)
+  const [activeQuickTestId, setActiveQuickTestId] = useState<KiemTraQuickTestPreset["id"] | null>(null)
+  const [shareToolStatus, setShareToolStatus] = useState<"idle" | "shared" | "copied" | "failed">("idle")
+  const [shareToolAnnouncement, setShareToolAnnouncement] = useState("")
 
   const formRef = useRef<HTMLFormElement | null>(null)
+  const smartInputRef = useRef<HTMLTextAreaElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const phoneInputRef = useRef<HTMLInputElement | null>(null)
   const campaignStoryRef = useRef<HTMLTextAreaElement | null>(null)
@@ -1236,11 +1247,20 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
   const lastAnnouncedAtRef = useRef<number | undefined>(undefined)
   const copyLinkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastCopyAnnouncementRef = useRef("")
+  const shareToolTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastShareToolAnnouncementRef = useRef("")
+  const isSharingToolRef = useRef(false)
+  const isMountedRef = useRef(true)
 
   useEffect(() => {
+    isMountedRef.current = true
     return () => {
+      isMountedRef.current = false
       if (copyLinkTimerRef.current) {
         clearTimeout(copyLinkTimerRef.current)
+      }
+      if (shareToolTimerRef.current) {
+        clearTimeout(shareToolTimerRef.current)
       }
     }
   }, [])
@@ -1302,6 +1322,8 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
       }
 
       // 2. Normalize Smart Input + optional advanced details into existing Server Action contract
+      setQuickTestHint(null)
+      setActiveQuickTestId(null)
       const normalized = new FormData()
       const honeypot = rawFormData.get("website")
       if (typeof honeypot === "string" && honeypot.length > 0) {
@@ -1321,6 +1343,59 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
       const advCampaignTitle = readFormValue(rawFormData, "campaignTitle").trim()
       const advGoalAmountVnd = readFormValue(rawFormData, "goalAmountVnd").trim()
       const advCampaignStory = readFormValue(rawFormData, "campaignStory").trim()
+      const hasAdvancedFields = Boolean(
+        advPhone ||
+        advBankBin ||
+        advAccountNumber ||
+        advAccountName ||
+        advOrganizerName ||
+        advSocialUrl ||
+        advCampaignTitle ||
+        advGoalAmountVnd ||
+        advCampaignStory
+      )
+
+      // Route the official Give.vn sample showcase quick-test URL (`/trai-nghiem/nuoc-sach-ban-may`)
+      // to the zero-quota synthetic `transparent_sample` preview when no manual overrides exist.
+      const giveVerifiedSampleUrl = KIEM_TRA_QUICK_TEST_PRESETS.find(
+        (preset) => preset.id === "give_verified_sample"
+      )?.sampleValue
+      if (
+        !hasAdvancedFields &&
+        giveVerifiedSampleUrl &&
+        detectedSubmission.kind === "url" &&
+        detectedSubmission.normalizedUrl?.replace(/\/+$/, "") === giveVerifiedSampleUrl.replace(/\/+$/, "")
+      ) {
+        normalized.set("presetId", "transparent_sample")
+        const result = await action(prevState, normalized)
+        setScanResult(null)
+        setSubmittedCardMeta(null)
+        const preset = SCREENING_DEMO_PRESETS.transparent_sample
+        setSubmittedBreakdownContext({
+          sourceUrl: giveVerifiedSampleUrl,
+          phone: preset.input.phone,
+          accountNumber: preset.input.accountNumber,
+          bankLabelVi: formatPlainDisplayCopyVi(preset.bankLabelVi),
+          accountName: preset.input.accountName,
+          organizerName: preset.input.organizerName,
+          hasContent: true,
+        })
+        setSubmittedEcho("Đã kiểm tra: đường dẫn chiến dịch mẫu Give.vn (dữ liệu giả lập)")
+        if (result.ok && result.report) {
+          const demoVerdict = classifyTrafficLightVerdict(result.report)
+          pushSessionComparison({
+            id: `demo-${result.submittedAt}`,
+            labelVi: "Chiến dịch mẫu Give.vn (giả lập)",
+            kind: "demo",
+            verdictTone: demoVerdict.tone,
+            badgeTone: demoVerdict.badgeTone,
+            badgeLabelVi: demoVerdict.badgeLabelVi,
+            score: result.report.overallScore,
+            checkedAtLabel: formatViTimeShort(result.submittedAt),
+          })
+        }
+        return result
+      }
 
       // Give.vn campaign URL in the primary Smart Input always runs campaign lookup cleanly
       if (detectedSubmission.kind === "give_campaign") {
@@ -1483,6 +1558,8 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
     const prevDetected = detectSmartCheckerInput(smartInput)
     const nextDetected = detectSmartCheckerInput(nextValue)
     setSmartInput(nextValue)
+    setQuickTestHint(null)
+    setActiveQuickTestId(null)
     if (
       !nextDetected.needsBankSelector ||
       (prevDetected.accountNumber &&
@@ -1491,6 +1568,17 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
     ) {
       setSmartBankBin("")
     }
+  }
+
+  function handleSelectQuickTestPreset(preset: KiemTraQuickTestPreset) {
+    setSmartInput(preset.sampleValue)
+    setSmartBankBin("")
+    setManualValues(EMPTY_MANUAL_VALUES)
+    setActiveQuickTestId(preset.id)
+    setQuickTestHint(preset.hintVi)
+    schedulePostCommitFocus(() => {
+      smartInputRef.current?.focus({ preventScroll: true })
+    })
   }
 
   function updateManualField<K extends keyof ManualFormValues>(key: K, value: ManualFormValues[K]) {
@@ -1503,6 +1591,81 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
     setManualValues(EMPTY_MANUAL_VALUES)
     setCopyLinkStatus("idle")
     setCopyLinkAnnouncement("")
+    setQuickTestHint(null)
+    setActiveQuickTestId(null)
+  }
+
+  async function handleShareCheckerTool() {
+    if (typeof window === "undefined" || isSharingToolRef.current) return
+    isSharingToolRef.current = true
+
+    if (shareToolTimerRef.current) {
+      clearTimeout(shareToolTimerRef.current)
+      shareToolTimerRef.current = null
+    }
+
+    try {
+      let nextStatus: "shared" | "copied" | "failed" = "failed"
+
+      if (typeof navigator.share === "function") {
+        try {
+          await navigator.share({
+            title: KIEM_TRA_SHARE_PAYLOAD.title,
+            text: KIEM_TRA_SHARE_PAYLOAD.text,
+            url: KIEM_TRA_SHARE_PAYLOAD.url,
+          })
+          nextStatus = "shared"
+        } catch (error) {
+          const errName =
+            error instanceof DOMException
+              ? error.name
+              : error && typeof error === "object" && "name" in error
+                ? String((error as { name?: unknown }).name)
+                : ""
+          if (errName === "AbortError" || errName === "InvalidStateError") {
+            if (isMountedRef.current && errName === "AbortError") {
+              setShareToolStatus("idle")
+              setShareToolAnnouncement("")
+            }
+            return
+          }
+        }
+      }
+
+      if (nextStatus !== "shared") {
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+            await navigator.clipboard.writeText(CANONICAL_KIEM_TRA_URL)
+            nextStatus = "copied"
+          }
+        } catch {
+          nextStatus = "failed"
+        }
+      }
+
+      if (!isMountedRef.current) return
+
+      setShareToolStatus(nextStatus)
+      let announcement =
+        nextStatus === "shared"
+          ? "Đã mở chia sẻ công cụ kiểm tra Give.vn."
+          : nextStatus === "copied"
+            ? "Đã sao chép đường dẫn give.vn/kiem-tra để gửi Zalo hoặc Facebook."
+            : "Không thể sao chép đường dẫn lúc này."
+      if (announcement === lastShareToolAnnouncementRef.current) {
+        announcement += "\u00A0"
+      }
+      lastShareToolAnnouncementRef.current = announcement
+      setShareToolAnnouncement(announcement)
+
+      shareToolTimerRef.current = setTimeout(() => {
+        if (!isMountedRef.current) return
+        setShareToolStatus("idle")
+        setShareToolAnnouncement("")
+      }, 2500)
+    } finally {
+      isSharingToolRef.current = false
+    }
   }
 
   async function handleCopyPrefillLink() {
@@ -1816,6 +1979,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
             </label>
 
             <Textarea
+              ref={smartInputRef}
               id={smartInputId}
               name="smartInput"
               rows={2}
@@ -1962,6 +2126,45 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
           <span role="status" aria-live="polite" className="sr-only" data-copy-prefill-status>
             {copyLinkAnnouncement}
           </span>
+
+          {/* 1-Click Safe Quick-Test Prefill Presets (fills input ONLY; never auto-submits) */}
+          <div className="space-y-2 border-t border-border pt-3" data-quick-test-presets>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-medium text-muted">Thử mẫu nhanh:</span>
+              {KIEM_TRA_QUICK_TEST_PRESETS.map((preset) => {
+                const isSelected = activeQuickTestId === preset.id
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => handleSelectQuickTestPreset(preset)}
+                    aria-pressed={isSelected}
+                    data-quick-test-preset={preset.id}
+                    className={cn(
+                      "inline-flex min-h-11 items-center gap-1.5 rounded px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
+                      isSelected ? "bg-primary-soft text-primary" : "bg-surface text-fg hover:bg-border"
+                    )}
+                  >
+                    {preset.tone === "safe" ? (
+                      <LinkIcon width={16} height={16} className="shrink-0 text-primary" />
+                    ) : preset.tone === "danger" ? (
+                      <FlagIcon width={16} height={16} className="shrink-0 text-danger" />
+                    ) : (
+                      <AlertCircleIcon width={16} height={16} className="shrink-0 text-warning" />
+                    )}
+                    <span>{preset.labelVi}</span>
+                  </button>
+                )
+              })}
+            </div>
+            <div role="status" aria-live="polite" className={quickTestHint ? undefined : "sr-only"}>
+              {quickTestHint && (
+                <p data-quick-test-hint className="max-w-[68ch] text-sm font-medium text-primary">
+                  {quickTestHint}
+                </p>
+              )}
+            </div>
+          </div>
 
           {/* Inline Image Scan Preview / Error / Empty Feedback Strip */}
           <ImageScanFeedbackStrip scanner={scanner} onSwitchToManual={handleOpenAdvancedFallback} />
@@ -2198,37 +2401,68 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
         </form>
       </div>
 
-      {/* Subtle Quick Demo Example Chips BELOW the Smart Box (never nested inside main <form>) */}
-      <div className="flex flex-wrap items-center gap-2" data-demo-presets>
-        <span className="text-sm text-muted">Thử nhanh với ví dụ:</span>
+      {/* Subtle Quick Demo Example Chips + 1-Click Share Tool Action BELOW the Smart Box (never nested inside main <form>) */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2" data-demo-presets>
+          <span className="text-sm text-muted">Thử nhanh với ví dụ:</span>
 
-        <form action={formAction}>
-          <input type="hidden" name="presetId" value={transparentPreset.id} />
-          <button
-            type="submit"
-            disabled={pending}
-            aria-busy={pending}
-            data-demo-preset={transparentPreset.id}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded bg-surface px-3 py-2 text-sm font-medium text-fg transition-colors duration-150 hover:bg-border disabled:opacity-50"
-          >
-            <CheckBadgeIcon width={16} height={16} className="shrink-0 text-primary" />
-            <span>Mẫu minh bạch</span>
-          </button>
-        </form>
+          <form action={formAction}>
+            <input type="hidden" name="presetId" value={transparentPreset.id} />
+            <button
+              type="submit"
+              disabled={pending}
+              aria-busy={pending}
+              data-demo-preset={transparentPreset.id}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded bg-surface px-3 py-2 text-sm font-medium text-fg transition-colors duration-150 hover:bg-border disabled:opacity-50"
+            >
+              <CheckBadgeIcon width={16} height={16} className="shrink-0 text-primary" />
+              <span>Mẫu minh bạch</span>
+            </button>
+          </form>
 
-        <form action={formAction}>
-          <input type="hidden" name="presetId" value={suspiciousPreset.id} />
-          <button
-            type="submit"
-            disabled={pending}
-            aria-busy={pending}
-            data-demo-preset={suspiciousPreset.id}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded bg-surface px-3 py-2 text-sm font-medium text-fg transition-colors duration-150 hover:bg-border disabled:opacity-50"
+          <form action={formAction}>
+            <input type="hidden" name="presetId" value={suspiciousPreset.id} />
+            <button
+              type="submit"
+              disabled={pending}
+              aria-busy={pending}
+              data-demo-preset={suspiciousPreset.id}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded bg-surface px-3 py-2 text-sm font-medium text-fg transition-colors duration-150 hover:bg-border disabled:opacity-50"
+            >
+              <FlagIcon width={16} height={16} className="shrink-0 text-danger" />
+              <span>Mẫu có dấu hiệu rủi ro</span>
+            </button>
+          </form>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => void handleShareCheckerTool()}
+            className="min-h-11"
+            data-share-checker-tool
+            data-shared={shareToolStatus === "shared" ? "true" : undefined}
+            data-copied={shareToolStatus === "copied" ? "true" : undefined}
+            data-failed={shareToolStatus === "failed" ? "true" : undefined}
           >
-            <FlagIcon width={16} height={16} className="shrink-0 text-danger" />
-            <span>Mẫu có dấu hiệu rủi ro</span>
-          </button>
-        </form>
+            {shareToolStatus === "shared" || shareToolStatus === "copied" ? (
+              <CheckIcon width={18} height={18} />
+            ) : (
+              <ShareIcon width={18} height={18} />
+            )}
+            {shareToolStatus === "shared"
+              ? "Đã chia sẻ /kiem-tra"
+              : shareToolStatus === "copied"
+                ? "Đã chép link /kiem-tra"
+                : shareToolStatus === "failed"
+                  ? "Chép link thất bại"
+                  : "Chia sẻ công cụ kiểm tra"}
+          </Button>
+          <span role="status" aria-live="polite" className="sr-only" data-share-checker-status>
+            {shareToolAnnouncement}
+          </span>
+        </div>
       </div>
 
       {/* In-Session Local Comparison Strip (client memory only, max 5 recent checks, clearable) */}

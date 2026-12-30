@@ -71,6 +71,8 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/minh-bach/OpenLedgerSection.tsx",
   "app/dieu-khoan/page.tsx",
   "app/email/unsubscribe/page.tsx",
+  "app/email/confirm/page.tsx",
+  "components/campaign/CampaignEmailAlertBox.tsx",
   "app/chien-dich/[slug]/dong-hanh/PublicPledgePreview.tsx",
   "app/chien-dich/[slug]/cap-nhat/page.tsx",
   "app/chien-dich/[slug]/ap-phich/page.tsx",
@@ -89,10 +91,19 @@ const PRIMARY_PUBLIC_SURFACES = [
   "components/campaign/ClosingImpactAssistant.tsx",
   "components/disbursements/DisbursementEvidenceAiMasker.tsx",
   "app/kiem-tra/AiCheckerClient.tsx",
+  "app/kiem-tra/KiemTraModToolkit.tsx",
   "app/kiem-tra/page.tsx",
   "app/kiem-tra/checker-shared.ts",
+  "app/embed/kiem-tra/page.tsx",
+  "app/embed/kiem-tra/error.tsx",
+  "app/embed/kiem-tra/loading.tsx",
+  "lib/ai-screening/checker-presets.ts",
+  "lib/ai-screening/embed-snippet.ts",
   "app/quan-ly/chien-dich/[id]/AiPrecheckCard.tsx",
   "app/quan-ly/chien-dich/[id]/OrganizerAssistantCard.tsx",
+  "lib/campaign-starter-templates.ts",
+  "components/campaign/CampaignStarterTemplates.tsx",
+  "app/tao-chien-dich/PublicLaunchStepPreview.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [
