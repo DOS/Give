@@ -294,6 +294,13 @@ export default function VietQrPosterStudioPage() {
             <Link href="/tro-ly" className="inline-flex min-h-11 items-center justify-center link">
               Hỏi Trợ lý Give
             </Link>
+            <Link
+              href="/huong-dan/tao-poster-vietqr"
+              data-guide-deep-link="tao-poster-vietqr"
+              className="inline-flex min-h-11 items-center justify-center link print:hidden"
+            >
+              Hướng dẫn tạo poster &amp; mã VietQR an toàn →
+            </Link>
           </div>
         </div>
       </section>

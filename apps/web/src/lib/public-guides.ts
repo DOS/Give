@@ -2,7 +2,8 @@
  * Pure client-safe Vietnamese Organic SEO Guide Hub & Detail content and
  * Schema.org `@graph` (`BreadcrumbList` + `HowTo` + `FAQPage`) JSON-LD builders
  * for `/huong-dan` (Give v104B, DOS/Give#1425) and `/huong-dan/[slug]`
- * (Give v106B, DOS/Give#1447; expanded to 6 guides in Give v108B, DOS/Give#1469).
+ * (Give v106B, DOS/Give#1447; expanded to 6 guides in Give v108B, DOS/Give#1469;
+ * expanded to 8 guides in Give v110C, DOS/Give#1493).
  *
  * STRICT INVARIANTS:
  * - Zero imports from `server-only`, `@/server/*`, `node:*`, `@/lib/supabase`,
@@ -24,6 +25,8 @@ export type PublicGuideId =
   | "tai-tro-doi-ung-csr"
   | "ung-ho-an-toan"
   | "tao-chien-dich-minh-bach"
+  | "lap-du-toan-giai-ngan"
+  | "tao-poster-vietqr"
 
 export const PUBLIC_GUIDE_SLUGS = [
   "kiem-tra-tu-thien",
@@ -32,9 +35,11 @@ export const PUBLIC_GUIDE_SLUGS = [
   "tai-tro-doi-ung-csr",
   "ung-ho-an-toan",
   "tao-chien-dich-minh-bach",
+  "lap-du-toan-giai-ngan",
+  "tao-poster-vietqr",
 ] as const satisfies readonly PublicGuideId[]
 
-export type PublicGuideIconKey = "shield" | "bank" | "ledger" | "users" | "heart" | "spark"
+export type PublicGuideIconKey = "shield" | "bank" | "ledger" | "users" | "heart" | "spark" | "qrcode"
 
 export interface PublicGuideStep {
   readonly id: string
@@ -75,9 +80,9 @@ export interface PublicGuide {
 }
 
 /**
- * 6 scannable, plain-Vietnamese step-by-step guides targeting Give.vn's
+ * 8 scannable, plain-Vietnamese step-by-step guides targeting Give.vn's
  * highest-intent donor, organizer, bank statement, CSR matching, safe-giving,
- * and quick-launch queries.
+ * quick-launch, budget planning, and VietQR poster queries.
  */
 export const PUBLIC_GUIDES: readonly PublicGuide[] = [
   {
@@ -159,7 +164,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
           "Bạn không nên chuyển khoản vội, hãy lưu lại đường dẫn bài đăng gốc, cảnh báo nhẹ nhàng với người thân trong nhóm chia sẻ và gửi phản ánh tại mục Báo cáo vi phạm trên Give.vn hoặc cơ quan chức năng địa phương.",
       },
     ],
-    relatedIds: ["ung-ho-an-toan", "sao-ke-cong-khai", "tai-tro-doi-ung-csr"],
+    relatedIds: ["ung-ho-an-toan", "tao-poster-vietqr", "sao-ke-cong-khai"],
   },
   {
     id: "gay-quy-nghi-dinh-93",
@@ -244,7 +249,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
           "Hoàn toàn miễn phí. Give.vn không thu phí nền tảng và không giữ tiền trung gian, nên 100% khoản đóng góp chuyển thẳng vào tài khoản riêng do người tổ chức công khai.",
       },
     ],
-    relatedIds: ["tao-chien-dich-minh-bach", "tai-tro-doi-ung-csr", "kiem-tra-tu-thien"],
+    relatedIds: ["lap-du-toan-giai-ngan", "tao-chien-dich-minh-bach", "tao-poster-vietqr"],
   },
   {
     id: "sao-ke-cong-khai",
@@ -326,7 +331,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
           "Bạn nên che số điện thoại, số căn cước công dân, email, địa chỉ nhà riêng hoặc thông tin bệnh án trong nội dung chuyển khoản, đồng thời giữ nguyên ngày giao dịch, số tiền VNĐ và mã đối chiếu để mọi người tự cộng kiểm tra số dư.",
       },
     ],
-    relatedIds: ["gay-quy-nghi-dinh-93", "ung-ho-an-toan", "kiem-tra-tu-thien"],
+    relatedIds: ["lap-du-toan-giai-ngan", "ung-ho-an-toan", "tai-tro-doi-ung-csr"],
   },
   {
     id: "tai-tro-doi-ung-csr",
@@ -407,7 +412,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
           "Không. Give.vn áp dụng 0% phí nền tảng và không giữ tiền trung gian, đảm bảo toàn bộ ngân sách tài trợ đối ứng đi thẳng vào tài khoản nhận công khai của chiến dịch.",
       },
     ],
-    relatedIds: ["gay-quy-nghi-dinh-93", "tao-chien-dich-minh-bach", "ung-ho-an-toan"],
+    relatedIds: ["lap-du-toan-giai-ngan", "sao-ke-cong-khai", "kiem-tra-tu-thien"],
   },
   {
     id: "ung-ho-an-toan",
@@ -492,7 +497,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
           "Có. Khi tạo lượt ủng hộ bạn có thể chọn ẩn danh hiển thị công khai. Give.vn không công khai nội dung chuyển khoản trên trang sao kê, nhưng bạn vẫn chỉ nên giữ nguyên mã GV và không ghi thêm số điện thoại hay thông tin cá nhân vào lời nhắn ngân hàng để tránh lộ dữ liệu cho người nhận sao kê.",
       },
     ],
-    relatedIds: ["kiem-tra-tu-thien", "sao-ke-cong-khai", "tao-chien-dich-minh-bach"],
+    relatedIds: ["kiem-tra-tu-thien", "sao-ke-cong-khai", "tai-tro-doi-ung-csr"],
   },
   {
     id: "tao-chien-dich-minh-bach",
@@ -577,7 +582,177 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
           "Hãy che mờ số điện thoại, số căn cước công dân, địa chỉ chi tiết và thông tin y tế nhạy cảm trước khi đăng tải công khai, đồng thời giữ rõ ngày chứng từ, hạng mục và số tiền VNĐ để cộng đồng đối chiếu minh bạch.",
       },
     ],
-    relatedIds: ["gay-quy-nghi-dinh-93", "sao-ke-cong-khai", "tai-tro-doi-ung-csr"],
+    relatedIds: ["gay-quy-nghi-dinh-93", "tao-poster-vietqr", "tai-tro-doi-ung-csr"],
+  },
+  {
+    id: "lap-du-toan-giai-ngan",
+    icon: "ledger",
+    audienceLabel: "Dự toán & giải ngân",
+    shortLabel: "Lập dự toán & giải ngân",
+    title: "Lập dự toán thiện nguyện & lộ trình giải ngân minh bạch",
+    summary:
+      "Bóc tách từng hạng mục bằng số nguyên VNĐ, giữ dự phòng ≤ 15%, chia mốc giải ngân kèm chứng từ và in bản A4 ngay trên trình duyệt.",
+    seoTitle: "Cách lập dự toán thiện nguyện & lộ trình giải ngân minh bạch",
+    seoDescription:
+      "Hướng dẫn 4 bước lập dự toán thiện nguyện bằng số nguyên VNĐ, giữ dự phòng ≤ 15%, chia đợt giải ngân có chứng từ và in A4 miễn phí trên trình duyệt.",
+    estimatedTimeVi: "Khoảng 5 phút",
+    totalTimeIso: "PT5M",
+    steps: [
+      {
+        id: "itemize-budget-lines",
+        title: "Bóc tách từng hạng mục chi rõ ràng bằng VNĐ",
+        summary:
+          "Mở công cụ lập dự toán tại /du-toan, chọn 1 trong 4 mẫu có sẵn hoặc tự thêm từng hạng mục cho người thụ hưởng và chi phí vật tư để tính chính xác từng đồng VNĐ.",
+      },
+      {
+        id: "cap-contingency-15",
+        title: "Giữ khoản dự phòng phát sinh hợp lý (≤ 15%)",
+        summary:
+          "Tách riêng phần dự phòng tối đa 15% tổng ngân sách để xử lý biến động giá thực tế, đồng thời cam kết công khai cách xử lý khoản dư sau đợt vận động.",
+      },
+      {
+        id: "split-disbursement-milestones",
+        title: "Chia đủ 100% ngân sách thành các mốc giải ngân",
+        summary:
+          "Phân bổ toàn bộ tổng dự toán vào từng đợt chi cụ thể kèm chứng từ đối chiếu dự kiến như hóa đơn, biên bản bàn giao hoặc sao kê ngân hàng theo Nghị định 93/2021.",
+      },
+      {
+        id: "export-and-publish-budget",
+        title: "Xuất bản tóm tắt, in A4 và gắn vào trang chiến dịch",
+        summary:
+          "Sao chép bản tóm tắt để gửi nhóm cộng đồng, in PDF A4 lưu hồ sơ hoặc dán thẳng bảng dự toán vào trang khởi tạo chiến dịch minh bạch trên Give.vn.",
+      },
+    ],
+    checklistSummary: "Xem lưu ý khi lập dự toán & lộ trình giải ngân",
+    checklistItems: [
+      "Tổng tỷ lệ phân bổ qua các mốc giải ngân nên khớp đúng 100% tổng dự toán để người ủng hộ dễ theo dõi từng giai đoạn chi.",
+      "Công cụ lập dự toán chạy hoàn toàn trên trình duyệt nên số liệu nháp không gửi lên máy chủ; không điền số điện thoại hay căn cước công dân của người thụ hưởng vào bảng dự toán công khai theo Nghị định 13/2023.",
+      "Với đợt vận động khắc phục thiên tai, dịch bệnh, sự cố của tổ chức thuộc Điều 6 Nghị định 93/2021, lưu ý đối chiếu mốc thời hạn tiếp nhận không quá 90 ngày tại Khoản 2 Điều 8 (trừ cam kết với bên đóng góp hoặc quyết định kéo dài của Ban Vận động cấp tỉnh trở lên; cá nhân thực hiện thông báo và dừng tiếp nhận theo Điều 17).",
+    ],
+    toolAction: {
+      href: "/du-toan",
+      label: "Mở công cụ lập dự toán miễn phí",
+    },
+    primaryAction: {
+      href: "/du-toan",
+      label: "Lập dự toán chiến dịch ngay",
+    },
+    secondaryActions: [
+      {
+        href: "/nghi-dinh-93",
+        label: "Tự kiểm tra 10 tiêu chí NĐ 93",
+      },
+      {
+        href: "/tao-chien-dich",
+        label: "Tạo chiến dịch minh bạch",
+      },
+    ],
+    faqs: [
+      {
+        id: "du-toan-contingency-cap",
+        question: "Vì sao bảng dự toán thiện nguyện nên giữ mức dự phòng không quá 15%?",
+        answer:
+          "Mức dự phòng ≤ 15% đủ linh hoạt khi giá vật tư hoặc chi phí vận chuyển biến động thực tế, nhưng vẫn bảo đảm phần lớn nguồn lực đi thẳng tới người thụ hưởng. Khi kết thúc đợt giải ngân, phần dự phòng chưa dùng tới cần được công khai rõ trên sao kê và xử lý theo đúng mục đích đã thông báo.",
+      },
+      {
+        id: "du-toan-milestone-proof",
+        question: "Mỗi mốc giải ngân cần chuẩn bị chứng từ gì để dễ đối chiếu theo Nghị định 93/2021?",
+        answer:
+          "Mỗi đợt chi nên gắn kèm hóa đơn, phiếu thu, sao kê ngân hàng và biên bản bàn giao có xác nhận của địa phương hoặc đại diện tiếp nhận. Khi công khai chứng từ, hãy che mờ số điện thoại, số căn cước công dân và thông tin nhạy cảm theo Nghị định 13/2023 nhưng giữ nguyên ngày tháng và số tiền VNĐ.",
+      },
+      {
+        id: "du-toan-browser-privacy",
+        question: "Công cụ lập dự toán trên Give.vn có mất phí hoặc lưu dữ liệu lên máy chủ không?",
+        answer:
+          "Không. Công cụ tại /du-toan hoàn toàn miễn phí và tính toán bằng số nguyên VNĐ ngay trên trình duyệt của bạn, không gửi dữ liệu lên máy chủ. Bạn có thể xuất bản tóm tắt gửi Zalo, Facebook, sao chép bảng gắn vào trang chiến dịch hoặc in PDF A4 bất kỳ lúc nào.",
+      },
+    ],
+    relatedIds: ["gay-quy-nghi-dinh-93", "tao-chien-dich-minh-bach", "ung-ho-an-toan"],
+  },
+  {
+    id: "tao-poster-vietqr",
+    icon: "qrcode",
+    audienceLabel: "Poster & VietQR",
+    shortLabel: "Tạo poster & mã VietQR",
+    title: "Tạo poster & mã VietQR kêu gọi thiện nguyện an toàn",
+    summary:
+      "Tạo poster kèm mã VietQR hỗ trợ 47 ngân hàng ngay trên trình duyệt, chuẩn hóa lời nhắn chuyển khoản và in A4 hoặc tải PNG sắc nét.",
+    seoTitle: "Cách tạo poster & mã VietQR kêu gọi thiện nguyện an toàn, minh bạch",
+    seoDescription:
+      "Hướng dẫn 4 bước tạo poster kèm mã VietQR cho 47 ngân hàng ngay trên trình duyệt, chuẩn hóa lời nhắn chuyển khoản, nhắc mốc Nghị định 93 và tải PNG/SVG/A4.",
+    estimatedTimeVi: "Khoảng 3 phút",
+    totalTimeIso: "PT3M",
+    steps: [
+      {
+        id: "enter-dedicated-vietqr-account",
+        title: "Nhập tài khoản nhận riêng của chiến dịch",
+        summary:
+          "Mở công cụ tại /tao-poster-qr, chọn ngân hàng trong 47 ngân hàng tại Việt Nam và nhập số tài khoản riêng của chiến dịch để mã VietQR chuyển tiền trực tiếp, không qua trung gian.",
+      },
+      {
+        id: "standardize-transfer-note",
+        title: "Chuẩn hóa lời nhắn chuyển khoản không dấu ≤ 25 ký tự",
+        summary:
+          "Đặt mã nội dung ngắn gọn không dấu (tối đa 25 ký tự) để mọi ứng dụng ngân hàng đọc ổn định và giúp bạn lọc giao dịch trên sao kê chính xác hơn.",
+      },
+      {
+        id: "check-decree-93-and-scan",
+        title: "Rà soát thời hạn tiếp nhận và quét thử bằng ứng dụng ngân hàng",
+        summary:
+          "Kiểm tra lại tên chủ tài khoản, số tiền gợi ý (nếu dùng mã cố định số tiền), mốc thời hạn tiếp nhận theo Nghị định 93/2021 và tự quét thử mã VietQR trước khi phát hành.",
+      },
+      {
+        id: "export-poster-and-share",
+        title: "Tải ảnh PNG/SVG hoặc in A4 kèm đường dẫn kiểm chứng",
+        summary:
+          "Chọn khổ 4:5 cho Facebook/Zalo, 9:16 cho tin ngắn hoặc in trực tiếp khổ A4; đính kèm đường dẫn chiến dịch và khuyến khích người ủng hộ kiểm tra trước khi chuyển khoản.",
+      },
+    ],
+    checklistSummary: "Xem lưu ý an toàn, Nghị định 93 & bảo mật khi tạo Poster VietQR",
+    checklistItems: [
+      "Toàn bộ thông tin tài khoản và tệp ảnh PNG/SVG được tạo cục bộ ngay trên trình duyệt theo Nghị định 13/2023, không gửi lên máy chủ và tự xóa sạch khi đóng trang.",
+      "Không cắt ghép đè mã QR khác lên poster đã phát hành; luôn mở ứng dụng ngân hàng quét thử để đối chiếu đúng tên chủ tài khoản trước khi đăng công khai.",
+      "Lưu ý mốc tham khảo 90 ngày tại Khoản 2 Điều 8 Nghị định 93/2021 áp dụng cho cơ quan, tổ chức thuộc Điều 6 vận động khắc phục thiên tai, dịch bệnh, sự cố (trừ cam kết với bên đóng góp hoặc quyết định kéo dài của Ban Vận động cấp tỉnh trở lên); cá nhân thực hiện thông báo và dừng tiếp nhận theo Điều 17.",
+    ],
+    toolAction: {
+      href: "/tao-poster-qr",
+      label: "Mở trình tạo Poster VietQR miễn phí",
+    },
+    primaryAction: {
+      href: "/tao-poster-qr",
+      label: "Tạo Poster VietQR ngay",
+    },
+    secondaryActions: [
+      {
+        href: "/kiem-tra",
+        label: "Kiểm tra độ tin cậy bài kêu gọi",
+      },
+      {
+        href: "/nghi-dinh-93",
+        label: "Tự kiểm tra 10 tiêu chí NĐ 93",
+      },
+    ],
+    faqs: [
+      {
+        id: "poster-vietqr-banks",
+        question: "Mã VietQR tạo từ Give.vn có hỗ trợ chuyển khoản trên các ứng dụng ngân hàng Việt Nam không?",
+        answer:
+          "Có. Công cụ tạo mã VietQR chuẩn ngân hàng Việt Nam, hỗ trợ 47 ngân hàng phổ biến để người ủng hộ quét trực tiếp từ ứng dụng ngân hàng. Tiền chuyển thẳng vào tài khoản bạn khai báo với 0% phí nền tảng và bạn vẫn nên quét thử một lần trước khi phát hành poster.",
+      },
+      {
+        id: "poster-vietqr-privacy",
+        question: "Số tài khoản và ảnh poster tôi tạo tại /tao-poster-qr có bị lưu trên máy chủ không?",
+        answer:
+          "Không. Toàn bộ quá trình tạo mã VietQR, xuất ảnh PNG 1080px, tệp SVG và bản in A4 diễn ra hoàn toàn cục bộ trên trình duyệt theo Nghị định 13/2023/NĐ-CP. Thông tin bạn nhập không được truyền lên máy chủ và sẽ xóa sạch khi đóng trang hoặc bấm Xóa trắng.",
+      },
+      {
+        id: "poster-vietqr-decree-93",
+        question: "Cảnh báo quá 90 ngày trên công cụ tạo Poster VietQR áp dụng cho đối tượng nào?",
+        answer:
+          "Đây là lưu ý tham khảo theo Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP dành cho cơ quan, tổ chức thuộc Điều 6 vận động khắc phục thiên tai, dịch bệnh, sự cố (tiếp nhận tối đa 90 ngày kể từ ngày phát động, trừ cam kết với bên đóng góp hoặc quyết định kéo dài của Ban Vận động cấp tỉnh trở lên). Cá nhân vận động thực hiện thông báo và dừng tiếp nhận theo Điều 17; các đợt hỗ trợ bệnh hiểm nghèo hay mục đích cộng đồng khác thực hiện theo quy định tương ứng và thời hạn đã công bố.",
+      },
+    ],
+    relatedIds: ["kiem-tra-tu-thien", "gay-quy-nghi-dinh-93", "tao-chien-dich-minh-bach"],
   },
 ] as const
 
@@ -590,7 +765,7 @@ export const PUBLIC_GUIDES_FAQS: readonly PublicGuideFaqItem[] = [
     id: "guides-free-tools",
     question: "Các công cụ hướng dẫn, kiểm tra bài kêu gọi và rà soát sao kê trên Give.vn có mất phí không?",
     answer:
-      "Không. Mọi công cụ cộng đồng trên Give.vn — gồm kiểm tra bài kêu gọi từ thiện, tự rà soát 10 tiêu chí Nghị định 93/2021, đọc và kiểm tra sao kê ngân hàng cục bộ cũng như tạo đề xuất tài trợ CSR — đều hoàn toàn miễn phí và không thu phí nền tảng.",
+      "Không. Mọi công cụ cộng đồng trên Give.vn — gồm kiểm tra bài kêu gọi từ thiện, tự rà soát 10 tiêu chí Nghị định 93/2021, lập dự toán giải ngân, tạo poster VietQR, đọc và kiểm tra sao kê ngân hàng cục bộ cũng như tạo đề xuất tài trợ CSR — đều hoàn toàn miễn phí và không thu phí nền tảng.",
   },
   {
     id: "guides-direct-transfer",
@@ -608,7 +783,7 @@ export const PUBLIC_GUIDES_FAQS: readonly PublicGuideFaqItem[] = [
     id: "guides-where-to-start",
     question: "Người ủng hộ và người mới mở chiến dịch lần đầu nên bắt đầu từ hướng dẫn nào?",
     answer:
-      "Nếu bạn đang cân nhắc ủng hộ một bài kêu gọi, hãy xem Hướng dẫn 1 (kiểm tra bài kêu gọi) và Hướng dẫn 5 (ủng hộ an toàn & tra cứu biên nhận). Nếu bạn chuẩn bị phát động đợt quyên góp mới, hãy bắt đầu từ Hướng dẫn 6 (tạo chiến dịch trong 5 phút) cùng Hướng dẫn 2 (rà soát 10 tiêu chí Nghị định 93/2021).",
+      "Nếu bạn đang cân nhắc ủng hộ một bài kêu gọi, hãy xem Hướng dẫn 1 (kiểm tra bài kêu gọi) và Hướng dẫn 5 (ủng hộ an toàn & tra cứu biên nhận). Nếu bạn chuẩn bị phát động đợt quyên góp mới, hãy bắt đầu từ Hướng dẫn 6 (tạo chiến dịch trong 5 phút), Hướng dẫn 7 (lập dự toán & giải ngân), Hướng dẫn 8 (tạo poster VietQR) cùng Hướng dẫn 2 (rà soát 10 tiêu chí Nghị định 93/2021).",
   },
 ] as const
 
@@ -645,7 +820,7 @@ function normalizeOrigin(origin: string | undefined): string {
 }
 
 /**
- * Builds Decree-13-safe Schema.org JSON-LD `@graph` (`BreadcrumbList` + 6 `HowTo`
+ * Builds Decree-13-safe Schema.org JSON-LD `@graph` (`BreadcrumbList` + 8 `HowTo`
  * guides + `FAQPage`) for `https://give.vn/huong-dan`. Serialize with `safeJsonLd()`
  * before embedding in `<script type="application/ld+json">`.
  */

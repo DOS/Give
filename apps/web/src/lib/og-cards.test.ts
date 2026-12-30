@@ -650,18 +650,18 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
 
     const publicGuides = buildPublicGuidesOgCardModel()
     expect(publicGuides).toEqual({
-      eyebrow: "Trung tâm hướng dẫn · Miễn phí",
+      eyebrow: "Trung tâm 8 hướng dẫn · Miễn phí",
       headline: "Hướng dẫn thiện nguyện minh bạch · Give.vn",
       subtitle:
-        "Kiểm tra bài kêu gọi, gây quỹ chuẩn Nghị định 93/2021, sao kê công khai không lộ thông tin cá nhân & tài trợ đối ứng CSR 1:1",
-      stats: ["Kiểm tra bài kêu gọi", "Chuẩn Nghị định 93 & sao kê", "Tài trợ đối ứng CSR 1:1"],
+        "8 hướng dẫn từng bước: kiểm tra bài kêu gọi, Nghị định 93, sao kê, dự toán, poster VietQR & tài trợ đối ứng CSR 1:1",
+      stats: ["Kiểm tra & ủng hộ an toàn", "Nghị định 93, dự toán & QR", "Sao kê công khai & CSR 1:1"],
       footer: "give.vn/huong-dan",
       footerNote: "Give.vn · 0% phí nền tảng · Minh bạch từng đồng",
     })
     expect(JSON.stringify(publicGuides)).not.toContain("…")
   })
 
-  it("builds distinct plain-Vietnamese #1208-neutral OG card models for all 6 /huong-dan/[slug] guides without truncation or PII (Give v107B #1458 & v108B #1469)", () => {
+  it("builds distinct plain-Vietnamese #1208-neutral OG card models for all 8 /huong-dan/[slug] guides without truncation or PII (Give v107B #1458, v108B #1469 & v110C #1493)", () => {
     const forbiddenJargon =
       /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres)\b|DOS\s*Claw|4\s*lớp|0%\s*giữ\s*(?:hộ\s*)?tiền/i
     const forbiddenCsrTaxClaims = /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|thuế\s*TNDN|\bCIT\b|khấu trừ thuế/i
@@ -691,8 +691,8 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
       ).toEqual([])
     }
 
-    expect(footers.size).toBe(6)
-    expect(headlines.size).toBe(6)
+    expect(footers.size).toBe(8)
+    expect(headlines.size).toBe(8)
 
     // Defensive fallback for unknown or prototype-key guide id at runtime
     const malformedGuide = { ...PUBLIC_GUIDES[0], id: "__proto__" } as unknown as PublicGuide

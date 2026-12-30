@@ -398,6 +398,13 @@ export default async function ForSponsorsPage() {
           <Link href="/de-xuat-csr" className="inline-flex min-h-11 items-center link">
             Tạo đề xuất tài trợ CSR 1:1 (1 trang A4) →
           </Link>
+          <Link
+            href="/huong-dan/tai-tro-doi-ung-csr"
+            data-guide-deep-link="tai-tro-doi-ung-csr"
+            className="inline-flex min-h-11 items-center link print:hidden"
+          >
+            Hướng dẫn tài trợ đối ứng CSR 1:1 →
+          </Link>
         </div>
       </section>
 

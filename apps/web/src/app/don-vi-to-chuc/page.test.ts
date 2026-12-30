@@ -234,6 +234,13 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(csrProposalLink?.className).toContain("min-h-11")
     expect(csrProposalLink?.className).toContain("link")
     expect(csrProposalLink?.className).not.toContain("btn-primary")
+    const launchGuideLink = pillarsSection.querySelector('a[href="/huong-dan/tao-chien-dich-minh-bach"]')
+    expect(launchGuideLink).not.toBeNull()
+    expect(launchGuideLink?.getAttribute("data-guide-deep-link")).toBe("tao-chien-dich-minh-bach")
+    expect(launchGuideLink?.className).toContain("min-h-11")
+    expect(launchGuideLink?.className).toContain("link")
+    expect(launchGuideLink?.className).toContain("print:hidden")
+    expect(launchGuideLink?.className).not.toContain("btn-primary")
 
     // 4-step organizer launch readiness strip (#lo-trinh, DOS/Give#913).
     const roadmapSection = doc.querySelector("section#lo-trinh[data-organizer-launch-roadmap]")!

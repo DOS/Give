@@ -182,6 +182,13 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
     expect(csrProposalLink?.className).toContain("min-h-11")
     expect(csrProposalLink?.className).toContain("link")
     expect(csrProposalLink?.className).not.toContain("btn-primary")
+    const csrGuideLink = govSection.querySelector('a[href="/huong-dan/tai-tro-doi-ung-csr"]')
+    expect(csrGuideLink).not.toBeNull()
+    expect(csrGuideLink?.getAttribute("data-guide-deep-link")).toBe("tai-tro-doi-ung-csr")
+    expect(csrGuideLink?.className).toContain("min-h-11")
+    expect(csrGuideLink?.className).toContain("link")
+    expect(csrGuideLink?.className).toContain("print:hidden")
+    expect(csrGuideLink?.className).not.toContain("btn-primary")
 
     // FAQ accordion renders all curated sponsor FAQs.
     const faqSection = doc.querySelector("#hoi-dap-tai-tro")!

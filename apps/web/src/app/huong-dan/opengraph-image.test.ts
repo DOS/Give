@@ -22,7 +22,9 @@ describe("PublicGuideHubOpenGraphImage (/huong-dan/opengraph-image, Give v105B, 
     expect(OG_COLORS.primary).toBe("#047857")
 
     const model = buildPublicGuidesOgCardModel()
+    expect(model.eyebrow).toContain("8 hướng dẫn")
     expect(model.headline).toBe("Hướng dẫn thiện nguyện minh bạch · Give.vn")
+    expect(model.subtitle).toContain("8 hướng dẫn")
     expect(model.footer).toBe("give.vn/huong-dan")
     expect(model.stats).toHaveLength(3)
     const serialized = JSON.stringify(model)
