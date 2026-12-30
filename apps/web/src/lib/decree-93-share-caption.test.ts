@@ -120,7 +120,7 @@ function extractVisibleStrings(source: string, fileName: string): { line: number
 }
 
 describe("decree-93-share-caption (Give v112D, DOS/Give#1516)", () => {
-  it("handles 0/10, partial (1–9/10), and 10/10 tiers cleanly with all 3 phase scores and canonical links", () => {
+  it("handles 0/10, partial (1-9/10), and 10/10 tiers cleanly with all 3 phase scores and canonical links", () => {
     // 0/10 tier
     const zeroCaption = buildDecree93ReadinessCaption({
       evaluation: evaluateDecree93Checklist([]),
@@ -130,10 +130,11 @@ describe("decree-93-share-caption (Give v112D, DOS/Give#1516)", () => {
     expect(zeroCaption).toContain("Trước vận động 0/3 · Trong vận động 0/3 · Giải ngân & Công khai 0/4")
     expect(zeroCaption).toContain("https://give.vn/nghi-dinh-93")
     expect(zeroCaption).toContain("https://give.vn/kiem-tra")
+    expect(zeroCaption).not.toContain("\u2014")
     expect(detectTextPiiKinds(zeroCaption)).toEqual([])
     expect(containsGvCode(zeroCaption)).toBe(false)
 
-    // Partial tier: 1/10 and 7/10 and 9/10
+    // Partial tier: 1/10, 7/10, and 9/10
     const oneCaption = buildDecree93ReadinessCaption({
       evaluation: evaluateDecree93Checklist([DECREE_93_CRITERIA[0]!.id]),
     })
@@ -150,6 +151,7 @@ describe("decree-93-share-caption (Give v112D, DOS/Give#1516)", () => {
     expect(sevenCaption).toContain("đã tự rà soát 7/10 tiêu chí tham khảo theo Nghị định 93/2021/NĐ-CP")
     expect(sevenCaption).toContain("Trước vận động 3/3 · Trong vận động 3/3 · Giải ngân & Công khai 1/4")
     expect(sevenCaption).toContain("3/10 tiêu chí còn lại")
+    expect(sevenCaption).not.toContain("\u2014")
     expect(detectTextPiiKinds(sevenCaption)).toEqual([])
 
     const nineCaption = buildDecree93ReadinessCaption({
@@ -168,6 +170,7 @@ describe("decree-93-share-caption (Give v112D, DOS/Give#1516)", () => {
     expect(fullCaption).toContain("đã hoàn tất 10/10 tiêu chí tự rà soát tham khảo theo Nghị định 93/2021/NĐ-CP")
     expect(fullCaption).toContain("Trước vận động 3/3 · Trong vận động 3/3 · Giải ngân & Công khai 4/4")
     expect(fullCaption).not.toContain("tiêu chí còn lại")
+    expect(fullCaption).not.toContain("\u2014")
     expect(fullCaption).toContain("https://give.vn/nghi-dinh-93")
     expect(fullCaption).toContain("https://give.vn/kiem-tra")
     expect(detectTextPiiKinds(fullCaption)).toEqual([])
@@ -194,15 +197,41 @@ describe("decree-93-share-caption (Give v112D, DOS/Give#1516)", () => {
     }
   })
 
-  it("enforces strict Decree 13 zero-PII scrubbing on optional campaignTitle via maskDecree13Text and ignores extra PII properties", () => {
-    // Preserves legitimate campaign titles, year ranges, dates, and dot-grouped VND amounts
+  it("enforces strict Decree 13 zero-PII scrubbing on compound PII tokens while preserving benign VND amounts, dates, and year-count phrases", () => {
+    // Preserves legitimate campaign titles, year ranges, year-count phrases, dates, and formatted/unformatted VND amounts
     expect(scrubDecree93CaptionTitle("Áo ấm vùng cao 2026")).toBe("Áo ấm vùng cao 2026")
     expect(scrubDecree93CaptionTitle("Xây cầu 150.000.000 ₫ năm 2026 - 2027")).toBe(
       "Xây cầu 150.000.000 ₫ năm 2026 - 2027"
     )
+    expect(scrubDecree93CaptionTitle("Xây cầu 150000000 đồng")).toBe("Xây cầu 150000000 đồng")
+    expect(scrubDecree93CaptionTitle("Áo ấm 2026-2027 500 suất")).toBe("Áo ấm 2026-2027 500 suất")
     expect(scrubDecree93CaptionTitle("Cứu trợ đợt 15/12/2026")).toBe("Cứu trợ đợt 15/12/2026")
 
-    // Scrubs phones, CCCDs, bank accounts, emails, dotted phones, emoji/keycap phones, GV codes, URLs, and vendor jargon
+    // Scrubs intact compound PII tokens without leaving partial digit fragments behind
+    const compoundPiiCases: readonly [string, string][] = [
+      ["Áo ấm 190345–6789012", "Áo ấm"],
+      ["Áo ấm 079203–0012345", "Áo ấm"],
+      ["Áo ấm 0912345–678", "Áo ấm"],
+      ["Áo ấm (028) 38225678", "Áo ấm"],
+      ["Áo ấm (091) 2345678", "Áo ấm"],
+      ["Áo ấm +84 (0) 912 345 678", "Áo ấm"],
+      ["Áo ấm 0912345🌱678", "Áo ấm"],
+      ["Áo ấm 190345🌱6789012", "Áo ấm"],
+      ["Áo ấm 190345/6789012", "Áo ấm"],
+      ['Áo ấm 091"2345678"', "Áo ấm"],
+      ["Áo ấm 0792****1234", "Áo ấm"],
+      ["Áo ấm 09****678", "Áo ấm"],
+      ["Áo ấm 09.12.12.2026", "Áo ấm"],
+    ]
+
+    for (const [rawTitle, expected] of compoundPiiCases) {
+      const scrubbed = scrubDecree93CaptionTitle(rawTitle)
+      expect(scrubbed, rawTitle).toBe(expected)
+      expect(detectTextPiiKinds(scrubbed), rawTitle).toEqual([])
+      expect(scrubbed, rawTitle).not.toMatch(/\d/)
+    }
+
+    // Scrubs labeled phones, CCCDs, bank accounts, emails, emoji/keycap phones, GV codes, URLs, and vendor jargon
     const dirtySamples = [
       "Áo ấm 2026 LH 0912 345 678",
       "Áo ấm 2026 (+84) 912-345-678",
@@ -232,10 +261,6 @@ describe("decree-93-share-caption (Give v112D, DOS/Give#1516)", () => {
       expect(scrubbed, rawTitle).toContain("Áo ấm 2026")
     }
 
-    // Adjacent year + bare landline or dotted phone scrubs fail-closed with zero PII
-    expect(scrubDecree93CaptionTitle("Áo ấm 2026 028 3822 5678")).toBe("Áo ấm")
-    expect(scrubDecree93CaptionTitle("Áo ấm 09.12.12.2026")).toBe("Áo ấm")
-
     // Pure-PII title collapses to empty string and omits quotes from caption
     expect(scrubDecree93CaptionTitle("0912345678 an@example.com 19034567890123")).toBe("")
     const purePiiCaption = buildDecree93ReadinessCaption({
@@ -254,7 +279,7 @@ describe("decree-93-share-caption (Give v112D, DOS/Give#1516)", () => {
       evaluation: evaluateDecree93Checklist(DECREE_93_CRITERIA.slice(0, 4).map((item) => item.id)),
       campaignTitle: "Bữa cơm cho em 2026",
       organizerName: "Nguyễn Văn An",
-      bankAccountInfo: "19034567890123 — Techcombank — NGUYEN VAN AN",
+      bankAccountInfo: "19034567890123 - Techcombank - NGUYEN VAN AN",
       targetLocality: "Xã Mường Tè, Tỉnh Lai Châu",
       phone: "0988777666",
       address: "123 Lê Lợi, Quận 1",
@@ -271,7 +296,7 @@ describe("decree-93-share-caption (Give v112D, DOS/Give#1516)", () => {
     expect(detectTextPiiKinds(caption)).toEqual([])
   })
 
-  it("sanitizes origins strictly via sanitizeGiveShareOrigin and clamps malformed evaluation snapshots", () => {
+  it("sanitizes origins strictly via sanitizeGiveShareOrigin, bounds malformed evaluation numbers, and avoids contradictory phase breakdowns", () => {
     expect(sanitizeDecree93ShareOrigin(undefined)).toBe(DECREE_93_SHARE_CANONICAL_ORIGIN)
     expect(sanitizeDecree93ShareOrigin("https://www.give.vn")).toBe("https://give.vn")
     expect(sanitizeDecree93ShareOrigin("https://beta.give.vn")).toBe("https://beta.give.vn")
@@ -289,13 +314,31 @@ describe("decree-93-share-caption (Give v112D, DOS/Give#1516)", () => {
     expect(betaCaption).toContain("https://beta.give.vn/nghi-dinh-93")
     expect(betaCaption).toContain("https://beta.give.vn/kiem-tra")
 
+    // Incomplete/missing phaseScores omits the 3-phase line instead of contradicting the headline
     const clampedCaption = buildDecree93ReadinessCaption({
       evaluation: { score: 99, total: 10, phaseScores: [] },
       origin: "https://evil.example",
     })
     expect(clampedCaption).toContain("10/10 tiêu chí")
+    expect(clampedCaption).not.toContain("Trước vận động 0/3")
     expect(clampedCaption).toContain("https://give.vn/nghi-dinh-93")
     expect(clampedCaption).not.toContain("evil.example")
+
+    // Unbounded 9+ digit score/total cannot bypass the fail-closed PII gate
+    const hugeMalformedCaption = buildDecree93ReadinessCaption({
+      evaluation: { score: 123456789, total: 123456789, phaseScores: [] },
+    })
+    expect(hugeMalformedCaption).toContain("10/10 tiêu chí")
+    expect(hugeMalformedCaption).not.toContain("123456789")
+    expect(detectTextPiiKinds(hugeMalformedCaption)).toEqual([])
+
+    // When all 3 phases are present, score/total are derived consistently from phaseScores
+    const baseEval = evaluateDecree93Checklist(DECREE_93_CRITERIA.slice(0, 6).map((item) => item.id))
+    const mismatchedScoreCaption = buildDecree93ReadinessCaption({
+      evaluation: { ...baseEval, score: 10 },
+    })
+    expect(mismatchedScoreCaption).toContain("6/10 tiêu chí")
+    expect(mismatchedScoreCaption).toContain("Trước vận động 3/3 · Trong vận động 3/3 · Giải ngân & Công khai 0/4")
   })
 
   it("stays 100% client-safe (zero server-only, node:*, ai, supabase service client, or src/server imports)", () => {

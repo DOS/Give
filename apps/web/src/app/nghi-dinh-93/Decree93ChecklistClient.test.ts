@@ -802,7 +802,7 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
       act(() => {
         setInputValue(organizerInput, "Nguyễn Văn An - 0988777666")
         setInputValue(localityInput, "Xã Mường Tè, Tỉnh Lai Châu")
-        setInputValue(bankInput, "19034567890123 — Techcombank — NGUYEN VAN AN")
+        setInputValue(bankInput, "19034567890123 - Techcombank - NGUYEN VAN AN")
         setInputValue(titleInput, "Áo ấm vùng cao 2026 LH 0912 345 678 an@tochuc.vn CCCD 079203001234")
       })
 

@@ -577,9 +577,9 @@ export function Decree93ChecklistClient() {
                     label="Giải thích nội dung cam kết tự rà soát Nghị định 93 và nguyên tắc ẩn dữ liệu cá nhân"
                   >
                     Nội dung chỉ gồm điểm tự rà soát tham khảo theo 3 giai đoạn, tên chiến dịch (nếu bạn có nhập, đã tự
-                    động lọc bỏ số điện thoại, email, CCCD và số tài khoản) và liên kết công cụ trên Give.vn — không lấy
-                    họ tên người vận động, địa bàn hay số tài khoản ngân hàng từ biểu mẫu, và không phải chứng nhận pháp
-                    lý.
+                    động lọc bỏ số điện thoại, email, CCCD và số tài khoản) và liên kết công cụ trên Give.vn. Công cụ
+                    không lấy họ tên người vận động, địa bàn hay số tài khoản ngân hàng từ biểu mẫu, và kết quả này
+                    không phải chứng nhận pháp lý.
                   </InfoTip>
                 </div>
                 <p className="mt-1 max-w-[68ch] text-sm text-muted">
