@@ -387,6 +387,16 @@ describe("scrubCampaignShareTitle emoji- and keycap-split numbers (DOS/Give#1482
     expect(scrubCampaignShareTitle(title)).toBe("Áo ấm cho em")
   })
 
+  it("keeps an unrelated number before the phone and no part of the phone", () => {
+    expect(scrubCampaignShareTitle("Tết 2026 🌱 0912 🌱 345 678")).toMatch(/^Tết 2026(?: 🌱)?$/u)
+    expect(scrubCampaignShareTitle("Tặng 100 🌱 0912 🌱 345 678")).toMatch(/^Tặng 100(?: 🌱)?$/u)
+  })
+
+  it("keeps date ranges next to an emoji", () => {
+    const title = "Tết 2026 🌸 100 phần quà (01.01\u201315.01.2026)"
+    expect(scrubCampaignShareTitle(title)).toBe(title)
+  })
+
   it("keeps emojis, dates, and amounts in titles without PII", () => {
     for (const title of [
       "Tết 🌸 2026 cho 100 em nhỏ",

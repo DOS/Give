@@ -1,5 +1,11 @@
 import type { CampaignType } from "./campaigns"
 import {
+  CANONICAL_GIVE_SHARE_ORIGIN,
+  GV_DEMO_CODE_RE,
+  GV_RECEIPT_CODE_RE,
+  sanitizeGiveShareOrigin,
+} from "./give-share-origin"
+import {
   BRACKETED_VN_MOBILE_RE,
   INVISIBLE_CHARS_RE,
   detectTextPiiKinds,
@@ -26,7 +32,7 @@ import { maskStatementDescription } from "./statement-checker/privacy-masker"
  *   digit sequence (`>= 9` digits).
  */
 
-export const CANONICAL_GIVE_ORIGIN = "https://give.vn"
+export const CANONICAL_GIVE_ORIGIN = CANONICAL_GIVE_SHARE_ORIGIN
 export const DONOR_CAPTION_TRUST_LINE = "0% phí nền tảng · Sao kê công khai"
 export const DONOR_CAPTION_VERIFY_LINE = "Kiểm tra độ tin cậy tại give.vn/kiem-tra"
 export const DONOR_CAPTION_COPY_LABEL = "Chép lời mời bạn bè"
@@ -34,13 +40,10 @@ export const DONOR_CAPTION_TOAST_LABEL = "lời mời bạn bè"
 
 const MAX_RAW_TITLE_INPUT_CHARS = 1000
 const MAX_CAPTION_TITLE_CHARS = 120
-const GIVE_HOSTNAME_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*give\.vn$/
 const ZERO_WIDTH_AND_PUA_RE = /[\u0080-\u009F\u00AD\u200B-\u200D\u2060-\u2064\uFEFF\uE000-\uF8FF]/g
 const CONTROL_AND_BIDI_RE = /[\u0000-\u001F\u007F\u200E\u200F\u202A-\u202E\u2066-\u2069]/g
 
 const SLUG_LONG_DIGITS_RE = /\d{9,}/
-const GV_DEMO_CODE_RE = /(?<![\p{L}0-9-])GV-DEMO-[A-Z0-9]{2,12}(?![\p{L}0-9])/giu
-const GV_RECEIPT_CODE_RE = /(?<![\p{L}0-9])GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,10}(?![\p{L}0-9])/giu
 const EMAIL_RE = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g
 const UNLABELED_VN_LANDLINE_RE =
   /(?<![A-Za-z0-9.,/])(?<![A-Za-z0-9]-)(?:\+?84[\s.-]?|0)2\d(?:[\s.-]?\d){8}(?![A-Za-z0-9]|[\s.-]\d)/g
@@ -136,24 +139,7 @@ function shelterExemptCurrencyAmounts(text: string): { text: string; restore: (v
  * or malformed origin falls back to `https://give.vn`.
  */
 export function sanitizeDonorShareOrigin(origin?: string | null): string {
-  if (typeof origin !== "string") return CANONICAL_GIVE_ORIGIN
-  const trimmed = origin.trim()
-  if (!trimmed) return CANONICAL_GIVE_ORIGIN
-  try {
-    const parsed = new URL(trimmed)
-    if (parsed.protocol !== "https:") return CANONICAL_GIVE_ORIGIN
-    if (parsed.port !== "" || parsed.username !== "" || parsed.password !== "") return CANONICAL_GIVE_ORIGIN
-    const host = parsed.hostname.toLowerCase()
-    if (!GIVE_HOSTNAME_RE.test(host)) return CANONICAL_GIVE_ORIGIN
-    if (host === "www.give.vn") return CANONICAL_GIVE_ORIGIN
-    const safeOrigin = `https://${host}`
-    // Intentional defense-in-depth parity with `csr-proposal.ts` (DOS/Give#1446):
-    // Give.vn does not issue 9+ digit numeric subdomains, so reject phone/account-like hosts.
-    if (SLUG_LONG_DIGITS_RE.test(safeOrigin) || detectTextPiiKinds(safeOrigin).length > 0) return CANONICAL_GIVE_ORIGIN
-    return safeOrigin
-  } catch {
-    return CANONICAL_GIVE_ORIGIN
-  }
+  return sanitizeGiveShareOrigin(origin)
 }
 
 /**

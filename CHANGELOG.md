@@ -18,8 +18,9 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 > `dpl_Dfo5iNwKCzupXTga5A89pyyKmUyJ`, `● Ready`, 21/21 live routes HTTP `200`).
 
 - Give v109A: Post-v108 P2 hardening (campaign invite caption follows the
-  progress-bar option and needs a usable payment account; one shared
-  `*.give.vn` origin sanitizer in `give-share-origin.ts` that also rejects
+  progress-bar option and needs a usable payment account; one
+  `*.give.vn` origin sanitizer in `give-share-origin.ts` shared by the campaign,
+  donor, committee-pitch, trust-badge, and CSR texts that also rejects
   punycode, hosts over 253 characters, and split-digit subdomains;
   typographic-dash `GV–DEMO–` codes and emoji-split phones; titles keep their
   clean text when only an emoji- or keycap-split number is removed) & Give v108

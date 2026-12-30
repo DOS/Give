@@ -53,7 +53,12 @@ const KEYCAP_COMBINING_RE = /(?<=\d)[\ufe00-\ufe0f]*\u20e3/g
 const TIGHT_DIGIT_BRIDGED_EMOJI_RE = /(?<=\d)[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d]+(?=\d)/gu
 const DIGIT_BRIDGED_EMOJI_RE =
   /(?<=\d)[ \t.\-\u2010-\u2015\u2212]*[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d][\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d \t.\-\u2010-\u2015\u2212]*(?=\d)/gu
-const DIGIT_TYPOGRAPHIC_DASH_RE = /(?<=\d)[\u2010-\u2015\u2212](?=\d)/g
+// One number whose groups are joined by an emoji and single dashes (`0912–🌱–345–678`).
+// Spaces and dots without an emoji end the run, so a date elsewhere in the text is not included.
+const EMOJI_DASH_CLUSTER_RE =
+  /(?<!\d)\d+(?:(?:[-\u2010-\u2015\u2212]|[ \t.\-\u2010-\u2015\u2212]*[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d][\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d \t.\-\u2010-\u2015\u2212]*)\d+)+/gu
+const TYPOGRAPHIC_DASH_RE = /[\u2010-\u2015\u2212]/g
+const YEAR_RANGE_RE = /(?<!\d)(?:19|20)\d{2}[-\u2010-\u2015\u2212](?:19|20)\d{2}(?!\d)/
 const DIGIT_EMOJI_CLUSTER_RE = /(?<!\d)\d+(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d]+\d+)+/gu
 
 /**
@@ -190,6 +195,15 @@ function stripProtectedNonPii(text: string): string {
   return cleaned
 }
 
+function bridgeDigitEmojis(text: string): string {
+  return text.replace(DIGIT_BRIDGED_EMOJI_RE, (sep) => {
+    if (/[ \t]/.test(sep)) return " "
+    if (sep.includes(".")) return "."
+    if (/[-\u2010-\u2015\u2212]/.test(sep)) return "-"
+    return ""
+  })
+}
+
 function scanNormalizedTextPiiKinds(text: string): Set<PiiKind> {
   const kinds = new Set<PiiKind>()
   // Before the currency exemption: "(+84) 912345678 đồng hành" is a phone, not an amount.
@@ -301,18 +315,21 @@ export function detectTextPiiKinds(raw: string): PiiKind[] {
   }
 
   const bridgeBase = keycapNormalized || invisibleStripped
-  const emojiBridged = bridgeBase
-    .replace(DIGIT_BRIDGED_EMOJI_RE, (sep) => {
-      if (/[ \t]/.test(sep)) return " "
-      if (sep.includes(".")) return "."
-      if (/[-\u2010-\u2015\u2212]/.test(sep)) return "-"
-      return ""
-    })
-    .trim()
+  const emojiBridged = bridgeDigitEmojis(bridgeBase).trim()
   if (emojiBridged && emojiBridged !== bridgeBase) {
-    // The number patterns only know ASCII `-`, so `0912–🌱–345–678` needs its other dashes normalized too.
-    for (const kind of scanNormalizedTextPiiKinds(emojiBridged.replace(DIGIT_TYPOGRAPHIC_DASH_RE, "-"))) {
+    for (const kind of scanNormalizedTextPiiKinds(emojiBridged)) {
       kinds.add(kind)
+    }
+    // The number patterns only know ASCII `-`. Scan each emoji-split number on its own with its other
+    // dashes normalized; doing that to the whole text would turn date ranges into phone-like numbers.
+    for (const [cluster] of bridgeBase.matchAll(EMOJI_DASH_CLUSTER_RE)) {
+      if (YEAR_RANGE_RE.test(cluster)) continue
+      const bridgedCluster = bridgeDigitEmojis(cluster)
+      const normalized = bridgedCluster.replace(TYPOGRAPHIC_DASH_RE, "-")
+      if (bridgedCluster === cluster || normalized === bridgedCluster) continue
+      for (const kind of scanNormalizedTextPiiKinds(normalized)) {
+        kinds.add(kind)
+      }
     }
     // Compound tight emoji-split + emoji-separated adjacent numbers (e.g.
     // "0912🌱345678📞0987🌱654321") collapse into a 17+ digit cluster exceeding

@@ -3,7 +3,7 @@ import { detectTextPiiKinds } from "./pii-guard"
 /**
  * Shared, client-safe `GV…` code patterns and strict `*.give.vn` origin
  * sanitizer for shareable text builders (Give v109A, DOS/Give#1482): campaign
- * invite captions, organizer committee pitches, organizer trust badges, and
+ * and donor invite captions, organizer committee pitches, organizer trust badges, and
  * CSR proposals.
  */
 

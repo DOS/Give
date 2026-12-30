@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
 
 import { sanitizeCampaignShareOrigin } from "./campaign-share-caption"
-import { buildCsrExecutivePitchMessage } from "./csr-proposal"
+import { buildCsrExecutivePitchMessage, buildCsrPublicAnnouncementPost } from "./csr-proposal"
+import { sanitizeDonorShareOrigin } from "./donor-share-caption"
 import { containsGvCode, sanitizeGiveShareOrigin } from "./give-share-origin"
 import { sanitizeOrganizerCommitteeOrigin } from "./organizer-committee-pitch"
 import { sanitizeTrustBadgeOrigin } from "./organizer-trust-badge"
@@ -18,6 +19,7 @@ const SANITIZERS = [
   ["campaign caption", sanitizeCampaignShareOrigin],
   ["committee pitch", sanitizeOrganizerCommitteeOrigin],
   ["trust badge", sanitizeTrustBadgeOrigin],
+  ["donor caption", sanitizeDonorShareOrigin],
   ["CSR proposal", csrOrigin],
 ] as const
 
@@ -61,5 +63,19 @@ describe("containsGvCode", () => {
     }
     expect(containsGvCode("Mã GVABCDEFG")).toBe(true)
     expect(containsGvCode("Đội GV tình nguyện 2026")).toBe(false)
+  })
+})
+
+describe("CSR text", () => {
+  it("removes demo codes written with typographic dashes from the sponsor name", () => {
+    for (const sponsorCompanyName of ["Công ty Lá GV-DEMO-204", "Công ty Lá GV\u2013DEMO\u2013204"]) {
+      for (const text of [
+        buildCsrExecutivePitchMessage({ sponsorCompanyName }),
+        buildCsrPublicAnnouncementPost({ sponsorCompanyName }),
+      ]) {
+        expect(text).toContain("Công ty Lá")
+        expect(containsGvCode(text)).toBe(false)
+      }
+    }
   })
 })

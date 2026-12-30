@@ -303,6 +303,15 @@ export function sanitizeCampaignShareSlug(slug: string | null | undefined): stri
   return slug
 }
 
+function redactSpreadEmojiNumber(match: string): string {
+  if (!EMOJI_OR_KEYCAP_RE.test(match) || detectTextPiiKinds(match).length === 0) return match
+  // The match can start at an unrelated number (`2026 🌱 0912 🌱 345 678`): keep what precedes a phone.
+  const phoneStart = match.search(/(?<!\d)(?:0|\+?84)[\ufe0f\u20e3]*(?=[^\d]*\d)/u)
+  const before = phoneStart > 0 ? match.slice(0, phoneStart) : ""
+  const keepBefore = before.replace(/\D/g, "").length < 8 && detectTextPiiKinds(match.slice(phoneStart)).length > 0
+  return `${keepBefore ? before : ""} ${REDACT_SENTINEL} `
+}
+
 function redactGroupedPiiDigits(text: string): string {
   const protectedTokens: string[] = []
   let shielded = text
@@ -407,9 +416,7 @@ export function scrubCampaignShareTitle(rawTitle: string, maxChars = CAMPAIGN_SH
   if (detectTextPiiKinds(cleaned).length > 0) {
     cleaned = cleanDanglingPunctuation(
       cleaned
-        .replace(SPREAD_EMOJI_DIGITS_RE, (match) =>
-          EMOJI_OR_KEYCAP_RE.test(match) && detectTextPiiKinds(match).length > 0 ? ` ${REDACT_SENTINEL} ` : match
-        )
+        .replace(SPREAD_EMOJI_DIGITS_RE, redactSpreadEmojiNumber)
         .replace(LABELED_SENTINEL_RE, " ")
         .replace(REDACT_SENTINEL_RE, " ")
     )
