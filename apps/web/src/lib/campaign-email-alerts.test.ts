@@ -174,6 +174,12 @@ describe("buildPrelaunchInviteSharePayload (DOS/Give#1426)", () => {
         forbidden: ["912 345 678", "3812 3456"],
       },
       {
+        label: "bracketed (+84) dot-grouped mobile phone preserves title prefix (#1468)",
+        rawTitle: "Chiến dịch (+84) 912.345.678",
+        expectedTitle: "Chiến dịch",
+        forbidden: ["+84", "912.345.678"],
+      },
+      {
         label: "CCCD & bank account",
         rawTitle: "Hỗ trợ học bổng 150.000.000 đ - CCCD 0012 0304 5678 - STK 19034567890123",
         expectedTitle: "Hỗ trợ học bổng 150.000.000 đ",

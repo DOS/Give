@@ -715,6 +715,12 @@ const EXEC_TRAILING_SEP_RE = /(?<![\s\-–\u2014,:;|/•·])[\s\-–\u2014,:;|/�
 const EXEC_LEADING_SEP_RE = /^[\s\-–\u2014,:;|/•·]+/u
 const EXEC_LONG_DIGITS_RE = /\d{8,}/
 const EXEC_ORIGIN_LONG_DIGITS_RE = /\d{9,}/
+const EXEC_GV_DEMO_CODE_RE = /(?<![\p{L}0-9])GV-DEMO-[A-Z0-9]{2,12}(?![\p{L}0-9])/iu
+const EXEC_GV_RECEIPT_CODE_RE = /(?<![\p{L}0-9])GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,10}(?![\p{L}0-9])/iu
+
+function containsGvCode(text: string): boolean {
+  return EXEC_GV_DEMO_CODE_RE.test(text) || EXEC_GV_RECEIPT_CODE_RE.test(text)
+}
 
 /**
  * Input accepted by `buildCsrExecutivePitchMessage`. Intentionally omits
@@ -952,7 +958,11 @@ function scrubCsrExecutiveText(raw: string | undefined, maxLength = 120): string
 
 function sanitizeSafeExecutiveOrigin(origin: string | null | undefined): string {
   const candidate = sanitizeDonorShareOrigin(origin)
-  if (EXEC_ORIGIN_LONG_DIGITS_RE.test(candidate) || detectTextPiiKinds(candidate).length > 0) {
+  if (
+    EXEC_ORIGIN_LONG_DIGITS_RE.test(candidate) ||
+    detectTextPiiKinds(candidate).length > 0 ||
+    containsGvCode(candidate)
+  ) {
     return CANONICAL_CSR_ORIGIN
   }
   return candidate

@@ -12,17 +12,51 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2026-12-30): Active Development (Give v106 LIVE → Give v107 on
-> `dev`).** **Give v106** is LIVE on Production (`https://give.vn`, `PR #1456`,
-> `5083d578de6fd3a6ec1d9d0c556943bb2eaa05d5`, Vercel
-> `dpl_67RZiz5dcYHUty1sqoHRdj8YmDt9`, `● Ready`, 10/10 live routes HTTP `200`).
+> **Status (2026-12-30): Active Development (Give v107 LIVE → Give v108 on
+> `dev`).** **Give v107** is LIVE on Production (`https://give.vn`, `PR #1467`,
+> `55032f2c2ed804b0dc8e69491ad5098ab752c785`, Vercel
+> `dpl_2s7q3DDrxBUVFHYJrFz4cCxSihtJ`, `● Ready`, 9/9 live routes HTTP `200` +
+> embed headers).
+
+- Give v108A: Post-v107 P2 PII/sanitizer hardening (keycap & spaced-emoji phone
+  detection in `detectTextPiiKinds`, dialing-prefix guard in
+  `shelterBenignInviteTokens`, `GV…` receipt code & unaccented `"da xac minh"`
+  parity in `organizer-trust-badge.ts`, `GV…` subdomain rejection in
+  `csr-proposal.ts`, and `safeReport` helper consistency in
+  `community-reply.ts`) & Give v107 LIVE docs sync (`#1468`).
+
+### Give v107 (2026-12-30)
+
+Promoted to Production via `PR #1467` (`main`
+`55032f2c2ed804b0dc8e69491ad5098ab752c785`, `dev`
+`36a15a13d8b65b22b8c6246b1b518469f111210e`, Vercel
+`dpl_2s7q3DDrxBUVFHYJrFz4cCxSihtJ` / `https://give-i1adayq22-metados.vercel.app`,
+`● Ready`, aliased to `https://give.vn`). Verified `9/9` live routes HTTP `200`
+and embed headers: `/`, all 4
+`/huong-dan/{kiem-tra-tu-thien,gay-quy-nghi-dinh-93,sao-ke-cong-khai,tai-tro-doi-ung-csr}/opengraph-image`
+(`200 image/png`), `/kiem-tra-sao-ke/opengraph-image` (`200 image/png`),
+`/du-toan/opengraph-image` (`200 image/png`), `/de-xuat-csr` (`200`),
+`/api/speculation-rules` (`200 application/speculationrules+json`,
+`x-robots-tag: noindex, nofollow`, includes `/huong-dan/*`), and
+`/embed/ho-so/*` (`frame-ancestors *`, 0 `X-Frame-Options`, 0 `Set-Cookie`).
+Rollback baseline: Give v106 (`5083d578de6fd3a6ec1d9d0c556943bb2eaa05d5`,
+Vercel `dpl_67RZiz5dcYHUty1sqoHRdj8YmDt9`).
 
 - Give v107A: Post-v106 P2 PII/sanitizer hardening (union scan in
-  `detectTextPiiKinds` for emoji-separated adjacent phone numbers, unconditional
-  `scrubInviteTitlePii` in `sanitizeInviteTitle`, numeric-subdomain & defensive
-  optional-chaining hardening in `community-reply.ts`, shared
-  `INVISIBLE_CHARS_RE`/`BRACKETED_VN_MOBILE_RE` & `GV…` receipt code parity in
-  `organizer-faq-replies.ts`) & Give v106 LIVE docs sync (`#1457`).
+  `detectTextPiiKinds`, unconditional `scrubInviteTitlePii`,
+  `community-reply.ts` & `organizer-faq-replies.ts` parity) & Give v106 LIVE
+  docs sync (`#1457` / `#1466`, `36a15a13`)
+- Give v107B: 4 dedicated static `1200×630` Vietnamese OG cards for
+  `/huong-dan/[slug]` + `proxy.ts` exemption (`#1458` / `#1462`, `74c4e228`)
+- Give v107C: Live embeddable Organizer Transparency Badge widget
+  (`/embed/ho-so/[handle]`) & 4th sandboxed `<iframe>` snippet in
+  `OrganizerTrustBadgeKit` (`#1459` / `#1464`, `aae72a41`)
+- Give v107D: 1-click Corporate CSR 1:1 Public Announcement Post kit
+  (`"Bài đăng LinkedIn / Fanpage"`, `print:hidden`) on `/de-xuat-csr` (`#1208`
+  tax-neutral & Decree 13 zero-PII) (`#1460` / `#1463`, `b7b4b370`)
+- Give v107E: `/kiem-tra-sao-ke` & `/du-toan` plain-Vietnamese OG/Twitter card
+  metadata parity + `/huong-dan/*` conservative `Speculation-Rules` prefetch
+  (`#1461` / `#1465`, `69a1178b`)
 
 ### Give v106 (2026-12-30)
 

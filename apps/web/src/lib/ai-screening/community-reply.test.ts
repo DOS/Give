@@ -720,5 +720,25 @@ describe("buildCheckerCommunityReply: neutral states and adversarial safety guar
     // Missing/corrupted dosafe.verdicts MUST fail closed to degraded neutral, never green verified.
     expect(reply2).toContain("nguồn đối chiếu cảnh báo tạm thời chưa phản hồi")
     expect(reply2).not.toContain("đã có hồ sơ công khai và sao kê minh bạch")
+
+    // Non-array truthy signals / verdicts must be normalized via safeReport before
+    // countObservableCheckPoints / hasPassingSignal / isIncompleteLinkSource run (#1468).
+    const corruptedNonArrayReport = {
+      ...makeVerifiedSafeReport({ withFreshStatement: true }),
+      pillars: {
+        ...makeVerifiedSafeReport({ withFreshStatement: true }).pillars,
+        phone: { pillar: "phone", labelVi: "SĐT", score: 0, level: "low", checked: true, signals: {} },
+      },
+      signals: "not-an-array",
+      dosafe: { status: "ok", verdicts: { bad: true } },
+    } as unknown as ScreeningReport
+
+    const reply3 = buildCheckerCommunityReply({
+      report: corruptedNonArrayReport,
+      isVerifiedGiveCampaign: true,
+    })
+    assertCommunityReplyInvariants(reply3, "https://give.vn/kiem-tra")
+    expect(reply3).toContain("nguồn đối chiếu cảnh báo tạm thời chưa phản hồi")
+    expect(reply3).not.toContain("đã có hồ sơ công khai và sao kê minh bạch")
   })
 })

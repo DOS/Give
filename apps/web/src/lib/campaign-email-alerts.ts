@@ -39,6 +39,8 @@ const INVITE_VN_PHONE_RE =
 const INVITE_GROUPED_CCCD_12_RE = /(?<![A-Za-z0-9.,/])(?<![A-Za-z0-9]-)0(?:[\s.-]?\d){11}(?![A-Za-z0-9]|[.,/-]\d)/g
 const INVITE_CONTIGUOUS_ACCOUNT_RE = /(?<![A-Za-z0-9*]|\d\.)\d{9,20}(?![A-Za-z0-9]|\.\d)/g
 const INVITE_CURRENCY_SUFFIX_RE = /^\s*(?:₫|(?:vn[dđ]|đồng|dong|đ)(?![\p{L}0-9]))/iu
+const INVITE_DIALING_PREFIX_RE =
+  /(?:^|[^\p{L}0-9])(?:(?:\+?84|0\d{2,5})(?:\s{0,4}[)\]][\s.-]{0,4}|[\s.-]{1,4})|[(\[]\s{0,2}0\s{0,2}[)\]][\s.-]{0,4})$/u
 const INVITE_BANK_OR_PII_PREFIX_RE =
   /(?:^|[^\p{L}0-9])(?:số\s+tài\s+khoản|tài\s+khoản|STK|TK|ACC|CCCD|CMND|SĐT|SDT|VCB|Vietcombank|TCB|Techcombank|BIDV|MB\s*Bank|ACB|VPBank|TPBank|VietinBank|Agribank|Sacombank)[\s,:#.\-=]{0,4}$/iu
 const INVITE_LABELED_REDACTED_RE = new RegExp(
@@ -185,11 +187,7 @@ function isExemptInviteCurrencyAmount(match: string, offset: number, full: strin
   const trailing = full.slice(offset + match.length)
   if (!INVITE_CURRENCY_SUFFIX_RE.test(trailing)) return false
   const prefix = full.slice(Math.max(0, offset - 40), offset)
-  if (
-    prefix.endsWith("+") ||
-    /(?:^|[^\p{L}0-9])(?:\+?84|0\d{2,5})[\s.-]{1,4}$/u.test(prefix) ||
-    INVITE_BANK_OR_PII_PREFIX_RE.test(prefix)
-  ) {
+  if (prefix.endsWith("+") || INVITE_DIALING_PREFIX_RE.test(prefix) || INVITE_BANK_OR_PII_PREFIX_RE.test(prefix)) {
     return false
   }
   return !isLikelyVnIntlPhoneDigits(match)
@@ -216,7 +214,9 @@ function shelterBenignInviteTokens(normalized: string): {
       const digits = match.replace(/\D/g, "")
       if (isLikelyVnIntlPhoneDigits(digits)) return match
       const prefix = full.slice(Math.max(0, offset - 40), offset)
-      if (prefix.endsWith("+") || INVITE_BANK_OR_PII_PREFIX_RE.test(prefix)) return match
+      if (prefix.endsWith("+") || INVITE_DIALING_PREFIX_RE.test(prefix) || INVITE_BANK_OR_PII_PREFIX_RE.test(prefix)) {
+        return match
+      }
       const idx = sheltered.length
       sheltered.push(match)
       return `\u0001${idx}\u0002`

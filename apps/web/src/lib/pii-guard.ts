@@ -27,15 +27,33 @@ export const INVISIBLE_CHARS_RE =
   /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u00ad\u034f\u061c\u180e\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]|(?<!\p{Extended_Pictographic}|\p{Emoji_Modifier}|\ufe0f)\u200d|\u200d(?!\p{Extended_Pictographic})|(?<=\d)[\ufe00-\ufe0f]+(?![\ufe00-\ufe0f\u20e3])/gu
 
 /**
- * Detection-only normalization: removes pictographic/emoji separators wedged
- * directly between digits (e.g. `0912\u200d🌱345678`) so emoji cannot split a
- * phone or account number past `detectTextPiiKinds`. `detectTextPiiKinds` runs
- * a union scan on both the invisible-stripped text and this emoji-bridged text
- * so adjacent numbers separated by an emoji (e.g. `0912345678📞0987654321`)
- * never fuse into a 20-digit run and evade detection.
+ * Detection-only normalization:
+ * - Strips keycap combining sequences (`\ufe0f?\u20e3`, plus any repeated
+ *   variation selectors before `\u20e3`) after digits so keycap phones such as
+ *   `0️⃣9️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣8️⃣` are caught without altering rendered UI text.
+ * - Normalizes pictographic/emoji separators (and optional surrounding
+ *   horizontal `[ \t.-]*`, never newlines) wedged between digits: tight
+ *   no-separator emojis (`0912\u200d🌱345678`) collapse to `""`, while
+ *   whitespace-padded emojis (`0912 🌱 345 678`) normalize to `" "` (and
+ *   `.`/`-`-padded emojis without whitespace preserve `.`/`-`). That catches
+ *   spaced-emoji phones and compound spaced-emoji pairs without fusing
+ *   unrelated numbers, dates (`08.03.2026 🌸 20.10.2026`), formatted VND pairs
+ *   (`50.000.030 🌱 5.000.000`), or multi-line emoji lists across newlines.
+ * - `detectTextPiiKinds` runs a union scan across `invisibleStripped`,
+ *   `keycapNormalized`, and `emojiBridged` so keycap bullets touching a phone
+ *   (`1️⃣0912 345 678`) and adjacent emoji-separated phones
+ *   (`0912345678📞0987654321`, `0912345678 📞 0987654321`) never evade
+ *   detection by fusing into an unmatched digit run.
+ *
+ * Because `\d`, `[ \t.-]`, and the emoji class are pairwise disjoint (and
+ * `DIGIT_EMOJI_CLUSTER_RE` is anchored with `(?<!\d)`), all regexes run in
+ * strictly linear `O(N)` time on adversarial inputs.
  */
-const DIGIT_BRIDGED_EMOJI_RE = /(?<=\d)[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d]+(?=\d)/gu
-const DIGIT_EMOJI_CLUSTER_RE = /\d+(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d]+\d+)+/gu
+const KEYCAP_COMBINING_RE = /(?<=\d)[\ufe00-\ufe0f]*\u20e3/g
+const TIGHT_DIGIT_BRIDGED_EMOJI_RE = /(?<=\d)[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d]+(?=\d)/gu
+const DIGIT_BRIDGED_EMOJI_RE =
+  /(?<=\d)[ \t.-]*[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d][\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d \t.-]*(?=\d)/gu
+const DIGIT_EMOJI_CLUSTER_RE = /(?<!\d)\d+(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d]+\d+)+/gu
 
 /**
  * Vietnamese mobile numbers with a bracketed prefix, such as `(0912) 345 678`,
@@ -274,16 +292,32 @@ export function detectTextPiiKinds(raw: string): PiiKind[] {
   if (!invisibleStripped) return []
 
   const kinds = scanNormalizedTextPiiKinds(invisibleStripped)
-  const emojiBridged = invisibleStripped.replace(DIGIT_BRIDGED_EMOJI_RE, "").trim()
-  if (emojiBridged && emojiBridged !== invisibleStripped) {
+  const keycapNormalized = invisibleStripped.replace(KEYCAP_COMBINING_RE, "").trim()
+  if (keycapNormalized && keycapNormalized !== invisibleStripped) {
+    for (const kind of scanNormalizedTextPiiKinds(keycapNormalized)) {
+      kinds.add(kind)
+    }
+  }
+
+  const bridgeBase = keycapNormalized || invisibleStripped
+  const emojiBridged = bridgeBase
+    .replace(DIGIT_BRIDGED_EMOJI_RE, (sep) => {
+      if (/[ \t]/.test(sep)) return " "
+      if (sep.includes(".")) return "."
+      if (sep.includes("-")) return "-"
+      return ""
+    })
+    .trim()
+  if (emojiBridged && emojiBridged !== bridgeBase) {
     for (const kind of scanNormalizedTextPiiKinds(emojiBridged)) {
       kinds.add(kind)
     }
-    // Compound emoji-split + emoji-separated adjacent numbers (e.g. "0912🌱345678📞0987🌱654321")
-    // collapse into a 17+ digit cluster exceeding standalone 16-digit ceilings; flag fail-closed.
+    // Compound tight emoji-split + emoji-separated adjacent numbers (e.g.
+    // "0912🌱345678📞0987🌱654321") collapse into a 17+ digit cluster exceeding
+    // standalone 16-digit ceilings; flag fail-closed.
     const clusterRe = new RegExp(DIGIT_EMOJI_CLUSTER_RE.source, DIGIT_EMOJI_CLUSTER_RE.flags)
-    for (const match of invisibleStripped.matchAll(clusterRe)) {
-      const collapsedDigits = match[0].replace(DIGIT_BRIDGED_EMOJI_RE, "")
+    for (const match of bridgeBase.matchAll(clusterRe)) {
+      const collapsedDigits = match[0].replace(TIGHT_DIGIT_BRIDGED_EMOJI_RE, "")
       if (collapsedDigits.length >= 17) {
         kinds.add("sensitive_number")
         break

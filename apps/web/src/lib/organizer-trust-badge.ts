@@ -49,7 +49,13 @@ const HANDLE_GROUPED_DIGITS_RE = /(?:^|-)(\d+(?:-\d+)+)(?=-|$)/g
 const YEAR_RANGE_RE = /^(?:19|20)\d{2}[\s\u2013-](?:19|20)\d{2}$/
 const FORMATTED_DATE_RE = /^(?:\d{1,2}[.-]\d{1,2}[.-](?:19|20)\d{2}|(?:19|20)\d{2}[.-]\d{1,2}[.-]\d{1,2})$/
 const FORMATTED_VND_DOTS_RE = /^[1-9]\d{0,2}(?:\.\d{3}){2,}$/
-const SPOOFED_VERIFIED_CLAIM_RE = /\(?\s*đã\s+xác\s+minh\s*\)?/giu
+const SPOOFED_VERIFIED_CLAIM_RE = /\(?\s*[đd][ãa]\s+x[áa]c\s+minh\s*\)?/giu
+const GV_DEMO_CODE_RE = /(?<![\p{L}0-9])GV-DEMO-[A-Z0-9]{2,12}(?![\p{L}0-9])/giu
+const GV_RECEIPT_CODE_RE = /(?<![\p{L}0-9])GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,10}(?![\p{L}0-9])/giu
+
+function containsGvCode(text: string): boolean {
+  return new RegExp(GV_DEMO_CODE_RE.source, "iu").test(text) || new RegExp(GV_RECEIPT_CODE_RE.source, "iu").test(text)
+}
 
 const PII_LABEL_CORE =
   "(?:số\\s+tài\\s+khoản|so\\s+tai\\s+khoan|tài\\s+khoản|tai\\s+khoan|STK|số\\s*TK|so\\s*TK|TK|ACC|CCCD|CMND|SĐT|SDT|ĐTDĐ|DTDD|ĐT|DT|TEL|PHONE|Hotline|Zalo|LH|Liên\\s+hệ|Email|Mail|mailto|VCB|Vietcombank|TCB|Techcombank|BIDV|MB\\s*Bank|ACB|VPBank|TPBank|VietinBank|Agribank|Sacombank)"
@@ -129,8 +135,8 @@ export function sanitizeTrustBadgeOrigin(origin?: string | null): string {
       if (subLabels.length > 0 && subLabels.every((label) => SUBDOMAIN_LABEL_RE.test(label))) {
         const safeOrigin = `https://${host}`
         // Intentional defense-in-depth parity with `csr-proposal.ts` (DOS/Give#1446):
-        // Give.vn does not issue 9+ digit numeric subdomains, so reject phone/account-like hosts.
-        if (/\d{9,}/.test(safeOrigin) || detectTextPiiKinds(safeOrigin).length > 0) {
+        // Give.vn does not issue 9+ digit numeric or `GV…` receipt-code subdomains.
+        if (/\d{9,}/.test(safeOrigin) || detectTextPiiKinds(safeOrigin).length > 0 || containsGvCode(safeOrigin)) {
           return ORGANIZER_TRUST_BADGE_CANONICAL_ORIGIN
         }
         return safeOrigin
@@ -233,6 +239,8 @@ export function scrubTrustBadgeDisplayName(displayName?: string | null): string 
   }
 
   cleaned = cleaned
+    .replace(new RegExp(GV_DEMO_CODE_RE.source, GV_DEMO_CODE_RE.flags), " [đã ẩn] ")
+    .replace(new RegExp(GV_RECEIPT_CODE_RE.source, GV_RECEIPT_CODE_RE.flags), " [đã ẩn] ")
     .replace(BRACKETED_VN_MOBILE_RE, " [đã ẩn] ")
     .replace(BRACKETED_VN_PHONE_RE, " [đã ẩn] ")
     .replace(LABELED_DIGITS_RE, " [đã ẩn] ")
@@ -244,21 +252,23 @@ export function scrubTrustBadgeDisplayName(displayName?: string | null): string 
 
   cleaned = cleanDanglingPunctuation(cleaned)
 
-  if (cleaned && detectTextPiiKinds(cleaned).length > 0) {
+  if (cleaned && (detectTextPiiKinds(cleaned).length > 0 || containsGvCode(cleaned))) {
     cleaned = cleanDanglingPunctuation(
       cleaned
         .replace(/[^\s@]+@[^\s@]+/g, " [đã ẩn] ")
+        .replace(new RegExp(GV_DEMO_CODE_RE.source, GV_DEMO_CODE_RE.flags), " [đã ẩn] ")
+        .replace(new RegExp(GV_RECEIPT_CODE_RE.source, GV_RECEIPT_CODE_RE.flags), " [đã ẩn] ")
         .replace(/\d(?:[\s.-]?\d){7,}/g, " [đã ẩn] ")
         .replace(LABELED_REDACTED_TOKEN_RE, " ")
         .replace(REDACTION_TOKEN_RE, " ")
     )
-    if (cleaned && detectTextPiiKinds(cleaned).length > 0) {
+    if (cleaned && (detectTextPiiKinds(cleaned).length > 0 || containsGvCode(cleaned))) {
       return ""
     }
   }
 
   cleaned = cleanDanglingPunctuation(truncateCodePoints(cleaned, ORGANIZER_TRUST_BADGE_DISPLAY_NAME_MAX))
-  if (cleaned && detectTextPiiKinds(cleaned).length > 0) {
+  if (cleaned && (detectTextPiiKinds(cleaned).length > 0 || containsGvCode(cleaned))) {
     return ""
   }
 
@@ -289,7 +299,7 @@ function stripSpoofedVerifiedClaims(name: string): string {
     }
   }
   if (!stabilized) return ""
-  if (out && (SPOOFED_VERIFIED_CLAIM_CHECK_RE.test(out) || detectTextPiiKinds(out).length > 0)) {
+  if (out && (SPOOFED_VERIFIED_CLAIM_CHECK_RE.test(out) || detectTextPiiKinds(out).length > 0 || containsGvCode(out))) {
     return ""
   }
   return out
