@@ -905,4 +905,128 @@ describe("ShareButtons (DOS/Give#270)", () => {
       }
     }
   })
+
+  it("renders a print:hidden secondary 1-click CopyButton for organizer profile & A4 report captions, copies verified summary, fires zero-PII analytics, and fails closed on invalid handles (Give v111B, DOS/Give#1503)", async () => {
+    const writeTextMock = vi.fn().mockResolvedValue(undefined)
+    const gtagSpy = vi.fn()
+    setClipboardWriteText(writeTextMock)
+    window.gtag = gtagSpy
+    window.location.href = "https://give.vn/u/quy-ban-may"
+
+    // 1. /u/[handle] profile variant
+    renderShareButtons({
+      path: "/u/quy-ban-may",
+      title: "Quỹ Bản Mây",
+      origin: "https://give.vn",
+      surface: "organizer_profile",
+      organizerCaption: {
+        displayName: "Quỹ Bản Mây",
+        handle: "quy-ban-may",
+        isVerified: true,
+        publicCampaignCount: 3,
+        liveCampaignCount: 1,
+        completedCampaignCount: 2,
+        publishedImpactReportCount: 2,
+        totalVerifiedRaisedVnd: 125_000_000,
+        totalDisbursedVnd: 80_000_000,
+        totalUnexplainedOutCount: 1,
+        totalUnexplainedOutVnd: 10_000_000,
+        disbursementsExplainedPercent: 87,
+        excludedNonVndCampaignCount: 0,
+        isTruncated: false,
+        limit: 100,
+        variant: "profile",
+      },
+    })
+
+    const profileBtn = container.querySelector<HTMLButtonElement>('[data-share-action="organizer-caption"]')!
+    expect(profileBtn).not.toBeNull()
+    expect(profileBtn.textContent?.trim()).toBe("Chép tóm tắt hồ sơ Zalo / FB")
+    expect(profileBtn.className).toContain("btn-secondary")
+    expect(profileBtn.className).not.toContain("btn-primary")
+    expect(profileBtn.className).toContain("min-h-11")
+    expect(profileBtn.className).toContain("w-full")
+    expect(profileBtn.className).toContain("print:hidden")
+
+    await act(async () => {
+      profileBtn.click()
+    })
+
+    expect(writeTextMock).toHaveBeenCalledTimes(1)
+    const profileCopied = writeTextMock.mock.calls[0][0] as string
+    expect(profileCopied).toContain('Hồ sơ minh bạch: "Quỹ Bản Mây" (Đã xác minh) trên Give')
+    expect(profileCopied).toContain("Tổng nhận qua sao kê: 125.000.000 ₫")
+    expect(profileCopied).toContain("Lưu ý: còn 1 khoản chi chưa giải trình (10.000.000 ₫).")
+    expect(profileCopied).toContain("https://give.vn/u/quy-ban-may")
+    expect(profileCopied).toContain("Kiểm tra độ tin cậy tại give.vn/kiem-tra")
+    expect(getToastsSnapshot().at(-1)).toMatchObject({
+      title: "Đã sao chép tóm tắt hồ sơ gửi Zalo / Facebook",
+      tone: "success",
+    })
+    expect(gtagSpy).toHaveBeenCalledWith("event", "share_click", { channel: "copy", surface: "organizer_profile" })
+
+    // 2. /u/[handle]/report A4 variant
+    writeTextMock.mockClear()
+    gtagSpy.mockClear()
+    window.location.href = "https://give.vn/u/quy-ban-may/report"
+    renderShareButtons({
+      path: "/u/quy-ban-may/report",
+      title: "Hồ sơ minh bạch: Quỹ Bản Mây",
+      origin: "https://give.vn",
+      surface: "organizer_profile",
+      organizerCaption: {
+        displayName: "Quỹ Bản Mây",
+        handle: "quy-ban-may",
+        isVerified: true,
+        publicCampaignCount: 3,
+        liveCampaignCount: 1,
+        completedCampaignCount: 2,
+        publishedImpactReportCount: 2,
+        totalVerifiedRaisedVnd: 125_000_000,
+        totalDisbursedVnd: 80_000_000,
+        totalUnexplainedOutCount: 0,
+        totalUnexplainedOutVnd: 0,
+        disbursementsExplainedPercent: 100,
+        excludedNonVndCampaignCount: 1,
+        isTruncated: true,
+        limit: 1_000,
+        variant: "report",
+      },
+    })
+
+    const reportBtn = container.querySelector<HTMLButtonElement>('[data-share-action="organizer-caption"]')!
+    expect(reportBtn).not.toBeNull()
+    expect(reportBtn.textContent?.trim()).toBe("Chép tóm tắt hồ sơ minh bạch A4")
+    expect(reportBtn.className).toContain("min-h-11")
+    expect(reportBtn.className).toContain("print:hidden")
+
+    await act(async () => {
+      reportBtn.click()
+    })
+
+    const reportCopied = writeTextMock.mock.calls[0][0] as string
+    expect(reportCopied).toContain('Hồ sơ minh bạch A4 (NĐ 93): "Quỹ Bản Mây" (Đã xác minh) trên Give')
+    expect(reportCopied).toContain("Lưu ý: tổng số liệu VND chưa gồm 1 chiến dịch dùng đơn vị ngoài VND.")
+    expect(reportCopied).toContain("mới tổng hợp 1.000 chiến dịch công khai gần nhất")
+    expect(reportCopied).toContain("https://give.vn/u/quy-ban-may/report")
+    expect(reportCopied).toContain("Kiểm tra độ tin cậy tại give.vn/kiem-tra")
+    expect(getToastsSnapshot().at(-1)).toMatchObject({
+      title: "Đã sao chép tóm tắt hồ sơ minh bạch A4 gửi Zalo / Facebook",
+      tone: "success",
+    })
+    expect(gtagSpy).toHaveBeenCalledWith("event", "share_click", { channel: "copy", surface: "organizer_profile" })
+
+    // 3. Invalid / PII handle fails closed (omits button cleanly)
+    renderShareButtons({
+      path: "/u/quy-0912345678",
+      title: "Quỹ Bản Mây",
+      origin: "https://give.vn",
+      organizerCaption: {
+        displayName: "Quỹ Bản Mây",
+        handle: "quy-0912345678",
+        variant: "profile",
+      },
+    })
+    expect(container.querySelector('[data-share-action="organizer-caption"]')).toBeNull()
+  })
 })

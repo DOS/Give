@@ -986,4 +986,26 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
       expect(img.getAttribute("loading")).toBe("lazy")
     }
   })
+
+  it("wires the 1-click organizer portfolio summary CopyButton inside ShareButtons without exposing private PII (Give v111B, DOS/Give#1503)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    const html = renderToStaticMarkup(
+      await OrganizerProfilePage({ params: Promise.resolve({ handle: "quy-ban-may" }) })
+    )
+    const doc = new Window().document
+    doc.body.innerHTML = html
+
+    const shareDisclosure = doc.querySelector("[data-organizer-share-disclosure]")
+    expect(shareDisclosure).not.toBeNull()
+    const captionBtn = shareDisclosure?.querySelector('[data-share-action="organizer-caption"]')
+    expect(captionBtn).not.toBeNull()
+    expect(captionBtn?.textContent?.trim()).toBe("Chép tóm tắt hồ sơ Zalo / FB")
+    expect(captionBtn?.getAttribute("class")).toContain("min-h-11")
+    expect(captionBtn?.getAttribute("class")).toContain("print:hidden")
+
+    // Zero private organizer fields leaked into HTML
+    expect(html).not.toContain("Công ty TNHH Pháp Lý Bí Mật")
+    expect(html).not.toContain("0909999888")
+    expect(html).not.toContain("private@example.vn")
+  })
 })
