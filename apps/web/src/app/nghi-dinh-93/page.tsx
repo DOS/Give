@@ -221,7 +221,7 @@ export default function Decree93ChecklistPage() {
 
         <div className="mt-4 print:hidden">
           <Link
-            href="/huong-dan#gay-quy-nghi-dinh-93"
+            href="/huong-dan/gay-quy-nghi-dinh-93"
             data-guide-deep-link="gay-quy-nghi-dinh-93"
             className="inline-flex min-h-11 items-center text-sm link print:hidden"
           >

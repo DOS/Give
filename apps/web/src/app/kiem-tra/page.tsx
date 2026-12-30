@@ -201,11 +201,11 @@ export default async function PublicAiCheckerPage({ searchParams }: PublicAiChec
           ))}
         </ul>
 
-        <div className="mt-4">
+        <div className="mt-4 print:hidden">
           <Link
-            href="/huong-dan#kiem-tra-tu-thien"
+            href="/huong-dan/kiem-tra-tu-thien"
             data-guide-deep-link="kiem-tra-tu-thien"
-            className="inline-flex min-h-11 items-center text-sm link"
+            className="inline-flex min-h-11 items-center text-sm link print:hidden"
           >
             Xem hướng dẫn chi tiết →
           </Link>
