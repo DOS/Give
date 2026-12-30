@@ -32,7 +32,7 @@ export const INVISIBLE_CHARS_RE =
  *   variation selectors before `\u20e3`) after digits so keycap phones such as
  *   `0️⃣9️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣8️⃣` are caught without altering rendered UI text.
  * - Normalizes pictographic/emoji separators (and optional surrounding
- *   horizontal `[ \t.-]*`, never newlines) wedged between digits: tight
+ *   horizontal spaces, dots, and ASCII or typographic dashes, never newlines) wedged between digits: tight
  *   no-separator emojis (`0912\u200d🌱345678`) collapse to `""`, while
  *   whitespace-padded emojis (`0912 🌱 345 678`) normalize to `" "` (and
  *   `.`/`-`-padded emojis without whitespace preserve `.`/`-`). That catches
@@ -45,14 +45,15 @@ export const INVISIBLE_CHARS_RE =
  *   (`0912345678📞0987654321`, `0912345678 📞 0987654321`) never evade
  *   detection by fusing into an unmatched digit run.
  *
- * Because `\d`, `[ \t.-]`, and the emoji class are pairwise disjoint (and
+ * Because `\d`, the space/dot/dash class, and the emoji class are pairwise disjoint (and
  * `DIGIT_EMOJI_CLUSTER_RE` is anchored with `(?<!\d)`), all regexes run in
  * strictly linear `O(N)` time on adversarial inputs.
  */
 const KEYCAP_COMBINING_RE = /(?<=\d)[\ufe00-\ufe0f]*\u20e3/g
 const TIGHT_DIGIT_BRIDGED_EMOJI_RE = /(?<=\d)[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d]+(?=\d)/gu
 const DIGIT_BRIDGED_EMOJI_RE =
-  /(?<=\d)[ \t.-]*[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d][\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d \t.-]*(?=\d)/gu
+  /(?<=\d)[ \t.\-\u2010-\u2015\u2212]*[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d][\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d \t.\-\u2010-\u2015\u2212]*(?=\d)/gu
+const DIGIT_TYPOGRAPHIC_DASH_RE = /(?<=\d)[\u2010-\u2015\u2212](?=\d)/g
 const DIGIT_EMOJI_CLUSTER_RE = /(?<!\d)\d+(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d]+\d+)+/gu
 
 /**
@@ -304,12 +305,13 @@ export function detectTextPiiKinds(raw: string): PiiKind[] {
     .replace(DIGIT_BRIDGED_EMOJI_RE, (sep) => {
       if (/[ \t]/.test(sep)) return " "
       if (sep.includes(".")) return "."
-      if (sep.includes("-")) return "-"
+      if (/[-\u2010-\u2015\u2212]/.test(sep)) return "-"
       return ""
     })
     .trim()
   if (emojiBridged && emojiBridged !== bridgeBase) {
-    for (const kind of scanNormalizedTextPiiKinds(emojiBridged)) {
+    // The number patterns only know ASCII `-`, so `0912–🌱–345–678` needs its other dashes normalized too.
+    for (const kind of scanNormalizedTextPiiKinds(emojiBridged.replace(DIGIT_TYPOGRAPHIC_DASH_RE, "-"))) {
       kinds.add(kind)
     }
     // Compound tight emoji-split + emoji-separated adjacent numbers (e.g.

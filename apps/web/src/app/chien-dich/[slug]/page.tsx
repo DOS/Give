@@ -516,7 +516,7 @@ export default async function CampaignPage({
         })
       : null
   const shareSheetCampaignCaption =
-    (donationsOpen || pledgesOpen) && !campaign.payments_stopped_at && !totals?.payments_stopped_at
+    (canDonate || pledgesOpen) && !campaign.payments_stopped_at && !totals?.payments_stopped_at
       ? {
           title: campaign.title,
           slug: campaign.slug,
@@ -524,6 +524,7 @@ export default async function CampaignPage({
           isDemo: false,
           goalVnd: campaign.goal_amount,
           raisedVnd: raised,
+          showProgress: options.progress_bar !== false,
           origin,
         }
       : null

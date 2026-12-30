@@ -109,4 +109,26 @@ describe("shared browser-local Decree 13 PII guard (apps/web/src/lib/pii-guard.t
     expect(detectTextPiiKinds(`${"a".repeat(25_000)} hotro@give.vn`)).toEqual(["email"])
     expect(performance.now() - start).toBeLessThan(1_000)
   })
+
+  it("detects phones split by emojis with typographic dashes without flagging dates or amounts (DOS/Give#1482)", () => {
+    for (const dash of ["-", "\u2010", "\u2011", "\u2012", "\u2013", "\u2014", "\u2015", "\u2212"]) {
+      const text = `Gọi 0912${dash}🌱${dash}345${dash}678 nhé`
+      expect(detectTextPiiKinds(text), text).toEqual(["phone"])
+    }
+    expect(detectTextPiiKinds("0912\u2013🌱\u2013345\u2013678")).toEqual(["phone"])
+    expect(detectTextPiiKinds("0912 \u2013 🌱 345 678")).toEqual(["phone"])
+
+    expect(detectTextPiiKinds("08.03.2026 \u2013 🌸 \u2013 20.10.2026")).toEqual([])
+    expect(detectTextPiiKinds("08.03.2026\u201320.10.2026 🌸 2026")).toEqual([])
+    expect(detectTextPiiKinds("Đợt 1 🌱 2: 50.000.000\u2013100.000.000 đ")).toEqual([])
+    expect(detectTextPiiKinds("2025\u20132026 🌸 100 phần quà")).toEqual([])
+  })
+
+  it("stays linear-time on long digit, dash, and emoji runs (DOS/Give#1482)", () => {
+    const start = performance.now()
+    detectTextPiiKinds(`1${"\u2013".repeat(50_000)}`)
+    detectTextPiiKinds(`${"1\u2013".repeat(25_000)}x`)
+    detectTextPiiKinds("1🌱\u2013".repeat(15_000))
+    expect(performance.now() - start).toBeLessThan(1_500)
+  })
 })

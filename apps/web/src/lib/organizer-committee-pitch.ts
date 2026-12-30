@@ -1,3 +1,4 @@
+import { CANONICAL_GIVE_SHARE_ORIGIN, sanitizeGiveShareOrigin } from "./give-share-origin"
 import { detectTextPiiKinds } from "./pii-guard"
 
 /**
@@ -21,7 +22,7 @@ import { detectTextPiiKinds } from "./pii-guard"
  * - Plain Vietnamese only: zero internal/vendor jargon (`plain-language-guard.test.ts`).
  */
 
-export const ORGANIZER_COMMITTEE_PITCH_CANONICAL_ORIGIN = "https://give.vn"
+export const ORGANIZER_COMMITTEE_PITCH_CANONICAL_ORIGIN = CANONICAL_GIVE_SHARE_ORIGIN
 export const ORGANIZER_COMMITTEE_PITCH_COPY_LABEL = "Chép tóm tắt gửi Ban điều hành / CLB"
 export const ORGANIZER_COMMITTEE_PITCH_TOAST_LABEL = "tóm tắt gửi Ban điều hành / CLB"
 
@@ -36,18 +37,6 @@ export interface OrganizerCommitteePitchInput {
   readonly realtimeEnabled?: boolean
 }
 
-const SUBDOMAIN_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
-const GV_DEMO_CODE_RE = /(?<![\p{L}0-9])GV-DEMO-[A-Z0-9]{2,12}(?![\p{L}0-9])/iu
-const GV_RECEIPT_CODE_RE = /(?<![\p{L}0-9])GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,10}(?![\p{L}0-9])/iu
-
-function isUnsafeSubdomain(subPart: string): boolean {
-  // Reject any subdomain whose combined digits reach 8+ (phone/CCCD/account-like),
-  // embeds a `GV…` / `GV-DEMO-…` code, or triggers Decree 13 PII detection.
-  if (subPart.replace(/\D/g, "").length >= 8) return true
-  if (GV_DEMO_CODE_RE.test(subPart) || GV_RECEIPT_CODE_RE.test(subPart)) return true
-  return detectTextPiiKinds(`https://${subPart}.give.vn`).length > 0
-}
-
 /**
  * Sanitizes an origin strictly to `https://give.vn` (canonicalizing
  * `https://www.give.vn`) or a safe non-PII, non-`GV` `https://<subdomain>.give.vn`.
@@ -55,34 +44,7 @@ function isUnsafeSubdomain(subPart: string): boolean {
  * aliases, malformed values, numeric PII-like subdomains, and third-party hosts.
  */
 export function sanitizeOrganizerCommitteeOrigin(origin?: string | null): string {
-  if (typeof origin !== "string") return ORGANIZER_COMMITTEE_PITCH_CANONICAL_ORIGIN
-  const candidate = origin.trim()
-  if (!candidate) return ORGANIZER_COMMITTEE_PITCH_CANONICAL_ORIGIN
-  try {
-    const parsed = new URL(candidate)
-    if (parsed.protocol !== "https:") return ORGANIZER_COMMITTEE_PITCH_CANONICAL_ORIGIN
-    if (parsed.username !== "" || parsed.password !== "" || parsed.port !== "") {
-      return ORGANIZER_COMMITTEE_PITCH_CANONICAL_ORIGIN
-    }
-    const host = parsed.hostname.toLowerCase()
-    if (host === "give.vn" || host === "www.give.vn") {
-      return ORGANIZER_COMMITTEE_PITCH_CANONICAL_ORIGIN
-    }
-    if (host.endsWith(".give.vn") && host.length <= 253) {
-      const subPart = host.slice(0, -".give.vn".length)
-      const subLabels = subPart.split(".")
-      if (
-        subLabels.length > 0 &&
-        subLabels.every((label) => SUBDOMAIN_LABEL_RE.test(label) && !label.startsWith("xn--")) &&
-        !isUnsafeSubdomain(subPart)
-      ) {
-        return `https://${host}`
-      }
-    }
-    return ORGANIZER_COMMITTEE_PITCH_CANONICAL_ORIGIN
-  } catch {
-    return ORGANIZER_COMMITTEE_PITCH_CANONICAL_ORIGIN
-  }
+  return sanitizeGiveShareOrigin(origin)
 }
 
 function assemblePitchLines(safeOrigin: string, realtimeEnabled: boolean): string {

@@ -12,18 +12,51 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2026-12-30): Active Development (Give v107 LIVE → Give v108 on
-> `dev`).** **Give v107** is LIVE on Production (`https://give.vn`, `PR #1467`,
-> `55032f2c2ed804b0dc8e69491ad5098ab752c785`, Vercel
-> `dpl_2s7q3DDrxBUVFHYJrFz4cCxSihtJ`, `● Ready`, 9/9 live routes HTTP `200` +
-> embed headers).
+> **Status (2026-12-30): Active Development (Give v108 LIVE → Give v109 on
+> `dev`).** **Give v108** is LIVE on Production (`https://give.vn`, `PR #1481`,
+> `9b7aad7eec4a697c49471162db3f3b56efd9159f`, Vercel
+> `dpl_Dfo5iNwKCzupXTga5A89pyyKmUyJ`, `● Ready`, 21/21 live routes HTTP `200`).
+
+- Give v109A: Post-v108 P2 hardening (campaign invite caption follows the
+  progress-bar option and needs a usable payment account; one shared
+  `*.give.vn` origin sanitizer in `give-share-origin.ts` that also rejects
+  punycode, hosts over 253 characters, and split-digit subdomains;
+  typographic-dash `GV–DEMO–` codes and emoji-split phones; titles keep their
+  clean text when only an emoji- or keycap-split number is removed) & Give v108
+  LIVE docs sync (`#1482`).
+
+### Give v108 (2026-12-30)
+
+Promoted to Production via `PR #1481` (`main`
+`9b7aad7eec4a697c49471162db3f3b56efd9159f`, `dev`
+`f18f538d92e1c1886b5b21450b60841e4d1c7dd1`, Vercel
+`dpl_Dfo5iNwKCzupXTga5A89pyyKmUyJ` / `https://give-1t8tvd9cd-metados.vercel.app`,
+`● Ready`, aliased to `https://give.vn`). Verified `21/21` live routes HTTP
+`200`: `/`, `/huong-dan` and all 6 `/huong-dan/[slug]` guides,
+`/don-vi-to-chuc`, `/doanh-nghiep`, `/trai-nghiem/bua-com-vung-cao`,
+`/sitemap.xml`, `/api/speculation-rules`, and 8 OG images (`image/png`,
+`nosniff`, 0 `Set-Cookie`) for `/don-vi-to-chuc`, `/doanh-nghiep` and the 6
+guides. Rollback baseline: Give v107
+(`55032f2c2ed804b0dc8e69491ad5098ab752c785`, Vercel
+`dpl_2s7q3DDrxBUVFHYJrFz4cCxSihtJ`).
 
 - Give v108A: Post-v107 P2 PII/sanitizer hardening (keycap & spaced-emoji phone
   detection in `detectTextPiiKinds`, dialing-prefix guard in
   `shelterBenignInviteTokens`, `GV…` receipt code & unaccented `"da xac minh"`
   parity in `organizer-trust-badge.ts`, `GV…` subdomain rejection in
   `csr-proposal.ts`, and `safeReport` helper consistency in
-  `community-reply.ts`) & Give v107 LIVE docs sync (`#1468`).
+  `community-reply.ts`) & Give v107 LIVE docs sync (`#1468` / `#1480`,
+  `f18f538d`)
+- Give v108B: `/huong-dan` SEO Hub expanded to 6 static guides
+  (`/ung-ho-an-toan` & `/tao-chien-dich-minh-bach`) (`#1469` / `#1477`,
+  `c3640f29`)
+- Give v108C: 1-click Zalo/Facebook campaign invite caption on
+  `/chien-dich/[slug]` and `/trai-nghiem/[slug]` (`#1470` / `#1478`,
+  `d16eae19`)
+- Give v108D: 1-click Organizer Committee Pitch on `/don-vi-to-chuc` (`#1471` /
+  `#1476`, `bf2e4df3`)
+- Give v108E: Dedicated `1200×630` Vietnamese OG & Twitter cards for
+  `/don-vi-to-chuc` and `/doanh-nghiep` (`#1472` / `#1479`, `2357775d`)
 
 ### Give v107 (2026-12-30)
 
