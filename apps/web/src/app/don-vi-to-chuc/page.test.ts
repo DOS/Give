@@ -361,7 +361,7 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(safe.doc.querySelector("#pillar-realtime-banks-info")).toBeNull()
     expect(safe.html).toContain("47 ngân hàng Việt Nam")
     expect(safe.html).not.toContain("dưới 60 giây")
-    expect(safe.html).not.toContain("< 60 giây")
+    expect(safe.doc.body.textContent ?? "").not.toContain("< 60 giây")
     expect(safe.html).not.toContain("15 ngân hàng")
     const safePitchPreview = safe.doc.querySelector("[data-organizer-committee-pitch-preview]")?.textContent ?? ""
     expect(safePitchPreview.split("\n")).toHaveLength(6)

@@ -68,18 +68,15 @@ export function sanitizeOrganizerCommitteeOrigin(origin?: string | null): string
     if (host === "give.vn" || host === "www.give.vn") {
       return ORGANIZER_COMMITTEE_PITCH_CANONICAL_ORIGIN
     }
-    if (host.endsWith(".give.vn")) {
+    if (host.endsWith(".give.vn") && host.length <= 253) {
       const subPart = host.slice(0, -".give.vn".length)
       const subLabels = subPart.split(".")
       if (
         subLabels.length > 0 &&
-        subLabels.every((label) => SUBDOMAIN_LABEL_RE.test(label)) &&
+        subLabels.every((label) => SUBDOMAIN_LABEL_RE.test(label) && !label.startsWith("xn--")) &&
         !isUnsafeSubdomain(subPart)
       ) {
-        const safeOrigin = `https://${host}`
-        if (detectTextPiiKinds(safeOrigin).length === 0) {
-          return safeOrigin
-        }
+        return `https://${host}`
       }
     }
     return ORGANIZER_COMMITTEE_PITCH_CANONICAL_ORIGIN
@@ -96,11 +93,11 @@ function assemblePitchLines(safeOrigin: string, realtimeEnabled: boolean): strin
 
   const lines = [
     "Gửi Ban điều hành / Ban chủ nhiệm CLB: Đề xuất mở chiến dịch gây quỹ minh bạch trên Give.vn cho hoạt động cộng đồng sắp tới.",
-    "- Chi phí & dòng tiền: 0% phí nền tảng — 100% tiền ủng hộ vào thẳng tài khoản ngân hàng của chiến dịch qua VietQR (Give không giữ tiền hộ).",
+    "- Chi phí & dòng tiền: 0% phí nền tảng, 100% tiền ủng hộ vào thẳng tài khoản ngân hàng của chiến dịch qua VietQR (Give không giữ tiền hộ).",
     realtimeEnabled
       ? "- Sao kê công khai: Đối chiếu thu–chi từng giao dịch (tự động < 60 giây với ngân hàng hỗ trợ và nhập sao kê chuẩn cho 47 ngân hàng Việt Nam)."
       : "- Sao kê công khai: Đối chiếu thu–chi từng giao dịch và hỗ trợ nhập sao kê chuẩn cho toàn bộ 47 ngân hàng Việt Nam.",
-    `- Tuân thủ & kiểm chứng: Có bộ công cụ tuân thủ Nghị định 93/2021 (${decree93Url}) và kiểm tra minh bạch (${checkerUrl}).`,
+    `- Tuân thủ & kiểm chứng: Có bộ công cụ tuân thủ Nghị định 93/2021 (${decree93Url}) và kiểm tra độ tin cậy, minh bạch bài kêu gọi (${checkerUrl}).`,
     `- Xem thử & khởi tạo: Xem thử chiến dịch mẫu (${demoUrl}) hoặc khởi tạo bản nháp trong 5 phút (${launchUrl}).`,
     "Lưu ý: Bản tóm tắt tham khảo để Ban điều hành trao đổi nội bộ, không kèm dữ liệu cá nhân và không phải cam kết pháp lý ràng buộc.",
   ]

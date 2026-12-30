@@ -68,11 +68,11 @@ export function OrganizerCommitteePitchCard({
       data-organizer-committee-pitch=""
       className={cn("mt-6 max-w-3xl min-w-0 rounded-md bg-surface p-4 sm:p-6 print:hidden", className)}
     >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-4">
         <div className="flex min-w-0 items-start gap-3">
           <MessageIcon width={20} height={20} className="mt-0.5 shrink-0 text-primary" />
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm font-semibold text-fg">Cần trình Ban điều hành / Ban chủ nhiệm CLB duyệt?</p>
               <InfoTip
                 id={`organizer-committee-pitch-tip-${safeBaseId}`}
@@ -90,12 +90,12 @@ export function OrganizerCommitteePitchCard({
           </div>
         </div>
 
-        <span data-organizer-committee-pitch-copy-wrap="" className="inline-flex shrink-0 max-sm:w-full">
+        <span data-organizer-committee-pitch-copy-wrap="" className="inline-flex shrink-0 max-md:w-full">
           <CopyButton
             value={pitch}
             label={ORGANIZER_COMMITTEE_PITCH_COPY_LABEL}
             toastLabel={ORGANIZER_COMMITTEE_PITCH_TOAST_LABEL}
-            className="min-h-11 max-sm:w-full"
+            className="min-h-11 py-2 text-center max-md:w-full [&_svg]:shrink-0"
           />
         </span>
       </div>

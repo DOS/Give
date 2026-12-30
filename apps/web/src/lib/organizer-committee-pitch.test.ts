@@ -21,7 +21,8 @@ describe("sanitizeOrganizerCommitteeOrigin (Give v108D, DOS/Give#1471)", () => {
     expect(sanitizeOrganizerCommitteeOrigin("")).toBe(ORGANIZER_COMMITTEE_PITCH_CANONICAL_ORIGIN)
     expect(sanitizeOrganizerCommitteeOrigin("   ")).toBe(ORGANIZER_COMMITTEE_PITCH_CANONICAL_ORIGIN)
     expect(sanitizeOrganizerCommitteeOrigin("https://give.vn")).toBe("https://give.vn")
-    expect(sanitizeOrganizerCommitteeOrigin("https://give.vn/don-vi-to-chuc?foo=1")).toBe("https://give.vn")
+    expect(sanitizeOrganizerCommitteeOrigin("https://give.vn/don-vi-to-chuc?foo=1#bar")).toBe("https://give.vn")
+    expect(sanitizeOrganizerCommitteeOrigin("https://give.vn:443")).toBe("https://give.vn")
     expect(sanitizeOrganizerCommitteeOrigin("https://WWW.GIVE.VN/")).toBe("https://give.vn")
     expect(sanitizeOrganizerCommitteeOrigin("https://beta.give.vn")).toBe("https://beta.give.vn")
     expect(sanitizeOrganizerCommitteeOrigin("https://sub.beta.give.vn/path")).toBe("https://sub.beta.give.vn")
@@ -35,6 +36,14 @@ describe("sanitizeOrganizerCommitteeOrigin (Give v108D, DOS/Give#1471)", () => {
       "https://localhost:3000",
       "https://give.vn:8443",
       "https://user:pass@give.vn",
+      "https://user@give.vn",
+      "https://:pass@give.vn",
+      "https://[::1]",
+      "https://give.vn.",
+      "https://beta.give.vn.",
+      "https://xn--gve-uma.give.vn",
+      "https://tiếngviệt.give.vn",
+      `https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(63)}.give.vn`,
       "https://give-git-dev-metados.vercel.app",
       "https://evil.com",
       "https://give.vn.evil.com",
@@ -81,8 +90,9 @@ describe("buildOrganizerCommitteePitch (Give v108D, DOS/Give#1471)", () => {
     expect(pitch).toContain("5 phút")
     expect(pitch).toContain("không phải cam kết pháp lý ràng buộc")
 
-    // Decree 13 zero-PII, plain-language zero jargon, and #1208 tax neutrality invariants
+    // Decree 13 zero-PII, plain-language zero jargon, zero em dash, and #1208 tax neutrality invariants
     expect(detectTextPiiKinds(pitch)).toEqual([])
+    expect(pitch).not.toContain("\u2014")
     expect(pitch).not.toMatch(BANNED_JARGON)
     expect(pitch).not.toMatch(FABRICATED_TAX_CLAIMS)
     expect(pitch).not.toMatch(/[<>](?=\w)/)
