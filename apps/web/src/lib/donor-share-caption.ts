@@ -1,5 +1,10 @@
 import type { CampaignType } from "./campaigns"
-import { detectTextPiiKinds, stripUnlabeledCurrencyAmounts } from "./pii-guard"
+import {
+  BRACKETED_VN_MOBILE_RE,
+  INVISIBLE_CHARS_RE,
+  detectTextPiiKinds,
+  stripUnlabeledCurrencyAmounts,
+} from "./pii-guard"
 import { SLUG_PATTERN } from "./slug"
 import { maskStatementDescription } from "./statement-checker/privacy-masker"
 
@@ -30,7 +35,7 @@ export const DONOR_CAPTION_TOAST_LABEL = "lời mời bạn bè"
 const MAX_RAW_TITLE_INPUT_CHARS = 1000
 const MAX_CAPTION_TITLE_CHARS = 120
 const GIVE_HOSTNAME_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*give\.vn$/
-const ZERO_WIDTH_AND_PUA_RE = /[\u00AD\u200B-\u200D\u2060\uFEFF\uE000-\uF8FF]/g
+const ZERO_WIDTH_AND_PUA_RE = /[\u0080-\u009F\u00AD\u200B-\u200D\u2060-\u2064\uFEFF\uE000-\uF8FF]/g
 const CONTROL_AND_BIDI_RE = /[\u0000-\u001F\u007F\u200E\u200F\u202A-\u202E\u2066-\u2069]/g
 
 const SLUG_LONG_DIGITS_RE = /\d{9,}/
@@ -141,7 +146,11 @@ export function sanitizeDonorShareOrigin(origin?: string | null): string {
     const host = parsed.hostname.toLowerCase()
     if (!GIVE_HOSTNAME_RE.test(host)) return CANONICAL_GIVE_ORIGIN
     if (host === "www.give.vn") return CANONICAL_GIVE_ORIGIN
-    return `https://${host}`
+    const safeOrigin = `https://${host}`
+    // Intentional defense-in-depth parity with `csr-proposal.ts` (DOS/Give#1446):
+    // Give.vn does not issue 9+ digit numeric subdomains, so reject phone/account-like hosts.
+    if (SLUG_LONG_DIGITS_RE.test(safeOrigin) || detectTextPiiKinds(safeOrigin).length > 0) return CANONICAL_GIVE_ORIGIN
+    return safeOrigin
   } catch {
     return CANONICAL_GIVE_ORIGIN
   }
@@ -152,18 +161,28 @@ export function sanitizeDonorShareOrigin(origin?: string | null): string {
  * bank account numbers, email addresses) and `GV…` receipt codes from a public
  * campaign title before placing it into a shareable donor invite caption.
  */
-export function scrubCampaignTitleForShare(rawTitle: string, maxChars = MAX_CAPTION_TITLE_CHARS): string {
-  const bounded = rawTitle.slice(0, MAX_RAW_TITLE_INPUT_CHARS)
+export function scrubCampaignTitleForShare(
+  rawTitle: string,
+  maxChars = MAX_CAPTION_TITLE_CHARS,
+  maxInputChars = MAX_RAW_TITLE_INPUT_CHARS
+): string {
+  const bounded = rawTitle.slice(0, maxInputChars)
   const normalized = bounded
+    .replace(INVISIBLE_CHARS_RE, "")
     .replace(ZERO_WIDTH_AND_PUA_RE, "")
     .replace(CONTROL_AND_BIDI_RE, " ")
     .replace(/\s+/g, " ")
     .trim()
   if (!normalized) return ""
 
-  const sheltered = shelterExemptCurrencyAmounts(normalized)
+  // Before currency sheltering, which would otherwise keep "(84) 912345678 đ".
+  const withoutBracketedMobiles = normalized.replace(
+    new RegExp(BRACKETED_VN_MOBILE_RE.source, BRACKETED_VN_MOBILE_RE.flags),
+    " "
+  )
+  const sheltered = shelterExemptCurrencyAmounts(withoutBracketedMobiles)
   let scrubbed = sheltered.text
-  let redacted = false
+  let redacted = withoutBracketedMobiles !== normalized
 
   const strip = (pattern: RegExp) => {
     const next = scrubbed.replace(new RegExp(pattern.source, pattern.flags), " ")

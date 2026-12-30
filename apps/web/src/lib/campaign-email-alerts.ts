@@ -1,6 +1,11 @@
 import { isPublicPrelaunch, type CampaignStatus } from "@/lib/campaigns"
 import { isUuid } from "@/lib/ids"
-import { detectTextPiiKinds, isLikelyVnIntlPhoneDigits } from "@/lib/pii-guard"
+import {
+  BRACKETED_VN_MOBILE_RE,
+  INVISIBLE_CHARS_RE,
+  detectTextPiiKinds,
+  isLikelyVnIntlPhoneDigits,
+} from "@/lib/pii-guard"
 import { SLUG_PATTERN } from "@/lib/slug"
 
 /**
@@ -15,6 +20,7 @@ export const PRELAUNCH_COUNTDOWN_TODAY_LABEL = "Sắp mở trong hôm nay"
 
 const DAY_MS = 86_400_000
 const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1000
+const MAX_RAW_INVITE_TITLE_INPUT_CHARS = 1_000
 const MAX_INVITE_TITLE_LENGTH = 140
 const DEFAULT_INVITE_TITLE = "Chiến dịch trên Give"
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/
@@ -188,6 +194,7 @@ function scrubInviteTitlePii(normalized: string): string {
   }
   scrubbed = scrubbed
     .replace(INVITE_BRACKETED_LANDLINE_RE, " [đã ẩn] ")
+    .replace(BRACKETED_VN_MOBILE_RE, " [đã ẩn] ")
     .replace(INVITE_LABELED_PII_RE, " [đã ẩn] ")
     .replace(INVITE_GROUPED_CCCD_12_RE, " [đã ẩn] ")
     .replace(INVITE_VN_PHONE_RE, (match, offset: number, full: string) =>
@@ -224,14 +231,23 @@ function scrubInviteTitlePii(normalized: string): string {
 }
 
 function sanitizeInviteTitle(raw: string): string {
-  const normalized = raw.replace(CONTROL_CHARS_GLOBAL, " ").replace(/\s+/g, " ").trim()
+  const bounded = raw.slice(0, MAX_RAW_INVITE_TITLE_INPUT_CHARS)
+  const normalized = bounded
+    .replace(INVISIBLE_CHARS_RE, "")
+    .replace(CONTROL_CHARS_GLOBAL, " ")
+    .replace(/\s+/g, " ")
+    .trim()
   if (!normalized) return DEFAULT_INVITE_TITLE
 
   const safeText = detectTextPiiKinds(normalized).length > 0 ? scrubInviteTitlePii(normalized) : normalized
+  const chars = Array.from(safeText)
   const truncated =
-    safeText.length <= MAX_INVITE_TITLE_LENGTH
+    chars.length <= MAX_INVITE_TITLE_LENGTH
       ? safeText
-      : `${safeText.slice(0, MAX_INVITE_TITLE_LENGTH - 1).trimEnd()}…`
+      : `${chars
+          .slice(0, MAX_INVITE_TITLE_LENGTH - 1)
+          .join("")
+          .trimEnd()}…`
 
   if (detectTextPiiKinds(truncated).length > 0) {
     return DEFAULT_INVITE_TITLE
