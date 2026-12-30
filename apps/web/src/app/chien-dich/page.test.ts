@@ -1313,4 +1313,26 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
       expect(matchedPage2.html).toContain("Chọn thêm bộ lọc để xem các chiến dịch còn lại.")
     })
   })
+
+  describe("bottom external-campaign checker strip (Give v104D, DOS/Give#1427)", () => {
+    it("renders the compact 'Kiểm tra bài kêu gọi ngoài Give?' strip linking to /kiem-tra with semantic tokens and 0 extra DB queries", async () => {
+      const { html, doc } = await renderDiscovery({})
+
+      const strip = doc.querySelector("[data-explore-verify-strip]")
+      expect(strip).not.toBeNull()
+      expect(strip?.tagName).toBe("ASIDE")
+      expect(strip?.querySelector("h2")?.textContent?.trim()).toBe("Kiểm tra bài kêu gọi ngoài Give?")
+      const link = strip?.querySelector("[data-explore-verify-link]")
+      expect(link).not.toBeNull()
+      expect(link?.getAttribute("href")).toBe("/kiem-tra")
+      expect(link?.textContent?.trim()).toBe("Kiểm tra ngay")
+      expect(link?.className).toContain("min-h-11")
+      expect(link?.className).toContain("btn-secondary")
+      expect(link?.className).not.toContain("btn-primary")
+      expect(strip?.querySelector(".card")).toBeNull()
+      expect(html).not.toMatch(
+        /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|red|orange|amber|yellow|green|emerald|blue|sky)-/
+      )
+    })
+  })
 })

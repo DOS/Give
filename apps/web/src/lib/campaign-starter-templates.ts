@@ -1,5 +1,6 @@
 import type { CampaignTemplateId } from "./campaign-templates"
 import type { CampaignType } from "./campaigns"
+import type { DemoProjectSlug } from "./demo-campaign-cards"
 
 export type CampaignStarterTemplateId =
   "highland_meals_scholarship" | "medical_hardship_support" | "disaster_emergency_relief" | "creative_community_project"
@@ -156,10 +157,51 @@ export const CAMPAIGN_STARTER_TEMPLATES: readonly CampaignStarterTemplate[] = [
   },
 ] as const
 
+const DEMO_SLUG_TO_STARTER_TEMPLATE: Readonly<Record<DemoProjectSlug, CampaignStarterTemplateId>> = {
+  "nuoc-sach-ban-may": "disaster_emergency_relief",
+  "bua-com-vung-cao": "highland_meals_scholarship",
+  "nhip-cau-dan-sinh": "disaster_emergency_relief",
+  "anh-sang-hoc-duong": "medical_hardship_support",
+  "ky-su-dai-viet": "creative_community_project",
+  "lang-gom-cham": "creative_community_project",
+}
+
 /** Safe allowlist lookup for a starter template ID; rejects unknown, non-string, or prototype keys. */
 export function getCampaignStarterTemplate(id: unknown): CampaignStarterTemplate | null {
   if (typeof id !== "string") return null
   return CAMPAIGN_STARTER_TEMPLATES.find((template) => template.id === id) ?? null
+}
+
+/**
+ * Parses an allowlisted `?template=` query parameter into a valid
+ * `CampaignStarterTemplateId`, returning `null` for unknown, empty, or invalid inputs.
+ */
+export function parseStarterTemplateParam(raw: string | string[] | undefined): CampaignStarterTemplateId | null {
+  const candidate = Array.isArray(raw) ? raw[0] : raw
+  if (typeof candidate !== "string") return null
+  const trimmed = candidate.trim()
+  if (!trimmed) return null
+  return getCampaignStarterTemplate(trimmed)?.id ?? null
+}
+
+/**
+ * Maps each canonical `/trai-nghiem/[slug]` sample project to its closest v103C
+ * starter template ID, falling back to `"highland_meals_scholarship"` for unknown slugs.
+ */
+export function demoSlugToStarterTemplateId(slug: string): CampaignStarterTemplateId {
+  const normalized = slug.trim().toLowerCase()
+  if (Object.hasOwn(DEMO_SLUG_TO_STARTER_TEMPLATE, normalized)) {
+    return DEMO_SLUG_TO_STARTER_TEMPLATE[normalized as DemoProjectSlug]
+  }
+  return "highland_meals_scholarship"
+}
+
+/**
+ * Builds the 1-click `/tao-chien-dich?template=<id>` bridge URL for a sample project slug.
+ */
+export function buildCreateFromDemoHref(slug: string): string {
+  const templateId = demoSlugToStarterTemplateId(slug)
+  return `/tao-chien-dich?template=${encodeURIComponent(templateId)}`
 }
 
 /**

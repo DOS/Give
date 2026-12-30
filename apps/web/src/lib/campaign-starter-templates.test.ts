@@ -6,11 +6,15 @@ import { describe, expect, it } from "vitest"
 import { draftCategoryLabelFromSlug } from "@/app/tao-chien-dich/DraftCampaignCardPreview"
 
 import {
+  buildCreateFromDemoHref,
   CAMPAIGN_STARTER_TEMPLATES,
+  demoSlugToStarterTemplateId,
   getCampaignStarterTemplate,
   hasUserTypedDraftContent,
+  parseStarterTemplateParam,
 } from "./campaign-starter-templates"
 import { formatTemplateGoal, getCampaignTemplate } from "./campaign-templates"
+import { SAMPLE_CAMPAIGN_CARDS } from "./demo-campaign-cards"
 import { parseVnd } from "./format"
 import { detectTextPiiKinds } from "./pii-guard"
 import { MIN_GOAL, newCampaignSchema } from "./validation"
@@ -148,6 +152,58 @@ describe("campaign-starter-templates (Give v103C, DOS/Give#1413)", () => {
     expect(
       hasUserTypedDraftContent({ title: first.title, summary: first.summary, story: first.story }, second.id)
     ).toBe(true)
+  })
+
+  it("parses allowlisted ?template= query params and rejects unknown, array-invalid, prototype, and XSS values (Give v104D, DOS/Give#1427)", () => {
+    for (const template of CAMPAIGN_STARTER_TEMPLATES) {
+      expect(parseStarterTemplateParam(template.id)).toBe(template.id)
+      expect(parseStarterTemplateParam(`  ${template.id}  `)).toBe(template.id)
+      expect(parseStarterTemplateParam([template.id, "unknown"])).toBe(template.id)
+    }
+
+    for (const invalid of [
+      undefined,
+      "",
+      "   ",
+      "blank",
+      "unknown",
+      "hoc-bong-vung-cao",
+      "<script>alert(1)</script>",
+      "javascript:alert(1)",
+      "__proto__",
+      "constructor",
+      "toString",
+      [],
+      ["invalid", "highland_meals_scholarship"],
+    ]) {
+      expect(parseStarterTemplateParam(invalid)).toBeNull()
+    }
+  })
+
+  it("maps all 6 SAMPLE_CAMPAIGN_CARDS demo slugs cleanly to type-matching starter templates and builds /tao-chien-dich?template= hrefs (Give v104D, DOS/Give#1427)", () => {
+    expect(SAMPLE_CAMPAIGN_CARDS).toHaveLength(6)
+    const mappedIds = new Set<string>()
+
+    for (const card of SAMPLE_CAMPAIGN_CARDS) {
+      const { slug, type } = card.overview
+      const templateId = demoSlugToStarterTemplateId(slug)
+      const template = getCampaignStarterTemplate(templateId)
+
+      expect(template, `demo slug ${slug} must map to a valid starter template`).not.toBeNull()
+      expect(template?.type, `demo slug ${slug} type must match starter template type`).toBe(type)
+      expect(parseStarterTemplateParam(templateId)).toBe(templateId)
+      expect(buildCreateFromDemoHref(slug)).toBe(`/tao-chien-dich?template=${templateId}`)
+      mappedIds.add(templateId)
+    }
+
+    // Covers all 4 curated starter templates across the 6 demo projects
+    expect(mappedIds.size).toBe(CAMPAIGN_STARTER_TEMPLATES.length)
+
+    // Unknown or prototype slugs fall back safely without throwing
+    expect(demoSlugToStarterTemplateId("unknown-demo-slug")).toBe("highland_meals_scholarship")
+    expect(demoSlugToStarterTemplateId("__proto__")).toBe("highland_meals_scholarship")
+    expect(demoSlugToStarterTemplateId("constructor")).toBe("highland_meals_scholarship")
+    expect(buildCreateFromDemoHref("unknown-demo-slug")).toBe("/tao-chien-dich?template=highland_meals_scholarship")
   })
 
   it("keeps zero zod imports in campaign-starter-templates.ts and CampaignStarterTemplates.tsx", () => {

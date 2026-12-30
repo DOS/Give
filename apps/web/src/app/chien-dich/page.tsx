@@ -709,6 +709,31 @@ export default async function CampaignsPage({
           </div>
         )}
       </section>
+
+      <aside
+        aria-labelledby="explore-verify-strip-heading"
+        data-explore-verify-strip
+        className="mt-12 flex flex-col gap-3 rounded-md border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-6 sm:py-5"
+      >
+        <div className="flex min-w-0 items-start gap-3">
+          <ShieldIcon width={20} height={20} className="mt-0.5 shrink-0 text-primary" />
+          <div className="min-w-0">
+            <h2 id="explore-verify-strip-heading" className="text-base font-semibold text-fg">
+              Kiểm tra bài kêu gọi ngoài Give?
+            </h2>
+            <p className="mt-1 max-w-[68ch] text-sm text-muted">
+              Dán liên kết hoặc nội dung bài kêu gọi từ mạng xã hội để rà soát nhanh dấu hiệu rủi ro miễn phí.
+            </p>
+          </div>
+        </div>
+        <Link
+          href="/kiem-tra"
+          data-explore-verify-link
+          className={buttonClass({ variant: "secondary", className: "min-h-11 shrink-0 max-sm:w-full" })}
+        >
+          Kiểm tra ngay
+        </Link>
+      </aside>
     </div>
   )
 }

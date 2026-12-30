@@ -17,6 +17,7 @@ vi.mock("next/navigation", () => ({
 }))
 
 import { sampleCoverTransitionName } from "@/components/demo/SampleCampaignCard"
+import { buildCreateFromDemoHref } from "@/lib/campaign-starter-templates"
 import { DEMO_CAMPAIGN, getDemoTopDonors, SAMPLE_CAMPAIGN_SLUGS } from "@/lib/demo-campaign"
 
 const { default: DemoCampaignSlugPage, generateMetadata, generateStaticParams } = await import("./page")
@@ -197,6 +198,15 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
       expect(doc.querySelector("[data-demo-story-panel]"), slug).not.toBeNull()
       expect(doc.querySelector("[data-demo-donors-card]"), slug).not.toBeNull()
       expect(doc.querySelector(".card .card"), slug).toBeNull()
+
+      const expectedCreateHref = buildCreateFromDemoHref(slug)
+      const heroCreateLink = doc.querySelector<HTMLAnchorElement>("[data-demo-create-similar-cta]")
+      const bottomCreateLink = doc.querySelector<HTMLAnchorElement>("[data-demo-bottom-create-cta]")
+      expect(heroCreateLink?.textContent?.trim(), slug).toBe("Tạo chiến dịch giống mẫu này")
+      expect(heroCreateLink?.getAttribute("href"), slug).toBe(expectedCreateHref)
+      expect(heroCreateLink?.className, slug).toContain("min-h-11")
+      expect(bottomCreateLink?.textContent?.trim(), slug).toBe("Tạo chiến dịch giống mẫu này")
+      expect(bottomCreateLink?.getAttribute("href"), slug).toBe(expectedCreateHref)
 
       const tabs = [...doc.querySelectorAll('[role="tab"]')]
       expect(tabs, slug).toHaveLength(4)
