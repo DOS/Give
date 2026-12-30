@@ -198,6 +198,19 @@ describe("CampaignEmailAlertBox pre-launch countdown & 1-click invite share (DOS
     const pastDoc = new DOMParser().parseFromString(pastHtml, "text/html")
     expect(pastDoc.querySelector('[data-slot="prelaunch-countdown-badge"]')).toBeNull()
 
+    // Omitting server nowMs defensively omits the countdown badge so render never drifts on Date.now()
+    const noClockHtml = renderToStaticMarkup(
+      createElement(CampaignEmailAlertBox, {
+        variant: "prelaunch",
+        action,
+        startsAt: THREE_DAYS_ISO,
+        campaignTitle: "Xây trường Bản Mây",
+        campaignSlug: "xay-truong-ban-may",
+      })
+    )
+    const noClockDoc = new DOMParser().parseFromString(noClockHtml, "text/html")
+    expect(noClockDoc.querySelector('[data-slot="prelaunch-countdown-badge"]')).toBeNull()
+
     // Live variant NEVER renders pre-launch countdown or pre-launch invite button even if extra props are passed.
     const liveHtml = renderToStaticMarkup(
       createElement(CampaignEmailAlertBox, {
@@ -255,6 +268,7 @@ describe("CampaignEmailAlertBox pre-launch countdown & 1-click invite share (DOS
     })
     expect(shareMock.mock.calls[0]?.[0]?.text).toContain("mở sau 3 ngày")
     expect(shareMock.mock.calls[0]?.[0]?.text).toContain("0% phí nền tảng")
+    expect(shareMock.mock.calls[0]?.[0]?.text).not.toContain("https://give.vn/chien-dich/xay-truong-ban-may")
 
     await act(async () => {
       resolveShare()

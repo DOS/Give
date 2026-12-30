@@ -103,17 +103,18 @@ export function CampaignEmailAlertBox({
   const isPrelaunch = variant === "prelaunch"
   const showingSuccess = serverState.status === "success"
   const activeError = clientError ?? (serverState.status === "error" ? serverState.message : null)
-  const countdownLabel = isPrelaunch ? formatPrelaunchCountdownLabel(startsAt, nowMs) : null
+  const hasServerClock = typeof nowMs === "number" && Number.isFinite(nowMs)
+  const countdownLabel = isPrelaunch && hasServerClock ? formatPrelaunchCountdownLabel(startsAt, nowMs) : null
   const invitePayload = useMemo(() => {
     if (!isPrelaunch || !isSafeCampaignSlug(campaignSlug)) return null
     return buildPrelaunchInviteSharePayload({
       campaignTitle: campaignTitle ?? "",
       campaignSlug,
-      startsAt,
-      now: nowMs,
+      startsAt: hasServerClock ? startsAt : null,
+      now: hasServerClock ? nowMs : undefined,
       origin,
     })
-  }, [isPrelaunch, campaignTitle, campaignSlug, startsAt, nowMs, origin])
+  }, [isPrelaunch, campaignTitle, campaignSlug, startsAt, hasServerClock, nowMs, origin])
 
   useEffect(() => {
     mountedRef.current = true
@@ -225,7 +226,7 @@ export function CampaignEmailAlertBox({
         typeof navigator.clipboard.writeText === "function"
       ) {
         try {
-          await navigator.clipboard.writeText(invitePayload.text)
+          await navigator.clipboard.writeText(invitePayload.clipboardText)
           announce("copied", "Đã sao chép lời mời để dán vào Zalo hoặc Facebook.")
           return
         } catch {
@@ -359,7 +360,7 @@ export function CampaignEmailAlertBox({
             data-slot="prelaunch-invite-share-button"
             data-copied={shareSucceeded ? "" : undefined}
             data-failed={shareFeedback?.kind === "error" ? "" : undefined}
-            className="min-h-11 border border-border text-center text-sm whitespace-normal"
+            className="min-h-11 border border-border py-2 text-center text-sm whitespace-normal"
           >
             {shareSucceeded ? (
               <CheckIcon width={16} height={16} className="shrink-0 text-primary" />

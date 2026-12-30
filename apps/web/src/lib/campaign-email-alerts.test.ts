@@ -7,6 +7,7 @@ import {
 } from "@/lib/campaign-email-alerts"
 import { detectTextPiiKinds } from "@/lib/pii-guard"
 
+// 2026-12-30 15:00:00 Asia/Ho_Chi_Minh (UTC+7)
 const FIXED_NOW_ISO = "2026-12-30T08:00:00.000Z"
 const FIXED_NOW_MS = Date.parse(FIXED_NOW_ISO)
 const FIXED_NOW_DATE = new Date(FIXED_NOW_MS)
@@ -14,29 +15,43 @@ const HOUR_MS = 3_600_000
 const DAY_MS = 86_400_000
 
 describe("formatPrelaunchCountdownLabel (DOS/Give#1426)", () => {
-  it("returns 'Mở sau X ngày' using ceiling days when starts_at is >= 24h in the future", () => {
+  it("returns 'Mở sau X ngày' based on Vietnam calendar days (UTC+7) when starts_at is on a future date", () => {
     const fiveDaysLater = new Date(FIXED_NOW_MS + 5 * DAY_MS).toISOString()
     expect(formatPrelaunchCountdownLabel(fiveDaysLater, FIXED_NOW_MS)).toBe("Mở sau 5 ngày")
     expect(formatPrelaunchCountdownLabel(fiveDaysLater, FIXED_NOW_DATE)).toBe("Mở sau 5 ngày")
 
-    const thirtySixHoursLater = new Date(FIXED_NOW_MS + 36 * HOUR_MS).toISOString()
-    expect(formatPrelaunchCountdownLabel(thirtySixHoursLater, FIXED_NOW_MS)).toBe("Mở sau 2 ngày")
-
-    const justOverOneDay = new Date(FIXED_NOW_MS + DAY_MS + 1).toISOString()
-    expect(formatPrelaunchCountdownLabel(justOverOneDay, FIXED_NOW_MS)).toBe("Mở sau 2 ngày")
+    // 2026-12-30 10:00 VN -> 2026-12-31 22:00 VN (36h, next Vietnam calendar day)
+    expect(formatPrelaunchCountdownLabel("2026-12-31T15:00:00.000Z", Date.parse("2026-12-30T03:00:00.000Z"))).toBe(
+      "Mở sau 1 ngày"
+    )
+    // 2026-12-30 20:00 VN -> 2027-01-01 08:00 VN (36h, two Vietnam calendar days ahead)
+    expect(formatPrelaunchCountdownLabel("2027-01-01T01:00:00.000Z", Date.parse("2026-12-30T13:00:00.000Z"))).toBe(
+      "Mở sau 2 ngày"
+    )
   })
 
-  it("returns 'Mở sau 1 ngày' when starts_at is exactly 24h away", () => {
+  it("returns 'Mở sau 1 ngày' when starts_at is exactly 24h away or crosses Vietnam midnight within 24h", () => {
     const exactly24h = new Date(FIXED_NOW_MS + DAY_MS).toISOString()
     expect(formatPrelaunchCountdownLabel(exactly24h, FIXED_NOW_MS)).toBe("Mở sau 1 ngày")
+
+    // 2026-12-30 20:00 VN -> 2026-12-31 08:00 VN (12h away, next Vietnam calendar day)
+    const vnEveningNow = Date.parse("2026-12-30T13:00:00.000Z")
+    const vnNextMorning = "2026-12-31T01:00:00.000Z"
+    expect(formatPrelaunchCountdownLabel(vnNextMorning, vnEveningNow)).toBe("Mở sau 1 ngày")
+
+    // 2026-12-30 23:59:59 VN -> 2026-12-31 00:00:00 VN (1s across Vietnam midnight)
+    expect(formatPrelaunchCountdownLabel("2026-12-30T17:00:00.000Z", Date.parse("2026-12-30T16:59:59.000Z"))).toBe(
+      "Mở sau 1 ngày"
+    )
   })
 
-  it("returns 'Sắp mở trong hôm nay' when 0 < diffMs < 24h", () => {
-    const justUnder24h = new Date(FIXED_NOW_MS + DAY_MS - 1).toISOString()
-    expect(formatPrelaunchCountdownLabel(justUnder24h, FIXED_NOW_MS)).toBe(PRELAUNCH_COUNTDOWN_TODAY_LABEL)
-
+  it("returns 'Sắp mở trong hôm nay' only when starts_at is in the future on the same Vietnam calendar day", () => {
+    // 2026-12-30 15:00 VN -> 2026-12-30 17:00 VN (2h later, same VN day)
     const twoHoursLater = new Date(FIXED_NOW_MS + 2 * HOUR_MS).toISOString()
-    expect(formatPrelaunchCountdownLabel(twoHoursLater, FIXED_NOW_DATE)).toBe("Sắp mở trong hôm nay")
+    expect(formatPrelaunchCountdownLabel(twoHoursLater, FIXED_NOW_DATE)).toBe(PRELAUNCH_COUNTDOWN_TODAY_LABEL)
+
+    // 2026-12-30 15:00 VN -> 2026-12-30 23:59:59 VN (same VN day)
+    expect(formatPrelaunchCountdownLabel("2026-12-30T16:59:59.000Z", FIXED_NOW_MS)).toBe("Sắp mở trong hôm nay")
 
     const oneSecondLater = new Date(FIXED_NOW_MS + 1_000).toISOString()
     expect(formatPrelaunchCountdownLabel(oneSecondLater, FIXED_NOW_MS)).toBe("Sắp mở trong hôm nay")
@@ -60,7 +75,7 @@ describe("formatPrelaunchCountdownLabel (DOS/Give#1426)", () => {
 })
 
 describe("buildPrelaunchInviteSharePayload (DOS/Give#1426)", () => {
-  it("builds a plain-Vietnamese, Decree-13-zero-PII invite payload pointing to https://give.vn/chien-dich/<slug>", () => {
+  it("builds a plain-Vietnamese, Decree-13-zero-PII invite payload pointing to https://give.vn/chien-dich/<slug> without duplicating the URL in Web Share text", () => {
     const startsAt = new Date(FIXED_NOW_MS + 3 * DAY_MS).toISOString()
     const payload = buildPrelaunchInviteSharePayload({
       campaignTitle: "Xây trường Bản Mây",
@@ -76,15 +91,17 @@ describe("buildPrelaunchInviteSharePayload (DOS/Give#1426)", () => {
     expect(payload.text).toContain("Đặt lịch nhận thông báo")
     expect(payload.text).toContain("sao kê công khai")
     expect(payload.text).toContain("0% phí nền tảng")
-    expect(payload.text).toContain("https://give.vn/chien-dich/xay-truong-ban-may")
+    expect(payload.text).not.toContain(payload.url)
+    expect(payload.clipboardText).toBe(`${payload.text}\n${payload.url}`)
 
     // Strict Decree 13 zero-PII check
     expect(detectTextPiiKinds(payload.title)).toEqual([])
     expect(detectTextPiiKinds(payload.text)).toEqual([])
+    expect(detectTextPiiKinds(payload.clipboardText)).toEqual([])
     expect(detectTextPiiKinds(payload.url)).toEqual([])
   })
 
-  it("includes same-day phrasing when launch is within 24h and omits countdown when startsAt is missing or past", () => {
+  it("includes same-day phrasing when launch is on the same Vietnam day and omits countdown when startsAt is missing or past", () => {
     const sameDay = buildPrelaunchInviteSharePayload({
       campaignTitle: "Áo ấm vùng cao",
       campaignSlug: "ao-am-vung-cao",
@@ -92,7 +109,8 @@ describe("buildPrelaunchInviteSharePayload (DOS/Give#1426)", () => {
       now: FIXED_NOW_MS,
     })
     expect(sameDay.text).toContain("sắp mở trong hôm nay")
-    expect(detectTextPiiKinds(sameDay.text)).toEqual([])
+    expect(sameDay.clipboardText).toContain("https://give.vn/chien-dich/ao-am-vung-cao")
+    expect(detectTextPiiKinds(sameDay.clipboardText)).toEqual([])
 
     const missingStart = buildPrelaunchInviteSharePayload({
       campaignTitle: "Áo ấm vùng cao",
@@ -102,8 +120,8 @@ describe("buildPrelaunchInviteSharePayload (DOS/Give#1426)", () => {
     })
     expect(missingStart.text).not.toContain("mở sau")
     expect(missingStart.text).not.toContain("hôm nay")
-    expect(missingStart.text).toContain("https://give.vn/chien-dich/ao-am-vung-cao")
-    expect(detectTextPiiKinds(missingStart.text)).toEqual([])
+    expect(missingStart.clipboardText).toContain("https://give.vn/chien-dich/ao-am-vung-cao")
+    expect(detectTextPiiKinds(missingStart.clipboardText)).toEqual([])
   })
 
   it("respects valid custom public origins and falls back to https://give.vn for preview or unsafe origins", () => {
@@ -138,6 +156,6 @@ describe("buildPrelaunchInviteSharePayload (DOS/Give#1426)", () => {
     })
     expect(payload.title).toContain("Chiến dịch trên Give")
     expect(payload.url).toBe("https://give.vn/chien-dich")
-    expect(detectTextPiiKinds(payload.text)).toEqual([])
+    expect(detectTextPiiKinds(payload.clipboardText)).toEqual([])
   })
 })
