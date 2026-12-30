@@ -75,14 +75,16 @@ export async function saveImpactReport(
   let alreadyPublished = false
   if (publish) {
     try {
-      const { data: existingReport } = await db
+      const { data: existingReport, error: existingError } = await db
         .from("campaign_impact_reports")
         .select("published_at")
         .eq("campaign_id", campaign.id)
         .maybeSingle()
-      alreadyPublished = Boolean((existingReport as { published_at?: string | null } | null)?.published_at)
+      // Fail safe on read error: avoid emailing all subscribers again if we cannot confirm prior status.
+      alreadyPublished = existingError
+        ? true
+        : Boolean((existingReport as { published_at?: string | null } | null)?.published_at)
     } catch {
-      // Fail safe: if we cannot confirm prior status, avoid duplicate republish emails.
       alreadyPublished = true
     }
   }

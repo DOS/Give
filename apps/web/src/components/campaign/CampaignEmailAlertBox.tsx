@@ -134,7 +134,7 @@ export function CampaignEmailAlertBox({ variant, action, className }: CampaignEm
           <p className="mt-0.5 text-sm text-muted">
             {isPrelaunch
               ? "Báo ngay khi chiến dịch mở nhận ủng hộ và khi có cập nhật giải ngân."
-              : "Không cần đăng nhập — nhận tin khi có cập nhật mới hoặc báo cáo tổng kết."}
+              : "Không cần đăng nhập. Nhận tin khi có cập nhật mới hoặc báo cáo tổng kết."}
           </p>
         </div>
       </div>

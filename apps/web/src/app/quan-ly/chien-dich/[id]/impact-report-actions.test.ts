@@ -202,5 +202,23 @@ describe("saveImpactReport (DOS/Give#314)", () => {
     const editPub = await saveImpactReport(CAMPAIGN, null, makeForm({ intent: "publish" }))
     expect(editPub?.ok).toBe(true)
     expect(scheduleImpactAlertMock).not.toHaveBeenCalled()
+
+    // Failed pre-read of campaign_impact_reports fails safe -> does NOT send duplicate alert
+    scheduleImpactAlertMock.mockReset()
+    state.userHandler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return { data: { id: CAMPAIGN, slug: "xay-truong", status: "closed", organizer_id: OWNER } }
+      }
+      if (call.target === "campaign_impact_reports") {
+        return { error: { code: "57014", message: "statement timeout" } }
+      }
+      if (call.target === "rpc:upsert_campaign_impact_report") {
+        return { data: { campaign_id: CAMPAIGN, published_at: "2026-12-30T00:00:00Z" } }
+      }
+      return undefined
+    }
+    const readErrPub = await saveImpactReport(CAMPAIGN, null, makeForm({ intent: "publish" }))
+    expect(readErrPub?.ok).toBe(true)
+    expect(scheduleImpactAlertMock).not.toHaveBeenCalled()
   })
 })

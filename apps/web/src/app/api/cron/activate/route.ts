@@ -7,6 +7,7 @@ import { dbService } from "@/lib/supabase"
 import { scheduleActivatedPrelaunchAlerts } from "@/server/email/campaign-alerts"
 
 export const dynamic = "force-dynamic"
+export const maxDuration = 60
 
 /**
  * Vercel Cron (every 5 minutes, see vercel.json): approved campaigns whose
@@ -24,20 +25,24 @@ export async function GET(request: NextRequest) {
   const db = dbService()
   let prelaunchCandidateIds: string[] = []
   try {
-    const { data: candidates } = await db
+    const { data: candidates, error: candidateError } = await db
       .from("campaigns")
       .select("id")
       .eq("status", "approved")
       .eq("prelaunch_public", true)
       .lte("starts_at", new Date().toISOString())
       .limit(100)
-    if (Array.isArray(candidates)) {
+    if (candidateError) {
+      console.warn("activate_scheduled_campaigns: prelaunch candidate snapshot failed", {
+        code: candidateError.code,
+      })
+    } else if (Array.isArray(candidates)) {
       prelaunchCandidateIds = (candidates as Array<{ id?: unknown }>)
         .map((row) => row.id)
         .filter((id): id is string => typeof id === "string" && isUuid(id))
     }
   } catch {
-    // Non-fatal: never block scheduled campaign activation.
+    console.warn("activate_scheduled_campaigns: prelaunch candidate snapshot threw")
   }
 
   let data: unknown

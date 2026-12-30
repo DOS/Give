@@ -410,7 +410,7 @@ export function buildCampaignAlertConfirmEmail(input: ConfirmEmailInput): Outgoi
       "Hãy bấm nút bên dưới để xác nhận. Give chỉ gửi thông báo về đúng chiến dịch này và bạn có thể hủy nhận email bất cứ lúc nào chỉ với 1 cú nhấp chuột.",
     ],
     cta: { href: confirmUrl, label: "Xác nhận nhận thông báo" },
-    note: `Nếu bạn không đăng ký, hãy bỏ qua email này — địa chỉ của bạn sẽ không nhận thêm thông báo nào và dữ liệu chưa xác nhận sẽ tự xóa sau 7 ngày.`,
+    note: "Nếu bạn không đăng ký, hãy bỏ qua email này. Địa chỉ của bạn sẽ không nhận thêm thông báo nào và dữ liệu chưa xác nhận sẽ tự xóa sau 7 ngày.",
     footer: "Email xác nhận đăng ký thông báo chiến dịch từ Give.vn.",
     unsubscribeUrl,
     unsubscribePrompt: "Không muốn nhận email về chiến dịch này?",
@@ -867,6 +867,8 @@ export interface FanOutCampaignAlertInput {
   batchSize?: number
   maxPages?: number
   budgetMs?: number
+  /** Optional keyset resume cursor (`give.list_confirmed_campaign_subscribers.p_after_id`). */
+  startAfterId?: string | null
   now?: () => number
   retryDelayMs?: number
 }
@@ -940,7 +942,12 @@ export async function fanOutCampaignEmailAlert(input: FanOutCampaignAlertInput):
   const now = input.now ?? Date.now
   const startedAt = now()
 
-  let afterId: string | null = null
+  // Note: DOS/Give never alters DB schema (DOS/DOS.Me Step 1 migration 20270120939950
+  // provides keyset-paginated `list_confirmed_campaign_subscribers` without a fan-out
+  // job queue table). This helper bounds execution to `budgetMs` and logs the exact
+  // keyset cursor (`lastSubscriberId`, `stoppedReason`) so a future DB queue/cron
+  // migration can resume seamlessly via `startAfterId`.
+  let afterId: string | null = input.startAfterId && isUuid(input.startAfterId) ? input.startAfterId : null
   try {
     for (let page = 0; page < maxPages; page++) {
       if (now() - startedAt >= budgetMs) {
@@ -1206,7 +1213,15 @@ export function scheduleActivatedPrelaunchAlerts(candidateIds: readonly string[]
           .abortSignal(AbortSignal.timeout(RPC_TIMEOUT_MS))
 
         if (error || !Array.isArray(data)) return
+        const sweepStartedAt = Date.now()
         for (const row of data as Array<{ id?: unknown; slug?: unknown; title?: unknown }>) {
+          const remainingMs = FANOUT_DEFAULT_BUDGET_MS - (Date.now() - sweepStartedAt)
+          if (remainingMs <= 1_000) {
+            console.warn("campaign_alerts.schedule_activated_sweep_budget_exhausted", {
+              remainingCampaigns: data.length,
+            })
+            break
+          }
           if (typeof row.id !== "string" || !isUuid(row.id) || typeof row.title !== "string") continue
           const slug = typeof row.slug === "string" ? row.slug : ""
           await fanOutCampaignEmailAlert({
@@ -1215,6 +1230,7 @@ export function scheduleActivatedPrelaunchAlerts(candidateIds: readonly string[]
             campaignTitle: row.title,
             kind: "campaign_launched",
             eventKey: `launch-${row.id}`,
+            budgetMs: remainingMs,
             db,
           })
         }
