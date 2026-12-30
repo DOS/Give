@@ -2217,6 +2217,19 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     expect(container.querySelector("[data-quick-test-hint]")?.textContent).toContain("Kiểm tra ngay")
     expect(actionMock).not.toHaveBeenCalled()
 
+    // 1b. Submitting the prefilled Give.vn sample URL routes to zero-quota transparent_sample demo and renders safe verdict
+    const submitBtn = container.querySelector<HTMLButtonElement>("[data-submit-check]")!
+    await act(async () => {
+      submitBtn.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
+      )
+    })
+    expect(actionMock).toHaveBeenCalledTimes(1)
+    const submittedFormData = actionMock.mock.calls[0]?.[1]
+    expect(submittedFormData?.get("presetId")).toBe("transparent_sample")
+    expect(container.querySelector('[data-traffic-light-verdict="safe"]')).not.toBeNull()
+    actionMock.mockClear()
+
     // 2. Click synthetic red-flag urgency chip -> prefills red-flag text cleanly without auto-submit
     const redFlagChip = container.querySelector<HTMLButtonElement>(
       '[data-quick-test-preset="red_flag_urgency_sample"]'

@@ -1249,6 +1249,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
   const lastCopyAnnouncementRef = useRef("")
   const shareToolTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastShareToolAnnouncementRef = useRef("")
+  const isSharingToolRef = useRef(false)
   const isMountedRef = useRef(true)
 
   useEffect(() => {
@@ -1342,6 +1343,59 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
       const advCampaignTitle = readFormValue(rawFormData, "campaignTitle").trim()
       const advGoalAmountVnd = readFormValue(rawFormData, "goalAmountVnd").trim()
       const advCampaignStory = readFormValue(rawFormData, "campaignStory").trim()
+      const hasAdvancedFields = Boolean(
+        advPhone ||
+        advBankBin ||
+        advAccountNumber ||
+        advAccountName ||
+        advOrganizerName ||
+        advSocialUrl ||
+        advCampaignTitle ||
+        advGoalAmountVnd ||
+        advCampaignStory
+      )
+
+      // Route the official Give.vn sample showcase quick-test URL (`/trai-nghiem/nuoc-sach-ban-may`)
+      // to the zero-quota synthetic `transparent_sample` preview when no manual overrides exist.
+      const giveVerifiedSampleUrl = KIEM_TRA_QUICK_TEST_PRESETS.find(
+        (preset) => preset.id === "give_verified_sample"
+      )?.sampleValue
+      if (
+        !hasAdvancedFields &&
+        giveVerifiedSampleUrl &&
+        detectedSubmission.kind === "url" &&
+        detectedSubmission.normalizedUrl?.replace(/\/+$/, "") === giveVerifiedSampleUrl.replace(/\/+$/, "")
+      ) {
+        normalized.set("presetId", "transparent_sample")
+        const result = await action(prevState, normalized)
+        setScanResult(null)
+        setSubmittedCardMeta(null)
+        const preset = SCREENING_DEMO_PRESETS.transparent_sample
+        setSubmittedBreakdownContext({
+          sourceUrl: giveVerifiedSampleUrl,
+          phone: preset.input.phone,
+          accountNumber: preset.input.accountNumber,
+          bankLabelVi: formatPlainDisplayCopyVi(preset.bankLabelVi),
+          accountName: preset.input.accountName,
+          organizerName: preset.input.organizerName,
+          hasContent: true,
+        })
+        setSubmittedEcho("Đã kiểm tra: đường dẫn chiến dịch mẫu Give.vn (dữ liệu giả lập)")
+        if (result.ok && result.report) {
+          const demoVerdict = classifyTrafficLightVerdict(result.report)
+          pushSessionComparison({
+            id: `demo-${result.submittedAt}`,
+            labelVi: "Chiến dịch mẫu Give.vn (giả lập)",
+            kind: "demo",
+            verdictTone: demoVerdict.tone,
+            badgeTone: demoVerdict.badgeTone,
+            badgeLabelVi: demoVerdict.badgeLabelVi,
+            score: result.report.overallScore,
+            checkedAtLabel: formatViTimeShort(result.submittedAt),
+          })
+        }
+        return result
+      }
 
       // Give.vn campaign URL in the primary Smart Input always runs campaign lookup cleanly
       if (detectedSubmission.kind === "give_campaign") {
@@ -1542,70 +1596,76 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
   }
 
   async function handleShareCheckerTool() {
-    if (typeof window === "undefined") return
+    if (typeof window === "undefined" || isSharingToolRef.current) return
+    isSharingToolRef.current = true
 
     if (shareToolTimerRef.current) {
       clearTimeout(shareToolTimerRef.current)
       shareToolTimerRef.current = null
     }
 
-    let nextStatus: "shared" | "copied" | "failed" = "failed"
+    try {
+      let nextStatus: "shared" | "copied" | "failed" = "failed"
 
-    if (typeof navigator.share === "function") {
-      try {
-        await navigator.share({
-          title: KIEM_TRA_SHARE_PAYLOAD.title,
-          text: KIEM_TRA_SHARE_PAYLOAD.text,
-          url: KIEM_TRA_SHARE_PAYLOAD.url,
-        })
-        nextStatus = "shared"
-      } catch (error) {
-        const isAbort =
-          (error instanceof DOMException && error.name === "AbortError") ||
-          Boolean(
-            error && typeof error === "object" && "name" in error && (error as { name?: string }).name === "AbortError"
-          )
-        if (isAbort) {
-          if (isMountedRef.current) {
-            setShareToolStatus("idle")
-            setShareToolAnnouncement("")
+      if (typeof navigator.share === "function") {
+        try {
+          await navigator.share({
+            title: KIEM_TRA_SHARE_PAYLOAD.title,
+            text: KIEM_TRA_SHARE_PAYLOAD.text,
+            url: KIEM_TRA_SHARE_PAYLOAD.url,
+          })
+          nextStatus = "shared"
+        } catch (error) {
+          const errName =
+            error instanceof DOMException
+              ? error.name
+              : error && typeof error === "object" && "name" in error
+                ? String((error as { name?: unknown }).name)
+                : ""
+          if (errName === "AbortError" || errName === "InvalidStateError") {
+            if (isMountedRef.current && errName === "AbortError") {
+              setShareToolStatus("idle")
+              setShareToolAnnouncement("")
+            }
+            return
           }
-          return
         }
       }
-    }
 
-    if (nextStatus !== "shared") {
-      try {
-        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-          await navigator.clipboard.writeText(CANONICAL_KIEM_TRA_URL)
-          nextStatus = "copied"
+      if (nextStatus !== "shared") {
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+            await navigator.clipboard.writeText(CANONICAL_KIEM_TRA_URL)
+            nextStatus = "copied"
+          }
+        } catch {
+          nextStatus = "failed"
         }
-      } catch {
-        nextStatus = "failed"
       }
-    }
 
-    if (!isMountedRef.current) return
-
-    setShareToolStatus(nextStatus)
-    let announcement =
-      nextStatus === "shared"
-        ? "Đã mở chia sẻ công cụ kiểm tra Give.vn."
-        : nextStatus === "copied"
-          ? "Đã sao chép đường dẫn give.vn/kiem-tra để gửi Zalo hoặc Facebook."
-          : "Không thể sao chép đường dẫn lúc này."
-    if (announcement === lastShareToolAnnouncementRef.current) {
-      announcement += "\u00A0"
-    }
-    lastShareToolAnnouncementRef.current = announcement
-    setShareToolAnnouncement(announcement)
-
-    shareToolTimerRef.current = setTimeout(() => {
       if (!isMountedRef.current) return
-      setShareToolStatus("idle")
-      setShareToolAnnouncement("")
-    }, 2500)
+
+      setShareToolStatus(nextStatus)
+      let announcement =
+        nextStatus === "shared"
+          ? "Đã mở chia sẻ công cụ kiểm tra Give.vn."
+          : nextStatus === "copied"
+            ? "Đã sao chép đường dẫn give.vn/kiem-tra để gửi Zalo hoặc Facebook."
+            : "Không thể sao chép đường dẫn lúc này."
+      if (announcement === lastShareToolAnnouncementRef.current) {
+        announcement += "\u00A0"
+      }
+      lastShareToolAnnouncementRef.current = announcement
+      setShareToolAnnouncement(announcement)
+
+      shareToolTimerRef.current = setTimeout(() => {
+        if (!isMountedRef.current) return
+        setShareToolStatus("idle")
+        setShareToolAnnouncement("")
+      }, 2500)
+    } finally {
+      isSharingToolRef.current = false
+    }
   }
 
   async function handleCopyPrefillLink() {
