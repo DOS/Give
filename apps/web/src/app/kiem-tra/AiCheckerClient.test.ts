@@ -2174,4 +2174,136 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
       expect(container.querySelector("[data-smart-platform-pill]"), badInit).toBeNull()
     }
   })
+
+  it("populates input cleanly from 1-click quick-test chips without auto-submitting and shares https://give.vn/kiem-tra via Web Share / clipboard fallback (Give v103B, DOS/Give#1412)", async () => {
+    const actionMock = vi.fn<PublicAiCheckAction>(async () => ({
+      ok: true,
+      status: "completed",
+      report: makeVerifiedTransparentReport(),
+      submittedAt: 9401,
+    }))
+
+    const writeTextMock = vi.fn<(text: string) => Promise<void>>(async () => {})
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    })
+    Object.defineProperty(navigator, "share", {
+      value: undefined,
+      configurable: true,
+    })
+
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: actionMock }))
+    })
+
+    const smartTextarea = container.querySelector<HTMLTextAreaElement>("[data-smart-input]")!
+    const advPhoneInput = container.querySelector<HTMLInputElement>('input[name="phone"]')!
+    const advStoryInput = container.querySelector<HTMLTextAreaElement>('textarea[name="campaignStory"]')!
+    setControlValue(advPhoneInput, "0912345678")
+    setControlValue(advStoryInput, "Thông tin cũ người dùng đã nhập trước đó")
+
+    // 1. Click verified Give.vn sample link chip -> prefills URL, clears stale advanced fields, shows Give.vn badge & hint, NEVER calls action
+    const giveChip = container.querySelector<HTMLButtonElement>('[data-quick-test-preset="give_verified_sample"]')!
+    expect(giveChip).not.toBeNull()
+    act(() => {
+      giveChip.click()
+    })
+    expect(smartTextarea.value).toBe("https://give.vn/trai-nghiem/nuoc-sach-ban-may")
+    expect(advPhoneInput.value).toBe("")
+    expect(advStoryInput.value).toBe("")
+    expect(giveChip.getAttribute("aria-pressed")).toBe("true")
+    expect(container.querySelector('[data-smart-platform-pill="give"]')?.textContent).toBe("Give.vn")
+    expect(container.querySelector("[data-quick-test-hint]")?.textContent).toContain("Kiểm tra ngay")
+    expect(actionMock).not.toHaveBeenCalled()
+
+    // 1b. Submitting the prefilled Give.vn sample URL routes to zero-quota transparent_sample demo and renders safe verdict
+    const submitBtn = container.querySelector<HTMLButtonElement>("[data-submit-check]")!
+    await act(async () => {
+      submitBtn.form?.dispatchEvent(
+        new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn })
+      )
+    })
+    expect(actionMock).toHaveBeenCalledTimes(1)
+    const submittedFormData = actionMock.mock.calls[0]?.[1]
+    expect(submittedFormData?.get("presetId")).toBe("transparent_sample")
+    expect(container.querySelector('[data-traffic-light-verdict="safe"]')).not.toBeNull()
+    actionMock.mockClear()
+
+    // 2. Click synthetic red-flag urgency chip -> prefills red-flag text cleanly without auto-submit
+    const redFlagChip = container.querySelector<HTMLButtonElement>(
+      '[data-quick-test-preset="red_flag_urgency_sample"]'
+    )!
+    act(() => {
+      redFlagChip.click()
+    })
+    expect(smartTextarea.value).toContain("KHẨN CẤP TRONG 2 GIỜ")
+    expect(redFlagChip.getAttribute("aria-pressed")).toBe("true")
+    expect(giveChip.getAttribute("aria-pressed")).toBe("false")
+    expect(container.querySelector('[data-smart-detection-echo="text"]')).not.toBeNull()
+    expect(actionMock).not.toHaveBeenCalled()
+
+    // 3. Click missing-statement chip -> prefills text cleanly without auto-submit
+    const missingChip = container.querySelector<HTMLButtonElement>(
+      '[data-quick-test-preset="missing_statement_sample"]'
+    )!
+    act(() => {
+      missingChip.click()
+    })
+    expect(smartTextarea.value).toContain("Nhóm thiện nguyện tự phát")
+    expect(actionMock).not.toHaveBeenCalled()
+
+    // 4. Click "Chia sẻ công cụ kiểm tra" without Web Share -> copies https://give.vn/kiem-tra via Clipboard API
+    const shareBtn = container.querySelector<HTMLButtonElement>("[data-share-checker-tool]")!
+    expect(shareBtn).not.toBeNull()
+    await act(async () => {
+      shareBtn.click()
+    })
+    expect(writeTextMock).toHaveBeenCalledWith("https://give.vn/kiem-tra")
+    expect(shareBtn.getAttribute("data-copied")).toBe("true")
+    expect(shareBtn.textContent).toContain("Đã chép link /kiem-tra")
+    expect(container.querySelector("[data-share-checker-status]")?.textContent).toContain("give.vn/kiem-tra")
+
+    // 5. When Web Share API is available, uses navigator.share with canonical URL
+    const webShareMock = vi.fn(async () => {})
+    Object.defineProperty(navigator, "share", {
+      value: webShareMock,
+      configurable: true,
+    })
+    await act(async () => {
+      shareBtn.click()
+    })
+    expect(webShareMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: "https://give.vn/kiem-tra",
+      })
+    )
+    expect(shareBtn.getAttribute("data-shared")).toBe("true")
+    expect(shareBtn.textContent).toContain("Đã chia sẻ /kiem-tra")
+
+    // 6. User cancelling native Web Share (AbortError) resets prior shared state cleanly without clipboard fallback
+    const abortError = new DOMException("User cancelled", "AbortError")
+    webShareMock.mockRejectedValueOnce(abortError)
+    writeTextMock.mockClear()
+    await act(async () => {
+      shareBtn.click()
+    })
+    expect(writeTextMock).not.toHaveBeenCalled()
+    expect(shareBtn.getAttribute("data-shared")).toBeNull()
+    expect(shareBtn.getAttribute("data-failed")).toBeNull()
+    expect(shareBtn.textContent).toContain("Chia sẻ công cụ kiểm tra")
+
+    // 7. When Web Share is absent and clipboard write rejects, calls clipboard once and reports failure cleanly
+    Object.defineProperty(navigator, "share", {
+      value: undefined,
+      configurable: true,
+    })
+    writeTextMock.mockRejectedValueOnce(new Error("Permission denied"))
+    await act(async () => {
+      shareBtn.click()
+    })
+    expect(writeTextMock).toHaveBeenCalledTimes(1)
+    expect(shareBtn.getAttribute("data-failed")).toBe("true")
+    expect(shareBtn.textContent).toContain("Chép link thất bại")
+  })
 })

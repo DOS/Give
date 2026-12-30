@@ -6,6 +6,8 @@ vi.mock("@/app/actions/ai-checker", () => ({
   runPublicAiCheckAction: vi.fn(),
 }))
 
+import { KIEM_TRA_FAQ_ITEMS, KIEM_TRA_QUICK_TEST_PRESETS } from "@/lib/ai-screening/checker-presets"
+
 import { AI_CHECKER_FAQS } from "./checker-shared"
 import PublicAiCheckerPage, { metadata } from "./page"
 
@@ -95,8 +97,13 @@ describe("PublicAiCheckerPage (/kiem-tra, DOS/Give#1034 UX Wave 2C, DOS/Give#139
     expect(bottomAssistantLink?.className).toContain("link")
     expect(bottomAssistantLink?.className).not.toContain("btn-primary")
 
-    // Interactive workspace mounted with 2 subtle demo chips, honeypot, polite live region, and disclaimer
+    // Interactive workspace mounted with 3 safe quick-test chips, 2 instant demo chips, share button, honeypot, polite live region, and disclaimer
     expect(doc.querySelector("[data-ai-checker-tool]")).not.toBeNull()
+    expect(doc.querySelector("[data-quick-test-presets]")).not.toBeNull()
+    for (const preset of KIEM_TRA_QUICK_TEST_PRESETS) {
+      expect(doc.querySelector(`[data-quick-test-preset="${preset.id}"]`)).not.toBeNull()
+    }
+    expect(doc.querySelector("[data-share-checker-tool]")?.textContent).toContain("Chia sẻ công cụ kiểm tra")
     expect(doc.querySelector('[data-demo-preset="transparent_sample"]')).not.toBeNull()
     expect(doc.querySelector('[data-demo-preset="suspicious_sample"]')).not.toBeNull()
     expect(doc.querySelector('input[name="website"]')?.getAttribute("tabindex")).toBe("-1")
@@ -105,13 +112,23 @@ describe("PublicAiCheckerPage (/kiem-tra, DOS/Give#1034 UX Wave 2C, DOS/Give#139
     expect(doc.querySelector('a[href="/lien-he#bao-cao-vi-pham"]')).not.toBeNull()
     expect(doc.querySelector('a[href="/bao-mat"]')).not.toBeNull()
 
-    // FAQ accordion keeps all answers (including Decree 13 ephemeral non-stored image privacy FAQ) in SSR HTML & emits valid FAQPage JSON-LD
-    expect(AI_CHECKER_FAQS).toHaveLength(4)
-    for (const faq of AI_CHECKER_FAQS) {
+    // Native <details> FAQ accordion keeps all 6 answers in SSR HTML (zero headings inside <summary>) & emits FAQPage + WebApplication JSON-LD
+    expect(AI_CHECKER_FAQS).toHaveLength(6)
+    expect(KIEM_TRA_FAQ_ITEMS).toHaveLength(6)
+    const faqAccordion = doc.querySelector("[data-faq-accordion]")
+    expect(faqAccordion).not.toBeNull()
+    const faqDetails = Array.from(faqAccordion!.querySelectorAll("details[data-faq-item]"))
+    expect(faqDetails).toHaveLength(6)
+    for (const detailsEl of faqDetails) {
+      const summary = detailsEl.querySelector("summary")
+      expect(summary).not.toBeNull()
+      expect(summary?.querySelector("h1, h2, h3, h4, h5, h6")).toBeNull()
+    }
+    for (const faq of KIEM_TRA_FAQ_ITEMS) {
       expect(html).toContain(faq.question)
       expect(html).toContain(faq.answer)
     }
-    const imageFaqQuestion = "Ảnh chụp bài kêu gọi hoặc biên nhận tải lên /kiem-tra có bị lưu lại không?"
+    const imageFaqQuestion = "Thông tin, ảnh chụp bài kêu gọi hoặc biên nhận tải lên /kiem-tra có bị lưu lại không?"
     expect(html).toContain(imageFaqQuestion)
     expect(html).toContain("máy chủ xử lý tạm thời trong phiên yêu cầu")
     expect(html).toContain("tuyệt đối không lưu vào cơ sở dữ liệu, tệp tin hay kho lưu trữ")
@@ -122,12 +139,27 @@ describe("PublicAiCheckerPage (/kiem-tra, DOS/Give#1034 UX Wave 2C, DOS/Give#139
     const jsonLdScript = doc.querySelector('script[type="application/ld+json"]')
     expect(jsonLdScript).not.toBeNull()
     const jsonLd = JSON.parse(jsonLdScript!.textContent ?? "{}") as {
-      "@type"?: string
-      mainEntity?: { name: string; acceptedAnswer?: { text: string } }[]
+      "@context"?: string
+      "@graph"?: Array<{
+        "@type"?: string
+        url?: string
+        isAccessibleForFree?: boolean
+        mainEntity?: { name: string; acceptedAnswer?: { text: string } }[]
+      }>
     }
-    expect(jsonLd["@type"]).toBe("FAQPage")
-    expect(jsonLd.mainEntity).toHaveLength(AI_CHECKER_FAQS.length + 1)
-    const imageFaqLd = jsonLd.mainEntity?.find((entry) => entry.name === imageFaqQuestion)
+    expect(jsonLd["@context"]).toBe("https://schema.org")
+    expect(jsonLd["@graph"]).toHaveLength(2)
+
+    const webAppLd = jsonLd["@graph"]?.find((node) => node["@type"] === "WebApplication")
+    expect(webAppLd).toBeDefined()
+    expect(webAppLd?.url).toBe("https://give.vn/kiem-tra")
+    expect(webAppLd?.isAccessibleForFree).toBe(true)
+
+    const faqPageLd = jsonLd["@graph"]?.find((node) => node["@type"] === "FAQPage")
+    expect(faqPageLd).toBeDefined()
+    expect(faqPageLd?.url).toBe("https://give.vn/kiem-tra")
+    expect(faqPageLd?.mainEntity).toHaveLength(6)
+    const imageFaqLd = faqPageLd?.mainEntity?.find((entry) => entry.name === imageFaqQuestion)
     expect(imageFaqLd).toBeDefined()
     expect(imageFaqLd?.acceptedAnswer?.text).toContain("máy chủ xử lý tạm thời trong phiên yêu cầu")
     expect(imageFaqLd?.acceptedAnswer?.text).toContain("09****678")

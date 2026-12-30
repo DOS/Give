@@ -91,6 +91,7 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/kiem-tra/AiCheckerClient.tsx",
   "app/kiem-tra/page.tsx",
   "app/kiem-tra/checker-shared.ts",
+  "lib/ai-screening/checker-presets.ts",
   "app/quan-ly/chien-dich/[id]/AiPrecheckCard.tsx",
   "app/quan-ly/chien-dich/[id]/OrganizerAssistantCard.tsx",
 ] as const
