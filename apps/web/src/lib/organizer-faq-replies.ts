@@ -92,8 +92,20 @@ const ANY_8_PLUS_DIGITS_RE = /\d{8,}/g
 const SLUG_8_PLUS_DIGITS_RE = /\d{8,}/
 const SLUG_GROUPED_DIGITS_RE = /\d+(?:-\d+)+/g
 
-const YEAR_RANGE_RE = /^(?:19|20)\d{2}[\s\-\u2010-\u2015\u2212](?:19|20)\d{2}$/
-const FORMATTED_DATE_RE = /^(?:\d{1,2}[./-]\d{1,2}[./-](?:19|20)\d{2}|(?:19|20)\d{2}[./-]\d{1,2}[./-]\d{1,2})$/
+const SLUG_BENIGN_YEAR_RANGE_RE = /(?<=^|-)(?:19|20)\d{2}-(?:19|20)\d{2}(?=-|$)/g
+const SLUG_BENIGN_DATE_RE = /(?<=^|-)(?:\d{1,2}-\d{1,2}-(?:19|20)\d{2}|(?:19|20)\d{2}-\d{1,2}-\d{1,2})(?=-|$)/g
+const SLUG_BENIGN_VND_AMOUNT_RE = /(?<=^|-)[1-9]\d{0,2}(?:-000){2,}(?=-|$)/g
+// Strip a trailing uniqueSlug() 5-char mixed-alphanumeric suffix (contains at
+// least one letter and at least one digit) when preceded by a benign standalone
+// 20xx year so e.g. "hoc-bong-2026-7890a" is never misclassified as 8-digit PII,
+// while letter-glued phones like "090-123-4567a" still remain rejected.
+const SLUG_TRAILING_YEAR_BASE36_SUFFIX_RE =
+  /(?<=^|[a-z]-)20\d{2}-(?=[a-z0-9]{5}$)(?=[a-z0-9]*[a-z])(?=[a-z0-9]*\d)[a-z0-9]{5}$/
+
+const DATE_PART_SRC = "(?:\\d{1,2}[./-]\\d{1,2}[./-](?:19|20)\\d{2}|(?:19|20)\\d{2}[./-]\\d{1,2}[./-]\\d{1,2})"
+const YEAR_RANGE_RE = /^(?:19|20)\d{2}(?:\s+|\s*[\-\u2010-\u2015\u2212]\s*)(?:19|20)\d{2}$/
+const FORMATTED_DATE_RE = new RegExp(`^${DATE_PART_SRC}$`)
+const DATE_RANGE_RE = new RegExp(`^${DATE_PART_SRC}\\s*[\\-\\u2010-\\u2015\\u2212]\\s*${DATE_PART_SRC}$`)
 const FORMATTED_VND_RE = /^(?:[1-9]\d{0,2}(?:\.\d{3}){2,}|[1-9]\d{0,2}(?:,\d{3}){2,})$/
 
 const PII_LABEL_CORE =
@@ -148,11 +160,18 @@ function cleanDanglingPunctuation(raw: string): string {
 
 function hasPiiDigitSequenceInSlug(slug: string): boolean {
   if (SLUG_8_PLUS_DIGITS_RE.test(slug)) return true
+  // Replace whole-segment benign year ranges, dates, round VND amounts, and
+  // benign 20xx-year + uniqueSlug() 5-char mixed-alphanumeric suffixes before
+  // scanning grouped digit runs so real campaign slugs never false-positive.
+  const stripped = slug
+    .replace(SLUG_BENIGN_YEAR_RANGE_RE, "x")
+    .replace(SLUG_BENIGN_DATE_RE, "x")
+    .replace(SLUG_BENIGN_VND_AMOUNT_RE, "x")
+    .replace(SLUG_TRAILING_YEAR_BASE36_SUFFIX_RE, "x")
   const groupedRe = new RegExp(SLUG_GROUPED_DIGITS_RE.source, SLUG_GROUPED_DIGITS_RE.flags)
-  for (const match of slug.matchAll(groupedRe)) {
+  for (const match of stripped.matchAll(groupedRe)) {
     const run = match[0]
     if (!run) continue
-    if (YEAR_RANGE_RE.test(run) || FORMATTED_DATE_RE.test(run)) continue
     if (run.replace(/\D/g, "").length >= 8) return true
   }
   return false
@@ -246,7 +265,12 @@ function unwrapMatchingOuterBrackets(value: string): string {
 function redactGroupedPiiDigits(text: string): string {
   return text.replace(FLEX_GROUPED_DIGITS_RE, (match) => {
     const core = unwrapMatchingOuterBrackets(match)
-    if (YEAR_RANGE_RE.test(core) || FORMATTED_DATE_RE.test(core) || FORMATTED_VND_RE.test(core)) {
+    if (
+      YEAR_RANGE_RE.test(core) ||
+      FORMATTED_DATE_RE.test(core) ||
+      DATE_RANGE_RE.test(core) ||
+      FORMATTED_VND_RE.test(core)
+    ) {
       return match
     }
     const digits = match.replace(/\D/g, "")

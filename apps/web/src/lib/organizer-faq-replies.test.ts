@@ -167,10 +167,14 @@ describe("organizer-faq-replies (Give v106D, DOS/Give#1449)", () => {
     expect(ORGANIZER_FAQ_REPLY_CANONICAL_ORIGIN).toBe("https://give.vn")
   })
 
-  it("allows benign year/date slugs while rejecting malformed and long-digit or letter-glued PII slugs", () => {
+  it("allows benign year/date/amount slugs (including uniqueSlug base36 suffixes) while rejecting malformed and long-digit or letter-glued PII slugs", () => {
     expect(sanitizeFaqReplySlug("xay-truong-ban-may")).toBe("xay-truong-ban-may")
     expect(sanitizeFaqReplySlug("hoc-bong-2025-2026")).toBe("hoc-bong-2025-2026")
+    expect(sanitizeFaqReplySlug("hoc-bong-2025-2026-7k3mz")).toBe("hoc-bong-2025-2026-7k3mz")
+    expect(sanitizeFaqReplySlug("hoc-bong-2026-7890a")).toBe("hoc-bong-2026-7890a")
     expect(sanitizeFaqReplySlug("su-kien-2026-12-30")).toBe("su-kien-2026-12-30")
+    expect(sanitizeFaqReplySlug("su-kien-30-12-2026-7k3mz")).toBe("su-kien-30-12-2026-7k3mz")
+    expect(sanitizeFaqReplySlug("quy-150-000-000-d-xay-truong-ab1cd")).toBe("quy-150-000-000-d-xay-truong-ab1cd")
 
     const badSlugs = [
       null,
@@ -212,9 +216,15 @@ describe("organizer-faq-replies (Give v106D, DOS/Give#1449)", () => {
     }
   })
 
-  it("preserves benign year ranges, dates, and formatted VND figures in campaignTitle", () => {
+  it("preserves benign year ranges (unspaced and spaced), dates, date ranges, and formatted VND figures in campaignTitle", () => {
     expect(scrubFaqReplyCampaignTitle("Học bổng vùng cao (2025-2026)")).toBe("Học bổng vùng cao (2025-2026)")
+    expect(scrubFaqReplyCampaignTitle("Học bổng năm học 2025 - 2026")).toBe("Học bổng năm học 2025 - 2026")
+    expect(scrubFaqReplyCampaignTitle("Học bổng 2025 \u2013 2026")).toBe("Học bổng 2025 \u2013 2026")
+    expect(scrubFaqReplyCampaignTitle("Học bổng (2025 - 2026)")).toBe("Học bổng (2025 - 2026)")
     expect(scrubFaqReplyCampaignTitle("Trao quà ngày 30/12/2026")).toBe("Trao quà ngày 30/12/2026")
+    expect(scrubFaqReplyCampaignTitle("Đợt quyên góp 01/12/2026 - 31/12/2026")).toBe(
+      "Đợt quyên góp 01/12/2026 - 31/12/2026"
+    )
     expect(scrubFaqReplyCampaignTitle("Quỹ 150.000.000 đ xây trường")).toBe("Quỹ 150.000.000 đ xây trường")
   })
 
