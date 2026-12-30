@@ -41,15 +41,17 @@ function isNotExpired(endsAt: string | null | undefined, nowMs: number): boolean
 }
 
 function resolveCampaignPublishedAt(row: LiveCampaignRssRow, nowMs: number): string {
+  let bestCandidate: string | null = null
+  let bestMs = Number.NEGATIVE_INFINITY
   for (const candidate of [row.starts_at, row.approved_at]) {
-    if (typeof candidate === "string" && candidate.trim().length > 0) {
-      const ms = Date.parse(candidate)
-      if (!Number.isNaN(ms) && ms <= nowMs) {
-        return candidate
-      }
+    if (typeof candidate !== "string" || candidate.trim().length === 0) continue
+    const ms = Date.parse(candidate)
+    if (!Number.isNaN(ms) && ms <= nowMs && ms > bestMs) {
+      bestMs = ms
+      bestCandidate = candidate
     }
   }
-  return row.created_at
+  return bestCandidate ?? row.created_at
 }
 
 async function handleCampaignsFeed(includeBody: boolean): Promise<NextResponse> {
@@ -59,11 +61,12 @@ async function handleCampaignsFeed(includeBody: boolean): Promise<NextResponse> 
     const nowIso = now.toISOString()
 
     const db = dbAs()
-    // Campaigns may go live either on a scheduled `starts_at` OR immediately on
-    // approval (`starts_at IS NULL`, dated by `approved_at`). Running two capped
-    // queries and merging in TS guarantees neither path can starve the other
-    // out of the 30 latest live campaigns.
-    const [datedRes, approvedNowRes] = await Promise.all([
+    // Campaigns go live at `max(starts_at, approved_at)`: scheduled campaigns
+    // open at `starts_at`, while immediate-on-approval (`starts_at IS NULL`) and
+    // late-approved (`starts_at < approved_at`) campaigns go live at `approved_at`.
+    // Running two capped queries (top 30 by `starts_at`, top 30 by `approved_at`)
+    // and merging in TS guarantees no launch path can starve another out of the 30 latest.
+    const [datedRes, approvedRes] = await Promise.all([
       db
         .from("campaigns")
         .select(LIVE_CAMPAIGN_FEED_COLUMNS)
@@ -77,7 +80,6 @@ async function handleCampaignsFeed(includeBody: boolean): Promise<NextResponse> 
         .from("campaigns")
         .select(LIVE_CAMPAIGN_FEED_COLUMNS)
         .eq("status", "live")
-        .is("starts_at", null)
         .or(`ends_at.is.null,ends_at.gt.${nowIso}`)
         .order("approved_at", { ascending: false, nullsFirst: false })
         .order("created_at", { ascending: false })
@@ -86,11 +88,11 @@ async function handleCampaignsFeed(includeBody: boolean): Promise<NextResponse> 
     ])
 
     if (datedRes.error) throw datedRes.error
-    if (approvedNowRes.error) throw approvedNowRes.error
+    if (approvedRes.error) throw approvedRes.error
 
     const combinedRows = [
       ...((datedRes.data ?? []) as LiveCampaignRssRow[]),
-      ...((approvedNowRes.data ?? []) as LiveCampaignRssRow[]),
+      ...((approvedRes.data ?? []) as LiveCampaignRssRow[]),
     ]
 
     const seenSlugs = new Set<string>()

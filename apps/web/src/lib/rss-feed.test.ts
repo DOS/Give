@@ -144,6 +144,7 @@ describe("rss-feed pure XML 2.0 builders (Give v112E, DOS/Give#1517)", () => {
     ["bracketed landline", "Máy bàn (028) 3812 3456", ["3812", "028"]],
     ["email", "Gửi tới donor@example.com", ["donor@example.com"]],
     ["dot-grouped CCCD", "Số 0012.0304.5678", ["0012", "0304"]],
+    ["dot-grouped 9-digit CMND", "CMND 250.123.456", ["250.123", "250"]],
     ["dot-grouped labeled bank account", "STK 1903.4567.8901.23", ["1903", "4567", "8901"]],
     ["raw bank account", "STK 19036543210012", ["19036543210012", "1903"]],
     ["GV receipt code", "Biên nhận GVA7K3M9P", ["GVA7K3M9P"]],
@@ -173,20 +174,24 @@ describe("rss-feed pure XML 2.0 builders (Give v112E, DOS/Give#1517)", () => {
         slug: "xay-truong-ban-may",
         title: "Xây trường <Bản Mây> & gọi 0912345678 - STK 19036543210012 - GVA7K3M9P",
         summary:
-          "Đợt 01.01.2026-15.01.2026, gửi về lienhe@example.com hoặc CCCD 0012.0304.5678, máy bàn (028) 3812 3456, cần 150.000.000 ₫.",
+          'Đợt 01.01.2026-15.01.2026 <a href="https://evil.example">Bản Mây</a>, gửi về lienhe@example.com hoặc CCCD 0012.0304.5678, CMND 250.123.456, máy bàn (028) 3812 3456, cần 150.000.000 ₫.',
         type: "give",
         goalAmount: 150_000_000,
         publishedAt: "2026-12-29T10:00:00.000Z",
       },
     ])
 
-    expect(xml).toContain("&lt;Bản Mây&gt; &amp;")
+    expect(xml).toContain("<title>Xây trường &lt;Bản Mây&gt; &amp;")
+    // Item `<description>` is HTML-escaped then XML-escaped so HTML-rendering RSS readers never execute markup
+    expect(xml).toContain("&amp;lt;a href=&amp;quot;https://evil.example&amp;quot;&amp;gt;Bản Mây&amp;lt;/a&amp;gt;")
+    expect(xml).not.toContain('&lt;a href="https://evil.example"&gt;')
     expect(xml).toContain("01.01.2026-15.01.2026")
     expect(xml).not.toContain("0912345678")
     expect(xml).not.toContain("19036543210012")
     expect(xml).not.toContain("GVA7K3M9P")
     expect(xml).not.toContain("lienhe@example.com")
     expect(xml).not.toContain("0012.0304.5678")
+    expect(xml).not.toContain("250.123.456")
     expect(xml).not.toContain("3812 3456")
     expect(xml).not.toContain("\u2014")
     expect(xml).toContain("150.000.000 ₫")

@@ -83,6 +83,8 @@ const XML_ESCAPE_RE = /[&<>"']/g
 
 const BRACKETED_VN_LANDLINE_RE = /\((?:\+?84[\s.-]?)?0?2\d{1,2}\)[\s.-]?\d(?:[\s.-]?\d){6,7}(?![A-Za-z0-9]|[\s.-]\d)/g
 const GROUPED_CCCD_12_RE = /(?<![A-Za-z0-9.,/])(?<![A-Za-z0-9]-)0(?:[\s.-]?\d){11}(?![A-Za-z0-9]|[.,/-]\d)/g
+const LABELED_CCCD_CMND_RE =
+  /((?:số\s+)?(?:CCCD|CMND)(?:\s+số)?(?:\s*[:#.-])?\s*)(\d(?:[\s.-]?\d){8,11})(?![A-Za-z0-9]|[.,/-]\d)/giu
 const LABELED_ACCOUNT_RE =
   /((?:số\s+tài\s+khoản|tài\s+khoản|STK|số\s*TK|so\s*TK|(?<!\p{L})(?:TK|ACC))(?:\s*[:#.-])?\s*)(\d(?:[\s.-]?\d){7,19})(?![A-Za-z0-9]|[.,/-]\d)/giu
 const KEYCAP_COMBINING_RE = /(?<=\d)[\ufe00-\ufe0f]*\u20e3/g
@@ -256,6 +258,10 @@ function applyDecree13Masks(text: string): string {
       const digits = match.replace(/\D/g, "")
       return `••••${digits.slice(-4)}`
     })
+    .replace(LABELED_CCCD_CMND_RE, (_full, prefix: string, num: string) => {
+      const digits = num.replace(/\D/g, "")
+      return `${prefix}••••${digits.slice(-4)}`
+    })
     .replace(LABELED_ACCOUNT_RE, (_full, prefix: string, num: string) => {
       const digits = num.replace(/\D/g, "")
       return `${prefix}••••${digits.slice(-4)}`
@@ -369,7 +375,9 @@ export function buildRss20Xml(channel: RssFeedChannelInput, origin?: string | nu
     lines.push(`      <title>${escapeXml(itemTitle)}</title>`)
     lines.push(`      <link>${escapeXml(itemLink)}</link>`)
     lines.push(`      <guid isPermaLink="true">${escapeXml(itemLink)}</guid>`)
-    lines.push(`      <description>${escapeXml(itemDescription)}</description>`)
+    // RSS readers commonly decode `<description>` and render it as HTML;
+    // HTML-escaping before XML-escaping neutralizes organizer-typed markup.
+    lines.push(`      <description>${escapeXml(escapeXml(itemDescription))}</description>`)
     if (itemPubDate) {
       lines.push(`      <pubDate>${escapeXml(itemPubDate)}</pubDate>`)
     }
