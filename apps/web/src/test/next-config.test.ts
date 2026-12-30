@@ -67,6 +67,8 @@ describe("response headers", () => {
       "/donations/GV123",
       "/invites/tok123",
       "/embedded",
+      "/llms.txt",
+      "/llms-full.txt",
     ]) {
       const headers = await resolveHeadersForPath(path)
       expect(headers.get("x-frame-options"), path).toBe("DENY")
@@ -225,6 +227,10 @@ describe("response headers", () => {
       "/favicon.ico",
       "/robots.txt",
       "/sitemap.xml",
+      "/llms.txt",
+      "/llms.txt/",
+      "/llms-full.txt",
+      "/llms-full.txt/",
       "/opengraph-image",
       "/minh-bach/opengraph-image",
       "/trai-nghiem/opengraph-image",
