@@ -18,11 +18,11 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 > `dpl_3nLUZTm1zUUZT5PUDRkC7uYBv6Ph`, `● Ready`, 31/31 live routes HTTP `200`).
 
 - Give v110A: Post-v109 P2 hardening (FAQ replies, community replies, and
-  pre-launch invites use the shared `give-share-origin.ts` sanitizer and `GV…`
-  patterns, so punycode subdomains and typographic-dash `GV–DEMO–` codes are
-  rejected there too; a year range no longer hides an emoji-split phone next to
-  it; campaign alert titles and excerpts are capped without splitting an emoji)
-  & Give v109 LIVE docs sync (`#1491`).
+  pre-launch invites use the shared `give-share-origin.ts` origin sanitizer, so
+  their links only point to `give.vn` or a safe `*.give.vn`; FAQ and community
+  replies also reject typographic-dash `GV–DEMO–` codes; a year range no longer
+  hides an emoji-split phone next to it; campaign alert titles and excerpts are
+  capped without splitting an emoji) & Give v109 LIVE docs sync (`#1491`).
 
 ### Give v109 (2026-12-30)
 
