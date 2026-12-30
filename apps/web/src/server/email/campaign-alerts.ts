@@ -24,6 +24,7 @@ import {
 import { isPublicCampaignVisible, type CampaignStatus, type Db } from "@/lib/campaigns"
 import { GIVE_CONTACT_EMAIL } from "@/lib/contact"
 import { giveErrorCode } from "@/lib/errors"
+import { plainTextExcerpt, truncatePlainText } from "@/lib/following-feed"
 import { isUuid } from "@/lib/ids"
 import { dbService } from "@/lib/supabase"
 import { clientAddress } from "@/server/contributions"
@@ -509,24 +510,35 @@ export interface UpdateAlertEmailInput {
   campaignSlug: string
   kind: CampaignAlertBroadcastKind
   updateTitle?: string | null
+  /** Already plain text: see `campaignAlertExcerpt`. */
   updateExcerpt?: string | null
   eventKey: string
   subscriberId: string
   unsubscribeToken: string
 }
 
-function summarizeExcerpt(raw: string | null | undefined, maxLen = 280): string | null {
-  if (!raw) return null
-  const normalized = raw.replace(/\s+/g, " ").trim()
-  if (!normalized) return null
-  if (normalized.length <= maxLen) return normalized
-  return `${normalized.slice(0, maxLen - 1).trimEnd()}…`
+const ALERT_EXCERPT_MAX_CHARS = 280
+
+/**
+ * Reduces an organizer-written Markdown body to the plain-text email excerpt.
+ * Call it exactly once, where the body enters the alert flow (schedulers and
+ * the continuation route's row lookup). Fan-out, email building and
+ * continuation payloads carry the plain result (DOS/Give#1474).
+ */
+export function campaignAlertExcerpt(markdown: string | null | undefined): string | null {
+  return plainTextExcerpt(markdown, ALERT_EXCERPT_MAX_CHARS) || null
+}
+
+/** Bounds an already plain excerpt; unchanged when run again on a later hop. */
+function normalizePlainExcerpt(plain: string | null | undefined): string | null {
+  if (!plain) return null
+  return truncatePlainText(plain.replace(/\s+/g, " ").trim(), ALERT_EXCERPT_MAX_CHARS) || null
 }
 
 export function buildCampaignAlertUpdateEmail(input: UpdateAlertEmailInput): OutgoingEmail {
   const safeTitle = headerSafe(input.campaignTitle)
   const safeUpdateTitle = input.updateTitle ? headerSafe(input.updateTitle) : null
-  const excerpt = summarizeExcerpt(input.updateExcerpt)
+  const excerpt = normalizePlainExcerpt(input.updateExcerpt)
   const campaignHref = isSafeCampaignSlug(input.campaignSlug) ? `/chien-dich/${input.campaignSlug}` : "/chien-dich"
   const ctaHref =
     input.kind === "campaign_update" && isSafeCampaignSlug(input.campaignSlug)
@@ -1000,6 +1012,7 @@ export interface FanOutCampaignAlertInput {
   kind: CampaignAlertBroadcastKind
   eventKey: string
   updateTitle?: string | null
+  /** Already plain text: see `campaignAlertExcerpt`. */
   updateExcerpt?: string | null
   db?: Db
   transport?: EmailTransport
@@ -1275,6 +1288,7 @@ export interface CampaignAlertContinuationPayload {
   startAfterId: string | null
   hop: number
   updateTitle?: string | null
+  /** Already plain text: see `campaignAlertExcerpt`. */
   updateExcerpt?: string | null
   updateId?: string | null
   remainingCampaignIds?: string[]
@@ -1464,6 +1478,7 @@ export interface ScheduleCampaignUpdateAlertInput {
   campaignSlug: string
   eventKey: string
   updateTitle?: string | null
+  /** Organizer-written Markdown. */
   updateExcerpt?: string | null
   updateId?: string | null
 }
@@ -1480,6 +1495,7 @@ export function scheduleCampaignUpdateEmailAlert(input: ScheduleCampaignUpdateAl
     after(async () => {
       try {
         const db = dbService()
+        let updateExcerpt = campaignAlertExcerpt(input.updateExcerpt)
         const { data: campData, error: campErr } = await db
           .from("campaigns")
           .select("id, slug, title, status, prelaunch_public, starts_at")
@@ -1500,7 +1516,7 @@ export function scheduleCampaignUpdateEmailAlert(input: ScheduleCampaignUpdateAl
               startAfterId: null,
               hop: 1,
               updateTitle: input.updateTitle ?? null,
-              updateExcerpt: summarizeExcerpt(input.updateExcerpt),
+              updateExcerpt,
               updateId: input.updateId && isUuid(input.updateId) ? input.updateId : null,
               backoffMs: CONTINUATION_THROTTLE_BACKOFF_MS,
             },
@@ -1520,7 +1536,6 @@ export function scheduleCampaignUpdateEmailAlert(input: ScheduleCampaignUpdateAl
         if (!isPublicCampaignVisible(campaign)) return
 
         let updateTitle = input.updateTitle ?? null
-        let updateExcerpt = input.updateExcerpt ?? null
 
         if (!updateTitle && input.updateId && isUuid(input.updateId)) {
           let updData: unknown = null
@@ -1560,7 +1575,7 @@ export function scheduleCampaignUpdateEmailAlert(input: ScheduleCampaignUpdateAl
           const upd = updData as { title?: string; body?: string; visibility?: string } | null
           if (!upd || upd.visibility !== "public") return
           updateTitle = upd.title ?? null
-          updateExcerpt = upd.body ?? null
+          updateExcerpt = campaignAlertExcerpt(upd.body)
         }
 
         const fanout = await fanOutCampaignEmailAlert({
@@ -1582,7 +1597,7 @@ export function scheduleCampaignUpdateEmailAlert(input: ScheduleCampaignUpdateAl
               startAfterId: fanout.nextCursor,
               hop: 1,
               updateTitle,
-              updateExcerpt: summarizeExcerpt(updateExcerpt),
+              updateExcerpt,
               backoffMs:
                 fanout.stoppedReason === "throttled" || fanout.stoppedReason === "transient_error"
                   ? CONTINUATION_THROTTLE_BACKOFF_MS
@@ -1809,6 +1824,7 @@ export function scheduleCampaignImpactReportEmailAlert(input: {
     after(async () => {
       try {
         const db = dbService()
+        const updateExcerpt = campaignAlertExcerpt(input.summary)
         const { data: campData, error: campErr } = await db
           .from("campaigns")
           .select("id, slug, title")
@@ -1828,7 +1844,7 @@ export function scheduleCampaignImpactReportEmailAlert(input: {
               eventKey: `impact-report-${input.campaignId}`,
               startAfterId: null,
               hop: 1,
-              updateExcerpt: summarizeExcerpt(input.summary),
+              updateExcerpt,
               backoffMs: CONTINUATION_THROTTLE_BACKOFF_MS,
             },
             "schedule_impact_report_lookup"
@@ -1845,7 +1861,7 @@ export function scheduleCampaignImpactReportEmailAlert(input: {
           campaignTitle: campaign.title,
           kind: "campaign_impact_report",
           eventKey,
-          updateExcerpt: input.summary ?? null,
+          updateExcerpt,
           db,
         })
         if (isContinuableStopReason(fanout.stoppedReason)) {
@@ -1856,7 +1872,7 @@ export function scheduleCampaignImpactReportEmailAlert(input: {
               eventKey,
               startAfterId: fanout.nextCursor,
               hop: 1,
-              updateExcerpt: summarizeExcerpt(input.summary),
+              updateExcerpt,
               backoffMs:
                 fanout.stoppedReason === "throttled" || fanout.stoppedReason === "transient_error"
                   ? CONTINUATION_THROTTLE_BACKOFF_MS

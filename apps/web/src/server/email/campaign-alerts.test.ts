@@ -35,6 +35,7 @@ vi.mock("@/lib/supabase", () => ({
 const {
   buildCampaignAlertConfirmEmail,
   buildCampaignAlertUpdateEmail,
+  campaignAlertExcerpt,
   computeSubscriberEmailHash,
   confirmCampaignEmailSubscription,
   deriveCampaignUnsubscribeToken,
@@ -220,6 +221,55 @@ describe("branded Give #047857 email rendering (DOS/Give#1178)", () => {
     expect(updateEmail.html).not.toMatch(/<img\b/i)
     expect(updateEmail.html).toContain("https://give.vn/chien-dich/xay-truong-ban-may/cap-nhat")
     expect(updateEmail.headers["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click")
+  })
+
+  it("renders Markdown bodies as plain text in update and impact report emails (DOS/Give#1474)", () => {
+    const body = [
+      "## 1. Kết quả đã thực hiện",
+      "",
+      "- Thời gian thực hiện: 30/12/2026.",
+      "- **Kinh phí:** 50.000.000 đ, liên hệ ****1234 và ****5678.",
+      "",
+      "![Ảnh trao quà](https://img.example/a.png)",
+      "Xem [sao kê đầy đủ](https://sheet.example/sao-ke).",
+    ].join("\n")
+    const plain =
+      "1. Kết quả đã thực hiện Thời gian thực hiện: 30/12/2026. Kinh phí: 50.000.000 đ, liên hệ ****1234 và ****5678. Xem sao kê đầy đủ."
+
+    for (const kind of ["campaign_update", "campaign_impact_report"] as const) {
+      const build = (updateExcerpt: string | null) =>
+        buildCampaignAlertUpdateEmail({
+          to: "a@example.com",
+          from: "Give <no-reply@give.vn>",
+          origin: "https://give.vn",
+          campaignId: CAMPAIGN_ID,
+          campaignTitle: "Xây trường Bản Mây",
+          campaignSlug: "xay-truong-ban-may",
+          kind,
+          updateExcerpt,
+          eventKey: "upd-md",
+          subscriberId: SUBSCRIBER_ID,
+          unsubscribeToken: "t".repeat(43),
+        })
+
+      const rendered = build(campaignAlertExcerpt(body))
+      expect(rendered.html).toContain(`>${plain}</p>`)
+      expect(rendered.text).toContain(plain)
+      for (const part of [rendered.html, rendered.text]) {
+        expect(part).not.toContain("img.example")
+        expect(part).not.toContain("sheet.example")
+        expect(part).not.toContain("](")
+      }
+
+      // Plain text on a continuation hop is not stripped a second time.
+      const literal = "- 5.000.000 đ *phí* [Sao kê]: đã đăng"
+      expect(build(literal).html).toContain(`>${literal}</p>`)
+
+      const imageOnly = build(campaignAlertExcerpt("![Ảnh](https://img.example/a.png)"))
+      expect(imageOnly.html).not.toMatch(/<p\b[^>]*>\s*<\/p>/)
+      expect(imageOnly.html).not.toContain("img.example")
+      expect(imageOnly.html.match(/class="email-text"/g)).toHaveLength(1)
+    }
   })
 })
 
@@ -1204,6 +1254,50 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
         remainingCampaignIds: [SUBSCRIBER_ID_2],
         backoffMs: 2_000,
       })
+    } finally {
+      fetchSpy.mockRestore()
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it("hands continuation hops a plain-text excerpt, from the lookup failure and from a stopped fan-out (DOS/Give#1474)", async () => {
+    vi.stubEnv("CRON_SECRET", "cron-secret-1234567890")
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    vi.stubEnv("GIVE_RATE_LIMIT_SECRET", SECRET_CURRENT)
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }))
+    const markdown = "## Đợt 1\n\n**- 5.000.000 đ** phí, xem [sao kê](https://sheet.example/s), TK ****1234"
+    const plain = "Đợt 1 - 5.000.000 đ phí, xem sao kê, TK ****1234"
+    try {
+      for (const campaignLookupOk of [false, true]) {
+        afterTasks.length = 0
+        fetchSpy.mockClear()
+        serviceState.handler = (call) =>
+          campaignLookupOk && call.target === "campaigns"
+            ? { data: { id: CAMPAIGN_ID, slug: "xay-truong-ban-may", title: "Xây trường Bản Mây", status: "live" } }
+            : { error: { code: "57014", message: "timeout" } }
+
+        scheduleCampaignUpdateEmailAlert({
+          campaignId: CAMPAIGN_ID,
+          campaignSlug: "xay-truong-ban-may",
+          eventKey: "post-md",
+          updateTitle: "Cập nhật",
+          updateExcerpt: markdown,
+        })
+        scheduleCampaignImpactReportEmailAlert({
+          campaignId: CAMPAIGN_ID,
+          campaignSlug: "xay-truong-ban-may",
+          summary: markdown,
+        })
+        for (const task of afterTasks) await task()
+
+        const payloads = fetchSpy.mock.calls.map((call) => JSON.parse(String(call[1]?.body)))
+        expect(payloads.map((p) => [p.kind, p.updateExcerpt])).toEqual([
+          ["campaign_update", plain],
+          ["campaign_impact_report", plain],
+        ])
+      }
     } finally {
       fetchSpy.mockRestore()
       vi.unstubAllEnvs()
