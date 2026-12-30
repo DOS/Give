@@ -323,12 +323,17 @@ export function detectTextPiiKinds(raw: string): PiiKind[] {
     // The number patterns only know ASCII `-`. Scan each emoji-split number on its own with its other
     // dashes normalized; doing that to the whole text would turn date ranges into phone-like numbers.
     for (const [cluster] of bridgeBase.matchAll(EMOJI_DASH_CLUSTER_RE)) {
+      if (bridgeDigitEmojis(cluster) === cluster) continue
       // A year range is never part of a phone. Scan the text on each side of it separately, so it neither
-      // hides a phone (`2025–2026 🌱 0912–🌱–345–678`) nor joins unrelated numbers into one.
+      // hides a phone (`2025–2026 🌱 0912–🌱–345–678`, `2025–2026 🌱 0912–345–678`) nor joins unrelated numbers into one.
       for (const part of cluster.split(YEAR_RANGE_RE)) {
         const bridgedPart = bridgeDigitEmojis(part)
         const normalized = bridgedPart.replace(TYPOGRAPHIC_DASH_RE, "-")
-        if (bridgedPart === part || normalized === bridgedPart) continue
+        if (normalized === part) continue
+        if (bridgedPart === part && new RegExp(DATE_RANGE_RE.source).test(normalized)) {
+          const withoutDates = normalized.replace(new RegExp(DATE_RANGE_RE.source, DATE_RANGE_RE.flags), " ")
+          if (!/\d/.test(withoutDates)) continue
+        }
         for (const kind of scanNormalizedTextPiiKinds(normalized)) {
           kinds.add(kind)
         }

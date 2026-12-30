@@ -12,17 +12,59 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2026-12-30): Active Development (Give v109 LIVE → Give v110 on
-> `dev`).** **Give v109** is LIVE on Production (`https://give.vn`, `PR #1490`,
-> `5bc9fad95aa2382e6aa274dc772e3bb024a48ee0`, Vercel
-> `dpl_3nLUZTm1zUUZT5PUDRkC7uYBv6Ph`, `● Ready`, 31/31 live routes HTTP `200`).
+> **Status (2026-12-30): Active Development (Give v110 LIVE → Give v111 on
+> `dev`).** **Give v110** is LIVE on Production (`https://give.vn`, `PR #1501`,
+> `09f982f11bae4d95aa91fa9a62d0b2b36b57c8e9`, Vercel
+> `dpl_G9Q5PcsvRfqZbh9B1mARvS4LkkGZ`, `● Ready`, 12/12 pages HTTP `200`, 3/3 OG
+> PNGs HTTP `200`, 9/9 `/huong-dan` URLs in `/sitemap.xml`).
+
+- Give v111A: Post-v110 P2 hardening (dated-slug & validated-URL parity in
+  `campaign-share-caption.ts` and `statement-share-caption.ts`; statement
+  honesty guard never infers `100%` explained when unexplained inputs are
+  omitted and flags any malformed VND total as unreconciled; typographic-dash
+  phone detection after `year-range + emoji` in `pii-guard.ts`; `noindex`
+  `"Không tìm thấy"` metadata for unknown `/trai-nghiem/[slug]` routes; UTF-16
+  `.toWellFormed()` sanitization in campaign-alerts continuation `sliceCodePoints`)
+  & Give v110 LIVE docs sync (`#1502`).
+
+### Give v110 (2026-12-30)
+
+Promoted to Production via `PR #1501` (`main`
+`09f982f11bae4d95aa91fa9a62d0b2b36b57c8e9`, `dev`
+`a1560bfcd3ed3f8da19019eb5a10828df5ea80cc`, Vercel
+`dpl_G9Q5PcsvRfqZbh9B1mARvS4LkkGZ` / `https://give-9cmthgobn-metados.vercel.app`,
+`● Ready`, aliased to `https://give.vn`). Verified `12/12` live pages HTTP
+`200`: `/`, `/huong-dan`, `/huong-dan/lap-du-toan-giai-ngan`,
+`/huong-dan/tao-poster-vietqr`, `/du-toan`, `/tao-poster-qr`, `/doanh-nghiep`,
+`/don-vi-to-chuc`, `/minh-bach`, `/trai-nghiem/bua-com-vung-cao`,
+`/email/confirm`, and `/sitemap.xml`; `3/3` OG PNGs HTTP `200 image/png nosniff`
+with `set-cookie=0`; `9/9` `/huong-dan` URLs in `/sitemap.xml`; live HTML
+verified (`summary_large_image` + `/opengraph-image` on `/`,
+`/huong-dan/lap-du-toan-giai-ngan` on `/du-toan`,
+`/huong-dan/tao-poster-vietqr` on `/tao-poster-qr`). Rollback baseline: Give
+v109 (`5bc9fad95aa2382e6aa274dc772e3bb024a48ee0`, Vercel
+`dpl_3nLUZTm1zUUZT5PUDRkC7uYBv6Ph`).
 
 - Give v110A: Post-v109 P2 hardening (FAQ replies, community replies, and
   pre-launch invites use the shared `give-share-origin.ts` origin sanitizer, so
   their links only point to `give.vn` or a safe `*.give.vn`; FAQ and community
   replies also reject typographic-dash `GV–DEMO–` codes; a year range no longer
   hides an emoji-split phone next to it; campaign alert titles and excerpts are
-  capped without splitting an emoji) & Give v109 LIVE docs sync (`#1491`).
+  capped without splitting an emoji) & Give v109 LIVE docs sync (`#1491` /
+  `#1498`, `1060edc7`)
+- Give v110B: 1-click Statement & Decree-93 Dossier Summary Caption
+  (`statement-share-caption.ts`, `ShareButtons.tsx`) on `/sao-ke` & `/bao-cao`
+  (`#1492` / `#1499`, `b51757ee`)
+- Give v110C: Expanded `/huong-dan` SEO Guide Hub from 6 to 8 guides
+  (`+ lap-du-toan-giai-ngan`, `+ tao-poster-vietqr`), OG cards, `proxy.ts`
+  exemptions, `9/9` sitemap URLs & 5 tool cross-links (`#1493` / `#1497`,
+  `fb2df123`)
+- Give v110D: Completed 100% explicit `1200×630` OG & Twitter metadata parity on
+  remaining 5 flagship routes + fixed `/cap-nhat` OG image routing bug (`#1494`
+  / `#1496`, `4aae580a`)
+- Give v110E: Aligned campaign email alert privacy & unsubscribe copy verbatim
+  with `/bao-mat` v1.3 + `FORBIDDEN_ALERT_COPY_RULES` regression guard (`#1495`
+  / `#1500`, `a1560bfc`)
 
 ### Give v109 (2026-12-30)
 

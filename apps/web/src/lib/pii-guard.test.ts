@@ -138,16 +138,22 @@ describe("shared browser-local Decree 13 PII guard (apps/web/src/lib/pii-guard.t
     expect(detectTextPiiKinds("Số 19034567🌱890123\u20132024 VCB")).toEqual(["bank_account"])
   })
 
-  it("scans the rest of an emoji-split number run that also holds a year range (DOS/Give#1491)", () => {
+  it("scans the rest of an emoji-split number run that also holds a year range (DOS/Give#1491, DOS/Give#1502)", () => {
     expect(detectTextPiiKinds("2025\u20132026 🌱 0912\u2013🌱\u2013345\u2013678")).toEqual(["phone"])
     expect(detectTextPiiKinds("0912\u2013🌱\u2013345\u2013678 🌱 2025\u20132026")).toEqual(["phone"])
     expect(detectTextPiiKinds("2024\u20132025 🌱 0912\u2013🌱\u2013345\u2013678 🌱 2025\u20132026")).toEqual(["phone"])
+    expect(detectTextPiiKinds("2025\u20132026 🌱 0912\u2013345\u2013678")).toEqual(["phone"])
+    expect(detectTextPiiKinds("2025\u20132026 🌱 0912\u2014345\u2014678")).toEqual(["phone"])
+    expect(detectTextPiiKinds("0912\u2013345\u2013678 🌱 2025\u20132026")).toEqual(["phone"])
+    expect(detectTextPiiKinds("2025\u20132026 🌱 0012\u20130304\u20135678")).toEqual(["cccd"])
     for (const text of [
       "2025\u20132026 🌱 100\u2013200 suất",
       "Khóa 15 🌱 2025\u20132026 🌱 100\u2013150\u2013200 suất",
       "2024\u20132025 🌸 2025\u20132026",
       "Ngày 05\u201309 🌸 2025\u20132026 🌸 350\u2013500 suất",
       "05\u201309🌸2025\u20132026🌸350\u2013500",
+      "2025\u20132026 🌱 05\u201309\u20132026\u201330\u201309\u20132026",
+      "2025\u20132026 🌱 08\u201303\u20132026",
     ]) {
       expect(detectTextPiiKinds(text), text).toEqual([])
     }

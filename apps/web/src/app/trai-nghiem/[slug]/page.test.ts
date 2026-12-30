@@ -61,7 +61,7 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
     expect(generateStaticParams()).toEqual(SAMPLE_CAMPAIGN_SLUGS.map((slug) => ({ slug })))
   })
 
-  it("generates clean canonical, 1200x630 OpenGraph, and Twitter card metadata per slug and returns empty metadata for unknown slugs (Give v110D, DOS/Give#1494)", async () => {
+  it("generates clean canonical, 1200x630 OpenGraph, and Twitter card metadata per slug and returns noindex 404 metadata for unknown slugs (Give v110D, DOS/Give#1494, DOS/Give#1502)", async () => {
     const defaultMeta = await generateMetadata({ params: Promise.resolve({ slug: "nuoc-sach-ban-may" }) })
     expect(defaultMeta.title).toBe("Nước sạch Vùng cao Bản Mây (Dự án mẫu)")
     expect(defaultMeta.description).toContain("đối ứng 1:1")
@@ -115,7 +115,10 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
     })
 
     const unknownMeta = await generateMetadata({ params: Promise.resolve({ slug: "khong-ton-tai" }) })
-    expect(unknownMeta).toEqual({})
+    expect(unknownMeta).toEqual({
+      title: "Không tìm thấy",
+      robots: { index: false, follow: false },
+    })
   })
 
   it("calls notFound() for unknown slugs and permanentRedirect() for legacy slug aliases", async () => {

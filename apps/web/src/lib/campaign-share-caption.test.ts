@@ -94,6 +94,12 @@ describe("sanitizeCampaignShareSlug (Give v108C, DOS/Give#1470)", () => {
       "tet-2025-2026",
       "quy-150-000-000-dong",
       "xay-cau-2026-ab12c",
+      "quyen-gop-05-09-2026-30-09-2026-ab1cd",
+      "quyen-gop-05-09-2026-30-09-2026-7k3mz",
+      "trao-qua-05-09-2026-10-suat-ab1cd",
+      "dot-2-05-09-2026-30-09-2026-ab1cd",
+      "su-kien-30-12-2026-7k3mz",
+      "su-kien-2026-12-30-7k3mz",
     ]) {
       expect(sanitizeCampaignShareSlug(valid), valid).toBe(valid)
     }
@@ -124,6 +130,10 @@ describe("sanitizeCampaignShareSlug (Give v108C, DOS/Give#1470)", () => {
       "quy-190345678901-d-abc12",
       "quy-190345678901d",
       "ho-tro-09-12-2026-12",
+      "ho-tro-09-12-2026-12-34",
+      "ho-tro-99-99-2026-10-suat-ab1cd",
+      "stk-05-09-2026-30-09-2026-ab1cd",
+      "sdt-05-09-2026-10-suat-ab1cd",
     ]) {
       expect(sanitizeCampaignShareSlug(bad), String(bad)).toBeNull()
     }
@@ -364,6 +374,30 @@ describe("buildCampaignShareCaption (Give v108C, DOS/Give#1470)", () => {
     expect(buildCampaignShareCaption({ title: "Xây cầu", slug: "ho-tro-0912345678" })).toBeNull()
     expect(buildCampaignShareCaption({ title: "Xây cầu", slug: "ung-ho-gvabcdefg" })).toBeNull()
     expect(buildCampaignShareCaption({ title: "Xây cầu", slug: "gv-demo-ab12" })).toBeNull()
+  })
+
+  it("accepts dated slugs end-to-end without false-positive URL drops while still scrubbing title PII (DOS/Give#1502)", () => {
+    for (const slug of ["quyen-gop-05-09-2026-30-09-2026-ab1cd", "trao-qua-05-09-2026-10-suat-ab1cd"]) {
+      const caption = buildCampaignShareCaption({
+        title: "Trao quà vùng cao - SĐT 0912345678",
+        slug,
+        campaignType: "give",
+        goalVnd: 100_000_000,
+        raisedVnd: 40_000_000,
+        origin: "https://give.vn",
+      })
+
+      expect(caption, slug).not.toBeNull()
+      expect(caption, slug).toContain(`https://give.vn/chien-dich/${slug}`)
+      expect(caption, slug).toContain(`https://give.vn/chien-dich/${slug}/sao-ke`)
+      expect(caption, slug).toContain('"Trao quà vùng cao"')
+      expect(caption, slug).not.toContain("0912345678")
+
+      const withoutValidatedUrls = caption!
+        .replaceAll(`https://give.vn/chien-dich/${slug}/sao-ke`, "https://give.vn")
+        .replaceAll(`https://give.vn/chien-dich/${slug}`, "https://give.vn")
+      expect(detectTextPiiKinds(withoutValidatedUrls), slug).toEqual([])
+    }
   })
 
   it("omits the percentage only when showProgress is false (DOS/Give#1482)", () => {
