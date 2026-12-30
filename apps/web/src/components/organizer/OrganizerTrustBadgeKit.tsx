@@ -6,6 +6,7 @@ import { CopyButton } from "@/components/CopyButton"
 import { CheckBadgeIcon, ChevronDownIcon, ShieldIcon } from "@/components/ui/icons"
 import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
 import { buildOrganizerTrustBadgeKit, sanitizeTrustBadgeOrigin } from "@/lib/organizer-trust-badge"
+import { cn } from "@/lib/utils"
 
 const noSubscribe = () => () => {}
 
@@ -14,13 +15,14 @@ export interface OrganizerTrustBadgeKitProps {
   readonly displayName?: string | null
   readonly isVerified?: boolean
   readonly origin?: string | null
+  readonly className?: string
 }
 
 /**
  * Collapsed-by-default progressive-disclosure kit on `/quan-ly` providing
  * 1-click Decree-13-zero-PII snippets for Zalo/Facebook bio, email signature,
  * and an embeddable HTML trust badge linking to `/u/<handle>` &
- * `/u/<handle>/report` (Give v105C — DOS/Give#1437).
+ * `/u/<handle>/report` (Give v105C, DOS/Give#1437).
  *
  * Design & security invariants:
  * - Zero extra DB queries, zero network requests, $0 AI Gateway spend.
@@ -29,14 +31,16 @@ export interface OrganizerTrustBadgeKitProps {
  *   secondary `CopyButton`s so the profile form retains the sole primary CTA).
  * - Native `<details>` + `<summary>` with zero headings inside `<summary>`
  *   (accessibility compliance for JAWS / TalkBack) and smooth disclosure cue.
- * - Preview anchor strictly sets `target="_blank" rel="noopener noreferrer"`
- *   and renders pure React text nodes (zero `dangerouslySetInnerHTML`).
+ * - Preview anchor strictly sets `target="_blank" rel="noopener noreferrer"`,
+ *   renders `CheckBadgeIcon` only when `isVerified` is true, and uses pure
+ *   React text nodes (zero `dangerouslySetInnerHTML`).
  */
 export function OrganizerTrustBadgeKit({
   handle,
   displayName,
   isVerified = false,
   origin,
+  className,
 }: OrganizerTrustBadgeKitProps) {
   const socialBioId = useId()
   const emailSignatureId = useId()
@@ -67,16 +71,16 @@ export function OrganizerTrustBadgeKit({
   if (!kit) return null
 
   return (
-    <details data-trust-badge-kit className="group/trust-badge min-w-0 card">
+    <details data-trust-badge-kit className={cn("group/trust-badge min-w-0 card", className)}>
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 rounded-md px-4 py-4 text-left text-base font-semibold text-fg transition-colors duration-150 hover:text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none sm:px-6 [&::-webkit-details-marker]:hidden">
         <span className="flex min-w-0 items-center gap-3">
-          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded bg-primary-soft text-primary">
+          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded bg-primary-soft text-primary">
             <ShieldIcon width={20} height={20} />
           </span>
           <span className="min-w-0">
             <span className="block break-words">Huy hiệu minh bạch Give.vn (Bio &amp; Website)</span>
             <span className="mt-0.5 block text-sm font-normal text-muted">
-              Sao chép nhanh chữ ký minh bạch cho Zalo, Facebook, email và website — không chứa thông tin cá nhân.
+              Sao chép nhanh chữ ký minh bạch cho Zalo, Facebook, email và website, không chứa thông tin cá nhân.
             </span>
           </span>
         </span>
@@ -95,9 +99,9 @@ export function OrganizerTrustBadgeKit({
               href={kit.profileUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-11 max-w-full items-center gap-2 rounded bg-primary-soft px-3 py-2 text-sm font-semibold text-primary transition-colors duration-150 hover:bg-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
+              className="inline-flex min-h-11 max-w-full items-center gap-2 rounded bg-primary-soft px-3 py-2 text-sm font-semibold text-primary transition-colors duration-150 hover:text-primary-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none"
             >
-              <CheckBadgeIcon width={16} height={16} className="shrink-0" />
+              {kit.isVerified && <CheckBadgeIcon width={16} height={16} className="shrink-0" data-verified-icon />}
               <span className="min-w-0 break-words">{kit.badgeText}</span>
             </a>
           </div>
@@ -160,7 +164,7 @@ export function OrganizerTrustBadgeKit({
             value={kit.websiteHtml}
             onFocus={(event) => event.currentTarget.select()}
             data-trust-badge-snippet="website-html"
-            className="field font-mono text-sm"
+            className="field font-mono text-base"
           />
           <div>
             <CopyButton

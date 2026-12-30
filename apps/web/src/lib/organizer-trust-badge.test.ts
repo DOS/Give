@@ -13,7 +13,7 @@ import {
 } from "./organizer-trust-badge"
 import { detectTextPiiKinds } from "./pii-guard"
 
-describe("organizer-trust-badge (Give v105C — DOS/Give#1437)", () => {
+describe("organizer-trust-badge (Give v105C, DOS/Give#1437)", () => {
   it("stays strictly client-safe with zero server-only, Node, Supabase, or AI SDK imports", () => {
     const source = readFileSync(resolve(__dirname, "./organizer-trust-badge.ts"), "utf8")
     expect(source).not.toMatch(
@@ -67,6 +67,11 @@ describe("organizer-trust-badge (Give v105C — DOS/Give#1437)", () => {
     expect(kit?.websiteHtml).not.toContain("Đã xác minh")
   })
 
+  it("allows benign year and year-range handles while blocking PII digit runs", () => {
+    expect(sanitizeTrustBadgeHandle("quy-hoc-bong-2025-2026")).toBe("quy-hoc-bong-2025-2026")
+    expect(sanitizeTrustBadgeHandle("su-kien-2026-12-30")).toBe("su-kien-2026-12-30")
+  })
+
   it.each([
     null,
     undefined,
@@ -89,6 +94,13 @@ describe("organizer-trust-badge (Give v105C — DOS/Give#1437)", () => {
     "0901234567",
     "001203045678",
     "stk-19034567890123",
+    "quy-001203045678",
+    "quy-19034567890123",
+    "quy-02438123456",
+    "190345678901234567",
+    "1903-4567-8901-23",
+    "quy0901234567",
+    "banmay19034567890123",
   ])("returns null for missing, invalid, reserved, malicious, or PII-bearing handle %j", (badHandle) => {
     expect(sanitizeTrustBadgeHandle(badHandle)).toBeNull()
     expect(
@@ -167,11 +179,34 @@ describe("organizer-trust-badge (Give v105C — DOS/Give#1437)", () => {
 
   it.each([
     { label: "VN mobile phone", raw: "Quỹ Bản Mây - 0901234567", expectedName: "Quỹ Bản Mây" },
+    { label: "Hotline label + phone", raw: "Quỹ Bản Mây - Hotline 0901234567", expectedName: "Quỹ Bản Mây" },
+    { label: "Zalo label + phone", raw: "Quỹ Bản Mây (Zalo: 0901234567)", expectedName: "Quỹ Bản Mây" },
     { label: "international VN phone", raw: "Quỹ Bản Mây (+84 912 345 678)", expectedName: "Quỹ Bản Mây" },
+    { label: "parenthesized VN mobile", raw: "Quỹ Bản Mây (090) 123 4567", expectedName: "Quỹ Bản Mây" },
+    { label: "parenthesized 4-digit mobile", raw: "Quỹ Bản Mây (0901) 234 567", expectedName: "Quỹ Bản Mây" },
     { label: "VN landline", raw: "Quỹ Bản Mây (024) 3812 3456", expectedName: "Quỹ Bản Mây" },
     { label: "email address", raw: "Quỹ Bản Mây · lienhe@banmay.vn", expectedName: "Quỹ Bản Mây" },
+    { label: "mailto email", raw: "Quỹ Bản Mây mailto:lienhe@banmay.vn", expectedName: "Quỹ Bản Mây" },
+    { label: "angle-bracketed email", raw: "Quỹ Bản Mây <org@example.vn>", expectedName: "Quỹ Bản Mây" },
     { label: "CCCD 12-digit", raw: "Quỹ Bản Mây CCCD 001203045678", expectedName: "Quỹ Bản Mây" },
     { label: "bank account", raw: "Quỹ Bản Mây STK 19034567890123", expectedName: "Quỹ Bản Mây" },
+    {
+      label: "grouped 20-digit bank account",
+      raw: "Quỹ Bản Mây 1903 4567 8901 2345 6789",
+      expectedName: "Quỹ Bản Mây",
+    },
+    {
+      label: "bank-prefixed 20-digit account",
+      raw: "Quỹ Bản Mây VCB: 1903 4567 8901 2345 6789",
+      expectedName: "Quỹ Bản Mây",
+    },
+    {
+      label: "grouped 11-digit account with 7-digit block",
+      raw: "Quỹ Bản Mây 1903 4567890",
+      expectedName: "Quỹ Bản Mây",
+    },
+    { label: "glued zalo phone", raw: "Quỹ zalo0901234567", expectedName: "Quỹ" },
+    { label: "glued vcb account", raw: "Quỹ vcb19034567890123", expectedName: "Quỹ" },
     { label: "pure PII displayName", raw: "0901234567", expectedName: "" },
     { label: "pure email displayName", raw: "org@example.vn", expectedName: "" },
   ])("scrubs accidental Decree 13 PII ($label) from displayName across all 3 snippets", ({ raw, expectedName }) => {
@@ -190,12 +225,31 @@ describe("organizer-trust-badge (Give v105C — DOS/Give#1437)", () => {
     expect(detectTextPiiKinds(kit!.websiteHtml)).toEqual([])
     expect(kit!.emailSignature).not.toContain("0901234567")
     expect(kit!.emailSignature).not.toContain("912 345 678")
+    expect(kit!.emailSignature).not.toContain("123 4567")
+    expect(kit!.emailSignature).not.toContain("234 567")
     expect(kit!.emailSignature).not.toContain("3812 3456")
     expect(kit!.emailSignature).not.toContain("lienhe@banmay.vn")
     expect(kit!.emailSignature).not.toContain("001203045678")
     expect(kit!.emailSignature).not.toContain("19034567890123")
+    expect(kit!.emailSignature).not.toContain("6789")
+    expect(kit!.emailSignature).not.toContain("4567890")
     expect(kit!.emailSignature).not.toContain("org@example.vn")
     expect(kit!.websiteHtml).not.toContain("[đã ẩn]")
+  })
+
+  it("never leaks partial PII digits or truncated [đã ẩ… markers near the 80-char displayName boundary", () => {
+    const longWith20Digit =
+      "Quỹ Hỗ Trợ Trẻ Em Vùng Cao Miền Bắc Và Tây Nguyên Việt Nam Vì Tương Lai 12345678901234567890"
+    const scrubbed20 = scrubTrustBadgeDisplayName(longWith20Digit)
+    expect(scrubbed20).toBe("Quỹ Hỗ Trợ Trẻ Em Vùng Cao Miền Bắc Và Tây Nguyên Việt Nam Vì Tương Lai")
+    expect(scrubbed20).not.toContain("1234567")
+    expect(scrubbed20).not.toContain("[đã")
+
+    const longWithPhone = "Quỹ Hỗ Trợ Trẻ Em Vùng Cao Miền Bắc Và Tây Nguyên Việt Nam Vì Tương Lai - 0901234567"
+    const scrubbedPhone = scrubTrustBadgeDisplayName(longWithPhone)
+    expect(scrubbedPhone).toBe("Quỹ Hỗ Trợ Trẻ Em Vùng Cao Miền Bắc Và Tây Nguyên Việt Nam Vì Tương Lai")
+    expect(scrubbedPhone).not.toContain("[đã")
+    expect(scrubbedPhone).not.toContain("0901234567")
   })
 
   it("produces clean fallback copy when displayName is empty or scrubbed to empty", () => {

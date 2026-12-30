@@ -1,19 +1,20 @@
 import { isNavigableOrganizerHandle, normalizeOrganizerHandle, organizerProfileHref } from "./organizer-handle"
 import { detectTextPiiKinds } from "./pii-guard"
 import { scrubProofCardText } from "./transparency-proof-card"
+import { truncateCodePoints } from "./viral-sharing"
 
 /**
  * Pure, client-safe generator for the "Huy hiệu minh bạch Give.vn" bio, email
- * signature, and embeddable HTML backlink kit on `/quan-ly` (Give v105C —
+ * signature, and embeddable HTML backlink kit on `/quan-ly` (Give v105C,
  * DOS/Give#1437).
  *
  * Security, privacy (Decree 13/2023) & zero-spend invariants:
  * - 100% client-safe & SSR-safe: zero server-only, Node, Supabase, or AI SDK
  *   imports; zero network calls; $0 Vercel AI Gateway spend.
  * - Strict handle validation: accepts only navigable, non-reserved public
- *   profile handles (`/^[a-z0-9]+(-[a-z0-9]+)*$/`, 3–40 chars) that do not
- *   embed raw Decree 13 PII (phones/CCCD/bank accounts). Returns `null` when
- *   missing or invalid.
+ *   profile handles (`/^[a-z0-9]+(-[a-z0-9]+)*$/`, 3-40 chars) that do not
+ *   embed raw Decree 13 PII (phones/CCCD/bank accounts, contiguous or grouped).
+ *   Returns `null` when missing or invalid.
  * - Strict origin sanitization: allows only `https://give.vn` (canonicalizing
  *   `www.give.vn`) and valid `https://<subdomain>.give.vn` origins without
  *   credentials or custom ports; falls back to `https://give.vn` for HTTP,
@@ -32,9 +33,20 @@ export const ORGANIZER_TRUST_BADGE_DISPLAY_NAME_MAX = 80
 const SUBDOMAIN_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 const BIDI_CONTROL_RE = /[\u202a-\u202e\u2066-\u2069]/g
 
-const CONTIGUOUS_8_TO_20_DIGITS_RE = /(?<![A-Za-z0-9*]|\d\.)\d{8,20}(?![A-Za-z0-9]|\.\d)/g
+const MAILTO_EMAIL_RE = /\bmailto:\s*[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/gi
+const ANGLE_EMAIL_RE = /<\s*[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\s*>/gi
+const BRACKETED_VN_PHONE_RE = /(?:\(\+?84[\s.-]?0?|\(0)[235789]\d{1,3}\)[\s.-]?\d(?:[\s.-]?\d){5,8}/g
+const GROUPED_ANY_DIGITS_RE = /\d+(?:[\s.-]\d+){1,6}/g
+const ANY_8_TO_20_DIGITS_RE = /\d{8,20}/g
+const HANDLE_8_PLUS_DIGITS_RE = /\d{8,}/
+const HANDLE_GROUPED_DIGITS_RE = /(?:^|-)(\d+(?:-\d+)+)(?=-|$)/g
+
+const YEAR_RANGE_RE = /^(?:19|20)\d{2}[\s\u2013-](?:19|20)\d{2}$/
+const FORMATTED_DATE_RE = /^(?:\d{1,2}[.-]\d{1,2}[.-](?:19|20)\d{2}|(?:19|20)\d{2}[.-]\d{1,2}[.-]\d{1,2})$/
+const FORMATTED_VND_DOTS_RE = /^[1-9]\d{0,2}(?:\.\d{3}){2,}$/
+
 const PII_LABEL_CORE =
-  "(?:số\\s+tài\\s+khoản|so\\s+tai\\s+khoan|tài\\s+khoản|tai\\s+khoan|STK|số\\s*TK|so\\s*TK|TK|ACC|CCCD|CMND|SĐT|SDT|ĐTDĐ|DTDD|ĐT|DT|TEL|PHONE|LH|Liên\\s+hệ|Email|Mail)"
+  "(?:số\\s+tài\\s+khoản|so\\s+tai\\s+khoan|tài\\s+khoản|tai\\s+khoan|STK|số\\s*TK|so\\s*TK|TK|ACC|CCCD|CMND|SĐT|SDT|ĐTDĐ|DTDD|ĐT|DT|TEL|PHONE|Hotline|Zalo|LH|Liên\\s+hệ|Email|Mail|mailto|VCB|Vietcombank|TCB|Techcombank|BIDV|MB\\s*Bank|ACB|VPBank|TPBank|VietinBank|Agribank|Sacombank)"
 const LABELED_ACCOUNT_20_RE = new RegExp(
   `(?<![\\p{L}0-9])${PII_LABEL_CORE}(?:\\s*[:#.\\-=])?\\s*(?:\\d(?:[\\s.-]?\\d){7,19})(?![A-Za-z0-9]|\\.\\d)`,
   "giu"
@@ -44,7 +56,7 @@ const LABELED_REDACTED_TOKEN_RE = new RegExp(
   "giu"
 )
 const REDACTION_TOKEN_RE = /\[đã ẩn\]/g
-const EMPTY_BRACKETS_RE = /\(\s*[:.,\-–—·|/]*\s*\)|\[\s*[:.,\-–—·|/]*\s*\]/g
+const EMPTY_BRACKETS_RE = /\(\s*[:.,\-\u2013\u2014·|/]*\s*\)|\[\s*[:.,\-\u2013\u2014·|/]*\s*\]/g
 
 export interface OrganizerTrustBadgeInput {
   readonly handle: string | null | undefined
@@ -111,6 +123,19 @@ export function sanitizeTrustBadgeOrigin(origin?: string | null): string {
   }
 }
 
+function hasPiiDigitSequenceInHandle(normalizedHandle: string): boolean {
+  if (HANDLE_8_PLUS_DIGITS_RE.test(normalizedHandle)) return true
+  const groupedRe = new RegExp(HANDLE_GROUPED_DIGITS_RE.source, HANDLE_GROUPED_DIGITS_RE.flags)
+  for (const match of normalizedHandle.matchAll(groupedRe)) {
+    const run = match[1]
+    if (!run) continue
+    if (YEAR_RANGE_RE.test(run) || FORMATTED_DATE_RE.test(run)) continue
+    const digitCount = run.replace(/\D/g, "").length
+    if (digitCount >= 8 && digitCount <= 20) return true
+  }
+  return false
+}
+
 /**
  * Validates and normalizes an organizer handle for public backlink snippets.
  * Returns `null` if the handle is unset, reserved, malformed, or embeds raw
@@ -120,6 +145,7 @@ export function sanitizeTrustBadgeHandle(handle: string | null | undefined): str
   if (typeof handle !== "string") return null
   const normalized = normalizeOrganizerHandle(handle)
   if (!isNavigableOrganizerHandle(normalized)) return null
+  if (hasPiiDigitSequenceInHandle(normalized)) return null
   const probeUrl = `${ORGANIZER_TRUST_BADGE_CANONICAL_ORIGIN}${organizerProfileHref(normalized)}`
   if (detectTextPiiKinds(normalized).length > 0 || detectTextPiiKinds(probeUrl).length > 0) {
     return null
@@ -132,21 +158,42 @@ function cleanDanglingPunctuation(raw: string): string {
     .replace(EMPTY_BRACKETS_RE, " ")
     .replace(/\s+([,.;:!?])/g, "$1")
     .replace(/\s{2,}/g, " ")
-    .replace(/^[\s\-–—·|,:;]+|[\s\-–—·|,:;]+$/g, "")
+    .replace(/^[\s\-\u2013\u2014·|,:;]+|[\s\-\u2013\u2014·|,:;]+$/g, "")
     .trim()
+}
+
+function redactGroupedPiiDigits(text: string): string {
+  return text.replace(GROUPED_ANY_DIGITS_RE, (match) => {
+    if (YEAR_RANGE_RE.test(match) || FORMATTED_DATE_RE.test(match) || FORMATTED_VND_DOTS_RE.test(match)) {
+      return match
+    }
+    const digits = match.replace(/\D/g, "")
+    if (digits.length >= 8 && digits.length <= 20) {
+      return " [đã ẩn] "
+    }
+    return match
+  })
 }
 
 /**
  * Scrubs accidental Decree 13 PII (phones, emails, CCCD/CMND, bank accounts),
  * control/bidi characters, and internal jargon from an organizer display name.
- * Fails closed to `""` if any residual PII is still detected.
+ * Truncates to `ORGANIZER_TRUST_BADGE_DISPLAY_NAME_MAX` only AFTER all
+ * redactions complete, and fails closed to `""` if residual PII is detected.
  */
 export function scrubTrustBadgeDisplayName(displayName?: string | null): string {
   if (typeof displayName !== "string") return ""
   const stripped = displayName.replace(BIDI_CONTROL_RE, "").slice(0, 300)
-  const preCleaned = stripped.replace(LABELED_ACCOUNT_20_RE, " [đã ẩn] ")
-  let cleaned = scrubProofCardText(preCleaned, ORGANIZER_TRUST_BADGE_DISPLAY_NAME_MAX)
-    .replace(CONTIGUOUS_8_TO_20_DIGITS_RE, " [đã ẩn] ")
+  const preCleaned = stripped
+    .replace(ANGLE_EMAIL_RE, " [đã ẩn] ")
+    .replace(MAILTO_EMAIL_RE, " [đã ẩn] ")
+    .replace(BRACKETED_VN_PHONE_RE, " [đã ẩn] ")
+    .replace(LABELED_ACCOUNT_20_RE, " [đã ẩn] ")
+
+  // Scrub full text first without early truncation so boundary digits / markers never leak.
+  let cleaned = scrubProofCardText(preCleaned, preCleaned.length + 64)
+  cleaned = redactGroupedPiiDigits(cleaned)
+    .replace(ANY_8_TO_20_DIGITS_RE, " [đã ẩn] ")
     .replace(LABELED_REDACTED_TOKEN_RE, " ")
     .replace(REDACTION_TOKEN_RE, " ")
 
@@ -163,6 +210,11 @@ export function scrubTrustBadgeDisplayName(displayName?: string | null): string 
     if (cleaned && detectTextPiiKinds(cleaned).length > 0) {
       return ""
     }
+  }
+
+  cleaned = cleanDanglingPunctuation(truncateCodePoints(cleaned, ORGANIZER_TRUST_BADGE_DISPLAY_NAME_MAX))
+  if (cleaned && detectTextPiiKinds(cleaned).length > 0) {
+    return ""
   }
 
   return cleaned

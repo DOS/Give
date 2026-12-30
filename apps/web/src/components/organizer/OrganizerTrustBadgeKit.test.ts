@@ -31,9 +31,9 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe("OrganizerTrustBadgeKit (Give v105C — DOS/Give#1437)", () => {
-  it("renders nothing when the organizer handle is missing, reserved, or invalid", () => {
-    for (const handle of [null, undefined, "", "admin", "bad handle", "0901234567"]) {
+describe("OrganizerTrustBadgeKit (Give v105C, DOS/Give#1437)", () => {
+  it("renders nothing when the organizer handle is missing, reserved, invalid, or PII-bearing", () => {
+    for (const handle of [null, undefined, "", "admin", "bad handle", "0901234567", "quy-001203045678"]) {
       const html = renderToStaticMarkup(
         createElement(OrganizerTrustBadgeKit, {
           handle,
@@ -45,7 +45,7 @@ describe("OrganizerTrustBadgeKit (Give v105C — DOS/Give#1437)", () => {
     }
   })
 
-  it("renders collapsed by default with 3 ready-to-copy snippets, safe preview anchor, min-h-11 CopyButtons, zero .btn-primary, zero nested cards, and zero raw Tailwind palette classes", () => {
+  it("renders collapsed by default with 3 ready-to-copy snippets, safe preview anchor, 16px mono HTML field, min-h-11 CopyButtons, zero .btn-primary, zero nested cards, and zero raw Tailwind palette classes", () => {
     act(() => {
       root.render(
         createElement(OrganizerTrustBadgeKit, {
@@ -70,11 +70,16 @@ describe("OrganizerTrustBadgeKit (Give v105C — DOS/Give#1437)", () => {
     expect(previewAnchor?.getAttribute("href")).toBe("https://give.vn/u/quy-ban-may")
     expect(previewAnchor?.getAttribute("target")).toBe("_blank")
     expect(previewAnchor?.getAttribute("rel")).toBe("noopener noreferrer")
+    expect(previewAnchor?.querySelector("[data-verified-icon]")).not.toBeNull()
     expect(previewAnchor?.textContent).toContain("Huy hiệu minh bạch Give.vn · Quỹ Bản Mây (Đã xác minh)")
 
     const socialField = container.querySelector<HTMLTextAreaElement>('[data-trust-badge-snippet="social-bio"]')
     const emailField = container.querySelector<HTMLTextAreaElement>('[data-trust-badge-snippet="email-signature"]')
     const htmlField = container.querySelector<HTMLTextAreaElement>('[data-trust-badge-snippet="website-html"]')
+
+    expect(htmlField?.className).toContain("font-mono")
+    expect(htmlField?.className).toContain("text-base")
+    expect(htmlField?.className).not.toContain("text-sm")
 
     expect(socialField?.value).toBe(
       "Đã xác minh · Minh bạch 0% phí · Xem sao kê công khai tại https://give.vn/u/quy-ban-may"
@@ -100,6 +105,49 @@ describe("OrganizerTrustBadgeKit (Give v105C — DOS/Give#1437)", () => {
     expect(container.querySelector(".btn-primary")).toBeNull()
     expect(container.querySelector(".card .card")).toBeNull()
     expect(container.innerHTML).not.toMatch(RAW_PALETTE_CLASS)
+  })
+
+  it("omits the verified icon and verified claims for unverified organizers", () => {
+    act(() => {
+      root.render(
+        createElement(OrganizerTrustBadgeKit, {
+          handle: "quy-ban-may",
+          displayName: "Quỹ Bản Mây",
+          isVerified: false,
+          origin: "https://give.vn",
+        })
+      )
+    })
+
+    const previewAnchor = container.querySelector<HTMLAnchorElement>("[data-trust-badge-preview] a")
+    expect(previewAnchor?.querySelector("[data-verified-icon]")).toBeNull()
+    expect(previewAnchor?.textContent).toBe("Huy hiệu minh bạch Give.vn · Quỹ Bản Mây")
+    expect(previewAnchor?.textContent).not.toContain("Đã xác minh")
+  })
+
+  it("resolves https://beta.give.vn from browser origin when configured origin is unset or a Vercel preview alias", () => {
+    const happyDomWindow = window as unknown as { happyDOM?: { setURL: (url: string) => void } }
+    const originalUrl = window.location.href
+    happyDomWindow.happyDOM?.setURL("https://beta.give.vn/quan-ly")
+    try {
+      act(() => {
+        root.render(
+          createElement(OrganizerTrustBadgeKit, {
+            handle: "quy-ban-may",
+            displayName: "Quỹ Bản Mây",
+            isVerified: false,
+            origin: "https://give-preview.vercel.app",
+          })
+        )
+      })
+
+      const socialField = container.querySelector<HTMLTextAreaElement>('[data-trust-badge-snippet="social-bio"]')
+      const emailField = container.querySelector<HTMLTextAreaElement>('[data-trust-badge-snippet="email-signature"]')
+      expect(socialField?.value).toContain("https://beta.give.vn/u/quy-ban-may")
+      expect(emailField?.value).toContain("https://beta.give.vn/u/quy-ban-may/report")
+    } finally {
+      happyDomWindow.happyDOM?.setURL(originalUrl)
+    }
   })
 
   it("copies each of the 3 snippets via 1-click CopyButton and sanitizes unsafe origins and PII/XSS displayName", async () => {

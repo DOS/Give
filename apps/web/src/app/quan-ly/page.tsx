@@ -163,14 +163,13 @@ export default async function MyProfilePage() {
           />
         </div>
         {publicHref && (
-          <div className="mt-6">
-            <OrganizerTrustBadgeKit
-              handle={organizer.handle}
-              displayName={organizer.display_name}
-              isVerified={organizer.verification_status === "verified"}
-              origin={origin}
-            />
-          </div>
+          <OrganizerTrustBadgeKit
+            handle={organizer.handle}
+            displayName={organizer.display_name}
+            isVerified={organizer.verification_status === "verified"}
+            origin={origin}
+            className="mt-6"
+          />
         )}
       </section>
 
