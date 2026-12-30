@@ -86,6 +86,8 @@ const UNICODE_EMAIL_RE = /(?<![^\s<>()[\],;:"'])[^\s@<>()[\],;:"']+@[^\s@<>()[\]
 // while covering parenthesized/square-bracketed phones, typographic dashes,
 // slashes, underscores, middots, commas, and split/middle brackets.
 const FLEX_GROUPED_DIGITS_RE = /(?:[(\[]\s*)?\+?\d+(?:[\s./_,·\-\u2010-\u2015\u2212()[\]]{1,4}\d+)+(?:\s*[)\]])?/g
+const BRACKETED_VN_PHONE_RE =
+  /(?:(?<!\d)(?<!\d\s)[(\[]\s*(?:\+?84[\s.\-\u2010-\u2015\u2212]?0?|0)[235789]\d{0,3}\s*[)\]][\s.\-\u2010-\u2015\u2212()[\]]*\d(?:[\s.\-\u2010-\u2015\u2212]?\d){4,8}|(?<![A-Za-z0-9*]|\d\.)(?:\+?84[\s.\-\u2010-\u2015\u2212]?0?|0)[235789]\d{0,2}\s*[(\[]\s*\d{2,4}\s*[)\]][\s.\-\u2010-\u2015\u2212()[\]]*\d(?:[\s.\-\u2010-\u2015\u2212]?\d){3,7})/g
 const VN_PHONE_RE =
   /(?<![A-Za-z0-9*]|\d\.)(?:\+?84[\s.\-\u2010-\u2015\u2212]?0?|0)(?:[35789][\s.\-\u2010-\u2015\u2212]?\d(?:[\s.\-\u2010-\u2015\u2212]?\d){7}|2\d(?:[\s.\-\u2010-\u2015\u2212]?\d){8})(?![A-Za-z0-9]|\.\d)/g
 const ANY_8_PLUS_DIGITS_RE = /\d{8,}/g
@@ -94,19 +96,27 @@ const SLUG_GROUPED_DIGITS_RE = /\d+(?:-\d+)+/g
 
 const SLUG_BENIGN_YEAR_RANGE_RE = /(?<=^|-)(?:19|20)\d{2}-(?:19|20)\d{2}(?=-|$)/g
 const SLUG_BENIGN_DATE_RE = /(?<=^|-)(?:\d{1,2}-\d{1,2}-(?:19|20)\d{2}|(?:19|20)\d{2}-\d{1,2}-\d{1,2})(?=-|$)/g
-const SLUG_BENIGN_VND_AMOUNT_RE = /(?<=^|-)[1-9]\d{0,2}(?:-000){2,}(?=-|$)/g
+const SLUG_BENIGN_VND_AMOUNT_RE = /(?<=^|-)[1-9]\d{0,2}(?:-000){2,}(?:d|vnd|dong)?(?=-|$)/g
 // Strip a trailing uniqueSlug() 5-char mixed-alphanumeric suffix (contains at
 // least one letter and at least one digit) when preceded by a benign standalone
-// 20xx year so e.g. "hoc-bong-2026-7890a" is never misclassified as 8-digit PII,
-// while letter-glued phones like "090-123-4567a" still remain rejected.
+// 20xx year (with optional month, e.g. "12-2026") so slugs like
+// "hoc-bong-2026-7890a" or "trao-qua-thang-12-2026-78abc" are never
+// misclassified as 8-digit PII, while letter-glued phones stay rejected.
 const SLUG_TRAILING_YEAR_BASE36_SUFFIX_RE =
-  /(?<=^|[a-z]-)20\d{2}-(?=[a-z0-9]{5}$)(?=[a-z0-9]*[a-z])(?=[a-z0-9]*\d)[a-z0-9]{5}$/
+  /(?<=^|[a-z]-)(?:(?:0?[1-9]|1[0-2])-)?20\d{2}-(?=[a-z0-9]{5}$)(?=[a-z0-9]*[a-z])(?=[a-z0-9]*\d)[a-z0-9]{5}$/
 
-const DATE_PART_SRC = "(?:\\d{1,2}[./-]\\d{1,2}[./-](?:19|20)\\d{2}|(?:19|20)\\d{2}[./-]\\d{1,2}[./-]\\d{1,2})"
-const YEAR_RANGE_RE = /^(?:19|20)\d{2}(?:\s+|\s*[\-\u2010-\u2015\u2212]\s*)(?:19|20)\d{2}$/
-const FORMATTED_DATE_RE = new RegExp(`^${DATE_PART_SRC}$`)
-const DATE_RANGE_RE = new RegExp(`^${DATE_PART_SRC}\\s*[\\-\\u2010-\\u2015\\u2212]\\s*${DATE_PART_SRC}$`)
-const FORMATTED_VND_RE = /^(?:[1-9]\d{0,2}(?:\.\d{3}){2,}|[1-9]\d{0,2}(?:,\d{3}){2,})$/
+const DATE_PART_SRC =
+  "(?:(?:0?[1-9]|[12]\\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:19|20)\\d{2}|(?:19|20)\\d{2}[./-](?:0?[1-9]|1[0-2])[./-](?:0?[1-9]|[12]\\d|3[01]))"
+const MONTH_YEAR_PART_SRC = "(?:0?[1-9]|1[0-2])[./-](?:19|20)\\d{2}"
+const DASH_SEP_SRC = "[\\-\\u2010-\\u2015\\u2212]"
+const BENIGN_TITLE_TOKEN_PATTERNS: readonly RegExp[] = [
+  new RegExp(`(?<![\\d./-])${DATE_PART_SRC}\\s*${DASH_SEP_SRC}\\s*${DATE_PART_SRC}(?![\\d./-])`, "g"),
+  new RegExp(`(?<![\\d./-])${MONTH_YEAR_PART_SRC}\\s*${DASH_SEP_SRC}\\s*${MONTH_YEAR_PART_SRC}(?![\\d./-])`, "g"),
+  new RegExp(`(?<![\\d./-])${DATE_PART_SRC}(?![\\d./-])`, "g"),
+  new RegExp(`(?<![\\d./-])(?:19|20)\\d{2}(?:\\s+|\\s*${DASH_SEP_SRC}\\s*)(?:19|20)\\d{2}(?![\\d./-])`, "g"),
+  /(?<![\d.,])(?:[1-9]\d{0,2}(?:\.\d{3}){2,}|[1-9]\d{0,2}(?:,\d{3}){2,})(?![\d.,])/g,
+]
+const PROTECTED_PLACEHOLDER_RE = /\u0001(\d+)\u0002/g
 
 const PII_LABEL_CORE =
   "(?:số\\s+tài\\s+khoản|so\\s+tai\\s+khoan|tài\\s+khoản|tai\\s+khoan|STK|số\\s*TK|so\\s*TK|TK|ACC|CCCD|CMND|SĐT|SDT|ĐTDĐ|DTDD|ĐT|DT|TEL|PHONE|Hotline|Zalo|LH|Liên\\s+hệ|Email|Mail|mailto|VCB|Vietcombank|TCB|Techcombank|BIDV|MB\\s*Bank|ACB|VPBank|TPBank|VietinBank|Agribank|Sacombank)"
@@ -254,30 +264,32 @@ export function isOrganizerFaqReplyEligible(status: CampaignStatus, slug: string
   return sanitizeFaqReplySlug(slug) !== null
 }
 
-function unwrapMatchingOuterBrackets(value: string): string {
-  const trimmed = value.trim()
-  if ((trimmed.startsWith("(") && trimmed.endsWith(")")) || (trimmed.startsWith("[") && trimmed.endsWith("]"))) {
-    return trimmed.slice(1, -1).trim()
-  }
-  return trimmed
-}
-
 function redactGroupedPiiDigits(text: string): string {
-  return text.replace(FLEX_GROUPED_DIGITS_RE, (match) => {
-    const core = unwrapMatchingOuterBrackets(match)
-    if (
-      YEAR_RANGE_RE.test(core) ||
-      FORMATTED_DATE_RE.test(core) ||
-      DATE_RANGE_RE.test(core) ||
-      FORMATTED_VND_RE.test(core)
-    ) {
-      return match
-    }
+  // Temporarily shield benign dates, date/month-year/year ranges, and formatted
+  // VND amounts with control-char placeholders (already stripped from user input
+  // by stripControlChars) so adjacent small numbers (e.g. "đợt 2 - 30/12/2026")
+  // are never merged into false-positive 8+ digit runs.
+  const protectedTokens: string[] = []
+  let shielded = text
+  for (const pattern of BENIGN_TITLE_TOKEN_PATTERNS) {
+    shielded = shielded.replace(new RegExp(pattern.source, pattern.flags), (match) => {
+      const idx = protectedTokens.length
+      protectedTokens.push(match)
+      return `\u0001${idx}\u0002`
+    })
+  }
+
+  const redacted = shielded.replace(FLEX_GROUPED_DIGITS_RE, (match) => {
     const digits = match.replace(/\D/g, "")
     if (digits.length >= 8) {
       return ` ${REDACT_SENTINEL} `
     }
     return match
+  })
+
+  return redacted.replace(PROTECTED_PLACEHOLDER_RE, (_full, indexStr: string) => {
+    const idx = Number(indexStr)
+    return protectedTokens[idx] ?? ""
   })
 }
 
@@ -308,7 +320,10 @@ export function scrubFaqReplyCampaignTitle(rawTitle?: string | null): string {
       .replace(UNICODE_EMAIL_RE, ` ${REDACT_SENTINEL} `)
   }
 
-  cleaned = cleaned.replace(LABELED_DIGITS_RE, ` ${REDACT_SENTINEL} `).replace(VN_PHONE_RE, ` ${REDACT_SENTINEL} `)
+  cleaned = cleaned
+    .replace(LABELED_DIGITS_RE, ` ${REDACT_SENTINEL} `)
+    .replace(BRACKETED_VN_PHONE_RE, ` ${REDACT_SENTINEL} `)
+    .replace(VN_PHONE_RE, ` ${REDACT_SENTINEL} `)
   cleaned = redactGroupedPiiDigits(cleaned)
     .replace(ANY_8_PLUS_DIGITS_RE, ` ${REDACT_SENTINEL} `)
     .replace(LABELED_SENTINEL_RE, " ")
