@@ -70,6 +70,20 @@ export function generateMetadata(): Metadata {
       title: `${PAGE_TITLE} · Give`,
       description,
       url: "/minh-bach",
+      images: [
+        {
+          url: "/minh-bach/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Minh bạch & Sổ cái công khai · Give",
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${PAGE_TITLE} · Give`,
+      description,
+      images: ["/minh-bach/opengraph-image"],
     },
   }
 }

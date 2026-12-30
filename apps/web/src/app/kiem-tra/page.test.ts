@@ -20,7 +20,7 @@ async function renderPublicAiCheckerPage(params?: Record<string, string | string
 }
 
 describe("PublicAiCheckerPage (/kiem-tra, DOS/Give#1034 UX Wave 2C, DOS/Give#1394)", () => {
-  it("exports canonical Vietnamese SEO metadata for /kiem-tra", () => {
+  it("exports canonical Vietnamese SEO, OpenGraph, and Twitter card metadata for /kiem-tra", () => {
     expect(metadata.title).toContain("Kiểm tra độ tin cậy")
     expect(metadata.description).toContain("Facebook")
     expect(metadata.description).toContain("Threads")
@@ -35,7 +35,22 @@ describe("PublicAiCheckerPage (/kiem-tra, DOS/Give#1034 UX Wave 2C, DOS/Give#139
       siteName: "Give",
       locale: "vi_VN",
       url: "/kiem-tra",
+      images: [
+        {
+          url: "/kiem-tra/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Kiểm tra link kêu gọi thiện nguyện, SĐT, số tài khoản & ảnh chụp trước khi chuyển tiền · Give",
+        },
+      ],
     })
+    expect(metadata.twitter).toMatchObject({
+      card: "summary_large_image",
+      title: `${String(metadata.title)} · Give`,
+      description: metadata.description,
+      images: ["/kiem-tra/opengraph-image"],
+    })
+    expect(JSON.stringify(metadata)).not.toMatch(/DOS\s*Claw|DOSafe|\bNAPAS\d*\b|Tingee|4\s*lớp/i)
   })
 
   it("renders a clean hero stripped of Decree 93/13 citations, feature badges, and competing links, opening directly to the 1-box smart checker", async () => {
