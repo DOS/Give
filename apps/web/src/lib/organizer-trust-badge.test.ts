@@ -7,6 +7,9 @@ import {
   buildOrganizerTrustBadgeKit,
   escapeHtml,
   ORGANIZER_TRUST_BADGE_CANONICAL_ORIGIN,
+  ORGANIZER_TRUST_BADGE_IFRAME_HEIGHT,
+  organizerTrustBadgeEmbedPath,
+  sanitizeTrustBadgeDisplayName,
   sanitizeTrustBadgeHandle,
   sanitizeTrustBadgeOrigin,
   scrubTrustBadgeDisplayName,
@@ -21,7 +24,7 @@ describe("organizer-trust-badge (Give v105C, DOS/Give#1437)", () => {
     )
   })
 
-  it("builds all 3 snippets for a verified organizer with canonical https://give.vn URLs", () => {
+  it("builds all 4 snippets (including safe sandboxed websiteIframe) for a verified organizer with canonical https://give.vn URLs", () => {
     const kit = buildOrganizerTrustBadgeKit({
       handle: "quy-ban-may",
       displayName: "Quỹ Bản Mây",
@@ -34,6 +37,8 @@ describe("organizer-trust-badge (Give v105C, DOS/Give#1437)", () => {
     expect(kit?.origin).toBe("https://give.vn")
     expect(kit?.profileUrl).toBe("https://give.vn/u/quy-ban-may")
     expect(kit?.reportUrl).toBe("https://give.vn/u/quy-ban-may/report")
+    expect(kit?.embedUrl).toBe("https://give.vn/embed/ho-so/quy-ban-may")
+    expect(organizerTrustBadgeEmbedPath("quy-ban-may")).toBe("/embed/ho-so/quy-ban-may")
     expect(kit?.socialBio).toBe(
       "Đã xác minh · Minh bạch 0% phí · Xem sao kê công khai tại https://give.vn/u/quy-ban-may"
     )
@@ -45,9 +50,17 @@ describe("organizer-trust-badge (Give v105C, DOS/Give#1437)", () => {
     expect(kit?.websiteHtml).toContain('rel="noopener noreferrer"')
     expect(kit?.websiteHtml).toContain("Huy hiệu minh bạch Give.vn · Quỹ Bản Mây (Đã xác minh)")
 
+    expect(kit?.websiteIframe).toBe(
+      `<iframe src="https://give.vn/embed/ho-so/quy-ban-may" title="Huy hiệu minh bạch Give.vn · Quỹ Bản Mây" width="100%" height="${ORGANIZER_TRUST_BADGE_IFRAME_HEIGHT}" style="border:0;border-radius:6px" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-popups allow-popups-to-escape-sandbox"></iframe>`
+    )
+    expect(kit?.websiteIframe).not.toContain("allow-scripts")
+    expect(kit?.websiteIframe).not.toContain("overflow:hidden")
+    expect(kit?.websiteIframe).not.toContain("scrolling=")
+
     expect(detectTextPiiKinds(kit!.socialBio)).toEqual([])
     expect(detectTextPiiKinds(kit!.emailSignature)).toEqual([])
     expect(detectTextPiiKinds(kit!.websiteHtml)).toEqual([])
+    expect(detectTextPiiKinds(kit!.websiteIframe)).toEqual([])
   })
 
   it("never claims 'Đã xác minh' when isVerified is false or omitted", () => {
@@ -65,6 +78,9 @@ describe("organizer-trust-badge (Give v105C, DOS/Give#1437)", () => {
     expect(kit?.socialBio).not.toContain("Đã xác minh")
     expect(kit?.emailSignature).not.toContain("Đã xác minh")
     expect(kit?.websiteHtml).not.toContain("Đã xác minh")
+    expect(kit?.websiteIframe).not.toContain("Đã xác minh")
+    expect(sanitizeTrustBadgeDisplayName("Quỹ ABC (Đã xác minh)", false)).toBe("Quỹ ABC")
+    expect(sanitizeTrustBadgeDisplayName("Quỹ ABC (Đã xác minh)", true)).toBe("Quỹ ABC (Đã xác minh)")
   })
 
   it("strips spoofed 'Đã xác minh' claims from unverified displayName and preserves ordinary names like 'Quỹ Bé BIN'", () => {
@@ -196,6 +212,21 @@ describe("organizer-trust-badge (Give v105C, DOS/Give#1437)", () => {
     expect(html).toContain("&amp;")
     expect(html).toContain("&quot;Bản Mây&quot;")
     expect(detectTextPiiKinds(html)).toEqual([])
+
+    const iframe = kit!.websiteIframe
+    expect(iframe).toMatch(/^<iframe src="https:\/\/give\.vn\/embed\/ho-so\/quy-ban-may" title="/)
+    expect(iframe).toMatch(/><\/iframe>$/)
+    expect(iframe.match(/</g)).toHaveLength(2)
+    expect(iframe.match(/>/g)).toHaveLength(2)
+    expect(iframe).not.toContain("<img")
+    expect(iframe).not.toContain('onerror="alert')
+    expect(iframe).toContain("&lt;img")
+    expect(iframe).toContain("&quot;alert(&#39;xss&#39;)&quot;&gt;")
+    expect(iframe).toContain("&amp;")
+    expect(iframe).toContain('sandbox="allow-popups allow-popups-to-escape-sandbox"')
+    expect(iframe).toContain('referrerpolicy="no-referrer"')
+    expect(iframe).toContain('loading="lazy"')
+    expect(detectTextPiiKinds(iframe)).toEqual([])
   })
 
   it.each([
@@ -235,7 +266,7 @@ describe("organizer-trust-badge (Give v105C, DOS/Give#1437)", () => {
     { label: "glued vcb account", raw: "Quỹ vcb19034567890123", expectedName: "Quỹ" },
     { label: "pure PII displayName", raw: "0901234567", expectedName: "" },
     { label: "pure email displayName", raw: "org@example.vn", expectedName: "" },
-  ])("scrubs accidental Decree 13 PII ($label) from displayName across all 3 snippets", ({ raw, expectedName }) => {
+  ])("scrubs accidental Decree 13 PII ($label) from displayName across all 4 snippets", ({ raw, expectedName }) => {
     expect(scrubTrustBadgeDisplayName(raw)).toBe(expectedName)
 
     const kit = buildOrganizerTrustBadgeKit({
@@ -249,6 +280,7 @@ describe("organizer-trust-badge (Give v105C, DOS/Give#1437)", () => {
     expect(detectTextPiiKinds(kit!.socialBio)).toEqual([])
     expect(detectTextPiiKinds(kit!.emailSignature)).toEqual([])
     expect(detectTextPiiKinds(kit!.websiteHtml)).toEqual([])
+    expect(detectTextPiiKinds(kit!.websiteIframe)).toEqual([])
     expect(kit!.emailSignature).not.toContain("0901234567")
     expect(kit!.emailSignature).not.toContain("912 345 678")
     expect(kit!.emailSignature).not.toContain("123 4567")
@@ -261,6 +293,7 @@ describe("organizer-trust-badge (Give v105C, DOS/Give#1437)", () => {
     expect(kit!.emailSignature).not.toContain("4567890")
     expect(kit!.emailSignature).not.toContain("org@example.vn")
     expect(kit!.websiteHtml).not.toContain("[đã ẩn]")
+    expect(kit!.websiteIframe).not.toContain("[đã ẩn]")
   })
 
   it("never leaks partial PII digits or truncated [đã ẩ… markers near the 80-char displayName boundary", () => {

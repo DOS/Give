@@ -4,8 +4,8 @@ import { truncateCodePoints } from "./viral-sharing"
 
 /**
  * Pure, client-safe generator for the "Huy hiệu minh bạch Give.vn" bio, email
- * signature, and embeddable HTML backlink kit on `/quan-ly` (Give v105C,
- * DOS/Give#1437).
+ * signature, embeddable HTML backlink, and live `<iframe>` widget kit on
+ * `/quan-ly` (Give v105C, DOS/Give#1437; Give v107C, DOS/Give#1459).
  *
  * Security, privacy (Decree 13/2023) & zero-spend invariants:
  * - 100% client-safe & SSR-safe: zero server-only, Node, Supabase, or AI SDK
@@ -29,6 +29,7 @@ import { truncateCodePoints } from "./viral-sharing"
 
 export const ORGANIZER_TRUST_BADGE_CANONICAL_ORIGIN = "https://give.vn"
 export const ORGANIZER_TRUST_BADGE_DISPLAY_NAME_MAX = 80
+export const ORGANIZER_TRUST_BADGE_IFRAME_HEIGHT = 220
 
 const SUBDOMAIN_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 const BIDI_CONTROL_RE = /[\u202a-\u202e\u2066-\u2069]/g
@@ -77,10 +78,17 @@ export interface OrganizerTrustBadgeKit {
   readonly origin: string
   readonly profileUrl: string
   readonly reportUrl: string
+  readonly embedUrl: string
   readonly badgeText: string
   readonly socialBio: string
   readonly emailSignature: string
   readonly websiteHtml: string
+  readonly websiteIframe: string
+}
+
+/** Public embed path for the live organizer transparency badge widget. */
+export function organizerTrustBadgeEmbedPath(handle: string): string {
+  return `/embed/ho-so/${encodeURIComponent(handle)}`
 }
 
 /**
@@ -288,9 +296,19 @@ function stripSpoofedVerifiedClaims(name: string): string {
 }
 
 /**
- * Builds the 3 ready-to-copy Decree-13-zero-PII snippets (`socialBio`,
- * `emailSignature`, `websiteHtml`) for an organizer with a valid public handle,
- * or returns `null` when no safe public handle is available.
+ * Scrubs Decree 13 PII from an organizer display name and removes any spoofed
+ * "Đã xác minh" claims when `isVerified` is not explicitly `true`.
+ */
+export function sanitizeTrustBadgeDisplayName(displayName?: string | null, isVerified = false): string {
+  const scrubbed = scrubTrustBadgeDisplayName(displayName)
+  return isVerified ? scrubbed : stripSpoofedVerifiedClaims(scrubbed)
+}
+
+/**
+ * Builds the 4 ready-to-copy Decree-13-zero-PII snippets (`socialBio`,
+ * `emailSignature`, `websiteHtml`, `websiteIframe`) for an organizer with a
+ * valid public handle, or returns `null` when no safe public handle is
+ * available.
  */
 export function buildOrganizerTrustBadgeKit(input: OrganizerTrustBadgeInput): OrganizerTrustBadgeKit | null {
   const handle = sanitizeTrustBadgeHandle(input.handle)
@@ -298,12 +316,12 @@ export function buildOrganizerTrustBadgeKit(input: OrganizerTrustBadgeInput): Or
 
   const origin = sanitizeTrustBadgeOrigin(input.origin)
   const isVerified = input.isVerified === true
-  const rawDisplayName = scrubTrustBadgeDisplayName(input.displayName)
-  const displayName = isVerified ? rawDisplayName : stripSpoofedVerifiedClaims(rawDisplayName)
+  const displayName = sanitizeTrustBadgeDisplayName(input.displayName, isVerified)
 
   const profilePath = organizerProfileHref(handle)
   const profileUrl = `${origin}${profilePath}`
   const reportUrl = `${profileUrl}/report`
+  const embedUrl = `${origin}${organizerTrustBadgeEmbedPath(handle)}`
 
   const socialBio = isVerified
     ? `Đã xác minh · Minh bạch 0% phí · Xem sao kê công khai tại ${profileUrl}`
@@ -335,6 +353,14 @@ export function buildOrganizerTrustBadgeKit(input: OrganizerTrustBadgeInput): Or
     `style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid #047857;border-radius:4px;background:#ECFDF5;color:#047857;font-family:system-ui,-apple-system,sans-serif;font-size:14px;font-weight:600;text-decoration:none">` +
     `${escapeHtml(badgeText)}</a>`
 
+  const iframeTitle = displayName ? `Huy hiệu minh bạch Give.vn · ${displayName}` : "Huy hiệu minh bạch Give.vn"
+
+  const websiteIframe =
+    `<iframe src="${escapeHtml(embedUrl)}" title="${escapeHtml(iframeTitle)}" ` +
+    `width="100%" height="${ORGANIZER_TRUST_BADGE_IFRAME_HEIGHT}" ` +
+    `style="border:0;border-radius:6px" loading="lazy" referrerpolicy="no-referrer" ` +
+    `sandbox="allow-popups allow-popups-to-escape-sandbox"></iframe>`
+
   return {
     handle,
     displayName,
@@ -342,9 +368,11 @@ export function buildOrganizerTrustBadgeKit(input: OrganizerTrustBadgeInput): Or
     origin,
     profileUrl,
     reportUrl,
+    embedUrl,
     badgeText,
     socialBio,
     emailSignature,
     websiteHtml,
+    websiteIframe,
   }
 }
