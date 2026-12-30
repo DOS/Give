@@ -61,10 +61,11 @@ describe("PublicGuideDetailPage (/huong-dan/[slug], Give v106B, DOS/Give#1447)",
     expect(generateStaticParams()).toEqual(PUBLIC_GUIDE_SLUGS.map((slug) => ({ slug })))
   })
 
-  it("generates canonical Vietnamese metadata with /huong-dan/opengraph-image for each guide and noindex for unknown slugs", async () => {
+  it("generates canonical Vietnamese metadata with dedicated /huong-dan/[slug]/opengraph-image for each guide and noindex for unknown slugs", async () => {
     for (const guide of PUBLIC_GUIDES) {
       const meta = await generateMetadata({ params: Promise.resolve({ slug: guide.id }) })
       const canonical = publicGuideHref(guide.id)
+      const expectedOgImage = `/huong-dan/${guide.id}/opengraph-image`
       expect(meta.title).toBe(guide.seoTitle)
       expect(meta.description).toBe(guide.seoDescription)
       expect(meta.alternates?.canonical).toBe(canonical)
@@ -75,15 +76,16 @@ describe("PublicGuideDetailPage (/huong-dan/[slug], Give v106B, DOS/Give#1447)",
         url: canonical,
         images: [
           {
-            url: "/huong-dan/opengraph-image",
+            url: expectedOgImage,
             width: 1200,
             height: 630,
+            alt: `${guide.seoTitle} · Give.vn`,
           },
         ],
       })
       expect(meta.twitter).toMatchObject({
         card: "summary_large_image",
-        images: ["/huong-dan/opengraph-image"],
+        images: [expectedOgImage],
       })
     }
 

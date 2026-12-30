@@ -9,6 +9,7 @@ import { isNavigableOrganizerHandle } from "./organizer-handle"
 import { ORGANIZER_KIND_LABELS, type PublicOrganizerProfile } from "./organizer-profile"
 import { ORGANIZER_SCORECARD_CAMPAIGN_LIMIT, type OrganizerScorecard } from "./organizer-scorecard"
 import { PLATFORM_STATS_CAMPAIGN_LIMIT, type PlatformStats } from "./platform-stats"
+import type { PublicGuide, PublicGuideId } from "./public-guides"
 import { truncateCodePoints } from "./viral-sharing"
 
 /**
@@ -951,6 +952,55 @@ export function buildPublicGuidesOgCardModel(): BrandOgCardModel {
     stats: ["Kiểm tra bài kêu gọi", "Chuẩn Nghị định 93 & sao kê", "Tài trợ đối ứng CSR 1:1"],
     footer: "give.vn/huong-dan",
     footerNote: "Give.vn · 0% phí nền tảng · Minh bạch từng đồng",
+  })
+}
+
+const PUBLIC_GUIDE_DETAIL_OG_SPECS: Readonly<
+  Record<
+    PublicGuideId,
+    {
+      readonly stats: readonly [string, string, string]
+      readonly footerNote: string
+    }
+  >
+> = {
+  "kiem-tra-tu-thien": {
+    stats: ["4 bước kiểm tra nhanh", "Link MXH, tài khoản & ảnh", "Miễn phí · Không lưu ảnh"],
+    footerNote: "Give.vn · Xử lý tạm theo Nghị định 13 · Minh bạch từng đồng",
+  },
+  "gay-quy-nghi-dinh-93": {
+    stats: ["10 tiêu chí Nghị định 93", "Tài khoản nhận riêng", "0% phí · Tiền về thẳng"],
+    footerNote: "Give.vn · 0% phí nền tảng · Minh bạch từng đồng",
+  },
+  "sao-ke-cong-khai": {
+    stats: ["PDF, CSV & Excel (.xlsx)", "100% trên trình duyệt", "Che thông tin cá nhân · NĐ 13"],
+    footerNote: "Give.vn · Không gửi tệp lên máy chủ · Minh bạch từng đồng",
+  },
+  "tai-tro-doi-ung-csr": {
+    stats: ["Đối ứng 1:1 minh bạch", "Tiền về thẳng chiến dịch", "0% phí · Bảng đối chiếu"],
+    footerNote: "Give.vn · 0% phí nền tảng · Không giữ tiền trung gian",
+  },
+}
+
+/**
+ * Builds a sharp, topic-specific plain-Vietnamese Open Graph card model for
+ * each canonical `/huong-dan/[slug]` guide page (Give v107B, DOS/Give#1458).
+ */
+export function buildPublicGuideDetailOgCardModel(guide: PublicGuide): BrandOgCardModel {
+  const spec = Object.hasOwn(PUBLIC_GUIDE_DETAIL_OG_SPECS, guide.id)
+    ? PUBLIC_GUIDE_DETAIL_OG_SPECS[guide.id]
+    : undefined
+  if (!spec) {
+    return buildPublicGuidesOgCardModel()
+  }
+
+  return buildBrandOgCardModel({
+    eyebrow: `Hướng dẫn · ${guide.audienceLabel} · ${guide.estimatedTimeVi}`,
+    headline: guide.title,
+    subtitle: guide.summary,
+    stats: spec.stats,
+    footer: `give.vn/huong-dan/${guide.id}`,
+    footerNote: spec.footerNote,
   })
 }
 

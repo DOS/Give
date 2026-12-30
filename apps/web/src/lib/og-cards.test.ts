@@ -17,6 +17,7 @@ import {
   buildOrganizerLandingOgCardModel,
   buildOrganizerOgCardModel,
   buildPosterStudioOgCardModel,
+  buildPublicGuideDetailOgCardModel,
   buildPublicGuidesOgCardModel,
   buildSponsorLandingOgCardModel,
   buildStatementCheckerOgCardModel,
@@ -34,6 +35,7 @@ import {
 import type { OrganizerScorecard } from "./organizer-scorecard"
 import { detectTextPiiKinds } from "./pii-guard"
 import type { PlatformStats } from "./platform-stats"
+import { PUBLIC_GUIDES, type PublicGuide } from "./public-guides"
 
 function platformStatsFixture(overrides: Partial<PlatformStats> = {}): PlatformStats {
   return {
@@ -624,6 +626,44 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
       footerNote: "Give.vn · 0% phí nền tảng · Minh bạch từng đồng",
     })
     expect(JSON.stringify(publicGuides)).not.toContain("…")
+  })
+
+  it("builds distinct plain-Vietnamese #1208-neutral OG card models for all 4 /huong-dan/[slug] guides without truncation or PII (Give v107B, DOS/Give#1458)", () => {
+    const forbiddenJargon =
+      /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres)\b|DOS\s*Claw|4\s*lớp|0%\s*giữ\s*(?:hộ\s*)?tiền/i
+    const forbiddenCsrTaxClaims = /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|thuế\s*TNDN|\bCIT\b|khấu trừ thuế/i
+
+    const footers = new Set<string>()
+    const headlines = new Set<string>()
+
+    for (const guide of PUBLIC_GUIDES) {
+      const model = buildPublicGuideDetailOgCardModel(guide)
+      expect(model.eyebrow, guide.id).toBe(`Hướng dẫn · ${guide.audienceLabel} · ${guide.estimatedTimeVi}`)
+      expect(model.headline, guide.id).toBe(guide.title)
+      expect(model.subtitle, guide.id).toBe(guide.summary)
+      expect(model.stats, guide.id).toHaveLength(3)
+      expect(model.footer, guide.id).toBe(`give.vn/huong-dan/${guide.id}`)
+      expect(model.footerNote, guide.id).toContain("Give.vn")
+
+      footers.add(model.footer)
+      headlines.add(model.headline)
+
+      const serialized = JSON.stringify(model)
+      expect(serialized, guide.id).not.toContain("…")
+      expect(serialized, guide.id).not.toMatch(forbiddenJargon)
+      expect(serialized, guide.id).not.toMatch(forbiddenCsrTaxClaims)
+      expect(
+        detectTextPiiKinds([model.eyebrow, model.headline, model.subtitle, ...model.stats, model.footerNote].join(" ")),
+        guide.id
+      ).toEqual([])
+    }
+
+    expect(footers.size).toBe(4)
+    expect(headlines.size).toBe(4)
+
+    // Defensive fallback for unknown or prototype-key guide id at runtime
+    const malformedGuide = { ...PUBLIC_GUIDES[0], id: "__proto__" } as unknown as PublicGuide
+    expect(buildPublicGuideDetailOgCardModel(malformedGuide)).toEqual(buildPublicGuidesOgCardModel())
   })
 
   it("renders a valid PNG with public cache headers and sanitizes emoji/non-Latin inputs with zero outbound fetches", async () => {
