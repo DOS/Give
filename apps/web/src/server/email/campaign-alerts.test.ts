@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { Db } from "@/lib/campaigns"
 import {
+  CONFIRM_TTL_HOURS,
   INVALID_EMAIL_MESSAGE,
   isCampaignAlertToken,
   NEUTRAL_SUBSCRIBE_MESSAGE,
@@ -167,6 +168,17 @@ describe("branded Give #047857 email rendering (DOS/Give#1178)", () => {
     expect(confirmEmail.headers["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click")
     expect(confirmEmail.idempotencyKey).not.toContain(confirmToken)
     expect(confirmEmail.headers["Message-ID"]).not.toContain(confirmToken)
+
+    // Privacy & unsubscribe copy aligns with /bao-mat v1.3 (DOS/Give#1495)
+    for (const rendered of [confirmEmail.text, confirmEmail.html]) {
+      const normalized = rendered.replace(/\s+/g, " ")
+      expect(normalized).toContain("hủy nhận email bất cứ lúc nào qua liên kết hủy đăng ký trong mỗi thư")
+      expect(normalized).toContain(
+        `dữ liệu chưa xác nhận sẽ tự xóa sau 7 ngày kể từ khi liên kết xác nhận (hiệu lực ${CONFIRM_TTL_HOURS} giờ) hết hạn`
+      )
+      expect(normalized).not.toMatch(/1\s+cú\s+nhấp\s+chuột/i)
+      expect(normalized).not.toMatch(/tự\s+xóa\s+sau\s+7\s+ngày(?=[.,;]|$)/i)
+    }
 
     // Resends with a fresh confirm token produce a distinct Message-ID & idempotencyKey
     const confirmEmailResend = buildCampaignAlertConfirmEmail({

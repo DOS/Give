@@ -469,10 +469,10 @@ export function buildCampaignAlertConfirmEmail(input: ConfirmEmailInput): Outgoi
     ],
     paragraphs: [
       `Bạn (hoặc ai đó dùng địa chỉ email này) vừa đăng ký nhận thông báo qua email cho chiến dịch “${safeTitle}” trên Give.vn mà không cần tạo tài khoản.`,
-      "Hãy bấm nút bên dưới để xác nhận. Give chỉ gửi thông báo về đúng chiến dịch này và bạn có thể hủy nhận email bất cứ lúc nào chỉ với 1 cú nhấp chuột.",
+      "Hãy bấm nút bên dưới để xác nhận. Give chỉ gửi thông báo về đúng chiến dịch này và bạn có thể hủy nhận email bất cứ lúc nào qua liên kết hủy đăng ký trong mỗi thư.",
     ],
     cta: { href: confirmUrl, label: "Xác nhận nhận thông báo" },
-    note: "Nếu bạn không đăng ký, hãy bỏ qua email này. Địa chỉ của bạn sẽ không nhận thêm thông báo nào và dữ liệu chưa xác nhận sẽ tự xóa sau 7 ngày.",
+    note: `Nếu bạn không đăng ký, hãy bỏ qua email này. Địa chỉ của bạn sẽ không nhận thêm thông báo nào và dữ liệu chưa xác nhận sẽ tự xóa sau 7 ngày kể từ khi liên kết xác nhận (hiệu lực ${CONFIRM_TTL_HOURS} giờ) hết hạn.`,
     footer: "Email xác nhận đăng ký thông báo chiến dịch từ Give.vn.",
     unsubscribeUrl,
     unsubscribePrompt: "Không muốn nhận email về chiến dịch này?",
