@@ -63,6 +63,14 @@ describe("CsrExecutiveBriefCard (Give v112C, DOS/Give#1515)", () => {
       expect(specifier).not.toContain("/server/")
       expect(specifier).not.toContain("supabase")
     }
+
+    // Also audit full component source (including closed InfoTip body text) for banned jargon & forbidden tax claims
+    const withoutCommentsOrImports = source
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/^\s*\/\/.*$/gm, "")
+      .replace(/^\s*(?:import|export)\s+.*from\s+["'][^"']+["']\s*$/gm, "")
+    expect(withoutCommentsOrImports).not.toMatch(BANNED_JARGON)
+    expect(withoutCommentsOrImports).not.toMatch(FORBIDDEN_TAX_CLAIMS)
   })
 
   it("renders a print:hidden borderless bg-surface strip with secondary min-h-11 CopyButton, InfoTip, collapsed <details> with focus-visible:outline-primary, zero .btn-primary, zero nested cards, and semantic tokens only", () => {

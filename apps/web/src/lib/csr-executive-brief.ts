@@ -1,5 +1,5 @@
 import { CANONICAL_GIVE_SHARE_ORIGIN, containsGvCode, sanitizeGiveShareOrigin } from "./give-share-origin"
-import { detectTextPiiKinds } from "./pii-guard"
+import { detectTextPiiKinds, INVISIBLE_CHARS_RE } from "./pii-guard"
 
 /**
  * Pure, client-safe & SSR-safe helpers for `/doanh-nghiep` (Give v112C, DOS/Give#1515):
@@ -75,8 +75,10 @@ const MAX_VND_BIGINT = 1_000_000_000_000_000_000n
 const MAX_SAFE_COUNT = Number.MAX_SAFE_INTEGER
 
 function parsePositiveIntOrNull(value: number | null | undefined): number | null {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return null
-  return Math.min(MAX_SAFE_COUNT, Math.trunc(value))
+  if (typeof value !== "number" || !Number.isFinite(value)) return null
+  const truncated = Math.trunc(value)
+  if (truncated <= 0) return null
+  return Math.min(MAX_SAFE_COUNT, truncated)
 }
 
 function parseNonNegativeIntOrNull(value: number | null | undefined): number | null {
@@ -117,7 +119,7 @@ function isBriefTextSafe(text: string): boolean {
 
 function sanitizeJsonLdCopy(value: string | null | undefined, fallback: string): string {
   if (typeof value !== "string") return fallback
-  const collapsed = value.replace(CONTROL_CHARS_RE, " ").replace(/\s+/g, " ").trim()
+  const collapsed = value.replace(INVISIBLE_CHARS_RE, "").replace(CONTROL_CHARS_RE, " ").replace(/\s+/g, " ").trim()
   if (!collapsed) return fallback
   return isBriefTextSafe(collapsed) ? collapsed : fallback
 }
@@ -175,7 +177,7 @@ function assembleBriefLines(safeOrigin: string, stats: CsrExecutiveBriefStats | 
 
   const lines = [
     "Gửi Ban Lãnh đạo / CEO / CFO / Ban CSR: Đề xuất xem xét chương trình tài trợ đối ứng CSR 1:1 minh bạch sao kê trên Give.vn.",
-    "- Dòng tiền & chi phí: 0% phí nền tảng trên tiền từ thiện, Give.vn không giữ tiền trung gian; tiền cộng đồng qua VietQR và phần đối ứng của doanh nghiệp chuyển thẳng vào tài khoản ngân hàng riêng của chiến dịch.",
+    "- Dòng tiền & chi phí: 0% phí nền tảng trên tiền từ thiện, Give.vn không giữ tiền trung gian; tiền cộng đồng qua VietQR và phần đối ứng của doanh nghiệp chuyển thẳng vào tài khoản ngân hàng riêng của chiến dịch (gói phần mềm hỗ trợ vận hành CSR nếu dùng được tính riêng, tách khỏi tiền từ thiện).",
     "- Đối soát & hồ sơ: Đối soát sao kê ngân hàng công khai từng giao dịch (tách biệt cam kết đối ứng và tiền thực nhận), hỗ trợ xuất bộ chứng từ CSV/PDF và Hồ sơ minh bạch theo Nghị định 93/2021 cho báo cáo ESG và kiểm toán nội bộ.",
     formatLiveStatsLine(stats),
     `- Xem chi tiết & lập bản A4: Tổng quan chương trình (${corporateUrl}) hoặc tạo đề xuất CSR 1:1 khổ A4 trong 2 phút (${proposalUrl}).`,
@@ -206,8 +208,9 @@ export function buildCsrExecutiveBrief(input: CsrExecutiveBriefInput = {}): stri
 
 /**
  * Schema.org `WebPage` + `Service` structured data for `/doanh-nghiep`.
- * Locks canonical URLs via `sanitizeGiveShareOrigin` and guarantees Decree 13
- * zero-PII and `#1208` legal/tax neutrality.
+ * Locks canonical URLs via `sanitizeGiveShareOrigin`, strips invisible/control
+ * characters and fails closed to safe built-in defaults on Decree 13 PII or
+ * `GV…` codes, and uses `#1208`-neutral default copy.
  */
 export function buildCsrCorporateWebPageJsonLd(input: CsrCorporateWebPageJsonLdInput = {}) {
   const safeOrigin = sanitizeGiveShareOrigin(input.origin)

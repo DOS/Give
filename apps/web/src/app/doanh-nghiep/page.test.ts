@@ -468,6 +468,8 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
     expect(liveBriefPreview).toContain("2 doanh nghiệp đồng hành")
     expect(liveBriefPreview).toContain("90.000.000 ₫")
     expect(liveBriefPreview).toContain("35.000.000 ₫")
+    expect(liveBriefPreview).not.toContain("Nước sạch vùng cao Hà Giang")
+    expect(liveBriefPreview).not.toContain("Công ty Cổ phần Ánh Dương")
 
     // Unique DOM IDs, semantic tokens only, and <= 1 primary CTA per section preserved
     const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
@@ -850,6 +852,10 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
       )
       expect(showcase.querySelector('a[href="#mo-phong-doi-ung"]')).not.toBeNull()
       expect(showcase.querySelector('a[href="#dang-ky"]')).not.toBeNull()
+      const dbErrorBrief = doc.querySelector("[data-csr-executive-brief-preview]")?.textContent ?? ""
+      expect(dbErrorBrief.split("\n")).toHaveLength(6)
+      expect(dbErrorBrief).toContain("5–7 ngày làm việc")
+      expect(dbErrorBrief).not.toContain("Sổ cái CSR công khai:")
     } finally {
       errorSpy.mockRestore()
     }

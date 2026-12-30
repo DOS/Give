@@ -44,6 +44,19 @@ describe("csr-executive-brief client boundary & plain-language invariants (Give 
     }
   })
 
+  it("contains zero banned jargon or forbidden tax claims anywhere in source string literals", () => {
+    const source = readFileSync(join(CURRENT_DIR, "csr-executive-brief.ts"), "utf8")
+    const withoutComments = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "")
+    const literals = [...withoutComments.matchAll(/(?:"([^"\\]*(?:\\.[^"\\]*)*)"|`([^`\\]*(?:\\.[^`\\]*)*)`)/g)].map(
+      (m) => m[1] ?? m[2] ?? ""
+    )
+    expect(literals.length).toBeGreaterThan(0)
+    for (const text of literals) {
+      expect(text).not.toMatch(BANNED_JARGON)
+      expect(text).not.toMatch(FORBIDDEN_TAX_CLAIMS)
+    }
+  })
+
   it("exports exact plain-Vietnamese button and toast labels", () => {
     expect(CSR_EXECUTIVE_BRIEF_COPY_LABEL).toBe("Chép tóm tắt gửi Ban Lãnh đạo / CSR")
     expect(CSR_EXECUTIVE_BRIEF_TOAST_LABEL).toBe("tóm tắt gửi Ban Lãnh đạo / CSR")
@@ -97,6 +110,7 @@ describe("buildCsrExecutiveBrief (Give v112C, DOS/Give#1515)", () => {
     expect(brief).toContain("Ban Lãnh đạo")
     expect(brief).toContain("0% phí nền tảng")
     expect(brief).toContain("không giữ tiền trung gian")
+    expect(brief).toContain("gói phần mềm hỗ trợ vận hành CSR nếu dùng được tính riêng, tách khỏi tiền từ thiện")
     expect(brief).toContain("Đối soát sao kê ngân hàng công khai")
     expect(brief).toContain("Nghị định 93/2021")
     expect(brief).toContain("5–7 ngày làm việc")
@@ -196,6 +210,18 @@ describe("buildCsrExecutiveBrief (Give v112C, DOS/Give#1515)", () => {
     })
     expect(nanStatsBrief).toContain("5–7 ngày làm việc")
     expect(detectTextPiiKinds(nanStatsBrief)).toEqual([])
+
+    const fractionalStatsBrief = buildCsrExecutiveBrief({
+      stats: {
+        matchedCampaignCount: 0.5,
+        distinctSponsorCount: 0.5,
+        isTruncated: true,
+        scanLimit: 0.5,
+      },
+    })
+    expect(fractionalStatsBrief).toContain("5–7 ngày làm việc")
+    expect(fractionalStatsBrief).not.toContain("0 chiến dịch")
+    expect(detectTextPiiKinds(fractionalStatsBrief)).toEqual([])
   })
 })
 
@@ -244,5 +270,14 @@ describe("buildCsrCorporateWebPageJsonLd (Give v112C, DOS/Give#1515)", () => {
     expect(serialized).not.toContain("GVA7K3M9P")
     expect(detectTextPiiKinds(serialized)).toEqual([])
     expect(containsGvCode(serialized)).toBe(false)
+
+    // Invisible/zero-width characters inside a GV code cannot bypass detection
+    const hiddenGvJsonLd = buildCsrCorporateWebPageJsonLd({
+      name: "Mã đối chiếu GV\u200bA7K3M9P",
+      description: "Thử nghiệm GV\u2060-DEMO-204",
+    })
+    expect(hiddenGvJsonLd.name).toBe(CSR_CORPORATE_DEFAULT_TITLE)
+    expect(hiddenGvJsonLd.description).toBe(CSR_CORPORATE_DEFAULT_DESCRIPTION)
+    expect(JSON.stringify(hiddenGvJsonLd)).not.toMatch(/[\u200b\u2060]/)
   })
 })
