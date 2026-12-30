@@ -17,9 +17,13 @@ import {
   clearLaunchDraftSession,
   LAUNCH_DRAFT_SESSION_STORAGE_KEY,
   LAUNCH_DRAFT_SESSION_TTL_MS,
+  MAX_LAUNCH_DRAFT_STORY_LENGTH,
+  MAX_LAUNCH_DRAFT_SUMMARY_LENGTH,
   MAX_LAUNCH_DRAFT_TITLE_LENGTH,
   parseLaunchDraftSearchParams,
   readLaunchDraftSession,
+  sanitizeLaunchDraftStory,
+  sanitizeLaunchDraftSummary,
   writeLaunchDraftSession,
 } from "./launch-draft"
 import { PreservedLaunchDraftNotice, PublicLaunchStepPreview } from "./PublicLaunchStepPreview"
@@ -1025,6 +1029,8 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
 
     expect(container.querySelector("[data-campaign-starter-templates]")).not.toBeNull()
     expect(outlineDetails().open).toBe(false)
+    expect(summaryEl().hasAttribute("name")).toBe(false)
+    expect(storyEl().hasAttribute("name")).toBe(false)
 
     // 1. Empty form -> clicking a starter template fills all fields and live-updates DraftCampaignCardPreview immediately
     const highlandBtn = container.querySelector<HTMLButtonElement>(
@@ -1047,7 +1053,7 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
         ?.textContent?.replace(/\u00a0/g, " ")
     ).toBe("0 ₫ / Mục tiêu 50.000.000 ₫")
 
-    // 2. Typing custom content and clicking another template triggers inline confirmation without wiping text
+    // 2. Typing custom content in title or summary and clicking another template triggers inline confirmation without wiping text
     setInputValue(titleEl(), "Bữa cơm cho 80 em nhỏ xã Mường Tè")
     const creativeBtn = container.querySelector<HTMLButtonElement>(
       'button[data-starter-template-id="creative_community_project"]'
@@ -1080,6 +1086,23 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
     expect(desktopCard().querySelector("[data-draft-preview-category]")?.textContent).toBe("Công nghệ")
     expect(desktopCard().querySelector("[data-draft-preview-title]")?.textContent).toBe(creative.title)
 
+    // Editing summary/story in Step 1 is also protected against overwrite and survives login handoff into Step 2 FormData
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
+        summaryEl(),
+        "Tóm tắt tùy chỉnh của dự án sáng tạo tại Đà Lạt"
+      )
+      summaryEl().dispatchEvent(new Event("input", { bubbles: true }))
+      summaryEl().dispatchEvent(new Event("change", { bubbles: true }))
+    })
+    act(() => highlandBtn.click())
+    expect(
+      container.querySelector('[role="group"][data-starter-overwrite-confirm="highland_meals_scholarship"]')
+    ).not.toBeNull()
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-starter-confirm-cancel="true"]')!.click()
+    })
+
     // 3. Clicking login CTA persists starterTemplateId/summary/story in sessionStorage (never URL) and hydrates StartCampaignForm
     const loginCta = container.querySelector<HTMLAnchorElement>("[data-launch-login-cta]")!
     expect(loginCta.getAttribute("href")).not.toContain("title")
@@ -1097,16 +1120,84 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
       title: creative.title,
       goalVnd: 80_000_000,
       starterTemplateId: "creative_community_project",
-      summary: creative.summary,
+      summary: "Tóm tắt tùy chỉnh của dự án sáng tạo tại Đà Lạt",
       story: creative.story,
     })
 
-    // Step 2 StartCampaignForm hydrates matching server template_id ("creative_product")
+    // Step 2 StartCampaignForm hydrates matching server template_id AND submits edited Step 1 summary & story in FormData
     renderForm()
     expect(typeRadio("back").checked).toBe(true)
     expect(titleInput().value).toBe(creative.title)
     expect(goalInput().value).toBe("80.000.000")
     expect(templateHiddenInput().value).toBe("creative_product")
+
+    const step2Form = container.querySelector<HTMLFormElement>("form")!
+    const step2FormData = new FormData(step2Form)
+    expect(step2FormData.get("summary")).toBe("Tóm tắt tùy chỉnh của dự án sáng tạo tại Đà Lạt")
+    expect(step2FormData.get("story")).toBe(creative.story)
+
+    // Switching to another template in Step 2 clears the Step 1 hydrated outline so the newly picked template applies cleanly
+    act(() => templateRadio("medical_emergency").click())
+    const switchedFormData = new FormData(step2Form)
+    expect(switchedFormData.get("template_id")).toBe("medical_emergency")
+    expect(switchedFormData.get("summary")).toBeNull()
+    expect(switchedFormData.get("story")).toBeNull()
+
+    // Sanitizer unit checks for summary/story (CR normalization, control-char stripping, max bounds, invalid template rejection)
+    expect(sanitizeLaunchDraftSummary(`  Tóm tắt\u0007\tngắn  ${"x".repeat(250)}`)).toHaveLength(
+      MAX_LAUNCH_DRAFT_SUMMARY_LENGTH
+    )
+    expect(sanitizeLaunchDraftStory("Dòng 1\rDòng 2\r\nDòng 3\u0000")).toBe("Dòng 1\nDòng 2\nDòng 3")
+    expect(sanitizeLaunchDraftStory("a".repeat(MAX_LAUNCH_DRAFT_STORY_LENGTH + 50))).toHaveLength(
+      MAX_LAUNCH_DRAFT_STORY_LENGTH
+    )
+
+    // Legacy ?title= URL preserves existing sessionStorage summary/story instead of wiping it
+    writeLaunchDraftSession({
+      kind: "charity",
+      title: "Tiêu đề cũ",
+      goalVnd: 50_000_000,
+      starterTemplateId: "highland_meals_scholarship",
+      summary: "Tóm tắt đã lưu trước đó",
+      story: "## Dàn ý đã lưu",
+    })
+    window.history.replaceState(null, "", "/tao-chien-dich?kind=charity&title=Ti%C3%AAu+%C4%91%E1%BB%81+m%E1%BB%9Bi")
+    act(() => {
+      root.render(
+        createElement(PublicLaunchStepPreview, {
+          initialDraft: parseLaunchDraftSearchParams({ kind: "charity", title: "Tiêu đề mới" }),
+        })
+      )
+    })
+    expect(readLaunchDraftSession()).toMatchObject({
+      kind: "charity",
+      title: "Tiêu đề mới",
+      starterTemplateId: "highland_meals_scholarship",
+      summary: "Tóm tắt đã lưu trước đó",
+      story: "## Dàn ý đã lưu",
+    })
+
+    // SSR + hydrateRoot with starterTemplateId/summary/story in sessionStorage produces zero hydration warnings
+    act(() => root.unmount())
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const ssrDiv = document.createElement("div")
+    const ssrDraft = parseLaunchDraftSearchParams({ kind: "charity", goal: "50000000" })
+    ssrDiv.innerHTML = renderToString(createElement(PublicLaunchStepPreview, { initialDraft: ssrDraft }))
+    document.body.append(ssrDiv)
+    let hydratedStarterRoot!: Root
+    try {
+      act(() => {
+        hydratedStarterRoot = hydrateRoot(ssrDiv, createElement(PublicLaunchStepPreview, { initialDraft: ssrDraft }))
+      })
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(ssrDiv.querySelector<HTMLTextAreaElement>("#preview_summary")?.value).toBe("Tóm tắt đã lưu trước đó")
+      expect(ssrDiv.querySelector<HTMLTextAreaElement>("#preview_story")?.value).toBe("## Dàn ý đã lưu")
+    } finally {
+      errorSpy.mockRestore()
+      act(() => hydratedStarterRoot.unmount())
+      ssrDiv.remove()
+      root = createRoot(container)
+    }
   })
 
   it("live-updates DraftCampaignCardPreview on Step 2 StartCampaignForm when typing title, selecting templates, or switching type (DOS/Give#1191)", () => {

@@ -122,15 +122,14 @@ function stripControlChars(value: string): string {
 }
 
 function stripControlCharsPreserveNewlines(value: string): string {
+  const normalized = value.replace(/\r\n?/g, "\n")
   let out = ""
-  for (let i = 0; i < value.length; i += 1) {
-    const code = value.charCodeAt(i)
+  for (let i = 0; i < normalized.length; i += 1) {
+    const code = normalized.charCodeAt(i)
     if (code === 0x0a) {
       out += "\n"
-    } else if (code === 0x0d) {
-      continue
     } else {
-      out += code <= 0x1f || code === 0x7f ? " " : value[i]
+      out += code <= 0x1f || code === 0x7f ? " " : normalized[i]
     }
   }
   return out
@@ -504,14 +503,29 @@ export function persistAndScrubLegacyUrlTitle(initialDraft?: Partial<SanitizedLa
     const locationGoal = parseLaunchDraftGoal(locationParams.get("goal"))
     const goalVnd = initialDraft?.goalVnd ?? locationGoal ?? existing?.goalVnd ?? null
 
+    const existingStarter = existing?.starterTemplateId ? getCampaignStarterTemplate(existing.starterTemplateId) : null
+    const preservedStarterId =
+      existingStarter && existingStarter.type === launchKindToCampaignType(kind) ? existingStarter.id : null
+    const preservedSummary = existing?.summary ?? ""
+    const preservedStory = existing?.story ?? ""
+
     const alreadyStored =
-      existing !== null && existing.kind === kind && existing.title === legacyTitle && existing.goalVnd === goalVnd
+      existing !== null &&
+      existing.kind === kind &&
+      existing.title === legacyTitle &&
+      existing.goalVnd === goalVnd &&
+      (existing.starterTemplateId ?? null) === preservedStarterId &&
+      (existing.summary ?? "") === preservedSummary &&
+      (existing.story ?? "") === preservedStory
 
     if (!alreadyStored) {
       writeLaunchDraftSession({
         kind,
         title: legacyTitle,
         goalVnd,
+        starterTemplateId: preservedStarterId,
+        summary: preservedSummary,
+        story: preservedStory,
       })
     }
   }

@@ -32,6 +32,7 @@ export interface UserDraftContentInput {
   title?: string | null
   summary?: string | null
   story?: string | null
+  goalVnd?: number | null
 }
 
 /**
@@ -176,8 +177,9 @@ export function hasUserTypedDraftContent(
   const title = (draft.title ?? "").trim()
   const summary = (draft.summary ?? "").trim()
   const story = (draft.story ?? "").trim()
+  const hasGoal = typeof draft.goalVnd === "number" && Number.isFinite(draft.goalVnd) && draft.goalVnd > 0
 
-  if (!title && !summary && !story) {
+  if (!title && !summary && !story && !hasGoal) {
     return false
   }
 
@@ -189,6 +191,7 @@ export function hasUserTypedDraftContent(
   const titleUntouched = title === "" || title === appliedTemplate.title.trim()
   const summaryUntouched = summary === "" || summary === appliedTemplate.summary.trim()
   const storyUntouched = story === "" || story === appliedTemplate.story.trim()
+  const goalUntouched = !hasGoal || draft.goalVnd === appliedTemplate.goalAmount
 
-  return !(titleUntouched && summaryUntouched && storyUntouched)
+  return !(titleUntouched && summaryUntouched && storyUntouched && goalUntouched)
 }

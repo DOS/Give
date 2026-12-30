@@ -141,9 +141,15 @@ describe("CampaignStarterTemplates (Give v103C, DOS/Give#1413)", () => {
       expect(confirmBar?.textContent).toContain("Thay nội dung hiện tại bằng mẫu này?")
       expect(confirmBar?.textContent).toContain(CAMPAIGN_STARTER_TEMPLATES[1].label)
 
-      // Cancel keeps user content intact and returns focus to the template button
+      // Confirmation opens, announces via polite status region, and moves focus to safe Cancel button
       const cancelBtn = container.querySelector<HTMLButtonElement>('[data-starter-confirm-cancel="true"]')!
       expect(cancelBtn.className).toContain("min-h-11")
+      expect(document.activeElement).toBe(cancelBtn)
+      expect(container.querySelector('[role="status"][aria-live="polite"]')?.textContent).toContain(
+        CAMPAIGN_STARTER_TEMPLATES[1].label
+      )
+
+      // Cancel keeps user content intact and returns focus to the template button
       act(() => {
         cancelBtn.click()
       })
@@ -151,21 +157,34 @@ describe("CampaignStarterTemplates (Give v103C, DOS/Give#1413)", () => {
       expect(container.querySelector("[data-starter-overwrite-confirm]")).toBeNull()
       expect(document.activeElement).toBe(templateButton("medical_hardship_support"))
 
-      // Pressing Escape inside the confirmation bar also cancels cleanly
+      // Pressing Escape on the outer container cancels cleanly and restores focus
       act(() => {
         templateButton("disaster_emergency_relief").click()
       })
-      const escBar = container.querySelector<HTMLElement>(
-        '[role="group"][data-starter-overwrite-confirm="disaster_emergency_relief"]'
-      )!
+      const outer = container.querySelector<HTMLElement>("[data-campaign-starter-templates]")!
       act(() => {
-        escBar.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+        outer.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
       })
       expect(onApplyTemplate).not.toHaveBeenCalled()
       expect(container.querySelector("[data-starter-overwrite-confirm]")).toBeNull()
       expect(document.activeElement).toBe(templateButton("disaster_emergency_relief"))
 
-      // Confirm applies the selected template and closes the inline bar
+      // Clearing the draft while confirmation is open dismisses the stale confirmation bar automatically
+      act(() => {
+        templateButton("medical_hardship_support").click()
+      })
+      expect(container.querySelector("[data-starter-overwrite-confirm]")).not.toBeNull()
+      renderStrip({
+        currentDraft: { title: "", summary: "", story: "", goalVnd: null },
+        onApplyTemplate,
+      })
+      expect(container.querySelector("[data-starter-overwrite-confirm]")).toBeNull()
+
+      // Re-open on user-typed goal alone, confirm applies the template and restores focus to the template button
+      renderStrip({
+        currentDraft: { title: "", summary: "", story: "", goalVnd: 25_000_000 },
+        onApplyTemplate,
+      })
       act(() => {
         templateButton("creative_community_project").click()
       })
@@ -179,6 +198,7 @@ describe("CampaignStarterTemplates (Give v103C, DOS/Give#1413)", () => {
       expect(onApplyTemplate).toHaveBeenCalledTimes(1)
       expect(onApplyTemplate).toHaveBeenCalledWith(CAMPAIGN_STARTER_TEMPLATES[3])
       expect(container.querySelector("[data-starter-overwrite-confirm]")).toBeNull()
+      expect(document.activeElement).toBe(templateButton("creative_community_project"))
     } finally {
       Object.defineProperty(window, "confirm", { configurable: true, writable: true, value: originalConfirm })
     }

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useId, useRef, useState, type KeyboardEvent } from "react"
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
 
 import { buttonClass } from "@/components/ui/Button"
 import { HeartIcon, SparkIcon } from "@/components/ui/icons"
@@ -43,49 +43,67 @@ export function CampaignStarterTemplates({
   const infoId = `${baseId}-info`
 
   const [pendingTemplate, setPendingTemplate] = useState<CampaignStarterTemplate | null>(null)
-  const [statusMessage, setStatusMessage] = useState<string>("")
+  const [announcement, setAnnouncement] = useState<{ text: string; seq: number }>({ text: "", seq: 0 })
   const buttonRefs = useRef<Partial<Record<CampaignStarterTemplateId, HTMLButtonElement | null>>>({})
+  const cancelButtonRef = useRef<HTMLButtonElement | null>(null)
+
+  const hasUserDraft = hasUserTypedDraftContent(currentDraft, activeTemplateId)
+  const activePendingTemplate = pendingTemplate && hasUserDraft ? pendingTemplate : null
+
+  useEffect(() => {
+    if (activePendingTemplate) {
+      cancelButtonRef.current?.focus()
+    }
+  }, [activePendingTemplate])
+
+  const announce = useCallback((text: string) => {
+    setAnnouncement((prev) => ({ text, seq: prev.seq + 1 }))
+  }, [])
 
   const applyTemplate = useCallback(
-    (template: CampaignStarterTemplate) => {
+    (template: CampaignStarterTemplate, restoreFocus: boolean) => {
       setPendingTemplate(null)
       onApplyTemplate(template)
-      setStatusMessage(`Đã điền mẫu "${template.label}". Bạn có thể sửa lại mọi thông tin trước khi tiếp tục.`)
+      announce(`Đã điền mẫu "${template.label}". Bạn có thể sửa lại mọi thông tin trước khi tiếp tục.`)
+      if (restoreFocus) {
+        buttonRefs.current[template.id]?.focus()
+      }
     },
-    [onApplyTemplate]
+    [announce, onApplyTemplate]
   )
 
   const handleTemplateClick = useCallback(
     (template: CampaignStarterTemplate) => {
-      if (hasUserTypedDraftContent(currentDraft, activeTemplateId)) {
+      if (hasUserDraft) {
         setPendingTemplate(template)
+        announce(`Thay nội dung hiện tại bằng mẫu "${template.label}"? Chọn xác nhận hoặc giữ nội dung đang viết.`)
         return
       }
-      applyTemplate(template)
+      applyTemplate(template, false)
     },
-    [activeTemplateId, applyTemplate, currentDraft]
+    [announce, applyTemplate, hasUserDraft]
   )
 
   const handleCancelOverwrite = useCallback(() => {
-    const cancelledId = pendingTemplate?.id
+    const cancelledId = activePendingTemplate?.id
     setPendingTemplate(null)
     if (cancelledId) {
       buttonRefs.current[cancelledId]?.focus()
     }
-  }, [pendingTemplate])
+  }, [activePendingTemplate])
 
-  const handleConfirmKeyDown = useCallback(
+  const handleContainerKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && activePendingTemplate) {
         event.preventDefault()
         handleCancelOverwrite()
       }
     },
-    [handleCancelOverwrite]
+    [activePendingTemplate, handleCancelOverwrite]
   )
 
   return (
-    <div data-campaign-starter-templates className={cn("space-y-3", className)}>
+    <div data-campaign-starter-templates onKeyDown={handleContainerKeyDown} className={cn("space-y-3", className)}>
       <div className="flex flex-wrap items-center gap-1.5">
         <span id={labelId} className="text-sm font-medium text-fg">
           Chọn mẫu khởi tạo nhanh
@@ -104,7 +122,7 @@ export function CampaignStarterTemplates({
       >
         {CAMPAIGN_STARTER_TEMPLATES.map((template) => {
           const isActive = activeTemplateId === template.id
-          const isPending = pendingTemplate?.id === template.id
+          const isPending = activePendingTemplate?.id === template.id
           const isCharity = template.type === "give"
           return (
             <button
@@ -144,28 +162,28 @@ export function CampaignStarterTemplates({
         })}
       </div>
 
-      {pendingTemplate && (
+      {activePendingTemplate && (
         <div
           role="group"
           aria-label="Xác nhận thay nội dung bằng mẫu khởi tạo nhanh"
-          data-starter-overwrite-confirm={pendingTemplate.id}
-          onKeyDown={handleConfirmKeyDown}
+          data-starter-overwrite-confirm={activePendingTemplate.id}
           className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface p-3 text-sm text-fg"
         >
           <p className="min-w-0 flex-1 break-words">
             Thay nội dung hiện tại bằng mẫu này?{" "}
-            <span className="font-semibold text-fg">&ldquo;{pendingTemplate.label}&rdquo;</span>
+            <span className="font-semibold text-fg">&ldquo;{activePendingTemplate.label}&rdquo;</span>
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               data-starter-confirm-apply="true"
-              onClick={() => applyTemplate(pendingTemplate)}
+              onClick={() => applyTemplate(activePendingTemplate, true)}
               className={buttonClass({ variant: "secondary", size: "sm", className: "min-h-11" })}
             >
               Thay bằng mẫu này
             </button>
             <button
+              ref={cancelButtonRef}
               type="button"
               data-starter-confirm-cancel="true"
               onClick={handleCancelOverwrite}
@@ -178,7 +196,7 @@ export function CampaignStarterTemplates({
       )}
 
       <div role="status" aria-live="polite" className="sr-only">
-        {statusMessage}
+        {announcement.text ? <span key={announcement.seq}>{announcement.text}</span> : null}
       </div>
     </div>
   )

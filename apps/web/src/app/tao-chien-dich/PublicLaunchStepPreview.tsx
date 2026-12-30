@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react"
 
 import { CampaignStarterTemplates } from "@/components/campaign/CampaignStarterTemplates"
 import { buttonClass } from "@/components/ui/Button"
@@ -117,8 +117,8 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
   const [summaryOverride, setSummaryOverride] = useState<string | null>(null)
   const [storyOverride, setStoryOverride] = useState<string | null>(null)
   const [starterOverride, setStarterOverride] = useState<CampaignStarterTemplateId | null | undefined>(undefined)
-  const [outlineOpen, setOutlineOpen] = useState(false)
   const [goalBlurred, setGoalBlurred] = useState(false)
+  const outlineDetailsRef = useRef<HTMLDetailsElement>(null)
 
   const kind = kindOverride ?? hydratedDraft.kind
   const title = titleOverride ?? hydratedDraft.title
@@ -141,7 +141,7 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
   const previewCategoryLabel =
     activeStarter && activeStarter.type === previewType ? draftCategoryLabelFromSlug(activeStarter.categorySlug) : null
 
-  const currentDraft = useMemo(() => ({ title, summary, story }), [title, summary, story])
+  const currentDraft = useMemo(() => ({ title, summary, story, goalVnd }), [goalVnd, story, summary, title])
 
   const handleApplyStarterTemplate = useCallback((template: CampaignStarterTemplate) => {
     setStarterOverride(template.id)
@@ -151,7 +151,9 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
     setSummaryOverride(template.summary)
     setStoryOverride(template.story)
     setGoalBlurred(false)
-    setOutlineOpen(true)
+    if (outlineDetailsRef.current) {
+      outlineDetailsRef.current.open = true
+    }
   }, [])
 
   function handleKindChange(nextKind: LaunchDraftKind) {
@@ -362,12 +364,7 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
             </p>
           </Field>
 
-          <details
-            data-starter-outline-details
-            open={outlineOpen}
-            onToggle={(event) => setOutlineOpen(event.currentTarget.open)}
-            className="group border-y border-border py-2"
-          >
+          <details ref={outlineDetailsRef} data-starter-outline-details className="group border-y border-border py-2">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 py-2 text-sm font-semibold text-fg [&::-webkit-details-marker]:hidden">
               <span className="min-w-0 break-words">
                 Tóm tắt &amp; khung câu chuyện{" "}

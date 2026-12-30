@@ -96,31 +96,49 @@ describe("campaign-starter-templates (Give v103C, DOS/Give#1413)", () => {
 
     // Empty or whitespace-only draft -> false
     expect(hasUserTypedDraftContent({})).toBe(false)
-    expect(hasUserTypedDraftContent({ title: "   ", summary: "\n", story: null })).toBe(false)
+    expect(hasUserTypedDraftContent({ title: "   ", summary: "\n", story: null, goalVnd: null })).toBe(false)
 
-    // Any typed content without an applied template -> true
+    // Any typed content (including goalVnd alone) without an applied template -> true
     expect(hasUserTypedDraftContent({ title: "Quỹ học bổng vùng cao" })).toBe(true)
     expect(hasUserTypedDraftContent({ summary: "Tóm tắt do tôi tự viết" })).toBe(true)
     expect(hasUserTypedDraftContent({ story: "## Câu chuyện của tôi" })).toBe(true)
+    expect(hasUserTypedDraftContent({ goalVnd: 75_000_000 })).toBe(true)
 
-    // Untouched starter template fields -> false (safe to switch templates in 1 click)
-    expect(hasUserTypedDraftContent({ title: first.title, summary: first.summary, story: first.story }, first.id)).toBe(
-      false
-    )
-
-    // Editing any single field after applying a starter template -> true (requires confirmation)
+    // Untouched starter template fields (including matching goalAmount) -> false (safe to switch templates in 1 click)
     expect(
       hasUserTypedDraftContent(
-        { title: `${first.title} — năm 2026`, summary: first.summary, story: first.story },
+        { title: first.title, summary: first.summary, story: first.story, goalVnd: first.goalAmount },
+        first.id
+      )
+    ).toBe(false)
+
+    // Editing any single field (including goalVnd) after applying a starter template -> true (requires confirmation)
+    expect(
+      hasUserTypedDraftContent(
+        { title: `${first.title} — năm 2026`, summary: first.summary, story: first.story, goalVnd: first.goalAmount },
         first.id
       )
     ).toBe(true)
     expect(
-      hasUserTypedDraftContent({ title: first.title, summary: "Tóm tắt đã chỉnh sửa", story: first.story }, first.id)
+      hasUserTypedDraftContent(
+        { title: first.title, summary: "Tóm tắt đã chỉnh sửa", story: first.story, goalVnd: first.goalAmount },
+        first.id
+      )
     ).toBe(true)
     expect(
       hasUserTypedDraftContent(
-        { title: first.title, summary: first.summary, story: `${first.story}\nThêm mốc mới.` },
+        {
+          title: first.title,
+          summary: first.summary,
+          story: `${first.story}\nThêm mốc mới.`,
+          goalVnd: first.goalAmount,
+        },
+        first.id
+      )
+    ).toBe(true)
+    expect(
+      hasUserTypedDraftContent(
+        { title: first.title, summary: first.summary, story: first.story, goalVnd: 65_000_000 },
         first.id
       )
     ).toBe(true)
