@@ -15,6 +15,9 @@ import { dbAs } from "@/lib/supabase"
 
 export const dynamic = "force-dynamic"
 
+const LIVE_CAMPAIGN_FEED_COLUMNS =
+  "id, slug, type, title, summary, goal_amount, status, prelaunch_public, starts_at, approved_at, ends_at, created_at, updated_at"
+
 interface LiveCampaignRssRow {
   id: string
   slug: string
@@ -25,6 +28,7 @@ interface LiveCampaignRssRow {
   status: CampaignStatus
   prelaunch_public: boolean | null
   starts_at: string | null
+  approved_at: string | null
   ends_at: string | null
   created_at: string
   updated_at: string
@@ -37,10 +41,12 @@ function isNotExpired(endsAt: string | null | undefined, nowMs: number): boolean
 }
 
 function resolveCampaignPublishedAt(row: LiveCampaignRssRow, nowMs: number): string {
-  if (typeof row.starts_at === "string" && row.starts_at.trim().length > 0) {
-    const startsAtMs = Date.parse(row.starts_at)
-    if (!Number.isNaN(startsAtMs) && startsAtMs <= nowMs) {
-      return row.starts_at
+  for (const candidate of [row.starts_at, row.approved_at]) {
+    if (typeof candidate === "string" && candidate.trim().length > 0) {
+      const ms = Date.parse(candidate)
+      if (!Number.isNaN(ms) && ms <= nowMs) {
+        return candidate
+      }
     }
   }
   return row.created_at
@@ -53,27 +59,49 @@ async function handleCampaignsFeed(includeBody: boolean): Promise<NextResponse> 
     const nowIso = now.toISOString()
 
     const db = dbAs()
-    const { data, error } = await db
-      .from("campaigns")
-      .select(
-        "id, slug, type, title, summary, goal_amount, status, prelaunch_public, starts_at, ends_at, created_at, updated_at"
-      )
-      .eq("status", "live")
-      .or(`ends_at.is.null,ends_at.gt.${nowIso}`)
-      .order("starts_at", { ascending: false, nullsFirst: false })
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: true })
-      .limit(CAMPAIGNS_RSS_LIMIT)
+    // Campaigns may go live either on a scheduled `starts_at` OR immediately on
+    // approval (`starts_at IS NULL`, dated by `approved_at`). Running two capped
+    // queries and merging in TS guarantees neither path can starve the other
+    // out of the 30 latest live campaigns.
+    const [datedRes, approvedNowRes] = await Promise.all([
+      db
+        .from("campaigns")
+        .select(LIVE_CAMPAIGN_FEED_COLUMNS)
+        .eq("status", "live")
+        .not("starts_at", "is", null)
+        .or(`ends_at.is.null,ends_at.gt.${nowIso}`)
+        .order("starts_at", { ascending: false })
+        .order("id", { ascending: true })
+        .limit(CAMPAIGNS_RSS_LIMIT),
+      db
+        .from("campaigns")
+        .select(LIVE_CAMPAIGN_FEED_COLUMNS)
+        .eq("status", "live")
+        .is("starts_at", null)
+        .or(`ends_at.is.null,ends_at.gt.${nowIso}`)
+        .order("approved_at", { ascending: false, nullsFirst: false })
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
+        .limit(CAMPAIGNS_RSS_LIMIT),
+    ])
 
-    if (error) throw error
+    if (datedRes.error) throw datedRes.error
+    if (approvedNowRes.error) throw approvedNowRes.error
 
-    const rows = (data ?? []) as LiveCampaignRssRow[]
+    const combinedRows = [
+      ...((datedRes.data ?? []) as LiveCampaignRssRow[]),
+      ...((approvedNowRes.data ?? []) as LiveCampaignRssRow[]),
+    ]
+
     const seenSlugs = new Set<string>()
-    const items: CampaignRssInput[] = []
-    let latestBuildMs: number | null = null
+    const candidates: Array<{
+      id: string
+      publishedMs: number
+      updatedMs: number
+      item: CampaignRssInput
+    }> = []
 
-    for (const row of rows) {
-      if (items.length >= CAMPAIGNS_RSS_LIMIT) break
+    for (const row of combinedRows) {
       if (
         typeof row.slug !== "string" ||
         row.slug.length === 0 ||
@@ -92,32 +120,41 @@ async function handleCampaignsFeed(includeBody: boolean): Promise<NextResponse> 
 
       seenSlugs.add(row.slug)
       const publishedAt = resolveCampaignPublishedAt(row, nowMs)
-      const updatedMs = Date.parse(row.updated_at || publishedAt)
       const publishedMs = Date.parse(publishedAt)
-      const candidateMs =
-        !Number.isNaN(updatedMs) && !Number.isNaN(publishedMs)
-          ? Math.max(updatedMs, publishedMs)
-          : !Number.isNaN(updatedMs)
-            ? updatedMs
-            : !Number.isNaN(publishedMs)
-              ? publishedMs
-              : Number.NaN
-      if (!Number.isNaN(candidateMs) && (latestBuildMs === null || candidateMs > latestBuildMs)) {
-        latestBuildMs = candidateMs
-      }
+      const updatedMs = Date.parse(row.updated_at || publishedAt)
 
-      items.push({
-        slug: row.slug,
-        title: row.title,
-        summary: row.summary,
-        type: row.type,
-        goalAmount: row.goal_amount,
-        publishedAt,
+      candidates.push({
+        id: row.id,
+        publishedMs: Number.isNaN(publishedMs) ? 0 : publishedMs,
+        updatedMs: Number.isNaN(updatedMs) ? (Number.isNaN(publishedMs) ? 0 : publishedMs) : updatedMs,
+        item: {
+          slug: row.slug,
+          title: row.title,
+          summary: row.summary,
+          type: row.type,
+          goalAmount: row.goal_amount,
+          publishedAt,
+        },
       })
     }
 
+    candidates.sort((a, b) => b.publishedMs - a.publishedMs || a.id.localeCompare(b.id))
+    const selected = candidates.slice(0, CAMPAIGNS_RSS_LIMIT)
+
+    let latestBuildMs: number | null = null
+    for (const entry of selected) {
+      const candidateMs = Math.max(entry.updatedMs, entry.publishedMs)
+      if (candidateMs > 0 && (latestBuildMs === null || candidateMs > latestBuildMs)) {
+        latestBuildMs = candidateMs
+      }
+    }
+
     const xml = includeBody
-      ? buildCampaignsRssXml(items, siteOrigin(), latestBuildMs !== null ? new Date(latestBuildMs) : null)
+      ? buildCampaignsRssXml(
+          selected.map((entry) => entry.item),
+          siteOrigin(),
+          latestBuildMs !== null ? new Date(latestBuildMs) : null
+        )
       : null
 
     return new NextResponse(xml, {
@@ -140,9 +177,10 @@ async function handleCampaignsFeed(includeBody: boolean): Promise<NextResponse> 
  *
  * Security & privacy invariants:
  * - Anonymous `dbAs()` only (zero `dbService()`, zero cookies/session reads).
- * - Queries at most 30 latest active public `live` campaigns (filtering expired
- *   `ends_at` in SQL and double-checking in TS via `isPublicStatus` &
- *   `isPublicCampaignVisible`; never leaks draft/pre-launch/suspended).
+ * - Queries at most 30 latest active public `live` campaigns across both
+ *   scheduled (`starts_at`) and immediate-on-approval (`starts_at IS NULL`,
+ *   dated by `approved_at`) launch paths, filtering expired `ends_at` in SQL
+ *   and double-checking in TS via `isPublicStatus` & `isPublicCampaignVisible`.
  * - Decree 13 masking & strict XML 1.0 escaping on every `<title>` and `<description>`.
  * - Returns `200 application/rss+xml; charset=utf-8`, public CDN cache
  *   (`max-age=300, s-maxage=300, stale-while-revalidate=600`), `nosniff`,

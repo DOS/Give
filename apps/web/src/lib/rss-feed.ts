@@ -86,13 +86,11 @@ const GROUPED_CCCD_12_RE = /(?<![A-Za-z0-9.,/])(?<![A-Za-z0-9]-)0(?:[\s.-]?\d){1
 const LABELED_ACCOUNT_RE =
   /((?:số\s+tài\s+khoản|tài\s+khoản|STK|số\s*TK|so\s*TK|(?<!\p{L})(?:TK|ACC))(?:\s*[:#.-])?\s*)(\d(?:[\s.-]?\d){7,19})(?![A-Za-z0-9]|[.,/-]\d)/giu
 const KEYCAP_COMBINING_RE = /(?<=\d)[\ufe00-\ufe0f]*\u20e3/g
-const DIGIT_TYPOGRAPHIC_RUN_RE = /(?<!\d)\d+(?:[\s.\-\u2010-\u2015\u2212]+\d+)+/g
-const TYPOGRAPHIC_DASH_WITH_SPACES_RE = /[ \t]*[\u2010-\u2015\u2212][ \t]*/g
-const DATE_RANGE_FRAGMENT_RE =
-  /^(?:\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})\s*[-\u2010-\u2015\u2212]\s*(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})$/
-const SHORT_DATE_RANGE_GLOBAL_RE =
-  /(?<![\d/.-])\d{1,2}[/.-]\d{1,2}\s*[-\u2010-\u2015\u2212]\s*\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}(?![\d/.-])/g
-const SINGLE_DATE_FRAGMENT_RE = /^(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})$/
+const DIGIT_DASH_RUN_RE = /(?<!\d)\d+(?:[\s.\-\u2010-\u2015\u2212]+\d+)+/g
+const DASH_NEEDS_NORMALIZE_RE = /[\u2010-\u2015\u2212]|\d[ \t]+-[ \t]*\d|\d[ \t]*-[ \t]+\d/
+const ANY_DASH_WITH_SPACES_RE = /[ \t]*[-\u2010-\u2015\u2212][ \t]*/g
+const PROTECTED_DATE_OR_RANGE_RE =
+  /(?<![\d/.-])(?:\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{4})?\s*[-\u2010-\u2015\u2212]\s*\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2}\s*[-\u2010-\u2015\u2212]\s*\d{4}[/.-]\d{1,2}[/.-]\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})(?![\d/.-])/g
 const VND_GROUPED_FRAGMENT_RE = /^[1-9]\d{0,2}(?:\.\d{3})+$/
 const YEAR_RANGE_FRAGMENT_RE = /^(?:19|20)\d{2}\s*[-\u2010-\u2015\u2212]\s*(?:19|20)\d{2}$/
 const DIGIT_BRIDGED_EMOJI_RE =
@@ -151,31 +149,98 @@ function truncateCodePoints(text: string, maxLength: number): string {
     .trimEnd()}…`
 }
 
-function isDateOrYearRange(fragment: string): boolean {
-  const trimmed = fragment.trim()
-  return DATE_RANGE_FRAGMENT_RE.test(trimmed) || YEAR_RANGE_FRAGMENT_RE.test(trimmed)
+function isValidDayMonth(day: number, month: number): boolean {
+  return day >= 1 && day <= 31 && month >= 1 && month <= 12
+}
+
+function isValidYear(year: number): boolean {
+  return year >= 1900 && year <= 2999
+}
+
+function isValidSingleDate(part: string): boolean {
+  const dmy = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(part)
+  if (dmy) return isValidDayMonth(Number(dmy[1]), Number(dmy[2])) && isValidYear(Number(dmy[3]))
+  const ymd = /^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})$/.exec(part)
+  if (ymd) return isValidYear(Number(ymd[1])) && isValidDayMonth(Number(ymd[3]), Number(ymd[2]))
+  return false
+}
+
+function isValidDateOrRangeToken(token: string): boolean {
+  const trimmed = token.trim()
+  if (isValidSingleDate(trimmed)) return true
+  const range =
+    /^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{4}))?\s*[-\u2010-\u2015\u2212]\s*(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(
+      trimmed
+    )
+  if (range) {
+    const startYearOk = range[3] === undefined || isValidYear(Number(range[3]))
+    return (
+      isValidDayMonth(Number(range[1]), Number(range[2])) &&
+      startYearOk &&
+      isValidDayMonth(Number(range[4]), Number(range[5])) &&
+      isValidYear(Number(range[6]))
+    )
+  }
+  const isoRange =
+    /^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})\s*[-\u2010-\u2015\u2212]\s*(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})$/.exec(trimmed)
+  if (isoRange) {
+    return (
+      isValidYear(Number(isoRange[1])) &&
+      isValidDayMonth(Number(isoRange[3]), Number(isoRange[2])) &&
+      isValidYear(Number(isoRange[4])) &&
+      isValidDayMonth(Number(isoRange[6]), Number(isoRange[5]))
+    )
+  }
+  return false
+}
+
+function encodeAlphaIndex(index: number): string {
+  let n = index
+  let out = ""
+  do {
+    out = String.fromCharCode(65 + (n % 26)) + out
+    n = Math.floor(n / 26) - 1
+  } while (n >= 0)
+  return out
+}
+
+function stashProtectedDates(text: string): { text: string; tokens: readonly [string, string][] } {
+  let sentinel = "GIVEDATETOK"
+  while (text.includes(sentinel)) sentinel += "X"
+  const tokens: [string, string][] = []
+  const replaced = text.replace(PROTECTED_DATE_OR_RANGE_RE, (match) => {
+    if (!isValidDateOrRangeToken(match)) return match
+    const placeholder = `${sentinel}_${encodeAlphaIndex(tokens.length)}_END`
+    tokens.push([placeholder, match])
+    return placeholder
+  })
+  return { text: replaced, tokens }
+}
+
+function restoreProtectedDates(text: string, tokens: readonly [string, string][]): string {
+  let out = text
+  for (const [placeholder, original] of tokens) {
+    out = out.replace(placeholder, original)
+  }
+  return out
 }
 
 function isProtectedNonPiiNumber(fragment: string): boolean {
   const trimmed = fragment.trim()
-  return isDateOrYearRange(trimmed) || SINGLE_DATE_FRAGMENT_RE.test(trimmed) || VND_GROUPED_FRAGMENT_RE.test(trimmed)
+  return YEAR_RANGE_FRAGMENT_RE.test(trimmed) || VND_GROUPED_FRAGMENT_RE.test(trimmed)
 }
 
-function hasRemainingPii(text: string): boolean {
-  return detectTextPiiKinds(text.replace(SHORT_DATE_RANGE_GLOBAL_RE, " ")).length > 0
-}
-
-function normalizePiiTypographicDashes(text: string): string {
-  return text.replace(DIGIT_TYPOGRAPHIC_RUN_RE, (run) => {
-    if (!/[\u2010-\u2015\u2212]/.test(run)) return run
-    if (isDateOrYearRange(run)) return run
+function normalizePiiDashes(text: string): string {
+  return text.replace(DIGIT_DASH_RUN_RE, (run) => {
+    if (!DASH_NEEDS_NORMALIZE_RE.test(run)) return run
+    if (YEAR_RANGE_FRAGMENT_RE.test(run.trim())) return run
     if (run.replace(/\D/g, "").length < 9) return run
-    return run.replace(TYPOGRAPHIC_DASH_WITH_SPACES_RE, "-")
+    return run.replace(ANY_DASH_WITH_SPACES_RE, "-")
   })
 }
 
 function applyDecree13Masks(text: string): string {
-  const normalized = normalizePiiTypographicDashes(text)
+  const normalized = normalizePiiDashes(text)
   return maskDecree13Text(normalized)
     .replace(GV_DEMO_CODE_RE, "[đã ẩn mã]")
     .replace(GV_RECEIPT_CODE_RE, "[đã ẩn mã]")
@@ -188,7 +253,6 @@ function applyDecree13Masks(text: string): string {
       return `••••${digits.slice(-3)}`
     })
     .replace(GROUPED_CCCD_12_RE, (match) => {
-      if (isDateOrYearRange(match)) return match
       const digits = match.replace(/\D/g, "")
       return `••••${digits.slice(-4)}`
     })
@@ -201,11 +265,12 @@ function applyDecree13Masks(text: string): string {
 /**
  * Normalizes and Decree-13-masks text for RSS `<title>`, `<description>`, and
  * `<category>` nodes: strips illegal XML 1.0 and invisible/zero-width chars,
- * applies NFKC (normalizing fullwidth digits), collapses whitespace, scrubs
- * accidental emails, Vietnamese mobile/landline phones (including bracketed,
+ * applies NFKC (normalizing fullwidth digits), collapses whitespace, stashes
+ * valid dates/date ranges behind digit-free placeholders, scrubs accidental
+ * emails, Vietnamese mobile/landline phones (including bracketed, spaced-hyphen,
  * typographic-dash, and emoji/keycap-obfuscated forms), CMND/CCCD, raw or
- * dot-grouped bank accounts, and `GV` receipt codes, while preserving
- * dot-grouped VND amounts (`125.000.000 ₫`) and date/year ranges.
+ * dot-grouped bank accounts, and `GV` receipt codes, and restores valid dates
+ * while preserving dot-grouped VND amounts (`125.000.000 ₫`) and year ranges.
  */
 export function sanitizeRssText(input: string | null | undefined, maxLength = 600): string {
   if (typeof input !== "string") return ""
@@ -216,25 +281,27 @@ export function sanitizeRssText(input: string | null | undefined, maxLength = 60
     .trim()
   if (!cleaned) return ""
 
-  let masked = applyDecree13Masks(cleaned).replace(/\s+/g, " ").trim()
+  const stashed = stashProtectedDates(cleaned)
+  let masked = applyDecree13Masks(stashed.text).replace(/\s+/g, " ").trim()
 
   // Defense-in-depth second pass for adversarial obfuscation (keycap emojis
   // or emoji-bridged digits) caught by `detectTextPiiKinds`.
-  if (hasRemainingPii(masked)) {
+  if (detectTextPiiKinds(masked).length > 0) {
     const deobfuscated = masked.replace(KEYCAP_COMBINING_RE, "").replace(DIGIT_BRIDGED_EMOJI_RE, " ")
     masked = applyDecree13Masks(deobfuscated).replace(/\s+/g, " ").trim()
   }
 
   // Final fail-closed guard if any exotic digit pattern still triggers PII detection.
-  if (hasRemainingPii(masked)) {
+  if (detectTextPiiKinds(masked).length > 0) {
     masked = masked
       .replace(/\d(?:[\s.-]?\d){6,}/g, (match) => (isProtectedNonPiiNumber(match) ? match : "[đã ẩn theo NĐ 13]"))
       .replace(/\s+/g, " ")
       .trim()
   }
 
-  if (!masked) return ""
-  return truncateCodePoints(masked, maxLength)
+  const restored = restoreProtectedDates(masked, stashed.tokens).replace(/\s+/g, " ").trim()
+  if (!restored) return ""
+  return truncateCodePoints(restored, maxLength)
 }
 
 /** Formats a valid timestamp into RFC 822 (`Day, DD Mon YYYY HH:MM:SS GMT`) for RSS 2.0 `pubDate`/`lastBuildDate`. */

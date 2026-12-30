@@ -134,6 +134,7 @@ describe("rss-feed pure XML 2.0 builders (Give v112E, DOS/Give#1517)", () => {
     ["en-dash phone", "Liên hệ 0912\u2013345\u2013678", ["0912", "345"]],
     ["em-dash phone", "Liên hệ 0912\u2014345\u2014678", ["0912", "345"]],
     ["spaced en-dash phone", "Liên hệ 0912 \u2013 345 \u2013 678", ["0912", "345"]],
+    ["spaced ASCII-hyphen phone", "Liên hệ 0912 - 345 - 678", ["0912", "345"]],
     ["typographic-dash CCCD", "CCCD 0012\u20130304\u20135678", ["0012", "0304"]],
     ["fullwidth phone", "Liên hệ ０９１２３４５６７８", ["０９１２", "0912", "345"]],
     ["keycap phone", "Gọi 0️⃣9️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣8️⃣", ["0912", "0️⃣", "345"]],
@@ -155,12 +156,14 @@ describe("rss-feed pure XML 2.0 builders (Give v112E, DOS/Give#1517)", () => {
     expect(detectTextPiiKinds(sanitized)).toEqual([])
   })
 
-  it("preserves ordinary date ranges, year ranges, and dot-grouped VND amounts while masking XML item fields", () => {
+  it("preserves ordinary dates, date ranges, year ranges, and dot-grouped VND amounts while masking XML item fields", () => {
     const preserved = sanitizeRssText(
-      "Đợt tiếp nhận 01.01-15.01.2026 và 01.01\u201315.01.2026 niên khóa 2025\u20132026 (2025-2026), mục tiêu 125.000.000 ₫."
+      "Đợt tiếp nhận 01.01-15.01.2026, 01.01-15.1.2026 và 01.01\u201315.01.2026 khai giảng 05.09.2026 120 học sinh niên khóa 2025\u20132026 (2025-2026), mục tiêu 125.000.000 ₫."
     )
     expect(preserved).toContain("01.01-15.01.2026")
+    expect(preserved).toContain("01.01-15.1.2026")
     expect(preserved).toContain("01.01\u201315.01.2026")
+    expect(preserved).toContain("05.09.2026 120 học sinh")
     expect(preserved).toContain("2025\u20132026")
     expect(preserved).toContain("2025-2026")
     expect(preserved).toContain("125.000.000 ₫")

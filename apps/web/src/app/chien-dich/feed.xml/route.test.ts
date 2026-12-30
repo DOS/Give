@@ -52,7 +52,8 @@ describe("GET & HEAD /chien-dich/feed.xml (Give v112E, DOS/Give#1517)", () => {
     expect(codeOnly).not.toContain("headers(")
 
     state.handler = (call) => {
-      if (call.target === "campaigns") {
+      if (call.target !== "campaigns") return { data: [] }
+      if (op(call, "not")?.[0] === "starts_at") {
         return {
           data: [
             {
@@ -65,23 +66,10 @@ describe("GET & HEAD /chien-dich/feed.xml (Give v112E, DOS/Give#1517)", () => {
               status: "live",
               prelaunch_public: false,
               starts_at: "2026-12-20T00:00:00.000Z",
+              approved_at: "2026-12-19T12:00:00.000Z",
               ends_at: "2999-01-01T00:00:00.000Z",
               created_at: "2026-12-19T00:00:00.000Z",
               updated_at: "2026-12-29T12:00:00.000Z",
-            },
-            {
-              id: "c-live-2",
-              slug: "sach-noi-mien-phi",
-              type: "back",
-              title: "Thư viện sách nói cộng đồng",
-              summary: null,
-              goal_amount: 50_000_000,
-              status: "live",
-              prelaunch_public: false,
-              starts_at: null,
-              ends_at: null,
-              created_at: "2026-12-18T00:00:00.000Z",
-              updated_at: "2026-12-28T06:00:00.000Z",
             },
             // Non-live & unsafe rows returned by a misbehaving query must be dropped by TS double-checks:
             {
@@ -93,7 +81,8 @@ describe("GET & HEAD /chien-dich/feed.xml (Give v112E, DOS/Give#1517)", () => {
               goal_amount: 10_000_000,
               status: "draft",
               prelaunch_public: false,
-              starts_at: null,
+              starts_at: "2026-12-29T00:00:00.000Z",
+              approved_at: null,
               ends_at: null,
               created_at: "2026-12-29T00:00:00.000Z",
               updated_at: "2026-12-29T00:00:00.000Z",
@@ -108,6 +97,7 @@ describe("GET & HEAD /chien-dich/feed.xml (Give v112E, DOS/Give#1517)", () => {
               status: "approved",
               prelaunch_public: true,
               starts_at: "2999-06-01T00:00:00.000Z",
+              approved_at: "2026-12-29T00:00:00.000Z",
               ends_at: null,
               created_at: "2026-12-29T00:00:00.000Z",
               updated_at: "2026-12-29T00:00:00.000Z",
@@ -121,7 +111,8 @@ describe("GET & HEAD /chien-dich/feed.xml (Give v112E, DOS/Give#1517)", () => {
               goal_amount: 30_000_000,
               status: "suspended",
               prelaunch_public: false,
-              starts_at: null,
+              starts_at: "2026-12-29T00:00:00.000Z",
+              approved_at: "2026-12-29T00:00:00.000Z",
               ends_at: null,
               created_at: "2026-12-29T00:00:00.000Z",
               updated_at: "2026-12-29T00:00:00.000Z",
@@ -136,6 +127,7 @@ describe("GET & HEAD /chien-dich/feed.xml (Give v112E, DOS/Give#1517)", () => {
               status: "live",
               prelaunch_public: false,
               starts_at: "2025-01-01T00:00:00.000Z",
+              approved_at: "2025-01-01T00:00:00.000Z",
               ends_at: "2025-02-01T00:00:00.000Z",
               created_at: "2025-01-01T00:00:00.000Z",
               updated_at: "2025-01-01T00:00:00.000Z",
@@ -149,10 +141,32 @@ describe("GET & HEAD /chien-dich/feed.xml (Give v112E, DOS/Give#1517)", () => {
               goal_amount: 10_000_000,
               status: "live",
               prelaunch_public: false,
-              starts_at: null,
+              starts_at: "2026-12-29T00:00:00.000Z",
+              approved_at: "2026-12-29T00:00:00.000Z",
               ends_at: null,
               created_at: "2026-12-29T00:00:00.000Z",
               updated_at: "2026-12-29T00:00:00.000Z",
+            },
+          ],
+        }
+      }
+      if (op(call, "is")?.[0] === "starts_at") {
+        return {
+          data: [
+            {
+              id: "c-live-2",
+              slug: "sach-noi-mien-phi",
+              type: "back",
+              title: "Thư viện sách nói cộng đồng",
+              summary: null,
+              goal_amount: 50_000_000,
+              status: "live",
+              prelaunch_public: false,
+              starts_at: null,
+              approved_at: "2026-12-21T08:00:00.000Z",
+              ends_at: null,
+              created_at: "2026-12-01T00:00:00.000Z",
+              updated_at: "2026-12-28T06:00:00.000Z",
             },
           ],
         }
@@ -171,16 +185,24 @@ describe("GET & HEAD /chien-dich/feed.xml (Give v112E, DOS/Give#1517)", () => {
     expect(state.dbAsTokens).toEqual([undefined])
     expect(state.dbServiceCalls).toBe(0)
 
-    const queryCall = state.calls.find((c) => c.target === "campaigns")
-    expect(queryCall).toBeDefined()
-    expect(op(queryCall, "eq")).toEqual(["status", "live"])
-    expect(op(queryCall, "or")?.[0]).toMatch(/^ends_at\.is\.null,ends_at\.gt\.\d{4}-\d{2}-\d{2}T/)
-    expect(queryCall?.ops.filter((entry) => entry[0] === "order").map((entry) => entry.slice(1))).toEqual([
-      ["starts_at", { ascending: false, nullsFirst: false }],
+    const datedCall = state.calls.find((c) => c.target === "campaigns" && op(c, "not")?.[0] === "starts_at")
+    const nullStartCall = state.calls.find((c) => c.target === "campaigns" && op(c, "is")?.[0] === "starts_at")
+    expect(datedCall).toBeDefined()
+    expect(nullStartCall).toBeDefined()
+    for (const q of [datedCall, nullStartCall]) {
+      expect(op(q, "eq")).toEqual(["status", "live"])
+      expect(op(q, "or")?.[0]).toMatch(/^ends_at\.is\.null,ends_at\.gt\.\d{4}-\d{2}-\d{2}T/)
+      expect(op(q, "limit")).toEqual([CAMPAIGNS_RSS_LIMIT])
+    }
+    expect(datedCall?.ops.filter((entry) => entry[0] === "order").map((entry) => entry.slice(1))).toEqual([
+      ["starts_at", { ascending: false }],
+      ["id", { ascending: true }],
+    ])
+    expect(nullStartCall?.ops.filter((entry) => entry[0] === "order").map((entry) => entry.slice(1))).toEqual([
+      ["approved_at", { ascending: false, nullsFirst: false }],
       ["created_at", { ascending: false }],
       ["id", { ascending: true }],
     ])
-    expect(op(queryCall, "limit")).toEqual([CAMPAIGNS_RSS_LIMIT])
 
     const xml = await res.text()
     expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>')
@@ -191,6 +213,9 @@ describe("GET & HEAD /chien-dich/feed.xml (Give v112E, DOS/Give#1517)", () => {
     expect(xml).toContain("<link>https://give.vn/chien-dich/sach-noi-mien-phi</link>")
     expect(xml).toContain("&lt;Bản Mây&gt; &amp;")
     expect(xml).toContain("120.000.000 ₫")
+    // Immediate-on-approval campaign (approved_at 2026-12-21) sorts ahead of older scheduled campaign (starts_at 2026-12-20)
+    expect(xml.indexOf("sach-noi-mien-phi")).toBeLessThan(xml.indexOf("xay-truong-ban-may"))
+    expect(xml).toContain("<pubDate>Mon, 21 Dec 2026 08:00:00 GMT</pubDate>")
     expect(xml).toContain("<pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>")
     expect(xml).toContain("<lastBuildDate>Tue, 29 Dec 2026 12:00:00 GMT</lastBuildDate>")
 
@@ -217,6 +242,57 @@ describe("GET & HEAD /chien-dich/feed.xml (Give v112E, DOS/Give#1517)", () => {
     expect(headRes.headers.get("x-robots-tag")).toBe("noindex, follow")
     expect(headRes.headers.get("set-cookie")).toBeNull()
     expect(await headRes.text()).toBe("")
+  })
+
+  it("ranks a newly approved null-start campaign ahead of 30 older dated live campaigns and caps the merged feed at 30", async () => {
+    const datedRows = Array.from({ length: 30 }, (_, idx) => ({
+      id: `dated-${String(idx + 1).padStart(2, "0")}`,
+      slug: `dated-campaign-${idx + 1}`,
+      type: "give" as const,
+      title: `Chiến dịch theo lịch ${idx + 1}`,
+      summary: "Mô tả ngắn",
+      goal_amount: 10_000_000,
+      status: "live" as const,
+      prelaunch_public: false,
+      starts_at: new Date(Date.UTC(2026, 11, 20, 0, 30 - idx, 0)).toISOString(),
+      approved_at: new Date(Date.UTC(2026, 11, 19, 0, 0, 0)).toISOString(),
+      ends_at: null,
+      created_at: new Date(Date.UTC(2026, 11, 18, 0, 0, 0)).toISOString(),
+      updated_at: new Date(Date.UTC(2026, 11, 20, 0, 30 - idx, 0)).toISOString(),
+    }))
+
+    const newerNullStartRow = {
+      id: "null-start-newest",
+      slug: "mo-ngay-khi-duyet-moi-nhat",
+      type: "give" as const,
+      title: "Chiến dịch mở ngay khi duyệt",
+      summary: "Vừa được duyệt hôm nay dù tạo bản nháp từ tháng trước.",
+      goal_amount: 80_000_000,
+      status: "live" as const,
+      prelaunch_public: false,
+      starts_at: null,
+      approved_at: "2026-12-29T15:30:00.000Z",
+      ends_at: null,
+      created_at: "2026-11-01T00:00:00.000Z",
+      updated_at: "2026-12-29T15:30:00.000Z",
+    }
+
+    state.handler = (call) => {
+      if (call.target !== "campaigns") return { data: [] }
+      if (op(call, "not")?.[0] === "starts_at") return { data: datedRows }
+      if (op(call, "is")?.[0] === "starts_at") return { data: [newerNullStartRow] }
+      return { data: [] }
+    }
+
+    const res = await GET()
+    expect(res.status).toBe(200)
+    const xml = await res.text()
+    expect(xml.match(/<item>/g)?.length).toBe(CAMPAIGNS_RSS_LIMIT)
+    expect(xml).toContain("<link>https://give.vn/chien-dich/mo-ngay-khi-duyet-moi-nhat</link>")
+    expect(xml).toContain("<pubDate>Tue, 29 Dec 2026 15:30:00 GMT</pubDate>")
+    expect(xml.indexOf("mo-ngay-khi-duyet-moi-nhat")).toBeLessThan(xml.indexOf("dated-campaign-1"))
+    // Oldest dated row (30th) is evicted by the newer null-start campaign so total stays 30
+    expect(xml).not.toContain("dated-campaign-30")
   })
 
   it("returns 200 valid empty RSS 2.0 XML when zero live campaigns exist", async () => {
