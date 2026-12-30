@@ -12,15 +12,51 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2026-12-30): Active Development (Give v105 LIVE → Give v106 on
-> `dev`).** **Give v105** is LIVE on Production (`https://give.vn`, `PR #1445`,
-> `a0f5872037e488f63a559ad0ff7d7e4f03d60a6d`, Vercel
-> `dpl_6nZHA6f1suLaACc9vgLYg41iXipq`, `● Ready`, 8/8 live routes HTTP `200`).
+> **Status (2026-12-30): Active Development (Give v106 LIVE → Give v107 on
+> `dev`).** **Give v106** is LIVE on Production (`https://give.vn`, `PR #1456`,
+> `5083d578de6fd3a6ec1d9d0c556943bb2eaa05d5`, Vercel
+> `dpl_67RZiz5dcYHUty1sqoHRdj8YmDt9`, `● Ready`, 10/10 live routes HTTP `200`).
 
-- Give v106A: Post-v105 P2 hardening: 3 s connect timeout on the campaign alert
-  continuation, bracketed mobile numbers and invisible characters no longer slip
-  past PII scrubbing, spoofed verification claims fail closed, no CSR placeholder
-  leak on long input, numeric subdomains rejected (`#1446`).
+- Give v107A: Post-v106 P2 PII/sanitizer hardening (union scan in
+  `detectTextPiiKinds` for emoji-separated adjacent phone numbers, unconditional
+  `scrubInviteTitlePii` in `sanitizeInviteTitle`, numeric-subdomain & defensive
+  optional-chaining hardening in `community-reply.ts`, shared
+  `INVISIBLE_CHARS_RE`/`BRACKETED_VN_MOBILE_RE` & `GV…` receipt code parity in
+  `organizer-faq-replies.ts`) & Give v106 LIVE docs sync (`#1457`).
+
+### Give v106 (2026-12-30)
+
+Promoted to Production via `PR #1456` (`main`
+`5083d578de6fd3a6ec1d9d0c556943bb2eaa05d5`, `dev`
+`04e4161a16c000d7454c00ad15824030dd8c39b5`, Vercel
+`dpl_67RZiz5dcYHUty1sqoHRdj8YmDt9` / `https://give-an0h39xnb-metados.vercel.app`,
+`● Ready`, aliased to `https://give.vn`). Verified `10/10` live routes HTTP
+`200`: `/`, `/huong-dan`, `/huong-dan/kiem-tra-tu-thien`,
+`/huong-dan/gay-quy-nghi-dinh-93`, `/huong-dan/sao-ke-cong-khai`,
+`/huong-dan/tai-tro-doi-ung-csr`, `/de-xuat-csr/opengraph-image` (`HTTP/2 200`,
+`image/png`, `nosniff`, `0` `Set-Cookie`), `/nghi-dinh-93/opengraph-image`
+(`HTTP/2 200`, `image/png`, `nosniff`, `0` `Set-Cookie`), `/kiem-tra`,
+`/sitemap.xml` (all 5 `/huong-dan` URLs verified). Rollback baseline: Give v105
+(`a0f5872037e488f63a559ad0ff7d7e4f03d60a6d`,
+`dpl_6nZHA6f1suLaACc9vgLYg41iXipq`).
+
+- Give v106A: Post-v105 P2 hardening (3s per-dispatch undici connect timeout,
+  bracketed-mobile & ZWJ/emoji-split PII guards, bounded
+  `MAX_SPOOF_STRIP_PASSES`, shelter slice guard, numeric-subdomain parity) &
+  Give v105 LIVE docs sync (`#1446` / `#1454`, `04e4161a`)
+- Give v106B: 4 dedicated Vietnamese SEO guide sub-pages (`/huong-dan/[slug]`),
+  `BreadcrumbList`/`HowTo`/`FAQPage` JSON-LD, and `sitemap.ts` (`#1447` /
+  `#1451`, `099b2dde`)
+- Give v106C: 1-click polite, neutral, non-defamatory community comment reply
+  (`"Chép nhận xét đăng bình luận"`) on `/kiem-tra` results
+  (`community-reply.ts` and shared `link-target.ts`) (`#1448` / `#1452`,
+  `ba5b3205`)
+- Give v106D: 1-click 4-template Organizer Donor FAQ Reply Kit
+  (`OrganizerFaqReplyKit`) on `/quan-ly/chien-dich/[id]` (`#264` co-organizer
+  isolated) (`#1449` / `#1455`, `d0256e00`)
+- Give v106E: Dedicated `1200×630` Vietnamese OG/Twitter card metadata parity
+  for `/de-xuat-csr` & `/nghi-dinh-93` (`#1208`-neutral, plain Vietnamese)
+  (`#1450` / `#1453`, `06c1842a`)
 
 ### Give v105 (2026-12-30)
 

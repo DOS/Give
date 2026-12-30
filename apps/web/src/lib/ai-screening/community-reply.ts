@@ -175,7 +175,8 @@ function hasDecodedTargetUrlPii(safeTargetUrl: string): boolean {
  * Sanitizes an origin strictly to `https://give.vn` or `https://*.give.vn`.
  * Canonicalizes `https://www.give.vn` (and trailing root dot) to `https://give.vn`.
  * Rejects non-HTTPS, port-bearing, credential-bearing, `*.vercel.app`, localhost,
- * PII/`GV…`-bearing subdomains, or third-party hosts by falling back to `https://give.vn`.
+ * numeric (`>= 9`-digit) or PII/`GV…`-bearing subdomains, or third-party hosts by
+ * falling back to `https://give.vn`.
  */
 export function sanitizeCommunityReplyOrigin(origin?: string | null): string {
   if (typeof origin !== "string") return CANONICAL_GIVE_ORIGIN
@@ -187,7 +188,9 @@ export function sanitizeCommunityReplyOrigin(origin?: string | null): string {
     if (parsed.port !== "" || parsed.username !== "" || parsed.password !== "") return CANONICAL_GIVE_ORIGIN
     const host = parsed.hostname.toLowerCase().replace(/\.$/, "")
     if (!GIVE_HOSTNAME_RE.test(host)) return CANONICAL_GIVE_ORIGIN
-    if (detectTextPiiKinds(host).length > 0 || containsGvCode(host)) return CANONICAL_GIVE_ORIGIN
+    if (SLUG_LONG_DIGITS_RE.test(host) || detectTextPiiKinds(host).length > 0 || containsGvCode(host)) {
+      return CANONICAL_GIVE_ORIGIN
+    }
     if (host === "www.give.vn") return CANONICAL_GIVE_ORIGIN
     return `https://${host}`
   } catch {
@@ -282,7 +285,10 @@ function isIncompleteLinkSource(report: ScreeningReport): boolean {
 }
 
 function hasPassingSignal(report: ScreeningReport, signalId: string): boolean {
-  const candidates = [...SCREENING_PILLARS.flatMap((key) => report.pillars[key]?.signals ?? []), ...report.signals]
+  const candidates = [
+    ...SCREENING_PILLARS.flatMap((key) => report.pillars?.[key]?.signals ?? []),
+    ...(report.signals ?? []),
+  ]
   return candidates.some((signal) => signal.id === signalId && signal.severity === "pass")
 }
 
@@ -299,7 +305,10 @@ function countObservableCheckPoints(
   let hasDosafeAlertSignal = false
   let hasAiAlertSignal = false
 
-  const candidates = [...SCREENING_PILLARS.flatMap((key) => report.pillars[key]?.signals ?? []), ...report.signals]
+  const candidates = [
+    ...SCREENING_PILLARS.flatMap((key) => report.pillars?.[key]?.signals ?? []),
+    ...(report.signals ?? []),
+  ]
   for (const signal of candidates) {
     if (signal.severity !== "flag" && signal.severity !== "warn") continue
     const dedupeKey = `${signal.id}:${signal.titleVi}`
@@ -311,7 +320,7 @@ function countObservableCheckPoints(
   }
 
   if (!hasDosafeAlertSignal) {
-    for (const verdict of report.dosafe.verdicts) {
+    for (const verdict of report.dosafe?.verdicts ?? []) {
       if (
         verdict.flagged ||
         verdict.clusterLinked ||
@@ -325,19 +334,70 @@ function countObservableCheckPoints(
     }
   }
 
-  if (!hasAiAlertSignal && Array.isArray(report.ai.scamIndicatorsVi)) {
+  if (!hasAiAlertSignal && Array.isArray(report.ai?.scamIndicatorsVi)) {
     for (const indicator of report.ai.scamIndicatorsVi) {
-      if (indicator.trim().length > 0) count += 1
+      if (typeof indicator === "string" && indicator.trim().length > 0) count += 1
     }
   }
 
-  if (count === 0 && Array.isArray(report.ai.decree93Gaps)) {
+  if (count === 0 && Array.isArray(report.ai?.decree93Gaps)) {
     for (const gap of report.ai.decree93Gaps) {
-      if (gap.trim().length > 0) count += 1
+      if (typeof gap === "string" && gap.trim().length > 0) count += 1
     }
   }
 
   return count
+}
+
+function normalizeReportForClassifier(report: ScreeningReport): ScreeningReport {
+  const defaultPillar = (pillar: (typeof SCREENING_PILLARS)[number]) => ({
+    pillar,
+    labelVi: "",
+    score: 0,
+    level: "low" as const,
+    checked: false,
+    signals: [],
+  })
+  const hasValidDosafeVerdicts = Array.isArray(report.dosafe?.verdicts)
+  return {
+    ...report,
+    pillars: {
+      phone: report.pillars?.phone
+        ? {
+            ...report.pillars.phone,
+            signals: Array.isArray(report.pillars.phone.signals) ? report.pillars.phone.signals : [],
+          }
+        : defaultPillar("phone"),
+      bank_account: report.pillars?.bank_account
+        ? {
+            ...report.pillars.bank_account,
+            signals: Array.isArray(report.pillars.bank_account.signals) ? report.pillars.bank_account.signals : [],
+          }
+        : defaultPillar("bank_account"),
+      organizer: report.pillars?.organizer
+        ? {
+            ...report.pillars.organizer,
+            signals: Array.isArray(report.pillars.organizer.signals) ? report.pillars.organizer.signals : [],
+          }
+        : defaultPillar("organizer"),
+      campaign_content: report.pillars?.campaign_content
+        ? {
+            ...report.pillars.campaign_content,
+            signals: Array.isArray(report.pillars.campaign_content.signals)
+              ? report.pillars.campaign_content.signals
+              : [],
+          }
+        : defaultPillar("campaign_content"),
+    },
+    signals: Array.isArray(report.signals) ? report.signals : [],
+    dosafe: {
+      // Fail closed when `dosafe.verdicts` is missing/corrupted so a degraded
+      // payload can never classify as a green `"safe"` verdict.
+      status: hasValidDosafeVerdicts ? (report.dosafe?.status ?? "unavailable") : "unavailable",
+      verdicts: hasValidDosafeVerdicts ? report.dosafe.verdicts : [],
+    },
+    ai: report.ai ?? { status: "skipped", decree93Gaps: [], recommendedChecksVi: [] },
+  }
 }
 
 function buildGenericSafeCommunityReply(): string {
@@ -355,8 +415,9 @@ function buildGenericSafeCommunityReply(): string {
  * Decree 13 zero-PII fail-closed post-condition.
  */
 export function buildCheckerCommunityReply(input: CheckerCommunityReplyInput): string {
+  const safeReport = normalizeReportForClassifier(input.report)
   const shareUrl = buildCommunityReplyShareUrl(input)
-  const verdict = classifyTrafficLightVerdict(input.report)
+  const verdict = classifyTrafficLightVerdict(safeReport)
   const incompleteSource = isIncompleteLinkSource(input.report)
   const pointsCount = countObservableCheckPoints(input.report, input.breakdown)
   const hasConfirmedStatement =
