@@ -115,6 +115,8 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/huong-dan/[slug]/page.tsx",
   "app/huong-dan/[slug]/error.tsx",
   "app/huong-dan/[slug]/loading.tsx",
+  "lib/organizer-faq-replies.ts",
+  "components/organizer/OrganizerFaqReplyKit.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [
