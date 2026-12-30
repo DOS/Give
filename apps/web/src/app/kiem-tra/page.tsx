@@ -34,6 +34,20 @@ export const metadata: Metadata = {
     title: `${PAGE_TITLE} · Give`,
     description: PAGE_DESCRIPTION,
     url: "/kiem-tra",
+    images: [
+      {
+        url: "/kiem-tra/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: "Kiểm tra link kêu gọi thiện nguyện, SĐT, số tài khoản & ảnh chụp trước khi chuyển tiền · Give",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${PAGE_TITLE} · Give`,
+    description: PAGE_DESCRIPTION,
+    images: ["/kiem-tra/opengraph-image"],
   },
 }
 

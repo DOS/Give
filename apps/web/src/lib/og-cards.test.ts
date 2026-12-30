@@ -461,7 +461,7 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     ).toEqual([])
   })
 
-  it("builds the Vietnamese zero-custody About page card model (DOS/Give#545)", () => {
+  it("builds the Vietnamese zero-custody About page card model without vendor jargon, truncation, or PII (DOS/Give#545, Give v109D, DOS/Give#1483)", () => {
     const model = buildAboutOgCardModel()
     expect(model).toEqual({
       eyebrow: "Giới thiệu Give · DOS Labs Vietnam",
@@ -475,6 +475,12 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     expect(model.stats).toContain("0 giữ tiền hộ")
     expect(model.subtitle).toContain("Sao kê ngân hàng công khai")
     expect(model.footer).toBe("give.vn/gioi-thieu")
+    const serialized = JSON.stringify(model)
+    expect(serialized).not.toContain("…")
+    expect(serialized).not.toMatch(/0%\s*giữ\s*(?:hộ\s*)?tiền|DOSafe|DOS\s*Claw|\bNAPAS\d*\b|Tingee/i)
+    expect(
+      detectTextPiiKinds([model.eyebrow, model.headline, model.subtitle, ...model.stats, model.footerNote].join(" "))
+    ).toEqual([])
   })
 
   it("builds the plain-Vietnamese Smart Campaign Link & Scam Checker 2.0 card model with give.vn/kiem-tra branding and zero vendor jargon (DOS/Give#1387)", () => {
@@ -558,25 +564,30 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     ).toEqual([])
   })
 
-  it("builds the Vietnamese DOS Claw AI assistant card model (DOS/Give#577)", () => {
+  it("builds the plain-Vietnamese Give AI assistant card model without DOS Claw jargon, truncation, or PII (DOS/Give#577, Give v109D, DOS/Give#1483)", () => {
     const model = buildAssistantOgCardModel()
     expect(model).toEqual({
-      eyebrow: "Trợ lý AI Give · DOS Claw",
-      headline: "Hướng dẫn Nghị định 93/2021, dự toán & phòng chống gian lận",
+      eyebrow: "Trợ lý AI Give · Hỏi đáp tức thì",
+      headline: "Hỏi đáp thiện nguyện minh bạch, sao kê & Nghị định 93",
       subtitle:
-        "Hỏi đáp tiếng Việt về tài khoản chuyên biệt, mô hình không giữ tiền, tài trợ CSR 1:1 và nhận diện cờ đỏ thiện nguyện",
-      stats: ["Trợ lý DOS Claw", "Nghị định 93/2021", "Miễn phí · Không lưu"],
+        "Gợi ý theo vai trò Người ủng hộ, Người tổ chức & Doanh nghiệp CSR · Miễn phí, không giữ tiền, không lưu hội thoại",
+      stats: ["Hỏi đáp tiếng Việt", "Nghị định 93/2021", "Miễn phí · Không lưu"],
       footer: "give.vn/tro-ly",
       footerNote: "Give.vn · Minh bạch từng đồng",
     })
-    expect(model.eyebrow).toContain("DOS Claw")
-    expect(model.headline).toContain("Nghị định 93/2021")
-    expect(model.headline).toContain("dự toán")
-    expect(model.headline).toContain("phòng chống gian lận")
+    expect(model.eyebrow).toContain("Trợ lý AI Give")
+    expect(model.headline).toContain("Nghị định 93")
+    expect(model.subtitle).toContain("không giữ tiền")
     expect(model.footer).toBe("give.vn/tro-ly")
+    const serialized = JSON.stringify(model)
+    expect(serialized).not.toContain("…")
+    expect(serialized).not.toMatch(/0%\s*giữ\s*(?:hộ\s*)?tiền|DOSafe|DOS\s*Claw|\bNAPAS\d*\b|Tingee|4\s+lớp/i)
+    expect(
+      detectTextPiiKinds([model.eyebrow, model.headline, model.subtitle, ...model.stats, model.footerNote].join(" "))
+    ).toEqual([])
   })
 
-  it("builds the Vietnamese VietQR transparent poster studio card model (DOS/Give#587)", () => {
+  it("builds the Vietnamese VietQR transparent poster studio card model without vendor jargon, truncation, or PII (DOS/Give#587, Give v109D, DOS/Give#1483)", () => {
     const model = buildPosterStudioOgCardModel()
     expect(model).toEqual({
       eyebrow: "Tạo Poster VietQR · 100% trên trình duyệt",
@@ -589,10 +600,15 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     })
     expect(model.headline).toContain("Tạo Poster VietQR Minh Bạch")
     expect(model.subtitle).toContain("47 ngân hàng tại Việt Nam")
-    expect(JSON.stringify(model)).not.toMatch(/\bNAPAS\d*\b/i)
+    const serialized = JSON.stringify(model)
+    expect(serialized).not.toContain("…")
+    expect(serialized).not.toMatch(/0%\s*giữ\s*(?:hộ\s*)?tiền|DOSafe|DOS\s*Claw|\bNAPAS\d*\b|Tingee/i)
     expect(model.subtitle).toContain("100% cục bộ")
     expect(model.stats).toContain("Chuẩn NĐ 93/2021")
     expect(model.footer).toBe("give.vn/tao-poster-qr")
+    expect(
+      detectTextPiiKinds([model.eyebrow, model.headline, model.subtitle, ...model.stats, model.footerNote].join(" "))
+    ).toEqual([])
   })
 
   it("builds the discovery, categories index, category hub (with fallback), and organizer directory OG card models without truncation (DOS/Give#731)", () => {

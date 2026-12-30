@@ -45,6 +45,20 @@ export function generateMetadata(): Metadata {
       title: `${PAGE_TITLE} · Give`,
       description,
       url: "/gioi-thieu",
+      images: [
+        {
+          url: "/gioi-thieu/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Giới thiệu Give — Nền tảng gây quỹ minh bạch 0% phí, không giữ tiền · Give",
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${PAGE_TITLE} · Give`,
+      description,
+      images: ["/gioi-thieu/opengraph-image"],
     },
   }
 }

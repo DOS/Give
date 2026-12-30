@@ -16,7 +16,7 @@ function renderPosterStudioPage() {
 }
 
 describe("VietQrPosterStudioPage (/tao-poster-qr, DOS/Give#586)", () => {
-  it("exports canonical Vietnamese metadata with openGraph and twitter fields", () => {
+  it("exports canonical Vietnamese metadata with explicit 1200x630 openGraph.images and twitter fields", () => {
     expect(metadata.title).toContain("Poster VietQR")
     expect(metadata.description).toContain("Nghị định 93/2021")
     expect(metadata.description).toContain("Khoản 2 Điều 8")
@@ -29,10 +29,22 @@ describe("VietQrPosterStudioPage (/tao-poster-qr, DOS/Give#586)", () => {
       siteName: "Give",
       locale: "vi_VN",
       url: "/tao-poster-qr",
+      images: [
+        {
+          url: "/tao-poster-qr/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Tạo Poster VietQR Minh Bạch · 47 ngân hàng tại Việt Nam · 100% cục bộ trên trình duyệt · Chuẩn Nghị định 93/2021",
+        },
+      ],
     })
     expect(metadata.twitter).toMatchObject({
       card: "summary_large_image",
+      title: `${String(metadata.title)} · Give`,
+      description: metadata.description,
+      images: ["/tao-poster-qr/opengraph-image"],
     })
+    expect(JSON.stringify(metadata)).not.toMatch(FORBIDDEN_JARGON_REGEX)
   })
 
   it("renders editorial hero, 3 trust pillars, mounted PosterStudioClient, contextual cross-links, and FAQPage JSON-LD", () => {

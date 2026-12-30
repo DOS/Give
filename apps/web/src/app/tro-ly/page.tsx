@@ -55,6 +55,20 @@ export function generateMetadata(): Metadata {
       title: `${PAGE_TITLE} · Give`,
       description,
       url: "/tro-ly",
+      images: [
+        {
+          url: "/tro-ly/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Trợ lý AI Give — Hỏi đáp thiện nguyện minh bạch, Nghị định 93/2021 & kiểm tra an toàn",
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${PAGE_TITLE} · Give`,
+      description,
+      images: ["/tro-ly/opengraph-image"],
     },
   }
 }
