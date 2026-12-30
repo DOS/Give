@@ -983,6 +983,14 @@ const PUBLIC_GUIDE_DETAIL_OG_SPECS: Readonly<
     stats: ["Đối ứng 1:1 minh bạch", "Tiền về thẳng chiến dịch", "0% phí · Bảng đối chiếu"],
     footerNote: "Give.vn · 0% phí nền tảng · Không giữ tiền trung gian",
   },
+  "ung-ho-an-toan": {
+    stats: ["4 bước ủng hộ an toàn", "47 ngân hàng · Đối soát GV", "0% phí · Tra cứu biên nhận"],
+    footerNote: "Give.vn · Tiền về thẳng chiến dịch · Minh bạch từng đồng",
+  },
+  "tao-chien-dich-minh-bach": {
+    stats: ["Khởi tạo nhanh trong 5 phút", "0% phí · Tiền về thẳng", "Sao kê công khai · NĐ 13"],
+    footerNote: "Give.vn · Không giữ tiền trung gian · Minh bạch từng đồng",
+  },
 }
 
 /**

@@ -20,21 +20,23 @@ const FORBIDDEN_JARGON_RE =
 const FORBIDDEN_CSR_TAX_CLAIMS_RE =
   /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|khấu trừ thuế chắc chắn|tiết kiệm\s*20%/iu
 
-describe("public-guides (Give v104B #1425 & Give v106B #1447)", () => {
-  it("defines all 4 high-intent Vietnamese guides with unique IDs, 4 steps, tailored SEO metadata, topic FAQs, canonical tool CTAs, zero PII, zero jargon, and #1208-neutral CSR copy", () => {
-    expect(PUBLIC_GUIDES).toHaveLength(4)
+describe("public-guides (Give v104B #1425, v106B #1447 & v108B #1469)", () => {
+  it("defines all 6 high-intent Vietnamese guides with unique IDs, 4 steps, balanced relatedIds, tailored SEO metadata, topic FAQs, canonical tool CTAs, zero PII, zero jargon, and #1208-neutral CSR copy", () => {
+    expect(PUBLIC_GUIDES).toHaveLength(6)
     expect(PUBLIC_GUIDE_SLUGS).toEqual([
       "kiem-tra-tu-thien",
       "gay-quy-nghi-dinh-93",
       "sao-ke-cong-khai",
       "tai-tro-doi-ung-csr",
+      "ung-ho-an-toan",
+      "tao-chien-dich-minh-bach",
     ])
 
     const ids = PUBLIC_GUIDES.map((g) => g.id)
     expect(ids).toEqual([...PUBLIC_GUIDE_SLUGS])
-    expect(new Set(ids).size).toBe(4)
+    expect(new Set(ids).size).toBe(6)
 
-    // Verify required target routes across the 4 guides
+    // Verify required target routes across all 6 guides
     const allHrefsByGuide = Object.fromEntries(
       PUBLIC_GUIDES.map((g) => [g.id, [g.primaryAction.href, ...g.secondaryActions.map((a) => a.href)]])
     )
@@ -44,15 +46,23 @@ describe("public-guides (Give v104B #1425 & Give v106B #1447)", () => {
     )
     expect(allHrefsByGuide["sao-ke-cong-khai"]).toContain("/kiem-tra-sao-ke")
     expect(allHrefsByGuide["tai-tro-doi-ung-csr"]).toEqual(expect.arrayContaining(["/doanh-nghiep", "/de-xuat-csr"]))
+    expect(allHrefsByGuide["ung-ho-an-toan"]).toEqual(expect.arrayContaining(["/chien-dich", "/kiem-tra"]))
+    expect(allHrefsByGuide["tao-chien-dich-minh-bach"]).toEqual(
+      expect.arrayContaining(["/tao-chien-dich", "/nghi-dinh-93"])
+    )
 
-    // Verify direct tool CTA mapping on each dedicated guide page (Give v106B)
+    // Verify direct tool CTA mapping on each dedicated guide page (Give v106B & v108B)
     const toolHrefByGuide = Object.fromEntries(PUBLIC_GUIDES.map((g) => [g.id, g.toolAction.href]))
     expect(toolHrefByGuide).toEqual({
       "kiem-tra-tu-thien": "/kiem-tra",
       "gay-quy-nghi-dinh-93": "/nghi-dinh-93",
       "sao-ke-cong-khai": "/kiem-tra-sao-ke",
       "tai-tro-doi-ung-csr": "/de-xuat-csr",
+      "ung-ho-an-toan": "/chien-dich",
+      "tao-chien-dich-minh-bach": "/tao-chien-dich",
     })
+
+    const incomingRelatedCount = new Map<string, number>(ids.map((id) => [id, 0]))
 
     for (const guide of PUBLIC_GUIDES) {
       expect(publicGuideHref(guide.id)).toBe(`/huong-dan/${guide.id}`)
@@ -81,6 +91,9 @@ describe("public-guides (Give v104B #1425 & Give v106B #1447)", () => {
       expect(related).toHaveLength(3)
       expect(related.some((r) => r.id === guide.id)).toBe(false)
       expect(new Set(related.map((r) => r.id)).size).toBe(3)
+      for (const rel of related) {
+        incomingRelatedCount.set(rel.id, (incomingRelatedCount.get(rel.id) ?? 0) + 1)
+      }
 
       const textsToCheck = [
         guide.audienceLabel,
@@ -103,6 +116,7 @@ describe("public-guides (Give v104B #1425 & Give v106B #1447)", () => {
         expect(detectTextPiiKinds(text), `${guide.id}: ${text}`).toEqual([])
         expect(text, `${guide.id}: ${text}`).not.toMatch(FORBIDDEN_JARGON_RE)
         expect(text, `${guide.id}: ${text}`).not.toMatch(FORBIDDEN_CSR_TAX_CLAIMS_RE)
+        expect(text, `${guide.id}: ${text}`).not.toMatch(/\/\[[a-z0-9_-]+\]/i)
       }
 
       for (const href of [
@@ -114,8 +128,15 @@ describe("public-guides (Give v104B #1425 & Give v106B #1447)", () => {
       }
     }
 
+    // Every guide is referenced evenly by 3 sibling guides
+    for (const [id, count] of incomingRelatedCount) {
+      expect(count, `incoming related links for ${id}`).toBe(3)
+    }
+
     expect(findPublicGuideBySlug("unknown-guide")).toBeNull()
     expect(findPublicGuideBySlug("KIEM-TRA-TU-THIEN")).toBeNull()
+    expect(findPublicGuideBySlug("UNG-HO-AN-TOAN")).toBeNull()
+    expect(findPublicGuideBySlug("TAO-CHIEN-DICH-MINH-BACH")).toBeNull()
     expect(findPublicGuideBySlug("")).toBeNull()
   })
 
@@ -133,7 +154,7 @@ describe("public-guides (Give v104B #1425 & Give v106B #1447)", () => {
     }
   })
 
-  it("builds Decree-13-safe hub Schema.org @graph with BreadcrumbList, 4 HowTo guides, and FAQPage serializable via safeJsonLd", () => {
+  it("builds Decree-13-safe hub Schema.org @graph with BreadcrumbList, 6 HowTo guides, and FAQPage serializable via safeJsonLd", () => {
     const graphDoc = buildPublicGuidesJsonLd()
     const serialized = safeJsonLd(graphDoc)
     expect(serialized).not.toContain("<")
@@ -145,8 +166,8 @@ describe("public-guides (Give v104B #1425 & Give v106B #1447)", () => {
       "@graph": Array<Record<string, unknown>>
     }
     expect(parsed["@context"]).toBe("https://schema.org")
-    // 1 BreadcrumbList + 4 HowTo + 1 FAQPage = 6 nodes
-    expect(parsed["@graph"]).toHaveLength(6)
+    // 1 BreadcrumbList + 6 HowTo + 1 FAQPage = 8 nodes
+    expect(parsed["@graph"]).toHaveLength(8)
 
     const breadcrumb = parsed["@graph"].find((n) => n["@type"] === "BreadcrumbList") as
       | {
@@ -173,7 +194,7 @@ describe("public-guides (Give v104B #1425 & Give v106B #1447)", () => {
       totalTime: string
       step: Array<{ "@type": string; position: number; name: string; text: string; url: string }>
     }>
-    expect(howTos).toHaveLength(4)
+    expect(howTos).toHaveLength(6)
     expect(howTos.map((h) => h.name)).toEqual(PUBLIC_GUIDES.map((g) => g.title))
     for (const [index, howTo] of howTos.entries()) {
       const guide = PUBLIC_GUIDES[index]
