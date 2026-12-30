@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState, useSyncExternalStore } from "react"
+import { useId, useMemo, useState, useSyncExternalStore } from "react"
 
 import {
   buildLaunchReturnPath,
@@ -14,11 +14,21 @@ import { Callout } from "@/components/ui/Callout"
 import { Checkbox } from "@/components/ui/Checkbox"
 import { ClientTabs, ClientTabsContent, ClientTabsList, ClientTabsTrigger } from "@/components/ui/ClientTabs"
 import { Field } from "@/components/ui/Field"
-import { CheckIcon, DownloadIcon, LedgerIcon, PrinterIcon, ShieldIcon } from "@/components/ui/icons"
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  DownloadIcon,
+  LedgerIcon,
+  PrinterIcon,
+  ShareIcon,
+  ShieldIcon,
+} from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { FIELD_CONTROL_CLASS, Input } from "@/components/ui/Input"
 import { Label } from "@/components/ui/Label"
 import { Progress } from "@/components/ui/Progress"
+import { recordGaPublicEvent } from "@/lib/analytics/ga4"
+import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
 import { triggerBlobDownload } from "@/lib/client-download"
 import {
   buildClosingReportTemplate,
@@ -38,7 +48,15 @@ import {
   parseStoredChecklistState,
   serializeChecklistState,
 } from "@/lib/decree-93-checklist"
+import {
+  buildDecree93ReadinessCaption,
+  DECREE_93_SHARE_COPY_LABEL,
+  DECREE_93_SHARE_TOAST_LABEL,
+  sanitizeDecree93ShareOrigin,
+} from "@/lib/decree-93-share-caption"
 import { cn } from "@/lib/utils"
+
+const noSubscribe = () => () => {}
 
 const storageListeners = new Set<() => void>()
 
@@ -241,6 +259,13 @@ export function buildDecree93LaunchHref(
  *   grid child, `min-h-11` interactive targets, polite `aria-live` status regions.
  */
 export function Decree93ChecklistClient() {
+  const baseId = useId()
+  const safeBaseId = baseId.replace(/[^a-zA-Z0-9_-]/g, "")
+  const browserOrigin = useSyncExternalStore(
+    noSubscribe,
+    () => siteOrigin(window.location.origin) ?? "",
+    () => ""
+  )
   const rawStoredState = useSyncExternalStore(
     subscribeChecklistStorage,
     readRawLocalChecklist,
@@ -338,6 +363,21 @@ export function Decree93ChecklistClient() {
   const launchHref = useMemo(
     () => buildDecree93LaunchHref({ campaignTitle: scrubbedLaunchTitle }, { preSanitized: true }),
     [scrubbedLaunchTitle]
+  )
+  const resolvedShareOrigin = useMemo(
+    () => sanitizeDecree93ShareOrigin(resolveDisplayOrigin(undefined, browserOrigin)),
+    [browserOrigin]
+  )
+  // Strict Decree 13 isolation: pass ONLY live checklist evaluation and the optional draft
+  // campaign title (never organizerName, targetLocality, or bankAccountInfo from Mẫu 1/2).
+  const readinessCaption = useMemo(
+    () =>
+      buildDecree93ReadinessCaption({
+        evaluation,
+        campaignTitle: templateInput.campaignTitle,
+        origin: resolvedShareOrigin,
+      }),
+    [evaluation, resolvedShareOrigin, templateInput.campaignTitle]
   )
 
   function handleLaunchCtaClick() {
@@ -437,82 +477,153 @@ export function Decree93ChecklistClient() {
         </span>
       </p>
 
-      {/* Live score summary card */}
-      <div className="card p-4 sm:p-6" data-score-summary>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0 space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-h3 text-fg">Kết quả tự rà soát hiện tại</h3>
-              <Badge tone={evaluation.badgeTone} wrap data-compliance-tier={evaluation.tier}>
-                {evaluation.tierLabel}
-              </Badge>
-            </div>
-            <p className="max-w-[68ch] text-sm text-muted">{evaluation.tierDescription}</p>
-          </div>
-
-          <div className="flex shrink-0 items-baseline gap-2 sm:text-right">
-            <span className="text-figure figure" data-score-value>
-              {evaluation.score}/{evaluation.total}
-            </span>
-            <span className="text-sm font-semibold text-muted tabular-nums" data-score-percentage>
-              ({evaluation.percentage}%)
-            </span>
-          </div>
-        </div>
-
-        <div className="mt-4">
-          <Progress
-            value={evaluation.percentage}
-            max={100}
-            size="lg"
-            tone={evaluation.progressTone}
-            aria-label="Tiến độ tự rà soát Nghị định 93/2021"
-          />
-        </div>
-
-        {/* Per-phase sub-scores on borderless surface tiles (zero nested bordered cards) */}
-        <div className="mt-6 grid gap-3 sm:grid-cols-3">
-          {evaluation.phaseScores.map(({ phase, completed, total, percentage }) => (
-            <div key={phase.id} data-phase-score={phase.id} className="min-w-0 rounded-md bg-surface p-4">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-semibold text-fg">{phase.shortTitle}</p>
-                <span className="text-sm font-semibold text-fg tabular-nums">
-                  {completed}/{total}
-                </span>
+      {/* Live score summary card + compact 1-click readiness pledge share strip */}
+      <div className="min-w-0 space-y-4">
+        <div className="card p-4 sm:p-6" data-score-summary>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0 space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-h3 text-fg">Kết quả tự rà soát hiện tại</h3>
+                <Badge tone={evaluation.badgeTone} wrap data-compliance-tier={evaluation.tier}>
+                  {evaluation.tierLabel}
+                </Badge>
               </div>
-              <p className="mt-1 text-sm text-muted tabular-nums">
-                {phase.articleSummary} · {percentage}%
-              </p>
+              <p className="max-w-[68ch] text-sm text-muted">{evaluation.tierDescription}</p>
             </div>
-          ))}
+
+            <div className="flex shrink-0 items-baseline gap-2 sm:text-right">
+              <span className="text-figure figure" data-score-value>
+                {evaluation.score}/{evaluation.total}
+              </span>
+              <span className="text-sm font-semibold text-muted tabular-nums" data-score-percentage>
+                ({evaluation.percentage}%)
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-4">
+            <Progress
+              value={evaluation.percentage}
+              max={100}
+              size="lg"
+              tone={evaluation.progressTone}
+              aria-label="Tiến độ tự rà soát Nghị định 93/2021"
+            />
+          </div>
+
+          {/* Per-phase sub-scores on borderless surface tiles (zero nested bordered cards) */}
+          <div className="mt-6 grid gap-3 sm:grid-cols-3">
+            {evaluation.phaseScores.map(({ phase, completed, total, percentage }) => (
+              <div key={phase.id} data-phase-score={phase.id} className="min-w-0 rounded-md bg-surface p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-fg">{phase.shortTitle}</p>
+                  <span className="text-sm font-semibold text-fg tabular-nums">
+                    {completed}/{total}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm text-muted tabular-nums">
+                  {phase.articleSummary} · {percentage}%
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-6 flex flex-wrap items-center gap-3 print:hidden">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleCheckAll}
+              disabled={evaluation.score === evaluation.total}
+              data-check-all
+              className="min-h-11"
+            >
+              <CheckIcon width={16} height={16} />
+              Đánh dấu tất cả
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleResetChecklist}
+              disabled={evaluation.score === 0}
+              data-reset-checklist
+              className="min-h-11"
+            >
+              Đặt lại danh sách
+            </Button>
+            <Button variant="secondary" size="sm" onClick={handlePrint} data-print-checklist className="min-h-11">
+              <PrinterIcon width={16} height={16} />
+              In bảng rà soát &amp; biểu mẫu
+            </Button>
+          </div>
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center gap-3 print:hidden">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleCheckAll}
-            disabled={evaluation.score === evaluation.total}
-            data-check-all
-            className="min-h-11"
-          >
-            <CheckIcon width={16} height={16} />
-            Đánh dấu tất cả
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={handleResetChecklist}
-            disabled={evaluation.score === 0}
-            data-reset-checklist
-            className="min-h-11"
-          >
-            Đặt lại danh sách
-          </Button>
-          <Button variant="secondary" size="sm" onClick={handlePrint} data-print-checklist className="min-h-11">
-            <PrinterIcon width={16} height={16} />
-            In bảng rà soát &amp; biểu mẫu
-          </Button>
+        {/* 1-click Decree 93 Transparency Readiness Pledge strip (Give v112D, DOS/Give#1516) */}
+        <div data-nd93-share-pledge="" className="min-w-0 rounded-md bg-surface p-4 sm:p-6 print:hidden">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-4">
+            <div className="flex min-w-0 items-start gap-3">
+              <ShareIcon width={20} height={20} className="mt-0.5 shrink-0 text-primary" />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-semibold text-fg">
+                    Chia sẻ cam kết tự rà soát Nghị định 93 (
+                    <span className="tabular-nums">
+                      {evaluation.score}/{evaluation.total}
+                    </span>
+                    )
+                  </p>
+                  <InfoTip
+                    id={`nd93-share-pledge-tip-${safeBaseId}`}
+                    variant="help"
+                    label="Giải thích nội dung cam kết tự rà soát Nghị định 93 và nguyên tắc ẩn dữ liệu cá nhân"
+                  >
+                    Nội dung chỉ gồm điểm tự rà soát tham khảo theo 3 giai đoạn, tên chiến dịch (nếu bạn có nhập, đã tự
+                    động lọc bỏ số điện thoại, email, CCCD và số tài khoản) và liên kết công cụ trên Give.vn. Công cụ
+                    không lấy họ tên người vận động, địa bàn hay số tài khoản ngân hàng từ biểu mẫu, và kết quả này
+                    không phải chứng nhận pháp lý.
+                  </InfoTip>
+                </div>
+                <p className="mt-1 max-w-[68ch] text-sm text-muted">
+                  Sao chép 1 chạm bài đăng cam kết minh bạch cho Zalo / Facebook (tự cập nhật theo điểm rà soát, không
+                  kèm dữ liệu cá nhân).
+                </p>
+              </div>
+            </div>
+
+            <span data-nd93-share-pledge-copy-wrap="" className="inline-flex shrink-0 max-md:w-full">
+              <CopyButton
+                value={readinessCaption}
+                label={DECREE_93_SHARE_COPY_LABEL}
+                name="cam kết tự rà soát Nghị định 93 cho Zalo / Facebook"
+                toastLabel={DECREE_93_SHARE_TOAST_LABEL}
+                data-share-action="decree93-readiness-caption"
+                onCopy={() => recordGaPublicEvent("share_click", { channel: "copy", surface: "other" })}
+                className="min-h-11 py-2 text-center max-md:w-full [&_svg]:shrink-0"
+              />
+            </span>
+          </div>
+
+          <details data-nd93-share-pledge-details="" className="group/nd93-pledge mt-3 border-t border-border pt-2">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium text-muted transition-colors duration-150 hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+              <span>
+                Xem trước nội dung cam kết (
+                <span className="tabular-nums">
+                  {evaluation.score}/{evaluation.total}
+                </span>{" "}
+                tiêu chí)
+              </span>
+              <ChevronDownIcon
+                width={16}
+                height={16}
+                className="shrink-0 text-muted transition-transform duration-150 group-open/nd93-pledge:rotate-180 motion-reduce:transition-none"
+              />
+            </summary>
+            <pre
+              data-nd93-share-pledge-preview=""
+              className="mt-3 rounded-md bg-raised p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap text-fg"
+            >
+              {readinessCaption}
+            </pre>
+          </details>
         </div>
       </div>
 
