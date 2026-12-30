@@ -55,6 +55,8 @@ export interface PublicStatementVerificationLink {
 }
 
 export interface PublicCampaignShareTarget {
+  /** Validated public campaign slug (`^[a-z0-9]+(-[a-z0-9]+)*$`, max 80 chars). */
+  slug: string
   /** Public campaign path strictly matching `/chien-dich/<valid-slug>` (never receipt URLs). */
   path: string
   /** Configured http(s) origin extracted from a verified `statementLink.url`, or undefined when relative/untrusted. */
@@ -98,6 +100,7 @@ export interface DonationReceiptModel {
   receivedAmount: number
   receivedAmountText: string
   campaignTitle: string
+  campaignType?: CampaignType
   campaignTypeLabel: string
   isCampaignPublic: boolean
   organizerName: string | null
@@ -204,6 +207,7 @@ export function buildPublicCampaignShareTarget(input: {
   }
 
   return {
+    slug,
     path: `/chien-dich/${slug}`,
     origin,
     title,
@@ -267,7 +271,8 @@ export function buildDonationReceiptModel(input: DonationReceiptInput): Donation
 
   const rawPlanPeriod = input.planPeriod?.trim() ?? ""
   const planPeriodLabel = VALID_PLAN_PERIOD.test(rawPlanPeriod) ? `Tháng ${periodLabel(rawPlanPeriod)}` : null
-  const campaignTypeLabel = Object.hasOwn(TYPE_LABELS, campaign.type) ? TYPE_LABELS[campaign.type] : TYPE_LABELS.give
+  const campaignType: CampaignType = Object.hasOwn(TYPE_LABELS, campaign.type) ? campaign.type : "give"
+  const campaignTypeLabel = TYPE_LABELS[campaignType]
 
   return {
     title: VERIFIED_RECEIPT_TITLE,
@@ -277,6 +282,7 @@ export function buildDonationReceiptModel(input: DonationReceiptInput): Donation
     receivedAmount,
     receivedAmountText: formatVnd(receivedAmount),
     campaignTitle,
+    campaignType,
     campaignTypeLabel,
     isCampaignPublic,
     organizerName,
