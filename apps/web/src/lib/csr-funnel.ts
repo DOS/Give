@@ -7,6 +7,7 @@ import {
   formatBigIntVnd,
   getCsrSectorPreset,
   parseVndBigInt,
+  stripExemptDateRangesAndGroupedVnd,
 } from "@/lib/csr-proposal"
 import type { SponsorBudgetTier } from "@/lib/partner-inquiry"
 
@@ -35,11 +36,6 @@ const VALID_SECTOR_IDS = new Set<string>(CSR_SECTOR_PRESETS.map((preset) => pres
 const VALID_RATIO_IDS = new Set<string>(CSR_RATIO_OPTIONS.map((option) => option.id))
 
 const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f-\u009f]/g
-const FUNNEL_DATE_RANGE_RE =
-  /(?<![\d/.-])(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})\s*[-–]\s*(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})(?![\d/.-])/g
-const FUNNEL_GROUPED_VND_RE = /(?<![\d.,+])[1-9]\d{0,2}(?:[.,]\d{3})+(?![\d.,])/g
-const FUNNEL_PII_LABEL_BEFORE_RE =
-  /(?:(?<!\p{L})(?:số\s+tài\s+khoản|so\s+tai\s+khoan|tài\s+khoản|tai\s+khoan|số\s*TK|so\s*TK|SOTK|STK|TK|ACC|CCCD|CMND|ĐTDĐ|DTDD|SĐT|SDT|ĐT|DT|TEL|PHONE|HOTLINE)(?:\s+(?:số|so))?)(?:\s*[:#.\-=])?\s*$/iu
 const LONG_DIGIT_RUN_RE = /(?<!\d)\d{8,}(?!\d)/
 const VN_PHONE_LIKE_RE = /(?<![\d+])(?:\+?84|0)(?:[\s.()-]*\d){8,11}(?!\d)/
 const INTL_PHONE_LIKE_RE = /(?<!\d)(?:\(\s*\+[1-9]\d{0,2}\s*\)|\+[1-9]|00[1-9])(?:[ \t.()-]{0,3}\d){7,14}(?!\d)/
@@ -83,13 +79,7 @@ export function sanitizeCsrFunnelTitle(raw: unknown): string | undefined {
   const normalized = raw.replace(CONTROL_CHARS_RE, " ").replace(/[<>]/g, "").replace(/\s+/g, " ").trim()
 
   if (!normalized || normalized.includes("@")) return undefined
-  const withoutSafeRangesAndVnd = normalized
-    .replace(new RegExp(FUNNEL_DATE_RANGE_RE.source, FUNNEL_DATE_RANGE_RE.flags), " ")
-    .replace(new RegExp(FUNNEL_GROUPED_VND_RE.source, FUNNEL_GROUPED_VND_RE.flags), (match, ...args) => {
-      const offset = args[args.length - 2] as number
-      const before = normalized.slice(Math.max(0, offset - 40), offset)
-      return FUNNEL_PII_LABEL_BEFORE_RE.test(before) ? match : " "
-    })
+  const withoutSafeRangesAndVnd = stripExemptDateRangesAndGroupedVnd(normalized)
   if (LONG_DIGIT_RUN_RE.test(withoutSafeRangesAndVnd)) return undefined
   if (VN_PHONE_LIKE_RE.test(withoutSafeRangesAndVnd)) return undefined
   if (INTL_PHONE_LIKE_RE.test(withoutSafeRangesAndVnd)) return undefined

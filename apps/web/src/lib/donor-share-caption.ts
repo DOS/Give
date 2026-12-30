@@ -152,7 +152,7 @@ export function sanitizeDonorShareOrigin(origin?: string | null): string {
  * bank account numbers, email addresses) and `GV…` receipt codes from a public
  * campaign title before placing it into a shareable donor invite caption.
  */
-export function scrubCampaignTitleForShare(rawTitle: string): string {
+export function scrubCampaignTitleForShare(rawTitle: string, maxChars = MAX_CAPTION_TITLE_CHARS): string {
   const bounded = rawTitle.slice(0, MAX_RAW_TITLE_INPUT_CHARS)
   const normalized = bounded
     .replace(ZERO_WIDTH_AND_PUA_RE, "")
@@ -223,7 +223,7 @@ export function scrubCampaignTitleForShare(rawTitle: string): string {
     return ""
   }
 
-  const truncated = truncateCodePoints(scrubbed, MAX_CAPTION_TITLE_CHARS)
+  const truncated = truncateCodePoints(scrubbed, maxChars)
   if (detectTextPiiKinds(truncated).length > 0) {
     return ""
   }

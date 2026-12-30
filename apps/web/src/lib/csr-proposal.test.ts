@@ -506,6 +506,29 @@ describe("csr-proposal engine (DOS/Give#552)", () => {
       expect(danglingLabelMsg).not.toContain("LH")
       expect(detectTextPiiKinds(danglingLabelMsg)).toEqual([])
 
+      // Dot-grouped +84 / (+84) / bare 84 phone numbers are never mistaken for VND amounts
+      for (const dotPhone of ["LH +84 912.345.678", "(+84) 912.345.678", "84.912.345.678"]) {
+        const dotPhoneMsg = buildCsrExecutivePitchMessage({
+          campaignTitle: `Học bổng vùng cao - ${dotPhone}`,
+          sponsorCompanyName: `Công ty Xanh Việt - ${dotPhone}`,
+        })
+        expect(dotPhoneMsg).not.toContain("912.345.678")
+        expect(dotPhoneMsg).not.toContain("84.912")
+        expect(detectTextPiiKinds(dotPhoneMsg)).toEqual([])
+      }
+
+      // Long titles & company names with sheltered VND amounts or dates straddling 120 chars never leak placeholders
+      const longVndTitle = `${"Học bổng ".repeat(12)}500.000 đ`
+      const longDateTitle = `${"Áo ấm ".repeat(18)}01.06.2026 - 30.06.2026`
+      for (const longTitle of [longVndTitle, longDateTitle]) {
+        const longMsg = buildCsrExecutivePitchMessage({
+          campaignTitle: longTitle,
+          sponsorCompanyName: `${"Công ty Xanh ".repeat(8)}500.000 đ`,
+        })
+        expect(longMsg).not.toContain("EXCSAFETOK")
+        expect(detectTextPiiKinds(longMsg)).toEqual([])
+      }
+
       // Pure-PII title & company fall back gracefully to preset default title & generic greeting
       const purePii = buildCsrExecutivePitchMessage({
         campaignTitle: "0912345678 boss@corp.vn",

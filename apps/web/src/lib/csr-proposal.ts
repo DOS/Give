@@ -1,5 +1,5 @@
 import { sanitizeDonorShareOrigin, scrubCampaignTitleForShare } from "./donor-share-caption"
-import { detectTextPiiKinds } from "./pii-guard"
+import { detectTextPiiKinds, isLikelyVnIntlPhoneDigits } from "./pii-guard"
 
 /**
  * Pure browser-local Corporate 1:1 Sponsor Matching Proposal Engine
@@ -700,10 +700,12 @@ const EXEC_SINGLE_DATE_RE = /(?<![\d/.-])(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4
 const EXEC_GROUPED_VND_RE = /(?<![\d.,+])[1-9]\d{0,2}(?:[.,]\d{3})+(?![\d.,])/g
 const EXEC_PII_LABEL_BEFORE_RE =
   /(?:(?<!\p{L})(?:số\s+tài\s+khoản|so\s+tai\s+khoan|tài\s+khoản|tai\s+khoan|số\s*TK|so\s*TK|SOTK|STK|TK|ACC|CCCD|CMND|ĐTDĐ|DTDD|SĐT|SDT|ĐT|DT|TEL|PHONE|HOTLINE)(?:\s+(?:số|so))?)(?:\s*[:#.\-=])?\s*$/iu
+const EXEC_DIALING_PREFIX_BEFORE_RE =
+  /(?:^|[^\p{L}0-9])(?:\(\s*(?:\+\d{1,3}|00\d{1,3}|84|0\d{0,3})\s*\)|(?:\+\d{1,3}|00\d{1,3}|84|0\d{0,3}))[\s.()-]{0,4}$/u
 const EXEC_INTL_PHONE_RE = /(?<!\d)(?:\(\s*\+[1-9]\d{0,2}\s*\)|\+[1-9]|00[1-9])(?:[ \t.()-]{0,3}\d){7,14}(?!\d)/g
 const EXEC_AREA_CODE_PHONE_RE = /(?<!\d)\(\s*\d{2,4}\s*\)[ \t.-]*\d{3,4}[ \t.-]+\d{3,4}(?!\d)/g
 const EXEC_VN_PHONE_RE =
-  /(?<![\d+.,/])(?:\(\s*(?:\+?84|0(?:[35789]|2\d))\d{0,2}\s*\)(?:[\s.()-]*\d){6,10}|(?:\+84[\s.()-]*(?:\(\s*0\s*\)[\s.()-]*)?|0)(?:[35789]|2\d)(?:[\s.()-]*\d){7,9})(?!\d)/g
+  /(?<![\d+.,/])(?:\(\s*(?:\+?84|0(?:[35789]|2\d))\d{0,2}\s*\)(?:[\s.()-]*\d){6,10}|(?:\+?84[\s.()-]*(?:\(\s*0\s*\)[\s.()-]*)?|0)(?:[35789]|2\d)(?:[\s.()-]*\d){7,9})(?!\d)/g
 const EXEC_EMPTY_BRACKETS_RE = /[([\uFF08]\s*[)\]\uFF09]/g
 const EXEC_ORPHAN_LABEL_RE =
   /(?:^|[\s\-–\u2014,:;|/•·])(?:email|số\s+tài\s+khoản|so\s+tai\s+khoan|tài\s+khoản|tai\s+khoan|số\s*TK|so\s*TK|SOTK|STK|CCCD|CMND|ĐTDĐ|DTDD|SĐT|SDT|liên\s+hệ|LH|gọi|hotline)(?:\s*[:#.\-=])?\s*$/iu
@@ -775,10 +777,39 @@ function encodeAlphaIndex(index: number): string {
 }
 
 /**
+ * Returns `true` when a thousands-grouped digit sequence (e.g. `1.000.000.000`)
+ * is safe to exempt from phone-number heuristics — i.e., it is NOT preceded by
+ * a PII label or a dialing/leading-zero prefix (`+84`, `(+84)`, `84`, `091`, …)
+ * and its digits do not look like an internationalized Vietnamese phone number.
+ */
+export function isExemptGroupedVndToken(text: string, match: string, offset: number): boolean {
+  const digits = match.replace(/\D/g, "")
+  if (isLikelyVnIntlPhoneDigits(digits)) return false
+  const before = text.slice(Math.max(0, offset - 40), offset)
+  if (EXEC_PII_LABEL_BEFORE_RE.test(before)) return false
+  if (EXEC_DIALING_PREFIX_BEFORE_RE.test(before)) return false
+  return true
+}
+
+/**
+ * Strips non-PII date ranges and safe thousands-grouped VND amounts from a
+ * string (shared with `csr-funnel.ts`) so phone detectors do not falsely drop
+ * titles containing billion-VND amounts or dotted date ranges while still
+ * catching `+84 912.345.678`, `(+84) 912.345.678`, and `84.912.345.678`.
+ */
+export function stripExemptDateRangesAndGroupedVnd(text: string): string {
+  const withoutRanges = text.replace(new RegExp(EXEC_DATE_RANGE_RE.source, EXEC_DATE_RANGE_RE.flags), " ")
+  return withoutRanges.replace(new RegExp(EXEC_GROUPED_VND_RE.source, EXEC_GROUPED_VND_RE.flags), (match, ...args) => {
+    const offset = args[args.length - 2] as number
+    return isExemptGroupedVndToken(withoutRanges, match, offset) ? " " : match
+  })
+}
+
+/**
  * Temporarily shelters non-PII date ranges, dates, and thousands-grouped VND
- * amounts (when not preceded by a phone/account/CCCD label) behind alpha-only
- * tokens so phone scrubbers never corrupt values like `1.000.000.000 đồng` or
- * `01.06.2026 - 30.06.2026`.
+ * amounts (when not preceded by a PII label or dialing prefix and not matching
+ * `isLikelyVnIntlPhoneDigits`) behind alpha-only tokens so phone scrubbers
+ * never corrupt values like `1.000.000.000 đồng` or `01.06.2026 - 30.06.2026`.
  */
 function shelterSafeExecutiveTokens(text: string): { text: string; restore: (value: string) => string } {
   let prefix = "EXCSAFETOK"
@@ -788,15 +819,12 @@ function shelterSafeExecutiveTokens(text: string): { text: string; restore: (val
   const tokens: { placeholder: string; original: string }[] = []
   let sheltered = text
 
-  const shelterPattern = (pattern: RegExp, checkPiiLabel: boolean) => {
+  const shelterPattern = (pattern: RegExp, checkGroupedVnd: boolean) => {
     const re = new RegExp(pattern.source, pattern.flags)
     sheltered = sheltered.replace(re, (match, ...args) => {
       const offset = args[args.length - 2] as number
-      if (checkPiiLabel) {
-        const before = sheltered.slice(Math.max(0, offset - 40), offset)
-        if (EXEC_PII_LABEL_BEFORE_RE.test(before)) {
-          return match
-        }
+      if (checkGroupedVnd && !isExemptGroupedVndToken(sheltered, match, offset)) {
+        return match
       }
       const placeholder = `${prefix}${encodeAlphaIndex(tokens.length)}END`
       tokens.push({ placeholder, original: match })
@@ -837,7 +865,11 @@ function scrubCsrExecutiveText(raw: string | undefined, maxLength = 120): string
 
   const sheltered = shelterSafeExecutiveTokens(preNormalized)
   const firstPass = stripExecutivePhones(sheltered.text)
-  const sharedScrubbed = scrubCampaignTitleForShare(firstPass.text).replace(/[<>]/g, "").trim()
+  // Disable premature truncation while alpha placeholders are present; truncate
+  // strictly AFTER restoring sheltered tokens so placeholders can never leak.
+  const sharedScrubbed = scrubCampaignTitleForShare(firstPass.text, Number.POSITIVE_INFINITY)
+    .replace(/[<>]/g, "")
+    .trim()
   if (!sharedScrubbed) return ""
 
   const secondPass = stripExecutivePhones(sharedScrubbed)
