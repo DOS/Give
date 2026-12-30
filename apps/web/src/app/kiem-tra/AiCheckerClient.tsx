@@ -1249,9 +1249,12 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
   const lastCopyAnnouncementRef = useRef("")
   const shareToolTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastShareToolAnnouncementRef = useRef("")
+  const isMountedRef = useRef(true)
 
   useEffect(() => {
+    isMountedRef.current = true
     return () => {
+      isMountedRef.current = false
       if (copyLinkTimerRef.current) {
         clearTimeout(copyLinkTimerRef.current)
       }
@@ -1516,6 +1519,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
   function handleSelectQuickTestPreset(preset: KiemTraQuickTestPreset) {
     setSmartInput(preset.sampleValue)
     setSmartBankBin("")
+    setManualValues(EMPTY_MANUAL_VALUES)
     setActiveQuickTestId(preset.id)
     setQuickTestHint(preset.hintVi)
     schedulePostCommitFocus(() => {
@@ -1542,28 +1546,36 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
 
     if (shareToolTimerRef.current) {
       clearTimeout(shareToolTimerRef.current)
+      shareToolTimerRef.current = null
     }
 
     let nextStatus: "shared" | "copied" | "failed" = "failed"
-    try {
-      if (typeof navigator.share === "function") {
+
+    if (typeof navigator.share === "function") {
+      try {
         await navigator.share({
           title: KIEM_TRA_SHARE_PAYLOAD.title,
           text: KIEM_TRA_SHARE_PAYLOAD.text,
           url: KIEM_TRA_SHARE_PAYLOAD.url,
         })
         nextStatus = "shared"
-      } else if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-        await navigator.clipboard.writeText(CANONICAL_KIEM_TRA_URL)
-        nextStatus = "copied"
+      } catch (error) {
+        const isAbort =
+          (error instanceof DOMException && error.name === "AbortError") ||
+          Boolean(
+            error && typeof error === "object" && "name" in error && (error as { name?: string }).name === "AbortError"
+          )
+        if (isAbort) {
+          if (isMountedRef.current) {
+            setShareToolStatus("idle")
+            setShareToolAnnouncement("")
+          }
+          return
+        }
       }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") {
-        return
-      }
-      if (error && typeof error === "object" && "name" in error && (error as { name?: string }).name === "AbortError") {
-        return
-      }
+    }
+
+    if (nextStatus !== "shared") {
       try {
         if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
           await navigator.clipboard.writeText(CANONICAL_KIEM_TRA_URL)
@@ -1573,6 +1585,8 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
         nextStatus = "failed"
       }
     }
+
+    if (!isMountedRef.current) return
 
     setShareToolStatus(nextStatus)
     let announcement =
@@ -1588,6 +1602,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
     setShareToolAnnouncement(announcement)
 
     shareToolTimerRef.current = setTimeout(() => {
+      if (!isMountedRef.current) return
       setShareToolStatus("idle")
       setShareToolAnnouncement("")
     }, 2500)
@@ -2052,7 +2067,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
             {copyLinkAnnouncement}
           </span>
 
-          {/* 1-Click Safe Quick-Test Prefill Presets (fills input ONLY — never auto-submits) */}
+          {/* 1-Click Safe Quick-Test Prefill Presets (fills input ONLY; never auto-submits) */}
           <div className="space-y-2 border-t border-border pt-3" data-quick-test-presets>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-medium text-muted">Thử mẫu nhanh:</span>
@@ -2066,7 +2081,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
                     aria-pressed={isSelected}
                     data-quick-test-preset={preset.id}
                     className={cn(
-                      "inline-flex min-h-11 items-center gap-1.5 rounded px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
+                      "inline-flex min-h-11 items-center gap-1.5 rounded px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none",
                       isSelected ? "bg-primary-soft text-primary" : "bg-surface text-fg hover:bg-border"
                     )}
                   >
@@ -2082,16 +2097,13 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
                 )
               })}
             </div>
-            {quickTestHint && (
-              <p
-                role="status"
-                aria-live="polite"
-                data-quick-test-hint
-                className="max-w-[68ch] text-sm font-medium text-primary"
-              >
-                {quickTestHint}
-              </p>
-            )}
+            <div role="status" aria-live="polite" className={quickTestHint ? undefined : "sr-only"}>
+              {quickTestHint && (
+                <p data-quick-test-hint className="max-w-[68ch] text-sm font-medium text-primary">
+                  {quickTestHint}
+                </p>
+              )}
+            </div>
           </div>
 
           {/* Inline Image Scan Preview / Error / Empty Feedback Strip */}

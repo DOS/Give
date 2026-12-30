@@ -30,7 +30,7 @@ export interface KiemTraQuickTestPreset {
 /**
  * Safe 1-click "Thử mẫu nhanh" input-prefill presets for first-time `/kiem-tra`
  * visitors. Clicking a chip ONLY fills the input and prompts the visitor to
- * click "Kiểm tra ngay" — never triggers an automatic fetch or submission.
+ * click "Kiểm tra ngay"; it never triggers an automatic fetch or submission.
  */
 export const KIEM_TRA_QUICK_TEST_PRESETS: readonly KiemTraQuickTestPreset[] = [
   {
@@ -39,7 +39,7 @@ export const KIEM_TRA_QUICK_TEST_PRESETS: readonly KiemTraQuickTestPreset[] = [
     kind: "url",
     tone: "safe",
     sampleValue: "https://give.vn/trai-nghiem/nuoc-sach-ban-may",
-    hintVi: "Đã điền đường dẫn chiến dịch mẫu trên Give.vn — bấm “Kiểm tra ngay” để xem kết quả.",
+    hintVi: "Đã điền đường dẫn chiến dịch mẫu trên Give.vn. Bấm “Kiểm tra ngay” để xem kết quả.",
   },
   {
     id: "red_flag_urgency_sample",
@@ -48,7 +48,7 @@ export const KIEM_TRA_QUICK_TEST_PRESETS: readonly KiemTraQuickTestPreset[] = [
     tone: "danger",
     sampleValue:
       "KHẨN CẤP TRONG 2 GIỜ! Cần quyên góp gấp cho ca mổ hôm nay, không kịp chờ xác minh. Mọi người inbox nhận số tài khoản cá nhân để chuyển gấp trong hôm nay kẻo không kịp, cam kết hoàn tiền nếu dư!",
-    hintVi: "Đã điền mẫu bài kêu gọi có dấu hiệu ép chuyển gấp (giả lập) — bấm “Kiểm tra ngay” để phân tích.",
+    hintVi: "Đã điền mẫu bài kêu gọi có dấu hiệu ép chuyển gấp (giả lập). Bấm “Kiểm tra ngay” để phân tích.",
   },
   {
     id: "missing_statement_sample",
@@ -57,7 +57,7 @@ export const KIEM_TRA_QUICK_TEST_PRESETS: readonly KiemTraQuickTestPreset[] = [
     tone: "warning",
     sampleValue:
       "Nhóm thiện nguyện tự phát đang kêu gọi bà con quyên góp mua quà cho trẻ em vùng cao đợt này. Ai thương thì chuyển khoản vào tài khoản cá nhân trưởng nhóm rồi nhắn tin riêng để nhóm ghi nhận nhé!",
-    hintVi: "Đã điền mẫu bài kêu gọi thiếu thông tin đối chiếu (giả lập) — bấm “Kiểm tra ngay” để phân tích.",
+    hintVi: "Đã điền mẫu bài kêu gọi thiếu thông tin đối chiếu (giả lập). Bấm “Kiểm tra ngay” để phân tích.",
   },
 ] as const
 
@@ -94,7 +94,7 @@ export const KIEM_TRA_FAQ_ITEMS: readonly KiemTraFaqItem[] = [
     id: "decree-13-ephemeral-image",
     question: "Thông tin, ảnh chụp bài kêu gọi hoặc biên nhận tải lên /kiem-tra có bị lưu lại không?",
     answer:
-      "Không. Tuân thủ Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân, số điện thoại, số tài khoản, nội dung bài viết và ảnh chụp màn hình bài kêu gọi Facebook/Zalo hoặc biên nhận chuyển khoản bạn dán hoặc tải lên /kiem-tra chỉ được máy chủ xử lý tạm thời trong phiên yêu cầu để AI trích xuất thông tin và đối chiếu cảnh báo an toàn rồi hủy ngay — tuyệt đối không lưu vào cơ sở dữ liệu, tệp tin hay kho lưu trữ. Khi tạo thẻ kết quả kiểm tra để chia sẻ lên Zalo hoặc Facebook, hệ thống tự động che ẩn số điện thoại (09****678) và số tài khoản ngân hàng (****1234).",
+      "Không. Tuân thủ Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân, số điện thoại, số tài khoản, nội dung bài viết và ảnh chụp màn hình bài kêu gọi Facebook/Zalo hoặc biên nhận chuyển khoản bạn dán hoặc tải lên /kiem-tra chỉ được máy chủ xử lý tạm thời trong phiên yêu cầu để AI trích xuất thông tin và đối chiếu cảnh báo an toàn rồi hủy ngay, tuyệt đối không lưu vào cơ sở dữ liệu, tệp tin hay kho lưu trữ. Khi tạo thẻ kết quả kiểm tra để chia sẻ lên Zalo hoặc Facebook, hệ thống tự động che ẩn số điện thoại (09****678) và số tài khoản ngân hàng (****1234).",
   },
   {
     id: "what-no-alert-means",

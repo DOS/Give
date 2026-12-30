@@ -2198,14 +2198,20 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     })
 
     const smartTextarea = container.querySelector<HTMLTextAreaElement>("[data-smart-input]")!
+    const advPhoneInput = container.querySelector<HTMLInputElement>('input[name="phone"]')!
+    const advStoryInput = container.querySelector<HTMLTextAreaElement>('textarea[name="campaignStory"]')!
+    setControlValue(advPhoneInput, "0912345678")
+    setControlValue(advStoryInput, "Thông tin cũ người dùng đã nhập trước đó")
 
-    // 1. Click verified Give.vn sample link chip -> prefills URL, shows Give.vn badge & hint, NEVER calls action
+    // 1. Click verified Give.vn sample link chip -> prefills URL, clears stale advanced fields, shows Give.vn badge & hint, NEVER calls action
     const giveChip = container.querySelector<HTMLButtonElement>('[data-quick-test-preset="give_verified_sample"]')!
     expect(giveChip).not.toBeNull()
     act(() => {
       giveChip.click()
     })
     expect(smartTextarea.value).toBe("https://give.vn/trai-nghiem/nuoc-sach-ban-may")
+    expect(advPhoneInput.value).toBe("")
+    expect(advStoryInput.value).toBe("")
     expect(giveChip.getAttribute("aria-pressed")).toBe("true")
     expect(container.querySelector('[data-smart-platform-pill="give"]')?.textContent).toBe("Give.vn")
     expect(container.querySelector("[data-quick-test-hint]")?.textContent).toContain("Kiểm tra ngay")
@@ -2262,7 +2268,7 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     expect(shareBtn.getAttribute("data-shared")).toBe("true")
     expect(shareBtn.textContent).toContain("Đã chia sẻ /kiem-tra")
 
-    // 6. User cancelling native Web Share (AbortError) does not trigger clipboard failure
+    // 6. User cancelling native Web Share (AbortError) resets prior shared state cleanly without clipboard fallback
     const abortError = new DOMException("User cancelled", "AbortError")
     webShareMock.mockRejectedValueOnce(abortError)
     writeTextMock.mockClear()
@@ -2270,6 +2276,21 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
       shareBtn.click()
     })
     expect(writeTextMock).not.toHaveBeenCalled()
+    expect(shareBtn.getAttribute("data-shared")).toBeNull()
     expect(shareBtn.getAttribute("data-failed")).toBeNull()
+    expect(shareBtn.textContent).toContain("Chia sẻ công cụ kiểm tra")
+
+    // 7. When Web Share is absent and clipboard write rejects, calls clipboard once and reports failure cleanly
+    Object.defineProperty(navigator, "share", {
+      value: undefined,
+      configurable: true,
+    })
+    writeTextMock.mockRejectedValueOnce(new Error("Permission denied"))
+    await act(async () => {
+      shareBtn.click()
+    })
+    expect(writeTextMock).toHaveBeenCalledTimes(1)
+    expect(shareBtn.getAttribute("data-failed")).toBe("true")
+    expect(shareBtn.textContent).toContain("Chép link thất bại")
   })
 })
