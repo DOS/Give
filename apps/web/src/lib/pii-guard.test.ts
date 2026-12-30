@@ -138,6 +138,21 @@ describe("shared browser-local Decree 13 PII guard (apps/web/src/lib/pii-guard.t
     expect(detectTextPiiKinds("Số 19034567🌱890123\u20132024 VCB")).toEqual(["bank_account"])
   })
 
+  it("scans the rest of an emoji-split number run that also holds a year range (DOS/Give#1491)", () => {
+    expect(detectTextPiiKinds("2025\u20132026 🌱 0912\u2013🌱\u2013345\u2013678")).toEqual(["phone"])
+    expect(detectTextPiiKinds("0912\u2013🌱\u2013345\u2013678 🌱 2025\u20132026")).toEqual(["phone"])
+    expect(detectTextPiiKinds("2024\u20132025 🌱 0912\u2013🌱\u2013345\u2013678 🌱 2025\u20132026")).toEqual(["phone"])
+    for (const text of [
+      "2025\u20132026 🌱 100\u2013200 suất",
+      "Khóa 15 🌱 2025\u20132026 🌱 100\u2013150\u2013200 suất",
+      "2024\u20132025 🌸 2025\u20132026",
+      "Ngày 05\u201309 🌸 2025\u20132026 🌸 350\u2013500 suất",
+      "05\u201309🌸2025\u20132026🌸350\u2013500",
+    ]) {
+      expect(detectTextPiiKinds(text), text).toEqual([])
+    }
+  })
+
   it("stays linear-time on long digit, dash, and emoji runs (DOS/Give#1482)", () => {
     const start = performance.now()
     detectTextPiiKinds(`1${"\u2013".repeat(50_000)}`)

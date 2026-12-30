@@ -164,11 +164,20 @@ describe("organizer-faq-replies (Give v106D, DOS/Give#1449)", () => {
     { input: "https://sub123456789.give.vn", expected: "https://give.vn" },
     { input: "https://gva7k3m9p.give.vn", expected: "https://give.vn" },
     { input: "https://gv-demo-2026.give.vn", expected: "https://give.vn" },
+    { input: "https://xn--bta-9ma.give.vn", expected: "https://give.vn" },
+    { input: "https://béta.give.vn", expected: "https://give.vn" },
     { input: "javascript:alert(1)", expected: "https://give.vn" },
     { input: "data:text/html,<script>alert(1)</script>", expected: "https://give.vn" },
   ])("sanitizes origin $input strictly to $expected (rejecting numeric PII subdomains)", ({ input, expected }) => {
     expect(sanitizeFaqReplyOrigin(input)).toBe(expected)
     expect(ORGANIZER_FAQ_REPLY_CANONICAL_ORIGIN).toBe("https://give.vn")
+  })
+
+  it("scrubs typographic-dash GV–DEMO– codes from campaign titles (DOS/Give#1491)", () => {
+    for (const code of ["GV-DEMO-204", "GV–DEMO–204", "GV\u2014DEMO\u2014204", "GV−DEMO−204"]) {
+      const cleaned = scrubFaqReplyCampaignTitle(`Xây trường ${code} Bản Mây`)
+      expect(cleaned, code).toBe("Xây trường Bản Mây")
+    }
   })
 
   it("allows benign year/date/amount slugs (including uniqueSlug base36 suffixes) while rejecting malformed and long-digit or letter-glued PII slugs", () => {

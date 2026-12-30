@@ -276,10 +276,26 @@ describe("sanitizeCommunityReplyOrigin & buildCommunityReplyShareUrl", () => {
       "https://sub123456789.give.vn",
       "https://gva7k3m9p.give.vn",
       "https://gv-demo-2026.give.vn",
+      "https://xn--bta-9ma.give.vn",
+      "https://béta.give.vn",
+      "https://0901.234567.give.vn",
       "javascript:alert(1)",
       "not-a-url",
     ]) {
       expect(sanitizeCommunityReplyOrigin(unsafe), unsafe).toBe("https://give.vn")
+    }
+  })
+
+  it("drops checked links carrying typographic-dash GV–DEMO– codes (DOS/Give#1491)", () => {
+    for (const code of ["GV–DEMO–204", "GV\u2014DEMO\u2014204", "GV−DEMO−204"]) {
+      for (const checkedUrl of [
+        `https://example.org/bai-viet/${code}`,
+        `https://example.org/bai-viet?ref=${encodeURIComponent(code)}`,
+      ]) {
+        expect(buildCommunityReplyShareUrl({ report: makeBaseReport(), checkedUrl }), checkedUrl).toBe(
+          "https://give.vn/kiem-tra"
+        )
+      }
     }
   })
 
