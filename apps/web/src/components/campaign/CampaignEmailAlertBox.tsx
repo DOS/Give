@@ -1,15 +1,19 @@
 "use client"
 
 import clsx from "clsx"
-import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react"
+import { useEffect, useId, useMemo, useRef, useState, useTransition, type FormEvent } from "react"
 
 import type { CampaignEmailAlertActionState } from "@/app/chien-dich/[slug]/email-alert-actions"
+import { Badge } from "@/components/ui/Badge"
 import { Button } from "@/components/ui/Button"
 import { Field } from "@/components/ui/Field"
-import { BellIcon, CheckIcon } from "@/components/ui/icons"
+import { BellIcon, CheckIcon, ClockIcon, ShareIcon } from "@/components/ui/icons"
 import { Input } from "@/components/ui/Input"
 import {
+  buildPrelaunchInviteSharePayload,
+  formatPrelaunchCountdownLabel,
   INVALID_EMAIL_MESSAGE,
+  isSafeCampaignSlug,
   isValidSubscriberEmail,
   SUBSCRIBE_TEMP_ERROR_MESSAGE,
 } from "@/lib/campaign-email-alerts"
@@ -19,10 +23,35 @@ export interface CampaignEmailAlertBoxProps {
   variant: "prelaunch" | "live"
   /** Server action bound to the target campaign ID. */
   action: (state: CampaignEmailAlertActionState, formData: FormData) => Promise<CampaignEmailAlertActionState>
+  /** ISO launch timestamp (`campaign.starts_at`) for the server-consistent pre-launch countdown. */
+  startsAt?: string | null
+  /** Server epoch milliseconds (`now.getTime()`) passed from RSC to prevent hydration drift. */
+  nowMs?: number
+  /** Public campaign title used in the 1-click pre-launch invite share message. */
+  campaignTitle?: string
+  /** Public campaign slug used in the 1-click pre-launch invite share URL. */
+  campaignSlug?: string
+  /** Canonical public site origin (defaults to `https://give.vn`). */
+  origin?: string
   className?: string
 }
 
 const INITIAL_STATE: CampaignEmailAlertActionState = { status: "idle" }
+const SHARE_FEEDBACK_RESET_MS = 3_000
+
+interface ShareFeedbackState {
+  kind: "shared" | "copied" | "error"
+  message: string
+}
+
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    (error as { name?: unknown }).name === "AbortError"
+  )
+}
 
 const PRIVACY_INFO = (
   <div className="space-y-1.5">
@@ -38,17 +67,34 @@ const PRIVACY_INFO = (
 
 /**
  * Zero-login double opt-in email alert subscription box for `/chien-dich/[slug]`
- * (DOS/Give#1178). Uses semantic tokens only, keeps Decree 13 privacy details
- * inside `<InfoTip>` (zero text wall), and follows post-interaction validation
- * with synchronized `aria-invalid` / `aria-describedby` and focus management.
+ * (DOS/Give#1178, enhanced in DOS/Give#1426 with server-computed pre-launch
+ * countdown badge and 1-click Zalo/Facebook invite share kit). Uses semantic
+ * tokens only, keeps Decree 13 privacy details inside `<InfoTip>` (zero text
+ * wall), and follows post-interaction validation with synchronized
+ * `aria-invalid` / `aria-describedby` and focus management.
  */
-export function CampaignEmailAlertBox({ variant, action, className }: CampaignEmailAlertBoxProps) {
+export function CampaignEmailAlertBox({
+  variant,
+  action,
+  startsAt,
+  nowMs,
+  campaignTitle,
+  campaignSlug,
+  origin,
+  className,
+}: CampaignEmailAlertBoxProps) {
   const [serverState, setServerState] = useState<CampaignEmailAlertActionState>(INITIAL_STATE)
   const [isPending, startTransition] = useTransition()
   const [email, setEmail] = useState("")
   const [clientError, setClientError] = useState<string | null>(null)
+  const [sharePending, setSharePending] = useState(false)
+  const [shareFeedback, setShareFeedback] = useState<ShareFeedbackState | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const shouldFocusInputRef = useRef(false)
+  const shareInFlightRef = useRef(false)
+  const shareTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastShareAnnouncementRef = useRef("")
+  const mountedRef = useRef(true)
   const rawId = useId().replace(/[^a-zA-Z0-9_-]/g, "")
   const headingId = `campaign-email-alert-heading-${rawId}`
   const inputId = `campaign-email-alert-input-${rawId}`
@@ -57,6 +103,28 @@ export function CampaignEmailAlertBox({ variant, action, className }: CampaignEm
   const isPrelaunch = variant === "prelaunch"
   const showingSuccess = serverState.status === "success"
   const activeError = clientError ?? (serverState.status === "error" ? serverState.message : null)
+  const countdownLabel = isPrelaunch ? formatPrelaunchCountdownLabel(startsAt, nowMs) : null
+  const invitePayload = useMemo(() => {
+    if (!isPrelaunch || !isSafeCampaignSlug(campaignSlug)) return null
+    return buildPrelaunchInviteSharePayload({
+      campaignTitle: campaignTitle ?? "",
+      campaignSlug,
+      startsAt,
+      now: nowMs,
+      origin,
+    })
+  }, [isPrelaunch, campaignTitle, campaignSlug, startsAt, nowMs, origin])
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      if (shareTimerRef.current !== null) {
+        clearTimeout(shareTimerRef.current)
+        shareTimerRef.current = null
+      }
+    }
+  }, [])
 
   useEffect(() => {
     if (!showingSuccess && shouldFocusInputRef.current) {
@@ -112,9 +180,71 @@ export function CampaignEmailAlertBox({ variant, action, className }: CampaignEm
     setServerState(INITIAL_STATE)
   }
 
+  async function handleInviteShare() {
+    if (!invitePayload || shareInFlightRef.current) return
+    shareInFlightRef.current = true
+    setSharePending(true)
+    if (shareTimerRef.current !== null) {
+      clearTimeout(shareTimerRef.current)
+      shareTimerRef.current = null
+    }
+
+    const announce = (kind: ShareFeedbackState["kind"], baseMessage: string) => {
+      if (!mountedRef.current) return
+      const message = baseMessage === lastShareAnnouncementRef.current ? `${baseMessage}\u00A0` : baseMessage
+      lastShareAnnouncementRef.current = message
+      setShareFeedback({ kind, message })
+      shareTimerRef.current = setTimeout(() => {
+        shareTimerRef.current = null
+        if (mountedRef.current) setShareFeedback(null)
+      }, SHARE_FEEDBACK_RESET_MS)
+    }
+
+    try {
+      if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+        try {
+          await navigator.share({
+            title: invitePayload.title,
+            text: invitePayload.text,
+            url: invitePayload.url,
+          })
+          announce("shared", "Đã mở chia sẻ lời mời đặt lịch.")
+          return
+        } catch (error) {
+          if (isAbortError(error)) {
+            if (mountedRef.current) setShareFeedback(null)
+            return
+          }
+          // Non-abort Web Share error: fall back cleanly to Async Clipboard.
+        }
+      }
+
+      if (
+        typeof navigator !== "undefined" &&
+        navigator.clipboard &&
+        typeof navigator.clipboard.writeText === "function"
+      ) {
+        try {
+          await navigator.clipboard.writeText(invitePayload.text)
+          announce("copied", "Đã sao chép lời mời để dán vào Zalo hoặc Facebook.")
+          return
+        } catch {
+          // Fall through to error status.
+        }
+      }
+
+      announce("error", "Không sao chép được lời mời. Hãy thử lại hoặc dùng nút Chia sẻ ở trên.")
+    } finally {
+      shareInFlightRef.current = false
+      if (mountedRef.current) setSharePending(false)
+    }
+  }
+
   const wrapperClass = isPrelaunch
     ? clsx("mt-5 border-t border-border pt-4", className)
     : clsx("min-w-0 card p-4 sm:p-5 print:hidden", className)
+
+  const shareSucceeded = shareFeedback?.kind === "copied" || shareFeedback?.kind === "shared"
 
   return (
     <section
@@ -123,6 +253,21 @@ export function CampaignEmailAlertBox({ variant, action, className }: CampaignEm
       aria-labelledby={headingId}
       className={wrapperClass}
     >
+      {countdownLabel && (
+        <div className="mb-2.5">
+          <Badge
+            tone="brand"
+            size="sm"
+            wrap
+            icon={<ClockIcon width={14} height={14} className="shrink-0" />}
+            data-slot="prelaunch-countdown-badge"
+            className="tabular-nums"
+          >
+            {countdownLabel}
+          </Badge>
+        </div>
+      )}
+
       <div className="flex items-start gap-2">
         <span className="mt-0.5 shrink-0 text-primary" aria-hidden="true">
           <BellIcon width={18} height={18} />
@@ -201,6 +346,42 @@ export function CampaignEmailAlertBox({ variant, action, className }: CampaignEm
                 : "Nhận thông báo qua email"}
           </Button>
         </form>
+      )}
+
+      {invitePayload && (
+        <div className="mt-3 border-t border-border pt-3 print:hidden">
+          <Button
+            type="button"
+            variant="ghost"
+            full
+            disabled={sharePending}
+            onClick={handleInviteShare}
+            data-slot="prelaunch-invite-share-button"
+            data-copied={shareSucceeded ? "" : undefined}
+            data-failed={shareFeedback?.kind === "error" ? "" : undefined}
+            className="min-h-11 border border-border text-center text-sm whitespace-normal"
+          >
+            {shareSucceeded ? (
+              <CheckIcon width={16} height={16} className="shrink-0 text-primary" />
+            ) : (
+              <ShareIcon width={16} height={16} className="shrink-0" />
+            )}
+            <span>Mời bạn bè đặt lịch nhận thông báo</span>
+          </Button>
+          <p
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            data-slot="prelaunch-invite-share-status"
+            className={clsx(
+              "mt-1.5 text-center text-xs break-words transition-opacity duration-150 motion-reduce:transition-none",
+              shareFeedback ? "opacity-100" : "sr-only opacity-0",
+              shareFeedback?.kind === "error" ? "text-danger" : "text-muted"
+            )}
+          >
+            {shareFeedback?.message ?? ""}
+          </p>
+        </div>
       )}
     </section>
   )

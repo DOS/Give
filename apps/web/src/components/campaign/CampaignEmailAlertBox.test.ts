@@ -120,3 +120,248 @@ describe("CampaignEmailAlertBox (DOS/Give#1178)", () => {
     expect(container.querySelector('input[name="email"]')).not.toBeNull()
   })
 })
+
+describe("CampaignEmailAlertBox pre-launch countdown & 1-click invite share (DOS/Give#1426)", () => {
+  const FIXED_NOW_MS = Date.parse("2026-12-30T08:00:00.000Z")
+  const THREE_DAYS_ISO = "2027-01-02T08:00:00.000Z"
+  const SAME_DAY_ISO = "2026-12-30T14:00:00.000Z"
+  const PAST_ISO = "2026-12-29T08:00:00.000Z"
+
+  const origShareDescriptor = Object.getOwnPropertyDescriptor(navigator, "share")
+  const origClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+
+  function restoreNavigatorApis() {
+    if (origShareDescriptor) {
+      Object.defineProperty(navigator, "share", origShareDescriptor)
+    } else {
+      Reflect.deleteProperty(navigator, "share")
+    }
+    if (origClipboardDescriptor) {
+      Object.defineProperty(navigator, "clipboard", origClipboardDescriptor)
+    } else {
+      Reflect.deleteProperty(navigator, "clipboard")
+    }
+  }
+
+  afterEach(() => {
+    restoreNavigatorApis()
+    vi.useRealTimers()
+  })
+
+  it("renders server-consistent countdown badge and 1-click invite button only on prelaunch variant with semantic tokens and min-h-11 touch target", () => {
+    const action = vi.fn(async (): Promise<CampaignEmailAlertActionState> => ({ status: "idle" }))
+
+    const daysHtml = renderToStaticMarkup(
+      createElement(CampaignEmailAlertBox, {
+        variant: "prelaunch",
+        action,
+        startsAt: THREE_DAYS_ISO,
+        nowMs: FIXED_NOW_MS,
+        campaignTitle: "Xây trường Bản Mây",
+        campaignSlug: "xay-truong-ban-may",
+      })
+    )
+    const daysDoc = new DOMParser().parseFromString(daysHtml, "text/html")
+    expect(daysDoc.querySelector('[data-slot="prelaunch-countdown-badge"]')?.textContent).toContain("Mở sau 3 ngày")
+    const shareBtn = daysDoc.querySelector('[data-slot="prelaunch-invite-share-button"]')
+    expect(shareBtn).not.toBeNull()
+    expect(shareBtn?.textContent).toContain("Mời bạn bè đặt lịch nhận thông báo")
+    expect(shareBtn?.getAttribute("class")).toContain("min-h-11")
+    const statusRegion = daysDoc.querySelector('[data-slot="prelaunch-invite-share-status"]')
+    expect(statusRegion?.getAttribute("role")).toBe("status")
+    expect(statusRegion?.getAttribute("aria-live")).toBe("polite")
+    expect(daysHtml).not.toMatch(RAW_PALETTE_REGEX)
+    expect(daysHtml).not.toContain("rounded-full")
+
+    const sameDayHtml = renderToStaticMarkup(
+      createElement(CampaignEmailAlertBox, {
+        variant: "prelaunch",
+        action,
+        startsAt: SAME_DAY_ISO,
+        nowMs: FIXED_NOW_MS,
+        campaignTitle: "Xây trường Bản Mây",
+        campaignSlug: "xay-truong-ban-may",
+      })
+    )
+    expect(sameDayHtml).toContain("Sắp mở trong hôm nay")
+
+    const pastHtml = renderToStaticMarkup(
+      createElement(CampaignEmailAlertBox, {
+        variant: "prelaunch",
+        action,
+        startsAt: PAST_ISO,
+        nowMs: FIXED_NOW_MS,
+        campaignTitle: "Xây trường Bản Mây",
+        campaignSlug: "xay-truong-ban-may",
+      })
+    )
+    const pastDoc = new DOMParser().parseFromString(pastHtml, "text/html")
+    expect(pastDoc.querySelector('[data-slot="prelaunch-countdown-badge"]')).toBeNull()
+
+    // Live variant NEVER renders pre-launch countdown or pre-launch invite button even if extra props are passed.
+    const liveHtml = renderToStaticMarkup(
+      createElement(CampaignEmailAlertBox, {
+        variant: "live",
+        action,
+        startsAt: THREE_DAYS_ISO,
+        nowMs: FIXED_NOW_MS,
+        campaignTitle: "Xây trường Bản Mây",
+        campaignSlug: "xay-truong-ban-may",
+      })
+    )
+    const liveDoc = new DOMParser().parseFromString(liveHtml, "text/html")
+    expect(liveDoc.querySelector('[data-slot="prelaunch-countdown-badge"]')).toBeNull()
+    expect(liveDoc.querySelector('[data-slot="prelaunch-invite-share-button"]')).toBeNull()
+  })
+
+  it("uses Web Share API with in-flight guard and announces polite live-region status", async () => {
+    const action = vi.fn(async (): Promise<CampaignEmailAlertActionState> => ({ status: "idle" }))
+    let resolveShare!: () => void
+    const shareMock = vi.fn(
+      (_data?: ShareData) =>
+        new Promise<void>((resolve) => {
+          resolveShare = resolve
+        })
+    )
+    const writeTextMock = vi.fn(async (_text: string) => {})
+    Object.defineProperty(navigator, "share", { value: shareMock, configurable: true })
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    })
+
+    act(() => {
+      root.render(
+        createElement(CampaignEmailAlertBox, {
+          variant: "prelaunch",
+          action,
+          startsAt: THREE_DAYS_ISO,
+          nowMs: FIXED_NOW_MS,
+          campaignTitle: "Xây trường Bản Mây",
+          campaignSlug: "xay-truong-ban-may",
+        })
+      )
+    })
+
+    const btn = container.querySelector<HTMLButtonElement>('[data-slot="prelaunch-invite-share-button"]')!
+    act(() => {
+      btn.click()
+      btn.click() // second click while in-flight must be ignored
+    })
+    expect(shareMock).toHaveBeenCalledTimes(1)
+    expect(btn.disabled).toBe(true)
+    expect(shareMock.mock.calls[0]?.[0]).toMatchObject({
+      url: "https://give.vn/chien-dich/xay-truong-ban-may",
+    })
+    expect(shareMock.mock.calls[0]?.[0]?.text).toContain("mở sau 3 ngày")
+    expect(shareMock.mock.calls[0]?.[0]?.text).toContain("0% phí nền tảng")
+
+    await act(async () => {
+      resolveShare()
+    })
+
+    expect(btn.disabled).toBe(false)
+    expect(writeTextMock).not.toHaveBeenCalled()
+    expect(container.querySelector('[data-slot="prelaunch-invite-share-status"]')?.textContent).toContain(
+      "Đã mở chia sẻ lời mời đặt lịch."
+    )
+  })
+
+  it("resets cleanly on Web Share AbortError without falling back to clipboard and allows retry", async () => {
+    const action = vi.fn(async (): Promise<CampaignEmailAlertActionState> => ({ status: "idle" }))
+    const abortErr = new DOMException("User cancelled share", "AbortError")
+    const shareMock = vi.fn().mockRejectedValueOnce(abortErr).mockResolvedValueOnce(undefined)
+    const writeTextMock = vi.fn(async (_text: string) => {})
+    Object.defineProperty(navigator, "share", { value: shareMock, configurable: true })
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    })
+
+    act(() => {
+      root.render(
+        createElement(CampaignEmailAlertBox, {
+          variant: "prelaunch",
+          action,
+          startsAt: THREE_DAYS_ISO,
+          nowMs: FIXED_NOW_MS,
+          campaignTitle: "Xây trường Bản Mây",
+          campaignSlug: "xay-truong-ban-may",
+        })
+      )
+    })
+
+    const btn = container.querySelector<HTMLButtonElement>('[data-slot="prelaunch-invite-share-button"]')!
+    await act(async () => {
+      btn.click()
+    })
+
+    expect(shareMock).toHaveBeenCalledTimes(1)
+    expect(writeTextMock).not.toHaveBeenCalled()
+    expect(btn.disabled).toBe(false)
+    expect(container.querySelector('[data-slot="prelaunch-invite-share-status"]')?.textContent).toBe("")
+
+    // Retry immediately works after AbortError reset
+    await act(async () => {
+      btn.click()
+    })
+    expect(shareMock).toHaveBeenCalledTimes(2)
+    expect(container.querySelector('[data-slot="prelaunch-invite-share-status"]')?.textContent).toContain(
+      "Đã mở chia sẻ lời mời đặt lịch."
+    )
+  })
+
+  it("falls back to Async Clipboard when navigator.share is unavailable or fails with a non-abort error", async () => {
+    const action = vi.fn(async (): Promise<CampaignEmailAlertActionState> => ({ status: "idle" }))
+    const writeTextMock = vi.fn(async (_text: string) => {})
+    Object.defineProperty(navigator, "share", { value: undefined, configurable: true })
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    })
+
+    act(() => {
+      root.render(
+        createElement(CampaignEmailAlertBox, {
+          variant: "prelaunch",
+          action,
+          startsAt: SAME_DAY_ISO,
+          nowMs: FIXED_NOW_MS,
+          campaignTitle: "Xây trường Bản Mây",
+          campaignSlug: "xay-truong-ban-may",
+        })
+      )
+    })
+
+    const btn = container.querySelector<HTMLButtonElement>('[data-slot="prelaunch-invite-share-button"]')!
+    await act(async () => {
+      btn.click()
+    })
+
+    expect(writeTextMock).toHaveBeenCalledTimes(1)
+    expect(writeTextMock.mock.calls[0]?.[0]).toContain("sắp mở trong hôm nay")
+    expect(writeTextMock.mock.calls[0]?.[0]).toContain("https://give.vn/chien-dich/xay-truong-ban-may")
+    expect(container.querySelector('[data-slot="prelaunch-invite-share-status"]')?.textContent).toContain(
+      "Đã sao chép lời mời để dán vào Zalo hoặc Facebook."
+    )
+
+    // Non-abort share failure also falls back to clipboard
+    const nonAbortShare = vi.fn().mockRejectedValueOnce(new TypeError("Share unsupported"))
+    Object.defineProperty(navigator, "share", { value: nonAbortShare, configurable: true })
+    await act(async () => {
+      btn.click()
+    })
+    expect(nonAbortShare).toHaveBeenCalledTimes(1)
+    expect(writeTextMock).toHaveBeenCalledTimes(2)
+
+    // Clipboard failure shows polite error status
+    writeTextMock.mockRejectedValueOnce(new Error("Permission denied"))
+    Object.defineProperty(navigator, "share", { value: undefined, configurable: true })
+    await act(async () => {
+      btn.click()
+    })
+    expect(container.querySelector('[data-slot="prelaunch-invite-share-status"]')?.textContent).toContain(
+      "Không sao chép được lời mời"
+    )
+  })
+})
