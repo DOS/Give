@@ -36,9 +36,12 @@ import {
 import {
   AVG_DONOR_GIFT_QUICK_PRESETS,
   buildCsrA4ProposalText,
+  buildCsrExecutivePitchMessage,
   buildCsrOutreachPitch,
   clampDurationDays,
   COMMUNITY_TARGET_QUICK_PRESETS,
+  CSR_EXECUTIVE_PITCH_COPY_LABEL,
+  CSR_EXECUTIVE_PITCH_TOAST_LABEL,
   CSR_NON_BINDING_DISCLAIMER,
   CSR_PRIVACY_NOTICE,
   CSR_RATIO_OPTIONS,
@@ -181,6 +184,31 @@ export function CsrProposalClient({ initialSearch, origin: configuredOrigin }: C
   const normalized = useMemo(() => normalizeCsrProposalFields(proposalInput), [proposalInput])
   const outreachPitch = useMemo(() => buildCsrOutreachPitch(proposalInput), [proposalInput])
   const a4ProposalText = useMemo(() => buildCsrA4ProposalText(proposalInput), [proposalInput])
+  const executivePitch = useMemo(
+    () =>
+      buildCsrExecutivePitchMessage({
+        sectorId: form.sectorId,
+        campaignTitle: form.campaignTitle,
+        communityTargetVnd: form.communityTargetVnd,
+        maxSponsorMatchVnd: form.maxSponsorMatchVnd,
+        ratioId: form.ratioId,
+        avgDonorGiftVnd: form.avgDonorGiftVnd,
+        durationDays: form.durationDays,
+        sponsorCompanyName: form.sponsorCompanyName,
+        origin: resolvedOrigin,
+      }),
+    [
+      form.sectorId,
+      form.campaignTitle,
+      form.communityTargetVnd,
+      form.maxSponsorMatchVnd,
+      form.ratioId,
+      form.avgDonorGiftVnd,
+      form.durationDays,
+      form.sponsorCompanyName,
+      resolvedOrigin,
+    ]
+  )
   // Browser-local Decree 13 PII scan across free-text proposal inputs only.
   // Explicitly excludes numeric VND/duration fields and the dedicated in-memory
   // corporate contact email/phone inputs in Fieldset C.
@@ -725,6 +753,19 @@ export function CsrProposalClient({ initialSearch, origin: configuredOrigin }: C
             <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <h3 className="text-h3 text-fg">3. Xem trước đề xuất 1 trang A4</h3>
               <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1 print:hidden" data-csr-executive-pitch>
+                  <CopyButton
+                    value={executivePitch}
+                    label={CSR_EXECUTIVE_PITCH_COPY_LABEL}
+                    name="bản tóm tắt 6 dòng gửi Sếp và Ban CSR"
+                    toastLabel={CSR_EXECUTIVE_PITCH_TOAST_LABEL}
+                    className="min-h-11 print:hidden"
+                  />
+                  <InfoTip label="Giải thích nội dung tin nhắn tóm tắt gửi Sếp và Ban CSR">
+                    Tóm tắt 6 dòng gồm tỷ lệ đối ứng, trần ngân sách VNĐ, sổ cái 0% phí và liên kết kịch bản không chứa
+                    dữ liệu cá nhân — sẵn sàng gửi nhanh qua Zalo hoặc Email.
+                  </InfoTip>
+                </div>
                 <div className="inline-flex items-center gap-1" data-csr-share-scenario>
                   <CopyButton
                     value={shareScenarioUrl}
@@ -967,6 +1008,9 @@ export function CsrProposalClient({ initialSearch, origin: configuredOrigin }: C
                 <ClientTabsTrigger value="pitch" data-export-tab="pitch">
                   Tin nhắn ngỏ lời Zalo / Email
                 </ClientTabsTrigger>
+                <ClientTabsTrigger value="executive" data-export-tab="executive">
+                  Tóm tắt gửi Sếp / Ban CSR (6 dòng)
+                </ClientTabsTrigger>
                 <ClientTabsTrigger value="dossier" data-export-tab="dossier">
                   Văn bản Đề xuất A4 (Markdown)
                 </ClientTabsTrigger>
@@ -1017,6 +1061,38 @@ export function CsrProposalClient({ initialSearch, origin: configuredOrigin }: C
                     className="mt-4 overflow-x-auto rounded-md bg-surface p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap text-fg sm:p-6"
                   >
                     {outreachPitch}
+                  </pre>
+                </div>
+              </ClientTabsContent>
+
+              <ClientTabsContent
+                value="executive"
+                forceMount
+                className="data-[state=inactive]:hidden"
+                data-export-panel="executive"
+              >
+                <div className="card p-4 sm:p-6">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center gap-1.5 text-sm text-muted">
+                      <span>Bản tóm tắt 6 dòng gửi Sếp / Ban CSR</span>
+                      <InfoTip label="Giải thích bản tóm tắt 6 dòng gửi Sếp và Ban CSR">
+                        Dành cho nhân sự hoặc ban tổ chức chuyển tiếp nhanh qua Zalo/Email trong 5 giây — đã lọc tự động
+                        dữ liệu cá nhân theo Nghị định 13 và đính kèm liên kết kịch bản số liệu.
+                      </InfoTip>
+                    </div>
+                    <CopyButton
+                      value={executivePitch}
+                      label="Sao chép bản 6 dòng"
+                      name="bản tóm tắt 6 dòng gửi Sếp và Ban CSR"
+                      toastLabel={CSR_EXECUTIVE_PITCH_TOAST_LABEL}
+                      className="min-h-11 print:hidden"
+                    />
+                  </div>
+                  <pre
+                    data-executive-pitch-preview
+                    className="mt-4 overflow-x-auto rounded-md bg-surface p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap text-fg sm:p-6"
+                  >
+                    {executivePitch}
                   </pre>
                 </div>
               </ClientTabsContent>

@@ -1,3 +1,6 @@
+import { sanitizeDonorShareOrigin, scrubCampaignTitleForShare } from "./donor-share-caption"
+import { detectTextPiiKinds } from "./pii-guard"
+
 /**
  * Pure browser-local Corporate 1:1 Sponsor Matching Proposal Engine
  * (`/de-xuat-csr`, DOS/Give#552).
@@ -680,4 +683,164 @@ export function buildCsrA4ProposalText(input: CsrProposalInput = {}): string {
     `## 6. ${CSR_NON_BINDING_DISCLAIMER_TITLE.toUpperCase()}`,
     CSR_NON_BINDING_DISCLAIMER,
   ].join("\n")
+}
+
+export const CSR_CORPORATE_INFO_URL = "https://give.vn/doanh-nghiep"
+export const CSR_EXECUTIVE_PITCH_COPY_LABEL = "Chép tin nhắn gửi Sếp / Ban CSR"
+export const CSR_EXECUTIVE_PITCH_TOAST_LABEL = "tin nhắn gửi Sếp / Ban CSR"
+
+const MAX_EXECUTIVE_SCENARIO_VND = BigInt("999999999999999")
+const ALLOWED_SCENARIO_RATIOS = new Set<string>(CSR_RATIO_OPTIONS.map((option) => option.id))
+const EXEC_INTL_PHONE_RE = /(?<!\d)(?:\(\s*\+[1-9]\d{0,2}\s*\)|\+[1-9]|00[1-9])(?:[ \t.()-]{0,3}\d){7,14}(?!\d)/g
+const EXEC_AREA_CODE_PHONE_RE = /(?<!\d)\(\s*\d{2,4}\s*\)[ \t.-]*\d{3,4}[ \t.-]+\d{3,4}(?!\d)/g
+
+/**
+ * Input accepted by `buildCsrExecutivePitchMessage`. Intentionally omits
+ * contact person, email, phone, and organizer PII fields so executive pitches
+ * remain strictly Decree 13 zero-PII even if a wider object is passed.
+ */
+export interface CsrExecutivePitchInput extends Pick<
+  CsrProposalInput,
+  | "sectorId"
+  | "campaignTitle"
+  | "communityTargetVnd"
+  | "maxSponsorMatchVnd"
+  | "ratioId"
+  | "ratioNum"
+  | "ratioDen"
+  | "avgDonorGiftVnd"
+  | "durationDays"
+  | "sponsorCompanyName"
+> {
+  /** Optional site origin; strictly restricted to `https://give.vn` or `https://*.give.vn`. */
+  origin?: string | null
+}
+
+function scrubCsrExecutiveText(raw: string | undefined, maxLength = 120): string {
+  if (typeof raw !== "string") return ""
+  const withoutTagsAndIntlPhones = raw
+    .replace(/[<>]/g, "")
+    .replace(EXEC_INTL_PHONE_RE, " ")
+    .replace(EXEC_AREA_CODE_PHONE_RE, " ")
+  const scrubbed = scrubCampaignTitleForShare(withoutTagsAndIntlPhones).replace(/[<>]/g, "").trim()
+  if (!scrubbed) return ""
+  const chars = Array.from(scrubbed)
+  const bounded =
+    chars.length > maxLength
+      ? `${chars
+          .slice(0, Math.max(1, maxLength - 1))
+          .join("")
+          .trimEnd()}…`
+      : scrubbed
+  return detectTextPiiKinds(bounded).length === 0 ? bounded : ""
+}
+
+function buildCsrExecutiveScenarioUrl(
+  origin: string | null | undefined,
+  sectorId: CsrSectorPresetId,
+  math: CsrProposalMath,
+  durationDays: number
+): string {
+  const safeOrigin = sanitizeDonorShareOrigin(origin)
+  const params = new URLSearchParams()
+  params.set("sector", sectorId)
+  // Dot-grouped VND amounts round-trip losslessly through `parseCsrFunnelSearchParams`
+  // (`parseVndBigInt`) while remaining exempt from `detectTextPiiKinds` 9–16 digit
+  // bank-account heuristics.
+  if (math.maxSponsorMatchVnd > BigInt(0) && math.maxSponsorMatchVnd <= MAX_EXECUTIVE_SCENARIO_VND) {
+    params.set("cap", formatBigIntCount(math.maxSponsorMatchVnd))
+  }
+  if (math.communityTargetVnd > BigInt(0) && math.communityTargetVnd <= MAX_EXECUTIVE_SCENARIO_VND) {
+    params.set("goal", formatBigIntCount(math.communityTargetVnd))
+  }
+  if (ALLOWED_SCENARIO_RATIOS.has(math.ratioLabel)) {
+    params.set("ratio", math.ratioLabel)
+  }
+  params.set("days", String(durationDays))
+  return `${safeOrigin}/de-xuat-csr?${params.toString()}`
+}
+
+function assembleCsrExecutivePitchLines(params: {
+  sponsorCompany: string
+  campaignTitle: string
+  durationDays: number
+  math: CsrProposalMath
+  scenarioUrl: string
+}): string {
+  const { sponsorCompany, campaignTitle, durationDays, math, scenarioUrl } = params
+
+  const line1 = sponsorCompany
+    ? `Gửi Sếp / Ban CSR ${sponsorCompany}: Đề xuất tài trợ đối ứng ${math.ratioLabel} cho chiến dịch "${campaignTitle}" (${durationDays} ngày).`
+    : `Gửi Sếp / Ban CSR: Đề xuất tài trợ đối ứng ${math.ratioLabel} cho chiến dịch "${campaignTitle}" (${durationDays} ngày).`
+
+  const line2 =
+    math.actualMatchedVnd === math.maxSponsorMatchVnd
+      ? `Ngân sách đối ứng (${math.ratioLabel}): trần tối đa ${formatBigIntVnd(math.maxSponsorMatchVnd)} + cộng đồng ${formatBigIntVnd(math.communityTargetVnd)} → tổng tác động ${formatBigIntVnd(math.totalProjectedImpactVnd)} (${math.effectiveMultiplierLabel}).`
+      : `Ngân sách đối ứng (${math.ratioLabel}): đối ứng dự kiến ${formatBigIntVnd(math.actualMatchedVnd)} (trần tối đa ${formatBigIntVnd(math.maxSponsorMatchVnd)}) + cộng đồng ${formatBigIntVnd(math.communityTargetVnd)} → tổng tác động ${formatBigIntVnd(math.totalProjectedImpactVnd)} (${math.effectiveMultiplierLabel}).`
+
+  const line3 =
+    "Minh bạch tài chính: 0% phí nền tảng, Give.vn không thu hộ hay giữ tiền — 100% chuyển thẳng tài khoản chiến dịch và đối soát khớp trên sao kê ngân hàng công khai."
+
+  const line4 = `Chứng nhận & hồ sơ CSR: Có chứng nhận đồng hành doanh nghiệp cùng bộ sao kê CSV/PDF và chứng từ giải ngân để bộ phận kế toán rà soát hồ sơ chi phí theo quy định hiện hành (xem chi tiết: ${CSR_CORPORATE_INFO_URL}).`
+
+  const line5 = `Xem nhanh kịch bản số liệu (không kèm thông tin cá nhân): ${scenarioUrl}`
+
+  const line6 = "Lưu ý: Tin nhắn tóm tắt tham khảo để trao đổi nội bộ, không phải hợp đồng cam kết pháp lý ràng buộc."
+
+  return [line1, line2, line3, line4, line5, line6].join("\n")
+}
+
+/**
+ * Generates a crisp, 6-line plain-Vietnamese executive pitch for Zalo/Email
+ * (`Give v105E`, DOS/Give#1439) summarizing the matching ratio, cap VND,
+ * unlocked impact, 0% fee public ledger, corporate CSR certificate link
+ * (`https://give.vn/doanh-nghiep`), and a zero-PII shareable scenario link.
+ *
+ * Strict invariants:
+ * - Legal neutrality (`#1208` / `CitEligibilityNote`): never fabricates or
+ *   implies `20%` CIT savings, `TT 96/2015`, or tax deductibility guarantees.
+ * - Decree 13 zero-PII: defensively scrubs any accidental PII from user inputs,
+ *   never includes contact fields, and verifies `detectTextPiiKinds(msg) === []`.
+ * - Origin safety: strictly restricts scenario links to `https://give.vn` or
+ *   `https://*.give.vn`.
+ */
+export function buildCsrExecutivePitchMessage(input: CsrExecutivePitchInput = {}): string {
+  const preset = getCsrSectorPreset(input.sectorId)
+  const ratioId = input.ratioId ?? preset.defaultRatioId
+  const durationDays = clampDurationDays(input.durationDays, preset.defaultDurationDays)
+
+  const math = computeCsrProposalMath({
+    communityTargetVnd:
+      input.communityTargetVnd !== undefined ? input.communityTargetVnd : preset.defaultCommunityTargetVnd,
+    maxSponsorMatchVnd:
+      input.maxSponsorMatchVnd !== undefined ? input.maxSponsorMatchVnd : preset.defaultMaxSponsorMatchVnd,
+    ratioId,
+    ratioNum: input.ratioNum,
+    ratioDen: input.ratioDen,
+    avgDonorGiftVnd: input.avgDonorGiftVnd !== undefined ? input.avgDonorGiftVnd : preset.defaultAvgDonorGiftVnd,
+  })
+
+  const scenarioUrl = buildCsrExecutiveScenarioUrl(input.origin, preset.id, math, durationDays)
+  const cleanCompany = scrubCsrExecutiveText(input.sponsorCompanyName, 100)
+  const cleanTitle = scrubCsrExecutiveText(input.campaignTitle, 120) || preset.defaultCampaignTitle
+
+  const message = assembleCsrExecutivePitchLines({
+    sponsorCompany: cleanCompany,
+    campaignTitle: cleanTitle,
+    durationDays,
+    math,
+    scenarioUrl,
+  })
+
+  if (detectTextPiiKinds(message).length > 0) {
+    return assembleCsrExecutivePitchLines({
+      sponsorCompany: "",
+      campaignTitle: preset.defaultCampaignTitle,
+      durationDays,
+      math,
+      scenarioUrl,
+    })
+  }
+
+  return message
 }

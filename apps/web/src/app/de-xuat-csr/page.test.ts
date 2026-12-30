@@ -106,6 +106,17 @@ describe("CsrProposalPage (/de-xuat-csr, DOS/Give#552)", () => {
     expect(shareBtn?.className).toContain("min-h-11")
     expect(shareWrap?.querySelector('[data-slot="infotip"]')).not.toBeNull()
 
+    // Give v105E (DOS/Give#1439): 1-click executive pitch copy button (secondary, min-h-11, print:hidden)
+    const execPitchWrap = doc.querySelector("[data-csr-executive-pitch]")
+    expect(execPitchWrap).not.toBeNull()
+    expect(execPitchWrap?.className).toContain("print:hidden")
+    const execPitchBtn = execPitchWrap?.querySelector("button")
+    expect(execPitchBtn?.textContent).toContain("Chép tin nhắn gửi Sếp / Ban CSR")
+    expect(execPitchBtn?.className).toContain("btn-secondary")
+    expect(execPitchBtn?.className).toContain("min-h-11")
+    expect(execPitchBtn?.className).toContain("print:hidden")
+    expect(execPitchWrap?.querySelector('[data-slot="infotip"]')).not.toBeNull()
+
     const downloadTxtBtn = doc.querySelector("[data-download-pitch-txt]")
     expect(downloadTxtBtn?.textContent).toContain("Tải file .txt")
     expect(downloadTxtBtn?.className).toContain("btn-secondary")

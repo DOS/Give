@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest"
 
+import { parseCsrFunnelSearchParams } from "./csr-funnel"
 import {
   buildCsrA4ProposalText,
+  buildCsrExecutivePitchMessage,
   buildCsrOutreachPitch,
   clampDurationDays,
   computeCsrProposalMath,
+  CSR_CORPORATE_INFO_URL,
+  CSR_EXECUTIVE_PITCH_COPY_LABEL,
+  CSR_EXECUTIVE_PITCH_TOAST_LABEL,
   CSR_NON_BINDING_DISCLAIMER,
   CSR_PROPOSAL_FAQS,
   CSR_RATIO_OPTIONS,
@@ -20,6 +25,7 @@ import {
   parseVndBigInt,
   sanitizeProposalPlainText,
 } from "./csr-proposal"
+import { detectTextPiiKinds } from "./pii-guard"
 
 describe("csr-proposal engine (DOS/Give#552)", () => {
   describe("parseVndBigInt & formatting", () => {
@@ -288,6 +294,180 @@ describe("csr-proposal engine (DOS/Give#552)", () => {
       }
 
       expect(sanitizeProposalPlainText("   <>  ", "fallback")).toBe("fallback")
+    })
+  })
+
+  describe("buildCsrExecutivePitchMessage (Give v105E, DOS/Give#1439)", () => {
+    const FORBIDDEN_TAX_CLAIMS_RE =
+      /20\s*%|TT\s*96\/2015|Thông tư 96|96\/2015|thuế|TNDN|\bCIT\b|khấu trừ|miễn thuế|tiết kiệm thuế/i
+    const BANNED_JARGON_RE =
+      /\bNAPAS\b|\bBIN\b|DOSafe|Tingee|DOS\s*Claw|\bAER\b|bốn mắt|4 lớp|gemini-|zero-custody|0%\s*giữ\s*(?:hộ\s*)?tiền|Điều 7/i
+
+    it("formats a crisp 5–6 line plain-Vietnamese executive pitch with accurate VND, ratio, 0% fee ledger, CSR certificate link, and round-trip zero-PII scenario link", () => {
+      expect(CSR_EXECUTIVE_PITCH_COPY_LABEL).toBe("Chép tin nhắn gửi Sếp / Ban CSR")
+      expect(CSR_EXECUTIVE_PITCH_TOAST_LABEL).toBe("tin nhắn gửi Sếp / Ban CSR")
+      expect(CSR_CORPORATE_INFO_URL).toBe("https://give.vn/doanh-nghiep")
+
+      const message = buildCsrExecutivePitchMessage()
+      const lines = message.split("\n")
+      expect(lines.length).toBeGreaterThanOrEqual(5)
+      expect(lines.length).toBeLessThanOrEqual(6)
+
+      expect(message).toContain("Gửi Sếp / Ban CSR:")
+      expect(message).toContain("1:1")
+      expect(message).toContain("100.000.000 ₫")
+      expect(message).toContain("200.000.000 ₫")
+      expect(message).toContain("2,0×")
+      expect(message).toContain("0% phí nền tảng")
+      expect(message).toContain("không thu hộ hay giữ tiền")
+      expect(message).toContain("sao kê ngân hàng công khai")
+      expect(message).toContain("chứng nhận đồng hành doanh nghiệp")
+      expect(message).toContain("https://give.vn/doanh-nghiep")
+      expect(message).toContain("không phải hợp đồng cam kết pháp lý ràng buộc")
+
+      // Strictly zero fabricated CIT/tax claims & zero banned jargon
+      expect(message).not.toMatch(FORBIDDEN_TAX_CLAIMS_RE)
+      expect(message).not.toMatch(BANNED_JARGON_RE)
+      expect(detectTextPiiKinds(message)).toEqual([])
+
+      // Scenario link parses cleanly back to exact BigInt values via parseCsrFunnelSearchParams
+      const urlMatch = message.match(/https:\/\/[^\s)]+\/de-xuat-csr\?[^\s)]+/)
+      expect(urlMatch).not.toBeNull()
+      const parsedUrl = new URL(urlMatch![0])
+      expect(parsedUrl.origin).toBe("https://give.vn")
+      expect(parsedUrl.pathname).toBe("/de-xuat-csr")
+      expect(parseCsrFunnelSearchParams(parsedUrl.search)).toEqual({
+        sector: "giao-duc",
+        cap: BigInt(100_000_000),
+        goal: BigInt(100_000_000),
+        ratio: "1:1",
+        days: 30,
+      })
+    })
+
+    it("handles 1:2, 2:1, uncapped headroom, multi-billion BigInt VND, and zero-amount scenarios cleanly with zero PII false positives", () => {
+      const halfMatch = buildCsrExecutivePitchMessage({
+        sectorId: "nuoc-sach-moi-truong",
+        ratioId: "1:2",
+        communityTargetVnd: BigInt(100_000_000),
+        maxSponsorMatchVnd: BigInt(100_000_000),
+        durationDays: 45,
+        sponsorCompanyName: "Công ty Cổ phần Xanh Việt",
+      })
+      expect(halfMatch).toContain("Gửi Sếp / Ban CSR Công ty Cổ phần Xanh Việt:")
+      expect(halfMatch).toContain("1:2")
+      expect(halfMatch).toContain("đối ứng dự kiến 50.000.000 ₫ (trần tối đa 100.000.000 ₫)")
+      expect(halfMatch).toContain("150.000.000 ₫")
+      expect(halfMatch).toContain("1,5×")
+      expect(halfMatch).not.toMatch(FORBIDDEN_TAX_CLAIMS_RE)
+      expect(detectTextPiiKinds(halfMatch)).toEqual([])
+
+      const multiBillion = buildCsrExecutivePitchMessage({
+        sectorId: "y-te-cuu-tro",
+        ratioId: "2:1",
+        communityTargetVnd: BigInt(25_000_000_000),
+        maxSponsorMatchVnd: BigInt(20_000_000_000),
+        durationDays: 60,
+      })
+      expect(multiBillion).toContain("20.000.000.000 ₫")
+      expect(multiBillion).toContain("25.000.000.000 ₫")
+      expect(multiBillion).toContain("45.000.000.000 ₫")
+      expect(multiBillion).not.toMatch(FORBIDDEN_TAX_CLAIMS_RE)
+      expect(detectTextPiiKinds(multiBillion)).toEqual([])
+
+      const zeroBudget = buildCsrExecutivePitchMessage({
+        communityTargetVnd: BigInt(0),
+        maxSponsorMatchVnd: BigInt(0),
+      })
+      expect(zeroBudget).toContain("0 ₫")
+      const zeroUrl = new URL(zeroBudget.match(/https:\/\/[^\s)]+\/de-xuat-csr\?[^\s)]+/)![0])
+      expect(zeroUrl.searchParams.has("cap")).toBe(false)
+      expect(zeroUrl.searchParams.has("goal")).toBe(false)
+      expect(detectTextPiiKinds(zeroBudget)).toEqual([])
+    })
+
+    it("strictly sanitizes scenario link origin to https://give.vn or https://*.give.vn", () => {
+      const allowedOrigins: Array<[string | null | undefined, string]> = [
+        [undefined, "https://give.vn"],
+        ["", "https://give.vn"],
+        ["https://give.vn", "https://give.vn"],
+        ["https://www.give.vn", "https://give.vn"],
+        ["https://beta.give.vn", "https://beta.give.vn"],
+      ]
+      for (const [inputOrigin, expectedOrigin] of allowedOrigins) {
+        const msg = buildCsrExecutivePitchMessage({ origin: inputOrigin })
+        const url = new URL(msg.match(/https:\/\/[^\s)]+\/de-xuat-csr\?[^\s)]+/)![0])
+        expect(url.origin).toBe(expectedOrigin)
+        expect(msg).toContain("https://give.vn/doanh-nghiep")
+      }
+
+      const untrustedOrigins = [
+        "http://give.vn",
+        "https://evil.com",
+        "https://give.vn.evil.com",
+        "https://give-git-feat.vercel.app",
+        "https://give.vn:8443",
+        "https://user:pass@give.vn",
+        "javascript:alert(1)",
+        "not-a-valid-url",
+      ]
+      for (const badOrigin of untrustedOrigins) {
+        const msg = buildCsrExecutivePitchMessage({ origin: badOrigin })
+        const url = new URL(msg.match(/https:\/\/[^\s)]+\/de-xuat-csr\?[^\s)]+/)![0])
+        expect(url.origin).toBe("https://give.vn")
+        expect(msg).not.toContain("evil.com")
+        expect(msg).not.toContain("vercel.app")
+        expect(msg).not.toContain("javascript:")
+      }
+    })
+
+    it("defensively scrubs accidental PII, GV codes, and XSS markup while ignoring runtime contact fields (Decree 13)", () => {
+      const adversarial = {
+        sectorId: "giao-duc" as const,
+        campaignTitle:
+          "<script>Học bổng vùng cao</script> - LH 0912345678 / (028) 3823-4567 / +1 (415) 555-2671 / boss@corp.vn / CCCD 001203045678 / STK 19034567890123 / GVA7K3M9P",
+        sponsorCompanyName: "<b>Công ty Xanh Việt</b> - gọi 0987654321 email ceo@xanhviet.vn",
+        communityTargetVnd: BigInt(150_000_000),
+        maxSponsorMatchVnd: BigInt(150_000_000),
+        // Runtime extra PII fields that may exist on a CsrProposalInput object
+        organizerName: "Nguyễn Văn Ẩn",
+        contactName: "Trần Thảo Vy",
+        contactEmail: "vy@secret.org",
+        contactPhone: "0909888777",
+      }
+
+      const msg = buildCsrExecutivePitchMessage(adversarial)
+      expect(detectTextPiiKinds(msg)).toEqual([])
+      expect(msg).not.toContain("<")
+      expect(msg).not.toContain(">")
+      expect(msg).not.toMatch(FORBIDDEN_TAX_CLAIMS_RE)
+      expect(msg).not.toMatch(BANNED_JARGON_RE)
+
+      for (const leaked of [
+        "0912345678",
+        "3823-4567",
+        "555-2671",
+        "boss@corp.vn",
+        "001203045678",
+        "19034567890123",
+        "GVA7K3M9P",
+        "0987654321",
+        "ceo@xanhviet.vn",
+        "Trần Thảo Vy",
+        "vy@secret.org",
+        "0909888777",
+      ]) {
+        expect(msg).not.toContain(leaked)
+      }
+
+      // Pure-PII title & company fall back gracefully to preset default title & generic greeting
+      const purePii = buildCsrExecutivePitchMessage({
+        campaignTitle: "0912345678 boss@corp.vn",
+        sponsorCompanyName: "0987654321 ceo@xanhviet.vn",
+      })
+      expect(detectTextPiiKinds(purePii)).toEqual([])
+      expect(purePii).toContain("Gửi Sếp / Ban CSR: Đề xuất tài trợ đối ứng 1:1")
+      expect(purePii).toContain(getCsrSectorPreset("giao-duc").defaultCampaignTitle)
     })
   })
 })
