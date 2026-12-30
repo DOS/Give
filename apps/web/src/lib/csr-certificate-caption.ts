@@ -57,8 +57,13 @@ const DECIMAL_UINT_RE = /^\d{1,19}$/
 const MAX_VND_BIGINT = 1_000_000_000_000_000_000n
 const MAX_SAFE_ROUNDS = 10_000
 const SAFE_RATIO_LABEL_RE = /^[1-9]\d{0,2}:[1-9]\d{0,2}$/
-const DECREE_13_EMAIL_MASK_RE = /\[\s*đã\s+ẩn(?:\s+email)?(?:\s+theo\s+NĐ\s*13)?\s*\]/giu
-const DECREE_13_MASKED_TAIL_RE = /(?:•|\*){3,}\d{3,4}\b/g
+const MASK_PII_LABEL_PREFIX_SRC =
+  "(?:(?<![\\p{L}0-9])(?:số\\s+tài\\s+khoản|so\\s+tai\\s+khoan|tài\\s+khoản|tai\\s+khoan|STK|số\\s*TK|so\\s*TK|TK|ACC|CCCD|CMND|SĐT|SDT|ĐTDĐ|DTDD|ĐT|DT|TEL|PHONE|Hotline|Zalo|Liên\\s+hệ|Lien\\s+he|LH|Email|Mail|mailto)\\s*[:#.\\-=]?\\s*)?"
+const DECREE_13_MASK_BRACKET_RE = new RegExp(
+  `${MASK_PII_LABEL_PREFIX_SRC}\\[\\s*đã\\s+ẩn(?:\\s+[^\\]]{1,40})?\\s*\\]`,
+  "giu"
+)
+const DECREE_13_MASKED_TAIL_RE = new RegExp(`${MASK_PII_LABEL_PREFIX_SRC}(?:•|\\*){3,}\\s*\\d{3,4}(?!\\d)`, "giu")
 const MAX_ENTITY_NAME_CHARS = 80
 const MAX_CAMPAIGN_TITLE_CHARS = 120
 
@@ -108,9 +113,12 @@ function parseStrictIntInRange(value: number | null | undefined, min: number, ma
   return value
 }
 
-function parseOptionalCount(value: number | null | undefined, max: number): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) return 0
-  return Math.min(max, value)
+function parseOptionalBreakdownCount(value: number | null | undefined): { valid: boolean; count: number } {
+  if (value === null || value === undefined) return { valid: true, count: 0 }
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || value > MAX_SAFE_ROUNDS) {
+    return { valid: false, count: 0 }
+  }
+  return { valid: true, count: value }
 }
 
 function formatGroupedInt(value: number): string {
@@ -124,7 +132,7 @@ function formatCleanVndBigInt(amount: bigint): string {
 }
 
 function stripDecree13MaskArtifacts(raw: string): string {
-  return raw.replace(DECREE_13_EMAIL_MASK_RE, " ").replace(DECREE_13_MASKED_TAIL_RE, " ")
+  return raw.replace(DECREE_13_MASK_BRACKET_RE, " ").replace(DECREE_13_MASKED_TAIL_RE, " ")
 }
 
 function sanitizeRatioLabel(raw: string | null | undefined): string | null {
@@ -260,7 +268,9 @@ function assembleCsrCertificateCaption(params: AssembledCaptionParams): string {
     }
     if (settledCount > 0) {
       bullets.push(
-        `- Thực chuyển đã đối soát sao kê ngân hàng: ${formatCleanVndBigInt(verifiedSettledVnd)} (${formatGroupedInt(settledCount)}/${formatGroupedInt(roundCount)} đợt đã ghi sổ ngân hàng).`
+        verifiedSettledVnd > 0n
+          ? `- Thực chuyển đã đối soát sao kê ngân hàng: ${formatCleanVndBigInt(verifiedSettledVnd)} (${formatGroupedInt(settledCount)}/${formatGroupedInt(roundCount)} đợt đã ghi sổ ngân hàng).`
+          : `- Thực chuyển đã đối soát sao kê ngân hàng: 0 ₫ (${formatGroupedInt(settledCount)}/${formatGroupedInt(roundCount)} đợt đã hoàn tất đối soát, không phát sinh thực chuyển).`
       )
     } else {
       bullets.push("- Thực chuyển đã đối soát sao kê ngân hàng: 0 ₫ (chưa có đợt nào về tài khoản nhận).")
@@ -307,12 +317,16 @@ function assembleCsrCertificateCaption(params: AssembledCaptionParams): string {
 
   if (allSettled) {
     lines.push(
-      `Thực chuyển đã đối soát sao kê: ${formatCleanVndBigInt(verifiedSettledVnd)} (${formatGroupedInt(settledCount)}/${formatGroupedInt(roundCount)} đợt đã ghi sổ ngân hàng) · Tổng hạn mức cam kết: ${formatCleanVndBigInt(totalCapVnd)}.`
+      verifiedSettledVnd > 0n
+        ? `Thực chuyển đã đối soát sao kê: ${formatCleanVndBigInt(verifiedSettledVnd)} (${formatGroupedInt(settledCount)}/${formatGroupedInt(roundCount)} đợt đã ghi sổ ngân hàng) · Tổng hạn mức cam kết: ${formatCleanVndBigInt(totalCapVnd)}.`
+        : `Thực chuyển đã đối soát sao kê: 0 ₫ (${formatGroupedInt(settledCount)}/${formatGroupedInt(roundCount)} đợt đã hoàn tất đối soát, không phát sinh thực chuyển) · Tổng hạn mức cam kết: ${formatCleanVndBigInt(totalCapVnd)}.`
     )
   } else {
     if (settledCount > 0) {
       lines.push(
-        `Thực chuyển đã đối soát sao kê: ${formatCleanVndBigInt(verifiedSettledVnd)} (${formatGroupedInt(settledCount)}/${formatGroupedInt(roundCount)} đợt đã ghi sổ ngân hàng).`
+        verifiedSettledVnd > 0n
+          ? `Thực chuyển đã đối soát sao kê: ${formatCleanVndBigInt(verifiedSettledVnd)} (${formatGroupedInt(settledCount)}/${formatGroupedInt(roundCount)} đợt đã ghi sổ ngân hàng).`
+          : `Thực chuyển đã đối soát sao kê: 0 ₫ (${formatGroupedInt(settledCount)}/${formatGroupedInt(roundCount)} đợt đã hoàn tất đối soát, không phát sinh thực chuyển).`
       )
     } else {
       lines.push("Thực chuyển đã đối soát sao kê: 0 ₫ (chưa có đợt nào về tài khoản nhận).")
@@ -373,12 +387,15 @@ export function buildCsrCertificateCaption(input: CsrCertificateCaptionInput): s
   if (settledCount === 0 && verifiedSettledVnd > 0n) return null
   if (pendingCount === 0 && pendingCommitmentVnd > 0n) return null
 
-  const openAccruingCount = parseOptionalCount(input.openAccruingCount, pendingCount)
-  const scheduledCount = parseOptionalCount(input.scheduledCount, pendingCount)
-  const awaitingTransferCount = parseOptionalCount(input.awaitingTransferCount, pendingCount)
+  const openAccruing = parseOptionalBreakdownCount(input.openAccruingCount)
+  const scheduled = parseOptionalBreakdownCount(input.scheduledCount)
+  const awaitingTransfer = parseOptionalBreakdownCount(input.awaitingTransferCount)
+  const hasValidBreakdown = openAccruing.valid && scheduled.valid && awaitingTransfer.valid
   const pendingBreakdownText =
     pendingCount > 0
-      ? buildPendingBreakdownText(pendingCount, openAccruingCount, scheduledCount, awaitingTransferCount)
+      ? hasValidBreakdown
+        ? buildPendingBreakdownText(pendingCount, openAccruing.count, scheduled.count, awaitingTransfer.count)
+        : `${formatGroupedInt(pendingCount)} đợt đang mở hoặc chờ chuyển khoản`
       : ""
 
   const safeOrigin = sanitizeGiveShareOrigin(input.origin)

@@ -856,7 +856,7 @@ describe("CsrImpactCertificatePage money honesty, QR verification & A4 print hyg
           data: [
             {
               ...defaultSponsorMatches()[0],
-              sponsor_name: "Tập đoàn Mùa Xuân csr@muaxuan.vn 19036512345678",
+              sponsor_name: "Tập đoàn Mùa Xuân STK 19036512345678 Email csr@muaxuan.vn",
             },
             defaultSponsorMatches()[1],
           ],
@@ -890,8 +890,8 @@ describe("CsrImpactCertificatePage money honesty, QR verification & A4 print hyg
       expect(preview).toContain(`https://give.vn/chien-dich/${SLUG}/doi-ung`)
       expect(preview).toContain(`https://give.vn/chien-dich/${SLUG}/sao-ke`)
       expect(preview).toContain("không thay thế hóa đơn tài chính hay chứng từ thuế")
-      // Decree 13 zero-PII: raw emails, phone, bank account, and masked account tail never leak into captions
-      expect(preview).not.toMatch(/0912345678|lienhe@banmay|csr@muaxuan|19036512345678|5678|\[đã ẩn/)
+      // Decree 13 zero-PII: raw emails, phone, bank account, masked account tail, and dangling PII labels never leak into captions
+      expect(preview).not.toMatch(/0912345678|lienhe@banmay|csr@muaxuan|19036512345678|5678|\[đã ẩn|\bSTK\b|\bEmail\b/)
       // #1208 legal neutrality
       expect(preview).not.toMatch(/\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|thuế\s*TNDN|\bCIT\b|khấu trừ/i)
     }

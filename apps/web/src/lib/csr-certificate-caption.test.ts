@@ -226,7 +226,73 @@ describe("buildCsrCertificateCaption (Give v112B, DOS/Give#1514)", () => {
     }
     expect(detectTextPiiKinds(leaky)).toEqual([])
     expect(containsGvCode(leaky)).toBe(false)
-    expect(scrubCsrCertificateCampaignTitle("Chiến dịch [đã ẩn email theo NĐ 13] ••••678")).toBe("Chiến dịch")
+    expect(scrubCsrCertificateCampaignTitle("Chiến dịch Email: [đã ẩn email theo NĐ 13] Hotline •••• 678")).toBe(
+      "Chiến dịch"
+    )
+    expect(scrubCsrCertificateEntityName("Công ty Mùa Xuân STK ••••5678")).toBe("Công ty Mùa Xuân")
+    expect(scrubCsrCertificateEntityName("Quỹ Bản Mây [đã ẩn SĐT theo NĐ 13]")).toBe("Quỹ Bản Mây")
+  })
+
+  it("handles zero-amount settled/pending rounds and falls back to neutral breakdown on invalid or oversized optional breakdown counts", () => {
+    const zeroSettled = buildCsrCertificateCaption(
+      baseInput({
+        variant: "social",
+        roundCount: 1,
+        settledCount: 1,
+        awaitingTransferCount: 0,
+        verifiedSettledVnd: 0n,
+        pendingCommitmentVnd: 0n,
+        totalCapVnd: 20_000_000n,
+      })
+    )!
+    expect(zeroSettled).toContain("0 ₫ (1/1 đợt đã hoàn tất đối soát, không phát sinh thực chuyển)")
+    expect(zeroSettled).not.toContain("đã ghi sổ ngân hàng")
+
+    const zeroSettledLinkedin = buildCsrCertificateCaption(
+      baseInput({
+        variant: "linkedin",
+        roundCount: 1,
+        settledCount: 1,
+        awaitingTransferCount: 0,
+        verifiedSettledVnd: 0n,
+        pendingCommitmentVnd: 0n,
+        totalCapVnd: 20_000_000n,
+      })
+    )!
+    expect(zeroSettledLinkedin).toContain("0 ₫ (1/1 đợt đã hoàn tất đối soát, không phát sinh thực chuyển)")
+    expect(zeroSettledLinkedin).not.toContain("đã ghi sổ ngân hàng")
+
+    // Zero pending commitment on scheduled future round + oversized/negative optional breakdown counts
+    const oversizedBreakdown = buildCsrCertificateCaption(
+      baseInput({
+        variant: "social",
+        roundCount: 2,
+        settledCount: 0,
+        openAccruingCount: 5, // exceeds pendingCount=2; must NOT be clamped to "2 đợt đang mở"
+        scheduledCount: 0,
+        awaitingTransferCount: 0,
+        verifiedSettledVnd: 0n,
+        pendingCommitmentVnd: 0n,
+        totalCapVnd: 50_000_000n,
+      })
+    )!
+    expect(oversizedBreakdown).toContain("2 đợt đang mở hoặc chờ chuyển khoản")
+    expect(oversizedBreakdown).not.toContain("2 đợt đang mở)")
+
+    const negativeBreakdown = buildCsrCertificateCaption(
+      baseInput({
+        variant: "social",
+        roundCount: 2,
+        settledCount: 0,
+        openAccruingCount: 1,
+        scheduledCount: -1,
+        awaitingTransferCount: 1,
+        verifiedSettledVnd: 0n,
+        pendingCommitmentVnd: 0n,
+        totalCapVnd: 50_000_000n,
+      })
+    )!
+    expect(negativeBreakdown).toContain("2 đợt đang mở hoặc chờ chuyển khoản")
   })
 
   it("handles benign dated slugs while failing closed on PII or GV-code slugs and sanitizing unsafe origins", () => {
