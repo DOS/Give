@@ -716,14 +716,14 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     expect(shareKit?.className).not.toContain("card")
     expect(liveRender.doc.querySelectorAll(".card .card")).toHaveLength(0)
 
-    // CopyButton + ShareButtons with zero competing .btn-primary
+    // CopyButton routed inside ShareButtons for GA4 share_click analytics parity (DOS/Give#1513) with zero competing .btn-primary
     expect(shareKit?.querySelectorAll(".btn-primary")).toHaveLength(0)
-    const copyBtn = shareKit?.querySelector('button[data-share-action="platform-transparency-caption"]')
+    const shareButtons = shareKit?.querySelector("[data-share-buttons]")
+    expect(shareButtons).not.toBeNull()
+    const copyBtn = shareButtons?.querySelector('button[data-share-action="platform-transparency-caption"]')
     expect(copyBtn).not.toBeNull()
     expect(copyBtn?.textContent).toContain(PLATFORM_TRANSPARENCY_SHARE_COPY_LABEL)
     expect(copyBtn?.className).toContain("min-h-11")
-    const shareButtons = shareKit?.querySelector("[data-share-buttons]")
-    expect(shareButtons).not.toBeNull()
     const fbLink = shareButtons?.querySelector('a[data-share-action="facebook"]')
     expect(fbLink?.getAttribute("href")).toContain(encodeURIComponent("/minh-bach"))
 

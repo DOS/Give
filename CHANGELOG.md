@@ -12,11 +12,40 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2026-12-30): Active Development (Give v110 LIVE → Give v111 on
-> `dev`).** **Give v110** is LIVE on Production (`https://give.vn`, `PR #1501`,
-> `09f982f11bae4d95aa91fa9a62d0b2b36b57c8e9`, Vercel
-> `dpl_G9Q5PcsvRfqZbh9B1mARvS4LkkGZ`, `● Ready`, 12/12 pages HTTP `200`, 3/3 OG
-> PNGs HTTP `200`, 9/9 `/huong-dan` URLs in `/sitemap.xml`).
+> **Status (2026-12-30): Active Development (Give v111 LIVE → Give v112 on
+> `dev`).** **Give v111** is LIVE on Production (`https://give.vn`, `PR #1512`,
+> `aaf520f2695a5d097ca05b13bc0411c983aaf7f6`, Vercel
+> `dpl_EnpfowGC2EwFdhYJywovxXJjQbZs`, `● Ready`, `/llms.txt` `10,065` bytes &
+> `/llms-full.txt` `52,874` bytes HTTP `200 text/markdown nosniff` `0 Set-Cookie`,
+> `7/7` free tools HTTP `200` with `WebApplication` + `BreadcrumbList` JSON-LD,
+> `/minh-bach` HTTP `200` with `Dataset` + `BreadcrumbList` JSON-LD + Share Kit,
+> `/trai-nghiem/khong-ton-tai` `noindex=True`).
+
+- Give v112A: Post-v111 P2 hardening (`canFallbackToLedger` +
+  `disbursementsExplainedPercent === undefined` honesty parity and
+  `lien-he|lh` handle PII prefix parity in `organizer-share-caption.ts`;
+  malformed-percent rejection & explicit `totalUnexplainedOutCount` ledger
+  fallback guard in `platform-transparency-share.ts`; `/minh-bach` 1-click
+  platform transparency caption routed through `ShareButtons.tsx` for GA4
+  `share_click` parity; plain typographic-dash phone/CCCD/account detection
+  outside the emoji-bridged branch in `pii-guard.ts` while preserving
+  date-range, year-range, and currency exemptions) & Give v111 LIVE docs sync
+  (`#1513`).
+
+### Give v111 (2026-12-30)
+
+Promoted to Production via `PR #1512` (`main`
+`aaf520f2695a5d097ca05b13bc0411c983aaf7f6`, `dev`
+`7bb7f358afb6e53064d1f6cbe9500d4c0d7f14d2`, Vercel
+`dpl_EnpfowGC2EwFdhYJywovxXJjQbZs` / `https://give-68up7v5v7-metados.vercel.app`,
+`● Ready`, aliased to `https://give.vn`, merged `2026-12-31T00:53+07:00`).
+Verified `/llms.txt` (`10,065` bytes) & `/llms-full.txt` (`52,874` bytes)
+`HTTP/2 200 text/markdown nosniff` with `0 Set-Cookie`; `7/7` free tools
+`HTTP/2 200` with `WebApplication` + `BreadcrumbList` JSON-LD; `/minh-bach`
+`HTTP/2 200` with `Dataset` + `BreadcrumbList` JSON-LD + Share Kit;
+`/trai-nghiem/khong-ton-tai` `noindex=True`. Rollback baseline: Give v110
+(`09f982f11bae4d95aa91fa9a62d0b2b36b57c8e9`, Vercel
+`dpl_G9Q5PcsvRfqZbh9B1mARvS4LkkGZ`).
 
 - Give v111A: Post-v110 P2 hardening (dated-slug & validated-URL parity in
   `campaign-share-caption.ts` and `statement-share-caption.ts`; statement
@@ -25,7 +54,16 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   phone detection after `year-range + emoji` in `pii-guard.ts`; `noindex`
   `"Không tìm thấy"` metadata for unknown `/trai-nghiem/[slug]` routes; UTF-16
   `.toWellFormed()` sanitization in campaign-alerts continuation `sliceCodePoints`)
-  & Give v110 LIVE docs sync (`#1502`).
+  & Give v110 LIVE docs sync (`#1502` / `#1509`, `52ccb23d`)
+- Give v111B: 1-click Organizer Transparency Portfolio Summary Caption
+  (`organizer-share-caption.ts`, `ShareButtons.tsx`) on `/u/[handle]` &
+  `/u/[handle]/report` (`#1503` / `#1508`, `45320a28`)
+- Give v111C: `/llms.txt` & `/llms-full.txt` AI search pack (`#1504` / `#1507`,
+  `8ba04666`)
+- Give v111D: Schema.org `WebApplication` + `BreadcrumbList` JSON-LD parity
+  across all 7 free tools (`#1505` / `#1510`, `ed783fc4`)
+- Give v111E: `/minh-bach` platform transparency share kit and `Dataset` +
+  `BreadcrumbList` JSON-LD (`#1506` / `#1511`, `7bb7f358`)
 
 ### Give v110 (2026-12-30)
 
