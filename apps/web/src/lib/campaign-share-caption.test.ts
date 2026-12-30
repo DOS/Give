@@ -1,0 +1,323 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+
+import { describe, expect, it } from "vitest"
+
+import {
+  buildCampaignShareCaption,
+  CAMPAIGN_SHARE_CAPTION_CANONICAL_ORIGIN,
+  CAMPAIGN_SHARE_CAPTION_COPY_LABEL,
+  CAMPAIGN_SHARE_CAPTION_TOAST_LABEL,
+  CAMPAIGN_SHARE_CAPTION_VERIFY_LINE,
+  sanitizeCampaignShareOrigin,
+  sanitizeCampaignShareSlug,
+  scrubCampaignShareTitle,
+} from "./campaign-share-caption"
+import { SAMPLE_CAMPAIGNS } from "./demo-campaign"
+import { detectTextPiiKinds } from "./pii-guard"
+
+const BANNED_JARGON_PATTERNS: readonly RegExp[] = [
+  /\bNAPAS\b/i,
+  /\bBIN\b/,
+  /DOSafe/i,
+  /Tingee/i,
+  /DOS\s*Claw/i,
+  /\bAER\b/,
+  /bốn mắt/i,
+  /4 lớp/i,
+  /gemini-/i,
+  /Đăng nhập bằng DOS\.Me/i,
+  /0%\s*giữ\s*(?:hộ\s*)?tiền/i,
+  /\b(?:supabase|vercel|payos|prisma|graphql)\b/i,
+]
+
+const GV_CODE_RE = /(?<![\p{L}0-9])(?:GV-DEMO-[A-Z0-9]{2,12}|GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,10})(?![\p{L}0-9])/iu
+
+describe("campaign-share-caption module boundaries (Give v108C, DOS/Give#1470)", () => {
+  it("stays strictly client-safe with zero server-only, Node, Supabase, or AI SDK imports", () => {
+    const source = readFileSync(resolve(__dirname, "./campaign-share-caption.ts"), "utf8")
+    expect(source).not.toMatch(
+      /["']server-only["']|from\s+["']node:|from\s+["']@\/server\/|from\s+["']@\/lib\/supabase|from\s+["']ai["']/
+    )
+    expect(CAMPAIGN_SHARE_CAPTION_COPY_LABEL).toBe("Chép lời mời Zalo / FB")
+    expect(CAMPAIGN_SHARE_CAPTION_TOAST_LABEL).toBe("lời mời gửi Zalo / Facebook")
+    expect(CAMPAIGN_SHARE_CAPTION_VERIFY_LINE).toBe("Kiểm tra độ tin cậy tại give.vn/kiem-tra")
+  })
+})
+
+describe("sanitizeCampaignShareOrigin (Give v108C, DOS/Give#1470)", () => {
+  it("allows https://give.vn and valid non-PII https://*.give.vn origins, canonicalizing www.give.vn", () => {
+    expect(sanitizeCampaignShareOrigin("https://give.vn")).toBe("https://give.vn")
+    expect(sanitizeCampaignShareOrigin("https://give.vn/")).toBe("https://give.vn")
+    expect(sanitizeCampaignShareOrigin("https://www.give.vn")).toBe("https://give.vn")
+    expect(sanitizeCampaignShareOrigin("https://beta.give.vn")).toBe("https://beta.give.vn")
+    expect(sanitizeCampaignShareOrigin("HTTPS://BETA.GIVE.VN/chien-dich/nuoi-em")).toBe("https://beta.give.vn")
+    expect(sanitizeCampaignShareOrigin("https://staging.beta.give.vn")).toBe("https://staging.beta.give.vn")
+  })
+
+  it("rejects untrusted, preview, non-HTTPS, numeric/PII, GV-code, credentialed, or port-bearing origins", () => {
+    for (const candidate of [
+      undefined,
+      null,
+      "",
+      "   ",
+      "http://give.vn",
+      "http://beta.give.vn",
+      "https://give.vn:8443",
+      "https://user:pass@give.vn",
+      "https://give-git-dev-metados.vercel.app",
+      "https://evil-give.vn",
+      "https://give.vn.evil.com",
+      "https://evil.com",
+      "http://localhost:3000",
+      "javascript:alert(1)",
+      "//evil.com",
+      "https://0912345678.give.vn",
+      "https://090-123-4567.give.vn",
+      "https://090.123.4567.give.vn",
+      "https://sub-19034567890123.give.vn",
+      "https://001203045678.give.vn",
+      "https://gvabcdefg.give.vn",
+      "https://gv23456789.give.vn",
+      "https://gv-demo-ab12.give.vn",
+    ]) {
+      expect(sanitizeCampaignShareOrigin(candidate), String(candidate)).toBe(CAMPAIGN_SHARE_CAPTION_CANONICAL_ORIGIN)
+    }
+  })
+})
+
+describe("sanitizeCampaignShareSlug (Give v108C, DOS/Give#1470)", () => {
+  it("accepts valid lowercase slugs including benign years, dates, and formatted VND tokens", () => {
+    for (const valid of [
+      "nuoc-sach-ban-may",
+      "xay-truong-2026",
+      "tet-2025-2026",
+      "quy-150-000-000-dong",
+      "xay-cau-2026-ab12c",
+    ]) {
+      expect(sanitizeCampaignShareSlug(valid), valid).toBe(valid)
+    }
+  })
+
+  it("fails closed (returns null) for malformed, overlong, PII-digit, or GV-code slugs", () => {
+    for (const bad of [
+      undefined,
+      null,
+      "",
+      " ",
+      " nuoi-em ",
+      "Nuoi-Em",
+      "../admin",
+      "a/b",
+      "nuoi em",
+      "nuoi-em?ref=1",
+      "a".repeat(81),
+      "ho-tro-0912345678",
+      "ho-tro-090-123-4567",
+      "ho-tro-001203045678",
+      "ung-ho-19034567890123-abc12",
+      "stk-12345678",
+      "ung-ho-gvabcdefg",
+      "gv-demo-ab12",
+      "xay-cau-gv23456789",
+    ]) {
+      expect(sanitizeCampaignShareSlug(bad), String(bad)).toBeNull()
+    }
+  })
+})
+
+describe("scrubCampaignShareTitle (Give v108C, DOS/Give#1470)", () => {
+  it("preserves clean Vietnamese diacritics and legitimate numbers", () => {
+    expect(scrubCampaignShareTitle("  Bữa cơm dinh dưỡng cho 120 em nhỏ Mường Tè  ")).toBe(
+      "Bữa cơm dinh dưỡng cho 120 em nhỏ Mường Tè"
+    )
+    expect(scrubCampaignShareTitle("Xây cầu cho bản nhỏ 2026")).toBe("Xây cầu cho bản nhỏ 2026")
+  })
+
+  it("scrubs phones, fullwidth/zero-width PII, emails, CCCD, bank accounts, GV codes, raw URLs, and vendor jargon", () => {
+    const dirty =
+      "Xây trường Bản Mây - SĐT 0912–345–678, (+84) 987 654 321, ０９１２３４５６７８, donor@example.com, CCCD 001203045678, STK 19034567890123, GV\u200BABCDEFG, GV-DEMO-AB12, https://evil.example/phish, Tingee NAPAS DOSafe"
+    const clean = scrubCampaignShareTitle(dirty)
+
+    expect(clean).toBe("Xây trường Bản Mây")
+    expect(detectTextPiiKinds(clean)).toEqual([])
+    expect(clean).not.toMatch(GV_CODE_RE)
+    for (const pattern of BANNED_JARGON_PATTERNS) {
+      expect(clean).not.toMatch(pattern)
+    }
+  })
+
+  it("handles pathological long inputs in linear time without ReDoS", () => {
+    const start = Date.now()
+    scrubCampaignShareTitle(`${"a".repeat(20_000)}@`)
+    scrubCampaignShareTitle(`${"-".repeat(20_000)}x`)
+    expect(Date.now() - start).toBeLessThan(500)
+  })
+})
+
+describe("buildCampaignShareCaption (Give v108C, DOS/Give#1470)", () => {
+  it("builds a warm 4-line plain-Vietnamese caption for a live give campaign with progress, 0% fee, direct account, /sao-ke, and /kiem-tra", () => {
+    const caption = buildCampaignShareCaption({
+      title: "Xây trường Bản Mây",
+      slug: "xay-truong-ban-may",
+      campaignType: "give",
+      isDemo: false,
+      goalVnd: 100_000_000,
+      raisedVnd: 45_000_000,
+      origin: "https://give.vn",
+    })
+
+    expect(caption).not.toBeNull()
+    const lines = caption!.split("\n")
+    expect(lines).toHaveLength(4)
+
+    expect(lines[0]).toContain('Cùng chung tay ủng hộ chiến dịch "Xây trường Bản Mây" trên Give nhé!')
+    expect(lines[0]).toContain("Đã nhận 45.000.000 ₫ / mục tiêu 100.000.000 ₫ · 45%")
+    expect(lines[1]).toContain("0% phí nền tảng")
+    expect(lines[1]).toContain("tài khoản riêng của chiến dịch")
+    expect(lines[1]).toContain("https://give.vn/chien-dich/xay-truong-ban-may/sao-ke")
+    expect(lines[2]).toContain("https://give.vn/chien-dich/xay-truong-ban-may")
+    expect(lines[3]).toBe(CAMPAIGN_SHARE_CAPTION_VERIFY_LINE)
+
+    expect(caption).not.toContain("\u2014")
+    expect(caption).not.toContain("\u00a0")
+    expect(caption).not.toContain("Dự án mẫu")
+    expect(caption).not.toMatch(GV_CODE_RE)
+    expect(detectTextPiiKinds(caption!)).toEqual([])
+    for (const pattern of BANNED_JARGON_PATTERNS) {
+      expect(caption).not.toMatch(pattern)
+    }
+  })
+
+  it("uses honest all-or-nothing reward crowdfunding copy for live back campaigns", () => {
+    const caption = buildCampaignShareCaption({
+      title: "Đèn gỗ thủ công Tây Nguyên",
+      slug: "den-go-tay-nguyen",
+      campaignType: "back",
+      isDemo: false,
+      goalVnd: 200_000_000,
+      raisedVnd: 120_000_000,
+      origin: "https://beta.give.vn",
+    })
+
+    expect(caption).not.toBeNull()
+    const lines = caption!.split("\n")
+    expect(lines).toHaveLength(4)
+
+    expect(lines[0]).toContain('đồng hành cùng dự án "Đèn gỗ thủ công Tây Nguyên" trên Give nhé!')
+    expect(lines[0]).toContain("Đã cam kết 120.000.000 ₫ / mục tiêu 200.000.000 ₫ · 60%")
+    expect(lines[1]).toContain("0% phí nền tảng")
+    expect(lines[1]).toContain("đạt 100% mục tiêu")
+    expect(lines[1]).toContain("https://beta.give.vn/chien-dich/den-go-tay-nguyen/sao-ke")
+    expect(lines[2]).toContain("https://beta.give.vn/chien-dich/den-go-tay-nguyen")
+    expect(lines[3]).toBe(CAMPAIGN_SHARE_CAPTION_VERIFY_LINE)
+
+    expect(detectTextPiiKinds(caption!)).toEqual([])
+    expect(caption).not.toMatch(GV_CODE_RE)
+    for (const pattern of BANNED_JARGON_PATTERNS) {
+      expect(caption).not.toMatch(pattern)
+    }
+  })
+
+  it("clearly labels interactive demos with (Dự án mẫu tham khảo), avoids duplicate demo suffixes, links only to /trai-nghiem/[slug], and discloses no real transfer", () => {
+    for (const sample of SAMPLE_CAMPAIGNS) {
+      const caption = buildCampaignShareCaption({
+        title: sample.overview.title,
+        slug: sample.overview.slug,
+        campaignType: sample.overview.type,
+        isDemo: true,
+        goalVnd: sample.overview.goalVnd,
+        raisedVnd: sample.overview.totalResourcesVnd,
+        origin: "https://give.vn",
+      })
+
+      expect(caption, sample.overview.slug).not.toBeNull()
+      const lines = caption!.split("\n")
+      expect(lines, sample.overview.slug).toHaveLength(4)
+
+      expect(lines[0], sample.overview.slug).toContain("(Dự án mẫu tham khảo)")
+      expect(lines[0], sample.overview.slug).not.toContain("(Dự án mẫu) (Dự án mẫu tham khảo)")
+      expect(lines[0], sample.overview.slug).toContain("Số liệu minh họa:")
+      expect(lines[1], sample.overview.slug).toContain("0% phí nền tảng")
+      expect(lines[1], sample.overview.slug).toContain("không phát sinh giao dịch thật")
+      if (sample.overview.type === "back") {
+        expect(lines[1], sample.overview.slug).toContain("đạt 100% mục tiêu")
+      }
+      expect(lines[2], sample.overview.slug).toBe(
+        `Trải nghiệm dự án mẫu: https://give.vn/trai-nghiem/${sample.overview.slug}`
+      )
+      expect(lines[3], sample.overview.slug).toBe(CAMPAIGN_SHARE_CAPTION_VERIFY_LINE)
+
+      expect(caption, sample.overview.slug).not.toContain("/chien-dich/")
+      expect(caption, sample.overview.slug).not.toContain("/sao-ke")
+      expect(caption, sample.overview.slug).not.toMatch(GV_CODE_RE)
+      expect(detectTextPiiKinds(caption!), sample.overview.slug).toEqual([])
+      for (const pattern of BANNED_JARGON_PATTERNS) {
+        expect(caption, sample.overview.slug).not.toMatch(pattern)
+      }
+    }
+  })
+
+  it("handles optional goalVnd and raisedVnd cleanly (omits zero, negative, NaN, Infinity, or out-of-range amounts)", () => {
+    const goalOnly = buildCampaignShareCaption({
+      title: "Bữa trưa cho em",
+      slug: "bua-trua-cho-em",
+      goalVnd: 50_000_000,
+      raisedVnd: 0,
+    })
+    expect(goalOnly!.split("\n")[0]).toContain("(Mục tiêu 50.000.000 ₫)")
+
+    const raisedOnly = buildCampaignShareCaption({
+      title: "Bữa trưa cho em",
+      slug: "bua-trua-cho-em",
+      goalVnd: null,
+      raisedVnd: 12_500_000,
+    })
+    expect(raisedOnly!.split("\n")[0]).toContain("(Đã nhận 12.500.000 ₫)")
+
+    const invalidNumbers = buildCampaignShareCaption({
+      title: "Bữa trưa cho em",
+      slug: "bua-trua-cho-em",
+      goalVnd: Number.NaN,
+      raisedVnd: -500_000,
+    })
+    expect(invalidNumbers!.split("\n")[0]).toBe('Cùng chung tay ủng hộ chiến dịch "Bữa trưa cho em" trên Give nhé!')
+
+    const hugeNumbers = buildCampaignShareCaption({
+      title: "Bữa trưa cho em",
+      slug: "bua-trua-cho-em",
+      goalVnd: Number.POSITIVE_INFINITY,
+      raisedVnd: 9e18,
+    })
+    expect(hugeNumbers!.split("\n")[0]).toBe('Cùng chung tay ủng hộ chiến dịch "Bữa trưa cho em" trên Give nhé!')
+  })
+
+  it("falls back to safe generic wording when title contains only PII and sanitizes untrusted/preview origins", () => {
+    const caption = buildCampaignShareCaption({
+      title: "0912345678 donor@example.com STK 19034567890123 GVABCDEFG",
+      slug: "xay-cau",
+      campaignType: "give",
+      origin: "https://give-git-dev-metados.vercel.app",
+    })
+
+    expect(caption).not.toBeNull()
+    expect(caption!.split("\n")).toHaveLength(4)
+    expect(caption).toContain("Cùng chung tay ủng hộ một chiến dịch thiện nguyện trên Give nhé!")
+    expect(caption).toContain("https://give.vn/chien-dich/xay-cau")
+    expect(caption).not.toContain("vercel.app")
+    expect(caption).not.toContain("0912345678")
+    expect(caption).not.toContain("donor@example.com")
+    expect(caption).not.toContain("19034567890123")
+    expect(caption).not.toContain("GVABCDEFG")
+    expect(detectTextPiiKinds(caption!)).toEqual([])
+  })
+
+  it("fails closed (returns null) for blank titles or invalid / PII / GV slugs", () => {
+    expect(buildCampaignShareCaption({ title: "   ", slug: "xay-cau" })).toBeNull()
+    expect(buildCampaignShareCaption({ title: "Xây cầu", slug: "" })).toBeNull()
+    expect(buildCampaignShareCaption({ title: "Xây cầu", slug: "../admin" })).toBeNull()
+    expect(buildCampaignShareCaption({ title: "Xây cầu", slug: "ho-tro-0912345678" })).toBeNull()
+    expect(buildCampaignShareCaption({ title: "Xây cầu", slug: "ung-ho-gvabcdefg" })).toBeNull()
+    expect(buildCampaignShareCaption({ title: "Xây cầu", slug: "gv-demo-ab12" })).toBeNull()
+  })
+})

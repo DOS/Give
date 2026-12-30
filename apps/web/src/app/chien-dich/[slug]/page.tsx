@@ -760,6 +760,7 @@ export default async function CampaignPage({
                         path={`/chien-dich/${campaign.slug}`}
                         origin={origin}
                         ambassadorRef={validAmbassadorRef}
+                        campaignCaption={null}
                         showEmbed={true}
                         ambassador={
                           ambassadorLinkEligible
@@ -897,6 +898,15 @@ export default async function CampaignPage({
                               campaignId={campaign.id}
                               ambassadorRef={validAmbassadorRef}
                               posterData={posterData}
+                              campaignCaption={{
+                                title: campaign.title,
+                                slug: campaign.slug,
+                                campaignType: campaign.type,
+                                isDemo: false,
+                                goalVnd: campaign.goal_amount,
+                                raisedVnd: raised,
+                                origin,
+                              }}
                               showEmbed={true}
                               csrProposalHref={shareSheetCsrProposalHref}
                               ambassador={

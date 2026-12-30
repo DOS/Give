@@ -1869,6 +1869,11 @@ describe("CampaignPage downloadable QR poster (DOS/Give#313 & #1032)", () => {
     const resolvedTree = await resolveServerTree(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     const shareProps = findShareSheetProps(resolvedTree)
     expect(shareProps?.posterData).toMatchObject({ slug: SLUG })
+    expect(shareProps?.campaignCaption).toMatchObject({
+      slug: SLUG,
+      campaignType: "give",
+      isDemo: false,
+    })
     const html = renderToStaticMarkup(resolvedTree)
     const doc = parseDoc(html)
     expect(doc.querySelector("[data-campaign-share-trigger]")?.textContent?.trim()).toBe("Chia sẻ")
@@ -2610,7 +2615,9 @@ describe("EmbedWidgetDisclosure inside CampaignShareSheet on /chien-dich/[slug] 
       return baseAnon(call)
     }
     const preTree = await resolveServerTree(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
-    expect(findShareSheetProps(preTree)?.showEmbed).toBe(true)
+    const preShareProps = findShareSheetProps(preTree)
+    expect(preShareProps?.showEmbed).toBe(true)
+    expect(preShareProps?.campaignCaption).toBeNull()
 
     // Suspended preview hides CampaignShareSheet and embed disclosure.
     state.session = { user: { id: VIEWER, email: "mod@dos.me", name: "Kiểm duyệt viên" }, accessToken: "mod-jwt" }
