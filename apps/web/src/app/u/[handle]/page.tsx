@@ -285,6 +285,25 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
               origin={origin}
               shareText={buildOrganizerProfileShareText(scorecard)}
               surface="organizer_profile"
+              organizerCaption={{
+                displayName: profile.display_name,
+                handle: profile.handle,
+                isVerified: profile.verification_status === "verified",
+                publicCampaignCount: scorecard.publicCampaignCount,
+                liveCampaignCount: scorecard.liveCampaignCount,
+                completedCampaignCount: scorecard.completedCampaignCount,
+                publishedImpactReportCount: scorecard.publishedImpactReportCount,
+                totalVerifiedRaisedVnd: scorecard.totalVerifiedRaisedVnd,
+                totalDisbursedVnd: scorecard.totalDisbursedVnd,
+                totalUnexplainedOutCount: scorecard.totalUnexplainedOutCount,
+                totalUnexplainedOutVnd: Math.max(0, scorecard.totalDisbursedVnd - scorecard.totalExplainedOutVnd),
+                disbursementsExplainedPercent: scorecard.disbursementsExplainedPercent,
+                excludedNonVndCampaignCount: scorecard.excludedNonVndCampaignCount,
+                isTruncated: scorecard.isTruncated,
+                limit: ORGANIZER_SCORECARD_CAMPAIGN_LIMIT,
+                variant: "profile",
+                origin,
+              }}
               className="max-w-[560px]"
             />
           </div>
