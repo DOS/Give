@@ -1372,4 +1372,64 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
       ],
     })
   })
+
+  it("wires exact BigInt, isInterim, isReconciled, and non-VND asset props into ShareButtons statementCaption (Give v110B, DOS/Give#1492)", async () => {
+    const findStatementCaptionProp = (node: unknown): Record<string, unknown> | null => {
+      if (!node || typeof node !== "object") return null
+      if (Array.isArray(node)) {
+        for (const item of node) {
+          const found = findStatementCaptionProp(item)
+          if (found) return found
+        }
+        return null
+      }
+      const el = node as { props?: { statementCaption?: Record<string, unknown>; children?: unknown } }
+      if (el.props?.statementCaption) return el.props.statementCaption
+      return el.props?.children ? findStatementCaptionProp(el.props.children) : null
+    }
+
+    const closedTree = await CampaignReportPage({ params: Promise.resolve({ slug: SLUG }) })
+    expect(findStatementCaptionProp(closedTree)).toMatchObject({
+      title: "Xây trường Bản Mây",
+      slug: SLUG,
+      variant: "dossier",
+      asset: "VND",
+      paidVnd: "120000000",
+      disbursedVnd: "80000000",
+      refundedVnd: "2000000",
+      remainingVnd: "38000000",
+      unexplainedOutCount: 0,
+      unexplainedOutVnd: "0",
+      explainedPercent: 100,
+      isInterim: false,
+      isReconciled: true,
+    })
+
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("live") }
+      if (call.target === "public_campaigns") {
+        return {
+          data: defaultTotals({
+            asset: "USDC",
+            paid_amount: 100_000,
+            disbursed_amount: 150_000,
+            refunded_amount: 0,
+            unexplained_out_count: 2,
+            unexplained_out_amount: 20_000,
+          }),
+        }
+      }
+      return baseHandler(call)
+    }
+
+    const interimUnreconciledTree = await CampaignReportPage({ params: Promise.resolve({ slug: SLUG }) })
+    expect(findStatementCaptionProp(interimUnreconciledTree)).toMatchObject({
+      variant: "dossier",
+      asset: "USDC",
+      isInterim: true,
+      isReconciled: false,
+      unexplainedOutCount: 2,
+    })
+  })
 })

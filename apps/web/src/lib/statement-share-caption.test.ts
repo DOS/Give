@@ -184,6 +184,54 @@ describe("buildStatementShareCaption (Give v110B, DOS/Give#1492)", () => {
     })
     expect(partial).toContain("Giải trình chi: 71%")
     expect(partial).toContain("Lưu ý: còn 1 khoản chi chưa giải trình (200.000 ₫).")
+
+    // Caller-inflated explainedPercent never overrides actual BigInt ledger share (20% actual, never 99%).
+    const inflatedCaller = buildStatementShareCaption({
+      title: "Xây cầu vùng cao",
+      slug: "xay-cau-vung-cao",
+      variant: "statement",
+      asset: "VND",
+      paidVnd: 1_000_000n,
+      disbursedVnd: 1_000_000n,
+      unexplainedOutCount: 1,
+      unexplainedOutVnd: 800_000n,
+      explainedPercent: 100,
+    })
+    expect(inflatedCaller).toContain("Giải trình chi: 20%")
+    expect(inflatedCaller).not.toContain("99%")
+    expect(inflatedCaller).not.toContain("100%")
+
+    // Fractional unexplainedOutCount (0.5 -> 1) and oversized/malformed unexplainedOutVnd fail closed (never claim 100%).
+    const fractionalCount = buildStatementShareCaption({
+      title: "Xây cầu vùng cao",
+      slug: "xay-cau-vung-cao",
+      variant: "statement",
+      asset: "VND",
+      paidVnd: 1_000_000n,
+      disbursedVnd: 1_000_000n,
+      unexplainedOutCount: 0.5,
+      explainedPercent: 100,
+    })
+    expect(fractionalCount).toContain("Giải trình chi: 99%")
+    expect(fractionalCount).not.toContain("100%")
+    expect(fractionalCount).toContain("Lưu ý: còn 1 khoản chi chưa giải trình công khai.")
+
+    const oversizedUnexplained = buildStatementShareCaption({
+      title: "Xây cầu vùng cao",
+      slug: "xay-cau-vung-cao",
+      variant: "statement",
+      asset: "VND",
+      paidVnd: 1_000_000n,
+      disbursedVnd: 1_000_000n,
+      unexplainedOutVnd: 2_000_000_000_000_000_000n,
+      explainedPercent: 100,
+    })
+    expect(oversizedUnexplained).toContain("Giải trình chi: 99%")
+    expect(oversizedUnexplained).not.toContain("100%")
+    expect(oversizedUnexplained).toContain(
+      "Lưu ý: có khoản chi chưa giải trình cần đối chiếu trực tiếp trên sao kê công khai."
+    )
+    expect(oversizedUnexplained).toContain("Lưu ý đối chiếu:")
   })
 
   it("omits VND sum fabrication for non-VND assets, states the asset explicitly, and links to the live ledger", () => {
@@ -230,8 +278,19 @@ describe("buildStatementShareCaption (Give v110B, DOS/Give#1492)", () => {
     expect(usdcDossier).toContain("https://give.vn/chien-dich/hoc-bong-quoc-te/sao-ke")
     expect(usdcDossier).toContain(STATEMENT_SHARE_CAPTION_VERIFY_LINE)
 
-    // Unsafe / PII / vendor-jargon non-VND asset falls back to neutral "đơn vị ngoài VND" without leaking raw value.
-    for (const dirtyAsset of ["0912345678", "GVABCDEFG", "Tingee", "USD<script>"]) {
+    // Unsafe / PII / glued-prefix / GV / vendor-jargon non-VND assets fall back to neutral "đơn vị ngoài VND".
+    for (const dirtyAsset of [
+      "0912345678",
+      "U0912345678",
+      "A19034567890",
+      "GVABCDEFG",
+      "XGVABCDEFG",
+      "Tingee",
+      "TINGEE2",
+      "DOSCLAW",
+      "GEMINI25",
+      "USD<script>",
+    ]) {
       const sanitized = buildStatementShareCaption({
         title: "Học bổng quốc tế",
         slug: "hoc-bong-quoc-te",
@@ -328,9 +387,11 @@ describe("buildStatementShareCaption (Give v110B, DOS/Give#1492)", () => {
       disbursedVnd: -500,
       refundedVnd: 12.5,
       remainingVnd: "not-a-number",
+      explainedPercent: 100,
     })
     expect(malformed).not.toBeNull()
     expect(malformed).not.toContain("₫")
+    expect(malformed).not.toContain("Giải trình chi:")
     expect(malformed).toContain("Sao kê thu chi công khai từ tài khoản nhận, ẩn thông tin cá nhân theo NĐ 13.")
   })
 

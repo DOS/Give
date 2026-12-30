@@ -44,8 +44,10 @@ export const DOSSIER_SHARE_CAPTION_TOAST_LABEL = "tóm tắt hồ sơ NĐ 93 g�
 
 const DECIMAL_UINT_RE = /^\d{1,19}$/
 const MAX_VND_BIGINT = 1_000_000_000_000_000_000n
-const SAFE_ASSET_CODE_RE = /^[A-Z][A-Z0-9]{1,11}$/
-const BANNED_ASSET_CODE_RE = /^(?:NAPAS|BIN|DOSAFE|TINGEE|AER|PAYOS|VERCEL|SUPABASE|PRISMA|GRAPHQL)$/i
+const SAFE_ASSET_CODE_RE = /^[A-Z][A-Z0-9]{1,9}$/
+const EMBEDDED_GV_ASSET_RE = /GV(?:[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,}|-?DEMO)/i
+const BANNED_ASSET_CODE_RE =
+  /(?:NAPAS|DOSAFE|TINGEE|DOSCLAW|GEMINI|PAYOS|VERCEL|SUPABASE|PRISMA|GRAPHQL)|^(?:BIN|AER)$/i
 const MAX_SAFE_COUNT = Number.MAX_SAFE_INTEGER
 
 /**
@@ -88,7 +90,17 @@ function parseNonNegativeBigIntOrNull(value: StatementShareAmountLike | null | u
 
 function parseNonNegativeCount(value: number | null | undefined): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return 0
-  return Math.min(MAX_SAFE_COUNT, Math.floor(value))
+  return Math.min(MAX_SAFE_COUNT, Math.ceil(value))
+}
+
+function isMalformedNonNullishCount(value: number | null | undefined): boolean {
+  if (value === null || value === undefined) return false
+  return typeof value !== "number" || !Number.isFinite(value) || value < 0
+}
+
+function isMalformedNonNullishAmount(value: StatementShareAmountLike | null | undefined): boolean {
+  if (value === null || value === undefined) return false
+  return parseNonNegativeBigIntOrNull(value) === null
 }
 
 function formatGroupedInt(value: number): string {
@@ -111,8 +123,11 @@ function normalizeAsset(raw: string | null | undefined): NormalizedAsset {
   if (typeof raw !== "string") return { isVnd: true, safeDisplayCode: "VND" }
   const trimmed = raw.trim().toUpperCase()
   if (trimmed === "" || trimmed === "VND") return { isVnd: true, safeDisplayCode: "VND" }
+  const digitCount = trimmed.replace(/\D/g, "").length
   const isSafe =
     SAFE_ASSET_CODE_RE.test(trimmed) &&
+    digitCount <= 2 &&
+    !EMBEDDED_GV_ASSET_RE.test(trimmed) &&
     !BANNED_ASSET_CODE_RE.test(trimmed) &&
     !containsGvCode(trimmed) &&
     detectTextPiiKinds(trimmed).length === 0
@@ -122,23 +137,31 @@ function normalizeAsset(raw: string | null | undefined): NormalizedAsset {
 function resolveExplainedPercent({
   explainedPercent,
   disbursedVnd,
+  hasMalformedDisbursed,
   unexplainedOutVnd,
   hasUnexplained,
 }: {
   explainedPercent: number | null | undefined
   disbursedVnd: bigint | null
+  hasMalformedDisbursed: boolean
   unexplainedOutVnd: bigint
   hasUnexplained: boolean
 }): number | null {
-  if (explainedPercent === null || disbursedVnd === 0n) return null
+  if (explainedPercent === null || disbursedVnd === 0n || hasMalformedDisbursed) return null
+
+  const computedFromLedger =
+    disbursedVnd !== null && disbursedVnd > 0n
+      ? Number(
+          ((disbursedVnd - (unexplainedOutVnd > disbursedVnd ? disbursedVnd : unexplainedOutVnd)) * 100n) / disbursedVnd
+        )
+      : null
 
   let rawPercent: number | null = null
   if (typeof explainedPercent === "number" && Number.isFinite(explainedPercent)) {
-    rawPercent = Math.max(0, Math.min(100, Math.floor(explainedPercent)))
-  } else if (disbursedVnd !== null && disbursedVnd > 0n) {
-    const clampedUnexplained = unexplainedOutVnd > disbursedVnd ? disbursedVnd : unexplainedOutVnd
-    const explainedVnd = disbursedVnd - clampedUnexplained
-    rawPercent = Number((explainedVnd * 100n) / disbursedVnd)
+    const callerPercent = Math.max(0, Math.min(100, Math.floor(explainedPercent)))
+    rawPercent = computedFromLedger !== null ? Math.min(callerPercent, computedFromLedger) : callerPercent
+  } else if (computedFromLedger !== null) {
+    rawPercent = computedFromLedger
   }
 
   if (rawPercent === null) return null
@@ -149,14 +172,16 @@ function buildUnexplainedCaveat({
   isVnd,
   unexplainedOutCount,
   unexplainedOutVnd,
+  hasUncertainUnexplained,
 }: {
   isVnd: boolean
   unexplainedOutCount: number
   unexplainedOutVnd: bigint
+  hasUncertainUnexplained: boolean
 }): string | null {
   const hasCount = unexplainedOutCount > 0
   const hasVnd = isVnd && unexplainedOutVnd > 0n
-  if (!hasCount && !hasVnd) return null
+  if (!hasCount && !hasVnd && !hasUncertainUnexplained) return null
 
   if (hasCount && hasVnd) {
     return `Lưu ý: còn ${formatGroupedInt(unexplainedOutCount)} khoản chi chưa giải trình (${formatCleanVndBigInt(unexplainedOutVnd)}).`
@@ -164,7 +189,10 @@ function buildUnexplainedCaveat({
   if (hasCount) {
     return `Lưu ý: còn ${formatGroupedInt(unexplainedOutCount)} khoản chi chưa giải trình công khai.`
   }
-  return `Lưu ý: còn ${formatCleanVndBigInt(unexplainedOutVnd)} tiền chi chưa giải trình công khai.`
+  if (hasVnd) {
+    return `Lưu ý: còn ${formatCleanVndBigInt(unexplainedOutVnd)} tiền chi chưa giải trình công khai.`
+  }
+  return "Lưu ý: có khoản chi chưa giải trình cần đối chiếu trực tiếp trên sao kê công khai."
 }
 
 function assembleStatementCaption({
@@ -179,6 +207,7 @@ function assembleStatementCaption({
   remainingVnd,
   unexplainedOutCount,
   unexplainedOutVnd,
+  hasUncertainUnexplained,
   explainedPercent,
   isInterim,
   isReconciled,
@@ -194,6 +223,7 @@ function assembleStatementCaption({
   remainingVnd: bigint | null
   unexplainedOutCount: number
   unexplainedOutVnd: bigint
+  hasUncertainUnexplained: boolean
   explainedPercent: number | null
   isInterim: boolean
   isReconciled: boolean
@@ -241,6 +271,7 @@ function assembleStatementCaption({
     isVnd: assetInfo.isVnd,
     unexplainedOutCount,
     unexplainedOutVnd,
+    hasUncertainUnexplained,
   })
   if (unexplainedCaveat) {
     lines.push(unexplainedCaveat)
@@ -289,19 +320,25 @@ export function buildStatementShareCaption(input: StatementShareCaptionInput): s
   const disbursedVnd = parseNonNegativeBigIntOrNull(input.disbursedVnd)
   const refundedVnd = parseNonNegativeBigIntOrNull(input.refundedVnd)
   const remainingVnd = parseNonNegativeBigIntOrNull(input.remainingVnd)
+  const hasMalformedDisbursed = isMalformedNonNullishAmount(input.disbursedVnd)
   const unexplainedOutCount = parseNonNegativeCount(input.unexplainedOutCount)
   const unexplainedOutVnd = parseNonNegativeBigIntOrNull(input.unexplainedOutVnd) ?? 0n
-  const hasUnexplained = unexplainedOutCount > 0 || (assetInfo.isVnd && unexplainedOutVnd > 0n)
+  const hasUncertainUnexplained =
+    isMalformedNonNullishCount(input.unexplainedOutCount) ||
+    (assetInfo.isVnd && isMalformedNonNullishAmount(input.unexplainedOutVnd))
+  const hasUnexplained =
+    unexplainedOutCount > 0 || (assetInfo.isVnd && unexplainedOutVnd > 0n) || hasUncertainUnexplained
   const explainedPercent = assetInfo.isVnd
     ? resolveExplainedPercent({
         explainedPercent: input.explainedPercent,
         disbursedVnd,
+        hasMalformedDisbursed,
         unexplainedOutVnd,
         hasUnexplained,
       })
     : null
   const isInterim = Boolean(input.isInterim)
-  const isReconciled = input.isReconciled !== false
+  const isReconciled = input.isReconciled !== false && !hasUncertainUnexplained
 
   const cleanTitle = scrubCampaignShareTitle(rawTitle)
 
@@ -316,6 +353,7 @@ export function buildStatementShareCaption(input: StatementShareCaptionInput): s
     remainingVnd,
     unexplainedOutCount,
     unexplainedOutVnd,
+    hasUncertainUnexplained,
     explainedPercent,
     isInterim,
     isReconciled,

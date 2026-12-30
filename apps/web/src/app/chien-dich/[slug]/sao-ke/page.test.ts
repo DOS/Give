@@ -1843,13 +1843,42 @@ describe("StatementPage banking-app plain-Vietnamese simplification (DOS/Give#11
     }
   })
 
-  it("wires the 1-click print:hidden statement summary caption CopyButton inside [data-statement-share] (Give v110B, DOS/Give#1492)", async () => {
-    const html = renderToStaticMarkup(
-      await StatementPage({
-        params: Promise.resolve({ slug: SLUG }),
-        searchParams: Promise.resolve({}),
-      })
-    )
+  it("wires the 1-click print:hidden statement summary caption CopyButton inside [data-statement-share] and propagates isReconciled & non-VND asset honesty props (Give v110B, DOS/Give#1492)", async () => {
+    const findStatementCaptionProp = (node: unknown): Record<string, unknown> | null => {
+      if (!node || typeof node !== "object") return null
+      if (Array.isArray(node)) {
+        for (const item of node) {
+          const found = findStatementCaptionProp(item)
+          if (found) return found
+        }
+        return null
+      }
+      const el = node as { props?: { statementCaption?: Record<string, unknown>; children?: unknown } }
+      if (el.props?.statementCaption) return el.props.statementCaption
+      return el.props?.children ? findStatementCaptionProp(el.props.children) : null
+    }
+
+    const tree = await StatementPage({
+      params: Promise.resolve({ slug: SLUG }),
+      searchParams: Promise.resolve({}),
+    })
+    const captionProp = findStatementCaptionProp(tree)
+    expect(captionProp).toMatchObject({
+      title: "Xây trường Bản Mây",
+      slug: SLUG,
+      variant: "statement",
+      asset: "VND",
+      paidVnd: "2500000",
+      disbursedVnd: "700000",
+      refundedVnd: "100000",
+      remainingVnd: "1700000",
+      unexplainedOutCount: 1,
+      unexplainedOutVnd: "200000",
+      explainedPercent: 71,
+      isReconciled: true,
+    })
+
+    const html = renderToStaticMarkup(tree)
     const doc = parseDoc(html)
     const shareSection = doc.querySelector("[data-statement-share]")
     expect(shareSection).not.toBeNull()
@@ -1861,5 +1890,33 @@ describe("StatementPage banking-app plain-Vietnamese simplification (DOS/Give#11
     expect(captionBtn?.getAttribute("class")).toContain("min-h-11")
     expect(captionBtn?.getAttribute("class")).toContain("btn-secondary")
     expect(captionBtn?.getAttribute("class")).not.toContain("btn-primary")
+
+    // Unreconciled outflow > inflow + non-VND asset propagates isReconciled: false and asset explicitly.
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "public_campaigns") {
+        return {
+          data: {
+            ...TOTALS_ROW,
+            asset: "USD",
+            paid_amount: 100_000,
+            disbursed_amount: 130_000,
+            refunded_amount: 0,
+            unexplained_out_count: 0,
+            unexplained_out_amount: 0,
+          },
+        }
+      }
+      return baseHandler(call)
+    }
+    const unreconciledTree = await StatementPage({
+      params: Promise.resolve({ slug: SLUG }),
+      searchParams: Promise.resolve({}),
+    })
+    expect(findStatementCaptionProp(unreconciledTree)).toMatchObject({
+      variant: "statement",
+      asset: "USD",
+      isReconciled: false,
+    })
   })
 })

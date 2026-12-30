@@ -589,6 +589,7 @@ export default async function StatementPage({
                 unexplainedOutCount: statementShareLedger.unexplainedOutCount,
                 unexplainedOutVnd: statementShareLedger.unexplainedOutVnd.toString(),
                 explainedPercent: statementShareLedger.disbursementsExplainedPercent,
+                isReconciled: statementShareLedger.isReconciled,
               }}
             />
           </section>
