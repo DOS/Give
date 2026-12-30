@@ -16,6 +16,7 @@ import { CheckBadgeIcon, ClockIcon, ShieldIcon, SparkIcon } from "@/components/u
 import { InfoTip } from "@/components/ui/InfoTip"
 import { ScrollRow } from "@/components/ui/ScrollRow"
 import { siteOrigin } from "@/lib/auth/origin"
+import { buildCreateFromDemoHref } from "@/lib/campaign-starter-templates"
 import {
   DEMO_CAMPAIGN,
   demoCampaignHref,
@@ -118,6 +119,7 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
   const heroCoverTransitionName = sampleCoverTransitionName(overview.slug)
   const origin = siteOrigin()
   const canonicalPath = demoCampaignHref(overview.slug)
+  const createFromDemoHref = buildCreateFromDemoHref(overview.slug)
   const demoOrganizerKind = overview.organizerKindLabel.toLowerCase().includes("cá nhân")
     ? "individual"
     : "organization"
@@ -291,6 +293,13 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
                       full
                     />
                     <div className="flex flex-col pt-1 text-sm">
+                      <Link
+                        href={createFromDemoHref}
+                        data-demo-create-similar-cta
+                        className="inline-flex min-h-11 items-center justify-center link font-semibold"
+                      >
+                        Tạo chiến dịch giống mẫu này
+                      </Link>
                       <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center justify-center link">
                         Thử đối soát file sao kê ngân hàng
                       </Link>
@@ -376,8 +385,8 @@ export default async function DemoCampaignSlugPage({ params }: { params: Promise
           </p>
 
           <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
-            <ButtonLink href="/tao-chien-dich" size="lg" className="max-sm:w-full">
-              Tạo chiến dịch thật miễn phí
+            <ButtonLink href={createFromDemoHref} size="lg" data-demo-bottom-create-cta className="max-sm:w-full">
+              Tạo chiến dịch giống mẫu này
             </ButtonLink>
             <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center justify-center link">
               Thử đối soát file sao kê ngân hàng

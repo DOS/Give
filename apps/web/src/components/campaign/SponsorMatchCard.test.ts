@@ -796,4 +796,78 @@ describe("SponsorMatchCard (DOS/Give#490)", () => {
     expect(malformedDoc.querySelector("[data-sponsor-match-calculator]")).toBeNull()
     expect(malformedHtml).not.toContain("Ủng hộ ngay để kích hoạt đối ứng")
   })
+
+  it("hides remaining cap and never labels unknown remaining_cap_known=false rounds as exhausted (DOS/Give#1424)", () => {
+    const unknownPrimary = matchFixture({
+      id: "round-unknown-primary",
+      sponsor_name: "Quỹ Chưa Rõ Hạn Mức Còn Lại",
+      status: "active",
+      match_cap_vnd: 50_000_000,
+      eligible_community_vnd: 10_000_000,
+      matched_commitment_vnd: 10_000_000,
+      remaining_cap_vnd: 0,
+      remaining_cap_known: false,
+      starts_at: "2026-01-01T00:00:00.000Z",
+      ends_at: "2099-12-31T23:59:59.000Z",
+    })
+
+    const primaryHtml = renderToStaticMarkup(
+      createElement(SponsorMatchCard, {
+        matches: [unknownPrimary],
+        campaignSlug: SLUG,
+        canDonate: true,
+        nowMs: Date.parse("2026-06-01T00:00:00.000Z"),
+      })
+    ).replace(/\u00a0/g, " ")
+    const primaryDoc = new DOMParser().parseFromString(primaryHtml, "text/html")
+
+    // Must never display exhausted badge/copy or "0 ₫" remaining cap, while still failing closed on the calculator
+    expect(primaryDoc.querySelector("[data-sponsor-status-badge]")?.textContent?.trim()).toBe(
+      "Đang tài trợ đối ứng 1:1"
+    )
+    expect(primaryHtml).not.toContain("Đã chạm trần đối ứng")
+    expect(primaryHtml).not.toContain("Đã chạm trần cam kết đối ứng")
+    expect(primaryHtml).not.toContain("Hạn mức đối ứng còn lại")
+    expect(primaryHtml).not.toContain("còn lại 0 ₫")
+    expect(primaryDoc.querySelector("[data-sponsor-cap-exhausted-note]")).toBeNull()
+    expect(primaryDoc.querySelector("[data-sponsor-match-calculator]")).toBeNull()
+    expect(primaryDoc.querySelector("[data-sponsor-zero-custody-disclosure]")).not.toBeNull()
+
+    // Secondary round with remaining_cap_known=false also avoids "Đã chạm trần đối ứng" and "còn lại 0 ₫"
+    const openPrimary = matchFixture({
+      id: "round-open-primary",
+      sponsor_name: "Công ty Đang Mở",
+      status: "active",
+      match_cap_vnd: 30_000_000,
+      remaining_cap_vnd: 20_000_000,
+      starts_at: "2026-01-01T00:00:00.000Z",
+      ends_at: "2099-12-31T23:59:59.000Z",
+    })
+    const unknownOther = matchFixture({
+      id: "round-unknown-other",
+      sponsor_name: "Quỹ Phụ Chưa Rõ Hạn Mức",
+      status: "active",
+      match_cap_vnd: 40_000_000,
+      matched_commitment_vnd: 15_000_000,
+      remaining_cap_vnd: 0,
+      remaining_cap_known: false,
+      starts_at: "2026-01-01T00:00:00.000Z",
+      ends_at: "2099-12-31T23:59:59.000Z",
+    })
+    const multiHtml = renderToStaticMarkup(
+      createElement(SponsorMatchCard, {
+        matches: [openPrimary, unknownOther],
+        campaignSlug: SLUG,
+        canDonate: true,
+        nowMs: Date.parse("2026-06-01T00:00:00.000Z"),
+      })
+    ).replace(/\u00a0/g, " ")
+    const multiDoc = new DOMParser().parseFromString(multiHtml, "text/html")
+    const otherRow = multiDoc.querySelector('[data-sponsor-other-round="round-unknown-other"]')
+    expect(otherRow).not.toBeNull()
+    expect(otherRow?.querySelector("[data-sponsor-other-badge]")?.textContent?.trim()).toBe("Đang mở đối ứng")
+    expect(otherRow?.textContent).not.toContain("Đã chạm trần đối ứng")
+    expect(otherRow?.textContent).not.toContain("còn lại 0 ₫")
+    expect(otherRow?.textContent).toContain("Cam kết tạm tính:")
+  })
 })

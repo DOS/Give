@@ -5,6 +5,7 @@ import { VerificationBadge } from "@/components/badges"
 import { CheckIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { getSession } from "@/lib/auth/session"
+import { parseStarterTemplateParam } from "@/lib/campaign-starter-templates"
 import { getOrganizer } from "@/lib/campaigns"
 import { dbAs } from "@/lib/supabase"
 
@@ -177,6 +178,7 @@ export default async function StartPage({
 } = {}) {
   const resolvedParams = searchParams ? await searchParams : undefined
   const initialDraft = parseLaunchDraftSearchParams(resolvedParams)
+  const initialTemplateId = parseStarterTemplateParam(resolvedParams?.template)
   const session = await getSession()
 
   if (!session) {
@@ -196,7 +198,7 @@ export default async function StartPage({
             <LaunchStepper steps={publicSteps} />
           </div>
 
-          <PublicLaunchStepPreview initialDraft={initialDraft} />
+          <PublicLaunchStepPreview initialDraft={initialDraft} initialTemplateId={initialTemplateId} />
 
           <div className="max-w-160">
             <SupportToolsSection />
@@ -234,6 +236,7 @@ export default async function StartPage({
               <StartCampaignForm
                 action={createCampaign}
                 initialDraft={initialDraft}
+                initialTemplateId={initialTemplateId}
                 organizerName={organizer.display_name}
                 organizerVerified={organizer.verification_status === "verified"}
               />
@@ -251,7 +254,7 @@ export default async function StartPage({
           </>
         ) : (
           <section aria-labelledby="organizer-heading" className="space-y-6">
-            <PreservedLaunchDraftNotice initialDraft={initialDraft} />
+            <PreservedLaunchDraftNotice initialDraft={initialDraft} initialTemplateId={initialTemplateId} />
             <h2 id="organizer-heading" className="text-h2">
               Hồ sơ người tổ chức
             </h2>

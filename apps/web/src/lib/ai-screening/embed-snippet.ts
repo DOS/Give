@@ -118,10 +118,15 @@ export function buildKiemTraIframeSnippet(options: KiemTraEmbedOptions & { title
  * currently viewed `http(s):` page inside `https://give.vn/kiem-tra?url=<encoded>`
  * in a new tab with `noopener,noreferrer`.
  *
- * Strictly zero external script loading, zero DOM writes, zero cookie/storage
- * access, and respects DOS/Give#1382 (pre-fills `/kiem-tra` without auto-submitting).
+ * Privacy & security invariants:
+ * - Strips URL credentials (`username`, `password`), `#hash` fragment,
+ *   sensitive auth/PII query parameter names, and query values carrying raw
+ *   emails or Vietnamese phone numbers inside the browser BEFORE encoding into
+ *   `?url=` so secrets or fragments never leave the host page.
+ * - Strictly zero external script loading, zero DOM writes, zero cookie/storage
+ *   access, and respects DOS/Give#1382 (pre-fills `/kiem-tra` without auto-submitting).
  */
 export function buildKiemTraBookmarkletCode(options: { origin?: string } = {}): string {
   const targetPrefix = `${resolveSafeOrigin(options.origin)}/kiem-tra?url=`
-  return `javascript:(()=>{var u=location.href;if(!/^https?:\\/\\//i.test(u))return;window.open(${JSON.stringify(targetPrefix)}+encodeURIComponent(u),"_blank","noopener,noreferrer");})();`
+  return `javascript:(()=>{try{var p=new URL(location.href);if(p.protocol!=="http:"&&p.protocol!=="https:")return;p.username="";p.password="";p.hash="";[...p.searchParams.entries()].forEach(([k,v])=>{if(/^(?:accesstoken|refreshtoken|idtoken|authtoken|apikey|auth|token|jwt|secret|clientsecret|password|passwd|session|sessionid|csrftoken|email|mail|phone|phonenumber|sodienthoai|sdt|tel|mobile|stk|acc|accno|account|accountno|accountnumber|accountname|bankaccount|banknumber|sotaikhoan|taikhoan|cccd|cmnd|idcard|identity)$/i.test(k.replace(/[^a-z0-9]/gi,""))||/[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}/i.test(v)||/(?:^|[^\\d])(?:0|\\+?84)[35789]\\d{8}(?!\\d)/.test(v))p.searchParams.delete(k)});var u=p.toString();window.open(${JSON.stringify(targetPrefix)}+encodeURIComponent(u),"_blank","noopener,noreferrer");}catch{}})();`
 }

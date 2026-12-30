@@ -14,6 +14,51 @@ import { scheduleCampaignImpactReportEmailAlert } from "@/server/email/campaign-
 
 const SIGNED_OUT = "Phiên đăng nhập đã hết. Hãy đăng nhập lại."
 const NOT_FOUND = "Không tìm thấy chiến dịch của bạn."
+const PRIOR_STATUS_READ_FAILED =
+  "Hệ thống tạm thời chưa kiểm tra được trạng thái công bố của báo cáo. Hãy thử lại sau ít giây."
+const PRIOR_STATUS_MAX_ATTEMPTS = 2
+const PRIOR_STATUS_RETRY_DELAY_MS = 100
+
+function sanitizeErrorCode(code: unknown): string | undefined {
+  return typeof code === "string" && /^[A-Za-z0-9_]{1,40}$/.test(code) ? code : undefined
+}
+
+async function readPriorImpactReportPublishStatus(
+  db: ReturnType<typeof dbAs>,
+  campaignId: string
+): Promise<
+  | { status: "published" }
+  | { status: "unpublished" }
+  | { status: "error"; dbError: DbErrorLike | null; thrownName?: string }
+> {
+  let lastDbError: DbErrorLike | null = null
+  let lastThrownName: string | undefined
+
+  for (let attempt = 1; attempt <= PRIOR_STATUS_MAX_ATTEMPTS; attempt++) {
+    try {
+      const { data: existingReport, error: existingError } = await db
+        .from("campaign_impact_reports")
+        .select("published_at")
+        .eq("campaign_id", campaignId)
+        .maybeSingle()
+      if (!existingError) {
+        const published = Boolean((existingReport as { published_at?: string | null } | null)?.published_at)
+        return { status: published ? "published" : "unpublished" }
+      }
+      lastDbError = existingError
+      lastThrownName = undefined
+    } catch (thrown) {
+      lastDbError = null
+      lastThrownName = thrown instanceof Error ? thrown.name : "UnknownError"
+    }
+
+    if (attempt < PRIOR_STATUS_MAX_ATTEMPTS) {
+      await new Promise((resolve) => setTimeout(resolve, PRIOR_STATUS_RETRY_DELAY_MS))
+    }
+  }
+
+  return { status: "error", dbError: lastDbError, thrownName: lastThrownName }
+}
 
 interface ManagedCampaignRow {
   id: string
@@ -74,19 +119,18 @@ export async function saveImpactReport(
   const publish = parsed.data.intent === "publish"
   let alreadyPublished = false
   if (publish) {
-    try {
-      const { data: existingReport, error: existingError } = await db
-        .from("campaign_impact_reports")
-        .select("published_at")
-        .eq("campaign_id", campaign.id)
-        .maybeSingle()
-      // Fail safe on read error: avoid emailing all subscribers again if we cannot confirm prior status.
-      alreadyPublished = existingError
-        ? true
-        : Boolean((existingReport as { published_at?: string | null } | null)?.published_at)
-    } catch {
-      alreadyPublished = true
+    const prior = await readPriorImpactReportPublishStatus(db, campaign.id)
+    if (prior.status === "error") {
+      const safeCode = sanitizeErrorCode(prior.dbError?.code)
+      console.warn("impact_report.prior_status_read_failed", {
+        campaignId: campaign.id,
+        attempts: PRIOR_STATUS_MAX_ATTEMPTS,
+        ...(safeCode ? { code: safeCode } : {}),
+        ...(prior.thrownName ? { error: prior.thrownName } : {}),
+      })
+      return fail(prior.dbError ? dbErrorMessage(prior.dbError) : PRIOR_STATUS_READ_FAILED)
     }
+    alreadyPublished = prior.status === "published"
   }
 
   const { error } = await db

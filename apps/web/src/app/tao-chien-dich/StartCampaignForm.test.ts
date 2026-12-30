@@ -1273,6 +1273,144 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
     expect(desktopCard().textContent).toContain("Từ thiện")
     expect(desktopCard().querySelector("[data-draft-preview-category]")).toBeNull()
   })
+
+  it("hydrates ?template= on Step 1 & Step 2 when sessionStorage is empty, and NEVER overwrites an existing user sessionStorage draft (Give v104D, DOS/Give#1427)", () => {
+    const disaster = CAMPAIGN_STARTER_TEMPLATES[2]
+    const creative = CAMPAIGN_STARTER_TEMPLATES[3]
+
+    // 1. Step 1 PublicLaunchStepPreview with empty sessionStorage -> pre-filled with disaster_emergency_relief
+    act(() => {
+      root.render(
+        createElement(PublicLaunchStepPreview, {
+          initialDraft: parseLaunchDraftSearchParams(undefined),
+          initialTemplateId: "disaster_emergency_relief",
+        })
+      )
+    })
+
+    expect(
+      container
+        .querySelector<HTMLButtonElement>('button[data-starter-template-id="disaster_emergency_relief"]')
+        ?.getAttribute("aria-pressed")
+    ).toBe("true")
+    expect(container.querySelector<HTMLInputElement>("#preview_title")?.value).toBe(disaster.title)
+    expect(container.querySelector<HTMLInputElement>("#preview_goal")?.value).toBe("150.000.000")
+    expect(container.querySelector<HTMLTextAreaElement>("#preview_summary")?.value).toBe(disaster.summary)
+    expect(container.querySelector<HTMLTextAreaElement>("#preview_story")?.value).toBe(disaster.story)
+    expect(container.querySelector("[data-draft-preview-desktop] [data-draft-preview-title]")?.textContent).toBe(
+      disaster.title
+    )
+    expect(
+      container
+        .querySelector("[data-draft-preview-desktop] [data-draft-preview-goal]")
+        ?.textContent?.replace(/\u00a0/g, " ")
+    ).toBe("0 ₫ / Mục tiêu 150.000.000 ₫")
+
+    // Switching to another template from untouched ?template= prefill works in 1 click without false overwrite warning
+    act(() => {
+      container
+        .querySelector<HTMLButtonElement>('button[data-starter-template-id="creative_community_project"]')!
+        .click()
+    })
+    expect(container.querySelector("[data-starter-overwrite-confirm]")).toBeNull()
+    expect(container.querySelector<HTMLInputElement>("#preview_title")?.value).toBe(creative.title)
+
+    // 2. Step 1 PublicLaunchStepPreview SSR + hydrateRoot when user ALREADY has a sessionStorage draft -> NEVER overwrites
+    act(() => root.unmount())
+    writeLaunchDraftSession({
+      kind: "charity",
+      title: "Thư viện vùng cao do tôi tự viết",
+      goalVnd: 45_000_000,
+    })
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const step1Div = document.createElement("div")
+    const emptyDraft = parseLaunchDraftSearchParams(undefined)
+    step1Div.innerHTML = renderToString(
+      createElement(PublicLaunchStepPreview, {
+        initialDraft: emptyDraft,
+        initialTemplateId: "creative_community_project",
+      })
+    )
+    document.body.append(step1Div)
+    let step1Root!: Root
+    try {
+      act(() => {
+        step1Root = hydrateRoot(
+          step1Div,
+          createElement(PublicLaunchStepPreview, {
+            initialDraft: emptyDraft,
+            initialTemplateId: "creative_community_project",
+          })
+        )
+      })
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(step1Div.querySelector<HTMLInputElement>("#preview_title")?.value).toBe("Thư viện vùng cao do tôi tự viết")
+      expect(step1Div.querySelector<HTMLInputElement>("#preview_goal")?.value).toBe("45.000.000")
+      expect(step1Div.querySelector<HTMLInputElement>('input[name="kind"][value="charity"]')?.checked).toBe(true)
+      expect(step1Div.querySelector("[data-draft-preview-desktop] [data-draft-preview-title]")?.textContent).toBe(
+        "Thư viện vùng cao do tôi tự viết"
+      )
+    } finally {
+      act(() => step1Root.unmount())
+      step1Div.remove()
+    }
+
+    // 3. Step 2 StartCampaignForm SSR + hydrateRoot when user ALREADY has a sessionStorage draft (even with empty title) -> NEVER overwrites
+    writeLaunchDraftSession({
+      kind: "charity",
+      title: "",
+      goalVnd: 30_000_000,
+    })
+    const step2Div = document.createElement("div")
+    step2Div.innerHTML = renderToString(
+      createElement(StartCampaignForm, {
+        action: async () => null,
+        initialTemplateId: "creative_community_project",
+      })
+    )
+    document.body.append(step2Div)
+    let step2Root!: Root
+    try {
+      act(() => {
+        step2Root = hydrateRoot(
+          step2Div,
+          createElement(StartCampaignForm, {
+            action: async () => null,
+            initialTemplateId: "creative_community_project",
+          })
+        )
+      })
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(step2Div.querySelector<HTMLInputElement>('input[name="type"][value="give"]')?.checked).toBe(true)
+      expect(step2Div.querySelector<HTMLInputElement>('input[name="type"][value="back"]')?.checked).toBe(false)
+      expect(step2Div.querySelector<HTMLInputElement>("#title")?.value).toBe("")
+      expect(step2Div.querySelector<HTMLInputElement>("#goal_amount")?.value).toBe("30.000.000")
+      expect(step2Div.querySelector<HTMLInputElement>('input[name="template_id"]')?.value).toBe("blank")
+    } finally {
+      errorSpy.mockRestore()
+      act(() => step2Root.unmount())
+      step2Div.remove()
+      root = createRoot(container)
+    }
+
+    // 4. Step 2 StartCampaignForm with empty sessionStorage & valid initialTemplateId -> pre-fills matching template & FormData
+    window.sessionStorage.clear()
+    act(() => {
+      root.render(
+        createElement(StartCampaignForm, {
+          action: async () => null,
+          initialTemplateId: "creative_community_project",
+        })
+      )
+    })
+    expect(typeRadio("back").checked).toBe(true)
+    expect(titleInput().value).toBe(creative.title)
+    expect(goalInput().value).toBe("80.000.000")
+    expect(templateHiddenInput().value).toBe("creative_product")
+    const formData = new FormData(container.querySelector<HTMLFormElement>("form")!)
+    expect(formData.get("summary")).toBe(creative.summary)
+    expect(formData.get("story")).toBe(creative.story)
+  })
 })
 
 describe("StartCampaignForm Decree 13 PII guard (Give v92D, DOS/Give#1274)", () => {

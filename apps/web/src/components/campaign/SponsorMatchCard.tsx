@@ -307,11 +307,11 @@ function isReconciledFulfilledMatch(match: PublicCampaignSponsorMatch): boolean 
 }
 
 function isOpenActiveMatch(match: PublicCampaignSponsorMatch, clockMs: number): boolean {
-  return isSponsorMatchOpen(match, clockMs)
+  return match.remaining_cap_known !== false && isSponsorMatchOpen(match, clockMs)
 }
 
 function isExhaustedActiveMatch(match: PublicCampaignSponsorMatch): boolean {
-  return match.status === "active" && match.remaining_cap_vnd <= 0
+  return match.status === "active" && match.remaining_cap_known !== false && match.remaining_cap_vnd <= 0
 }
 
 function isEndedActiveMatch(match: PublicCampaignSponsorMatch, clockMs: number): boolean {
@@ -348,6 +348,8 @@ function PrimarySponsorMatchBody({
   const isExhaustedActive = isExhaustedActiveMatch(match)
   const isEndedActive = isEndedActiveMatch(match, clockMs)
   const isNotStartedActive = isNotStartedActiveMatch(match, clockMs)
+  const hasKnownRemainingCap = match.remaining_cap_known !== false
+  const showsThirdSummaryCell = isUnreconciledFulfilled || isEndedActive || isNotStartedActive || hasKnownRemainingCap
   const capPercent = progressPercent(match.matched_commitment_vnd, match.match_cap_vnd)
   const safeRemainingCapVnd = match.remaining_cap_vnd > 0 ? match.remaining_cap_vnd : 0
   const transferDateIso = match.settlement_booked_at ?? match.fulfilled_at
@@ -506,7 +508,7 @@ function PrimarySponsorMatchBody({
 
           <ProgressBar percent={capPercent} label="Tiến độ hạn mức tài trợ đối ứng" className="mt-2" />
 
-          <dl className="mt-4 grid gap-3 sm:grid-cols-3">
+          <dl className={clsx("mt-4 grid gap-3", showsThirdSummaryCell ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
             <div className="min-w-0">
               <dt className="text-sm font-medium text-muted">Hạn mức cam kết</dt>
               <dd className="mt-1 text-base font-bold text-fg tabular-nums">{formatVnd(match.match_cap_vnd)}</dd>
@@ -534,7 +536,7 @@ function PrimarySponsorMatchBody({
                   {safeFormatDate(match.starts_at) ?? "—"}
                 </dd>
               </div>
-            ) : (
+            ) : hasKnownRemainingCap ? (
               <div className="min-w-0">
                 <dt className="text-sm font-medium text-muted">Hạn mức đối ứng còn lại</dt>
                 <dd
@@ -546,7 +548,7 @@ function PrimarySponsorMatchBody({
                   {formatVnd(safeRemainingCapVnd)}
                 </dd>
               </div>
-            )}
+            ) : null}
           </dl>
 
           {isOpenActive && <SponsorMatchCalculator match={match} canDonate={canDonate} ambassadorRef={ambassadorRef} />}

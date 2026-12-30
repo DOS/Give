@@ -571,7 +571,9 @@ function CsrShowcaseCampaignCard({ item, now }: { item: PublicCsrShowcaseCampaig
   const isFulfilled = verifiedAmountVnd !== null
   const isUnreconciledFulfilled = primaryMatch.status === "fulfilled" && !isFulfilled
   const windowState = getSponsorMatchWindowState(primaryMatch, now)
-  const isExhaustedActive = primaryMatch.status === "active" && primaryMatch.remaining_cap_vnd <= 0
+  const hasKnownRemainingCap = primaryMatch.remaining_cap_known !== false
+  const isExhaustedActive =
+    primaryMatch.status === "active" && hasKnownRemainingCap && primaryMatch.remaining_cap_vnd <= 0
   const isEndedActive =
     primaryMatch.status === "active" && !isExhaustedActive && (windowState === "ended" || windowState === "invalid")
   const isNotStartedActive = primaryMatch.status === "active" && !isExhaustedActive && windowState === "not_started"
@@ -594,8 +596,9 @@ function CsrShowcaseCampaignCard({ item, now }: { item: PublicCsrShowcaseCampaig
           : statusMeta.shortLabel
   const isPausedEnded = primaryMatch.status === "paused" && (windowState === "ended" || windowState === "invalid")
   const showsRemainingCap =
-    (primaryMatch.status === "active" && !isEndedActive && !isNotStartedActive) ||
-    (primaryMatch.status === "paused" && !isPausedEnded)
+    hasKnownRemainingCap &&
+    ((primaryMatch.status === "active" && !isEndedActive && !isNotStartedActive) ||
+      (primaryMatch.status === "paused" && !isPausedEnded))
   const progressStatusLabel = isFulfilled
     ? "đã đối soát"
     : isUnreconciledFulfilled
