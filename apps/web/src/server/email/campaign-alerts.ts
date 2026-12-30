@@ -40,7 +40,7 @@ import type { EmailTransport, OutgoingEmail } from "@/server/email/transport"
  * - Unsubscribe tokens are derived via domain-separated HMAC-SHA256 under
  *   `GIVE_RATE_LIMIT_SECRET` (with `GIVE_RATE_LIMIT_SECRET_PREVIOUS` rotation),
  *   stored only as SHA-256 hex, and re-verified against `unsubscribe_token_hash`
- *   before fan-out so later update emails carry valid 1-click RFC 8058 unsubscribe
+ *   before fan-out so later alert emails carry valid 1-click RFC 8058 unsubscribe
  *   links without storing raw tokens in the database.
  */
 
@@ -58,7 +58,10 @@ const GLOBAL_CLIENT_LIMIT = 15
 const MAX_RATE_BUCKETS = 10_000
 const FANOUT_BATCH_SIZE = 500
 const FANOUT_MAX_PAGES = 20
+export const FANOUT_DEFAULT_BUDGET_MS = 45_000
 const RPC_TIMEOUT_MS = 5_000
+const TRANSIENT_SEND_RETRY_MS = 250
+const ACTIVATION_LOOKBACK_MS = 10 * 60 * 1000
 
 const ALERT_EMAIL_HEAD_STYLE =
   "<style>" +
@@ -104,6 +107,10 @@ function headerSafe(value: string): string {
 
 function sanitizeCode(code: unknown): string | undefined {
   return typeof code === "string" && /^[A-Za-z0-9_]{1,40}$/.test(code) ? code : undefined
+}
+
+function pause(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 function hmacBucketKey(parts: readonly string[]): string {
@@ -376,6 +383,9 @@ export function buildCampaignAlertConfirmEmail(input: ConfirmEmailInput): Outgoi
   const confirmUrl = absolute(input.origin, campaignConfirmPath(input.confirmToken, input.campaignSlug))
   const unsubscribeUrl = absolute(input.origin, campaignUnsubscribePath(input.unsubscribeToken))
   const oneClickUrl = absolute(input.origin, campaignOneClickUnsubscribePath(input.unsubscribeToken))
+  // Non-secret per-token discriminator so 15m pending resends and 24h re-opt-ins
+  // produce distinct Message-IDs and idempotency keys without ever exposing raw tokens.
+  const tokenDiscriminator = hashAlertToken(input.confirmToken).slice(0, 16)
 
   const rendered = renderBrandedAlertEmail({
     subject: `Xác nhận nhận thông báo chiến dịch “${safeTitle}” trên Give.vn`,
@@ -405,7 +415,7 @@ export function buildCampaignAlertConfirmEmail(input: ConfirmEmailInput): Outgoi
     unsubscribePrompt: "Không muốn nhận email về chiến dịch này?",
   })
 
-  const idempotencyKey = `campaign-alert-confirm:${input.campaignId}:${input.subscriberId}`
+  const idempotencyKey = `campaign-alert-confirm:${input.campaignId}:${input.subscriberId}:${tokenDiscriminator}`
   return {
     from: input.from,
     to: input.to,
@@ -413,7 +423,7 @@ export function buildCampaignAlertConfirmEmail(input: ConfirmEmailInput): Outgoi
     text: rendered.text,
     html: rendered.html,
     headers: {
-      "Message-ID": `<campaign-alert-confirm-${input.subscriberId}@${senderDomain(input.from)}>`,
+      "Message-ID": `<campaign-alert-confirm-${input.subscriberId}-${tokenDiscriminator}@${senderDomain(input.from)}>`,
       "Auto-Submitted": "auto-generated",
       "List-Unsubscribe": `<${oneClickUrl}>`,
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
@@ -422,7 +432,7 @@ export function buildCampaignAlertConfirmEmail(input: ConfirmEmailInput): Outgoi
   }
 }
 
-export type CampaignAlertBroadcastKind = "campaign_update" | "campaign_launched"
+export type CampaignAlertBroadcastKind = "campaign_update" | "campaign_launched" | "campaign_impact_report"
 
 export interface UpdateAlertEmailInput {
   to: string
@@ -455,38 +465,62 @@ export function buildCampaignAlertUpdateEmail(input: UpdateAlertEmailInput): Out
   const ctaHref =
     input.kind === "campaign_update" && isSafeCampaignSlug(input.campaignSlug)
       ? absolute(input.origin, `${campaignHref}/cap-nhat`)
-      : absolute(input.origin, campaignHref)
+      : input.kind === "campaign_impact_report" && isSafeCampaignSlug(input.campaignSlug)
+        ? absolute(input.origin, `${campaignHref}#bao-cao-tong-ket`)
+        : absolute(input.origin, campaignHref)
   const unsubscribeUrl = absolute(input.origin, campaignUnsubscribePath(input.unsubscribeToken))
   const oneClickUrl = absolute(input.origin, campaignOneClickUnsubscribePath(input.unsubscribeToken))
 
   const isLaunched = input.kind === "campaign_launched"
-  const rendered = renderBrandedAlertEmail({
-    subject: isLaunched
-      ? `Chiến dịch “${safeTitle}” đã chính thức mở gây quỹ trên Give.vn`
-      : `Cập nhật mới từ chiến dịch “${safeTitle}”`,
-    preheader: isLaunched
-      ? `Chiến dịch “${safeTitle}” bạn theo dõi đã mở nhận ủng hộ công khai.`
-      : (safeUpdateTitle ?? `Người tổ chức vừa đăng cập nhật mới cho chiến dịch “${safeTitle}”.`),
-    eyebrow: isLaunched ? "Đã mở gây quỹ" : "Cập nhật chiến dịch",
-    heading: isLaunched
-      ? "Chiến dịch bạn quan tâm đã mở gây quỹ"
-      : (safeUpdateTitle ?? "Chiến dịch vừa có cập nhật mới"),
-    summary: [
-      { label: "Chiến dịch", value: safeTitle },
-      ...(safeUpdateTitle && !isLaunched ? [{ label: "Cập nhật", value: safeUpdateTitle }] : []),
-    ],
-    paragraphs: isLaunched
+  const isImpactReport = input.kind === "campaign_impact_report"
+
+  const subject = isLaunched
+    ? `Chiến dịch “${safeTitle}” đã chính thức mở gây quỹ trên Give.vn`
+    : isImpactReport
+      ? `Báo cáo tổng kết chiến dịch “${safeTitle}” đã được công bố`
+      : `Cập nhật mới từ chiến dịch “${safeTitle}”`
+
+  const preheader = isLaunched
+    ? `Chiến dịch “${safeTitle}” bạn theo dõi đã mở nhận ủng hộ công khai.`
+    : isImpactReport
+      ? `Người tổ chức vừa công bố báo cáo tổng kết tác động cho chiến dịch “${safeTitle}”.`
+      : (safeUpdateTitle ?? `Người tổ chức vừa đăng cập nhật mới cho chiến dịch “${safeTitle}”.`)
+
+  const eyebrow = isLaunched ? "Đã mở gây quỹ" : isImpactReport ? "Báo cáo tổng kết" : "Cập nhật chiến dịch"
+
+  const heading = isLaunched
+    ? "Chiến dịch bạn quan tâm đã mở gây quỹ"
+    : isImpactReport
+      ? "Báo cáo tổng kết chiến dịch đã được công bố"
+      : (safeUpdateTitle ?? "Chiến dịch vừa có cập nhật mới")
+
+  const paragraphs = isLaunched
+    ? [
+        `Chiến dịch “${safeTitle}” đã chính thức mở công khai trên Give.vn. Mọi khoản ủng hộ đi thẳng vào tài khoản nhận của chiến dịch và công khai sao kê minh bạch.`,
+      ]
+    : isImpactReport
       ? [
-          `Chiến dịch “${safeTitle}” đã chính thức mở công khai trên Give.vn. Mọi khoản ủng hộ đi thẳng vào tài khoản nhận của chiến dịch và công khai sao kê minh bạch.`,
+          `Người tổ chức chiến dịch “${safeTitle}” vừa công bố báo cáo tổng kết tác động công khai trên Give.vn.`,
+          ...(excerpt ? [excerpt] : []),
         ]
       : [
           `Người tổ chức chiến dịch “${safeTitle}” vừa đăng một cập nhật công khai mới trên Give.vn.`,
           ...(excerpt ? [excerpt] : []),
-        ],
-    cta: {
-      href: ctaHref,
-      label: isLaunched ? "Xem chiến dịch ngay" : "Xem cập nhật đầy đủ",
-    },
+        ]
+
+  const ctaLabel = isLaunched ? "Xem chiến dịch ngay" : isImpactReport ? "Xem báo cáo tổng kết" : "Xem cập nhật đầy đủ"
+
+  const rendered = renderBrandedAlertEmail({
+    subject,
+    preheader,
+    eyebrow,
+    heading,
+    summary: [
+      { label: "Chiến dịch", value: safeTitle },
+      ...(safeUpdateTitle && input.kind === "campaign_update" ? [{ label: "Cập nhật", value: safeUpdateTitle }] : []),
+    ],
+    paragraphs,
+    cta: { href: ctaHref, label: ctaLabel },
     footer: "Bạn nhận email này vì đã đăng ký và xác nhận nhận thông báo cho chiến dịch này trên Give.vn.",
     unsubscribeUrl,
     unsubscribePrompt: "Không muốn nhận thông báo về chiến dịch này nữa?",
@@ -510,10 +544,10 @@ export function buildCampaignAlertUpdateEmail(input: UpdateAlertEmailInput): Out
 }
 
 /**
- * Resolves email transport & origin for campaign alert delivery. Outside
- * Production we omit Supabase env keys so the outbox's prod-DB lock never
- * blocks local/preview log-mode testing, while preserving every Production SMTP
- * guard (`emailSettingsFromEnv`).
+ * Resolves email transport & origin for campaign alert delivery while preserving
+ * `usesProductionDatabase()` fail-closed protection on DB-backed operations
+ * (never strips Supabase env keys). Outside Production, only falls back to a
+ * localhost link origin when unset.
  */
 export function resolveCampaignAlertEmailSettings(env: Env = process.env): EmailSettings {
   if (env.VERCEL_ENV === "production") {
@@ -521,9 +555,6 @@ export function resolveCampaignAlertEmailSettings(env: Env = process.env): Email
   }
   const nonProdEnv: Env = {
     ...env,
-    NEXT_PUBLIC_SUPABASE_URL: undefined,
-    SUPABASE_SERVICE_ROLE_KEY: undefined,
-    NEXT_PUBLIC_SUPABASE_ANON_KEY: undefined,
     EMAIL_LINK_ORIGIN: env.EMAIL_LINK_ORIGIN?.trim() || env.NEXT_PUBLIC_SITE_URL?.trim() || "http://localhost:3000",
   }
   return emailSettingsFromEnv(nonProdEnv)
@@ -537,6 +568,26 @@ function firstRpcRow<T extends Record<string, unknown>>(data: unknown): T | null
   return data && typeof data === "object" ? (data as T) : null
 }
 
+async function sendWithSingleTransientRetry(
+  transport: EmailTransport,
+  email: OutgoingEmail,
+  retryDelayMs = TRANSIENT_SEND_RETRY_MS
+): Promise<{ ok: true; messageId: string | null } | { ok: false; permanent: boolean; hold?: boolean; stop?: boolean }> {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const res = await transport.send(email)
+      if (res.ok) return res
+      if (res.permanent || res.hold || res.stop || attempt === 2) {
+        return { ok: false, permanent: res.permanent, hold: res.hold, stop: res.stop }
+      }
+    } catch {
+      if (attempt === 2) return { ok: false, permanent: false }
+    }
+    if (retryDelayMs > 0) await pause(retryDelayMs)
+  }
+  return { ok: false, permanent: false }
+}
+
 export interface SubscribeCampaignAlertInput {
   campaignId: string
   email: string
@@ -547,6 +598,7 @@ export interface SubscribeCampaignAlertInput {
   origin?: string
   env?: Env
   now?: number
+  retryDelayMs?: number
 }
 
 export type SubscribeCampaignAlertResult =
@@ -569,89 +621,16 @@ export async function subscribeToCampaignEmailAlerts(
   }
 
   const env = input.env ?? process.env
-  const db = input.db ?? dbService()
-
-  const { data: campaignRow, error: campaignError } = await db
-    .from("campaigns")
-    .select("id, slug, title, status, prelaunch_public, starts_at")
-    .eq("id", input.campaignId)
-    .maybeSingle()
-
-  if (campaignError) {
-    console.warn("campaign_alerts.campaign_lookup_failed", {
-      campaignId: input.campaignId,
-      code: sanitizeCode(campaignError.code),
-    })
-    return { ok: false, message: SUBSCRIBE_TEMP_ERROR_MESSAGE }
-  }
-
-  const campaign = campaignRow as {
-    id: string
-    slug: string
-    title: string
-    status: CampaignStatus
-    prelaunch_public?: boolean | null
-    starts_at?: string | null
-  } | null
-
-  if (!campaign || !canSubscribeCampaignEmail(campaign, false, new Date(input.now ?? Date.now()))) {
-    return { ok: false, message: NOT_SUBSCRIBABLE_MESSAGE }
-  }
-
-  const emailNormalized = normalizeSubscriberEmail(input.email)
-  const emailHash = computeSubscriberEmailHash(emailNormalized)
   const secrets = campaignAlertSecrets(env)
-  const unsubscribeToken = secrets[0]
-    ? deriveCampaignUnsubscribeToken(campaign.id, emailHash, secrets[0])
-    : generateConfirmToken()
-  const unsubscribeTokenHash = hashAlertToken(unsubscribeToken)
-
-  let confirmToken = generateConfirmToken()
-  let confirmTokenHash = hashAlertToken(confirmToken)
-  if (confirmTokenHash === unsubscribeTokenHash) {
-    confirmToken = generateConfirmToken()
-    confirmTokenHash = hashAlertToken(confirmToken)
-  }
-
-  const { data, error } = await db.rpc("subscribe_campaign_email", {
-    p_campaign_id: campaign.id,
-    p_email_normalized: emailNormalized,
-    p_email_hash: emailHash,
-    p_confirm_token_hash: confirmTokenHash,
-    p_unsubscribe_token_hash: unsubscribeTokenHash,
-    p_confirm_ttl_hours: CONFIRM_TTL_HOURS,
-  })
-
-  if (error) {
-    const giveCode = giveErrorCode(error)
-    if (giveCode === "GIVE_CAMPAIGN_NOT_SUBSCRIBABLE") {
-      return { ok: false, message: NOT_SUBSCRIBABLE_MESSAGE }
-    }
-    if (giveCode === "GIVE_INVALID_EMAIL") {
-      return { ok: false, message: INVALID_EMAIL_MESSAGE }
-    }
-    console.warn("campaign_alerts.subscribe_rpc_failed", {
-      campaignId: campaign.id,
-      code: sanitizeCode(giveCode ?? error.code),
-    })
+  if (secrets.length === 0) {
+    // Fail closed BEFORE mutating the database: rows created without a signing
+    // secret could never derive verifiable 1-click unsubscribe links on fan-out.
+    console.error("campaign_alerts.secret_not_configured", { campaignId: input.campaignId })
     return { ok: false, message: SUBSCRIBE_TEMP_ERROR_MESSAGE }
   }
 
-  const row = firstRpcRow<{
-    subscriber_id?: unknown
-    status?: unknown
-    needs_confirmation?: unknown
-  }>(data)
-
-  const needsConfirmation = row?.needs_confirmation === true
-  const subscriberId = typeof row?.subscriber_id === "string" ? row.subscriber_id : ""
-
-  if (!needsConfirmation || !subscriberId) {
-    // Anti-enumeration: already confirmed, or within 15m/24h cooldown — return
-    // the exact same neutral Vietnamese confirmation message without emailing.
-    return { ok: true, message: NEUTRAL_SUBSCRIBE_MESSAGE, sentConfirmation: false }
-  }
-
+  // Resolve email transport/settings BEFORE calling subscribe_campaign_email so
+  // a misconfigured environment never commits a pending row + 15m cooldown.
   let transport: EmailTransport
   let from: string
   let origin: string
@@ -665,7 +644,7 @@ export async function subscribeToCampaignEmailAlerts(
     const settings = resolveCampaignAlertEmailSettings(env)
     if (!settings.ok) {
       console.error("campaign_alerts.email_not_configured", {
-        campaignId: campaign.id,
+        campaignId: input.campaignId,
         missingCount: settings.missing.length,
       })
       return { ok: false, message: SUBSCRIBE_TEMP_ERROR_MESSAGE }
@@ -676,21 +655,101 @@ export async function subscribeToCampaignEmailAlerts(
     ownsTransport = true
   }
 
-  const outgoing = buildCampaignAlertConfirmEmail({
-    to: emailNormalized,
-    from,
-    origin,
-    campaignId: campaign.id,
-    campaignTitle: campaign.title,
-    campaignSlug: campaign.slug,
-    prelaunch: campaign.status !== "live",
-    confirmToken,
-    unsubscribeToken,
-    subscriberId,
-  })
+  const db = input.db ?? dbService()
 
   try {
-    const sendResult = await transport.send(outgoing)
+    const { data: campaignRow, error: campaignError } = await db
+      .from("campaigns")
+      .select("id, slug, title, status, prelaunch_public, starts_at")
+      .eq("id", input.campaignId)
+      .maybeSingle()
+
+    if (campaignError) {
+      console.warn("campaign_alerts.campaign_lookup_failed", {
+        campaignId: input.campaignId,
+        code: sanitizeCode(campaignError.code),
+      })
+      return { ok: false, message: SUBSCRIBE_TEMP_ERROR_MESSAGE }
+    }
+
+    const campaign = campaignRow as {
+      id: string
+      slug: string
+      title: string
+      status: CampaignStatus
+      prelaunch_public?: boolean | null
+      starts_at?: string | null
+    } | null
+
+    if (!campaign || !canSubscribeCampaignEmail(campaign, false, new Date(input.now ?? Date.now()))) {
+      return { ok: false, message: NOT_SUBSCRIBABLE_MESSAGE }
+    }
+
+    const emailNormalized = normalizeSubscriberEmail(input.email)
+    const emailHash = computeSubscriberEmailHash(emailNormalized)
+    const unsubscribeToken = deriveCampaignUnsubscribeToken(campaign.id, emailHash, secrets[0])
+    const unsubscribeTokenHash = hashAlertToken(unsubscribeToken)
+
+    let confirmToken = generateConfirmToken()
+    let confirmTokenHash = hashAlertToken(confirmToken)
+    if (confirmTokenHash === unsubscribeTokenHash) {
+      confirmToken = generateConfirmToken()
+      confirmTokenHash = hashAlertToken(confirmToken)
+    }
+
+    const { data, error } = await db.rpc("subscribe_campaign_email", {
+      p_campaign_id: campaign.id,
+      p_email_normalized: emailNormalized,
+      p_email_hash: emailHash,
+      p_confirm_token_hash: confirmTokenHash,
+      p_unsubscribe_token_hash: unsubscribeTokenHash,
+      p_confirm_ttl_hours: CONFIRM_TTL_HOURS,
+    })
+
+    if (error) {
+      const giveCode = giveErrorCode(error)
+      if (giveCode === "GIVE_CAMPAIGN_NOT_SUBSCRIBABLE") {
+        return { ok: false, message: NOT_SUBSCRIBABLE_MESSAGE }
+      }
+      if (giveCode === "GIVE_INVALID_EMAIL") {
+        return { ok: false, message: INVALID_EMAIL_MESSAGE }
+      }
+      console.warn("campaign_alerts.subscribe_rpc_failed", {
+        campaignId: campaign.id,
+        code: sanitizeCode(giveCode ?? error.code),
+      })
+      return { ok: false, message: SUBSCRIBE_TEMP_ERROR_MESSAGE }
+    }
+
+    const row = firstRpcRow<{
+      subscriber_id?: unknown
+      status?: unknown
+      needs_confirmation?: unknown
+    }>(data)
+
+    const needsConfirmation = row?.needs_confirmation === true
+    const subscriberId = typeof row?.subscriber_id === "string" ? row.subscriber_id : ""
+
+    if (!needsConfirmation || !subscriberId) {
+      // Anti-enumeration: already confirmed, or within 15m/24h cooldown — return
+      // the exact same neutral Vietnamese confirmation message without emailing.
+      return { ok: true, message: NEUTRAL_SUBSCRIBE_MESSAGE, sentConfirmation: false }
+    }
+
+    const outgoing = buildCampaignAlertConfirmEmail({
+      to: emailNormalized,
+      from,
+      origin,
+      campaignId: campaign.id,
+      campaignTitle: campaign.title,
+      campaignSlug: campaign.slug,
+      prelaunch: campaign.status !== "live",
+      confirmToken,
+      unsubscribeToken,
+      subscriberId,
+    })
+
+    const sendResult = await sendWithSingleTransientRetry(transport, outgoing, input.retryDelayMs)
     if (!sendResult.ok) {
       console.warn("campaign_alerts.confirm_send_failed", {
         campaignId: campaign.id,
@@ -699,9 +758,6 @@ export async function subscribeToCampaignEmailAlerts(
       return { ok: false, message: SUBSCRIBE_TEMP_ERROR_MESSAGE }
     }
     return { ok: true, message: NEUTRAL_SUBSCRIBE_MESSAGE, sentConfirmation: true }
-  } catch {
-    console.warn("campaign_alerts.confirm_send_threw", { campaignId: campaign.id })
-    return { ok: false, message: SUBSCRIBE_TEMP_ERROR_MESSAGE }
   } finally {
     if (ownsTransport) transport.close?.()
   }
@@ -733,17 +789,19 @@ export async function confirmCampaignEmailSubscription(
 
   const row = firstRpcRow<{ confirmed?: unknown; campaign_id?: unknown; status?: unknown }>(data)
   if (row?.confirmed === true) {
-    let resolvedSlug = safeFallbackSlug
-    if (!resolvedSlug && typeof row.campaign_id === "string" && isUuid(row.campaign_id)) {
+    // Always resolve the authoritative slug from row.campaign_id first so a
+    // tampered ?slug= query param never overrides the confirmed campaign link.
+    let resolvedSlug: string | null = null
+    if (typeof row.campaign_id === "string" && isUuid(row.campaign_id)) {
       try {
         const { data: camp } = await db.from("campaigns").select("slug").eq("id", row.campaign_id).maybeSingle()
         const slug = (camp as { slug?: unknown } | null)?.slug
         if (isSafeCampaignSlug(slug)) resolvedSlug = slug
       } catch {
-        // Non-fatal: confirmation already succeeded; continue without slug link.
+        // Non-fatal: confirmation already succeeded; fall back to validated slug.
       }
     }
-    return { status: "confirmed", campaignSlug: resolvedSlug }
+    return { status: "confirmed", campaignSlug: resolvedSlug ?? safeFallbackSlug }
   }
 
   if (row?.status === "expired") {
@@ -792,29 +850,44 @@ export interface FanOutCampaignAlertInput {
   env?: Env
   batchSize?: number
   maxPages?: number
+  budgetMs?: number
+  now?: () => number
+  retryDelayMs?: number
 }
+
+export type FanOutStopReason = "completed" | "throttled" | "budget_exhausted" | "error"
 
 export interface FanOutCampaignAlertResult {
   sent: number
   failed: number
   skipped: number
   pages: number
+  stoppedReason: FanOutStopReason
+  lastSubscriberId: string | null
 }
 
 /**
- * Keyset-paginated fan-out to confirmed zero-login subscribers via
- * `give.list_confirmed_campaign_subscribers`. Fails closed per subscriber if
+ * Deadline-bounded, keyset-paginated fan-out to confirmed zero-login subscribers
+ * via `give.list_confirmed_campaign_subscribers`. Fails closed per subscriber if
  * their unsubscribe token cannot be verified against `unsubscribe_token_hash`,
- * and logs only aggregate counts (zero PII).
+ * retries once on transient errors, and always logs a PII-free aggregate summary.
  */
 export async function fanOutCampaignEmailAlert(input: FanOutCampaignAlertInput): Promise<FanOutCampaignAlertResult> {
-  const result: FanOutCampaignAlertResult = { sent: 0, failed: 0, skipped: 0, pages: 0 }
+  const result: FanOutCampaignAlertResult = {
+    sent: 0,
+    failed: 0,
+    skipped: 0,
+    pages: 0,
+    stoppedReason: "completed",
+    lastSubscriberId: null,
+  }
   if (!isUuid(input.campaignId)) return result
 
   const env = input.env ?? process.env
   const secrets = campaignAlertSecrets(env)
   if (secrets.length === 0) {
     console.warn("campaign_alerts.fanout_no_secret", { campaignId: input.campaignId, kind: input.kind })
+    result.stoppedReason = "error"
     return result
   }
 
@@ -835,6 +908,7 @@ export async function fanOutCampaignEmailAlert(input: FanOutCampaignAlertInput):
         kind: input.kind,
         missingCount: settings.missing.length,
       })
+      result.stoppedReason = "error"
       return result
     }
     transport = settings.transport
@@ -846,10 +920,18 @@ export async function fanOutCampaignEmailAlert(input: FanOutCampaignAlertInput):
   const db = input.db ?? dbService()
   const batchSize = Math.min(Math.max(1, input.batchSize ?? FANOUT_BATCH_SIZE), 1000)
   const maxPages = Math.min(Math.max(1, input.maxPages ?? FANOUT_MAX_PAGES), 100)
+  const budgetMs = Math.max(1, input.budgetMs ?? FANOUT_DEFAULT_BUDGET_MS)
+  const now = input.now ?? Date.now
+  const startedAt = now()
 
   let afterId: string | null = null
   try {
     for (let page = 0; page < maxPages; page++) {
+      if (now() - startedAt >= budgetMs) {
+        result.stoppedReason = "budget_exhausted"
+        break
+      }
+
       const rpcRes: { data: unknown; error: { code?: string } | null } = await db
         .rpc("list_confirmed_campaign_subscribers", {
           p_campaign_id: input.campaignId,
@@ -862,9 +944,11 @@ export async function fanOutCampaignEmailAlert(input: FanOutCampaignAlertInput):
       if (error) {
         console.warn("campaign_alerts.fanout_list_failed", {
           campaignId: input.campaignId,
+          kind: input.kind,
           code: sanitizeCode(error.code),
           page,
         })
+        result.stoppedReason = "error"
         break
       }
 
@@ -882,10 +966,20 @@ export async function fanOutCampaignEmailAlert(input: FanOutCampaignAlertInput):
 
       let stopped = false
       for (const row of rows) {
+        if (now() - startedAt >= budgetMs) {
+          result.stoppedReason = "budget_exhausted"
+          stopped = true
+          break
+        }
+
         const subscriberId = typeof row.id === "string" ? row.id : ""
         const emailNormalized = typeof row.email_normalized === "string" ? row.email_normalized : ""
         const emailHash = typeof row.email_hash === "string" ? row.email_hash : ""
         const unsubHash = typeof row.unsubscribe_token_hash === "string" ? row.unsubscribe_token_hash : ""
+
+        if (isUuid(subscriberId)) {
+          result.lastSubscriberId = subscriberId
+        }
 
         if (!isUuid(subscriberId) || !isValidSubscriberEmail(emailNormalized)) {
           result.skipped += 1
@@ -913,19 +1007,16 @@ export async function fanOutCampaignEmailAlert(input: FanOutCampaignAlertInput):
           unsubscribeToken,
         })
 
-        try {
-          const sendRes = await transport.send(outgoing)
-          if (sendRes.ok) {
-            result.sent += 1
-          } else {
-            result.failed += 1
-            if (sendRes.hold || sendRes.stop) {
-              stopped = true
-              break
-            }
-          }
-        } catch {
+        const sendRes = await sendWithSingleTransientRetry(transport, outgoing, input.retryDelayMs)
+        if (sendRes.ok) {
+          result.sent += 1
+        } else {
           result.failed += 1
+          if (sendRes.hold || sendRes.stop) {
+            result.stoppedReason = "throttled"
+            stopped = true
+            break
+          }
         }
       }
 
@@ -936,6 +1027,22 @@ export async function fanOutCampaignEmailAlert(input: FanOutCampaignAlertInput):
     }
   } finally {
     if (ownsTransport) transport.close?.()
+  }
+
+  const summary = {
+    campaignId: input.campaignId,
+    kind: input.kind,
+    sent: result.sent,
+    failed: result.failed,
+    skipped: result.skipped,
+    pages: result.pages,
+    stoppedReason: result.stoppedReason,
+    lastSubscriberId: result.lastSubscriberId,
+  }
+  if (result.failed > 0 || result.skipped > 0 || result.stoppedReason !== "completed") {
+    console.warn("campaign_alerts.fanout_summary", summary)
+  } else if (result.sent > 0) {
+    console.info("campaign_alerts.fanout_summary", summary)
   }
 
   return result
@@ -999,6 +1106,146 @@ export function scheduleCampaignUpdateEmailAlert(input: ScheduleCampaignUpdateAl
         })
       } catch (error) {
         console.warn("campaign_alerts.schedule_update_failed", {
+          campaignId: input.campaignId,
+          error: error instanceof Error ? error.name : "UnknownError",
+        })
+      }
+    })
+  } catch (error) {
+    console.warn("campaign_alerts.after_unavailable", {
+      campaignId: input.campaignId,
+      error: error instanceof Error ? error.name : "UnknownError",
+    })
+  }
+}
+
+/**
+ * Non-blocking, fail-open Next.js `after()` hook that notifies confirmed
+ * zero-login subscribers when a campaign opens (`live`).
+ */
+export function scheduleCampaignLaunchedEmailAlert(input: { campaignId: string; campaignSlug: string }): void {
+  if (!isUuid(input.campaignId)) return
+  try {
+    after(async () => {
+      try {
+        const db = dbService()
+        const { data: campData, error: campErr } = await db
+          .from("campaigns")
+          .select("id, slug, title, status")
+          .eq("id", input.campaignId)
+          .abortSignal(AbortSignal.timeout(RPC_TIMEOUT_MS))
+          .maybeSingle()
+
+        if (campErr || !campData) return
+        const campaign = campData as { id: string; slug: string; title: string; status?: string }
+        if (campaign.status !== "live") return
+
+        await fanOutCampaignEmailAlert({
+          campaignId: campaign.id,
+          campaignSlug: campaign.slug || input.campaignSlug,
+          campaignTitle: campaign.title,
+          kind: "campaign_launched",
+          eventKey: `launch-${campaign.id}`,
+          db,
+        })
+      } catch (error) {
+        console.warn("campaign_alerts.schedule_launch_failed", {
+          campaignId: input.campaignId,
+          error: error instanceof Error ? error.name : "UnknownError",
+        })
+      }
+    })
+  } catch (error) {
+    console.warn("campaign_alerts.after_unavailable", {
+      campaignId: input.campaignId,
+      error: error instanceof Error ? error.name : "UnknownError",
+    })
+  }
+}
+
+/**
+ * Non-blocking `after()` sweep called by `/api/cron/activate` when scheduled
+ * campaigns transition `approved -> live`: notifies confirmed prelaunch
+ * subscribers for campaigns whose `starts_at` fell within the recent cron window.
+ */
+export function scheduleActivatedPrelaunchAlerts(nowMs = Date.now()): void {
+  try {
+    after(async () => {
+      try {
+        const db = dbService()
+        const windowStart = new Date(nowMs - ACTIVATION_LOOKBACK_MS).toISOString()
+        const windowEnd = new Date(nowMs + 60_000).toISOString()
+        const { data, error } = await db
+          .from("campaigns")
+          .select("id, slug, title")
+          .eq("status", "live")
+          .eq("prelaunch_public", true)
+          .gte("starts_at", windowStart)
+          .lte("starts_at", windowEnd)
+          .limit(20)
+          .abortSignal(AbortSignal.timeout(RPC_TIMEOUT_MS))
+
+        if (error || !Array.isArray(data)) return
+        for (const row of data as Array<{ id?: unknown; slug?: unknown; title?: unknown }>) {
+          if (typeof row.id !== "string" || !isUuid(row.id) || typeof row.title !== "string") continue
+          const slug = typeof row.slug === "string" ? row.slug : ""
+          await fanOutCampaignEmailAlert({
+            campaignId: row.id,
+            campaignSlug: slug,
+            campaignTitle: row.title,
+            kind: "campaign_launched",
+            eventKey: `launch-${row.id}`,
+            db,
+          })
+        }
+      } catch (error) {
+        console.warn("campaign_alerts.schedule_activated_sweep_failed", {
+          error: error instanceof Error ? error.name : "UnknownError",
+        })
+      }
+    })
+  } catch (error) {
+    console.warn("campaign_alerts.after_unavailable", {
+      error: error instanceof Error ? error.name : "UnknownError",
+    })
+  }
+}
+
+/**
+ * Non-blocking, fail-open Next.js `after()` hook that notifies confirmed
+ * zero-login subscribers when an organizer publishes the Closing Impact Report.
+ */
+export function scheduleCampaignImpactReportEmailAlert(input: {
+  campaignId: string
+  campaignSlug: string
+  summary?: string | null
+}): void {
+  if (!isUuid(input.campaignId)) return
+  try {
+    after(async () => {
+      try {
+        const db = dbService()
+        const { data: campData, error: campErr } = await db
+          .from("campaigns")
+          .select("id, slug, title")
+          .eq("id", input.campaignId)
+          .abortSignal(AbortSignal.timeout(RPC_TIMEOUT_MS))
+          .maybeSingle()
+
+        if (campErr || !campData) return
+        const campaign = campData as { id: string; slug: string; title: string }
+
+        await fanOutCampaignEmailAlert({
+          campaignId: campaign.id,
+          campaignSlug: campaign.slug || input.campaignSlug,
+          campaignTitle: campaign.title,
+          kind: "campaign_impact_report",
+          eventKey: `impact-report-${campaign.id}`,
+          updateExcerpt: input.summary ?? null,
+          db,
+        })
+      } catch (error) {
+        console.warn("campaign_alerts.schedule_impact_report_failed", {
           campaignId: input.campaignId,
           error: error instanceof Error ? error.name : "UnknownError",
         })

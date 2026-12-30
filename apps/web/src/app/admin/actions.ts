@@ -15,6 +15,7 @@ import {
 } from "@/lib/errors"
 import { isUuid } from "@/lib/ids"
 import { dbAs } from "@/lib/supabase"
+import { scheduleCampaignLaunchedEmailAlert } from "@/server/email/campaign-alerts"
 
 /**
  * Staff actions. They run with the moderator's own token: the database
@@ -67,6 +68,9 @@ export async function approveCampaign(
     message = live.error
       ? `Đã duyệt, nhưng chưa mở được: ${dbErrorMessage(live.error, OPEN_MESSAGES)}`
       : "Đã duyệt và mở chiến dịch công khai."
+    if (!live.error) {
+      scheduleCampaignLaunchedEmailAlert({ campaignId, campaignSlug: campaign.slug })
+    }
   }
   revalidatePath("/admin")
   revalidatePath(`/quan-ly/chien-dich/${campaignId}`)

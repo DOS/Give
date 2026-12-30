@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server"
 
 import { isAuthorizedCron } from "@/lib/cron"
 import { dbService } from "@/lib/supabase"
+import { scheduleActivatedPrelaunchAlerts } from "@/server/email/campaign-alerts"
 
 export const dynamic = "force-dynamic"
 
@@ -39,6 +40,7 @@ export async function GET(request: NextRequest) {
     revalidatePath("/quan-ly/chien-dich")
     revalidatePath("/quan-ly/chien-dich/[id]", "page")
     revalidatePath("/admin")
+    scheduleActivatedPrelaunchAlerts()
   }
   return NextResponse.json({ activated: data })
 }

@@ -10,7 +10,13 @@ import { SLUG_PATTERN } from "@/lib/slug"
 export const CONFIRM_TTL_HOURS = 48
 
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/
-const SUBSCRIBER_EMAIL_REGEX = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+/**
+ * Strict bare RFC 5322 addr-spec validators: rejects address-parser specials
+ * (`<`, `>`, `,`, `;`, `"`, `(`, `)`, `[`, `]`, `\`) so attackers cannot bypass
+ * `(campaign_id, email_hash)` cooldowns or inject `To:` display names.
+ */
+const LOCAL_PART_REGEX = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/
+const DOMAIN_REGEX = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/
 /**
  * 32-byte URL-safe base64url tokens are 43 chars; accept 32..96 chars and
  * exclude UUIDs so campaign alert tokens never collide with outbox UUID tokens.
@@ -33,14 +39,15 @@ export function isValidSubscriberEmail(raw: string): boolean {
   if (CONTROL_CHARS.test(raw)) return false
   const normalized = normalizeSubscriberEmail(raw)
   if (normalized.length < 3 || normalized.length > 254) return false
-  if (!SUBSCRIBER_EMAIL_REGEX.test(normalized)) return false
   const at = normalized.indexOf("@")
   if (at <= 0 || at !== normalized.lastIndexOf("@")) return false
   const local = normalized.slice(0, at)
   const domain = normalized.slice(at + 1)
-  if (local.length > 64 || domain.startsWith(".") || domain.endsWith(".") || domain.includes("..")) {
+  if (local.length > 64 || local.startsWith(".") || local.endsWith(".") || local.includes("..")) {
     return false
   }
+  if (!LOCAL_PART_REGEX.test(local)) return false
+  if (domain.length > 253 || !DOMAIN_REGEX.test(domain)) return false
   return true
 }
 

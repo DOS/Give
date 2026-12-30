@@ -1,7 +1,7 @@
 "use client"
 
 import clsx from "clsx"
-import { useId, useRef, useState, useTransition, type FormEvent } from "react"
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react"
 
 import type { CampaignEmailAlertActionState } from "@/app/chien-dich/[slug]/email-alert-actions"
 import { Button } from "@/components/ui/Button"
@@ -48,6 +48,7 @@ export function CampaignEmailAlertBox({ variant, action, className }: CampaignEm
   const [email, setEmail] = useState("")
   const [clientError, setClientError] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const shouldFocusInputRef = useRef(false)
   const rawId = useId().replace(/[^a-zA-Z0-9_-]/g, "")
   const headingId = `campaign-email-alert-heading-${rawId}`
   const inputId = `campaign-email-alert-input-${rawId}`
@@ -56,6 +57,13 @@ export function CampaignEmailAlertBox({ variant, action, className }: CampaignEm
   const isPrelaunch = variant === "prelaunch"
   const showingSuccess = serverState.status === "success"
   const activeError = clientError ?? (serverState.status === "error" ? serverState.message : null)
+
+  useEffect(() => {
+    if (!showingSuccess && shouldFocusInputRef.current) {
+      shouldFocusInputRef.current = false
+      inputRef.current?.focus()
+    }
+  }, [showingSuccess])
 
   function handleBlur() {
     if (email.trim().length === 0) return
@@ -98,10 +106,10 @@ export function CampaignEmailAlertBox({ variant, action, className }: CampaignEm
   }
 
   function handleResetForAnotherEmail() {
+    shouldFocusInputRef.current = true
     setEmail("")
     setClientError(null)
     setServerState(INITIAL_STATE)
-    queueMicrotask(() => inputRef.current?.focus())
   }
 
   const wrapperClass = isPrelaunch

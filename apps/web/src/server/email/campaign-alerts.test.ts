@@ -42,7 +42,11 @@ const {
   generateConfirmToken,
   hashAlertToken,
   resetCampaignAlertRateLimit,
+  resolveCampaignAlertEmailSettings,
   resolveCampaignUnsubscribeToken,
+  scheduleActivatedPrelaunchAlerts,
+  scheduleCampaignImpactReportEmailAlert,
+  scheduleCampaignLaunchedEmailAlert,
   scheduleCampaignUpdateEmailAlert,
   subscribeToCampaignEmailAlerts,
   unsubscribeCampaignEmailAlert,
@@ -159,6 +163,40 @@ describe("branded Give #047857 email rendering (DOS/Give#1178)", () => {
       `<https://give.vn/api/email/unsubscribe?t=${encodeURIComponent(unsubToken)}>`
     )
     expect(confirmEmail.headers["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click")
+    expect(confirmEmail.idempotencyKey).not.toContain(confirmToken)
+    expect(confirmEmail.headers["Message-ID"]).not.toContain(confirmToken)
+
+    // Resends with a fresh confirm token produce a distinct Message-ID & idempotencyKey
+    const confirmEmailResend = buildCampaignAlertConfirmEmail({
+      to: "a@example.com",
+      from: "Give <no-reply@give.vn>",
+      origin: "https://give.vn",
+      campaignId: CAMPAIGN_ID,
+      campaignTitle: "Xây trường Bản Mây",
+      campaignSlug: "xay-truong-ban-may",
+      prelaunch: true,
+      confirmToken: generateConfirmToken(),
+      unsubscribeToken: unsubToken,
+      subscriberId: SUBSCRIBER_ID,
+    })
+    expect(confirmEmailResend.idempotencyKey).not.toBe(confirmEmail.idempotencyKey)
+    expect(confirmEmailResend.headers["Message-ID"]).not.toBe(confirmEmail.headers["Message-ID"])
+
+    const impactEmail = buildCampaignAlertUpdateEmail({
+      to: "a@example.com",
+      from: "Give <no-reply@give.vn>",
+      origin: "https://give.vn",
+      campaignId: CAMPAIGN_ID,
+      campaignTitle: "Xây trường Bản Mây",
+      campaignSlug: "xay-truong-ban-may",
+      kind: "campaign_impact_report",
+      updateExcerpt: "Hoàn thành 2 phòng học cho 60 học sinh vùng cao.",
+      eventKey: `impact-report-${CAMPAIGN_ID}`,
+      subscriberId: SUBSCRIBER_ID,
+      unsubscribeToken: unsubToken,
+    })
+    expect(impactEmail.subject).toContain("Báo cáo tổng kết")
+    expect(impactEmail.html).toContain("https://give.vn/chien-dich/xay-truong-ban-may#bao-cao-tong-ket")
 
     const updateEmail = buildCampaignAlertUpdateEmail({
       to: "a@example.com",
@@ -277,16 +315,90 @@ describe("subscribeToCampaignEmailAlerts (DOS/Give#1178)", () => {
     expect(sent).toHaveLength(0)
   })
 
-  it("rejects invalid emails, non-subscribable campaigns, and excessive requests, and never logs PII on failures", async () => {
+  it("rejects RFC 5322 address-parser metacharacters, invalid emails, non-subscribable campaigns, misconfigured secret/prod-DB env before DB mutation, and excessive requests without logging PII", async () => {
     const sent: OutgoingEmail[] = []
-    const badEmail = await subscribeToCampaignEmailAlerts({
+    for (const bad of [
+      "not-an-email",
+      "x1<victim@example.com>",
+      "victim@example.com,garbage.com",
+      '"quoted"@example.com',
+      "a..b@example.com",
+      "a@bad_domain.com",
+    ]) {
+      const badCalls: Call[] = []
+      const res = await subscribeToCampaignEmailAlerts({
+        campaignId: CAMPAIGN_ID,
+        email: bad,
+        clientKey: `client-invalid-${bad}`,
+        db: mockDb(() => ({ data: prelaunchCampaign }), badCalls),
+        transport: makeTransport(sent),
+        env: { GIVE_RATE_LIMIT_SECRET: SECRET_CURRENT },
+      })
+      expect(res, bad).toEqual({ ok: false, message: INVALID_EMAIL_MESSAGE })
+      expect(badCalls, bad).toHaveLength(0)
+    }
+
+    // Missing signing secret fails closed BEFORE any DB write
+    const noSecretCalls: Call[] = []
+    const noSecret = await subscribeToCampaignEmailAlerts({
       campaignId: CAMPAIGN_ID,
-      email: "not-an-email",
-      clientKey: "client-invalid",
-      db: mockDb(() => ({ data: prelaunchCampaign })),
+      email: "donor@example.com",
+      clientKey: "client-no-secret",
+      db: mockDb(() => ({ data: prelaunchCampaign }), noSecretCalls),
       transport: makeTransport(sent),
+      env: { VERCEL_ENV: "production" },
     })
-    expect(badEmail).toEqual({ ok: false, message: INVALID_EMAIL_MESSAGE })
+    expect(noSecret.ok).toBe(false)
+    expect(noSecretCalls).toHaveLength(0)
+
+    // Non-production deployment pointed at Production Supabase DB fails closed BEFORE any DB write
+    const prodDbGuard = resolveCampaignAlertEmailSettings({
+      VERCEL_ENV: "preview",
+      NEXT_PUBLIC_SUPABASE_URL: "https://gulptwduchsjcsbndmua.supabase.co",
+      EMAIL_LINK_ORIGIN: "https://beta.give.vn",
+    })
+    expect(prodDbGuard).toMatchObject({ ok: false })
+    const prodDbCalls: Call[] = []
+    const blockedProdDb = await subscribeToCampaignEmailAlerts({
+      campaignId: CAMPAIGN_ID,
+      email: "donor@example.com",
+      clientKey: "client-prod-db",
+      db: mockDb(() => ({ data: prelaunchCampaign }), prodDbCalls),
+      env: {
+        VERCEL_ENV: "preview",
+        GIVE_RATE_LIMIT_SECRET: SECRET_CURRENT,
+        NEXT_PUBLIC_SUPABASE_URL: "https://gulptwduchsjcsbndmua.supabase.co",
+      },
+    })
+    expect(blockedProdDb.ok).toBe(false)
+    expect(prodDbCalls).toHaveLength(0)
+
+    // Single transient SMTP retry recovers cleanly
+    let sendAttempts = 0
+    const flakyTransport: EmailTransport = {
+      send: vi.fn(async (email: OutgoingEmail) => {
+        sendAttempts += 1
+        if (sendAttempts === 1) return { ok: false as const, permanent: false, error: "421 try again" }
+        sent.push(email)
+        return { ok: true as const, messageId: "recovered-1" }
+      }),
+    }
+    const recovered = await subscribeToCampaignEmailAlerts({
+      campaignId: CAMPAIGN_ID,
+      email: "retry@example.com",
+      clientKey: "client-retry",
+      db: mockDb((call) => {
+        if (call.target === "campaigns") return { data: prelaunchCampaign }
+        return {
+          data: [{ subscriber_id: SUBSCRIBER_ID, status: "pending", needs_confirmation: true }],
+        }
+      }),
+      transport: flakyTransport,
+      env: { GIVE_RATE_LIMIT_SECRET: SECRET_CURRENT },
+      retryDelayMs: 0,
+    })
+    expect(recovered).toEqual({ ok: true, message: NEUTRAL_SUBSCRIBE_MESSAGE, sentConfirmation: true })
+    expect(sendAttempts).toBe(2)
 
     const draftCampaign = await subscribeToCampaignEmailAlerts({
       campaignId: CAMPAIGN_ID,
@@ -294,6 +406,7 @@ describe("subscribeToCampaignEmailAlerts (DOS/Give#1178)", () => {
       clientKey: "client-draft",
       db: mockDb(() => ({ data: { ...prelaunchCampaign, status: "draft", prelaunch_public: false } })),
       transport: makeTransport(sent),
+      env: { GIVE_RATE_LIMIT_SECRET: SECRET_CURRENT },
     })
     expect(draftCampaign).toEqual({ ok: false, message: NOT_SUBSCRIBABLE_MESSAGE })
 
@@ -326,6 +439,7 @@ describe("subscribeToCampaignEmailAlerts (DOS/Give#1178)", () => {
         clientKey: "client-rl",
         db: okDb,
         transport: makeTransport(sent),
+        env: { GIVE_RATE_LIMIT_SECRET: SECRET_CURRENT },
       })
       expect(ok.ok).toBe(true)
     }
@@ -335,6 +449,7 @@ describe("subscribeToCampaignEmailAlerts (DOS/Give#1178)", () => {
       clientKey: "client-rl",
       db: okDb,
       transport: makeTransport(sent),
+      env: { GIVE_RATE_LIMIT_SECRET: SECRET_CURRENT },
     })
     expect(limited).toEqual({ ok: false, rateLimited: true, message: RATE_LIMITED_MESSAGE })
   })
@@ -354,7 +469,8 @@ describe("confirmCampaignEmailSubscription & unsubscribeCampaignEmailAlert (DOS/
       return undefined
     }, calls)
 
-    const confirmed = await confirmCampaignEmailSubscription(rawToken, { db })
+    // Authoritative DB slug overrides any tampered fallbackSlug query param
+    const confirmed = await confirmCampaignEmailSubscription(rawToken, { db, fallbackSlug: "other-campaign" })
     expect(confirmed).toEqual({ status: "confirmed", campaignSlug: "xay-truong-ban-may" })
     expect(op(calls[0], "args")).toEqual([{ p_confirm_token_hash: hashAlertToken(rawToken) }])
 
@@ -466,19 +582,56 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
       env: { GIVE_RATE_LIMIT_SECRET: SECRET_CURRENT, GIVE_RATE_LIMIT_SECRET_PREVIOUS: SECRET_PREVIOUS },
     })
 
-    expect(res).toEqual({ sent: 2, failed: 0, skipped: 1, pages: 2 })
+    expect(res).toEqual({
+      sent: 2,
+      failed: 0,
+      skipped: 1,
+      pages: 2,
+      stoppedReason: "completed",
+      lastSubscriberId: SUBSCRIBER_ID_2,
+    })
+    expect(console.warn).toHaveBeenCalledWith(
+      "campaign_alerts.fanout_summary",
+      expect.objectContaining({ campaignId: CAMPAIGN_ID, sent: 2, skipped: 1, stoppedReason: "completed" })
+    )
+    expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain(email1)
+    expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain(email2)
     expect(sent.map((m) => m.to)).toEqual([email1, email2])
     expect(sent[0].headers["List-Unsubscribe"]).toContain(encodeURIComponent(unsub1))
     expect(sent[1].headers["List-Unsubscribe"]).toContain(encodeURIComponent(unsub2))
     expect(op(calls[1], "args")).toEqual([
       { p_campaign_id: CAMPAIGN_ID, p_after_id: "22222222-2222-4222-8222-222222222223", p_limit: 2 },
     ])
+
+    // Enforces wall-clock budgetMs and returns budget_exhausted cleanly
+    let clock = 0
+    const budgeted = await fanOutCampaignEmailAlert({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: "xay-truong-ban-may",
+      campaignTitle: "Xây trường Bản Mây",
+      kind: "campaign_launched",
+      eventKey: "launch-budget",
+      db,
+      transport: makeTransport([]),
+      origin: "https://give.vn",
+      batchSize: 2,
+      budgetMs: 100,
+      now: () => {
+        clock += 60
+        return clock
+      },
+      env: { GIVE_RATE_LIMIT_SECRET: SECRET_CURRENT },
+    })
+    expect(budgeted.stoppedReason).toBe("budget_exhausted")
   })
 
-  it("schedules update alerts non-blockingly via after() and fails open outside request scope", async () => {
+  it("schedules update, launch, activated-sweep, and impact-report alerts non-blockingly via after() and fails open outside request scope", async () => {
     serviceState.handler = (call) => {
       if (call.target === "campaigns") {
-        return { data: { id: CAMPAIGN_ID, slug: "xay-truong-ban-may", title: "Xây trường Bản Mây" } }
+        if (op(call, "maybeSingle")) {
+          return { data: { id: CAMPAIGN_ID, slug: "xay-truong-ban-may", title: "Xây trường Bản Mây", status: "live" } }
+        }
+        return { data: [{ id: CAMPAIGN_ID, slug: "xay-truong-ban-may", title: "Xây trường Bản Mây" }] }
       }
       if (call.target === "rpc:list_confirmed_campaign_subscribers") return { data: [] }
       return undefined
@@ -491,8 +644,17 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
       updateTitle: "Cập nhật mới",
       updateExcerpt: "Nội dung cập nhật",
     })
-    expect(afterTasks).toHaveLength(1)
-    await expect(afterTasks[0]()).resolves.toBeUndefined()
+    scheduleCampaignLaunchedEmailAlert({ campaignId: CAMPAIGN_ID, campaignSlug: "xay-truong-ban-may" })
+    scheduleActivatedPrelaunchAlerts()
+    scheduleCampaignImpactReportEmailAlert({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: "xay-truong-ban-may",
+      summary: "Tổng kết tác động",
+    })
+    expect(afterTasks).toHaveLength(4)
+    for (const task of afterTasks) {
+      await expect(task()).resolves.toBeUndefined()
+    }
 
     afterMock.mockImplementationOnce(() => {
       throw new Error("outside request scope")

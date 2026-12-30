@@ -10,6 +10,7 @@ import { isUuid } from "@/lib/ids"
 import { dbAs } from "@/lib/supabase"
 import { canEditImpactReport, impactReportSchema, readImpactHighlightsFromForm } from "@/lib/transparency"
 import { firstError } from "@/lib/validation"
+import { scheduleCampaignImpactReportEmailAlert } from "@/server/email/campaign-alerts"
 
 const SIGNED_OUT = "Phiên đăng nhập đã hết. Hãy đăng nhập lại."
 const NOT_FOUND = "Không tìm thấy chiến dịch của bạn."
@@ -80,6 +81,14 @@ export async function saveImpactReport(
     })
     .single()
   if (error) return fail(dbErrorMessage(error))
+
+  if (publish) {
+    scheduleCampaignImpactReportEmailAlert({
+      campaignId: campaign.id,
+      campaignSlug: campaign.slug,
+      summary: parsed.data.summary,
+    })
+  }
 
   revalidatePath(`/quan-ly/chien-dich/${campaign.id}`)
   revalidatePath(`/chien-dich/${campaign.slug}`)
