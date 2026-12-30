@@ -22,7 +22,7 @@ const BRACKETED_VN_LANDLINE_RE = /\((?:\+?84[\s.-]?)?0?2\d{1,2}\)[\s.-]?\d(?:[\s
  * bare bracketed quantity is never treated as a phone.
  */
 export const BRACKETED_VN_MOBILE_RE =
-  /(?:\(\s*(?:\+?84[\s.-]*0?|0)[35789]\d{1,2}\s*\)|\(\s*\+?84\s*\)[\s.-]*(?:\(\s*0?[35789]\d{1,2}\s*\)|0?[35789]\d{1,2}))[\s.-]*\d(?:[\s.-]?\d){5,6}(?!\d)/g
+  /(?:\(\s*(?:\+?84[\s.-]*0?|0)[35789]\d{1,2}\s*\)|\(\s*\+?84\s*\)[\s.-]*(?:\(\s*0?[35789]\d{1,2}\s*\)|0?[35789]\d{1,2})|(?<![\d.,])\+?84[\s.-]*\(\s*0?[35789]\d{1,2}\s*\)|(?:(?:\(\s*\+?84\s*\)|(?<![\d.,])\+?84)[\s.-]*)?\(\s*0\s*\)[\s.-]*[35789]\d{1,2})[\s.-]*\d(?:[\s.-]?\d){5,6}(?!\d)/g
 const CCCD_12_MASK_RE = /\d{4}\*{4}\d{4}/g
 const LABELED_CCCD_SHORT_MASK_RE = /(?:CCCD|CMND)(?:\s*[:#.-])?\s*\d{2}\*{4}\d{3}(?!\d)/gi
 const PHONE_MASK_RE = /(?:\d{2}\*{4}\d{3}|(?<!\d)\*{4}\d{3})(?!\d)/g
@@ -166,7 +166,15 @@ export function detectTextPiiKinds(raw: string): PiiKind[] {
   if (!text) return []
 
   const kinds = new Set<PiiKind>()
-  let prepared = stripUnlabeledCurrencyAmounts(text)
+  // Before the currency exemption: "(+84) 912345678 đồng hành" is a phone, not an amount.
+  const withoutBracketedMobiles = text.replace(
+    new RegExp(BRACKETED_VN_MOBILE_RE.source, BRACKETED_VN_MOBILE_RE.flags),
+    () => {
+      kinds.add("phone")
+      return " "
+    }
+  )
+  let prepared = stripUnlabeledCurrencyAmounts(withoutBracketedMobiles)
   prepared = prepared.replace(new RegExp(DATE_RANGE_RE.source, DATE_RANGE_RE.flags), " ")
   const landlineRe = new RegExp(UNLABELED_VN_LANDLINE_RE.source, UNLABELED_VN_LANDLINE_RE.flags)
   prepared = prepared.replace(landlineRe, () => {
@@ -175,10 +183,6 @@ export function detectTextPiiKinds(raw: string): PiiKind[] {
   })
   const bracketedLandlineRe = new RegExp(BRACKETED_VN_LANDLINE_RE.source, BRACKETED_VN_LANDLINE_RE.flags)
   prepared = prepared.replace(bracketedLandlineRe, () => {
-    kinds.add("phone")
-    return " "
-  })
-  prepared = prepared.replace(new RegExp(BRACKETED_VN_MOBILE_RE.source, BRACKETED_VN_MOBILE_RE.flags), () => {
     kinds.add("phone")
     return " "
   })

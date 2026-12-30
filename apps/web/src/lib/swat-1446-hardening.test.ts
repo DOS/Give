@@ -18,6 +18,10 @@ const BRACKETED_MOBILES = [
   "(+84) (912) 345 678",
   "(+84-912) 345 678",
   "(091) 2345678",
+  "+84 (912) 345 678",
+  "+84 (0) 912 345 678",
+  "(+84) (0) 912 345 678",
+  "(0) 912 345 678",
 ]
 
 describe("Give v106A hardening (#1446)", () => {
@@ -27,6 +31,27 @@ describe("Give v106A hardening (#1446)", () => {
     for (const out of [scrubCampaignTitleForShare(title), scrubTrustBadgeDisplayName(title)]) {
       expect(out).not.toMatch(/345|678/)
     }
+  })
+
+  it.each(["(+84) 912345678 đồng hành cùng em", "(84) 912345678 đ"])("is not fooled by currency words: %s", (tail) => {
+    const title = `Quỹ ${tail}`
+    expect(detectTextPiiKinds(title)).toContain("phone")
+    expect(scrubCampaignTitleForShare(title)).not.toContain("912345678")
+    const payload = buildPrelaunchInviteSharePayload({ campaignTitle: title, campaignSlug: "quy-an-vui" })
+    expect(JSON.stringify(payload)).not.toContain("912345678")
+  })
+
+  it("keeps emoji joined by ZWJ", () => {
+    expect(scrubTrustBadgeDisplayName("Quỹ 👨‍👩‍👧 An Vui")).toContain("👨‍👩‍👧")
+  })
+
+  it("redacts grouped digits rebuilt by stripping a spoofed claim", () => {
+    const kit = buildOrganizerTrustBadgeKit({
+      handle: "quy-an-vui",
+      displayName: "Quỹ 1903 đã xác minh 4567 đã xác minh 8901",
+      isVerified: false,
+    })
+    expect(kit?.displayName).not.toContain("4567")
   })
 
   it("does not treat a bracketed quantity as a phone", () => {
@@ -42,12 +67,16 @@ describe("Give v106A hardening (#1446)", () => {
     expect(kit?.displayName).toBe("")
   })
 
-  it.each(["\u200B", "\u200F", "\u2060", "\u009F", "\u0001"])("cannot hide a phone behind U+%j", (mark) => {
-    const title = `Quỹ 0912${mark}345678`
-    expect(scrubTrustBadgeDisplayName(title)).not.toContain("345678")
-    const payload = buildPrelaunchInviteSharePayload({ campaignTitle: title, campaignSlug: "quy-an-vui" })
-    expect(JSON.stringify(payload)).not.toContain("345678")
-  })
+  it.each(["\u200B", "\u200D", "\u200F", "\u2060", "\u2064", "\u009F", "\u0001", "\u202A", "\u2066"])(
+    "cannot hide a phone behind U+%j",
+    (mark) => {
+      const title = `Quỹ 0912${mark}345678`
+      expect(scrubTrustBadgeDisplayName(title)).not.toContain("345678")
+      expect(scrubCampaignTitleForShare(title)).not.toContain("345678")
+      const payload = buildPrelaunchInviteSharePayload({ campaignTitle: title, campaignSlug: "quy-an-vui" })
+      expect(JSON.stringify(payload)).not.toContain("345678")
+    }
+  )
 
   it("truncates invite titles without splitting a surrogate pair", () => {
     const payload = buildPrelaunchInviteSharePayload({

@@ -21,7 +21,8 @@ const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/
 const CONTROL_CHARS_GLOBAL = /[\u0000-\u001f\u007f-\u009f]+/g
 // Zero-width, bidi marks and non-whitespace C0/C1 controls are removed (not
 // spaced) so they cannot split a phone or account number past the PII detector.
-const INVISIBLE_CHARS_GLOBAL = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2060\ufeff]/g
+const INVISIBLE_CHARS_GLOBAL =
+  /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u00ad\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]|\u200d(?!\p{Extended_Pictographic})/gu
 const INVITE_EMAIL_RE = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g
 const INVITE_BRACKETED_LANDLINE_RE =
   /\((?:\+?84[\s.-]?)?0?2\d{1,2}\)[\s.-]?\d(?:[\s.-]?\d){6,7}(?![A-Za-z0-9]|[\s.-]\d)/g
@@ -236,10 +237,11 @@ function sanitizeInviteTitle(raw: string): string {
   if (!normalized) return DEFAULT_INVITE_TITLE
 
   const safeText = detectTextPiiKinds(normalized).length > 0 ? scrubInviteTitlePii(normalized) : normalized
+  const chars = Array.from(safeText)
   const truncated =
-    safeText.length <= MAX_INVITE_TITLE_LENGTH
+    chars.length <= MAX_INVITE_TITLE_LENGTH
       ? safeText
-      : `${Array.from(safeText)
+      : `${chars
           .slice(0, MAX_INVITE_TITLE_LENGTH - 1)
           .join("")
           .trimEnd()}…`

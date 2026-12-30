@@ -30,7 +30,7 @@ export const DONOR_CAPTION_TOAST_LABEL = "lời mời bạn bè"
 const MAX_RAW_TITLE_INPUT_CHARS = 1000
 const MAX_CAPTION_TITLE_CHARS = 120
 const GIVE_HOSTNAME_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*give\.vn$/
-const ZERO_WIDTH_AND_PUA_RE = /[\u00AD\u200B-\u200D\u2060\uFEFF\uE000-\uF8FF]/g
+const ZERO_WIDTH_AND_PUA_RE = /[\u0080-\u009F\u00AD\u200B-\u200D\u2060-\u2064\uFEFF\uE000-\uF8FF]/g
 const CONTROL_AND_BIDI_RE = /[\u0000-\u001F\u007F\u200E\u200F\u202A-\u202E\u2066-\u2069]/g
 
 const SLUG_LONG_DIGITS_RE = /\d{9,}/
@@ -167,9 +167,14 @@ export function scrubCampaignTitleForShare(
     .trim()
   if (!normalized) return ""
 
-  const sheltered = shelterExemptCurrencyAmounts(normalized)
+  // Before currency sheltering, which would otherwise keep "(84) 912345678 đ".
+  const withoutBracketedMobiles = normalized.replace(
+    new RegExp(BRACKETED_VN_MOBILE_RE.source, BRACKETED_VN_MOBILE_RE.flags),
+    " "
+  )
+  const sheltered = shelterExemptCurrencyAmounts(withoutBracketedMobiles)
   let scrubbed = sheltered.text
-  let redacted = false
+  let redacted = withoutBracketedMobiles !== normalized
 
   const strip = (pattern: RegExp) => {
     const next = scrubbed.replace(new RegExp(pattern.source, pattern.flags), " ")
@@ -184,7 +189,6 @@ export function scrubCampaignTitleForShare(
   strip(EMAIL_RE)
   strip(UNLABELED_VN_LANDLINE_RE)
   strip(BRACKETED_VN_LANDLINE_RE)
-  strip(BRACKETED_VN_MOBILE_RE)
   strip(LABELED_PHONE_RE)
   strip(LABELED_CCCD_RE)
   strip(LABELED_ACCOUNT_RE)
