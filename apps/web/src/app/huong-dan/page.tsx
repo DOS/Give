@@ -22,6 +22,7 @@ import {
   publicGuideHref,
   type PublicGuideIconKey,
 } from "@/lib/public-guides"
+import { GUIDES_RSS_PATH, GUIDES_RSS_TITLE } from "@/lib/rss-feed"
 
 const PAGE_TITLE = "Hướng dẫn thiện nguyện minh bạch: kiểm tra, Nghị định 93, sao kê & CSR"
 const PAGE_DESCRIPTION =
@@ -30,7 +31,12 @@ const PAGE_DESCRIPTION =
 export const metadata: Metadata = {
   title: PAGE_TITLE,
   description: PAGE_DESCRIPTION,
-  alternates: { canonical: "/huong-dan" },
+  alternates: {
+    canonical: "/huong-dan",
+    types: {
+      "application/rss+xml": [{ url: GUIDES_RSS_PATH, title: GUIDES_RSS_TITLE }],
+    },
+  },
   openGraph: {
     type: "website",
     siteName: "Give",

@@ -56,6 +56,12 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
     expect(String(metadata.description ?? "")).toContain("8 hướng dẫn")
     expect(String(metadata.description ?? "")).toContain("Nghị định 93/2021")
     expect(metadata.alternates?.canonical).toBe("/huong-dan")
+    expect(metadata.alternates?.types?.["application/rss+xml"]).toEqual([
+      {
+        url: "/huong-dan/feed.xml",
+        title: "Hướng dẫn thiện nguyện minh bạch · Give.vn",
+      },
+    ])
     expect(metadata.openGraph).toMatchObject({
       type: "website",
       siteName: "Give",

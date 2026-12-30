@@ -334,7 +334,7 @@ const nextConfig: NextConfig = {
         // embed, authenticated/private/mutating routes, Next.js internals, static
         // assets, crawler/OG metadata endpoints, and raw CSV/JSON exports.
         source:
-          "/((?!(?:api|embed|admin|quan-ly|me|auth|donations|invites|plans|email|media|images|tao-chien-dich|start|_next)(?:/|$)|(?:favicon\\.ico|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt)(?:/|$)|(?:[^/]+/)*opengraph-image(?:/|$)|minh-bach/(?:export|ledger\\.json)(?:/|$)|chien-dich/[^/]+/(?:sao-ke|bao-cao)/export(?:/|$)|u/[^/]+/ledger\\.csv(?:/|$)).*)",
+          "/((?!(?:api|embed|admin|quan-ly|me|auth|donations|invites|plans|email|media|images|tao-chien-dich|start|_next)(?:/|$)|(?:favicon\\.ico|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt)(?:/|$)|(?:chien-dich|huong-dan)/feed\\.xml(?:/|$)|(?:[^/]+/)*opengraph-image(?:/|$)|minh-bach/(?:export|ledger\\.json)(?:/|$)|chien-dich/[^/]+/(?:sao-ke|bao-cao)/export(?:/|$)|u/[^/]+/ledger\\.csv(?:/|$)).*)",
         headers: [{ key: "Speculation-Rules", value: '"/api/speculation-rules"' }],
       },
       {
