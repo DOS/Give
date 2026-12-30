@@ -147,7 +147,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
     ],
     checklistSummary: "Xem lưu ý Nghị định 93/2021 cho cá nhân & tổ chức",
     checklistItems: [
-      "Cá nhân vận động cần thông báo công khai mục đích, đối tượng, thời hạn tiếp nhận và gửi UBND cấp xã nơi cư trú theo Điều 17.",
+      "Cá nhân vận động khắc phục thiên tai, dịch bệnh, sự cố cần thông báo công khai mục đích, đối tượng, thời hạn tiếp nhận và gửi UBND cấp xã nơi cư trú theo Điều 17 (các đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo thực hiện theo Điều 22–24).",
       "Tổ chức vận động khắc phục thiên tai, dịch bệnh thuộc Điều 6 đối chiếu mốc tiếp nhận không quá 90 ngày tại Khoản 2 Điều 8 (và các ngoại lệ theo quy định).",
       "Biểu mẫu tự rà soát chạy hoàn toàn trên trình duyệt để bạn sao chép hoặc in PDF, không thay thế tư vấn pháp lý chính thức.",
     ],
@@ -295,7 +295,7 @@ export const PUBLIC_GUIDES_FAQS: readonly PublicGuideFaqItem[] = [
     id: "guides-decree-13-privacy",
     question: "Ảnh chụp bài kêu gọi hoặc tệp sao kê ngân hàng tôi kiểm tra có bị lưu trên máy chủ không?",
     answer:
-      "Không. Công cụ kiểm tra sao kê và bảng tự rà soát Nghị định 93 chạy hoàn toàn trên trình duyệt nên tệp sao kê không rời khỏi thiết bị của bạn. Với công cụ kiểm tra bài kêu gọi tại /kiem-tra, đường dẫn, văn bản hoặc ảnh chụp chỉ được xử lý tạm thời trong phiên yêu cầu rồi hủy ngay theo Nghị định 13/2023/NĐ-CP.",
+      "Không. Việc đọc và đối soát tệp sao kê ngân hàng cùng bảng tự rà soát Nghị định 93 chạy hoàn toàn trên trình duyệt nên tệp gốc không rời khỏi thiết bị của bạn (nếu bạn chủ động bật tính năng hỗ trợ AI tùy chọn trên công cụ sao kê, hệ thống chỉ gửi dữ liệu đã ẩn danh). Với công cụ kiểm tra bài kêu gọi tại /kiem-tra, đường dẫn, văn bản hoặc ảnh chụp chỉ được xử lý tạm thời trong phiên yêu cầu rồi hủy ngay theo Nghị định 13/2023/NĐ-CP.",
   },
   {
     id: "guides-where-to-start",

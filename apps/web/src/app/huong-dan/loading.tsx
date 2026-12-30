@@ -34,7 +34,7 @@ export default function PublicGuideHubLoading() {
 
         <div className="mt-6 grid gap-6 lg:grid-cols-2">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="min-w-0 space-y-4 card p-5 sm:p-6">
+            <div key={i} className="min-w-0 space-y-4 card p-4 sm:p-6">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <Skeleton className="size-11 shrink-0" />

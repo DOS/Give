@@ -51,7 +51,7 @@ afterEach(() => {
 })
 
 describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
-  it("exports canonical Vietnamese SEO metadata and OpenGraph tags for /huong-dan", () => {
+  it("exports canonical Vietnamese SEO metadata, OpenGraph image, and Twitter card for /huong-dan", () => {
     expect(String(metadata.title ?? "")).toContain("Hướng dẫn")
     expect(String(metadata.description ?? "")).toContain("Nghị định 93/2021")
     expect(metadata.alternates?.canonical).toBe("/huong-dan")
@@ -60,6 +60,17 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
       siteName: "Give",
       locale: "vi_VN",
       url: "/huong-dan",
+      images: [
+        {
+          url: "/opengraph-image",
+          width: 1200,
+          height: 630,
+        },
+      ],
+    })
+    expect(metadata.twitter).toMatchObject({
+      card: "summary_large_image",
+      images: ["/opengraph-image"],
     })
   })
 

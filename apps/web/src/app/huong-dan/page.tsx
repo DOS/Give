@@ -28,6 +28,20 @@ export const metadata: Metadata = {
     title: `${PAGE_TITLE} · Give`,
     description: PAGE_DESCRIPTION,
     url: "/huong-dan",
+    images: [
+      {
+        url: "/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: `${PAGE_TITLE} · Give`,
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${PAGE_TITLE} · Give`,
+    description: PAGE_DESCRIPTION,
+    images: ["/opengraph-image"],
   },
 }
 
@@ -118,7 +132,7 @@ export default function PublicGuideHubPage() {
               key={guide.id}
               id={guide.id}
               aria-labelledby={`guide-heading-${guide.id}`}
-              className="flex min-w-0 scroll-mt-24 flex-col card p-5 sm:p-6"
+              className="flex min-w-0 scroll-mt-24 flex-col card p-4 sm:p-6"
               data-guide-card={guide.id}
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -245,7 +259,7 @@ export default function PublicGuideHubPage() {
           </p>
 
           <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
-            <ButtonLink href="/kiem-tra" size="lg" className="min-h-11 max-sm:w-full">
+            <ButtonLink href="/kiem-tra" size="lg" className="max-sm:w-full">
               Kiểm tra bài kêu gọi miễn phí
             </ButtonLink>
             <Link href="/tao-chien-dich" className="inline-flex min-h-11 items-center justify-center link">
