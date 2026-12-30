@@ -190,6 +190,27 @@ describe("buildOrganizerShareCaption (Give v111B, DOS/Give#1503)", () => {
     expect(inflatedCaller).not.toContain("99%")
     expect(inflatedCaller).not.toContain("100%")
 
+    // Out-of-range explainedPercent (< 0 or > 100) is ignored rather than fabricating 0% or 100%.
+    const negativePercent = buildOrganizerShareCaption({
+      displayName: "Quỹ Bản Mây",
+      handle: "quy-ban-may",
+      publicCampaignCount: 1,
+      totalVerifiedRaisedVnd: 1_000_000,
+      totalDisbursedVnd: 1_000_000,
+      disbursementsExplainedPercent: -10,
+      variant: "profile",
+    })
+    expect(negativePercent).toContain("Giải trình chi: 100%")
+
+    const overPercentNoDisbursed = buildOrganizerShareCaption({
+      displayName: "Quỹ Bản Mây",
+      handle: "quy-ban-may",
+      publicCampaignCount: 1,
+      disbursementsExplainedPercent: 150,
+      variant: "profile",
+    })
+    expect(overPercentNoDisbursed).not.toContain("Giải trình chi:")
+
     // Fractional unexplained count (0.5 -> 1) and malformed unexplained amount fail closed (never 100%).
     const fractionalCount = buildOrganizerShareCaption({
       displayName: "Quỹ Bản Mây",
@@ -222,11 +243,11 @@ describe("buildOrganizerShareCaption (Give v111B, DOS/Give#1503)", () => {
     )
   })
 
-  it("appends truncation caveat when isTruncated is true and non-VND exclusion caveat when excludedNonVndCampaignCount > 0", () => {
+  it("appends accurate truncation caveats for profile vs report and non-VND exclusion caveats (including malformed counts)", () => {
     const truncatedMixed = buildOrganizerShareCaption({
       displayName: "Quỹ Bản Mây",
       handle: "quy-ban-may",
-      publicCampaignCount: 100,
+      publicCampaignCount: 95,
       liveCampaignCount: 5,
       completedCampaignCount: 95,
       totalVerifiedRaisedVnd: 500_000_000,
@@ -240,12 +261,15 @@ describe("buildOrganizerShareCaption (Give v111B, DOS/Give#1503)", () => {
       variant: "profile",
     })
     expect(truncatedMixed).not.toBeNull()
+    // Clamps completed so live + completed never exceeds publicCampaignCount.
+    expect(truncatedMixed).toContain("Danh mục: 95 chiến dịch công khai (5 đang gây quỹ · 90 đã hoàn thành)")
     expect(truncatedMixed).toContain("Lưu ý: tổng số liệu VND chưa gồm 2 chiến dịch dùng đơn vị ngoài VND.")
+    // Profile variant uses scan-cap wording ("có thể chưa gồm") because profile has no lookahead row.
     expect(truncatedMixed).toContain(
-      "Lưu ý phạm vi: mới tổng hợp 100 chiến dịch công khai gần nhất (chưa gồm các chiến dịch cũ hơn)."
+      "Lưu ý phạm vi: giới hạn quét 100 chiến dịch gần nhất; có thể chưa gồm các chiến dịch cũ hơn."
     )
 
-    // Report truncation with limit 1,000 formats grouped limit cleanly.
+    // Report truncation with limit 1,000 uses exact dossier lookahead phrasing.
     const reportTruncated = buildOrganizerShareCaption({
       displayName: "Quỹ Bản Mây",
       handle: "quy-ban-may",
@@ -261,7 +285,7 @@ describe("buildOrganizerShareCaption (Give v111B, DOS/Give#1503)", () => {
       "Lưu ý phạm vi: mới tổng hợp 1.000 chiến dịch công khai gần nhất (chưa gồm các chiến dịch cũ hơn)."
     )
 
-    // Truncated without limit falls back to honest generic limit phrasing.
+    // Truncated without limit falls back to plain-Vietnamese phrasing without technical jargon.
     const truncatedNoLimit = buildOrganizerShareCaption({
       displayName: "Quỹ Bản Mây",
       handle: "quy-ban-may",
@@ -269,7 +293,7 @@ describe("buildOrganizerShareCaption (Give v111B, DOS/Give#1503)", () => {
       isTruncated: true,
       variant: "profile",
     })
-    expect(truncatedNoLimit).toContain("mới tổng hợp nhóm chiến dịch công khai gần nhất theo giới hạn truy vấn")
+    expect(truncatedNoLimit).toContain("mới tổng hợp nhóm chiến dịch gần nhất; có thể chưa gồm các chiến dịch cũ hơn.")
 
     // All public campaigns non-VND: avoids misleading 0 ₫ VND totals.
     const allNonVnd = buildOrganizerShareCaption({
@@ -288,9 +312,24 @@ describe("buildOrganizerShareCaption (Give v111B, DOS/Give#1503)", () => {
     expect(allNonVnd).toContain(
       "Lưu ý: 2 chiến dịch dùng đơn vị ngoài VND không cộng vào tổng VND; xem chi tiết trực tiếp trên sao kê từng chiến dịch."
     )
+
+    // Malformed non-nullish excludedNonVndCampaignCount fails closed with a neutral caveat.
+    for (const badExcluded of [Number.NaN, -1, Number.POSITIVE_INFINITY]) {
+      const uncertainNonVnd = buildOrganizerShareCaption({
+        displayName: "Quỹ Bản Mây",
+        handle: "quy-ban-may",
+        publicCampaignCount: 2,
+        totalVerifiedRaisedVnd: 50_000_000,
+        excludedNonVndCampaignCount: badExcluded,
+        variant: "profile",
+      })
+      expect(uncertainNonVnd, String(badExcluded)).toContain(
+        "Lưu ý: danh mục có thể gồm chiến dịch dùng đơn vị ngoài VND không cộng vào tổng VND"
+      )
+    }
   })
 
-  it("handles zero public campaigns and zero disbursed VND honestly without misleading 0% or 100%", () => {
+  it("handles zero public campaigns, contradictory caveats, and zero disbursed VND honestly without misleading 0% or 100%", () => {
     const emptyPortfolio = buildOrganizerShareCaption({
       displayName: "Quỹ Mới Thành Lập",
       handle: "quy-moi",
@@ -308,6 +347,17 @@ describe("buildOrganizerShareCaption (Give v111B, DOS/Give#1503)", () => {
     expect(emptyPortfolio).not.toContain("Giải trình chi:")
     expect(emptyPortfolio).not.toContain("0 ₫")
 
+    // Contradictory empty count with non-VND caveat does not print the empty-portfolio sentence.
+    const contradictoryEmpty = buildOrganizerShareCaption({
+      displayName: "Quỹ Bản Mây",
+      handle: "quy-ban-may",
+      publicCampaignCount: 0,
+      excludedNonVndCampaignCount: 1,
+      variant: "profile",
+    })
+    expect(contradictoryEmpty).not.toContain("Hiện chưa có chiến dịch công khai nào")
+    expect(contradictoryEmpty).toContain("Lưu ý: tổng số liệu VND chưa gồm 1 chiến dịch dùng đơn vị ngoài VND.")
+
     const zeroDisbursed = buildOrganizerShareCaption({
       displayName: "Quỹ Bản Mây",
       handle: "quy-ban-may",
@@ -322,15 +372,30 @@ describe("buildOrganizerShareCaption (Give v111B, DOS/Give#1503)", () => {
     expect(zeroDisbursed).not.toContain("Giải trình chi:")
   })
 
-  it("scrubs PII, GV codes, raw URLs, vendor jargon, and spoofed verification claims from displayName while preserving benign names", () => {
-    expect(scrubOrganizerShareDisplayName("Quỹ Bé BIN", false)).toBe("Quỹ Bé BIN")
-    expect(scrubOrganizerShareDisplayName("Quỹ ABC (Đã xác minh)", false)).toBe("Quỹ ABC")
-    expect(scrubOrganizerShareDisplayName("Quỹ ABC (da xac minh)", false)).toBe("Quỹ ABC")
-    expect(scrubOrganizerShareDisplayName("Quỹ ABC (Đã xác minh)", true)).toBe("Quỹ ABC (Đã xác minh)")
+  it("scrubs PII, GV codes, raw URLs, vendor jargon, and spoofed/homoglyph/duplicate verification claims from displayName while preserving benign names", () => {
+    expect(scrubOrganizerShareDisplayName("Quỹ Bé BIN")).toBe("Quỹ Bé BIN")
+    expect(scrubOrganizerShareDisplayName("Quỹ ABC (Đã xác minh)")).toBe("Quỹ ABC")
+    expect(scrubOrganizerShareDisplayName("Quỹ ABC (da xac minh)")).toBe("Quỹ ABC")
+    expect(scrubOrganizerShareDisplayName("Quỹ ABC (Ðã xác minh)")).toBe("Quỹ ABC")
+    expect(scrubOrganizerShareDisplayName("Quỹ ABC (Đã xác-minh)")).toBe("Quỹ ABC")
+    expect(scrubOrganizerShareDisplayName("Quỹ ABC (Đã_xác_minh)")).toBe("Quỹ ABC")
+    expect(scrubOrganizerShareDisplayName("Quỹ ABC (Đã được xác minh)")).toBe("Quỹ ABC")
+    expect(scrubOrganizerShareDisplayName("Quỹ ABC (Đã xác thực)")).toBe("Quỹ ABC")
+    expect(scrubOrganizerShareDisplayName("Quỹ ABC (Đã xác minh - Give)")).toBe("Quỹ ABC ( - Give)")
+
+    // Verified organizer with "(Đã xác minh)" in displayName gets single badge (no duplicate).
+    const verifiedNoDup = buildOrganizerShareCaption({
+      displayName: "Quỹ ABC (Đã xác minh)",
+      handle: "quy-abc",
+      isVerified: true,
+      publicCampaignCount: 1,
+      variant: "profile",
+    })
+    expect(verifiedNoDup!.split("\n")[0]).toBe('Hồ sơ minh bạch: "Quỹ ABC" (Đã xác minh) trên Give')
 
     const scrubbed = buildOrganizerShareCaption({
       displayName:
-        'Quỹ Bản Mây (Đã xác minh) - SĐT 0912345678, organizer@example.com, CCCD 001203045678, STK 19034567890123, GVABCDEFG, GV-DEMO-AB12, https://evil.example, T"in"gee NAPAS DOSafe',
+        'Quỹ Bản Mây (Ðã được xác thực) - SĐT 0912345678, organizer@example.com, CCCD 001203045678, STK 19034567890123, GVABCDEFG, GV-DEMO-AB12, https://evil.example, T"in"gee NAPAS DOSafe',
       handle: "quy-ban-may",
       isVerified: false,
       publicCampaignCount: 2,
@@ -343,6 +408,7 @@ describe("buildOrganizerShareCaption (Give v111B, DOS/Give#1503)", () => {
     expect(scrubbed!.split("\n")[0]).toBe('Hồ sơ minh bạch: "Quỹ Bản Mây" trên Give')
     expect(scrubbed).toContain("https://give.vn/u/quy-ban-may")
     expect(scrubbed).not.toContain("Đã xác minh")
+    expect(scrubbed).not.toContain("xác thực")
     expect(scrubbed).not.toContain("vercel.app")
     expect(scrubbed).not.toContain("0912345678")
     expect(scrubbed).not.toContain("organizer@example.com")
@@ -370,23 +436,27 @@ describe("buildOrganizerShareCaption (Give v111B, DOS/Give#1503)", () => {
     expect(containsGvCode(piiOnly!)).toBe(false)
   })
 
-  it("allows benign dated/year-range handles, canonicalizes mixed-case handles, sanitizes origins, and fails closed on invalid, reserved, whitespace, PII, or GV handles", () => {
+  it("allows benign dated/year-range handles, canonicalizes mixed-case handles, sanitizes origins, and fails closed on invalid, reserved, whitespace, PII, glued-label, or GV handles", () => {
     expect(sanitizeOrganizerShareHandle("quy-hoc-bong-2025-2026")).toBe("quy-hoc-bong-2025-2026")
     expect(sanitizeOrganizerShareHandle("su-kien-2026-12-30")).toBe("su-kien-2026-12-30")
     expect(sanitizeOrganizerShareHandle("quy-01-05-2026")).toBe("quy-01-05-2026")
     expect(sanitizeOrganizerShareHandle("Quy-Ban-May")).toBe("quy-ban-may")
 
     for (const benignHandle of ["quy-hoc-bong-2025-2026", "su-kien-2026-12-30", "quy-01-05-2026"]) {
-      const cap = buildOrganizerShareCaption({
-        displayName: "Quỹ Bản Mây",
-        handle: benignHandle,
-        publicCampaignCount: 1,
-        variant: "profile",
-      })
-      expect(cap, benignHandle).not.toBeNull()
-      expect(cap, benignHandle).toContain(`https://give.vn/u/${benignHandle}`)
-      expect(detectTextPiiKinds(cap!), benignHandle).toEqual([])
-      expect(containsGvCode(cap!), benignHandle).toBe(false)
+      for (const variant of ["profile", "report"] as const) {
+        const cap = buildOrganizerShareCaption({
+          displayName: "Quỹ Bản Mây",
+          handle: benignHandle,
+          publicCampaignCount: 1,
+          variant,
+        })
+        expect(cap, `${benignHandle}:${variant}`).not.toBeNull()
+        expect(cap, `${benignHandle}:${variant}`).toContain(
+          variant === "report" ? `https://give.vn/u/${benignHandle}/report` : `https://give.vn/u/${benignHandle}`
+        )
+        expect(detectTextPiiKinds(cap!), `${benignHandle}:${variant}`).toEqual([])
+        expect(containsGvCode(cap!), `${benignHandle}:${variant}`).toBe(false)
+      }
     }
 
     // Untrusted / PII / GV origins fall back strictly to https://give.vn.
@@ -416,7 +486,7 @@ describe("buildOrganizerShareCaption (Give v111B, DOS/Give#1503)", () => {
       })
     ).toBeNull()
 
-    // Fail-closed for invalid, reserved, whitespace, PII, PII-prefixed-date, or GV handles.
+    // Fail-closed for invalid, reserved, whitespace, PII, glued-label PII, or GV handles.
     for (const badHandle of [
       "",
       "   ",
@@ -438,6 +508,9 @@ describe("buildOrganizerShareCaption (Give v111B, DOS/Give#1503)", () => {
       "1903-4567-8901-23",
       "quy-0912-345-678",
       "stk-2025-2026",
+      "quystk-2025-2026",
+      "quysotk-2025-2026",
+      "quystk-01-05-2026",
       "sdt-01-05-2026",
       "quy-gvabcdefg",
       "gv-demo-ab12",

@@ -22,19 +22,20 @@ import { truncateCodePoints } from "./viral-sharing"
  * - Fail-closed zero-PII & zero-`GV…` gate: validates `handle` strictly
  *   (no whitespace, canonical format, non-reserved, zero PII digits or `GV…`
  *   codes), normalizes `origin` via `sanitizeGiveShareOrigin`, scrubs
- *   `displayName` (including stripping spoofed `"Đã xác minh"` claims when
- *   `isVerified !== true`), and returns `null` whenever the assembled caption
- *   fails `detectTextPiiKinds` or `containsGvCode`.
+ *   `displayName` (including stripping spoofed verification claims), and
+ *   returns `null` whenever `detectTextPiiKinds(caption).length > 0` or
+ *   `containsGvCode(caption)` is true.
  * - Strict honesty invariants matching `computeOrganizerScorecard` &
  *   `buildStatementShareCaption`:
  *   - Never claims `100%` explained when `totalUnexplainedOutCount > 0` or
  *     `totalUnexplainedOutVnd > 0n` (caps explained `%` at `<= 99%` and appends
  *     a neutral caveat).
  *   - Omits explained `%` when `totalDisbursedVnd === 0n` or malformed.
- *   - Appends a truncation caveat when `isTruncated === true`.
+ *   - Appends a truncation caveat when `isTruncated === true` (distinguishing
+ *     the profile scan cap vs the dossier's exact lookahead truncation).
  *   - Appends a non-VND exclusion note when `excludedNonVndCampaignCount > 0`
- *     (and avoids fabricating misleading `0 ₫` sums when all public campaigns
- *     are non-VND).
+ *     or malformed (and avoids fabricating misleading `0 ₫` sums when all
+ *     public campaigns are non-VND).
  * - Plain Vietnamese, zero vendor/internal jargon, zero tax-deduction claims.
  */
 
@@ -57,13 +58,22 @@ const MAX_SAFE_COUNT = Number.MAX_SAFE_INTEGER
 const HANDLE_8_PLUS_DIGITS_RE = /\d{8,}/
 const HANDLE_GROUPED_DIGITS_RE = /\d+(?:-\d+)+/g
 const HANDLE_PII_DISQUALIFYING_PREFIX_RE =
-  /(?:^|-)(?:so-tai-khoan|tai-khoan|so-tk|sotk|stk|tk|acc|cccd|cmnd|sdt|dtdd|dt|tel|phone|hotline|zalo|vcb|vietcombank|tcb|techcombank|bidv|mb-bank|mbbank|mb|acb|vpbank|tpbank|vietinbank|agribank|sacombank)-$/
+  /(?:(?:^|-)(?:so-tai-khoan|tai-khoan|so-tk|tk|acc|dt|tel|phone|hotline|zalo|vcb|vietcombank|tcb|techcombank|bidv|mb-bank|mbbank|mb|acb|vpbank|tpbank|vietinbank|agribank|sacombank)|(?:stk|sotk|sdt|dtdd|cccd|cmnd))-$/
 const HANDLE_BENIGN_YEAR_RANGE_RE = /(?<=^|[a-z]-)(?:19|20)\d{2}-(?:19|20)\d{2}(?=$|-[a-z])/g
 const HANDLE_BENIGN_DATE_RE =
   /(?<=^|[a-z]-)(?:(?:0?[1-9]|[12]\d|3[01])-(?:0?[1-9]|1[0-2])-(?:19|20)\d{2}|(?:19|20)\d{2}-(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\d|3[01]))(?=$|-[a-z])/g
 
-const SPOOFED_VERIFIED_CLAIM_RE = /\(?\s*[đd][ãa]\s+x[áa]c\s+minh\s*\)?/giu
-const SPOOFED_VERIFIED_CLAIM_CHECK_RE = new RegExp(SPOOFED_VERIFIED_CLAIM_RE.source, "iu")
+// Covers Vietnamese Đ/đ, Latin Eth Ð/ð (visually identical homoglyph), vowel
+// tone variants, optional "được", both "xác minh" and "xác thực", and
+// punctuation/whitespace separators. Paired parentheses are matched separately
+// from bare phrases so partial parens like "(Đã xác minh - Give)" stay balanced.
+const SPOOFED_VERIFIED_PHRASE_SRC =
+  "[đdð][aàáảãạ](?:[\\s.\\-_·/]+[đdð][uùúủũụưừứửữự][oòóỏõọơờớởỡợ]c)?[\\s.\\-_·/]+x[aàáảãạ]c[\\s.\\-_·/]+(?:m[iìíỉĩị]nh|th[uùúủũụưừứửữự]c)"
+const SPOOFED_VERIFIED_CLAIM_RE = new RegExp(
+  `\\(\\s*${SPOOFED_VERIFIED_PHRASE_SRC}\\s*\\)|(?<![\\p{L}0-9])${SPOOFED_VERIFIED_PHRASE_SRC}(?![\\p{L}0-9])`,
+  "giu"
+)
+const SPOOFED_VERIFIED_CLAIM_CHECK_RE = new RegExp(SPOOFED_VERIFIED_PHRASE_SRC, "iu")
 const EMPTY_BRACKETS_RE = /[([\uFF08]\s*[:.,\-\u2013\u2014·|/]*\s*[)\]\uFF09]/g
 const MAX_SPOOF_STRIP_PASSES = 5
 
@@ -134,13 +144,18 @@ export function sanitizeOrganizerShareHandle(handle: string | null | undefined):
   if (hasPiiDigitSequenceInHandle(normalized)) return null
   if (containsGvCode(normalized)) return null
 
+  const rawProfileUrl = `${ORGANIZER_SHARE_CAPTION_CANONICAL_ORIGIN}${organizerProfileHref(normalized)}`
+  const rawReportUrl = `${rawProfileUrl}/report`
   const shielded = shieldBenignHandleTokens(normalized)
-  const probeProfileUrl = `${ORGANIZER_SHARE_CAPTION_CANONICAL_ORIGIN}${organizerProfileHref(shielded)}`
-  const probeReportUrl = `${probeProfileUrl}/report`
+  const shieldedProfileUrl = `${ORGANIZER_SHARE_CAPTION_CANONICAL_ORIGIN}${organizerProfileHref(shielded)}`
+  const shieldedReportUrl = `${shieldedProfileUrl}/report`
   if (
+    detectTextPiiKinds(normalized).length > 0 ||
+    detectTextPiiKinds(rawProfileUrl).length > 0 ||
+    detectTextPiiKinds(rawReportUrl).length > 0 ||
     detectTextPiiKinds(shielded).length > 0 ||
-    detectTextPiiKinds(probeProfileUrl).length > 0 ||
-    detectTextPiiKinds(probeReportUrl).length > 0
+    detectTextPiiKinds(shieldedProfileUrl).length > 0 ||
+    detectTextPiiKinds(shieldedReportUrl).length > 0
   ) {
     return null
   }
@@ -157,30 +172,30 @@ function cleanDanglingPunctuation(raw: string): string {
 }
 
 /**
- * Scrubs Decree 13 PII, `GV…` codes, raw URLs, and vendor jargon from an
- * organizer display name, strips spoofed `"Đã xác minh"` claims when
- * `isVerified !== true`, and fails closed to `""` on any residual PII or `GV…`.
+ * Scrubs Decree 13 PII, `GV…` codes, raw URLs, vendor jargon, and inline
+ * verification claims (e.g. `"(Đã xác minh)"`, `"(Ðã xác-minh)"`,
+ * `"(Đã được xác thực)"`) from an organizer display name so verification badges
+ * come strictly from the trusted `isVerified` boolean without spoofing or
+ * duplication. Fails closed to `""` on any residual PII or `GV…` code.
  */
-export function scrubOrganizerShareDisplayName(displayName?: string | null, isVerified = false): string {
+export function scrubOrganizerShareDisplayName(displayName?: string | null): string {
   if (typeof displayName !== "string") return ""
   let cleaned = scrubCampaignShareTitle(displayName, 200)
   if (!cleaned) return ""
 
-  if (!isVerified) {
-    let passes = 0
-    let stabilized = false
-    while (passes < MAX_SPOOF_STRIP_PASSES) {
-      const previous = cleaned
-      cleaned = scrubCampaignShareTitle(cleanDanglingPunctuation(cleaned.replace(SPOOFED_VERIFIED_CLAIM_RE, " ")), 200)
-      passes += 1
-      if (cleaned === previous) {
-        stabilized = true
-        break
-      }
+  let passes = 0
+  let stabilized = false
+  while (passes < MAX_SPOOF_STRIP_PASSES) {
+    const previous = cleaned
+    cleaned = scrubCampaignShareTitle(cleanDanglingPunctuation(cleaned.replace(SPOOFED_VERIFIED_CLAIM_RE, " ")), 200)
+    passes += 1
+    if (cleaned === previous) {
+      stabilized = true
+      break
     }
-    if (!stabilized) return ""
-    if (cleaned && SPOOFED_VERIFIED_CLAIM_CHECK_RE.test(cleaned)) return ""
   }
+  if (!stabilized) return ""
+  if (cleaned && SPOOFED_VERIFIED_CLAIM_CHECK_RE.test(cleaned)) return ""
 
   cleaned = cleanDanglingPunctuation(truncateCodePoints(cleaned, ORGANIZER_SHARE_CAPTION_DISPLAY_NAME_MAX))
   if (!cleaned || detectTextPiiKinds(cleaned).length > 0 || containsGvCode(cleaned)) {
@@ -268,8 +283,13 @@ function resolveExplainedPercent({
       : null
 
   let rawPercent: number | null = null
-  if (typeof disbursementsExplainedPercent === "number" && Number.isFinite(disbursementsExplainedPercent)) {
-    const callerPercent = Math.max(0, Math.min(100, Math.floor(disbursementsExplainedPercent)))
+  if (
+    typeof disbursementsExplainedPercent === "number" &&
+    Number.isFinite(disbursementsExplainedPercent) &&
+    disbursementsExplainedPercent >= 0 &&
+    disbursementsExplainedPercent <= 100
+  ) {
+    const callerPercent = Math.floor(disbursementsExplainedPercent)
     rawPercent = computedFromLedger !== null ? Math.min(callerPercent, computedFromLedger) : callerPercent
   } else if (computedFromLedger !== null) {
     rawPercent = computedFromLedger
@@ -315,11 +335,15 @@ function assembleOrganizerCaption({
   publishedImpactReportCount,
   totalVerifiedRaisedVnd,
   totalDisbursedVnd,
+  hasMalformedRaised,
+  hasMalformedDisbursed,
   totalUnexplainedOutCount,
   totalUnexplainedOutVnd,
   hasUncertainUnexplained,
+  hasUnexplained,
   explainedPercent,
   excludedNonVndCampaignCount,
+  hasUncertainExcludedNonVnd,
   isTruncated,
   limit,
 }: {
@@ -333,11 +357,15 @@ function assembleOrganizerCaption({
   publishedImpactReportCount: number | null
   totalVerifiedRaisedVnd: bigint | null
   totalDisbursedVnd: bigint | null
+  hasMalformedRaised: boolean
+  hasMalformedDisbursed: boolean
   totalUnexplainedOutCount: number
   totalUnexplainedOutVnd: bigint
   hasUncertainUnexplained: boolean
+  hasUnexplained: boolean
   explainedPercent: number | null
   excludedNonVndCampaignCount: number
+  hasUncertainExcludedNonVnd: boolean
   isTruncated: boolean
   limit: number | null
 }): string {
@@ -350,7 +378,16 @@ function assembleOrganizerCaption({
   const lines: string[] = [headline]
 
   const isEmptyPortfolio =
-    publicCampaignCount === 0 && (totalVerifiedRaisedVnd ?? 0n) === 0n && (totalDisbursedVnd ?? 0n) === 0n
+    publicCampaignCount === 0 &&
+    (totalVerifiedRaisedVnd ?? 0n) === 0n &&
+    (totalDisbursedVnd ?? 0n) === 0n &&
+    excludedNonVndCampaignCount === 0 &&
+    !hasUncertainExcludedNonVnd &&
+    !hasUnexplained &&
+    !isTruncated &&
+    !hasMalformedRaised &&
+    !hasMalformedDisbursed
+
   const allCampaignsNonVnd =
     publicCampaignCount !== null &&
     publicCampaignCount > 0 &&
@@ -362,9 +399,12 @@ function assembleOrganizerCaption({
     lines.push("Hiện chưa có chiến dịch công khai nào trong danh mục.")
   } else {
     const portfolioParts: string[] = []
-    if (publicCampaignCount !== null) {
+    if (publicCampaignCount !== null && publicCampaignCount > 0) {
       const safeLive = liveCampaignCount !== null ? Math.min(publicCampaignCount, liveCampaignCount) : 0
-      const safeCompleted = completedCampaignCount !== null ? Math.min(publicCampaignCount, completedCampaignCount) : 0
+      const safeCompleted =
+        completedCampaignCount !== null
+          ? Math.min(Math.max(0, publicCampaignCount - safeLive), completedCampaignCount)
+          : 0
       const breakdownParts: string[] = []
       if (safeLive > 0) breakdownParts.push(`${formatGroupedInt(safeLive)} đang gây quỹ`)
       if (safeCompleted > 0) breakdownParts.push(`${formatGroupedInt(safeCompleted)} đã hoàn thành`)
@@ -416,17 +456,27 @@ function assembleOrganizerCaption({
         `Lưu ý: tổng số liệu VND chưa gồm ${formatGroupedInt(excludedNonVndCampaignCount)} chiến dịch dùng đơn vị ngoài VND.`
       )
     }
+  } else if (hasUncertainExcludedNonVnd) {
+    lines.push(
+      "Lưu ý: danh mục có thể gồm chiến dịch dùng đơn vị ngoài VND không cộng vào tổng VND; xem chi tiết trực tiếp trên hồ sơ công khai."
+    )
   }
 
   if (isTruncated) {
-    if (limit !== null) {
+    if (variant === "report") {
+      if (limit !== null) {
+        lines.push(
+          `Lưu ý phạm vi: mới tổng hợp ${formatGroupedInt(limit)} chiến dịch công khai gần nhất (chưa gồm các chiến dịch cũ hơn).`
+        )
+      } else {
+        lines.push("Lưu ý phạm vi: mới tổng hợp nhóm chiến dịch công khai gần nhất (chưa gồm các chiến dịch cũ hơn).")
+      }
+    } else if (limit !== null) {
       lines.push(
-        `Lưu ý phạm vi: mới tổng hợp ${formatGroupedInt(limit)} chiến dịch công khai gần nhất (chưa gồm các chiến dịch cũ hơn).`
+        `Lưu ý phạm vi: giới hạn quét ${formatGroupedInt(limit)} chiến dịch gần nhất; có thể chưa gồm các chiến dịch cũ hơn.`
       )
     } else {
-      lines.push(
-        "Lưu ý phạm vi: mới tổng hợp nhóm chiến dịch công khai gần nhất theo giới hạn truy vấn (chưa gồm các chiến dịch cũ hơn)."
-      )
+      lines.push("Lưu ý phạm vi: mới tổng hợp nhóm chiến dịch gần nhất; có thể chưa gồm các chiến dịch cũ hơn.")
     }
   }
 
@@ -447,7 +497,8 @@ function assembleOrganizerCaption({
  *
  * Returns `null` (fail-closed) when `displayName` is blank, `variant` is
  * invalid, `handle` is malformed / reserved / embeds PII or `GV…` codes, or
- * the assembled caption fails `detectTextPiiKinds` / `containsGvCode`.
+ * the assembled caption fails `detectTextPiiKinds(caption).length === 0` or
+ * `!containsGvCode(caption)`.
  */
 export function buildOrganizerShareCaption(input: OrganizerShareCaptionInput): string | null {
   if (!input || (input.variant !== "profile" && input.variant !== "report")) {
@@ -471,6 +522,7 @@ export function buildOrganizerShareCaption(input: OrganizerShareCaptionInput): s
   const publishedImpactReportCount = parseNonNegativeDisplayIntOrNull(input.publishedImpactReportCount)
   const totalVerifiedRaisedVnd = parseNonNegativeBigIntOrNull(input.totalVerifiedRaisedVnd)
   const totalDisbursedVnd = parseNonNegativeBigIntOrNull(input.totalDisbursedVnd)
+  const hasMalformedRaised = isMalformedNonNullishAmount(input.totalVerifiedRaisedVnd)
   const hasMalformedDisbursed = isMalformedNonNullishAmount(input.totalDisbursedVnd)
   const totalUnexplainedOutCount = parsePositiveCeilCount(input.totalUnexplainedOutCount)
   const totalUnexplainedOutVnd = parseNonNegativeBigIntOrNull(input.totalUnexplainedOutVnd) ?? 0n
@@ -486,10 +538,11 @@ export function buildOrganizerShareCaption(input: OrganizerShareCaptionInput): s
     hasUnexplained,
   })
   const excludedNonVndCampaignCount = parsePositiveCeilCount(input.excludedNonVndCampaignCount)
+  const hasUncertainExcludedNonVnd = isMalformedNonNullishCount(input.excludedNonVndCampaignCount)
   const isTruncated = input.isTruncated === true
   const limit = parsePositiveLimitOrNull(input.limit)
 
-  const cleanDisplayName = scrubOrganizerShareDisplayName(rawDisplayName, isVerified)
+  const cleanDisplayName = scrubOrganizerShareDisplayName(rawDisplayName)
 
   const sharedParams = {
     isVerified,
@@ -501,23 +554,21 @@ export function buildOrganizerShareCaption(input: OrganizerShareCaptionInput): s
     publishedImpactReportCount,
     totalVerifiedRaisedVnd,
     totalDisbursedVnd,
+    hasMalformedRaised,
+    hasMalformedDisbursed,
     totalUnexplainedOutCount,
     totalUnexplainedOutVnd,
     hasUncertainUnexplained,
+    hasUnexplained,
     explainedPercent,
     excludedNonVndCampaignCount,
+    hasUncertainExcludedNonVnd,
     isTruncated,
     limit,
   }
 
-  // Neutralize ONLY the already-validated canonical profile/report URL before
-  // scanning the final caption so benign dated handles (e.g. `quy-01-05-2026`,
-  // `quy-hoc-bong-2025-2026`) never trigger false positives in the URL while
-  // every other character remains strictly checked.
-  const failsFinalPiiOrGvCheck = (caption: string): boolean => {
-    const withoutValidatedUrl = caption.replaceAll(canonicalUrl, ORGANIZER_SHARE_CAPTION_CANONICAL_ORIGIN)
-    return detectTextPiiKinds(withoutValidatedUrl).length > 0 || containsGvCode(withoutValidatedUrl)
-  }
+  const failsFinalPiiOrGvCheck = (caption: string): boolean =>
+    detectTextPiiKinds(caption).length > 0 || containsGvCode(caption)
 
   const candidate = assembleOrganizerCaption({ ...sharedParams, cleanDisplayName })
   if (!failsFinalPiiOrGvCheck(candidate)) {

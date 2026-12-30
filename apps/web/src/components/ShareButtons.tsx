@@ -393,7 +393,7 @@ export function ShareButtons({
       )}
       {resolvedOrganizerCaption && organizerCaption && (
         <CopyButton
-          key={organizerCaption.variant}
+          key={`organizer-caption-${organizerCaption.variant}`}
           value={resolvedOrganizerCaption}
           label={
             organizerCaption.variant === "report"
