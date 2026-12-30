@@ -50,6 +50,14 @@ const INVITE_EMPTY_PARENS_RE = /\([\s:.,\-–—·|/]*\)|\[[\s:.,\-–—·|/]*\
 const INVITE_FORMATTED_VND_RE = /^[1-9]\d{0,2}(?:[.,]\d{3})+$/
 const INVITE_DATE_RE = /^(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})$/
 const INVITE_YEAR_RANGE_RE = /^(?:19|20)\d{2}[\s–-](?:19|20)\d{2}$/
+const INVITE_DATE_PART_SRC =
+  "(?:(?:0?[1-9]|[12]\\d|3[01])[/.-](?:0?[1-9]|1[0-2])[/.-](?:19|20)\\d{2}|(?:19|20)\\d{2}[/.-](?:0?[1-9]|1[0-2])[/.-](?:0?[1-9]|[12]\\d|3[01]))"
+const INVITE_BENIGN_DATE_PATTERNS: readonly RegExp[] = [
+  new RegExp(`(?<![\\d/.-])${INVITE_DATE_PART_SRC}\\s*[-–]\\s*${INVITE_DATE_PART_SRC}(?![\\d/.-])`, "g"),
+  new RegExp(`(?<![\\d/.-])${INVITE_DATE_PART_SRC}(?![\\d/.-])`, "g"),
+]
+const INVITE_BENIGN_FORMATTED_VND_RE = /(?<![\d.,])[1-9]\d{0,2}(?:[.,]\d{3})+(?![\d.,])/g
+const INVITE_SHELTER_PLACEHOLDER_RE = /\u0001(\d+)\u0002/g
 /**
  * Strict bare RFC 5322 addr-spec validators: rejects address-parser specials
  * (`<`, `>`, `,`, `;`, `"`, `(`, `)`, `[`, `]`, `\`) so attackers cannot bypass
@@ -187,8 +195,48 @@ function isExemptInviteCurrencyAmount(match: string, offset: number, full: strin
   return !isLikelyVnIntlPhoneDigits(match)
 }
 
+function shelterBenignInviteTokens(normalized: string): {
+  text: string
+  restore: (value: string) => string
+} {
+  const sheltered: string[] = []
+  let text = normalized
+
+  for (const pattern of INVITE_BENIGN_DATE_PATTERNS) {
+    text = text.replace(new RegExp(pattern.source, pattern.flags), (match) => {
+      const idx = sheltered.length
+      sheltered.push(match)
+      return `\u0001${idx}\u0002`
+    })
+  }
+
+  text = text.replace(
+    new RegExp(INVITE_BENIGN_FORMATTED_VND_RE.source, INVITE_BENIGN_FORMATTED_VND_RE.flags),
+    (match, offset: number, full: string) => {
+      const digits = match.replace(/\D/g, "")
+      if (isLikelyVnIntlPhoneDigits(digits)) return match
+      const prefix = full.slice(Math.max(0, offset - 40), offset)
+      if (prefix.endsWith("+") || INVITE_BANK_OR_PII_PREFIX_RE.test(prefix)) return match
+      const idx = sheltered.length
+      sheltered.push(match)
+      return `\u0001${idx}\u0002`
+    }
+  )
+
+  if (sheltered.length === 0) {
+    return { text, restore: (value) => value }
+  }
+
+  return {
+    text,
+    restore: (value) =>
+      value.replace(INVITE_SHELTER_PLACEHOLDER_RE, (_full, idxStr: string) => sheltered[Number(idxStr)] ?? ""),
+  }
+}
+
 function scrubInviteTitlePii(normalized: string): string {
-  let scrubbed = normalized
+  const sheltered = shelterBenignInviteTokens(normalized)
+  let scrubbed = sheltered.text
   if (scrubbed.includes("@")) {
     scrubbed = scrubbed.replace(INVITE_EMAIL_RE, " [đã ẩn] ")
   }
@@ -206,7 +254,11 @@ function scrubInviteTitlePii(normalized: string): string {
     .replace(INVITE_LABELED_REDACTED_RE, " ")
     .replace(INVITE_REDACTED_TOKEN_RE, " ")
 
-  scrubbed = cleanInviteTitlePunctuation(scrubbed)
+  scrubbed = sheltered.restore(scrubbed)
+
+  if (scrubbed !== normalized) {
+    scrubbed = cleanInviteTitlePunctuation(scrubbed)
+  }
 
   // Fail-closed Decree 13 guard: ensure `detectTextPiiKinds` is strictly empty.
   if (scrubbed && detectTextPiiKinds(scrubbed).length > 0) {
@@ -239,7 +291,7 @@ function sanitizeInviteTitle(raw: string): string {
     .trim()
   if (!normalized) return DEFAULT_INVITE_TITLE
 
-  const safeText = detectTextPiiKinds(normalized).length > 0 ? scrubInviteTitlePii(normalized) : normalized
+  const safeText = scrubInviteTitlePii(normalized)
   const chars = Array.from(safeText)
   const truncated =
     chars.length <= MAX_INVITE_TITLE_LENGTH

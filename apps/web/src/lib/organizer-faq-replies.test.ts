@@ -161,6 +161,9 @@ describe("organizer-faq-replies (Give v106D, DOS/Give#1449)", () => {
     { input: "https://090-123-4567.give.vn", expected: "https://give.vn" },
     { input: "https://090.123.4567.give.vn", expected: "https://give.vn" },
     { input: "https://sub-001203045678.give.vn", expected: "https://give.vn" },
+    { input: "https://sub123456789.give.vn", expected: "https://give.vn" },
+    { input: "https://gva7k3m9p.give.vn", expected: "https://give.vn" },
+    { input: "https://gv-demo-2026.give.vn", expected: "https://give.vn" },
     { input: "javascript:alert(1)", expected: "https://give.vn" },
     { input: "data:text/html,<script>alert(1)</script>", expected: "https://give.vn" },
   ])("sanitizes origin $input strictly to $expected (rejecting numeric PII subdomains)", ({ input, expected }) => {
@@ -255,6 +258,8 @@ describe("organizer-faq-replies (Give v106D, DOS/Give#1449)", () => {
       "stk-2012-34567-ab1cd",
       "vcb-150000000d-ab1cd",
       "quy-84912345678d-ab1cd",
+      "ma-gva7k3m9p",
+      "ma-gv-demo-2026",
     ]
     for (const bad of badSlugs) {
       expect(sanitizeFaqReplySlug(bad), String(bad)).toBeNull()
@@ -411,5 +416,37 @@ describe("organizer-faq-replies (Give v106D, DOS/Give#1449)", () => {
     expect(scrubbedLongUrl).toBe("Xây điểm trường")
     expect(scrubbedLongUrl).not.toContain("090")
     expect(detectTextPiiKinds(scrubbedLongUrl)).toEqual([])
+  })
+
+  it("scrubs bracketed mobile phones before currency sheltering without leaving cosmetic fragments, preserves ZWJ emoji, blocks ZWJ+emoji-split phones, and scrubs GV receipt codes (#1457)", () => {
+    // Bracketed mobile before currency word "đồng hành" must NOT leave "(+84)".
+    expect(scrubFaqReplyCampaignTitle("Quỹ (+84) 912345678 đồng hành")).toBe("Quỹ đồng hành")
+    expect(scrubFaqReplyCampaignTitle("Quỹ (+84) 912345678 đồng hành cùng em")).toBe("Quỹ đồng hành cùng em")
+    expect(scrubFaqReplyCampaignTitle("Quỹ (84) 912345678 đ")).not.toMatch(/\(84\)|912345678/)
+
+    // Preserves legitimate ZWJ family/couple emoji via shared INVISIBLE_CHARS_RE
+    // while failing closed on ZWJ + emoji wedged inside a phone number.
+    expect(scrubFaqReplyCampaignTitle("Quỹ 👨‍👩‍👧 An Vui")).toBe("Quỹ 👨‍👩‍👧 An Vui")
+    expect(scrubFaqReplyCampaignTitle("Quỹ 👩‍❤️‍👨 An Vui")).toBe("Quỹ 👩‍❤️‍👨 An Vui")
+    const smuggled = scrubFaqReplyCampaignTitle("Quỹ 0912\u200d🌱345678")
+    expect(smuggled).not.toContain("345678")
+    expect(detectTextPiiKinds(smuggled)).toEqual([])
+
+    // Scrubs GV… receipt codes & demo codes cleanly across title & rendered templates.
+    expect(scrubFaqReplyCampaignTitle("Xây trường Bản Mây - GVA7K3M9P")).toBe("Xây trường Bản Mây")
+    expect(scrubFaqReplyCampaignTitle("Xây trường Bản Mây (GV-DEMO-2026)")).toBe("Xây trường Bản Mây")
+    const kit = buildOrganizerFaqReplyKit({
+      slug: "xay-truong-ban-may",
+      campaignTitle: "Xây trường Bản Mây (GVA7K3M9P) (+84) 912345678 đồng hành",
+      status: "live",
+    })
+    expect(kit).not.toBeNull()
+    expect(kit?.campaignTitle).toBe("Xây trường Bản Mây đồng hành")
+    for (const item of kit!.items) {
+      expect(item.reply).not.toContain("GVA7K3M9P")
+      expect(item.reply).not.toContain("(+84)")
+      expect(item.reply).not.toContain("912345678")
+      expect(detectTextPiiKinds(item.reply)).toEqual([])
+    }
   })
 })

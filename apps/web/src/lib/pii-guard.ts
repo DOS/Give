@@ -29,17 +29,21 @@ export const INVISIBLE_CHARS_RE =
 /**
  * Detection-only normalization: removes pictographic/emoji separators wedged
  * directly between digits (e.g. `0912\u200d🌱345678`) so emoji cannot split a
- * phone or account number past `detectTextPiiKinds`.
+ * phone or account number past `detectTextPiiKinds`. `detectTextPiiKinds` runs
+ * a union scan on both the invisible-stripped text and this emoji-bridged text
+ * so adjacent numbers separated by an emoji (e.g. `0912345678📞0987654321`)
+ * never fuse into a 20-digit run and evade detection.
  */
 const DIGIT_BRIDGED_EMOJI_RE = /(?<=\d)[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d]+(?=\d)/gu
+const DIGIT_EMOJI_CLUSTER_RE = /\d+(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d]+\d+)+/gu
 
 /**
  * Vietnamese mobile numbers with a bracketed prefix, such as `(0912) 345 678`,
- * `(+84) 912 345 678` or `(+84) (912) 345 678`. A `0` or `84` is required so a
- * bare bracketed quantity is never treated as a phone.
+ * `(+84) 912 345 678`, `[+84] 912 345 678`, or `(+84) (912) 345 678`. A `0` or
+ * `84` is required so a bare bracketed quantity is never treated as a phone.
  */
 export const BRACKETED_VN_MOBILE_RE =
-  /(?:\(\s*(?:\+?84[\s.-]*0?|0)[35789]\d{1,2}\s*\)|\(\s*\+?84\s*\)[\s.-]*(?:\(\s*0?[35789]\d{1,2}\s*\)|0?[35789]\d{1,2})|(?<![\d.,])\+?84[\s.-]*\(\s*0?[35789]\d{1,2}\s*\)|(?:(?:\(\s*\+?84\s*\)|(?<![\d.,])\+?84)[\s.-]*)?\(\s*0\s*\)[\s.-]*[35789]\d{1,2})[\s.-]*\d(?:[\s.-]?\d){5,6}(?!\d)/g
+  /(?:[(\[]\s*(?:\+?84[\s.-]*0?|0)[35789]\d{1,2}\s*[)\]]|[(\[]\s*\+?84\s*[)\]][\s.-]*(?:[(\[]\s*0?[35789]\d{1,2}\s*[)\]]|0?[35789]\d{1,2})|(?<![\d.,])\+?84[\s.-]*[(\[]\s*0?[35789]\d{1,2}\s*[)\]]|(?:(?:[(\[]\s*\+?84\s*[)\]]|(?<![\d.,])\+?84)[\s.-]*)?[(\[]\s*0\s*[)\]][\s.-]*[35789]\d{1,2})[\s.-]*\d(?:[\s.-]?\d){5,6}(?!\d)/g
 const CCCD_12_MASK_RE = /\d{4}\*{4}\d{4}/g
 const LABELED_CCCD_SHORT_MASK_RE = /(?:CCCD|CMND)(?:\s*[:#.-])?\s*\d{2}\*{4}\d{3}(?!\d)/gi
 const PHONE_MASK_RE = /(?:\d{2}\*{4}\d{3}|(?<!\d)\*{4}\d{3})(?!\d)/g
@@ -81,7 +85,7 @@ const MB_UNIT_QUANTITY_BEFORE_RE =
 const MB_ORDINAL_WORD_BEFORE_RE =
   /(?:^|[^\p{L}])(?:đợt|dot|lần|lan|kỳ|ky|tháng|thang|quý|quy|năm|nam|ngày|ngay|phần|phan|mục|muc|bước|buoc|số|so)[^\S\r\n]{1,4}$/iu
 const LEADING_ZERO_GROUP_PREFIX_RE = /(?:^|[^\p{L}0-9/:])0\d{2,5}[\s.-]{1,2}$/u
-const VN_INTL_PHONE_PREFIX_RE = /(?:^|[^\p{L}0-9])(?:\+?84)[\s.-]{1,4}$/u
+const VN_INTL_PHONE_PREFIX_RE = /(?:^|[^\p{L}0-9])(?:\+?84)\s*[)\]]?[\s.-]{1,4}$/u
 const VN_INTL_PHONE_DIGITS_RE = /^84(?:[35789]\d{8}|2\d{9})$/
 // Multiples of 1,000,000 VND (6 trailing zeros) keep realistic 11-digit mobile
 // numbers ending in 4–5 zeros (e.g. `84912340000`, `84912300000`) and landlines
@@ -167,21 +171,7 @@ function stripProtectedNonPii(text: string): string {
   return cleaned
 }
 
-/**
- * Pure browser-local Decree 13/2023 PII detector shared across public wishes,
- * comments, campaign updates, FAQ, impact reports, organizer bios, and
- * disbursement explanations (DOS/Give#1260).
- *
- * Reuses `maskStatementDescription` (read-only) so `GV...` reference codes,
- * dates, times, formatted VND amounts, unlabeled unformatted `>=100M` VND
- * currency amounts, and already-masked tokens (`****1234`) never trigger false
- * positives, adds email detection, and supplements with detector-local checks
- * for sentence-punctuated or grouped CCCD/account numbers.
- */
-export function detectTextPiiKinds(raw: string): PiiKind[] {
-  const text = raw.replace(INVISIBLE_CHARS_RE, "").replace(DIGIT_BRIDGED_EMOJI_RE, "").trim()
-  if (!text) return []
-
+function scanNormalizedTextPiiKinds(text: string): Set<PiiKind> {
   const kinds = new Set<PiiKind>()
   // Before the currency exemption: "(+84) 912345678 đồng hành" is a phone, not an amount.
   const withoutBracketedMobiles = text.replace(
@@ -258,6 +248,47 @@ export function detectTextPiiKinds(raw: string): PiiKind[] {
 
   if (text.includes("@") && countMatches(text, EMAIL_REGEX) > 0) {
     kinds.add("email")
+  }
+
+  return kinds
+}
+
+/**
+ * Pure browser-local Decree 13/2023 PII detector shared across public wishes,
+ * comments, campaign updates, FAQ, impact reports, organizer bios, and
+ * disbursement explanations (DOS/Give#1260).
+ *
+ * Reuses `maskStatementDescription` (read-only) so `GV...` reference codes,
+ * dates, times, formatted VND amounts, unlabeled unformatted `>=100M` VND
+ * currency amounts, and already-masked tokens (`****1234`) never trigger false
+ * positives, adds email detection, and supplements with detector-local checks
+ * for sentence-punctuated or grouped CCCD/account numbers.
+ *
+ * Runs a union scan on both the invisible-stripped text and the emoji-bridged
+ * text so single emoji-split numbers (`0912\u200d🌱345678`) are caught without
+ * fusing two emoji-separated adjacent phone numbers (`0912345678📞0987654321`)
+ * into a 20-digit run that could evade detection.
+ */
+export function detectTextPiiKinds(raw: string): PiiKind[] {
+  const invisibleStripped = raw.replace(INVISIBLE_CHARS_RE, "").trim()
+  if (!invisibleStripped) return []
+
+  const kinds = scanNormalizedTextPiiKinds(invisibleStripped)
+  const emojiBridged = invisibleStripped.replace(DIGIT_BRIDGED_EMOJI_RE, "").trim()
+  if (emojiBridged && emojiBridged !== invisibleStripped) {
+    for (const kind of scanNormalizedTextPiiKinds(emojiBridged)) {
+      kinds.add(kind)
+    }
+    // Compound emoji-split + emoji-separated adjacent numbers (e.g. "0912🌱345678📞0987🌱654321")
+    // collapse into a 17+ digit cluster exceeding standalone 16-digit ceilings; flag fail-closed.
+    const clusterRe = new RegExp(DIGIT_EMOJI_CLUSTER_RE.source, DIGIT_EMOJI_CLUSTER_RE.flags)
+    for (const match of invisibleStripped.matchAll(clusterRe)) {
+      const collapsedDigits = match[0].replace(DIGIT_BRIDGED_EMOJI_RE, "")
+      if (collapsedDigits.length >= 17) {
+        kinds.add("sensitive_number")
+        break
+      }
+    }
   }
 
   return Array.from(kinds)

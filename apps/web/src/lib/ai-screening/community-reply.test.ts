@@ -273,6 +273,7 @@ describe("sanitizeCommunityReplyOrigin & buildCommunityReplyShareUrl", () => {
       "https://evil.com",
       "https://localhost",
       "https://0912345678.give.vn",
+      "https://sub123456789.give.vn",
       "https://gva7k3m9p.give.vn",
       "https://gv-demo-2026.give.vn",
       "javascript:alert(1)",
@@ -681,5 +682,43 @@ describe("buildCheckerCommunityReply: neutral states and adversarial safety guar
     })
     assertCommunityReplyInvariants(replyGvOrigin, "https://give.vn/kiem-tra")
     expect(replyGvOrigin).not.toContain("gva7k3m9p")
+
+    const replyNumericSubOrigin = buildCheckerCommunityReply({
+      report: makeBaseReport(),
+      origin: "https://sub123456789.give.vn",
+    })
+    assertCommunityReplyInvariants(replyNumericSubOrigin, "https://give.vn/kiem-tra")
+    expect(replyNumericSubOrigin).not.toContain("sub123456789")
+  })
+
+  it("handles partial or missing signals, dosafe.verdicts, and ai arrays defensively without throwing (#1457)", () => {
+    const partialReport = {
+      ...makeBaseReport(),
+      signals: undefined,
+      dosafe: undefined,
+      ai: undefined,
+    } as unknown as ScreeningReport
+
+    const reply = buildCheckerCommunityReply({
+      report: partialReport,
+      checkedUrl: "https://example.org/charity-post",
+    })
+    assertCommunityReplyInvariants(reply, "https://give.vn/kiem-tra?url=https%3A%2F%2Fexample.org%2Fcharity-post")
+
+    const partialDosafeVerdictsReport = {
+      ...makeVerifiedSafeReport({ withFreshStatement: true }),
+      signals: undefined,
+      dosafe: { status: "ok", verdicts: undefined },
+      ai: { status: "ok", scamIndicatorsVi: undefined, decree93Gaps: undefined },
+    } as unknown as ScreeningReport
+
+    const reply2 = buildCheckerCommunityReply({
+      report: partialDosafeVerdictsReport,
+      isVerifiedGiveCampaign: true,
+    })
+    assertCommunityReplyInvariants(reply2, "https://give.vn/kiem-tra")
+    // Missing/corrupted dosafe.verdicts MUST fail closed to degraded neutral, never green verified.
+    expect(reply2).toContain("nguồn đối chiếu cảnh báo tạm thời chưa phản hồi")
+    expect(reply2).not.toContain("đã có hồ sơ công khai và sao kê minh bạch")
   })
 })
