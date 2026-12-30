@@ -116,6 +116,7 @@ describe("public-guides (Give v104B #1425, v106B #1447 & v108B #1469)", () => {
         expect(detectTextPiiKinds(text), `${guide.id}: ${text}`).toEqual([])
         expect(text, `${guide.id}: ${text}`).not.toMatch(FORBIDDEN_JARGON_RE)
         expect(text, `${guide.id}: ${text}`).not.toMatch(FORBIDDEN_CSR_TAX_CLAIMS_RE)
+        expect(text, `${guide.id}: ${text}`).not.toMatch(/\/\[[a-z0-9_-]+\]/i)
       }
 
       for (const href of [

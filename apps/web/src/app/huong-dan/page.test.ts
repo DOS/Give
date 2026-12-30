@@ -95,7 +95,7 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
     const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
     expect(new Set(ids).size).toBe(ids.length)
 
-    // Quick jump anchors point to all 4 guide IDs with >= 44px touch targets
+    // Quick jump anchors point to all 6 guide IDs with >= 44px touch targets
     const jumpNav = doc.querySelector('nav[aria-label="Chuyển nhanh tới từng hướng dẫn"]')
     expect(jumpNav).not.toBeNull()
     const jumpLinks = Array.from(jumpNav?.querySelectorAll<HTMLAnchorElement>("a[href^='#']") ?? [])

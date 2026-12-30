@@ -103,8 +103,8 @@ export default function PublicGuideHubPage() {
               Hướng dẫn thiện nguyện minh bạch từng bước
             </h1>
             <p className="mt-3 max-w-[68ch] text-muted sm:mt-4">
-              Từ kiểm tra bài kêu gọi trước khi chuyển khoản, chuẩn bị hồ sơ Nghị định 93/2021, kiểm tra sao kê không lộ
-              thông tin cá nhân đến tài trợ đối ứng 1:1 cho doanh nghiệp.
+              Từ kiểm tra bài kêu gọi và ủng hộ an toàn, mở chiến dịch minh bạch trong 5 phút, chuẩn bị hồ sơ Nghị định
+              93/2021, kiểm tra sao kê không lộ thông tin cá nhân đến tài trợ đối ứng 1:1 cho doanh nghiệp.
             </p>
 
             <nav aria-label="Chuyển nhanh tới từng hướng dẫn" className="mt-6">

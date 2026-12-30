@@ -437,9 +437,9 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
       },
       {
         id: "verify-receipt-page",
-        title: "Tra cứu biên nhận đối soát tại trang /donations/[code]",
+        title: "Tra cứu biên nhận đối soát bằng mã GV",
         summary:
-          "Mở lại đường dẫn biên nhận theo mã GV của bạn để theo dõi trạng thái đối chiếu sao kê (tự động dưới 60 giây với tài khoản có bật đối soát trực tiếp, hỗ trợ 47 ngân hàng tại Việt Nam).",
+          "Mở lại trang biên nhận khi đã đăng nhập hoặc sao chép đường dẫn theo dõi (hiệu lực 7 ngày trên thiết bị khác) để theo dõi trạng thái đối chiếu sao kê (hỗ trợ đối chiếu sao kê 47 ngân hàng tại Việt Nam; tự động dưới 60 giây với tài khoản có bật đối soát trực tiếp).",
       },
       {
         id: "verify-external-links",
@@ -451,8 +451,8 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
     checklistSummary: "Xem lưu ý an toàn & bảo vệ thông tin cho người ủng hộ",
     checklistItems: [
       "Không đăng công khai ảnh chụp màn hình biên lai còn lộ số tài khoản nguồn, số dư cá nhân hoặc số điện thoại lên mạng xã hội.",
-      "Mọi khoản đóng góp trên Give.vn chuyển thẳng vào tài khoản riêng của chiến dịch với 0% phí nền tảng — Give.vn không giữ hộ tiền.",
-      "Lưu lại đường dẫn biên nhận theo mã GV để đối chiếu trực tiếp khoản ủng hộ trên bảng sao kê công khai bất cứ lúc nào.",
+      "Mọi khoản đóng góp trên Give.vn chuyển thẳng vào tài khoản riêng của chiến dịch với 0% phí nền tảng. Give.vn không giữ hộ tiền.",
+      "Đăng nhập hoặc sao chép đường dẫn theo dõi từ trang biên nhận (hiệu lực 7 ngày trên thiết bị khác) để xem lại trạng thái đối chiếu mã GV trên bảng sao kê công khai.",
     ],
     toolAction: {
       href: "/chien-dich",
@@ -477,7 +477,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
         id: "ung-ho-receipt-time",
         question: "Sau khi chuyển khoản ủng hộ, bao lâu thì biên nhận của tôi hiển thị đã đối soát?",
         answer:
-          "Với các chiến dịch sử dụng tài khoản có bật đối soát tự động (hỗ trợ 47 ngân hàng tại Việt Nam), hệ thống thường đối chiếu mã GV và cập nhật biên nhận dưới 60 giây. Với chiến dịch đối chiếu qua sao kê định kỳ do người tổ chức tải lên, trạng thái sẽ cập nhật ngay sau lần nhập sao kê kế tiếp.",
+          "Với các chiến dịch sử dụng tài khoản có bật đối soát tự động, hệ thống thường đối chiếu mã GV và cập nhật biên nhận dưới 60 giây. Với chiến dịch đối chiếu qua sao kê định kỳ (hỗ trợ 47 ngân hàng tại Việt Nam), trạng thái sẽ cập nhật ngay sau lần nhập sao kê kế tiếp.",
       },
       {
         id: "ung-ho-wrong-code",
