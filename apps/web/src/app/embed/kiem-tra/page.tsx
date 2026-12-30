@@ -23,7 +23,7 @@ export interface EmbedKiemTraPageProps {
 
 /**
  * Clickjacking-safe, chrome-free, read-only mini widget for third-party
- * `<iframe>` embeds (`/embed/kiem-tra`, DOS/Give#1415 — Give v103E).
+ * `<iframe>` embeds (`/embed/kiem-tra`, DOS/Give#1415, Give v103E).
  *
  * Security & privacy invariants:
  * - Zero database queries, zero cookies, zero session lookups, zero AI calls.
@@ -50,7 +50,7 @@ export default async function EmbedKiemTraPage({ searchParams }: EmbedKiemTraPag
       <div
         className={clsx(
           "flex min-w-0 flex-1 flex-col justify-between",
-          options.compact ? "gap-2 p-2.5 @xs/card:p-3" : "gap-2.5 p-3 @xs/card:gap-3 @xs/card:p-4"
+          options.compact ? "gap-2 p-2.5 @sm/card:p-3" : "gap-2.5 p-3 @sm/card:gap-3 @sm/card:p-4"
         )}
       >
         <div className="min-w-0">
@@ -72,7 +72,7 @@ export default async function EmbedKiemTraPage({ searchParams }: EmbedKiemTraPag
           </div>
 
           {!options.compact && (
-            <p className="mt-1 text-sm text-muted">
+            <p className="mt-1 line-clamp-2 text-sm text-muted">
               Dán link Facebook, Threads, X, TikTok hoặc trang web để kiểm tra miễn phí trước khi chuyển tiền.
             </p>
           )}
@@ -92,21 +92,21 @@ export default async function EmbedKiemTraPage({ searchParams }: EmbedKiemTraPag
           <input
             id="embed-kiem-tra-url"
             name="url"
-            type="url"
+            type="text"
             inputMode="url"
             required
             maxLength={2048}
             autoComplete="off"
             spellCheck={false}
             placeholder="Dán link bài kêu gọi từ thiện cần kiểm tra..."
-            className="field min-h-11 min-w-0 flex-1 text-sm"
+            className="field min-h-11 min-w-0 flex-1 text-base @sm/card:text-sm"
           />
           <button
             type="submit"
             className={buttonClass({
               variant: "primary",
               size: options.compact ? "sm" : "md",
-              className: "max-@sm/card:w-full min-h-11 shrink-0 whitespace-nowrap",
+              className: "min-h-11 w-full shrink-0 whitespace-nowrap @sm/card:w-auto",
             })}
           >
             <SearchIcon width={18} height={18} />

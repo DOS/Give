@@ -18,7 +18,7 @@ import {
 
 /**
  * Progressive-disclosure Community Mod Toolkit rendered below the FAQ on
- * `/kiem-tra` (DOS/Give#1415 — Give v103E).
+ * `/kiem-tra` (DOS/Give#1415, Give v103E).
  *
  * Security & React 19 invariants:
  * - Zero `@/server/*`, `node:*`, `@/lib/supabase`, or AI Gateway imports.
@@ -50,10 +50,7 @@ export function KiemTraModToolkit() {
         }
       }}
     >
-      <summary
-        onClick={() => setHasOpened(true)}
-        className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 rounded-md px-4 py-4 text-left text-base font-semibold text-fg transition-colors duration-150 hover:text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none sm:px-6 [&::-webkit-details-marker]:hidden"
-      >
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 rounded-md px-4 py-4 text-left text-base font-semibold text-fg transition-colors duration-150 hover:text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none sm:px-6 [&::-webkit-details-marker]:hidden">
         <span className="flex min-w-0 items-center gap-3">
           <span className="inline-flex size-9 shrink-0 items-center justify-center rounded bg-primary-soft text-primary">
             <CodeIcon width={20} height={20} />
@@ -205,7 +202,7 @@ export function KiemTraModToolkit() {
               <h3 className="text-h3 text-fg">2. Dùng nhanh 1 chạm cho Admin nhóm (Bookmarklet)</h3>
               <p className="mt-1 max-w-[68ch] text-sm text-muted">
                 Kiểm tra bài kêu gọi đang xem trên Facebook, Threads, X, TikTok hoặc trang web chỉ với 1 lần bấm dấu
-                trang — không cần cài tiện ích mở rộng, không tải mã từ bên ngoài.
+                trang: không cần cài tiện ích mở rộng, không tải mã từ bên ngoài.
               </p>
             </div>
           </div>
@@ -244,7 +241,7 @@ export function KiemTraModToolkit() {
             </li>
             <li>
               Khi đang xem một bài kêu gọi trên Facebook, Threads hoặc website, bấm dấu trang đó để mở sẵn đường dẫn
-              trên Give.vn — hệ thống chỉ điền sẵn link và luôn chờ bạn bấm xác nhận.
+              trên Give.vn. Hệ thống chỉ điền sẵn link và luôn chờ bạn bấm xác nhận.
             </li>
           </ol>
         </div>

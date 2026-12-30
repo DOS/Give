@@ -3,7 +3,7 @@
  * - `/embed/kiem-tra` read-only mini widget URL & `<iframe>` snippet builder
  * - Zero-install 1-click Bookmarklet code generator
  *
- * Security & privacy invariants (DOS/Give#1415 — Give v103E):
+ * Security & privacy invariants (DOS/Give#1415, Give v103E):
  * - Zero server-only, Node, Supabase, or AI Gateway imports.
  * - Strict query parameter allowlisting (`theme`: `"light" | "dark"`, `compact`: boolean).
  * - Strict HTML attribute escaping on every interpolated `<iframe>` attribute.
@@ -23,8 +23,8 @@ export const KIEM_TRA_EMBED_THEME_LABELS: Record<KiemTraEmbedTheme, string> = {
   dark: "Tối",
 }
 
-export const KIEM_TRA_EMBED_HEIGHT_DEFAULT = 260
-export const KIEM_TRA_EMBED_HEIGHT_COMPACT = 200
+export const KIEM_TRA_EMBED_HEIGHT_DEFAULT = 300
+export const KIEM_TRA_EMBED_HEIGHT_COMPACT = 216
 
 export const KIEM_TRA_EMBED_DEFAULT_TITLE = "Kiểm tra độ tin cậy bài kêu gọi thiện nguyện · Give.vn"
 

@@ -53,7 +53,7 @@ describe("KiemTraModToolkit (Give v103E, DOS/Give#1415)", () => {
     const iframe = container.querySelector<HTMLIFrameElement>("[data-mod-toolkit-preview-frame]")
     expect(iframe).not.toBeNull()
     expect(iframe?.getAttribute("src")).toBe("/embed/kiem-tra")
-    expect(iframe?.getAttribute("height")).toBe("260")
+    expect(iframe?.getAttribute("height")).toBe("300")
     expect(iframe?.getAttribute("referrerpolicy")).toBe("no-referrer")
 
     const iframeCode = container.querySelector<HTMLTextAreaElement>("[data-mod-toolkit-iframe-code]")
@@ -67,9 +67,9 @@ describe("KiemTraModToolkit (Give v103E, DOS/Give#1415)", () => {
     })
 
     expect(iframe?.getAttribute("src")).toBe("/embed/kiem-tra?theme=dark&compact=1")
-    expect(iframe?.getAttribute("height")).toBe("200")
+    expect(iframe?.getAttribute("height")).toBe("216")
     expect(iframeCode?.value).toContain('src="https://give.vn/embed/kiem-tra?theme=dark&amp;compact=1"')
-    expect(iframeCode?.value).toContain('height="200"')
+    expect(iframeCode?.value).toContain('height="216"')
 
     // Bookmarklet code contains safe noopener,noreferrer + /kiem-tra?url=
     const bookmarkletField = container.querySelector<HTMLTextAreaElement>("[data-mod-toolkit-bookmarklet-code]")

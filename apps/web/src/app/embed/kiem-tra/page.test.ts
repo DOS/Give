@@ -68,7 +68,8 @@ describe("/embed/kiem-tra mini widget (Give v103E, DOS/Give#1415)", () => {
 
     const input = form?.querySelector<HTMLInputElement>('input[name="url"]')
     expect(input).not.toBeNull()
-    expect(input?.getAttribute("type")).toBe("url")
+    expect(input?.getAttribute("type")).toBe("text")
+    expect(input?.getAttribute("inputmode")).toBe("url")
     expect(input?.hasAttribute("required")).toBe(true)
     expect(input?.getAttribute("placeholder")).toContain("Dán link bài kêu gọi")
 
