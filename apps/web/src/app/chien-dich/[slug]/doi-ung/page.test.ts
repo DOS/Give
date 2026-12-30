@@ -838,4 +838,71 @@ describe("CsrImpactCertificatePage money honesty, QR verification & A4 print hyg
       vi.useRealTimers()
     }
   })
+
+  it("mounts screen-only CsrCertificateShareKit with accurate BigInt totals, zero extra DB queries, Decree 13 zero-PII, and #1208 neutrality (Give v112B, DOS/Give#1514)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return {
+          data: {
+            ...campaignFixture("live", "give"),
+            title: "Xây trường Bản Mây 0912345678 lienhe@banmay.vn",
+          },
+        }
+      }
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return {
+          data: [
+            {
+              ...defaultSponsorMatches()[0],
+              sponsor_name: "Tập đoàn Mùa Xuân csr@muaxuan.vn 19036512345678",
+            },
+            defaultSponsorMatches()[1],
+          ],
+        }
+      }
+      return baseHandler(call)
+    }
+
+    const html = renderToStaticMarkup(await CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) }))
+    const normalizedHtml = html.replace(/\u00a0/g, " ")
+    const doc = parseDoc(normalizedHtml)
+
+    const kit = doc.querySelector("[data-csr-certificate-share-kit]")
+    expect(kit).not.toBeNull()
+    expect(kit?.getAttribute("class")).toContain("print:hidden")
+    expect(kit?.getAttribute("class")).toContain("bg-surface")
+
+    const socialPreview = kit?.querySelector('[data-csr-share-preview="social"]')?.textContent ?? ""
+    const linkedinPreview = kit?.querySelector('[data-csr-share-preview="linkedin"]')?.textContent ?? ""
+    expect(socialPreview.length).toBeGreaterThan(50)
+    expect(linkedinPreview.length).toBeGreaterThan(50)
+
+    for (const preview of [socialPreview, linkedinPreview]) {
+      expect(preview).toContain("Xây trường Bản Mây")
+      expect(preview).toContain("Tập đoàn Mùa Xuân")
+      expect(preview).toContain("Công ty Cổ phần Ánh Dương")
+      expect(preview).toContain("22.000.000 ₫")
+      expect(preview).toContain("18.000.000 ₫")
+      expect(preview).toContain("65.000.000 ₫")
+      expect(preview).not.toContain("40.000.000 ₫")
+      expect(preview).toContain(`https://give.vn/chien-dich/${SLUG}/doi-ung`)
+      expect(preview).toContain(`https://give.vn/chien-dich/${SLUG}/sao-ke`)
+      expect(preview).toContain("không thay thế hóa đơn tài chính hay chứng từ thuế")
+      // Decree 13 zero-PII: raw emails, phone, bank account, and masked account tail never leak into captions
+      expect(preview).not.toMatch(/0912345678|lienhe@banmay|csr@muaxuan|19036512345678|5678|\[đã ẩn/)
+      // #1208 legal neutrality
+      expect(preview).not.toMatch(/\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|thuế\s*TNDN|\bCIT\b|khấu trừ/i)
+    }
+
+    // Zero extra DB queries beyond the 4 existing certificate reads (campaigns, sponsor matches, organizer, account changes)
+    expect(state.dbServiceCalls).toBe(0)
+    expect(state.anonCalls.map((c) => c.target)).toEqual([
+      "campaigns",
+      "rpc:list_public_campaign_sponsor_matches",
+      "rpc:public_organizer",
+      "public_account_changes",
+    ])
+  })
 })
