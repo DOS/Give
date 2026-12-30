@@ -575,6 +575,8 @@ describe("csr-proposal engine (DOS/Give#552)", () => {
       expect(post).toContain("không thu hộ và không giữ tiền trung gian")
       expect(post).toContain("sao kê ngân hàng công khai")
       expect(post).toContain(CSR_CORPORATE_INFO_URL)
+      expect(post).toContain("chỉ đăng sau khi doanh nghiệp và đơn vị tổ chức đã xác nhận tài trợ bằng văn bản")
+      expect(post).toContain("không phải hợp đồng cam kết pháp lý ràng buộc")
       expect(post).toContain("#GiveVN")
 
       expect(post).not.toMatch(FORBIDDEN_TAX_CLAIMS_RE)
@@ -619,11 +621,26 @@ describe("csr-proposal engine (DOS/Give#552)", () => {
         maxSponsorMatchVnd: BigInt(20_000_000_000),
         durationDays: 60,
       })
-      expect(multiBillion).toContain("20.000.000.000 ₫")
+      expect(multiBillion).toContain("trần cam kết tối đa 20.000.000.000 ₫")
       expect(multiBillion).toContain("25.000.000.000 ₫")
       expect(multiBillion).toContain("45.000.000.000 ₫")
+      expect(multiBillion).toContain("1,8×")
       expect(multiBillion).not.toMatch(FORBIDDEN_TAX_CLAIMS_RE)
       expect(detectTextPiiKinds(multiBillion)).toEqual([])
+
+      // Exceeds Number.MAX_SAFE_INTEGER: exact BigInt text preserved while URL omits oversized params
+      const ultraLarge = buildCsrPublicAnnouncementPost({
+        sectorId: "giao-duc",
+        ratioId: "1:1",
+        communityTargetVnd: BigInt("9007199254740993"),
+        maxSponsorMatchVnd: BigInt("9007199254740993"),
+      })
+      expect(ultraLarge).toContain("9.007.199.254.740.993 ₫")
+      expect(ultraLarge).toContain("18.014.398.509.481.986 ₫")
+      const ultraUrl = new URL(ultraLarge.match(/https:\/\/[^\s)]+\/de-xuat-csr\?[^\s)]+/)![0])
+      expect(ultraUrl.searchParams.has("cap")).toBe(false)
+      expect(ultraUrl.searchParams.has("goal")).toBe(false)
+      expect(detectTextPiiKinds(ultraLarge)).toEqual([])
 
       const zeroCap = buildCsrPublicAnnouncementPost({
         sectorId: "giao-duc",
@@ -632,12 +649,33 @@ describe("csr-proposal engine (DOS/Give#552)", () => {
         maxSponsorMatchVnd: BigInt(0),
         durationDays: 30,
       })
+      expect(zeroCap).toContain("Dự kiến khởi động chương trình đồng hành tài trợ đối ứng 1:1")
+      expect(zeroCap).not.toContain("chính thức")
+      expect(zeroCap).not.toContain("0 ₫")
       expect(zeroCap).not.toContain("Cộng hưởng từng lượt ủng hộ")
       expect(zeroCap).toContain("Xem và tùy chỉnh kịch bản đối ứng")
-      const zeroUrl = new URL(zeroCap.match(/https:\/\/[^\s)]+\/de-xuat-csr\?[^\s)]+/)![0])
-      expect(zeroUrl.searchParams.has("cap")).toBe(false)
-      expect(zeroUrl.searchParams.get("goal")).toBe("100.000.000")
+      const zeroCapUrl = new URL(zeroCap.match(/https:\/\/[^\s)]+\/de-xuat-csr\?[^\s)]+/)![0])
+      expect(zeroCapUrl.searchParams.has("cap")).toBe(false)
+      expect(zeroCapUrl.searchParams.get("goal")).toBe("100.000.000")
       expect(detectTextPiiKinds(zeroCap)).toEqual([])
+
+      const zeroGoal = buildCsrPublicAnnouncementPost({
+        sectorId: "nuoc-sach-moi-truong",
+        ratioId: "1:1",
+        communityTargetVnd: BigInt(0),
+        maxSponsorMatchVnd: BigInt(150_000_000),
+        sponsorCompanyName: "Công ty Cổ phần Xanh Việt",
+        durationDays: 45,
+      })
+      expect(zeroGoal).toContain("Công ty Cổ phần Xanh Việt chuẩn bị khởi động chương trình tài trợ đối ứng 1:1")
+      expect(zeroGoal).not.toContain("chính thức")
+      expect(zeroGoal).not.toContain("0 ₫")
+      expect(zeroGoal).not.toContain("Cộng hưởng từng lượt ủng hộ")
+      expect(zeroGoal).toContain("Xem và tùy chỉnh kịch bản đối ứng")
+      const zeroGoalUrl = new URL(zeroGoal.match(/https:\/\/[^\s)]+\/de-xuat-csr\?[^\s)]+/)![0])
+      expect(zeroGoalUrl.searchParams.get("cap")).toBe("150.000.000")
+      expect(zeroGoalUrl.searchParams.has("goal")).toBe(false)
+      expect(detectTextPiiKinds(zeroGoal)).toEqual([])
     })
 
     it("strictly sanitizes origin and defensively scrubs Decree 13 PII, XSS, and runtime contact fields", () => {

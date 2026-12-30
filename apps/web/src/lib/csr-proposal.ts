@@ -1133,20 +1133,26 @@ function assembleCsrPublicAnnouncementPost(params: {
   hasCompleteAmounts: boolean
 }): string {
   const { sponsorCompany, campaignTitle, sectorLabel, durationDays, math, scenarioUrl, hasCompleteAmounts } = params
+  const hasPositiveBudget = math.maxSponsorMatchVnd > BigInt(0) && math.communityTargetVnd > BigInt(0)
 
-  const headline = sponsorCompany
-    ? `${sponsorCompany} chính thức đồng hành tài trợ đối ứng ${math.ratioLabel} cùng chiến dịch "${campaignTitle}"!`
-    : `Chính thức phát động chương trình đồng hành tài trợ đối ứng ${math.ratioLabel} cùng chiến dịch "${campaignTitle}"!`
+  const headline = hasPositiveBudget
+    ? sponsorCompany
+      ? `${sponsorCompany} chính thức đồng hành tài trợ đối ứng ${math.ratioLabel} cùng chiến dịch "${campaignTitle}"!`
+      : `Chính thức phát động chương trình đồng hành tài trợ đối ứng ${math.ratioLabel} cùng chiến dịch "${campaignTitle}"!`
+    : sponsorCompany
+      ? `${sponsorCompany} chuẩn bị khởi động chương trình tài trợ đối ứng ${math.ratioLabel} cùng chiến dịch "${campaignTitle}".`
+      : `Dự kiến khởi động chương trình đồng hành tài trợ đối ứng ${math.ratioLabel} cùng chiến dịch "${campaignTitle}".`
 
   const intro = `Trong ${durationDays} ngày tới (lĩnh vực ${sectorLabel}), mỗi đóng góp từ tập thể nhân viên, khách hàng và cộng đồng sẽ cùng chúng tôi nhân rộng giá trị thiết thực tới người thụ hưởng.`
 
-  const matchSummaryLine =
-    math.actualMatchedVnd === math.maxSponsorMatchVnd
+  const matchSummaryLine = !hasPositiveBudget
+    ? `- Khung đối ứng ${math.ratioLabel}: đang cập nhật mục tiêu cộng đồng và trần cam kết đối ứng VNĐ trước khi công bố.`
+    : math.actualMatchedVnd === math.maxSponsorMatchVnd
       ? `- Khung đối ứng ${math.ratioLabel}: trần cam kết tối đa ${formatBigIntVnd(math.maxSponsorMatchVnd)} + mục tiêu cộng đồng ${formatBigIntVnd(math.communityTargetVnd)} → mở khóa tổng tác động ${formatBigIntVnd(math.totalProjectedImpactVnd)} (${math.effectiveMultiplierLabel}).`
       : `- Khung đối ứng ${math.ratioLabel}: đối ứng dự kiến ${formatBigIntVnd(math.actualMatchedVnd)} (trần cam kết tối đa ${formatBigIntVnd(math.maxSponsorMatchVnd)}) + mục tiêu cộng đồng ${formatBigIntVnd(math.communityTargetVnd)} → mở khóa tổng tác động ${formatBigIntVnd(math.totalProjectedImpactVnd)} (${math.effectiveMultiplierLabel}).`
 
   const donorImpactLine =
-    math.singleDonorExample.sponsorMatchVnd > BigInt(0)
+    hasPositiveBudget && math.singleDonorExample.sponsorMatchVnd > BigInt(0)
       ? `- Cộng hưởng từng lượt ủng hộ: mỗi ${formatBigIntVnd(math.singleDonorExample.donationVnd)} từ cộng đồng kích hoạt thêm ${formatBigIntVnd(math.singleDonorExample.sponsorMatchVnd)} đối ứng = ${formatBigIntVnd(math.singleDonorExample.totalImpactVnd)} gửi trọn tới chiến dịch.`
       : null
 
@@ -1158,6 +1164,9 @@ function assembleCsrPublicAnnouncementPost(params: {
     : `Xem và tùy chỉnh kịch bản đối ứng (không kèm dữ liệu cá nhân): ${scenarioUrl}`
 
   const corporateLine = `Tìm hiểu chương trình doanh nghiệp đồng hành CSR tại: ${CSR_CORPORATE_INFO_URL}`
+
+  const disclaimerLine =
+    "Lưu ý: Mẫu công bố tham khảo (chỉ đăng sau khi doanh nghiệp và đơn vị tổ chức đã xác nhận tài trợ bằng văn bản; không phải hợp đồng cam kết pháp lý ràng buộc)."
 
   const hashtags = "#CSR #ThienNguyenMinhBach #DoiUngCSR #GiveVN"
 
@@ -1173,6 +1182,7 @@ function assembleCsrPublicAnnouncementPost(params: {
     scenarioLine,
     corporateLine,
     "",
+    disclaimerLine,
     hashtags,
   ].join("\n")
 }

@@ -1115,12 +1115,12 @@ export function CsrProposalClient({ initialSearch, origin: configuredOrigin }: C
               >
                 <div className="card p-4 sm:p-6">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-1.5 text-sm text-muted">
+                    <div className="flex min-w-0 items-center gap-1.5 text-sm text-muted">
                       <span>Bài đăng công bố đồng hành CSR</span>
                       <InfoTip label="Giải thích nội dung bài đăng công bố đồng hành CSR trên LinkedIn và Fanpage">
-                        Sẵn sàng đăng tải trên trang LinkedIn hoặc Facebook Fanpage doanh nghiệp khi phát động chương
-                        trình đối ứng, đã lọc tự động dữ liệu cá nhân theo Nghị định 13 và đính kèm liên kết kịch bản
-                        minh bạch.
+                        Chỉ đăng trên trang LinkedIn hoặc Facebook Fanpage sau khi doanh nghiệp đã xác nhận tài trợ đối
+                        ứng bằng văn bản; nội dung đã lọc tự động dữ liệu cá nhân theo Nghị định 13 và đính kèm liên kết
+                        kịch bản minh bạch.
                       </InfoTip>
                     </div>
                     <CopyButton
