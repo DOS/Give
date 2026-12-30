@@ -154,6 +154,7 @@ describe("buildDonationReceiptModel (DOS/Give#395)", () => {
     expect(model!.receivedAmount).toBe(250_000)
     expect(model!.receivedAmountText).toContain("250.000")
     expect(model!.campaignTitle).toBe("Bữa trưa cho em")
+    expect(model!.campaignType).toBe("give")
     expect(model!.campaignTypeLabel).toBe("Từ thiện")
     expect(model!.isCampaignPublic).toBe(true)
     expect(model!.organizerName).toBe("Quỹ Bữa Trưa")
@@ -245,6 +246,7 @@ describe("buildPublicCampaignShareTarget (DOS/Give#1152)", () => {
     const target = buildPublicCampaignShareTarget(model)
 
     expect(target).not.toBeNull()
+    expect(target!.slug).toBe("nuoi-em")
     expect(target!.path).toBe("/chien-dich/nuoi-em")
     expect(target!.origin).toBe("https://give.vn")
     expect(target!.title).toBe("Bữa trưa cho em")

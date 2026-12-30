@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/Button"
 import { CheckBadgeIcon, PrinterIcon, ShieldIcon } from "@/components/ui/icons"
 import { RefCode } from "@/components/ui/RefCode"
 import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
+import { TYPE_LABELS, type CampaignType } from "@/lib/campaigns"
 import { buildVerificationQrSvgData } from "@/lib/decree-93-report"
 import {
   buildPublicCampaignShareTarget,
@@ -19,6 +20,7 @@ import {
   RECEIPT_SHARE_HEADING,
   type DonationReceiptModel,
 } from "@/lib/donation-receipt"
+import { buildDonorShareCaption, DONOR_CAPTION_COPY_LABEL, DONOR_CAPTION_TOAST_LABEL } from "@/lib/donor-share-caption"
 import { SLUG_PATTERN } from "@/lib/slug"
 
 const noSubscribe = () => () => {}
@@ -93,6 +95,16 @@ export function VerifiedReceiptCard({ receipt }: { receipt: DonationReceiptModel
   }
 
   const shareTarget = buildPublicCampaignShareTarget(receipt)
+  const shareCampaignType: CampaignType =
+    receipt.campaignType ?? (receipt.campaignTypeLabel === TYPE_LABELS.back ? "back" : "give")
+  const donorInviteCaption = shareTarget
+    ? buildDonorShareCaption({
+        campaignTitle: shareTarget.title,
+        campaignSlug: shareTarget.slug,
+        campaignType: shareCampaignType,
+        origin: resolveDisplayOrigin(shareTarget.origin, browserOrigin),
+      })
+    : null
 
   return (
     <article
@@ -259,6 +271,27 @@ export function VerifiedReceiptCard({ receipt }: { receipt: DonationReceiptModel
               shareText={shareTarget.shareText}
               className="mt-3"
             />
+            {donorInviteCaption && (
+              <div data-receipt-invite-caption="" className="mt-4 border-t border-border pt-4 print:hidden">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-muted">Lời mời bạn bè sẵn để dán Zalo / Facebook</p>
+                    <p
+                      data-receipt-invite-caption-text=""
+                      className="mt-1.5 rounded-md border border-border bg-raised p-3 text-sm break-words whitespace-pre-line text-fg"
+                    >
+                      {donorInviteCaption}
+                    </p>
+                  </div>
+                  <CopyButton
+                    value={donorInviteCaption}
+                    label={DONOR_CAPTION_COPY_LABEL}
+                    toastLabel={DONOR_CAPTION_TOAST_LABEL}
+                    className="min-h-11 w-full sm:w-auto print:hidden"
+                  />
+                </div>
+              </div>
+            )}
           </div>
         )}
 

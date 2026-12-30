@@ -12,6 +12,12 @@ import {
   type DonationReceiptInput,
   type DonationReceiptModel,
 } from "@/lib/donation-receipt"
+import {
+  DONOR_CAPTION_COPY_LABEL,
+  DONOR_CAPTION_TRUST_LINE,
+  DONOR_CAPTION_VERIFY_LINE,
+} from "@/lib/donor-share-caption"
+import { detectTextPiiKinds } from "@/lib/pii-guard"
 
 import { VerifiedReceiptCard } from "./VerifiedReceiptCard"
 
@@ -425,5 +431,77 @@ describe("VerifiedReceiptCard (DOS/Give#395)", () => {
 
     expect(container.querySelector("[data-receipt-share]")).toBeNull()
     expect(container.querySelector("[data-share-buttons]")).toBeNull()
+    expect(container.querySelector("[data-receipt-invite-caption]")).toBeNull()
+  })
+
+  it("renders a print:hidden 1-click Decree-13-safe donor invite caption button with zero PII, amount, or receipt code (Give v105D, DOS/Give#1438)", async () => {
+    window.location.href = "https://give.vn/donations/GVABCDEFG"
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    })
+
+    await act(async () => {
+      root.render(
+        createElement(VerifiedReceiptCard, {
+          receipt: makeReceipt({
+            donorName: "Nguyễn Minh",
+            receivedAmount: 250_000,
+            referenceCode: "GVABCDEFG",
+            campaign: {
+              title: "Bữa trưa cho em - SĐT 0912345678",
+              slug: "nuoi-em",
+              status: "live",
+              type: "give",
+            },
+          }),
+        })
+      )
+    })
+
+    const strip = container.querySelector<HTMLElement>("[data-receipt-share]")!
+    expect(strip).not.toBeNull()
+    expect(strip.className).toContain("print:hidden")
+
+    const captionBlock = strip.querySelector<HTMLElement>("[data-receipt-invite-caption]")!
+    expect(captionBlock).not.toBeNull()
+    expect(captionBlock.className).toContain("print:hidden")
+
+    const captionPreview = captionBlock.querySelector<HTMLElement>("[data-receipt-invite-caption-text]")!
+    expect(captionPreview).not.toBeNull()
+    expect(captionPreview.textContent).toContain("Bữa trưa cho em")
+    expect(captionPreview.textContent).toContain("https://give.vn/chien-dich/nuoi-em")
+    expect(captionPreview.textContent).toContain(DONOR_CAPTION_TRUST_LINE)
+    expect(captionPreview.textContent).toContain(DONOR_CAPTION_VERIFY_LINE)
+
+    const copyBtn = Array.from(captionBlock.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.includes(DONOR_CAPTION_COPY_LABEL)
+    )!
+    expect(copyBtn).not.toBeNull()
+    expect(copyBtn.getAttribute("type")).toBe("button")
+    expect(copyBtn.className).toContain("min-h-11")
+    expect(copyBtn.className).toContain("print:hidden")
+    expect(copyBtn.className).not.toContain("btn-primary")
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(1)
+
+    await act(async () => {
+      copyBtn.click()
+    })
+
+    expect(writeText).toHaveBeenCalledTimes(1)
+    const copied = writeText.mock.calls[0]?.[0] as string
+    expect(copied).toBe(captionPreview.textContent)
+    expect(copied).toContain("Bữa trưa cho em")
+    expect(copied).toContain("https://give.vn/chien-dich/nuoi-em")
+    expect(copied).toContain(DONOR_CAPTION_TRUST_LINE)
+    expect(copied).toContain(DONOR_CAPTION_VERIFY_LINE)
+    expect(copied).not.toContain("Nguyễn Minh")
+    expect(copied).not.toContain("250")
+    expect(copied).not.toContain("GVABCDEFG")
+    expect(copied).not.toContain("0912345678")
+    expect(copied).not.toContain("/donations")
+    expect(copied).not.toContain("/sao-ke")
+    expect(detectTextPiiKinds(copied)).toEqual([])
   })
 })

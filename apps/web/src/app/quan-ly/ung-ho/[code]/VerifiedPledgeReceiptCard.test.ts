@@ -6,6 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { RECEIPT_SHARE_HEADING } from "@/lib/donation-receipt"
 import {
+  DONOR_CAPTION_COPY_LABEL,
+  DONOR_CAPTION_TRUST_LINE,
+  DONOR_CAPTION_VERIFY_LINE,
+} from "@/lib/donor-share-caption"
+import { detectTextPiiKinds } from "@/lib/pii-guard"
+import {
   buildPledgeReceiptModel,
   NON_PUBLIC_STATEMENT_NOTE,
   NON_TAX_INVOICE_DISCLAIMER,
@@ -487,5 +493,55 @@ describe("VerifiedPledgeReceiptCard (DOS/Give#406)", () => {
     expect(statusBadge!.parentElement?.className.split(/\s+/)).toEqual(
       expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
     )
+  })
+
+  it("renders a print:hidden 1-click Decree-13-safe back-project invite caption with zero PII, amount, or receipt code (Give v105D, DOS/Give#1438)", async () => {
+    window.location.href = "https://give.vn/quan-ly/ung-ho/GVBK2345"
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    })
+
+    await act(async () => {
+      root.render(
+        createElement(VerifiedPledgeReceiptCard, {
+          receipt: makeReceipt({
+            backerName: "Nguyễn Minh",
+            intendedAmount: 350_000,
+            receivedAmount: 350_000,
+            referenceCode: "GVBK2345",
+          }),
+        })
+      )
+    })
+
+    const captionBlock = container.querySelector<HTMLElement>("[data-receipt-invite-caption]")!
+    expect(captionBlock).not.toBeNull()
+    expect(captionBlock.className).toContain("print:hidden")
+
+    const copyBtn = Array.from(captionBlock.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.includes(DONOR_CAPTION_COPY_LABEL)
+    )!
+    expect(copyBtn).not.toBeNull()
+    expect(copyBtn.className).toContain("min-h-11")
+    expect(copyBtn.className).toContain("print:hidden")
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(1)
+
+    await act(async () => {
+      copyBtn.click()
+    })
+
+    expect(writeText).toHaveBeenCalledTimes(1)
+    const copied = writeText.mock.calls[0]?.[0] as string
+    expect(copied).toContain('đồng hành cùng dự án "Đèn gỗ thủ công"')
+    expect(copied).toContain("https://give.vn/chien-dich/den-go")
+    expect(copied).toContain(DONOR_CAPTION_TRUST_LINE)
+    expect(copied).toContain(DONOR_CAPTION_VERIFY_LINE)
+    expect(copied).not.toContain("Nguyễn Minh")
+    expect(copied).not.toContain("350")
+    expect(copied).not.toContain("GVBK2345")
+    expect(copied).not.toContain("/quan-ly")
+    expect(detectTextPiiKinds(copied)).toEqual([])
   })
 })

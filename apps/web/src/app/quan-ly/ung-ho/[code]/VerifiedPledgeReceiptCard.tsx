@@ -16,6 +16,7 @@ import {
   RECEIPT_SHARE_DESCRIPTION,
   RECEIPT_SHARE_HEADING,
 } from "@/lib/donation-receipt"
+import { buildDonorShareCaption, DONOR_CAPTION_COPY_LABEL, DONOR_CAPTION_TOAST_LABEL } from "@/lib/donor-share-caption"
 import { isPledgeReceiptEligible, NON_PUBLIC_STATEMENT_NOTE, type PledgeReceiptModel } from "@/lib/pledge-receipt"
 import { SLUG_PATTERN } from "@/lib/slug"
 
@@ -93,6 +94,14 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
   }
 
   const shareTarget = buildPublicCampaignShareTarget(receipt)
+  const donorInviteCaption = shareTarget
+    ? buildDonorShareCaption({
+        campaignTitle: shareTarget.title,
+        campaignSlug: shareTarget.slug,
+        campaignType: "back",
+        origin: resolveDisplayOrigin(shareTarget.origin, browserOrigin),
+      })
+    : null
   const showDetailedMoneyBreakdown = receipt.hasRefundDisclosure || receipt.overpaymentBalanceUnavailable
 
   return (
@@ -324,6 +333,27 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
               shareText={shareTarget.shareText}
               className="mt-3"
             />
+            {donorInviteCaption && (
+              <div data-receipt-invite-caption="" className="mt-4 border-t border-border pt-4 print:hidden">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-muted">Lời mời bạn bè sẵn để dán Zalo / Facebook</p>
+                    <p
+                      data-receipt-invite-caption-text=""
+                      className="mt-1.5 rounded-md border border-border bg-raised p-3 text-sm break-words whitespace-pre-line text-fg"
+                    >
+                      {donorInviteCaption}
+                    </p>
+                  </div>
+                  <CopyButton
+                    value={donorInviteCaption}
+                    label={DONOR_CAPTION_COPY_LABEL}
+                    toastLabel={DONOR_CAPTION_TOAST_LABEL}
+                    className="min-h-11 w-full sm:w-auto print:hidden"
+                  />
+                </div>
+              </div>
+            )}
           </div>
         )}
 
