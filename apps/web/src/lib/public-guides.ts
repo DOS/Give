@@ -220,7 +220,7 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
         id: "nd93-individual-rules",
         question: "Cá nhân có được đứng ra kêu gọi thiện nguyện theo Nghị định 93/2021 không?",
         answer:
-          "Có. Cá nhân đủ năng lực hành vi dân sự được vận động hỗ trợ khắc phục thiên tai, dịch bệnh, sự cố hoặc bệnh nhân mắc bệnh hiểm nghèo khi thực hiện đúng yêu cầu thông báo công khai, mở tài khoản nhận riêng cho từng đợt và công khai kết quả thu – chi theo Nghị định 93/2021/NĐ-CP.",
+          "Có. Cá nhân đủ năng lực hành vi dân sự được vận động hỗ trợ khắc phục thiên tai, dịch bệnh, sự cố theo Điều 17 (thông báo công khai, mở tài khoản nhận riêng cho từng đợt và công khai kết quả thu – chi). Với đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo, thực hiện theo Điều 22–24 và vẫn nên dùng tài khoản riêng để dễ đối chiếu sao kê.",
       },
       {
         id: "nd93-dedicated-bank",
