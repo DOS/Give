@@ -32,6 +32,7 @@ import {
   type OgOrganizerProfileInput,
 } from "./og-cards"
 import type { OrganizerScorecard } from "./organizer-scorecard"
+import { detectTextPiiKinds } from "./pii-guard"
 import type { PlatformStats } from "./platform-stats"
 
 function platformStatsFixture(overrides: Partial<PlatformStats> = {}): PlatformStats {
@@ -425,7 +426,7 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     }
   })
 
-  it("builds the Vietnamese Decree 93/2021 compliance checklist card model (DOS/Give#545)", () => {
+  it("builds the Vietnamese Decree 93/2021 compliance checklist card model in plain Vietnamese without truncation or PII (DOS/Give#545, DOS/Give#1450)", () => {
     const model = buildDecree93OgCardModel()
     expect(model).toEqual({
       eyebrow: "Nghị định 93/2021 · 100% trên trình duyệt",
@@ -439,6 +440,12 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     expect(model.subtitle).toContain("10 tiêu chí")
     expect(model.subtitle).toContain("miễn phí")
     expect(model.footer).toBe("give.vn/nghi-dinh-93")
+    const serialized = JSON.stringify(model)
+    expect(serialized).not.toContain("…")
+    expect(serialized).not.toMatch(/0%\s*giữ\s*(?:hộ\s*)?tiền|DOSafe|DOS\s*Claw|\bNAPAS\d*\b|Tingee/i)
+    expect(
+      detectTextPiiKinds([model.eyebrow, model.headline, model.subtitle, ...model.stats, model.footerNote].join(" "))
+    ).toEqual([])
   })
 
   it("builds the Vietnamese zero-custody About page card model (DOS/Give#545)", () => {
@@ -508,21 +515,28 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     expect(model.footer).toBe("give.vn/du-toan")
   })
 
-  it("builds the Vietnamese corporate 1:1 CSR sponsor matching proposal card model (DOS/Give#553)", () => {
+  it("builds the plain-Vietnamese #1208-neutral corporate 1:1 CSR sponsor matching proposal card model without vendor jargon, truncation, or PII (DOS/Give#553, DOS/Give#1450)", () => {
     const model = buildCsrProposalOgCardModel()
     expect(model).toEqual({
       eyebrow: "Đề xuất CSR 1:1 · 100% trên trình duyệt",
       headline: "Tạo đề xuất tài trợ đối ứng CSR 1:1 (1 trang A4)",
       subtitle:
-        "Đối ứng 1:1 nhân đôi tác động · 0% giữ tiền hộ · Sao kê chuẩn Nghị định 93/2021 · Sao chép Zalo/Email & in A4",
-      stats: ["Đối ứng CSR 1:1", "0% giữ tiền hộ", "Miễn phí · In A4"],
+        "Đối ứng 1:1 nhân đôi tác động · Không giữ tiền hộ · Sao kê chuẩn Nghị định 93/2021 · Sao chép Zalo/Email & in A4",
+      stats: ["Đối ứng CSR 1:1", "Không giữ tiền hộ", "Miễn phí · In A4"],
       footer: "give.vn/de-xuat-csr",
       footerNote: "Give.vn · Minh bạch từng đồng",
     })
     expect(model.headline).toContain("CSR 1:1")
-    expect(model.subtitle).toContain("0% giữ tiền hộ")
+    expect(model.subtitle).toContain("Không giữ tiền hộ")
     expect(model.subtitle).toContain("Nghị định 93/2021")
     expect(model.footer).toBe("give.vn/de-xuat-csr")
+    const serialized = JSON.stringify(model)
+    expect(serialized).not.toContain("…")
+    expect(serialized).not.toMatch(/0%\s*giữ\s*(?:hộ\s*)?tiền|DOSafe|DOS\s*Claw|\bNAPAS\d*\b|Tingee/i)
+    expect(serialized).not.toMatch(/20%|TT\s*96\/2015|Thông tư 96|thuế\s*TNDN|\bCIT\b|khấu trừ thuế/i)
+    expect(
+      detectTextPiiKinds([model.eyebrow, model.headline, model.subtitle, ...model.stats, model.footerNote].join(" "))
+    ).toEqual([])
   })
 
   it("builds the Vietnamese DOS Claw AI assistant card model (DOS/Give#577)", () => {

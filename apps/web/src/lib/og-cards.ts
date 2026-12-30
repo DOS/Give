@@ -840,8 +840,8 @@ export function buildCsrProposalOgCardModel(): BrandOgCardModel {
     eyebrow: "Đề xuất CSR 1:1 · 100% trên trình duyệt",
     headline: "Tạo đề xuất tài trợ đối ứng CSR 1:1 (1 trang A4)",
     subtitle:
-      "Đối ứng 1:1 nhân đôi tác động · 0% giữ tiền hộ · Sao kê chuẩn Nghị định 93/2021 · Sao chép Zalo/Email & in A4",
-    stats: ["Đối ứng CSR 1:1", "0% giữ tiền hộ", "Miễn phí · In A4"],
+      "Đối ứng 1:1 nhân đôi tác động · Không giữ tiền hộ · Sao kê chuẩn Nghị định 93/2021 · Sao chép Zalo/Email & in A4",
+    stats: ["Đối ứng CSR 1:1", "Không giữ tiền hộ", "Miễn phí · In A4"],
     footer: "give.vn/de-xuat-csr",
     footerNote: "Give.vn · Minh bạch từng đồng",
   })

@@ -13,6 +13,7 @@ import {
 import { isValidCategorySlug } from "@/lib/category-hubs"
 import { demoCampaignHref, SAMPLE_CAMPAIGN_CARDS } from "@/lib/demo-campaign-cards"
 import { isNavigableOrganizerHandle } from "@/lib/organizer-handle"
+import { PUBLIC_GUIDES, publicGuideHref } from "@/lib/public-guides"
 import { SLUG_PATTERN } from "@/lib/slug"
 import { dbAs } from "@/lib/supabase"
 
@@ -133,6 +134,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly",
       priority: 0.85,
     },
+    ...PUBLIC_GUIDES.map((guide) => ({
+      url: `${origin}${publicGuideHref(guide.id)}`,
+      changeFrequency: "weekly" as const,
+      priority: 0.8,
+    })),
     {
       url: `${origin}/kiem-tra`,
       changeFrequency: "weekly",
