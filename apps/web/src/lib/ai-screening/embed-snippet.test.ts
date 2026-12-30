@@ -134,10 +134,50 @@ describe("embed-snippet (Give v103E Community Mod Toolkit, DOS/Give#1415)", () =
       )
 
       openSpy.mockClear()
-      for (const nonHttpUrl of ["chrome://extensions", "about:blank", "file:///Users/test/a.html"]) {
+      for (const nonHttpUrl of ["chrome://extensions", "about:blank", "file:///Users/test/a.html", "not-a-valid-url"]) {
         run({ href: nonHttpUrl }, { open: openSpy })
       }
       expect(openSpy).not.toHaveBeenCalled()
+    })
+
+    it("strips URL credentials, #hash fragments, and sensitive query parameters before encoding into /kiem-tra?url= (DOS/Give#1424)", () => {
+      const code = buildKiemTraBookmarkletCode()
+      const jsBody = code.slice("javascript:".length)
+      const run = new Function("location", "window", jsBody) as (
+        loc: { href: string },
+        win: { open: ReturnType<typeof vi.fn> }
+      ) => void
+
+      const openSpy = vi.fn()
+      run(
+        {
+          href: "https://alice:topsecret@example.org/bai-viet/123?story_fbid=999&access_token=tok_secret&refresh_token=rt_1&id_token=idt_1&session_id=sid_1&client_secret=cs_1&jwt=j_1&token=abc&email=donor@example.com&phone=0901234567&api_key=k1&q=0912345678&note=private@example.vn#access_token=frag_secret",
+        },
+        { open: openSpy }
+      )
+
+      expect(openSpy).toHaveBeenCalledTimes(1)
+      const openedUrl = String(openSpy.mock.calls[0]?.[0] ?? "")
+      const expectedTarget = "https://example.org/bai-viet/123?story_fbid=999"
+      expect(openedUrl).toBe(`https://give.vn/kiem-tra?url=${encodeURIComponent(expectedTarget)}`)
+      for (const leaked of [
+        "alice",
+        "topsecret",
+        "tok_secret",
+        "rt_1",
+        "idt_1",
+        "sid_1",
+        "cs_1",
+        "j_1",
+        "frag_secret",
+        "donor@example.com",
+        "private@example.vn",
+        "0901234567",
+        "0912345678",
+        "k1",
+      ]) {
+        expect(openedUrl, leaked).not.toContain(leaked)
+      }
     })
   })
 })

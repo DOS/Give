@@ -159,4 +159,61 @@ describe("GET /api/cron/activate", () => {
       spy.mockRestore()
     }
   })
+
+  it("retries transient pre-activation snapshot failures and stops before activation if snapshot keeps failing (DOS/Give#1424)", async () => {
+    const ID_A = "11111111-1111-4111-8111-111111111111"
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      // 1. Transient snapshot DB error recovers on attempt 2 -> activates and schedules launch alert
+      let snapshotAttempt = 0
+      state.handler = (call) => {
+        if (call.target === "campaigns") {
+          snapshotAttempt += 1
+          if (snapshotAttempt === 1) return { error: { code: "57014", message: "statement timeout" } }
+          return { data: [{ id: ID_A }] }
+        }
+        if (call.target === "rpc:activate_scheduled_campaigns") return { data: 1 }
+        return undefined
+      }
+      const recovered = await GET(request(`Bearer ${SECRET}`))
+      expect(recovered.status).toBe(200)
+      expect(await recovered.json()).toEqual({ activated: 1 })
+      expect(snapshotAttempt).toBe(2)
+      expect(state.scheduleActivatedMock).toHaveBeenCalledWith([ID_A])
+
+      // 2. Persistent snapshot DB error stops BEFORE activation so campaigns never go live without launch alerts
+      state.calls.length = 0
+      state.scheduleActivatedMock.mockClear()
+      vi.mocked(revalidatePath).mockClear()
+      state.handler = (call) => {
+        if (call.target === "campaigns") return { error: { code: "57014", message: "statement timeout" } }
+        if (call.target === "rpc:activate_scheduled_campaigns") return { data: 1 }
+        return undefined
+      }
+      const failedErr = await GET(request(`Bearer ${SECRET}`))
+      expect(failedErr.status).toBe(500)
+      expect(await failedErr.json()).toEqual({ error: "activation_failed" })
+      expect(state.calls.filter((c) => c.target === "campaigns")).toHaveLength(2)
+      expect(state.calls.some((c) => c.target === "rpc:activate_scheduled_campaigns")).toBe(false)
+      expect(state.scheduleActivatedMock).not.toHaveBeenCalled()
+      expect(revalidatePath).not.toHaveBeenCalled()
+
+      // 3. Persistent thrown snapshot error also stops BEFORE activation
+      state.calls.length = 0
+      state.handler = (call) => {
+        if (call.target === "campaigns") throw new Error("network reset")
+        if (call.target === "rpc:activate_scheduled_campaigns") return { data: 1 }
+        return undefined
+      }
+      const failedThrow = await GET(request(`Bearer ${SECRET}`))
+      expect(failedThrow.status).toBe(500)
+      expect(await failedThrow.json()).toEqual({ error: "activation_failed" })
+      expect(state.calls.filter((c) => c.target === "campaigns")).toHaveLength(2)
+      expect(state.calls.some((c) => c.target === "rpc:activate_scheduled_campaigns")).toBe(false)
+      expect(state.scheduleActivatedMock).not.toHaveBeenCalled()
+      expect(revalidatePath).not.toHaveBeenCalled()
+    } finally {
+      spy.mockRestore()
+    }
+  })
 })
