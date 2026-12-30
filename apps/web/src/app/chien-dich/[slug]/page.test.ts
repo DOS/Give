@@ -5061,4 +5061,73 @@ describe("CampaignPage zero-login email alert box visibility (DOS/Give#1178)", (
     const draftDoc = parseDoc(draftHtml)
     expect(draftDoc.querySelector('[data-slot="campaign-email-alert-box"]')).toBeNull()
   })
+
+  it("wires server-computed pre-launch countdown badge and 1-click invite share button on prelaunch_public campaigns only (DOS/Give#1426)", async () => {
+    vi.useFakeTimers()
+    // 2026-12-30 10:00:00 Asia/Ho_Chi_Minh (UTC+7)
+    vi.setSystemTime(new Date("2026-12-30T03:00:00.000Z"))
+    try {
+      const prelaunchRow = {
+        ...campaignFixture("approved"),
+        prelaunch_public: true,
+        starts_at: "2027-01-03T03:00:00.000Z", // 2027-01-03 10:00 VN -> +4 VN calendar days
+        ends_at: "2027-02-02T03:00:00.000Z",
+      }
+      const baseAnon = state.anonHandler
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") return { data: prelaunchRow }
+        if (call.target === "rpc:campaign_follower_count") return { data: 12 }
+        if (call.target === "rpc:campaign_public_team") return { data: [] }
+        return baseAnon(call)
+      }
+
+      const prelaunchHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      const prelaunchDoc = parseDoc(prelaunchHtml)
+      expect(prelaunchDoc.querySelector('[data-slot="prelaunch-countdown-badge"]')?.textContent).toContain(
+        "Mở sau 4 ngày"
+      )
+      expect(prelaunchDoc.querySelector('[data-slot="prelaunch-invite-share-button"]')?.textContent).toContain(
+        "Mời bạn bè đặt lịch nhận thông báo"
+      )
+
+      // Same Vietnam calendar day (2026-12-30 21:00 VN) shows "Sắp mở trong hôm nay"
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return { data: { ...prelaunchRow, starts_at: "2026-12-30T14:00:00.000Z" } }
+        }
+        if (call.target === "rpc:campaign_follower_count") return { data: 12 }
+        if (call.target === "rpc:campaign_public_team") return { data: [] }
+        return baseAnon(call)
+      }
+      const sameDayHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      const sameDayDoc = parseDoc(sameDayHtml)
+      expect(sameDayDoc.querySelector('[data-slot="prelaunch-countdown-badge"]')?.textContent).toContain(
+        "Sắp mở trong hôm nay"
+      )
+
+      // Crosses Vietnam midnight (2026-12-31 00:30 VN, 14.5h away) shows "Mở sau 1 ngày" matching formatDate
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return { data: { ...prelaunchRow, starts_at: "2026-12-30T17:30:00.000Z" } }
+        }
+        if (call.target === "rpc:campaign_follower_count") return { data: 12 }
+        if (call.target === "rpc:campaign_public_team") return { data: [] }
+        return baseAnon(call)
+      }
+      const tomorrowHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      const tomorrowDoc = parseDoc(tomorrowHtml)
+      expect(tomorrowDoc.querySelector('[data-slot="prelaunch-countdown-badge"]')?.textContent).toContain(
+        "Mở sau 1 ngày"
+      )
+
+      // Live campaigns do NOT show the pre-launch countdown badge or pre-launch invite button
+      state.anonHandler = baseAnon
+      const liveHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      const liveDoc = parseDoc(liveHtml)
+      expect(liveDoc.querySelector('[data-slot="prelaunch-countdown-badge"]')).toBeNull()
+      expect(liveDoc.querySelector('[data-slot="prelaunch-invite-share-button"]')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

@@ -274,7 +274,8 @@ export default async function CampaignPage({
   const isPublicLiveOrEnded = !preview && isPublicStatus(campaign.status)
   const publicPrelaunch = !preview && !isPublicLiveOrEnded
   const preLaunch = (preview && !halted) || publicPrelaunch
-  const emailAlertEligible = canSubscribeCampaignEmail(campaign, preview)
+  const now = new Date()
+  const emailAlertEligible = canSubscribeCampaignEmail(campaign, preview, now)
   const donationsOpen = isPublicLiveOrEnded && acceptsDonations(campaign)
   const pledgesOpen = isPublicLiveOrEnded && acceptsPledges(campaign)
   const rawAmbassadorRef = sanitizeAmbassadorRef(queryParams.ref)
@@ -500,7 +501,6 @@ export default async function CampaignPage({
     requestedShowHiddenWishes,
     canQueryRelated,
   })
-  const now = new Date()
   const activeSponsorMatch = sponsorMatches.find((match) => isSponsorMatchOpen(match, now)) ?? null
   const shareSheetCsrProposalHref =
     donationsOpen &&
@@ -781,6 +781,11 @@ export default async function CampaignPage({
                       <CampaignEmailAlertBox
                         variant="prelaunch"
                         action={subscribeCampaignEmailAlert.bind(null, campaign.id)}
+                        startsAt={campaign.starts_at}
+                        nowMs={now.getTime()}
+                        campaignTitle={campaign.title}
+                        campaignSlug={campaign.slug}
+                        origin={origin}
                       />
                     )}
                   </>

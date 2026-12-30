@@ -3,13 +3,20 @@ import { isUuid } from "@/lib/ids"
 import { SLUG_PATTERN } from "@/lib/slug"
 
 /**
- * Pure, isomorphic helpers for zero-login campaign email alerts (DOS/Give#1178).
+ * Pure, isomorphic helpers for zero-login campaign email alerts (DOS/Give#1178)
+ * and pre-launch countdown / 1-click invite share kit (DOS/Give#1426).
  * Validation rules mirror `give.campaign_email_subscribers` constraints on DOS.Me.
  */
 
 export const CONFIRM_TTL_HOURS = 48
+export const DEFAULT_PRELAUNCH_SHARE_ORIGIN = "https://give.vn"
+export const PRELAUNCH_COUNTDOWN_TODAY_LABEL = "Sắp mở trong hôm nay"
 
+const DAY_MS = 86_400_000
+const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1000
+const MAX_INVITE_TITLE_LENGTH = 140
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/
+const CONTROL_CHARS_GLOBAL = /[\u0000-\u001f\u007f-\u009f]+/g
 /**
  * Strict bare RFC 5322 addr-spec validators: rejects address-parser specials
  * (`<`, `>`, `,`, `;`, `"`, `(`, `)`, `[`, `]`, `\`) so attackers cannot bypass
@@ -84,4 +91,110 @@ export function campaignUnsubscribePath(token: string): string {
 
 export function campaignOneClickUnsubscribePath(token: string): string {
   return `/api/email/unsubscribe?t=${encodeURIComponent(token)}`
+}
+
+export interface PrelaunchInviteShareInput {
+  campaignTitle: string
+  campaignSlug: string
+  startsAt?: string | null
+  now?: Date | number
+  origin?: string | null
+}
+
+export interface PrelaunchInviteSharePayload {
+  title: string
+  /** Plain-Vietnamese Web Share body without trailing URL (avoids duplicate links in OS share sheets). */
+  text: string
+  url: string
+  /** Ready-to-paste Zalo/Facebook clipboard payload combining `text` and `url`. */
+  clipboardText: string
+}
+
+function isVercelPreviewHost(hostname: string): boolean {
+  const host = hostname.toLowerCase()
+  return host === "vercel.app" || host.endsWith(".vercel.app")
+}
+
+function resolvePrelaunchShareOrigin(origin?: string | null): string {
+  if (typeof origin !== "string") return DEFAULT_PRELAUNCH_SHARE_ORIGIN
+  const trimmed = origin.trim()
+  if (!trimmed || CONTROL_CHARS.test(trimmed)) return DEFAULT_PRELAUNCH_SHARE_ORIGIN
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return DEFAULT_PRELAUNCH_SHARE_ORIGIN
+    if (parsed.username || parsed.password || parsed.origin === "null") return DEFAULT_PRELAUNCH_SHARE_ORIGIN
+    if (isVercelPreviewHost(parsed.hostname)) return DEFAULT_PRELAUNCH_SHARE_ORIGIN
+    return parsed.origin
+  } catch {
+    return DEFAULT_PRELAUNCH_SHARE_ORIGIN
+  }
+}
+
+function sanitizeInviteTitle(raw: string): string {
+  const cleaned = raw.replace(CONTROL_CHARS_GLOBAL, " ").replace(/\s+/g, " ").trim()
+  if (!cleaned) return "Chiến dịch trên Give"
+  if (cleaned.length <= MAX_INVITE_TITLE_LENGTH) return cleaned
+  return `${cleaned.slice(0, MAX_INVITE_TITLE_LENGTH - 1).trimEnd()}…`
+}
+
+/**
+ * Formats the server-consistent pre-launch countdown badge label for a campaign's
+ * `starts_at` timestamp in Vietnam calendar days (`Asia/Ho_Chi_Minh`, UTC+7, no
+ * DST — matching `formatDate()` on `/chien-dich/[slug]`, DOS/Give#1426).
+ *
+ * - Returns `null` when `startsAt` is missing, malformed, or already reached/passed
+ *   (`startsAtMs <= nowMs`), or when `now` is not a valid timestamp.
+ * - Returns `"Sắp mở trong hôm nay"` when `startsAt` is still in the future on the
+ *   same Vietnam calendar day (`dayDiff === 0`).
+ * - Returns `"Mở sau ${dayDiff} ngày"` when `startsAt` falls on a future Vietnam
+ *   calendar day (`dayDiff >= 1`), including launches `< 24h` away that cross
+ *   Vietnam midnight so the badge never contradicts `"Dự kiến mở ngày dd/mm/yyyy"`.
+ */
+export function formatPrelaunchCountdownLabel(startsAt: string | null | undefined, now?: Date | number): string | null {
+  if (typeof startsAt !== "string") return null
+  const trimmed = startsAt.trim()
+  if (!trimmed) return null
+  const startsAtMs = Date.parse(trimmed)
+  if (!Number.isFinite(startsAtMs)) return null
+
+  const nowMs =
+    now === undefined ? Date.now() : typeof now === "number" ? now : now instanceof Date ? now.getTime() : Number.NaN
+  if (!Number.isFinite(nowMs)) return null
+
+  const diffMs = startsAtMs - nowMs
+  if (diffMs <= 0) return null
+
+  const startsDay = Math.floor((startsAtMs + VIETNAM_OFFSET_MS) / DAY_MS)
+  const nowDay = Math.floor((nowMs + VIETNAM_OFFSET_MS) / DAY_MS)
+  const dayDiff = startsDay - nowDay
+  if (dayDiff <= 0) return PRELAUNCH_COUNTDOWN_TODAY_LABEL
+  return `Mở sau ${dayDiff} ngày`
+}
+
+/**
+ * Builds a plain-Vietnamese, Decree-13-zero-PII pre-launch invite payload
+ * (`{ title, text, url, clipboardText }`) for 1-click Web Share / Zalo &
+ * Facebook clipboard sharing on `/chien-dich/[slug]` (DOS/Give#1426).
+ */
+export function buildPrelaunchInviteSharePayload({
+  campaignTitle,
+  campaignSlug,
+  startsAt,
+  now,
+  origin,
+}: PrelaunchInviteShareInput): PrelaunchInviteSharePayload {
+  const safeTitle = sanitizeInviteTitle(campaignTitle)
+  const resolvedOrigin = resolvePrelaunchShareOrigin(origin)
+  const safeSlug = typeof campaignSlug === "string" ? campaignSlug.trim() : ""
+  const url = isSafeCampaignSlug(safeSlug) ? `${resolvedOrigin}/chien-dich/${safeSlug}` : `${resolvedOrigin}/chien-dich`
+  const countdown = formatPrelaunchCountdownLabel(startsAt, now)
+  const timingClause = countdown ? ` (${countdown.toLowerCase()})` : ""
+  const title = `Sắp mở gây quỹ: ${safeTitle} · Give`
+  const text = [
+    `Chiến dịch "${safeTitle}" sắp mở gây quỹ trên Give${timingClause}.`,
+    "Đặt lịch nhận thông báo miễn phí để theo dõi ngay khi mở và xem sao kê công khai (0% phí nền tảng).",
+  ].join("\n")
+  const clipboardText = `${text}\n${url}`
+
+  return { title, text, url, clipboardText }
 }
