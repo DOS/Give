@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { detectTextPiiKinds } from "@/lib/pii-guard"
-import { PUBLIC_GUIDES, PUBLIC_GUIDES_FAQS } from "@/lib/public-guides"
+import { PUBLIC_GUIDES, PUBLIC_GUIDES_FAQS, publicGuideHref } from "@/lib/public-guides"
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: unknown }) =>
@@ -104,7 +104,7 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
       expect(link.className).toContain("min-h-11")
     }
 
-    // 4 guide cards with <details> checklists and required target CTAs
+    // 4 guide cards with <details> checklists, dedicated sub-page links, and required target CTAs
     const guideCards = Array.from(doc.querySelectorAll("[data-guide-card]"))
     expect(guideCards).toHaveLength(4)
     for (const guide of PUBLIC_GUIDES) {
@@ -113,6 +113,12 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
       expect(card?.getAttribute("id")).toBe(guide.id)
       expect(card?.querySelector(`details[data-guide-details="${guide.id}"] > summary`)).not.toBeNull()
       expect(card?.querySelector(`a[href="${guide.primaryAction.href}"]`)).not.toBeNull()
+      const detailLink = card?.querySelector<HTMLAnchorElement>(`a[data-guide-detail-link="${guide.id}"]`)
+      expect(detailLink).not.toBeNull()
+      expect(detailLink?.getAttribute("href")).toBe(publicGuideHref(guide.id))
+      expect(detailLink?.textContent).toBe("Đọc trang hướng dẫn đầy đủ →")
+      expect(detailLink?.getAttribute("aria-label")).toBe(`Đọc trang hướng dẫn đầy đủ → (${guide.shortLabel})`)
+      expect(detailLink?.className).toContain("min-h-11")
       for (const secondary of guide.secondaryActions) {
         expect(card?.querySelector(`a[href="${secondary.href}"]`)).not.toBeNull()
       }

@@ -1,7 +1,8 @@
 /**
- * Pure client-safe Vietnamese Organic SEO Guide Hub content & Schema.org
- * `@graph` (`BreadcrumbList` + `HowTo` + `FAQPage`) JSON-LD builder for
- * `/huong-dan` (Give v104B, DOS/Give#1425).
+ * Pure client-safe Vietnamese Organic SEO Guide Hub & Detail content and
+ * Schema.org `@graph` (`BreadcrumbList` + `HowTo` + `FAQPage`) JSON-LD builders
+ * for `/huong-dan` (Give v104B, DOS/Give#1425) and `/huong-dan/[slug]`
+ * (Give v106B, DOS/Give#1447).
  *
  * STRICT INVARIANTS:
  * - Zero imports from `server-only`, `@/server/*`, `node:*`, `@/lib/supabase`,
@@ -9,12 +10,21 @@
  * - Zero real PII (no phones, emails, CCCD, or bank account numbers; Decree 13 safe).
  * - Plain Vietnamese copy with zero internal vendor/fintech jargon
  *   (`plain-language-guard.test.ts`).
+ * - Strictly `#1208`-neutral on CSR tax copy (zero `20%` CIT savings, zero
+ *   `TT 96/2015`, and zero guaranteed tax-deduction claims).
  */
 
 export const CANONICAL_HUONG_DAN_ORIGIN = "https://give.vn"
 export const CANONICAL_HUONG_DAN_URL = `${CANONICAL_HUONG_DAN_ORIGIN}/huong-dan`
 
 export type PublicGuideId = "kiem-tra-tu-thien" | "gay-quy-nghi-dinh-93" | "sao-ke-cong-khai" | "tai-tro-doi-ung-csr"
+
+export const PUBLIC_GUIDE_SLUGS = [
+  "kiem-tra-tu-thien",
+  "gay-quy-nghi-dinh-93",
+  "sao-ke-cong-khai",
+  "tai-tro-doi-ung-csr",
+] as const satisfies readonly PublicGuideId[]
 
 export type PublicGuideIconKey = "shield" | "bank" | "ledger" | "users"
 
@@ -29,6 +39,12 @@ export interface PublicGuideAction {
   readonly label: string
 }
 
+export interface PublicGuideFaqItem {
+  readonly id: string
+  readonly question: string
+  readonly answer: string
+}
+
 export interface PublicGuide {
   readonly id: PublicGuideId
   readonly icon: PublicGuideIconKey
@@ -36,19 +52,18 @@ export interface PublicGuide {
   readonly shortLabel: string
   readonly title: string
   readonly summary: string
+  readonly seoTitle: string
+  readonly seoDescription: string
   readonly estimatedTimeVi: string
   readonly totalTimeIso: string
   readonly steps: readonly PublicGuideStep[]
   readonly checklistSummary: string
   readonly checklistItems: readonly string[]
+  readonly toolAction: PublicGuideAction
   readonly primaryAction: PublicGuideAction
   readonly secondaryActions: readonly PublicGuideAction[]
-}
-
-export interface PublicGuideFaqItem {
-  readonly id: string
-  readonly question: string
-  readonly answer: string
+  readonly faqs: readonly PublicGuideFaqItem[]
+  readonly relatedIds: readonly PublicGuideId[]
 }
 
 /**
@@ -64,6 +79,9 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
     title: "Kiểm tra bài kêu gọi từ thiện thật hay giả trước khi chuyển khoản",
     summary:
       "Rà soát link Facebook, Threads, TikTok, số điện thoại, tài khoản ngân hàng và ảnh chứng từ trong vài giây trước khi chuyển tiền.",
+    seoTitle: "Cách kiểm tra bài kêu gọi từ thiện thật hay giả trước khi chuyển khoản",
+    seoDescription:
+      "Hướng dẫn 4 bước kiểm tra bài kêu gọi từ thiện trên Facebook, Threads, TikTok và ảnh chứng từ bằng công cụ miễn phí trước khi chuyển khoản.",
     estimatedTimeVi: "Khoảng 2 phút",
     totalTimeIso: "PT2M",
     steps: [
@@ -98,6 +116,10 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
       "Cẩn trọng với hình ảnh thương tâm bị cắt ghép, thiếu ngày chụp hoặc lặp lại từ đợt quyên góp cũ.",
       "Thông tin và ảnh chụp bạn tải lên công cụ kiểm tra chỉ xử lý tạm thời rồi hủy ngay theo Nghị định 13/2023/NĐ-CP.",
     ],
+    toolAction: {
+      href: "/kiem-tra",
+      label: "Kiểm tra bài kêu gọi miễn phí",
+    },
     primaryAction: {
       href: "/kiem-tra",
       label: "Kiểm tra bài kêu gọi ngay",
@@ -108,6 +130,27 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
         label: "Báo cáo dấu hiệu giả mạo",
       },
     ],
+    faqs: [
+      {
+        id: "kiem-tra-platforms",
+        question: "Công cụ kiểm tra bài kêu gọi trên Give.vn hỗ trợ kiểm tra nội dung từ nguồn nào?",
+        answer:
+          "Bạn có thể dán trực tiếp đường dẫn bài đăng từ Facebook, Threads, X, TikTok, bài báo điện tử, dán đoạn văn bản bài kêu gọi hoặc tải ảnh chụp màn hình chứng từ. Công cụ sẽ rà soát các dấu hiệu rủi ro phổ biến hoàn toàn miễn phí.",
+      },
+      {
+        id: "kiem-tra-privacy",
+        question: "Ảnh chụp màn hình hoặc bài viết tôi gửi kiểm tra có bị lưu lại trên hệ thống không?",
+        answer:
+          "Không. Mọi đường dẫn, đoạn văn bản và ảnh chụp bạn đưa vào công cụ kiểm tra tại /kiem-tra chỉ được xử lý tạm thời trong phiên yêu cầu rồi hủy ngay theo Nghị định 13/2023/NĐ-CP.",
+      },
+      {
+        id: "kiem-tra-report-fake",
+        question: "Nếu phát hiện bài kêu gọi có dấu hiệu cắt ghép hoặc giả mạo, tôi nên làm gì?",
+        answer:
+          "Bạn không nên chuyển khoản vội, hãy lưu lại đường dẫn bài đăng gốc, cảnh báo nhẹ nhàng với người thân trong nhóm chia sẻ và gửi phản ánh tại mục Báo cáo vi phạm trên Give.vn hoặc cơ quan chức năng địa phương.",
+      },
+    ],
+    relatedIds: ["sao-ke-cong-khai", "gay-quy-nghi-dinh-93", "tai-tro-doi-ung-csr"],
   },
   {
     id: "gay-quy-nghi-dinh-93",
@@ -117,6 +160,9 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
     title: "Tạo chiến dịch thiện nguyện minh bạch chuẩn Nghị định 93/2021",
     summary:
       "Chuẩn bị tài khoản nhận riêng, tự rà soát 10 tiêu chí Nghị định 93/2021 và khởi tạo chiến dịch 0% phí nền tảng trên Give.vn.",
+    seoTitle: "Hướng dẫn gây quỹ từ thiện chuẩn Nghị định 93/2021/NĐ-CP",
+    seoDescription:
+      "4 bước mở tài khoản riêng, tự chấm điểm 10 tiêu chí Nghị định 93/2021, gửi thông báo UBND cấp xã và công khai sao kê minh bạch 0% phí nền tảng.",
     estimatedTimeVi: "Khoảng 10 phút",
     totalTimeIso: "PT10M",
     steps: [
@@ -151,6 +197,10 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
       "Tổ chức vận động khắc phục thiên tai, dịch bệnh thuộc Điều 6 đối chiếu mốc tiếp nhận không quá 90 ngày tại Khoản 2 Điều 8 (và các ngoại lệ theo quy định).",
       "Biểu mẫu tự rà soát chạy hoàn toàn trên trình duyệt để bạn sao chép hoặc in PDF, không thay thế tư vấn pháp lý chính thức.",
     ],
+    toolAction: {
+      href: "/nghi-dinh-93",
+      label: "Tự kiểm tra 10 tiêu chí Nghị định 93",
+    },
     primaryAction: {
       href: "/tao-chien-dich",
       label: "Tạo chiến dịch minh bạch",
@@ -165,6 +215,27 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
         label: "Lập dự toán chiến dịch",
       },
     ],
+    faqs: [
+      {
+        id: "nd93-individual-rules",
+        question: "Cá nhân có được đứng ra kêu gọi thiện nguyện theo Nghị định 93/2021 không?",
+        answer:
+          "Có. Cá nhân đủ năng lực hành vi dân sự được vận động hỗ trợ khắc phục thiên tai, dịch bệnh, sự cố hoặc bệnh nhân mắc bệnh hiểm nghèo khi thực hiện đúng yêu cầu thông báo công khai, mở tài khoản nhận riêng cho từng đợt và công khai kết quả thu – chi theo Nghị định 93/2021/NĐ-CP.",
+      },
+      {
+        id: "nd93-dedicated-bank",
+        question: "Vì sao cần mở tài khoản ngân hàng riêng cho mỗi đợt vận động thiện nguyện?",
+        answer:
+          "Tài khoản riêng tách bạch hoàn toàn tiền quyên góp khỏi thu chi cá nhân, giúp bạn xuất sao kê gọn gàng, đối chiếu từng đồng thu – chi nhanh chóng và dễ dàng tổng kết với cộng đồng cũng như UBND địa phương.",
+      },
+      {
+        id: "nd93-zero-fee",
+        question: "Tạo chiến dịch thiện nguyện và dùng bảng tự kiểm tra Nghị định 93 trên Give.vn có mất phí không?",
+        answer:
+          "Hoàn toàn miễn phí. Give.vn không thu phí nền tảng và không giữ tiền trung gian, nên 100% khoản đóng góp chuyển thẳng vào tài khoản riêng do người tổ chức công khai.",
+      },
+    ],
+    relatedIds: ["sao-ke-cong-khai", "kiem-tra-tu-thien", "tai-tro-doi-ung-csr"],
   },
   {
     id: "sao-ke-cong-khai",
@@ -174,6 +245,9 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
     title: "Xuất và kiểm tra sao kê ngân hàng công khai không lộ thông tin cá nhân",
     summary:
       "Đọc tệp sao kê PDF, CSV, Excel từ 47 ngân hàng ngay trên trình duyệt và che ẩn số điện thoại, CCCD trước khi đăng tải công khai.",
+    seoTitle: "Cách xuất và kiểm tra sao kê từ thiện công khai không lộ thông tin cá nhân",
+    seoDescription:
+      "Hướng dẫn 4 bước xuất sao kê PDF, CSV, Excel từ 47 ngân hàng, đối soát cục bộ trên trình duyệt và che ẩn dữ liệu cá nhân theo Nghị định 13/2023.",
     estimatedTimeVi: "Khoảng 5 phút",
     totalTimeIso: "PT5M",
     steps: [
@@ -208,6 +282,10 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
       "Giữ nguyên ngày giao dịch, số tiền thu – chi bằng VNĐ và mã đối chiếu để cộng đồng tự cộng kiểm tra chính xác.",
       "Lưu giữ bản sao kê gốc và hóa đơn tại đơn vị tổ chức để sẵn sàng đối chiếu khi cơ quan chức năng hoặc người ủng hộ yêu cầu.",
     ],
+    toolAction: {
+      href: "/kiem-tra-sao-ke",
+      label: "Mở công cụ kiểm tra sao kê",
+    },
     primaryAction: {
       href: "/kiem-tra-sao-ke",
       label: "Mở công cụ kiểm tra sao kê",
@@ -218,6 +296,28 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
         label: "Xem sổ cái minh bạch",
       },
     ],
+    faqs: [
+      {
+        id: "sao-ke-formats",
+        question: "Công cụ kiểm tra sao kê Give.vn hỗ trợ những định dạng tệp ngân hàng nào?",
+        answer:
+          "Công cụ đọc trực tiếp tệp sao kê PDF, CSV và Excel (.xlsx) xuất từ các ngân hàng phổ biến tại Việt Nam, tự động tổng hợp tổng thu, tổng chi, số dư đối chiếu và từng giao dịch chi tiết.",
+      },
+      {
+        id: "sao-ke-local-only",
+        question: "Tệp sao kê ngân hàng tôi tải lên có được gửi về máy chủ không?",
+        answer:
+          "Không. Quá trình đọc tệp, cộng tổng và ẩn dữ liệu nhạy cảm diễn ra hoàn toàn cục bộ ngay trên trình duyệt của bạn, tệp gốc không rời khỏi thiết bị. Nếu bạn chủ động bật tính năng hỗ trợ AI tùy chọn trên công cụ sao kê, hệ thống chỉ gửi dữ liệu đã ẩn danh.",
+      },
+      {
+        id: "sao-ke-what-to-mask",
+        question:
+          "Khi đăng sao kê công khai theo Nghị định 13/2023, tôi cần che thông tin nào và giữ lại thông tin nào?",
+        answer:
+          "Bạn nên che số điện thoại, số căn cước công dân, email, địa chỉ nhà riêng hoặc thông tin bệnh án trong nội dung chuyển khoản, đồng thời giữ nguyên ngày giao dịch, số tiền VNĐ và mã đối chiếu để mọi người tự cộng kiểm tra số dư.",
+      },
+    ],
+    relatedIds: ["gay-quy-nghi-dinh-93", "kiem-tra-tu-thien", "tai-tro-doi-ung-csr"],
   },
   {
     id: "tai-tro-doi-ung-csr",
@@ -227,6 +327,9 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
     title: "Doanh nghiệp tài trợ đối ứng 1:1 sao kê minh bạch",
     summary:
       "Nhân đôi tác động thiện nguyện với cơ chế đối ứng 1:1: tiền tài trợ đi thẳng vào tài khoản chiến dịch kèm bảng đối chiếu sao kê rõ ràng.",
+    seoTitle: "Hướng dẫn doanh nghiệp tài trợ đối ứng CSR 1:1 minh bạch sao kê",
+    seoDescription:
+      "4 bước chọn chiến dịch xác minh, lập bản đề xuất tài trợ CSR 1:1, chuyển khoản trực tiếp 0% phí nền tảng và nhận bảng đối chiếu sao kê công khai.",
     estimatedTimeVi: "Khoảng 5 phút",
     totalTimeIso: "PT5M",
     steps: [
@@ -261,6 +364,10 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
       "Thu 0% phí nền tảng giúp tối đa hóa nguồn lực trực tiếp cho người thụ hưởng và đơn vị triển khai.",
       "Hồ sơ đối chiếu sao kê công khai và bản tổng kết dễ dàng lưu trữ phục vụ báo cáo trách nhiệm xã hội doanh nghiệp.",
     ],
+    toolAction: {
+      href: "/de-xuat-csr",
+      label: "Tạo đề xuất tài trợ CSR 1:1",
+    },
     primaryAction: {
       href: "/doanh-nghiep",
       label: "Xem chương trình tài trợ đối ứng",
@@ -271,6 +378,27 @@ export const PUBLIC_GUIDES: readonly PublicGuide[] = [
         label: "Tạo đề xuất tài trợ CSR",
       },
     ],
+    faqs: [
+      {
+        id: "csr-how-matching-works",
+        question: "Cơ chế tài trợ đối ứng 1:1 trên Give.vn vận hành như thế nào?",
+        answer:
+          "Doanh nghiệp đặt trước hạn mức ngân sách đối ứng tối đa cho một chiến dịch đã xác minh. Mỗi khoản đóng góp hợp lệ từ nhân viên hoặc cộng đồng trên sao kê sẽ được ghi nhận để doanh nghiệp chuyển khoản đối ứng trực tiếp vào tài khoản chiến dịch theo đúng hạn mức đã đăng ký.",
+      },
+      {
+        id: "csr-accounting-docs",
+        question: "Doanh nghiệp cần chuẩn bị chứng từ gì để lưu hồ sơ CSR và đối chiếu kế toán?",
+        answer:
+          "Give.vn cung cấp bảng đối chiếu sao kê công khai, bản tổng kết chiến dịch có mã QR và hồ sơ bàn giao từ đơn vị tổ chức. Về điều kiện hạch toán và nghĩa vụ thuế cụ thể, doanh nghiệp vui lòng trao đổi trực tiếp với bộ phận kế toán hoặc đơn vị tư vấn thuế của mình theo quy định hiện hành.",
+      },
+      {
+        id: "csr-zero-fee",
+        question: "Give.vn có trích phần trăm hay thu phí trên ngân sách tài trợ đối ứng của doanh nghiệp không?",
+        answer:
+          "Không. Give.vn áp dụng 0% phí nền tảng và không giữ tiền trung gian, đảm bảo toàn bộ ngân sách tài trợ đối ứng đi thẳng vào tài khoản nhận công khai của chiến dịch.",
+      },
+    ],
+    relatedIds: ["sao-ke-cong-khai", "gay-quy-nghi-dinh-93", "kiem-tra-tu-thien"],
   },
 ] as const
 
@@ -304,6 +432,24 @@ export const PUBLIC_GUIDES_FAQS: readonly PublicGuideFaqItem[] = [
       "Nếu bạn đang cân nhắc chuyển tiền ủng hộ một bài kêu gọi trên mạng xã hội, hãy xem Hướng dẫn 1 và dán thông tin vào công cụ kiểm tra trước khi chuyển khoản. Nếu bạn chuẩn bị phát động đợt quyên góp, hãy bắt đầu từ Hướng dẫn 2 và tự rà soát 10 tiêu chí Nghị định 93/2021 trước khi mở chiến dịch.",
   },
 ] as const
+
+export function publicGuideHref(id: PublicGuideId): string {
+  return `/huong-dan/${id}`
+}
+
+export function findPublicGuideBySlug(slug: string): PublicGuide | null {
+  return PUBLIC_GUIDES.find((guide) => guide.id === slug) ?? null
+}
+
+export function getRelatedPublicGuides(guide: PublicGuide): readonly PublicGuide[] {
+  const related: PublicGuide[] = []
+  for (const id of guide.relatedIds) {
+    if (id === guide.id) continue
+    const match = findPublicGuideBySlug(id)
+    if (match) related.push(match)
+  }
+  return related
+}
 
 function normalizeOrigin(origin: string | undefined): string {
   const trimmed = origin?.trim()
@@ -385,5 +531,79 @@ export function buildPublicGuidesJsonLd(origin = CANONICAL_HUONG_DAN_ORIGIN) {
   return {
     "@context": "https://schema.org",
     "@graph": [breadcrumbNode, ...howToNodes, faqNode],
+  }
+}
+
+/**
+ * Builds Decree-13-safe Schema.org JSON-LD `@graph` (`BreadcrumbList` + `HowTo`
+ * + `FAQPage`) for a dedicated Vietnamese guide page at
+ * `https://give.vn/huong-dan/<slug>` (Give v106B, DOS/Give#1447).
+ * Serialize with `safeJsonLd()` before embedding in `<script type="application/ld+json">`.
+ */
+export function buildPublicGuideDetailJsonLd(guide: PublicGuide, origin = CANONICAL_HUONG_DAN_ORIGIN) {
+  const baseUrl = normalizeOrigin(origin)
+  const hubUrl = `${baseUrl}/huong-dan`
+  const pageUrl = `${baseUrl}${publicGuideHref(guide.id)}`
+
+  const breadcrumbNode = {
+    "@type": "BreadcrumbList",
+    "@id": `${pageUrl}#breadcrumb`,
+    itemListElement: [
+      {
+        "@type": "ListItem",
+        position: 1,
+        name: "Trang chủ",
+        item: `${baseUrl}/`,
+      },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: "Hướng dẫn",
+        item: hubUrl,
+      },
+      {
+        "@type": "ListItem",
+        position: 3,
+        name: guide.title,
+        item: pageUrl,
+      },
+    ],
+  }
+
+  const howToNode = {
+    "@type": "HowTo",
+    "@id": `${pageUrl}#howto`,
+    name: guide.title,
+    description: guide.seoDescription,
+    inLanguage: "vi",
+    url: pageUrl,
+    totalTime: guide.totalTimeIso,
+    step: guide.steps.map((step, index) => ({
+      "@type": "HowToStep",
+      position: index + 1,
+      name: step.title,
+      text: step.summary,
+      url: `${pageUrl}#${step.id}`,
+    })),
+  }
+
+  const faqNode = {
+    "@type": "FAQPage",
+    "@id": `${pageUrl}#faq`,
+    url: pageUrl,
+    inLanguage: "vi",
+    mainEntity: guide.faqs.map((item) => ({
+      "@type": "Question",
+      name: item.question,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: item.answer,
+      },
+    })),
+  }
+
+  return {
+    "@context": "https://schema.org",
+    "@graph": [breadcrumbNode, howToNode, faqNode],
   }
 }
