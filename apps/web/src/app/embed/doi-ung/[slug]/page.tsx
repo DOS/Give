@@ -120,7 +120,7 @@ function summarizeSponsorMatches(
       !roundEnded &&
       !roundNotStarted
     const isClosedActive = match.status === "active" && remainingCap > 0n && (campaignEndedOrStopped || roundEnded)
-    const isOpenPaused = match.status === "paused" && remainingCap > 0n
+    const isOpenPaused = match.status === "paused" && remainingCap > 0n && !campaignEndedOrStopped && !roundEnded
     const isAccruingOpen = isOpenActive || isScheduledActive || isOpenPaused
     const isExhaustedActive = match.status === "active" && remainingCap <= 0n && match.remaining_cap_known !== false
     const isUnreconciledFulfilled = match.status === "fulfilled" && !isReconciledSettled

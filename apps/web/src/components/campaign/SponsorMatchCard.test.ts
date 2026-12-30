@@ -779,5 +779,21 @@ describe("SponsorMatchCard (DOS/Give#490)", () => {
     const futureOther = mixedDoc.querySelector('[data-sponsor-other-round="round-future-3"]')
     expect(futureOther?.querySelector("[data-sponsor-other-badge]")?.textContent?.trim()).toBe("Sắp mở đối ứng")
     expect(futureOther?.textContent).not.toContain("Đang mở đối ứng")
+
+    // 6. Malformed starts_at / ends_at fails closed without throwing RangeError
+    const malformedHtml = renderToStaticMarkup(
+      createElement(SponsorMatchCard, {
+        matches: [matchFixture({ id: "round-bad-date", starts_at: "not-a-date", ends_at: "also-bad" })],
+        campaignSlug: SLUG,
+        canDonate: true,
+        nowMs: endsAtMs,
+      })
+    )
+    const malformedDoc = new DOMParser().parseFromString(malformedHtml, "text/html")
+    expect(malformedDoc.querySelector("[data-sponsor-status-badge]")?.textContent?.trim()).toBe(
+      "Đã hết thời gian đối ứng"
+    )
+    expect(malformedDoc.querySelector("[data-sponsor-match-calculator]")).toBeNull()
+    expect(malformedHtml).not.toContain("Ủng hộ ngay để kích hoạt đối ứng")
   })
 })

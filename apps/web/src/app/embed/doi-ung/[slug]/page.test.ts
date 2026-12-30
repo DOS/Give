@@ -581,6 +581,28 @@ describe("/embed/doi-ung/[slug] rendering, BigInt accounting & security (DOS/Giv
         renderToStaticMarkup(await EmbedCsrImpactPage({ params: Promise.resolve({ slug: SLUG }) }))
       )
       expect(invalidEndDoc.querySelector("[data-csr-embed-status]")?.textContent?.trim()).toBe("Đã kết thúc")
+
+      // Expired paused round does NOT count remaining cap as open accruing
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") {
+          return {
+            data: {
+              ...campaignFixture("live", "give"),
+              starts_at: "2025-12-01T00:00:00.000Z",
+              ends_at: "2099-12-31T00:00:00.000Z",
+            },
+          }
+        }
+        if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+          return { data: [{ ...boundedRound, status: "paused", ends_at: endsAt }] }
+        }
+        return baseHandler(call)
+      }
+      vi.setSystemTime(new Date(endsAtMs + 1))
+      const expiredPausedDoc = parseDoc(
+        renderToStaticMarkup(await EmbedCsrImpactPage({ params: Promise.resolve({ slug: SLUG }) }))
+      )
+      expect(expiredPausedDoc.querySelector("[data-csr-embed-remaining]")?.textContent?.trim()).toBe("0 ₫")
     } finally {
       vi.useRealTimers()
     }

@@ -818,17 +818,22 @@ describe("CsrImpactCertificatePage money honesty, QR verification & A4 print hyg
       const normalizedHtml = html.replace(/\u00a0/g, " ")
       const doc = parseDoc(normalizedHtml)
 
-      expect(
-        doc.querySelector('[data-csr-sponsor-row="cert-expired-active"] [data-csr-row-badge]')?.textContent?.trim()
-      ).toBe("Đã hết thời gian đối ứng")
-      expect(
-        doc.querySelector('[data-csr-sponsor-row="cert-future-active"] [data-csr-row-badge]')?.textContent?.trim()
-      ).toBe("Sắp mở đối ứng")
-      expect(doc.querySelector("[data-csr-pending-total]")?.textContent).toContain(
-        "2 đợt đã chốt · chờ doanh nghiệp chuyển khoản"
-      )
-      expect(doc.querySelector("[data-csr-pending-total]")?.textContent).not.toContain("1 đợt đang mở")
-      expect(doc.querySelector("[data-csr-pending-total]")?.textContent).not.toContain("2 đợt đang mở")
+      const expiredRow = doc.querySelector('[data-csr-sponsor-row="cert-expired-active"]')
+      const futureRow = doc.querySelector('[data-csr-sponsor-row="cert-future-active"]')
+      expect(expiredRow?.querySelector("[data-csr-row-badge]")?.textContent?.trim()).toBe("Đã hết thời gian đối ứng")
+      expect(expiredRow?.textContent).toContain("Đã hết thời gian đối ứng")
+      expect(expiredRow?.textContent).not.toContain("Đã chạm trần")
+
+      expect(futureRow?.querySelector("[data-csr-row-badge]")?.textContent?.trim()).toBe("Sắp mở đối ứng")
+      expect(futureRow?.textContent).toContain("Chưa bắt đầu · hạn mức 40.000.000 ₫")
+      expect(futureRow?.textContent).not.toContain("Đã chạm trần")
+
+      // 1 scheduled (not yet started) + 1 expired (awaiting transfer) -> NEVER miscounts future round as closed awaiting transfer
+      const pendingTile = doc.querySelector("[data-csr-pending-total]")?.textContent ?? ""
+      expect(pendingTile).toContain("1 đợt sắp mở · 1 đợt chờ chuyển khoản")
+      expect(pendingTile).not.toContain("2 đợt đã chốt")
+      expect(pendingTile).not.toContain("1 đợt đang mở")
+      expect(pendingTile).not.toContain("2 đợt đang mở")
     } finally {
       vi.useRealTimers()
     }

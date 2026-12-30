@@ -293,6 +293,11 @@ function SponsorMatchCalculator({
   )
 }
 
+function safeFormatDate(iso: string | null | undefined): string | null {
+  if (typeof iso !== "string" || !Number.isFinite(Date.parse(iso))) return null
+  return formatDate(iso)
+}
+
 function isReconciledFulfilledMatch(match: PublicCampaignSponsorMatch): boolean {
   return (
     match.status === "fulfilled" &&
@@ -399,12 +404,13 @@ function PrimarySponsorMatchBody({
             )}
             <p className="mt-1 text-sm text-muted tabular-nums">
               Tỷ lệ đối ứng {ratioLabel}
-              {" · "}
-              {isNotStartedActive ? `Mở từ ${formatDate(match.starts_at)}` : `Bắt đầu ${formatDate(match.starts_at)}`}
-              {match.ends_at
+              {safeFormatDate(match.starts_at)
+                ? ` · ${isNotStartedActive ? `Mở từ ${safeFormatDate(match.starts_at)}` : `Bắt đầu ${safeFormatDate(match.starts_at)}`}`
+                : ""}
+              {safeFormatDate(match.ends_at)
                 ? isEndedActive
-                  ? ` · Kết thúc ${formatDate(match.ends_at)}`
-                  : ` · Dự kiến đến ${formatDate(match.ends_at)}`
+                  ? ` · Kết thúc ${safeFormatDate(match.ends_at)}`
+                  : ` · Dự kiến đến ${safeFormatDate(match.ends_at)}`
                 : ""}
             </p>
           </div>
@@ -442,7 +448,7 @@ function PrimarySponsorMatchBody({
             <div className="min-w-0 rounded-md bg-surface p-3">
               <dt className="text-sm font-medium text-muted">Ngày ghi sổ sao kê</dt>
               <dd data-sponsor-transfer-date className="mt-1 text-base font-semibold text-fg tabular-nums">
-                {transferDateIso ? formatDate(transferDateIso) : "—"}
+                {safeFormatDate(transferDateIso) ?? "—"}
               </dd>
             </div>
           </dl>
@@ -524,7 +530,9 @@ function PrimarySponsorMatchBody({
             ) : isNotStartedActive ? (
               <div className="min-w-0">
                 <dt className="text-sm font-medium text-muted">Thời điểm mở đối ứng</dt>
-                <dd className="mt-1 text-base font-bold text-fg tabular-nums">{formatDate(match.starts_at)}</dd>
+                <dd className="mt-1 text-base font-bold text-fg tabular-nums">
+                  {safeFormatDate(match.starts_at) ?? "—"}
+                </dd>
               </div>
             ) : (
               <div className="min-w-0">
@@ -554,17 +562,17 @@ function PrimarySponsorMatchBody({
           {isEndedActive && (
             <p data-sponsor-window-ended-note className="mt-4 rounded-md bg-surface px-3 py-3 text-sm text-muted">
               Đợt tài trợ đối ứng này đã hết thời gian áp dụng
-              {match.ends_at ? ` (kết thúc ngày ${formatDate(match.ends_at)})` : ""}, nên các đóng góp mới sẽ không phát
-              sinh thêm đối ứng {ratioLabel}. Doanh nghiệp sẽ chốt và chuyển khoản phần cam kết đã phát sinh trong thời
-              gian hợp lệ để đối soát sao kê công khai.
+              {safeFormatDate(match.ends_at) ? ` (kết thúc ngày ${safeFormatDate(match.ends_at)})` : ""}, nên các đóng
+              góp mới sẽ không phát sinh thêm đối ứng {ratioLabel}. Doanh nghiệp sẽ chốt và chuyển khoản phần cam kết đã
+              phát sinh trong thời gian hợp lệ để đối soát sao kê công khai.
             </p>
           )}
 
           {isNotStartedActive && (
             <p data-sponsor-window-not-started-note className="mt-4 rounded-md bg-surface px-3 py-3 text-sm text-muted">
               Đợt tài trợ đối ứng này sẽ bắt đầu từ ngày{" "}
-              <span className="font-semibold text-fg tabular-nums">{formatDate(match.starts_at)}</span>. Các đóng góp
-              ghi sổ trước thời điểm mở đợt chưa thuộc phạm vi đối ứng {ratioLabel}.
+              <span className="font-semibold text-fg tabular-nums">{safeFormatDate(match.starts_at) ?? "—"}</span>. Các
+              đóng góp ghi sổ trước thời điểm mở đợt chưa thuộc phạm vi đối ứng {ratioLabel}.
             </p>
           )}
 
@@ -711,7 +719,7 @@ export function SponsorMatchCard({
                           <>
                             Thực chuyển sao kê: <span className="font-semibold text-fg">{formatVnd(verified)}</span>
                             {verified !== round.match_cap_vnd && ` (hạn mức ${formatVnd(round.match_cap_vnd)})`}
-                            {transferIso && ` · Ngày ${formatDate(transferIso)}`}
+                            {safeFormatDate(transferIso) && ` · Ngày ${safeFormatDate(transferIso)}`}
                           </>
                         ) : isRoundUnreconciledFulfilled ? (
                           <>
@@ -733,8 +741,9 @@ export function SponsorMatchCard({
                           </>
                         ) : isRoundNotStartedActive ? (
                           <>
-                            Mở từ <span className="font-semibold text-fg">{formatDate(round.starts_at)}</span> · Hạn mức{" "}
-                            {formatVnd(round.match_cap_vnd)} (chưa bắt đầu đối ứng)
+                            Mở từ{" "}
+                            <span className="font-semibold text-fg">{safeFormatDate(round.starts_at) ?? "—"}</span> ·
+                            Hạn mức {formatVnd(round.match_cap_vnd)} (chưa bắt đầu đối ứng)
                           </>
                         ) : (
                           <>

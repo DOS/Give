@@ -314,7 +314,7 @@ export function isExhaustedActiveAdminMatch(
  * staff to move it to `closed_pending_transfer`.
  */
 export function isExpiredActiveAdminMatch(
-  match: Pick<AdminSponsorMatchRow, "status" | "starts_at" | "ends_at">,
+  match: Pick<AdminSponsorMatchRow, "status" | "ends_at">,
   now: Date | number | string = Date.now()
 ): boolean {
   if (match.status !== "active" || !match.ends_at) return false
@@ -991,7 +991,7 @@ function matchesSearchQuery(item: AdminSponsorMatchWorkbenchItem, query: string)
 
 function priorityRank(item: AdminSponsorMatchWorkbenchItem): number {
   if (item.isUnreconciledFulfilled) return 1
-  if (item.isExhaustedActive) return 2
+  if (item.isExhaustedActive || item.isExpiredActive) return 2
   switch (item.match.status) {
     case "closed_pending_transfer":
       return 0

@@ -592,8 +592,10 @@ function CsrShowcaseCampaignCard({ item, now }: { item: PublicCsrShowcaseCampaig
         : isUnreconciledFulfilled
           ? "Chờ đối soát"
           : statusMeta.shortLabel
+  const isPausedEnded = primaryMatch.status === "paused" && (windowState === "ended" || windowState === "invalid")
   const showsRemainingCap =
-    (primaryMatch.status === "active" && !isEndedActive && !isNotStartedActive) || primaryMatch.status === "paused"
+    (primaryMatch.status === "active" && !isEndedActive && !isNotStartedActive) ||
+    (primaryMatch.status === "paused" && !isPausedEnded)
   const progressStatusLabel = isFulfilled
     ? "đã đối soát"
     : isUnreconciledFulfilled

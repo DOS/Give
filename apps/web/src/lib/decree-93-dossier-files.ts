@@ -3,7 +3,10 @@ import {
   DOSSIER_DECREE_REFERENCE,
   DOSSIER_SPONSOR_OPEN_NOTE_PENDING,
   DOSSIER_SPONSOR_OPEN_NOTE_WITH_UNRECONCILED,
+  isAccruingOpenSponsorMatch,
+  isEndedActiveSponsorMatch,
   isExhaustedActiveSponsorMatch,
+  isNotStartedActiveSponsorMatch,
   isReconciledSettledSponsorMatch,
   isUnreconciledFulfilledSponsorMatch,
   type CampaignDossierModel,
@@ -256,9 +259,7 @@ function renderSponsorMatchesSection(sponsorMatches: readonly DossierSponsorMatc
 
   const fulfilled = sponsorMatches.filter(isReconciledSettledSponsorMatch)
   const open = sponsorMatches.filter((match) => !isReconciledSettledSponsorMatch(match))
-  const hasAccruingOpen = open.some(
-    (match) => match.status === "active" && !isExhaustedActiveSponsorMatch(match) && match.remainingCapVnd > 0
-  )
+  const hasAccruingOpen = open.some(isAccruingOpenSponsorMatch)
   const hasUnreconciledOpen = open.some(isUnreconciledFulfilledSponsorMatch)
 
   lines.push("### Đã đối soát sao kê ngân hàng", "")
@@ -301,7 +302,11 @@ function renderSponsorMatchesSection(sponsorMatches: readonly DossierSponsorMatc
         ? "Chờ đối soát"
         : isExhaustedActiveSponsorMatch(match)
           ? "Đã chạm trần đối ứng"
-          : match.statusLabel
+          : isEndedActiveSponsorMatch(match)
+            ? "Đã hết thời gian đối ứng"
+            : isNotStartedActiveSponsorMatch(match)
+              ? "Sắp mở đối ứng"
+              : match.statusLabel
       lines.push(
         `| ${name} | ${match.ratioNum}:${match.ratioDen} | ${formatVndBigInt(parseNonNegativeBigInt(match.matchCapVnd))} | ${formatVndBigInt(parseNonNegativeBigInt(match.eligibleCommunityVnd))} | ${formatVndBigInt(parseNonNegativeBigInt(match.matchedCommitmentVnd))} | ${formatVndBigInt(parseNonNegativeBigInt(match.remainingCapVnd))} | ${escapeMarkdownCell(period)} | ${escapeMarkdownCell(safeStatusLabel)} |`
       )
