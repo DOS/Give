@@ -1093,6 +1093,158 @@ describe("ai-auditor", () => {
       expect(piiStraddlingQuote?.summaryVi).not.toContain("091234")
     })
 
+    it("never turns VND amounts straddling the length cap into ****0000 on formatAuditResult re-scrub while keeping straddling PII 100% redacted (DOS/Give#1411)", async () => {
+      setValidDosClawEnv()
+
+      const makePrefix = (label: string, fill: string, maxChars: number, tailBeforeCap: string) =>
+        `${label}${fill.repeat(maxChars - label.length - tailBeforeCap.length)}`
+
+      // Cap falls strictly between `50.000.000` and ` đồng` in summaryVi (500),
+      // inside `VNĐ` in accuracyAssessmentVi (360), inside `Đồng Việt Nam` in detailVi (400),
+      // inside `đồng phục vụ` in evidenceQuote (200), inside a VND range in decree93Gaps (220),
+      // inside an ordinal-prefixed VND amount (`Đợt 02 - 100.000.000 đ`) in scamIndicatorsVi (220),
+      // inside a `+84` phone-lookalike VND amount (`84.500.000.000 đ`) in decree93Gaps[1] (220),
+      // and inside a balance-cued short VND amount (`Số dư tài khoản: 500.000 đ`) in recommendedChecksVi (220).
+      const summaryPrefix = makePrefix(
+        "Mục tiêu dự án cần kiểm chứng ",
+        "a",
+        AI_AUDITOR_MAX_SUMMARY_CHARS,
+        " 50.000.000"
+      )
+      const summaryWithSplitVnd = `${summaryPrefix} 50.000.000 đồng để hoàn thiện.`
+      expect(summaryWithSplitVnd.slice(0, AI_AUDITOR_MAX_SUMMARY_CHARS)).toMatch(/50\.000\.000$/)
+
+      const accuracyPrefix = makePrefix("Dự toán ", "b", AI_AUDITOR_MAX_ACCURACY_CHARS, " 150.000.000 VN")
+      const accuracyWithSplitVnd = `${accuracyPrefix} 150.000.000 VNĐ cần đối chiếu.`
+      expect(accuracyWithSplitVnd.slice(0, AI_AUDITOR_MAX_ACCURACY_CHARS)).toMatch(/150\.000\.000 VN$/)
+
+      const detailPrefix = makePrefix("Khoản chi ", "c", AI_AUDITOR_MAX_FINDING_DETAIL_CHARS, " 50.000.000 Đồng V")
+      const detailWithSplitVietNam = `${detailPrefix} 50.000.000 Đồng Việt Nam.`
+      expect(detailWithSplitVietNam.slice(0, AI_AUDITOR_MAX_FINDING_DETAIL_CHARS)).toMatch(/50\.000\.000 Đồng V$/)
+
+      const quotePrefix = makePrefix("Trích dẫn ", "q", AI_AUDITOR_MAX_EVIDENCE_QUOTE_CHARS, " 50.000.000 đồng phục")
+      const quoteWithSplitCompound = `${quotePrefix} 50.000.000 đồng phục vụ mổ.`
+      expect(quoteWithSplitCompound.slice(0, AI_AUDITOR_MAX_EVIDENCE_QUOTE_CHARS)).toMatch(/50\.000\.000 đồng phục$/)
+
+      const gapPrefix = makePrefix(
+        "Thiếu dự toán ",
+        "g",
+        AI_AUDITOR_MAX_DECREE93_GAP_CHARS,
+        " 50.000.000 - 100.000.000"
+      )
+      const gapWithSplitRange = `${gapPrefix} 50.000.000 - 100.000.000 đồng chưa rõ.`
+      expect(gapWithSplitRange.slice(0, AI_AUDITOR_MAX_DECREE93_GAP_CHARS)).toMatch(/50\.000\.000 - 100\.000\.000$/)
+
+      const billionPrefix = makePrefix("Tổng mức ", "z", AI_AUDITOR_MAX_DECREE93_GAP_CHARS, " 84.500.000.000")
+      const gapWith84Billion = `${billionPrefix} 84.500.000.000 đ toàn quốc.`
+      expect(gapWith84Billion.slice(0, AI_AUDITOR_MAX_DECREE93_GAP_CHARS)).toMatch(/84\.500\.000\.000$/)
+
+      const scamPrefix = makePrefix("Cần kiểm tra ", "m", AI_AUDITOR_MAX_SCAM_INDICATOR_CHARS, " Đợt 02 - 100.000.000")
+      const scamWithOrdinalVnd = `${scamPrefix} Đợt 02 - 100.000.000 đ gấp.`
+      expect(scamWithOrdinalVnd.slice(0, AI_AUDITOR_MAX_SCAM_INDICATOR_CHARS)).toMatch(/Đợt 02 - 100\.000\.000$/)
+
+      const checkPrefix = makePrefix(
+        "Đối chiếu ",
+        "k",
+        AI_AUDITOR_MAX_RECOMMENDED_CHECK_CHARS,
+        " Số dư tài khoản: 500.000"
+      )
+      const checkWithShortBalanceVnd = `${checkPrefix} Số dư tài khoản: 500.000 đ.`
+      expect(checkWithShortBalanceVnd.slice(0, AI_AUDITOR_MAX_RECOMMENDED_CHECK_CHARS)).toMatch(
+        /Số dư tài khoản: 500\.000$/
+      )
+
+      // Negative-lookahead suffix truncations right past `đồng` / `đ`:
+      // `50.000.000 đồng chính quyền...` cut to `... đồng chí`, and `50.000.000 đ/căn` cut to `... đ/c`.
+      const dongChiPrefix = makePrefix("Xác nhận ", "p", AI_AUDITOR_MAX_RECOMMENDED_CHECK_CHARS, " 50.000.000 đồng chí")
+      const checkWithDongChinhQuyen = `${dongChiPrefix} 50.000.000 đồng chính quyền xã xác nhận.`
+      expect(checkWithDongChinhQuyen.slice(0, AI_AUDITOR_MAX_RECOMMENDED_CHECK_CHARS)).toMatch(/50\.000\.000 đồng chí$/)
+
+      const perUnitPrefix = makePrefix("Định mức ", "r", AI_AUDITOR_MAX_RECOMMENDED_CHECK_CHARS, " 50.000.000 đ/c")
+      const checkWithPerUnit = `${perUnitPrefix} 50.000.000 đ/căn nhà tình thương.`
+      expect(checkWithPerUnit.slice(0, AI_AUDITOR_MAX_RECOMMENDED_CHECK_CHARS)).toMatch(/50\.000\.000 đ\/c$/)
+
+      // Also verify an intact VND amount BEFORE the boundary stays visible alongside real PII straddling the cap
+      const piiDetail = `Mục tiêu 12.500.000 VNĐ ${"d".repeat(AI_AUDITOR_MAX_FINDING_DETAIL_CHARS - 32)} 0912345678`
+      const piiQuote = `${"e".repeat(AI_AUDITOR_MAX_EVIDENCE_QUOTE_CHARS - 8)} scam@example.com`
+      const piiGap = `${"f".repeat(AI_AUDITOR_MAX_DECREE93_GAP_CHARS - 8)} 079123456789`
+      const piiScam = `${"h".repeat(AI_AUDITOR_MAX_SCAM_INDICATOR_CHARS - 12)} STK 19034567890123`
+
+      const mockInvokeDosClaw = vi.fn().mockResolvedValue({
+        status: "ok",
+        sessionId: "ses_vnd_trunc_1411",
+        text: JSON.stringify({
+          summaryVi: summaryWithSplitVnd,
+          accuracyAssessmentVi: accuracyWithSplitVnd,
+          riskAdjustment: 15,
+          findings: [
+            {
+              pillar: "campaign_content",
+              severity: "warn",
+              titleVi: "Cần làm rõ tổng dự toán 50.000.000 đồng",
+              detailVi: detailWithSplitVietNam,
+              evidenceQuote: quoteWithSplitCompound,
+            },
+            {
+              pillar: "bank_account",
+              severity: "flag",
+              titleVi: "Thông tin liên hệ cá nhân nhạy cảm",
+              detailVi: piiDetail,
+              evidenceQuote: piiQuote,
+            },
+          ],
+          decree93Gaps: [gapWithSplitRange, gapWith84Billion, piiGap],
+          scamIndicatorsVi: [scamWithOrdinalVnd, piiScam],
+          recommendedChecksVi: [checkWithShortBalanceVnd, checkWithDongChinhQuyen, checkWithPerUnit],
+        }),
+      } satisfies DosClawTurnResult)
+
+      const res = await runAiCampaignAudit(
+        { surface: "public", campaignTitle: "Kiểm thử ngưỡng cắt VND #1411" },
+        { deterministicSignals: [], dosafeFlaggedCount: 0 },
+        { invokeDosClaw: mockInvokeDosClaw }
+      )
+
+      expect(res.status).toBe("ok")
+      // Zero false-positive bank-account masks (`****0000`) on any truncated VND amount/range
+      expect(res.summaryVi).not.toContain("****0000")
+      expect(res.summaryVi).not.toContain("50.000.000")
+      expect(res.summaryVi).toBe(summaryPrefix)
+
+      expect(res.accuracyAssessmentVi).not.toContain("****0000")
+      expect(res.accuracyAssessmentVi).not.toContain("150.000.000")
+      expect(res.accuracyAssessmentVi).toBe(accuracyPrefix)
+
+      expect(res.findings[0].titleVi).toContain("50.000.000 đồng")
+      expect(res.findings[0].detailVi).not.toContain("****0000")
+      expect(res.findings[0].detailVi).toBe(detailPrefix)
+      expect(res.findings[0].evidenceQuote).not.toContain("****0000")
+      expect(res.findings[0].evidenceQuote).toBe(quotePrefix)
+
+      expect(res.decree93Gaps[0]).not.toContain("****0000")
+      expect(res.decree93Gaps[0]).toBe(gapPrefix)
+      expect(res.decree93Gaps[1]).not.toContain("****0000")
+      expect(res.decree93Gaps[1]).toBe(billionPrefix)
+
+      expect(res.scamIndicatorsVi?.[0]).not.toContain("****0000")
+      expect(res.scamIndicatorsVi?.[0]).toBe(`${scamPrefix} Đợt 02 -`)
+
+      expect(res.recommendedChecksVi[0]).not.toContain("****0000")
+      expect(res.recommendedChecksVi[0]).toBe(`${checkPrefix} Số dư tài khoản:`)
+      expect(res.recommendedChecksVi[1]).not.toContain("****0000")
+      expect(res.recommendedChecksVi[1]).toBe(dongChiPrefix)
+      expect(res.recommendedChecksVi[2]).not.toContain("****0000")
+      expect(res.recommendedChecksVi[2]).toBe(perUnitPrefix)
+
+      // Real Decree 13 PII straddling the length cap stays 100% redacted while intact VND before the cap survives
+      expect(res.findings[1].detailVi).toContain("12.500.000 VNĐ")
+      expect(res.findings[1].detailVi).not.toContain("091234")
+      expect(res.findings[1].evidenceQuote).not.toContain("scam@example")
+      expect(res.findings[1].evidenceQuote).not.toContain("scam")
+      expect(res.decree93Gaps[2]).not.toContain("079123")
+      expect(res.scamIndicatorsVi?.[1]).not.toContain("190345")
+    })
+
     it("logs a single PII-free diagnostic line with Zod paths and codes on schema parse failure, distinguishable from DOS Claw outages/timeouts (DOS/Give#1404)", async () => {
       setValidDosClawEnv()
       const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
