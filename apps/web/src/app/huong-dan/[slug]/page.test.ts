@@ -235,6 +235,7 @@ describe("PublicGuideDetailPage (/huong-dan/[slug], Give v106B, DOS/Give#1447)",
   )
 
   it("copies plain-Vietnamese #1208-neutral zero-PII Zalo payload and emits allowlisted GA4 surface 'other' from ShareButtons (Give v109E, DOS/Give#1484)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
     const writeText = vi.fn().mockResolvedValue(undefined)
     const prevClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
     Object.defineProperty(navigator, "clipboard", {
@@ -274,6 +275,7 @@ describe("PublicGuideDetailPage (/huong-dan/[slug], Give v106B, DOS/Give#1447)",
         surface: "other",
       })
     } finally {
+      vi.unstubAllEnvs()
       if (prevClipboard) {
         Object.defineProperty(navigator, "clipboard", prevClipboard)
       } else {
