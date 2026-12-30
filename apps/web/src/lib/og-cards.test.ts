@@ -21,6 +21,7 @@ import {
   buildPublicGuidesOgCardModel,
   buildSponsorLandingOgCardModel,
   buildStatementCheckerOgCardModel,
+  buildStatementVerifierOgCardModel,
   buildTransparencyOgCardModel,
   countVisiblePrelaunchCampaigns,
   hasCompletePublicTotals,
@@ -404,28 +405,29 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     })
   })
 
-  it("builds the privacy-first PDF/CSV/Excel 47-bank in-browser statement checker card model (DOS/Give#529, DOS/Give#595, DOS/Give#625)", () => {
+  it("builds the plain-Vietnamese privacy-first PDF/CSV/Excel 47-bank in-browser statement checker card model without vendor jargon, truncation, or PII (DOS/Give#529, DOS/Give#595, DOS/Give#625, Give v107E, DOS/Give#1461)", () => {
     const model = buildStatementCheckerOgCardModel()
+    expect(buildStatementVerifierOgCardModel()).toEqual(model)
     expect(model).toEqual({
       eyebrow: "Kiểm tra sao kê PDF · 100% trên trình duyệt",
       headline: "Thử đọc & đối soát sao kê ngân hàng trong 5 giây",
       subtitle:
-        "Hỗ trợ PDF gốc kỹ thuật số, CSV, TSV & Excel (.xlsx) · 47 ngân hàng NAPAS · Tự ẩn SĐT/CCCD · Khớp mã GV cục bộ",
-      stats: ["PDF · CSV · Excel (.xlsx)", "47 ngân hàng NAPAS", "0 tải lên máy chủ · NĐ 13"],
+        "Hỗ trợ PDF gốc kỹ thuật số, CSV, TSV & Excel (.xlsx) · 47 ngân hàng Việt Nam · Tự ẩn SĐT/CCCD · Khớp mã GV cục bộ",
+      stats: ["PDF · CSV · Excel (.xlsx)", "47 ngân hàng Việt Nam", "0 tải lên máy chủ · NĐ 13"],
       footer: "give.vn/kiem-tra-sao-ke",
       footerNote: "Give.vn · 0 tải lên máy chủ · Minh bạch từng đồng",
     })
     expect(model.eyebrow).toContain("PDF")
     expect(model.subtitle).toContain("PDF gốc kỹ thuật số")
-    expect(model.subtitle).toContain("47 ngân hàng NAPAS")
-    expect(model.stats).toContain("47 ngân hàng NAPAS")
-    expect(JSON.stringify(model)).not.toContain("9 ngân hàng VN")
-    expect(model.eyebrow).not.toContain("…")
-    expect(model.headline).not.toContain("…")
-    expect(model.subtitle).not.toContain("…")
-    for (const stat of model.stats) {
-      expect(stat).not.toContain("…")
-    }
+    expect(model.subtitle).toContain("47 ngân hàng Việt Nam")
+    expect(model.stats).toContain("47 ngân hàng Việt Nam")
+    const serialized = JSON.stringify(model)
+    expect(serialized).not.toContain("9 ngân hàng VN")
+    expect(serialized).not.toContain("…")
+    expect(serialized).not.toMatch(/0%\s*giữ\s*(?:hộ\s*)?tiền|DOSafe|DOS\s*Claw|\bNAPAS\d*\b|Tingee/i)
+    expect(
+      detectTextPiiKinds([model.eyebrow, model.headline, model.subtitle, ...model.stats, model.footerNote].join(" "))
+    ).toEqual([])
   })
 
   it("builds the Vietnamese Decree 93/2021 compliance checklist card model in plain Vietnamese without truncation or PII (DOS/Give#545, DOS/Give#1450)", () => {
@@ -500,7 +502,7 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     expect(model.footer).toBe("give.vn/kiem-tra")
   })
 
-  it("builds the Vietnamese browser-local exact VND budget & milestone planner card model (DOS/Give#553)", () => {
+  it("builds the plain-Vietnamese browser-local exact VND budget & milestone planner card model without vendor jargon, truncation, or PII (DOS/Give#553, Give v107E, DOS/Give#1461)", () => {
     const model = buildBudgetPlannerOgCardModel()
     expect(model).toEqual({
       eyebrow: "Lập dự toán chiến dịch · 100% trên trình duyệt",
@@ -515,6 +517,12 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     expect(model.subtitle).toContain("VND")
     expect(model.subtitle).toContain("Nghị định 93/2021")
     expect(model.footer).toBe("give.vn/du-toan")
+    const serialized = JSON.stringify(model)
+    expect(serialized).not.toContain("…")
+    expect(serialized).not.toMatch(/0%\s*giữ\s*(?:hộ\s*)?tiền|DOSafe|DOS\s*Claw|\bNAPAS\d*\b|Tingee/i)
+    expect(
+      detectTextPiiKinds([model.eyebrow, model.headline, model.subtitle, ...model.stats, model.footerNote].join(" "))
+    ).toEqual([])
   })
 
   it("builds the plain-Vietnamese #1208-neutral corporate 1:1 CSR sponsor matching proposal card model without vendor jargon, truncation, or PII (DOS/Give#553, DOS/Give#1450)", () => {
