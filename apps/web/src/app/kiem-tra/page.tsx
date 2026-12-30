@@ -11,6 +11,7 @@ import { safeJsonLd } from "@/lib/jsonld"
 
 import { AiCheckerClient } from "./AiCheckerClient"
 import { sanitizeDeepLinkUrl } from "./checker-shared"
+import { KiemTraModToolkit } from "./KiemTraModToolkit"
 
 const HERO_HEADING = "Kiểm tra độ tin cậy trước khi chuyển tiền"
 const HERO_SUBTITLE =
@@ -218,6 +219,18 @@ export default async function PublicAiCheckerPage({ searchParams }: PublicAiChec
             </details>
           ))}
         </div>
+      </section>
+
+      {/* Progressive-Disclosure Community Mod Toolkit (<details>: iframe embed + 1-click Bookmarklet, DOS/Give#1415) */}
+      <section
+        id="cong-cu-admin-nhom"
+        aria-labelledby="ai-checker-mod-toolkit-heading"
+        className="container-page scroll-mt-24 pt-12 lg:pt-16"
+      >
+        <h2 id="ai-checker-mod-toolkit-heading" className="sr-only">
+          Gắn lên website và dùng nhanh cho quản trị viên nhóm
+        </h2>
+        <KiemTraModToolkit />
       </section>
 
       {/* Bottom Calm Conversion Strip (strictly 1 .btn-primary) */}
