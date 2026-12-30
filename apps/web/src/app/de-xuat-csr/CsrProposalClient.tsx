@@ -38,12 +38,15 @@ import {
   buildCsrA4ProposalText,
   buildCsrExecutivePitchMessage,
   buildCsrOutreachPitch,
+  buildCsrPublicAnnouncementPost,
   clampDurationDays,
   COMMUNITY_TARGET_QUICK_PRESETS,
   CSR_EXECUTIVE_PITCH_COPY_LABEL,
   CSR_EXECUTIVE_PITCH_TOAST_LABEL,
   CSR_NON_BINDING_DISCLAIMER,
   CSR_PRIVACY_NOTICE,
+  CSR_PUBLIC_ANNOUNCEMENT_COPY_LABEL,
+  CSR_PUBLIC_ANNOUNCEMENT_TOAST_LABEL,
   CSR_RATIO_OPTIONS,
   CSR_SECTOR_PRESETS,
   CSR_ZERO_CUSTODY_DISCLOSURE,
@@ -184,19 +187,18 @@ export function CsrProposalClient({ initialSearch, origin: configuredOrigin }: C
   const normalized = useMemo(() => normalizeCsrProposalFields(proposalInput), [proposalInput])
   const outreachPitch = useMemo(() => buildCsrOutreachPitch(proposalInput), [proposalInput])
   const a4ProposalText = useMemo(() => buildCsrA4ProposalText(proposalInput), [proposalInput])
-  const executivePitch = useMemo(
-    () =>
-      buildCsrExecutivePitchMessage({
-        sectorId: form.sectorId,
-        campaignTitle: form.campaignTitle,
-        communityTargetVnd: form.communityTargetVnd,
-        maxSponsorMatchVnd: form.maxSponsorMatchVnd,
-        ratioId: form.ratioId,
-        avgDonorGiftVnd: form.avgDonorGiftVnd,
-        durationDays: form.durationDays,
-        sponsorCompanyName: form.sponsorCompanyName,
-        origin: resolvedOrigin,
-      }),
+  const executivePitchInput = useMemo(
+    () => ({
+      sectorId: form.sectorId,
+      campaignTitle: form.campaignTitle,
+      communityTargetVnd: form.communityTargetVnd,
+      maxSponsorMatchVnd: form.maxSponsorMatchVnd,
+      ratioId: form.ratioId,
+      avgDonorGiftVnd: form.avgDonorGiftVnd,
+      durationDays: form.durationDays,
+      sponsorCompanyName: form.sponsorCompanyName,
+      origin: resolvedOrigin,
+    }),
     [
       form.sectorId,
       form.campaignTitle,
@@ -208,6 +210,11 @@ export function CsrProposalClient({ initialSearch, origin: configuredOrigin }: C
       form.sponsorCompanyName,
       resolvedOrigin,
     ]
+  )
+  const executivePitch = useMemo(() => buildCsrExecutivePitchMessage(executivePitchInput), [executivePitchInput])
+  const publicAnnouncementPost = useMemo(
+    () => buildCsrPublicAnnouncementPost(executivePitchInput),
+    [executivePitchInput]
   )
   // Browser-local Decree 13 PII scan across free-text proposal inputs only.
   // Explicitly excludes numeric VND/duration fields and the dedicated in-memory
@@ -1011,6 +1018,9 @@ export function CsrProposalClient({ initialSearch, origin: configuredOrigin }: C
                 <ClientTabsTrigger value="executive" data-export-tab="executive">
                   Tóm tắt gửi Sếp / Ban CSR (6 dòng)
                 </ClientTabsTrigger>
+                <ClientTabsTrigger value="announcement" data-export-tab="announcement">
+                  Bài đăng LinkedIn / Fanpage
+                </ClientTabsTrigger>
                 <ClientTabsTrigger value="dossier" data-export-tab="dossier">
                   Văn bản Đề xuất A4 (Markdown)
                 </ClientTabsTrigger>
@@ -1093,6 +1103,39 @@ export function CsrProposalClient({ initialSearch, origin: configuredOrigin }: C
                     className="mt-4 overflow-x-auto rounded-md bg-surface p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap text-fg sm:p-6"
                   >
                     {executivePitch}
+                  </pre>
+                </div>
+              </ClientTabsContent>
+
+              <ClientTabsContent
+                value="announcement"
+                forceMount
+                className="data-[state=inactive]:hidden"
+                data-export-panel="announcement"
+              >
+                <div className="card p-4 sm:p-6">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center gap-1.5 text-sm text-muted">
+                      <span>Bài đăng công bố đồng hành CSR</span>
+                      <InfoTip label="Giải thích nội dung bài đăng công bố đồng hành CSR trên LinkedIn và Fanpage">
+                        Sẵn sàng đăng tải trên trang LinkedIn hoặc Facebook Fanpage doanh nghiệp khi phát động chương
+                        trình đối ứng, đã lọc tự động dữ liệu cá nhân theo Nghị định 13 và đính kèm liên kết kịch bản
+                        minh bạch.
+                      </InfoTip>
+                    </div>
+                    <CopyButton
+                      value={publicAnnouncementPost}
+                      label={CSR_PUBLIC_ANNOUNCEMENT_COPY_LABEL}
+                      name="bài đăng công bố đồng hành CSR cho LinkedIn và Fanpage"
+                      toastLabel={CSR_PUBLIC_ANNOUNCEMENT_TOAST_LABEL}
+                      className="min-h-11 print:hidden"
+                    />
+                  </div>
+                  <pre
+                    data-public-announcement-preview
+                    className="mt-4 overflow-x-auto rounded-md bg-surface p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap text-fg sm:p-6"
+                  >
+                    {publicAnnouncementPost}
                   </pre>
                 </div>
               </ClientTabsContent>

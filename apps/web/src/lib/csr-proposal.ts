@@ -688,6 +688,8 @@ export function buildCsrA4ProposalText(input: CsrProposalInput = {}): string {
 export const CSR_CORPORATE_INFO_URL = "https://give.vn/doanh-nghiep"
 export const CSR_EXECUTIVE_PITCH_COPY_LABEL = "Chép tin nhắn gửi Sếp / Ban CSR"
 export const CSR_EXECUTIVE_PITCH_TOAST_LABEL = "tin nhắn gửi Sếp / Ban CSR"
+export const CSR_PUBLIC_ANNOUNCEMENT_COPY_LABEL = "Chép bài công bố CSR"
+export const CSR_PUBLIC_ANNOUNCEMENT_TOAST_LABEL = "bài công bố đồng hành CSR"
 
 const CANONICAL_CSR_ORIGIN = "https://give.vn"
 const MAX_EXECUTIVE_SCENARIO_VND = BigInt("999999999999999")
@@ -1039,20 +1041,23 @@ function assembleCsrExecutivePitchLines(params: {
 }
 
 /**
- * Generates a crisp, 6-line plain-Vietnamese executive pitch for Zalo/Email
- * (`Give v105E`, DOS/Give#1439) summarizing the matching ratio, cap VND,
- * unlocked impact, 0% fee public ledger, corporate CSR certificate link
- * (`https://give.vn/doanh-nghiep`), and a zero-PII shareable scenario link.
- *
- * Strict invariants:
- * - Legal neutrality (`#1208` / `CitEligibilityNote`): never fabricates or
- *   implies `20%` CIT savings, `TT 96/2015`, or tax deductibility guarantees.
- * - Decree 13 zero-PII: defensively scrubs any accidental PII from user inputs,
- *   never includes contact fields, and verifies `detectTextPiiKinds(msg) === []`.
- * - Origin safety: strictly restricts scenario links to `https://give.vn` or
- *   `https://*.give.vn` (and rejects numeric PII-like subdomains).
+ * Input accepted by `buildCsrPublicAnnouncementPost`. Shares the strict
+ * zero-PII surface of `CsrExecutivePitchInput` and intentionally omits
+ * contact person, email, phone, and organizer/beneficiary free-text fields so
+ * public LinkedIn / Facebook Fanpage announcements remain Decree 13 zero-PII.
  */
-export function buildCsrExecutivePitchMessage(input: CsrExecutivePitchInput = {}): string {
+export type CsrPublicAnnouncementInput = CsrExecutivePitchInput
+
+interface ResolvedSanitizedCsrSummaryContext {
+  readonly preset: CsrSectorPreset
+  readonly math: CsrProposalMath
+  readonly durationDays: number
+  readonly cleanCompany: string
+  readonly cleanTitle: string
+  readonly scenarioLink: { readonly url: string; readonly hasCompleteAmounts: boolean }
+}
+
+function resolveSanitizedCsrSummaryContext(input: CsrExecutivePitchInput = {}): ResolvedSanitizedCsrSummaryContext {
   const preset = getCsrSectorPreset(input.sectorId)
   const ratioId = input.ratioId ?? preset.defaultRatioId
   const durationDays = clampDurationDays(input.durationDays, preset.defaultDurationDays)
@@ -1072,6 +1077,27 @@ export function buildCsrExecutivePitchMessage(input: CsrExecutivePitchInput = {}
   const cleanTitle = scrubCsrExecutiveText(input.campaignTitle, 120) || preset.defaultCampaignTitle
   const customTitleForUrl = cleanTitle !== preset.defaultCampaignTitle ? cleanTitle : undefined
   const scenarioLink = buildCsrExecutiveScenarioUrl(input.origin, preset.id, math, durationDays, customTitleForUrl)
+
+  return { preset, math, durationDays, cleanCompany, cleanTitle, scenarioLink }
+}
+
+/**
+ * Generates a crisp, 6-line plain-Vietnamese executive pitch for Zalo/Email
+ * (`Give v105E`, DOS/Give#1439) summarizing the matching ratio, cap VND,
+ * unlocked impact, 0% fee public ledger, corporate CSR certificate link
+ * (`https://give.vn/doanh-nghiep`), and a zero-PII shareable scenario link.
+ *
+ * Strict invariants:
+ * - Legal neutrality (`#1208` / `CitEligibilityNote`): never fabricates or
+ *   implies `20%` CIT savings, `TT 96/2015`, or tax deductibility guarantees.
+ * - Decree 13 zero-PII: defensively scrubs any accidental PII from user inputs,
+ *   never includes contact fields, and verifies `detectTextPiiKinds(msg) === []`.
+ * - Origin safety: strictly restricts scenario links to `https://give.vn` or
+ *   `https://*.give.vn` (and rejects numeric PII-like subdomains).
+ */
+export function buildCsrExecutivePitchMessage(input: CsrExecutivePitchInput = {}): string {
+  const { preset, math, durationDays, cleanCompany, cleanTitle, scenarioLink } =
+    resolveSanitizedCsrSummaryContext(input)
 
   const message = assembleCsrExecutivePitchLines({
     sponsorCompany: cleanCompany,
@@ -1095,4 +1121,101 @@ export function buildCsrExecutivePitchMessage(input: CsrExecutivePitchInput = {}
   }
 
   return message
+}
+
+function assembleCsrPublicAnnouncementPost(params: {
+  sponsorCompany: string
+  campaignTitle: string
+  sectorLabel: string
+  durationDays: number
+  math: CsrProposalMath
+  scenarioUrl: string
+  hasCompleteAmounts: boolean
+}): string {
+  const { sponsorCompany, campaignTitle, sectorLabel, durationDays, math, scenarioUrl, hasCompleteAmounts } = params
+
+  const headline = sponsorCompany
+    ? `${sponsorCompany} chính thức đồng hành tài trợ đối ứng ${math.ratioLabel} cùng chiến dịch "${campaignTitle}"!`
+    : `Chính thức phát động chương trình đồng hành tài trợ đối ứng ${math.ratioLabel} cùng chiến dịch "${campaignTitle}"!`
+
+  const intro = `Trong ${durationDays} ngày tới (lĩnh vực ${sectorLabel}), mỗi đóng góp từ tập thể nhân viên, khách hàng và cộng đồng sẽ cùng chúng tôi nhân rộng giá trị thiết thực tới người thụ hưởng.`
+
+  const matchSummaryLine =
+    math.actualMatchedVnd === math.maxSponsorMatchVnd
+      ? `- Khung đối ứng ${math.ratioLabel}: trần cam kết tối đa ${formatBigIntVnd(math.maxSponsorMatchVnd)} + mục tiêu cộng đồng ${formatBigIntVnd(math.communityTargetVnd)} → mở khóa tổng tác động ${formatBigIntVnd(math.totalProjectedImpactVnd)} (${math.effectiveMultiplierLabel}).`
+      : `- Khung đối ứng ${math.ratioLabel}: đối ứng dự kiến ${formatBigIntVnd(math.actualMatchedVnd)} (trần cam kết tối đa ${formatBigIntVnd(math.maxSponsorMatchVnd)}) + mục tiêu cộng đồng ${formatBigIntVnd(math.communityTargetVnd)} → mở khóa tổng tác động ${formatBigIntVnd(math.totalProjectedImpactVnd)} (${math.effectiveMultiplierLabel}).`
+
+  const donorImpactLine =
+    math.singleDonorExample.sponsorMatchVnd > BigInt(0)
+      ? `- Cộng hưởng từng lượt ủng hộ: mỗi ${formatBigIntVnd(math.singleDonorExample.donationVnd)} từ cộng đồng kích hoạt thêm ${formatBigIntVnd(math.singleDonorExample.sponsorMatchVnd)} đối ứng = ${formatBigIntVnd(math.singleDonorExample.totalImpactVnd)} gửi trọn tới chiến dịch.`
+      : null
+
+  const transparencyLine =
+    "- Minh bạch 0% phí nền tảng: Give.vn không thu hộ và không giữ tiền trung gian. 100% tiền ủng hộ và khoản đối ứng doanh nghiệp được chuyển thẳng vào tài khoản ngân hàng riêng của chiến dịch và đối soát khớp trên sao kê ngân hàng công khai."
+
+  const scenarioLine = hasCompleteAmounts
+    ? `Xem kịch bản đối ứng minh bạch (không kèm dữ liệu cá nhân): ${scenarioUrl}`
+    : `Xem và tùy chỉnh kịch bản đối ứng (không kèm dữ liệu cá nhân): ${scenarioUrl}`
+
+  const corporateLine = `Tìm hiểu chương trình doanh nghiệp đồng hành CSR tại: ${CSR_CORPORATE_INFO_URL}`
+
+  const hashtags = "#CSR #ThienNguyenMinhBach #DoiUngCSR #GiveVN"
+
+  return [
+    headline,
+    "",
+    intro,
+    "",
+    matchSummaryLine,
+    ...(donorImpactLine ? [donorImpactLine] : []),
+    transparencyLine,
+    "",
+    scenarioLine,
+    corporateLine,
+    "",
+    hashtags,
+  ].join("\n")
+}
+
+/**
+ * Generates a crisp, warm, professional Vietnamese public announcement post
+ * ready for a company LinkedIn page or Facebook Fanpage (`Give v107D`,
+ * DOS/Give#1460) when launching a Corporate CSR matching campaign.
+ *
+ * Strict invariants:
+ * - Legal neutrality (`#1208` / `CitEligibilityNote`): never fabricates or
+ *   implies `20%` CIT savings, `TT 96/2015`, or tax/TNDN deductibility claims.
+ * - Decree 13 zero-PII: reuses `scrubCsrExecutiveText` +
+ *   `sanitizeSafeExecutiveOrigin`, ignores any runtime contact fields, and
+ *   enforces `detectTextPiiKinds(post) === []` fail-closed.
+ * - Plain language: zero internal vendor or implementation jargon.
+ */
+export function buildCsrPublicAnnouncementPost(input: CsrPublicAnnouncementInput = {}): string {
+  const { preset, math, durationDays, cleanCompany, cleanTitle, scenarioLink } =
+    resolveSanitizedCsrSummaryContext(input)
+
+  const post = assembleCsrPublicAnnouncementPost({
+    sponsorCompany: cleanCompany,
+    campaignTitle: cleanTitle,
+    sectorLabel: preset.label,
+    durationDays,
+    math,
+    scenarioUrl: scenarioLink.url,
+    hasCompleteAmounts: scenarioLink.hasCompleteAmounts,
+  })
+
+  if (detectTextPiiKinds(post).length > 0) {
+    const safeFallbackLink = buildCsrExecutiveScenarioUrl(CANONICAL_CSR_ORIGIN, preset.id, math, durationDays)
+    return assembleCsrPublicAnnouncementPost({
+      sponsorCompany: "",
+      campaignTitle: preset.defaultCampaignTitle,
+      sectorLabel: preset.label,
+      durationDays,
+      math,
+      scenarioUrl: safeFallbackLink.url,
+      hasCompleteAmounts: safeFallbackLink.hasCompleteAmounts,
+    })
+  }
+
+  return post
 }
