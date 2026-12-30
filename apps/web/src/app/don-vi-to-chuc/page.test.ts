@@ -46,6 +46,20 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
       locale: "vi_VN",
       title: "Gây quỹ 0% phí nền tảng cho Tổ chức & Nhà vận động · Give",
       url: "/don-vi-to-chuc",
+      images: [
+        {
+          url: "/don-vi-to-chuc/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Gây quỹ 0% phí nền tảng, tiền về thẳng tài khoản · Give",
+        },
+      ],
+    })
+    expect(safeMeta.twitter).toMatchObject({
+      card: "summary_large_image",
+      title: "Gây quỹ 0% phí nền tảng cho Tổ chức & Nhà vận động · Give",
+      description: safeMeta.description,
+      images: ["/don-vi-to-chuc/opengraph-image"],
     })
 
     // ACB-only Prod default
@@ -54,12 +68,22 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     const acbMeta = generateMetadata()
     expect(acbMeta.description).toContain("dưới 60 giây cho ngân hàng ACB")
     expect(acbMeta.description).not.toContain("15 ngân hàng")
+    expect(acbMeta.twitter).toMatchObject({
+      card: "summary_large_image",
+      description: acbMeta.description,
+      images: ["/don-vi-to-chuc/opengraph-image"],
+    })
 
     // Full 15-bank rollout
     vi.stubEnv("TINGEE_ENABLED_BANKS", ALL_LINKABLE_TINGEE_BANK_BINS.join(","))
     const fullMeta = generateMetadata()
     expect(fullMeta.description).toContain("dưới 60 giây cho 15 ngân hàng")
     expect(fullMeta.description).toContain("47 ngân hàng Việt Nam")
+    expect(fullMeta.twitter).toMatchObject({
+      card: "summary_large_image",
+      description: fullMeta.description,
+      images: ["/don-vi-to-chuc/opengraph-image"],
+    })
   })
 
   it("renders hero, 3 core pillars, 0% fee comparator, organizer toolkit, FAQ accordion, and organizer inquiry form with full 15-bank rollout", () => {
