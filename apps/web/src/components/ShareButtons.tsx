@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 
+import { LazyTransparencyProofCardButton } from "@/components/campaign/LazyTransparencyProofCardButton"
 import { buttonClass } from "@/components/ui/Button"
 import { CheckIcon, LinkIcon, ShareIcon } from "@/components/ui/icons"
 import { toast } from "@/components/ui/Toast"
 import { normalizeGaPathname, recordGaPublicEvent, type GaShareSurface } from "@/lib/analytics/ga4"
 import { trackShareClick } from "@/lib/analytics-client"
 import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
+import type { TransparencyProofCardInput } from "@/lib/transparency-proof-card"
 import { cn } from "@/lib/utils"
 
 const noSubscribe = () => () => {}
@@ -83,6 +85,7 @@ export function ShareButtons({
   campaignId,
   shareText,
   surface,
+  proofCard,
   compact,
   className,
 }: {
@@ -95,6 +98,8 @@ export function ShareButtons({
   shareText?: string
   /** Optional allowlisted GA4 share surface override; inferred from `path` when omitted (DOS/Give#769). */
   surface?: GaShareSurface
+  /** Optional 1-click Transparency Proof Card data (Give v103D, DOS/Give#1414). */
+  proofCard?: TransparencyProofCardInput | null
   /** One 52px icon button (the phone action bar); the copy status shows above it. */
   compact?: boolean
   className?: string
@@ -301,6 +306,13 @@ export function ShareButtons({
           {copiedLink ? "Đã sao chép" : "Sao chép link"}
         </button>
       </div>
+      {proofCard && (
+        <LazyTransparencyProofCardButton
+          data={{ ...proofCard, origin: proofCard.origin ?? (origin || undefined) }}
+          campaignId={campaignId}
+          full
+        />
+      )}
       <p className="text-center text-sm break-words text-muted" aria-live="polite" aria-atomic="true">
         {status}
       </p>

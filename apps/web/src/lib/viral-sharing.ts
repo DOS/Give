@@ -228,6 +228,12 @@ export interface CampaignPosterData {
   goalText: string
   percent: number
   showProgressBar: boolean
+  /** Exact verified bank-reconciled total in VND when loaded (`null` if totals failed to load). */
+  raisedVnd?: number | null
+  /** Campaign target in VND. */
+  goalVnd?: number | null
+  /** Optional public supporter/backer count when display_options allows it. */
+  supportersCount?: number | null
   verifiedStatementBadge: string | null
   /** Present only for a live give campaign accepting donations with no payments_stopped_at and a usable bank account. */
   vietQr: PosterVietQrBox | null

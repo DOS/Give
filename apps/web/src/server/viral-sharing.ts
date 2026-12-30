@@ -59,6 +59,12 @@ export function buildServerPosterData({
   const isGive = campaign.type === "give"
   const raised = raisedAmount(totals, campaign.type)
   const percent = progressPercent(raised, campaign.goal_amount)
+  const supportersCount =
+    totals && campaign.display_options.backers_count !== false
+      ? isGive
+        ? totals.supporters_count
+        : totals.backers_count
+      : null
 
   let vietQr: PosterVietQrBox | null = null
   const allowVietQr = shouldIncludePosterVietQr({
@@ -108,6 +114,9 @@ export function buildServerPosterData({
     goalText: `Mục tiêu ${formatVnd(campaign.goal_amount)}`,
     percent,
     showProgressBar: campaign.display_options.progress_bar !== false,
+    raisedVnd: totals ? raised : null,
+    goalVnd: campaign.goal_amount,
+    supportersCount,
     verifiedStatementBadge: verifiedStatementLabel(totals, organizer),
     vietQr,
   }
