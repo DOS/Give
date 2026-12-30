@@ -15,6 +15,7 @@ import {
   type ReactNode,
 } from "react"
 
+import { CopyButton } from "@/components/CopyButton"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { Button } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
@@ -47,6 +48,11 @@ import {
   KIEM_TRA_SHARE_PAYLOAD,
   type KiemTraQuickTestPreset,
 } from "@/lib/ai-screening/checker-presets"
+import {
+  buildCheckerCommunityReply,
+  COMMUNITY_REPLY_COPY_LABEL,
+  COMMUNITY_REPLY_TOAST_LABEL,
+} from "@/lib/ai-screening/community-reply"
 import {
   IMAGE_SCAN_ALLOWED_MIME_TYPES,
   type ImageForgeryAnalysis,
@@ -631,12 +637,14 @@ function DonorRiskBreakdownSection({
   breakdown,
   verdictTone,
   hasSubmittedStory,
+  communityReplyText,
   onPreloadVerificationCard,
   onOpenVerificationCard,
 }: {
   breakdown: DonorRiskBreakdown
   verdictTone: TrafficLightTone
   hasSubmittedStory: boolean
+  communityReplyText?: string | null
   onPreloadVerificationCard: () => void
   onOpenVerificationCard: () => void
 }) {
@@ -895,7 +903,10 @@ function DonorRiskBreakdownSection({
           ))}
         </ol>
 
-        <div className="pt-1">
+        <div
+          className="flex flex-col gap-3 pt-1 sm:flex-row sm:flex-wrap sm:items-center print:hidden"
+          data-result-share-actions
+        >
           <Button
             type="button"
             variant="secondary"
@@ -908,6 +919,22 @@ function DonorRiskBreakdownSection({
             <ShareIcon width={18} height={18} />
             Tạo thẻ kết quả chia sẻ Zalo / Facebook
           </Button>
+
+          {communityReplyText && (
+            <div className="flex min-w-0 items-center gap-2 max-sm:w-full print:hidden" data-community-reply-action>
+              <CopyButton
+                value={communityReplyText}
+                label={COMMUNITY_REPLY_COPY_LABEL}
+                toastLabel={COMMUNITY_REPLY_TOAST_LABEL}
+                className="min-h-11 min-w-0 shrink max-sm:flex-1 print:hidden"
+              />
+              <InfoTip label="Giải thích nội dung nhận xét đăng bình luận">
+                Lời nhận xét dùng giọng điệu trung lập, chỉ mang tính tham khảo và không nêu tên cá nhân, số điện thoại
+                hay số tài khoản (liên kết đính kèm giữ địa chỉ bài đăng gốc nếu có), sẵn sàng dán bình luận Facebook,
+                Threads hoặc Zalo.
+              </InfoTip>
+            </div>
+          )}
         </div>
       </section>
     </div>
@@ -1865,6 +1892,19 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
     () => (report ? buildDonorRiskBreakdown(report, activeBreakdownContext) : null),
     [report, activeBreakdownContext]
   )
+  const communityReplyText = useMemo(() => {
+    if (!report) return null
+    if (!isShowingScanResult && state?.status === "demo") return null
+    const matchedCampaign = !isShowingScanResult ? state?.campaign : undefined
+    return buildCheckerCommunityReply({
+      report,
+      breakdown: donorBreakdown,
+      checkedUrl: !isShowingScanResult ? activeBreakdownContext?.sourceUrl : undefined,
+      verifiedGiveCampaignSlug: matchedCampaign?.slug,
+      isVerifiedGiveCampaign: Boolean(matchedCampaign && isDbVerifiedCampaignSummary(matchedCampaign)),
+      hasPublicStatement: Boolean(matchedCampaign?.statementFreshness),
+    })
+  }, [report, donorBreakdown, isShowingScanResult, state, activeBreakdownContext])
   const dosafeCopy = report ? dosafeStatusCopy(report) : null
   const aiCopy = report
     ? activeForgery
@@ -2709,6 +2749,7 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
                 breakdown={donorBreakdown}
                 verdictTone={verdict.tone}
                 hasSubmittedStory={Boolean(activeBreakdownContext?.hasContent)}
+                communityReplyText={communityReplyText}
                 onPreloadVerificationCard={preloadVerificationCardModal}
                 onOpenVerificationCard={() => {
                   setHasOpenedCardModal(true)

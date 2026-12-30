@@ -98,6 +98,7 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/embed/kiem-tra/error.tsx",
   "app/embed/kiem-tra/loading.tsx",
   "lib/ai-screening/checker-presets.ts",
+  "lib/ai-screening/community-reply.ts",
   "lib/ai-screening/embed-snippet.ts",
   "app/quan-ly/chien-dich/[id]/AiPrecheckCard.tsx",
   "app/quan-ly/chien-dich/[id]/OrganizerAssistantCard.tsx",
