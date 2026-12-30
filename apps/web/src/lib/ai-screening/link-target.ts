@@ -660,7 +660,7 @@ function hasUrlControlCharsOrWhitespace(raw: string): boolean {
   return false
 }
 
-function decodeUrlPartSafely(raw: string): string {
+export function decodeUrlPartSafely(raw: string): string {
   let current = raw
   for (let pass = 0; pass < 2; pass += 1) {
     let next: string

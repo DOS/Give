@@ -1893,13 +1893,15 @@ export function AiCheckerClient({ action, initialQuery }: AiCheckerClientProps) 
   )
   const communityReplyText = useMemo(() => {
     if (!report) return null
+    if (!isShowingScanResult && state?.status === "demo") return null
     const matchedCampaign = !isShowingScanResult ? state?.campaign : undefined
     return buildCheckerCommunityReply({
       report,
       breakdown: donorBreakdown,
-      checkedUrl: !isShowingScanResult && state?.status !== "demo" ? activeBreakdownContext?.sourceUrl : undefined,
+      checkedUrl: !isShowingScanResult ? activeBreakdownContext?.sourceUrl : undefined,
       verifiedGiveCampaignSlug: matchedCampaign?.slug,
       isVerifiedGiveCampaign: Boolean(matchedCampaign && isDbVerifiedCampaignSummary(matchedCampaign)),
+      hasPublicStatement: Boolean(matchedCampaign?.statementFreshness),
     })
   }, [report, donorBreakdown, isShowingScanResult, state, activeBreakdownContext])
   const dosafeCopy = report ? dosafeStatusCopy(report) : null

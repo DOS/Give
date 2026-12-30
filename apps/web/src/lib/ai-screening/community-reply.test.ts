@@ -22,7 +22,7 @@ const VENDOR_JARGON_RE =
   /\b(?:DOSafe|NAPAS|BIN|Tingee|AER)\b|DOS\s*Claw|bốn\s*mắt|4\s*lớp|gemini-|Đăng nhập bằng DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền/iu
 
 const GV_CODE_RE =
-  /(?<![\p{L}0-9-])GV-DEMO-[A-Z0-9]{2,12}(?![\p{L}0-9])|(?<![\p{L}0-9])GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,10}(?![\p{L}0-9])/iu
+  /(?<![\p{L}0-9])GV-DEMO-[A-Z0-9]{2,12}(?![\p{L}0-9])|(?<![\p{L}0-9])GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,10}(?![\p{L}0-9])/iu
 
 function makeBaseReport(overrides: Partial<ScreeningReport> = {}): ScreeningReport {
   return {
@@ -66,7 +66,32 @@ function makeBaseReport(overrides: Partial<ScreeningReport> = {}): ScreeningRepo
   }
 }
 
-function makeVerifiedSafeReport(overrides: Partial<ScreeningReport> = {}): ScreeningReport {
+function makeVerifiedSafeReport(
+  options: { withFreshStatement?: boolean; overrides?: Partial<ScreeningReport> } = {}
+): ScreeningReport {
+  const organizerSignals = [
+    {
+      id: "organizer-verified",
+      pillar: "organizer" as const,
+      severity: "pass" as const,
+      titleVi: "Người tổ chức đã xác minh danh tính",
+      detailVi: "Đã hoàn tất xác minh.",
+      source: "give_db" as const,
+    },
+    ...(options.withFreshStatement
+      ? [
+          {
+            id: "organizer-statement-fresh",
+            pillar: "organizer" as const,
+            severity: "pass" as const,
+            titleVi: "Sao kê ngân hàng được cập nhật gần đây",
+            detailVi: "Cập nhật trong vòng 14 ngày.",
+            source: "give_db" as const,
+          },
+        ]
+      : []),
+  ]
+
   return makeBaseReport({
     overallScore: 4,
     riskLevel: "low",
@@ -95,16 +120,7 @@ function makeVerifiedSafeReport(overrides: Partial<ScreeningReport> = {}): Scree
         score: 0,
         level: "low",
         checked: true,
-        signals: [
-          {
-            id: "organizer-verified",
-            pillar: "organizer",
-            severity: "pass",
-            titleVi: "Người tổ chức đã xác minh danh tính",
-            detailVi: "Đã hoàn tất xác minh.",
-            source: "give_db",
-          },
-        ],
+        signals: organizerSignals,
       },
       campaign_content: {
         pillar: "campaign_content",
@@ -115,7 +131,7 @@ function makeVerifiedSafeReport(overrides: Partial<ScreeningReport> = {}): Scree
         signals: [],
       },
     },
-    ...overrides,
+    ...options.overrides,
   })
 }
 
@@ -239,7 +255,7 @@ describe("community-reply client-safe boundary & copy constants (DOS/Give#1448)"
 })
 
 describe("sanitizeCommunityReplyOrigin & buildCommunityReplyShareUrl", () => {
-  it("allows strictly https://give.vn and https://*.give.vn, canonicalizing www.give.vn and rejecting unsafe origins", () => {
+  it("allows strictly https://give.vn and https://*.give.vn, canonicalizing www.give.vn and rejecting unsafe or PII/GV-bearing origins", () => {
     expect(sanitizeCommunityReplyOrigin(undefined)).toBe("https://give.vn")
     expect(sanitizeCommunityReplyOrigin("")).toBe("https://give.vn")
     expect(sanitizeCommunityReplyOrigin("https://give.vn")).toBe("https://give.vn")
@@ -256,6 +272,9 @@ describe("sanitizeCommunityReplyOrigin & buildCommunityReplyShareUrl", () => {
       "https://give.vn.evil.com",
       "https://evil.com",
       "https://localhost",
+      "https://0912345678.give.vn",
+      "https://gva7k3m9p.give.vn",
+      "https://gv-demo-2026.give.vn",
       "javascript:alert(1)",
       "not-a-url",
     ]) {
@@ -263,7 +282,7 @@ describe("sanitizeCommunityReplyOrigin & buildCommunityReplyShareUrl", () => {
     }
   })
 
-  it("preserves clean social/Give URLs, strips PII query params, and falls back to https://give.vn/kiem-tra on raw text, blocked links, GV codes, or unsafe URLs", () => {
+  it("preserves clean social/Give URLs, strips PII query params, and falls back to https://give.vn/kiem-tra on raw text, blocked links, GV codes, or decoded PII", () => {
     const cleanReport = makeBaseReport()
 
     expect(
@@ -282,6 +301,13 @@ describe("sanitizeCommunityReplyOrigin & buildCommunityReplyShareUrl", () => {
     ).toBe(
       "https://give.vn/kiem-tra?url=https%3A%2F%2Fwww.facebook.com%2Fgroups%2Fthiennguyen%2Fposts%2F1234567890123456%3Futm_source%3Dzalo"
     )
+
+    expect(
+      buildCommunityReplyShareUrl({
+        report: cleanReport,
+        checkedUrl: "https://facebook.com/story.php?story_fbid=1234567890123456",
+      })
+    ).toBe("https://give.vn/kiem-tra?url=https%3A%2F%2Ffacebook.com%2Fstory.php%3Fstory_fbid%3D1234567890123456")
 
     expect(
       buildCommunityReplyShareUrl({
@@ -313,7 +339,8 @@ describe("sanitizeCommunityReplyOrigin & buildCommunityReplyShareUrl", () => {
       })
     ).toBe("https://give.vn/kiem-tra")
 
-    // Unsafe URLs, raw text, PII paths, GV codes, and oversized URLs fall back cleanly
+    // Unsafe URLs, raw text, decoded PII (landline, bank-prefixed, bare 9–16 digit non-social path),
+    // percent-encoded GV codes with stray %, hyphenated GV-DEMO, and oversized URLs fall back cleanly
     for (const unsafeTarget of [
       "",
       "   ",
@@ -330,7 +357,14 @@ describe("sanitizeCommunityReplyOrigin & buildCommunityReplyShareUrl", () => {
       "https://example.org/cccd/001204009988",
       "https://example.org/receipt/GVA7K3M9P",
       "https://example.org/receipt/GV-DEMO-2026",
+      "https://example.org/post-GV-DEMO-2026",
+      "https://example.org/giam-50%/receipt/GV%417K3M9P",
+      "https://example.org/p?a=%ZZ&b=GV%417K3M9P",
       "https://example.org/post_19034567890123",
+      "https://example.org/19034567890123",
+      "https://example.org/p?ref=02812345678",
+      "https://example.org/p?note=VCB%2019034567890123",
+      "https://give.vn/chien-dich/ung-ho-1234567890",
       `https://example.org/${"a".repeat(2100)}`,
     ]) {
       const shareUrl = buildCommunityReplyShareUrl({ report: cleanReport, checkedUrl: unsafeTarget })
@@ -338,37 +372,70 @@ describe("sanitizeCommunityReplyOrigin & buildCommunityReplyShareUrl", () => {
       expect(detectTextPiiKinds(shareUrl), unsafeTarget).toEqual([])
     }
 
-    // Slug embedding >= 9 consecutive digits or GV code falls back cleanly
+    // Rejected verifiedGiveCampaignSlug MUST return fallback immediately and NEVER fall through to checkedUrl
     expect(
       buildCommunityReplyShareUrl({
         report: cleanReport,
-        verifiedGiveCampaignSlug: "chien-dich-0912345678",
+        verifiedGiveCampaignSlug: "ung-ho-1234567890",
+        checkedUrl: "https://give.vn/chien-dich/ung-ho-1234567890",
       })
     ).toBe("https://give.vn/kiem-tra")
     expect(
       buildCommunityReplyShareUrl({
         report: cleanReport,
         verifiedGiveCampaignSlug: "ma-gva7k3m9p",
+        checkedUrl: "https://give.vn/chien-dich/hoc-bong-2026",
+      })
+    ).toBe("https://give.vn/kiem-tra")
+    expect(
+      buildCommunityReplyShareUrl({
+        report: cleanReport,
+        verifiedGiveCampaignSlug: "ma-gv-demo-2026",
+        checkedUrl: "https://give.vn/chien-dich/hoc-bong-2026",
       })
     ).toBe("https://give.vn/kiem-tra")
   })
 })
 
 describe("buildCheckerCommunityReply — neutral states & adversarial safety guards", () => {
-  it("generates a 3-line polite reply for a verified Give.vn campaign with zero red flags", () => {
-    const reply = buildCheckerCommunityReply({
-      report: makeVerifiedSafeReport(),
+  it("mentions public statement ONLY when confirmed (via organizer-statement-fresh or hasPublicStatement)", () => {
+    const replyWithStatementSignal = buildCheckerCommunityReply({
+      report: makeVerifiedSafeReport({ withFreshStatement: true }),
       breakdown: { scamRedFlags: [] },
       verifiedGiveCampaignSlug: "hoc-bong-vung-cao-2026",
       isVerifiedGiveCampaign: true,
     })
 
     assertCommunityReplyInvariants(
-      reply,
+      replyWithStatementSignal,
       "https://give.vn/kiem-tra?url=https%3A%2F%2Fgive.vn%2Fchien-dich%2Fhoc-bong-vung-cao-2026"
     )
-    expect(reply).toContain("chiến dịch này đã có hồ sơ công khai và sao kê minh bạch")
-    expect(reply).toContain("kiểm tra lại đúng tên tài khoản nhận tiền")
+    expect(replyWithStatementSignal).toContain("đã có hồ sơ công khai và sao kê minh bạch")
+
+    const replyWithStatementProp = buildCheckerCommunityReply({
+      report: makeVerifiedSafeReport({ withFreshStatement: false }),
+      breakdown: { scamRedFlags: [] },
+      verifiedGiveCampaignSlug: "hoc-bong-vung-cao-2026",
+      isVerifiedGiveCampaign: true,
+      hasPublicStatement: true,
+    })
+    assertCommunityReplyInvariants(replyWithStatementProp)
+    expect(replyWithStatementProp).toContain("đã có hồ sơ công khai và sao kê minh bạch")
+
+    // Verified Give campaign WITHOUT confirmed statement MUST NOT falsely claim statement exists
+    const replyWithoutStatement = buildCheckerCommunityReply({
+      report: makeVerifiedSafeReport({ withFreshStatement: false }),
+      breakdown: { scamRedFlags: [] },
+      verifiedGiveCampaignSlug: "hoc-bong-moi-mo-2026",
+      isVerifiedGiveCampaign: true,
+      hasPublicStatement: false,
+    })
+    assertCommunityReplyInvariants(
+      replyWithoutStatement,
+      "https://give.vn/kiem-tra?url=https%3A%2F%2Fgive.vn%2Fchien-dich%2Fhoc-bong-moi-mo-2026"
+    )
+    expect(replyWithoutStatement).toContain("có hồ sơ công khai của đơn vị đã xác minh trên nền tảng")
+    expect(replyWithoutStatement).not.toContain("đã có hồ sơ công khai và sao kê minh bạch")
   })
 
   it("does NOT claim a Give campaign is clean when it has warning/flag findings", () => {
@@ -448,7 +515,7 @@ describe("buildCheckerCommunityReply — neutral states & adversarial safety gua
     expect(reply).not.toContain("GVA7K3M9P")
   })
 
-  it("counts observable check points directly from report when breakdown is not supplied", () => {
+  it("counts observable check points directly from report (including clusterLinked verdicts) when breakdown is not supplied", () => {
     const reply = buildCheckerCommunityReply({
       report: makeCriticalReportWithHostileData(),
       checkedUrl: "https://threads.net/@demo_account/post/xyz",
@@ -460,9 +527,31 @@ describe("buildCheckerCommunityReply — neutral states & adversarial safety gua
     )
     // 3 distinct warn/flag signals in pillars + 1 AI scamIndicatorVi = 4
     expect(reply).toContain("có 4 điểm cần lưu ý trước khi chuyển khoản")
+
+    const clusterLinkedReport = makeBaseReport({
+      dosafe: {
+        status: "ok",
+        verdicts: [
+          {
+            entityType: "phone",
+            entityIdMasked: "****1234",
+            riskScore: 20,
+            riskLevel: "low",
+            flagged: false,
+            categories: [],
+            sources: ["community"],
+            signals: [],
+            clusterLinked: true,
+          },
+        ],
+      },
+    })
+    const clusterReply = buildCheckerCommunityReply({ report: clusterLinkedReport })
+    assertCommunityReplyInvariants(clusterReply)
+    expect(clusterReply).toContain("có 1 điểm cần lưu ý trước khi chuyển khoản")
   })
 
-  it("adapts neutrally to login-walled / incomplete link sources both with 0 and with >0 alert points", () => {
+  it("adapts neutrally to login-walled, blocked, and incomplete link sources both with 0 and with >0 alert points", () => {
     const loginWallClean = makeBaseReport({
       linkInspection: {
         urlMasked: "facebook.com/share/p/demo",
@@ -487,6 +576,30 @@ describe("buildCheckerCommunityReply — neutral states & adversarial safety gua
       "https://give.vn/kiem-tra?url=https%3A%2F%2Fwww.facebook.com%2Fshare%2Fp%2Fdemo"
     )
     expect(replyNoAlerts).toContain("chưa đọc hết được nội dung gốc")
+
+    const blockedNoAlerts = makeBaseReport({
+      linkInspection: {
+        urlMasked: "example.com",
+        platform: "website",
+        platformLabelVi: "Trang web",
+        domain: "example.com",
+        isHttps: true,
+        isShortener: false,
+        fetchStatus: "blocked",
+        fetchNoteVi: "Blocked",
+        extractedPhoneCount: 0,
+        extractedBankAccountCount: 0,
+      },
+    })
+    const blockedReply = buildCheckerCommunityReply({
+      report: blockedNoAlerts,
+      breakdown: { scamRedFlags: [] },
+      checkedUrl: "https://example.com/internal",
+    })
+    assertCommunityReplyInvariants(blockedReply, "https://give.vn/kiem-tra")
+    expect(blockedReply).toContain("chưa thể truy cập nội dung từ đường dẫn này")
+    expect(blockedReply).not.toContain("yêu cầu đăng nhập")
+    expect(blockedReply).not.toContain("?url=")
 
     const loginWallWithAlerts = makeCriticalReportWithHostileData({
       linkInspection: loginWallClean.linkInspection,
@@ -516,7 +629,7 @@ describe("buildCheckerCommunityReply — neutral states & adversarial safety gua
 
   it("adapts neutrally to clean verified non-Give checks and insufficient-data neutral checks", () => {
     const cleanReply = buildCheckerCommunityReply({
-      report: makeVerifiedSafeReport(),
+      report: makeVerifiedSafeReport({ withFreshStatement: true }),
       breakdown: { scamRedFlags: [] },
       checkedUrl: "https://example.org/charity-update",
     })
@@ -535,5 +648,21 @@ describe("buildCheckerCommunityReply — neutral states & adversarial safety gua
     assertCommunityReplyInvariants(neutralReply, "https://give.vn/kiem-tra")
     expect(neutralReply).toContain("ít dữ liệu công khai để đối chiếu đầy đủ")
     expect(neutralReply).not.toContain("?url=")
+  })
+
+  it("fails closed to canonical https://give.vn/kiem-tra even if caller passes a PII- or GV-bearing origin", () => {
+    const replyPhoneOrigin = buildCheckerCommunityReply({
+      report: makeBaseReport(),
+      origin: "https://0912345678.give.vn",
+    })
+    assertCommunityReplyInvariants(replyPhoneOrigin, "https://give.vn/kiem-tra")
+    expect(replyPhoneOrigin).not.toContain("0912345678")
+
+    const replyGvOrigin = buildCheckerCommunityReply({
+      report: makeBaseReport(),
+      origin: "https://gva7k3m9p.give.vn",
+    })
+    assertCommunityReplyInvariants(replyGvOrigin, "https://give.vn/kiem-tra")
+    expect(replyGvOrigin).not.toContain("gva7k3m9p")
   })
 })

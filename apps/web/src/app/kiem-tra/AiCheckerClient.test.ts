@@ -2401,5 +2401,24 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     expect(rawCopied).not.toContain("?url=")
     expect(rawCopied).not.toContain("0912345678")
     expect(rawCopied).not.toContain("19034567890123")
+
+    // Synthetic demo preset results MUST NOT render the community comment copy button
+    const demoActionMock = vi.fn<PublicAiCheckAction>(async () => ({
+      ok: true,
+      status: "demo",
+      presetId: "suspicious_sample",
+      report: makeSampleReport(),
+      submittedAt: 1735550009000,
+    }))
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: demoActionMock }))
+    })
+    const demoBtn = container.querySelector<HTMLButtonElement>('[data-demo-preset="suspicious_sample"]')!
+    await act(async () => {
+      demoBtn.click()
+    })
+    expect(container.querySelector("[data-demo-banner]")).not.toBeNull()
+    expect(container.querySelector("[data-open-verification-card]")).not.toBeNull()
+    expect(container.querySelector("[data-community-reply-action]")).toBeNull()
   })
 })
