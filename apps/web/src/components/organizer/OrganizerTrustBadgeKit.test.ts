@@ -45,7 +45,7 @@ describe("OrganizerTrustBadgeKit (Give v105C, DOS/Give#1437)", () => {
     }
   })
 
-  it("renders collapsed by default with 3 ready-to-copy snippets, safe preview anchor, 16px mono HTML field, min-h-11 CopyButtons, zero .btn-primary, zero nested cards, and zero raw Tailwind palette classes", () => {
+  it("renders collapsed by default with 4 ready-to-copy snippets (including sandboxed iframe), safe preview anchor, 16px mono HTML/iframe fields, min-h-11 CopyButtons, zero .btn-primary, zero nested cards, and zero raw Tailwind palette classes", () => {
     act(() => {
       root.render(
         createElement(OrganizerTrustBadgeKit, {
@@ -76,10 +76,15 @@ describe("OrganizerTrustBadgeKit (Give v105C, DOS/Give#1437)", () => {
     const socialField = container.querySelector<HTMLTextAreaElement>('[data-trust-badge-snippet="social-bio"]')
     const emailField = container.querySelector<HTMLTextAreaElement>('[data-trust-badge-snippet="email-signature"]')
     const htmlField = container.querySelector<HTMLTextAreaElement>('[data-trust-badge-snippet="website-html"]')
+    const iframeField = container.querySelector<HTMLTextAreaElement>('[data-trust-badge-snippet="website-iframe"]')
 
     expect(htmlField?.className).toContain("font-mono")
     expect(htmlField?.className).toContain("text-base")
     expect(htmlField?.className).not.toContain("text-sm")
+
+    expect(iframeField?.className).toContain("font-mono")
+    expect(iframeField?.className).toContain("text-base")
+    expect(iframeField?.className).not.toContain("text-sm")
 
     expect(socialField?.value).toBe(
       "Đã xác minh · Minh bạch 0% phí · Xem sao kê công khai tại https://give.vn/u/quy-ban-may"
@@ -90,14 +95,22 @@ describe("OrganizerTrustBadgeKit (Give v105C, DOS/Give#1437)", () => {
     expect(htmlField?.value).toContain('href="https://give.vn/u/quy-ban-may"')
     expect(htmlField?.value).toContain('target="_blank" rel="noopener noreferrer"')
 
+    expect(iframeField?.value).toContain('src="https://give.vn/embed/ho-so/quy-ban-may"')
+    expect(iframeField?.value).toContain('loading="lazy"')
+    expect(iframeField?.value).toContain('referrerpolicy="no-referrer"')
+    expect(iframeField?.value).toContain('sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"')
+    expect(iframeField?.value).not.toContain("allow-same-origin")
+    expect(iframeField?.value).not.toContain("allow-forms")
+
     expect(detectTextPiiKinds(socialField!.value)).toEqual([])
     expect(detectTextPiiKinds(emailField!.value)).toEqual([])
     expect(detectTextPiiKinds(htmlField!.value)).toEqual([])
+    expect(detectTextPiiKinds(iframeField!.value)).toEqual([])
 
     const copyButtons = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).filter((btn) =>
       btn.textContent?.includes("Sao chép")
     )
-    expect(copyButtons).toHaveLength(3)
+    expect(copyButtons).toHaveLength(4)
     for (const button of copyButtons) {
       expect(button.className).toContain("min-h-11")
     }
@@ -143,14 +156,16 @@ describe("OrganizerTrustBadgeKit (Give v105C, DOS/Give#1437)", () => {
 
       const socialField = container.querySelector<HTMLTextAreaElement>('[data-trust-badge-snippet="social-bio"]')
       const emailField = container.querySelector<HTMLTextAreaElement>('[data-trust-badge-snippet="email-signature"]')
+      const iframeField = container.querySelector<HTMLTextAreaElement>('[data-trust-badge-snippet="website-iframe"]')
       expect(socialField?.value).toContain("https://beta.give.vn/u/quy-ban-may")
       expect(emailField?.value).toContain("https://beta.give.vn/u/quy-ban-may/report")
+      expect(iframeField?.value).toContain('src="https://beta.give.vn/embed/ho-so/quy-ban-may"')
     } finally {
       happyDomWindow.happyDOM?.setURL(originalUrl)
     }
   })
 
-  it("copies each of the 3 snippets via 1-click CopyButton and sanitizes unsafe origins and PII/XSS displayName", async () => {
+  it("copies each of the 4 snippets via 1-click CopyButton and sanitizes unsafe origins and PII/XSS displayName", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText },
@@ -171,7 +186,7 @@ describe("OrganizerTrustBadgeKit (Give v105C, DOS/Give#1437)", () => {
     const copyButtons = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).filter((btn) =>
       btn.textContent?.includes("Sao chép")
     )
-    expect(copyButtons).toHaveLength(3)
+    expect(copyButtons).toHaveLength(4)
 
     for (let i = 0; i < copyButtons.length; i += 1) {
       await act(async () => {
@@ -180,7 +195,7 @@ describe("OrganizerTrustBadgeKit (Give v105C, DOS/Give#1437)", () => {
       })
     }
 
-    expect(writeText).toHaveBeenCalledTimes(3)
+    expect(writeText).toHaveBeenCalledTimes(4)
     expect(writeText).toHaveBeenNthCalledWith(
       1,
       "Minh bạch 0% phí · Xem sao kê công khai tại https://give.vn/u/quy-ban-may"
@@ -197,5 +212,17 @@ describe("OrganizerTrustBadgeKit (Give v105C, DOS/Give#1437)", () => {
     expect(copiedHtml).not.toContain("0901234567")
     expect(copiedHtml).not.toContain("vercel.app")
     expect(detectTextPiiKinds(copiedHtml)).toEqual([])
+
+    const copiedIframe = writeText.mock.calls[3]?.[0] as string
+    expect(copiedIframe).toContain('src="https://give.vn/embed/ho-so/quy-ban-may"')
+    expect(copiedIframe).toContain('sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"')
+    expect(copiedIframe).not.toContain("allow-same-origin")
+    expect(copiedIframe).toContain('referrerpolicy="no-referrer"')
+    expect(copiedIframe).toContain('loading="lazy"')
+    expect(copiedIframe).toContain("&lt;script&gt;alert(1)&lt;/script&gt;")
+    expect(copiedIframe).not.toContain("<script>")
+    expect(copiedIframe).not.toContain("0901234567")
+    expect(copiedIframe).not.toContain("vercel.app")
+    expect(detectTextPiiKinds(copiedIframe)).toEqual([])
   })
 })
