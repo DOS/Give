@@ -94,14 +94,22 @@ const ANY_8_PLUS_DIGITS_RE = /\d{8,}/g
 const SLUG_8_PLUS_DIGITS_RE = /\d{8,}/
 const SLUG_GROUPED_DIGITS_RE = /\d+(?:-\d+)+/g
 
+const SLUG_DAY_MONTH_PART_SRC = "(?:0?[1-9]|[12]\\d|3[01])-(?:0?[1-9]|1[0-2])"
+const SLUG_BENIGN_DAY_MONTH_RANGE_RE = new RegExp(
+  `(?<=^|[a-z]-)${SLUG_DAY_MONTH_PART_SRC}-${SLUG_DAY_MONTH_PART_SRC}(?:-[a-z0-9]{5}$|(?=$|-[a-z]))`,
+  "g"
+)
 const SLUG_BENIGN_MONTH_YEAR_RANGE_RE =
   /(?<=^|[a-z]-)(?:0?[1-9]|1[0-2])-20\d{2}-(?:0?[1-9]|1[0-2])-20\d{2}(?=$|-[a-z])/g
-const SLUG_BENIGN_YEAR_RANGE_RE = /(?<=^|[a-z]-)(?:19|20)\d{2}-(?:19|20)\d{2}(?=$|-[a-z])/g
+const SLUG_BENIGN_YEAR_RANGE_RE = /(?<=^|[a-z]-)(?:[1-9]\d?-)?(?:19|20)\d{2}-(?:19|20)\d{2}(?=$|-[a-z])/g
 const SLUG_BENIGN_DATE_RE = /(?<=^|-)(?:\d{1,2}-\d{1,2}-(?:19|20)\d{2}|(?:19|20)\d{2}-\d{1,2}-\d{1,2})(?=-|$)/g
 const SLUG_BENIGN_VND_ROUND_RE = /(?<=^|-)[1-9]\d{0,2}(?:-000){2,}(?:d|vnd|dong)?(?=-|$)/g
 const SLUG_BENIGN_VND_CURRENCY_RE = /(?<=^|-)[1-9]\d{0,2}(?:-\d{3})+-000-?(?:d|vnd|dong)(?=-|$)/g
+const SLUG_UNFORMATTED_VND_RE = /(?<=^|-)([1-9]\d{7,11})-?(?:d|vnd|dong)(?=-|$)/g
+const SLUG_VND_DISQUALIFYING_PREFIX_RE =
+  /(?:^|-)(?:so-tai-khoan|tai-khoan|so-tk|sotk|stk|tk|acc|cccd|cmnd|sdt|dtdd|dt|tel|phone|hotline|zalo|vcb|vietcombank|tcb|techcombank|bidv|mb-bank|mbbank|mb|acb|vpbank|tpbank|vietinbank|agribank|sacombank)-$/
 const SLUG_BENIGN_YEAR_COUNT_RE =
-  /(?<=^|[a-z]-)(?:(?:(?:0?[1-9]|1[0-2])-)?20\d{2}-(?:[1-9]\d{0,2}-\d{3}|[1-9]\d{0,3})|(?:[1-9]\d{0,2}-\d{3}|[1-9]\d{0,3})-(?:(?:0?[1-9]|1[0-2])-)?20\d{2})(?=$|-[a-z])/g
+  /(?<=^|[a-z]-)(?:(?:(?:0?[1-9]|1[0-2])-)?20\d{2}-(?:[1-9]\d{0,2}-\d{3}|[1-9]\d{0,4})|(?:[1-9]\d{0,2}-\d{3}|[1-9]\d{0,4})-(?:(?:0?[1-9]|1[0-2])-)?20\d{2})(?=$|-[a-z])/g
 // Strip only the final 5-char uniqueSlug() base36 suffix when immediately
 // preceded by a 20xx year segment (keeping the 20xx year intact so longer
 // bank-account prefixes like "1903-4567-2026-789ab" remain rejected).
@@ -112,12 +120,17 @@ const UNLABELED_CURRENCY_AMOUNT_RE =
 
 const DATE_PART_SRC =
   "(?:(?:0?[1-9]|[12]\\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:19|20)\\d{2}|(?:19|20)\\d{2}[./-](?:0?[1-9]|1[0-2])[./-](?:0?[1-9]|[12]\\d|3[01]))"
+const DAY_MONTH_PART_SRC = "(?:0?[1-9]|[12]\\d|3[01])[./-](?:0?[1-9]|1[0-2])"
 const MONTH_YEAR_PART_SRC = "(?:0?[1-9]|1[0-2])[./-](?:19|20)\\d{2}"
 const DASH_SEP_SRC = "[\\-\\u2010-\\u2015\\u2212]"
 const BENIGN_TITLE_TOKEN_PATTERNS: readonly RegExp[] = [
   new RegExp(`(?<![\\d./-])${DATE_PART_SRC}\\s*${DASH_SEP_SRC}\\s*${DATE_PART_SRC}(?![\\d./-])`, "g"),
   new RegExp(`(?<![\\d./-])${MONTH_YEAR_PART_SRC}\\s*${DASH_SEP_SRC}\\s*${MONTH_YEAR_PART_SRC}(?![\\d./-])`, "g"),
   new RegExp(`(?<![\\d./-])${DATE_PART_SRC}(?![\\d./-])`, "g"),
+  new RegExp(
+    `(?<!\\d\\s)(?<![\\d./-])${DAY_MONTH_PART_SRC}\\s*${DASH_SEP_SRC}\\s*${DAY_MONTH_PART_SRC}(?![\\d./-])(?!\\s\\d)`,
+    "g"
+  ),
   new RegExp(
     `(?<!\\d\\s)(?<![\\d./-])(?:19|20)\\d{2}\\s*${DASH_SEP_SRC}\\s*(?:19|20)\\d{2}(?![\\d./-])(?!\\s\\d)`,
     "g"
@@ -127,7 +140,7 @@ const BENIGN_TITLE_TOKEN_PATTERNS: readonly RegExp[] = [
 const PROTECTED_PLACEHOLDER_RE = /\u0001(\d+)\u0002/g
 const CURRENCY_PLACEHOLDER_RE = /\u0003(\d+)\u0004/g
 const YEAR_OR_MONTH_20XX_SRC = "(?:(?:0?[1-9]|1[0-2])/)?20\\d{2}"
-const COUNT_OR_THOUSANDS_SRC = "(?:[1-9]\\d{0,2}[.,]\\d{3}|[1-9]\\d{0,3})"
+const COUNT_OR_THOUSANDS_SRC = "(?:[1-9]\\d{0,2}[.,]\\d{3}|[1-9]\\d{0,4})"
 const COUNT_SEP_SRC = "[\\s\\-\\u2010-\\u2015\\u2212()\\[\\]]{1,4}"
 const BENIGN_YEAR_COUNT_MATCH_RE = new RegExp(
   `^[(\\[\\s]*(?:${YEAR_OR_MONTH_20XX_SRC}${COUNT_SEP_SRC}${COUNT_OR_THOUSANDS_SRC}|${COUNT_OR_THOUSANDS_SRC}${COUNT_SEP_SRC}${YEAR_OR_MONTH_20XX_SRC}|[1-9]\\d?${COUNT_SEP_SRC}20\\d{2}\\s*${DASH_SEP_SRC}\\s*20\\d{2})[)\\]\\s]*$`
@@ -187,9 +200,22 @@ function cleanDanglingPunctuation(raw: string): string {
     .trim()
 }
 
+function shieldUnformattedVndInSlug(slug: string): string {
+  return slug.replace(
+    new RegExp(SLUG_UNFORMATTED_VND_RE.source, SLUG_UNFORMATTED_VND_RE.flags),
+    (full, digits: string, offset: number) => {
+      if (isLikelyVnIntlPhoneDigits(digits)) return full
+      const prefix = slug.slice(Math.max(0, offset - 32), offset)
+      if (SLUG_VND_DISQUALIFYING_PREFIX_RE.test(prefix)) return full
+      return "x"
+    }
+  )
+}
+
 function shieldBenignSlugTokens(slug: string): string {
-  return slug
+  return shieldUnformattedVndInSlug(slug)
     .replace(SLUG_TRAILING_YEAR_SUFFIX_RE, (match) => match.slice(0, 4))
+    .replace(SLUG_BENIGN_DAY_MONTH_RANGE_RE, "x")
     .replace(SLUG_BENIGN_MONTH_YEAR_RANGE_RE, "x")
     .replace(SLUG_BENIGN_YEAR_RANGE_RE, "x")
     .replace(SLUG_BENIGN_DATE_RE, "x")
@@ -199,7 +225,8 @@ function shieldBenignSlugTokens(slug: string): string {
 }
 
 function hasPiiDigitSequenceInSlug(slug: string): boolean {
-  if (SLUG_8_PLUS_DIGITS_RE.test(slug)) return true
+  const withoutUnformattedVnd = shieldUnformattedVndInSlug(slug)
+  if (SLUG_8_PLUS_DIGITS_RE.test(withoutUnformattedVnd)) return true
   const stripped = shieldBenignSlugTokens(slug)
   const groupedRe = new RegExp(SLUG_GROUPED_DIGITS_RE.source, SLUG_GROUPED_DIGITS_RE.flags)
   for (const match of stripped.matchAll(groupedRe)) {
