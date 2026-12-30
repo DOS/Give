@@ -219,22 +219,96 @@ export function isClosingSoon(campaign: Pick<FollowedCampaign, "status" | "ends_
 // XSS-safe Markdown-to-plain-text excerpt builder
 // ---------------------------------------------------------------------------
 
-/**
- * Strips Markdown syntax and raw HTML tags into clean plain text suitable for
- * JSX text rendering (ZERO `dangerouslySetInnerHTML`). Truncates cleanly at a
- * word boundary without splitting Unicode surrogate pairs.
- */
-export function plainTextExcerpt(
-  markdown: string | null | undefined,
-  maxLength: number = FOLLOWING_UPDATES_EXCERPT_MAX_CHARS
-): string {
-  if (typeof markdown !== "string" || markdown.trim() === "") return ""
-  const safeMax = Number.isFinite(maxLength) ? Math.max(1, Math.trunc(maxLength)) : FOLLOWING_UPDATES_EXCERPT_MAX_CHARS
+/** Private-use characters that stand in for text while the Markdown rules run. */
+const MASK_CHAR = "\uE000"
+const REMOVED_CHAR = "\uE001"
+const ESCAPED_BASE = 0xe100
+const LINK_DEFINITION = /^[ \t]*\[[^\]]+\]:[ \t]+\S+(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*$/
+/** A blank line, heading or horizontal rule: a link definition may follow it directly. */
+const NOT_PARAGRAPH = /^[ \t]*(?:#{1,6}[ \t].*|([-*_])(?:[ \t]*\1){2,}[ \t]*)?$/
+const PLACEHOLDER_CHARS = /[\uE000\uE001\uE100-\uE17F]/g
 
-  let text = markdown.slice(0, MARKDOWN_SCAN_LIMIT).replace(/\r\n?/g, "\n")
+/**
+ * Number of asterisks in a run that belong to a PII mask (`****1234`,
+ * `09****678`, `090***45`, `N***`, `a***@`) rather than to emphasis. In a longer
+ * run the rest is emphasis around the mask, as in `**SĐT ******1234**`.
+ * `laterRuns` are the runs that follow in the paragraph and could close this one.
+ */
+function maskLength(run: number, before: string, after: string, openStars: number, laterRuns: () => number[]): number {
+  if (run < 3) return 0
+  if (run > 7) return run
+  const next = after.charAt(0)
+  const afterWord = /[\p{L}\p{N}]$/u.test(before)
+  if (next === "@" || (afterWord && /\p{N}/u.test(next))) return run
+  const afterInitial = /(?:^|[^\p{L}\p{N}])\p{Lu}$/u.test(before)
+  if (run === 4) return afterInitial && openStars === 1 && !/[\p{L}\p{N}]/u.test(next) ? 3 : 4
+  if (!afterWord) {
+    if (!/^\p{N}{3}/u.test(after)) return 0
+    // `***100 phần quà***` is emphasis; `***1234` with nothing to close it is a mask.
+    if (run === 3) return laterRuns().includes(3) ? 0 : 3
+    return laterRuns()[0] === run - 3 ? 3 : 4
+  }
+  if (afterInitial) return run === 3 && openStars >= 3 ? 0 : 3
+  return run > 4 && !/[\p{L}\p{N}]/u.test(next) && openStars < run ? 4 : 0
+}
+
+/**
+ * Removes paired `*` emphasis delimiters in one paragraph. A delimiter must hug
+ * its content, so `2 * 3 * 4` is left alone, and unpaired asterisks are kept.
+ */
+function unwrapAsteriskEmphasis(paragraph: string): string {
+  const parts = paragraph.split(/(\*+)/)
+  const kept = parts.map((part, i) => (i % 2 === 1 ? part.length : 0))
+  const masks = parts.map(() => 0)
+  const openers: number[] = []
+  let openStars = 0
+
+  for (let i = 1; i < parts.length; i += 2) {
+    const before = parts[i - 1].slice(-2)
+    const after = parts[i + 1]
+    const laterRuns = () =>
+      kept.slice(i + 1).filter((run, j) => {
+        const index = i + 1 + j
+        return run > 0 && /\S$/.test(parts[index - 1]) && !/^\p{N}/u.test(parts[index + 1])
+      })
+    const mask = maskLength(kept[i], before, after, openStars, laterRuns)
+    masks[i] = mask
+    kept[i] -= mask
+    if (kept[i] === 0) continue
+
+    // Next to a mask, the leftover delimiters sit on its outer side.
+    const maskOpens = mask > 0 && !/[\p{L}\p{N}]$/u.test(before)
+    const opensAfterBracket = /[([{"'“‘«]$/.test(before) && /^[^\s\p{P}\uE001\uE100-\uE17F]/u.test(after)
+    const canClose = !maskOpens && !opensAfterBracket && /\S$/.test(before)
+    const canOpen = maskOpens || (mask === 0 && /^\S/.test(after))
+
+    while (canClose && kept[i] > 0 && openers.length > 0) {
+      const opener = openers[openers.length - 1]
+      const paired = Math.min(kept[opener], kept[i])
+      kept[opener] -= paired
+      kept[i] -= paired
+      openStars -= paired
+      if (kept[opener] === 0) openers.pop()
+    }
+    if (canOpen && kept[i] > 0) {
+      openers.push(i)
+      openStars += kept[i]
+    }
+  }
+
+  return parts.map((part, i) => (i % 2 === 1 ? MASK_CHAR.repeat(masks[i] + kept[i]) : part)).join("")
+}
+
+function stripMarkdown(markdown: string): string {
+  let text = markdown.replace(PLACEHOLDER_CHARS, "")
+
+  // Shelter backslash-escaped punctuation: it is literal text, never syntax.
+  text = text.replace(/\\([\\`*_{}[\]()#+\-.!~>])/g, (_, char: string) =>
+    String.fromCharCode(ESCAPED_BASE + char.charCodeAt(0))
+  )
 
   // Preserve GFM autolinks before stripping HTML tags.
-  text = text.replace(/<(https?:\/\/[^>\s]+|mailto:[^>\s]+)>/gi, "$1")
+  text = text.replace(/<(https?:\/\/[^>\s]+|mailto:[^>\s]+|[^\s<>@/]+@[^\s<>@/]+)>/gi, "$1")
 
   // Drop raw script/style blocks (including whitespace before `>` or unclosed tails),
   // HTML comments (closed or unclosed), and single/multi-line HTML-like tags.
@@ -243,50 +317,92 @@ export function plainTextExcerpt(
   text = text.replace(/<(?:script|style)\b[\s\S]*$/gi, " ")
   text = text.replace(/<!--[\s\S]*?-->/g, " ")
   text = text.replace(/<!--[\s\S]*$/g, " ")
-  text = text.replace(/<\/?[a-zA-Z][^>]*>/g, " ")
+  text = text.replace(/<\/?[a-zA-Z][^>]*>/g, REMOVED_CHAR)
 
-  // Drop fenced code delimiters and reference link definitions.
+  // Drop fenced code delimiters and reference link definitions. A definition
+  // holds only a destination and an optional title and cannot interrupt a
+  // paragraph, so prose such as `[Cập nhật]: Đã trao 50 phần quà` is kept.
+  text = text.replace(/^(?:[ \t\uE001]*>[ \t]?)+/gm, "")
   text = text.replace(/^[ \t]*(?:`{3,}|~{3,})[^\n]*$/gm, " ")
-  text = text.replace(/^[ \t]*\[[^\]\n]+\]:[ \t]+\S+.*$/gm, " ")
+  let canDefine = true
+  text = text
+    .split("\n")
+    .map((line) => {
+      if (canDefine && LINK_DEFINITION.test(line)) return ""
+      canDefine = NOT_PARAGRAPH.test(line)
+      return line
+    })
+    .join("\n")
 
   // Drop Markdown images completely (matches Markdown.tsx which strips <img>)
-  // and unwrap inline/reference links to their visible label. Uses an O(n)
-  // zero-backtracking pattern for one level of balanced parens (e.g. Wikipedia
-  // URLs or `javascript:alert(1)`).
-  text = text.replace(/!\[[^\]\n]*\]\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)/g, " ")
-  text = text.replace(/!\[[^\]\n]*\]\[[^\]\n]*\]/g, " ")
-  text = text.replace(/\[([^\]\n]+)\]\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)/g, "$1")
+  // and unwrap inline/reference links to their visible label. Labels may hold
+  // one level of brackets and URLs one level of balanced parens (e.g. Wikipedia
+  // URLs or `javascript:alert(1)`), in O(n) zero-backtracking patterns.
+  text = text.replace(
+    /!\[(?:[^[\]\n]|\[[^[\]\n]*\])*\](?:\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)|\[[^\]\n]*\])/g,
+    REMOVED_CHAR
+  )
+  text = text.replace(/\[((?:[^[\]\n]|\[[^[\]\n]*\])+)\]\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)/g, "$1")
   text = text.replace(/\[([^\]\n]+)\]\[[^\]\n]*\]/g, "$1")
 
-  // Strip block-level markers: horizontal rules, headings, blockquotes, list bullets.
-  text = text.replace(/^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$/gm, " ")
-  text = text.replace(/^[ \t]*#{1,6}[ \t]+/gm, "")
-  text = text.replace(/^(?:[ \t]*>[ \t]?)+/gm, "")
-  text = text.replace(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/gm, "")
+  // Strip block-level markers: horizontal rules, list bullets, headings. Bullets
+  // go first so a numbered heading (`## 1. Kết quả`) keeps its number,
+  // and a year at the start of a wrapped line (`2025. Đến nay`) is not a bullet.
+  text = text.replace(/^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$/gm, "\n")
+  text = text.replace(/^[ \t\uE001]*(?:[-*+]|\d{1,3}[.)])[ \t]+/gm, "")
+  text = text.replace(/^[ \t\uE001]*#{1,6}[ \t]+/gm, "")
 
   // Unwrap inline code, bold, italic, and strikethrough without mangling snake_case.
   text = text.replace(/`([^`\n]+)`/g, "$1")
-  text = text.replace(/\*\*([^*\n]+)\*\*/g, "$1")
+  text = text
+    .split(/(\n[ \t]*\n)/)
+    .map(unwrapAsteriskEmphasis)
+    .join("")
   text = text.replace(/~~([^~\n]+)~~/g, "$1")
   text = text.replace(/(^|[^\p{L}\p{N}_])__([^_\n]+)__(?=$|[^\p{L}\p{N}_])/gu, "$1$2")
-  text = text.replace(/\*([^*\n]+)\*/g, "$1")
   text = text.replace(/(^|[^\p{L}\p{N}_])_([^_\n]+)_(?=$|[^\p{L}\p{N}_])/gu, "$1$2")
 
-  // Unescape backslash-escaped markdown punctuation and normalize whitespace.
-  text = text.replace(/\\([\\`*_{}[\]()#+\-.!~>])/g, "$1")
-  text = text.replace(/\s+/g, " ").trim()
+  // Restore the sheltered characters and normalize whitespace.
+  text = text.replaceAll(MASK_CHAR, "*").replaceAll(REMOVED_CHAR, " ")
+  text = text.replace(/[\uE100-\uE17F]/g, (char) => String.fromCharCode(char.charCodeAt(0) - ESCAPED_BASE))
+  return text.replace(/\s+/g, " ").trim()
+}
 
-  if (!text) return ""
-
+/** Cuts plain text at a word boundary, by code point, without leaving half of a bare URL. */
+export function truncatePlainText(text: string, maxLength: number): string {
   const chars = Array.from(text)
-  if (chars.length <= safeMax) return text
-  if (safeMax === 1) return "…"
+  if (chars.length <= maxLength) return text
+  if (maxLength <= 1) return "…"
 
-  const slice = chars.slice(0, safeMax - 1).join("")
+  const slice = chars.slice(0, maxLength - 1).join("")
   const lastSpace = slice.lastIndexOf(" ")
-  const minBreak = Math.floor((safeMax - 1) * 0.6)
-  const truncated = (lastSpace >= minBreak ? slice.slice(0, lastSpace) : slice).trimEnd()
-  return `${truncated}…`
+  const minBreak = Math.floor((maxLength - 1) * 0.6)
+  let truncated = lastSpace >= minBreak ? slice.slice(0, lastSpace) : slice
+  // A URL the cut landed inside is dropped whole: half a link is a wrong link.
+  if (truncated === slice && !/\s/.test(chars[maxLength - 1])) {
+    truncated = truncated.replace(/[([<]?(?:https?:\/\/|www\.)\S*$/i, "")
+  }
+  truncated = truncated.trimEnd()
+  return truncated ? `${truncated}…` : ""
+}
+
+/**
+ * Strips Markdown syntax and raw HTML tags into clean plain text suitable for
+ * JSX text rendering (ZERO `dangerouslySetInnerHTML`). Truncates cleanly at a
+ * word boundary without splitting Unicode surrogate pairs or bare URLs.
+ *
+ * Input is Markdown. Do not run it on its own output: a leading `- ` or a
+ * literal `*` that survived the first run would then read as syntax. Use
+ * `truncatePlainText` for text that is already plain.
+ */
+export function plainTextExcerpt(
+  markdown: string | null | undefined,
+  maxLength: number = FOLLOWING_UPDATES_EXCERPT_MAX_CHARS
+): string {
+  if (typeof markdown !== "string" || markdown.trim() === "") return ""
+  const safeMax = Number.isFinite(maxLength) ? Math.max(1, Math.trunc(maxLength)) : FOLLOWING_UPDATES_EXCERPT_MAX_CHARS
+
+  return truncatePlainText(stripMarkdown(markdown.slice(0, MARKDOWN_SCAN_LIMIT).replace(/\r\n?/g, "\n")), safeMax)
 }
 
 // ---------------------------------------------------------------------------

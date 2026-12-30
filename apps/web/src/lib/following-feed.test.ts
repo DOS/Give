@@ -14,6 +14,7 @@ import {
   loadFollowingUpdatesStream,
   parseFollowingStatusFilter,
   plainTextExcerpt,
+  truncatePlainText,
   safeFollowingUpdateHref,
 } from "@/lib/following-feed"
 import type { FollowedCampaign } from "@/lib/follows"
@@ -246,6 +247,87 @@ describe("plainTextExcerpt", () => {
     expect(unclosedLink.length).toBeLessThanOrEqual(60)
     expect(unclosedImg.length).toBeLessThanOrEqual(60)
     expect(plainTextExcerpt("[Give](https://en.wikipedia.org/wiki/Give_(charity))", 60)).toBe("Give")
+  })
+
+  it.each([
+    // PII masks survive, with or without emphasis around them.
+    ["Đã che SĐT ****1234 và ****5678", "Đã che SĐT ****1234 và ****5678"],
+    ["SĐT 09****678, 0913****456 và 090***45", "SĐT 09****678, 0913****456 và 090***45"],
+    ["Người nhận N*** V*** A***, email a***@gmail.com", "Người nhận N*** V*** A***, email a***@gmail.com"],
+    ["(****) và SĐT: ****/****", "(****) và SĐT: ****/****"],
+    ["**SĐT ****1234** và *TK ****5678*", "SĐT ****1234 và TK ****5678"],
+    ["Số TK: ******1234** (đã che)", "Số TK: ****1234 (đã che)"],
+    ["Số TK: *****1234*", "Số TK: ****1234"],
+    ["**Người nhận: N*** V*** A*****", "Người nhận: N*** V*** A***"],
+    ["*Người nhận N*** V****", "Người nhận N*** V***"],
+    ["***SĐT ****1234***", "SĐT ****1234"],
+    ["STK ***1234 (**đã đối soát**)", "STK ***1234 (đã đối soát)"],
+    ['TK ***1234, số tiền "**5.000.000 đ**"', 'TK ***1234, số tiền "5.000.000 đ"'],
+    ["TK ***6789 (*xem sao kê*)", "TK ***6789 (xem sao kê)"],
+    ["- TK ***1234: 5.000.000 đ\n- Hộ nghèo (**20 hộ**)", "TK ***1234: 5.000.000 đ Hộ nghèo (20 hộ)"],
+    ["TK ***1234 và ***5678", "TK ***1234 và ***5678"],
+    ["**TK ***1234**", "TK ***1234"],
+    ["*****1234**", "***1234"],
+    // Emphasis.
+    ["***Cảm ơn*** cả nhà, ***100 phần quà***!", "Cảm ơn cả nhà, 100 phần quà!"],
+    ["***Nhóm A*** đã nhận", "Nhóm A đã nhận"],
+    ["***50 phần***quà", "50 phầnquà"],
+    ["*nghiêng **đậm*** và **đậm *nghiêng***", "nghiêng đậm và đậm nghiêng"],
+    ["**đậm *nghiêng* đậm** rồi ***đậm** nghiêng*", "đậm nghiêng đậm rồi đậm nghiêng"],
+    ["**hai\ndòng** xong", "hai dòng xong"],
+    ["**Kích thước 3 * 4 m**", "Kích thước 3 * 4 m"],
+    ["**Kinh phí:** 50.000.000 đ", "Kinh phí: 50.000.000 đ"],
+    ["Mua 2 * 3 * 4 thùng, 50.000.000 đ, 30/12/2026.", "Mua 2 * 3 * 4 thùng, 50.000.000 đ, 30/12/2026."],
+    ["- Gạo*\n- Mì*", "Gạo* Mì*"],
+    // Emphasis around images and tags.
+    ["**![a](https://x.test/a.png) Lễ trao quà**", "Lễ trao quà"],
+    ["**Ảnh ![a](https://x.test/a.png)** xong", "Ảnh xong"],
+    ["**[![a](https://x.test/a.png)](https://x.test)** xong", "xong"],
+    ["**<u>Chú ý</u>** đã trao quà", "Chú ý đã trao quà"],
+    ["![Ảnh [1]](https://x.test/a.png) xong", "xong"],
+    ["[[Sao kê] đợt 1](https://give.vn/s)", "[Sao kê] đợt 1"],
+    // Escaped punctuation is literal text.
+    ["Ghi chú \\*quan trọng\\* và \\*\\*rất gấp\\*\\*", "Ghi chú *quan trọng* và **rất gấp**"],
+    ["SĐT \\*\\*\\*\\*1234 và \\*\\*\\*\\*5678", "SĐT ****1234 và ****5678"],
+    ["2026\\. Một năm đáng nhớ.", "2026. Một năm đáng nhớ."],
+    // Content that only looks like a block marker or a link definition.
+    ["**- 5.000.000 đ** phí vận chuyển", "- 5.000.000 đ phí vận chuyển"],
+    ["**[Sao kê]**: https://give.vn/s\n\nĐã trao 50 phần quà", "[Sao kê]: https://give.vn/s Đã trao 50 phần quà"],
+    ["[Cập nhật]: Đã trao 50 phần quà", "[Cập nhật]: Đã trao 50 phần quà"],
+    ["Xem [sao kê][1]\n\n[1]: https://give.vn/sao-ke", "Xem sao kê"],
+    ["**Tổng kết**\n[Sao kê]: https://give.vn/s", "Tổng kết [Sao kê]: https://give.vn/s"],
+    ["Xem [sao kê][1]\n\n## Nguồn\n[1]: https://give.vn/s", "Xem sao kê Nguồn"],
+    ['**"Áo ấm"**<br>Đã trao', '"Áo ấm" Đã trao'],
+    ["Bắt đầu từ năm\n2025. Đến nay đã trao", "Bắt đầu từ năm 2025. Đến nay đã trao"],
+    ["Liên hệ <hotro@give.vn> để biết thêm", "Liên hệ hotro@give.vn để biết thêm"],
+    ["> ```\n> STK 123\n> ```\n\nĐã trao quà", "STK 123 Đã trao quà"],
+    ["## 1. Kết quả\n\n1. Gạo", "1. Kết quả Gạo"],
+  ])("strips %j to plain text (DOS/Give#1474)", (raw, expected) => {
+    expect(plainTextExcerpt(raw, 280)).toBe(expected)
+  })
+
+  it("leaves an already truncated text unchanged", () => {
+    const once = truncatePlainText(`- 5.000.000 đ *phí* ${"đã trao quà cho các em ".repeat(20)}`.trim(), 280)
+    expect(once.startsWith("- 5.000.000 đ *phí* đã trao")).toBe(true)
+    expect(once.endsWith("…")).toBe(true)
+    expect(truncatePlainText(once, 280)).toBe(once)
+  })
+
+  it("never cuts a bare URL in half and drops image-only bodies", () => {
+    const url = `https://give.vn/chien-dich/${"a".repeat(80)}`
+    expect(plainTextExcerpt(`Xem tại ${url} nhé`, 60)).toBe("Xem tại…")
+    expect(plainTextExcerpt(url, 60)).toBe("")
+    expect(plainTextExcerpt(`Xem tại ${url} nhé`, 280)).toBe(`Xem tại ${url} nhé`)
+    expect(plainTextExcerpt("![Ảnh](https://x.test/a.png)")).toBe("")
+    expect(plainTextExcerpt("**![Ảnh](https://x.test/a.png)**")).toBe("")
+  })
+
+  it("stays fast on adversarial delimiter runs", () => {
+    const start = Date.now()
+    for (const unit of ["*", "*a", "**a ", "***a", "*a **b", "[", "_a", "`", "****1", "***123 "]) {
+      plainTextExcerpt(unit.repeat(4000), 280)
+    }
+    expect(Date.now() - start).toBeLessThan(2000)
   })
 })
 

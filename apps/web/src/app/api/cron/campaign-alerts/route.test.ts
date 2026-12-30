@@ -174,6 +174,36 @@ describe("POST /api/cron/campaign-alerts (DOS/Give#1178)", () => {
     )
   })
 
+  it("strips Markdown from a re-read update body once and forwards the plain excerpt to the next hop (DOS/Give#1474)", async () => {
+    const campaignHandler = state.handler
+    state.handler = (call) =>
+      call.target === "campaign_updates"
+        ? {
+            data: {
+              title: "Đợt 1",
+              body: "## Đợt 1\n\n**Đã trao** 50 phần quà, xem [sao kê](https://sheet.example/s)",
+              visibility: "public",
+            },
+          }
+        : campaignHandler(call)
+    state.fanOutResult = { ...state.fanOutResult, stoppedReason: "throttled" }
+
+    const payload = {
+      campaignId: CAMPAIGN_1,
+      kind: "campaign_update",
+      eventKey: "upd-1",
+      startAfterId: SUB_1,
+      hop: 1,
+    }
+    const res = await POST(req({ ...payload, updateId: CAMPAIGN_2 }, `Bearer ${SECRET}`))
+    expect(res.status).toBe(200)
+    for (const task of afterTasks) await task()
+
+    const plain = "Đợt 1 Đã trao 50 phần quà, xem sao kê"
+    expect(state.fanOutMock).toHaveBeenCalledWith(expect.objectContaining({ updateExcerpt: plain }))
+    expect(state.dispatchMock.mock.calls[0]?.[0]).toMatchObject({ updateTitle: "Đợt 1", updateExcerpt: plain })
+  })
+
   it("hands off remainingCampaignIds with a fresh hop=1 counter after finishing the current campaign", async () => {
     const res = await POST(
       req(
