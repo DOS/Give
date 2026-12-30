@@ -110,6 +110,7 @@ describe("speculation-rules (DOS/Give#758 & DOS/Give#1045)", () => {
     "/dieu-khoan",
     "/gioi-thieu",
     "/nghi-dinh-93",
+    "/huong-dan",
   ])("allows conservative prefetch on public read-only route %s", (href) => {
     expect(matchesHrefRule(href, RULESET_BASE_URL)).toBe(true)
     expect(matchesHrefRule(href, ORIGIN)).toBe(true)

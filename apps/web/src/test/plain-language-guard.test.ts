@@ -104,6 +104,10 @@ const PRIMARY_PUBLIC_SURFACES = [
   "lib/campaign-starter-templates.ts",
   "components/campaign/CampaignStarterTemplates.tsx",
   "app/tao-chien-dich/PublicLaunchStepPreview.tsx",
+  "lib/public-guides.ts",
+  "app/huong-dan/page.tsx",
+  "app/huong-dan/error.tsx",
+  "app/huong-dan/loading.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [
