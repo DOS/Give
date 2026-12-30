@@ -18,7 +18,7 @@ const state = vi.hoisted(() => ({
     failed: 0,
     skipped: 0,
     pages: 1,
-    stoppedReason: "completed" as "completed" | "throttled" | "budget_exhausted" | "error",
+    stoppedReason: "completed" as "completed" | "throttled" | "held" | "budget_exhausted" | "transient_error" | "error",
     nextCursor: null as string | null,
   },
   fanOutMock: vi.fn(),
@@ -198,6 +198,137 @@ describe("POST /api/cron/campaign-alerts (DOS/Give#1178)", () => {
         startAfterId: null,
         hop: 2,
         remainingCampaignIds: [],
+      }),
+      expect.anything()
+    )
+  })
+
+  it("retries transient_error and lookup errors while preserving remainingCampaignIds, hands off remainingCampaignIds on fatal error, and stops burning hops on daily quota held", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+
+    // 1. transient_error schedules retry hop with backoff preserving nextCursor & remainingCampaignIds
+    state.fanOutResult = {
+      sent: 1,
+      failed: 1,
+      skipped: 0,
+      pages: 1,
+      stoppedReason: "transient_error",
+      nextCursor: SUB_1,
+    }
+    const transientRes = await POST(
+      req(
+        {
+          campaignId: CAMPAIGN_1,
+          kind: "campaign_launched",
+          eventKey: `launch-${CAMPAIGN_1}`,
+          startAfterId: null,
+          hop: 1,
+          remainingCampaignIds: [CAMPAIGN_2],
+        },
+        `Bearer ${SECRET}`
+      )
+    )
+    expect(transientRes.status).toBe(200)
+    expect(await transientRes.json()).toMatchObject({ ok: true, continuationScheduled: true })
+    await afterTasks[0]()
+    expect(state.dispatchMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        campaignId: CAMPAIGN_1,
+        startAfterId: SUB_1,
+        hop: 2,
+        remainingCampaignIds: [CAMPAIGN_2],
+        backoffMs: 2_000,
+      }),
+      expect.anything()
+    )
+
+    // 2. fatal error on current campaign still hands off remainingCampaignIds
+    afterTasks.length = 0
+    state.dispatchMock.mockClear()
+    state.fanOutResult = {
+      sent: 0,
+      failed: 0,
+      skipped: 0,
+      pages: 0,
+      stoppedReason: "error",
+      nextCursor: null,
+    }
+    const errRes = await POST(
+      req(
+        {
+          campaignId: CAMPAIGN_1,
+          kind: "campaign_launched",
+          eventKey: `launch-${CAMPAIGN_1}`,
+          startAfterId: null,
+          hop: 1,
+          remainingCampaignIds: [CAMPAIGN_2],
+        },
+        `Bearer ${SECRET}`
+      )
+    )
+    expect(errRes.status).toBe(500)
+    expect(await errRes.json()).toMatchObject({ ok: false, continuationScheduled: true })
+    await afterTasks[0]()
+    expect(state.dispatchMock).toHaveBeenCalledWith(
+      expect.objectContaining({ campaignId: CAMPAIGN_2, hop: 2, remainingCampaignIds: [] }),
+      expect.anything()
+    )
+
+    // 3. daily quota held does NOT burn rapid continuation hops
+    afterTasks.length = 0
+    state.dispatchMock.mockClear()
+    state.fanOutResult = {
+      sent: 0,
+      failed: 1,
+      skipped: 0,
+      pages: 1,
+      stoppedReason: "held",
+      nextCursor: SUB_1,
+    }
+    const heldRes = await POST(
+      req(
+        {
+          campaignId: CAMPAIGN_1,
+          kind: "campaign_launched",
+          eventKey: `launch-${CAMPAIGN_1}`,
+          startAfterId: null,
+          hop: 1,
+          remainingCampaignIds: [CAMPAIGN_2],
+        },
+        `Bearer ${SECRET}`
+      )
+    )
+    expect(heldRes.status).toBe(500)
+    expect(await heldRes.json()).toMatchObject({ ok: false, continuationScheduled: false, stoppedReason: "held" })
+    expect(afterTasks).toHaveLength(0)
+
+    // 4. transient campaign lookup failure schedules retry hop preserving cursor & remainingCampaignIds
+    afterTasks.length = 0
+    state.dispatchMock.mockClear()
+    state.handler = () => ({ error: { code: "57014", message: "timeout" } })
+    const lookupErrRes = await POST(
+      req(
+        {
+          campaignId: CAMPAIGN_1,
+          kind: "campaign_launched",
+          eventKey: `launch-${CAMPAIGN_1}`,
+          startAfterId: SUB_1,
+          hop: 1,
+          remainingCampaignIds: [CAMPAIGN_2],
+        },
+        `Bearer ${SECRET}`
+      )
+    )
+    expect(lookupErrRes.status).toBe(500)
+    expect(await lookupErrRes.json()).toMatchObject({ error: "campaign_lookup_failed", continuationScheduled: true })
+    await afterTasks[0]()
+    expect(state.dispatchMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        campaignId: CAMPAIGN_1,
+        startAfterId: SUB_1,
+        hop: 2,
+        remainingCampaignIds: [CAMPAIGN_2],
+        backoffMs: 2_000,
       }),
       expect.anything()
     )

@@ -10,8 +10,10 @@ import {
   FANOUT_DEFAULT_BUDGET_MS,
   fanOutCampaignEmailAlert,
   isCampaignAlertBroadcastKind,
+  isContinuableStopReason,
   MAX_ALERT_CONTINUATION_HOPS,
   type CampaignAlertBroadcastKind,
+  type FanOutStopReason,
 } from "@/server/email/campaign-alerts"
 
 export const dynamic = "force-dynamic"
@@ -136,13 +138,36 @@ export async function POST(request: NextRequest) {
     .abortSignal(AbortSignal.timeout(RPC_TIMEOUT_MS))
     .maybeSingle()
 
+  const nextHop = parsed.hop + 1
   if (campErr) {
     console.error("campaign_alerts.continuation_campaign_lookup_failed", {
       campaignId: parsed.campaignId,
       hop: parsed.hop,
       code: campErr.code,
     })
-    return NextResponse.json({ error: "campaign_lookup_failed" }, { status: 500, headers: NO_STORE_HEADERS })
+    const retryScheduled = nextHop <= MAX_ALERT_CONTINUATION_HOPS
+    if (retryScheduled) {
+      after(async () => {
+        await dispatchCampaignAlertContinuation(
+          {
+            campaignId: parsed.campaignId,
+            kind: parsed.kind,
+            eventKey: parsed.eventKey,
+            startAfterId: parsed.startAfterId,
+            hop: nextHop,
+            updateTitle: parsed.updateTitle,
+            updateExcerpt: parsed.updateExcerpt,
+            remainingCampaignIds: parsed.remainingCampaignIds,
+            backoffMs: CONTINUATION_THROTTLE_BACKOFF_MS,
+          },
+          { requestOrigin: request.nextUrl.origin }
+        )
+      })
+    }
+    return NextResponse.json(
+      { error: "campaign_lookup_failed", hop: parsed.hop, continuationScheduled: retryScheduled },
+      { status: 500, headers: NO_STORE_HEADERS }
+    )
   }
 
   const campaign = campData as {
@@ -160,7 +185,7 @@ export async function POST(request: NextRequest) {
     failed: 0,
     skipped: 0,
     pages: 0,
-    stoppedReason: "completed" as "completed" | "throttled" | "budget_exhausted" | "error",
+    stoppedReason: "completed" as FanOutStopReason,
     nextCursor: parsed.startAfterId,
   }
 
@@ -184,9 +209,8 @@ export async function POST(request: NextRequest) {
   }
 
   let continuationScheduled = false
-  const nextHop = parsed.hop + 1
   if (nextHop <= MAX_ALERT_CONTINUATION_HOPS) {
-    if (fanout.stoppedReason === "budget_exhausted" || fanout.stoppedReason === "throttled") {
+    if (isContinuableStopReason(fanout.stoppedReason)) {
       continuationScheduled = true
       after(async () => {
         await dispatchCampaignAlertContinuation(
@@ -199,12 +223,20 @@ export async function POST(request: NextRequest) {
             updateTitle: parsed.updateTitle,
             updateExcerpt: parsed.updateExcerpt,
             remainingCampaignIds: parsed.remainingCampaignIds,
-            backoffMs: fanout.stoppedReason === "throttled" ? CONTINUATION_THROTTLE_BACKOFF_MS : 0,
+            backoffMs:
+              fanout.stoppedReason === "throttled" || fanout.stoppedReason === "transient_error"
+                ? CONTINUATION_THROTTLE_BACKOFF_MS
+                : 0,
           },
           { requestOrigin: request.nextUrl.origin }
         )
       })
-    } else if (fanout.stoppedReason === "completed" && parsed.remainingCampaignIds.length > 0) {
+    } else if (
+      (fanout.stoppedReason === "completed" || fanout.stoppedReason === "error") &&
+      parsed.remainingCampaignIds.length > 0
+    ) {
+      // Hand off remaining campaigns even if the current campaign hit a non-retryable error
+      // (never on `held`, where account-wide daily SES quota is exhausted).
       const [nextCampaignId, ...restIds] = parsed.remainingCampaignIds
       continuationScheduled = true
       after(async () => {
@@ -223,13 +255,14 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  const failedTerminal = fanout.stoppedReason === "error" || fanout.stoppedReason === "held"
   return NextResponse.json(
     {
-      ok: fanout.stoppedReason === "completed" || continuationScheduled,
+      ok: fanout.stoppedReason === "completed" || (continuationScheduled && !failedTerminal),
       hop: parsed.hop,
       continuationScheduled,
       ...fanout,
     },
-    { status: fanout.stoppedReason === "error" ? 500 : 200, headers: NO_STORE_HEADERS }
+    { status: failedTerminal ? 500 : 200, headers: NO_STORE_HEADERS }
   )
 }

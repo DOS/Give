@@ -605,7 +605,15 @@ async function sendWithTimeoutAndRetry(
   } = {}
 ): Promise<
   | { ok: true; messageId: string | null }
-  | { ok: false; permanent: boolean; outcomeUnknown?: boolean; hold?: boolean; stop?: boolean }
+  | {
+      ok: false
+      permanent: boolean
+      outcomeUnknown?: boolean
+      hold?: boolean
+      stop?: boolean
+      timedOut?: boolean
+      retryable?: boolean
+    }
 > {
   const sendTimeoutMs = options.sendTimeoutMs ?? ALERT_SEND_TIMEOUT_MS
   const retryDelayMs = options.retryDelayMs ?? TRANSIENT_SEND_RETRY_MS
@@ -628,18 +636,23 @@ async function sendWithTimeoutAndRetry(
       }
       const waitMs = res.stop ? throttleBackoffMs : retryDelayMs
       if (options.canFitMs && !options.canFitMs(waitMs + sendTimeoutMs)) {
-        return { ok: false, permanent: false, stop: res.stop }
+        return { ok: false, permanent: false, retryable: true, stop: res.stop }
       }
       if (waitMs > 0) await pause(waitMs)
     } catch (error) {
       const timedOut = error instanceof Error && error.message === "send_timeout"
       if (timedOut) {
         transport.abort?.()
-        return { ok: false, permanent: false, outcomeUnknown: transport.reachedEnvelope?.() ?? true }
+        return {
+          ok: false,
+          permanent: false,
+          timedOut: true,
+          outcomeUnknown: transport.reachedEnvelope?.() ?? true,
+        }
       }
       if (attempt === 2) return { ok: false, permanent: false }
       if (options.canFitMs && !options.canFitMs(retryDelayMs + sendTimeoutMs)) {
-        return { ok: false, permanent: false }
+        return { ok: false, permanent: false, retryable: true }
       }
       if (retryDelayMs > 0) await pause(retryDelayMs)
     }
@@ -953,7 +966,11 @@ export interface FanOutCampaignAlertInput {
   retryDelayMs?: number
 }
 
-export type FanOutStopReason = "completed" | "throttled" | "budget_exhausted" | "error"
+export type FanOutStopReason = "completed" | "throttled" | "held" | "budget_exhausted" | "transient_error" | "error"
+
+export function isContinuableStopReason(reason: FanOutStopReason): boolean {
+  return reason === "budget_exhausted" || reason === "throttled" || reason === "transient_error"
+}
 
 export interface FanOutCampaignAlertResult {
   sent: number
@@ -1056,7 +1073,7 @@ export async function fanOutCampaignEmailAlert(input: FanOutCampaignAlertInput):
           code: sanitizeCode(error.code),
           page,
         })
-        result.stoppedReason = "error"
+        result.stoppedReason = "transient_error"
         break
       }
 
@@ -1122,15 +1139,40 @@ export async function fanOutCampaignEmailAlert(input: FanOutCampaignAlertInput):
         if (sendRes.ok) {
           result.sent += 1
           result.nextCursor = subscriberId
-        } else {
-          if (sendRes.hold || sendRes.stop) {
-            // Do NOT advance nextCursor past the throttled recipient so the
-            // continuation hop delivers to this subscriber first after backoff.
-            result.failed += 1
-            result.stoppedReason = "throttled"
-            stopped = true
-            break
+        } else if (sendRes.timedOut) {
+          // transport.abort() closed the pooled transporter; stop this invocation
+          // so the next continuation hop resumes with a fresh transport. Only
+          // advance nextCursor if the SMTP envelope (MAIL FROM) was reached.
+          result.failed += 1
+          if (sendRes.outcomeUnknown) {
+            result.nextCursor = subscriberId
           }
+          result.stoppedReason = "transient_error"
+          stopped = true
+          break
+        } else if (sendRes.hold) {
+          // Account-wide daily SES quota exhausted: stop without advancing cursor
+          // and do not burn rapid 2s continuation hops.
+          result.failed += 1
+          result.stoppedReason = "held"
+          stopped = true
+          break
+        } else if (sendRes.stop) {
+          // Per-second rate limit: stop without advancing cursor so next hop
+          // retries this recipient first after backoff.
+          result.failed += 1
+          result.stoppedReason = "throttled"
+          stopped = true
+          break
+        } else if (sendRes.retryable) {
+          // Transient failure whose retry did not fit remaining budget: stop
+          // without advancing cursor so next hop retries this recipient cleanly.
+          result.failed += 1
+          result.stoppedReason = "budget_exhausted"
+          stopped = true
+          break
+        } else {
+          // Permanent refusal, unknown outcome after send, or exhausted second attempt.
           result.failed += 1
           result.nextCursor = subscriberId
         }
@@ -1140,6 +1182,10 @@ export async function fanOutCampaignEmailAlert(input: FanOutCampaignAlertInput):
       const lastId = rows[rows.length - 1]?.id
       if (typeof lastId !== "string" || !isUuid(lastId)) break
       afterId = lastId
+      if (page === maxPages - 1) {
+        result.stoppedReason = "budget_exhausted"
+        break
+      }
     }
   } finally {
     if (ownsTransport) transport.close?.()
@@ -1204,7 +1250,7 @@ export async function dispatchCampaignAlertContinuation(
   const url = new URL("/api/cron/campaign-alerts", origin).toString()
   const fetchFn = options.fetchImpl ?? fetch
   try {
-    await fetchFn(url, {
+    const response = await fetchFn(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -1213,6 +1259,14 @@ export async function dispatchCampaignAlertContinuation(
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(CONTINUATION_DISPATCH_TIMEOUT_MS),
     })
+    if (!response.ok) {
+      console.error("campaign_alerts.continuation_dispatch_rejected", {
+        campaignId: payload.campaignId,
+        hop: payload.hop,
+        status: response.status,
+      })
+      return false
+    }
     return true
   } catch (error) {
     const isTimeout = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")
@@ -1293,7 +1347,7 @@ export function scheduleCampaignUpdateEmailAlert(input: ScheduleCampaignUpdateAl
           updateExcerpt,
           db,
         })
-        if (fanout.stoppedReason === "budget_exhausted" || fanout.stoppedReason === "throttled") {
+        if (isContinuableStopReason(fanout.stoppedReason)) {
           await dispatchCampaignAlertContinuation({
             campaignId: campaign.id,
             kind: "campaign_update",
@@ -1302,7 +1356,10 @@ export function scheduleCampaignUpdateEmailAlert(input: ScheduleCampaignUpdateAl
             hop: 1,
             updateTitle,
             updateExcerpt: summarizeExcerpt(updateExcerpt),
-            backoffMs: fanout.stoppedReason === "throttled" ? CONTINUATION_THROTTLE_BACKOFF_MS : 0,
+            backoffMs:
+              fanout.stoppedReason === "throttled" || fanout.stoppedReason === "transient_error"
+                ? CONTINUATION_THROTTLE_BACKOFF_MS
+                : 0,
           })
         }
       } catch (error) {
@@ -1350,14 +1407,17 @@ export function scheduleCampaignLaunchedEmailAlert(input: { campaignId: string; 
           eventKey,
           db,
         })
-        if (fanout.stoppedReason === "budget_exhausted" || fanout.stoppedReason === "throttled") {
+        if (isContinuableStopReason(fanout.stoppedReason)) {
           await dispatchCampaignAlertContinuation({
             campaignId: campaign.id,
             kind: "campaign_launched",
             eventKey,
             startAfterId: fanout.nextCursor,
             hop: 1,
-            backoffMs: fanout.stoppedReason === "throttled" ? CONTINUATION_THROTTLE_BACKOFF_MS : 0,
+            backoffMs:
+              fanout.stoppedReason === "throttled" || fanout.stoppedReason === "transient_error"
+                ? CONTINUATION_THROTTLE_BACKOFF_MS
+                : 0,
           })
         }
       } catch (error) {
@@ -1427,7 +1487,7 @@ export function scheduleActivatedPrelaunchAlerts(candidateIds: readonly string[]
             budgetMs: remainingMs,
             db,
           })
-          if (fanout.stoppedReason === "budget_exhausted" || fanout.stoppedReason === "throttled") {
+          if (isContinuableStopReason(fanout.stoppedReason)) {
             await dispatchCampaignAlertContinuation({
               campaignId: row.id,
               kind: "campaign_launched",
@@ -1435,8 +1495,14 @@ export function scheduleActivatedPrelaunchAlerts(candidateIds: readonly string[]
               startAfterId: fanout.nextCursor,
               hop: 1,
               remainingCampaignIds: remainingIds,
-              backoffMs: fanout.stoppedReason === "throttled" ? CONTINUATION_THROTTLE_BACKOFF_MS : 0,
+              backoffMs:
+                fanout.stoppedReason === "throttled" || fanout.stoppedReason === "transient_error"
+                  ? CONTINUATION_THROTTLE_BACKOFF_MS
+                  : 0,
             })
+            break
+          }
+          if (fanout.stoppedReason === "held") {
             break
           }
         }
@@ -1488,7 +1554,7 @@ export function scheduleCampaignImpactReportEmailAlert(input: {
           updateExcerpt: input.summary ?? null,
           db,
         })
-        if (fanout.stoppedReason === "budget_exhausted" || fanout.stoppedReason === "throttled") {
+        if (isContinuableStopReason(fanout.stoppedReason)) {
           await dispatchCampaignAlertContinuation({
             campaignId: campaign.id,
             kind: "campaign_impact_report",
@@ -1496,7 +1562,10 @@ export function scheduleCampaignImpactReportEmailAlert(input: {
             startAfterId: fanout.nextCursor,
             hop: 1,
             updateExcerpt: summarizeExcerpt(input.summary),
-            backoffMs: fanout.stoppedReason === "throttled" ? CONTINUATION_THROTTLE_BACKOFF_MS : 0,
+            backoffMs:
+              fanout.stoppedReason === "throttled" || fanout.stoppedReason === "transient_error"
+                ? CONTINUATION_THROTTLE_BACKOFF_MS
+                : 0,
           })
         }
       } catch (error) {

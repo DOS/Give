@@ -38,6 +38,7 @@ const {
   computeSubscriberEmailHash,
   confirmCampaignEmailSubscription,
   deriveCampaignUnsubscribeToken,
+  dispatchCampaignAlertContinuation,
   fanOutCampaignEmailAlert,
   generateConfirmToken,
   hashAlertToken,
@@ -671,6 +672,188 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
     })
     expect(resumed).toMatchObject({ sent: 1, failed: 0, skipped: 0, stoppedReason: "completed" })
     expect(page2Sent.map((m) => m.to)).toEqual([email2])
+  })
+
+  it("handles send timeouts before/after MAIL FROM without reusing aborted transport, transient failures near deadline, hold vs stop, list RPC errors, maxPages full page, and non-2xx continuation responses", async () => {
+    const email1 = "s1@example.com"
+    const hash1 = computeSubscriberEmailHash(email1)
+    const unsub1 = deriveCampaignUnsubscribeToken(CAMPAIGN_ID, hash1, SECRET_CURRENT)
+    const email2 = "s2@example.com"
+    const hash2 = computeSubscriberEmailHash(email2)
+    const unsub2 = deriveCampaignUnsubscribeToken(CAMPAIGN_ID, hash2, SECRET_CURRENT)
+
+    const twoRowDb = mockDb(() => ({
+      data: [
+        {
+          id: SUBSCRIBER_ID,
+          email_normalized: email1,
+          email_hash: hash1,
+          unsubscribe_token_hash: hashAlertToken(unsub1),
+        },
+        {
+          id: SUBSCRIBER_ID_2,
+          email_normalized: email2,
+          email_hash: hash2,
+          unsubscribe_token_hash: hashAlertToken(unsub2),
+        },
+      ],
+    }))
+
+    // 1. Timeout BEFORE MAIL FROM: calls abort(), does NOT reuse transport for row 2, does NOT advance cursor
+    const abortBefore = vi.fn()
+    const sendBefore = vi.fn(() => new Promise<never>(() => {}))
+    const timeoutBefore = await fanOutCampaignEmailAlert({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: "xay-truong-ban-may",
+      campaignTitle: "Xây trường Bản Mây",
+      kind: "campaign_update",
+      eventKey: "upd-to-before",
+      db: twoRowDb,
+      transport: { send: sendBefore, abort: abortBefore, reachedEnvelope: () => false },
+      sendTimeoutMs: 15,
+      env: { GIVE_RATE_LIMIT_SECRET: SECRET_CURRENT },
+    })
+    expect(abortBefore).toHaveBeenCalledTimes(1)
+    expect(sendBefore).toHaveBeenCalledTimes(1)
+    expect(timeoutBefore).toMatchObject({ stoppedReason: "transient_error", nextCursor: null, sent: 0, failed: 1 })
+
+    // 2. Timeout AFTER MAIL FROM: calls abort(), stops immediately, advances cursor past timed-out row
+    const abortAfter = vi.fn()
+    const sendAfter = vi.fn(() => new Promise<never>(() => {}))
+    const timeoutAfter = await fanOutCampaignEmailAlert({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: "xay-truong-ban-may",
+      campaignTitle: "Xây trường Bản Mây",
+      kind: "campaign_update",
+      eventKey: "upd-to-after",
+      db: twoRowDb,
+      transport: { send: sendAfter, abort: abortAfter, reachedEnvelope: () => true },
+      sendTimeoutMs: 15,
+      env: { GIVE_RATE_LIMIT_SECRET: SECRET_CURRENT },
+    })
+    expect(abortAfter).toHaveBeenCalledTimes(1)
+    expect(sendAfter).toHaveBeenCalledTimes(1)
+    expect(timeoutAfter).toMatchObject({
+      stoppedReason: "transient_error",
+      nextCursor: SUBSCRIBER_ID,
+      sent: 0,
+      failed: 1,
+    })
+
+    // 3. Transient failure near deadline (retry doesn't fit budget): stops with budget_exhausted without advancing cursor
+    let clock = 0
+    const nearDeadline = await fanOutCampaignEmailAlert({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: "xay-truong-ban-may",
+      campaignTitle: "Xây trường Bản Mây",
+      kind: "campaign_update",
+      eventKey: "upd-near-deadline",
+      db: twoRowDb,
+      transport: { send: vi.fn(async () => ({ ok: false as const, permanent: false, error: "421 busy" })) },
+      budgetMs: 8_000,
+      sendTimeoutMs: 2_000,
+      retryDelayMs: 500,
+      now: () => {
+        const cur = clock
+        clock += 2_000
+        return cur
+      },
+      env: { GIVE_RATE_LIMIT_SECRET: SECRET_CURRENT },
+    })
+    expect(nearDeadline).toMatchObject({ stoppedReason: "budget_exhausted", nextCursor: null, sent: 0, failed: 1 })
+
+    // 4. SES daily quota hold vs per-second stop: distinct stop reasons, neither advances cursor
+    const heldRes = await fanOutCampaignEmailAlert({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: "xay-truong-ban-may",
+      campaignTitle: "Xây trường Bản Mây",
+      kind: "campaign_update",
+      eventKey: "upd-hold",
+      db: twoRowDb,
+      transport: { send: vi.fn(async () => ({ ok: false as const, permanent: false, hold: true, error: "quota" })) },
+      env: { GIVE_RATE_LIMIT_SECRET: SECRET_CURRENT },
+    })
+    expect(heldRes).toMatchObject({ stoppedReason: "held", nextCursor: null, failed: 1 })
+
+    const stopRes = await fanOutCampaignEmailAlert({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: "xay-truong-ban-may",
+      campaignTitle: "Xây trường Bản Mây",
+      kind: "campaign_update",
+      eventKey: "upd-stop",
+      db: twoRowDb,
+      transport: { send: vi.fn(async () => ({ ok: false as const, permanent: false, stop: true, error: "rate" })) },
+      retryDelayMs: 0,
+      env: { GIVE_RATE_LIMIT_SECRET: SECRET_CURRENT },
+    })
+    expect(stopRes).toMatchObject({ stoppedReason: "throttled", nextCursor: null, failed: 1 })
+
+    // 5. List RPC error on page 2 preserves page 1 cursor and returns transient_error
+    let listPage = 0
+    const partialErrDb = mockDb(() => {
+      listPage += 1
+      if (listPage === 1) {
+        return {
+          data: [
+            {
+              id: SUBSCRIBER_ID,
+              email_normalized: email1,
+              email_hash: hash1,
+              unsubscribe_token_hash: hashAlertToken(unsub1),
+            },
+          ],
+        }
+      }
+      return { error: { code: "57014", message: "timeout" } }
+    })
+    const listErrRes = await fanOutCampaignEmailAlert({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: "xay-truong-ban-may",
+      campaignTitle: "Xây trường Bản Mây",
+      kind: "campaign_update",
+      eventKey: "upd-list-err",
+      db: partialErrDb,
+      transport: makeTransport([]),
+      batchSize: 1,
+      env: { GIVE_RATE_LIMIT_SECRET: SECRET_CURRENT },
+    })
+    expect(listErrRes).toMatchObject({ stoppedReason: "transient_error", nextCursor: SUBSCRIBER_ID, sent: 1 })
+
+    // 6. Hitting maxPages with a full page sets budget_exhausted so continuation runs
+    const maxPagesRes = await fanOutCampaignEmailAlert({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: "xay-truong-ban-may",
+      campaignTitle: "Xây trường Bản Mây",
+      kind: "campaign_update",
+      eventKey: "upd-max-pages",
+      db: twoRowDb,
+      transport: makeTransport([]),
+      batchSize: 2,
+      maxPages: 1,
+      env: { GIVE_RATE_LIMIT_SECRET: SECRET_CURRENT },
+    })
+    expect(maxPagesRes).toMatchObject({ stoppedReason: "budget_exhausted", nextCursor: SUBSCRIBER_ID_2, sent: 2 })
+
+    // 7. dispatchCampaignAlertContinuation checks response.ok and returns false on HTTP 500
+    const badFetch = vi.fn(async () => new Response("error", { status: 500 })) as unknown as typeof fetch
+    const dispatched = await dispatchCampaignAlertContinuation(
+      {
+        campaignId: CAMPAIGN_ID,
+        kind: "campaign_update",
+        eventKey: "upd-1",
+        startAfterId: SUBSCRIBER_ID,
+        hop: 1,
+      },
+      {
+        env: { CRON_SECRET: "secret-1234567890", NEXT_PUBLIC_SITE_URL: "https://give.vn", VERCEL_ENV: "production" },
+        fetchImpl: badFetch,
+      }
+    )
+    expect(dispatched).toBe(false)
+    expect(console.error).toHaveBeenCalledWith(
+      "campaign_alerts.continuation_dispatch_rejected",
+      expect.objectContaining({ campaignId: CAMPAIGN_ID, hop: 1, status: 500 })
+    )
   })
 
   it("skips update alert when campaign is no longer publicly visible and supports asyncDelivery confirmation via after()", async () => {
