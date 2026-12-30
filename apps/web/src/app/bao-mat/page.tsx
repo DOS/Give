@@ -266,8 +266,8 @@ export default function PrivacyPage() {
                   Người đăng ký nhận email thông báo chiến dịch (không cần tài khoản):
                 </strong>{" "}
                 Lưu địa chỉ email, chiến dịch bạn chọn cùng trạng thái và thời điểm đăng ký, xác nhận hoặc hủy, để gửi
-                thông báo của đúng chiến dịch đó. Give chỉ gửi thông báo sau khi bạn bấm liên kết xác nhận trong hộp
-                thư, và bạn có thể hủy nhận bằng 1 cú nhấp chuột trong mỗi email thông báo.
+                thông báo của đúng chiến dịch đó. Give chỉ gửi thông báo sau khi bạn mở liên kết trong hộp thư và bấm
+                xác nhận. Bạn có thể hủy nhận bất cứ lúc nào qua liên kết hủy đăng ký trong mỗi email thông báo.
               </li>
               <li>
                 <strong className="font-semibold">Đơn vị tổ chức chiến dịch:</strong> Lưu thông tin tài khoản đăng nhập

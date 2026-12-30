@@ -202,8 +202,8 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544, #1095)", () => {
     const collection = itemText("toi-thieu-hoa-du-lieu", "collection")
     expect(collection).toContain("Người đăng ký nhận email thông báo chiến dịch (không cần tài khoản)")
     expect(collection).toContain("địa chỉ email, chiến dịch bạn chọn")
-    expect(collection).toContain("sau khi bạn bấm liên kết xác nhận")
-    expect(collection).toContain("hủy nhận bằng 1 cú nhấp chuột")
+    expect(collection).toContain("sau khi bạn mở liên kết trong hộp thư và bấm xác nhận")
+    expect(collection).toContain("hủy nhận bất cứ lúc nào qua liên kết hủy đăng ký trong mỗi email")
 
     // Mirrors give.purge_expired_campaign_email_subscribers: pending rows go 7 days after the
     // 48-hour link expires, unsubscribed rows after 30 days, confirmed rows are never purged.
