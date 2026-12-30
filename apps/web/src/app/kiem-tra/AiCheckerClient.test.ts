@@ -7,6 +7,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { ImageScanResponse } from "@/lib/ai-screening/image-scanner-types"
+import { detectTextPiiKinds } from "@/lib/pii-guard"
 import {
   DOSAFE_ORGANIZATION_VERDICT_NOTE_VI,
   SCREENING_DISCLAIMER_VI,
@@ -2305,5 +2306,100 @@ describe("AiCheckerClient interactive behavior (DOS/Give#1034 UX Wave 2C)", () =
     expect(writeTextMock).toHaveBeenCalledTimes(1)
     expect(shareBtn.getAttribute("data-failed")).toBe("true")
     expect(shareBtn.textContent).toContain("Chép link thất bại")
+  })
+
+  it("mounts the 1-click neutral community comment reply CopyButton + InfoTip in result actions and copies PII-free, non-defamatory text (Give v106C, DOS/Give#1448)", async () => {
+    const writeTextMock = vi.fn(async () => {})
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    })
+
+    const externalActionMock = vi.fn<PublicAiCheckAction>(async () => ({
+      ok: true,
+      status: "completed",
+      report: makeSampleReport(),
+      submittedAt: 1735550001000,
+    }))
+
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: externalActionMock }))
+    })
+
+    const smartTextarea = container.querySelector<HTMLTextAreaElement>("[data-smart-input]")!
+    setControlValue(
+      smartTextarea,
+      "https://www.facebook.com/groups/thiennguyen/posts/1234567890123456?phone=0912345678&utm_source=zalo"
+    )
+
+    const form = container.querySelector<HTMLFormElement>("form")!
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+
+    // Result actions row renders both the share card trigger and the secondary community reply CopyButton + InfoTip
+    const actionsRow = container.querySelector("[data-result-share-actions]")
+    expect(actionsRow).not.toBeNull()
+    expect(actionsRow?.className).toContain("print:hidden")
+
+    const replyWrapper = container.querySelector("[data-community-reply-action]")
+    expect(replyWrapper).not.toBeNull()
+    expect(replyWrapper?.className).toContain("print:hidden")
+
+    const copyBtn = replyWrapper?.querySelector<HTMLButtonElement>("button:not([data-slot='infotip-trigger'])")
+    expect(copyBtn).not.toBeNull()
+    expect(copyBtn?.textContent).toContain("Chép nhận xét đăng bình luận")
+    expect(copyBtn?.className).toContain("btn-secondary")
+    expect(copyBtn?.className).not.toContain("btn-primary")
+    expect(copyBtn?.className).toContain("min-h-11")
+    expect(copyBtn?.className).toContain("print:hidden")
+
+    const infoTipTrigger = replyWrapper?.querySelector<HTMLButtonElement>("[data-slot='infotip-trigger']")
+    expect(infoTipTrigger).not.toBeNull()
+    expect(infoTipTrigger?.getAttribute("aria-label")).toContain("nhận xét đăng bình luận")
+
+    // DESIGN.md invariants still hold on rendered result view: single .btn-primary, zero nested .card .card, zero raw Tailwind palette classes
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(1)
+    expect(container.querySelectorAll(".card .card")).toHaveLength(0)
+    expect(container.innerHTML).not.toMatch(
+      /\b(?:bg|text|border|ring)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue|amber|yellow|rose|teal|indigo)-/
+    )
+
+    await act(async () => {
+      copyBtn?.click()
+    })
+
+    expect(writeTextMock).toHaveBeenCalledTimes(1)
+    const copiedText = (writeTextMock.mock.calls[0] as unknown[] | undefined)?.[0] as string
+    const lines = copiedText.split("\n").filter((l) => l.trim().length > 0)
+    expect(lines.length).toBeGreaterThanOrEqual(3)
+    expect(lines.length).toBeLessThanOrEqual(4)
+    expect(detectTextPiiKinds(copiedText)).toEqual([])
+    expect(copiedText).not.toMatch(/lừa\s*đảo|\bscam\b|kẻ\s*gian|gian\s*lận|giả\s*mạo|DOSafe|DOS\s*Claw/iu)
+    expect(copiedText).not.toContain("0912345678")
+    expect(copiedText).toContain(
+      "https://give.vn/kiem-tra?url=https%3A%2F%2Fwww.facebook.com%2Fgroups%2Fthiennguyen%2Fposts%2F1234567890123456%3Futm_source%3Dzalo"
+    )
+    expect(copyBtn?.textContent).toContain("Đã chép")
+
+    // Raw text check falls back cleanly to https://give.vn/kiem-tra (no ?url=)
+    writeTextMock.mockClear()
+    setControlValue(smartTextarea, "Cần giúp đỡ khẩn cấp liên hệ 0912345678 STK 19034567890123")
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    const rawTextCopyBtn = container.querySelector<HTMLButtonElement>(
+      "[data-community-reply-action] button:not([data-slot='infotip-trigger'])"
+    )!
+    await act(async () => {
+      rawTextCopyBtn.click()
+    })
+    expect(writeTextMock).toHaveBeenCalledTimes(1)
+    const rawCopied = (writeTextMock.mock.calls[0] as unknown[] | undefined)?.[0] as string
+    expect(detectTextPiiKinds(rawCopied)).toEqual([])
+    expect(rawCopied).toContain("https://give.vn/kiem-tra")
+    expect(rawCopied).not.toContain("?url=")
+    expect(rawCopied).not.toContain("0912345678")
+    expect(rawCopied).not.toContain("19034567890123")
   })
 })
