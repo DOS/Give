@@ -188,6 +188,21 @@ describe("SiteFooter", () => {
     expect(html).not.toContain('href="/demo/statement-checker"')
   })
 
+  it("links /huong-dan under Minh bạch while strictly preserving 3 <nav> elements (DOS/Give#1425)", () => {
+    // Strictly 3 <nav> columns plus the brand column = 4-column footer (DESIGN.md 7).
+    expect(html.match(/<nav\b/g)).toHaveLength(3)
+
+    const minhBachNav = html.match(/<nav aria-label="Minh bạch"[^>]*>([\s\S]*?)<\/nav>/)
+    expect(minhBachNav).not.toBeNull()
+    expect(minhBachNav?.[1]).toMatch(
+      new RegExp(`<li ${LINK_ROW_RE}><a ${LINK_CLASS_RE} href="\\/huong-dan">Hướng dẫn<\\/a><\\/li>`)
+    )
+
+    for (const legacyHref of ["/guides", "/guide", "/help"]) {
+      expect(html).not.toContain(`href="${legacyHref}"`)
+    }
+  })
+
   it("renders zero vendor jargon (DOSafe, DOS Claw, NAPAS) in SiteFooter (DOS/Give#1119)", () => {
     expect(html).not.toMatch(/DOSafe|DOS\s*Claw|\bNAPAS\b/i)
   })

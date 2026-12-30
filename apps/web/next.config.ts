@@ -281,11 +281,6 @@ const nextConfig: NextConfig = {
         statusCode: 301,
       },
       {
-        source: "/huong-dan",
-        destination: "/nghi-dinh-93",
-        statusCode: 301,
-      },
-      {
         source: "/dong-hanh",
         destination: "/doanh-nghiep",
         statusCode: 301,
