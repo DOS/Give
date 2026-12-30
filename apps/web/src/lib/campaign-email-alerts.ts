@@ -1,5 +1,6 @@
 import { isPublicPrelaunch, type CampaignStatus } from "@/lib/campaigns"
 import { isUuid } from "@/lib/ids"
+import { detectTextPiiKinds, isLikelyVnIntlPhoneDigits } from "@/lib/pii-guard"
 import { SLUG_PATTERN } from "@/lib/slug"
 
 /**
@@ -15,8 +16,34 @@ export const PRELAUNCH_COUNTDOWN_TODAY_LABEL = "Sắp mở trong hôm nay"
 const DAY_MS = 86_400_000
 const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1000
 const MAX_INVITE_TITLE_LENGTH = 140
+const DEFAULT_INVITE_TITLE = "Chiến dịch trên Give"
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/
 const CONTROL_CHARS_GLOBAL = /[\u0000-\u001f\u007f-\u009f]+/g
+const INVITE_EMAIL_RE = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g
+const INVITE_BRACKETED_LANDLINE_RE =
+  /\((?:\+?84[\s.-]?)?0?2\d{1,2}\)[\s.-]?\d(?:[\s.-]?\d){6,7}(?![A-Za-z0-9]|[\s.-]\d)/g
+const INVITE_PII_LABEL_CORE =
+  "(?:email|e-mail|mail|số\\s+tài\\s+khoản|so\\s+tai\\s+khoan|tài\\s+khoản|tai\\s+khoan|STK|số\\s*TK|so\\s*TK|TK|ACC|CCCD|CMND|ĐTDĐ|DTDD|SĐT|SDT|ĐT|DT|TEL|PHONE|LH|Liên\\s+hệ)"
+const INVITE_LABELED_PII_RE = new RegExp(
+  `(?<![\\p{L}0-9])${INVITE_PII_LABEL_CORE}(?:\\s*[:#.\\-=])?\\s*(?:\\+?\\d(?:[\\s.-]?\\d){7,19})(?![A-Za-z0-9]|\\.\\d)`,
+  "giu"
+)
+const INVITE_VN_PHONE_RE =
+  /(?<![A-Za-z0-9*]|\d\.)(?:\+?84[\s.-]?|0)(?:[35789][\s.-]?\d(?:[\s.-]?\d){7}|2\d(?:[\s.-]?\d){8})(?![A-Za-z0-9]|\.\d)/g
+const INVITE_GROUPED_CCCD_12_RE = /(?<![A-Za-z0-9.,/])(?<![A-Za-z0-9]-)0(?:[\s.-]?\d){11}(?![A-Za-z0-9]|[.,/-]\d)/g
+const INVITE_CONTIGUOUS_ACCOUNT_RE = /(?<![A-Za-z0-9*]|\d\.)\d{9,20}(?![A-Za-z0-9]|\.\d)/g
+const INVITE_CURRENCY_SUFFIX_RE = /^\s*(?:₫|(?:vn[dđ]|đồng|dong|đ)(?![\p{L}0-9]))/iu
+const INVITE_BANK_OR_PII_PREFIX_RE =
+  /(?:^|[^\p{L}0-9])(?:số\s+tài\s+khoản|tài\s+khoản|STK|TK|ACC|CCCD|CMND|SĐT|SDT|VCB|Vietcombank|TCB|Techcombank|BIDV|MB\s*Bank|ACB|VPBank|TPBank|VietinBank|Agribank|Sacombank)[\s,:#.\-=]{0,4}$/iu
+const INVITE_LABELED_REDACTED_RE = new RegExp(
+  `(?<![\\p{L}0-9])${INVITE_PII_LABEL_CORE}(?:\\s*[:#.\\-=])?\\s*\\[đã ẩn\\]`,
+  "giu"
+)
+const INVITE_REDACTED_TOKEN_RE = /\[đã ẩn\]/g
+const INVITE_EMPTY_PARENS_RE = /\([\s:.,\-–—·|/]*\)|\[[\s:.,\-–—·|/]*\]/g
+const INVITE_FORMATTED_VND_RE = /^[1-9]\d{0,2}(?:[.,]\d{3})+$/
+const INVITE_DATE_RE = /^(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})$/
+const INVITE_YEAR_RANGE_RE = /^(?:19|20)\d{2}[\s–-](?:19|20)\d{2}$/
 /**
  * Strict bare RFC 5322 addr-spec validators: rejects address-parser specials
  * (`<`, `>`, `,`, `;`, `"`, `(`, `)`, `[`, `]`, `\`) so attackers cannot bypass
@@ -130,11 +157,86 @@ function resolvePrelaunchShareOrigin(origin?: string | null): string {
   }
 }
 
+function cleanInviteTitlePunctuation(raw: string): string {
+  return raw
+    .replace(INVITE_EMPTY_PARENS_RE, " ")
+    .replace(/\s+([,.;:!?])/g, "$1")
+    .replace(/\s{2,}/g, " ")
+    .replace(/^[\s\-–—·|,:;/.]+|[\s\-–—·|,:;/.]+$/g, "")
+    .trim()
+}
+
+function isExemptInviteCurrencyAmount(match: string, offset: number, full: string): boolean {
+  if (!/^[1-9]\d{8,11}$/.test(match)) return false
+  const trailing = full.slice(offset + match.length)
+  if (!INVITE_CURRENCY_SUFFIX_RE.test(trailing)) return false
+  const prefix = full.slice(Math.max(0, offset - 40), offset)
+  if (
+    prefix.endsWith("+") ||
+    /(?:^|[^\p{L}0-9])(?:\+?84|0\d{2,5})[\s.-]{1,4}$/u.test(prefix) ||
+    INVITE_BANK_OR_PII_PREFIX_RE.test(prefix)
+  ) {
+    return false
+  }
+  return !isLikelyVnIntlPhoneDigits(match)
+}
+
+function scrubInviteTitlePii(normalized: string): string {
+  let scrubbed = normalized
+  if (scrubbed.includes("@")) {
+    scrubbed = scrubbed.replace(INVITE_EMAIL_RE, " [đã ẩn] ")
+  }
+  scrubbed = scrubbed
+    .replace(INVITE_BRACKETED_LANDLINE_RE, " [đã ẩn] ")
+    .replace(INVITE_LABELED_PII_RE, " [đã ẩn] ")
+    .replace(INVITE_GROUPED_CCCD_12_RE, " [đã ẩn] ")
+    .replace(INVITE_VN_PHONE_RE, (match, offset: number, full: string) =>
+      isExemptInviteCurrencyAmount(match, offset, full) ? match : " [đã ẩn] "
+    )
+    .replace(INVITE_CONTIGUOUS_ACCOUNT_RE, (match, offset: number, full: string) =>
+      isExemptInviteCurrencyAmount(match, offset, full) ? match : " [đã ẩn] "
+    )
+    .replace(INVITE_LABELED_REDACTED_RE, " ")
+    .replace(INVITE_REDACTED_TOKEN_RE, " ")
+
+  scrubbed = cleanInviteTitlePunctuation(scrubbed)
+
+  // Fail-closed Decree 13 guard: ensure `detectTextPiiKinds` is strictly empty.
+  if (scrubbed && detectTextPiiKinds(scrubbed).length > 0) {
+    scrubbed = cleanInviteTitlePunctuation(
+      scrubbed
+        .replace(/[^\s@]+@[^\s@]+/g, " [đã ẩn] ")
+        .replace(/\d(?:[\s.-]?\d){7,19}/g, (match) => {
+          if (INVITE_FORMATTED_VND_RE.test(match) || INVITE_DATE_RE.test(match) || INVITE_YEAR_RANGE_RE.test(match)) {
+            return match
+          }
+          return " [đã ẩn] "
+        })
+        .replace(INVITE_LABELED_REDACTED_RE, " ")
+        .replace(INVITE_REDACTED_TOKEN_RE, " ")
+    )
+    if (scrubbed && detectTextPiiKinds(scrubbed).length > 0) {
+      return DEFAULT_INVITE_TITLE
+    }
+  }
+
+  return scrubbed || DEFAULT_INVITE_TITLE
+}
+
 function sanitizeInviteTitle(raw: string): string {
-  const cleaned = raw.replace(CONTROL_CHARS_GLOBAL, " ").replace(/\s+/g, " ").trim()
-  if (!cleaned) return "Chiến dịch trên Give"
-  if (cleaned.length <= MAX_INVITE_TITLE_LENGTH) return cleaned
-  return `${cleaned.slice(0, MAX_INVITE_TITLE_LENGTH - 1).trimEnd()}…`
+  const normalized = raw.replace(CONTROL_CHARS_GLOBAL, " ").replace(/\s+/g, " ").trim()
+  if (!normalized) return DEFAULT_INVITE_TITLE
+
+  const safeText = detectTextPiiKinds(normalized).length > 0 ? scrubInviteTitlePii(normalized) : normalized
+  const truncated =
+    safeText.length <= MAX_INVITE_TITLE_LENGTH
+      ? safeText
+      : `${safeText.slice(0, MAX_INVITE_TITLE_LENGTH - 1).trimEnd()}…`
+
+  if (detectTextPiiKinds(truncated).length > 0) {
+    return DEFAULT_INVITE_TITLE
+  }
+  return truncated
 }
 
 /**

@@ -158,4 +158,65 @@ describe("buildPrelaunchInviteSharePayload (DOS/Give#1426)", () => {
     expect(payload.url).toBe("https://give.vn/chien-dich")
     expect(detectTextPiiKinds(payload.clipboardText)).toEqual([])
   })
+
+  it("scrubs accidental PII (phones, emails, CCCD, bank accounts) from campaignTitle while preserving clean titles and VND amounts (DOS/Give#1435)", () => {
+    const cases: Array<{ label: string; rawTitle: string; expectedTitle: string; forbidden: string[] }> = [
+      {
+        label: "mobile phone & email",
+        rawTitle: "Xây trường Bản Mây (SĐT: 0901234567, email: btc@example.vn)",
+        expectedTitle: "Xây trường Bản Mây",
+        forbidden: ["0901234567", "btc@example.vn"],
+      },
+      {
+        label: "international phone & landline with slash separator",
+        rawTitle: "Cứu trợ miền Trung - LH +84 912 345 678 / (024) 3812 3456",
+        expectedTitle: "Cứu trợ miền Trung",
+        forbidden: ["912 345 678", "3812 3456"],
+      },
+      {
+        label: "CCCD & bank account",
+        rawTitle: "Hỗ trợ học bổng 150.000.000 đ - CCCD 0012 0304 5678 - STK 19034567890123",
+        expectedTitle: "Hỗ trợ học bổng 150.000.000 đ",
+        forbidden: ["0012 0304 5678", "19034567890123"],
+      },
+      {
+        label: "non-standard grouped 079 CCCD",
+        rawTitle: "Hỗ trợ học sinh 0792 030 456 78",
+        expectedTitle: "Hỗ trợ học sinh",
+        forbidden: ["0792", "456", "78"],
+      },
+      {
+        label: "standalone account with trailing punctuation",
+        rawTitle: "Quỹ áo ấm 2026-2027 chuyển về 19034567890123.",
+        expectedTitle: "Quỹ áo ấm 2026-2027 chuyển về",
+        forbidden: ["19034567890123"],
+      },
+      {
+        label: "title consisting solely of PII falls back cleanly",
+        rawTitle: "SĐT: 0901234567",
+        expectedTitle: "Chiến dịch trên Give",
+        forbidden: ["0901234567"],
+      },
+    ]
+
+    for (const tc of cases) {
+      const payload = buildPrelaunchInviteSharePayload({
+        campaignTitle: tc.rawTitle,
+        campaignSlug: "xay-truong-ban-may",
+        startsAt: new Date(FIXED_NOW_MS + 2 * DAY_MS).toISOString(),
+        now: FIXED_NOW_MS,
+      })
+
+      expect(payload.title, tc.label).toBe(`Sắp mở gây quỹ: ${tc.expectedTitle} · Give`)
+      expect(payload.text, tc.label).toContain(`"${tc.expectedTitle}"`)
+      for (const secret of tc.forbidden) {
+        expect(payload.title, `${tc.label}: ${secret}`).not.toContain(secret)
+        expect(payload.text, `${tc.label}: ${secret}`).not.toContain(secret)
+        expect(payload.clipboardText, `${tc.label}: ${secret}`).not.toContain(secret)
+      }
+      expect(detectTextPiiKinds(payload.title), tc.label).toEqual([])
+      expect(detectTextPiiKinds(payload.text), tc.label).toEqual([])
+      expect(detectTextPiiKinds(payload.clipboardText), tc.label).toEqual([])
+    }
+  })
 })
