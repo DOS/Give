@@ -358,6 +358,10 @@ describe("proxy session refresh", () => {
       "/chien-dich/xay-truong-ban-may/sao-ke/export",
       "/chien-dich/xay-truong-ban-may/bao-cao/export",
       "/chien-dich/xay-truong-ban-may/bao-cao/export/",
+      "/llms.txt",
+      "/llms.txt/",
+      "/llms-full.txt",
+      "/llms-full.txt/",
     ]) {
       const response = await proxy(
         new NextRequest(`https://give.example${publicPath}`, {
@@ -496,6 +500,17 @@ describe("proxy session refresh", () => {
       "/chien-dich/xay-truong-ban-may/bao-cao/export/extra",
       "/chien-dich/Xay-Truong-Ban-May/bao-cao/export",
       "/opengraph-image-other",
+      "/LLMS.TXT",
+      "/Llms.txt",
+      "/LLMS-FULL.TXT",
+      "/llms-Full.txt",
+      "/llms.txt/extra",
+      "/llms.txt-other",
+      "/llms-full.txt/extra",
+      "/llms-full.txt-other",
+      "/llmsxtxt",
+      "/llms-fullxtxt",
+      "/quan-ly/llms.txt",
     ]) {
       fetchMock.mockResolvedValueOnce(
         Response.json({ access_token: "at-2", refresh_token: "rt-2", expires_in: 3600, token_type: "bearer" })
@@ -1247,6 +1262,44 @@ describe("proxy matcher exclusions", { timeout: 15_000 }, () => {
       "https://give.example/quan-ly/bao-cao/export",
       "https://give.example/me/bao-cao/export",
       "https://give.example/admin/bao-cao/export",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)
+    }
+  })
+
+  it("excludes ONLY exact lowercase /llms.txt and /llms-full.txt routes while keeping mixed-case, suffixes, and nested paths matched (DOS/Give#1504)", async () => {
+    ;(globalThis as { AsyncLocalStorage?: typeof AsyncLocalStorage }).AsyncLocalStorage ??= AsyncLocalStorage
+    const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server")
+
+    for (const excludedUrl of [
+      "https://give.example/llms.txt",
+      "https://give.example/llms.txt/",
+      "https://give.example/llms.txt?v=1",
+      "https://give.example/llms.txt/?v=1",
+      "https://give.example/llms-full.txt",
+      "https://give.example/llms-full.txt/",
+      "https://give.example/llms-full.txt?v=1",
+      "https://give.example/llms-full.txt/?v=1",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: excludedUrl }), `expected excluded: ${excludedUrl}`).toBe(
+        false
+      )
+    }
+
+    for (const matchedUrl of [
+      "https://give.example/LLMS.TXT",
+      "https://give.example/Llms.txt",
+      "https://give.example/LLMS-FULL.TXT",
+      "https://give.example/llms-Full.txt",
+      "https://give.example/llms.txt/extra",
+      "https://give.example/llms.txt-other",
+      "https://give.example/llms-full.txt/extra",
+      "https://give.example/llms-full.txt-other",
+      "https://give.example/llmsxtxt",
+      "https://give.example/llms-fullxtxt",
+      "https://give.example/llms-other.txt",
+      "https://give.example/quan-ly/llms.txt",
+      "https://give.example/admin/llms-full.txt",
     ]) {
       expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)
     }

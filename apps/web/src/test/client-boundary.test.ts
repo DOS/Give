@@ -76,6 +76,7 @@ const CLIENT_SAFE_SHARED_MODULES = [
   "lib/ai-screening/traffic-light.ts",
   "lib/public-guides.ts",
   "lib/statement-share-caption.ts",
+  "lib/llms-txt.ts",
 ] as const
 const SERVICE_CLIENT = join(SRC, "lib", "supabase.ts")
 const SERVER_DIR = join(SRC, "server") + sep
