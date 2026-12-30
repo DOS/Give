@@ -180,9 +180,9 @@ export default function StatementCheckerPage() {
             Tạo Poster VietQR minh bạch
           </Link>
           <Link
-            href="/huong-dan#sao-ke-cong-khai"
+            href="/huong-dan/sao-ke-cong-khai"
             data-guide-deep-link="sao-ke-cong-khai"
-            className="inline-flex min-h-11 items-center link"
+            className="inline-flex min-h-11 items-center link print:hidden"
           >
             Xem hướng dẫn chi tiết →
           </Link>

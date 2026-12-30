@@ -1330,6 +1330,18 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
       expect(link?.className).toContain("btn-secondary")
       expect(link?.className).not.toContain("btn-primary")
       expect(strip?.querySelector(".card")).toBeNull()
+
+      // Quiet print:hidden contextual SEO link to /huong-dan/ung-ho-an-toan (Give v109E, DOS/Give#1484)
+      const guideLink = doc.querySelector('a[href="/huong-dan/ung-ho-an-toan"]')
+      expect(guideLink).not.toBeNull()
+      expect(guideLink?.getAttribute("data-guide-deep-link")).toBe("ung-ho-an-toan")
+      expect(guideLink?.textContent?.trim()).toBe("Xem hướng dẫn ủng hộ an toàn & tra cứu biên nhận →")
+      expect(guideLink?.className).toContain("min-h-11")
+      expect(guideLink?.className).toContain("link")
+      expect(guideLink?.className).toContain("print:hidden")
+      expect(guideLink?.className).not.toContain("btn-primary")
+      expect(guideLink?.parentElement?.className).toContain("print:hidden")
+
       expect(html).not.toMatch(
         /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|red|orange|amber|yellow|green|emerald|blue|sky)-/
       )

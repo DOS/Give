@@ -272,11 +272,13 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(workspacePosterLink?.className).toContain("link")
     expect(workspacePosterLink?.className).not.toContain("btn-primary")
 
-    const guideLink = secondaryLinksNav.querySelector<HTMLAnchorElement>('a[href="/huong-dan#sao-ke-cong-khai"]')
+    expect(secondaryLinksNav.querySelector('a[href="/huong-dan#sao-ke-cong-khai"]')).toBeNull()
+    const guideLink = secondaryLinksNav.querySelector<HTMLAnchorElement>('a[href="/huong-dan/sao-ke-cong-khai"]')
     expect(guideLink).not.toBeNull()
     expect(guideLink?.textContent?.trim()).toBe("Xem hướng dẫn chi tiết →")
     expect(guideLink?.className).toContain("min-h-11")
     expect(guideLink?.className).toContain("link")
+    expect(guideLink?.className).toContain("print:hidden")
     expect(guideLink?.className).not.toContain("btn-primary")
     expect(PUBLIC_GUIDES.some((g) => g.id === "sao-ke-cong-khai")).toBe(true)
 

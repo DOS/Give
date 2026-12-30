@@ -128,12 +128,14 @@ describe("PublicAiCheckerPage (/kiem-tra, DOS/Give#1034 UX Wave 2C, DOS/Give#139
     expect(doc.querySelector('a[href="/lien-he#bao-cao-vi-pham"]')).not.toBeNull()
     expect(doc.querySelector('a[href="/bao-mat"]')).not.toBeNull()
 
-    // Contextual SEO deep link to /huong-dan#kiem-tra-tu-thien below the hero (Give v105B, DOS/Give#1436)
-    const guideLink = doc.querySelector<HTMLAnchorElement>('a[href="/huong-dan#kiem-tra-tu-thien"]')
+    // Contextual SEO deep link to canonical /huong-dan/kiem-tra-tu-thien below the hero (Give v105B -> v109E, DOS/Give#1484)
+    expect(doc.querySelector('a[href="/huong-dan#kiem-tra-tu-thien"]')).toBeNull()
+    const guideLink = doc.querySelector<HTMLAnchorElement>('a[href="/huong-dan/kiem-tra-tu-thien"]')
     expect(guideLink).not.toBeNull()
     expect(guideLink?.textContent?.trim()).toBe("Xem hướng dẫn chi tiết →")
     expect(guideLink?.className).toContain("min-h-11")
     expect(guideLink?.className).toContain("link")
+    expect(guideLink?.className).toContain("print:hidden")
     expect(guideLink?.className).not.toContain("btn-primary")
     expect(PUBLIC_GUIDES.some((g) => g.id === "kiem-tra-tu-thien")).toBe(true)
 

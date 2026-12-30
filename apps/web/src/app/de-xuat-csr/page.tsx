@@ -211,7 +211,7 @@ export default function CsrProposalPage() {
 
         <div className="mt-4 print:hidden">
           <Link
-            href="/huong-dan#tai-tro-doi-ung-csr"
+            href="/huong-dan/tai-tro-doi-ung-csr"
             data-guide-deep-link="tai-tro-doi-ung-csr"
             className="inline-flex min-h-11 items-center text-sm link print:hidden"
           >
