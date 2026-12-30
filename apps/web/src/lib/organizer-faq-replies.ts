@@ -94,11 +94,14 @@ const ANY_8_PLUS_DIGITS_RE = /\d{8,}/g
 const SLUG_8_PLUS_DIGITS_RE = /\d{8,}/
 const SLUG_GROUPED_DIGITS_RE = /\d+(?:-\d+)+/g
 
+const SLUG_BENIGN_MONTH_YEAR_RANGE_RE =
+  /(?<=^|[a-z]-)(?:0?[1-9]|1[0-2])-20\d{2}-(?:0?[1-9]|1[0-2])-20\d{2}(?=$|-[a-z])/g
 const SLUG_BENIGN_YEAR_RANGE_RE = /(?<=^|-)(?:19|20)\d{2}-(?:19|20)\d{2}(?=-|$)/g
 const SLUG_BENIGN_DATE_RE = /(?<=^|-)(?:\d{1,2}-\d{1,2}-(?:19|20)\d{2}|(?:19|20)\d{2}-\d{1,2}-\d{1,2})(?=-|$)/g
 const SLUG_BENIGN_VND_ROUND_RE = /(?<=^|-)[1-9]\d{0,2}(?:-000){2,}(?:d|vnd|dong)?(?=-|$)/g
 const SLUG_BENIGN_VND_CURRENCY_RE = /(?<=^|-)[1-9]\d{0,2}(?:-\d{3})+-000-?(?:d|vnd|dong)(?=-|$)/g
-const SLUG_BENIGN_YEAR_COUNT_RE = /(?<=^|[a-z]-)(?:20\d{2}-[1-9]\d{0,3}|[1-9]\d{0,3}-20\d{2})(?=$|-[a-z])/g
+const SLUG_BENIGN_YEAR_COUNT_RE =
+  /(?<=^|[a-z]-)(?:(?:(?:0?[1-9]|1[0-2])-)?20\d{2}-(?:[1-9]\d{0,2}-\d{3}|[1-9]\d{0,3})|(?:[1-9]\d{0,2}-\d{3}|[1-9]\d{0,3})-(?:(?:0?[1-9]|1[0-2])-)?20\d{2})(?=$|-[a-z])/g
 // Strip only the final 5-char uniqueSlug() base36 suffix when immediately
 // preceded by a 20xx year segment (keeping the 20xx year intact so longer
 // bank-account prefixes like "1903-4567-2026-789ab" remain rejected).
@@ -119,8 +122,12 @@ const BENIGN_TITLE_TOKEN_PATTERNS: readonly RegExp[] = [
   /(?<![\d.,])(?:[1-9]\d{0,2}(?:\.\d{3}){2,}|[1-9]\d{0,2}(?:,\d{3}){2,})(?![\d.,])/g,
 ]
 const PROTECTED_PLACEHOLDER_RE = /\u0001(\d+)\u0002/g
-const YEAR_20XX_RE = /^20\d{2}$/
-const POSITIVE_COUNT_4_RE = /^[1-9]\d{0,3}$/
+const YEAR_OR_MONTH_20XX_SRC = "(?:(?:0?[1-9]|1[0-2])/)?20\\d{2}"
+const COUNT_OR_THOUSANDS_SRC = "(?:[1-9]\\d{0,2}[.,]\\d{3}|[1-9]\\d{0,3})"
+const COUNT_SEP_SRC = "[\\s\\-\\u2010-\\u2015\\u2212()\\[\\]]{1,4}"
+const BENIGN_YEAR_COUNT_MATCH_RE = new RegExp(
+  `^[(\\[\\s]*(?:${YEAR_OR_MONTH_20XX_SRC}${COUNT_SEP_SRC}${COUNT_OR_THOUSANDS_SRC}|${COUNT_OR_THOUSANDS_SRC}${COUNT_SEP_SRC}${YEAR_OR_MONTH_20XX_SRC})[)\\]\\s]*$`
+)
 
 const PII_LABEL_CORE =
   "(?:số\\s+tài\\s+khoản|so\\s+tai\\s+khoan|tài\\s+khoản|tai\\s+khoan|STK|số\\s*TK|so\\s*TK|TK|ACC|CCCD|CMND|SĐT|SDT|ĐTDĐ|DTDD|ĐT|DT|TEL|PHONE|Hotline|Zalo|LH|Liên\\s+hệ|Email|Mail|mailto|VCB|Vietcombank|TCB|Techcombank|BIDV|MB\\s*Bank|ACB|VPBank|TPBank|VietinBank|Agribank|Sacombank)"
@@ -179,6 +186,7 @@ function hasPiiDigitSequenceInSlug(slug: string): boolean {
   // grouped digit runs so real campaign slugs never false-positive.
   const stripped = slug
     .replace(SLUG_TRAILING_YEAR_SUFFIX_RE, (match) => match.slice(0, 4))
+    .replace(SLUG_BENIGN_MONTH_YEAR_RANGE_RE, "x")
     .replace(SLUG_BENIGN_YEAR_RANGE_RE, "x")
     .replace(SLUG_BENIGN_DATE_RE, "x")
     .replace(SLUG_BENIGN_VND_ROUND_RE, "x")
@@ -286,15 +294,8 @@ function redactGroupedPiiDigits(text: string): string {
   }
 
   const redacted = shielded.replace(FLEX_GROUPED_DIGITS_RE, (match) => {
-    if (!match.trimStart().startsWith("+")) {
-      const groups = match.match(/\d+/g)
-      if (
-        groups?.length === 2 &&
-        ((YEAR_20XX_RE.test(groups[0]!) && POSITIVE_COUNT_4_RE.test(groups[1]!)) ||
-          (POSITIVE_COUNT_4_RE.test(groups[0]!) && YEAR_20XX_RE.test(groups[1]!)))
-      ) {
-        return match
-      }
+    if (!match.trimStart().startsWith("+") && BENIGN_YEAR_COUNT_MATCH_RE.test(match)) {
+      return match
     }
     const digits = match.replace(/\D/g, "")
     if (digits.length >= 8) {

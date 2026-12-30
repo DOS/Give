@@ -177,6 +177,12 @@ describe("organizer-faq-replies (Give v106D, DOS/Give#1449)", () => {
     expect(sanitizeFaqReplySlug("trao-qua-thang-12-2026-78abc")).toBe("trao-qua-thang-12-2026-78abc")
     expect(sanitizeFaqReplySlug("trao-qua-thang-9-2026-789ab")).toBe("trao-qua-thang-9-2026-789ab")
     expect(sanitizeFaqReplySlug("trao-qua-tet-2026-1000-phan-qua-ab1cd")).toBe("trao-qua-tet-2026-1000-phan-qua-ab1cd")
+    expect(sanitizeFaqReplySlug("trao-qua-tet-2026-1-000-phan-qua-ab1cd")).toBe(
+      "trao-qua-tet-2026-1-000-phan-qua-ab1cd"
+    )
+    expect(sanitizeFaqReplySlug("hoc-bong-9-2026-5-2027-ab1cd")).toBe("hoc-bong-9-2026-5-2027-ab1cd")
+    expect(sanitizeFaqReplySlug("hoc-bong-9-2026-5-2027-7k3mz")).toBe("hoc-bong-9-2026-5-2027-7k3mz")
+    expect(sanitizeFaqReplySlug("trao-qua-thang-3-2026-100-suat-ab1cd")).toBe("trao-qua-thang-3-2026-100-suat-ab1cd")
     expect(sanitizeFaqReplySlug("su-kien-2026-12-30")).toBe("su-kien-2026-12-30")
     expect(sanitizeFaqReplySlug("su-kien-30-12-2026-7k3mz")).toBe("su-kien-30-12-2026-7k3mz")
     expect(sanitizeFaqReplySlug("quy-150-000-000-d-xay-truong-ab1cd")).toBe("quy-150-000-000-d-xay-truong-ab1cd")
@@ -238,6 +244,8 @@ describe("organizer-faq-replies (Give v106D, DOS/Give#1449)", () => {
       "Đợt quyên góp 01/12/2026 - 31/12/2026"
     )
     expect(scrubFaqReplyCampaignTitle("Trao quà Tết 2026 - 1000 phần quà")).toBe("Trao quà Tết 2026 - 1000 phần quà")
+    expect(scrubFaqReplyCampaignTitle("Trao quà Tết 2026 - 1.000 phần quà")).toBe("Trao quà Tết 2026 - 1.000 phần quà")
+    expect(scrubFaqReplyCampaignTitle("Trao quà tháng 3/2026 - 100 suất")).toBe("Trao quà tháng 3/2026 - 100 suất")
     expect(scrubFaqReplyCampaignTitle("Học bổng 2026 (1000 suất)")).toBe("Học bổng 2026 (1000 suất)")
     expect(scrubFaqReplyCampaignTitle("Quỹ 150.000.000 đ xây trường")).toBe("Quỹ 150.000.000 đ xây trường")
     expect(scrubFaqReplyCampaignTitle("Quỹ 150.000.000đ đợt 2 - 090 (123) 4567")).toBe("Quỹ 150.000.000đ đợt 2")
