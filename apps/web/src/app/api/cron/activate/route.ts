@@ -25,11 +25,12 @@ export async function GET(request: NextRequest) {
   const db = dbService()
   let prelaunchCandidateIds: string[] = []
   try {
+    // Snapshot all due `approved` campaigns (including ones whose prelaunch teaser
+    // was toggled off after visitors already subscribed) so no subscriber misses launch.
     const { data: candidates, error: candidateError } = await db
       .from("campaigns")
       .select("id")
       .eq("status", "approved")
-      .eq("prelaunch_public", true)
       .lte("starts_at", new Date().toISOString())
       .limit(100)
     if (candidateError) {

@@ -614,7 +614,7 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
       skipped: 1,
       pages: 2,
       stoppedReason: "completed",
-      lastSubscriberId: SUBSCRIBER_ID_2,
+      nextCursor: SUBSCRIBER_ID_2,
     })
     expect(console.warn).toHaveBeenCalledWith(
       "campaign_alerts.fanout_summary",
@@ -629,7 +629,8 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
       { p_campaign_id: CAMPAIGN_ID, p_after_id: "22222222-2222-4222-8222-222222222223", p_limit: 2 },
     ])
 
-    // Enforces wall-clock budgetMs and returns budget_exhausted cleanly
+    // Enforces wall-clock budgetMs, stops cleanly without dropping page 2, and resuming via startAfterId delivers page 2
+    const page1Sent: OutgoingEmail[] = []
     let clock = 0
     const budgeted = await fanOutCampaignEmailAlert({
       campaignId: CAMPAIGN_ID,
@@ -638,17 +639,97 @@ describe("fanOutCampaignEmailAlert & scheduleCampaignUpdateEmailAlert (DOS/Give#
       kind: "campaign_launched",
       eventKey: "launch-budget",
       db,
-      transport: makeTransport([]),
+      transport: makeTransport(page1Sent),
       origin: "https://give.vn",
       batchSize: 2,
-      budgetMs: 100,
+      budgetMs: 6_000,
+      sendTimeoutMs: 1_000,
       now: () => {
-        clock += 60
-        return clock
+        const cur = clock
+        clock += 500
+        return cur
       },
       env: { GIVE_RATE_LIMIT_SECRET: SECRET_CURRENT },
     })
     expect(budgeted.stoppedReason).toBe("budget_exhausted")
+    expect(budgeted.sent).toBe(1)
+    expect(budgeted.nextCursor).toBe("22222222-2222-4222-8222-222222222223")
+
+    const page2Sent: OutgoingEmail[] = []
+    const resumed = await fanOutCampaignEmailAlert({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: "xay-truong-ban-may",
+      campaignTitle: "Xây trường Bản Mây",
+      kind: "campaign_launched",
+      eventKey: "launch-budget",
+      startAfterId: budgeted.nextCursor,
+      db,
+      transport: makeTransport(page2Sent),
+      origin: "https://give.vn",
+      batchSize: 2,
+      env: { GIVE_RATE_LIMIT_SECRET: SECRET_CURRENT, GIVE_RATE_LIMIT_SECRET_PREVIOUS: SECRET_PREVIOUS },
+    })
+    expect(resumed).toMatchObject({ sent: 1, failed: 0, skipped: 0, stoppedReason: "completed" })
+    expect(page2Sent.map((m) => m.to)).toEqual([email2])
+  })
+
+  it("skips update alert when campaign is no longer publicly visible and supports asyncDelivery confirmation via after()", async () => {
+    // Suspended campaign -> scheduleCampaignUpdateEmailAlert skips fan-out cleanly
+    serviceState.handler = (call) => {
+      if (call.target === "campaigns") {
+        return {
+          data: {
+            id: CAMPAIGN_ID,
+            slug: "xay-truong-ban-may",
+            title: "Xây trường Bản Mây",
+            status: "suspended",
+            prelaunch_public: false,
+            starts_at: null,
+          },
+        }
+      }
+      return undefined
+    }
+    scheduleCampaignUpdateEmailAlert({
+      campaignId: CAMPAIGN_ID,
+      campaignSlug: "xay-truong-ban-may",
+      eventKey: "post-suspended",
+      updateTitle: "Hidden",
+    })
+    await afterTasks[0]()
+    expect(serviceState.calls.some((c) => c.target === "rpc:list_confirmed_campaign_subscribers")).toBe(false)
+
+    // asyncDelivery=true returns neutral confirmation immediately and sends inside after()
+    afterTasks.length = 0
+    const asyncSent: OutgoingEmail[] = []
+    const asyncRes = await subscribeToCampaignEmailAlerts({
+      campaignId: CAMPAIGN_ID,
+      email: "async.donor@example.com",
+      clientKey: "client-async",
+      asyncDelivery: true,
+      db: mockDb((call) => {
+        if (call.target === "campaigns") {
+          return {
+            data: {
+              id: CAMPAIGN_ID,
+              slug: "xay-truong-ban-may",
+              title: "Xây trường Bản Mây",
+              status: "live",
+              prelaunch_public: false,
+              starts_at: null,
+            },
+          }
+        }
+        return { data: [{ subscriber_id: SUBSCRIBER_ID, status: "pending", needs_confirmation: true }] }
+      }),
+      transport: makeTransport(asyncSent),
+      env: { GIVE_RATE_LIMIT_SECRET: SECRET_CURRENT },
+    })
+    expect(asyncRes).toEqual({ ok: true, message: NEUTRAL_SUBSCRIBE_MESSAGE, sentConfirmation: true })
+    expect(asyncSent).toHaveLength(0)
+    expect(afterTasks).toHaveLength(1)
+    await afterTasks[0]()
+    expect(asyncSent).toHaveLength(1)
   })
 
   it("schedules update, launch, activated-sweep, and impact-report alerts non-blockingly via after() and fails open outside request scope", async () => {

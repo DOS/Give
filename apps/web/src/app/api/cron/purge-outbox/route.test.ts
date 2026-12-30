@@ -86,5 +86,12 @@ describe("GET /api/cron/purge-outbox", () => {
     expect((await GET(request(`Bearer ${SECRET}`))).status).toBe(500)
     state.answer = { data: [] }
     expect((await GET(request(`Bearer ${SECRET}`))).status).toBe(500)
+
+    // Subscriber retention purge failure must also surface as 500 (never silently 200)
+    state.answer = { data: { deleted_accounts: 0, cleared: 0, expired_tokens: 0, more: false } }
+    state.subscriberAnswer = { error: { code: "57014", message: "timeout" } }
+    const subErr = await GET(request(`Bearer ${SECRET}`))
+    expect(subErr.status).toBe(500)
+    expect(await subErr.json()).toMatchObject({ error: "subscriber_purge_failed" })
   })
 })

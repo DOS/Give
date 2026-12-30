@@ -75,9 +75,7 @@ describe("GET /api/cron/activate", () => {
     state.handler = (call) => {
       if (call.target === "campaigns") {
         return {
-          data: campaigns
-            .filter((c) => c.status === "approved" && c.prelaunch_public && c.due)
-            .map((c) => ({ id: c.id })),
+          data: campaigns.filter((c) => c.status === "approved" && c.due).map((c) => ({ id: c.id })),
         }
       }
       if (call.target !== "rpc:activate_scheduled_campaigns") return undefined
@@ -90,7 +88,7 @@ describe("GET /api/cron/activate", () => {
     expect(first.status).toBe(200)
     expect(await first.json()).toEqual({ activated: 2 })
     expect(state.scheduleActivatedMock).toHaveBeenCalledTimes(1)
-    expect(state.scheduleActivatedMock).toHaveBeenCalledWith([ID_A])
+    expect(state.scheduleActivatedMock).toHaveBeenCalledWith([ID_A, ID_B])
     expect(vi.mocked(revalidatePath).mock.calls).toEqual([
       ["/"],
       ["/chien-dich"],

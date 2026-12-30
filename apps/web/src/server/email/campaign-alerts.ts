@@ -3,6 +3,7 @@ import "server-only"
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto"
 import { after } from "next/server"
 
+import { siteOrigin } from "@/lib/auth/origin"
 import {
   campaignConfirmPath,
   campaignOneClickUnsubscribePath,
@@ -19,7 +20,7 @@ import {
   RATE_LIMITED_MESSAGE,
   SUBSCRIBE_TEMP_ERROR_MESSAGE,
 } from "@/lib/campaign-email-alerts"
-import type { CampaignStatus, Db } from "@/lib/campaigns"
+import { isPublicCampaignVisible, type CampaignStatus, type Db } from "@/lib/campaigns"
 import { GIVE_CONTACT_EMAIL } from "@/lib/contact"
 import { giveErrorCode } from "@/lib/errors"
 import { isUuid } from "@/lib/ids"
@@ -42,6 +43,9 @@ import type { EmailTransport, OutgoingEmail } from "@/server/email/transport"
  *   stored only as SHA-256 hex, and re-verified against `unsubscribe_token_hash`
  *   before fan-out so later alert emails carry valid 1-click RFC 8058 unsubscribe
  *   links without storing raw tokens in the database.
+ * - Large fan-outs resume across `CRON_SECRET`-authenticated continuation hops
+ *   (`/api/cron/campaign-alerts`, up to `MAX_ALERT_CONTINUATION_HOPS`) carrying
+ *   the exact keyset cursor (`nextCursor`) and any unsent campaign IDs.
  */
 
 type Env = Record<string, string | undefined>
@@ -58,10 +62,19 @@ const GLOBAL_CLIENT_LIMIT = 15
 const MAX_RATE_BUCKETS = 10_000
 const FANOUT_BATCH_SIZE = 500
 const FANOUT_MAX_PAGES = 20
-export const FANOUT_DEFAULT_BUDGET_MS = 45_000
+/**
+ * Default wall-clock budget per invocation (40 s inside 60 s route `maxDuration`,
+ * leaving headroom for `SEND_TIMEOUT_MS` and the 8 s continuation dispatch).
+ */
+export const FANOUT_DEFAULT_BUDGET_MS = 40_000
+/** Maximum time a single SMTP send may take before aborting the socket. */
+export const ALERT_SEND_TIMEOUT_MS = 15_000
+export const MAX_ALERT_CONTINUATION_HOPS = 10
+const CONTINUATION_DISPATCH_TIMEOUT_MS = 8_000
 const RPC_TIMEOUT_MS = 5_000
 const TRANSIENT_SEND_RETRY_MS = 250
 const THROTTLE_STOP_BACKOFF_MS = 1_500
+const CONTINUATION_THROTTLE_BACKOFF_MS = 2_000
 const CONFIRM_SEND_FAILED_MESSAGE = "Hệ thống tạm thời chưa gửi được email xác nhận. Hãy thử lại sau khoảng 15 phút."
 
 const ALERT_EMAIL_HEAD_STYLE =
@@ -112,6 +125,14 @@ function sanitizeCode(code: unknown): string | undefined {
 
 function pause(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function withSendTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("send_timeout")), ms)
+  })
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
 }
 
 function hmacBucketKey(parts: readonly string[]): string {
@@ -435,6 +456,10 @@ export function buildCampaignAlertConfirmEmail(input: ConfirmEmailInput): Outgoi
 
 export type CampaignAlertBroadcastKind = "campaign_update" | "campaign_launched" | "campaign_impact_report"
 
+export function isCampaignAlertBroadcastKind(value: unknown): value is CampaignAlertBroadcastKind {
+  return value === "campaign_update" || value === "campaign_launched" || value === "campaign_impact_report"
+}
+
 export interface UpdateAlertEmailInput {
   to: string
   from: string
@@ -569,18 +594,26 @@ function firstRpcRow<T extends Record<string, unknown>>(data: unknown): T | null
   return data && typeof data === "object" ? (data as T) : null
 }
 
-async function sendWithSingleTransientRetry(
+async function sendWithTimeoutAndRetry(
   transport: EmailTransport,
   email: OutgoingEmail,
-  retryDelayMs = TRANSIENT_SEND_RETRY_MS,
-  throttleBackoffMs = THROTTLE_STOP_BACKOFF_MS
+  options: {
+    sendTimeoutMs?: number
+    retryDelayMs?: number
+    throttleBackoffMs?: number
+    canFitMs?: (neededMs: number) => boolean
+  } = {}
 ): Promise<
   | { ok: true; messageId: string | null }
   | { ok: false; permanent: boolean; outcomeUnknown?: boolean; hold?: boolean; stop?: boolean }
 > {
+  const sendTimeoutMs = options.sendTimeoutMs ?? ALERT_SEND_TIMEOUT_MS
+  const retryDelayMs = options.retryDelayMs ?? TRANSIENT_SEND_RETRY_MS
+  const throttleBackoffMs = options.throttleBackoffMs ?? THROTTLE_STOP_BACKOFF_MS
+
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      const res = await transport.send(email)
+      const res = await withSendTimeout(transport.send(email), sendTimeoutMs)
       if (res.ok) return res
       // Never resend when outcomeUnknown is true (provider may have accepted after MAIL FROM),
       // on permanent refusal, or on account-wide daily quota hold.
@@ -594,9 +627,20 @@ async function sendWithSingleTransientRetry(
         }
       }
       const waitMs = res.stop ? throttleBackoffMs : retryDelayMs
+      if (options.canFitMs && !options.canFitMs(waitMs + sendTimeoutMs)) {
+        return { ok: false, permanent: false, stop: res.stop }
+      }
       if (waitMs > 0) await pause(waitMs)
-    } catch {
+    } catch (error) {
+      const timedOut = error instanceof Error && error.message === "send_timeout"
+      if (timedOut) {
+        transport.abort?.()
+        return { ok: false, permanent: false, outcomeUnknown: transport.reachedEnvelope?.() ?? true }
+      }
       if (attempt === 2) return { ok: false, permanent: false }
+      if (options.canFitMs && !options.canFitMs(retryDelayMs + sendTimeoutMs)) {
+        return { ok: false, permanent: false }
+      }
       if (retryDelayMs > 0) await pause(retryDelayMs)
     }
   }
@@ -614,6 +658,9 @@ export interface SubscribeCampaignAlertInput {
   env?: Env
   now?: number
   retryDelayMs?: number
+  sendTimeoutMs?: number
+  /** When true, dispatches confirmation SMTP inside Next.js `after()` so subscribe response timing never leaks status. */
+  asyncDelivery?: boolean
 }
 
 export type SubscribeCampaignAlertResult =
@@ -671,6 +718,7 @@ export async function subscribeToCampaignEmailAlerts(
   }
 
   const db = input.db ?? dbService()
+  let handedTransportToAfter = false
 
   try {
     const { data: campaignRow, error: campaignError } = await db
@@ -764,7 +812,38 @@ export async function subscribeToCampaignEmailAlerts(
       subscriberId,
     })
 
-    const sendResult = await sendWithSingleTransientRetry(transport, outgoing, input.retryDelayMs, input.retryDelayMs)
+    if (input.asyncDelivery) {
+      try {
+        after(async () => {
+          try {
+            const asyncRes = await sendWithTimeoutAndRetry(transport, outgoing, {
+              sendTimeoutMs: input.sendTimeoutMs,
+              retryDelayMs: input.retryDelayMs,
+              throttleBackoffMs: input.retryDelayMs,
+            })
+            if (!asyncRes.ok) {
+              console.error("campaign_alerts.confirm_send_failed", {
+                campaignId: campaign.id,
+                permanent: asyncRes.permanent,
+                outcomeUnknown: asyncRes.outcomeUnknown === true,
+              })
+            }
+          } finally {
+            if (ownsTransport) transport.close?.()
+          }
+        })
+        handedTransportToAfter = true
+        return { ok: true, message: NEUTRAL_SUBSCRIBE_MESSAGE, sentConfirmation: true }
+      } catch {
+        // Outside Next.js request scope (e.g. unit tests): fall back to synchronous send below.
+      }
+    }
+
+    const sendResult = await sendWithTimeoutAndRetry(transport, outgoing, {
+      sendTimeoutMs: input.sendTimeoutMs,
+      retryDelayMs: input.retryDelayMs,
+      throttleBackoffMs: input.retryDelayMs,
+    })
     if (!sendResult.ok) {
       console.warn("campaign_alerts.confirm_send_failed", {
         campaignId: campaign.id,
@@ -775,7 +854,7 @@ export async function subscribeToCampaignEmailAlerts(
     }
     return { ok: true, message: NEUTRAL_SUBSCRIBE_MESSAGE, sentConfirmation: true }
   } finally {
-    if (ownsTransport) transport.close?.()
+    if (ownsTransport && !handedTransportToAfter) transport.close?.()
   }
 }
 
@@ -867,7 +946,8 @@ export interface FanOutCampaignAlertInput {
   batchSize?: number
   maxPages?: number
   budgetMs?: number
-  /** Optional keyset resume cursor (`give.list_confirmed_campaign_subscribers.p_after_id`). */
+  sendTimeoutMs?: number
+  /** Keyset resume cursor (`give.list_confirmed_campaign_subscribers.p_after_id`). */
   startAfterId?: string | null
   now?: () => number
   retryDelayMs?: number
@@ -881,23 +961,31 @@ export interface FanOutCampaignAlertResult {
   skipped: number
   pages: number
   stoppedReason: FanOutStopReason
-  lastSubscriberId: string | null
+  /**
+   * Keyset cursor of the last subscriber actually settled (sent, skipped, or
+   * permanently failed). Never advances past a subscriber stopped by budget or
+   * throttling, so a continuation hop resumes right at that subscriber with
+   * zero drops and zero duplicates.
+   */
+  nextCursor: string | null
 }
 
 /**
  * Deadline-bounded, keyset-paginated fan-out to confirmed zero-login subscribers
- * via `give.list_confirmed_campaign_subscribers`. Fails closed per subscriber if
- * their unsubscribe token cannot be verified against `unsubscribe_token_hash`,
- * retries once on transient errors, and always logs a PII-free aggregate summary.
+ * via `give.list_confirmed_campaign_subscribers`. Enforces per-send timeout +
+ * `transport.abort()`, verifies every subscriber's unsubscribe token hash in
+ * constant time, and returns `nextCursor` + `stoppedReason` so continuation hops
+ * (`/api/cron/campaign-alerts`) deliver remaining recipients seamlessly.
  */
 export async function fanOutCampaignEmailAlert(input: FanOutCampaignAlertInput): Promise<FanOutCampaignAlertResult> {
+  const initialCursor = input.startAfterId && isUuid(input.startAfterId) ? input.startAfterId : null
   const result: FanOutCampaignAlertResult = {
     sent: 0,
     failed: 0,
     skipped: 0,
     pages: 0,
     stoppedReason: "completed",
-    lastSubscriberId: null,
+    nextCursor: initialCursor,
   }
   if (!isUuid(input.campaignId)) return result
 
@@ -939,18 +1027,15 @@ export async function fanOutCampaignEmailAlert(input: FanOutCampaignAlertInput):
   const batchSize = Math.min(Math.max(1, input.batchSize ?? FANOUT_BATCH_SIZE), 1000)
   const maxPages = Math.min(Math.max(1, input.maxPages ?? FANOUT_MAX_PAGES), 100)
   const budgetMs = Math.max(1, input.budgetMs ?? FANOUT_DEFAULT_BUDGET_MS)
+  const sendTimeoutMs = Math.min(input.sendTimeoutMs ?? ALERT_SEND_TIMEOUT_MS, budgetMs)
   const now = input.now ?? Date.now
   const startedAt = now()
+  const canFitMs = (neededMs: number) => now() - startedAt + neededMs <= budgetMs
 
-  // Note: DOS/Give never alters DB schema (DOS/DOS.Me Step 1 migration 20270120939950
-  // provides keyset-paginated `list_confirmed_campaign_subscribers` without a fan-out
-  // job queue table). This helper bounds execution to `budgetMs` and logs the exact
-  // keyset cursor (`lastSubscriberId`, `stoppedReason`) so a future DB queue/cron
-  // migration can resume seamlessly via `startAfterId`.
-  let afterId: string | null = input.startAfterId && isUuid(input.startAfterId) ? input.startAfterId : null
+  let afterId: string | null = initialCursor
   try {
     for (let page = 0; page < maxPages; page++) {
-      if (now() - startedAt >= budgetMs) {
+      if (!canFitMs(Math.min(RPC_TIMEOUT_MS, budgetMs))) {
         result.stoppedReason = "budget_exhausted"
         break
       }
@@ -989,7 +1074,7 @@ export async function fanOutCampaignEmailAlert(input: FanOutCampaignAlertInput):
 
       let stopped = false
       for (const row of rows) {
-        if (now() - startedAt >= budgetMs) {
+        if (!canFitMs(sendTimeoutMs)) {
           result.stoppedReason = "budget_exhausted"
           stopped = true
           break
@@ -1000,18 +1085,16 @@ export async function fanOutCampaignEmailAlert(input: FanOutCampaignAlertInput):
         const emailHash = typeof row.email_hash === "string" ? row.email_hash : ""
         const unsubHash = typeof row.unsubscribe_token_hash === "string" ? row.unsubscribe_token_hash : ""
 
-        if (isUuid(subscriberId)) {
-          result.lastSubscriberId = subscriberId
-        }
-
         if (!isUuid(subscriberId) || !isValidSubscriberEmail(emailNormalized)) {
           result.skipped += 1
+          if (isUuid(subscriberId)) result.nextCursor = subscriberId
           continue
         }
 
         const unsubscribeToken = resolveCampaignUnsubscribeToken(input.campaignId, emailHash, unsubHash, secrets)
         if (!unsubscribeToken) {
           result.skipped += 1
+          result.nextCursor = subscriberId
           continue
         }
 
@@ -1030,21 +1113,26 @@ export async function fanOutCampaignEmailAlert(input: FanOutCampaignAlertInput):
           unsubscribeToken,
         })
 
-        const sendRes = await sendWithSingleTransientRetry(
-          transport,
-          outgoing,
-          input.retryDelayMs,
-          input.retryDelayMs ?? THROTTLE_STOP_BACKOFF_MS
-        )
+        const sendRes = await sendWithTimeoutAndRetry(transport, outgoing, {
+          sendTimeoutMs,
+          retryDelayMs: input.retryDelayMs,
+          throttleBackoffMs: input.retryDelayMs ?? THROTTLE_STOP_BACKOFF_MS,
+          canFitMs,
+        })
         if (sendRes.ok) {
           result.sent += 1
+          result.nextCursor = subscriberId
         } else {
-          result.failed += 1
           if (sendRes.hold || sendRes.stop) {
+            // Do NOT advance nextCursor past the throttled recipient so the
+            // continuation hop delivers to this subscriber first after backoff.
+            result.failed += 1
             result.stoppedReason = "throttled"
             stopped = true
             break
           }
+          result.failed += 1
+          result.nextCursor = subscriberId
         }
       }
 
@@ -1065,7 +1153,7 @@ export async function fanOutCampaignEmailAlert(input: FanOutCampaignAlertInput):
     skipped: result.skipped,
     pages: result.pages,
     stoppedReason: result.stoppedReason,
-    lastSubscriberId: result.lastSubscriberId,
+    nextCursor: result.nextCursor,
   }
   if (result.failed > 0 || result.skipped > 0 || result.stoppedReason !== "completed") {
     console.warn("campaign_alerts.fanout_summary", summary)
@@ -1074,6 +1162,69 @@ export async function fanOutCampaignEmailAlert(input: FanOutCampaignAlertInput):
   }
 
   return result
+}
+
+export interface CampaignAlertContinuationPayload {
+  campaignId: string
+  kind: CampaignAlertBroadcastKind
+  eventKey: string
+  startAfterId: string | null
+  hop: number
+  updateTitle?: string | null
+  updateExcerpt?: string | null
+  remainingCampaignIds?: string[]
+  backoffMs?: number
+}
+
+export function resolveAlertContinuationOrigin(env: Env = process.env, requestOrigin?: string): string | null {
+  const configured = siteOrigin(env.NEXT_PUBLIC_SITE_URL)
+  if (!configured) return null
+  if (env.VERCEL_ENV === "production") {
+    return configured.startsWith("https://") ? configured : null
+  }
+  if (requestOrigin && configured !== requestOrigin) return null
+  return configured
+}
+
+/**
+ * Dispatches a `CRON_SECRET`-authenticated continuation hop to
+ * `/api/cron/campaign-alerts` so large or throttled fan-outs resume from
+ * `startAfterId` (and process any remaining campaigns) without schema changes.
+ */
+export async function dispatchCampaignAlertContinuation(
+  payload: CampaignAlertContinuationPayload,
+  options: { env?: Env; requestOrigin?: string; fetchImpl?: typeof fetch } = {}
+): Promise<boolean> {
+  const env = options.env ?? process.env
+  if (payload.hop < 1 || payload.hop > MAX_ALERT_CONTINUATION_HOPS) return false
+  const cronSecret = env.CRON_SECRET?.trim() ?? ""
+  const origin = resolveAlertContinuationOrigin(env, options.requestOrigin)
+  if (!cronSecret || !origin) return false
+
+  const url = new URL("/api/cron/campaign-alerts", origin).toString()
+  const fetchFn = options.fetchImpl ?? fetch
+  try {
+    await fetchFn(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${cronSecret}`,
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(CONTINUATION_DISPATCH_TIMEOUT_MS),
+    })
+    return true
+  } catch (error) {
+    const isTimeout = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")
+    if (!isTimeout) {
+      console.error("campaign_alerts.continuation_dispatch_failed", {
+        campaignId: payload.campaignId,
+        hop: payload.hop,
+        error: error instanceof Error ? error.name : "UnknownError",
+      })
+    }
+    return isTimeout
+  }
 }
 
 export interface ScheduleCampaignUpdateAlertInput {
@@ -1087,7 +1238,9 @@ export interface ScheduleCampaignUpdateAlertInput {
 
 /**
  * Non-blocking, fail-open Next.js `after()` hook that notifies confirmed
- * zero-login subscribers when an organizer publishes a public campaign update.
+ * zero-login subscribers when an organizer publishes a public campaign update
+ * on a publicly visible campaign. Automatically schedules a continuation hop
+ * if the 40 s budget or SES throttle is reached mid-list.
  */
 export function scheduleCampaignUpdateEmailAlert(input: ScheduleCampaignUpdateAlertInput): void {
   if (!isUuid(input.campaignId)) return
@@ -1097,13 +1250,21 @@ export function scheduleCampaignUpdateEmailAlert(input: ScheduleCampaignUpdateAl
         const db = dbService()
         const { data: campData, error: campErr } = await db
           .from("campaigns")
-          .select("id, slug, title")
+          .select("id, slug, title, status, prelaunch_public, starts_at")
           .eq("id", input.campaignId)
           .abortSignal(AbortSignal.timeout(RPC_TIMEOUT_MS))
           .maybeSingle()
 
         if (campErr || !campData) return
-        const campaign = campData as { id: string; slug: string; title: string }
+        const campaign = campData as {
+          id: string
+          slug: string
+          title: string
+          status: CampaignStatus
+          prelaunch_public?: boolean | null
+          starts_at?: string | null
+        }
+        if (!isPublicCampaignVisible(campaign)) return
 
         let updateTitle = input.updateTitle ?? null
         let updateExcerpt = input.updateExcerpt ?? null
@@ -1122,7 +1283,7 @@ export function scheduleCampaignUpdateEmailAlert(input: ScheduleCampaignUpdateAl
           updateExcerpt = upd.body ?? null
         }
 
-        await fanOutCampaignEmailAlert({
+        const fanout = await fanOutCampaignEmailAlert({
           campaignId: campaign.id,
           campaignSlug: campaign.slug || input.campaignSlug,
           campaignTitle: campaign.title,
@@ -1132,6 +1293,18 @@ export function scheduleCampaignUpdateEmailAlert(input: ScheduleCampaignUpdateAl
           updateExcerpt,
           db,
         })
+        if (fanout.stoppedReason === "budget_exhausted" || fanout.stoppedReason === "throttled") {
+          await dispatchCampaignAlertContinuation({
+            campaignId: campaign.id,
+            kind: "campaign_update",
+            eventKey: input.eventKey,
+            startAfterId: fanout.nextCursor,
+            hop: 1,
+            updateTitle,
+            updateExcerpt: summarizeExcerpt(updateExcerpt),
+            backoffMs: fanout.stoppedReason === "throttled" ? CONTINUATION_THROTTLE_BACKOFF_MS : 0,
+          })
+        }
       } catch (error) {
         console.warn("campaign_alerts.schedule_update_failed", {
           campaignId: input.campaignId,
@@ -1168,14 +1341,25 @@ export function scheduleCampaignLaunchedEmailAlert(input: { campaignId: string; 
         const campaign = campData as { id: string; slug: string; title: string; status?: string }
         if (campaign.status !== "live") return
 
-        await fanOutCampaignEmailAlert({
+        const eventKey = `launch-${campaign.id}`
+        const fanout = await fanOutCampaignEmailAlert({
           campaignId: campaign.id,
           campaignSlug: campaign.slug || input.campaignSlug,
           campaignTitle: campaign.title,
           kind: "campaign_launched",
-          eventKey: `launch-${campaign.id}`,
+          eventKey,
           db,
         })
+        if (fanout.stoppedReason === "budget_exhausted" || fanout.stoppedReason === "throttled") {
+          await dispatchCampaignAlertContinuation({
+            campaignId: campaign.id,
+            kind: "campaign_launched",
+            eventKey,
+            startAfterId: fanout.nextCursor,
+            hop: 1,
+            backoffMs: fanout.stoppedReason === "throttled" ? CONTINUATION_THROTTLE_BACKOFF_MS : 0,
+          })
+        }
       } catch (error) {
         console.warn("campaign_alerts.schedule_launch_failed", {
           campaignId: input.campaignId,
@@ -1193,10 +1377,10 @@ export function scheduleCampaignLaunchedEmailAlert(input: { campaignId: string; 
 
 /**
  * Non-blocking `after()` sweep called by `/api/cron/activate` with the exact
- * pre-activation due `approved` + `prelaunch_public` candidate IDs: verifies
- * which of those candidates actually transitioned to `live` in this cron run
- * and notifies their confirmed subscribers (preventing both consecutive-run
- * duplicates and late-activation misses).
+ * pre-activation due `approved` candidate IDs: verifies which of those
+ * candidates actually transitioned to `live` in this cron run, shares one 40 s
+ * deadline across the sweep, and hands off any unfinished subscriber cursor +
+ * remaining campaigns to `/api/cron/campaign-alerts`.
  */
 export function scheduleActivatedPrelaunchAlerts(candidateIds: readonly string[]): void {
   const validIds = candidateIds.filter((id) => isUuid(id))
@@ -1213,18 +1397,28 @@ export function scheduleActivatedPrelaunchAlerts(candidateIds: readonly string[]
           .abortSignal(AbortSignal.timeout(RPC_TIMEOUT_MS))
 
         if (error || !Array.isArray(data)) return
+        const liveRows = (data as Array<{ id?: unknown; slug?: unknown; title?: unknown }>).filter(
+          (row): row is { id: string; slug: string; title: string } =>
+            typeof row.id === "string" && isUuid(row.id) && typeof row.title === "string"
+        )
         const sweepStartedAt = Date.now()
-        for (const row of data as Array<{ id?: unknown; slug?: unknown; title?: unknown }>) {
+        for (let i = 0; i < liveRows.length; i++) {
+          const row = liveRows[i]
+          const remainingIds = liveRows.slice(i + 1).map((item) => item.id)
           const remainingMs = FANOUT_DEFAULT_BUDGET_MS - (Date.now() - sweepStartedAt)
-          if (remainingMs <= 1_000) {
-            console.warn("campaign_alerts.schedule_activated_sweep_budget_exhausted", {
-              remainingCampaigns: data.length,
+          if (remainingMs < ALERT_SEND_TIMEOUT_MS) {
+            await dispatchCampaignAlertContinuation({
+              campaignId: row.id,
+              kind: "campaign_launched",
+              eventKey: `launch-${row.id}`,
+              startAfterId: null,
+              hop: 1,
+              remainingCampaignIds: remainingIds,
             })
             break
           }
-          if (typeof row.id !== "string" || !isUuid(row.id) || typeof row.title !== "string") continue
           const slug = typeof row.slug === "string" ? row.slug : ""
-          await fanOutCampaignEmailAlert({
+          const fanout = await fanOutCampaignEmailAlert({
             campaignId: row.id,
             campaignSlug: slug,
             campaignTitle: row.title,
@@ -1233,6 +1427,18 @@ export function scheduleActivatedPrelaunchAlerts(candidateIds: readonly string[]
             budgetMs: remainingMs,
             db,
           })
+          if (fanout.stoppedReason === "budget_exhausted" || fanout.stoppedReason === "throttled") {
+            await dispatchCampaignAlertContinuation({
+              campaignId: row.id,
+              kind: "campaign_launched",
+              eventKey: `launch-${row.id}`,
+              startAfterId: fanout.nextCursor,
+              hop: 1,
+              remainingCampaignIds: remainingIds,
+              backoffMs: fanout.stoppedReason === "throttled" ? CONTINUATION_THROTTLE_BACKOFF_MS : 0,
+            })
+            break
+          }
         }
       } catch (error) {
         console.warn("campaign_alerts.schedule_activated_sweep_failed", {
@@ -1249,7 +1455,8 @@ export function scheduleActivatedPrelaunchAlerts(candidateIds: readonly string[]
 
 /**
  * Non-blocking, fail-open Next.js `after()` hook that notifies confirmed
- * zero-login subscribers when an organizer publishes the Closing Impact Report.
+ * zero-login subscribers when an organizer publishes the Closing Impact Report
+ * for the first time.
  */
 export function scheduleCampaignImpactReportEmailAlert(input: {
   campaignId: string
@@ -1270,16 +1477,28 @@ export function scheduleCampaignImpactReportEmailAlert(input: {
 
         if (campErr || !campData) return
         const campaign = campData as { id: string; slug: string; title: string }
+        const eventKey = `impact-report-${campaign.id}`
 
-        await fanOutCampaignEmailAlert({
+        const fanout = await fanOutCampaignEmailAlert({
           campaignId: campaign.id,
           campaignSlug: campaign.slug || input.campaignSlug,
           campaignTitle: campaign.title,
           kind: "campaign_impact_report",
-          eventKey: `impact-report-${campaign.id}`,
+          eventKey,
           updateExcerpt: input.summary ?? null,
           db,
         })
+        if (fanout.stoppedReason === "budget_exhausted" || fanout.stoppedReason === "throttled") {
+          await dispatchCampaignAlertContinuation({
+            campaignId: campaign.id,
+            kind: "campaign_impact_report",
+            eventKey,
+            startAfterId: fanout.nextCursor,
+            hop: 1,
+            updateExcerpt: summarizeExcerpt(input.summary),
+            backoffMs: fanout.stoppedReason === "throttled" ? CONTINUATION_THROTTLE_BACKOFF_MS : 0,
+          })
+        }
       } catch (error) {
         console.warn("campaign_alerts.schedule_impact_report_failed", {
           campaignId: input.campaignId,

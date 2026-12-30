@@ -79,15 +79,22 @@ export async function purgeUntilDone(now: () => number): Promise<NextResponse> {
     try {
       const { data, error } = await dbService().rpc("purge_expired_campaign_email_subscribers")
       if (error) {
-        if (!MISSING_FUNCTION_CODES.has(error.code ?? "")) {
-          console.warn("purge_expired_campaign_email_subscribers failed", error.code)
+        if (MISSING_FUNCTION_CODES.has(error.code ?? "")) {
+          console.error("purge_expired_campaign_email_subscribers missing", error.code)
+        } else {
+          console.error("purge_expired_campaign_email_subscribers failed", error.code, error.message)
         }
-      } else {
-        const parsed = subscriberPurgeAnswer(data)
-        if (parsed) subscriberPurge = parsed
+        return NextResponse.json({ error: "subscriber_purge_failed", ...total }, { status: 500 })
       }
+      const parsed = subscriberPurgeAnswer(data)
+      if (!parsed) {
+        console.error("purge_expired_campaign_email_subscribers answered unexpectedly")
+        return NextResponse.json({ error: "subscriber_purge_failed", ...total }, { status: 500 })
+      }
+      subscriberPurge = parsed
     } catch {
-      console.warn("purge_expired_campaign_email_subscribers threw")
+      console.error("purge_expired_campaign_email_subscribers threw")
+      return NextResponse.json({ error: "subscriber_purge_failed", ...total }, { status: 500 })
     }
   }
 

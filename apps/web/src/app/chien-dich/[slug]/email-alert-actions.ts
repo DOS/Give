@@ -34,6 +34,7 @@ export async function subscribeCampaignEmailAlert(
     campaignId,
     email,
     clientKey,
+    asyncDelivery: true,
   })
 
   if (!result.ok) {
