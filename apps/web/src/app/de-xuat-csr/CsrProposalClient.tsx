@@ -753,17 +753,17 @@ export function CsrProposalClient({ initialSearch, origin: configuredOrigin }: C
             <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <h3 className="text-h3 text-fg">3. Xem trước đề xuất 1 trang A4</h3>
               <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex items-center gap-1 print:hidden" data-csr-executive-pitch>
+                <div className="inline-flex max-w-full items-center gap-1 print:hidden" data-csr-executive-pitch>
                   <CopyButton
                     value={executivePitch}
                     label={CSR_EXECUTIVE_PITCH_COPY_LABEL}
                     name="bản tóm tắt 6 dòng gửi Sếp và Ban CSR"
                     toastLabel={CSR_EXECUTIVE_PITCH_TOAST_LABEL}
-                    className="min-h-11 print:hidden"
+                    className="min-h-11 min-w-0 shrink print:hidden"
                   />
                   <InfoTip label="Giải thích nội dung tin nhắn tóm tắt gửi Sếp và Ban CSR">
                     Tóm tắt 6 dòng gồm tỷ lệ đối ứng, trần ngân sách VNĐ, sổ cái 0% phí và liên kết kịch bản không chứa
-                    dữ liệu cá nhân — sẵn sàng gửi nhanh qua Zalo hoặc Email.
+                    dữ liệu cá nhân, sẵn sàng gửi nhanh qua Zalo hoặc Email.
                   </InfoTip>
                 </div>
                 <div className="inline-flex items-center gap-1" data-csr-share-scenario>
@@ -1076,7 +1076,7 @@ export function CsrProposalClient({ initialSearch, origin: configuredOrigin }: C
                     <div className="flex items-center gap-1.5 text-sm text-muted">
                       <span>Bản tóm tắt 6 dòng gửi Sếp / Ban CSR</span>
                       <InfoTip label="Giải thích bản tóm tắt 6 dòng gửi Sếp và Ban CSR">
-                        Dành cho nhân sự hoặc ban tổ chức chuyển tiếp nhanh qua Zalo/Email trong 5 giây — đã lọc tự động
+                        Dành cho nhân sự hoặc ban tổ chức chuyển tiếp nhanh qua Zalo/Email trong 5 giây, đã lọc tự động
                         dữ liệu cá nhân theo Nghị định 13 và đính kèm liên kết kịch bản số liệu.
                       </InfoTip>
                     </div>

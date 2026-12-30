@@ -380,10 +380,29 @@ describe("csr-proposal engine (DOS/Give#552)", () => {
         maxSponsorMatchVnd: BigInt(0),
       })
       expect(zeroBudget).toContain("0 ₫")
-      const zeroUrl = new URL(zeroBudget.match(/https:\/\/[^\s)]+\/de-xuat-csr\?[^\s)]+/)![0])
-      expect(zeroUrl.searchParams.has("cap")).toBe(false)
-      expect(zeroUrl.searchParams.has("goal")).toBe(false)
+      expect(zeroBudget).toContain("https://give.vn/de-xuat-csr")
+      expect(zeroBudget).not.toMatch(/\/de-xuat-csr\?/)
       expect(detectTextPiiKinds(zeroBudget)).toEqual([])
+
+      // Custom campaign title round-trips in the scenario URL cleanly
+      const customTitleMsg = buildCsrExecutivePitchMessage({
+        sectorId: "giao-duc",
+        campaignTitle: "Thư viện xanh cho học sinh Hà Giang 2026",
+        communityTargetVnd: BigInt(120_000_000),
+        maxSponsorMatchVnd: BigInt(120_000_000),
+        ratioId: "1:1",
+        durationDays: 30,
+      })
+      const customUrl = new URL(customTitleMsg.match(/https:\/\/[^\s)]+\/de-xuat-csr\?[^\s)]+/)![0])
+      expect(parseCsrFunnelSearchParams(customUrl.search)).toEqual({
+        sector: "giao-duc",
+        cap: BigInt(120_000_000),
+        goal: BigInt(120_000_000),
+        ratio: "1:1",
+        title: "Thư viện xanh cho học sinh Hà Giang 2026",
+        days: 30,
+      })
+      expect(detectTextPiiKinds(customTitleMsg)).toEqual([])
     })
 
     it("strictly sanitizes scenario link origin to https://give.vn or https://*.give.vn", () => {
@@ -408,6 +427,7 @@ describe("csr-proposal engine (DOS/Give#552)", () => {
         "https://give-git-feat.vercel.app",
         "https://give.vn:8443",
         "https://user:pass@give.vn",
+        "https://0912345678.give.vn",
         "javascript:alert(1)",
         "not-a-valid-url",
       ]
@@ -417,16 +437,18 @@ describe("csr-proposal engine (DOS/Give#552)", () => {
         expect(url.origin).toBe("https://give.vn")
         expect(msg).not.toContain("evil.com")
         expect(msg).not.toContain("vercel.app")
+        expect(msg).not.toContain("0912345678")
         expect(msg).not.toContain("javascript:")
+        expect(detectTextPiiKinds(msg)).toEqual([])
       }
     })
 
-    it("defensively scrubs accidental PII, GV codes, and XSS markup while ignoring runtime contact fields (Decree 13)", () => {
+    it("defensively scrubs accidental PII, NBSP/ZWSP/bidi obfuscated phones, bracketed mobiles, GV codes, and XSS markup while ignoring runtime contact fields (Decree 13)", () => {
       const adversarial = {
         sectorId: "giao-duc" as const,
         campaignTitle:
-          "<script>Học bổng vùng cao</script> - LH 0912345678 / (028) 3823-4567 / +1 (415) 555-2671 / boss@corp.vn / CCCD 001203045678 / STK 19034567890123 / GVA7K3M9P",
-        sponsorCompanyName: "<b>Công ty Xanh Việt</b> - gọi 0987654321 email ceo@xanhviet.vn",
+          "<script>Học bổng vùng cao</script> - LH 0912345678 / (028) 3823-4567 / (091) 2345678 / (0912)345678 / +1\u00A0415\u00A0555\u00A02671 / \u202A+1\u200B 415 555 2671\u202C / (+84)\u00A0912\u00A0345\u00A0678 / +84\u00A0(0)\u00A0912\u00A0345\u00A0678 / (415)\u00A0555\u00A02671 / boss@corp.vn / CCCD 001203045678 / STK 19034567890123 / GVA7K3M9P",
+        sponsorCompanyName: "<b>Công ty Xanh Việt</b> - gọi (091) 2345678 email ceo@xanhviet.vn",
         communityTargetVnd: BigInt(150_000_000),
         maxSponsorMatchVnd: BigInt(150_000_000),
         // Runtime extra PII fields that may exist on a CsrProposalInput object
@@ -440,13 +462,18 @@ describe("csr-proposal engine (DOS/Give#552)", () => {
       expect(detectTextPiiKinds(msg)).toEqual([])
       expect(msg).not.toContain("<")
       expect(msg).not.toContain(">")
+      expect(msg).not.toContain("\u2014")
       expect(msg).not.toMatch(FORBIDDEN_TAX_CLAIMS_RE)
       expect(msg).not.toMatch(BANNED_JARGON_RE)
 
       for (const leaked of [
         "0912345678",
+        "2345678",
+        "345678",
         "3823-4567",
         "555-2671",
+        "555 2671",
+        "345 678",
         "boss@corp.vn",
         "001203045678",
         "19034567890123",
@@ -460,10 +487,18 @@ describe("csr-proposal engine (DOS/Give#552)", () => {
         expect(msg).not.toContain(leaked)
       }
 
+      // Dangling "- LH" separator is cleaned after stripping intl phones
+      const danglingLabelMsg = buildCsrExecutivePitchMessage({
+        campaignTitle: "Học bổng vùng cao - LH +1 (415) 555-2671",
+      })
+      expect(danglingLabelMsg).toContain('"Học bổng vùng cao"')
+      expect(danglingLabelMsg).not.toContain("LH")
+      expect(detectTextPiiKinds(danglingLabelMsg)).toEqual([])
+
       // Pure-PII title & company fall back gracefully to preset default title & generic greeting
       const purePii = buildCsrExecutivePitchMessage({
         campaignTitle: "0912345678 boss@corp.vn",
-        sponsorCompanyName: "0987654321 ceo@xanhviet.vn",
+        sponsorCompanyName: "(0912)345678 ceo@xanhviet.vn",
       })
       expect(detectTextPiiKinds(purePii)).toEqual([])
       expect(purePii).toContain("Gửi Sếp / Ban CSR: Đề xuất tài trợ đối ứng 1:1")

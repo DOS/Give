@@ -715,6 +715,7 @@ describe("CsrProposalClient interactive & privacy flow (/de-xuat-csr, DOS/Give#5
       cap: BigInt(150_000_000),
       goal: BigInt(150_000_000),
       ratio: "2:1",
+      title: "Nước sạch học đường 2026",
       days: 45,
     })
 
