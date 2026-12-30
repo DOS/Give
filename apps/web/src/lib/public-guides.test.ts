@@ -3,21 +3,35 @@ import { describe, expect, it } from "vitest"
 import { safeJsonLd } from "@/lib/jsonld"
 import { detectTextPiiKinds } from "@/lib/pii-guard"
 import {
+  buildPublicGuideDetailJsonLd,
   buildPublicGuidesJsonLd,
   CANONICAL_HUONG_DAN_URL,
+  findPublicGuideBySlug,
+  getRelatedPublicGuides,
+  PUBLIC_GUIDE_SLUGS,
   PUBLIC_GUIDES,
   PUBLIC_GUIDES_FAQS,
+  publicGuideHref,
 } from "@/lib/public-guides"
 
 const FORBIDDEN_JARGON_RE =
   /(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII|NAPAS|BIN|AER)(?![\p{L}\p{N}_])|zero-PII|Web\s*Crypto|UTF-8\s*BOM|DOSafe|DOS\s*Claw|Tingee|Supabase|4\s*lớp|0%\s*giữ\s*(?:hộ\s*)?tiền/iu
 
-describe("public-guides (Give v104B, DOS/Give#1425)", () => {
-  it("defines all 4 high-intent Vietnamese guides with unique IDs, 4 steps each, canonical CTAs, zero PII, and zero jargon", () => {
+const FORBIDDEN_CSR_TAX_CLAIMS_RE =
+  /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|khấu trừ thuế chắc chắn|tiết kiệm\s*20%/iu
+
+describe("public-guides (Give v104B #1425 & Give v106B #1447)", () => {
+  it("defines all 4 high-intent Vietnamese guides with unique IDs, 4 steps, tailored SEO metadata, topic FAQs, canonical tool CTAs, zero PII, zero jargon, and #1208-neutral CSR copy", () => {
     expect(PUBLIC_GUIDES).toHaveLength(4)
+    expect(PUBLIC_GUIDE_SLUGS).toEqual([
+      "kiem-tra-tu-thien",
+      "gay-quy-nghi-dinh-93",
+      "sao-ke-cong-khai",
+      "tai-tro-doi-ung-csr",
+    ])
 
     const ids = PUBLIC_GUIDES.map((g) => g.id)
-    expect(ids).toEqual(["kiem-tra-tu-thien", "gay-quy-nghi-dinh-93", "sao-ke-cong-khai", "tai-tro-doi-ung-csr"])
+    expect(ids).toEqual([...PUBLIC_GUIDE_SLUGS])
     expect(new Set(ids).size).toBe(4)
 
     // Verify required target routes across the 4 guides
@@ -31,40 +45,81 @@ describe("public-guides (Give v104B, DOS/Give#1425)", () => {
     expect(allHrefsByGuide["sao-ke-cong-khai"]).toContain("/kiem-tra-sao-ke")
     expect(allHrefsByGuide["tai-tro-doi-ung-csr"]).toEqual(expect.arrayContaining(["/doanh-nghiep", "/de-xuat-csr"]))
 
+    // Verify direct tool CTA mapping on each dedicated guide page (Give v106B)
+    const toolHrefByGuide = Object.fromEntries(PUBLIC_GUIDES.map((g) => [g.id, g.toolAction.href]))
+    expect(toolHrefByGuide).toEqual({
+      "kiem-tra-tu-thien": "/kiem-tra",
+      "gay-quy-nghi-dinh-93": "/nghi-dinh-93",
+      "sao-ke-cong-khai": "/kiem-tra-sao-ke",
+      "tai-tro-doi-ung-csr": "/de-xuat-csr",
+    })
+
     for (const guide of PUBLIC_GUIDES) {
+      expect(publicGuideHref(guide.id)).toBe(`/huong-dan/${guide.id}`)
+      expect(findPublicGuideBySlug(guide.id)).toBe(guide)
+
       expect(guide.title.trim().length).toBeGreaterThan(15)
       expect(guide.summary.trim().length).toBeGreaterThan(30)
+      expect(guide.seoTitle.trim().length).toBeGreaterThan(20)
+      expect(guide.seoDescription.trim().length).toBeGreaterThan(60)
       expect(guide.steps).toHaveLength(4)
       expect(guide.checklistItems.length).toBeGreaterThanOrEqual(3)
+      expect(guide.faqs.length).toBeGreaterThanOrEqual(2)
+      expect(guide.faqs.length).toBeLessThanOrEqual(3)
 
       const stepIds = guide.steps.map((s) => s.id)
       expect(new Set(stepIds).size).toBe(guide.steps.length)
+
+      const faqIds = guide.faqs.map((f) => f.id)
+      expect(new Set(faqIds).size).toBe(guide.faqs.length)
+      for (const faq of guide.faqs) {
+        expect(faq.question.trim().endsWith("?"), `${guide.id}/${faq.id}`).toBe(true)
+        expect(faq.answer.trim().length, `${guide.id}/${faq.id}`).toBeGreaterThan(50)
+      }
+
+      const related = getRelatedPublicGuides(guide)
+      expect(related).toHaveLength(3)
+      expect(related.some((r) => r.id === guide.id)).toBe(false)
+      expect(new Set(related.map((r) => r.id)).size).toBe(3)
 
       const textsToCheck = [
         guide.audienceLabel,
         guide.shortLabel,
         guide.title,
         guide.summary,
+        guide.seoTitle,
+        guide.seoDescription,
         guide.estimatedTimeVi,
         guide.checklistSummary,
         ...guide.checklistItems,
+        guide.toolAction.label,
         guide.primaryAction.label,
         ...guide.secondaryActions.map((a) => a.label),
         ...guide.steps.flatMap((s) => [s.title, s.summary]),
+        ...guide.faqs.flatMap((f) => [f.question, f.answer]),
       ]
 
       for (const text of textsToCheck) {
         expect(detectTextPiiKinds(text), `${guide.id}: ${text}`).toEqual([])
         expect(text, `${guide.id}: ${text}`).not.toMatch(FORBIDDEN_JARGON_RE)
+        expect(text, `${guide.id}: ${text}`).not.toMatch(FORBIDDEN_CSR_TAX_CLAIMS_RE)
       }
 
-      for (const href of [guide.primaryAction.href, ...guide.secondaryActions.map((a) => a.href)]) {
+      for (const href of [
+        guide.toolAction.href,
+        guide.primaryAction.href,
+        ...guide.secondaryActions.map((a) => a.href),
+      ]) {
         expect(href.startsWith("/"), `${guide.id}: ${href}`).toBe(true)
       }
     }
+
+    expect(findPublicGuideBySlug("unknown-guide")).toBeNull()
+    expect(findPublicGuideBySlug("KIEM-TRA-TU-THIEN")).toBeNull()
+    expect(findPublicGuideBySlug("")).toBeNull()
   })
 
-  it("provides plain-Vietnamese FAQs with unique IDs, zero PII, and zero vendor jargon", () => {
+  it("provides plain-Vietnamese hub FAQs with unique IDs, zero PII, and zero vendor jargon", () => {
     expect(PUBLIC_GUIDES_FAQS).toHaveLength(4)
     expect(new Set(PUBLIC_GUIDES_FAQS.map((f) => f.id)).size).toBe(PUBLIC_GUIDES_FAQS.length)
 
@@ -78,7 +133,7 @@ describe("public-guides (Give v104B, DOS/Give#1425)", () => {
     }
   })
 
-  it("builds Decree-13-safe Schema.org @graph with BreadcrumbList, 4 HowTo guides, and FAQPage serializable via safeJsonLd", () => {
+  it("builds Decree-13-safe hub Schema.org @graph with BreadcrumbList, 4 HowTo guides, and FAQPage serializable via safeJsonLd", () => {
     const graphDoc = buildPublicGuidesJsonLd()
     const serialized = safeJsonLd(graphDoc)
     expect(serialized).not.toContain("<")
@@ -152,5 +207,71 @@ describe("public-guides (Give v104B, DOS/Give#1425)", () => {
     const customDoc = buildPublicGuidesJsonLd("https://beta.give.vn/")
     const customFaq = customDoc["@graph"].find((n) => n["@type"] === "FAQPage") as { url?: string } | undefined
     expect(customFaq?.url).toBe("https://beta.give.vn/huong-dan")
+  })
+
+  it("builds Decree-13-safe detail Schema.org @graph (BreadcrumbList + HowTo + FAQPage) for every dedicated /huong-dan/[slug] route", () => {
+    for (const guide of PUBLIC_GUIDES) {
+      const detailDoc = buildPublicGuideDetailJsonLd(guide)
+      const serialized = safeJsonLd(detailDoc)
+      expect(serialized).not.toContain("<")
+      expect(serialized).not.toMatch(FORBIDDEN_JARGON_RE)
+      expect(serialized).not.toMatch(FORBIDDEN_CSR_TAX_CLAIMS_RE)
+      expect(detectTextPiiKinds(serialized)).toEqual([])
+
+      const parsed = JSON.parse(serialized) as {
+        "@context": string
+        "@graph": Array<Record<string, unknown>>
+      }
+      expect(parsed["@context"]).toBe("https://schema.org")
+      expect(parsed["@graph"]).toHaveLength(3)
+
+      const canonicalUrl = `${CANONICAL_HUONG_DAN_URL}/${guide.id}`
+      const breadcrumb = parsed["@graph"].find((n) => n["@type"] === "BreadcrumbList") as
+        { itemListElement: Array<{ position: number; name: string; item: string }> } | undefined
+      expect(breadcrumb?.itemListElement).toEqual([
+        { "@type": "ListItem", position: 1, name: "Trang chủ", item: "https://give.vn/" },
+        { "@type": "ListItem", position: 2, name: "Hướng dẫn", item: CANONICAL_HUONG_DAN_URL },
+        { "@type": "ListItem", position: 3, name: guide.title, item: canonicalUrl },
+      ])
+
+      const howTo = parsed["@graph"].find((n) => n["@type"] === "HowTo") as
+        | {
+            name: string
+            description: string
+            url: string
+            inLanguage: string
+            totalTime: string
+            step: Array<{ "@type": string; position: number; name: string; text: string; url: string }>
+          }
+        | undefined
+      expect(howTo).toBeDefined()
+      expect(howTo?.name).toBe(guide.title)
+      expect(howTo?.description).toBe(guide.seoDescription)
+      expect(howTo?.url).toBe(canonicalUrl)
+      expect(howTo?.inLanguage).toBe("vi")
+      expect(howTo?.totalTime).toBe(guide.totalTimeIso)
+      expect(howTo?.step).toHaveLength(4)
+      expect(howTo?.step.map((s) => s.url)).toEqual(guide.steps.map((s) => `${canonicalUrl}#${s.id}`))
+
+      const faqPage = parsed["@graph"].find((n) => n["@type"] === "FAQPage") as
+        | {
+            url: string
+            inLanguage: string
+            mainEntity: Array<{ "@type": string; name: string; acceptedAnswer: { "@type": string; text: string } }>
+          }
+        | undefined
+      expect(faqPage).toBeDefined()
+      expect(faqPage?.url).toBe(canonicalUrl)
+      expect(faqPage?.inLanguage).toBe("vi")
+      expect(faqPage?.mainEntity).toHaveLength(guide.faqs.length)
+      expect(faqPage?.mainEntity.map((q) => q.name)).toEqual(guide.faqs.map((f) => f.question))
+    }
+
+    // Unsafe origins fall back to https://give.vn and custom HTTPS origins normalize cleanly
+    const firstGuide = PUBLIC_GUIDES[0]
+    const fallbackDoc = buildPublicGuideDetailJsonLd(firstGuide, "javascript:alert(1)")
+    expect((fallbackDoc["@graph"][2] as { url?: string }).url).toBe(`https://give.vn/huong-dan/${firstGuide.id}`)
+    const customDoc = buildPublicGuideDetailJsonLd(firstGuide, "https://beta.give.vn/")
+    expect((customDoc["@graph"][2] as { url?: string }).url).toBe(`https://beta.give.vn/huong-dan/${firstGuide.id}`)
   })
 })

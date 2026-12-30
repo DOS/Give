@@ -1,0 +1,275 @@
+// @vitest-environment happy-dom
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+
+import { act, createElement } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { renderToStaticMarkup } from "react-dom/server"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { detectTextPiiKinds } from "@/lib/pii-guard"
+import { PUBLIC_GUIDE_SLUGS, PUBLIC_GUIDES, publicGuideHref } from "@/lib/public-guides"
+
+const notFoundMock = vi.fn(() => {
+  throw new Error("NEXT_NOT_FOUND")
+})
+
+vi.mock("next/navigation", () => ({
+  notFound: () => notFoundMock(),
+}))
+
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...rest }: { href: string; children: unknown }) =>
+    createElement("a", { href, ...rest }, children as never),
+}))
+
+import PublicGuideDetailErrorPage from "./error"
+import PublicGuideDetailLoading from "./loading"
+import PublicGuideDetailPage, { dynamicParams, generateMetadata, generateStaticParams } from "./page"
+
+const RAW_TAILWIND_PALETTE_REGEX =
+  /\b(?:bg|text|border(?:-[trblxyse])?|ring|outline|divide|fill|stroke|from|via|to|decoration|accent|caret|shadow|placeholder)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/g
+
+const FORBIDDEN_JARGON_REGEX =
+  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres)\b|DOS\s*Claw|4\s*lớp|0%\s*giữ\s*(?:hộ\s*)?tiền/i
+
+const FORBIDDEN_CSR_TAX_CLAIMS_REGEX = /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|khấu trừ thuế chắc chắn/i
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
+
+let container: HTMLDivElement
+let root: Root
+
+beforeEach(() => {
+  notFoundMock.mockClear()
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  container = document.createElement("div")
+  document.body.append(container)
+  root = createRoot(container)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+})
+
+describe("PublicGuideDetailPage (/huong-dan/[slug], Give v106B, DOS/Give#1447)", () => {
+  it("exports dynamicParams = false and generateStaticParams() for all 4 canonical slugs", () => {
+    expect(dynamicParams).toBe(false)
+    expect(generateStaticParams()).toEqual(PUBLIC_GUIDE_SLUGS.map((slug) => ({ slug })))
+  })
+
+  it("generates canonical Vietnamese metadata with /huong-dan/opengraph-image for each guide and noindex for unknown slugs", async () => {
+    for (const guide of PUBLIC_GUIDES) {
+      const meta = await generateMetadata({ params: Promise.resolve({ slug: guide.id }) })
+      const canonical = publicGuideHref(guide.id)
+      expect(meta.title).toBe(guide.seoTitle)
+      expect(meta.description).toBe(guide.seoDescription)
+      expect(meta.alternates?.canonical).toBe(canonical)
+      expect(meta.openGraph).toMatchObject({
+        type: "website",
+        siteName: "Give",
+        locale: "vi_VN",
+        url: canonical,
+        images: [
+          {
+            url: "/huong-dan/opengraph-image",
+            width: 1200,
+            height: 630,
+          },
+        ],
+      })
+      expect(meta.twitter).toMatchObject({
+        card: "summary_large_image",
+        images: ["/huong-dan/opengraph-image"],
+      })
+    }
+
+    const unknownMeta = await generateMetadata({ params: Promise.resolve({ slug: "khong-ton-tai" }) })
+    expect(unknownMeta.robots).toEqual({ index: false, follow: false })
+  })
+
+  it.each(PUBLIC_GUIDES)(
+    "renders /huong-dan/$id with breadcrumb, 4 steps, checklist, topic FAQs, single primary tool CTA, 3 related guides, JSON-LD, and DESIGN.md invariants",
+    async (guide) => {
+      const element = await PublicGuideDetailPage({ params: Promise.resolve({ slug: guide.id }) })
+      const html = renderToStaticMarkup(element).replace(/\u00a0/g, " ")
+      const doc = new DOMParser().parseFromString(html, "text/html")
+
+      // Single H1 + sequential headings
+      const h1s = doc.querySelectorAll("h1")
+      expect(h1s).toHaveLength(1)
+      expect(h1s[0].textContent).toBe(guide.title)
+
+      const headingLevels = Array.from(doc.querySelectorAll("h1, h2, h3, h4, h5, h6")).map((el) =>
+        Number(el.tagName.slice(1))
+      )
+      expect(headingLevels[0]).toBe(1)
+      for (let i = 1; i < headingLevels.length; i += 1) {
+        expect(headingLevels[i] - headingLevels[i - 1]).toBeLessThanOrEqual(1)
+      }
+
+      // Unique DOM IDs
+      const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
+      expect(new Set(ids).size).toBe(ids.length)
+
+      // Breadcrumb: Trang chủ / Hướng dẫn / <Tiêu đề>
+      const breadcrumbNav = doc.querySelector('nav[aria-label="Đường dẫn"]')
+      expect(breadcrumbNav).not.toBeNull()
+      expect(breadcrumbNav?.querySelector('a[href="/"]')?.textContent).toBe("Trang chủ")
+      expect(breadcrumbNav?.querySelector('a[href="/huong-dan"]')?.textContent).toBe("Hướng dẫn")
+      expect(breadcrumbNav?.querySelector('[aria-current="page"]')?.textContent).toBe(guide.title)
+
+      // Strictly 1 .btn-primary (size="lg" => min-h-13 >= 44px) pointing directly to the matching Give.vn tool
+      const primaryButtons = Array.from(doc.querySelectorAll<HTMLAnchorElement>(".btn-primary"))
+      expect(primaryButtons).toHaveLength(1)
+      expect(primaryButtons[0].getAttribute("href")).toBe(guide.toolAction.href)
+      expect(primaryButtons[0].textContent).toBe(guide.toolAction.label)
+      expect(primaryButtons[0].className).toMatch(/\bmin-h-(?:11|13)\b/)
+
+      // 4 ordered steps with unique IDs
+      const steps = doc.querySelectorAll("[data-guide-steps] > li")
+      expect(steps).toHaveLength(4)
+      for (const step of guide.steps) {
+        expect(doc.getElementById(step.id)).not.toBeNull()
+        expect(html).toContain(step.title)
+        expect(html).toContain(step.summary)
+      }
+
+      // Checklist items rendered
+      const checklistItems = doc.querySelectorAll("[data-guide-checklist] li")
+      expect(checklistItems).toHaveLength(guide.checklistItems.length)
+
+      // 2-3 topic-specific FAQs in native <details> matching JSON-LD
+      const faqDetails = doc.querySelectorAll("[data-guide-detail-faq] details[data-faq-item]")
+      expect(faqDetails).toHaveLength(guide.faqs.length)
+      for (const faq of guide.faqs) {
+        expect(html).toContain(faq.question)
+        expect(html).toContain(faq.answer)
+      }
+
+      // 3 related guide cards pointing to the other 3 slugs
+      const relatedLinks = Array.from(doc.querySelectorAll<HTMLAnchorElement>("[data-related-guide]"))
+      expect(relatedLinks).toHaveLength(3)
+      for (const link of relatedLinks) {
+        const href = link.getAttribute("href") ?? ""
+        expect(href).toMatch(/^\/huong-dan\/[a-z0-9-]+$/)
+        expect(href).not.toBe(publicGuideHref(guide.id))
+      }
+
+      // Valid @graph JSON-LD with BreadcrumbList + HowTo + FAQPage
+      const jsonLdScript = doc.querySelector('script[type="application/ld+json"]')
+      expect(jsonLdScript).not.toBeNull()
+      const jsonLd = JSON.parse(jsonLdScript!.textContent ?? "{}") as {
+        "@context": string
+        "@graph": Array<{ "@type": string }>
+      }
+      expect(jsonLd["@context"]).toBe("https://schema.org")
+      expect(jsonLd["@graph"].filter((n) => n["@type"] === "BreadcrumbList")).toHaveLength(1)
+      expect(jsonLd["@graph"].filter((n) => n["@type"] === "HowTo")).toHaveLength(1)
+      expect(jsonLd["@graph"].filter((n) => n["@type"] === "FAQPage")).toHaveLength(1)
+
+      // Strict DESIGN.md visual invariants
+      expect(doc.querySelectorAll(".card .card")).toHaveLength(0)
+      expect(html).not.toContain("rounded-full")
+      expect(html).not.toMatch(RAW_TAILWIND_PALETTE_REGEX)
+
+      // Plain Vietnamese, Decree 13, and #1208 CSR tax neutrality invariants
+      const text = doc.body.textContent ?? ""
+      expect(text).not.toMatch(FORBIDDEN_JARGON_REGEX)
+      expect(text).not.toMatch(FORBIDDEN_CSR_TAX_CLAIMS_REGEX)
+      expect(jsonLdScript!.textContent ?? "").not.toMatch(FORBIDDEN_JARGON_REGEX)
+      expect(jsonLdScript!.textContent ?? "").not.toMatch(FORBIDDEN_CSR_TAX_CLAIMS_REGEX)
+      expect(detectTextPiiKinds(text)).toEqual([])
+    }
+  )
+
+  it("calls notFound() for unknown slugs", async () => {
+    await expect(
+      PublicGuideDetailPage({ params: Promise.resolve({ slug: "duong-dan-khong-ton-tai" }) })
+    ).rejects.toThrow("NEXT_NOT_FOUND")
+    expect(notFoundMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("renders fail-closed PII-free error.tsx boundary with retry/reset fallback and Vietnamese escape links", () => {
+    const source = readFileSync(resolve(__dirname, "error.tsx"), "utf8")
+    expect(source).toMatch(/^\s*["']use client["']/)
+    expect(source).not.toMatch(/error\.message|error\.stack|error\.digest/)
+
+    const leakedError = Object.assign(new Error("SENSITIVE_ERROR_0912345678 secret@example.com Supabase 500"), {
+      digest: "SECRET_DIGEST_1447",
+      stack: "Error: STACK_TRACE_LEAK\n    at internal (/srv/secret.ts:1:1)",
+    })
+
+    const retry = vi.fn()
+    const reset = vi.fn()
+    act(() => {
+      root.render(createElement(PublicGuideDetailErrorPage, { error: leakedError, retry, reset }))
+    })
+
+    expect(container.querySelector("h1")?.textContent).toBe("Không tải được trang hướng dẫn chi tiết")
+    expect(container.querySelector('[role="alert"]')).not.toBeNull()
+    expect(container.querySelector('a[href="/"]')?.textContent).toBe("Về trang chủ")
+    expect(container.querySelector('a[href="/huong-dan"]')?.textContent).toBe("Về trung tâm hướng dẫn")
+
+    const retryBtn = container.querySelector<HTMLButtonElement>('button[type="button"]')
+    expect(retryBtn?.textContent).toBe("Thử tải lại")
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(1)
+
+    act(() => {
+      retryBtn?.click()
+    })
+    expect(retry).toHaveBeenCalledTimes(1)
+    expect(reset).not.toHaveBeenCalled()
+
+    const resetOnly = vi.fn()
+    act(() => {
+      root.render(createElement(PublicGuideDetailErrorPage, { error: leakedError, reset: resetOnly }))
+    })
+    act(() => {
+      container.querySelector<HTMLButtonElement>('button[type="button"]')?.click()
+    })
+    expect(resetOnly).toHaveBeenCalledTimes(1)
+
+    const renderedText = container.textContent ?? ""
+    expect(renderedText).not.toContain("SENSITIVE_ERROR")
+    expect(renderedText).not.toContain("0912345678")
+    expect(renderedText).not.toContain("STACK_TRACE_LEAK")
+    expect(renderedText).not.toContain("SECRET_DIGEST_1447")
+    expect(renderedText).not.toMatch(FORBIDDEN_JARGON_REGEX)
+    expect(container.innerHTML).not.toMatch(RAW_TAILWIND_PALETTE_REGEX)
+  })
+
+  it("renders pure Server Component loading.tsx shimmer skeleton with zero nested borders and semantic tokens only", () => {
+    const source = readFileSync(resolve(__dirname, "loading.tsx"), "utf8")
+    expect(source).not.toMatch(/["']use client["']/)
+
+    const html = renderToStaticMarkup(createElement(PublicGuideDetailLoading))
+    const wrapper = document.createElement("div")
+    wrapper.innerHTML = html
+
+    const rootEl = wrapper.firstElementChild as HTMLElement | null
+    expect(rootEl?.getAttribute("role")).toBe("status")
+    expect(rootEl?.getAttribute("aria-busy")).toBe("true")
+    expect(rootEl?.getAttribute("aria-live")).toBe("polite")
+    expect(rootEl?.getAttribute("aria-label")).toBe("Đang tải hướng dẫn chi tiết...")
+    expect(rootEl?.querySelector(".sr-only")?.textContent).toBe("Đang tải hướng dẫn chi tiết...")
+
+    const blocks = Array.from(wrapper.querySelectorAll<HTMLElement>('[data-slot="skeleton"]'))
+    expect(blocks.length).toBeGreaterThanOrEqual(20)
+    for (const block of blocks) {
+      expect(block.className).toContain("animate-shimmer")
+      expect(block.className).toContain("bg-surface")
+      expect(block.className).toContain("motion-reduce:animate-none")
+      expect(block.className).not.toContain("animate-pulse")
+    }
+
+    expect(html).toContain("container-page")
+    expect(html).not.toContain("rounded-full")
+    expect(html).not.toMatch(RAW_TAILWIND_PALETTE_REGEX)
+    expect(wrapper.querySelectorAll(".card .card")).toHaveLength(0)
+    expect(wrapper.querySelectorAll(".card .border")).toHaveLength(0)
+  })
+})

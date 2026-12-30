@@ -109,6 +109,9 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/huong-dan/opengraph-image.tsx",
   "app/huong-dan/error.tsx",
   "app/huong-dan/loading.tsx",
+  "app/huong-dan/[slug]/page.tsx",
+  "app/huong-dan/[slug]/error.tsx",
+  "app/huong-dan/[slug]/loading.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [
