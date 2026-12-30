@@ -204,17 +204,44 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
 
     // Uses semantic tokens only (zero raw Tailwind palette classes) and zero leaked engineering jargon.
     expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
+    const jsonLdCopies = Array.from(doc.querySelectorAll('script[type="application/ld+json"]')).map(
+      (script) => script.textContent ?? ""
+    )
     for (const copy of [
       doc.body.textContent ?? "",
       String(metadata.title ?? ""),
       String(metadata.description ?? ""),
-      doc.querySelector('script[type="application/ld+json"]')?.textContent ?? "",
+      ...jsonLdCopies,
     ]) {
       expect(copy).not.toMatch(/zero-custody|append-only|all-or-nothing|\bRAM\b/i)
+      expect(copy).not.toMatch(/\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|\bCIT\b|khấu trừ thuế/i)
     }
+
+    // 1-click Corporate CSR Executive Brief Kit mounted in Hero as a print:hidden borderless bg-surface strip
+    const briefStrip = hero.querySelector("[data-csr-executive-brief]")
+    expect(briefStrip).not.toBeNull()
+    expect(briefStrip?.className).toContain("print:hidden")
+    expect(briefStrip?.className).toContain("bg-surface")
+    expect(briefStrip?.querySelector(".btn-primary")).toBeNull()
+    for (const copy of [briefStrip?.textContent ?? "", ...jsonLdCopies]) {
+      expect(copy).not.toMatch(/\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|thuế\s*TNDN|\bCIT\b|khấu trừ thuế/i)
+    }
+    const briefCopyBtn = briefStrip?.querySelector("[data-csr-executive-brief-copy-wrap] button")
+    expect(briefCopyBtn?.className).toContain("btn-secondary")
+    expect(briefCopyBtn?.className).toContain("min-h-11")
+    const briefDetails = briefStrip?.querySelector<HTMLDetailsElement>("details[data-csr-executive-brief-details]")
+    expect(briefDetails).not.toBeNull()
+    expect(briefDetails?.hasAttribute("open")).toBe(false)
+    const briefPreview = briefDetails?.querySelector("[data-csr-executive-brief-preview]")?.textContent ?? ""
+    expect(briefPreview.split("\n")).toHaveLength(6)
+    expect(briefPreview).toContain("0% phí nền tảng")
+    expect(briefPreview).toContain("không giữ tiền trung gian")
+    expect(briefPreview).toContain("https://give.vn/doanh-nghiep")
+    expect(briefPreview).toContain("https://give.vn/de-xuat-csr")
+    expect(briefPreview).toContain("5–7 ngày làm việc")
   })
 
-  it("maintains unique DOM IDs, sequential heading hierarchy, and valid FAQPage JSON-LD", async () => {
+  it("maintains unique DOM IDs, sequential heading hierarchy, and valid BreadcrumbList, WebPage/Service, and FAQPage JSON-LD", async () => {
     const { doc } = await renderSponsorsPage()
 
     // Zero duplicate HTML id attributes across the entire page.
@@ -231,14 +258,47 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
       expect(headingLevels[i] - headingLevels[i - 1]).toBeLessThanOrEqual(1)
     }
 
-    // FAQPage JSON-LD matches SPONSOR_FAQS.
-    const scripts = doc.querySelectorAll('script[type="application/ld+json"]')
-    expect(scripts).toHaveLength(1)
-    const parsed = JSON.parse(scripts[0].textContent ?? "")
-    expect(parsed["@context"]).toBe("https://schema.org")
-    expect(parsed["@type"]).toBe("FAQPage")
-    expect(parsed.mainEntity).toHaveLength(SPONSOR_FAQS.length)
-    expect(parsed.mainEntity[0].name).toBe(SPONSOR_FAQS[0].question)
+    // BreadcrumbList + WebPage/Service + FAQPage JSON-LD scripts via safeJsonLd().
+    const scripts = Array.from(doc.querySelectorAll('script[type="application/ld+json"]'))
+    expect(scripts).toHaveLength(3)
+    const parsedSchemas = scripts.map((script) => JSON.parse(script.textContent ?? ""))
+
+    const breadcrumb = parsedSchemas.find((schema) => schema["@type"] === "BreadcrumbList")
+    expect(breadcrumb).toBeDefined()
+    expect(breadcrumb["@context"]).toBe("https://schema.org")
+    expect(breadcrumb.itemListElement).toEqual([
+      {
+        "@type": "ListItem",
+        position: 1,
+        name: "Trang chủ",
+        item: "https://give.vn/",
+      },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: "Tài trợ đối ứng CSR 1:1 cho Doanh nghiệp",
+        item: "https://give.vn/doanh-nghiep",
+      },
+    ])
+
+    const webPage = parsedSchemas.find((schema) => schema["@type"] === "WebPage")
+    expect(webPage).toBeDefined()
+    expect(webPage["@context"]).toBe("https://schema.org")
+    expect(webPage.url).toBe("https://give.vn/doanh-nghiep")
+    expect(webPage.inLanguage).toBe("vi")
+    expect(webPage.mainEntity?.["@type"]).toBe("Service")
+    expect(webPage.mainEntity?.url).toBe("https://give.vn/doanh-nghiep")
+    expect(webPage.mainEntity?.provider).toEqual({
+      "@type": "Organization",
+      name: "Give",
+      url: "https://give.vn",
+    })
+
+    const faq = parsedSchemas.find((schema) => schema["@type"] === "FAQPage")
+    expect(faq).toBeDefined()
+    expect(faq["@context"]).toBe("https://schema.org")
+    expect(faq.mainEntity).toHaveLength(SPONSOR_FAQS.length)
+    expect(faq.mainEntity[0].name).toBe(SPONSOR_FAQS[0].question)
   })
 
   it("renders live ledger-backed CSR 1:1 showcase totals and campaign cards linking to /chien-dich/[slug] and /chien-dich/[slug]/doi-ung (DOS/Give#901)", async () => {
@@ -399,6 +459,15 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
     expect(cards[1].textContent).toContain("Tập đoàn Sao Mai")
     expect(cards[1].querySelector('a[href="/chien-dich/bua-com-cho-em"]')).not.toBeNull()
     expect(cards[1].querySelector('a[href="/chien-dich/bua-com-cho-em/doi-ung"]')).not.toBeNull()
+
+    // Hero Executive Brief Kit reflects live public CSR showcase aggregates without extra DB queries (Give v112C, DOS/Give#1515)
+    const liveBriefPreview = doc.querySelector("[data-csr-executive-brief-preview]")?.textContent ?? ""
+    expect(liveBriefPreview.split("\n")).toHaveLength(6)
+    expect(liveBriefPreview).toContain("2 chiến dịch đối ứng 1:1")
+    expect(liveBriefPreview).toContain("1 đang mở")
+    expect(liveBriefPreview).toContain("2 doanh nghiệp đồng hành")
+    expect(liveBriefPreview).toContain("90.000.000 ₫")
+    expect(liveBriefPreview).toContain("35.000.000 ₫")
 
     // Unique DOM IDs, semantic tokens only, and <= 1 primary CTA per section preserved
     const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
@@ -1241,8 +1310,9 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
     expect(css).toContain("overflow: visible !important;")
     expect(css).toContain("[data-sponsors-page-root] [data-sponsor-csr-simulator]")
 
-    // Interactive hero CTAs, calculator section, governance links, card footers, and inquiry form carry print:hidden
+    // Interactive hero CTAs, executive brief strip, calculator section, governance links, card footers, and inquiry form carry print:hidden
     expect(doc.querySelector("[data-sponsors-hero-actions]")?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector("[data-csr-executive-brief]")?.getAttribute("class")).toContain("print:hidden")
     expect(doc.querySelector("[data-sponsors-calculator-section]")?.getAttribute("class")).toContain("print:hidden")
     expect(doc.querySelector("[data-sponsors-governance-links]")?.getAttribute("class")).toContain("print:hidden")
     expect(doc.querySelector("section#dang-ky")?.getAttribute("class")).toContain("print:hidden")
