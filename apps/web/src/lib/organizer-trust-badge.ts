@@ -29,7 +29,7 @@ import { truncateCodePoints } from "./viral-sharing"
 
 export const ORGANIZER_TRUST_BADGE_CANONICAL_ORIGIN = "https://give.vn"
 export const ORGANIZER_TRUST_BADGE_DISPLAY_NAME_MAX = 80
-export const ORGANIZER_TRUST_BADGE_IFRAME_HEIGHT = 220
+export const ORGANIZER_TRUST_BADGE_IFRAME_HEIGHT = 240
 
 const SUBDOMAIN_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 const BIDI_CONTROL_RE = /[\u202a-\u202e\u2066-\u2069]/g
@@ -355,11 +355,15 @@ export function buildOrganizerTrustBadgeKit(input: OrganizerTrustBadgeInput): Or
 
   const iframeTitle = displayName ? `Huy hiệu minh bạch Give.vn · ${displayName}` : "Huy hiệu minh bạch Give.vn"
 
+  // Include `allow-scripts` so Next.js streaming suspense boundaries and
+  // `error.tsx` retry hydrate cleanly, while strictly omitting
+  // `allow-same-origin`, `allow-forms`, and `allow-top-navigation` so the
+  // embedded widget stays isolated in an opaque origin.
   const websiteIframe =
     `<iframe src="${escapeHtml(embedUrl)}" title="${escapeHtml(iframeTitle)}" ` +
     `width="100%" height="${ORGANIZER_TRUST_BADGE_IFRAME_HEIGHT}" ` +
     `style="border:0;border-radius:6px" loading="lazy" referrerpolicy="no-referrer" ` +
-    `sandbox="allow-popups allow-popups-to-escape-sandbox"></iframe>`
+    `sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>`
 
   return {
     handle,

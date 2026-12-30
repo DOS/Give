@@ -98,8 +98,9 @@ describe("OrganizerTrustBadgeKit (Give v105C, DOS/Give#1437)", () => {
     expect(iframeField?.value).toContain('src="https://give.vn/embed/ho-so/quy-ban-may"')
     expect(iframeField?.value).toContain('loading="lazy"')
     expect(iframeField?.value).toContain('referrerpolicy="no-referrer"')
-    expect(iframeField?.value).toContain('sandbox="allow-popups allow-popups-to-escape-sandbox"')
-    expect(iframeField?.value).not.toContain("allow-scripts")
+    expect(iframeField?.value).toContain('sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"')
+    expect(iframeField?.value).not.toContain("allow-same-origin")
+    expect(iframeField?.value).not.toContain("allow-forms")
 
     expect(detectTextPiiKinds(socialField!.value)).toEqual([])
     expect(detectTextPiiKinds(emailField!.value)).toEqual([])
@@ -214,7 +215,8 @@ describe("OrganizerTrustBadgeKit (Give v105C, DOS/Give#1437)", () => {
 
     const copiedIframe = writeText.mock.calls[3]?.[0] as string
     expect(copiedIframe).toContain('src="https://give.vn/embed/ho-so/quy-ban-may"')
-    expect(copiedIframe).toContain('sandbox="allow-popups allow-popups-to-escape-sandbox"')
+    expect(copiedIframe).toContain('sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"')
+    expect(copiedIframe).not.toContain("allow-same-origin")
     expect(copiedIframe).toContain('referrerpolicy="no-referrer"')
     expect(copiedIframe).toContain('loading="lazy"')
     expect(copiedIframe).toContain("&lt;script&gt;alert(1)&lt;/script&gt;")

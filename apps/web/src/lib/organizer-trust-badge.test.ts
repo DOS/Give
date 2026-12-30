@@ -51,9 +51,11 @@ describe("organizer-trust-badge (Give v105C, DOS/Give#1437)", () => {
     expect(kit?.websiteHtml).toContain("Huy hiệu minh bạch Give.vn · Quỹ Bản Mây (Đã xác minh)")
 
     expect(kit?.websiteIframe).toBe(
-      `<iframe src="https://give.vn/embed/ho-so/quy-ban-may" title="Huy hiệu minh bạch Give.vn · Quỹ Bản Mây" width="100%" height="${ORGANIZER_TRUST_BADGE_IFRAME_HEIGHT}" style="border:0;border-radius:6px" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-popups allow-popups-to-escape-sandbox"></iframe>`
+      `<iframe src="https://give.vn/embed/ho-so/quy-ban-may" title="Huy hiệu minh bạch Give.vn · Quỹ Bản Mây" width="100%" height="${ORGANIZER_TRUST_BADGE_IFRAME_HEIGHT}" style="border:0;border-radius:6px" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>`
     )
-    expect(kit?.websiteIframe).not.toContain("allow-scripts")
+    expect(kit?.websiteIframe).not.toContain("allow-same-origin")
+    expect(kit?.websiteIframe).not.toContain("allow-forms")
+    expect(kit?.websiteIframe).not.toContain("allow-top-navigation")
     expect(kit?.websiteIframe).not.toContain("overflow:hidden")
     expect(kit?.websiteIframe).not.toContain("scrolling=")
 
@@ -223,7 +225,8 @@ describe("organizer-trust-badge (Give v105C, DOS/Give#1437)", () => {
     expect(iframe).toContain("&lt;img")
     expect(iframe).toContain("&quot;alert(&#39;xss&#39;)&quot;&gt;")
     expect(iframe).toContain("&amp;")
-    expect(iframe).toContain('sandbox="allow-popups allow-popups-to-escape-sandbox"')
+    expect(iframe).toContain('sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"')
+    expect(iframe).not.toContain("allow-same-origin")
     expect(iframe).toContain('referrerpolicy="no-referrer"')
     expect(iframe).toContain('loading="lazy"')
     expect(detectTextPiiKinds(iframe)).toEqual([])

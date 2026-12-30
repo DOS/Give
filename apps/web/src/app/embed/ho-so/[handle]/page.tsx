@@ -22,7 +22,6 @@ import {
 } from "@/lib/organizer-trust-badge"
 import { listMoneyTotals, type MoneyTotals } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
-import { listPublishedImpactReportCampaignIds } from "@/lib/transparency"
 
 export const dynamic = "force-dynamic"
 
@@ -37,7 +36,6 @@ interface PublicOrganizerBadgeSummary {
   readonly publicCampaignCount: number
   readonly totalVerifiedRaisedVnd: number
   readonly disbursementsExplainedPercent: number | null
-  readonly totalUnexplainedOutCount: number
   readonly isTruncated: boolean
 }
 
@@ -50,7 +48,7 @@ const loadPublicOrganizerBadge = cache(async (rawHandle: string): Promise<Public
   const canonicalHandle = parseCanonicalEmbedBadgeHandle(rawHandle)
   if (!canonicalHandle) return null
 
-  // Strictly anonymous client — zero session token, zero service role, zero cookies.
+  // Strictly anonymous client: zero session token, zero service role, zero cookies.
   const db = dbAs()
   const profile = await getPublicOrganizerProfile(db, canonicalHandle)
   if (!profile) return null
@@ -61,15 +59,10 @@ const loadPublicOrganizerBadge = cache(async (rawHandle: string): Promise<Public
   const campaigns = await listOrganizerPublicCampaigns(db, safeHandle)
   const publicCampaignIds = campaigns.filter((c) => isPublicStatus(c.status)).map((c) => c.id)
 
-  const [totals, impactReportIds] =
-    publicCampaignIds.length > 0
-      ? await Promise.all([
-          listMoneyTotals(db, publicCampaignIds),
-          listPublishedImpactReportCampaignIds(db, publicCampaignIds).catch(() => new Set<string>()),
-        ])
-      : [new Map<string, MoneyTotals>(), new Set<string>()]
+  const totals =
+    publicCampaignIds.length > 0 ? await listMoneyTotals(db, publicCampaignIds) : new Map<string, MoneyTotals>()
 
-  const scorecard = computeOrganizerScorecard(campaigns, totals, impactReportIds, {
+  const scorecard = computeOrganizerScorecard(campaigns, totals, new Set<string>(), {
     campaignLimitReached: campaigns.length >= ORGANIZER_SCORECARD_CAMPAIGN_LIMIT,
   })
 
@@ -86,7 +79,6 @@ const loadPublicOrganizerBadge = cache(async (rawHandle: string): Promise<Public
     publicCampaignCount: scorecard.publicCampaignCount,
     totalVerifiedRaisedVnd: scorecard.totalVerifiedRaisedVnd,
     disbursementsExplainedPercent: scorecard.disbursementsExplainedPercent,
-    totalUnexplainedOutCount: scorecard.totalUnexplainedOutCount,
     isTruncated: scorecard.isTruncated,
   }
 })
@@ -123,8 +115,10 @@ export async function generateMetadata({ params }: { params: Promise<{ handle: s
  * (`/embed/ho-so/[handle]`, Give v107C, DOS/Give#1459).
  *
  * Security, privacy (Decree 13/2023) & money invariants:
- * - Pure SSR Server Component with zero client JS requirement, compatible with
- *   `sandbox="allow-popups allow-popups-to-escape-sandbox"`.
+ * - Compatible with opaque-origin iframe sandboxing
+ *   (`sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"`,
+ *   without `allow-same-origin` or `allow-forms`) so Next.js streaming
+ *   boundaries and `error.tsx` retry work without granting origin/cookie access.
  * - Strictly anonymous `dbAs()` ONLY (zero `getSession()`, zero cookies,
  *   zero `dbService()`, zero AI calls, zero `<form>` mutations).
  * - Strict canonical handle validation (`isNavigableOrganizerHandle` +
@@ -151,14 +145,14 @@ export default async function EmbedOrganizerBadgePage({
   const checkerUrl = `${canonicalOrigin}/kiem-tra`
 
   const explainedPercent = badge.disbursementsExplainedPercent
-  const explainedLabel = explainedPercent !== null ? `${explainedPercent}%` : "—"
+  const explainedLabel = explainedPercent !== null ? `${explainedPercent}%` : "chưa có khoản chi"
   const explainedClass =
     explainedPercent === null ? "text-muted" : explainedPercent === 100 ? "text-primary" : "text-warning"
 
   const campaignCountText =
     badge.publicCampaignCount > 0
       ? badge.isTruncated
-        ? `${COUNT.format(ORGANIZER_SCORECARD_CAMPAIGN_LIMIT)}+ chiến dịch công khai`
+        ? `${COUNT.format(badge.publicCampaignCount)}+ chiến dịch công khai`
         : `${COUNT.format(badge.publicCampaignCount)} chiến dịch công khai`
       : "Chưa có chiến dịch công khai"
 
@@ -176,10 +170,10 @@ export default async function EmbedOrganizerBadgePage({
       <div
         className={clsx(
           "flex min-w-0 flex-1 flex-col justify-between",
-          options.compact ? "gap-2 p-3" : "gap-2.5 p-3 @xs/card:p-4"
+          options.compact ? "gap-2 p-3" : "gap-3 p-3 @xs/card:p-4"
         )}
       >
-        <div className="flex min-w-0 items-start gap-2.5 @xs/card:gap-3">
+        <div className="flex min-w-0 items-start gap-3">
           <span className="inline-flex size-9 shrink-0 items-center justify-center rounded bg-primary-soft text-primary">
             <ShieldIcon width={20} height={20} />
           </span>
@@ -189,7 +183,7 @@ export default async function EmbedOrganizerBadgePage({
               <div
                 className={clsx(
                   "flex min-w-0 items-center",
-                  options.compact ? "gap-1 overflow-hidden" : "flex-wrap gap-1.5"
+                  options.compact ? "gap-1 overflow-hidden" : "flex-wrap gap-2"
                 )}
               >
                 <VerificationBadge status={badge.verificationStatus} />
@@ -207,23 +201,29 @@ export default async function EmbedOrganizerBadgePage({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
+        <div className="flex flex-col gap-3 border-t border-border pt-3 @sm/card:flex-row @sm/card:items-center @sm/card:justify-between">
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium text-fg tabular-nums" data-badge-metric="public-campaigns">
+            <p className="text-sm font-medium text-fg tabular-nums" data-badge-metric="public-campaigns">
               {campaignCountText}
             </p>
             {badge.publicCampaignCount > 0 ? (
-              <p className="mt-0.5 truncate text-sm text-muted tabular-nums">
-                <span className="font-semibold text-fg" data-badge-metric="verified-raised">
-                  {formatVnd(badge.totalVerifiedRaisedVnd)}
-                </span>{" "}
-                qua sao kê · giải trình{" "}
-                <span className={clsx("font-semibold", explainedClass)} data-badge-metric="disbursements-explained">
-                  {explainedLabel}
+              <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-muted tabular-nums">
+                <span>
+                  <span className="font-semibold text-fg" data-badge-metric="verified-raised">
+                    {formatVnd(badge.totalVerifiedRaisedVnd)}
+                  </span>{" "}
+                  qua sao kê
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  giải trình{" "}
+                  <span className={clsx("font-semibold", explainedClass)} data-badge-metric="disbursements-explained">
+                    {explainedLabel}
+                  </span>
                 </span>
               </p>
             ) : (
-              <p className="mt-0.5 truncate text-sm text-muted">Sao kê đối chiếu công khai trên Give.vn</p>
+              <p className="mt-1 text-sm text-muted">Sao kê đối chiếu công khai trên Give.vn</p>
             )}
           </div>
 
@@ -235,7 +235,7 @@ export default async function EmbedOrganizerBadgePage({
             className={buttonClass({
               variant: "primary",
               size: "sm",
-              className: "min-h-11 shrink-0 whitespace-nowrap",
+              className: "min-h-11 w-full shrink-0 whitespace-nowrap @sm/card:w-auto",
             })}
           >
             Xem hồ sơ minh bạch
@@ -243,13 +243,13 @@ export default async function EmbedOrganizerBadgePage({
           </a>
         </div>
 
-        <footer className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-2 text-xs text-muted">
+        <footer className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-2 text-sm text-muted">
           <a
             href={checkerUrl}
             target="_blank"
             rel="noopener noreferrer"
             data-embed-organizer-checker-link
-            className="inline-flex min-h-7 items-center font-medium text-muted underline decoration-border transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="hit-area inline-flex items-center font-medium whitespace-nowrap text-muted underline decoration-border transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             Đối chiếu tại give.vn/kiem-tra
             <span className="sr-only"> (mở thẻ mới)</span>

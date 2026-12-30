@@ -99,6 +99,7 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/embed/kiem-tra/page.tsx",
   "app/embed/kiem-tra/error.tsx",
   "app/embed/kiem-tra/loading.tsx",
+  "app/embed/ho-so/not-found.tsx",
   "app/embed/ho-so/[handle]/page.tsx",
   "app/embed/ho-so/[handle]/error.tsx",
   "app/embed/ho-so/[handle]/loading.tsx",

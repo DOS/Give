@@ -15,6 +15,7 @@ import { EMBED_HEADER, proxy } from "@/proxy"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
 import nextConfig from "../../../../../next.config"
+import EmbedOrganizerBadgeNotFound from "../not-found"
 import EmbedOrganizerBadgeErrorPage from "./error"
 import EmbedOrganizerBadgeLoading from "./loading"
 
@@ -208,9 +209,21 @@ afterEach(() => {
 })
 
 describe("/embed/ho-so/[handle] fallback routes, metadata & framing headers (Give v107C, DOS/Give#1459)", () => {
-  it("calls notFound() on /embed/ho-so root and /embed/ho-so/[handle]/[...rest] nested paths", () => {
+  it("calls notFound() on /embed/ho-so root and /embed/ho-so/[handle]/[...rest] nested paths, and renders organizer-specific not-found.tsx", () => {
     expect(() => EmbedOrganizerBadgeRootPage()).toThrow("NEXT_NOT_FOUND")
     expect(() => EmbedOrganizerBadgeNestedNotFoundPage()).toThrow("NEXT_NOT_FOUND")
+
+    const notFoundHtml = renderToStaticMarkup(createElement(EmbedOrganizerBadgeNotFound))
+    const notFoundDoc = new DOMParser().parseFromString(notFoundHtml, "text/html")
+    expect(notFoundDoc.querySelector("[data-embed-organizer-not-found]")).not.toBeNull()
+    expect(notFoundDoc.querySelector("h1")?.textContent).toContain("Không tìm thấy hồ sơ người tổ chức")
+    const dirLink = notFoundDoc.querySelector<HTMLAnchorElement>('a[href="https://give.vn/to-chuc"]')
+    expect(dirLink).not.toBeNull()
+    expect(dirLink?.getAttribute("target")).toBe("_blank")
+    expect(dirLink?.getAttribute("rel")).toBe("noopener noreferrer")
+    expect(dirLink?.className).toContain("min-h-11")
+    expect(notFoundHtml).not.toMatch(RAW_TAILWIND_PALETTE_REGEX)
+    expect(notFoundHtml).not.toContain("rounded-full")
   })
 
   it("sets noindex/nofollow and canonical /u/[handle]/report for valid organizers and fails closed for missing, invalid, or DB-error cases", async () => {
@@ -280,7 +293,9 @@ describe("/embed/ho-so/[handle] page (Give v107C, DOS/Give#1459)", () => {
 
     expect(getSessionSpy).not.toHaveBeenCalled()
     expect(state.serviceCalls).toEqual([])
+    expect(state.anonCalls.some((c) => c.target === "campaign_impact_reports")).toBe(false)
     expect(doc.querySelectorAll("form")).toHaveLength(0)
+    expect(html).not.toContain("\u2014")
 
     // Zero PII or bank account leaks.
     expect(html).not.toContain("Công ty TNHH Pháp Lý Bí Mật")
@@ -329,7 +344,81 @@ describe("/embed/ho-so/[handle] page (Give v107C, DOS/Give#1459)", () => {
     expect(checkerLink?.getAttribute("href")).toBe("https://give.vn/kiem-tra")
     expect(checkerLink?.getAttribute("target")).toBe("_blank")
     expect(checkerLink?.getAttribute("rel")).toBe("noopener noreferrer")
+    expect(checkerLink?.className).toContain("hit-area")
     expect(checkerLink?.textContent).toContain("give.vn/kiem-tra")
+  })
+
+  it("renders 'chưa có khoản chi' (never U+2014 or 0% or NaN) when public campaigns have zero disbursements, and sanitizes NEXT_PUBLIC_SITE_URL origins", async () => {
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:public_organizer_profile") return { data: [profileRow()] }
+      if (call.target === "rpc:list_organizer_public_campaigns") {
+        return {
+          data: [
+            {
+              id: LIVE_ID,
+              slug: "xay-truong-ban-may",
+              type: "give",
+              title: "Xây trường Bản Mây",
+              summary: null,
+              goal_amount: 100_000_000,
+              ends_at: "2099-12-31T00:00:00Z",
+              status: "live",
+              display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+              cover_storage_path: null,
+              cover_alt: null,
+              created_at: "2026-11-10T00:00:00Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "public_campaigns") {
+        return {
+          data: [
+            {
+              id: LIVE_ID,
+              type: "give",
+              asset: "VND",
+              goal_amount: 100_000_000,
+              pledged_amount: 0,
+              paid_amount: 15_000_000,
+              disbursable_amount: 15_000_000,
+              disbursed_amount: 0,
+              refunded_amount: 0,
+              unexplained_out_amount: 0,
+              unexplained_out_count: 0,
+              supporters_count: 5,
+              other_in_amount: 0,
+              refund_owed_amount: 0,
+              backers_count: 0,
+              payments_stopped_at: null,
+              payments_stopped_note: null,
+              own_transfer_amount: 0,
+            },
+          ],
+        }
+      }
+      return undefined
+    }
+
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give-pr-1459.vercel.app")
+    const { html, doc } = await renderPage("quy-ban-may")
+    const explainedEl = doc.querySelector('[data-badge-metric="disbursements-explained"]')
+    expect(explainedEl?.textContent).toBe("chưa có khoản chi")
+    expect(explainedEl?.className).toContain("text-muted")
+    expect(html).not.toContain("\u2014")
+    expect(html).not.toContain("NaN")
+    expect(doc.querySelector<HTMLAnchorElement>("[data-embed-organizer-report-link]")?.getAttribute("href")).toBe(
+      "https://give.vn/u/quy-ban-may/report"
+    )
+    expect(doc.querySelector<HTMLAnchorElement>("[data-embed-organizer-checker-link]")?.getAttribute("href")).toBe(
+      "https://give.vn/kiem-tra"
+    )
+
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://beta.give.vn")
+    const { doc: betaDoc } = await renderPage("quy-ban-may")
+    expect(betaDoc.querySelector<HTMLAnchorElement>("[data-embed-organizer-report-link]")?.getAttribute("href")).toBe(
+      "https://beta.give.vn/u/quy-ban-may/report"
+    )
   })
 
   it("never claims 'Đã xác minh' when unverified, pending, or rejected, and strips spoofed verification claims & PII from display_name", async () => {
@@ -483,7 +572,8 @@ describe("/embed/ho-so/[handle] page (Give v107C, DOS/Give#1459)", () => {
     expect(explainedEl?.textContent).toBe("99%")
     expect(explainedEl?.className).toContain("text-warning")
 
-    // Truncated indicator when campaign limit is reached.
+    // Truncated indicator when campaign limit is reached with mixed public + pre-launch rows:
+    // must report actual public count (`80+`), NEVER overstated `100+` from `approved` teasers.
     state.anonHandler = (call) => {
       if (call.target === "rpc:public_organizer_profile") return { data: [profileRow()] }
       if (call.target === "rpc:list_organizer_public_campaigns") {
@@ -496,7 +586,7 @@ describe("/embed/ho-so/[handle] page (Give v107C, DOS/Give#1459)", () => {
             summary: null,
             goal_amount: 10_000_000,
             ends_at: "2099-12-31T00:00:00Z",
-            status: "live",
+            status: idx < 80 ? "live" : "approved",
             display_options: { progress_bar: true, backers_count: true, time_remaining: true },
             cover_storage_path: null,
             cover_alt: null,
@@ -505,14 +595,14 @@ describe("/embed/ho-so/[handle] page (Give v107C, DOS/Give#1459)", () => {
         }
       }
       if (call.target === "public_campaigns") return { data: [] }
-      if (call.target === "campaign_impact_reports") return { data: [] }
       return undefined
     }
 
     const { doc: truncatedDoc } = await renderPage("quy-ban-may")
     expect(truncatedDoc.querySelector('[data-badge-metric="public-campaigns"]')?.textContent).toBe(
-      `${ORGANIZER_SCORECARD_CAMPAIGN_LIMIT}+ chiến dịch công khai`
+      "80+ chiến dịch công khai"
     )
+    expect(truncatedDoc.body.textContent).not.toContain("100+ chiến dịch công khai")
   })
 
   it("enforces strict query allowlists for theme and compact without CSS or attribute injection", async () => {

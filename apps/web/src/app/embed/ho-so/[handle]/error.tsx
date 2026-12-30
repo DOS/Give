@@ -27,17 +27,17 @@ export default function EmbedOrganizerBadgeErrorPage({
   return (
     <div
       role="alert"
-      className="flex min-h-dvh w-full flex-col justify-center rounded-md border border-border bg-raised p-4 text-center text-fg"
+      className="@container/card flex min-h-dvh w-full flex-col justify-center rounded-md border border-border bg-raised p-3 text-center text-fg @xs/card:p-4"
     >
       <div className="mx-auto flex max-w-md flex-col items-center gap-2">
-        <span className="inline-flex size-10 items-center justify-center rounded bg-surface text-muted">
-          <ClockIcon width={24} height={24} />
+        <span className="inline-flex size-9 items-center justify-center rounded bg-surface text-muted">
+          <ClockIcon width={20} height={20} />
         </span>
         <h1 className="text-base font-semibold text-fg">Không tải được huy hiệu minh bạch</h1>
         <p className="text-sm text-muted">
-          Huy hiệu minh bạch tạm thời gặp sự cố hiển thị. Bạn có thể thử tải lại hoặc đối chiếu trực tiếp trên Give.vn.
+          Tạm thời không tải được thẻ huy hiệu. Hãy thử tải lại hoặc đối chiếu trực tiếp trên Give.vn.
         </p>
-        <div className="mt-2 flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:justify-center">
+        <div className="mt-1 flex w-full flex-col gap-2 @xs/card:w-auto @xs/card:flex-row @xs/card:flex-wrap @xs/card:justify-center">
           <a
             href="https://give.vn/kiem-tra"
             target="_blank"
