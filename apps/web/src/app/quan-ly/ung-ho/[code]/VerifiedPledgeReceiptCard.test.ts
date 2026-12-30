@@ -258,6 +258,9 @@ describe("VerifiedPledgeReceiptCard (DOS/Give#406)", () => {
     expect(betaHost.querySelector('a[href="/chien-dich/den-go/sao-ke?q=GVBK2345"]')?.textContent).toBe(
       "Xem sao kê công khai"
     )
+    expect(betaHost.querySelector("[data-receipt-invite-caption-text]")?.textContent).toContain(
+      "https://beta.give.vn/chien-dich/den-go"
+    )
     expect(betaHost.textContent).not.toContain("vercel.app")
     expect(errorSpy).not.toHaveBeenCalled()
 
@@ -287,6 +290,9 @@ describe("VerifiedPledgeReceiptCard (DOS/Give#406)", () => {
     )
     expect(prodHost.querySelector('a[href="/chien-dich/den-go/sao-ke?q=GVBK2345"]')?.textContent).toBe(
       "Xem sao kê công khai"
+    )
+    expect(prodHost.querySelector("[data-receipt-invite-caption-text]")?.textContent).toContain(
+      "https://give.vn/chien-dich/den-go"
     )
     expect(prodHost.innerHTML).toBe(prodPreHydrationHtml)
     expect(errorSpy).not.toHaveBeenCalled()

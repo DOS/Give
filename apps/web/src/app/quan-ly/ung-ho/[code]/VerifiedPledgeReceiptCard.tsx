@@ -337,10 +337,10 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
               <div data-receipt-invite-caption="" className="mt-4 border-t border-border pt-4 print:hidden">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold text-muted">Lời mời bạn bè sẵn để dán Zalo / Facebook</p>
+                    <p className="text-sm font-semibold text-muted">Lời mời bạn bè sẵn để dán Zalo / Facebook</p>
                     <p
                       data-receipt-invite-caption-text=""
-                      className="mt-1.5 rounded-md border border-border bg-raised p-3 text-sm break-words whitespace-pre-line text-fg"
+                      className="mt-2 rounded-md bg-raised p-3 text-sm break-words whitespace-pre-line text-fg"
                     >
                       {donorInviteCaption}
                     </p>
