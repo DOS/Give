@@ -7,6 +7,7 @@ import {
   formatBigIntVnd,
   getCsrSectorPreset,
   parseVndBigInt,
+  stripExemptDateRangesAndGroupedVnd,
 } from "@/lib/csr-proposal"
 import type { SponsorBudgetTier } from "@/lib/partner-inquiry"
 
@@ -78,10 +79,11 @@ export function sanitizeCsrFunnelTitle(raw: unknown): string | undefined {
   const normalized = raw.replace(CONTROL_CHARS_RE, " ").replace(/[<>]/g, "").replace(/\s+/g, " ").trim()
 
   if (!normalized || normalized.includes("@")) return undefined
-  if (LONG_DIGIT_RUN_RE.test(normalized)) return undefined
-  if (VN_PHONE_LIKE_RE.test(normalized)) return undefined
-  if (INTL_PHONE_LIKE_RE.test(normalized)) return undefined
-  if (AREA_CODE_PHONE_LIKE_RE.test(normalized)) return undefined
+  const withoutSafeRangesAndVnd = stripExemptDateRangesAndGroupedVnd(normalized)
+  if (LONG_DIGIT_RUN_RE.test(withoutSafeRangesAndVnd)) return undefined
+  if (VN_PHONE_LIKE_RE.test(withoutSafeRangesAndVnd)) return undefined
+  if (INTL_PHONE_LIKE_RE.test(withoutSafeRangesAndVnd)) return undefined
+  if (AREA_CODE_PHONE_LIKE_RE.test(withoutSafeRangesAndVnd)) return undefined
 
   const cleaned = normalized.slice(0, MAX_CSR_FUNNEL_TITLE_LENGTH).trim()
   return cleaned || undefined

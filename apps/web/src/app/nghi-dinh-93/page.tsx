@@ -204,6 +204,16 @@ export default function Decree93ChecklistPage() {
             </li>
           ))}
         </ul>
+
+        <div className="mt-4 print:hidden">
+          <Link
+            href="/huong-dan#gay-quy-nghi-dinh-93"
+            data-guide-deep-link="gay-quy-nghi-dinh-93"
+            className="inline-flex min-h-11 items-center text-sm link print:hidden"
+          >
+            Xem hướng dẫn chi tiết →
+          </Link>
+        </div>
       </section>
 
       {/* FAQ Accordion with forceMount + print:block and FAQPage JSON-LD */}

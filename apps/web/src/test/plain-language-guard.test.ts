@@ -106,6 +106,7 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/tao-chien-dich/PublicLaunchStepPreview.tsx",
   "lib/public-guides.ts",
   "app/huong-dan/page.tsx",
+  "app/huong-dan/opengraph-image.tsx",
   "app/huong-dan/error.tsx",
   "app/huong-dan/loading.tsx",
 ] as const

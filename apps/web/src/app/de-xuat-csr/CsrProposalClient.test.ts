@@ -4,6 +4,8 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import * as clientDownload from "@/lib/client-download"
+import { parseCsrFunnelSearchParams } from "@/lib/csr-funnel"
+import { detectTextPiiKinds } from "@/lib/pii-guard"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
 import { CsrProposalClient, type CsrProposalClientProps } from "./CsrProposalClient"
@@ -634,5 +636,102 @@ describe("CsrProposalClient interactive & privacy flow (/de-xuat-csr, DOS/Give#5
         expect.arrayContaining(["flex", "min-w-0", "flex-wrap"])
       )
     }
+  })
+
+  it("copies a 1-click Decree 13 zero-PII & tax-neutral 'Chép tin nhắn gửi Sếp / Ban CSR' executive pitch hidden from A4 print (Give v105E, DOS/Give#1439)", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+    const storageSetSpy = vi.spyOn(Storage.prototype, "setItem")
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    })
+
+    renderTool({ origin: "https://give.vn" })
+
+    // Single .btn-primary preserved (`In / Lưu PDF A4`)
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(1)
+    expect(container.querySelector(".btn-primary")?.textContent).toContain("In / Lưu PDF A4")
+
+    const execWrap = container.querySelector<HTMLElement>("[data-csr-executive-pitch]")!
+    expect(execWrap).not.toBeNull()
+    expect(execWrap.className).toContain("print:hidden")
+    expect(execWrap.closest(".print\\:hidden")).not.toBeNull()
+    expect(execWrap.querySelector('[data-slot="infotip"]')).not.toBeNull()
+
+    const execBtn = execWrap.querySelector<HTMLButtonElement>("button")!
+    expect(execBtn.textContent).toContain("Chép tin nhắn gửi Sếp / Ban CSR")
+    expect(execBtn.className).toContain("btn-secondary")
+    expect(execBtn.className).toContain("min-h-11")
+    expect(execBtn.className).toContain("print:hidden")
+
+    // Customize scenario & inject accidental PII into company, title, and contact fields
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-sector-preset="nuoc-sach-moi-truong"]')!.click()
+      container.querySelector<HTMLInputElement>("#csr-ratio-2-1")!.click()
+      setInputValue(
+        container.querySelector<HTMLInputElement>("#csr-campaign-title")!,
+        "Nước sạch học đường 2026 - gọi 0912345678"
+      )
+      setInputValue(
+        container.querySelector<HTMLInputElement>("#csr-sponsor-company")!,
+        "Công ty Cổ phần Xanh Việt - ceo@xanhviet.vn"
+      )
+      setInputValue(container.querySelector<HTMLInputElement>("#csr-contact-name")!, "Nguyễn Minh Anh")
+      setInputValue(container.querySelector<HTMLInputElement>("#csr-contact-email")!, "anh@xanhviet.vn")
+      setInputValue(container.querySelector<HTMLInputElement>("#csr-contact-phone")!, "0909888777")
+    })
+
+    await act(async () => {
+      execBtn.click()
+      await Promise.resolve()
+    })
+
+    expect(writeText).toHaveBeenCalledTimes(1)
+    const copied = writeText.mock.calls[0]?.[0] as string
+    const lines = copied.split("\n")
+    expect(lines.length).toBeGreaterThanOrEqual(5)
+    expect(lines.length).toBeLessThanOrEqual(6)
+
+    expect(copied).toContain("2:1")
+    expect(copied).toContain("150.000.000 ₫")
+    expect(copied).toContain("300.000.000 ₫")
+    expect(copied).toContain("0% phí nền tảng")
+    expect(copied).toContain("https://give.vn/doanh-nghiep")
+    expect(copied).toContain("Công ty Cổ phần Xanh Việt")
+    expect(copied).not.toMatch(/20\s*%|TT\s*96\/2015|Thông tư 96|thuế|TNDN|\bCIT\b|khấu trừ/i)
+    expect(detectTextPiiKinds(copied)).toEqual([])
+
+    for (const pii of ["0912345678", "ceo@xanhviet.vn", "Nguyễn Minh Anh", "anh@xanhviet.vn", "0909888777"]) {
+      expect(copied).not.toContain(pii)
+    }
+
+    const urlMatch = copied.match(/https:\/\/[^\s)]+\/de-xuat-csr\?[^\s)]+/)
+    expect(urlMatch).not.toBeNull()
+    const parsedUrl = new URL(urlMatch![0])
+    expect(parsedUrl.origin).toBe("https://give.vn")
+    expect(parseCsrFunnelSearchParams(parsedUrl.search)).toEqual({
+      sector: "nuoc-sach-moi-truong",
+      cap: BigInt(150_000_000),
+      goal: BigInt(150_000_000),
+      ratio: "2:1",
+      title: "Nước sạch học đường 2026",
+      days: 45,
+    })
+
+    // Preview tab in print:hidden export tabs shows the exact same 6-line executive pitch
+    const execTab = container.querySelector<HTMLButtonElement>('[data-export-tab="executive"]')!
+    act(() => {
+      execTab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
+      execTab.click()
+    })
+    expect(execTab.getAttribute("aria-selected")).toBe("true")
+    expect(container.querySelector("[data-executive-pitch-preview]")?.textContent).toBe(copied)
+    expect(container.querySelector("[data-executive-pitch-preview]")?.closest(".print\\:hidden")).not.toBeNull()
+
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(storageSetSpy).not.toHaveBeenCalled()
+    expect(window.localStorage.length).toBe(0)
+    expect(window.sessionStorage.length).toBe(0)
   })
 })

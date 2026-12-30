@@ -62,15 +62,16 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
       url: "/huong-dan",
       images: [
         {
-          url: "/opengraph-image",
+          url: "/huong-dan/opengraph-image",
           width: 1200,
           height: 630,
+          alt: "Hướng dẫn thiện nguyện minh bạch · Give.vn",
         },
       ],
     })
     expect(metadata.twitter).toMatchObject({
       card: "summary_large_image",
-      images: ["/opengraph-image"],
+      images: ["/huong-dan/opengraph-image"],
     })
   })
 
@@ -240,5 +241,28 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
     expect(html).not.toMatch(RAW_TAILWIND_PALETTE_REGEX)
     expect(wrapper.querySelectorAll(".card .card")).toHaveLength(0)
     expect(wrapper.querySelectorAll(".card .border")).toHaveLength(0)
+  })
+
+  it("ensures all 4 contextual internal SEO topic links on tool pages match valid PUBLIC_GUIDES anchor IDs (Give v105B, DOS/Give#1436)", () => {
+    const validGuideIds = new Set<string>(PUBLIC_GUIDES.map((guide) => guide.id))
+    const toolGuideLinks: readonly { pageRelPath: string; anchorId: string; requiresPrintHidden: boolean }[] = [
+      { pageRelPath: "../kiem-tra/page.tsx", anchorId: "kiem-tra-tu-thien", requiresPrintHidden: false },
+      { pageRelPath: "../nghi-dinh-93/page.tsx", anchorId: "gay-quy-nghi-dinh-93", requiresPrintHidden: true },
+      { pageRelPath: "../kiem-tra-sao-ke/page.tsx", anchorId: "sao-ke-cong-khai", requiresPrintHidden: false },
+      { pageRelPath: "../de-xuat-csr/page.tsx", anchorId: "tai-tro-doi-ung-csr", requiresPrintHidden: true },
+    ]
+
+    expect(toolGuideLinks).toHaveLength(PUBLIC_GUIDES.length)
+    for (const { pageRelPath, anchorId, requiresPrintHidden } of toolGuideLinks) {
+      expect(validGuideIds.has(anchorId), `anchor #${anchorId} must exist in PUBLIC_GUIDES`).toBe(true)
+      const source = readFileSync(resolve(__dirname, pageRelPath), "utf8")
+      expect(source, `${pageRelPath} must link to /huong-dan#${anchorId}`).toContain(`href="/huong-dan#${anchorId}"`)
+      expect(source, `${pageRelPath} must include plain Vietnamese link copy`).toContain("Xem hướng dẫn chi tiết →")
+      if (requiresPrintHidden) {
+        expect(source, `${pageRelPath} must hide contextual guide link in print`).toMatch(
+          new RegExp(`href="/huong-dan#${anchorId}"[\\s\\S]{0,200}print:hidden`)
+        )
+      }
+    }
   })
 })

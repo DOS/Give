@@ -125,6 +125,39 @@ describe("MyProfilePage (/quan-ly, DOS/Give#251)", () => {
     expect(html).not.toContain("Xem trang công khai")
     expect(html).not.toContain("Báo cáo minh bạch (A4)")
     expect(html).not.toContain("đường dẫn hồ sơ công khai")
+    expect(html).not.toContain("data-trust-badge-kit")
+    expect(html).not.toContain("Huy hiệu minh bạch Give.vn (Bio &amp; Website)")
+  })
+
+  it("renders collapsed OrganizerTrustBadgeKit with 0 extra DB queries when organizer has a public handle (DOS/Give#1437)", async () => {
+    const prevSiteUrl = process.env.NEXT_PUBLIC_SITE_URL
+    process.env.NEXT_PUBLIC_SITE_URL = "https://give.vn"
+    try {
+      const html = renderToStaticMarkup(await MyProfilePage())
+      const doc = new Window().document
+      doc.body.innerHTML = html
+
+      expect(state.calls.map((c) => c.target)).toEqual(["organizers", "rpc:list_my_ambassador_links"])
+
+      const kit = doc.querySelector("[data-trust-badge-kit]")
+      expect(kit).not.toBeNull()
+      expect(kit?.hasAttribute("open")).toBe(false)
+      expect(kit?.querySelector("summary")?.textContent).toContain("Huy hiệu minh bạch Give.vn (Bio & Website)")
+      expect(kit?.querySelector('[data-trust-badge-snippet="social-bio"]')?.textContent).toContain(
+        "https://give.vn/u/quy-ban-may"
+      )
+      expect(kit?.querySelector('[data-trust-badge-snippet="email-signature"]')?.textContent).toContain(
+        "https://give.vn/u/quy-ban-may/report"
+      )
+      expect(kit?.querySelector('[data-trust-badge-snippet="website-html"]')?.textContent).toContain(
+        'rel="noopener noreferrer"'
+      )
+      expect(doc.querySelector(".card .card")).toBeNull()
+      expect(doc.querySelectorAll(".btn-primary")).toHaveLength(1)
+    } finally {
+      if (prevSiteUrl === undefined) delete process.env.NEXT_PUBLIC_SITE_URL
+      else process.env.NEXT_PUBLIC_SITE_URL = prevSiteUrl
+    }
   })
 
   it("renders 1-tap copy shortcut, A4 transparency report link, and live public card preview with 0 extra DB queries (DOS/Give#1228)", async () => {

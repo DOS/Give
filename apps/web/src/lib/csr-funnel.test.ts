@@ -125,6 +125,12 @@ describe("csr-funnel zero-PII scenario helpers (DOS/Give#799)", () => {
     expect(sanitizeCsrFunnelTitle("Liên hệ minh.anh@congty.vn để tài trợ")).toBeUndefined()
     expect(sanitizeCsrFunnelTitle("Học bổng vùng cao - gọi 0912 345 678")).toBeUndefined()
     expect(sanitizeCsrFunnelTitle("Ủng hộ khẩn cấp +84 909-888-777")).toBeUndefined()
+    expect(sanitizeCsrFunnelTitle("Học bổng - LH +84 912.345.678")).toBeUndefined()
+    expect(sanitizeCsrFunnelTitle("Học bổng (+84) 912.345.678")).toBeUndefined()
+    expect(sanitizeCsrFunnelTitle("Học bổng 84.912.345.678")).toBeUndefined()
+    expect(sanitizeCsrFunnelTitle("Học bổng +84 28 38.234.567")).toBeUndefined()
+    expect(sanitizeCsrFunnelTitle("Học bổng +84 (28) 38.234.567")).toBeUndefined()
+    expect(sanitizeCsrFunnelTitle("Học bổng - LH 0912 34.56.78")).toBeUndefined()
     expect(sanitizeCsrFunnelTitle("Mã số 1234567890")).toBeUndefined()
     expect(sanitizeCsrFunnelTitle("Tài trợ STK19034567890123")).toBeUndefined()
 
@@ -140,12 +146,15 @@ describe("csr-funnel zero-PII scenario helpers (DOS/Give#799)", () => {
     expect(sanitizeCsrFunnelTitle(`${"A".repeat(114)} +1 (415) 555-2671`)).toBeUndefined()
     expect(sanitizeCsrFunnelTitle(`${"A".repeat(116)} 19034567890123`)).toBeUndefined()
 
-    // Normal public titles with 4-digit years and item counts remain intact
+    // Normal public titles with 4-digit years, grouped VND amounts, and dotted date ranges remain intact
     expect(sanitizeCsrFunnelTitle("Tiếp sức đến trường & 200 suất học bổng vùng cao 2026")).toBe(
       "Tiếp sức đến trường & 200 suất học bổng vùng cao 2026"
     )
     expect(sanitizeCsrFunnelTitle("Nước sạch học đường năm học 2026 - 2027")).toBe(
       "Nước sạch học đường năm học 2026 - 2027"
+    )
+    expect(sanitizeCsrFunnelTitle("Quỹ học bổng 1.000.000.000 đồng (01.06.2026 - 30.06.2026)")).toBe(
+      "Quỹ học bổng 1.000.000.000 đồng (01.06.2026 - 30.06.2026)"
     )
   })
 

@@ -942,6 +942,18 @@ export function buildOrganizerDirectoryOgCardModel(): BrandOgCardModel {
   })
 }
 
+export function buildPublicGuidesOgCardModel(): BrandOgCardModel {
+  return buildBrandOgCardModel({
+    eyebrow: "Trung tâm hướng dẫn · Miễn phí",
+    headline: "Hướng dẫn thiện nguyện minh bạch · Give.vn",
+    subtitle:
+      "Kiểm tra bài kêu gọi, gây quỹ chuẩn Nghị định 93/2021, sao kê công khai không lộ thông tin cá nhân & tài trợ đối ứng CSR 1:1",
+    stats: ["Kiểm tra bài kêu gọi", "Chuẩn Nghị định 93 & sao kê", "Tài trợ đối ứng CSR 1:1"],
+    footer: "give.vn/huong-dan",
+    footerNote: "Give.vn · 0% phí nền tảng · Minh bạch từng đồng",
+  })
+}
+
 /**
  * Renders a crisp 1200x630 editorial Open Graph PNG card for Give landing and
  * demo routes (DOS/Give#519).
