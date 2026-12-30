@@ -5,6 +5,7 @@ import { useEffect, useState } from "react"
 
 import type { AmbassadorActionState } from "@/app/chien-dich/[slug]/ambassador-actions"
 import { AmbassadorLinkModal } from "@/components/campaign/AmbassadorLinkModal"
+import { LazyTransparencyProofCardButton } from "@/components/campaign/LazyTransparencyProofCardButton"
 import { EmbedWidgetDisclosure } from "@/components/EmbedWidgetDisclosure"
 import { QrPosterButton } from "@/components/QrPosterButton"
 import { ShareButtons } from "@/components/ShareButtons"
@@ -12,6 +13,7 @@ import { buttonClass } from "@/components/ui/Button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/Dialog"
 import { ShareIcon, SparkIcon, UsersIcon } from "@/components/ui/icons"
 import type { MyCampaignAmbassador } from "@/lib/ambassadors"
+import type { TransparencyProofCardInput } from "@/lib/transparency-proof-card"
 import { cn } from "@/lib/utils"
 import type { CampaignPosterData } from "@/lib/viral-sharing"
 
@@ -34,6 +36,8 @@ export interface CampaignShareSheetProps {
   campaignId?: string
   ambassadorRef?: string | null
   posterData?: CampaignPosterData | null
+  /** Optional explicit Transparency Proof Card input; derived automatically from `posterData` when omitted. */
+  proofCard?: TransparencyProofCardInput | null
   showEmbed?: boolean
   ambassador?: CampaignShareAmbassadorConfig
   /** Prefilled zero-PII `/de-xuat-csr` href for live public `give` campaigns without an active sponsor match. */
@@ -79,6 +83,7 @@ export function CampaignShareSheet({
   campaignId,
   ambassadorRef,
   posterData,
+  proofCard,
   showEmbed = false,
   ambassador,
   csrProposalHref,
@@ -92,7 +97,25 @@ export function CampaignShareSheet({
     return () => window.removeEventListener(GIVE_OPEN_SHARE_SHEET_EVENT, onOpenRequest)
   }, [])
 
-  const hasTools = Boolean(posterData) || Boolean(ambassador?.eligible) || showEmbed
+  const resolvedProofCard: TransparencyProofCardInput | null =
+    proofCard ??
+    (posterData
+      ? {
+          slug: posterData.slug,
+          title: posterData.title,
+          organizerName: posterData.organizerName,
+          organizerVerified: posterData.organizerVerified,
+          campaignType: posterData.type,
+          raisedVnd: posterData.raisedVnd ?? null,
+          goalVnd: posterData.goalVnd ?? null,
+          supportersCount: posterData.supportersCount ?? null,
+          showProgressBar: posterData.showProgressBar,
+          isSample: false,
+          origin: posterData.origin ?? origin,
+        }
+      : null)
+
+  const hasTools = Boolean(posterData) || Boolean(resolvedProofCard) || Boolean(ambassador?.eligible) || showEmbed
   const safeCsrProposalHref =
     typeof csrProposalHref === "string" &&
     (csrProposalHref === "/de-xuat-csr" || csrProposalHref.startsWith("/de-xuat-csr?"))
@@ -123,6 +146,15 @@ export function CampaignShareSheet({
 
             {hasTools && (
               <div className="space-y-3 border-t border-border pt-4">
+                {resolvedProofCard && (
+                  <LazyTransparencyProofCardButton
+                    data={resolvedProofCard}
+                    label="Thẻ minh bạch (PNG / SVG)"
+                    campaignId={campaignId}
+                    full
+                  />
+                )}
+
                 {posterData && <QrPosterButton data={posterData} />}
 
                 {ambassador?.eligible &&
