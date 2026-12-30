@@ -11,9 +11,9 @@ import { safeJsonLd } from "@/lib/jsonld"
 const PAGE_TITLE = "Chính sách bảo mật & Bảo vệ dữ liệu cá nhân"
 const PAGE_DESCRIPTION =
   "Chính sách bảo mật và bảo vệ dữ liệu cá nhân của Give.vn tuân thủ Nghị định 13/2023/NĐ-CP: chỉ thu thập thông tin tối thiểu, tự động che dữ liệu nhạy cảm trên sao kê (****XXXX), công cụ kiểm tra chạy cục bộ trên trình duyệt, trợ lý AI không lưu dữ liệu cá nhân, đăng nhập an toàn và quyền chủ thể dữ liệu."
-const LAST_UPDATED_LABEL = "22/12/2026"
-const LAST_UPDATED_ISO = "2026-12-22"
-const POLICY_VERSION = "1.2"
+const LAST_UPDATED_LABEL = "30/12/2026"
+const LAST_UPDATED_ISO = "2026-12-30"
+const POLICY_VERSION = "1.3"
 
 /**
  * Route-scoped A4 portrait print stylesheet for `/bao-mat` (DOS/Give#1337).
@@ -260,6 +260,14 @@ export default function PrivacyPage() {
                 <strong className="font-semibold">Người ủng hộ / Người đồng hành:</strong> Chỉ lưu tên hiển thị do bạn
                 chọn (hoặc trạng thái ẩn danh), lời nhắn tự nguyện, số tiền dự kiến/cam kết và mã đối chiếu giao dịch
                 nhằm khớp tự động trên sao kê.
+              </li>
+              <li data-privacy-email-subscribers="collection">
+                <strong className="font-semibold">
+                  Người đăng ký nhận email thông báo chiến dịch (không cần tài khoản):
+                </strong>{" "}
+                Lưu địa chỉ email, chiến dịch bạn chọn cùng trạng thái và thời điểm đăng ký, xác nhận hoặc hủy, để gửi
+                thông báo của đúng chiến dịch đó. Give chỉ gửi thông báo sau khi bạn bấm liên kết xác nhận trong hộp
+                thư, và bạn có thể hủy nhận bằng 1 cú nhấp chuột trong mỗi email thông báo.
               </li>
               <li>
                 <strong className="font-semibold">Đơn vị tổ chức chiến dịch:</strong> Lưu thông tin tài khoản đăng nhập
@@ -551,6 +559,17 @@ export default function PrivacyPage() {
                 <strong className="font-semibold">Dữ liệu tài khoản cá nhân:</strong> Được lưu giữ trong thời gian bạn
                 duy trì tài khoản trên Give.vn và sẽ được xóa hoặc ẩn danh hóa không thể khôi phục khi bạn gửi yêu cầu
                 xóa hợp lệ.
+              </li>
+              <li data-privacy-email-subscribers="retention">
+                <strong className="font-semibold">Email đăng ký nhận thông báo chiến dịch:</strong> Email chưa xác nhận
+                tự xóa sau <strong className="font-semibold">7 ngày</strong> kể từ khi liên kết xác nhận (hiệu lực 48
+                giờ) hết hạn; email đã hủy nhận tự xóa sau <strong className="font-semibold">30 ngày</strong> kể từ ngày
+                hủy. Email đã xác nhận được lưu, kể cả sau khi chiến dịch kết thúc, cho đến khi bạn hủy nhận hoặc gửi
+                yêu cầu xóa theo{" "}
+                <a href="#quyen-chu-the-du-lieu" className="link">
+                  mục 5
+                </a>
+                .
               </li>
               <li>
                 <strong className="font-semibold">Hồ sơ kiểm toán &amp; sổ cái công khai:</strong> Đối với chiến dịch đã
