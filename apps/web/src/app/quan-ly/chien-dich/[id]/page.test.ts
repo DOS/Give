@@ -4464,5 +4464,64 @@ describe("EditCampaignPage OrganizerSocialDigestCard visibility & #264 isolation
     expect(state.calls.some((c) => c.target === "public_campaigns")).toBe(false)
     expect(state.calls.some((c) => c.target === "receiving_accounts")).toBe(false)
     expect(state.serviceCalls).toHaveLength(0)
+
+    // 4. Owner with unexplained outflows (>0) discloses unexplained amount honestly and never claims "kèm chứng từ"
+    state.calls.length = 0
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: {
+            ...campaignRow("live", "give"),
+            ends_at: "2030-12-31T00:00:00.000Z",
+            payments_stopped_at: null,
+          },
+        }
+      }
+      if (call.target === "public_campaigns") {
+        return {
+          data: {
+            id: CAMPAIGN,
+            type: "give",
+            asset: "VND",
+            goal_amount: 10_000_000,
+            pledged_amount: 0,
+            paid_amount: 5_000_000,
+            disbursable_amount: 5_000_000,
+            disbursed_amount: 3_000_000,
+            refunded_amount: 0,
+            unexplained_out_amount: 1_500_000,
+            unexplained_out_count: 2,
+            supporters_count: 18,
+            other_in_amount: 0,
+            refund_owed_amount: 0,
+            backers_count: 0,
+            payments_stopped_at: null,
+            payments_stopped_note: null,
+            own_transfer_amount: 0,
+          },
+        }
+      }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: accountWithDisabledBinding() }
+      if (call.target === "organizers") {
+        return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+      }
+      if (call.target === "bank_transactions") return { data: [] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const unexplainedDoc = new Window().document
+    unexplainedDoc.body.innerHTML = renderToStaticMarkup(
+      await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+    )
+    const unexplainedPreview =
+      unexplainedDoc.querySelector("details[data-organizer-social-digest] [data-digest-preview]")?.textContent ?? ""
+    const normalizedUnexplained = unexplainedPreview.replace(/\u00a0/g, " ")
+    expect(normalizedUnexplained).toContain("Đã chi theo sao kê: 3.000.000 ₫ (trong đó 1.500.000 ₫ chưa giải trình)")
+    expect(normalizedUnexplained).not.toContain("kèm chứng từ")
   })
 })

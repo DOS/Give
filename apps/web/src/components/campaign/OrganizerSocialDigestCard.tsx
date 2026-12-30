@@ -32,6 +32,10 @@ export interface OrganizerSocialDigestCardProps {
   readonly supportersCount?: number | null
   /** Disbursed total in VND (shown strictly when > 0). */
   readonly disbursedVnd?: number | null
+  /** Unexplained outflow total in VND (disclosed honestly when > 0). */
+  readonly unexplainedOutVnd?: number | null
+  /** Unexplained outflow count (disclosed when > 0). */
+  readonly unexplainedOutCount?: number | null
   /** Optional server-provided origin (sanitized strictly to `https://give.vn` or `https://*.give.vn`). */
   readonly origin?: string | null
   /** Whether the viewer is a `#264` co-organizer editor (shows public-data scope badge). */
@@ -63,6 +67,8 @@ export function OrganizerSocialDigestCard({
   goalVnd = null,
   supportersCount = null,
   disbursedVnd = null,
+  unexplainedOutVnd = null,
+  unexplainedOutCount = null,
   origin,
   isCoOrganizer = false,
   defaultOpen = false,
@@ -95,11 +101,27 @@ export function OrganizerSocialDigestCard({
         goalVnd,
         supportersCount,
         disbursedVnd,
+        unexplainedOutVnd,
+        unexplainedOutCount,
         origin: resolvedOrigin,
       },
       style
     )
-  }, [eligible, title, slug, type, status, raisedVnd, goalVnd, supportersCount, disbursedVnd, resolvedOrigin, style])
+  }, [
+    eligible,
+    title,
+    slug,
+    type,
+    status,
+    raisedVnd,
+    goalVnd,
+    supportersCount,
+    disbursedVnd,
+    unexplainedOutVnd,
+    unexplainedOutCount,
+    resolvedOrigin,
+    style,
+  ])
 
   if (!eligible) return null
 

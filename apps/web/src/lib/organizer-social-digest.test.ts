@@ -53,7 +53,8 @@ describe("organizer-social-digest (Give v104E — DOS/Give#1428)", () => {
     expect(zaloLines.length).toBe(5)
     expect(zalo).toContain("[Cập nhật tiến độ] Xây điểm trường mầm non Bản Mây")
     expect(zalo).toContain("Đã nhận đối chiếu sao kê: 125.500.000 ₫ / 250.000.000 ₫ (50%) · 142 lượt ủng hộ")
-    expect(zalo).toContain("Đã giải ngân công khai: 45.000.000 ₫ (kèm chứng từ)")
+    expect(zalo).toContain("Đã chi theo sao kê: 45.000.000 ₫")
+    expect(zalo).not.toContain("kèm chứng từ")
     expect(zalo).toContain(DIGEST_ZERO_FEE_LABEL)
     expect(zalo).toContain("https://give.vn/chien-dich/xay-truong-ban-may/sao-ke")
     expect(zalo).toContain(DIGEST_CHECKER_CTA_LINE)
@@ -63,22 +64,50 @@ describe("organizer-social-digest (Give v104E — DOS/Give#1428)", () => {
     expect(facebook).toContain("[Cập nhật tiến độ] Xây điểm trường mầm non Bản Mây")
     expect(facebook).toContain("Đã nhận đối chiếu sao kê ngân hàng: 125.500.000 ₫ / 250.000.000 ₫ (50%)")
     expect(facebook).toContain("142 lượt ủng hộ")
-    expect(facebook).toContain("Đã giải ngân công khai kèm chứng từ: 45.000.000 ₫")
+    expect(facebook).toContain("- Đã chi theo sao kê: 45.000.000 ₫")
+    expect(facebook).not.toContain("kèm chứng từ")
     expect(facebook).toContain(DIGEST_ZERO_FEE_LABEL)
     expect(facebook).toContain("https://give.vn/chien-dich/xay-truong-ban-may/sao-ke")
     expect(facebook).toContain("https://give.vn/chien-dich/xay-truong-ban-may")
     expect(facebook).toContain(DIGEST_CHECKER_CTA_LINE)
     expect(detectTextPiiKinds(facebook)).toEqual([])
 
-    // Without disbursed amount, Zalo compresses cleanly to 4 lines and omits disbursement line
+    // Without disbursed amount, Zalo compresses cleanly to 4 lines and omits outflow line
     const noDisbursedZalo = normalizeSpaces(buildOrganizerSocialDigest(sampleGiveInput({ disbursedVnd: 0 }), "zalo"))
     expect(noDisbursedZalo.split("\n")).toHaveLength(4)
-    expect(noDisbursedZalo).not.toContain("giải ngân")
+    expect(noDisbursedZalo).not.toContain("Đã chi theo sao kê")
 
     const nullDisbursedFb = normalizeSpaces(
       buildOrganizerSocialDigest(sampleGiveInput({ disbursedVnd: null }), "facebook")
     )
-    expect(nullDisbursedFb).not.toContain("Đã giải ngân")
+    expect(nullDisbursedFb).not.toContain("Đã chi theo sao kê")
+  })
+
+  it("discloses unexplained outflows honestly when unexplainedOutVnd or unexplainedOutCount is > 0", () => {
+    const withUnexplainedVnd = sampleGiveInput({
+      disbursedVnd: 45_000_000,
+      unexplainedOutVnd: 15_000_000,
+      unexplainedOutCount: 2,
+    })
+
+    const zalo = normalizeSpaces(buildOrganizerSocialDigest(withUnexplainedVnd, "zalo"))
+    expect(zalo).toContain("Đã chi theo sao kê: 45.000.000 ₫ (trong đó 15.000.000 ₫ chưa giải trình)")
+    expect(zalo).not.toContain("kèm chứng từ")
+    expect(detectTextPiiKinds(zalo)).toEqual([])
+
+    const facebook = normalizeSpaces(buildOrganizerSocialDigest(withUnexplainedVnd, "facebook"))
+    expect(facebook).toContain("- Đã chi theo sao kê: 45.000.000 ₫ (trong đó 15.000.000 ₫ chưa giải trình)")
+    expect(facebook).not.toContain("kèm chứng từ")
+    expect(detectTextPiiKinds(facebook)).toEqual([])
+
+    const withUnexplainedCountOnly = sampleGiveInput({
+      disbursedVnd: 45_000_000,
+      unexplainedOutVnd: null,
+      unexplainedOutCount: 3,
+    })
+    const zaloCount = normalizeSpaces(buildOrganizerSocialDigest(withUnexplainedCountOnly, "zalo"))
+    expect(zaloCount).toContain("Đã chi theo sao kê: 45.000.000 ₫ (trong đó 3 khoản chưa giải trình)")
+    expect(detectTextPiiKinds(zaloCount)).toEqual([])
   })
 
   it("distinguishes back pledged progress and 0 VND give campaigns honestly without claiming bank-reconciled inflows", () => {
@@ -222,8 +251,10 @@ describe("organizer-social-digest (Give v104E — DOS/Give#1428)", () => {
       }
     }
 
-    // Preserves legitimate campaign year ranges and formatted numbers in title
+    // Preserves legitimate campaign year ranges, ordinary Vietnamese words ("liên hệ", "tài khoản"), and formatted numbers
     expect(scrubDigestTitle("Học bổng vùng cao năm học 2026-2027")).toBe("Học bổng vùng cao năm học 2026-2027")
+    expect(scrubDigestTitle("Kết nối liên hệ yêu thương")).toBe("Kết nối liên hệ yêu thương")
+    expect(scrubDigestTitle("Hỗ trợ mở tài khoản học bổng")).toBe("Hỗ trợ mở tài khoản học bổng")
     expect(scrubDigestTitle("   ")).toBe("Chiến dịch minh bạch trên Give.vn")
   })
 

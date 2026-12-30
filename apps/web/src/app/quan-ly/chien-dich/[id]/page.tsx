@@ -562,6 +562,10 @@ export default async function EditCampaignPage({
         : totals.backers_count
       : null
   const socialDigestDisbursedVnd = isOwner && totals && totals.disbursed_amount > 0 ? totals.disbursed_amount : null
+  const socialDigestUnexplainedOutVnd =
+    isOwner && totals && totals.unexplained_out_amount > 0 ? totals.unexplained_out_amount : null
+  const socialDigestUnexplainedOutCount =
+    isOwner && totals && totals.unexplained_out_count > 0 ? totals.unexplained_out_count : null
   const launchKitTotals: OrganizerLaunchKitTotalsInput | null =
     isOwner && totals
       ? {
@@ -747,6 +751,8 @@ export default async function EditCampaignPage({
               goalVnd={campaign.goal_amount}
               supportersCount={socialDigestSupportersCount}
               disbursedVnd={socialDigestDisbursedVnd}
+              unexplainedOutVnd={socialDigestUnexplainedOutVnd}
+              unexplainedOutCount={socialDigestUnexplainedOutCount}
               origin={siteOrigin()}
               isCoOrganizer={isEditor}
             />

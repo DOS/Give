@@ -60,13 +60,19 @@ export const MAX_DIGEST_SLUG_LENGTH = 80
 const DEFAULT_FALLBACK_TITLE = "Chiến dịch minh bạch trên Give.vn"
 const COUNT_FORMAT = new Intl.NumberFormat("vi-VN")
 
-// Additional linear-time cleanup for 8–20 digit account runs and bare PII labels left after redaction.
+// Additional linear-time cleanup for 8–20 digit account runs and PII labels paired directly with redacted tokens.
 const CONTIGUOUS_8_TO_20_DIGITS_RE = /(?<![A-Za-z0-9*]|\d\.)\d{8,20}(?![A-Za-z0-9]|\.\d)/g
-const LABELED_ACCOUNT_20_RE =
-  /(?<![\p{L}0-9])(?:số\s+tài\s+khoản|tài\s+khoản|STK|số\s*TK|so\s*TK|TK|ACC|CCCD|CMND|SĐT|SDT|ĐT)(?:\s*[:#.\-=])?\s*(?:\d(?:[\s.-]?\d){7,19}|\[đã ẩn\])(?![A-Za-z0-9]|\.\d)/giu
+const PII_LABEL_CORE =
+  "(?:số\\s+tài\\s+khoản|so\\s+tai\\s+khoan|tài\\s+khoản|tai\\s+khoan|STK|số\\s*TK|so\\s*TK|TK|ACC|CCCD|CMND|SĐT|SDT|ĐT|LH|Liên\\s+hệ)"
+const LABELED_ACCOUNT_20_RE = new RegExp(
+  `(?<![\\p{L}0-9])${PII_LABEL_CORE}(?:\\s*[:#.\\-=])?\\s*(?:\\d(?:[\\s.-]?\\d){7,19})(?![A-Za-z0-9]|\\.\\d)`,
+  "giu"
+)
+const LABELED_REDACTED_TOKEN_RE = new RegExp(
+  `(?<![\\p{L}0-9])${PII_LABEL_CORE}(?:\\s*[:#.\\-=])?\\s*\\[đã ẩn\\]`,
+  "giu"
+)
 const REDACTION_TOKEN_RE = /\[đã ẩn\]/g
-const DANGLING_PII_LABEL_RE =
-  /(?:^|[\s\-–—·|,;:(])(?:số\s+tài\s+khoản|so\s+tai\s+khoan|tài\s+khoản|STK|số\s*TK|so\s*TK|CCCD|CMND|SĐT|SDT|ĐT|LH|Liên\s+hệ)\s*[:#.\-=]?\s*(?=$|[\s)\],;|·\-–—])/giu
 const EMPTY_PARENS_RE = /\(\s*[:.,\-–—·|/]*\s*\)|\[\s*[:.,\-–—·|/]*\s*\]/g
 
 export interface OrganizerSocialDigestInput {
@@ -82,6 +88,10 @@ export interface OrganizerSocialDigestInput {
   readonly supportersCount?: number | null
   /** Disbursed total in VND (shown strictly when finite and > 0). */
   readonly disbursedVnd?: number | null
+  /** Unexplained outflow total in VND (disclosed honestly on the outflow line when > 0). */
+  readonly unexplainedOutVnd?: number | null
+  /** Unexplained outflow transaction count (disclosed when > 0 and unexplainedOutVnd is absent). */
+  readonly unexplainedOutCount?: number | null
   /** Optional origin; sanitized strictly to `https://give.vn` (or `https://*.give.vn`). */
   readonly origin?: string | null
 }
@@ -155,11 +165,11 @@ export function scrubDigestTitle(rawTitle: string | null | undefined): string {
   if (!rawTitle) return DEFAULT_FALLBACK_TITLE
 
   // Pre-strip labeled 8–20 digit accounts before delegating to the linear-time scrubber
-  const preCleaned = rawTitle.slice(0, 400).replace(LABELED_ACCOUNT_20_RE, " ")
+  const preCleaned = rawTitle.slice(0, 400).replace(LABELED_ACCOUNT_20_RE, " [đã ẩn] ")
   let cleaned = scrubProofCardText(preCleaned, 140)
-    .replace(CONTIGUOUS_8_TO_20_DIGITS_RE, " ")
+    .replace(CONTIGUOUS_8_TO_20_DIGITS_RE, " [đã ẩn] ")
+    .replace(LABELED_REDACTED_TOKEN_RE, " ")
     .replace(REDACTION_TOKEN_RE, " ")
-    .replace(DANGLING_PII_LABEL_RE, " ")
 
   cleaned = cleanDanglingPunctuation(cleaned)
 
@@ -167,9 +177,10 @@ export function scrubDigestTitle(rawTitle: string | null | undefined): string {
   if (cleaned && detectTextPiiKinds(cleaned).length > 0) {
     cleaned = cleanDanglingPunctuation(
       cleaned
-        .replace(/[^\s@]+@[^\s@]+/g, " ")
-        .replace(/\d(?:[\s.-]?\d){7,19}/g, " ")
-        .replace(DANGLING_PII_LABEL_RE, " ")
+        .replace(/[^\s@]+@[^\s@]+/g, " [đã ẩn] ")
+        .replace(/\d(?:[\s.-]?\d){7,19}/g, " [đã ẩn] ")
+        .replace(LABELED_REDACTED_TOKEN_RE, " ")
+        .replace(REDACTION_TOKEN_RE, " ")
     )
     if (cleaned && detectTextPiiKinds(cleaned).length > 0) {
       return DEFAULT_FALLBACK_TITLE
@@ -223,6 +234,23 @@ export function buildOrganizerSocialDigest(
   const goalVnd = normalizePositiveInt(input.goalVnd)
   const supportersCount = normalizePositiveInt(input.supportersCount)
   const disbursedVnd = normalizePositiveInt(input.disbursedVnd)
+  const unexplainedOutVnd = normalizePositiveInt(input.unexplainedOutVnd)
+  const unexplainedOutCount = normalizePositiveInt(input.unexplainedOutCount)
+
+  const unexplainedSuffix =
+    unexplainedOutVnd !== null
+      ? ` (trong đó ${formatVnd(unexplainedOutVnd)} chưa giải trình)`
+      : unexplainedOutCount !== null
+        ? ` (trong đó ${COUNT_FORMAT.format(unexplainedOutCount)} khoản chưa giải trình)`
+        : ""
+  const disbursedCopy =
+    disbursedVnd !== null
+      ? `Đã chi theo sao kê: ${formatVnd(disbursedVnd)}${unexplainedSuffix}`
+      : unexplainedOutVnd !== null
+        ? `Khoản chi chưa giải trình trên sao kê: ${formatVnd(unexplainedOutVnd)}`
+        : unexplainedOutCount !== null
+          ? `Có ${COUNT_FORMAT.format(unexplainedOutCount)} khoản chi chưa giải trình trên sao kê`
+          : null
 
   const percent = raisedVnd !== null && goalVnd !== null ? progressPercent(raisedVnd, goalVnd) : null
   const headingTag = statusHeadingTag(input.status)
@@ -266,8 +294,8 @@ export function buildOrganizerSocialDigest(
       lines.push("• Tiến độ thu – chi công khai đang được cập nhật trực tiếp trên Give.vn.")
     }
 
-    if (disbursedVnd !== null) {
-      lines.push(`• Đã giải ngân công khai: ${formatVnd(disbursedVnd)} (kèm chứng từ)`)
+    if (disbursedCopy !== null) {
+      lines.push(`• ${disbursedCopy}`)
     }
 
     const statementVerb = isGive ? "Xem sao kê trực tiếp" : "Xem sao kê công khai"
@@ -291,8 +319,8 @@ export function buildOrganizerSocialDigest(
     bulletLines.push(`- Cộng đồng đồng hành: ${peopleText}`)
   }
 
-  if (disbursedVnd !== null) {
-    bulletLines.push(`- Đã giải ngân công khai kèm chứng từ: ${formatVnd(disbursedVnd)}`)
+  if (disbursedCopy !== null) {
+    bulletLines.push(`- ${disbursedCopy}`)
   }
 
   const transparencyCallout = isGive
