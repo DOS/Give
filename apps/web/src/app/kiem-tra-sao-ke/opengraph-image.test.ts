@@ -1,24 +1,39 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { PUBLIC_COVER_CACHE } from "@/lib/cover-route"
+import { buildStatementCheckerOgCardModel, buildStatementVerifierOgCardModel, OG_COLORS } from "@/lib/og-cards"
+import { detectTextPiiKinds } from "@/lib/pii-guard"
 
 import StatementCheckerOpenGraphImage, { alt, contentType, size } from "./opengraph-image"
+
+const FORBIDDEN_VENDOR_JARGON =
+  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres)\b|DOS\s*Claw|4\s*lớp|0%\s*giữ\s*(?:hộ\s*)?tiền/i
 
 afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe("StatementCheckerOpenGraphImage (/kiem-tra-sao-ke/opengraph-image, DOS/Give#529, DOS/Give#625)", () => {
-  it("declares standard 1200x630 PNG route metadata highlighting PDF, CSV, Excel and 47 Vietnamese banks without vendor jargon", () => {
-    expect(alt).toContain("sao kê")
-    expect(alt).toContain("PDF")
-    expect(alt).toContain("CSV")
-    expect(alt).toContain("Excel")
-    expect(alt).toContain("47 ngân hàng Việt Nam")
-    expect(alt).toContain("Give")
-    expect(alt).not.toMatch(/DOSafe|DOS\s*Claw|\bNAPAS\b|4\s*lớp/i)
+describe("StatementCheckerOpenGraphImage (/kiem-tra-sao-ke/opengraph-image, DOS/Give#529, DOS/Give#625, Give v107E, DOS/Give#1461)", () => {
+  it("declares standard 1200x630 PNG route metadata in plain Vietnamese without vendor jargon, truncation, or PII", () => {
+    expect(alt).toBe("Thử đọc & đối soát sao kê PDF, CSV, Excel 47 ngân hàng Việt Nam · Give")
+    expect(alt).not.toMatch(FORBIDDEN_VENDOR_JARGON)
     expect(size).toEqual({ width: 1200, height: 630 })
     expect(contentType).toBe("image/png")
+    expect(OG_COLORS.primary).toBe("#047857")
+
+    const model = buildStatementCheckerOgCardModel()
+    expect(buildStatementVerifierOgCardModel()).toEqual(model)
+    expect(model.headline).toBe("Thử đọc & đối soát sao kê ngân hàng trong 5 giây")
+    expect(model.footer).toBe("give.vn/kiem-tra-sao-ke")
+    expect(model.stats).toHaveLength(3)
+    const serialized = JSON.stringify(model)
+    expect(serialized).not.toContain("…")
+    expect(serialized).not.toMatch(FORBIDDEN_VENDOR_JARGON)
+    expect(
+      detectTextPiiKinds(
+        [alt, model.eyebrow, model.headline, model.subtitle, ...model.stats, model.footerNote].join(" ")
+      )
+    ).toEqual([])
   })
 
   it("renders a valid PNG with public cache headers and zero outbound network fetches", async () => {

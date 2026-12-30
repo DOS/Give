@@ -734,4 +734,100 @@ describe("CsrProposalClient interactive & privacy flow (/de-xuat-csr, DOS/Give#5
     expect(window.localStorage.length).toBe(0)
     expect(window.sessionStorage.length).toBe(0)
   })
+
+  it("renders a print:hidden 'Bài đăng LinkedIn / Fanpage' tab and copies a Decree 13 zero-PII & tax-neutral CSR public announcement post (Give v107D, DOS/Give#1460)", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+    const storageSetSpy = vi.spyOn(Storage.prototype, "setItem")
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    })
+
+    renderTool({ origin: "https://give.vn" })
+
+    // Single .btn-primary preserved (`In / Lưu PDF A4`)
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(1)
+    expect(container.querySelector(".btn-primary")?.textContent).toContain("In / Lưu PDF A4")
+
+    // Customize scenario & inject accidental PII into company, title, and contact fields
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-sector-preset="y-te-cuu-tro"]')!.click()
+      container.querySelector<HTMLInputElement>("#csr-ratio-2-1")!.click()
+      setInputValue(
+        container.querySelector<HTMLInputElement>("#csr-campaign-title")!,
+        "Quỹ viện phí bệnh nhi 2026 - gọi 0912345678"
+      )
+      setInputValue(
+        container.querySelector<HTMLInputElement>("#csr-sponsor-company")!,
+        "Công ty Cổ phần Xanh Việt - ceo@xanhviet.vn"
+      )
+      setInputValue(container.querySelector<HTMLInputElement>("#csr-contact-name")!, "Nguyễn Minh Anh")
+      setInputValue(container.querySelector<HTMLInputElement>("#csr-contact-email")!, "anh@xanhviet.vn")
+      setInputValue(container.querySelector<HTMLInputElement>("#csr-contact-phone")!, "0909888777")
+    })
+
+    const announcementTab = container.querySelector<HTMLButtonElement>('[data-export-tab="announcement"]')!
+    expect(announcementTab).not.toBeNull()
+    expect(announcementTab.textContent?.trim()).toBe("Bài đăng LinkedIn / Fanpage")
+    expect(announcementTab.closest(".print\\:hidden")).not.toBeNull()
+
+    act(() => {
+      announcementTab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
+      announcementTab.click()
+    })
+    expect(announcementTab.getAttribute("aria-selected")).toBe("true")
+
+    const panel = container.querySelector<HTMLElement>('[data-export-panel="announcement"]')!
+    expect(panel).not.toBeNull()
+    expect(panel.closest(".print\\:hidden")).not.toBeNull()
+    expect(panel.querySelector('[data-slot="infotip"]')).not.toBeNull()
+
+    const copyBtn = panel.querySelector<HTMLButtonElement>("button.btn-secondary")!
+    expect(copyBtn).not.toBeNull()
+    expect(copyBtn.textContent).toContain("Chép bài công bố CSR")
+    expect(copyBtn.className).toContain("min-h-11")
+    expect(copyBtn.className).toContain("print:hidden")
+
+    await act(async () => {
+      copyBtn.click()
+      await Promise.resolve()
+    })
+
+    expect(writeText).toHaveBeenCalledTimes(1)
+    const copied = writeText.mock.calls[0]?.[0] as string
+    expect(container.querySelector("[data-public-announcement-preview]")?.textContent).toBe(copied)
+
+    expect(copied).toContain("Công ty Cổ phần Xanh Việt chính thức đồng hành tài trợ đối ứng 2:1")
+    expect(copied).toContain("200.000.000 ₫")
+    expect(copied).toContain("400.000.000 ₫")
+    expect(copied).toContain("0% phí nền tảng")
+    expect(copied).toContain("không thu hộ và không giữ tiền trung gian")
+    expect(copied).toContain("sao kê ngân hàng công khai")
+    expect(copied).toContain("https://give.vn/doanh-nghiep")
+    expect(copied).not.toMatch(/20\s*%|TT\s*96\/2015|Thông tư 96|thuế|TNDN|\bCIT\b|khấu trừ/i)
+    expect(detectTextPiiKinds(copied)).toEqual([])
+
+    for (const pii of ["0912345678", "ceo@xanhviet.vn", "Nguyễn Minh Anh", "anh@xanhviet.vn", "0909888777"]) {
+      expect(copied).not.toContain(pii)
+    }
+
+    const urlMatch = copied.match(/https:\/\/[^\s)]+\/de-xuat-csr\?[^\s)]+/)
+    expect(urlMatch).not.toBeNull()
+    const parsedUrl = new URL(urlMatch![0])
+    expect(parsedUrl.origin).toBe("https://give.vn")
+    expect(parseCsrFunnelSearchParams(parsedUrl.search)).toEqual({
+      sector: "y-te-cuu-tro",
+      cap: BigInt(200_000_000),
+      goal: BigInt(200_000_000),
+      ratio: "2:1",
+      title: "Quỹ viện phí bệnh nhi 2026",
+      days: 30,
+    })
+
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(storageSetSpy).not.toHaveBeenCalled()
+    expect(window.localStorage.length).toBe(0)
+    expect(window.sessionStorage.length).toBe(0)
+  })
 })

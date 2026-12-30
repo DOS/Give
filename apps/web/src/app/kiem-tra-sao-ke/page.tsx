@@ -37,6 +37,20 @@ export const metadata: Metadata = {
     title: `${PAGE_TITLE} · Give`,
     description: PAGE_DESCRIPTION,
     url: "/kiem-tra-sao-ke",
+    images: [
+      {
+        url: "/kiem-tra-sao-ke/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: "Thử đọc & đối soát sao kê PDF, CSV, Excel 47 ngân hàng Việt Nam · Give",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${PAGE_TITLE} · Give`,
+    description: PAGE_DESCRIPTION,
+    images: ["/kiem-tra-sao-ke/opengraph-image"],
   },
 }
 

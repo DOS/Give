@@ -17,7 +17,7 @@ function renderBudgetPlannerPage() {
 }
 
 describe("BudgetPlannerPage (/du-toan, DOS/Give#551)", () => {
-  it("exports canonical Vietnamese metadata for /du-toan", () => {
+  it("exports canonical Vietnamese metadata, dedicated OpenGraph image, and Twitter card for /du-toan (DOS/Give#551, Give v107E, DOS/Give#1461)", () => {
     expect(metadata.title).toContain("Lập dự toán")
     expect(metadata.description).toContain("VND")
     expect(metadata.alternates?.canonical).toBe("/du-toan")
@@ -26,6 +26,19 @@ describe("BudgetPlannerPage (/du-toan, DOS/Give#551)", () => {
       siteName: "Give",
       locale: "vi_VN",
       url: "/du-toan",
+      images: [
+        {
+          url: "/du-toan/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Lập dự toán & Lộ trình giải ngân chiến dịch minh bạch · Give",
+        },
+      ],
+    })
+    expect(metadata.twitter).toMatchObject({
+      card: "summary_large_image",
+      title: "Lập dự toán & Lộ trình giải ngân chiến dịch minh bạch · Give",
+      images: ["/du-toan/opengraph-image"],
     })
   })
 

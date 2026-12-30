@@ -1,5 +1,5 @@
 import type { CampaignStatus, CampaignType } from "./campaigns"
-import { detectTextPiiKinds, isLikelyVnIntlPhoneDigits } from "./pii-guard"
+import { BRACKETED_VN_MOBILE_RE, detectTextPiiKinds, INVISIBLE_CHARS_RE, isLikelyVnIntlPhoneDigits } from "./pii-guard"
 import { SLUG_PATTERN } from "./slug"
 import { truncateCodePoints } from "./viral-sharing"
 
@@ -69,8 +69,16 @@ export interface OrganizerFaqReplyKit {
 }
 
 const SUBDOMAIN_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
-const ZERO_WIDTH_AND_BIDI_RE =
-  /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g
+// Supplements `INVISIBLE_CHARS_RE` with Hangul/Khmer invisible fillers and
+// deprecated format chars while preserving legitimate ZWJ emoji sequences.
+const EXTRA_INVISIBLE_FILLERS_RE = /[\u115f\u1160\u17b4\u17b5\u2065\u206a-\u206f]/g
+
+const GV_DEMO_CODE_RE = /(?<![\p{L}0-9])GV-DEMO-[A-Z0-9]{2,12}(?![\p{L}0-9])/giu
+const GV_RECEIPT_CODE_RE = /(?<![\p{L}0-9])GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,10}(?![\p{L}0-9])/giu
+
+function containsGvCode(text: string): boolean {
+  return new RegExp(GV_DEMO_CODE_RE.source, "iu").test(text) || new RegExp(GV_RECEIPT_CODE_RE.source, "iu").test(text)
+}
 
 // Internal sentinel (stripped from user input by stripControlChars before scrubbing)
 // so crafted text cannot reconstruct a visible redaction marker.
@@ -166,7 +174,7 @@ const LABELED_SENTINEL_RE = new RegExp(
   "giu"
 )
 const CURRENCY_DISQUALIFYING_PREFIX_RE = new RegExp(
-  `(?<![\\p{L}0-9])(?:${PII_LABEL_CORE}|ngân\\s+hàng|ngan\\s+hang|MB)[\\s,:#.\\-=]{0,4}$|(?:^|[^\\p{L}0-9/:])(?:0\\d{2,5}|\\+?84)[\\s.-]{1,4}$`,
+  `(?<![\\p{L}0-9])(?:${PII_LABEL_CORE}|ngân\\s+hàng|ngan\\s+hang|MB)[\\s,:#.\\-=]{0,4}$|(?:^|[^\\p{L}0-9/:])(?:0\\d{2,5}|\\+?84)\\s*[)\\]]?[\\s.-]{1,4}$`,
   "iu"
 )
 const EMPTY_BRACKETS_RE = /\(\s*[:.,\-\u2013\u2014·|/]*\s*\)|\[\s*[:.,\-\u2013\u2014·|/]*\s*\]/g
@@ -262,9 +270,10 @@ function hasPiiDigitSequenceInSlug(slug: string): boolean {
 
 function isNumericPiiSubdomain(subPart: string): boolean {
   // Any subdomain whose combined digits reach 8+ (e.g. "0901234567", "090-123-4567",
-  // "090.123.4567", "19034567890123", "sub-001203045678") is rejected so numeric
-  // PII-like hostnames can never enter donor replies.
+  // "090.123.4567", "19034567890123", "sub-001203045678") or embeds a GV… code is
+  // rejected so numeric PII-like or receipt-code hostnames never enter donor replies.
   if (subPart.replace(/\D/g, "").length >= 8) return true
+  if (containsGvCode(subPart)) return true
   return detectTextPiiKinds(`https://${subPart}.give.vn`).length > 0
 }
 
@@ -315,6 +324,7 @@ export function sanitizeFaqReplySlug(slug: string | null | undefined): string | 
   if (slug.length === 0 || slug.length > ORGANIZER_FAQ_REPLY_SLUG_MAX) return null
   if (!SLUG_PATTERN.test(slug)) return null
   if (hasPiiDigitSequenceInSlug(slug)) return null
+  if (containsGvCode(slug)) return null
   // Run detectTextPiiKinds after shielding benign date/year/amount segments so
   // zero-padded calendar date ranges (e.g. "-05-09-2026-30-09-2026-") are not
   // misclassified as hyphenated 10-digit domestic mobile phones.
@@ -384,9 +394,13 @@ export function scrubFaqReplyCampaignTitle(rawTitle?: string | null): string {
   if (typeof rawTitle !== "string") return ""
 
   // Normalize NFKC (folds fullwidth/math digits and fullwidth punctuation while
-  // keeping Vietnamese diacritics composed) and strip zero-width/bidi/control
-  // chars BEFORE any URL or PII matching.
-  const normalized = rawTitle.slice(0, 2000).normalize("NFKC").replace(ZERO_WIDTH_AND_BIDI_RE, "")
+  // keeping Vietnamese diacritics composed) and strip invisible/bidi/control
+  // chars via shared `INVISIBLE_CHARS_RE` BEFORE any URL or PII matching.
+  const normalized = rawTitle
+    .slice(0, 2000)
+    .normalize("NFKC")
+    .replace(INVISIBLE_CHARS_RE, "")
+    .replace(EXTRA_INVISIBLE_FILLERS_RE, "")
   let cleaned = stripControlChars(normalized)
   if (!cleaned) return ""
 
@@ -399,6 +413,14 @@ export function scrubFaqReplyCampaignTitle(rawTitle?: string | null): string {
       .replace(MAILTO_EMAIL_RE, ` ${REDACT_SENTINEL} `)
       .replace(UNICODE_EMAIL_RE, ` ${REDACT_SENTINEL} `)
   }
+
+  // Scrub bracketed mobile phones BEFORE currency sheltering (matching
+  // `donor-share-caption.ts`) so "(+84) 912345678 đồng hành" is removed cleanly
+  // without sheltering "912345678 đồng" and leaving a cosmetic "(+84)" fragment.
+  cleaned = cleaned
+    .replace(new RegExp(BRACKETED_VN_MOBILE_RE.source, BRACKETED_VN_MOBILE_RE.flags), ` ${REDACT_SENTINEL} `)
+    .replace(new RegExp(GV_DEMO_CODE_RE.source, GV_DEMO_CODE_RE.flags), ` ${REDACT_SENTINEL} `)
+    .replace(new RegExp(GV_RECEIPT_CODE_RE.source, GV_RECEIPT_CODE_RE.flags), ` ${REDACT_SENTINEL} `)
 
   // Shield unlabeled unformatted >=100M VND currency amounts (same exemption
   // rules as `stripUnlabeledCurrencyAmounts` in `pii-guard.ts`) so titles like
@@ -433,22 +455,24 @@ export function scrubFaqReplyCampaignTitle(rawTitle?: string | null): string {
   // Strip double quotes so title embeds cleanly inside quoted Vietnamese copy.
   cleaned = cleanDanglingPunctuation(cleaned.replace(/["“”]/g, ""))
 
-  if (cleaned && detectTextPiiKinds(cleaned).length > 0) {
+  if (cleaned && (detectTextPiiKinds(cleaned).length > 0 || containsGvCode(cleaned))) {
     cleaned = cleanDanglingPunctuation(
       cleaned
         .replace(/[^\s@]+@[^\s@]+/g, ` ${REDACT_SENTINEL} `)
+        .replace(new RegExp(GV_DEMO_CODE_RE.source, GV_DEMO_CODE_RE.flags), ` ${REDACT_SENTINEL} `)
+        .replace(new RegExp(GV_RECEIPT_CODE_RE.source, GV_RECEIPT_CODE_RE.flags), ` ${REDACT_SENTINEL} `)
         .replace(/\d(?:[\s./_,·\-\u2010-\u2015\u2212()[\]]?\d){7,}/g, ` ${REDACT_SENTINEL} `)
         .replace(LABELED_SENTINEL_RE, " ")
         .replace(REDACT_SENTINEL_RE, " ")
     )
-    if (cleaned && detectTextPiiKinds(cleaned).length > 0) {
+    if (cleaned && (detectTextPiiKinds(cleaned).length > 0 || containsGvCode(cleaned))) {
       return ""
     }
   }
 
   // Truncate ONLY after all PII scrubbing has completed.
   cleaned = cleanDanglingPunctuation(truncateCodePoints(cleaned, ORGANIZER_FAQ_REPLY_TITLE_MAX))
-  if (cleaned && detectTextPiiKinds(cleaned).length > 0) {
+  if (cleaned && (detectTextPiiKinds(cleaned).length > 0 || containsGvCode(cleaned))) {
     return ""
   }
 
@@ -534,7 +558,7 @@ export function buildOrganizerFaqReplyKit(input: OrganizerFaqReplyKitInput): Org
     const withoutValidatedUrls = reply
       .replaceAll(statementUrl, "https://give.vn")
       .replaceAll(campaignUrl, "https://give.vn")
-    return detectTextPiiKinds(withoutValidatedUrls).length > 0
+    return detectTextPiiKinds(withoutValidatedUrls).length > 0 || containsGvCode(withoutValidatedUrls)
   }
 
   const hasResidualPii = itemsWithTitle.some((item) => checkReplyPii(item.reply))

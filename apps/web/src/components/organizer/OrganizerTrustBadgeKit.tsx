@@ -45,6 +45,7 @@ export function OrganizerTrustBadgeKit({
   const socialBioId = useId()
   const emailSignatureId = useId()
   const websiteHtmlId = useId()
+  const websiteIframeId = useId()
 
   const browserOrigin = useSyncExternalStore(
     noSubscribe,
@@ -171,6 +172,29 @@ export function OrganizerTrustBadgeKit({
               value={kit.websiteHtml}
               label="Sao chép mã HTML"
               name="mã HTML huy hiệu gắn website"
+              className="min-h-11 max-sm:w-full"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-2 border-t border-border pt-6">
+          <label htmlFor={websiteIframeId} className="label">
+            4. Mã nhúng thẻ trực tiếp (iframe) cho website
+          </label>
+          <textarea
+            id={websiteIframeId}
+            readOnly
+            rows={4}
+            value={kit.websiteIframe}
+            onFocus={(event) => event.currentTarget.select()}
+            data-trust-badge-snippet="website-iframe"
+            className="field font-mono text-base"
+          />
+          <div>
+            <CopyButton
+              value={kit.websiteIframe}
+              label="Sao chép mã nhúng"
+              name="mã nhúng thẻ trực tiếp cho website"
               className="min-h-11 max-sm:w-full"
             />
           </div>

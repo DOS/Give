@@ -35,6 +35,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   }
 
   const canonicalPath = publicGuideHref(guide.id)
+  const ogImagePath = `${canonicalPath}/opengraph-image`
+  const ogImageAlt = `${guide.seoTitle} · Give.vn`
   return {
     title: guide.seoTitle,
     description: guide.seoDescription,
@@ -48,10 +50,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       url: canonicalPath,
       images: [
         {
-          url: "/huong-dan/opengraph-image",
+          url: ogImagePath,
           width: 1200,
           height: 630,
-          alt: `${guide.seoTitle} · Give.vn`,
+          alt: ogImageAlt,
         },
       ],
     },
@@ -59,7 +61,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       card: "summary_large_image",
       title: `${guide.seoTitle} · Give`,
       description: guide.seoDescription,
-      images: ["/huong-dan/opengraph-image"],
+      images: [ogImagePath],
     },
   }
 }

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest"
 
+import { sanitizeCommunityReplyOrigin } from "./ai-screening/community-reply"
 import { buildPrelaunchInviteSharePayload } from "./campaign-email-alerts"
 import { buildCsrExecutivePitchMessage } from "./csr-proposal"
 import { sanitizeDonorShareOrigin, scrubCampaignTitleForShare } from "./donor-share-caption"
+import { sanitizeFaqReplyOrigin, scrubFaqReplyCampaignTitle } from "./organizer-faq-replies"
 import {
   buildOrganizerTrustBadgeKit,
   sanitizeTrustBadgeOrigin,
@@ -153,8 +155,77 @@ describe("Give v106A hardening (#1446)", () => {
     expect(JSON.stringify(message)).not.toContain("EXCSAF")
   })
 
-  it.each([sanitizeDonorShareOrigin, sanitizeTrustBadgeOrigin])("rejects numeric subdomains (%o)", (sanitize) => {
-    expect(sanitize("https://0912345678.give.vn")).toBe("https://give.vn")
-    expect(sanitize("https://beta.give.vn")).toBe("https://beta.give.vn")
+  it.each([sanitizeDonorShareOrigin, sanitizeTrustBadgeOrigin, sanitizeCommunityReplyOrigin, sanitizeFaqReplyOrigin])(
+    "rejects numeric subdomains (%o)",
+    (sanitize) => {
+      expect(sanitize("https://0912345678.give.vn")).toBe("https://give.vn")
+      expect(sanitize("https://sub123456789.give.vn")).toBe("https://give.vn")
+      expect(sanitize("https://beta.give.vn")).toBe("https://beta.give.vn")
+    }
+  )
+
+  it("detects and scrubs two adjacent phone numbers separated by an emoji without fusing them into a 20-digit bypass (#1457)", () => {
+    const adjacent = "0912345678📞0987654321"
+    expect(detectTextPiiKinds(adjacent)).toContain("phone")
+    expect(detectTextPiiKinds(`Quỹ ${adjacent}`)).toContain("phone")
+    // Mixed adjacent emoji-separated phones + single emoji-split CCCD returns union of both kinds.
+    expect(detectTextPiiKinds(`Quỹ ${adjacent} và 0012\u200d🌱03045678`)).toEqual(
+      expect.arrayContaining(["phone", "cccd"])
+    )
+
+    const invitePayload = buildPrelaunchInviteSharePayload({
+      campaignTitle: `Quỹ ${adjacent}`,
+      campaignSlug: "quy-an-vui",
+    })
+    expect(JSON.stringify(invitePayload)).not.toMatch(/0912345678|0987654321/)
+    expect(detectTextPiiKinds(invitePayload.title)).toEqual([])
+    expect(detectTextPiiKinds(invitePayload.clipboardText)).toEqual([])
+
+    for (const scrubbed of [
+      scrubCampaignTitleForShare(`Quỹ ${adjacent}`),
+      scrubTrustBadgeDisplayName(`Quỹ ${adjacent}`),
+      scrubFaqReplyCampaignTitle(`Quỹ ${adjacent}`),
+    ]) {
+      expect(scrubbed).not.toMatch(/0912345678|0987654321/)
+      expect(detectTextPiiKinds(scrubbed)).toEqual([])
+    }
+
+    // Compound emoji-split + emoji-separated adjacent phones cannot evade via 20-digit fusion.
+    const compound = "0912🌱345678📞0987🌱654321"
+    expect(detectTextPiiKinds(compound).length).toBeGreaterThan(0)
+    const compoundInvite = buildPrelaunchInviteSharePayload({
+      campaignTitle: `Quỹ ${compound}`,
+      campaignSlug: "quy-an-vui",
+    })
+    expect(JSON.stringify(compoundInvite)).not.toMatch(/345678|654321/)
+    expect(scrubFaqReplyCampaignTitle(`Quỹ ${compound}`)).not.toMatch(/345678|654321/)
+
+    // Square-bracketed mobile before Vietnamese currency word is detected and scrubbed everywhere.
+    const squareBracketed = "Quỹ [+84] 912345678 đồng hành"
+    expect(detectTextPiiKinds(squareBracketed)).toContain("phone")
+    expect(scrubFaqReplyCampaignTitle(squareBracketed)).toBe("Quỹ đồng hành")
+    const squareInvite = buildPrelaunchInviteSharePayload({
+      campaignTitle: squareBracketed,
+      campaignSlug: "quy-an-vui",
+    })
+    expect(JSON.stringify(squareInvite)).not.toContain("912345678")
+    expect(JSON.stringify(squareInvite)).not.toContain("[+84]")
+  })
+
+  it("preserves benign dates, date ranges, and formatted VND amounts when scrubbing invite titles unconditionally (#1457)", () => {
+    for (const cleanTitle of [
+      "Đêm nhạc 05-09-2026 30 suất quà",
+      "Khởi công 01-06-2026 1000 suất",
+      "Quỹ 05-09-2026-30-09-2026",
+      "Mừng 08.03.2026 50 suất quà",
+      "Quỹ 84.500.000.000 đ",
+    ]) {
+      const payload = buildPrelaunchInviteSharePayload({
+        campaignTitle: cleanTitle,
+        campaignSlug: "quy-an-vui",
+      })
+      expect(payload.title, cleanTitle).toBe(`Sắp mở gây quỹ: ${cleanTitle} · Give`)
+      expect(payload.text, cleanTitle).toContain(`"${cleanTitle}"`)
+    }
   })
 })
