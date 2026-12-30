@@ -43,6 +43,7 @@ import { AdminPage, AdminSection, Fact, Facts, ItemActions, ItemCard, ItemList }
 import { approveCampaign, requestChanges, setVerification } from "./actions"
 
 export const metadata: Metadata = { title: "Kiểm duyệt", robots: { index: false } }
+export const maxDuration = 60
 
 /**
  * Route-scoped A4 portrait print stylesheet for `/admin` (DOS/Give#1357).

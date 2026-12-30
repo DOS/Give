@@ -380,6 +380,16 @@ const nextConfig: NextConfig = {
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       },
+      {
+        // Email confirmation & unsubscribe URLs carry secret tokens: never send
+        // a Referer, never store in caches, and keep crawlers out (DOS/Give#1178).
+        source: "/email/:path*",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Cache-Control", value: "private, no-store" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
     ]
   },
 }

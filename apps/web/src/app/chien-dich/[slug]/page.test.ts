@@ -2101,6 +2101,7 @@ describe("CampaignPage pre-launch 'Sắp ra mắt' teaser & FollowButton (DOS/Gi
     expect(html).toContain("Nhận thông báo khi mở")
     expect(html).toContain("18 người đang chờ")
     expect(doc.querySelector(`a[href="/auth/login?return_path=%2Fchien-dich%2F${SLUG}"]`)).not.toBeNull()
+    expect(doc.querySelector('[data-slot="campaign-email-alert-box"][data-variant="prelaunch"]')).not.toBeNull()
 
     // ZERO money/QR/donation/pledge/poster/statement/transparency/impact leakage on pre-launch!
     expect(state.serviceCalls.some((c) => c.target === "rpc:payment_account")).toBe(false)
@@ -5031,5 +5032,33 @@ describe("CampaignPage MobileActionBar progress strip (DOS/Give#1190)", () => {
     expect(stripText).toContain("Đã nhận")
     expect(stripText).toContain("25.000.000")
     expect(stripText).not.toContain("%")
+  })
+})
+
+describe("CampaignPage zero-login email alert box visibility (DOS/Give#1178)", () => {
+  it("shows live email alert box on public live campaigns and hides it on ended or draft preview campaigns", async () => {
+    const liveHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const liveDoc = parseDoc(liveHtml)
+    expect(liveDoc.querySelector('[data-slot="campaign-email-alert-box"][data-variant="live"]')).not.toBeNull()
+
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("closed") }
+      return baseAnon(call)
+    }
+    const closedHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const closedDoc = parseDoc(closedHtml)
+    expect(closedDoc.querySelector('[data-slot="campaign-email-alert-box"]')).toBeNull()
+
+    state.anonHandler = () => ({ data: null })
+    state.session = { user: { id: VIEWER, email: "org@dos.me", name: "Người tổ chức" }, accessToken: "org-token" }
+    state.userHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("draft") }
+      if (call.target === "campaign_milestones" || call.target === "campaign_media") return { data: [] }
+      return undefined
+    }
+    const draftHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const draftDoc = parseDoc(draftHtml)
+    expect(draftDoc.querySelector('[data-slot="campaign-email-alert-box"]')).toBeNull()
   })
 })
