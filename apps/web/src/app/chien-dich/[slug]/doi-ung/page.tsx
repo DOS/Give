@@ -37,6 +37,7 @@ import { formatDate, formatDateTime } from "@/lib/format"
 import { SLUG_PATTERN } from "@/lib/slug"
 import {
   formatSponsorMatchRatio,
+  getSponsorMatchWindowState,
   sanitizeSponsorExternalUrl,
   sponsorMatchStatusMeta,
   type PublicCampaignSponsorMatch,
@@ -161,6 +162,8 @@ const loadCertificateData = cache(async (slug: string): Promise<CsrCertificateDa
     return null
   }
 
+  const now = new Date()
+
   let totalCapVnd = 0n
   let verifiedSettledVnd = 0n
   let pendingCommitmentVnd = 0n
@@ -173,8 +176,14 @@ const loadCertificateData = cache(async (slug: string): Promise<CsrCertificateDa
     const matchedCommitment = parseNonNegativeBigInt(match.matched_commitment_vnd)
     const remainingCap = parseNonNegativeBigInt(match.remaining_cap_vnd)
     const isReconciledSettled = match.status === "fulfilled" && match.verified_amount_vnd !== null
-    const isAccruingOpen = (match.status === "active" || match.status === "paused") && remainingCap > 0n
-    const isExhaustedActive = match.status === "active" && !isAccruingOpen
+    const windowState = getSponsorMatchWindowState(match, now)
+    const isExhaustedActive = match.status === "active" && remainingCap <= 0n && match.remaining_cap_known !== false
+    const isEndedActive =
+      match.status === "active" && !isExhaustedActive && (windowState === "ended" || windowState === "invalid")
+    const isNotStartedActive = match.status === "active" && !isExhaustedActive && windowState === "not_started"
+    const isAccruingOpen =
+      (match.status === "active" && remainingCap > 0n && windowState === "open") ||
+      (match.status === "paused" && remainingCap > 0n && windowState !== "ended" && windowState !== "invalid")
     const isUnreconciledFulfilled = match.status === "fulfilled" && !isReconciledSettled
     const verifiedSettled = isReconciledSettled ? parseNonNegativeBigInt(match.verified_amount_vnd) : null
     const rawEligible = isReconciledSettled
@@ -208,10 +217,21 @@ const loadCertificateData = cache(async (slug: string): Promise<CsrCertificateDa
     const baseStatusMeta = sponsorMatchStatusMeta(match.status)
     const statusLabel = isExhaustedActive
       ? "Đã chạm trần đối ứng"
-      : isUnreconciledFulfilled
-        ? "Chờ đối soát"
-        : baseStatusMeta.shortLabel
-    const statusTone = isExhaustedActive ? "neutral" : isUnreconciledFulfilled ? "warning" : baseStatusMeta.tone
+      : isEndedActive
+        ? "Đã hết thời gian đối ứng"
+        : isNotStartedActive
+          ? "Sắp mở đối ứng"
+          : isUnreconciledFulfilled
+            ? "Chờ đối soát"
+            : baseStatusMeta.shortLabel
+    const statusTone =
+      isExhaustedActive || isEndedActive
+        ? "neutral"
+        : isNotStartedActive
+          ? "info"
+          : isUnreconciledFulfilled
+            ? "warning"
+            : baseStatusMeta.tone
     const startText = formatDate(match.starts_at)
     const endText = match.ends_at ? formatDate(match.ends_at) : "Đến khi hết hạn mức"
     const reconciledIso = match.settlement_booked_at ?? match.fulfilled_at
@@ -248,7 +268,6 @@ const loadCertificateData = cache(async (slug: string): Promise<CsrCertificateDa
     ? `CHỨNG NHẬN TÁC ĐỘNG TÀI TRỢ ĐỐI ỨNG ${sharedRatioLabel} — GIVE.VN`
     : "CHỨNG NHẬN TÁC ĐỘNG TÀI TRỢ ĐỐI ỨNG — GIVE.VN"
 
-  const now = new Date()
   const generatedAtIso = now.toISOString()
   const generatedAtText = formatDateTime(generatedAtIso)
 

@@ -47,6 +47,10 @@ export interface PublicCampaignSponsorMatch {
   settlement_booked_at: string | null
 }
 
+export type SponsorMatchWindowState = "open" | "not_started" | "ended" | "invalid"
+
+export type SponsorMatchClockInput = Date | number | string
+
 export interface SponsorMatchPreview {
   donationVnd: number
   sponsorMatchVnd: number
@@ -447,42 +451,122 @@ export function parsePublicSponsorMatchRow(raw: unknown): PublicCampaignSponsorM
   }
 }
 
+function resolveClockMs(now?: SponsorMatchClockInput): number {
+  if (now === undefined) return Date.now()
+  if (typeof now === "number") return Number.isFinite(now) ? now : Number.NaN
+  if (now instanceof Date) {
+    const ms = now.getTime()
+    return Number.isFinite(ms) ? ms : Number.NaN
+  }
+  const parsed = Date.parse(now)
+  return Number.isFinite(parsed) ? parsed : Number.NaN
+}
+
+/**
+ * Evaluates a sponsor matching round's time window against `now`, matching the
+ * DB eligibility rule in `give.sponsor_match_eligible_vnd`:
+ * `bt.booked_at >= p_starts_at AND (p_ends_at IS NULL OR bt.booked_at <= p_ends_at)`.
+ *
+ * - Fails closed to `"invalid"` when `now`, `starts_at`, or a non-null
+ *   `ends_at` cannot be parsed as a finite timestamp (or when `ends_at < starts_at`).
+ * - Returns `"not_started"` when `now < starts_at`.
+ * - Returns `"ended"` when `ends_at !== null && now > ends_at`.
+ * - Returns `"open"` when `now >= starts_at && (ends_at === null || now <= ends_at)`
+ *   (notably `now === starts_at` and `now === ends_at` are still `"open"`).
+ */
+export function getSponsorMatchWindowState(
+  match: Pick<PublicCampaignSponsorMatch, "starts_at" | "ends_at">,
+  now?: SponsorMatchClockInput
+): SponsorMatchWindowState {
+  const nowMs = resolveClockMs(now)
+  if (!Number.isFinite(nowMs)) return "invalid"
+
+  const startsAtMs =
+    typeof match.starts_at === "string" && match.starts_at.trim() !== "" ? Date.parse(match.starts_at) : Number.NaN
+  if (!Number.isFinite(startsAtMs)) return "invalid"
+
+  let endsAtMs: number | null = null
+  if (match.ends_at !== null && match.ends_at !== undefined) {
+    if (typeof match.ends_at !== "string" || match.ends_at.trim() === "") return "invalid"
+    const parsedEnd = Date.parse(match.ends_at)
+    if (!Number.isFinite(parsedEnd)) return "invalid"
+    endsAtMs = parsedEnd
+  }
+
+  if (endsAtMs !== null && endsAtMs < startsAtMs) return "invalid"
+  if (nowMs < startsAtMs) return "not_started"
+  if (endsAtMs !== null && nowMs > endsAtMs) return "ended"
+  return "open"
+}
+
+/**
+ * Returns `true` iff a sponsor matching round is currently accepting eligible
+ * community donations: `status === "active"`, `remaining_cap_vnd > 0`, and
+ * `now` falls inside `[starts_at, ends_at]` (inclusive of both endpoints;
+ * unbounded when `ends_at === null`).
+ */
+export function isSponsorMatchOpen(
+  match: Pick<PublicCampaignSponsorMatch, "status" | "remaining_cap_vnd" | "starts_at" | "ends_at">,
+  now?: SponsorMatchClockInput
+): boolean {
+  return (
+    match.status === "active" &&
+    typeof match.remaining_cap_vnd === "number" &&
+    Number.isFinite(match.remaining_cap_vnd) &&
+    match.remaining_cap_vnd > 0 &&
+    getSponsorMatchWindowState(match, now) === "open"
+  )
+}
+
 /**
  * Display priority for public sponsor matching rounds (lower is higher priority).
- * Open `active` rounds (`remaining_cap_vnd > 0`) rank ahead of cap-exhausted
- * `active` rounds (`remaining_cap_vnd <= 0`), preserving `paused >
- * closed_pending_transfer > fulfilled` ordering.
+ * Open `active` rounds (`isSponsorMatchOpen(match, now)`) strictly outrank
+ * scheduled (`not_started`), expired/invalid-window, and cap-exhausted `active`
+ * rounds, preserving `paused > closed_pending_transfer > fulfilled` ordering.
  */
-function matchDisplayPriority(match: PublicCampaignSponsorMatch): number {
+function matchDisplayPriority(match: PublicCampaignSponsorMatch, nowMs: number): number {
   if (match.status === "active") {
-    return match.remaining_cap_vnd > 0 ? 0 : 1
+    if (isSponsorMatchOpen(match, nowMs)) return 0
+    if (
+      typeof match.remaining_cap_vnd === "number" &&
+      Number.isFinite(match.remaining_cap_vnd) &&
+      match.remaining_cap_vnd > 0 &&
+      getSponsorMatchWindowState(match, nowMs) === "not_started"
+    ) {
+      return 1
+    }
+    return 2
   }
   switch (match.status) {
     case "paused":
-      return 2
-    case "closed_pending_transfer":
       return 3
-    case "fulfilled":
+    case "closed_pending_transfer":
       return 4
+    case "fulfilled":
+      return 5
   }
 }
 
 /**
- * Selects the primary card match (preferring open active (`remaining_cap_vnd > 0`) >
- * exhausted active (`remaining_cap_vnd <= 0`) > paused > closed_pending_transfer >
- * fulfilled, preserving RPC order within the same priority tier) and returns any
- * remaining rounds separately.
+ * Selects the primary card match (preferring open active > scheduled active >
+ * expired/exhausted active > paused > closed_pending_transfer > fulfilled,
+ * preserving RPC order within the same priority tier) and returns any remaining
+ * rounds separately.
  */
-export function partitionSponsorMatches(matches: readonly PublicCampaignSponsorMatch[]): {
+export function partitionSponsorMatches(
+  matches: readonly PublicCampaignSponsorMatch[],
+  now?: SponsorMatchClockInput
+): {
   primary: PublicCampaignSponsorMatch | null
   others: PublicCampaignSponsorMatch[]
 } {
   if (matches.length === 0) return { primary: null, others: [] }
 
+  const clockMs = resolveClockMs(now)
   let bestIndex = 0
-  let bestPriority = matchDisplayPriority(matches[0])
+  let bestPriority = matchDisplayPriority(matches[0], clockMs)
   for (let i = 1; i < matches.length; i += 1) {
-    const p = matchDisplayPriority(matches[i])
+    const p = matchDisplayPriority(matches[i], clockMs)
     if (p < bestPriority) {
       bestPriority = p
       bestIndex = i
@@ -542,12 +626,14 @@ function normalizePositiveLimit(raw: number | undefined, fallback: number, max =
  * or `null` when the campaign has no public sponsor matches.
  */
 export function summarizeCampaignSponsorMatchBadge(
-  matches: readonly PublicCampaignSponsorMatch[]
+  matches: readonly PublicCampaignSponsorMatch[],
+  now?: SponsorMatchClockInput
 ): PublicSponsorMatchBadge | null {
-  const { primary } = partitionSponsorMatches(matches)
+  const clockMs = resolveClockMs(now)
+  const { primary } = partitionSponsorMatches(matches, clockMs)
   if (!primary) return null
 
-  const activeMatches = matches.filter((m) => m.status === "active" && m.remaining_cap_vnd > 0)
+  const activeMatches = matches.filter((m) => isSponsorMatchOpen(m, clockMs))
   const isActive = activeMatches.length > 0
   const ratioSource = activeMatches[0] ?? primary
   const capSource = isActive ? activeMatches : matches
@@ -603,8 +689,9 @@ function parseTimestampMs(iso: string | null | undefined): number {
  */
 export function computePublicCsrShowcase(
   entries: readonly ShowcaseMatchEntry[],
-  options: { displayLimit?: number; isTruncated?: boolean } = {}
+  options: { displayLimit?: number; isTruncated?: boolean; now?: SponsorMatchClockInput } = {}
 ): PublicCsrShowcase {
+  const clockMs = resolveClockMs(options.now)
   const displayLimit = normalizePositiveLimit(options.displayLimit, SPONSOR_MATCH_SHOWCASE_DISPLAY_LIMIT, 24)
   const seenCampaignIds = new Set<string>()
   const distinctSponsors = new Set<string>()
@@ -623,7 +710,7 @@ export function computePublicCsrShowcase(
     if (!campaign.id || seenCampaignIds.has(campaign.id)) continue
     seenCampaignIds.add(campaign.id)
 
-    const { primary } = partitionSponsorMatches(entry.matches)
+    const { primary } = partitionSponsorMatches(entry.matches, clockMs)
     if (!primary) continue
 
     let campaignCapBig = BigInt(0)
@@ -640,7 +727,7 @@ export function computePublicCsrShowcase(
       const sponsorKey = match.sponsor_name.trim().toLocaleLowerCase("vi-VN")
       if (sponsorKey) distinctSponsors.add(sponsorKey)
 
-      if (match.status === "active" && match.remaining_cap_vnd > 0) {
+      if (isSponsorMatchOpen(match, clockMs)) {
         hasActive = true
       }
 
@@ -679,7 +766,7 @@ export function computePublicCsrShowcase(
   }
 
   matchedCampaigns.sort((a, b) => {
-    const priorityDiff = matchDisplayPriority(a.primaryMatch) - matchDisplayPriority(b.primaryMatch)
+    const priorityDiff = matchDisplayPriority(a.primaryMatch, clockMs) - matchDisplayPriority(b.primaryMatch, clockMs)
     if (priorityDiff !== 0) return priorityDiff
     const timeA = parseTimestampMs(a.primaryMatch.fulfilled_at ?? a.primaryMatch.starts_at)
     const timeB = parseTimestampMs(b.primaryMatch.fulfilled_at ?? b.primaryMatch.starts_at)

@@ -16,6 +16,7 @@ import { daysLeft } from "@/lib/format"
 import { SLUG_PATTERN } from "@/lib/slug"
 import {
   formatSponsorMatchRatio,
+  getSponsorMatchWindowState,
   sponsorMatchStatusMeta,
   type PublicCampaignSponsorMatch,
 } from "@/lib/sponsor-matching"
@@ -102,12 +103,9 @@ function summarizeSponsorMatches(
     const matchedCommitment = parseNonNegativeBigInt(match.matched_commitment_vnd)
     const remainingCap = parseNonNegativeBigInt(match.remaining_cap_vnd)
     const isReconciledSettled = match.status === "fulfilled" && match.verified_amount_vnd !== null
-    const roundEnded =
-      match.ends_at !== null &&
-      !Number.isNaN(Date.parse(match.ends_at)) &&
-      new Date(match.ends_at).getTime() <= now.getTime()
-    const roundNotStarted =
-      !Number.isNaN(Date.parse(match.starts_at)) && new Date(match.starts_at).getTime() > now.getTime()
+    const windowState = getSponsorMatchWindowState(match, now)
+    const roundEnded = windowState === "ended" || windowState === "invalid"
+    const roundNotStarted = windowState === "not_started"
     const isScheduledActive =
       match.status === "active" &&
       remainingCap > 0n &&

@@ -19,6 +19,7 @@ import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 import { buildCampaignCsrScenario } from "@/lib/organizer-launch-kit"
 import {
   formatSponsorMatchRatio,
+  getSponsorMatchWindowState,
   SPONSOR_MATCH_SHOWCASE_REVALIDATE_SECONDS,
   SPONSOR_MATCH_SHOWCASE_SCAN_LIMIT,
   sponsorMatchStatusMeta,
@@ -509,7 +510,7 @@ function LiveCsrShowcaseSection({
 
           <div data-csr-showcase-grid className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
             {showcase.campaigns.map((item) => (
-              <CsrShowcaseCampaignCard key={item.campaignId} item={item} />
+              <CsrShowcaseCampaignCard key={item.campaignId} item={item} now={now} />
             ))}
           </div>
         </>
@@ -562,21 +563,37 @@ function LiveCsrShowcaseSection({
   )
 }
 
-function CsrShowcaseCampaignCard({ item }: { item: PublicCsrShowcaseCampaign }) {
+function CsrShowcaseCampaignCard({ item, now }: { item: PublicCsrShowcaseCampaign; now: Date }) {
   const { primaryMatch } = item
   const statusMeta = sponsorMatchStatusMeta(primaryMatch.status)
   const ratioLabel = formatSponsorMatchRatio(primaryMatch.ratio_num, primaryMatch.ratio_den)
   const verifiedAmountVnd = primaryMatch.status === "fulfilled" ? primaryMatch.verified_amount_vnd : null
   const isFulfilled = verifiedAmountVnd !== null
   const isUnreconciledFulfilled = primaryMatch.status === "fulfilled" && !isFulfilled
+  const windowState = getSponsorMatchWindowState(primaryMatch, now)
   const isExhaustedActive = primaryMatch.status === "active" && primaryMatch.remaining_cap_vnd <= 0
-  const badgeTone = isExhaustedActive ? "neutral" : isUnreconciledFulfilled ? "warning" : statusMeta.tone
+  const isEndedActive =
+    primaryMatch.status === "active" && !isExhaustedActive && (windowState === "ended" || windowState === "invalid")
+  const isNotStartedActive = primaryMatch.status === "active" && !isExhaustedActive && windowState === "not_started"
+  const badgeTone =
+    isExhaustedActive || isEndedActive
+      ? "neutral"
+      : isNotStartedActive
+        ? "info"
+        : isUnreconciledFulfilled
+          ? "warning"
+          : statusMeta.tone
   const badgeLabel = isExhaustedActive
     ? "Đã chạm trần đối ứng"
-    : isUnreconciledFulfilled
-      ? "Chờ đối soát"
-      : statusMeta.shortLabel
-  const showsRemainingCap = primaryMatch.status === "active" || primaryMatch.status === "paused"
+    : isEndedActive
+      ? "Đã hết thời gian đối ứng"
+      : isNotStartedActive
+        ? "Sắp mở đối ứng"
+        : isUnreconciledFulfilled
+          ? "Chờ đối soát"
+          : statusMeta.shortLabel
+  const showsRemainingCap =
+    (primaryMatch.status === "active" && !isEndedActive && !isNotStartedActive) || primaryMatch.status === "paused"
   const progressStatusLabel = isFulfilled
     ? "đã đối soát"
     : isUnreconciledFulfilled
@@ -587,7 +604,11 @@ function CsrShowcaseCampaignCard({ item }: { item: PublicCsrShowcaseCampaign }) 
           ? "đã chốt, chờ chuyển khoản"
           : isExhaustedActive
             ? "đã chạm trần đối ứng"
-            : "đang đối ứng"
+            : isEndedActive
+              ? "đã hết thời gian đối ứng"
+              : isNotStartedActive
+                ? "sắp mở đối ứng"
+                : "đang đối ứng"
   const progressValue = isFulfilled ? verifiedAmountVnd : primaryMatch.matched_commitment_vnd
   const matchPercent = progressPercent(progressValue, primaryMatch.match_cap_vnd)
 

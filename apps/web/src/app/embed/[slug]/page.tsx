@@ -23,6 +23,7 @@ import { daysLeft, formatDate, formatVnd, progressPercent } from "@/lib/format"
 import { SLUG_PATTERN } from "@/lib/slug"
 import {
   formatSponsorMatchRatio,
+  isSponsorMatchOpen,
   listPublicCampaignSponsorMatches,
   type PublicCampaignSponsorMatch,
 } from "@/lib/sponsor-matching"
@@ -134,9 +135,7 @@ export default async function EmbedCampaignPage({
   const canSupportNow = publicStatus && campaign.status === "live" && !expired && !notStarted
   const paymentsStopped = totals?.payments_stopped_at != null
   const activeSponsorMatch =
-    canSupportNow && !paymentsStopped
-      ? (sponsorMatches.find((match) => match.status === "active" && match.remaining_cap_vnd > 0) ?? null)
-      : null
+    canSupportNow && !paymentsStopped ? (sponsorMatches.find((match) => isSponsorMatchOpen(match, now)) ?? null) : null
   const validStartsAt = campaign.starts_at && !Number.isNaN(Date.parse(campaign.starts_at)) ? campaign.starts_at : null
 
   const metaParts = publicStatus

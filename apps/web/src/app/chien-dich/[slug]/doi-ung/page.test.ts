@@ -778,4 +778,59 @@ describe("CsrImpactCertificatePage money honesty, QR verification & A4 print hyg
       expect(badge.parentElement?.getAttribute("class")?.split(/\s+/)).toContain("min-w-0")
     }
   })
+
+  it("labels expired and not-yet-started active rounds honestly and excludes them from openAccruingCount (DOS/Give#1410)", async () => {
+    const baseHandler = state.anonHandler
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date("2026-02-05T00:00:00.000Z"))
+      state.anonHandler = (call) => {
+        if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+          return {
+            data: [
+              {
+                ...defaultSponsorMatches()[1],
+                id: "cert-expired-active",
+                sponsor_name: "Công ty Hết Hạn",
+                starts_at: "2026-01-01T00:00:00.000Z",
+                ends_at: "2026-01-31T23:59:59.000Z",
+                remaining_cap_vnd: 20_000_000,
+                matched_commitment_vnd: 20_000_000,
+                status: "active",
+              },
+              {
+                ...defaultSponsorMatches()[1],
+                id: "cert-future-active",
+                sponsor_name: "Công ty Sắp Mở",
+                starts_at: "2026-03-01T00:00:00.000Z",
+                ends_at: null,
+                remaining_cap_vnd: 30_000_000,
+                matched_commitment_vnd: 0,
+                status: "active",
+              },
+            ],
+          }
+        }
+        return baseHandler(call)
+      }
+
+      const html = renderToStaticMarkup(await CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) }))
+      const normalizedHtml = html.replace(/\u00a0/g, " ")
+      const doc = parseDoc(normalizedHtml)
+
+      expect(
+        doc.querySelector('[data-csr-sponsor-row="cert-expired-active"] [data-csr-row-badge]')?.textContent?.trim()
+      ).toBe("Đã hết thời gian đối ứng")
+      expect(
+        doc.querySelector('[data-csr-sponsor-row="cert-future-active"] [data-csr-row-badge]')?.textContent?.trim()
+      ).toBe("Sắp mở đối ứng")
+      expect(doc.querySelector("[data-csr-pending-total]")?.textContent).toContain(
+        "2 đợt đã chốt · chờ doanh nghiệp chuyển khoản"
+      )
+      expect(doc.querySelector("[data-csr-pending-total]")?.textContent).not.toContain("1 đợt đang mở")
+      expect(doc.querySelector("[data-csr-pending-total]")?.textContent).not.toContain("2 đợt đang mở")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

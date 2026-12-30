@@ -14,6 +14,8 @@ import { formatDate, formatVnd, progressPercent } from "@/lib/format"
 import {
   computeSponsorMatchPreview,
   formatSponsorMatchRatio,
+  getSponsorMatchWindowState,
+  isSponsorMatchOpen,
   partitionSponsorMatches,
   sanitizeSponsorExternalUrl,
   sanitizeSponsorLogoUrl,
@@ -299,12 +301,23 @@ function isReconciledFulfilledMatch(match: PublicCampaignSponsorMatch): boolean 
   )
 }
 
-function isOpenActiveMatch(match: PublicCampaignSponsorMatch): boolean {
-  return match.status === "active" && match.remaining_cap_vnd > 0
+function isOpenActiveMatch(match: PublicCampaignSponsorMatch, clockMs: number): boolean {
+  return isSponsorMatchOpen(match, clockMs)
 }
 
 function isExhaustedActiveMatch(match: PublicCampaignSponsorMatch): boolean {
-  return match.status === "active" && !isOpenActiveMatch(match)
+  return match.status === "active" && match.remaining_cap_vnd <= 0
+}
+
+function isEndedActiveMatch(match: PublicCampaignSponsorMatch, clockMs: number): boolean {
+  if (match.status !== "active" || isExhaustedActiveMatch(match)) return false
+  const windowState = getSponsorMatchWindowState(match, clockMs)
+  return windowState === "ended" || windowState === "invalid"
+}
+
+function isNotStartedActiveMatch(match: PublicCampaignSponsorMatch, clockMs: number): boolean {
+  if (match.status !== "active" || isExhaustedActiveMatch(match)) return false
+  return getSponsorMatchWindowState(match, clockMs) === "not_started"
 }
 
 function PrimarySponsorMatchBody({
@@ -312,11 +325,13 @@ function PrimarySponsorMatchBody({
   campaignSlug,
   canDonate,
   ambassadorRef,
+  clockMs,
 }: {
   match: PublicCampaignSponsorMatch
   campaignSlug: string
   canDonate: boolean
   ambassadorRef?: string | null
+  clockMs: number
 }) {
   const statusMeta = sponsorMatchStatusMeta(match.status)
   const ratioLabel = formatSponsorMatchRatio(match.ratio_num, match.ratio_den)
@@ -324,19 +339,32 @@ function PrimarySponsorMatchBody({
   const statementUrl = statementHref(campaignSlug, "all")
   const isReconciledFulfilled = isReconciledFulfilledMatch(match)
   const isUnreconciledFulfilled = match.status === "fulfilled" && !isReconciledFulfilled
-  const isOpenActive = isOpenActiveMatch(match)
+  const isOpenActive = isOpenActiveMatch(match, clockMs)
   const isExhaustedActive = isExhaustedActiveMatch(match)
+  const isEndedActive = isEndedActiveMatch(match, clockMs)
+  const isNotStartedActive = isNotStartedActiveMatch(match, clockMs)
   const capPercent = progressPercent(match.matched_commitment_vnd, match.match_cap_vnd)
   const safeRemainingCapVnd = match.remaining_cap_vnd > 0 ? match.remaining_cap_vnd : 0
   const transferDateIso = match.settlement_booked_at ?? match.fulfilled_at
   const verifiedAmount = isReconciledFulfilled ? (match.verified_amount_vnd as number) : 0
   const verifiedDiffersFromCap = isReconciledFulfilled && verifiedAmount !== match.match_cap_vnd
-  const primaryBadgeTone = isExhaustedActive ? "neutral" : isUnreconciledFulfilled ? "warning" : statusMeta.tone
+  const primaryBadgeTone =
+    isExhaustedActive || isEndedActive
+      ? "neutral"
+      : isNotStartedActive
+        ? "info"
+        : isUnreconciledFulfilled
+          ? "warning"
+          : statusMeta.tone
   const primaryBadgeLabel = isExhaustedActive
     ? "Đã chạm trần đối ứng"
-    : isUnreconciledFulfilled
-      ? "Chờ đối soát"
-      : statusMeta.label
+    : isEndedActive
+      ? "Đã hết thời gian đối ứng"
+      : isNotStartedActive
+        ? "Sắp mở đối ứng"
+        : isUnreconciledFulfilled
+          ? "Chờ đối soát"
+          : statusMeta.label
 
   return (
     <div>
@@ -372,8 +400,12 @@ function PrimarySponsorMatchBody({
             <p className="mt-1 text-sm text-muted tabular-nums">
               Tỷ lệ đối ứng {ratioLabel}
               {" · "}
-              Bắt đầu {formatDate(match.starts_at)}
-              {match.ends_at ? ` · Dự kiến đến ${formatDate(match.ends_at)}` : ""}
+              {isNotStartedActive ? `Mở từ ${formatDate(match.starts_at)}` : `Bắt đầu ${formatDate(match.starts_at)}`}
+              {match.ends_at
+                ? isEndedActive
+                  ? ` · Kết thúc ${formatDate(match.ends_at)}`
+                  : ` · Dự kiến đến ${formatDate(match.ends_at)}`
+                : ""}
             </p>
           </div>
         </div>
@@ -440,13 +472,21 @@ function PrimarySponsorMatchBody({
             <span className="font-medium text-fg tabular-nums">
               {isExhaustedActive
                 ? "Đã chạm trần cam kết đối ứng:"
-                : isUnreconciledFulfilled
-                  ? "Cam kết đối ứng chờ đối soát:"
-                  : "Cam kết đối ứng tạm tính:"}{" "}
+                : isEndedActive
+                  ? "Cam kết đối ứng khi hết hạn:"
+                  : isNotStartedActive
+                    ? "Cam kết đối ứng tạm tính:"
+                    : isUnreconciledFulfilled
+                      ? "Cam kết đối ứng chờ đối soát:"
+                      : "Cam kết đối ứng tạm tính:"}{" "}
               <span
                 className={clsx(
                   "font-bold",
-                  isExhaustedActive ? "text-fg" : isUnreconciledFulfilled ? "text-warning" : "text-primary"
+                  isExhaustedActive || isEndedActive || isNotStartedActive
+                    ? "text-fg"
+                    : isUnreconciledFulfilled
+                      ? "text-warning"
+                      : "text-primary"
                 )}
               >
                 {formatVnd(match.matched_commitment_vnd)}
@@ -476,6 +516,16 @@ function PrimarySponsorMatchBody({
                 <dt className="text-sm font-medium text-muted">Trạng thái đối soát</dt>
                 <dd className="mt-1 text-base font-bold text-warning">Chờ khớp sao kê</dd>
               </div>
+            ) : isEndedActive ? (
+              <div className="min-w-0">
+                <dt className="text-sm font-medium text-muted">Trạng thái đợt đối ứng</dt>
+                <dd className="mt-1 text-base font-bold text-muted">Đã hết thời gian</dd>
+              </div>
+            ) : isNotStartedActive ? (
+              <div className="min-w-0">
+                <dt className="text-sm font-medium text-muted">Thời điểm mở đối ứng</dt>
+                <dd className="mt-1 text-base font-bold text-fg tabular-nums">{formatDate(match.starts_at)}</dd>
+              </div>
             ) : (
               <div className="min-w-0">
                 <dt className="text-sm font-medium text-muted">Hạn mức đối ứng còn lại</dt>
@@ -498,6 +548,23 @@ function PrimarySponsorMatchBody({
               Đợt tài trợ đối ứng này đã chạm trần hạn mức (còn lại {formatVnd(0)}), nên các đóng góp mới sẽ không phát
               sinh thêm đối ứng {ratioLabel} cho đợt này. Doanh nghiệp sẽ chuyển khoản trực tiếp vào tài khoản nhận của
               chiến dịch để đối soát sao kê công khai.
+            </p>
+          )}
+
+          {isEndedActive && (
+            <p data-sponsor-window-ended-note className="mt-4 rounded-md bg-surface px-3 py-3 text-sm text-muted">
+              Đợt tài trợ đối ứng này đã hết thời gian áp dụng
+              {match.ends_at ? ` (kết thúc ngày ${formatDate(match.ends_at)})` : ""}, nên các đóng góp mới sẽ không phát
+              sinh thêm đối ứng {ratioLabel}. Doanh nghiệp sẽ chốt và chuyển khoản phần cam kết đã phát sinh trong thời
+              gian hợp lệ để đối soát sao kê công khai.
+            </p>
+          )}
+
+          {isNotStartedActive && (
+            <p data-sponsor-window-not-started-note className="mt-4 rounded-md bg-surface px-3 py-3 text-sm text-muted">
+              Đợt tài trợ đối ứng này sẽ bắt đầu từ ngày{" "}
+              <span className="font-semibold text-fg tabular-nums">{formatDate(match.starts_at)}</span>. Các đóng góp
+              ghi sổ trước thời điểm mở đợt chưa thuộc phạm vi đối ứng {ratioLabel}.
             </p>
           )}
 
@@ -544,14 +611,18 @@ export function SponsorMatchCard({
   canDonate = true,
   ambassadorRef,
   refCode,
+  nowMs,
 }: {
   matches: readonly PublicCampaignSponsorMatch[]
   campaignSlug: string
   canDonate?: boolean
   ambassadorRef?: string | null
   refCode?: string | null
+  nowMs?: number
 }) {
-  const { primary, others } = partitionSponsorMatches(matches)
+  const [fallbackNowMs] = useState<number>(() => Date.now())
+  const clockMs = typeof nowMs === "number" && Number.isFinite(nowMs) ? nowMs : fallbackNowMs
+  const { primary, others } = partitionSponsorMatches(matches, clockMs)
   if (!primary) return null
 
   const statementUrl = statementHref(campaignSlug, "all")
@@ -570,6 +641,7 @@ export function SponsorMatchCard({
         campaignSlug={campaignSlug}
         canDonate={canDonate}
         ambassadorRef={effectiveRef}
+        clockMs={clockMs}
       />
 
       {others.length > 0 && (
@@ -582,16 +654,25 @@ export function SponsorMatchCard({
               const isRoundReconciled = isReconciledFulfilledMatch(round)
               const isRoundUnreconciledFulfilled = round.status === "fulfilled" && !isRoundReconciled
               const isRoundExhaustedActive = isExhaustedActiveMatch(round)
-              const roundBadgeTone = isRoundExhaustedActive
-                ? "neutral"
-                : isRoundUnreconciledFulfilled
-                  ? "warning"
-                  : meta.tone
+              const isRoundEndedActive = isEndedActiveMatch(round, clockMs)
+              const isRoundNotStartedActive = isNotStartedActiveMatch(round, clockMs)
+              const roundBadgeTone =
+                isRoundExhaustedActive || isRoundEndedActive
+                  ? "neutral"
+                  : isRoundNotStartedActive
+                    ? "info"
+                    : isRoundUnreconciledFulfilled
+                      ? "warning"
+                      : meta.tone
               const roundBadgeLabel = isRoundExhaustedActive
                 ? "Đã chạm trần đối ứng"
-                : isRoundUnreconciledFulfilled
-                  ? "Chờ đối soát"
-                  : meta.shortLabel
+                : isRoundEndedActive
+                  ? "Đã hết thời gian đối ứng"
+                  : isRoundNotStartedActive
+                    ? "Sắp mở đối ứng"
+                    : isRoundUnreconciledFulfilled
+                      ? "Chờ đối soát"
+                      : meta.shortLabel
               const transferIso = round.settlement_booked_at ?? round.fulfilled_at
               const verified = isRoundReconciled ? (round.verified_amount_vnd as number) : 0
               return (
@@ -620,7 +701,7 @@ export function SponsorMatchCard({
                           data-sponsor-other-badge
                           tone={roundBadgeTone}
                           wrap
-                          className={isRoundExhaustedActive ? "border border-border" : undefined}
+                          className={isRoundExhaustedActive || isRoundEndedActive ? "border border-border" : undefined}
                         >
                           {roundBadgeLabel}
                         </Badge>
@@ -643,6 +724,17 @@ export function SponsorMatchCard({
                             Đã chạm trần cam kết:{" "}
                             <span className="font-semibold text-fg">{formatVnd(round.matched_commitment_vnd)}</span> /{" "}
                             {formatVnd(round.match_cap_vnd)} (còn lại {formatVnd(0)}, chưa cộng vào sổ cái)
+                          </>
+                        ) : isRoundEndedActive ? (
+                          <>
+                            Đã hết thời gian đối ứng:{" "}
+                            <span className="font-semibold text-fg">{formatVnd(round.matched_commitment_vnd)}</span> /{" "}
+                            {formatVnd(round.match_cap_vnd)} (chưa cộng vào sổ cái)
+                          </>
+                        ) : isRoundNotStartedActive ? (
+                          <>
+                            Mở từ <span className="font-semibold text-fg">{formatDate(round.starts_at)}</span> · Hạn mức{" "}
+                            {formatVnd(round.match_cap_vnd)} (chưa bắt đầu đối ứng)
                           </>
                         ) : (
                           <>

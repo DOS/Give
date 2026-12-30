@@ -65,7 +65,7 @@ import { acceptsPledges } from "@/lib/pledges"
 import { parsePreviewQueryParam, shouldShowRelatedCampaigns } from "@/lib/related-campaigns"
 import { listCampaignTiers, previewTiers } from "@/lib/reward-tiers"
 import { SLUG_PATTERN } from "@/lib/slug"
-import { formatSponsorMatchRatio, type PublicCampaignSponsorMatch } from "@/lib/sponsor-matching"
+import { formatSponsorMatchRatio, isSponsorMatchOpen, type PublicCampaignSponsorMatch } from "@/lib/sponsor-matching"
 import { fetchPublicCampaignSponsorMatchesStrict } from "@/lib/sponsor-matching.server"
 import { getMoneyTotals, raisedAmount } from "@/lib/statement"
 import { dbAs, dbService } from "@/lib/supabase"
@@ -496,8 +496,8 @@ export default async function CampaignPage({
     requestedShowHiddenWishes,
     canQueryRelated,
   })
-  const activeSponsorMatch =
-    sponsorMatches.find((match) => match.status === "active" && match.remaining_cap_vnd > 0) ?? null
+  const now = new Date()
+  const activeSponsorMatch = sponsorMatches.find((match) => isSponsorMatchOpen(match, now)) ?? null
   const shareSheetCsrProposalHref =
     donationsOpen &&
     !campaign.payments_stopped_at &&
@@ -990,6 +990,7 @@ export default async function CampaignPage({
                   campaignSlug={campaign.slug}
                   canDonate={canDonate}
                   ambassadorRef={validAmbassadorRef}
+                  nowMs={now.getTime()}
                 />
               )}
               <Suspense fallback={<CampaignTabNavSkeleton />}>

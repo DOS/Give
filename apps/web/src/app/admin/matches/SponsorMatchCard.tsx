@@ -112,6 +112,7 @@ export function SponsorMatchCard({ item }: { item: AdminSponsorMatchWorkbenchIte
     isOpen,
     isReconcilable,
     isExhaustedActive,
+    isExpiredActive,
     isReconciledFulfilled,
     isUnreconciledFulfilled,
     accrualPercent,
@@ -167,6 +168,11 @@ export function SponsorMatchCard({ item }: { item: AdminSponsorMatchWorkbenchIte
           {isOpen && own && (
             <Badge tone="warning" wrap>
               Kiểm tra bốn mắt
+            </Badge>
+          )}
+          {isExpiredActive && (
+            <Badge data-admin-match-expired-badge tone="warning" wrap>
+              Đã quá hạn đối ứng — cần chốt chuyển khoản
             </Badge>
           )}
           <Badge
