@@ -96,14 +96,27 @@ const SLUG_BENIGN_20XX_YEAR_RANGE_RE = new RegExp(
   "g"
 )
 const SLUG_BENIGN_YEAR_RANGE_RE = /(?<=^|[a-z]-)(?:19|20)\d{2}-(?:19|20)\d{2}(?=$|-[a-z])/g
+const SLUG_QUANTITY_UNIT_WORDS_SRC =
+  "suat|phan|goi|bo|em|ho|nguoi|chiec|cay|lop|truong|can|cuon|thung|trieu|ty|qua|bua|com|ao|sach|xe|nha|cau|be|chau|tre|gia|dinh|ban|lang|xa|thon|hoc|sinh|vien|tui|hop|kg|lit|met"
+const SLUG_BASE36_SUFFIX_SRC = "-(?=[a-z0-9]*[a-z])[a-z0-9]{5}$"
 const SLUG_DATE_PART_SRC =
   "(?:(?:0?[1-9]|[12]\\d|3[01])-(?:0?[1-9]|1[0-2])-(?:19|20)\\d{2}|(?:19|20)\\d{2}-(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\\d|3[01]))"
+const SLUG_DATE_20XX_PART_SRC =
+  "(?:(?:0?[1-9]|[12]\\d|3[01])-(?:0?[1-9]|1[0-2])-20\\d{2}|20\\d{2}-(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\\d|3[01]))"
+const SLUG_BENIGN_ORDINAL_DATE_RANGE_RE = new RegExp(
+  `(?<=^|-)(?:dot|lan|ky|khoa)-[1-9]\\d?-${SLUG_DATE_20XX_PART_SRC}-${SLUG_DATE_20XX_PART_SRC}(?:${SLUG_BASE36_SUFFIX_SRC}|(?=$|-[a-z]))`,
+  "g"
+)
 const SLUG_BENIGN_DATE_RANGE_RE = new RegExp(
-  `(?<=^|[a-z]-)(?:[1-9]\\d?-)?${SLUG_DATE_PART_SRC}-${SLUG_DATE_PART_SRC}(?:-(?:[1-9]\\d{0,2}-\\d{3}|[1-9]\\d{0,4})(?=-[a-z])|-(?=[a-z0-9]*[a-z])[a-z0-9]{5}$|(?=$|-[a-z]))`,
+  `(?<=^|[a-z]-)${SLUG_DATE_PART_SRC}-${SLUG_DATE_PART_SRC}(?:-(?:[1-9]\\d{0,2}-\\d{3}|[1-9]\\d{0,4})(?=-(?:${SLUG_QUANTITY_UNIT_WORDS_SRC})(?:-|$))|${SLUG_BASE36_SUFFIX_SRC}|(?=$|-[a-z]))`,
+  "g"
+)
+const SLUG_BENIGN_DATE_WITH_COUNT_RE = new RegExp(
+  `(?<=^|[a-z]-)${SLUG_DATE_20XX_PART_SRC}-(?:[1-9]\\d{0,2}-\\d{3}|[1-9]\\d{0,4})(?=-(?:${SLUG_QUANTITY_UNIT_WORDS_SRC})(?:-|$))`,
   "g"
 )
 const SLUG_BENIGN_DATE_RE = new RegExp(
-  `(?<=^|[a-z]-)(?:[1-9]\\d?-)?${SLUG_DATE_PART_SRC}(?:-(?:[1-9]\\d{0,2}-\\d{3}|[1-9]\\d{0,4})(?=-[a-z])|-(?=[a-z0-9]*[a-z])[a-z0-9]{5}$|(?=$|-[a-z]))`,
+  `(?<=^|[a-z]-)${SLUG_DATE_PART_SRC}(?:${SLUG_BASE36_SUFFIX_SRC}|(?=$|-[a-z]))`,
   "g"
 )
 const SLUG_BENIGN_VND_ROUND_RE = /(?<=^|-)[1-9]\d{0,2}(?:-000){2,}(?:d|vnd|dong)?(?=-|$)/g
@@ -115,7 +128,7 @@ const SLUG_PII_DISQUALIFYING_PREFIX_RE =
   /(?:^|-)(?:so-tai-khoan|tai-khoan|so-tk|sotk|stk|tk|acc|cccd|cmnd|sdt|dtdd|dt|tel|phone|hotline|zalo|vcb|vietcombank|tcb|techcombank|bidv|mb-bank|mbbank|mb|acb|vpbank|tpbank|vietinbank|agribank|sacombank)-$/
 const SLUG_BENIGN_YEAR_COUNT_RE =
   /(?<=^|[a-z]-)(?:(?:(?:0?[1-9]|1[0-2])-)?20\d{2}-(?:[1-9]\d{0,2}-\d{3}|[1-9]\d{0,4})|(?:[1-9]\d{0,2}-\d{3}|[1-9]\d{0,4})-(?:(?:0?[1-9]|1[0-2])-)?20\d{2})(?=$|-[a-z])/g
-const SLUG_TRAILING_YEAR_SUFFIX_RE = /(?<=^|-)20\d{2}-[a-z0-9]{5}$/
+const SLUG_TRAILING_YEAR_SUFFIX_RE = /(?<=^|-)20\d{2}-(?=[a-z0-9]*[a-z])[a-z0-9]{5}$/
 
 const UNLABELED_CURRENCY_AMOUNT_RE =
   /(?<![\p{L}0-9.,/+])(?<![\p{L}0-9]-)([1-9]\d{8,11})[ \t]*(?:₫|(?:đồng|vn[dđ]|đ)(?![\p{L}0-9]))/giu
@@ -262,7 +275,9 @@ function shieldBenignSlugTokens(slug: string): string {
     SLUG_BENIGN_MONTH_YEAR_RANGE_RE,
     SLUG_BENIGN_20XX_YEAR_RANGE_RE,
     SLUG_BENIGN_YEAR_RANGE_RE,
+    SLUG_BENIGN_ORDINAL_DATE_RANGE_RE,
     SLUG_BENIGN_DATE_RANGE_RE,
+    SLUG_BENIGN_DATE_WITH_COUNT_RE,
     SLUG_BENIGN_DATE_RE,
     SLUG_BENIGN_VND_ROUND_RE,
     SLUG_BENIGN_VND_CURRENCY_RE,

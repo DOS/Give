@@ -58,7 +58,8 @@ const DIGIT_BRIDGED_EMOJI_RE =
 const EMOJI_DASH_CLUSTER_RE =
   /(?<!\d)\d+(?:(?:[-\u2010-\u2015\u2212]|[ \t.\-\u2010-\u2015\u2212]*[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d][\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d \t.\-\u2010-\u2015\u2212]*)\d+)+/gu
 const TYPOGRAPHIC_DASH_RE = /[\u2010-\u2015\u2212]/g
-const YEAR_RANGE_RE = /(?<!\d)(?:19|20)\d{2}[-\u2010-\u2015\u2212](?:19|20)\d{2}(?!\d)/
+const YEAR_RANGE_RE =
+  /(?<!\d)(?<!\d[-\u2010-\u2015\u2212])(?:19|20)\d{2}[-\u2010-\u2015\u2212](?:19|20)\d{2}(?!\d)(?![-\u2010-\u2015\u2212]\d)/
 const DIGIT_EMOJI_CLUSTER_RE = /(?<!\d)\d+(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d]+\d+)+/gu
 
 /**

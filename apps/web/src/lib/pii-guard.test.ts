@@ -146,6 +146,7 @@ describe("shared browser-local Decree 13 PII guard (apps/web/src/lib/pii-guard.t
     expect(detectTextPiiKinds("2025\u20132026 🌱 0912\u2014345\u2014678")).toEqual(["phone"])
     expect(detectTextPiiKinds("0912\u2013345\u2013678 🌱 2025\u20132026")).toEqual(["phone"])
     expect(detectTextPiiKinds("2025\u20132026 🌱 0012\u20130304\u20135678")).toEqual(["cccd"])
+    expect(detectTextPiiKinds("2025\u20132026 🌱 0012\u20132000\u20131995")).toEqual(["cccd"])
     for (const text of [
       "2025\u20132026 🌱 100\u2013200 suất",
       "Khóa 15 🌱 2025\u20132026 🌱 100\u2013150\u2013200 suất",
