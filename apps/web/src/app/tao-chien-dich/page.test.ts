@@ -180,6 +180,15 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     expect(decree93Shortcut?.className).toContain("min-h-11")
     expect(decree93Shortcut?.className).toContain("link")
     expect(decree93Shortcut?.className).not.toContain("btn-primary")
+    expect(supportTools?.className).toContain("print:hidden")
+    const guideShortcut = supportTools?.querySelector('a[href="/huong-dan/tao-chien-dich-minh-bach"]')
+    expect(guideShortcut).not.toBeNull()
+    expect(guideShortcut?.getAttribute("data-guide-deep-link")).toBe("tao-chien-dich-minh-bach")
+    expect(guideShortcut?.textContent?.trim()).toBe("Hướng dẫn tạo chiến dịch trong 5 phút →")
+    expect(guideShortcut?.className).toContain("min-h-11")
+    expect(guideShortcut?.className).toContain("link")
+    expect(guideShortcut?.className).toContain("print:hidden")
+    expect(guideShortcut?.className).not.toContain("btn-primary")
 
     const stepItems = [...doc.querySelectorAll("[data-launch-step]")]
     expect(stepItems).toHaveLength(3)
@@ -305,6 +314,13 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     expect(posterLink?.className).toContain("min-h-11")
     expect(posterLink?.className).toContain("link")
     expect(posterLink?.className).not.toContain("btn-primary")
+    const guideLink = supportTools?.querySelector('a[href="/huong-dan/tao-chien-dich-minh-bach"]')
+    expect(guideLink).not.toBeNull()
+    expect(guideLink?.textContent?.trim()).toBe("Hướng dẫn tạo chiến dịch trong 5 phút →")
+    expect(guideLink?.className).toContain("min-h-11")
+    expect(guideLink?.className).toContain("link")
+    expect(guideLink?.className).toContain("print:hidden")
+    expect(guideLink?.className).not.toContain("btn-primary")
   })
 
   it("shows preserved Step 1 draft banner on organizer onboarding and pre-fills StartCampaignForm once organizer exists (DOS/Give#761)", async () => {

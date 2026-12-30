@@ -250,26 +250,31 @@ describe("PublicGuideHubPage (/huong-dan, Give v104B, DOS/Give#1425)", () => {
     expect(wrapper.querySelectorAll(".card .border")).toHaveLength(0)
   })
 
-  it("ensures all 4 contextual internal SEO topic links on tool pages match valid PUBLIC_GUIDES anchor IDs (Give v105B, DOS/Give#1436)", () => {
+  it("ensures all 6 contextual internal SEO links on tool/funnel pages point to canonical /huong-dan/<slug> pages with print:hidden and zero stale /huong-dan# anchors (Give v109E, DOS/Give#1484)", () => {
     const validGuideIds = new Set<string>(PUBLIC_GUIDES.map((guide) => guide.id))
-    const toolGuideLinks: readonly { pageRelPath: string; anchorId: string; requiresPrintHidden: boolean }[] = [
-      { pageRelPath: "../kiem-tra/page.tsx", anchorId: "kiem-tra-tu-thien", requiresPrintHidden: false },
-      { pageRelPath: "../nghi-dinh-93/page.tsx", anchorId: "gay-quy-nghi-dinh-93", requiresPrintHidden: true },
-      { pageRelPath: "../kiem-tra-sao-ke/page.tsx", anchorId: "sao-ke-cong-khai", requiresPrintHidden: false },
-      { pageRelPath: "../de-xuat-csr/page.tsx", anchorId: "tai-tro-doi-ung-csr", requiresPrintHidden: true },
+    const toolGuideLinks: readonly { pageRelPath: string; slug: string }[] = [
+      { pageRelPath: "../kiem-tra/page.tsx", slug: "kiem-tra-tu-thien" },
+      { pageRelPath: "../nghi-dinh-93/page.tsx", slug: "gay-quy-nghi-dinh-93" },
+      { pageRelPath: "../kiem-tra-sao-ke/page.tsx", slug: "sao-ke-cong-khai" },
+      { pageRelPath: "../de-xuat-csr/page.tsx", slug: "tai-tro-doi-ung-csr" },
+      { pageRelPath: "../chien-dich/page.tsx", slug: "ung-ho-an-toan" },
+      { pageRelPath: "../tao-chien-dich/page.tsx", slug: "tao-chien-dich-minh-bach" },
     ]
 
-    expect(toolGuideLinks).toHaveLength(4)
-    for (const { pageRelPath, anchorId, requiresPrintHidden } of toolGuideLinks) {
-      expect(validGuideIds.has(anchorId), `anchor #${anchorId} must exist in PUBLIC_GUIDES`).toBe(true)
+    expect(toolGuideLinks).toHaveLength(PUBLIC_GUIDES.length)
+    expect(new Set(toolGuideLinks.map((entry) => entry.slug))).toEqual(validGuideIds)
+
+    for (const { pageRelPath, slug } of toolGuideLinks) {
+      expect(validGuideIds.has(slug), `slug ${slug} must exist in PUBLIC_GUIDES`).toBe(true)
       const source = readFileSync(resolve(__dirname, pageRelPath), "utf8")
-      expect(source, `${pageRelPath} must link to /huong-dan#${anchorId}`).toContain(`href="/huong-dan#${anchorId}"`)
-      expect(source, `${pageRelPath} must include plain Vietnamese link copy`).toContain("Xem hướng dẫn chi tiết →")
-      if (requiresPrintHidden) {
-        expect(source, `${pageRelPath} must hide contextual guide link in print`).toMatch(
-          new RegExp(`href="/huong-dan#${anchorId}"[\\s\\S]{0,200}print:hidden`)
-        )
-      }
+      const canonicalHref = publicGuideHref(slug as (typeof PUBLIC_GUIDES)[number]["id"])
+      expect(source, `${pageRelPath} must link to canonical ${canonicalHref}`).toContain(`href="${canonicalHref}"`)
+      expect(source, `${pageRelPath} must not contain stale /huong-dan#${slug} anchor`).not.toContain(
+        `href="/huong-dan#${slug}"`
+      )
+      expect(source, `${pageRelPath} must hide contextual guide link in print`).toMatch(
+        new RegExp(`href="${canonicalHref}"[\\s\\S]{0,220}print:hidden`)
+      )
     }
   })
 })

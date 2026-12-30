@@ -3,6 +3,7 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import type { ReactNode } from "react"
 
+import { ShareButtons } from "@/components/ShareButtons"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import {
@@ -15,20 +16,82 @@ import {
   SparkIcon,
   UsersIcon,
 } from "@/components/ui/icons"
+import { siteOrigin } from "@/lib/auth/origin"
 import { safeJsonLd } from "@/lib/jsonld"
 import {
   buildPublicGuideDetailJsonLd,
+  CANONICAL_HUONG_DAN_ORIGIN,
   findPublicGuideBySlug,
   getRelatedPublicGuides,
   PUBLIC_GUIDE_SLUGS,
   PUBLIC_GUIDES,
   publicGuideHref,
+  type PublicGuide,
   type PublicGuideAction,
   type PublicGuideIconKey,
   type PublicGuideId,
 } from "@/lib/public-guides"
 
 export const dynamicParams = false
+
+/**
+ * Route-scoped A4 portrait print stylesheet for `/huong-dan/[slug]` (Give v109E,
+ * DOS/Give#1484). Kept strictly static and route-local so `globals.css` stays
+ * untouched while enforcing dark-on-white ink, linear A4 checklists, safe
+ * page-break boundaries, and expanded FAQ answers when printed.
+ */
+const GUIDE_DETAIL_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  [data-guide-detail-root] {",
+  "    background: #ffffff !important;",
+  "    color: #111318 !important;",
+  "    color-scheme: light;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "  }",
+  "  [data-guide-detail-root] .container-page {",
+  "    padding-top: 14px !important;",
+  "    padding-bottom: 14px !important;",
+  "  }",
+  "  [data-guide-detail-root] [data-guide-steps],",
+  "  [data-guide-detail-root] [data-guide-checklist],",
+  "  [data-guide-detail-root] [data-guide-detail-faq] {",
+  "    break-inside: auto !important;",
+  "    page-break-inside: auto !important;",
+  "  }",
+  "  [data-guide-detail-root] h1,",
+  "  [data-guide-detail-root] h2,",
+  "  [data-guide-detail-root] h3,",
+  "  [data-guide-detail-root] [data-faq-item] > summary {",
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  "  [data-guide-detail-root] [data-guide-steps] > li,",
+  "  [data-guide-detail-root] [data-guide-checklist] li,",
+  "  [data-guide-detail-root] [data-faq-item] {",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "  [data-guide-detail-root] [data-faq-item] summary svg {",
+  "    display: none !important;",
+  "  }",
+  "  @supports selector(::details-content) {",
+  "    [data-guide-detail-root] [data-faq-item]::details-content {",
+  "      display: block !important;",
+  "      opacity: 1 !important;",
+  "      block-size: auto !important;",
+  "      content-visibility: visible !important;",
+  "      overflow: visible !important;",
+  "      contain: none !important;",
+  "    }",
+  "  }",
+  "}",
+].join("\n")
+
+function buildGuideShareText(guide: PublicGuide): string {
+  return `Hướng dẫn miễn phí trên Give.vn: ${guide.summary}`
+}
 
 export function generateStaticParams(): Array<{ slug: PublicGuideId }> {
   return PUBLIC_GUIDE_SLUGS.map((slug) => ({ slug }))
@@ -110,10 +173,13 @@ function collectSecondaryLinks(
 
 /**
  * Dedicated Vietnamese Organic SEO Guide Detail page (`/huong-dan/[slug]`,
- * Give v106B, DOS/Give#1447).
+ * Give v106B, DOS/Give#1447; ShareButtons & A4 print CSS in Give v109E,
+ * DOS/Give#1484).
  *
  * Strict invariants:
- * - Zero DB queries, zero AI Gateway calls, zero client JS required.
+ * - Zero DB queries, zero AI Gateway calls; server-rendered guide content with
+ *   a lightweight `print:hidden` `ShareButtons` client island (1-click
+ *   Zalo/Facebook/Copy).
  * - Enumerates all 6 canonical slugs via `generateStaticParams()` with
  *   `dynamicParams = false` and `notFound()` guard (note: `RootLayout` reads
  *   `headers()`/`getSession()` for CSP and session chrome, so requests render
@@ -122,26 +188,32 @@ function collectSecondaryLinks(
  *   classes, zero `rounded-full` pills, zero nested `.card .card` borders,
  *   strictly 1 `.btn-primary` CTA linking directly to the matching Give.vn tool.
  * - Sequential heading hierarchy (`h1 -> h2 -> h3`), progressive disclosure via
- *   native `<details>`/`<summary>`, and Decree-13-safe `BreadcrumbList` + `HowTo`
- *   + `FAQPage` JSON-LD serialized via `safeJsonLd()`.
+ *   native `<details>`/`<summary>`, route-scoped A4 print CSS (zero `globals.css`
+ *   edits), and Decree-13-safe `BreadcrumbList` + `HowTo` + `FAQPage` JSON-LD
+ *   serialized via `safeJsonLd()`.
  */
 export default async function PublicGuideDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
   const guide = findPublicGuideBySlug(slug)
   if (!guide) notFound()
 
+  const origin = siteOrigin()
+  const canonicalPath = publicGuideHref(guide.id)
+  const canonicalUrl = `${CANONICAL_HUONG_DAN_ORIGIN}${canonicalPath}`
+  const shareText = buildGuideShareText(guide)
   const jsonLd = buildPublicGuideDetailJsonLd(guide)
   const secondaryLinks = collectSecondaryLinks(guide.toolAction.href, guide.primaryAction, guide.secondaryActions)
   const relatedGuides = getRelatedPublicGuides(guide)
 
   return (
-    <>
+    <div data-guide-detail-root>
+      <style data-guide-detail-print-css>{GUIDE_DETAIL_A4_PRINT_CSS}</style>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }} />
 
-      {/* Breadcrumb + Editorial Guide Hero + Single Primary Tool CTA */}
+      {/* Breadcrumb + Editorial Guide Hero + Single Primary Tool CTA + Share Bar */}
       <section aria-labelledby="guide-detail-heading" className="border-b border-border">
         <div className="container-page pt-6 pb-8 sm:pt-8 sm:pb-12 lg:pb-16">
-          <nav aria-label="Đường dẫn" className="text-sm text-muted">
+          <nav aria-label="Đường dẫn" className="text-sm text-muted print:hidden">
             <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <li>
                 <Link href="/" className="inline-flex min-h-11 items-center hover:text-fg hover:underline">
@@ -161,9 +233,9 @@ export default async function PublicGuideDetailPage({ params }: { params: Promis
             </ol>
           </nav>
 
-          <div className="mt-4 min-w-0">
+          <div className="mt-4 min-w-0 print:mt-0">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="inline-flex size-11 shrink-0 items-center justify-center rounded bg-primary-soft text-primary">
+              <span className="inline-flex size-11 shrink-0 items-center justify-center rounded bg-primary-soft text-primary print:hidden">
                 {renderGuideIcon(guide.icon)}
               </span>
               <Badge tone="brand" wrap>
@@ -181,8 +253,11 @@ export default async function PublicGuideDetailPage({ params }: { params: Promis
               {guide.title}
             </h1>
             <p className="mt-3 max-w-[68ch] text-muted sm:mt-4">{guide.summary}</p>
+            <p data-guide-print-source className="mt-3 hidden text-sm break-all text-muted print:block">
+              Nguồn chính thức: {canonicalUrl}
+            </p>
 
-            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2">
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2 print:hidden">
               <ButtonLink href={guide.toolAction.href} size="lg" className="max-sm:w-full">
                 {guide.toolAction.label}
               </ButtonLink>
@@ -195,6 +270,19 @@ export default async function PublicGuideDetailPage({ params }: { params: Promis
                   {action.label}
                 </Link>
               ))}
+            </div>
+
+            <div data-guide-share className="mt-6 max-w-[560px] border-t border-border pt-4 print:hidden">
+              <p className="mb-2 text-sm font-medium text-muted">
+                Chia sẻ hướng dẫn cho người thân &amp; nhóm cộng đồng
+              </p>
+              <ShareButtons
+                path={canonicalPath}
+                title={guide.title}
+                origin={origin}
+                surface="other"
+                shareText={shareText}
+              />
             </div>
           </div>
         </div>
@@ -213,7 +301,7 @@ export default async function PublicGuideDetailPage({ params }: { params: Promis
           Thực hiện lần lượt từng bước để bảo đảm minh bạch dòng tiền và an toàn thông tin cá nhân.
         </p>
 
-        <ol className="mt-6 grid gap-4 md:grid-cols-2 lg:gap-6" data-guide-steps>
+        <ol className="mt-6 grid gap-4 md:grid-cols-2 lg:gap-6 print:grid-cols-1 print:gap-3" data-guide-steps>
           {guide.steps.map((step, index) => (
             <li key={step.id} id={step.id} className="min-w-0 scroll-mt-24 card p-4 sm:p-6">
               <div className="flex items-start gap-3">
@@ -285,7 +373,10 @@ export default async function PublicGuideDetailPage({ params }: { params: Promis
       </section>
 
       {/* Related Guides Band (1/2/3 col grid per DESIGN.md 2.2) */}
-      <section aria-labelledby="guide-related-heading" className="mt-16 border-t border-border bg-surface lg:mt-24">
+      <section
+        aria-labelledby="guide-related-heading"
+        className="mt-16 border-t border-border bg-surface lg:mt-24 print:hidden"
+      >
         <div className="container-page py-12 lg:py-16">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 id="guide-related-heading" className="text-h2 text-balance">
@@ -317,6 +408,6 @@ export default async function PublicGuideDetailPage({ params }: { params: Promis
           </div>
         </div>
       </section>
-    </>
+    </div>
   )
 }

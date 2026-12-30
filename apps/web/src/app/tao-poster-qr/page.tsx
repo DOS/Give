@@ -26,11 +26,20 @@ export const metadata: Metadata = {
     title: `${PAGE_TITLE} · Give`,
     description: PAGE_DESCRIPTION,
     url: "/tao-poster-qr",
+    images: [
+      {
+        url: "/tao-poster-qr/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: "Tạo Poster VietQR Minh Bạch · 47 ngân hàng tại Việt Nam · 100% cục bộ trên trình duyệt · Chuẩn Nghị định 93/2021",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: `${PAGE_TITLE} · Give`,
     description: PAGE_DESCRIPTION,
+    images: ["/tao-poster-qr/opengraph-image"],
   },
 }
 

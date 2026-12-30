@@ -86,8 +86,17 @@ afterEach(() => {
 })
 
 describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
-  it("omits dead route revalidate and exports dynamic canonical/OpenGraph metadata across runtime Tingee states", () => {
+  it("omits dead route revalidate and exports dynamic canonical/OpenGraph/Twitter metadata across runtime Tingee states", () => {
     expect("revalidate" in pageModule).toBe(false)
+
+    const expectedOgImages = [
+      {
+        url: "/minh-bach/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: "Minh bạch & Sổ cái công khai · Give",
+      },
+    ]
 
     // Safe Mode (unconfigured)
     const safeMetadata = generateMetadata()
@@ -102,8 +111,18 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
       type: "website",
       siteName: "Give",
       locale: "vi_VN",
+      title: "Minh bạch & Sổ cái công khai · Give",
+      description: safeMetadata.description,
       url: "/minh-bach",
+      images: expectedOgImages,
     })
+    expect(safeMetadata.twitter).toMatchObject({
+      card: "summary_large_image",
+      title: "Minh bạch & Sổ cái công khai · Give",
+      description: safeMetadata.description,
+      images: ["/minh-bach/opengraph-image"],
+    })
+    expect(JSON.stringify(safeMetadata)).not.toMatch(/DOS\s*Claw|DOSafe|\bNAPAS\d*\b|Tingee/i)
 
     // Prod default: ACB-only (1 bank)
     stubTingeeEnv({ configured: true })
@@ -112,6 +131,14 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     expect(acbMetadata.description).toContain("các ngân hàng tại Việt Nam")
     expect(acbMetadata.description).not.toContain("NAPAS")
     expect(acbMetadata.description).not.toContain("15 ngân hàng")
+    expect(acbMetadata.openGraph).toMatchObject({
+      images: expectedOgImages,
+    })
+    expect(acbMetadata.twitter).toMatchObject({
+      card: "summary_large_image",
+      description: acbMetadata.description,
+      images: ["/minh-bach/opengraph-image"],
+    })
 
     // Full 15-bank rollout
     stubTingeeEnv({ configured: true, enabledBanks: ALL_LINKABLE_TINGEE_BANK_BINS.join(",") })
@@ -119,6 +146,14 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     expect(fullMetadata.description).toContain("dưới 60 giây cho 15 ngân hàng")
     expect(fullMetadata.description).toContain("các ngân hàng tại Việt Nam")
     expect(fullMetadata.description).not.toContain("NAPAS")
+    expect(fullMetadata.openGraph).toMatchObject({
+      images: expectedOgImages,
+    })
+    expect(fullMetadata.twitter).toMatchObject({
+      card: "summary_large_image",
+      description: fullMetadata.description,
+      images: ["/minh-bach/opengraph-image"],
+    })
   })
 
   it("renders live platform aggregates, both Give/Back 3-step flows, Decree 93/2021 rules, CSV/PDF verification, and FAQPage JSON-LD under full 15-bank config", async () => {

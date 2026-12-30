@@ -302,8 +302,9 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     expect(doc.querySelector('[data-template-panel="closing"]')?.className.split(/\s+/)).toContain("print:block")
     expect(doc.querySelectorAll("#hoi-dap-nghi-dinh-93 [data-force-mount]").length).toBe(DECREE_93_FAQS.length)
 
-    // Contextual SEO deep link to /huong-dan#gay-quy-nghi-dinh-93 stays print:hidden so A4 prints stay spotless (Give v105B, DOS/Give#1436)
-    const guideLink = doc.querySelector<HTMLAnchorElement>('a[href="/huong-dan#gay-quy-nghi-dinh-93"]')
+    // Contextual SEO deep link to canonical /huong-dan/gay-quy-nghi-dinh-93 stays print:hidden so A4 prints stay spotless (Give v105B -> v109E, DOS/Give#1484)
+    expect(doc.querySelector('a[href="/huong-dan#gay-quy-nghi-dinh-93"]')).toBeNull()
+    const guideLink = doc.querySelector<HTMLAnchorElement>('a[href="/huong-dan/gay-quy-nghi-dinh-93"]')
     expect(guideLink).not.toBeNull()
     expect(guideLink?.textContent?.trim()).toBe("Xem hướng dẫn chi tiết →")
     expect(guideLink?.className).toContain("min-h-11")

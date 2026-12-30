@@ -6,6 +6,7 @@ import { isUuid } from "@/lib/ids"
 import { dbService } from "@/lib/supabase"
 import {
   ALERT_SEND_TIMEOUT_MS,
+  campaignAlertExcerpt,
   dispatchCampaignAlertContinuation,
   FANOUT_DEFAULT_BUDGET_MS,
   fanOutCampaignEmailAlert,
@@ -87,7 +88,9 @@ function parseBody(raw: unknown): ParsedContinuationBody | null {
   const updateTitle =
     typeof body.updateTitle === "string" && body.updateTitle.trim() !== "" ? body.updateTitle.slice(0, 200) : null
   const updateExcerpt =
-    typeof body.updateExcerpt === "string" && body.updateExcerpt.trim() !== "" ? body.updateExcerpt.slice(0, 500) : null
+    typeof body.updateExcerpt === "string" && body.updateExcerpt.trim() !== ""
+      ? Array.from(body.updateExcerpt).slice(0, 500).join("")
+      : null
 
   let updateId: string | null = null
   if (body.updateId !== undefined && body.updateId !== null && body.updateId !== "") {
@@ -271,7 +274,7 @@ export async function POST(request: NextRequest) {
       updateRowEligible = false
     } else {
       resolvedUpdateTitle = upd.title ?? null
-      resolvedUpdateExcerpt = upd.body ?? null
+      resolvedUpdateExcerpt = campaignAlertExcerpt(upd.body)
     }
   }
 

@@ -1873,12 +1873,45 @@ describe("CampaignPage downloadable QR poster (DOS/Give#313 & #1032)", () => {
       slug: SLUG,
       campaignType: "give",
       isDemo: false,
+      showProgress: true,
     })
     const html = renderToStaticMarkup(resolvedTree)
     const doc = parseDoc(html)
     expect(doc.querySelector("[data-campaign-share-trigger]")?.textContent?.trim()).toBe("Chia sẻ")
     expect(html).not.toContain("0011012345678")
     expect(html).not.toContain("NGUYEN VAN SECRET")
+  })
+
+  it("drops the invite caption for a live give campaign without a usable payment account, and follows the progress-bar option (DOS/Give#1482)", async () => {
+    const renderCaption = async () =>
+      findShareSheetProps(await resolveServerTree(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+        ?.campaignCaption
+    const baseAnon = state.anonHandler
+
+    state.serviceHandler = (call) => (call.target === "rpc:payment_account" ? { data: null } : undefined)
+    expect(await renderCaption()).toBeNull()
+
+    state.serviceHandler = (call) =>
+      call.target === "rpc:payment_account"
+        ? {
+            data: {
+              channel: "statement_import",
+              bank_bin: "970436",
+              account_number: "0011012345678",
+              account_name: "NGUYEN VAN SECRET",
+            },
+          }
+        : undefined
+    state.anonHandler = (call) =>
+      call.target === "campaigns"
+        ? {
+            data: {
+              ...campaignFixture("live"),
+              display_options: { progress_bar: false, backers_count: true, time_remaining: true },
+            },
+          }
+        : baseAnon(call)
+    expect(await renderCaption()).toMatchObject({ slug: SLUG, showProgress: false })
   })
 
   it("hides 'Tải poster QR' and CampaignShareSheet on non-public preview pages", async () => {

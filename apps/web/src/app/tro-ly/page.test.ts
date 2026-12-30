@@ -42,7 +42,16 @@ afterEach(() => {
 })
 
 describe("PublicAssistantPage (/tro-ly, DOS/Give#574, #1063)", () => {
-  it("exports dynamic canonical Vietnamese SEO metadata for /tro-ly across runtime Tingee states with zero vendor jargon", () => {
+  it("exports dynamic canonical Vietnamese SEO, OpenGraph, and Twitter card metadata for /tro-ly across runtime Tingee states with zero vendor jargon", () => {
+    const expectedOgImages = [
+      {
+        url: "/tro-ly/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: "Trợ lý AI Give — Hỏi đáp thiện nguyện minh bạch, Nghị định 93/2021 & kiểm tra an toàn",
+      },
+    ]
+
     // Safe Mode
     const safeMetadata = generateMetadata()
     expect(safeMetadata.title).toContain("Trợ lý AI Give")
@@ -56,8 +65,18 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574, #1063)", () => {
       type: "website",
       siteName: "Give",
       locale: "vi_VN",
+      title: `${String(safeMetadata.title)} · Give`,
+      description: safeMetadata.description,
       url: "/tro-ly",
+      images: expectedOgImages,
     })
+    expect(safeMetadata.twitter).toMatchObject({
+      card: "summary_large_image",
+      title: `${String(safeMetadata.title)} · Give`,
+      description: safeMetadata.description,
+      images: ["/tro-ly/opengraph-image"],
+    })
+    expect(JSON.stringify(safeMetadata)).not.toMatch(FORBIDDEN_VENDOR_JARGON_REGEX)
 
     // Prod default: ACB-only (1 bank)
     stubTingeeEnv({ configured: true })
@@ -66,6 +85,14 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574, #1063)", () => {
     expect(acbMetadata.description).toContain("47 ngân hàng tại Việt Nam")
     expect(acbMetadata.description).not.toContain("15 ngân hàng")
     expect(String(acbMetadata.description ?? "")).not.toMatch(FORBIDDEN_VENDOR_JARGON_REGEX)
+    expect(acbMetadata.openGraph).toMatchObject({
+      images: expectedOgImages,
+    })
+    expect(acbMetadata.twitter).toMatchObject({
+      card: "summary_large_image",
+      description: acbMetadata.description,
+      images: ["/tro-ly/opengraph-image"],
+    })
 
     // Full 15-bank rollout
     stubTingeeEnv({ configured: true, enabledBanks: ALL_LINKABLE_TINGEE_BANK_BINS.join(",") })
@@ -73,6 +100,14 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574, #1063)", () => {
     expect(fullMetadata.description).toContain("dưới 60 giây cho 15 ngân hàng")
     expect(fullMetadata.description).toContain("47 ngân hàng tại Việt Nam")
     expect(String(fullMetadata.description ?? "")).not.toMatch(FORBIDDEN_VENDOR_JARGON_REGEX)
+    expect(fullMetadata.openGraph).toMatchObject({
+      images: expectedOgImages,
+    })
+    expect(fullMetadata.twitter).toMatchObject({
+      card: "summary_large_image",
+      description: fullMetadata.description,
+      images: ["/tro-ly/opengraph-image"],
+    })
   })
 
   it("renders chat-first above the fold with compact header, 1-tap role tabs, calm 1-line privacy footer + InfoTip, and DESIGN.md invariants", async () => {

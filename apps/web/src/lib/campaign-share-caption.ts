@@ -1,6 +1,13 @@
 import type { CampaignType } from "./campaigns"
 import { scrubCampaignTitleForShare } from "./donor-share-caption"
 import { formatVnd, progressPercent } from "./format"
+import {
+  CANONICAL_GIVE_SHARE_ORIGIN,
+  GV_DEMO_CODE_RE,
+  GV_RECEIPT_CODE_RE,
+  containsGvCode,
+  sanitizeGiveShareOrigin,
+} from "./give-share-origin"
 import { BRACKETED_VN_MOBILE_RE, INVISIBLE_CHARS_RE, detectTextPiiKinds, isLikelyVnIntlPhoneDigits } from "./pii-guard"
 import { SLUG_PATTERN } from "./slug"
 import { truncateCodePoints } from "./viral-sharing"
@@ -14,8 +21,8 @@ import { truncateCodePoints } from "./viral-sharing"
  * - 100% browser-local & SSR-safe: zero server-only, Node, Supabase, or AI SDK
  *   imports; zero network calls; $0 Vercel AI Gateway spend.
  * - Type-system boundary: accepts ONLY public campaign metadata (`title`,
- *   `slug`, `campaignType`, `isDemo`, `goalVnd`, `raisedVnd`, `origin`). Donor
- *   PII, bank accounts, organizer contact info, and `GV…` receipt codes cannot
+ *   `slug`, `campaignType`, `isDemo`, `goalVnd`, `raisedVnd`, `showProgress`,
+ *   `origin`). Donor PII, bank accounts, organizer contact info, and `GV…` receipt codes cannot
  *   be passed.
  * - Strict origin allowlisting: accepts only `https://give.vn` (canonicalizing
  *   `www.give.vn`) and valid non-PII, non-`GV` `https://<subdomain>.give.vn`
@@ -34,7 +41,7 @@ import { truncateCodePoints } from "./viral-sharing"
  *   mistakes a demo for a live fundraising appeal.
  */
 
-export const CAMPAIGN_SHARE_CAPTION_CANONICAL_ORIGIN = "https://give.vn"
+export const CAMPAIGN_SHARE_CAPTION_CANONICAL_ORIGIN = CANONICAL_GIVE_SHARE_ORIGIN
 export const CAMPAIGN_SHARE_CAPTION_VERIFY_LINE = "Kiểm tra độ tin cậy tại give.vn/kiem-tra"
 export const CAMPAIGN_SHARE_CAPTION_COPY_LABEL = "Chép lời mời Zalo / FB"
 export const CAMPAIGN_SHARE_CAPTION_TOAST_LABEL = "lời mời gửi Zalo / Facebook"
@@ -44,12 +51,7 @@ export const CAMPAIGN_SHARE_CAPTION_SLUG_MAX = 80
 const MAX_RAW_TITLE_CHARS = 2000
 const MAX_SAFE_VND = 1_000_000_000_000_000
 
-const SUBDOMAIN_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 const EXTRA_INVISIBLE_FILLERS_RE = /[\u115f\u1160\u17b4\u17b5\u2065\u206a-\u206f]/g
-
-const GV_DEMO_CODE_RE =
-  /(?<![\p{L}0-9])GV[-\u2010-\u2015\u2212]DEMO[-\u2010-\u2015\u2212][A-Z0-9]{2,12}(?![\p{L}0-9])/giu
-const GV_RECEIPT_CODE_RE = /(?<![\p{L}0-9])GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,10}(?![\p{L}0-9])/giu
 
 // Internal sentinel (stripped from user input by stripControlChars before scrubbing)
 // so crafted text cannot reconstruct a visible redaction marker.
@@ -64,7 +66,12 @@ const UNICODE_EMAIL_RE = /(?<![^\s<>()[\],;:"'])[^\s@<>()[\],;:"']+@[^\s@<>()[\]
 // Disjoint digit vs separator classes guarantee linear-time matching across
 // parenthesized/bracketed phones, typographic dashes, slashes, underscores,
 // middots, commas, and emoji-bridged digit sequences.
-const DIGIT_EMOJI_CLUSTER_RE = /\d+(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d]+\d+)+/gu
+const DIGIT_EMOJI_CLUSTER_RE = /(?<!\d)\d+(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d]+\d+)+/gu
+// 8+ digits spread over keycaps, emojis, spaces, or dashes (`0️⃣9️⃣1️⃣…`, `0912 🌱 345 678`).
+// Only used on titles that already failed `detectTextPiiKinds`.
+const SPREAD_EMOJI_DIGITS_RE =
+  /\+?\d(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d\u20e3 .\-\u2010-\u2015\u2212]*\d){7,}(?:\ufe0f*\u20e3)?/gu
+const EMOJI_OR_KEYCAP_RE = /[\p{Extended_Pictographic}\u20e3]/u
 const FLEX_GROUPED_DIGITS_RE = /(?:[(\[]\s*)?\+?\d+(?:[\s./_,·\-\u2010-\u2015\u2212()[\]]{1,4}\d+)+(?:\s*[)\]])?/g
 const BRACKETED_VN_PHONE_RE =
   /(?:(?<!\d)(?<!\d\s)[(\[]\s*(?:\+?84[\s.\-\u2010-\u2015\u2212]?0?|0)[235789]\d{0,3}\s*[)\]][\s.\-\u2010-\u2015\u2212()[\]]*\d(?:[\s.\-\u2010-\u2015\u2212]?\d){4,8}|(?<![A-Za-z0-9*]|\d\.)(?:\+?84[\s.\-\u2010-\u2015\u2212]?0?|0)[235789]\d{0,2}\s*[(\[]\s*\d{2,4}\s*[)\]][\s.\-\u2010-\u2015\u2212()[\]]*\d(?:[\s.\-\u2010-\u2015\u2212]?\d){3,7})/g
@@ -177,11 +184,9 @@ export interface CampaignShareCaptionInput {
   readonly isDemo?: boolean
   readonly goalVnd?: number | null
   readonly raisedVnd?: number | null
+  /** `false` omits the percentage when the organizer hides the progress bar. Defaults to `true`. */
+  readonly showProgress?: boolean
   readonly origin?: string | null
-}
-
-function containsGvCode(text: string): boolean {
-  return new RegExp(GV_DEMO_CODE_RE.source, "iu").test(text) || new RegExp(GV_RECEIPT_CODE_RE.source, "iu").test(text)
 }
 
 function stripControlChars(raw: string): string {
@@ -212,48 +217,13 @@ function cleanDanglingPunctuation(raw: string): string {
     .trim()
 }
 
-function isDisallowedSubdomain(subPart: string): boolean {
-  // Reject any subdomain whose combined digits reach 8+ (phone/CCCD/account-like)
-  // or embeds a GV… reference/demo code or triggers Decree 13 PII detection.
-  if (subPart.replace(/\D/g, "").length >= 8) return true
-  if (containsGvCode(subPart)) return true
-  return detectTextPiiKinds(`https://${subPart}.give.vn`).length > 0
-}
-
 /**
  * Sanitizes an origin strictly to `https://give.vn` (canonicalizing
  * `https://www.give.vn`) or a valid non-PII, non-`GV`
  * `https://<subdomain>.give.vn` host without credentials or custom ports.
  */
 export function sanitizeCampaignShareOrigin(origin?: string | null): string {
-  if (typeof origin !== "string") return CAMPAIGN_SHARE_CAPTION_CANONICAL_ORIGIN
-  const trimmed = origin.trim()
-  if (!trimmed) return CAMPAIGN_SHARE_CAPTION_CANONICAL_ORIGIN
-  try {
-    const parsed = new URL(trimmed)
-    if (parsed.protocol !== "https:") return CAMPAIGN_SHARE_CAPTION_CANONICAL_ORIGIN
-    if (parsed.username !== "" || parsed.password !== "" || parsed.port !== "") {
-      return CAMPAIGN_SHARE_CAPTION_CANONICAL_ORIGIN
-    }
-    const host = parsed.hostname.toLowerCase()
-    if (host === "give.vn" || host === "www.give.vn") {
-      return CAMPAIGN_SHARE_CAPTION_CANONICAL_ORIGIN
-    }
-    if (host.endsWith(".give.vn")) {
-      const subPart = host.slice(0, -".give.vn".length)
-      const subLabels = subPart.split(".")
-      if (
-        subLabels.length > 0 &&
-        subLabels.every((label) => SUBDOMAIN_LABEL_RE.test(label)) &&
-        !isDisallowedSubdomain(subPart)
-      ) {
-        return `https://${host}`
-      }
-    }
-    return CAMPAIGN_SHARE_CAPTION_CANONICAL_ORIGIN
-  } catch {
-    return CAMPAIGN_SHARE_CAPTION_CANONICAL_ORIGIN
-  }
+  return sanitizeGiveShareOrigin(origin)
 }
 
 function shieldUnformattedVndInSlug(slug: string): string {
@@ -331,6 +301,15 @@ export function sanitizeCampaignShareSlug(slug: string | null | undefined): stri
     return null
   }
   return slug
+}
+
+function redactSpreadEmojiNumber(match: string): string {
+  if (!EMOJI_OR_KEYCAP_RE.test(match) || detectTextPiiKinds(match).length === 0) return match
+  // The match can start at an unrelated number (`2026 🌱 0912 🌱 345 678`): keep what precedes a phone.
+  const phoneStart = match.search(/(?<!\d)(?:0|\+?84)[\ufe0f\u20e3]*(?=[^\d]*\d)/u)
+  const before = phoneStart > 0 ? match.slice(0, phoneStart) : ""
+  const keepBefore = before.replace(/\D/g, "").length < 8 && detectTextPiiKinds(match.slice(phoneStart)).length > 0
+  return `${keepBefore ? before : ""} ${REDACT_SENTINEL} `
 }
 
 function redactGroupedPiiDigits(text: string): string {
@@ -432,6 +411,18 @@ export function scrubCampaignShareTitle(rawTitle: string, maxChars = CAMPAIGN_SH
   cleaned = cleanDanglingPunctuation(cleaned)
   if (!cleaned) return ""
 
+  // Remove only the emoji- or keycap-split number so the rest of the title survives
+  // the fail-closed checks below.
+  if (detectTextPiiKinds(cleaned).length > 0) {
+    cleaned = cleanDanglingPunctuation(
+      cleaned
+        .replace(SPREAD_EMOJI_DIGITS_RE, redactSpreadEmojiNumber)
+        .replace(LABELED_SENTINEL_RE, " ")
+        .replace(REDACT_SENTINEL_RE, " ")
+    )
+    if (!cleaned) return ""
+  }
+
   // Defense-in-depth pass through Give's shared donor-caption title scrubber.
   const scrubbed = scrubCampaignTitleForShare(cleaned, MAX_RAW_TITLE_CHARS, MAX_RAW_TITLE_CHARS)
   if (!scrubbed) return ""
@@ -475,6 +466,7 @@ function formatCleanVnd(amount: number): string {
 function buildProgressSnippet(
   campaignType: CampaignType,
   isDemo: boolean,
+  showProgress: boolean,
   goalVnd?: number | null,
   raisedVnd?: number | null
 ): string | null {
@@ -485,11 +477,11 @@ function buildProgressSnippet(
   const verb = campaignType === "back" ? "Đã cam kết" : "Đã nhận"
 
   if (validGoal !== null && validRaised !== null) {
-    const pct = progressPercent(validRaised, validGoal)
+    const pctSuffix = showProgress ? ` · ${progressPercent(validRaised, validGoal)}%` : ""
     if (isDemo) {
-      return `Số liệu minh họa: ${verb.toLowerCase()} ${formatCleanVnd(validRaised)} / mục tiêu ${formatCleanVnd(validGoal)} · ${pct}%`
+      return `Số liệu minh họa: ${verb.toLowerCase()} ${formatCleanVnd(validRaised)} / mục tiêu ${formatCleanVnd(validGoal)}${pctSuffix}`
     }
-    return `${verb} ${formatCleanVnd(validRaised)} / mục tiêu ${formatCleanVnd(validGoal)} · ${pct}%`
+    return `${verb} ${formatCleanVnd(validRaised)} / mục tiêu ${formatCleanVnd(validGoal)}${pctSuffix}`
   }
 
   if (validGoal !== null) {
@@ -581,6 +573,7 @@ export function buildCampaignShareCaption({
   isDemo = false,
   goalVnd,
   raisedVnd,
+  showProgress = true,
   origin,
 }: CampaignShareCaptionInput): string | null {
   const rawTitle = typeof title === "string" ? title.trim() : ""
@@ -592,7 +585,7 @@ export function buildCampaignShareCaption({
   const safeOrigin = sanitizeCampaignShareOrigin(origin)
   const resolvedType: CampaignType = campaignType === "back" ? "back" : "give"
   const cleanTitle = scrubCampaignShareTitle(rawTitle)
-  const progressSnippet = buildProgressSnippet(resolvedType, isDemo, goalVnd, raisedVnd)
+  const progressSnippet = buildProgressSnippet(resolvedType, isDemo, showProgress, goalVnd, raisedVnd)
 
   const candidate = assembleFourLineCaption({
     cleanTitle,

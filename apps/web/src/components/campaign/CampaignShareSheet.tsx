@@ -131,6 +131,7 @@ export function CampaignShareSheet({
             isDemo: false,
             goalVnd: posterData.goalVnd ?? null,
             raisedVnd: posterData.raisedVnd ?? null,
+            showProgress: posterData.showProgressBar,
             origin: posterData.origin ?? origin,
           }
         : null

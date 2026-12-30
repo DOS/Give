@@ -34,6 +34,20 @@ export const metadata: Metadata = {
     title: `${PAGE_TITLE} · Give`,
     description: PAGE_DESCRIPTION,
     url: "/kiem-tra",
+    images: [
+      {
+        url: "/kiem-tra/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: "Kiểm tra link kêu gọi thiện nguyện, SĐT, số tài khoản & ảnh chụp trước khi chuyển tiền · Give",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${PAGE_TITLE} · Give`,
+    description: PAGE_DESCRIPTION,
+    images: ["/kiem-tra/opengraph-image"],
   },
 }
 
@@ -187,11 +201,11 @@ export default async function PublicAiCheckerPage({ searchParams }: PublicAiChec
           ))}
         </ul>
 
-        <div className="mt-4">
+        <div className="mt-4 print:hidden">
           <Link
-            href="/huong-dan#kiem-tra-tu-thien"
+            href="/huong-dan/kiem-tra-tu-thien"
             data-guide-deep-link="kiem-tra-tu-thien"
-            className="inline-flex min-h-11 items-center text-sm link"
+            className="inline-flex min-h-11 items-center text-sm link print:hidden"
           >
             Xem hướng dẫn chi tiết →
           </Link>

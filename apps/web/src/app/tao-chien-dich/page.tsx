@@ -274,7 +274,11 @@ export default async function StartPage({
 
 function SupportToolsSection() {
   return (
-    <aside aria-labelledby="support-tools-heading" data-support-tools className="border-t border-border pt-6">
+    <aside
+      aria-labelledby="support-tools-heading"
+      data-support-tools
+      className="border-t border-border pt-6 print:hidden"
+    >
       <h2 id="support-tools-heading" className="text-sm font-medium text-muted">
         Cần hỗ trợ thêm?
       </h2>
@@ -299,6 +303,16 @@ function SupportToolsSection() {
         </span>
         <Link href="/tao-poster-qr" className="inline-flex min-h-11 items-center link">
           Tạo Poster VietQR
+        </Link>
+        <span aria-hidden className="text-border">
+          ·
+        </span>
+        <Link
+          href="/huong-dan/tao-chien-dich-minh-bach"
+          data-guide-deep-link="tao-chien-dich-minh-bach"
+          className="inline-flex min-h-11 items-center link print:hidden"
+        >
+          Hướng dẫn tạo chiến dịch trong 5 phút →
         </Link>
       </div>
     </aside>

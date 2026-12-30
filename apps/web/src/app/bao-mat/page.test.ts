@@ -3,6 +3,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
+import { CONFIRM_TTL_HOURS } from "@/lib/campaign-email-alerts"
 import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
 
 import PrivacyPage, { metadata } from "./page"
@@ -74,8 +75,8 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544, #1095)", () => {
     const text = doc.body.textContent ?? ""
 
     // Effective date & Decree 13 alignment.
-    expect(text).toContain("Cập nhật lần cuối: 22/12/2026")
-    expect(text).toContain("Phiên bản 1.2")
+    expect(text).toContain("Cập nhật lần cuối: 30/12/2026")
+    expect(text).toContain("Phiên bản 1.3")
     expect(text).toContain("Nghị định 13/2023/NĐ-CP")
     expect(text).toContain("tối thiểu hóa dữ liệu")
 
@@ -191,6 +192,34 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544, #1095)", () => {
     expect(doc.querySelector('a[href="/dieu-khoan"]')?.className).toContain("min-h-11")
   })
 
+  it("discloses zero-login campaign email subscribers with the retention the purge job applies (DOS/Give#1475)", () => {
+    const { doc } = renderPrivacyPage()
+    const itemText = (sectionId: string, item: string) =>
+      (
+        doc.getElementById(sectionId)?.querySelector(`li[data-privacy-email-subscribers="${item}"]`)?.textContent ?? ""
+      ).replace(/\s+/g, " ")
+
+    const collection = itemText("toi-thieu-hoa-du-lieu", "collection")
+    expect(collection).toContain("Người đăng ký nhận email thông báo chiến dịch (không cần tài khoản)")
+    expect(collection).toContain("địa chỉ email, chiến dịch bạn chọn")
+    expect(collection).toContain("sau khi bạn mở liên kết trong hộp thư và bấm xác nhận")
+    expect(collection).toContain("hủy nhận bất cứ lúc nào qua liên kết hủy đăng ký trong mỗi email")
+
+    // Mirrors give.purge_expired_campaign_email_subscribers: pending rows go 7 days after the
+    // 48-hour link expires, unsubscribed rows after 30 days, confirmed rows are never purged.
+    const retention = itemText("xac-thuc-luu-tru", "retention")
+    expect(retention).toContain(
+      `tự xóa sau 7 ngày kể từ khi liên kết xác nhận (hiệu lực ${CONFIRM_TTL_HOURS} giờ) hết hạn`
+    )
+    expect(retention).toContain("đã hủy nhận tự xóa sau 30 ngày")
+    expect(retention).toContain(
+      "Email đã xác nhận được lưu, kể cả sau khi chiến dịch kết thúc, cho đến khi bạn hủy nhận hoặc gửi yêu cầu xóa"
+    )
+    expect(doc.querySelector('[data-privacy-email-subscribers="retention"] a')?.getAttribute("href")).toBe(
+      "#quyen-chu-the-du-lieu"
+    )
+  })
+
   it("enforces DESIGN.md, canonical links, sequential headings, unique IDs, and valid WebPage JSON-LD", () => {
     const { html, doc } = renderPrivacyPage()
 
@@ -235,8 +264,8 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544, #1095)", () => {
     expect(parsed.name).toBe("Chính sách bảo mật & Bảo vệ dữ liệu cá nhân")
     expect(parsed.url).toMatch(/\/bao-mat$/)
     expect(parsed.inLanguage).toBe("vi-VN")
-    expect(parsed.dateModified).toBe("2026-12-22")
-    expect(parsed.version).toBe("1.2")
+    expect(parsed.dateModified).toBe("2026-12-30")
+    expect(parsed.version).toBe("1.3")
   })
 
   it("removes raw internal config, vendor names, and engineering jargon across metadata and visible copy (DOS/Give#838, #1095)", () => {
@@ -285,7 +314,7 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544, #1095)", () => {
     )
     expect(doc.querySelector("article")?.getAttribute("class") ?? "").not.toContain("print:hidden")
     expect(doc.querySelector("article")?.textContent).toContain("Điều 9 Nghị định 13/2023/NĐ-CP")
-    expect(root?.textContent).toContain("Phiên bản 1.2")
+    expect(root?.textContent).toContain("Phiên bản 1.3")
     expect(html).not.toMatch(RAW_PALETTE_REGEX)
   })
 })

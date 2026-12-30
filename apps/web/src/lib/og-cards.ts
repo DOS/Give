@@ -859,11 +859,11 @@ export function buildCsrProposalOgCardModel(): BrandOgCardModel {
 
 export function buildAssistantOgCardModel(): BrandOgCardModel {
   return buildBrandOgCardModel({
-    eyebrow: "Trợ lý AI Give · DOS Claw",
-    headline: "Hướng dẫn Nghị định 93/2021, dự toán & phòng chống gian lận",
+    eyebrow: "Trợ lý AI Give · Hỏi đáp tức thì",
+    headline: "Hỏi đáp thiện nguyện minh bạch, sao kê & Nghị định 93",
     subtitle:
-      "Hỏi đáp tiếng Việt về tài khoản chuyên biệt, mô hình không giữ tiền, tài trợ CSR 1:1 và nhận diện cờ đỏ thiện nguyện",
-    stats: ["Trợ lý DOS Claw", "Nghị định 93/2021", "Miễn phí · Không lưu"],
+      "Gợi ý theo vai trò Người ủng hộ, Người tổ chức & Doanh nghiệp CSR · Miễn phí, không giữ tiền, không lưu hội thoại",
+    stats: ["Hỏi đáp tiếng Việt", "Nghị định 93/2021", "Miễn phí · Không lưu"],
     footer: "give.vn/tro-ly",
     footerNote: "Give.vn · Minh bạch từng đồng",
   })

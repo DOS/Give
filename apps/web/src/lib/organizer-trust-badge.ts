@@ -1,3 +1,10 @@
+import {
+  CANONICAL_GIVE_SHARE_ORIGIN,
+  GV_DEMO_CODE_RE,
+  GV_RECEIPT_CODE_RE,
+  containsGvCode,
+  sanitizeGiveShareOrigin,
+} from "./give-share-origin"
 import { isNavigableOrganizerHandle, normalizeOrganizerHandle, organizerProfileHref } from "./organizer-handle"
 import { BRACKETED_VN_MOBILE_RE, INVISIBLE_CHARS_RE, detectTextPiiKinds } from "./pii-guard"
 import { truncateCodePoints } from "./viral-sharing"
@@ -27,11 +34,10 @@ import { truncateCodePoints } from "./viral-sharing"
  *   display names).
  */
 
-export const ORGANIZER_TRUST_BADGE_CANONICAL_ORIGIN = "https://give.vn"
+export const ORGANIZER_TRUST_BADGE_CANONICAL_ORIGIN = CANONICAL_GIVE_SHARE_ORIGIN
 export const ORGANIZER_TRUST_BADGE_DISPLAY_NAME_MAX = 80
 export const ORGANIZER_TRUST_BADGE_IFRAME_HEIGHT = 240
 
-const SUBDOMAIN_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 const BIDI_CONTROL_RE = /[\u202a-\u202e\u2066-\u2069]/g
 
 const URL_RE = /https?:\/\/[^\s<>"')\]}]+/gi
@@ -50,12 +56,6 @@ const YEAR_RANGE_RE = /^(?:19|20)\d{2}[\s\u2013-](?:19|20)\d{2}$/
 const FORMATTED_DATE_RE = /^(?:\d{1,2}[.-]\d{1,2}[.-](?:19|20)\d{2}|(?:19|20)\d{2}[.-]\d{1,2}[.-]\d{1,2})$/
 const FORMATTED_VND_DOTS_RE = /^[1-9]\d{0,2}(?:\.\d{3}){2,}$/
 const SPOOFED_VERIFIED_CLAIM_RE = /\(?\s*[đd][ãa]\s+x[áa]c\s+minh\s*\)?/giu
-const GV_DEMO_CODE_RE = /(?<![\p{L}0-9])GV-DEMO-[A-Z0-9]{2,12}(?![\p{L}0-9])/giu
-const GV_RECEIPT_CODE_RE = /(?<![\p{L}0-9])GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,10}(?![\p{L}0-9])/giu
-
-function containsGvCode(text: string): boolean {
-  return new RegExp(GV_DEMO_CODE_RE.source, "iu").test(text) || new RegExp(GV_RECEIPT_CODE_RE.source, "iu").test(text)
-}
 
 const PII_LABEL_CORE =
   "(?:số\\s+tài\\s+khoản|so\\s+tai\\s+khoan|tài\\s+khoản|tai\\s+khoan|STK|số\\s*TK|so\\s*TK|TK|ACC|CCCD|CMND|SĐT|SDT|ĐTDĐ|DTDD|ĐT|DT|TEL|PHONE|Hotline|Zalo|LH|Liên\\s+hệ|Email|Mail|mailto|VCB|Vietcombank|TCB|Techcombank|BIDV|MB\\s*Bank|ACB|VPBank|TPBank|VietinBank|Agribank|Sacombank)"
@@ -114,38 +114,11 @@ export function escapeHtml(value: string): string {
  * Sanitizes an origin strictly to `https://give.vn` (canonicalizing
  * `https://www.give.vn`) or `https://<subdomain>.give.vn`. Rejects non-HTTPS,
  * embedded credentials, custom ports, localhost, Vercel preview aliases,
- * malformed strings, and arbitrary third-party hosts.
+ * malformed strings, third-party hosts, and punycode, phone/account-like, or
+ * `GV…` subdomains.
  */
 export function sanitizeTrustBadgeOrigin(origin?: string | null): string {
-  if (typeof origin !== "string") return ORGANIZER_TRUST_BADGE_CANONICAL_ORIGIN
-  const candidate = origin.trim()
-  if (!candidate) return ORGANIZER_TRUST_BADGE_CANONICAL_ORIGIN
-  try {
-    const parsed = new URL(candidate)
-    if (parsed.protocol !== "https:") return ORGANIZER_TRUST_BADGE_CANONICAL_ORIGIN
-    if (parsed.username !== "" || parsed.password !== "" || parsed.port !== "") {
-      return ORGANIZER_TRUST_BADGE_CANONICAL_ORIGIN
-    }
-    const host = parsed.hostname.toLowerCase()
-    if (host === "give.vn" || host === "www.give.vn") {
-      return ORGANIZER_TRUST_BADGE_CANONICAL_ORIGIN
-    }
-    if (host.endsWith(".give.vn")) {
-      const subLabels = host.slice(0, -".give.vn".length).split(".")
-      if (subLabels.length > 0 && subLabels.every((label) => SUBDOMAIN_LABEL_RE.test(label))) {
-        const safeOrigin = `https://${host}`
-        // Intentional defense-in-depth parity with `csr-proposal.ts` (DOS/Give#1446):
-        // Give.vn does not issue 9+ digit numeric or `GV…` receipt-code subdomains.
-        if (/\d{9,}/.test(safeOrigin) || detectTextPiiKinds(safeOrigin).length > 0 || containsGvCode(safeOrigin)) {
-          return ORGANIZER_TRUST_BADGE_CANONICAL_ORIGIN
-        }
-        return safeOrigin
-      }
-    }
-    return ORGANIZER_TRUST_BADGE_CANONICAL_ORIGIN
-  } catch {
-    return ORGANIZER_TRUST_BADGE_CANONICAL_ORIGIN
-  }
+  return sanitizeGiveShareOrigin(origin)
 }
 
 function hasPiiDigitSequenceInHandle(normalizedHandle: string): boolean {

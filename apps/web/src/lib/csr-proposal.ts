@@ -1,4 +1,5 @@
-import { sanitizeDonorShareOrigin, scrubCampaignTitleForShare } from "./donor-share-caption"
+import { scrubCampaignTitleForShare } from "./donor-share-caption"
+import { CANONICAL_GIVE_SHARE_ORIGIN, sanitizeGiveShareOrigin } from "./give-share-origin"
 import { INVISIBLE_CHARS_RE, detectTextPiiKinds, isLikelyVnIntlPhoneDigits } from "./pii-guard"
 
 /**
@@ -691,7 +692,6 @@ export const CSR_EXECUTIVE_PITCH_TOAST_LABEL = "tin nhắn gửi Sếp / Ban CSR
 export const CSR_PUBLIC_ANNOUNCEMENT_COPY_LABEL = "Chép bài công bố CSR"
 export const CSR_PUBLIC_ANNOUNCEMENT_TOAST_LABEL = "bài công bố đồng hành CSR"
 
-const CANONICAL_CSR_ORIGIN = "https://give.vn"
 const MAX_EXECUTIVE_SCENARIO_VND = BigInt("999999999999999")
 const ALLOWED_SCENARIO_RATIOS = new Set<string>(CSR_RATIO_OPTIONS.map((option) => option.id))
 const EXEC_ZERO_WIDTH_RE = /[\u00AD\u200B-\u200D\u2060\uFEFF\uE000-\uF8FF]/g
@@ -714,13 +714,6 @@ const EXEC_ORPHAN_LABEL_RE =
 const EXEC_TRAILING_SEP_RE = /(?<![\s\-–\u2014,:;|/•·])[\s\-–\u2014,:;|/•·]+$/u
 const EXEC_LEADING_SEP_RE = /^[\s\-–\u2014,:;|/•·]+/u
 const EXEC_LONG_DIGITS_RE = /\d{8,}/
-const EXEC_ORIGIN_LONG_DIGITS_RE = /\d{9,}/
-const EXEC_GV_DEMO_CODE_RE = /(?<![\p{L}0-9])GV-DEMO-[A-Z0-9]{2,12}(?![\p{L}0-9])/iu
-const EXEC_GV_RECEIPT_CODE_RE = /(?<![\p{L}0-9])GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,10}(?![\p{L}0-9])/iu
-
-function containsGvCode(text: string): boolean {
-  return EXEC_GV_DEMO_CODE_RE.test(text) || EXEC_GV_RECEIPT_CODE_RE.test(text)
-}
 
 /**
  * Input accepted by `buildCsrExecutivePitchMessage`. Intentionally omits
@@ -956,18 +949,6 @@ function scrubCsrExecutiveText(raw: string | undefined, maxLength = 120): string
   return detectTextPiiKinds(bounded).length === 0 ? bounded : ""
 }
 
-function sanitizeSafeExecutiveOrigin(origin: string | null | undefined): string {
-  const candidate = sanitizeDonorShareOrigin(origin)
-  if (
-    EXEC_ORIGIN_LONG_DIGITS_RE.test(candidate) ||
-    detectTextPiiKinds(candidate).length > 0 ||
-    containsGvCode(candidate)
-  ) {
-    return CANONICAL_CSR_ORIGIN
-  }
-  return candidate
-}
-
 function buildCsrExecutiveScenarioUrl(
   origin: string | null | undefined,
   sectorId: CsrSectorPresetId,
@@ -975,7 +956,7 @@ function buildCsrExecutiveScenarioUrl(
   durationDays: number,
   customTitle?: string
 ): { url: string; hasCompleteAmounts: boolean } {
-  const safeOrigin = sanitizeSafeExecutiveOrigin(origin)
+  const safeOrigin = sanitizeGiveShareOrigin(origin)
   const hasPositiveCap = math.maxSponsorMatchVnd > BigInt(0) && math.maxSponsorMatchVnd <= MAX_EXECUTIVE_SCENARIO_VND
   const hasPositiveGoal = math.communityTargetVnd > BigInt(0) && math.communityTargetVnd <= MAX_EXECUTIVE_SCENARIO_VND
 
@@ -1119,7 +1100,7 @@ export function buildCsrExecutivePitchMessage(input: CsrExecutivePitchInput = {}
   })
 
   if (detectTextPiiKinds(message).length > 0) {
-    const safeFallbackLink = buildCsrExecutiveScenarioUrl(CANONICAL_CSR_ORIGIN, preset.id, math, durationDays)
+    const safeFallbackLink = buildCsrExecutiveScenarioUrl(CANONICAL_GIVE_SHARE_ORIGIN, preset.id, math, durationDays)
     return assembleCsrExecutivePitchLines({
       sponsorCompany: "",
       campaignTitle: preset.defaultCampaignTitle,
@@ -1206,7 +1187,7 @@ function assembleCsrPublicAnnouncementPost(params: {
  * - Legal neutrality (`#1208` / `CitEligibilityNote`): never fabricates or
  *   implies `20%` CIT savings, `TT 96/2015`, or tax/TNDN deductibility claims.
  * - Decree 13 zero-PII: reuses `scrubCsrExecutiveText` +
- *   `sanitizeSafeExecutiveOrigin`, ignores any runtime contact fields, and
+ *   `sanitizeGiveShareOrigin`, ignores any runtime contact fields, and
  *   enforces `detectTextPiiKinds(post) === []` fail-closed.
  * - Plain language: zero internal vendor or implementation jargon.
  */
@@ -1225,7 +1206,7 @@ export function buildCsrPublicAnnouncementPost(input: CsrPublicAnnouncementInput
   })
 
   if (detectTextPiiKinds(post).length > 0) {
-    const safeFallbackLink = buildCsrExecutiveScenarioUrl(CANONICAL_CSR_ORIGIN, preset.id, math, durationDays)
+    const safeFallbackLink = buildCsrExecutiveScenarioUrl(CANONICAL_GIVE_SHARE_ORIGIN, preset.id, math, durationDays)
     return assembleCsrPublicAnnouncementPost({
       sponsorCompany: "",
       campaignTitle: preset.defaultCampaignTitle,

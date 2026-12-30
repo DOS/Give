@@ -20,7 +20,7 @@ async function renderPublicAiCheckerPage(params?: Record<string, string | string
 }
 
 describe("PublicAiCheckerPage (/kiem-tra, DOS/Give#1034 UX Wave 2C, DOS/Give#1394)", () => {
-  it("exports canonical Vietnamese SEO metadata for /kiem-tra", () => {
+  it("exports canonical Vietnamese SEO, OpenGraph, and Twitter card metadata for /kiem-tra", () => {
     expect(metadata.title).toContain("Kiểm tra độ tin cậy")
     expect(metadata.description).toContain("Facebook")
     expect(metadata.description).toContain("Threads")
@@ -35,7 +35,22 @@ describe("PublicAiCheckerPage (/kiem-tra, DOS/Give#1034 UX Wave 2C, DOS/Give#139
       siteName: "Give",
       locale: "vi_VN",
       url: "/kiem-tra",
+      images: [
+        {
+          url: "/kiem-tra/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Kiểm tra link kêu gọi thiện nguyện, SĐT, số tài khoản & ảnh chụp trước khi chuyển tiền · Give",
+        },
+      ],
     })
+    expect(metadata.twitter).toMatchObject({
+      card: "summary_large_image",
+      title: `${String(metadata.title)} · Give`,
+      description: metadata.description,
+      images: ["/kiem-tra/opengraph-image"],
+    })
+    expect(JSON.stringify(metadata)).not.toMatch(/DOS\s*Claw|DOSafe|\bNAPAS\d*\b|Tingee|4\s*lớp/i)
   })
 
   it("renders a clean hero stripped of Decree 93/13 citations, feature badges, and competing links, opening directly to the 1-box smart checker", async () => {
@@ -113,12 +128,14 @@ describe("PublicAiCheckerPage (/kiem-tra, DOS/Give#1034 UX Wave 2C, DOS/Give#139
     expect(doc.querySelector('a[href="/lien-he#bao-cao-vi-pham"]')).not.toBeNull()
     expect(doc.querySelector('a[href="/bao-mat"]')).not.toBeNull()
 
-    // Contextual SEO deep link to /huong-dan#kiem-tra-tu-thien below the hero (Give v105B, DOS/Give#1436)
-    const guideLink = doc.querySelector<HTMLAnchorElement>('a[href="/huong-dan#kiem-tra-tu-thien"]')
+    // Contextual SEO deep link to canonical /huong-dan/kiem-tra-tu-thien below the hero (Give v105B -> v109E, DOS/Give#1484)
+    expect(doc.querySelector('a[href="/huong-dan#kiem-tra-tu-thien"]')).toBeNull()
+    const guideLink = doc.querySelector<HTMLAnchorElement>('a[href="/huong-dan/kiem-tra-tu-thien"]')
     expect(guideLink).not.toBeNull()
     expect(guideLink?.textContent?.trim()).toBe("Xem hướng dẫn chi tiết →")
     expect(guideLink?.className).toContain("min-h-11")
     expect(guideLink?.className).toContain("link")
+    expect(guideLink?.className).toContain("print:hidden")
     expect(guideLink?.className).not.toContain("btn-primary")
     expect(PUBLIC_GUIDES.some((g) => g.id === "kiem-tra-tu-thien")).toBe(true)
 

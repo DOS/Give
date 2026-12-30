@@ -734,6 +734,16 @@ export default async function CampaignsPage({
           Kiểm tra ngay
         </Link>
       </aside>
+
+      <div className="mt-4 print:hidden">
+        <Link
+          href="/huong-dan/ung-ho-an-toan"
+          data-guide-deep-link="ung-ho-an-toan"
+          className="inline-flex min-h-11 items-center text-sm link print:hidden"
+        >
+          Xem hướng dẫn ủng hộ an toàn &amp; tra cứu biên nhận →
+        </Link>
+      </div>
     </div>
   )
 }

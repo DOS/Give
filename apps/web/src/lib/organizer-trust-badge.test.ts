@@ -340,4 +340,9 @@ describe("organizer-trust-badge (Give v105C, DOS/Give#1437)", () => {
     )
     expect(unverifiedKit?.badgeText).toBe("Huy hiệu minh bạch Give.vn · Minh bạch 0% phí")
   })
+
+  it("scrubs typographic-dash demo codes from display names (DOS/Give#1482)", () => {
+    expect(scrubTrustBadgeDisplayName("Quỹ Bản Mây GV\u2013DEMO\u2013204")).toBe("Quỹ Bản Mây")
+    expect(scrubTrustBadgeDisplayName("Quỹ Bản Mây GV\u2212DEMO\u2014204")).toBe("Quỹ Bản Mây")
+  })
 })

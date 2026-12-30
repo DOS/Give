@@ -45,7 +45,16 @@ afterEach(() => {
 })
 
 describe("AboutPage (/gioi-thieu, DOS/Give#544, UX Wave 6A DOS/Give#1084)", () => {
-  it("generates runtime-accurate canonical and OpenGraph metadata in plain Vietnamese across Tingee states (DOS/Give#886, #1084)", () => {
+  it("generates runtime-accurate canonical, OpenGraph, and Twitter card metadata in plain Vietnamese across Tingee states (DOS/Give#886, #1084, Give v109D, DOS/Give#1483)", () => {
+    const expectedOgImages = [
+      {
+        url: "/gioi-thieu/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: "Giới thiệu Give — Nền tảng gây quỹ minh bạch 0% phí, không giữ tiền · Give",
+      },
+    ]
+
     const safeMeta = generateMetadata()
     expect(safeMeta.title).toBe("Giới thiệu Give — Nền tảng gây quỹ minh bạch không giữ tiền")
     expect(safeMeta.description).toContain("không giữ tiền")
@@ -62,8 +71,17 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544, UX Wave 6A DOS/Give#1084)", () =
       siteName: "Give",
       locale: "vi_VN",
       title: "Giới thiệu Give — Nền tảng gây quỹ minh bạch không giữ tiền · Give",
+      description: safeMeta.description,
       url: "/gioi-thieu",
+      images: expectedOgImages,
     })
+    expect(safeMeta.twitter).toMatchObject({
+      card: "summary_large_image",
+      title: "Giới thiệu Give — Nền tảng gây quỹ minh bạch không giữ tiền · Give",
+      description: safeMeta.description,
+      images: ["/gioi-thieu/opengraph-image"],
+    })
+    expect(JSON.stringify(safeMeta)).not.toMatch(BANNED_PLAIN_LANGUAGE_REGEX)
 
     // ACB-only Prod default
     vi.stubEnv("TINGEE_CLIENT_ID", "client_prod")
@@ -72,6 +90,14 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544, UX Wave 6A DOS/Give#1084)", () =
     expect(acbMeta.description).toContain("dưới 60 giây cho ngân hàng ACB")
     expect(acbMeta.description).not.toContain("15 ngân hàng")
     expect(acbMeta.description).not.toMatch(BANNED_PLAIN_LANGUAGE_REGEX)
+    expect(acbMeta.openGraph).toMatchObject({
+      images: expectedOgImages,
+    })
+    expect(acbMeta.twitter).toMatchObject({
+      card: "summary_large_image",
+      description: acbMeta.description,
+      images: ["/gioi-thieu/opengraph-image"],
+    })
 
     // Full 15-bank rollout
     vi.stubEnv("TINGEE_ENABLED_BANKS", ALL_LINKABLE_TINGEE_BANK_BINS.join(","))
@@ -79,6 +105,14 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544, UX Wave 6A DOS/Give#1084)", () =
     expect(fullMeta.description).toContain("dưới 60 giây cho 15 ngân hàng")
     expect(fullMeta.description).toContain("hầu hết ngân hàng Việt Nam")
     expect(fullMeta.description).not.toMatch(BANNED_PLAIN_LANGUAGE_REGEX)
+    expect(fullMeta.openGraph).toMatchObject({
+      images: expectedOgImages,
+    })
+    expect(fullMeta.twitter).toMatchObject({
+      card: "summary_large_image",
+      description: fullMeta.description,
+      images: ["/gioi-thieu/opengraph-image"],
+    })
   })
 
   it("covers zero-custody, 0% fee, Give & Back modes, 15 realtime banks, plain-Vietnamese bank & CSR copy, Decree 93, DOS Labs Vietnam, and editorial cross-links", () => {
