@@ -96,6 +96,9 @@ const PRIMARY_PUBLIC_SURFACES = [
   "lib/ai-screening/checker-presets.ts",
   "app/quan-ly/chien-dich/[id]/AiPrecheckCard.tsx",
   "app/quan-ly/chien-dich/[id]/OrganizerAssistantCard.tsx",
+  "lib/campaign-starter-templates.ts",
+  "components/campaign/CampaignStarterTemplates.tsx",
+  "app/tao-chien-dich/PublicLaunchStepPreview.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [

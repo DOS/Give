@@ -9,6 +9,7 @@ import { Field } from "@/components/ui/Field"
 import { HeartIcon, LedgerIcon, SparkIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { CAMPAIGN_GOAL_PRESETS, VndAmountField } from "@/components/VndAmountField"
+import { getCampaignStarterTemplate } from "@/lib/campaign-starter-templates"
 import {
   CAMPAIGN_TEMPLATES,
   formatTemplateGoal,
@@ -120,10 +121,29 @@ export function StartCampaignForm({
     [baseInitialDraft, rawSession, browserSearch]
   )
 
-  const [selectedId, setSelectedId] = useState<CampaignTemplateId>("blank")
+  const [selectedIdOverride, setSelectedIdOverride] = useState<CampaignTemplateId | null>(null)
   const [previewType, setPreviewType] = useState<CampaignType>(initialType)
   const [previewTitle, setPreviewTitle] = useState<string>(initialTitle)
   const [goalOverride, setGoalOverride] = useState<{ amount: number | null; syncKey: number } | null>(null)
+  const hydratedStarter = hydratedDraft.starterTemplateId
+    ? getCampaignStarterTemplate(hydratedDraft.starterTemplateId)
+    : null
+  const hydratedTemplateId: CampaignTemplateId =
+    hydratedStarter && hydratedStarter.type === hydratedDraft.campaignType && hydratedStarter.type === previewType
+      ? hydratedStarter.campaignTemplateId
+      : "blank"
+  const selectedId: CampaignTemplateId = selectedIdOverride ?? hydratedTemplateId
+  const rawHydratedSummary = (hydratedDraft.summary ?? "").trim()
+  const rawHydratedStory = (hydratedDraft.story ?? "").trim()
+  const hasCustomHydratedOutline =
+    (rawHydratedSummary.length > 0 || rawHydratedStory.length > 0) &&
+    (!hydratedStarter ||
+      (rawHydratedSummary !== "" && rawHydratedSummary !== hydratedStarter.summary.trim()) ||
+      (rawHydratedStory !== "" && rawHydratedStory !== hydratedStarter.story.trim()))
+  const shouldSubmitHydratedOutline =
+    hasCustomHydratedOutline || (selectedId === hydratedTemplateId && previewType === hydratedDraft.campaignType)
+  const hydratedSummary = shouldSubmitHydratedOutline ? rawHydratedSummary : ""
+  const hydratedStory = shouldSubmitHydratedOutline ? rawHydratedStory : ""
   const effectiveGoalVnd: number | null = goalOverride ? goalOverride.amount : hydratedDraft.goalVnd
   const goalSyncKey: number = goalOverride?.syncKey ?? 0
 
@@ -237,7 +257,7 @@ export function StartCampaignForm({
   function selectTemplate(template: CampaignTemplate) {
     if (template.id === selectedId) return
     const previous = CAMPAIGN_TEMPLATES.find((t) => t.id === selectedId)
-    setSelectedId(template.id)
+    setSelectedIdOverride(template.id)
     setPreviewType(template.type)
 
     if (giveRadioRef.current) giveRadioRef.current.checked = template.type === "give"
@@ -263,7 +283,7 @@ export function StartCampaignForm({
   function handleTypeChange(nextType: CampaignType) {
     setPreviewType(nextType)
     if (activeTemplate && !isTemplateCompatibleWithType(activeTemplate, nextType)) {
-      setSelectedId("blank")
+      setSelectedIdOverride("blank")
       if (activeTemplate.suggestedGoal !== null && effectiveGoalVnd === activeTemplate.suggestedGoal) {
         setGoalOverride((prev) => ({
           amount: null,
@@ -298,6 +318,8 @@ export function StartCampaignForm({
     <div className="mt-6 grid gap-8 lg:grid-cols-12 lg:items-start lg:gap-6 [&>*]:min-w-0">
       <ActionForm action={isHydrated ? handleCreateAction : action} className="max-w-160 space-y-6 lg:col-span-8">
         <input type="hidden" name="template_id" value={selectedId} />
+        {hydratedSummary.length > 0 && <input type="hidden" name="summary" value={hydratedSummary} />}
+        {hydratedStory.length > 0 && <input type="hidden" name="story" value={hydratedStory} />}
 
         <div className="noscript:hidden">
           <div className="mb-2 flex items-center gap-1.5">

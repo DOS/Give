@@ -712,4 +712,78 @@ describe("createCampaign templates (DOS/Give#338)", () => {
       warnSpy.mockRestore()
     }
   })
+
+  it("persists validated Step 1 summary and story with both a template and blank, and rejects oversized outline before querying (Give v103C, DOS/Give#1413)", async () => {
+    // 1. With a matching template, submitted Step 1 summary/story take precedence over generic template defaults
+    state.handler = (call) => {
+      if (call.target === "categories") return { data: [HEALTHCARE_CAT, TECH_CAT] }
+      if (call.target === "campaigns") return { data: { id: CAMPAIGN } }
+      if (call.target === "rpc:upsert_campaign_faq") return { data: [{ id: "faq-id" }] }
+      return undefined
+    }
+
+    await expect(
+      createCampaign(
+        null,
+        campaignForm({
+          type: "back",
+          title: "Dự án sáng tạo cộng đồng Đà Lạt",
+          goal_amount: "80.000.000",
+          template_id: "creative_product",
+          summary: "  Tóm tắt Step 1 tùy chỉnh  ",
+          story: "## Mốc 1\r\nChi tiết minh bạch",
+        })
+      )
+    ).rejects.toThrow(`NEXT_REDIRECT /quan-ly/chien-dich/${CAMPAIGN}`)
+
+    expect(op(state.calls[1], "insert")?.[0]).toEqual({
+      slug: "quy-hoc-bong-first",
+      type: "back",
+      funding_model: "all_or_nothing",
+      organizer_id: USER,
+      title: "Dự án sáng tạo cộng đồng Đà Lạt",
+      goal_amount: 80_000_000,
+      category_id: TECH_CAT.id,
+      summary: "Tóm tắt Step 1 tùy chỉnh",
+      story: "## Mốc 1\nChi tiết minh bạch",
+    })
+
+    // 2. With blank template, submitted Step 1 summary/story are still persisted
+    state.calls.length = 0
+    await expect(
+      createCampaign(
+        null,
+        campaignForm({
+          type: "give",
+          title: "Bữa cơm vùng cao Mường Tè",
+          goal_amount: "50.000.000",
+          template_id: "blank",
+          summary: "Tóm tắt viết tay ở Bước 1",
+          story: "## Hoàn cảnh\nNội dung viết tay",
+        })
+      )
+    ).rejects.toThrow(`NEXT_REDIRECT /quan-ly/chien-dich/${CAMPAIGN}`)
+
+    expect(op(state.calls[0], "insert")?.[0]).toEqual({
+      slug: "quy-hoc-bong-first",
+      type: "give",
+      funding_model: "flexible",
+      organizer_id: USER,
+      title: "Bữa cơm vùng cao Mường Tè",
+      goal_amount: 50_000_000,
+      summary: "Tóm tắt viết tay ở Bước 1",
+      story: "## Hoàn cảnh\nNội dung viết tay",
+    })
+
+    // 3. Oversized summary (>200 chars) or story (>50,000 chars) is rejected before opening DB client
+    state.calls.length = 0
+    vi.mocked(dbAs).mockClear()
+    const tooLongSummary = await createCampaign(null, campaignForm({ summary: "a".repeat(201) }))
+    expect(tooLongSummary?.ok).toBe(false)
+    expect(dbAs).not.toHaveBeenCalled()
+
+    const tooLongStory = await createCampaign(null, campaignForm({ story: "b".repeat(50_001) }))
+    expect(tooLongStory?.ok).toBe(false)
+    expect(dbAs).not.toHaveBeenCalled()
+  })
 })
