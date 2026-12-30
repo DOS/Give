@@ -29,7 +29,7 @@ export interface OrganizerFaqReplyKitProps {
 /**
  * Collapsed-by-default native `<details>` kit on `/quan-ly/chien-dich/[id]`
  * giving organizers 4 crisp, plain-Vietnamese 1-click reply templates for the
- * most common donor trust questions on Facebook/Zalo (Give v106D — DOS/Give#1449).
+ * most common donor trust questions on Facebook/Zalo (Give v106D, DOS/Give#1449).
  *
  * Design, accessibility & security invariants:
  * - Zero extra DB queries, zero network calls, $0 Vercel AI Gateway spend.
@@ -146,7 +146,7 @@ export function OrganizerFaqReplyKit({
                   id={fieldId}
                   readOnly
                   value={item.reply}
-                  rows={4}
+                  rows={5}
                   onFocus={(event) => event.currentTarget.select()}
                   data-faq-reply-text={item.id}
                   className="w-full resize-none rounded border border-border bg-raised p-3 font-sans text-sm leading-relaxed text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"

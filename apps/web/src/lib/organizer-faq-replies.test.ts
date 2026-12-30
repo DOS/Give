@@ -31,7 +31,7 @@ const BANNED_JARGON_PATTERNS: readonly RegExp[] = [
   /\b(?:supabase|vercel|payos)\b/i,
 ]
 
-describe("organizer-faq-replies (Give v106D — DOS/Give#1449)", () => {
+describe("organizer-faq-replies (Give v106D, DOS/Give#1449)", () => {
   it("stays strictly client-safe with zero server-only, Node, Supabase, or AI SDK imports", () => {
     const source = readFileSync(resolve(__dirname, "./organizer-faq-replies.ts"), "utf8")
     expect(source).not.toMatch(
@@ -39,7 +39,7 @@ describe("organizer-faq-replies (Give v106D — DOS/Give#1449)", () => {
     )
   })
 
-  it("builds all 4 plain-Vietnamese donor trust reply templates with canonical public links", () => {
+  it("builds all 4 plain-Vietnamese donor trust reply templates with canonical public links and honest disbursement wording", () => {
     const kit = buildOrganizerFaqReplyKit({
       slug: "xay-truong-ban-may",
       campaignTitle: "Xây điểm trường mầm non Bản Mây",
@@ -81,19 +81,22 @@ describe("organizer-faq-replies (Give v106D — DOS/Give#1449)", () => {
     expect(disbursement.id).toBe("disbursement-proof")
     expect(disbursement.question).toBe("Khi nào giải ngân và xem chứng từ ở đâu?")
     expect(disbursement.reply).toContain("chứng từ")
+    expect(disbursement.reply).toContain("Chưa giải trình")
+    expect(disbursement.reply).not.toContain("kèm chứng từ")
     expect(disbursement.reply).toContain("https://give.vn/chien-dich/xay-truong-ban-may")
     expect(disbursement.reply).toContain("https://give.vn/chien-dich/xay-truong-ban-may/sao-ke")
     expect(disbursement.reply).toContain("https://give.vn/kiem-tra")
 
     for (const item of kit!.items) {
       expect(detectTextPiiKinds(item.reply)).toEqual([])
+      expect(item.reply).not.toContain("\u2014")
       for (const pattern of BANNED_JARGON_PATTERNS) {
         expect(item.reply).not.toMatch(pattern)
       }
     }
   })
 
-  it("adapts noun naturally for back campaigns and falls back gracefully when campaignTitle is absent", () => {
+  it("adapts wording accurately for back (all-or-nothing) campaigns and falls back gracefully when campaignTitle is absent", () => {
     const kit = buildOrganizerFaqReplyKit({
       slug: "sach-thieu-nhi-2026",
       campaignTitle: null,
@@ -101,6 +104,7 @@ describe("organizer-faq-replies (Give v106D — DOS/Give#1449)", () => {
     })
     expect(kit).not.toBeNull()
     expect(kit?.campaignTitle).toBe("")
+    expect(kit?.items[0].reply).toContain("Khi dự án đạt mục tiêu và mở thanh toán")
     expect(kit?.items[0].reply).toContain("dự án này")
     expect(kit?.items[3].reply).toContain("trang dự án")
     for (const item of kit!.items) {
@@ -163,7 +167,7 @@ describe("organizer-faq-replies (Give v106D — DOS/Give#1449)", () => {
     expect(ORGANIZER_FAQ_REPLY_CANONICAL_ORIGIN).toBe("https://give.vn")
   })
 
-  it("allows benign year/date slugs while rejecting malformed and long-digit PII slugs", () => {
+  it("allows benign year/date slugs while rejecting malformed and long-digit or letter-glued PII slugs", () => {
     expect(sanitizeFaqReplySlug("xay-truong-ban-may")).toBe("xay-truong-ban-may")
     expect(sanitizeFaqReplySlug("hoc-bong-2025-2026")).toBe("hoc-bong-2025-2026")
     expect(sanitizeFaqReplySlug("su-kien-2026-12-30")).toBe("su-kien-2026-12-30")
@@ -193,6 +197,13 @@ describe("organizer-faq-replies (Give v106D — DOS/Give#1449)", () => {
       "1903-4567-8901-23",
       "quy-090-123-4567",
       "quy-02438123456",
+      "zalo090-123-4567",
+      "quy090-123-4567",
+      "090-123-4567a",
+      "quy-090-1234-567x",
+      "a1903456-7890123b",
+      "001-203-045678x",
+      "vcb19034-567-8901",
     ]
     for (const bad of badSlugs) {
       expect(sanitizeFaqReplySlug(bad), String(bad)).toBeNull()
@@ -201,16 +212,39 @@ describe("organizer-faq-replies (Give v106D — DOS/Give#1449)", () => {
     }
   })
 
+  it("preserves benign year ranges, dates, and formatted VND figures in campaignTitle", () => {
+    expect(scrubFaqReplyCampaignTitle("Học bổng vùng cao (2025-2026)")).toBe("Học bổng vùng cao (2025-2026)")
+    expect(scrubFaqReplyCampaignTitle("Trao quà ngày 30/12/2026")).toBe("Trao quà ngày 30/12/2026")
+    expect(scrubFaqReplyCampaignTitle("Quỹ 150.000.000 đ xây trường")).toBe("Quỹ 150.000.000 đ xây trường")
+  })
+
   it.each([
     { label: "VN mobile phone", raw: "Xây điểm trường - 0901234567", expected: "Xây điểm trường" },
     { label: "Hotline + phone", raw: "Xây điểm trường Hotline: 0912 345 678", expected: "Xây điểm trường" },
     { label: "Zalo + phone", raw: "Xây điểm trường (Zalo 0987.654.321)", expected: "Xây điểm trường" },
     { label: "parenthesized mobile", raw: "Xây điểm trường (090) 123 4567", expected: "Xây điểm trường" },
     { label: "parenthesized 4-digit mobile", raw: "Xây điểm trường (0901) 234 567", expected: "Xây điểm trường" },
+    { label: "parenthesized 5-digit mobile", raw: "Xây điểm trường (09012) 34567", expected: "Xây điểm trường" },
+    { label: "split middle-bracket mobile", raw: "Xây điểm trường 090 (123) 4567", expected: "Xây điểm trường" },
+    { label: "double-bracketed +84 mobile", raw: "Xây điểm trường (+84) (90) 123 4567", expected: "Xây điểm trường" },
+    { label: "nested brackets mobile", raw: "Xây điểm trường ((0901234567))", expected: "Xây điểm trường" },
     { label: "square-bracketed mobile", raw: "Xây điểm trường [090] 123-4567", expected: "Xây điểm trường" },
     { label: "bracketed +84 mobile", raw: "Xây điểm trường (+84) 901 234 567", expected: "Xây điểm trường" },
     { label: "bracketed +84 90 mobile", raw: "Xây điểm trường (+84 90) 123 4567", expected: "Xây điểm trường" },
     { label: "bracketed landline", raw: "Xây điểm trường (024) 3812 3456", expected: "Xây điểm trường" },
+    { label: "6-digit prefix landline", raw: "Xây điểm trường (024381) 23456", expected: "Xây điểm trường" },
+    { label: "en-dash separated mobile", raw: "Xây điểm trường 090\u2013123\u20134567", expected: "Xây điểm trường" },
+    { label: "em-dash separated mobile", raw: "Xây điểm trường 090\u2014123\u20144567", expected: "Xây điểm trường" },
+    { label: "slash separated mobile", raw: "Xây điểm trường 090/123/4567", expected: "Xây điểm trường" },
+    { label: "underscore separated mobile", raw: "Xây điểm trường 090_123_4567", expected: "Xây điểm trường" },
+    { label: "middot separated mobile", raw: "Xây điểm trường 090·123·4567", expected: "Xây điểm trường" },
+    { label: "comma separated mobile", raw: "Xây điểm trường 090,123,4567", expected: "Xây điểm trường" },
+    { label: "fullwidth digits mobile", raw: "Xây điểm trường ０９０１２３４５６７", expected: "Xây điểm trường" },
+    { label: "math bold digits mobile", raw: "Xây điểm trường 𝟎𝟗𝟎𝟏𝟐𝟑𝟒𝟓𝟔𝟕", expected: "Xây điểm trường" },
+    { label: "fullwidth bracket mobile", raw: "Xây điểm trường （090） 123 4567", expected: "Xây điểm trường" },
+    { label: "fullwidth email", raw: "Xây điểm trường user＠gmail．com", expected: "Xây điểm trường" },
+    { label: "Unicode IDN email", raw: "Xây điểm trường liên.hệ@bảnmây.vn", expected: "Xây điểm trường" },
+    { label: "middle-bracketed CCCD", raw: "Xây điểm trường 0012 (0304) 5678", expected: "Xây điểm trường" },
     {
       label: "zero-width obfuscated mobile",
       raw: "Xây điểm trường 090\u200b123\u200c4567",
@@ -254,10 +288,13 @@ describe("organizer-faq-replies (Give v106D — DOS/Give#1449)", () => {
       expect(item.reply).not.toContain("0901234567")
       expect(item.reply).not.toContain("123 4567")
       expect(item.reply).not.toContain("234 567")
+      expect(item.reply).not.toContain("34567")
       expect(item.reply).not.toContain("3812 3456")
       expect(item.reply).not.toContain("001203045678")
       expect(item.reply).not.toContain("19034567890123")
       expect(item.reply).not.toContain("lienhe@banmay.vn")
+      expect(item.reply).not.toContain("bảnmây.vn")
+      expect(item.reply).not.toContain("gmail.com")
       expect(item.reply).not.toContain("org@example.vn")
       expect(item.reply).not.toContain("evil.example")
       for (const pattern of BANNED_JARGON_PATTERNS) {
@@ -266,7 +303,11 @@ describe("organizer-faq-replies (Give v106D — DOS/Give#1449)", () => {
     }
   })
 
-  it("scrubs PII BEFORE truncation near the 90-char boundary so partial digits never leak", () => {
+  it("never reconstructs visible [đã ẩn] markers and scrubs PII BEFORE truncation near boundary or after long URLs", () => {
+    const reconstructed = scrubFaqReplyCampaignTitle("Xây điểm trường [đã 0901234567 ẩn]")
+    expect(reconstructed).not.toContain("0901234567")
+    expect(reconstructed).not.toContain("[đã ẩn]")
+
     const longWithZeroWidthPhone =
       "Xây dựng điểm trường mầm non vùng cao cho các em nhỏ xã Bản Mây tỉnh Lào Cai năm học 2026 - 090\u200b123\u200b4567"
     const scrubbed = scrubFaqReplyCampaignTitle(longWithZeroWidthPhone)
@@ -275,11 +316,10 @@ describe("organizer-faq-replies (Give v106D — DOS/Give#1449)", () => {
     expect(scrubbed).not.toContain("[đã")
     expect(detectTextPiiKinds(scrubbed)).toEqual([])
 
-    const longWithBracketedMobile =
-      "Xây dựng điểm trường mầm non vùng cao cho các em nhỏ xã Bản Mây tỉnh Lào Cai năm học 2026 (0901) 234 567"
-    const scrubbedBracketed = scrubFaqReplyCampaignTitle(longWithBracketedMobile)
-    expect(scrubbedBracketed).not.toContain("0901")
-    expect(scrubbedBracketed).not.toContain("234 567")
-    expect(detectTextPiiKinds(scrubbedBracketed)).toEqual([])
+    const longUrlThenPhone = `Xây điểm trường ${"https://a.co/".padEnd(480, "x")} 0901234567`
+    const scrubbedLongUrl = scrubFaqReplyCampaignTitle(longUrlThenPhone)
+    expect(scrubbedLongUrl).toBe("Xây điểm trường")
+    expect(scrubbedLongUrl).not.toContain("090")
+    expect(detectTextPiiKinds(scrubbedLongUrl)).toEqual([])
   })
 })

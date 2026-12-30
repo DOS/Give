@@ -5,7 +5,7 @@ import { truncateCodePoints } from "./viral-sharing"
 
 /**
  * Pure, client-safe generator for the 1-click Organizer Donor FAQ Reply Kit
- * on `/quan-ly/chien-dich/[id]` (Give v106D — DOS/Give#1449).
+ * on `/quan-ly/chien-dich/[id]` (Give v106D, DOS/Give#1449).
  *
  * Security, privacy (Decree 13/2023), `#264` co-organizer isolation &
  * zero-spend invariants:
@@ -16,15 +16,18 @@ import { truncateCodePoints } from "./viral-sharing"
  *   no credentials or custom ports; rejects numeric PII-like subdomains, HTTP,
  *   localhost, Vercel preview aliases, and arbitrary third-party hosts.
  * - Strict slug validation: accepts only lowercase `SLUG_PATTERN` slugs (<= 80
- *   chars) without raw Decree 13 PII digit sequences (contiguous or grouped),
- *   returning `null` when missing or invalid.
- * - Strict Decree 13 zero-PII enforcement: strips zero-width/invisible/bidi
- *   characters first, scrubs phones (including bracketed mobiles/landlines and
- *   `+84`), emails, CCCD/CMND, bank account numbers, URLs, and internal jargon
- *   from `campaignTitle` BEFORE truncation, and fail-closes so
+ *   chars) without raw Decree 13 PII digit sequences (contiguous or grouped,
+ *   including letter-glued grouped runs), returning `null` when missing or
+ *   invalid.
+ * - Strict Decree 13 zero-PII enforcement: normalizes NFKC and strips
+ *   zero-width/invisible/bidi characters first, scrubs phones (including
+ *   bracketed/fullwidth/typographic-dash mobiles & landlines and `+84`),
+ *   emails (ASCII & Unicode/IDN), CCCD/CMND, bank account numbers, URLs, and
+ *   internal jargon from `campaignTitle` BEFORE truncation, and fail-closes so
  *   `detectTextPiiKinds(item.reply)` is ALWAYS `[]` on every template.
- * - Zero bank account numbers, zero owner PII, and zero private financial
- *   totals are required or emitted (`#264` co-organizer safe).
+ * - Honest copy & `#264` isolation: zero bank account numbers, zero owner PII,
+ *   and zero private financial totals are required or emitted; never claims
+ *   unexplained outflows have receipts attached.
  */
 
 export const ORGANIZER_FAQ_REPLY_CANONICAL_ORIGIN = "https://give.vn"
@@ -69,40 +72,42 @@ const SUBDOMAIN_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 const ZERO_WIDTH_AND_BIDI_RE =
   /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g
 
-const URL_RE = /https?:\/\/[^\s<>"')\]}]+/gi
-const EMAIL_RE = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g
-const MAILTO_EMAIL_RE = /\bmailto:\s*[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/gi
-const ANGLE_EMAIL_RE = /<\s*[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\s*>/gi
+// Internal sentinel (stripped from user input by stripControlChars before scrubbing)
+// so crafted text cannot reconstruct a visible redaction marker.
+const REDACT_SENTINEL = "\u0000"
+const REDACT_SENTINEL_RE = /\u0000/g
 
-// Covers parenthesized and square-bracketed VN mobiles/landlines, e.g.
-// "(090) 123 4567", "(0901) 234 567", "[090] 123-4567", "(+84 90) 123 4567",
-// "(+84) 901 234 567", "(84) 0901 234 567", "(024) 3812 3456".
-const BRACKETED_VN_PHONE_RE =
-  /(?:\(\s*(?:\+?84[\s.-]?0?|0)[235789]\d{0,3}\s*\)|\[\s*(?:\+?84[\s.-]?0?|0)[235789]\d{0,3}\s*\])[\s.-]?\d(?:[\s.-]?\d){5,8}/g
-const BRACKETED_INTL_VN_PHONE_RE = /(?:\(\s*\+?84\s*\)|\[\s*\+?84\s*\])[\s.-]?0?[235789]\d?(?:[\s.-]?\d){7,8}/g
+const URL_RE = /https?:\/\/[^\s<>"')\]}]+/gi
+const ANGLE_EMAIL_RE = /<\s*[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}\s*>/g
+const MAILTO_EMAIL_RE = /\bmailto:\s*[^\s@<>()[\],;:"']+@[^\s@<>()[\],;:"']+\.[^\s@<>()[\],;:"']{2,}/gi
+const UNICODE_EMAIL_RE = /(?<![^\s<>()[\],;:"'])[^\s@<>()[\],;:"']+@[^\s@<>()[\],;:"']+\.[^\s@<>()[\],;:"']{2,}/g
+
+// Disjoint digit vs separator classes guarantee strictly linear-time matching
+// while covering parenthesized/square-bracketed phones, typographic dashes,
+// slashes, underscores, middots, commas, and split/middle brackets.
+const FLEX_GROUPED_DIGITS_RE = /(?:[(\[]\s*)?\+?\d+(?:[\s./_,·\-\u2010-\u2015\u2212()[\]]{1,4}\d+)+(?:\s*[)\]])?/g
 const VN_PHONE_RE =
-  /(?<![A-Za-z0-9*]|\d\.)(?:\+?84[\s.-]?0?|0)(?:[35789][\s.-]?\d(?:[\s.-]?\d){7}|2\d(?:[\s.-]?\d){8})(?![A-Za-z0-9]|\.\d)/g
-const GROUPED_ANY_DIGITS_RE = /\d+(?:[\s.-]\d+)+/g
+  /(?<![A-Za-z0-9*]|\d\.)(?:\+?84[\s.\-\u2010-\u2015\u2212]?0?|0)(?:[35789][\s.\-\u2010-\u2015\u2212]?\d(?:[\s.\-\u2010-\u2015\u2212]?\d){7}|2\d(?:[\s.\-\u2010-\u2015\u2212]?\d){8})(?![A-Za-z0-9]|\.\d)/g
 const ANY_8_PLUS_DIGITS_RE = /\d{8,}/g
 const SLUG_8_PLUS_DIGITS_RE = /\d{8,}/
-const SLUG_GROUPED_DIGITS_RE = /(?:^|-)(\d+(?:-\d+)+)(?=-|$)/g
+const SLUG_GROUPED_DIGITS_RE = /\d+(?:-\d+)+/g
 
-const YEAR_RANGE_RE = /^(?:19|20)\d{2}[\s\u2013-](?:19|20)\d{2}$/
-const FORMATTED_DATE_RE = /^(?:\d{1,2}[.-]\d{1,2}[.-](?:19|20)\d{2}|(?:19|20)\d{2}[.-]\d{1,2}[.-]\d{1,2})$/
-const FORMATTED_VND_DOTS_RE = /^[1-9]\d{0,2}(?:\.\d{3}){2,}$/
+const YEAR_RANGE_RE = /^(?:19|20)\d{2}[\s\-\u2010-\u2015\u2212](?:19|20)\d{2}$/
+const FORMATTED_DATE_RE = /^(?:\d{1,2}[./-]\d{1,2}[./-](?:19|20)\d{2}|(?:19|20)\d{2}[./-]\d{1,2}[./-]\d{1,2})$/
+const FORMATTED_VND_RE = /^(?:[1-9]\d{0,2}(?:\.\d{3}){2,}|[1-9]\d{0,2}(?:,\d{3}){2,})$/
 
 const PII_LABEL_CORE =
   "(?:số\\s+tài\\s+khoản|so\\s+tai\\s+khoan|tài\\s+khoản|tai\\s+khoan|STK|số\\s*TK|so\\s*TK|TK|ACC|CCCD|CMND|SĐT|SDT|ĐTDĐ|DTDD|ĐT|DT|TEL|PHONE|Hotline|Zalo|LH|Liên\\s+hệ|Email|Mail|mailto|VCB|Vietcombank|TCB|Techcombank|BIDV|MB\\s*Bank|ACB|VPBank|TPBank|VietinBank|Agribank|Sacombank)"
 const LABELED_DIGITS_RE = new RegExp(
-  `(?<![\\p{L}0-9])${PII_LABEL_CORE}(?:\\s*[:#.\\-=])?\\s*(?:\\+?\\d(?:[\\s.-]?\\d){7,})(?![A-Za-z0-9]|\\.\\d)`,
+  `(?<![\\p{L}0-9])${PII_LABEL_CORE}(?:\\s*[:#.\\-=])?\\s*(?:\\+?\\d(?:[\\s./_,·\\-\\u2010-\\u2015\\u2212()\\[\\]]{0,4}\\d){7,})(?![A-Za-z0-9]|\\.\\d)`,
   "giu"
 )
-const LABELED_REDACTED_TOKEN_RE = new RegExp(
-  `(?<![\\p{L}0-9])${PII_LABEL_CORE}(?:\\s*[:#.\\-=])?\\s*\\[đã ẩn\\]`,
+const LABELED_SENTINEL_RE = new RegExp(
+  `(?<![\\p{L}0-9])${PII_LABEL_CORE}(?:\\s*[:#.\\-=])?\\s*${REDACT_SENTINEL}`,
   "giu"
 )
-const REDACTION_TOKEN_RE = /\[đã ẩn\]/g
 const EMPTY_BRACKETS_RE = /\(\s*[:.,\-\u2013\u2014·|/]*\s*\)|\[\s*[:.,\-\u2013\u2014·|/]*\s*\]/g
+const LITERAL_REDACTED_TOKEN_RE = /\[\s*đã\s+ẩn\s*\]/giu
 
 // Scrubs banned internal/vendor jargon if it accidentally appears in a campaign title.
 const INTERNAL_JARGON_REPLACEMENTS: readonly [RegExp, string][] = [
@@ -128,8 +133,13 @@ function stripControlChars(raw: string): string {
 }
 
 function cleanDanglingPunctuation(raw: string): string {
-  return raw
-    .replace(EMPTY_BRACKETS_RE, " ")
+  let cleaned = raw
+  for (let pass = 0; pass < 4; pass += 1) {
+    const next = cleaned.replace(LITERAL_REDACTED_TOKEN_RE, " ").replace(EMPTY_BRACKETS_RE, " ")
+    if (next === cleaned) break
+    cleaned = next
+  }
+  return cleaned
     .replace(/\s+([,.;:!?])/g, "$1")
     .replace(/\s{2,}/g, " ")
     .replace(/^[\s\-\u2013\u2014·|,:;]+|[\s\-\u2013\u2014·|,:;]+$/g, "")
@@ -140,7 +150,7 @@ function hasPiiDigitSequenceInSlug(slug: string): boolean {
   if (SLUG_8_PLUS_DIGITS_RE.test(slug)) return true
   const groupedRe = new RegExp(SLUG_GROUPED_DIGITS_RE.source, SLUG_GROUPED_DIGITS_RE.flags)
   for (const match of slug.matchAll(groupedRe)) {
-    const run = match[1]
+    const run = match[0]
     if (!run) continue
     if (YEAR_RANGE_RE.test(run) || FORMATTED_DATE_RE.test(run)) continue
     if (run.replace(/\D/g, "").length >= 8) return true
@@ -225,32 +235,43 @@ export function isOrganizerFaqReplyEligible(status: CampaignStatus, slug: string
   return sanitizeFaqReplySlug(slug) !== null
 }
 
+function unwrapMatchingOuterBrackets(value: string): string {
+  const trimmed = value.trim()
+  if ((trimmed.startsWith("(") && trimmed.endsWith(")")) || (trimmed.startsWith("[") && trimmed.endsWith("]"))) {
+    return trimmed.slice(1, -1).trim()
+  }
+  return trimmed
+}
+
 function redactGroupedPiiDigits(text: string): string {
-  return text.replace(GROUPED_ANY_DIGITS_RE, (match) => {
-    if (YEAR_RANGE_RE.test(match) || FORMATTED_DATE_RE.test(match) || FORMATTED_VND_DOTS_RE.test(match)) {
+  return text.replace(FLEX_GROUPED_DIGITS_RE, (match) => {
+    const core = unwrapMatchingOuterBrackets(match)
+    if (YEAR_RANGE_RE.test(core) || FORMATTED_DATE_RE.test(core) || FORMATTED_VND_RE.test(core)) {
       return match
     }
     const digits = match.replace(/\D/g, "")
     if (digits.length >= 8) {
-      return " [đã ẩn] "
+      return ` ${REDACT_SENTINEL} `
     }
     return match
   })
 }
 
 /**
- * Scrubs accidental Decree 13 PII (including bracketed mobiles/landlines,
- * zero-width-obfuscated digits, emails, CCCD/CMND, bank accounts), raw URLs,
- * and internal vendor jargon from `campaignTitle` BEFORE truncating to
- * `ORGANIZER_FAQ_REPLY_TITLE_MAX`. Fails closed to `""` on any residual PII.
+ * Scrubs accidental Decree 13 PII (including bracketed/fullwidth/typographic-dash
+ * mobiles & landlines, zero-width-obfuscated digits, ASCII/IDN emails, CCCD/CMND,
+ * bank accounts), raw URLs, and internal vendor jargon from `campaignTitle` BEFORE
+ * truncating to `ORGANIZER_FAQ_REPLY_TITLE_MAX`. Fails closed to `""` on any
+ * residual PII.
  */
 export function scrubFaqReplyCampaignTitle(rawTitle?: string | null): string {
   if (typeof rawTitle !== "string") return ""
 
-  // Strip zero-width & invisible/bidi chars BEFORE any regex matching so
-  // obfuscated sequences like "090\u200b123\u200b4567" collapse and get scrubbed.
-  const withoutInvisible = rawTitle.normalize("NFC").replace(ZERO_WIDTH_AND_BIDI_RE, "").slice(0, 500)
-  let cleaned = stripControlChars(withoutInvisible)
+  // Normalize NFKC (folds fullwidth/math digits and fullwidth punctuation while
+  // keeping Vietnamese diacritics composed) and strip zero-width/bidi/control
+  // chars BEFORE any URL or PII matching.
+  const normalized = rawTitle.slice(0, 2000).normalize("NFKC").replace(ZERO_WIDTH_AND_BIDI_RE, "")
+  let cleaned = stripControlChars(normalized)
   if (!cleaned) return ""
 
   if (cleaned.includes("://")) {
@@ -258,20 +279,16 @@ export function scrubFaqReplyCampaignTitle(rawTitle?: string | null): string {
   }
   if (cleaned.includes("@")) {
     cleaned = cleaned
-      .replace(ANGLE_EMAIL_RE, " [đã ẩn] ")
-      .replace(MAILTO_EMAIL_RE, " [đã ẩn] ")
-      .replace(EMAIL_RE, " [đã ẩn] ")
+      .replace(ANGLE_EMAIL_RE, ` ${REDACT_SENTINEL} `)
+      .replace(MAILTO_EMAIL_RE, ` ${REDACT_SENTINEL} `)
+      .replace(UNICODE_EMAIL_RE, ` ${REDACT_SENTINEL} `)
   }
 
-  cleaned = cleaned
-    .replace(BRACKETED_VN_PHONE_RE, " [đã ẩn] ")
-    .replace(BRACKETED_INTL_VN_PHONE_RE, " [đã ẩn] ")
-    .replace(LABELED_DIGITS_RE, " [đã ẩn] ")
-    .replace(VN_PHONE_RE, " [đã ẩn] ")
+  cleaned = cleaned.replace(LABELED_DIGITS_RE, ` ${REDACT_SENTINEL} `).replace(VN_PHONE_RE, ` ${REDACT_SENTINEL} `)
   cleaned = redactGroupedPiiDigits(cleaned)
-    .replace(ANY_8_PLUS_DIGITS_RE, " [đã ẩn] ")
-    .replace(LABELED_REDACTED_TOKEN_RE, " ")
-    .replace(REDACTION_TOKEN_RE, " ")
+    .replace(ANY_8_PLUS_DIGITS_RE, ` ${REDACT_SENTINEL} `)
+    .replace(LABELED_SENTINEL_RE, " ")
+    .replace(REDACT_SENTINEL_RE, " ")
 
   for (const [pattern, replacement] of INTERNAL_JARGON_REPLACEMENTS) {
     cleaned = cleaned.replace(pattern, replacement)
@@ -283,10 +300,10 @@ export function scrubFaqReplyCampaignTitle(rawTitle?: string | null): string {
   if (cleaned && detectTextPiiKinds(cleaned).length > 0) {
     cleaned = cleanDanglingPunctuation(
       cleaned
-        .replace(/[^\s@]+@[^\s@]+/g, " [đã ẩn] ")
-        .replace(/\d(?:[\s.-]?\d){7,}/g, " [đã ẩn] ")
-        .replace(LABELED_REDACTED_TOKEN_RE, " ")
-        .replace(REDACTION_TOKEN_RE, " ")
+        .replace(/[^\s@]+@[^\s@]+/g, ` ${REDACT_SENTINEL} `)
+        .replace(/\d(?:[\s./_,·\-\u2010-\u2015\u2212()[\]]?\d){7,}/g, ` ${REDACT_SENTINEL} `)
+        .replace(LABELED_SENTINEL_RE, " ")
+        .replace(REDACT_SENTINEL_RE, " ")
     )
     if (cleaned && detectTextPiiKinds(cleaned).length > 0) {
       return ""
@@ -303,26 +320,31 @@ export function scrubFaqReplyCampaignTitle(rawTitle?: string | null): string {
 }
 
 function buildTemplates(
+  campaignType: CampaignType,
   noun: string,
   subjectPhrase: string,
   campaignUrl: string,
   statementUrl: string,
   checkerUrl: string
 ): readonly OrganizerFaqReplyItem[] {
+  const noMiddlemanLead =
+    campaignType === "back"
+      ? `Dạ không qua trung gian ạ. Khi dự án đạt mục tiêu và mở thanh toán, mọi khoản đóng góp cho ${subjectPhrase} đều đi thẳng vào tài khoản riêng của dự án.`
+      : `Dạ không qua trung gian ạ. Mọi khoản ủng hộ cho ${subjectPhrase} đều đi thẳng vào tài khoản riêng của chiến dịch.`
+
   return [
     {
       id: "no-middleman",
       question: "Tiền ủng hộ có qua trung gian không?",
       reply:
-        `Dạ không qua trung gian ạ. Mọi khoản ủng hộ cho ${subjectPhrase} đều đi thẳng vào tài khoản riêng của ${noun} — ` +
-        `Give.vn thu 0% phí nền tảng và không giữ tiền. ` +
+        `${noMiddlemanLead} Give.vn thu 0% phí nền tảng và không giữ tiền. ` +
         `Anh/chị xem chi tiết tại ${campaignUrl} hoặc tự kiểm tra độ tin cậy tại ${checkerUrl} nhé.`,
     },
     {
       id: "public-statement",
       question: "Xem sao kê thu chi công khai ở đâu?",
       reply:
-        `Anh/chị xem toàn bộ sao kê thu – chi công khai của ${subjectPhrase} trực tiếp tại đây ạ: ${statementUrl}. ` +
+        `Anh/chị xem toàn bộ sao kê thu - chi công khai của ${subjectPhrase} trực tiếp tại đây ạ: ${statementUrl}. ` +
         `Mọi khoản vào và khoản ra đều hiển thị minh bạch để cộng đồng tự đối chiếu bất cứ lúc nào ` +
         `(có thể kiểm tra thêm tại ${checkerUrl}).`,
     },
@@ -331,16 +353,16 @@ function buildTemplates(
       question: "Chuyển khoản quên ghi mã tham chiếu thì sao?",
       reply:
         `Anh/chị yên tâm nhé, khoản chuyển vẫn vào đúng tài khoản ${noun} và hiển thị trên sao kê công khai tại ${statementUrl}. ` +
-        `Để ban tổ chức đối chiếu giao dịch và cập nhật đúng ghi nhận, anh/chị nhắn riêng giờ chuyển và số tiền cho ban tổ chức — ` +
-        `lưu ý không đăng ảnh biên lai có số điện thoại hay số CCCD ở phần bình luận công khai ạ.`,
+        `Để ban tổ chức đối chiếu giao dịch và cập nhật đúng ghi nhận, anh/chị nhắn riêng giờ chuyển và số tiền cho ban tổ chức. ` +
+        `Lưu ý không đăng ảnh biên lai có số điện thoại hay số CCCD ở phần bình luận công khai ạ.`,
     },
     {
       id: "disbursement-proof",
       question: "Khi nào giải ngân và xem chứng từ ở đâu?",
       reply:
-        `Mọi đợt giải ngân của ${subjectPhrase} đều được cập nhật công khai kèm chứng từ trên trang ${noun} (${campaignUrl}) ` +
-        `và mục sao kê thu – chi (${statementUrl}). ` +
-        `Anh/chị có thể theo dõi từng đợt chi và tự kiểm tra minh bạch tại ${checkerUrl} bất cứ lúc nào ạ.`,
+        `Mọi khoản tiền ra của ${subjectPhrase} đều hiển thị trên sao kê công khai (${statementUrl}). ` +
+        `Khoản nào ban tổ chức chưa bổ sung mục đích chi sẽ mang nhãn “Chưa giải trình”; ` +
+        `tiến độ giải ngân và chứng từ đã đăng xem trực tiếp trên trang ${noun} (${campaignUrl}) hoặc tự kiểm tra minh bạch tại ${checkerUrl} ạ.`,
     },
   ] as const
 }
@@ -360,18 +382,19 @@ export function buildOrganizerFaqReplyKit(input: OrganizerFaqReplyKitInput): Org
 
   const origin = sanitizeFaqReplyOrigin(input.origin)
   const campaignTitle = scrubFaqReplyCampaignTitle(input.campaignTitle)
-  const noun = input.campaignType === "back" ? "dự án" : "chiến dịch"
+  const campaignType: CampaignType = input.campaignType === "back" ? "back" : "give"
+  const noun = campaignType === "back" ? "dự án" : "chiến dịch"
   const campaignUrl = `${origin}/chien-dich/${encodeURIComponent(slug)}`
   const statementUrl = `${campaignUrl}/sao-ke`
   const checkerUrl = ORGANIZER_FAQ_REPLY_CHECKER_URL
 
   const subjectWithTitle = campaignTitle ? `${noun} “${campaignTitle}”` : `${noun} này`
-  const itemsWithTitle = buildTemplates(noun, subjectWithTitle, campaignUrl, statementUrl, checkerUrl)
+  const itemsWithTitle = buildTemplates(campaignType, noun, subjectWithTitle, campaignUrl, statementUrl, checkerUrl)
 
   // Fail-closed Decree 13 verification on every rendered template.
   const hasResidualPii = itemsWithTitle.some((item) => detectTextPiiKinds(item.reply).length > 0)
   const items = hasResidualPii
-    ? buildTemplates(noun, `${noun} này`, campaignUrl, statementUrl, checkerUrl)
+    ? buildTemplates(campaignType, noun, `${noun} này`, campaignUrl, statementUrl, checkerUrl)
     : itemsWithTitle
 
   if (items.some((item) => detectTextPiiKinds(item.reply).length > 0)) {

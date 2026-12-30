@@ -4526,7 +4526,7 @@ describe("EditCampaignPage OrganizerSocialDigestCard visibility & #264 isolation
   })
 })
 
-describe("EditCampaignPage OrganizerFaqReplyKit visibility & #264 isolation (Give v106D — DOS/Give#1449)", () => {
+describe("EditCampaignPage OrganizerFaqReplyKit visibility & #264 isolation (Give v106D, DOS/Give#1449)", () => {
   it("renders collapsed OrganizerFaqReplyKit for public live/settling/succeeded/closed campaigns, hides on non-public/PII slugs, and preserves #264 co-organizer isolation with zero extra queries", async () => {
     for (const status of ["live", "settling", "succeeded", "closed"] as const) {
       state.calls.length = 0

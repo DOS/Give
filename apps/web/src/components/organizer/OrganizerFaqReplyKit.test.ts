@@ -36,7 +36,7 @@ afterEach(() => {
   restorePolyfills()
 })
 
-describe("OrganizerFaqReplyKit (Give v106D — DOS/Give#1449)", () => {
+describe("OrganizerFaqReplyKit (Give v106D, DOS/Give#1449)", () => {
   it("renders nothing when slug is missing, invalid, PII-bearing, or status is ineligible", () => {
     for (const slug of [null, undefined, "", "bad slug", "../admin", "0901234567", "quy-001203045678"]) {
       const html = renderToStaticMarkup(
