@@ -47,6 +47,7 @@ import {
 import { fetchPublicCampaignSponsorMatchesStrict } from "@/lib/sponsor-matching.server"
 import { dbAs } from "@/lib/supabase"
 
+import { CsrCertificateShareKit } from "./CsrCertificateShareKit"
 import { PrintCertificateButton } from "./PrintCertificateButton"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
@@ -442,6 +443,7 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
     organizer,
     receivingAccountMasked,
     rows,
+    sharedRatioLabel,
     certificateHeading,
     printLetterheadHeading,
     settledCount,
@@ -1111,6 +1113,26 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
             subtitle: "Quét để kiểm tra trạng thái mới nhất của chứng nhận này",
             ariaLabel: `Mã QR mở chứng nhận tài trợ đối ứng trực tuyến trên Give.vn cho chiến dịch ${safeTitle}`,
           }}
+        />
+
+        {/* Screen-only 1-click CSR announcement kit for Facebook/Zalo & LinkedIn/ESG (hidden in A4 print) */}
+        <CsrCertificateShareKit
+          campaignTitle={safeTitle}
+          slug={campaign.slug}
+          sponsorNames={rows.map((row) => row.sponsorName)}
+          organizerName={safeOrganizerName}
+          organizerVerified={organizerVerified}
+          sharedRatioLabel={sharedRatioLabel}
+          roundCount={rows.length}
+          settledCount={settledCount}
+          openAccruingCount={openAccruingCount}
+          scheduledCount={scheduledCount}
+          awaitingTransferCount={awaitingTransferCount}
+          verifiedSettledVnd={verifiedSettledVnd.toString()}
+          pendingCommitmentVnd={pendingCommitmentVnd.toString()}
+          totalCapVnd={totalCapVnd.toString()}
+          serverOrigin={configuredServerOrigin}
+          fallbackOrigin={canonicalOrigin}
         />
 
         {/* Screen-only live CSR 1:1 embed preview & 1-tap copy panel (hidden in A4 print) */}
