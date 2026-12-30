@@ -12,10 +12,12 @@ import {
   buildCsrProposalOgCardModel,
   buildDecree93OgCardModel,
   buildDemoOgCardModel,
+  buildEnterpriseCsrOgCardModel,
   buildHomeOgCardModel,
   buildOrganizerDirectoryOgCardModel,
   buildOrganizerLandingOgCardModel,
   buildOrganizerOgCardModel,
+  buildOrganizersLandingOgCardModel,
   buildPosterStudioOgCardModel,
   buildPublicGuideDetailOgCardModel,
   buildPublicGuidesOgCardModel,
@@ -360,37 +362,44 @@ describe("buildOrganizerOgCardModel", () => {
 })
 
 describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Give#519)", () => {
-  it("builds the Vietnamese executive CSR 1:1 sponsor landing card model", () => {
+  it("builds the plain-Vietnamese #1208-neutral corporate CSR 1:1 landing card model without vendor jargon, truncation, or PII (DOS/Give#519, Give v108E, DOS/Give#1472)", () => {
     const model = buildSponsorLandingOgCardModel()
+    expect(buildEnterpriseCsrOgCardModel()).toEqual(model)
     expect(model).toEqual({
       eyebrow: "Dành cho Doanh nghiệp · CSR 1:1",
       headline: "Tài trợ đối ứng 1:1 minh bạch từng giao dịch",
-      subtitle: "Không giữ hộ tiền · Sao kê ngân hàng đối soát công khai · Hồ sơ Nghị định 93",
-      stats: ["0% giữ hộ tiền", "Đối ứng 1:1", "Nghị định 93"],
+      subtitle: "Không giữ tiền hộ · Sao kê ngân hàng đối soát công khai · Hồ sơ Nghị định 93/2021",
+      stats: ["Không giữ tiền hộ", "Đối ứng CSR 1:1", "Nghị định 93/2021"],
       footer: "give.vn/doanh-nghiep",
       footerNote: "Give.vn · Minh bạch từng đồng",
     })
+    const serialized = JSON.stringify(model)
+    expect(serialized).not.toContain("…")
+    expect(serialized).not.toMatch(/0%\s*giữ\s*(?:hộ\s*)?tiền|DOSafe|DOS\s*Claw|\bNAPAS\d*\b|Tingee/i)
+    expect(serialized).not.toMatch(/\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|thuế\s*TNDN|\bCIT\b|khấu trừ thuế/i)
+    expect(
+      detectTextPiiKinds([model.eyebrow, model.headline, model.subtitle, ...model.stats, model.footerNote].join(" "))
+    ).toEqual([])
   })
 
-  it("builds the Vietnamese high-trust organizer landing card model with AI & Decree 93 pre-flight without truncation (DOS/Give#633)", () => {
+  it("builds the plain-Vietnamese high-trust organizer landing card model without vendor jargon, truncation, or PII (DOS/Give#633, Give v108E, DOS/Give#1472)", () => {
     const model = buildOrganizerLandingOgCardModel()
+    expect(buildOrganizersLandingOgCardModel()).toEqual(model)
     expect(model).toEqual({
       eyebrow: "Dành cho Tổ chức & Nhà vận động · AI & Nghị định 93",
       headline: "Gây quỹ 0% phí nền tảng, tiền về thẳng tài khoản",
       subtitle:
-        "Tiền thẳng VietQR · Trợ lý AI viết bài & kiểm tra Nghị định 93 + DOSafe · Sao kê 47 ngân hàng NAPAS công khai",
-      stats: ["0% phí · Tiền thẳng VietQR", "Trợ lý AI & Kiểm tra NĐ 93", "DOSafe · Sao kê 47 ngân hàng"],
+        "Tiền về thẳng qua VietQR · Trợ lý AI soạn bài & kiểm tra rủi ro · Sao kê 47 ngân hàng Việt Nam chuẩn Nghị định 93/2021",
+      stats: ["0% phí · Tiền thẳng VietQR", "Trợ lý AI & Kiểm tra NĐ 93", "Sao kê 47 ngân hàng Việt Nam"],
       footer: "give.vn/don-vi-to-chuc",
       footerNote: "Give.vn · Minh bạch từng đồng",
     })
-    expect(model.eyebrow).not.toContain("…")
-    expect(model.headline).not.toContain("…")
-    expect(model.subtitle).not.toContain("…")
-    expect(model.footer).not.toContain("…")
-    expect(model.footerNote).not.toContain("…")
-    for (const stat of model.stats) {
-      expect(stat).not.toContain("…")
-    }
+    const serialized = JSON.stringify(model)
+    expect(serialized).not.toContain("…")
+    expect(serialized).not.toMatch(/0%\s*giữ\s*(?:hộ\s*)?tiền|DOSafe|DOS\s*Claw|\bNAPAS\d*\b|Tingee/i)
+    expect(
+      detectTextPiiKinds([model.eyebrow, model.headline, model.subtitle, ...model.stats, model.footerNote].join(" "))
+    ).toEqual([])
   })
 
   it("builds the Vietnamese 60-second interactive demo card model", () => {
@@ -636,7 +645,7 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     expect(JSON.stringify(publicGuides)).not.toContain("…")
   })
 
-  it("builds distinct plain-Vietnamese #1208-neutral OG card models for all 4 /huong-dan/[slug] guides without truncation or PII (Give v107B, DOS/Give#1458)", () => {
+  it("builds distinct plain-Vietnamese #1208-neutral OG card models for all 6 /huong-dan/[slug] guides without truncation or PII (Give v107B #1458 & v108B #1469)", () => {
     const forbiddenJargon =
       /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres)\b|DOS\s*Claw|4\s*lớp|0%\s*giữ\s*(?:hộ\s*)?tiền/i
     const forbiddenCsrTaxClaims = /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|thuế\s*TNDN|\bCIT\b|khấu trừ thuế/i
@@ -666,8 +675,8 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
       ).toEqual([])
     }
 
-    expect(footers.size).toBe(4)
-    expect(headlines.size).toBe(4)
+    expect(footers.size).toBe(6)
+    expect(headlines.size).toBe(6)
 
     // Defensive fallback for unknown or prototype-key guide id at runtime
     const malformedGuide = { ...PUBLIC_GUIDES[0], id: "__proto__" } as unknown as PublicGuide

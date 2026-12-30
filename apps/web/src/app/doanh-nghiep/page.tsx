@@ -214,6 +214,20 @@ export const metadata: Metadata = {
     title: `${PAGE_TITLE} · Give`,
     description: PAGE_DESCRIPTION,
     url: "/doanh-nghiep",
+    images: [
+      {
+        url: "/doanh-nghiep/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: "Tài trợ đối ứng 1:1 minh bạch từng giao dịch · Give",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${PAGE_TITLE} · Give`,
+    description: PAGE_DESCRIPTION,
+    images: ["/doanh-nghiep/opengraph-image"],
   },
 }
 

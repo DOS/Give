@@ -25,7 +25,7 @@ export function generateStaticParams(): Array<{ slug: PublicGuideId }> {
  * - Zero SSRF: renders exclusively with bundled local Be Vietnam Pro TTFs and
  *   sanitized plain-Vietnamese text (zero outbound HTTP calls, zero DB queries,
  *   zero PII).
- * - Enumerates all 4 canonical slugs via `generateStaticParams()` with
+ * - Enumerates all 6 canonical slugs via `generateStaticParams()` with
  *   `dynamicParams = false` and fails closed via `notFound()` for unknown slugs.
  * - Public cache headers via `ogImageHeaders(true)` (`PUBLIC_COVER_CACHE`) + `nosniff`.
  */

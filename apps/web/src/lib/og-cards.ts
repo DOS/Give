@@ -748,24 +748,30 @@ export function buildSponsorLandingOgCardModel(): BrandOgCardModel {
   return buildBrandOgCardModel({
     eyebrow: "Dành cho Doanh nghiệp · CSR 1:1",
     headline: "Tài trợ đối ứng 1:1 minh bạch từng giao dịch",
-    subtitle: "Không giữ hộ tiền · Sao kê ngân hàng đối soát công khai · Hồ sơ Nghị định 93",
-    stats: ["0% giữ hộ tiền", "Đối ứng 1:1", "Nghị định 93"],
+    subtitle: "Không giữ tiền hộ · Sao kê ngân hàng đối soát công khai · Hồ sơ Nghị định 93/2021",
+    stats: ["Không giữ tiền hộ", "Đối ứng CSR 1:1", "Nghị định 93/2021"],
     footer: "give.vn/doanh-nghiep",
     footerNote: "Give.vn · Minh bạch từng đồng",
   })
 }
+
+/** Alias for `/doanh-nghiep` OG card model (Give v108E, DOS/Give#1472). */
+export const buildEnterpriseCsrOgCardModel = buildSponsorLandingOgCardModel
 
 export function buildOrganizerLandingOgCardModel(): BrandOgCardModel {
   return buildBrandOgCardModel({
     eyebrow: "Dành cho Tổ chức & Nhà vận động · AI & Nghị định 93",
     headline: "Gây quỹ 0% phí nền tảng, tiền về thẳng tài khoản",
     subtitle:
-      "Tiền thẳng VietQR · Trợ lý AI viết bài & kiểm tra Nghị định 93 + DOSafe · Sao kê 47 ngân hàng NAPAS công khai",
-    stats: ["0% phí · Tiền thẳng VietQR", "Trợ lý AI & Kiểm tra NĐ 93", "DOSafe · Sao kê 47 ngân hàng"],
+      "Tiền về thẳng qua VietQR · Trợ lý AI soạn bài & kiểm tra rủi ro · Sao kê 47 ngân hàng Việt Nam chuẩn Nghị định 93/2021",
+    stats: ["0% phí · Tiền thẳng VietQR", "Trợ lý AI & Kiểm tra NĐ 93", "Sao kê 47 ngân hàng Việt Nam"],
     footer: "give.vn/don-vi-to-chuc",
     footerNote: "Give.vn · Minh bạch từng đồng",
   })
 }
+
+/** Alias for `/don-vi-to-chuc` OG card model (Give v108E, DOS/Give#1472). */
+export const buildOrganizersLandingOgCardModel = buildOrganizerLandingOgCardModel
 
 export function buildDemoOgCardModel(): BrandOgCardModel {
   return buildBrandOgCardModel({
@@ -982,6 +988,14 @@ const PUBLIC_GUIDE_DETAIL_OG_SPECS: Readonly<
   "tai-tro-doi-ung-csr": {
     stats: ["Đối ứng 1:1 minh bạch", "Tiền về thẳng chiến dịch", "0% phí · Bảng đối chiếu"],
     footerNote: "Give.vn · 0% phí nền tảng · Không giữ tiền trung gian",
+  },
+  "ung-ho-an-toan": {
+    stats: ["4 bước ủng hộ an toàn", "47 ngân hàng · Đối soát GV", "0% phí · Tra cứu biên nhận"],
+    footerNote: "Give.vn · Tiền về thẳng chiến dịch · Minh bạch từng đồng",
+  },
+  "tao-chien-dich-minh-bach": {
+    stats: ["Khởi tạo nhanh trong 5 phút", "0% phí · Tiền về thẳng", "Sao kê công khai · NĐ 13"],
+    footerNote: "Give.vn · Không giữ tiền trung gian · Minh bạch từng đồng",
   },
 }
 

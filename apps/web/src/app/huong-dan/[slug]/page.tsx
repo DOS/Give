@@ -5,13 +5,23 @@ import type { ReactNode } from "react"
 
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
-import { BankIcon, CheckIcon, ChevronDownIcon, LedgerIcon, ShieldIcon, UsersIcon } from "@/components/ui/icons"
+import {
+  BankIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  HeartIcon,
+  LedgerIcon,
+  ShieldIcon,
+  SparkIcon,
+  UsersIcon,
+} from "@/components/ui/icons"
 import { safeJsonLd } from "@/lib/jsonld"
 import {
   buildPublicGuideDetailJsonLd,
   findPublicGuideBySlug,
   getRelatedPublicGuides,
   PUBLIC_GUIDE_SLUGS,
+  PUBLIC_GUIDES,
   publicGuideHref,
   type PublicGuideAction,
   type PublicGuideIconKey,
@@ -76,6 +86,10 @@ function renderGuideIcon(icon: PublicGuideIconKey): ReactNode {
       return <LedgerIcon width={24} height={24} />
     case "users":
       return <UsersIcon width={24} height={24} />
+    case "heart":
+      return <HeartIcon width={24} height={24} />
+    case "spark":
+      return <SparkIcon width={24} height={24} />
   }
 }
 
@@ -100,7 +114,7 @@ function collectSecondaryLinks(
  *
  * Strict invariants:
  * - Zero DB queries, zero AI Gateway calls, zero client JS required.
- * - Enumerates all 4 canonical slugs via `generateStaticParams()` with
+ * - Enumerates all 6 canonical slugs via `generateStaticParams()` with
  *   `dynamicParams = false` and `notFound()` guard (note: `RootLayout` reads
  *   `headers()`/`getSession()` for CSP and session chrome, so requests render
  *   dynamically with zero DB lookups in this route segment).
@@ -278,7 +292,7 @@ export default async function PublicGuideDetailPage({ params }: { params: Promis
               Hướng dẫn liên quan khác
             </h2>
             <Link href="/huong-dan" className="inline-flex min-h-11 items-center text-sm link">
-              Xem tất cả 4 hướng dẫn
+              Xem tất cả {PUBLIC_GUIDES.length} hướng dẫn
             </Link>
           </div>
 

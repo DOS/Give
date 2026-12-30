@@ -80,7 +80,24 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
       locale: "vi_VN",
       title: "Tài trợ đối ứng CSR 1:1 cho Doanh nghiệp · Give",
       url: "/doanh-nghiep",
+      images: [
+        {
+          url: "/doanh-nghiep/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Tài trợ đối ứng 1:1 minh bạch từng giao dịch · Give",
+        },
+      ],
     })
+    expect(metadata.twitter).toMatchObject({
+      card: "summary_large_image",
+      title: "Tài trợ đối ứng CSR 1:1 cho Doanh nghiệp · Give",
+      description: metadata.description,
+      images: ["/doanh-nghiep/opengraph-image"],
+    })
+    expect(JSON.stringify(metadata)).not.toMatch(
+      /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|thuế\s*TNDN|\bCIT\b|khấu trừ thuế/i
+    )
   })
 
   it("renders hero, honest empty CSR showcase, 3-step zero-custody flow, CSR 1:1 simulator, governance guarantees, FAQ accordion, and sponsor inquiry form", async () => {

@@ -23,6 +23,8 @@ import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 import type { PublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
 import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 
+import { OrganizerCommitteePitchCard } from "./OrganizerCommitteePitchCard"
+
 const PAGE_TITLE = "Gây quỹ 0% phí nền tảng cho Tổ chức & Nhà vận động"
 
 /**
@@ -123,6 +125,20 @@ export function generateMetadata(): Metadata {
       title: `${PAGE_TITLE} · Give`,
       description,
       url: "/don-vi-to-chuc",
+      images: [
+        {
+          url: "/don-vi-to-chuc/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Gây quỹ 0% phí nền tảng, tiền về thẳng tài khoản · Give",
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${PAGE_TITLE} · Give`,
+      description,
+      images: ["/don-vi-to-chuc/opengraph-image"],
     },
   }
 }
@@ -334,6 +350,7 @@ export default function ForOrganizersPage() {
                 Đăng ký gói đồng hành xác minh
               </Link>
             </div>
+            <OrganizerCommitteePitchCard realtimeEnabled={realtime.isRealtimeEnabled} />
           </div>
         </div>
       </section>

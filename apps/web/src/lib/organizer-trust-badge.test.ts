@@ -82,6 +82,7 @@ describe("organizer-trust-badge (Give v105C, DOS/Give#1437)", () => {
     expect(kit?.websiteHtml).not.toContain("Đã xác minh")
     expect(kit?.websiteIframe).not.toContain("Đã xác minh")
     expect(sanitizeTrustBadgeDisplayName("Quỹ ABC (Đã xác minh)", false)).toBe("Quỹ ABC")
+    expect(sanitizeTrustBadgeDisplayName("Quỹ ABC (da xac minh)", false)).toBe("Quỹ ABC")
     expect(sanitizeTrustBadgeDisplayName("Quỹ ABC (Đã xác minh)", true)).toBe("Quỹ ABC (Đã xác minh)")
   })
 
@@ -180,6 +181,8 @@ describe("organizer-trust-badge (Give v105C, DOS/Give#1437)", () => {
     { input: "https://evil-give.vn", expected: "https://give.vn" },
     { input: "https://user:pass@beta.give.vn", expected: "https://give.vn" },
     { input: "https://beta.give.vn:8443", expected: "https://give.vn" },
+    { input: "https://gva7k3m9p.give.vn", expected: "https://give.vn" },
+    { input: "https://gv-demo-2026.give.vn", expected: "https://give.vn" },
     { input: "javascript:alert(1)", expected: "https://give.vn" },
     { input: "data:text/html,<script>alert(1)</script>", expected: "https://give.vn" },
   ])("sanitizes origin $input strictly to $expected", ({ input, expected }) => {
@@ -267,6 +270,8 @@ describe("organizer-trust-badge (Give v105C, DOS/Give#1437)", () => {
     },
     { label: "glued zalo phone", raw: "Quỹ zalo0901234567", expectedName: "Quỹ" },
     { label: "glued vcb account", raw: "Quỹ vcb19034567890123", expectedName: "Quỹ" },
+    { label: "GV receipt code", raw: "Quỹ Bản Mây - GVA7K3M9P", expectedName: "Quỹ Bản Mây" },
+    { label: "GV demo code", raw: "Quỹ Bản Mây (GV-DEMO-2026)", expectedName: "Quỹ Bản Mây" },
     { label: "pure PII displayName", raw: "0901234567", expectedName: "" },
     { label: "pure email displayName", raw: "org@example.vn", expectedName: "" },
   ])("scrubs accidental Decree 13 PII ($label) from displayName across all 4 snippets", ({ raw, expectedName }) => {

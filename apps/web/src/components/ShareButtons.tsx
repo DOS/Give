@@ -3,12 +3,19 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 
 import { LazyTransparencyProofCardButton } from "@/components/campaign/LazyTransparencyProofCardButton"
+import { CopyButton } from "@/components/CopyButton"
 import { buttonClass } from "@/components/ui/Button"
 import { CheckIcon, LinkIcon, ShareIcon } from "@/components/ui/icons"
 import { toast } from "@/components/ui/Toast"
 import { normalizeGaPathname, recordGaPublicEvent, type GaShareSurface } from "@/lib/analytics/ga4"
 import { trackShareClick } from "@/lib/analytics-client"
 import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
+import {
+  buildCampaignShareCaption,
+  CAMPAIGN_SHARE_CAPTION_COPY_LABEL,
+  CAMPAIGN_SHARE_CAPTION_TOAST_LABEL,
+  type CampaignShareCaptionInput,
+} from "@/lib/campaign-share-caption"
 import type { TransparencyProofCardInput } from "@/lib/transparency-proof-card"
 import { cn } from "@/lib/utils"
 
@@ -85,6 +92,7 @@ export function ShareButtons({
   campaignId,
   shareText,
   surface,
+  campaignCaption,
   proofCard,
   compact,
   className,
@@ -98,6 +106,8 @@ export function ShareButtons({
   shareText?: string
   /** Optional allowlisted GA4 share surface override; inferred from `path` when omitted (DOS/Give#769). */
   surface?: GaShareSurface
+  /** Optional 1-click Zalo/Facebook campaign invite caption metadata (Give v108C, DOS/Give#1470). */
+  campaignCaption?: CampaignShareCaptionInput | null
   /** Optional 1-click Transparency Proof Card data (Give v103D, DOS/Give#1414). */
   proofCard?: TransparencyProofCardInput | null
   /** One 52px icon button (the phone action bar); the copy status shows above it. */
@@ -259,6 +269,12 @@ export function ShareButtons({
 
   const copiedZalo = status === "Đã sao chép để dán Zalo"
   const copiedLink = status === "Đã chép đường dẫn"
+  const resolvedCampaignCaption = campaignCaption
+    ? buildCampaignShareCaption({
+        ...campaignCaption,
+        origin: resolveDisplayOrigin(campaignCaption.origin ?? configuredOrigin, browserOrigin) ?? undefined,
+      })
+    : null
 
   return (
     <div data-share-buttons className={cn("space-y-2", className)}>
@@ -306,6 +322,19 @@ export function ShareButtons({
           {copiedLink ? "Đã sao chép" : "Sao chép link"}
         </button>
       </div>
+      {resolvedCampaignCaption && (
+        <CopyButton
+          value={resolvedCampaignCaption}
+          label={CAMPAIGN_SHARE_CAPTION_COPY_LABEL}
+          toastLabel={CAMPAIGN_SHARE_CAPTION_TOAST_LABEL}
+          data-share-action="campaign-caption"
+          className="min-h-11 w-full print:hidden"
+          onCopy={() => {
+            if (campaignId) trackShareClick(campaignId)
+            recordGaPublicEvent("share_click", { channel: "copy", surface: resolvedSurface })
+          }}
+        />
+      )}
       {proofCard && (
         <LazyTransparencyProofCardButton
           data={{ ...proofCard, origin: proofCard.origin ?? (origin || undefined) }}

@@ -1,18 +1,38 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { PUBLIC_COVER_CACHE } from "@/lib/cover-route"
+import { buildOrganizersLandingOgCardModel, OG_COLORS } from "@/lib/og-cards"
+import { detectTextPiiKinds } from "@/lib/pii-guard"
 
 import OrganizerLandingOpenGraphImage, { alt, contentType, size } from "./opengraph-image"
+
+const FORBIDDEN_VENDOR_JARGON =
+  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|DOSafe|NAPAS\d*|EMVCo|Supabase|Tingee|Vercel|Postgres)\b|DOS\s*Claw|4\s*lớp|0%\s*giữ\s*(?:hộ\s*)?tiền/i
 
 afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe("OrganizerLandingOpenGraphImage (/don-vi-to-chuc/opengraph-image, DOS/Give#519)", () => {
-  it("declares standard 1200x630 PNG route metadata", () => {
-    expect(alt).toContain("0% phí nền tảng")
+describe("OrganizerLandingOpenGraphImage (/don-vi-to-chuc/opengraph-image, DOS/Give#519, Give v108E, DOS/Give#1472)", () => {
+  it("declares standard 1200x630 PNG route metadata in plain Vietnamese without vendor jargon, truncation, or PII", () => {
+    expect(alt).toBe("Gây quỹ 0% phí nền tảng, tiền về thẳng tài khoản · Give")
+    expect(alt).not.toMatch(FORBIDDEN_VENDOR_JARGON)
     expect(size).toEqual({ width: 1200, height: 630 })
     expect(contentType).toBe("image/png")
+    expect(OG_COLORS.primary).toBe("#047857")
+
+    const model = buildOrganizersLandingOgCardModel()
+    expect(model.headline).toBe("Gây quỹ 0% phí nền tảng, tiền về thẳng tài khoản")
+    expect(model.footer).toBe("give.vn/don-vi-to-chuc")
+    expect(model.stats).toHaveLength(3)
+    const serialized = JSON.stringify(model)
+    expect(serialized).not.toContain("…")
+    expect(serialized).not.toMatch(FORBIDDEN_VENDOR_JARGON)
+    expect(
+      detectTextPiiKinds(
+        [alt, model.eyebrow, model.headline, model.subtitle, ...model.stats, model.footerNote].join(" ")
+      )
+    ).toEqual([])
   })
 
   it("renders a valid PNG with public cache headers and zero outbound network fetches", async () => {

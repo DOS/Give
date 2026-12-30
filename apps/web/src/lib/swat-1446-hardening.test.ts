@@ -228,4 +228,156 @@ describe("Give v106A hardening (#1446)", () => {
       expect(payload.text, cleanTitle).toContain(`"${cleanTitle}"`)
     }
   })
+
+  it("detects keycap phones, spaced-emoji phones, and spaced-emoji adjacent phones in linear time with zero false positives (#1468)", () => {
+    const keycapPhone = "0️⃣9️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣8️⃣"
+    const bareKeycapPhone = "0\u20e39\u20e31\u20e32\u20e33\u20e34\u20e35\u20e36\u20e37\u20e38\u20e3"
+    const keycapBulletPhone = "1️⃣0912 345 678"
+    const keycapBulletListPhones = "1️⃣0912 345 678\n2️⃣0987 654 321"
+    const spacedEmojiPhone = "0912 🌱 345 678"
+    const multiSpacedEmojiPhone = "0912 🌱 345 🌱 678"
+    const dotEmojiPhone = "0912.🌱.345.678"
+    const keycapEmojiPhone = "0️⃣9️⃣1️⃣2️⃣ 🌱 3️⃣4️⃣5️⃣ 6️⃣7️⃣8️⃣"
+    const adjacentSpacedEmoji = "0912345678 📞 0987654321"
+    const compoundSpacedEmoji = "0912 🌱 345678 📞 0987 🌱 654321"
+    const compoundInternalSpaceEmoji = "0912 🌱 345 678 📞 0987 654 🌱 321"
+
+    for (const phone of [
+      keycapPhone,
+      bareKeycapPhone,
+      keycapBulletPhone,
+      keycapBulletListPhones,
+      spacedEmojiPhone,
+      multiSpacedEmojiPhone,
+      dotEmojiPhone,
+      keycapEmojiPhone,
+      adjacentSpacedEmoji,
+      compoundSpacedEmoji,
+      compoundInternalSpaceEmoji,
+    ]) {
+      expect(detectTextPiiKinds(phone), phone).toContain("phone")
+      expect(detectTextPiiKinds(`Quỹ ${phone}`), phone).toContain("phone")
+    }
+
+    // Fail-closed scrubbing across share/invite/badge/FAQ helpers
+    for (const sample of [
+      keycapPhone,
+      keycapBulletPhone,
+      spacedEmojiPhone,
+      adjacentSpacedEmoji,
+      compoundSpacedEmoji,
+      compoundInternalSpaceEmoji,
+    ]) {
+      const invite = buildPrelaunchInviteSharePayload({
+        campaignTitle: `Quỹ ${sample}`,
+        campaignSlug: "quy-an-vui",
+      })
+      expect(detectTextPiiKinds(invite.title), sample).toEqual([])
+      expect(detectTextPiiKinds(invite.clipboardText), sample).toEqual([])
+      expect(detectTextPiiKinds(scrubCampaignTitleForShare(`Quỹ ${sample}`)), sample).toEqual([])
+      expect(detectTextPiiKinds(scrubTrustBadgeDisplayName(`Quỹ ${sample}`)), sample).toEqual([])
+      expect(detectTextPiiKinds(scrubFaqReplyCampaignTitle(`Quỹ ${sample}`)), sample).toEqual([])
+    }
+
+    // Zero false positives on ordinary dates, VND amounts, counts, multi-line emoji lists, and keycap bullet lists
+    for (const benign of [
+      "1️⃣ Bước 1: Mở ứng dụng\n2️⃣ Bước 2: Chuyển khoản",
+      "Ngày 01/06/2026 🌱 30/06/2026",
+      "Đợt 01.06.2026 🌱 30.06.2026",
+      "Đợt 08.03.2026 🌸 20.10.2026",
+      "Đợt 05-09-2026 🌱 30-09-2026",
+      "Mục tiêu 100.000.000 đ 🌱 200.000.000 đ",
+      "100.000.000 🌱 200.000.000",
+      "50.000.030 🌱 5.000.000",
+      "Chiến dịch 2026 🌱 500 suất quà",
+      "Chiến dịch 2026 🌱 10000 cây xanh",
+      "Mốc 1: 2024\n🌱 2025\n🌱 2026",
+      "Mục tiêu 2026\n🌱 50000 suất quà",
+      "05-09-2026 - 30-09-2026",
+    ]) {
+      expect(detectTextPiiKinds(benign), benign).toEqual([])
+    }
+
+    // Strictly linear-time on 20k-char adversarial inputs (no ReDoS)
+    const start = performance.now()
+    for (const adversarial of [
+      `${"0".repeat(20_000)}a`,
+      `0${" ".repeat(20_000)}a`,
+      `0${"🌱".repeat(20_000)}a`,
+      `0${" 🌱".repeat(10_000)}a`,
+      `0${"\ufe0f".repeat(20_000)}a`,
+    ]) {
+      detectTextPiiKinds(adversarial)
+    }
+    expect(performance.now() - start).toBeLessThan(2_000)
+  })
+
+  it("strips only the (+84) dotted phone in invite titles without falling back to the generic default or breaking ordinal VND titles (#1468)", () => {
+    for (const rawTitle of [
+      "Chiến dịch (+84) 912.345.678",
+      "Chiến dịch (+84)912.345.678",
+      "Chiến dịch [+84] 912.345.678",
+      "Chiến dịch +84 912.345.678",
+      "Chiến dịch (+84) (0) 912.345.678",
+    ]) {
+      const payload = buildPrelaunchInviteSharePayload({
+        campaignTitle: rawTitle,
+        campaignSlug: "quy-an-vui",
+      })
+      expect(payload.title, rawTitle).toBe("Sắp mở gây quỹ: Chiến dịch · Give")
+      expect(payload.text, rawTitle).toContain('"Chiến dịch"')
+      expect(JSON.stringify(payload), rawTitle).not.toMatch(/912|345|678|\+84/)
+      expect(detectTextPiiKinds(payload.clipboardText), rawTitle).toEqual([])
+    }
+
+    for (const ordinalVndTitle of [
+      "Đợt 03 50.000.000 đ",
+      "Đợt 01 - 150000000 đ",
+      "Tháng 05 - 200000000 đ",
+      "Chiến dịch 2026 🌱 10000 cây xanh",
+    ]) {
+      const payload = buildPrelaunchInviteSharePayload({
+        campaignTitle: ordinalVndTitle,
+        campaignSlug: "quy-an-vui",
+      })
+      expect(payload.title, ordinalVndTitle).toBe(`Sắp mở gây quỹ: ${ordinalVndTitle} · Give`)
+      expect(payload.text, ordinalVndTitle).toContain(`"${ordinalVndTitle}"`)
+    }
+  })
+
+  it("enforces GV… receipt code & unaccented 'da xac minh' parity across organizer-trust-badge and csr-proposal (#1468)", () => {
+    expect(scrubTrustBadgeDisplayName("Quỹ Bản Mây - GVA7K3M9P")).toBe("Quỹ Bản Mây")
+    expect(scrubTrustBadgeDisplayName("Quỹ Bản Mây (GV-DEMO-2026)")).toBe("Quỹ Bản Mây")
+    expect(sanitizeTrustBadgeOrigin("https://gva7k3m9p.give.vn")).toBe("https://give.vn")
+    expect(sanitizeTrustBadgeOrigin("https://gv-demo-2026.give.vn")).toBe("https://give.vn")
+
+    for (const spoof of [
+      "Quỹ ABC da xac minh",
+      "Quỹ ABC (Da Xac Minh)",
+      "Quỹ ABC DA XAC MINH",
+      "Quỹ ABC đã xac minh",
+    ]) {
+      const kit = buildOrganizerTrustBadgeKit({
+        handle: "quy-abc",
+        displayName: spoof,
+        isVerified: false,
+      })
+      expect(kit?.displayName, spoof).toBe("Quỹ ABC")
+      expect(JSON.stringify(kit), spoof).not.toMatch(/[đd][ãa]\s+x[áa]c\s+minh/iu)
+    }
+
+    const joinedPhone = buildOrganizerTrustBadgeKit({
+      handle: "quy-abc",
+      displayName: "0912 da xac minh 345 678",
+      isVerified: false,
+    })
+    expect(joinedPhone?.displayName).toBe("")
+
+    for (const gvOrigin of ["https://gva7k3m9p.give.vn", "https://gv-demo-2026.give.vn"]) {
+      const pitch = buildCsrExecutivePitchMessage({ sectorId: "giao-duc", origin: gvOrigin })
+      const url = new URL(pitch.match(/https:\/\/[^\s)]+\/de-xuat-csr\?[^\s)]+/)![0])
+      expect(url.origin, gvOrigin).toBe("https://give.vn")
+      expect(pitch, gvOrigin).not.toMatch(/gva7k3m9p|gv-demo-2026/i)
+    }
+  })
 })

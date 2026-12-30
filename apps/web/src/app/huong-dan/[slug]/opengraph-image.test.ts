@@ -51,10 +51,11 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe("PublicGuideDetailOpenGraphImage (/huong-dan/[slug]/opengraph-image, Give v107B, DOS/Give#1458)", () => {
-  it("declares static params for all 4 canonical slugs, dynamicParams = false, and plain-Vietnamese 1200x630 PNG metadata", () => {
+describe("PublicGuideDetailOpenGraphImage (/huong-dan/[slug]/opengraph-image, Give v107B #1458 & v108B #1469)", () => {
+  it("declares static params for all 6 canonical slugs, dynamicParams = false, and plain-Vietnamese 1200x630 PNG metadata", () => {
     expect(dynamicParams).toBe(false)
     expect(generateStaticParams()).toEqual(PUBLIC_GUIDE_SLUGS.map((slug) => ({ slug })))
+    expect(generateStaticParams()).toHaveLength(6)
     expect(alt).toBe("Hướng dẫn thiện nguyện minh bạch · Give.vn")
     expect(alt).not.toMatch(FORBIDDEN_VENDOR_JARGON)
     expect(detectTextPiiKinds(alt)).toEqual([])
@@ -63,7 +64,7 @@ describe("PublicGuideDetailOpenGraphImage (/huong-dan/[slug]/opengraph-image, Gi
     expect(OG_COLORS.primary).toBe("#047857")
   })
 
-  it("renders distinct 1200x630 PNG cards with public cache headers, nosniff, zero SSRF, zero truncation, zero vendor jargon, #1208 neutrality, and zero PII for all 4 slugs", async () => {
+  it("renders distinct 1200x630 PNG cards with public cache headers, nosniff, zero SSRF, zero truncation, zero vendor jargon, #1208 neutrality, and zero PII for all 6 slugs", async () => {
     const externalFetchUrls: string[] = []
     vi.stubGlobal(
       "fetch",
@@ -121,7 +122,15 @@ describe("PublicGuideDetailOpenGraphImage (/huong-dan/[slug]/opengraph-image, Gi
   })
 
   it("fails closed via notFound() for unknown, empty, mixed-case, or prototype-key slugs", async () => {
-    for (const invalidSlug of ["khong-ton-tai", "", "Kiem-Tra-Tu-Thien", "__proto__", "constructor"]) {
+    for (const invalidSlug of [
+      "khong-ton-tai",
+      "",
+      "Kiem-Tra-Tu-Thien",
+      "Ung-Ho-An-Toan",
+      "Tao-Chien-Dich-Minh-Bach",
+      "__proto__",
+      "constructor",
+    ]) {
       notFoundMock.mockClear()
       await expect(
         PublicGuideDetailOpenGraphImage({ params: Promise.resolve({ slug: invalidSlug }) }),

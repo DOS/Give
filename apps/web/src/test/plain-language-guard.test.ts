@@ -46,6 +46,10 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/kiem-tra-sao-ke/page.tsx",
   "app/kiem-tra-sao-ke/opengraph-image.tsx",
   "app/don-vi-to-chuc/page.tsx",
+  "app/don-vi-to-chuc/opengraph-image.tsx",
+  "app/don-vi-to-chuc/OrganizerCommitteePitchCard.tsx",
+  "app/doanh-nghiep/opengraph-image.tsx",
+  "lib/organizer-committee-pitch.ts",
   "app/de-xuat-csr/page.tsx",
   "app/de-xuat-csr/opengraph-image.tsx",
   "components/partners/PartnerFaqAccordion.tsx",
@@ -126,6 +130,8 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/huong-dan/[slug]/loading.tsx",
   "lib/organizer-faq-replies.ts",
   "components/organizer/OrganizerFaqReplyKit.tsx",
+  "lib/campaign-share-caption.ts",
+  "components/ShareButtons.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [

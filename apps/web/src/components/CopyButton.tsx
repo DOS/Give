@@ -19,12 +19,16 @@ export function CopyButton({
   name,
   toastLabel,
   className,
+  onCopy,
+  "data-share-action": dataShareAction,
 }: {
   value: string
   label?: string
   name?: string
   toastLabel?: string
   className?: string
+  onCopy?: () => void
+  "data-share-action"?: string
 }) {
   const [copied, setCopied] = useState<boolean | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -45,6 +49,7 @@ export function CopyButton({
   return (
     <button
       type="button"
+      data-share-action={dataShareAction}
       className={buttonClass({
         variant: "secondary",
         className: cn(
@@ -55,6 +60,7 @@ export function CopyButton({
         ),
       })}
       onClick={async () => {
+        onCopy?.()
         if (timerRef.current !== null) {
           clearTimeout(timerRef.current)
           timerRef.current = null

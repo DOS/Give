@@ -1869,6 +1869,11 @@ describe("CampaignPage downloadable QR poster (DOS/Give#313 & #1032)", () => {
     const resolvedTree = await resolveServerTree(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     const shareProps = findShareSheetProps(resolvedTree)
     expect(shareProps?.posterData).toMatchObject({ slug: SLUG })
+    expect(shareProps?.campaignCaption).toMatchObject({
+      slug: SLUG,
+      campaignType: "give",
+      isDemo: false,
+    })
     const html = renderToStaticMarkup(resolvedTree)
     const doc = parseDoc(html)
     expect(doc.querySelector("[data-campaign-share-trigger]")?.textContent?.trim()).toBe("Chia sẻ")
@@ -2610,7 +2615,23 @@ describe("EmbedWidgetDisclosure inside CampaignShareSheet on /chien-dich/[slug] 
       return baseAnon(call)
     }
     const preTree = await resolveServerTree(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
-    expect(findShareSheetProps(preTree)?.showEmbed).toBe(true)
+    const preShareProps = findShareSheetProps(preTree)
+    expect(preShareProps?.showEmbed).toBe(true)
+    expect(preShareProps?.campaignCaption).toBeNull()
+
+    // Closed give, failed back, and payments-stopped campaigns suppress the live fundraising invite caption (Give v108C).
+    for (const [label, override] of [
+      ["closed give", { ...campaignFixture("closed"), type: "give" as const }],
+      ["failed back", { ...campaignFixture("failed"), type: "back" as const }],
+      ["payments-stopped live give", { ...campaignFixture("live"), payments_stopped_at: "2026-12-01T00:00:00.000Z" }],
+    ] as const) {
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") return { data: override }
+        return baseAnon(call)
+      }
+      const tree = await resolveServerTree(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      expect(findShareSheetProps(tree)?.campaignCaption, label).toBeNull()
+    }
 
     // Suspended preview hides CampaignShareSheet and embed disclosure.
     state.session = { user: { id: VIEWER, email: "mod@dos.me", name: "Kiểm duyệt viên" }, accessToken: "mod-jwt" }

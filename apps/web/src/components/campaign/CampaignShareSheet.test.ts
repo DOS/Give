@@ -88,6 +88,12 @@ describe("CampaignShareSheet (DOS/Give#1032)", () => {
     expect(sheet.querySelector('[data-share-action="copy"]')).not.toBeNull()
     expect(sheet.querySelector('[data-share-action="zalo"]')).not.toBeNull()
     expect(sheet.querySelector('[data-share-action="facebook"]')).not.toBeNull()
+    const captionBtn = sheet.querySelector<HTMLButtonElement>('[data-share-action="campaign-caption"]')
+    expect(captionBtn).not.toBeNull()
+    expect(captionBtn?.textContent?.trim()).toBe("Chép lời mời Zalo / FB")
+    expect(captionBtn?.className).toContain("min-h-11")
+    expect(captionBtn?.className).toContain("print:hidden")
+    expect(captionBtn?.className).not.toContain("btn-primary")
     expect(sheet.textContent).toContain("Tải poster QR")
     expect(sheet.textContent).toContain("Tạo link kêu gọi giúp chiến dịch")
     expect(sheet.textContent).toContain("Nhúng vào website / báo chí")
@@ -132,6 +138,22 @@ describe("CampaignShareSheet (DOS/Give#1032)", () => {
     expect(sheet.textContent).not.toContain("Tải poster QR")
     expect(sheet.textContent).not.toContain("Nhúng vào website / báo chí")
     expect(sheet.querySelector("[data-campaign-share-csr-link]")).toBeNull()
+
+    // Explicit campaignCaption={null} (e.g. pre-launch teaser) suppresses the live invite caption button cleanly.
+    act(() => {
+      root.render(
+        createElement(CampaignShareSheet, {
+          slug: "xay-truong-ban-may",
+          title: "Xây trường Bản Mây",
+          path: "/chien-dich/xay-truong-ban-may",
+          origin: "https://give.vn",
+          campaignCaption: null,
+          showEmbed: false,
+        })
+      )
+    })
+    const activeSheet = document.body.querySelector("[data-campaign-share-sheet]")!
+    expect(activeSheet.querySelector('[data-share-action="campaign-caption"]')).toBeNull()
   })
 
   it("renders a quiet 'Mời doanh nghiệp tài trợ 1:1' link for valid /de-xuat-csr hrefs and ignores unsafe or absent hrefs (DOS/Give#1053)", () => {

@@ -56,9 +56,10 @@ afterEach(() => {
 })
 
 describe("PublicGuideDetailPage (/huong-dan/[slug], Give v106B, DOS/Give#1447)", () => {
-  it("exports dynamicParams = false and generateStaticParams() for all 4 canonical slugs", () => {
+  it("exports dynamicParams = false and generateStaticParams() for all 6 canonical slugs", () => {
     expect(dynamicParams).toBe(false)
     expect(generateStaticParams()).toEqual(PUBLIC_GUIDE_SLUGS.map((slug) => ({ slug })))
+    expect(generateStaticParams()).toHaveLength(6)
   })
 
   it("generates canonical Vietnamese metadata with dedicated /huong-dan/[slug]/opengraph-image for each guide and noindex for unknown slugs", async () => {
@@ -152,7 +153,7 @@ describe("PublicGuideDetailPage (/huong-dan/[slug], Give v106B, DOS/Give#1447)",
         expect(html).toContain(faq.answer)
       }
 
-      // 3 related guide cards pointing to the other 3 slugs
+      // 3 related guide cards pointing to 3 distinct sibling slugs + hub link for all 6 guides
       const relatedLinks = Array.from(doc.querySelectorAll<HTMLAnchorElement>("[data-related-guide]"))
       expect(relatedLinks).toHaveLength(3)
       for (const link of relatedLinks) {
@@ -160,6 +161,7 @@ describe("PublicGuideDetailPage (/huong-dan/[slug], Give v106B, DOS/Give#1447)",
         expect(href).toMatch(/^\/huong-dan\/[a-z0-9-]+$/)
         expect(href).not.toBe(publicGuideHref(guide.id))
       }
+      expect(html).toContain("Xem tất cả 6 hướng dẫn")
 
       // Valid @graph JSON-LD with BreadcrumbList + HowTo + FAQPage
       const jsonLdScript = doc.querySelector('script[type="application/ld+json"]')

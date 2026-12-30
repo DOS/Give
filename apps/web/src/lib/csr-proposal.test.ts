@@ -685,6 +685,8 @@ describe("csr-proposal engine (DOS/Give#552)", () => {
         "https://give.vn.evil.com",
         "https://give-git-feat.vercel.app",
         "https://0912345678.give.vn",
+        "https://gva7k3m9p.give.vn",
+        "https://gv-demo-2026.give.vn",
         "javascript:alert(1)",
       ]) {
         const post = buildCsrPublicAnnouncementPost({ origin: badOrigin })
@@ -693,6 +695,8 @@ describe("csr-proposal engine (DOS/Give#552)", () => {
         expect(post).not.toContain("evil.com")
         expect(post).not.toContain("vercel.app")
         expect(post).not.toContain("0912345678")
+        expect(post).not.toContain("gva7k3m9p")
+        expect(post).not.toContain("gv-demo-2026")
         expect(detectTextPiiKinds(post)).toEqual([])
       }
 
