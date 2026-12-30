@@ -174,6 +174,12 @@ describe("GET & HEAD /chien-dich/feed.xml (Give v112E, DOS/Give#1517)", () => {
     const queryCall = state.calls.find((c) => c.target === "campaigns")
     expect(queryCall).toBeDefined()
     expect(op(queryCall, "eq")).toEqual(["status", "live"])
+    expect(op(queryCall, "or")?.[0]).toMatch(/^ends_at\.is\.null,ends_at\.gt\.\d{4}-\d{2}-\d{2}T/)
+    expect(queryCall?.ops.filter((entry) => entry[0] === "order").map((entry) => entry.slice(1))).toEqual([
+      ["starts_at", { ascending: false, nullsFirst: false }],
+      ["created_at", { ascending: false }],
+      ["id", { ascending: true }],
+    ])
     expect(op(queryCall, "limit")).toEqual([CAMPAIGNS_RSS_LIMIT])
 
     const xml = await res.text()

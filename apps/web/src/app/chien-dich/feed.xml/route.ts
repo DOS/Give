@@ -7,6 +7,7 @@ import {
   CAMPAIGNS_RSS_HEADERS,
   CAMPAIGNS_RSS_LIMIT,
   RSS_ERROR_HEADERS,
+  sanitizeRssText,
   type CampaignRssInput,
 } from "@/lib/rss-feed"
 import { SLUG_PATTERN } from "@/lib/slug"
@@ -47,6 +48,10 @@ function resolveCampaignPublishedAt(row: LiveCampaignRssRow, nowMs: number): str
 
 async function handleCampaignsFeed(includeBody: boolean): Promise<NextResponse> {
   try {
+    const now = new Date()
+    const nowMs = now.getTime()
+    const nowIso = now.toISOString()
+
     const db = dbAs()
     const { data, error } = await db
       .from("campaigns")
@@ -54,14 +59,14 @@ async function handleCampaignsFeed(includeBody: boolean): Promise<NextResponse> 
         "id, slug, type, title, summary, goal_amount, status, prelaunch_public, starts_at, ends_at, created_at, updated_at"
       )
       .eq("status", "live")
+      .or(`ends_at.is.null,ends_at.gt.${nowIso}`)
+      .order("starts_at", { ascending: false, nullsFirst: false })
       .order("created_at", { ascending: false })
       .order("id", { ascending: true })
       .limit(CAMPAIGNS_RSS_LIMIT)
 
     if (error) throw error
 
-    const now = new Date()
-    const nowMs = now.getTime()
     const rows = (data ?? []) as LiveCampaignRssRow[]
     const seenSlugs = new Set<string>()
     const items: CampaignRssInput[] = []
@@ -83,11 +88,22 @@ async function handleCampaignsFeed(includeBody: boolean): Promise<NextResponse> 
       if (!isPublicStatus(row.status) || !isPublicCampaignVisible(row, now)) continue
       if (!isNotExpired(row.ends_at, nowMs)) continue
       if (seenSlugs.has(row.slug)) continue
+      if (!sanitizeRssText(row.title, 240)) continue
 
       seenSlugs.add(row.slug)
-      const updatedMs = Date.parse(row.updated_at || row.created_at)
-      if (!Number.isNaN(updatedMs) && (latestBuildMs === null || updatedMs > latestBuildMs)) {
-        latestBuildMs = updatedMs
+      const publishedAt = resolveCampaignPublishedAt(row, nowMs)
+      const updatedMs = Date.parse(row.updated_at || publishedAt)
+      const publishedMs = Date.parse(publishedAt)
+      const candidateMs =
+        !Number.isNaN(updatedMs) && !Number.isNaN(publishedMs)
+          ? Math.max(updatedMs, publishedMs)
+          : !Number.isNaN(updatedMs)
+            ? updatedMs
+            : !Number.isNaN(publishedMs)
+              ? publishedMs
+              : Number.NaN
+      if (!Number.isNaN(candidateMs) && (latestBuildMs === null || candidateMs > latestBuildMs)) {
+        latestBuildMs = candidateMs
       }
 
       items.push({
@@ -96,7 +112,7 @@ async function handleCampaignsFeed(includeBody: boolean): Promise<NextResponse> 
         summary: row.summary,
         type: row.type,
         goalAmount: row.goal_amount,
-        publishedAt: resolveCampaignPublishedAt(row, nowMs),
+        publishedAt,
       })
     }
 
@@ -124,8 +140,9 @@ async function handleCampaignsFeed(includeBody: boolean): Promise<NextResponse> 
  *
  * Security & privacy invariants:
  * - Anonymous `dbAs()` only (zero `dbService()`, zero cookies/session reads).
- * - Queries at most 30 latest public `live` campaigns, double-checked in TS via
- *   `isPublicStatus` & `isPublicCampaignVisible` (never leaks draft/pre-launch/suspended).
+ * - Queries at most 30 latest active public `live` campaigns (filtering expired
+ *   `ends_at` in SQL and double-checking in TS via `isPublicStatus` &
+ *   `isPublicCampaignVisible`; never leaks draft/pre-launch/suspended).
  * - Decree 13 masking & strict XML 1.0 escaping on every `<title>` and `<description>`.
  * - Returns `200 application/rss+xml; charset=utf-8`, public CDN cache
  *   (`max-age=300, s-maxage=300, stale-while-revalidate=600`), `nosniff`,

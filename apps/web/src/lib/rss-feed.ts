@@ -9,14 +9,15 @@
  * - Canonical origin sanitized strictly via `sanitizeGiveShareOrigin`.
  * - Strict XML 1.0 character stripping + entity escaping (`& < > " '`).
  * - Every `<title>`, `<description>`, and `<category>` passes through Decree 13
- *   `maskDecree13Text` (zero PII, zero raw bank accounts).
+ *   `maskDecree13Text` plus `GV` receipt-code & adversarial PII scrubbing
+ *   (zero PII, zero raw bank accounts).
  * - Plain Vietnamese copy with zero internal vendor/fintech jargon.
  */
 
 import { maskDecree13Text } from "@/components/campaign/PrintVerificationHeader"
 import { formatVnd } from "@/lib/format"
-import { sanitizeGiveShareOrigin } from "@/lib/give-share-origin"
-import { BRACKETED_VN_MOBILE_RE, INVISIBLE_CHARS_RE } from "@/lib/pii-guard"
+import { GV_DEMO_CODE_RE, GV_RECEIPT_CODE_RE, sanitizeGiveShareOrigin } from "@/lib/give-share-origin"
+import { BRACKETED_VN_MOBILE_RE, detectTextPiiKinds, INVISIBLE_CHARS_RE } from "@/lib/pii-guard"
 import { PUBLIC_GUIDES, publicGuideHref } from "@/lib/public-guides"
 import { SLUG_PATTERN } from "@/lib/slug"
 
@@ -80,6 +81,15 @@ const XML_ENTITY_MAP: Readonly<Record<string, string>> = {
 
 const XML_ESCAPE_RE = /[&<>"']/g
 
+const BRACKETED_VN_LANDLINE_RE = /\((?:\+?84[\s.-]?)?0?2\d{1,2}\)[\s.-]?\d(?:[\s.-]?\d){6,7}(?![A-Za-z0-9]|[\s.-]\d)/g
+const GROUPED_CCCD_12_RE = /(?<![A-Za-z0-9.,/])(?<![A-Za-z0-9]-)0(?:[\s.-]?\d){11}(?![A-Za-z0-9]|[.,/-]\d)/g
+const LABELED_ACCOUNT_RE =
+  /((?:số\s+tài\s+khoản|tài\s+khoản|STK|số\s*TK|so\s*TK|(?<!\p{L})(?:TK|ACC))(?:\s*[:#.-])?\s*)(\d(?:[\s.-]?\d){7,19})(?![A-Za-z0-9]|[.,/-]\d)/giu
+const KEYCAP_COMBINING_RE = /(?<=\d)[\ufe00-\ufe0f]*\u20e3/g
+const DIGIT_TYPOGRAPHIC_DASH_RE = /(?<=\d)[\u2010-\u2015\u2212](?=\d)/g
+const DIGIT_BRIDGED_EMOJI_RE =
+  /(?<=\d)[ \t.\-\u2010-\u2015\u2212]*[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d][\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d \t.\-\u2010-\u2015\u2212]*(?=\d)/gu
+
 export interface RssFeedItemInput {
   readonly title: string
   /** Root-relative canonical path (e.g. `/chien-dich/slug` or `/huong-dan/slug`). */
@@ -133,23 +143,61 @@ function truncateCodePoints(text: string, maxLength: number): string {
     .trimEnd()}…`
 }
 
+function applyDecree13Masks(text: string): string {
+  return maskDecree13Text(text)
+    .replace(GV_DEMO_CODE_RE, "[đã ẩn mã]")
+    .replace(GV_RECEIPT_CODE_RE, "[đã ẩn mã]")
+    .replace(BRACKETED_VN_MOBILE_RE, (match) => {
+      const digits = match.replace(/\D/g, "")
+      return `••••${digits.slice(-3)}`
+    })
+    .replace(BRACKETED_VN_LANDLINE_RE, (match) => {
+      const digits = match.replace(/\D/g, "")
+      return `••••${digits.slice(-3)}`
+    })
+    .replace(GROUPED_CCCD_12_RE, (match) => {
+      const digits = match.replace(/\D/g, "")
+      return `••••${digits.slice(-4)}`
+    })
+    .replace(LABELED_ACCOUNT_RE, (_full, prefix: string, num: string) => {
+      const digits = num.replace(/\D/g, "")
+      return `${prefix}••••${digits.slice(-4)}`
+    })
+}
+
 /**
  * Normalizes and Decree-13-masks text for RSS `<title>`, `<description>`, and
  * `<category>` nodes: strips illegal XML 1.0 and invisible/zero-width chars,
- * collapses whitespace, scrubs accidental emails, Vietnamese phones (including
- * bracketed forms), CMND/CCCD, and raw bank accounts, and caps length cleanly.
+ * collapses whitespace, scrubs accidental emails, Vietnamese mobile/landline
+ * phones (including bracketed, typographic-dash, and emoji/keycap-obfuscated
+ * forms), CMND/CCCD, raw or dot-grouped bank accounts, and `GV` receipt codes,
+ * while preserving dot-grouped VND amounts (`125.000.000 ₫`).
  */
 export function sanitizeRssText(input: string | null | undefined, maxLength = 600): string {
   if (typeof input !== "string") return ""
   const cleaned = stripIllegalXmlChars(input).replace(INVISIBLE_CHARS_RE, "").replace(/\s+/g, " ").trim()
   if (!cleaned) return ""
-  const masked = maskDecree13Text(cleaned)
-    .replace(BRACKETED_VN_MOBILE_RE, (match) => {
-      const digits = match.replace(/\D/g, "")
-      return `••••${digits.slice(-3)}`
-    })
-    .replace(/\s+/g, " ")
-    .trim()
+
+  let masked = applyDecree13Masks(cleaned).replace(/\s+/g, " ").trim()
+
+  // Defense-in-depth second pass for adversarial obfuscation (typographic dashes,
+  // keycap emojis, or emoji-bridged digits) caught by `detectTextPiiKinds`.
+  if (detectTextPiiKinds(masked).length > 0) {
+    const deobfuscated = masked
+      .replace(KEYCAP_COMBINING_RE, "")
+      .replace(DIGIT_TYPOGRAPHIC_DASH_RE, "-")
+      .replace(DIGIT_BRIDGED_EMOJI_RE, " ")
+    masked = applyDecree13Masks(deobfuscated).replace(/\s+/g, " ").trim()
+  }
+
+  // Final fail-closed guard if any exotic digit pattern still triggers PII detection.
+  if (detectTextPiiKinds(masked).length > 0) {
+    masked = masked
+      .replace(/\d(?:[\s.-]?\d){6,}/g, "[đã ẩn theo NĐ 13]")
+      .replace(/\s+/g, " ")
+      .trim()
+  }
+
   if (!masked) return ""
   return truncateCodePoints(masked, maxLength)
 }
@@ -248,25 +296,20 @@ function buildCampaignItemDescription(campaign: CampaignRssInput): string {
     parts.push(summary)
   }
 
-  const metaParts: string[] = []
   if (campaign.type === "give") {
-    metaParts.push("Từ thiện")
+    parts.push("Từ thiện")
   } else if (campaign.type === "back") {
-    metaParts.push("Dự án sáng tạo")
+    parts.push("Dự án sáng tạo")
   }
   if (typeof campaign.goalAmount === "number" && Number.isFinite(campaign.goalAmount) && campaign.goalAmount > 0) {
-    metaParts.push(`Mục tiêu: ${formatVnd(Math.round(campaign.goalAmount))}`)
-  }
-
-  if (metaParts.length > 0) {
-    parts.push(metaParts.join(" · "))
+    parts.push(`Mục tiêu: ${formatVnd(Math.round(campaign.goalAmount))}`)
   }
 
   if (parts.length === 0) {
     parts.push("Chiến dịch công khai minh bạch sao kê với 0% phí nền tảng trên Give.vn.")
   }
 
-  return parts.join(" — ")
+  return parts.join(" · ")
 }
 
 /**
@@ -321,8 +364,18 @@ export function buildCampaignsRssXml(
     })
   }
 
-  const resolvedLastBuildDate =
-    formatRssDate(lastBuildDate) ?? (latestTimestampMs !== null ? new Date(latestTimestampMs) : null)
+  let resolvedLastBuildDate: Date | null = null
+  if (items.length > 0) {
+    const formattedExplicit = formatRssDate(lastBuildDate)
+    const explicitMs = formattedExplicit ? Date.parse(formattedExplicit) : Number.NaN
+    if (!Number.isNaN(explicitMs) && latestTimestampMs !== null) {
+      resolvedLastBuildDate = new Date(Math.max(explicitMs, latestTimestampMs))
+    } else if (!Number.isNaN(explicitMs)) {
+      resolvedLastBuildDate = new Date(explicitMs)
+    } else if (latestTimestampMs !== null) {
+      resolvedLastBuildDate = new Date(latestTimestampMs)
+    }
+  }
 
   return buildRss20Xml(
     {

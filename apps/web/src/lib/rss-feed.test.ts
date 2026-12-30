@@ -129,23 +129,29 @@ describe("rss-feed pure XML 2.0 builders (Give v112E, DOS/Give#1517)", () => {
     expect(formatRssDate("1960-01-01T00:00:00.000Z")).toBeNull()
   })
 
-  it("applies Decree 13 maskDecree13Text to every <title>, <description>, and <category> while preserving dot-grouped VND amounts", () => {
+  it("applies Decree 13 maskDecree13Text, GV-code scrubbing, and adversarial PII guards to every <title>, <description>, and <category> while preserving dot-grouped VND amounts", () => {
     const raw =
-      "Liên hệ anh Minh 0912345678 hoặc (0987) 654 321, SĐT ẩn 0912\u200b345678, email donor@example.com, CCCD 001099012345, STK 19036543210012. Mục tiêu 125.000.000 ₫."
+      "Liên hệ anh Minh 0912345678, (0987) 654 321, máy bàn (028) 3812 3456, SĐT ẩn 0912\u200b345678, gạch ngang 0912\u2013345\u2013678, emoji 0912 🌱 345 678, keycap 0️⃣9️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣8️⃣, email donor@example.com, CCCD 001099012345 và 0012.0304.5678, STK 19036543210012 và STK 1903.4567.8901.23, mã biên nhận GVA7K3M9P và GV-DEMO-204. Mục tiêu 125.000.000 ₫."
     const sanitized = sanitizeRssText(raw)
     expect(sanitized).not.toContain("0912345678")
     expect(sanitized).not.toContain("0987")
+    expect(sanitized).not.toContain("3812")
     expect(sanitized).not.toContain("donor@example.com")
     expect(sanitized).not.toContain("001099012345")
+    expect(sanitized).not.toContain("0012.0304.5678")
     expect(sanitized).not.toContain("19036543210012")
+    expect(sanitized).not.toContain("1903.4567.8901.23")
+    expect(sanitized).not.toContain("GVA7K3M9P")
+    expect(sanitized).not.toContain("GV-DEMO-204")
     expect(sanitized).toContain("125.000.000 ₫")
     expect(detectTextPiiKinds(sanitized)).toEqual([])
 
     const xml = buildCampaignsRssXml([
       {
         slug: "xay-truong-ban-may",
-        title: "Xây trường <Bản Mây> & gọi 0912345678 — STK 19036543210012",
-        summary: "Gửi về lienhe@example.com hoặc CCCD 001099012345, cần 150.000.000 ₫ cho điểm trường.",
+        title: "Xây trường <Bản Mây> & gọi 0912345678 - STK 19036543210012 - GVA7K3M9P",
+        summary:
+          "Gửi về lienhe@example.com hoặc CCCD 0012.0304.5678, máy bàn (028) 3812 3456, cần 150.000.000 ₫ cho điểm trường.",
         type: "give",
         goalAmount: 150_000_000,
         publishedAt: "2026-12-29T10:00:00.000Z",
@@ -155,8 +161,11 @@ describe("rss-feed pure XML 2.0 builders (Give v112E, DOS/Give#1517)", () => {
     expect(xml).toContain("&lt;Bản Mây&gt; &amp;")
     expect(xml).not.toContain("0912345678")
     expect(xml).not.toContain("19036543210012")
+    expect(xml).not.toContain("GVA7K3M9P")
     expect(xml).not.toContain("lienhe@example.com")
-    expect(xml).not.toContain("001099012345")
+    expect(xml).not.toContain("0012.0304.5678")
+    expect(xml).not.toContain("3812 3456")
+    expect(xml).not.toContain("\u2014")
     expect(xml).toContain("150.000.000 ₫")
     expect(detectTextPiiKinds(xml)).toEqual([])
   })
@@ -200,14 +209,29 @@ describe("rss-feed pure XML 2.0 builders (Give v112E, DOS/Give#1517)", () => {
     expect(xml.endsWith("</channel>\n</rss>\n")).toBe(true)
   })
 
-  it("builds valid empty RSS 2.0 XML when there are 0 live campaigns", () => {
-    const xml = buildCampaignsRssXml([])
-    expect(xml).toContain('<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">')
-    expect(xml).toContain(
+  it("builds valid empty RSS 2.0 XML without lastBuildDate when there are 0 valid live campaigns, and keeps lastBuildDate >= max(pubDate)", () => {
+    const emptyXml = buildCampaignsRssXml([], undefined, "2026-12-30T12:00:00.000Z")
+    expect(emptyXml).toContain('<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">')
+    expect(emptyXml).toContain(
       '<atom:link href="https://give.vn/chien-dich/feed.xml" rel="self" type="application/rss+xml" />'
     )
-    expect(xml).not.toContain("<item>")
-    expect(xml).not.toContain("<lastBuildDate>")
+    expect(emptyXml).not.toContain("<item>")
+    expect(emptyXml).not.toContain("<lastBuildDate>")
+
+    const emptyTitleOnly = buildCampaignsRssXml(
+      [{ slug: "xay-truong", title: "   \u0000  ", type: "give", publishedAt: "2026-12-30T10:00:00.000Z" }],
+      undefined,
+      "2026-12-30T12:00:00.000Z"
+    )
+    expect(emptyTitleOnly).not.toContain("<item>")
+    expect(emptyTitleOnly).not.toContain("<lastBuildDate>")
+
+    const clampedBuildDate = buildCampaignsRssXml(
+      [{ slug: "xay-truong", title: "Xây trường", type: "give", publishedAt: "2026-12-30T18:00:00.000Z" }],
+      undefined,
+      "2026-12-29T00:00:00.000Z"
+    )
+    expect(clampedBuildDate).toContain("<lastBuildDate>Wed, 30 Dec 2026 18:00:00 GMT</lastBuildDate>")
   })
 
   it("builds deterministic static RSS 2.0 XML for all 8 PUBLIC_GUIDES with canonical /huong-dan/[slug] links", () => {
