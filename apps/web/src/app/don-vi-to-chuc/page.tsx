@@ -125,6 +125,20 @@ export function generateMetadata(): Metadata {
       title: `${PAGE_TITLE} · Give`,
       description,
       url: "/don-vi-to-chuc",
+      images: [
+        {
+          url: "/don-vi-to-chuc/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Gây quỹ 0% phí nền tảng, tiền về thẳng tài khoản · Give",
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${PAGE_TITLE} · Give`,
+      description,
+      images: ["/don-vi-to-chuc/opengraph-image"],
     },
   }
 }
