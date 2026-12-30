@@ -14,6 +14,7 @@ import {
   filterAndSortAdminMatches,
   hasActiveAdminMatchesFilters,
   isExhaustedActiveAdminMatch,
+  isExpiredActiveAdminMatch,
   isMatchesFinanceStaffStrict,
   isReconciledFulfilledAdminMatch,
   isUnreconciledFulfilledAdminMatch,
@@ -659,6 +660,23 @@ describe("admin-matches-workbench (DOS/Give#491)", () => {
       const zeroCols = lines[4]!.split(",")
       expect(zeroCols[statusCol]).toBe("Đã đối soát sao kê")
       expect(zeroCols[verifiedCol]).toBe("0")
+    })
+
+    it("flags expired active rounds strictly after ends_at while keeping exact ends_at and unbounded rounds unflagged (DOS/Give#1410)", () => {
+      const endsAt = "2026-01-31T23:59:59.000Z"
+      const endsAtMs = Date.parse(endsAt)
+      const activeBounded = makeRow({
+        status: "active",
+        starts_at: "2026-01-01T00:00:00.000Z",
+        ends_at: endsAt,
+      })
+      expect(isExpiredActiveAdminMatch(activeBounded, endsAtMs - 1)).toBe(false)
+      expect(isExpiredActiveAdminMatch(activeBounded, endsAtMs)).toBe(false)
+      expect(isExpiredActiveAdminMatch(activeBounded, endsAtMs + 1)).toBe(true)
+      expect(isExpiredActiveAdminMatch(makeRow({ status: "active", ends_at: null }), endsAtMs + 1)).toBe(false)
+      expect(
+        isExpiredActiveAdminMatch(makeRow({ status: "closed_pending_transfer", ends_at: endsAt }), endsAtMs + 1)
+      ).toBe(false)
     })
   })
 })

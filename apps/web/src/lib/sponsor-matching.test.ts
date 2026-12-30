@@ -10,6 +10,8 @@ import {
   computePublicCsrShowcase,
   computeSponsorMatchPreview,
   formatSponsorMatchRatio,
+  getSponsorMatchWindowState,
+  isSponsorMatchOpen,
   listPublicCampaignSponsorMatches,
   parsePublicSponsorMatchRow,
   partitionSponsorMatches,
@@ -48,7 +50,7 @@ function rawRow(overrides: Record<string, unknown> = {}): Record<string, unknown
     ratio_den: 1,
     match_cap_vnd: "50000000",
     starts_at: "2026-11-01T00:00:00.000Z",
-    ends_at: "2026-12-31T23:59:59.000Z",
+    ends_at: "2099-12-31T23:59:59.000Z",
     status: "active",
     eligible_community_vnd: "18000000",
     matched_commitment_vnd: "18000000",
@@ -254,7 +256,7 @@ describe("parsePublicSponsorMatchRow, partitionSponsorMatches, and listPublicCam
       ratio_den: 1,
       match_cap_vnd: 50_000_000,
       starts_at: "2026-11-01T00:00:00.000Z",
-      ends_at: "2026-12-31T23:59:59.000Z",
+      ends_at: "2099-12-31T23:59:59.000Z",
       status: "fulfilled",
       eligible_community_vnd: 18_000_000,
       matched_commitment_vnd: 18_000_000,
@@ -866,5 +868,217 @@ describe("batch sponsor match badges & live CSR showcase (DOS/Give#901)", () => 
     expect(mixed.campaigns.map((c) => c.slug)).toEqual(["con-han-muc-doi-ung", "het-han-muc-doi-ung"])
     expect(mixed.campaigns[0].primaryMatch.id).toBe(openActive.id)
     expect(mixed.campaigns[1].primaryMatch.id).toBe(newerExhaustedActive.id)
+  })
+})
+
+describe("sponsor-match active time window enforcement (DOS/Give#1410)", () => {
+  const STARTS_AT = "2026-01-01T00:00:00.000Z"
+  const ENDS_AT = "2026-01-31T23:59:59.000Z"
+  const ENDS_AT_MS = Date.parse(ENDS_AT)
+
+  function makeWindowMatch(overrides: Record<string, unknown> = {}): PublicCampaignSponsorMatch {
+    return parsePublicSponsorMatchRow(
+      rawRow({
+        starts_at: STARTS_AT,
+        ends_at: ENDS_AT,
+        status: "active",
+        remaining_cap_vnd: "30000000",
+        ...overrides,
+      })
+    )!
+  }
+
+  it("enforces all 5 clock boundaries plus malformed-date fail-closed semantics matching SQL <= p_ends_at", () => {
+    const bounded = makeWindowMatch()
+    const unbounded = makeWindowMatch({ ends_at: null })
+
+    // 1. Before starts_at -> not_started / closed
+    const beforeStart = Date.parse(STARTS_AT) - 1
+    expect(getSponsorMatchWindowState(bounded, beforeStart)).toBe("not_started")
+    expect(isSponsorMatchOpen(bounded, beforeStart)).toBe(false)
+    expect(getSponsorMatchWindowState(unbounded, beforeStart)).toBe("not_started")
+    expect(isSponsorMatchOpen(unbounded, beforeStart)).toBe(false)
+
+    // 2. At starts_at and inside [starts_at, ends_at] -> open
+    expect(getSponsorMatchWindowState(bounded, new Date(STARTS_AT))).toBe("open")
+    expect(isSponsorMatchOpen(bounded, new Date(STARTS_AT))).toBe(true)
+    const midWindow = "2026-01-15T12:00:00.000Z"
+    expect(getSponsorMatchWindowState(bounded, midWindow)).toBe("open")
+    expect(isSponsorMatchOpen(bounded, midWindow)).toBe(true)
+
+    // 3. Exactly at ends_at -> STILL open (matching DB `bt.booked_at <= p_ends_at`)
+    expect(getSponsorMatchWindowState(bounded, ENDS_AT_MS)).toBe("open")
+    expect(isSponsorMatchOpen(bounded, ENDS_AT_MS)).toBe(true)
+
+    // 4. 1ms after ends_at -> ended / closed
+    expect(getSponsorMatchWindowState(bounded, ENDS_AT_MS + 1)).toBe("ended")
+    expect(isSponsorMatchOpen(bounded, ENDS_AT_MS + 1)).toBe(false)
+
+    // 5. ends_at = null -> open indefinitely from starts_at onward
+    expect(getSponsorMatchWindowState(unbounded, "2099-01-01T00:00:00.000Z")).toBe("open")
+    expect(isSponsorMatchOpen(unbounded, "2099-01-01T00:00:00.000Z")).toBe(true)
+
+    // 6. Malformed dates or inverted window -> invalid / fail closed
+    const badStart = { ...bounded, starts_at: "not-a-date" }
+    const badEnd = { ...bounded, ends_at: "not-a-date" }
+    const inverted = { ...bounded, starts_at: "2026-02-10T00:00:00.000Z", ends_at: "2026-02-01T00:00:00.000Z" }
+    expect(getSponsorMatchWindowState(badStart, midWindow)).toBe("invalid")
+    expect(isSponsorMatchOpen(badStart, midWindow)).toBe(false)
+    expect(getSponsorMatchWindowState(badEnd, midWindow)).toBe("invalid")
+    expect(isSponsorMatchOpen(badEnd, midWindow)).toBe(false)
+    expect(getSponsorMatchWindowState(inverted, "2026-02-05T00:00:00.000Z")).toBe("invalid")
+    expect(isSponsorMatchOpen(inverted, "2026-02-05T00:00:00.000Z")).toBe(false)
+    expect(getSponsorMatchWindowState(bounded, Number.NaN)).toBe("invalid")
+    expect(isSponsorMatchOpen(bounded, Number.NaN)).toBe(false)
+
+    // Non-active status or zero cap stays closed even inside window
+    expect(isSponsorMatchOpen(makeWindowMatch({ status: "paused" }), midWindow)).toBe(false)
+    expect(isSponsorMatchOpen(makeWindowMatch({ remaining_cap_vnd: "0" }), midWindow)).toBe(false)
+  })
+
+  it("picks the open round as primary over expired or not-yet-started active rounds", () => {
+    const now = "2026-02-05T00:00:00.000Z"
+    const expiredActive = makeWindowMatch({
+      id: MATCH_ID_1,
+      sponsor_name: "Nhà tài trợ Hết Hạn",
+      starts_at: "2026-01-01T00:00:00.000Z",
+      ends_at: "2026-01-31T23:59:59.000Z",
+      remaining_cap_vnd: "25000000",
+    })
+    const notStartedActive = makeWindowMatch({
+      id: "88888888-8888-4888-8888-888888888883",
+      sponsor_name: "Nhà tài trợ Sắp Mở",
+      starts_at: "2026-03-01T00:00:00.000Z",
+      ends_at: "2026-03-31T23:59:59.000Z",
+      remaining_cap_vnd: "30000000",
+    })
+    const openActive = makeWindowMatch({
+      id: MATCH_ID_2,
+      sponsor_name: "Nhà tài trợ Đang Mở",
+      starts_at: "2026-02-01T00:00:00.000Z",
+      ends_at: "2026-02-28T23:59:59.000Z",
+      remaining_cap_vnd: "15000000",
+    })
+
+    // Expired listed first -> open STILL wins
+    const expiredAndOpen = partitionSponsorMatches([expiredActive, openActive], now)
+    expect(expiredAndOpen.primary?.id).toBe(openActive.id)
+    expect(expiredAndOpen.others.map((m) => m.id)).toEqual([expiredActive.id])
+
+    // Not-started + expired + open -> open wins
+    expect(partitionSponsorMatches([expiredActive, notStartedActive, openActive], now).primary?.id).toBe(openActive.id)
+
+    // Scheduled active beats expired active when no open round exists
+    expect(partitionSponsorMatches([expiredActive, notStartedActive], now).primary?.id).toBe(notStartedActive.id)
+  })
+
+  it("excludes expired and not-yet-started active rounds from summarizeCampaignSponsorMatchBadge and computePublicCsrShowcase", () => {
+    const expiredActive = makeWindowMatch({
+      id: MATCH_ID_1,
+      campaign_id: "camp-expired",
+      sponsor_name: "Công ty Hết Hạn",
+      ratio_num: 2,
+      ratio_den: 1,
+      match_cap_vnd: "80000000",
+      remaining_cap_vnd: "40000000",
+    })
+    const notStartedActive = makeWindowMatch({
+      id: "88888888-8888-4888-8888-888888888884",
+      campaign_id: "camp-future",
+      sponsor_name: "Công ty Tương Lai",
+      starts_at: "2026-03-01T00:00:00.000Z",
+      ends_at: null,
+      match_cap_vnd: "60000000",
+      remaining_cap_vnd: "60000000",
+    })
+    const openActive = makeWindowMatch({
+      id: MATCH_ID_2,
+      campaign_id: "camp-mixed",
+      sponsor_name: "Tập đoàn Đang Mở",
+      starts_at: "2026-02-01T00:00:00.000Z",
+      ends_at: "2026-02-28T23:59:59.000Z",
+      ratio_num: 1,
+      ratio_den: 1,
+      match_cap_vnd: "30000000",
+      remaining_cap_vnd: "20000000",
+    })
+
+    const afterExpiry = "2026-02-05T00:00:00.000Z"
+
+    // Badge summary: expired or not-started alone -> isActive: false
+    expect(summarizeCampaignSponsorMatchBadge([expiredActive], afterExpiry)?.isActive).toBe(false)
+    expect(summarizeCampaignSponsorMatchBadge([notStartedActive], afterExpiry)?.isActive).toBe(false)
+    // Exactly at ends_at -> isActive: true
+    expect(summarizeCampaignSponsorMatchBadge([expiredActive], ENDS_AT_MS)?.isActive).toBe(true)
+    // Mixed expired + open -> isActive: true using open round's ratio & cap
+    expect(summarizeCampaignSponsorMatchBadge([expiredActive, openActive], afterExpiry)).toEqual({
+      ratioLabel: "1:1",
+      maxCapVnd: 30_000_000,
+      sponsorCount: 2,
+      isActive: true,
+    })
+
+    // CSR showcase with fixed clock: only camp-mixed counts as active and sorts first
+    const showcase = computePublicCsrShowcase(
+      [
+        {
+          campaign: {
+            id: "camp-expired",
+            slug: "het-han-doi-ung",
+            title: "Chiến dịch hết hạn đợt đối ứng",
+            type: "give",
+            status: "live",
+            organizer: null,
+          },
+          matches: [expiredActive],
+        },
+        {
+          campaign: {
+            id: "camp-future",
+            slug: "sap-mo-doi-ung",
+            title: "Chiến dịch sắp mở đợt đối ứng",
+            type: "give",
+            status: "live",
+            organizer: null,
+          },
+          matches: [notStartedActive],
+        },
+        {
+          campaign: {
+            id: "camp-mixed",
+            slug: "co-dot-dang-mo",
+            title: "Chiến dịch có đợt đang mở",
+            type: "give",
+            status: "live",
+            organizer: null,
+          },
+          matches: [{ ...expiredActive, campaign_id: "camp-mixed" }, openActive],
+        },
+      ],
+      { now: afterExpiry }
+    )
+    expect(showcase.totals.matchedCampaignCount).toBe(3)
+    expect(showcase.totals.activeCampaignCount).toBe(1)
+    expect(showcase.campaigns[0].slug).toBe("co-dot-dang-mo")
+    expect(showcase.campaigns[0].primaryMatch.id).toBe(openActive.id)
+
+    // At exact ends_at, camp-expired IS still active
+    const atExactEnd = computePublicCsrShowcase(
+      [
+        {
+          campaign: {
+            id: "camp-expired",
+            slug: "het-han-doi-ung",
+            title: "Chiến dịch đúng mốc kết thúc",
+            type: "give",
+            status: "live",
+            organizer: null,
+          },
+          matches: [expiredActive],
+        },
+      ],
+      { now: ENDS_AT_MS }
+    )
+    expect(atExactEnd.totals.activeCampaignCount).toBe(1)
   })
 })

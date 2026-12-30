@@ -1042,6 +1042,78 @@ describe("buildDecree93DossierFiles — BigInt precision, honesty cap, caveats &
     )
   })
 
+  it("excludes expired and not-yet-started active rounds from open-accruing heading in Decree 93 markdown export (DOS/Give#1410)", () => {
+    const expiredDossier = buildDossierFixture({
+      now: new Date("2026-02-05T00:00:00.000Z"),
+      sponsorMatches: [
+        {
+          id: "sm-expired-export",
+          campaign_id: CAMPAIGN_ID,
+          sponsor_name: "Công ty Hết Thời Gian",
+          sponsor_tagline: null,
+          sponsor_logo_url: null,
+          sponsor_website_url: null,
+          ratio_num: 1,
+          ratio_den: 1,
+          match_cap_vnd: 50_000_000,
+          starts_at: "2026-01-01T00:00:00.000Z",
+          ends_at: "2026-01-31T23:59:59.000Z",
+          status: "active",
+          eligible_community_vnd: 10_000_000,
+          matched_commitment_vnd: 10_000_000,
+          remaining_cap_vnd: 40_000_000,
+          verified_amount_vnd: null,
+          eligible_at_fulfillment_vnd: null,
+          fulfilled_at: null,
+          settlement_booked_at: null,
+        },
+        {
+          id: "sm-future-export",
+          campaign_id: CAMPAIGN_ID,
+          sponsor_name: "Công ty Sắp Mở",
+          sponsor_tagline: null,
+          sponsor_logo_url: null,
+          sponsor_website_url: null,
+          ratio_num: 1,
+          ratio_den: 1,
+          match_cap_vnd: 30_000_000,
+          starts_at: "2026-03-01T00:00:00.000Z",
+          ends_at: null,
+          status: "active",
+          eligible_community_vnd: 0,
+          matched_commitment_vnd: 0,
+          remaining_cap_vnd: 30_000_000,
+          verified_amount_vnd: null,
+          eligible_at_fulfillment_vnd: null,
+          fulfilled_at: null,
+          settlement_booked_at: null,
+        },
+      ],
+    })
+    const bigIntLedger = computeDecree93LedgerBigInt({
+      totals: totalsFixture(),
+      transparency: transparencyFixture(),
+    })
+    const section = findFile(
+      buildDecree93DossierFiles({
+        dossier: expiredDossier,
+        bigIntLedger,
+        reportUrl: REPORT_URL,
+        statementUrl: STATEMENT_URL,
+        statementExport: { exportedRowCount: 10, maxRows: 5000, truncated: false },
+      }),
+      DECREE_93_DOSSIER_FILES.REPORT_MARKDOWN
+    )
+      .split("## 3. Tài trợ đối ứng từ doanh nghiệp")[1]
+      .split("## 4.")[0]
+
+    expect(section).toContain("### Chờ chuyển khoản / Chờ đối soát sao kê")
+    expect(section).not.toContain("### Đang mở / Chờ chuyển khoản & đối soát")
+    expect(section).toMatch(/\| Công ty Hết Thời Gian \|.*\| Đã hết thời gian đối ứng \|/)
+    expect(section).toMatch(/\| Công ty Sắp Mở \|.*\| Sắp mở đối ứng \|/)
+    expect(section).not.toContain("Đang tài trợ đối ứng 1:1")
+  })
+
   it("remains 100% client-safe with zero server-only, supabase, or src/server runtime imports", () => {
     const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "decree-93-dossier-files.ts"), "utf8")
     expect(source).not.toMatch(/import\s+["']server-only["']/)

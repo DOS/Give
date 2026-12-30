@@ -296,7 +296,7 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
                 ratio_den: 1,
                 match_cap_vnd: "50000000",
                 starts_at: "2026-11-05T00:00:00.000Z",
-                ends_at: "2026-12-31T23:59:59.000Z",
+                ends_at: "2099-12-31T23:59:59.000Z",
                 status: "active",
                 eligible_community_vnd: "20000000",
                 matched_commitment_vnd: "20000000",
@@ -472,7 +472,7 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
                 ratio_den: 1,
                 match_cap_vnd: "50000000",
                 starts_at: "2026-11-20T00:00:00.000Z",
-                ends_at: "2026-12-31T23:59:59.000Z",
+                ends_at: "2099-12-31T23:59:59.000Z",
                 status: "active",
                 eligible_community_vnd: "50000000",
                 matched_commitment_vnd: "50000000",
@@ -499,7 +499,7 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
                 ratio_den: 1,
                 match_cap_vnd: "40000000",
                 starts_at: "2026-11-01T00:00:00.000Z",
-                ends_at: "2026-12-31T23:59:59.000Z",
+                ends_at: "2099-12-31T23:59:59.000Z",
                 status: "active",
                 eligible_community_vnd: "40000000",
                 matched_commitment_vnd: "40000000",
@@ -520,7 +520,7 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
                 ratio_den: 1,
                 match_cap_vnd: "30000000",
                 starts_at: "2026-11-05T00:00:00.000Z",
-                ends_at: "2026-12-31T23:59:59.000Z",
+                ends_at: "2099-12-31T23:59:59.000Z",
                 status: "active",
                 eligible_community_vnd: "10000000",
                 matched_commitment_vnd: "10000000",
@@ -608,6 +608,136 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
     expect(unreconciledBadge?.className).toContain("text-warning")
 
     expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
+  })
+
+  it("renders neutral/info non-open badges and excludes expired/not-started active rounds from activeCampaignCount on /doanh-nghiep (DOS/Give#1410)", async () => {
+    const expiredId = "14101111-1111-4111-8111-111111111111"
+    const futureId = "14102222-2222-4222-8222-222222222222"
+
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date("2026-02-05T00:00:00.000Z"))
+      state.handler = (call) => {
+        if (call.target === "rpc:discover_campaigns") {
+          return {
+            data: [
+              { campaign_id: expiredId, total_count: 2 },
+              { campaign_id: futureId, total_count: 2 },
+            ],
+          }
+        }
+        if (call.target === "campaigns") {
+          return {
+            data: [
+              {
+                id: expiredId,
+                slug: "dot-het-han",
+                type: "give",
+                title: "Chiến dịch đợt đối ứng đã hết hạn",
+                goal_amount: 100_000_000,
+                starts_at: "2025-12-01T00:00:00.000Z",
+                ends_at: "2099-01-01T00:00:00.000Z",
+                status: "live",
+                prelaunch_public: false,
+                display_options: {},
+                cover: null,
+              },
+              {
+                id: futureId,
+                slug: "dot-sap-mo",
+                type: "give",
+                title: "Chiến dịch đợt đối ứng sắp mở",
+                goal_amount: 100_000_000,
+                starts_at: "2025-12-01T00:00:00.000Z",
+                ends_at: "2099-01-01T00:00:00.000Z",
+                status: "live",
+                prelaunch_public: false,
+                display_options: {},
+                cover: null,
+              },
+            ],
+          }
+        }
+        if (call.target === "rpc:public_campaign_organizers") return { data: [] }
+        if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+          const arg = (op(call, "args")?.[0] as { p_campaign_id?: string } | undefined)?.p_campaign_id
+          if (arg === expiredId) {
+            return {
+              data: [
+                {
+                  id: "m-exp-showcase",
+                  campaign_id: expiredId,
+                  sponsor_name: "Công ty Hết Thời Gian",
+                  sponsor_tagline: null,
+                  sponsor_website_url: null,
+                  sponsor_logo_url: null,
+                  ratio_num: 1,
+                  ratio_den: 1,
+                  match_cap_vnd: "50000000",
+                  starts_at: "2026-01-01T00:00:00.000Z",
+                  ends_at: "2026-01-31T23:59:59.000Z",
+                  status: "active",
+                  eligible_community_vnd: "10000000",
+                  matched_commitment_vnd: "10000000",
+                  remaining_cap_vnd: "40000000",
+                  verified_amount_vnd: null,
+                  eligible_at_fulfillment_vnd: null,
+                  fulfilled_at: null,
+                  settlement_booked_at: null,
+                },
+              ],
+            }
+          }
+          if (arg === futureId) {
+            return {
+              data: [
+                {
+                  id: "m-fut-showcase",
+                  campaign_id: futureId,
+                  sponsor_name: "Công ty Sắp Mở",
+                  sponsor_tagline: null,
+                  sponsor_website_url: null,
+                  sponsor_logo_url: null,
+                  ratio_num: 1,
+                  ratio_den: 1,
+                  match_cap_vnd: "40000000",
+                  starts_at: "2026-03-01T00:00:00.000Z",
+                  ends_at: null,
+                  status: "active",
+                  eligible_community_vnd: "0",
+                  matched_commitment_vnd: "0",
+                  remaining_cap_vnd: "40000000",
+                  verified_amount_vnd: null,
+                  eligible_at_fulfillment_vnd: null,
+                  fulfilled_at: null,
+                  settlement_booked_at: null,
+                },
+              ],
+            }
+          }
+        }
+        return undefined
+      }
+
+      const { doc } = await renderSponsorsPage()
+      const showcase = doc.querySelector("section#chien-dich-doi-ung")!
+      expect(showcase.querySelector("[data-csr-showcase-totals]")?.textContent).toContain("0 đang mở")
+
+      const cards = Array.from(showcase.querySelectorAll("[data-csr-showcase-card]"))
+      expect(cards).toHaveLength(2)
+
+      const futureCard = cards.find((c) => c.textContent?.includes("Công ty Sắp Mở"))!
+      expect(futureCard.textContent).toContain("Sắp mở đối ứng")
+      expect(futureCard.textContent).not.toContain("Đang mở đối ứng")
+      expect(futureCard.textContent).not.toContain("Còn lại")
+
+      const expiredCard = cards.find((c) => c.textContent?.includes("Công ty Hết Thời Gian"))!
+      expect(expiredCard.textContent).toContain("Đã hết thời gian đối ứng")
+      expect(expiredCard.textContent).not.toContain("Đang mở đối ứng")
+      expect(expiredCard.textContent).not.toContain("Còn lại")
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("degrades cleanly to an honest unavailable state on DB error without fabricating numbers (DOS/Give#901)", async () => {
@@ -1045,7 +1175,7 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
               ratio_den: 1,
               match_cap_vnd: "50000000",
               starts_at: "2026-11-05T00:00:00.000Z",
-              ends_at: "2026-12-31T23:59:59.000Z",
+              ends_at: "2099-12-31T23:59:59.000Z",
               status: "active",
               eligible_community_vnd: "20000000",
               matched_commitment_vnd: "20000000",

@@ -7,6 +7,7 @@ import {
   CAMPAIGN_DOSSIER_DISCLAIMER,
   campaignReportHref,
   DOSSIER_DECREE_REFERENCE,
+  isAccruingOpenSponsorMatch,
   isClosingDossierStatus,
   isDossierEligibleStatus,
   type BuildCampaignDossierInput,
@@ -1040,5 +1041,145 @@ describe("campaign-dossier VND math, caveats, and invariants", () => {
       statusTone: "brand",
       remainingCapVnd: 25_000_000,
     })
+  })
+
+  it("enforces sponsor match starts_at/ends_at windows in Decree 93 dossier using fixed clock (DOS/Give#1410)", () => {
+    const endsAt = "2026-01-31T23:59:59.000Z"
+    const endsAtMs = Date.parse(endsAt)
+    const dossier = buildCampaignDossier(
+      baseInput({
+        now: new Date(endsAtMs + 1),
+        sponsorMatches: [
+          {
+            id: "sm-ended",
+            campaign_id: CAMPAIGN_ID,
+            sponsor_name: "Công ty Hết Hạn",
+            sponsor_tagline: null,
+            sponsor_website_url: null,
+            sponsor_logo_url: null,
+            ratio_num: 1,
+            ratio_den: 1,
+            match_cap_vnd: 50_000_000,
+            starts_at: "2026-01-01T00:00:00.000Z",
+            ends_at: endsAt,
+            status: "active",
+            eligible_community_vnd: 10_000_000,
+            matched_commitment_vnd: 10_000_000,
+            remaining_cap_vnd: 40_000_000,
+            verified_amount_vnd: null,
+            eligible_at_fulfillment_vnd: null,
+            fulfilled_at: null,
+            settlement_booked_at: null,
+          },
+          {
+            id: "sm-not-started",
+            campaign_id: CAMPAIGN_ID,
+            sponsor_name: "Công ty Sắp Mở",
+            sponsor_tagline: null,
+            sponsor_website_url: null,
+            sponsor_logo_url: null,
+            ratio_num: 1,
+            ratio_den: 1,
+            match_cap_vnd: 30_000_000,
+            starts_at: "2026-03-01T00:00:00.000Z",
+            ends_at: null,
+            status: "active",
+            eligible_community_vnd: 0,
+            matched_commitment_vnd: 0,
+            remaining_cap_vnd: 30_000_000,
+            verified_amount_vnd: null,
+            eligible_at_fulfillment_vnd: null,
+            fulfilled_at: null,
+            settlement_booked_at: null,
+          },
+          {
+            id: "sm-bad-date",
+            campaign_id: CAMPAIGN_ID,
+            sponsor_name: "Công ty Lỗi Ngày",
+            sponsor_tagline: null,
+            sponsor_website_url: null,
+            sponsor_logo_url: null,
+            ratio_num: 1,
+            ratio_den: 1,
+            match_cap_vnd: 20_000_000,
+            starts_at: "not-a-date",
+            ends_at: "bad-date",
+            status: "active",
+            eligible_community_vnd: 0,
+            matched_commitment_vnd: 0,
+            remaining_cap_vnd: 20_000_000,
+            verified_amount_vnd: null,
+            eligible_at_fulfillment_vnd: null,
+            fulfilled_at: null,
+            settlement_booked_at: null,
+          },
+        ],
+      })
+    )!
+
+    expect(dossier.sponsorMatches[0]).toMatchObject({
+      id: "sm-ended",
+      isEndedActive: true,
+      isNotStartedActive: false,
+      statusLabel: "Đã hết thời gian đối ứng",
+      statusTone: "neutral",
+    })
+    expect(isAccruingOpenSponsorMatch(dossier.sponsorMatches[0])).toBe(false)
+
+    expect(dossier.sponsorMatches[1]).toMatchObject({
+      id: "sm-not-started",
+      isEndedActive: false,
+      isNotStartedActive: true,
+      statusLabel: "Sắp mở đối ứng",
+      statusTone: "info",
+    })
+    expect(isAccruingOpenSponsorMatch(dossier.sponsorMatches[1])).toBe(false)
+
+    expect(dossier.sponsorMatches[2]).toMatchObject({
+      id: "sm-bad-date",
+      isEndedActive: true,
+      statusLabel: "Đã hết thời gian đối ứng",
+      statusTone: "neutral",
+      startsAtText: "—",
+      endsAtText: null,
+    })
+    expect(isAccruingOpenSponsorMatch(dossier.sponsorMatches[2])).toBe(false)
+
+    // Exact ends_at stays open (matching SQL <= p_ends_at)
+    const exactEndDossier = buildCampaignDossier(
+      baseInput({
+        now: new Date(endsAtMs),
+        sponsorMatches: [
+          {
+            id: "sm-exact-end",
+            campaign_id: CAMPAIGN_ID,
+            sponsor_name: "Công ty Đúng Mốc",
+            sponsor_tagline: null,
+            sponsor_website_url: null,
+            sponsor_logo_url: null,
+            ratio_num: 1,
+            ratio_den: 1,
+            match_cap_vnd: 50_000_000,
+            starts_at: "2026-01-01T00:00:00.000Z",
+            ends_at: endsAt,
+            status: "active",
+            eligible_community_vnd: 10_000_000,
+            matched_commitment_vnd: 10_000_000,
+            remaining_cap_vnd: 40_000_000,
+            verified_amount_vnd: null,
+            eligible_at_fulfillment_vnd: null,
+            fulfilled_at: null,
+            settlement_booked_at: null,
+          },
+        ],
+      })
+    )!
+    expect(exactEndDossier.sponsorMatches[0]).toMatchObject({
+      id: "sm-exact-end",
+      isEndedActive: false,
+      statusLabel: "Đang tài trợ đối ứng 1:1",
+      statusTone: "brand",
+    })
+    expect(isAccruingOpenSponsorMatch(exactEndDossier.sponsorMatches[0])).toBe(true)
   })
 })
