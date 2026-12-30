@@ -929,8 +929,9 @@ function DonorRiskBreakdownSection({
                 className="min-h-11 min-w-0 shrink max-sm:flex-1 print:hidden"
               />
               <InfoTip label="Giải thích nội dung nhận xét đăng bình luận">
-                Nhận xét dùng giọng điệu trung lập, chỉ mang tính tham khảo và không chứa tên cá nhân, số điện thoại hay
-                số tài khoản — sẵn sàng dán bình luận Facebook, Threads hoặc Zalo.
+                Lời nhận xét dùng giọng điệu trung lập, chỉ mang tính tham khảo và không nêu tên cá nhân, số điện thoại
+                hay số tài khoản (liên kết đính kèm giữ địa chỉ bài đăng gốc nếu có), sẵn sàng dán bình luận Facebook,
+                Threads hoặc Zalo.
               </InfoTip>
             </div>
           )}

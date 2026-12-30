@@ -42,6 +42,7 @@ const GIVE_HOSTNAME_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*give\.vn$/
 const GIVE_CAMPAIGN_PATH_RE = /^\/?(?:chien-dich|campaigns)\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\/|$)/i
 const SLUG_LONG_DIGITS_RE = /\d{9,}/
 const BARE_LONG_NUMERIC_SEGMENT_RE = /^\d{9,20}$/
+const NON_SOCIAL_LONG_DIGIT_RUN_RE = /(?<!\d)\d{9,16}(?!\d)/
 const VN_PHONE_OR_CCCD_DIGITS_RE = /^(?:0[35789]\d{8}|84[35789]\d{8}|02\d{8,9}|842\d{8,9}|0\d{11})$/
 const GV_DEMO_CODE_RE = /(?<![\p{L}0-9])GV-DEMO-[A-Z0-9]{2,12}(?![\p{L}0-9])/iu
 const GV_RECEIPT_CODE_RE = /(?<![\p{L}0-9])GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,10}(?![\p{L}0-9])/iu
@@ -126,7 +127,7 @@ function hasDecodedTargetUrlPii(safeTargetUrl: string): boolean {
     if (isSocialPlatform && isSafeSocialNumericPostId(decodedSegment)) {
       continue
     }
-    if (!isSocialPlatform && /^\d{9,16}$/.test(decodedSegment)) {
+    if (!isSocialPlatform && NON_SOCIAL_LONG_DIGIT_RUN_RE.test(decodedSegment)) {
       return true
     }
     if (detectTextPiiKinds(decodedSegment).length > 0) {
@@ -147,7 +148,7 @@ function hasDecodedTargetUrlPii(safeTargetUrl: string): boolean {
     ) {
       continue
     }
-    if (!isSocialPlatform && /^\d{9,16}$/.test(decodedValue)) {
+    if (!isSocialPlatform && NON_SOCIAL_LONG_DIGIT_RUN_RE.test(decodedValue)) {
       return true
     }
     if (detectTextPiiKinds(decodedValue).length > 0) {
@@ -158,7 +159,11 @@ function hasDecodedTargetUrlPii(safeTargetUrl: string): boolean {
   // Check decoded hash fragment
   if (parsed.hash) {
     const decodedHash = decodeUrlPartSafely(parsed.hash)
-    if (containsGvCode(decodedHash) || detectTextPiiKinds(decodedHash).length > 0) {
+    if (
+      containsGvCode(decodedHash) ||
+      (!isSocialPlatform && NON_SOCIAL_LONG_DIGIT_RUN_RE.test(decodedHash)) ||
+      detectTextPiiKinds(decodedHash).length > 0
+    ) {
       return true
     }
   }
@@ -338,7 +343,7 @@ function countObservableCheckPoints(
 function buildGenericSafeCommunityReply(): string {
   return [
     "Mình vừa chạy kiểm tra nhanh trên Give.vn để tham khảo các dấu hiệu công khai trước khi chuyển khoản.",
-    "Kết quả chỉ mang tính tham khảo, không kết luận về cá nhân hay tổ chức — mọi người nên tự đối chiếu sao kê minh bạch.",
+    "Kết quả chỉ mang tính tham khảo, không kết luận về cá nhân hay tổ chức. Mọi người nên tự đối chiếu sao kê minh bạch.",
     `Mọi người có thể tự kiểm chứng tại: ${CANONICAL_GIVE_ORIGIN}/kiem-tra`,
   ].join("\n")
 }
@@ -402,13 +407,19 @@ export function buildCheckerCommunityReply(input: CheckerCommunityReplyInput): s
   } else if (verdict.tone === "safe") {
     reply = [
       "Mình vừa chạy kiểm tra nhanh trên Give.vn: các dấu hiệu công khai hiện chưa ghi nhận điểm bất thường.",
-      "Kết quả chỉ mang tính tham khảo — trước khi chuyển khoản, mọi người vẫn nên đối chiếu đúng tên tài khoản và sao kê công khai.",
+      "Kết quả chỉ mang tính tham khảo. Trước khi chuyển khoản, mọi người vẫn nên đối chiếu đúng tên tài khoản và sao kê công khai.",
       `Mọi người có thể tự kiểm chứng lại tại: ${shareUrl}`,
+    ].join("\n")
+  } else if (verdict.dosafeDegraded) {
+    reply = [
+      "Mình vừa chạy kiểm tra nhanh trên Give.vn: một phần nguồn đối chiếu cảnh báo tạm thời chưa phản hồi nên chưa thể kết luận.",
+      "Kết quả hiện chỉ mang tính tham khảo. Mọi người nên tự xác minh kỹ sao kê minh bạch và thông tin người kêu gọi trước khi chuyển khoản.",
+      `Mọi người có thể tự kiểm chứng tại: ${shareUrl}`,
     ].join("\n")
   } else {
     reply = [
       "Mình vừa chạy kiểm tra nhanh trên Give.vn: hiện chưa ghi nhận cảnh báo bất thường, nhưng vẫn còn ít dữ liệu công khai để đối chiếu đầy đủ.",
-      "Kết quả chỉ mang tính tham khảo — mọi người nên hỏi thêm sao kê minh bạch và xác minh thông tin người kêu gọi trước khi chuyển khoản.",
+      "Kết quả chỉ mang tính tham khảo. Mọi người nên hỏi thêm sao kê minh bạch và xác minh thông tin người kêu gọi trước khi chuyển khoản.",
       `Mọi người có thể tự kiểm chứng tại: ${shareUrl}`,
     ].join("\n")
   }

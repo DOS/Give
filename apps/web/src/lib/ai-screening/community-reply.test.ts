@@ -362,6 +362,9 @@ describe("sanitizeCommunityReplyOrigin & buildCommunityReplyShareUrl", () => {
       "https://example.org/p?a=%ZZ&b=GV%417K3M9P",
       "https://example.org/post_19034567890123",
       "https://example.org/19034567890123",
+      "https://example.org/ung-ho-vcb-19034567890123",
+      "https://example.org/p?ref=vcb-19034567890123",
+      "https://example.org/p#vcb-19034567890123",
       "https://example.org/p?ref=02812345678",
       "https://example.org/p?note=VCB%2019034567890123",
       "https://give.vn/chien-dich/ung-ho-1234567890",
@@ -397,7 +400,7 @@ describe("sanitizeCommunityReplyOrigin & buildCommunityReplyShareUrl", () => {
   })
 })
 
-describe("buildCheckerCommunityReply — neutral states & adversarial safety guards", () => {
+describe("buildCheckerCommunityReply: neutral states and adversarial safety guards", () => {
   it("mentions public statement ONLY when confirmed (via organizer-statement-fresh or hasPublicStatement)", () => {
     const replyWithStatementSignal = buildCheckerCommunityReply({
       report: makeVerifiedSafeReport({ withFreshStatement: true }),
@@ -648,6 +651,20 @@ describe("buildCheckerCommunityReply — neutral states & adversarial safety gua
     assertCommunityReplyInvariants(neutralReply, "https://give.vn/kiem-tra")
     expect(neutralReply).toContain("ít dữ liệu công khai để đối chiếu đầy đủ")
     expect(neutralReply).not.toContain("?url=")
+    expect(neutralReply).not.toContain("\u2014")
+
+    const degradedReply = buildCheckerCommunityReply({
+      report: makeBaseReport({ dosafe: { status: "unavailable", verdicts: [] } }),
+      breakdown: { scamRedFlags: [] },
+      checkedUrl: "https://example.org/charity-post",
+    })
+    assertCommunityReplyInvariants(
+      degradedReply,
+      "https://give.vn/kiem-tra?url=https%3A%2F%2Fexample.org%2Fcharity-post"
+    )
+    expect(degradedReply).toContain("nguồn đối chiếu cảnh báo tạm thời chưa phản hồi")
+    expect(degradedReply).not.toContain("hiện chưa ghi nhận cảnh báo bất thường")
+    expect(degradedReply).not.toContain("\u2014")
   })
 
   it("fails closed to canonical https://give.vn/kiem-tra even if caller passes a PII- or GV-bearing origin", () => {
