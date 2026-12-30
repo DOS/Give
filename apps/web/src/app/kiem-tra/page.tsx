@@ -186,6 +186,16 @@ export default async function PublicAiCheckerPage({ searchParams }: PublicAiChec
             </li>
           ))}
         </ul>
+
+        <div className="mt-4">
+          <Link
+            href="/huong-dan#kiem-tra-tu-thien"
+            data-guide-deep-link="kiem-tra-tu-thien"
+            className="inline-flex min-h-11 items-center text-sm link"
+          >
+            Xem hướng dẫn chi tiết →
+          </Link>
+        </div>
       </section>
 
       {/* Curated 6-Question Progressive Disclosure FAQ (<details>) + FAQPage & WebApplication JSON-LD */}

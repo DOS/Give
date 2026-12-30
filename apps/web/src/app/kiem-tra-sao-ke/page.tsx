@@ -165,6 +165,13 @@ export default function StatementCheckerPage() {
           <Link href="/tao-poster-qr" className="inline-flex min-h-11 items-center link">
             Tạo Poster VietQR minh bạch
           </Link>
+          <Link
+            href="/huong-dan#sao-ke-cong-khai"
+            data-guide-deep-link="sao-ke-cong-khai"
+            className="inline-flex min-h-11 items-center link"
+          >
+            Xem hướng dẫn chi tiết →
+          </Link>
         </nav>
       </section>
 

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest"
 
 import { DECREE_93_CRITERIA, DECREE_93_FAQS } from "@/lib/decree-93-checklist"
 import { DECREE_93_A4_PRINT_CSS } from "@/lib/decree-93-report"
+import { PUBLIC_GUIDES } from "@/lib/public-guides"
 
 import Decree93ChecklistPage, { metadata } from "./page"
 
@@ -287,5 +288,15 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     expect(doc.querySelector('[data-template-panel="opening"]')?.className.split(/\s+/)).toContain("print:block")
     expect(doc.querySelector('[data-template-panel="closing"]')?.className.split(/\s+/)).toContain("print:block")
     expect(doc.querySelectorAll("#hoi-dap-nghi-dinh-93 [data-force-mount]").length).toBe(DECREE_93_FAQS.length)
+
+    // Contextual SEO deep link to /huong-dan#gay-quy-nghi-dinh-93 stays print:hidden so A4 prints stay spotless (Give v105B, DOS/Give#1436)
+    const guideLink = doc.querySelector<HTMLAnchorElement>('a[href="/huong-dan#gay-quy-nghi-dinh-93"]')
+    expect(guideLink).not.toBeNull()
+    expect(guideLink?.textContent?.trim()).toBe("Xem hướng dẫn chi tiết →")
+    expect(guideLink?.className).toContain("min-h-11")
+    expect(guideLink?.className).toContain("link")
+    expect(guideLink?.className).toContain("print:hidden")
+    expect(guideLink?.className).not.toContain("btn-primary")
+    expect(PUBLIC_GUIDES.some((g) => g.id === "gay-quy-nghi-dinh-93")).toBe(true)
   })
 })

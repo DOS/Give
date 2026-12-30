@@ -194,6 +194,16 @@ export default function CsrProposalPage() {
             </li>
           ))}
         </ul>
+
+        <div className="mt-4 print:hidden">
+          <Link
+            href="/huong-dan#tai-tro-doi-ung-csr"
+            data-guide-deep-link="tai-tro-doi-ung-csr"
+            className="inline-flex min-h-11 items-center text-sm link print:hidden"
+          >
+            Xem hướng dẫn chi tiết →
+          </Link>
+        </div>
       </section>
 
       {/* FAQ Accordion with forceMount and FAQPage JSON-LD */}
