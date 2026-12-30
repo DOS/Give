@@ -778,4 +778,131 @@ describe("ShareButtons (DOS/Give#270)", () => {
       }
     }
   })
+
+  it("renders a print:hidden secondary 1-click CopyButton for statement & Decree-93 dossier captions, copies verified summary, fires zero-PII analytics, and fails closed on invalid slugs (Give v110B, DOS/Give#1492)", async () => {
+    const campaignId = "44444444-4444-4444-8444-444444444444"
+    const writeTextMock = vi.fn().mockResolvedValue(undefined)
+    const gtagSpy = vi.fn()
+    const sendBeacon = vi.fn().mockReturnValue(true)
+    const originalBeacon = Object.getOwnPropertyDescriptor(navigator, "sendBeacon")
+    setClipboardWriteText(writeTextMock)
+    window.gtag = gtagSpy
+    window.location.href = "https://give.vn/chien-dich/xay-truong-ban-may/sao-ke"
+    Object.defineProperty(navigator, "sendBeacon", { value: sendBeacon, configurable: true, writable: true })
+
+    try {
+      // 1. /sao-ke statement caption
+      renderShareButtons({
+        path: "/chien-dich/xay-truong-ban-may/sao-ke",
+        title: "Sao kê: Xây trường Bản Mây",
+        origin: "https://give.vn",
+        campaignId,
+        statementCaption: {
+          title: "Xây trường Bản Mây",
+          slug: "xay-truong-ban-may",
+          variant: "statement",
+          asset: "VND",
+          paidVnd: "2500000",
+          disbursedVnd: "700000",
+          refundedVnd: "100000",
+          remainingVnd: "1700000",
+          unexplainedOutCount: 1,
+          unexplainedOutVnd: "200000",
+          explainedPercent: 71,
+        },
+      })
+
+      const statementBtn = container.querySelector<HTMLButtonElement>('[data-share-action="statement-caption"]')!
+      expect(statementBtn).not.toBeNull()
+      expect(statementBtn.textContent?.trim()).toBe("Chép tóm tắt sao kê Zalo / FB")
+      expect(statementBtn.className).toContain("btn-secondary")
+      expect(statementBtn.className).not.toContain("btn-primary")
+      expect(statementBtn.className).toContain("min-h-11")
+      expect(statementBtn.className).toContain("print:hidden")
+
+      await act(async () => {
+        statementBtn.click()
+      })
+
+      expect(writeTextMock).toHaveBeenCalledTimes(1)
+      const statementCopied = writeTextMock.mock.calls[0][0] as string
+      expect(statementCopied).toContain('Sao kê công khai: "Xây trường Bản Mây" trên Give')
+      expect(statementCopied).toContain("Đã nhận: 2.500.000 ₫")
+      expect(statementCopied).toContain("Lưu ý: còn 1 khoản chi chưa giải trình (200.000 ₫).")
+      expect(statementCopied).toContain("https://give.vn/chien-dich/xay-truong-ban-may/sao-ke")
+      expect(statementCopied).toContain("Kiểm tra độ tin cậy tại give.vn/kiem-tra")
+      expect(getToastsSnapshot().at(-1)).toMatchObject({
+        title: "Đã sao chép tóm tắt sao kê gửi Zalo / Facebook",
+        tone: "success",
+      })
+      expect(sendBeacon).toHaveBeenCalledTimes(1)
+      expect(gtagSpy).toHaveBeenCalledWith("event", "share_click", { channel: "copy", surface: "campaign" })
+
+      // 2. /bao-cao Decree-93 dossier caption (interim + unreconciled)
+      writeTextMock.mockClear()
+      gtagSpy.mockClear()
+      window.location.href = "https://give.vn/chien-dich/xay-truong-ban-may/bao-cao"
+      renderShareButtons({
+        path: "/chien-dich/xay-truong-ban-may/bao-cao",
+        title: "Hồ sơ minh bạch: Xây trường Bản Mây",
+        origin: "https://give.vn",
+        campaignId,
+        surface: "report",
+        statementCaption: {
+          title: "Xây trường Bản Mây",
+          slug: "xay-truong-ban-may",
+          variant: "dossier",
+          asset: "VND",
+          paidVnd: "120000000",
+          disbursedVnd: "80000000",
+          refundedVnd: "2000000",
+          remainingVnd: "38000000",
+          unexplainedOutCount: 0,
+          unexplainedOutVnd: "0",
+          explainedPercent: 100,
+          isInterim: true,
+          isReconciled: false,
+        },
+      })
+
+      const dossierBtn = container.querySelector<HTMLButtonElement>('[data-share-action="statement-caption"]')!
+      expect(dossierBtn).not.toBeNull()
+      expect(dossierBtn.textContent?.trim()).toBe("Chép tóm tắt hồ sơ NĐ 93")
+      expect(dossierBtn.className).toContain("print:hidden")
+
+      await act(async () => {
+        dossierBtn.click()
+      })
+
+      const dossierCopied = writeTextMock.mock.calls[0][0] as string
+      expect(dossierCopied).toContain("Hồ sơ minh bạch (đang cập nhật)")
+      expect(dossierCopied).toContain("Lưu ý đối chiếu:")
+      expect(dossierCopied).toContain("https://give.vn/chien-dich/xay-truong-ban-may/bao-cao")
+      expect(dossierCopied).toContain("Kiểm tra độ tin cậy tại give.vn/kiem-tra")
+      expect(getToastsSnapshot().at(-1)).toMatchObject({
+        title: "Đã sao chép tóm tắt hồ sơ NĐ 93 gửi Zalo / Facebook",
+        tone: "success",
+      })
+      expect(gtagSpy).toHaveBeenCalledWith("event", "share_click", { channel: "copy", surface: "report" })
+
+      // 3. Invalid / PII slug fails closed (omits button cleanly)
+      renderShareButtons({
+        path: "/chien-dich/xay-truong/sao-ke",
+        title: "Sao kê: Xây trường",
+        origin: "https://give.vn",
+        statementCaption: {
+          title: "Xây trường",
+          slug: "ho-tro-0912345678",
+          variant: "statement",
+        },
+      })
+      expect(container.querySelector('[data-share-action="statement-caption"]')).toBeNull()
+    } finally {
+      if (originalBeacon) {
+        Object.defineProperty(navigator, "sendBeacon", originalBeacon)
+      } else {
+        Reflect.deleteProperty(navigator, "sendBeacon")
+      }
+    }
+  })
 })

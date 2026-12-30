@@ -1842,4 +1842,24 @@ describe("StatementPage banking-app plain-Vietnamese simplification (DOS/Give#11
       )
     }
   })
+
+  it("wires the 1-click print:hidden statement summary caption CopyButton inside [data-statement-share] (Give v110B, DOS/Give#1492)", async () => {
+    const html = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({}),
+      })
+    )
+    const doc = parseDoc(html)
+    const shareSection = doc.querySelector("[data-statement-share]")
+    expect(shareSection).not.toBeNull()
+
+    const captionBtn = shareSection?.querySelector('[data-share-action="statement-caption"]')
+    expect(captionBtn).not.toBeNull()
+    expect(captionBtn?.textContent?.trim()).toBe("Chép tóm tắt sao kê Zalo / FB")
+    expect(captionBtn?.getAttribute("class")).toContain("print:hidden")
+    expect(captionBtn?.getAttribute("class")).toContain("min-h-11")
+    expect(captionBtn?.getAttribute("class")).toContain("btn-secondary")
+    expect(captionBtn?.getAttribute("class")).not.toContain("btn-primary")
+  })
 })
