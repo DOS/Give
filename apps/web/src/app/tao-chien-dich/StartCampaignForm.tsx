@@ -9,7 +9,7 @@ import { Field } from "@/components/ui/Field"
 import { HeartIcon, LedgerIcon, SparkIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { CAMPAIGN_GOAL_PRESETS, VndAmountField } from "@/components/VndAmountField"
-import { getCampaignStarterTemplate } from "@/lib/campaign-starter-templates"
+import { getCampaignStarterTemplate, type CampaignStarterTemplateId } from "@/lib/campaign-starter-templates"
 import {
   CAMPAIGN_TEMPLATES,
   formatTemplateGoal,
@@ -74,12 +74,15 @@ function isNextRedirectError(error: unknown): boolean {
 export function StartCampaignForm({
   action,
   initialDraft,
+  initialTemplateId = null,
   organizerName = null,
   organizerVerified = false,
 }: {
   action: (state: ActionResult, formData: FormData) => Promise<ActionResult>
   /** Optional sanitized Step 1 draft choices preserved across sign-in. */
   initialDraft?: StartCampaignInitialDraft
+  /** Optional allowlisted `?template=` starter template ID from `/trai-nghiem/[slug]`. */
+  initialTemplateId?: CampaignStarterTemplateId | null
   /** Optional organizer display name shown in the live campaign card preview. */
   organizerName?: string | null
   /** Whether the organizer's verification badge is verified for the live preview. */
@@ -109,6 +112,13 @@ export function StartCampaignForm({
     }
   }, [hasExplicitInitialKind, initialFormattedGoal, initialGoalVnd, initialTitle, initialType])
 
+  const ssrDraft = useMemo(
+    () => mergeLaunchDraftSnapshot(baseInitialDraft, "", "", initialTemplateId),
+    [baseInitialDraft, initialTemplateId]
+  )
+  const ssrType = ssrDraft.campaignType
+  const ssrTitle = ssrDraft.title
+
   const isHydrated = useSyncExternalStore(noOpSubscribe, getClientHydratedSnapshot, getServerHydratedSnapshot)
   const rawSession = useSyncExternalStore(
     subscribeLaunchDraftSession,
@@ -117,13 +127,13 @@ export function StartCampaignForm({
   )
   const browserSearch = useSyncExternalStore(noOpSubscribe, getBrowserSearchSnapshot, getServerSearchSnapshot)
   const hydratedDraft = useMemo(
-    () => mergeLaunchDraftSnapshot(baseInitialDraft, rawSession, browserSearch),
-    [baseInitialDraft, rawSession, browserSearch]
+    () => mergeLaunchDraftSnapshot(baseInitialDraft, rawSession, browserSearch, initialTemplateId),
+    [baseInitialDraft, rawSession, browserSearch, initialTemplateId]
   )
 
   const [selectedIdOverride, setSelectedIdOverride] = useState<CampaignTemplateId | null>(null)
-  const [previewType, setPreviewType] = useState<CampaignType>(initialType)
-  const [previewTitle, setPreviewTitle] = useState<string>(initialTitle)
+  const [previewType, setPreviewType] = useState<CampaignType>(ssrType)
+  const [previewTitle, setPreviewTitle] = useState<string>(ssrTitle)
   const [goalOverride, setGoalOverride] = useState<{ amount: number | null; syncKey: number } | null>(null)
   const hydratedStarter = hydratedDraft.starterTemplateId
     ? getCampaignStarterTemplate(hydratedDraft.starterTemplateId)
@@ -156,27 +166,27 @@ export function StartCampaignForm({
   useEffect(() => {
     if (!isHydrated) return
     const titleEl = titleInputRef.current
-    if (titleEl && titleEl.value !== initialTitle) {
+    if (titleEl && titleEl.value !== ssrTitle) {
       setPreviewTitle(titleEl.value)
     }
     const backEl = backRadioRef.current
     if (backEl) {
       const domCheckedType: CampaignType = backEl.checked ? "back" : "give"
-      if (domCheckedType !== initialType) {
+      if (domCheckedType !== ssrType) {
         setPreviewType(domCheckedType)
       }
     }
-  }, [initialTitle, initialType, isHydrated])
+  }, [ssrTitle, ssrType, isHydrated])
 
   useEffect(() => {
     if (!isHydrated || appliedHydrationRef.current) return
 
-    const hasDiff = hydratedDraft.title !== initialTitle || hydratedDraft.campaignType !== initialType
+    const hasDiff = hydratedDraft.title !== ssrTitle || hydratedDraft.campaignType !== ssrType
     if (!hasDiff) return
     appliedHydrationRef.current = true
 
     const titleEl = titleInputRef.current
-    if (titleEl && titleEl.value === initialTitle && hydratedDraft.title) {
+    if (titleEl && titleEl.value === ssrTitle && hydratedDraft.title !== ssrTitle) {
       titleEl.value = hydratedDraft.title
       titleEl.dispatchEvent(new Event("input", { bubbles: true }))
       setPreviewTitle(hydratedDraft.title)
@@ -186,7 +196,7 @@ export function StartCampaignForm({
     const backEl = backRadioRef.current
     if (giveEl && backEl) {
       const domCheckedType: CampaignType = backEl.checked ? "back" : "give"
-      if (domCheckedType === initialType && hydratedDraft.campaignType !== initialType) {
+      if (domCheckedType === ssrType && hydratedDraft.campaignType !== ssrType) {
         giveEl.checked = hydratedDraft.campaignType === "give"
         backEl.checked = hydratedDraft.campaignType === "back"
         const activeRadio = hydratedDraft.campaignType === "back" ? backEl : giveEl
@@ -194,7 +204,7 @@ export function StartCampaignForm({
         setPreviewType(hydratedDraft.campaignType)
       }
     }
-  }, [hydratedDraft, initialTitle, initialType, isHydrated])
+  }, [hydratedDraft, ssrTitle, ssrType, isHydrated])
 
   useEffect(() => {
     if (!isHydrated) return
@@ -416,7 +426,7 @@ export function StartCampaignForm({
                 type="radio"
                 name="type"
                 value="give"
-                defaultChecked={initialType === "give"}
+                defaultChecked={ssrType === "give"}
                 onChange={() => handleTypeChange("give")}
                 className="mt-1 size-5 shrink-0 accent-primary"
               />
@@ -434,7 +444,7 @@ export function StartCampaignForm({
                 type="radio"
                 name="type"
                 value="back"
-                defaultChecked={initialType === "back"}
+                defaultChecked={ssrType === "back"}
                 onChange={() => handleTypeChange("back")}
                 className="mt-1 size-5 shrink-0 accent-primary"
               />
@@ -468,7 +478,7 @@ export function StartCampaignForm({
               id="title"
               name="title"
               className="field"
-              defaultValue={initialTitle}
+              defaultValue={ssrTitle}
               onChange={(event) => setPreviewTitle(event.target.value)}
               aria-describedby={hasTitlePii ? TITLE_PII_WARNING_ID : undefined}
               required

@@ -53,7 +53,13 @@ const TYPE_CHOICE =
  * upgrades with browser-local `sessionStorage` title/draft choices post-hydration while
  * scrubbing any legacy `?title=` query parameter from the address bar.
  */
-export function PreservedLaunchDraftNotice({ initialDraft }: { initialDraft: SanitizedLaunchDraft }) {
+export function PreservedLaunchDraftNotice({
+  initialDraft,
+  initialTemplateId = null,
+}: {
+  initialDraft: SanitizedLaunchDraft
+  initialTemplateId?: CampaignStarterTemplateId | null
+}) {
   const isHydrated = useSyncExternalStore(noOpSubscribe, getClientHydratedSnapshot, getServerHydratedSnapshot)
   const rawSession = useSyncExternalStore(
     subscribeLaunchDraftSession,
@@ -62,8 +68,8 @@ export function PreservedLaunchDraftNotice({ initialDraft }: { initialDraft: San
   )
   const browserSearch = useSyncExternalStore(noOpSubscribe, getBrowserSearchSnapshot, getServerSearchSnapshot)
   const draft = useMemo(
-    () => mergeLaunchDraftSnapshot(initialDraft, rawSession, browserSearch),
-    [initialDraft, rawSession, browserSearch]
+    () => mergeLaunchDraftSnapshot(initialDraft, rawSession, browserSearch, initialTemplateId),
+    [initialDraft, rawSession, browserSearch, initialTemplateId]
   )
 
   useEffect(() => {
@@ -98,7 +104,13 @@ export function PreservedLaunchDraftNotice({ initialDraft }: { initialDraft: San
  * signing in — keeping free-form titles strictly in same-tab `sessionStorage` and out of
  * `/auth/login?return_path=...` URLs.
  */
-export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: SanitizedLaunchDraft }) {
+export function PublicLaunchStepPreview({
+  initialDraft,
+  initialTemplateId = null,
+}: {
+  initialDraft: SanitizedLaunchDraft
+  initialTemplateId?: CampaignStarterTemplateId | null
+}) {
   const isHydrated = useSyncExternalStore(noOpSubscribe, getClientHydratedSnapshot, getServerHydratedSnapshot)
   const rawSession = useSyncExternalStore(
     subscribeLaunchDraftSession,
@@ -107,8 +119,8 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
   )
   const browserSearch = useSyncExternalStore(noOpSubscribe, getBrowserSearchSnapshot, getServerSearchSnapshot)
   const hydratedDraft = useMemo(
-    () => mergeLaunchDraftSnapshot(initialDraft, rawSession, browserSearch),
-    [initialDraft, rawSession, browserSearch]
+    () => mergeLaunchDraftSnapshot(initialDraft, rawSession, browserSearch, initialTemplateId),
+    [initialDraft, rawSession, browserSearch, initialTemplateId]
   )
 
   const [kindOverride, setKindOverride] = useState<LaunchDraftKind | null>(null)

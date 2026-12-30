@@ -1,4 +1,8 @@
-import { getCampaignStarterTemplate, type CampaignStarterTemplateId } from "@/lib/campaign-starter-templates"
+import {
+  getCampaignStarterTemplate,
+  parseStarterTemplateParam,
+  type CampaignStarterTemplateId,
+} from "@/lib/campaign-starter-templates"
 import { formatTemplateGoal } from "@/lib/campaign-templates"
 import type { CampaignType } from "@/lib/campaigns"
 import { parseVnd } from "@/lib/format"
@@ -400,23 +404,59 @@ function resolvePreferredLaunchKind(input: {
 
 /**
  * Pure render-safe merger combining server `initialDraft` (`searchParams`), optional legacy
- * client `window.location.search`, and `sessionStorage` snapshot (`DOS/Give#819`).
+ * client `window.location.search`, `sessionStorage` snapshot (`DOS/Give#819`), and an
+ * optional allowlisted `?template=` starter template fallback (`DOS/Give#1427`) that never
+ * overwrites explicit URL choices or an existing `sessionStorage` draft.
  */
 export function mergeLaunchDraftSnapshot(
   initialDraft: SanitizedLaunchDraft,
   rawSessionSnapshot: string,
-  browserSearch = ""
+  browserSearch = "",
+  initialTemplateId?: CampaignStarterTemplateId | null
 ): SanitizedLaunchDraft {
-  if (!rawSessionSnapshot && !browserSearch) {
-    return initialDraft
-  }
-
-  const { session } = parseRawLaunchDraftSession(rawSessionSnapshot)
+  const { session } = rawSessionSnapshot ? parseRawLaunchDraftSession(rawSessionSnapshot) : { session: null }
   const searchParams = browserSearch ? new URLSearchParams(browserSearch) : null
   const locationKindRaw = searchParams ? (searchParams.get("kind") ?? searchParams.get("type")) : null
   const hasLocationKind = hasExplicitLaunchKindParam(locationKindRaw)
   const locationTitle = searchParams ? sanitizeLaunchDraftTitle(searchParams.get("title")) : ""
   const locationGoal = searchParams ? parseLaunchDraftGoal(searchParams.get("goal")) : null
+  const locationTemplateId = searchParams ? parseStarterTemplateParam(searchParams.get("template") ?? undefined) : null
+
+  const hasExplicitDraftChoices =
+    Boolean(initialDraft.hasExplicitKind) ||
+    initialDraft.kind === "creative" ||
+    initialDraft.title.length > 0 ||
+    initialDraft.goalVnd !== null ||
+    Boolean(initialDraft.starterTemplateId) ||
+    Boolean(initialDraft.summary?.trim()) ||
+    Boolean(initialDraft.story?.trim()) ||
+    hasLocationKind ||
+    locationTitle.length > 0 ||
+    locationGoal !== null
+
+  const resolvedTemplateId = initialTemplateId ?? locationTemplateId ?? null
+  const initialStarter =
+    !session && !hasExplicitDraftChoices && resolvedTemplateId ? getCampaignStarterTemplate(resolvedTemplateId) : null
+
+  if (initialStarter) {
+    const kind: LaunchDraftKind = initialStarter.type === "back" ? "creative" : "charity"
+    return {
+      kind,
+      campaignType: initialStarter.type,
+      title: initialStarter.title,
+      goalVnd: initialStarter.goalAmount,
+      formattedGoal: formatTemplateGoal(initialStarter.goalAmount),
+      hasUserChoices: true,
+      hasExplicitKind: false,
+      starterTemplateId: initialStarter.id,
+      summary: initialStarter.summary,
+      story: initialStarter.story,
+    }
+  }
+
+  if (!rawSessionSnapshot && !browserSearch) {
+    return initialDraft
+  }
 
   const useInitialKind = Boolean(initialDraft.hasExplicitKind) || initialDraft.kind === "creative"
   const kind = resolvePreferredLaunchKind({

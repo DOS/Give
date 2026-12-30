@@ -452,4 +452,60 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
       [3, "Gắn tài khoản VietQR & Gửi duyệt", "upcoming"],
     ])
   })
+
+  it("pre-fills Step 1 anonymous preview and Step 2 StartCampaignForm from allowlisted ?template= and ignores invalid values (Give v104D, DOS/Give#1427)", async () => {
+    // 1. Anonymous visitor with valid ?template=disaster_emergency_relief
+    vi.mocked(getSession).mockResolvedValueOnce(null)
+    const anonHtml = await renderAsync(
+      await StartPage({
+        searchParams: Promise.resolve({ template: "disaster_emergency_relief" }),
+      })
+    )
+    const anonDoc = new Window().document
+    anonDoc.body.innerHTML = anonHtml
+    expect(
+      anonDoc
+        .querySelector('button[data-starter-template-id="disaster_emergency_relief"]')
+        ?.getAttribute("aria-pressed")
+    ).toBe("true")
+    expect(anonDoc.querySelector("#preview_title")?.getAttribute("value")).toContain("Cứu trợ khẩn cấp")
+    expect(anonDoc.querySelector("#preview_goal")?.getAttribute("value")).toBe("150.000.000")
+    expect(
+      anonDoc
+        .querySelector("[data-draft-preview-desktop] [data-draft-preview-goal]")
+        ?.textContent?.replace(/\u00a0/g, " ")
+    ).toBe("0 ₫ / Mục tiêu 150.000.000 ₫")
+    expect(anonDoc.querySelector("[data-launch-login-cta]")?.getAttribute("href")).toBe(
+      "/auth/login?return_path=%2Ftao-chien-dich%3Fkind%3Dcharity%26goal%3D150000000"
+    )
+
+    // 2. Anonymous visitor with invalid/XSS ?template= -> ignored cleanly
+    vi.mocked(getSession).mockResolvedValueOnce(null)
+    const invalidHtml = await renderAsync(
+      await StartPage({
+        searchParams: Promise.resolve({ template: "<script>alert(1)</script>" }),
+      })
+    )
+    const invalidDoc = new Window().document
+    invalidDoc.body.innerHTML = invalidHtml
+    expect(invalidDoc.querySelector("#preview_title")?.getAttribute("value")).toBe("")
+    expect(invalidDoc.querySelector("#preview_goal")?.getAttribute("value")).toBe("")
+    expect(invalidDoc.querySelectorAll('button[data-starter-template-id][aria-pressed="true"]')).toHaveLength(0)
+
+    // 3. Logged-in organizer with valid ?template=creative_community_project -> pre-fills Step 2 form
+    state.handler = () => ({ data: organizer("verified") })
+    const authHtml = await renderAsync(
+      await StartPage({
+        searchParams: Promise.resolve({ template: "creative_community_project" }),
+      })
+    )
+    const authDoc = new Window().document
+    authDoc.body.innerHTML = authHtml
+    expect(authDoc.querySelector('input[type="radio"][name="type"][value="back"]')?.hasAttribute("checked")).toBe(true)
+    expect(authDoc.querySelector("#title")?.getAttribute("value")).toContain("[Tên dự án]")
+    expect(authDoc.querySelector("#goal_amount")?.getAttribute("value")).toBe("80.000.000")
+    expect(authDoc.querySelector('input[type="hidden"][name="template_id"]')?.getAttribute("value")).toBe(
+      "creative_product"
+    )
+  })
 })
