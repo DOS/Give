@@ -4525,3 +4525,119 @@ describe("EditCampaignPage OrganizerSocialDigestCard visibility & #264 isolation
     expect(normalizedUnexplained).not.toContain("kèm chứng từ")
   })
 })
+
+describe("EditCampaignPage OrganizerFaqReplyKit visibility & #264 isolation (Give v106D, DOS/Give#1449)", () => {
+  it("renders collapsed OrganizerFaqReplyKit for public live/settling/succeeded/closed campaigns, hides on non-public/PII slugs, and preserves #264 co-organizer isolation with zero extra queries", async () => {
+    for (const status of ["live", "settling", "succeeded", "closed"] as const) {
+      state.calls.length = 0
+      state.serviceCalls.length = 0
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") {
+          return {
+            data: {
+              ...campaignRow(status, "give"),
+              title: "Xây điểm trường Bản Mây (0901) 234 567",
+              ends_at: "2030-12-31T00:00:00.000Z",
+              payments_stopped_at: null,
+            },
+          }
+        }
+        if (call.target === "public_campaigns") return { data: publicTotals() }
+        if (call.target === "categories") return { data: [] }
+        if (call.target === "campaign_milestones") return { data: [] }
+        if (call.target === "campaign_updates") return { data: [] }
+        if (call.target === "receiving_accounts") return { data: accountWithDisabledBinding() }
+        if (call.target === "organizers") {
+          return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+        }
+        if (call.target === "bank_transactions") return { data: [] }
+        if (call.target === "account_swap_requests") return { data: [] }
+        if (call.target === "campaign_status_events") return { data: [] }
+        return undefined
+      }
+
+      const doc = new Window().document
+      doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+      const kit = doc.querySelector("details[data-organizer-faq-reply-kit]")
+      expect(kit, status).not.toBeNull()
+      expect(kit?.hasAttribute("open")).toBe(false)
+      expect(kit?.className).toContain("print:hidden")
+      expect(kit?.querySelector("summary h1, summary h2, summary h3, summary h4, summary h5, summary h6")).toBeNull()
+
+      const replies = Array.from(kit?.querySelectorAll("textarea[data-faq-reply-text]") ?? []).map(
+        (el) => el.textContent ?? ""
+      )
+      expect(replies).toHaveLength(4)
+      expect(replies[0]).toContain("https://give.vn/chien-dich/chien-dich-a")
+      expect(replies[0]).toContain("https://give.vn/kiem-tra")
+      expect(replies[1]).toContain("https://give.vn/chien-dich/chien-dich-a/sao-ke")
+      for (const reply of replies) {
+        expect(reply).not.toContain("234 567")
+        expect(reply).not.toContain("0011012345678")
+        expect(reply).not.toContain("NGUYEN THI DAO")
+      }
+      expect(doc.querySelectorAll(".card .card")).toHaveLength(0)
+    }
+
+    // Hidden on draft/in_review/changes_requested/approved/failed/suspended/cancelled
+    for (const status of [
+      "draft",
+      "in_review",
+      "changes_requested",
+      "approved",
+      "failed",
+      "suspended",
+      "cancelled",
+    ] as const) {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: campaignRow(status, "give") }
+        if (call.target === "categories") return { data: [] }
+        if (call.target === "campaign_milestones") return { data: [] }
+        if (call.target === "campaign_updates") return { data: [] }
+        if (call.target === "receiving_accounts") return { data: [] }
+        if (call.target === "campaign_status_events") return { data: [] }
+        return undefined
+      }
+      const doc = new Window().document
+      doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+      expect(doc.querySelector("details[data-organizer-faq-reply-kit]"), status).toBeNull()
+    }
+
+    // #264 co-organizer editor on live campaign gets OrganizerFaqReplyKit with ZERO public_campaigns/receiving_accounts/dbService queries
+    const OTHER_OWNER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    state.calls.length = 0
+    state.serviceCalls.length = 0
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: {
+            ...campaignRow("live", "give"),
+            organizer_id: OTHER_OWNER,
+            ends_at: "2030-12-31T00:00:00.000Z",
+            payments_stopped_at: null,
+          },
+        }
+      }
+      if (call.target === "rpc:my_campaign_roles") {
+        return { data: [{ campaign_id: CAMPAIGN, role: "editor" }] }
+      }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const editorDoc = new Window().document
+    editorDoc.body.innerHTML = renderToStaticMarkup(
+      await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+    )
+    const editorKit = editorDoc.querySelector("details[data-organizer-faq-reply-kit]")
+    expect(editorKit).not.toBeNull()
+    expect(editorKit?.querySelector("[data-faq-co-organizer-badge]")?.textContent?.trim()).toBe("Đồng tổ chức")
+    expect(editorKit?.querySelectorAll("textarea[data-faq-reply-text]")).toHaveLength(4)
+    expect(state.calls.some((c) => c.target === "public_campaigns")).toBe(false)
+    expect(state.calls.some((c) => c.target === "receiving_accounts")).toBe(false)
+    expect(state.serviceCalls).toHaveLength(0)
+  })
+})

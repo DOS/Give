@@ -354,13 +354,14 @@ describe("Give v101 permanent security & boundary CI guard (DOS/Give#1387)", () 
   })
 
   describe("2. Strict client-boundary isolation for link-target, report-breakdown, and /kiem-tra/**", () => {
-    it("enforces zero direct @/server/, node:, server-only, or @/lib/supabase imports across link-target.ts, report-breakdown.ts, and apps/web/src/app/kiem-tra/**", () => {
+    it("enforces zero direct @/server/, node:, server-only, or @/lib/supabase imports across link-target.ts, report-breakdown.ts, community-reply.ts, and apps/web/src/app/kiem-tra/**", () => {
       const targetFiles = [
         join(LIB_AI_SCREENING_DIR, "link-target.ts"),
         join(LIB_AI_SCREENING_DIR, "report-breakdown.ts"),
+        join(LIB_AI_SCREENING_DIR, "community-reply.ts"),
         ...collectNonTestTsFiles(KIEM_TRA_DIR),
       ]
-      expect(targetFiles.length).toBeGreaterThanOrEqual(8)
+      expect(targetFiles.length).toBeGreaterThanOrEqual(9)
 
       const violations: string[] = []
       for (const filePath of targetFiles) {
@@ -385,9 +386,10 @@ describe("Give v101 permanent security & boundary CI guard (DOS/Give#1387)", () 
       const entryFiles = [
         join(LIB_AI_SCREENING_DIR, "link-target.ts"),
         join(LIB_AI_SCREENING_DIR, "report-breakdown.ts"),
+        join(LIB_AI_SCREENING_DIR, "community-reply.ts"),
         ...kiemTraClientFiles,
       ]
-      expect(entryFiles.length).toBeGreaterThanOrEqual(6)
+      expect(entryFiles.length).toBeGreaterThanOrEqual(7)
 
       const violations = entryFiles.flatMap((entry) => scanTransitiveClientBoundary(entry))
       expect(

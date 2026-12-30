@@ -19,7 +19,7 @@ function renderDecree93Page() {
 }
 
 describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
-  it("exports canonical Vietnamese metadata for /nghi-dinh-93", () => {
+  it("exports canonical Vietnamese metadata, dedicated OpenGraph image, and Twitter card for /nghi-dinh-93 (DOS/Give#543, Give v106E, DOS/Give#1450)", () => {
     expect(metadata.title).toContain("Nghị định 93/2021")
     expect(metadata.description).toContain("Nghị định 93/2021/NĐ-CP")
     expect(metadata.alternates?.canonical).toBe("/nghi-dinh-93")
@@ -28,6 +28,19 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
       siteName: "Give",
       locale: "vi_VN",
       url: "/nghi-dinh-93",
+      images: [
+        {
+          url: "/nghi-dinh-93/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Tự kiểm tra tuân thủ Nghị định 93/2021/NĐ-CP & Biểu mẫu công khai · Give",
+        },
+      ],
+    })
+    expect(metadata.twitter).toMatchObject({
+      card: "summary_large_image",
+      title: "Tự kiểm tra tuân thủ Nghị định 93/2021/NĐ-CP & Biểu mẫu công khai · Give",
+      images: ["/nghi-dinh-93/opengraph-image"],
     })
   })
 

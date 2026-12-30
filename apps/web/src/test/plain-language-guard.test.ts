@@ -46,6 +46,7 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/kiem-tra-sao-ke/page.tsx",
   "app/don-vi-to-chuc/page.tsx",
   "app/de-xuat-csr/page.tsx",
+  "app/de-xuat-csr/opengraph-image.tsx",
   "components/partners/PartnerFaqAccordion.tsx",
   "lib/csr-proposal.ts",
   "app/kiem-tra-sao-ke/StatementCheckerClient.tsx",
@@ -57,6 +58,7 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/to-chuc/OrganizerFilterSheet.tsx",
   "app/u/[handle]/page.tsx",
   "app/nghi-dinh-93/page.tsx",
+  "app/nghi-dinh-93/opengraph-image.tsx",
   "app/du-toan/page.tsx",
   "app/tao-poster-qr/page.tsx",
   "app/tao-poster-qr/PosterStudioClient.tsx",
@@ -98,6 +100,7 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/embed/kiem-tra/error.tsx",
   "app/embed/kiem-tra/loading.tsx",
   "lib/ai-screening/checker-presets.ts",
+  "lib/ai-screening/community-reply.ts",
   "lib/ai-screening/embed-snippet.ts",
   "app/quan-ly/chien-dich/[id]/AiPrecheckCard.tsx",
   "app/quan-ly/chien-dich/[id]/OrganizerAssistantCard.tsx",
@@ -109,6 +112,11 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/huong-dan/opengraph-image.tsx",
   "app/huong-dan/error.tsx",
   "app/huong-dan/loading.tsx",
+  "app/huong-dan/[slug]/page.tsx",
+  "app/huong-dan/[slug]/error.tsx",
+  "app/huong-dan/[slug]/loading.tsx",
+  "lib/organizer-faq-replies.ts",
+  "components/organizer/OrganizerFaqReplyKit.tsx",
 ] as const
 
 const BANNED_JARGON_RULES: readonly { label: string; pattern: RegExp }[] = [

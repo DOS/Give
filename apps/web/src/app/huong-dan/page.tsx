@@ -10,6 +10,7 @@ import {
   buildPublicGuidesJsonLd,
   PUBLIC_GUIDES,
   PUBLIC_GUIDES_FAQS,
+  publicGuideHref,
   type PublicGuideIconKey,
 } from "@/lib/public-guides"
 
@@ -206,6 +207,14 @@ export default function PublicGuideHubPage() {
                     {action.label}
                   </Link>
                 ))}
+                <Link
+                  href={publicGuideHref(guide.id)}
+                  aria-label={`Đọc trang hướng dẫn đầy đủ → (${guide.shortLabel})`}
+                  data-guide-detail-link={guide.id}
+                  className="inline-flex min-h-11 items-center justify-center text-sm link font-medium sm:justify-start"
+                >
+                  Đọc trang hướng dẫn đầy đủ →
+                </Link>
               </div>
             </article>
           ))}
