@@ -3,6 +3,8 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
+import { PUBLIC_GUIDES } from "@/lib/public-guides"
+
 import StatementCheckerPage, { metadata } from "./page"
 
 const ENGINEERING_JARGON_REGEX =
@@ -256,6 +258,14 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(workspacePosterLink?.className).toContain("min-h-11")
     expect(workspacePosterLink?.className).toContain("link")
     expect(workspacePosterLink?.className).not.toContain("btn-primary")
+
+    const guideLink = secondaryLinksNav.querySelector<HTMLAnchorElement>('a[href="/huong-dan#sao-ke-cong-khai"]')
+    expect(guideLink).not.toBeNull()
+    expect(guideLink?.textContent?.trim()).toBe("Xem hướng dẫn chi tiết →")
+    expect(guideLink?.className).toContain("min-h-11")
+    expect(guideLink?.className).toContain("link")
+    expect(guideLink?.className).not.toContain("btn-primary")
+    expect(PUBLIC_GUIDES.some((g) => g.id === "sao-ke-cong-khai")).toBe(true)
 
     // Curated Decree 13 & PDF Verification FAQ Accordion (forceMount) + FAQPage JSON-LD
     const faqSection = doc.querySelector("[data-statement-checker-faq]")!

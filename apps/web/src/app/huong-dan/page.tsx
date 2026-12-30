@@ -30,10 +30,10 @@ export const metadata: Metadata = {
     url: "/huong-dan",
     images: [
       {
-        url: "/opengraph-image",
+        url: "/huong-dan/opengraph-image",
         width: 1200,
         height: 630,
-        alt: `${PAGE_TITLE} · Give`,
+        alt: "Hướng dẫn thiện nguyện minh bạch · Give.vn",
       },
     ],
   },
@@ -41,7 +41,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: `${PAGE_TITLE} · Give`,
     description: PAGE_DESCRIPTION,
-    images: ["/opengraph-image"],
+    images: ["/huong-dan/opengraph-image"],
   },
 }
 

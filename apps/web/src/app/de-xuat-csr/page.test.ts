@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest"
 
 import { CSR_PROPOSAL_FAQS } from "@/lib/csr-proposal"
 import { DECREE_93_A4_PRINT_CSS } from "@/lib/decree-93-report"
+import { PUBLIC_GUIDES } from "@/lib/public-guides"
 
 import CsrProposalPage, { metadata } from "./page"
 
@@ -214,5 +215,15 @@ describe("CsrProposalPage (/de-xuat-csr, DOS/Give#552)", () => {
     expect(doc.querySelector("#nguyen-tac-de-xuat-csr")?.className.split(/\s+/)).toContain("print:hidden")
     expect(doc.querySelector("#hoi-dap-de-xuat-csr")?.className.split(/\s+/)).toContain("print:hidden")
     expect(topSections[topSections.length - 1].className.split(/\s+/)).toContain("print:hidden")
+
+    // Contextual SEO deep link to /huong-dan#tai-tro-doi-ung-csr stays print:hidden so A4 prints stay spotless (Give v105B, DOS/Give#1436)
+    const guideLink = doc.querySelector<HTMLAnchorElement>('a[href="/huong-dan#tai-tro-doi-ung-csr"]')
+    expect(guideLink).not.toBeNull()
+    expect(guideLink?.textContent?.trim()).toBe("Xem hướng dẫn chi tiết →")
+    expect(guideLink?.className).toContain("min-h-11")
+    expect(guideLink?.className).toContain("link")
+    expect(guideLink?.className).toContain("print:hidden")
+    expect(guideLink?.className).not.toContain("btn-primary")
+    expect(PUBLIC_GUIDES.some((g) => g.id === "tai-tro-doi-ung-csr")).toBe(true)
   })
 })
