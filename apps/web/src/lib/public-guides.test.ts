@@ -20,9 +20,9 @@ const FORBIDDEN_JARGON_RE =
 const FORBIDDEN_CSR_TAX_CLAIMS_RE =
   /\b20\s*%|TT\s*96(?:\/2015)?|Thông tư\s*96|khấu trừ thuế chắc chắn|tiết kiệm\s*20%/iu
 
-describe("public-guides (Give v104B #1425, v106B #1447 & v108B #1469)", () => {
-  it("defines all 6 high-intent Vietnamese guides with unique IDs, 4 steps, balanced relatedIds, tailored SEO metadata, topic FAQs, canonical tool CTAs, zero PII, zero jargon, and #1208-neutral CSR copy", () => {
-    expect(PUBLIC_GUIDES).toHaveLength(6)
+describe("public-guides (Give v104B #1425, v106B #1447, v108B #1469 & v110C #1493)", () => {
+  it("defines all 8 high-intent Vietnamese guides with unique IDs (<= 30 chars), 4 steps, balanced relatedIds, tailored SEO metadata, topic FAQs, canonical tool CTAs, zero PII, zero jargon, and #1208-neutral CSR copy", () => {
+    expect(PUBLIC_GUIDES).toHaveLength(8)
     expect(PUBLIC_GUIDE_SLUGS).toEqual([
       "kiem-tra-tu-thien",
       "gay-quy-nghi-dinh-93",
@@ -30,13 +30,18 @@ describe("public-guides (Give v104B #1425, v106B #1447 & v108B #1469)", () => {
       "tai-tro-doi-ung-csr",
       "ung-ho-an-toan",
       "tao-chien-dich-minh-bach",
+      "lap-du-toan-giai-ngan",
+      "tao-poster-vietqr",
     ])
 
     const ids = PUBLIC_GUIDES.map((g) => g.id)
     expect(ids).toEqual([...PUBLIC_GUIDE_SLUGS])
-    expect(new Set(ids).size).toBe(6)
+    expect(new Set(ids).size).toBe(8)
+    for (const slug of PUBLIC_GUIDE_SLUGS) {
+      expect(slug.length, `slug ${slug} must be <= 30 chars`).toBeLessThanOrEqual(30)
+    }
 
-    // Verify required target routes across all 6 guides
+    // Verify required target routes across all 8 guides
     const allHrefsByGuide = Object.fromEntries(
       PUBLIC_GUIDES.map((g) => [g.id, [g.primaryAction.href, ...g.secondaryActions.map((a) => a.href)]])
     )
@@ -50,8 +55,14 @@ describe("public-guides (Give v104B #1425, v106B #1447 & v108B #1469)", () => {
     expect(allHrefsByGuide["tao-chien-dich-minh-bach"]).toEqual(
       expect.arrayContaining(["/tao-chien-dich", "/nghi-dinh-93"])
     )
+    expect(allHrefsByGuide["lap-du-toan-giai-ngan"]).toEqual(
+      expect.arrayContaining(["/du-toan", "/nghi-dinh-93", "/tao-chien-dich"])
+    )
+    expect(allHrefsByGuide["tao-poster-vietqr"]).toEqual(
+      expect.arrayContaining(["/tao-poster-qr", "/kiem-tra", "/nghi-dinh-93"])
+    )
 
-    // Verify direct tool CTA mapping on each dedicated guide page (Give v106B & v108B)
+    // Verify direct tool CTA mapping on each dedicated guide page (Give v106B, v108B & v110C)
     const toolHrefByGuide = Object.fromEntries(PUBLIC_GUIDES.map((g) => [g.id, g.toolAction.href]))
     expect(toolHrefByGuide).toEqual({
       "kiem-tra-tu-thien": "/kiem-tra",
@@ -60,6 +71,8 @@ describe("public-guides (Give v104B #1425, v106B #1447 & v108B #1469)", () => {
       "tai-tro-doi-ung-csr": "/de-xuat-csr",
       "ung-ho-an-toan": "/chien-dich",
       "tao-chien-dich-minh-bach": "/tao-chien-dich",
+      "lap-du-toan-giai-ngan": "/du-toan",
+      "tao-poster-vietqr": "/tao-poster-qr",
     })
 
     const incomingRelatedCount = new Map<string, number>(ids.map((id) => [id, 0]))
@@ -137,6 +150,8 @@ describe("public-guides (Give v104B #1425, v106B #1447 & v108B #1469)", () => {
     expect(findPublicGuideBySlug("KIEM-TRA-TU-THIEN")).toBeNull()
     expect(findPublicGuideBySlug("UNG-HO-AN-TOAN")).toBeNull()
     expect(findPublicGuideBySlug("TAO-CHIEN-DICH-MINH-BACH")).toBeNull()
+    expect(findPublicGuideBySlug("LAP-DU-TOAN-GIAI-NGAN")).toBeNull()
+    expect(findPublicGuideBySlug("TAO-POSTER-VIETQR")).toBeNull()
     expect(findPublicGuideBySlug("")).toBeNull()
   })
 
@@ -154,7 +169,7 @@ describe("public-guides (Give v104B #1425, v106B #1447 & v108B #1469)", () => {
     }
   })
 
-  it("builds Decree-13-safe hub Schema.org @graph with BreadcrumbList, 6 HowTo guides, and FAQPage serializable via safeJsonLd", () => {
+  it("builds Decree-13-safe hub Schema.org @graph with BreadcrumbList, 8 HowTo guides, and FAQPage serializable via safeJsonLd", () => {
     const graphDoc = buildPublicGuidesJsonLd()
     const serialized = safeJsonLd(graphDoc)
     expect(serialized).not.toContain("<")
@@ -166,8 +181,8 @@ describe("public-guides (Give v104B #1425, v106B #1447 & v108B #1469)", () => {
       "@graph": Array<Record<string, unknown>>
     }
     expect(parsed["@context"]).toBe("https://schema.org")
-    // 1 BreadcrumbList + 6 HowTo + 1 FAQPage = 8 nodes
-    expect(parsed["@graph"]).toHaveLength(8)
+    // 1 BreadcrumbList + 8 HowTo + 1 FAQPage = 10 nodes
+    expect(parsed["@graph"]).toHaveLength(10)
 
     const breadcrumb = parsed["@graph"].find((n) => n["@type"] === "BreadcrumbList") as
       | {
@@ -194,7 +209,7 @@ describe("public-guides (Give v104B #1425, v106B #1447 & v108B #1469)", () => {
       totalTime: string
       step: Array<{ "@type": string; position: number; name: string; text: string; url: string }>
     }>
-    expect(howTos).toHaveLength(6)
+    expect(howTos).toHaveLength(8)
     expect(howTos.map((h) => h.name)).toEqual(PUBLIC_GUIDES.map((g) => g.title))
     for (const [index, howTo] of howTos.entries()) {
       const guide = PUBLIC_GUIDES[index]

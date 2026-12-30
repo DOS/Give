@@ -954,11 +954,11 @@ export function buildOrganizerDirectoryOgCardModel(): BrandOgCardModel {
 
 export function buildPublicGuidesOgCardModel(): BrandOgCardModel {
   return buildBrandOgCardModel({
-    eyebrow: "Trung tâm hướng dẫn · Miễn phí",
+    eyebrow: "Trung tâm 8 hướng dẫn · Miễn phí",
     headline: "Hướng dẫn thiện nguyện minh bạch · Give.vn",
     subtitle:
-      "Kiểm tra bài kêu gọi, gây quỹ chuẩn Nghị định 93/2021, sao kê công khai không lộ thông tin cá nhân & tài trợ đối ứng CSR 1:1",
-    stats: ["Kiểm tra bài kêu gọi", "Chuẩn Nghị định 93 & sao kê", "Tài trợ đối ứng CSR 1:1"],
+      "8 hướng dẫn từng bước: kiểm tra bài kêu gọi, Nghị định 93, sao kê, dự toán, poster VietQR & tài trợ đối ứng CSR 1:1",
+    stats: ["Kiểm tra & ủng hộ an toàn", "Nghị định 93, dự toán & QR", "Sao kê công khai & CSR 1:1"],
     footer: "give.vn/huong-dan",
     footerNote: "Give.vn · 0% phí nền tảng · Minh bạch từng đồng",
   })
@@ -996,6 +996,14 @@ const PUBLIC_GUIDE_DETAIL_OG_SPECS: Readonly<
   "tao-chien-dich-minh-bach": {
     stats: ["Khởi tạo nhanh trong 5 phút", "0% phí · Tiền về thẳng", "Sao kê công khai · NĐ 13"],
     footerNote: "Give.vn · Không giữ tiền trung gian · Minh bạch từng đồng",
+  },
+  "lap-du-toan-giai-ngan": {
+    stats: ["Dự toán VNĐ chính xác", "Dự phòng ≤ 15% · Mốc 100%", "100% trình duyệt · In A4"],
+    footerNote: "Give.vn · Không gửi dữ liệu lên máy chủ · Minh bạch từng đồng",
+  },
+  "tao-poster-vietqr": {
+    stats: ["47 ngân hàng Việt Nam", "100% trên trình duyệt · NĐ 13", "Xuất PNG, SVG & In A4"],
+    footerNote: "Give.vn · Tiền về thẳng tài khoản · Không lưu số tài khoản",
   },
 }
 

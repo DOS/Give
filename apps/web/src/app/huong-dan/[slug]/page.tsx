@@ -12,6 +12,7 @@ import {
   ChevronDownIcon,
   HeartIcon,
   LedgerIcon,
+  QrCodeIcon,
   ShieldIcon,
   SparkIcon,
   UsersIcon,
@@ -153,6 +154,8 @@ function renderGuideIcon(icon: PublicGuideIconKey): ReactNode {
       return <HeartIcon width={24} height={24} />
     case "spark":
       return <SparkIcon width={24} height={24} />
+    case "qrcode":
+      return <QrCodeIcon width={24} height={24} />
   }
 }
 
@@ -180,7 +183,7 @@ function collectSecondaryLinks(
  * - Zero DB queries, zero AI Gateway calls; server-rendered guide content with
  *   a lightweight `print:hidden` `ShareButtons` client island (1-click
  *   Zalo/Facebook/Copy).
- * - Enumerates all 6 canonical slugs via `generateStaticParams()` with
+ * - Enumerates all 8 canonical slugs via `generateStaticParams()` with
  *   `dynamicParams = false` and `notFound()` guard (note: `RootLayout` reads
  *   `headers()`/`getSession()` for CSP and session chrome, so requests render
  *   dynamically with zero DB lookups in this route segment).

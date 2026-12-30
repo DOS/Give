@@ -433,6 +433,13 @@ export default async function TransparencyPage() {
                 Kiểm tra sao kê trên trình duyệt →
               </Link>
               <Link
+                href="/huong-dan/sao-ke-cong-khai"
+                data-guide-deep-link="sao-ke-cong-khai"
+                className="inline-flex min-h-11 items-center link print:hidden"
+              >
+                Hướng dẫn xuất &amp; kiểm tra sao kê công khai →
+              </Link>
+              <Link
                 href={discoveryHref({ status: "all", sort: "recently_audited" })}
                 className="inline-flex min-h-11 items-center link"
               >

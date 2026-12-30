@@ -104,6 +104,13 @@ describe("BudgetPlannerPage (/du-toan, DOS/Give#551)", () => {
     expect(bottomPosterLink?.className).toContain("min-h-11")
     expect(bottomPosterLink?.className).toContain("link")
     expect(bottomPosterLink?.className).not.toContain("btn-primary")
+    const bottomGuideLink = bottomSection.querySelector('a[href="/huong-dan/lap-du-toan-giai-ngan"]')
+    expect(bottomGuideLink).not.toBeNull()
+    expect(bottomGuideLink?.getAttribute("data-guide-deep-link")).toBe("lap-du-toan-giai-ngan")
+    expect(bottomGuideLink?.className).toContain("min-h-11")
+    expect(bottomGuideLink?.className).toContain("link")
+    expect(bottomGuideLink?.className).toContain("print:hidden")
+    expect(bottomGuideLink?.className).not.toContain("btn-primary")
 
     // Interactive workspace mounted with 4 presets, summary, export previews, and privacy notice
     expect(doc.querySelector("[data-budget-planner]")).not.toBeNull()

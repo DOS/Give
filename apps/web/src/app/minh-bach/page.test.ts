@@ -297,6 +297,13 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     expect(statementCheckerLink?.className).toContain("min-h-11")
     expect(statementCheckerLink?.className).toContain("link")
     expect(statementCheckerLink?.className).not.toContain("btn-primary")
+    const statementGuideLink = verifySection?.querySelector('a[href="/huong-dan/sao-ke-cong-khai"]')
+    expect(statementGuideLink).not.toBeNull()
+    expect(statementGuideLink?.getAttribute("data-guide-deep-link")).toBe("sao-ke-cong-khai")
+    expect(statementGuideLink?.className).toContain("min-h-11")
+    expect(statementGuideLink?.className).toContain("link")
+    expect(statementGuideLink?.className).toContain("print:hidden")
+    expect(statementGuideLink?.className).not.toContain("btn-primary")
     expect(mechanismSection?.querySelector("#mechanism-immutable-ledger-info")?.getAttribute("data-slot")).toBe(
       "infotip-popover"
     )

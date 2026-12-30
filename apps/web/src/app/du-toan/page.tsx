@@ -265,6 +265,13 @@ export default function BudgetPlannerPage() {
             <Link href="/tao-poster-qr" className="inline-flex min-h-11 items-center justify-center link">
               Tạo Poster VietQR minh bạch
             </Link>
+            <Link
+              href="/huong-dan/lap-du-toan-giai-ngan"
+              data-guide-deep-link="lap-du-toan-giai-ngan"
+              className="inline-flex min-h-11 items-center justify-center link print:hidden"
+            >
+              Hướng dẫn lập dự toán &amp; giải ngân →
+            </Link>
           </div>
         </div>
       </section>
