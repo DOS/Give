@@ -49,6 +49,19 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
       siteName: "Give",
       locale: "vi_VN",
       url: "/kiem-tra-sao-ke",
+      images: [
+        {
+          url: "/kiem-tra-sao-ke/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Thử đọc & đối soát sao kê PDF, CSV, Excel 47 ngân hàng Việt Nam · Give",
+        },
+      ],
+    })
+    expect(metadata.twitter).toMatchObject({
+      card: "summary_large_image",
+      title: "Thử đọc & đối soát sao kê ngân hàng trong 5 giây · Give",
+      images: ["/kiem-tra-sao-ke/opengraph-image"],
     })
   })
 

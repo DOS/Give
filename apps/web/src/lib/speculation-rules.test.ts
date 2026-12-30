@@ -111,6 +111,10 @@ describe("speculation-rules (DOS/Give#758 & DOS/Give#1045)", () => {
     "/gioi-thieu",
     "/nghi-dinh-93",
     "/huong-dan",
+    "/huong-dan/kiem-tra-tu-thien",
+    "/huong-dan/gay-quy-nghi-dinh-93",
+    "/huong-dan/sao-ke-cong-khai",
+    "/huong-dan/tai-tro-doi-ung-csr",
   ])("allows conservative prefetch on public read-only route %s", (href) => {
     expect(matchesHrefRule(href, RULESET_BASE_URL)).toBe(true)
     expect(matchesHrefRule(href, ORIGIN)).toBe(true)
@@ -154,6 +158,14 @@ describe("speculation-rules (DOS/Give#758 & DOS/Give#1045)", () => {
     "/chien-dich/xay-truong-ban-may/dong-hanh",
     "/chien-dich/xay-truong-ban-may/opengraph-image",
     "/trai-nghiem/opengraph-image",
+    "/huong-dan/opengraph-image",
+    "/huong-dan/kiem-tra-tu-thien/opengraph-image",
+    "/huong-dan/kiem-tra-tu-thien?logout=1",
+    "/huong-dan/kiem-tra-tu-thien?action=hide",
+    "/huong-dan/kiem-tra-tu-thien?token=secret",
+    "/huong-dan/kiem-tra-tu-thien?code=oauth123",
+    "/huong-dan/kiem-tra-tu-thien?preview=1",
+    "/huong-dan/kiem-tra-tu-thien?show_hidden=1",
     "/?logout=1",
     "/chien-dich/xay-truong-ban-may?logout=1",
     "/chien-dich/xay-truong-ban-may?action=hide",

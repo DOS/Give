@@ -783,12 +783,15 @@ export function buildStatementCheckerOgCardModel(): BrandOgCardModel {
     eyebrow: "Kiểm tra sao kê PDF · 100% trên trình duyệt",
     headline: "Thử đọc & đối soát sao kê ngân hàng trong 5 giây",
     subtitle:
-      "Hỗ trợ PDF gốc kỹ thuật số, CSV, TSV & Excel (.xlsx) · 47 ngân hàng NAPAS · Tự ẩn SĐT/CCCD · Khớp mã GV cục bộ",
-    stats: ["PDF · CSV · Excel (.xlsx)", "47 ngân hàng NAPAS", "0 tải lên máy chủ · NĐ 13"],
+      "Hỗ trợ PDF gốc kỹ thuật số, CSV, TSV & Excel (.xlsx) · 47 ngân hàng Việt Nam · Tự ẩn SĐT/CCCD · Khớp mã GV cục bộ",
+    stats: ["PDF · CSV · Excel (.xlsx)", "47 ngân hàng Việt Nam", "0 tải lên máy chủ · NĐ 13"],
     footer: "give.vn/kiem-tra-sao-ke",
     footerNote: "Give.vn · 0 tải lên máy chủ · Minh bạch từng đồng",
   })
 }
+
+/** Alias for `/kiem-tra-sao-ke` OG card model (Give v107E, DOS/Give#1461). */
+export const buildStatementVerifierOgCardModel = buildStatementCheckerOgCardModel
 
 export function buildDecree93OgCardModel(): BrandOgCardModel {
   return buildBrandOgCardModel({

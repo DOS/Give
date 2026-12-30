@@ -47,6 +47,7 @@ export const PUBLIC_SPECULATION_ALLOWLIST = [
   "/tao-poster-qr",
   "/nghi-dinh-93",
   "/huong-dan",
+  "/huong-dan/*",
   "/gioi-thieu",
   "/dieu-khoan",
   "/bao-mat",

@@ -30,6 +30,9 @@ describe("GET /api/speculation-rules (DOS/Give#1045)", () => {
     expect(parsed).toStrictEqual(buildPublicSpeculationRules())
     expect(Object.keys(parsed)).toEqual(["prefetch"])
     expect(parsed).not.toHaveProperty("prerender")
+    expect(parsed.prefetch[0]?.where?.and?.[0]?.href_matches).toEqual(
+      expect.arrayContaining(["/huong-dan", "/huong-dan/*"])
+    )
   })
 
   it("bypasses OIDC session refresh and Set-Cookie in proxy.ts without exempting sibling or spoofed paths", async () => {
