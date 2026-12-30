@@ -16,6 +16,14 @@ import {
   CAMPAIGN_SHARE_CAPTION_TOAST_LABEL,
   type CampaignShareCaptionInput,
 } from "@/lib/campaign-share-caption"
+import {
+  buildStatementShareCaption,
+  DOSSIER_SHARE_CAPTION_COPY_LABEL,
+  DOSSIER_SHARE_CAPTION_TOAST_LABEL,
+  STATEMENT_SHARE_CAPTION_COPY_LABEL,
+  STATEMENT_SHARE_CAPTION_TOAST_LABEL,
+  type StatementShareCaptionInput,
+} from "@/lib/statement-share-caption"
 import type { TransparencyProofCardInput } from "@/lib/transparency-proof-card"
 import { cn } from "@/lib/utils"
 
@@ -93,6 +101,7 @@ export function ShareButtons({
   shareText,
   surface,
   campaignCaption,
+  statementCaption,
   proofCard,
   compact,
   className,
@@ -108,6 +117,8 @@ export function ShareButtons({
   surface?: GaShareSurface
   /** Optional 1-click Zalo/Facebook campaign invite caption metadata (Give v108C, DOS/Give#1470). */
   campaignCaption?: CampaignShareCaptionInput | null
+  /** Optional 1-click Zalo/Facebook public statement or Decree-93 dossier summary caption (Give v110B, DOS/Give#1492). */
+  statementCaption?: StatementShareCaptionInput | null
   /** Optional 1-click Transparency Proof Card data (Give v103D, DOS/Give#1414). */
   proofCard?: TransparencyProofCardInput | null
   /** One 52px icon button (the phone action bar); the copy status shows above it. */
@@ -275,6 +286,12 @@ export function ShareButtons({
         origin: resolveDisplayOrigin(campaignCaption.origin ?? configuredOrigin, browserOrigin) ?? undefined,
       })
     : null
+  const resolvedStatementCaption = statementCaption
+    ? buildStatementShareCaption({
+        ...statementCaption,
+        origin: resolveDisplayOrigin(statementCaption.origin ?? configuredOrigin, browserOrigin) ?? undefined,
+      })
+    : null
 
   return (
     <div data-share-buttons className={cn("space-y-2", className)}>
@@ -328,6 +345,28 @@ export function ShareButtons({
           label={CAMPAIGN_SHARE_CAPTION_COPY_LABEL}
           toastLabel={CAMPAIGN_SHARE_CAPTION_TOAST_LABEL}
           data-share-action="campaign-caption"
+          className="min-h-11 w-full print:hidden"
+          onCopy={() => {
+            if (campaignId) trackShareClick(campaignId)
+            recordGaPublicEvent("share_click", { channel: "copy", surface: resolvedSurface })
+          }}
+        />
+      )}
+      {resolvedStatementCaption && statementCaption && (
+        <CopyButton
+          key={statementCaption.variant}
+          value={resolvedStatementCaption}
+          label={
+            statementCaption.variant === "dossier"
+              ? DOSSIER_SHARE_CAPTION_COPY_LABEL
+              : STATEMENT_SHARE_CAPTION_COPY_LABEL
+          }
+          toastLabel={
+            statementCaption.variant === "dossier"
+              ? DOSSIER_SHARE_CAPTION_TOAST_LABEL
+              : STATEMENT_SHARE_CAPTION_TOAST_LABEL
+          }
+          data-share-action="statement-caption"
           className="min-h-11 w-full print:hidden"
           onCopy={() => {
             if (campaignId) trackShareClick(campaignId)
