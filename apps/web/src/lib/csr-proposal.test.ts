@@ -506,14 +506,25 @@ describe("csr-proposal engine (DOS/Give#552)", () => {
       expect(danglingLabelMsg).not.toContain("LH")
       expect(detectTextPiiKinds(danglingLabelMsg)).toEqual([])
 
-      // Dot-grouped +84 / (+84) / bare 84 phone numbers are never mistaken for VND amounts
-      for (const dotPhone of ["LH +84 912.345.678", "(+84) 912.345.678", "84.912.345.678"]) {
+      // Dot-grouped +84 / (+84) / bare 84 / area-code / date-shaped phone numbers are never mistaken for VND or dates
+      for (const dotPhone of [
+        "LH +84 912.345.678",
+        "(+84) 912.345.678",
+        "84.912.345.678",
+        "+84 28 38.234.567",
+        "+84 (28) 38.234.567",
+        "LH 0912 34.56.78",
+        "0912 01.06.26",
+      ]) {
         const dotPhoneMsg = buildCsrExecutivePitchMessage({
           campaignTitle: `Học bổng vùng cao - ${dotPhone}`,
           sponsorCompanyName: `Công ty Xanh Việt - ${dotPhone}`,
         })
         expect(dotPhoneMsg).not.toContain("912.345.678")
         expect(dotPhoneMsg).not.toContain("84.912")
+        expect(dotPhoneMsg).not.toContain("38.234.567")
+        expect(dotPhoneMsg).not.toContain("34.56.78")
+        expect(dotPhoneMsg).not.toContain("01.06.26")
         expect(detectTextPiiKinds(dotPhoneMsg)).toEqual([])
       }
 

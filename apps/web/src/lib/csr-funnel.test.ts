@@ -128,6 +128,9 @@ describe("csr-funnel zero-PII scenario helpers (DOS/Give#799)", () => {
     expect(sanitizeCsrFunnelTitle("Học bổng - LH +84 912.345.678")).toBeUndefined()
     expect(sanitizeCsrFunnelTitle("Học bổng (+84) 912.345.678")).toBeUndefined()
     expect(sanitizeCsrFunnelTitle("Học bổng 84.912.345.678")).toBeUndefined()
+    expect(sanitizeCsrFunnelTitle("Học bổng +84 28 38.234.567")).toBeUndefined()
+    expect(sanitizeCsrFunnelTitle("Học bổng +84 (28) 38.234.567")).toBeUndefined()
+    expect(sanitizeCsrFunnelTitle("Học bổng - LH 0912 34.56.78")).toBeUndefined()
     expect(sanitizeCsrFunnelTitle("Mã số 1234567890")).toBeUndefined()
     expect(sanitizeCsrFunnelTitle("Tài trợ STK19034567890123")).toBeUndefined()
 

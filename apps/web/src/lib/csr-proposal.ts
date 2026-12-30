@@ -701,7 +701,7 @@ const EXEC_GROUPED_VND_RE = /(?<![\d.,+])[1-9]\d{0,2}(?:[.,]\d{3})+(?![\d.,])/g
 const EXEC_PII_LABEL_BEFORE_RE =
   /(?:(?<!\p{L})(?:số\s+tài\s+khoản|so\s+tai\s+khoan|tài\s+khoản|tai\s+khoan|số\s*TK|so\s*TK|SOTK|STK|TK|ACC|CCCD|CMND|ĐTDĐ|DTDD|SĐT|SDT|ĐT|DT|TEL|PHONE|HOTLINE)(?:\s+(?:số|so))?)(?:\s*[:#.\-=])?\s*$/iu
 const EXEC_DIALING_PREFIX_BEFORE_RE =
-  /(?:^|[^\p{L}0-9])(?:\(\s*(?:\+\d{1,3}|00\d{1,3}|84|0\d{0,3})\s*\)|(?:\+\d{1,3}|00\d{1,3}|84|0\d{0,3}))[\s.()-]{0,4}$/u
+  /(?:^|[^\p{L}0-9])(?:\(\s*(?:\+\d{1,3}|00\d{1,3}|84|0\d{0,3})\s*\)|(?:\+\d{1,3}|00\d{1,3}|84|0\d{0,3}))(?:[\s.()-]{0,4}\(?\d{1,4}\)?){0,2}[\s.()-]{0,4}$/u
 const EXEC_INTL_PHONE_RE = /(?<!\d)(?:\(\s*\+[1-9]\d{0,2}\s*\)|\+[1-9]|00[1-9])(?:[ \t.()-]{0,3}\d){7,14}(?!\d)/g
 const EXEC_AREA_CODE_PHONE_RE = /(?<!\d)\(\s*\d{2,4}\s*\)[ \t.-]*\d{3,4}[ \t.-]+\d{3,4}(?!\d)/g
 const EXEC_VN_PHONE_RE =
@@ -776,29 +776,76 @@ function encodeAlphaIndex(index: number): string {
   return label
 }
 
+function hasPiiOrDialingPrefixBefore(text: string, offset: number): boolean {
+  const before = text.slice(Math.max(0, offset - 48), offset)
+  return EXEC_PII_LABEL_BEFORE_RE.test(before) || EXEC_DIALING_PREFIX_BEFORE_RE.test(before)
+}
+
+function isValidCalendarDatePart(token: string): boolean {
+  const parts = token
+    .trim()
+    .split(/[/.-]/)
+    .map((part) => Number.parseInt(part, 10))
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return false
+  const [a, b, c] = parts
+  let year: number
+  let month: number
+  let day: number
+  if (token.trim().split(/[/.-]/)[0]?.length === 4) {
+    year = a
+    month = b
+    day = c
+  } else {
+    day = a
+    month = b
+    year = c < 100 ? 2000 + c : c
+  }
+  if (year < 1900 || year > 2100) return false
+  if (month < 1 || month > 12) return false
+  if (day < 1 || day > 31) return false
+  const check = new Date(Date.UTC(year, month - 1, day))
+  return check.getUTCFullYear() === year && check.getUTCMonth() === month - 1 && check.getUTCDate() === day
+}
+
+function isExemptDateOrRangeToken(text: string, match: string, offset: number, isRange: boolean): boolean {
+  if (hasPiiOrDialingPrefixBefore(text, offset)) return false
+  if (!isRange) {
+    return isValidCalendarDatePart(match)
+  }
+  const rangeParts = match.split(/\s*[-–]\s*/)
+  if (rangeParts.length !== 2) return false
+  return isValidCalendarDatePart(rangeParts[0]) && isValidCalendarDatePart(rangeParts[1])
+}
+
 /**
  * Returns `true` when a thousands-grouped digit sequence (e.g. `1.000.000.000`)
  * is safe to exempt from phone-number heuristics — i.e., it is NOT preceded by
- * a PII label or a dialing/leading-zero prefix (`+84`, `(+84)`, `84`, `091`, …)
- * and its digits do not look like an internationalized Vietnamese phone number.
+ * a PII label or a dialing/leading-zero prefix (`+84`, `(+84)`, `+84 28`, `84`,
+ * `091`, …) and its digits do not look like an internationalized Vietnamese
+ * phone number.
  */
 export function isExemptGroupedVndToken(text: string, match: string, offset: number): boolean {
   const digits = match.replace(/\D/g, "")
   if (isLikelyVnIntlPhoneDigits(digits)) return false
-  const before = text.slice(Math.max(0, offset - 40), offset)
-  if (EXEC_PII_LABEL_BEFORE_RE.test(before)) return false
-  if (EXEC_DIALING_PREFIX_BEFORE_RE.test(before)) return false
+  if (hasPiiOrDialingPrefixBefore(text, offset)) return false
   return true
 }
 
 /**
- * Strips non-PII date ranges and safe thousands-grouped VND amounts from a
- * string (shared with `csr-funnel.ts`) so phone detectors do not falsely drop
- * titles containing billion-VND amounts or dotted date ranges while still
- * catching `+84 912.345.678`, `(+84) 912.345.678`, and `84.912.345.678`.
+ * Strips non-PII valid calendar date ranges and safe thousands-grouped VND
+ * amounts from a string (shared with `csr-funnel.ts`) so phone detectors do not
+ * falsely drop titles containing billion-VND amounts or dotted date ranges
+ * while still catching `+84 912.345.678`, `(+84) 912.345.678`, `84.912.345.678`,
+ * `+84 28 38.234.567`, `+84 (28) 38.234.567`, and `0912 34.56.78`.
  */
 export function stripExemptDateRangesAndGroupedVnd(text: string): string {
-  const withoutRanges = text.replace(new RegExp(EXEC_DATE_RANGE_RE.source, EXEC_DATE_RANGE_RE.flags), " ")
+  const withoutRanges = text.replace(
+    new RegExp(EXEC_DATE_RANGE_RE.source, EXEC_DATE_RANGE_RE.flags),
+    (match, ...args) => {
+      const offset = args[args.length - 2] as number
+      return isExemptDateOrRangeToken(text, match, offset, true) ? " " : match
+    }
+  )
   return withoutRanges.replace(new RegExp(EXEC_GROUPED_VND_RE.source, EXEC_GROUPED_VND_RE.flags), (match, ...args) => {
     const offset = args[args.length - 2] as number
     return isExemptGroupedVndToken(withoutRanges, match, offset) ? " " : match
@@ -806,10 +853,11 @@ export function stripExemptDateRangesAndGroupedVnd(text: string): string {
 }
 
 /**
- * Temporarily shelters non-PII date ranges, dates, and thousands-grouped VND
- * amounts (when not preceded by a PII label or dialing prefix and not matching
- * `isLikelyVnIntlPhoneDigits`) behind alpha-only tokens so phone scrubbers
- * never corrupt values like `1.000.000.000 đồng` or `01.06.2026 - 30.06.2026`.
+ * Temporarily shelters non-PII valid calendar date ranges, dates, and
+ * thousands-grouped VND amounts (when not preceded by a PII label or dialing
+ * prefix and not matching `isLikelyVnIntlPhoneDigits`) behind alpha-only tokens
+ * so phone scrubbers never corrupt values like `1.000.000.000 đồng` or
+ * `01.06.2026 - 30.06.2026` while still catching `0912 34.56.78`.
  */
 function shelterSafeExecutiveTokens(text: string): { text: string; restore: (value: string) => string } {
   let prefix = "EXCSAFETOK"
@@ -819,11 +867,17 @@ function shelterSafeExecutiveTokens(text: string): { text: string; restore: (val
   const tokens: { placeholder: string; original: string }[] = []
   let sheltered = text
 
-  const shelterPattern = (pattern: RegExp, checkGroupedVnd: boolean) => {
+  const shelterPattern = (pattern: RegExp, kind: "date-range" | "date" | "vnd") => {
     const re = new RegExp(pattern.source, pattern.flags)
     sheltered = sheltered.replace(re, (match, ...args) => {
       const offset = args[args.length - 2] as number
-      if (checkGroupedVnd && !isExemptGroupedVndToken(sheltered, match, offset)) {
+      if (kind === "date-range" && !isExemptDateOrRangeToken(sheltered, match, offset, true)) {
+        return match
+      }
+      if (kind === "date" && !isExemptDateOrRangeToken(sheltered, match, offset, false)) {
+        return match
+      }
+      if (kind === "vnd" && !isExemptGroupedVndToken(sheltered, match, offset)) {
         return match
       }
       const placeholder = `${prefix}${encodeAlphaIndex(tokens.length)}END`
@@ -832,9 +886,9 @@ function shelterSafeExecutiveTokens(text: string): { text: string; restore: (val
     })
   }
 
-  shelterPattern(EXEC_DATE_RANGE_RE, false)
-  shelterPattern(EXEC_SINGLE_DATE_RE, false)
-  shelterPattern(EXEC_GROUPED_VND_RE, true)
+  shelterPattern(EXEC_DATE_RANGE_RE, "date-range")
+  shelterPattern(EXEC_SINGLE_DATE_RE, "date")
+  shelterPattern(EXEC_GROUPED_VND_RE, "vnd")
 
   if (tokens.length === 0) {
     return { text, restore: (value) => value }
