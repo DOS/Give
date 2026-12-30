@@ -67,6 +67,26 @@ describe("organizer-trust-badge (Give v105C, DOS/Give#1437)", () => {
     expect(kit?.websiteHtml).not.toContain("Đã xác minh")
   })
 
+  it("strips spoofed 'Đã xác minh' claims from unverified displayName and preserves ordinary names like 'Quỹ Bé BIN'", () => {
+    const spoofed = buildOrganizerTrustBadgeKit({
+      handle: "quy-abc",
+      displayName: "Quỹ ABC (Đã xác minh)",
+      isVerified: false,
+    })
+    expect(spoofed?.displayName).toBe("Quỹ ABC")
+    expect(spoofed?.badgeText).toBe("Huy hiệu minh bạch Give.vn · Quỹ ABC")
+    expect(spoofed?.emailSignature).not.toContain("Đã xác minh")
+    expect(spoofed?.websiteHtml).not.toContain("Đã xác minh")
+
+    const binName = buildOrganizerTrustBadgeKit({
+      handle: "quy-be-bin",
+      displayName: "Quỹ Bé BIN",
+      isVerified: false,
+    })
+    expect(binName?.displayName).toBe("Quỹ Bé BIN")
+    expect(binName?.badgeText).toBe("Huy hiệu minh bạch Give.vn · Quỹ Bé BIN")
+  })
+
   it("allows benign year and year-range handles while blocking PII digit runs", () => {
     expect(sanitizeTrustBadgeHandle("quy-hoc-bong-2025-2026")).toBe("quy-hoc-bong-2025-2026")
     expect(sanitizeTrustBadgeHandle("su-kien-2026-12-30")).toBe("su-kien-2026-12-30")
@@ -99,6 +119,7 @@ describe("organizer-trust-badge (Give v105C, DOS/Give#1437)", () => {
     "quy-02438123456",
     "190345678901234567",
     "1903-4567-8901-23",
+    "quy-1903-4567-8901-23-2025-2026",
     "quy0901234567",
     "banmay19034567890123",
   ])("returns null for missing, invalid, reserved, malicious, or PII-bearing handle %j", (badHandle) => {
@@ -193,6 +214,11 @@ describe("organizer-trust-badge (Give v105C, DOS/Give#1437)", () => {
     {
       label: "grouped 20-digit bank account",
       raw: "Quỹ Bản Mây 1903 4567 8901 2345 6789",
+      expectedName: "Quỹ Bản Mây",
+    },
+    {
+      label: "grouped >20-digit account + year range",
+      raw: "Quỹ Bản Mây 1903 4567 8901 23 2025-2026",
       expectedName: "Quỹ Bản Mây",
     },
     {

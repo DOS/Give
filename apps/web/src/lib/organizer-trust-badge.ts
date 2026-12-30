@@ -1,6 +1,5 @@
 import { isNavigableOrganizerHandle, normalizeOrganizerHandle, organizerProfileHref } from "./organizer-handle"
 import { detectTextPiiKinds } from "./pii-guard"
-import { scrubProofCardText } from "./transparency-proof-card"
 import { truncateCodePoints } from "./viral-sharing"
 
 /**
@@ -24,7 +23,8 @@ import { truncateCodePoints } from "./viral-sharing"
  *   `target="_blank" rel="noopener noreferrer"`, and never emits scripts or
  *   event handlers.
  * - Honest verification copy: never claims "Đã xác minh" unless `isVerified`
- *   is explicitly `true`.
+ *   is explicitly `true` (and strips spoofed verification claims from unverified
+ *   display names).
  */
 
 export const ORGANIZER_TRUST_BADGE_CANONICAL_ORIGIN = "https://give.vn"
@@ -33,22 +33,27 @@ export const ORGANIZER_TRUST_BADGE_DISPLAY_NAME_MAX = 80
 const SUBDOMAIN_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 const BIDI_CONTROL_RE = /[\u202a-\u202e\u2066-\u2069]/g
 
+const URL_RE = /https?:\/\/[^\s<>"')\]}]+/gi
+const EMAIL_RE = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g
 const MAILTO_EMAIL_RE = /\bmailto:\s*[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/gi
 const ANGLE_EMAIL_RE = /<\s*[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\s*>/gi
 const BRACKETED_VN_PHONE_RE = /(?:\(\+?84[\s.-]?0?|\(0)[235789]\d{1,3}\)[\s.-]?\d(?:[\s.-]?\d){5,8}/g
-const GROUPED_ANY_DIGITS_RE = /\d+(?:[\s.-]\d+){1,6}/g
-const ANY_8_TO_20_DIGITS_RE = /\d{8,20}/g
+const VN_PHONE_RE =
+  /(?<![A-Za-z0-9*]|\d\.)(?:\+?84[\s.-]?|0)(?:[35789][\s.-]?\d(?:[\s.-]?\d){7}|2\d(?:[\s.-]?\d){8})(?![A-Za-z0-9]|\.\d)/g
+const GROUPED_ANY_DIGITS_RE = /\d+(?:[\s.-]\d+)+/g
+const ANY_8_PLUS_DIGITS_RE = /\d{8,}/g
 const HANDLE_8_PLUS_DIGITS_RE = /\d{8,}/
 const HANDLE_GROUPED_DIGITS_RE = /(?:^|-)(\d+(?:-\d+)+)(?=-|$)/g
 
 const YEAR_RANGE_RE = /^(?:19|20)\d{2}[\s\u2013-](?:19|20)\d{2}$/
 const FORMATTED_DATE_RE = /^(?:\d{1,2}[.-]\d{1,2}[.-](?:19|20)\d{2}|(?:19|20)\d{2}[.-]\d{1,2}[.-]\d{1,2})$/
 const FORMATTED_VND_DOTS_RE = /^[1-9]\d{0,2}(?:\.\d{3}){2,}$/
+const SPOOFED_VERIFIED_CLAIM_RE = /\(?\s*đã\s+xác\s+minh\s*\)?/giu
 
 const PII_LABEL_CORE =
   "(?:số\\s+tài\\s+khoản|so\\s+tai\\s+khoan|tài\\s+khoản|tai\\s+khoan|STK|số\\s*TK|so\\s*TK|TK|ACC|CCCD|CMND|SĐT|SDT|ĐTDĐ|DTDD|ĐT|DT|TEL|PHONE|Hotline|Zalo|LH|Liên\\s+hệ|Email|Mail|mailto|VCB|Vietcombank|TCB|Techcombank|BIDV|MB\\s*Bank|ACB|VPBank|TPBank|VietinBank|Agribank|Sacombank)"
-const LABELED_ACCOUNT_20_RE = new RegExp(
-  `(?<![\\p{L}0-9])${PII_LABEL_CORE}(?:\\s*[:#.\\-=])?\\s*(?:\\d(?:[\\s.-]?\\d){7,19})(?![A-Za-z0-9]|\\.\\d)`,
+const LABELED_DIGITS_RE = new RegExp(
+  `(?<![\\p{L}0-9])${PII_LABEL_CORE}(?:\\s*[:#.\\-=])?\\s*(?:\\+?\\d(?:[\\s.-]?\\d){7,})(?![A-Za-z0-9]|\\.\\d)`,
   "giu"
 )
 const LABELED_REDACTED_TOKEN_RE = new RegExp(
@@ -131,7 +136,7 @@ function hasPiiDigitSequenceInHandle(normalizedHandle: string): boolean {
     if (!run) continue
     if (YEAR_RANGE_RE.test(run) || FORMATTED_DATE_RE.test(run)) continue
     const digitCount = run.replace(/\D/g, "").length
-    if (digitCount >= 8 && digitCount <= 20) return true
+    if (digitCount >= 8) return true
   }
   return false
 }
@@ -153,6 +158,20 @@ export function sanitizeTrustBadgeHandle(handle: string | null | undefined): str
   return normalized
 }
 
+function stripControlChars(raw: string): string {
+  let out = ""
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i)
+    if (code === 0x09 || code === 0x0a || code === 0x0d) {
+      out += " "
+      continue
+    }
+    if (code <= 0x1f || code === 0x7f) continue
+    out += raw[i]
+  }
+  return out.replace(/\s+/g, " ").trim()
+}
+
 function cleanDanglingPunctuation(raw: string): string {
   return raw
     .replace(EMPTY_BRACKETS_RE, " ")
@@ -168,7 +187,7 @@ function redactGroupedPiiDigits(text: string): string {
       return match
     }
     const digits = match.replace(/\D/g, "")
-    if (digits.length >= 8 && digits.length <= 20) {
+    if (digits.length >= 8) {
       return " [đã ẩn] "
     }
     return match
@@ -177,23 +196,32 @@ function redactGroupedPiiDigits(text: string): string {
 
 /**
  * Scrubs accidental Decree 13 PII (phones, emails, CCCD/CMND, bank accounts),
- * control/bidi characters, and internal jargon from an organizer display name.
+ * raw URLs, and control/bidi characters from an organizer display name while
+ * preserving legitimate ordinary organizer names (such as "Quỹ Bé BIN").
  * Truncates to `ORGANIZER_TRUST_BADGE_DISPLAY_NAME_MAX` only AFTER all
  * redactions complete, and fails closed to `""` if residual PII is detected.
  */
 export function scrubTrustBadgeDisplayName(displayName?: string | null): string {
   if (typeof displayName !== "string") return ""
-  const stripped = displayName.replace(BIDI_CONTROL_RE, "").slice(0, 300)
-  const preCleaned = stripped
-    .replace(ANGLE_EMAIL_RE, " [đã ẩn] ")
-    .replace(MAILTO_EMAIL_RE, " [đã ẩn] ")
-    .replace(BRACKETED_VN_PHONE_RE, " [đã ẩn] ")
-    .replace(LABELED_ACCOUNT_20_RE, " [đã ẩn] ")
+  let cleaned = stripControlChars(displayName.normalize("NFC").replace(BIDI_CONTROL_RE, "").slice(0, 300))
+  if (!cleaned) return ""
 
-  // Scrub full text first without early truncation so boundary digits / markers never leak.
-  let cleaned = scrubProofCardText(preCleaned, preCleaned.length + 64)
+  if (cleaned.includes("://")) {
+    cleaned = cleaned.replace(URL_RE, " ")
+  }
+  if (cleaned.includes("@")) {
+    cleaned = cleaned
+      .replace(ANGLE_EMAIL_RE, " [đã ẩn] ")
+      .replace(MAILTO_EMAIL_RE, " [đã ẩn] ")
+      .replace(EMAIL_RE, " [đã ẩn] ")
+  }
+
+  cleaned = cleaned
+    .replace(BRACKETED_VN_PHONE_RE, " [đã ẩn] ")
+    .replace(LABELED_DIGITS_RE, " [đã ẩn] ")
+    .replace(VN_PHONE_RE, " [đã ẩn] ")
   cleaned = redactGroupedPiiDigits(cleaned)
-    .replace(ANY_8_TO_20_DIGITS_RE, " [đã ẩn] ")
+    .replace(ANY_8_PLUS_DIGITS_RE, " [đã ẩn] ")
     .replace(LABELED_REDACTED_TOKEN_RE, " ")
     .replace(REDACTION_TOKEN_RE, " ")
 
@@ -203,7 +231,7 @@ export function scrubTrustBadgeDisplayName(displayName?: string | null): string 
     cleaned = cleanDanglingPunctuation(
       cleaned
         .replace(/[^\s@]+@[^\s@]+/g, " [đã ẩn] ")
-        .replace(/\d(?:[\s.-]?\d){7,19}/g, " [đã ẩn] ")
+        .replace(/\d(?:[\s.-]?\d){7,}/g, " [đã ẩn] ")
         .replace(LABELED_REDACTED_TOKEN_RE, " ")
         .replace(REDACTION_TOKEN_RE, " ")
     )
@@ -230,8 +258,11 @@ export function buildOrganizerTrustBadgeKit(input: OrganizerTrustBadgeInput): Or
   if (!handle) return null
 
   const origin = sanitizeTrustBadgeOrigin(input.origin)
-  const displayName = scrubTrustBadgeDisplayName(input.displayName)
   const isVerified = input.isVerified === true
+  const rawDisplayName = scrubTrustBadgeDisplayName(input.displayName)
+  const displayName = isVerified
+    ? rawDisplayName
+    : cleanDanglingPunctuation(rawDisplayName.replace(SPOOFED_VERIFIED_CLAIM_RE, " "))
 
   const profilePath = organizerProfileHref(handle)
   const profileUrl = `${origin}${profilePath}`
