@@ -3,6 +3,8 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import type { ReactNode } from "react"
 
+import { CopyButton } from "@/components/CopyButton"
+import { ShareButtons } from "@/components/ShareButtons"
 import { ButtonLink } from "@/components/ui/Button"
 import {
   BankIcon,
@@ -19,16 +21,25 @@ import {
 } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { RefCode } from "@/components/ui/RefCode"
+import { siteOrigin } from "@/lib/auth/origin"
 import { discoveryHref } from "@/lib/campaigns"
 import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
 import { formatVnd } from "@/lib/format"
-import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
+import { sanitizeGiveShareOrigin } from "@/lib/give-share-origin"
+import { buildBreadcrumbListJsonLd, buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 import {
   loadOpenLedgerRealtimeCoverage,
   loadOpenTransparencyLedger,
   type OpenLedgerRealtimeCoverage,
 } from "@/lib/open-transparency-ledger"
 import { loadPlatformStats, PLATFORM_STATS_CAMPAIGN_LIMIT, type PlatformStats } from "@/lib/platform-stats"
+import {
+  buildPlatformTransparencyDatasetJsonLd,
+  buildPlatformTransparencyShareCaption,
+  PLATFORM_TRANSPARENCY_SHARE_COPY_LABEL,
+  PLATFORM_TRANSPARENCY_SHARE_PATH,
+  PLATFORM_TRANSPARENCY_SHARE_TOAST_LABEL,
+} from "@/lib/platform-transparency-share"
 import { SAFE_MODE_TINGEE_SUMMARY, type PublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
 import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 
@@ -38,6 +49,8 @@ import { OpenLedgerSection } from "./OpenLedgerSection"
 // RootLayout reads headers()/cookies() for CSP and session chrome, so route-segment ISR is bypassed;
 // loadPlatformStats() and loadOpenTransparencyLedger() cache for 300s via unstable_cache.
 const PAGE_TITLE = "Minh bạch & Sổ cái công khai"
+const PLATFORM_SHARE_SHORT_TEXT =
+  "Give không giữ tiền. Xem số liệu thực và sổ cái công khai toàn nền tảng (0% phí nền tảng)."
 
 const JUMP_NAV_ITEMS = [
   { href: "#so-lieu-thuc", label: "Số liệu thực" },
@@ -160,10 +173,30 @@ export default async function TransparencyPage() {
       ? await loadOpenLedgerRealtimeCoverage(openLedger, realtime)
       : null
   const transparencyFaqs = buildTransparencyFaqs(realtime)
+  const origin = siteOrigin()
+  const shareOrigin = sanitizeGiveShareOrigin(origin)
+  const datasetJsonLd = buildPlatformTransparencyDatasetJsonLd({
+    origin: shareOrigin,
+    dateModified: openLedger?.generatedAt ?? null,
+  })
+  const breadcrumbJsonLd = buildBreadcrumbListJsonLd(shareOrigin, [
+    { name: "Trang chủ", path: "/" },
+    { name: PAGE_TITLE, path: PLATFORM_TRANSPARENCY_SHARE_PATH },
+  ])
   const faqJsonLd = buildFaqPageJsonLd(transparencyFaqs)
+  const platformShareCaption = buildPlatformTransparencyShareCaption({
+    stats,
+    origin: shareOrigin,
+    limit: PLATFORM_STATS_CAMPAIGN_LIMIT,
+  })
+  const hasPublicStats = stats !== null && stats.publicCampaignCount > 0
 
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(datasetJsonLd) }} />
+      {breadcrumbJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
+      )}
       {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
 
       <section className="border-b border-border">
@@ -203,6 +236,63 @@ export default async function TransparencyPage() {
           </div>
 
           <PlatformLedgerStrip stats={stats} realtime={realtime} realtimeCoverage={realtimeCoverage} />
+
+          <div data-platform-share-kit="" className="mt-6 min-w-0 rounded-md bg-surface p-4 sm:p-6 print:hidden">
+            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-4">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-semibold text-fg">Chia sẻ minh bạch Give.vn cho nhóm Zalo / Facebook</p>
+                  <InfoTip
+                    id="platform-share-kit-info"
+                    label="Giải thích nội dung bản tóm tắt minh bạch công khai khi chia sẻ"
+                  >
+                    Bản tóm tắt ngắn gọn để dán thẳng vào nhóm Zalo hoặc Facebook: chỉ gồm số liệu tổng hợp công khai
+                    của nền tảng (hoặc nguyên tắc minh bạch khi số liệu tạm thời chưa tải được), không chứa thông tin cá
+                    nhân, số tài khoản hay mã ủng hộ.
+                  </InfoTip>
+                </div>
+                <p className="mt-1 max-w-[68ch] text-sm text-muted">
+                  {hasPublicStats
+                    ? "Sao chép sẵn bản tóm tắt số liệu công khai hoặc gửi nhanh đường dẫn sổ cái toàn nền tảng."
+                    : "Sao chép sẵn tóm tắt nguyên tắc minh bạch không giữ tiền hoặc gửi nhanh đường dẫn trang này."}
+                </p>
+              </div>
+
+              <CopyButton
+                value={platformShareCaption}
+                label={PLATFORM_TRANSPARENCY_SHARE_COPY_LABEL}
+                toastLabel={PLATFORM_TRANSPARENCY_SHARE_TOAST_LABEL}
+                data-share-action="platform-transparency-caption"
+                className="min-h-11 py-2 text-center max-md:w-full [&_svg]:shrink-0"
+              />
+            </div>
+
+            <ShareButtons
+              path={PLATFORM_TRANSPARENCY_SHARE_PATH}
+              title={PAGE_TITLE}
+              origin={origin}
+              surface="other"
+              shareText={PLATFORM_SHARE_SHORT_TEXT}
+              className="mt-4 max-w-xl"
+            />
+
+            <details data-platform-share-preview="" className="group/platform-share mt-3 border-t border-border pt-2">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded text-sm font-medium text-muted transition-colors duration-150 hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+                <span>Xem trước nội dung tóm tắt Zalo / Facebook</span>
+                <ChevronDownIcon
+                  width={16}
+                  height={16}
+                  className="shrink-0 text-muted transition-transform duration-150 group-open/platform-share:rotate-180 motion-reduce:transition-none"
+                />
+              </summary>
+              <pre
+                data-platform-share-caption-preview=""
+                className="mt-3 rounded-md bg-raised p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap text-fg"
+              >
+                {platformShareCaption}
+              </pre>
+            </details>
+          </div>
         </div>
       </section>
 
