@@ -147,6 +147,8 @@ export function sanitizeDonorShareOrigin(origin?: string | null): string {
     if (!GIVE_HOSTNAME_RE.test(host)) return CANONICAL_GIVE_ORIGIN
     if (host === "www.give.vn") return CANONICAL_GIVE_ORIGIN
     const safeOrigin = `https://${host}`
+    // Intentional defense-in-depth parity with `csr-proposal.ts` (DOS/Give#1446):
+    // Give.vn does not issue 9+ digit numeric subdomains, so reject phone/account-like hosts.
     if (SLUG_LONG_DIGITS_RE.test(safeOrigin) || detectTextPiiKinds(safeOrigin).length > 0) return CANONICAL_GIVE_ORIGIN
     return safeOrigin
   } catch {

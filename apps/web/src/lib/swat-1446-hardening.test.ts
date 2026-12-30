@@ -41,8 +41,41 @@ describe("Give v106A hardening (#1446)", () => {
     expect(JSON.stringify(payload)).not.toContain("912345678")
   })
 
-  it("keeps emoji joined by ZWJ", () => {
+  it("keeps emoji joined by ZWJ while blocking ZWJ + emoji wedged inside a phone number", () => {
     expect(scrubTrustBadgeDisplayName("Quỹ 👨‍👩‍👧 An Vui")).toContain("👨‍👩‍👧")
+    expect(scrubTrustBadgeDisplayName("Quỹ 👩‍❤️‍👨 An Vui")).toContain("👩‍❤️‍👨")
+    expect(detectTextPiiKinds("Quỹ 👨‍👩‍👧 An Vui")).toEqual([])
+
+    const smuggled = "Quỹ 0912\u200d🌱345678"
+    expect(detectTextPiiKinds(smuggled)).toContain("phone")
+    expect(scrubTrustBadgeDisplayName(smuggled)).not.toContain("345678")
+    expect(scrubCampaignTitleForShare(smuggled)).not.toContain("345678")
+    const payload = buildPrelaunchInviteSharePayload({ campaignTitle: smuggled, campaignSlug: "quy-an-vui" })
+    expect(JSON.stringify(payload)).not.toContain("345678")
+  })
+
+  it("caps spoofed-claim stripping iterations and fails closed on deeply nested crafted input", () => {
+    // 6 nested spoofed-claim layers within the 80-char displayName cap exceed MAX_SPOOF_STRIP_PASSES (5)
+    // and must fail closed to "" instead of oscillating or spinning CPU.
+    let nested = "đã xác minh"
+    for (let i = 0; i < 5; i += 1) {
+      nested = `đã ${nested} xác minh`
+    }
+    expect(nested.length).toBeLessThanOrEqual(80)
+    const kit = buildOrganizerTrustBadgeKit({
+      handle: "quy-an-vui",
+      displayName: nested,
+      isVerified: false,
+    })
+    expect(kit?.displayName).toBe("")
+    expect(JSON.stringify(kit)).not.toMatch(/đã xác minh/iu)
+  })
+
+  it("bounds extremely long invite titles before running regex scrubbing", () => {
+    const huge = `${"Quỹ An Vui ".repeat(500)}0912345678`
+    const payload = buildPrelaunchInviteSharePayload({ campaignTitle: huge, campaignSlug: "quy-an-vui" })
+    expect(payload.title.length).toBeLessThanOrEqual(200)
+    expect(JSON.stringify(payload)).not.toContain("0912345678")
   })
 
   it("redacts grouped digits rebuilt by stripping a spoofed claim", () => {

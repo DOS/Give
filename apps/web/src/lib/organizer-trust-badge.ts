@@ -120,6 +120,8 @@ export function sanitizeTrustBadgeOrigin(origin?: string | null): string {
       const subLabels = host.slice(0, -".give.vn".length).split(".")
       if (subLabels.length > 0 && subLabels.every((label) => SUBDOMAIN_LABEL_RE.test(label))) {
         const safeOrigin = `https://${host}`
+        // Intentional defense-in-depth parity with `csr-proposal.ts` (DOS/Give#1446):
+        // Give.vn does not issue 9+ digit numeric subdomains, so reject phone/account-like hosts.
         if (/\d{9,}/.test(safeOrigin) || detectTextPiiKinds(safeOrigin).length > 0) {
           return ORGANIZER_TRUST_BADGE_CANONICAL_ORIGIN
         }
@@ -255,19 +257,33 @@ export function scrubTrustBadgeDisplayName(displayName?: string | null): string 
   return cleaned
 }
 
+const MAX_SPOOF_STRIP_PASSES = 5
+const SPOOFED_VERIFIED_CLAIM_CHECK_RE = new RegExp(SPOOFED_VERIFIED_CLAIM_RE.source, "iu")
+
 /**
  * Removing a spoofed claim can join digits that were apart ("0912 đã xác minh
- * 345 678"), so PII is checked again and the name fails closed.
+ * 345 678"), so PII is checked again and the name fails closed. Bounded by
+ * `MAX_SPOOF_STRIP_PASSES` so crafted input can never oscillate or spin CPU.
  */
 function stripSpoofedVerifiedClaims(name: string): string {
   let out = name
-  let previous: string
-  do {
-    previous = out
+  let passes = 0
+  let stabilized = false
+  while (passes < MAX_SPOOF_STRIP_PASSES) {
+    const previous = out
     // Scrubbing can in turn remove digits and rebuild a claim, so both repeat
     // until stable. The full scrubber also catches grouped digits.
     out = scrubTrustBadgeDisplayName(cleanDanglingPunctuation(out.replace(SPOOFED_VERIFIED_CLAIM_RE, " ")))
-  } while (out !== previous)
+    passes += 1
+    if (out === previous) {
+      stabilized = true
+      break
+    }
+  }
+  if (!stabilized) return ""
+  if (out && (SPOOFED_VERIFIED_CLAIM_CHECK_RE.test(out) || detectTextPiiKinds(out).length > 0)) {
+    return ""
+  }
   return out
 }
 

@@ -19,11 +19,19 @@ const BRACKETED_VN_LANDLINE_RE = /\((?:\+?84[\s.-]?)?0?2\d{1,2}\)[\s.-]?\d(?:[\s
 /**
  * Zero-width, bidi and non-whitespace control characters, plus variation
  * selectors after a digit. They are invisible and are deleted (not spaced) so
- * they cannot split a phone or account number. ZWJ and variation selectors that
- * shape an emoji are kept.
+ * they cannot split a phone or account number. ZWJ is preserved only when
+ * joining two emoji components (e.g. `👨‍👩‍👧`, `👩‍❤️‍👨`, `👨🏽‍💻`) so stray ZWJ next
+ * to digits (e.g. `0912\u200d🌱345678`) is always stripped.
  */
 export const INVISIBLE_CHARS_RE =
-  /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u00ad\u034f\u061c\u180e\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]|\u200d(?!\p{Extended_Pictographic})|(?<=\d)[\ufe00-\ufe0f]+(?![\ufe00-\ufe0f\u20e3])/gu
+  /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u00ad\u034f\u061c\u180e\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]|(?<!\p{Extended_Pictographic}|\p{Emoji_Modifier}|\ufe0f)\u200d|\u200d(?!\p{Extended_Pictographic})|(?<=\d)[\ufe00-\ufe0f]+(?![\ufe00-\ufe0f\u20e3])/gu
+
+/**
+ * Detection-only normalization: removes pictographic/emoji separators wedged
+ * directly between digits (e.g. `0912\u200d🌱345678`) so emoji cannot split a
+ * phone or account number past `detectTextPiiKinds`.
+ */
+const DIGIT_BRIDGED_EMOJI_RE = /(?<=\d)[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f\u200d]+(?=\d)/gu
 
 /**
  * Vietnamese mobile numbers with a bracketed prefix, such as `(0912) 345 678`,
@@ -171,7 +179,7 @@ function stripProtectedNonPii(text: string): string {
  * for sentence-punctuated or grouped CCCD/account numbers.
  */
 export function detectTextPiiKinds(raw: string): PiiKind[] {
-  const text = raw.replace(INVISIBLE_CHARS_RE, "").trim()
+  const text = raw.replace(INVISIBLE_CHARS_RE, "").replace(DIGIT_BRIDGED_EMOJI_RE, "").trim()
   if (!text) return []
 
   const kinds = new Set<PiiKind>()

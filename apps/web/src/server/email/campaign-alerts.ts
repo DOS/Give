@@ -75,7 +75,7 @@ const CONTINUATION_DISPATCH_TIMEOUT_MS = 8_000
 // Below the dispatch abort, so a stalled TCP connect surfaces as a retryable
 // `UND_ERR_CONNECT_TIMEOUT` rather than an ambiguous client timeout.
 const CONTINUATION_CONNECT_TIMEOUT_MS = 3_000
-const continuationDispatcher = new Agent({ connect: { timeout: CONTINUATION_CONNECT_TIMEOUT_MS } })
+const CONTINUATION_KEEP_ALIVE_TIMEOUT_MS = 1_000
 const CONTINUATION_DISPATCH_MAX_ATTEMPTS = 3
 const CONTINUATION_DISPATCH_RETRY_BASE_MS = 250
 /**
@@ -1311,6 +1311,7 @@ export async function dispatchCampaignAlertContinuation(
     env?: Env
     requestOrigin?: string
     fetchImpl?: typeof fetch
+    dispatcher?: unknown
     retryDelayMs?: number
     maxAttempts?: number
   } = {}
@@ -1334,92 +1335,110 @@ export async function dispatchCampaignAlertContinuation(
   const fetchFn = options.fetchImpl ?? fetch
   const maxAttempts = Math.min(Math.max(1, Math.trunc(options.maxAttempts ?? CONTINUATION_DISPATCH_MAX_ATTEMPTS)), 5)
   const retryDelayMs = Math.max(0, Math.trunc(options.retryDelayMs ?? CONTINUATION_DISPATCH_RETRY_BASE_MS))
+  // Short-lived per-dispatch Agent (closed in `finally`) so serverless isolates
+  // and unit tests never leak keep-alive sockets or depend on import order.
+  const ownedDispatcher =
+    options.dispatcher !== undefined
+      ? null
+      : new Agent({
+          connect: { timeout: CONTINUATION_CONNECT_TIMEOUT_MS },
+          connections: 1,
+          pipelining: 1,
+          keepAliveTimeout: CONTINUATION_KEEP_ALIVE_TIMEOUT_MS,
+        })
+  const dispatcher = options.dispatcher ?? ownedDispatcher
 
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      const response = await fetchFn(url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${cronSecret}`,
-        },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(CONTINUATION_DISPATCH_TIMEOUT_MS),
-        // Node's fetch accepts an undici dispatcher; the DOM `RequestInit` type does not list it.
-        dispatcher: continuationDispatcher,
-      } as RequestInit)
-      if (response.ok) {
-        void response.body?.cancel().catch(() => {})
-        return true
-      }
-
-      const handledByRoute = response.headers.get("x-give-continuation-handled") === "1"
-      // Never retry HTTP 500 or handler-tagged responses: the continuation route
-      // returns deliberate 500s after executing fan-out or scheduling hop+1.
-      const retryableStatus =
-        !handledByRoute &&
-        (response.status === 408 ||
-          response.status === 429 ||
-          response.status === 502 ||
-          response.status === 503 ||
-          response.status === 504)
-
-      if (!retryableStatus || attempt === maxAttempts) {
-        // If the route itself returned a 500 JSON payload indicating it already
-        // scheduled the next continuation hop, treat the handoff as accepted.
-        let continuationScheduled = false
-        try {
-          const parsedBody: unknown = await response.json()
-          if (
-            parsedBody &&
-            typeof parsedBody === "object" &&
-            (parsedBody as { continuationScheduled?: unknown }).continuationScheduled === true
-          ) {
-            continuationScheduled = true
-          }
-        } catch {
-          // Non-JSON or unreadable body — handled as rejected below.
-        }
-        if (continuationScheduled) {
+  try {
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const response = await fetchFn(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${cronSecret}`,
+          },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(CONTINUATION_DISPATCH_TIMEOUT_MS),
+          // Node's fetch accepts an undici dispatcher; the DOM `RequestInit` type does not list it.
+          dispatcher,
+        } as RequestInit)
+        if (response.ok) {
+          void response.body?.cancel().catch(() => {})
           return true
         }
-        console.error("campaign_alerts.continuation_dispatch_rejected", {
-          campaignId: payload.campaignId,
-          kind: payload.kind,
-          hop: payload.hop,
-          status: response.status,
-          attempts: attempt,
-        })
-        return false
+
+        const handledByRoute = response.headers.get("x-give-continuation-handled") === "1"
+        // Never retry HTTP 500 or handler-tagged responses: the continuation route
+        // returns deliberate 500s after executing fan-out or scheduling hop+1.
+        const retryableStatus =
+          !handledByRoute &&
+          (response.status === 408 ||
+            response.status === 429 ||
+            response.status === 502 ||
+            response.status === 503 ||
+            response.status === 504)
+
+        if (!retryableStatus || attempt === maxAttempts) {
+          // If the route itself returned a 500 JSON payload indicating it already
+          // scheduled the next continuation hop, treat the handoff as accepted.
+          let continuationScheduled = false
+          try {
+            const parsedBody: unknown = await response.json()
+            if (
+              parsedBody &&
+              typeof parsedBody === "object" &&
+              (parsedBody as { continuationScheduled?: unknown }).continuationScheduled === true
+            ) {
+              continuationScheduled = true
+            }
+          } catch {
+            // Non-JSON or unreadable body — handled as rejected below.
+          }
+          if (continuationScheduled) {
+            return true
+          }
+          console.error("campaign_alerts.continuation_dispatch_rejected", {
+            campaignId: payload.campaignId,
+            kind: payload.kind,
+            hop: payload.hop,
+            status: response.status,
+            attempts: attempt,
+          })
+          return false
+        }
+        void response.body?.cancel().catch(() => {})
+      } catch (error) {
+        const isTimeout = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")
+        if (isTimeout) {
+          // Remote route runs synchronously for up to 40 s; do not duplicate-dispatch on client timeout.
+          return true
+        }
+        const errorCode = extractNetworkErrorCode(error)
+        const isPreDeliveryConnectError = errorCode !== undefined && PRE_DELIVERY_CONNECT_ERROR_CODES.has(errorCode)
+        if (!isPreDeliveryConnectError || attempt === maxAttempts) {
+          console.error("campaign_alerts.continuation_dispatch_failed", {
+            campaignId: payload.campaignId,
+            kind: payload.kind,
+            hop: payload.hop,
+            error: error instanceof Error ? error.name : "UnknownError",
+            ...(errorCode ? { code: errorCode } : {}),
+            retryable: isPreDeliveryConnectError,
+            attempts: attempt,
+          })
+          return false
+        }
       }
-      void response.body?.cancel().catch(() => {})
-    } catch (error) {
-      const isTimeout = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")
-      if (isTimeout) {
-        // Remote route runs synchronously for up to 40 s; do not duplicate-dispatch on client timeout.
-        return true
-      }
-      const errorCode = extractNetworkErrorCode(error)
-      const isPreDeliveryConnectError = errorCode !== undefined && PRE_DELIVERY_CONNECT_ERROR_CODES.has(errorCode)
-      if (!isPreDeliveryConnectError || attempt === maxAttempts) {
-        console.error("campaign_alerts.continuation_dispatch_failed", {
-          campaignId: payload.campaignId,
-          kind: payload.kind,
-          hop: payload.hop,
-          error: error instanceof Error ? error.name : "UnknownError",
-          ...(errorCode ? { code: errorCode } : {}),
-          retryable: isPreDeliveryConnectError,
-          attempts: attempt,
-        })
-        return false
-      }
+
+      const delayMs = retryDelayMs * attempt
+      if (delayMs > 0) await pause(delayMs)
     }
 
-    const delayMs = retryDelayMs * attempt
-    if (delayMs > 0) await pause(delayMs)
+    return false
+  } finally {
+    if (ownedDispatcher) {
+      void ownedDispatcher.close().catch(() => {})
+    }
   }
-
-  return false
 }
 
 async function dispatchContinuationChecked(
