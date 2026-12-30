@@ -172,13 +172,18 @@ describe("organizer-faq-replies (Give v106D, DOS/Give#1449)", () => {
     expect(sanitizeFaqReplySlug("hoc-bong-2025-2026")).toBe("hoc-bong-2025-2026")
     expect(sanitizeFaqReplySlug("hoc-bong-2025-2026-7k3mz")).toBe("hoc-bong-2025-2026-7k3mz")
     expect(sanitizeFaqReplySlug("hoc-bong-2026-7890a")).toBe("hoc-bong-2026-7890a")
+    expect(sanitizeFaqReplySlug("hoc-bong-2026-78901")).toBe("hoc-bong-2026-78901")
+    expect(sanitizeFaqReplySlug("khoa-15-2026-789ab")).toBe("khoa-15-2026-789ab")
     expect(sanitizeFaqReplySlug("trao-qua-thang-12-2026-78abc")).toBe("trao-qua-thang-12-2026-78abc")
     expect(sanitizeFaqReplySlug("trao-qua-thang-9-2026-789ab")).toBe("trao-qua-thang-9-2026-789ab")
+    expect(sanitizeFaqReplySlug("trao-qua-tet-2026-1000-phan-qua-ab1cd")).toBe("trao-qua-tet-2026-1000-phan-qua-ab1cd")
     expect(sanitizeFaqReplySlug("su-kien-2026-12-30")).toBe("su-kien-2026-12-30")
     expect(sanitizeFaqReplySlug("su-kien-30-12-2026-7k3mz")).toBe("su-kien-30-12-2026-7k3mz")
     expect(sanitizeFaqReplySlug("quy-150-000-000-d-xay-truong-ab1cd")).toBe("quy-150-000-000-d-xay-truong-ab1cd")
     expect(sanitizeFaqReplySlug("quy-150-000-000d-xay-truong-ab1cd")).toBe("quy-150-000-000d-xay-truong-ab1cd")
     expect(sanitizeFaqReplySlug("quy-150-000-000vnd-xay-truong-ab1cd")).toBe("quy-150-000-000vnd-xay-truong-ab1cd")
+    expect(sanitizeFaqReplySlug("quy-12-500-000d-xay-truong-ab1cd")).toBe("quy-12-500-000d-xay-truong-ab1cd")
+    expect(sanitizeFaqReplySlug("quy-12-500-000-vnd-xay-truong-ab1cd")).toBe("quy-12-500-000-vnd-xay-truong-ab1cd")
 
     const badSlugs = [
       null,
@@ -212,6 +217,7 @@ describe("organizer-faq-replies (Give v106D, DOS/Give#1449)", () => {
       "a1903456-7890123b",
       "001-203-045678x",
       "vcb19034-567-8901",
+      "quy-1903-4567-2026-789ab",
     ]
     for (const bad of badSlugs) {
       expect(sanitizeFaqReplySlug(bad), String(bad)).toBeNull()
@@ -231,6 +237,8 @@ describe("organizer-faq-replies (Give v106D, DOS/Give#1449)", () => {
     expect(scrubFaqReplyCampaignTitle("Đợt quyên góp 01/12/2026 - 31/12/2026")).toBe(
       "Đợt quyên góp 01/12/2026 - 31/12/2026"
     )
+    expect(scrubFaqReplyCampaignTitle("Trao quà Tết 2026 - 1000 phần quà")).toBe("Trao quà Tết 2026 - 1000 phần quà")
+    expect(scrubFaqReplyCampaignTitle("Học bổng 2026 (1000 suất)")).toBe("Học bổng 2026 (1000 suất)")
     expect(scrubFaqReplyCampaignTitle("Quỹ 150.000.000 đ xây trường")).toBe("Quỹ 150.000.000 đ xây trường")
     expect(scrubFaqReplyCampaignTitle("Quỹ 150.000.000đ đợt 2 - 090 (123) 4567")).toBe("Quỹ 150.000.000đ đợt 2")
   })
@@ -281,6 +289,7 @@ describe("organizer-faq-replies (Give v106D, DOS/Give#1449)", () => {
     { label: "angle-bracketed email", raw: "Xây điểm trường <org@example.vn>", expected: "Xây điểm trường" },
     { label: "CCCD 12-digit", raw: "Xây điểm trường CCCD 001203045678", expected: "Xây điểm trường" },
     { label: "bank account", raw: "Xây điểm trường STK 19034567890123", expected: "Xây điểm trường" },
+    { label: "space-grouped 14-digit bank account with 1903 2026", raw: "Quỹ 1903 2026 1234 56", expected: "Quỹ" },
     {
       label: "grouped 20-digit bank account",
       raw: "Xây điểm trường 1903 4567 8901 2345 6789",

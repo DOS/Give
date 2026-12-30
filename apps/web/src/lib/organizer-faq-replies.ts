@@ -96,14 +96,13 @@ const SLUG_GROUPED_DIGITS_RE = /\d+(?:-\d+)+/g
 
 const SLUG_BENIGN_YEAR_RANGE_RE = /(?<=^|-)(?:19|20)\d{2}-(?:19|20)\d{2}(?=-|$)/g
 const SLUG_BENIGN_DATE_RE = /(?<=^|-)(?:\d{1,2}-\d{1,2}-(?:19|20)\d{2}|(?:19|20)\d{2}-\d{1,2}-\d{1,2})(?=-|$)/g
-const SLUG_BENIGN_VND_AMOUNT_RE = /(?<=^|-)[1-9]\d{0,2}(?:-000){2,}(?:d|vnd|dong)?(?=-|$)/g
-// Strip a trailing uniqueSlug() 5-char mixed-alphanumeric suffix (contains at
-// least one letter and at least one digit) when preceded by a benign standalone
-// 20xx year (with optional month, e.g. "12-2026") so slugs like
-// "hoc-bong-2026-7890a" or "trao-qua-thang-12-2026-78abc" are never
-// misclassified as 8-digit PII, while letter-glued phones stay rejected.
-const SLUG_TRAILING_YEAR_BASE36_SUFFIX_RE =
-  /(?<=^|[a-z]-)(?:(?:0?[1-9]|1[0-2])-)?20\d{2}-(?=[a-z0-9]{5}$)(?=[a-z0-9]*[a-z])(?=[a-z0-9]*\d)[a-z0-9]{5}$/
+const SLUG_BENIGN_VND_ROUND_RE = /(?<=^|-)[1-9]\d{0,2}(?:-000){2,}(?:d|vnd|dong)?(?=-|$)/g
+const SLUG_BENIGN_VND_CURRENCY_RE = /(?<=^|-)[1-9]\d{0,2}(?:-\d{3})+-000-?(?:d|vnd|dong)(?=-|$)/g
+const SLUG_BENIGN_YEAR_COUNT_RE = /(?<=^|[a-z]-)(?:20\d{2}-[1-9]\d{0,3}|[1-9]\d{0,3}-20\d{2})(?=$|-[a-z])/g
+// Strip only the final 5-char uniqueSlug() base36 suffix when immediately
+// preceded by a 20xx year segment (keeping the 20xx year intact so longer
+// bank-account prefixes like "1903-4567-2026-789ab" remain rejected).
+const SLUG_TRAILING_YEAR_SUFFIX_RE = /(?<=^|-)20\d{2}-[a-z0-9]{5}$/
 
 const DATE_PART_SRC =
   "(?:(?:0?[1-9]|[12]\\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:19|20)\\d{2}|(?:19|20)\\d{2}[./-](?:0?[1-9]|1[0-2])[./-](?:0?[1-9]|[12]\\d|3[01]))"
@@ -113,10 +112,15 @@ const BENIGN_TITLE_TOKEN_PATTERNS: readonly RegExp[] = [
   new RegExp(`(?<![\\d./-])${DATE_PART_SRC}\\s*${DASH_SEP_SRC}\\s*${DATE_PART_SRC}(?![\\d./-])`, "g"),
   new RegExp(`(?<![\\d./-])${MONTH_YEAR_PART_SRC}\\s*${DASH_SEP_SRC}\\s*${MONTH_YEAR_PART_SRC}(?![\\d./-])`, "g"),
   new RegExp(`(?<![\\d./-])${DATE_PART_SRC}(?![\\d./-])`, "g"),
-  new RegExp(`(?<![\\d./-])(?:19|20)\\d{2}(?:\\s+|\\s*${DASH_SEP_SRC}\\s*)(?:19|20)\\d{2}(?![\\d./-])`, "g"),
+  new RegExp(
+    `(?<!\\d\\s)(?<![\\d./-])(?:19|20)\\d{2}\\s*${DASH_SEP_SRC}\\s*(?:19|20)\\d{2}(?![\\d./-])(?!\\s\\d)`,
+    "g"
+  ),
   /(?<![\d.,])(?:[1-9]\d{0,2}(?:\.\d{3}){2,}|[1-9]\d{0,2}(?:,\d{3}){2,})(?![\d.,])/g,
 ]
 const PROTECTED_PLACEHOLDER_RE = /\u0001(\d+)\u0002/g
+const YEAR_20XX_RE = /^20\d{2}$/
+const POSITIVE_COUNT_4_RE = /^[1-9]\d{0,3}$/
 
 const PII_LABEL_CORE =
   "(?:số\\s+tài\\s+khoản|so\\s+tai\\s+khoan|tài\\s+khoản|tai\\s+khoan|STK|số\\s*TK|so\\s*TK|TK|ACC|CCCD|CMND|SĐT|SDT|ĐTDĐ|DTDD|ĐT|DT|TEL|PHONE|Hotline|Zalo|LH|Liên\\s+hệ|Email|Mail|mailto|VCB|Vietcombank|TCB|Techcombank|BIDV|MB\\s*Bank|ACB|VPBank|TPBank|VietinBank|Agribank|Sacombank)"
@@ -170,14 +174,16 @@ function cleanDanglingPunctuation(raw: string): string {
 
 function hasPiiDigitSequenceInSlug(slug: string): boolean {
   if (SLUG_8_PLUS_DIGITS_RE.test(slug)) return true
-  // Replace whole-segment benign year ranges, dates, round VND amounts, and
-  // benign 20xx-year + uniqueSlug() 5-char mixed-alphanumeric suffixes before
-  // scanning grouped digit runs so real campaign slugs never false-positive.
+  // Replace whole-segment benign year ranges, dates, VND amounts, year+count
+  // pairs, and trailing uniqueSlug() suffixes after a 20xx year before scanning
+  // grouped digit runs so real campaign slugs never false-positive.
   const stripped = slug
+    .replace(SLUG_TRAILING_YEAR_SUFFIX_RE, (match) => match.slice(0, 4))
     .replace(SLUG_BENIGN_YEAR_RANGE_RE, "x")
     .replace(SLUG_BENIGN_DATE_RE, "x")
-    .replace(SLUG_BENIGN_VND_AMOUNT_RE, "x")
-    .replace(SLUG_TRAILING_YEAR_BASE36_SUFFIX_RE, "x")
+    .replace(SLUG_BENIGN_VND_ROUND_RE, "x")
+    .replace(SLUG_BENIGN_VND_CURRENCY_RE, "x")
+    .replace(SLUG_BENIGN_YEAR_COUNT_RE, "x")
   const groupedRe = new RegExp(SLUG_GROUPED_DIGITS_RE.source, SLUG_GROUPED_DIGITS_RE.flags)
   for (const match of stripped.matchAll(groupedRe)) {
     const run = match[0]
@@ -280,6 +286,16 @@ function redactGroupedPiiDigits(text: string): string {
   }
 
   const redacted = shielded.replace(FLEX_GROUPED_DIGITS_RE, (match) => {
+    if (!match.trimStart().startsWith("+")) {
+      const groups = match.match(/\d+/g)
+      if (
+        groups?.length === 2 &&
+        ((YEAR_20XX_RE.test(groups[0]!) && POSITIVE_COUNT_4_RE.test(groups[1]!)) ||
+          (POSITIVE_COUNT_4_RE.test(groups[0]!) && YEAR_20XX_RE.test(groups[1]!)))
+      ) {
+        return match
+      }
+    }
     const digits = match.replace(/\D/g, "")
     if (digits.length >= 8) {
       return ` ${REDACT_SENTINEL} `
