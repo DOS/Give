@@ -142,6 +142,16 @@ describe("response headers", () => {
     expect(resolved.get("x-robots-tag")).toBe("noindex, nofollow")
   })
 
+  it("strips Referer, disables caching, and sets noindex on /email/* after the site-wide defaults (DOS/Give#1178)", async () => {
+    for (const emailPath of ["/email/confirm", "/email/unsubscribe"]) {
+      const resolved = await resolveHeadersForPath(emailPath)
+      expect(resolved.get("x-frame-options"), emailPath).toBe("DENY")
+      expect(resolved.get("referrer-policy"), emailPath).toBe("no-referrer")
+      expect(resolved.get("cache-control"), emailPath).toBe("private, no-store")
+      expect(resolved.get("x-robots-tag"), emailPath).toBe("noindex, nofollow")
+    }
+  })
+
   it('serves Speculation-Rules: "/api/speculation-rules" ONLY on public HTML routes and omits it on private, API, embed, static, OG, and export routes (DOS/Give#1045)', async () => {
     for (const publicHtmlPath of [
       "/",

@@ -71,6 +71,8 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/minh-bach/OpenLedgerSection.tsx",
   "app/dieu-khoan/page.tsx",
   "app/email/unsubscribe/page.tsx",
+  "app/email/confirm/page.tsx",
+  "components/campaign/CampaignEmailAlertBox.tsx",
   "app/chien-dich/[slug]/dong-hanh/PublicPledgePreview.tsx",
   "app/chien-dich/[slug]/cap-nhat/page.tsx",
   "app/chien-dich/[slug]/ap-phich/page.tsx",

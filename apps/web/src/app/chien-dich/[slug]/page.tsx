@@ -7,6 +7,7 @@ import { cache, Suspense, ViewTransition, type ReactNode } from "react"
 
 import { StatusBadge, TypeBadge } from "@/components/badges"
 import { CampaignDisclosure } from "@/components/campaign/CampaignDisclosure"
+import { CampaignEmailAlertBox } from "@/components/campaign/CampaignEmailAlertBox"
 import { CampaignGallery } from "@/components/campaign/CampaignGallery"
 import { CampaignShareSheet, CampaignShareSheetTrigger } from "@/components/campaign/CampaignShareSheet"
 import { CampaignVideo, isValidYoutubeId } from "@/components/campaign/CampaignVideo"
@@ -41,6 +42,7 @@ import {
 import { siteOrigin } from "@/lib/auth/origin"
 import { getSession } from "@/lib/auth/session"
 import { parseCommentsPage, parseShowHiddenComments } from "@/lib/campaign-comments"
+import { canSubscribeCampaignEmail } from "@/lib/campaign-email-alerts"
 import { listCampaignGallery, type CampaignGalleryPhoto } from "@/lib/campaign-gallery"
 import {
   discoveryHref,
@@ -104,6 +106,7 @@ import {
   WishesWallSkeleton,
 } from "./CampaignBelowFoldSections"
 import { DonateForm, parseDonateAmountParam } from "./DonateForm"
+import { subscribeCampaignEmailAlert } from "./email-alert-actions"
 import { toggleCampaignFollow } from "./follow-actions"
 import { MonthlyForm } from "./MonthlyForm"
 import { ReportCampaign } from "./ReportCampaign"
@@ -271,6 +274,7 @@ export default async function CampaignPage({
   const isPublicLiveOrEnded = !preview && isPublicStatus(campaign.status)
   const publicPrelaunch = !preview && !isPublicLiveOrEnded
   const preLaunch = (preview && !halted) || publicPrelaunch
+  const emailAlertEligible = canSubscribeCampaignEmail(campaign, preview)
   const donationsOpen = isPublicLiveOrEnded && acceptsDonations(campaign)
   const pledgesOpen = isPublicLiveOrEnded && acceptsPledges(campaign)
   const rawAmbassadorRef = sanitizeAmbassadorRef(queryParams.ref)
@@ -773,6 +777,12 @@ export default async function CampaignPage({
                         }
                       />
                     </div>
+                    {emailAlertEligible && (
+                      <CampaignEmailAlertBox
+                        variant="prelaunch"
+                        action={subscribeCampaignEmailAlert.bind(null, campaign.id)}
+                      />
+                    )}
                   </>
                 ) : (
                   <>
@@ -969,6 +979,12 @@ export default async function CampaignPage({
                         </Suspense>
                       )}
                     </>
+                  )}
+                  {emailAlertEligible && (
+                    <CampaignEmailAlertBox
+                      variant="live"
+                      action={subscribeCampaignEmailAlert.bind(null, campaign.id)}
+                    />
                   )}
                 </div>
               )}

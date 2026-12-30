@@ -1,0 +1,1013 @@
+import "server-only"
+
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto"
+import { after } from "next/server"
+
+import {
+  campaignConfirmPath,
+  campaignOneClickUnsubscribePath,
+  campaignUnsubscribePath,
+  canSubscribeCampaignEmail,
+  CONFIRM_TTL_HOURS,
+  INVALID_EMAIL_MESSAGE,
+  isCampaignAlertToken,
+  isSafeCampaignSlug,
+  isValidSubscriberEmail,
+  NEUTRAL_SUBSCRIBE_MESSAGE,
+  normalizeSubscriberEmail,
+  NOT_SUBSCRIBABLE_MESSAGE,
+  RATE_LIMITED_MESSAGE,
+  SUBSCRIBE_TEMP_ERROR_MESSAGE,
+} from "@/lib/campaign-email-alerts"
+import type { CampaignStatus, Db } from "@/lib/campaigns"
+import { GIVE_CONTACT_EMAIL } from "@/lib/contact"
+import { giveErrorCode } from "@/lib/errors"
+import { isUuid } from "@/lib/ids"
+import { dbService } from "@/lib/supabase"
+import { clientAddress } from "@/server/contributions"
+import { DEFAULT_EMAIL_FROM, emailSettingsFromEnv, type EmailSettings } from "@/server/email/provider"
+import { escapeHtml } from "@/server/email/templates"
+import type { EmailTransport, OutgoingEmail } from "@/server/email/transport"
+
+/**
+ * Zero-login pre-launch & campaign update email alerts (DOS/Give#1178).
+ *
+ * Security & Decree 13 invariants:
+ * - Never logs raw email addresses, raw confirm/unsubscribe tokens, or raw IPs.
+ * - `computeSubscriberEmailHash` matches `pg_catalog.encode(give.email_hash(v_email), 'hex')`
+ *   (SHA-256 hex of UTF-8 `lower(btrim(email))`).
+ * - Confirm tokens are always fresh 32-byte CSPRNG values stored only as SHA-256 hex.
+ * - Unsubscribe tokens are derived via domain-separated HMAC-SHA256 under
+ *   `GIVE_RATE_LIMIT_SECRET` (with `GIVE_RATE_LIMIT_SECRET_PREVIOUS` rotation),
+ *   stored only as SHA-256 hex, and re-verified against `unsubscribe_token_hash`
+ *   before fan-out so later update emails carry valid 1-click RFC 8058 unsubscribe
+ *   links without storing raw tokens in the database.
+ */
+
+type Env = Record<string, string | undefined>
+
+const UNSUBSCRIBE_HMAC_LABEL = "give:campaign-alert-unsubscribe:v1:"
+const DEFAULT_ORIGIN = "https://give.vn"
+const CONTROL_OR_NEWLINE = /[\u0000-\u001f\u007f]+/g
+const PREHEADER_FILLER = "&zwnj;&nbsp;".repeat(24)
+const SANS_FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif"
+
+const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000
+const PER_CAMPAIGN_LIMIT = 5
+const GLOBAL_CLIENT_LIMIT = 15
+const MAX_RATE_BUCKETS = 10_000
+const FANOUT_BATCH_SIZE = 500
+const FANOUT_MAX_PAGES = 20
+const RPC_TIMEOUT_MS = 5_000
+
+const ALERT_EMAIL_HEAD_STYLE =
+  "<style>" +
+  "@media only screen and (max-width:600px){" +
+  ".email-outer{padding:20px 12px!important}" +
+  ".email-header-cell{padding:16px 20px!important}" +
+  ".email-card-cell{padding:24px 20px!important}" +
+  ".email-heading{font-size:20px!important;line-height:28px!important}" +
+  "}" +
+  "@media only screen and (max-width:520px){" +
+  ".email-cta-table{width:100%!important}" +
+  ".email-primary-btn{display:block!important;text-align:center!important;box-sizing:border-box!important}" +
+  "}" +
+  "</style>" +
+  "<style>" +
+  ":root{color-scheme:light dark;supported-color-schemes:light dark}" +
+  "@media (prefers-color-scheme:dark){" +
+  ".email-body{background-color:#0f1115!important;color:#f2f4f7!important}" +
+  ".email-card{background-color:#1e222a!important;border-color:#2a2f38!important;border-top-color:#34d399!important}" +
+  ".email-card-header{border-bottom-color:#2a2f38!important}" +
+  ".email-brand{color:#34d399!important}" +
+  ".email-eyebrow{background-color:#0b2a21!important;color:#34d399!important}" +
+  ".email-heading,.email-text,.email-summary-val{color:#f2f4f7!important}" +
+  ".email-muted,.email-footer-text,.email-footer-link{color:#a3aab8!important}" +
+  ".email-summary{background-color:#0b2a21!important;border-left-color:#34d399!important}" +
+  ".email-summary-label{color:#6ee7b7!important}" +
+  ".email-primary-btn{background-color:#047857!important;border-color:#047857!important;color:#ffffff!important}" +
+  ".email-divider{border-top-color:#2a2f38!important}" +
+  "}" +
+  "</style>"
+
+interface RateBucket {
+  count: number
+  resetAt: number
+}
+
+const EPHEMERAL_RATE_KEY = randomBytes(32)
+const rateBuckets = new Map<string, RateBucket>()
+
+function headerSafe(value: string): string {
+  return value.replace(CONTROL_OR_NEWLINE, " ").trim()
+}
+
+function sanitizeCode(code: unknown): string | undefined {
+  return typeof code === "string" && /^[A-Za-z0-9_]{1,40}$/.test(code) ? code : undefined
+}
+
+function hmacBucketKey(parts: readonly string[]): string {
+  return createHmac("sha256", EPHEMERAL_RATE_KEY).update(parts.join("\0")).digest("base64url")
+}
+
+function pruneExpiredBuckets(now: number): void {
+  for (const [key, bucket] of rateBuckets) {
+    if (bucket.resetAt <= now) rateBuckets.delete(key)
+  }
+}
+
+function consumeRateBucket(key: string, limit: number, now: number): { allowed: boolean; retryAfterSeconds: number } {
+  const existing = rateBuckets.get(key)
+  if (!existing || existing.resetAt <= now) {
+    if (existing) rateBuckets.delete(key)
+    if (rateBuckets.size >= MAX_RATE_BUCKETS) {
+      pruneExpiredBuckets(now)
+      if (rateBuckets.size >= MAX_RATE_BUCKETS) {
+        const excess = rateBuckets.size - MAX_RATE_BUCKETS + 1
+        let removed = 0
+        for (const oldestKey of rateBuckets.keys()) {
+          rateBuckets.delete(oldestKey)
+          removed += 1
+          if (removed >= excess) break
+        }
+      }
+    }
+    rateBuckets.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS })
+    return { allowed: true, retryAfterSeconds: 0 }
+  }
+
+  if (existing.count >= limit) {
+    return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)) }
+  }
+
+  existing.count += 1
+  return { allowed: true, retryAfterSeconds: 0 }
+}
+
+/** Derives an ephemeral, privacy-preserving client key from request headers. */
+export function deriveCampaignAlertClientKey(headers: Pick<Headers, "get">): string {
+  const vercelFirst = headers.get("x-vercel-forwarded-for")?.split(",")[0] ?? null
+  const normalized =
+    (vercelFirst ? clientAddress({ get: (name) => (name === "x-real-ip" ? vercelFirst : null) }) : null) ??
+    clientAddress(headers)
+  return hmacBucketKey(["campaign-alert-client", normalized ?? "unknown"])
+}
+
+/** Enforces per-(client, campaign) and global per-client limits in process RAM. */
+export function checkCampaignAlertRateLimit(
+  clientKey: string,
+  campaignId: string,
+  now = Date.now()
+): { allowed: true } | { allowed: false; retryAfterSeconds: number } {
+  const globalKey = hmacBucketKey(["global", clientKey])
+  const existingGlobal = rateBuckets.get(globalKey)
+  if (existingGlobal && existingGlobal.resetAt > now && existingGlobal.count >= GLOBAL_CLIENT_LIMIT) {
+    return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((existingGlobal.resetAt - now) / 1000)) }
+  }
+
+  const scopedKey = hmacBucketKey(["scoped", clientKey, campaignId])
+  const scoped = consumeRateBucket(scopedKey, PER_CAMPAIGN_LIMIT, now)
+  if (!scoped.allowed) return { allowed: false, retryAfterSeconds: scoped.retryAfterSeconds }
+
+  const globalResult = consumeRateBucket(globalKey, GLOBAL_CLIENT_LIMIT, now)
+  if (!globalResult.allowed) return { allowed: false, retryAfterSeconds: globalResult.retryAfterSeconds }
+
+  return { allowed: true }
+}
+
+/** Clears in-memory rate-limit buckets (for unit tests). */
+export function resetCampaignAlertRateLimit(): void {
+  rateBuckets.clear()
+}
+
+/** Matches `pg_catalog.encode(give.email_hash(v_email), 'hex')` on DOS.Me. */
+export function computeSubscriberEmailHash(emailNormalized: string): string {
+  return createHash("sha256").update(emailNormalized, "utf8").digest("hex")
+}
+
+/** Generates a cryptographically random 32-byte URL-safe token (43 base64url chars). */
+export function generateConfirmToken(): string {
+  return randomBytes(32).toString("base64url")
+}
+
+/** Computes the 64-char lowercase hex SHA-256 hash stored in `give.campaign_email_subscribers`. */
+export function hashAlertToken(rawToken: string): string {
+  return createHash("sha256").update(rawToken, "utf8").digest("hex")
+}
+
+/** Signing secrets for deterministic, zero-storage-of-raw-token unsubscribe links. */
+export function campaignAlertSecrets(env: Env = process.env): string[] {
+  const production = env.VERCEL_ENV === "production"
+  const min = production ? 32 : 16
+  const usable = (value: string | undefined) => (value && value.length >= min ? value : null)
+  const current = usable(env.GIVE_RATE_LIMIT_SECRET) ?? (production ? null : usable(env.SUPABASE_SERVICE_ROLE_KEY))
+  if (!current) return []
+  const previous = usable(env.GIVE_RATE_LIMIT_SECRET_PREVIOUS)
+  return previous && previous !== current ? [current, previous] : [current]
+}
+
+export function deriveCampaignUnsubscribeToken(campaignId: string, emailHash: string, secret: string): string {
+  return createHmac("sha256", secret).update(`${UNSUBSCRIBE_HMAC_LABEL}${campaignId}:${emailHash}`).digest("base64url")
+}
+
+/**
+ * Re-derives the raw unsubscribe token for a confirmed subscriber during fan-out
+ * and verifies its SHA-256 hash matches `expectedHash` in constant time.
+ */
+export function resolveCampaignUnsubscribeToken(
+  campaignId: string,
+  emailHash: string,
+  expectedHash: string,
+  secrets: readonly string[] = campaignAlertSecrets()
+): string | null {
+  if (!/^[a-f0-9]{64}$/.test(expectedHash) || secrets.length === 0) return null
+  const expectedBuf = Buffer.from(expectedHash, "hex")
+  for (const secret of secrets) {
+    const candidate = deriveCampaignUnsubscribeToken(campaignId, emailHash, secret)
+    const candidateBuf = Buffer.from(hashAlertToken(candidate), "hex")
+    if (candidateBuf.length === expectedBuf.length && timingSafeEqual(candidateBuf, expectedBuf)) {
+      return candidate
+    }
+  }
+  return null
+}
+
+function absolute(origin: string, path: string): string {
+  return new URL(path, origin).toString()
+}
+
+function senderDomain(from: string): string {
+  const match = /@([A-Za-z0-9.-]+)>?\s*$/.exec(from)
+  return match?.[1]?.toLowerCase() ?? "give.vn"
+}
+
+interface BrandedAlertFrame {
+  subject: string
+  preheader: string
+  eyebrow: string
+  heading: string
+  summary: ReadonlyArray<{ label: string; value: string }>
+  paragraphs: readonly string[]
+  cta: { href: string; label: string }
+  note?: string
+  footer: string
+  unsubscribeUrl: string
+  unsubscribePrompt: string
+}
+
+function renderBrandedAlertEmail(frame: BrandedAlertFrame): { subject: string; text: string; html: string } {
+  const subject = headerSafe(frame.subject).slice(0, 200)
+  const preheader = headerSafe(frame.preheader).slice(0, 160)
+  const footerLinkStyle = "color:#5b6270;text-decoration:underline;text-underline-offset:0.2em"
+
+  const summaryRows = frame.summary
+    .map((fact, idx) => {
+      const pad = idx === frame.summary.length - 1 ? "padding:4px 0 0" : "padding:4px 0 8px"
+      return (
+        `<tr>` +
+        `<td class="email-summary-label" style="${pad};padding-right:12px;font-size:13px;line-height:22px;font-weight:500;color:#065f46;vertical-align:top;white-space:nowrap">${escapeHtml(fact.label)}</td>` +
+        `<td class="email-summary-val" style="${pad};font-size:14px;line-height:22px;font-weight:600;color:#111318;text-align:right;vertical-align:top;word-break:break-word">${escapeHtml(fact.value)}</td>` +
+        `</tr>`
+      )
+    })
+    .join("")
+
+  const summaryHtml =
+    frame.summary.length > 0
+      ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="email-summary" style="width:100%;margin:0 0 20px;background-color:#ecfdf5;border-left:3px solid #047857;border-radius:0 6px 6px 0;border-collapse:separate;border-spacing:0">` +
+        `<tr><td style="padding:14px 16px">` +
+        `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;border-collapse:collapse">${summaryRows}</table>` +
+        `</td></tr></table>`
+      : ""
+
+  const paragraphsHtml = frame.paragraphs
+    .map(
+      (body) =>
+        `<p class="email-text" style="margin:0 0 16px;font-family:${SANS_FONT};font-size:15px;line-height:24px;color:#111318">${escapeHtml(body)}</p>`
+    )
+    .join("")
+
+  const ctaHtml =
+    `<table role="presentation" cellspacing="0" cellpadding="0" border="0" class="email-cta-table" style="border-collapse:collapse;margin:8px 0 0">` +
+    `<tr><td>` +
+    `<a href="${escapeHtml(frame.cta.href)}" class="email-primary-btn" style="display:inline-block;background-color:#047857;border-top:13px solid #047857;border-bottom:13px solid #047857;border-left:22px solid #047857;border-right:22px solid #047857;border-radius:6px;color:#ffffff;font-family:${SANS_FONT};font-size:15px;line-height:20px;font-weight:700;text-decoration:none">${escapeHtml(frame.cta.label)}</a>` +
+    `</td></tr></table>`
+
+  const noteHtml = frame.note
+    ? `<p class="email-muted" style="margin:16px 0 0;font-family:${SANS_FONT};font-size:13px;line-height:20px;color:#5b6270">${escapeHtml(frame.note)}</p>`
+    : ""
+
+  const html = [
+    "<!DOCTYPE html>",
+    '<html lang="vi"><head>',
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    '<meta name="x-apple-disable-message-reformatting">',
+    '<meta name="color-scheme" content="light dark">',
+    '<meta name="supported-color-schemes" content="light dark">',
+    `<title>${escapeHtml(subject)}</title>`,
+    ALERT_EMAIL_HEAD_STYLE,
+    "</head>",
+    `<body class="email-body" style="margin:0;padding:0;background-color:#f7f8fa;color:#111318;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%">`,
+    `<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#f7f8fa;mso-hide:all">${escapeHtml(preheader)}${PREHEADER_FILLER}</div>`,
+    `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="email-body" style="width:100%;border-collapse:collapse;background-color:#f7f8fa;margin:0;padding:0">`,
+    `<tr><td align="center" class="email-outer" style="padding:32px 16px;font-family:${SANS_FONT}">`,
+    `<!--[if mso]><table role="presentation" width="560" cellspacing="0" cellpadding="0" border="0" align="center"><tr><td><![endif]-->`,
+    `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="email-shell" style="max-width:560px;width:100%;margin:0 auto;border-collapse:collapse;text-align:left">`,
+    `<tr><td>`,
+    `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="email-card" style="width:100%;border-collapse:separate;border-spacing:0;background-color:#ffffff;border:1px solid #e6e8ec;border-top:3px solid #047857;border-radius:6px;overflow:hidden">`,
+    `<tr><td class="email-header-cell email-card-header" style="padding:18px 28px;border-bottom:1px solid #e6e8ec">`,
+    `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;border-collapse:collapse"><tr>`,
+    `<td style="vertical-align:middle;font-family:${SANS_FONT}"><span class="email-brand" style="font-size:20px;line-height:24px;font-weight:700;letter-spacing:-0.02em;color:#047857">Give.vn</span></td>`,
+    `<td align="right" style="vertical-align:middle;font-family:${SANS_FONT}"><span class="email-eyebrow" style="display:inline-block;padding:4px 10px;border-radius:4px;background-color:#ecfdf5;color:#047857;font-size:12px;line-height:16px;font-weight:600;white-space:nowrap">${escapeHtml(frame.eyebrow)}</span></td>`,
+    `</tr></table>`,
+    `</td></tr>`,
+    `<tr><td class="email-card-cell" style="padding:32px 28px;font-family:${SANS_FONT}">`,
+    `<h1 class="email-heading" style="margin:0 0 16px;font-family:${SANS_FONT};font-size:22px;line-height:30px;font-weight:700;letter-spacing:-0.015em;color:#111318">${escapeHtml(frame.heading)}</h1>`,
+    summaryHtml,
+    paragraphsHtml,
+    ctaHtml,
+    noteHtml,
+    `</td></tr></table>`,
+    `</td></tr>`,
+    `<tr><td style="padding:20px 4px 0;font-family:${SANS_FONT}">`,
+    `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;border-collapse:collapse">`,
+    `<tr><td class="email-divider" style="border-top:1px solid #e6e8ec;padding-top:16px">`,
+    `<p class="email-footer-text" style="margin:0;font-family:${SANS_FONT};font-size:13px;line-height:20px;color:#5b6270">${escapeHtml(frame.footer)} Cần hỗ trợ: <a href="mailto:${escapeHtml(GIVE_CONTACT_EMAIL)}" class="email-footer-link" style="${footerLinkStyle}">${escapeHtml(GIVE_CONTACT_EMAIL)}</a>.</p>`,
+    `<p class="email-footer-text" style="margin:8px 0 0;font-family:${SANS_FONT};font-size:13px;line-height:20px;color:#5b6270">${escapeHtml(frame.unsubscribePrompt)} <a href="${escapeHtml(frame.unsubscribeUrl)}" class="email-footer-link" style="${footerLinkStyle}">Hủy đăng ký</a>.</p>`,
+    `</td></tr></table>`,
+    `</td></tr></table>`,
+    `<!--[if mso]></td></tr></table><![endif]-->`,
+    `</td></tr></table></body></html>`,
+  ].join("")
+
+  const textParts = [
+    frame.heading,
+    "",
+    ...frame.summary.map((f) => `${f.label}: ${f.value}`),
+    ...(frame.summary.length > 0 ? [""] : []),
+    ...frame.paragraphs.flatMap((p) => [p, ""]),
+    `${frame.cta.label}: ${frame.cta.href}`,
+    "",
+    ...(frame.note ? [frame.note, ""] : []),
+    "--",
+    `${frame.footer} Cần hỗ trợ: ${GIVE_CONTACT_EMAIL}.`,
+    `${frame.unsubscribePrompt} Hủy đăng ký: ${frame.unsubscribeUrl}`,
+  ]
+
+  return { subject, text: textParts.join("\n"), html }
+}
+
+export interface ConfirmEmailInput {
+  to: string
+  from: string
+  origin: string
+  campaignId: string
+  campaignTitle: string
+  campaignSlug: string
+  prelaunch: boolean
+  confirmToken: string
+  unsubscribeToken: string
+  subscriberId: string
+}
+
+export function buildCampaignAlertConfirmEmail(input: ConfirmEmailInput): OutgoingEmail {
+  const safeTitle = headerSafe(input.campaignTitle)
+  const confirmUrl = absolute(input.origin, campaignConfirmPath(input.confirmToken, input.campaignSlug))
+  const unsubscribeUrl = absolute(input.origin, campaignUnsubscribePath(input.unsubscribeToken))
+  const oneClickUrl = absolute(input.origin, campaignOneClickUnsubscribePath(input.unsubscribeToken))
+
+  const rendered = renderBrandedAlertEmail({
+    subject: `Xác nhận nhận thông báo chiến dịch “${safeTitle}” trên Give.vn`,
+    preheader: input.prelaunch
+      ? `Xác nhận email để nhận thông báo ngay khi “${safeTitle}” mở gây quỹ.`
+      : `Xác nhận email để nhận cập nhật mới nhất từ chiến dịch “${safeTitle}”.`,
+    eyebrow: input.prelaunch ? "Sắp ra mắt" : "Xác nhận đăng ký",
+    heading: "Xác nhận nhận email thông báo chiến dịch",
+    summary: [
+      { label: "Chiến dịch", value: safeTitle },
+      {
+        label: "Thông báo gồm",
+        value: input.prelaunch
+          ? "Ngày mở gây quỹ, cập nhật giải ngân & báo cáo tổng kết"
+          : "Cập nhật tiến độ giải ngân & báo cáo tổng kết",
+      },
+      { label: "Hiệu lực liên kết", value: `${CONFIRM_TTL_HOURS} giờ` },
+    ],
+    paragraphs: [
+      `Bạn (hoặc ai đó dùng địa chỉ email này) vừa đăng ký nhận thông báo qua email cho chiến dịch “${safeTitle}” trên Give.vn mà không cần tạo tài khoản.`,
+      "Hãy bấm nút bên dưới để xác nhận. Give chỉ gửi thông báo về đúng chiến dịch này và bạn có thể hủy nhận email bất cứ lúc nào chỉ với 1 cú nhấp chuột.",
+    ],
+    cta: { href: confirmUrl, label: "Xác nhận nhận thông báo" },
+    note: `Nếu bạn không đăng ký, hãy bỏ qua email này — địa chỉ của bạn sẽ không nhận thêm thông báo nào và dữ liệu chưa xác nhận sẽ tự xóa sau 7 ngày.`,
+    footer: "Email xác nhận đăng ký thông báo chiến dịch từ Give.vn.",
+    unsubscribeUrl,
+    unsubscribePrompt: "Không muốn nhận email về chiến dịch này?",
+  })
+
+  const idempotencyKey = `campaign-alert-confirm:${input.campaignId}:${input.subscriberId}`
+  return {
+    from: input.from,
+    to: input.to,
+    subject: rendered.subject,
+    text: rendered.text,
+    html: rendered.html,
+    headers: {
+      "Message-ID": `<campaign-alert-confirm-${input.subscriberId}@${senderDomain(input.from)}>`,
+      "Auto-Submitted": "auto-generated",
+      "List-Unsubscribe": `<${oneClickUrl}>`,
+      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    },
+    idempotencyKey,
+  }
+}
+
+export type CampaignAlertBroadcastKind = "campaign_update" | "campaign_launched"
+
+export interface UpdateAlertEmailInput {
+  to: string
+  from: string
+  origin: string
+  campaignId: string
+  campaignTitle: string
+  campaignSlug: string
+  kind: CampaignAlertBroadcastKind
+  updateTitle?: string | null
+  updateExcerpt?: string | null
+  eventKey: string
+  subscriberId: string
+  unsubscribeToken: string
+}
+
+function summarizeExcerpt(raw: string | null | undefined, maxLen = 280): string | null {
+  if (!raw) return null
+  const normalized = raw.replace(/\s+/g, " ").trim()
+  if (!normalized) return null
+  if (normalized.length <= maxLen) return normalized
+  return `${normalized.slice(0, maxLen - 1).trimEnd()}…`
+}
+
+export function buildCampaignAlertUpdateEmail(input: UpdateAlertEmailInput): OutgoingEmail {
+  const safeTitle = headerSafe(input.campaignTitle)
+  const safeUpdateTitle = input.updateTitle ? headerSafe(input.updateTitle) : null
+  const excerpt = summarizeExcerpt(input.updateExcerpt)
+  const campaignHref = isSafeCampaignSlug(input.campaignSlug) ? `/chien-dich/${input.campaignSlug}` : "/chien-dich"
+  const ctaHref =
+    input.kind === "campaign_update" && isSafeCampaignSlug(input.campaignSlug)
+      ? absolute(input.origin, `${campaignHref}/cap-nhat`)
+      : absolute(input.origin, campaignHref)
+  const unsubscribeUrl = absolute(input.origin, campaignUnsubscribePath(input.unsubscribeToken))
+  const oneClickUrl = absolute(input.origin, campaignOneClickUnsubscribePath(input.unsubscribeToken))
+
+  const isLaunched = input.kind === "campaign_launched"
+  const rendered = renderBrandedAlertEmail({
+    subject: isLaunched
+      ? `Chiến dịch “${safeTitle}” đã chính thức mở gây quỹ trên Give.vn`
+      : `Cập nhật mới từ chiến dịch “${safeTitle}”`,
+    preheader: isLaunched
+      ? `Chiến dịch “${safeTitle}” bạn theo dõi đã mở nhận ủng hộ công khai.`
+      : (safeUpdateTitle ?? `Người tổ chức vừa đăng cập nhật mới cho chiến dịch “${safeTitle}”.`),
+    eyebrow: isLaunched ? "Đã mở gây quỹ" : "Cập nhật chiến dịch",
+    heading: isLaunched
+      ? "Chiến dịch bạn quan tâm đã mở gây quỹ"
+      : (safeUpdateTitle ?? "Chiến dịch vừa có cập nhật mới"),
+    summary: [
+      { label: "Chiến dịch", value: safeTitle },
+      ...(safeUpdateTitle && !isLaunched ? [{ label: "Cập nhật", value: safeUpdateTitle }] : []),
+    ],
+    paragraphs: isLaunched
+      ? [
+          `Chiến dịch “${safeTitle}” đã chính thức mở công khai trên Give.vn. Mọi khoản ủng hộ đi thẳng vào tài khoản nhận của chiến dịch và công khai sao kê minh bạch.`,
+        ]
+      : [
+          `Người tổ chức chiến dịch “${safeTitle}” vừa đăng một cập nhật công khai mới trên Give.vn.`,
+          ...(excerpt ? [excerpt] : []),
+        ],
+    cta: {
+      href: ctaHref,
+      label: isLaunched ? "Xem chiến dịch ngay" : "Xem cập nhật đầy đủ",
+    },
+    footer: "Bạn nhận email này vì đã đăng ký và xác nhận nhận thông báo cho chiến dịch này trên Give.vn.",
+    unsubscribeUrl,
+    unsubscribePrompt: "Không muốn nhận thông báo về chiến dịch này nữa?",
+  })
+
+  const idempotencyKey = `campaign-alert:${input.kind}:${input.campaignId}:${input.eventKey}:${input.subscriberId}`
+  return {
+    from: input.from,
+    to: input.to,
+    subject: rendered.subject,
+    text: rendered.text,
+    html: rendered.html,
+    headers: {
+      "Message-ID": `<campaign-alert-${input.subscriberId}-${headerSafe(input.eventKey).replace(/[^A-Za-z0-9_-]/g, "")}@${senderDomain(input.from)}>`,
+      "Auto-Submitted": "auto-generated",
+      "List-Unsubscribe": `<${oneClickUrl}>`,
+      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    },
+    idempotencyKey,
+  }
+}
+
+/**
+ * Resolves email transport & origin for campaign alert delivery. Outside
+ * Production we omit Supabase env keys so the outbox's prod-DB lock never
+ * blocks local/preview log-mode testing, while preserving every Production SMTP
+ * guard (`emailSettingsFromEnv`).
+ */
+export function resolveCampaignAlertEmailSettings(env: Env = process.env): EmailSettings {
+  if (env.VERCEL_ENV === "production") {
+    return emailSettingsFromEnv(env)
+  }
+  const nonProdEnv: Env = {
+    ...env,
+    NEXT_PUBLIC_SUPABASE_URL: undefined,
+    SUPABASE_SERVICE_ROLE_KEY: undefined,
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: undefined,
+    EMAIL_LINK_ORIGIN: env.EMAIL_LINK_ORIGIN?.trim() || env.NEXT_PUBLIC_SITE_URL?.trim() || "http://localhost:3000",
+  }
+  return emailSettingsFromEnv(nonProdEnv)
+}
+
+function firstRpcRow<T extends Record<string, unknown>>(data: unknown): T | null {
+  if (Array.isArray(data)) {
+    const first = data[0]
+    return first && typeof first === "object" ? (first as T) : null
+  }
+  return data && typeof data === "object" ? (data as T) : null
+}
+
+export interface SubscribeCampaignAlertInput {
+  campaignId: string
+  email: string
+  clientKey: string
+  db?: Db
+  transport?: EmailTransport
+  from?: string
+  origin?: string
+  env?: Env
+  now?: number
+}
+
+export type SubscribeCampaignAlertResult =
+  { ok: true; message: string; sentConfirmation: boolean } | { ok: false; message: string; rateLimited?: boolean }
+
+export async function subscribeToCampaignEmailAlerts(
+  input: SubscribeCampaignAlertInput
+): Promise<SubscribeCampaignAlertResult> {
+  const rate = checkCampaignAlertRateLimit(input.clientKey, input.campaignId, input.now)
+  if (!rate.allowed) {
+    return { ok: false, rateLimited: true, message: RATE_LIMITED_MESSAGE }
+  }
+
+  if (!isUuid(input.campaignId)) {
+    return { ok: false, message: NOT_SUBSCRIBABLE_MESSAGE }
+  }
+
+  if (!isValidSubscriberEmail(input.email)) {
+    return { ok: false, message: INVALID_EMAIL_MESSAGE }
+  }
+
+  const env = input.env ?? process.env
+  const db = input.db ?? dbService()
+
+  const { data: campaignRow, error: campaignError } = await db
+    .from("campaigns")
+    .select("id, slug, title, status, prelaunch_public, starts_at")
+    .eq("id", input.campaignId)
+    .maybeSingle()
+
+  if (campaignError) {
+    console.warn("campaign_alerts.campaign_lookup_failed", {
+      campaignId: input.campaignId,
+      code: sanitizeCode(campaignError.code),
+    })
+    return { ok: false, message: SUBSCRIBE_TEMP_ERROR_MESSAGE }
+  }
+
+  const campaign = campaignRow as {
+    id: string
+    slug: string
+    title: string
+    status: CampaignStatus
+    prelaunch_public?: boolean | null
+    starts_at?: string | null
+  } | null
+
+  if (!campaign || !canSubscribeCampaignEmail(campaign, false, new Date(input.now ?? Date.now()))) {
+    return { ok: false, message: NOT_SUBSCRIBABLE_MESSAGE }
+  }
+
+  const emailNormalized = normalizeSubscriberEmail(input.email)
+  const emailHash = computeSubscriberEmailHash(emailNormalized)
+  const secrets = campaignAlertSecrets(env)
+  const unsubscribeToken = secrets[0]
+    ? deriveCampaignUnsubscribeToken(campaign.id, emailHash, secrets[0])
+    : generateConfirmToken()
+  const unsubscribeTokenHash = hashAlertToken(unsubscribeToken)
+
+  let confirmToken = generateConfirmToken()
+  let confirmTokenHash = hashAlertToken(confirmToken)
+  if (confirmTokenHash === unsubscribeTokenHash) {
+    confirmToken = generateConfirmToken()
+    confirmTokenHash = hashAlertToken(confirmToken)
+  }
+
+  const { data, error } = await db.rpc("subscribe_campaign_email", {
+    p_campaign_id: campaign.id,
+    p_email_normalized: emailNormalized,
+    p_email_hash: emailHash,
+    p_confirm_token_hash: confirmTokenHash,
+    p_unsubscribe_token_hash: unsubscribeTokenHash,
+    p_confirm_ttl_hours: CONFIRM_TTL_HOURS,
+  })
+
+  if (error) {
+    const giveCode = giveErrorCode(error)
+    if (giveCode === "GIVE_CAMPAIGN_NOT_SUBSCRIBABLE") {
+      return { ok: false, message: NOT_SUBSCRIBABLE_MESSAGE }
+    }
+    if (giveCode === "GIVE_INVALID_EMAIL") {
+      return { ok: false, message: INVALID_EMAIL_MESSAGE }
+    }
+    console.warn("campaign_alerts.subscribe_rpc_failed", {
+      campaignId: campaign.id,
+      code: sanitizeCode(giveCode ?? error.code),
+    })
+    return { ok: false, message: SUBSCRIBE_TEMP_ERROR_MESSAGE }
+  }
+
+  const row = firstRpcRow<{
+    subscriber_id?: unknown
+    status?: unknown
+    needs_confirmation?: unknown
+  }>(data)
+
+  const needsConfirmation = row?.needs_confirmation === true
+  const subscriberId = typeof row?.subscriber_id === "string" ? row.subscriber_id : ""
+
+  if (!needsConfirmation || !subscriberId) {
+    // Anti-enumeration: already confirmed, or within 15m/24h cooldown — return
+    // the exact same neutral Vietnamese confirmation message without emailing.
+    return { ok: true, message: NEUTRAL_SUBSCRIBE_MESSAGE, sentConfirmation: false }
+  }
+
+  let transport: EmailTransport
+  let from: string
+  let origin: string
+  let ownsTransport = false
+
+  if (input.transport) {
+    transport = input.transport
+    from = input.from ?? env.EMAIL_FROM?.trim() ?? DEFAULT_EMAIL_FROM
+    origin = input.origin ?? env.EMAIL_LINK_ORIGIN?.trim() ?? DEFAULT_ORIGIN
+  } else {
+    const settings = resolveCampaignAlertEmailSettings(env)
+    if (!settings.ok) {
+      console.error("campaign_alerts.email_not_configured", {
+        campaignId: campaign.id,
+        missingCount: settings.missing.length,
+      })
+      return { ok: false, message: SUBSCRIBE_TEMP_ERROR_MESSAGE }
+    }
+    transport = settings.transport
+    from = input.from ?? settings.options.from
+    origin = input.origin ?? settings.options.origin
+    ownsTransport = true
+  }
+
+  const outgoing = buildCampaignAlertConfirmEmail({
+    to: emailNormalized,
+    from,
+    origin,
+    campaignId: campaign.id,
+    campaignTitle: campaign.title,
+    campaignSlug: campaign.slug,
+    prelaunch: campaign.status !== "live",
+    confirmToken,
+    unsubscribeToken,
+    subscriberId,
+  })
+
+  try {
+    const sendResult = await transport.send(outgoing)
+    if (!sendResult.ok) {
+      console.warn("campaign_alerts.confirm_send_failed", {
+        campaignId: campaign.id,
+        permanent: sendResult.permanent,
+      })
+      return { ok: false, message: SUBSCRIBE_TEMP_ERROR_MESSAGE }
+    }
+    return { ok: true, message: NEUTRAL_SUBSCRIBE_MESSAGE, sentConfirmation: true }
+  } catch {
+    console.warn("campaign_alerts.confirm_send_threw", { campaignId: campaign.id })
+    return { ok: false, message: SUBSCRIBE_TEMP_ERROR_MESSAGE }
+  } finally {
+    if (ownsTransport) transport.close?.()
+  }
+}
+
+export type ConfirmCampaignAlertResult =
+  | { status: "confirmed"; campaignSlug: string | null }
+  | { status: "expired" | "not_found" | "invalid" | "error"; campaignSlug: string | null }
+
+export async function confirmCampaignEmailSubscription(
+  rawToken: string,
+  options: { db?: Db; fallbackSlug?: string | null } = {}
+): Promise<ConfirmCampaignAlertResult> {
+  const safeFallbackSlug = isSafeCampaignSlug(options.fallbackSlug) ? options.fallbackSlug : null
+  if (!isCampaignAlertToken(rawToken)) {
+    return { status: "invalid", campaignSlug: safeFallbackSlug }
+  }
+
+  const db = options.db ?? dbService()
+  const tokenHash = hashAlertToken(rawToken)
+  const { data, error } = await db.rpc("confirm_campaign_email_subscription", {
+    p_confirm_token_hash: tokenHash,
+  })
+
+  if (error) {
+    console.warn("campaign_alerts.confirm_rpc_failed", { code: sanitizeCode(error.code) })
+    return { status: "error", campaignSlug: safeFallbackSlug }
+  }
+
+  const row = firstRpcRow<{ confirmed?: unknown; campaign_id?: unknown; status?: unknown }>(data)
+  if (row?.confirmed === true) {
+    let resolvedSlug = safeFallbackSlug
+    if (!resolvedSlug && typeof row.campaign_id === "string" && isUuid(row.campaign_id)) {
+      try {
+        const { data: camp } = await db.from("campaigns").select("slug").eq("id", row.campaign_id).maybeSingle()
+        const slug = (camp as { slug?: unknown } | null)?.slug
+        if (isSafeCampaignSlug(slug)) resolvedSlug = slug
+      } catch {
+        // Non-fatal: confirmation already succeeded; continue without slug link.
+      }
+    }
+    return { status: "confirmed", campaignSlug: resolvedSlug }
+  }
+
+  if (row?.status === "expired") {
+    return { status: "expired", campaignSlug: safeFallbackSlug }
+  }
+  return { status: row?.status === "invalid" ? "invalid" : "not_found", campaignSlug: safeFallbackSlug }
+}
+
+export type UnsubscribeCampaignAlertResult = { status: "done" | "invalid" | "error" }
+
+export async function unsubscribeCampaignEmailAlert(
+  rawToken: string,
+  options: { db?: Db } = {}
+): Promise<UnsubscribeCampaignAlertResult> {
+  if (!isCampaignAlertToken(rawToken)) {
+    return { status: "invalid" }
+  }
+
+  const db = options.db ?? dbService()
+  const tokenHash = hashAlertToken(rawToken)
+  const { data, error } = await db.rpc("unsubscribe_campaign_email", {
+    p_unsubscribe_token_hash: tokenHash,
+  })
+
+  if (error) {
+    console.warn("campaign_alerts.unsubscribe_rpc_failed", { code: sanitizeCode(error.code) })
+    return { status: "error" }
+  }
+
+  const row = firstRpcRow<{ unsubscribed?: unknown }>(data)
+  return { status: row?.unsubscribed === true ? "done" : "invalid" }
+}
+
+export interface FanOutCampaignAlertInput {
+  campaignId: string
+  campaignSlug: string
+  campaignTitle: string
+  kind: CampaignAlertBroadcastKind
+  eventKey: string
+  updateTitle?: string | null
+  updateExcerpt?: string | null
+  db?: Db
+  transport?: EmailTransport
+  from?: string
+  origin?: string
+  env?: Env
+  batchSize?: number
+  maxPages?: number
+}
+
+export interface FanOutCampaignAlertResult {
+  sent: number
+  failed: number
+  skipped: number
+  pages: number
+}
+
+/**
+ * Keyset-paginated fan-out to confirmed zero-login subscribers via
+ * `give.list_confirmed_campaign_subscribers`. Fails closed per subscriber if
+ * their unsubscribe token cannot be verified against `unsubscribe_token_hash`,
+ * and logs only aggregate counts (zero PII).
+ */
+export async function fanOutCampaignEmailAlert(input: FanOutCampaignAlertInput): Promise<FanOutCampaignAlertResult> {
+  const result: FanOutCampaignAlertResult = { sent: 0, failed: 0, skipped: 0, pages: 0 }
+  if (!isUuid(input.campaignId)) return result
+
+  const env = input.env ?? process.env
+  const secrets = campaignAlertSecrets(env)
+  if (secrets.length === 0) {
+    console.warn("campaign_alerts.fanout_no_secret", { campaignId: input.campaignId, kind: input.kind })
+    return result
+  }
+
+  let transport: EmailTransport
+  let from: string
+  let origin: string
+  let ownsTransport = false
+
+  if (input.transport) {
+    transport = input.transport
+    from = input.from ?? env.EMAIL_FROM?.trim() ?? DEFAULT_EMAIL_FROM
+    origin = input.origin ?? env.EMAIL_LINK_ORIGIN?.trim() ?? DEFAULT_ORIGIN
+  } else {
+    const settings = resolveCampaignAlertEmailSettings(env)
+    if (!settings.ok) {
+      console.warn("campaign_alerts.fanout_email_not_configured", {
+        campaignId: input.campaignId,
+        kind: input.kind,
+        missingCount: settings.missing.length,
+      })
+      return result
+    }
+    transport = settings.transport
+    from = input.from ?? settings.options.from
+    origin = input.origin ?? settings.options.origin
+    ownsTransport = true
+  }
+
+  const db = input.db ?? dbService()
+  const batchSize = Math.min(Math.max(1, input.batchSize ?? FANOUT_BATCH_SIZE), 1000)
+  const maxPages = Math.min(Math.max(1, input.maxPages ?? FANOUT_MAX_PAGES), 100)
+
+  let afterId: string | null = null
+  try {
+    for (let page = 0; page < maxPages; page++) {
+      const rpcRes: { data: unknown; error: { code?: string } | null } = await db
+        .rpc("list_confirmed_campaign_subscribers", {
+          p_campaign_id: input.campaignId,
+          p_after_id: afterId,
+          p_limit: batchSize,
+        })
+        .abortSignal(AbortSignal.timeout(RPC_TIMEOUT_MS))
+      const { data, error } = rpcRes
+
+      if (error) {
+        console.warn("campaign_alerts.fanout_list_failed", {
+          campaignId: input.campaignId,
+          code: sanitizeCode(error.code),
+          page,
+        })
+        break
+      }
+
+      const rows = Array.isArray(data)
+        ? (data as Array<{
+            id?: unknown
+            email_normalized?: unknown
+            email_hash?: unknown
+            unsubscribe_token_hash?: unknown
+          }>)
+        : []
+
+      if (rows.length === 0) break
+      result.pages += 1
+
+      let stopped = false
+      for (const row of rows) {
+        const subscriberId = typeof row.id === "string" ? row.id : ""
+        const emailNormalized = typeof row.email_normalized === "string" ? row.email_normalized : ""
+        const emailHash = typeof row.email_hash === "string" ? row.email_hash : ""
+        const unsubHash = typeof row.unsubscribe_token_hash === "string" ? row.unsubscribe_token_hash : ""
+
+        if (!isUuid(subscriberId) || !isValidSubscriberEmail(emailNormalized)) {
+          result.skipped += 1
+          continue
+        }
+
+        const unsubscribeToken = resolveCampaignUnsubscribeToken(input.campaignId, emailHash, unsubHash, secrets)
+        if (!unsubscribeToken) {
+          result.skipped += 1
+          continue
+        }
+
+        const outgoing = buildCampaignAlertUpdateEmail({
+          to: emailNormalized,
+          from,
+          origin,
+          campaignId: input.campaignId,
+          campaignTitle: input.campaignTitle,
+          campaignSlug: input.campaignSlug,
+          kind: input.kind,
+          updateTitle: input.updateTitle,
+          updateExcerpt: input.updateExcerpt,
+          eventKey: input.eventKey,
+          subscriberId,
+          unsubscribeToken,
+        })
+
+        try {
+          const sendRes = await transport.send(outgoing)
+          if (sendRes.ok) {
+            result.sent += 1
+          } else {
+            result.failed += 1
+            if (sendRes.hold || sendRes.stop) {
+              stopped = true
+              break
+            }
+          }
+        } catch {
+          result.failed += 1
+        }
+      }
+
+      if (stopped || rows.length < batchSize) break
+      const lastId = rows[rows.length - 1]?.id
+      if (typeof lastId !== "string" || !isUuid(lastId)) break
+      afterId = lastId
+    }
+  } finally {
+    if (ownsTransport) transport.close?.()
+  }
+
+  return result
+}
+
+export interface ScheduleCampaignUpdateAlertInput {
+  campaignId: string
+  campaignSlug: string
+  eventKey: string
+  updateTitle?: string | null
+  updateExcerpt?: string | null
+  updateId?: string | null
+}
+
+/**
+ * Non-blocking, fail-open Next.js `after()` hook that notifies confirmed
+ * zero-login subscribers when an organizer publishes a public campaign update.
+ */
+export function scheduleCampaignUpdateEmailAlert(input: ScheduleCampaignUpdateAlertInput): void {
+  if (!isUuid(input.campaignId)) return
+  try {
+    after(async () => {
+      try {
+        const db = dbService()
+        const { data: campData, error: campErr } = await db
+          .from("campaigns")
+          .select("id, slug, title")
+          .eq("id", input.campaignId)
+          .abortSignal(AbortSignal.timeout(RPC_TIMEOUT_MS))
+          .maybeSingle()
+
+        if (campErr || !campData) return
+        const campaign = campData as { id: string; slug: string; title: string }
+
+        let updateTitle = input.updateTitle ?? null
+        let updateExcerpt = input.updateExcerpt ?? null
+
+        if (!updateTitle && input.updateId && isUuid(input.updateId)) {
+          const { data: updData } = await db
+            .from("campaign_updates")
+            .select("title, body, visibility")
+            .eq("id", input.updateId)
+            .eq("campaign_id", input.campaignId)
+            .abortSignal(AbortSignal.timeout(RPC_TIMEOUT_MS))
+            .maybeSingle()
+          const upd = updData as { title?: string; body?: string; visibility?: string } | null
+          if (!upd || upd.visibility !== "public") return
+          updateTitle = upd.title ?? null
+          updateExcerpt = upd.body ?? null
+        }
+
+        await fanOutCampaignEmailAlert({
+          campaignId: campaign.id,
+          campaignSlug: campaign.slug || input.campaignSlug,
+          campaignTitle: campaign.title,
+          kind: "campaign_update",
+          eventKey: input.eventKey,
+          updateTitle,
+          updateExcerpt,
+          db,
+        })
+      } catch (error) {
+        console.warn("campaign_alerts.schedule_update_failed", {
+          campaignId: input.campaignId,
+          error: error instanceof Error ? error.name : "UnknownError",
+        })
+      }
+    })
+  } catch (error) {
+    console.warn("campaign_alerts.after_unavailable", {
+      campaignId: input.campaignId,
+      error: error instanceof Error ? error.name : "UnknownError",
+    })
+  }
+}
