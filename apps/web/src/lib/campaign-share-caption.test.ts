@@ -365,4 +365,53 @@ describe("buildCampaignShareCaption (Give v108C, DOS/Give#1470)", () => {
     expect(buildCampaignShareCaption({ title: "Xây cầu", slug: "ung-ho-gvabcdefg" })).toBeNull()
     expect(buildCampaignShareCaption({ title: "Xây cầu", slug: "gv-demo-ab12" })).toBeNull()
   })
+
+  it("omits the percentage only when showProgress is false (DOS/Give#1482)", () => {
+    const base = { title: "Áo ấm cho em", slug: "ao-am-cho-em", goalVnd: 100_000_000, raisedVnd: 45_000_000 }
+    for (const extra of [{}, { isDemo: true }, { campaignType: "back" as const }]) {
+      expect(buildCampaignShareCaption({ ...base, ...extra })).toContain("· 45%)")
+      expect(buildCampaignShareCaption({ ...base, ...extra, showProgress: true })).toContain("· 45%)")
+      const hidden = buildCampaignShareCaption({ ...base, ...extra, showProgress: false })
+      expect(hidden).toContain("/ mục tiêu 100.000.000 ₫)")
+      expect(hidden).not.toContain("45%")
+    }
+  })
+})
+
+describe("scrubCampaignShareTitle emoji- and keycap-split numbers (DOS/Give#1482)", () => {
+  it.each([
+    ["keycap phone", "Áo ấm cho em 0️⃣9️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣8️⃣"],
+    ["spaced-emoji phone", "Áo ấm cho em 0912 🌱 345 678"],
+    ["typographic-dash emoji phone", "Áo ấm cho em 0912\u2013🌱\u2013345\u2013678"],
+  ])("removes a %s and keeps the rest of the title", (_label, title) => {
+    expect(scrubCampaignShareTitle(title)).toBe("Áo ấm cho em")
+  })
+
+  it("keeps an unrelated number before the phone and no part of the phone", () => {
+    expect(scrubCampaignShareTitle("Tết 2026 🌱 0912 🌱 345 678")).toMatch(/^Tết 2026(?: 🌱)?$/u)
+    expect(scrubCampaignShareTitle("Tặng 100 🌱 0912 🌱 345 678")).toMatch(/^Tặng 100(?: 🌱)?$/u)
+  })
+
+  it("keeps date ranges next to an emoji", () => {
+    const title = "Tết 2026 🌸 100 phần quà (01.01\u201315.01.2026)"
+    expect(scrubCampaignShareTitle(title)).toBe(title)
+  })
+
+  it("keeps emojis, dates, and amounts in titles without PII", () => {
+    for (const title of [
+      "Tết 🌸 2026 cho 100 em nhỏ",
+      "Áo ấm 🌱 08.03.2026 🌸 20.10.2026",
+      "Góp 50.000.000 đ 🌱 cho 200 em",
+    ]) {
+      expect(scrubCampaignShareTitle(title)).toBe(title)
+    }
+  })
+
+  it("stays linear-time on long digit and emoji runs", () => {
+    const start = performance.now()
+    scrubCampaignShareTitle("1".repeat(2_000))
+    scrubCampaignShareTitle(`0912345678 ${"1🌱".repeat(600)}`)
+    scrubCampaignShareTitle(`0912345678 ${"1 – ".repeat(480)}`)
+    expect(performance.now() - start).toBeLessThan(1_000)
+  })
 })

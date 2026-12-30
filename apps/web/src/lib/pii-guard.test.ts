@@ -109,4 +109,40 @@ describe("shared browser-local Decree 13 PII guard (apps/web/src/lib/pii-guard.t
     expect(detectTextPiiKinds(`${"a".repeat(25_000)} hotro@give.vn`)).toEqual(["email"])
     expect(performance.now() - start).toBeLessThan(1_000)
   })
+
+  it("detects phones split by emojis with typographic dashes without flagging dates or amounts (DOS/Give#1482)", () => {
+    for (const dash of ["-", "\u2010", "\u2011", "\u2012", "\u2013", "\u2014", "\u2015", "\u2212"]) {
+      const text = `Gọi 0912${dash}🌱${dash}345${dash}678 nhé`
+      expect(detectTextPiiKinds(text), text).toEqual(["phone"])
+    }
+    expect(detectTextPiiKinds("0912\u2013🌱\u2013345\u2013678")).toEqual(["phone"])
+    expect(detectTextPiiKinds("0912 \u2013 🌱 345 678")).toEqual(["phone"])
+
+    expect(detectTextPiiKinds("08.03.2026 \u2013 🌸 \u2013 20.10.2026")).toEqual([])
+    expect(detectTextPiiKinds("08.03.2026\u201320.10.2026 🌸 2026")).toEqual([])
+    expect(detectTextPiiKinds("Đợt 1 🌱 2: 50.000.000\u2013100.000.000 đ")).toEqual([])
+    expect(detectTextPiiKinds("2025\u20132026 🌸 100 phần quà")).toEqual([])
+    for (const text of [
+      "Tết 2026 🌸 100 phần quà (01.01\u201315.01.2026)",
+      "Khối 6 🌱 7 quyên góp 01.03\u201308.03.2026",
+      "Trung thu 2026 🏮 200 suất quà, nhận từ 01.08\u201315.08.2026",
+      "Tết 01\u201315 🌸 2026\u20132027",
+    ]) {
+      expect(detectTextPiiKinds(text), text).toEqual([])
+    }
+  })
+
+  it("still detects emoji-split accounts and CCCDs followed by a typographic dash (DOS/Give#1482)", () => {
+    expect(detectTextPiiKinds("19034567🌱890123\u20132")).toEqual(["bank_account"])
+    expect(detectTextPiiKinds("001200🌱005678\u20131")).toEqual(["cccd"])
+    expect(detectTextPiiKinds("Số 19034567🌱890123\u20132024 VCB")).toEqual(["bank_account"])
+  })
+
+  it("stays linear-time on long digit, dash, and emoji runs (DOS/Give#1482)", () => {
+    const start = performance.now()
+    detectTextPiiKinds(`1${"\u2013".repeat(50_000)}`)
+    detectTextPiiKinds(`${"1\u2013".repeat(25_000)}x`)
+    detectTextPiiKinds("1🌱\u2013".repeat(15_000))
+    expect(performance.now() - start).toBeLessThan(1_500)
+  })
 })

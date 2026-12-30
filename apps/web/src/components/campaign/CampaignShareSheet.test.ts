@@ -205,4 +205,34 @@ describe("CampaignShareSheet (DOS/Give#1032)", () => {
       expect(activeSheet.querySelector("[data-campaign-share-csr-link]")).toBeNull()
     }
   })
+
+  it("omits the percentage from the poster-derived invite caption when the progress bar is hidden (DOS/Give#1482)", async () => {
+    const copied: string[] = []
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text: string) => void copied.push(text) },
+    })
+    for (const showProgressBar of [true, false]) {
+      act(() => {
+        root.render(
+          createElement(CampaignShareSheet, {
+            key: String(showProgressBar),
+            slug: POSTER_FIXTURE.slug,
+            title: POSTER_FIXTURE.title,
+            path: POSTER_FIXTURE.path,
+            origin: "https://give.vn",
+            posterData: { ...POSTER_FIXTURE, raisedVnd: 45_000_000, goalVnd: 100_000_000, showProgressBar },
+          })
+        )
+      })
+      act(() => container.querySelector<HTMLButtonElement>("[data-campaign-share-trigger]")!.click())
+      await act(async () => {
+        document.body.querySelector<HTMLButtonElement>('[data-share-action="campaign-caption"]')!.click()
+      })
+    }
+    expect(copied).toHaveLength(2)
+    expect(copied[0]).toContain("· 45%)")
+    expect(copied[1]).toContain("mục tiêu 100.000.000 ₫)")
+    expect(copied[1]).not.toContain("45%")
+  })
 })

@@ -105,7 +105,7 @@ export function OrganizerCommitteePitchCard({
         data-organizer-committee-pitch-details=""
         className="group/committee-pitch mt-3 border-t border-border pt-2"
       >
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium text-muted transition-colors duration-150 hover:text-fg focus-visible:-outline-offset-2 motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium text-muted transition-colors duration-150 hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
           <span>Xem trước tóm tắt 6 dòng</span>
           <ChevronDownIcon
             width={16}
