@@ -355,8 +355,8 @@ describe("CampaignPage report flow (DOS/Give#98)", () => {
   })
 })
 
-describe("generateMetadata (/chien-dich/[slug], DOS/Give#232, DOS/Give#313)", () => {
-  it("emits canonical URL and OpenGraph metadata without overriding the dynamic opengraph-image route", async () => {
+describe("generateMetadata (/chien-dich/[slug], DOS/Give#232, DOS/Give#313, Give v110D, DOS/Give#1494)", () => {
+  it("emits canonical URL, explicit 1200x630 OpenGraph image, and Twitter summary_large_image metadata pointing to the dynamic opengraph-image route", async () => {
     state.anonHandler = (call) => {
       if (call.target === "campaigns") {
         return {
@@ -382,11 +382,25 @@ describe("generateMetadata (/chien-dich/[slug], DOS/Give#232, DOS/Give#313)", ()
         title: "Xây trường Bản Mây",
         description: "Cùng dựng lớp học mới.",
         url: `/chien-dich/${SLUG}`,
+        images: [
+          {
+            url: `/chien-dich/${SLUG}/opengraph-image`,
+            width: 1200,
+            height: 630,
+            alt: "Xây trường Bản Mây",
+          },
+        ],
+      },
+      twitter: {
+        card: "summary_large_image",
+        title: "Xây trường Bản Mây",
+        description: "Cùng dựng lớp học mới.",
+        images: [`/chien-dich/${SLUG}/opengraph-image`],
       },
     })
   })
 
-  it("emits complete OpenGraph without images when a public campaign has no cover, and omits description when summary is null", async () => {
+  it("emits explicit 1200x630 OpenGraph and Twitter card metadata even without a cover, and omits description when summary is null", async () => {
     const withoutCover = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
 
     expect(withoutCover).toStrictEqual({
@@ -400,6 +414,20 @@ describe("generateMetadata (/chien-dich/[slug], DOS/Give#232, DOS/Give#313)", ()
         title: "Xây trường Bản Mây",
         description: "Cùng dựng lớp học mới.",
         url: `/chien-dich/${SLUG}`,
+        images: [
+          {
+            url: `/chien-dich/${SLUG}/opengraph-image`,
+            width: 1200,
+            height: 630,
+            alt: "Xây trường Bản Mây",
+          },
+        ],
+      },
+      twitter: {
+        card: "summary_large_image",
+        title: "Xây trường Bản Mây",
+        description: "Cùng dựng lớp học mới.",
+        images: [`/chien-dich/${SLUG}/opengraph-image`],
       },
     })
 
@@ -427,11 +455,24 @@ describe("generateMetadata (/chien-dich/[slug], DOS/Give#232, DOS/Give#313)", ()
         locale: "vi_VN",
         title: "Xây trường Bản Mây",
         url: "/chien-dich/du-an%2Fban-may",
+        images: [
+          {
+            url: "/chien-dich/du-an%2Fban-may/opengraph-image",
+            width: 1200,
+            height: 630,
+            alt: "Xây trường Bản Mây",
+          },
+        ],
+      },
+      twitter: {
+        card: "summary_large_image",
+        title: "Xây trường Bản Mây",
+        images: ["/chien-dich/du-an%2Fban-may/opengraph-image"],
       },
     })
   })
 
-  it("sets noindex/nofollow and omits openGraph and alternates on preview campaigns even with a cover", async () => {
+  it("sets noindex/nofollow and omits openGraph, twitter, and alternates on preview campaigns even with a cover", async () => {
     state.session = {
       user: { id: VIEWER, email: "org@dos.me", name: "Người tổ chức" },
       accessToken: "org-token",

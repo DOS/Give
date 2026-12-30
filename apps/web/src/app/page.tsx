@@ -30,18 +30,34 @@ import { dbAs } from "@/lib/supabase"
 import { filterActiveLiveCampaigns } from "./chien-dich/explore-filters"
 
 export function generateMetadata(): Metadata {
+  const title = "Give – Gây quỹ minh bạch"
   const description =
     "Gây quỹ từ thiện và dự án sáng tạo 0% phí nền tảng. Tiền đi thẳng vào tài khoản chiến dịch, ai cũng xem được từng đồng sao kê. Một sản phẩm của DOS."
 
   return {
+    description,
     alternates: { canonical: "/" },
     openGraph: {
       type: "website",
       siteName: "Give",
       locale: "vi_VN",
-      title: "Give – Gây quỹ minh bạch",
+      title,
       description,
       url: "/",
+      images: [
+        {
+          url: "/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Give – Gây quỹ minh bạch, từng đồng đều có sao kê",
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: ["/opengraph-image"],
     },
   }
 }

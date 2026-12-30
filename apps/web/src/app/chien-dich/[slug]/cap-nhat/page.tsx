@@ -181,31 +181,7 @@ async function loadViewerUpdatesForHub(
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const campaign = await loadPublicCampaign((await params).slug)
-  const base = buildUpdatesHubMetadata(campaign)
-  if (!campaign) return base
-  const ogImageUrl = `/chien-dich/${encodeURIComponent(campaign.slug)}/cap-nhat/opengraph-image`
-  return {
-    ...base,
-    openGraph: base.openGraph
-      ? {
-          ...base.openGraph,
-          images: [
-            {
-              url: ogImageUrl,
-              width: 1200,
-              height: 630,
-              alt: campaign.title,
-            },
-          ],
-        }
-      : undefined,
-    twitter: base.twitter
-      ? {
-          ...base.twitter,
-          images: [ogImageUrl],
-        }
-      : undefined,
-  }
+  return buildUpdatesHubMetadata(campaign)
 }
 
 /**

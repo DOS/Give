@@ -471,15 +471,17 @@ describe("SEO metadata & Schema.org JSON-LD", () => {
     })
   })
 
-  it("builds canonical metadata and OpenGraph strictly from public campaign info", () => {
+  it("builds canonical metadata, dedicated /cap-nhat/opengraph-image, and Twitter card strictly from public campaign info (Give v110D, DOS/Give#1494)", () => {
     const meta = buildUpdatesHubMetadata(makeCampaign())
     expect(meta.title).toBe("Hành trình & Cập nhật: Xây trường Bản Mây")
     expect(meta.alternates?.canonical).toBe(`/chien-dich/${SLUG}/cap-nhat`)
     expect(meta.openGraph).toMatchObject({
+      title: "Hành trình & Cập nhật: Xây trường Bản Mây · Give",
+      description: meta.description,
       url: `/chien-dich/${SLUG}/cap-nhat`,
       images: [
         {
-          url: `/chien-dich/${SLUG}/opengraph-image`,
+          url: `/chien-dich/${SLUG}/cap-nhat/opengraph-image`,
           width: 1200,
           height: 630,
           alt: "Xây trường Bản Mây",
@@ -488,7 +490,9 @@ describe("SEO metadata & Schema.org JSON-LD", () => {
     })
     expect(meta.twitter).toMatchObject({
       card: "summary_large_image",
-      images: [`/chien-dich/${SLUG}/opengraph-image`],
+      title: "Hành trình & Cập nhật: Xây trường Bản Mây · Give",
+      description: meta.description,
+      images: [`/chien-dich/${SLUG}/cap-nhat/opengraph-image`],
     })
   })
 

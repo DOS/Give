@@ -151,6 +151,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     }
   }
   const canonicalPath = `/chien-dich/${encodeURIComponent(campaign.slug)}`
+  const ogImageUrl = `${canonicalPath}/opengraph-image`
   return {
     title: campaign.title,
     ...(description ? { description } : {}),
@@ -162,6 +163,20 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       title: campaign.title,
       ...(description ? { description } : {}),
       url: canonicalPath,
+      images: [
+        {
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+          alt: campaign.title,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: campaign.title,
+      ...(description ? { description } : {}),
+      images: [ogImageUrl],
     },
   }
 }
