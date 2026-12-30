@@ -172,6 +172,8 @@ describe("organizer-faq-replies (Give v106D, DOS/Give#1449)", () => {
     expect(sanitizeFaqReplySlug("xay-truong-ban-may")).toBe("xay-truong-ban-may")
     expect(sanitizeFaqReplySlug("hoc-bong-2025-2026")).toBe("hoc-bong-2025-2026")
     expect(sanitizeFaqReplySlug("hoc-bong-2025-2026-7k3mz")).toBe("hoc-bong-2025-2026-7k3mz")
+    expect(sanitizeFaqReplySlug("hoc-bong-2025-2026-100-suat-ab1cd")).toBe("hoc-bong-2025-2026-100-suat-ab1cd")
+    expect(sanitizeFaqReplySlug("dot-1-2026-3-2026-100-suat-ab1cd")).toBe("dot-1-2026-3-2026-100-suat-ab1cd")
     expect(sanitizeFaqReplySlug("hoc-bong-2026-7890a")).toBe("hoc-bong-2026-7890a")
     expect(sanitizeFaqReplySlug("hoc-bong-2026-78901")).toBe("hoc-bong-2026-78901")
     expect(sanitizeFaqReplySlug("hoc-bong-khoa-15-2025-2026-ab1cd")).toBe("hoc-bong-khoa-15-2025-2026-ab1cd")
@@ -250,6 +252,7 @@ describe("organizer-faq-replies (Give v106D, DOS/Give#1449)", () => {
       "quy-1903-4567-2026-789ab",
       "quy-1903-2026-1234-56-ab1cd",
       "stk-150000000d-ab1cd",
+      "stk-2012-34567-ab1cd",
       "vcb-150000000d-ab1cd",
       "quy-84912345678d-ab1cd",
     ]
@@ -263,6 +266,8 @@ describe("organizer-faq-replies (Give v106D, DOS/Give#1449)", () => {
   it("preserves benign year ranges (unspaced and spaced), dates, date/month-year ranges, adjacent phase numbers, and formatted VND figures in campaignTitle", () => {
     expect(scrubFaqReplyCampaignTitle("Học bổng vùng cao (2025-2026)")).toBe("Học bổng vùng cao (2025-2026)")
     expect(scrubFaqReplyCampaignTitle("Học bổng năm học 2025 - 2026")).toBe("Học bổng năm học 2025 - 2026")
+    expect(scrubFaqReplyCampaignTitle("Học bổng năm học 2025/2026")).toBe("Học bổng năm học 2025/2026")
+    expect(scrubFaqReplyCampaignTitle("Học bổng 2025-2026 100 suất")).toBe("Học bổng 2025-2026 100 suất")
     expect(scrubFaqReplyCampaignTitle("Học bổng 2025 \u2013 2026")).toBe("Học bổng 2025 \u2013 2026")
     expect(scrubFaqReplyCampaignTitle("Học bổng (2025 - 2026)")).toBe("Học bổng (2025 - 2026)")
     expect(scrubFaqReplyCampaignTitle("Học bổng khóa 15 2025-2026")).toBe("Học bổng khóa 15 2025-2026")
@@ -285,6 +290,7 @@ describe("organizer-faq-replies (Give v106D, DOS/Give#1449)", () => {
     // End-to-end parity: every benign title paired with uniqueSlug(title) builds all 4 replies.
     for (const benignTitle of [
       "Quyên góp 01/12 - 31/12",
+      "Học bổng 2025-2026: 100 suất",
       "Học bổng khóa 15 2025-2026",
       "Quỹ 150000000đ xây trường",
       "Trao quà Tết 2026 - 10000 phần quà",
