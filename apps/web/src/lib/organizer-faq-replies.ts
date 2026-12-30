@@ -1,4 +1,5 @@
 import type { CampaignStatus, CampaignType } from "./campaigns"
+import { containsGvCode, GV_DEMO_CODE_RE, GV_RECEIPT_CODE_RE, sanitizeGiveShareOrigin } from "./give-share-origin"
 import { BRACKETED_VN_MOBILE_RE, detectTextPiiKinds, INVISIBLE_CHARS_RE, isLikelyVnIntlPhoneDigits } from "./pii-guard"
 import { SLUG_PATTERN } from "./slug"
 import { truncateCodePoints } from "./viral-sharing"
@@ -68,17 +69,9 @@ export interface OrganizerFaqReplyKit {
   readonly items: readonly OrganizerFaqReplyItem[]
 }
 
-const SUBDOMAIN_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 // Supplements `INVISIBLE_CHARS_RE` with Hangul/Khmer invisible fillers and
 // deprecated format chars while preserving legitimate ZWJ emoji sequences.
 const EXTRA_INVISIBLE_FILLERS_RE = /[\u115f\u1160\u17b4\u17b5\u2065\u206a-\u206f]/g
-
-const GV_DEMO_CODE_RE = /(?<![\p{L}0-9])GV-DEMO-[A-Z0-9]{2,12}(?![\p{L}0-9])/giu
-const GV_RECEIPT_CODE_RE = /(?<![\p{L}0-9])GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,10}(?![\p{L}0-9])/giu
-
-function containsGvCode(text: string): boolean {
-  return new RegExp(GV_DEMO_CODE_RE.source, "iu").test(text) || new RegExp(GV_RECEIPT_CODE_RE.source, "iu").test(text)
-}
 
 // Internal sentinel (stripped from user input by stripControlChars before scrubbing)
 // so crafted text cannot reconstruct a visible redaction marker.
@@ -268,50 +261,13 @@ function hasPiiDigitSequenceInSlug(slug: string): boolean {
   return false
 }
 
-function isNumericPiiSubdomain(subPart: string): boolean {
-  // Any subdomain whose combined digits reach 8+ (e.g. "0901234567", "090-123-4567",
-  // "090.123.4567", "19034567890123", "sub-001203045678") or embeds a GV… code is
-  // rejected so numeric PII-like or receipt-code hostnames never enter donor replies.
-  if (subPart.replace(/\D/g, "").length >= 8) return true
-  if (containsGvCode(subPart)) return true
-  return detectTextPiiKinds(`https://${subPart}.give.vn`).length > 0
-}
-
 /**
- * Sanitizes an origin strictly to `https://give.vn` (canonicalizing
- * `https://www.give.vn`) or a non-PII `https://<subdomain>.give.vn`. Rejects
- * non-HTTPS, credentials, custom ports, localhost, Vercel preview aliases,
- * numeric PII-like subdomains, malformed values, and third-party hosts.
+ * Sanitizes an origin strictly to `https://give.vn` or a safe
+ * `https://<subdomain>.give.vn` with the shared `sanitizeGiveShareOrigin`
+ * rules (rejects punycode, over-long, numeric PII-like, and `GV…` subdomains).
  */
 export function sanitizeFaqReplyOrigin(origin?: string | null): string {
-  if (typeof origin !== "string") return ORGANIZER_FAQ_REPLY_CANONICAL_ORIGIN
-  const candidate = origin.trim()
-  if (!candidate) return ORGANIZER_FAQ_REPLY_CANONICAL_ORIGIN
-  try {
-    const parsed = new URL(candidate)
-    if (parsed.protocol !== "https:") return ORGANIZER_FAQ_REPLY_CANONICAL_ORIGIN
-    if (parsed.username !== "" || parsed.password !== "" || parsed.port !== "") {
-      return ORGANIZER_FAQ_REPLY_CANONICAL_ORIGIN
-    }
-    const host = parsed.hostname.toLowerCase()
-    if (host === "give.vn" || host === "www.give.vn") {
-      return ORGANIZER_FAQ_REPLY_CANONICAL_ORIGIN
-    }
-    if (host.endsWith(".give.vn")) {
-      const subPart = host.slice(0, -".give.vn".length)
-      const subLabels = subPart.split(".")
-      if (
-        subLabels.length > 0 &&
-        subLabels.every((label) => SUBDOMAIN_LABEL_RE.test(label)) &&
-        !isNumericPiiSubdomain(subPart)
-      ) {
-        return `https://${host}`
-      }
-    }
-    return ORGANIZER_FAQ_REPLY_CANONICAL_ORIGIN
-  } catch {
-    return ORGANIZER_FAQ_REPLY_CANONICAL_ORIGIN
-  }
+  return sanitizeGiveShareOrigin(origin)
 }
 
 /**
@@ -419,8 +375,8 @@ export function scrubFaqReplyCampaignTitle(rawTitle?: string | null): string {
   // without sheltering "912345678 đồng" and leaving a cosmetic "(+84)" fragment.
   cleaned = cleaned
     .replace(new RegExp(BRACKETED_VN_MOBILE_RE.source, BRACKETED_VN_MOBILE_RE.flags), ` ${REDACT_SENTINEL} `)
-    .replace(new RegExp(GV_DEMO_CODE_RE.source, GV_DEMO_CODE_RE.flags), ` ${REDACT_SENTINEL} `)
-    .replace(new RegExp(GV_RECEIPT_CODE_RE.source, GV_RECEIPT_CODE_RE.flags), ` ${REDACT_SENTINEL} `)
+    .replace(GV_DEMO_CODE_RE, ` ${REDACT_SENTINEL} `)
+    .replace(GV_RECEIPT_CODE_RE, ` ${REDACT_SENTINEL} `)
 
   // Shield unlabeled unformatted >=100M VND currency amounts (same exemption
   // rules as `stripUnlabeledCurrencyAmounts` in `pii-guard.ts`) so titles like
@@ -459,8 +415,8 @@ export function scrubFaqReplyCampaignTitle(rawTitle?: string | null): string {
     cleaned = cleanDanglingPunctuation(
       cleaned
         .replace(/[^\s@]+@[^\s@]+/g, ` ${REDACT_SENTINEL} `)
-        .replace(new RegExp(GV_DEMO_CODE_RE.source, GV_DEMO_CODE_RE.flags), ` ${REDACT_SENTINEL} `)
-        .replace(new RegExp(GV_RECEIPT_CODE_RE.source, GV_RECEIPT_CODE_RE.flags), ` ${REDACT_SENTINEL} `)
+        .replace(GV_DEMO_CODE_RE, ` ${REDACT_SENTINEL} `)
+        .replace(GV_RECEIPT_CODE_RE, ` ${REDACT_SENTINEL} `)
         .replace(/\d(?:[\s./_,·\-\u2010-\u2015\u2212()[\]]?\d){7,}/g, ` ${REDACT_SENTINEL} `)
         .replace(LABELED_SENTINEL_RE, " ")
         .replace(REDACT_SENTINEL_RE, " ")

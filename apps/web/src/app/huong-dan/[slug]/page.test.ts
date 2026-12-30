@@ -56,10 +56,10 @@ afterEach(() => {
 })
 
 describe("PublicGuideDetailPage (/huong-dan/[slug], Give v106B, DOS/Give#1447)", () => {
-  it("exports dynamicParams = false and generateStaticParams() for all 6 canonical slugs", () => {
+  it("exports dynamicParams = false and generateStaticParams() for all 8 canonical slugs", () => {
     expect(dynamicParams).toBe(false)
     expect(generateStaticParams()).toEqual(PUBLIC_GUIDE_SLUGS.map((slug) => ({ slug })))
-    expect(generateStaticParams()).toHaveLength(6)
+    expect(generateStaticParams()).toHaveLength(8)
   })
 
   it("generates canonical Vietnamese metadata with dedicated /huong-dan/[slug]/opengraph-image for each guide and noindex for unknown slugs", async () => {
@@ -195,7 +195,7 @@ describe("PublicGuideDetailPage (/huong-dan/[slug], Give v106B, DOS/Give#1447)",
         expect(html).toContain(faq.answer)
       }
 
-      // 3 related guide cards pointing to 3 distinct sibling slugs + hub link for all 6 guides (hidden in print)
+      // 3 related guide cards pointing to 3 distinct sibling slugs + hub link for all 8 guides (hidden in print)
       const relatedSection = doc.querySelector('section[aria-labelledby="guide-related-heading"]')
       expect(relatedSection?.className).toContain("print:hidden")
       const relatedLinks = Array.from(doc.querySelectorAll<HTMLAnchorElement>("[data-related-guide]"))
@@ -205,7 +205,7 @@ describe("PublicGuideDetailPage (/huong-dan/[slug], Give v106B, DOS/Give#1447)",
         expect(href).toMatch(/^\/huong-dan\/[a-z0-9-]+$/)
         expect(href).not.toBe(publicGuideHref(guide.id))
       }
-      expect(html).toContain("Xem tất cả 6 hướng dẫn")
+      expect(html).toContain("Xem tất cả 8 hướng dẫn")
 
       // Valid @graph JSON-LD with BreadcrumbList + HowTo + FAQPage
       const jsonLdScript = doc.querySelector('script[type="application/ld+json"]')

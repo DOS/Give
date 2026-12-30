@@ -291,9 +291,10 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
     expect(permanentRedirectMock).toHaveBeenCalledWith("/u/quy-ban-may")
   })
 
-  it("builds canonical Open Graph metadata without overriding the dynamic opengraph-image route and emits noindex when not found", async () => {
+  it("builds canonical 1200x630 Open Graph and Twitter metadata and emits noindex without OG/Twitter when not found (Give v110D, DOS/Give#1494)", async () => {
     const foundMeta = await generateMetadata({ params: Promise.resolve({ handle: "quy-ban-may" }) })
     expect(foundMeta.title).toBe("Quỹ Bản Mây")
+    expect(foundMeta.description).toBe("Xây trường cho trẻ em vùng cao. <script>alert(1)</script>")
     expect(foundMeta.alternates?.canonical).toBe("/u/quy-ban-may")
     expect(foundMeta.openGraph).toStrictEqual({
       type: "profile",
@@ -302,12 +303,25 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
       title: "Quỹ Bản Mây",
       description: "Xây trường cho trẻ em vùng cao. <script>alert(1)</script>",
       url: "/u/quy-ban-may",
+      images: [
+        {
+          url: "/u/quy-ban-may/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Quỹ Bản Mây",
+        },
+      ],
     })
-    expect(foundMeta.openGraph).not.toHaveProperty("images")
+    expect(foundMeta.twitter).toStrictEqual({
+      card: "summary_large_image",
+      title: "Quỹ Bản Mây",
+      description: "Xây trường cho trẻ em vùng cao. <script>alert(1)</script>",
+      images: ["/u/quy-ban-may/opengraph-image"],
+    })
 
     state.handler = () => ({ data: [] })
     const missingMeta = await generateMetadata({ params: Promise.resolve({ handle: "khong-ton-tai" }) })
-    expect(missingMeta).toEqual({
+    expect(missingMeta).toStrictEqual({
       title: "Không tìm thấy",
       robots: { index: false, follow: false },
     })

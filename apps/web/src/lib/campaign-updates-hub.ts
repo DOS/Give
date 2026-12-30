@@ -756,7 +756,7 @@ export function buildUpdatesHubMetadata(campaign: PublicCampaign | null): Metada
   }
 
   const canonicalPath = campaignUpdatesHref(campaign.slug)
-  const ogImageUrl = `/chien-dich/${encodeURIComponent(campaign.slug)}/opengraph-image`
+  const ogImageUrl = `/chien-dich/${encodeURIComponent(campaign.slug)}/cap-nhat/opengraph-image`
   const title = `Hành trình & Cập nhật: ${campaign.title}`
   const description = updatesHubMetaDescription(campaign)
 

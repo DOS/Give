@@ -91,10 +91,23 @@ describe("VietQrPosterStudioPage (/tao-poster-qr, DOS/Give#586)", () => {
     const bottomSection = topSections[topSections.length - 1]
     expect(bottomSection.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(bottomSection.querySelector('.btn-primary[href="/tao-chien-dich"]')).not.toBeNull()
-    for (const href of ["/tao-chien-dich", "/kiem-tra-sao-ke", "/nghi-dinh-93", "/du-toan", "/tro-ly"]) {
+    for (const href of [
+      "/tao-chien-dich",
+      "/kiem-tra-sao-ke",
+      "/nghi-dinh-93",
+      "/du-toan",
+      "/tro-ly",
+      "/huong-dan/tao-poster-vietqr",
+    ]) {
       expect(bottomSection.querySelector(`a[href="${href}"]`)).not.toBeNull()
     }
     expect(bottomSection.querySelector('a[href="/tro-ly"]')?.textContent).toContain("Hỏi Trợ lý Give")
+    const posterGuideLink = bottomSection.querySelector('a[href="/huong-dan/tao-poster-vietqr"]')
+    expect(posterGuideLink?.getAttribute("data-guide-deep-link")).toBe("tao-poster-vietqr")
+    expect(posterGuideLink?.className).toContain("min-h-11")
+    expect(posterGuideLink?.className).toContain("link")
+    expect(posterGuideLink?.className).toContain("print:hidden")
+    expect(posterGuideLink?.className).not.toContain("btn-primary")
 
     // FAQPage JSON-LD via safeJsonLd & visible FAQ content in SSR HTML
     const jsonLdScript = doc.querySelector('script[type="application/ld+json"]')

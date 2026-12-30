@@ -9,6 +9,7 @@ import {
   ChevronDownIcon,
   HeartIcon,
   LedgerIcon,
+  QrCodeIcon,
   ShieldIcon,
   SparkIcon,
   UsersIcon,
@@ -24,7 +25,7 @@ import {
 
 const PAGE_TITLE = "Hướng dẫn thiện nguyện minh bạch: kiểm tra, Nghị định 93, sao kê & CSR"
 const PAGE_DESCRIPTION =
-  "6 hướng dẫn từng bước bằng tiếng Việt dễ hiểu: kiểm tra bài kêu gọi từ thiện thật hay giả, ủng hộ an toàn và tra cứu biên nhận, tạo chiến dịch minh bạch trong 5 phút, gây quỹ chuẩn Nghị định 93/2021, sao kê công khai và tài trợ đối ứng CSR 1:1."
+  "8 hướng dẫn từng bước bằng tiếng Việt dễ hiểu: kiểm tra bài kêu gọi từ thiện thật hay giả, ủng hộ an toàn và tra cứu biên nhận, tạo chiến dịch minh bạch trong 5 phút, gây quỹ chuẩn Nghị định 93/2021, lập dự toán giải ngân, tạo poster VietQR an toàn, sao kê công khai và tài trợ đối ứng CSR 1:1."
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -68,6 +69,8 @@ function renderGuideIcon(icon: PublicGuideIconKey): ReactNode {
       return <HeartIcon width={24} height={24} />
     case "spark":
       return <SparkIcon width={24} height={24} />
+    case "qrcode":
+      return <QrCodeIcon width={24} height={24} />
   }
 }
 
@@ -103,8 +106,9 @@ export default function PublicGuideHubPage() {
               Hướng dẫn thiện nguyện minh bạch từng bước
             </h1>
             <p className="mt-3 max-w-[68ch] text-muted sm:mt-4">
-              Từ kiểm tra bài kêu gọi và ủng hộ an toàn, mở chiến dịch minh bạch trong 5 phút, chuẩn bị hồ sơ Nghị định
-              93/2021, kiểm tra sao kê không lộ thông tin cá nhân đến tài trợ đối ứng 1:1 cho doanh nghiệp.
+              Từ kiểm tra bài kêu gọi và ủng hộ an toàn, mở chiến dịch minh bạch trong 5 phút, lập dự toán giải ngân,
+              tạo poster VietQR, chuẩn bị hồ sơ Nghị định 93/2021, kiểm tra sao kê không lộ thông tin cá nhân đến tài
+              trợ đối ứng 1:1 cho doanh nghiệp.
             </p>
 
             <nav aria-label="Chuyển nhanh tới từng hướng dẫn" className="mt-6">
@@ -126,7 +130,7 @@ export default function PublicGuideHubPage() {
         </div>
       </section>
 
-      {/* 6 Step-by-Step Progressive-Disclosure Guides */}
+      {/* 8 Step-by-Step Progressive-Disclosure Guides */}
       <section
         id="danh-sach-huong-dan"
         aria-labelledby="huong-dan-list-heading"

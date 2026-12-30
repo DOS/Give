@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { CampaignEmailAlertActionState } from "@/app/chien-dich/[slug]/email-alert-actions"
-import { INVALID_EMAIL_MESSAGE, NEUTRAL_SUBSCRIBE_MESSAGE } from "@/lib/campaign-email-alerts"
+import { CONFIRM_TTL_HOURS, INVALID_EMAIL_MESSAGE, NEUTRAL_SUBSCRIBE_MESSAGE } from "@/lib/campaign-email-alerts"
 
 import { CampaignEmailAlertBox } from "./CampaignEmailAlertBox"
 
@@ -55,6 +55,27 @@ describe("CampaignEmailAlertBox (DOS/Give#1178)", () => {
     expect(liveHtml).toContain("Nhận thông báo qua email")
     expect(liveHtml).toContain("card")
     expect(liveHtml).not.toMatch(RAW_PALETTE_REGEX)
+  })
+
+  it("aligns InfoTip privacy & unsubscribe disclosure with /bao-mat v1.3 (DOS/Give#1495)", () => {
+    const action = vi.fn(async (): Promise<CampaignEmailAlertActionState> => ({ status: "idle" }))
+
+    for (const variant of ["prelaunch", "live"] as const) {
+      const html = renderToStaticMarkup(createElement(CampaignEmailAlertBox, { variant, action }))
+      const doc = new DOMParser().parseFromString(html, "text/html")
+      const privacyText = (doc.querySelector('[data-slot="infotip-popover"]')?.textContent ?? "")
+        .replace(/\s+/g, " ")
+        .trim()
+
+      expect(privacyText).toContain("qua liên kết hủy đăng ký trong mỗi thư")
+      expect(privacyText).toContain(
+        `sau 7 ngày kể từ khi liên kết xác nhận (hiệu lực ${CONFIRM_TTL_HOURS} giờ) hết hạn`
+      )
+      expect(privacyText).toContain("email đã hủy tự xóa sau 30 ngày")
+      expect(privacyText).toContain("email đã xác nhận được lưu cho đến khi bạn hủy nhận hoặc yêu cầu xóa")
+      expect(privacyText).not.toMatch(/1\s+cú\s+nhấp\s+chuột/i)
+      expect(privacyText).not.toMatch(/tự\s+xóa\s+sau\s+7\s+ngày(?=[.,;]|$)/i)
+    }
   })
 
   it("validates after blur/submit without premature page-load errors, clears on valid input, and displays neutral confirmation status", async () => {

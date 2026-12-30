@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 const ALERT_BENEFITS = [
   "Thông báo ngay khi chiến dịch sắp ra mắt chính thức mở gây quỹ.",
   "Cập nhật công khai về tiến độ thực hiện, giải ngân và báo cáo tổng kết.",
-  "Hủy nhận email bất cứ lúc nào bằng 1 cú nhấp chuột ngay trong mỗi thư.",
+  "Hủy nhận email bất cứ lúc nào qua liên kết hủy đăng ký trong mỗi thư.",
 ] as const
 
 /**

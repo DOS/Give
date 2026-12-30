@@ -63,6 +63,7 @@ export async function generateMetadata({ params }: { params: Promise<{ handle: s
   }
   const description = metaDescription(profile)
   const canonicalPath = organizerProfileHref(profile.handle)
+  const ogImageUrl = `${canonicalPath}/opengraph-image`
   return {
     title: profile.display_name,
     description,
@@ -74,6 +75,20 @@ export async function generateMetadata({ params }: { params: Promise<{ handle: s
       title: profile.display_name,
       description,
       url: canonicalPath,
+      images: [
+        {
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+          alt: profile.display_name,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: profile.display_name,
+      description,
+      images: [ogImageUrl],
     },
   }
 }

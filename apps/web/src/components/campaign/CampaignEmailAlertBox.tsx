@@ -11,6 +11,7 @@ import { BellIcon, CheckIcon, ClockIcon, ShareIcon } from "@/components/ui/icons
 import { Input } from "@/components/ui/Input"
 import {
   buildPrelaunchInviteSharePayload,
+  CONFIRM_TTL_HOURS,
   formatPrelaunchCountdownLabel,
   INVALID_EMAIL_MESSAGE,
   isSafeCampaignSlug,
@@ -59,8 +60,9 @@ const PRIVACY_INFO = (
       Give chỉ dùng địa chỉ email này để gửi thông báo cho đúng chiến dịch bạn đăng ký, không chia sẻ cho bên thứ ba.
     </p>
     <p>
-      Liên kết xác nhận có hiệu lực 48 giờ. Bạn có thể hủy nhận email bất cứ lúc nào bằng 1 cú nhấp chuột; email chưa
-      xác nhận tự xóa sau 7 ngày, email đã hủy tự xóa sau 30 ngày.
+      Bạn có thể hủy nhận email bất cứ lúc nào qua liên kết hủy đăng ký trong mỗi thư. Email chưa xác nhận tự xóa sau 7
+      ngày kể từ khi liên kết xác nhận (hiệu lực {CONFIRM_TTL_HOURS} giờ) hết hạn; email đã hủy tự xóa sau 30 ngày;
+      email đã xác nhận được lưu cho đến khi bạn hủy nhận hoặc yêu cầu xóa.
     </p>
   </div>
 )

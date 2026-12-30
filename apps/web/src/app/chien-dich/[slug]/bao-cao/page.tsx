@@ -280,6 +280,21 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
             campaignId={dossier.campaignId}
             surface="report"
             shareText={`Xem ${dossier.documentTitle.toLowerCase()} theo ${DOSSIER_DECREE_REFERENCE} của chiến dịch "${dossier.title}" trên Give.`}
+            statementCaption={{
+              title: dossier.title,
+              slug: dossier.slug,
+              variant: "dossier",
+              asset: bigIntLedger.asset,
+              paidVnd: bigIntLedger.paidVnd.toString(),
+              disbursedVnd: bigIntLedger.disbursedVnd.toString(),
+              refundedVnd: bigIntLedger.refundedVnd.toString(),
+              remainingVnd: bigIntLedger.remainingVnd.toString(),
+              unexplainedOutCount: bigIntLedger.unexplainedOutCount,
+              unexplainedOutVnd: bigIntLedger.unexplainedOutVnd.toString(),
+              explainedPercent: bigIntLedger.disbursementsExplainedPercent,
+              isInterim: caveats.isInterim,
+              isReconciled: bigIntLedger.isReconciled,
+            }}
           />
         </div>
       </header>

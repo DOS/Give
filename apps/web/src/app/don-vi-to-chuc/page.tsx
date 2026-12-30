@@ -400,6 +400,13 @@ export default function ForOrganizersPage() {
           <Link href="/de-xuat-csr" className="inline-flex min-h-11 items-center link">
             Tạo đề xuất tài trợ CSR 1:1 →
           </Link>
+          <Link
+            href="/huong-dan/tao-chien-dich-minh-bach"
+            data-guide-deep-link="tao-chien-dich-minh-bach"
+            className="inline-flex min-h-11 items-center link print:hidden"
+          >
+            Hướng dẫn tạo chiến dịch minh bạch trong 5 phút →
+          </Link>
         </div>
       </section>
 

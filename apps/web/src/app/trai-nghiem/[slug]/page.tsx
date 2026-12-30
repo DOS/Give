@@ -54,11 +54,13 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { overview } = dataset
   const isDefault = overview.slug === DEMO_CAMPAIGN.overview.slug
   const canonicalUrl = demoCampaignHref(overview.slug)
+  const ogImageUrl = `/trai-nghiem/${encodeURIComponent(overview.slug)}/opengraph-image`
   const realtime = getPublicTingeeRealtimeSummary()
   const defaultDescription = realtime.isRealtimeEnabled
     ? `Trải nghiệm trực tiếp cơ chế minh bạch của Give.vn trong 60 giây: câu chuyện dự án chi tiết, mô phỏng đối soát tự động dưới 60 giây (${realtime.scopePhrase}) & tài trợ đối ứng 1:1, lọc sao kê ngân hàng tức thì, chứng từ giải ngân theo mốc và Hồ sơ Nghị định 93/2021.`
     : PAGE_DESCRIPTION
   const description = isDefault ? defaultDescription : overview.summary
+  const socialTitle = `${overview.title} · Give`
 
   return {
     title: overview.title,
@@ -68,17 +70,23 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       type: "website",
       siteName: "Give",
       locale: "vi_VN",
-      title: `${overview.title} · Give`,
+      title: socialTitle,
       description,
       url: canonicalUrl,
       images: [
         {
-          url: `/trai-nghiem/${encodeURIComponent(overview.slug)}/opengraph-image`,
+          url: ogImageUrl,
           width: 1200,
           height: 630,
           alt: overview.title,
         },
       ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: socialTitle,
+      description,
+      images: [ogImageUrl],
     },
   }
 }

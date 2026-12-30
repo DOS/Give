@@ -61,7 +61,7 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
     expect(generateStaticParams()).toEqual(SAMPLE_CAMPAIGN_SLUGS.map((slug) => ({ slug })))
   })
 
-  it("generates clean canonical metadata per slug and returns empty metadata for unknown slugs", async () => {
+  it("generates clean canonical, 1200x630 OpenGraph, and Twitter card metadata per slug and returns empty metadata for unknown slugs (Give v110D, DOS/Give#1494)", async () => {
     const defaultMeta = await generateMetadata({ params: Promise.resolve({ slug: "nuoc-sach-ban-may" }) })
     expect(defaultMeta.title).toBe("Nước sạch Vùng cao Bản Mây (Dự án mẫu)")
     expect(defaultMeta.description).toContain("đối ứng 1:1")
@@ -73,8 +73,22 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
       siteName: "Give",
       locale: "vi_VN",
       title: "Nước sạch Vùng cao Bản Mây (Dự án mẫu) · Give",
+      description: defaultMeta.description,
       url: "/trai-nghiem/nuoc-sach-ban-may",
-      images: [{ url: "/trai-nghiem/nuoc-sach-ban-may/opengraph-image", width: 1200, height: 630 }],
+      images: [
+        {
+          url: "/trai-nghiem/nuoc-sach-ban-may/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Nước sạch Vùng cao Bản Mây (Dự án mẫu)",
+        },
+      ],
+    })
+    expect(defaultMeta.twitter).toStrictEqual({
+      card: "summary_large_image",
+      title: "Nước sạch Vùng cao Bản Mây (Dự án mẫu) · Give",
+      description: defaultMeta.description,
+      images: ["/trai-nghiem/nuoc-sach-ban-may/opengraph-image"],
     })
 
     const muongTeMeta = await generateMetadata({ params: Promise.resolve({ slug: "bua-com-vung-cao" }) })
@@ -83,6 +97,21 @@ describe("DemoCampaignSlugPage (/trai-nghiem/[slug], DOS/Give#984)", () => {
     expect(muongTeMeta.openGraph).toMatchObject({
       url: "/trai-nghiem/bua-com-vung-cao",
       title: "Bữa cơm dinh dưỡng cho 120 em nhỏ Mường Tè (Dự án mẫu) · Give",
+      description: muongTeMeta.description,
+      images: [
+        {
+          url: "/trai-nghiem/bua-com-vung-cao/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Bữa cơm dinh dưỡng cho 120 em nhỏ Mường Tè (Dự án mẫu)",
+        },
+      ],
+    })
+    expect(muongTeMeta.twitter).toStrictEqual({
+      card: "summary_large_image",
+      title: "Bữa cơm dinh dưỡng cho 120 em nhỏ Mường Tè (Dự án mẫu) · Give",
+      description: muongTeMeta.description,
+      images: ["/trai-nghiem/bua-com-vung-cao/opengraph-image"],
     })
 
     const unknownMeta = await generateMetadata({ params: Promise.resolve({ slug: "khong-ton-tai" }) })

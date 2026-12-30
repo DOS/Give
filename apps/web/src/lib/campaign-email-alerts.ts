@@ -1,4 +1,5 @@
 import { isPublicPrelaunch, type CampaignStatus } from "@/lib/campaigns"
+import { CANONICAL_GIVE_SHARE_ORIGIN, sanitizeGiveShareOrigin } from "@/lib/give-share-origin"
 import { isUuid } from "@/lib/ids"
 import {
   BRACKETED_VN_MOBILE_RE,
@@ -15,7 +16,7 @@ import { SLUG_PATTERN } from "@/lib/slug"
  */
 
 export const CONFIRM_TTL_HOURS = 48
-export const DEFAULT_PRELAUNCH_SHARE_ORIGIN = "https://give.vn"
+export const DEFAULT_PRELAUNCH_SHARE_ORIGIN = CANONICAL_GIVE_SHARE_ORIGIN
 export const PRELAUNCH_COUNTDOWN_TODAY_LABEL = "Sắp mở trong hôm nay"
 
 const DAY_MS = 86_400_000
@@ -151,26 +152,6 @@ export interface PrelaunchInviteSharePayload {
   url: string
   /** Ready-to-paste Zalo/Facebook clipboard payload combining `text` and `url`. */
   clipboardText: string
-}
-
-function isVercelPreviewHost(hostname: string): boolean {
-  const host = hostname.toLowerCase()
-  return host === "vercel.app" || host.endsWith(".vercel.app")
-}
-
-function resolvePrelaunchShareOrigin(origin?: string | null): string {
-  if (typeof origin !== "string") return DEFAULT_PRELAUNCH_SHARE_ORIGIN
-  const trimmed = origin.trim()
-  if (!trimmed || CONTROL_CHARS.test(trimmed)) return DEFAULT_PRELAUNCH_SHARE_ORIGIN
-  try {
-    const parsed = new URL(trimmed)
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return DEFAULT_PRELAUNCH_SHARE_ORIGIN
-    if (parsed.username || parsed.password || parsed.origin === "null") return DEFAULT_PRELAUNCH_SHARE_ORIGIN
-    if (isVercelPreviewHost(parsed.hostname)) return DEFAULT_PRELAUNCH_SHARE_ORIGIN
-    return parsed.origin
-  } catch {
-    return DEFAULT_PRELAUNCH_SHARE_ORIGIN
-  }
 }
 
 function cleanInviteTitlePunctuation(raw: string): string {
@@ -354,7 +335,7 @@ export function buildPrelaunchInviteSharePayload({
   origin,
 }: PrelaunchInviteShareInput): PrelaunchInviteSharePayload {
   const safeTitle = sanitizeInviteTitle(campaignTitle)
-  const resolvedOrigin = resolvePrelaunchShareOrigin(origin)
+  const resolvedOrigin = sanitizeGiveShareOrigin(origin)
   const safeSlug = typeof campaignSlug === "string" ? campaignSlug.trim() : ""
   const url = isSafeCampaignSlug(safeSlug) ? `${resolvedOrigin}/chien-dich/${safeSlug}` : `${resolvedOrigin}/chien-dich`
   const countdown = formatPrelaunchCountdownLabel(startsAt, now)

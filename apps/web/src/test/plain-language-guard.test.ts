@@ -37,6 +37,7 @@ const WAVE_1B_HOME_CHROME_SURFACES = [
 
 const PRIMARY_PUBLIC_SURFACES = [
   ...WAVE_1B_HOME_CHROME_SURFACES,
+  "app/opengraph-image.tsx",
   "components/TransferDetails.tsx",
   "app/quan-ly/sao-ke/page.tsx",
   "app/quan-ly/sao-ke/UploadForm.tsx",
@@ -63,6 +64,7 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/to-chuc/page.tsx",
   "app/to-chuc/OrganizerFilterSheet.tsx",
   "app/u/[handle]/page.tsx",
+  "app/u/[handle]/opengraph-image.tsx",
   "app/nghi-dinh-93/page.tsx",
   "app/nghi-dinh-93/opengraph-image.tsx",
   "app/du-toan/page.tsx",
@@ -85,7 +87,10 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/email/confirm/page.tsx",
   "components/campaign/CampaignEmailAlertBox.tsx",
   "app/chien-dich/[slug]/dong-hanh/PublicPledgePreview.tsx",
+  "app/chien-dich/[slug]/opengraph-image.tsx",
   "app/chien-dich/[slug]/cap-nhat/page.tsx",
+  "app/chien-dich/[slug]/cap-nhat/opengraph-image.tsx",
+  "lib/campaign-updates-hub.ts",
   "app/chien-dich/[slug]/ap-phich/page.tsx",
   "app/chien-dich/[slug]/bao-cao/page.tsx",
   "app/chien-dich/[slug]/bao-cao/ReportToolbar.tsx",
@@ -95,6 +100,7 @@ const PRIMARY_PUBLIC_SURFACES = [
   "app/u/[handle]/report/PrintOrganizerReportButton.tsx",
   "components/layout/SiteFooter.tsx",
   "app/trai-nghiem/[slug]/page.tsx",
+  "app/trai-nghiem/[slug]/opengraph-image.tsx",
   "app/trai-nghiem/DemoShowcase.tsx",
   "components/assistant/sse-client.ts",
   "components/campaign/CampaignPreflightAssistant.tsx",
@@ -136,6 +142,7 @@ const PRIMARY_PUBLIC_SURFACES = [
   "lib/organizer-faq-replies.ts",
   "components/organizer/OrganizerFaqReplyKit.tsx",
   "lib/campaign-share-caption.ts",
+  "lib/statement-share-caption.ts",
   "components/ShareButtons.tsx",
 ] as const
 
@@ -353,5 +360,59 @@ describe("plain-language guard on primary public surfaces (DOS/Give#1027, #1052,
     expect(decreeMatches).toHaveLength(1)
     expect(decreeMatches[0].relPath).toBe("components/ui/TrustLine.tsx")
     expect(decreeMatches[0].text).toBe("Theo Nghị định 93 ↗")
+  })
+
+  it("forbids bare 7-day purge and 1-click unsubscribe regressions across campaign email alert surfaces (DOS/Give#1495)", () => {
+    const CAMPAIGN_EMAIL_ALERT_SURFACES = [
+      "components/campaign/CampaignEmailAlertBox.tsx",
+      "server/email/campaign-alerts.ts",
+      "app/email/confirm/page.tsx",
+    ] as const
+    const FORBIDDEN_ALERT_COPY_RULES: readonly { label: string; pattern: RegExp }[] = [
+      { label: "1 cú nhấp chuột", pattern: /1\s+cú\s+nhấp\s+chuột/i },
+      { label: "bare tự xóa sau 7 ngày", pattern: /tự\s+xóa\s+sau\s+7\s+ngày(?=[.,;]|$)/i },
+    ]
+    const findAlertCopyViolations = (source: string, fileName: string) => {
+      const violations: string[] = []
+      for (const entry of extractVisibleStrings(source, fileName)) {
+        for (const rule of FORBIDDEN_ALERT_COPY_RULES) {
+          if (rule.pattern.test(entry.text)) {
+            violations.push(
+              `${fileName}:${entry.line} matched forbidden alert copy "${rule.label}" in ${JSON.stringify(entry.text)}`
+            )
+          }
+        }
+      }
+      return violations
+    }
+
+    // Self-check: catches regressions while allowing /bao-mat v1.3 phrasing
+    expect(
+      findAlertCopyViolations(
+        `export const ok = <p>Hủy nhận email bất cứ lúc nào qua liên kết hủy đăng ký trong mỗi thư. Email chưa xác nhận tự xóa sau 7 ngày kể từ khi liên kết xác nhận (hiệu lực 48 giờ) hết hạn.</p>`,
+        "ok.tsx"
+      )
+    ).toEqual([])
+    expect(
+      findAlertCopyViolations(
+        `export const bad1 = <p>Hủy nhận email bất cứ lúc nào bằng 1 cú nhấp chuột.</p>`,
+        "bad1.tsx"
+      ).length
+    ).toBeGreaterThan(0)
+    expect(
+      findAlertCopyViolations(`export const bad2 = <p>dữ liệu chưa xác nhận sẽ tự xóa sau 7 ngày.</p>`, "bad2.tsx")
+        .length
+    ).toBeGreaterThan(0)
+    expect(
+      findAlertCopyViolations(
+        `export const bad3 = <p>email chưa xác nhận tự xóa sau 7 ngày, email đã hủy</p>`,
+        "bad3.tsx"
+      ).length
+    ).toBeGreaterThan(0)
+
+    for (const relPath of CAMPAIGN_EMAIL_ALERT_SURFACES) {
+      const source = readFileSync(join(SRC, relPath), "utf8")
+      expect(findAlertCopyViolations(source, relPath)).toEqual([])
+    }
   })
 })

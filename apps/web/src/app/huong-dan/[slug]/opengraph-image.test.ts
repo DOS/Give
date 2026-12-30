@@ -51,11 +51,11 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe("PublicGuideDetailOpenGraphImage (/huong-dan/[slug]/opengraph-image, Give v107B #1458 & v108B #1469)", () => {
-  it("declares static params for all 6 canonical slugs, dynamicParams = false, and plain-Vietnamese 1200x630 PNG metadata", () => {
+describe("PublicGuideDetailOpenGraphImage (/huong-dan/[slug]/opengraph-image, Give v107B #1458, v108B #1469 & v110C #1493)", () => {
+  it("declares static params for all 8 canonical slugs, dynamicParams = false, and plain-Vietnamese 1200x630 PNG metadata", () => {
     expect(dynamicParams).toBe(false)
     expect(generateStaticParams()).toEqual(PUBLIC_GUIDE_SLUGS.map((slug) => ({ slug })))
-    expect(generateStaticParams()).toHaveLength(6)
+    expect(generateStaticParams()).toHaveLength(8)
     expect(alt).toBe("Hướng dẫn thiện nguyện minh bạch · Give.vn")
     expect(alt).not.toMatch(FORBIDDEN_VENDOR_JARGON)
     expect(detectTextPiiKinds(alt)).toEqual([])
@@ -64,7 +64,7 @@ describe("PublicGuideDetailOpenGraphImage (/huong-dan/[slug]/opengraph-image, Gi
     expect(OG_COLORS.primary).toBe("#047857")
   })
 
-  it("renders distinct 1200x630 PNG cards with public cache headers, nosniff, zero SSRF, zero truncation, zero vendor jargon, #1208 neutrality, and zero PII for all 6 slugs", async () => {
+  it("renders distinct 1200x630 PNG cards with public cache headers, nosniff, zero SSRF, zero truncation, zero vendor jargon, #1208 neutrality, and zero PII for all 8 slugs", async () => {
     const externalFetchUrls: string[] = []
     vi.stubGlobal(
       "fetch",
@@ -128,6 +128,8 @@ describe("PublicGuideDetailOpenGraphImage (/huong-dan/[slug]/opengraph-image, Gi
       "Kiem-Tra-Tu-Thien",
       "Ung-Ho-An-Toan",
       "Tao-Chien-Dich-Minh-Bach",
+      "Lap-Du-Toan-Giai-Ngan",
+      "Tao-Poster-Vietqr",
       "__proto__",
       "constructor",
     ]) {

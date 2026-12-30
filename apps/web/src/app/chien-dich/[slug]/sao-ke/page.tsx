@@ -41,7 +41,7 @@ import {
 } from "@/lib/campaigns"
 import { donationStatusLabel } from "@/lib/contributions"
 import { csvFilenameSlug } from "@/lib/csv"
-import { sanitizeDecree93Origin } from "@/lib/decree-93-report"
+import { computeDecree93LedgerBigInt, sanitizeDecree93Origin } from "@/lib/decree-93-report"
 import { formatDate, formatDateTime, formatVnd } from "@/lib/format"
 import { buildBreadcrumbListJsonLd, buildStatementDatasetJsonLd, safeJsonLd } from "@/lib/jsonld"
 import { SLUG_PATTERN } from "@/lib/slug"
@@ -445,6 +445,7 @@ export default async function StatementPage({
         ]
       : []),
   ]
+  const statementShareLedger = computeDecree93LedgerBigInt({ totals })
 
   return (
     <div className="statement-print-root container-page pt-6 pb-16 sm:pt-8 lg:pb-24 print:pt-0 print:pb-0">
@@ -576,6 +577,20 @@ export default async function StatementPage({
               origin={origin}
               campaignId={campaign.id}
               shareText={`Xem sao kê công khai và chứng từ giải ngân của chiến dịch "${campaign.title}" trên Give.`}
+              statementCaption={{
+                title: campaign.title,
+                slug: campaign.slug,
+                variant: "statement",
+                asset: statementShareLedger.asset,
+                paidVnd: statementShareLedger.paidVnd.toString(),
+                disbursedVnd: statementShareLedger.disbursedVnd.toString(),
+                refundedVnd: statementShareLedger.refundedVnd.toString(),
+                remainingVnd: statementShareLedger.remainingVnd.toString(),
+                unexplainedOutCount: statementShareLedger.unexplainedOutCount,
+                unexplainedOutVnd: statementShareLedger.unexplainedOutVnd.toString(),
+                explainedPercent: statementShareLedger.disbursementsExplainedPercent,
+                isReconciled: statementShareLedger.isReconciled,
+              }}
             />
           </section>
         </div>

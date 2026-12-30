@@ -12,10 +12,34 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2026-12-30): Active Development (Give v108 LIVE → Give v109 on
-> `dev`).** **Give v108** is LIVE on Production (`https://give.vn`, `PR #1481`,
-> `9b7aad7eec4a697c49471162db3f3b56efd9159f`, Vercel
-> `dpl_Dfo5iNwKCzupXTga5A89pyyKmUyJ`, `● Ready`, 21/21 live routes HTTP `200`).
+> **Status (2026-12-30): Active Development (Give v109 LIVE → Give v110 on
+> `dev`).** **Give v109** is LIVE on Production (`https://give.vn`, `PR #1490`,
+> `5bc9fad95aa2382e6aa274dc772e3bb024a48ee0`, Vercel
+> `dpl_3nLUZTm1zUUZT5PUDRkC7uYBv6Ph`, `● Ready`, 31/31 live routes HTTP `200`).
+
+- Give v110A: Post-v109 P2 hardening (FAQ replies, community replies, and
+  pre-launch invites use the shared `give-share-origin.ts` origin sanitizer, so
+  their links only point to `give.vn` or a safe `*.give.vn`; FAQ and community
+  replies also reject typographic-dash `GV–DEMO–` codes; a year range no longer
+  hides an emoji-split phone next to it; campaign alert titles and excerpts are
+  capped without splitting an emoji) & Give v109 LIVE docs sync (`#1491`).
+
+### Give v109 (2026-12-30)
+
+Promoted to Production via `PR #1490` (`main`
+`5bc9fad95aa2382e6aa274dc772e3bb024a48ee0`, `dev`
+`34f281a08c78baa50a1ee8cb0da2c80145aaa430`, Vercel
+`dpl_3nLUZTm1zUUZT5PUDRkC7uYBv6Ph` / `https://give-8mahvd3aj-metados.vercel.app`,
+`● Ready`, aliased to `https://give.vn`). Verified `31/31` live routes HTTP
+`200`: `/`, `/huong-dan` and all 6 `/huong-dan/[slug]` guides, `/bao-mat`,
+`/kiem-tra`, `/kiem-tra-sao-ke`, `/minh-bach`, `/tro-ly`, `/tao-poster-qr`,
+`/gioi-thieu`, `/chien-dich`, `/tao-chien-dich`, `/de-xuat-csr`,
+`/nghi-dinh-93`, `/du-toan`, `/don-vi-to-chuc`, `/doanh-nghiep`,
+`/trai-nghiem/bua-com-vung-cao`, `/sitemap.xml`, `/api/speculation-rules`, and 6
+OG images (`image/png`) for `/`, `/kiem-tra`, `/minh-bach`, `/tro-ly`,
+`/tao-poster-qr` and `/gioi-thieu`. Rollback baseline: Give v108
+(`9b7aad7eec4a697c49471162db3f3b56efd9159f`, Vercel
+`dpl_Dfo5iNwKCzupXTga5A89pyyKmUyJ`).
 
 - Give v109A: Post-v108 P2 hardening (campaign invite caption follows the
   progress-bar option and needs a usable payment account; one
@@ -24,7 +48,16 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
   punycode, hosts over 253 characters, and split-digit subdomains;
   typographic-dash `GV–DEMO–` codes and emoji-split phones; titles keep their
   clean text when only an emoji- or keycap-split number is removed) & Give v108
-  LIVE docs sync (`#1482`).
+  LIVE docs sync (`#1482` / `#1487`, `219b2726`)
+- Give v109B: Campaign alert emails show plain-text excerpts instead of raw
+  Markdown (`#1474` / `#1485`, `07f68be2`)
+- Give v109C: `/bao-mat` v1.3 discloses campaign email subscribers and how long
+  their data is kept (`#1475` Step 1 / `#1486`, `e406cb17`); the 90-day purge
+  after a campaign closes (Step 2, DOS/DOS.Me) is still open
+- Give v109D: `1200×630` OG & Twitter metadata on `/kiem-tra`, `/minh-bach`,
+  `/tro-ly`, `/tao-poster-qr`, and `/gioi-thieu` (`#1483` / `#1488`, `1779a65e`)
+- Give v109E: Canonical `/huong-dan/[slug]` links, share buttons, and A4 print
+  layout on the guides (`#1484` / `#1489`, `34f281a0`)
 
 ### Give v108 (2026-12-30)
 

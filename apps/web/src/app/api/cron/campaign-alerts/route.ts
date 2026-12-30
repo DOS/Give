@@ -60,6 +60,13 @@ interface ParsedContinuationBody {
   backoffMs: number
 }
 
+/** Keeps at most `max` code points without splitting an emoji; the UTF-16 pre-cap bounds work on oversized input. */
+function sliceCodePoints(value: string, max: number): string {
+  return Array.from(value.slice(0, max * 2))
+    .slice(0, max)
+    .join("")
+}
+
 function parseBody(raw: unknown): ParsedContinuationBody | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
   const body = raw as Record<string, unknown>
@@ -86,10 +93,12 @@ function parseBody(raw: unknown): ParsedContinuationBody | null {
   }
 
   const updateTitle =
-    typeof body.updateTitle === "string" && body.updateTitle.trim() !== "" ? body.updateTitle.slice(0, 200) : null
+    typeof body.updateTitle === "string" && body.updateTitle.trim() !== ""
+      ? sliceCodePoints(body.updateTitle, 200)
+      : null
   const updateExcerpt =
     typeof body.updateExcerpt === "string" && body.updateExcerpt.trim() !== ""
-      ? Array.from(body.updateExcerpt).slice(0, 500).join("")
+      ? sliceCodePoints(body.updateExcerpt, 500)
       : null
 
   let updateId: string | null = null

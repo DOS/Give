@@ -139,6 +139,13 @@ describe("buildPrelaunchInviteSharePayload (DOS/Give#1426)", () => {
       "javascript:alert(1)",
       "https://give.vn@evil.example",
       "https://give.vn\nEvil: 1",
+      "http://beta.give.vn",
+      "http://localhost:3000",
+      "https://evil.example",
+      "https://beta.give.vn:8443",
+      "https://xn--bta-9ma.give.vn",
+      "https://0901.234567.give.vn",
+      "https://gv-demo-2026.give.vn",
     ]) {
       const fallback = buildPrelaunchInviteSharePayload({
         campaignTitle: "Xây trường Bản Mây",

@@ -23,6 +23,7 @@
 import { detectTextPiiKinds } from "@/lib/pii-guard"
 import { SLUG_PATTERN } from "@/lib/slug"
 
+import { containsGvCode, sanitizeGiveShareOrigin } from "../give-share-origin"
 import {
   CANONICAL_GIVE_ORIGIN,
   classifyLinkTarget,
@@ -38,14 +39,11 @@ import { SCREENING_PILLARS, type ScreeningReport } from "./types"
 export const COMMUNITY_REPLY_COPY_LABEL = "Chép nhận xét đăng bình luận"
 export const COMMUNITY_REPLY_TOAST_LABEL = "nhận xét đăng bình luận"
 
-const GIVE_HOSTNAME_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*give\.vn$/
 const GIVE_CAMPAIGN_PATH_RE = /^\/?(?:chien-dich|campaigns)\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\/|$)/i
 const SLUG_LONG_DIGITS_RE = /\d{9,}/
 const BARE_LONG_NUMERIC_SEGMENT_RE = /^\d{9,20}$/
 const NON_SOCIAL_LONG_DIGIT_RUN_RE = /(?<!\d)\d{9,16}(?!\d)/
 const VN_PHONE_OR_CCCD_DIGITS_RE = /^(?:0[35789]\d{8}|84[35789]\d{8}|02\d{8,9}|842\d{8,9}|0\d{11})$/
-const GV_DEMO_CODE_RE = /(?<![\p{L}0-9])GV-DEMO-[A-Z0-9]{2,12}(?![\p{L}0-9])/iu
-const GV_RECEIPT_CODE_RE = /(?<![\p{L}0-9])GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6,10}(?![\p{L}0-9])/iu
 
 const SOCIAL_NUMERIC_ID_PLATFORMS: ReadonlySet<LinkPlatform> = new Set([
   "facebook",
@@ -72,10 +70,6 @@ export interface CheckerCommunityReplyInput {
   hasPublicStatement?: boolean
   /** Optional origin override; strictly restricted to `https://give.vn` or `https://*.give.vn`. */
   origin?: string | null
-}
-
-function containsGvCode(text: string): boolean {
-  return GV_DEMO_CODE_RE.test(text) || GV_RECEIPT_CODE_RE.test(text)
 }
 
 function isSafeSocialNumericPostId(value: string): boolean {
@@ -172,30 +166,12 @@ function hasDecodedTargetUrlPii(safeTargetUrl: string): boolean {
 }
 
 /**
- * Sanitizes an origin strictly to `https://give.vn` or `https://*.give.vn`.
- * Canonicalizes `https://www.give.vn` (and trailing root dot) to `https://give.vn`.
- * Rejects non-HTTPS, port-bearing, credential-bearing, `*.vercel.app`, localhost,
- * numeric (`>= 9`-digit) or PII/`GV…`-bearing subdomains, or third-party hosts by
- * falling back to `https://give.vn`.
+ * Sanitizes an origin strictly to `https://give.vn` or a safe
+ * `https://<subdomain>.give.vn` with the shared `sanitizeGiveShareOrigin`
+ * rules (rejects punycode, over-long, numeric PII-like, and `GV…` subdomains).
  */
 export function sanitizeCommunityReplyOrigin(origin?: string | null): string {
-  if (typeof origin !== "string") return CANONICAL_GIVE_ORIGIN
-  const trimmed = origin.trim()
-  if (!trimmed) return CANONICAL_GIVE_ORIGIN
-  try {
-    const parsed = new URL(trimmed)
-    if (parsed.protocol !== "https:") return CANONICAL_GIVE_ORIGIN
-    if (parsed.port !== "" || parsed.username !== "" || parsed.password !== "") return CANONICAL_GIVE_ORIGIN
-    const host = parsed.hostname.toLowerCase().replace(/\.$/, "")
-    if (!GIVE_HOSTNAME_RE.test(host)) return CANONICAL_GIVE_ORIGIN
-    if (SLUG_LONG_DIGITS_RE.test(host) || detectTextPiiKinds(host).length > 0 || containsGvCode(host)) {
-      return CANONICAL_GIVE_ORIGIN
-    }
-    if (host === "www.give.vn") return CANONICAL_GIVE_ORIGIN
-    return `https://${host}`
-  } catch {
-    return CANONICAL_GIVE_ORIGIN
-  }
+  return sanitizeGiveShareOrigin(origin)
 }
 
 /**
