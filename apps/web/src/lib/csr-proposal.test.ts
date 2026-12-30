@@ -376,30 +376,41 @@ describe("csr-proposal engine (DOS/Give#552)", () => {
       expect(detectTextPiiKinds(multiBillion)).toEqual([])
 
       const zeroBudget = buildCsrExecutivePitchMessage({
+        sectorId: "nuoc-sach-moi-truong",
+        ratioId: "2:1",
+        durationDays: 45,
         communityTargetVnd: BigInt(0),
-        maxSponsorMatchVnd: BigInt(0),
+        maxSponsorMatchVnd: BigInt(150_000_000),
       })
       expect(zeroBudget).toContain("0 ₫")
-      expect(zeroBudget).toContain("https://give.vn/de-xuat-csr")
-      expect(zeroBudget).not.toMatch(/\/de-xuat-csr\?/)
+      expect(zeroBudget).toContain("Tùy chỉnh ngân sách trên công cụ đề xuất")
+      const zeroUrl = new URL(zeroBudget.match(/https:\/\/[^\s)]+\/de-xuat-csr\?[^\s)]+/)![0])
+      expect(zeroUrl.searchParams.get("sector")).toBe("nuoc-sach-moi-truong")
+      expect(zeroUrl.searchParams.get("ratio")).toBe("2:1")
+      expect(zeroUrl.searchParams.get("days")).toBe("45")
+      expect(zeroUrl.searchParams.get("cap")).toBe("150.000.000")
+      expect(zeroUrl.searchParams.has("goal")).toBe(false)
       expect(detectTextPiiKinds(zeroBudget)).toEqual([])
 
-      // Custom campaign title round-trips in the scenario URL cleanly
+      // Custom campaign title with grouped billion-VND amounts & dotted date ranges survives both pitch & URL round-trip
       const customTitleMsg = buildCsrExecutivePitchMessage({
         sectorId: "giao-duc",
-        campaignTitle: "Thư viện xanh cho học sinh Hà Giang 2026",
+        campaignTitle: "Quỹ học bổng 1.000.000.000 đồng (01.06.2026 - 30.06.2026)",
+        sponsorCompanyName: "Tập đoàn Quỹ 25.000.000.000 ₫ Xanh Việt",
         communityTargetVnd: BigInt(120_000_000),
         maxSponsorMatchVnd: BigInt(120_000_000),
         ratioId: "1:1",
         durationDays: 30,
       })
+      expect(customTitleMsg).toContain('"Quỹ học bổng 1.000.000.000 đồng (01.06.2026 - 30.06.2026)"')
+      expect(customTitleMsg).toContain("Tập đoàn Quỹ 25.000.000.000 ₫ Xanh Việt")
       const customUrl = new URL(customTitleMsg.match(/https:\/\/[^\s)]+\/de-xuat-csr\?[^\s)]+/)![0])
       expect(parseCsrFunnelSearchParams(customUrl.search)).toEqual({
         sector: "giao-duc",
         cap: BigInt(120_000_000),
         goal: BigInt(120_000_000),
         ratio: "1:1",
-        title: "Thư viện xanh cho học sinh Hà Giang 2026",
+        title: "Quỹ học bổng 1.000.000.000 đồng (01.06.2026 - 30.06.2026)",
         days: 30,
       })
       expect(detectTextPiiKinds(customTitleMsg)).toEqual([])

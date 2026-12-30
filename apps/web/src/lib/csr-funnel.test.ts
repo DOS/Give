@@ -140,12 +140,15 @@ describe("csr-funnel zero-PII scenario helpers (DOS/Give#799)", () => {
     expect(sanitizeCsrFunnelTitle(`${"A".repeat(114)} +1 (415) 555-2671`)).toBeUndefined()
     expect(sanitizeCsrFunnelTitle(`${"A".repeat(116)} 19034567890123`)).toBeUndefined()
 
-    // Normal public titles with 4-digit years and item counts remain intact
+    // Normal public titles with 4-digit years, grouped VND amounts, and dotted date ranges remain intact
     expect(sanitizeCsrFunnelTitle("Tiếp sức đến trường & 200 suất học bổng vùng cao 2026")).toBe(
       "Tiếp sức đến trường & 200 suất học bổng vùng cao 2026"
     )
     expect(sanitizeCsrFunnelTitle("Nước sạch học đường năm học 2026 - 2027")).toBe(
       "Nước sạch học đường năm học 2026 - 2027"
+    )
+    expect(sanitizeCsrFunnelTitle("Quỹ học bổng 1.000.000.000 đồng (01.06.2026 - 30.06.2026)")).toBe(
+      "Quỹ học bổng 1.000.000.000 đồng (01.06.2026 - 30.06.2026)"
     )
   })
 

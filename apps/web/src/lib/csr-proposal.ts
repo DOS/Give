@@ -694,10 +694,16 @@ const MAX_EXECUTIVE_SCENARIO_VND = BigInt("999999999999999")
 const ALLOWED_SCENARIO_RATIOS = new Set<string>(CSR_RATIO_OPTIONS.map((option) => option.id))
 const EXEC_ZERO_WIDTH_RE = /[\u00AD\u200B-\u200D\u2060\uFEFF\uE000-\uF8FF]/g
 const EXEC_CONTROL_BIDI_RE = /[\u0000-\u001F\u007F-\u009F\u200E\u200F\u202A-\u202E\u2066-\u2069]/g
+const EXEC_DATE_RANGE_RE =
+  /(?<![\d/.-])(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})\s*[-–]\s*(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})(?![\d/.-])/g
+const EXEC_SINGLE_DATE_RE = /(?<![\d/.-])(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})(?![\d/.-])/g
+const EXEC_GROUPED_VND_RE = /(?<![\d.,+])[1-9]\d{0,2}(?:[.,]\d{3})+(?![\d.,])/g
+const EXEC_PII_LABEL_BEFORE_RE =
+  /(?:(?<!\p{L})(?:số\s+tài\s+khoản|so\s+tai\s+khoan|tài\s+khoản|tai\s+khoan|số\s*TK|so\s*TK|SOTK|STK|TK|ACC|CCCD|CMND|ĐTDĐ|DTDD|SĐT|SDT|ĐT|DT|TEL|PHONE|HOTLINE)(?:\s+(?:số|so))?)(?:\s*[:#.\-=])?\s*$/iu
 const EXEC_INTL_PHONE_RE = /(?<!\d)(?:\(\s*\+[1-9]\d{0,2}\s*\)|\+[1-9]|00[1-9])(?:[ \t.()-]{0,3}\d){7,14}(?!\d)/g
 const EXEC_AREA_CODE_PHONE_RE = /(?<!\d)\(\s*\d{2,4}\s*\)[ \t.-]*\d{3,4}[ \t.-]+\d{3,4}(?!\d)/g
 const EXEC_VN_PHONE_RE =
-  /(?<![\d+])(?:\(\s*(?:\+?84|0)\d{0,3}\s*\)(?:[\s.()-]*\d){6,11}|(?:\+84|0)(?:[\s.()-]*\d){8,11})(?!\d)/g
+  /(?<![\d+.,/])(?:\(\s*(?:\+?84|0(?:[35789]|2\d))\d{0,2}\s*\)(?:[\s.()-]*\d){6,10}|(?:\+84[\s.()-]*(?:\(\s*0\s*\)[\s.()-]*)?|0)(?:[35789]|2\d)(?:[\s.()-]*\d){7,9})(?!\d)/g
 const EXEC_EMPTY_BRACKETS_RE = /[([\uFF08]\s*[)\]\uFF09]/g
 const EXEC_ORPHAN_LABEL_RE =
   /(?:^|[\s\-–\u2014,:;|/•·])(?:email|số\s+tài\s+khoản|so\s+tai\s+khoan|tài\s+khoản|tai\s+khoan|số\s*TK|so\s*TK|SOTK|STK|CCCD|CMND|ĐTDĐ|DTDD|SĐT|SDT|liên\s+hệ|LH|gọi|hotline)(?:\s*[:#.\-=])?\s*$/iu
@@ -758,6 +764,66 @@ function cleanupRedactedArtifacts(text: string): string {
   return out
 }
 
+function encodeAlphaIndex(index: number): string {
+  let n = index
+  let label = ""
+  do {
+    label = String.fromCharCode(65 + (n % 26)) + label
+    n = Math.floor(n / 26) - 1
+  } while (n >= 0)
+  return label
+}
+
+/**
+ * Temporarily shelters non-PII date ranges, dates, and thousands-grouped VND
+ * amounts (when not preceded by a phone/account/CCCD label) behind alpha-only
+ * tokens so phone scrubbers never corrupt values like `1.000.000.000 đồng` or
+ * `01.06.2026 - 30.06.2026`.
+ */
+function shelterSafeExecutiveTokens(text: string): { text: string; restore: (value: string) => string } {
+  let prefix = "EXCSAFETOK"
+  while (text.includes(prefix)) {
+    prefix += "X"
+  }
+  const tokens: { placeholder: string; original: string }[] = []
+  let sheltered = text
+
+  const shelterPattern = (pattern: RegExp, checkPiiLabel: boolean) => {
+    const re = new RegExp(pattern.source, pattern.flags)
+    sheltered = sheltered.replace(re, (match, ...args) => {
+      const offset = args[args.length - 2] as number
+      if (checkPiiLabel) {
+        const before = sheltered.slice(Math.max(0, offset - 40), offset)
+        if (EXEC_PII_LABEL_BEFORE_RE.test(before)) {
+          return match
+        }
+      }
+      const placeholder = `${prefix}${encodeAlphaIndex(tokens.length)}END`
+      tokens.push({ placeholder, original: match })
+      return placeholder
+    })
+  }
+
+  shelterPattern(EXEC_DATE_RANGE_RE, false)
+  shelterPattern(EXEC_SINGLE_DATE_RE, false)
+  shelterPattern(EXEC_GROUPED_VND_RE, true)
+
+  if (tokens.length === 0) {
+    return { text, restore: (value) => value }
+  }
+
+  return {
+    text: sheltered,
+    restore: (value) => {
+      let restored = value
+      for (const token of tokens) {
+        restored = restored.replace(token.placeholder, token.original)
+      }
+      return restored
+    },
+  }
+}
+
 function scrubCsrExecutiveText(raw: string | undefined, maxLength = 120): string {
   if (typeof raw !== "string") return ""
   const preNormalized = raw
@@ -769,15 +835,17 @@ function scrubCsrExecutiveText(raw: string | undefined, maxLength = 120): string
     .trim()
   if (!preNormalized) return ""
 
-  const firstPass = stripExecutivePhones(preNormalized)
+  const sheltered = shelterSafeExecutiveTokens(preNormalized)
+  const firstPass = stripExecutivePhones(sheltered.text)
   const sharedScrubbed = scrubCampaignTitleForShare(firstPass.text).replace(/[<>]/g, "").trim()
   if (!sharedScrubbed) return ""
 
   const secondPass = stripExecutivePhones(sharedScrubbed)
+  const restored = sheltered.restore(secondPass.text)
   const scrubbed =
     firstPass.redacted || secondPass.redacted
-      ? cleanupRedactedArtifacts(secondPass.text)
-      : secondPass.text.replace(/\s+/g, " ").trim()
+      ? cleanupRedactedArtifacts(restored)
+      : restored.replace(/\s+/g, " ").trim()
   if (!scrubbed) return ""
 
   const chars = Array.from(scrubbed)
@@ -805,22 +873,22 @@ function buildCsrExecutiveScenarioUrl(
   math: CsrProposalMath,
   durationDays: number,
   customTitle?: string
-): string {
+): { url: string; hasCompleteAmounts: boolean } {
   const safeOrigin = sanitizeSafeExecutiveOrigin(origin)
   const hasPositiveCap = math.maxSponsorMatchVnd > BigInt(0) && math.maxSponsorMatchVnd <= MAX_EXECUTIVE_SCENARIO_VND
   const hasPositiveGoal = math.communityTargetVnd > BigInt(0) && math.communityTargetVnd <= MAX_EXECUTIVE_SCENARIO_VND
-
-  if (!hasPositiveCap || !hasPositiveGoal) {
-    return `${safeOrigin}/de-xuat-csr`
-  }
 
   const params = new URLSearchParams()
   params.set("sector", sectorId)
   // Dot-grouped VND amounts round-trip losslessly through `parseCsrFunnelSearchParams`
   // (`parseVndBigInt`) while remaining exempt from `detectTextPiiKinds` 9–16 digit
   // bank-account heuristics.
-  params.set("cap", formatBigIntCount(math.maxSponsorMatchVnd))
-  params.set("goal", formatBigIntCount(math.communityTargetVnd))
+  if (hasPositiveCap) {
+    params.set("cap", formatBigIntCount(math.maxSponsorMatchVnd))
+  }
+  if (hasPositiveGoal) {
+    params.set("goal", formatBigIntCount(math.communityTargetVnd))
+  }
   if (ALLOWED_SCENARIO_RATIOS.has(math.ratioLabel)) {
     params.set("ratio", math.ratioLabel)
   }
@@ -837,9 +905,15 @@ function buildCsrExecutiveScenarioUrl(
   const candidateUrl = `${safeOrigin}/de-xuat-csr?${params.toString()}`
   if (detectTextPiiKinds(candidateUrl).length > 0) {
     params.delete("title")
-    return `${safeOrigin}/de-xuat-csr?${params.toString()}`
+    return {
+      url: `${safeOrigin}/de-xuat-csr?${params.toString()}`,
+      hasCompleteAmounts: hasPositiveCap && hasPositiveGoal,
+    }
   }
-  return candidateUrl
+  return {
+    url: candidateUrl,
+    hasCompleteAmounts: hasPositiveCap && hasPositiveGoal,
+  }
 }
 
 function assembleCsrExecutivePitchLines(params: {
@@ -848,8 +922,9 @@ function assembleCsrExecutivePitchLines(params: {
   durationDays: number
   math: CsrProposalMath
   scenarioUrl: string
+  hasCompleteAmounts: boolean
 }): string {
-  const { sponsorCompany, campaignTitle, durationDays, math, scenarioUrl } = params
+  const { sponsorCompany, campaignTitle, durationDays, math, scenarioUrl, hasCompleteAmounts } = params
 
   const line1 = sponsorCompany
     ? `Gửi Sếp / Ban CSR ${sponsorCompany}: Đề xuất tài trợ đối ứng ${math.ratioLabel} cho chiến dịch "${campaignTitle}" (${durationDays} ngày).`
@@ -865,7 +940,9 @@ function assembleCsrExecutivePitchLines(params: {
 
   const line4 = `Chứng nhận & hồ sơ CSR: Có chứng nhận đồng hành doanh nghiệp cùng bộ sao kê CSV/PDF và chứng từ giải ngân để bộ phận kế toán rà soát hồ sơ chi phí theo quy định hiện hành (xem chi tiết: ${CSR_CORPORATE_INFO_URL}).`
 
-  const line5 = `Xem nhanh kịch bản số liệu (không kèm thông tin cá nhân): ${scenarioUrl}`
+  const line5 = hasCompleteAmounts
+    ? `Xem nhanh kịch bản số liệu (không kèm thông tin cá nhân): ${scenarioUrl}`
+    : `Tùy chỉnh ngân sách trên công cụ đề xuất (không kèm thông tin cá nhân): ${scenarioUrl}`
 
   const line6 = "Lưu ý: Tin nhắn tóm tắt tham khảo để trao đổi nội bộ, không phải hợp đồng cam kết pháp lý ràng buộc."
 
@@ -905,24 +982,26 @@ export function buildCsrExecutivePitchMessage(input: CsrExecutivePitchInput = {}
   const cleanCompany = scrubCsrExecutiveText(input.sponsorCompanyName, 100)
   const cleanTitle = scrubCsrExecutiveText(input.campaignTitle, 120) || preset.defaultCampaignTitle
   const customTitleForUrl = cleanTitle !== preset.defaultCampaignTitle ? cleanTitle : undefined
-  const scenarioUrl = buildCsrExecutiveScenarioUrl(input.origin, preset.id, math, durationDays, customTitleForUrl)
+  const scenarioLink = buildCsrExecutiveScenarioUrl(input.origin, preset.id, math, durationDays, customTitleForUrl)
 
   const message = assembleCsrExecutivePitchLines({
     sponsorCompany: cleanCompany,
     campaignTitle: cleanTitle,
     durationDays,
     math,
-    scenarioUrl,
+    scenarioUrl: scenarioLink.url,
+    hasCompleteAmounts: scenarioLink.hasCompleteAmounts,
   })
 
   if (detectTextPiiKinds(message).length > 0) {
-    const safeFallbackUrl = buildCsrExecutiveScenarioUrl(CANONICAL_CSR_ORIGIN, preset.id, math, durationDays)
+    const safeFallbackLink = buildCsrExecutiveScenarioUrl(CANONICAL_CSR_ORIGIN, preset.id, math, durationDays)
     return assembleCsrExecutivePitchLines({
       sponsorCompany: "",
       campaignTitle: preset.defaultCampaignTitle,
       durationDays,
       math,
-      scenarioUrl: safeFallbackUrl,
+      scenarioUrl: safeFallbackLink.url,
+      hasCompleteAmounts: safeFallbackLink.hasCompleteAmounts,
     })
   }
 
