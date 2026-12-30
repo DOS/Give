@@ -12,12 +12,32 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-> **Status (2026-12-30): Active Development (Give v104 LIVE → Give v105 on
-> `dev`).** **Give v104** is LIVE on Production (`https://give.vn`, `PR #1434`,
-> `68d743cd9e5382d2ae23fecf04687cbe141fd0f4`, Vercel
-> `dpl_6m967fHVGXeR1w6f3MaVkmf3vsBA`, `● Ready`, 8/8 live routes HTTP `200`,
-> `/huong-dan` verified in `/sitemap.xml`, `$0` Vercel AI Gateway spend). Active
-> Development continues on `dev` for Give v105 (max 3 concurrent sub-sessions).
+> **Status (2026-12-30): Active Development (Give v105 LIVE → Give v106 on
+> `dev`).** **Give v105** is LIVE on Production (`https://give.vn`, `PR #1445`,
+> `a0f5872037e488f63a559ad0ff7d7e4f03d60a6d`, Vercel
+> `dpl_6nZHA6f1suLaACc9vgLYg41iXipq`, `● Ready`, 8/8 live routes HTTP `200`).
+
+- Give v106A: Post-v105 P2 hardening: 3 s connect timeout on the campaign alert
+  continuation, bracketed mobile numbers and invisible characters no longer slip
+  past PII scrubbing, spoofed verification claims fail closed, no CSR placeholder
+  leak on long input, numeric subdomains rejected (`#1446`).
+
+### Give v105 (2026-12-30)
+
+Promoted to Production via `PR #1445` (`main`
+`a0f5872037e488f63a559ad0ff7d7e4f03d60a6d`, `dev`
+`b86adce852255e4c6ae8acbb23662f7c98361793`, Vercel
+`dpl_6nZHA6f1suLaACc9vgLYg41iXipq`, aliased to `https://give.vn`). Verified
+HTTP `200`: `/`, `/huong-dan`, `/huong-dan/opengraph-image`, `/kiem-tra`,
+`/nghi-dinh-93`, `/kiem-tra-sao-ke`, `/de-xuat-csr`, `/doanh-nghiep`. Rollback
+baseline: Give v104 (`68d743cd9e5382d2ae23fecf04687cbe141fd0f4`,
+`dpl_6m967fHVGXeR1w6f3MaVkmf3vsBA`).
+
+- Post-v104 P2 hardening and v104 LIVE docs sync (`#1435` / `#1443`)
+- OpenGraph card for `/huong-dan` and SEO deep links (`#1436` / `#1440`)
+- Organizer trust badge kit on `/quan-ly` (`#1437` / `#1442`)
+- Donor invite caption on verified receipts (`#1438` / `#1441`)
+- CSR executive pitch on `/de-xuat-csr` (`#1439` / `#1444`)
 
 ### Give v104 (2026-12-30)
 

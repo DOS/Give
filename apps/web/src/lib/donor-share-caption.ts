@@ -1,5 +1,5 @@
 import type { CampaignType } from "./campaigns"
-import { detectTextPiiKinds, stripUnlabeledCurrencyAmounts } from "./pii-guard"
+import { BRACKETED_VN_MOBILE_RE, detectTextPiiKinds, stripUnlabeledCurrencyAmounts } from "./pii-guard"
 import { SLUG_PATTERN } from "./slug"
 import { maskStatementDescription } from "./statement-checker/privacy-masker"
 
@@ -141,7 +141,9 @@ export function sanitizeDonorShareOrigin(origin?: string | null): string {
     const host = parsed.hostname.toLowerCase()
     if (!GIVE_HOSTNAME_RE.test(host)) return CANONICAL_GIVE_ORIGIN
     if (host === "www.give.vn") return CANONICAL_GIVE_ORIGIN
-    return `https://${host}`
+    const safeOrigin = `https://${host}`
+    if (SLUG_LONG_DIGITS_RE.test(safeOrigin) || detectTextPiiKinds(safeOrigin).length > 0) return CANONICAL_GIVE_ORIGIN
+    return safeOrigin
   } catch {
     return CANONICAL_GIVE_ORIGIN
   }
@@ -152,8 +154,12 @@ export function sanitizeDonorShareOrigin(origin?: string | null): string {
  * bank account numbers, email addresses) and `GV…` receipt codes from a public
  * campaign title before placing it into a shareable donor invite caption.
  */
-export function scrubCampaignTitleForShare(rawTitle: string, maxChars = MAX_CAPTION_TITLE_CHARS): string {
-  const bounded = rawTitle.slice(0, MAX_RAW_TITLE_INPUT_CHARS)
+export function scrubCampaignTitleForShare(
+  rawTitle: string,
+  maxChars = MAX_CAPTION_TITLE_CHARS,
+  maxInputChars = MAX_RAW_TITLE_INPUT_CHARS
+): string {
+  const bounded = rawTitle.slice(0, maxInputChars)
   const normalized = bounded
     .replace(ZERO_WIDTH_AND_PUA_RE, "")
     .replace(CONTROL_AND_BIDI_RE, " ")
@@ -178,6 +184,7 @@ export function scrubCampaignTitleForShare(rawTitle: string, maxChars = MAX_CAPT
   strip(EMAIL_RE)
   strip(UNLABELED_VN_LANDLINE_RE)
   strip(BRACKETED_VN_LANDLINE_RE)
+  strip(BRACKETED_VN_MOBILE_RE)
   strip(LABELED_PHONE_RE)
   strip(LABELED_CCCD_RE)
   strip(LABELED_ACCOUNT_RE)

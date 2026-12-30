@@ -1,5 +1,5 @@
 import { isNavigableOrganizerHandle, normalizeOrganizerHandle, organizerProfileHref } from "./organizer-handle"
-import { detectTextPiiKinds } from "./pii-guard"
+import { BRACKETED_VN_MOBILE_RE, detectTextPiiKinds } from "./pii-guard"
 import { truncateCodePoints } from "./viral-sharing"
 
 /**
@@ -33,6 +33,7 @@ export const ORGANIZER_TRUST_BADGE_DISPLAY_NAME_MAX = 80
 const SUBDOMAIN_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 const BIDI_CONTROL_RE = /[\u202a-\u202e\u2066-\u2069]/g
 
+const INVISIBLE_CHARS_RE = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2060\ufeff]/g
 const URL_RE = /https?:\/\/[^\s<>"')\]}]+/gi
 const EMAIL_RE = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g
 const MAILTO_EMAIL_RE = /\bmailto:\s*[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/gi
@@ -119,7 +120,11 @@ export function sanitizeTrustBadgeOrigin(origin?: string | null): string {
     if (host.endsWith(".give.vn")) {
       const subLabels = host.slice(0, -".give.vn".length).split(".")
       if (subLabels.length > 0 && subLabels.every((label) => SUBDOMAIN_LABEL_RE.test(label))) {
-        return `https://${host}`
+        const safeOrigin = `https://${host}`
+        if (/\d{9,}/.test(safeOrigin) || detectTextPiiKinds(safeOrigin).length > 0) {
+          return ORGANIZER_TRUST_BADGE_CANONICAL_ORIGIN
+        }
+        return safeOrigin
       }
     }
     return ORGANIZER_TRUST_BADGE_CANONICAL_ORIGIN
@@ -203,7 +208,9 @@ function redactGroupedPiiDigits(text: string): string {
  */
 export function scrubTrustBadgeDisplayName(displayName?: string | null): string {
   if (typeof displayName !== "string") return ""
-  let cleaned = stripControlChars(displayName.normalize("NFC").replace(BIDI_CONTROL_RE, "").slice(0, 300))
+  let cleaned = stripControlChars(
+    displayName.normalize("NFC").replace(BIDI_CONTROL_RE, "").replace(INVISIBLE_CHARS_RE, "").slice(0, 300)
+  )
   if (!cleaned) return ""
 
   if (cleaned.includes("://")) {
@@ -217,6 +224,7 @@ export function scrubTrustBadgeDisplayName(displayName?: string | null): string 
   }
 
   cleaned = cleaned
+    .replace(BRACKETED_VN_MOBILE_RE, " [đã ẩn] ")
     .replace(BRACKETED_VN_PHONE_RE, " [đã ẩn] ")
     .replace(LABELED_DIGITS_RE, " [đã ẩn] ")
     .replace(VN_PHONE_RE, " [đã ẩn] ")
@@ -249,6 +257,20 @@ export function scrubTrustBadgeDisplayName(displayName?: string | null): string 
 }
 
 /**
+ * Removing a spoofed claim can join digits that were apart ("0912 đã xác minh
+ * 345 678"), so PII is checked again and the name fails closed.
+ */
+function stripSpoofedVerifiedClaims(name: string): string {
+  let out = name
+  let previous: string
+  do {
+    previous = out
+    out = cleanDanglingPunctuation(out.replace(SPOOFED_VERIFIED_CLAIM_RE, " "))
+  } while (out !== previous)
+  return detectTextPiiKinds(out).length === 0 ? out : ""
+}
+
+/**
  * Builds the 3 ready-to-copy Decree-13-zero-PII snippets (`socialBio`,
  * `emailSignature`, `websiteHtml`) for an organizer with a valid public handle,
  * or returns `null` when no safe public handle is available.
@@ -260,9 +282,7 @@ export function buildOrganizerTrustBadgeKit(input: OrganizerTrustBadgeInput): Or
   const origin = sanitizeTrustBadgeOrigin(input.origin)
   const isVerified = input.isVerified === true
   const rawDisplayName = scrubTrustBadgeDisplayName(input.displayName)
-  const displayName = isVerified
-    ? rawDisplayName
-    : cleanDanglingPunctuation(rawDisplayName.replace(SPOOFED_VERIFIED_CLAIM_RE, " "))
+  const displayName = isVerified ? rawDisplayName : stripSpoofedVerifiedClaims(rawDisplayName)
 
   const profilePath = organizerProfileHref(handle)
   const profileUrl = `${origin}${profilePath}`

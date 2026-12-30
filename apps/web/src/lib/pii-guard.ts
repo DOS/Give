@@ -16,6 +16,13 @@ const DATE_RANGE_RE =
 const UNLABELED_VN_LANDLINE_RE =
   /(?<![A-Za-z0-9.,/])(?<![A-Za-z0-9]-)(?:\+?84[\s.-]?|0)2\d(?:[\s.-]?\d){8}(?![A-Za-z0-9]|[\s.-]\d)/g
 const BRACKETED_VN_LANDLINE_RE = /\((?:\+?84[\s.-]?)?0?2\d{1,2}\)[\s.-]?\d(?:[\s.-]?\d){6,7}(?![A-Za-z0-9]|[\s.-]\d)/g
+/**
+ * Vietnamese mobile numbers with a bracketed prefix, such as `(0912) 345 678`,
+ * `(+84) 912 345 678` or `(+84) (912) 345 678`. A `0` or `84` is required so a
+ * bare bracketed quantity is never treated as a phone.
+ */
+export const BRACKETED_VN_MOBILE_RE =
+  /(?:\(\s*(?:\+?84[\s.-]*0?|0)[35789]\d{1,2}\s*\)|\(\s*\+?84\s*\)[\s.-]*(?:\(\s*0?[35789]\d{1,2}\s*\)|0?[35789]\d{1,2}))[\s.-]*\d(?:[\s.-]?\d){5,6}(?!\d)/g
 const CCCD_12_MASK_RE = /\d{4}\*{4}\d{4}/g
 const LABELED_CCCD_SHORT_MASK_RE = /(?:CCCD|CMND)(?:\s*[:#.-])?\s*\d{2}\*{4}\d{3}(?!\d)/gi
 const PHONE_MASK_RE = /(?:\d{2}\*{4}\d{3}|(?<!\d)\*{4}\d{3})(?!\d)/g
@@ -168,6 +175,10 @@ export function detectTextPiiKinds(raw: string): PiiKind[] {
   })
   const bracketedLandlineRe = new RegExp(BRACKETED_VN_LANDLINE_RE.source, BRACKETED_VN_LANDLINE_RE.flags)
   prepared = prepared.replace(bracketedLandlineRe, () => {
+    kinds.add("phone")
+    return " "
+  })
+  prepared = prepared.replace(new RegExp(BRACKETED_VN_MOBILE_RE.source, BRACKETED_VN_MOBILE_RE.flags), () => {
     kinds.add("phone")
     return " "
   })

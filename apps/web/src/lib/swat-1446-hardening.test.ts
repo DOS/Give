@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest"
+
+import { buildPrelaunchInviteSharePayload } from "./campaign-email-alerts"
+import { buildCsrExecutivePitchMessage } from "./csr-proposal"
+import { sanitizeDonorShareOrigin, scrubCampaignTitleForShare } from "./donor-share-caption"
+import {
+  buildOrganizerTrustBadgeKit,
+  sanitizeTrustBadgeOrigin,
+  scrubTrustBadgeDisplayName,
+} from "./organizer-trust-badge"
+import { detectTextPiiKinds } from "./pii-guard"
+
+const BRACKETED_MOBILES = [
+  "(+84) 912 345 678",
+  "(84) 912345678",
+  "(0912) 345 678",
+  "(0912).345.678",
+  "(+84) (912) 345 678",
+  "(+84-912) 345 678",
+  "(091) 2345678",
+]
+
+describe("Give v106A hardening (#1446)", () => {
+  it.each(BRACKETED_MOBILES)("detects and scrubs the bracketed mobile %s", (phone) => {
+    const title = `Quỹ ${phone}`
+    expect(detectTextPiiKinds(title)).toContain("phone")
+    for (const out of [scrubCampaignTitleForShare(title), scrubTrustBadgeDisplayName(title)]) {
+      expect(out).not.toMatch(/345|678/)
+    }
+  })
+
+  it("does not treat a bracketed quantity as a phone", () => {
+    expect(detectTextPiiKinds("Trao (500) 000 suất quà")).toEqual([])
+  })
+
+  it("fails closed when stripping a spoofed claim joins a phone number", () => {
+    const kit = buildOrganizerTrustBadgeKit({
+      handle: "quy-an-vui",
+      displayName: "0912 đã xác minh 345 678",
+      isVerified: false,
+    })
+    expect(kit?.displayName).toBe("")
+  })
+
+  it.each(["\u200B", "\u200F", "\u2060", "\u009F", "\u0001"])("cannot hide a phone behind U+%j", (mark) => {
+    const title = `Quỹ 0912${mark}345678`
+    expect(scrubTrustBadgeDisplayName(title)).not.toContain("345678")
+    const payload = buildPrelaunchInviteSharePayload({ campaignTitle: title, campaignSlug: "quy-an-vui" })
+    expect(JSON.stringify(payload)).not.toContain("345678")
+  })
+
+  it("truncates invite titles without splitting a surrogate pair", () => {
+    const payload = buildPrelaunchInviteSharePayload({
+      campaignTitle: `${"a".repeat(138)}${"🌱".repeat(5)}`,
+      campaignSlug: "quy-an-vui",
+    })
+    expect(JSON.stringify(payload)).not.toMatch(/\\ud[89a-f][0-9a-f]{2}/i)
+  })
+
+  it("leaks no shelter placeholder on a ~1,000 character pitch input", () => {
+    const long = "Ngày 01.06.2026 góp 1.000.000 đồng. ".repeat(40)
+    const message = buildCsrExecutivePitchMessage({
+      sectorId: "giao-duc",
+      campaignTitle: long,
+      sponsorCompanyName: long,
+    })
+    expect(JSON.stringify(message)).not.toContain("EXCSAF")
+  })
+
+  it.each([sanitizeDonorShareOrigin, sanitizeTrustBadgeOrigin])("rejects numeric subdomains (%o)", (sanitize) => {
+    expect(sanitize("https://0912345678.give.vn")).toBe("https://give.vn")
+    expect(sanitize("https://beta.give.vn")).toBe("https://beta.give.vn")
+  })
+})

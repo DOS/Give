@@ -1,6 +1,6 @@
 import { isPublicPrelaunch, type CampaignStatus } from "@/lib/campaigns"
 import { isUuid } from "@/lib/ids"
-import { detectTextPiiKinds, isLikelyVnIntlPhoneDigits } from "@/lib/pii-guard"
+import { BRACKETED_VN_MOBILE_RE, detectTextPiiKinds, isLikelyVnIntlPhoneDigits } from "@/lib/pii-guard"
 import { SLUG_PATTERN } from "@/lib/slug"
 
 /**
@@ -19,6 +19,9 @@ const MAX_INVITE_TITLE_LENGTH = 140
 const DEFAULT_INVITE_TITLE = "Chiến dịch trên Give"
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/
 const CONTROL_CHARS_GLOBAL = /[\u0000-\u001f\u007f-\u009f]+/g
+// Zero-width, bidi marks and non-whitespace C0/C1 controls are removed (not
+// spaced) so they cannot split a phone or account number past the PII detector.
+const INVISIBLE_CHARS_GLOBAL = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2060\ufeff]/g
 const INVITE_EMAIL_RE = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g
 const INVITE_BRACKETED_LANDLINE_RE =
   /\((?:\+?84[\s.-]?)?0?2\d{1,2}\)[\s.-]?\d(?:[\s.-]?\d){6,7}(?![A-Za-z0-9]|[\s.-]\d)/g
@@ -188,6 +191,7 @@ function scrubInviteTitlePii(normalized: string): string {
   }
   scrubbed = scrubbed
     .replace(INVITE_BRACKETED_LANDLINE_RE, " [đã ẩn] ")
+    .replace(BRACKETED_VN_MOBILE_RE, " [đã ẩn] ")
     .replace(INVITE_LABELED_PII_RE, " [đã ẩn] ")
     .replace(INVITE_GROUPED_CCCD_12_RE, " [đã ẩn] ")
     .replace(INVITE_VN_PHONE_RE, (match, offset: number, full: string) =>
@@ -224,14 +228,21 @@ function scrubInviteTitlePii(normalized: string): string {
 }
 
 function sanitizeInviteTitle(raw: string): string {
-  const normalized = raw.replace(CONTROL_CHARS_GLOBAL, " ").replace(/\s+/g, " ").trim()
+  const normalized = raw
+    .replace(INVISIBLE_CHARS_GLOBAL, "")
+    .replace(CONTROL_CHARS_GLOBAL, " ")
+    .replace(/\s+/g, " ")
+    .trim()
   if (!normalized) return DEFAULT_INVITE_TITLE
 
   const safeText = detectTextPiiKinds(normalized).length > 0 ? scrubInviteTitlePii(normalized) : normalized
   const truncated =
     safeText.length <= MAX_INVITE_TITLE_LENGTH
       ? safeText
-      : `${safeText.slice(0, MAX_INVITE_TITLE_LENGTH - 1).trimEnd()}…`
+      : `${Array.from(safeText)
+          .slice(0, MAX_INVITE_TITLE_LENGTH - 1)
+          .join("")
+          .trimEnd()}…`
 
   if (detectTextPiiKinds(truncated).length > 0) {
     return DEFAULT_INVITE_TITLE

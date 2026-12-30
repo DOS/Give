@@ -2,6 +2,7 @@ import "server-only"
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto"
 import { after } from "next/server"
+import { Agent } from "undici"
 
 import { siteOrigin } from "@/lib/auth/origin"
 import {
@@ -71,6 +72,10 @@ export const FANOUT_DEFAULT_BUDGET_MS = 40_000
 export const ALERT_SEND_TIMEOUT_MS = 15_000
 export const MAX_ALERT_CONTINUATION_HOPS = 10
 const CONTINUATION_DISPATCH_TIMEOUT_MS = 8_000
+// Below the dispatch abort, so a stalled TCP connect surfaces as a retryable
+// `UND_ERR_CONNECT_TIMEOUT` rather than an ambiguous client timeout.
+const CONTINUATION_CONNECT_TIMEOUT_MS = 3_000
+const continuationDispatcher = new Agent({ connect: { timeout: CONTINUATION_CONNECT_TIMEOUT_MS } })
 const CONTINUATION_DISPATCH_MAX_ATTEMPTS = 3
 const CONTINUATION_DISPATCH_RETRY_BASE_MS = 250
 /**
@@ -1340,7 +1345,9 @@ export async function dispatchCampaignAlertContinuation(
         },
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(CONTINUATION_DISPATCH_TIMEOUT_MS),
-      })
+        // Node's fetch accepts an undici dispatcher; the DOM `RequestInit` type does not list it.
+        dispatcher: continuationDispatcher,
+      } as RequestInit)
       if (response.ok) {
         void response.body?.cancel().catch(() => {})
         return true
