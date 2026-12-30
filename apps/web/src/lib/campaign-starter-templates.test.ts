@@ -1,0 +1,143 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+
+import { describe, expect, it } from "vitest"
+
+import { draftCategoryLabelFromSlug } from "@/app/tao-chien-dich/DraftCampaignCardPreview"
+
+import {
+  CAMPAIGN_STARTER_TEMPLATES,
+  getCampaignStarterTemplate,
+  hasUserTypedDraftContent,
+} from "./campaign-starter-templates"
+import { formatTemplateGoal, getCampaignTemplate } from "./campaign-templates"
+import { parseVnd } from "./format"
+import { detectTextPiiKinds } from "./pii-guard"
+import { MIN_GOAL, newCampaignSchema } from "./validation"
+
+const FORBIDDEN_JARGON_RE =
+  /\b(?:NAPAS|BIN|DOSafe|Tingee|DOS\s*Claw|AER)\b|bốn mắt|4 lớp|gemini-|Đăng nhập bằng DOS\.Me|0%\s*giữ\s*(?:hộ\s*)?tiền|Dự án có quà tặng|gộp/i
+
+describe("campaign-starter-templates (Give v103C, DOS/Give#1413)", () => {
+  it("defines 4 curated Vietnamese starter templates (3 give + 1 back) with valid fields and zero PII", () => {
+    expect(CAMPAIGN_STARTER_TEMPLATES).toHaveLength(4)
+    expect(CAMPAIGN_STARTER_TEMPLATES.map((t) => t.id)).toEqual([
+      "highland_meals_scholarship",
+      "medical_hardship_support",
+      "disaster_emergency_relief",
+      "creative_community_project",
+    ])
+    expect(CAMPAIGN_STARTER_TEMPLATES.filter((t) => t.type === "give")).toHaveLength(3)
+    expect(CAMPAIGN_STARTER_TEMPLATES.filter((t) => t.type === "back")).toHaveLength(1)
+
+    for (const template of CAMPAIGN_STARTER_TEMPLATES) {
+      expect(template.label.trim().length).toBeGreaterThan(5)
+      expect(template.shortDescription.trim().length).toBeGreaterThan(10)
+      expect(template.title.length).toBeGreaterThanOrEqual(5)
+      expect(template.title.length).toBeLessThanOrEqual(120)
+      expect(template.summary.length).toBeGreaterThan(20)
+      expect(template.summary.length).toBeLessThanOrEqual(200)
+      expect(template.story.length).toBeGreaterThanOrEqual(150)
+      expect(template.story.length).toBeLessThanOrEqual(50_000)
+      expect(template.story).toContain("## ")
+      expect(template.story).toMatch(/\[[^\]]+\]/)
+      expect(template.title).toContain("[Tên địa phương]")
+      expect(template.goalAmount).toBeGreaterThanOrEqual(MIN_GOAL)
+      expect(parseVnd(formatTemplateGoal(template.goalAmount))).toBe(template.goalAmount)
+      expect(template.durationDays).toBeGreaterThanOrEqual(7)
+      expect(template.durationDays).toBeLessThanOrEqual(90)
+
+      // Maps cleanly to a compatible server template and DraftCampaignCardPreview category label
+      const mapped = getCampaignTemplate(template.campaignTemplateId)
+      expect(mapped).not.toBeNull()
+      expect(mapped?.type).toBe(template.type)
+      expect(draftCategoryLabelFromSlug(template.categorySlug)).not.toBeNull()
+
+      // Compatible with Step 2 campaign creation schema
+      const parsed = newCampaignSchema.safeParse({
+        type: template.type,
+        title: template.title,
+        goal_amount: formatTemplateGoal(template.goalAmount),
+      })
+      expect(parsed.success, `${template.id} failed newCampaignSchema`).toBe(true)
+
+      if (template.type === "give") {
+        expect(template.story).toContain("Nghị định 93/2021")
+      } else {
+        expect(template.story).toContain("100% mục tiêu")
+      }
+
+      // Strictly zero PII across every string field
+      for (const [field, value] of [
+        ["label", template.label],
+        ["shortDescription", template.shortDescription],
+        ["title", template.title],
+        ["summary", template.summary],
+        ["story", template.story],
+      ] as const) {
+        expect(detectTextPiiKinds(value), `${template.id}.${field} must have zero PII`).toEqual([])
+        expect(value, `${template.id}.${field} must avoid forbidden jargon`).not.toMatch(FORBIDDEN_JARGON_RE)
+      }
+    }
+  })
+
+  it("validates starter template IDs against an explicit allowlist", () => {
+    for (const template of CAMPAIGN_STARTER_TEMPLATES) {
+      expect(getCampaignStarterTemplate(template.id)).toBe(template)
+    }
+    for (const invalid of [null, undefined, "", "blank", "unknown", 123, {}, "__proto__", "constructor", "toString"]) {
+      expect(getCampaignStarterTemplate(invalid)).toBeNull()
+    }
+  })
+
+  it("detects user-typed draft content accurately while allowing smooth switching between untouched starter templates", () => {
+    const first = CAMPAIGN_STARTER_TEMPLATES[0]
+    const second = CAMPAIGN_STARTER_TEMPLATES[1]
+
+    // Empty or whitespace-only draft -> false
+    expect(hasUserTypedDraftContent({})).toBe(false)
+    expect(hasUserTypedDraftContent({ title: "   ", summary: "\n", story: null })).toBe(false)
+
+    // Any typed content without an applied template -> true
+    expect(hasUserTypedDraftContent({ title: "Quỹ học bổng vùng cao" })).toBe(true)
+    expect(hasUserTypedDraftContent({ summary: "Tóm tắt do tôi tự viết" })).toBe(true)
+    expect(hasUserTypedDraftContent({ story: "## Câu chuyện của tôi" })).toBe(true)
+
+    // Untouched starter template fields -> false (safe to switch templates in 1 click)
+    expect(hasUserTypedDraftContent({ title: first.title, summary: first.summary, story: first.story }, first.id)).toBe(
+      false
+    )
+
+    // Editing any single field after applying a starter template -> true (requires confirmation)
+    expect(
+      hasUserTypedDraftContent(
+        { title: `${first.title} — năm 2026`, summary: first.summary, story: first.story },
+        first.id
+      )
+    ).toBe(true)
+    expect(
+      hasUserTypedDraftContent({ title: first.title, summary: "Tóm tắt đã chỉnh sửa", story: first.story }, first.id)
+    ).toBe(true)
+    expect(
+      hasUserTypedDraftContent(
+        { title: first.title, summary: first.summary, story: `${first.story}\nThêm mốc mới.` },
+        first.id
+      )
+    ).toBe(true)
+
+    // Mismatched appliedTemplateId treats existing content as user-typed
+    expect(
+      hasUserTypedDraftContent({ title: first.title, summary: first.summary, story: first.story }, second.id)
+    ).toBe(true)
+  })
+
+  it("keeps zero zod imports in campaign-starter-templates.ts and CampaignStarterTemplates.tsx", () => {
+    const libSource = readFileSync(resolve(process.cwd(), "src/lib/campaign-starter-templates.ts"), "utf8")
+    const compSource = readFileSync(
+      resolve(process.cwd(), "src/components/campaign/CampaignStarterTemplates.tsx"),
+      "utf8"
+    )
+    expect(libSource).not.toMatch(/from\s+["']zod["']/)
+    expect(compSource).not.toMatch(/from\s+["']zod["']/)
+  })
+})

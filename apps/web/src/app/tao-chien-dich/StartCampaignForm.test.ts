@@ -6,6 +6,7 @@ import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { clearToasts } from "@/components/ui/Toast"
+import { CAMPAIGN_STARTER_TEMPLATES } from "@/lib/campaign-starter-templates"
 import { CAMPAIGN_TEMPLATES, getCampaignTemplate } from "@/lib/campaign-templates"
 import type { ActionResult } from "@/lib/errors"
 import { newCampaignSchema } from "@/lib/validation"
@@ -1004,6 +1005,108 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
     expect(desktopCard().querySelector("[data-draft-preview-trust]")?.textContent).toContain(
       "0% phí · VietQR trực tiếp"
     )
+  })
+
+  it("applies 1-click starter templates on Step 1 PublicLaunchStepPreview, updates DraftCampaignCardPreview live, confirms before overwriting user text, and hands off template across login (Give v103C, DOS/Give#1413)", () => {
+    act(() => {
+      root.render(
+        createElement(PublicLaunchStepPreview, {
+          initialDraft: parseLaunchDraftSearchParams(undefined),
+        })
+      )
+    })
+
+    const desktopCard = () => container.querySelector("[data-draft-preview-desktop] [data-draft-preview-card]")!
+    const titleEl = () => container.querySelector<HTMLInputElement>("#preview_title")!
+    const goalEl = () => container.querySelector<HTMLInputElement>("#preview_goal")!
+    const summaryEl = () => container.querySelector<HTMLTextAreaElement>("#preview_summary")!
+    const storyEl = () => container.querySelector<HTMLTextAreaElement>("#preview_story")!
+    const outlineDetails = () => container.querySelector<HTMLDetailsElement>("[data-starter-outline-details]")!
+
+    expect(container.querySelector("[data-campaign-starter-templates]")).not.toBeNull()
+    expect(outlineDetails().open).toBe(false)
+
+    // 1. Empty form -> clicking a starter template fills all fields and live-updates DraftCampaignCardPreview immediately
+    const highlandBtn = container.querySelector<HTMLButtonElement>(
+      'button[data-starter-template-id="highland_meals_scholarship"]'
+    )!
+    act(() => highlandBtn.click())
+
+    const highland = CAMPAIGN_STARTER_TEMPLATES[0]
+    expect(titleEl().value).toBe(highland.title)
+    expect(goalEl().value).toBe("50.000.000")
+    expect(summaryEl().value).toBe(highland.summary)
+    expect(storyEl().value).toBe(highland.story)
+    expect(outlineDetails().open).toBe(true)
+    expect(desktopCard().textContent).toContain("Từ thiện")
+    expect(desktopCard().querySelector("[data-draft-preview-category]")?.textContent).toBe("Giáo dục")
+    expect(desktopCard().querySelector("[data-draft-preview-title]")?.textContent).toBe(highland.title)
+    expect(
+      desktopCard()
+        .querySelector("[data-draft-preview-goal]")
+        ?.textContent?.replace(/\u00a0/g, " ")
+    ).toBe("0 ₫ / Mục tiêu 50.000.000 ₫")
+
+    // 2. Typing custom content and clicking another template triggers inline confirmation without wiping text
+    setInputValue(titleEl(), "Bữa cơm cho 80 em nhỏ xã Mường Tè")
+    const creativeBtn = container.querySelector<HTMLButtonElement>(
+      'button[data-starter-template-id="creative_community_project"]'
+    )!
+    act(() => creativeBtn.click())
+
+    expect(
+      container.querySelector('[role="group"][data-starter-overwrite-confirm="creative_community_project"]')
+    ).not.toBeNull()
+    expect(titleEl().value).toBe("Bữa cơm cho 80 em nhỏ xã Mường Tè")
+
+    // Cancel preserves custom content
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-starter-confirm-cancel="true"]')!.click()
+    })
+    expect(titleEl().value).toBe("Bữa cơm cho 80 em nhỏ xã Mường Tè")
+    expect(container.querySelector("[data-starter-overwrite-confirm]")).toBeNull()
+
+    // Confirm replaces content with creative template and updates DraftCampaignCardPreview live
+    act(() => creativeBtn.click())
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-starter-confirm-apply="true"]')!.click()
+    })
+    const creative = CAMPAIGN_STARTER_TEMPLATES[3]
+    expect(titleEl().value).toBe(creative.title)
+    expect(goalEl().value).toBe("80.000.000")
+    expect(summaryEl().value).toBe(creative.summary)
+    expect(storyEl().value).toBe(creative.story)
+    expect(desktopCard().textContent).toContain("Dự án sáng tạo")
+    expect(desktopCard().querySelector("[data-draft-preview-category]")?.textContent).toBe("Công nghệ")
+    expect(desktopCard().querySelector("[data-draft-preview-title]")?.textContent).toBe(creative.title)
+
+    // 3. Clicking login CTA persists starterTemplateId/summary/story in sessionStorage (never URL) and hydrates StartCampaignForm
+    const loginCta = container.querySelector<HTMLAnchorElement>("[data-launch-login-cta]")!
+    expect(loginCta.getAttribute("href")).not.toContain("title")
+    expect(loginCta.getAttribute("href")).not.toContain("summary")
+    const preventNav = (event: MouseEvent) => event.preventDefault()
+    document.addEventListener("click", preventNav)
+    try {
+      act(() => loginCta.click())
+    } finally {
+      document.removeEventListener("click", preventNav)
+    }
+
+    expect(readLaunchDraftSession()).toMatchObject({
+      kind: "creative",
+      title: creative.title,
+      goalVnd: 80_000_000,
+      starterTemplateId: "creative_community_project",
+      summary: creative.summary,
+      story: creative.story,
+    })
+
+    // Step 2 StartCampaignForm hydrates matching server template_id ("creative_product")
+    renderForm()
+    expect(typeRadio("back").checked).toBe(true)
+    expect(titleInput().value).toBe(creative.title)
+    expect(goalInput().value).toBe("80.000.000")
+    expect(templateHiddenInput().value).toBe("creative_product")
   })
 
   it("live-updates DraftCampaignCardPreview on Step 2 StartCampaignForm when typing title, selecting templates, or switching type (DOS/Give#1191)", () => {

@@ -1,3 +1,4 @@
+import { getCampaignStarterTemplate, type CampaignStarterTemplateId } from "@/lib/campaign-starter-templates"
 import { formatTemplateGoal } from "@/lib/campaign-templates"
 import type { CampaignType } from "@/lib/campaigns"
 import { parseVnd } from "@/lib/format"
@@ -6,6 +7,8 @@ import { safeReturnPath } from "@/lib/return-path"
 export type LaunchDraftKind = "charity" | "creative"
 
 export const MAX_LAUNCH_DRAFT_TITLE_LENGTH = 120
+export const MAX_LAUNCH_DRAFT_SUMMARY_LENGTH = 200
+export const MAX_LAUNCH_DRAFT_STORY_LENGTH = 50_000
 export const MAX_LAUNCH_DRAFT_GOAL_DIGITS = 12
 export const MAX_LAUNCH_DRAFT_GOAL_VND = 999_999_999_999
 
@@ -21,6 +24,9 @@ export interface SanitizedLaunchDraft {
   formattedGoal: string
   hasUserChoices: boolean
   hasExplicitKind?: boolean
+  starterTemplateId?: CampaignStarterTemplateId | null
+  summary?: string
+  story?: string
 }
 
 export interface StoredLaunchDraftPayload {
@@ -28,6 +34,9 @@ export interface StoredLaunchDraftPayload {
   title: string
   goalVnd: number | null
   updatedAt: number
+  starterTemplateId?: CampaignStarterTemplateId
+  summary?: string
+  story?: string
 }
 
 export interface LaunchDraftSession extends SanitizedLaunchDraft {
@@ -112,6 +121,21 @@ function stripControlChars(value: string): string {
   return out
 }
 
+function stripControlCharsPreserveNewlines(value: string): string {
+  let out = ""
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i)
+    if (code === 0x0a) {
+      out += "\n"
+    } else if (code === 0x0d) {
+      continue
+    } else {
+      out += code <= 0x1f || code === 0x7f ? " " : value[i]
+    }
+  }
+  return out
+}
+
 /**
  * Strips ASCII control characters, normalizes whitespace, and bounds length to
  * `MAX_LAUNCH_DRAFT_TITLE_LENGTH` (120 chars, matching `newCampaignSchema`).
@@ -119,6 +143,16 @@ function stripControlChars(value: string): string {
 export function sanitizeLaunchDraftTitle(raw: string | string[] | null | undefined): string {
   const collapsed = stripControlChars(firstParam(raw)).replace(/\s+/g, " ")
   return collapsed.trim().slice(0, MAX_LAUNCH_DRAFT_TITLE_LENGTH)
+}
+
+export function sanitizeLaunchDraftSummary(raw: string | string[] | null | undefined): string {
+  const collapsed = stripControlChars(firstParam(raw)).replace(/\s+/g, " ")
+  return collapsed.trim().slice(0, MAX_LAUNCH_DRAFT_SUMMARY_LENGTH)
+}
+
+export function sanitizeLaunchDraftStory(raw: string | string[] | null | undefined): string {
+  const cleaned = stripControlCharsPreserveNewlines(firstParam(raw))
+  return cleaned.trim().slice(0, MAX_LAUNCH_DRAFT_STORY_LENGTH)
 }
 
 /**
@@ -205,7 +239,16 @@ function parseRawLaunchDraftSession(raw: string, nowMs?: number): ParsedRawLaunc
     typeof record.goalVnd === "number" || typeof record.goalVnd === "string" ? record.goalVnd : undefined
   )
   const formattedGoal = goalVnd !== null ? formatTemplateGoal(goalVnd) : ""
-  const hasUserChoices = kind === "creative" || title.length > 0 || goalVnd !== null
+  const starterTemplateId = getCampaignStarterTemplate(record.starterTemplateId)?.id ?? null
+  const summary = sanitizeLaunchDraftSummary(typeof record.summary === "string" ? record.summary : undefined)
+  const story = sanitizeLaunchDraftStory(typeof record.story === "string" ? record.story : undefined)
+  const hasUserChoices =
+    kind === "creative" ||
+    title.length > 0 ||
+    goalVnd !== null ||
+    starterTemplateId !== null ||
+    summary.length > 0 ||
+    story.length > 0
 
   if (!hasUserChoices) {
     return { session: null, shouldEvict: true }
@@ -219,6 +262,9 @@ function parseRawLaunchDraftSession(raw: string, nowMs?: number): ParsedRawLaunc
       goalVnd,
       formattedGoal,
       hasUserChoices,
+      ...(starterTemplateId ? { starterTemplateId } : {}),
+      ...(summary ? { summary } : {}),
+      ...(story ? { story } : {}),
       updatedAt,
     },
     shouldEvict: false,
@@ -252,6 +298,9 @@ export function writeLaunchDraftSession(
     title?: string | null
     goal?: string | number | null
     goalVnd?: string | number | null
+    starterTemplateId?: CampaignStarterTemplateId | null
+    summary?: string | null
+    story?: string | null
   },
   options?: { nowMs?: number }
 ): boolean {
@@ -259,7 +308,16 @@ export function writeLaunchDraftSession(
   const title = sanitizeLaunchDraftTitle(input.title)
   const rawGoal = input.goalVnd !== undefined ? input.goalVnd : input.goal
   const goalVnd = parseLaunchDraftGoal(rawGoal)
-  const hasUserChoices = kind === "creative" || title.length > 0 || goalVnd !== null
+  const starterTemplateId = getCampaignStarterTemplate(input.starterTemplateId)?.id ?? null
+  const summary = sanitizeLaunchDraftSummary(input.summary)
+  const story = sanitizeLaunchDraftStory(input.story)
+  const hasUserChoices =
+    kind === "creative" ||
+    title.length > 0 ||
+    goalVnd !== null ||
+    starterTemplateId !== null ||
+    summary.length > 0 ||
+    story.length > 0
 
   if (!hasUserChoices) {
     return clearLaunchDraftSession()
@@ -273,6 +331,9 @@ export function writeLaunchDraftSession(
     title,
     goalVnd,
     updatedAt,
+    ...(starterTemplateId ? { starterTemplateId } : {}),
+    ...(summary ? { summary } : {}),
+    ...(story ? { story } : {}),
   }
 
   try {
@@ -370,7 +431,16 @@ export function mergeLaunchDraftSnapshot(
   const title = initialDraft.title || locationTitle || session?.title || ""
   const goalVnd = initialDraft.goalVnd ?? locationGoal ?? session?.goalVnd ?? null
   const formattedGoal = goalVnd !== null ? formatTemplateGoal(goalVnd) : ""
-  const hasUserChoices = kind === "creative" || title.length > 0 || goalVnd !== null
+  const starterTemplateId = initialDraft.starterTemplateId ?? session?.starterTemplateId ?? null
+  const summary = initialDraft.summary || session?.summary || ""
+  const story = initialDraft.story || session?.story || ""
+  const hasUserChoices =
+    kind === "creative" ||
+    title.length > 0 ||
+    goalVnd !== null ||
+    starterTemplateId !== null ||
+    summary.length > 0 ||
+    story.length > 0
 
   return {
     kind,
@@ -380,6 +450,9 @@ export function mergeLaunchDraftSnapshot(
     formattedGoal,
     hasUserChoices,
     hasExplicitKind: useInitialKind || hasLocationKind,
+    ...(starterTemplateId ? { starterTemplateId } : {}),
+    ...(summary ? { summary } : {}),
+    ...(story ? { story } : {}),
   }
 }
 

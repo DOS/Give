@@ -9,6 +9,7 @@ import { Field } from "@/components/ui/Field"
 import { HeartIcon, LedgerIcon, SparkIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { CAMPAIGN_GOAL_PRESETS, VndAmountField } from "@/components/VndAmountField"
+import { getCampaignStarterTemplate } from "@/lib/campaign-starter-templates"
 import {
   CAMPAIGN_TEMPLATES,
   formatTemplateGoal,
@@ -120,7 +121,15 @@ export function StartCampaignForm({
     [baseInitialDraft, rawSession, browserSearch]
   )
 
-  const [selectedId, setSelectedId] = useState<CampaignTemplateId>("blank")
+  const [selectedIdOverride, setSelectedIdOverride] = useState<CampaignTemplateId | null>(null)
+  const hydratedStarter = hydratedDraft.starterTemplateId
+    ? getCampaignStarterTemplate(hydratedDraft.starterTemplateId)
+    : null
+  const hydratedTemplateId: CampaignTemplateId =
+    hydratedStarter && hydratedStarter.type === hydratedDraft.campaignType
+      ? hydratedStarter.campaignTemplateId
+      : "blank"
+  const selectedId: CampaignTemplateId = selectedIdOverride ?? hydratedTemplateId
   const [previewType, setPreviewType] = useState<CampaignType>(initialType)
   const [previewTitle, setPreviewTitle] = useState<string>(initialTitle)
   const [goalOverride, setGoalOverride] = useState<{ amount: number | null; syncKey: number } | null>(null)
@@ -237,7 +246,7 @@ export function StartCampaignForm({
   function selectTemplate(template: CampaignTemplate) {
     if (template.id === selectedId) return
     const previous = CAMPAIGN_TEMPLATES.find((t) => t.id === selectedId)
-    setSelectedId(template.id)
+    setSelectedIdOverride(template.id)
     setPreviewType(template.type)
 
     if (giveRadioRef.current) giveRadioRef.current.checked = template.type === "give"
@@ -263,7 +272,7 @@ export function StartCampaignForm({
   function handleTypeChange(nextType: CampaignType) {
     setPreviewType(nextType)
     if (activeTemplate && !isTemplateCompatibleWithType(activeTemplate, nextType)) {
-      setSelectedId("blank")
+      setSelectedIdOverride("blank")
       if (activeTemplate.suggestedGoal !== null && effectiveGoalVnd === activeTemplate.suggestedGoal) {
         setGoalOverride((prev) => ({
           amount: null,

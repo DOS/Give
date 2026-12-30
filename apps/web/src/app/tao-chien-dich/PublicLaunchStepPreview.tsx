@@ -1,18 +1,24 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from "react"
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from "react"
 
+import { CampaignStarterTemplates } from "@/components/campaign/CampaignStarterTemplates"
 import { buttonClass } from "@/components/ui/Button"
 import { Field } from "@/components/ui/Field"
-import { HeartIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { ChevronDownIcon, HeartIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
+import {
+  getCampaignStarterTemplate,
+  type CampaignStarterTemplate,
+  type CampaignStarterTemplateId,
+} from "@/lib/campaign-starter-templates"
 import { formatTemplateGoal } from "@/lib/campaign-templates"
 import { formatVnd } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { MIN_GOAL } from "@/lib/validation"
 
-import { DraftCampaignCardPreview } from "./DraftCampaignCardPreview"
+import { DraftCampaignCardPreview, draftCategoryLabelFromSlug } from "./DraftCampaignCardPreview"
 import {
   buildLaunchLoginHref,
   buildLaunchReturnPath,
@@ -21,6 +27,8 @@ import {
   getServerHydratedSnapshot,
   getServerLaunchDraftSnapshot,
   getServerSearchSnapshot,
+  MAX_LAUNCH_DRAFT_STORY_LENGTH,
+  MAX_LAUNCH_DRAFT_SUMMARY_LENGTH,
   MAX_LAUNCH_DRAFT_TITLE_LENGTH,
   mergeLaunchDraftSnapshot,
   noOpSubscribe,
@@ -106,11 +114,19 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
   const [kindOverride, setKindOverride] = useState<LaunchDraftKind | null>(null)
   const [titleOverride, setTitleOverride] = useState<string | null>(null)
   const [goalOverride, setGoalOverride] = useState<string | null>(null)
+  const [summaryOverride, setSummaryOverride] = useState<string | null>(null)
+  const [storyOverride, setStoryOverride] = useState<string | null>(null)
+  const [starterOverride, setStarterOverride] = useState<CampaignStarterTemplateId | null | undefined>(undefined)
+  const [outlineOpen, setOutlineOpen] = useState(false)
   const [goalBlurred, setGoalBlurred] = useState(false)
 
   const kind = kindOverride ?? hydratedDraft.kind
   const title = titleOverride ?? hydratedDraft.title
   const goalInput = goalOverride ?? hydratedDraft.formattedGoal
+  const summary = summaryOverride ?? hydratedDraft.summary ?? ""
+  const story = storyOverride ?? hydratedDraft.story ?? ""
+  const activeStarterId = starterOverride !== undefined ? starterOverride : (hydratedDraft.starterTemplateId ?? null)
+  const activeStarter = getCampaignStarterTemplate(activeStarterId)
 
   useEffect(() => {
     if (!isHydrated) return
@@ -121,6 +137,30 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
   const goalVnd = parseGoalTypingDigits(goalInput)
   const isBelowMinGoal = goalBlurred && goalVnd !== null && goalVnd < MIN_GOAL
   const isCharity = kind === "charity"
+  const previewType = isCharity ? "give" : "back"
+  const previewCategoryLabel =
+    activeStarter && activeStarter.type === previewType ? draftCategoryLabelFromSlug(activeStarter.categorySlug) : null
+
+  const currentDraft = useMemo(() => ({ title, summary, story }), [title, summary, story])
+
+  const handleApplyStarterTemplate = useCallback((template: CampaignStarterTemplate) => {
+    setStarterOverride(template.id)
+    setKindOverride(template.type === "back" ? "creative" : "charity")
+    setTitleOverride(template.title)
+    setGoalOverride(formatTemplateGoal(template.goalAmount))
+    setSummaryOverride(template.summary)
+    setStoryOverride(template.story)
+    setGoalBlurred(false)
+    setOutlineOpen(true)
+  }, [])
+
+  function handleKindChange(nextKind: LaunchDraftKind) {
+    setKindOverride(nextKind)
+    const nextType = nextKind === "creative" ? "back" : "give"
+    if (activeStarter && activeStarter.type !== nextType) {
+      setStarterOverride(null)
+    }
+  }
 
   const returnPath = buildLaunchReturnPath({
     kind,
@@ -138,6 +178,9 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
       kind,
       title,
       goalVnd,
+      starterTemplateId: activeStarter && activeStarter.type === previewType ? activeStarter.id : null,
+      summary,
+      story,
     })
   }
 
@@ -169,6 +212,13 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
           noValidate
         >
           <input type="hidden" name="return_path" value={returnPath} />
+
+          <CampaignStarterTemplates
+            activeTemplateId={activeStarter && activeStarter.type === previewType ? activeStarter.id : null}
+            currentDraft={currentDraft}
+            onApplyTemplate={handleApplyStarterTemplate}
+          />
+
           <fieldset aria-describedby="public_campaign_kind_hint">
             <legend className="sr-only">Loại chiến dịch</legend>
             <div className="mb-2 flex items-center gap-2">
@@ -192,7 +242,7 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
                   name="kind"
                   value="charity"
                   checked={isCharity}
-                  onChange={() => setKindOverride("charity")}
+                  onChange={() => handleKindChange("charity")}
                   className="mt-1 size-5 shrink-0 accent-primary"
                 />
                 <span className="min-w-0">
@@ -210,7 +260,7 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
                   name="kind"
                   value="creative"
                   checked={!isCharity}
-                  onChange={() => setKindOverride("creative")}
+                  onChange={() => handleKindChange("creative")}
                   className="mt-1 size-5 shrink-0 accent-primary"
                 />
                 <span className="min-w-0">
@@ -312,6 +362,54 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
             </p>
           </Field>
 
+          <details
+            data-starter-outline-details
+            open={outlineOpen}
+            onToggle={(event) => setOutlineOpen(event.currentTarget.open)}
+            className="group border-y border-border py-2"
+          >
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 py-2 text-sm font-semibold text-fg [&::-webkit-details-marker]:hidden">
+              <span className="min-w-0 break-words">
+                Tóm tắt &amp; khung câu chuyện{" "}
+                <span className="font-normal text-muted">
+                  {summary.trim() || story.trim() ? "(đã có nội dung phác thảo)" : "(tùy chọn)"}
+                </span>
+              </span>
+              <ChevronDownIcon
+                width={16}
+                height={16}
+                className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+              />
+            </summary>
+            <div className="space-y-4 pt-3 pb-2">
+              <Field htmlFor="preview_summary" label="Tóm tắt ngắn">
+                <textarea
+                  id="preview_summary"
+                  rows={2}
+                  maxLength={MAX_LAUNCH_DRAFT_SUMMARY_LENGTH}
+                  className="field min-h-20 resize-y"
+                  value={summary}
+                  onChange={(event) => setSummaryOverride(event.target.value)}
+                  placeholder="Mô tả ngắn gọn mục đích gây quỹ và đối tượng thụ hưởng (tối đa 200 ký tự)."
+                />
+              </Field>
+              <Field htmlFor="preview_story" label="Khung câu chuyện & dự toán">
+                <textarea
+                  id="preview_story"
+                  rows={8}
+                  maxLength={MAX_LAUNCH_DRAFT_STORY_LENGTH}
+                  className="field min-h-40 resize-y font-mono"
+                  value={story}
+                  onChange={(event) => setStoryOverride(event.target.value)}
+                  placeholder="Điền hoàn cảnh, dự toán từng mốc chi tiêu và cam kết cập nhật sao kê công khai."
+                />
+                <p className="hint">
+                  Thay các mục trong ngoặc vuông như [Tên địa phương], [Số em nhỏ] trước khi gửi duyệt.
+                </p>
+              </Field>
+            </div>
+          </details>
+
           <p
             data-launch-trust-note
             className="flex items-start gap-2.5 rounded-md bg-surface px-4 py-3 text-sm text-fg"
@@ -355,9 +453,10 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
         </form>
 
         <DraftCampaignCardPreview
-          type={isCharity ? "give" : "back"}
+          type={previewType}
           title={title}
           goalVnd={goalVnd}
+          categoryLabel={previewCategoryLabel}
           className="lg:sticky lg:top-24 lg:col-span-4"
         />
       </div>
