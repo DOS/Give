@@ -14,8 +14,8 @@ import { encodeQrMatrix, truncateCodePoints, type QrMatrix } from "./viral-shari
  * Pure browser-local Live Transparency Proof Card engine (Give v103D — DOS/Give#1414).
  *
  * Privacy, security & architecture invariants:
- * - 100% browser-local & SSR-safe: zero `server-only`, zero Supabase, zero AI SDK,
- *   zero network requests, zero server uploads.
+ * - 100% browser-local & SSR-safe: zero server-only, Supabase, or AI SDK imports;
+ *   zero network requests; zero server uploads.
  * - Strict Decree 13 compliance: ZERO donor PII and ZERO bank account numbers on
  *   the card. Any accidental phone number, bank account / CCCD digit sequence,
  *   email address, or URL credential/query in title/organizer text is redacted.
@@ -23,7 +23,8 @@ import { encodeQrMatrix, truncateCodePoints, type QrMatrix } from "./viral-shari
  *   page (`https://give.vn/chien-dich/<slug>/sao-ke`) or `/trai-nghiem/<slug>` for
  *   sample campaigns — NEVER VietQR (`000201...`) or transfer instructions.
  * - Never fabricates financial figures: omits totals gracefully when `raisedVnd`
- *   is missing or non-finite.
+ *   is missing or non-finite, and reserves "đối chiếu sao kê ngân hàng" strictly
+ *   for verified positive-inflow `give` campaigns.
  * - Strict XML escaping on every dynamic string interpolated into SVG markup.
  */
 
@@ -70,6 +71,7 @@ export const TRANSPARENCY_SAMPLE_BADGE = "Dự án mẫu"
 export const TRANSPARENCY_TOTALS_PENDING_COPY = "Sao kê công khai đang được cập nhật trực tiếp trên Give.vn"
 export const TRANSPARENCY_DECREE_13_NOTE = "Không hiển thị thông tin cá nhân & số tài khoản"
 
+const VERIFIED_BANK_STATEMENT_BADGE = "Sao kê đối chiếu ngân hàng"
 const DEFAULT_ORIGIN = "https://give.vn"
 const SVG_SANS_FONT = '"Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
 const COUNT_FORMAT = new Intl.NumberFormat("vi-VN")
@@ -104,7 +106,9 @@ export interface TransparencyProofCardInput {
   supportersCount?: number | null
   /** Optional reconciled statement entries count (only shown when finite > 0). */
   reconciledCount?: number | null
-  /** Toggle progress bar display (default true when both raised & goal are known). */
+  /** Output of `verifiedStatementLabel()` (`"Sao kê đối chiếu ngân hàng"` only when `paid_amount > 0` and 0 unexplained outflows). */
+  verifiedStatementBadge?: string | null
+  /** Toggle progress bar & percentage display (respects `display_options.progress_bar`). */
   showProgressBar?: boolean
   /** Explicitly marks demo/sample campaigns with a `"Dự án mẫu"` badge and `/trai-nghiem/<slug>` link. */
   isSample?: boolean
@@ -123,6 +127,7 @@ export interface TransparencyProofCardModel {
   readonly sampleBadge: string | null
   readonly raisedVnd: number | null
   readonly raisedText: string | null
+  readonly totalsEyebrow: string
   readonly raisedLabel: string
   readonly goalVnd: number | null
   readonly goalText: string | null
@@ -168,7 +173,35 @@ function stripControlChars(raw: string): string {
   return out.replace(/\s+/g, " ").trim()
 }
 
-const CURRENCY_SUFFIX_REGEX = /^\s*(?:vn[dđ]|đồng|dong|₫|đ)(?![A-Za-z\u00C0-\u1EF9])/i
+// Linear-time email regex aligned with `apps/web/src/lib/pii-guard.ts` (zero quadratic backtracking).
+const EMAIL_REGEX = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g
+const BRACKETED_VN_LANDLINE_RE = /\((?:\+?84[\s.-]?)?0?2\d{1,2}\)[\s.-]?\d(?:[\s.-]?\d){6,7}(?![A-Za-z0-9]|[\s.-]\d)/g
+const LABELED_PII_NUMBER_RE =
+  /(?<![\p{L}0-9])(số\s+tài\s+khoản|tài\s+khoản|STK|số\s*TK|so\s*TK|TK|ACC|CCCD|CMND|SĐT|SDT|ĐT)(?:\s*[:#.\-=])?\s*(\d(?:[\s.-]?\d){7,19})(?![A-Za-z0-9]|\.\d)/giu
+const VN_PHONE_RE =
+  /(?<![A-Za-z0-9*]|\d\.)(?:\+?84[\s.-]?|0)(?:[35789][\s.-]?\d(?:[\s.-]?\d){7}|2\d(?:[\s.-]?\d){8})(?![A-Za-z0-9]|\.\d)/g
+const CONTIGUOUS_DIGITS_RE = /(?<![A-Za-z0-9*]|\d\.)\d{8,19}(?![A-Za-z0-9]|\.\d)/g
+const GROUPED_DIGITS_RE = /(?<![A-Za-z0-9*]|\d\.)\d{2,6}(?:[\s.-]\d{2,6}){1,5}(?![A-Za-z0-9]|\.\d)/g
+
+const CURRENCY_SUFFIX_REGEX = /^\s*(?:₫|(?:vn[dđ]|đồng|dong|đ)(?![\p{L}0-9]))/iu
+const PII_OR_BANK_PREFIX_RE =
+  /(?:^|[^\p{L}0-9])(?:số\s+tài\s+khoản|tài\s+khoản|STK|TK|ACC|CCCD|CMND|SĐT|SDT|VCB|Vietcombank|TCB|Techcombank|BIDV|MB\s*Bank|ACB|VPBank|TPBank|VietinBank|Agribank|Sacombank)[\s,:#.\-=]{0,4}$/iu
+const YEAR_RANGE_RE = /^(?:19|20)\d{2}[\s–-](?:19|20)\d{2}$/
+const FORMATTED_DATE_RE = /^(?:\d{1,2}[.-]\d{1,2}[.-](?:19|20)\d{2}|(?:19|20)\d{2}[.-]\d{1,2}[.-]\d{1,2})$/
+const FORMATTED_VND_DOTS_RE = /^[1-9]\d{0,2}(?:\.\d{3}){2,}$/
+const VN_INTL_PHONE_DIGITS_RE = /^84(?:[35789]\d{8}|2\d{9})$/
+
+function isExemptUnlabeledCurrency(match: string, offset: number, full: string): boolean {
+  const trailing = full.slice(offset + match.length)
+  if (!CURRENCY_SUFFIX_REGEX.test(trailing)) return false
+  const prefix = full.slice(Math.max(0, offset - 40), offset)
+  if (PII_OR_BANK_PREFIX_RE.test(prefix)) return false
+  if (match.startsWith("+") || match.startsWith("0")) return false
+  const digits = match.replace(/\D/g, "")
+  if (digits.length < 9 || digits.length > 12) return false
+  if (VN_INTL_PHONE_DIGITS_RE.test(digits) && !digits.endsWith("000000")) return false
+  return true
+}
 
 function stripInternalJargon(raw: string): string {
   return raw
@@ -185,56 +218,64 @@ function stripInternalJargon(raw: string): string {
 
 /**
  * Scrubs raw emails, phone numbers, 8–19 digit bank account numbers / CCCDs,
- * URL query/credentials, and internal jargon so ZERO donor PII or bank account
- * numbers can ever appear on a Transparency Proof Card.
+ * URL query/credentials, and internal jargon in strictly linear time so ZERO
+ * donor PII or bank account numbers can ever appear on a Transparency Proof Card,
+ * while preserving ordinary year ranges (`2026-2027`), dates, and VND amounts.
  */
 export function scrubProofCardText(raw: string | null | undefined, maxChars = 140): string {
   if (!raw) return ""
   let text = stripControlChars(raw)
   if (!text) return ""
 
-  // Strip raw URLs with credentials/query/fragments down to safe host or remove
-  text = text.replace(/https?:\/\/[^\s<>"')\]}]+/gi, (match) => {
-    try {
-      const parsed = new URL(match)
-      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return ""
-      return parsed.hostname.replace(/^www\./i, "")
-    } catch {
-      return ""
-    }
-  })
+  // 1. Strip raw URLs down to safe hostname
+  if (text.includes("://")) {
+    text = text.replace(/https?:\/\/[^\s<>"')\]}]+/gi, (match) => {
+      try {
+        const parsed = new URL(match)
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return ""
+        return parsed.hostname.replace(/^www\./i, "")
+      } catch {
+        return ""
+      }
+    })
+  }
 
-  // Redact email addresses completely
-  text = text.replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[đã ẩn]")
+  // 2. Redact email addresses (linear-time, guarded by `@`)
+  if (text.includes("@")) {
+    text = text.replace(EMAIL_REGEX, "[đã ẩn]")
+  }
 
-  // Redact explicit +84 / 84 / 0 Vietnamese phones (contiguous or grouped)
-  text = text.replace(
-    /(?<![A-Za-z0-9*])(?:\+?84|0)(?:[\s.-]?\d){8,10}(?![A-Za-z0-9])/g,
-    (match, offset: number, full: string) => {
-      const trailing = full.slice(offset + match.length)
-      if (CURRENCY_SUFFIX_REGEX.test(trailing)) return match
-      return "[đã ẩn]"
-    }
-  )
+  // 3. Redact bracketed Vietnamese landlines e.g. "(024) 3812 3456"
+  text = text.replace(BRACKETED_VN_LANDLINE_RE, "[đã ẩn]")
 
-  // Redact contiguous 8–19 digit bank accounts / CCCD unless currency amount
-  text = text.replace(/(?<![A-Za-z0-9*.])\d{8,19}(?![A-Za-z0-9.])/g, (match, offset: number, full: string) => {
-    const trailing = full.slice(offset + match.length)
-    if (CURRENCY_SUFFIX_REGEX.test(trailing)) return match
+  // 4. Redact explicitly labeled accounts/CCCDs/phones even when glued ("STK19034567890123") or ending with "."
+  text = text.replace(LABELED_PII_NUMBER_RE, (_full, label: string) => `${label} [đã ẩn]`)
+
+  // 5. Redact Vietnamese phone numbers (contiguous or grouped)
+  text = text.replace(VN_PHONE_RE, (match, offset: number, full: string) => {
+    if (isExemptUnlabeledCurrency(match, offset, full)) return match
     return "[đã ẩn]"
   })
 
-  // Redact space/dash-grouped 8–19 digit bank accounts / CCCD unless currency amount
-  text = text.replace(
-    /(?<![A-Za-z0-9*])\d{3,6}(?:[\s-]\d{3,6}){1,4}(?![A-Za-z0-9])/g,
-    (match, offset: number, full: string) => {
-      const trailing = full.slice(offset + match.length)
-      if (CURRENCY_SUFFIX_REGEX.test(trailing)) return match
-      const digits = match.replace(/\D/g, "")
-      if (digits.length < 8 || digits.length > 19) return match
-      return "[đã ẩn]"
+  // 6. Redact contiguous 8–19 digit bank accounts / CCCD (handles trailing sentence period ".")
+  text = text.replace(CONTIGUOUS_DIGITS_RE, (match, offset: number, full: string) => {
+    if (isExemptUnlabeledCurrency(match, offset, full)) return match
+    return "[đã ẩn]"
+  })
+
+  // 7. Redact space/dash/dot-grouped 8–19 digit accounts / CCCD while preserving year ranges, dates & formatted VND
+  text = text.replace(GROUPED_DIGITS_RE, (match, offset: number, full: string) => {
+    const prefix = full.slice(Math.max(0, offset - 40), offset)
+    const hasPiiPrefix = PII_OR_BANK_PREFIX_RE.test(prefix)
+    if (!hasPiiPrefix) {
+      if (YEAR_RANGE_RE.test(match) || FORMATTED_DATE_RE.test(match) || FORMATTED_VND_DOTS_RE.test(match)) {
+        return match
+      }
     }
-  )
+    const digits = match.replace(/\D/g, "")
+    if (digits.length < 8 || digits.length > 19) return match
+    return "[đã ẩn]"
+  })
 
   // Collapse repeated redaction tokens cleanly
   text = stripInternalJargon(text.replace(/(?:\[đã ẩn\](?:\s*[-·,:;/]?\s*)?){2,}/g, "[đã ẩn] "))
@@ -338,6 +379,35 @@ export function buildTransparencyProofCardModel(input: TransparencyProofCardInpu
   const reconciledText =
     validReconciled !== null ? `${COUNT_FORMAT.format(validReconciled)} giao dịch đã đối chiếu` : null
 
+  // Reserve bank-reconciled claims strictly for verified positive-inflow `give` campaigns.
+  const isBankReconciledGive =
+    !isSample &&
+    campaignType === "give" &&
+    validRaised !== null &&
+    validRaised > 0 &&
+    (input.verifiedStatementBadge === VERIFIED_BANK_STATEMENT_BADGE ||
+      (input.verifiedStatementBadge === undefined && validReconciled !== null && validReconciled > 0))
+
+  const totalsEyebrow = isSample
+    ? "SỐ LIỆU MINH HỌA · DỰ ÁN MẪU"
+    : validRaised === null
+      ? "SAO KÊ CÔNG KHAI TRÊN GIVE.VN"
+      : campaignType === "back"
+        ? "SỐ TIỀN CAM KẾT CÔNG KHAI"
+        : isBankReconciledGive
+          ? "SỐ LIỆU ĐỐI CHIẾU SAO KÊ NGÂN HÀNG"
+          : "SAO KÊ CÔNG KHAI TRÊN GIVE.VN"
+
+  const raisedLabel = isSample
+    ? campaignType === "give"
+      ? "Đã nhận minh họa"
+      : "Đã cam kết minh họa"
+    : campaignType === "back"
+      ? "Đã cam kết công khai"
+      : isBankReconciledGive
+        ? "Đã nhận đối chiếu sao kê"
+        : "Đã ghi nhận công khai"
+
   const { url: verificationUrl, shortUrl: shortVerificationUrl } = buildTransparencyVerificationUrl(safeSlug, {
     isSample,
     origin: input.origin,
@@ -355,7 +425,8 @@ export function buildTransparencyProofCardModel(input: TransparencyProofCardInpu
     sampleBadge: isSample ? TRANSPARENCY_SAMPLE_BADGE : null,
     raisedVnd: validRaised,
     raisedText,
-    raisedLabel: campaignType === "give" ? "Đã nhận đối chiếu sao kê" : "Đã cam kết công khai",
+    totalsEyebrow,
+    raisedLabel,
     goalVnd: validGoal,
     goalText,
     percent,
@@ -376,6 +447,14 @@ export function buildTransparencyProofCardModel(input: TransparencyProofCardInpu
 // ---------------------------------------------------------------------------
 // Pure SVG Renderer (DOM-free & Unit-Testable)
 // ---------------------------------------------------------------------------
+
+function appendSingleEllipsis(text: string, maxChars: number): string {
+  const trimmed = text.replace(/…+$/, "").trimEnd()
+  if (Array.from(trimmed).length < maxChars) {
+    return `${trimmed}…`
+  }
+  return truncateCodePoints(trimmed, maxChars)
+}
 
 function wrapSvgLines(text: string, maxCharsPerLine: number, maxLines: number): string[] {
   const words = text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean)
@@ -398,8 +477,7 @@ function wrapSvgLines(text: string, maxCharsPerLine: number, maxLines: number): 
       current = ""
     }
     if (lines.length === maxLines) {
-      const last = lines[maxLines - 1]!
-      lines[maxLines - 1] = last.endsWith("…") ? last : truncateCodePoints(last, Math.max(2, maxCharsPerLine - 1)) + "…"
+      lines[maxLines - 1] = appendSingleEllipsis(lines[maxLines - 1]!, maxCharsPerLine)
       return lines
     }
   }
@@ -408,8 +486,7 @@ function wrapSvgLines(text: string, maxCharsPerLine: number, maxLines: number): 
     if (lines.length < maxLines) {
       lines.push(truncateCodePoints(current, maxCharsPerLine))
     } else {
-      const last = lines[maxLines - 1]!
-      lines[maxLines - 1] = last.endsWith("…") ? last : truncateCodePoints(last, Math.max(2, maxCharsPerLine - 1)) + "…"
+      lines[maxLines - 1] = appendSingleEllipsis(lines[maxLines - 1]!, maxCharsPerLine)
     }
   }
 
@@ -450,6 +527,18 @@ function renderSvgQrBlock(matrix: QrMatrix, x: number, y: number, boxSize: numbe
   ].join("")
 }
 
+function computeTotalsBoxHeight(model: TransparencyProofCardModel, isStory: boolean): number {
+  if (model.raisedText !== null) {
+    if (isStory) {
+      if (model.showProgressBar) return model.reconciledText ? 280 : 244
+      return model.reconciledText ? 244 : 204
+    }
+    return model.showProgressBar ? 202 : 164
+  }
+  if (isStory) return model.goalText ? 212 : 172
+  return model.goalText ? 192 : 152
+}
+
 /**
  * Renders the Live Transparency Proof Card as a crisp, standalone, XSS-safe
  * SVG string (`1080×1080` for `"square"`, `1080×1920` for `"story"`).
@@ -485,7 +574,7 @@ export function renderTransparencyProofCardSvg(
   })
   parts.push(proofBadge.markup)
 
-  let nextBadgeX = padX + proofBadge.width + 12
+  const nextBadgeX = padX + proofBadge.width + 12
   if (model.sampleBadge) {
     const samplePill = renderSvgBadge(model.sampleBadge, nextBadgeX, headerY, {
       bg: CARD_PALETTE.warningSoft,
@@ -494,7 +583,6 @@ export function renderTransparencyProofCardSvg(
       height: 44,
     })
     parts.push(samplePill.markup)
-    nextBadgeX += samplePill.width + 12
   } else {
     const typePill = renderSvgBadge(model.typeBadge, nextBadgeX, headerY, {
       bg: typeBg,
@@ -503,7 +591,6 @@ export function renderTransparencyProofCardSvg(
       height: 44,
     })
     parts.push(typePill.markup)
-    nextBadgeX += typePill.width + 12
   }
 
   // Give.vn brand mark (top right)
@@ -536,20 +623,9 @@ export function renderTransparencyProofCardSvg(
     cursorY += isStory ? 44 : 36
   }
 
-  // 3. Verified Bank-Reconciled Totals Card
+  // 3. Verified Totals Panel
   cursorY += isStory ? 32 : 18
-  const totalsH =
-    model.raisedText !== null
-      ? isStory
-        ? model.showProgressBar
-          ? 272
-          : 224
-        : model.showProgressBar
-          ? 202
-          : 164
-      : isStory
-        ? 188
-        : 152
+  const totalsH = computeTotalsBoxHeight(model, isStory)
 
   parts.push(
     `<rect x="${padX}" y="${cursorY}" width="${contentW}" height="${totalsH}" rx="12" fill="${CARD_PALETTE.surface}" stroke="${CARD_PALETTE.border}" stroke-width="2"/>`
@@ -557,14 +633,9 @@ export function renderTransparencyProofCardSvg(
 
   const innerX = padX + 32
   const innerW = contentW - 64
-  const totalsEyebrow = model.isSample
-    ? "SỐ LIỆU MINH HỌA · DỰ ÁN MẪU"
-    : model.raisedText !== null
-      ? "SỐ LIỆU ĐỐI CHIẾU SAO KÊ NGÂN HÀNG"
-      : "SAO KÊ CÔNG KHAI TRÊN GIVE.VN"
 
   parts.push(
-    `<text x="${innerX}" y="${cursorY + 40}" font-family="${fontAttr}" font-size="18" font-weight="700" letter-spacing="0.6" fill="${CARD_PALETTE.primary}">${escapeSvgXml(totalsEyebrow)}</text>`
+    `<text x="${innerX}" y="${cursorY + 40}" font-family="${fontAttr}" font-size="18" font-weight="700" letter-spacing="0.6" fill="${CARD_PALETTE.primary}">${escapeSvgXml(model.totalsEyebrow)}</text>`
   )
 
   if (model.raisedText !== null) {
@@ -572,7 +643,7 @@ export function renderTransparencyProofCardSvg(
     parts.push(
       `<text x="${innerX}" y="${figureY}" font-family="${fontAttr}" font-size="${isStory ? 54 : 44}" font-weight="700" fill="${CARD_PALETTE.ink}">${escapeSvgXml(model.raisedText)}</text>`
     )
-    if (model.percent !== null) {
+    if (model.showProgressBar && model.percent !== null) {
       parts.push(
         `<text x="${innerX + innerW}" y="${figureY}" text-anchor="end" font-family="${fontAttr}" font-size="${isStory ? 44 : 36}" font-weight="700" fill="${CARD_PALETTE.primary}">${escapeSvgXml(`${model.percent}%`)}</text>`
       )
@@ -587,7 +658,7 @@ export function renderTransparencyProofCardSvg(
     )
 
     if (model.showProgressBar && model.percent !== null) {
-      const barY = cursorY + totalsH - (isStory ? 66 : 44)
+      const barY = figureY + (isStory ? 72 : 64)
       const barH = 16
       const clamped = Math.max(0, Math.min(100, model.percent))
       const fillW = Math.round((innerW * clamped) / 100)
@@ -601,20 +672,27 @@ export function renderTransparencyProofCardSvg(
       }
       if (isStory && model.reconciledText) {
         parts.push(
-          `<text x="${innerX}" y="${barY + 46}" font-family="${fontAttr}" font-size="20" font-weight="500" fill="${CARD_PALETTE.muted}">${escapeSvgXml(model.reconciledText)}</text>`
+          `<text x="${innerX}" y="${barY + 48}" font-family="${fontAttr}" font-size="20" font-weight="500" fill="${CARD_PALETTE.muted}">${escapeSvgXml(model.reconciledText)}</text>`
         )
       }
+    } else if (isStory && model.reconciledText) {
+      parts.push(
+        `<text x="${innerX}" y="${figureY + 86}" font-family="${fontAttr}" font-size="20" font-weight="500" fill="${CARD_PALETTE.muted}">${escapeSvgXml(model.reconciledText)}</text>`
+      )
     }
   } else {
     const pendingLines = wrapSvgLines(TRANSPARENCY_TOTALS_PENDING_COPY, isStory ? 44 : 52, 2)
+    const pendingStartY = cursorY + 86
+    const pendingStep = isStory ? 40 : 34
     pendingLines.forEach((line, idx) => {
       parts.push(
-        `<text x="${innerX}" y="${cursorY + 88 + idx * 36}" font-family="${fontAttr}" font-size="${isStory ? 28 : 24}" font-weight="600" fill="${CARD_PALETTE.ink}">${escapeSvgXml(line)}</text>`
+        `<text x="${innerX}" y="${pendingStartY + idx * pendingStep}" font-family="${fontAttr}" font-size="${isStory ? 28 : 24}" font-weight="600" fill="${CARD_PALETTE.ink}">${escapeSvgXml(line)}</text>`
       )
     })
     if (model.goalText) {
+      const goalY = pendingStartY + Math.max(1, pendingLines.length - 1) * pendingStep + (isStory ? 46 : 38)
       parts.push(
-        `<text x="${innerX}" y="${cursorY + totalsH - 24}" font-family="${fontAttr}" font-size="20" font-weight="500" fill="${CARD_PALETTE.muted}">${escapeSvgXml(`Mục tiêu: ${model.goalText}`)}</text>`
+        `<text x="${innerX}" y="${goalY}" font-family="${fontAttr}" font-size="20" font-weight="500" fill="${CARD_PALETTE.muted}">${escapeSvgXml(`Mục tiêu: ${model.goalText}`)}</text>`
       )
     }
   }
@@ -851,33 +929,17 @@ export function renderTransparencyProofCardCanvas(
 
   // 3. Totals Panel
   cursorY += isStory ? 32 : 18
-  const totalsH =
-    model.raisedText !== null
-      ? isStory
-        ? model.showProgressBar
-          ? 272
-          : 224
-        : model.showProgressBar
-          ? 202
-          : 164
-      : isStory
-        ? 188
-        : 152
+  const totalsH = computeTotalsBoxHeight(model, isStory)
   fillRoundedRect(ctx, padX, cursorY, contentW, totalsH, 12, CARD_PALETTE.surface, CARD_PALETTE.border, 2)
 
   const innerX = padX + 32
   const innerW = contentW - 64
-  const totalsEyebrow = model.isSample
-    ? "SỐ LIỆU MINH HỌA · DỰ ÁN MẪU"
-    : model.raisedText !== null
-      ? "SỐ LIỆU ĐỐI CHIẾU SAO KÊ NGÂN HÀNG"
-      : "SAO KÊ CÔNG KHAI TRÊN GIVE.VN"
 
   ctx.textAlign = "left"
   ctx.textBaseline = "top"
   ctx.font = `700 18px ${sansFont}`
   ctx.fillStyle = CARD_PALETTE.primary
-  ctx.fillText(totalsEyebrow, innerX, cursorY + 24)
+  ctx.fillText(model.totalsEyebrow, innerX, cursorY + 24)
 
   if (model.raisedText !== null) {
     const figureY = cursorY + (isStory ? 60 : 52)
@@ -885,7 +947,7 @@ export function renderTransparencyProofCardCanvas(
     ctx.fillStyle = CARD_PALETTE.ink
     ctx.fillText(model.raisedText, innerX, figureY)
 
-    if (model.percent !== null) {
+    if (model.showProgressBar && model.percent !== null) {
       ctx.textAlign = "right"
       ctx.font = `700 ${isStory ? 44 : 36}px ${sansFont}`
       ctx.fillStyle = CARD_PALETTE.primary
@@ -902,7 +964,7 @@ export function renderTransparencyProofCardCanvas(
     ctx.fillText(metaLine, innerX, figureY + (isStory ? 68 : 56))
 
     if (model.showProgressBar && model.percent !== null) {
-      const barY = cursorY + totalsH - (isStory ? 66 : 44)
+      const barY = figureY + (isStory ? 116 : 98)
       const barH = 16
       fillRoundedRect(ctx, innerX, barY, innerW, barH, 6, CARD_PALETTE.border)
       const fillW = Math.round((innerW * Math.max(0, Math.min(100, model.percent))) / 100)
@@ -914,18 +976,25 @@ export function renderTransparencyProofCardCanvas(
         ctx.fillStyle = CARD_PALETTE.muted
         ctx.fillText(model.reconciledText, innerX, barY + 28)
       }
+    } else if (isStory && model.reconciledText) {
+      ctx.font = `500 20px ${sansFont}`
+      ctx.fillStyle = CARD_PALETTE.muted
+      ctx.fillText(model.reconciledText, innerX, figureY + 110)
     }
   } else {
     ctx.font = `600 ${isStory ? 28 : 24}px ${sansFont}`
     ctx.fillStyle = CARD_PALETTE.ink
+    const pendingStartY = cursorY + 62
+    const pendingStep = isStory ? 40 : 34
     const pendingLines = wrapCanvasLines(ctx, TRANSPARENCY_TOTALS_PENDING_COPY, innerW, 2)
     pendingLines.forEach((line, idx) => {
-      ctx.fillText(line, innerX, cursorY + 62 + idx * 36)
+      ctx.fillText(line, innerX, pendingStartY + idx * pendingStep)
     })
     if (model.goalText) {
+      const goalY = pendingStartY + pendingLines.length * pendingStep + (isStory ? 14 : 12)
       ctx.font = `500 20px ${sansFont}`
       ctx.fillStyle = CARD_PALETTE.muted
-      ctx.fillText(`Mục tiêu: ${model.goalText}`, innerX, cursorY + totalsH - 42)
+      ctx.fillText(`Mục tiêu: ${model.goalText}`, innerX, goalY)
     }
   }
 
@@ -1018,14 +1087,14 @@ export function renderTransparencyProofCardCanvas(
     })
     ty += captionLines.length * 34 + 14
 
-    ctx.font = `600 21px ${sansFont}`
+    ctx.font = `600 19px ${sansFont}`
     ctx.fillStyle = CARD_PALETTE.primary
     const urlLine = wrapCanvasLines(ctx, model.shortVerificationUrl, textW, 1)[0] ?? model.shortVerificationUrl
     ctx.fillText(urlLine, textX, ty)
 
     ctx.font = `500 18px ${sansFont}`
     ctx.fillStyle = CARD_PALETTE.muted
-    const privacyLine = wrapCanvasLines(ctx, model.privacyNote, textW, 2)[0] ?? model.privacyNote
+    const privacyLine = wrapCanvasLines(ctx, model.privacyNote, textW, 1)[0] ?? model.privacyNote
     ctx.fillText(privacyLine, textX, ty + 32)
   }
 

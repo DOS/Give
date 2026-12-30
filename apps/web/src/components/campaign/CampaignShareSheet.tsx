@@ -109,6 +109,7 @@ export function CampaignShareSheet({
           raisedVnd: posterData.raisedVnd ?? null,
           goalVnd: posterData.goalVnd ?? null,
           supportersCount: posterData.supportersCount ?? null,
+          verifiedStatementBadge: posterData.verifiedStatementBadge,
           showProgressBar: posterData.showProgressBar,
           isSample: false,
           origin: posterData.origin ?? origin,

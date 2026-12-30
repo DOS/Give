@@ -7,7 +7,7 @@ import { ShareButtons } from "@/components/ShareButtons"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
 import { CampaignShareSheet } from "./CampaignShareSheet"
-import { TransparencyProofCardErrorBoundary } from "./LazyTransparencyProofCardButton"
+import { LazyTransparencyProofCardButton, TransparencyProofCardErrorBoundary } from "./LazyTransparencyProofCardButton"
 import { TransparencyProofCardModal } from "./TransparencyProofCardModal"
 
 declare global {
@@ -189,5 +189,53 @@ describe("TransparencyProofCardModal & ErrorBoundary (Give v103D — DOS/Give#14
     expect(sheet.querySelector("[data-transparency-proof-card-trigger]")?.textContent?.trim()).toBe(
       "Thẻ minh bạch (PNG / SVG)"
     )
+  })
+
+  it("recovers cleanly when the first dynamic chunk import rejects and a retry succeeds", async () => {
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    let attempts = 0
+    const loadModal = vi.fn(() => {
+      attempts += 1
+      if (attempts === 1) {
+        return Promise.reject(new Error("ChunkLoadError: simulated offline failure"))
+      }
+      return Promise.resolve(TransparencyProofCardModal)
+    })
+
+    act(() => {
+      root.render(
+        createElement(LazyTransparencyProofCardButton, {
+          data: {
+            slug: "nuoc-sach-ban-may",
+            title: "Nước sạch Bản Mây",
+            raisedVnd: 100_000_000,
+            goalVnd: 100_000_000,
+            isSample: true,
+          },
+          loadModal,
+        })
+      )
+    })
+
+    // First click triggers failed chunk load
+    const trigger = container.querySelector<HTMLButtonElement>("[data-transparency-proof-card-trigger]")!
+    await act(async () => {
+      trigger.click()
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    })
+
+    expect(loadModal).toHaveBeenCalledTimes(1)
+    const retryBtn = container.querySelector<HTMLButtonElement>("[data-transparency-proof-card-retry]")
+    expect(retryBtn).not.toBeNull()
+
+    // Clicking "Thử lại" creates a fresh dynamic loader and opens the modal cleanly
+    await act(async () => {
+      retryBtn!.click()
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    })
+
+    expect(loadModal).toHaveBeenCalledTimes(2)
+    expect(document.body.querySelector("[data-transparency-proof-card-modal]")).not.toBeNull()
+    consoleErrorSpy.mockRestore()
   })
 })
