@@ -125,7 +125,7 @@ const SLUG_BENIGN_VND_CURRENCY_RE = /(?<=^|-)[1-9]\d{0,2}(?:-\d{3})+-000-?(?:d|v
 // so arbitrary 8–12 digit bank accounts before Vietnamese words like `-dong-bao` / `-d-abc12` are never shielded.
 const SLUG_UNFORMATTED_VND_RE = /(?<=^|-)([1-9]\d{1,5}000000)(?:-?vnd(?=-|$)|-(?:dong|d)$)/g
 const SLUG_PII_DISQUALIFYING_PREFIX_RE =
-  /(?:^|-)(?:so-tai-khoan|tai-khoan|so-tk|sotk|stk|tk|acc|cccd|cmnd|sdt|dtdd|dt|tel|phone|hotline|zalo|vcb|vietcombank|tcb|techcombank|bidv|mb-bank|mbbank|mb|acb|vpbank|tpbank|vietinbank|agribank|sacombank)-$/
+  /(?:^|-)(?:so-tai-khoan|tai-khoan|so-tk|sotk|stk|tk|acc|cccd|cmnd|sdt|dtdd|dt|tel|phone|hotline|zalo|lien-he|lh|vcb|vietcombank|tcb|techcombank|bidv|mb-bank|mbbank|mb|acb|vpbank|tpbank|vietinbank|agribank|sacombank)-$/
 const SLUG_BENIGN_YEAR_COUNT_RE =
   /(?<=^|[a-z]-)(?:(?:(?:0?[1-9]|1[0-2])-)?20\d{2}-(?:[1-9]\d{0,2}-\d{3}|[1-9]\d{0,4})|(?:[1-9]\d{0,2}-\d{3}|[1-9]\d{0,4})-(?:(?:0?[1-9]|1[0-2])-)?20\d{2})(?=$|-[a-z])/g
 const SLUG_TRAILING_YEAR_SUFFIX_RE = /(?<=^|-)20\d{2}-(?=[a-z0-9]*[a-z])[a-z0-9]{5}$/

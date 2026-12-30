@@ -330,7 +330,7 @@ export function detectTextPiiKinds(raw: string): PiiKind[] {
       for (const part of cluster.split(YEAR_RANGE_RE)) {
         const bridgedPart = bridgeDigitEmojis(part)
         const normalized = bridgedPart.replace(TYPOGRAPHIC_DASH_RE, "-")
-        if (normalized === part) continue
+        if (normalized === bridgedPart) continue
         if (bridgedPart === part && new RegExp(DATE_RANGE_RE.source).test(normalized)) {
           const withoutDates = normalized.replace(new RegExp(DATE_RANGE_RE.source, DATE_RANGE_RE.flags), " ")
           if (!/\d/.test(withoutDates)) continue

@@ -146,6 +146,7 @@ describe("sanitizeCampaignShareSlug (Give v108C, DOS/Give#1470)", () => {
       "ho-tro-99-99-2026-10-suat-ab1cd",
       "stk-05-09-2026-30-09-2026-ab1cd",
       "sdt-05-09-2026-10-suat-ab1cd",
+      "lien-he-09-12-2026-10-em-lan",
     ]) {
       expect(sanitizeCampaignShareSlug(bad), String(bad)).toBeNull()
     }

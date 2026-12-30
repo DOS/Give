@@ -155,6 +155,7 @@ describe("shared browser-local Decree 13 PII guard (apps/web/src/lib/pii-guard.t
       "05\u201309🌸2025\u20132026🌸350\u2013500",
       "2025\u20132026 🌱 05\u201309\u20132026\u201330\u201309\u20132026",
       "2025\u20132026 🌱 08\u201303\u20132026",
+      "Quỹ 2026 🌱 150000000 đồng",
     ]) {
       expect(detectTextPiiKinds(text), text).toEqual([])
     }
