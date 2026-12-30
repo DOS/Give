@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest"
 
 import { DECREE_93_CRITERIA, DECREE_93_FAQS } from "@/lib/decree-93-checklist"
 import { DECREE_93_A4_PRINT_CSS } from "@/lib/decree-93-report"
+import { detectTextPiiKinds } from "@/lib/pii-guard"
 import { PUBLIC_GUIDES } from "@/lib/public-guides"
 
 import Decree93ChecklistPage, { metadata } from "./page"
@@ -105,21 +106,57 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     expect(doc.querySelector('[data-template-preview="closing"]')?.textContent).toContain("Điều 19")
     expect(doc.querySelector("[data-legal-disclaimer]")?.textContent).toContain("KHÔNG phải tư vấn pháp lý chính thức")
 
-    // FAQ accordion keeps all answers in SSR HTML (forceMount + print:block) & emits valid FAQPage JSON-LD
+    // FAQ accordion keeps all answers in SSR HTML (forceMount + print:block) & emits valid WebApplication + BreadcrumbList + FAQPage JSON-LD
     for (const faq of DECREE_93_FAQS) {
       expect(html).toContain(faq.question)
       expect(html).toContain(faq.answer)
     }
-    const jsonLdScript = doc.querySelector('script[type="application/ld+json"]')
-    expect(jsonLdScript).not.toBeNull()
-    const jsonLd = JSON.parse(jsonLdScript!.textContent ?? "{}") as {
-      "@type"?: string
-      mainEntity?: { name: string }[]
-    }
-    expect(jsonLd["@type"]).toBe("FAQPage")
-    expect(jsonLd.mainEntity).toHaveLength(DECREE_93_FAQS.length)
+    const jsonLdScripts = Array.from(doc.querySelectorAll('script[type="application/ld+json"]'))
+    expect(jsonLdScripts).toHaveLength(3)
+    const parsedJsonLds = jsonLdScripts.map((script) => {
+      const raw = script.textContent ?? "{}"
+      expect(detectTextPiiKinds(raw)).toEqual([])
+      return JSON.parse(raw) as Record<string, unknown>
+    })
+
+    const webAppLd = parsedJsonLds.find((item) => item["@type"] === "WebApplication")
+    expect(webAppLd).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      url: "https://give.vn/nghi-dinh-93",
+      operatingSystem: "Any",
+      inLanguage: "vi",
+      isAccessibleForFree: true,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "VND" },
+      publisher: { "@type": "Organization", name: "Give", url: "https://give.vn" },
+    })
+
+    const breadcrumbLd = parsedJsonLds.find((item) => item["@type"] === "BreadcrumbList")
+    expect(breadcrumbLd).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Trang chủ", item: "https://give.vn/" },
+        {
+          "@type": "ListItem",
+          position: 2,
+          name: "Tự kiểm tra Nghị định 93/2021",
+          item: "https://give.vn/nghi-dinh-93",
+        },
+      ],
+    })
+
+    const jsonLd = parsedJsonLds.find((item) => item["@type"] === "FAQPage") as
+      | {
+          "@type"?: string
+          mainEntity?: { name: string }[]
+        }
+      | undefined
+    expect(jsonLd).toBeDefined()
+    expect(jsonLd?.["@type"]).toBe("FAQPage")
+    expect(jsonLd?.mainEntity).toHaveLength(DECREE_93_FAQS.length)
     expect(
-      jsonLd.mainEntity?.some((entry) => entry.name.includes("không làm lộ CCCD, số điện thoại người thụ hưởng"))
+      jsonLd?.mainEntity?.some((entry) => entry.name.includes("không làm lộ CCCD, số điện thoại người thụ hưởng"))
     ).toBe(true)
 
     // Bottom conversion strip has strictly 1 .btn-primary (/tao-chien-dich) + canonical links
@@ -270,7 +307,9 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
   it("uses plain Vietnamese without vendor/protocol or raw engineering jargon (DOS/Give#838, DOS/Give#1074)", () => {
     const { doc } = renderDecree93Page()
     const text = doc.body.textContent ?? ""
-    const jsonLdText = doc.querySelector('script[type="application/ld+json"]')?.textContent ?? ""
+    const jsonLdText = Array.from(doc.querySelectorAll('script[type="application/ld+json"]'))
+      .map((s) => s.textContent ?? "")
+      .join(" ")
 
     expect(String(metadata.title ?? "")).not.toMatch(FORBIDDEN_JARGON_REGEX)
     expect(String(metadata.description ?? "")).not.toMatch(FORBIDDEN_JARGON_REGEX)

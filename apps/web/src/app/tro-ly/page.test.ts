@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 vi.mock("server-only", () => ({}))
 
 import { QUICK_PROMPTS_BY_MODE } from "@/lib/dosclaw-chat/types"
+import { detectTextPiiKinds } from "@/lib/pii-guard"
 import { ALL_LINKABLE_TINGEE_BANK_BINS } from "@/lib/tingee-public-copy"
 import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 
@@ -180,22 +181,54 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574, #1063)", () => {
       )
     }
 
-    // FAQ accordion keeps all answers in SSR HTML & emits safe FAQPage JSON-LD
+    // FAQ accordion keeps all answers in SSR HTML & emits safe WebApplication + BreadcrumbList + FAQPage JSON-LD
     expect(ASSISTANT_PAGE_FAQS.length).toBeGreaterThanOrEqual(4)
     for (const faq of ASSISTANT_PAGE_FAQS) {
       expect(html).toContain(faq.question)
       expect(html).toContain(faq.answer)
     }
-    const jsonLdScript = doc.querySelector('script[type="application/ld+json"]')
-    expect(jsonLdScript).not.toBeNull()
-    const rawJsonLd = jsonLdScript!.textContent ?? "{}"
-    expect(rawJsonLd).not.toContain("</script")
-    const jsonLd = JSON.parse(rawJsonLd) as {
-      "@type"?: string
-      mainEntity?: { name: string; acceptedAnswer?: { text: string } }[]
-    }
-    expect(jsonLd["@type"]).toBe("FAQPage")
-    expect(jsonLd.mainEntity).toHaveLength(ASSISTANT_PAGE_FAQS.length)
+    const jsonLdScripts = Array.from(doc.querySelectorAll('script[type="application/ld+json"]'))
+    expect(jsonLdScripts).toHaveLength(3)
+    const parsedJsonLds = jsonLdScripts.map((script) => {
+      const raw = script.textContent ?? "{}"
+      expect(raw).not.toContain("</script")
+      expect(detectTextPiiKinds(raw)).toEqual([])
+      expect(raw).not.toMatch(FORBIDDEN_JARGON_REGEX)
+      expect(raw).not.toMatch(FORBIDDEN_VENDOR_JARGON_REGEX)
+      return JSON.parse(raw) as Record<string, unknown>
+    })
+
+    const webAppLd = parsedJsonLds.find((item) => item["@type"] === "WebApplication")
+    expect(webAppLd).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      url: "https://give.vn/tro-ly",
+      operatingSystem: "Any",
+      inLanguage: "vi",
+      isAccessibleForFree: true,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "VND" },
+      publisher: { "@type": "Organization", name: "Give", url: "https://give.vn" },
+    })
+
+    const breadcrumbLd = parsedJsonLds.find((item) => item["@type"] === "BreadcrumbList")
+    expect(breadcrumbLd).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Trang chủ", item: "https://give.vn/" },
+        { "@type": "ListItem", position: 2, name: "Trợ lý AI Give", item: "https://give.vn/tro-ly" },
+      ],
+    })
+
+    const jsonLd = parsedJsonLds.find((item) => item["@type"] === "FAQPage") as
+      | {
+          "@type"?: string
+          mainEntity?: { name: string; acceptedAnswer?: { text: string } }[]
+        }
+      | undefined
+    expect(jsonLd).toBeDefined()
+    expect(jsonLd?.["@type"]).toBe("FAQPage")
+    expect(jsonLd?.mainEntity).toHaveLength(ASSISTANT_PAGE_FAQS.length)
 
     // Strict semantic tokens only: zero raw Tailwind palette classes or raw hex colors in HTML attributes
     expect(html).not.toMatch(

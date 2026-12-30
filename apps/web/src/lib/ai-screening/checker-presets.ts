@@ -1,7 +1,7 @@
 /**
  * Pure client-safe Quick-Test presets, curated 6-question Vietnamese SEO FAQ,
- * and Schema.org `FAQPage` + `WebApplication` JSON-LD builder for `/kiem-tra`
- * (Give v103B, DOS/Give#1412).
+ * and Schema.org `WebApplication` + `BreadcrumbList` + `FAQPage` JSON-LD
+ * builder for `/kiem-tra` (Give v103B, DOS/Give#1412; Give v111D, DOS/Give#1505).
  *
  * STRICT INVARIANTS:
  * - Zero imports from `server-only`, `@/server/*`, `node:*`, `@/lib/supabase`,
@@ -13,7 +13,9 @@
  *   (`plain-language-guard.test.ts`).
  */
 
-export const CANONICAL_KIEM_TRA_ORIGIN = "https://give.vn"
+import { CANONICAL_GIVE_SHARE_ORIGIN, sanitizeGiveShareOrigin } from "../give-share-origin"
+
+export const CANONICAL_KIEM_TRA_ORIGIN = CANONICAL_GIVE_SHARE_ORIGIN
 export const CANONICAL_KIEM_TRA_URL = `${CANONICAL_KIEM_TRA_ORIGIN}/kiem-tra`
 
 export type KiemTraQuickTestPresetId = "give_verified_sample" | "red_flag_urgency_sample" | "missing_statement_sample"
@@ -116,27 +118,13 @@ export const KIEM_TRA_SHARE_PAYLOAD = {
   url: CANONICAL_KIEM_TRA_URL,
 } as const
 
-function normalizeOrigin(origin: string | undefined): string {
-  const trimmed = origin?.trim()
-  if (!trimmed) return CANONICAL_KIEM_TRA_ORIGIN
-  try {
-    const parsed = new URL(trimmed)
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-      return CANONICAL_KIEM_TRA_ORIGIN
-    }
-    return parsed.origin.replace(/\/+$/, "")
-  } catch {
-    return CANONICAL_KIEM_TRA_ORIGIN
-  }
-}
-
 /**
- * Builds Decree-13-safe Schema.org JSON-LD graph (`WebApplication` + `FAQPage`)
- * for `https://give.vn/kiem-tra`. Serialize with `safeJsonLd()` before embedding
- * in `<script type="application/ld+json">`.
+ * Builds Decree-13-safe Schema.org JSON-LD graph (`WebApplication` +
+ * `BreadcrumbList` + `FAQPage`) for `https://give.vn/kiem-tra`. Serialize with
+ * `safeJsonLd()` before embedding in `<script type="application/ld+json">`.
  */
-export function buildKiemTraJsonLd(origin = CANONICAL_KIEM_TRA_ORIGIN) {
-  const baseUrl = normalizeOrigin(origin)
+export function buildKiemTraJsonLd(origin: string | null | undefined = CANONICAL_KIEM_TRA_ORIGIN) {
+  const baseUrl = sanitizeGiveShareOrigin(origin)
   const pageUrl = `${baseUrl}/kiem-tra`
 
   return {
@@ -164,6 +152,24 @@ export function buildKiemTraJsonLd(origin = CANONICAL_KIEM_TRA_ORIGIN) {
           name: "Give",
           url: baseUrl,
         },
+      },
+      {
+        "@type": "BreadcrumbList",
+        "@id": `${pageUrl}#breadcrumb`,
+        itemListElement: [
+          {
+            "@type": "ListItem",
+            position: 1,
+            name: "Trang chủ",
+            item: `${baseUrl}/`,
+          },
+          {
+            "@type": "ListItem",
+            position: 2,
+            name: "Kiểm tra bài kêu gọi thiện nguyện",
+            item: pageUrl,
+          },
+        ],
       },
       {
         "@type": "FAQPage",
